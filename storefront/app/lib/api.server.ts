@@ -14,6 +14,7 @@ import { isPageSlug, sitePage, sitePageList, type SitePage } from './pages';
 import { siteNewsIndex, siteNewsItem, siteNewsList, type SiteNewsIndexRow, type SiteNewsItem, type SiteNewsList } from './news';
 import { siteCollectionTexts, type SiteCollectionText } from './collections';
 import { siteHome, siteHomeSections, type SiteHome, type SiteHomeSection } from './home';
+import { isFormKey, siteForm, type SiteForm } from './forms';
 import { HOME_PAGE_TITLE } from '@erp/storefront/storefrontHomeParts';
 import { PAGE_PREVIEW_TOKEN } from '@erp/storefront/storefrontPageParts';
 
@@ -329,6 +330,25 @@ export async function collectionText(name: string): Promise<SiteCollectionText |
     return siteCollectionTexts((await get<{ data: unknown }>('/collections', PAGE_TTL_MS)).data).get(name) ?? null;
   } catch (error) {
     if (error instanceof StorefrontApiError) return null;
+    throw error;
+  }
+}
+
+/**
+ * v12 phase 10f: a form of «فرم‌های سایت» by its key, only while it is on the site; null when there is none by that key
+ * (or the ERP is not yet updated). `fresh` asks the ERP again instead of the answer kept a minute: after the ERP said
+ * that the form has changed, the visitor gets the form as it is now.
+ */
+export async function form(key: string, { fresh = false } = {}): Promise<SiteForm | null> {
+  if (!isFormKey(key)) return null;
+  const path = `/forms/${key}`;
+  try {
+    const answer = fresh ? await fetchJson<unknown>(path, PAGE_TTL_MS) : await get<unknown>(path, PAGE_TTL_MS);
+    const found = siteForm(typeof answer === 'object' && answer !== null ? (answer as { data?: unknown }).data : null);
+    if (!found || found.key !== key) throw new StorefrontApiError(502, path);
+    return found;
+  } catch (error) {
+    if (error instanceof StorefrontApiError && error.status === 404) return null;
     throw error;
   }
 }

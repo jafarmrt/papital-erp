@@ -1,0 +1,172 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { useFetcher, useRouteLoaderData } from 'react-router';
+import { formParagraphs, type FormValuesSent, type SiteForm, type SiteFormField } from '../lib/forms';
+import { BotTrapFields, FormError } from './AccountForm';
+
+/**
+ * v12 phase 10f (start plan V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰و»): a form of the ERP's «فرم‌های سایت», drawn by the
+ * site itself from the form's fields. It is a plain form posted to `/forms/<key>`, so it works without JavaScript (the
+ * answer is then that address's own page); with the script it is sent in place and its answer shows where the form is.
+ * Every label, hint and option is drawn as text. The form carries the version it was drawn from, the robot trap's stamp
+ * and, once the script has loaded, a key of its own for the request (a second press of the button sends nothing twice).
+ */
+export interface FormAnswer {
+  /** the message's number: the form was sent */
+  reference?: string;
+  successMessage?: string;
+  error?: string;
+  /** the form's field the ERP refused ('' = the form itself) */
+  field?: string;
+  /** what the visitor wrote, to fill the form in again */
+  values?: FormValuesSent;
+  /** the robot trap's stamp to send again with */
+  stamp?: string;
+  /** the form as it is now, when the ERP said it has changed since the page was drawn */
+  form?: SiteForm;
+}
+
+const inputClass = 'block min-h-12 w-full rounded-control border border-border bg-card px-4 text-lg text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring';
+const faNumber = (n: number) => n.toLocaleString('fa-IR', { useGrouping: false });
+
+function FieldInput({ field, id, value, invalid, described }: { field: SiteFormField; id: string; value: string | string[] | undefined; invalid: boolean; described: string | undefined }) {
+  const text = typeof value === 'string' ? value : '';
+  const border = invalid ? 'border-destructive' : '';
+  const common = { id, name: field.id, required: field.required, 'aria-describedby': described, 'aria-invalid': invalid || undefined } as const;
+  switch (field.kind) {
+    case 'longText':
+      return <textarea {...common} rows={5} maxLength={2000} defaultValue={text} className={`${inputClass} py-3 leading-8 ${border}`} />;
+    case 'mobile':
+      return <input {...common} type="tel" inputMode="tel" autoComplete="tel" dir="ltr" maxLength={20} defaultValue={text} placeholder="۰۹۱۲۳۴۵۶۷۸۹" className={`${inputClass} text-left ${border}`} />;
+    case 'email':
+      return <input {...common} type="email" inputMode="email" autoComplete="email" dir="ltr" maxLength={254} defaultValue={text} className={`${inputClass} text-left ${border}`} />;
+    case 'number':
+      return <input {...common} type="text" inputMode="decimal" dir="ltr" maxLength={24} defaultValue={text} className={`${inputClass} text-left ${border}`} />;
+    case 'date':
+      return <input {...common} type="text" inputMode="numeric" dir="ltr" maxLength={12} defaultValue={text} placeholder="۱۴۰۵/۱۰/۱۵" className={`${inputClass} text-left ${border}`} />;
+    default:
+      return <input {...common} type="text" maxLength={200} defaultValue={text} className={`${inputClass} ${border}`} />;
+  }
+}
+
+/** `refusal`: the reason the ERP refused this field, written beside it as well (the form's own reason stands above the first field) */
+function FormField({ field, id, value, refusal }: { field: SiteFormField; id: string; value: string | string[] | undefined; refusal: string }) {
+  const invalid = refusal !== '';
+  const described = [field.help ? `${id}-hint` : '', invalid ? `${id}-refusal` : ''].filter(Boolean).join(' ') || undefined;
+  const hint = (
+    <>
+      {invalid ? <p id={`${id}-refusal`} className="text-sm leading-6 text-destructive">{refusal}</p> : null}
+      {field.help ? <p id={`${id}-hint`} className="text-sm leading-6 text-muted-foreground">{field.help}</p> : null}
+    </>
+  );
+  const optional = field.required ? null : <span className="ms-2 text-sm font-normal text-muted-foreground">(اختیاری)</span>;
+  if (field.kind === 'consent') {
+    return (
+      <div className="space-y-2">
+        <label className="flex min-h-12 items-start gap-3 text-base leading-8">
+          <input type="checkbox" name={field.id} defaultChecked={value === 'on'} required={field.required} aria-invalid={invalid || undefined} aria-describedby={described} className="mt-2 size-5 shrink-0" />
+          <span className="min-w-0 break-words">{field.label}</span>
+        </label>
+        {hint}
+      </div>
+    );
+  }
+  if (field.kind === 'choice' || field.kind === 'choices') {
+    const picked = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : [];
+    return (
+      <fieldset className="space-y-2" aria-describedby={described} aria-invalid={invalid || undefined}>
+        <legend className="text-base font-bold">{field.label}{optional}</legend>
+        <div className={`space-y-1 rounded-control border bg-card p-2 ${invalid ? 'border-destructive' : 'border-border'}`}>
+          {field.options.map((option, index) => (
+            <label key={option} className="flex min-h-11 items-center gap-3 rounded-control px-2 text-base">
+              {/* one choice of a required field is asked for by the browser; several are checked when the form is sent */}
+              <input type={field.kind === 'choice' ? 'radio' : 'checkbox'} name={field.id} value={option} defaultChecked={picked.includes(option)} required={field.kind === 'choice' && field.required && index === 0} className="size-5 shrink-0" />
+              <span className="min-w-0 break-words">{option}</span>
+            </label>
+          ))}
+        </div>
+        {hint}
+      </fieldset>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <label htmlFor={id} className="block text-base font-bold">{field.label}{optional}</label>
+      <FieldInput field={field} id={id} value={value} invalid={invalid} described={described} />
+      {hint}
+    </div>
+  );
+}
+
+/** The fields of a form, its hidden parts and its button, inside whichever `<form>` posts them */
+export function SiteFormFields({ form, answer, stamp, busy }: { form: SiteForm; answer: FormAnswer | undefined; stamp: string; busy: boolean }) {
+  const id = useId();
+  // a key of the request's own, made in the browser: a form sent without the script gets one from the server
+  const [requestKey, setRequestKey] = useState('');
+  useEffect(() => { setRequestKey(typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : ''); }, [answer?.reference]);
+  return (
+    <>
+      <FormError message={answer?.error} />
+      {form.fields.map(field => <FormField key={field.id} field={field} id={`${id}-${field.id}`} value={answer?.values?.[field.id]} refusal={answer?.error && answer.field === field.id ? answer.error : ''} />)}
+      <input type="hidden" name="formVersion" value={form.version} />
+      <input type="hidden" name="requestKey" value={requestKey} />
+      <BotTrapFields stamp={answer?.stamp ?? stamp} />
+      <button type="submit" disabled={busy} className="inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 sm:w-auto">
+        {busy ? 'در حال فرستادن…' : form.submitLabel}
+      </button>
+    </>
+  );
+}
+
+/** What is shown in place of a form once it is sent */
+export function FormSent({ answer }: { answer: FormAnswer }) {
+  return (
+    <div role="status" tabIndex={-1} className="space-y-2 rounded-surface border border-border bg-card p-5 text-foreground">
+      <p className="text-lg font-bold leading-8">{answer.successMessage}</p>
+      {answer.reference && /^\d{1,12}$/.test(answer.reference) ? <p className="text-sm text-muted-foreground">{`شمارهٔ پیام: ${faNumber(Number(answer.reference))}`}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Where the answer to a sent form is: the box a ref of this hook is on brings it into view and under the keyboard, so a
+ * visitor who pressed the button at the foot of a long form is not left looking at the foot. A refused field is the
+ * place to write again; the form's own reason and the «رسید» box are read from where they stand.
+ */
+export function useAnswerInView(answer: FormAnswer | undefined) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!answer || !box.current) return;
+    const refused = answer.field && /^f[0-9]{1,4}$/.test(answer.field) ? box.current.querySelector<HTMLElement>(`[name="${answer.field}"]`) : null;
+    const target = answer.reference ? box.current.querySelector<HTMLElement>('[role="status"]') : refused ?? box.current.querySelector<HTMLElement>('[role="alert"]');
+    if (!target) return;
+    if (answer.reference || refused) target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'center' });
+  }, [answer]);
+  return box;
+}
+
+/** A form inside a page: sent in place when the script has loaded, and to `/forms/<key>` when it has not */
+export function SiteFormBlock({ form: drawn, heading = 'h2' }: { form: SiteForm; heading?: 'h1' | 'h2' }) {
+  const fetcher = useFetcher<FormAnswer>();
+  // the robot trap's stamp comes with every page (the root loader), so a form may stand on any of them
+  const stamp = (useRouteLoaderData('root') as { formStamp?: string } | undefined)?.formStamp ?? '';
+  const answer = fetcher.data;
+  // the ERP said the form has changed: the fields are the form's as it is now, with what was written kept where it fits
+  const form = answer?.form ?? drawn;
+  const box = useAnswerInView(answer);
+  const Heading = heading;
+  const paragraphs = formParagraphs(form.intro);
+  return (
+    <div ref={box} className="mx-auto max-w-2xl space-y-5" data-site-form={form.key}>
+      <Heading className="text-2xl font-extrabold text-balance break-words lg:text-3xl">{form.title}</Heading>
+      {paragraphs.map((paragraph, index) => <p key={index} className="whitespace-pre-line break-words leading-8 opacity-90">{paragraph}</p>)}
+      {answer?.reference
+        ? <FormSent answer={answer} />
+        : (
+          <fetcher.Form method="post" action={`/forms/${form.key}`} className="space-y-5 rounded-surface bg-background p-4 text-foreground lg:p-6" data-tone="light">
+            <SiteFormFields form={form} answer={answer} stamp={stamp} busy={fetcher.state !== 'idle'} />
+          </fetcher.Form>
+        )}
+    </div>
+  );
+}

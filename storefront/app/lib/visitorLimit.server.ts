@@ -36,6 +36,24 @@ export function searchRetryAfter(address: string, now: number = Date.now()): num
   return current ? Math.max(1, Math.ceil((current.start + WINDOW_MS - now) / 1000)) : 1;
 }
 
+/** v12 phase 10f: the forms of «فرم‌های سایت» one visitor may send in a minute, before the ERP is asked at all */
+export const FORM_SENDS_PER_MINUTE = 5;
+
+/** Whether this visitor may send one more form now; the answer counts the send */
+export function allowFormSend(address: string, now: number = Date.now()): boolean {
+  if (!address) return true;
+  const key = `form:${address}`;
+  const current = windows.get(key);
+  if (!current || now - current.start >= WINDOW_MS) {
+    windows.delete(key);
+    if (windows.size >= KEYS_MAX) windows.delete(windows.keys().next().value as string);
+    windows.set(key, { start: now, count: 1 });
+    return true;
+  }
+  current.count += 1;
+  return current.count <= FORM_SENDS_PER_MINUTE;
+}
+
 /** For tests only: start with no visitor counted */
 export function resetVisitorLimits(): void {
   windows.clear();

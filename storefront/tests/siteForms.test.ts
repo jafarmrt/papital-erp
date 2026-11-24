@@ -1,0 +1,240 @@
+// v12 phase 10f: a form of the ERP's «فرم‌های سایت» on the site, as a browser without JavaScript gets and sends it,
+// against the mock Storefront API (MOCK_FORMS, MOCK_PAGES). Run `npm run build` first. Before 10f the site had no
+// `/forms/<key>` and a page could carry no form.
+import { spawn, type ChildProcess } from 'node:child_process';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createRequestHandler, type ServerBuild } from 'react-router';
+import { answersOf, formParagraphs, siteForm } from '../app/lib/forms';
+import { FORM_SENDS_PER_MINUTE, allowFormSend, resetVisitorLimits } from '../app/lib/visitorLimit.server';
+
+const PORT = 3945;
+const KEY = 'test-key-not-a-secret';
+let mock: ChildProcess;
+let handle: (request: Request) => Promise<Response>;
+
+const MARKUP = '<img src=x onerror=alert(1)>';
+const CONTACT = {
+  key: 'contact', title: 'تماس با ما', intro: `پرسش‌تان را بنویسید.\n\n${MARKUP}`, submitLabel: 'فرستادن پیام', successMessage: 'پیام شما رسید. پاسخ می‌دهیم.', version: 7,
+  // a field the ERP never sends: the site must not keep it
+  makesLead: true, id: 31,
+  fields: [
+    { id: 'f1', kind: 'shortText', label: 'نام', required: true, help: '', options: [] },
+    { id: 'f2', kind: 'mobile', label: 'شمارهٔ همراه', required: false, help: 'برای پاسخ تلفنی.', options: [] },
+    { id: 'f3', kind: 'email', label: 'ایمیل', required: false, help: '', options: [] },
+    { id: 'f4', kind: 'choice', label: 'موضوع', required: false, help: '', options: ['فروش', 'پشتیبانی'] },
+    { id: 'f5', kind: 'choices', label: 'علاقه', required: false, help: '', options: ['گردنبند', 'گوشواره'] },
+    { id: 'f6', kind: 'date', label: 'روز تماس', required: false, help: '', options: [] },
+    { id: 'f7', kind: 'number', label: 'تعداد', required: false, help: '', options: [] },
+    { id: 'f8', kind: 'longText', label: `پیام ${MARKUP}`, required: true, help: '', options: [] },
+    { id: 'f9', kind: 'consent', label: 'قوانین را می‌پذیرم', required: true, help: '', options: [] },
+    // what the site refuses to draw: a name of another shape, a kind nobody knows, a choice with nothing to choose
+    { id: 'constructor', kind: 'shortText', label: 'نام بد', required: false, help: '', options: [] },
+    { id: 'f10', kind: 'file', label: 'فایل', required: false, help: '', options: [] },
+    { id: 'f11', kind: 'choice', label: 'بی‌گزینه', required: false, help: '', options: ['تنها'] },
+  ],
+};
+const PAGE = {
+  slug: 'talk-to-us', kind: 'custom', title: 'با ما در تماس باشید', noindex: false, updatedAt: '2026-11-24T08:00:00.000Z', seoTitle: '', seoDescription: '', shareImage: null,
+  sections: [
+    { kind: 'hero', background: 'brand', title: 'با ما در تماس باشید', text: '', image: null, buttonLabel: '', buttonHref: '' },
+    { kind: 'form', background: 'cream', form: CONTACT },
+    // a part whose form is no form to fill in is not drawn
+    { kind: 'form', background: 'white', form: { ...CONTACT, key: 'empty', fields: [CONTACT.fields[8]] } },
+  ],
+};
+
+beforeAll(async () => {
+  mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
+    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_FORMS: JSON.stringify({ contact: CONTACT }), MOCK_PAGES: JSON.stringify([PAGE]), MOCK_CAMPAIGNS: '0' },
+    stdio: 'pipe',
+  });
+  await new Promise<void>((resolve, reject) => {
+    mock.stdout?.on('data', () => resolve());
+    mock.on('error', reject);
+  });
+  process.env.STOREFRONT_API_URL = `http://127.0.0.1:${PORT}/api/storefront/v1`;
+  process.env.STOREFRONT_API_KEY = KEY;
+  process.env.STOREFRONT_SITE_URL = 'https://shop.example';
+  process.env.STOREFRONT_TRUST_PROXY = '1';
+  process.env.STOREFRONT_FORM_MIN_SECONDS = '0';
+  const build = await import(path.join(import.meta.dirname, '../build/server/index.js')) as ServerBuild;
+  handle = createRequestHandler({ ...build, allowedActionOrigins: ['shop.example'] }, 'production');
+});
+
+afterAll(() => {
+  mock?.kill();
+});
+
+let visitor = 0;
+const get = async (pathname: string) => {
+  const res = await handle(new Request(`http://localhost${pathname}`));
+  return { status: res.status, html: await res.text(), robots: res.headers.get('x-robots-tag') };
+};
+/** a form posted as a browser without the script posts it, each time as another visitor unless one is named */
+const post = async (pathname: string, fields: Array<[string, string]>, headers: Record<string, string> = {}) => {
+  const res = await handle(new Request(`http://localhost${pathname}`, {
+    method: 'POST', body: new URLSearchParams(fields),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'http://localhost', 'X-Real-IP': `10.9.0.${(++visitor % 250) + 1}`, ...headers },
+  }));
+  return { status: res.status, html: await res.text() };
+};
+const lastPost = async () => (await (await fetch(`http://127.0.0.1:${PORT}/__mock/last`)).json() as { post: { route: string; body: { requestKey?: string; formVersion?: number; answers?: Record<string, unknown> } } | null }).post;
+const mockForm = (query: string) => fetch(`http://127.0.0.1:${PORT}/__mock/form?key=contact&${query}`);
+const stampOf = (html: string) => /name="formAt" value="([^"]+)"/.exec(html)?.[1] ?? '';
+const drawn = (html: string) => html.slice(0, html.indexOf('window.__reactRouterContext'));
+/** the inputs a field has in the drawn page, whatever the order of their attributes */
+const inputs = (html: string, name: string) => [...html.matchAll(/<(?:input|textarea)[^>]*>/g)].map(m => m[0]).filter(tag => tag.includes(`name="${name}"`));
+const GOOD: Array<[string, string]> = [['f1', 'علی رضایی'], ['f2', '۰۹۱۲۳۴۵۶۷۸۹'], ['f4', 'پشتیبانی'], ['f5', 'گردنبند'], ['f5', 'گوشواره'], ['f8', 'سلام\nیک پرسش دارم'], ['f9', 'on']];
+
+describe('a form of the site inside a page', () => {
+  it('is drawn from its fields, each by its kind, with every word as text', async () => {
+    const { status, html } = await get('/pages/talk-to-us');
+    expect(status).toBe(200);
+    const page = drawn(html);
+    expect([...page.matchAll(/data-page-section="([a-zA-Z]+)"/g)].map(m => m[1])).toEqual(['hero', 'form']);
+    const form = page.slice(page.indexOf('data-site-form="contact"'));
+    expect(form).toMatch(/<h2[^>]*>تماس با ما<\/h2>/);
+    expect(form).toContain('پرسش‌تان را بنویسید.');
+    // markup the shop wrote is the text it is, in the words above and in a field's name
+    expect(form).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(form).not.toContain('<img src=x');
+    expect(form).toMatch(/<form[^>]*action="\/forms\/contact" method="post"/);
+    // each kind has its own input, named by the field
+    expect(inputs(form, 'f1')).toEqual([expect.stringMatching(/^<input(?=[^>]*type="text")(?=[^>]*required="")/)]);
+    expect(inputs(form, 'f2')).toEqual([expect.stringMatching(/^<input(?=[^>]*type="tel")(?![^>]*required)/)]);
+    expect(inputs(form, 'f3')).toEqual([expect.stringContaining('type="email"')]);
+    expect(inputs(form, 'f4').map(tag => /type="([a-z]+)"/.exec(tag)?.[1])).toEqual(['radio', 'radio']);
+    expect(inputs(form, 'f5').map(tag => /type="([a-z]+)"/.exec(tag)?.[1])).toEqual(['checkbox', 'checkbox']);
+    expect(inputs(form, 'f6').length).toBe(1);
+    expect(inputs(form, 'f7').length).toBe(1);
+    expect(inputs(form, 'f8')).toEqual([expect.stringMatching(/^<textarea(?=[^>]*required="")/)]);
+    expect(inputs(form, 'f9')).toEqual([expect.stringMatching(/^<input(?=[^>]*type="checkbox")(?=[^>]*required="")/)]);
+    expect(form).toContain('برای پاسخ تلفنی.');
+    expect(form).toContain('(اختیاری)');
+    expect(form).toMatch(/<button type="submit"[^>]*>فرستادن پیام<\/button>/);
+    // the version it was drawn from, the robot trap, and a key of the request's own (filled by the script)
+    expect(form).toContain('<input type="hidden" name="formVersion" value="7"/>');
+    expect(form).toContain('<input type="hidden" name="requestKey" value=""/>');
+    expect(stampOf(form)).not.toBe('');
+    expect(form).toContain('name="contact_website"');
+    // nothing of what the site does not draw, in the page or in the data the browser gets
+    for (const never of ['نام بد', 'name="constructor"', 'فایل', 'بی‌گزینه', 'makesLead', 'data-site-form="empty"']) expect(html, never).not.toContain(never);
+  });
+
+  it('keeps only the fields the site draws and the words it shows', () => {
+    const first = siteForm(CONTACT);
+    expect(first?.fields.map(field => field.id)).toEqual(['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9']);
+    expect(Object.keys(first ?? {}).sort()).toEqual(['fields', 'intro', 'key', 'submitLabel', 'successMessage', 'title', 'version']);
+    expect(formParagraphs(first?.intro ?? '')).toEqual(['پرسش‌تان را بنویسید.', MARKUP]);
+  });
+});
+
+describe('sending a form without the script', () => {
+  it('sends the answers by the form\'s own fields under its version, and shows the shop\'s message', async () => {
+    const page = await get('/forms/contact');
+    expect(page.status).toBe(200);
+    expect(page.robots).toBe('noindex');
+    expect(drawn(page.html)).toMatch(/<h1[^>]*>تماس با ما<\/h1>/);
+    const sent = await post('/forms/contact', [...GOOD, ['f99', 'نباید برود'], ['formVersion', '7'], ['requestKey', 'req-from-the-browser-0001'], ['formAt', stampOf(page.html)]]);
+    expect(sent.status).toBe(200);
+    expect(drawn(sent.html)).toContain('پیام شما رسید. پاسخ می‌دهیم.');
+    expect(drawn(sent.html)).toContain('شمارهٔ پیام: ۵۰۱');
+    expect(drawn(sent.html)).not.toContain('action="/forms/contact"');
+    const body = (await lastPost())?.body;
+    expect(body?.formVersion).toBe(7);
+    expect(body?.requestKey).toBe('req-from-the-browser-0001');
+    expect(body?.answers).toEqual({ f1: 'علی رضایی', f2: '۰۹۱۲۳۴۵۶۷۸۹', f3: '', f4: 'پشتیبانی', f5: ['گردنبند', 'گوشواره'], f6: '', f7: '', f8: 'سلام\nیک پرسش دارم', f9: true });
+  });
+
+  it('gives a request without a key one of its own', async () => {
+    const page = await get('/forms/contact');
+    await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['requestKey', ''], ['formAt', stampOf(page.html)]]);
+    expect((await lastPost())?.body.requestKey).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
+  });
+
+  it('shows the form again with what was written and the reason, marking the field', async () => {
+    const page = await get('/forms/contact');
+    const refused = await post('/forms/contact', [['f1', 'علی'], ['f2', '12345'], ['f4', 'فروش'], ['f5', 'گوشواره'], ['f8', 'متن پیام'], ['f9', 'on'], ['formVersion', '7'], ['formAt', stampOf(page.html)]]);
+    expect(refused.status).toBe(200);
+    const html = drawn(refused.html);
+    expect(html).toMatch(/role="alert"[^>]*>«شمارهٔ همراه» را مانند ۰۹۱۲۳۴۵۶۷۸۹ بنویسید\./);
+    expect(inputs(html, 'f2')).toEqual([expect.stringMatching(/^<input(?=[^>]*aria-invalid="true")(?=[^>]*value="12345")/)]);
+    expect(inputs(html, 'f1')).toEqual([expect.stringMatching(/^<input(?=[^>]*value="علی")(?![^>]*aria-invalid="true")/)]);
+    // the reason stands beside the refused field too, tied to it for a screen reader, and beside no other
+    const beside = /<p id="([^"]+)"[^>]*>«شمارهٔ همراه» را مانند ۰۹۱۲۳۴۵۶۷۸۹ بنویسید\.<\/p>/.exec(html)?.[1] ?? 'none';
+    expect(inputs(html, 'f2')[0]).toContain(beside);
+    expect(html.split('«شمارهٔ همراه» را مانند').length - 1).toBe(2);
+    expect(inputs(html, 'f4').filter(tag => tag.includes('checked=""'))).toEqual([expect.stringContaining('value="فروش"')]);
+    expect(inputs(html, 'f5').filter(tag => tag.includes('checked=""'))).toEqual([expect.stringContaining('value="گوشواره"')]);
+    expect(inputs(html, 'f9')).toEqual([expect.stringContaining('checked=""')]);
+    expect(html).toMatch(/<textarea[^>]*name="f8"[^>]*>متن پیام<\/textarea>/);
+    // the same stamp goes back, so fixing one field and sending again is not «too fast»
+    expect(stampOf(html)).toBe(stampOf(page.html));
+  });
+
+  it('never reaches the ERP from another site, with the robot trap sprung, or past a few sends a minute', async () => {
+    const page = await get('/forms/contact');
+    const before = JSON.stringify(await lastPost());
+    const fromAway = await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]], { Origin: 'https://evil.example' });
+    expect([400, 403]).toContain(fromAway.status); // React Router's own guard answers 400 first
+    const fetchSite = await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]], { 'Sec-Fetch-Site': 'cross-site' });
+    expect(fetchSite.status).toBe(403);
+    const trapped = await post('/forms/contact', [...GOOD, ['contact_website', 'http://spam.example'], ['formVersion', '7'], ['formAt', stampOf(page.html)]]);
+    expect(drawn(trapped.html)).toContain('فرستادن این فرم پذیرفته نشد');
+    const noStamp = await post('/forms/contact', [...GOOD, ['formVersion', '7']]);
+    expect(drawn(noStamp.html)).toContain('این صفحه کهنه شده است');
+    expect(JSON.stringify(await lastPost())).toBe(before);
+    // one visitor: a few sends a minute, then the site's own «wait» without asking the ERP
+    resetVisitorLimits();
+    const one = { 'X-Real-IP': '10.9.9.9' };
+    for (let i = 0; i < FORM_SENDS_PER_MINUTE; i++) expect(drawn((await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]], one)).html)).toContain('پیام شما رسید');
+    const sixth = JSON.stringify(await lastPost());
+    expect(drawn((await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]], one)).html)).toContain('در این دقیقه چند بار فرم فرستاده‌اید');
+    expect(JSON.stringify(await lastPost())).toBe(sixth);
+    expect(allowFormSend('')).toBe(true);
+  });
+
+  it('shows the form as it is now when the shop changed it meanwhile, with what was written kept', async () => {
+    const page = await get('/forms/contact');
+    await mockForm(`version=8&title=${encodeURIComponent('تماس با ما (تازه)')}`);
+    const changed = await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]]);
+    const html = drawn(changed.html);
+    expect(html).toContain('این فرم در همین فاصله عوض شده است');
+    expect(html).toMatch(/<h1[^>]*>تماس با ما \(تازه\)<\/h1>/);
+    expect(html).toContain('<input type="hidden" name="formVersion" value="8"/>');
+    expect(inputs(html, 'f1')).toEqual([expect.stringContaining('value="علی رضایی"')]);
+    // sent again as it is drawn now, it goes
+    const again = await post('/forms/contact', [...GOOD, ['formVersion', '8'], ['formAt', stampOf(html)]]);
+    expect(drawn(again.html)).toContain('پیام شما رسید');
+  });
+
+  it('answers a form that is not on the site as a page that is not there, and in place when it is sent', async () => {
+    expect((await get('/forms/no-such-form')).status).toBe(404);
+    expect((await get('/forms/Bad%20Key')).status).toBe(404);
+    const page = await get('/forms/contact');
+    await mockForm('remove=1');
+    // the site still has the form for a minute; the ERP says it is gone, and the visitor is told where the form is
+    const gone = await post('/forms/contact', [...GOOD, ['formVersion', '8'], ['formAt', stampOf(page.html)]]);
+    expect(gone.html).toContain('این فرم دیگر روی سایت نیست.');
+  });
+});
+
+describe('the answers of a posted form', () => {
+  it('reads only the form\'s own fields, each in its kind\'s shape', () => {
+    const form = siteForm(CONTACT);
+    if (!form) throw new Error('the sample form was refused');
+    const posted = new FormData();
+    for (const [name, value] of [['f1', 'نام'], ['f1', 'دوم'], ['f5', 'گردنبند'], ['f9', 'on'], ['constructor', 'x'], ['f99', 'y']]) posted.append(name, value);
+    const { answers, values } = answersOf(form, posted);
+    expect(answers).toEqual({ f1: 'نام', f2: '', f3: '', f4: '', f5: ['گردنبند'], f6: '', f7: '', f8: '', f9: true });
+    expect(values.f9).toBe('on');
+    expect(Object.keys(answers)).not.toContain('constructor');
+  });
+
+  it('is no form in another shape', () => {
+    for (const value of [null, 'form', [], {}, { ...CONTACT, key: 'Bad Key' }, { ...CONTACT, version: 0 }, { ...CONTACT, title: '' }, { ...CONTACT, fields: [] }, { ...CONTACT, fields: [CONTACT.fields[8]] }]) {
+      expect(siteForm(value), JSON.stringify(value)?.slice(0, 60)).toBeNull();
+    }
+  });
+});

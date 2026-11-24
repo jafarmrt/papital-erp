@@ -6,6 +6,7 @@ import {
   BASE_PAGES, FIXED_PAGES, FIXED_PAGE_PREFIX, PAGE_ICONS, PAGE_SLUG_MAX, RICH_TEXT_CHARS_MAX, RICH_TEXT_DEPTH_MAX, RICH_TEXT_NODES_MAX, SECTION_BACKGROUNDS, TEXT_ALIGNS, TEXT_COLORS, pageLink,
   type PageIcon, type RichDoc, type RichMark, type RichNode, type SectionBackground, type TextAlign, type TextColor,
 } from '@erp/storefront/storefrontPageParts';
+import { siteForm } from './forms';
 
 /**
  * v12 phase 10c (start plan V12_SITE_NEXT_START_PLAN.md §7.2): the pages of the ERP's «صفحه‌های سایت» as the site may
@@ -168,6 +169,11 @@ export function sitePageSection(value: unknown): SitePageSection | null {
       return { kind: 'products', background, title, collection: str(value.collection, 200), products: list(value.products, 12).flatMap(raw => siteProductCard(raw) ?? []) };
     case 'button':
       return { kind: 'button', background, label: str(value.label, 80), href: href(value.href) };
+    case 'form': {
+      // v12 phase 10f: a form of «فرم‌های سایت», checked again as a form read on its own is
+      const form = siteForm(value.form);
+      return form ? { kind: 'form', background, form } : null;
+    }
     case 'shippingMethods':
       return { kind: 'shippingMethods', background, title };
     default:

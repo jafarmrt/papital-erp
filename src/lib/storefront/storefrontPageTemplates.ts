@@ -14,6 +14,7 @@ export function emptySection(kind: SectionKind): PageSection {
     case 'map': return { kind, background, title: '', imageAssetId: null, address: '', neshanUrl: '', baladUrl: '', googleUrl: '' };
     case 'products': return { kind, background, title: '', source: 'items', itemIds: [], collection: '' };
     case 'button': return { kind, background, label: '', href: '' };
+    case 'form': return { kind, background, formId: null };
     case 'shippingMethods': return { kind, background, title: 'روش‌های ارسال' };
     default: return isHomeSectionKind(kind) ? emptyHomeSection(kind) : { kind: 'text', background, doc: emptyDoc() };
   }

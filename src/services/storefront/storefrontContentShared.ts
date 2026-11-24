@@ -105,6 +105,7 @@ function auditSection(section: PageSection): Record<string, unknown> {
     case 'map': return { ...base, title: section.title, address: section.address, links: [section.neshanUrl, section.baladUrl, section.googleUrl].filter(Boolean), ...withImages };
     case 'products': return { ...base, title: section.title, ...(section.source === 'items' ? { items: section.itemIds } : { collection: section.collection }) };
     case 'button': return { ...base, label: section.label, links: [section.href].filter(Boolean) };
+    case 'form': return { ...base, formId: section.formId };
     case 'shippingMethods': return { ...base, title: section.title };
     // v12 phase 10e: a part of the home page
     default: return { ...base, ...auditHomeSection(section) };

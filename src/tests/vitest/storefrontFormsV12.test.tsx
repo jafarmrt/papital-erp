@@ -27,7 +27,7 @@ const StorefrontFormsPage = (await import('../../pages/StorefrontFormsPage')).de
 
 const CONTACT: FormValues = { key: 'contact', title: 'تماس با ما', ...contactFormTemplate() };
 const detailOf = (over: Partial<FormDetail> = {}): FormDetail => ({
-  id: 3, key: CONTACT.key, title: CONTACT.title, enabled: false, fieldCount: CONTACT.fields.length, updatedAt: '2026-11-24T08:00:00.000Z', updatedBy: 'owner', version: 4, form: CONTACT, makesLead: false, ...over,
+  id: 3, key: CONTACT.key, title: CONTACT.title, enabled: false, fieldCount: CONTACT.fields.length, updatedAt: '2026-11-24T08:00:00.000Z', updatedBy: 'owner', version: 4, form: CONTACT, makesLead: false, usedInPages: [], ...over,
 });
 const LIST: FormList = {
   data: [{ id: 3, key: 'contact', title: 'تماس با ما', enabled: true, fieldCount: 5, updatedAt: '', updatedBy: '', version: 4 }, { id: 4, key: 'survey', title: 'نظرسنجی', enabled: false, fieldCount: 0, updatedAt: '', updatedBy: '', version: 1 }],
@@ -203,6 +203,19 @@ describe('the screen of the forms of the site', () => {
     expect(sent('DELETE')).toHaveLength(0);
     fireEvent.click(within(screen.getByRole('group', { name: 'تأیید حذف فرم' })).getByRole('button', { name: 'بله، حذف شود' }));
     await waitFor(() => expect(sent('DELETE').map(call => call.url)).toEqual(['/storefront/forms/3?version=4']));
+  });
+
+  it('names the pages a form is in, and does not offer to remove it while one shows it (part 3)', async () => {
+    permissions.current = ['site_content.manage'];
+    open('/site-forms?form=3', detailOf({ enabled: true, usedInPages: ['تماس با ما', 'همکاری'] }));
+    const onSite = await screen.findByRole('region', { name: 'فرم روی سایت' });
+    expect(onSite.textContent).toContain('این فرم در «تماس با ما» و «همکاری» آمده است');
+    expect(onSite.textContent).toContain('اگر خاموش شود، بخش «فرم» آن صفحه روی سایت دیده نمی‌شود');
+    const remove = screen.getByRole('button', { name: 'حذف فرم' }) as HTMLButtonElement;
+    expect(remove.disabled).toBe(true);
+    fireEvent.click(remove);
+    expect(screen.queryByRole('group', { name: 'تأیید حذف فرم' })).toBeNull();
+    expect(sent('DELETE')).toHaveLength(0);
   });
 
   it('shows a holder of the view key the form, with nothing to change it by', async () => {

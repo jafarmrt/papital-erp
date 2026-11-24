@@ -41,6 +41,7 @@ import { myAccount, myGroupPrices, registerAccount, setPasswordWithLink, signIn,
 import { applyForWholesale } from '../services/storefront/storefrontWholesaleApply.service.js';
 import { submitCorporateGift } from '../services/storefront/storefrontInquiry.service.js';
 import { submitFormAnswers } from '../services/storefront/storefrontMessages.service.js';
+import { publicForm } from '../services/storefront/storefrontFormPublic.js';
 import { FORM_FIELDS_MAX, FORM_KEY_MAX } from '../lib/storefront/storefrontFormRules.js';
 import { BUYER_TOKEN_MAX } from '../services/storefront/storefrontBuyerSecrets.js';
 import { PASSWORD_MAX } from '../lib/storefront/storefrontBuyerRules.js';
@@ -461,6 +462,11 @@ const formSubmitSchema = z.object({
       .refine(value => Object.keys(value).length <= FORM_FIELDS_MAX * 2 && JSON.stringify(value).length <= FORM_ANSWERS_CHARS_MAX, 'پاسخ‌های فرم بیش از اندازه بزرگ هستند.'),
   }).strict(),
 });
+
+// the form itself as a visitor sees it: only one that is on the site, with the version its answers are sent under
+router.get('/forms/:key', validate(z.object({ params: formSubmitSchema.shape.params })), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ data: await publicForm(String(req.params.key)) });
+}));
 
 router.post('/forms/:key/submit', authLimiter, validate(formSubmitSchema), asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json({ data: await submitFormAnswers(String(req.params.key), req.body) });
