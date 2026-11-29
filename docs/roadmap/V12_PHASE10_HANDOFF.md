@@ -73,7 +73,7 @@
 - محیط آزمون: `source scripts/ci-test-env.sh`.
 - آزمون رگرسیون یک تکه: `npx tsx scripts/run-tests.ts --suite regression --filter <بخشی از شناسه>` (هر اجرا schema جدای خودش را می‌سازد). مجموعه‌های دیگر: `--suite unit`، `--suite security`.
 - Vitest یک فایل: نخست `unset DATABASE_URL NODE_ENV`، سپس `npx vitest run <فایل>`.
-- سایت: `cd storefront && npm run typecheck && npm run build && npm test` (آزمون‌ها سرورِ ساخته‌شده را در برابر `mock/mockApi.mjs` می‌رانند؛ پیش از آزمون باید build تازه باشد).
+- سایت، در پوشهٔ `storefront` (بسته و اسکریپت‌های خودش را دارد؛ `storefront/README.md`): نخست بررسی نوع با اسکریپت `typecheck` همان پوشه، سپس `npm run build && npm test`. آزمون‌ها سرورِ ساخته‌شده را در برابر `mock/mockApi.mjs` می‌رانند؛ پیش از آزمون باید build تازه باشد.
 - پس از افزودن مسیر: `npx --no-install tsx scripts/route-permissions.ts > docs/security/ROUTE_PERMISSIONS.md`.
 
 ### برای جدول، مسیر یا صفحهٔ تازه این‌ها را فراموش نکنید
