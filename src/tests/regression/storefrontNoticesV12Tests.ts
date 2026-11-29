@@ -10,7 +10,7 @@ import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
-import { NOTICE_STAMP } from '../../lib/storefront/storefrontNoticeRules.js';
+import { NOTICES_MAX, NOTICE_STAMP } from '../../lib/storefront/storefrontNoticeRules.js';
 
 /**
  * v12 phase 10g, part 1 (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰ز»): «اعلان‌های سایت» on real Express routes
@@ -193,6 +193,12 @@ export async function runStorefrontNoticesV12Tests(shouldRun: (id: string, ...ex
       wrong.push(`changing a bar that is on: emptying ${emptied.status} ${String(emptied.body.code)}, change ${changed.status}, on the site ${JSON.stringify(afterChange)} (stamp was ${stampBefore})`);
     }
 
+    // a save that changes nothing writes nothing: the version and the stamp stay (review of #515, L2)
+    const sameAgain = await save(barId, bar({ text: `متن تازه ${tag}`, link: { kind: 'url', target: 'https://example.com/a?b=1' } }));
+    if (sameAgain.status !== 200 || sameAgain.body.data?.version !== changed.body.data?.version || ((await onSite()).bar ?? {}).stamp !== afterChange.stamp) {
+      wrong.push(`a save that changes nothing: ${sameAgain.status}, version ${String(changed.body.data?.version)} -> ${String(sameAgain.body.data?.version)}, stamp ${String(afterChange.stamp)} -> ${String(((await onSite()).bar ?? {}).stamp)}`);
+    }
+
     // 4) its days: before the first and after the last it is not on the site, and the list says where it stands
     const stateOf = async (noticeId: number) => String(((await erp.get('/api/storefront/notices')).body.data as Body[]).find(row => row.id === noticeId)?.state);
     const windows: Array<[string, Body, string, boolean]> = [
@@ -245,6 +251,17 @@ export async function runStorefrontNoticesV12Tests(shouldRun: (id: string, ...ex
     // a page of «صفحه‌های سایت» that is still a draft: a link may name it, and the site has no address for it yet
     const draftPage = await erp.post('/api/storefront/pages', { title: `صفحهٔ پیش‌نویس ${tag}`, slug: `draft-${tag}`, template: null });
     pageId = Number(draftPage.body.data?.id ?? 0);
+    // an image goes towards the site only by someone who may see the library; one that leaves the library leaves the site
+    const noLibrary = await userWith('site_content.view', 'site_content.manage');
+    const { noticeId: otherPopupId } = await make('popup');
+    const forbidden = await noLibrary.put(`/api/storefront/notices/${otherPopupId}`, { ...popup({ imageAssetId: assetId }), version: versions.get(otherPopupId) });
+    await orm.update(mediaAssets).set({ isDeleted: 1 }).where(eq(mediaAssets.id, assetId));
+    const imageGone = await site(`/media/${sha256}.webp`);
+    const popupImageGone = ((await onSite()).popup ?? {}).image;
+    await orm.update(mediaAssets).set({ isDeleted: 0 }).where(eq(mediaAssets.id, assetId));
+    if (forbidden.status !== 403 || forbidden.body.code !== 'STOREFRONT_NOTICE_IMAGE_FORBIDDEN' || imageGone.status !== 404 || popupImageGone !== null) {
+      wrong.push(`an image without the library key: ${forbidden.status} ${String(forbidden.body.code)}; an image removed from the library: ${imageGone.status}, in the pop-up ${JSON.stringify(popupImageGone)}`);
+    }
     const gonePage = await save(popupId, popup({ link: { kind: 'content', pageId }, linkLabel: 'دیدن' }));
     const noButton = (await onSite()).popup ?? {};
     if (gonePage.status !== 200 || noButton.href !== '' || noButton.buttonLabel !== '' || noButton.title !== `خوش آمدید ${tag}`) wrong.push(`a pop-up whose button leads nowhere today: ${gonePage.status} ${JSON.stringify(noButton).slice(0, 300)}`);
@@ -257,14 +274,22 @@ export async function runStorefrontNoticesV12Tests(shouldRun: (id: string, ...ex
     });
     if (code.status !== 201) throw new Error(`making the code: ${code.status} ${JSON.stringify(code.body)}`);
     codeIds.push(Number(code.body.data.id));
-    const withCode = await save(popupId, popup({ discountCode: codeText.toLowerCase() }));
+    const withCode = await save(popupId, popup({ discountCode: codeText.toLowerCase(), imageAssetId: assetId }));
     const codeShown = (await onSite()).popup ?? {};
     await orm.update(storefrontDiscountCodes).set({ isActive: 0 }).where(eq(storefrontDiscountCodes.id, codeIds[0]));
     const codeOff = await onSite();
     const detailCodeOff = (await erp.get(`/api/storefront/notices/${popupId}`)).body.data;
-    await orm.update(storefrontDiscountCodes).set({ isActive: 1 }).where(eq(storefrontDiscountCodes.id, codeIds[0]));
+    // the list says so, and the image is no more the site's than the pop-up is (review of #515, L1 and L3)
+    const heldState = await stateOf(popupId);
+    const imageHeld = await site(`/media/${sha256}.webp`);
+    await orm.update(storefrontDiscountCodes).set({ isActive: 1, accountsOnly: 1 }).where(eq(storefrontDiscountCodes.id, codeIds[0]));
+    const accountsOnly = (await onSite()).popup;
+    await orm.update(storefrontDiscountCodes).set({ accountsOnly: 0 }).where(eq(storefrontDiscountCodes.id, codeIds[0]));
+    if (heldState !== 'held' || imageHeld.status !== 404 || accountsOnly !== null || (await site(`/media/${sha256}.webp`)).status !== 200 || await stateOf(popupId) !== 'live') {
+      wrong.push(`a pop-up held back by its code: list ${heldState}, image ${imageHeld.status}, with a code for accounts only ${JSON.stringify(accountsOnly)}, after the code is back ${await stateOf(popupId)}`);
+    }
     if (withCode.status !== 200 || withCode.body.data?.notice?.discountCode !== codeText || withCode.body.data?.codeLive !== true || codeShown.discountCode !== codeText || codeShown.href !== ''
-      || codeOff.popup !== null || !codeOff.bar || detailCodeOff?.codeLive !== false || detailCodeOff?.state !== 'live' || ((await onSite()).popup ?? {}).discountCode !== codeText) {
+      || codeOff.popup !== null || !codeOff.bar || detailCodeOff?.codeLive !== false || detailCodeOff?.state !== 'held' || ((await onSite()).popup ?? {}).discountCode !== codeText) {
       wrong.push(`a pop-up with a code: save ${withCode.status} ${JSON.stringify(withCode.body.data?.notice?.discountCode)}, shown ${JSON.stringify(codeShown).slice(0, 200)}, with the code off ${JSON.stringify(codeOff.popup)} codeLive ${String(detailCodeOff?.codeLive)}`);
     }
 
@@ -302,11 +327,18 @@ export async function runStorefrontNoticesV12Tests(shouldRun: (id: string, ...ex
       || (await erp.get(`/api/storefront/notices/${popupId}`)).status !== 404 || (await site(`/media/${sha256}.webp`)).status !== 404) {
       wrong.push(`removing the pop-up: stale ${removeStale.status}, ${removed.status}, row ${JSON.stringify({ isDeleted: popupRow?.isDeleted, enabled: popupRow?.enabled })}, on the site ${JSON.stringify(afterRemoval.popup)}, listed ${listed}`);
     }
+    // a removed notice is not there for any change
+    const onRemoved = [
+      (await erp.put(`/api/storefront/notices/${popupId}`, { ...popup(), version: popupRow?.version })).status,
+      (await erp.put(`/api/storefront/notices/${popupId}/enabled`, { enabled: true, version: popupRow?.version })).status,
+      (await erp.del(`/api/storefront/notices/${popupId}?version=${popupRow?.version}`)).status,
+    ].join('/');
+    if (onRemoved !== '404/404/404') wrong.push(`saving, turning on and removing a removed notice: ${onRemoved}`);
     const audits = await orm.select().from(activityLogs).where(and(eq(activityLogs.entity, 'اعلان سایت'), inArray(activityLogs.entityId, [`notice-${barId}`, `notice-${popupId}`]))).orderBy(desc(activityLogs.id));
     const actions = (entityId: string) => audits.filter(a => a.entityId === entityId).map(a => a.action).reverse().join(',');
     const popupActions = actions(`notice-${popupId}`);
     if (!popupActions.startsWith('CREATE,UPDATE') || !popupActions.endsWith('DELETE') || !actions(`notice-${barId}`).startsWith('CREATE,UPDATE,UPDATE')
-      || audits.some(a => !a.username) || !JSON.stringify(audits.find(a => a.action === 'DELETE')?.details ?? '').includes(codeText)) {
+      || !audits.some(a => a.entityId === `notice-${barId}` && String(a.description).includes('روشن شد')) || audits.some(a => !a.username) || !JSON.stringify(audits.find(a => a.action === 'DELETE')?.details ?? '').includes(codeText)) {
       wrong.push(`the audit rows: bar ${actions(`notice-${barId}`)}, pop-up ${popupActions}`);
     }
 
@@ -323,10 +355,20 @@ export async function runStorefrontNoticesV12Tests(shouldRun: (id: string, ...ex
     const imageLive = await site(`/media/${sha256}.webp`);
     if (imageWaiting.status !== 404 || imageLive.status !== 200) wrong.push(`the image of a pop-up waiting for its day: ${imageWaiting.status}, once its day has come ${imageLive.status}`);
 
+    // 10c) there are at most so many notices: one more is refused, and a removed one makes room
+    const liveNow = (await orm.select({ id: storefrontNotices.id }).from(storefrontNotices).where(eq(storefrontNotices.isDeleted, 0))).length;
+    const filler = await orm.insert(storefrontNotices).values(Array.from({ length: NOTICES_MAX - liveNow }, () => ({ kind: 'bar' as const, body: `پرکننده ${tag}` }))).returning({ id: storefrontNotices.id });
+    noticeIds.push(...filler.map(row => row.id));
+    const overCap = await erp.post('/api/storefront/notices', { kind: 'bar' });
+    await orm.update(storefrontNotices).set({ isDeleted: 1 }).where(eq(storefrontNotices.id, filler[0].id));
+    const withRoom = await erp.post('/api/storefront/notices', { kind: 'bar' });
+    if (withRoom.status === 201) noticeIds.push(Number(withRoom.body.data.id));
+    if (overCap.status !== 422 || overCap.body.code !== 'STOREFRONT_NOTICE_TOO_MANY' || withRoom.status !== 201) wrong.push(`one notice more than may be: ${overCap.status} ${String(overCap.body.code)}, after a removal ${withRoom.status}`);
+
     // 11) with the site off nothing is read
     const off = await erp.put('/api/storefront/settings', shop(false, (await erp.get('/api/storefront/settings')).body.data.version));
     const afterOff = await site('/notices');
-    if (off.status !== 200 || afterOff.status === 200) wrong.push(`the site off: ${off.status}, read after ${afterOff.status}`);
+    if (off.status !== 200 || afterOff.status !== 404 || (await site(`/media/${sha256}.webp`)).status !== 404) wrong.push(`the site off: ${off.status}, read after ${afterOff.status}`);
 
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({ id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart }));

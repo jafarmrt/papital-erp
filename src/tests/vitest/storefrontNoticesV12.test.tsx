@@ -176,7 +176,8 @@ describe('the notices of the site in the ERP', () => {
     open('/site-notices?notice=3', detailOf({ ...POPUP, link: { kind: 'path', target: '/products', itemId: null, campaignId: null, pageId: null, newsId: null }, linkLabel: 'دیدن محصولات' }));
     expect(((await screen.findByLabelText('عنوان')) as HTMLInputElement).value).toBe('خوش آمدید');
     expect(field('متن دکمه').value).toBe('دیدن محصولات');
-    expect(field('چند ثانیه پس از باز شدن صفحه').min).toBe('5');
+    // the seconds are the app's shared number field (Persian digits are read), never a number-type input
+    expect(field('چند ثانیه پس از باز شدن صفحه').type).not.toBe('number');
     // a button without words is said before anything is sent
     fireEvent.change(field('متن دکمه'), { target: { value: '' } });
     expect((await screen.findByRole('alert')).textContent).toContain('متن دکمه را بنویسید');
@@ -187,8 +188,10 @@ describe('the notices of the site in the ERP', () => {
     fireEvent.change(field('کد تخفیف'), { target: { value: 'yalda-10' } });
     expect(field('کد تخفیف').value).toBe('YALDA-10');
     fireEvent.change(field('چند ثانیه پس از باز شدن صفحه'), { target: { value: '3' } });
-    expect((await screen.findByRole('alert')).textContent).toContain('دست‌کم ۵');
-    fireEvent.change(field('چند ثانیه پس از باز شدن صفحه'), { target: { value: '15' } });
+    // (the field says its own bound too; the notice's rule is what holds the save back)
+    expect((await screen.findAllByRole('alert')).map(el => el.textContent ?? '').some(words => words.includes('دست‌کم ۵'))).toBe(true);
+    expect(saveButton().disabled).toBe(true);
+    fireEvent.change(field('چند ثانیه پس از باز شدن صفحه'), { target: { value: '۱۵' } });
     fireEvent.change(field('کجا نشان داده شود'), { target: { value: 'home' } });
     fireEvent.click(saveButton());
     await waitFor(() => expect(sent('PUT')).toHaveLength(1));

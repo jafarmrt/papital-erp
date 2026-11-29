@@ -45,21 +45,37 @@ const auditOf = (notice: NoticeValues) => ({ ...notice, link: notice.link ? site
 
 /** The live notices as the rules read them, for telling which one of a kind the site shows */
 const standingOf = (row: NoticeRecord) => ({ id: row.id, kind: row.kind, enabled: row.enabled === 1, startsOn: row.startsOn ?? '', endsOn: row.endsOn ?? '' });
-function listRowOf(row: NoticeRecord, all: readonly NoticeRecord[], today: string): NoticeListRow {
+/**
+ * The pop-up in front today that is not on the site because a guest cannot use its discount code now (its id), else
+ * null. The list says so by itself (review of #515, L1: it said «روی سایت» while the site showed no pop-up); the
+ * pop-up behind it does not come forward meanwhile.
+ */
+async function heldPopupId(rows: readonly NoticeRecord[], today: string): Promise<number | null> {
+  const front = shownNotice(rows.map(standingOf), 'popup', today);
+  const row = front ? rows.find(r => r.id === front.id) : undefined;
+  return row && row.discountCode !== '' && (await shownCode(row.discountCode)) === '' ? row.id : null;
+}
+function listRowOf(row: NoticeRecord, all: readonly NoticeRecord[], today: string, heldId: number | null): NoticeListRow {
   const standing = standingOf(row);
   const state = noticeState(standing, today);
   return {
     id: row.id, kind: row.kind, name: noticeName({ kind: row.kind, title: row.title, text: row.body }), enabled: standing.enabled, startsOn: standing.startsOn, endsOn: standing.endsOn,
-    state: state === 'live' && shownNotice(all.map(standingOf), row.kind, today)?.id !== row.id ? 'behind' : state,
+    state: state !== 'live' ? state : row.id === heldId ? 'held' : shownNotice(all.map(standingOf), row.kind, today)?.id !== row.id ? 'behind' : state,
     updatedAt: row.updatedAt, updatedBy: row.updatedBy, version: row.version,
   };
 }
+/** Whether two notices are the same in every field (a link by its parts, whatever order the database keeps them in) */
+const sameNotice = (a: NoticeValues, b: NoticeValues): boolean => {
+  const flat = (n: NoticeValues) => JSON.stringify({ ...n, link: n.link ? Object.entries(n.link).sort(([x], [y]) => x.localeCompare(y)) : null });
+  return flat(a) === flat(b);
+};
 const liveRows = (executor: DbExecutor) => executor.select().from(storefrontNotices).where(eq(storefrontNotices.isDeleted, 0)).orderBy(desc(storefrontNotices.id));
 
 /** `GET /api/storefront/notices`: the shop's notices, the newest first, each with where it stands today */
 export async function listNotices(executor: DbExecutor): Promise<NoticeList> {
   const [rows, today] = [await liveRows(executor), await businessTodayIsoDate()];
-  return { data: rows.map(row => listRowOf(row, rows, today)), max: NOTICES_MAX, today };
+  const heldId = await heldPopupId(rows, today);
+  return { data: rows.map(row => listRowOf(row, rows, today, heldId)), max: NOTICES_MAX, today };
 }
 
 async function detailOf(executor: DbExecutor, id: number): Promise<NoticeDetail> {
@@ -68,7 +84,7 @@ async function detailOf(executor: DbExecutor, id: number): Promise<NoticeDetail>
   if (!row) throw notFound();
   const [image] = row.imageAssetId ? await assetInfos(executor, [row.imageAssetId]) : [];
   return {
-    ...listRowOf(row, rows, today), notice: noticeValuesOf(row), imageTitle: image?.title ?? '', imageUsable: image?.usable ?? false,
+    ...listRowOf(row, rows, today, await heldPopupId(rows, today)), notice: noticeValuesOf(row), imageTitle: image?.title ?? '', imageUsable: image?.usable ?? false,
     codeLive: row.discountCode !== '' && (await shownCode(row.discountCode)) !== '',
   };
 }
@@ -146,6 +162,9 @@ export async function saveNotice(req: Request, id: number, input: NoticeSaveInpu
     const notice = checked.notice;
     if (notice.kind !== row.kind) throw invalid('نوع اعلان پس از ساخت عوض نمی‌شود؛ اعلان تازه‌ای بسازید.', 'kind', 'STOREFRONT_NOTICE_KIND_FIXED');
     await checkReferences(req, tx, notice, row);
+    // a save that changes nothing writes nothing: the notice's stamp stays, so the site does not show a closed bar
+    // again to every visitor (review of #515, L2)
+    if (sameNotice(notice, noticeValuesOf(row))) return;
     await tx.update(storefrontNotices).set({ ...columnsOf(notice), version: nextVersion(row.version), updatedBy: actorOf(req), updatedAt: systemNowUtcIso() }).where(eq(storefrontNotices.id, id));
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `notice-${id}`,

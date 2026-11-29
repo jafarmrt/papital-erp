@@ -91,7 +91,8 @@ export function NoticeEditor({ detail, canManage, onBack, onDeleted }: { detail:
   const standing = dirty ? 'نخست اعلان را ذخیره کنید.'
     : !base.enabled && notReady ? notReady.message
       : !base.enabled ? 'تا این کلید خاموش است، سایت این اعلان را نشان نمی‌دهد.'
-        : detail.state === 'live' ? (popup && draft.discountCode && !detail.codeLive ? 'روشن است، ولی کد تخفیف آن اکنون قابل استفاده نیست؛ تا کد زنده نشود پاپ‌آپ روی سایت نمی‌آید.' : 'اکنون روی سایت است.')
+        : detail.state === 'held' || (detail.state === 'live' && popup && draft.discountCode !== '' && !detail.codeLive) ? 'روشن است، ولی کد تخفیف آن اکنون قابل استفاده نیست؛ تا کد زنده نشود هیچ پاپ‌آپی روی سایت نمی‌آید.'
+          : detail.state === 'live' ? 'اکنون روی سایت است.'
           : detail.state === 'waiting' ? 'روشن است و از روز آغازش روی سایت می‌آید.'
             : detail.state === 'ended' ? 'روشن است، ولی روز پایانش گذشته است و روی سایت نیست.'
               : `روشن است، ولی سایت اکنون ${kindTitle} دیگری را نشان می‌دهد که روز آغازش دیرتر است.`;

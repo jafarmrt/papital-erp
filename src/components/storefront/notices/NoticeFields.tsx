@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { DecimalInput } from '../../common/DecimalInput';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { useMenuLinkOptionsQuery } from '../../../hooks/queries/useStorefrontMenuQueries';
 import {
@@ -117,8 +118,8 @@ export function NoticeFields({ id, draft, problemField, imageTitle, imageUnusabl
             </div>
             <div>
               <label htmlFor={`${id}-delay`} className={label}>چند ثانیه پس از باز شدن صفحه</label>
-              <input id={`${id}-delay`} type="number" inputMode="numeric" dir="ltr" min={NOTICE_DELAY_MIN} max={NOTICE_DELAY_MAX} className={`${field} ${mark('delaySeconds')}`}
-                value={Number.isFinite(draft.delaySeconds) ? draft.delaySeconds : ''} onChange={e => onChange({ delaySeconds: e.target.value === '' ? Number.NaN : Math.trunc(Number(e.target.value)) })} />
+              <DecimalInput id={`${id}-delay`} className={`${field} ${mark('delaySeconds')}`} grouped={false} min={NOTICE_DELAY_MIN} max={NOTICE_DELAY_MAX} step={1}
+                value={Number.isFinite(draft.delaySeconds) ? draft.delaySeconds : ''} onValueChange={text => onChange({ delaySeconds: text === '' ? Number.NaN : Number(text) })} />
             </div>
           </div>
         )}

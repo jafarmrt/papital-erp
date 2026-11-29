@@ -175,8 +175,8 @@ export const emptyNotice = (kind: NoticeKind): NoticeValues => ({
 
 /** Where a notice stands on a day (`today`: a Tehran day): switched off, before its days, inside them, or past them */
 export type NoticeState = 'off' | 'waiting' | 'live' | 'ended';
-export const NOTICE_STATE_TITLES: Readonly<Record<NoticeState | 'behind', string>> = {
-  off: 'خاموش', waiting: 'در انتظار روز آغاز', live: 'روی سایت', ended: 'پایان‌یافته', behind: 'پشت اعلانی تازه‌تر',
+export const NOTICE_STATE_TITLES: Readonly<Record<NoticeState | 'behind' | 'held', string>> = {
+  off: 'خاموش', waiting: 'در انتظار روز آغاز', live: 'روی سایت', ended: 'پایان‌یافته', behind: 'پشت اعلانی تازه‌تر', held: 'کد تخفیف غیرفعال',
 };
 export function noticeState(notice: { enabled: boolean; startsOn: string; endsOn: string }, today: string): NoticeState {
   if (!notice.enabled) return 'off';

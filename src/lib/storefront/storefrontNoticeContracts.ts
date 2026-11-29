@@ -10,8 +10,11 @@ export interface NoticeListRow {
   enabled: boolean;
   startsOn: string;
   endsOn: string;
-  /** where it stands today; `behind` = inside its days, but a notice of its kind whose days began later is the one shown */
-  state: NoticeState | 'behind';
+  /**
+   * where it stands today; `behind` = inside its days, but a notice of its kind whose days began later is the one in
+   * front; `held` = the pop-up in front, not on the site because a guest cannot use its discount code now
+   */
+  state: NoticeState | 'behind' | 'held';
   updatedAt: string;
   updatedBy: string;
   version: number;

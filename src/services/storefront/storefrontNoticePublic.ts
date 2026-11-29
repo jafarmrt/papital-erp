@@ -44,6 +44,19 @@ async function shownOf(rows: readonly NoticeRecord[], kind: 'bar' | 'popup', tod
   return checked.notice ? { row, notice: checked.notice } : null;
 }
 
+/**
+ * The pop-up that goes out now, with the code it shows ('' when it shows none): the one shown today, of the kept
+ * shape, and, when it was written to show a discount code, only while a guest could use that code. The read, the
+ * image and the ERP's list all ask here, so none of them says more than the others (review of #515, L1 and L3).
+ */
+export async function popupGoingOut(rows: readonly NoticeRecord[], today: string): Promise<{ row: NoticeRecord; notice: NoticeValues; code: string } | null> {
+  const popup = await shownOf(rows, 'popup', today);
+  if (!popup) return null;
+  const code = popup.notice.discountCode ? await shownCode(popup.notice.discountCode) : '';
+  // a pop-up written to show a code has nothing to say once the code cannot be used
+  return popup.notice.discountCode && !code ? null : { ...popup, code };
+}
+
 /** `GET /api/storefront/v1/notices`: the bar and the pop-up the site shows now (each null when there is none) */
 export async function publicNotices(): Promise<StorefrontPublicNotices> {
   const settings = await storefrontSettingValues(orm);
@@ -51,7 +64,7 @@ export async function publicNotices(): Promise<StorefrontPublicNotices> {
   const rows = await liveRows();
   if (rows.length === 0) return { bar: null, popup: null };
   const today = await businessTodayIsoDate();
-  const [bar, popup] = [await shownOf(rows, 'bar', today), await shownOf(rows, 'popup', today)];
+  const [bar, popup] = [await shownOf(rows, 'bar', today), await popupGoingOut(rows, today)];
   const links = [bar?.notice.link, popup?.notice.link].filter((link): link is SiteLink => Boolean(link));
   const resolve = links.length ? await siteLinkResolver(links) : () => null;
   const target = (link: SiteLink | null) => {
@@ -65,21 +78,17 @@ export async function publicNotices(): Promise<StorefrontPublicNotices> {
   }
   let publicPopup: StorefrontPublicPopup | null = null;
   if (popup) {
-    const code = popup.notice.discountCode ? await shownCode(popup.notice.discountCode) : '';
-    // a pop-up written to show a code has nothing to say once the code cannot be used
-    if (!popup.notice.discountCode || code) {
-      const to = target(popup.notice.link);
-      const images = await imagesOf(popup.notice.imageAssetId ? [popup.notice.imageAssetId] : []);
-      publicPopup = {
-        stamp: noticeStampOf(popup.row), title: popup.notice.title, text: popup.notice.text, image: imageOf(images, popup.notice.imageAssetId, ''),
-        buttonLabel: to.href ? popup.notice.linkLabel : '', ...to, discountCode: code, scope: popup.notice.scope, delaySeconds: popup.notice.delaySeconds,
-      };
-    }
+    const to = target(popup.notice.link);
+    const images = await imagesOf(popup.notice.imageAssetId ? [popup.notice.imageAssetId] : []);
+    publicPopup = {
+      stamp: noticeStampOf(popup.row), title: popup.notice.title, text: popup.notice.text, image: imageOf(images, popup.notice.imageAssetId, ''),
+      buttonLabel: to.href ? popup.notice.linkLabel : '', ...to, discountCode: popup.code, scope: popup.notice.scope, delaySeconds: popup.notice.delaySeconds,
+    };
   }
   return { bar: publicBar, popup: publicPopup };
 }
 
-/** The file of the image of the pop-up the site shows now; an image of any other notice is the same 404 as a file that does not exist */
+/** The file of the image of the pop-up that goes out now; an image of any other notice is the same 404 as a file that does not exist */
 export async function noticeImageFile(file: string): Promise<string> {
   const match = MEDIA_FILE_NAME.exec(file);
   const notFound = new NotFoundError('پیدا نشد');
@@ -91,7 +100,7 @@ export async function noticeImageFile(file: string): Promise<string> {
       eq(storefrontNotices.isDeleted, 0), eq(storefrontNotices.enabled, 1), eq(storefrontNotices.kind, 'popup')));
   const usable = held.filter(row => (thumb ? row.thumbBytes : row.lightBytes) !== null);
   if (usable.length === 0) throw notFound;
-  const shown = shownNotice((await liveRows()).map(standingOf), 'popup', await businessTodayIsoDate());
-  if (!shown || !usable.some(row => row.id === shown.id)) throw notFound;
+  const going = await popupGoingOut(await liveRows(), await businessTodayIsoDate());
+  if (!going || !usable.some(row => row.id === going.row.id)) throw notFound;
   return mediaFilePath(sha256, thumb ? 'thumb' : 'light', 'webp');
 }

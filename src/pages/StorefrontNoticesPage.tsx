@@ -16,7 +16,7 @@ import { isoToJalaliDate } from '../utils/calendarDate';
  * only while its own switch is on (off for a new one) and today is inside its days; of each kind the site shows one.
  */
 const STATE_STYLES: Readonly<Record<NoticeListRow['state'], string>> = {
-  live: 'bg-emerald-50 text-emerald-800', waiting: 'bg-sky-50 text-sky-800', behind: 'bg-amber-50 text-amber-800', ended: 'bg-slate-100 text-slate-700', off: 'bg-slate-100 text-slate-700',
+  live: 'bg-emerald-50 text-emerald-800', waiting: 'bg-sky-50 text-sky-800', behind: 'bg-amber-50 text-amber-800', held: 'bg-rose-50 text-rose-800', ended: 'bg-slate-100 text-slate-700', off: 'bg-slate-100 text-slate-700',
 };
 export const noticeDays = (row: { startsOn: string; endsOn: string }): string => (
   [row.startsOn ? `از ${isoToJalaliDate(row.startsOn)}` : '', row.endsOn ? `تا ${isoToJalaliDate(row.endsOn)}` : ''].filter(Boolean).join(' ') || 'بی تاریخ'
