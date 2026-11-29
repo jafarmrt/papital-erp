@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 661
+تعداد مسیرها: 668
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -485,6 +485,12 @@
 | POST | `/api/storefront/news/:id/revert` | site_content.manage |
 | POST | `/api/storefront/news/:id/unpublish` | site_content.manage |
 | PUT | `/api/storefront/news/site` | site_content.manage |
+| GET | `/api/storefront/notices/` | site_content.view |
+| POST | `/api/storefront/notices/` | site_content.manage |
+| DELETE | `/api/storefront/notices/:id` | site_content.manage |
+| GET | `/api/storefront/notices/:id` | site_content.view |
+| PUT | `/api/storefront/notices/:id` | site_content.manage |
+| PUT | `/api/storefront/notices/:id/enabled` | site_content.manage |
 | GET | `/api/storefront/orders` | site_orders.view |
 | GET | `/api/storefront/orders/:id` | site_orders.view |
 | POST | `/api/storefront/orders/:id/approve-on-account` | site_orders.manage |
@@ -563,6 +569,7 @@
 | GET | `/api/storefront/v1/news` | public |
 | GET | `/api/storefront/v1/news-index` | public |
 | GET | `/api/storefront/v1/news/:slug` | public |
+| GET | `/api/storefront/v1/notices` | public |
 | POST | `/api/storefront/v1/orders` | public |
 | GET | `/api/storefront/v1/orders/:number` | public |
 | POST | `/api/storefront/v1/orders/:number/access` | public |

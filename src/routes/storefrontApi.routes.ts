@@ -42,6 +42,7 @@ import { myAccount, myGroupPrices, registerAccount, setPasswordWithLink, signIn,
 import { applyForWholesale } from '../services/storefront/storefrontWholesaleApply.service.js';
 import { submitCorporateGift } from '../services/storefront/storefrontInquiry.service.js';
 import { submitFormAnswers } from '../services/storefront/storefrontMessages.service.js';
+import { noticeImageFile, publicNotices } from '../services/storefront/storefrontNoticePublic.js';
 import { publicForm } from '../services/storefront/storefrontFormPublic.js';
 import { FORM_FIELDS_MAX, FORM_KEY_MAX } from '../lib/storefront/storefrontFormRules.js';
 import { MESSAGES_PER_VISITOR_HOUR, MESSAGE_TRIES_PER_MINUTE } from '../lib/storefront/storefrontMessageRules.js';
@@ -263,7 +264,8 @@ router.get('/facets', asyncHandler(async (_req: Request, res: Response) => {
 /**
  * A photo of an item on the site, else (v11 phase 8.5b) the hero image of a campaign page on the site now, else (v12
  * phase 10c) an image a published page names, else (10d) an image a news item on the site now names, else (10e) the
- * image of a collection that has an item on the site now; an image of a draft is the same 404 as a file that does not exist
+ * image of a collection that has an item on the site now, else (10g) the image of the pop-up the site shows now; an
+ * image of a draft is the same 404 as a file that does not exist
  */
 async function siteMediaFile(file: string): Promise<string> {
   try {
@@ -286,7 +288,7 @@ async function siteMediaFile(file: string): Promise<string> {
   } catch (error) {
     if (!(error instanceof NotFoundError)) throw error;
   }
-  return collectionImageFile(file);
+  return collectionImageFile(file).catch((error: unknown) => { if (error instanceof NotFoundError) return noticeImageFile(file); throw error; });
 }
 
 const sendImage = (res: Response, filePath: string, cacheControl: string) => new Promise<void>((resolve, reject) => {
@@ -483,6 +485,10 @@ const formSubmitSchema = z.object({
       .pipe(z.record(z.string().max(12), z.union([z.string().max(8000), z.boolean(), z.array(z.string().max(200)).max(20)]))),
   }).strict(),
 });
+
+// v12 phase 10g (start plan §7.2 «۱۰ز»): the «نوار اعلان» and the «پاپ‌آپ» the site shows now (each null when there
+// is none): only their words, where they lead and a stamp; never a row id, an editor, their days or a notice that is off
+router.get('/notices', asyncHandler(async (_req: Request, res: Response) => { res.json({ data: await publicNotices() }); }));
 
 // the form itself as a visitor sees it: only one that is on the site, with the stamp its answers are sent under
 router.get('/forms/:key', validate(z.object({ params: formSubmitSchema.shape.params })), asyncHandler(async (req: Request, res: Response) => {
