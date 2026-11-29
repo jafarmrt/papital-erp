@@ -1,3 +1,5 @@
+import { isIPv6 } from 'node:net';
+
 /**
  * v12 phase 7 (site review 1.4): a limit per visitor on what this app asks the ERP for that no cache can answer, the
  * catalog search first. Every visitor reaches the ERP through this one server, so without it one script sending a fresh
@@ -39,10 +41,44 @@ export function searchRetryAfter(address: string, now: number = Date.now()): num
 /** v12 phase 10f: the forms of «فرم‌های سایت» one visitor may send in a minute, before the ERP is asked at all */
 export const FORM_SENDS_PER_MINUTE = 5;
 
+/**
+ * A visitor's address as the forms count it: an IPv6 address by its first half (a home line or a phone holds a whole
+ * /64, so each of its addresses would be a visitor of its own; review of #514, L7), an IPv4 address written the IPv6
+ * way as itself, any other as it is.
+ */
+export function countedAddress(address: string): string {
+  const plain = address.split('%')[0];
+  if (!isIPv6(plain)) return address;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(plain);
+  if (mapped) return mapped[1];
+  const [head, tail] = plain.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const groups = plain.includes('::') ? [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return `${groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '').toLowerCase()).join(':')}::/64`;
+}
+
+/** the times a minute the site asks the ERP again for one form because a send named another stamp than its copy */
+export const FORM_REFRESHES_PER_MINUTE = 12;
+
+/** Whether one form may be asked for again now; the answer counts the read. It is a count of the form, not of a visitor */
+export function allowFormRefresh(formKey: string, now: number = Date.now()): boolean {
+  const key = `form-refresh:${formKey}`;
+  const current = windows.get(key);
+  if (!current || now - current.start >= WINDOW_MS) {
+    windows.delete(key);
+    if (windows.size >= KEYS_MAX) windows.delete(windows.keys().next().value as string);
+    windows.set(key, { start: now, count: 1 });
+    return true;
+  }
+  current.count += 1;
+  return current.count <= FORM_REFRESHES_PER_MINUTE;
+}
+
 /** Whether this visitor may send one more form now; the answer counts the send */
 export function allowFormSend(address: string, now: number = Date.now()): boolean {
   if (!address) return true;
-  const key = `form:${address}`;
+  const key = `form:${countedAddress(address)}`;
   const current = windows.get(key);
   if (!current || now - current.start >= WINDOW_MS) {
     windows.delete(key);

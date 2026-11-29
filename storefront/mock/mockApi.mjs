@@ -127,6 +127,9 @@ let lastPost = null;
 // v12 phase 10f: the forms of the site by key, how often one was read, and the next message's number
 const mockForms = process.env.MOCK_FORMS ? JSON.parse(process.env.MOCK_FORMS) : {};
 let formReads = 0;
+let formSends = 0;
+let formsDown = false;
+let formKeyReused = false;
 let nextMessage = 501;
 const readBody = req => new Promise(resolve => {
   let body = '';
@@ -407,8 +410,13 @@ createServer(async (req, res) => {
   if (url.pathname === '/__mock/form') {
     const key = url.searchParams.get('key') ?? '';
     if (url.searchParams.has('stamp') && mockForms[key]) mockForms[key] = { ...mockForms[key], stamp: url.searchParams.get('stamp'), ...(url.searchParams.has('title') ? { title: url.searchParams.get('title') } : {}) };
+    // `fields` (JSON) gives the form other fields; `down=1` makes every read and send of a form fail as an ERP that is
+    // away does (`down=0` ends it); `reused=1` answers the next send «this request key was used for another message»
+    if (url.searchParams.has('fields') && mockForms[key]) mockForms[key] = { ...mockForms[key], fields: JSON.parse(url.searchParams.get('fields')) };
+    if (url.searchParams.has('down')) formsDown = url.searchParams.get('down') === '1';
+    if (url.searchParams.get('reused') === '1') formKeyReused = true;
     if (url.searchParams.get('remove') === '1') delete mockForms[key];
-    return send(res, 200, { reads: formReads });
+    return send(res, 200, { reads: formReads, sends: formSends });
   }
   // v12 phase 7: the tests turn the SMS sign-in on and off while the mock runs (the guest's phone proof at the checkout)
   if (url.pathname === '/__mock/email-login') {
@@ -449,12 +457,15 @@ createServer(async (req, res) => {
   // form has changed»; `GET /__mock/form?key=…&stamp=…` moves it), a required field left empty, and a mobile number.
   const formRoute = /^\/forms\/([^/]+)(\/submit)?$/.exec(route);
   if (formRoute) {
+    if (formsDown) return send(res, 503, { error: 'unavailable' });
     const found = Object.prototype.hasOwnProperty.call(mockForms, formRoute[1]) ? mockForms[formRoute[1]] : null;
     if (!found) return send(res, 404, { error: 'این فرم پیدا نشد.', code: 'STOREFRONT_FORM_NOT_FOUND' });
     if (!formRoute[2] && req.method === 'GET') { formReads += 1; return send(res, 200, { data: found }); }
     if (formRoute[2] && req.method === 'POST') {
       const body = await readBody(req);
       lastPost = { route, orderKey: '', session: '', body, visitor: String(req.headers['x-storefront-client-ip'] ?? '') };
+      formSends += 1;
+      if (formKeyReused) { formKeyReused = false; return send(res, 422, { error: 'این شناسهٔ درخواست پیش‌تر برای پیام دیگری به کار رفته است.', code: 'STOREFRONT_REQUEST_KEY_REUSED' }); }
       if (body.formStamp !== found.stamp) return send(res, 422, { error: 'این فرم عوض شده است؛ صفحه را دوباره باز کنید و فرم را از نو پر کنید.', code: 'STOREFRONT_MESSAGE_FORM_CHANGED' });
       for (const field of found.fields ?? []) {
         const given = (body.answers ?? {})[field.id];

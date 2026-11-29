@@ -14,16 +14,21 @@ const limiter = () => takenCountLimiter({
   taken: res => res.statusCode === 201, message: 'too many', code: 'BUSY',
 });
 
-/** one request through the limiter; `answer(status)` finishes it, `hangUp()` closes it with no answer */
+/** one request through the limiter; `answer(status)` is the route ending its answer, `hangUp()` the caller leaving before or after it */
 function arrive(handle: ReturnType<typeof limiter>, visitor: string | null) {
-  const res = Object.assign(new EventEmitter(), { statusCode: 200, headers: {} as Record<string, string>, setHeader(name: string, value: string) { this.headers[name] = value; } });
+  const res = Object.assign(new EventEmitter(), {
+    statusCode: 200, headers: {} as Record<string, string>, ended: 0,
+    setHeader(name: string, value: string) { this.headers[name] = value; },
+    end() { this.ended += 1; return this; },
+  });
   const next = vi.fn<(err?: unknown) => void>();
   handle({ headers: visitor === null ? {} : { 'x-visitor': visitor } } as unknown as Request, res as unknown as Response, next as NextFunction);
   const refused = next.mock.calls[0]?.[0] as { statusCode?: number; code?: string } | undefined;
   return {
     passed: next.mock.calls.length === 1 && refused === undefined, refused, retryAfter: res.headers['Retry-After'],
-    answer: (status: number) => { res.statusCode = status; res.emit('finish'); res.emit('close'); },
+    answer: (status: number) => { res.statusCode = status; res.end(); },
     hangUp: () => { res.emit('close'); },
+    ended: () => res.ended,
   };
 }
 
@@ -50,10 +55,25 @@ describe('the count of what a route took, per caller', () => {
     expect(arrive(handle, 'a').passed).toBe(false);
   });
 
-  it('keeps the place of a caller that hangs up before the answer: its message may well be kept', () => {
+  it('counts by what the route answered, whether or not the caller waited to hear it', () => {
     const handle = limiter();
-    for (let i = 0; i < 3; i++) { const one = arrive(handle, 'a'); expect(one.passed).toBe(true); one.hangUp(); }
+    // three callers that left and whose messages were taken all the same: their places are held
+    for (let i = 0; i < 3; i++) { const one = arrive(handle, 'a'); expect(one.passed).toBe(true); one.hangUp(); one.answer(201); }
     expect(arrive(handle, 'a').passed).toBe(false);
+    // ten that left and were refused: no place is held, though nobody heard the refusal (review of #514, L4)
+    for (let i = 0; i < 10; i++) { const one = arrive(handle, 'b'); expect(one.passed, String(i)).toBe(true); one.hangUp(); one.answer(422); }
+    const afterRefusals = arrive(handle, 'b');
+    expect(afterRefusals.passed).toBe(true);
+    // a request the route has not answered yet keeps its place
+    const waiting = [afterRefusals, arrive(handle, 'b'), arrive(handle, 'b')];
+    waiting[1].hangUp();
+    expect(arrive(handle, 'b').passed).toBe(false);
+    // and the route's own ending of the answer still happens, once, however often it is ended
+    waiting[0].answer(422);
+    waiting[0].answer(422);
+    expect(waiting[0].ended()).toBe(2);
+    expect(arrive(handle, 'b').passed).toBe(true);
+    expect(arrive(handle, 'b').passed).toBe(false);
   });
 
   it('holds a place from the arrival, so requests that arrive together cannot all pass', () => {
@@ -86,13 +106,21 @@ describe('the count of what a route took, per caller', () => {
     for (let i = 0; i < 10; i++) { const one = arrive(handle, null); expect(one.passed).toBe(true); one.answer(201); }
   });
 
-  it('forgets the callers whose window has ended once there are many', () => {
+  it('forgets the callers whose window has ended once there are many, looking through them at most once a minute', () => {
     const handle = limiter();
+    const seen = vi.spyOn(Map.prototype, 'delete');
     for (let i = 0; i < 2100; i++) arrive(handle, `old-${i}`).answer(201);
     for (let i = 0; i < 3; i++) arrive(handle, 'a').answer(201);
     vi.advanceTimersByTime(HOUR);
-    // the sweep runs on an arrival: the old caller's count is gone with its window either way, and nothing is refused
+    seen.mockClear();
     expect(arrive(handle, 'new').passed).toBe(true);
+    const dropped = seen.mock.calls.length;
+    expect(dropped).toBeGreaterThanOrEqual(2101);
+    // the next arrivals of that minute look through nothing
+    for (let i = 0; i < 2100; i++) arrive(handle, `next-${i}`).answer(201);
+    seen.mockClear();
     expect(arrive(handle, 'a').passed).toBe(true);
+    expect(seen.mock.calls.length).toBe(0);
+    seen.mockRestore();
   });
 });

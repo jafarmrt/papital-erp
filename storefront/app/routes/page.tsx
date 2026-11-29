@@ -6,6 +6,7 @@ import { siteEnv } from '../lib/site.server';
 import { sitePageMeta } from '../lib/meta';
 import { shippingViewFor } from '../lib/pageView.server';
 import { SitePageView } from '../components/SitePageView';
+export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
 
 /**
  * v12 phase 10c: a page the shop made in the ERP's «صفحه‌های سایت», at `/pages/<its address>`. It is a page only while

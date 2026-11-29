@@ -23,6 +23,8 @@ export interface FormAnswer {
   stamp?: string;
   /** the form as it is now, when the ERP said it has changed since the page was drawn */
   form?: SiteForm;
+  /** the request's key was taken by an earlier send: the next send goes out under a key of its own */
+  renew?: boolean;
 }
 
 const inputClass = 'block min-h-12 w-full rounded-control border border-border bg-card px-4 text-lg text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring';
@@ -62,7 +64,7 @@ function FormField({ field, id, value, refusal }: { field: SiteFormField; id: st
   if (field.kind === 'consent') {
     return (
       <div className="space-y-2">
-        <label className="flex min-h-12 items-start gap-3 text-base leading-8">
+        <label className="flex min-h-12 min-w-0 items-start gap-3 text-base leading-8">
           <input type="checkbox" name={field.id} defaultChecked={value === 'on'} required={field.required} aria-invalid={invalid || undefined} aria-describedby={described} className="mt-2 size-5 shrink-0" />
           <span className="min-w-0 break-words">{field.label}</span>
         </label>
@@ -73,13 +75,13 @@ function FormField({ field, id, value, refusal }: { field: SiteFormField; id: st
   if (field.kind === 'choice' || field.kind === 'choices') {
     const picked = Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : [];
     return (
-      <fieldset className="space-y-2" aria-describedby={described} aria-invalid={invalid || undefined}>
-        <legend className="text-base font-bold">{field.label}{optional}</legend>
+      <fieldset className="min-w-0 space-y-2" aria-describedby={described}>
+        <legend className="max-w-full text-base font-bold break-words">{field.label}{optional}</legend>
         <div className={`space-y-1 rounded-control border bg-card p-2 ${invalid ? 'border-destructive' : 'border-border'}`}>
           {field.options.map((option, index) => (
-            <label key={option} className="flex min-h-11 items-center gap-3 rounded-control px-2 text-base">
+            <label key={option} className="flex min-h-11 min-w-0 items-center gap-3 rounded-control px-2 text-base">
               {/* one choice of a required field is asked for by the browser; several are checked when the form is sent */}
-              <input type={field.kind === 'choice' ? 'radio' : 'checkbox'} name={field.id} value={option} defaultChecked={picked.includes(option)} required={field.kind === 'choice' && field.required && index === 0} className="size-5 shrink-0" />
+              <input type={field.kind === 'choice' ? 'radio' : 'checkbox'} name={field.id} value={option} defaultChecked={picked.includes(option)} required={field.kind === 'choice' && field.required && index === 0} aria-invalid={invalid || undefined} className="size-5 shrink-0" />
               <span className="min-w-0 break-words">{option}</span>
             </label>
           ))}
@@ -89,8 +91,8 @@ function FormField({ field, id, value, refusal }: { field: SiteFormField; id: st
     );
   }
   return (
-    <div className="space-y-2">
-      <label htmlFor={id} className="block text-base font-bold">{field.label}{optional}</label>
+    <div className="min-w-0 space-y-2">
+      <label htmlFor={id} className="block text-base font-bold break-words">{field.label}{optional}</label>
       <FieldInput field={field} id={id} value={value} invalid={invalid} described={described} />
       {hint}
     </div>
@@ -101,12 +103,15 @@ function FormField({ field, id, value, refusal }: { field: SiteFormField; id: st
 export function SiteFormFields({ form, answer, stamp, busy }: { form: SiteForm; answer: FormAnswer | undefined; stamp: string; busy: boolean }) {
   const id = useId();
   // a key of the request's own, made in the browser: a form sent without the script gets one from the server
+  // the key is the request's: the same words sent again go under the same key (the ERP answers the message it took),
+  // and a send the ERP said it had already taken under this key is followed by a request of its own
   const [requestKey, setRequestKey] = useState('');
-  useEffect(() => { setRequestKey(typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : ''); }, [answer?.reference]);
+  useEffect(() => { setRequestKey(typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : ''); }, [answer?.reference, answer?.renew, form.stamp]);
   return (
     <>
       <FormError message={answer?.error} />
-      {form.fields.map(field => <FormField key={field.id} field={field} id={`${id}-${field.id}`} value={answer?.values?.[field.id]} refusal={answer?.error && answer.field === field.id ? answer.error : ''} />)}
+      {/* a form that has changed is drawn anew (by its stamp), so nothing written for the form before it stays in a field by itself */}
+      {form.fields.map(field => <FormField key={`${form.stamp}-${field.id}`} field={field} id={`${id}-${field.id}`} value={answer?.values?.[field.id]} refusal={answer?.error && answer.field === field.id ? answer.error : ''} />)}
       <input type="hidden" name="formStamp" value={form.stamp} />
       <input type="hidden" name="requestKey" value={requestKey} />
       <BotTrapFields stamp={answer?.stamp ?? stamp} />

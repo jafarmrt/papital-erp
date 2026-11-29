@@ -125,7 +125,7 @@ export interface ApiAnswer<T> {
   field?: string;
 }
 
-const UNREACHABLE = 'ارتباط با فروشگاه برقرار نشد؛ چند دقیقهٔ دیگر دوباره امتحان کنید.';
+export const UNREACHABLE = 'ارتباط با فروشگاه برقرار نشد؛ چند دقیقهٔ دیگر دوباره امتحان کنید.';
 
 /** One call to the ERP's account routes; never throws for a refusal, so each form can say what went wrong */
 export async function accountCall<T>(

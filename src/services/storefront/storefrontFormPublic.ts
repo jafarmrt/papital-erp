@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { storefrontForms, storefrontPages } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
@@ -44,11 +44,16 @@ export async function formOnSite(formId: number): Promise<StorefrontPublicForm |
   return row ? forSite(row) : null;
 }
 
-/** The forms among `ids` that are still there (removed ones left out), with whether each is on the site */
+/**
+ * The forms among `ids` that are still there (removed ones left out), with whether each is on the site. Read inside
+ * the page's own transaction and held (`FOR SHARE`) until it ends: a removal of one of these forms waits for the page,
+ * then finds the page naming it and is refused; a removal that came first is seen here (review of #514, L3: read
+ * without the hold, a page and a removal passing each other left the page naming a form that was gone).
+ */
 export async function liveForms(executor: DbExecutor, ids: readonly number[]): Promise<Array<{ id: number; title: string; enabled: boolean }>> {
   if (ids.length === 0) return [];
   const rows = await executor.select({ id: storefrontForms.id, title: storefrontForms.title, enabled: storefrontForms.enabled }).from(storefrontForms)
-    .where(and(inArray(storefrontForms.id, [...new Set(ids)]), eq(storefrontForms.isDeleted, 0)));
+    .where(and(inArray(storefrontForms.id, [...new Set(ids)]), eq(storefrontForms.isDeleted, 0))).orderBy(asc(storefrontForms.id)).for('share');
   return rows.map(row => ({ id: row.id, title: row.title, enabled: row.enabled === 1 }));
 }
 

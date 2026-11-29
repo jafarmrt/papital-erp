@@ -151,6 +151,9 @@ export async function runStorefrontFormOnSiteV12Tests(shouldRun: (id: string, ..
 
     // 3) on the site the part carries the form as the site reads it; the form's screen names the page
     const withForm = await savePage([text, part(formId)]);
+    // a form only a draft names is not removed either: publishing that draft would put a part with no form on the site
+    const removeDraftOnly = await erp.del(`/api/storefront/forms/${formId}?version=${formVersion}`);
+    if (removeDraftOnly.status !== 422 || removeDraftOnly.body.code !== 'STOREFRONT_FORM_IN_USE') wrong.push(`removing a form only a draft names: ${removeDraftOnly.status} ${String(removeDraftOnly.body.code)}`);
     const published = await publish();
     if (withForm.status !== 200 || published.status !== 200) throw new Error(`the page with its form: save ${withForm.status} ${JSON.stringify(withForm.body).slice(0, 200)}, publish ${published.status} ${JSON.stringify(published.body).slice(0, 200)}`);
     const sectionsOnSite = async () => ((await site(`/pages/${slug}`)).body.data?.sections ?? []) as Body[];
@@ -203,6 +206,36 @@ export async function runStorefrontFormOnSiteV12Tests(shouldRun: (id: string, ..
       || nameRemoved.status !== 422 || nameRemoved.body.code !== 'STOREFRONT_PAGE_FORM_UNKNOWN') {
       wrong.push(`a form no page shows: used in ${JSON.stringify(free?.usedInPages)}, removal ${removed.status} ${JSON.stringify(removed.body).slice(0, 200)}, naming it after ${nameRemoved.status} ${String(nameRemoved.body.code)}`);
     }
+
+    // 7b) a page naming a form and that form's removal, arriving together, never both pass (review of #514, L3): whichever
+    //     comes second sees the first, so no page is left naming a form that is gone
+    const raceOutcomes: string[] = [];
+    for (let round = 0; round < 6; round++) {
+      const racedKey = keyOf(`race${round}`);
+      const raced = await erp.post('/api/storefront/forms', { title: `فرم هم‌زمان ${tag} ${round}`, key: racedKey, template: 'contact' });
+      const racedId = Number(raced.body.data?.id);
+      const [pageSave, formRemoval] = await Promise.all([
+        erp.put(`/api/storefront/pages/${pageId}`, pageBody([text, part(racedId)])),
+        erp.del(`/api/storefront/forms/${racedId}?version=${Number(raced.body.data?.version)}`),
+      ]);
+      if (pageSave.status === 200) pageVersion = Number(pageSave.body.data?.version);
+      raceOutcomes.push(`${pageSave.status}/${formRemoval.status}`);
+      const [formRow] = await orm.select({ isDeleted: storefrontForms.isDeleted }).from(storefrontForms).where(eq(storefrontForms.id, racedId));
+      const names = JSON.stringify((await erp.get(`/api/storefront/pages/${pageId}`)).body.data?.draft?.sections ?? []).includes(`"formId":${racedId}`);
+      if (names && formRow?.isDeleted === 1) wrong.push(`round ${round}: the page names a form that was removed (${pageSave.status}/${formRemoval.status})`);
+      if (pageSave.status === 200 && formRemoval.status === 200) wrong.push(`round ${round}: the page and the removal both passed`);
+      // the next round starts from a page that names no form
+      const cleared = await savePage([text]);
+      if (cleared.status !== 200) throw new Error(`clearing the page after round ${round}: ${cleared.status} ${JSON.stringify(cleared.body).slice(0, 200)}`);
+    }
+    if (!raceOutcomes.every(outcome => outcome === '200/422' || outcome === '422/200')) wrong.push(`a page and a removal arriving together: ${raceOutcomes.join(' ')}`);
+
+    // 7c) a request with very many answers is refused by their count, before any of them is read (review of #514)
+    const many = await request(app).post(`/api/storefront/v1/forms/${keyOf('second-probe')}/submit`).set('Authorization', `Bearer ${apiKey}`).set('X-Storefront-Client-IP', '10.88.0.2')
+      .send({ requestKey: `req-${tag}-many-keys-0001`, formStamp: '0'.repeat(32), answers: Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`f${i + 1}`, 'x'])) });
+    const few = await request(app).post(`/api/storefront/v1/forms/${keyOf('second-probe')}/submit`).set('Authorization', `Bearer ${apiKey}`).set('X-Storefront-Client-IP', '10.88.0.2')
+      .send({ requestKey: `req-${tag}-many-keys-0002`, formStamp: '0'.repeat(32), answers: Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`f${i + 1}`, 'x'])) });
+    if (many.status !== 400 || few.status !== 404) wrong.push(`a request of 25 answers and one of 24 to a form that is not there: ${many.status} / ${few.status}`);
 
     // 8) with the site off nothing is read
     const other = await erp.post('/api/storefront/forms', { title: `فرم دوم ${tag}`, key: keyOf('second'), template: 'contact' });

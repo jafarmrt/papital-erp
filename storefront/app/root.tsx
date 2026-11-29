@@ -18,6 +18,7 @@ import { fixedText } from './lib/fixedText.server';
 import { formStamp } from './lib/botTrap.server';
 import { fixedTitle } from './lib/fixedText';
 import { FixedIntro } from './components/FixedIntro';
+export { keepPageAfterFormSend as shouldRevalidate } from './lib/forms';
 
 export const links: LinksFunction = () => [
   { rel: 'preload', href: '/fonts/Vazirmatn-Regular.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },

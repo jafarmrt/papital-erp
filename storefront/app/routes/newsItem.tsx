@@ -12,6 +12,7 @@ import { useRootData } from '../root';
 import { JsonLdScripts } from '../components/JsonLdScripts';
 import { NewsCover } from '../components/NewsCover';
 import { PageSections } from '../components/PageSections';
+export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
 
 /**
  * v12 phase 10d: one news item of the ERP's «خبرهای سایت», at `/news/<its address>`: its title, day, main image and
