@@ -456,8 +456,8 @@ router.post('/inquiries/corporate-gift', authLimiter, validate(giftSchema), asyn
 // سایت». One visitor address tries a few sends a minute (a count of its own: a form refused field by field does not
 // use up sign-in's) and has a few messages taken an hour, well under what the site as a whole sends an hour, so one
 // address cannot close the forms to everyone (review of #505, M2). A request that does not name its visitor (the site
-// without STOREFRONT_TRUST_PROXY) is not counted per visitor, else every visitor would share one budget; the site's
-// own hourly cap stands. The schema only bounds what a request may carry; the service checks each answer against its
+// without STOREFRONT_TRUST_PROXY) is not counted by the hour per visitor, else every visitor would share one budget;
+// such requests share the caller's own tries a minute, and the site's own hourly cap stands. The schema only bounds what a request may carry; the service checks each answer against its
 // field (`checkedAnswers`).
 const namesNoVisitor = (req: Request) => !net.isIP(String(req.headers['x-storefront-client-ip'] ?? '').trim());
 const formTryLimiter = rateLimit({
