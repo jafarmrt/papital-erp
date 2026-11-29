@@ -9,7 +9,7 @@ import { MESSAGES_HOURLY_CAP, MESSAGES_PER_VISITOR_HOUR, MESSAGE_TRIES_PER_MINUT
 import { formStampOf } from '../../services/storefront/storefrontFormStamp.js';
 
 /**
- * v12 phase 10f, part 2 (migration 0038, docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰و»): «پیام‌های سایت» on real
+ * v12 phase 10f, part 2 (migration 0042, docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰و»): «پیام‌های سایت» on real
  * Express routes and PostgreSQL. The site sends a visitor's answers to a form that is on the site
  * (`POST /api/storefront/v1/forms/:key/submit`): each answer is checked against its field and kept as plain text with
  * the field's name; a repeat of the same request answers the same message; a form that is off, removed or unknown
@@ -17,7 +17,7 @@ import { formStampOf } from '../../services/storefront/storefrontFormStamp.js';
  * `site_messages.view` get a bell that carries nothing of the message, and read the messages; `site_messages.manage`
  * sets a status and removes, under the message's version; the keys of the site's content open none of it. No audit
  * row and no notification holds what a visitor wrote. A form whose «پروندهٔ فروش هم بساز» is on also opens a sales lead.
- * The CHECK constraints of migration 0038 hold against a direct write.
+ * The CHECK constraints of migration 0042 hold against a direct write.
  */
 interface Session { cookie: string; csrfToken: string }
 type Body = Record<string, unknown>;
@@ -363,7 +363,7 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
       wrong.push(`the hour's cap: at the warning ${atWarn.status} (bells ${bellsBefore}→${bellsAtWarn}), after it ${pastWarn.status} (bells ${bellsPastWarn}), full ${full.status} ${String(full.body.code)}`);
     }
 
-    // 11) the rules of migration 0038 hold against a direct write
+    // 11) the rules of migration 0042 hold against a direct write
     const row = (over: Body = {}) => ({ formId, formTitle: 'مستقیم', answers: [{ label: 'نام', kind: 'shortText' as const, value: 'x' }], requestKey: `direct-${tag}-${String(++n).padStart(8, '0')}`, requestHash: 'b'.repeat(64), ...over });
     const direct: Array<[string, () => Promise<unknown>]> = [
       ['a status nobody knows', () => orm.insert(storefrontMessages).values(row({ status: 'archived' }) as never)],

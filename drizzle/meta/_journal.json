@@ -272,7 +272,35 @@
       "idx": 38,
       "version": "7",
       "when": 1799136000000,
-      "tag": "0038_storefront_messages",
+      "tag": "0038_colleague_sales",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1799222400000,
+      "tag": "0039_piecework_log_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1799232400000,
+      "tag": "0040_payroll_running_account_deduction",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1799308800000,
+      "tag": "0041_partner_account_purpose",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1799395200000,
+      "tag": "0042_storefront_messages",
       "breakpoints": true
     }
   ]

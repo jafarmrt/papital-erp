@@ -30,7 +30,7 @@ export const storefrontForms = pgTable('storefront_forms', {
 }));
 
 /**
- * v12 phase 10f (migration 0038, package 18): an answer a visitor sent through a form of the site. `formTitle` and
+ * v12 phase 10f (migration 0042, package 18): an answer a visitor sent through a form of the site. `formTitle` and
  * `answers` are a copy made when it arrived, so a form changed or removed later never changes a message. The answers
  * hold what people wrote (names, phone numbers): they are read only with the keys of «پیام‌های سایت» and never copied
  * into the audit log. Removing a message is a soft delete.
