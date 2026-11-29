@@ -57,6 +57,7 @@ const StorefrontNewsPage = lazyWithRetry(() => import('../pages/StorefrontNewsPa
 const StorefrontCollectionsPage = lazyWithRetry(() => import('../pages/StorefrontCollectionsPage'));
 const StorefrontFormsPage = lazyWithRetry(() => import('../pages/StorefrontFormsPage'));
 const StorefrontMessagesPage = lazyWithRetry(() => import('../pages/StorefrontMessagesPage'));
+const StorefrontNoticesPage = lazyWithRetry(() => import('../pages/StorefrontNoticesPage'));
 const ManagementReportsPage = lazyWithRetry(() => import('../pages/ManagementReportsPage'));
 const ProjectsPage = lazyWithRetry(() => import('../pages/ProjectsPage'));
 const ProjectDetailPage = lazyWithRetry(() => import('../pages/ProjectDetailPage'));
@@ -98,11 +99,7 @@ export function AppRoutes({ user, userPermissions, permissionsLoaded }: AppRoute
         <Routes>
           <Route path="/" element={<Dashboard />} />
         {/* V10-5.0: وضعیت انبار = داشبورد تحلیلی و هوش تجاری انبار */}
-        <Route path="/inventory-status" element={
-          <ProtectedRoute page="/inventory-status" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}>
-            <InventoryStatusPage />
-          </ProtectedRoute>
-        } />
+        <Route path="/inventory-status" element={<ProtectedRoute page="/inventory-status" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}><InventoryStatusPage /></ProtectedRoute>} />
         <Route path="/crm" element={
           <ProtectedRoute page="/crm" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}>
             <CRMPage user={user} />
@@ -216,6 +213,7 @@ export function AppRoutes({ user, userPermissions, permissionsLoaded }: AppRoute
         <Route path="/site-collections" element={<ProtectedRoute page="/site-collections" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}><StorefrontCollectionsPage /></ProtectedRoute>} />
         <Route path="/site-forms" element={<ProtectedRoute page="/site-forms" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}><StorefrontFormsPage /></ProtectedRoute>} />
         <Route path="/site-messages" element={<ProtectedRoute page="/site-messages" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}><StorefrontMessagesPage /></ProtectedRoute>} />
+        <Route path="/site-notices" element={<ProtectedRoute page="/site-notices" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}><StorefrontNoticesPage /></ProtectedRoute>} />
         <Route path="/reserved-items" element={<ProtectedRoute page="/reserved-items" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}><ReservedItemsReportPage /></ProtectedRoute>} />
         <Route path="/transactions" element={
           <ProtectedRoute page="/transactions" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}>

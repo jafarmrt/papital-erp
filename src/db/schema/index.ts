@@ -28,3 +28,4 @@ export * from './storefrontPages';
 export * from './storefrontNews';
 export * from './storefrontCollections';
 export * from './storefrontForms';
+export * from './storefrontNotices';
