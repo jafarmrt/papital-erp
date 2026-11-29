@@ -288,12 +288,7 @@ async function siteMediaFile(file: string): Promise<string> {
   } catch (error) {
     if (!(error instanceof NotFoundError)) throw error;
   }
-  try {
-    return await collectionImageFile(file);
-  } catch (error) {
-    if (!(error instanceof NotFoundError)) throw error;
-  }
-  return noticeImageFile(file);
+  return collectionImageFile(file).catch((error: unknown) => { if (error instanceof NotFoundError) return noticeImageFile(file); throw error; });
 }
 
 const sendImage = (res: Response, filePath: string, cacheControl: string) => new Promise<void>((resolve, reject) => {
@@ -493,9 +488,7 @@ const formSubmitSchema = z.object({
 
 // v12 phase 10g (start plan §7.2 «۱۰ز»): the «نوار اعلان» and the «پاپ‌آپ» the site shows now (each null when there
 // is none): only their words, where they lead and a stamp; never a row id, an editor, their days or a notice that is off
-router.get('/notices', asyncHandler(async (_req: Request, res: Response) => {
-  res.json({ data: await publicNotices() });
-}));
+router.get('/notices', asyncHandler(async (_req: Request, res: Response) => { res.json({ data: await publicNotices() }); }));
 
 // the form itself as a visitor sees it: only one that is on the site, with the stamp its answers are sent under
 router.get('/forms/:key', validate(z.object({ params: formSubmitSchema.shape.params })), asyncHandler(async (req: Request, res: Response) => {
