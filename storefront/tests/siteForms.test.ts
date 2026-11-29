@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { answersOf, formParagraphs, keepPageAfterFormSend, siteForm } from '../app/lib/forms';
-import { FORM_SENDS_PER_MINUTE, allowFormSend, countedAddress, resetVisitorLimits } from '../app/lib/visitorLimit.server';
+import { FORM_REFRESHES_PER_MINUTE, FORM_SENDS_PER_MINUTE, allowFormRefresh, allowFormSend, countedAddress, resetVisitorLimits } from '../app/lib/visitorLimit.server';
 
 const PORT = 3945;
 const KEY = 'test-key-not-a-secret';
@@ -249,6 +249,16 @@ describe('sending a form without the script', () => {
     expect(inputs(html, 'f1')).toEqual([expect.not.stringContaining('علی رضایی')]);
     expect(inputs(html, 'f9')).toEqual([expect.not.stringContaining('checked')]);
     expect((await (await mockForm('')).json() as { sends: number }).sends).toBe(before.sends);
+    // the same when the site itself refuses the send (here: no stamp of the robot trap): words written in another form
+    // than the site's copy are not put back by field name alone (second review of #514, F1)
+    const refusedStale = drawn((await post('/forms/contact', [...GOOD, ['formStamp', STAMP]])).html);
+    expect(refusedStale).toContain('این صفحه کهنه شده است');
+    expect(inputs(refusedStale, 'f1')).toEqual([expect.not.stringContaining('علی رضایی')]);
+    expect(inputs(refusedStale, 'f9')).toEqual([expect.not.stringContaining('checked')]);
+    // written in the form the site has, they are kept
+    const refusedSame = drawn((await post('/forms/contact', [...GOOD, ['formStamp', THIRD_STAMP]])).html);
+    expect(inputs(refusedSame, 'f1')).toEqual([expect.stringContaining('علی رضایی')]);
+    expect(inputs(refusedSame, 'f9')).toEqual([expect.stringContaining('checked')]);
   });
 
   it('keeps an answer only where the field is the very one that was answered, and never a tick', async () => {
@@ -310,6 +320,21 @@ describe('sending a form without the script', () => {
     expect(keepPageAfterFormSend({ defaultShouldRevalidate: false })).toBe(false);
   });
 
+  it('asks the ERP again for a form a bounded number of times a minute, whoever sends (second review of #514, F2)', async () => {
+    // sends from many visitors, each naming a stamp of its own, start no more reads of the ERP than the bound
+    const page = await get('/forms/contact');
+    const before = await (await mockForm('')).json() as { reads: number; sends: number };
+    const tries = FORM_REFRESHES_PER_MINUTE + 6;
+    for (let i = 0; i < tries; i++) {
+      const res = await post('/forms/contact', [['f1', 'نام'], ['formStamp', i.toString(16).padStart(2, '0').repeat(16)], ['formAt', stampOf(page.html)]]);
+      expect(drawn(res.html)).toContain('این فرم در همین فاصله عوض شده است');
+    }
+    const after = await (await mockForm('')).json() as { reads: number; sends: number };
+    expect(after.reads - before.reads).toBeLessThanOrEqual(FORM_REFRESHES_PER_MINUTE);
+    expect(after.reads - before.reads).toBeLessThan(tries);
+    expect(after.sends).toBe(before.sends);
+  });
+
   it('answers a form that is not on the site as a page that is not there, and in place when it is sent', async () => {
     expect((await get('/forms/no-such-form')).status).toBe(404);
     expect((await get('/forms/Bad%20Key')).status).toBe(404);
@@ -360,5 +385,15 @@ describe('the answers of a posted form', () => {
     for (const value of [null, 'form', [], {}, { ...CONTACT, key: 'Bad Key' }, { ...CONTACT, stamp: 'not-a-stamp' }, { ...CONTACT, stamp: 7 }, { ...CONTACT, stamp: undefined }, { ...CONTACT, title: '' }, { ...CONTACT, fields: [] }, { ...CONTACT, fields: [CONTACT.fields[8]] }]) {
       expect(siteForm(value), JSON.stringify(value)?.slice(0, 60)).toBeNull();
     }
+  });
+});
+
+describe('asking the ERP again for a form (second review of #514, F2)', () => {
+  it('is bounded a minute for each form, whoever sends', () => {
+    const start = 1_800_000_000_000;
+    const asked = Array.from({ length: FORM_REFRESHES_PER_MINUTE + 3 }, () => allowFormRefresh('some-form', start));
+    expect(asked.filter(Boolean)).toHaveLength(FORM_REFRESHES_PER_MINUTE);
+    expect(allowFormRefresh('another-form', start)).toBe(true);
+    expect(allowFormRefresh('some-form', start + 60_000)).toBe(true);
   });
 });

@@ -58,6 +58,23 @@ export function countedAddress(address: string): string {
   return `${groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '').toLowerCase()).join(':')}::/64`;
 }
 
+/** the times a minute the site asks the ERP again for one form because a send named another stamp than its copy */
+export const FORM_REFRESHES_PER_MINUTE = 12;
+
+/** Whether one form may be asked for again now; the answer counts the read. It is a count of the form, not of a visitor */
+export function allowFormRefresh(formKey: string, now: number = Date.now()): boolean {
+  const key = `form-refresh:${formKey}`;
+  const current = windows.get(key);
+  if (!current || now - current.start >= WINDOW_MS) {
+    windows.delete(key);
+    if (windows.size >= KEYS_MAX) windows.delete(windows.keys().next().value as string);
+    windows.set(key, { start: now, count: 1 });
+    return true;
+  }
+  current.count += 1;
+  return current.count <= FORM_REFRESHES_PER_MINUTE;
+}
+
 /** Whether this visitor may send one more form now; the answer counts the send */
 export function allowFormSend(address: string, now: number = Date.now()): boolean {
   if (!address) return true;

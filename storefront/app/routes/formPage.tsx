@@ -5,7 +5,7 @@ import { FORM_STAMP } from '@erp/storefront/storefrontFormRules';
 import { UNREACHABLE, accountCall, clientAddress, crossSite, sameSite } from '../lib/account.server';
 import { form as readForm } from '../lib/api.server';
 import { formStamp, keptStamp, trapRefusal } from '../lib/botTrap.server';
-import { allowFormSend } from '../lib/visitorLimit.server';
+import { allowFormRefresh, allowFormSend } from '../lib/visitorLimit.server';
 import { answersOf, formParagraphs, isFormKey, type FormValuesSent, type SiteForm } from '../lib/forms';
 import { brandOf } from '../lib/meta';
 import { FormSent, SiteFormFields, useAnswerInView, type FormAnswer } from '../components/SiteFormBlock';
@@ -70,11 +70,15 @@ export async function action({ request, params }: Route.ActionArgs): Promise<For
   if (!form) return { error: GONE };
   const posted = await request.formData();
   const stamp = keptStamp(posted);
-  const trapped = trapRefusal(posted);
-  if (trapped) return { error: trapped, values: answersOf(form, posted).values, stamp };
-  if (!allowFormSend(clientAddress(request))) return { error: TOO_MANY, values: answersOf(form, posted).values, stamp };
   const sentKey = String(posted.get('requestKey') ?? '');
   const sentStamp = String(posted.get('formStamp') ?? '');
+  // what was written is put back only into the form it was written in: a send that names another form than the copy
+  // kept here is refused without its words (second review of #514, F1: put back by field id alone, a tick stood beside
+  // a sentence the shop had rewritten since)
+  const written = !FORM_STAMP.test(sentStamp) || sentStamp === form.stamp ? answersOf(form, posted).values : {};
+  const trapped = trapRefusal(posted);
+  if (trapped) return { error: trapped, values: written, stamp };
+  if (!allowFormSend(clientAddress(request))) return { error: TOO_MANY, values: written, stamp };
   const changed = (seen: SiteForm | null, now: SiteForm): FormAnswer => (
     { error: 'این فرم در همین فاصله عوض شده است؛ آن را دوباره ببینید و بفرستید.', values: keptValues(seen, now, answersOf(now, posted).values), stamp, form: now }
   );
@@ -83,8 +87,11 @@ export async function action({ request, params }: Route.ActionArgs): Promise<For
   // asked for again, and a send whose form is neither is answered «the form has changed» without asking the ERP
   // (review of #514, M1: read by the older copy, a new field's answer was dropped and the message still taken).
   if (FORM_STAMP.test(sentStamp) && sentStamp !== form.stamp) {
+    // the form is asked for again a bounded number of times a minute, whoever asks (second review of #514, F2: a site
+    // that cannot tell its visitors apart let any stamp start a read of the ERP); past it, the copy kept here answers
+    if (!allowFormRefresh(key)) return changed(null, form);
     const now = await formNow(key);
-    if (now === undefined) return { error: UNREACHABLE, values: answersOf(form, posted).values, stamp };
+    if (now === undefined) return { error: UNREACHABLE, values: written, stamp };
     if (!now) return { error: GONE };
     if (now.stamp !== sentStamp) return changed(null, now);
     form = now;
