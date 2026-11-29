@@ -7,7 +7,7 @@ import { BotTrapFields, FormError } from './AccountForm';
  * v12 phase 10f (start plan V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰و»): a form of the ERP's «فرم‌های سایت», drawn by the
  * site itself from the form's fields. It is a plain form posted to `/forms/<key>`, so it works without JavaScript (the
  * answer is then that address's own page); with the script it is sent in place and its answer shows where the form is.
- * Every label, hint and option is drawn as text. The form carries the version it was drawn from, the robot trap's stamp
+ * Every label, hint and option is drawn as text. The form carries the stamp of the form it was drawn from, the robot trap's own stamp
  * and, once the script has loaded, a key of its own for the request (a second press of the button sends nothing twice).
  */
 export interface FormAnswer {
@@ -107,7 +107,7 @@ export function SiteFormFields({ form, answer, stamp, busy }: { form: SiteForm; 
     <>
       <FormError message={answer?.error} />
       {form.fields.map(field => <FormField key={field.id} field={field} id={`${id}-${field.id}`} value={answer?.values?.[field.id]} refusal={answer?.error && answer.field === field.id ? answer.error : ''} />)}
-      <input type="hidden" name="formVersion" value={form.version} />
+      <input type="hidden" name="formStamp" value={form.stamp} />
       <input type="hidden" name="requestKey" value={requestKey} />
       <BotTrapFields stamp={answer?.stamp ?? stamp} />
       <button type="submit" disabled={busy} className="inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 sm:w-auto">

@@ -1,5 +1,5 @@
 import type { StorefrontPublicForm } from '@erp/storefront/storefrontFormContracts';
-import { FORM_FIELDS_MAX, FORM_FIELD_ID, FORM_FIELD_KINDS, FORM_OPTIONS_MAX, type FormFieldKind } from '@erp/storefront/storefrontFormRules';
+import { FORM_FIELDS_MAX, FORM_FIELD_ID, FORM_FIELD_KINDS, FORM_OPTIONS_MAX, FORM_STAMP, type FormFieldKind } from '@erp/storefront/storefrontFormRules';
 
 /**
  * v12 phase 10f (start plan V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰و»): a form of the ERP's «فرم‌های سایت» as the site may
@@ -32,7 +32,7 @@ function field(value: unknown): SiteFormField | null {
 
 /** `GET /forms/:key` of the Storefront API (also what a «فرم» part of a page carries); null for anything that is no form to fill in */
 export function siteForm(value: unknown): SiteForm | null {
-  if (!isRecord(value) || !isFormKey(value.key) || typeof value.version !== 'number' || !Number.isInteger(value.version) || value.version < 1) return null;
+  if (!isRecord(value) || !isFormKey(value.key) || typeof value.stamp !== 'string' || !FORM_STAMP.test(value.stamp)) return null;
   const title = line(value.title, 120);
   const seen = new Set<string>();
   const fields = (Array.isArray(value.fields) ? value.fields : []).slice(0, FORM_FIELDS_MAX).flatMap((raw) => {
@@ -47,7 +47,7 @@ export function siteForm(value: unknown): SiteForm | null {
   const intro = typeof value.intro === 'string' ? value.intro.slice(0, 2000).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]+/g, ' ').trim() : '';
   return {
     key: value.key, title, intro, fields, submitLabel: line(value.submitLabel, 40) || 'فرستادن', successMessage: line(value.successMessage, 300) || 'پیام شما رسید. سپاس از شما.',
-    version: value.version,
+    stamp: value.stamp,
   };
 }
 

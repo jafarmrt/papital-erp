@@ -29,8 +29,8 @@ export interface StorefrontPublicForm {
   fields: FormField[];
   submitLabel: string;
   successMessage: string;
-  /** sent back with the answers, so answers written for a form that has changed since are not read by other fields */
-  version: number;
+  /** sent back with the answers (`formStampOf`), so answers written for a form whose fields have changed since, or for another form under this key, are not read by other fields */
+  stamp: string;
 }
 
 export interface FormList {

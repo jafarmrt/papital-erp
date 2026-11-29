@@ -2,9 +2,10 @@ import request from 'supertest';
 import { and, desc, eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { activityLogs, appSettings, storefrontForms, storefrontPages } from '../../db/schema.js';
+import { activityLogs, appSettings, crmActivities, crmLeadStageHistory, crmLeads, notifications, storefrontForms, storefrontMessages, storefrontPages } from '../../db/schema.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
+import { formStampOf } from '../../services/storefront/storefrontFormStamp.js';
 
 /**
  * v12 phase 10f, part 3 (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰و»): a form of «فرم‌های سایت» as the site
@@ -29,6 +30,7 @@ export async function runStorefrontFormOnSiteV12Tests(shouldRun: (id: string, ..
   const tag = String(Date.now()).slice(-7);
   const keyOf = (word: string) => `${word}-${tag}`;
   const pageIds: number[] = [];
+  const leadIds: number[] = [];
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
   try {
@@ -89,20 +91,27 @@ export async function runStorefrontFormOnSiteV12Tests(shouldRun: (id: string, ..
     ].join(' ');
     if (closed !== '404:STOREFRONT_FORM_NOT_FOUND 404 400 401 401') wrong.push(`a form that is off, unknown, misnamed, and a read without the key or with a wrong one: ${closed}`);
     const form = (read.body.data ?? {}) as Body & { fields?: Body[] };
-    if (read.status !== 200 || keys(form) !== 'fields,intro,key,submitLabel,successMessage,title,version') wrong.push(`the form's fields: ${read.status} ${keys(form)}`);
-    if (form.key !== formKey || form.title !== `فرم صفحه ${tag}` || form.intro !== 'بند یک\n\nبند دو' || form.submitLabel !== 'بفرست' || form.successMessage !== 'رسید' || form.version !== formVersion) {
-      wrong.push(`the form's values: ${JSON.stringify({ ...form, fields: undefined })} (version ${formVersion})`);
+    if (read.status !== 200 || keys(form) !== 'fields,intro,key,stamp,submitLabel,successMessage,title') wrong.push(`the form's fields: ${read.status} ${keys(form)}`);
+    const [formRow] = await orm.select().from(storefrontForms).where(eq(storefrontForms.id, formId));
+    if (form.key !== formKey || form.title !== `فرم صفحه ${tag}` || form.intro !== 'بند یک\n\nبند دو' || form.submitLabel !== 'بفرست' || form.successMessage !== 'رسید' || form.stamp !== formStampOf(formRow)) {
+      wrong.push(`the form's values: ${JSON.stringify({ ...form, fields: undefined })} (stamp ${formStampOf(formRow)})`);
     }
     if (form.fields?.length !== 3 || form.fields.some(field => keys(field) !== 'help,id,kind,label,options,required') || form.fields[0].label !== MARKUP || form.fields[0].help !== 'راهنما'
       || JSON.stringify(form.fields[1].options) !== '["فروش","پشتیبانی"]' || form.fields[2].required !== true) {
       wrong.push(`the form's own fields: ${JSON.stringify(form.fields)}`);
     }
-    // «پروندهٔ فروش هم بساز» changes nothing the site reads but the version
+    // «پروندهٔ فروش هم بساز» changes nothing the site reads, the stamp among it: a visitor who is writing is not refused
     const lead = await erp.put(`/api/storefront/forms/${formId}/makes-lead`, { enabled: true, version: formVersion });
     formVersion = Number(lead.body.data?.version);
     const withLead = await site(`/forms/${formKey}`);
     const sent = JSON.stringify(withLead.body);
-    if (lead.status !== 200 || withLead.body.data?.version !== formVersion || /makesLead|"id":\s*\d|enabled|updatedBy|isDeleted/.test(sent)) wrong.push(`a form that also opens a sales lead: ${lead.status} ${sent.slice(0, 300)}`);
+    // what the site read is what a send is taken under: the answers go in with the stamp that came with the form
+    const taken = await request(app).post(`/api/storefront/v1/forms/${formKey}/submit`).set('Authorization', `Bearer ${apiKey}`).set('X-Storefront-Client-IP', '10.88.0.1')
+      .send({ requestKey: `req-${tag}-on-site-0001`, formStamp: withLead.body.data?.stamp, answers: { f1: 'بازدیدکننده', f3: true } });
+    const [message] = await orm.select().from(storefrontMessages).where(eq(storefrontMessages.formId, formId));
+    if (taken.status !== 201 || !message) wrong.push(`a send under the stamp the site read: ${taken.status} ${JSON.stringify(taken.body).slice(0, 200)}`);
+    if (message?.leadId) leadIds.push(message.leadId);
+    if (lead.status !== 200 || withLead.body.data?.stamp !== form.stamp || /makesLead|"id":\s*\d|enabled|updatedBy|isDeleted|version|createdAt/.test(sent)) wrong.push(`a form that also opens a sales lead: ${lead.status} ${sent.slice(0, 300)}`);
 
     // 2) a page's «فرم» part: checked, and named by a form that is one of «فرم‌های سایت»
     const slug = keyOf('talk');
@@ -212,6 +221,14 @@ export async function runStorefrontFormOnSiteV12Tests(shouldRun: (id: string, ..
     }));
   } finally {
     if (pageIds.length > 0) await orm.delete(storefrontPages).where(inArray(storefrontPages.id, pageIds)).catch(() => undefined);
+    const mine = await orm.select({ id: storefrontForms.id }).from(storefrontForms).where(like(storefrontForms.key, `%-${tag}`)).catch(() => []);
+    if (mine.length > 0) await orm.delete(storefrontMessages).where(inArray(storefrontMessages.formId, mine.map(f => f.id))).catch(() => undefined);
+    if (leadIds.length > 0) {
+      await orm.delete(notifications).where(inArray(notifications.link, leadIds.map(leadId => `/crm?leadId=${leadId}`))).catch(() => undefined);
+      await orm.delete(crmActivities).where(inArray(crmActivities.leadId, leadIds)).catch(() => undefined);
+      await orm.delete(crmLeadStageHistory).where(inArray(crmLeadStageHistory.leadId, leadIds)).catch(() => undefined);
+      await orm.delete(crmLeads).where(inArray(crmLeads.id, leadIds)).catch(() => undefined);
+    }
     await orm.delete(storefrontForms).where(like(storefrontForms.key, `%-${tag}`)).catch(() => undefined);
     await orm.delete(appSettings).where(like(appSettings.key, 'sf\\_%')).catch(() => undefined);
     if (savedSettings.length > 0) await orm.insert(appSettings).values(savedSettings).catch(() => undefined);

@@ -5,11 +5,12 @@ import { NotFoundError } from '../../errors/customErrors.js';
 import { checkedForm, type FormField } from '../../lib/storefront/storefrontFormRules.js';
 import type { StorefrontPublicForm } from '../../lib/storefront/storefrontFormContracts.js';
 import { pageFormIds } from '../../lib/storefront/storefrontPageRules.js';
+import { formStampOf } from './storefrontFormStamp.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 
 /**
  * v12 phase 10f (start plan §7.2 «۱۰و», `AGENTS.md` §1.9): a form of «فرم‌های سایت» as the site reads it. Only a form
- * that is on the site goes out, and only what a visitor sees and sends: its key, title, words, fields and the version
+ * that is on the site goes out, and only what a visitor sees and sends: its key, title, words, fields and the stamp
  * the answers are sent under. No row id, no editor's name, no «پروندهٔ فروش هم بساز». The form is checked again on its
  * way out (`checkedForm`), so a row changed by hand in the database cannot send a field of another shape.
  */
@@ -23,7 +24,7 @@ function forSite(row: FormRecord): StorefrontPublicForm | null {
   if (checked.problem) return null;
   const { form } = checked;
   return {
-    key: form.key, title: form.title, intro: form.intro, submitLabel: form.submitLabel, successMessage: form.successMessage, version: row.version,
+    key: form.key, title: form.title, intro: form.intro, submitLabel: form.submitLabel, successMessage: form.successMessage, stamp: formStampOf(row),
     fields: form.fields.map((field: FormField) => ({ id: field.id, kind: field.kind, label: field.label, required: field.required, help: field.help, options: field.options })),
   };
 }

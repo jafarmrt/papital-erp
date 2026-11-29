@@ -406,7 +406,7 @@ createServer(async (req, res) => {
   if (url.pathname === '/__mock/last') return send(res, 200, { ...last, post: lastPost });
   if (url.pathname === '/__mock/form') {
     const key = url.searchParams.get('key') ?? '';
-    if (url.searchParams.has('version') && mockForms[key]) mockForms[key] = { ...mockForms[key], version: Number(url.searchParams.get('version')), ...(url.searchParams.has('title') ? { title: url.searchParams.get('title') } : {}) };
+    if (url.searchParams.has('stamp') && mockForms[key]) mockForms[key] = { ...mockForms[key], stamp: url.searchParams.get('stamp'), ...(url.searchParams.has('title') ? { title: url.searchParams.get('title') } : {}) };
     if (url.searchParams.get('remove') === '1') delete mockForms[key];
     return send(res, 200, { reads: formReads });
   }
@@ -445,8 +445,8 @@ createServer(async (req, res) => {
     return send(res, 201, { data: { reference: String(nextLead++) } });
   }
   // v12 phase 10f: the forms of «فرم‌های سایت». MOCK_FORMS (JSON) maps a key to a form as the ERP answers it; any other key
-  // is 404. A send is checked as the ERP would in the ways the site must show: the form's version (another one = «the
-  // form has changed»; `GET /__mock/form?key=…&version=…` moves it), a required field left empty, and a mobile number.
+  // is 404. A send is checked as the ERP would in the ways the site must show: the form's stamp (another one = «the
+  // form has changed»; `GET /__mock/form?key=…&stamp=…` moves it), a required field left empty, and a mobile number.
   const formRoute = /^\/forms\/([^/]+)(\/submit)?$/.exec(route);
   if (formRoute) {
     const found = Object.prototype.hasOwnProperty.call(mockForms, formRoute[1]) ? mockForms[formRoute[1]] : null;
@@ -455,7 +455,7 @@ createServer(async (req, res) => {
     if (formRoute[2] && req.method === 'POST') {
       const body = await readBody(req);
       lastPost = { route, orderKey: '', session: '', body, visitor: String(req.headers['x-storefront-client-ip'] ?? '') };
-      if (body.formVersion !== found.version) return send(res, 422, { error: 'این فرم عوض شده است؛ صفحه را دوباره باز کنید و فرم را از نو پر کنید.', code: 'STOREFRONT_MESSAGE_FORM_CHANGED' });
+      if (body.formStamp !== found.stamp) return send(res, 422, { error: 'این فرم عوض شده است؛ صفحه را دوباره باز کنید و فرم را از نو پر کنید.', code: 'STOREFRONT_MESSAGE_FORM_CHANGED' });
       for (const field of found.fields ?? []) {
         const given = (body.answers ?? {})[field.id];
         const empty = given === undefined || given === '' || given === false || (Array.isArray(given) && given.length === 0);

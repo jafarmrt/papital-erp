@@ -14,8 +14,11 @@ let mock: ChildProcess;
 let handle: (request: Request) => Promise<Response>;
 
 const MARKUP = '<img src=x onerror=alert(1)>';
+// the stamp the ERP gives with a form, and the one it gives once the form's fields have changed
+const STAMP = '7'.repeat(32);
+const NEXT_STAMP = '8'.repeat(32);
 const CONTACT = {
-  key: 'contact', title: 'تماس با ما', intro: `پرسش‌تان را بنویسید.\n\n${MARKUP}`, submitLabel: 'فرستادن پیام', successMessage: 'پیام شما رسید. پاسخ می‌دهیم.', version: 7,
+  key: 'contact', title: 'تماس با ما', intro: `پرسش‌تان را بنویسید.\n\n${MARKUP}`, submitLabel: 'فرستادن پیام', successMessage: 'پیام شما رسید. پاسخ می‌دهیم.', stamp: STAMP,
   // a field the ERP never sends: the site must not keep it
   makesLead: true, id: 31,
   fields: [
@@ -79,7 +82,7 @@ const post = async (pathname: string, fields: Array<[string, string]>, headers: 
   }));
   return { status: res.status, html: await res.text() };
 };
-const lastPost = async () => (await (await fetch(`http://127.0.0.1:${PORT}/__mock/last`)).json() as { post: { route: string; body: { requestKey?: string; formVersion?: number; answers?: Record<string, unknown> } } | null }).post;
+const lastPost = async () => (await (await fetch(`http://127.0.0.1:${PORT}/__mock/last`)).json() as { post: { route: string; body: { requestKey?: string; formStamp?: string; answers?: Record<string, unknown> } } | null }).post;
 const mockForm = (query: string) => fetch(`http://127.0.0.1:${PORT}/__mock/form?key=contact&${query}`);
 const stampOf = (html: string) => /name="formAt" value="([^"]+)"/.exec(html)?.[1] ?? '';
 const drawn = (html: string) => html.slice(0, html.indexOf('window.__reactRouterContext'));
@@ -113,8 +116,8 @@ describe('a form of the site inside a page', () => {
     expect(form).toContain('برای پاسخ تلفنی.');
     expect(form).toContain('(اختیاری)');
     expect(form).toMatch(/<button type="submit"[^>]*>فرستادن پیام<\/button>/);
-    // the version it was drawn from, the robot trap, and a key of the request's own (filled by the script)
-    expect(form).toContain('<input type="hidden" name="formVersion" value="7"/>');
+    // the stamp of the form it was drawn from, the robot trap, and a key of the request's own (filled by the script)
+    expect(form).toContain(`<input type="hidden" name="formStamp" value="${STAMP}"/>`);
     expect(form).toContain('<input type="hidden" name="requestKey" value=""/>');
     expect(stampOf(form)).not.toBe('');
     expect(form).toContain('name="contact_website"');
@@ -125,37 +128,37 @@ describe('a form of the site inside a page', () => {
   it('keeps only the fields the site draws and the words it shows', () => {
     const first = siteForm(CONTACT);
     expect(first?.fields.map(field => field.id)).toEqual(['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8', 'f9']);
-    expect(Object.keys(first ?? {}).sort()).toEqual(['fields', 'intro', 'key', 'submitLabel', 'successMessage', 'title', 'version']);
+    expect(Object.keys(first ?? {}).sort()).toEqual(['fields', 'intro', 'key', 'stamp', 'submitLabel', 'successMessage', 'title']);
     expect(formParagraphs(first?.intro ?? '')).toEqual(['پرسش‌تان را بنویسید.', MARKUP]);
   });
 });
 
 describe('sending a form without the script', () => {
-  it('sends the answers by the form\'s own fields under its version, and shows the shop\'s message', async () => {
+  it('sends the answers by the form\'s own fields under its stamp, and shows the shop\'s message', async () => {
     const page = await get('/forms/contact');
     expect(page.status).toBe(200);
     expect(page.robots).toBe('noindex');
     expect(drawn(page.html)).toMatch(/<h1[^>]*>تماس با ما<\/h1>/);
-    const sent = await post('/forms/contact', [...GOOD, ['f99', 'نباید برود'], ['formVersion', '7'], ['requestKey', 'req-from-the-browser-0001'], ['formAt', stampOf(page.html)]]);
+    const sent = await post('/forms/contact', [...GOOD, ['f99', 'نباید برود'], ['formStamp', STAMP], ['requestKey', 'req-from-the-browser-0001'], ['formAt', stampOf(page.html)]]);
     expect(sent.status).toBe(200);
     expect(drawn(sent.html)).toContain('پیام شما رسید. پاسخ می‌دهیم.');
     expect(drawn(sent.html)).toContain('شمارهٔ پیام: ۵۰۱');
     expect(drawn(sent.html)).not.toContain('action="/forms/contact"');
     const body = (await lastPost())?.body;
-    expect(body?.formVersion).toBe(7);
+    expect(body?.formStamp).toBe(STAMP);
     expect(body?.requestKey).toBe('req-from-the-browser-0001');
     expect(body?.answers).toEqual({ f1: 'علی رضایی', f2: '۰۹۱۲۳۴۵۶۷۸۹', f3: '', f4: 'پشتیبانی', f5: ['گردنبند', 'گوشواره'], f6: '', f7: '', f8: 'سلام\nیک پرسش دارم', f9: true });
   });
 
   it('gives a request without a key one of its own', async () => {
     const page = await get('/forms/contact');
-    await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['requestKey', ''], ['formAt', stampOf(page.html)]]);
+    await post('/forms/contact', [...GOOD, ['formStamp', STAMP], ['requestKey', ''], ['formAt', stampOf(page.html)]]);
     expect((await lastPost())?.body.requestKey).toMatch(/^[A-Za-z0-9_-]{16,80}$/);
   });
 
   it('shows the form again with what was written and the reason, marking the field', async () => {
     const page = await get('/forms/contact');
-    const refused = await post('/forms/contact', [['f1', 'علی'], ['f2', '12345'], ['f4', 'فروش'], ['f5', 'گوشواره'], ['f8', 'متن پیام'], ['f9', 'on'], ['formVersion', '7'], ['formAt', stampOf(page.html)]]);
+    const refused = await post('/forms/contact', [['f1', 'علی'], ['f2', '12345'], ['f4', 'فروش'], ['f5', 'گوشواره'], ['f8', 'متن پیام'], ['f9', 'on'], ['formStamp', STAMP], ['formAt', stampOf(page.html)]]);
     expect(refused.status).toBe(200);
     const html = drawn(refused.html);
     expect(html).toMatch(/role="alert"[^>]*>«شمارهٔ همراه» را مانند ۰۹۱۲۳۴۵۶۷۸۹ بنویسید\./);
@@ -176,36 +179,36 @@ describe('sending a form without the script', () => {
   it('never reaches the ERP from another site, with the robot trap sprung, or past a few sends a minute', async () => {
     const page = await get('/forms/contact');
     const before = JSON.stringify(await lastPost());
-    const fromAway = await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]], { Origin: 'https://evil.example' });
+    const fromAway = await post('/forms/contact', [...GOOD, ['formStamp', STAMP], ['formAt', stampOf(page.html)]], { Origin: 'https://evil.example' });
     expect([400, 403]).toContain(fromAway.status); // React Router's own guard answers 400 first
-    const fetchSite = await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]], { 'Sec-Fetch-Site': 'cross-site' });
+    const fetchSite = await post('/forms/contact', [...GOOD, ['formStamp', STAMP], ['formAt', stampOf(page.html)]], { 'Sec-Fetch-Site': 'cross-site' });
     expect(fetchSite.status).toBe(403);
-    const trapped = await post('/forms/contact', [...GOOD, ['contact_website', 'http://spam.example'], ['formVersion', '7'], ['formAt', stampOf(page.html)]]);
+    const trapped = await post('/forms/contact', [...GOOD, ['contact_website', 'http://spam.example'], ['formStamp', STAMP], ['formAt', stampOf(page.html)]]);
     expect(drawn(trapped.html)).toContain('فرستادن این فرم پذیرفته نشد');
-    const noStamp = await post('/forms/contact', [...GOOD, ['formVersion', '7']]);
+    const noStamp = await post('/forms/contact', [...GOOD, ['formStamp', STAMP]]);
     expect(drawn(noStamp.html)).toContain('این صفحه کهنه شده است');
     expect(JSON.stringify(await lastPost())).toBe(before);
     // one visitor: a few sends a minute, then the site's own «wait» without asking the ERP
     resetVisitorLimits();
     const one = { 'X-Real-IP': '10.9.9.9' };
-    for (let i = 0; i < FORM_SENDS_PER_MINUTE; i++) expect(drawn((await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]], one)).html)).toContain('پیام شما رسید');
+    for (let i = 0; i < FORM_SENDS_PER_MINUTE; i++) expect(drawn((await post('/forms/contact', [...GOOD, ['formStamp', STAMP], ['formAt', stampOf(page.html)]], one)).html)).toContain('پیام شما رسید');
     const sixth = JSON.stringify(await lastPost());
-    expect(drawn((await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]], one)).html)).toContain('در این دقیقه چند بار فرم فرستاده‌اید');
+    expect(drawn((await post('/forms/contact', [...GOOD, ['formStamp', STAMP], ['formAt', stampOf(page.html)]], one)).html)).toContain('در این دقیقه چند بار فرم فرستاده‌اید');
     expect(JSON.stringify(await lastPost())).toBe(sixth);
     expect(allowFormSend('')).toBe(true);
   });
 
   it('shows the form as it is now when the shop changed it meanwhile, with what was written kept', async () => {
     const page = await get('/forms/contact');
-    await mockForm(`version=8&title=${encodeURIComponent('تماس با ما (تازه)')}`);
-    const changed = await post('/forms/contact', [...GOOD, ['formVersion', '7'], ['formAt', stampOf(page.html)]]);
+    await mockForm(`stamp=${NEXT_STAMP}&title=${encodeURIComponent('تماس با ما (تازه)')}`);
+    const changed = await post('/forms/contact', [...GOOD, ['formStamp', STAMP], ['formAt', stampOf(page.html)]]);
     const html = drawn(changed.html);
     expect(html).toContain('این فرم در همین فاصله عوض شده است');
     expect(html).toMatch(/<h1[^>]*>تماس با ما \(تازه\)<\/h1>/);
-    expect(html).toContain('<input type="hidden" name="formVersion" value="8"/>');
+    expect(html).toContain(`<input type="hidden" name="formStamp" value="${NEXT_STAMP}"/>`);
     expect(inputs(html, 'f1')).toEqual([expect.stringContaining('value="علی رضایی"')]);
     // sent again as it is drawn now, it goes
-    const again = await post('/forms/contact', [...GOOD, ['formVersion', '8'], ['formAt', stampOf(html)]]);
+    const again = await post('/forms/contact', [...GOOD, ['formStamp', NEXT_STAMP], ['formAt', stampOf(html)]]);
     expect(drawn(again.html)).toContain('پیام شما رسید');
   });
 
@@ -215,7 +218,7 @@ describe('sending a form without the script', () => {
     const page = await get('/forms/contact');
     await mockForm('remove=1');
     // the site still has the form for a minute; the ERP says it is gone, and the visitor is told where the form is
-    const gone = await post('/forms/contact', [...GOOD, ['formVersion', '8'], ['formAt', stampOf(page.html)]]);
+    const gone = await post('/forms/contact', [...GOOD, ['formStamp', NEXT_STAMP], ['formAt', stampOf(page.html)]]);
     expect(gone.html).toContain('این فرم دیگر روی سایت نیست.');
   });
 });
@@ -233,7 +236,7 @@ describe('the answers of a posted form', () => {
   });
 
   it('is no form in another shape', () => {
-    for (const value of [null, 'form', [], {}, { ...CONTACT, key: 'Bad Key' }, { ...CONTACT, version: 0 }, { ...CONTACT, title: '' }, { ...CONTACT, fields: [] }, { ...CONTACT, fields: [CONTACT.fields[8]] }]) {
+    for (const value of [null, 'form', [], {}, { ...CONTACT, key: 'Bad Key' }, { ...CONTACT, stamp: 'not-a-stamp' }, { ...CONTACT, stamp: 7 }, { ...CONTACT, stamp: undefined }, { ...CONTACT, title: '' }, { ...CONTACT, fields: [] }, { ...CONTACT, fields: [CONTACT.fields[8]] }]) {
       expect(siteForm(value), JSON.stringify(value)?.slice(0, 60)).toBeNull();
     }
   });

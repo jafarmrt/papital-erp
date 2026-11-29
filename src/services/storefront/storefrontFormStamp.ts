@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import type { FormField } from '../../lib/storefront/storefrontFormRules.js';
+import { FORM_STAMP, type FormField } from '../../lib/storefront/storefrontFormRules.js';
 
 /**
  * v12 phase 10f (review of #505, M1 and L2): the stamp of a form as a visitor fills it in. The answers a visitor sends
@@ -12,7 +12,7 @@ import type { FormField } from '../../lib/storefront/storefrontFormRules.js';
  * it on the site or open a sales lead) leaves the stamp, and a visitor who is writing, alone. It holds no row id and is
  * not a secret: it goes out with the form to every visitor.
  */
-export const FORM_STAMP = /^[0-9a-f]{32}$/;
+export { FORM_STAMP };
 
 export function formStampOf(row: { createdAt: string; key: string; title: string; fields: unknown }): string {
   const fields = (Array.isArray(row.fields) ? row.fields as FormField[] : []).map(field => [field.id, field.kind, field.label, field.required === true, Array.isArray(field.options) ? field.options : []]);

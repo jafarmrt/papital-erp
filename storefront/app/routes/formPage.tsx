@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Form, Link, useNavigation } from 'react-router';
 import type { Route } from './+types/formPage';
+import { FORM_STAMP } from '@erp/storefront/storefrontFormRules';
 import type { FormSubmitAnswer } from '@erp/storefront/storefrontMessageContracts';
 import { accountCall, clientAddress, crossSite, sameSite } from '../lib/account.server';
 import { form as readForm } from '../lib/api.server';
@@ -48,9 +49,9 @@ export async function action({ request, params }: Route.ActionArgs): Promise<For
   if (trapped) return { error: trapped, values, stamp };
   if (!allowFormSend(clientAddress(request))) return { error: TOO_MANY, values, stamp };
   const sentKey = String(posted.get('requestKey') ?? '');
-  const sentVersion = Number(posted.get('formVersion'));
+  const sentStamp = String(posted.get('formStamp') ?? '');
   const sent = await accountCall<FormSubmitAnswer>(request, 'POST', `/forms/${key}/submit`, {
-    requestKey: REQUEST_KEY.test(sentKey) ? sentKey : randomUUID(), formVersion: Number.isInteger(sentVersion) && sentVersion > 0 ? sentVersion : form.version, answers,
+    requestKey: REQUEST_KEY.test(sentKey) ? sentKey : randomUUID(), formStamp: FORM_STAMP.test(sentStamp) ? sentStamp : form.stamp, answers,
   });
   if (sent.data) return { reference: String(sent.data.reference ?? ''), successMessage: form.successMessage };
   // the form has changed since the page was drawn: the visitor gets it as it is now, with what they wrote kept
