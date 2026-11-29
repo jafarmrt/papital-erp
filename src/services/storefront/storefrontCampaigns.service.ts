@@ -283,7 +283,7 @@ export async function publicCampaigns(): Promise<StorefrontCampaignSummary[]> {
  * A code is shown on a page only while a guest could use it: live, on, open to retail buyers and not only to accounts,
  * inside its window, and with uses left
  */
-async function shownCode(code: string): Promise<string> {
+export async function shownCode(code: string): Promise<string> {
   if (!code) return '';
   const [open] = await orm.select({ id: storefrontDiscountCodes.id, usageLimit: storefrontDiscountCodes.usageLimit }).from(storefrontDiscountCodes).where(and(
     eq(storefrontDiscountCodes.code, code), eq(storefrontDiscountCodes.isDeleted, 0), eq(storefrontDiscountCodes.isActive, 1),

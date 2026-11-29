@@ -137,6 +137,7 @@ export const CRITICAL_AUDIT_ENTITIES = [
   'کالکشن سایت',
   // v12 phase 10f: a form of the site made, saved, switched or removed is never purged from the log
   'فرم سایت',
+  'اعلان سایت',
   // v12 phase 10f: a message of the site arrived, got a status or was removed (the row never holds what the visitor wrote)
   'پیام سایت'
 ] as const;

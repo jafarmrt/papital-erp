@@ -302,6 +302,13 @@
       "when": 1799395200000,
       "tag": "0042_storefront_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1799481600000,
+      "tag": "0043_storefront_notices",
+      "breakpoints": true
     }
   ]
 }
