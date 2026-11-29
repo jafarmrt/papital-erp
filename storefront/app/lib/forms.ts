@@ -17,13 +17,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 // eslint-disable-next-line no-control-regex
 const line = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
+// eslint-disable-next-line no-control-regex
+const isOption = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '' && value.length <= 60 && !/[\u0000-\u001f\u007f-\u009f]/.test(value);
+
 function field(value: unknown): SiteFormField | null {
   if (!isRecord(value) || typeof value.id !== 'string' || !FORM_FIELD_ID.test(value.id) || !FORM_FIELD_KINDS.includes(value.kind as FormFieldKind)) return null;
   const kind = value.kind as FormFieldKind;
   const label = line(value.label, 300);
   if (!label) return null;
   const options = kind === 'choice' || kind === 'choices'
-    ? [...new Set((Array.isArray(value.options) ? value.options : []).slice(0, FORM_OPTIONS_MAX).map(option => line(option, 60)).filter(Boolean))]
+    // an option goes back to the ERP as the answer, and the ERP compares it letter for letter: it is kept as it came
+    // (review of #514, L6), and one that is no plain line is left out
+    ? [...new Set((Array.isArray(value.options) ? value.options : []).slice(0, FORM_OPTIONS_MAX).filter((option): option is string => isOption(option)))]
     : [];
   // a choice with nothing to choose from is no field
   if ((kind === 'choice' || kind === 'choices') && options.length < 2) return null;
@@ -49,6 +54,16 @@ export function siteForm(value: unknown): SiteForm | null {
     key: value.key, title, intro, fields, submitLabel: line(value.submitLabel, 40) || 'فرستادن', successMessage: line(value.successMessage, 300) || 'پیام شما رسید. سپاس از شما.',
     stamp: value.stamp,
   };
+}
+
+/**
+ * `shouldRevalidate` of every route a form can be sent from: a form sent in place changes nothing the page shows, so
+ * the page's own reads are not made again after it. Made again, a store that cannot be read just then would turn the
+ * page, with what the visitor wrote, into the error page (review of #514, L2).
+ */
+export function keepPageAfterFormSend({ formAction, formMethod, defaultShouldRevalidate }: { formAction?: string; formMethod?: string; defaultShouldRevalidate: boolean }): boolean {
+  const sentTo = typeof formAction === 'string' ? formAction.split(/[?#]/)[0] : '';
+  return String(formMethod ?? '').toUpperCase() === 'POST' && /^\/forms\/[a-z0-9-]{1,60}\/?$/.test(sentTo) ? false : defaultShouldRevalidate;
 }
 
 /** The words above a form as paragraphs (a blank line starts one) */

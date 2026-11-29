@@ -8,7 +8,9 @@ import { AppError } from '../errors/customErrors.js';
  * answer under 400, a repeat of a taken request among them.
  *
  * A request holds its place from the moment it arrives, so requests that arrive together cannot all pass, and gives
- * it back only when its answer is finished and says it was not taken. A caller that hangs up keeps its place.
+ * it back when the route ends its answer and the answer says the request was not taken, whether or not the caller is
+ * still there to hear it (review of #514, L4: counted on `finish`, ten refusals nobody waited for closed the hour to
+ * that caller). A request the route never answers keeps its place.
  */
 export interface TakenCountOptions {
   windowMs: number;
@@ -21,16 +23,21 @@ export interface TakenCountOptions {
   code: string;
 }
 
-/** the entries past which the ones whose window has ended are dropped */
+/** the entries past which the ones whose window has ended are dropped, at most once in a while */
 const SWEEP_ABOVE = 2000;
+const SWEEP_EVERY_MS = 60_000;
 
 export function takenCountLimiter(options: TakenCountOptions): RequestHandler {
   const counts = new Map<string, { count: number; until: number }>();
+  let sweptAt = 0;
   return (req, res, next) => {
     const key = options.keyOf(req);
     if (key === null) return next();
     const now = Date.now();
-    if (counts.size > SWEEP_ABOVE) for (const [k, entry] of counts) if (entry.until <= now) counts.delete(k);
+    if (counts.size > SWEEP_ABOVE && now - sweptAt >= SWEEP_EVERY_MS) {
+      sweptAt = now;
+      for (const [k, entry] of counts) if (entry.until <= now) counts.delete(k);
+    }
     let entry = counts.get(key);
     if (!entry || entry.until <= now) {
       entry = { count: 0, until: now + options.windowMs };
@@ -42,9 +49,16 @@ export function takenCountLimiter(options: TakenCountOptions): RequestHandler {
     }
     entry.count += 1;
     const held = entry;
-    res.once('finish', () => {
-      if (!options.taken(res)) held.count = Math.max(0, held.count - 1);
-    });
+    // the answer is the route's when it ends it: the status is set by then, and it is read once
+    const end = res.end.bind(res) as (...args: unknown[]) => Response;
+    let ended = false;
+    res.end = ((...args: unknown[]) => {
+      if (!ended) {
+        ended = true;
+        if (!options.taken(res)) held.count = Math.max(0, held.count - 1);
+      }
+      return end(...args);
+    }) as Response['end'];
     return next();
   };
 }
