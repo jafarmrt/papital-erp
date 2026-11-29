@@ -8,6 +8,7 @@ import { formatPrice } from '../lib/format';
 import { docIsBlank, isBlank, type SitePageImage, type SitePageSection } from '../lib/pages';
 import { ProductGrid } from './ProductCard';
 import { RichText } from './RichText';
+import { SiteFormBlock } from './SiteFormBlock';
 
 /**
  * v12 phase 10c: the sections of a page of the ERP's «صفحه‌های سایت», each kind drawn by the site itself. A section is
@@ -227,6 +228,9 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
     }
     case 'button':
       return !isBlank(section.label) && section.href ? <div className="text-center"><PageButton label={section.label} href={section.href} deep={deep} /></div> : null;
+    case 'form':
+      // v12 phase 10f: a form of «فرم‌های سایت»; its own title is the section's heading
+      return <SiteFormBlock form={section.form} heading={lead ? 'h1' : 'h2'} />;
     case 'shippingMethods':
       if (!shipping) return null;
       return (
@@ -239,7 +243,7 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
 }
 
 const writesTitle = (section: SitePageSection): boolean => (
-  section.kind === 'shippingMethods' || ('title' in section && !isBlank(section.title))
+  section.kind === 'shippingMethods' || section.kind === 'form' || ('title' in section && !isBlank(section.title))
 );
 
 /**

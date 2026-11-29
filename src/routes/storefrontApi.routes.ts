@@ -3,6 +3,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
 import { asyncHandler } from '../middleware/asyncHandler.js';
+import { takenCountLimiter } from '../middleware/takenCount.js';
 import { validate } from '../middleware/validate.js';
 import { NotFoundError, UnauthorizedError } from '../errors/customErrors.js';
 import { isStorefrontApiKey, isStorefrontEnabled } from '../services/storefront/storefrontSettings.service.js';
@@ -41,6 +42,7 @@ import { myAccount, myGroupPrices, registerAccount, setPasswordWithLink, signIn,
 import { applyForWholesale } from '../services/storefront/storefrontWholesaleApply.service.js';
 import { submitCorporateGift } from '../services/storefront/storefrontInquiry.service.js';
 import { submitFormAnswers } from '../services/storefront/storefrontMessages.service.js';
+import { publicForm } from '../services/storefront/storefrontFormPublic.js';
 import { FORM_FIELDS_MAX, FORM_KEY_MAX } from '../lib/storefront/storefrontFormRules.js';
 import { MESSAGES_PER_VISITOR_HOUR, MESSAGE_TRIES_PER_MINUTE } from '../lib/storefront/storefrontMessageRules.js';
 import { FORM_STAMP } from '../services/storefront/storefrontFormStamp.js';
@@ -454,33 +456,43 @@ router.post('/inquiries/corporate-gift', authLimiter, validate(giftSchema), asyn
 // v12 phase 10f (start plan §7.2 «۱۰و»): a visitor's answers to a form of «فرم‌های سایت» become a message of «پیام‌های
 // سایت». One visitor address tries a few sends a minute (a count of its own: a form refused field by field does not
 // use up sign-in's) and has a few messages taken an hour, well under what the site as a whole sends an hour, so one
-// address cannot close the forms to everyone (review of #505, M2). A request that does not name its visitor (the site
-// without STOREFRONT_TRUST_PROXY) is not counted by the hour per visitor, else every visitor would share one budget;
-// such requests share the caller's own tries a minute, and the site's own hourly cap stands. The schema only bounds what a request may carry; the service checks each answer against its
-// field (`checkedAnswers`).
-const namesNoVisitor = (req: Request) => !net.isIP(String(req.headers['x-storefront-client-ip'] ?? '').trim());
+// address cannot close the forms to everyone (review of #505, M2). The hour's count is of messages TAKEN (201): a
+// refused send and a repeat of a taken one (200) give their place back, a caller that hangs up keeps it
+// (`takenCountLimiter`). A request that does not name its visitor (the site without STOREFRONT_TRUST_PROXY) is not
+// counted by the hour per visitor, else every visitor would share one budget; such requests share the caller's own
+// tries a minute, and the site's own hourly cap stands. The schema only bounds what a request may carry; the service
+// checks each answer against its field (`checkedAnswers`).
+const namesVisitor = (req: Request) => net.isIP(String(req.headers['x-storefront-client-ip'] ?? '').trim()) !== 0;
 const formTryLimiter = rateLimit({
   windowMs: 60_000, max: MESSAGE_TRIES_PER_MINUTE, standardHeaders: true, legacyHeaders: false,
   keyGenerator: (req) => `storefront-form-try:${ipKeyGenerator(buyerAddress(req))}`,
   validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
 });
-const formVisitorLimiter = rateLimit({
-  windowMs: 3_600_000, max: MESSAGES_PER_VISITOR_HOUR, standardHeaders: true, legacyHeaders: false, skipFailedRequests: true, skip: namesNoVisitor,
-  keyGenerator: (req) => `storefront-form-sent:${ipKeyGenerator(buyerAddress(req))}`,
-  validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
+const formVisitorLimiter = takenCountLimiter({
+  windowMs: 3_600_000, max: MESSAGES_PER_VISITOR_HOUR, keyOf: (req) => (namesVisitor(req) ? ipKeyGenerator(buyerAddress(req)) : null),
+  taken: (res) => res.statusCode === 201, message: 'در این ساعت چند پیام فرستاده‌اید؛ کمی بعد دوباره بفرستید.', code: 'STOREFRONT_MESSAGES_VISITOR_BUSY',
 });
+/** the keys a request's answers may have, counted before each answer is read (a body of very many keys costs nothing) */
+const fewAnswers = (value: unknown) => value === null || typeof value !== 'object' || Object.keys(value).length <= FORM_FIELDS_MAX * 2;
 const formSubmitSchema = z.object({
   params: z.object({ key: z.string().min(1).max(FORM_KEY_MAX).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/) }).passthrough(),
   body: z.object({
     requestKey: z.string().max(80), formStamp: z.string().regex(FORM_STAMP),
     // each value is bounded by itself, so the whole is (a count of the JSON's letters would refuse a long text of quotes or line breaks the rules take)
-    answers: z.record(z.string().max(12), z.union([z.string().max(8000), z.boolean(), z.array(z.string().max(200)).max(20)]))
-      .refine(value => Object.keys(value).length <= FORM_FIELDS_MAX * 2, 'پاسخ‌های فرم بیش از اندازه بزرگ هستند.'),
+    answers: z.unknown().refine(fewAnswers, 'پاسخ‌های فرم بیش از اندازه بزرگ هستند.')
+      .pipe(z.record(z.string().max(12), z.union([z.string().max(8000), z.boolean(), z.array(z.string().max(200)).max(20)]))),
   }).strict(),
 });
 
+// the form itself as a visitor sees it: only one that is on the site, with the stamp its answers are sent under
+router.get('/forms/:key', validate(z.object({ params: formSubmitSchema.shape.params })), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ data: await publicForm(String(req.params.key)) });
+}));
+
 router.post('/forms/:key/submit', formTryLimiter, formVisitorLimiter, validate(formSubmitSchema), asyncHandler(async (req: Request, res: Response) => {
-  res.status(201).json({ data: await submitFormAnswers(String(req.params.key), req.body) });
+  // a message taken is 201; a repeat of a request taken before answers its message with 200
+  const { repeated, ...data } = await submitFormAnswers(String(req.params.key), req.body);
+  res.status(repeated ? 200 : 201).json({ data });
 }));
 
 router.get('/account', asyncHandler(async (req: Request, res: Response) => {

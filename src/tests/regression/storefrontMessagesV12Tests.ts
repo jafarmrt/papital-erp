@@ -2,10 +2,11 @@ import request from 'supertest';
 import { and, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { activityLogs, appSettings, crmActivities, crmLeadStageHistory, crmLeads, notifications, storefrontForms, storefrontMessages } from '../../db/schema.js';
+import { activityLogs, appSettings, crmActivities, crmLeadStageHistory, crmLeads, integrationDeliveryJobs, notifications, storefrontForms, storefrontMessages, userMessengerLinks } from '../../db/schema.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 import { MESSAGES_HOURLY_CAP, MESSAGES_PER_VISITOR_HOUR, MESSAGE_TRIES_PER_MINUTE, messagesWarnAt } from '../../lib/storefront/storefrontMessageRules.js';
+import { messengerDeliveryEventId } from '../../services/notifications/notificationCreator.js';
 import { formStampOf } from '../../services/storefront/storefrontFormStamp.js';
 
 /**
@@ -35,6 +36,9 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
   const SECRET_NAME = `نام‌خانوادگی‌محرمانه${tag}`;
   const SECRET_WORDS = `متن‌محرمانهٔ پیام ${tag}`;
   const leadIds: number[] = [];
+  const linkIds: number[] = [];
+  /** the last bell there was before this run rang any */
+  let bellsFrom: number | null = null;
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
   try {
@@ -149,12 +153,18 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
     const handler = await userWith('site_messages.view', 'site_messages.manage');
     const editor = await userWith('site_content.view', 'site_content.manage', 'storefront.view', 'storefront.manage');
     const salesHolder = await userWith('crm.view', 'crm.manage');
+    // both have a messenger: a new message goes there, the two bells that are bells alone do not (delta review of #505, L-c and N1)
+    bellsFrom = Number((await orm.select({ last: sql<number>`coalesce(max(${notifications.id}), 0)::int` }).from(notifications))[0].last);
+    const links = await orm.insert(userMessengerLinks).values([viewer, salesHolder].map((user, i) => ({ userId: user.id, messenger: 'bale', chatId: `site-messages-${tag}-${i}`, chatName: 'test' }))).returning({ id: userMessengerLinks.id });
+    linkIds.push(...links.map(link => link.id));
+    const sentToMessenger = async (bellIds: number[]) => bellIds.length === 0 ? 0 : (await orm.select({ id: integrationDeliveryJobs.id }).from(integrationDeliveryJobs)
+      .where(and(inArray(integrationDeliveryJobs.targetId, linkIds), inArray(integrationDeliveryJobs.eventId, bellIds.map(messengerDeliveryEventId))))).length;
     const sameKey = requestKey();
     const sent = await submit(keyOf('all'), good, { requestKey: sameKey });
     const messageId = Number(sent.body.data?.reference);
     const again = await submit(keyOf('all'), good, { requestKey: sameKey });
     const reused = await submit(keyOf('all'), { ...good, f1: 'کس دیگر' }, { requestKey: sameKey });
-    if (sent.status !== 201 || keys(sent.body.data) !== 'reference' || !(messageId > 0) || again.status !== 201 || again.body.data?.reference !== sent.body.data?.reference
+    if (sent.status !== 201 || keys(sent.body.data) !== 'reference' || !(messageId > 0) || again.status !== 200 || keys(again.body.data) !== 'reference' || again.body.data?.reference !== sent.body.data?.reference
       || reused.status !== 422 || reused.body.code !== 'STOREFRONT_REQUEST_KEY_REUSED') {
       wrong.push(`a message, its repeat and its key for another message: ${sent.status} ${JSON.stringify(sent.body)} / ${again.status} / ${reused.status} ${String(reused.body.code)}`);
     }
@@ -162,7 +172,7 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
     const racedKey = requestKey();
     const raced = await Promise.all(Array.from({ length: 5 }, () => submit(keyOf('all'), { f1: 'هم‌زمان', f9: true }, { requestKey: racedKey })));
     const [{ racedRows }] = await orm.select({ racedRows: sql<number>`count(*)::int` }).from(storefrontMessages).where(eq(storefrontMessages.requestKey, racedKey));
-    if (raced.some(res => res.status !== 201 || res.body.data?.reference !== raced[0].body.data?.reference) || racedRows !== 1) wrong.push(`one request arriving five times at once: ${raced.map(res => `${res.status}:${String(res.body.data?.reference)}`).join(',')}, rows ${racedRows}`);
+    if (raced.filter(res => res.status === 201).length !== 1 || raced.filter(res => res.status === 200).length !== 4 || raced.some(res => res.body.data?.reference !== raced[0].body.data?.reference) || racedRows !== 1) wrong.push(`one request arriving five times at once: ${raced.map(res => `${res.status}:${String(res.body.data?.reference)}`).join(',')}, rows ${racedRows}`);
     const read = await viewer.get(`/api/storefront/messages/${messageId}`);
     const message = (read.body.data ?? {}) as Body & { answers?: Array<{ label: string; kind: string; value: string }> };
     const values = (message.answers ?? []).map(a => `${a.label}=${a.value}`).join('|');
@@ -228,6 +238,10 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
     // the switch changed no field, so the page a visitor already had open still sends (review of #505, L2); the holders
     // of the sales files hear of the lead by the form's name, never by the visitor's
     const leadBells = leadId > 0 ? await orm.select().from(notifications).where(eq(notifications.link, `/crm?leadId=${leadId}`)) : [];
+    const messageBells = await orm.select({ id: notifications.id }).from(notifications).where(and(eq(notifications.userId, viewer.id), like(notifications.link, '/site-messages?message=%')));
+    if (await sentToMessenger(messageBells.map(b => b.id)) === 0 || await sentToMessenger(leadBells.map(b => b.id)) !== 0) {
+      wrong.push(`the messenger: ${await sentToMessenger(messageBells.map(b => b.id))} of ${messageBells.length} bells of a new message, ${await sentToMessenger(leadBells.map(b => b.id))} of the lead's bells`);
+    }
     if (await stampOf(formId) !== formStamp || leadBells.length === 0 || leadBells.some(b => b.title !== `پروندهٔ فروش تازه از فرم سایت «فرم پیام ${tag}»`) || JSON.stringify(leadBells).includes(`خریدار ${tag}`)
       || !leadBells.some(b => b.userId === salesHolder.id) || leadBells.some(b => b.userId === viewer.id)) {
       wrong.push(`the bell of a lead a form opened: ${JSON.stringify(leadBells.map(b => [b.userId, b.title]))} (sales holder ${salesHolder.id}), stamp ${formStamp} -> ${await stampOf(formId)}`);
@@ -273,7 +287,7 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
     const siteOff = await erp.put('/api/storefront/settings', shop(false, on.body.data.version));
     const whileSiteOff = await submit(keyOf('all'), { f1: 'نام', f9: true });
     await erp.put('/api/storefront/settings', shop(true, siteOff.body.data?.version));
-    if (firstStamp === formStamp || repeatAfterChange.status !== 201 || repeatAfterChange.body.data?.reference !== sent.body.data?.reference || repeatWhileOff.status !== 201 || repeatWhileOff.body.data?.reference !== sent.body.data?.reference) {
+    if (firstStamp === formStamp || repeatAfterChange.status !== 200 || repeatAfterChange.body.data?.reference !== sent.body.data?.reference || repeatWhileOff.status !== 200 || repeatWhileOff.body.data?.reference !== sent.body.data?.reference) {
       wrong.push(`a repeat of a taken request after the form changed and while it is off: stamp ${firstStamp} -> ${formStamp}, ${repeatAfterChange.status} ${JSON.stringify(repeatAfterChange.body).slice(0, 120)}, ${repeatWhileOff.status}`);
     }
     if (oldShape.status !== 422 || oldShape.body.code !== 'STOREFRONT_MESSAGE_FORM_CHANGED' || stillOld?.formTitle !== `فرم پیام ${tag}` || stillOld.answers?.[0]?.label !== 'نام' || afterOff.status !== 404 || whileSiteOff.status !== 404) {
@@ -306,9 +320,10 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
       const live = await erp.put(`/api/storefront/forms/${id}/enabled`, { enabled: true, version: Number(kept.body.data?.version) });
       return { id, version: Number(live.body.data?.version), stamp: await stampOf(id) };
     };
+    // the two are the same in every word a visitor sees: only being another form tells them apart
     const oldTwin = await formOf('نام شما');
     const removedTwin = await erp.del(`/api/storefront/forms/${oldTwin.id}?version=${oldTwin.version}`);
-    const newTwin = await formOf('کد تخفیف');
+    const newTwin = await formOf('نام شما');
     const forOld = await submit(twinKey, { f1: 'زهرا احمدی' }, { formStamp: oldTwin.stamp });
     const forNew = await submit(twinKey, { f1: 'YALDA' }, { formStamp: newTwin.stamp });
     const [{ twinRows }] = await orm.select({ twinRows: sql<number>`count(*)::int` }).from(storefrontMessages).where(eq(storefrontMessages.formId, newTwin.id));
@@ -323,13 +338,25 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
       .set('X-Storefront-Client-IP', address).send({ requestKey: requestKey(), formStamp, answers });
     const tries: number[] = [];
     for (let i = 0; i < 3; i++) tries.push((await from(one, { f1: '', f9: true })).status);
-    for (let i = 0; i < MESSAGES_PER_VISITOR_HOUR; i++) tries.push((await from(one, { f1: `یک نشانی ${i}`, f9: true })).status);
+    for (let i = 0; i < MESSAGES_PER_VISITOR_HOUR - 2; i++) tries.push((await from(one, { f1: `یک نشانی ${i}`, f9: true })).status);
+    // a repeat of a taken request is no new message: it takes no place of the hour (delta review of #505, L-b)
+    const repeatedKey = requestKey();
+    const repeats: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      repeats.push((await request(app).post(`/api/storefront/v1/forms/${keyOf('all')}/submit`).set('Authorization', `Bearer ${apiKey}`).set('X-Storefront-Client-IP', one)
+        .send({ requestKey: repeatedKey, formStamp, answers: { f1: 'یک نشانی، چند بار', f9: true } })).status);
+    }
+    tries.push(repeats[0], (await from(one, { f1: 'آخرین جای ساعت', f9: true })).status);
     const overHour = await from(one, { f1: 'یکی بیشتر', f9: true });
+    // a request that names no visitor is not counted by the hour: every visitor of such a site would share one count
+    const unnamed: number[] = [];
+    for (let i = 0; i <= MESSAGES_PER_VISITOR_HOUR; i++) unnamed.push((await request(app).post(`/api/storefront/v1/forms/${keyOf('all')}/submit`).set('Authorization', `Bearer ${apiKey}`).send({ requestKey: requestKey(), formStamp, answers: { f1: 'بی نشانی', f9: true } })).status);
     const otherVisitor = await from('10.99.0.8', { f1: 'بازدیدکنندهٔ دیگر', f9: true });
     const signIn = await request(app).post('/api/storefront/v1/auth/login').set('Authorization', `Bearer ${apiKey}`).set('X-Storefront-Client-IP', one).send({ contact: '09120000000', password: 'x' });
-    if (tries.join(',') !== [...Array(3).fill(422), ...Array(MESSAGES_PER_VISITOR_HOUR).fill(201)].join(',') || overHour.status !== 429 || otherVisitor.status !== 201 || signIn.status === 429
-      || !(MESSAGES_PER_VISITOR_HOUR + 3 < MESSAGE_TRIES_PER_MINUTE) || !(MESSAGES_PER_VISITOR_HOUR * 2 <= MESSAGES_HOURLY_CAP)) {
-      wrong.push(`one visitor address in an hour: ${tries.join(',')}, one more ${overHour.status}, another visitor ${otherVisitor.status}, sign-in from the same address ${signIn.status}`);
+    if (tries.join(',') !== [...Array(3).fill(422), ...Array(MESSAGES_PER_VISITOR_HOUR).fill(201)].join(',') || overHour.status !== 429 || overHour.body.code !== 'STOREFRONT_MESSAGES_VISITOR_BUSY' || !(Number(overHour.headers['retry-after']) > 0)
+      || repeats.join(',') !== '201,200,200,200' || unnamed.some(status => status !== 201) || otherVisitor.status !== 201 || signIn.status === 429
+      || !(MESSAGES_PER_VISITOR_HOUR + 8 < MESSAGE_TRIES_PER_MINUTE) || !(MESSAGES_PER_VISITOR_HOUR * 2 <= MESSAGES_HOURLY_CAP)) {
+      wrong.push(`one visitor address in an hour: ${tries.join(',')}, repeats ${repeats.join(',')}, one more ${overHour.status} ${String(overHour.body.code)} retry-after ${String(overHour.headers['retry-after'])}, unnamed ${unnamed.join(',')}, another visitor ${otherVisitor.status}, sign-in from the same address ${signIn.status}`);
     }
     // the sends one address tries in a minute, taken or not, are bounded too
     const hasty = '10.99.0.9';
@@ -350,6 +377,8 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
     const bellsAtWarn = await busyBells();
     const pastWarn = await submit(keyOf('all'), { f1: 'پس از هشدار', f9: true });
     const bellsPastWarn = await busyBells();
+    const busyIds = (await orm.select({ id: notifications.id }).from(notifications).where(eq(notifications.title, 'پیام‌های فرم‌های سایت به سقف ساعتی نزدیک است'))).map(b => b.id);
+    if (busyIds.length === 0 || await sentToMessenger(busyIds) !== 0) wrong.push(`the bell before the hour is full went to a messenger: ${await sentToMessenger(busyIds)} of ${busyIds.length}`);
     const [{ nowCount }] = await orm.select({ nowCount: sql<number>`count(*)::int` }).from(storefrontMessages).where(sql`${storefrontMessages.createdAt} > now() - interval '1 hour'`);
     // the last place of the hour is taken once, however many arrive together (review of #505, L1)
     if (nowCount < MESSAGES_HOURLY_CAP - 1) await fill(MESSAGES_HOURLY_CAP - 1 - nowCount);
@@ -392,7 +421,11 @@ export async function runStorefrontMessagesV12Tests(shouldRun: (id: string, ...e
   } finally {
     const mine = await orm.select({ id: storefrontForms.id }).from(storefrontForms).where(like(storefrontForms.key, `%-${tag}`)).catch(() => []);
     // the bells this run rang, so a second run within the hour on the same database starts from none
-    await orm.delete(notifications).where(and(eq(notifications.senderName, 'فروشگاه سایت'), like(notifications.link, '/site-messages%'))).catch(() => undefined);
+    if (linkIds.length > 0) {
+      await orm.delete(integrationDeliveryJobs).where(inArray(integrationDeliveryJobs.targetId, linkIds)).catch(() => undefined);
+      await orm.delete(userMessengerLinks).where(inArray(userMessengerLinks.id, linkIds)).catch(() => undefined);
+    }
+    if (bellsFrom !== null) await orm.delete(notifications).where(and(eq(notifications.senderName, 'فروشگاه سایت'), sql`${notifications.id} > ${bellsFrom}`, sql`(${notifications.link} like '/site-messages%' or ${notifications.link} like '/crm?leadId=%')`)).catch(() => undefined);
     await orm.execute(sql.raw(`ALTER TABLE crm_leads DROP CONSTRAINT IF EXISTS chk_probe_${tag}`)).catch(() => undefined);
     if (mine.length > 0) await orm.delete(storefrontMessages).where(inArray(storefrontMessages.formId, mine.map(f => f.id))).catch(() => undefined);
     if (leadIds.length > 0) {

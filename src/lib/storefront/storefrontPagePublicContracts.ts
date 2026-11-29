@@ -1,3 +1,4 @@
+import type { StorefrontPublicForm } from './storefrontFormContracts.js';
 import type { StorefrontProductCard } from './storefrontContracts.js';
 import type { IconCard, PageKind, RichDoc, SectionBackground } from './storefrontPageParts.js';
 import type { StorefrontPublicHome } from './storefrontHomePublicContracts.js';
@@ -35,6 +36,8 @@ export type StorefrontPageSection =
   /** `collection` is the collection the row was made from ('' for chosen items), so the site can link to the rest of it */
   | (PublicSectionBase & { kind: 'products'; title: string; collection: string; products: StorefrontProductCard[] })
   | (PublicSectionBase & { kind: 'button'; label: string; href: string })
+  // v12 phase 10f: a form of «فرم‌های سایت» that is on the site, as `GET /forms/:key` answers it
+  | (PublicSectionBase & { kind: 'form'; form: StorefrontPublicForm })
   | (PublicSectionBase & { kind: 'shippingMethods'; title: string });
 
 /** One line of `GET /api/storefront/v1/pages`: the pages on the site now, for the sitemap and the site's own links */

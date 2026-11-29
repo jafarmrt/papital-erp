@@ -13,6 +13,7 @@ import { ShippingMethodsList } from '../components/PageSections';
 import { SitePageView } from '../components/SitePageView';
 import { shippingView, shippingViewFor } from '../lib/pageView.server';
 import { useRootData } from '../root';
+export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
 
 /**
  * About, contact, shipping, terms and privacy share this page (`routes.ts` gives each its own address).

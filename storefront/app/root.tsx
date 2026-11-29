@@ -15,8 +15,10 @@ import { siteSeo } from './lib/seo.server';
 import { sessionOf } from './lib/account.server';
 import { cartCount, cartOf } from './lib/cart.server';
 import { fixedText } from './lib/fixedText.server';
+import { formStamp } from './lib/botTrap.server';
 import { fixedTitle } from './lib/fixedText';
 import { FixedIntro } from './components/FixedIntro';
+export { keepPageAfterFormSend as shouldRevalidate } from './lib/forms';
 
 export const links: LinksFunction = () => [
   { rel: 'preload', href: '/fonts/Vazirmatn-Regular.woff2', as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
@@ -49,6 +51,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     /** iOS takes only a bitmap as the home-screen icon */
     faviconIsBitmap: Boolean(images.favicon) && !images.favicon.startsWith('data:image/svg+xml'),
     seo,
+    /** v12 phase 10f: the robot trap's stamp for a form of «فرم‌های سایت» drawn on any page (`botTrap.server.ts`) */
+    formStamp: formStamp(),
     /** v12 phase 9c: the menus of «فهرست‌های سایت»; a null place keeps the fixed menu */
     menus: menu,
     /** v12 phase 10a: «اطلاعات فروشگاه»: the brand's name, contact details, the footer's texts, the e-namad seal */

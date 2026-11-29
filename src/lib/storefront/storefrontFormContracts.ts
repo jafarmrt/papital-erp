@@ -1,4 +1,4 @@
-import type { FormTemplate, FormValues } from './storefrontFormRules.js';
+import type { FormField, FormTemplate, FormValues } from './storefrontFormRules.js';
 
 /** v12 phase 10f: «فرم‌های سایت» between the ERP's server and its screen */
 export interface FormListRow {
@@ -17,6 +17,20 @@ export interface FormDetail extends FormListRow {
   form: FormValues;
   /** «پروندهٔ فروش هم بساز»: each answer to this form also opens a sales lead of the CRM */
   makesLead: boolean;
+  /** the pages (their titles) with a «فرم» part that shows this form, in their draft or on the site */
+  usedInPages: string[];
+}
+
+/** `GET /api/storefront/v1/forms/:key`: a form that is on the site, as a visitor sees and sends it */
+export interface StorefrontPublicForm {
+  key: string;
+  title: string;
+  intro: string;
+  fields: FormField[];
+  submitLabel: string;
+  successMessage: string;
+  /** sent back with the answers (`formStampOf`), so answers written for a form whose fields have changed since, or for another form under this key, are not read by other fields */
+  stamp: string;
 }
 
 export interface FormList {

@@ -85,7 +85,7 @@ export type SectionBackground = typeof SECTION_BACKGROUNDS[number];
 export const SECTION_BACKGROUND_TITLES: Readonly<Record<SectionBackground, string>> = { white: 'سفید', cream: 'آبی روشن', brand: 'لاجوردی', dark: 'سرمه‌ای' };
 
 /** the parts every page takes; the parts of the home page alone are `HOME_SECTION_KINDS` (v12 phase 10e) */
-export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'shippingMethods'] as const;
+export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'form', 'shippingMethods'] as const;
 export const SECTION_KINDS = [...PAGE_SECTION_KINDS, ...HOME_SECTION_KINDS] as const;
 export type SectionKind = typeof SECTION_KINDS[number];
 export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
@@ -99,6 +99,7 @@ export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
   map: 'نقشه',
   products: 'ردیف محصولات',
   button: 'دکمه',
+  form: 'فرم',
   shippingMethods: 'روش‌ها و هزینهٔ ارسال',
 };
 /** the kind that reads the live shipping settings belongs to the «ارسال و پرداخت» page alone */
@@ -182,10 +183,12 @@ export interface MapSection extends SectionBase {
 }
 export interface ProductsSection extends SectionBase { kind: 'products'; title: string; source: 'items' | 'collection'; itemIds: number[]; collection: string }
 export interface ButtonSection extends SectionBase { kind: 'button'; label: string; href: string }
+/** v12 phase 10f: one of «فرم‌های سایت», drawn with its own title and words (null = not picked yet); it shows only while that form is on the site */
+export interface FormSection extends SectionBase { kind: 'form'; formId: number | null }
 export interface ShippingMethodsSection extends SectionBase { kind: 'shippingMethods'; title: string }
 export type PageSection =
   | HeroSection | TextSection | TextImageSection | IconCardsSection | GallerySection | PeopleSection | MapSection | ProductsSection | ButtonSection
-  | ShippingMethodsSection | HomeSection;
+  | FormSection | ShippingMethodsSection | HomeSection;
 
 export interface PageValues {
   title: string;

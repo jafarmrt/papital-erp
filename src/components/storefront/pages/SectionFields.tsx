@@ -8,6 +8,7 @@ import {
 import { formatPersianNumber } from '../../../utils/persianNumber';
 import { LibraryImageField } from './LibraryImageField';
 import { HomeSectionFields } from '../home/HomeSectionFields';
+import { FormSectionField } from './FormSectionField';
 
 /**
  * v12 phase 10b: the fields of one section of a page, by its kind. Every text is plain text; the section's long text is
@@ -262,6 +263,8 @@ export function SectionFields({ section, name, disabled, assets, options, onChan
           {input('href', 'پیوند دکمه', section.href, 300, href => onChange({ ...section, href }), { ltr: true, placeholder: '/products یا https://' })}
         </div>
       );
+    case 'form':
+      return <FormSectionField section={section} onChange={onChange} />;
     case 'shippingMethods':
       return (
         <div className="space-y-3">

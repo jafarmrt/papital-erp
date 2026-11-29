@@ -7,12 +7,13 @@ import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
 import {
-  BASE_PAGES, FIXED_PAGES, PAGES_MAX, PAGE_TEMPLATES, checkedPage, homeSectionLinks, isPageKind, pageAssetIds, pageItemIds, type BasePageSlug, type PageValues,
+  BASE_PAGES, FIXED_PAGES, PAGES_MAX, PAGE_TEMPLATES, checkedPage, homeSectionLinks, isPageKind, pageAssetIds, pageFormIds, pageItemIds, type BasePageSlug, type PageValues,
 } from '../../lib/storefront/storefrontPageRules.js';
 import type { PageCreateInput, PageDetail, PageListRow, PageSaveInput, PageStatus } from '../../lib/storefront/storefrontPageContracts.js';
 import { collectionsLinkingTo, homeLinksTo, menuPlacesOf } from './storefrontPageLinks.js';
 import { assetInfos, auditSections, canonical, checkContentReferences, refuseNewContentImages, writeContentAssetRows } from './storefrontContentShared.js';
 import { checkSiteLinkReferences } from './storefrontSiteLinkTargets.js';
+import { liveForms } from './storefrontFormPublic.js';
 import { clearRedirectFrom, redirectMovedPage } from './storefrontRedirects.service.js';
 
 /**
@@ -61,6 +62,11 @@ const checkReferences = async (tx: DbExecutor, page: PageValues, mayKeep: readon
   await checkContentReferences(tx, { assetIds: pageAssetIds(page), itemIds: pageItemIds(page) }, mayKeep, 'صفحه');
   // v12 phase 10e: what a slide's button or a banner of the home page leads to is still there
   await checkSiteLinkReferences(tx, homeSectionLinks(page.sections));
+  // v12 phase 10f: the form a «فرم» part shows is still one of «فرم‌های سایت» (on the site or not)
+  const formIds = pageFormIds(page);
+  if ((await liveForms(tx, formIds)).length !== formIds.length) {
+    throw new ValidationError('فرمِ یکی از بخش‌های «فرم» دیگر در «فرم‌های سایت» نیست؛ فرم دیگری برگزینید یا آن بخش را بردارید.', { field: 'sections' }, 'STOREFRONT_PAGE_FORM_UNKNOWN');
+  }
 };
 const refuseNewImagesWithoutMedia = (req: Request, page: PageValues, before: readonly number[]) => refuseNewContentImages(req, pageAssetIds(page), before, 'صفحه');
 const writeContentAssets = (tx: DbExecutor, contentId: number, assetIds: readonly number[]) => writeContentAssetRows(tx, CONTENT_KIND, contentId, assetIds);

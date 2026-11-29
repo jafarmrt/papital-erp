@@ -38,6 +38,8 @@ export default [
   route('orders/:number', 'routes/order.tsx'),
   // v11 phase 8.2c: the corporate gift form (a CRM lead in the ERP)
   route('corporate-gift', 'routes/corporateGift.tsx'),
+  // v12 phase 10f: where a form of «فرم‌های سایت» is sent, and the form on its own
+  route('forms/:key', 'routes/formPage.tsx'),
   // v11 phase 8.5b: «صفحه‌های ویژه», the campaign and occasion pages (Yalda first)
   route('campaigns/:slug', 'routes/campaign.tsx'),
   // v12 phase 8a: the phone's bottom bar (دسته‌ها، جست‌وجو) and «درخواست خرید عمده» (site review 2.3)

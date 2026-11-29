@@ -16,6 +16,7 @@ import { homeLd } from '../lib/jsonLd';
 import { JsonLdScripts } from '../components/JsonLdScripts';
 import { legacyRedirect } from '../lib/legacyRedirect.server';
 import { httpsSiteUrl } from '@erp/storefront/storefrontSeoRules';
+export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
 
 export async function loader({ request }: Route.LoaderArgs) {
   // phase 8.5: WordPress finds a product, a page or a search by the home page's query (/?p=…, /?s=…)

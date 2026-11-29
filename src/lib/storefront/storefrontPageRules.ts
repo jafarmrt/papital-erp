@@ -116,6 +116,10 @@ function shownSectionOf(raw: unknown): PageSection {
     case 'button':
       keys('label', 'href');
       return { kind, background, label: text(raw.label ?? '', BUTTON_LABEL_MAX, 'نوشتهٔ دکمه'), href: link(raw.href ?? '', 'پیوند دکمه') };
+    case 'form':
+      keys('formId');
+      if (raw.formId !== null && raw.formId !== undefined && !isId(raw.formId)) return refuse('فرم این بخش خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
+      return { kind, background, formId: isId(raw.formId) ? raw.formId : null };
     case 'shippingMethods':
       keys('title');
       return { kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش') };
@@ -155,6 +159,8 @@ function unfinished(section: PageSection): string | null {
       return section.collection ? null : 'ردیف محصولات هنوز کالکشنی ندارد.';
     case 'button':
       return !section.label || !section.href ? 'دکمه هم نوشته می‌خواهد و هم پیوند.' : null;
+    case 'form':
+      return section.formId === null ? 'بخش فرم هنوز فرمی ندارد.' : null;
     default:
       return isHomeSection(section) ? homeUnfinished(section) : null;
   }
@@ -174,6 +180,11 @@ export function sectionAssetIds(section: PageSection): number[] {
 /** Every image of the media library a page names (its sections and its sharing image), each once */
 export const pageAssetIds = (page: Pick<PageValues, 'sections' | 'shareImageAssetId'>): number[] => [
   ...new Set([...(page.shareImageAssetId === null ? [] : [page.shareImageAssetId]), ...page.sections.flatMap(sectionAssetIds)]),
+];
+
+/** Every form of «فرم‌های سایت» a page's parts name, each once (v12 phase 10f) */
+export const pageFormIds = (page: Pick<PageValues, 'sections'>): number[] => [
+  ...new Set(page.sections.flatMap(section => (section.kind === 'form' && section.formId !== null ? [section.formId] : []))),
 ];
 
 /** Every item a page's product rows name, each once */

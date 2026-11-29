@@ -58,6 +58,7 @@ export function FormEditor({ detail, canManage, onBack, onDeleted }: { detail: F
   /** why the saved form cannot go on the site yet */
   const notReady = useMemo(() => checkedForm(base.form, { forSite: true }).problem, [base.form]);
   const busy = save.isPending || turn.isPending || remove.isPending;
+  const usedIn = Array.isArray(detail.usedInPages) ? detail.usedInPages : [];
   const disabled = !canManage || busy;
 
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setDraft(d => ({ ...d, [key]: value }));
@@ -202,7 +203,7 @@ export function FormEditor({ detail, canManage, onBack, onDeleted }: { detail: F
               <Save className="h-4 w-4" />
               {save.isPending ? 'در حال ذخیره…' : 'ذخیرهٔ فرم'}
             </button>
-            <button type="button" disabled={busy || outdated} onClick={() => setAsking(true)} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 disabled:opacity-40">
+            <button type="button" disabled={busy || outdated || usedIn.length > 0} title={usedIn.length > 0 ? 'نخست بخش «فرم» را از صفحه‌ای که این فرم در آن آمده بردارید.' : undefined} onClick={() => setAsking(true)} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 text-xs font-bold text-rose-700 disabled:opacity-40">
               <Trash2 className="h-4 w-4" />
               حذف فرم
             </button>
@@ -217,6 +218,9 @@ export function FormEditor({ detail, canManage, onBack, onDeleted }: { detail: F
               {dirty ? 'نخست فرم را ذخیره کنید.'
                 : !base.enabled && notReady ? notReady.message
                   : base.enabled ? 'سایت این فرم را می‌گیرد و پاسخ‌هایش را می‌پذیرد.' : 'تا این کلید خاموش است، سایت این فرم را نشان نمی‌دهد و پاسخی برای آن نمی‌پذیرد.'}
+            </p>
+            <p className="text-xs leading-6 text-slate-500">
+              {usedIn.length > 0 ? `این فرم در ${usedIn.map(title => `«${title}»`).join(' و ')} آمده است${base.enabled ? '؛ اگر خاموش شود، بخش «فرم» آن صفحه روی سایت دیده نمی‌شود.' : '.'}` : 'برای نشان دادن فرم روی سایت، در «صفحه‌های سایت» یک بخش «فرم» به صفحه‌ای بیفزایید.'}
             </p>
           </section>
           <FormLeadSwitch formId={detail.id} makesLead={detail.makesLead === true} version={base.version} disabled={busy || dirty || outdated} />

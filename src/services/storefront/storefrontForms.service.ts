@@ -8,6 +8,7 @@ import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
 import { FORMS_MAX, checkedForm, contactFormTemplate, type FormProblem, type FormValues } from '../../lib/storefront/storefrontFormRules.js';
 import type { FormCreateInput, FormDetail, FormList, FormListRow, FormSaveInput } from '../../lib/storefront/storefrontFormContracts.js';
+import { pagesUsingForm } from './storefrontFormPublic.js';
 
 /**
  * v12 phase 10f (package 18, V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰و»): «فرم‌های سایت» on the ERP side. Reading needs
@@ -31,7 +32,9 @@ const listRowOf = (row: FormRecord): FormListRow => ({
   id: row.id, key: row.key, title: row.title, enabled: row.enabled === 1, fieldCount: Array.isArray(row.fields) ? row.fields.length : 0,
   updatedAt: row.updatedAt, updatedBy: row.updatedBy, version: row.version,
 });
-const detailOf = (row: FormRecord): FormDetail => ({ ...listRowOf(row), form: valuesOf(row), makesLead: row.makesLead === 1 });
+const detailOf = async (executor: DbExecutor, row: FormRecord): Promise<FormDetail> => ({
+  ...listRowOf(row), form: valuesOf(row), makesLead: row.makesLead === 1, usedInPages: await pagesUsingForm(executor, row.id),
+});
 /** what an audit row keeps of a form: its words and the shape of its fields (a form holds no answer of anyone) */
 const auditOf = (form: FormValues) => ({
   key: form.key, title: form.title, intro: form.intro, submitLabel: form.submitLabel, successMessage: form.successMessage,
@@ -48,7 +51,7 @@ export async function listForms(executor: DbExecutor): Promise<FormList> {
 export async function formDetail(executor: DbExecutor, id: number): Promise<FormDetail> {
   const [row] = await executor.select().from(storefrontForms).where(and(eq(storefrontForms.id, id), eq(storefrontForms.isDeleted, 0)));
   if (!row) throw notFound();
-  return detailOf(row);
+  return detailOf(executor, row);
 }
 
 async function lockedRow(tx: DbExecutor, id: number, expectedVersion: number): Promise<FormRecord> {
@@ -138,7 +141,7 @@ export async function setFormEnabled(req: Request, id: number, enabled: boolean,
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `form-${id}`,
       description: enabled ? `فرم «${row.title}» روی سایت آمد` : `فرم «${row.title}» از روی سایت برداشته شد`,
-      details: { before: { enabled: row.enabled === 1 }, after: { enabled } },
+      details: { before: { enabled: row.enabled === 1 }, after: { enabled }, ...(enabled ? {} : { usedInPages: await pagesUsingForm(tx, id) }) },
     });
   });
   return formDetail(orm, id);
@@ -163,6 +166,11 @@ export async function setFormMakesLead(req: Request, id: number, enabled: boolea
 export async function deleteForm(req: Request, id: number, version: number): Promise<void> {
   await orm.transaction(async (tx) => {
     const row = await lockedRow(tx, id, version);
+    // a page that shows this form would be left with a part that names nothing: the part goes first
+    const pages = await pagesUsingForm(tx, id);
+    if (pages.length > 0) {
+      throw invalid(`این فرم در صفحهٔ «${pages[0]}»${pages.length > 1 ? ` و ${(pages.length - 1).toLocaleString('fa-IR')} صفحهٔ دیگر` : ''} آمده است؛ نخست بخش «فرم» را از آن صفحه بردارید (از پیش‌نویس و، اگر منتشر شده، با انتشار دوباره).`, 'version', 'STOREFRONT_FORM_IN_USE', { pages });
+    }
     await tx.update(storefrontForms).set({ isDeleted: 1, enabled: 0, version: nextVersion(row.version), updatedBy: actorOf(req), updatedAt: systemNowUtcIso() }).where(eq(storefrontForms.id, id));
     await logActivity({
       req, tx, action: 'DELETE', entity: AUDIT_ENTITY, entityId: `form-${id}`,

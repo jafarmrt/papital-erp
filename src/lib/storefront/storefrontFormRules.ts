@@ -39,6 +39,8 @@ export const FORM_SUCCESS_DEFAULT = 'پیام شما رسید. سپاس از ش�
  * this shape: the name is a key of the answers a visitor sends and the name of an input on the site, so it is never a
  * word an object or a form element has a meaning for.
  */
+/** the shape of a form's stamp (`formStampOf`), as it goes out with the form and comes back with the answers */
+export const FORM_STAMP = /^[0-9a-f]{32}$/;
 export const FORM_FIELD_ID = /^f[1-9][0-9]{0,3}$/;
 // marks and fillers nobody sees that count as letters or symbols: the soft hyphen, joiners, Hangul fillers, the blank
 // of Braille, variation selectors
