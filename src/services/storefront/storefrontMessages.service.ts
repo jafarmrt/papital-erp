@@ -97,17 +97,19 @@ async function warnIfNearlyFull(tx: DbTransaction): Promise<void> {
   }
 }
 
-const answerOf = (row: MessageRecord): FormSubmitAnswer => ({ reference: String(row.id) });
+/** What the route answers: the message, and whether it was taken now (201) or is the repeat of a request taken before (200) */
+export type SubmitOutcome = FormSubmitAnswer & { repeated: boolean };
+const answerOf = (row: MessageRecord, repeated: boolean): SubmitOutcome => ({ reference: String(row.id), repeated });
 const isRequestKeyViolation = (err: unknown): boolean => {
   const pg = err as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
   const e = pg?.code ? pg : pg?.cause;
   return e?.code === '23505' && e?.constraint === 'uq_storefront_messages_request_key';
 };
-async function replay(requestKey: string, requestHash: string): Promise<FormSubmitAnswer | null> {
+async function replay(requestKey: string, requestHash: string): Promise<SubmitOutcome | null> {
   const [existing] = await orm.select().from(storefrontMessages).where(eq(storefrontMessages.requestKey, requestKey));
   if (!existing) return null;
   if (existing.requestHash !== requestHash) throw new ValidationError('این شناسهٔ درخواست پیش‌تر برای پیام دیگری به کار رفته است.', undefined, 'STOREFRONT_REQUEST_KEY_REUSED');
-  return answerOf(existing);
+  return answerOf(existing, true);
 }
 
 /** The lines a sales lead opened by a message carries: every written answer under its field's name */
@@ -117,7 +119,7 @@ const leadNotes = (formTitle: string, answers: readonly MessageAnswer[]): string
 ].join('\n');
 
 /** `POST /api/storefront/v1/forms/:key/submit`: a visitor's answers to a form that is on the site */
-export async function submitFormAnswers(key: string, input: FormSubmitRequest): Promise<FormSubmitAnswer> {
+export async function submitFormAnswers(key: string, input: FormSubmitRequest): Promise<SubmitOutcome> {
   const settings = await storefrontSettingValues(orm);
   if (!settings.enabled) throw new NotFoundError('پیدا نشد');
   const requestKey = String(input.requestKey ?? '').trim();
@@ -157,9 +159,10 @@ export async function submitFormAnswers(key: string, input: FormSubmitRequest): 
       });
       await notifyMessage(tx, row.id);
       // the holders of the sales files hear of the lead as they do of a «هدیهٔ سازمانی», by the form's name alone
-      if (leadId !== null) await notifySiteLead(tx, leadId, `پروندهٔ فروش تازه از فرم سایت «${live.title}»`);
+      // (a bell alone: the messenger's sentence for a lead of the site speaks of a «هدیهٔ سازمانی»)
+      if (leadId !== null) await notifySiteLead(tx, leadId, `پروندهٔ فروش تازه از فرم سایت «${live.title}»`, { bellOnly: true });
       await warnIfNearlyFull(tx);
-      return answerOf(row);
+      return answerOf(row, false);
     });
   } catch (err) {
     if (err instanceof AppError) throw err;
@@ -171,7 +174,10 @@ export async function submitFormAnswers(key: string, input: FormSubmitRequest): 
     // what the database said, without the query: its text and parameters hold the visitor's name, number and words
     const pg = err as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
     const failed = pg?.code ? pg : pg?.cause;
-    logger.error({ message: 'A site message could not be written', formKey: key, sqlState: String(failed?.code ?? ''), constraint: String(failed?.constraint ?? '') });
+    // an error that is no refused query (no connection in time, say) has no SQLSTATE: its kind and its own words say what it was
+    const name = err instanceof Error ? err.constructor.name : typeof err;
+    const words = !failed?.code && err instanceof Error && !/failed query|params/i.test(err.message) ? err.message.slice(0, 200) : '';
+    logger.error({ message: 'A site message could not be written', formKey: key, sqlState: String(failed?.code ?? ''), constraint: String(failed?.constraint ?? ''), errorName: name, reason: words });
     throw new MessageWriteError();
   }
 }

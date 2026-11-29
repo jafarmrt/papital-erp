@@ -100,8 +100,9 @@ describe('the stamp of a form a visitor fills in (review of #505, M1 and L2)', (
   it('is a short fixed-length word that says nothing by itself', () => {
     expect(stamp).toMatch(FORM_STAMP);
     expect(formStampOf({ ...row })).toBe(stamp);
-    // the same moment written in another time zone is the same form
-    expect(formStampOf({ ...row, createdAt: '2026-11-24T11:30:00.123+03:30' })).toBe(stamp);
+    // the row's creation time is taken as the text the database gives, to the microsecond and read in no time zone
+    expect(formStampOf({ ...row, createdAt: '2026-11-24 08:00:00.123457+00' })).not.toBe(stamp);
+    expect(formStampOf({ ...row, createdAt: '2026-11-24 08:00:00.123456' })).not.toBe(stamp);
   });
 
   it('changes with the form itself and with whatever gives an answer its meaning', () => {

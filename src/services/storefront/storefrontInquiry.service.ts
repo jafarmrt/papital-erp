@@ -109,18 +109,21 @@ export async function openSiteLead(tx: DbTransaction, input: SiteLeadInput): Pro
  * One bell to the holders of the sales files for a lead a form of the site opened. `title` is the caller's: a name of
  * the shop's own, or what the lead is filed under; the sentence is fixed.
  */
-export async function notifySiteLead(tx: DbTransaction, leadId: number, title: string): Promise<void> {
+export async function notifySiteLead(tx: DbTransaction, leadId: number, title: string, options: { bellOnly?: boolean } = {}): Promise<void> {
   try {
     await tx.transaction(async (sp) => {
       const recipients = await permissionHolderUserIdsWith(sp, CRM_MANAGE_PERMISSION);
       await createNotifications(sp, recipients.map(userId => ({
-        userId, category: 'site_inquiry' as const, type: 'system', senderName: STOREFRONT_BOT_USER,
+        userId, category: 'site_inquiry' as const, type: 'system', bellOnly: options.bellOnly === true, senderName: STOREFRONT_BOT_USER,
         title, message: 'پرونده فروش تازه‌ای از سایت ساخته شد؛ با رابط تماس بگیرید.',
         link: `/crm?leadId=${leadId}`,
       })));
     });
   } catch (err) {
-    logger.error({ message: 'Error notifying colleagues of a lead opened by the site', leadId, error: err });
+    // what failed, never the query: its parameters hold the title, which for a «هدیهٔ سازمانی» is a name the visitor wrote
+    const pg = err as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
+    const failed = pg?.code ? pg : pg?.cause;
+    logger.error({ message: 'Error notifying colleagues of a lead opened by the site', leadId, sqlState: String(failed?.code ?? ''), constraint: String(failed?.constraint ?? ''), errorName: err instanceof Error ? err.constructor.name : typeof err });
   }
 }
 
