@@ -143,6 +143,10 @@ const updatePieceworkLogSchema = z.object({
     unitRate: nonNegativeAmount('نرخ کارکرد').optional(),
     notes: z.string().optional(),
     projectId: optionalProjectId,
+    // v12: another task title for a free log
+    taskId: z.coerce.number().int().positive('عنوان کاری معتبر نیست').max(2147483647).optional(),
+    // v12 (migration 0039, AGENTS.md §2.7): the version of the log the edit was made from
+    version: z.coerce.number({ message: 'نسخهٔ کارکرد فرستاده نشده است؛ فهرست را دوباره بارگذاری کنید.' }).int().min(1, 'نسخهٔ کارکرد فرستاده نشده است؛ فهرست را دوباره بارگذاری کنید.').max(2147483647),
   }),
   params: z.object({
     id: numericIdString
@@ -188,6 +192,8 @@ const generatePieceworkPayrollSchema = z.object({
     // v9.0.329 (TD-861): شرح «سایر کسورات»؛ با کسورات بالای صفر الزامی است (سرویس، ۴۲۲)
     deductionsDescription: z.string().max(500, 'شرح سایر کسورات حداکثر ۵۰۰ نویسه است').optional(),
     advanceDeduction: nonNegativeAmount('کسر مساعده').optional(),
+    // v12 colleague sales part B: «کسر از حساب جاری همکار» (at most the colleague's debt on 3208, service 400)
+    runningAccountDeduction: nonNegativeAmount('کسر از حساب جاری همکار').optional(),
     notes: z.string().optional(),
     // v10.0.199 (TD-1085): فیش پیش‌پرداخت دوره آینده با دلیل الزامی (سرویس، ۴۲۲)
     isPrepayment: z.boolean().optional(),
@@ -602,12 +608,12 @@ router.post('/piecework/logs', requirePermission(PIECEWORK_LOG_PERMISSION), idem
 router.put('/piecework/logs/:id', requirePermission(PIECEWORK_LOG_PERMISSION), idempotency({ scope: 'piecework' }), validate(updatePieceworkLogSchema), asyncHandler(async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { date, quantity, unitRate, notes, projectId } = req.body;
+    const { date, quantity, unitRate, notes, projectId, taskId, version } = req.body;
     // v9.0.320 (TD-805): ویرایش کارکرد با «ثبت و ویرایش کارکرد» است، ولی نرخ دستی همان قاعده ثبت را دارد: بی مدیریت تعرفه‌ها
     // نرخ کارکرد همان که بود می‌ماند (پیش‌تر ویرایش فقط برای «مدیریت کامل پرسنل» بود که نرخ را آزادانه عوض می‌کرد)
     const canSetRate = await can(req.user, PIECEWORK_TASKS_PERMISSION);
 
-    await PieceworkService.updateWorkLog(id, { date, quantity, unitRate: canSetRate ? unitRate : undefined, notes, projectId }, undefined, { req });
+    await PieceworkService.updateWorkLog(id, { date, quantity, unitRate: canSetRate ? unitRate : undefined, notes, projectId, taskId, canSetRate, version }, undefined, { req });
 
     res.json({ status: 'ok', message: 'کارکرد ویرایش شد' });
   } catch (err) {
@@ -696,7 +702,7 @@ router.post(['/piecework/payrolls', '/piecework/payrolls/generate'], requirePerm
   try {
     const currentUserId = req.user?.id;
     const currentUsername = req.user?.username || 'سیستم';
-    const { personnelId, startDate, endDate, title, bonuses, totalBonuses, deductions, totalDeductions, deductionsDescription, advanceDeduction: reqAdvanceDeduction, notes, isPrepayment, prepaymentReason,
+    const { personnelId, startDate, endDate, title, bonuses, totalBonuses, deductions, totalDeductions, deductionsDescription, advanceDeduction: reqAdvanceDeduction, runningAccountDeduction, notes, isPrepayment, prepaymentReason,
       employeeInsurance, employerInsurance, incomeTax, statutoryOverrideReason } = req.body;
 
     const result = await PieceworkPayrollService.generatePayroll({
@@ -710,6 +716,7 @@ router.post(['/piecework/payrolls', '/piecework/payrolls/generate'], requirePerm
       totalDeductions,
       deductionsDescription,
       advanceDeduction: reqAdvanceDeduction,
+      runningAccountDeduction,
       notes,
       isPrepayment,
       prepaymentReason,
@@ -790,6 +797,7 @@ const editDraftPayrollSchema = z.object({
     deductions: nonNegativeAmount('کسورات').optional(),
     deductionsDescription: z.string().max(500, 'شرح سایر کسورات حداکثر ۵۰۰ نویسه است').optional(),
     advanceDeduction: nonNegativeAmount('کسر مساعده').optional(),
+    runningAccountDeduction: nonNegativeAmount('کسر از حساب جاری همکار').optional(),
     // v10.0.210 (TD-1087): کسورات قانونی فیش پیش‌نویس با همان قاعده صدور
     ...statutoryFields,
   }).strict(),
@@ -879,6 +887,7 @@ router.get('/piecework/payrolls/:id/payments', authorizePermission(...READ_PERMI
 router.get('/piecework/personnel/:id/advance-balance', authorizePermission(...READ_PERMISSIONS.payrolls), validate(paramsIdSchema), asyncHandler(async (req, res) => {
   try {
     const id = Number(req.params.id);
+    // v12 colleague sales part B: with `runningAccountDebt`, for «کسر از حساب جاری همکار»
     const balance = await PayrollPaymentService.getPersonnelAdvanceBalance(id);
     res.json(balance);
   } catch (err) {

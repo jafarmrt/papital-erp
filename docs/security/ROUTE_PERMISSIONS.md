@@ -344,6 +344,7 @@
 | POST | `/api/piecework/logs` | piecework.log |
 | DELETE | `/api/piecework/logs/:id` | piecework.log |
 | PUT | `/api/piecework/logs/:id` | piecework.log |
+| POST | `/api/piecework/logs/history-import` | piecework.log_import & piecework.log |
 | GET | `/api/piecework/logs/summary` | piecework.view \| piecework.log \| personnel.manage |
 | GET | `/api/piecework/payrolls` | piecework.payroll \| piecework.pay \| personnel.manage \| accounting.treasury |
 | POST | `/api/piecework/payrolls` | piecework.payroll |

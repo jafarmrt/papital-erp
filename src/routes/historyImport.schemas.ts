@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TREASURY_IMPORT_MAX_ROWS } from '../lib/historyImport/treasuryHistoryImport.js';
 import { STOCK_IMPORT_MAX_ROWS } from '../lib/historyImport/stockHistoryImport.js';
 import { OLD_OPENING_WITHDRAW_MAX_ITEMS } from '../lib/historyImport/oldOpening.js';
+import { WORK_LOG_IMPORT_MAX_ROWS } from '../lib/historyImport/workLogImport.js';
 
 const TEXT_MAX = 1000;
 const optionalId = z.coerce.number().int().positive().max(2147483647).nullable().optional();
@@ -20,7 +21,9 @@ const treasuryImportRowSchema = z.object({
   partyType: z.enum(['customer', 'supplier', 'personnel', 'other']).optional(),
   partyId: optionalId,
   partyName: z.string().max(TEXT_MAX).optional(),
-  purpose: z.enum(['advance', 'colleague_account', 'other']).nullable().optional(),
+  purpose: z.enum(['advance', 'colleague_account', 'partner_account', 'other']).nullable().optional(),
+  // v12 colleague sales part B2: the euro rate of a partner row (read again by the service)
+  rate: z.union([z.string().max(40), z.number()]).transform(v => String(v)).nullable().optional(),
   contraAccountId: optionalId,
   personnelId: optionalId,
   invoiceRef: z.string().max(TEXT_MAX).optional(),
@@ -66,6 +69,9 @@ const stockImportRowSchema = z.object({
   invoiceRef: z.string().max(100).optional(),
   customerId: optionalId,
   unitPrice: decimalText.nullable().optional(),
+  // v12 colleague sales part B3: a euro invoice line (read again by the service)
+  currency: z.enum(['EUR']).nullable().optional(),
+  exchangeRate: decimalText.nullable().optional(),
   leadId: optionalId,
   slipRef: z.string().max(TEXT_MAX).optional(),
   description: z.string().max(TEXT_MAX).optional(),
@@ -91,4 +97,28 @@ export const oldOpeningWithdrawSchema = z.object({
 /** Tool 9: «پایان ورود سابقه» is sent only with the confirmation the window asks for. */
 export const historyImportCloseSchema = z.object({
   body: z.object({ confirm: z.literal(true) }).strict(),
+});
+
+// v12 work-log import: one resolved row of the sheet «کارکرد و پروژه»; the window has already turned each name into an id
+const workLogImportRowSchema = z.object({
+  rowNo: z.coerce.number().int().positive(),
+  month: z.string().trim().regex(/^\d{4}-\d{2}$/, 'ماه ردیف خوانده نشد'),
+  personnelId: z.coerce.number().int().positive('همکار ردیف مشخص نیست').max(2147483647),
+  taskId: z.coerce.number().int().positive('عنوان کاری ردیف مشخص نیست').max(2147483647),
+  projectId: z.coerce.number().int().positive().max(2147483647).nullable(),
+  // the quantity, rate and total are read again by the service, which names the row in its message
+  quantity: decimalText,
+  unitRate: decimalText,
+  excelTotal: decimalText.optional(),
+  notes: z.string().max(TEXT_MAX).optional(),
+  duplicateAccepted: z.boolean().optional(),
+}).strict();
+
+export const workLogHistoryImportSchema = z.object({
+  body: z.object({
+    commit: z.boolean(),
+    rows: z.array(workLogImportRowSchema)
+      .min(1, 'پرونده ردیفی برای ورود ندارد')
+      .max(WORK_LOG_IMPORT_MAX_ROWS, `هر بار حداکثر ${WORK_LOG_IMPORT_MAX_ROWS.toLocaleString('fa-IR')} ردیف وارد می‌شود؛ پرونده را ماه به ماه بدهید`),
+  }).strict(),
 });
