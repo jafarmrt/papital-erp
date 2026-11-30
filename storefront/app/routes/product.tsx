@@ -3,6 +3,10 @@ import { MessageCircle, ShoppingBag, Truck, Hand, ShieldCheck } from 'lucide-rea
 import type { Route } from './+types/product';
 import { catalog, product as productBySlug, publicSettings } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
+import { buyerGroup } from '../lib/buyerGroup.server';
+import { sessionOf } from '../lib/account.server';
+import { cartOf } from '../lib/cart.server';
+import { addChoices, lineLimit } from '../lib/lineLimit';
 import { categoryPath, collectionPath, mediaPath, productPath } from '../lib/brand';
 import { DEFAULT_SHOP, type SiteShop } from '../lib/shopInfo';
 import { offerReturns, offerShipping } from '../lib/productOffer';
@@ -16,22 +20,32 @@ import { useRootData } from '../root';
 import { breadcrumbLd } from '../lib/jsonLd';
 import { JsonLdScripts } from '../components/JsonLdScripts';
 
-export async function loader({ params }: Route.LoaderArgs) {
+export async function loader({ params, request }: Route.LoaderArgs) {
   const item = await productBySlug(params.slug);
   if (!item) throw new Response('پیدا نشد', { status: 404 });
   // the row below leaves out the «از همین طرح» items, so it asks for that many more
   const limit = 9 + item.sameDesign.length;
   // the same collection, else the same category; an item with neither shows no «related» row
-  const [sameCollection, settings] = await Promise.all([
+  const [sameCollection, settings, buyer] = await Promise.all([
     item.collections[0]
       ? catalog({ collection: item.collections[0], limit })
       : item.category ? catalog({ category: item.category, limit }) : Promise.resolve({ data: [] }),
     publicSettings(),
+    // asked beside the rest, only while the site takes orders (the settings are kept a minute; `buyerGroup.server.ts`
+    // keeps the group a minute)
+    publicSettings().then(s => (s.ordering && sessionOf(request) ? buyerGroup(request) : null)),
   ]);
+  // v12 phase 10 (launch pack): the count offered is capped as the cart caps it (`lineLimit`), less what the cart holds;
+  // a group's own cap for a product the group prices, and none for another: the ERP refuses the group any other
+  const group = buyer?.slugs.has(item.slug) ? buyer.group : '';
+  const notForGroup = Boolean(buyer?.group) && !group;
+  const inCart = cartOf(request).find(line => line.slug === item.slug)?.quantity ?? 0;
+  const most = lineLimit(group, item.stock.quantity);
   return {
     item,
     // v12 phase 10 (launch pack): what one item of this costs to send, for the structured data (`productOffer.ts`)
     shipping: offerShipping(item, settings.shippingMethods, settings.freeShippingThreshold),
+    add: { choices: addChoices(most.limit, inCart), inCart, limit: most.limit, byStock: most.byStock, retail: !group, notForGroup },
     // an item already shown as «از همین طرح» is not repeated in the row below it
     related: sameCollection.data.filter(p => p.slug !== item.slug && !item.sameDesign.some(t => t.slug === p.slug)).slice(0, 8),
     relatedTitle: item.collections[0] ? `دیگر قطعه‌های کالکشن ${item.collections[0]}` : `دیگر ${item.category}‌ها`,
@@ -50,6 +64,19 @@ export function meta({ data, matches }: Route.MetaArgs) {
 }
 
 type ProductData = Route.ComponentProps['loaderData'];
+
+/** What the product page says when the cart leaves no room for more of it (the cart's own words for a row above it) */
+export function fullCartNote({ inCart, limit, byStock }: { inCart: number; limit: number; byStock: boolean }): string {
+  if (inCart > limit) {
+    return byStock
+      ? `فقط ${faNumber(limit)} عدد موجود است و ${faNumber(inCart)} عدد در سبد شماست؛ تعداد را در سبد کم کنید.`
+      : `در خرید تکی از هر کالا حداکثر ${faNumber(limit)} عدد سفارش داده می‌شود و ${faNumber(inCart)} عدد در سبد شماست؛ تعداد را در سبد کم کنید.`;
+  }
+  return byStock ? 'همهٔ موجودی این کالا در سبد شماست.' : `بیشترین تعدادی که از این کالا سفارش داده می‌شود (${faNumber(limit)} عدد) در سبد شماست.`;
+}
+
+/** The buyer's own cart and group shape the page, so nothing between keeps it for another */
+export const headers = () => ({ 'Cache-Control': 'private, no-cache' });
 
 function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: SiteShop) {
   const returns = offerReturns(shop.returns);
@@ -72,7 +99,7 @@ function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: S
 }
 
 export default function ProductPage({ loaderData }: Route.ComponentProps) {
-  const { item, related, relatedTitle, siteUrl } = loaderData;
+  const { item, related, relatedTitle, siteUrl, add } = loaderData;
   const root = useRootData();
   const images = item.images.length ? item.images : item.cover ? [item.cover] : [];
   const details = [
@@ -126,18 +153,36 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
             <div className="mt-6 space-y-3">
               {root?.ordering ? (
                 // v11 phase 8.2: a plain form to the cart, so it works without JavaScript
-                <Form method="post" action="/cart" className="flex gap-3">
-                  <input type="hidden" name="slug" value={item.slug} />
-                  <input type="hidden" name="intent" value="add" />
-                  <label className="sr-only" htmlFor="add-quantity">تعداد</label>
-                  <select id="add-quantity" name="quantity" defaultValue="1" disabled={out} className="min-h-13 w-20 rounded-control border border-border bg-card px-3 text-lg disabled:opacity-50">
-                    {Array.from({ length: 10 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{faNumber(n)}</option>)}
-                  </select>
-                  <button type="submit" disabled={out} className="flex min-h-13 flex-1 items-center justify-center gap-2 rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground">
-                    <ShoppingBag className="size-5" strokeWidth={2} aria-hidden />
-                    {out ? 'فعلاً ناموجود' : 'افزودن به سبد'}
-                  </button>
-                </Form>
+                add.notForGroup ? (
+                  // v12 phase 10 (launch pack review): the buyer's group may not buy this product, at any count
+                  <p className="rounded-control border border-border bg-card p-4 leading-7">
+                    این کالا در فهرست خرید گروه شما نیست. برای خرید آن با فروشگاه تماس بگیرید.
+                  </p>
+                ) : !out && !add.choices.length && add.inCart > 0 ? (
+                  // v12 phase 10 (launch pack): the cart already holds the most of it this buyer may order, or more
+                  <p className="rounded-control border border-border bg-card p-4 leading-7">
+                    {fullCartNote(add)}
+                    {' '}<Link to="/cart" className="font-medium text-brand hover:underline">دیدن سبد خرید</Link>
+                  </p>
+                ) : (
+                  <>
+                    <Form method="post" action="/cart" className="flex gap-3">
+                      <input type="hidden" name="slug" value={item.slug} />
+                      <input type="hidden" name="intent" value="add" />
+                      <label className="sr-only" htmlFor="add-quantity">تعداد</label>
+                      <select id="add-quantity" name="quantity" defaultValue="1" disabled={out || !add.choices.length} className="min-h-13 w-20 rounded-control border border-border bg-card px-3 text-lg disabled:opacity-50">
+                        {(out || !add.choices.length ? [1] : add.choices).map(n => <option key={n} value={n}>{faNumber(n)}</option>)}
+                      </select>
+                      <button type="submit" disabled={out || !add.choices.length} className="flex min-h-13 flex-1 items-center justify-center gap-2 rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground">
+                        <ShoppingBag className="size-5" strokeWidth={2} aria-hidden />
+                        {out || !add.choices.length ? 'فعلاً ناموجود' : 'افزودن به سبد'}
+                      </button>
+                    </Form>
+                    {!out && add.retail && !add.byStock && add.choices.length ? (
+                      <p className="text-sm text-muted-foreground">{`در خرید تکی از هر کالا حداکثر ${faNumber(add.limit)} عدد سفارش داده می‌شود.`}</p>
+                    ) : null}
+                  </>
+                )
               ) : null}
               {root?.whatsapp && !(root.ordering && out) ? (
                 <a
