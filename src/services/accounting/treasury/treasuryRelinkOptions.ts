@@ -5,6 +5,7 @@ import { NotFoundError } from '../../../errors/customErrors.js';
 import { PAYMENT_DOCUMENT_TYPES, RECEIPT_DOCUMENT_TYPES, resolveTreasuryPartyName } from './treasuryLinks.js';
 import type { TreasuryRelinkOption } from '../../../lib/treasury/treasuryRelink.js';
 import { SETTLEABLE_DOCUMENT_STATUSES } from '../../../lib/treasury/settlementAllocation.js';
+import { notOpenSiteOrderDocument } from './siteOrderSettlement.js';
 
 /**
  * v10.0.123 (TD-1122): سندهایی که یک دریافت یا پرداخت ثبت‌شده به آن‌ها منتقل می‌شود، با همان قاعده
@@ -43,6 +44,8 @@ export async function listTreasuryRelinkOptions(id: number): Promise<TreasuryRel
     sql`upper(coalesce(nullif(btrim(${documents.currency}), ''), 'IRR')) = ${currency}::text`,
     party,
     row.documentId ? ne(documents.id, row.documentId) : undefined,
+    // v12 phase 10 (TD-1393): an open site order's proforma takes no receipt (`assertNoOpenSiteOrderSettlement`)
+    notOpenSiteOrderDocument(documents.id),
   )).orderBy(desc(documents.date), desc(documents.id)).limit(RELINK_OPTIONS_LIMIT);
 
   return rows.map(d => ({

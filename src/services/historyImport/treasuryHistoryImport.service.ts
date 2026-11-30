@@ -6,10 +6,7 @@ import { fin } from '../../lib/financialDecimal.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
 import { isPayablePayrollStatus } from '../../lib/payroll/payrollPayable.js';
 import { SETTLEABLE_DOCUMENT_STATUSES, type SettlementAllocationInput } from '../../lib/treasury/settlementAllocation.js';
-import {
-  treasuryImportDescription, treasuryImportDuplicateKey, treasuryImportOrder,
-  type TreasuryImportResult, type TreasuryImportRow, type TreasuryImportRowOutcome,
-} from '../../lib/historyImport/treasuryHistoryImport.js';
+import { treasuryImportDescription, treasuryImportDuplicateKey, treasuryImportOrder, type TreasuryImportResult, type TreasuryImportRow, type TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
 import { purchaseRefKeys } from '../../lib/historyImport/purchaseRef.js';
 import { formatPersianNumber, isoToJalaliDate, toPersianDigits } from '../../utils.js';
@@ -19,6 +16,7 @@ import { TreasuryTransactionService } from '../accounting/treasury/treasuryTrans
 import { createColleagueExpense } from '../accounting/treasury/colleagueExpense.service.js';
 import { isExpenseAccount } from '../accounting/treasury/expenseProject.js';
 import { lockTreasuryBanks } from '../accounting/treasury/treasuryPosting.js';
+import { notOpenSiteOrderDocument } from '../accounting/treasury/siteOrderSettlement.js';
 import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js';
 import { PayrollPaymentService } from '../accounting/payrollPayment.service.js';
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
@@ -229,6 +227,8 @@ async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate:
       inArray(documents.status, [...SETTLEABLE_DOCUMENT_STATUSES]),
       sql`coalesce(nullif(trim(${documents.currency}), ''), 'IRR') = 'IRR'`,
       sql`${documents.date}::date <= ${isoDate}::date`,
+      // v12 phase 10 (TD-1393): an open site order's proforma takes no receipt; the next document does
+      notOpenSiteOrderDocument(documents.id),
     ))
     .orderBy(asc(documents.date), asc(documents.id));
   // tool 3: a receipt that names a past sales invoice by its Excel number settles that invoice first

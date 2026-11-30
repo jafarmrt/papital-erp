@@ -6,6 +6,7 @@ import { fin } from '../../lib/financialDecimal.js';
 import { SETTLEABLE_DOCUMENT_STATUSES, type OpenSettlementDocument } from '../../lib/treasury/settlementAllocation.js';
 import { DocumentQueryService } from './documentQuery.service.js';
 import type { FormattedDocument } from './types.js';
+import { openSiteOrderDocumentIds } from '../accounting/treasury/siteOrderSettlement.js';
 
 /**
  * v11 phase 6.1t (M11 / U2, decision ت۵۲-۵): the documents a receipt, payment or cheque can settle, oldest first (day,
@@ -84,6 +85,9 @@ export async function listOpenSettlementDocuments(
   });
   const docs: FormattedDocument[] = Array.isArray(found) ? found : found.data;
   const currency = (query.currency || 'IRR').trim().toUpperCase();
+  // v12 phase 10 (TD-1393): an open site order's proforma takes no new part, so it is offered only where this source
+  // already has one (which may stay or shrink)
+  const siteOpen = await openSiteOrderDocumentIds(orm, docs.map(d => d.id));
   return docs
     .filter(d => ((d.currency || 'IRR').trim().toUpperCase()) === currency)
     .map(d => ({
@@ -98,7 +102,7 @@ export async function listOpenSettlementDocuments(
       remaining: Number(d.remainingAmount) || 0,
       allocatedHere: here.get(d.id) ?? 0,
     }))
-    .filter(d => (d.remaining > 0 && SETTLEABLE_DOCUMENT_STATUSES.includes(d.status)) || d.allocatedHere > 0)
+    .filter(d => (d.remaining > 0 && SETTLEABLE_DOCUMENT_STATUSES.includes(d.status) && !siteOpen.has(d.id)) || d.allocatedHere > 0)
     .sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1))
     // the oldest open documents up to the limit, and every document this source already settles
     .filter((d, i) => i < OPEN_DOCUMENTS_LIMIT || d.allocatedHere > 0);

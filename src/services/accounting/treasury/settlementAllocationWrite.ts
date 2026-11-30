@@ -17,6 +17,7 @@ import type { TreasuryAuditActor } from './treasuryAudit.js';
 import { assertWithinDocumentRemaining, lockSettlementDocument } from './documentRemaining.js';
 import { assertTreasuryDocumentLink, resolveTreasuryPartyName } from './treasuryLinks.js';
 import { exactTreasuryAmount } from './treasuryAmount.js';
+import { assertNoOpenSiteOrderSettlement } from './siteOrderSettlement.js';
 
 /**
  * v11 phase 6.1t (M11 / U2, decision ت۵۲-۵): a receipt or payment of the treasury form, or a cheque, settles one or more
@@ -131,9 +132,11 @@ export async function lockAndCheckAllocationTargets(
 /**
  * A draft is still changed freely, so no new part sits on it (422 `SETTLEMENT_DOCUMENT_NOT_ISSUED`). A draft this source
  * already settles (a proforma sent back to draft, or an old direct link) keeps its part or a smaller one, so the window
- * still saves the set it opened on (review of M11).
+ * still saves the set it opened on (review of M11). v12 phase 10 (TD-1393): the proforma of an open site order takes no
+ * new part either (409 `SETTLEMENT_SITE_ORDER_OPEN`, `assertNoOpenSiteOrderSettlement`).
  */
 export async function assertSettleableDocumentStatus(tx: DbExecutor, part: { documentId: number; amount: DecimalValue }, keptAmount: DecimalValue | undefined): Promise<void> {
+  await assertNoOpenSiteOrderSettlement(tx, part, keptAmount);
   const [doc] = await tx.select({ refNumber: documents.refNumber, status: documents.status }).from(documents).where(eq(documents.id, part.documentId));
   if (!doc || SETTLEABLE_DOCUMENT_STATUSES.includes(doc.status ?? '')) return;
   if (keptAmount !== undefined && fin(part.amount).lessThanOrEqual(keptAmount)) return;

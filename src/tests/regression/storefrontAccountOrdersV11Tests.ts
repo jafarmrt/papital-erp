@@ -11,6 +11,7 @@ import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 import { phoneMatchKey } from '../../lib/search/phoneMatchKey.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
 
 /**
  * v11 phase 8.2b part 2 (docs/roadmap/V11_STOREFRONT_8_2_START_PLAN.md §6): orders of signed-in buyers, on real Express
@@ -217,6 +218,14 @@ export async function runStorefrontAccountOrdersV11Tests(shouldRun: (id: string,
     const noFinalize = as(await loginTestUserWithSession(app, (await createTestUser({ role: role.code })).username));
     const forbidden = await noFinalize.post(`/api/storefront/orders/${rowW.id}/approve-on-account`, { version: rowW.version });
     if (forbidden.status !== 403) wrong.push(`approve without the finalize key: ${forbidden.status}`);
+    // v12 phase 10 (TD-1393): until approved, the treasury puts no money on its proforma, and says to approve it first
+    const early = await erp.post('/api/accounting/treasury', {
+      type: 'receipt', method: 'bank_transfer', bankAccountId: bankId, amount: 1_000, date: await businessTodayIsoDate(), documentId: rowW.documentId,
+      partyType: 'customer', partyId: rowW.customerId, partyName: (await orm.select({ name: customers.name }).from(customers).where(eq(customers.id, rowW.customerId)))[0]?.name,
+    });
+    if (early.status !== 409 || early.body.code !== 'SETTLEMENT_SITE_ORDER_OPEN' || !String(early.body.error ?? early.body.message ?? '').includes('«به حساب» تأیید کنید')) {
+      wrong.push(`a receipt on an on-account order's proforma before its approval: ${early.status} ${String(early.body.code)}`);
+    }
     const ok = await erp.post(`/api/storefront/orders/${rowW.id}/approve-on-account`, { version: rowW.version });
     if (ok.status !== 200 || ok.body.data.status !== 'confirmed' || ok.body.data.actions.fulfil !== 'shipped') wrong.push(`approve: ${ok.status} ${JSON.stringify(ok.body)}`);
     const [doc] = await orm.select({ status: documents.status }).from(documents).where(eq(documents.id, rowW.documentId));
