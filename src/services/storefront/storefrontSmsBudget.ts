@@ -8,7 +8,8 @@ import {
 import { createNotifications } from '../notifications/notificationCreator.js';
 import { permissionHolderUserIdsWith } from '../notifications/notificationRecipients.js';
 import { STOREFRONT_BOT_USER } from './storefrontCustomer.js';
-import { smsLoginFailing } from './storefrontSmsSettings.service.js';
+import { smsLoginFailing, smsLoginOn } from './storefrontSmsSettings.service.js';
+import { emailCodesFailing } from './storefrontEmailSettings.service.js';
 import { emailCodesOn } from './storefrontEmailOtp.service.js';
 
 /**
@@ -98,5 +99,35 @@ export async function warnIfSmsLoginPaused(): Promise<void> {
     });
   } catch (err) {
     logger.error({ message: 'Error warning colleagues of the paused site SMS login', error: err });
+  }
+}
+
+/**
+ * v12 phase 10 (launch pack, TD-1395): the site's email codes are not going out (`emailCodesFailing`). The holders of
+ * `storefront.manage` get one bell an hour, as for the paused texts. In «حالت بی پیامک» (the texts off, paused or
+ * failing) this is the case that matters most: then no buyer gets a code, so a guest order and an account by phone are
+ * refused, and the bell says so. Like the other bells it never undoes or blocks what the buyer asked.
+ */
+export async function warnIfEmailCodesFailing(): Promise<void> {
+  try {
+    await orm.transaction(async (sp) => {
+      if (!(await emailCodesFailing(sp))) return;
+      const title = 'ایمیل‌های کد سایت فرستاده نمی‌شوند';
+      const [rang] = await sp.select({ id: notifications.id }).from(notifications)
+        .where(and(eq(notifications.senderName, STOREFRONT_BOT_USER), eq(notifications.title, title), gt(notifications.createdAt, sql`now() - interval '1 hour'`)))
+        .limit(1);
+      if (rang) return;
+      const recipients = await permissionHolderUserIdsWith(sp, SMS_BUDGET_NOTIFY_PERMISSION);
+      const smsOn = await smsLoginOn(sp);
+      await createNotifications(sp, recipients.map(userId => ({
+        userId, category: 'site_sms' as const, type: 'system', senderName: STOREFRONT_BOT_USER, title,
+        message: smsOn
+          ? 'چند کد ایمیلی پیاپی فرستاده نشد. ورود با پیامک کار می‌کند، ولی خریدارانی که با ایمیل وارد می‌شوند کد نمی‌گیرند. تنظیمات ایمیل سایت را بررسی کنید.'
+          : 'چند کد ایمیلی پیاپی فرستاده نشد و سایت بی پیامک کار می‌کند، پس خریداران اکنون هیچ کدی نمی‌گیرند و خرید مهمان و ساختن حساب ممکن نیست. تنظیمات ایمیل سایت را بررسی کنید.',
+        link: '/site-settings?section=email',
+      })));
+    });
+  } catch (err) {
+    logger.error({ message: 'Error warning colleagues of the failing site email codes', error: err });
   }
 }

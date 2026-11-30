@@ -1,7 +1,9 @@
 import type { Request } from 'express';
-import { eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { appSettings } from '../../db/schema.js';
+import { appSettings, storefrontEmailCodes } from '../../db/schema.js';
+import { EMAIL_CODE_TTL_SECONDS } from '../../lib/storefront/storefrontEmailRules.js';
+import { SMS_FAILURE_PAUSE_COUNT, SMS_FAILURE_PAUSE_MINUTES, SMS_FAILURE_PAUSE_VISITORS } from '../../lib/storefront/storefrontSmsRules.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { OptimisticLockError } from '../../lib/occHelper.js';
@@ -79,6 +81,27 @@ export async function emailOn(executor: DbExecutor): Promise<boolean> {
   return settings.enabled && usableServer(settings) !== null;
 }
 
+/**
+ * v12 phase 10 (launch pack, TD-1395): the site's email is on but its mail server does not take the codes: the latest
+ * `SMS_FAILURE_PAUSE_COUNT` email codes of the last `SMS_FAILURE_PAUSE_MINUTES` all went unsent, from at least
+ * `SMS_FAILURE_PAUSE_VISITORS` buyer addresses (the same count as for the texts, so one script asking codes for
+ * addresses that bounce says nothing). A code whose mail the server did not take is closed at once
+ * (`storefrontEmailOtp.service.ts`), so an unsent code closed before its time is a failure, and one still in its time
+ * and unsent is being sent now and is not counted.
+ */
+export async function emailCodesFailing(executor: DbExecutor): Promise<boolean> {
+  const codes = storefrontEmailCodes;
+  const closedEarly = sql`${codes.expiresAt} < ${codes.createdAt} + make_interval(secs => ${EMAIL_CODE_TTL_SECONDS})`;
+  const latest = await executor.select({ sent: codes.sent, addressKey: codes.addressKey }).from(codes)
+    .where(and(
+      gt(codes.createdAt, sql`now() - make_interval(mins => ${SMS_FAILURE_PAUSE_MINUTES})`),
+      or(eq(codes.sent, 1), and(eq(codes.sent, 0), closedEarly)),
+    ))
+    .orderBy(desc(codes.createdAt), desc(codes.id)).limit(SMS_FAILURE_PAUSE_COUNT);
+  const visitors = new Set(latest.map(r => r.addressKey));
+  return latest.length === SMS_FAILURE_PAUSE_COUNT && latest.every(r => r.sent === 0) && visitors.size >= SMS_FAILURE_PAUSE_VISITORS;
+}
+
 export async function readEmailSettings(executor: DbExecutor): Promise<StorefrontEmailSettingsView> {
   const stored = await readStored(executor);
   const runtime = runtimeOf(stored);
@@ -92,6 +115,7 @@ export async function readEmailSettings(executor: DbExecutor): Promise<Storefron
     fromAddress: runtime.fromAddress,
     fromName: runtime.fromName,
     ready: runtime.enabled && usableServer(runtime) !== null,
+    sendingFails: runtime.enabled && await emailCodesFailing(executor),
     version: Number(stored[KEYS.version]) || 0,
     secretsKeyConfigured: isSecretsKeyConfigured(),
   };

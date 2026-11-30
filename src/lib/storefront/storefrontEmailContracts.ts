@@ -43,6 +43,8 @@ export interface StorefrontEmailSettingsView {
   fromName: string;
   /** whether the site sends email now: on, and every needed field filled and readable */
   ready: boolean;
+  /** v12 phase 10 (TD-1395): on, but the latest codes all went unsent from several buyers (`emailCodesFailing`) */
+  sendingFails: boolean;
   version: number;
   /** whether the server can keep a password at all (`ERP_SECRETS_KEY` is set) */
   secretsKeyConfigured: boolean;
