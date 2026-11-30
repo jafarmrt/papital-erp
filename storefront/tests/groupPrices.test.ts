@@ -122,7 +122,8 @@ describe('a group\'s prices on the site', () => {
     expect(home.html).toContain('در خرید عمدهٔ شما نیست');
     expect(home.html).not.toContain(formatPrice('11200000'));
     // the product beside the opening words (the necklace) says whose price it is
-    expect(/<figcaption[\s\S]*?<\/figcaption>/.exec(home.html)?.[0]).toContain(LABEL);
+    // on a line of its own under the name and price, not inside the price
+    expect(/<figcaption[\s\S]*?<\/figcaption>/.exec(home.html)?.[0]).toMatch(new RegExp(`</span></span><span data-group-price="true" class="mt-1[^"]*">${LABEL}</span></figcaption>`));
     expect((await page('/')).html).toContain(formatPrice('11200000'));
     expect(home.html).not.toContain('٪ تخفیف تا');
     const campaign = await page('/campaigns/yalda', COOKIE);

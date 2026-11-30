@@ -78,7 +78,7 @@ export function HomeIntro({ part, product, heading }: { part: Part<'homeIntro'>;
                   </span>
                 </span>
                 {/* v12 phase 11d: whose price this is for a group's buyer, or that the group does not buy it, on a line of its own */}
-                {product.groupLabel ? <span data-group-price className="mt-1 block line-clamp-1 text-sm text-muted-foreground">{product.groupLabel}</span> : null}
+                {product.groupLabel ? <span data-group-price className="mt-1 line-clamp-1 text-sm text-muted-foreground">{product.groupLabel}</span> : null}
                 {product.notForGroup ? <span data-not-for-group className="mt-1 block text-sm text-muted-foreground">در خرید عمدهٔ شما نیست</span> : null}
               </figcaption>
             </figure>
