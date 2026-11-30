@@ -20,6 +20,7 @@ product-owner decision; a file that no longer deletes is removed from this list 
 | `src/services/idempotency.service.ts` | expired idempotency keys | the daily operational purge; a key only lives for its window |
 | `src/services/messenger/messengerLinks.service.ts` | used or expired one-time link codes | a one-time code has no history; the link itself is kept |
 | `src/services/projects/projectManagers.ts` | the manager rows a project save removed | a row is the state of the project's manager list; the audit row keeps the before and after |
+| `src/services/storefront/storefrontMessagePurge.ts` | messages of «پیام‌های سایت» that arrived more than 12 months ago, removed ones too | the daily operational purge (owner's decision of 2026-11-29, `docs/roadmap/V12_PHASE10_HANDOFF.md` §2 item 1): a message holds what a visitor wrote (names, phone numbers); the sales lead it opened stays, and the audit row keeps only the count |
 | `src/services/system/factoryReset.service.ts` | every business table | the system admin's factory reset, confirmed by typing «حذف همه» |
 | `src/services/users/roleAdmin.service.ts` | a role with no active user and no workflow step | roles are settings; the delete is audited with the role before |
 | `src/services/woocommerce/wcSyncRunPurge.ts` | automatic WooCommerce stock push runs older than 30 days | the daily operational purge (10.2 package 6, review of PR #327): a run row a minute is a log, not a record; manual pushes and refreshes stay |
