@@ -42,7 +42,7 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
         {product.stock.status !== 'in_stock' ? (
           <StockBadge stock={product.stock} className="absolute start-2 top-2" />
         ) : null}
-        <DiscountBadge item={product} className="absolute end-2 top-2" />
+        <DiscountBadge item={product} className="absolute bottom-2 start-2" />
       </div>
       <h3 className="mt-3 line-clamp-2 text-sm font-medium leading-6 sm:text-base">
         <Link to={productPath(product.slug)} className="after:absolute after:inset-0" prefetch="intent">{product.name}</Link>
