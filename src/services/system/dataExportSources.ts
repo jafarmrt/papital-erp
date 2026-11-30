@@ -12,7 +12,7 @@ import {
   workflowDefinitions, workflowDefinitionVersions, workflowStates, workflowTransitions, workflowInstances,
   workflowHistoryLogs, workflowTasks, workflowPendingApprovals, workflowDelegations,
   mediaSections, mediaAssets, projectManagers, stockReceiptConfirmations, workshopTaskReports,
-  storefrontProducts, storefrontShippingMethods, storefrontShippingRates, storefrontOrders, storefrontPaymentReceipts, storefrontBuyerGroups, storefrontBuyerAccounts, storefrontBuyerAddresses, storefrontSmsMessages, storefrontRedirects, storefrontDiscountCodes, storefrontDiscountRedemptions, storefrontCampaigns, storefrontMenus, storefrontMenuItems, storefrontPages, storefrontNews, storefrontCollections, storefrontForms, storefrontNotices, storefrontMessages, storefrontContentAssets,
+  storefrontProducts, storefrontShippingMethods, storefrontShippingRates, storefrontOrders, storefrontPaymentReceipts, storefrontBuyerGroups, storefrontBuyerAccounts, storefrontBuyerAddresses, storefrontSmsMessages, storefrontRedirects, storefrontDiscountCodes, storefrontDiscountRedemptions, storefrontCampaigns, storefrontMenus, storefrontMenuItems, storefrontPages, storefrontNews, storefrontCollections, storefrontForms, storefrontNotices, storefrontSales, storefrontMessages, storefrontContentAssets,
 } from '../../db/schema.js';
 import { SENSITIVE_SETTING_PATTERN } from '../settings/systemSettings.service.js';
 
@@ -156,6 +156,7 @@ export const DATA_EXPORT_TABLE_SOURCES: Readonly<Record<string, TableSpecSource>
   storefront_collections: { table: storefrontCollections, key: ['id'] },
   storefront_forms: { table: storefrontForms, key: ['id'] },
   storefront_notices: { table: storefrontNotices, key: ['id'] },
+  storefront_sales: { table: storefrontSales, key: ['id'] },
   storefront_messages: { table: storefrontMessages, key: ['id'], columns: withoutColumns(storefrontMessages, ['requestKey', 'requestHash']) },
   storefront_content_assets: { table: storefrontContentAssets, key: ['id'] },
 };

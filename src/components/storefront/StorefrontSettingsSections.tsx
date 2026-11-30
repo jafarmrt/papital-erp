@@ -8,6 +8,7 @@ import { ShippingMethodsSection } from './ShippingMethodsSection';
 import { StorefrontProductsSection } from './StorefrontProductsSection';
 import { BuyerGroupsSection } from './BuyerGroupsSection';
 import { DiscountCodesSection } from './DiscountCodesSection';
+import { SalesSection } from './sales/SalesSection';
 import { StorefrontSmsSection } from './StorefrontSmsSection';
 import { StorefrontEmailSection } from './StorefrontEmailSection';
 import { StorefrontSeoSection } from './StorefrontSeoForm';
@@ -21,8 +22,9 @@ import { StorefrontCampaignsSection } from './StorefrontCampaignsSection';
  * `storefront.manage` changes. v12 phase 9a (V12_SITE_NEXT_START_PLAN.md §6): once a settings tab, now the page
  * «کالاها و تنظیمات سایت» (`/site-settings`) of the sidebar's «فروشگاه سایت», with the open section in its address.
  * v12 phase 10a: «اطلاعات فروشگاه» (`info`), the brand's name, the contact details and the footer's texts.
+ * v12 phase 11a: «حراج‌ها» (`sales`), the timed sales.
  */
-export const STOREFRONT_SECTION_IDS = ['products', 'settings', 'info', 'brand', 'shipping', 'groups', 'discounts', 'campaigns', 'sms', 'email', 'seo', 'redirects', 'key'] as const;
+export const STOREFRONT_SECTION_IDS = ['products', 'settings', 'info', 'brand', 'shipping', 'groups', 'discounts', 'sales', 'campaigns', 'sms', 'email', 'seo', 'redirects', 'key'] as const;
 export type StorefrontSection = typeof STOREFRONT_SECTION_IDS[number];
 export const isStorefrontSection = (value: unknown): value is StorefrontSection => (STOREFRONT_SECTION_IDS as readonly unknown[]).includes(value);
 
@@ -34,6 +36,7 @@ const SECTIONS: Array<{ id: StorefrontSection; label: string }> = [
   { id: 'shipping', label: 'روش‌های ارسال' },
   { id: 'groups', label: 'گروه‌های خریدار' },
   { id: 'discounts', label: 'کدهای تخفیف' },
+  { id: 'sales', label: 'حراج‌ها' },
   { id: 'campaigns', label: 'صفحه‌های ویژه' },
   { id: 'sms', label: 'پیامک' },
   { id: 'email', label: 'ایمیل' },
@@ -72,6 +75,7 @@ export function StorefrontSettingsSections({ canManage, section, onSection }: {
       {section === 'shipping' && <ShippingMethodsSection canManage={canManage} />}
       {section === 'groups' && <BuyerGroupsSection canManage={canManage} />}
       {section === 'discounts' && <DiscountCodesSection canManage={canManage} />}
+      {section === 'sales' && <SalesSection canManage={canManage} />}
       {section === 'campaigns' && <StorefrontCampaignsSection canManage={canManage} />}
       {section === 'sms' && <StorefrontSmsSection canManage={canManage} />}
       {section === 'email' && <StorefrontEmailSection canManage={canManage} />}

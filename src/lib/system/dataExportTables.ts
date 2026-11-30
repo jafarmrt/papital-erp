@@ -128,6 +128,8 @@ export const DATA_EXPORT_TABLES: ReadonlyArray<{ table: string; group: DataExpor
   // v12 phase 10f: the forms the shop builds for its site (their fields and words; no answer of anyone)
   { table: 'storefront_forms', group: 'settings' },
   { table: 'storefront_notices', group: 'settings' },
+  // v12 phase 11a: the timed sales of the site
+  { table: 'storefront_sales', group: 'settings' },
   // v12 phase 10f: what visitors sent through the forms of the site (names and numbers of people)
   { table: 'storefront_messages', group: 'customers' },
 ];
