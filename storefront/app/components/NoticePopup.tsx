@@ -126,7 +126,7 @@ function PopupDialog({ popup, onClosed }: { popup: SitePopup; onClosed: () => vo
         </div>
         {popup.image ? (
           <img src={mediaPath(popup.image.sha256)} alt={popup.image.alt} width={popup.image.width ?? undefined} height={popup.image.height ?? undefined}
-            className="h-auto max-h-64 w-full rounded-control bg-white object-contain" />
+            className="h-auto max-h-64 w-full rounded-control bg-card object-contain" />
         ) : null}
         {popupParagraphs(popup.text).map((lines, n) => (
           <p key={n} className="leading-7 break-words">
@@ -144,7 +144,7 @@ function PopupDialog({ popup, onClosed }: { popup: SitePopup; onClosed: () => vo
         ) : null}
         {popup.buttonLabel && popup.href ? (
           <a href={popup.href} {...outside}
-            className="inline-flex min-h-11 w-full items-center justify-center rounded-control bg-primary px-6 py-2 text-center font-bold text-primary-foreground break-words hover:bg-brand">
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-control bg-primary px-6 py-2 text-center font-bold text-primary-foreground break-words hover:bg-primary/90">
             {popup.buttonLabel}
           </a>
         ) : null}

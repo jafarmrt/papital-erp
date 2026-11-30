@@ -16,6 +16,11 @@ export function faNumber(value: number): string {
   return faDigits(grouped(String(Math.trunc(value))));
 }
 
+/** The cart's count on its icon: up to ۹۹, then «۹۹+», so the label never covers the icon (the link's name says the number) */
+export function cartCountLabel(count: number): string {
+  return count > 99 ? `${faNumber(99)}+` : faNumber(count);
+}
+
 /** A rial string as the price a buyer reads: «۱٬۴۵۰٬۰۰۰ تومان»; a rial amount that is not whole toman stays in rial */
 export function formatPrice(rial: string): string {
   if (!/^\d+$/.test(rial)) return '';

@@ -33,7 +33,7 @@ export function NoticeBar({ bar }: { bar: SiteBar }) {
     ? <a href={bar.href} {...outside} className="underline underline-offset-4 hover:no-underline">{bar.text}</a>
     : <span>{bar.text}</span>;
   return (
-    <aside aria-label="اعلان" data-notice-bar className={`${COLORS[bar.color]} relative px-12 py-2 text-center text-sm leading-6`}>
+    <aside aria-label="اعلان" data-notice-bar data-tone={bar.color === 'cream' ? undefined : 'deep'} className={`${COLORS[bar.color]} relative px-12 py-2 text-center text-sm leading-6`}>
       <p className="mx-auto max-w-3xl break-words">
         {words}
         {bar.href && bar.linkLabel ? (

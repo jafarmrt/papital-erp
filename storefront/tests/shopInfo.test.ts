@@ -135,7 +135,7 @@ describe('the shop details on the pages', () => {
     for (const pathname of ['/', '/products', '/p/tile-necklace-sample', '/contact']) {
       const { html } = await get(pathname);
       expect(html, pathname).toMatch(/<a href="https:\/\/wa\.me\/989120000000" rel="noopener" data-floating-whatsapp="true" aria-label="گفت‌وگو در واتس‌اپ"/);
-      expect(html, pathname).toContain('bottom-[calc(4.25rem+env(safe-area-inset-bottom))]');
+      expect(html, pathname).toContain('bottom-[calc(4.75rem+env(safe-area-inset-bottom))]');
     }
     // the router opens an address in any letter case: «/Cart» is the cart too (10a review; red before)
     for (const pathname of ['/cart', '/Cart', '/orders/track', '/Orders/track']) {

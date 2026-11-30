@@ -111,7 +111,7 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
           <ul className="mt-3 divide-y divide-border border-y border-border">
             {addresses.map(a => (
               <li key={a.id} className="space-y-2 py-4 text-sm leading-7">
-                <p className="font-bold">{a.recipientName}{a.isDefault ? <span className="ms-2 rounded-full bg-brand/10 px-2 text-xs text-brand">پیش‌فرض</span> : null}</p>
+                <p className="font-bold">{a.recipientName}{a.isDefault ? <span className="ms-2 rounded-control bg-brand-soft px-2 text-sm text-brand">پیش‌فرض</span> : null}</p>
                 <p>{`${a.province}، ${a.city}، ${a.address}`}</p>
                 <p className="text-muted-foreground">{`کد پستی ${faDigits(a.postalCode)}`}{a.recipientPhone ? <span dir="ltr" className="ms-3">{faDigits(a.recipientPhone)}</span> : null}</p>
                 <div className="flex gap-4">
