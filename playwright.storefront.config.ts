@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { MOCK_PORT, SITE_BASE_URL, SITE_MOCK_URL, SITE_PORT } from './e2e-storefront/support';
 
 /**
  * v12 phase 10 (launch pack part 8, start plan §7.4): the shop site's purchase in a real phone-sized browser, 360 pixels
@@ -9,26 +10,28 @@ import { defineConfig, devices } from '@playwright/test';
  * The site runs as on the server (`node storefront/server.mjs` over its production build, `npx react-router build` in
  * storefront/ first). Run with `npm run test:e2e:storefront`; the ERP's own browser run is playwright.config.ts.
  */
-const SITE_PORT = Number(process.env.E2E_SITE_PORT || 3960);
-const MOCK_PORT = Number(process.env.E2E_SITE_MOCK_PORT || 3961);
 // the mock's own key, made up here; nothing real is ever reached
 const MOCK_KEY = 'e2e-site-key-not-a-secret';
-export const SITE_BASE_URL = `http://127.0.0.1:${SITE_PORT}`;
-export const SITE_MOCK_URL = `http://127.0.0.1:${MOCK_PORT}`;
 
 // the sample catalog names its photos by content hash but carries none: each gets a 1x1 picture (MOCK_MEDIA_DIR), so a
 // missing photo is not taken for a broken page
 const TINY_WEBP = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAwA0JaQAA3AA/vuUAAA=', 'base64');
-const MEDIA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'site-e2e-media-'));
-const catalog = fs.readFileSync(path.join(import.meta.dirname, 'storefront/mock/sample/catalog.json'), 'utf8');
-for (const hash of new Set(catalog.match(/[0-9a-f]{64}/g) ?? [])) {
-  fs.writeFileSync(path.join(MEDIA_DIR, `${hash}.webp`), TINY_WEBP);
-  fs.writeFileSync(path.join(MEDIA_DIR, `${hash}-thumb.webp`), TINY_WEBP);
+// made once by the runner (its workers load this file too and inherit the folder), removed by the global teardown
+if (!process.env.SITE_E2E_MEDIA_DIR) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-e2e-media-'));
+  const catalog = fs.readFileSync(path.join(import.meta.dirname, 'storefront/mock/sample/catalog.json'), 'utf8');
+  for (const hash of new Set(catalog.match(/[0-9a-f]{64}/g) ?? [])) {
+    fs.writeFileSync(path.join(dir, `${hash}.webp`), TINY_WEBP);
+    fs.writeFileSync(path.join(dir, `${hash}-thumb.webp`), TINY_WEBP);
+  }
+  process.env.SITE_E2E_MEDIA_DIR = dir;
 }
+const MEDIA_DIR = process.env.SITE_E2E_MEDIA_DIR;
 
 export default defineConfig({
   testDir: './e2e-storefront',
   outputDir: 'test-results/storefront',
+  globalTeardown: './e2e-storefront/global-teardown.ts',
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -52,7 +55,7 @@ export default defineConfig({
       command: 'node storefront/mock/mockApi.mjs',
       url: `${SITE_MOCK_URL}/__mock/last`,
       timeout: 30_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       stdout: 'ignore',
       stderr: 'pipe',
       // ordering on, with the shop's card and Sheba number; no SMS code, so a guest orders as in «حالت بی پیامک»
@@ -62,7 +65,7 @@ export default defineConfig({
       command: 'node storefront/server.mjs',
       url: `${SITE_BASE_URL}/healthz`,
       timeout: 30_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
       stdout: 'ignore',
       stderr: 'pipe',
       env: {

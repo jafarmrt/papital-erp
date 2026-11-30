@@ -18,14 +18,16 @@ const VISITORS = 20;
 const SECONDS = 6;
 // a visitor's searches stay well under the limit, so a 429 for one of them is the limit counting visitors together
 const SEARCHES_EACH = 5;
-// generous bounds for a shared CI machine; a real regression (a page that waits, a server that stalls) is far above them
-const P95_MS_MAX = 3_000;
-const PAGES_PER_SECOND_MIN = 10;
+// bounds for a shared CI machine: measured about 65-125 ms p95 and 240-390 pages a second on one to four cores, so a page
+// that waits half a second, or a server that stalls, is caught
+const P95_MS_MAX = 1_000;
+const PAGES_PER_SECOND_MIN = 50;
 const PAGES = ['/', '/products', '/p/tile-necklace-sample', '/p/tile-earrings-sample', '/categories', '/cart'];
 
 const children: ChildProcess[] = [];
 const start = (script: string, env: Record<string, string>) => new Promise<void>((resolve, reject) => {
-  const child = spawn(process.execPath, [script], { env: { ...process.env, ...env }, stdio: 'pipe' });
+  // its errors go to the test's own output, so a server that cannot start says why
+  const child = spawn(process.execPath, [script], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] });
   children.push(child);
   child.stdout?.on('data', () => resolve());
   child.on('error', reject);
@@ -88,8 +90,10 @@ describe('the site under twenty visitors at once', () => {
       for (let i = 0; i < SEARCHES_PER_MINUTE + 10; i++) hits.push(await visit('203.0.113.9', `/products?q=${encodeURIComponent('تست')}`));
       return hits;
     })();
-    const [flooded, ...crowd] = await Promise.all([flood, ...Array.from({ length: VISITORS }, (_, i) => visitor(i, until))]);
-    const seconds = (performance.now() - began) / 1000;
+    // the crowd's own time: the flood's searches go one after another and may end later
+    const crowdDone = Promise.all(Array.from({ length: VISITORS }, (_, i) => visitor(i, until)))
+      .then(result => ({ result, seconds: (performance.now() - began) / 1000 }));
+    const [flooded, { result: crowd, seconds }] = await Promise.all([flood, crowdDone]);
     const hits = crowd.flat();
     const times = hits.map(h => h.ms);
     const summary = {
@@ -105,7 +109,6 @@ describe('the site under twenty visitors at once', () => {
     expect(summary.p95ms).toBeLessThan(P95_MS_MAX);
     expect(summary.pagesPerSecond).toBeGreaterThan(PAGES_PER_SECOND_MIN);
     // the flooding visitor: its first searches answered, the rest of the minute refused, and nobody else held back
-    expect(flooded.slice(0, SEARCHES_PER_MINUTE).every(h => h.status === 200)).toBe(true);
-    expect(flooded.slice(SEARCHES_PER_MINUTE).every(h => h.status === 429)).toBe(true);
+    expect(flooded.map(h => h.status)).toEqual([...Array(SEARCHES_PER_MINUTE).fill(200), ...Array(flooded.length - SEARCHES_PER_MINUTE).fill(429)]);
   }, 60_000);
 });

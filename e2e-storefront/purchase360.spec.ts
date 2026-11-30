@@ -1,6 +1,6 @@
 import { deflateSync, crc32 } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
-import { SITE_MOCK_URL } from '../playwright.storefront.config';
+import { SITE_MOCK_URL } from './support';
 
 /**
  * v12 phase 10 (launch pack part 8, start plan §7.4): a buyer's whole purchase on a phone, 360 pixels wide, with the
@@ -9,8 +9,9 @@ import { SITE_MOCK_URL } from '../playwright.storefront.config';
  * PAYA or SATNA). No page may scroll sideways, and no page may throw or break its security policy.
  */
 
-/** A PNG of noise, over the 1.2 MB above which the receipt field redraws the photo as a smaller JPEG */
-function bigPhoto(width = 900, height = 700): Buffer {
+/** A PNG of noise, over the 1.2 MB above which the receipt field redraws the photo as a smaller JPEG, and wider than
+ * the 1600 pixels it keeps */
+function bigPhoto(width = 2000, height = 400): Buffer {
   const row = width * 3 + 1;
   const raw = Buffer.alloc(row * height);
   for (let y = 0; y < height; y++) for (let x = 1; x < row; x++) raw[y * row + x] = Math.floor(Math.random() * 256);
@@ -29,11 +30,28 @@ function bigPhoto(width = 900, height = 700): Buffer {
   ]);
 }
 
-/** The page is as wide as the phone: nothing sticks out to the side */
+/** The page is as wide as the phone: nothing scrolls sideways, and nothing shown sticks out of either edge (in a
+ * right-to-left page what sticks out on the right cannot be scrolled to, so the width alone misses it) */
 async function fitsThePhone(page: Page, where: string) {
   const size = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
   expect(size.client, `${where}: the page's width`).toBe(360);
-  expect(size.scroll, `${where}: something sticks out to the side`).toBeLessThanOrEqual(360);
+  expect(size.scroll, `${where}: the page scrolls sideways`).toBeLessThanOrEqual(360);
+  const outside = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    // inside a box that scrolls or clips (a row of cards, a drawer) a child may lie past the edge on purpose
+    const clipped = (el: Element) => {
+      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+        if (getComputedStyle(up).overflowX !== 'visible') return true;
+      }
+      return false;
+    };
+    return [...document.body.querySelectorAll('*')].filter(el => {
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || box.height === 0 || getComputedStyle(el).visibility === 'hidden') return false;
+      return (box.left < -1 || box.right > width + 1) && !clipped(el);
+    }).map(el => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''} ${Math.round(el.getBoundingClientRect().left)}..${Math.round(el.getBoundingClientRect().right)}`);
+  });
+  expect(outside, `${where}: something sticks out of the phone's edge`).toEqual([]);
 }
 
 /** What the site last sent to the mock Storefront API */
@@ -47,10 +65,13 @@ test('a buyer orders on a 360-pixel phone and pays in two receipts', async ({ pa
   page.on('console', message => { if (message.type() === 'error') problems.push(`console: ${message.text()}`); });
   page.on('response', response => { if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${new URL(response.url()).pathname}`); });
 
-  // the check itself sees a page that sticks out
+  // the check itself sees a page that scrolls sideways, and a box that sticks out on the right where nothing scrolls
   await page.goto('/');
-  await page.evaluate(() => { const wide = document.createElement('div'); wide.id = 'too-wide'; wide.style.width = '500px'; wide.style.height = '1px'; document.body.append(wide); });
+  await page.evaluate(() => { const wide = document.createElement('div'); wide.style.cssText = 'width:500px;height:1px'; document.body.append(wide); });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeGreaterThan(360);
+  await page.goto('/');
+  await page.evaluate(() => { const out = document.createElement('div'); out.id = 'out-right'; out.style.cssText = 'height:4px;margin-right:-200px'; (document.querySelector('main') ?? document.body).append(out); });
+  await expect(fitsThePhone(page, 'test of the check')).rejects.toThrow(/div#out-right/);
 
   // 1. the home page and the shop list, with the phone's bottom bar
   await page.goto('/');
@@ -103,6 +124,11 @@ test('a buyer orders on a 360-pixel phone and pays in two receipts', async ({ pa
   await page.locator('#field-image').setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: photo });
   // the field redraws a big photo before it goes, so the phone sends less
   await expect.poll(() => page.locator('#field-image').evaluate(input => (input as HTMLInputElement).files?.[0]?.type)).toBe('image/jpeg');
+  const shrunk = await page.locator('#field-image').evaluate(async input => {
+    const bitmap = await createImageBitmap((input as HTMLInputElement).files![0]);
+    return { width: bitmap.width, height: bitmap.height };
+  });
+  expect(shrunk).toEqual({ width: 1600, height: 320 });
   await page.getByRole('button', { name: 'فرستادن رسید' }).click();
   await expect(page.getByRole('heading', { name: 'فرستادن رسید واریز بعدی' })).toBeVisible();
   const first = await lastWrite();
@@ -116,13 +142,16 @@ test('a buyer orders on a 360-pixel phone and pays in two receipts', async ({ pa
   // 5. the rest by PAYA or SATNA: the amount left is already in the form
   await page.getByText('پایا یا ساتنا', { exact: true }).click();
   await page.locator('[name="reference"]').fill('PAYA0002');
+  const left = await page.locator('[name="amount"]').inputValue();
+  expect(Number(left)).toBeGreaterThan(0);
   await page.locator('[name="time"]').fill('09:30');
   await page.getByRole('button', { name: 'فرستادن رسید' }).click();
   await expect(page.getByText('پس از تأیید فروشگاه').first()).toBeVisible();
   await expect(page.getByRole('heading', { name: /فرستادن رسید/ })).toHaveCount(0);
   const second = await lastWrite();
   expect(second.body).toMatchObject({ reference: 'PAYA0002', transferKind: 'sheba', cardLast4: '' });
-  expect(Number(second.body.amount)).toBeGreaterThan(0);
+  // the toman left, sent in rial
+  expect(second.body.amount).toBe(`${left}0`);
   await fitsThePhone(page, 'order paid');
 
   expect(problems).toEqual([]);

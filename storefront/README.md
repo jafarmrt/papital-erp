@@ -35,7 +35,7 @@ npm run typecheck
 npm test        # ساخت برنامه، سپس آزمون صفحه‌ها در برابر API نمونه
 ```
 
-`npm test` سنجش بار ساده را هم دارد (`tests/load/loadCheck.load.ts`): سرور اصلی سایت با بیست بازدیدکنندهٔ هم‌زمان. خرید کامل در مرورگری به اندازهٔ گوشی (۳۶۰ پیکسل) از ریشهٔ مخزن اجرا می‌شود، پس از ساخت سایت:
+`npm test` سنجش بار ساده را هم دارد (`tests/load/loadCheck.load.ts`): سرور اصلی سایت با بیست بازدیدکنندهٔ هم‌زمان. خرید کامل در مرورگری به اندازهٔ گوشی (۳۶۰ پیکسل) از ریشهٔ مخزن اجرا می‌شود، پس از ساخت سایت و نصب بسته‌های ریشه و Chromium خود Playwright (`npx playwright install chromium`):
 
 ```bash
 cd .. && npm run test:e2e:storefront   # playwright.storefront.config.ts و e2e-storefront/
