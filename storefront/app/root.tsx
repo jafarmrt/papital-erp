@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, useBlocker, useMatches, useNavigation, useRouteLoaderData, type LinksFunction } from 'react-router';
 import type { Route } from './+types/root';
 import './app.css';
-import { brand, facets, menus, publicSettings, shopInfo } from './lib/api.server';
+import { brand, facets, menus, notices, publicSettings, shopInfo } from './lib/api.server';
 import { imageVersion } from './lib/brandImage.server';
 import { siteEnv } from './lib/site.server';
 import { SiteHeader } from './components/SiteHeader';
@@ -12,12 +12,15 @@ import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { DEFAULT_SHOP } from './lib/shopInfo';
 import { AnalyticsScripts, MatomoPageViews } from './components/Analytics';
 import { siteSeo } from './lib/seo.server';
-import { sessionOf } from './lib/account.server';
+import { cookieOf, sessionOf } from './lib/account.server';
 import { cartCount, cartOf } from './lib/cart.server';
 import { fixedText } from './lib/fixedText.server';
 import { formStamp } from './lib/botTrap.server';
 import { fixedTitle } from './lib/fixedText';
 import { FixedIntro } from './components/FixedIntro';
+import { NoticeBar } from './components/NoticeBar';
+import { NoticePopup } from './components/NoticePopup';
+import { BAR_CLOSED_COOKIE, closedBarStamp } from './lib/notices';
 export { keepPageAfterFormSend as shouldRevalidate } from './lib/forms';
 
 export const links: LinksFunction = () => [
@@ -26,9 +29,11 @@ export const links: LinksFunction = () => [
 ];
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const [f, settings, images, seo, menu, shop, notFoundText] = await Promise.all([
-    facets(), publicSettings(), brand(), siteSeo(), menus(), shopInfo(), fixedText('fixed-not-found'),
+  const [f, settings, images, seo, menu, shop, notFoundText, notice] = await Promise.all([
+    facets(), publicSettings(), brand(), siteSeo(), menus(), shopInfo(), fixedText('fixed-not-found'), notices(),
   ]);
+  // v12 phase 10g, part 2: a bar this browser closed is not drawn; a new or changed bar has another stamp
+  const closedBar = closedBarStamp(cookieOf(request, BAR_CLOSED_COOKIE));
   const env = siteEnv();
   return {
     categories: f.categories,
@@ -59,6 +64,9 @@ export async function loader({ request }: Route.LoaderArgs) {
     shop,
     /** v12 phase 10c: the words the shop wrote for «پیدا نشد» (null = the words of this file); the page is drawn here, in `ErrorBoundary` */
     notFoundText,
+    /** v12 phase 10g, part 2: the bar and the pop-up of «اعلان‌های سایت» (each null when there is none) */
+    noticeBar: notice.bar && notice.bar.stamp !== closedBar ? notice.bar : null,
+    noticePopup: notice.popup,
   };
 }
 
@@ -124,6 +132,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {data?.previewNotice ? (
           <p className="bg-brand px-4 py-2 text-center text-sm text-brand-foreground">{data.previewNotice}</p>
         ) : null}
+        {data?.noticeBar ? <NoticeBar key={data.noticeBar.stamp} bar={data.noticeBar} /> : null}
         <SiteHeader brand={shop.brand} categories={data?.categories ?? []} logoUrl={data?.logoUrl ?? ''} ordering={data?.ordering ?? false} cartCount={data?.cartCount ?? 0} signedIn={data?.signedIn ?? false}
           headerMenu={data?.menus.header ?? null} drawerMenu={data?.menus.drawer ?? null} />
         <main id="main" className="flex-1">{children}</main>
@@ -131,6 +140,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <BottomNavSpace />
         <FloatingWhatsApp number={shop.whatsappFloat} />
         <BottomNav ordering={data?.ordering ?? false} cartCount={data?.cartCount ?? 0} signedIn={data?.signedIn ?? false} menu={data?.menus.bottom ?? null} />
+        {data?.noticePopup && !inPreview ? <NoticePopup key={data.noticePopup.stamp} popup={data.noticePopup} /> : null}
         <ScrollRestoration />
         <Scripts />
       </body>

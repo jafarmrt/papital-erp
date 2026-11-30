@@ -15,6 +15,7 @@ import { siteNewsIndex, siteNewsItem, siteNewsList, type SiteNewsIndexRow, type 
 import { siteCollectionTexts, type SiteCollectionText } from './collections';
 import { siteHome, siteHomeSections, type SiteHome, type SiteHomeSection } from './home';
 import { isFormKey, siteForm, type SiteForm } from './forms';
+import { NO_NOTICES, siteNotices, type SiteNotices } from './notices';
 import { HOME_PAGE_TITLE } from '@erp/storefront/storefrontHomeParts';
 import { PAGE_PREVIEW_TOKEN } from '@erp/storefront/storefrontPageParts';
 
@@ -43,7 +44,7 @@ const CACHE_MAX = 500;
  * crawler walking random addresses (each a remembered 404 there) never pushes out the feed or the settings (the security
  * review of 8.5b)
  */
-const PINNED_PATHS = new Set(['/facets', '/settings', '/brand', '/seo', '/redirects', '/feed', '/campaigns', '/menus', '/shop-info', '/pages', '/news', '/news-index', '/collections', '/home']);
+const PINNED_PATHS = new Set(['/facets', '/settings', '/brand', '/seo', '/redirects', '/feed', '/campaigns', '/menus', '/shop-info', '/pages', '/news', '/news-index', '/collections', '/home', '/notices']);
 const pinned = new Map<string, Entry>();
 const kept = (path: string) => (PINNED_PATHS.has(path) ? pinned : cache).get(path);
 /** Many visitors asking for the same address at once make one call */
@@ -199,6 +200,24 @@ export async function menus(): Promise<SiteMenus> {
   } catch {
     menusFailedAt = Date.now();
     return NO_MENUS;
+  }
+}
+
+const NOTICES_TTL_MS = 60_000;
+let noticesFailedAt = 0;
+
+/**
+ * v12 phase 10g, part 2: the bar and the pop-up of «اعلان‌های سایت», read by every page and kept a minute like the
+ * menus. Any failure (the ERP down, slow, not yet updated, or the site switched off) means no notice, never a page with
+ * an error, and is remembered half a minute so pages do not wait on the ERP again and again.
+ */
+export async function notices(): Promise<SiteNotices> {
+  if (Date.now() - noticesFailedAt < SEO_FAILURE_TTL_MS) return NO_NOTICES;
+  try {
+    return siteNotices((await get<{ data: unknown }>('/notices', NOTICES_TTL_MS)).data);
+  } catch {
+    noticesFailedAt = Date.now();
+    return NO_NOTICES;
   }
 }
 
