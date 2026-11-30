@@ -26,7 +26,11 @@ const TITLE_MAX = 120;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The ERP's answer as the site trusts it; null for no group */
+/**
+ * The ERP's answer as the site trusts it; null for no group. A row whose price is not whole rials is left out, so its
+ * product is one the group does not buy on the site (the ERP never sends one; the cart and the order are priced by the
+ * ERP again in any case)
+ */
 export function groupPricesOf(answer: unknown): GroupPrices | null {
   if (!isRecord(answer) || typeof answer.group !== 'string' || !answer.group || !Array.isArray(answer.prices)) return null;
   const prices = new Map<string, GroupPrice>();
@@ -66,11 +70,20 @@ export function groupPricedList<T extends Priced>(items: readonly T[], buyer: Gr
   return buyer ? items.map(item => groupPriced(item, buyer)) : [...items];
 }
 
-/** The product sections of a builder page («صفحه‌های سایت») as the group's buyer sees them */
-export function groupPricedPage<P extends { sections: ReadonlyArray<{ kind: string }> }>(page: P, buyer: GroupPrices | null): P {
-  if (!buyer) return page;
-  const sections = page.sections.map(section => (section.kind === 'products' && 'products' in section && Array.isArray(section.products)
-    ? { ...section, products: groupPricedList(section.products as Priced[], buyer) }
-    : section));
-  return { ...page, sections } as P;
+const productsOf = (section: object): unknown => ('products' in section ? section.products : undefined);
+
+/** Whether any section of a page or the home page shows product cards (a products row, a collection's opening) */
+export const showsProducts = (sections: ReadonlyArray<object>) => sections.some(section => Array.isArray(productsOf(section)));
+
+/** The sections of a builder page («صفحه‌های سایت») or the home page, with every product card as the group's buyer sees it */
+export function groupPricedSections<S extends object>(sections: readonly S[], buyer: GroupPrices | null): S[] {
+  if (!buyer) return [...sections];
+  return sections.map((section) => {
+    const products = productsOf(section);
+    return Array.isArray(products) ? { ...section, products: groupPricedList(products as Priced[], buyer) } : section;
+  });
+}
+
+export function groupPricedPage<P extends { sections: readonly object[] }>(page: P, buyer: GroupPrices | null): P {
+  return buyer ? { ...page, sections: groupPricedSections(page.sections, buyer) } : page;
 }

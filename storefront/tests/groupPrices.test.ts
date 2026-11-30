@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { faDay, formatPrice } from '../app/lib/format';
-import { groupPriced, groupPricesOf } from '../app/lib/groupPrices';
+import { groupPriced, groupPricedSections, groupPricesOf, showsProducts } from '../app/lib/groupPrices';
 
 const PORT = 3966;
 const KEY = 'test-key-not-a-secret';
@@ -22,6 +22,15 @@ beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
     env: {
       ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '1', MOCK_SALE_ENDS: ENDS,
+      // a home page the shop wrote: its lead, a collection's opening and a products row each carry cards
+      MOCK_HOME: JSON.stringify({
+        seoTitle: '', seoDescription: '', shareImage: null, updatedAt: '2026-11-30T08:00:00.000Z',
+        sections: [
+          { kind: 'homeIntro', kicker: '', title: 'سربرگ', text: '', buttonLabel: '', buttonHref: '' },
+          { kind: 'collectionIntro', background: 'white', title: 'کالکشن', collection: 'نمونه', intro: 'بند', image: null, moreHref: '', products: ['tile-necklace-sample', 'gift-set-sample'] },
+          { kind: 'products', background: 'white', title: 'ردیف', collection: '', products: ['tile-earrings-sample'] },
+        ],
+      }),
       // the group buys the necklace at its own price and the earrings under a sale of its own; not the gift set
       MOCK_GROUP: JSON.stringify({
         session: SESSION, group: 'wholesale-a', title: 'همکاران نمونه', slugs: ['tile-necklace-sample', 'tile-earrings-sample'],
@@ -101,6 +110,12 @@ describe('a group\'s prices on the site', () => {
     const home = await page('/', COOKIE);
     expect(home.control).toBe('private, no-store');
     expect(home.html).toContain(LABEL);
+    // the page's own rows too: the necklace and the earrings at the group's prices, the gift set not the group's
+    expect(home.html).toContain(formatPrice('12000000'));
+    expect(home.html).toContain(formatPrice('7000000'));
+    expect(home.html).toContain('در خرید عمدهٔ شما نیست');
+    expect(home.html).not.toContain(formatPrice('11200000'));
+    expect((await page('/')).html).toContain(formatPrice('11200000'));
     expect(home.html).not.toContain('٪ تخفیف تا');
     const campaign = await page('/campaigns/yalda', COOKIE);
     expect(campaign.control).toBe('private, no-store');
@@ -117,6 +132,10 @@ describe('a group\'s prices on the site', () => {
     expect(cart.html).toContain(`حراج تا ${faDay(GROUP_ENDS)}`);
     expect(cart.html).toContain('تخفیف حراج');
     expect(cart.html).toContain(formatPrice('2000000'));
+    // a product the group does not buy: no retail sale struck, and the line says the group does not buy it
+    const other = await page('/cart', `${COOKIE}; sf_cart=gift-set-sample~1`);
+    expect(other.html).toContain('(در خرید عمدهٔ شما نیست)');
+    expect(other.html).not.toContain('تخفیف حراج');
   });
 
   it('trusts only what a price can be', () => {
@@ -135,5 +154,15 @@ describe('a group\'s prices on the site', () => {
     const card = { slug: 'x', retailPrice: '5000', compareAtPrice: '6000', discountPercent: 16, saleEndsOn: '2099-01-01' };
     expect(groupPriced(card, read)).toMatchObject({ notForGroup: true, compareAtPrice: null, discountPercent: null, saleEndsOn: null, retailPrice: '5000' });
     expect(groupPriced(card, null)).toBe(card);
+    // every section that shows cards (a products row, a collection's opening on the home page), and no other
+    const sections = [
+      { kind: 'products', products: [{ ...card, slug: 'a' }] }, { kind: 'collectionIntro', products: [card] }, { kind: 'text', body: 'x' },
+    ];
+    const priced = groupPricedSections(sections, read) as Array<{ products?: Array<Record<string, unknown>> }>;
+    expect(priced[0].products?.[0]).toMatchObject({ retailPrice: '1000', groupLabel: 'قیمت عمده' });
+    expect(priced[1].products?.[0]).toMatchObject({ notForGroup: true });
+    expect(priced[2]).toBe(sections[2]);
+    expect(showsProducts(sections)).toBe(true);
+    expect(showsProducts([{ kind: 'text' }])).toBe(false);
   });
 });

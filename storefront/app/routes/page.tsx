@@ -3,7 +3,7 @@ import { FIXED_PAGE_PREFIX } from '@erp/storefront/storefrontPageParts';
 import { data } from 'react-router';
 import { page } from '../lib/api.server';
 import { GROUP_PAGE_HEADERS, pageHeaders, pricingGroup } from '../lib/buyerGroup.server';
-import { groupPricedPage } from '../lib/groupPrices';
+import { groupPricedPage, showsProducts } from '../lib/groupPrices';
 import { legacyRedirect } from '../lib/legacyRedirect.server';
 import { siteEnv } from '../lib/site.server';
 import { sitePageMeta } from '../lib/meta';
@@ -31,7 +31,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     throw new Response('پیدا نشد', { status: 404 });
   }
   // v12 phase 11d: a group's buyer sees the group's prices in the page's product sections
-  const buyer = found.sections.some(s => s.kind === 'products') ? await pricingGroup(request) : null;
+  const buyer = showsProducts(found.sections) ? await pricingGroup(request) : null;
   const answer = { page: groupPricedPage(found, buyer), shipping: await shippingViewFor(found.sections), siteUrl: siteEnv().siteUrl };
   return buyer ? data(answer, { headers: GROUP_PAGE_HEADERS }) : answer;
 }

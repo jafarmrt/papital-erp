@@ -46,7 +46,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     const own = groupPrice.get(line.slug);
     const unit = item ? own?.price ?? item.retailPrice : '';
     // v12 phase 11b: a line on sale strikes its base price; 11d: a group's line its group's price under the group's sale
-    const saleEnd = !item ? null : own ? (own.compareAtPrice ? own.saleEndsOn : null) : saleEndOf(item);
+    // (a retail sale is never a group buyer's, even on a product the group does not buy)
+    const saleEnd = !item ? null : own ? (own.compareAtPrice ? own.saleEndsOn : null) : buyer ? null : saleEndOf(item);
     const listUnit = !saleEnd || !item ? '' : own ? own.compareAtPrice ?? '' : wasPriceOf(item)?.compareAtPrice ?? '';
     return {
       slug: line.slug,
@@ -61,6 +62,8 @@ export async function loader({ request }: Route.LoaderArgs) {
       saleEnd: saleEnd ?? '',
       gone: !item,
       wholesale: groupPrice.has(line.slug),
+      // 11d: the group buys no such product: the order would be refused it, so the line says so
+      notForGroup: Boolean(item && buyer && !own),
       // v12 phase 10 review: a group's cap only for a product the group prices, as on the product page
       ...lineLimit(groupPrice.has(line.slug) ? group : '', item?.stock?.quantity ?? null),
     };
@@ -142,7 +145,7 @@ export default function CartPage({ loaderData, actionData }: Route.ComponentProp
                     <>
                       <Link to={productPath(row.slug)} className="line-clamp-2 font-bold leading-7 hover:underline">{row.name}</Link>
                       <p className="text-sm text-muted-foreground">
-                        {formatPrice(row.unit)}{row.wholesale ? ` (${groupLabel})` : ''}
+                        {formatPrice(row.unit)}{row.wholesale ? ` (${groupLabel})` : row.notForGroup ? ' (در خرید عمدهٔ شما نیست)' : ''}
                         {row.listUnit ? <> <span className="sr-only">قیمت پیش از حراج: </span><del>{formatPrice(row.listUnit)}</del>{` (حراج تا ${faDay(row.saleEnd)})`}</> : null}
                       </p>
                       {row.stock?.status === 'out' ? <p className="text-sm font-bold text-destructive">فعلاً ناموجود؛ آن را از سبد بردارید.</p>

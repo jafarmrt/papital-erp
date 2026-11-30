@@ -18,7 +18,7 @@ import { homeLd } from '../lib/jsonLd';
 import { JsonLdScripts } from '../components/JsonLdScripts';
 import { legacyRedirect } from '../lib/legacyRedirect.server';
 import { GROUP_PAGE_HEADERS, pageHeaders, pricingGroup } from '../lib/buyerGroup.server';
-import { groupPriced, groupPricedList } from '../lib/groupPrices';
+import { groupPriced, groupPricedList, groupPricedSections } from '../lib/groupPrices';
 import { httpsSiteUrl } from '@erp/storefront/storefrontSeoRules';
 export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
 
@@ -39,7 +39,8 @@ export async function loader({ request }: Route.LoaderArgs) {
   const sections = banner && all.length > 0 && isTopPart(all[0]) ? all.slice(1) : all;
   const catalog = await homeCatalog(sections, all);
   const answer = {
-    sections, ...catalog,
+    // v12 phase 11d: the cards of the page's own rows (a products row, a collection's opening) too
+    sections: groupPricedSections(sections, buyer), ...catalog,
     // v12 phase 11d: a group's buyer sees the group's prices
     ...(buyer ? { lead: catalog.lead ? groupPriced(catalog.lead, buyer) : null, featured: groupPricedList(catalog.featured, buyer), newest: groupPricedList(catalog.newest, buyer) } : {}),
     seoTitle: published?.seoTitle ?? '', seoDescription: published?.seoDescription ?? '', shareImage: published?.shareImage ?? null,
