@@ -183,7 +183,7 @@ describe('what the site takes of the shop details', () => {
     expect(siteShop({})).toEqual(DEFAULT_SHOP);
     expect(siteShop('nonsense')).toEqual(DEFAULT_SHOP);
     expect(siteShop({ brand: 7, contact: [], social: null, shipping: 'x', enamad: 1, whatsappFloat: 5 })).toEqual(DEFAULT_SHOP);
-    expect(DEFAULT_SHOP.brand).toEqual({ name: 'پاپیتال', fullName: 'گالری پاپیتال', tagline: 'زیورآلات دست‌ساز با نقش کاشی‌های ایران' });
+    expect(DEFAULT_SHOP.brand).toEqual({ name: 'پاپیتال', fullName: 'گالری پاپیتال', tagline: 'هر قطعه، تکه‌ای از تاریخ' });
     expect(DEFAULT_SHOP.social).toEqual([{ name: 'instagram', title: 'اینستاگرام', href: 'https://www.instagram.com/papital.gallery/' }]);
     expect(DEFAULT_SHOP.instagramHandle).toBe('papital.gallery');
     expect(DEFAULT_SHOP.copyright).toBe('همهٔ حقوق برای گالری پاپیتال محفوظ است.');

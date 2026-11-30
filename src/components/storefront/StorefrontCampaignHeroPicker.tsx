@@ -37,7 +37,7 @@ export function StorefrontCampaignHeroPicker({ value, title, onChange }: {
           <button type="button" onClick={() => onChange(null, '')} aria-label="برداشتن تصویر" className="rounded-lg p-2.5 text-rose-600 hover:bg-rose-50"><X className="h-4 w-4" /></button>
         </div>
       ) : (
-        <p className="text-xs text-slate-500">بی تصویر، سرصفحه با رنگ لاجوردی سایت ساخته می‌شود.</p>
+        <p className="text-xs text-slate-500">بی تصویر، صفحه با عنوان و متن خود روی زمینهٔ روشن سایت شروع می‌شود.</p>
       )}
       {!canPick && <p className="text-xs text-slate-500">برای انتخاب تصویر تازه، دسترسی «مشاهده کتابخانه تصاویر» لازم است.</p>}
       {canPick && <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}

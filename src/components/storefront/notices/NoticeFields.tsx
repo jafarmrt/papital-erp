@@ -3,7 +3,7 @@ import { DecimalInput } from '../../common/DecimalInput';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { useMenuLinkOptionsQuery } from '../../../hooks/queries/useStorefrontMenuQueries';
 import {
-  NOTICE_BAR_TEXT_MAX, NOTICE_COLORS, NOTICE_COLOR_TITLES, NOTICE_DELAY_MAX, NOTICE_DELAY_MIN, NOTICE_LINK_LABEL_MAX, NOTICE_POPUP_REST_DAYS, NOTICE_POPUP_TEXT_MAX,
+  NOTICE_BAR_TEXT_MAX, NOTICE_COLOR_CHOICES, NOTICE_COLOR_TITLES, noticeColorChoice, NOTICE_DELAY_MAX, NOTICE_DELAY_MIN, NOTICE_LINK_LABEL_MAX, NOTICE_POPUP_REST_DAYS, NOTICE_POPUP_TEXT_MAX,
   NOTICE_POPUP_TITLE_MAX, NOTICE_SCOPES, NOTICE_SCOPE_TITLES, type NoticeColor, type NoticeScope, type NoticeValues,
 } from '../../../lib/storefront/storefrontNoticeRules';
 import { formatPersianNumber } from '../../../utils/persianNumber';
@@ -51,8 +51,8 @@ export function NoticeFields({ id, draft, problemField, imageTitle, imageUnusabl
         {!popup && (
           <div>
             <label htmlFor={`${id}-color`} className={label}>رنگ نوار</label>
-            <select id={`${id}-color`} className={`${field} ${mark('color')}`} value={draft.color} onChange={e => onChange({ color: e.target.value as NoticeColor })}>
-              {NOTICE_COLORS.map(color => <option key={color} value={color}>{NOTICE_COLOR_TITLES[color]}</option>)}
+            <select id={`${id}-color`} className={`${field} ${mark('color')}`} value={noticeColorChoice(draft.color)} onChange={e => onChange({ color: e.target.value as NoticeColor })}>
+              {NOTICE_COLOR_CHOICES.map(color => <option key={color} value={color}>{NOTICE_COLOR_TITLES[color]}</option>)}
             </select>
           </div>
         )}

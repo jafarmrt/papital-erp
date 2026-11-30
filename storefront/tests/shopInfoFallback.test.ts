@@ -37,7 +37,7 @@ describe('the shop details when the ERP has no answer', () => {
     const html = await res.text();
     expect(html).toContain('<title>گالری پاپیتال</title>');
     const footer = html.slice(html.indexOf('<footer'), html.indexOf('</footer>'));
-    expect(footer).toContain('>زیورآلات دست‌ساز با نقش کاشی‌های ایران</p><p class="mt-2 text-muted-foreground">ساخت دست، در کارگاه پاپیتال در تهران.</p>');
+    expect(footer).toContain('>هر قطعه، تکه‌ای از تاریخ</p><p class="mt-2 text-muted-foreground">ساخت دست، در کارگاه پاپیتال در تهران.</p>');
     expect(footer).toContain('href="https://www.instagram.com/papital.gallery/"');
     expect(footer).toContain('aria-label="اینستاگرام پاپیتال"');
     expect(footer).toContain('>ارسال و پرداخت</p>');

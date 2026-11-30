@@ -164,7 +164,7 @@ describe('the site pages screen', () => {
     const body = JSON.parse(init!.body!);
     expect(body.version).toBe(4);
     expect(body.sections.map((s: { kind: string }) => s.kind)).toEqual(['hero', 'button']);
-    expect(body.sections[0]).toMatchObject({ kind: 'hero', background: 'brand', title: 'داستان کارگاه', imageAssetId: null });
+    expect(body.sections[0]).toMatchObject({ kind: 'hero', background: 'dark', title: 'داستان کارگاه', imageAssetId: null });
     // the saved draft comes back: the form is clean again and publishing is on
     await waitFor(() => expect(publish.disabled).toBe(false));
     fireEvent.click(publish);

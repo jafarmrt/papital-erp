@@ -101,14 +101,14 @@ export function emptyHomeSection(kind: HomeSectionKind): HomeSection {
     case 'homeIntro':
       return {
         kind, background, kicker: 'ساخت دست، در کارگاه پاپیتال', title: 'کاشی‌های ایران، این بار برای پوشیدن',
-        text: 'گردنبند و گوشواره با نقش کاشی‌کاری مسجدها و کاخ‌های ایران، بریده و لعاب‌خورده با دست.', buttonLabel: 'دیدن همهٔ محصولات', buttonHref: '/products',
+        text: 'گردنبند و گوشواره با نقش‌های کاشی ایرانی، بریده و لعاب‌خورده با دست.', buttonLabel: 'دیدن همهٔ محصولات', buttonHref: '/products',
       };
     case 'homeCategories': return { kind, background, title: 'خرید بر اساس دسته' };
     case 'homeWhy':
       return {
         kind, background,
         points: [
-          { icon: 'hand', text: 'ساخت دست، سری‌های کوچک' }, { icon: 'leaf', text: 'کاشی خاک‌پایه، بدون کوره' },
+          { icon: 'hand', text: 'ساخت دست، سری‌های کوچک' }, { icon: 'leaf', text: 'بدون کوره؛ بدون پلاستیک یک‌بارمصرف' },
           // an empty «ارسال» point is written by the site: free delivery from the shop's own threshold, or delivery to all of Iran
           { icon: 'truck', text: '' }, { icon: 'building', text: 'هدیهٔ سازمانی و خرید عمده' },
         ],
