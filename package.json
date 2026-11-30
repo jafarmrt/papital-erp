@@ -18,6 +18,7 @@
     "test:reg": "tsx scripts/run-tests.ts --layer=regression",
     "test:vitest": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:storefront": "playwright test -c playwright.storefront.config.ts",
     "simulate:year": "tsx scripts/simulate-business-year.ts",
     "perf:baseline": "tsx scripts/perf-baseline.ts",
     "attachments:migrate": "tsx scripts/migrate-attachments.ts",

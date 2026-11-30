@@ -282,6 +282,10 @@ jobs:
         with:
           node-version: '24'
           cache: 'npm'
+          # v12 phase 10 (launch pack part 8): the shop site's packages too, for its phone purchase run below
+          cache-dependency-path: |
+            package-lock.json
+            storefront/package-lock.json
 
       - name: Install Dependencies
         run: npm ci
@@ -318,6 +322,17 @@ jobs:
         env:
           E2E_DATABASE_URL: postgresql://postgres:test@localhost:5432/erp_e2e
         run: npm run test:e2e
+
+      # v12 phase 10 (launch pack part 8, start plan §7.4): the shop site's whole purchase in the same Chromium, on a phone
+      # 360 pixels wide, against the site's mock Storefront API (playwright.storefront.config.ts)
+      - name: Shop Site Packages and Production Build
+        working-directory: storefront
+        run: |
+          npm ci
+          npx react-router build
+
+      - name: Shop Site Purchase on a 360-Pixel Phone (mock Storefront API)
+        run: npm run test:e2e:storefront
 
       # v10.0.152 (I-06): the page snapshot of each failed test goes to the log too, readable without the artifact
       - name: Print Failed Page Snapshots

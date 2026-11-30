@@ -11,7 +11,7 @@
     "build": "react-router build",
     "start": "node server.mjs",
     "typecheck": "react-router typegen && tsc --noEmit",
-    "test": "react-router build && vitest run",
+    "test": "react-router build && vitest run && vitest run -c vitest.load.config.ts",
     "mock-api": "node mock/mockApi.mjs"
   },
   "dependencies": {
