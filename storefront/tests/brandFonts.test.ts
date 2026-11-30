@@ -1,7 +1,7 @@
 // Brand redesign, piece B: the Doran files are read from a folder on the server (never from this public repository) and
 // served only under their known names; a missing file is a plain 404 and the titles fall back to Vazirmatn. Run
 // `npm run build` first.
-import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -80,7 +80,8 @@ describe('brand fonts from the server folder', () => {
     expect((await get(`/brand-fonts/${encodeURIComponent(`../${path.basename(dir)}/${MEDIUM}`)}`)).status).toBe(404);
   });
 
-  it('says once in the log when the folder cannot be read for another reason than a missing file', async () => {
+  // Windows answers a path under a file with ENOENT, not ENOTDIR; CI and the server are Linux
+  it.skipIf(process.platform === 'win32')('says once in the log when the folder cannot be read for another reason than a missing file', async () => {
     const notAFolder = path.join(dir, 'secret.txt');
     process.env.STOREFRONT_BRAND_FONT_DIR = notAFolder;
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -93,6 +94,19 @@ describe('brand fonts from the server folder', () => {
     } finally {
       log.mockRestore();
       process.env.STOREFRONT_BRAND_FONT_DIR = dir;
+    }
+  });
+
+  it('says so in the log when a folder sits at a font name', async () => {
+    const name = 'DoranClassicDotsFaNum-ExtraBold.woff2';
+    await mkdir(path.join(dir, name));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect((await get(`/brand-fonts/${name}`)).status).toBe(404);
+      expect(log.mock.calls.map(call => String(call[0])).filter(line => line.includes(name))).toHaveLength(1);
+    } finally {
+      log.mockRestore();
+      await rm(path.join(dir, name), { recursive: true });
     }
   });
 

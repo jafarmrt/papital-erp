@@ -34,7 +34,7 @@ export async function brandFont(name: string): Promise<BrandFont | null> {
   const file = path.join(brandFontDir(), name);
   try {
     const info = await stat(file);
-    if (!info.isFile()) return null;
+    if (!info.isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOTFILE' });
     const key = `${file}:${info.size}:${info.mtimeMs}`;
     const old = kept.get(name);
     if (old?.key === key) return old.font;

@@ -34,7 +34,7 @@ playwright-report/
 /.update-swapping
 
 # Brand redesign: the Doran web font is licensed to the shop and lives only on the server (deploy/storefront/RUNBOOK_FA.md §9)
-*[Dd]oran*.woff2
-*[Dd]oran*.woff
-*[Dd]oran*.ttf
-*[Dd]oran*.otf
+*[Dd][Oo][Rr][Aa][Nn]*.woff2
+*[Dd][Oo][Rr][Aa][Nn]*.woff
+*[Dd][Oo][Rr][Aa][Nn]*.ttf
+*[Dd][Oo][Rr][Aa][Nn]*.otf
