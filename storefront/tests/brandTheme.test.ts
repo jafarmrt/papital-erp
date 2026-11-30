@@ -292,11 +292,20 @@ describe('the cart\'s count and the bottom bar', () => {
     const page = await drawn(['/', '']);
     const bar = /<nav [^>]*data-bottom-nav[^>]*>([^]*?)<\/nav>/.exec(page)?.[1] ?? '';
     expect(bar.match(/<a [^>]*class="flex min-h-16 [^"]*\btext-sm\b/g)?.length).toBeGreaterThan(2);
-    expect(bar).toMatch(/<span class="line-clamp-2 [^"]*\bleading-4\b[^"]*">/);
+    expect(bar).toMatch(/<span class="line-clamp-2 [^"]*\bpy-0\.5\b[^"]*\bleading-4\b[^"]*">/);
     expect(bar).not.toMatch(/\btruncate\b/);
+    // a word breaks only after its half-space, never inside a joined run of letters
+    expect(bar).toContain('دسته\u200c<wbr/>ها');
     expect(page).toContain('<div aria-hidden="true" class="h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden"></div>');
-    // the floating chat button sits above that bar, with a two-band focus ring, as the slider's controls have
+    // the floating chat button sits above that bar; it is navy itself, so its focus ring is a page-coloured band next to it
+    // (seen on a navy section) and a navy outline outside that (seen on the page)
     const source = await readFile(path.join(import.meta.dirname, '../app/components/FloatingWhatsApp.tsx'), 'utf8');
-    expect(source).toMatch(/bottom-\[calc\(4\.75rem\+env\(safe-area-inset-bottom\)\)\][^"]*\brounded-control\b[^"]*focus-visible:outline-background focus-visible:shadow-\[0_0_0_2px_var\(--primary\)\]/);
+    expect(source).toMatch(/bottom-\[calc\(4\.75rem\+env\(safe-area-inset-bottom\)\)\][^"]*\brounded-control\b[^"]*focus-visible:outline-primary focus-visible:shadow-\[0_0_0_2px_var\(--background\)\]/);
+  });
+
+  it('draws «۹۹+» on the cart in the header and the bottom bar, and the full number in the link\'s name', async () => {
+    const many = await drawn(['/cart', 'sf_cart=tile-necklace-sample~99%7Ctile-earrings-sample~99']);
+    expect(many.match(/>۹۹\+</g)).toHaveLength(2);
+    expect(many).toContain('aria-label="سبد خرید، ۱۹۸ کالا"');
   });
 });

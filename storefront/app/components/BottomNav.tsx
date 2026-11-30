@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { Link, useLocation } from 'react-router';
 import { House, LayoutGrid, Search, ShoppingBag, UserRound, type LucideIcon } from 'lucide-react';
 import { cartCountLabel, faNumber } from '../lib/format';
@@ -55,8 +56,9 @@ export function BottomNav({ ordering, cartCount, signedIn, menu = null }: { orde
                 <Icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
                 {badge ? <span aria-hidden className="absolute -top-1.5 -end-2 flex h-5 min-w-5 items-center justify-center rounded-control bg-brand px-1 text-sm leading-5 font-bold text-brand-foreground">{cartCountLabel(badge)}</span> : null}
               </span>
-              {/* 14px, and a label as long as the ERP allows (12 letters) takes two lines instead of being cut */}
-              <span className="line-clamp-2 max-w-full px-0.5 text-center leading-4 break-words">{label}</span>
+              {/* 14px, and a label as long as the ERP allows (12 letters) takes two lines instead of being cut: between words, or
+                  after a half-space inside one word («دسته‌بندی‌» / «ها»); the padding keeps the marks above the letters */}
+              <span className="line-clamp-2 max-w-full py-0.5 text-center leading-4 break-words">{breakable(label)}</span>
             </Link>
           </li>
         ))}
@@ -66,4 +68,10 @@ export function BottomNav({ ordering, cartCount, signedIn, menu = null }: { orde
 }
 
 /** room under the page for the bar, so the footer's last line is never behind it */
+/** a label that may break after each half-space (ZWNJ) of a word, never in the middle of a joined run of letters */
+const breakable = (label: string) => label.split('\u200c').map((part, i, all) => (
+  // one text with its half-space, then the break, so the page is drawn without a marker between them
+  i < all.length - 1 ? <Fragment key={i}>{`${part}\u200c`}<wbr /></Fragment> : <Fragment key={i}>{part}</Fragment>
+));
+
 export const BottomNavSpace = () => <div aria-hidden className="h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden" />;

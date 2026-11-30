@@ -25,7 +25,7 @@ export function FloatingWhatsApp({ number }: { number: string }) {
       rel="noopener"
       data-floating-whatsapp
       aria-label="گفت‌وگو در واتس‌اپ"
-      className="fixed end-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-control bg-primary text-primary-foreground shadow-lg ring-1 ring-primary-foreground/40 focus-visible:outline-background focus-visible:shadow-[0_0_0_2px_var(--primary)] md:bottom-6 md:end-6"
+      className="fixed end-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex size-14 items-center justify-center rounded-control bg-primary text-primary-foreground shadow-lg ring-1 ring-primary-foreground/40 focus-visible:outline-primary focus-visible:shadow-[0_0_0_2px_var(--background)] focus-visible:ring-0 md:bottom-6 md:end-6"
     >
       <MessageCircle className="size-7" strokeWidth={1.75} aria-hidden />
     </a>
