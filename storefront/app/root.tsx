@@ -3,7 +3,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, 
 import type { Route } from './+types/root';
 import './app.css';
 import { brand, facets, menus, notices, publicSettings, shopInfo } from './lib/api.server';
-import { imageVersion } from './lib/brandImage.server';
+import { homeScreenIcon, imageVersion } from './lib/brandImage.server';
 import { brandFontFaces } from './lib/brandFonts.server';
 import { siteEnv } from './lib/site.server';
 import { SiteHeader } from './components/SiteHeader';
@@ -55,8 +55,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     /** '' = none; otherwise the address of the image, versioned by its content */
     logoUrl: images.logo ? `/brand/logo?v=${imageVersion(images.logo)}` : '',
     faviconUrl: images.favicon ? `/brand/favicon?v=${imageVersion(images.favicon)}` : '',
-    /** iOS takes only a bitmap as the home-screen icon */
-    faviconIsBitmap: Boolean(images.favicon) && !images.favicon.startsWith('data:image/svg+xml'),
+    /** the home-screen icon of iOS: the ERP's when it is a square PNG of 180px or more, else the brand book's */
+    homeScreenIcon: homeScreenIcon(images.favicon),
     seo,
     /** v12 phase 10f: the robot trap's stamp for a form of «فرم‌های سایت» drawn on any page (`botTrap.server.ts`) */
     formStamp: formStamp(),
@@ -114,17 +114,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Meta />
         <Links />
         {data?.fontFaces ? <style dangerouslySetInnerHTML={{ __html: data.fontFaces }} /> : null}
-        {data?.faviconUrl ? (
+        {data?.faviconUrl ? <link rel="icon" href={data.faviconUrl} /> : (
           <>
-            <link rel="icon" href={data.faviconUrl} />
-            {data.faviconIsBitmap ? <link rel="apple-touch-icon" href={data.faviconUrl} /> : null}
+            {/* brand redesign piece D: the brand book's icons (v02 web files), until the shop sets its own in the ERP */}
+            <link rel="icon" href="/favicon.ico" sizes="32x32" />
+            <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
           </>
-        ) : <link rel="icon" href="/favicon.svg" type="image/svg+xml" />}
+        )}
+        <link rel="apple-touch-icon" href={data?.homeScreenIcon ?? '/apple-touch-icon.png'} />
         {data?.seo.analytics && !inPreview ? <AnalyticsScripts config={data.seo.analytics} /> : null}
         {data?.pwa ? (
           <>
             <link rel="manifest" href="/manifest.webmanifest" />
-            {data.faviconIsBitmap ? null : <link rel="apple-touch-icon" href="/pwa/icon-192.png" />}
             <meta name="mobile-web-app-capable" content="yes" />
             <meta name="apple-mobile-web-app-title" content={shop.brand.name} />
           </>

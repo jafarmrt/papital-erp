@@ -15,3 +15,17 @@ export function decodeDataUrl(dataUrl: string): { type: string; bytes: Buffer } 
   const match = DATA_URL.exec(dataUrl);
   return match ? { type: match[1], bytes: Buffer.from(match[2], 'base64') } : null;
 }
+
+/** the brand book's home-screen icon (180px, brand redesign piece D), drawn while the ERP's icon cannot stand in for it */
+export const DEFAULT_HOME_SCREEN_ICON = '/apple-touch-icon.png';
+
+/**
+ * The phone's home-screen icon: the ERP's icon only when iOS can use it well, a square PNG of at least 180 pixels (the
+ * size iOS asks for; it takes no SVG, and a smaller or oblong picture comes out blurred or cropped). Anything else keeps
+ * the brand book's own, as `manifest.ts` keeps the shop's app icons.
+ */
+export function homeScreenIcon(favicon: string): string {
+  const image = decodeDataUrl(favicon);
+  const size = image?.type === 'image/png' ? pngSize(image.bytes) : null;
+  return size && size.width === size.height && size.width >= 180 ? `/brand/favicon?v=${imageVersion(favicon)}` : DEFAULT_HOME_SCREEN_ICON;
+}

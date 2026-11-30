@@ -8,7 +8,9 @@ import { siteEnv } from '../lib/site.server';
  * icons, and shows a small «no connection» page when a page cannot be reached. Bump CACHE_VERSION when a font or app
  * icon changes under the same name.
  */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
+/** the product photos' cache: their names are their content's hash, so they are never stale and keep their own version */
+const MEDIA_CACHE_VERSION = 1;
 
 const html = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -30,13 +32,13 @@ img{width:96px;height:96px}button{margin-top:1.5rem;min-height:44px;padding:0 1.
 
 const workerScript = (brandFullName: string) => `'use strict';
 const STATIC = 'papital-static-v${CACHE_VERSION}';
-const MEDIA = 'papital-media-v${CACHE_VERSION}';
+const MEDIA = 'papital-media-v${MEDIA_CACHE_VERSION}';
 const LIMITS = { [STATIC]: 80, [MEDIA]: 150 };
 const OFFLINE = ${JSON.stringify(offlinePage(brandFullName))};
 const PHOTO = /^\\/media\\/[0-9a-f]{64}(-thumb)?\\.webp$/;
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(STATIC).then(cache => cache.addAll(['/pwa/icon-192.png', '/fonts/Vazirmatn-Regular.woff2'])).catch(() => undefined));
+  event.waitUntil(caches.open(STATIC).then(cache => cache.addAll(['/pwa/icon-192.png', '/fonts/Vazirmatn-Regular.woff2'].map(url => new Request(url, { cache: 'reload' })))).catch(() => undefined));
   self.skipWaiting();
 });
 
@@ -52,11 +54,12 @@ async function trim(name) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - LIMITS[name])).map(key => cache.delete(key)));
 }
 
-async function cacheFirst(request, name) {
+async function cacheFirst(request, name, renamedInPlace = false) {
   const cache = await caches.open(name);
   const hit = await cache.match(request);
   if (hit) return hit;
-  const response = await fetch(request);
+  // a font or an icon keeps its name when it changes: ask the server, not the browser's own copy of up to a week
+  const response = await fetch(request, renamedInPlace ? { cache: 'no-cache' } : undefined);
   if (response.ok && response.type === 'basic') cache.put(request, response.clone()).then(() => trim(name)).catch(() => undefined);
   return response;
 }
@@ -74,7 +77,9 @@ self.addEventListener('fetch', event => {
     return;
   }
   const path = url.pathname;
-  if (path.startsWith('/assets/') || path.startsWith('/fonts/') || path.startsWith('/pwa/')) {
+  if (path.startsWith('/fonts/') || path.startsWith('/pwa/')) {
+    event.respondWith(cacheFirst(request, STATIC, true));
+  } else if (path.startsWith('/assets/')) {
     event.respondWith(cacheFirst(request, STATIC));
   } else if (PHOTO.test(path)) {
     event.respondWith(cacheFirst(request, MEDIA));

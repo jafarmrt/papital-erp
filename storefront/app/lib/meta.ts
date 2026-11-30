@@ -1,6 +1,6 @@
 import type { RootData } from '../root';
 import { DEFAULT_SHOP, type SiteBrand } from './shopInfo';
-import { mediaPath } from './brand';
+import { DEFAULT_SHARE_IMAGE, mediaPath } from './brand';
 import { pageCardImage, pageDescription, pagePath, type SitePage } from './pages';
 import { wasPriceOf } from './compareAt';
 
@@ -32,6 +32,16 @@ export function pageMeta({ title, description, path, image, siteUrl, matches }: 
   if (siteUrl) {
     tags.push({ tagName: 'link', rel: 'canonical', href: `${siteUrl}${path}` }, { property: 'og:url', content: `${siteUrl}${path}` });
     if (image) tags.push({ property: 'og:image', content: `${siteUrl}${image}` });
+    else {
+      // brand redesign piece D: a page without an image of its own shares the brand book's card, with its size
+      tags.push(
+        { property: 'og:image', content: `${siteUrl}${DEFAULT_SHARE_IMAGE.path}` },
+        { property: 'og:image:width', content: String(DEFAULT_SHARE_IMAGE.width) },
+        { property: 'og:image:height', content: String(DEFAULT_SHARE_IMAGE.height) },
+        { property: 'og:image:alt', content: brand.fullName },
+      );
+    }
+    tags.push({ name: 'twitter:card', content: 'summary_large_image' });
   }
   return tags;
 }

@@ -85,7 +85,8 @@ describe('the shop details on the pages', () => {
 
   it('writes the footer from it: the sentence under the logo, the social pages, the contact details, the owner\'s lines of the shipping column under the live ones, the other-language site and the last line', async () => {
     const footer = footerOf((await get('/')).html);
-    expect(footer).toContain('زیور دست‌ساز نمونه. ساخت کارگاه نمونه.');
+    // brand redesign piece D: the motto on its own line, with no full stop added, and the note under it
+    expect(footer).toContain('>زیور دست‌ساز نمونه</p><p class="mt-2 text-muted-foreground">ساخت کارگاه نمونه.</p>');
     expect(footer).toContain('href="https://www.instagram.com/negarin.sample/"');
     expect(footer).toContain('aria-label="تلگرام نگارین"');
     expect(footer).toContain('href="https://t.me/negarin_sample"');
