@@ -404,7 +404,7 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
                 <span className="space-y-1">
                   <span className="block font-bold">کارت‌به‌کارت</span>
                   {/* launch pack part 6 (site review 2.1) */}
-                  <span className="block text-sm leading-6 text-muted-foreground">یا پایا و ساتنا با شمارهٔ شبا. اگر سقف کارتتان کم است، مبلغ را در چند واریز (تا سه) بپردازید.</span>
+                  <span className="block text-sm leading-6 text-muted-foreground">اگر سقف روزانهٔ کارتتان کم است، مبلغ را در چند واریز (تا سه) بپردازید.</span>
                 </span>
               </label>
             ) : null}

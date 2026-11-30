@@ -220,6 +220,8 @@ describe('an order page', () => {
     expect(write.route).toBe(`/orders/${number}/receipts`);
     expect(write.orderKey).toMatch(/^ok_mock/);
     expect(write.body).toMatchObject({ reference: 'ABC12345', amount: '14550000' });
+    // a card receipt goes as before (launch pack part 6), so an ERP not yet updated still takes it
+    expect(write.body).not.toHaveProperty('transferKind');
     expect(String(write.body.image)).toMatch(/^data:image\/jpeg;base64,/);
     expect(new Date(String(write.body.paidAt)).getUTCMinutes()).toBe(0);
     expect(new Date(String(write.body.paidAt)).getUTCHours()).toBe(11);

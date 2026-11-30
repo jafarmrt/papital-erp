@@ -8,7 +8,7 @@ import {
 } from '../../hooks/queries/useStorefrontQueries';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import type { AdminOrderDetail, AdminReceipt } from '../../lib/storefront/storefrontOrderContracts';
-import { REJECT_REASON_MAX, TRACKING_CODE_MAX } from '../../lib/storefront/storefrontOrderRules';
+import { RECEIPTS_PENDING_MAX, RECEIPTS_PER_ORDER_MAX, REJECT_REASON_MAX, TRACKING_CODE_MAX } from '../../lib/storefront/storefrontOrderRules';
 import { ORDER_STATUS_TONES, RECEIPT_STATUS_TONES } from './storefrontOrderTones';
 import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber';
 import { formatPersianDateTime } from '../../utils/dateUtils';
@@ -167,15 +167,19 @@ function PendingSum({ order, canManage, busy, run }: { order: AdminOrderDetail; 
   const waiting = order.receipts.filter(r => r.status === 'pending');
   if (waiting.length === 0) return null;
   const over = BigInt(order.pendingAmount) > BigInt(order.payableAmount);
+  // the buyer may send no more: three wait already, or the order has had all the receipts it takes
+  const capped = waiting.length >= RECEIPTS_PENDING_MAX || order.receipts.length >= RECEIPTS_PER_ORDER_MAX;
   const tone = order.actions.confirm ? 'bg-emerald-50 text-emerald-900' : over ? 'bg-rose-50 text-rose-800' : 'bg-amber-50 text-amber-900';
   return (
     <div className={`space-y-2 rounded-xl p-3 text-xs leading-6 ${tone}`}>
       <p className="font-bold">
         {waiting.length > 1 ? `جمع ${formatPersianNumber(waiting.length)} رسید در انتظار` : 'رسید در انتظار'}: {rial.number(order.pendingAmount)} از {rial.number(order.payableAmount)} {rial.label}
       </p>
-      {!order.actions.confirm && !over && (
+      {!order.actions.confirm && !over && (capped ? (
+        <p>هنوز {rial.number(order.remainingAmount)} {rial.label} کم است و خریدار رسید دیگری نمی‌تواند بفرستد. رسید نادرست را رد کنید تا خریدار به جایش بفرستد، یا با خریدار هماهنگ کنید و سفارش را لغو کنید.</p>
+      ) : (
         <p>خریدار هنوز {rial.number(order.remainingAmount)} {rial.label} دیگر باید بفرستد (تا سه رسید با هم جمع می‌شوند). تا جمع رسیدها به مبلغ سفارش نرسد پرداخت تأیید نمی‌شود؛ رسید نادرست را رد کنید.</p>
-      )}
+      ))}
       {over && <p>جمع رسیدها از مبلغ قابل پرداخت بیشتر است؛ رسید نادرست را رد کنید یا با خریدار هماهنگ کنید.</p>}
       {canManage && order.actions.confirm && (
         <button type="button" disabled={busy} onClick={() => run({ kind: 'confirm', receiptIds: waiting.map(r => r.id) }, 'پرداخت تأیید شد و فاکتور قطعی شد.')}

@@ -219,16 +219,19 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
     await splitReceiptSteps({ site, erp, orderNumber: order1.number, orderKey: key1, orderId: row1.id, price: PRICE, shipping: SHIPPING, tag, wrong });
     if ((await stockOf(slugA)) !== 1) wrong.push('a rejected receipt released the reservation');
 
-    // 8) the right receipts, by card and by PAYA or SATNA; a holder of site_orders.manage alone cannot confirm; the admin
-    // confirms both, and each is its own treasury receipt on the proforma with its own reference
+    // 8) the right receipts, three sent at once (by card and by PAYA or SATNA; the order's lock takes them one by one, any
+    // order of the three leaving some amount still to send), and no fourth while three wait; a holder of
+    // site_orders.manage alone cannot confirm; the admin confirms all three, each its own treasury receipt on the proforma
     const nowIso = new Date().toISOString();
-    for (const body of [{ reference: `R${tag}2`, cardLast4: '1234', amount: PRICE }, { reference: `S${tag}3`, transferKind: 'sheba', amount: SHIPPING }]) {
-      const sent = await site.post(`/api/storefront/v1/orders/${order1.number}/receipts`, { paidAt: nowIso, ...body }, key1);
-      if (sent.status !== 201) wrong.push(`the right receipt ${body.reference}: ${sent.status} ${JSON.stringify(sent.body)}`);
-    }
+    const rest = (BigInt(SHIPPING) - 10n).toString();
+    const parts = [{ reference: `R${tag}2`, cardLast4: '1234', amount: PRICE }, { reference: `S${tag}3`, transferKind: 'sheba', amount: '10' }, { reference: `R${tag}4`, cardLast4: '4321', amount: rest }];
+    const sentAtOnce = await Promise.all(parts.map(body => site.post(`/api/storefront/v1/orders/${order1.number}/receipts`, { paidAt: nowIso, ...body }, key1)));
+    if (sentAtOnce.some(r => r.status !== 201)) wrong.push(`three receipts at once: ${sentAtOnce.map(r => `${r.status} ${r.body.code ?? ''}`).join(' / ')}`);
+    const fourth = await site.post(`/api/storefront/v1/orders/${order1.number}/receipts`, { paidAt: nowIso, reference: `R${tag}5`, cardLast4: '1234', amount: '10' }, key1);
+    if (fourth.status !== 409 || fourth.body.code !== 'STOREFRONT_RECEIPTS_LIMIT') wrong.push(`a fourth receipt while three wait: ${fourth.status} ${fourth.body.code}`);
     const detail = (await erp.get(`/api/storefront/orders/${row1.id}`)).body.data;
     const pending: Body[] = (detail?.receipts ?? []).filter((r: Body) => r.status === 'pending');
-    if (pending.length !== 2) throw new Error(`not two pending receipts to confirm: ${wrong.join('; ')} ${JSON.stringify(detail?.receipts)}`);
+    if (pending.length !== 3) throw new Error(`not three pending receipts to confirm: ${wrong.join('; ')} ${JSON.stringify(detail?.receipts)}`);
     const receiptIds = pending.map(r => Number(r.id));
     const role = await createTestRole({ permissions: ['site_orders.view', 'site_orders.manage'] });
     const clerk = as(await loginTestUserWithSession(app, (await createTestUser({ role: role.code })).username));
@@ -247,8 +250,9 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
     const accepted = await orm.select().from(storefrontPaymentReceipts).where(inArray(storefrontPaymentReceipts.id, receiptIds)).orderBy(asc(storefrontPaymentReceipts.id));
     const posted = await orm.select().from(treasuryTransactions)
       .where(inArray(treasuryTransactions.id, accepted.map(r => r.treasuryTransactionId ?? 0))).orderBy(asc(treasuryTransactions.id));
-    const seen = posted.map(t => `${fin(t.amount).toString()} ${t.trackingNumber} ${t.documentId === row1.documentId}`);
-    if (accepted.some(r => r.status !== 'accepted') || seen.join(' | ') !== `${PRICE} R${tag}2 true | ${SHIPPING} S${tag}3 true`) {
+    const seen = posted.map(t => `${fin(t.amount).toString()} ${t.trackingNumber} ${t.documentId === row1.documentId}`).sort();
+    const expected = [`${PRICE} R${tag}2 true`, `10 S${tag}3 true`, `${rest} R${tag}4 true`].sort();
+    if (accepted.some(r => r.status !== 'accepted') || seen.join(' | ') !== expected.join(' | ')) {
       wrong.push(`the treasury receipts: ${JSON.stringify({ status: accepted.map(r => r.status), seen })}`);
     }
     const twice = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptIds, version: confirmed.body.data?.version });

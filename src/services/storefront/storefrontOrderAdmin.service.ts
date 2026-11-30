@@ -218,7 +218,7 @@ export async function confirmPayment(req: Request, id: number, input: { receiptI
     // reconciles line by line; together they settle the proforma's whole amount
     const posted: Array<{ receiptId: number; treasuryTransactionId: number }> = [];
     for (const [index, receipt] of receipts.entries()) {
-      const kind = receipt.transferKind === 'sheba' ? 'پایا یا ساتنای' : 'کارت‌به‌کارت';
+      const kind = receipt.transferKind === 'sheba' ? 'پایا/ساتنا (شبا)' : 'کارت‌به‌کارت';
       const part = receipts.length > 1 ? ` (${index + 1} از ${receipts.length})` : '';
       const row = await TreasuryTransactionService.createTreasuryTransaction({
         type: 'receipt', method: 'bank_transfer', amount: Number(rialText(receipt.amount)), currency: 'IRR', bankAccountId: settings.treasuryAccountId,

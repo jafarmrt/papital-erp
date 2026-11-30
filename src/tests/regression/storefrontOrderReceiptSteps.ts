@@ -1,7 +1,8 @@
 import type request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { notifications } from '../../db/schema.js';
+import { notifications, storefrontPaymentReceipts } from '../../db/schema.js';
+import { money } from '../../lib/money.js';
 
 type Body = Record<string, unknown>;
 type Client = { get: (url: string, orderKey?: string) => request.Test; post: (url: string, body: Body, orderKey?: string) => request.Test };
@@ -28,7 +29,7 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
  * card sends in a day, so the buyer pays in parts. A card receipt for the items leaves the shipping to pay, the card still
  * shown; a PAYA or SATNA one (no card digits) covers the rest, and then no more is taken. The screen confirms only every
  * waiting receipt together, by their sum; rejecting one while another waits keeps the order waiting for review, and
- * rejecting the last gives the buyer a fresh window. Before, a second receipt while one waited was refused (409), so a
+ * rejecting the last gives the buyer a fresh window; an order takes six receipts in all. Before, a second receipt while one waited was refused (409), so a
  * dear order could not be paid card to card in one day.
  */
 export async function splitReceiptSteps(ctx: SplitReceiptContext): Promise<void> {
@@ -106,4 +107,14 @@ export async function splitReceiptSteps(ctx: SplitReceiptContext): Promise<void>
   // the last waiting one rejected: the buyer gets a fresh window to pay
   const last = await erp.post(`/api/storefront/orders/${orderId}/reject-receipt`, { receiptId: shebaReceipt?.id, reason: 'واریز دیده نشد', version: detail?.version });
   if (last.status !== 200 || last.body.data.status !== 'awaiting_payment' || !last.body.data.payBefore) wrong.push(`rejecting the last waiting one: ${last.status} ${JSON.stringify(last.body.data?.status ?? last.body)}`);
+
+  // all the receipts an order takes, rejected ones too, stop at six (four rejected ones written straight to the table
+  // beside the two above, then taken away again)
+  const filler = [1, 2, 3, 4].map(n => ({
+    orderId, reference: `F${tag}${n}`, paidAt: nowIso, cardLast4: '1234', amount: money(10), status: 'rejected', rejectReason: 'آزمون', reviewedBy: 'test', reviewedAt: nowIso,
+  }));
+  await orm.insert(storefrontPaymentReceipts).values(filler);
+  const capped = await send({ reference: `R${tag}7`, cardLast4: '1234', amount: price });
+  if (capped.status !== 409 || capped.body.code !== 'STOREFRONT_RECEIPTS_LIMIT') wrong.push(`a seventh receipt: ${capped.status} ${capped.body.code}`);
+  await orm.delete(storefrontPaymentReceipts).where(and(eq(storefrontPaymentReceipts.orderId, orderId), like(storefrontPaymentReceipts.reference, `F${tag}%`)));
 }

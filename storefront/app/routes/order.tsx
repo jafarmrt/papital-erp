@@ -103,7 +103,8 @@ export async function action({ request, params }: Route.ActionArgs): Promise<Act
   const transferKind = form.get('transferKind') === 'sheba' ? 'sheba' as const : 'card' as const;
   const body = {
     reference: String(form.get('reference') ?? '').slice(0, 80),
-    transferKind,
+    // a card receipt goes as before, so a site updated before its ERP still sends one
+    ...(transferKind === 'sheba' ? { transferKind } : {}),
     cardLast4: transferKind === 'card' ? String(form.get('cardLast4') ?? '').slice(0, 20) : '',
     amount: /^\d{1,15}$/.test(toman) ? `${toman}0` : toman.slice(0, 30),
     paidAt,
@@ -122,7 +123,10 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   const bad = (f: string) => answer?.field === f;
   const shippingAmount = order.shipping.kind === 'cost' ? order.shipping.amount : '';
   // launch pack part 6: part of the amount already has a receipt waiting; the form asks for what is left
-  const partly = order.pendingAmount !== '0' && order.remainingAmount !== '0';
+  const partly = Boolean(order.pendingAmount) && order.pendingAmount !== '0' && Boolean(order.remainingAmount) && order.remainingAmount !== '0';
+  // v12 phase 10: the Sheba choice only when the shop gave a Sheba number, and the only one when it gave no card
+  const sheba = Boolean(order.payment?.iban);
+  const cardless = sheba && !order.payment?.cardNumber;
   // v12 phase 10: «خرید», once for the order in this browser, when the checkout has just placed it
   const sale = placed && loaderData.purchaseId ? purchaseEvent(order, loaderData.purchaseId) : null;
   useSaleEvent(sale, sale ? `order:${order.number}` : '', true);
@@ -161,13 +165,14 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
 
       {order.payment ? (
         <section className="mt-8 space-y-4 rounded-surface border border-brand/40 bg-card p-5" aria-labelledby="pay">
-          <h2 id="pay" className="text-lg font-extrabold">پرداخت کارت‌به‌کارت یا با شبا</h2>
+          <h2 id="pay" className="text-lg font-extrabold">{cardless ? 'پرداخت با شبا' : sheba ? 'پرداخت کارت‌به‌کارت یا با شبا' : 'پرداخت کارت‌به‌کارت'}</h2>
           <p className="text-lg">مبلغ: <span className="font-extrabold">{formatPrice(order.payableAmount)}</span></p>
           {partly ? (
             <p data-remaining className="font-bold">رسیدهای فرستاده: {formatPrice(order.pendingAmount)}؛ مانده: <span className="text-brand">{formatPrice(order.remainingAmount)}</span></p>
           ) : null}
           <p className="text-sm leading-7 text-muted-foreground">
-            اگر سقف روزانهٔ کارتتان کمتر از مبلغ است، با چند کارت یا با پایا و ساتنا به شمارهٔ شبا بپردازید. تا سه واریز برای یک سفارش پذیرفته است؛ برای هر واریز رسیدش را جدا بفرستید.
+            {sheba && !cardless ? 'اگر سقف روزانهٔ کارتتان کمتر از مبلغ است، با چند کارت یا با پایا و ساتنا به شمارهٔ شبا بپردازید.' : 'اگر سقف روزانه‌تان کمتر از مبلغ است، در چند واریز بپردازید.'}
+            {' '}تا سه واریز برای یک سفارش پذیرفته است؛ برای هر واریز رسیدش را جدا بفرستید.
           </p>
           {order.payBefore ? <p className="text-sm leading-7 text-muted-foreground">کالاها تا {faDateTime(order.payBefore)} برای شما کنار گذاشته شده‌اند؛ تا آن زمان پرداخت کنید و رسید را بفرستید.</p> : null}
           <dl className="space-y-3">
@@ -184,22 +189,26 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
           {/* a new form for each receipt sent, so the next one starts empty */}
           <Form key={order.receipts.length} method="post" encType="multipart/form-data" className="mt-4 space-y-5" replace preventScrollReset>
             <FormError message={answer?.error} />
-            <fieldset className="space-y-2">
-              <legend className="text-base font-bold">روش واریز</legend>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-border bg-card p-3 has-[:checked]:border-brand">
-                  <input type="radio" name="transferKind" value="card" defaultChecked className="size-5" />
-                  <span className="font-bold">کارت‌به‌کارت</span>
-                </label>
-                <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-border bg-card p-3 has-[:checked]:border-brand">
-                  <input type="radio" name="transferKind" value="sheba" className="size-5" />
-                  <span className="font-bold">پایا یا ساتنا</span>
-                </label>
-              </div>
-            </fieldset>
+            {cardless ? <input type="hidden" name="transferKind" value="sheba" /> : sheba ? (
+              <fieldset className="space-y-2">
+                <legend className="text-base font-bold">روش واریز</legend>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-border bg-card p-3 has-[:checked]:border-brand">
+                    <input type="radio" name="transferKind" value="card" defaultChecked className="size-5" />
+                    <span className="font-bold">کارت‌به‌کارت</span>
+                  </label>
+                  <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-border bg-card p-3 has-[:checked]:border-brand">
+                    <input type="radio" name="transferKind" value="sheba" className="size-5" />
+                    <span className="font-bold">پایا یا ساتنا</span>
+                  </label>
+                </div>
+              </fieldset>
+            ) : null}
             <Field label="شمارهٔ پیگیری یا ارجاع" name="reference" autoComplete="off" dir="ltr" maxLength={40} invalid={bad('reference')} hint="همان شماره‌ای که بانک پس از واریز نشان داد" />
-            <Field label="چهار رقم آخر کارت شما" name="cardLast4" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={8} required={false} invalid={bad('cardLast4')} hint="فقط برای کارت‌به‌کارت؛ برای پایا و ساتنا خالی بماند" />
-            <Field label="مبلغ این واریز (تومان)" name="amount" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={order.remainingToman} invalid={bad('amount')} />
+            {cardless ? null : (
+              <Field label="چهار رقم آخر کارت شما" name="cardLast4" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={8} required={!sheba} invalid={bad('cardLast4')} hint={sheba ? 'فقط برای کارت‌به‌کارت؛ برای پایا و ساتنا خالی بماند' : undefined} />
+            )}
+            <Field label="مبلغ این واریز (تومان)" name="amount" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={order.remainingToman ?? order.payableToman} invalid={bad('amount')} />
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <label htmlFor="field-day" className="block text-base font-bold">روز واریز</label>

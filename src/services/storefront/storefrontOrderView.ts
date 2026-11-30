@@ -116,7 +116,9 @@ function pendingSum(order: OrderRecord, receipts: readonly ReceiptRecord[]) {
   const waiting = receipts.filter(r => r.status === 'pending');
   const sum = waiting.reduce((total, r) => total + BigInt(rialText(r.amount) || '0'), 0n);
   const left = BigInt(rialText(order.payableAmount) || '0') - sum;
-  const remaining = (left > 0n ? left : 0n).toString();
+  // only an order still to be paid by receipts has anything left to send (a paid, cancelled or on-account one has none)
+  const payable = order.status === 'awaiting_payment' || order.status === 'payment_submitted';
+  const remaining = (payable && left > 0n ? left : 0n).toString();
   return { waiting: waiting.length, covered: left === 0n, sums: { pendingAmount: sum.toString(), remainingAmount: remaining, remainingToman: tomanText(remaining) } };
 }
 
