@@ -323,6 +323,13 @@
       "when": 1799654400000,
       "tag": "0045_storefront_receipts_split",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1799740800000,
+      "tag": "0046_storefront_sales",
+      "breakpoints": true
     }
   ]
 }
