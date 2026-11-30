@@ -6,7 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
+import ts from 'typescript';
 import { PWA_THEME } from '../app/lib/brand';
+import { cartCountLabel } from '../app/lib/format';
 import { contrast } from './contrast';
 
 const css = await readFile(path.join(import.meta.dirname, '../app/app.css'), 'utf8');
@@ -159,7 +161,16 @@ const drawn = async ([address, cookie]: [string, string]) => {
   return html.slice(0, html.indexOf('window.__reactRouterContext'));
 };
 /** a pill or a large radius, black, white or a grey family, text under 14px, or a whole button filled mid blue on hover */
-const OFF_BRAND = /\brounded-(?:full|xl|2xl|3xl|\[)|\b(?:bg|text|from|via|to|border|ring|outline|fill|stroke|divide)-(?:black|white|\[#|(?:neutral|gray|slate|zinc|stone)-\d+)|\btext-(?:xs\b|\[(?:\d|1[0-3])px\])|\bhover:bg-brand(?![-\w])/;
+const OFF_BRAND = new RegExp([
+  // a pill, a circle or a radius above the surface's, on any side or corner
+  String.raw`\brounded(?:-[trblse]{1,2})?-(?:full|lg|[2-9]?xl|\[)`,
+  // black, white, an arbitrary colour or a grey family, in any colour utility (a shadow included)
+  String.raw`\b(?:bg|text|from|via|to|border(?:-[trblxyse])?|ring|outline|fill|stroke|divide|shadow)-(?:black|white|\[(?:#|rgb|hsl)|(?:neutral|gray|slate|zinc|stone)-\d+)`,
+  // text under 14px, named or written in px or rem
+  String.raw`\btext-(?:xs\b|\[(?:0?\.\d+r?em|(?:\d|1[0-3])(?:\.\d+)?px)\])`,
+  // a whole control filled mid blue when pointed at, pressed or focused
+  String.raw`\b(?:hover|focus|focus-visible|focus-within|active|group-hover|peer-hover|aria-[\w-]+|data-\[[^\]]*\]):bg-brand(?![-\w])`,
+].join('|'));
 const SIZE = /(?:^|\s)text-(xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?=\s|$)/;
 
 describe('the pages as drawn', () => {
@@ -230,13 +241,62 @@ describe('the pages as drawn', () => {
 describe('the site\'s own sources', () => {
   it('name no pill, black, white, grey, 12px text or mid-blue hover fill in any component, including those a page draws only now and then', async () => {
     // the notice popup, a page's «افراد» part, the floating chat button and an address's «پیش‌فرض» tag are drawn only with
-    // the ERP's settings or a customer's data, so their classes are read from the sources (comments taken out)
+    // the ERP's settings or a customer's data, so their classes are read from the sources: every string and JSX text the
+    // TypeScript parser finds (so a comment, or a `/*` or `//` inside a string, neither hides nor adds anything)
     const app = path.join(import.meta.dirname, '../app');
     const files = (await readdir(app, { recursive: true })).filter(name => /\.tsx?$/.test(name));
     expect(files.length).toBeGreaterThan(40);
     for (const name of files) {
-      const code = (await readFile(path.join(app, name), 'utf8')).replace(/\/\*[^]*?\*\/|(?<![:'"`])\/\/.*$/gm, '');
+      const code = classTexts(name, await readFile(path.join(app, name), 'utf8'));
       expect(code, name).not.toMatch(OFF_BRAND);
     }
+  });
+});
+
+/** every string, template part and JSX text of a source file, as the TypeScript parser reads it */
+function classTexts(name: string, source: string): string {
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, false, name.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const texts: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node)
+      || ts.isTemplateTail(node) || ts.isJsxText(node)) texts.push(node.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return texts.join('\n');
+}
+
+describe('the rule itself', () => {
+  it('catches what the brand book rules out, and lets the brand book\'s own shapes and labels through', () => {
+    for (const bad of ['rounded-full', 'rounded-lg', 'rounded-t-full', 'rounded-s-xl', 'rounded-[12px]', 'bg-white', 'border-t-white', 'shadow-black/20',
+      'bg-[#000]', 'bg-[rgb(0,0,0)]', 'text-slate-500', 'text-xs', 'text-[12px]', 'text-[12.5px]', 'text-[0.75rem]', 'hover:bg-brand', 'focus-visible:bg-brand',
+      'active:bg-brand/90']) expect(bad, bad).toMatch(OFF_BRAND);
+    for (const good of ['rounded-control', 'rounded-surface', 'bg-card', 'bg-brand', 'bg-brand-soft', 'hover:bg-brand-soft', 'text-sm', 'text-[15px]',
+      'text-brand', 'shadow-lg', 'focus-visible:outline-background']) expect(good, good).not.toMatch(OFF_BRAND);
+    // a comment, or a comment-like run in a string, neither hides a class nor adds one
+    expect(classTexts('a.tsx', "const a = 'image/*'; const b = <p className=\"rounded-full\">x</p>; // */")).toMatch(OFF_BRAND);
+    expect(classTexts('a.ts', "const r = /^W\\//; const c = 'bg-white';")).toMatch(OFF_BRAND);
+    expect(classTexts('a.tsx', "/* rounded-full */ const c = 'bg-card'; // text-xs")).not.toMatch(OFF_BRAND);
+  });
+});
+
+describe('the cart\'s count and the bottom bar', () => {
+  it('shows the count up to ۹۹ and «۹۹+» above, so its label never covers the icon', () => {
+    expect(cartCountLabel(1)).toBe('۱');
+    expect(cartCountLabel(99)).toBe('۹۹');
+    expect(cartCountLabel(100)).toBe('۹۹+');
+    expect(cartCountLabel(1980)).toBe('۹۹+');
+  });
+
+  it('sets the bottom bar\'s labels at 14px on two lines when they need them, in a bar the page leaves room for', async () => {
+    const page = await drawn(['/', '']);
+    const bar = /<nav [^>]*data-bottom-nav[^>]*>([^]*?)<\/nav>/.exec(page)?.[1] ?? '';
+    expect(bar.match(/<a [^>]*class="flex min-h-16 [^"]*\btext-sm\b/g)?.length).toBeGreaterThan(2);
+    expect(bar).toMatch(/<span class="line-clamp-2 [^"]*\bleading-4\b[^"]*">/);
+    expect(bar).not.toMatch(/\btruncate\b/);
+    expect(page).toContain('<div aria-hidden="true" class="h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden"></div>');
+    // the floating chat button sits above that bar, with a two-band focus ring, as the slider's controls have
+    const source = await readFile(path.join(import.meta.dirname, '../app/components/FloatingWhatsApp.tsx'), 'utf8');
+    expect(source).toMatch(/bottom-\[calc\(4\.75rem\+env\(safe-area-inset-bottom\)\)\][^"]*\brounded-control\b[^"]*focus-visible:outline-background focus-visible:shadow-\[0_0_0_2px_var\(--primary\)\]/);
   });
 });

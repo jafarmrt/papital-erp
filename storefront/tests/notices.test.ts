@@ -63,6 +63,8 @@ describe('the notice bar', () => {
     expect(page.indexOf('data-notice-bar')).toBeLessThan(page.indexOf('<header'));
     expect(bar).toContain('ارسال رایگان &lt;b&gt;تا یلدا&lt;/b&gt;');
     expect(bar).toContain('bg-primary');
+    // on the navy bar a link's focus ring is the page colour, not the mid blue (2:1 on navy)
+    expect(page).toMatch(/<aside aria-label="اعلان" data-notice-bar="true" data-tone="deep" class="bg-primary /);
     expect(bar).toMatch(/href="https:\/\/blog\.example\/yalda\?a=%2F" rel="noopener noreferrer"[^>]*>بیشتر بخوانید/);
     // the close button comes with the page's script, not in the page a browser without JavaScript reads
     expect(bar).not.toContain('بستن اعلان');

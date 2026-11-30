@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router';
 import { House, LayoutGrid, Search, ShoppingBag, UserRound, type LucideIcon } from 'lucide-react';
-import { faNumber } from '../lib/format';
+import { cartCountLabel, faNumber } from '../lib/format';
 import { MENU_ICON_COMPONENTS, type SiteMenuItem } from '../lib/menus';
 
 /**
@@ -49,13 +49,14 @@ export function BottomNav({ ordering, cartCount, signedIn, menu = null }: { orde
               to={to}
               aria-current={active ? 'page' : undefined}
               aria-label={badge ? `${label}، ${faNumber(badge)} کالا` : undefined}
-              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-sm font-medium ${active ? 'text-brand' : ''}`}
+              className={`flex min-h-16 flex-col items-center justify-center gap-0.5 text-sm font-medium ${active ? 'text-brand' : ''}`}
             >
               <span className="relative">
                 <Icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
-                {badge ? <span aria-hidden className="absolute -top-1.5 -end-2 flex h-5 min-w-5 items-center justify-center rounded-control bg-brand px-1 text-sm leading-5 font-bold text-brand-foreground">{faNumber(badge)}</span> : null}
+                {badge ? <span aria-hidden className="absolute -top-1.5 -end-2 flex h-5 min-w-5 items-center justify-center rounded-control bg-brand px-1 text-sm leading-5 font-bold text-brand-foreground">{cartCountLabel(badge)}</span> : null}
               </span>
-              <span className="max-w-full truncate px-0.5">{label}</span>
+              {/* 14px, and a label as long as the ERP allows (12 letters) takes two lines instead of being cut */}
+              <span className="line-clamp-2 max-w-full px-0.5 text-center leading-4 break-words">{label}</span>
             </Link>
           </li>
         ))}
@@ -65,4 +66,4 @@ export function BottomNav({ ordering, cartCount, signedIn, menu = null }: { orde
 }
 
 /** room under the page for the bar, so the footer's last line is never behind it */
-export const BottomNavSpace = () => <div aria-hidden className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden" />;
+export const BottomNavSpace = () => <div aria-hidden className="h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden" />;
