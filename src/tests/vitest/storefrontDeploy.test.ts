@@ -138,6 +138,14 @@ describe('storefront_deploy_service_v11_8_6', () => {
   });
 });
 
+describe('storefront_deploy_brand_font_kept_out_v12_redesign', () => {
+  it('copies no Doran font file from the checkout into a release build (its licence is the shop\'s; RUNBOOK_FA.md §9)', () => {
+    const script = fs.readFileSync(path.join(DIR, 'storefront.sh'), 'utf8');
+    const copy = script.split('\n').find(line => line.includes('tar --exclude=./node_modules')) ?? '';
+    for (const kind of ['woff2', 'woff', 'ttf', 'otf']) expect(copy).toContain(`--exclude='*[Dd][Oo][Rr][Aa][Nn]*.${kind}'`);
+  });
+});
+
 describe('storefront_deploy_env_template_v11_8_6', () => {
   const env = fs.readFileSync(path.join(DIR, 'storefront.env.example'), 'utf8');
   const value = (key: string) => new RegExp(`^${key}=(.*)$`, 'm').exec(env)?.[1];
