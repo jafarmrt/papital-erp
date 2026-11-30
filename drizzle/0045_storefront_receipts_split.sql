@@ -9,7 +9,7 @@
 -- digits) or 'sheba' (a PAYA or SATNA transfer to the shop's Sheba number, with no card; card_last4 is then ''). Every
 -- receipt made before this is a card one, so the column's default fills them, and the card digits check (0014) now holds
 -- for a card receipt only. Runs inside the Drizzle migrator transaction.
-DROP INDEX IF EXISTS uq_storefront_payment_receipts_pending;
+DO $$ BEGIN EXECUTE format('DROP INDEX IF EXISTS %I.uq_storefront_payment_receipts_pending', current_schema()); END $$;
 --> statement-breakpoint
 ALTER TABLE storefront_payment_receipts ADD COLUMN IF NOT EXISTS transfer_kind text NOT NULL DEFAULT 'card';
 --> statement-breakpoint
