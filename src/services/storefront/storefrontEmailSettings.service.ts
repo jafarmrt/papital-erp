@@ -83,7 +83,7 @@ export async function emailOn(executor: DbExecutor): Promise<boolean> {
 
 /**
  * v12 phase 10 (launch pack, TD-1395): the database time from which the email codes count, written by a save that changes
- * the settings and by a test mail that went out: a mail server the manager has just mended starts with a clean slate.
+ * the way to the mail server (on or off, server, port, encryption, user name, password) and by a test mail that went out: a mail server the manager has just mended starts with a clean slate.
  */
 const EMAIL_FRESH_SINCE_KEY = 'sf_email_fresh_since';
 async function markEmailFresh(executor: DbExecutor): Promise<void> {
@@ -215,7 +215,8 @@ export async function saveEmailSettings(req: Request, input: StorefrontEmailSett
     await writeValue(tx, KEYS.fromName, checked.fromName);
     if (passwordChanged) await writeValue(tx, KEYS.password, sealedAfter);
     await writeValue(tx, KEYS.version, String(current + 1));
-    await markEmailFresh(tx);
+    // the count starts again only when the way to the mail server changed (not for the sender's name or address)
+    if (['enabled', 'host', 'port', 'security', 'username', 'password'].some(key => key in changes)) await markEmailFresh(tx);
     await logActivity({
       req, tx, action: 'SETTING_CHANGE', entity: 'فروشگاه سایت', entityId: 'email',
       description: 'تنظیمات ایمیل سایت ذخیره شد', details: { changes },

@@ -73,7 +73,8 @@ export async function failingEmailCodeSteps(ctx: FailingEmailContext): Promise<v
   try {
     refused = await ctx.site().post('/api/storefront/v1/auth/email-code/request', { email: realKey });
   } finally {
-    process.env[EMAIL_TEST_SMTP_ENV] = savedEnv;
+    if (savedEnv === undefined) delete process.env[EMAIL_TEST_SMTP_ENV];
+    else process.env[EMAIL_TEST_SMTP_ENV] = savedEnv;
   }
   const [realRow] = await orm.select({ sent: storefrontEmailCodes.sent, closedEarly: sql<boolean>`${storefrontEmailCodes.expiresAt} < ${storefrontEmailCodes.createdAt} + make_interval(secs => ${EMAIL_CODE_TTL_SECONDS})` })
     .from(storefrontEmailCodes).where(eq(storefrontEmailCodes.emailKey, realKey)).orderBy(desc(storefrontEmailCodes.id)).limit(1);
