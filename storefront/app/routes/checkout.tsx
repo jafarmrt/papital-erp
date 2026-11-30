@@ -57,6 +57,9 @@ const FIELD_MAX: Record<typeof FIELDS[number], number> = {
 /** v12 phase 8c: the form's three boxes */
 interface Checks { sameRecipient: boolean; gift: boolean; saveAddress: boolean }
 
+/** v12 phase 11b: the quote's sale total, whole rials ('0' when none or not one the site trusts) */
+const saleOf = (quote: { saleAmount?: unknown }): string => (typeof quote.saleAmount === 'string' && /^\d{1,20}$/.test(quote.saleAmount) ? quote.saleAmount : '0');
+
 interface ActionAnswer {
   fields: Fields;
   checks: Checks;
@@ -65,6 +68,8 @@ interface ActionAnswer {
   paymentMethod: string;
   options: ShippingOption[] | null;
   itemsAmount: string;
+  /** v12 phase 11b: what the sales took off the items ('0' when none) */
+  saleAmount: string;
   /** v12 phase 8a review: the quoted lines with this buyer's amounts, for the summary */
   lines: QuotedLine[];
   discountCode: string;
@@ -163,7 +168,7 @@ export async function action({ request }: Route.ActionArgs) {
   const paymentMethod = String(form.get('paymentMethod') ?? 'card') === 'on_account' ? 'on_account' : 'card';
   const discountCode = String(form.get('discountCode') ?? '').trim().slice(0, 40);
   const answer = (rest: Partial<ActionAnswer>): ActionAnswer => ({
-    fields, checks, requestKey, shippingMethod, paymentMethod, options: null, itemsAmount: '', lines: [], discountCode, discount: null, filled, ...rest,
+    fields, checks, requestKey, shippingMethod, paymentMethod, options: null, itemsAmount: '', saleAmount: '0', lines: [], discountCode, discount: null, filled, ...rest,
   });
 
   const quoteOf = (code: string) => accountCall<ShippingQuoteAnswer>(request, 'POST', '/shipping/quote', { province: fields.province, lines, ...(code ? { discountCode: code } : {}) });
@@ -171,10 +176,10 @@ export async function action({ request }: Route.ActionArgs) {
   if (!quote.data && discountCode && quote.field === 'discountCode') {
     const refused = quote.error;
     quote = await quoteOf('');
-    if (quote.data) return answer({ options: quote.data.options, itemsAmount: quote.data.itemsAmount, lines: quote.data.lines ?? [], error: refused, field: 'discountCode' });
+    if (quote.data) return answer({ options: quote.data.options, itemsAmount: quote.data.itemsAmount, saleAmount: saleOf(quote.data), lines: quote.data.lines ?? [], error: refused, field: 'discountCode' });
   }
   if (!quote.data) return answer({ error: quote.error, field: quote.field === 'province' || quote.field === 'lines' ? quote.field : '' });
-  const quoted = { options: quote.data.options, itemsAmount: quote.data.itemsAmount, lines: quote.data.lines ?? [], discount: quote.data.discount };
+  const quoted = { options: quote.data.options, itemsAmount: quote.data.itemsAmount, saleAmount: saleOf(quote.data), lines: quote.data.lines ?? [], discount: quote.data.discount };
   if (intent !== 'place' && intent !== 'send-code') return answer(quoted);
   // v12 phase 8a review: «ثبت سفارش» places the order at the amount the buyer saw. The form carries the payable its
   // summary showed; when the fresh quote makes another (the province, the code or the cart changed since), the order is
@@ -279,7 +284,10 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
   const [picked, setPicked] = useState('');
   const method = options?.find(o => o.code === picked) ?? options?.find(o => o.code === chosen) ?? null;
   const payable = method && answer?.itemsAmount ? payableWith(answer.itemsAmount, discount?.amount ?? '0', method) : '';
-  const lineAmounts = new Map((answer?.lines ?? []).map(l => [l.slug, l.amount]));
+  const lineAmounts = new Map((answer?.lines ?? []).map(l => [l.slug, l]));
+  // v12 phase 11b: the items before the sales, and what the sales took off, beside the code
+  const saleAmount = answer?.saleAmount && answer.saleAmount !== '0' && answer.itemsAmount ? answer.saleAmount : '';
+  const beforeSale = saleAmount ? (BigInt(answer?.itemsAmount ?? '0') + BigInt(saleAmount)).toString() : answer?.itemsAmount ?? '';
   // v12 phase 10: «آغاز تسویه», once each time the page opens (not again after its own forms); no prices, since a group's
   // buyer pays the group's and this page does not read them
   const [visit] = useState(randomKey);
@@ -373,7 +381,8 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
         <TextAreaField label="توضیح (اختیاری)" name="note" autoComplete="off" maxLength={BUYER_NOTE_MAX} defaultValue={value('note')} required={false} invalid={bad('note')} />
 
         <Field label="کد تخفیف (اختیاری)" name="discountCode" autoComplete="off" dir="ltr" maxLength={40} required={false}
-          defaultValue={answer?.discountCode ?? ''} invalid={bad('discountCode')} hint={discount ? `«${discount.title || discount.code}» روی این سبد نشست.` : 'اگر کدی دارید بنویسید؛ با «هزینهٔ ارسال» سنجیده می‌شود.'} />
+          defaultValue={answer?.discountCode ?? ''} invalid={bad('discountCode')} hint={discount ? `«${discount.title || discount.code}» روی این سبد نشست.${saleAmount ? ' کد روی کالاهای حراجی کار نمی‌کند.' : ''}`
+            : saleAmount ? 'اگر کدی دارید بنویسید؛ کد روی کالاهای حراجی کار نمی‌کند.' : 'اگر کدی دارید بنویسید؛ با «هزینهٔ ارسال» سنجیده می‌شود.'} />
 
         {options ? (
           <fieldset className="space-y-3" aria-invalid={bad('shippingMethod') || undefined} onChange={e => { if (e.target instanceof HTMLInputElement) setPicked(e.target.value); }}>
@@ -425,12 +434,19 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
               {items.map(i => (
                 <li key={i.slug} className="flex justify-between gap-3" data-summary-line>
                   <span>{`${i.name || i.slug} × ${faNumber(i.quantity)}`}</span>
-                  <span className="shrink-0">{lineAmounts.has(i.slug) ? formatPrice(lineAmounts.get(i.slug) ?? '') : `${faNumber(i.quantity)} عدد`}</span>
+                  <span className="shrink-0">
+                    {lineAmounts.get(i.slug)?.saleEndsOn && lineAmounts.get(i.slug)?.listAmount !== lineAmounts.get(i.slug)?.amount
+                      ? <><span className="sr-only">پیش از حراج: </span><del className="me-2 text-muted-foreground">{formatPrice(lineAmounts.get(i.slug)?.listAmount ?? '')}</del></> : null}
+                    {lineAmounts.has(i.slug) ? formatPrice(lineAmounts.get(i.slug)?.amount ?? '') : `${faNumber(i.quantity)} عدد`}
+                  </span>
                 </li>
               ))}
             </ul>
             <div className="space-y-2 border-t border-border pt-3 text-base">
-              <p className="flex justify-between gap-3"><span>جمع کالاها</span><span className="font-bold">{formatPrice(answer?.itemsAmount ?? '')}</span></p>
+              <p className="flex justify-between gap-3"><span>جمع کالاها</span><span className="font-bold">{formatPrice(beforeSale)}</span></p>
+              {saleAmount ? (
+                <p className="flex justify-between gap-3 text-brand" data-sale-amount><span>تخفیف حراج</span><span className="font-bold">− {formatPrice(saleAmount)}</span></p>
+              ) : null}
               {discount ? (
                 <p className="flex justify-between gap-3 text-brand"><span>تخفیف <span dir="ltr">{discount.code}</span></span><span className="font-bold">− {formatPrice(discount.amount)}</span></p>
               ) : null}

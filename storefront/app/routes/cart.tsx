@@ -8,7 +8,8 @@ import { CART_FULL, cartCookie, cartOf, changeCart, formQuantity, type CartChang
 import { lineLimit } from '../lib/lineLimit';
 import { siteEnv } from '../lib/site.server';
 import { productPath } from '../lib/brand';
-import { faNumber, formatPrice } from '../lib/format';
+import { faDay, faNumber, formatPrice } from '../lib/format';
+import { saleEndOf, wasPriceOf } from '../lib/compareAt';
 import { pageMeta } from '../lib/meta';
 import { fixedText } from '../lib/fixedText.server';
 import { fixedHead, fixedTitle } from '../lib/fixedText';
@@ -40,6 +41,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   const rows = lines.map((line, i) => {
     const item = items[i];
     const unit = item ? groupPrice.get(line.slug) ?? item.retailPrice : '';
+    // v12 phase 11b: a retail line on sale strikes its base price (a group's own sale shows with its prices, phase 11d)
+    const saleEnd = item && !groupPrice.has(line.slug) ? saleEndOf(item) : null;
+    const listUnit = saleEnd && item ? wasPriceOf(item)?.compareAtPrice ?? '' : '';
     return {
       slug: line.slug,
       quantity: line.quantity,
@@ -49,6 +53,8 @@ export async function loader({ request }: Route.LoaderArgs) {
       stock: item?.stock ?? null,
       unit,
       amount: unit && /^\d+$/.test(unit) ? (BigInt(unit) * BigInt(line.quantity)).toString() : '',
+      listUnit,
+      saleEnd: saleEnd ?? '',
       gone: !item,
       wholesale: groupPrice.has(line.slug),
       // v12 phase 10 review: a group's cap only for a product the group prices, as on the product page
@@ -56,10 +62,12 @@ export async function loader({ request }: Route.LoaderArgs) {
     };
   });
   const total = rows.reduce((sum, r) => (r.amount ? sum + BigInt(r.amount) : sum), 0n).toString();
+  // v12 phase 11b: what the sales take off the shown lines (a guide, as every price here; the ERP prices the order)
+  const saleOff = rows.reduce((sum, r) => (r.amount && r.listUnit ? sum + (BigInt(r.listUnit) - BigInt(r.unit)) * BigInt(r.quantity) : sum), 0n).toString();
   // v12 phase 10: the product the cart's last answer put in, told once to the statistics service (`saleEvents.server.ts`)
   const added = addedOf(request);
   const sale = addSale(added, rows);
-  const page = { rows, total, group, sale, siteUrl: siteEnv().siteUrl, text: await fixedText('fixed-cart') };
+  const page = { rows, total, saleOff, group, sale, siteUrl: siteEnv().siteUrl, text: await fixedText('fixed-cart') };
   return added ? data(page, { headers: { 'Set-Cookie': clearAddedCookie() } }) : page;
 }
 
@@ -96,7 +104,7 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export default function CartPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { rows, total, group, sale } = loaderData;
+  const { rows, total, saleOff, group, sale } = loaderData;
   useSaleEvent(sale?.event ?? null, sale?.key ?? '');
   const busy = useNavigation().state === 'submitting';
   const blocked = rows.some(r => r.gone || r.stock?.status === 'out' || r.quantity > r.limit);
@@ -128,7 +136,10 @@ export default function CartPage({ loaderData, actionData }: Route.ComponentProp
                   ) : (
                     <>
                       <Link to={productPath(row.slug)} className="line-clamp-2 font-bold leading-7 hover:underline">{row.name}</Link>
-                      <p className="text-sm text-muted-foreground">{formatPrice(row.unit)}{row.wholesale ? ' (قیمت گروه شما)' : ''}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {formatPrice(row.unit)}{row.wholesale ? ' (قیمت گروه شما)' : ''}
+                        {row.listUnit ? <> <span className="sr-only">قیمت پیش از حراج: </span><del>{formatPrice(row.listUnit)}</del>{` (حراج تا ${faDay(row.saleEnd)})`}</> : null}
+                      </p>
                       {row.stock?.status === 'out' ? <p className="text-sm font-bold text-destructive">فعلاً ناموجود؛ آن را از سبد بردارید.</p>
                         : row.quantity > row.limit ? (
                           <p className="text-sm font-bold text-destructive">
@@ -165,8 +176,14 @@ export default function CartPage({ loaderData, actionData }: Route.ComponentProp
               </li>
             ))}
           </ul>
-          <div className="mt-6 flex items-center justify-between text-lg">
-            <span>جمع کالاها</span>
+          {saleOff !== '0' ? (
+            <div className="mt-6 space-y-1">
+              <p className="flex justify-between gap-3"><span>جمع کالاها</span><span>{formatPrice((BigInt(total) + BigInt(saleOff)).toString())}</span></p>
+              <p className="flex justify-between gap-3 text-brand"><span>تخفیف حراج</span><span className="font-bold">− {formatPrice(saleOff)}</span></p>
+            </div>
+          ) : null}
+          <div className={`${saleOff !== '0' ? 'mt-2' : 'mt-6'} flex items-center justify-between text-lg`}>
+            <span>{saleOff !== '0' ? 'جمع پس از حراج' : 'جمع کالاها'}</span>
             <span className="text-xl font-extrabold">{formatPrice(total)}</span>
           </div>
           <p className="mt-2 text-sm leading-7 text-muted-foreground">هزینهٔ ارسال در مرحلهٔ بعد، با استان شما، حساب می‌شود. تا ثبت سفارش چیزی برای شما کنار گذاشته نمی‌شود.</p>

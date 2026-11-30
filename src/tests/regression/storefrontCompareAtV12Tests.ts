@@ -124,7 +124,7 @@ export async function runStorefrontCompareAtV12Tests(shouldRun: (id: string, ...
     const cart = await priceCart(orm, settings, [{ slug: slugs[0], quantity: 2 }]);
     if (cart.itemsAmount !== '17800000' || cart.lines[0]?.unitPrice !== '8900000') wrong.push(`a cart's amount: ${cart.itemsAmount} ${cart.lines[0]?.unitPrice}`);
     const groupCart = await priceCart(orm, settings, [{ slug: slugs[0], quantity: 2 }], {
-      priceList: groupList, catalogScope: 'all', collections: [], minLineQuantity: 0, minOrderAmount: money('0'),
+      id: 0, priceList: groupList, catalogScope: 'all', collections: [], minLineQuantity: 0, minOrderAmount: money('0'),
     });
     if (groupCart.itemsAmount !== '10000000' || groupCart.lines[0]?.unitPrice !== '5000000') wrong.push(`a group's cart amount: ${groupCart.itemsAmount} ${groupCart.lines[0]?.unitPrice}`);
 

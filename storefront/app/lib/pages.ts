@@ -7,7 +7,7 @@ import {
   type PageIcon, type RichDoc, type RichMark, type RichNode, type SectionBackground, type TextAlign, type TextColor,
 } from '@erp/storefront/storefrontPageParts';
 import { siteForm } from './forms';
-import { wasPriceOf } from './compareAt';
+import { saleEndOf, wasPriceOf } from './compareAt';
 
 /**
  * v12 phase 10c (start plan V12_SITE_NEXT_START_PLAN.md §7.2): the pages of the ERP's «صفحه‌های سایت» as the site may
@@ -64,6 +64,8 @@ export function siteProductCard(value: unknown): StorefrontProductCard | null {
     // v12 phase 10h: the price before and its «٪» only as the site would draw them (`wasPriceOf`), else neither
     ...(wasPriceOf({ retailPrice: str(value.retailPrice, 40), compareAtPrice: value.compareAtPrice, discountPercent: value.discountPercent })
       ?? { compareAtPrice: null, discountPercent: null }),
+    // v12 phase 11b: the sale's last day only beside a price the site strikes
+    saleEndsOn: saleEndOf({ retailPrice: str(value.retailPrice, 40), compareAtPrice: value.compareAtPrice, discountPercent: value.discountPercent, saleEndsOn: value.saleEndsOn }),
     stock: { status: stock.status as typeof STOCK[number], quantity: typeof stock.quantity === 'number' && Number.isInteger(stock.quantity) && stock.quantity >= 0 ? stock.quantity : null },
     cover: cover ? { sha256: cover.sha256, width: cover.width, height: cover.height, alt: cover.alt, isCover: true } : null,
   };

@@ -17,6 +17,8 @@ import { compareAtOf, imagesOf, pricesOf } from './storefrontItemData.js';
 import { smsLoginOn } from './storefrontSmsSettings.service.js';
 import { emailCodesOn } from './storefrontEmailOtp.service.js';
 import { keptOnSale } from './storefrontOnSaleCache.js';
+import { bestSaleOf, type LiveSale, type SalePrice } from '../../lib/storefront/storefrontSaleRules.js';
+import { salesToday } from './storefrontSaleLive.js';
 
 /**
  * v11 phase 8.1 (package 18): what the Storefront API answers the site app, read only. An item is on the site while its
@@ -57,14 +59,24 @@ export interface OnSale {
   seoDescription: string;
   /** storefrontDesignKey: items with the same key share a design («از همین طرح»); the key itself is never sent */
   designKey: string;
+  /** what a guest or a retail account pays now: the retail list's price, less the sale on it (v12 phase 11b) */
   retailPrice: string;
-  /** v12 phase 10h: «قیمت پیش از تخفیف» and its «٪», only while above `retailPrice`; shown only, never read by an order */
+  /**
+   * v12 phase 10h: «قیمت پیش از تخفیف» and its «٪», only while above `retailPrice`; shown only, never read by an order.
+   * v12 phase 11b (§8.3 item 3): while a sale is on the item they are the retail list's price and the sale's «٪» instead.
+   */
   compareAtPrice: string | null;
   discountPercent: number | null;
+  /** v12 phase 11b: the item's price in the retail list (the base a sale is taken from), whole rials */
+  listPrice: string;
+  /** v12 phase 11b: the retail sale on the item today (guests and retail accounts), or null */
+  sale: SalePrice | null;
 }
 
 /** Every item the site offers now, in the shop's own order */
-async function itemsOnSale(executor: DbExecutor, settings: StorefrontSettingsInput, slug?: string, slugs?: string[]): Promise<OnSale[]> {
+async function itemsOnSale(
+  executor: DbExecutor, settings: StorefrontSettingsInput, slug?: string, slugs?: string[], sales?: readonly LiveSale[],
+): Promise<OnSale[]> {
   const conditions = [eq(storefrontProducts.isPublished, 1), eq(items.isDeleted, 0), eq(items.type, 'product')];
   if (slug !== undefined) conditions.push(eq(storefrontProducts.slug, slug));
   if (slugs !== undefined) {
@@ -81,14 +93,21 @@ async function itemsOnSale(executor: DbExecutor, settings: StorefrontSettingsInp
   if (rows.length === 0) return [];
   const ids = rows.map(r => r.itemId);
   const retail = await pricesOf(executor, ids, settings.retailPriceList);
+  const live = sales ?? await salesToday(executor);
   const out: OnSale[] = [];
   for (const { transferCode, compareAt, ...r } of rows) {
-    const retailPrice = retail.get(r.itemId);
-    if (!retailPrice) continue;
+    const listPrice = retail.get(r.itemId);
+    if (!listPrice) continue;
+    const category = r.category ?? '';
+    const collections = r.collections ?? [];
+    // a guest's or a retail account's sale: only the sales open to retail buyers (every sale is)
+    const sale = bestSaleOf(live, { itemId: r.itemId, category, collections }, listPrice, null);
     out.push({
-      ...r, category: r.category ?? '', collections: r.collections ?? [], description: r.description ?? '', material: r.material ?? '',
-      size: r.size ?? '', color: r.color ?? '', weight: r.weight ?? null, designKey: storefrontDesignKey(transferCode, r.sku), retailPrice,
-      ...compareAtOf(compareAt, retailPrice),
+      ...r, category, collections, description: r.description ?? '', material: r.material ?? '',
+      size: r.size ?? '', color: r.color ?? '', weight: r.weight ?? null, designKey: storefrontDesignKey(transferCode, r.sku),
+      retailPrice: sale?.price ?? listPrice, listPrice, sale,
+      // while a sale is on, the struck price is the base and the «٪» the sale's (10h's own price before is not shown)
+      ...(sale ? { compareAtPrice: listPrice, discountPercent: sale.percent } : compareAtOf(compareAt, listPrice)),
     });
   }
   return out.sort((a, b) => (a.sortOrder - b.sortOrder) || (a.itemId - b.itemId));
@@ -98,8 +117,10 @@ async function itemsOnSale(executor: DbExecutor, settings: StorefrontSettingsInp
  * v11 phase 8.2a: the items of a cart as the site offers them now (published, a live finished product, priced in the
  * retail list), read in the order's transaction; an item missing from the answer is not on sale
  */
-export async function orderableItems(executor: DbExecutor, settings: StorefrontSettingsInput, slugs: string[]): Promise<Map<string, OnSale>> {
-  return new Map((await itemsOnSale(executor, settings, undefined, slugs)).map(item => [item.slug, item]));
+export async function orderableItems(
+  executor: DbExecutor, settings: StorefrontSettingsInput, slugs: string[], sales?: readonly LiveSale[],
+): Promise<Map<string, OnSale>> {
+  return new Map((await itemsOnSale(executor, settings, undefined, slugs, sales)).map(item => [item.slug, item]));
 }
 
 /**
@@ -115,8 +136,8 @@ export async function publicItemsOnSale(): Promise<readonly OnSale[]> {
 }
 
 /** v11 phase 8.2b: every item the site offers now, to price for a buyer group */
-export async function catalogItems(executor: DbExecutor, settings: StorefrontSettingsInput): Promise<OnSale[]> {
-  return itemsOnSale(executor, settings);
+export async function catalogItems(executor: DbExecutor, settings: StorefrontSettingsInput, sales?: readonly LiveSale[]): Promise<OnSale[]> {
+  return itemsOnSale(executor, settings, undefined, undefined, sales);
 }
 
 const compareRial = (a: string, b: string) => {
@@ -143,7 +164,8 @@ function stockOf(sellable: Map<number, number>, itemId: number, settings: Storef
 function cardOf(item: OnSale, stock: StorefrontStock, cover: StorefrontImage | null): StorefrontProductCard {
   return {
     slug: item.slug, sku: item.sku, name: item.name, category: item.category, collections: item.collections,
-    retailPrice: item.retailPrice, compareAtPrice: item.compareAtPrice, discountPercent: item.discountPercent, stock, cover,
+    retailPrice: item.retailPrice, compareAtPrice: item.compareAtPrice, discountPercent: item.discountPercent,
+    saleEndsOn: item.sale?.endsOn ?? null, stock, cover,
   };
 }
 

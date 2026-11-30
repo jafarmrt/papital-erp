@@ -157,7 +157,7 @@ export async function runStorefrontSitePagesV12Tests(shouldRun: (id: string, ...
     for (const [index, wantCollection] of [[3, ''], [4, collection]] as const) {
       const cards = (got[index]?.products ?? []) as Body[];
       if (keys(got[index]) !== 'background,collection,kind,products,title' || got[index]?.collection !== wantCollection || cards.length !== 1 || cards[0].slug !== ringSlug
-        || keys(cards[0]) !== 'category,collections,compareAtPrice,cover,discountPercent,name,retailPrice,sku,slug,stock') {
+        || keys(cards[0]) !== 'category,collections,compareAtPrice,cover,discountPercent,name,retailPrice,saleEndsOn,sku,slug,stock') {
         wrong.push(`the product row ${index}: ${JSON.stringify(got[index])}`);
       }
     }

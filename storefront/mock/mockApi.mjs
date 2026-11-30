@@ -17,6 +17,9 @@ const SORTS = ['default', 'newest', 'price_asc', 'price_desc'];
 const TEXT_MAX = 100;
 const SLUG_MAX = 120;
 const { products } = JSON.parse(await readFile(path.join(dir, 'catalog.json'), 'utf8'));
+// v12 phase 11b: MOCK_SALE_ENDS (a day, YYYY-MM-DD) puts every item with a price before on a timed sale to that day; the
+// price before is then the sale's base price, as the ERP sends it
+if (process.env.MOCK_SALE_ENDS) for (const p of products) if (p.compareAtPrice) p.saleEndsOn = process.env.MOCK_SALE_ENDS;
 let pricesAsked = 0;
 // v12 phase 10 (launch pack): MOCK_STOCK as JSON `{ slug: { status, quantity } }` gives those products that stock (a
 // quantity: the count on the site, as an ERP whose shop shows counts)
@@ -124,13 +127,13 @@ let noticeReads = 0;
 
 const fold = s => String(s).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[‌\s]+/g, ' ');
 // v12 phase 10h: «قیمت پیش از تخفیف» and its «٪», as the ERP sends them (null for an item without one)
-const card = ({ slug, sku, name, category, collections, retailPrice, compareAtPrice = null, discountPercent = null, stock, cover }) => ({
-  slug, sku, name, category, collections, retailPrice, compareAtPrice, discountPercent, stock, cover,
+const card = ({ slug, sku, name, category, collections, retailPrice, compareAtPrice = null, discountPercent = null, saleEndsOn = null, stock, cover }) => ({
+  slug, sku, name, category, collections, retailPrice, compareAtPrice, discountPercent, saleEndsOn, stock, cover,
 });
 // like the ERP: the transfer code links items of one design («هم‌طرح») and is never sent
 // (nor is the day of the last change, which only the feed carries)
 const detail = ({ itemId: _id, transferCode, updatedAt: _changed, ...rest }) => ({
-  compareAtPrice: null, discountPercent: null,
+  compareAtPrice: null, discountPercent: null, saleEndsOn: null,
   ...rest,
   sameDesign: transferCode ? products.filter(p => p.transferCode === transferCode && p.slug !== rest.slug).slice(0, 12).map(card) : [],
 });
@@ -276,7 +279,12 @@ const priced = lines => {
   for (const l of Array.isArray(lines) ? lines : []) {
     const p = products.find(x => x.slug === l.slug);
     if (!p || !Number.isInteger(l.quantity) || l.quantity < 1) return null;
-    out.push({ slug: p.slug, sku: p.sku, name: p.name, quantity: l.quantity, unitPrice: p.retailPrice, lineAmount: (BigInt(p.retailPrice) * BigInt(l.quantity)).toString() });
+    // v12 phase 11b: a line on sale keeps its base price as the unit (the ERP's proforma) and pays the sale's
+    const base = p.saleEndsOn ? p.compareAtPrice : p.retailPrice;
+    out.push({
+      slug: p.slug, sku: p.sku, name: p.name, quantity: l.quantity, unitPrice: base, lineAmount: (BigInt(p.retailPrice) * BigInt(l.quantity)).toString(),
+      listAmount: (BigInt(base) * BigInt(l.quantity)).toString(), saleEndsOn: p.saleEndsOn ?? null,
+    });
   }
   return out.length ? out : null;
 };
@@ -284,17 +292,23 @@ const priced = lines => {
 const discountOf = (raw, items) => {
   const code = latin(raw).replace(/\s+/g, '').toUpperCase();
   if (!code) return null;
-  if (code !== 'YALDA') return 'bad';
+  if (code !== 'YALDA' || items <= 0n) return 'bad';
   const amount = (items / 10n / 10n) * 10n;
   return { code, title: 'تخفیف یلدا', amount: amount.toString(), amountToman: (amount / 10n).toString() };
 };
 const discountRefused = res => send(res, 422, { error: 'این کد تخفیف شناخته نیست یا دیگر کار نمی‌کند.', code: 'STOREFRONT_DISCOUNT_NOT_APPLICABLE', details: { field: 'discountCode' } });
+// v12 phase 11b: a code applies to the lines without a sale only
+const codeable = lines => lines.filter(l => !l.saleEndsOn).reduce((sum, l) => sum + BigInt(l.lineAmount), 0n);
+const saleOff = lines => lines.reduce((sum, l) => sum + BigInt(l.listAmount) - BigInt(l.lineAmount), 0n).toString();
 const quoteOf = (province, lines, discount = null) => {
   const items = lines.reduce((sum, l) => sum + BigInt(l.lineAmount), 0n);
   const free = settings.freeShippingThreshold && items - BigInt(discount?.amount ?? 0) >= BigInt(settings.freeShippingThreshold);
   const options = [{ code: 'post', title: 'پست پیشتاز', description: '', kind: 'cost', amount: free ? '0' : '500000', amountToman: free ? '0' : '50000', free: Boolean(free) }];
   if (province === 'تهران') options.push({ code: 'snapp', title: 'اسنپ باکس', description: 'فقط در تهران، همان روز.', kind: 'on_delivery', amount: '0', amountToman: '0', free: false });
-  return { itemsAmount: items.toString(), lines: lines.map(l => ({ slug: l.slug, quantity: l.quantity, amount: l.lineAmount })), discount, options };
+  return {
+    itemsAmount: items.toString(), saleAmount: saleOff(lines),
+    lines: lines.map(l => ({ slug: l.slug, quantity: l.quantity, amount: l.lineAmount, listAmount: l.listAmount, saleEndsOn: l.saleEndsOn })), discount, options,
+  };
 };
 const orderView = o => {
   // launch pack part 6: up to three waiting receipts add up; the card shows while part of the amount is still unsent
@@ -306,7 +320,8 @@ const orderView = o => {
   return {
     number: o.number, status: o.status, statusTitle: STATUS_TITLES[o.status], createdAt: o.createdAt, payBefore: o.status === 'awaiting_payment' ? new Date(Date.parse(o.createdAt) + 24 * 3600e3).toISOString() : null,
     recipient: { ...o.recipient, phone: o.recipientPhone || o.recipient.phone }, orderedBy: { name: o.buyerName || o.recipient.name, phone: o.recipient.phone },
-    gift: o.gift ? { message: o.giftMessage ?? '' } : null, note: o.note, shipping: o.shipping, lines: o.lines, itemsAmount: o.itemsAmount, payableAmount: o.payableAmount,
+    gift: o.gift ? { message: o.giftMessage ?? '' } : null, note: o.note, shipping: o.shipping,
+    lines: o.lines.map(({ listAmount: _list, saleEndsOn: _ends, ...line }) => line), itemsAmount: o.itemsAmount, saleAmount: o.saleAmount ?? '0', payableAmount: o.payableAmount,
     payableToman: (BigInt(o.payableAmount) / 10n).toString(), payment: waiting ? settings.payment : null, canSendReceipt: waiting && remaining > 0n,
     pendingAmount: pendingAmount.toString(), remainingAmount: remaining.toString(), remainingToman: (remaining / 10n).toString(), receipts: o.receipts,
     trackingCode: '', cancelReason: null, cancelReasonTitle: '', paymentMethod: 'card', paymentMethodTitle: 'کارت‌به‌کارت', wholesale: false,
@@ -337,7 +352,7 @@ async function ordering(req, res, route) {
     const lines = priced(body.lines);
     if (!lines) return fieldError(res, 'lines', 'این کالا روی سایت فروخته نمی‌شود.');
     if (overRetailCap(res, lines)) return undefined;
-    const discount = discountOf(body.discountCode, lines.reduce((sum, l) => sum + BigInt(l.lineAmount), 0n));
+    const discount = discountOf(body.discountCode, codeable(lines));
     return discount === 'bad' ? discountRefused(res) : send(res, 200, { data: quoteOf(body.province, lines, discount) });
   }
   if (route === '/orders' && req.method === 'POST') {
@@ -359,7 +374,7 @@ async function ordering(req, res, route) {
     if (settings.smsLogin && !accountOf(req) && !body.emailProof && !proofOk(latin(body.phone), body.phoneProof)) {
       return send(res, 422, { error: 'شمارهٔ همراه را با کد پیامکی تأیید کنید؛ اگر کد گرفته‌اید و مهلتش گذشته، کد تازه بخواهید.', code: 'STOREFRONT_PHONE_PROOF_REQUIRED', details: { field: 'phoneProof' } });
     }
-    const discount = discountOf(body.discountCode, lines.reduce((sum, l) => sum + BigInt(l.lineAmount), 0n));
+    const discount = discountOf(body.discountCode, codeable(lines));
     if (discount === 'bad') return discountRefused(res);
     const quote = quoteOf(body.province, lines, discount);
     const option = quote.options.find(o => o.code === body.shippingMethod);
@@ -371,7 +386,7 @@ async function ordering(req, res, route) {
       note: body.note ?? '', shipping: { code: option.code, title: option.title, kind: option.kind, amount: option.amount }, lines,
       // v12 phase 8c: the buyer apart from the recipient, and a gift
       buyerName: String(body.buyerName ?? ''), recipientPhone: String(body.recipientPhone ?? ''), gift: body.gift === true, giftMessage: body.gift === true ? String(body.giftMessage ?? '') : '',
-      itemsAmount: quote.itemsAmount, payableAmount: (BigInt(quote.itemsAmount) - BigInt(discount?.amount ?? 0) + BigInt(option.amount)).toString(), receipts: [], discount,
+      itemsAmount: quote.itemsAmount, saleAmount: quote.saleAmount, payableAmount: (BigInt(quote.itemsAmount) - BigInt(discount?.amount ?? 0) + BigInt(option.amount)).toString(), receipts: [], discount,
     };
     orders.set(number, order);
     byRequestKey.set(body.requestKey, order);
@@ -598,7 +613,7 @@ createServer(async (req, res) => {
     return send(res, 200, {
       data: products.map(p => ({
         slug: p.slug, sku: p.sku, name: p.name, category: p.category, collections: p.collections, retailPrice: p.retailPrice,
-        compareAtPrice: p.compareAtPrice ?? null, discountPercent: p.discountPercent ?? null,
+        compareAtPrice: p.compareAtPrice ?? null, discountPercent: p.discountPercent ?? null, saleEndsOn: p.saleEndsOn ?? null,
         description: (p.seoDescription || p.description || '').slice(0, 5000), material: p.material ?? '', color: p.color ?? '',
         inStock: p.stock.status !== 'out', images: (p.images.length ? p.images : p.cover ? [p.cover] : []).slice(0, 10),
         // v12 phase 10c: the day the product's page last changed; a product of the sample without one has none ('')

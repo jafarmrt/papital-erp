@@ -122,6 +122,8 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   const busy = useNavigation().state === 'submitting';
   const bad = (f: string) => answer?.field === f;
   const shippingAmount = order.shipping.kind === 'cost' ? order.shipping.amount : '';
+  // v12 phase 11b: what the sales took off (an order of an older ERP has none)
+  const saleAmount = typeof order.saleAmount === 'string' && /^[1-9]\d{0,19}$/.test(order.saleAmount) ? order.saleAmount : '';
   // launch pack part 6: part of the amount already has a receipt waiting; the form asks for what is left
   const partly = Boolean(order.pendingAmount) && order.pendingAmount !== '0' && Boolean(order.remainingAmount) && order.remainingAmount !== '0';
   // v12 phase 10: the Sheba choice only when the shop gave a Sheba number, and the only one when it gave no card
@@ -230,13 +232,16 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
           {order.lines.map(line => (
             <li key={line.slug} className="flex justify-between gap-4 py-3">
               <span className="leading-7">{line.name} <span className="text-muted-foreground">× {faNumber(line.quantity)}</span></span>
-              {/* before the discount code: the code's amount is its own row below (the ERP line carries it as its discount) */}
-              <span className="shrink-0 font-bold">{formatPrice(order.discount ? (BigInt(line.unitPrice) * BigInt(line.quantity)).toString() : line.lineAmount)}</span>
+              {/* before the sale and the code: each is its own row below (the ERP line carries them as its discount) */}
+              <span className="shrink-0 font-bold">{formatPrice(order.discount || saleAmount ? (BigInt(line.unitPrice) * BigInt(line.quantity)).toString() : line.lineAmount)}</span>
             </li>
           ))}
         </ul>
         <dl className="mt-3 space-y-2">
-          <div className="flex justify-between"><dt>جمع کالاها</dt><dd>{formatPrice(order.itemsAmount)}</dd></div>
+          <div className="flex justify-between"><dt>جمع کالاها</dt><dd>{formatPrice(saleAmount ? (BigInt(order.itemsAmount) + BigInt(saleAmount)).toString() : order.itemsAmount)}</dd></div>
+          {saleAmount ? (
+            <div className="flex justify-between text-brand" data-sale-amount><dt>تخفیف حراج</dt><dd>− {formatPrice(saleAmount)}</dd></div>
+          ) : null}
           {order.discount ? (
             <div className="flex justify-between text-brand"><dt>تخفیف <span dir="ltr">{order.discount.code}</span></dt><dd>− {formatPrice(order.discount.amount)}</dd></div>
           ) : null}

@@ -330,6 +330,13 @@
       "when": 1799740800000,
       "tag": "0046_storefront_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1799827200000,
+      "tag": "0047_storefront_order_sale_amount",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { and, asc, count, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { items, storefrontBuyerGroups, storefrontSales } from '../../db/schema.js';
 import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
@@ -7,7 +7,7 @@ import { logActivity } from '../../lib/auditLogger.js';
 import { businessTodayIsoDate, systemNowUtcIso } from '../../lib/businessClock.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
 import {
-  SALES_MAX, SALE_NAME_MAX, isSaleScope, normalizedSale, saleCovers, saleProblem, saleStatus, type LiveSale, type SaleValues,
+  SALES_MAX, SALE_NAME_MAX, isSaleScope, normalizedSale, saleCovers, saleProblem, saleStatus, type SaleValues,
 } from '../../lib/storefront/storefrontSaleRules.js';
 import type { SaleInput, SaleRow, SalesView } from '../../lib/storefront/storefrontSaleContracts.js';
 import { catalogItems } from './storefrontCatalog.service.js';
@@ -22,7 +22,7 @@ import { storefrontSettingValues } from './storefrontSettings.service.js';
  * 409) with an audit row in the same transaction; removing a sale is a soft delete. A save forgets the site's kept list
  * of items, so a sale that starts or stops by a save shows on the site's next read.
  *
- * `liveSales` is what pricing reads (phase 11b): the sales that are on and inside their days today.
+ * What pricing reads of them (the sales on and inside their days today) is `liveSales` in `storefrontSaleLive.ts`.
  */
 type SaleRecord = typeof storefrontSales.$inferSelect;
 
@@ -66,7 +66,7 @@ export async function listSales(executor: DbExecutor, onlyId?: number): Promise<
   const itemRows = itemIds.length === 0 ? [] : await executor.select({ id: items.id, code: items.code, name: items.name, isDeleted: items.isDeleted })
     .from(items).where(inArray(items.id, itemIds));
   const itemById = new Map(itemRows.map(i => [i.id, i]));
-  const onSite = await catalogItems(executor, await storefrontSettingValues(executor));
+  const onSite = await catalogItems(executor, await storefrontSettingValues(executor), []);
   const onSiteIds = new Set(onSite.map(i => i.itemId));
   const today = await businessTodayIsoDate();
   const groups = await executor.select({ id: storefrontBuyerGroups.id, title: storefrontBuyerGroups.title }).from(storefrontBuyerGroups)
@@ -199,15 +199,3 @@ export async function saleById(executor: DbExecutor, id: number): Promise<SaleRo
   return row;
 }
 
-/** The sales that lower prices on a Tehran day (`YYYY-MM-DD`): on, not removed, and inside their days */
-export async function liveSales(executor: DbExecutor, today: string): Promise<LiveSale[]> {
-  const rows = await executor.select().from(storefrontSales).where(and(
-    eq(storefrontSales.isDeleted, 0), eq(storefrontSales.isActive, 1), lte(storefrontSales.startsOn, today), gte(storefrontSales.endsOn, today),
-  )).orderBy(asc(storefrontSales.id));
-  return rows.flatMap((row) => {
-    const v = valuesOf(row);
-    return isSaleScope(row.scope)
-      ? [{ id: row.id, percent: v.percent, scope: v.scope, itemIds: v.itemIds, category: v.category, collection: v.collection, groupIds: v.groupIds, endsOn: v.endsOn }]
-      : [];
-  });
-}

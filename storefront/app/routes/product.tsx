@@ -10,14 +10,14 @@ import { addChoices, lineLimit } from '../lib/lineLimit';
 import { categoryPath, collectionPath, mediaPath, productPath } from '../lib/brand';
 import { DEFAULT_SHOP, type SiteShop } from '../lib/shopInfo';
 import { offerReturns, offerShipping } from '../lib/productOffer';
-import { faDigits, faNumber, priceUnit, tomanDigits } from '../lib/format';
+import { faDay, faDigits, faNumber, priceUnit, tomanDigits } from '../lib/format';
 import { pageMeta, productMeta } from '../lib/meta';
 import { whatsappLink } from '../lib/whatsapp';
 import type { StorefrontProductCard } from '@erp/storefront/storefrontContracts';
 import { ProductCard, ProductImage } from '../components/ProductCard';
 import { StockBadge } from '../components/StockBadge';
 import { DiscountBadge, WasPrice } from '../components/WasPrice';
-import { wasPriceOf } from '../lib/compareAt';
+import { saleEndOf, wasPriceOf } from '../lib/compareAt';
 import { useRootData } from '../root';
 import { breadcrumbLd } from '../lib/jsonLd';
 import { JsonLdScripts } from '../components/JsonLdScripts';
@@ -85,6 +85,7 @@ function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: S
   const photos = item.images.length ? item.images : item.cover ? [item.cover] : [];
   const availability = item.stock.status === 'out' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock';
   const was = wasPriceOf(item);
+  const saleEnd = saleEndOf(item);
   return {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -99,6 +100,8 @@ function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: S
       ...(returns ? { hasMerchantReturnPolicy: returns } : {}),
       // v12 phase 10h: the price before, as Google's merchant listing marks a struck-through price (the active price has no priceType)
       ...(was ? { priceSpecification: { '@type': 'UnitPriceSpecification', priceType: 'https://schema.org/StrikethroughPrice', price: was.compareAtPrice, priceCurrency: 'IRR' } } : {}),
+      // v12 phase 11b: a sale's price holds to the end of its last day
+      ...(saleEnd ? { priceValidUntil: saleEnd } : {}),
     },
   };
 }
@@ -114,6 +117,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
     ['وزن', item.weightGrams ? `${faNumber(item.weightGrams)} گرم` : ''],
   ].filter(([, v]) => v);
   const out = item.stock.status === 'out';
+  const saleEnd = saleEndOf(item);
   const orderText = `سلام، این محصول را می‌خواهم:\n${item.name} (کد ${item.sku})${siteUrl ? `\n${siteUrl}${productPath(item.slug)}` : ''}`;
 
   return (
@@ -163,6 +167,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
               <DiscountBadge item={item} className="mb-1.5" />
               <StockBadge stock={item.stock} className="mb-1.5" />
             </div>
+            {/* v12 phase 11b: the sale's last day, said once and plainly (no countdown, decision 9) */}
+            {saleEnd ? <p data-sale-ends className="mt-2 font-bold text-brand">{`حراج تا ${faDay(saleEnd)}`}</p> : null}
 
             <div className="mt-6 space-y-3">
               {root?.ordering ? (

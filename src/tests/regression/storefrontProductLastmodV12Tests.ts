@@ -113,7 +113,7 @@ export async function runStorefrontProductLastmodV12Tests(shouldRun: (id: string
 
     // 1) the fields: the reviewed ones and the time, an instant in UTC
     const first = await fed();
-    if (keys(first.ring) !== 'category,collections,color,compareAtPrice,description,discountPercent,images,inStock,material,name,retailPrice,sku,slug,updatedAt') wrong.push(`the feed's fields: ${keys(first.ring)}`);
+    if (keys(first.ring) !== 'category,collections,color,compareAtPrice,description,discountPercent,images,inStock,material,name,retailPrice,saleEndsOn,sku,slug,updatedAt') wrong.push(`the feed's fields: ${keys(first.ring)}`);
     if (first.ring?.updatedAt !== day(1)) wrong.push(`the time with every source at one day: «${String(first.ring?.updatedAt)}»`);
 
     // 2) each source moves it, and the latest one wins
@@ -156,7 +156,7 @@ export async function runStorefrontProductLastmodV12Tests(shouldRun: (id: string
     // 4) the time is the feed's alone: a card and a product page are as they were
     const [list, one] = [await site(`/products?q=${encodeURIComponent(`LM-1-${tag}`)}`), await site(`/products/${slugs[0]}`)];
     const card = ((list.body.data ?? []) as Body[]).find(c => c.slug === slugs[0]);
-    if (list.status !== 200 || keys(card) !== 'category,collections,compareAtPrice,cover,discountPercent,name,retailPrice,sku,slug,stock') wrong.push(`a card's fields: ${list.status} ${keys(card)}`);
+    if (list.status !== 200 || keys(card) !== 'category,collections,compareAtPrice,cover,discountPercent,name,retailPrice,saleEndsOn,sku,slug,stock') wrong.push(`a card's fields: ${list.status} ${keys(card)}`);
     if (one.status !== 200 || keys(one.body.data).includes('updatedAt') || JSON.stringify(one.body).includes(edited)) wrong.push(`a product page's fields: ${one.status} ${keys(one.body.data)}`);
 
     if (wrong.length > 0) throw new Error(wrong.join('; '));

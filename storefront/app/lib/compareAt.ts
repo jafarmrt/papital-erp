@@ -18,3 +18,16 @@ export function wasPriceOf(card: { retailPrice: string; compareAtPrice?: unknown
   if (BigInt(compareAtPrice) <= BigInt(retailPrice)) return null;
   return { compareAtPrice, discountPercent };
 }
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * v12 phase 11b: the last day of the sale on an item (a Tehran day `YYYY-MM-DD`), only when the ERP sent one and the
+ * struck price it goes with is one the site draws; null otherwise. While a sale is on, `compareAtPrice` is the price the
+ * sale is taken from, so a sale without a price to strike is never said.
+ */
+export function saleEndOf(card: { retailPrice: string; compareAtPrice?: unknown; discountPercent?: unknown; saleEndsOn?: unknown }): string | null {
+  const { saleEndsOn } = card;
+  if (typeof saleEndsOn !== 'string' || !DAY.test(saleEndsOn) || Number.isNaN(Date.parse(`${saleEndsOn}T12:00:00+03:30`))) return null;
+  return wasPriceOf(card) ? saleEndsOn : null;
+}

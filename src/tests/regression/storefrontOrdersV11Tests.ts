@@ -159,7 +159,8 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
     const keys = (value: Body) => Object.keys(value).sort().join(',');
     // v12 phase 8c (security review): the buyer apart from the recipient (orderedBy) and a gift with its card, the buyer's own
     // data; launch pack part 6: what the waiting receipts add up to and what is left, from the order's own amounts
-    const expectedOrder = 'cancelReason,cancelReasonTitle,canSendReceipt,createdAt,discount,itemsAmount,lines,note,number,payBefore,payableAmount,payableToman,payment,paymentMethod,paymentMethodTitle,receipts,recipient,shipping,status,statusTitle,trackingCode,wholesale,gift,orderedBy,pendingAmount,remainingAmount,remainingToman';
+    // v12 phase 11b: what the sales took off (saleAmount), from the order's own row
+    const expectedOrder = 'cancelReason,cancelReasonTitle,canSendReceipt,createdAt,discount,itemsAmount,lines,note,number,payBefore,payableAmount,payableToman,payment,paymentMethod,paymentMethodTitle,receipts,recipient,shipping,status,statusTitle,trackingCode,wholesale,gift,orderedBy,pendingAmount,remainingAmount,remainingToman,saleAmount';
     if (keys(order1) !== expectedOrder.split(',').sort().join(',')) wrong.push(`buyer order fields: ${keys(order1)}`);
     if (keys(order1.lines[0] ?? {}) !== 'lineAmount,name,quantity,sku,slug,unitPrice') wrong.push(`buyer line fields: ${keys(order1.lines[0] ?? {})}`);
     if (keys(placed.body.data) !== 'accessKey,order') wrong.push(`placed fields: ${keys(placed.body.data)}`);

@@ -86,6 +86,7 @@ async function common(executor: DbExecutor, order: OrderRecord) {
     },
     lines: await linesOf(executor, order.documentId),
     itemsAmount: rialText(order.itemsAmount),
+    saleAmount: rialText(order.saleAmount),
     payableAmount: payable,
     payableToman: tomanText(payable),
     trackingCode: order.trackingCode,

@@ -128,6 +128,8 @@ export const storefrontOrders = pgTable('storefront_orders', {
   discountCodeId: integer('discount_code_id').references((): AnyPgColumn => storefrontDiscountCodes.id),
   discountCode: text('discount_code').notNull().default(''),
   discountAmount: moneyNumeric('discount_amount').notNull().default(sql`0`),
+  /** v12 phase 11b: what the sales took off the items' base prices (rial); items_amount is after them, so the items before the sales are items_amount + sale_amount */
+  saleAmount: moneyNumeric('sale_amount').notNull().default(sql`0`),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   updatedBy: text('updated_by').notNull().default(''),

@@ -20,6 +20,9 @@ import { rialText } from './storefrontShipping.service.js';
  * - The quote checks what it can know (it has no phone yet); placing the order checks everything again under the code's
  *   row lock and records the use in the same transaction, so two orders never take the last use.
  * - A cancelled order's use goes back (`releaseDiscount`).
+ * - v12 phase 11b (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §8.3 item 4): a code never applies to a line on sale. The
+ *   caller passes the amount of the lines without a sale, which the code's minimum and its amount are reckoned on; a cart
+ *   that is all on sale takes no code.
  */
 type CodeRecord = typeof storefrontDiscountCodes.$inferSelect;
 
@@ -66,12 +69,17 @@ async function hasEarlierOrder(executor: DbExecutor, buyer: DiscountBuyer): Prom
   return Boolean(found);
 }
 
+/** v12 phase 11b: a code typed on a cart that is all on sale */
+export const SALE_ONLY_CART = 'کد تخفیف روی کالاهای حراجی کار نمی‌کند.';
+
 /**
- * The code and its amount for this cart and buyer, or a 422 on `discountCode` that says why not. `lock` (placing an
- * order, inside its transaction) takes the code's row lock first, so the uses counted stay true until the commit.
+ * The code and its amount for this cart and buyer, or a 422 on `discountCode` that says why not. `itemsAmount` is what
+ * the code may apply to (v12 phase 11b: the lines without a sale); `saleInCart` says the cart has a line on sale, so a
+ * refusal can say the sale lines were left out. `lock` (placing an order, inside its transaction) takes the code's row
+ * lock first, so the uses counted stay true until the commit.
  */
 export async function chooseDiscount(
-  executor: DbExecutor, raw: unknown, itemsAmount: string, buyer: DiscountBuyer, options: { lock?: boolean } = {},
+  executor: DbExecutor, raw: unknown, itemsAmount: string, buyer: DiscountBuyer, options: { lock?: boolean; saleInCart?: boolean } = {},
 ): Promise<DiscountChoice> {
   const typed = normalizeDiscountCode(raw);
   if (!typed) throw refused(NOT_FOUND);
@@ -93,9 +101,10 @@ export async function chooseDiscount(
   if (code.accountsOnly === 1 && !buyer.account) throw refused('این کد تخفیف فقط برای دارندگان حساب است؛ نخست وارد حساب خود شوید.');
   if (code.firstOrderOnly === 1 && await hasEarlierOrder(executor, buyer)) throw refused('این کد تخفیف فقط برای نخستین خرید است.');
 
+  if (options.saleInCart && BigInt(itemsAmount) <= 0n) throw refused(SALE_ONLY_CART);
   const minimum = BigInt(rialText(code.minOrderAmount));
   if (BigInt(itemsAmount) < minimum) {
-    throw refused(`این کد تخفیف از خرید ${tomanText(minimum.toString())} تومان به بالا کار می‌کند.`);
+    throw refused(`این کد تخفیف از خرید ${tomanText(minimum.toString())} تومان به بالا کار می‌کند${options.saleInCart ? ' (بی کالاهای حراجی)' : ''}.`);
   }
   if (code.usageLimit > 0 && await usesOf(executor, code.id) >= code.usageLimit) throw refused('ظرفیت این کد تخفیف تمام شده است.');
   if (code.perBuyerLimit > 0 && await usesOf(executor, code.id, buyer) >= code.perBuyerLimit) {
