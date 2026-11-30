@@ -14,6 +14,17 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     ETag: font.etag,
     'X-Content-Type-Options': 'nosniff',
   };
-  if (request.headers.get('If-None-Match') === font.etag) return new Response(null, { status: 304, headers });
-  return new Response(new Uint8Array(font.bytes), { headers: { ...headers, 'Content-Type': 'font/woff2' } });
+  if (matches(request.headers.get('If-None-Match'), font.etag)) return new Response(null, { status: 304, headers });
+  return new Response(new Uint8Array(font.bytes), {
+    headers: { ...headers, 'Content-Type': 'font/woff2', 'Content-Length': String(font.bytes.length) },
+  });
+}
+
+/** If-None-Match as RFC 9110 reads it: `*`, or a list of tags compared weakly (a `W/` before a tag does not count) */
+function matches(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  return header.split(',').some(tag => {
+    const value = tag.trim();
+    return value === '*' || value.replace(/^W\//, '') === etag;
+  });
 }

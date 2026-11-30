@@ -13,7 +13,7 @@ export const BRAND_FONT_FILES = [
   'DoranClassicDotsFaNum-ExtraBold.woff2',
 ] as const;
 
-/** where the files live: STOREFRONT_BRAND_FONT_DIR, else beside the site's releases (`storefront.sh` never clears it) */
+/** where the files live: STOREFRONT_BRAND_FONT_DIR, else the default folder under storefront.sh's SITE_ROOT, which `update` and `rollback` never touch */
 export function brandFontDir(): string {
   return process.env.STOREFRONT_BRAND_FONT_DIR || '/opt/papital-storefront/brand-fonts';
 }
@@ -21,6 +21,8 @@ export function brandFontDir(): string {
 export type BrandFont = { bytes: Buffer; etag: string };
 
 const kept = new Map<string, { key: string; font: BrandFont }>();
+/** files already reported as unreadable, so a fallback the owner did not mean is said once in the log, not per request */
+const reported = new Set<string>();
 
 /**
  * One of the known files, or null when the name is not one of them or the file is missing or unreadable (the pages then
@@ -40,7 +42,14 @@ export async function brandFont(name: string): Promise<BrandFont | null> {
     const font = { bytes, etag: `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"` };
     kept.set(name, { key, font });
     return font;
-  } catch {
+  } catch (error) {
+    // a missing file is the normal state until the owner copies it; anything else (a file only root can read, a folder
+    // the service's sandbox hides) is a mistake the owner should see, since the titles quietly fall back to Vazirmatn
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT' && !reported.has(file)) {
+      reported.add(file);
+      console.error(`brand font ${file} is not readable (${code ?? 'error'}); titles fall back to Vazirmatn`);
+    }
     return null;
   }
 }

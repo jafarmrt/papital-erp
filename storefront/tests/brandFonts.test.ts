@@ -4,7 +4,7 @@
 import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { BRAND_FONT_FILES } from '../app/lib/brandFonts.server';
 
@@ -53,6 +53,26 @@ describe('brand fonts from the server folder', () => {
     expect(await swapped.text()).toBe('not-really-a-font-final');
   });
 
+  it('reads If-None-Match weakly, as a list, and as *', async () => {
+    const etag = (await get(`/brand-fonts/${MEDIUM}`)).headers.get('ETag') ?? '';
+    for (const header of [`W/${etag}`, `"other", ${etag}`, '*']) {
+      expect((await get(`/brand-fonts/${MEDIUM}`, { 'If-None-Match': header })).status, header).toBe(304);
+    }
+    expect((await get(`/brand-fonts/${MEDIUM}`, { 'If-None-Match': '"other"' })).status).toBe(200);
+  });
+
+  it('reads the file again when only its time changes (same size)', async () => {
+    await writeFile(path.join(dir, MEDIUM), 'not-really-a-font-AAAA');
+    const first = await get(`/brand-fonts/${MEDIUM}`);
+    expect(await first.text()).toBe('not-really-a-font-AAAA');
+    await writeFile(path.join(dir, MEDIUM), 'not-really-a-font-BBBB');
+    const later = new Date(Date.now() + 60_000);
+    await utimes(path.join(dir, MEDIUM), later, later);
+    const second = await get(`/brand-fonts/${MEDIUM}`);
+    expect(second.headers.get('Content-Length')).toBe(String('not-really-a-font-BBBB'.length));
+    expect(await second.text()).toBe('not-really-a-font-BBBB');
+  });
+
   it('is a plain 404 for a known file that is missing, an unknown name, or a way out of the folder', async () => {
     expect((await get('/brand-fonts/DoranClassicDotsFaNum-Bold.woff2')).status).toBe(404);
     expect((await get('/brand-fonts/secret.txt')).status).toBe(404);
@@ -60,11 +80,30 @@ describe('brand fonts from the server folder', () => {
     expect((await get(`/brand-fonts/${encodeURIComponent(`../${path.basename(dir)}/${MEDIUM}`)}`)).status).toBe(404);
   });
 
-  it('is a 404 for every name when the folder is not there', async () => {
+  it('says once in the log when the folder cannot be read for another reason than a missing file', async () => {
+    const notAFolder = path.join(dir, 'secret.txt');
+    process.env.STOREFRONT_BRAND_FONT_DIR = notAFolder;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect((await get(`/brand-fonts/${MEDIUM}`)).status).toBe(404);
+      expect((await get(`/brand-fonts/${MEDIUM}`)).status).toBe(404);
+      const lines = log.mock.calls.map(call => String(call[0])).filter(line => line.includes(MEDIUM));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('ENOTDIR');
+    } finally {
+      log.mockRestore();
+      process.env.STOREFRONT_BRAND_FONT_DIR = dir;
+    }
+  });
+
+  it('is a 404 for every name when the folder is not there, and says nothing in the log', async () => {
     process.env.STOREFRONT_BRAND_FONT_DIR = path.join(dir, 'missing');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       for (const name of BRAND_FONT_FILES) expect((await get(`/brand-fonts/${name}`)).status).toBe(404);
+      expect(log).not.toHaveBeenCalled();
     } finally {
+      log.mockRestore();
       process.env.STOREFRONT_BRAND_FONT_DIR = dir;
     }
   });
@@ -76,7 +115,10 @@ describe('the built stylesheet', () => {
     const css = (await Promise.all((await readdir(assets)).filter(name => name.endsWith('.css')).map(name => readFile(path.join(assets, name), 'utf8')))).join('\n');
     for (const name of BRAND_FONT_FILES) expect(css).toContain(`/brand-fonts/${name}`);
     expect(css).toMatch(/font-family:\s*["']?Doran["']?[^}]*font-display:\s*swap/);
-    const shipped = await readdir(path.join(import.meta.dirname, '../build/client/fonts'));
-    expect(shipped.filter(name => /doran/i.test(name))).toEqual([]);
+    // nothing in the build or the repository's site folder may carry the licensed face (git ignores such files too)
+    const everything = async (folder: string): Promise<string[]> => (await readdir(folder, { recursive: true })).map(String);
+    for (const folder of ['../build/client', '../public', '../app']) {
+      expect((await everything(path.join(import.meta.dirname, folder))).filter(name => /doran/i.test(path.basename(name))), folder).toEqual([]);
+    }
   });
 });
