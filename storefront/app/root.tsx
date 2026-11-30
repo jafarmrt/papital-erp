@@ -3,7 +3,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, 
 import type { Route } from './+types/root';
 import './app.css';
 import { brand, facets, menus, notices, publicSettings, shopInfo } from './lib/api.server';
-import { imageVersion } from './lib/brandImage.server';
+import { homeScreenIcon, imageVersion } from './lib/brandImage.server';
 import { brandFontFaces } from './lib/brandFonts.server';
 import { siteEnv } from './lib/site.server';
 import { SiteHeader } from './components/SiteHeader';
@@ -55,8 +55,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     /** '' = none; otherwise the address of the image, versioned by its content */
     logoUrl: images.logo ? `/brand/logo?v=${imageVersion(images.logo)}` : '',
     faviconUrl: images.favicon ? `/brand/favicon?v=${imageVersion(images.favicon)}` : '',
-    /** iOS takes only a bitmap as the home-screen icon */
-    faviconIsBitmap: Boolean(images.favicon) && !images.favicon.startsWith('data:image/svg+xml'),
+    /** the home-screen icon of iOS: the ERP's when it is a square PNG of 180px or more, else the brand book's */
+    homeScreenIcon: homeScreenIcon(images.favicon),
     seo,
     /** v12 phase 10f: the robot trap's stamp for a form of «فرم‌های سایت» drawn on any page (`botTrap.server.ts`) */
     formStamp: formStamp(),
@@ -121,8 +121,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
           </>
         )}
-        {/* iOS takes only a bitmap for the home screen: the ERP's icon when it is one, else the brand book's */}
-        <link rel="apple-touch-icon" href={data?.faviconIsBitmap ? data.faviconUrl : '/apple-touch-icon.png'} />
+        <link rel="apple-touch-icon" href={data?.homeScreenIcon ?? '/apple-touch-icon.png'} />
         {data?.seo.analytics && !inPreview ? <AnalyticsScripts config={data.seo.analytics} /> : null}
         {data?.pwa ? (
           <>

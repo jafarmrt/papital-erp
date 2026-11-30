@@ -7,6 +7,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { DEFAULT_SHARE_IMAGE } from '../app/lib/brand';
+import { DEFAULT_HOME_SCREEN_ICON, homeScreenIcon } from '../app/lib/brandImage.server';
 
 const PORT = 3952;
 const KEY = 'test-key-not-a-secret';
@@ -91,6 +92,42 @@ describe('the brand book icons and social card', () => {
       expect(product).not.toContain('og-image.jpg');
     } finally {
       delete process.env.STOREFRONT_SITE_URL;
+    }
+  });
+});
+
+describe('the home-screen icon and the worker', () => {
+  const png = (width: number, height: number) => {
+    const bytes = Buffer.alloc(33);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+    bytes.writeUInt32BE(13, 8);
+    bytes.write('IHDR', 12, 'latin1');
+    bytes.writeUInt32BE(width, 16);
+    bytes.writeUInt32BE(height, 20);
+    return `data:image/png;base64,${bytes.toString('base64')}`;
+  };
+
+  it('takes the ERP icon only as a square PNG of 180px or more, else keeps the brand book icon', () => {
+    expect(homeScreenIcon('')).toBe(DEFAULT_HOME_SCREEN_ICON);
+    expect(homeScreenIcon(`data:image/svg+xml;base64,${Buffer.from('<svg/>').toString('base64')}`)).toBe(DEFAULT_HOME_SCREEN_ICON);
+    expect(homeScreenIcon(png(32, 32))).toBe(DEFAULT_HOME_SCREEN_ICON);
+    expect(homeScreenIcon(png(400, 200))).toBe(DEFAULT_HOME_SCREEN_ICON);
+    expect(homeScreenIcon(`data:image/webp;base64,${Buffer.from('RIFF0000WEBP').toString('base64')}`)).toBe(DEFAULT_HOME_SCREEN_ICON);
+    expect(homeScreenIcon(png(180, 180))).toMatch(/^\/brand\/favicon\?v=[0-9a-f]{12}$/);
+    expect(homeScreenIcon(png(512, 512))).toMatch(/^\/brand\/favicon\?v=[0-9a-f]{12}$/);
+  });
+
+  it('refreshes the renamed-in-place icon and fonts from the server, and keeps the cached product photos', async () => {
+    process.env.STOREFRONT_PWA = '1';
+    try {
+      const worker = await (await handle(new Request('http://localhost/sw.js'))).text();
+      expect(worker).toContain("const STATIC = 'papital-static-v2';");
+      // product photos are named by their content: a new icon is no reason to fetch them all again
+      expect(worker).toContain("const MEDIA = 'papital-media-v1';");
+      expect(worker).toContain(".map(url => new Request(url, { cache: 'reload' }))");
+      expect(worker).toContain("fetch(request, name === STATIC ? { cache: 'no-cache' } : undefined)");
+    } finally {
+      delete process.env.STOREFRONT_PWA;
     }
   });
 });
