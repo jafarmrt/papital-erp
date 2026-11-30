@@ -5,7 +5,7 @@ import { useDeletePageMutation, useMovePageMutation, usePageActionMutation, useS
 import type { MenuLinkOptions } from '../../../lib/storefront/storefrontMenuContracts';
 import { PAGE_STATUS_TITLES, type PageDetail } from '../../../lib/storefront/storefrontPageContracts';
 import {
-  BASE_PAGES, PAGE_SECTIONS_MAX, PAGE_SEO_DESCRIPTION_MAX, PAGE_SEO_TITLE_MAX, PAGE_SLUG_MAX, PAGE_TITLE_MAX, SECTION_BACKGROUNDS, SECTION_BACKGROUND_TITLES,
+  BASE_PAGES, PAGE_SECTIONS_MAX, PAGE_SEO_DESCRIPTION_MAX, PAGE_SEO_TITLE_MAX, PAGE_SLUG_MAX, PAGE_TITLE_MAX, SECTION_BACKGROUND_TITLES, sectionBackgroundChoice, sectionBackgroundChoices,
   PAGE_SECTION_KINDS, SECTION_KIND_TITLES, SHIPPING_SECTION_PAGE, checkedPage, emptySection, fixedPageOf, type BasePageSlug, type PageSection, type PageValues,
   type SectionBackground, type SectionKind,
 } from '../../../lib/storefront/storefrontPageRules';
@@ -256,9 +256,9 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
                     <p className="min-w-0 flex-1 text-sm font-black text-slate-800">{name}</p>
                     {home && <SectionSwitch name={name} hidden={section.hidden === true} onChange={hidden => setSection(index, hidden ? { ...section, hidden: true } : (({ hidden: _off, ...shown }) => shown as PageSection)(section))} />}
                     {!fixed && !ownLook(section) && <label htmlFor={`${id}-background-${index}`} className="text-xs font-bold text-slate-700">زمینه</label>}
-                    <select hidden={fixed || ownLook(section)} id={`${id}-background-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs" value={section.background}
+                    <select hidden={fixed || ownLook(section)} id={`${id}-background-${index}`} className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs" value={sectionBackgroundChoice(section.background, section.kind)}
                       onChange={e => setSection(index, { ...section, background: e.target.value as SectionBackground })}>
-                      {SECTION_BACKGROUNDS.map(background => <option key={background} value={background}>{SECTION_BACKGROUND_TITLES[background]}</option>)}
+                      {sectionBackgroundChoices(section.kind).map(background => <option key={background} value={background}>{SECTION_BACKGROUND_TITLES[background]}</option>)}
                     </select>
                     <button type="button" hidden={fixed} className={iconButton} disabled={index === 0} aria-label={`${name}: بالا`} onClick={() => moveSection(index, index - 1)}><ArrowUp className="h-4 w-4" /></button>
                     <button type="button" hidden={fixed} className={iconButton} disabled={index === draft.sections.length - 1} aria-label={`${name}: پایین`} onClick={() => moveSection(index, index + 1)}><ArrowDown className="h-4 w-4" /></button>

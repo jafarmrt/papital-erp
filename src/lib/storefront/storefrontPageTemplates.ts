@@ -5,7 +5,7 @@ import { emptyDoc, type PageSection, type RichNode, type SectionBackground, type
 export function emptySection(kind: SectionKind): PageSection {
   const background: SectionBackground = 'white';
   switch (kind) {
-    case 'hero': return { kind, background: 'brand', title: '', text: '', imageAssetId: null, buttonLabel: '', buttonHref: '' };
+    case 'hero': return { kind, background: 'dark', title: '', text: '', imageAssetId: null, buttonLabel: '', buttonHref: '' };
     case 'text': return { kind, background, doc: emptyDoc() };
     case 'textImage': return { kind, background, title: '', doc: emptyDoc(), imageAssetId: null, imageAlt: '', imageSide: 'right', buttonLabel: '', buttonHref: '' };
     case 'iconCards': return { kind, background, title: '', cards: [{ icon: 'leaf', title: '', text: '' }, { icon: 'handshake', title: '', text: '' }] };
@@ -33,15 +33,17 @@ export const PAGE_TEMPLATES = [
     key: 'about' as const,
     title: 'درباره ما',
     sections: (): PageSection[] => [
-      { kind: 'hero', background: 'brand', title: 'درباره ما', text: '', imageAssetId: null, buttonLabel: '', buttonHref: '' },
+      { kind: 'hero', background: 'dark', title: 'درباره ما', text: '', imageAssetId: null, buttonLabel: '', buttonHref: '' },
       {
         kind: 'iconCards', background: 'white', title: '',
-        cards: [{ icon: 'leaf', title: 'متعهد به محیط زیست پایدار', text: '' }, { icon: 'handshake', title: 'تجارت عادلانه', text: '' }],
+        // brand book voice: what is true and checkable («بدون کوره»), never «پایدار» or «دوستدار محیط زیست»
+        cards: [{ icon: 'leaf', title: 'بدون کوره؛ بدون پلاستیک یک‌بارمصرف', text: '' }, { icon: 'handshake', title: 'تجارت عادلانه', text: '' }],
       },
       { kind: 'textImage', background: 'cream', title: 'تیم پاپیتال', doc: { type: 'doc', content: [paragraph(PLACEHOLDER)] }, imageAssetId: null, imageAlt: '', imageSide: 'left', buttonLabel: '', buttonHref: '' },
       { kind: 'text', background: 'white', doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'کارگاه‌های آموزشی' }] }, paragraph(PLACEHOLDER)] } },
       { kind: 'gallery', background: 'white', title: '', images: [] },
-      { kind: 'people', background: 'cream', title: 'پاپیتال در همه جا', people: [{ imageAssetId: null, name: '', role: '', contact: '' }, { imageAssetId: null, name: '', role: '', contact: '' }, { imageAssetId: null, name: '', role: '', contact: '' }] },
+      // the shop's sales team (Iran, Europe, England): the owner writes their names and contacts in the ERP, never here
+      { kind: 'people', background: 'cream', title: 'تیم فروش', people: [{ imageAssetId: null, name: '', role: '', contact: '' }, { imageAssetId: null, name: '', role: '', contact: '' }, { imageAssetId: null, name: '', role: '', contact: '' }] },
       {
         kind: 'text', background: 'dark',
         doc: { type: 'doc', content: [

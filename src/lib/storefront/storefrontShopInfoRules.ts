@@ -13,7 +13,8 @@ import { normalizeEmail } from './storefrontEmailRules.js';
 export const SHOP_INFO_DEFAULTS = {
   brandName: 'پاپیتال',
   brandFullName: 'گالری پاپیتال',
-  brandTagline: 'زیورآلات دست‌ساز با نقش کاشی‌های ایران',
+  // the brand book's motto, with no full stop after it
+  brandTagline: 'هر قطعه، تکه‌ای از تاریخ',
   footerNote: 'ساخت دست، در کارگاه پاپیتال در تهران.',
   instagram: 'https://www.instagram.com/papital.gallery/',
   shippingTitle: 'ارسال و پرداخت',

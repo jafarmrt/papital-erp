@@ -45,7 +45,7 @@ export function meta({ data, matches }: Route.MetaArgs) {
     matches,
     // the shop's own search title and description of its home page, when it wrote them
     title: data?.seoTitle ?? '',
-    description: data?.seoDescription || 'گردنبند، گوشواره و ست هدیهٔ دست‌ساز با نقش کاشی‌کاری مسجدها و کاخ‌های ایران. قیمت روشن، ارسال به سراسر ایران، هدیهٔ سازمانی و خرید عمده.',
+    description: data?.seoDescription || 'گردنبند، گوشواره و ست هدیهٔ دست‌ساز با نقش‌های کاشی ایرانی. قیمت روشن، ارسال به سراسر ایران، هدیهٔ سازمانی و خرید عمده.',
     path: '/',
     image: data?.shareImage ? mediaPath(data.shareImage.sha256) : undefined,
     siteUrl: data?.siteUrl ?? '',

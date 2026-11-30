@@ -32,6 +32,7 @@ export interface HomeData {
   whatsapp: string;
 }
 
+// the home page's own parts are drawn white or light only; the ERP offers just those two for them (`HOME_BACKGROUND_CHOICES`)
 const GROUNDS: Readonly<Record<SectionBackground, string>> = { white: '', cream: 'bg-brand-soft', brand: 'bg-brand-soft', dark: 'bg-muted' };
 const OWN_KINDS = ['slider', 'banner', 'collectionIntro', 'latestNews', 'homeIntro', 'homeCategories', 'homeWhy', 'homeFeatured', 'homeNewest', 'homeCollections', 'homeWholesale'];
 const isOwn = (part: SiteHomeSection): part is SiteHomeOwnSection => OWN_KINDS.includes(part.kind);

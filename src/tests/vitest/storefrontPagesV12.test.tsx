@@ -164,13 +164,26 @@ describe('the site pages screen', () => {
     const body = JSON.parse(init!.body!);
     expect(body.version).toBe(4);
     expect(body.sections.map((s: { kind: string }) => s.kind)).toEqual(['hero', 'button']);
-    expect(body.sections[0]).toMatchObject({ kind: 'hero', background: 'brand', title: 'داستان کارگاه', imageAssetId: null });
+    expect(body.sections[0]).toMatchObject({ kind: 'hero', background: 'dark', title: 'داستان کارگاه', imageAssetId: null });
     // the saved draft comes back: the form is clean again and publishing is on
     await waitFor(() => expect(publish.disabled).toBe(false));
     fireEvent.click(publish);
     await waitFor(() => expect(calls('POST')).toHaveLength(1));
     expect(calls('POST')[0][0]).toBe('/storefront/pages/9/publish');
     expect(JSON.parse(calls('POST')[0][1]!.body!)).toEqual({ version: 5 });
+  });
+
+  it('shows a ground saved under the old cobalt name as the navy the site draws, and keeps it as saved (brand redesign)', async () => {
+    permissions.current = ['site_content.view', 'site_content.manage'];
+    open('/site-pages?page=9', detailOf({ draft: { ...detailOf().draft, sections: [{ kind: 'button', background: 'brand', label: 'خرید', href: '/products' }] } }));
+    const save = await screen.findByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }) as HTMLButtonElement;
+    const ground = screen.getByLabelText('زمینه') as HTMLSelectElement;
+    expect(ground.value).toBe('dark');
+    expect([...ground.options].map(option => option.text)).toEqual(['سفید', 'آبی روشن', 'سرمه‌ای']);
+    fireEvent.change(screen.getByLabelText('نوشتهٔ دکمه'), { target: { value: 'خرید از کارگاه' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(calls('PUT')).toHaveLength(1));
+    expect(JSON.parse(calls('PUT')[0][1]!.body!).sections[0]).toMatchObject({ background: 'brand', label: 'خرید از کارگاه' });
   });
 
   it('never overwrites unsaved edits with a colleague\'s newer copy: it says so and waits for a choice', async () => {

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useHasPermission } from '../../../contexts/AuthContext';
 import {
-  IMAGE_ALT_MAX, RICH_TEXT_HEADING_LEVELS, TEXT_ALIGNS, TEXT_COLORS, TEXT_COLOR_TITLES, pageLink, safeRichDoc, type RichDoc, type TextAlign as Align,
+  IMAGE_ALT_MAX, RICH_TEXT_HEADING_LEVELS, TEXT_ALIGNS, TEXT_COLOR_CHOICES, TEXT_COLOR_TITLES, pageLink, safeRichDoc, type RichDoc, type TextAlign as Align,
   type TextColor,
 } from '../../../lib/storefront/storefrontPageRules';
 import { LibraryImageList, libraryThumbUrl } from './LibraryImageField';
@@ -101,7 +101,8 @@ const keptForm = (json: unknown): RichDoc => safeRichDoc(json).doc ?? (json as R
 const ALIGN_ICONS = { right: AlignRight, center: AlignCenter, left: AlignLeft, justify: AlignJustify } as const;
 const ALIGN_TITLES: Readonly<Record<Align, string>> = { right: 'راست‌چین', center: 'وسط‌چین', left: 'چپ‌چین', justify: 'هم‌تراز' };
 const HEADING_TITLES: Readonly<Record<number, string>> = { 2: 'تیتر بزرگ', 3: 'تیتر میانه', 4: 'تیتر کوچک' };
-const COLOR_CLASSES: Readonly<Record<TextColor, string>> = { brand: 'bg-sky-800', accent: 'bg-sky-500', muted: 'bg-slate-400', danger: 'bg-rose-600' };
+// the swatches are the colours the site draws (brand redesign): the brand book's mid blue and its second ink
+const COLOR_CLASSES: Readonly<Record<TextColor, string>> = { brand: 'bg-[#3c5582]', accent: 'bg-[#3c5582]', muted: 'bg-[#4a5a78]', danger: 'bg-rose-600' };
 
 const tool = (active: boolean) => `inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-xs font-bold ${active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'} disabled:opacity-40`;
 const CONTENT = [
@@ -110,7 +111,8 @@ const CONTENT = [
   '[&_ul]:list-disc [&_ul]:ps-6 [&_ol]:list-decimal [&_ol]:ps-6 [&_blockquote]:border-s-4 [&_blockquote]:border-slate-300 [&_blockquote]:ps-3 [&_blockquote]:text-slate-600',
   '[&_hr]:my-3 [&_hr]:border-slate-300 [&_a]:text-sky-700 [&_a]:underline',
   '[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-1.5 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-50 [&_th]:p-1.5',
-  '[&_[data-text-color=brand]]:text-sky-800 [&_[data-text-color=accent]]:text-sky-600 [&_[data-text-color=muted]]:text-slate-500 [&_[data-text-color=danger]]:text-rose-600',
+  // the words in the editor take the same colours as the swatches: both blues are the one brand blue the site draws
+  '[&_[data-text-color=brand]]:text-[#3c5582] [&_[data-text-color=accent]]:text-[#3c5582] [&_[data-text-color=muted]]:text-[#4a5a78] [&_[data-text-color=danger]]:text-rose-600',
 ].join(' ');
 
 function Toolbar({ editor, label, canPickImage }: { editor: Editor; label: string; canPickImage: boolean }) {
@@ -154,8 +156,9 @@ function Toolbar({ editor, label, canPickImage }: { editor: Editor; label: strin
               onClick={() => run(c => (active ? c.unsetTextAlign() : c.setTextAlign(align)))}><Icon className="h-4 w-4" /></button>
           );
         })}
-        {TEXT_COLORS.map((color) => {
-          const active = editor.isActive('textColor', { color });
+        {TEXT_COLOR_CHOICES.map((color) => {
+          // a word saved as «accent» is drawn in the same mid blue, so it shows as «آبی برند»
+          const active = editor.isActive('textColor', { color }) || (color === 'brand' && editor.isActive('textColor', { color: 'accent' }));
           return (
             <button key={color} type="button" className={tool(active)} aria-pressed={active} aria-label={`رنگ ${TEXT_COLOR_TITLES[color]}`}
               onClick={() => run(c => (active ? c.unsetMark('textColor') : c.setMark('textColor', { color })))}>
