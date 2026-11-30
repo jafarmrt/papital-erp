@@ -7,6 +7,7 @@ import { categoryPath, collectionPath, productPath } from '../../lib/brand';
 import { faNumber, formatPrice } from '../../lib/format';
 import { whatsappLink } from '../../lib/whatsapp';
 import { ProductGrid, ProductImage } from '../ProductCard';
+import { WasPrice } from '../WasPrice';
 
 /**
  * v12 phase 10e: the seven parts the home page has always had, each drawn from its words (the shop's, once it publishes
@@ -69,7 +70,10 @@ export function HomeIntro({ part, product, heading }: { part: Part<'homeIntro'>;
               <ProductImage image={product.cover} eager sizes="600px" className="transition-transform duration-700 ease-motion group-hover:scale-[1.02]" />
               <figcaption className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-control bg-card/90 px-4 py-3 backdrop-blur">
                 <span className="line-clamp-1 font-medium">{product.name}</span>
-                <span className="shrink-0 font-bold">{formatPrice(product.retailPrice)}</span>
+                <span className="flex shrink-0 items-baseline gap-2">
+                  <WasPrice item={product} className="text-sm" />
+                  <span className="font-bold">{formatPrice(product.retailPrice)}</span>
+                </span>
               </figcaption>
             </figure>
           </Link>

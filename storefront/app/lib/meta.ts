@@ -2,6 +2,7 @@ import type { RootData } from '../root';
 import { DEFAULT_SHOP, type SiteBrand } from './shopInfo';
 import { mediaPath } from './brand';
 import { pageCardImage, pageDescription, pagePath, type SitePage } from './pages';
+import { wasPriceOf } from './compareAt';
 
 /** The matched routes as a page's `meta` gets them; the root's data holds the shop's name */
 export type MetaMatches = ReadonlyArray<{ id: string; data?: unknown } | undefined>;
@@ -52,8 +53,13 @@ export function sitePageMeta(page: SitePage, siteUrl: string, matches: MetaMatch
  * `product_price` (whole toman) and `availability` (`instock` / `outofstock`); Emalls and others read the Open Graph
  * product fields (the price in rial with its currency) and the page's schema.org Product. A price that is not whole toman
  * is written rounded down, as the comparison sites take no fraction.
+ * v12 phase 10h: an item with a «قیمت پیش از تخفیف» adds `product_old_price` (whole toman), the name Torob's own
+ * integrations write for the price before a discount (its product API calls the same value `old_price`; its guide page
+ * could not be read when this was written). `product_price` and the Open Graph price stay the price a buyer pays: Open
+ * Graph's own pattern would move the full price there and the paid one to `sale_price`, which a reader of
+ * `product:price:amount` alone would take as the price, so it is left as it was.
  */
-export function productMeta(item: { sku: string; name: string; retailPrice: string; stock: { status: string } }) {
+export function productMeta(item: { sku: string; name: string; retailPrice: string; compareAtPrice?: unknown; discountPercent?: unknown; stock: { status: string } }) {
   const inStock = item.stock.status !== 'out';
   const tags: Array<Record<string, string>> = [
     { name: 'product_id', content: item.sku },
@@ -69,6 +75,8 @@ export function productMeta(item: { sku: string; name: string; retailPrice: stri
       { property: 'product:price:amount', content: item.retailPrice },
       { property: 'product:price:currency', content: 'IRR' },
     );
+    const was = wasPriceOf(item);
+    if (was) tags.push({ name: 'product_old_price', content: (BigInt(was.compareAtPrice) / 10n).toString() });
   }
   return tags;
 }

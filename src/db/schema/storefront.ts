@@ -18,6 +18,11 @@ export const storefrontProducts = pgTable('storefront_products', {
   seoTitle: text('seo_title').notNull().default(''),
   seoDescription: text('seo_description').notNull().default(''),
   sortOrder: integer('sort_order').notNull().default(0),
+  /**
+   * v12 phase 10h (migration 0044): «قیمت پیش از تخفیف», whole rials, null = none. Shown only (struck through, with the
+   * server's «٪»), and only while it is above the retail price; no order, quote or invoice reads it.
+   */
+  compareAtPrice: moneyNumeric('compare_at_price'),
   createdBy: text('created_by').notNull().default(''),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),

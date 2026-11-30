@@ -38,6 +38,8 @@
     "نمونه‌الف"
    ],
    "retailPrice": "8900000",
+   "compareAtPrice": "11200000",
+   "discountPercent": 20,
    "stock": {
     "status": "low",
     "quantity": null

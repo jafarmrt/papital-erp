@@ -10,7 +10,8 @@ import { StorefrontProductEditor } from './StorefrontProductEditor';
 
 /**
  * v11 phase 8.1: which finished products are on the site. Each row shows the retail price of the site's list, the cover,
- * the sellable stock of the site's warehouse and, when it cannot be published, why.
+ * the sellable stock of the site's warehouse and, when it cannot be published, why. v12 phase 10h: and the «قیمت پیش از
+ * تخفیف» with its «٪», or why the site does not show it.
  */
 const FILTERS: Array<{ value: StorefrontProductFilter['published']; label: string }> = [
   { value: 'all', label: 'همه' }, { value: 'published', label: 'روی سایت' }, { value: 'unpublished', label: 'منتشرنشده' },
@@ -77,7 +78,15 @@ export function StorefrontProductsSection({ canManage }: { canManage: boolean })
                       {!row.hasCover && <span className="ms-2 inline-flex items-center gap-1 text-amber-700"><ImageOff className="w-3 h-3" />بی تصویر شاخص</span>}
                     </p>
                   </td>
-                  <td className="p-2">{row.retailPrice ? rial.number(row.retailPrice) : <span className="text-slate-400">ندارد</span>}</td>
+                  <td className="p-2">
+                    {row.retailPrice ? rial.number(row.retailPrice) : <span className="text-slate-400">ندارد</span>}
+                    {/* v12 phase 10h: the price before and its «٪» as the site shows them, or why the site does not */}
+                    {row.compareAtPrice && (row.discountPercent !== null
+                      ? <p className="text-xs text-slate-500">پیش از تخفیف <s>{rial.number(row.compareAtPrice)}</s> ({formatPersianNumber(row.discountPercent)}٪)</p>
+                      : <p className="text-xs text-amber-700">
+                        پیش از تخفیف {rial.number(row.compareAtPrice)}: {row.retailPrice ? 'از قیمت تکی بیشتر نیست، پس روی سایت نشان داده نمی‌شود' : 'بی قیمت تکی روی سایت نشان داده نمی‌شود'}
+                      </p>)}
+                  </td>
                   <td className="p-2">{formatPersianNumber(row.sellable)}</td>
                   <td className="p-2">
                     {row.published

@@ -13,7 +13,7 @@ import { storefrontSellable } from './storefrontStock.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 import type { StorefrontSettingsInput } from '../../lib/storefront/storefrontContracts.js';
 import { listShippingMethods } from './storefrontShipping.service.js';
-import { imagesOf, pricesOf } from './storefrontItemData.js';
+import { compareAtOf, imagesOf, pricesOf } from './storefrontItemData.js';
 import { smsLoginOn } from './storefrontSmsSettings.service.js';
 import { emailCodesOn } from './storefrontEmailOtp.service.js';
 import { keptOnSale } from './storefrontOnSaleCache.js';
@@ -58,6 +58,9 @@ export interface OnSale {
   /** storefrontDesignKey: items with the same key share a design («از همین طرح»); the key itself is never sent */
   designKey: string;
   retailPrice: string;
+  /** v12 phase 10h: «قیمت پیش از تخفیف» and its «٪», only while above `retailPrice`; shown only, never read by an order */
+  compareAtPrice: string | null;
+  discountPercent: number | null;
 }
 
 /** Every item the site offers now, in the shop's own order */
@@ -73,17 +76,19 @@ async function itemsOnSale(executor: DbExecutor, settings: StorefrontSettingsInp
     collections: items.collections, sortOrder: storefrontProducts.sortOrder, description: items.productDescription,
     material: items.material, size: items.size, color: items.color, weight: items.weight, designYear: items.designYear,
     seoTitle: storefrontProducts.seoTitle, seoDescription: storefrontProducts.seoDescription, transferCode: items.transferCode,
+    compareAt: storefrontProducts.compareAtPrice,
   }).from(storefrontProducts).innerJoin(items, eq(items.id, storefrontProducts.itemId)).where(and(...conditions));
   if (rows.length === 0) return [];
   const ids = rows.map(r => r.itemId);
   const retail = await pricesOf(executor, ids, settings.retailPriceList);
   const out: OnSale[] = [];
-  for (const { transferCode, ...r } of rows) {
+  for (const { transferCode, compareAt, ...r } of rows) {
     const retailPrice = retail.get(r.itemId);
     if (!retailPrice) continue;
     out.push({
       ...r, category: r.category ?? '', collections: r.collections ?? [], description: r.description ?? '', material: r.material ?? '',
       size: r.size ?? '', color: r.color ?? '', weight: r.weight ?? null, designKey: storefrontDesignKey(transferCode, r.sku), retailPrice,
+      ...compareAtOf(compareAt, retailPrice),
     });
   }
   return out.sort((a, b) => (a.sortOrder - b.sortOrder) || (a.itemId - b.itemId));
@@ -138,7 +143,7 @@ function stockOf(sellable: Map<number, number>, itemId: number, settings: Storef
 function cardOf(item: OnSale, stock: StorefrontStock, cover: StorefrontImage | null): StorefrontProductCard {
   return {
     slug: item.slug, sku: item.sku, name: item.name, category: item.category, collections: item.collections,
-    retailPrice: item.retailPrice, stock, cover,
+    retailPrice: item.retailPrice, compareAtPrice: item.compareAtPrice, discountPercent: item.discountPercent, stock, cover,
   };
 }
 

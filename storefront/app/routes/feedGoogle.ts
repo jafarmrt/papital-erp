@@ -3,6 +3,7 @@ import { feed, shopInfo } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { mediaPath, productPath } from '../lib/brand';
 import { DEFAULT_SHOP, type SiteBrand } from '../lib/shopInfo';
+import { wasPriceOf } from '../lib/compareAt';
 
 /**
  * v11 phase 8.5b (start plan 8.5 §4): the product feed in Google's format (RSS 2.0 with the `g:` fields), at
@@ -24,10 +25,17 @@ const xml = (text: string) => text
 
 const tag = (name: string, value: string) => (value ? `<${name}>${xml(value)}</${name}>` : '');
 
-/** One item of the feed; a price is whole rials, as Google reads «14500000 IRR» */
+/**
+ * One item of the feed; a price is whole rials, as Google reads «14500000 IRR». v12 phase 10h: an item with a «قیمت پیش
+ * از تخفیف» is sent as Google's spec has a discount: `g:price` is the price before (the base price «that you charged
+ * previously») and `g:sale_price` the price a buyer pays now, with no end date (it holds until the shop removes it).
+ * Google's own rules for showing it as a sale (the base price really charged for days before, a discount of more than
+ * 5%) are the shop's to keep; the ERP's editor says the price before must be one the item was sold at.
+ */
 export function feedItem(item: StorefrontFeedItem, siteUrl: string, brand: SiteBrand = DEFAULT_SHOP.brand): string {
   const photos = item.images.map(image => `${siteUrl}${mediaPath(image.sha256)}`);
   const description = item.description || `${item.name}، ${brand.tagline}.`;
+  const was = wasPriceOf(item);
   return [
     '<item>',
     tag('g:id', item.sku),
@@ -37,7 +45,9 @@ export function feedItem(item: StorefrontFeedItem, siteUrl: string, brand: SiteB
     tag('g:image_link', photos[0] ?? ''),
     ...photos.slice(1).map(url => tag('g:additional_image_link', url)),
     tag('g:availability', item.inStock ? 'in_stock' : 'out_of_stock'),
-    tag('g:price', `${item.retailPrice} IRR`),
+    ...(was
+      ? [tag('g:price', `${was.compareAtPrice} IRR`), tag('g:sale_price', `${item.retailPrice} IRR`)]
+      : [tag('g:price', `${item.retailPrice} IRR`)]),
     tag('g:brand', brand.fullName),
     tag('g:condition', 'new'),
     // handmade pieces have no GTIN or maker's part number
