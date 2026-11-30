@@ -282,6 +282,10 @@ jobs:
         with:
           node-version: '24'
           cache: 'npm'
+          # v12 phase 10 (launch pack part 8): the shop site's packages too, for its phone purchase run below
+          cache-dependency-path: |
+            package-lock.json
+            storefront/package-lock.json
 
       - name: Install Dependencies
         run: npm ci
@@ -313,11 +317,27 @@ jobs:
         run: npx playwright install-deps chromium firefox
 
       - name: Critical Path, Fresh Install and the Four Business Flows (purchase, production, payroll, treasury)
+        id: erp-e2e
         # dist/server.cjs on an empty database; migrations and seed at start, admin from the setup route.
         # e2e/flows/ (I-02) reads the ledger through E2E_DATABASE_URL; the whole suite runs in about 30 s.
         env:
           E2E_DATABASE_URL: postgresql://postgres:test@localhost:5432/erp_e2e
         run: npm run test:e2e
+
+      # v12 phase 10 (launch pack part 8, start plan §7.4): the shop site's whole purchase in the same Chromium, on a phone
+      # 360 pixels wide, against the site's mock Storefront API (playwright.storefront.config.ts)
+      # the site's run is its own signal, so it runs even when the ERP's run above failed
+      - name: Shop Site Packages and Production Build
+        id: site-build
+        if: ${{ !cancelled() && (success() || steps.erp-e2e.outcome == 'failure') }}
+        working-directory: storefront
+        run: |
+          npm ci
+          npx react-router build
+
+      - name: Shop Site Purchase on a 360-Pixel Phone (mock Storefront API)
+        if: ${{ !cancelled() && steps.site-build.outcome == 'success' }}
+        run: npm run test:e2e:storefront
 
       # v10.0.152 (I-06): the page snapshot of each failed test goes to the log too, readable without the artifact
       - name: Print Failed Page Snapshots
