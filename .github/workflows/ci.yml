@@ -329,14 +329,14 @@ jobs:
       # the site's run is its own signal, so it runs even when the ERP's run above failed
       - name: Shop Site Packages and Production Build
         id: site-build
-        if: success() || steps.erp-e2e.outcome == 'failure'
+        if: ${{ !cancelled() && (success() || steps.erp-e2e.outcome == 'failure') }}
         working-directory: storefront
         run: |
           npm ci
           npx react-router build
 
       - name: Shop Site Purchase on a 360-Pixel Phone (mock Storefront API)
-        if: steps.site-build.outcome == 'success'
+        if: ${{ !cancelled() && steps.site-build.outcome == 'success' }}
         run: npm run test:e2e:storefront
 
       # v10.0.152 (I-06): the page snapshot of each failed test goes to the log too, readable without the artifact
