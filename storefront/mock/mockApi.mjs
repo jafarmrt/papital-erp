@@ -103,9 +103,11 @@ const menusFail = process.env.MOCK_MENUS === 'fail';
 const menuPlaces = { header: null, drawer: null, footer: null, bottom: null, ...(process.env.MOCK_MENUS && !menusFail ? JSON.parse(process.env.MOCK_MENUS) : {}) };
 
 // v12 phase 10g, part 2: the bar and the pop-up of «اعلان‌های سایت»; none unless MOCK_NOTICES names them as JSON
-// (MOCK_NOTICES=fail answers 500, to test that the site then shows no notice and no error)
+// (MOCK_NOTICES=fail answers 500 and MOCK_NOTICES=missing 404, as a site switched off or an ERP not yet updated does,
+// to test that the site then shows no notice and no error)
 const noticesFail = process.env.MOCK_NOTICES === 'fail';
-const noticeData = { bar: null, popup: null, ...(process.env.MOCK_NOTICES && !noticesFail ? JSON.parse(process.env.MOCK_NOTICES) : {}) };
+const noticesMissing = process.env.MOCK_NOTICES === 'missing';
+const noticeData = { bar: null, popup: null, ...(process.env.MOCK_NOTICES && !noticesFail && !noticesMissing ? JSON.parse(process.env.MOCK_NOTICES) : {}) };
 let noticeReads = 0;
 
 const fold = s => String(s).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[‌\s]+/g, ' ');
@@ -540,6 +542,7 @@ createServer(async (req, res) => {
   if (route === '/menus') return menusFail ? send(res, 500, { error: 'down' }) : send(res, 200, { data: menuPlaces });
   if (route === '/notices') {
     noticeReads++;
+    if (noticesMissing) return send(res, 404, { error: 'پیدا نشد', code: 'NOT_FOUND' });
     return noticesFail ? send(res, 500, { error: 'down' }) : send(res, 200, { data: noticeData });
   }
   if (route === '/seo') return send(res, 200, { data: seo });

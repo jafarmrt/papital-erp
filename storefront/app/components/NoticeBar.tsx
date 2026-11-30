@@ -23,6 +23,8 @@ export function NoticeBar({ bar }: { bar: SiteBar }) {
   const close = () => {
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = `${BAR_CLOSED_COOKIE}=${bar.stamp}; Path=/; SameSite=Lax; Max-Age=${BAR_CLOSED_MAX_AGE}${secure}`;
+    // the button goes away with the bar: the keyboard moves on to the header, not back to the top of the page
+    [...document.querySelectorAll<HTMLElement>('header a[href], header button')].find(element => element.getClientRects().length > 0)?.focus();
     setClosed(true);
   };
   const outside = bar.external ? { rel: 'noopener noreferrer' } : {};

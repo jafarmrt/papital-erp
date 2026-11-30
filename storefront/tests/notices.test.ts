@@ -19,6 +19,7 @@ const NOTICES = {
 };
 let mock: ChildProcess;
 let handle: (request: Request) => Promise<Response>;
+let built: ServerBuild;
 
 beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
@@ -33,6 +34,7 @@ beforeAll(async () => {
   process.env.STOREFRONT_API_KEY = KEY;
   process.env.STOREFRONT_SITE_URL = 'https://shop.example';
   const build = await import(path.join(import.meta.dirname, '../build/server/index.js')) as ServerBuild;
+  built = build;
   handle = createRequestHandler(build, 'production');
 });
 
@@ -93,6 +95,21 @@ describe('the pop-up', () => {
     for (const id of ['routes/cart', 'routes/checkout', 'routes/order', 'routes/orderTrack', 'routes/account', 'routes/accountSignIn', 'routes/accountContact', 'routes/pagePreview']) {
       expect(popupAllowedOn(['root', id], 'all'), id).toBe(false);
     }
+  });
+
+  it('never opens on a page of the cart, the checkout, an order, the account or a preview, whatever its route file is called', () => {
+    const routes = built.routes as Record<string, { id: string; path?: string; parentId?: string; module: { default?: unknown } }>;
+    const fullPath = (id: string): string => {
+      const route = routes[id];
+      const parent = route.parentId ? fullPath(route.parentId) : '';
+      return [parent, route.path ?? ''].filter(Boolean).join('/');
+    };
+    const pages = Object.values(routes).filter(route => typeof route.module.default === 'function');
+    const shopping = pages.filter(route => /^(account|cart|checkout|orders|preview)(\/|$)/.test(fullPath(route.id)));
+    expect(shopping.map(route => fullPath(route.id)).sort()).toEqual(expect.arrayContaining(['account', 'account/sign-in', 'cart', 'checkout', 'orders/:number', 'orders/track', 'preview/:token']));
+    for (const route of shopping) expect(popupAllowedOn(['root', route.id], 'all'), fullPath(route.id)).toBe(false);
+    const others = pages.filter(route => route.id !== 'root' && !shopping.includes(route));
+    for (const route of others) expect(popupAllowedOn(['root', route.id], 'all'), fullPath(route.id)).toBe(true);
   });
 
   it('opens once in seven days in a browser', () => {

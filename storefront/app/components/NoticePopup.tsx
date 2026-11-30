@@ -6,14 +6,20 @@ import { POPUP_SEEN_KEY, popupAllowedOn, popupParagraphs, popupRested, popupSeen
 
 /**
  * v12 phase 10g, part 2 (start plan §7.2 «۱۰ز», decision 9): the «پاپ‌آپ» of the ERP's «اعلان‌های سایت». It lives only
- * in the browser: nothing of it is in the page the server draws, so it never slows a page down and a browser without
- * JavaScript never sees it. It opens `delaySeconds` seconds (never fewer than five) after a page opens, on every page
+ * in the browser: the server draws none of it (its words travel only in the page's data), so it never slows a page down
+ * and a browser without JavaScript never sees it. A visitor typing in a field is not interrupted. It opens `delaySeconds` seconds (never fewer than five) after a page opens, on every page
  * or only on the home page, never on the cart, the checkout, an order's pages, the account's pages or a preview, and
  * at most once in `NOTICE_POPUP_REST_DAYS` days in a browser (a browser that cannot remember shows none). It closes by
  * its button, by Esc and by a click outside it; the keyboard stays inside it while it is open and goes back to where
  * it was when it closes. Every word is text, and its button goes where the ERP said, as written.
  */
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const TYPING_WAIT_MS = 5000;
+/** Whether a pointer is outside the window itself (on the shade around it), not on its content or its scrollbar */
+const outsideOf = (element: HTMLElement, x: number, y: number) => {
+  const box = element.getBoundingClientRect();
+  return x < box.left || x > box.right || y < box.top || y > box.bottom;
+};
 
 export function NoticePopup({ popup }: { popup: SitePopup }) {
   const allowed = popupAllowedOn(useMatches().map(match => match.id), popup.scope);
@@ -23,7 +29,14 @@ export function NoticePopup({ popup }: { popup: SitePopup }) {
 
   useEffect(() => {
     if (!allowed || shown.current) return;
-    const timer = window.setTimeout(() => {
+    let timer = 0;
+    const tryOpen = () => {
+      // a visitor typing in a field is not interrupted: the window waits a few seconds more
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && (active.matches('input, textarea, select') || active.isContentEditable)) {
+        timer = window.setTimeout(tryOpen, TYPING_WAIT_MS);
+        return;
+      }
       try {
         if (!popupRested(window.localStorage.getItem(POPUP_SEEN_KEY), Date.now())) return;
         window.localStorage.setItem(POPUP_SEEN_KEY, popupSeenValue(popup.stamp, Date.now()));
@@ -33,7 +46,8 @@ export function NoticePopup({ popup }: { popup: SitePopup }) {
       }
       shown.current = true;
       setOpen(true);
-    }, popup.delaySeconds * 1000);
+    };
+    timer = window.setTimeout(tryOpen, popup.delaySeconds * 1000);
     return () => window.clearTimeout(timer);
   }, [allowed, pathname, popup.stamp, popup.delaySeconds]);
 
@@ -58,7 +72,8 @@ function PopupDialog({ popup, onClosed }: { popup: SitePopup; onClosed: () => vo
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!element.open) element.showModal();
     element.querySelector<HTMLElement>('[data-close]')?.focus();
-    const closed = () => closedRef.current();
+    // a close that a re-run of this effect already undid (React's development double run) is no close
+    const closed = () => { if (!element.open) closedRef.current(); };
     element.addEventListener('close', closed);
     return () => {
       element.removeEventListener('close', closed);
@@ -69,6 +84,8 @@ function PopupDialog({ popup, onClosed }: { popup: SitePopup; onClosed: () => vo
   }, []);
 
   const close = () => dialog.current?.close();
+  // a press and its release both on the shade close it; a drag that ends outside (selecting the code) does not
+  const pressedOutside = useRef(false);
   const keepFocusInside = (event: React.KeyboardEvent<HTMLDialogElement>) => {
     if (event.key !== 'Tab') return;
     const all = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)];
@@ -89,9 +106,14 @@ function PopupDialog({ popup, onClosed }: { popup: SitePopup; onClosed: () => vo
   const titleId = 'notice-popup-title';
 
   return (
-    // a click on the dialog itself, not on its content, is a click on the shade around it
     <dialog ref={dialog} aria-labelledby={popup.title ? titleId : undefined} aria-label={popup.title ? undefined : 'اعلان'} data-notice-popup
-      onClick={event => { if (event.target === event.currentTarget) close(); }} onKeyDown={keepFocusInside}
+      onPointerDown={event => { pressedOutside.current = event.target === event.currentTarget && outsideOf(event.currentTarget, event.clientX, event.clientY); }}
+      onClick={event => {
+        const outside = pressedOutside.current && event.target === event.currentTarget && outsideOf(event.currentTarget, event.clientX, event.clientY);
+        pressedOutside.current = false;
+        if (outside) close();
+      }}
+      onKeyDown={keepFocusInside}
       className="m-auto max-h-[90dvh] w-[min(92vw,28rem)] overflow-y-auto rounded-surface bg-card p-0 text-foreground shadow-xl backdrop:bg-foreground/50">
       <div className="space-y-4 p-6">
         <div className="flex items-start justify-between gap-3">
