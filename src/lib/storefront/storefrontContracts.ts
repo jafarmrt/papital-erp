@@ -205,6 +205,12 @@ export interface StorefrontProductCard {
    */
   compareAtPrice: string | null;
   discountPercent: number | null;
+  /**
+   * v12 phase 11b: the last day of the sale on the item (a Tehran day, `YYYY-MM-DD`), null when none is on it. While a
+   * sale is on, `retailPrice` is the sale's price and `compareAtPrice` and `discountPercent` the price it is taken from
+   * and its «٪». Nothing else of a sale (its name, id, groups, a sale yet to start or one turned off) is sent.
+   */
+  saleEndsOn: string | null;
   stock: StorefrontStock;
   cover: StorefrontImage | null;
 }

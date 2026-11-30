@@ -17,14 +17,14 @@ import { STOREFRONT_BOT_USER, resolveSiteCustomer } from './storefrontCustomer.j
 import { activeGroupOf, sessionAccount, type AccountRecord, type GroupRecord } from './storefrontBuyerAuth.service.js';
 import { isProofRefusal, proveOrderBuyer, type OrderProof } from './storefrontOrderProof.js';
 import { inboxKey, normalizeEmail } from '../../lib/storefront/storefrontEmailRules.js';
-import { priceCart, shippingOptions } from './storefrontOrderCart.js';
+import { priceCart, shippingOptions, type PricedCart, type PricedLine } from './storefrontOrderCart.js';
 import { isOrderAccessKey, newAccessSalt, orderAccessKey, requestHashOf } from './storefrontOrderKeys.js';
 import { notifySiteOrder } from './storefrontOrderNotices.js';
 import { buyerOrderView, type OrderRecord } from './storefrontOrderView.js';
 import { storefrontSellable, storefrontWarehouseCode } from './storefrontStock.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 import { queueOrderSms } from './storefrontSms.service.js';
-import { appliedDiscount, chooseDiscount, redeemDiscount, type DiscountChoice } from './storefrontDiscountApply.js';
+import { appliedDiscount, chooseDiscount, redeemDiscount, type DiscountBuyer, type DiscountChoice } from './storefrontDiscountApply.js';
 import { normalizeDiscountCode, spreadDiscount } from '../../lib/storefront/storefrontDiscountRules.js';
 import { keepOrderAddress } from './storefrontBuyerAddresses.service.js';
 
@@ -196,14 +196,24 @@ export async function quoteShipping(input: ShippingQuoteRequest, rawSession?: un
   const cart = await priceCart(orm, settings, lines, buyer.group);
   const code = typedDiscountCode(input.discountCode);
   // the quote has no phone yet: the phone's own uses and first order are checked again when the order is placed
-  const choice = code ? await chooseDiscount(orm, code, cart.itemsAmount, { ...buyer, phoneKey: '' }) : null;
+  const choice = code ? await codeFor(orm, code, cart, { ...buyer, phoneKey: '' }) : null;
   return {
     itemsAmount: cart.itemsAmount,
-    lines: cart.lines.map(l => ({ slug: l.item.slug, quantity: l.quantity, amount: l.lineAmount })),
+    saleAmount: cart.saleAmount,
+    lines: cart.lines.map(l => ({ slug: l.item.slug, quantity: l.quantity, amount: l.lineAmount, ...quotedSale(l) })),
     discount: choice ? appliedDiscount(choice.code.code, choice.code.title, choice.amount.toString()) : null,
     options: await shippingOptions(orm, settings, cart, province, discountedSubtotal(cart.itemsAmount, choice)),
   };
 }
+
+/** v12 phase 11b (§8.3 item 4): a code is reckoned on the lines without a sale only */
+const codeFor = (executor: DbExecutor, code: string, cart: PricedCart, buyer: DiscountBuyer, options: { lock?: boolean } = {}) =>
+  chooseDiscount(executor, code, cart.codeableAmount, buyer, { ...options, saleInCart: cart.saleAmount !== '0' });
+
+/** v12 phase 11b: a quoted line on sale says what it was before the sale and the sale's last day */
+const quotedSale = (line: PricedLine) => (line.sale
+  ? { listAmount: (BigInt(line.basePrice) * BigInt(line.quantity)).toString(), saleEndsOn: line.sale.endsOn }
+  : { listAmount: line.lineAmount, saleEndsOn: null });
 
 /** The items amount after a code: free shipping is reckoned on what the buyer pays for the items */
 const discountedSubtotal = (itemsAmount: string, choice: DiscountChoice | null): string =>
@@ -293,10 +303,12 @@ async function placeInTransaction(
 
   // the code under its row lock, so its uses counted here hold until the commit (two orders never take its last use)
   const choice = order.discountCode
-    ? await chooseDiscount(tx, order.discountCode, cart.itemsAmount, { ...buyer, ...discountKeys }, { lock: true })
+    ? await codeFor(tx, order.discountCode, cart, { ...buyer, ...discountKeys }, { lock: true })
     : null;
   const discountAmount = (choice?.amount ?? 0n).toString();
-  const lineDiscounts = spreadDiscount(cart.lines.map(l => BigInt(l.lineAmount)), choice?.amount ?? 0n);
+  // the code is spread over the lines without a sale only; a sale line's own discount is its sale (§8.3 item 7)
+  const codeShares = spreadDiscount(cart.lines.map(l => (l.sale ? 0n : BigInt(l.lineAmount))), choice?.amount ?? 0n);
+  const lineDiscounts = cart.lines.map((l, i) => BigInt(l.saleAmount) + codeShares[i]);
   const option = (await shippingOptions(tx, settings, cart, order.province, discountedSubtotal(cart.itemsAmount, choice))).find(o => o.code === order.shippingMethod);
   if (!option) throw fieldError('shippingMethod', 'این روش ارسال برای این سبد و استان در دسترس نیست؛ روش دیگری انتخاب کنید.');
   const shippingAmount = option.kind === 'cost' ? option.amount : '0';
@@ -312,10 +324,11 @@ async function placeInTransaction(
   const documentId = await DocumentService.createDocument({
     docType: 'invoice', status: 'proforma', inOut: 'out', user: STOREFRONT_BOT_USER,
     partyId: customer.id, buyerName: customer.name, buyerPhone: order.phone, buyerCity: order.city, buyerAddress: fullAddress,
-    notes: `${ORDER_NOTE_PREFIX} ${orderNumber}، ارسال: ${option.title}${option.kind === 'on_delivery' ? ' (هزینه در محل)' : ''}${onAccount ? '، پرداخت به حساب' : ''}${buyer.group ? `، گروه خریدار «${buyer.group.title}»` : ''}${choice ? `، کد تخفیف ${choice.code.code}` : ''}${order.gift ? '، هدیه است (بی قیمت روی بسته)' : ''}`,
+    notes: `${ORDER_NOTE_PREFIX} ${orderNumber}، ارسال: ${option.title}${option.kind === 'on_delivery' ? ' (هزینه در محل)' : ''}${onAccount ? '، پرداخت به حساب' : ''}${buyer.group ? `، گروه خریدار «${buyer.group.title}»` : ''}${cart.saleAmount !== '0' ? '، با حراج' : ''}${choice ? `، کد تخفیف ${choice.code.code}` : ''}${order.gift ? '، هدیه است (بی قیمت روی بسته)' : ''}`,
     currency: 'IRR', vatAmount: 0, vatPercent: 0, serviceChargeAmount: shippingAmount,
     items: cart.lines.map((l, i) => ({
-      itemId: l.item.itemId, quantity: l.quantity, unit_price: Number(l.unitPrice), location: warehouse,
+      // v12 phase 11b: the unit's base price, and a sale as the line's discount, so the proforma shows what was taken off
+      itemId: l.item.itemId, quantity: l.quantity, unit_price: Number(l.basePrice), location: warehouse,
       ...(lineDiscounts[i] > 0n ? { discount: lineDiscounts[i].toString() } : {}),
     })),
     location: warehouse, externalTx: tx,
@@ -337,6 +350,7 @@ async function placeInTransaction(
     reserveUntil: sql`now() + make_interval(hours => ${onAccount ? settings.approvalHours : settings.reservationHours})`,
     buyerAccountId: buyer.account?.id ?? null, buyerGroupId: buyer.group?.id ?? null, paymentMethod: order.paymentMethod,
     discountCodeId: choice?.code.id ?? null, discountCode: choice?.code.code ?? '', discountAmount: money(discountAmount),
+    saleAmount: money(cart.saleAmount),
     buyerName: order.buyerName ?? '', recipientPhone: order.recipientPhone ?? '', isGift: order.gift ? 1 : 0, giftMessage: order.giftMessage ?? '',
     updatedBy: STOREFRONT_BOT_USER,
   }).returning();
@@ -350,7 +364,7 @@ async function placeInTransaction(
     description: `ثبت سفارش سایت ${orderNumber} با پیش‌فاکتور «${storedDocument?.refNumber ?? documentId}»`,
     details: {
       after: {
-        orderNumber, documentId, customerId: customer.id, shippingMethod: option.code, itemsAmount: cart.itemsAmount,
+        orderNumber, documentId, customerId: customer.id, shippingMethod: option.code, itemsAmount: cart.itemsAmount, saleAmount: cart.saleAmount,
         shippingAmount, discountCode: row.discountCode, discountAmount, payableAmount: payable, reserveUntil: row.reserveUntil, paymentMethod: order.paymentMethod,
         buyerAccountId: row.buyerAccountId, buyerGroupId: row.buyerGroupId, buyerName: row.buyerName, isGift: row.isGift,
       },

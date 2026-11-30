@@ -181,11 +181,16 @@ export const randomKey = (): string =>
 
 /**
  * The purchase event of an order just placed: its lines and sums only (`value` is the items after the discount).
+ * v12 phase 11b: an item's price is the unit price it was paid at, after its line's sale and code share (GA4's own rule
+ * for a discounted item), rounded down to a whole rial; the order page's lines carry the unit before them.
  * `transactionId` is the one the order page's loader made from the order's number with this server's key
  * (`purchaseIdOf`): the same for the same order wherever it is opened, so GA4 drops a repeat, and no way back to the number.
  */
+const paidUnit = (line: { unitPrice: string; lineAmount: string; quantity: number }): string =>
+  (/^\d+$/.test(line.lineAmount) && Number.isInteger(line.quantity) && line.quantity > 0 ? (BigInt(line.lineAmount) / BigInt(line.quantity)).toString() : line.unitPrice);
+
 export function purchaseEvent(order: Pick<BuyerOrder, 'lines' | 'itemsAmount' | 'discount' | 'shipping'>, transactionId: string): SaleEvent {
-  const items = order.lines.map(l => ({ id: l.sku || l.slug, name: l.name, price: l.unitPrice, quantity: l.quantity }));
+  const items = order.lines.map(l => ({ id: l.sku || l.slug, name: l.name, price: paidUnit(l), quantity: l.quantity }));
   const discount = order.discount?.amount ?? '0';
   const value = /^\d+$/.test(order.itemsAmount) && /^\d+$/.test(discount) ? (BigInt(order.itemsAmount) - BigInt(discount)).toString() : '';
   return { kind: 'purchase', transactionId, items, value, shipping: order.shipping.kind === 'cost' ? order.shipping.amount : '' };

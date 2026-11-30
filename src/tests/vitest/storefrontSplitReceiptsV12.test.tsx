@@ -35,7 +35,7 @@ function order(receipts: AdminReceipt[], sums: { pending: string; remaining: str
     number: '100200', status: 'payment_submitted', statusTitle: 'در انتظار تأیید پرداخت', createdAt: '2026-11-30T07:00:00Z', payBefore: null,
     recipient: { name: 'گیرنده', phone: '09120000000', province: 'تهران', city: 'تهران', address: 'نشانی', postalCode: '1234567890' },
     orderedBy: { name: 'گیرنده', phone: '09120000000', email: '' }, gift: null, note: '',
-    shipping: { code: 'post', title: 'پست', kind: 'cost', amount: '500000' }, lines: [], itemsAmount: '12500000', payableAmount: '13000000',
+    shipping: { code: 'post', title: 'پست', kind: 'cost', amount: '500000' }, lines: [], itemsAmount: '12500000', saleAmount: '0', payableAmount: '13000000',
     payableToman: '1300000', pendingAmount: sums.pending, remainingAmount: sums.remaining, remainingToman: sums.remaining.slice(0, -1) || '0',
     trackingCode: '', cancelReason: null, cancelReasonTitle: '', paymentMethod: 'card', paymentMethodTitle: 'کارت‌به‌کارت', wholesale: false, discount: null,
     id: 7, version: 4, customerId: 3, documentId: 9, documentRef: 'PF-9', documentStatus: 'proforma', receipts, updatedBy: '', buyer: null, group: null,
@@ -80,5 +80,21 @@ describe('a site order paid with several receipts', () => {
     show(order([receipt(1, '13000000', 'card'), receipt(2, '10', 'card')], { pending: '13000010', remaining: '0' }, false));
     expect(await screen.findByText(/جمع رسیدها از مبلغ قابل پرداخت بیشتر است/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^تأیید پرداخت/ })).toBeNull();
+  });
+
+  // v12 phase 11b: the items before the sales, the sale total and the code each on a row of their own
+  it('shows what the sale and the code took off beside the items before the sale', async () => {
+    const base = order([], { pending: '0', remaining: '13000000' }, false);
+    show({ ...base, itemsAmount: '12500000', saleAmount: '2500000', discount: { code: 'YALDA', title: 'یلدا', amount: '1000000', amountToman: '100000' }, payableAmount: '12000000' });
+    expect(await screen.findByText('تخفیف حراج')).toBeTruthy();
+    expect(screen.getByText(/۱۵٬۰۰۰٬۰۰۰/)).toBeTruthy();
+    expect(screen.getByText(/− ۲٬۵۰۰٬۰۰۰/)).toBeTruthy();
+    expect(screen.getByText('YALDA')).toBeTruthy();
+  });
+
+  it('shows no sale row on an order without a sale', async () => {
+    show(order([], { pending: '0', remaining: '13000000' }, false));
+    await screen.findByText('جمع کالاها');
+    expect(screen.queryByText('تخفیف حراج')).toBeNull();
   });
 });

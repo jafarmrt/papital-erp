@@ -17,7 +17,7 @@ import type {
   CampaignHeroOptionPage, CampaignInput, CampaignRow, CampaignsView, StorefrontCampaignPage, StorefrontCampaignSummary, StorefrontEndedCampaign,
 } from '../../lib/storefront/storefrontCampaignContracts.js';
 import type { StorefrontImage } from '../../lib/storefront/storefrontContracts.js';
-import { campaignCards, catalogItems } from './storefrontCatalog.service.js';
+import { campaignCards, NO_SALES, catalogItems } from './storefrontCatalog.service.js';
 import { dayAfter, dayStart, tehranDay } from './storefrontDiscounts.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 
@@ -72,7 +72,7 @@ export async function listCampaigns(executor: DbExecutor): Promise<CampaignsView
   const itemRows = itemIds.length === 0 ? [] : await executor.select({ id: items.id, code: items.code, name: items.name })
     .from(items).where(inArray(items.id, itemIds));
   const itemById = new Map(itemRows.map(i => [i.id, i]));
-  const onSite = new Set((await catalogItems(executor, await storefrontSettingValues(executor))).map(i => i.itemId));
+  const onSite = new Set((await catalogItems(executor, await storefrontSettingValues(executor), NO_SALES)).map(i => i.itemId));
   const today = tehranDayOf(new Date());
   return {
     campaigns: rows.map((row): CampaignRow => {

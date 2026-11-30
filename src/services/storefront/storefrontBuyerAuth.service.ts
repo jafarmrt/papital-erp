@@ -16,6 +16,8 @@ import type {
   LoginRequest, RegisterRequest, SetPasswordRequest, SmsLoginRequest, StorefrontAccountView, StorefrontGroupPrices, StorefrontSessionAnswer,
 } from '../../lib/storefront/storefrontBuyerContracts.js';
 import { STOREFRONT_BOT_USER } from './storefrontCustomer.js';
+import { salesToday } from './storefrontSaleLive.js';
+import { bestSaleOf } from '../../lib/storefront/storefrontSaleRules.js';
 import { catalogItems } from './storefrontCatalog.service.js';
 import { pricesOf } from './storefrontItemData.js';
 import { rialText } from './storefrontShipping.service.js';
@@ -393,11 +395,16 @@ export async function myGroupPrices(rawToken: unknown): Promise<StorefrontGroupP
   const group = await activeGroupOf(orm, account);
   if (!group) throw new ForbiddenError('قیمت ویژه فقط برای حساب تأییدشدهٔ خرید عمده است.', undefined, 'STOREFRONT_GROUP_PRICES_FORBIDDEN');
   const settings = await storefrontSettingValues(orm);
-  const visible = (await catalogItems(orm, settings))
+  const sales = await salesToday(orm);
+  const visible = (await catalogItems(orm, settings, sales))
     .filter(item => group.catalogScope !== 'collections' || item.collections.some(c => (group.collections ?? []).includes(c)));
   const prices = await pricesOf(orm, visible.map(i => i.itemId), group.priceList);
   return {
     group: group.code,
-    prices: visible.flatMap(item => (prices.has(item.itemId) ? [{ slug: item.slug, price: prices.get(item.itemId) as string }] : [])),
+    // v12 phase 11b: what the group's buyer pays, as the cart prices it: the group's price, less a sale opened to the group
+    prices: visible.flatMap((item) => {
+      const base = prices.get(item.itemId);
+      return base ? [{ slug: item.slug, price: bestSaleOf(sales, item, base, group.id)?.price ?? base }] : [];
+    }),
   };
 }

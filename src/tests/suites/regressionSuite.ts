@@ -11324,5 +11324,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   const { runStorefrontSalesV12Tests } = await import('../regression/storefrontSalesV12Tests.js');
   results.push(...await runStorefrontSalesV12Tests(shouldRun));
 
+  // v12 phase 11b: a sale on the site and in its orders (the quote, the code on the lines without a sale, the proforma)
+  const { runStorefrontSaleOrdersV12Tests } = await import('../regression/storefrontSaleOrdersV12Tests.js');
+  results.push(...await runStorefrontSaleOrdersV12Tests(shouldRun));
+
   return results;
 }

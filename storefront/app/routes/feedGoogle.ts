@@ -3,7 +3,7 @@ import { feed, shopInfo } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { mediaPath, productPath } from '../lib/brand';
 import { DEFAULT_SHOP, type SiteBrand } from '../lib/shopInfo';
-import { wasPriceOf } from '../lib/compareAt';
+import { saleEndOf, wasPriceOf } from '../lib/compareAt';
 
 /**
  * v11 phase 8.5b (start plan 8.5 §4): the product feed in Google's format (RSS 2.0 with the `g:` fields), at
@@ -31,11 +31,20 @@ const tag = (name: string, value: string) => (value ? `<${name}>${xml(value)}</$
  * previously») and `g:sale_price` the price a buyer pays now, with no end date (it holds until the shop removes it).
  * Google's own rules for showing it as a sale (the base price really charged for days before, a discount of more than
  * 5%) are the shop's to keep; the ERP's editor says the price before must be one the item was sold at.
+ *
+ * v12 phase 11b: an item on a timed sale is sent the same way (`g:price` its base price, `g:sale_price` the sale's), with
+ * `g:sale_price_effective_date` from the start of today to the end of the sale's last day, Tehran time; Iran keeps no
+ * summer time, so its offset is always +03:30. (The ERP decides a sale's days by its display time zone, which is Tehran's for
+ * this shop; the feed says the same days.)
  */
-export function feedItem(item: StorefrontFeedItem, siteUrl: string, brand: SiteBrand = DEFAULT_SHOP.brand): string {
+const tehranToday = (now: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
+export function feedItem(item: StorefrontFeedItem, siteUrl: string, brand: SiteBrand = DEFAULT_SHOP.brand, now: Date = new Date()): string {
   const photos = item.images.map(image => `${siteUrl}${mediaPath(image.sha256)}`);
   const description = item.description || `${item.name}؛ ${brand.tagline}`;
   const was = wasPriceOf(item);
+  const saleEnd = saleEndOf(item);
+  const today = tehranToday(now);
   return [
     '<item>',
     tag('g:id', item.sku),
@@ -48,6 +57,7 @@ export function feedItem(item: StorefrontFeedItem, siteUrl: string, brand: SiteB
     ...(was
       ? [tag('g:price', `${was.compareAtPrice} IRR`), tag('g:sale_price', `${item.retailPrice} IRR`)]
       : [tag('g:price', `${item.retailPrice} IRR`)]),
+    ...(saleEnd && saleEnd >= today ? [tag('g:sale_price_effective_date', `${today}T00:00:00+03:30/${saleEnd}T23:59:59+03:30`)] : []),
     tag('g:brand', brand.fullName),
     tag('g:condition', 'new'),
     // handmade pieces have no GTIN or maker's part number

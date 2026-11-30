@@ -134,7 +134,7 @@ export async function runStorefrontBaseV11Tests(shouldRun: (id: string, ...extra
       // the security review's contract: exactly these fields leave the ERP, so a new one (a cost, a wholesale price, a
       // warehouse) fails here until it is reviewed
       const keys = (value: Body) => Object.keys(value).sort().join(',');
-      if (keys(card) !== 'category,collections,compareAtPrice,cover,discountPercent,name,retailPrice,sku,slug,stock') wrong.push(`catalog card fields: ${keys(card)}`);
+      if (keys(card) !== 'category,collections,compareAtPrice,cover,discountPercent,name,retailPrice,saleEndsOn,sku,slug,stock') wrong.push(`catalog card fields: ${keys(card)}`);
       if (keys(card.stock) !== 'quantity,status') wrong.push(`stock fields: ${keys(card.stock)}`);
     }
     // v12 phase 7: an item whose photos carry no cover mark (nothing set it since v10.1.71) still has a card image, the
@@ -172,7 +172,7 @@ export async function runStorefrontBaseV11Tests(shouldRun: (id: string, ...extra
       wrong.push(`detail after threshold 100 and status display: ${detail.status} ${JSON.stringify(detail.body.data?.stock)}`);
     }
     const detailKeys = Object.keys(detail.body.data ?? {}).sort().join(',');
-    const expectedDetail = 'category,collections,color,compareAtPrice,cover,description,designYear,discountPercent,images,material,name,retailPrice,sameDesign,seoDescription,seoTitle,size,sku,slug,stock,weightGrams';
+    const expectedDetail = 'category,collections,color,compareAtPrice,cover,description,designYear,discountPercent,images,material,name,retailPrice,saleEndsOn,sameDesign,seoDescription,seoTitle,size,sku,slug,stock,weightGrams';
     if (detailKeys !== expectedDetail) wrong.push(`detail fields: ${detailKeys}`);
     const publicKeys = Object.keys(pub.body.data ?? {}).sort().join(',');
     if (publicKeys !== 'currency,emailLogin,freeShippingThreshold,ordering,payment,reservationHours,shippingMethods,smsLogin,stockDisplay,whatsapp') wrong.push(`site settings fields: ${publicKeys}`);

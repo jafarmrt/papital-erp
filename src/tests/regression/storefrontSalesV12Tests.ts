@@ -8,7 +8,7 @@ import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 import { SALES_MAX } from '../../lib/storefront/storefrontSaleRules.js';
-import { liveSales } from '../../services/storefront/storefrontSales.service.js';
+import { liveSales } from '../../services/storefront/storefrontSaleLive.js';
 
 /**
  * v12 phase 11a (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §8.2; migration 0046), on real Express routes and PostgreSQL:

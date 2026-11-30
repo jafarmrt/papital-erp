@@ -30,11 +30,19 @@ export interface ShippingOption {
 export interface QuotedLine {
   slug: string;
   quantity: number;
+  /** what the line costs this buyer (after a sale on it) */
   amount: string;
+  /** v12 phase 11b: the line at its base price, before a sale (`amount` when none), to strike through */
+  listAmount: string;
+  /** v12 phase 11b: the last day of the sale on the line (a Tehran day `YYYY-MM-DD`), null when none */
+  saleEndsOn: string | null;
 }
 
 export interface ShippingQuoteAnswer {
+  /** what the items cost this buyer, after the sales on them; a code comes off this */
   itemsAmount: string;
+  /** v12 phase 11b: what the sales took off the items ('0' when none); the items before the sales are itemsAmount + saleAmount */
+  saleAmount: string;
   /** v12 phase 8a review: the cart's lines with their amounts, for the order summary (their sum is `itemsAmount`) */
   lines: QuotedLine[];
   /** v11 phase 8.2c: the code that applied (free shipping is reckoned on the items after it), or null */
@@ -136,7 +144,10 @@ export interface BuyerOrder {
   note: string;
   shipping: { code: string; title: string; kind: 'cost' | 'on_delivery'; amount: string };
   lines: BuyerOrderLine[];
+  /** what the items cost after the sales on them (v12 phase 11b); a code comes off this */
   itemsAmount: string;
+  /** v12 phase 11b: what the sales took off the items when the order was placed ('0' when none) */
+  saleAmount: string;
   payableAmount: string;
   payableToman: string;
   /** where to pay; only while the order waits for payment */
