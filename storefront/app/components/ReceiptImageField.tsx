@@ -43,7 +43,7 @@ export function ReceiptImageField() {
       <input
         id="field-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => void onPick(e)}
         aria-describedby="field-image-hint"
-        className="block min-h-12 w-full rounded-control border border-border bg-card px-4 py-3 text-base file:me-3 file:rounded-control file:border-0 file:bg-muted file:px-3 file:py-1.5"
+        className="block min-h-12 w-full rounded-control border border-muted-foreground bg-card px-4 py-3 text-base file:me-3 file:rounded-control file:border-0 file:bg-muted file:px-3 file:py-1.5"
       />
       <p id="field-image-hint" className="text-sm leading-6 text-muted-foreground">عکس یا تصویر صفحهٔ رسید بانک؛ JPEG، PNG یا WEBP.</p>
     </div>

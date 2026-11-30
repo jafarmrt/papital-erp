@@ -1,9 +1,12 @@
 // Brand redesign, piece C: the site's theme is the brand book's palette, type and shapes. These read the stylesheet and
 // the theme constant themselves, so a later change that drifts from the brand book (or loses contrast) fails here.
+import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createRequestHandler, type ServerBuild } from 'react-router';
 import { PWA_THEME } from '../app/lib/brand';
+import { contrast } from './contrast';
 
 const css = await readFile(path.join(import.meta.dirname, '../app/app.css'), 'utf8');
 const BRAND = { navy: '#162644', mist: '#e9f1fe', 'mid-blue': '#3c5582', page: '#f8fbff', 'ink-soft': '#4a5a78', line: '#c9d8f5', 'ink-on-navy': '#a9bde0' };
@@ -33,7 +36,8 @@ describe('the brand book palette', () => {
   it('keeps every text pair of the theme at 4.5:1 or more', () => {
     const pairs: [string, string][] = [
       ['foreground', 'background'], ['foreground', 'muted'], ['muted-foreground', 'background'], ['muted-foreground', 'muted'],
-      ['primary-foreground', 'primary'], ['brand-foreground', 'brand'], ['brand', 'background'], ['brand', 'card'], ['tile', 'primary'],
+      ['primary-foreground', 'primary'], ['brand-foreground', 'brand'], ['brand', 'background'], ['brand', 'card'], ['brand', 'muted'], ['tile', 'primary'],
+      ['success', 'background'], ['success', 'muted'], ['success', 'card'], ['destructive', 'background'], ['destructive', 'muted'], ['destructive', 'card'],
     ];
     for (const [text, ground] of pairs) {
       expect(contrast(resolve(token(text)), resolve(token(ground))), `${text} on ${ground}`).toBeGreaterThanOrEqual(4.5);
@@ -61,12 +65,57 @@ describe('the brand book type and shapes', () => {
   });
 });
 
-/** WCAG 2 contrast of two `#rrggbb` colours */
-function contrast(a: string, b: string): number {
-  const lum = (color: string) => {
-    const [r, g, bl] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255).map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
+const PORT = 3951;
+const KEY = 'test-key-not-a-secret';
+let mock: ChildProcess;
+let handle: (request: Request) => Promise<Response>;
+
+beforeAll(async () => {
+  mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
+    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '1' },
+    stdio: 'pipe',
+  });
+  await new Promise<void>((resolve, reject) => {
+    mock.stdout?.on('data', () => resolve());
+    mock.on('error', reject);
+  });
+  process.env.STOREFRONT_API_URL = `http://127.0.0.1:${PORT}/api/storefront/v1`;
+  process.env.STOREFRONT_API_KEY = KEY;
+  const build = await import(path.join(import.meta.dirname, '../build/server/index.js')) as ServerBuild;
+  handle = createRequestHandler(build, 'production');
+});
+
+afterAll(() => {
+  mock?.kill();
+});
+
+const PAGES = ['/', '/products', '/p/tile-necklace-sample', '/search', '/cart', '/categories', '/account/sign-in', '/account/sign-up', '/orders/track', '/wholesale', '/corporate-gift', '/nowhere'];
+const drawn = async (address: string) => {
+  const html = await (await handle(new Request(`http://localhost${address}`))).text();
+  return html.slice(0, html.indexOf('window.__reactRouterContext'));
+};
+const SIZE = /(?:^|\s)text-(xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?=\s|$)/;
+
+describe('the pages as drawn', () => {
+  it('give every field an edge of 3:1 or more (the secondary ink, not the hairline colour)', async () => {
+    for (const address of PAGES) {
+      for (const field of (await drawn(address)).matchAll(/<(input|select|textarea)\b[^>]*>/g)) {
+        if (/type="(hidden|checkbox|radio|submit)"/.test(field[0])) continue;
+        expect(field[0], `${address}: ${field[0].slice(0, 120)}`).not.toMatch(/class="[^"]*\bborder-border\b/);
+      }
+    }
+  });
+
+  it('never set a title in Doran under 20px: every h1 and h2 has a size, and only an h2 may be smaller (it stays in Vazirmatn)', async () => {
+    for (const address of PAGES) {
+      for (const title of (await drawn(address)).matchAll(/<(h1|h2)\b[^>]*>/g)) {
+        const classes = /class="([^"]*)"/.exec(title[0])?.[1] ?? '';
+        if (/\bsr-only\b/.test(classes)) continue;
+        const size = SIZE.exec(classes)?.[1] ?? '';
+        const small = ['xs', 'sm', 'base', 'lg'].includes(size) || size.startsWith('[');
+        expect(size, `${address}: ${title[0]}`).not.toBe('');
+        if (small) expect(title[1] === 'h2' && ['sm', 'base', 'lg'].includes(size), `${address}: ${title[0]}`).toBe(true);
+      }
+    }
+  });
+});

@@ -3,7 +3,6 @@ import { decodeDataUrl, imageVersion, pngSize } from '../lib/brandImage.server';
 import { siteEnv } from '../lib/site.server';
 import { PWA_THEME } from '../lib/brand';
 
-
 const DEFAULT_ICONS = [
   { src: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
   { src: '/pwa/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

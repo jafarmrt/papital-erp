@@ -45,8 +45,8 @@
   --chrome: var(--papital-page);
   --chrome-foreground: var(--papital-navy);
   --tile: var(--papital-ink-on-navy);
-  --success: oklch(0.5 0.12 160);
-  --destructive: oklch(0.53 0.2 20);
+  --success: #00774b;
+  --destructive: #c51a38;
   --border: var(--papital-line);
   --ring: var(--papital-mid-blue);
   /* the brand book's shapes: squares and rectangles with barely rounded corners, no arches */
@@ -129,6 +129,7 @@
   background-color: var(--brand);
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M4 0 8 4 4 8 0 4Z'/%3E%3C/svg%3E"), linear-gradient(#000, #000);
   mask-size: 8px 8px, calc(100% - 12px) 1px;
+  /* the site is right to left only, so the diamond sits at the physical right, where a title starts */
   mask-position: right center, left center;
   mask-repeat: no-repeat;
   [data-tone="deep"] & { background-color: var(--tile); }

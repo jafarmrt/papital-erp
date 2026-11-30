@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { lastModOf, pageDescription, sitePage, sitePageList } from '../app/lib/pages';
+import { contrast } from './contrast';
 
 const PORT = 3930;
 const KEY = 'test-key-not-a-secret';
@@ -158,7 +159,9 @@ describe('a page the shop made, at /pages/<its address>', () => {
     // the row with no product on the site, the button with a bad address and the unknown kind are not drawn
     expect(kinds).toEqual(['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'shippingMethods']);
     expect(sectionOf(main, 'hero')).toContain('data-tone="deep"');
-    expect(sectionOf(main, 'hero')).toContain('bg-brand ');
+    // brand redesign: the ERP's «آبی» ground is navy, since the brand book never lets its mid blue fill a whole ground
+    expect(sectionOf(main, 'hero')).toContain('bg-primary ');
+    expect(sectionOf(main, 'hero')).not.toMatch(/class="bg-brand /);
     expect(sectionOf(main, 'textImage')).toContain('bg-brand-soft');
     expect(sectionOf(main, 'people')).toContain('bg-primary');
     // the hero: the image is the page's first, so it loads at once; the button stays in the app
@@ -410,13 +413,3 @@ describe('the ERP\'s answer as the site takes it', () => {
     expect(lastModOf('')).toBe('');
   });
 });
-
-/** WCAG 2 contrast of two `#rrggbb` colours */
-function contrast(a: string, b: string): number {
-  const lum = (color: string) => {
-    const [r, g, bl] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255).map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}

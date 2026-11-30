@@ -10,7 +10,8 @@ import { BAR_CLOSED_COOKIE, BAR_CLOSED_MAX_AGE, type SiteBar } from '../lib/noti
  * new or changed bar (another stamp) shows again. Its words are text; its link goes where the ERP said, as written.
  */
 const COLORS: Readonly<Record<NoticeColor, string>> = {
-  brand: 'bg-brand text-brand-foreground',
+  // brand redesign: the mid blue is never a whole bar (brand book: at most a tenth of a surface), so «آبی» is navy too
+  brand: 'bg-primary text-primary-foreground',
   dark: 'bg-primary text-primary-foreground',
   cream: 'bg-brand-soft text-foreground',
 };

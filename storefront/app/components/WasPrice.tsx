@@ -11,7 +11,7 @@ export function DiscountBadge({ item, className = '' }: { item: Priced; classNam
   const was = wasPriceOf(item);
   if (!was) return null;
   return (
-    <span data-discount className={`inline-flex items-center rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold leading-6 text-brand-foreground ${className}`}>
+    <span data-discount className={`inline-flex items-center rounded-control bg-brand px-2.5 py-0.5 text-xs font-bold leading-6 text-brand-foreground ${className}`}>
       {`${faDigits(was.discountPercent)}٪ تخفیف`}
     </span>
   );

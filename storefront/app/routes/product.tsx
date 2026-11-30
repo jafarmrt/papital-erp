@@ -198,7 +198,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                   href={out ? undefined : whatsappLink(root.whatsapp, orderText)}
                   rel="noopener"
                   aria-disabled={out || undefined}
-                  className={`flex min-h-13 w-full items-center justify-center gap-2 rounded-control px-6 text-lg font-bold transition-colors duration-(--motion) ${out ? 'pointer-events-none bg-muted text-muted-foreground' : root.ordering ? 'border border-border bg-card text-foreground hover:border-brand' : 'bg-brand text-brand-foreground hover:bg-brand/90'}`}
+                  className={`flex min-h-13 w-full items-center justify-center gap-2 rounded-control px-6 text-lg font-bold transition-colors duration-(--motion) ${out ? 'pointer-events-none bg-muted text-muted-foreground' : root.ordering ? 'border border-border bg-card text-foreground hover:border-brand' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}
                 >
                   <MessageCircle className="size-5" strokeWidth={2} aria-hidden />
                   {out ? 'فعلاً ناموجود' : 'سفارش در واتس‌اپ'}

@@ -12,7 +12,7 @@ const TONE = {
 export function StockBadge({ stock, className = '' }: { stock: StorefrontStock; className?: string }) {
   const count = stock.quantity !== null && stock.status !== 'out' ? `، ${faNumber(stock.quantity)} عدد` : '';
   return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium leading-6 ${TONE[stock.status]} ${className}`}>
+    <span className={`inline-flex items-center rounded-control border px-2.5 py-0.5 text-xs font-medium leading-6 ${TONE[stock.status]} ${className}`}>
       {STOCK_STATUS_TITLES[stock.status]}{count}
     </span>
   );

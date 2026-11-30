@@ -40,7 +40,7 @@ export function SiteHeader({ brand, categories, logoUrl, ordering, cartCount, si
   const drawerLine = 'flex min-h-12 items-center text-lg font-medium';
   // 9c review: an off «منوی همبرگری» keeps the fixed phone menu, as every place the ERP sends as null
   const drawerItems = drawerMenu;
-  const desktopLink = (here: boolean) => `flex min-h-11 items-center rounded-control px-3 font-medium transition-colors duration-(--motion) hover:bg-chrome-foreground/10 ${here ? 'underline decoration-tile decoration-2 underline-offset-8' : ''}`;
+  const desktopLink = (here: boolean) => `flex min-h-11 items-center rounded-control px-3 font-medium transition-colors duration-(--motion) hover:bg-chrome-foreground/10 ${here ? 'underline decoration-brand decoration-2 underline-offset-8' : ''}`;
   const searchForm = (wide: boolean) => (
     <Form method="get" action="/products" role="search" className={wide ? 'w-full' : 'ms-auto hidden sm:block lg:ms-2'}>
       <label className="relative flex items-center">
@@ -50,8 +50,8 @@ export function SiteHeader({ brand, categories, logoUrl, ordering, cartCount, si
           name="q"
           placeholder="جست‌وجو"
           className={wide
-            ? 'h-12 w-full rounded-control border border-border bg-card pe-3 ps-10 text-base text-foreground placeholder:text-muted-foreground'
-            : 'h-11 w-44 rounded-control border border-border bg-card pe-3 ps-10 text-sm text-foreground transition-[width] duration-(--motion) placeholder:text-muted-foreground focus:w-56'}
+            ? 'h-12 w-full rounded-control border border-muted-foreground bg-card pe-3 ps-10 text-base text-foreground placeholder:text-muted-foreground'
+            : 'h-11 w-44 rounded-control border border-muted-foreground bg-card pe-3 ps-10 text-sm text-foreground transition-[width] duration-(--motion) placeholder:text-muted-foreground focus:w-56'}
         />
         <Search className="pointer-events-none absolute start-3 size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
       </label>
@@ -120,7 +120,7 @@ export function SiteHeader({ brand, categories, logoUrl, ordering, cartCount, si
                 <Link
                   to={item.to}
                   aria-current={activeTo === item.to ? 'page' : undefined}
-                  className={`flex min-h-11 items-center rounded-control px-3 font-medium transition-colors duration-(--motion) hover:bg-chrome-foreground/10 ${activeTo === item.to ? 'underline decoration-tile decoration-2 underline-offset-8' : ''}`}
+                  className={`flex min-h-11 items-center rounded-control px-3 font-medium transition-colors duration-(--motion) hover:bg-chrome-foreground/10 ${activeTo === item.to ? 'underline decoration-brand decoration-2 underline-offset-8' : ''}`}
                 >
                   {item.label}
                 </Link>

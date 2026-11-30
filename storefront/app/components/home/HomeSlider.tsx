@@ -137,6 +137,7 @@ export function HomeSlider({ slides, heading }: { slides: readonly SiteSlide[]; 
       >
         {slides.map((slide, index) => {
           const Title = heading && index === 0 ? 'h1' : 'p';
+          // brand redesign: every slide's title is set in Doran (24px and up), not only the one that is the page's h1
           return (
             // one box for every slide; words too long for it make the box (and with it the whole row) taller, never cut
             <div
@@ -147,7 +148,7 @@ export function HomeSlider({ slides, heading }: { slides: readonly SiteSlide[]; 
               {slide.title || slide.text || slide.buttonLabel ? (
                 <div className={`relative w-full bg-gradient-to-t from-black/75 via-black/45 to-transparent px-4 pt-16 text-white sm:px-16 sm:pt-10 lg:pt-16 ${many ? 'pb-12 lg:pb-14' : 'pb-6 lg:pb-10'}`}>
                   <div className="mx-auto max-w-7xl">
-                    {slide.title ? <Title className="line-clamp-3 max-w-2xl text-2xl font-extrabold leading-tight text-balance break-words sm:line-clamp-2 sm:text-4xl lg:text-5xl">{slide.title}</Title> : null}
+                    {slide.title ? <Title className="line-clamp-3 max-w-2xl font-heading text-2xl font-extrabold leading-tight text-balance break-words sm:line-clamp-2 sm:text-4xl lg:text-5xl">{slide.title}</Title> : null}
                     {slide.text ? <p className="mt-2 line-clamp-3 max-w-xl leading-8 break-words sm:line-clamp-2 lg:mt-3 lg:text-lg">{slide.text}</p> : null}
                     {slide.buttonLabel ? (
                       <SlideLink slide={slide} className="mt-4 inline-flex min-h-12 max-w-full items-center gap-2 rounded-control bg-white px-6 py-2 text-lg font-bold text-neutral-900 hover:bg-white/90">

@@ -131,7 +131,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {data?.seo.analytics?.provider === 'matomo' && !inPreview ? <MatomoPageViews /> : null}
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-card focus:px-4 focus:py-2">پرش به محتوا</a>
         {data?.previewNotice ? (
-          <p className="bg-brand px-4 py-2 text-center text-sm text-brand-foreground">{data.previewNotice}</p>
+          <p className="bg-primary px-4 py-2 text-center text-sm text-primary-foreground">{data.previewNotice}</p>
         ) : null}
         {data?.noticeBar ? <NoticeBar key={data.noticeBar.stamp} bar={data.noticeBar} /> : null}
         <SiteHeader brand={shop.brand} categories={data?.categories ?? []} logoUrl={data?.logoUrl ?? ''} ordering={data?.ordering ?? false} cartCount={data?.cartCount ?? 0} signedIn={data?.signedIn ?? false}
