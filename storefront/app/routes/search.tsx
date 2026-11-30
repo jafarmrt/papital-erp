@@ -43,7 +43,7 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
           <h2 className="text-lg font-bold">یا از دسته‌ها ببینید</h2>
           <ul className="mt-3 flex flex-wrap gap-2">
             {(root?.categories ?? []).map(c => (
-              <li key={c.name}><Link to={categoryPath(c.name)} className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 text-sm font-medium">{c.name}</Link></li>
+              <li key={c.name}><Link to={categoryPath(c.name)} className="inline-flex min-h-11 items-center rounded-control border border-border bg-card px-4 text-sm font-medium transition-colors duration-(--motion) hover:border-brand">{c.name}</Link></li>
             ))}
           </ul>
         </section>

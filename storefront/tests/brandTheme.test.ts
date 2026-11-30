@@ -36,7 +36,7 @@ describe('the brand book palette', () => {
 
   it('keeps every text pair of the theme at 4.5:1 or more', () => {
     const pairs: [string, string][] = [
-      ['foreground', 'background'], ['foreground', 'muted'], ['muted-foreground', 'background'], ['muted-foreground', 'muted'],
+      ['foreground', 'background'], ['foreground', 'muted'], ['muted-foreground', 'background'], ['muted-foreground', 'muted'], ['muted-foreground', 'card'],
       ['primary-foreground', 'primary'], ['brand-foreground', 'brand'], ['brand', 'background'], ['brand', 'card'], ['brand', 'muted'], ['tile', 'primary'],
       ['success', 'background'], ['success', 'muted'], ['success', 'card'], ['destructive', 'background'], ['destructive', 'muted'], ['destructive', 'card'],
     ];

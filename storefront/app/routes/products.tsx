@@ -71,8 +71,9 @@ export default function Products({ loaderData }: Route.ComponentProps) {
     return s.size ? `${base}?${s}` : base;
   };
   const title = collection ? `کالکشن ${collection}` : category || (q ? `نتیجهٔ جست‌وجوی «${q}»` : fixedTitle(loaderData.text, 'همهٔ محصولات'));
+  // brand redesign piece F: the filter chips are barely rounded, not pills (the brand book draws no pill)
   const chip = (active: boolean) =>
-    `inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors duration-(--motion) ${active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:border-foreground/30'}`;
+    `inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-control border px-4 text-sm font-medium transition-colors duration-(--motion) ${active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:border-brand'}`;
 
   return (
     <div className="mx-auto max-w-7xl px-4 pt-8 lg:px-8 lg:pt-12">
@@ -89,7 +90,8 @@ export default function Products({ loaderData }: Route.ComponentProps) {
       </header>
 
       <div className="sticky top-16 z-20 -mx-4 mt-6 flex items-center gap-2 border-y border-border bg-background/95 px-4 py-2.5 backdrop-blur lg:top-20 lg:mx-0 lg:rounded-surface lg:border">
-        <ul className="scrollbar-none -my-1 flex min-w-0 flex-1 gap-2 overflow-x-auto py-1" aria-label="دسته‌ها">
+        {/* the strip scrolls, so it keeps room on every side for a chip's focus ring (2px at 2px) */}
+        <ul className="scrollbar-none -mx-1 -my-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 py-1" aria-label="دسته‌ها">
           <li><Link to={collection ? base : '/products'} className={chip(!category)}>همه</Link></li>
           {(root?.categories ?? []).map(c => (
             <li key={c.name}>

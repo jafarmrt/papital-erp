@@ -134,6 +134,12 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                 </div>
               </li>
             ))}
+            {/* a product with no photo yet shows the same empty white frame its card does */}
+            {images.length ? null : (
+              <li aria-hidden className="w-[86%] shrink-0 sm:w-[60%] lg:col-span-2 lg:w-auto">
+                <div className="overflow-hidden rounded-surface border border-border bg-card"><ProductImage image={null} sizes="" /></div>
+              </li>
+            )}
           </ul>
           {images.length > 1 ? <p className="mt-2 text-center text-sm text-muted-foreground lg:hidden">{`${faNumber(images.length)} تصویر، برای دیدن بقیه بکشید`}</p> : null}
         </section>
