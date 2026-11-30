@@ -7,9 +7,12 @@ import { normalizeDiscountCode } from './storefrontDiscountRules.js';
  * the hero image, the items and the collection against it separately. The body is plain text: a blank line starts a new
  * paragraph, and nothing in it is ever read as HTML.
  */
-export const CAMPAIGN_SOURCES = ['collection', 'products'] as const;
+// v12 phase 11c (V12_SITE_NEXT_START_PLAN.md §8.5): or the items of a sale («کالاهای این حراج»)
+export const CAMPAIGN_SOURCES = ['collection', 'products', 'sale'] as const;
 export type CampaignSource = typeof CAMPAIGN_SOURCES[number];
-export const CAMPAIGN_SOURCE_TITLES: Readonly<Record<CampaignSource, string>> = { collection: 'یک کالکشن', products: 'محصولات انتخابی' };
+export const CAMPAIGN_SOURCE_TITLES: Readonly<Record<CampaignSource, string>> = {
+  collection: 'یک کالکشن', products: 'محصولات انتخابی', sale: 'کالاهای یک حراج',
+};
 export const isCampaignSource = (value: unknown): value is CampaignSource => CAMPAIGN_SOURCES.includes(value as CampaignSource);
 
 export const CAMPAIGN_SLUG_MAX = 60;
@@ -32,6 +35,11 @@ export interface CampaignValues {
   source: CampaignSource;
   collection: string;
   itemIds: number[];
+  /**
+   * v12 phase 11c: the sale the page goes with, or null. While it is on and inside its days, the page's top and the home
+   * banner say its percent and last day; with source `sale` the page's items are the sale's. Required for that source.
+   */
+  saleId: number | null;
   discountCode: string;
   /** the first day it shows, a Tehran calendar day `YYYY-MM-DD`, or '' from now */
   startsOn: string;
@@ -67,6 +75,7 @@ export function normalizedCampaign(input: CampaignValues): CampaignValues {
     source,
     collection: source === 'collection' ? String(input.collection ?? '').trim() : '',
     itemIds: source === 'products' ? itemIds : [],
+    saleId: input.saleId ? Number(input.saleId) : null,
     // a code that cannot be one stays as typed, so the check below names it
     discountCode: code ? (normalizeDiscountCode(code) || code) : '',
     startsOn: String(input.startsOn ?? '').trim(),
@@ -90,7 +99,16 @@ export function campaignProblem(v: CampaignValues): CampaignProblem | null {
   if (v.heroAssetId !== null && (!Number.isInteger(v.heroAssetId) || v.heroAssetId < 1)) {
     return problem('heroAssetId', 'تصویر سرصفحه شناخته نیست.', 'STOREFRONT_CAMPAIGN_HERO_INVALID');
   }
-  if (v.source === 'collection') {
+  if (v.saleId !== null && (!Number.isInteger(v.saleId) || v.saleId < 1)) {
+    return problem('saleId', 'حراج انتخاب‌شده شناخته نیست.', 'STOREFRONT_CAMPAIGN_SALE_INVALID');
+  }
+  if (v.source === 'sale') {
+    if (v.saleId === null) return problem('saleId', 'حراج این صفحه را انتخاب کنید.', 'STOREFRONT_CAMPAIGN_SALE_INVALID');
+    // §8.3 item 4: a code never applies to an item on sale, so a page of a sale's items offers none
+    if (v.discountCode) {
+      return problem('discountCode', 'صفحه‌ای که کالاهایش از یک حراج است کد تخفیف نمی‌گیرد؛ کد روی کالاهای حراجی کار نمی‌کند.', 'STOREFRONT_CAMPAIGN_CODE_ON_SALE');
+    }
+  } else if (v.source === 'collection') {
     if (!v.collection) return problem('collection', 'کالکشن این صفحه را انتخاب کنید.', 'STOREFRONT_CAMPAIGN_PRODUCTS_REQUIRED');
     if (v.collection.length > CAMPAIGN_COLLECTION_MAX) return problem('collection', 'نام کالکشن بیش از اندازه بلند است.', 'STOREFRONT_CAMPAIGN_PRODUCTS_REQUIRED');
   } else {

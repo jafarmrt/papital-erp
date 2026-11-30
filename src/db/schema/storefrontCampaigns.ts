@@ -1,6 +1,7 @@
 import { pgTable, text, serial, integer, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { mediaAssets } from './media';
+import { storefrontSales } from './storefrontSales';
 
 /**
  * v11 phase 8.5b (migration 0022, package 18): «صفحه‌های ویژه», a campaign page of the site (Yalda first). Its products are
@@ -19,6 +20,8 @@ export const storefrontCampaigns = pgTable('storefront_campaigns', {
   collection: text('collection').notNull().default(''),
   itemIds: integer('item_ids').array().notNull().default(sql`'{}'::integer[]`),
   discountCode: text('discount_code').notNull().default(''),
+  /** v12 phase 11c (migration 0048): the sale the page goes with (source `sale`: its items), or null */
+  saleId: integer('sale_id').references(() => storefrontSales.id),
   startsAt: timestamp('starts_at', { withTimezone: true, mode: 'string' }),
   endsAt: timestamp('ends_at', { withTimezone: true, mode: 'string' }),
   homeBanner: integer('home_banner').notNull().default(0),
@@ -33,4 +36,5 @@ export const storefrontCampaigns = pgTable('storefront_campaigns', {
   uq_storefront_campaigns_slug_live: uniqueIndex('uq_storefront_campaigns_slug_live').on(table.slug).where(sql`${table.isDeleted} = 0`),
   idx_storefront_campaigns_list: index('idx_storefront_campaigns_list').on(table.isDeleted, table.id.desc()),
   idx_storefront_campaigns_hero_asset_id: index('idx_storefront_campaigns_hero_asset_id').on(table.heroAssetId).where(sql`${table.heroAssetId} IS NOT NULL`),
+  idx_storefront_campaigns_sale_id: index('idx_storefront_campaigns_sale_id').on(table.saleId).where(sql`${table.saleId} IS NOT NULL`),
 }));

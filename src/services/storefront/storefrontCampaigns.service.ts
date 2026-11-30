@@ -1,11 +1,11 @@
 import type { Request } from 'express';
 import { and, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { items, mediaAssets, mediaSections, storefrontCampaigns, storefrontDiscountCodes, storefrontDiscountRedemptions } from '../../db/schema.js';
+import { items, mediaAssets, mediaSections, storefrontCampaigns, storefrontDiscountCodes, storefrontDiscountRedemptions, storefrontSales } from '../../db/schema.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { can } from '../../middleware/authorize.js';
 import { logActivity } from '../../lib/auditLogger.js';
-import { systemNowUtcIso } from '../../lib/businessClock.js';
+import { businessTodayIsoDate, systemNowUtcIso } from '../../lib/businessClock.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
@@ -17,7 +17,9 @@ import type {
   CampaignHeroOptionPage, CampaignInput, CampaignRow, CampaignsView, StorefrontCampaignPage, StorefrontCampaignSummary, StorefrontEndedCampaign,
 } from '../../lib/storefront/storefrontCampaignContracts.js';
 import type { StorefrontImage } from '../../lib/storefront/storefrontContracts.js';
-import { campaignCards, NO_SALES, catalogItems } from './storefrontCatalog.service.js';
+import { campaignCards, NO_SALES, catalogItems, type CampaignProducts } from './storefrontCatalog.service.js';
+import { isSaleScope, saleStatus, type LiveSale } from '../../lib/storefront/storefrontSaleRules.js';
+import { salesToday } from './storefrontSaleLive.js';
 import { dayAfter, dayStart, tehranDay } from './storefrontDiscounts.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 
@@ -29,6 +31,10 @@ import { storefrontSettingValues } from './storefrontSettings.service.js';
  * image, the items of it that are on the site now (the catalog's own test), and its discount code only while that code is
  * live, on and open to retail buyers today. The hero is an image of the media library with a light version; the site
  * reaches its file only while a live page uses it.
+ *
+ * v12 phase 11c (V12_SITE_NEXT_START_PLAN.md §8.5): a page may go with a sale of «حراج‌ها». While that sale is on and
+ * inside its days the page (and its home banner) says the sale's percent and last day; a page of source `sale` shows the
+ * items the sale covers that are on the site (its chosen items in their order, else the shop's order) and carries no code.
  */
 type CampaignRecord = typeof storefrontCampaigns.$inferSelect;
 
@@ -39,14 +45,14 @@ function valuesOf(row: CampaignRecord): CampaignValues {
   return {
     slug: row.slug, title: row.title, summary: row.summary, body: row.body, heroAssetId: row.heroAssetId,
     source: isCampaignSource(row.source) ? row.source : 'collection', collection: row.collection, itemIds: row.itemIds ?? [],
-    discountCode: row.discountCode, startsOn: tehranDay(row.startsAt), endsOn: tehranDay(row.endsAt, { ends: true }),
+    saleId: row.saleId ?? null, discountCode: row.discountCode, startsOn: tehranDay(row.startsAt), endsOn: tehranDay(row.endsAt, { ends: true }),
     homeBanner: row.homeBanner === 1, isActive: row.isActive === 1,
   };
 }
 
 const columnsOf = (v: CampaignValues) => ({
   slug: v.slug, title: v.title, summary: v.summary, body: v.body, heroAssetId: v.heroAssetId, source: v.source,
-  collection: v.collection, itemIds: v.itemIds, discountCode: v.discountCode,
+  collection: v.collection, itemIds: v.itemIds, saleId: v.saleId, discountCode: v.discountCode,
   startsAt: v.startsOn ? dayStart(v.startsOn) : null, endsAt: v.endsOn ? dayStart(dayAfter(v.endsOn)) : null,
   homeBanner: v.homeBanner ? 1 : 0, isActive: v.isActive ? 1 : 0,
 });
@@ -90,7 +96,21 @@ export async function listCampaigns(executor: DbExecutor): Promise<CampaignsView
       };
     }),
     collections: await liveCollections(executor),
+    sales: await saleOptions(executor),
   };
+}
+
+/** v12 phase 11c: the sales a page may go with: those not removed, newest first */
+async function saleOptions(executor: DbExecutor): Promise<CampaignsView['sales']> {
+  const rows = await executor.select({
+    id: storefrontSales.id, title: storefrontSales.title, percent: storefrontSales.percent, isActive: storefrontSales.isActive,
+    startsOn: storefrontSales.startsOn, endsOn: storefrontSales.endsOn,
+  }).from(storefrontSales).where(eq(storefrontSales.isDeleted, 0)).orderBy(desc(storefrontSales.id));
+  const today = await businessTodayIsoDate();
+  return rows.map(r => ({
+    id: r.id, title: r.title, percent: r.percent, endsOn: r.endsOn,
+    status: saleStatus({ isActive: r.isActive === 1, startsOn: r.startsOn, endsOn: r.endsOn }, today),
+  }));
 }
 
 /** The page as it is stored, or the first reason it cannot be (its image, items, collection and code are checked next) */
@@ -101,14 +121,26 @@ export function checkedCampaign(input: CampaignInput): CampaignValues {
   return values;
 }
 
-async function checkReferences(tx: DbExecutor, v: CampaignValues): Promise<void> {
+/**
+ * The hero, items, collection and code are checked on every save. The sale only when a save brings it, or makes the page
+ * take its items from it (11a's lesson: a sale removed since never blocks editing a page's texts; the site then shows the
+ * page without it)
+ */
+async function checkReferences(tx: DbExecutor, v: CampaignValues, before: CampaignValues | null = null): Promise<void> {
   if (v.heroAssetId !== null) {
     const [hero] = await tx.select({ id: mediaAssets.id }).from(mediaAssets).where(and(
       eq(mediaAssets.id, v.heroAssetId), eq(mediaAssets.isDeleted, 0), eq(mediaAssets.kind, 'image'), isNotNull(mediaAssets.lightBytes),
     )).for('share');
     if (!hero) throw invalid('تصویر سرصفحه در کتابخانهٔ رسانه پیدا نشد یا نسخهٔ سبک ندارد.', 'heroAssetId', 'STOREFRONT_CAMPAIGN_HERO_INVALID');
   }
-  if (v.source === 'products') {
+  if (v.saleId !== null && (v.saleId !== before?.saleId || (v.source === 'sale' && before?.source !== 'sale'))) {
+    const [sale] = await tx.select({ id: storefrontSales.id }).from(storefrontSales)
+      .where(and(eq(storefrontSales.id, v.saleId), eq(storefrontSales.isDeleted, 0))).for('share');
+    if (!sale) throw invalid('حراج انتخاب‌شده پیدا نشد؛ آن را در «حراج‌ها» ببینید.', 'saleId', 'STOREFRONT_CAMPAIGN_SALE_INVALID');
+  }
+  if (v.source === 'sale') {
+    // the page's items are the sale's
+  } else if (v.source === 'products') {
     const found = await tx.select({ id: items.id }).from(items)
       .where(and(inArray(items.id, v.itemIds), eq(items.isDeleted, 0), eq(items.type, 'product'))).for('share');
     if (found.length !== v.itemIds.length) throw invalid('یکی از محصولات انتخاب‌شده پیدا نشد.', 'itemIds', 'STOREFRONT_CAMPAIGN_PRODUCTS_REQUIRED');
@@ -187,7 +219,7 @@ export async function updateCampaign(req: Request, id: number, input: CampaignIn
     const row = await lockedCampaign(tx, id, input.version);
     await refuseHeroWithoutMedia(req, values.heroAssetId, row.heroAssetId);
     await refuseTakenSlug(tx, values.slug, id);
-    await checkReferences(tx, values);
+    await checkReferences(tx, values, valuesOf(row));
     await tx.update(storefrontCampaigns)
       .set({ ...columnsOf(values), updatedBy: actorOf(req), updatedAt: systemNowUtcIso(), version: nextVersion(row.version) })
       .where(eq(storefrontCampaigns.id, id));
@@ -264,19 +296,38 @@ async function heroImages(rows: CampaignRecord[]): Promise<Map<number, Storefron
   return out;
 }
 
-function summaryOf(row: CampaignRecord, heroes: Map<number, StorefrontImage>): StorefrontCampaignSummary {
+function summaryOf(row: CampaignRecord, heroes: Map<number, StorefrontImage>, live: readonly LiveSale[]): StorefrontCampaignSummary {
   const hero = row.heroAssetId !== null ? heroes.get(row.heroAssetId) : undefined;
+  // v12 phase 11c: the page's sale only while it lowers prices today; only its percent and last day leave the ERP
+  const sale = row.saleId !== null ? live.find(s => s.id === row.saleId) : undefined;
   return {
     slug: row.slug, title: row.title, summary: row.summary, hero: hero ? { ...hero, alt: row.title } : null,
     homeBanner: row.homeBanner === 1, endsOn: tehranDay(row.endsAt, { ends: true }),
+    sale: sale ? { percent: sale.percent, endsOn: sale.endsOn } : null,
   };
+}
+
+/**
+ * v12 phase 11c: what a page's items are: its chosen items, its collection, or the items its sale covers (a sale removed
+ * since leaves the page none). The sale's own scope is read whether it is live or not: the page keeps its items after
+ * the sale ends, at their prices of the day.
+ */
+async function productsOf(row: CampaignRecord): Promise<CampaignProducts> {
+  if (row.source === 'products') return { itemIds: row.itemIds ?? [] };
+  if (row.source !== 'sale') return { collection: row.collection };
+  const [sale] = row.saleId === null ? [] : await orm.select().from(storefrontSales)
+    .where(and(eq(storefrontSales.id, row.saleId), eq(storefrontSales.isDeleted, 0)));
+  if (!sale || !isSaleScope(sale.scope)) return { itemIds: [] };
+  if (sale.scope === 'items') return { itemIds: sale.itemIds ?? [] };
+  return { sale: { scope: sale.scope, itemIds: [], category: sale.category, collection: sale.collection } };
 }
 
 /** `GET /api/storefront/v1/campaigns`: the pages on the site now, newest first */
 export async function publicCampaigns(): Promise<StorefrontCampaignSummary[]> {
   const rows = await orm.select().from(storefrontCampaigns).where(campaignOpenNow()).orderBy(desc(storefrontCampaigns.id)).limit(CAMPAIGNS_MAX);
   const heroes = await heroImages(rows);
-  return rows.map(row => summaryOf(row, heroes));
+  const live = rows.some(r => r.saleId !== null) ? await salesToday(orm) : [];
+  return rows.map(row => summaryOf(row, heroes, live));
 }
 
 /**
@@ -304,8 +355,9 @@ export async function shownCode(code: string): Promise<string> {
 export async function publicCampaign(slug: string): Promise<StorefrontCampaignPage> {
   const [row] = await orm.select().from(storefrontCampaigns).where(and(campaignOpenNow(), eq(storefrontCampaigns.slug, slug))).limit(1);
   if (!row) throw new NotFoundError('صفحه پیدا نشد.', undefined, 'STOREFRONT_CAMPAIGN_NOT_FOUND');
-  const products = await campaignCards(row.source === 'products' ? { itemIds: row.itemIds ?? [] } : { collection: row.collection }, CAMPAIGN_PRODUCTS_MAX);
-  return { ...summaryOf(row, await heroImages([row])), body: row.body, discountCode: await shownCode(row.discountCode), products };
+  const products = await campaignCards(await productsOf(row), CAMPAIGN_PRODUCTS_MAX);
+  const live = row.saleId !== null ? await salesToday(orm) : [];
+  return { ...summaryOf(row, await heroImages([row]), live), body: row.body, discountCode: await shownCode(row.discountCode), products };
 }
 
 /**
@@ -319,7 +371,7 @@ export async function endedCampaign(slug: string): Promise<StorefrontEndedCampai
     isNotNull(storefrontCampaigns.endsAt), lte(storefrontCampaigns.endsAt, sql`now()`),
   )).limit(1);
   if (!row) throw new NotFoundError('صفحه پیدا نشد.', undefined, 'STOREFRONT_CAMPAIGN_NOT_FOUND');
-  const products = await campaignCards(row.source === 'products' ? { itemIds: row.itemIds ?? [] } : { collection: row.collection }, ENDED_CAMPAIGN_PRODUCTS_MAX);
+  const products = await campaignCards(await productsOf(row), ENDED_CAMPAIGN_PRODUCTS_MAX);
   return { slug: row.slug, title: row.title, products };
 }
 

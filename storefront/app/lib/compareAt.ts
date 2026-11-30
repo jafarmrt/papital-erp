@@ -31,3 +31,15 @@ export function saleEndOf(card: { retailPrice: string; compareAtPrice?: unknown;
   if (typeof saleEndsOn !== 'string' || !DAY.test(saleEndsOn) || Number.isNaN(Date.parse(`${saleEndsOn}T12:00:00+03:30`))) return null;
   return wasPriceOf(card) ? saleEndsOn : null;
 }
+
+/**
+ * v12 phase 11c: the sale a «صفحهٔ ویژه» goes with (its percent and last day), only while the ERP says it is on and only
+ * when both are what a sale can be: a whole percent from 1 to 90 and a real Tehran day; null otherwise.
+ */
+export function campaignSaleOf(sale: unknown): { percent: number; endsOn: string } | null {
+  if (typeof sale !== 'object' || sale === null) return null;
+  const { percent, endsOn } = sale as { percent?: unknown; endsOn?: unknown };
+  if (typeof percent !== 'number' || !Number.isInteger(percent) || percent < 1 || percent > 90) return null;
+  if (typeof endsOn !== 'string' || !DAY.test(endsOn) || Number.isNaN(Date.parse(`${endsOn}T12:00:00+03:30`))) return null;
+  return { percent, endsOn };
+}
