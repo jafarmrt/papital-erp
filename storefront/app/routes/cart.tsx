@@ -51,7 +51,8 @@ export async function loader({ request }: Route.LoaderArgs) {
       amount: unit && /^\d+$/.test(unit) ? (BigInt(unit) * BigInt(line.quantity)).toString() : '',
       gone: !item,
       wholesale: groupPrice.has(line.slug),
-      ...lineLimit(group, item?.stock?.quantity ?? null),
+      // v12 phase 10 review: a group's cap only for a product the group prices, as on the product page
+      ...lineLimit(groupPrice.has(line.slug) ? group : '', item?.stock?.quantity ?? null),
     };
   });
   const total = rows.reduce((sum, r) => (r.amount ? sum + BigInt(r.amount) : sum), 0n).toString();

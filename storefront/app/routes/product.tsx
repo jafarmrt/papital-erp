@@ -31,19 +31,21 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       ? catalog({ collection: item.collections[0], limit })
       : item.category ? catalog({ category: item.category, limit }) : Promise.resolve({ data: [] }),
     publicSettings(),
-    // asked beside the rest; read only while the site takes orders (`buyerGroup.server.ts` keeps it a minute)
-    sessionOf(request) ? buyerGroup(request) : null,
+    // asked beside the rest, only while the site takes orders (the settings are kept a minute; `buyerGroup.server.ts`
+    // keeps the group a minute)
+    publicSettings().then(s => (s.ordering && sessionOf(request) ? buyerGroup(request) : null)),
   ]);
   // v12 phase 10 (launch pack): the count offered is capped as the cart caps it (`lineLimit`), less what the cart holds;
-  // a group's own cap only for a product the group prices (the ERP refuses the group any other at the order)
-  const group = settings.ordering && buyer?.slugs.has(item.slug) ? buyer.group : '';
+  // a group's own cap for a product the group prices, and none for another: the ERP refuses the group any other
+  const group = buyer?.slugs.has(item.slug) ? buyer.group : '';
+  const notForGroup = Boolean(buyer?.group) && !group;
   const inCart = cartOf(request).find(line => line.slug === item.slug)?.quantity ?? 0;
   const most = lineLimit(group, item.stock.quantity);
   return {
     item,
     // v12 phase 10 (launch pack): what one item of this costs to send, for the structured data (`productOffer.ts`)
     shipping: offerShipping(item, settings.shippingMethods, settings.freeShippingThreshold),
-    add: { choices: addChoices(most.limit, inCart), inCart, limit: most.limit, byStock: most.byStock, retail: !group },
+    add: { choices: addChoices(most.limit, inCart), inCart, limit: most.limit, byStock: most.byStock, retail: !group, notForGroup },
     // an item already shown as «از همین طرح» is not repeated in the row below it
     related: sameCollection.data.filter(p => p.slug !== item.slug && !item.sameDesign.some(t => t.slug === p.slug)).slice(0, 8),
     relatedTitle: item.collections[0] ? `دیگر قطعه‌های کالکشن ${item.collections[0]}` : `دیگر ${item.category}‌ها`,
@@ -151,7 +153,12 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
             <div className="mt-6 space-y-3">
               {root?.ordering ? (
                 // v11 phase 8.2: a plain form to the cart, so it works without JavaScript
-                !out && !add.choices.length && add.inCart > 0 ? (
+                add.notForGroup ? (
+                  // v12 phase 10 (launch pack review): the buyer's group may not buy this product, at any count
+                  <p className="rounded-control border border-border bg-card p-4 leading-7">
+                    این کالا در فهرست خرید گروه شما نیست. برای خرید آن با فروشگاه تماس بگیرید.
+                  </p>
+                ) : !out && !add.choices.length && add.inCart > 0 ? (
                   // v12 phase 10 (launch pack): the cart already holds the most of it this buyer may order, or more
                   <p className="rounded-control border border-border bg-card p-4 leading-7">
                     {fullCartNote(add)}
@@ -159,21 +166,21 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                   </p>
                 ) : (
                   <>
-                  <Form method="post" action="/cart" className="flex gap-3">
-                    <input type="hidden" name="slug" value={item.slug} />
-                    <input type="hidden" name="intent" value="add" />
-                    <label className="sr-only" htmlFor="add-quantity">تعداد</label>
-                    <select id="add-quantity" name="quantity" defaultValue="1" disabled={out || !add.choices.length} className="min-h-13 w-20 rounded-control border border-border bg-card px-3 text-lg disabled:opacity-50">
-                      {(out || !add.choices.length ? [1] : add.choices).map(n => <option key={n} value={n}>{faNumber(n)}</option>)}
-                    </select>
-                    <button type="submit" disabled={out || !add.choices.length} className="flex min-h-13 flex-1 items-center justify-center gap-2 rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground">
-                      <ShoppingBag className="size-5" strokeWidth={2} aria-hidden />
-                      {out || !add.choices.length ? 'فعلاً ناموجود' : 'افزودن به سبد'}
-                    </button>
-                  </Form>
-                  {!out && add.retail && !add.byStock && add.choices.length ? (
-                    <p className="text-sm text-muted-foreground">{`در خرید تکی از هر کالا حداکثر ${faNumber(add.limit)} عدد سفارش داده می‌شود.`}</p>
-                  ) : null}
+                    <Form method="post" action="/cart" className="flex gap-3">
+                      <input type="hidden" name="slug" value={item.slug} />
+                      <input type="hidden" name="intent" value="add" />
+                      <label className="sr-only" htmlFor="add-quantity">تعداد</label>
+                      <select id="add-quantity" name="quantity" defaultValue="1" disabled={out || !add.choices.length} className="min-h-13 w-20 rounded-control border border-border bg-card px-3 text-lg disabled:opacity-50">
+                        {(out || !add.choices.length ? [1] : add.choices).map(n => <option key={n} value={n}>{faNumber(n)}</option>)}
+                      </select>
+                      <button type="submit" disabled={out || !add.choices.length} className="flex min-h-13 flex-1 items-center justify-center gap-2 rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground">
+                        <ShoppingBag className="size-5" strokeWidth={2} aria-hidden />
+                        {out || !add.choices.length ? 'فعلاً ناموجود' : 'افزودن به سبد'}
+                      </button>
+                    </Form>
+                    {!out && add.retail && !add.byStock && add.choices.length ? (
+                      <p className="text-sm text-muted-foreground">{`در خرید تکی از هر کالا حداکثر ${faNumber(add.limit)} عدد سفارش داده می‌شود.`}</p>
+                    ) : null}
                   </>
                 )
               ) : null}

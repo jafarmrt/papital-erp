@@ -85,8 +85,11 @@ describe('the count the product page offers', () => {
     expect(group.counts).toHaveLength(20);
     expect(group.html).not.toContain('در خرید تکی از هر کالا حداکثر');
     expect((await offered('tile-earrings-sample', SESSION)).counts).toEqual(['1', '2', '3']);
-    // the group does not price the gift set, so its cap is the retail one there (the ERP refuses the group it anyway)
-    expect((await offered('gift-set-sample', SESSION)).counts).toEqual(['1', '2', '3', '4', '5']);
+    // the group does not price the gift set, and the ERP refuses the group any product it does not price
+    const unpriced = await offered('gift-set-sample', SESSION);
+    expect(unpriced.counts).toBeNull();
+    expect(unpriced.html).toContain('این کالا در فهرست خرید گروه شما نیست.');
+    expect(unpriced.html).not.toContain('در خرید تکی از هر کالا حداکثر');
     expect(await pricesAsked()).toBe(before + 1);
   });
 
