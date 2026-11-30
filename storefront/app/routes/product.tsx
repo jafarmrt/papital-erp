@@ -136,7 +136,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
             ))}
             {/* a product with no photo yet shows the same empty white frame its card does */}
             {images.length ? null : (
-              <li className="w-[86%] shrink-0 sm:w-[60%] lg:col-span-2 lg:w-auto">
+              <li aria-hidden className="w-[86%] shrink-0 sm:w-[60%] lg:col-span-2 lg:w-auto">
                 <div className="overflow-hidden rounded-surface border border-border bg-card"><ProductImage image={null} sizes="" /></div>
               </li>
             )}
