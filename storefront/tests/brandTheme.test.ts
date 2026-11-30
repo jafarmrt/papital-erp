@@ -131,7 +131,9 @@ async function signedPages() {
   const proof = cookieOf(await post('/account/sign-in', { intent: 'verify-code', contact: '09123456789', code: '123456', next: '/' }), 'sf_proof');
   expect(proof).toMatch(/^sf_proof=/);
   PAGES.push(['/account/sign-up', proof]);
-  const stamp = /name="formAt" value="([^"]+)"/.exec(await (await handle(new Request('http://localhost/corporate-gift'))).text())?.[1] ?? '';
+  // the robot-trap stamp of the sign-up's own second step
+  const stamp = /name="formAt" value="([^"]+)"/.exec(await (await handle(new Request('http://localhost/account/sign-up', { headers: { cookie: proof } }))).text())?.[1] ?? '';
+  expect(stamp).not.toBe('');
   const made = await post('/account/sign-up', { intent: 'register', phone: '09123456789', name: 'خریدار آزمون', password: 'رمز-آزمون-1405', next: '/', formAt: stamp }, proof);
   const session = cookieOf(made, 'sf_session');
   expect(session).toMatch(/^sf_session=/);
@@ -162,14 +164,16 @@ describe('the pages as drawn', () => {
     const seen = new Map<string, number>();
     for (const entry of PAGES) {
       const address = entry[0];
+      // a page drawn twice (the sign-up, before and after its code) is counted apart
+      const drawing = entry[1] ? `${address} (${entry[1].split('=')[0]})` : address;
       for (const field of (await drawn(entry)).matchAll(/<(input|select|textarea)\b[^>]*>/g)) {
         if (/type="(hidden|checkbox|radio|submit)"/.test(field[0])) continue;
-        seen.set(address, (seen.get(address) ?? 0) + 1);
+        seen.set(drawing, (seen.get(drawing) ?? 0) + 1);
         expect(field[0], `${address}: ${field[0].slice(0, 120)}`).not.toMatch(/class="[^"]*\bborder-border\b/);
       }
     }
     // the pages with the most fields were really drawn with them (a page that lost its cookie would pass empty)
-    for (const address of ['/checkout', '/account/sign-up', '/pages/talk-to-us', '/forms/contact']) expect(seen.get(address) ?? 0, address).toBeGreaterThan(2);
+    for (const address of ['/checkout (sf_cart)', '/account/sign-up (sf_proof)', '/pages/talk-to-us', '/forms/contact']) expect(seen.get(address) ?? 0, address).toBeGreaterThan(2);
     expect([...seen.keys()].some(address => address.startsWith('/orders/') && address !== '/orders/track'), 'the order page').toBe(true);
   });
 
