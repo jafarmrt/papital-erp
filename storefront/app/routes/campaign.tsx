@@ -86,7 +86,7 @@ function EndedCampaign({ ended }: { ended: StorefrontEndedCampaign }) {
           {`«${ended.title}» به پایان رسیده است. محصولات آن را هنوز می‌توانید از فروشگاه بخرید.`}
         </p>
         <p className="mt-4">
-          <Link to="/products" className="inline-flex min-h-11 items-center rounded-control bg-brand px-5 font-medium text-brand-foreground hover:opacity-90">همهٔ محصولات</Link>
+          <Link to="/products" className="inline-flex min-h-11 items-center rounded-control bg-primary px-5 font-medium text-primary-foreground hover:bg-brand">همهٔ محصولات</Link>
         </p>
       </header>
       {ended.products.length ? (

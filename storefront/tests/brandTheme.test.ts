@@ -70,9 +70,33 @@ const KEY = 'test-key-not-a-secret';
 let mock: ChildProcess;
 let handle: (request: Request) => Promise<Response>;
 
+// a page made in the ERP with a heading in its text and a form, since those draw titles and fields of their own
+const FORM = {
+  key: 'contact', title: 'تماس با ما', intro: 'پرسش‌تان را بنویسید.', submitLabel: 'فرستادن پیام', successMessage: 'پیام شما رسید.', stamp: '7'.repeat(32),
+  fields: [
+    { id: 'f1', kind: 'shortText', label: 'نام', required: true, help: '', options: [] },
+    { id: 'f2', kind: 'mobile', label: 'شمارهٔ همراه', required: false, help: '', options: [] },
+    { id: 'f3', kind: 'choice', label: 'موضوع', required: false, help: '', options: ['فروش', 'پشتیبانی'] },
+    { id: 'f4', kind: 'date', label: 'روز تماس', required: false, help: '', options: [] },
+    { id: 'f5', kind: 'longText', label: 'پیام', required: true, help: '', options: [] },
+  ],
+};
+const MADE = {
+  slug: 'talk-to-us', kind: 'custom', title: 'با ما در تماس باشید', noindex: false, updatedAt: '2026-11-24T08:00:00.000Z', seoTitle: '', seoDescription: '', shareImage: null,
+  sections: [
+    { kind: 'hero', background: 'brand', title: 'با ما در تماس باشید', text: 'کارگاهی کوچک.', image: null, buttonLabel: '', buttonHref: '' },
+    { kind: 'text', background: 'white', doc: { type: 'doc', content: [
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'چرا کاشی؟' }] },
+      { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: 'زیر عنوان' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'متن.' }] },
+    ] } },
+    { kind: 'form', background: 'cream', form: FORM },
+  ],
+};
+
 beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
-    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '1' },
+    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '1', MOCK_PAGES: JSON.stringify([MADE]), MOCK_FORMS: JSON.stringify({ contact: FORM }) },
     stdio: 'pipe',
   });
   await new Promise<void>((resolve, reject) => {
@@ -81,34 +105,80 @@ beforeAll(async () => {
   });
   process.env.STOREFRONT_API_URL = `http://127.0.0.1:${PORT}/api/storefront/v1`;
   process.env.STOREFRONT_API_KEY = KEY;
+  process.env.STOREFRONT_FORM_MIN_SECONDS = '0';
   const build = await import(path.join(import.meta.dirname, '../build/server/index.js')) as ServerBuild;
   handle = createRequestHandler(build, 'production');
+  await signedPages();
 });
 
 afterAll(() => {
   mock?.kill();
 });
 
-const PAGES = ['/', '/products', '/p/tile-necklace-sample', '/search', '/cart', '/categories', '/account/sign-in', '/account/sign-up', '/orders/track', '/wholesale', '/corporate-gift', '/nowhere'];
-const drawn = async (address: string) => {
-  const html = await (await handle(new Request(`http://localhost${address}`))).text();
+/** each page as a visitor sees it, with the cookie it needs (the cart, an order's key, a session, a sign-up's proof) */
+const PAGES: [string, string][] = [
+  '/', '/products', '/p/tile-necklace-sample', '/search', '/cart', '/categories', '/account/sign-in', '/account/sign-up', '/account/forgot-password',
+  '/orders/track', '/wholesale', '/corporate-gift', '/pages/talk-to-us', '/forms/contact', '/nowhere',
+].map(address => [address, '']);
+const cookieOf = (response: Response, name: string) => (response.headers.getSetCookie().find(c => c.startsWith(`${name}=`)) ?? '').split(';')[0];
+const post = (address: string, body: Record<string, string>, cookie = '') => handle(new Request(`http://localhost${address}`, {
+  method: 'POST', body: new URLSearchParams(body),
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'http://localhost', ...(cookie ? { cookie } : {}) },
+}));
+
+/** the pages behind a cookie: the sign-up's second step, the account, the checkout with a cart, and the order just placed */
+async function signedPages() {
+  const proof = cookieOf(await post('/account/sign-in', { intent: 'verify-code', contact: '09123456789', code: '123456', next: '/' }), 'sf_proof');
+  expect(proof).toMatch(/^sf_proof=/);
+  PAGES.push(['/account/sign-up', proof]);
+  const stamp = /name="formAt" value="([^"]+)"/.exec(await (await handle(new Request('http://localhost/corporate-gift'))).text())?.[1] ?? '';
+  const made = await post('/account/sign-up', { intent: 'register', phone: '09123456789', name: 'خریدار آزمون', password: 'رمز-آزمون-1405', next: '/', formAt: stamp }, proof);
+  const session = cookieOf(made, 'sf_session');
+  expect(session).toMatch(/^sf_session=/);
+  PAGES.push(['/account', session]);
+  const cart = cookieOf(await post('/cart', { intent: 'add', slug: 'tile-necklace-sample', quantity: '1' }), 'sf_cart');
+  expect(cart).toMatch(/^sf_cart=/);
+  PAGES.push(['/checkout', cart]);
+  // signed in with a checked phone, the order needs no code
+  const placed = await post('/checkout', {
+    intent: 'place', requestKey: 'rk-brand-theme-0001', recipientName: 'گیرندهٔ آزمون', phone: '09123456789', province: 'تهران', city: 'تهران',
+    address: 'خیابان آزمون، کوچهٔ نمونه، پلاک ۱', postalCode: '1234567890', note: '', shippingMethod: 'post',
+  }, `${cart}; ${session}`);
+  const order = /^\/orders\/(\d+)/.exec(placed.headers.get('location') ?? '')?.[1];
+  expect(order, String(placed.status)).toBeTruthy();
+  PAGES.push([`/orders/${order}`, `${cookieOf(placed, 'sf_orders')}; ${session}`.replace(/^; /, '')]);
+}
+
+const drawn = async ([address, cookie]: [string, string]) => {
+  const response = await handle(new Request(`http://localhost${address}`, { headers: cookie ? { cookie } : {} }));
+  expect(response.status, address).toBe(address === '/nowhere' ? 404 : 200);
+  const html = await response.text();
   return html.slice(0, html.indexOf('window.__reactRouterContext'));
 };
 const SIZE = /(?:^|\s)text-(xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?=\s|$)/;
 
 describe('the pages as drawn', () => {
   it('give every field an edge of 3:1 or more (the secondary ink, not the hairline colour)', async () => {
-    for (const address of PAGES) {
-      for (const field of (await drawn(address)).matchAll(/<(input|select|textarea)\b[^>]*>/g)) {
+    const seen = new Map<string, number>();
+    for (const entry of PAGES) {
+      const address = entry[0];
+      for (const field of (await drawn(entry)).matchAll(/<(input|select|textarea)\b[^>]*>/g)) {
         if (/type="(hidden|checkbox|radio|submit)"/.test(field[0])) continue;
+        seen.set(address, (seen.get(address) ?? 0) + 1);
         expect(field[0], `${address}: ${field[0].slice(0, 120)}`).not.toMatch(/class="[^"]*\bborder-border\b/);
       }
     }
+    // the pages with the most fields were really drawn with them (a page that lost its cookie would pass empty)
+    for (const address of ['/checkout', '/account/sign-up', '/pages/talk-to-us', '/forms/contact']) expect(seen.get(address) ?? 0, address).toBeGreaterThan(2);
+    expect([...seen.keys()].some(address => address.startsWith('/orders/') && address !== '/orders/track'), 'the order page').toBe(true);
   });
 
   it('never set a title in Doran under 20px: every h1 and h2 has a size, and only an h2 may be smaller (it stays in Vazirmatn)', async () => {
-    for (const address of PAGES) {
-      for (const title of (await drawn(address)).matchAll(/<(h1|h2)\b[^>]*>/g)) {
+    const made = await drawn(['/pages/talk-to-us', '']);
+    expect(made, 'the heading the owner wrote in a text').toMatch(/<h2\b[^>]*>(?:<[^>]+>)*چرا کاشی؟/);
+    for (const entry of PAGES) {
+      const address = entry[0];
+      for (const title of (await drawn(entry)).matchAll(/<(h1|h2)\b[^>]*>/g)) {
         const classes = /class="([^"]*)"/.exec(title[0])?.[1] ?? '';
         if (/\bsr-only\b/.test(classes)) continue;
         const size = SIZE.exec(classes)?.[1] ?? '';
