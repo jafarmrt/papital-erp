@@ -102,6 +102,12 @@ const shopInfo = shopInfoMode && shopInfoMode !== 'fail' && shopInfoMode !== 'mi
 const menusFail = process.env.MOCK_MENUS === 'fail';
 const menuPlaces = { header: null, drawer: null, footer: null, bottom: null, ...(process.env.MOCK_MENUS && !menusFail ? JSON.parse(process.env.MOCK_MENUS) : {}) };
 
+// v12 phase 10g, part 2: the bar and the pop-up of «اعلان‌های سایت»; none unless MOCK_NOTICES names them as JSON
+// (MOCK_NOTICES=fail answers 500, to test that the site then shows no notice and no error)
+const noticesFail = process.env.MOCK_NOTICES === 'fail';
+const noticeData = { bar: null, popup: null, ...(process.env.MOCK_NOTICES && !noticesFail ? JSON.parse(process.env.MOCK_NOTICES) : {}) };
+let noticeReads = 0;
+
 const fold = s => String(s).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[‌\s]+/g, ' ');
 const card = ({ slug, sku, name, category, collections, retailPrice, stock, cover }) => ({ slug, sku, name, category, collections, retailPrice, stock, cover });
 // like the ERP: the transfer code links items of one design («هم‌طرح») and is never sent
@@ -427,6 +433,7 @@ createServer(async (req, res) => {
   // (`html`, `empty`, `null`) or answer again (`ok`) while the mock runs
   // how many requests came under a preview key, pages and images (the site must read each time, keep none, and send no key of another shape)
   if (url.pathname === '/__mock/news-reads') return send(res, 200, newsReads);
+  if (url.pathname === '/__mock/notice-reads') return send(res, 200, { reads: noticeReads });
   if (url.pathname === '/__mock/home') {
     if (url.searchParams.has('mode')) homeMode = url.searchParams.get('mode') ?? '';
     return send(res, 200, { mode: homeMode, reads: homeReads });
@@ -531,6 +538,10 @@ createServer(async (req, res) => {
   if (route === '/settings') return send(res, 200, { data: settings });
   if (route === '/brand') return send(res, 200, { data: brand });
   if (route === '/menus') return menusFail ? send(res, 500, { error: 'down' }) : send(res, 200, { data: menuPlaces });
+  if (route === '/notices') {
+    noticeReads++;
+    return noticesFail ? send(res, 500, { error: 'down' }) : send(res, 200, { data: noticeData });
+  }
   if (route === '/seo') return send(res, 200, { data: seo });
   if (route === '/shop-info') {
     if (shopInfoMode === 'fail') return send(res, 500, { error: 'down' });
