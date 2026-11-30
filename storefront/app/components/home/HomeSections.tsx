@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import type { StorefrontFacet, StorefrontProductCard } from '@erp/storefront/storefrontContracts';
+import type { GroupPriced } from '../../lib/groupPrices';
 import type { SectionBackground } from '@erp/storefront/storefrontPageParts';
 import type { SiteHomeOwnSection, SiteHomeSection } from '../../lib/home';
 import { collectionPath } from '../../lib/brand';
@@ -23,7 +24,7 @@ import { HomeBanner, HomeSlider } from './HomeSlider';
  */
 export interface HomeData {
   /** the product beside the opening words, the row of the shop's own first products, the newest, the first categories with a cover each, and the collections */
-  lead: StorefrontProductCard | null;
+  lead: (StorefrontProductCard & GroupPriced) | null;
   featured: StorefrontProductCard[];
   newest: StorefrontProductCard[];
   categories: HomeCategory[];

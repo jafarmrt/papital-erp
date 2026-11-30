@@ -4,8 +4,10 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import {
   accounts, appSettings, bankAccounts, customers, itemPrices, items, notifications, storefrontBuyerAccounts, storefrontBuyerGroups,
-  storefrontBuyerSessions, storefrontPasswordTokens, storefrontProducts,
+  storefrontBuyerSessions, storefrontPasswordTokens, storefrontProducts, storefrontSales,
 } from '../../db/schema.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { forgetOnSale } from '../../services/storefront/storefrontOnSaleCache.js';
 import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
@@ -46,6 +48,7 @@ export async function runStorefrontBuyersV11Tests(shouldRun: (id: string, ...ext
   const phoneKeys: string[] = [];
   const groupCodes: string[] = [];
   let bankId: number | null = null;
+  const saleIds: number[] = [];
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
   try {
@@ -215,8 +218,26 @@ export async function runStorefrontBuyersV11Tests(shouldRun: (id: string, ...ext
     // 8) group prices: only an approved session, only the products the group may see, in the group's list
     const prices = await site.get('/account/prices', wholesaleSession);
     const priceRows = (prices.body.data?.prices ?? []) as Body[];
-    if (prices.status !== 200 || keysOf(prices.body.data) !== 'group,prices' || priceRows.length !== 1 || priceRows[0].slug !== `bracelet-${tag}`
-      || priceRows[0].price !== GROUP_PRICE || keysOf(priceRows[0]) !== 'price,slug') wrong.push(`group prices: ${prices.status} ${JSON.stringify(prices.body)}`);
+    if (prices.status !== 200 || keysOf(prices.body.data) !== 'group,prices,title' || prices.body.data.title !== `عمده آزمون ${tag}` || priceRows.length !== 1
+      || priceRows[0].slug !== `bracelet-${tag}` || priceRows[0].price !== GROUP_PRICE || keysOf(priceRows[0]) !== 'compareAtPrice,discountPercent,price,saleEndsOn,slug'
+      || priceRows[0].compareAtPrice !== null || priceRows[0].discountPercent !== null || priceRows[0].saleEndsOn !== null) {
+      wrong.push(`group prices: ${prices.status} ${JSON.stringify(prices.body)}`);
+    }
+    // v12 phase 11d: a sale opened to the group lowers the group's own price, struck with its «٪» and last day; a retail
+    // sale does not touch it
+    const today = await businessTodayIsoDate();
+    const saleEnds = new Date(Date.parse(`${today}T00:00:00Z`) + 5 * 86_400_000).toISOString().slice(0, 10);
+    const saleRows = await orm.insert(storefrontSales).values([
+      { title: `حراج عمده ${tag}`, percent: 20, scope: 'items', itemIds: [inScope.id], category: '', collection: '', groupIds: [groupId], startsOn: today, endsOn: saleEnds, isActive: 1 },
+      { title: `حراج تکی ${tag}`, percent: 50, scope: 'items', itemIds: [inScope.id], category: '', collection: '', groupIds: [], startsOn: today, endsOn: saleEnds, isActive: 1 },
+    ]).returning({ id: storefrontSales.id });
+    saleIds.push(...saleRows.map(r => r.id));
+    forgetOnSale();
+    const onSale = ((await site.get('/account/prices', wholesaleSession)).body.data?.prices ?? []) as Body[];
+    if (onSale.length !== 1 || onSale[0].price !== '7200000' || onSale[0].compareAtPrice !== GROUP_PRICE || onSale[0].discountPercent !== 20 || onSale[0].saleEndsOn !== saleEnds
+      || JSON.stringify(onSale).includes('حراج')) {
+      wrong.push(`group prices under a group sale: ${JSON.stringify(onSale)}`);
+    }
     if ((await site.get('/account/prices')).status !== 401) wrong.push('group prices without a session');
 
     // 9) suspend ends the session and unused links and refuses sign-in; reactivate lets the buyer in again
@@ -262,6 +283,8 @@ export async function runStorefrontBuyersV11Tests(shouldRun: (id: string, ...ext
       error: err instanceof Error ? `${err.message} ${err.stack ?? ''}` : String(err),
     }));
   } finally {
+    if (saleIds.length > 0) await orm.delete(storefrontSales).where(inArray(storefrontSales.id, saleIds)).catch(() => undefined);
+    forgetOnSale();
     if (phoneKeys.length > 0) {
       const rows = await orm.select({ id: storefrontBuyerAccounts.id, customerId: storefrontBuyerAccounts.customerId }).from(storefrontBuyerAccounts)
         .where(inArray(storefrontBuyerAccounts.phoneKey, phoneKeys)).catch(() => []);

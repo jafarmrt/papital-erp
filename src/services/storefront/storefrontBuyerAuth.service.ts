@@ -401,10 +401,18 @@ export async function myGroupPrices(rawToken: unknown): Promise<StorefrontGroupP
   const prices = await pricesOf(orm, visible.map(i => i.itemId), group.priceList);
   return {
     group: group.code,
-    // v12 phase 11b: what the group's buyer pays, as the cart prices it: the group's price, less a sale opened to the group
+    // v12 phase 11d: the group's own title, as the account answer already gives it to the same buyer
+    title: group.title,
+    // v12 phase 11b: what the group's buyer pays, as the cart prices it: the group's price, less a sale opened to the group;
+    // 11d: with that sale's struck price, «٪» and last day (only the buyer's own group's price leaves, §1.9c)
     prices: visible.flatMap((item) => {
       const base = prices.get(item.itemId);
-      return base ? [{ slug: item.slug, price: bestSaleOf(sales, item, base, group.id)?.price ?? base }] : [];
+      if (!base) return [];
+      const sale = bestSaleOf(sales, item, base, group.id);
+      return [{
+        slug: item.slug, price: sale?.price ?? base, compareAtPrice: sale ? sale.basePrice : null, discountPercent: sale?.percent ?? null,
+        saleEndsOn: sale?.endsOn ?? null,
+      }];
     }),
   };
 }

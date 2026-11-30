@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { ArrowLeft, Building2, Clock, Gift, Hand, Handshake, Heart, Leaf, Mail, MapPin, Phone, ShieldCheck, Sparkles, Star, Truck, type LucideIcon } from 'lucide-react';
 import type { StorefrontFacet, StorefrontImage, StorefrontProductCard } from '@erp/storefront/storefrontContracts';
+import type { GroupPriced } from '../../lib/groupPrices';
 import type { PageIcon } from '@erp/storefront/storefrontPageParts';
 import type { SiteHomeOwnSection } from '../../lib/home';
 import { categoryPath, collectionPath, productPath } from '../../lib/brand';
@@ -43,7 +44,7 @@ export function SectionTitle({ id, title, href, cta }: { id: string; title: stri
   );
 }
 
-export function HomeIntro({ part, product, heading }: { part: Part<'homeIntro'>; product: StorefrontProductCard | null; heading: boolean }) {
+export function HomeIntro({ part, product, heading }: { part: Part<'homeIntro'>; product: (StorefrontProductCard & GroupPriced) | null; heading: boolean }) {
   const Title = heading ? 'h1' : 'h2';
   // a title in two halves («…، …») breaks after its comma, as the site's own opening words always have
   const comma = part.title.indexOf('، ');
@@ -68,12 +69,17 @@ export function HomeIntro({ part, product, heading }: { part: Part<'homeIntro'>;
           <Link to={productPath(product.slug)} className="group hidden lg:block">
             <figure className="relative overflow-hidden rounded-surface border border-border bg-card">
               <ProductImage image={product.cover} eager sizes="600px" className="transition-transform duration-700 ease-motion group-hover:scale-[1.02]" />
-              <figcaption className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-control bg-card/90 px-4 py-3 backdrop-blur">
-                <span className="line-clamp-1 font-medium">{product.name}</span>
-                <span className="flex shrink-0 items-baseline gap-2">
-                  <WasPrice item={product} className="text-sm" />
-                  <span className="font-bold">{formatPrice(product.retailPrice)}</span>
+              <figcaption className="absolute inset-x-3 bottom-3 rounded-control bg-card/90 px-4 py-3 backdrop-blur">
+                <span className="flex items-center justify-between gap-3">
+                  <span className="line-clamp-1 font-medium">{product.name}</span>
+                  <span className="flex shrink-0 items-baseline gap-2">
+                    <WasPrice item={product} className="text-sm" />
+                    <span className="font-bold">{formatPrice(product.retailPrice)}</span>
+                  </span>
                 </span>
+                {/* v12 phase 11d: whose price this is for a group's buyer, or that the group does not buy it, on a line of its own */}
+                {product.groupLabel ? <span data-group-price className="mt-1 line-clamp-1 text-sm text-muted-foreground">{product.groupLabel}</span> : null}
+                {product.notForGroup ? <span data-not-for-group className="mt-1 block text-sm text-muted-foreground">در خرید عمدهٔ شما نیست</span> : null}
               </figcaption>
             </figure>
           </Link>

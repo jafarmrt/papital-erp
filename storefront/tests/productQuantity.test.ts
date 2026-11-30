@@ -88,7 +88,7 @@ describe('the count the product page offers', () => {
     // the group does not price the gift set, and the ERP refuses the group any product it does not price
     const unpriced = await offered('gift-set-sample', SESSION);
     expect(unpriced.counts).toBeNull();
-    expect(unpriced.html).toContain('این کالا در فهرست خرید گروه شما نیست.');
+    expect(unpriced.html).toContain('این کالا در خرید عمدهٔ شما نیست.');
     expect(unpriced.html).not.toContain('در خرید تکی از هر کالا حداکثر');
     expect(await pricesAsked()).toBe(before + 1);
   });

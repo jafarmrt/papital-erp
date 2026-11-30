@@ -133,10 +133,24 @@ export interface StorefrontSessionAnswer {
   account: StorefrontAccountView;
 }
 
-/** Storefront API: a group's price of each product the group may see */
+/**
+ * Storefront API: a group's price of each product the group may see. v12 phase 11d (start plan §8.6): with the group's
+ * Persian title, and for each product what its cards and page show the group's buyer: the price paid, and while a sale
+ * opened to the group lowers it, the group's own price struck through with the sale's «٪» and last day (null otherwise:
+ * the retail «قیمت پیش از تخفیف» is never the group's)
+ */
+export interface StorefrontGroupPrice {
+  slug: string;
+  price: string;
+  compareAtPrice: string | null;
+  discountPercent: number | null;
+  saleEndsOn: string | null;
+}
+
 export interface StorefrontGroupPrices {
   group: string;
-  prices: Array<{ slug: string; price: string }>;
+  title: string;
+  prices: StorefrontGroupPrice[];
 }
 
 export interface RegisterRequest {

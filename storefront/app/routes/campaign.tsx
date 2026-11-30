@@ -3,6 +3,8 @@ import { data, Link } from 'react-router';
 import { Check, Copy, TicketPercent } from 'lucide-react';
 import type { Route } from './+types/campaign';
 import { campaign, endedCampaign } from '../lib/api.server';
+import { GROUP_PAGE_HEADERS, pageHeaders, pricingGroup } from '../lib/buyerGroup.server';
+import { groupPricedList } from '../lib/groupPrices';
 import { siteEnv } from '../lib/site.server';
 import { campaignPath, mediaPath } from '../lib/brand';
 import { faDay } from '../lib/format';
@@ -21,16 +23,22 @@ import { JsonLdScripts } from '../components/JsonLdScripts';
  * and inside its days; before and after, its address is a 404 like any other. The text is plain: a blank line starts a
  * paragraph, and nothing in it is read as HTML.
  */
-export async function loader({ params }: Route.LoaderArgs) {
-  const page = await campaign(params.slug);
+export async function loader({ params, request }: Route.LoaderArgs) {
+  const [found, buyer] = await Promise.all([campaign(params.slug), pricingGroup(request)]);
   const siteUrl = siteEnv().siteUrl;
-  if (page) return { page, ended: null, siteUrl };
+  // v12 phase 11d: a group's buyer sees the group's prices (and is never sent the page's retail sale line: below)
+  const page = found && buyer ? { ...found, sale: null, products: groupPricedList(found.products, buyer) } : found;
+  if (page) return buyer ? data({ page, ended: null, siteUrl }, { headers: GROUP_PAGE_HEADERS }) : { page, ended: null, siteUrl };
   // v12 phase 10 (launch pack, «سئو پیش از سوئیچ»): a page whose days are over says so, with its products, as «410 Gone»
   // so search engines drop the address, and the buyer who comes from an old link or post still finds the shop
   const ended = await endedCampaign(params.slug);
   if (!ended) throw new Response('پیدا نشد', { status: 404 });
-  return data({ page: null, ended, siteUrl }, { status: 410 });
+  return data({ page: null, ended: buyer ? { ...ended, products: groupPricedList(ended.products, buyer) } : ended, siteUrl },
+    { status: 410, headers: buyer ? GROUP_PAGE_HEADERS : {} });
 }
+
+/** v12 phase 11d: a page drawn with a group's prices is the buyer's own (`buyerGroup.server.ts`) */
+export const headers = ({ loaderHeaders }: Route.HeadersArgs) => pageHeaders(loaderHeaders);
 
 export function meta({ data: loaded, matches }: Route.MetaArgs) {
   if (!loaded) return [];
