@@ -52,6 +52,7 @@ export function ShippingMethodEditor({ method, onClose }: { method: ShippingMeth
         <div>
           <label htmlFor={`${id}-code`} className={label}>کد لاتین</label>
           <input id={`${id}-code`} dir="ltr" className={field} value={form.code} onChange={e => set('code', e.target.value.toLowerCase())} placeholder="post" />
+          <p className="mt-1 text-xs leading-6 text-slate-500">روشی که کدش «post» است به موتورهای جست‌وجو «ارسال به سراسر ایران» گفته می‌شود؛ این کد را فقط به روشی بدهید که به همهٔ شهرها می‌رسد.</p>
         </div>
         <div className="md:col-span-2">
           <label htmlFor={`${id}-desc`} className={label}>توضیح کوتاه برای خریدار</label>

@@ -85,6 +85,8 @@ describe('storefront pages', () => {
     expect((await page(`/products?sort=price_desc&${category}&page=1`)).html).toContain(`<link rel="canonical" href="https://shop.example/products?${category}"/>`);
     // a later page holds other products, so it is no copy of the first
     expect((await page(`/products?page=2&sort=newest&${category}`)).html).toContain(`<link rel="canonical" href="https://shop.example/products?${category}&amp;page=2"/>`);
+    // a page past the last is empty, so it stays out too
+    expect((await page('/products?page=999')).html).toContain('<meta name="robots" content="noindex"/>');
     const search = await page('/products?sort=newest&q=%DA%AF%D8%B1%D8%AF%D9%86%D8%A8%D9%86%D8%AF');
     expect(search.html).toContain('<meta name="robots" content="noindex"/>');
     expect(search.html).toContain(`<link rel="canonical" href="https://shop.example/products?${new URLSearchParams({ q: 'گردنبند' }).toString()}"/>`);
