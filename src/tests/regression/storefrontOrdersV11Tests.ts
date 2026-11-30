@@ -101,9 +101,14 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
     const made = await erp.post('/api/storefront/api-key');
     const apiKey = String(made.body.data?.apiKey ?? '');
     if (made.status !== 201) throw new Error(`POST api-key: ${made.status}`);
+    // each write names a buyer address of its own, so this test's many writes never spend the shared write limit of the
+    // tests after it (launch pack part 6 added receipts; the next test's race got 429)
+    let writes = 0;
+    const buyerIp = () => `10.83.${Number(tag.slice(-4, -2))}.${(writes++ % 250) + 1}`;
     const site = {
       get: (url: string, orderKey = '') => request(app).get(url).set('Authorization', `Bearer ${apiKey}`).set('X-Order-Key', orderKey),
-      post: (url: string, body: Body, orderKey = '') => request(app).post(url).set('Authorization', `Bearer ${apiKey}`).set('X-Order-Key', orderKey).send(body),
+      post: (url: string, body: Body, orderKey = '') => request(app).post(url).set('Authorization', `Bearer ${apiKey}`).set('X-Order-Key', orderKey)
+        .set('X-Storefront-Client-IP', buyerIp()).send(body),
     };
     const method = await erp.post('/api/storefront/shipping-methods', {
       code: `sfo-${tag}`, title: 'پست آزمون سفارش', description: '', pricing: 'flat', flatRate: SHIPPING, isActive: true,
