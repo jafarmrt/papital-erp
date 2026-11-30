@@ -28,7 +28,7 @@ export async function runStorefrontCompareAtV12Tests(shouldRun: (id: string, ...
   const id = 'reg_storefront_compare_at_v12_p10h';
   if (!shouldRun(id, 'v12', 'phase10', 'storefront', 'money', 'feed', 'security')) return results;
 
-  const name = 'v12 phase 10h: «قیمت پیش از تخفیف» is saved under products.edit_price, audited, shown with the server\'s percent only above the price, and never changes what a cart pays';
+  const name = 'v12 phase 10h: the price before a discount is saved under products.edit_price, audited, shown with the server\'s percent only above the price, and never changes what a cart pays';
   const tStart = Date.now();
   const itemIds: number[] = [];
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
