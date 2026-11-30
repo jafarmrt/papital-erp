@@ -37,7 +37,7 @@ export async function runStorefrontSaleOrdersV12Tests(shouldRun: (id: string, ..
   const id = 'reg_storefront_sales_v12_p11b';
   if (!shouldRun(id, 'v12', 'phase11', 'storefront', 'sales', 'orders', 'discounts', 'money', 'security')) return results;
 
-  const name = 'v12 phase 11b: a live sale shows on the Storefront API with only its price, struck base, «٪» and last day; the quote and the order pay it, a code skips the sale lines, the proforma keeps the base price with the sale as the line discount, the order keeps its sale total, and a group gets only its own sales';
+  const name = 'v12 phase 11b: a live sale shows on the Storefront API with only its price, struck base, percent and last day; the quote and the order pay it, a code skips the sale lines, the proforma keeps the base price with the sale as the line discount, the order keeps its sale total, and a group gets only its own sales';
   const tStart = Date.now();
   const tag = String(Date.now()).slice(-7);
   const itemIds: number[] = [];

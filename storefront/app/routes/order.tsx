@@ -123,7 +123,10 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   const bad = (f: string) => answer?.field === f;
   const shippingAmount = order.shipping.kind === 'cost' ? order.shipping.amount : '';
   // v12 phase 11b: what the sales took off (an order of an older ERP has none)
-  const saleAmount = typeof order.saleAmount === 'string' && /^[1-9]\d{0,19}$/.test(order.saleAmount) ? order.saleAmount : '';
+  const saleAmount = typeof order.saleAmount === 'string' && /^[1-9]\d{0,19}$/.test(order.saleAmount) && /^\d{1,20}$/.test(order.itemsAmount) ? order.saleAmount : '';
+  // a line before its sale and code: the unit price × the count (an amount the ERP sent malformed is shown as it came)
+  const grossOf = (line: { unitPrice: string; quantity: number; lineAmount: string }) =>
+    (/^\d{1,20}$/.test(line.unitPrice) && Number.isInteger(line.quantity) ? (BigInt(line.unitPrice) * BigInt(line.quantity)).toString() : line.lineAmount);
   // launch pack part 6: part of the amount already has a receipt waiting; the form asks for what is left
   const partly = Boolean(order.pendingAmount) && order.pendingAmount !== '0' && Boolean(order.remainingAmount) && order.remainingAmount !== '0';
   // v12 phase 10: the Sheba choice only when the shop gave a Sheba number, and the only one when it gave no card
@@ -233,7 +236,7 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
             <li key={line.slug} className="flex justify-between gap-4 py-3">
               <span className="leading-7">{line.name} <span className="text-muted-foreground">× {faNumber(line.quantity)}</span></span>
               {/* before the sale and the code: each is its own row below (the ERP line carries them as its discount) */}
-              <span className="shrink-0 font-bold">{formatPrice(order.discount || saleAmount ? (BigInt(line.unitPrice) * BigInt(line.quantity)).toString() : line.lineAmount)}</span>
+              <span className="shrink-0 font-bold">{formatPrice(order.discount || saleAmount ? grossOf(line) : line.lineAmount)}</span>
             </li>
           ))}
         </ul>

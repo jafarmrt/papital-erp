@@ -286,7 +286,7 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
   const payable = method && answer?.itemsAmount ? payableWith(answer.itemsAmount, discount?.amount ?? '0', method) : '';
   const lineAmounts = new Map((answer?.lines ?? []).map(l => [l.slug, l]));
   // v12 phase 11b: the items before the sales, and what the sales took off, beside the code
-  const saleAmount = answer?.saleAmount && answer.saleAmount !== '0' && answer.itemsAmount ? answer.saleAmount : '';
+  const saleAmount = answer?.saleAmount && answer.saleAmount !== '0' && /^\d{1,20}$/.test(answer.itemsAmount ?? '') ? answer.saleAmount : '';
   const beforeSale = saleAmount ? (BigInt(answer?.itemsAmount ?? '0') + BigInt(saleAmount)).toString() : answer?.itemsAmount ?? '';
   // v12 phase 10: «آغاز تسویه», once each time the page opens (not again after its own forms); no prices, since a group's
   // buyer pays the group's and this page does not read them

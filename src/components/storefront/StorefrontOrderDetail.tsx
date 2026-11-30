@@ -118,7 +118,7 @@ function OrderBody({ order, canManage, busy, run }: { order: AdminOrderDetail; c
             <div className="flex justify-between"><dt className="text-slate-600">تخفیف حراج</dt><dd>− {rial.number(order.saleAmount)}</dd></div>
           )}
           {order.discount && (
-            <div className="flex justify-between gap-2"><dt className="text-slate-600">کد تخفیف <span dir="ltr">{order.discount.code}</span></dt><dd>− {rial.number(order.discount.amount)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-slate-600">کد تخفیف <span dir="ltr">{formatPersianCode(order.discount.code)}</span></dt><dd>− {rial.number(order.discount.amount)}</dd></div>
           )}
           <div className="flex justify-between gap-2">
             <dt className="text-slate-600">{order.shipping.title}</dt>
