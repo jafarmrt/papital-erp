@@ -1,5 +1,6 @@
 // @vitest-environment node
 import fs from 'fs';
+import net from 'net';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { describe, expect, it } from 'vitest';
@@ -36,6 +37,13 @@ describe('monitor_site_v12_phase10: the shop site\'s service is watched like the
     h.srv.siteBody = 'ok\n';
     expect((await h.monitor(site)).code).toBe(0);
     expect(h.srv.sent[3]).toContain(alertText('resolved', alertText('site_ok')));
+    // a stopped site gives no answer at all: curl's own code (7, nothing listens) tells it from a bad certificate (60)
+    const closed = net.createServer();
+    await new Promise<void>(resolve => closed.listen(0, '127.0.0.1', resolve));
+    const port = (closed.address() as net.AddressInfo).port;
+    await new Promise<void>(resolve => closed.close(() => resolve()));
+    expect((await h.monitor({ MONITOR_SITE_URL: `http://127.0.0.1:${port}/healthz` })).code).toBe(1);
+    expect(h.srv.sent[4]).toContain(alertText('site_down', 'HTTP 000, curl 7'));
     fs.rmSync(h.dir, { recursive: true, force: true });
   });
 

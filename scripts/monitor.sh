@@ -173,10 +173,13 @@ if [ "$APP_CODE" = "200" ]; then record app ok app_ok; else record app fail app_
 if [ -z "$SITE_URL" ] && [ -f "$SITE_UNIT" ]; then SITE_URL="http://127.0.0.1:3100/healthz"; fi
 if [ -n "$SITE_URL" ] && [ "${SITE_URL,,}" != "off" ]; then
   SITE_OUT="$(curl -s -m 10 --proto =http,https --max-filesize 4096 -w '\n%{http_code}' "$SITE_URL" 2>/dev/null)"
+  SITE_RC=$?
   SITE_CODE="${SITE_OUT##*$'\n'}"
   SITE_BODY="${SITE_OUT%$'\n'*}"
   SITE_BODY="${SITE_BODY%$'\n'}"
   whole_number "$SITE_CODE" || SITE_CODE="000"
+  # with no answer at all, curl's exit code tells a stopped service (7) from a timeout (28) or a bad certificate (60)
+  if [ "$SITE_CODE" = "000" ]; then SITE_CODE="000, curl $SITE_RC"; fi
   if [ "$SITE_CODE" = "200" ] && [ "$SITE_BODY" = "ok" ]; then record site ok site_ok; else record site fail site_down "HTTP $SITE_CODE"; fi
 elif [ -f "$STATE_DIR/check_site" ]; then
   # the check was turned off (or the site removed) while it stood: its old record would otherwise come back weeks later
