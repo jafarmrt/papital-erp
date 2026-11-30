@@ -165,7 +165,7 @@ export async function runStorefrontBuyerRecipientV12Tests(shouldRun: (id: string
     if (receipt.status !== 201) throw new Error(`gift receipt: ${receipt.status} ${JSON.stringify(receipt.body)}`);
     const giftDetail = (await erp.get(`/api/storefront/orders/${giftRow.id}`)).body.data;
     const pendingReceipt = (giftDetail?.receipts ?? []).find((r: Body) => r.status === 'pending');
-    const paid = await erp.post(`/api/storefront/orders/${giftRow.id}/confirm`, { receiptId: pendingReceipt?.id, version: giftDetail?.version });
+    const paid = await erp.post(`/api/storefront/orders/${giftRow.id}/confirm`, { receiptIds: [pendingReceipt?.id], version: giftDetail?.version });
     if (paid.status !== 200) throw new Error(`confirm the gift: ${paid.status} ${JSON.stringify(paid.body)}`);
     const [acceptedReceipt] = await orm.select({ treasuryId: storefrontPaymentReceipts.treasuryTransactionId }).from(storefrontPaymentReceipts)
       .where(eq(storefrontPaymentReceipts.id, Number(pendingReceipt?.id)));
@@ -192,7 +192,7 @@ export async function runStorefrontBuyerRecipientV12Tests(shouldRun: (id: string
       if (sent.status !== 201) throw new Error(`${kind} receipt: ${sent.status} ${JSON.stringify(sent.body)}`);
       const view = (await erp.get(`/api/storefront/orders/${row.id}`)).body.data;
       const waiting = (view?.receipts ?? []).find((r: Body) => r.status === 'pending');
-      const confirmed = await erp.post(`/api/storefront/orders/${row.id}/confirm`, { receiptId: waiting?.id, version: view?.version });
+      const confirmed = await erp.post(`/api/storefront/orders/${row.id}/confirm`, { receiptIds: [waiting?.id], version: view?.version });
       const [doc] = await orm.select({ status: documents.status, runningAccount: documents.runningAccount }).from(documents).where(eq(documents.id, row.documentId));
       if (kind === 'partner') {
         const posted = await orm.select({ id: treasuryTransactions.id }).from(treasuryTransactions).where(eq(treasuryTransactions.trackingNumber, `Rp${tag}`));

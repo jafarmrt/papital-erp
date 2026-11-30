@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import {
-  accounts, appSettings, bankAccounts, notifications, documents, itemPrices, items, storefrontOrders, storefrontPaymentReceipts, storefrontProducts,
+  accounts, appSettings, bankAccounts, documents, itemPrices, items, storefrontOrders, storefrontPaymentReceipts, storefrontProducts,
   storefrontShippingMethods, treasuryTransactions, warehouses,
 } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
@@ -12,6 +12,7 @@ import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { openSiteOrderTreasurySteps } from './storefrontOrderTreasurySteps.js';
+import { splitReceiptSteps } from './storefrontOrderReceiptSteps.js';
 
 /**
  * v11 phase 8.2a (docs/roadmap/V11_STOREFRONT_8_2_START_PLAN.md §4–§5): orders and card-to-card payment of the new site,
@@ -151,8 +152,9 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
     }
     // the security review's contract: exactly these fields reach the buyer
     const keys = (value: Body) => Object.keys(value).sort().join(',');
-    // v12 phase 8c (security review): the buyer apart from the recipient (orderedBy) and a gift with its card, the buyer's own data
-    const expectedOrder = 'cancelReason,cancelReasonTitle,canSendReceipt,createdAt,discount,itemsAmount,lines,note,number,payBefore,payableAmount,payableToman,payment,paymentMethod,paymentMethodTitle,receipts,recipient,shipping,status,statusTitle,trackingCode,wholesale,gift,orderedBy';
+    // v12 phase 8c (security review): the buyer apart from the recipient (orderedBy) and a gift with its card, the buyer's own
+    // data; launch pack part 6: what the waiting receipts add up to and what is left, from the order's own amounts
+    const expectedOrder = 'cancelReason,cancelReasonTitle,canSendReceipt,createdAt,discount,itemsAmount,lines,note,number,payBefore,payableAmount,payableToman,payment,paymentMethod,paymentMethodTitle,receipts,recipient,shipping,status,statusTitle,trackingCode,wholesale,gift,orderedBy,pendingAmount,remainingAmount,remainingToman';
     if (keys(order1) !== expectedOrder.split(',').sort().join(',')) wrong.push(`buyer order fields: ${keys(order1)}`);
     if (keys(order1.lines[0] ?? {}) !== 'lineAmount,name,quantity,sku,slug,unitPrice') wrong.push(`buyer line fields: ${keys(order1.lines[0] ?? {})}`);
     if (keys(placed.body.data) !== 'accessKey,order') wrong.push(`placed fields: ${keys(placed.body.data)}`);
@@ -212,65 +214,44 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
       await openSiteOrderTreasurySteps({ erp, orderNumber: winner.number, documentId: open.documentId, bankId: bankId!, today, wrong });
     }
 
-    // 7) a receipt with another amount cannot be confirmed; rejecting it reopens the order
-    const nowIso = new Date().toISOString();
-    // a receipt photo must be an image whose bytes prove it; a 1x1 PNG is taken
-    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-    const notImage = await site.post(`/api/storefront/v1/orders/${order1.number}/receipts`, { reference: `R${tag}0`, paidAt: nowIso, cardLast4: '1234', amount: PRICE, image: 'data:image/png;base64,PHNjcmlwdD4=' }, key1);
-    if (notImage.status !== 422 || notImage.body.details?.field !== 'image') wrong.push(`a receipt photo that is not an image: ${notImage.status} ${JSON.stringify(notImage.body.details)}`);
-    const badReceipt = await site.post(`/api/storefront/v1/orders/${order1.number}/receipts`, { reference: `R${tag}1`, paidAt: nowIso, cardLast4: '1234', amount: PRICE, image: PNG }, key1);
-    if (badReceipt.status !== 201 || badReceipt.body.data.status !== 'payment_submitted' || badReceipt.body.data.payment !== null) {
-      wrong.push(`a receipt: ${badReceipt.status} ${JSON.stringify(badReceipt.body)}`);
-    }
-    const again = await site.post(`/api/storefront/v1/orders/${order1.number}/receipts`, { reference: `R${tag}9`, paidAt: nowIso, cardLast4: '1234', amount: payable }, key1);
-    if (again.status !== 409 || again.body.code !== 'STOREFRONT_RECEIPT_NOT_EXPECTED') wrong.push(`a second receipt while one waits: ${again.status} ${again.body.code}`);
-    let detail = (await erp.get(`/api/storefront/orders/${row1.id}`)).body.data;
-    const firstReceipt = detail?.receipts?.[0];
-    const photo = await erp.get(`/api/storefront/orders/${row1.id}/receipts/${firstReceipt?.id}/image`);
-    if (!firstReceipt?.hasImage || photo.status !== 200 || photo.headers['content-type'] !== 'image/png') wrong.push(`the receipt photo: ${firstReceipt?.hasImage} ${photo.status} ${photo.headers['content-type']}`);
-    const elsewhere = await erp.get(`/api/storefront/orders/${row1.id + 100000}/receipts/${firstReceipt?.id}/image`);
-    if (elsewhere.status !== 404) wrong.push(`a receipt photo under another order: ${elsewhere.status}`);
-    // the colleagues who handle orders learn of the order and of its receipt
-    const notices = await orm.select({ title: notifications.title }).from(notifications).where(eq(notifications.link, `/site-orders?id=${row1.id}`));
-    if (!notices.some(n => n.title.includes('سفارش تازه')) || !notices.some(n => n.title.includes('رسید'))) wrong.push(`order notices: ${JSON.stringify(notices.map(n => n.title))}`);
-    const mismatch = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptId: firstReceipt?.id, version: detail?.version });
-    if (mismatch.status !== 422 || mismatch.body.code !== 'STOREFRONT_RECEIPT_AMOUNT_MISMATCH') wrong.push(`confirming another amount: ${mismatch.status} ${mismatch.body.code}`);
-    const noReason = await erp.post(`/api/storefront/orders/${row1.id}/reject-receipt`, { receiptId: firstReceipt?.id, reason: ' ', version: detail?.version });
-    if (noReason.status !== 422) wrong.push(`a reject without a reason: ${noReason.status}`);
-    const rejected = await erp.post(`/api/storefront/orders/${row1.id}/reject-receipt`, { receiptId: firstReceipt?.id, reason: 'مبلغ کم است', version: detail?.version });
-    if (rejected.status !== 200 || rejected.body.data.status !== 'awaiting_payment') wrong.push(`reject: ${rejected.status} ${JSON.stringify(rejected.body)}`);
-    const buyerAfterReject = (await site.get(`/api/storefront/v1/orders/${order1.number}`, key1)).body.data;
-    if (buyerAfterReject?.receipts?.[0]?.rejectReason !== 'مبلغ کم است' || !buyerAfterReject?.canSendReceipt) wrong.push(`the buyer after a reject: ${JSON.stringify(buyerAfterReject?.receipts)}`);
+    // 7) v12 phase 10 (launch pack part 6): receipts in parts, by card and by the Sheba number, confirmed only by their
+    // sum; rejecting one keeps the order waiting while another does, rejecting the last reopens it
+    await splitReceiptSteps({ site, erp, orderNumber: order1.number, orderKey: key1, orderId: row1.id, price: PRICE, shipping: SHIPPING, tag, wrong });
     if ((await stockOf(slugA)) !== 1) wrong.push('a rejected receipt released the reservation');
 
-    // 8) the right receipt; a holder of site_orders.manage alone cannot confirm; the admin can
-    const goodReceipt = await site.post(`/api/storefront/v1/orders/${order1.number}/receipts`, { reference: `R${tag}2`, paidAt: nowIso, cardLast4: '1234', amount: payable }, key1);
-    if (goodReceipt.status !== 201) wrong.push(`the second receipt: ${goodReceipt.status} ${JSON.stringify(goodReceipt.body)}`);
-    detail = (await erp.get(`/api/storefront/orders/${row1.id}`)).body.data;
-    const pending = (detail?.receipts ?? []).find((r: Body) => r.status === 'pending');
-    if (!pending) throw new Error(`no pending receipt to confirm: ${wrong.join('; ')} ${JSON.stringify(detail?.receipts)}`);
+    // 8) the right receipts, by card and by PAYA or SATNA; a holder of site_orders.manage alone cannot confirm; the admin
+    // confirms both, and each is its own treasury receipt on the proforma with its own reference
+    const nowIso = new Date().toISOString();
+    for (const body of [{ reference: `R${tag}2`, cardLast4: '1234', amount: PRICE }, { reference: `S${tag}3`, transferKind: 'sheba', amount: SHIPPING }]) {
+      const sent = await site.post(`/api/storefront/v1/orders/${order1.number}/receipts`, { paidAt: nowIso, ...body }, key1);
+      if (sent.status !== 201) wrong.push(`the right receipt ${body.reference}: ${sent.status} ${JSON.stringify(sent.body)}`);
+    }
+    const detail = (await erp.get(`/api/storefront/orders/${row1.id}`)).body.data;
+    const pending: Body[] = (detail?.receipts ?? []).filter((r: Body) => r.status === 'pending');
+    if (pending.length !== 2) throw new Error(`not two pending receipts to confirm: ${wrong.join('; ')} ${JSON.stringify(detail?.receipts)}`);
+    const receiptIds = pending.map(r => Number(r.id));
     const role = await createTestRole({ permissions: ['site_orders.view', 'site_orders.manage'] });
     const clerk = as(await loginTestUserWithSession(app, (await createTestUser({ role: role.code })).username));
-    const clerkConfirm = await clerk.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptId: pending?.id, version: detail?.version });
+    const clerkConfirm = await clerk.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptIds, version: detail?.version });
     if (clerkConfirm.status !== 403 || clerkConfirm.body.code !== 'STOREFRONT_CONFIRM_FORBIDDEN') wrong.push(`confirm without treasury keys: ${clerkConfirm.status} ${clerkConfirm.body.code}`);
     const viewRole = await createTestRole({ permissions: ['site_orders.view'] });
     const viewer = as(await loginTestUserWithSession(app, (await createTestUser({ role: viewRole.code })).username));
     const viewerCancel = await viewer.post(`/api/storefront/orders/${row1.id}/cancel`, { version: detail?.version });
     if (viewerCancel.status !== 403) wrong.push(`cancel by a viewer: ${viewerCancel.status}`);
-    const stale = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptId: pending?.id, version: Number(detail?.version) - 1 });
+    const stale = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptIds, version: Number(detail?.version) - 1 });
     if (stale.status !== 409) wrong.push(`a stale confirm: ${stale.status}`);
-    const confirmed = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptId: pending?.id, version: detail?.version });
+    const confirmed = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptIds, version: detail?.version });
     if (confirmed.status !== 200 || confirmed.body.data.status !== 'paid') wrong.push(`confirm: ${confirmed.status} ${JSON.stringify(confirmed.body)}`);
     const [doc1After] = await orm.select({ status: documents.status }).from(documents).where(eq(documents.id, row1.documentId));
     if (doc1After?.status !== 'final') wrong.push(`the document is not a final invoice after confirm: ${doc1After?.status}`);
-    const [accepted] = await orm.select().from(storefrontPaymentReceipts).where(eq(storefrontPaymentReceipts.id, Number(pending?.id)));
-    const [posted] = accepted?.treasuryTransactionId
-      ? await orm.select().from(treasuryTransactions).where(eq(treasuryTransactions.id, accepted.treasuryTransactionId))
-      : [];
-    if (accepted?.status !== 'accepted' || !posted || fin(posted.amount).toString() !== payable || posted.documentId !== row1.documentId) {
-      wrong.push(`the treasury receipt: ${JSON.stringify({ status: accepted?.status, amount: posted ? fin(posted.amount).toString() : null, doc: posted?.documentId })}`);
+    const accepted = await orm.select().from(storefrontPaymentReceipts).where(inArray(storefrontPaymentReceipts.id, receiptIds)).orderBy(asc(storefrontPaymentReceipts.id));
+    const posted = await orm.select().from(treasuryTransactions)
+      .where(inArray(treasuryTransactions.id, accepted.map(r => r.treasuryTransactionId ?? 0))).orderBy(asc(treasuryTransactions.id));
+    const seen = posted.map(t => `${fin(t.amount).toString()} ${t.trackingNumber} ${t.documentId === row1.documentId}`);
+    if (accepted.some(r => r.status !== 'accepted') || seen.join(' | ') !== `${PRICE} R${tag}2 true | ${SHIPPING} S${tag}3 true`) {
+      wrong.push(`the treasury receipts: ${JSON.stringify({ status: accepted.map(r => r.status), seen })}`);
     }
-    const twice = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptId: pending?.id, version: confirmed.body.data?.version });
+    const twice = await erp.post(`/api/storefront/orders/${row1.id}/confirm`, { receiptIds, version: confirmed.body.data?.version });
     if (twice.status !== 409) wrong.push(`confirming twice: ${twice.status}`);
     const paidView = (await site.get(`/api/storefront/v1/orders/${order1.number}`, key1)).body.data;
     if (paidView?.status !== 'paid' || paidView?.payment !== null || paidView?.canSendReceipt !== false) wrong.push(`the buyer after confirm: ${JSON.stringify({ s: paidView?.status, p: paidView?.payment })}`);

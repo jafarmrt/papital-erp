@@ -5,8 +5,8 @@ import {
 } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import {
-  CANCEL_REASON_TITLES, NEXT_FULFILMENT, ORDER_STATUS_TITLES, PAYMENT_METHOD_TITLES, RECEIPTS_PER_ORDER_MAX, RECEIPT_STATUS_TITLES, isOrderStatus,
-  isPaymentMethod, tomanText, type CancelReason, type OrderStatus, type PaymentMethod, type ReceiptStatus,
+  CANCEL_REASON_TITLES, NEXT_FULFILMENT, ORDER_STATUS_TITLES, PAYMENT_METHOD_TITLES, RECEIPTS_PENDING_MAX, RECEIPTS_PER_ORDER_MAX,
+  RECEIPT_STATUS_TITLES, RECEIPT_TRANSFER_KIND_TITLES, isOrderStatus, isPaymentMethod, isReceiptTransferKind, tomanText, type CancelReason, type OrderStatus, type PaymentMethod, type ReceiptStatus,
 } from '../../lib/storefront/storefrontOrderRules.js';
 import type { AdminOrderDetail, AdminReceipt, BuyerOrder, BuyerOrderLine } from '../../lib/storefront/storefrontOrderContracts.js';
 import type { StorefrontSettingsInput } from '../../lib/storefront/storefrontContracts.js';
@@ -100,21 +100,39 @@ async function common(executor: DbExecutor, order: OrderRecord) {
 
 const buyerReceipt = (r: ReceiptRecord) => {
   const s = receiptStatus(r.status);
+  const kind = isReceiptTransferKind(r.transferKind) ? r.transferKind : 'card';
   return {
-    reference: r.reference, paidAt: r.paidAt, cardLast4: r.cardLast4, amount: rialText(r.amount),
+    reference: r.reference, paidAt: r.paidAt, transferKind: kind, transferKindTitle: RECEIPT_TRANSFER_KIND_TITLES[kind], cardLast4: r.cardLast4,
+    amount: rialText(r.amount),
     status: s, statusTitle: RECEIPT_STATUS_TITLES[s], rejectReason: r.rejectReason, createdAt: r.createdAt,
   };
 };
 
+/**
+ * v12 phase 10 (launch pack part 6): the receipts waiting for review, what they add up to and what is still to be sent
+ * (never below zero), in whole rial
+ */
+function pendingSum(order: OrderRecord, receipts: readonly ReceiptRecord[]) {
+  const waiting = receipts.filter(r => r.status === 'pending');
+  const sum = waiting.reduce((total, r) => total + BigInt(rialText(r.amount) || '0'), 0n);
+  const left = BigInt(rialText(order.payableAmount) || '0') - sum;
+  const remaining = (left > 0n ? left : 0n).toString();
+  return { waiting: waiting.length, covered: left === 0n, sums: { pendingAmount: sum.toString(), remainingAmount: remaining, remainingToman: tomanText(remaining) } };
+}
+
 export async function buyerOrderView(executor: DbExecutor, order: OrderRecord, settings: StorefrontSettingsInput): Promise<BuyerOrder> {
   const base = await common(executor, order);
   const receipts = await receiptsOf(executor, order.id);
-  // an on-account order is never «awaiting_payment», so it never shows the card
-  const awaiting = base.status === 'awaiting_payment';
+  const { waiting, sums } = pendingSum(order, receipts);
+  // an on-account order is never «awaiting_payment» or «payment_submitted», so it never shows the card; the card shows
+  // while a receipt may be sent: before any waits, and while the waiting ones leave part of the amount unpaid
+  const awaiting = base.status === 'awaiting_payment'
+    || (base.status === 'payment_submitted' && sums.remainingAmount !== '0' && waiting < RECEIPTS_PENDING_MAX);
   return {
     ...base,
     payment: awaiting ? { cardNumber: settings.cardNumber, cardHolder: settings.cardHolder, bankName: settings.bankName, iban: settings.iban } : null,
-    canSendReceipt: awaiting && receipts.length < RECEIPTS_PER_ORDER_MAX,
+    canSendReceipt: awaiting && sums.remainingAmount !== '0' && receipts.length < RECEIPTS_PER_ORDER_MAX,
+    ...sums,
     receipts: receipts.map(buyerReceipt),
   };
 }
@@ -125,7 +143,8 @@ export async function adminOrderView(executor: DbExecutor, order: OrderRecord): 
   const [doc] = await executor.select({ refNumber: documents.refNumber, status: documents.status, isDeleted: documents.isDeleted })
     .from(documents).where(eq(documents.id, order.documentId));
   const withImage = await receiptIdsWithImage(executor, receipts.map(r => r.id));
-  const pending = receipts.some(r => r.status === 'pending');
+  const { waiting, covered, sums } = pendingSum(order, receipts);
+  const pending = waiting > 0;
   const open = base.status === 'awaiting_payment' || base.status === 'payment_submitted' || base.status === 'awaiting_approval';
   const [buyer] = order.buyerAccountId === null ? [] : await executor.select({
     accountId: storefrontBuyerAccounts.id, name: storefrontBuyerAccounts.name, companyName: storefrontBuyerAccounts.companyName,
@@ -135,6 +154,7 @@ export async function adminOrderView(executor: DbExecutor, order: OrderRecord): 
   }).from(storefrontBuyerGroups).where(eq(storefrontBuyerGroups.id, order.buyerGroupId));
   return {
     ...base,
+    ...sums,
     id: order.id,
     version: order.version,
     customerId: order.customerId,
@@ -148,7 +168,7 @@ export async function adminOrderView(executor: DbExecutor, order: OrderRecord): 
     buyer: buyer ?? null,
     group: group ? { id: group.id, title: group.title, creditLimit: rialText(group.creditLimit) } : null,
     actions: {
-      confirm: pending && open, reject: pending && open, cancel: open, approveOnAccount: base.status === 'awaiting_approval',
+      confirm: pending && covered && open, reject: pending && open, cancel: open, approveOnAccount: base.status === 'awaiting_approval',
       fulfil: NEXT_FULFILMENT[base.status] ?? null,
     },
   };

@@ -16,8 +16,8 @@ import { errorMessageOf } from '../../utils';
 
 /**
  * v11 phase 8.2a (start plan §5): one site order for a colleague: who and where, what was sold (read from the ERP
- * document), each card-to-card receipt with «تأیید پرداخت» or «رد رسید», and the next step (cancel, ship with a tracking
- * code, deliver); 8.2b part 2: an on-account order of a buyer group gets «تأیید سفارش به حساب» instead of receipts.
+ * document), each receipt with «رد رسید» and (launch pack part 6) one «تأیید پرداخت» for the waiting ones by their sum,
+ * and the next step (cancel, ship with a tracking code, deliver); 8.2b part 2: an on-account order of a buyer group gets «تأیید سفارش به حساب» instead of receipts.
  * The server decides what is allowed (`actions`) and checks it again; confirming also needs the
  * treasury and finalize keys, which the server checks and explains.
  */
@@ -123,13 +123,14 @@ function OrderBody({ order, canManage, busy, run }: { order: AdminOrderDetail; c
       </section>
 
       {order.paymentMethod === 'card' && (
-        <section aria-label="رسیدهای کارت‌به‌کارت" className="space-y-2">
-          <h4 className="text-xs font-black text-slate-500">رسیدهای کارت‌به‌کارت</h4>
+        <section aria-label="رسیدهای پرداخت" className="space-y-2">
+          <h4 className="text-xs font-black text-slate-500">رسیدهای پرداخت</h4>
           {order.receipts.length === 0 && <p className="text-xs text-slate-500">خریدار هنوز رسیدی نفرستاده است.</p>}
           {order.receipts.map(receipt => (
-            <ReceiptCard key={receipt.id} receipt={receipt} payable={order.payableAmount}
-              orderId={order.id} canReview={canManage && receipt.status === 'pending' && order.actions.confirm} busy={busy} run={run} />
+            <ReceiptCard key={receipt.id} receipt={receipt}
+              orderId={order.id} canReview={canManage && receipt.status === 'pending' && order.actions.reject} busy={busy} run={run} />
           ))}
+          <PendingSum order={order} canManage={canManage} busy={busy} run={run} />
         </section>
       )}
     </div>
@@ -157,11 +158,39 @@ function BuyerBox({ order }: { order: AdminOrderDetail }) {
   );
 }
 
-function ReceiptCard({ receipt, orderId, payable, canReview, busy, run }: { receipt: AdminReceipt; orderId: number; payable: string; canReview: boolean; busy: boolean; run: Run }) {
+/**
+ * v12 phase 10 (launch pack part 6): the receipts still waiting are confirmed together, by their sum, once it equals the
+ * payable amount; until then the colleague waits for the buyer's next receipt or rejects a wrong one
+ */
+function PendingSum({ order, canManage, busy, run }: { order: AdminOrderDetail; canManage: boolean; busy: boolean; run: Run }) {
+  const rial = useRialDisplay();
+  const waiting = order.receipts.filter(r => r.status === 'pending');
+  if (waiting.length === 0) return null;
+  const over = BigInt(order.pendingAmount) > BigInt(order.payableAmount);
+  const tone = order.actions.confirm ? 'bg-emerald-50 text-emerald-900' : over ? 'bg-rose-50 text-rose-800' : 'bg-amber-50 text-amber-900';
+  return (
+    <div className={`space-y-2 rounded-xl p-3 text-xs leading-6 ${tone}`}>
+      <p className="font-bold">
+        {waiting.length > 1 ? `جمع ${formatPersianNumber(waiting.length)} رسید در انتظار` : 'رسید در انتظار'}: {rial.number(order.pendingAmount)} از {rial.number(order.payableAmount)} {rial.label}
+      </p>
+      {!order.actions.confirm && !over && (
+        <p>خریدار هنوز {rial.number(order.remainingAmount)} {rial.label} دیگر باید بفرستد (تا سه رسید با هم جمع می‌شوند). تا جمع رسیدها به مبلغ سفارش نرسد پرداخت تأیید نمی‌شود؛ رسید نادرست را رد کنید.</p>
+      )}
+      {over && <p>جمع رسیدها از مبلغ قابل پرداخت بیشتر است؛ رسید نادرست را رد کنید یا با خریدار هماهنگ کنید.</p>}
+      {canManage && order.actions.confirm && (
+        <button type="button" disabled={busy} onClick={() => run({ kind: 'confirm', receiptIds: waiting.map(r => r.id) }, 'پرداخت تأیید شد و فاکتور قطعی شد.')}
+          className={`${button} w-full bg-emerald-600 text-white`}>
+          {waiting.length > 1 ? `تأیید پرداخت (${formatPersianNumber(waiting.length)} رسید)` : 'تأیید پرداخت'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ReceiptCard({ receipt, orderId, canReview, busy, run }: { receipt: AdminReceipt; orderId: number; canReview: boolean; busy: boolean; run: Run }) {
   const rial = useRialDisplay();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
-  const differs = receipt.amount !== payable;
   return (
     <div className="space-y-2 rounded-xl border border-slate-200 p-3">
       <div className="flex items-center justify-between gap-2">
@@ -169,7 +198,8 @@ function ReceiptCard({ receipt, orderId, payable, canReview, busy, run }: { rece
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${RECEIPT_STATUS_TONES[receipt.status]}`}>{receipt.statusTitle}</span>
       </div>
       <p className="text-xs text-slate-600">
-        پیگیری <span dir="ltr">{receipt.reference}</span> · کارت ****<span dir="ltr">{formatPersianCode(receipt.cardLast4)}</span> · {formatPersianDateTime(receipt.paidAt)}
+        {receipt.transferKindTitle} · پیگیری <span dir="ltr">{receipt.reference}</span>
+        {receipt.cardLast4 && <> · کارت ****<span dir="ltr">{formatPersianCode(receipt.cardLast4)}</span></>} · {formatPersianDateTime(receipt.paidAt)}
       </p>
       {receipt.hasImage && (
         <a href={`/api/storefront/orders/${orderId}/receipts/${receipt.id}/image`} target="_blank" rel="noopener noreferrer" className="block">
@@ -177,18 +207,13 @@ function ReceiptCard({ receipt, orderId, payable, canReview, busy, run }: { rece
             className="max-h-64 w-full rounded-lg border border-slate-100 object-contain" />
         </a>
       )}
-      {differs && receipt.status === 'pending' && <p className="text-xs font-bold text-rose-700">مبلغ رسید با مبلغ قابل پرداخت سفارش برابر نیست.</p>}
       {receipt.rejectReason && <p className="text-xs text-rose-700">دلیل رد: {receipt.rejectReason}</p>}
       {receipt.reviewedBy && <p className="text-xs text-slate-500">بررسی: {receipt.reviewedBy}{receipt.reviewedAt && ` · ${formatPersianDateTime(receipt.reviewedAt)}`}</p>}
       {canReview && !rejecting && (
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" disabled={busy || differs} onClick={() => run({ kind: 'confirm', receiptId: receipt.id }, 'پرداخت تأیید شد و فاکتور قطعی شد.')}
-            className={`${button} bg-emerald-600 text-white`}>تأیید پرداخت</button>
-          <button type="button" disabled={busy} onClick={() => setRejecting(true)} className={`${button} border border-rose-300 text-rose-700`}>رد رسید</button>
-        </div>
+        <button type="button" disabled={busy} onClick={() => setRejecting(true)} className={`${button} w-full border border-rose-300 text-rose-700`}>رد این رسید</button>
       )}
       {canReview && rejecting && (
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run({ kind: 'reject-receipt', receiptId: receipt.id, reason }, 'رسید رد شد؛ خریدار می‌تواند رسید تازه بفرستد.', () => setRejecting(false)); }}>
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run({ kind: 'reject-receipt', receiptId: receipt.id, reason }, 'رسید رد شد؛ خریدار می‌تواند به جایش رسید تازه بفرستد.', () => setRejecting(false)); }}>
           <label className="block text-xs font-bold text-slate-700" htmlFor={`reject-${receipt.id}`}>دلیل رد (خریدار آن را می‌بیند)</label>
           <textarea id={`reject-${receipt.id}`} rows={2} maxLength={REJECT_REASON_MAX} value={reason} onChange={e => setReason(e.target.value)} className={field} />
           <div className="grid grid-cols-2 gap-2">

@@ -51,8 +51,22 @@ export const RECEIPT_STATUS_TITLES: Readonly<Record<ReceiptStatus, string>> = {
   rejected: 'ردشده',
 };
 
-/** At most this many receipts per order (a rejected one may be sent again) */
-export const RECEIPTS_PER_ORDER_MAX = 3;
+/**
+ * v12 phase 10 launch pack part 6 (site review 2.1): a bank caps what one card sends in a day, so an order may be paid in
+ * up to `RECEIPTS_PENDING_MAX` transfers whose receipts wait together and are confirmed by their sum. All the receipts an
+ * order ever gets, rejected ones too, stop at `RECEIPTS_PER_ORDER_MAX`, so a rejected one may be sent again.
+ */
+export const RECEIPTS_PENDING_MAX = 3;
+export const RECEIPTS_PER_ORDER_MAX = 6;
+/** how the buyer paid: card to card, or a PAYA or SATNA transfer to the shop's Sheba number (no card) */
+export const RECEIPT_TRANSFER_KINDS = ['card', 'sheba'] as const;
+export type ReceiptTransferKind = typeof RECEIPT_TRANSFER_KINDS[number];
+export const RECEIPT_TRANSFER_KIND_TITLES: Readonly<Record<ReceiptTransferKind, string>> = {
+  card: 'کارت‌به‌کارت',
+  sheba: 'پایا یا ساتنا (شبا)',
+};
+export const isReceiptTransferKind = (value: unknown): value is ReceiptTransferKind =>
+  typeof value === 'string' && (RECEIPT_TRANSFER_KINDS as readonly string[]).includes(value);
 /** the largest receipt photo the ERP keeps (the site shrinks a phone photo before sending it) */
 export const RECEIPT_IMAGE_BYTES_MAX = 3 * 1024 * 1024;
 /** Distinct items in one order, and units of one item */

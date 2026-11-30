@@ -17,7 +17,7 @@ export type SiteOrderNotice = 'placed' | 'receipt' | 'approval_due';
 
 const TEXTS: Readonly<Record<SiteOrderNotice, { title: (n: string) => string; message: string }>> = {
   placed: { title: n => `سفارش تازه از سایت: ${n}`, message: 'کالاها برای این سفارش نگه داشته شده‌اند تا خریدار پرداخت کند.' },
-  receipt: { title: n => `رسید کارت‌به‌کارت سفارش ${n}`, message: 'خریدار رسید پرداخت فرستاد؛ آن را بررسی و تأیید یا رد کنید.' },
+  receipt: { title: n => `رسید پرداخت سفارش ${n}`, message: 'خریدار رسید پرداخت فرستاد؛ آن را بررسی و تأیید یا رد کنید.' },
   // v12 phase 8b (site review 2.7): an «به حساب» order whose wait for a colleague's confirmation runs out soon
   approval_due: { title: n => `مهلت تأیید سفارش به حساب ${n} نزدیک است`, message: 'اگر تا پایان مهلت تأیید نشود، سفارش خودکار لغو و کالاهایش آزاد می‌شود.' },
 };
