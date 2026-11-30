@@ -1,4 +1,4 @@
-import { Form, Link, redirect, useNavigation } from 'react-router';
+import { Form, Link, data, redirect, useNavigation } from 'react-router';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import type { Route } from './+types/cart';
 import type { StorefrontGroupPrices } from '@erp/storefront/storefrontBuyerContracts';
@@ -15,6 +15,8 @@ import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
 import { ProductImage } from '../components/ProductCard';
 import { FormError } from '../components/AccountForm';
+import { addSale, addedCookie, addedOf, clearAddedCookie } from '../lib/saleEvents.server';
+import { useSaleEvent } from '../components/SaleEvents';
 
 /**
  * v11 phase 8.2: the cart. Every change is a plain form posted here (the product page's «افزودن به سبد» too), so it
@@ -57,7 +59,11 @@ export async function loader({ request }: Route.LoaderArgs) {
     };
   });
   const total = rows.reduce((sum, r) => (r.amount ? sum + BigInt(r.amount) : sum), 0n).toString();
-  return { rows, total, group, siteUrl: siteEnv().siteUrl, text: await fixedText('fixed-cart') };
+  // v12 phase 10: the product the cart's last answer put in, told once to the statistics service (`saleEvents.server.ts`)
+  const added = addedOf(request);
+  const sale = addSale(added, rows);
+  const page = { rows, total, group, sale, siteUrl: siteEnv().siteUrl, text: await fixedText('fixed-cart') };
+  return added ? data(page, { headers: { 'Set-Cookie': clearAddedCookie() } }) : page;
 }
 
 /** the buyer's own cart, address or order: never kept by a browser or a cache in between */
@@ -81,14 +87,20 @@ export async function action({ request }: Route.ActionArgs) {
   else return { error: 'تعداد را درست بنویسید.' };
   // only a product the shop sells goes in (a missing one is still removable)
   if (change.kind !== 'remove' && !(await productBySlug(slug))) return { error: 'این محصول دیگر روی سایت نیست.' };
-  const next = changeCart(cartOf(request), change);
+  const before = cartOf(request);
+  const next = changeCart(before, change);
   const cookie = next && cartCookie(next);
   if (!cookie) return { error: CART_FULL };
-  return redirect('/cart', { headers: { 'Set-Cookie': cookie } });
+  const headers = new Headers({ 'Set-Cookie': cookie });
+  // how many of the product went in (the line's cap may have taken less than was asked), for the statistics event
+  const went = change.kind === 'add' ? (next?.find(l => l.slug === slug)?.quantity ?? 0) - (before.find(l => l.slug === slug)?.quantity ?? 0) : 0;
+  if (went > 0) headers.append('Set-Cookie', addedCookie({ slug, quantity: went }));
+  return redirect('/cart', { headers });
 }
 
 export default function CartPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { rows, total, group } = loaderData;
+  const { rows, total, group, sale } = loaderData;
+  useSaleEvent(sale?.event ?? null, sale?.key ?? '');
   const busy = useNavigation().state === 'submitting';
   const blocked = rows.some(r => r.gone || r.stock?.status === 'out' || r.quantity > r.limit);
 

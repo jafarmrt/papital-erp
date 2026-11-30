@@ -81,6 +81,9 @@ function StorefrontSeoForm({ view, canManage }: { view: StorefrontSeoSettingsVie
               <label htmlFor={`${id}-ga`} className={label}>شناسهٔ اندازه‌گیری</label>
               <input id={`${id}-ga`} dir="ltr" autoComplete="off" placeholder="G-…" className={field} value={form.analyticsId} onChange={e => set('analyticsId', e.target.value)} />
               <p className={hint}>در گوگل آنالیتیکس: مدیریت ← جریان‌های داده ← وب.</p>
+              <p className={hint}>
+                سایت افزودن به سبد، آغاز تسویه و خرید را هم می‌فرستد، با مبلغ به تومان و برچسب دلار (گوگل ریال ایران را ندارد). واحد پول ویژگی را در گوگل آنالیتیکس «دلار آمریکا» بگذارید تا هر «$» در گزارش‌ها همان تومان باشد.
+              </p>
             </div>
           )}
           {form.analyticsProvider === 'matomo' && (
