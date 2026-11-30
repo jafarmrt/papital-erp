@@ -97,7 +97,7 @@ export function HomeCategories({ part, categories }: { part: Part<'homeCategorie
               </div>
               <p className="mt-2 flex flex-col lg:mt-3 lg:flex-row lg:items-baseline lg:justify-between">
                 <span className="font-bold lg:text-lg">{c.name}</span>
-                <span className="text-xs text-muted-foreground lg:text-sm">{`${faNumber(c.count)} محصول`}</span>
+                <span className="text-sm text-muted-foreground">{`${faNumber(c.count)} محصول`}</span>
               </p>
             </Link>
           </li>
@@ -162,7 +162,7 @@ export function HomeCollections({ part, collections }: { part: Part<'homeCollect
 export function HomeWholesale({ part, whatsapp }: { part: Part<'homeWholesale'>; whatsapp: string }) {
   return (
     <section className="mx-auto max-w-7xl px-4 pt-12 lg:px-8 lg:pt-20" aria-labelledby="b2b" data-home-part="homeWholesale">
-      <div className="grid gap-6 rounded-surface bg-primary px-6 py-10 text-primary-foreground lg:grid-cols-3 lg:items-center lg:px-12 lg:py-14">
+      <div data-tone="deep" className="grid gap-6 rounded-surface bg-primary px-6 py-10 text-primary-foreground lg:grid-cols-3 lg:items-center lg:px-12 lg:py-14">
         <div className="lg:col-span-2">
           <h2 id="b2b" className="text-2xl font-extrabold break-words lg:text-3xl">{part.title}</h2>
           {part.text ? <p className="mt-3 max-w-2xl leading-8 text-primary-foreground/80 break-words">{part.text}</p> : null}

@@ -1,11 +1,13 @@
-// Brand redesign, piece E: the home page in the brand book's colours and shapes. The slider's words sit on a navy shade
-// in mist (never black and white), its marks are single diamonds, the collections are not pills, and the trust strip is
-// never set under 14px. Run `npm run build` first.
+// Brand redesign, piece E: the home page in the brand book's colours and shapes. The slider's words sit on a navy ground
+// in mist (never black and white) that keeps them readable over a white photo, its marks are single diamonds, a focus ring
+// on a navy ground is the page colour, the collections are not pills, and the trust strip is never set under 14px.
+// Run `npm run build` first.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
+import { contrast } from './contrast';
 
 const PORT = 3954;
 const KEY = 'test-key-not-a-secret';
@@ -26,6 +28,7 @@ const HOME = {
     { kind: 'homeCategories', title: 'خرید بر اساس دسته' },
     { kind: 'homeWhy', points: [{ icon: 'hand', text: 'ساخت دست' }, { icon: 'truck', text: '' }, { icon: 'heart', text: 'زنان هنرمند' }, { icon: 'building', text: 'هدیهٔ سازمانی' }] },
     { kind: 'homeCollections', title: 'کالکشن‌ها', text: 'هر کالکشن از یک نقش کاشی می‌آید.' },
+    { kind: 'homeWholesale', title: 'خرید سازمانی', text: 'هدیهٔ سازمانی و خرید عمده', buttonLabel: 'درخواست', buttonHref: '/wholesale', secondLabel: '', secondHref: '' },
   ],
 };
 
@@ -60,33 +63,60 @@ const part = (html: string, name: string) => {
 };
 
 describe('the home page in the brand book', () => {
-  it('sets the slide words in mist on a navy shade, with a mist button, never black or white', async () => {
+  it('sets the slide words in mist on a navy ground that reads at 4.5:1 even over a white photo, with a mist button', async () => {
     const slider = part(await home(), 'slider');
-    expect(slider).toContain('bg-gradient-to-t from-primary/85 via-primary/50 to-transparent');
+    // the words' own ground: navy at an alpha high enough for mist on it over pure white
+    const ground = /<div data-tone="deep" class="bg-primary\/(\d+) [^"]*">([^]*?)<\/div><\/div><\/div>/.exec(slider);
+    expect(ground, 'the words ground').not.toBeNull();
+    const alpha = Number(ground![1]) / 100;
+    const [navy, white] = [[0x16, 0x26, 0x44], [0xff, 0xff, 0xff]];
+    const blend = `#${navy.map((c, i) => Math.round(alpha * c + (1 - alpha) * white[i]).toString(16).padStart(2, '0')).join('')}`;
+    expect(contrast('#e9f1fe', blend)).toBeGreaterThanOrEqual(4.5);
+    // every word of the slide stands on that ground, never on the fade above it, which holds nothing
+    const words = ground![2];
+    expect(words).toMatch(/<h1 class="[^"]*font-heading[^"]*"[^>]*>هر قطعه، تکه‌ای از تاریخ/);
+    expect(words).toContain('زیورآلات کاشی');
+    expect(words).toMatch(/<a [^>]*class="[^"]*\bbg-primary-foreground\b[^"]*\btext-primary(?=[\s"])[^"]*"[^>]*href="\/products"/);
+    expect(slider).toMatch(/<div aria-hidden="true" class="[^"]*bg-gradient-to-t from-primary\/\d+ to-transparent[^"]*"><\/div>/);
     expect(slider).toContain('text-primary-foreground');
-    expect(slider).toMatch(/<a [^>]*class="[^"]*bg-primary-foreground[^"]*text-primary[^"]*"[^>]*href="\/products"/);
-    expect(slider).toMatch(/<h1 class="[^"]*font-heading[^"]*"[^>]*>هر قطعه، تکه‌ای از تاریخ/);
   });
 
-  it('draws no black, white or grey utility colour and no pill anywhere on the page', async () => {
+  it('draws no black, white or grey utility colour and no pill in the main part of the page', async () => {
     const page = await home();
     expect(page).not.toMatch(/\b(?:bg|text|from|via|to|border)-(?:black|white|neutral-\d+|gray-\d+)\b/);
     expect(page).not.toMatch(/\brounded-full\b/);
   });
 
-  it('keeps the slider controls the page draws later in the brand book shapes: square-cornered arrows and diamond marks', async () => {
+  it('keeps the slider controls the page draws later in the brand book shapes: barely rounded arrows and diamond marks', async () => {
     // the arrows and the marks come once the page runs in the browser, so they are read from the component itself
     const source = await readFile(path.join(import.meta.dirname, '../app/components/home/HomeSlider.tsx'), 'utf8');
-    expect(source).not.toMatch(/rounded-full|bg-white|text-white|from-black|text-neutral/);
-    expect(source).toContain('block size-2 rotate-45');
+    const classes = [...source.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)].map(match => match[1] ?? match[2]).join(' ');
+    expect(classes).not.toMatch(/rounded-full|bg-white|text-white|from-black|text-neutral/);
     expect(source).toMatch(/const arrow = '[^']*rounded-control[^']*'/);
+    // each mark is a single diamond
+    expect(source).toMatch(/<span className=\{`block rotate-45 /);
+    // on the navy shade a focus ring is the page colour, not the mid blue (2:1 there): the marks' shade is a deep ground
+    // and the play button says so itself
+    expect(source).toMatch(/<div data-tone="deep" className="absolute inset-x-0 bottom-0 /);
+    expect(source).toMatch(/className=\{`\$\{round\} absolute bottom-0 left-1 [^`]*focus-visible:outline-background/);
   });
 
-  it('writes the trust strip at 14px or more and the collections as square-cornered links', async () => {
+  it('marks the navy grounds as deep, so a focus ring on them is the page colour', async () => {
+    const page = await home();
+    const css = await readFile(path.join(import.meta.dirname, '../app/app.css'), 'utf8');
+    expect(css).toContain('[data-tone="deep"] :focus-visible { outline-color: var(--background); }');
+    // the slide's words and the wholesale card
+    expect(page).toMatch(/<div data-tone="deep" class="bg-primary\/\d+ /);
+    expect(part(page, 'homeWholesale')).toMatch(/<div data-tone="deep" class="[^"]*\bbg-primary\b/);
+  });
+
+  it('writes the trust strip at 14px or more and the collections as barely rounded links', async () => {
     const page = await home();
     const why = part(page, 'homeWhy');
     expect(why).toMatch(/<ul class="[^"]*\btext-sm\b[^"]*lg:text-base/);
     expect(why).not.toMatch(/\btext-xs\b/);
+    // nor the categories' product count under their names
+    expect(part(page, 'homeCategories')).not.toMatch(/\btext-xs\b/);
     const collections = part(page, 'homeCollections');
     const links = [...collections.matchAll(/<a [^>]*class="([^"]*)"/g)].map(match => match[1]);
     expect(links.length).toBeGreaterThan(0);
