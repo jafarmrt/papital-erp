@@ -105,6 +105,10 @@ describe('the GA4 sale events', () => {
     expect(eventPage('https://shop.example/account/set-password#pw_SECRET', 'تعیین رمز', 'https://shop.example/account/set-password#pw_SECRET'))
       .toEqual({ page_location: 'https://shop.example/account/set-password', page_title: 'تعیین رمز', page_referrer: 'https://shop.example/account/set-password' });
     expect(eventPage('not an address', 'x', 'also not').page_location).toBe('');
+    for (const track of ['https://shop.example/orders/track/', 'https://shop.example/ORDERS/TRACK?number=1405-000123']) {
+      expect(eventPage(track, 'پیگیری سفارش', '').page_location).toBe('https://shop.example/orders/track');
+    }
+    expect(eventPage('https://shop.example/cart', 'سبد خرید', 'https://shop.example/orders/track?number=1405-000123').page_referrer).toBe('https://shop.example/orders/track');
   });
 });
 
@@ -121,6 +125,7 @@ describe('the server side of the sale events', () => {
   });
 
   it('gives an order one purchase id on every phone, which does not hold its number and differs under another key', () => {
+    const before = process.env.STOREFRONT_API_KEY;
     process.env.STOREFRONT_API_KEY = 'key-one-not-a-secret';
     const id = purchaseIdOf('1405-000123');
     expect(id).toMatch(/^[0-9a-f]{32}$/);
@@ -132,6 +137,7 @@ describe('the server side of the sale events', () => {
     // with no key anyone could make it, so there is none
     process.env.STOREFRONT_API_KEY = '';
     expect(purchaseIdOf('1405-000123')).toBe('');
-    delete process.env.STOREFRONT_API_KEY;
+    if (before === undefined) delete process.env.STOREFRONT_API_KEY;
+    else process.env.STOREFRONT_API_KEY = before;
   });
 });
