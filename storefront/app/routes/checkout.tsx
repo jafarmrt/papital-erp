@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { useState } from 'react';
+import { randomKey, useSaleEvent } from '../components/SaleEvents';
 import { Form, Link, data, redirect, useNavigation } from 'react-router';
 import type { Route } from './+types/checkout';
 import type { BuyerAddress, BuyerAddressBook, PlacedOrder, QuotedLine, ShippingOption, ShippingQuoteAnswer } from '@erp/storefront/storefrontOrderContracts';
@@ -104,7 +105,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const addresses = account ? book?.data ?? [] : [];
   const kept = addresses[0] ? fromAddress(addresses[0], account?.name ?? '') : null;
   return {
-    items: lines.map((l, i) => ({ slug: l.slug, name: products[i]?.name ?? '', quantity: l.quantity })),
+    items: lines.map((l, i) => ({ slug: l.slug, sku: products[i]?.sku ?? '', name: products[i]?.name ?? '', quantity: l.quantity })),
     requestKey: randomUUID(),
     count: lines.reduce((sum, l) => sum + l.quantity, 0),
     prefill: {
@@ -279,6 +280,10 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
   const method = options?.find(o => o.code === picked) ?? options?.find(o => o.code === chosen) ?? null;
   const payable = method && answer?.itemsAmount ? payableWith(answer.itemsAmount, discount?.amount ?? '0', method) : '';
   const lineAmounts = new Map((answer?.lines ?? []).map(l => [l.slug, l.amount]));
+  // v12 phase 10: «آغاز تسویه», once each time the page opens (not again after its own forms); no prices, since a group's
+  // buyer pays the group's and this page does not read them
+  const [visit] = useState(randomKey);
+  useSaleEvent({ kind: 'begin_checkout', items: items.map(i => ({ id: i.sku || i.slug, name: i.name, price: '', quantity: i.quantity })) }, visit);
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 pt-6 pb-16 lg:pt-10">
