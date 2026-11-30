@@ -374,7 +374,7 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
 
     // 9) with the email off, the email routes are 404
     const offView = (await erp.get('/api/storefront/email/settings')).body.data;
-    await erp.put('/api/storefront/email/settings', { ...offView, enabled: false, password: '', clearPassword: false, ready: undefined, secretsKeyConfigured: undefined, version: offView.version });
+    await erp.put('/api/storefront/email/settings', { ...offView, enabled: false, password: '', clearPassword: false, ready: undefined, sendingFails: undefined, secretsKeyConfigured: undefined, version: offView.version });
     const off = await site().post('/api/storefront/v1/auth/email-code/request', { email: mailC });
     if (off.status !== 404) wrong.push(`an email code with the email off: ${off.status}`);
     if (savedEmailEnv === undefined) delete process.env[EMAIL_TEST_SMTP_ENV];

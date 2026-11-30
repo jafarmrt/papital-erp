@@ -14,6 +14,7 @@ import type { EmailCodeRequestResult, EmailCodeVerifyResult } from '../../lib/st
 import { sendEmail } from './storefrontEmailClient.js';
 import { emailRuntimeSettings, usableServer } from './storefrontEmailSettings.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
+import { warnIfEmailCodesFailing } from './storefrontSmsBudget.js';
 
 /**
  * v12 phase 8e (start plan §5, owner's decision 7): the one-time code a buyer asks for by email, and the email proof a
@@ -125,6 +126,8 @@ export async function requestEmailCode(rawEmail: string, address: string): Promi
   if (!result.ok) {
     // a code the buyer never got is closed, so it cannot be guessed
     await orm.update(storefrontEmailCodes).set({ expiresAt: sql`now()` }).where(eq(storefrontEmailCodes.id, codeId));
+    // v12 phase 10 (TD-1395): the colleagues hear of a mail server that has stopped taking the codes
+    await warnIfEmailCodesFailing();
     throw new AppError('فرستادن ایمیل اکنون ممکن نشد؛ چند دقیقه دیگر دوباره بخواهید.', 503, 'STOREFRONT_EMAIL_CODE_NOT_SENT');
   }
   await orm.update(storefrontEmailCodes).set({ sent: 1 }).where(eq(storefrontEmailCodes.id, codeId));

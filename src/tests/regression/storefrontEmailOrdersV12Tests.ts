@@ -14,6 +14,7 @@ import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 import { phoneMatchKey } from '../../lib/search/phoneMatchKey.js';
 import { SMS_FAILURE_PAUSE_COUNT, SMS_FAILURE_PAUSE_MINUTES, SMS_FAILURE_PAUSE_VISITORS } from '../../lib/storefront/storefrontSmsRules.js';
 import { warnIfSmsLoginPaused } from '../../services/storefront/storefrontSmsBudget.js';
+import { failingEmailCodeSteps } from './storefrontEmailFailingSteps.js';
 import { EMAIL_TEST_SMTP_ENV } from '../../services/storefront/storefrontEmailClient.js';
 
 /**
@@ -299,6 +300,9 @@ export async function runStorefrontEmailOrdersV12Tests(shouldRun: (id: string, .
     await ageFailures();
     if (await publicFlags() !== 'true/true') wrong.push(`after the failures aged out: flags ${await publicFlags()}`);
 
+    // 8b) v12 phase 10 (TD-1395): failing email codes ring one bell and the email section says so
+    await failingEmailCodeSteps({ erp, site, tag, emailKeys, wrong });
+
     // 9) a signed-in email-only account orders without a proof, with its own email
     const made = await site().post('/api/storefront/v1/auth/register', { name: `حساب ایمیلی ${tag}`, email: mailC, emailProof: await emailProofFor(mailC), password: PASSWORD });
     const session = String(made.body.data?.sessionToken ?? '');
@@ -333,7 +337,7 @@ export async function runStorefrontEmailOrdersV12Tests(shouldRun: (id: string, .
     // 11) review: the texts set up but paused, the email off: a guest order and a phone-only sign-up wait for a proof
     await pause(true);
     const emailOff = (await erp.get('/api/storefront/email/settings')).body.data;
-    await erp.put('/api/storefront/email/settings', { ...emailOff, enabled: false, password: '', clearPassword: false, ready: undefined, secretsKeyConfigured: undefined, version: emailOff.version });
+    await erp.put('/api/storefront/email/settings', { ...emailOff, enabled: false, password: '', clearPassword: false, ready: undefined, sendingFails: undefined, secretsKeyConfigured: undefined, version: emailOff.version });
     invalidateSettingsCache();
     // delta review: with the email off, failing texts pause nothing (the pause would only stop buyers)
     await pause(false);
@@ -348,7 +352,7 @@ export async function runStorefrontEmailOrdersV12Tests(shouldRun: (id: string, .
       wrong.push(`paused with the email off: flags ${await publicFlags()}, a guest order ${lockedOrder.status} ${lockedOrder.body.code}, a phone-only sign-up ${lockedSignUp.status}`);
     }
     const emailBack = (await erp.get('/api/storefront/email/settings')).body.data;
-    await erp.put('/api/storefront/email/settings', { ...emailBack, enabled: true, password: '', clearPassword: false, ready: undefined, secretsKeyConfigured: undefined, version: emailBack.version });
+    await erp.put('/api/storefront/email/settings', { ...emailBack, enabled: true, password: '', clearPassword: false, ready: undefined, sendingFails: undefined, secretsKeyConfigured: undefined, version: emailBack.version });
     invalidateSettingsCache();
 
     // 12) review: an account made in the pause with someone's phone beside its own proven email orders by the email:
@@ -378,7 +382,7 @@ export async function runStorefrontEmailOrdersV12Tests(shouldRun: (id: string, .
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'with the texts off a guest order without a proof was 422, a phone-only sign-up was asked for an email, and an order with an email proof was 201; it went on a new customer with the email and no phone, not on the customer with the typed phone, and kept the email; the same email found the same customer; a third open order of one email was 409; with the texts on such an order queued no text; it opened elsewhere with its email and a new code while another email was 404; the no-SMS mode by the owner and by failing login texts each turned the public flags to email and refused SMS codes, and both came back; an email-only account ordered without a proof; one visitor\'s failed texts paused nothing and several rang one bell; an email-proven order typed with a phone did not use that phone\'s limit while a plus alias of its mailbox did; paused with the email off a guest order and a phone-only sign-up waited for a proof; an account with someone\'s phone beside its proven email ordered by the email with no text',
+      details: 'with the texts off a guest order without a proof was 422, a phone-only sign-up was asked for an email, and an order with an email proof was 201; it went on a new customer with the email and no phone, not on the customer with the typed phone, and kept the email; the same email found the same customer; a third open order of one email was 409; with the texts on such an order queued no text; it opened elsewhere with its email and a new code while another email was 404; the no-SMS mode by the owner and by failing login texts each turned the public flags to email and refused SMS codes, and both came back; an email-only account ordered without a proof; one visitor\'s failed texts paused nothing and several rang one bell; the same held for unsent email codes, which the email section showed until a sent code or time cleared them; an email-proven order typed with a phone did not use that phone\'s limit while a plus alias of its mailbox did; paused with the email off a guest order and a phone-only sign-up waited for a proof; an account with someone\'s phone beside its proven email ordered by the email with no text',
     }));
   } catch (err) {
     results.push(makeTestCase({

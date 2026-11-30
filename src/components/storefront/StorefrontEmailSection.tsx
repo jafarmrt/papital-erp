@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Mail, Save, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { DecimalInput } from '../common/DecimalInput';
@@ -29,7 +29,13 @@ function EmailSettingsForm({ view, canManage }: { view: StorefrontEmailSettingsV
   const id = useId();
   const save = useSaveStorefrontEmailSettingsMutation();
   const [form, setForm] = useState<StorefrontEmailSettingsInput>(() => formOf(view));
-  useEffect(() => { setForm(formOf(view)); }, [view]);
+  // a saved change (a new version) refills the form; a refetch that only moves the status lines keeps what is being typed
+  const shownVersion = useRef(view.version);
+  useEffect(() => {
+    if (view.version === shownVersion.current) return;
+    shownVersion.current = view.version;
+    setForm(formOf(view));
+  }, [view]);
   const set = <K extends keyof StorefrontEmailSettingsInput>(key: K, value: StorefrontEmailSettingsInput[K]) => setForm(f => ({ ...f, [key]: value }));
   const serverChanged = view.password.configured && (form.host.trim().toLowerCase() !== view.host || form.username.trim() !== view.username);
 
@@ -52,6 +58,7 @@ function EmailSettingsForm({ view, canManage }: { view: StorefrontEmailSettingsV
             تا وقتی خاموش است یا تنظیمات پایین کامل نیست، سایت ایمیلی نمی‌فرستد و ورود با ایمیل را نشان نمی‌دهد. ایمیل آزمایشی پایین همین صفحه حتی در حالت خاموش کار می‌کند تا پیش از روشن کردن، سرور ایمیل را بیازمایید.
           </p>
           <p className={`text-xs font-bold ${view.ready ? 'text-emerald-700' : 'text-slate-600'}`}>{view.ready ? 'ایمیل سایت اکنون روشن و آماده است.' : 'ایمیل سایت اکنون فرستاده نمی‌شود.'}</p>
+          {view.sendingFails && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">کدهای ایمیلی اخیر فرستاده نشده‌اند؛ سرور ایمیل نامه را نمی‌پذیرد. نشانی، درگاه، نام کاربری و رمز را بررسی کنید و یک ایمیل آزمایشی بفرستید. این خط با رسیدن ایمیل آزمایشی، فرستاده شدن یک کد، یا ذخیرهٔ تغییری در سرور، درگاه، رمزگذاری، نام کاربری، رمز، نشانی فرستنده یا روشن و خاموش برداشته می‌شود.</p>}
         </section>
 
         <section aria-label="سرور ایمیل" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
