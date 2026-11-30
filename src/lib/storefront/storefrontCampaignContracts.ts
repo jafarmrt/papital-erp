@@ -1,6 +1,12 @@
 import type { StorefrontImage, StorefrontProductCard } from './storefrontContracts.js';
 import type { CampaignStatus, CampaignValues } from './storefrontCampaignRules.js';
-import type { SaleStatus } from './storefrontSaleRules.js';
+
+/**
+ * Where a sale a page may take stands (`SaleStatus` of storefrontSaleRules.ts, written out here: the site's type check
+ * reads this file, and the sale rules reach the money library it does not install; the service assigns one to the other,
+ * so the two cannot drift apart)
+ */
+type CampaignSaleStatus = 'off' | 'scheduled' | 'live' | 'ended';
 
 /**
  * v11 phase 8.5b: «صفحه‌های ویژه», one contract for the server, the «فروشگاه سایت» tab and the storefront app
@@ -24,7 +30,7 @@ export interface CampaignsView {
   /** the ERP collections of live products, for the page's collection */
   collections: string[];
   /** v12 phase 11c: the sales a page may go with (not removed), newest first, with where each stands today */
-  sales: Array<{ id: number; title: string; percent: number; status: SaleStatus; endsOn: string }>;
+  sales: Array<{ id: number; title: string; percent: number; status: CampaignSaleStatus; endsOn: string }>;
 }
 
 /** An image of the media library a page may take as its hero (it has a light version) */
