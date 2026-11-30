@@ -105,6 +105,8 @@ const productSaveSchema = z.object({
   params: z.object({ itemId: numericIdString }).passthrough(),
   body: z.object({
     published: z.boolean(), slug: text(200), seoTitle: text(200), seoDescription: text(400), sortOrder: z.number().int(), version,
+    // v12 phase 10h: whole rials, null = none, left out = as it is (the service checks it again)
+    compareAtPrice: z.string().max(20).nullable().optional(),
   }).strict(),
 });
 

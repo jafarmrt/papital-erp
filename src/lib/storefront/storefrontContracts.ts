@@ -140,6 +140,10 @@ export interface StorefrontProductAdminRow {
   /** null while the item has no storefront row yet */
   version: number | null;
   blocker: PublishBlocker | null;
+  /** v12 phase 10h: the stored «قیمت پیش از تخفیف» in whole rials, null = none */
+  compareAtPrice: string | null;
+  /** the «٪» the site shows beside it; null when the site does not show it (no retail price, or not above it) */
+  discountPercent: number | null;
 }
 
 export interface StorefrontProductAdminPage {
@@ -158,6 +162,11 @@ export interface StorefrontProductInput {
   sortOrder: number;
   /** 0 for an item without a storefront row */
   version: number;
+  /**
+   * v12 phase 10h: «قیمت پیش از تخفیف» in whole rials, null = none, left out = as it is. Changing it also needs
+   * `products.edit_price` (start plan §7.5 proposal 8).
+   */
+  compareAtPrice?: string | null;
 }
 
 export interface StorefrontImage {
@@ -189,6 +198,13 @@ export interface StorefrontProductCard {
    * buyer's sign-in in a later step (start plan, B2B)
    */
   retailPrice: string;
+  /**
+   * v12 phase 10h: «قیمت پیش از تخفیف», shown struck through beside the price, and its «٪» as the server reckons it
+   * (whole percent rounded down, at least 1); both null unless the item has one above `retailPrice`. Shown only: the
+   * price a buyer pays is `retailPrice` (or their group's price), and no order reads these.
+   */
+  compareAtPrice: string | null;
+  discountPercent: number | null;
   stock: StorefrontStock;
   cover: StorefrontImage | null;
 }

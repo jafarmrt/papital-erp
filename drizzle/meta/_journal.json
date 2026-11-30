@@ -309,6 +309,13 @@
       "when": 1799481600000,
       "tag": "0043_storefront_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1799568000000,
+      "tag": "0044_storefront_compare_at_price",
+      "breakpoints": true
     }
   ]
 }
