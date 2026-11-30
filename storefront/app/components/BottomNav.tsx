@@ -49,11 +49,11 @@ export function BottomNav({ ordering, cartCount, signedIn, menu = null }: { orde
               to={to}
               aria-current={active ? 'page' : undefined}
               aria-label={badge ? `${label}، ${faNumber(badge)} کالا` : undefined}
-              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium ${active ? 'text-brand' : ''}`}
+              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-sm font-medium ${active ? 'text-brand' : ''}`}
             >
               <span className="relative">
                 <Icon className="size-6" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
-                {badge ? <span aria-hidden className="absolute -top-1.5 -end-2 flex min-w-5 items-center justify-center rounded-full bg-brand px-1 text-xs font-bold text-brand-foreground">{faNumber(badge)}</span> : null}
+                {badge ? <span aria-hidden className="absolute -top-1.5 -end-2 flex h-5 min-w-5 items-center justify-center rounded-control bg-brand px-1 text-sm leading-5 font-bold text-brand-foreground">{faNumber(badge)}</span> : null}
               </span>
               <span className="max-w-full truncate px-0.5">{label}</span>
             </Link>

@@ -143,7 +143,7 @@ export function SiteHeader({ brand, categories, logoUrl, ordering, cartCount, si
         {ordering ? (
           <Link to="/cart" aria-label={cartCount ? `سبد خرید، ${faNumber(cartCount)} کالا` : 'سبد خرید'} className="relative flex size-11 shrink-0 items-center justify-center rounded-control hover:bg-chrome-foreground/10">
             <ShoppingBag className="size-6" strokeWidth={1.75} aria-hidden />
-            {cartCount ? <span aria-hidden className="absolute -top-0.5 -end-0.5 flex min-w-5 items-center justify-center rounded-full bg-brand px-1 text-xs font-bold text-brand-foreground">{faNumber(cartCount)}</span> : null}
+            {cartCount ? <span aria-hidden className="absolute -top-0.5 -end-0.5 flex h-5 min-w-5 items-center justify-center rounded-control bg-brand px-1 text-sm leading-5 font-bold text-brand-foreground">{faNumber(cartCount)}</span> : null}
           </Link>
         ) : null}
       </div>

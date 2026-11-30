@@ -1,7 +1,7 @@
 // Brand redesign, piece C: the site's theme is the brand book's palette, type and shapes. These read the stylesheet and
 // the theme constant themselves, so a later change that drifts from the brand book (or loses contrast) fails here.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -158,6 +158,8 @@ const drawn = async ([address, cookie]: [string, string]) => {
   const html = await response.text();
   return html.slice(0, html.indexOf('window.__reactRouterContext'));
 };
+/** a pill or a large radius, black, white or a grey family, text under 14px, or a whole button filled mid blue on hover */
+const OFF_BRAND = /\brounded-(?:full|xl|2xl|3xl|\[)|\b(?:bg|text|from|via|to|border|ring|outline|fill|stroke|divide)-(?:black|white|\[#|(?:neutral|gray|slate|zinc|stone)-\d+)|\btext-(?:xs\b|\[(?:\d|1[0-3])px\])|\bhover:bg-brand(?![-\w])/;
 const SIZE = /(?:^|\s)text-(xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?=\s|$)/;
 
 describe('the pages as drawn', () => {
@@ -197,6 +199,17 @@ describe('the pages as drawn', () => {
     expect([...seen.keys()].some(address => address.startsWith('/orders/') && address !== '/orders/track'), 'the order page').toBe(true);
   });
 
+  it('draw no pill, no black, white or grey utility colour and no text under 14px anywhere, the header, bottom bar and footer included', async () => {
+    for (const entry of PAGES) {
+      const page = (await drawn(entry)).replace(/<head>[^]*?<\/head>/, '');
+      const address = entry[1] ? `${entry[0]} (${entry[1].split('=')[0]})` : entry[0];
+      expect(page, address).not.toMatch(OFF_BRAND);
+    }
+    // the cart's count in the header and the bottom bar was really drawn, as a small square-cornered mid-blue label
+    const checkout = await drawn(PAGES.find(([address, cookie]) => address === '/checkout' && cookie)!);
+    expect(checkout.match(/class="absolute [^"]*\brounded-control bg-brand\b[^"]*\btext-sm\b[^"]*"/g)).toHaveLength(2);
+  });
+
   it('never set a title in Doran under 20px: every h1 and h2 has a size, and only an h2 may be smaller (it stays in Vazirmatn)', async () => {
     const made = await drawn(['/pages/talk-to-us', '']);
     expect(made, 'the heading the owner wrote in a text').toMatch(/<h2\b[^>]*>(?:<[^>]+>)*چرا کاشی؟/);
@@ -210,6 +223,20 @@ describe('the pages as drawn', () => {
         expect(size, `${address}: ${title[0]}`).not.toBe('');
         if (small) expect(title[1] === 'h2' && ['sm', 'base', 'lg'].includes(size), `${address}: ${title[0]}`).toBe(true);
       }
+    }
+  });
+});
+
+describe('the site\'s own sources', () => {
+  it('name no pill, black, white, grey, 12px text or mid-blue hover fill in any component, including those a page draws only now and then', async () => {
+    // the notice popup, a page's «افراد» part, the floating chat button and an address's «پیش‌فرض» tag are drawn only with
+    // the ERP's settings or a customer's data, so their classes are read from the sources (comments taken out)
+    const app = path.join(import.meta.dirname, '../app');
+    const files = (await readdir(app, { recursive: true })).filter(name => /\.tsx?$/.test(name));
+    expect(files.length).toBeGreaterThan(40);
+    for (const name of files) {
+      const code = (await readFile(path.join(app, name), 'utf8')).replace(/\/\*[^]*?\*\/|(?<![:'"`])\/\/.*$/gm, '');
+      expect(code, name).not.toMatch(OFF_BRAND);
     }
   });
 });

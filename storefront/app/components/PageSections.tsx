@@ -63,7 +63,7 @@ function PageImg({ image, sizes, eager = false, className = '' }: { image: SiteP
 function PageButton({ label, href, deep }: { label: string; href: string; deep: boolean }) {
   if (isBlank(label) || !href) return null;
   const className = `inline-flex min-h-11 max-w-full items-center wrap-anywhere justify-center rounded-control px-6 py-2 text-center font-bold transition-colors duration-(--motion) ${
-    deep ? 'bg-background text-foreground hover:bg-brand-soft' : 'bg-primary text-primary-foreground hover:bg-brand'}`;
+    deep ? 'bg-background text-foreground hover:bg-brand-soft' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`;
   return href.startsWith('/')
     ? <Link to={href} className={className}>{label}</Link>
     : <a href={href} rel="noopener noreferrer" className={className}>{label}</a>;
@@ -176,7 +176,7 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {people.map((person, i) => (
               <li key={i} className={`min-w-0 space-y-2 rounded-surface border p-5 text-center ${deep ? 'border-current/20' : 'border-border bg-card'}`}>
-                {person.image ? <PageImg image={person.image} sizes="96px" className="mx-auto size-24 rounded-full bg-card object-cover" /> : null}
+                {person.image ? <PageImg image={person.image} sizes="96px" className="mx-auto size-24 rounded-surface bg-card object-cover" /> : null}
                 <h3 className="font-bold break-words">{person.name}</h3>
                 {!isBlank(person.role) ? <p className="text-sm break-words opacity-85">{person.role}</p> : null}
                 {!isBlank(person.contact) ? <p className="text-sm break-all opacity-85"><bdi>{person.contact}</bdi></p> : null}
