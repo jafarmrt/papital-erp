@@ -1,4 +1,4 @@
-import type { ShopInfoField, ShopInfoValues, ShopSocial } from './storefrontShopInfoRules.js';
+import type { ShopInfoField, ShopInfoValues, ShopReturns, ShopSocial } from './storefrontShopInfoRules.js';
 
 /**
  * v12 phase 10a: the answers of «اطلاعات فروشگاه», one contract for the ERP server, the «کالاها و تنظیمات سایت» page and
@@ -29,6 +29,8 @@ export const STOREFRONT_SHOP_INFO_SETTING_KEYS: Readonly<Record<ShopInfoField | 
   enamadLinkUrl: 'sf_info_enamad_link_url',
   enamadImageUrl: 'sf_info_enamad_image_url',
   whatsappFloat: 'sf_info_whatsapp_float',
+  returnDays: 'sf_info_return_days',
+  returnFees: 'sf_info_return_fees',
   version: 'sf_info_version',
 };
 
@@ -56,4 +58,6 @@ export interface StorefrontPublicShopInfo {
   enamad: { linkUrl: string; imageUrl: string };
   /** the shop's WhatsApp number while the floating button is on; '' = no button */
   whatsappFloat: string;
+  /** v12 phase 10 (launch pack): «بازگشت کالا», for the products' structured data */
+  returns: ShopReturns;
 }

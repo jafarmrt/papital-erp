@@ -38,6 +38,44 @@ export const SHOP_SHIPPING_LINES_MAX = 6;
 export const SHOP_SHIPPING_LINE_MAX = 120;
 export const SHOP_POSTAL_CODE_LENGTH = 10;
 
+/**
+ * v12 phase 10 (launch pack, start plan §7.4 «سئو پیش از سوئیچ»): «بازگشت کالا», told to search engines with every
+ * product (schema.org `MerchantReturnPolicy`). The days are '' while the owner has said nothing (nothing is told), 0 for
+ * «بازگشت پذیرفته نمی‌شود», and otherwise the days after delivery a buyer has to send an item back by post; the fees say
+ * who pays for that post.
+ */
+export const SHOP_RETURN_DAYS_MAX = 365;
+export const SHOP_RETURN_FEES = ['free', 'buyer'] as const;
+export type ShopReturnFees = typeof SHOP_RETURN_FEES[number];
+export const SHOP_RETURN_FEES_TITLES: Readonly<Record<ShopReturnFees, string>> = {
+  free: 'هزینهٔ ارسال بازگشت با فروشگاه است',
+  buyer: 'هزینهٔ ارسال بازگشت با خریدار است',
+};
+export const isShopReturnFees = (value: unknown): value is ShopReturnFees => SHOP_RETURN_FEES.includes(value as ShopReturnFees);
+
+/** The days as they are kept: a whole number 0 to `SHOP_RETURN_DAYS_MAX` in Latin digits; '' stays ''; null otherwise */
+export function shopReturnDays(value: string): string | null {
+  const text = toLatinDigits(value).trim();
+  if (!text) return '';
+  if (!/^\d{1,3}$/.test(text)) return null;
+  const days = Number(text);
+  return days <= SHOP_RETURN_DAYS_MAX ? String(days) : null;
+}
+
+/** What the site is told of «بازگشت کالا»: `days` null = nothing said; `fees` '' unless items can come back */
+export interface ShopReturns {
+  days: number | null;
+  fees: ShopReturnFees | '';
+}
+
+/** The kept fields as the site is told them */
+export function shopReturns(values: Pick<ShopInfoValues, 'returnDays' | 'returnFees'>): ShopReturns {
+  const kept = shopReturnDays(values.returnDays);
+  if (!kept) return { days: null, fees: '' };
+  const days = Number(kept);
+  return { days, fees: days > 0 && isShopReturnFees(values.returnFees) ? values.returnFees : '' };
+}
+
 /** The one-line text fields and the most characters each takes */
 export const SHOP_TEXT_MAX = {
   brandName: 40,
@@ -95,6 +133,10 @@ export interface ShopInfoValues {
   enamadImageUrl: string;
   /** the floating WhatsApp button, with the number of «سفارش در واتس‌اپ» */
   whatsappFloat: boolean;
+  /** v12 phase 10 (launch pack): «بازگشت کالا», the days ('' = not said, '0' = no returns) and who pays the post back */
+  returnDays: string;
+  /** 'free' | 'buyer', or '' while no item can come back */
+  returnFees: string;
 }
 
 export type ShopInfoField = keyof ShopInfoValues;
@@ -215,6 +257,12 @@ export function shopInfoError(raw: ShopInfoValues): { field: ShopInfoField; mess
       message: 'برای نماد، هم نشانی پیوند و هم نشانی تصویر لازم است؛ یا هر دو را خالی بگذارید.',
     };
   }
+  const days = shopReturnDays(raw.returnDays);
+  if (days === null) return { field: 'returnDays', message: `مهلت بازگشت کالا یک عدد از ۰ تا ${fa(SHOP_RETURN_DAYS_MAX)} روز است؛ خالی یعنی هنوز گفته نشده.` };
+  if (days !== '' && days !== '0' && !isShopReturnFees(raw.returnFees)) {
+    return { field: 'returnFees', message: 'بگویید هزینهٔ ارسال کالای بازگشتی با کیست.' };
+  }
+  if (raw.returnFees !== '' && !isShopReturnFees(raw.returnFees)) return { field: 'returnFees', message: 'هزینهٔ بازگشت کالا شناخته نیست.' };
   return null;
 }
 
@@ -243,6 +291,9 @@ export function normalizedShopInfo(values: ShopInfoValues): ShopInfoValues {
     enamadLinkUrl: enamadUrl(values.enamadLinkUrl) ?? '',
     enamadImageUrl: enamadUrl(values.enamadImageUrl) ?? '',
     whatsappFloat: values.whatsappFloat === true,
+    returnDays: shopReturnDays(values.returnDays) ?? '',
+    // who pays the post back is kept only while an item can come back
+    returnFees: !['', '0'].includes(shopReturnDays(values.returnDays) ?? '') && isShopReturnFees(values.returnFees) ? values.returnFees : '',
   };
 }
 

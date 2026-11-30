@@ -2,7 +2,7 @@ import request from 'supertest';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { eq, inArray, like } from 'drizzle-orm';
+import { eq, inArray, like, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import {
@@ -170,6 +170,8 @@ export async function runStorefrontCampaignsV11Tests(shouldRun: (id: string, ...
       wrong.push(`the feed: ${feed.status} ${JSON.stringify(fed)}`);
     }
     if ((await site('/api/storefront/v1/campaigns/Yalda')).status !== 404) wrong.push('an address no page has was not a 404');
+    // v12 phase 10: a page open now has no «ended» answer
+    if ((await site(`/api/storefront/v1/campaigns/${slug}/ended`)).status !== 404) wrong.push('a live page answered as ended');
 
     // 3) a code that is off is not shown
     await orm.update(storefrontDiscountCodes).set({ isActive: 0 }).where(eq(storefrontDiscountCodes.id, codeIds[0]));
@@ -190,6 +192,24 @@ export async function runStorefrontCampaignsV11Tests(shouldRun: (id: string, ...
     if ((await site(`/api/storefront/v1/campaigns/${slug}`)).status !== 404) wrong.push('a scheduled page reached the site');
     if (((await site('/api/storefront/v1/campaigns')).body.data ?? []).some((c: Body) => c.slug === slug)) wrong.push('a scheduled page was listed');
     if ((await site(heroUrl)).status !== 404) wrong.push('a scheduled page\'s banner reached the site');
+
+    // 4b) v12 phase 10 (launch pack): a page whose last day has passed while it is on answers «ended» with its title and
+    // its products on the site now, nothing else; one not yet begun, one switched off and an unknown address do not
+    if (collectionPageId) {
+      await orm.update(storefrontCampaigns).set({ endsAt: sql`now() - interval '1 day'` }).where(eq(storefrontCampaigns.id, collectionPageId));
+      if ((await site(`/api/storefront/v1/campaigns/${slug}-all`)).status !== 404) wrong.push('an ended page still answered as live');
+      const ended = await site(`/api/storefront/v1/campaigns/${slug}-all/ended`);
+      if (ended.status !== 200 || keys(ended.body.data ?? {}) !== 'products,slug,title' || ended.body.data.slug !== `${slug}-all`
+        || ended.body.data.title !== 'یلدا با پاپیتال' || ended.body.data.products.length !== 2
+        || ended.body.data.products.some((p: Body) => !slugs.includes(String(p.slug)))) {
+        wrong.push(`the ended page: ${ended.status} ${JSON.stringify(ended.body)}`);
+      }
+      await orm.update(storefrontCampaigns).set({ isActive: 0 }).where(eq(storefrontCampaigns.id, collectionPageId));
+      if ((await site(`/api/storefront/v1/campaigns/${slug}-all/ended`)).status !== 404) wrong.push('an ended page switched off answered as ended');
+      await orm.update(storefrontCampaigns).set({ isActive: 1, endsAt: null }).where(eq(storefrontCampaigns.id, collectionPageId));
+    }
+    if ((await site(`/api/storefront/v1/campaigns/${slug}/ended`)).status !== 404) wrong.push('a page not yet begun answered as ended');
+    if ((await site('/api/storefront/v1/campaigns/no-such-page/ended')).status !== 404) wrong.push('an unknown address answered as ended');
 
     // 5) a holder of storefront.view reads but cannot write
     const role = await createTestRole({ permissions: ['storefront.view'] });
@@ -229,7 +249,7 @@ export async function runStorefrontCampaignsV11Tests(shouldRun: (id: string, ...
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'a page was refused (422) for an address in Persian letters, an unknown collection, no items, an unknown code, an unknown image and an end before its start; a taken address was 409; the site got exactly the reviewed fields, the page\'s items on the site in its order, the open code (not once switched off or for accounts only) and the banner file only while the page was live; the feed held exactly its reviewed fields for the two items on the site; a move to tomorrow made it scheduled and gone from the site, a stale save 409; a view-only holder read but could not write or list the library images, and a manager without the library could keep the image of a page but not choose one; a soft delete freed the address, with four audit rows',
+      details: 'a page was refused (422) for an address in Persian letters, an unknown collection, no items, an unknown code, an unknown image and an end before its start; a taken address was 409; the site got exactly the reviewed fields, the page\'s items on the site in its order, the open code (not once switched off or for accounts only) and the banner file only while the page was live; the feed held exactly its reviewed fields for the two items on the site; a move to tomorrow made it scheduled and gone from the site, a stale save 409; a page past its last day while on answered «ended» with only its slug, title and products on the site, and neither a live, a scheduled, a switched-off nor an unknown page did; a view-only holder read but could not write or list the library images, and a manager without the library could keep the image of a page but not choose one; a soft delete freed the address, with four audit rows',
     }));
   } catch (err) {
     results.push(makeTestCase({

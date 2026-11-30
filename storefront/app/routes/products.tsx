@@ -2,7 +2,7 @@ import { Form, Link, useSubmit } from 'react-router';
 import type { Route } from './+types/products';
 import { catalog, collectionText, tooLongForCatalog } from '../lib/api.server';
 import { collectionDescription } from '../lib/collections';
-import { CATALOG_PAGE_SIZE, CATALOG_SORTS, parsePage, parseSort } from '../lib/catalog';
+import { CATALOG_PAGE_SIZE, CATALOG_SORTS, canonicalListPath, parsePage, parseSort } from '../lib/catalog';
 import { siteEnv } from '../lib/site.server';
 import { clientAddress } from '../lib/account.server';
 import { allowSearch, searchRetryAfter } from '../lib/visitorLimit.server';
@@ -40,7 +40,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const text = !collection && !category && !q ? await fixedText('fixed-products') : null;
   // v12 phase 10e: a collection's own page (no category or search inside it, its first page) opens with the words the shop wrote for it
   const words = collection && !category && !q && page === 1 ? await collectionText(collection) : null;
-  return { result, collection, category, q, sort, page, siteUrl: siteEnv().siteUrl, path: url.pathname + url.search, text, words };
+  return { result, collection, category, q, sort, page, siteUrl: siteEnv().siteUrl, path: canonicalListPath(url.pathname, category), text, words };
 }
 
 export function meta({ data, matches }: Route.MetaArgs) {

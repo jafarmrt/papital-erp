@@ -32,9 +32,9 @@ import { ACCESS_KEY_MAX } from '../services/storefront/storefrontOrderKeys.js';
 import { publicSeo } from '../services/storefront/storefrontSeo.service.js';
 import { publicShopInfo } from '../services/storefront/storefrontShopInfo.service.js';
 import { catalogFeed } from '../services/storefront/storefrontFeed.service.js';
-import { campaignHeroFile, publicCampaign, publicCampaigns } from '../services/storefront/storefrontCampaigns.service.js';
+import { campaignHeroFile } from '../services/storefront/storefrontCampaigns.service.js';
+import { storefrontCampaignApiRoutes } from './storefrontApiCampaigns.routes.js';
 import { publicMenus } from '../services/storefront/storefrontMenuPublic.js';
-import { CAMPAIGN_SLUG_MAX } from '../lib/storefront/storefrontCampaignRules.js';
 import { publicRedirects } from '../services/storefront/storefrontRedirects.service.js';
 import { requestOtp, verifyOtp } from '../services/storefront/storefrontSmsOtp.service.js';
 import { RECEIPT_IMAGE_DATA_URL_MAX } from '../services/storefront/storefrontReceiptImage.js';
@@ -158,7 +158,6 @@ const catalogSchema = z.object({
   }).passthrough(),
 });
 const slugSchema = z.object({ params: z.object({ slug: z.string().min(1).max(STOREFRONT_SLUG_MAX) }).passthrough() });
-const campaignSlugSchema = z.object({ params: z.object({ slug: z.string().min(1).max(CAMPAIGN_SLUG_MAX) }).passthrough() });
 // a page's address is lowercase Latin, so anything else (a NUL among them, which PostgreSQL refuses) is not asked of the database
 const pageSlugSchema = z.object({ params: z.object({ slug: z.string().min(1).max(PAGE_SLUG_MAX).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/) }).passthrough() });
 // v12 phase 10d: a page of the list of news, 1 to 9999 (the site asks for no page past the list's last)
@@ -212,14 +211,8 @@ router.get('/menus', asyncHandler(async (_req: Request, res: Response) => {
   res.json({ data: await publicMenus() });
 }));
 
-// v11 phase 8.5b: «صفحه‌های ویژه», the campaign pages on the site now (on, inside their window), and one of them
-router.get('/campaigns', asyncHandler(async (_req: Request, res: Response) => {
-  res.json({ data: await publicCampaigns() });
-}));
-
-router.get('/campaigns/:slug', validate(campaignSlugSchema), asyncHandler(async (req: Request, res: Response) => {
-  res.json({ data: await publicCampaign(String(req.params.slug)) });
-}));
+// v11 phase 8.5b: «صفحه‌های ویژه» (`storefrontApiCampaigns.routes.ts`)
+router.use(storefrontCampaignApiRoutes());
 
 // v12 phase 10c: «صفحه‌های سایت», the published copy of each page (never its draft, its editor or a row id), and one of them
 router.get('/pages', asyncHandler(async (_req: Request, res: Response) => {

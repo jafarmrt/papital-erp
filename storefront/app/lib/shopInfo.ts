@@ -1,6 +1,6 @@
 import {
   SHOP_INFO_DEFAULTS, SHOP_SHIPPING_LINES_MAX, SHOP_SHIPPING_LINE_MAX, SHOP_SOCIALS, SHOP_SOCIAL_TITLES, SHOP_TEXT_MAX, defaultCopyright, enamadUrl, httpsLink,
-  safeShopText, shopEmail, shopPhone, shopPostalCode, type ShopSocial,
+  SHOP_RETURN_DAYS_MAX, isShopReturnFees, safeShopText, shopEmail, shopPhone, shopPostalCode, type ShopReturnFees, type ShopSocial,
 } from '@erp/storefront/storefrontShopInfoRules';
 
 /**
@@ -31,6 +31,19 @@ export interface SiteShop {
   enamad: { linkUrl: string; imageUrl: string } | null;
   /** the shop's WhatsApp number while the floating button is on; '' = no button */
   whatsappFloat: string;
+  /**
+   * v12 phase 10 (launch pack): «بازگشت کالا» for the products' structured data; null while the shop has said nothing.
+   * `days` 0 = no item comes back; otherwise `fees` says who pays the post back.
+   */
+  returns: { days: number; fees: ShopReturnFees | '' } | null;
+}
+
+function returnsOf(value: unknown): SiteShop['returns'] {
+  const v = record(value);
+  if (typeof v.days !== 'number' || !Number.isInteger(v.days) || v.days < 0 || v.days > SHOP_RETURN_DAYS_MAX) return null;
+  if (v.days === 0) return { days: 0, fees: '' };
+  // a window with no payer named is not told: a search engine would read it as a promise the shop did not make
+  return isShopReturnFees(v.fees) ? { days: v.days, fees: v.fees } : null;
 }
 
 const text = (value: unknown, max: number, fallback = ''): string => safeShopText(value, max) || fallback;
@@ -76,6 +89,7 @@ export function siteShop(raw: unknown): SiteShop {
     alternateSiteLabel: text(v.alternateSiteLabel, SHOP_TEXT_MAX.alternateSiteLabel, SHOP_INFO_DEFAULTS.alternateSiteLabel),
     enamad: sealLink && sealImage ? { linkUrl: sealLink, imageUrl: sealImage } : null,
     whatsappFloat: float,
+    returns: returnsOf(v.returns),
   };
 }
 

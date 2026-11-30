@@ -24,6 +24,7 @@ const SHOP_INFO = {
   alternateSiteLabel: 'سایت انگلیسی ما',
   enamad: { linkUrl: 'https://trustseal.enamad.ir/?id=1&Code=abc', imageUrl: 'https://trustseal.enamad.ir/logo.aspx?id=1&Code=abc' },
   whatsappFloat: '989120000000',
+  returns: { days: 7, fees: 'buyer' },
 };
 
 beforeAll(async () => {
@@ -69,6 +70,8 @@ describe('the shop details on the pages', () => {
     const product = await get('/p/tile-necklace-sample');
     expect(product.html).toContain('| گالری نگارین</title>');
     expect(product.html).toContain('"brand":{"@type":"Brand","name":"گالری نگارین"}');
+    // v12 phase 10 (launch pack): «بازگشت کالا» rides on the product's offer
+    expect(product.html).toContain('"hasMerchantReturnPolicy":{"@type":"MerchantReturnPolicy","applicableCountry":"IR","returnPolicyCategory":"https://schema.org/MerchantReturnFiniteReturnWindow","merchantReturnDays":7,"returnMethod":"https://schema.org/ReturnByMail","returnFees":"https://schema.org/ReturnFeesCustomerResponsibility"}');
   });
 
   it('tells search engines the shop\'s address, phone, email and social pages', async () => {
