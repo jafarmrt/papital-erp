@@ -1,10 +1,11 @@
 import { Form, Link } from 'react-router';
 import { MessageCircle, ShoppingBag, Truck, Hand, ShieldCheck } from 'lucide-react';
 import type { Route } from './+types/product';
-import { catalog, product as productBySlug } from '../lib/api.server';
+import { catalog, product as productBySlug, publicSettings } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { categoryPath, collectionPath, mediaPath, productPath } from '../lib/brand';
-import { DEFAULT_SHOP } from '../lib/shopInfo';
+import { DEFAULT_SHOP, type SiteShop } from '../lib/shopInfo';
+import { offerReturns, offerShipping } from '../lib/productOffer';
 import { faDigits, faNumber, priceUnit, tomanDigits } from '../lib/format';
 import { pageMeta, productMeta } from '../lib/meta';
 import { whatsappLink } from '../lib/whatsapp';
@@ -21,11 +22,16 @@ export async function loader({ params }: Route.LoaderArgs) {
   // the row below leaves out the «از همین طرح» items, so it asks for that many more
   const limit = 9 + item.sameDesign.length;
   // the same collection, else the same category; an item with neither shows no «related» row
-  const sameCollection = item.collections[0]
-    ? await catalog({ collection: item.collections[0], limit })
-    : item.category ? await catalog({ category: item.category, limit }) : { data: [] };
+  const [sameCollection, settings] = await Promise.all([
+    item.collections[0]
+      ? catalog({ collection: item.collections[0], limit })
+      : item.category ? catalog({ category: item.category, limit }) : Promise.resolve({ data: [] }),
+    publicSettings(),
+  ]);
   return {
     item,
+    // v12 phase 10 (launch pack): what one item of this costs to send, for the structured data (`productOffer.ts`)
+    shipping: offerShipping(item, settings.shippingMethods, settings.freeShippingThreshold),
     // an item already shown as «از همین طرح» is not repeated in the row below it
     related: sameCollection.data.filter(p => p.slug !== item.slug && !item.sameDesign.some(t => t.slug === p.slug)).slice(0, 8),
     relatedTitle: item.collections[0] ? `دیگر قطعه‌های کالکشن ${item.collections[0]}` : `دیگر ${item.category}‌ها`,
@@ -43,7 +49,10 @@ export function meta({ data, matches }: Route.MetaArgs) {
   ];
 }
 
-function productJsonLd(item: Route.ComponentProps['loaderData']['item'], siteUrl: string, brandName: string) {
+type ProductData = Route.ComponentProps['loaderData'];
+
+function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: SiteShop) {
+  const returns = offerReturns(shop.returns);
   const photos = item.images.length ? item.images : item.cover ? [item.cover] : [];
   const availability = item.stock.status === 'out' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock';
   return {
@@ -53,8 +62,12 @@ function productJsonLd(item: Route.ComponentProps['loaderData']['item'], siteUrl
     sku: item.sku,
     description: item.seoDescription || item.description.slice(0, 300),
     ...(photos.length ? { image: photos.map(i => `${siteUrl}${mediaPath(i.sha256)}`) } : {}),
-    brand: { '@type': 'Brand', name: brandName },
-    offers: { '@type': 'Offer', priceCurrency: 'IRR', price: item.retailPrice, availability, url: `${siteUrl}${productPath(item.slug)}` },
+    brand: { '@type': 'Brand', name: shop.brand.fullName },
+    offers: {
+      '@type': 'Offer', priceCurrency: 'IRR', price: item.retailPrice, availability, url: `${siteUrl}${productPath(item.slug)}`,
+      ...(shipping.length ? { shippingDetails: shipping } : {}),
+      ...(returns ? { hasMerchantReturnPolicy: returns } : {}),
+    },
   };
 }
 
@@ -179,7 +192,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
       <JsonLdScripts
         siteUrl={siteUrl}
         blocks={[
-          productJsonLd(item, siteUrl, (root?.shop ?? DEFAULT_SHOP).brand.fullName),
+          productJsonLd(loaderData, siteUrl, root?.shop ?? DEFAULT_SHOP),
           breadcrumbLd([
             { name: 'خانه', path: '/' },
             item.category ? { name: item.category, path: categoryPath(item.category) } : { name: 'محصولات', path: '/products' },

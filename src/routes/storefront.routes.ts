@@ -140,7 +140,7 @@ const shopInfoSchema = z.object({
     brandName: text(200), brandFullName: text(200), brandTagline: text(400), footerNote: text(600), address: text(900), postalCode: text(40),
     phone: text(60), mobile: text(60), email: text(400), hours: text(400), instagram: text(600), telegram: text(600), youtube: text(600),
     aparat: text(600), linkedin: text(600), copyright: text(600), shippingTitle: text(200), shippingText: text(2000), alternateSiteLabel: text(200),
-    enamadLinkUrl: text(600), enamadImageUrl: text(600), whatsappFloat: z.boolean(), version,
+    enamadLinkUrl: text(600), enamadImageUrl: text(600), whatsappFloat: z.boolean(), returnDays: text(20), returnFees: text(20), version,
   }).strict(),
 });
 const redirectBody = z.object({

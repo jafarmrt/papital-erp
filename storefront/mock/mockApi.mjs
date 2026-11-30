@@ -48,6 +48,9 @@ const seo = process.env.MOCK_SEO ? JSON.parse(process.env.MOCK_SEO) : await read
 // MOCK_CAMPAIGNS=0 for none)
 const campaignList = process.env.MOCK_CAMPAIGNS === '0' ? [] : await readFile(path.join(dir, 'campaigns.json'), 'utf8').then(JSON.parse).catch(() => []);
 const campaignSummary = ({ slug, title, summary, hero, homeBanner, endsOn }) => ({ slug, title, summary, hero, homeBanner, endsOn });
+// v12 phase 10 (launch pack): pages whose days are over while they are still on (MOCK_ENDED_CAMPAIGNS as JSON, a list of
+// `{ slug, title, products }` with catalog slugs); none by default, as an ERP not yet updated (it answers 404)
+const endedCampaignList = process.env.MOCK_ENDED_CAMPAIGNS ? JSON.parse(process.env.MOCK_ENDED_CAMPAIGNS) : [];
 // v12 phase 10a: «اطلاعات فروشگاه»; every field empty (the site keeps its own words) unless MOCK_SHOP_INFO gives the answer
 // as JSON (MOCK_SHOP_INFO=fail answers 500 and MOCK_SHOP_INFO=missing 404, as an ERP not yet updated does)
 const shopInfoMode = process.env.MOCK_SHOP_INFO ?? '';
@@ -96,6 +99,8 @@ const shopInfo = shopInfoMode && shopInfoMode !== 'fail' && shopInfoMode !== 'mi
   contact: { address: '', postalCode: '', phone: '', mobile: '', email: '', hours: '' },
   social: { instagram: '', telegram: '', youtube: '', aparat: '', linkedin: '' },
   copyright: '', shipping: { title: '', lines: [] }, alternateSiteLabel: '', enamad: { linkUrl: '', imageUrl: '' }, whatsappFloat: '',
+  // v12 phase 10 (launch pack): «بازگشت کالا» not said
+  returns: { days: null, fees: '' },
 };
 // v12 phase 9c: the menus of «فهرست‌های سایت»; every place off (null) unless MOCK_MENUS names them as JSON
 // (MOCK_MENUS=fail answers 500, to test the site's fallback)
@@ -551,6 +556,15 @@ createServer(async (req, res) => {
     });
   }
   if (route === '/campaigns') return send(res, 200, { data: campaignList.map(campaignSummary) });
+  const endedSlug = /^\/campaigns\/([^/]+)\/ended$/.exec(route);
+  if (endedSlug) {
+    let wanted = '';
+    try { wanted = decodeURIComponent(endedSlug[1]); } catch { return send(res, 400, { error: 'درخواست نادرست' }); }
+    const page = endedCampaignList.find(c => c.slug === wanted);
+    if (!page) return send(res, 404, { error: 'این صفحه پیدا نشد.', code: 'STOREFRONT_CAMPAIGN_NOT_FOUND' });
+    const items = page.products.map(slug => products.find(p => p.slug === slug)).filter(Boolean).map(card);
+    return send(res, 200, { data: { slug: page.slug, title: page.title, products: items } });
+  }
   const campaignSlug = /^\/campaigns\/([^/]+)$/.exec(route);
   if (campaignSlug) {
     let wanted = '';

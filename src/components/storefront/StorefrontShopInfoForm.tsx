@@ -4,7 +4,8 @@ import toast from 'react-hot-toast';
 import { useSaveStorefrontShopInfoMutation, useStorefrontShopInfoQuery } from '../../hooks/queries/useStorefrontShopInfoQueries';
 import type { StorefrontShopInfoInput, StorefrontShopInfoView } from '../../lib/storefront/storefrontShopInfoContracts';
 import {
-  SHOP_INFO_DEFAULTS, SHOP_SOCIALS, SHOP_SOCIAL_TITLES, defaultCopyright, shopInfoError, type ShopInfoField,
+  SHOP_INFO_DEFAULTS, SHOP_RETURN_DAYS_MAX, SHOP_RETURN_FEES, SHOP_RETURN_FEES_TITLES, SHOP_SOCIALS, SHOP_SOCIAL_TITLES, defaultCopyright, shopInfoError,
+  shopReturnDays, type ShopInfoField,
 } from '../../lib/storefront/storefrontShopInfoRules';
 import { errorMessageOf } from '../../utils';
 
@@ -139,6 +140,26 @@ function StorefrontShopInfoForm({ view, canManage }: { view: StorefrontShopInfoV
             با همان «شماره واتس‌اپ فروشگاه» بخش «پرداخت، قیمت و موجودی» کار می‌کند و در سبد خرید، ثبت سفارش و صفحهٔ سفارش نشان داده نمی‌شود.
             {!view.whatsappNumberSet && ' هنوز شماره‌ای نوشته نشده است؛ تا شماره نباشد، دکمه هم نیست.'}
           </p>
+        </section>
+
+        <section aria-label="بازگشت کالا" className={card}>
+          <h3 className={heading}>بازگشت کالا</h3>
+          <p className={hint}>
+            گوگل شرایط بازگشت را کنار هر محصول در نتیجهٔ جست‌وجو نشان می‌دهد. تا خالی است، چیزی گفته نمی‌شود. «۰» یعنی کالای فروخته‌شده پس گرفته نمی‌شود؛ عدد دیگر یعنی خریدار تا چند روز پس از رسیدن کالا می‌تواند آن را با پست برگرداند. متن کامل شرایط در صفحهٔ «قوانین خرید» نوشته می‌شود و باید با همین عدد بخواند.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2">
+            {input('returnDays', 'مهلت بازگشت (روز)', { ltr: true, inputMode: 'numeric', note: `از ۰ تا ${SHOP_RETURN_DAYS_MAX.toLocaleString('fa-IR')} روز.` })}
+            <fieldset disabled={['', '0', null].includes(shopReturnDays(form.returnDays))}>
+              <legend className={label}>هزینهٔ ارسال بازگشت</legend>
+              {SHOP_RETURN_FEES.map(fees => (
+                <label key={fees} className="flex items-center gap-2 py-1 text-sm text-slate-700">
+                  <input type="radio" name={`${id}-returnFees`} checked={form.returnFees === fees} onChange={() => set('returnFees', fees)}
+                    aria-invalid={problem?.field === 'returnFees' ? true : undefined} />
+                  {SHOP_RETURN_FEES_TITLES[fees]}
+                </label>
+              ))}
+            </fieldset>
+          </div>
         </section>
       </fieldset>
       {problem && <p role="alert" className="text-xs text-rose-700">{problem.message}</p>}

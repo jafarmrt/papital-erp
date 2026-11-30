@@ -18,6 +18,7 @@ beforeAll(async () => {
         verification: { google: 'google-code_1', bing: '' }, analytics: { provider: 'ga4', id: 'G-TEST123', url: '' },
         alternateSiteUrl: 'https://papital.gallery',
       }),
+      MOCK_ENDED_CAMPAIGNS: JSON.stringify([{ slug: 'nowruz-1404', title: 'نوروز با پاپیتال', products: ['tile-necklace-sample', 'gone-sample'] }]),
     },
     stdio: 'pipe',
   });
@@ -71,6 +72,24 @@ describe('storefront pages', () => {
     expect(filtered.html).not.toContain('ست هدیهٔ نمونه</a>');
     const cheapest = await page('/products?sort=price_asc');
     expect(cheapest.html.indexOf('گوشوارهٔ کاشی نمونه')).toBeLessThan(cheapest.html.indexOf('ست هدیهٔ نمونه</a>'));
+  });
+
+  it('points every order of a list to the list itself, keeps its category and a later page, and keeps a search out of search engines (v12 phase 10)', async () => {
+    // red before: the canonical was the address as asked, so each order was a page of its own
+    for (const asked of ['/products?sort=price_asc', '/products?page=1&sort=newest', '/products?x=1']) {
+      const { html } = await page(asked);
+      expect(html).toContain('<link rel="canonical" href="https://shop.example/products"/>');
+      expect(html).not.toContain('name="robots"');
+    }
+    const category = new URLSearchParams({ category: 'گوشواره' }).toString();
+    expect((await page(`/products?sort=price_desc&${category}&page=1`)).html).toContain(`<link rel="canonical" href="https://shop.example/products?${category}"/>`);
+    // a later page holds other products, so it is no copy of the first
+    expect((await page(`/products?page=2&sort=newest&${category}`)).html).toContain(`<link rel="canonical" href="https://shop.example/products?${category}&amp;page=2"/>`);
+    // a page past the last is empty, so it stays out too
+    expect((await page('/products?page=999')).html).toContain('<meta name="robots" content="noindex"/>');
+    const search = await page('/products?sort=newest&q=%DA%AF%D8%B1%D8%AF%D9%86%D8%A8%D9%86%D8%AF');
+    expect(search.html).toContain('<meta name="robots" content="noindex"/>');
+    expect(search.html).toContain(`<link rel="canonical" href="https://shop.example/products?${new URLSearchParams({ q: 'گردنبند' }).toString()}"/>`);
   });
 
   it('renders a product with its price, stock, details and structured data', async () => {
@@ -404,6 +423,21 @@ describe('«صفحه‌های ویژه», the campaign pages (phase 8.5b)', () =
     expect((await page('/campaigns/nowruz')).status).toBe(404);
     expect((await page('/campaigns/Yalda')).status).toBe(404);
     expect((await page(`/campaigns/${'a'.repeat(61)}`)).status).toBe(404);
+  });
+
+  it('says «این جشنواره تمام شد» on the address of a page whose days are over, with its products, as 410 out of search (v12 phase 10)', async () => {
+    const { status, html } = await page('/campaigns/nowruz-1404');
+    expect(status).toBe(410);
+    expect(html).toContain('این جشنواره تمام شد</h1>');
+    expect(html).toContain('«نوروز با پاپیتال» به پایان رسیده است.');
+    expect(html).toContain('<meta name="robots" content="noindex"/>');
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).toContain('گردنبند کاشی نمونه');
+    expect(html).not.toContain('ست هدیهٔ نمونه</a>');
+    expect(html).toMatch(/<a[^>]*href="\/products"[^>]*>همهٔ محصولات<\/a>/);
+    // it is no page of the site: not in the sitemap, and no other address gets its words
+    expect((await page('/sitemap.xml')).html).not.toContain('nowruz-1404');
+    expect((await page('/campaigns/nowruz')).status).toBe(404);
   });
 
   it('takes the top of the home page while it asks for it, and is in the sitemap', async () => {

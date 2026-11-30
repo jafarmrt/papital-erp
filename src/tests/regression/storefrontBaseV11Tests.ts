@@ -159,7 +159,11 @@ export async function runStorefrontBaseV11Tests(shouldRun: (id: string, ...extra
     await orm.update(items).set({ transferCode: `x${tag}` }).where(inArray(items.id, [priced.id, unpriced.id]));
     await orm.insert(itemPrices).values({ itemId: twin.id, title: retailList, price: money('15000000'), currency: 'IRR' });
     await erp.put(`/api/storefront/products/${twin.id}`, { published: true, slug: `twin-${tag}`, seoTitle: '', seoDescription: '', sortOrder: 0, version: 0 });
+    // v12 phase 10 (launch pack): the weight rounds up, as the checkout's cart weight does, so a weight row read from the
+    // product page is the one the checkout picks
+    await orm.update(items).set({ weight: 500.4 }).where(eq(items.id, priced.id));
     const detail = await site(`/api/storefront/v1/products/${slug}`);
+    if (detail.body.data?.weightGrams !== 501) wrong.push(`a weight of 500.4 g on the product page: ${detail.body.data?.weightGrams}, not 501`);
     const twins = (detail.body.data?.sameDesign ?? []) as Body[];
     if (twins.length !== 1 || twins[0].slug !== `twin-${tag}` || JSON.stringify(detail.body).toLowerCase().includes(`x${tag}`.toLowerCase())) {
       wrong.push(`same design: ${JSON.stringify(twins.map(t => t.slug))}`);
