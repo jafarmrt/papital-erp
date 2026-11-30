@@ -106,7 +106,7 @@ export default function Products({ loaderData }: Route.ComponentProps) {
             name="sort"
             defaultValue={sort}
             onChange={e => submit(e.currentTarget.form)}
-            className="h-10 max-w-32 rounded-control border border-border bg-card px-2 text-sm sm:max-w-none sm:px-3"
+            className="h-10 max-w-32 rounded-control border border-muted-foreground bg-card px-2 text-sm sm:max-w-none sm:px-3"
           >
             {CATALOG_SORTS.map(s => <option key={s} value={s}>{SORT_TITLES[s]}</option>)}
           </select>

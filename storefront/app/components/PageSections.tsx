@@ -22,13 +22,14 @@ export interface ShippingView {
 }
 
 /**
- * The four grounds of a section, in the site's own palette («لاجورد»: white, the light sky tint, cobalt and navy). The
- * ERP keeps the names it was first given (`cream`, `brand`); `ui` titles there say what the site draws.
+ * The four grounds of a section. The ERP keeps the names it was first given (`cream`, `brand`); `ui` titles there say what
+ * the site draws. Brand redesign: the brand book allows its mid blue only for links and stress (at most a tenth of a
+ * surface), never as a whole ground, so the `brand` ground is drawn in navy like `dark` until the ERP's choice is renamed.
  */
 const GROUNDS: Readonly<Record<SectionBackground, string>> = {
   white: 'bg-background text-foreground',
   cream: 'bg-brand-soft text-foreground',
-  brand: 'bg-brand text-brand-foreground',
+  brand: 'bg-primary text-primary-foreground',
   dark: 'bg-primary text-primary-foreground',
 };
 const isDeep = (background: SectionBackground) => background === 'brand' || background === 'dark';

@@ -179,13 +179,14 @@ sudo bash deploy/storefront/storefront.sh update
 ۲. آن‌ها را به سرور بفرستید (مثلاً با `scp` به پوشهٔ خانهٔ خودتان) و بگذارید سر جایشان:
 ```bash
 sudo install -d -m 755 /opt/papital-storefront/brand-fonts
-sudo install -m 644 DoranClassicDotsFaNum-*.woff2 /opt/papital-storefront/brand-fonts/
+for f in DoranClassicDotsFaNum-*.woff2; do sudo install -m 644 "$f" "/opt/papital-storefront/brand-fonts/.$f" && sudo mv "/opt/papital-storefront/brand-fonts/.$f" "/opt/papital-storefront/brand-fonts/$f"; done
 ```
+(هر فایل اول با نامی دیگر کپی و بعد جابه‌جا می‌شود، تا صفحه‌ای که همان لحظه ساخته می‌شود فایل نیمه‌کاره را نخواند.) هر سه فایل را با هم بگذارید: سایت هر فایلی را که باشد به کار می‌برد، و با یکی دو فایل، عنوانی که وزن خودش را ندارد با نزدیک‌ترین وزن دوران نوشته می‌شود.
 ۳. بی راه‌اندازی دوباره کار می‌کند. آزمون: `curl -sI http://127.0.0.1:3100/brand-fonts/DoranClassicDotsFaNum-Bold.woff2` باید `200` و `font/woff2` بدهد.
 
 - این پوشه بیرون از نسخه‌های سایت است و `storefront.sh update` و `rollback` به آن دست نمی‌زنند. برای پوشهٔ دیگر، `STOREFRONT_BRAND_FONT_DIR` را در `storefront.env` بنویسید و سایت را یک بار راه‌اندازی دوباره کنید. پوشه باید زیر `/opt` یا `/srv` باشد، نه زیر `/home` یا `/root`، چون سرویس سایت آن‌ها را نمی‌بیند؛ فایل‌ها هم باید برای همه خواندنی باشند (همان `644` بالا).
 - اگر فایلی هست ولی سایت نمی‌تواند بخواندش، یک خط «brand font … is not readable» در `journalctl -u papital-storefront` می‌آید و عنوان‌ها با Vazirmatn می‌مانند.
-- وقتی نسخهٔ نهایی فونت رسید، همین سه فایل را با همان نام‌ها جایگزین کنید. مرورگرها تا یک روز نسخهٔ قبلی را نگه می‌دارند.
+- وقتی نسخهٔ نهایی فونت رسید، همین سه فایل را با همان نام‌ها و همان روش بالا جایگزین کنید. از صفحهٔ بعدی که بازدیدکننده باز کند، فایل تازه به کار می‌رود.
 - این فایل‌ها را در پشتیبان یا جای عمومی دیگری نگذارید؛ نسخهٔ اصلی در Drive فروشگاه می‌ماند.
 
 ## ۱۰. سایت روی سرور ایران

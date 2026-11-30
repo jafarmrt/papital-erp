@@ -7,6 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { lastModOf, pageDescription, sitePage, sitePageList } from '../app/lib/pages';
+import { contrast } from './contrast';
 
 const PORT = 3930;
 const KEY = 'test-key-not-a-secret';
@@ -158,7 +159,9 @@ describe('a page the shop made, at /pages/<its address>', () => {
     // the row with no product on the site, the button with a bad address and the unknown kind are not drawn
     expect(kinds).toEqual(['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'shippingMethods']);
     expect(sectionOf(main, 'hero')).toContain('data-tone="deep"');
-    expect(sectionOf(main, 'hero')).toContain('bg-brand ');
+    // brand redesign: the ERP's «آبی» ground is navy, since the brand book never lets its mid blue fill a whole ground
+    expect(sectionOf(main, 'hero')).toContain('bg-primary ');
+    expect(sectionOf(main, 'hero')).not.toMatch(/class="bg-brand /);
     expect(sectionOf(main, 'textImage')).toContain('bg-brand-soft');
     expect(sectionOf(main, 'people')).toContain('bg-primary');
     // the hero: the image is the page's first, so it loads at once; the button stays in the app
@@ -282,8 +285,10 @@ describe('a text on a deep ground', () => {
     expect(sectionOf(main, 'products')).toMatch(/data-tone="deep".*<div data-tone="light" class="rounded-surface bg-background/s);
     // the classes are only names; the rules behind them are in the site's stylesheet (10c review: without these the suite stayed green)
     const css = await readFile(path.join(import.meta.dirname, '../app/app.css'), 'utf8');
-    const light = /@utility text-accent-light \{\s*color: oklch\(([\d.]+) /.exec(css);
-    expect(Number(light?.[1])).toBeGreaterThanOrEqual(0.85);
+    // brand redesign: the light blue is the brand book's secondary text on navy, read at 4.5:1 at least on the navy ground
+    expect(css).toMatch(/@utility text-accent-light \{\s*color: var\(--papital-ink-on-navy\);/);
+    const hex = (name: string) => new RegExp(`--papital-${name}: (#[0-9a-f]{6});`).exec(css)?.[1] ?? '';
+    expect(contrast(hex('ink-on-navy'), hex('navy'))).toBeGreaterThanOrEqual(4.5);
     expect(css).toMatch(/\[data-tone="deep"\] :focus-visible \{ outline-color: var\(--background\); \}\s*\[data-tone="light"\] :focus-visible \{ outline-color: var\(--ring\); \}/);
     // the shipping list is a white card: its words are the card's dark text
     expect(sectionOf(main, 'shippingMethods')).toMatch(/<ul class="[^"]*bg-card text-foreground"/);

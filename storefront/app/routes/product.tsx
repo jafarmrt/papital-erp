@@ -178,7 +178,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                       <input type="hidden" name="slug" value={item.slug} />
                       <input type="hidden" name="intent" value="add" />
                       <label className="sr-only" htmlFor="add-quantity">تعداد</label>
-                      <select id="add-quantity" name="quantity" defaultValue="1" disabled={out || !add.choices.length} className="min-h-13 w-20 rounded-control border border-border bg-card px-3 text-lg disabled:opacity-50">
+                      <select id="add-quantity" name="quantity" defaultValue="1" disabled={out || !add.choices.length} className="min-h-13 w-20 rounded-control border border-muted-foreground bg-card px-3 text-lg disabled:opacity-50">
                         {(out || !add.choices.length ? [1] : add.choices).map(n => <option key={n} value={n}>{faNumber(n)}</option>)}
                       </select>
                       <button type="submit" disabled={out || !add.choices.length} className="flex min-h-13 flex-1 items-center justify-center gap-2 rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground">
@@ -198,7 +198,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                   href={out ? undefined : whatsappLink(root.whatsapp, orderText)}
                   rel="noopener"
                   aria-disabled={out || undefined}
-                  className={`flex min-h-13 w-full items-center justify-center gap-2 rounded-control px-6 text-lg font-bold transition-colors duration-(--motion) ${out ? 'pointer-events-none bg-muted text-muted-foreground' : root.ordering ? 'border border-border bg-card text-foreground hover:border-brand' : 'bg-brand text-brand-foreground hover:bg-brand/90'}`}
+                  className={`flex min-h-13 w-full items-center justify-center gap-2 rounded-control px-6 text-lg font-bold transition-colors duration-(--motion) ${out ? 'pointer-events-none bg-muted text-muted-foreground' : root.ordering ? 'border border-border bg-card text-foreground hover:border-brand' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`}
                 >
                   <MessageCircle className="size-5" strokeWidth={2} aria-hidden />
                   {out ? 'فعلاً ناموجود' : 'سفارش در واتس‌اپ'}

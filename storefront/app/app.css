@@ -10,23 +10,19 @@
 @font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-ExtraBold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
 /*
  * Brand redesign (docs/roadmap/V12_BRAND_REDESIGN_START_PLAN.md): Doran, the brand book's Persian display face, for large
- * titles only. Its files are on the server, never in this public repository (lib/brandFonts.server.ts); when one is
- * missing the title falls back to Vazirmatn. Nothing uses it yet: a browser fetches a face only for text set in it.
+ * titles only. Its files are on the server, never in this public repository, and its `@font-face` rules are written into
+ * the page's head only for the files that are there (lib/brandFonts.server.ts, root.tsx); without any the titles are in
+ * Vazirmatn and the browser asks for nothing.
  */
-@font-face { font-family: 'Doran'; src: url('/brand-fonts/DoranClassicDotsFaNum-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Doran'; src: url('/brand-fonts/DoranClassicDotsFaNum-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'Doran'; src: url('/brand-fonts/DoranClassicDotsFaNum-ExtraBold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
 
 :root {
   /*
-   * palette «لاجورد» (owner, 2026-11-03): white like the product photos, navy ink, the cobalt of tilework and its light
-   * sky tint; no orange, peach, cream, gold or blush anywhere in the theme
+   * the brand book's palette (brand redesign piece C): navy ink and buttons, the mist for light surfaces, the mid blue only
+   * for links and emphasis (at most a tenth of a surface, never behind the logo), on the near-white page; product photos
+   * keep white frames (--card). Green and red are the site's own working colours, checked for 4.5:1 on the page and mist.
    */
   color-scheme: light;
-  /*
-   * brand book v2 (Azar 1405) colours, named for the redesign; the theme below still uses the «لاجورد» palette until the
-   * redesign maps it onto these. Bronze is foil only and never appears on screen, so it has no name here.
-   */
+  /* brand book v2 (Azar 1405) colours. Bronze is foil only and never appears on screen, so it has no name here. */
   --papital-navy: #162644;
   --papital-mist: #e9f1fe;
   --papital-mid-blue: #3c5582;
@@ -34,32 +30,33 @@
   --papital-ink-soft: #4a5a78;
   --papital-line: #c9d8f5;
   --papital-ink-on-navy: #a9bde0;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.24 0.04 262);
-  --card: oklch(1 0 0);
-  --muted: oklch(0.968 0.006 255);
-  --muted-foreground: oklch(0.46 0.03 260);
-  --primary: oklch(0.27 0.06 262);
-  --primary-foreground: oklch(0.99 0 0);
-  --brand: oklch(0.46 0.15 262);
-  --brand-soft: oklch(0.955 0.02 262);
-  --brand-foreground: oklch(0.99 0 0);
-  --chrome: oklch(1 0 0);
-  --chrome-foreground: oklch(0.24 0.04 262);
-  --tile: oklch(0.74 0.09 245);
-  --success: oklch(0.5 0.12 160);
-  --destructive: oklch(0.53 0.2 20);
-  --border: oklch(0.24 0.04 262 / 12%);
-  --ring: oklch(0.46 0.15 262);
-  --radius-control: 0.5rem;
-  --radius-surface: 0.75rem;
+  --background: var(--papital-page);
+  --foreground: var(--papital-navy);
+  --card: #ffffff;
+  --muted: var(--papital-mist);
+  --muted-foreground: var(--papital-ink-soft);
+  --primary: var(--papital-navy);
+  --primary-foreground: var(--papital-mist);
+  --brand: var(--papital-mid-blue);
+  --brand-soft: var(--papital-mist);
+  --brand-foreground: var(--papital-page);
+  --chrome: var(--papital-page);
+  --chrome-foreground: var(--papital-navy);
+  --tile: var(--papital-ink-on-navy);
+  --success: #00774b;
+  --destructive: #c51a38;
+  --border: var(--papital-line);
+  --ring: var(--papital-mid-blue);
+  /* the brand book's shapes: squares and rectangles with barely rounded corners, no arches */
+  --radius-control: 0.25rem;
+  --radius-surface: 0.375rem;
   --motion: 180ms;
   --motion-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 @theme inline {
   --font-sans: 'Vazirmatn', system-ui, sans-serif;
-  /* brand redesign: large Persian titles (the `font-heading` class); not used until the redesign turns it on */
+  /* the brand book's Persian display face for large titles (h1, h2 and the `font-heading` class), never under 20px */
   --font-heading: 'Doran', 'Vazirmatn', system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -87,6 +84,9 @@
   html { font-family: var(--font-sans); background: var(--background); color: var(--foreground); -webkit-text-size-adjust: 100%; }
   body { font-size: 1rem; line-height: 1.8; letter-spacing: 0; min-height: 100dvh; display: flex; flex-direction: column; }
   h1, h2, h3 { line-height: 1.3; text-wrap: balance; }
+  /* Doran for the large titles; a title set smaller than 20px stays in Vazirmatn (brand book, type section) */
+  h1, h2 { font-family: var(--font-heading); }
+  h2:where(.text-base, .text-lg, .text-sm) { font-family: var(--font-sans); }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   /* v12 phase 10c: on a section's deep ground the cobalt ring is the ground's own colour, so the ring is white there;
      a white card inside such a section (the product row) says it is light again */
@@ -107,20 +107,29 @@
   &::-webkit-scrollbar { display: none; }
 }
 
-/* v12 phase 10c: the tile's sky blue, deep enough to read as a word on white (the «آبی کاشی» of a page's text) */
+/* v12 phase 10c, brand redesign: a stressed word on a light ground is the brand book's mid blue (7.46:1 on white) */
 @utility text-accent-ink {
-  color: oklch(0.5 0.12 245);
+  color: var(--papital-mid-blue);
 }
 
-/* the same blue for a word on the two deep grounds (cobalt and navy), light enough to be read there */
+/* and on a navy ground the brand book's secondary text on navy (7.92:1) */
 @utility text-accent-light {
-  color: oklch(0.9 0.05 245);
+  color: var(--papital-ink-on-navy);
 }
 
-/* the thin tile border under section titles: two colors of a tile edge, drawn with gradients, not an image */
+/*
+ * the rule under a title (brand redesign): the brand book's single diamond, for dividers, at the start of a hairline. The
+ * three-diamond cluster is never drawn in a row, so a rule has one diamond only. Drawn with masks, so its colour is the
+ * mid blue on a light ground and the secondary blue on navy.
+ */
 @utility tile-rule {
-  height: 6px;
-  background:
-    linear-gradient(90deg, var(--brand) 0 24%, transparent 24% 28%, var(--tile) 28% 36%, transparent 36% 40%, var(--brand) 40% 100%);
-  border-radius: 999px;
+  height: 8px;
+  background-color: var(--brand);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M4 0 8 4 4 8 0 4Z'/%3E%3C/svg%3E"), linear-gradient(#000, #000);
+  mask-size: 8px 8px, calc(100% - 12px) 1px;
+  /* the site is right to left only, so the diamond sits at the physical right, where a title starts */
+  mask-position: right center, left center;
+  mask-repeat: no-repeat;
+  [data-tone="deep"] & { background-color: var(--tile); }
+  [data-tone="light"] & { background-color: var(--brand); }
 }

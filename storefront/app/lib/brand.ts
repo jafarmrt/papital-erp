@@ -14,3 +14,6 @@ export const categoryPath = (name: string) => `/products?category=${encodeURICom
 export const mediaPath = (sha256: string, thumb = false) => `/media/${sha256}${thumb ? '-thumb' : ''}.webp`;
 /** v11 phase 8.5b: a «صفحهٔ ویژه» (a campaign page); its slug is lowercase Latin, so it needs no encoding */
 export const campaignPath = (slug: string) => `/campaigns/${slug}`;
+
+/** The colours of the installed app and the browser bar: the site's page and header ground (app.css --papital-page, the brand book's page colour), as the theme-color of every page */
+export const PWA_THEME = { background: '#f8fbff', theme: '#f8fbff' } as const;

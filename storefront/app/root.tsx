@@ -4,12 +4,14 @@ import type { Route } from './+types/root';
 import './app.css';
 import { brand, facets, menus, notices, publicSettings, shopInfo } from './lib/api.server';
 import { imageVersion } from './lib/brandImage.server';
+import { brandFontFaces } from './lib/brandFonts.server';
 import { siteEnv } from './lib/site.server';
 import { SiteHeader } from './components/SiteHeader';
 import { SiteFooter } from './components/SiteFooter';
 import { BottomNav, BottomNavSpace } from './components/BottomNav';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { DEFAULT_SHOP } from './lib/shopInfo';
+import { PWA_THEME } from './lib/brand';
 import { AnalyticsScripts, MatomoPageViews } from './components/Analytics';
 import { siteSeo } from './lib/seo.server';
 import { cookieOf, sessionOf } from './lib/account.server';
@@ -29,8 +31,8 @@ export const links: LinksFunction = () => [
 ];
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const [f, settings, images, seo, menu, shop, notFoundText, notice] = await Promise.all([
-    facets(), publicSettings(), brand(), siteSeo(), menus(), shopInfo(), fixedText('fixed-not-found'), notices(),
+  const [f, settings, images, seo, menu, shop, notFoundText, notice, fontFaces] = await Promise.all([
+    facets(), publicSettings(), brand(), siteSeo(), menus(), shopInfo(), fixedText('fixed-not-found'), notices(), brandFontFaces(),
   ]);
   // v12 phase 10g, part 2: a bar this browser closed is not drawn; a new or changed bar has another stamp
   const closedBar = closedBarStamp(cookieOf(request, BAR_CLOSED_COOKIE));
@@ -67,6 +69,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     /** v12 phase 10g, part 2: the bar and the pop-up of «اعلان‌های سایت» (each null when there is none) */
     noticeBar: notice.bar && notice.bar.stamp !== closedBar ? notice.bar : null,
     noticePopup: notice.popup,
+    /** brand redesign: the `@font-face` rules of the Doran files on the server ('' = none, the titles stay in Vazirmatn) */
+    fontFaces,
   };
 }
 
@@ -103,12 +107,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#ffffff" />
+        <meta name="theme-color" content={PWA_THEME.theme} />
         {data && !data.indexable ? <meta name="robots" content="noindex, nofollow" /> : null}
         {data?.seo.verification.google ? <meta name="google-site-verification" content={data.seo.verification.google} /> : null}
         {data?.seo.verification.bing ? <meta name="msvalidate.01" content={data.seo.verification.bing} /> : null}
         <Meta />
         <Links />
+        {data?.fontFaces ? <style dangerouslySetInnerHTML={{ __html: data.fontFaces }} /> : null}
         {data?.faviconUrl ? (
           <>
             <link rel="icon" href={data.faviconUrl} />
@@ -130,7 +135,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {data?.seo.analytics?.provider === 'matomo' && !inPreview ? <MatomoPageViews /> : null}
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-card focus:px-4 focus:py-2">پرش به محتوا</a>
         {data?.previewNotice ? (
-          <p className="bg-brand px-4 py-2 text-center text-sm text-brand-foreground">{data.previewNotice}</p>
+          <p className="bg-primary px-4 py-2 text-center text-sm text-primary-foreground">{data.previewNotice}</p>
         ) : null}
         {data?.noticeBar ? <NoticeBar key={data.noticeBar.stamp} bar={data.noticeBar} /> : null}
         <SiteHeader brand={shop.brand} categories={data?.categories ?? []} logoUrl={data?.logoUrl ?? ''} ordering={data?.ordering ?? false} cartCount={data?.cartCount ?? 0} signedIn={data?.signedIn ?? false}

@@ -32,7 +32,7 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
           <span className="sr-only">جست‌وجو در محصولات</span>
           <input
             type="search" name="q" placeholder="نام محصول، رنگ یا کالکشن" enterKeyHint="search" autoFocus
-            className="h-14 w-full rounded-control border border-border bg-card pe-3 ps-12 text-base text-foreground placeholder:text-muted-foreground"
+            className="h-14 w-full rounded-control border border-muted-foreground bg-card pe-3 ps-12 text-base text-foreground placeholder:text-muted-foreground"
           />
           <Search className="pointer-events-none absolute start-4 size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
         </label>

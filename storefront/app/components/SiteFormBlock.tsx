@@ -27,7 +27,7 @@ export interface FormAnswer {
   renew?: boolean;
 }
 
-const inputClass = 'block min-h-12 w-full rounded-control border border-border bg-card px-4 text-lg text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring';
+const inputClass = 'block min-h-12 w-full rounded-control border border-muted-foreground bg-card px-4 text-lg text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring';
 const faNumber = (n: number) => n.toLocaleString('fa-IR', { useGrouping: false });
 
 function FieldInput({ field, id, value, invalid, described }: { field: SiteFormField; id: string; value: string | string[] | undefined; invalid: boolean; described: string | undefined }) {
