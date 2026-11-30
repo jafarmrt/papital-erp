@@ -10,6 +10,8 @@ import { money } from '../../lib/money.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { openSiteOrderTreasurySteps } from './storefrontOrderTreasurySteps.js';
 
 /**
  * v11 phase 8.2a (docs/roadmap/V11_STOREFRONT_8_2_START_PLAN.md §4–§5): orders and card-to-card payment of the new site,
@@ -42,6 +44,7 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
   let methodId: number | null = null;
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
+  const today = await businessTodayIsoDate();
   try {
     const { getTestApp, getAdminSession, loginTestUserWithSession } = await import('../fixtures/httpTestHelper.js');
     const { createTestItem, createTestRole, createTestUser } = await import('../fixtures/factories.js');
@@ -204,6 +207,9 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
       refusedWith('voiding it in the ERP', await erp.del(`/api/documents/${open.documentId}`));
       const [still] = await orm.select({ status: documents.status, isDeleted: documents.isDeleted }).from(documents).where(eq(documents.id, open.documentId));
       if (still?.status !== 'proforma' || still.isDeleted !== 0) wrong.push(`the proforma after the refused ERP paths: ${JSON.stringify(still)}`);
+
+      // 6c) v12 phase 10 (TD-1393): nor does the treasury put money on it
+      await openSiteOrderTreasurySteps({ erp, orderNumber: winner.number, documentId: open.documentId, bankId: bankId!, today, wrong });
     }
 
     // 7) a receipt with another amount cannot be confirmed; rejecting it reopens the order

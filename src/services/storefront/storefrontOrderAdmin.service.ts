@@ -186,6 +186,11 @@ export async function confirmPayment(req: Request, id: number, input: { receiptI
         undefined, 'STOREFRONT_ORDER_PARTNER_BUYER',
       );
     }
+    // v12 phase 7 and phase 10 (TD-1393): the order leaves the open statuses before the receipt is linked to its proforma
+    // and the proforma is finalized, so the guards for an open site order's proforma (the documents package's
+    // siteOrderLock.ts, the treasury's siteOrderSettlement.ts) let this, its own path, through; one transaction either way
+    const now = systemNowUtcIso();
+    const updated = await moveOrder(tx, order, actor.username, { status: 'paid', paidAt: now });
     const posted = await TreasuryTransactionService.createTreasuryTransaction({
       type: 'receipt', method: 'bank_transfer', amount: Number(payable), currency: 'IRR', bankAccountId: settings.treasuryAccountId,
       ...(colleagueBuyer
@@ -195,10 +200,6 @@ export async function confirmPayment(req: Request, id: number, input: { receiptI
       description: `دریافت کارت‌به‌کارت سفارش سایت ${order.orderNumber}`,
       userId: actor.userId, username: actor.username, audit: { req, userFullName: actor.userFullName },
     }, tx);
-    // v12 phase 7: the order leaves the open statuses before its proforma is finalized, so the documents package's guard
-    // for an open site order's proforma (siteOrderLock.ts) lets this, its own path, through; one transaction either way
-    const now = systemNowUtcIso();
-    const updated = await moveOrder(tx, order, actor.username, { status: 'paid', paidAt: now });
     const change = await DocumentService.finalizeDocument(order.documentId, actor.username, tx);
     if (change) {
       await logActivity({
