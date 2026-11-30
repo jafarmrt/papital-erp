@@ -1,5 +1,5 @@
 {
-  "include": ["app/**/*", "tests/**/*", "vitest.config.ts", "**/.server/**/*", "**/.client/**/*", ".react-router/types/**/*", "vite.config.ts", "react-router.config.ts"],
+  "include": ["app/**/*", "tests/**/*", "vitest.config.ts", "vitest.load.config.ts", "**/.server/**/*", "**/.client/**/*", ".react-router/types/**/*", "vite.config.ts", "react-router.config.ts"],
   "compilerOptions": {
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "types": ["node", "vite/client"],
