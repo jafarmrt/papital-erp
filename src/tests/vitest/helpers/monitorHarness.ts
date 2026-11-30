@@ -13,15 +13,17 @@ import { afterAll, beforeAll } from 'vitest';
 const ROOT = path.resolve(__dirname, '../../../..');
 const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-export interface FakeServer { url: string; ready: number; metrics: string; sent: string[]; sent2: string[]; close: () => Promise<void> }
+export interface FakeServer { url: string; ready: number; metrics: string; site: number; siteBody: string; sent: string[]; sent2: string[]; close: () => Promise<void> }
 
 export async function fakeServer(): Promise<FakeServer> {
-  const state = { ready: 200, metrics: '', sent: [] as string[], sent2: [] as string[] };
+  const state = { ready: 200, metrics: '', site: 200, siteBody: 'ok', sent: [] as string[], sent2: [] as string[] };
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', c => { body += String(c); });
     req.on('end', () => {
       if (req.url === '/health/ready') { res.writeHead(state.ready); res.end('{}'); return; }
+      // v12 phase 10: the shop site's probe (deploy/storefront, storefront/app/routes/healthz.ts)
+      if (req.url === '/healthz') { res.writeHead(state.site); res.end(state.siteBody); return; }
       if (req.url === '/metrics') {
         if (req.headers['x-metrics-token'] !== 'mt-1') { res.writeHead(401); res.end(); return; }
         res.writeHead(200); res.end(state.metrics); return;
@@ -80,6 +82,8 @@ export function monitorHarness() {
     fs.writeFileSync(path.join(dir, '.env'), `METRICS_TOKEN=mt-1\nALERT_BOT_TOKEN=BT-1\nALERT_CHAT_ID=42\n${envLines}`);
     fs.writeFileSync(path.join(h.backupDir, '.last_daily_ok'), `${Math.floor(Date.now() / 1000) - 3600} erp_daily_x\n`);
     h.srv.ready = 200;
+    h.srv.site = 200;
+    h.srv.siteBody = 'ok';
     h.srv.metrics = GOOD_METRICS;
     h.srv.sent.length = 0;
     h.srv.sent2.length = 0;
@@ -92,7 +96,8 @@ export function monitorHarness() {
     const child = spawn('bash', [path.join(ROOT, 'scripts/monitor.sh')], {
       env: {
         ...shellEnv, APP_DIR: h.dir, MONITOR_URL: h.srv.url, ALERT_BOT_API: h.srv.url, BACKUP_DIR: h.backupDir,
-        MONITOR_STATE_DIR: h.stateDir, MONITOR_DISK_PERCENT: '100', MONITOR_CRON_FILE: path.join(h.dir, 'cron.d', 'papital-erp'), ...extra,
+        MONITOR_STATE_DIR: h.stateDir, MONITOR_DISK_PERCENT: '100', MONITOR_CRON_FILE: path.join(h.dir, 'cron.d', 'papital-erp'),
+        MONITOR_SITE_UNIT: path.join(h.dir, 'systemd', 'papital-storefront.service'), ...extra,
       },
     });
     let out = '';

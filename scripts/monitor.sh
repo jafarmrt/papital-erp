@@ -18,6 +18,11 @@
 #            the «بررسی شبانهٔ پشتیبان» card (src/lib/system/nightlyVerify.ts); no report at all is a problem only when
 #            the cron file (MONITOR_CRON_FILE, default /etc/cron.d/papital-erp) runs nightly-verify.sh and the monitor
 #            has run for 36 hours
+#   site     v12 phase 10 (launch pack part 7; owner's decision 24 of V12_SITE_NEXT_START_PLAN.md): the shop site's own
+#            service (deploy/storefront, unit papital-storefront) answers GET /healthz with 200 and «ok». It is probed at
+#            MONITOR_SITE_URL; with that unset, at http://127.0.0.1:3100/healthz while the site's unit file
+#            (MONITOR_SITE_UNIT, default /etc/systemd/system/papital-storefront.service) exists, so a server without the
+#            site checks nothing; MONITOR_SITE_URL=off turns the check off
 # A check that starts failing sends one alert, a failing check is sent again every MONITOR_REPEAT_HOURS (default 6),
 # and a check that recovers sends one «resolved» line. All changes of one run go in one message. The alert texts are
 # Persian (scripts/ops/monitor-messages.fa.txt); what this script prints on the terminal is English.
@@ -83,6 +88,8 @@ SMTP_PASSWORD="$(setting ALERT_SMTP_PASSWORD)"
 EMAIL_TO="$(setting ALERT_EMAIL_TO)"
 NIGHTLY_REPORT="$(setting NIGHTLY_VERIFY_REPORT "$APP_DIR/logs/nightly-verify.json")"
 CRON_FILE_VALUE="$(setting MONITOR_CRON_FILE /etc/cron.d/papital-erp)"
+SITE_URL="$(setting MONITOR_SITE_URL)"
+SITE_UNIT="$(setting MONITOR_SITE_UNIT /etc/systemd/system/papital-storefront.service)"
 for n in "$DISK_LIMIT" "$MAX_AGE_HOURS" "$REPEAT_HOURS"; do
   whole_number "$n" || { log "ERROR: MONITOR_DISK_PERCENT, MONITOR_BACKUP_MAX_AGE_HOURS and MONITOR_REPEAT_HOURS must be whole numbers"; exit 1; }
 done
@@ -158,6 +165,28 @@ PENDING_IDS=()
 APP_CODE="$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$BASE_URL/health/ready" 2>/dev/null)"
 APP_CODE="${APP_CODE:-000}"
 if [ "$APP_CODE" = "200" ]; then record app ok app_ok; else record app fail app_down "HTTP $APP_CODE"; fi
+
+# --- shop site (v12 phase 10, launch pack part 7) ---
+# the site's settings file is root's only, so its port is not read here: a site on another port than 3100 (or another
+# STOREFRONT_HOST) names its address in MONITOR_SITE_URL. The body is read from curl's output, not a temp file, and only
+# http(s) is asked; redirects are not followed, so a public address is given with https.
+if [ -z "$SITE_URL" ] && [ -f "$SITE_UNIT" ]; then SITE_URL="http://127.0.0.1:3100/healthz"; fi
+if [ -n "$SITE_URL" ] && [ "${SITE_URL,,}" != "off" ]; then
+  SITE_OUT="$(curl -s -m 10 --proto =http,https --max-filesize 4096 -w '\n%{http_code}' "$SITE_URL" 2>/dev/null)"
+  SITE_RC=$?
+  SITE_CODE="${SITE_OUT##*$'\n'}"
+  SITE_BODY="${SITE_OUT%$'\n'*}"
+  SITE_BODY="${SITE_BODY%$'\n'}"
+  whole_number "$SITE_CODE" || SITE_CODE="000"
+  # with no answer at all, curl's exit code tells a stopped service (7) from a timeout (28) or a bad certificate (60)
+  if [ "$SITE_CODE" = "000" ]; then SITE_CODE="000, curl $SITE_RC"; fi
+  if [ "$SITE_CODE" = "200" ] && [ "$SITE_BODY" = "ok" ]; then record site ok site_ok; else record site fail site_down "HTTP $SITE_CODE"; fi
+elif [ -f "$STATE_DIR/check_site" ]; then
+  # the check was turned off (or the site removed) while it stood: its old record would otherwise come back weeks later
+  # as a «still» reminder or a stale «resolved»
+  rm -f "$STATE_DIR/check_site"
+  log "site check is off; its open record was cleared"
+fi
 
 # --- disk ---
 declare -A SEEN_FS=()
