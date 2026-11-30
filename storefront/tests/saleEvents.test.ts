@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { eventPage, ga4SaleEvent, purchaseEvent, sendSaleEvent, tellOnce, type SaleEvent } from '../app/components/SaleEvents';
 import { addSale, purchaseIdOf } from '../app/lib/saleEvents.server';
 
-const page = { page_location: 'https://shop.example/cart', page_title: 'سبد خرید' };
+const page = { page_location: 'https://shop.example/cart', page_title: 'سبد خرید', page_referrer: '' };
 
 const necklace = { id: 'SAMPLE-1', name: 'گردنبند کاشی نمونه', price: '14500000', quantity: 2 };
 
@@ -88,13 +88,23 @@ describe('the GA4 sale events', () => {
     expect(tellOnce(placed, 'order:1405-000124', true, gtag, broken, page)).toBe(true);
   });
 
-  it('tells an event from an order\'s page as «an order\'s page», since gtag adds the page\'s address and title, which hold the number', () => {
-    const at = (pathname: string, search = '') => ({ origin: 'https://shop.example', pathname, search });
-    expect(eventPage(at('/orders/1405-000123', '?placed=1'), 'سفارش ۱۴۰۵-۰۰۰۱۲۳ | گالری پاپیتال')).toEqual({ page_location: 'https://shop.example/orders', page_title: 'سفارش' });
-    expect(eventPage(at('/orders/track', '?number=1405-000123'), 'پیگیری سفارش')).toEqual({ page_location: 'https://shop.example/orders/track?number=1405-000123', page_title: 'پیگیری سفارش' });
-    expect(eventPage(at('/cart'), 'سبد خرید')).toEqual({ page_location: 'https://shop.example/cart', page_title: 'سبد خرید' });
-    // the part after # is never told, whatever the location holds
-    expect(eventPage({ ...at('/checkout'), hash: '#x' } as never, 'ثبت سفارش').page_location).toBe('https://shop.example/checkout');
+  it('tells an event from an order\'s page as «an order\'s page», since gtag adds the page\'s address, title and referrer, which hold the number', () => {
+    expect(eventPage('https://shop.example/orders/1405-000123?placed=1', 'سفارش ۱۴۰۵-۰۰۰۱۲۳ | گالری پاپیتال', ''))
+      .toEqual({ page_location: 'https://shop.example/orders', page_title: 'سفارش', page_referrer: '' });
+    // the routes match without regard to case
+    expect(eventPage('https://shop.example/Orders/1405-000123', 'سفارش ۱۴۰۵-۰۰۰۱۲۳', '').page_location).toBe('https://shop.example/orders');
+    // «پیگیری سفارش» keeps its title (no number in it) but not its query
+    expect(eventPage('https://shop.example/orders/track?number=1405-000123', 'پیگیری سفارش', ''))
+      .toEqual({ page_location: 'https://shop.example/orders/track', page_title: 'پیگیری سفارش', page_referrer: '' });
+    // a page reached from an order's page: the referrer says only «an order's page»
+    expect(eventPage('https://shop.example/checkout', 'ثبت سفارش', 'https://shop.example/orders/1405-000123?placed=1'))
+      .toEqual({ page_location: 'https://shop.example/checkout', page_title: 'ثبت سفارش', page_referrer: 'https://shop.example/orders' });
+    expect(eventPage('https://shop.example/cart?x=1', 'سبد خرید', 'https://other.example/a?b=1'))
+      .toEqual({ page_location: 'https://shop.example/cart?x=1', page_title: 'سبد خرید', page_referrer: 'https://other.example/a?b=1' });
+    // the part after # is never told (on «تعیین رمز» it is the link's one-time key)
+    expect(eventPage('https://shop.example/account/set-password#pw_SECRET', 'تعیین رمز', 'https://shop.example/account/set-password#pw_SECRET'))
+      .toEqual({ page_location: 'https://shop.example/account/set-password', page_title: 'تعیین رمز', page_referrer: 'https://shop.example/account/set-password' });
+    expect(eventPage('not an address', 'x', 'also not').page_location).toBe('');
   });
 });
 
@@ -119,5 +129,9 @@ describe('the server side of the sale events', () => {
     expect(id).not.toContain('000123');
     process.env.STOREFRONT_API_KEY = 'key-two-not-a-secret';
     expect(purchaseIdOf('1405-000123')).not.toBe(id);
+    // with no key anyone could make it, so there is none
+    process.env.STOREFRONT_API_KEY = '';
+    expect(purchaseIdOf('1405-000123')).toBe('');
+    delete process.env.STOREFRONT_API_KEY;
   });
 });

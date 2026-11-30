@@ -67,13 +67,40 @@ export function ga4SaleEvent(event: SaleEvent): [string, Record<string, unknown>
 }
 
 /**
- * The page an event is told from. gtag adds the page's address and title to every event, and an order's page has the
- * order's number in both (`/orders/<number>`, «سفارش <number>»), so an event says only «an order's page» there. The part
- * of an address after «#» is never told (on «تعیین رمز» it is the link's one-time key).
+ * An address as an event tells it: never the part after «#» (on «تعیین رمز» it is the link's one-time key), an order's
+ * page only as `/orders` and «پیگیری سفارش» without its query (both hold the order's number). Paths are matched without
+ * regard to case, as the routes are. '' for what is not an address.
  */
-export function eventPage(location: { origin: string; pathname: string; search: string }, title: string): { page_location: string; page_title: string } {
-  if (/^\/orders\/(?!track(?:\/|$))[^/]+/.test(location.pathname)) return { page_location: `${location.origin}/orders`, page_title: 'سفارش' };
-  return { page_location: `${location.origin}${location.pathname}${location.search}`, page_title: title };
+export function reportedPage(address: string): string {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return '';
+  }
+  if (TRACK_PAGE.test(url.pathname)) return `${url.origin}/orders/track`;
+  if (ORDER_PAGE.test(url.pathname)) return `${url.origin}/orders`;
+  return `${url.origin}${url.pathname}${url.search}`;
+}
+
+const TRACK_PAGE = /^\/orders\/track\/?$/i;
+const ORDER_PAGE = /^\/orders\/[^/]+/i;
+const isOrderPage = (address: string) => {
+  try {
+    const { pathname } = new URL(address);
+    return ORDER_PAGE.test(pathname) && !TRACK_PAGE.test(pathname);
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The page fields of an event. gtag adds the page's address, title and referrer to every event, and an order's page
+ * has the order's number in its address and title (`/orders/<number>`, «سفارش <number>»), so they are told as
+ * `reportedPage` gives them, and an order's page by the title «سفارش» alone.
+ */
+export function eventPage(address: string, title: string, referrer: string): { page_location: string; page_title: string; page_referrer: string } {
+  return { page_location: reportedPage(address), page_title: isOrderPage(address) ? 'سفارش' : title, page_referrer: referrer ? reportedPage(referrer) : '' };
 }
 
 /** Tells GA4 of the event from `page`; false when GA4's setup script did not run here (no `gtag`) */
@@ -142,7 +169,7 @@ export function useSaleEvent(event: SaleEvent | null, key: string, remember = fa
     latest.current = event;
   });
   useEffect(() => {
-    if (latest.current) tellOnce(latest.current, key, remember, window.gtag, browserStore(), eventPage(window.location, document.title));
+    if (latest.current) tellOnce(latest.current, key, remember, window.gtag, browserStore(), eventPage(window.location.href, document.title, document.referrer));
   }, [key, remember]);
 }
 

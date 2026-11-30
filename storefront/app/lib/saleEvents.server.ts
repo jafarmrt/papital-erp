@@ -51,8 +51,12 @@ export function addSale(add: CartAdd | null, rows: CartRowForSale[]): { key: str
 
 /**
  * The purchase's `transaction_id`: an HMAC of the order's number under this server's API key. The same order gives the
- * same id on every phone it is opened on (GA4 drops a repeated purchase by it), and nobody without the key can tell the
+ * same id on every phone it is opened on (so GA4 can drop a repeated purchase by it), and nobody without the key can tell the
  * number from it or the id of another number.
  */
-export const purchaseIdOf = (number: string): string =>
-  createHmac('sha256', siteEnv().apiKey).update(`ga4-purchase:${number}`).digest('hex').slice(0, 32);
+export function purchaseIdOf(number: string): string {
+  const { apiKey } = siteEnv();
+  // without a key anyone could make the id of every number, so no purchase is told (no page loads without one anyway)
+  if (!apiKey) return '';
+  return createHmac('sha256', apiKey).update(`ga4-purchase:${number}`).digest('hex').slice(0, 32);
+}
