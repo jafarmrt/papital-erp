@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useFormMakesLeadMutation } from '../../../hooks/queries/useStorefrontFormQueries';
 import { errorMessageOf } from '../../../utils';
+import { MESSAGE_RETENTION_MONTHS } from '../../../lib/storefront/storefrontMessageRules';
+import { formatPersianNumber } from '../../../utils/persianNumber';
 
 /**
  * v12 phase 10f: «پروندهٔ فروش هم بساز» of one form of the site: while it is on, every answer to the form also opens a
@@ -27,7 +29,7 @@ export function FormLeadSwitch({ formId, makesLead, version, disabled }: { formI
         پروندهٔ فروش هم بساز
       </label>
       <p className="text-xs leading-6 text-slate-500">
-        هر پاسخ به این فرم، جز پیامی که در «پیام‌های سایت» می‌آید، یک پروندهٔ فروش تازه با منبع «وبسایت» هم در ارتباط با مشتری می‌سازد. نخستین «متن کوتاه» نام و نخستین «شمارهٔ همراه» شمارهٔ آن پرونده می‌شود و همهٔ پاسخ‌ها در یادداشت پرونده نوشته می‌شود؛ پس هر همکاری که پرونده‌های فروش را می‌بیند آن‌ها را می‌خواند، و با برداشتن پیام از «پیام‌های سایت» از پرونده پاک نمی‌شود.
+        هر پاسخ به این فرم، جز پیامی که در «پیام‌های سایت» می‌آید، یک پروندهٔ فروش تازه با منبع «وبسایت» هم در ارتباط با مشتری می‌سازد. نخستین «متن کوتاه» نام و نخستین «شمارهٔ همراه» شمارهٔ آن پرونده می‌شود و همهٔ پاسخ‌ها در یادداشت پرونده نوشته می‌شود؛ پس هر همکاری که پرونده‌های فروش را می‌بیند آن‌ها را می‌خواند، و برداشتن پیام از «پیام‌های سایت» یا پاک شدن خودکارش پس از {formatPersianNumber(MESSAGE_RETENTION_MONTHS)} ماه چیزی از پرونده پاک نمی‌کند.
       </p>
     </section>
   );

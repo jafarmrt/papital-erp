@@ -30,6 +30,11 @@ export const MESSAGES_WARN_PERCENT = 80;
 export const MESSAGES_PER_VISITOR_HOUR = 10;
 /** the sends, taken or refused, one visitor address may try in a minute: a count of its own, apart from sign-in's */
 export const MESSAGE_TRIES_PER_MINUTE = 20;
+/**
+ * The months a message of the site is kept after it arrived (owner's decision, 2026-11-29): the daily operational purge
+ * then removes it for good, a removed one too; a sales lead it opened stays.
+ */
+export const MESSAGE_RETENTION_MONTHS = 12;
 export const messagesWarnAt = (cap: number): number => Math.max(1, Math.ceil(cap * MESSAGES_WARN_PERCENT / 100));
 export const MESSAGE_REQUEST_KEY = /^[A-Za-z0-9_-]{16,80}$/;
 /** what a tick of acceptance is kept as */
