@@ -90,8 +90,9 @@ describe('the home page in the brand book', () => {
   it('keeps the slider controls the page draws later in the brand book shapes: barely rounded arrows and diamond marks', async () => {
     // the arrows and the marks come once the page runs in the browser, so they are read from the component itself
     const source = await readFile(path.join(import.meta.dirname, '../app/components/home/HomeSlider.tsx'), 'utf8');
-    // every class string: the className attributes and the quoted constants and choices (comments are left out)
-    const classes = [...source.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})|'([^'\n]*)'/g)].map(match => match[1] ?? match[2] ?? match[3]).join(' ');
+    // every class string: the className attributes and the quoted constants and choices, with the comments taken out first
+    const code = source.replace(/\/\*[^]*?\*\/|\/\/.*$/gm, '');
+    const classes = [...code.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})|'([^'\n]*)'/g)].map(match => match[1] ?? match[2] ?? match[3]).join(' ');
     expect(classes).not.toMatch(/rounded-full|bg-white|text-white|from-black|text-neutral/);
     expect(source).toMatch(/const arrow = '[^']*rounded-control[^']*'/);
     // each mark is a single diamond
