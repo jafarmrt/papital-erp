@@ -4,6 +4,7 @@ import { mediaPath, productPath } from '../lib/brand';
 import { formatPrice } from '../lib/format';
 import { StockBadge } from './StockBadge';
 import { DiscountBadge, WasPrice } from './WasPrice';
+import type { GroupPriced } from '../lib/groupPrices';
 
 export function ProductImage({ image, sizes, eager = false, className = '' }: { image: StorefrontImage | null; sizes: string; eager?: boolean; className?: string }) {
   if (!image) return <div className={`aspect-[4/5] bg-card ${className}`} aria-hidden />;
@@ -26,9 +27,10 @@ export function ProductImage({ image, sizes, eager = false, className = '' }: { 
 
 /**
  * One product in a grid: the photo, the name and the price in plain sight (Instagram finding: show the price); v12 phase
- * 10h: with the «قیمت پیش از تخفیف» struck through and its «٪» when the item has one
+ * 10h: with the «قیمت پیش از تخفیف» struck through and its «٪» when the item has one; 11d: for a group's buyer, the
+ * group's price with whose it is, or «در خرید عمدهٔ شما نیست» for a product the group does not buy (`groupPrices.ts`)
  */
-export function ProductCard({ product, eager = false }: { product: StorefrontProductCard; eager?: boolean }) {
+export function ProductCard({ product, eager = false }: { product: StorefrontProductCard & GroupPriced; eager?: boolean }) {
   const out = product.stock.status === 'out';
   return (
     <article className="group relative flex flex-col">
@@ -51,11 +53,13 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
         <span className="font-bold text-foreground sm:text-lg">{formatPrice(product.retailPrice)}</span>
         <WasPrice item={product} className="text-sm" />
       </p>
+      {product.groupLabel ? <p data-group-price className="text-sm text-muted-foreground">{product.groupLabel}</p> : null}
+      {product.notForGroup ? <p data-not-for-group className="text-sm text-muted-foreground">در خرید عمدهٔ شما نیست</p> : null}
     </article>
   );
 }
 
-export function ProductGrid({ products, eagerCount = 0 }: { products: StorefrontProductCard[]; eagerCount?: number }) {
+export function ProductGrid({ products, eagerCount = 0 }: { products: Array<StorefrontProductCard & GroupPriced>; eagerCount?: number }) {
   return (
     <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4">
       {products.map((p, i) => <li key={p.slug}><ProductCard product={p} eager={i < eagerCount} /></li>)}

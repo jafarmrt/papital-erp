@@ -1,0 +1,76 @@
+import type { StorefrontProductCard } from '@erp/storefront/storefrontContracts';
+import { saleEndOf, wasPriceOf } from './compareAt';
+
+/**
+ * v12 phase 11d (start plan §8.6): the prices of a signed-in buyer's group on every card and product page. The ERP sends
+ * them (`GET /account/prices`) with the group's Persian title; the site checks each again and draws nothing it would not
+ * trust: a price that is not whole rials is no price, and a struck price, «٪» or last day is kept only as `wasPriceOf`
+ * and `saleEndOf` keep them for any card. A group's buyer never sees the retail «قیمت پیش از تخفیف» or a retail sale:
+ * their base price is the group's.
+ */
+export interface GroupPrice {
+  price: string;
+  compareAtPrice: string | null;
+  discountPercent: number | null;
+  saleEndsOn: string | null;
+}
+
+export interface GroupPrices {
+  group: string;
+  title: string;
+  prices: ReadonlyMap<string, GroupPrice>;
+}
+
+const WHOLE = /^[1-9]\d{0,19}$/;
+const TITLE_MAX = 120;
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The ERP's answer as the site trusts it; null for no group */
+export function groupPricesOf(answer: unknown): GroupPrices | null {
+  if (!isRecord(answer) || typeof answer.group !== 'string' || !answer.group || !Array.isArray(answer.prices)) return null;
+  const prices = new Map<string, GroupPrice>();
+  for (const row of answer.prices) {
+    if (!isRecord(row) || typeof row.slug !== 'string' || typeof row.price !== 'string' || !WHOLE.test(row.price)) continue;
+    const card = { retailPrice: row.price, compareAtPrice: row.compareAtPrice, discountPercent: row.discountPercent, saleEndsOn: row.saleEndsOn };
+    const was = wasPriceOf(card);
+    prices.set(row.slug, {
+      price: row.price, compareAtPrice: was?.compareAtPrice ?? null, discountPercent: was?.discountPercent ?? null, saleEndsOn: saleEndOf(card),
+    });
+  }
+  const title = typeof answer.title === 'string' ? answer.title.trim().slice(0, TITLE_MAX) : '';
+  return { group: answer.group, title, prices };
+}
+
+/** «قیمت همکاران عمده»: what a group's price is called beside it */
+export const groupPriceLabel = (title: string) => (title ? `قیمت ${title}` : 'قیمت گروه شما');
+
+export type GroupPriced = { groupLabel?: string; notForGroup?: boolean };
+type Priced = Pick<StorefrontProductCard, 'slug' | 'retailPrice'> & { compareAtPrice?: string | null; discountPercent?: number | null; saleEndsOn?: string | null };
+
+/**
+ * A card or product as the group's buyer sees it: the group's price (with its own sale) and the group's name, or, for a
+ * product the group does not buy, «در خرید عمدهٔ شما نیست» beside the shop's price, with no struck price or «٪»
+ */
+export function groupPriced<T extends Priced>(item: T, buyer: GroupPrices | null): T & GroupPriced {
+  if (!buyer) return item;
+  const own = buyer.prices.get(item.slug);
+  if (!own) return { ...item, compareAtPrice: null, discountPercent: null, saleEndsOn: null, notForGroup: true };
+  return {
+    ...item, retailPrice: own.price, compareAtPrice: own.compareAtPrice, discountPercent: own.discountPercent, saleEndsOn: own.saleEndsOn,
+    groupLabel: groupPriceLabel(buyer.title),
+  };
+}
+
+export function groupPricedList<T extends Priced>(items: readonly T[], buyer: GroupPrices | null): Array<T & GroupPriced> {
+  return buyer ? items.map(item => groupPriced(item, buyer)) : [...items];
+}
+
+/** The product sections of a builder page («صفحه‌های سایت») as the group's buyer sees them */
+export function groupPricedPage<P extends { sections: ReadonlyArray<{ kind: string }> }>(page: P, buyer: GroupPrices | null): P {
+  if (!buyer) return page;
+  const sections = page.sections.map(section => (section.kind === 'products' && 'products' in section && Array.isArray(section.products)
+    ? { ...section, products: groupPricedList(section.products as Priced[], buyer) }
+    : section));
+  return { ...page, sections } as P;
+}

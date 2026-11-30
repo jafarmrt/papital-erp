@@ -1,10 +1,12 @@
-import { Form, Link, useSubmit } from 'react-router';
+import { data, Form, Link, useSubmit } from 'react-router';
 import type { Route } from './+types/products';
 import { catalog, collectionText, tooLongForCatalog } from '../lib/api.server';
 import { collectionDescription } from '../lib/collections';
 import { CATALOG_PAGE_SIZE, CATALOG_SORTS, canonicalListPath, listNoindex, parsePage, parseSort } from '../lib/catalog';
 import { siteEnv } from '../lib/site.server';
 import { clientAddress } from '../lib/account.server';
+import { GROUP_PAGE_HEADERS, pageHeaders, pricingGroup } from '../lib/buyerGroup.server';
+import { groupPricedList } from '../lib/groupPrices';
 import { allowSearch, searchRetryAfter } from '../lib/visitorLimit.server';
 import { SORT_TITLES, categoryPath, collectionPath, mediaPath } from '../lib/brand';
 import { faNumber } from '../lib/format';
@@ -33,17 +35,23 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   if (q && !allowSearch(visitor)) {
     throw new Response('جست‌وجوی زیاد', { status: 429, headers: { 'Retry-After': String(searchRetryAfter(visitor)) } });
   }
-  const result = await catalog({ page, collection, category, q, sort }, q ? visitor : '');
+  const [found, buyer] = await Promise.all([catalog({ page, collection, category, q, sort }, q ? visitor : ''), pricingGroup(request)]);
+  // v12 phase 11d: a group's buyer sees the group's prices (the list's order stays the shop's, by the retail price)
+  const result = buyer ? { ...found, data: groupPricedList(found.data, buyer) } : found;
   // a collection that holds nothing is not a page; a filter that empties a real collection is only an empty list
   if (collection && result.total === 0 && !category && !q && page === 1) throw new Response('پیدا نشد', { status: 404 });
   // v12 phase 10c: «همهٔ محصولات» itself (no collection, category or search) takes the words the shop wrote for it
   const text = !collection && !category && !q ? await fixedText('fixed-products') : null;
   // v12 phase 10e: a collection's own page (no category or search inside it, its first page) opens with the words the shop wrote for it
   const words = collection && !category && !q && page === 1 ? await collectionText(collection) : null;
-  return { result, collection, category, q, sort, page, siteUrl: siteEnv().siteUrl, path: canonicalListPath(url.pathname, { category, q, page }), text, words,
+  const answer = { result, collection, category, q, sort, page, siteUrl: siteEnv().siteUrl, path: canonicalListPath(url.pathname, { category, q, page }), text, words,
     // a page past the last holds nothing, so it is no page for a search engine either
     pastLast: page > 1 && result.data.length === 0 };
+  return buyer ? data(answer, { headers: GROUP_PAGE_HEADERS }) : answer;
 }
+
+/** v12 phase 11d: a page drawn with a group's prices is the buyer's own (`buyerGroup.server.ts`) */
+export const headers = ({ loaderHeaders }: Route.HeadersArgs) => pageHeaders(loaderHeaders);
 
 export function meta({ data, matches }: Route.MetaArgs) {
   if (!data) return [];

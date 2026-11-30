@@ -1,10 +1,10 @@
-import { Form, Link } from 'react-router';
+import { data, Form, Link } from 'react-router';
 import { MessageCircle, ShoppingBag, Truck, Hand, ShieldCheck } from 'lucide-react';
 import type { Route } from './+types/product';
 import { catalog, product as productBySlug, publicSettings } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
-import { buyerGroup } from '../lib/buyerGroup.server';
-import { sessionOf } from '../lib/account.server';
+import { GROUP_PAGE_HEADERS, pageHeaders, pricingGroup } from '../lib/buyerGroup.server';
+import { groupPriced, groupPricedList, type GroupPriced } from '../lib/groupPrices';
 import { cartOf } from '../lib/cart.server';
 import { addChoices, lineLimit } from '../lib/lineLimit';
 import { categoryPath, collectionPath, mediaPath, productPath } from '../lib/brand';
@@ -35,24 +35,29 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     publicSettings(),
     // asked beside the rest, only while the site takes orders (the settings are kept a minute; `buyerGroup.server.ts`
     // keeps the group a minute)
-    publicSettings().then(s => (s.ordering && sessionOf(request) ? buyerGroup(request) : null)),
+    pricingGroup(request),
   ]);
   // v12 phase 10 (launch pack): the count offered is capped as the cart caps it (`lineLimit`), less what the cart holds;
   // a group's own cap for a product the group prices, and none for another: the ERP refuses the group any other
   const group = buyer?.slugs.has(item.slug) ? buyer.group : '';
-  const notForGroup = Boolean(buyer?.group) && !group;
+  const notForGroup = Boolean(buyer) && !group;
   const inCart = cartOf(request).find(line => line.slug === item.slug)?.quantity ?? 0;
   const most = lineLimit(group, item.stock.quantity);
-  return {
+  const page = {
     item,
+    // v12 phase 11d: the price the buyer sees, their group's (with its own sale) or, for a guest or a retail buyer, the
+    // shop's; `item` keeps the shop's for the structured data and the share tags, which are the same for everyone
+    shown: groupPriced(item, buyer),
     // v12 phase 10 (launch pack): what one item of this costs to send, for the structured data (`productOffer.ts`)
     shipping: offerShipping(item, settings.shippingMethods, settings.freeShippingThreshold),
     add: { choices: addChoices(most.limit, inCart), inCart, limit: most.limit, byStock: most.byStock, retail: !group, notForGroup },
     // an item already shown as «از همین طرح» is not repeated in the row below it
-    related: sameCollection.data.filter(p => p.slug !== item.slug && !item.sameDesign.some(t => t.slug === p.slug)).slice(0, 8),
+    related: groupPricedList(sameCollection.data.filter(p => p.slug !== item.slug && !item.sameDesign.some(t => t.slug === p.slug)).slice(0, 8), buyer),
+    sameDesign: groupPricedList(item.sameDesign, buyer),
     relatedTitle: item.collections[0] ? `دیگر قطعه‌های کالکشن ${item.collections[0]}` : `دیگر ${item.category}‌ها`,
     siteUrl: siteEnv().siteUrl,
   };
+  return buyer ? data(page, { headers: GROUP_PAGE_HEADERS }) : page;
 }
 
 export function meta({ data, matches }: Route.MetaArgs) {
@@ -78,7 +83,7 @@ export function fullCartNote({ inCart, limit, byStock }: { inCart: number; limit
 }
 
 /** The buyer's own cart and group shape the page, so nothing between keeps it for another */
-export const headers = () => ({ 'Cache-Control': 'private, no-cache' });
+export const headers = ({ loaderHeaders }: Route.HeadersArgs) => pageHeaders(loaderHeaders, { 'Cache-Control': 'private, no-cache' });
 
 function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: SiteShop) {
   const returns = offerReturns(shop.returns);
@@ -107,7 +112,7 @@ function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: S
 }
 
 export default function ProductPage({ loaderData }: Route.ComponentProps) {
-  const { item, related, relatedTitle, siteUrl, add } = loaderData;
+  const { item, shown, related, sameDesign, relatedTitle, siteUrl, add } = loaderData;
   const root = useRootData();
   const images = item.images.length ? item.images : item.cover ? [item.cover] : [];
   const details = [
@@ -117,8 +122,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
     ['وزن', item.weightGrams ? `${faNumber(item.weightGrams)} گرم` : ''],
   ].filter(([, v]) => v);
   const out = item.stock.status === 'out';
-  // v12 phase 11b: a retail sale's last day only for a buyer who pays retail prices (a group's own sales come in phase 11d)
-  const saleEnd = add.retail && !add.notForGroup ? saleEndOf(item) : null;
+  // v12 phase 11b: the sale's last day; 11d: a group's buyer sees their group's own sale (none on a product it does not buy)
+  const saleEnd = saleEndOf(shown);
   const orderText = `سلام، این محصول را می‌خواهم:\n${item.name} (کد ${item.sku})${siteUrl ? `\n${siteUrl}${productPath(item.slug)}` : ''}`;
 
   return (
@@ -159,15 +164,17 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
             <h1 className="mt-2 text-2xl font-extrabold leading-tight lg:text-3xl">{item.name}</h1>
 
             <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-2">
-              <p className="text-3xl font-extrabold lg:text-4xl" aria-label={`قیمت ${tomanDigits(item.retailPrice)} ${priceUnit(item.retailPrice)}`}>
-                {tomanDigits(item.retailPrice)}
-                <span className="ms-1.5 text-base font-medium text-muted-foreground">{priceUnit(item.retailPrice)}</span>
+              <p className="text-3xl font-extrabold lg:text-4xl" aria-label={`${shown.groupLabel ?? 'قیمت'} ${tomanDigits(shown.retailPrice)} ${priceUnit(shown.retailPrice)}`}>
+                {tomanDigits(shown.retailPrice)}
+                <span className="ms-1.5 text-base font-medium text-muted-foreground">{priceUnit(shown.retailPrice)}</span>
               </p>
               {/* v12 phase 10h: the price before, struck through, and its «٪» */}
-              <WasPrice item={item} className="mb-1.5 text-lg" />
-              <DiscountBadge item={item} className="mb-1.5" />
+              <WasPrice item={shown} className="mb-1.5 text-lg" />
+              <DiscountBadge item={shown} className="mb-1.5" />
               <StockBadge stock={item.stock} className="mb-1.5" />
             </div>
+            {/* v12 phase 11d: whose price this is, for a group's buyer */}
+            {shown.groupLabel ? <p data-group-price className="mt-2 text-sm font-medium text-muted-foreground">{shown.groupLabel}</p> : null}
             {/* v12 phase 11b: the sale's last day, said once and plainly (no countdown, decision 9) */}
             {saleEnd ? <p data-sale-ends className="mt-2 font-bold text-brand">{`حراج تا ${faDay(saleEnd)}`}</p> : null}
 
@@ -177,7 +184,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                 add.notForGroup ? (
                   // v12 phase 10 (launch pack review): the buyer's group may not buy this product, at any count
                   <p className="rounded-control border border-border bg-card p-4 leading-7">
-                    این کالا در فهرست خرید گروه شما نیست. برای خرید آن با فروشگاه تماس بگیرید.
+                    این کالا در خرید عمدهٔ شما نیست. برای خرید آن با فروشگاه تماس بگیرید.
                   </p>
                 ) : !out && !add.choices.length && add.inCart > 0 ? (
                   // v12 phase 10 (launch pack): the cart already holds the most of it this buyer may order, or more
@@ -249,8 +256,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
         </section>
       </div>
 
-      {item.sameDesign.length ? (
-        <ProductRow id="same-design" title="از همین طرح" note="همین نقش، روی قطعه‌های دیگر" products={item.sameDesign} />
+      {sameDesign.length ? (
+        <ProductRow id="same-design" title="از همین طرح" note="همین نقش، روی قطعه‌های دیگر" products={sameDesign} />
       ) : null}
 
       {related.length ? <ProductRow id="related" title={relatedTitle} products={related} /> : null}
@@ -271,7 +278,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
 }
 
 /** A row of cards: a swipe strip on phones, a grid of four on a wide screen */
-function ProductRow({ id, title, note, products }: { id: string; title: string; note?: string; products: StorefrontProductCard[] }) {
+function ProductRow({ id, title, note, products }: { id: string; title: string; note?: string; products: Array<StorefrontProductCard & GroupPriced> }) {
   return (
     <section className="mt-20" aria-labelledby={id}>
       <h2 id={id} className="text-xl font-extrabold lg:text-2xl">{title}</h2>

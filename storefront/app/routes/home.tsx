@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { data, Link } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import type { Route } from './+types/home';
 import { campaigns, home, seo } from '../lib/api.server';
@@ -17,6 +17,8 @@ import { useRootData } from '../root';
 import { homeLd } from '../lib/jsonLd';
 import { JsonLdScripts } from '../components/JsonLdScripts';
 import { legacyRedirect } from '../lib/legacyRedirect.server';
+import { GROUP_PAGE_HEADERS, pageHeaders, pricingGroup } from '../lib/buyerGroup.server';
+import { groupPriced, groupPricedList } from '../lib/groupPrices';
 import { httpsSiteUrl } from '@erp/storefront/storefrontSeoRules';
 export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
 
@@ -26,21 +28,30 @@ export async function loader({ request }: Route.LoaderArgs) {
     const moved = await legacyRedirect(request);
     if (moved) throw moved;
   }
-  const [seoSettings, pages, published] = await Promise.all([seo(), campaigns(), home()]);
+  const [seoSettings, pages, published, buyer] = await Promise.all([seo(), campaigns(), home(), pricingGroup(request)]);
   // v12 phase 10e: the home page the shop wrote and published in the ERP, else the site's own (the same seven parts)
   const all = published?.sections ?? todayHome();
   // phase 8.5b: a «صفحهٔ ویژه» that asks for the home page takes the top of it while it is on the site (the newest first):
   // it stands where the page's top part (the slider, or the opening words) was, which is then not sent to the browser at all
-  const banner = pages.find(p => p.homeBanner) ?? null;
+  const top = pages.find(p => p.homeBanner) ?? null;
+  // v12 phase 11d: a page's sale is a retail sale as the site knows it, so a group's buyer is not told it
+  const banner = top && buyer ? { ...top, sale: null } : top;
   const sections = banner && all.length > 0 && isTopPart(all[0]) ? all.slice(1) : all;
-  return {
-    sections, ...await homeCatalog(sections, all),
+  const catalog = await homeCatalog(sections, all);
+  const answer = {
+    sections, ...catalog,
+    // v12 phase 11d: a group's buyer sees the group's prices
+    ...(buyer ? { lead: catalog.lead ? groupPriced(catalog.lead, buyer) : null, featured: groupPricedList(catalog.featured, buyer), newest: groupPricedList(catalog.newest, buyer) } : {}),
     seoTitle: published?.seoTitle ?? '', seoDescription: published?.seoDescription ?? '', shareImage: published?.shareImage ?? null,
     banner,
     siteUrl: siteEnv().siteUrl,
     alternateSiteUrl: seoSettings.alternateSiteUrl,
   };
+  return buyer ? data(answer, { headers: GROUP_PAGE_HEADERS }) : answer;
 }
+
+/** v12 phase 11d: a page drawn with a group's prices is the buyer's own (`buyerGroup.server.ts`) */
+export const headers = ({ loaderHeaders }: Route.HeadersArgs) => pageHeaders(loaderHeaders);
 
 export function meta({ data, matches }: Route.MetaArgs) {
   return pageMeta({

@@ -10,6 +10,7 @@ import { siteEnv } from '../lib/site.server';
 import { productPath } from '../lib/brand';
 import { faDay, faNumber, formatPrice } from '../lib/format';
 import { saleEndOf, wasPriceOf } from '../lib/compareAt';
+import { groupPriceLabel, groupPricesOf, type GroupPrice } from '../lib/groupPrices';
 import { pageMeta } from '../lib/meta';
 import { fixedText } from '../lib/fixedText.server';
 import { fixedHead, fixedTitle } from '../lib/fixedText';
@@ -36,14 +37,17 @@ export async function loader({ request }: Route.LoaderArgs) {
     Promise.all(lines.map(l => productBySlug(l.slug))),
     sessionOf(request) ? accountCall<StorefrontGroupPrices>(request, 'GET', '/account/prices') : Promise.resolve(null),
   ]);
-  const groupPrice = new Map((prices?.data?.prices ?? []).map(p => [p.slug, p.price]));
-  const group = prices?.data?.group ?? '';
+  // v12 phase 11d: the group's prices as the site trusts them (`groupPrices.ts`), with its title and its own sales
+  const buyer = groupPricesOf(prices?.data);
+  const groupPrice = buyer?.prices ?? new Map<string, GroupPrice>();
+  const group = buyer?.group ?? '';
   const rows = lines.map((line, i) => {
     const item = items[i];
-    const unit = item ? groupPrice.get(line.slug) ?? item.retailPrice : '';
-    // v12 phase 11b: a retail line on sale strikes its base price (a group's own sale shows with its prices, phase 11d)
-    const saleEnd = item && !groupPrice.has(line.slug) ? saleEndOf(item) : null;
-    const listUnit = saleEnd && item ? wasPriceOf(item)?.compareAtPrice ?? '' : '';
+    const own = groupPrice.get(line.slug);
+    const unit = item ? own?.price ?? item.retailPrice : '';
+    // v12 phase 11b: a line on sale strikes its base price; 11d: a group's line its group's price under the group's sale
+    const saleEnd = !item ? null : own ? (own.compareAtPrice ? own.saleEndsOn : null) : saleEndOf(item);
+    const listUnit = !saleEnd || !item ? '' : own ? own.compareAtPrice ?? '' : wasPriceOf(item)?.compareAtPrice ?? '';
     return {
       slug: line.slug,
       quantity: line.quantity,
@@ -67,7 +71,8 @@ export async function loader({ request }: Route.LoaderArgs) {
   // v12 phase 10: the product the cart's last answer put in, told once to the statistics service (`saleEvents.server.ts`)
   const added = addedOf(request);
   const sale = addSale(added, rows);
-  const page = { rows, total, saleOff, group, sale, siteUrl: siteEnv().siteUrl, text: await fixedText('fixed-cart') };
+  // 11d: the page names the group by its Persian title only (its Latin code stays on the server)
+  const page = { rows, total, saleOff, groupLabel: buyer ? groupPriceLabel(buyer.title) : '', sale, siteUrl: siteEnv().siteUrl, text: await fixedText('fixed-cart') };
   return added ? data(page, { headers: { 'Set-Cookie': clearAddedCookie() } }) : page;
 }
 
@@ -104,7 +109,7 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export default function CartPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { rows, total, saleOff, group, sale } = loaderData;
+  const { rows, total, saleOff, groupLabel, sale } = loaderData;
   useSaleEvent(sale?.event ?? null, sale?.key ?? '');
   const busy = useNavigation().state === 'submitting';
   const blocked = rows.some(r => r.gone || r.stock?.status === 'out' || r.quantity > r.limit);
@@ -123,7 +128,7 @@ export default function CartPage({ loaderData, actionData }: Route.ComponentProp
         </div>
       ) : (
         <>
-          {group ? <p className="mt-6 rounded-control border border-border bg-card px-4 py-3 text-sm leading-7">قیمت‌ها با فهرست قیمت گروه شما («{group}») نشان داده شده‌اند.</p> : null}
+          {groupLabel ? <p className="mt-6 rounded-control border border-border bg-card px-4 py-3 text-sm leading-7">{`کالاهایی که در خرید عمدهٔ شما هستند با ${groupLabel} نشان داده شده‌اند.`}</p> : null}
           <ul className="mt-6 divide-y divide-border border-y border-border">
             {rows.map(row => (
               <li key={row.slug} className="flex gap-4 py-5">
@@ -137,7 +142,7 @@ export default function CartPage({ loaderData, actionData }: Route.ComponentProp
                     <>
                       <Link to={productPath(row.slug)} className="line-clamp-2 font-bold leading-7 hover:underline">{row.name}</Link>
                       <p className="text-sm text-muted-foreground">
-                        {formatPrice(row.unit)}{row.wholesale ? ' (قیمت گروه شما)' : ''}
+                        {formatPrice(row.unit)}{row.wholesale ? ` (${groupLabel})` : ''}
                         {row.listUnit ? <> <span className="sr-only">قیمت پیش از حراج: </span><del>{formatPrice(row.listUnit)}</del>{` (حراج تا ${faDay(row.saleEnd)})`}</> : null}
                       </p>
                       {row.stock?.status === 'out' ? <p className="text-sm font-bold text-destructive">فعلاً ناموجود؛ آن را از سبد بردارید.</p>

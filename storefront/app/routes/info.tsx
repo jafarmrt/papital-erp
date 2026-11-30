@@ -1,6 +1,8 @@
-import { Link } from 'react-router';
+import { data, Link } from 'react-router';
 import type { Route } from './+types/info';
 import { page } from '../lib/api.server';
+import { GROUP_PAGE_HEADERS, pageHeaders, pricingGroup } from '../lib/buyerGroup.server';
+import { groupPricedPage } from '../lib/groupPrices';
 import { siteEnv } from '../lib/site.server';
 import { faDigits, faNumber } from '../lib/format';
 import { DEFAULT_SHOP } from '../lib/shopInfo';
@@ -26,9 +28,17 @@ export async function loader({ request }: Route.LoaderArgs) {
   if (!fixed) throw new Response('پیدا نشد', { status: 404 });
   const { siteUrl } = siteEnv();
   const published = await page(fixed.slug, { fallback: true });
-  if (published?.kind === 'base') return { published, publishedShipping: await shippingViewFor(published.sections), page: null, shipping: null, siteUrl };
+  if (published?.kind === 'base') {
+    // v12 phase 11d: a group's buyer sees the group's prices in the page's product sections
+    const buyer = published.sections.some(s => s.kind === 'products') ? await pricingGroup(request) : null;
+    const answer = { published: groupPricedPage(published, buyer), publishedShipping: await shippingViewFor(published.sections), page: null, shipping: null, siteUrl };
+    return buyer ? data(answer, { headers: GROUP_PAGE_HEADERS }) : answer;
+  }
   return { published: null, publishedShipping: null, page: fixed, shipping: fixed.slug === 'shipping' ? await shippingView() : null, siteUrl };
 }
+
+/** v12 phase 11d: a page drawn with a group's prices is the buyer's own (`buyerGroup.server.ts`) */
+export const headers = ({ loaderHeaders }: Route.HeadersArgs) => pageHeaders(loaderHeaders);
 
 export function meta({ data, matches }: Route.MetaArgs) {
   if (!data) return [];

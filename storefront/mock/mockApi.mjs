@@ -564,14 +564,16 @@ createServer(async (req, res) => {
     }
     return send(res, 404, { error: 'پیدا نشد' });
   }
-  // v12 phase 10 (launch pack): MOCK_GROUP as JSON `{ session, group, slugs }` makes that session a buyer of the group,
+  // v12 phase 10 (launch pack): MOCK_GROUP as JSON `{ session, group, slugs }` (11d: and `title`, `prices`) makes that session a buyer of the group,
   // pricing those products; the session `expired-session` is 401 and any other a retail buyer (403), as the ERP answers
   if (route === '/account/prices') {
     pricesAsked += 1;
     const session = String(req.headers['x-buyer-session'] ?? '');
     const group = process.env.MOCK_GROUP ? JSON.parse(process.env.MOCK_GROUP) : null;
     if (group && session === group.session) {
-      return send(res, 200, { data: { group: group.group, prices: group.slugs.map(slug => ({ slug, price: products.find(p => p.slug === slug)?.retailPrice ?? '0' })) } });
+      // v12 phase 11d: with the group's title, and `prices` (by slug) for a group price or a group's own sale
+      const priced = slug => ({ slug, price: products.find(p => p.slug === slug)?.retailPrice ?? '0', compareAtPrice: null, discountPercent: null, saleEndsOn: null, ...(group.prices?.[slug] ?? {}) });
+      return send(res, 200, { data: { group: group.group, title: group.title ?? '', prices: group.slugs.map(priced) } });
     }
     if (session === 'expired-session') return send(res, 401, { error: 'دوباره وارد شوید.', code: 'STOREFRONT_SESSION_REQUIRED' });
     if (group || session) return send(res, 403, { error: 'گروه خرید ندارید.', code: 'STOREFRONT_NO_GROUP' });
