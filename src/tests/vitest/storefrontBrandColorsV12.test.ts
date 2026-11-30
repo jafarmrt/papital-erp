@@ -12,7 +12,7 @@ import { PAGE_TEMPLATES, emptySection } from '../../lib/storefront/storefrontPag
 const titlesOf = <T extends string>(choices: readonly T[], titles: Readonly<Record<T, string>>) => choices.map(choice => titles[choice]);
 
 describe('the colour names of the site builder', () => {
-  it('offers each ground, bar and text colour the site draws once, under one name, and never «لاجوردی» or «آبی کاشی»', () => {
+  it('offers each ground, bar and text colour the site draws once, under one name, and never the old cobalt or tile-blue names', () => {
     expect(SECTION_BACKGROUND_CHOICES).toEqual(['white', 'cream', 'dark']);
     expect(titlesOf(SECTION_BACKGROUND_CHOICES, SECTION_BACKGROUND_TITLES)).toEqual(['سفید', 'آبی روشن', 'سرمه‌ای']);
     expect(NOTICE_COLOR_CHOICES).toEqual(['dark', 'cream']);
@@ -43,7 +43,7 @@ describe('the colour names of the site builder', () => {
     expect(SECTION_BACKGROUNDS.map(background => sectionBackgroundChoice(background, 'collectionIntro'))).toEqual(['white', 'cream', 'cream', 'cream']);
   });
 
-  it('starts a new top-of-page part, and the «دربارهٔ ما» template, on the navy ground the site draws', () => {
+  it('starts a new top-of-page part, and the about-page template, on the navy ground the site draws', () => {
     expect(emptySection('hero').background).toBe('dark');
     for (const template of PAGE_TEMPLATES) {
       for (const section of template.sections()) expect(section.background, `${template.key} ${section.kind}`).not.toBe('brand');

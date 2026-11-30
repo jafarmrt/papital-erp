@@ -173,7 +173,7 @@ describe('the site pages screen', () => {
     expect(JSON.parse(calls('POST')[0][1]!.body!)).toEqual({ version: 5 });
   });
 
-  it('shows a ground saved under the old «لاجوردی» as the navy the site draws, and keeps it as saved (brand redesign)', async () => {
+  it('shows a ground saved under the old cobalt name as the navy the site draws, and keeps it as saved (brand redesign)', async () => {
     permissions.current = ['site_content.view', 'site_content.manage'];
     open('/site-pages?page=9', detailOf({ draft: { ...detailOf().draft, sections: [{ kind: 'button', background: 'brand', label: 'خرید', href: '/products' }] } }));
     const save = await screen.findByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }) as HTMLButtonElement;
