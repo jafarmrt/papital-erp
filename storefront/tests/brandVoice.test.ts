@@ -26,7 +26,7 @@ const BANNED: readonly [RegExp, string][] = [
 /** in any string, Persian or not: a banned name, a full-width exclamation mark, an emoji (© and ™ are not emoji here) */
 const ANYWHERE: readonly [RegExp, string][] = [
   [/papital\.store|fair trade/i, 'a name the brand is never given'],
-  [/！|[\p{Emoji_Presentation}\u{FE0F}]/u, 'no exclamation mark and no emoji'],
+  [/！|[\p{Emoji_Presentation}\u{FE0F}\u{2600}-\u{27BF}]/u, 'no exclamation mark and no emoji'],
 ];
 
 /** every string, template part and JSX text of a source file, with its line */
@@ -78,7 +78,7 @@ describe('the brand book voice', () => {
   it('catches the words it is meant to, and lets the brand book\'s own words through', () => {
     for (const bad of ['کاشی خاک‌پایه، بدون کوره', 'متعهد به محیط زیست پایدار', 'با نقش کاشی‌کاری مسجدها', 'تجارت منصفانه', 'بند چرمی', 'بهترین هدیه',
       'گردنبند سرامیکی', 'تخفیف ویژه!', 'هدیه 🎁', 'تأسیس ۱۳۹۵',
-      'گردنبند ضد‌آب', 'دوست‌دار محیط زیست', '🎁', 'Sale！', 'پایداری رنگ']) expect(problems(bad), bad).not.toEqual([]);
+      'گردنبند ضد‌آب', 'دوست‌دار محیط زیست', '🎁', 'Sale！', 'با عشق ❤', 'ارسال شد ✔', 'پایداری رنگ']) expect(problems(bad), bad).not.toEqual([]);
     for (const good of ['بدون کوره؛ بدون پلاستیک یک‌بارمصرف', 'تجارت عادلانه', 'زنان هنرمند در تهران', 'زیورآلات کاشی', 'هر قطعه، تکه‌ای از تاریخ',
       '<!doctype html><html lang="fa">', 'گل‌های شکوفهٔ انار',
       '© ۱۴۰۵ پاپیتال', 'اتصال ناپایدار است؛ دوباره بکوشید.', '!important']) expect(problems(good), good).toEqual([]);
