@@ -129,6 +129,13 @@ describe('the faces a page names', () => {
     const faces = await brandFontFaces();
     expect(faces.split('\n')).toHaveLength(1);
     expect(faces).toMatch(new RegExp(`@font-face \\{ font-family: 'Doran'; src: url\\('/brand-fonts/${MEDIUM}\\?v=[0-9a-f]{12}'\\) format\\('woff2'\\); font-weight: 500; font-display: swap; \\}`));
+    // the address the face names is served: the file, under the version it carries
+    const address = /url\('([^']+)'\)/.exec(faces)?.[1] ?? '';
+    const served = await get(address);
+    expect(served.status).toBe(200);
+    const version = new URL(address, 'http://localhost').searchParams.get('v') ?? 'none';
+    expect(served.headers.get('ETag')?.startsWith(`"${version}`)).toBe(true);
+    expect(await served.text()).toBe('not-really-a-font-faces');
     // the version is the file's, so a swapped file has a new address
     await writeFile(path.join(dir, MEDIUM), 'not-really-a-font-faces-final');
     const later = new Date(Date.now() + 120_000);

@@ -163,6 +163,7 @@ const SIZE = /(?:^|\s)text-(xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?=\s|$)/;
 describe('the pages as drawn', () => {
   it('name no Doran face while the server has none, and only the faces it has once the owner copies them', async () => {
     const folder = await mkdtemp(path.join(os.tmpdir(), 'brand-theme-fonts-'));
+    const before = process.env.STOREFRONT_BRAND_FONT_DIR;
     process.env.STOREFRONT_BRAND_FONT_DIR = path.join(folder, 'missing');
     try {
       // without the files a face named on the page is a 404 in the browser's console on every page
@@ -173,7 +174,8 @@ describe('the pages as drawn', () => {
       expect(home.match(/@font-face/g)).toHaveLength(1);
       expect(home).toMatch(/<style>@font-face \{ font-family: 'Doran'; src: url\('\/brand-fonts\/DoranClassicDotsFaNum-Bold\.woff2\?v=[0-9a-f]{12}'\) format\('woff2'\); font-weight: 700; font-display: swap; \}<\/style>/);
     } finally {
-      delete process.env.STOREFRONT_BRAND_FONT_DIR;
+      if (before === undefined) delete process.env.STOREFRONT_BRAND_FONT_DIR;
+      else process.env.STOREFRONT_BRAND_FONT_DIR = before;
       await rm(folder, { recursive: true, force: true });
     }
   });

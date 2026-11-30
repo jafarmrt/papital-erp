@@ -63,7 +63,8 @@ const WEIGHTS: Record<(typeof BRAND_FONT_FILES)[number], number> = {
 /**
  * The `@font-face` rules of the Doran files that are on the server now, for a `<style>` in the page's head (root.tsx);
  * '' when none is. A face the page names but the server lacks would be a 404 the browser reports on every page, so a
- * missing file is simply not named and its titles stay in Vazirmatn. The address carries the file's version, so a
+ * missing file is simply not named: with no file at all the titles are in Vazirmatn, and with only some, a title whose
+ * weight is missing takes the nearest Doran face. The address carries the file's version, so a
  * swapped file is fetched again at once rather than after the day the browser keeps it.
  */
 export async function brandFontFaces(): Promise<string> {

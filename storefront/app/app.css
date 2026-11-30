@@ -11,7 +11,7 @@
 /*
  * Brand redesign (docs/roadmap/V12_BRAND_REDESIGN_START_PLAN.md): Doran, the brand book's Persian display face, for large
  * titles only. Its files are on the server, never in this public repository, and its `@font-face` rules are written into
- * the page's head only for the files that are there (lib/brandFonts.server.ts, root.tsx); without one the title is in
+ * the page's head only for the files that are there (lib/brandFonts.server.ts, root.tsx); without any the titles are in
  * Vazirmatn and the browser asks for nothing.
  */
 
