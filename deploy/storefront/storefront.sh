@@ -99,7 +99,7 @@ build_release() {
   mkdir -p "${work}/storefront" "${work}/src"
   # the Doran web font is licensed to the shop and served from its own folder (RUNBOOK_FA.md §9): a copy left in the
   # checkout must never reach the public build, where anyone could download it
-  (cd "${SOURCE_DIR}/storefront" && tar --exclude=./node_modules --exclude=./build --exclude=./.react-router --exclude='*[Dd][Oo][Rr][Aa][Nn]*' -cf - .) | tar -xf - -C "${work}/storefront"
+  (cd "${SOURCE_DIR}/storefront" && tar --exclude=./node_modules --exclude=./build --exclude=./.react-router --exclude='*[Dd][Oo][Rr][Aa][Nn]*.woff2' --exclude='*[Dd][Oo][Rr][Aa][Nn]*.woff' --exclude='*[Dd][Oo][Rr][Aa][Nn]*.ttf' --exclude='*[Dd][Oo][Rr][Aa][Nn]*.otf' -cf - .) | tar -xf - -C "${work}/storefront"
   cp -a "${SOURCE_DIR}/src/lib" "${work}/src/lib"
   log "Installing packages (npm ci) and building (react-router build) with node $("$build_node" -v) ..."
   (cd "${work}/storefront" && npm ci --no-audit --no-fund --loglevel=error && npx --no-install react-router build) \

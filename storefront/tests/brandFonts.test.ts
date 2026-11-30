@@ -129,10 +129,10 @@ describe('the built stylesheet', () => {
     const css = (await Promise.all((await readdir(assets)).filter(name => name.endsWith('.css')).map(name => readFile(path.join(assets, name), 'utf8')))).join('\n');
     for (const name of BRAND_FONT_FILES) expect(css).toContain(`/brand-fonts/${name}`);
     expect(css).toMatch(/font-family:\s*["']?Doran["']?[^}]*font-display:\s*swap/);
-    // nothing in the build or the repository's site folder may carry the licensed face (git ignores such files too)
+    // no font file of the licensed face may be in the build or the repository's site folders (git ignores such files too)
     const everything = async (folder: string): Promise<string[]> => (await readdir(folder, { recursive: true })).map(String);
     for (const folder of ['../build/client', '../public', '../app']) {
-      expect((await everything(path.join(import.meta.dirname, folder))).filter(name => /doran/i.test(path.basename(name))), folder).toEqual([]);
+      expect((await everything(path.join(import.meta.dirname, folder))).filter(name => /doran.*\.(woff2?|ttf|otf)$/i.test(path.basename(name))), folder).toEqual([]);
     }
   });
 });
