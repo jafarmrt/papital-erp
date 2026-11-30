@@ -7,6 +7,7 @@ import { useSaveSaleMutation } from '../../../hooks/queries/useStorefrontSaleQue
 import type { SaleInput, SaleRow, SalesView } from '../../../lib/storefront/storefrontSaleContracts';
 import { SALE_ITEMS_MAX, SALE_PERCENT_MAX, SALE_PERCENT_MIN, SALE_SCOPES, SALE_SCOPE_TITLES, type SaleScope } from '../../../lib/storefront/storefrontSaleRules';
 import { errorMessageOf } from '../../../utils';
+import { formatPersianNumber } from '../../../utils/persianNumber';
 import { StorefrontCampaignProducts, type ChosenProduct } from '../StorefrontCampaignProducts';
 
 /**
@@ -114,7 +115,7 @@ export function SaleEditor({ sale, view, onClose }: { sale: SaleRow | null; view
               {goneGroups.map(g => (
                 <button key={g} type="button" aria-pressed onClick={() => toggleGroup(g)} title="این گروه حذف شده است؛ برای برداشتن بزنید"
                   className="min-h-11 rounded-full border border-amber-300 bg-amber-50 px-3.5 text-xs font-bold text-amber-800">
-                  گروه حذف‌شده
+                  {`گروه حذف‌شده ${formatPersianNumber(g)}`}
                 </button>
               ))}
             </div>

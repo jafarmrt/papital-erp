@@ -35,6 +35,7 @@ export async function runStorefrontSalesV12Tests(shouldRun: (id: string, ...extr
   const itemIds: number[] = [];
   const saleIds: number[] = [];
   let groupId = 0;
+  let spareGroupId = 0;
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
   try {
@@ -168,6 +169,7 @@ export async function runStorefrontSalesV12Tests(shouldRun: (id: string, ...extr
     // 4b) an item or a group removed after the sale was saved never blocks an edit (the sale can be turned off and the
     // removed one taken off), but a save never adds a removed item or group
     const [spare] = await orm.insert(storefrontBuyerGroups).values({ code: `sale-b-${tag}`, title: `گروه دوم ${tag}`, priceList: '' }).returning({ id: storefrontBuyerGroups.id });
+    spareGroupId = spare.id;
     const withRefs = await create(sale({ itemIds: [made[0].id, made[2].id], groupIds: [groupId, spare.id], isActive: true }));
     const refsId = Number(withRefs.body.data?.id);
     await orm.update(storefrontBuyerGroups).set({ isDeleted: 1, isActive: 0 }).where(eq(storefrontBuyerGroups.id, spare.id));
@@ -177,7 +179,6 @@ export async function runStorefrontSalesV12Tests(shouldRun: (id: string, ...extr
     const tidied = await update(refsId, sale({ itemIds: [made[0].id], groupIds: [groupId], isActive: false }));
     const readdItem = await update(refsId, sale({ itemIds: [made[0].id, made[2].id], groupIds: [groupId] }));
     const readdGroup = await update(refsId, sale({ itemIds: [made[0].id], groupIds: [groupId, spare.id] }));
-    await orm.delete(storefrontBuyerGroups).where(eq(storefrontBuyerGroups.id, spare.id));
     const removedItem = (listedRefs?.items as Body[] | undefined)?.find(i => Number(i.itemId) === made[2].id);
     if (withRefs.status !== 201 || removedItem?.removed !== true || turnedOff.status !== 200 || tidied.status !== 200
       || readdItem.status !== 422 || readdItem.body.code !== 'STOREFRONT_SALE_ITEMS_REQUIRED' || readdGroup.status !== 422 || readdGroup.body.code !== 'STOREFRONT_SALE_GROUP_INVALID') {
@@ -268,6 +269,7 @@ export async function runStorefrontSalesV12Tests(shouldRun: (id: string, ...extr
     if (saleIds.length > 0) await orm.delete(storefrontSales).where(inArray(storefrontSales.id, saleIds)).catch(() => undefined);
     await orm.delete(storefrontSales).where(and(like(storefrontSales.title, `%${tag}`))).catch(() => undefined);
     if (groupId) await orm.delete(storefrontBuyerGroups).where(eq(storefrontBuyerGroups.id, groupId)).catch(() => undefined);
+    if (spareGroupId) await orm.delete(storefrontBuyerGroups).where(eq(storefrontBuyerGroups.id, spareGroupId)).catch(() => undefined);
     await orm.delete(appSettings).where(like(appSettings.key, 'sf\\_%')).catch(() => undefined);
     if (savedSettings.length > 0) await orm.insert(appSettings).values(savedSettings).catch(() => undefined);
     if (savedStrategies.length > 0) {

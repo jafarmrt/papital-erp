@@ -110,8 +110,8 @@ describe('the timed sales of the site in the ERP', () => {
     const form = screen.getByRole('form', { name: 'ویرایش حراج حراج یلدا' });
     expect(within(form).getByText('از ERP حذف شده است')).toBeTruthy();
     expect(within(form).getByText('اکنون روی سایت نیست')).toBeTruthy();
-    fireEvent.click(within(form).getByRole('button', { name: 'گروه حذف‌شده' }));
-    expect(within(form).queryByRole('button', { name: 'گروه حذف‌شده' })).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'گروه حذف‌شده ۹۹' }));
+    expect(within(form).queryByRole('button', { name: 'گروه حذف‌شده ۹۹' })).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: 'ذخیرهٔ حراج' }));
     await waitFor(() => expect(sent('PUT')).toHaveLength(1));
     expect(sent('PUT')[0].body).toMatchObject({ groupIds: [2], itemIds: [7, 8] });
