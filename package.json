@@ -1,7 +1,7 @@
 {
   "name": "workshop-erp-crm",
   "private": true,
-  "version": "12.2.1",
+  "version": "12.3.0",
   "engines": {
     "node": ">=24"
   },
