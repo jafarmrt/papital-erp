@@ -17,3 +17,10 @@ export const campaignPath = (slug: string) => `/campaigns/${slug}`;
 
 /** The colours of the installed app and the browser bar: the site's page and header ground (app.css --papital-page, the brand book's page colour), as the theme-color of every page */
 export const PWA_THEME = { background: '#f8fbff', theme: '#f8fbff' } as const;
+
+/**
+ * Brand redesign piece D: the social card of a page that has no image of its own (the brand book's v02 `og-image.jpg`,
+ * 1200x630: the logo, the motto in Doran and the address on the mist ground; the logo sits in the middle square, so a
+ * square crop in a messenger keeps it). A page's own image, set in the ERP, always comes first.
+ */
+export const DEFAULT_SHARE_IMAGE = { path: '/og-image.jpg', width: 1200, height: 630 } as const;

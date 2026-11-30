@@ -114,17 +114,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Meta />
         <Links />
         {data?.fontFaces ? <style dangerouslySetInnerHTML={{ __html: data.fontFaces }} /> : null}
-        {data?.faviconUrl ? (
+        {data?.faviconUrl ? <link rel="icon" href={data.faviconUrl} /> : (
           <>
-            <link rel="icon" href={data.faviconUrl} />
-            {data.faviconIsBitmap ? <link rel="apple-touch-icon" href={data.faviconUrl} /> : null}
+            {/* brand redesign piece D: the brand book's icons (v02 web files), until the shop sets its own in the ERP */}
+            <link rel="icon" href="/favicon.ico" sizes="32x32" />
+            <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
           </>
-        ) : <link rel="icon" href="/favicon.svg" type="image/svg+xml" />}
+        )}
+        {/* iOS takes only a bitmap for the home screen: the ERP's icon when it is one, else the brand book's */}
+        <link rel="apple-touch-icon" href={data?.faviconIsBitmap ? data.faviconUrl : '/apple-touch-icon.png'} />
         {data?.seo.analytics && !inPreview ? <AnalyticsScripts config={data.seo.analytics} /> : null}
         {data?.pwa ? (
           <>
             <link rel="manifest" href="/manifest.webmanifest" />
-            {data.faviconIsBitmap ? null : <link rel="apple-touch-icon" href="/pwa/icon-192.png" />}
             <meta name="mobile-web-app-capable" content="yes" />
             <meta name="apple-mobile-web-app-title" content={shop.brand.name} />
           </>

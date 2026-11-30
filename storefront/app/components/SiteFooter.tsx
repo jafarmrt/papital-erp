@@ -71,7 +71,9 @@ export function SiteFooter({ data }: { data: RootData | undefined }) {
           {data?.logoUrl
             ? <img src={data.logoUrl} alt={shop.brand.fullName} loading="lazy" className="h-12 w-auto max-w-48 object-contain" />
             : <p className="text-2xl font-extrabold">{shop.brand.name}</p>}
-          <p className="mt-2 opacity-75">{`${shop.brand.tagline}. ${shop.footerNote}`}</p>
+          {/* brand redesign piece D: the motto on its own line and with no full stop, as the brand book writes it */}
+          <p className="mt-3 font-heading text-xl">{shop.brand.tagline}</p>
+          <p className="mt-2 text-muted-foreground">{shop.footerNote}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             {shop.social.map((page) => {
               const Icon = SOCIAL_ICONS[page.name];

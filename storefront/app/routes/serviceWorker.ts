@@ -8,7 +8,7 @@ import { siteEnv } from '../lib/site.server';
  * icons, and shows a small «no connection» page when a page cannot be reached. Bump CACHE_VERSION when a font or app
  * icon changes under the same name.
  */
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 const html = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
