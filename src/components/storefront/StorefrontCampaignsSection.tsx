@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useCampaignsQuery, useDeleteCampaignMutation } from '../../hooks/queries/useStorefrontCampaignQueries';
 import type { CampaignRow } from '../../lib/storefront/storefrontCampaignContracts';
 import { CAMPAIGN_SOURCE_TITLES, CAMPAIGN_STATUS_TITLES, type CampaignStatus } from '../../lib/storefront/storefrontCampaignRules';
+import { SALE_STATUS_TITLES } from '../../lib/storefront/storefrontSaleRules';
 import { formatPersianNumber } from '../../utils/persianNumber';
 import { isoToJalaliDate } from '../../utils/calendarDate';
 import { errorMessageOf, formatPersianCode } from '../../utils';
@@ -36,8 +37,13 @@ export function StorefrontCampaignsSection({ canManage }: { canManage: boolean }
     });
   };
 
+  const saleFact = (saleId: number) => {
+    const sale = campaigns.data?.sales.find(s => s.id === saleId);
+    return sale ? `حراج «${sale.title}» (${SALE_STATUS_TITLES[sale.status]})` : 'حراجِ حذف‌شده';
+  };
   const facts = (c: CampaignRow) => [
-    c.source === 'collection' ? `کالکشن ${c.collection}` : `${formatPersianNumber(c.itemIds.length)} ${CAMPAIGN_SOURCE_TITLES.products}`,
+    c.source === 'collection' ? `کالکشن ${c.collection}` : c.source === 'sale' ? CAMPAIGN_SOURCE_TITLES.sale : `${formatPersianNumber(c.itemIds.length)} ${CAMPAIGN_SOURCE_TITLES.products}`,
+    c.saleId !== null ? saleFact(c.saleId) : '',
     c.startsOn ? `از ${isoToJalaliDate(c.startsOn)}` : '',
     c.endsOn ? `تا ${isoToJalaliDate(c.endsOn)}` : '',
     c.discountCode ? `کد ${formatPersianCode(c.discountCode)}` : '',
@@ -59,11 +65,11 @@ export function StorefrontCampaignsSection({ canManage }: { canManage: boolean }
         )}
       </div>
       <p className="text-xs leading-6 text-slate-500">
-        صفحه‌ای برای یک مناسبت یا پیشنهاد، مانند یلدا: با نشانی خودش روی سایت، تصویر سرصفحه، متن، محصولات یک کالکشن یا محصولات انتخابی، و کد تخفیفی که روی صفحه دیده می‌شود. صفحه فقط میان روز آغاز و پایانش روی سایت است. پس از روز پایان، تا صفحه روشن بماند، نشانی آن «این جشنواره تمام شد» را با محصولاتش نشان می‌دهد تا کسی که از پیوند یا پست قدیمی می‌آید فروشگاه را پیدا کند؛ برای برداشتن کامل نشانی، صفحه را خاموش کنید.
+        صفحه‌ای برای یک مناسبت یا پیشنهاد، مانند یلدا: با نشانی خودش روی سایت، تصویر سرصفحه، متن، محصولات یک کالکشن، محصولات انتخابی یا کالاهای یک حراج، و کد تخفیف یا حراجی که روی صفحه دیده می‌شود. صفحه فقط میان روز آغاز و پایانش روی سایت است. پس از روز پایان، تا صفحه روشن بماند، نشانی آن «این جشنواره تمام شد» را با محصولاتش نشان می‌دهد تا کسی که از پیوند یا پست قدیمی می‌آید فروشگاه را پیدا کند؛ برای برداشتن کامل نشانی، صفحه را خاموش کنید.
       </p>
       {editing !== null && campaigns.data && (
         <StorefrontCampaignEditor key={editing === 'new' ? 'new' : editing.id} campaign={editing === 'new' ? null : editing}
-          collections={campaigns.data.collections} onClose={() => setEditing(null)} />
+          collections={campaigns.data.collections} sales={campaigns.data.sales} onClose={() => setEditing(null)} />
       )}
       {campaigns.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
       {campaigns.isError && <p className="text-xs text-rose-700">{errorMessageOf(campaigns.error)}</p>}

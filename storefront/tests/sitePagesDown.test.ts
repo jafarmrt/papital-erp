@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 
-const PORT = 3931;
+const PORT = 3964;
 const KEY = 'test-key-not-a-secret';
 let mock: ChildProcess;
 let handle: (request: Request) => Promise<Response>;

@@ -11,7 +11,7 @@ import {
 } from '../../lib/storefront/storefrontCampaignRules';
 
 const page = (change: Partial<CampaignValues> = {}): CampaignValues => ({
-  slug: 'yalda', title: 'یلدا با پاپیتال', summary: '', body: '', heroAssetId: null, source: 'collection', collection: 'یلدا', itemIds: [],
+  slug: 'yalda', title: 'یلدا با پاپیتال', summary: '', body: '', heroAssetId: null, source: 'collection', collection: 'یلدا', itemIds: [], saleId: null,
   discountCode: '', startsOn: '', endsOn: '', homeBanner: false, isActive: true, ...change,
 });
 const problemOf = (change: Partial<CampaignValues>) => campaignProblem(normalizedCampaign(page(change)))?.code ?? null;
@@ -26,6 +26,23 @@ describe('normalizedCampaign', () => {
 
   it('keeps no items for a page of a collection', () => {
     expect(normalizedCampaign(page({ itemIds: [1, 2] })).itemIds).toEqual([]);
+  });
+});
+
+describe('a page that goes with a sale (v12 phase 11c)', () => {
+  it('keeps no collection, items or chosen order for a page of a sale\'s items, and the sale as a number', () => {
+    const kept = normalizedCampaign(page({ source: 'sale', collection: 'یلدا', itemIds: [1, 2], saleId: 7 }));
+    expect(kept).toMatchObject({ source: 'sale', collection: '', itemIds: [], saleId: 7 });
+    expect(normalizedCampaign(page({ saleId: 0 })).saleId).toBeNull();
+  });
+
+  it('asks a page of a sale\'s items for its sale and refuses it a code; any page may name a sale', () => {
+    expect(problemOf({ source: 'sale', saleId: 3 })).toBeNull();
+    expect(problemOf({ source: 'sale', saleId: null })).toBe('STOREFRONT_CAMPAIGN_SALE_INVALID');
+    expect(problemOf({ source: 'sale', saleId: 3, discountCode: 'YALDA' })).toBe('STOREFRONT_CAMPAIGN_CODE_ON_SALE');
+    expect(problemOf({ saleId: 3, discountCode: 'YALDA' })).toBeNull();
+    expect(problemOf({ saleId: 2.5 })).toBe('STOREFRONT_CAMPAIGN_SALE_INVALID');
+    expect(problemOf({ saleId: -1 })).toBe('STOREFRONT_CAMPAIGN_SALE_INVALID');
   });
 });
 

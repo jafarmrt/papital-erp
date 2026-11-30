@@ -57,7 +57,9 @@ const seo = process.env.MOCK_SEO ? JSON.parse(process.env.MOCK_SEO) : await read
 // phase 8.5b: «صفحه‌های ویژه» on the site now (`campaigns.json`, a list of pages whose `products` are slugs of the catalog;
 // MOCK_CAMPAIGNS=0 for none)
 const campaignList = process.env.MOCK_CAMPAIGNS === '0' ? [] : await readFile(path.join(dir, 'campaigns.json'), 'utf8').then(JSON.parse).catch(() => []);
-const campaignSummary = ({ slug, title, summary, hero, homeBanner, endsOn }) => ({ slug, title, summary, hero, homeBanner, endsOn });
+// v12 phase 11c: with MOCK_SALE_ENDS a page goes with a 20% sale to that day (its percent and last day), as a page whose sale is on
+const campaignSale = process.env.MOCK_SALE_ENDS ? { percent: 20, endsOn: process.env.MOCK_SALE_ENDS } : null;
+const campaignSummary = ({ slug, title, summary, hero, homeBanner, endsOn, sale }) => ({ slug, title, summary, hero, homeBanner, endsOn, sale: sale ?? campaignSale });
 // v12 phase 10 (launch pack): pages whose days are over while they are still on (MOCK_ENDED_CAMPAIGNS as JSON, a list of
 // `{ slug, title, products }` with catalog slugs); none by default, as an ERP not yet updated (it answers 404)
 const endedCampaignList = process.env.MOCK_ENDED_CAMPAIGNS ? JSON.parse(process.env.MOCK_ENDED_CAMPAIGNS) : [];

@@ -31,6 +31,8 @@ const body = z.object({
   slug: text(CAMPAIGN_SLUG_MAX * 2), title: text(CAMPAIGN_TITLE_MAX * 2), summary: text(CAMPAIGN_SUMMARY_MAX * 2), body: text(CAMPAIGN_BODY_MAX * 2),
   heroAssetId: z.number().int().min(1).max(2_147_483_647).nullable(), source: z.enum(CAMPAIGN_SOURCES), collection: text(CAMPAIGN_COLLECTION_MAX * 2),
   itemIds: z.array(z.number().int().min(1).max(2_147_483_647)).max(CAMPAIGN_PRODUCTS_MAX * 2), discountCode: text(60),
+  // v12 phase 11c: the sale the page goes with; a request without it keeps none
+  saleId: z.number().int().min(1).max(2_147_483_647).nullable().optional(),
   startsOn: text(10), endsOn: text(10), homeBanner: z.boolean(), isActive: z.boolean(),
 });
 const createSchema = z.object({ body: body.strict() });

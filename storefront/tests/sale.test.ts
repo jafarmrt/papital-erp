@@ -1,13 +1,13 @@
-// v12 phase 11b: a timed sale on the site (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §8.4): the product page says its last
+// v12 phase 11b and 11c: a timed sale on the site (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §8.4 and §8.5): the product page says its last
 // day, the cart strikes the sale line's base price and says what the sale takes off, the checkout's summary has its
 // «تخفیف حراج» row beside the code (which leaves the sale line out), and the order page keeps it. The mock puts the
-// sample's item with a price before on a sale (MOCK_SALE_ENDS). Run `npm run build` first (`npm test` does).
+// sample's item with a price before on a sale (MOCK_SALE_ENDS), and its campaign page goes with a 20% sale. Run `npm run build` first (`npm test` does).
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
-import { faDay, formatPrice } from '../app/lib/format';
-import { saleEndOf } from '../app/lib/compareAt';
+import { faDay, faDigits, formatPrice } from '../app/lib/format';
+import { campaignSaleOf, saleEndOf } from '../app/lib/compareAt';
 
 const PORT = 3960;
 const KEY = 'test-key-not-a-secret';
@@ -107,6 +107,22 @@ describe('a timed sale on the site', () => {
     expect(refused.html).toMatch(/id="field-discountCode"[^>]*aria-invalid="true"/);
     expect(refused.html).toContain('پست پیشتاز');
     expect(refused.html).toContain('تخفیف حراج');
+  });
+
+  it('says a page\'s sale, its percent and last day, at the top of the page and on its home banner, with the code\'s hint', async () => {
+    const said = `${faDigits(20)}٪ تخفیف تا ${faDay(ENDS)}`;
+    const campaign = await page('/campaigns/yalda');
+    expect(campaign.html).toContain(said);
+    expect(campaign.html).toContain('کد روی کالاهای حراجی کار نمی‌کند');
+    const home = await page('/');
+    expect(home.html).toContain(said);
+  });
+
+  it('draws a page\'s sale only when its percent and day are what a sale can be', () => {
+    expect(campaignSaleOf({ percent: 20, endsOn: ENDS })).toEqual({ percent: 20, endsOn: ENDS });
+    for (const bad of [null, undefined, 'yes', { percent: 0, endsOn: ENDS }, { percent: 91, endsOn: ENDS }, { percent: 12.5, endsOn: ENDS }, { percent: '20', endsOn: ENDS }, { percent: 20, endsOn: '2099-13-45' }, { percent: 20 }]) {
+      expect(campaignSaleOf(bad), JSON.stringify(bad)).toBeNull();
+    }
   });
 
   it('says a sale\'s last day only beside a price it strikes, and only a real day', () => {

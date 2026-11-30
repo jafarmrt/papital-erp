@@ -1,5 +1,6 @@
 import type { StorefrontImage, StorefrontProductCard } from './storefrontContracts.js';
 import type { CampaignStatus, CampaignValues } from './storefrontCampaignRules.js';
+import type { SaleStatus } from './storefrontSaleRules.js';
 
 /**
  * v11 phase 8.5b: «صفحه‌های ویژه», one contract for the server, the «فروشگاه سایت» tab and the storefront app
@@ -22,6 +23,8 @@ export interface CampaignsView {
   campaigns: CampaignRow[];
   /** the ERP collections of live products, for the page's collection */
   collections: string[];
+  /** v12 phase 11c: the sales a page may go with (not removed), newest first, with where each stands today */
+  sales: Array<{ id: number; title: string; percent: number; status: SaleStatus; endsOn: string }>;
 }
 
 /** An image of the media library a page may take as its hero (it has a light version) */
@@ -51,6 +54,11 @@ export interface StorefrontCampaignSummary {
   homeBanner: boolean;
   /** the last day it shows (Tehran), '' for no end */
   endsOn: string;
+  /**
+   * v12 phase 11c: the page's sale while it is on and inside its days: its percent and last day (a Tehran day), for
+   * «۲۰٪ تخفیف تا ۲۵ آذر»; null otherwise. Nothing else of the sale is sent.
+   */
+  sale: { percent: number; endsOn: string } | null;
 }
 
 /** `GET /api/storefront/v1/campaigns/:slug`: one page on the site now */

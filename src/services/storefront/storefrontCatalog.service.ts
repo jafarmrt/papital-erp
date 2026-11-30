@@ -17,7 +17,7 @@ import { compareAtOf, imagesOf, pricesOf } from './storefrontItemData.js';
 import { smsLoginOn } from './storefrontSmsSettings.service.js';
 import { emailCodesOn } from './storefrontEmailOtp.service.js';
 import { keptOnSale } from './storefrontOnSaleCache.js';
-import { bestSaleOf, type LiveSale, type SalePrice } from '../../lib/storefront/storefrontSaleRules.js';
+import { bestSaleOf, saleCovers, type LiveSale, type SalePrice } from '../../lib/storefront/storefrontSaleRules.js';
 import { salesToday } from './storefrontSaleLive.js';
 
 /**
@@ -203,13 +203,18 @@ export async function catalogPage(query: CatalogQuery): Promise<StorefrontCatalo
  * v11 phase 8.5b: the cards of a campaign page: the chosen items still on the site in the given order, or a collection's
  * items in the shop's order; at most `limit`
  */
-export async function campaignCards(products: { itemIds: number[] } | { collection: string }, limit: number): Promise<StorefrontProductCard[]> {
+/** v12 phase 11c: a page's items: chosen ones, a collection's, or those a sale of a category, collection or the whole site covers */
+export type CampaignProducts = { itemIds: number[] } | { collection: string } | { sale: Pick<LiveSale, 'scope' | 'itemIds' | 'category' | 'collection'> };
+
+export async function campaignCards(products: CampaignProducts, limit: number): Promise<StorefrontProductCard[]> {
   const settings = await storefrontSettingValues(orm);
   const onSale = await publicOnSale(settings);
   let chosen: OnSale[];
   if ('itemIds' in products) {
     const byId = new Map(onSale.map(item => [item.itemId, item]));
     chosen = products.itemIds.map(id => byId.get(id)).filter((item): item is OnSale => item !== undefined);
+  } else if ('sale' in products) {
+    chosen = onSale.filter(item => saleCovers(products.sale, item));
   } else {
     chosen = onSale.filter(item => item.collections.includes(products.collection));
   }

@@ -6,6 +6,8 @@ import { campaign, endedCampaign } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { campaignPath, mediaPath } from '../lib/brand';
 import { faDay } from '../lib/format';
+import { campaignSaleOf } from '../lib/compareAt';
+import { SaleLine } from '../components/CampaignSale';
 import { pageMeta } from '../lib/meta';
 import { breadcrumbLd } from '../lib/jsonLd';
 import type { StorefrontEndedCampaign } from '@erp/storefront/storefrontCampaignContracts';
@@ -51,7 +53,7 @@ export function meta({ data: loaded, matches }: Route.MetaArgs) {
   });
 }
 
-function CodeBox({ code }: { code: string }) {
+function CodeBox({ code, saleHint }: { code: string; saleHint: boolean }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
     navigator.clipboard?.writeText(code).then(() => setCopied(true), () => setCopied(false));
@@ -63,6 +65,7 @@ function CodeBox({ code }: { code: string }) {
         <span className="leading-7">
           هنگام ثبت سفارش این کد را بنویسید:
           <bdi dir="ltr" className="mt-1 block font-mono text-lg font-bold tracking-wider text-brand sm:ms-2 sm:mt-0 sm:inline">{code}</bdi>
+          {saleHint ? <span className="mt-1 block text-sm text-muted-foreground">کد روی کالاهای حراجی کار نمی‌کند.</span> : null}
         </span>
       </p>
       <button type="button" onClick={copy} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control border border-brand/30 bg-card px-4 font-medium hover:border-brand">
@@ -105,6 +108,9 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
   if (!page) return ended ? <EndedCampaign ended={ended} /> : null;
   const paragraphs = campaignParagraphs(page.body);
   const until = faDay(page.endsOn);
+  // v12 phase 11c: the sale the page goes with, while it is on
+  const sale = campaignSaleOf(page.sale);
+  const saleHint = sale !== null || page.products.some(p => typeof p.saleEndsOn === 'string' && p.saleEndsOn !== '');
   return (
     <div className="mx-auto max-w-7xl px-4 pt-6 lg:px-8 lg:pt-10">
       <nav aria-label="مسیر" className="text-sm text-muted-foreground">
@@ -119,6 +125,7 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
         <h1 className="text-3xl font-extrabold leading-tight text-balance lg:text-5xl">{page.title}</h1>
         <div className="tile-rule mt-4 w-24" aria-hidden />
         {page.summary ? <p className="mt-4 text-lg leading-9 text-muted-foreground">{page.summary}</p> : null}
+        {sale ? <SaleLine sale={sale} className="mt-4" /> : null}
         {until ? <p className="mt-2 text-sm font-medium text-brand">{`تا پایان ${until}`}</p> : null}
       </header>
       {paragraphs.length ? (
@@ -128,7 +135,7 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
           ))}
         </div>
       ) : null}
-      {page.discountCode ? <div className="max-w-3xl"><CodeBox code={page.discountCode} /></div> : null}
+      {page.discountCode ? <div className="max-w-3xl"><CodeBox code={page.discountCode} saleHint={saleHint} /></div> : null}
       <section className="pt-10 lg:pt-14" aria-labelledby="campaign-products">
         <h2 id="campaign-products" className="text-xl font-extrabold lg:text-3xl">محصولات این صفحه</h2>
         <div className="tile-rule mt-2 w-20 lg:mt-3 lg:w-24" aria-hidden />

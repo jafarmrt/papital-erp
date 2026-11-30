@@ -3,11 +3,13 @@ import { Save, Sparkles, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { useSaveCampaignMutation } from '../../hooks/queries/useStorefrontCampaignQueries';
-import type { CampaignInput, CampaignRow } from '../../lib/storefront/storefrontCampaignContracts';
+import type { CampaignInput, CampaignRow, CampaignsView } from '../../lib/storefront/storefrontCampaignContracts';
 import {
   CAMPAIGN_BODY_MAX, CAMPAIGN_SOURCES, CAMPAIGN_SOURCE_TITLES, CAMPAIGN_SUMMARY_MAX, CAMPAIGN_TEMPLATES, campaignProblem, normalizedCampaign,
   type CampaignSource,
 } from '../../lib/storefront/storefrontCampaignRules';
+import { SALE_STATUS_TITLES } from '../../lib/storefront/storefrontSaleRules';
+import { isoToJalaliDate } from '../../utils/calendarDate';
 import { formatPersianNumber } from '../../utils/persianNumber';
 import { errorMessageOf } from '../../utils';
 import { StorefrontCampaignHeroPicker } from './StorefrontCampaignHeroPicker';
@@ -17,17 +19,21 @@ import { StorefrontCampaignProducts, type ChosenProduct } from './StorefrontCamp
  * v11 phase 8.5b: one campaign page of the site. The texts may start from a template (Yalda) whose words are placeholders
  * to rewrite; the page shows on the site only while it is on and between its two days. The form checks what it can before
  * sending (the same rules as the server); the server checks the image, the items, the collection and the code again.
+ * v12 phase 11c: a page may go with a sale of «حراج‌ها» (its percent and last day then show on the page while the sale is
+ * on), or take its items from that sale; such a page carries no code, since a code never works on sale items.
  */
 const field = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-base sm:text-sm';
 const label = 'mb-1 block text-xs font-bold text-slate-700';
 const check = 'flex min-h-11 items-center gap-2 text-sm text-slate-700';
 
 const EMPTY: CampaignInput = {
-  slug: '', title: '', summary: '', body: '', heroAssetId: null, source: 'collection', collection: '', itemIds: [], discountCode: '',
+  slug: '', title: '', summary: '', body: '', heroAssetId: null, source: 'collection', collection: '', itemIds: [], saleId: null, discountCode: '',
   startsOn: '', endsOn: '', homeBanner: false, isActive: true,
 };
 
-export function StorefrontCampaignEditor({ campaign, collections, onClose }: { campaign: CampaignRow | null; collections: string[]; onClose: () => void }) {
+export function StorefrontCampaignEditor({ campaign, collections, sales, onClose }: {
+  campaign: CampaignRow | null; collections: string[]; sales: CampaignsView['sales']; onClose: () => void;
+}) {
   const id = useId();
   const save = useSaveCampaignMutation();
   const [form, setForm] = useState<CampaignInput>(() => {
@@ -40,7 +46,11 @@ export function StorefrontCampaignEditor({ campaign, collections, onClose }: { c
   const [shown, setShown] = useState(false);
   const set = <K extends keyof CampaignInput>(key: K, value: CampaignInput[K]) => setForm(f => ({ ...f, [key]: value }));
 
-  const input: CampaignInput = { ...form, itemIds: form.source === 'products' ? chosen.map(c => c.itemId) : [] };
+  const input: CampaignInput = {
+    ...form, itemIds: form.source === 'products' ? chosen.map(c => c.itemId) : [], discountCode: form.source === 'sale' ? '' : form.discountCode,
+  };
+  // a sale removed since the page was kept stays named on the page until the owner picks another
+  const keptSaleGone = form.saleId !== null && !sales.some(s => s.id === form.saleId);
   const problem = campaignProblem(normalizedCampaign(input));
   const fromTemplate = (key: string) => {
     const template = CAMPAIGN_TEMPLATES.find(t => t.key === key);
@@ -107,7 +117,9 @@ export function StorefrontCampaignEditor({ campaign, collections, onClose }: { c
               </label>
             ))}
           </div>
-          {form.source === 'collection' ? (
+          {form.source === 'sale' ? (
+            <p className="text-xs leading-5 text-slate-500">محصولات حراجِ انتخاب‌شده در پایین که روی سایت‌اند نشان داده می‌شوند: کالاهای انتخابی حراج به ترتیب خودش، وگرنه به ترتیب فروشگاه.</p>
+          ) : form.source === 'collection' ? (
             <div>
               <label htmlFor={`${id}-collection`} className={label}>کالکشن</label>
               <select id={`${id}-collection`} className={field} value={form.collection} onChange={e => set('collection', e.target.value)}>
@@ -121,10 +133,26 @@ export function StorefrontCampaignEditor({ campaign, collections, onClose }: { c
           )}
         </fieldset>
         <div>
+          <label htmlFor={`${id}-sale`} className={label}>{form.source === 'sale' ? 'حراج این صفحه' : 'حراجی که روی صفحه دیده می‌شود (اختیاری)'}</label>
+          <select id={`${id}-sale`} className={field} value={form.saleId ?? ''} aria-describedby={`${id}-sale-hint`}
+            onChange={e => set('saleId', e.target.value ? Number(e.target.value) : null)}>
+            <option value="">{form.source === 'sale' ? 'انتخاب کنید' : 'بی حراج'}</option>
+            {keptSaleGone && <option value={form.saleId ?? ''}>حراجِ حذف‌شده</option>}
+            {sales.map(s => (
+              <option key={s.id} value={s.id}>{`${s.title}، ${formatPersianNumber(s.percent)}٪ تا ${isoToJalaliDate(s.endsOn)} (${SALE_STATUS_TITLES[s.status]})`}</option>
+            ))}
+          </select>
+          <p id={`${id}-sale-hint`} className="mt-1 text-xs leading-5 text-slate-500">
+            {keptSaleGone ? 'حراج این صفحه حذف شده و روی سایت دیده نمی‌شود؛ حراج دیگری انتخاب کنید یا آن را بردارید.' : 'تا حراج در جریان است، درصد و روز پایانش بالای صفحه و بنر صفحهٔ اصلی نوشته می‌شود.'}
+          </p>
+        </div>
+        {form.source !== 'sale' && (
+        <div>
           <label htmlFor={`${id}-code`} className={label}>کد تخفیفی که روی صفحه دیده می‌شود (اختیاری)</label>
           <input id={`${id}-code`} dir="ltr" className={field} value={form.discountCode} onChange={e => set('discountCode', e.target.value.toUpperCase())} placeholder="YALDA1405" aria-describedby={`${id}-code-hint`} />
-          <p id={`${id}-code-hint`} className="mt-1 text-xs leading-5 text-slate-500">کد باید در «کدهای تخفیف» ساخته شده باشد. سایت آن را فقط وقتی نشان می‌دهد که کد فعال و برای خریداران تکی باز است.</p>
+          <p id={`${id}-code-hint`} className="mt-1 text-xs leading-5 text-slate-500">کد باید در «کدهای تخفیف» ساخته شده باشد. سایت آن را فقط وقتی نشان می‌دهد که کد فعال و برای خریداران تکی باز است. کد روی کالاهای حراجی کار نمی‌کند.</p>
         </div>
+        )}
         <div className="grid gap-3 sm:grid-cols-2 md:col-span-2">
           <div>
             <label htmlFor={`${id}-starts`} className={label}>از روز (خالی یعنی از همین حالا)</label>

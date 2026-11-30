@@ -6,10 +6,12 @@ import { siteEnv } from '../lib/site.server';
 import { campaignPath, mediaPath } from '../lib/brand';
 import { DEFAULT_SHOP } from '../lib/shopInfo';
 import { faDay } from '../lib/format';
+import { campaignSaleOf } from '../lib/compareAt';
 import { isTopPart, todayHome } from '../lib/home';
 import { homeCatalog } from '../lib/homeData.server';
 import { brandOf, pageMeta } from '../lib/meta';
 import { CampaignHeroImage } from '../components/CampaignHero';
+import { SaleLine } from '../components/CampaignSale';
 import { HomeSections } from '../components/home/HomeSections';
 import { useRootData } from '../root';
 import { homeLd } from '../lib/jsonLd';
@@ -65,6 +67,7 @@ function languageAlternates(siteUrl: string, alternate: string): Array<Record<st
 /** phase 8.5b: the top of the home page while a «صفحهٔ ویژه» asks for it; the shop's own words come back when it ends */
 function CampaignBanner({ banner }: { banner: NonNullable<Route.ComponentProps['loaderData']['banner']> }) {
   const until = faDay(banner.endsOn);
+  const sale = campaignSaleOf(banner.sale);
   return (
     <section className="border-b border-border bg-brand-soft" aria-labelledby="campaign-banner">
       <div className="mx-auto grid max-w-7xl items-center gap-6 px-4 py-7 lg:grid-cols-2 lg:gap-16 lg:px-8 lg:py-16">
@@ -76,6 +79,7 @@ function CampaignBanner({ banner }: { banner: NonNullable<Route.ComponentProps['
         <div>
           {until ? <p className="text-sm font-medium text-brand lg:text-base">{`تا پایان ${until}`}</p> : null}
           <h1 id="campaign-banner" className="mt-2 text-3xl font-extrabold leading-tight text-balance sm:text-5xl lg:mt-3 lg:text-6xl">{banner.title}</h1>
+          {sale ? <SaleLine sale={sale} className="mt-3" /> : null}
           {banner.summary ? <p className="mt-3 max-w-lg leading-8 text-muted-foreground lg:mt-5 lg:text-lg lg:leading-9">{banner.summary}</p> : null}
           <div className="mt-5 flex flex-wrap gap-3 lg:mt-8">
             <Link to={campaignPath(banner.slug)} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 sm:flex-none">
