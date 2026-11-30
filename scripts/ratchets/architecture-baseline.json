@@ -118,6 +118,7 @@
     "src/services/idempotency.service.ts": 2,
     "src/services/messenger/messengerLinks.service.ts": 2,
     "src/services/projects/projectManagers.ts": 1,
+    "src/services/storefront/storefrontMessagePurge.ts": 1,
     "src/services/system/factoryReset.service.ts": 4,
     "src/services/users/roleAdmin.service.ts": 1,
     "src/services/woocommerce/wcSyncRunPurge.ts": 1,

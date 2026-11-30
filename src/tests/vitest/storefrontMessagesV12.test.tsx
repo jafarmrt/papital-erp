@@ -74,6 +74,8 @@ describe('the screen of the messages of the site', () => {
     const list = await screen.findByRole('list', { name: 'پیام‌ها' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(within(list).getByText('علی رضایی · 09123456789')).toBeTruthy();
+    // the owner's decision of 2026-11-29: the page says how long a message is kept
+    expect(screen.getByText(/هر پیام ۱۲ ماه پس از رسیدنش خودکار و برای همیشه پاک می‌شود/)).toBeTruthy();
     const states = screen.getByRole('navigation', { name: 'وضعیت پیام‌ها' });
     expect(within(states).getAllByRole('button').map(button => button.textContent)).toEqual(['همه (۲)', 'تازه (۱)', 'دیده‌شده (۰)', 'پاسخ داده شد (۱)']);
     expect(calls().map(call => call.url)).toEqual(['/storefront/messages?page=1']);

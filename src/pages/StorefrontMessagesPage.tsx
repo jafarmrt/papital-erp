@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Inbox } from 'lucide-react';
 import { useHasPermission } from '../contexts/AuthContext';
 import { useMessageListQuery, useMessageQuery } from '../hooks/queries/useStorefrontMessageQueries';
-import { MESSAGE_STATUSES, MESSAGE_STATUS_TITLES, isMessageStatus, type MessageStatus } from '../lib/storefront/storefrontMessageRules';
+import { MESSAGE_RETENTION_MONTHS, MESSAGE_STATUSES, MESSAGE_STATUS_TITLES, isMessageStatus, type MessageStatus } from '../lib/storefront/storefrontMessageRules';
 import { MessageView, statusChip } from '../components/storefront/messages/MessageView';
 import { errorMessageOf } from '../utils';
 import { formatPersianDateTime } from '../utils/dateUtils';
@@ -51,6 +51,7 @@ export default function StorefrontMessagesPage() {
         </h1>
         <p className="text-xs leading-6 text-slate-500">
           هر چه بازدیدکنندگان با فرم‌های سایت می‌فرستند این‌جا می‌آید. سایت به نشانی یا شماره‌ای که بازدیدکننده نوشته خودکار چیزی نمی‌فرستد؛ پاسخ با شماست.
+          {` هر پیام ${formatPersianNumber(MESSAGE_RETENTION_MONTHS)} ماه پس از رسیدنش خودکار و برای همیشه پاک می‌شود.`}
           {!canManage && ' شما فقط می‌توانید ببینید.'}
         </p>
       </header>

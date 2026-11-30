@@ -25,6 +25,7 @@ import { StorefrontOrderWorker } from './src/services/storefront/storefrontOrder
 import { StorefrontSmsWorker } from './src/services/storefront/storefrontSms.service.js';
 import { purgeOldAutoRuns } from './src/services/woocommerce/wcSyncRunPurge.js';
 import { purgeEndedSessions } from './src/services/auth/sessionPurge.js';
+import { purgeOldSiteMessages } from './src/services/storefront/storefrontMessagePurge.js';
 import { pool, getDatabaseMode } from './src/db/drizzle.js';
 import { decideProcessErrorAction, processErrorMessage } from './src/lib/processErrorPolicy.js';
 import { REQUEST_TIMEOUT_MS } from './src/lib/media/mediaRules.js';
@@ -97,6 +98,8 @@ async function startServer() {
     OperationalPurgeService.register('wcAutoPushRuns', () => purgeOldAutoRuns());
     // 10.3 package 5 (ت۴۷ item 4): and of the closed or expired sign-in sessions that ended more than 90 days ago
     OperationalPurgeService.register('endedUserSessions', () => purgeEndedSessions());
+    // v12 phase 10 (owner's decision, 2026-11-29): and of the site's messages that arrived more than 12 months ago
+    OperationalPurgeService.register('oldSiteMessages', () => purgeOldSiteMessages());
     OperationalPurgeService.start();
     // 10.2 package 6 (D-04 part B): the automatic stock push to the online shop, a run a minute while its setting is on
     WcShopSyncWorker.start();

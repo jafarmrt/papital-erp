@@ -37,7 +37,7 @@ export class OperationalPurgeService {
     if (process.env.NODE_ENV !== 'production') this.registered.delete(name);
   }
 
-  /** One purge; deletes run outside any transaction, each its own statement, and each purge on its own. */
+  /** One purge; deletes run outside any request transaction, each batch its own statement (or its own transaction), and each purge on its own. */
   static async purgeOnce(): Promise<OperationalPurgeResult> {
     const failed: string[] = [];
     const attempt = async (name: string, purge: RegisteredPurge): Promise<number> => {
