@@ -61,3 +61,15 @@ export interface StorefrontCampaignPage extends StorefrontCampaignSummary {
   /** the items on the site now, in the page's order (a collection's in the shop's order), at most CAMPAIGN_PRODUCTS_MAX */
   products: StorefrontProductCard[];
 }
+
+/**
+ * `GET /api/storefront/v1/campaigns/:slug/ended` (v12 phase 10, launch pack, start plan §7.4 «سئو پیش از سوئیچ»): a page
+ * whose last day has passed while it is still on, so its address says «این جشنواره تمام شد» instead of «پیدا نشد»: its
+ * title and its products on the site now, nothing else (no words, image, code or days)
+ */
+export interface StorefrontEndedCampaign {
+  slug: string;
+  title: string;
+  products: StorefrontProductCard[];
+}
+

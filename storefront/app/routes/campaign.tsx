@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { data, Link } from 'react-router';
 import { Check, Copy, TicketPercent } from 'lucide-react';
 import type { Route } from './+types/campaign';
-import { campaign } from '../lib/api.server';
+import { campaign, endedCampaign } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { campaignPath, mediaPath } from '../lib/brand';
 import { faDay } from '../lib/format';
 import { pageMeta } from '../lib/meta';
 import { breadcrumbLd } from '../lib/jsonLd';
+import type { StorefrontEndedCampaign } from '@erp/storefront/storefrontCampaignContracts';
 import { campaignParagraphs } from '@erp/storefront/storefrontCampaignRules';
 import { ProductGrid } from '../components/ProductCard';
 import { CampaignHeroImage } from '../components/CampaignHero';
@@ -20,13 +21,26 @@ import { JsonLdScripts } from '../components/JsonLdScripts';
  */
 export async function loader({ params }: Route.LoaderArgs) {
   const page = await campaign(params.slug);
-  if (!page) throw new Response('پیدا نشد', { status: 404 });
-  return { page, siteUrl: siteEnv().siteUrl };
+  const siteUrl = siteEnv().siteUrl;
+  if (page) return { page, ended: null, siteUrl };
+  // v12 phase 10 (launch pack, «سئو پیش از سوئیچ»): a page whose days are over says so, with its products, as «410 Gone»
+  // so search engines drop the address, and the buyer who comes from an old link or post still finds the shop
+  const ended = await endedCampaign(params.slug);
+  if (!ended) throw new Response('پیدا نشد', { status: 404 });
+  return data({ page: null, ended, siteUrl }, { status: 410 });
 }
 
-export function meta({ data, matches }: Route.MetaArgs) {
-  if (!data) return [];
-  const { page, siteUrl } = data;
+export function meta({ data: loaded, matches }: Route.MetaArgs) {
+  if (!loaded) return [];
+  const { page, ended, siteUrl } = loaded;
+  if (!page) {
+    // no canonical: the address is gone, and is asked to stay out of search engines
+    const title = ended ? `${ended.title}: این جشنواره تمام شد` : 'این جشنواره تمام شد';
+    return [
+      ...pageMeta({ matches, title, description: 'این جشنواره تمام شد. محصولات آن را در فروشگاه ببینید.', path: '', siteUrl: '' }),
+      { name: 'robots', content: 'noindex' },
+    ];
+  }
   return pageMeta({
     matches,
     title: page.title,
@@ -59,8 +73,36 @@ function CodeBox({ code }: { code: string }) {
   );
 }
 
+function EndedCampaign({ ended }: { ended: StorefrontEndedCampaign }) {
+  return (
+    <div className="mx-auto max-w-7xl px-4 pt-6 lg:px-8 lg:pt-10">
+      <nav aria-label="مسیر" className="text-sm text-muted-foreground">
+        <Link to="/" className="hover:text-foreground">خانه</Link>
+      </nav>
+      <header className="mt-3 max-w-3xl">
+        <h1 className="text-3xl font-extrabold leading-tight text-balance lg:text-5xl">این جشنواره تمام شد</h1>
+        <div className="tile-rule mt-4 w-24" aria-hidden />
+        <p className="mt-4 text-lg leading-9 text-muted-foreground">
+          {`«${ended.title}» به پایان رسیده است. محصولات آن را هنوز می‌توانید از فروشگاه بخرید.`}
+        </p>
+        <p className="mt-4">
+          <Link to="/products" className="inline-flex min-h-11 items-center rounded-control bg-brand px-5 font-medium text-brand-foreground hover:opacity-90">همهٔ محصولات</Link>
+        </p>
+      </header>
+      {ended.products.length ? (
+        <section className="pt-10 lg:pt-14" aria-labelledby="ended-products">
+          <h2 id="ended-products" className="text-xl font-extrabold lg:text-3xl">محصولات این جشنواره</h2>
+          <div className="tile-rule mt-2 w-20 lg:mt-3 lg:w-24" aria-hidden />
+          <div className="mt-5 lg:mt-8"><ProductGrid products={ended.products} eagerCount={2} /></div>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 export default function CampaignPage({ loaderData }: Route.ComponentProps) {
-  const { page, siteUrl } = loaderData;
+  const { page, ended, siteUrl } = loaderData;
+  if (!page) return ended ? <EndedCampaign ended={ended} /> : null;
   const paragraphs = campaignParagraphs(page.body);
   const until = faDay(page.endsOn);
   return (

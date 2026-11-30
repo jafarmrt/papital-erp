@@ -69,6 +69,11 @@ describe('cart and checkout', () => {
     expect(product.html).toContain('افزودن به سبد');
     expect(product.html).toContain('action="/cart"');
     expect((await page('/p/gift-set-sample')).html).toMatch(/disabled=""[^>]*>.*فعلاً ناموجود/s);
+    // v12 phase 10 (launch pack): a sold-out product offers one count, and that one off
+    const soldOut = (await page('/p/gift-set-sample')).html;
+    const select = /<select id="add-quantity"([^>]*)>([\s\S]*?)<\/select>/.exec(soldOut);
+    expect(select?.[1]).toContain('disabled=""');
+    expect([...(select?.[2] ?? '').matchAll(/<option value="(\d+)"/g)].map(m => m[1])).toEqual(['1']);
   });
 
   it('keeps the cart in an httpOnly cookie, merges the same product and refuses a post from another site', async () => {

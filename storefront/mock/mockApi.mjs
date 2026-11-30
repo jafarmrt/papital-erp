@@ -17,6 +17,13 @@ const SORTS = ['default', 'newest', 'price_asc', 'price_desc'];
 const TEXT_MAX = 100;
 const SLUG_MAX = 120;
 const { products } = JSON.parse(await readFile(path.join(dir, 'catalog.json'), 'utf8'));
+let pricesAsked = 0;
+// v12 phase 10 (launch pack): MOCK_STOCK as JSON `{ slug: { status, quantity } }` gives those products that stock (a
+// quantity: the count on the site, as an ERP whose shop shows counts)
+for (const [slug, stock] of Object.entries(process.env.MOCK_STOCK ? JSON.parse(process.env.MOCK_STOCK) : {})) {
+  const product = products.find(p => p.slug === slug);
+  if (product) product.stock = stock;
+}
 const settings = await readFile(path.join(dir, 'settings.json'), 'utf8').then(JSON.parse).catch(() => ({
   currency: 'IRR',
   payment: { cardNumber: '', cardHolder: '', bankName: '', iban: '' },
@@ -48,6 +55,9 @@ const seo = process.env.MOCK_SEO ? JSON.parse(process.env.MOCK_SEO) : await read
 // MOCK_CAMPAIGNS=0 for none)
 const campaignList = process.env.MOCK_CAMPAIGNS === '0' ? [] : await readFile(path.join(dir, 'campaigns.json'), 'utf8').then(JSON.parse).catch(() => []);
 const campaignSummary = ({ slug, title, summary, hero, homeBanner, endsOn }) => ({ slug, title, summary, hero, homeBanner, endsOn });
+// v12 phase 10 (launch pack): pages whose days are over while they are still on (MOCK_ENDED_CAMPAIGNS as JSON, a list of
+// `{ slug, title, products }` with catalog slugs); none by default, as an ERP not yet updated (it answers 404)
+const endedCampaignList = process.env.MOCK_ENDED_CAMPAIGNS ? JSON.parse(process.env.MOCK_ENDED_CAMPAIGNS) : [];
 // v12 phase 10a: «اطلاعات فروشگاه»; every field empty (the site keeps its own words) unless MOCK_SHOP_INFO gives the answer
 // as JSON (MOCK_SHOP_INFO=fail answers 500 and MOCK_SHOP_INFO=missing 404, as an ERP not yet updated does)
 const shopInfoMode = process.env.MOCK_SHOP_INFO ?? '';
@@ -96,6 +106,8 @@ const shopInfo = shopInfoMode && shopInfoMode !== 'fail' && shopInfoMode !== 'mi
   contact: { address: '', postalCode: '', phone: '', mobile: '', email: '', hours: '' },
   social: { instagram: '', telegram: '', youtube: '', aparat: '', linkedin: '' },
   copyright: '', shipping: { title: '', lines: [] }, alternateSiteLabel: '', enamad: { linkUrl: '', imageUrl: '' }, whatsappFloat: '',
+  // v12 phase 10 (launch pack): «بازگشت کالا» not said
+  returns: { days: null, fees: '' },
 };
 // v12 phase 9c: the menus of «فهرست‌های سایت»; every place off (null) unless MOCK_MENUS names them as JSON
 // (MOCK_MENUS=fail answers 500, to test the site's fallback)
@@ -415,6 +427,8 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://mock');
   const route = url.pathname.replace(/^\/api\/storefront\/v1/, '');
   if (url.pathname === '/__mock/last') return send(res, 200, { ...last, post: lastPost });
+  // v12 phase 10 (launch pack): how many times the buyer's group prices were asked for
+  if (url.pathname === '/__mock/prices-asked') return send(res, 200, { count: pricesAsked });
   if (url.pathname === '/__mock/form') {
     const key = url.searchParams.get('key') ?? '';
     if (url.searchParams.has('stamp') && mockForms[key]) mockForms[key] = { ...mockForms[key], stamp: url.searchParams.get('stamp'), ...(url.searchParams.has('title') ? { title: url.searchParams.get('title') } : {}) };
@@ -518,7 +532,19 @@ createServer(async (req, res) => {
     }
     return send(res, 404, { error: 'پیدا نشد' });
   }
-  if (route === '/account/prices') return send(res, 200, { data: { group: '', prices: [] } });
+  // v12 phase 10 (launch pack): MOCK_GROUP as JSON `{ session, group, slugs }` makes that session a buyer of the group,
+  // pricing those products; the session `expired-session` is 401 and any other a retail buyer (403), as the ERP answers
+  if (route === '/account/prices') {
+    pricesAsked += 1;
+    const session = String(req.headers['x-buyer-session'] ?? '');
+    const group = process.env.MOCK_GROUP ? JSON.parse(process.env.MOCK_GROUP) : null;
+    if (group && session === group.session) {
+      return send(res, 200, { data: { group: group.group, prices: group.slugs.map(slug => ({ slug, price: products.find(p => p.slug === slug)?.retailPrice ?? '0' })) } });
+    }
+    if (session === 'expired-session') return send(res, 401, { error: 'دوباره وارد شوید.', code: 'STOREFRONT_SESSION_REQUIRED' });
+    if (group || session) return send(res, 403, { error: 'گروه خرید ندارید.', code: 'STOREFRONT_NO_GROUP' });
+    return send(res, 200, { data: { group: '', prices: [] } });
+  }
   // v12 phase 8e: a proven email or phone on the signed-in account; replacing one needs the password
   if ((route === '/account/email' || route === '/account/phone') && req.method === 'POST') {
     const body = await readBody(req);
@@ -565,6 +591,15 @@ createServer(async (req, res) => {
     });
   }
   if (route === '/campaigns') return send(res, 200, { data: campaignList.map(campaignSummary) });
+  const endedSlug = /^\/campaigns\/([^/]+)\/ended$/.exec(route);
+  if (endedSlug) {
+    let wanted = '';
+    try { wanted = decodeURIComponent(endedSlug[1]); } catch { return send(res, 400, { error: 'درخواست نادرست' }); }
+    const page = endedCampaignList.find(c => c.slug === wanted);
+    if (!page) return send(res, 404, { error: 'این صفحه پیدا نشد.', code: 'STOREFRONT_CAMPAIGN_NOT_FOUND' });
+    const items = page.products.map(slug => products.find(p => p.slug === slug)).filter(Boolean).map(card);
+    return send(res, 200, { data: { slug: page.slug, title: page.title, products: items } });
+  }
   const campaignSlug = /^\/campaigns\/([^/]+)$/.exec(route);
   if (campaignSlug) {
     let wanted = '';

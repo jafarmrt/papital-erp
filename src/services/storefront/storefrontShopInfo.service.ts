@@ -7,7 +7,7 @@ import { logActivity } from '../../lib/auditLogger.js';
 import { OptimisticLockError } from '../../lib/occHelper.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import {
-  SHOP_SOCIALS, normalizedShopInfo, shippingLines, shopInfoError, type ShopInfoField, type ShopInfoValues, type ShopSocial,
+  SHOP_SOCIALS, normalizedShopInfo, shippingLines, shopInfoError, shopReturns, type ShopInfoField, type ShopInfoValues, type ShopSocial,
 } from '../../lib/storefront/storefrontShopInfoRules.js';
 import {
   STOREFRONT_SHOP_INFO_SETTING_KEYS as KEYS, type StorefrontPublicShopInfo, type StorefrontShopInfoInput, type StorefrontShopInfoView,
@@ -17,9 +17,9 @@ import { storefrontSettingValues } from './storefrontSettings.service.js';
 /**
  * v12 phase 10a (package 18, docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2): «اطلاعات فروشگاه» in `app_settings`
  * (`sf_info_*`): the brand's name and motto, the shop's address and contact details, its social pages, the footer's
- * texts, the e-namad seal's two addresses and the switch of the floating WhatsApp button. A group of its own with its own
- * version row, like the search and statistics settings, so saving it never makes another open form stale; one save is one
- * audit row in the same transaction. Every field is empty until the owner writes it, and the site then keeps its own.
+ * texts, the e-namad seal's two addresses, the switch of the floating WhatsApp button and (v12 phase 10, launch pack)
+ * «بازگشت کالا». A group of its own with its own version row, like the search and statistics settings, so saving it never
+ * makes another open form stale; one save is one audit row in the same transaction. Every field is empty until the owner writes it, and the site then keeps its own.
  */
 const FIELDS = (Object.keys(KEYS) as Array<ShopInfoField | 'version'>).filter((field): field is ShopInfoField => field !== 'version');
 const TEXT_FIELDS = FIELDS.filter((field): field is Exclude<ShopInfoField, 'whatsappFloat'> => field !== 'whatsappFloat');
@@ -92,5 +92,6 @@ export async function publicShopInfo(): Promise<StorefrontPublicShopInfo> {
     alternateSiteLabel: values.alternateSiteLabel,
     enamad: { linkUrl: values.enamadLinkUrl, imageUrl: values.enamadImageUrl },
     whatsappFloat: values.whatsappFloat ? (await storefrontSettingValues(orm)).whatsappNumber : '',
+    returns: shopReturns(values),
   };
 }

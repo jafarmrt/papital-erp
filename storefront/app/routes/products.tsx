@@ -2,7 +2,7 @@ import { Form, Link, useSubmit } from 'react-router';
 import type { Route } from './+types/products';
 import { catalog, collectionText, tooLongForCatalog } from '../lib/api.server';
 import { collectionDescription } from '../lib/collections';
-import { CATALOG_PAGE_SIZE, CATALOG_SORTS, parsePage, parseSort } from '../lib/catalog';
+import { CATALOG_PAGE_SIZE, CATALOG_SORTS, canonicalListPath, listNoindex, parsePage, parseSort } from '../lib/catalog';
 import { siteEnv } from '../lib/site.server';
 import { clientAddress } from '../lib/account.server';
 import { allowSearch, searchRetryAfter } from '../lib/visitorLimit.server';
@@ -23,7 +23,7 @@ import { JsonLdScripts } from '../components/JsonLdScripts';
 export async function loader({ request, params }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const collection = params.name ?? '';
-  const category = url.searchParams.get('category') ?? '';
+  const category = (url.searchParams.get('category') ?? '').trim();
   const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
   const sort = parseSort(url.searchParams.get('sort'));
   const page = parsePage(url.searchParams.get('page'));
@@ -40,7 +40,9 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const text = !collection && !category && !q ? await fixedText('fixed-products') : null;
   // v12 phase 10e: a collection's own page (no category or search inside it, its first page) opens with the words the shop wrote for it
   const words = collection && !category && !q && page === 1 ? await collectionText(collection) : null;
-  return { result, collection, category, q, sort, page, siteUrl: siteEnv().siteUrl, path: url.pathname + url.search, text, words };
+  return { result, collection, category, q, sort, page, siteUrl: siteEnv().siteUrl, path: canonicalListPath(url.pathname, { category, q, page }), text, words,
+    // a page past the last holds nothing, so it is no page for a search engine either
+    pastLast: page > 1 && result.data.length === 0 };
 }
 
 export function meta({ data, matches }: Route.MetaArgs) {
@@ -48,7 +50,10 @@ export function meta({ data, matches }: Route.MetaArgs) {
   const title = data.collection ? `کالکشن ${data.collection}` : data.category || (data.q ? `جست‌وجوی «${data.q}»` : 'همهٔ محصولات');
   const description = collectionDescription(data.words)
     || `${title} پاپیتال: زیورآلات دست‌ساز با نقش کاشی‌های ایران، با قیمت روشن و ارسال به سراسر ایران.`;
-  return pageMeta({ matches, ...fixedHead(data.text, { title, description }), path: data.path, image: data.words?.image ? mediaPath(data.words.image.sha256) : undefined, siteUrl: data.siteUrl });
+  return [
+    ...pageMeta({ matches, ...fixedHead(data.text, { title, description }), path: data.path, image: data.words?.image ? mediaPath(data.words.image.sha256) : undefined, siteUrl: data.siteUrl }),
+    ...(listNoindex(data.q) || data.pastLast ? [{ name: 'robots', content: 'noindex' }] : []),
+  ];
 }
 
 export default function Products({ loaderData }: Route.ComponentProps) {

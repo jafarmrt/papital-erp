@@ -213,7 +213,8 @@ export async function productBySlug(slug: string): Promise<StorefrontProductDeta
   return {
     ...cardOf(item, stockOf(sellable, item.itemId, settings), images.find(i => i.isCover) ?? images[0] ?? null),
     description: item.description, material: item.material, size: item.size, color: item.color,
-    weightGrams: item.weight !== null && item.weight > 0 ? Math.round(item.weight) : null, designYear: item.designYear,
+    // rounded up like the checkout's cart weight, so a weight-priced row read from the product page is the one the checkout picks
+    weightGrams: item.weight !== null && item.weight > 0 ? Math.ceil(item.weight) : null, designYear: item.designYear,
     seoTitle: item.seoTitle, seoDescription: item.seoDescription, images, sameDesign,
   };
 }

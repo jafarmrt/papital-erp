@@ -10,11 +10,11 @@ import { mediaFilePath } from '../../lib/media/mediaPaths.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
 import {
-  CAMPAIGNS_MAX, CAMPAIGN_PRODUCTS_MAX, campaignProblem, campaignStatus, isCampaignSource, normalizedCampaign, tehranDayOf,
+  CAMPAIGNS_MAX, CAMPAIGN_PRODUCTS_MAX, ENDED_CAMPAIGN_PRODUCTS_MAX, campaignProblem, campaignStatus, isCampaignSource, normalizedCampaign, tehranDayOf,
   type CampaignValues,
 } from '../../lib/storefront/storefrontCampaignRules.js';
 import type {
-  CampaignHeroOptionPage, CampaignInput, CampaignRow, CampaignsView, StorefrontCampaignPage, StorefrontCampaignSummary,
+  CampaignHeroOptionPage, CampaignInput, CampaignRow, CampaignsView, StorefrontCampaignPage, StorefrontCampaignSummary, StorefrontEndedCampaign,
 } from '../../lib/storefront/storefrontCampaignContracts.js';
 import type { StorefrontImage } from '../../lib/storefront/storefrontContracts.js';
 import { campaignCards, catalogItems } from './storefrontCatalog.service.js';
@@ -306,6 +306,21 @@ export async function publicCampaign(slug: string): Promise<StorefrontCampaignPa
   if (!row) throw new NotFoundError('صفحه پیدا نشد.', undefined, 'STOREFRONT_CAMPAIGN_NOT_FOUND');
   const products = await campaignCards(row.source === 'products' ? { itemIds: row.itemIds ?? [] } : { collection: row.collection }, CAMPAIGN_PRODUCTS_MAX);
   return { ...summaryOf(row, await heroImages([row])), body: row.body, discountCode: await shownCode(row.discountCode), products };
+}
+
+/**
+ * `GET /api/storefront/v1/campaigns/:slug/ended` (v12 phase 10): a page that is on and not removed but whose last day has
+ * passed (the database's clock, as `campaignOpenNow`), with its title and up to eight of its products on the site now; the
+ * same 404 for any other (one that is off, removed, not yet begun, open now, without an end, or unknown)
+ */
+export async function endedCampaign(slug: string): Promise<StorefrontEndedCampaign> {
+  const [row] = await orm.select().from(storefrontCampaigns).where(and(
+    eq(storefrontCampaigns.isDeleted, 0), eq(storefrontCampaigns.isActive, 1), eq(storefrontCampaigns.slug, slug),
+    isNotNull(storefrontCampaigns.endsAt), lte(storefrontCampaigns.endsAt, sql`now()`),
+  )).limit(1);
+  if (!row) throw new NotFoundError('صفحه پیدا نشد.', undefined, 'STOREFRONT_CAMPAIGN_NOT_FOUND');
+  const products = await campaignCards(row.source === 'products' ? { itemIds: row.itemIds ?? [] } : { collection: row.collection }, ENDED_CAMPAIGN_PRODUCTS_MAX);
+  return { slug: row.slug, title: row.title, products };
 }
 
 const MEDIA_FILE = /^([0-9a-f]{64})(-thumb)?\.webp$/;

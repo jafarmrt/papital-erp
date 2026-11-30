@@ -5,7 +5,7 @@ import type { StorefrontGroupPrices } from '@erp/storefront/storefrontBuyerContr
 import { product as productBySlug, publicSettings } from '../lib/api.server';
 import { accountCall, crossSite, sameSite, sessionOf } from '../lib/account.server';
 import { CART_FULL, cartCookie, cartOf, changeCart, formQuantity, type CartChange } from '../lib/cart.server';
-import { RETAIL_LINE_QUANTITY_MAX, ORDER_LINE_QUANTITY_MAX } from '@erp/storefront/storefrontOrderRules';
+import { lineLimit } from '../lib/lineLimit';
 import { siteEnv } from '../lib/site.server';
 import { productPath } from '../lib/brand';
 import { faNumber, formatPrice } from '../lib/format';
@@ -27,10 +27,6 @@ import { useSaleEvent } from '../components/SaleEvents';
  * buyer) and the count on the site when the shop shows counts; «یکی بیشتر» stops there, and a row above it is said and
  * holds the checkout back. The ERP checks both again when the order is placed.
  */
-/** The most of one row the buyer may order, and whether the count on the site (not the cap) is what holds it */
-const lineLimit = (cap: number, onSite: number | null) =>
-  onSite !== null && onSite < cap ? { limit: Math.max(0, onSite), byStock: true } : { limit: cap, byStock: false };
-
 export async function loader({ request }: Route.LoaderArgs) {
   const settings = await publicSettings();
   if (!settings.ordering) throw new Response('پیدا نشد', { status: 404 });
@@ -55,7 +51,8 @@ export async function loader({ request }: Route.LoaderArgs) {
       amount: unit && /^\d+$/.test(unit) ? (BigInt(unit) * BigInt(line.quantity)).toString() : '',
       gone: !item,
       wholesale: groupPrice.has(line.slug),
-      ...lineLimit(group ? ORDER_LINE_QUANTITY_MAX : RETAIL_LINE_QUANTITY_MAX, item?.stock?.quantity ?? null),
+      // v12 phase 10 review: a group's cap only for a product the group prices, as on the product page
+      ...lineLimit(groupPrice.has(line.slug) ? group : '', item?.stock?.quantity ?? null),
     };
   });
   const total = rows.reduce((sum, r) => (r.amount ? sum + BigInt(r.amount) : sum), 0n).toString();

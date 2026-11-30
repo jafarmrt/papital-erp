@@ -18,7 +18,7 @@ vi.mock('react-hot-toast', () => {
 
 const {
   SHOP_INFO_DEFAULTS, SHOP_LINK_MAX, defaultCopyright, enamadUrl, httpsLink, isPlainHost, normalizedShopInfo, safeShopText, shippingLines, shopEmail,
-  shopInfoError, shopPhone, shopPostalCode,
+  shopInfoError, shopPhone, shopPostalCode, shopReturnDays, shopReturns,
 } = await import('../../lib/storefront/storefrontShopInfoRules');
 const { STOREFRONT_SHOP_INFO_SETTING_KEYS } = await import('../../lib/storefront/storefrontShopInfoContracts');
 const { StorefrontShopInfoSection } = await import('../../components/storefront/StorefrontShopInfoForm');
@@ -28,7 +28,7 @@ type Values = Parameters<typeof shopInfoError>[0];
 const EMPTY: Values = {
   brandName: '', brandFullName: '', brandTagline: '', footerNote: '', address: '', postalCode: '', phone: '', mobile: '', email: '', hours: '',
   instagram: '', telegram: '', youtube: '', aparat: '', linkedin: '', copyright: '', shippingTitle: '', shippingText: '', alternateSiteLabel: '',
-  enamadLinkUrl: '', enamadImageUrl: '', whatsappFloat: false,
+  enamadLinkUrl: '', enamadImageUrl: '', whatsappFloat: false, returnDays: '', returnFees: '',
 };
 const view = (over: Partial<StorefrontShopInfoView> = {}): StorefrontShopInfoView => ({ ...EMPTY, version: 4, whatsappNumberSet: true, ...over });
 
@@ -148,6 +148,23 @@ describe('the rules of the shop details', () => {
       instagram: 'https://www.instagram.com/sample', shippingText: 'خط یک\nخط دو', whatsappFloat: true,
     });
     expect(shippingLines(saved.shippingText)).toEqual(['خط یک', 'خط دو']);
+  });
+
+  it('takes the return terms as days from 0 to a year, with who pays the post back only while an item can come back (v12 phase 10)', () => {
+    expect(['', ' ۱۴ ', '0', '365', '007'].map(shopReturnDays)).toEqual(['', '14', '0', '365', '7']);
+    for (const wrong of ['366', '-1', '1.5', 'دو هفته', '1e2', '1000']) expect(shopReturnDays(wrong)).toBeNull();
+    expect(shopInfoError({ ...EMPTY, returnDays: '400' })).toMatchObject({ field: 'returnDays' });
+    expect(shopInfoError({ ...EMPTY, returnDays: '14' })).toMatchObject({ field: 'returnFees' });
+    expect(shopInfoError({ ...EMPTY, returnDays: '14', returnFees: 'shop' })).toMatchObject({ field: 'returnFees' });
+    expect(shopInfoError({ ...EMPTY, returnFees: 'shop' })).toMatchObject({ field: 'returnFees' });
+    expect(shopInfoError({ ...EMPTY, returnDays: '۱۴', returnFees: 'free' })).toBeNull();
+    // «۰»: nothing comes back, so who pays for it is neither asked nor kept
+    expect(shopInfoError({ ...EMPTY, returnDays: '0' })).toBeNull();
+    expect(normalizedShopInfo({ ...EMPTY, returnDays: '0', returnFees: 'buyer' })).toMatchObject({ returnDays: '0', returnFees: '' });
+    expect(normalizedShopInfo({ ...EMPTY, returnDays: '۱۴', returnFees: 'buyer' })).toMatchObject({ returnDays: '14', returnFees: 'buyer' });
+    expect(shopReturns({ returnDays: '', returnFees: '' })).toEqual({ days: null, fees: '' });
+    expect(shopReturns({ returnDays: '0', returnFees: 'buyer' })).toEqual({ days: 0, fees: '' });
+    expect(shopReturns({ returnDays: '14', returnFees: 'free' })).toEqual({ days: 14, fees: 'free' });
   });
 
   it('gives the site a text only as one line within its length', () => {

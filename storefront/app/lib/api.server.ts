@@ -2,7 +2,7 @@ import type {
   StorefrontCatalogPage, StorefrontFacet, StorefrontFeedItem, StorefrontProductDetail, StorefrontPublicBrand, StorefrontPublicSettings,
 } from '@erp/storefront/storefrontContracts';
 import type { StorefrontPublicRedirect, StorefrontPublicSeo } from '@erp/storefront/storefrontSeoContracts';
-import type { StorefrontCampaignPage, StorefrontCampaignSummary } from '@erp/storefront/storefrontCampaignContracts';
+import type { StorefrontCampaignPage, StorefrontCampaignSummary, StorefrontEndedCampaign } from '@erp/storefront/storefrontCampaignContracts';
 import { CAMPAIGN_SLUG_MAX } from '@erp/storefront/storefrontCampaignRules';
 import { siteEnv } from './site.server';
 import { STOREFRONT_QUERY_TEXT_MAX, STOREFRONT_SLUG_MAX } from '@erp/storefront/storefrontRules';
@@ -273,6 +273,21 @@ export async function campaign(slug: string): Promise<StorefrontCampaignPage | n
     return (await get<{ data: StorefrontCampaignPage }>(`/campaigns/${slug}`, CAMPAIGN_TTL_MS)).data;
   } catch (error) {
     if (error instanceof StorefrontApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * v12 phase 10 (launch pack, «سئو پیش از سوئیچ»): a page whose last day has passed while it is still on, for its address to
+ * say «این جشنواره تمام شد» with its products instead of «پیدا نشد». null for anything else, and when the ERP cannot say
+ * (an ERP not yet updated answers 404): the address is then a 404 as before.
+ */
+export async function endedCampaign(slug: string): Promise<StorefrontEndedCampaign | null> {
+  if (!isCampaignSlug(slug)) return null;
+  try {
+    return (await get<{ data: StorefrontEndedCampaign }>(`/campaigns/${slug}/ended`, CAMPAIGN_TTL_MS)).data;
+  } catch (error) {
+    if (error instanceof StorefrontApiError) return null;
     throw error;
   }
 }

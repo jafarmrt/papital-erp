@@ -69,7 +69,7 @@ export async function runStorefrontShopInfoV12Tests(shouldRun: (id: string, ...e
     const empty = {
       brandName: '', brandFullName: '', brandTagline: '', footerNote: '', address: '', postalCode: '', phone: '', mobile: '', email: '', hours: '',
       instagram: '', telegram: '', youtube: '', aparat: '', linkedin: '', copyright: '', shippingTitle: '', shippingText: '', alternateSiteLabel: '',
-      enamadLinkUrl: '', enamadImageUrl: '', whatsappFloat: false,
+      enamadLinkUrl: '', enamadImageUrl: '', returnDays: '', returnFees: '', whatsappFloat: false,
     };
     const first = await erp.get('/api/storefront/shop-info');
     if (first.status !== 200 || JSON.stringify(first.body.data) !== JSON.stringify({ ...empty, version: 0, whatsappNumberSet: true })) {
@@ -81,6 +81,8 @@ export async function runStorefrontShopInfoV12Tests(shouldRun: (id: string, ...e
       contact: { address: '', postalCode: '', phone: '', mobile: '', email: '', hours: '' },
       social: { instagram: '', telegram: '', youtube: '', aparat: '', linkedin: '' },
       copyright: '', shipping: { title: '', lines: [] }, alternateSiteLabel: '', enamad: { linkUrl: '', imageUrl: '' }, whatsappFloat: '',
+      // v12 phase 10 (launch pack): «بازگشت کالا» not said, so the products tell nothing of it
+      returns: { days: null, fees: '' },
     };
     if (pubEmpty.status !== 200 || JSON.stringify(pubEmpty.body.data) !== JSON.stringify(emptyPublic)) wrong.push(`public defaults: ${pubEmpty.status} ${JSON.stringify(pubEmpty.body)}`);
 
@@ -91,7 +93,7 @@ export async function runStorefrontShopInfoV12Tests(shouldRun: (id: string, ...e
       hours: 'شنبه تا چهارشنبه، ۹ تا ۱۷', instagram: 'https://www.instagram.com/negarin.sample/', telegram: 'https://t.me/negarin_sample',
       copyright: 'حق نشر برای کارگاه نمونه است.', shippingTitle: 'ارسال و خرید', shippingText: ' پرداخت هنگام ثبت سفارش \r\n\r\nبسته‌بندی هدیه رایگان\n',
       alternateSiteLabel: 'سایت انگلیسی ما', enamadLinkUrl: 'https://trustseal.enamad.ir/?id=1&Code=abc',
-      enamadImageUrl: 'https://trustseal.enamad.ir/logo.aspx?id=1&Code=abc', whatsappFloat: true, version: 0,
+      enamadImageUrl: 'https://trustseal.enamad.ir/logo.aspx?id=1&Code=abc', whatsappFloat: true, returnDays: '۱۴', returnFees: 'buyer', version: 0,
     };
     const refusals: Array<[string, Body, string]> = [
       ['a seal on another host', { enamadImageUrl: 'https://evil.example/logo.png' }, 'enamadImageUrl'],
@@ -106,6 +108,10 @@ export async function runStorefrontShopInfoV12Tests(shouldRun: (id: string, ...e
       ['an email that carries a subject', { email: 'a?subject=x@shop.example' }, 'email'],
       ['a name of two lines', { brandName: 'نام\nدو خط' }, 'brandName'],
       ['seven lines of the footer column', { shippingText: Array.from({ length: 7 }, (_, n) => `خط ${n}`).join('\n') }, 'shippingText'],
+      ['return days that are not a number', { returnDays: 'دو هفته' }, 'returnDays'],
+      ['return days above a year', { returnDays: '400' }, 'returnDays'],
+      ['returns without who pays the post back', { returnFees: '' }, 'returnFees'],
+      ['an unknown payer of the post back', { returnFees: 'shop' }, 'returnFees'],
     ];
     for (const [what, change, field] of refusals) {
       const res = await erp.put('/api/storefront/shop-info', { ...form, ...change });
@@ -124,7 +130,8 @@ export async function runStorefrontShopInfoV12Tests(shouldRun: (id: string, ...e
     const kept = saved.body.data ?? {};
     if (saved.status !== 200 || kept.version !== 1 || kept.brandName !== 'نگارین' || kept.address !== 'تهران، خیابان نمونه، پلاک ۱'
       || kept.postalCode !== '1234567890' || kept.phone !== '02112345678' || kept.mobile !== '09120000000' || kept.email !== 'Info@shop.example'
-      || kept.shippingText !== 'پرداخت هنگام ثبت سفارش\nبسته‌بندی هدیه رایگان' || kept.whatsappFloat !== true || kept.whatsappNumberSet !== true) {
+      || kept.shippingText !== 'پرداخت هنگام ثبت سفارش\nبسته‌بندی هدیه رایگان' || kept.whatsappFloat !== true || kept.whatsappNumberSet !== true
+      || kept.returnDays !== '14' || kept.returnFees !== 'buyer') {
       wrong.push(`save: ${saved.status} ${JSON.stringify(saved.body)}`);
     }
     const stale = await erp.put('/api/storefront/shop-info', form);
@@ -141,23 +148,26 @@ export async function runStorefrontShopInfoV12Tests(shouldRun: (id: string, ...e
     // 4) the security review's contract: exactly these fields reach the site, and the button's number only while it is on
     const pub = await site('/api/storefront/v1/shop-info');
     const data = pub.body.data ?? {};
-    if (pub.status !== 200 || keys(data) !== 'alternateSiteLabel,brand,contact,copyright,enamad,footerNote,shipping,social,whatsappFloat'
+    if (pub.status !== 200 || keys(data) !== 'alternateSiteLabel,brand,contact,copyright,enamad,footerNote,returns,shipping,social,whatsappFloat'
       || keys(data.brand ?? {}) !== 'fullName,name,tagline' || keys(data.contact ?? {}) !== 'address,email,hours,mobile,phone,postalCode'
       || keys(data.social ?? {}) !== 'aparat,instagram,linkedin,telegram,youtube' || keys(data.shipping ?? {}) !== 'lines,title'
-      || keys(data.enamad ?? {}) !== 'imageUrl,linkUrl') {
+      || keys(data.enamad ?? {}) !== 'imageUrl,linkUrl' || keys(data.returns ?? {}) !== 'days,fees') {
       wrong.push(`public fields: ${pub.status} ${JSON.stringify(data)}`);
     } else if (data.brand.fullName !== `گالری نگارین ${tag}` || data.contact.phone !== '02112345678' || data.social.telegram !== 'https://t.me/negarin_sample'
       || JSON.stringify(data.shipping.lines) !== JSON.stringify(['پرداخت هنگام ثبت سفارش', 'بسته‌بندی هدیه رایگان'])
-      || data.enamad.imageUrl !== 'https://trustseal.enamad.ir/logo.aspx?id=1&Code=abc' || data.whatsappFloat !== '989120000000') {
+      || data.enamad.imageUrl !== 'https://trustseal.enamad.ir/logo.aspx?id=1&Code=abc' || data.whatsappFloat !== '989120000000'
+      || JSON.stringify(data.returns) !== JSON.stringify({ days: 14, fees: 'buyer' })) {
       wrong.push(`public values: ${JSON.stringify(data)}`);
     }
     // «سفارش در واتس‌اپ» is off, so the settings answer still names no number: the floating button has its own switch
     const pubSettings = await site('/api/storefront/v1/settings');
     if (pubSettings.body.data?.whatsapp !== '') wrong.push(`the settings answer named the number while «سفارش در واتس‌اپ» is off: ${pubSettings.body.data?.whatsapp}`);
-    const off = await erp.put('/api/storefront/shop-info', { ...form, whatsappFloat: false, version: 1 });
+    // with it, «۰» days: no item comes back, so who pays the post back is not kept
+    const off = await erp.put('/api/storefront/shop-info', { ...form, whatsappFloat: false, returnDays: '0', version: 1 });
     const pubOff = await site('/api/storefront/v1/shop-info');
-    if (off.status !== 200 || off.body.data?.version !== 2 || pubOff.body.data?.whatsappFloat !== '') {
-      wrong.push(`the button off: ${off.status} ${JSON.stringify(pubOff.body.data?.whatsappFloat)}`);
+    if (off.status !== 200 || off.body.data?.version !== 2 || pubOff.body.data?.whatsappFloat !== '' || off.body.data?.returnFees !== ''
+      || JSON.stringify(pubOff.body.data?.returns) !== JSON.stringify({ days: 0, fees: '' })) {
+      wrong.push(`the button off, no returns: ${off.status} ${JSON.stringify(pubOff.body.data)}`);
     }
 
     // 5) the public route is the Storefront API's: no key or a wrong key is 401, and it is 404 while the site is off

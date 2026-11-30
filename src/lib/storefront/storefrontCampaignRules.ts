@@ -18,6 +18,8 @@ export const CAMPAIGN_SUMMARY_MAX = 300;
 export const CAMPAIGN_BODY_MAX = 6000;
 export const CAMPAIGN_COLLECTION_MAX = 120;
 export const CAMPAIGN_PRODUCTS_MAX = 48;
+/** v12 phase 10: the products an ended page still shows under «این جشنواره تمام شد» */
+export const ENDED_CAMPAIGN_PRODUCTS_MAX = 8;
 /** live and removed pages together stay small; a list is read whole */
 export const CAMPAIGNS_MAX = 200;
 
