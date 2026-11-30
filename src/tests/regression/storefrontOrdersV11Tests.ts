@@ -219,9 +219,9 @@ export async function runStorefrontOrdersV11Tests(shouldRun: (id: string, ...ext
     await splitReceiptSteps({ site, erp, orderNumber: order1.number, orderKey: key1, orderId: row1.id, price: PRICE, shipping: SHIPPING, tag, wrong });
     if ((await stockOf(slugA)) !== 1) wrong.push('a rejected receipt released the reservation');
 
-    // 8) the right receipts, three sent at once (by card and by PAYA or SATNA; the order's lock takes them one by one, any
-    // order of the three leaving some amount still to send), and no fourth while three wait; a holder of
-    // site_orders.manage alone cannot confirm; the admin confirms all three, each its own treasury receipt on the proforma
+    // 8) the right receipts, three (by card and by PAYA or SATNA, sent at once; any order of them leaves some amount still
+    // to send), and no fourth while three wait; a holder of site_orders.manage alone cannot confirm; the admin confirms
+    // all three, each its own treasury receipt on the proforma
     const nowIso = new Date().toISOString();
     const rest = (BigInt(SHIPPING) - 10n).toString();
     const parts = [{ reference: `R${tag}2`, cardLast4: '1234', amount: PRICE }, { reference: `S${tag}3`, transferKind: 'sheba', amount: '10' }, { reference: `R${tag}4`, cardLast4: '4321', amount: rest }];

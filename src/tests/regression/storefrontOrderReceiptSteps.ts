@@ -1,7 +1,7 @@
 import type request from 'supertest';
 import { and, eq, like } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { notifications, storefrontPaymentReceipts } from '../../db/schema.js';
+import { notifications, storefrontOrders, storefrontPaymentReceipts } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
 
 type Body = Record<string, unknown>;
@@ -29,7 +29,8 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
  * card sends in a day, so the buyer pays in parts. A card receipt for the items leaves the shipping to pay, the card still
  * shown; a PAYA or SATNA one (no card digits) covers the rest, and then no more is taken. The screen confirms only every
  * waiting receipt together, by their sum; rejecting one while another waits keeps the order waiting for review, and
- * rejecting the last gives the buyer a fresh window; an order takes six receipts in all. Before, a second receipt while one waited was refused (409), so a
+ * rejecting the last gives the buyer a fresh window; an order takes six receipts in all, and three at most wait even
+ * when four are sent at once. Before, a second receipt while one waited was refused (409), so a
  * dear order could not be paid card to card in one day.
  */
 export async function splitReceiptSteps(ctx: SplitReceiptContext): Promise<void> {
@@ -114,7 +115,22 @@ export async function splitReceiptSteps(ctx: SplitReceiptContext): Promise<void>
     orderId, reference: `F${tag}${n}`, paidAt: nowIso, cardLast4: '1234', amount: money(10), status: 'rejected', rejectReason: 'آزمون', reviewedBy: 'test', reviewedAt: nowIso,
   }));
   await orm.insert(storefrontPaymentReceipts).values(filler);
-  const capped = await send({ reference: `R${tag}7`, cardLast4: '1234', amount: price });
-  if (capped.status !== 409 || capped.body.code !== 'STOREFRONT_RECEIPTS_LIMIT') wrong.push(`a seventh receipt: ${capped.status} ${capped.body.code}`);
-  await orm.delete(storefrontPaymentReceipts).where(and(eq(storefrontPaymentReceipts.orderId, orderId), like(storefrontPaymentReceipts.reference, `F${tag}%`)));
+  try {
+    const capped = await send({ reference: `R${tag}7`, cardLast4: '1234', amount: price });
+    if (capped.status !== 409 || capped.body.code !== 'STOREFRONT_RECEIPTS_LIMIT') wrong.push(`a seventh receipt: ${capped.status} ${capped.body.code}`);
+  } finally {
+    await orm.delete(storefrontPaymentReceipts).where(and(eq(storefrontPaymentReceipts.orderId, orderId), like(storefrontPaymentReceipts.reference, `F${tag}%`)));
+  }
+
+  // four sent at once, each leaving some amount to pay: the order's lock takes them one by one, so exactly three wait and
+  // the fourth is refused (without the lock all four would read no waiting receipt and go in); then taken away again
+  try {
+    const raced = await Promise.all([1, 2, 3, 4].map(n => send({ reference: `Q${tag}${n}`, cardLast4: '1234', amount: '10' })));
+    const taken = raced.filter(r => r.status === 201).length;
+    const refused = raced.filter(r => r.status === 409 && r.body.code === 'STOREFRONT_RECEIPTS_LIMIT').length;
+    if (taken !== 3 || refused !== 1) wrong.push(`four receipts at once: ${raced.map(r => `${r.status} ${r.body.code ?? ''}`).join(' / ')}`);
+  } finally {
+    await orm.delete(storefrontPaymentReceipts).where(and(eq(storefrontPaymentReceipts.orderId, orderId), like(storefrontPaymentReceipts.reference, `Q${tag}%`)));
+    await orm.update(storefrontOrders).set({ status: 'awaiting_payment' }).where(eq(storefrontOrders.id, orderId));
+  }
 }
