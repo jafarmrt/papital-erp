@@ -17,6 +17,12 @@ const SORTS = ['default', 'newest', 'price_asc', 'price_desc'];
 const TEXT_MAX = 100;
 const SLUG_MAX = 120;
 const { products } = JSON.parse(await readFile(path.join(dir, 'catalog.json'), 'utf8'));
+// v12 phase 10 (launch pack): MOCK_STOCK_COUNTS as JSON `{ slug: count }` gives those products the count on the site, as
+// an ERP whose shop shows counts
+for (const [slug, count] of Object.entries(process.env.MOCK_STOCK_COUNTS ? JSON.parse(process.env.MOCK_STOCK_COUNTS) : {})) {
+  const product = products.find(p => p.slug === slug);
+  if (product) product.stock = { ...product.stock, quantity: count };
+}
 const settings = await readFile(path.join(dir, 'settings.json'), 'utf8').then(JSON.parse).catch(() => ({
   currency: 'IRR',
   payment: { cardNumber: '', cardHolder: '', bankName: '', iban: '' },
@@ -514,7 +520,8 @@ createServer(async (req, res) => {
     }
     return send(res, 404, { error: 'پیدا نشد' });
   }
-  if (route === '/account/prices') return send(res, 200, { data: { group: '', prices: [] } });
+  // v12 phase 10 (launch pack): MOCK_GROUP names the group of a signed-in buyer (none by default)
+  if (route === '/account/prices') return send(res, 200, { data: { group: req.headers['x-buyer-session'] ? process.env.MOCK_GROUP ?? '' : '', prices: [] } });
   // v12 phase 8e: a proven email or phone on the signed-in account; replacing one needs the password
   if ((route === '/account/email' || route === '/account/phone') && req.method === 'POST') {
     const body = await readBody(req);
