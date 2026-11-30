@@ -20,7 +20,7 @@ export async function purgeOldSiteMessages(months: number = MESSAGE_RETENTION_MO
   if (!Number.isInteger(months) || months < 1) throw new RangeError(`months must be a positive whole number, got ${months}`);
   const old = lt(storefrontMessages.createdAt, sql`now() - make_interval(months => ${months})`);
   return deleteInBatches(batchSize, () => orm.transaction(async (tx) => {
-    const batch = tx.select({ id: storefrontMessages.id }).from(storefrontMessages).where(old).orderBy(asc(storefrontMessages.id)).limit(batchSize);
+    const batch = tx.select({ id: storefrontMessages.id }).from(storefrontMessages).where(old).orderBy(asc(storefrontMessages.createdAt), asc(storefrontMessages.id)).limit(batchSize);
     const removed = deletedRowCount(await tx.delete(storefrontMessages).where(inArray(storefrontMessages.id, batch)));
     if (removed > 0) {
       await logActivity({
