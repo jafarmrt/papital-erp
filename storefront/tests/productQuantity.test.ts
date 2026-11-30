@@ -8,6 +8,7 @@ import { createRequestHandler, type ServerBuild } from 'react-router';
 import { addChoices, lineLimit } from '../app/lib/lineLimit';
 
 const PORT = 3931;
+const GROUP_SESSION = 'group-session-0001';
 const KEY = 'test-key-not-a-secret';
 let mock: ChildProcess;
 let handle: (request: Request) => Promise<Response>;
@@ -16,7 +17,9 @@ beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
     env: {
       ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '1',
-      MOCK_STOCK_COUNTS: JSON.stringify({ 'tile-earrings-sample': 3 }), MOCK_GROUP: 'عمده نمونه',
+      // the earrings show their count; the gift set (out in the sample) is in stock here, and the group does not price it
+      MOCK_STOCK: JSON.stringify({ 'tile-earrings-sample': { status: 'low', quantity: 3 }, 'gift-set-sample': { status: 'in_stock', quantity: null } }),
+      MOCK_GROUP: JSON.stringify({ session: GROUP_SESSION, group: 'عمده نمونه', slugs: ['tile-necklace-sample', 'tile-earrings-sample'] }),
     },
     stdio: 'pipe',
   });
@@ -35,7 +38,8 @@ afterAll(() => {
   mock?.kill();
 });
 
-const SESSION = `sf_session=${'s'.repeat(43)}`;
+const SESSION = `sf_session=${GROUP_SESSION}`;
+const pricesAsked = async () => ((await (await fetch(`http://127.0.0.1:${PORT}/__mock/prices-asked`)).json()) as { count: number }).count;
 
 /** The counts the product page offers, or null when it shows no count to pick */
 async function offered(slug: string, cookie = ''): Promise<{ counts: string[] | null; html: string }> {
@@ -61,17 +65,44 @@ describe('the count the product page offers', () => {
     expect(allStock.html).toContain('همهٔ موجودی این کالا در سبد شماست.');
   });
 
-  it('takes a group\'s buyer past the retail cap, as the cart does', async () => {
-    const counts = (await offered('tile-necklace-sample', SESSION)).counts;
-    expect(counts).toHaveLength(20);
-    expect((await offered('tile-earrings-sample', SESSION)).counts).toEqual(['1', '2', '3']);
+  it('says how many to take out when the cart holds more than the buyer may order (a cart from before, or stock gone down)', async () => {
+    const over = await offered('tile-necklace-sample', 'sf_cart=tile-necklace-sample~8');
+    expect(over.counts).toBeNull();
+    expect(over.html).toContain('در خرید تکی از هر کالا حداکثر ۵ عدد سفارش داده می‌شود و ۸ عدد در سبد شماست؛ تعداد را در سبد کم کنید.');
+    const gone = await offered('tile-earrings-sample', 'sf_cart=tile-earrings-sample~4');
+    expect(gone.html).toContain('فقط ۳ عدد موجود است و ۴ عدد در سبد شماست؛ تعداد را در سبد کم کنید.');
   });
 
-  it('offers nothing to pick for a product out of stock', async () => {
-    const out = await offered('gift-set-sample');
-    expect(out.counts).toEqual(['1']);
-    expect(out.html).toMatch(/<select id="add-quantity"[^>]*disabled/);
+  it('tells a retail buyer the cap beside the count', async () => {
+    expect((await offered('tile-necklace-sample')).html).toContain('در خرید تکی از هر کالا حداکثر ۵ عدد سفارش داده می‌شود.');
+    // the count on the site holds it instead, and a group's buyer has no such cap
+    expect((await offered('tile-earrings-sample')).html).not.toContain('در خرید تکی از هر کالا حداکثر');
   });
+
+  it('takes a group\'s buyer past the retail cap for a product the group prices, as the cart does, asking the ERP once a minute', async () => {
+    const before = await pricesAsked();
+    const group = await offered('tile-necklace-sample', SESSION);
+    expect(group.counts).toHaveLength(20);
+    expect(group.html).not.toContain('در خرید تکی از هر کالا حداکثر');
+    expect((await offered('tile-earrings-sample', SESSION)).counts).toEqual(['1', '2', '3']);
+    // the group does not price the gift set, so its cap is the retail one there (the ERP refuses the group it anyway)
+    expect((await offered('gift-set-sample', SESSION)).counts).toEqual(['1', '2', '3', '4', '5']);
+    expect(await pricesAsked()).toBe(before + 1);
+  });
+
+  it('keeps the retail cap for a session that ended or a buyer of no group, and asks nothing for a guest', async () => {
+    expect((await offered('tile-necklace-sample', 'sf_session=expired-session')).counts).toEqual(['1', '2', '3', '4', '5']);
+    expect((await offered('tile-necklace-sample', 'sf_session=retail-session-01')).counts).toEqual(['1', '2', '3', '4', '5']);
+    const before = await pricesAsked();
+    await offered('tile-necklace-sample');
+    expect(await pricesAsked()).toBe(before);
+  });
+
+  it('is kept by no cache between, as the page is the buyer\'s own', async () => {
+    const res = await handle(new Request('http://localhost/p/tile-necklace-sample'));
+    expect(res.headers.get('cache-control')).toBe('private, no-cache');
+  });
+
 });
 
 describe('the limit of a line', () => {

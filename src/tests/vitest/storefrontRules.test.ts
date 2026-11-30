@@ -79,6 +79,9 @@ describe('storefront stock', () => {
   it('reads out, low and in stock with the threshold of the settings', () => {
     expect(stockStatusOf(0)).toBe('out');
     expect(stockStatusOf(-2)).toBe('out');
+    // less than one whole unit cannot be ordered, so it is not «تعداد کم» (v12 phase 10 review)
+    expect(stockStatusOf(0.5)).toBe('out');
+    expect(stockStatusOf(1)).toBe('low');
     expect(stockStatusOf(3)).toBe('low');
     expect(stockStatusOf(4)).toBe('in_stock');
     expect(stockStatusOf(5, 5)).toBe('low');

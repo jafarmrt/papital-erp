@@ -17,11 +17,12 @@ const SORTS = ['default', 'newest', 'price_asc', 'price_desc'];
 const TEXT_MAX = 100;
 const SLUG_MAX = 120;
 const { products } = JSON.parse(await readFile(path.join(dir, 'catalog.json'), 'utf8'));
-// v12 phase 10 (launch pack): MOCK_STOCK_COUNTS as JSON `{ slug: count }` gives those products the count on the site, as
-// an ERP whose shop shows counts
-for (const [slug, count] of Object.entries(process.env.MOCK_STOCK_COUNTS ? JSON.parse(process.env.MOCK_STOCK_COUNTS) : {})) {
+let pricesAsked = 0;
+// v12 phase 10 (launch pack): MOCK_STOCK as JSON `{ slug: { status, quantity } }` gives those products that stock (a
+// quantity: the count on the site, as an ERP whose shop shows counts)
+for (const [slug, stock] of Object.entries(process.env.MOCK_STOCK ? JSON.parse(process.env.MOCK_STOCK) : {})) {
   const product = products.find(p => p.slug === slug);
-  if (product) product.stock = { ...product.stock, quantity: count };
+  if (product) product.stock = stock;
 }
 const settings = await readFile(path.join(dir, 'settings.json'), 'utf8').then(JSON.parse).catch(() => ({
   currency: 'IRR',
@@ -418,6 +419,8 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://mock');
   const route = url.pathname.replace(/^\/api\/storefront\/v1/, '');
   if (url.pathname === '/__mock/last') return send(res, 200, { ...last, post: lastPost });
+  // v12 phase 10 (launch pack): how many times the buyer's group prices were asked for
+  if (url.pathname === '/__mock/prices-asked') return send(res, 200, { count: pricesAsked });
   if (url.pathname === '/__mock/form') {
     const key = url.searchParams.get('key') ?? '';
     if (url.searchParams.has('stamp') && mockForms[key]) mockForms[key] = { ...mockForms[key], stamp: url.searchParams.get('stamp'), ...(url.searchParams.has('title') ? { title: url.searchParams.get('title') } : {}) };
@@ -520,8 +523,19 @@ createServer(async (req, res) => {
     }
     return send(res, 404, { error: 'پیدا نشد' });
   }
-  // v12 phase 10 (launch pack): MOCK_GROUP names the group of a signed-in buyer (none by default)
-  if (route === '/account/prices') return send(res, 200, { data: { group: req.headers['x-buyer-session'] ? process.env.MOCK_GROUP ?? '' : '', prices: [] } });
+  // v12 phase 10 (launch pack): MOCK_GROUP as JSON `{ session, group, slugs }` makes that session a buyer of the group,
+  // pricing those products; the session `expired-session` is 401 and any other a retail buyer (403), as the ERP answers
+  if (route === '/account/prices') {
+    pricesAsked += 1;
+    const session = String(req.headers['x-buyer-session'] ?? '');
+    const group = process.env.MOCK_GROUP ? JSON.parse(process.env.MOCK_GROUP) : null;
+    if (group && session === group.session) {
+      return send(res, 200, { data: { group: group.group, prices: group.slugs.map(slug => ({ slug, price: products.find(p => p.slug === slug)?.retailPrice ?? '0' })) } });
+    }
+    if (session === 'expired-session') return send(res, 401, { error: 'دوباره وارد شوید.', code: 'STOREFRONT_SESSION_REQUIRED' });
+    if (group || session) return send(res, 403, { error: 'گروه خرید ندارید.', code: 'STOREFRONT_NO_GROUP' });
+    return send(res, 200, { data: { group: '', prices: [] } });
+  }
   // v12 phase 8e: a proven email or phone on the signed-in account; replacing one needs the password
   if ((route === '/account/email' || route === '/account/phone') && req.method === 'POST') {
     const body = await readBody(req);

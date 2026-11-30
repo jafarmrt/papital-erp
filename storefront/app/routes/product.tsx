@@ -3,8 +3,8 @@ import { MessageCircle, ShoppingBag, Truck, Hand, ShieldCheck } from 'lucide-rea
 import type { Route } from './+types/product';
 import { catalog, product as productBySlug, publicSettings } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
-import type { StorefrontGroupPrices } from '@erp/storefront/storefrontBuyerContracts';
-import { accountCall, sessionOf } from '../lib/account.server';
+import { buyerGroup } from '../lib/buyerGroup.server';
+import { sessionOf } from '../lib/account.server';
 import { cartOf } from '../lib/cart.server';
 import { addChoices, lineLimit } from '../lib/lineLimit';
 import { categoryPath, collectionPath, mediaPath, productPath } from '../lib/brand';
@@ -26,23 +26,24 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   // the row below leaves out the «از همین طرح» items, so it asks for that many more
   const limit = 9 + item.sameDesign.length;
   // the same collection, else the same category; an item with neither shows no «related» row
-  const [sameCollection, settings] = await Promise.all([
+  const [sameCollection, settings, buyer] = await Promise.all([
     item.collections[0]
       ? catalog({ collection: item.collections[0], limit })
       : item.category ? catalog({ category: item.category, limit }) : Promise.resolve({ data: [] }),
     publicSettings(),
+    // asked beside the rest; read only while the site takes orders (`buyerGroup.server.ts` keeps it a minute)
+    sessionOf(request) ? buyerGroup(request) : null,
   ]);
-  // v12 phase 10 (launch pack): the count offered is capped as the cart caps it (`lineLimit`), less what the cart holds
-  const group = settings.ordering && sessionOf(request)
-    ? (await accountCall<StorefrontGroupPrices>(request, 'GET', '/account/prices')).data?.group ?? ''
-    : '';
+  // v12 phase 10 (launch pack): the count offered is capped as the cart caps it (`lineLimit`), less what the cart holds;
+  // a group's own cap only for a product the group prices (the ERP refuses the group any other at the order)
+  const group = settings.ordering && buyer?.slugs.has(item.slug) ? buyer.group : '';
   const inCart = cartOf(request).find(line => line.slug === item.slug)?.quantity ?? 0;
   const most = lineLimit(group, item.stock.quantity);
   return {
     item,
     // v12 phase 10 (launch pack): what one item of this costs to send, for the structured data (`productOffer.ts`)
     shipping: offerShipping(item, settings.shippingMethods, settings.freeShippingThreshold),
-    add: { choices: addChoices(most.limit, inCart), inCart, byStock: most.byStock },
+    add: { choices: addChoices(most.limit, inCart), inCart, limit: most.limit, byStock: most.byStock, retail: !group },
     // an item already shown as «از همین طرح» is not repeated in the row below it
     related: sameCollection.data.filter(p => p.slug !== item.slug && !item.sameDesign.some(t => t.slug === p.slug)).slice(0, 8),
     relatedTitle: item.collections[0] ? `دیگر قطعه‌های کالکشن ${item.collections[0]}` : `دیگر ${item.category}‌ها`,
@@ -61,6 +62,19 @@ export function meta({ data, matches }: Route.MetaArgs) {
 }
 
 type ProductData = Route.ComponentProps['loaderData'];
+
+/** What the product page says when the cart leaves no room for more of it (the cart's own words for a row above it) */
+export function fullCartNote({ inCart, limit, byStock }: { inCart: number; limit: number; byStock: boolean }): string {
+  if (inCart > limit) {
+    return byStock
+      ? `فقط ${faNumber(limit)} عدد موجود است و ${faNumber(inCart)} عدد در سبد شماست؛ تعداد را در سبد کم کنید.`
+      : `در خرید تکی از هر کالا حداکثر ${faNumber(limit)} عدد سفارش داده می‌شود و ${faNumber(inCart)} عدد در سبد شماست؛ تعداد را در سبد کم کنید.`;
+  }
+  return byStock ? 'همهٔ موجودی این کالا در سبد شماست.' : `بیشترین تعدادی که از این کالا سفارش داده می‌شود (${faNumber(limit)} عدد) در سبد شماست.`;
+}
+
+/** The buyer's own cart and group shape the page, so nothing between keeps it for another */
+export const headers = () => ({ 'Cache-Control': 'private, no-cache' });
 
 function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: SiteShop) {
   const returns = offerReturns(shop.returns);
@@ -138,12 +152,13 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
               {root?.ordering ? (
                 // v11 phase 8.2: a plain form to the cart, so it works without JavaScript
                 !out && !add.choices.length && add.inCart > 0 ? (
-                  // v12 phase 10 (launch pack): the cart already holds the most of it this buyer may order
+                  // v12 phase 10 (launch pack): the cart already holds the most of it this buyer may order, or more
                   <p className="rounded-control border border-border bg-card p-4 leading-7">
-                    {add.byStock ? 'همهٔ موجودی این کالا در سبد شماست.' : `بیشترین تعدادی که از این کالا می‌شود سفارش داد (${faNumber(add.inCart)} عدد) در سبد شماست.`}
+                    {fullCartNote(add)}
                     {' '}<Link to="/cart" className="font-medium text-brand hover:underline">دیدن سبد خرید</Link>
                   </p>
                 ) : (
+                  <>
                   <Form method="post" action="/cart" className="flex gap-3">
                     <input type="hidden" name="slug" value={item.slug} />
                     <input type="hidden" name="intent" value="add" />
@@ -156,6 +171,10 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                       {out || !add.choices.length ? 'فعلاً ناموجود' : 'افزودن به سبد'}
                     </button>
                   </Form>
+                  {!out && add.retail && !add.byStock && add.choices.length ? (
+                    <p className="text-sm text-muted-foreground">{`در خرید تکی از هر کالا حداکثر ${faNumber(add.limit)} عدد سفارش داده می‌شود.`}</p>
+                  ) : null}
+                  </>
                 )
               ) : null}
               {root?.whatsapp && !(root.ordering && out) ? (

@@ -141,9 +141,12 @@ export const isProvince = (value: string): boolean => value === '' || (IRAN_PROV
 export type StockStatus = 'in_stock' | 'low' | 'out';
 export const STOCK_STATUS_TITLES: Readonly<Record<StockStatus, string>> = { in_stock: 'موجود', low: 'تعداد کم', out: 'ناموجود' };
 
-/** What the site shows for a sellable quantity; a threshold of 0 never reads «تعداد کم» (start plan decision 4) */
+/**
+ * What the site shows for a sellable quantity; a threshold of 0 never reads «تعداد کم» (start plan decision 4). Less than
+ * one whole unit is «ناموجود» (v12 phase 10, launch pack review): a buyer orders whole units only (`maxOrderQuantity`).
+ */
 export function stockStatusOf(sellable: number, lowThreshold: number = LOW_STOCK_THRESHOLD_DEFAULT): StockStatus {
-  if (!(sellable > 0)) return 'out';
+  if (!(sellable >= 1)) return 'out';
   return sellable <= lowThreshold ? 'low' : 'in_stock';
 }
 
