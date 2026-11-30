@@ -74,14 +74,20 @@ describe('storefront pages', () => {
     expect(cheapest.html.indexOf('گوشوارهٔ کاشی نمونه')).toBeLessThan(cheapest.html.indexOf('ست هدیهٔ نمونه</a>'));
   });
 
-  it('points every order, page and search of a list to the list itself, a category to its own list (v12 phase 10)', async () => {
-    // red before: the canonical was the address as asked, so each order and page number was a page of its own
-    for (const asked of ['/products?sort=price_asc', '/products?page=2&sort=newest', '/products?q=%DA%AF%D8%B1%D8%AF%D9%86%D8%A8%D9%86%D8%AF']) {
-      expect((await page(asked)).html).toContain('<link rel="canonical" href="https://shop.example/products"/>');
+  it('points every order of a list to the list itself, keeps its category and a later page, and keeps a search out of search engines (v12 phase 10)', async () => {
+    // red before: the canonical was the address as asked, so each order was a page of its own
+    for (const asked of ['/products?sort=price_asc', '/products?page=1&sort=newest', '/products?x=1']) {
+      const { html } = await page(asked);
+      expect(html).toContain('<link rel="canonical" href="https://shop.example/products"/>');
+      expect(html).not.toContain('name="robots"');
     }
-    const category = encodeURIComponent('گوشواره');
-    expect((await page(`/products?sort=price_desc&category=${category}&page=1`)).html)
-      .toContain(`<link rel="canonical" href="https://shop.example/products?category=${category}"/>`);
+    const category = new URLSearchParams({ category: 'گوشواره' }).toString();
+    expect((await page(`/products?sort=price_desc&${category}&page=1`)).html).toContain(`<link rel="canonical" href="https://shop.example/products?${category}"/>`);
+    // a later page holds other products, so it is no copy of the first
+    expect((await page(`/products?page=2&sort=newest&${category}`)).html).toContain(`<link rel="canonical" href="https://shop.example/products?${category}&amp;page=2"/>`);
+    const search = await page('/products?sort=newest&q=%DA%AF%D8%B1%D8%AF%D9%86%D8%A8%D9%86%D8%AF');
+    expect(search.html).toContain('<meta name="robots" content="noindex"/>');
+    expect(search.html).toContain(`<link rel="canonical" href="https://shop.example/products?${new URLSearchParams({ q: 'گردنبند' }).toString()}"/>`);
   });
 
   it('renders a product with its price, stock, details and structured data', async () => {

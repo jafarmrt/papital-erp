@@ -13,10 +13,19 @@ export function parsePage(value: string | null): number {
 }
 
 /**
- * v12 phase 10 (launch pack, start plan §7.4 «سئو پیش از سوئیچ»): the address a search engine is told is a list's own,
- * its path and its category only. The order, the page number and the search words make no page of their own, so every
- * such view of a list points to the one list (a category is a list of its own, so it stays).
+ * v12 phase 10 (launch pack, start plan §7.4 «سئو پیش از سوئیچ»): the address a search engine is told for a list. The
+ * order makes no page of its own, so it is dropped; a category is a list of its own and a later page holds other
+ * products (search engines are asked not to point those to the first page), so both stay, in a fixed order. A search's
+ * page is kept out of search engines (`noindex`, `listNoindex`) and keeps its words here only so it points to itself.
  */
-export function canonicalListPath(pathname: string, category: string): string {
-  return category ? `${pathname}?${new URLSearchParams({ category }).toString()}` : pathname;
+export function canonicalListPath(pathname: string, list: { category: string; q: string; page: number }): string {
+  const query = new URLSearchParams();
+  if (list.category.trim()) query.set('category', list.category.trim());
+  if (list.q) query.set('q', list.q);
+  if (list.page > 1) query.set('page', String(list.page));
+  const text = query.toString();
+  return text ? `${pathname}?${text}` : pathname;
 }
+
+/** A page of search results is no page for a search engine */
+export const listNoindex = (q: string): boolean => q !== '';

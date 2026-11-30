@@ -16,14 +16,17 @@ const rate = (value: string) => ({
 });
 
 describe('the shipping of a product\'s offer', () => {
-  it('tells a flat or free method\'s cost for the item alone, free once the item reaches the threshold', () => {
-    expect(offerShipping(necklace, [method({}), method({ code: 'pickup', pricing: 'free', flatRate: '0' })], '')).toEqual([rate('700000'), rate('0')]);
+  it('tells the post\'s cost for the item alone, free once the item reaches the threshold', () => {
+    expect(offerShipping(necklace, [method({})], '')).toEqual([rate('700000')]);
+    expect(offerShipping(necklace, [method({ pricing: 'free', flatRate: '0' })], '')).toEqual([rate('0')]);
     expect(offerShipping(necklace, [method({})], '14500000')).toEqual([rate('0')]);
     expect(offerShipping(necklace, [method({ isFreeShippingEligible: false })], '10000000')).toEqual([rate('700000')]);
     expect(offerShipping(necklace, [method({})], '20000000')).toEqual([rate('700000')]);
   });
 
-  it('leaves out what it cannot say for all of Iran: paid on delivery, a cost by province, a weight-priced method for an item with no weight', () => {
+  it('leaves out what it cannot say for all of Iran: a method that is not the post, paid on delivery, a cost by province, by weight with no weight', () => {
+    // review: pickup at the gallery is no delivery, and a flat courier may be for Tehran alone; a method keeps no region
+    expect(offerShipping(necklace, [method({ code: 'pickup', pricing: 'free', flatRate: '0' }), method({ code: 'courier' }), method({ code: 'Post' })], '')).toEqual([]);
     expect(offerShipping(necklace, [method({ pricing: 'on_delivery' })], '')).toEqual([]);
     const byWeight = method({ pricing: 'table', rates: [{ province: '', maxWeightGrams: 1000, rate: '900000' }] });
     expect(offerShipping(necklace, [byWeight], '')).toEqual([rate('900000')]);

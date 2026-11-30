@@ -7,13 +7,16 @@ import type { SiteShop } from './shopInfo';
  * `Offer` carries, so a search engine can show them beside the product. Only what the shop's own settings say for
  * certain is told:
  *
- * - shipping: one `OfferShippingDetails` per active method whose cost for this one item is the same to every province
- *   (a flat or free method, or a weight-priced one with no row for a single province), as the checkout would reckon it
- *   for the item alone (the free-shipping threshold included). A method paid on delivery, or whose cost depends on the
- *   province, is left out, and so is a weight-priced one for an item with no weight.
+ * - shipping: a method keeps no region, and the shop's other methods are for Tehran alone (Snapp, the courier) or no
+ *   delivery at all (pickup at the gallery), so only the post («پست پیشتاز», code `post`, the method that reaches every
+ *   city) is told for all of Iran, while it is active and its cost for this one item is the same to every province (flat,
+ *   or by weight with no row for a single province), as the checkout would reckon it for the item alone (the
+ *   free-shipping threshold included). Paid on delivery, or by province, or by weight for an item with no weight: nothing.
  * - returns: «بازگشت کالا» of «اطلاعات فروشگاه», nothing while the shop has said nothing.
  */
 const IRAN = 'IR';
+/** the methods that reach every city of Iran (the seeded post) */
+const NATIONWIDE = new Set(['post']);
 
 type ShippingMethods = StorefrontPublicSettings['shippingMethods'];
 
@@ -21,7 +24,7 @@ export function offerShipping(item: { retailPrice: string; weightGrams: number |
   if (!/^\d+$/.test(item.retailPrice)) return [];
   const threshold = /^\d+$/.test(freeThreshold) ? freeThreshold : '';
   return methods.flatMap((method) => {
-    if (method.pricing === 'on_delivery') return [];
+    if (!NATIONWIDE.has(method.code) || method.pricing === 'on_delivery') return [];
     if (method.pricing === 'table' && (item.weightGrams === null || method.rates.some(r => r.province !== ''))) return [];
     if (method.pricing === 'flat' && !/^\d+$/.test(method.flatRate)) return [];
     const quote = shippingQuote(method, { province: '', weightGrams: item.weightGrams ?? 0, subtotal: item.retailPrice }, threshold);
