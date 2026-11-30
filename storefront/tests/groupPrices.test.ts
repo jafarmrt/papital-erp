@@ -13,6 +13,7 @@ import { groupPriced, groupPricedSections, groupPricesOf, showsProducts } from '
 const PORT = 3966;
 const KEY = 'test-key-not-a-secret';
 const SESSION = 'group-session-11d1';
+const OTHER_SESSION = 'group-session-11d2';
 const ENDS = '2099-12-15';
 const GROUP_ENDS = '2099-12-20';
 let mock: ChildProcess;
@@ -26,19 +27,24 @@ beforeAll(async () => {
       MOCK_HOME: JSON.stringify({
         seoTitle: '', seoDescription: '', shareImage: null, updatedAt: '2026-11-30T08:00:00.000Z',
         sections: [
+          // (not the first part: a campaign's banner takes the place of the top part)
+          { kind: 'products', background: 'white', title: 'ردیف نخست', collection: '', products: ['tile-necklace-sample'] },
           { kind: 'homeIntro', kicker: '', title: 'سربرگ', text: '', buttonLabel: '', buttonHref: '' },
           { kind: 'collectionIntro', background: 'white', title: 'کالکشن', collection: 'نمونه', intro: 'بند', image: null, moreHref: '', products: ['tile-necklace-sample', 'gift-set-sample'] },
           { kind: 'products', background: 'white', title: 'ردیف', collection: '', products: ['tile-earrings-sample'] },
         ],
       }),
       // the group buys the necklace at its own price and the earrings under a sale of its own; not the gift set
-      MOCK_GROUP: JSON.stringify({
+      MOCK_GROUP: JSON.stringify([{
         session: SESSION, group: 'wholesale-a', title: 'همکاران نمونه', slugs: ['tile-necklace-sample', 'tile-earrings-sample'],
         prices: {
           'tile-necklace-sample': { price: '12000000' },
           'tile-earrings-sample': { price: '7000000', compareAtPrice: '8000000', discountPercent: 12, saleEndsOn: GROUP_ENDS },
         },
-      }),
+      }, {
+        // a second group that buys only the necklace: the earrings (on a retail sale) are not its
+        session: OTHER_SESSION, group: 'wholesale-b', title: 'گروه دوم', slugs: ['tile-necklace-sample'], prices: {},
+      }]),
     },
     stdio: 'pipe',
   });
@@ -115,6 +121,8 @@ describe('a group\'s prices on the site', () => {
     expect(home.html).toContain(formatPrice('7000000'));
     expect(home.html).toContain('در خرید عمدهٔ شما نیست');
     expect(home.html).not.toContain(formatPrice('11200000'));
+    // the product beside the opening words (the necklace) says whose price it is
+    expect(/<figcaption[\s\S]*?<\/figcaption>/.exec(home.html)?.[0]).toContain(LABEL);
     expect((await page('/')).html).toContain(formatPrice('11200000'));
     expect(home.html).not.toContain('٪ تخفیف تا');
     const campaign = await page('/campaigns/yalda', COOKIE);
@@ -132,10 +140,14 @@ describe('a group\'s prices on the site', () => {
     expect(cart.html).toContain(`حراج تا ${faDay(GROUP_ENDS)}`);
     expect(cart.html).toContain('تخفیف حراج');
     expect(cart.html).toContain(formatPrice('2000000'));
-    // a product the group does not buy: no retail sale struck, and the line says the group does not buy it
-    const other = await page('/cart', `${COOKIE}; sf_cart=gift-set-sample~1`);
+    // a product on a retail sale that the group does not buy: no retail sale struck, and the line says the group does not buy it
+    const other = await page('/cart', `sf_session=${OTHER_SESSION}; sf_cart=tile-earrings-sample~1`);
     expect(other.html).toContain('(در خرید عمدهٔ شما نیست)');
     expect(other.html).not.toContain('تخفیف حراج');
+    expect(other.html).not.toContain('<del>');
+    expect(other.html).not.toContain('حراج تا');
+    // the same cart of a guest strikes the retail sale
+    expect((await page('/cart', 'sf_cart=tile-earrings-sample~1')).html).toContain('تخفیف حراج');
   });
 
   it('trusts only what a price can be', () => {

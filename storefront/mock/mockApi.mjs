@@ -569,7 +569,9 @@ createServer(async (req, res) => {
   if (route === '/account/prices') {
     pricesAsked += 1;
     const session = String(req.headers['x-buyer-session'] ?? '');
-    const group = process.env.MOCK_GROUP ? JSON.parse(process.env.MOCK_GROUP) : null;
+    // 11d: or a list of such groups, each with a session of its own
+    const groups = process.env.MOCK_GROUP ? [JSON.parse(process.env.MOCK_GROUP)].flat() : [];
+    const group = groups.find(g => g.session === session) ?? groups[0] ?? null;
     if (group && session === group.session) {
       // v12 phase 11d: with the group's title, and `prices` (by slug) for a group price or a group's own sale
       const priced = slug => ({ slug, price: products.find(p => p.slug === slug)?.retailPrice ?? '0', compareAtPrice: null, discountPercent: null, saleEndsOn: null, ...(group.prices?.[slug] ?? {}) });
