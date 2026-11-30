@@ -54,12 +54,12 @@ async function trim(name) {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - LIMITS[name])).map(key => cache.delete(key)));
 }
 
-async function cacheFirst(request, name) {
+async function cacheFirst(request, name, renamedInPlace = false) {
   const cache = await caches.open(name);
   const hit = await cache.match(request);
   if (hit) return hit;
   // a font or an icon keeps its name when it changes: ask the server, not the browser's own copy of up to a week
-  const response = await fetch(request, name === STATIC ? { cache: 'no-cache' } : undefined);
+  const response = await fetch(request, renamedInPlace ? { cache: 'no-cache' } : undefined);
   if (response.ok && response.type === 'basic') cache.put(request, response.clone()).then(() => trim(name)).catch(() => undefined);
   return response;
 }
@@ -77,7 +77,9 @@ self.addEventListener('fetch', event => {
     return;
   }
   const path = url.pathname;
-  if (path.startsWith('/assets/') || path.startsWith('/fonts/') || path.startsWith('/pwa/')) {
+  if (path.startsWith('/fonts/') || path.startsWith('/pwa/')) {
+    event.respondWith(cacheFirst(request, STATIC, true));
+  } else if (path.startsWith('/assets/')) {
     event.respondWith(cacheFirst(request, STATIC));
   } else if (PHOTO.test(path)) {
     event.respondWith(cacheFirst(request, MEDIA));

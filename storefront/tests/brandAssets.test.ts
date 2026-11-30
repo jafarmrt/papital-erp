@@ -121,11 +121,13 @@ describe('the home-screen icon and the worker', () => {
     process.env.STOREFRONT_PWA = '1';
     try {
       const worker = await (await handle(new Request('http://localhost/sw.js'))).text();
-      expect(worker).toContain("const STATIC = 'papital-static-v2';");
+      expect(worker).toMatch(/STATIC = 'papital-static-v2'/);
       // product photos are named by their content: a new icon is no reason to fetch them all again
-      expect(worker).toContain("const MEDIA = 'papital-media-v1';");
-      expect(worker).toContain(".map(url => new Request(url, { cache: 'reload' }))");
-      expect(worker).toContain("fetch(request, name === STATIC ? { cache: 'no-cache' } : undefined)");
+      expect(worker).toMatch(/MEDIA = 'papital-media-v1'/);
+      // the install and a missing icon or font ask the server, never the browser's own copy
+      expect(worker).toMatch(/new Request\(url, \{ cache: 'reload' \}\)/);
+      expect(worker).toMatch(/cache: 'no-cache'/);
+      expect(worker).toMatch(/\/fonts\/'\) \|\| path\.startsWith\('\/pwa\/'\)\) \{\s*event\.respondWith\(cacheFirst\(request, STATIC, true\)\)/);
     } finally {
       delete process.env.STOREFRONT_PWA;
     }
