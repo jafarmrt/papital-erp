@@ -11,7 +11,7 @@ import { warnIfEmailCodesFailing } from '../../services/storefront/storefrontSms
 
 type Body = Record<string, unknown>;
 export interface FailingEmailContext {
-  erp: { get: (url: string) => request.Test; post: (url: string, body?: Body) => request.Test };
+  erp: { get: (url: string) => request.Test; put: (url: string, body: Body) => request.Test; post: (url: string, body?: Body) => request.Test };
   /** a new visitor of the site (its own network address) */
   site: () => { post: (url: string, body: Body) => request.Test };
   tag: string;
@@ -101,6 +101,25 @@ export async function failingEmailCodeSteps(ctx: FailingEmailContext): Promise<v
   if (await sendingFails() !== false) wrong.push('a newer sent email code did not clear the failure');
   await orm.delete(storefrontEmailCodes).where(eq(storefrontEmailCodes.emailKey, sentKey));
   if (await sendingFails() !== true) wrong.push('the failure did not come back without the sent code');
+
+  // a save of the sender's name alone keeps the count; a new sender address (a server may refuse one it does not own)
+  // starts it again
+  const resave = async (change: Body) => {
+    const view = (await ctx.erp.get('/api/storefront/email/settings')).body.data;
+    const saved = await ctx.erp.put('/api/storefront/email/settings', {
+      enabled: view.enabled, host: view.host, port: view.port, security: view.security, username: view.username, password: '', clearPassword: false,
+      fromAddress: view.fromAddress, fromName: view.fromName, version: view.version, ...change,
+    });
+    if (saved.status !== 200) wrong.push(`an email settings save: ${saved.status} ${JSON.stringify(saved.body)}`);
+    return view as { fromAddress: string; fromName: string };
+  };
+  const before = await resave({ fromName: `پاپیتال ${tag}` });
+  if (await sendingFails() !== true) wrong.push('a save of the sender name alone cleared the failing codes');
+  await resave({ fromAddress: `other.${tag}@papital-test.example` });
+  if (await sendingFails() !== false) wrong.push('a new sender address did not start the count again');
+  await resave({ fromAddress: before.fromAddress, fromName: before.fromName });
+  await failMails(SMS_FAILURE_PAUSE_COUNT, SMS_FAILURE_PAUSE_VISITORS);
+  if (await sendingFails() !== true) wrong.push('failures after a new sender address did not count');
 
   // a test mail that went out (the manager mended the server) starts a clean slate; later failures count again
   const test = await ctx.erp.post('/api/storefront/email/test', { to: `fail-${tag}-test@example.com` });
