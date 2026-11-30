@@ -163,7 +163,7 @@ export async function runStorefrontSaleOrdersV12Tests(shouldRun: (id: string, ..
     const fed = ((await site.get('/api/storefront/v1/feed')).body.data ?? []) as Body[];
     const fedA = fed.find(f => f.slug === slugA);
     if (fedA?.retailPrice !== '850000' || fedA?.compareAtPrice !== '1000000' || fedA?.saleEndsOn !== ends || fed.find(f => f.slug === slugC)?.saleEndsOn !== null) {
-      wrong.push(`the feed: ${JSON.stringify(fedA)}`);
+      wrong.push(`the feed: ${JSON.stringify(fedA)} ${JSON.stringify(fed.find(f => f.slug === slugC))}`);
     }
 
     // 2) the quote: the sale line at its price, the code on the necklace only (10% of 2,000,000), the sale total apart
