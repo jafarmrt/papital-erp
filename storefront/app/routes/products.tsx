@@ -71,8 +71,9 @@ export default function Products({ loaderData }: Route.ComponentProps) {
     return s.size ? `${base}?${s}` : base;
   };
   const title = collection ? `کالکشن ${collection}` : category || (q ? `نتیجهٔ جست‌وجوی «${q}»` : fixedTitle(loaderData.text, 'همهٔ محصولات'));
+  // brand redesign piece F: the filter chips are barely rounded, not pills (the brand book draws no pill)
   const chip = (active: boolean) =>
-    `inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors duration-(--motion) ${active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:border-foreground/30'}`;
+    `inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-control border px-4 text-sm font-medium transition-colors duration-(--motion) ${active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card hover:border-brand'}`;
 
   return (
     <div className="mx-auto max-w-7xl px-4 pt-8 lg:px-8 lg:pt-12">

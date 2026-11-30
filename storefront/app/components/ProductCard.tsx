@@ -49,7 +49,7 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
       </h3>
       <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
         <span className="font-bold text-foreground sm:text-lg">{formatPrice(product.retailPrice)}</span>
-        <WasPrice item={product} className="text-xs sm:text-sm" />
+        <WasPrice item={product} className="text-sm" />
       </p>
     </article>
   );
