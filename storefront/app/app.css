@@ -10,12 +10,10 @@
 @font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-ExtraBold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
 /*
  * Brand redesign (docs/roadmap/V12_BRAND_REDESIGN_START_PLAN.md): Doran, the brand book's Persian display face, for large
- * titles only. Its files are on the server, never in this public repository (lib/brandFonts.server.ts); when one is
- * missing the title falls back to Vazirmatn. Nothing uses it yet: a browser fetches a face only for text set in it.
+ * titles only. Its files are on the server, never in this public repository, and its `@font-face` rules are written into
+ * the page's head only for the files that are there (lib/brandFonts.server.ts, root.tsx); without one the title is in
+ * Vazirmatn and the browser asks for nothing.
  */
-@font-face { font-family: 'Doran'; src: url('/brand-fonts/DoranClassicDotsFaNum-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
-@font-face { font-family: 'Doran'; src: url('/brand-fonts/DoranClassicDotsFaNum-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
-@font-face { font-family: 'Doran'; src: url('/brand-fonts/DoranClassicDotsFaNum-ExtraBold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
 
 :root {
   /*

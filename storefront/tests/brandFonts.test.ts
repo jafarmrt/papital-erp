@@ -1,12 +1,12 @@
 // Brand redesign, piece B: the Doran files are read from a folder on the server (never from this public repository) and
-// served only under their known names; a missing file is a plain 404 and the titles fall back to Vazirmatn. Run
-// `npm run build` first.
+// served only under their known names; a missing file is a plain 404, the page names only the faces that are there, and
+// the titles fall back to Vazirmatn. Run `npm run build` first.
 import { mkdir, mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
-import { BRAND_FONT_FILES } from '../app/lib/brandFonts.server';
+import { BRAND_FONT_FILES, brandFontFaces } from '../app/lib/brandFonts.server';
 
 let handle: (request: Request) => Promise<Response>;
 let dir = '';
@@ -123,12 +123,35 @@ describe('brand fonts from the server folder', () => {
   });
 });
 
+describe('the faces a page names', () => {
+  it('are only the files on the server, each with its weight and its version in the address', async () => {
+    await writeFile(path.join(dir, MEDIUM), 'not-really-a-font-faces');
+    const faces = await brandFontFaces();
+    expect(faces.split('\n')).toHaveLength(1);
+    expect(faces).toMatch(new RegExp(`@font-face \\{ font-family: 'Doran'; src: url\\('/brand-fonts/${MEDIUM}\\?v=[0-9a-f]{12}'\\) format\\('woff2'\\); font-weight: 500; font-display: swap; \\}`));
+    // the version is the file's, so a swapped file has a new address
+    await writeFile(path.join(dir, MEDIUM), 'not-really-a-font-faces-final');
+    const later = new Date(Date.now() + 120_000);
+    await utimes(path.join(dir, MEDIUM), later, later);
+    expect(await brandFontFaces()).not.toBe(faces);
+  });
+
+  it('are none when the folder is not there, so the browser asks for nothing', async () => {
+    process.env.STOREFRONT_BRAND_FONT_DIR = path.join(dir, 'missing');
+    try {
+      expect(await brandFontFaces()).toBe('');
+    } finally {
+      process.env.STOREFRONT_BRAND_FONT_DIR = dir;
+    }
+  });
+});
+
 describe('the built stylesheet', () => {
-  it('names Doran from /brand-fonts with Vazirmatn behind it, and never ships a Doran file', async () => {
+  it('names Doran only as the title family (its faces come with the page), and never ships a Doran file', async () => {
     const assets = path.join(import.meta.dirname, '../build/client/assets');
     const css = (await Promise.all((await readdir(assets)).filter(name => name.endsWith('.css')).map(name => readFile(path.join(assets, name), 'utf8')))).join('\n');
-    for (const name of BRAND_FONT_FILES) expect(css).toContain(`/brand-fonts/${name}`);
-    expect(css).toMatch(/font-family:\s*["']?Doran["']?[^}]*font-display:\s*swap/);
+    expect(css).not.toContain('/brand-fonts/');
+    expect(css).toMatch(/--font-heading:\s*["']?Doran["']?,\s*["']?Vazirmatn/);
     // no font file of the licensed face may be in the build or the repository's site folders (git ignores such files too)
     const everything = async (folder: string): Promise<string[]> => (await readdir(folder, { recursive: true })).map(String);
     for (const folder of ['../build/client', '../public', '../app']) {

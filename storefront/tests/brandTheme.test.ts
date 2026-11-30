@@ -1,7 +1,8 @@
 // Brand redesign, piece C: the site's theme is the brand book's palette, type and shapes. These read the stylesheet and
 // the theme constant themselves, so a later change that drifts from the brand book (or loses contrast) fails here.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
@@ -160,6 +161,23 @@ const drawn = async ([address, cookie]: [string, string]) => {
 const SIZE = /(?:^|\s)text-(xs|sm|base|lg|xl|[2-9]xl|\[[^\]]+\])(?=\s|$)/;
 
 describe('the pages as drawn', () => {
+  it('name no Doran face while the server has none, and only the faces it has once the owner copies them', async () => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), 'brand-theme-fonts-'));
+    process.env.STOREFRONT_BRAND_FONT_DIR = path.join(folder, 'missing');
+    try {
+      // without the files a face named on the page is a 404 in the browser's console on every page
+      expect(await drawn(['/', ''])).not.toContain('/brand-fonts/');
+      await writeFile(path.join(folder, 'DoranClassicDotsFaNum-Bold.woff2'), 'not-really-a-font');
+      process.env.STOREFRONT_BRAND_FONT_DIR = folder;
+      const home = await drawn(['/', '']);
+      expect(home.match(/@font-face/g)).toHaveLength(1);
+      expect(home).toMatch(/<style>@font-face \{ font-family: 'Doran'; src: url\('\/brand-fonts\/DoranClassicDotsFaNum-Bold\.woff2\?v=[0-9a-f]{12}'\) format\('woff2'\); font-weight: 700; font-display: swap; \}<\/style>/);
+    } finally {
+      delete process.env.STOREFRONT_BRAND_FONT_DIR;
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
   it('give every field an edge of 3:1 or more (the secondary ink, not the hairline colour)', async () => {
     const seen = new Map<string, number>();
     for (const entry of PAGES) {

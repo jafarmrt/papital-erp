@@ -4,6 +4,7 @@ import type { Route } from './+types/root';
 import './app.css';
 import { brand, facets, menus, notices, publicSettings, shopInfo } from './lib/api.server';
 import { imageVersion } from './lib/brandImage.server';
+import { brandFontFaces } from './lib/brandFonts.server';
 import { siteEnv } from './lib/site.server';
 import { SiteHeader } from './components/SiteHeader';
 import { SiteFooter } from './components/SiteFooter';
@@ -30,8 +31,8 @@ export const links: LinksFunction = () => [
 ];
 
 export async function loader({ request }: Route.LoaderArgs) {
-  const [f, settings, images, seo, menu, shop, notFoundText, notice] = await Promise.all([
-    facets(), publicSettings(), brand(), siteSeo(), menus(), shopInfo(), fixedText('fixed-not-found'), notices(),
+  const [f, settings, images, seo, menu, shop, notFoundText, notice, fontFaces] = await Promise.all([
+    facets(), publicSettings(), brand(), siteSeo(), menus(), shopInfo(), fixedText('fixed-not-found'), notices(), brandFontFaces(),
   ]);
   // v12 phase 10g, part 2: a bar this browser closed is not drawn; a new or changed bar has another stamp
   const closedBar = closedBarStamp(cookieOf(request, BAR_CLOSED_COOKIE));
@@ -68,6 +69,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     /** v12 phase 10g, part 2: the bar and the pop-up of «اعلان‌های سایت» (each null when there is none) */
     noticeBar: notice.bar && notice.bar.stamp !== closedBar ? notice.bar : null,
     noticePopup: notice.popup,
+    /** brand redesign: the `@font-face` rules of the Doran files on the server ('' = none, the titles stay in Vazirmatn) */
+    fontFaces,
   };
 }
 
@@ -110,6 +113,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {data?.seo.verification.bing ? <meta name="msvalidate.01" content={data.seo.verification.bing} /> : null}
         <Meta />
         <Links />
+        {data?.fontFaces ? <style dangerouslySetInnerHTML={{ __html: data.fontFaces }} /> : null}
         {data?.faviconUrl ? (
           <>
             <link rel="icon" href={data.faviconUrl} />
