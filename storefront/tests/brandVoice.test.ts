@@ -60,7 +60,7 @@ const SOURCES = [
 ];
 
 describe('the brand book voice', () => {
-  it('finds no «نگوییم» word, exclamation mark or emoji in the site\'s fixed words or the ERP\'s defaults for it', async () => {
+  it('finds no banned brand-book word, exclamation mark or emoji in the site\'s fixed words or the ERP\'s defaults for it', async () => {
     const found: string[] = [];
     let files = 0;
     for (const root of SOURCES) {
