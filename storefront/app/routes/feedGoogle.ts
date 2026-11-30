@@ -34,7 +34,8 @@ const tag = (name: string, value: string) => (value ? `<${name}>${xml(value)}</$
  *
  * v12 phase 11b: an item on a timed sale is sent the same way (`g:price` its base price, `g:sale_price` the sale's), with
  * `g:sale_price_effective_date` from the start of today to the end of the sale's last day, Tehran time; Iran keeps no
- * summer time, so its offset is always +03:30.
+ * summer time, so its offset is always +03:30. (The ERP decides a sale's days by its display time zone, which is Tehran's for
+ * this shop; the feed says the same days.)
  */
 const tehranToday = (now: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
@@ -56,7 +57,7 @@ export function feedItem(item: StorefrontFeedItem, siteUrl: string, brand: SiteB
     ...(was
       ? [tag('g:price', `${was.compareAtPrice} IRR`), tag('g:sale_price', `${item.retailPrice} IRR`)]
       : [tag('g:price', `${item.retailPrice} IRR`)]),
-    ...(saleEnd && saleEnd >= today ? [tag('g:sale_price_effective_date', `${today}T00:00+03:30/${saleEnd}T23:59+03:30`)] : []),
+    ...(saleEnd && saleEnd >= today ? [tag('g:sale_price_effective_date', `${today}T00:00:00+03:30/${saleEnd}T23:59:59+03:30`)] : []),
     tag('g:brand', brand.fullName),
     tag('g:condition', 'new'),
     // handmade pieces have no GTIN or maker's part number

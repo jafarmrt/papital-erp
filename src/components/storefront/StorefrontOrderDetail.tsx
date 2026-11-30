@@ -21,6 +21,11 @@ import { errorMessageOf } from '../../utils';
  * The server decides what is allowed (`actions`) and checks it again; confirming also needs the
  * treasury and finalize keys, which the server checks and explains.
  */
+/** v12 phase 11b: a line whose amount is below its count × unit price carries a sale or a share of the code */
+const discounted = (line: { unitPrice: string; quantity: number; lineAmount: string }): boolean =>
+  /^\d+$/.test(line.unitPrice) && /^\d+$/.test(line.lineAmount) && Number.isInteger(line.quantity)
+  && BigInt(line.lineAmount) < BigInt(line.unitPrice) * BigInt(line.quantity);
+
 /** v12 phase 11b: the items before the sales (the order keeps them after the sales and the sale total apart), whole rials */
 const saleIncluded = (itemsAmount: string, saleAmount: string): string =>
   (/^\d+$/.test(itemsAmount) && /^\d+$/.test(saleAmount) ? (BigInt(itemsAmount) + BigInt(saleAmount)).toString() : itemsAmount);
@@ -105,7 +110,11 @@ function OrderBody({ order, canManage, busy, run }: { order: AdminOrderDetail; c
             <li key={`${line.sku}-${line.slug}`} className="flex items-start justify-between gap-3 p-3">
               <div className="min-w-0">
                 <p className="font-bold text-slate-800">{line.name}</p>
-                <p className="text-xs text-slate-500"><span dir="ltr">{formatPersianCode(line.sku)}</span> · {formatPersianNumber(line.quantity)} عدد × {rial.number(line.unitPrice)}</p>
+                <p className="text-xs text-slate-500">
+                  <span dir="ltr">{formatPersianCode(line.sku)}</span> · {formatPersianNumber(line.quantity)} عدد × {rial.number(line.unitPrice)}
+                  {/* v12 phase 11b: the line's amount is after its sale or its share of the code (the rows below say which) */}
+                  {discounted(line) && ' · با تخفیف'}
+                </p>
               </div>
               <span className="shrink-0 font-bold">{rial.number(line.lineAmount)}</span>
             </li>

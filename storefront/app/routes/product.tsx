@@ -117,7 +117,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
     ['وزن', item.weightGrams ? `${faNumber(item.weightGrams)} گرم` : ''],
   ].filter(([, v]) => v);
   const out = item.stock.status === 'out';
-  const saleEnd = saleEndOf(item);
+  // v12 phase 11b: a retail sale's last day only for a buyer who pays retail prices (a group's own sales come in phase 11d)
+  const saleEnd = add.retail && !add.notForGroup ? saleEndOf(item) : null;
   const orderText = `سلام، این محصول را می‌خواهم:\n${item.name} (کد ${item.sku})${siteUrl ? `\n${siteUrl}${productPath(item.slug)}` : ''}`;
 
   return (

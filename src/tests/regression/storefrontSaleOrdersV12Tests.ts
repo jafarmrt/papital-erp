@@ -70,10 +70,12 @@ export async function runStorefrontSaleOrdersV12Tests(shouldRun: (id: string, ..
     const [warehouse] = await orm.select({ code: warehouses.code }).from(warehouses).where(eq(warehouses.isActive, 1)).orderBy(asc(warehouses.id)).limit(1);
     const earrings = await createTestItem({ name: `گوشوارهٔ حراج سفارش ${tag}`, code: `SSO-A-${tag}`, stocks: { '': 10 } });
     const necklace = await createTestItem({ name: `گردنبند حراج سفارش ${tag}`, code: `SSO-B-${tag}`, stocks: { '': 10 } });
-    itemIds.push(earrings.id, necklace.id);
+    const ring = await createTestItem({ name: `انگشتر حراج سفارش ${tag}`, code: `SSO-C-${tag}`, stocks: { '': 10 } });
+    itemIds.push(earrings.id, necklace.id, ring.id);
     await orm.insert(itemPrices).values([
       { itemId: earrings.id, title: retailList, price: money('1000000'), currency: 'IRR' },
       { itemId: necklace.id, title: retailList, price: money('2000000'), currency: 'IRR' },
+      { itemId: ring.id, title: retailList, price: money('900000'), currency: 'IRR' },
       { itemId: earrings.id, title: groupList, price: money('800000'), currency: 'IRR' },
       { itemId: necklace.id, title: groupList, price: money('1600000'), currency: 'IRR' },
     ]);
@@ -107,7 +109,8 @@ export async function runStorefrontSaleOrdersV12Tests(shouldRun: (id: string, ..
     methodId = Number(method.body.data.id);
     const slugA = `sale-earrings-${tag}`;
     const slugB = `sale-necklace-${tag}`;
-    for (const [itemId, slug] of [[earrings.id, slugA], [necklace.id, slugB]] as const) {
+    const slugC = `sale-ring-${tag}`;
+    for (const [itemId, slug] of [[earrings.id, slugA], [necklace.id, slugB], [ring.id, slugC]] as const) {
       const pub = await erp.put(`/api/storefront/products/${itemId}`, { published: true, slug, seoTitle: '', seoDescription: '', sortOrder: 0, version: 0 });
       if (pub.status !== 200) throw new Error(`publish: ${pub.status} ${JSON.stringify(pub.body)}`);
     }
@@ -117,6 +120,12 @@ export async function runStorefrontSaleOrdersV12Tests(shouldRun: (id: string, ..
     });
     if (code.status !== 201) throw new Error(`create code: ${code.status} ${JSON.stringify(code.body)}`);
     codeIds.push(Number(code.body.data.id));
+    const amountCode = await erp.post('/api/storefront/discounts', {
+      code: `SAMT${tag}`, title: 'کد مبلغی آزمون حراج', kind: 'amount', percent: 0, amount: '100000', maxDiscount: '0', minOrderAmount: '1500000',
+      startsOn: '', endsOn: '', usageLimit: 0, perBuyerLimit: 0, forRetail: true, groupIds: [], accountsOnly: false, firstOrderOnly: false, isActive: true,
+    });
+    if (amountCode.status !== 201) throw new Error(`create amount code: ${amountCode.status} ${JSON.stringify(amountCode.body)}`);
+    codeIds.push(Number(amountCode.body.data.id));
 
     // the sales: 15% on the earrings, live; and three that change nothing: 50% off, 60% yet to start, 70% over
     const today = await businessTodayIsoDate();
@@ -148,6 +157,14 @@ export async function runStorefrontSaleOrdersV12Tests(shouldRun: (id: string, ..
     if (plain?.retailPrice !== '2000000' || plain?.compareAtPrice !== null || plain?.saleEndsOn !== null) wrong.push(`the product without a sale: ${JSON.stringify(plain)}`);
     const listed = ((await site.get(`/api/storefront/v1/products?q=${encodeURIComponent(`SSO-A-${tag}`)}`)).body.data ?? []) as Body[];
     if (listed[0]?.retailPrice !== '850000' || listed[0]?.saleEndsOn !== ends) wrong.push(`the catalog card: ${JSON.stringify(listed[0])}`);
+    // the list sorts by the price it shows (§8.3 item 8): the earrings at 850,000 before the ring at 900,000
+    const byPrice = ((await site.get(`/api/storefront/v1/products?q=${tag}&sort=price_asc`)).body.data ?? []) as Body[];
+    if (byPrice.map(c => c.slug).join(',') !== [slugA, slugC, slugB].join(',')) wrong.push(`sorted by price: ${byPrice.map(c => `${c.slug} ${c.retailPrice}`).join(', ')}`);
+    const fed = ((await site.get('/api/storefront/v1/feed')).body.data ?? []) as Body[];
+    const fedA = fed.find(f => f.slug === slugA);
+    if (fedA?.retailPrice !== '850000' || fedA?.compareAtPrice !== '1000000' || fedA?.saleEndsOn !== ends || fed.find(f => f.slug === slugC)?.saleEndsOn !== null) {
+      wrong.push(`the feed: ${JSON.stringify(fedA)}`);
+    }
 
     // 2) the quote: the sale line at its price, the code on the necklace only (10% of 2,000,000), the sale total apart
     const lines = [{ slug: slugA, quantity: 2 }, { slug: slugB, quantity: 1 }];
@@ -165,6 +182,12 @@ export async function runStorefrontSaleOrdersV12Tests(shouldRun: (id: string, ..
     if (onlySale.status !== 422 || onlySale.body.details?.field !== 'discountCode' || !String(onlySale.body.error).includes('حراجی')) {
       wrong.push(`a code on a cart all on sale: ${onlySale.status} ${JSON.stringify(onlySale.body)}`);
     }
+
+    // a code's minimum is measured on the lines without a sale: 1,700,000 on sale and 900,000 without is short of 1,500,000
+    const short = await site.post('/api/storefront/v1/shipping/quote', { province: 'تهران', lines: [{ slug: slugA, quantity: 2 }, { slug: slugC, quantity: 1 }], discountCode: `SAMT${tag}` });
+    if (short.status !== 422 || !String(short.body.error).includes('بی کالاهای حراجی')) wrong.push(`an amount code short of its minimum without the sale lines: ${short.status} ${JSON.stringify(short.body)}`);
+    const enough = await site.post('/api/storefront/v1/shipping/quote', { province: 'تهران', lines: [{ slug: slugA, quantity: 2 }, { slug: slugC, quantity: 2 }], discountCode: `SAMT${tag}` });
+    if (enough.status !== 200 || enough.body.data?.discount?.amount !== '100000') wrong.push(`an amount code at its minimum without the sale lines: ${enough.status} ${JSON.stringify(enough.body)}`);
 
     // 3) the order: the proforma keeps the base prices, the sale and the code as the lines' discounts; the order its sale total
     const placed = await site.post('/api/storefront/v1/orders', {

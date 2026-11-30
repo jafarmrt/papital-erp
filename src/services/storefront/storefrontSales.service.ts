@@ -10,7 +10,7 @@ import {
   SALES_MAX, SALE_NAME_MAX, isSaleScope, normalizedSale, saleCovers, saleProblem, saleStatus, type SaleValues,
 } from '../../lib/storefront/storefrontSaleRules.js';
 import type { SaleInput, SaleRow, SalesView } from '../../lib/storefront/storefrontSaleContracts.js';
-import { catalogItems } from './storefrontCatalog.service.js';
+import { NO_SALES, catalogItems } from './storefrontCatalog.service.js';
 import { forgetOnSale } from './storefrontOnSaleCache.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 
@@ -66,7 +66,7 @@ export async function listSales(executor: DbExecutor, onlyId?: number): Promise<
   const itemRows = itemIds.length === 0 ? [] : await executor.select({ id: items.id, code: items.code, name: items.name, isDeleted: items.isDeleted })
     .from(items).where(inArray(items.id, itemIds));
   const itemById = new Map(itemRows.map(i => [i.id, i]));
-  const onSite = await catalogItems(executor, await storefrontSettingValues(executor), []);
+  const onSite = await catalogItems(executor, await storefrontSettingValues(executor), NO_SALES);
   const onSiteIds = new Set(onSite.map(i => i.itemId));
   const today = await businessTodayIsoDate();
   const groups = await executor.select({ id: storefrontBuyerGroups.id, title: storefrontBuyerGroups.title }).from(storefrontBuyerGroups)

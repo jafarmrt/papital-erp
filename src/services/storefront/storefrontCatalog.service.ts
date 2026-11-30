@@ -135,6 +135,12 @@ export async function publicItemsOnSale(): Promise<readonly OnSale[]> {
   return publicOnSale(await storefrontSettingValues(orm));
 }
 
+/**
+ * v12 phase 11b: for a read that only names or counts the items on the site (menus, collections, campaigns, the sales'
+ * own list), no sale is read: their prices are then the list's, and such a read never shows one
+ */
+export const NO_SALES: readonly LiveSale[] = Object.freeze([]);
+
 /** v11 phase 8.2b: every item the site offers now, to price for a buyer group */
 export async function catalogItems(executor: DbExecutor, settings: StorefrontSettingsInput, sales?: readonly LiveSale[]): Promise<OnSale[]> {
   return itemsOnSale(executor, settings, undefined, undefined, sales);

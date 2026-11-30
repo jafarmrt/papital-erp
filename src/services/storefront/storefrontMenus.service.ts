@@ -11,7 +11,7 @@ import {
   normalizedMenuItem, type MenuItemValues, type MenuLocation,
 } from '../../lib/storefront/storefrontMenuRules.js';
 import type { MenuItemRow, MenuLinkOptions, MenuSaveInput, MenuView, MenusView } from '../../lib/storefront/storefrontMenuContracts.js';
-import { catalogItems } from './storefrontCatalog.service.js';
+import { NO_SALES, catalogItems } from './storefrontCatalog.service.js';
 import { campaignOpenNow } from './storefrontCampaigns.service.js';
 import { pageLinkTargets, type PageLinkTarget } from './storefrontPageLinks.js';
 import { newsLinkTargets, newsListLive, type NewsLinkTarget } from './storefrontNewsLinks.js';
@@ -46,7 +46,7 @@ interface SiteNow {
 
 async function siteNow(executor: DbExecutor, campaignIds: readonly number[], pageIds: readonly number[], newsIds: readonly number[]): Promise<SiteNow> {
   const settings = await storefrontSettingValues(executor);
-  const onSale = await catalogItems(executor, settings);
+  const onSale = await catalogItems(executor, settings, NO_SALES);
   const campaigns = new Map<number, { title: string; live: boolean }>();
   if (campaignIds.length) {
     const rows = await executor.select({ id: storefrontCampaigns.id, title: storefrontCampaigns.title }).from(storefrontCampaigns)
@@ -156,7 +156,7 @@ export async function listMenus(executor: DbExecutor): Promise<MenusView> {
 
 /** `GET /api/storefront/menus/link-options`: what a link may name, from the site as it is now */
 export async function menuLinkOptions(executor: DbExecutor): Promise<MenuLinkOptions> {
-  const onSale = await catalogItems(executor, await storefrontSettingValues(executor));
+  const onSale = await catalogItems(executor, await storefrontSettingValues(executor), NO_SALES);
   const fa = (a: string, b: string) => a.localeCompare(b, 'fa');
   const campaigns = await executor.select({ id: storefrontCampaigns.id, title: storefrontCampaigns.title }).from(storefrontCampaigns)
     .where(eq(storefrontCampaigns.isDeleted, 0)).orderBy(asc(storefrontCampaigns.id));

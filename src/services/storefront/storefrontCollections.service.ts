@@ -13,7 +13,7 @@ import {
 import type {
   CollectionTextList, CollectionTextRow, CollectionTextSaveInput, StorefrontCollectionText,
 } from '../../lib/storefront/storefrontCollectionContracts.js';
-import { catalogItems, publicItemsOnSale } from './storefrontCatalog.service.js';
+import { NO_SALES, catalogItems, publicItemsOnSale } from './storefrontCatalog.service.js';
 import { assetInfos, checkContentReferences, refuseNewContentImages } from './storefrontContentShared.js';
 import { MEDIA_FILE_NAME, imageOf, imagesOf } from './storefrontPagePublic.js';
 import { pageLinkTargets } from './storefrontPageLinks.js';
@@ -66,7 +66,7 @@ async function rowsFor(executor: DbExecutor, names: readonly string[], counts: R
 
 /** `GET /api/storefront/collections`: every collection with an item on the site, and every collection that has words, with those words */
 export async function listCollectionTexts(executor: DbExecutor): Promise<CollectionTextList> {
-  const counts = countsOf(await catalogItems(executor, await storefrontSettingValues(executor)));
+  const counts = countsOf(await catalogItems(executor, await storefrontSettingValues(executor), NO_SALES));
   const byName = (a: string, b: string) => a.localeCompare(b, 'fa');
   // the collections with a page on the site first, then those whose items have left it (their words are kept); the
   // ceiling cuts the second kind first (10e review: it was applied before the two were told apart)
@@ -103,7 +103,7 @@ export async function saveCollectionText(req: Request, input: CollectionTextSave
     if (values.morePageId !== null && values.morePageId !== row?.morePageId && !(await pageLinkTargets(tx, [values.morePageId])).has(values.morePageId)) {
       throw new ValidationError('صفحه‌ای که برای «آشنایی بیشتر» برگزیده‌اید در «صفحه‌های سایت» نیست (حذف شده یا از صفحه‌های پایه است)؛ صفحهٔ دیگری برگزینید.', { field: 'morePageId' }, 'STOREFRONT_COLLECTION_PAGE_UNKNOWN');
     }
-    const counts = countsOf(await catalogItems(tx, await storefrontSettingValues(tx)));
+    const counts = countsOf(await catalogItems(tx, await storefrontSettingValues(tx), NO_SALES));
     const answer = async () => (await rowsFor(tx, [values.name], counts))[0];
     const actor = actorOf(req);
     if (!row) {

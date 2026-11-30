@@ -501,7 +501,7 @@ describe('«قیمت پیش از تخفیف» (phase 10h)', () => {
     expect(sale).not.toContain('g:sale_price_effective_date');
     // v12 phase 11b: a timed sale has its days, from today to the end of its last day (Tehran time)
     const timed = feedItem({ ...base, compareAtPrice: '11200000', discountPercent: 20, saleEndsOn: '2026-12-15' }, 'https://shop.example', undefined, new Date('2026-12-01T21:00:00Z'));
-    expect(timed).toContain('<g:sale_price>8900000 IRR</g:sale_price><g:sale_price_effective_date>2026-12-02T00:00+03:30/2026-12-15T23:59+03:30</g:sale_price_effective_date>');
+    expect(timed).toContain('<g:sale_price>8900000 IRR</g:sale_price><g:sale_price_effective_date>2026-12-02T00:00:00+03:30/2026-12-15T23:59:59+03:30</g:sale_price_effective_date>');
     expect(sale).toContain('<g:price>11200000 IRR</g:price><g:sale_price>8900000 IRR</g:sale_price>');
     const plain = feedItem({ ...base, compareAtPrice: null, discountPercent: null }, 'https://shop.example');
     expect(plain).toContain('<g:price>8900000 IRR</g:price>');
