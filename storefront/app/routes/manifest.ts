@@ -1,9 +1,8 @@
 import { brand, shopInfo } from '../lib/api.server';
 import { decodeDataUrl, imageVersion, pngSize } from '../lib/brandImage.server';
 import { siteEnv } from '../lib/site.server';
+import { PWA_THEME } from '../lib/brand';
 
-/** The colours of the installed app: the white page and header of the site (app.css --background, --chrome), as the theme-color of every page */
-export const PWA_THEME = { background: '#ffffff', theme: '#ffffff' } as const;
 
 const DEFAULT_ICONS = [
   { src: '/pwa/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

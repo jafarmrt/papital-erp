@@ -33,7 +33,7 @@ export function FormNote({ children }: { children: ReactNode }) {
   return <p role="status" className="rounded-control border border-border bg-card px-4 py-3 text-sm leading-7 text-muted-foreground">{children}</p>;
 }
 
-const inputClass = 'block min-h-12 w-full rounded-control border border-border bg-card px-4 text-lg text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring';
+const inputClass = 'block min-h-12 w-full rounded-control border border-muted-foreground bg-card px-4 text-lg text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring';
 
 export function Field(props: {
   label: string;

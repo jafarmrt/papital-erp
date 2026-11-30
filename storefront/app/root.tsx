@@ -10,6 +10,7 @@ import { SiteFooter } from './components/SiteFooter';
 import { BottomNav, BottomNavSpace } from './components/BottomNav';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { DEFAULT_SHOP } from './lib/shopInfo';
+import { PWA_THEME } from './lib/brand';
 import { AnalyticsScripts, MatomoPageViews } from './components/Analytics';
 import { siteSeo } from './lib/seo.server';
 import { cookieOf, sessionOf } from './lib/account.server';
@@ -103,7 +104,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#ffffff" />
+        <meta name="theme-color" content={PWA_THEME.theme} />
         {data && !data.indexable ? <meta name="robots" content="noindex, nofollow" /> : null}
         {data?.seo.verification.google ? <meta name="google-site-verification" content={data.seo.verification.google} /> : null}
         {data?.seo.verification.bing ? <meta name="msvalidate.01" content={data.seo.verification.bing} /> : null}

@@ -282,8 +282,10 @@ describe('a text on a deep ground', () => {
     expect(sectionOf(main, 'products')).toMatch(/data-tone="deep".*<div data-tone="light" class="rounded-surface bg-background/s);
     // the classes are only names; the rules behind them are in the site's stylesheet (10c review: without these the suite stayed green)
     const css = await readFile(path.join(import.meta.dirname, '../app/app.css'), 'utf8');
-    const light = /@utility text-accent-light \{\s*color: oklch\(([\d.]+) /.exec(css);
-    expect(Number(light?.[1])).toBeGreaterThanOrEqual(0.85);
+    // brand redesign: the light blue is the brand book's secondary text on navy, read at 4.5:1 at least on the navy ground
+    expect(css).toMatch(/@utility text-accent-light \{\s*color: var\(--papital-ink-on-navy\);/);
+    const hex = (name: string) => new RegExp(`--papital-${name}: (#[0-9a-f]{6});`).exec(css)?.[1] ?? '';
+    expect(contrast(hex('ink-on-navy'), hex('navy'))).toBeGreaterThanOrEqual(4.5);
     expect(css).toMatch(/\[data-tone="deep"\] :focus-visible \{ outline-color: var\(--background\); \}\s*\[data-tone="light"\] :focus-visible \{ outline-color: var\(--ring\); \}/);
     // the shipping list is a white card: its words are the card's dark text
     expect(sectionOf(main, 'shippingMethods')).toMatch(/<ul class="[^"]*bg-card text-foreground"/);
@@ -408,3 +410,13 @@ describe('the ERP\'s answer as the site takes it', () => {
     expect(lastModOf('')).toBe('');
   });
 });
+
+/** WCAG 2 contrast of two `#rrggbb` colours */
+function contrast(a: string, b: string): number {
+  const lum = (color: string) => {
+    const [r, g, bl] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255).map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}

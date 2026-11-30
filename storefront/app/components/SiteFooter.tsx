@@ -65,7 +65,7 @@ export function SiteFooter({ data }: { data: RootData | undefined }) {
   const shop = data?.shop ?? DEFAULT_SHOP;
   const alternateSiteUrl = data?.seo.alternateSiteUrl ?? '';
   return (
-    <footer className="mt-24 border-t border-border bg-chrome text-chrome-foreground">
+    <footer className="mt-24 border-t border-border bg-muted text-foreground">
       <div className={`mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 ${FOOTER_GRID[2 + (columns?.length ?? 3)] ?? 'lg:grid-cols-5'} lg:px-8`}>
         <div>
           {data?.logoUrl

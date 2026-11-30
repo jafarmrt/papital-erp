@@ -212,7 +212,7 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <label htmlFor="field-day" className="block text-base font-bold">روز واریز</label>
-                <select id="field-day" name="day" defaultValue="0" aria-invalid={bad('paidAt') || undefined} className="block min-h-12 w-full rounded-control border border-border bg-card px-3 text-base">
+                <select id="field-day" name="day" defaultValue="0" aria-invalid={bad('paidAt') || undefined} className="block min-h-12 w-full rounded-control border border-muted-foreground bg-card px-3 text-base">
                   {days.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
                 </select>
               </div>
