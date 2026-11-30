@@ -21,6 +21,9 @@ import { purchaseEvent, useSaleEvent } from '../components/SaleEvents';
  * - While the order waits for payment it shows where to pay and takes the card-to-card receipt (a plain multipart form;
  *   the photo is optional). An account's own order takes the receipt through the account, so any phone it is signed in
  *   on can send it.
+ * - v12 phase 10 (launch pack part 6, site review 2.1): a card has a daily cap, so the buyer may pay in up to three
+ *   transfers, card to card or by PAYA or SATNA to the Sheba number, and send a receipt for each; while the waiting ones
+ *   leave part of the amount, the page shows what is left and takes the next one.
  * - A signed-in buyer looking at a guest order with its key can add it to the account.
  */
 type Source = 'account' | 'key';
@@ -97,9 +100,12 @@ export async function action({ request, params }: Route.ActionArgs): Promise<Act
   const toman = latin(String(form.get('amount') ?? '')).replace(/[\s,٬،]/g, '');
   const paidAt = paidAtIso(Number(form.get('day') ?? -1), String(form.get('time') ?? ''));
   if (!paidAt) return { error: 'ساعت واریز را مانند ۱۴:۳۰ بنویسید.', field: 'time' };
+  const transferKind = form.get('transferKind') === 'sheba' ? 'sheba' as const : 'card' as const;
   const body = {
     reference: String(form.get('reference') ?? '').slice(0, 80),
-    cardLast4: String(form.get('cardLast4') ?? '').slice(0, 20),
+    // a card receipt goes as before, so a site updated before its ERP still sends one
+    ...(transferKind === 'sheba' ? { transferKind } : {}),
+    cardLast4: transferKind === 'card' ? String(form.get('cardLast4') ?? '').slice(0, 20) : '',
     amount: /^\d{1,15}$/.test(toman) ? `${toman}0` : toman.slice(0, 30),
     paidAt,
     ...(image ? { image } : {}),
@@ -116,6 +122,11 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   const busy = useNavigation().state === 'submitting';
   const bad = (f: string) => answer?.field === f;
   const shippingAmount = order.shipping.kind === 'cost' ? order.shipping.amount : '';
+  // launch pack part 6: part of the amount already has a receipt waiting; the form asks for what is left
+  const partly = Boolean(order.pendingAmount) && order.pendingAmount !== '0' && Boolean(order.remainingAmount) && order.remainingAmount !== '0';
+  // v12 phase 10: the Sheba choice only when the shop gave a Sheba number, and the only one when it gave no card
+  const sheba = Boolean(order.payment?.iban);
+  const cardless = sheba && !order.payment?.cardNumber;
   // v12 phase 10: «خرید», once for the order in this browser, when the checkout has just placed it
   const sale = placed && loaderData.purchaseId ? purchaseEvent(order, loaderData.purchaseId) : null;
   useSaleEvent(sale, sale ? `order:${order.number}` : '', true);
@@ -140,14 +151,29 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
         {order.cancelReasonTitle ? (<><dt className="text-muted-foreground">دلیل لغو</dt><dd>{order.cancelReasonTitle}</dd></>) : null}
       </dl>
 
-      {answer?.done === 'receipt' ? <div className="mt-6"><FormNote>رسید شما رسید. پس از تأیید فروشگاه، سفارش آماده و فرستاده می‌شود.</FormNote></div> : null}
+      {answer?.done === 'receipt' ? (
+        <div className="mt-6">
+          <FormNote>
+            {order.canSendReceipt
+              ? `رسید شما رسید. ${formatPrice(order.remainingAmount)} دیگر مانده است؛ پس از واریز آن، رسیدش را هم از همین صفحه بفرستید.`
+              : 'رسید شما رسید. پس از تأیید فروشگاه، سفارش آماده و فرستاده می‌شود.'}
+          </FormNote>
+        </div>
+      ) : null}
       {answer?.done === 'claim' ? <div className="mt-6"><FormNote>سفارش به حساب شما افزوده شد.</FormNote></div> : null}
       {order.status === 'awaiting_approval' ? <div className="mt-6"><FormNote>سفارش «به حساب» شما پس از تأیید فروشگاه آماده و فرستاده می‌شود.</FormNote></div> : null}
 
       {order.payment ? (
         <section className="mt-8 space-y-4 rounded-surface border border-brand/40 bg-card p-5" aria-labelledby="pay">
-          <h2 id="pay" className="text-lg font-extrabold">پرداخت کارت‌به‌کارت</h2>
+          <h2 id="pay" className="text-lg font-extrabold">{cardless ? 'پرداخت با شبا' : sheba ? 'پرداخت کارت‌به‌کارت یا با شبا' : 'پرداخت کارت‌به‌کارت'}</h2>
           <p className="text-lg">مبلغ: <span className="font-extrabold">{formatPrice(order.payableAmount)}</span></p>
+          {partly ? (
+            <p data-remaining className="font-bold">رسیدهای فرستاده: {formatPrice(order.pendingAmount)}؛ مانده: <span className="text-brand">{formatPrice(order.remainingAmount)}</span></p>
+          ) : null}
+          <p className="text-sm leading-7 text-muted-foreground">
+            {sheba && !cardless ? 'اگر سقف روزانهٔ کارتتان کمتر از مبلغ است، با چند کارت یا با پایا و ساتنا به شمارهٔ شبا بپردازید.' : 'اگر سقف روزانه‌تان کمتر از مبلغ است، در چند واریز بپردازید.'}
+            {' '}تا سه واریز برای یک سفارش پذیرفته است؛ برای هر واریز رسیدش را جدا بفرستید.
+          </p>
           {order.payBefore ? <p className="text-sm leading-7 text-muted-foreground">کالاها تا {faDateTime(order.payBefore)} برای شما کنار گذاشته شده‌اند؛ تا آن زمان پرداخت کنید و رسید را بفرستید.</p> : null}
           <dl className="space-y-3">
             {order.payment.cardNumber ? (<div><dt className="text-sm text-muted-foreground">شمارهٔ کارت</dt><dd dir="ltr" className="select-all text-start text-xl font-extrabold tracking-wide">{grouped4(order.payment.cardNumber)}</dd></div>) : null}
@@ -157,14 +183,32 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
         </section>
       ) : null}
 
-      {order.canSendReceipt && answer?.done !== 'receipt' ? (
+      {order.canSendReceipt ? (
         <section className="mt-8" aria-labelledby="receipt">
-          <h2 id="receipt" className="text-lg font-extrabold">فرستادن رسید</h2>
-          <Form method="post" encType="multipart/form-data" className="mt-4 space-y-5" replace preventScrollReset>
+          <h2 id="receipt" className="text-lg font-extrabold">{partly ? 'فرستادن رسید واریز بعدی' : 'فرستادن رسید'}</h2>
+          {/* a new form for each receipt sent, so the next one starts empty */}
+          <Form key={order.receipts.length} method="post" encType="multipart/form-data" className="mt-4 space-y-5" replace preventScrollReset>
             <FormError message={answer?.error} />
+            {cardless ? <input type="hidden" name="transferKind" value="sheba" /> : sheba ? (
+              <fieldset className="space-y-2">
+                <legend className="text-base font-bold">روش واریز</legend>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-border bg-card p-3 has-[:checked]:border-brand">
+                    <input type="radio" name="transferKind" value="card" defaultChecked className="size-5" />
+                    <span className="font-bold">کارت‌به‌کارت</span>
+                  </label>
+                  <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-border bg-card p-3 has-[:checked]:border-brand">
+                    <input type="radio" name="transferKind" value="sheba" className="size-5" />
+                    <span className="font-bold">پایا یا ساتنا</span>
+                  </label>
+                </div>
+              </fieldset>
+            ) : null}
             <Field label="شمارهٔ پیگیری یا ارجاع" name="reference" autoComplete="off" dir="ltr" maxLength={40} invalid={bad('reference')} hint="همان شماره‌ای که بانک پس از واریز نشان داد" />
-            <Field label="چهار رقم آخر کارت شما" name="cardLast4" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={8} invalid={bad('cardLast4')} />
-            <Field label="مبلغ واریزی (تومان)" name="amount" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={order.payableToman} invalid={bad('amount')} />
+            {cardless ? null : (
+              <Field label="چهار رقم آخر کارت شما" name="cardLast4" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={8} required={!sheba} invalid={bad('cardLast4')} hint={sheba ? 'فقط برای کارت‌به‌کارت؛ برای پایا و ساتنا خالی بماند' : undefined} />
+            )}
+            <Field label="مبلغ این واریز (تومان)" name="amount" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={order.remainingToman ?? order.payableToman} invalid={bad('amount')} />
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <label htmlFor="field-day" className="block text-base font-bold">روز واریز</label>
@@ -208,7 +252,7 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
             {order.receipts.map(r => (
               <li key={`${r.reference}-${r.createdAt}`} className="rounded-control border border-border bg-card p-4 text-sm leading-7">
                 <p className="font-bold">{r.statusTitle}</p>
-                <p>{formatPrice(r.amount)}، کارت ...{faDigits(r.cardLast4)}، {faDateTime(r.paidAt)}</p>
+                <p>{formatPrice(r.amount)}، {r.cardLast4 ? `کارت ...${faDigits(r.cardLast4)}` : r.transferKindTitle}، {faDateTime(r.paidAt)}</p>
                 {r.rejectReason ? <p className="text-destructive">{r.rejectReason}</p> : null}
               </li>
             ))}

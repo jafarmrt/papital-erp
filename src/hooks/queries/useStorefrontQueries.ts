@@ -158,7 +158,7 @@ export function useStorefrontOrderQuery(id: number | null) {
 }
 
 export type StorefrontOrderAction =
-  | { kind: 'confirm'; receiptId: number }
+  | { kind: 'confirm'; receiptIds: number[] }
   | { kind: 'reject-receipt'; receiptId: number; reason: string }
   | { kind: 'cancel' }
   | { kind: 'approve-on-account' }

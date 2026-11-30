@@ -146,13 +146,18 @@ export const storefrontOrders = pgTable('storefront_orders', {
   idx_storefront_orders_created: index('idx_storefront_orders_created').on(table.createdAt.desc(), table.id.desc()),
 }));
 
-/** A card-to-card receipt a buyer sent for an order; only the paying card's last four digits are kept */
+/**
+ * A receipt a buyer sent for an order: card to card (only the paying card's last four digits are kept) or, from migration
+ * 0045, a PAYA or SATNA transfer to the shop's Sheba number (no card, `cardLast4` ''). An order may have up to
+ * `RECEIPTS_PENDING_MAX` waiting at once, confirmed together by their sum; the service keeps that count under the order's lock.
+ */
 export const storefrontPaymentReceipts = pgTable('storefront_payment_receipts', {
   id: serial('id').primaryKey(),
   orderId: integer('order_id').notNull().references(() => storefrontOrders.id),
   reference: text('reference').notNull(),
   paidAt: timestamp('paid_at', { withTimezone: true, mode: 'string' }).notNull(),
   cardLast4: text('card_last4').notNull(),
+  transferKind: text('transfer_kind').notNull().default('card'),
   amount: moneyNumeric('amount').notNull(),
   status: text('status').notNull().default('pending'),
   rejectReason: text('reject_reason').notNull().default(''),
@@ -164,7 +169,6 @@ export const storefrontPaymentReceipts = pgTable('storefront_payment_receipts', 
   idx_storefront_payment_receipts_order_id: index('idx_storefront_payment_receipts_order_id').on(table.orderId, table.id),
   idx_storefront_payment_receipts_treasury_transaction_id: index('idx_storefront_payment_receipts_treasury_transaction_id')
     .on(table.treasuryTransactionId).where(sql`${table.treasuryTransactionId} IS NOT NULL`),
-  uq_storefront_payment_receipts_pending: uniqueIndex('uq_storefront_payment_receipts_pending').on(table.orderId).where(sql`${table.status} = 'pending'`),
 }));
 
 /**

@@ -297,12 +297,18 @@ const quoteOf = (province, lines, discount = null) => {
   return { itemsAmount: items.toString(), lines: lines.map(l => ({ slug: l.slug, quantity: l.quantity, amount: l.lineAmount })), discount, options };
 };
 const orderView = o => {
-  const waiting = o.status === 'awaiting_payment';
+  // launch pack part 6: up to three waiting receipts add up; the card shows while part of the amount is still unsent
+  const pending = o.receipts.filter(r => r.status === 'pending');
+  const pendingAmount = pending.reduce((sum, r) => sum + BigInt(r.amount), 0n);
+  const left = BigInt(o.payableAmount) - pendingAmount;
+  const remaining = left > 0n ? left : 0n;
+  const waiting = o.status === 'awaiting_payment' || (o.status === 'payment_submitted' && remaining > 0n && pending.length < 3);
   return {
-    number: o.number, status: o.status, statusTitle: STATUS_TITLES[o.status], createdAt: o.createdAt, payBefore: waiting ? new Date(Date.parse(o.createdAt) + 24 * 3600e3).toISOString() : null,
+    number: o.number, status: o.status, statusTitle: STATUS_TITLES[o.status], createdAt: o.createdAt, payBefore: o.status === 'awaiting_payment' ? new Date(Date.parse(o.createdAt) + 24 * 3600e3).toISOString() : null,
     recipient: { ...o.recipient, phone: o.recipientPhone || o.recipient.phone }, orderedBy: { name: o.buyerName || o.recipient.name, phone: o.recipient.phone },
     gift: o.gift ? { message: o.giftMessage ?? '' } : null, note: o.note, shipping: o.shipping, lines: o.lines, itemsAmount: o.itemsAmount, payableAmount: o.payableAmount,
-    payableToman: (BigInt(o.payableAmount) / 10n).toString(), payment: waiting ? settings.payment : null, canSendReceipt: waiting, receipts: o.receipts,
+    payableToman: (BigInt(o.payableAmount) / 10n).toString(), payment: waiting ? settings.payment : null, canSendReceipt: waiting && remaining > 0n,
+    pendingAmount: pendingAmount.toString(), remainingAmount: remaining.toString(), remainingToman: (remaining / 10n).toString(), receipts: o.receipts,
     trackingCode: '', cancelReason: null, cancelReasonTitle: '', paymentMethod: 'card', paymentMethodTitle: 'کارت‌به‌کارت', wholesale: false,
     discount: o.discount ?? null,
   };
@@ -374,10 +380,15 @@ async function ordering(req, res, route) {
     return send(res, 201, { data: { order: orderView(order), accessKey: keyOf(number) } });
   }
   const receipt = (order) => {
-    if (order.status !== 'awaiting_payment') return send(res, 409, { error: 'برای این سفارش اکنون رسید پذیرفته نمی‌شود.', code: 'STOREFRONT_RECEIPT_NOT_EXPECTED' });
+    if (!orderView(order).canSendReceipt) return send(res, 409, { error: 'برای این سفارش اکنون رسید پذیرفته نمی‌شود.', code: 'STOREFRONT_RECEIPT_NOT_EXPECTED' });
+    const sheba = body.transferKind === 'sheba';
+    if (!sheba && !/^\d{4}$/.test(latin(body.cardLast4))) return send(res, 422, { error: 'چهار رقم آخر کارتی را که با آن پرداخت کردید بنویسید.', code: 'STOREFRONT_RECEIPT_FIELD_INVALID', details: { field: 'cardLast4' } });
     if (!/^[A-Za-z0-9]{4,40}$/.test(String(body.reference ?? ''))) return send(res, 422, { error: 'شمارهٔ پیگیری یا ارجاع واریز را درست بنویسید (۴ تا ۴۰ رقم یا حرف لاتین).', code: 'STOREFRONT_RECEIPT_FIELD_INVALID', details: { field: 'reference' } });
     order.status = 'payment_submitted';
-    order.receipts.push({ reference: body.reference, paidAt: body.paidAt, cardLast4: String(body.cardLast4).slice(-4), amount: body.amount, status: 'pending', statusTitle: 'در انتظار بررسی', rejectReason: '', createdAt: new Date().toISOString() });
+    order.receipts.push({
+      reference: body.reference, paidAt: body.paidAt, transferKind: sheba ? 'sheba' : 'card', transferKindTitle: sheba ? 'پایا یا ساتنا (شبا)' : 'کارت‌به‌کارت',
+      cardLast4: sheba ? '' : latin(body.cardLast4), amount: body.amount, status: 'pending', statusTitle: 'در انتظار بررسی', rejectReason: '', createdAt: new Date().toISOString(),
+    });
     return send(res, 201, { data: orderView(order) });
   };
   // v12 phase 8d: a guest order opened with its buyer's phone and that phone's proof; any wrong pair is the same 404

@@ -220,9 +220,48 @@ describe('an order page', () => {
     expect(write.route).toBe(`/orders/${number}/receipts`);
     expect(write.orderKey).toMatch(/^ok_mock/);
     expect(write.body).toMatchObject({ reference: 'ABC12345', amount: '14550000' });
+    // a card receipt goes as before (launch pack part 6), so an ERP not yet updated still takes it
+    expect(write.body).not.toHaveProperty('transferKind');
     expect(String(write.body.image)).toMatch(/^data:image\/jpeg;base64,/);
     expect(new Date(String(write.body.paidAt)).getUTCMinutes()).toBe(0);
     expect(new Date(String(write.body.paidAt)).getUTCHours()).toBe(11);
+  });
+
+  // v12 phase 10 (launch pack part 6, site review 2.1): a card's daily cap; the rest goes by another card or the Sheba number
+  it('takes a part of the amount, shows what is left, and sends the rest by PAYA or SATNA with no card digits', async () => {
+    const cart = cookieValue((await post('/cart', { intent: 'add', slug: 'tile-necklace-sample', quantity: '1' })).cookies, 'sf_cart');
+    const placed = await post('/checkout', { intent: 'place', requestKey: 'rk-order-split-0001', ...address, phone: '09121234568', shippingMethod: 'post' }, cart);
+    const kept = cookieValue(placed.cookies, 'sf_orders');
+    const split = placed.location.replace(/^\/orders\/(\d+).*$/, '$1');
+    const first = new FormData();
+    first.set('intent', 'receipt');
+    first.set('transferKind', 'card');
+    first.set('reference', 'PART0001');
+    first.set('cardLast4', '1234');
+    first.set('amount', '۱۰۰٬۰۰۰');
+    first.set('day', '0');
+    first.set('time', '09:00');
+    const sent = await post(`/orders/${split}`, first, kept);
+    expect(sent.html).toContain('دیگر مانده است');
+    expect(sent.html).toContain('فرستادن رسید واریز بعدی');
+    expect(sent.html).toContain('data-remaining');
+    // the next form asks for what is left
+    const left = /name="amount"[^>]*value="(\d+)"/.exec(sent.html)?.[1] ?? /value="(\d+)"[^>]*name="amount"/.exec(sent.html)?.[1];
+    expect(Number(left)).toBeGreaterThan(0);
+    const second = new FormData();
+    second.set('intent', 'receipt');
+    second.set('transferKind', 'sheba');
+    second.set('reference', 'PAYA0002');
+    second.set('cardLast4', '9999');
+    second.set('amount', String(left));
+    second.set('day', '0');
+    second.set('time', '09:30');
+    const done = await post(`/orders/${split}`, second, kept);
+    const write = await lastPost();
+    expect(write.body).toMatchObject({ reference: 'PAYA0002', transferKind: 'sheba', cardLast4: '', amount: `${left}0` });
+    expect(done.html).toContain('پس از تأیید فروشگاه');
+    expect(done.html).not.toContain('فرستادن رسید');
+    expect(done.html).toContain('پایا یا ساتنا (شبا)');
   });
 
   it('refuses a photo that is not an image and a wrong time without calling the ERP', async () => {

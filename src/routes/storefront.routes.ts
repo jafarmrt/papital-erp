@@ -21,7 +21,7 @@ import { STOREFRONT_PAGE_MAX, listStorefrontProducts, saveStorefrontProduct } fr
 import {
   ADMIN_ORDER_PAGE_MAX, approveOnAccount, cancelOrder, confirmPayment, fulfilOrder, listOrders, orderDetail, receiptImage, rejectReceipt,
 } from '../services/storefront/storefrontOrderAdmin.service.js';
-import { ORDER_STATUSES, REJECT_REASON_MAX, TRACKING_CODE_MAX, type OrderStatus } from '../lib/storefront/storefrontOrderRules.js';
+import { ORDER_STATUSES, RECEIPTS_PENDING_MAX, REJECT_REASON_MAX, TRACKING_CODE_MAX, type OrderStatus } from '../lib/storefront/storefrontOrderRules.js';
 import { ANALYTICS_PROVIDERS, REDIRECT_SOURCES, REDIRECT_TARGET_KINDS, type RedirectSource } from '../lib/storefront/storefrontSeoRules.js';
 import { readStorefrontSeoSettings, saveStorefrontSeoSettings } from '../services/storefront/storefrontSeo.service.js';
 import { readStorefrontShopInfo, saveStorefrontShopInfo } from '../services/storefront/storefrontShopInfo.service.js';
@@ -121,7 +121,8 @@ const orderListSchema = z.object({
 const orderIdParams = z.object({ id: numericIdString }).passthrough();
 const orderDetailSchema = z.object({ params: orderIdParams });
 const receiptId = z.number().int().min(1).max(2_147_483_647);
-const confirmSchema = z.object({ params: orderIdParams, body: z.object({ receiptId, version: version.min(1) }).strict() });
+// launch pack part 6: every receipt of the order still waiting, confirmed together by their sum
+const confirmSchema = z.object({ params: orderIdParams, body: z.object({ receiptIds: z.array(receiptId).min(1).max(RECEIPTS_PENDING_MAX), version: version.min(1) }).strict() });
 const rejectSchema = z.object({ params: orderIdParams, body: z.object({ receiptId, reason: text(REJECT_REASON_MAX * 2), version: version.min(1) }).strict() });
 const cancelSchema = z.object({ params: orderIdParams, body: z.object({ version: version.min(1) }).strict() });
 const fulfilSchema = z.object({

@@ -13,7 +13,7 @@ import {
 import { STOREFRONT_QUERY_TEXT_MAX, STOREFRONT_SLUG_MAX } from '../lib/storefront/storefrontRules.js';
 import { publicBrand } from '../services/storefront/storefrontBrand.service.js';
 import {
-  GIFT_MESSAGE_MAX, ORDER_LINES_MAX, ORDER_TRACK_TRIES_PER_ORDER_HOUR, ORDER_TRACK_TRIES_PER_VISITOR_HOUR, PAYMENT_METHODS,
+  GIFT_MESSAGE_MAX, ORDER_LINES_MAX, ORDER_TRACK_TRIES_PER_ORDER_HOUR, ORDER_TRACK_TRIES_PER_VISITOR_HOUR, PAYMENT_METHODS, RECEIPT_TRANSFER_KINDS,
 } from '../lib/storefront/storefrontOrderRules.js';
 import { claimOrder, myOrder, myOrders, sendAccountReceipt } from '../services/storefront/storefrontAccountOrders.service.js';
 import { myAddresses, removeAddress, setDefaultAddress } from '../services/storefront/storefrontBuyerAddresses.service.js';
@@ -142,7 +142,9 @@ const orderReadSchema = z.object({ params: orderNumberParams });
 const receiptSchema = z.object({
   params: orderNumberParams,
   body: z.object({
-    reference: z.string().max(80), paidAt: z.string().max(40), cardLast4: z.string().max(20), amount: z.string().max(40),
+    reference: z.string().max(80), paidAt: z.string().max(40), amount: z.string().max(40),
+    // launch pack part 6: card to card when left out; a PAYA or SATNA transfer to the Sheba number has no card digits
+    transferKind: z.enum(RECEIPT_TRANSFER_KINDS).optional(), cardLast4: z.string().max(20).optional(),
     image: z.string().max(RECEIPT_IMAGE_DATA_URL_MAX).optional(),
   }).strict(),
 });

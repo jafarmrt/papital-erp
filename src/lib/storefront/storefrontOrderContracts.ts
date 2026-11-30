@@ -1,4 +1,4 @@
-import type { CancelReason, OrderStatus, PaymentMethod, ReceiptStatus } from './storefrontOrderRules.js';
+import type { CancelReason, OrderStatus, PaymentMethod, ReceiptStatus, ReceiptTransferKind } from './storefrontOrderRules.js';
 import type { AppliedDiscount } from './storefrontDiscountContracts.js';
 
 /**
@@ -110,6 +110,9 @@ export interface BuyerOrderLine {
 export interface BuyerReceipt {
   reference: string;
   paidAt: string;
+  /** v12 phase 10 (launch pack part 6): card to card, or PAYA or SATNA to the Sheba number ('' card digits then) */
+  transferKind: ReceiptTransferKind;
+  transferKindTitle: string;
   cardLast4: string;
   amount: string;
   status: ReceiptStatus;
@@ -140,6 +143,13 @@ export interface BuyerOrder {
   payment: OrderPaymentInfo | null;
   /** whether the buyer may send a receipt now */
   canSendReceipt: boolean;
+  /**
+   * v12 phase 10 (launch pack part 6): what the receipts waiting for review add up to, and what is still to be sent
+   * (payable less that sum, '0' once they cover it), in whole rial; with up to three receipts confirmed by their sum
+   */
+  pendingAmount: string;
+  remainingAmount: string;
+  remainingToman: string;
   receipts: BuyerReceipt[];
   trackingCode: string;
   cancelReason: CancelReason | null;
@@ -163,7 +173,9 @@ export interface ReceiptRequest {
   reference: string;
   /** ISO time of the transfer as the buyer gives it */
   paidAt: string;
-  cardLast4: string;
+  /** card to card when left out; for 'sheba' the card digits are not asked and may be '' or left out */
+  transferKind?: ReceiptTransferKind;
+  cardLast4?: string;
   amount: string;
   /** optional: the receipt's photo or screenshot as a data URL (JPEG, PNG or WEBP, at most 3 MB; shrink it on the phone first) */
   image?: string;
@@ -212,7 +224,10 @@ export interface AdminOrderDetail extends Omit<BuyerOrder, 'payment' | 'canSendR
   /** v11 phase 8.2b part 2: the buyer account and group the order was placed with (null for a guest or retail order) */
   buyer: { accountId: number; name: string; companyName: string } | null;
   group: { id: number; title: string; creditLimit: string } | null;
-  /** what the screen may offer now; approveOnAccount: «تأیید سفارش به حساب» */
+  /**
+   * what the screen may offer now; approveOnAccount: «تأیید سفارش به حساب»; confirm (launch pack part 6): only while the
+   * waiting receipts add up to the payable amount, and then for all of them together; reject: each waiting receipt
+   */
   actions: { confirm: boolean; reject: boolean; cancel: boolean; approveOnAccount: boolean; fulfil: 'shipped' | 'delivered' | null };
 }
 

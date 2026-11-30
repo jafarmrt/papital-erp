@@ -399,9 +399,13 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
           <fieldset className="space-y-3">
             <legend className="text-base font-bold">روش پرداخت</legend>
             {cardAllowed ? (
-              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-control border border-border bg-card p-4 has-[:checked]:border-brand">
-                <input type="radio" name="paymentMethod" value="card" defaultChecked={answer?.paymentMethod !== 'on_account'} className="size-5" />
-                <span className="font-bold">کارت‌به‌کارت</span>
+              <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border bg-card p-4 has-[:checked]:border-brand">
+                <input type="radio" name="paymentMethod" value="card" defaultChecked={answer?.paymentMethod !== 'on_account'} className="mt-1.5 size-5" />
+                <span className="space-y-1">
+                  <span className="block font-bold">کارت‌به‌کارت</span>
+                  {/* launch pack part 6 (site review 2.1) */}
+                  <span className="block text-sm leading-6 text-muted-foreground">می‌توانید مبلغ را در چند واریز (تا سه) بپردازید؛ شمارهٔ حساب فروشگاه در صفحهٔ سفارش می‌آید.</span>
+                </span>
               </label>
             ) : null}
             <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-border bg-card p-4 has-[:checked]:border-brand">
