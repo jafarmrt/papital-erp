@@ -43,8 +43,9 @@ export const NOTIFICATION_CATEGORY_LABELS: Readonly<Record<NotificationCategory,
   site_buyer: 'درخواست تازهٔ خرید عمده از سایت',
   // v11 phase 8.2c: a corporate gift request from the new site (a new CRM lead), for the holders of crm.manage
   site_inquiry: 'درخواست هدیهٔ سازمانی از سایت',
-  // v12 phase 8b (site review 2.11): a budget of the site's texts is nearly spent, for the holders of storefront.manage
-  site_sms: 'سقف پیامک‌های سایت',
+  // v12 phase 8b (site review 2.11): a budget of the site's texts is nearly spent, for the holders of storefront.manage;
+  // also the paused SMS sign-in and (v12 phase 10, TD-1395) the email codes that are not going out
+  site_sms: 'پیامک و ایمیل سایت',
   // v12 phase 10f: a visitor sent a form of the site, for the holders of site_messages.view
   site_message: 'پیام تازه از فرم‌های سایت',
 };

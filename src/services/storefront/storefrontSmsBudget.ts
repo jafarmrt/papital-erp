@@ -83,6 +83,8 @@ export async function warnIfSmsLoginPaused(): Promise<void> {
     await orm.transaction(async (sp) => {
       if (!(await smsLoginFailing(sp))) return;
       const title = 'پیامک‌های ورود سایت فرستاده نمی‌شوند';
+      // two failures at once ring one bell: the check and the bell wait for each other
+      await sp.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${title}))`);
       const [rang] = await sp.select({ id: notifications.id }).from(notifications)
         .where(and(eq(notifications.senderName, STOREFRONT_BOT_USER), eq(notifications.title, title), gt(notifications.createdAt, sql`now() - interval '1 hour'`)))
         .limit(1);
@@ -113,6 +115,8 @@ export async function warnIfEmailCodesFailing(): Promise<void> {
     await orm.transaction(async (sp) => {
       if (!(await emailCodesFailing(sp))) return;
       const title = 'ایمیل‌های کد سایت فرستاده نمی‌شوند';
+      // during an outage the sends time out together: the check and the bell wait for each other, so one bell rings
+      await sp.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${title}))`);
       const [rang] = await sp.select({ id: notifications.id }).from(notifications)
         .where(and(eq(notifications.senderName, STOREFRONT_BOT_USER), eq(notifications.title, title), gt(notifications.createdAt, sql`now() - interval '1 hour'`)))
         .limit(1);

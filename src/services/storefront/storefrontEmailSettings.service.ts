@@ -82,12 +82,22 @@ export async function emailOn(executor: DbExecutor): Promise<boolean> {
 }
 
 /**
+ * v12 phase 10 (launch pack, TD-1395): the database time from which the email codes count, written by a save that changes
+ * the settings and by a test mail that went out: a mail server the manager has just mended starts with a clean slate.
+ */
+const EMAIL_FRESH_SINCE_KEY = 'sf_email_fresh_since';
+async function markEmailFresh(executor: DbExecutor): Promise<void> {
+  await executor.insert(appSettings).values({ key: EMAIL_FRESH_SINCE_KEY, value: sql`now()::text` })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value: sql`now()::text` } });
+}
+
+/**
  * v12 phase 10 (launch pack, TD-1395): the site's email is on but its mail server does not take the codes: the latest
- * `SMS_FAILURE_PAUSE_COUNT` email codes of the last `SMS_FAILURE_PAUSE_MINUTES` all went unsent, from at least
- * `SMS_FAILURE_PAUSE_VISITORS` buyer addresses (the same count as for the texts, so one script asking codes for
- * addresses that bounce says nothing). A code whose mail the server did not take is closed at once
- * (`storefrontEmailOtp.service.ts`), so an unsent code closed before its time is a failure, and one still in its time
- * and unsent is being sent now and is not counted.
+ * `SMS_FAILURE_PAUSE_COUNT` email codes of the last `SMS_FAILURE_PAUSE_MINUTES` (and since the last change or good test
+ * mail, `markEmailFresh`) all went unsent, from at least `SMS_FAILURE_PAUSE_VISITORS` visitors (network addresses, as for
+ * the texts, so one script asking codes for addresses that bounce says nothing). A code whose mail the server did not
+ * take, refused recipients included, is closed at once (`storefrontEmailOtp.service.ts`), so an unsent code closed
+ * before its time is a failure, and one still in its time and unsent is being sent now and is not counted.
  */
 export async function emailCodesFailing(executor: DbExecutor): Promise<boolean> {
   const codes = storefrontEmailCodes;
@@ -95,6 +105,7 @@ export async function emailCodesFailing(executor: DbExecutor): Promise<boolean> 
   const latest = await executor.select({ sent: codes.sent, addressKey: codes.addressKey }).from(codes)
     .where(and(
       gt(codes.createdAt, sql`now() - make_interval(mins => ${SMS_FAILURE_PAUSE_MINUTES})`),
+      sql`${codes.createdAt} > coalesce((SELECT ${appSettings.value} FROM ${appSettings} WHERE ${appSettings.key} = ${EMAIL_FRESH_SINCE_KEY})::timestamptz, '-infinity'::timestamptz)`,
       or(eq(codes.sent, 1), and(eq(codes.sent, 0), closedEarly)),
     ))
     .orderBy(desc(codes.createdAt), desc(codes.id)).limit(SMS_FAILURE_PAUSE_COUNT);
@@ -204,6 +215,7 @@ export async function saveEmailSettings(req: Request, input: StorefrontEmailSett
     await writeValue(tx, KEYS.fromName, checked.fromName);
     if (passwordChanged) await writeValue(tx, KEYS.password, sealedAfter);
     await writeValue(tx, KEYS.version, String(current + 1));
+    await markEmailFresh(tx);
     await logActivity({
       req, tx, action: 'SETTING_CHANGE', entity: 'فروشگاه سایت', entityId: 'email',
       description: 'تنظیمات ایمیل سایت ذخیره شد', details: { changes },
@@ -227,6 +239,7 @@ export async function sendTestEmail(req: Request, input: { to: string }): Promis
   if (!server) throw invalid('اول نام سرور ایمیل، نشانی فرستنده و (اگر نام کاربری دارد) رمز را ذخیره کنید.', 'host', 'STOREFRONT_EMAIL_NOT_SET');
   const result = await sendEmail(server, { to, subject: TEST_SUBJECT, text: TEST_TEXT });
   await orm.transaction(async (tx) => {
+    if (result.ok) await markEmailFresh(tx);
     await logActivity({
       req, tx, action: 'CREATE', entity: 'فروشگاه سایت', entityId: 'email-test',
       description: `ایمیل آزمایشی به ${maskedEmail(to)} ${result.ok ? 'فرستاده شد' : 'فرستاده نشد'}`,

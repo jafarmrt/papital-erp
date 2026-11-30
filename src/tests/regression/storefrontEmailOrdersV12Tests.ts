@@ -301,7 +301,7 @@ export async function runStorefrontEmailOrdersV12Tests(shouldRun: (id: string, .
     if (await publicFlags() !== 'true/true') wrong.push(`after the failures aged out: flags ${await publicFlags()}`);
 
     // 8b) v12 phase 10 (TD-1395): failing email codes ring one bell and the email section says so
-    await failingEmailCodeSteps({ get: erp.get, tag, emailKeys, wrong });
+    await failingEmailCodeSteps({ erp, site, tag, emailKeys, wrong });
 
     // 9) a signed-in email-only account orders without a proof, with its own email
     const made = await site().post('/api/storefront/v1/auth/register', { name: `حساب ایمیلی ${tag}`, email: mailC, emailProof: await emailProofFor(mailC), password: PASSWORD });
