@@ -102,7 +102,9 @@ export function HomeSlider({ slides, heading }: { slides: readonly SiteSlide[]; 
     setPlaying(false);
     go(index);
   };
-  const round = 'inline-flex size-11 items-center justify-center';
+  // the marks and the play control sit on a shade that fades to the bare photo: their focus ring is two bands, navy in
+  // the gap next to the control and the page colour outside it, so one of them shows on navy and on a white photo alike
+  const round = 'inline-flex size-11 items-center justify-center focus-visible:outline-background focus-visible:shadow-[0_0_0_2px_var(--primary)]';
   // a phone has the swipe and the dots; the arrows come from 640 px
   const arrow = 'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-control bg-card/90 text-foreground shadow hover:bg-card sm:inline-flex';
   return (
@@ -116,7 +118,7 @@ export function HomeSlider({ slides, heading }: { slides: readonly SiteSlide[]; 
       {/* first among the slider's controls, so a keyboard reaches it before the slides; pressing «پخش» starts it though the focus is on the button */}
       {many && ready && !calm ? (
         <button
-          type="button" className={`${round} absolute bottom-0 left-1 z-20 rounded-control bg-primary/70 text-primary-foreground focus-visible:outline-background`} aria-label={playing ? 'ایستادن اسلایدها' : 'پخش خودکار اسلایدها'}
+          type="button" className={`${round} absolute bottom-0 left-1 z-20 rounded-control bg-primary/70 text-primary-foreground`} aria-label={playing ? 'ایستادن اسلایدها' : 'پخش خودکار اسلایدها'}
           onClick={() => { setPlaying(!playing); setFocused(false); }}
         >
           {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}

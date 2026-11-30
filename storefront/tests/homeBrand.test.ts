@@ -90,15 +90,19 @@ describe('the home page in the brand book', () => {
   it('keeps the slider controls the page draws later in the brand book shapes: barely rounded arrows and diamond marks', async () => {
     // the arrows and the marks come once the page runs in the browser, so they are read from the component itself
     const source = await readFile(path.join(import.meta.dirname, '../app/components/home/HomeSlider.tsx'), 'utf8');
-    const classes = [...source.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)].map(match => match[1] ?? match[2]).join(' ');
+    // every class string: the className attributes and the quoted constants and choices (comments are left out)
+    const classes = [...source.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})|'([^'\n]*)'/g)].map(match => match[1] ?? match[2] ?? match[3]).join(' ');
     expect(classes).not.toMatch(/rounded-full|bg-white|text-white|from-black|text-neutral/);
     expect(source).toMatch(/const arrow = '[^']*rounded-control[^']*'/);
     // each mark is a single diamond
     expect(source).toMatch(/<span className=\{`block rotate-45 /);
     // on the navy shade a focus ring is the page colour, not the mid blue (2:1 there): the marks' shade is a deep ground
-    // and the play button says so itself
     expect(source).toMatch(/<div data-tone="deep" className="absolute inset-x-0 bottom-0 /);
-    expect(source).toMatch(/className=\{`\$\{round\} absolute bottom-0 left-1 [^`]*focus-visible:outline-background/);
+    // and the marks and the play control (both drawn with `round`) take a two-band ring: the page colour outside and
+    // navy in the gap, so it shows on the navy shade and on a white photo where the shade has faded
+    expect(source).toMatch(/const round = '[^']*focus-visible:outline-background focus-visible:shadow-\[0_0_0_2px_var\(--primary\)\]'/);
+    expect(source).toMatch(/className=\{`\$\{round\} absolute bottom-0 left-1 /);
+    expect(source).toMatch(/onClick=\{\(\) => byHand\(index\)\} className=\{round\}/);
   });
 
   it('marks the navy grounds as deep, so a focus ring on them is the page colour', async () => {
