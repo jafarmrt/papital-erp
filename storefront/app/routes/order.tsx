@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Form, Link, redirect, useNavigation } from 'react-router';
 import { CheckCircle2 } from 'lucide-react';
 import type { Route } from './+types/order';
@@ -10,6 +11,7 @@ import { faDateTime, faDigits, faNumber, formatPrice, grouped4, recentDays } fro
 import { pageMeta } from '../lib/meta';
 import { Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
 import { ReceiptImageField } from '../components/ReceiptImageField';
+import { purchaseEvent, useSaleEvent } from '../components/SaleEvents';
 
 /**
  * v11 phase 8.2: one order, as its buyer sees it. The page reads the order with the tracking key this browser kept when
@@ -111,6 +113,9 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   const busy = useNavigation().state === 'submitting';
   const bad = (f: string) => answer?.field === f;
   const shippingAmount = order.shipping.kind === 'cost' ? order.shipping.amount : '';
+  // v12 phase 10: «خرید», once for the order in this browser, when the checkout has just placed it
+  const [sale] = useState(() => (placed ? purchaseEvent(order) : null));
+  useSaleEvent(sale, sale ? `order:${order.number}` : '', true);
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 pt-6 pb-16 lg:pt-10">

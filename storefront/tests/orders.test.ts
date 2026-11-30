@@ -50,6 +50,9 @@ const post = async (pathname: string, body: Record<string, string> | FormData, c
 // v12 phase 8a: the robot-trap stamp a form page carries (any page's stamp is good, and the minimum time is 0 here)
 const stamp = async () => /name="formAt" value="([^"]+)"/.exec((await page('/corporate-gift')).html)?.[1] ?? '';
 
+// the page's data as the browser takes it (after the HTML, which never holds the event)
+const hydration = (html: string) => html.slice(html.indexOf('window.__reactRouterContext'));
+
 const cookieValue = (cookies: string[], name: string) => (cookies.find(c => c.startsWith(`${name}=`)) ?? '').split(';')[0];
 const lastPost = async () => (await (await fetch(`http://127.0.0.1:${PORT}/__mock/last`)).json() as { post: { route: string; orderKey: string; session: string; body: Record<string, unknown> } }).post;
 
@@ -79,6 +82,37 @@ describe('cart and checkout', () => {
     expect((await page('/cart', 'sf_cart=%E0%A4%A')).status).toBe(200);
     const removed = await post('/cart', { intent: 'remove', slug: 'tile-necklace-sample' }, cookieValue(again.cookies, 'sf_cart'));
     expect(removed.cookies.some(c => c.startsWith('sf_cart=;') && c.includes('Max-Age=0'))).toBe(true);
+  });
+
+  // v12 phase 10 (launch pack): «افزودن به سبد» is told to the statistics service only for an add that went in, once
+  it('marks an add that went in for the cart page, which tells it once with the cart\'s own price and drops the mark', async () => {
+    const added = await post('/cart', { intent: 'add', slug: 'tile-necklace-sample', quantity: '2' });
+    const mark = added.cookies.find(c => c.startsWith('sf_added='))!;
+    expect(mark).toMatch(/HttpOnly/);
+    expect(mark).toMatch(/Path=\/;/);
+    expect(cookieValue(added.cookies, 'sf_added')).toBe(`sf_added=${encodeURIComponent('tile-necklace-sample~2')}`);
+    const cookie = `${cookieValue(added.cookies, 'sf_cart')}; ${cookieValue(added.cookies, 'sf_added')}`;
+    const res = await handle(new Request('http://localhost/cart', { headers: { cookie } }));
+    expect(res.headers.getSetCookie().some(c => c.startsWith('sf_added=;') && c.includes('Max-Age=0'))).toBe(true);
+    const data = hydration(await res.text());
+    expect(data).toContain('add_to_cart');
+    expect(data).toContain('SAMPLE-1');
+    expect(data).toContain('14500000');
+    // the cart opened again (no mark) tells nothing
+    const again = await handle(new Request('http://localhost/cart', { headers: { cookie: cookieValue(added.cookies, 'sf_cart') } }));
+    expect(again.headers.getSetCookie().some(c => c.startsWith('sf_added='))).toBe(false);
+    expect(hydration(await again.text())).not.toContain('add_to_cart');
+    // a refused add, a change of the count and an add the line's cap takes nothing of leave no mark
+    expect((await post('/cart', { intent: 'add', slug: 'no-such-product', quantity: '1' })).cookies.some(c => c.startsWith('sf_added='))).toBe(false);
+    expect((await post('/cart', { intent: 'set', slug: 'tile-necklace-sample', quantity: '4' }, cookieValue(added.cookies, 'sf_cart'))).cookies.some(c => c.startsWith('sf_added='))).toBe(false);
+    const full = await post('/cart', { intent: 'add', slug: 'tile-necklace-sample', quantity: '99' });
+    expect(cookieValue(full.cookies, 'sf_added')).toBe(`sf_added=${encodeURIComponent('tile-necklace-sample~99')}`);
+    expect((await post('/cart', { intent: 'add', slug: 'tile-necklace-sample', quantity: '1' }, cookieValue(full.cookies, 'sf_cart'))).cookies.some(c => c.startsWith('sf_added='))).toBe(false);
+    // a mark for a product not in the cart, or one made by hand, tells nothing
+    for (const bad of ['sf_added=gift-set-sample~1', 'sf_added=tile-necklace-sample~0', 'sf_added=tile-necklace-sample~abc']) {
+      const view = await handle(new Request('http://localhost/cart', { headers: { cookie: `${cookieValue(added.cookies, 'sf_cart')}; ${bad}` } }));
+      expect(hydration(await view.text())).not.toContain('add_to_cart');
+    }
   });
 
   it('quotes the shipping, places the order once for a repeated request key, keeps its key and empties the cart', async () => {
