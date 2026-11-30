@@ -36,4 +36,5 @@ export const storefrontCampaigns = pgTable('storefront_campaigns', {
   uq_storefront_campaigns_slug_live: uniqueIndex('uq_storefront_campaigns_slug_live').on(table.slug).where(sql`${table.isDeleted} = 0`),
   idx_storefront_campaigns_list: index('idx_storefront_campaigns_list').on(table.isDeleted, table.id.desc()),
   idx_storefront_campaigns_hero_asset_id: index('idx_storefront_campaigns_hero_asset_id').on(table.heroAssetId).where(sql`${table.heroAssetId} IS NOT NULL`),
+  idx_storefront_campaigns_sale_id: index('idx_storefront_campaigns_sale_id').on(table.saleId).where(sql`${table.saleId} IS NOT NULL`),
 }));

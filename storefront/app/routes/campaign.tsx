@@ -6,7 +6,7 @@ import { campaign, endedCampaign } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { campaignPath, mediaPath } from '../lib/brand';
 import { faDay } from '../lib/format';
-import { campaignSaleOf } from '../lib/compareAt';
+import { campaignSaleOf, saleEndOf } from '../lib/compareAt';
 import { SaleLine } from '../components/CampaignSale';
 import { pageMeta } from '../lib/meta';
 import { breadcrumbLd } from '../lib/jsonLd';
@@ -110,7 +110,7 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
   const until = faDay(page.endsOn);
   // v12 phase 11c: the sale the page goes with, while it is on
   const sale = campaignSaleOf(page.sale);
-  const saleHint = sale !== null || page.products.some(p => typeof p.saleEndsOn === 'string' && p.saleEndsOn !== '');
+  const saleHint = sale !== null || page.products.some(p => saleEndOf(p) !== null);
   return (
     <div className="mx-auto max-w-7xl px-4 pt-6 lg:px-8 lg:pt-10">
       <nav aria-label="مسیر" className="text-sm text-muted-foreground">

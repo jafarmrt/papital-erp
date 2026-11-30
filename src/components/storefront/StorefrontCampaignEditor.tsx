@@ -51,6 +51,14 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, onClose
   };
   // a sale removed since the page was kept stays named on the page until the owner picks another
   const keptSaleGone = form.saleId !== null && !sales.some(s => s.id === form.saleId);
+  const chosenSale = sales.find(s => s.id === form.saleId);
+  const saleHint = keptSaleGone
+    ? 'حراج این صفحه حذف شده و روی سایت دیده نمی‌شود؛ حراج دیگری انتخاب کنید یا آن را بردارید.'
+    : form.source === 'sale' && chosenSale && chosenSale.status !== 'live'
+      ? 'این حراج اکنون روی قیمت‌ها نیست؛ تا صفحه روشن است، کالاهای آن با قیمت عادی و بی نوشتهٔ حراج دیده می‌شوند.'
+      : form.source === 'sale'
+        ? 'تا حراج در جریان است، درصد و روز پایانش بالای صفحه و بنر صفحهٔ اصلی نوشته می‌شود.'
+        : 'تا حراج در جریان است، درصد و روز پایانش بالای صفحه و بنر صفحهٔ اصلی نوشته می‌شود؛ حراجی را انتخاب کنید که کالاهای همین صفحه را می‌پوشاند.';
   const problem = campaignProblem(normalizedCampaign(input));
   const fromTemplate = (key: string) => {
     const template = CAMPAIGN_TEMPLATES.find(t => t.key === key);
@@ -143,7 +151,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, onClose
             ))}
           </select>
           <p id={`${id}-sale-hint`} className="mt-1 text-xs leading-5 text-slate-500">
-            {keptSaleGone ? 'حراج این صفحه حذف شده و روی سایت دیده نمی‌شود؛ حراج دیگری انتخاب کنید یا آن را بردارید.' : 'تا حراج در جریان است، درصد و روز پایانش بالای صفحه و بنر صفحهٔ اصلی نوشته می‌شود.'}
+            {saleHint}
           </p>
         </div>
         {form.source !== 'sale' && (

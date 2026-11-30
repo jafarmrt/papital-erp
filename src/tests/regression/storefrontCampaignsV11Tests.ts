@@ -116,7 +116,7 @@ export async function runStorefrontCampaignsV11Tests(shouldRun: (id: string, ...
     const slug = `yalda-${tag}`;
     const page: Body = {
       slug, title: 'یلدا با پاپیتال', summary: 'هدیه‌های یلدا', body: 'بند یکم\n\nبند دوم', heroAssetId: assetId, source: 'products', collection: '',
-      itemIds: [itemIds[1], itemIds[2], itemIds[0]], discountCode: codeText.toLowerCase(), startsOn: '', endsOn: '', homeBanner: true, isActive: true,
+      itemIds: [itemIds[1], itemIds[2], itemIds[0]], saleId: null, discountCode: codeText.toLowerCase(), startsOn: '', endsOn: '', homeBanner: true, isActive: true,
     };
     const refusals: Array<[string, Body, number, string]> = [
       ['an address in Persian letters', { slug: 'یلدا' }, 422, 'STOREFRONT_CAMPAIGN_SLUG_INVALID'],

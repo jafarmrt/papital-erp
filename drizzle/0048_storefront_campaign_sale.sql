@@ -14,3 +14,5 @@ ALTER TABLE storefront_campaigns ADD CONSTRAINT chk_storefront_campaigns_source 
   OR (source = 'products' AND collection = '' AND cardinality(item_ids) >= 1 AND cardinality(item_ids) <= 48)
   OR (source = 'sale' AND collection = '' AND cardinality(item_ids) = 0 AND sale_id IS NOT NULL AND discount_code = '')
 );
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS idx_storefront_campaigns_sale_id ON storefront_campaigns (sale_id) WHERE sale_id IS NOT NULL;

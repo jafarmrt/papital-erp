@@ -122,8 +122,9 @@ export function checkedCampaign(input: CampaignInput): CampaignValues {
 }
 
 /**
- * What a save adds is checked: a new hero, items, collection, code or sale (11a's lesson: a page keeps the references it
- * already has, so a sale removed since never blocks editing its texts; the site then shows the page without it)
+ * The hero, items, collection and code are checked on every save. The sale only when a save brings it, or makes the page
+ * take its items from it (11a's lesson: a sale removed since never blocks editing a page's texts; the site then shows the
+ * page without it)
  */
 async function checkReferences(tx: DbExecutor, v: CampaignValues, before: CampaignValues | null = null): Promise<void> {
   if (v.heroAssetId !== null) {
@@ -132,7 +133,7 @@ async function checkReferences(tx: DbExecutor, v: CampaignValues, before: Campai
     )).for('share');
     if (!hero) throw invalid('تصویر سرصفحه در کتابخانهٔ رسانه پیدا نشد یا نسخهٔ سبک ندارد.', 'heroAssetId', 'STOREFRONT_CAMPAIGN_HERO_INVALID');
   }
-  if (v.saleId !== null && v.saleId !== before?.saleId) {
+  if (v.saleId !== null && (v.saleId !== before?.saleId || (v.source === 'sale' && before?.source !== 'sale'))) {
     const [sale] = await tx.select({ id: storefrontSales.id }).from(storefrontSales)
       .where(and(eq(storefrontSales.id, v.saleId), eq(storefrontSales.isDeleted, 0))).for('share');
     if (!sale) throw invalid('حراج انتخاب‌شده پیدا نشد؛ آن را در «حراج‌ها» ببینید.', 'saleId', 'STOREFRONT_CAMPAIGN_SALE_INVALID');

@@ -121,6 +121,9 @@ export async function runStorefrontCampaignSalesV12Tests(shouldRun: (id: string,
     }
     const notNumber = await erp.post('/api/storefront/campaigns', { ...page, saleId: 'one' });
     if (notNumber.status !== 400) wrong.push(`a sale that is not a number: ${notNumber.status} ${notNumber.body.code}`);
+    const { saleId: _left, ...withoutSale } = page;
+    const unsaid = await erp.post('/api/storefront/campaigns', { ...withoutSale, source: 'collection', collection });
+    if (unsaid.status !== 400) wrong.push(`a save that leaves the sale out (it would drop it unasked): ${unsaid.status} ${unsaid.body.code}`);
     let dbRefused = false;
     try {
       await orm.insert(storefrontCampaigns).values({ slug: `sale-db-${tag}`, title: 'بی حراج', source: 'sale', collection: '', itemIds: [], saleId: null, discountCode: '' });
@@ -181,11 +184,17 @@ export async function runStorefrontCampaignSalesV12Tests(shouldRun: (id: string,
     if (kept.status !== 200 || kept.body.data?.saleId !== chosenSale) wrong.push(`a text edit of a page whose sale was removed: ${kept.status} ${JSON.stringify(kept.body)}`);
     const moved = await erp.put(`/api/storefront/campaigns/${campaignIds[2]}`, { ...page, slug: `sale-page-o-${tag}`, source: 'collection', collection, saleId: chosenSale, homeBanner: false, version: 1 });
     if (moved.status !== 422 || moved.body.code !== 'STOREFRONT_CAMPAIGN_SALE_INVALID') wrong.push(`a page moved to a removed sale: ${moved.status} ${moved.body.code}`);
+    // a page that keeps a removed sale cannot start taking its items from it
+    const keptOnCollection = await erp.put(`/api/storefront/campaigns/${campaignIds[2]}`, { ...page, slug: `sale-page-o-${tag}`, source: 'collection', collection, saleId: offSale, homeBanner: false, version: 1 });
+    if (keptOnCollection.status !== 200) wrong.push(`a text edit of a page of a collection: ${keptOnCollection.status} ${JSON.stringify(keptOnCollection.body)}`);
+    await orm.update(storefrontSales).set({ isDeleted: 1 }).where(eq(storefrontSales.id, offSale));
+    const toItsItems = await erp.put(`/api/storefront/campaigns/${campaignIds[2]}`, { ...page, slug: `sale-page-o-${tag}`, saleId: offSale, homeBanner: false, version: 2 });
+    if (toItsItems.status !== 422 || toItsItems.body.code !== 'STOREFRONT_CAMPAIGN_SALE_INVALID') wrong.push(`a page turned to the items of its removed sale: ${toItsItems.status} ${toItsItems.body.code}`);
 
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'the ERP offered the sales not removed with their status; a page of a sale without one, with a code, or with an unknown or removed sale was 422 (a sale that is not a number 400), and the database refused a page of a sale without one; the site got the live sale as only its percent and last day (no name, id or groups), the chosen sale\'s items on the site in its order and the collection sale\'s in the shop\'s order, no sale for a page whose sale was off, the items without the sale once it was switched off and none once it was removed; a text edit kept the removed sale, a move to it was 422',
+      details: 'the ERP offered the sales not removed with their status; a page of a sale without one, with a code, or with an unknown or removed sale was 422 (a sale that is not a number 400), and the database refused a page of a sale without one; the site got the live sale as only its percent and last day (no name, id or groups), the chosen sale\'s items on the site in its order and the collection sale\'s in the shop\'s order, no sale for a page whose sale was off, the items without the sale once it was switched off and none once it was removed; a text edit kept the removed sale, a move to it or turning a page to the items of a removed sale it kept was 422, and a save that left the sale out was 400',
     }));
   } catch (err) {
     results.push(makeTestCase({
