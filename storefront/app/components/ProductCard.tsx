@@ -3,6 +3,7 @@ import type { StorefrontImage, StorefrontProductCard } from '@erp/storefront/sto
 import { mediaPath, productPath } from '../lib/brand';
 import { formatPrice } from '../lib/format';
 import { StockBadge } from './StockBadge';
+import { DiscountBadge, WasPrice } from './WasPrice';
 
 export function ProductImage({ image, sizes, eager = false, className = '' }: { image: StorefrontImage | null; sizes: string; eager?: boolean; className?: string }) {
   if (!image) return <div className={`aspect-[4/5] bg-card ${className}`} aria-hidden />;
@@ -23,7 +24,10 @@ export function ProductImage({ image, sizes, eager = false, className = '' }: { 
   );
 }
 
-/** One product in a grid: the photo, the name and the price in plain sight (Instagram finding: show the price) */
+/**
+ * One product in a grid: the photo, the name and the price in plain sight (Instagram finding: show the price); v12 phase
+ * 10h: with the «قیمت پیش از تخفیف» struck through and its «٪» when the item has one
+ */
 export function ProductCard({ product, eager = false }: { product: StorefrontProductCard; eager?: boolean }) {
   const out = product.stock.status === 'out';
   return (
@@ -38,11 +42,15 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
         {product.stock.status !== 'in_stock' ? (
           <StockBadge stock={product.stock} className="absolute start-2 top-2" />
         ) : null}
+        <DiscountBadge item={product} className="absolute end-2 top-2" />
       </div>
       <h3 className="mt-3 line-clamp-2 text-sm font-medium leading-6 sm:text-base">
         <Link to={productPath(product.slug)} className="after:absolute after:inset-0" prefetch="intent">{product.name}</Link>
       </h3>
-      <p className="mt-1 font-bold text-foreground sm:text-lg">{formatPrice(product.retailPrice)}</p>
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+        <span className="font-bold text-foreground sm:text-lg">{formatPrice(product.retailPrice)}</span>
+        <WasPrice item={product} className="text-xs sm:text-sm" />
+      </p>
     </article>
   );
 }

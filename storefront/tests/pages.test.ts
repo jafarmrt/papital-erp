@@ -455,3 +455,67 @@ describe('«صفحه‌های ویژه», the campaign pages (phase 8.5b)', () =
     expect((await page('/nowruz')).status).toBe(404);
   });
 });
+
+describe('«قیمت پیش از تخفیف» (phase 10h)', () => {
+  it('strikes the price before beside the price on the cards, with the ERP\'s percent, and only on the item that has one', async () => {
+    const { html } = await page('/products');
+    const cardOf = (slug: string) => {
+      const at = html.indexOf(`href="/p/${slug}"`);
+      const start = html.lastIndexOf('<article', at);
+      return html.slice(start, html.indexOf('</article>', at));
+    };
+    const earrings = cardOf('tile-earrings-sample');
+    expect(earrings).toContain('۲۰٪ تخفیف');
+    expect(earrings).toMatch(/<span class="sr-only">قیمت پیش از تخفیف: <\/span><del>۱٬۱۲۰٬۰۰۰ تومان<\/del>/);
+    expect(earrings).toContain('۸۹۰٬۰۰۰ تومان');
+    const necklace = cardOf('tile-necklace-sample');
+    expect(necklace).not.toContain('<del>');
+    expect(necklace).not.toContain('data-discount');
+  });
+
+  it('shows it on the product page, marks it for Google as a struck-through price and names it for Torob; the price paid stays the price', async () => {
+    const { html } = await page('/p/tile-earrings-sample');
+    expect(html).toContain('<del>۱٬۱۲۰٬۰۰۰ تومان</del>');
+    expect(html).toContain('۲۰٪ تخفیف');
+    expect(html).toContain('<meta name="product_price" content="890000"/>');
+    expect(html).toContain('<meta name="product_old_price" content="1120000"/>');
+    expect(html).toContain('<meta property="product:price:amount" content="8900000"/>');
+    const ld = [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map(m => JSON.parse(m[1]) as { '@type'?: string; offers?: Record<string, unknown> });
+    const product = ld.find(item => item['@type'] === 'Product');
+    expect(product?.offers).toMatchObject({
+      price: '8900000', priceCurrency: 'IRR',
+      priceSpecification: { '@type': 'UnitPriceSpecification', priceType: 'https://schema.org/StrikethroughPrice', price: '11200000', priceCurrency: 'IRR' },
+    });
+    const plain = await page('/p/tile-necklace-sample');
+    expect(plain.html).not.toContain('product_old_price');
+    expect(plain.html).not.toContain('StrikethroughPrice');
+  });
+
+  it('sends Google the price before as the price and the price paid as the sale price', async () => {
+    const { feedItem } = await import('../app/routes/feedGoogle');
+    const base = {
+      slug: 'a', sku: 'A-1', name: 'نمونه', category: '', collections: [], retailPrice: '8900000', description: '', material: '', color: '',
+      inStock: true, images: [], updatedAt: '',
+    };
+    const sale = feedItem({ ...base, compareAtPrice: '11200000', discountPercent: 20 }, 'https://shop.example');
+    expect(sale).toContain('<g:price>11200000 IRR</g:price><g:sale_price>8900000 IRR</g:sale_price>');
+    const plain = feedItem({ ...base, compareAtPrice: null, discountPercent: null }, 'https://shop.example');
+    expect(plain).toContain('<g:price>8900000 IRR</g:price>');
+    expect(plain).not.toContain('g:sale_price');
+  });
+
+  it('draws nothing it would not trust', async () => {
+    const { wasPriceOf } = await import('../app/lib/compareAt');
+    const { siteProductCard } = await import('../app/lib/pages');
+    expect(wasPriceOf({ retailPrice: '8900000', compareAtPrice: '11200000', discountPercent: 20 })).toEqual({ compareAtPrice: '11200000', discountPercent: 20 });
+    for (const bad of [
+      { compareAtPrice: '8900000', discountPercent: 20 }, { compareAtPrice: '8000000', discountPercent: 20 }, { compareAtPrice: '11200000.5', discountPercent: 20 },
+      { compareAtPrice: '11200000', discountPercent: 0 }, { compareAtPrice: '11200000', discountPercent: 100 }, { compareAtPrice: '11200000', discountPercent: 20.5 },
+      { compareAtPrice: 11200000, discountPercent: 20 }, { compareAtPrice: null, discountPercent: null }, {},
+    ]) expect(wasPriceOf({ retailPrice: '8900000', ...bad }), JSON.stringify(bad)).toBeNull();
+    const card = { slug: 'a', sku: 'A', name: 'n', category: '', collections: [], retailPrice: '8900000', stock: { status: 'in_stock', quantity: null }, cover: null };
+    expect(siteProductCard({ ...card, compareAtPrice: '11200000', discountPercent: 20 })).toMatchObject({ compareAtPrice: '11200000', discountPercent: 20 });
+    expect(siteProductCard({ ...card, compareAtPrice: '<b>', discountPercent: 20 })).toMatchObject({ compareAtPrice: null, discountPercent: null });
+    expect(siteProductCard(card)).toMatchObject({ compareAtPrice: null, discountPercent: null });
+  });
+});

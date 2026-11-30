@@ -1,0 +1,20 @@
+/**
+ * v12 phase 10h (start plan §7.2 «۱۰ح», decision 21): what the site shows of an item's «قیمت پیش از تخفیف». The ERP
+ * sends it only while it is above the price, with the «٪» it reckoned itself; the site checks that again and draws
+ * nothing it would not trust: a price before that is not whole rials or not above the price, or a percent that is not a
+ * whole number from 1 to 99. It is shown only: the price a buyer pays is `retailPrice` (or their group's, in the cart).
+ */
+export interface WasPrice {
+  compareAtPrice: string;
+  discountPercent: number;
+}
+
+const WHOLE = /^[1-9]\d{0,19}$/;
+
+export function wasPriceOf(card: { retailPrice: string; compareAtPrice?: unknown; discountPercent?: unknown }): WasPrice | null {
+  const { retailPrice, compareAtPrice, discountPercent } = card;
+  if (typeof compareAtPrice !== 'string' || !WHOLE.test(compareAtPrice) || !WHOLE.test(retailPrice)) return null;
+  if (typeof discountPercent !== 'number' || !Number.isInteger(discountPercent) || discountPercent < 1 || discountPercent > 99) return null;
+  if (BigInt(compareAtPrice) <= BigInt(retailPrice)) return null;
+  return { compareAtPrice, discountPercent };
+}

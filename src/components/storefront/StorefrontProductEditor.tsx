@@ -2,6 +2,8 @@ import { useId, useState } from 'react';
 import { Save, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { DecimalInput } from '../common/DecimalInput';
+import { RialEquivalent, RIAL_INPUT_UNIT } from '../common/RialEquivalent';
+import { useHasPermission } from '../../contexts/AuthContext';
 import { useSaveStorefrontProductMutation } from '../../hooks/queries/useStorefrontQueries';
 import type { StorefrontProductAdminRow, StorefrontProductInput } from '../../lib/storefront/storefrontContracts';
 import {
@@ -14,6 +16,8 @@ import { errorMessageOf } from '../../utils';
  * v11 phase 8.1: publishing one item: its latin address on the site (papitalgallery.com/product/<address>), the title and
  * description search engines show (empty = the item's name and description), and its place in the shop's order. Name,
  * description, material, size, colour, weight and collections stay on the item card.
+ * v12 phase 10h: and its «قیمت پیش از تخفیف» (shown only); the server asks `products.edit_price` to change it, so without
+ * that right the field is read-only and is not sent.
  */
 const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm';
 const label = 'block text-xs font-bold text-slate-700 mb-1';
@@ -21,6 +25,8 @@ const label = 'block text-xs font-bold text-slate-700 mb-1';
 export function StorefrontProductEditor({ row, onClose }: { row: StorefrontProductAdminRow; onClose: () => void }) {
   const id = useId();
   const save = useSaveStorefrontProductMutation();
+  const mayPrice = useHasPermission('products.edit_price');
+  const [compareAt, setCompareAt] = useState(row.compareAtPrice ?? '');
   const [form, setForm] = useState<StorefrontProductInput>({
     published: row.published || !row.blocker, slug: row.slug, seoTitle: row.seoTitle, seoDescription: row.seoDescription,
     sortOrder: row.sortOrder, version: row.version ?? 0,
@@ -29,7 +35,8 @@ export function StorefrontProductEditor({ row, onClose }: { row: StorefrontProdu
   const slugProblem = slugError(form.slug);
 
   const submit = () => {
-    save.mutate({ itemId: row.itemId, input: form }, {
+    const input: StorefrontProductInput = mayPrice ? { ...form, compareAtPrice: compareAt.trim() === '' ? null : compareAt.trim() } : form;
+    save.mutate({ itemId: row.itemId, input }, {
       onSuccess: (saved) => {
         toast.success(saved.published ? `«${row.name}» روی سایت است.` : `«${row.name}» روی سایت نیست.`);
         onClose();
@@ -60,6 +67,17 @@ export function StorefrontProductEditor({ row, onClose }: { row: StorefrontProdu
         <div>
           <label htmlFor={`${id}-sort`} className={label}>ترتیب در فروشگاه (کوچک‌تر، جلوتر)</label>
           <DecimalInput id={`${id}-sort`} className={field} grouped={false} value={form.sortOrder} min={0} step={1} onValueChange={v => set('sortOrder', Number(v) || 0)} />
+        </div>
+        <div className="md:col-span-2">
+          <label htmlFor={`${id}-compare-at`} className={label}>قیمت پیش از تخفیف ({RIAL_INPUT_UNIT}، خالی یعنی ندارد)</label>
+          <DecimalInput id={`${id}-compare-at`} className={field} value={compareAt} min={0} step={1} disabled={!mayPrice}
+            aria-describedby={`${id}-compare-at-hint`} onValueChange={setCompareAt} />
+          <RialEquivalent value={compareAt} />
+          <p id={`${id}-compare-at-hint`} className="mt-1 text-xs text-slate-500">
+            {mayPrice
+              ? 'سایت آن را خط‌خورده کنار قیمت تکی با برچسب درصد نشان می‌دهد، فقط اگر از قیمت تکی بیشتر باشد. فقط قیمتی را بنویسید که کالا واقعاً به آن فروخته شده است؛ مبلغ سفارش همان قیمت تکی می‌ماند.'
+              : 'تغییر قیمت پیش از تخفیف مجوز ویرایش قیمت کالا را هم می‌خواهد.'}
+          </p>
         </div>
         <div className="md:col-span-2">
           <label htmlFor={`${id}-seo-title`} className={label}>

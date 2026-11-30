@@ -123,10 +123,14 @@ const noticeData = { bar: null, popup: null, ...(process.env.MOCK_NOTICES && !no
 let noticeReads = 0;
 
 const fold = s => String(s).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[‌\s]+/g, ' ');
-const card = ({ slug, sku, name, category, collections, retailPrice, stock, cover }) => ({ slug, sku, name, category, collections, retailPrice, stock, cover });
+// v12 phase 10h: «قیمت پیش از تخفیف» and its «٪», as the ERP sends them (null for an item without one)
+const card = ({ slug, sku, name, category, collections, retailPrice, compareAtPrice = null, discountPercent = null, stock, cover }) => ({
+  slug, sku, name, category, collections, retailPrice, compareAtPrice, discountPercent, stock, cover,
+});
 // like the ERP: the transfer code links items of one design («هم‌طرح») and is never sent
 // (nor is the day of the last change, which only the feed carries)
 const detail = ({ itemId: _id, transferCode, updatedAt: _changed, ...rest }) => ({
+  compareAtPrice: null, discountPercent: null,
   ...rest,
   sameDesign: transferCode ? products.filter(p => p.transferCode === transferCode && p.slug !== rest.slug).slice(0, 12).map(card) : [],
 });
@@ -583,6 +587,7 @@ createServer(async (req, res) => {
     return send(res, 200, {
       data: products.map(p => ({
         slug: p.slug, sku: p.sku, name: p.name, category: p.category, collections: p.collections, retailPrice: p.retailPrice,
+        compareAtPrice: p.compareAtPrice ?? null, discountPercent: p.discountPercent ?? null,
         description: (p.seoDescription || p.description || '').slice(0, 5000), material: p.material ?? '', color: p.color ?? '',
         inStock: p.stock.status !== 'out', images: (p.images.length ? p.images : p.cover ? [p.cover] : []).slice(0, 10),
         // v12 phase 10c: the day the product's page last changed; a product of the sample without one has none ('')

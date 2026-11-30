@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { itemPrices, mediaAssets, storefrontProducts } from '../../db/schema.js';
-import { fin } from '../../lib/financialDecimal.js';
+import { fin, type DecimalValue } from '../../lib/financialDecimal.js';
+import { discountPercentOf } from '../../lib/storefront/storefrontCompareAt.js';
 import { serverTimestampToUtcIso } from '../../lib/serverTimestamp.js';
 import { ItemPricingService } from '../items/itemPricing.service.js';
 import type { StorefrontImage } from '../../lib/storefront/storefrontContracts.js';
@@ -27,6 +28,22 @@ export function sitePrice(price: unknown, currency: string | null | undefined): 
   const value = fin(raw);
   if (!value.isPositive() || !value.equals(value.round(0))) return null;
   return value.round(0).toString();
+}
+
+/** What the site shows of an item's «قیمت پیش از تخفیف»: the price before (whole rials) and its «٪», or neither */
+export interface CompareAt {
+  compareAtPrice: string | null;
+  discountPercent: number | null;
+}
+
+export const NO_COMPARE_AT: CompareAt = { compareAtPrice: null, discountPercent: null };
+
+/** The stored price before (a `moneyNumeric`, or null) against the price the site sells at; shown only while it is above it */
+export function compareAtOf(stored: DecimalValue, retailPrice: string | null): CompareAt {
+  if (stored === null || stored === undefined || retailPrice === null) return NO_COMPARE_AT;
+  const before = sitePrice(fin(stored).toString(), 'IRR');
+  const percent = before === null ? null : discountPercentOf(before, retailPrice);
+  return before !== null && percent !== null ? { compareAtPrice: before, discountPercent: percent } : NO_COMPARE_AT;
 }
 
 /** Each item's price in a configured list ('' list = no prices) */

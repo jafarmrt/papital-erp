@@ -16,6 +16,8 @@ import { whatsappLink } from '../lib/whatsapp';
 import type { StorefrontProductCard } from '@erp/storefront/storefrontContracts';
 import { ProductCard, ProductImage } from '../components/ProductCard';
 import { StockBadge } from '../components/StockBadge';
+import { DiscountBadge, WasPrice } from '../components/WasPrice';
+import { wasPriceOf } from '../lib/compareAt';
 import { useRootData } from '../root';
 import { breadcrumbLd } from '../lib/jsonLd';
 import { JsonLdScripts } from '../components/JsonLdScripts';
@@ -82,6 +84,7 @@ function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: S
   const returns = offerReturns(shop.returns);
   const photos = item.images.length ? item.images : item.cover ? [item.cover] : [];
   const availability = item.stock.status === 'out' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock';
+  const was = wasPriceOf(item);
   return {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -94,6 +97,8 @@ function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: S
       '@type': 'Offer', priceCurrency: 'IRR', price: item.retailPrice, availability, url: `${siteUrl}${productPath(item.slug)}`,
       ...(shipping.length ? { shippingDetails: shipping } : {}),
       ...(returns ? { hasMerchantReturnPolicy: returns } : {}),
+      // v12 phase 10h: the price before, as Google's merchant listing marks a struck-through price (the active price has no priceType)
+      ...(was ? { priceSpecification: { '@type': 'UnitPriceSpecification', priceType: 'https://schema.org/StrikethroughPrice', price: was.compareAtPrice, priceCurrency: 'IRR' } } : {}),
     },
   };
 }
@@ -147,6 +152,9 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                 {tomanDigits(item.retailPrice)}
                 <span className="ms-1.5 text-base font-medium text-muted-foreground">{priceUnit(item.retailPrice)}</span>
               </p>
+              {/* v12 phase 10h: the price before, struck through, and its «٪» */}
+              <WasPrice item={item} className="mb-1.5 text-lg" />
+              <DiscountBadge item={item} className="mb-1.5" />
               <StockBadge stock={item.stock} className="mb-1.5" />
             </div>
 
