@@ -58,7 +58,7 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, onClose
       ? 'این حراج اکنون روی قیمت‌ها نیست؛ تا صفحه روشن است، کالاهای آن با قیمت عادی و بی نوشتهٔ حراج دیده می‌شوند.'
       : form.source === 'sale'
         ? 'تا حراج در جریان است، درصد و روز پایانش بالای صفحه و بنر صفحهٔ اصلی نوشته می‌شود.'
-        : 'تا حراج در جریان است، درصد و روز پایانش بالای صفحه و بنر صفحهٔ اصلی نوشته می‌شود؛ حراجی را انتخاب کنید که کالاهای همین صفحه را می‌پوشاند.';
+        : 'تا حراج در جریان است، درصد و روز پایانش بالای صفحه و بنر صفحهٔ اصلی نوشته می‌شود؛ اگر حراجی برمی‌گزینید، حراجی باشد که کالاهای همین صفحه را بپوشاند.';
   const problem = campaignProblem(normalizedCampaign(input));
   const fromTemplate = (key: string) => {
     const template = CAMPAIGN_TEMPLATES.find(t => t.key === key);
