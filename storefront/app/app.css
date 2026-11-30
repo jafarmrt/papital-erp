@@ -8,6 +8,14 @@
 @font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 @font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
 @font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-ExtraBold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+/*
+ * Brand redesign (docs/roadmap/V12_BRAND_REDESIGN_START_PLAN.md): Doran, the brand book's Persian display face, for large
+ * titles only. Its files are on the server, never in this public repository (lib/brandFonts.server.ts); when one is
+ * missing the title falls back to Vazirmatn. Nothing uses it yet: a browser fetches a face only for text set in it.
+ */
+@font-face { font-family: 'Doran'; src: url('/brand-fonts/DoranClassicDotsFaNum-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Doran'; src: url('/brand-fonts/DoranClassicDotsFaNum-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Doran'; src: url('/brand-fonts/DoranClassicDotsFaNum-ExtraBold.woff2') format('woff2'); font-weight: 800; font-display: swap; }
 
 :root {
   /*
@@ -15,6 +23,17 @@
    * sky tint; no orange, peach, cream, gold or blush anywhere in the theme
    */
   color-scheme: light;
+  /*
+   * brand book v2 (Azar 1405) colours, named for the redesign; the theme below still uses the «لاجورد» palette until the
+   * redesign maps it onto these. Bronze is foil only and never appears on screen, so it has no name here.
+   */
+  --papital-navy: #162644;
+  --papital-mist: #e9f1fe;
+  --papital-mid-blue: #3c5582;
+  --papital-page: #f8fbff;
+  --papital-ink-soft: #4a5a78;
+  --papital-line: #c9d8f5;
+  --papital-ink-on-navy: #a9bde0;
   --background: oklch(1 0 0);
   --foreground: oklch(0.24 0.04 262);
   --card: oklch(1 0 0);
@@ -40,6 +59,8 @@
 
 @theme inline {
   --font-sans: 'Vazirmatn', system-ui, sans-serif;
+  /* brand redesign: large Persian titles (the `font-heading` class); not used until the redesign turns it on */
+  --font-heading: 'Doran', 'Vazirmatn', system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

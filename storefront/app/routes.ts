@@ -7,6 +7,8 @@ export default [
   route('p/:slug', 'routes/product.tsx'),
   route('media/:file', 'routes/media.ts'),
   route('brand/:kind', 'routes/brandImage.ts'),
+  // brand redesign: the Doran display face, read from a folder on the server (never in this public repository)
+  route('brand-fonts/:file', 'routes/brandFont.ts'),
   route('healthz', 'routes/healthz.ts'),
   route('robots.txt', 'routes/robots.ts'),
   route('sitemap.xml', 'routes/sitemap.ts'),
