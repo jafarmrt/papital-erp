@@ -6,7 +6,6 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
-import { contrast } from './contrast';
 
 const PORT = 3955;
 const KEY = 'test-key-not-a-secret';
@@ -45,17 +44,17 @@ const cardOf = (html: string, slug: string) => {
 };
 
 describe('the product list, the cards and the product page in the brand book', () => {
-  const pages = ['/products', `/products?category=${encodeURIComponent('گوشواره')}`, `/collections/${encodeURIComponent('نمونه‌الف')}`, '/p/tile-earrings-sample', '/categories'];
+  const pages = ['/products', `/products?category=${encodeURIComponent('گوشواره')}`, `/collections/${encodeURIComponent('نمونه‌الف')}`, '/p/tile-earrings-sample', '/p/tile-necklace-sample', '/categories', '/search'];
 
   it('draw no pill, no black, white or grey utility colour and no text under 14px in the main part', async () => {
     for (const address of pages) {
       const page = await main(address);
       // a page that was drawn, not an error page
       expect(page, address).toMatch(/<h1 /);
-      if (address !== '/categories') expect(page, address).toContain('<article');
-      expect(page, address).not.toMatch(/\brounded-full\b/);
-      expect(page, address).not.toMatch(/\b(?:bg|text|from|via|to|border)-(?:black|white|neutral-\d+|gray-\d+)\b/);
-      expect(page, address).not.toMatch(/\btext-xs\b/);
+      if (address !== '/categories' && address !== '/search') expect(page, address).toContain('<article');
+      expect(page, address).not.toMatch(/\brounded-(?:full|xl|2xl|3xl|\[)/);
+      expect(page, address).not.toMatch(/\b(?:bg|text|from|via|to|border|ring|outline|fill|stroke|divide)-(?:black|white|\[#|(?:neutral|gray|slate|zinc|stone)-\d+)/);
+      expect(page, address).not.toMatch(/\btext-(?:xs\b|\[(?:\d|1[0-3])px\])/);
     }
   });
 
@@ -68,22 +67,33 @@ describe('the product list, the cards and the product page in the brand book', (
     const [chosen, ...others] = links;
     expect(chosen).toEqual(expect.arrayContaining(['bg-primary', 'text-primary-foreground']));
     for (const chip of others) expect(chip).toEqual(expect.arrayContaining(['border-border', 'bg-card', 'hover:border-brand']));
+    // the strip keeps room for a chip's focus ring at its ends
+    expect(page).toMatch(/<ul class="[^"]*\bpx-1\b[^"]*\bpy-1\b[^"]*" aria-label="دسته‌ها">/);
+    // on a category page the chosen chip is that category
+    const category = await main(`/products?category=${encodeURIComponent('گوشواره')}`);
+    const chosen2 = /<a class="([^"]*)" href="\/products\?category=%DA%AF%D9%88%D8%B4%D9%88%D8%A7%D8%B1%D9%87"/.exec(/<ul [^>]*aria-label="دسته‌ها"[^>]*>([^]*?)<\/ul>/.exec(category)?.[1] ?? '')?.[1].split(' ') ?? [];
+    expect(chosen2).toEqual(expect.arrayContaining(['rounded-control', 'bg-primary']));
+  });
+
+  it('sets the search page\'s category links in the same barely rounded shape', async () => {
+    const page = await main('/search');
+    const links = classes(/<section [^>]*aria-label="دسته‌ها"[^>]*>([^]*?)<\/section>/.exec(page)?.[1] ?? '').filter(c => c.includes('inline-flex'));
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link).toEqual(expect.arrayContaining(['rounded-control', 'border-border', 'hover:border-brand']));
   });
 
   it('frames each photo in white with a hairline, gives the sale label the mid blue and keeps the price before in the second ink', async () => {
     const page = await main('/products');
     const card = cardOf(page, 'tile-earrings-sample');
     expect(card).toMatch(/<div class="relative overflow-hidden rounded-surface border border-border bg-card">/);
-    // the sale label: a small mid-blue label, page-coloured words at 4.5:1 or more
+    // the sale label: a small mid-blue label in page-coloured words (the pair's contrast is in brandTheme.test.ts)
     const label = /<span data-discount="true" class="([^"]*)">/.exec(card)?.[1].split(' ') ?? [];
     expect(label).toEqual(expect.arrayContaining(['rounded-control', 'bg-brand', 'text-brand-foreground', 'text-sm']));
-    expect(contrast('#f8fbff', '#3c5582')).toBeGreaterThanOrEqual(4.5);
-    // the price before: struck through in the second ink, 14px, never the mid blue of a link
+    // the price before: struck through in the second ink, 14px, never the mid blue of a link (the second ink on a white
+    // card and on the page is in brandTheme.test.ts)
     const was = /<span data-was-price="true" class="([^"]*)">/.exec(card)?.[1].split(' ') ?? [];
     expect(was).toEqual(expect.arrayContaining(['text-muted-foreground', 'text-sm']));
     expect(was).not.toContain('text-brand');
-    expect(contrast('#4a5a78', '#ffffff')).toBeGreaterThanOrEqual(4.5);
-    expect(contrast('#4a5a78', '#f8fbff')).toBeGreaterThanOrEqual(4.5);
     // the stock label on a card is 14px too
     const stock = cardOf(page, 'gift-set-sample');
     expect(stock).toMatch(/<span class="inline-flex items-center rounded-control border [^"]*\btext-sm\b[^"]*">ناموجود<\/span>/);
@@ -97,5 +107,7 @@ describe('the product list, the cards and the product page in the brand book', (
     expect(page).toMatch(/<button type="submit"[^>]*class="[^"]*\brounded-control\b[^"]*\bbg-primary\b[^"]*\btext-primary-foreground\b/);
     expect(page).toMatch(/<span data-discount="true" class="[^"]*\btext-sm\b/);
     expect(page).toMatch(/<span class="inline-flex items-center rounded-control border [^"]*\btext-sm\b[^"]*">تعداد کم/);
+    // a product with no photo yet: one empty white frame, as its card shows
+    expect(page).toMatch(/<section aria-label="تصویرهای محصول"[^>]*><ul [^>]*><li [^>]*><div class="overflow-hidden rounded-surface border border-border bg-card"><div class="aspect-\[4\/5\] bg-card ?" aria-hidden="true"><\/div><\/div><\/li><\/ul>/);
   });
 });

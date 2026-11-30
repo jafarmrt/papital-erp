@@ -90,7 +90,8 @@ export default function Products({ loaderData }: Route.ComponentProps) {
       </header>
 
       <div className="sticky top-16 z-20 -mx-4 mt-6 flex items-center gap-2 border-y border-border bg-background/95 px-4 py-2.5 backdrop-blur lg:top-20 lg:mx-0 lg:rounded-surface lg:border">
-        <ul className="scrollbar-none -my-1 flex min-w-0 flex-1 gap-2 overflow-x-auto py-1" aria-label="دسته‌ها">
+        {/* the strip scrolls, so it keeps room on every side for a chip's focus ring (2px at 2px) */}
+        <ul className="scrollbar-none -mx-1 -my-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 py-1" aria-label="دسته‌ها">
           <li><Link to={collection ? base : '/products'} className={chip(!category)}>همه</Link></li>
           {(root?.categories ?? []).map(c => (
             <li key={c.name}>
