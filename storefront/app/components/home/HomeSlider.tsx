@@ -102,9 +102,11 @@ export function HomeSlider({ slides, heading }: { slides: readonly SiteSlide[]; 
     setPlaying(false);
     go(index);
   };
-  const round = 'inline-flex size-11 items-center justify-center';
+  // the marks and the play control sit on a shade that fades to the bare photo: their focus ring is two bands, navy in
+  // the gap next to the control and the page colour outside it, so one of them shows on navy and on a white photo alike
+  const round = 'inline-flex size-11 items-center justify-center focus-visible:outline-background focus-visible:shadow-[0_0_0_2px_var(--primary)]';
   // a phone has the swipe and the dots; the arrows come from 640 px
-  const arrow = 'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-card/90 text-foreground shadow hover:bg-card sm:inline-flex';
+  const arrow = 'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-control bg-card/90 text-foreground shadow hover:bg-card sm:inline-flex';
   return (
     <section
       aria-roledescription="carousel" aria-label="اسلایدهای صفحهٔ اصلی" className="relative border-b border-border bg-muted" data-home-part="slider"
@@ -116,7 +118,7 @@ export function HomeSlider({ slides, heading }: { slides: readonly SiteSlide[]; 
       {/* first among the slider's controls, so a keyboard reaches it before the slides; pressing «پخش» starts it though the focus is on the button */}
       {many && ready && !calm ? (
         <button
-          type="button" className={`${round} absolute bottom-0 left-1 z-20 text-white`} aria-label={playing ? 'ایستادن اسلایدها' : 'پخش خودکار اسلایدها'}
+          type="button" className={`${round} absolute bottom-0 left-1 z-20 rounded-control bg-primary/70 text-primary-foreground`} aria-label={playing ? 'ایستادن اسلایدها' : 'پخش خودکار اسلایدها'}
           onClick={() => { setPlaying(!playing); setFocused(false); }}
         >
           {playing ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
@@ -146,15 +148,20 @@ export function HomeSlider({ slides, heading }: { slides: readonly SiteSlide[]; 
             >
               <WideImage image={slide.image} mobile={slide.mobileImage} eager={index === 0} fill />
               {slide.title || slide.text || slide.buttonLabel ? (
-                <div className={`relative w-full bg-gradient-to-t from-black/75 via-black/45 to-transparent px-4 pt-16 text-white sm:px-16 sm:pt-10 lg:pt-16 ${many ? 'pb-12 lg:pb-14' : 'pb-6 lg:pb-10'}`}>
-                  <div className="mx-auto max-w-7xl">
-                    {slide.title ? <Title className="line-clamp-3 max-w-2xl font-heading text-2xl font-extrabold leading-tight text-balance break-words sm:line-clamp-2 sm:text-4xl lg:text-5xl">{slide.title}</Title> : null}
-                    {slide.text ? <p className="mt-2 line-clamp-3 max-w-xl leading-8 break-words sm:line-clamp-2 lg:mt-3 lg:text-lg">{slide.text}</p> : null}
-                    {slide.buttonLabel ? (
-                      <SlideLink slide={slide} className="mt-4 inline-flex min-h-12 max-w-full items-center gap-2 rounded-control bg-white px-6 py-2 text-lg font-bold text-neutral-900 hover:bg-white/90">
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{slide.buttonLabel}</span><ArrowLeft className="size-5 shrink-0" aria-hidden />
-                      </SlideLink>
-                    ) : null}
+                // brand redesign piece E: the words sit on a navy ground (the brand book's dark ground) in mist, never black and
+                // white; the fade is only above them, so no line of text ever stands on its light end over a white photo
+                <div className="relative w-full text-primary-foreground">
+                  <div aria-hidden className="h-12 bg-gradient-to-t from-primary/80 to-transparent lg:h-16" />
+                  <div data-tone="deep" className={`bg-primary/80 px-4 sm:px-16 ${many ? 'pb-12 lg:pb-14' : 'pb-6 lg:pb-10'}`}>
+                    <div className="mx-auto max-w-7xl">
+                      {slide.title ? <Title className="line-clamp-3 max-w-2xl font-heading text-2xl font-extrabold leading-tight text-balance break-words sm:line-clamp-2 sm:text-4xl lg:text-5xl">{slide.title}</Title> : null}
+                      {slide.text ? <p className="mt-2 line-clamp-3 max-w-xl leading-8 break-words sm:line-clamp-2 lg:mt-3 lg:text-lg">{slide.text}</p> : null}
+                      {slide.buttonLabel ? (
+                        <SlideLink slide={slide} className="mt-4 inline-flex min-h-12 max-w-full items-center gap-2 rounded-control bg-primary-foreground px-6 py-2 text-lg font-bold text-primary underline-offset-4 hover:underline">
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{slide.buttonLabel}</span><ArrowLeft className="size-5 shrink-0" aria-hidden />
+                        </SlideLink>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               ) : null}
@@ -167,10 +174,11 @@ export function HomeSlider({ slides, heading }: { slides: readonly SiteSlide[]; 
           <button type="button" className={`${arrow} right-3`} aria-label="اسلاید قبلی" onClick={() => byHand(aim.current - 1)}><ChevronRight className="size-6" aria-hidden /></button>
           <button type="button" className={`${arrow} left-3`} aria-label="اسلاید بعدی" onClick={() => byHand(aim.current + 1)}><ChevronLeft className="size-6" aria-hidden /></button>
           {/* a shade of their own, for a slide without words */}
-          <div className="absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-black/60 to-transparent">
+          <div data-tone="deep" className="absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-primary/80 to-transparent">
             {slides.map((_, index) => (
               <button key={index} type="button" aria-label={`اسلاید ${faNumber(index + 1)}`} aria-current={index === current ? 'true' : undefined} onClick={() => byHand(index)} className={round}>
-                <span className={`block size-2.5 rounded-full ${index === current ? 'bg-white' : 'bg-white/50'}`} />
+                {/* each slide's mark is the brand book's single diamond */}
+                <span className={`block rotate-45 ${index === current ? 'size-2.5 bg-primary-foreground' : 'size-2 bg-primary-foreground/50'}`} />
               </button>
             ))}
           </div>

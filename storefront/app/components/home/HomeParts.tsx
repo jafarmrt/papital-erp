@@ -97,7 +97,7 @@ export function HomeCategories({ part, categories }: { part: Part<'homeCategorie
               </div>
               <p className="mt-2 flex flex-col lg:mt-3 lg:flex-row lg:items-baseline lg:justify-between">
                 <span className="font-bold lg:text-lg">{c.name}</span>
-                <span className="text-xs text-muted-foreground lg:text-sm">{`${faNumber(c.count)} محصول`}</span>
+                <span className="text-sm text-muted-foreground">{`${faNumber(c.count)} محصول`}</span>
               </p>
             </Link>
           </li>
@@ -112,7 +112,7 @@ export function HomeWhy({ part, freeShippingThreshold }: { part: Part<'homeWhy'>
   const delivery = freeShippingThreshold ? `ارسال رایگان از ${formatPrice(freeShippingThreshold)}` : 'ارسال به سراسر ایران';
   return (
     <section aria-label="چرا پاپیتال" className="mt-10 border-y border-border bg-muted lg:mt-16" data-home-part="homeWhy">
-      <ul className={`mx-auto grid max-w-7xl grid-cols-2 gap-x-3 gap-y-3 px-4 py-4 text-xs leading-6 sm:text-sm lg:py-6 lg:px-8 ${part.points.length === 3 ? 'lg:grid-cols-3' : part.points.length === 2 ? '' : 'lg:grid-cols-4'}`}>
+      <ul className={`mx-auto grid max-w-7xl grid-cols-2 gap-x-3 gap-y-3 px-4 py-4 text-sm leading-6 lg:py-6 lg:px-8 lg:text-base ${part.points.length === 3 ? 'lg:grid-cols-3' : part.points.length === 2 ? '' : 'lg:grid-cols-4'}`}>
         {part.points.map((point, index) => {
           const Icon = ICONS[point.icon];
           return (
@@ -148,7 +148,7 @@ export function HomeCollections({ part, collections }: { part: Part<'homeCollect
         <ul className="mt-6 flex flex-wrap gap-2">
           {collections.map(c => (
             <li key={c.name}>
-              <Link to={collectionPath(c.name)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-brand/20 bg-card px-5 font-medium hover:border-brand">
+              <Link to={collectionPath(c.name)} className="inline-flex min-h-11 items-center gap-2 rounded-control border border-border bg-card px-5 font-medium hover:border-brand">
                 {c.name}<span className="text-sm text-muted-foreground">{faNumber(c.count)}</span>
               </Link>
             </li>
@@ -162,7 +162,7 @@ export function HomeCollections({ part, collections }: { part: Part<'homeCollect
 export function HomeWholesale({ part, whatsapp }: { part: Part<'homeWholesale'>; whatsapp: string }) {
   return (
     <section className="mx-auto max-w-7xl px-4 pt-12 lg:px-8 lg:pt-20" aria-labelledby="b2b" data-home-part="homeWholesale">
-      <div className="grid gap-6 rounded-surface bg-primary px-6 py-10 text-primary-foreground lg:grid-cols-3 lg:items-center lg:px-12 lg:py-14">
+      <div data-tone="deep" className="grid gap-6 rounded-surface bg-primary px-6 py-10 text-primary-foreground lg:grid-cols-3 lg:items-center lg:px-12 lg:py-14">
         <div className="lg:col-span-2">
           <h2 id="b2b" className="text-2xl font-extrabold break-words lg:text-3xl">{part.title}</h2>
           {part.text ? <p className="mt-3 max-w-2xl leading-8 text-primary-foreground/80 break-words">{part.text}</p> : null}

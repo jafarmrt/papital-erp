@@ -116,7 +116,7 @@ describe('the home page the shop published', () => {
     expect(slider.match(/class="relative flex min-h-\[min\(125vw,78vh\)\] w-full shrink-0 snap-start items-end sm:min-h-\[min\(37\.5vw,78vh\)\] landscape:min-h-\[min\(37\.5vw,78vh\)\]"/g)?.length).toBe(4);
     expect(slider).not.toMatch(/data-slide="\d"[^>]*overflow-hidden/);
     expect(slider.match(/<picture class="absolute inset-0 block overflow-hidden">/g)?.length).toBe(4);
-    expect(slider.match(/<div class="relative w-full bg-gradient-to-t /g)?.length).toBe(4);
+    expect(slider.match(/<div data-tone="deep" class="bg-primary\/\d+ /g)?.length).toBe(4);
     // the arrows, the dots and «ایستادن» are drawn in the browser, once the script that makes them work has loaded
     for (const control of ['اسلاید بعدی', 'اسلاید قبلی', 'ایستادن اسلایدها']) expect(slider).not.toContain(`aria-label="${control}"`);
   });
