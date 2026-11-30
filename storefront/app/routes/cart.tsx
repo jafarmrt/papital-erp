@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Form, Link, data, redirect, useNavigation } from 'react-router';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import type { Route } from './+types/cart';
@@ -16,8 +15,8 @@ import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
 import { ProductImage } from '../components/ProductCard';
 import { FormError } from '../components/AccountForm';
-import { addedCookie, addedOf, clearAddedCookie } from '../lib/saleEvents.server';
-import { useSaleEvent, type SaleEvent } from '../components/SaleEvents';
+import { addSale, addedCookie, addedOf, clearAddedCookie } from '../lib/saleEvents.server';
+import { useSaleEvent } from '../components/SaleEvents';
 
 /**
  * v11 phase 8.2: the cart. Every change is a plain form posted here (the product page's «افزودن به سبد» too), so it
@@ -62,10 +61,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const total = rows.reduce((sum, r) => (r.amount ? sum + BigInt(r.amount) : sum), 0n).toString();
   // v12 phase 10: the product the cart's last answer put in, told once to the statistics service (`saleEvents.server.ts`)
   const added = addedOf(request);
-  const row = added && rows.find(r => r.slug === added.slug && !r.gone);
-  const sale: { key: string; event: SaleEvent } | null = added && row
-    ? { key: randomUUID(), event: { kind: 'add_to_cart', items: [{ id: row.sku || row.slug, name: row.name, price: row.unit, quantity: added.quantity }] } }
-    : null;
+  const sale = addSale(added, rows);
   const page = { rows, total, group, sale, siteUrl: siteEnv().siteUrl, text: await fixedText('fixed-cart') };
   return added ? data(page, { headers: { 'Set-Cookie': clearAddedCookie() } }) : page;
 }

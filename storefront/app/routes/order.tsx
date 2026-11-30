@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Form, Link, redirect, useNavigation } from 'react-router';
 import { CheckCircle2 } from 'lucide-react';
 import type { Route } from './+types/order';
@@ -6,6 +5,7 @@ import type { BuyerOrder } from '@erp/storefront/storefrontOrderContracts';
 import { RECEIPT_IMAGE_BYTES_MAX } from '@erp/storefront/storefrontOrderRules';
 import { accountCall, crossSite, sameSite, sessionOf, type ApiAnswer } from '../lib/account.server';
 import { isOrderNumber, orderKeyOf, paidAtIso } from '../lib/orderKeys.server';
+import { purchaseIdOf } from '../lib/saleEvents.server';
 import { siteEnv } from '../lib/site.server';
 import { faDateTime, faDigits, faNumber, formatPrice, grouped4, recentDays } from '../lib/format';
 import { pageMeta } from '../lib/meta';
@@ -43,10 +43,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   if (!isOrderNumber(number)) throw new Response('پیدا نشد', { status: 404 });
   const found = await readOrder(request, number);
   if (!found) throw redirect(`/orders/track?number=${number}`);
+  const placed = new URL(request.url).searchParams.get('placed') === '1';
   return {
     ...found,
     signedIn: Boolean(sessionOf(request)),
-    placed: new URL(request.url).searchParams.get('placed') === '1',
+    placed,
+    // v12 phase 10: the purchase's id for the statistics service, only on the page the checkout leads to
+    purchaseId: placed ? purchaseIdOf(number) : '',
     days: recentDays(7),
     siteUrl: siteEnv().siteUrl,
   };
@@ -114,7 +117,7 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   const bad = (f: string) => answer?.field === f;
   const shippingAmount = order.shipping.kind === 'cost' ? order.shipping.amount : '';
   // v12 phase 10: «خرید», once for the order in this browser, when the checkout has just placed it
-  const [sale] = useState(() => (placed ? purchaseEvent(order) : null));
+  const sale = placed && loaderData.purchaseId ? purchaseEvent(order, loaderData.purchaseId) : null;
   useSaleEvent(sale, sale ? `order:${order.number}` : '', true);
 
   return (

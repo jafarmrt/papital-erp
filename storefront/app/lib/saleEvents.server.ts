@@ -1,6 +1,9 @@
+import { createHmac, randomUUID } from 'node:crypto';
 import { ORDER_LINE_QUANTITY_MAX } from '@erp/storefront/storefrontOrderRules';
 import { STOREFRONT_SLUG_MAX } from '@erp/storefront/storefrontRules';
 import { cookieOf, secure } from './account.server';
+import { siteEnv } from './site.server';
+import type { SaleEvent } from '../components/SaleEvents';
 
 /**
  * v12 phase 10 (launch pack, «آمار فروش»): «افزودن به سبد» is a plain form posted to `/cart`, which then sends the
@@ -35,3 +38,21 @@ export function addedOf(request: Request): CartAdd | null {
   return { slug, quantity };
 }
 
+
+/** A cart row as the cart page has it, for the add's event */
+interface CartRowForSale { slug: string; sku: string; name: string; unit: string; gone: boolean }
+
+/** The add the cookie names, as the event the cart page tells once (by its random key), with the cart's own price */
+export function addSale(add: CartAdd | null, rows: CartRowForSale[]): { key: string; event: SaleEvent } | null {
+  const row = add && rows.find(r => r.slug === add.slug && !r.gone);
+  if (!add || !row) return null;
+  return { key: randomUUID(), event: { kind: 'add_to_cart', items: [{ id: row.sku || row.slug, name: row.name, price: row.unit, quantity: add.quantity }] } };
+}
+
+/**
+ * The purchase's `transaction_id`: an HMAC of the order's number under this server's API key. The same order gives the
+ * same id on every phone it is opened on (GA4 drops a repeated purchase by it), and nobody without the key can tell the
+ * number from it or the id of another number.
+ */
+export const purchaseIdOf = (number: string): string =>
+  createHmac('sha256', siteEnv().apiKey).update(`ga4-purchase:${number}`).digest('hex').slice(0, 32);

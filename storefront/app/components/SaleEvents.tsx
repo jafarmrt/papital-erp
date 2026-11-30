@@ -5,7 +5,8 @@ import type { BuyerOrder } from '@erp/storefront/storefrontOrderContracts';
  * v12 phase 10 (launch pack, start plan §7.4 «آمار فروش»; owner's decision: Google Analytics for now, Matomo later):
  * three sale events told to GA4, «افزودن به سبد» (`add_to_cart`), «آغاز تسویه» (`begin_checkout`) and «خرید»
  * (`purchase`, the order placed). Each carries only the products (code, name, price, count) and the sums: never a name,
- * phone, email or address, and never the order's number (the purchase's `transaction_id` is a random one made here).
+ * phone, email or address, and never the order's number: not in the event, not in the page it is told from
+ * (`eventPage`), and the purchase's `transaction_id` cannot be turned back into it.
  *
  * The events go only where GA4's own setup script ran (`AnalyticsScripts`): it alone defines `window.gtag`, so on a
  * preview, a test address, a site with Matomo or a site with no statistics service nothing is sent. Matomo takes no sale
@@ -65,11 +66,21 @@ export function ga4SaleEvent(event: SaleEvent): [string, Record<string, unknown>
   return [event.kind, { currency: GA4_CURRENCY, items, ...(value === undefined ? {} : { value }) }];
 }
 
-/** Tells GA4 of the event; false when GA4's setup script did not run here (no `gtag`) */
-export function sendSaleEvent(gtag: unknown, event: SaleEvent): boolean {
+/**
+ * The page an event is told from. gtag adds the page's address and title to every event, and an order's page has the
+ * order's number in both (`/orders/<number>`, «سفارش <number>»), so an event says only «an order's page» there. The part
+ * of an address after «#» is never told (on «تعیین رمز» it is the link's one-time key).
+ */
+export function eventPage(location: { origin: string; pathname: string; search: string }, title: string): { page_location: string; page_title: string } {
+  if (/^\/orders\/(?!track(?:\/|$))[^/]+/.test(location.pathname)) return { page_location: `${location.origin}/orders`, page_title: 'سفارش' };
+  return { page_location: `${location.origin}${location.pathname}${location.search}`, page_title: title };
+}
+
+/** Tells GA4 of the event from `page`; false when GA4's setup script did not run here (no `gtag`) */
+export function sendSaleEvent(gtag: unknown, event: SaleEvent, page: ReturnType<typeof eventPage>): boolean {
   if (typeof gtag !== 'function') return false;
   const [name, params] = ga4SaleEvent(event);
-  (gtag as (...args: unknown[]) => void)('event', name, params);
+  (gtag as (...args: unknown[]) => void)('event', name, { ...params, ...page });
   return true;
 }
 
@@ -106,9 +117,11 @@ function keep(store: KeptStore | null, key: string) {
  * kept in its own storage, never sent), for an event that must not come again when the same page is opened again (the
  * order placed). True when it was told now.
  */
-export function tellOnce(event: SaleEvent, key: string, remember: boolean, gtag: unknown, store: KeptStore | null): boolean {
+export function tellOnce(
+  event: SaleEvent, key: string, remember: boolean, gtag: unknown, store: KeptStore | null, page: ReturnType<typeof eventPage>,
+): boolean {
   if (!key || told.has(key) || (remember && keptKeys(store).includes(key))) return false;
-  if (!sendSaleEvent(gtag, event)) return false;
+  if (!sendSaleEvent(gtag, event, page)) return false;
   told.add(key);
   if (remember) keep(store, key);
   return true;
@@ -125,25 +138,28 @@ function browserStore(): KeptStore | null {
 /** `tellOnce` in an effect, so never on the server; a page drawn again with the same key tells nothing */
 export function useSaleEvent(event: SaleEvent | null, key: string, remember = false) {
   const latest = useRef(event);
-  latest.current = event;
   useEffect(() => {
-    if (latest.current) tellOnce(latest.current, key, remember, window.gtag, browserStore());
+    latest.current = event;
+  });
+  useEffect(() => {
+    if (latest.current) tellOnce(latest.current, key, remember, window.gtag, browserStore(), eventPage(window.location, document.title));
   }, [key, remember]);
 }
 
-/**
- * A random key: the purchase's `transaction_id`, which GA4 asks for (never the order's number; a repeat of the same
- * order is held back by `useSaleEvent` with `remember` instead), and the key of a page's one visit.
- */
+/** A random key, for a page's one visit */
 export const randomKey = (): string =>
   (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`);
 
-/** The purchase event of an order just placed: its lines and sums only (`value` is the items after the discount) */
-export function purchaseEvent(order: Pick<BuyerOrder, 'lines' | 'itemsAmount' | 'discount' | 'shipping'>): SaleEvent {
+/**
+ * The purchase event of an order just placed: its lines and sums only (`value` is the items after the discount).
+ * `transactionId` is the one the order page's loader made from the order's number with this server's key
+ * (`purchaseIdOf`): the same for the same order wherever it is opened, so GA4 drops a repeat, and no way back to the number.
+ */
+export function purchaseEvent(order: Pick<BuyerOrder, 'lines' | 'itemsAmount' | 'discount' | 'shipping'>, transactionId: string): SaleEvent {
   const items = order.lines.map(l => ({ id: l.sku || l.slug, name: l.name, price: l.unitPrice, quantity: l.quantity }));
   const discount = order.discount?.amount ?? '0';
   const value = /^\d+$/.test(order.itemsAmount) && /^\d+$/.test(discount) ? (BigInt(order.itemsAmount) - BigInt(discount)).toString() : '';
-  return { kind: 'purchase', transactionId: randomKey(), items, value, shipping: order.shipping.kind === 'cost' ? order.shipping.amount : '' };
+  return { kind: 'purchase', transactionId, items, value, shipping: order.shipping.kind === 'cost' ? order.shipping.amount : '' };
 }

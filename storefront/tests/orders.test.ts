@@ -2,6 +2,7 @@
 // browser without JavaScript uses them (plain forms posted to the server), against the mock Storefront API with
 // ordering on. Run `npm run build` first (`npm test` does).
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
@@ -51,7 +52,11 @@ const post = async (pathname: string, body: Record<string, string> | FormData, c
 const stamp = async () => /name="formAt" value="([^"]+)"/.exec((await page('/corporate-gift')).html)?.[1] ?? '';
 
 // the page's data as the browser takes it (after the HTML, which never holds the event)
-const hydration = (html: string) => html.slice(html.indexOf('window.__reactRouterContext'));
+const hydration = (html: string) => {
+  const at = html.indexOf('window.__reactRouterContext');
+  expect(at).toBeGreaterThan(0);
+  return html.slice(at);
+};
 
 const cookieValue = (cookies: string[], name: string) => (cookies.find(c => c.startsWith(`${name}=`)) ?? '').split(';')[0];
 const lastPost = async () => (await (await fetch(`http://127.0.0.1:${PORT}/__mock/last`)).json() as { post: { route: string; orderKey: string; session: string; body: Record<string, unknown> } }).post;
@@ -95,9 +100,8 @@ describe('cart and checkout', () => {
     const res = await handle(new Request('http://localhost/cart', { headers: { cookie } }));
     expect(res.headers.getSetCookie().some(c => c.startsWith('sf_added=;') && c.includes('Max-Age=0'))).toBe(true);
     const data = hydration(await res.text());
+    // the event itself (its count and price are made by `addSale`, tested in saleEvents.test.ts)
     expect(data).toContain('add_to_cart');
-    expect(data).toContain('SAMPLE-1');
-    expect(data).toContain('14500000');
     // the cart opened again (no mark) tells nothing
     const again = await handle(new Request('http://localhost/cart', { headers: { cookie: cookieValue(added.cookies, 'sf_cart') } }));
     expect(again.headers.getSetCookie().some(c => c.startsWith('sf_added='))).toBe(false);
@@ -186,6 +190,13 @@ describe('an order page', () => {
     expect(view.html).toContain('6037 9900 0000 0000');
     expect(view.html).toContain('فرستادن رسید');
     expect(view.html).toContain('name="robots" content="noindex"');
+  });
+
+  // v12 phase 10 (launch pack): the purchase's id for the statistics service goes only to the page the checkout leads to
+  it('gives the page the checkout leads to the order\'s purchase id, and the same page opened later none', async () => {
+    const id = createHmac('sha256', KEY).update(`ga4-purchase:${number}`).digest('hex').slice(0, 32);
+    expect(hydration((await page(`/orders/${number}?placed=1`, orders)).html)).toContain(id);
+    expect(hydration((await page(`/orders/${number}`, orders)).html)).not.toContain(id);
   });
 
   it('sends the receipt with the key in a header, the toman amount in rial and the time on Tehran\'s clock', async () => {
