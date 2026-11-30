@@ -30,7 +30,11 @@ export function SaleEditor({ sale, view, onClose }: { sale: SaleRow | null; view
     const { id: _id, items: _items, status: _status, itemsOnSite: _count, version: _version, ...input } = sale;
     return input;
   });
-  const [chosen, setChosen] = useState<ChosenProduct[]>(() => (sale?.items ?? []).map(({ itemId, code, name }) => ({ itemId, code, name })));
+  const [chosen, setChosen] = useState<ChosenProduct[]>(() => (sale?.items ?? []).map(({ itemId, code, name, onSite, removed }) => ({
+    itemId, code, name, note: removed ? 'از ERP حذف شده است' : onSite ? '' : 'اکنون روی سایت نیست',
+  })));
+  // a group removed since the sale was saved: shown so it can be taken off
+  const goneGroups = form.groupIds.filter(g => !view.groups.some(v => v.id === g));
   const set = <K extends keyof SaleInput>(key: K, value: SaleInput[K]) => setForm(f => ({ ...f, [key]: value }));
   const toggleGroup = (groupId: number) => set('groupIds', form.groupIds.includes(groupId) ? form.groupIds.filter(g => g !== groupId) : [...form.groupIds, groupId]);
 
@@ -75,7 +79,7 @@ export function SaleEditor({ sale, view, onClose }: { sale: SaleRow | null; view
         </div>
         {form.scope === 'items' && (
           <div className="md:col-span-2">
-            <StorefrontCampaignProducts chosen={chosen} onChange={setChosen} max={SALE_ITEMS_MAX} title="کالاهای حراج" />
+            <StorefrontCampaignProducts chosen={chosen} onChange={setChosen} max={SALE_ITEMS_MAX} title="کالاهای حراج" ordered={false} />
           </div>
         )}
         {form.scope === 'category' && (
@@ -99,12 +103,18 @@ export function SaleEditor({ sale, view, onClose }: { sale: SaleRow | null; view
         <fieldset className="md:col-span-2">
           <legend className={label}>برای چه کسی</legend>
           <p className="text-xs leading-6 text-slate-500">حراج همیشه برای خریداران تکی (با حساب یا بی حساب) است. اگر گروه خریداری را برگزینید، درصد حراج روی قیمت گروه آن‌ها هم کم می‌شود.</p>
-          {view.groups.length > 0 && (
+          {(view.groups.length > 0 || goneGroups.length > 0) && (
             <div className="flex flex-wrap gap-2 pt-1">
               {view.groups.map(g => (
                 <button key={g.id} type="button" aria-pressed={form.groupIds.includes(g.id)} onClick={() => toggleGroup(g.id)}
                   className={`min-h-11 rounded-full border px-3.5 text-xs font-bold ${form.groupIds.includes(g.id) ? 'border-violet-700 bg-violet-700 text-white' : 'border-slate-200 bg-white text-slate-600'}`}>
                   {g.title}
+                </button>
+              ))}
+              {goneGroups.map(g => (
+                <button key={g} type="button" aria-pressed onClick={() => toggleGroup(g)} title="این گروه حذف شده است؛ برای برداشتن بزنید"
+                  className="min-h-11 rounded-full border border-amber-300 bg-amber-50 px-3.5 text-xs font-bold text-amber-800">
+                  گروه حذف‌شده
                 </button>
               ))}
             </div>

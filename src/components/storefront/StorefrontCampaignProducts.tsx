@@ -10,12 +10,15 @@ import { formatPersianCode } from '../../utils';
  * name; one that is not on the site yet may be chosen and shows once it is published. v12 phase 11a: a timed sale's
  * chosen items too, with their own cap and label (their order means nothing there).
  */
-export interface ChosenProduct { itemId: number; code: string; name: string }
+/** `note` (a sale's item): why it is not on the site now, said beside it */
+export interface ChosenProduct { itemId: number; code: string; name: string; note?: string }
 
 const field = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-base sm:text-sm';
 
-export function StorefrontCampaignProducts({ chosen, onChange, max = CAMPAIGN_PRODUCTS_MAX, title = 'محصولات صفحه' }: {
+export function StorefrontCampaignProducts({ chosen, onChange, max = CAMPAIGN_PRODUCTS_MAX, title = 'محصولات صفحه', ordered = true }: {
   chosen: ChosenProduct[]; onChange: (next: ChosenProduct[]) => void; max?: number; title?: string;
+  /** false where the order means nothing (a sale): no up and down buttons */
+  ordered?: boolean;
 }) {
   const id = useId();
   const [q, setQ] = useState('');
@@ -54,9 +57,14 @@ export function StorefrontCampaignProducts({ chosen, onChange, max = CAMPAIGN_PR
             <li key={c.itemId} className="flex items-center gap-1 px-2 py-1">
               <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
                 {c.name || 'کالا'} <bdi dir="ltr" className="text-xs text-slate-500">{formatPersianCode(c.code)}</bdi>
+                {c.note && <span className="ms-2 text-xs text-amber-700">{c.note}</span>}
               </span>
-              <button type="button" aria-label={`بالاتر بردن ${c.name}`} disabled={i === 0} onClick={() => move(i, i - 1)} className="rounded-lg p-2.5 text-slate-500 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
-              <button type="button" aria-label={`پایین‌تر بردن ${c.name}`} disabled={i === chosen.length - 1} onClick={() => move(i, i + 1)} className="rounded-lg p-2.5 text-slate-500 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+              {ordered && (
+                <>
+                  <button type="button" aria-label={`بالاتر بردن ${c.name}`} disabled={i === 0} onClick={() => move(i, i - 1)} className="rounded-lg p-2.5 text-slate-500 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+                  <button type="button" aria-label={`پایین‌تر بردن ${c.name}`} disabled={i === chosen.length - 1} onClick={() => move(i, i + 1)} className="rounded-lg p-2.5 text-slate-500 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+                </>
+              )}
               <button type="button" aria-label={`برداشتن ${c.name}`} onClick={() => onChange(chosen.filter(x => x.itemId !== c.itemId))} className="rounded-lg p-2.5 text-rose-600"><X className="h-4 w-4" /></button>
             </li>
           ))}

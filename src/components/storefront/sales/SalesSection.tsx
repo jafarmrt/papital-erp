@@ -12,8 +12,8 @@ import { SaleEditor } from './SaleEditor';
 
 /**
  * v12 phase 11a (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §8.2): the timed sales of the site. Each takes a whole percent
- * off the items of its scope between two days. Of two sales on one item the one with the lower price applies, and a
- * discount code never applies to an item on sale (§8.3). Until phase 11b the site does not show them yet.
+ * off the items of its scope between two days. Of two sales on one item the one with the lower price applies; the
+ * rule of a discount code on an item on sale comes with phase 11b (§8.3 item 4), when the site starts to show them.
  */
 const TONES: Readonly<Record<SaleStatus, string>> = {
   live: 'bg-emerald-50 text-emerald-700', scheduled: 'bg-amber-50 text-amber-700', ended: 'bg-slate-100 text-slate-500', off: 'bg-slate-100 text-slate-500',
@@ -56,7 +56,7 @@ export function SalesSection({ canManage }: { canManage: boolean }) {
         )}
       </div>
       <p className="text-xs leading-6 text-slate-500">
-        حراج درصدی از قیمت کالاهایش کم می‌کند، از روز آغاز تا پایان روز آخر. اگر دو حراج روی یک کالا باشند، قیمت کمتر به کار می‌رود. کد تخفیف روی کالای حراجی کار نمی‌کند.
+        حراج درصدی از قیمت کالاهایش کم می‌کند، از روز آغاز تا پایان روز آخر. اگر دو حراج روی یک کالا باشند، قیمت کمتر به کار می‌رود.
       </p>
       {editing !== null && sales.data && (
         <SaleEditor key={editing === 'new' ? 'new' : editing.id} sale={editing === 'new' ? null : editing} view={sales.data} onClose={() => setEditing(null)} />
@@ -73,7 +73,7 @@ export function SalesSection({ canManage }: { canManage: boolean }) {
                 <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-bold ${TONES[s.status]}`}>{SALE_STATUS_TITLES[s.status]}</span>
               </p>
               <p className="text-xs leading-5 text-slate-500">{rules(s)}</p>
-              <p className="text-xs text-slate-500">{`امروز روی ${formatPersianNumber(s.itemsOnSite)} کالای سایت`}</p>
+              <p className="text-xs text-slate-500">{`${formatPersianNumber(s.itemsOnSite)} کالای امروز سایت در دامنهٔ این حراج است`}</p>
             </div>
             {canManage && (
               <div className="flex gap-1">

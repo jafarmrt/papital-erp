@@ -21,7 +21,7 @@ const { SalesSection } = await import('../../components/storefront/sales/SalesSe
 const row = (over: Partial<SaleRow> = {}): SaleRow => ({
   id: 4, title: 'حراج یلدا', percent: 20, scope: 'items', itemIds: [7], category: '', collection: '', groupIds: [2],
   startsOn: '2026-12-01', endsOn: '2026-12-21', isActive: true, status: 'live', itemsOnSite: 1, version: 3,
-  items: [{ itemId: 7, code: 'IR-12-ABC', name: 'گوشوارهٔ کاشی', onSite: true }], ...over,
+  items: [{ itemId: 7, code: 'IR-12-ABC', name: 'گوشوارهٔ کاشی', onSite: true, removed: false }], ...over,
 });
 const VIEW: SalesView = {
   sales: [row(), row({ id: 3, title: 'حراج پاییز', scope: 'category', itemIds: [], items: [], category: 'گوشواره', groupIds: [], status: 'ended', itemsOnSite: 12 })],
@@ -53,11 +53,11 @@ describe('the timed sales of the site in the ERP', () => {
   it('lists each sale with its rules, where it stands and the items it falls on', async () => {
     open(true);
     const first = (await screen.findByText('حراج یلدا')).closest('li') as HTMLElement;
-    expect(within(first).getByText('روی سایت')).toBeTruthy();
+    expect(within(first).getByText('در جریان')).toBeTruthy();
     expect(first.textContent).toContain('۲۰٪ تخفیف');
     expect(first.textContent).toContain('۱ کالای برگزیده');
     expect(first.textContent).toContain('خریداران تکی و همکاران');
-    expect(first.textContent).toContain('امروز روی ۱ کالای سایت');
+    expect(first.textContent).toContain('۱ کالای امروز سایت در دامنهٔ این حراج است');
     const second = screen.getByText('حراج پاییز').closest('li') as HTMLElement;
     expect(within(second).getByText('پایان‌یافته')).toBeTruthy();
     expect(second.textContent).toContain('دستهٔ «گوشواره»');
@@ -87,8 +87,34 @@ describe('the timed sales of the site in the ERP', () => {
     expect(within(form).getByText('گوشوارهٔ کاشی')).toBeTruthy();
     fireEvent.click(within(form).getByRole('button', { name: 'ذخیرهٔ حراج' }));
     await waitFor(() => expect(sent('PUT')).toHaveLength(1));
-    expect(sent('PUT')[0].url).toBe('/storefront/sales/4');
-    expect(sent('PUT')[0].body).toMatchObject({ itemIds: [7], scope: 'items', groupIds: [2], version: 3, isActive: true });
+    expect(within(form).queryByRole('button', { name: 'بالاتر بردن گوشوارهٔ کاشی' })).toBeNull();
+    expect(sent('PUT')[0]).toEqual({
+      url: '/storefront/sales/4',
+      body: { title: 'حراج یلدا', percent: 20, scope: 'items', itemIds: [7], category: '', collection: '', groupIds: [2], startsOn: '2026-12-01', endsOn: '2026-12-21', isActive: true, version: 3 },
+    });
+  });
+
+  it('says which chosen item is gone or off the site, and lets a removed group be taken off', async () => {
+    fetchJson.mockImplementation(async (url: string, init?: { method?: string; body?: string }) => {
+      if (url === '/storefront/sales' && !init?.method) {
+        return { data: { ...VIEW, sales: [row({ groupIds: [2, 99], items: [
+          { itemId: 7, code: 'IR-12-ABC', name: 'گوشوارهٔ کاشی', onSite: false, removed: true },
+          { itemId: 8, code: 'IR-13-ABC', name: 'گردنبند کاشی', onSite: false, removed: false },
+        ], itemIds: [7, 8] })] } };
+      }
+      return { data: { ...row(), ...JSON.parse(String(init?.body ?? '{}')) } };
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><SalesSection canManage /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'ویرایش حراج یلدا' }));
+    const form = screen.getByRole('form', { name: 'ویرایش حراج حراج یلدا' });
+    expect(within(form).getByText('از ERP حذف شده است')).toBeTruthy();
+    expect(within(form).getByText('اکنون روی سایت نیست')).toBeTruthy();
+    fireEvent.click(within(form).getByRole('button', { name: 'گروه حذف‌شده' }));
+    expect(within(form).queryByRole('button', { name: 'گروه حذف‌شده' })).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'ذخیرهٔ حراج' }));
+    await waitFor(() => expect(sent('PUT')).toHaveLength(1));
+    expect(sent('PUT')[0].body).toMatchObject({ groupIds: [2], itemIds: [7, 8] });
   });
 
   it('shows no button that changes to a holder of the view key alone', async () => {

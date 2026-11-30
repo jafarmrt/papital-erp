@@ -60,9 +60,9 @@ const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export const isSaleDay = (day: string): boolean => DAY_PATTERN.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`))
   && new Date(Date.parse(`${day}T00:00:00Z`)).toISOString().slice(0, 10) === day;
 const faNumber = (n: number) => n.toLocaleString('fa-IR');
-// no control character (a line break, a tab) in a one-line name
+// a control character, and the characters that turn the direction of a line over (as every rule file of the site)
 // eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f]/;
+const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
 
 const uniqueIds = (list: unknown): number[] => {
   const out: number[] = [];
@@ -91,7 +91,7 @@ export function normalizedSale(input: SaleValues): SaleValues {
 export function saleProblem(v: SaleValues): SaleProblem | null {
   const problem = (field: keyof SaleValues, message: string, code: string): SaleProblem => ({ field, message, code });
   if (!v.title) return problem('title', 'نام حراج لازم است.', 'STOREFRONT_SALE_TITLE_INVALID');
-  if (v.title.length > SALE_TITLE_MAX || CONTROL.test(v.title)) {
+  if (v.title.length > SALE_TITLE_MAX || UNSAFE.test(v.title)) {
     return problem('title', `نام حراج یک خط و حداکثر ${faNumber(SALE_TITLE_MAX)} نویسه است.`, 'STOREFRONT_SALE_TITLE_INVALID');
   }
   if (!Number.isInteger(v.percent) || v.percent < SALE_PERCENT_MIN || v.percent > SALE_PERCENT_MAX) {
@@ -121,7 +121,7 @@ export function saleProblem(v: SaleValues): SaleProblem | null {
 export const SALE_STATUSES = ['off', 'scheduled', 'live', 'ended'] as const;
 export type SaleStatus = typeof SALE_STATUSES[number];
 export const SALE_STATUS_TITLES: Readonly<Record<SaleStatus, string>> = {
-  off: 'خاموش', scheduled: 'در انتظار روز آغاز', live: 'روی سایت', ended: 'پایان‌یافته',
+  off: 'خاموش', scheduled: 'در انتظار روز آغاز', live: 'در جریان', ended: 'پایان‌یافته',
 };
 
 /** Where a sale stands on a Tehran day (`YYYY-MM-DD`): it lowers prices only while «live» */
@@ -179,7 +179,8 @@ export interface SalePrice {
 /**
  * The sale an item gets at a base price, for a buyer of `groupId` (null = a guest or a retail account), among the sales
  * live today: the one with the lower price (a tie goes to the smaller id); null when none applies. The «٪» shown is the
- * one the rounded price really gives (`discountPercentOf`), never more than the sale's own.
+ * one the rounded price really gives (`discountPercentOf`, §8.3 item 3): since the price is rounded down it is never less
+ * than the sale's own, and on a small price it may be more.
  */
 export function bestSaleOf(sales: readonly LiveSale[], item: SaleItem, basePrice: string, groupId: number | null): SalePrice | null {
   let best: SalePrice | null = null;

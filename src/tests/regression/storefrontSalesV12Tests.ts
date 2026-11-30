@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { and, desc, eq, inArray, like } from 'drizzle-orm';
+import { and, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, appSettings, itemPrices, items, storefrontBuyerGroups, storefrontSales } from '../../db/schema.js';
@@ -114,7 +114,7 @@ export async function runStorefrontSalesV12Tests(shouldRun: (id: string, ...extr
     const saleId = Number(first.body.data?.id);
     const row = first.body.data as Body;
     if (first.status !== 201 || row.status !== 'off' || row.itemsOnSite !== 1 || row.version !== 1
-      || JSON.stringify(row.items) !== JSON.stringify([{ itemId: made[0].id, code: `SL-1-${tag}`, name: `کالای حراج 1 ${tag}`, onSite: true }])) {
+      || JSON.stringify(row.items) !== JSON.stringify([{ itemId: made[0].id, code: `SL-1-${tag}`, name: `کالای حراج 1 ${tag}`, onSite: true, removed: false }])) {
       wrong.push(`a new sale: ${first.status} ${JSON.stringify(first.body).slice(0, 400)}`);
     }
     const access = [
@@ -132,6 +132,9 @@ export async function runStorefrontSalesV12Tests(shouldRun: (id: string, ...extr
       [sale({ scope: 'category', category: `نیست ${tag}` }), 'STOREFRONT_SALE_CATEGORY_UNKNOWN'],
       [sale({ scope: 'collection', collection: `نیست ${tag}` }), 'STOREFRONT_SALE_COLLECTION_UNKNOWN'],
       [sale({ groupIds: [2_000_000_000] }), 'STOREFRONT_SALE_GROUP_INVALID'], [sale({ title: '  ' }), 'STOREFRONT_SALE_TITLE_INVALID'],
+      // a character the table's CHECK refuses is refused by the rules first, with the title's own message; so is a half percent
+      [sale({ title: `حراج\u0085${tag}` }), 'STOREFRONT_SALE_TITLE_INVALID'], [sale({ title: `حراج \u202e${tag}` }), 'STOREFRONT_SALE_TITLE_INVALID'],
+      [sale({ percent: 12.5 }), 'STOREFRONT_SALE_PERCENT_INVALID'],
     ];
     for (const [body, code] of refusals) {
       const res = await create(body);
@@ -160,6 +163,25 @@ export async function runStorefrontSalesV12Tests(shouldRun: (id: string, ...extr
     if (stale.status !== 409 || edited.status !== 200 || edited.body.data?.percent !== 30 || edited.body.data?.version !== 2
       || JSON.stringify(edited.body.data?.itemIds) !== '[]' || edited.body.data?.status !== 'live') {
       wrong.push(`editing: stale ${stale.status}, edit ${edited.status} ${JSON.stringify(edited.body.data).slice(0, 300)}`);
+    }
+
+    // 4b) an item or a group removed after the sale was saved never blocks an edit (the sale can be turned off and the
+    // removed one taken off), but a save never adds a removed item or group
+    const [spare] = await orm.insert(storefrontBuyerGroups).values({ code: `sale-b-${tag}`, title: `گروه دوم ${tag}`, priceList: '' }).returning({ id: storefrontBuyerGroups.id });
+    const withRefs = await create(sale({ itemIds: [made[0].id, made[2].id], groupIds: [groupId, spare.id], isActive: true }));
+    const refsId = Number(withRefs.body.data?.id);
+    await orm.update(storefrontBuyerGroups).set({ isDeleted: 1, isActive: 0 }).where(eq(storefrontBuyerGroups.id, spare.id));
+    await orm.update(items).set({ isDeleted: 1 }).where(eq(items.id, made[2].id));
+    const listedRefs = ((await erp.get('/api/storefront/sales')).body.data?.sales as Body[] | undefined ?? []).find(s => Number(s.id) === refsId);
+    const turnedOff = await update(refsId, sale({ itemIds: [made[0].id, made[2].id], groupIds: [groupId, spare.id], isActive: false }));
+    const tidied = await update(refsId, sale({ itemIds: [made[0].id], groupIds: [groupId], isActive: false }));
+    const readdItem = await update(refsId, sale({ itemIds: [made[0].id, made[2].id], groupIds: [groupId] }));
+    const readdGroup = await update(refsId, sale({ itemIds: [made[0].id], groupIds: [groupId, spare.id] }));
+    await orm.delete(storefrontBuyerGroups).where(eq(storefrontBuyerGroups.id, spare.id));
+    const removedItem = (listedRefs?.items as Body[] | undefined)?.find(i => Number(i.itemId) === made[2].id);
+    if (withRefs.status !== 201 || removedItem?.removed !== true || turnedOff.status !== 200 || tidied.status !== 200
+      || readdItem.status !== 422 || readdItem.body.code !== 'STOREFRONT_SALE_ITEMS_REQUIRED' || readdGroup.status !== 422 || readdGroup.body.code !== 'STOREFRONT_SALE_GROUP_INVALID') {
+      wrong.push(`references removed since: made ${withRefs.status}, listed ${JSON.stringify(removedItem)}, off ${turnedOff.status} ${String(turnedOff.body.code)}, tidied ${tidied.status}, re-adding an item ${readdItem.status} ${String(readdItem.body.code)}, a group ${readdGroup.status} ${String(readdGroup.body.code)}`);
     }
 
     // 5) what pricing reads: only the sales on and inside their days, with what it needs
@@ -208,12 +230,28 @@ export async function runStorefrontSalesV12Tests(shouldRun: (id: string, ...extr
 
     // 9) there are at most SALES_MAX sales; a removed one makes room
     const liveCount = (await orm.select({ id: storefrontSales.id }).from(storefrontSales).where(eq(storefrontSales.isDeleted, 0))).length;
-    const filler = await orm.insert(storefrontSales).values(Array.from({ length: Math.max(0, SALES_MAX - liveCount) }, () => ({
+    const nearly = await orm.insert(storefrontSales).values(Array.from({ length: Math.max(0, SALES_MAX - 1 - liveCount) }, () => ({
       title: `پرکننده ${tag}`, percent: 10, scope: 'all' as const, startsOn: today, endsOn: today,
     }))).returning({ id: storefrontSales.id });
-    saleIds.push(...filler.map(r => r.id));
+    saleIds.push(...nearly.map(r => r.id));
+    // a save that comes while another holds the sales' lock waits, then counts what that one added: here the other
+    // adds the last sale the cap allows, so the waiting save is refused (without the lock it would count 199 and pass)
+    let waiting: Promise<request.Response> | null = null;
+    await orm.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'storefront_sales'}))`);
+      waiting = create(sale({ title: `هم‌زمان ${tag}` }));
+      await new Promise(resolve => setTimeout(resolve, 400));
+      const [last] = await tx.insert(storefrontSales).values({ title: `پرکننده آخر ${tag}`, percent: 10, scope: 'all', startsOn: today, endsOn: today })
+        .returning({ id: storefrontSales.id });
+      saleIds.push(last.id);
+    });
+    const waited = await (waiting as unknown as Promise<request.Response>);
+    const afterTogether = (await orm.select({ id: storefrontSales.id }).from(storefrontSales).where(eq(storefrontSales.isDeleted, 0))).length;
+    if (waited.status !== 422 || waited.body.code !== 'STOREFRONT_SALES_TOO_MANY' || afterTogether !== SALES_MAX) {
+      wrong.push(`a save waiting on another at the cap: ${waited.status} ${String(waited.body.code)}, ${afterTogether} kept`);
+    }
     const overCap = await create(sale());
-    await orm.update(storefrontSales).set({ isDeleted: 1 }).where(eq(storefrontSales.id, filler[0].id));
+    await orm.update(storefrontSales).set({ isDeleted: 1 }).where(eq(storefrontSales.id, nearly[0].id));
     const withRoom = await create(sale());
     if (overCap.status !== 422 || overCap.body.code !== 'STOREFRONT_SALES_TOO_MANY' || withRoom.status !== 201) {
       wrong.push(`one sale more than may be: ${overCap.status} ${String(overCap.body.code)}, after a removal ${withRoom.status}`);

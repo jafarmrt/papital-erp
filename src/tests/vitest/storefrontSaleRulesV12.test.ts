@@ -67,7 +67,13 @@ describe('bestSaleOf', () => {
     expect(bestSaleOf(sales, item, '1000000', null)?.saleId).toBe(1);
   });
 
-  it('shows the «٪» the rounded price gives, never more than the sale', () => {
+  it('gives a guest a sale opened to groups too: groups are added, never instead of retail', () => {
+    expect(bestSaleOf([live({ id: 2, percent: 10, groupIds: [9] })], item, '500000', null)?.saleId).toBe(2);
+  });
+
+  it('shows the percent the rounded price really gives, never less than the sale', () => {
+    // 109 × 0.99 = 107.91 → 100: 8.26% off, shown as 8 (the price is rounded down, so the buyer gets more off)
+    expect(bestSaleOf([live({ percent: 1 })], item, '109', null)).toMatchObject({ price: '100', percent: 8 });
     // 1,099 × 0.99 = 1,088.01 → 1,080: 1.73% off, shown as 1
     expect(bestSaleOf([live({ percent: 1 })], item, '1099', null)?.percent).toBe(1);
     expect(bestSaleOf([live({ percent: 15 })], item, '1234567', null)?.percent).toBe(15);
@@ -91,6 +97,8 @@ describe('normalizedSale and saleProblem', () => {
     expect(code({})).toBeNull();
     expect(code({ title: '' })).toBe('STOREFRONT_SALE_TITLE_INVALID');
     expect(code({ title: 'یک\nدو' })).toBe('STOREFRONT_SALE_TITLE_INVALID');
+    expect(code({ title: 'یک\u0085دو' })).toBe('STOREFRONT_SALE_TITLE_INVALID');
+    expect(code({ title: 'حراج \u202eیلدا' })).toBe('STOREFRONT_SALE_TITLE_INVALID');
     expect(code({ percent: 0 })).toBe('STOREFRONT_SALE_PERCENT_INVALID');
     expect(code({ percent: 91 })).toBe('STOREFRONT_SALE_PERCENT_INVALID');
     expect(code({ percent: 12.5 })).toBe('STOREFRONT_SALE_PERCENT_INVALID');

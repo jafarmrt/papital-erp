@@ -23,7 +23,7 @@ const id = z.number().int().min(1).max(2_147_483_647);
 const version = z.number().int().min(0).max(2_147_483_647);
 // the lengths and the percent are checked again, with their messages, by the service; these only bound what a request may carry
 const body = z.object({
-  title: text(SALE_TITLE_MAX * 2), percent: z.number().int().min(0).max(1000), scope: z.enum(SALE_SCOPES),
+  title: text(SALE_TITLE_MAX * 2), percent: z.number().min(-1000).max(1000), scope: z.enum(SALE_SCOPES),
   itemIds: z.array(id).max(SALE_ITEMS_MAX * 2), category: text(SALE_NAME_MAX * 2), collection: text(SALE_NAME_MAX * 2),
   groupIds: z.array(id).max(SALE_GROUPS_MAX * 2), startsOn: text(10), endsOn: text(10), isActive: z.boolean(),
 });
