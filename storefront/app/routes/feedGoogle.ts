@@ -34,7 +34,7 @@ const tag = (name: string, value: string) => (value ? `<${name}>${xml(value)}</$
  */
 export function feedItem(item: StorefrontFeedItem, siteUrl: string, brand: SiteBrand = DEFAULT_SHOP.brand): string {
   const photos = item.images.map(image => `${siteUrl}${mediaPath(image.sha256)}`);
-  const description = item.description || `${item.name}، ${brand.tagline}.`;
+  const description = item.description || `${item.name}؛ ${brand.tagline}`;
   const was = wasPriceOf(item);
   return [
     '<item>',

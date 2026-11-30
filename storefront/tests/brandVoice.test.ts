@@ -15,15 +15,19 @@ const BANNED: readonly [RegExp, string][] = [
   [/سفال|سرامیک|گِل|خاک‌پایه/, 'the material is «کاشی», never clay or ceramic'],
   [/زنان تهران|افغانی/, 'the makers are «زنان هنرمند در تهران», «سازندگان ایرانی و افغانستانی»'],
   [/منصفانه/, 'the trade is «تجارت عادلانه»'],
-  [/دوستدار محیط|پایدار/, 'what is true and checkable: «بدون کوره؛ بدون پلاستیک یک‌بارمصرف»'],
+  [/دوست[‌ ]?دار محیط|(?<!نا)پایدار/, 'what is true and checkable: «بدون کوره؛ بدون پلاستیک یک‌بارمصرف»'],
   [/چرمی/, 'the pieces are vegan: no leather cord'],
-  [/ضد ?آب|ضد ?حساسیت/, 'only tested claims'],
+  [/ضد[‌ ]?(?:آب|حساسیت)/, 'only tested claims'],
   [/بهترین|بی[‌ ]?نظیر|اولین و تنها/, 'facts and numbers, never superlatives'],
   [/مسجد|کاخ/, 'a motif is named, never tied to a building or a city'],
   [/۱۳۹۵|۲۰۱۶/, 'the shop was founded in اردیبهشت ۱۳۹۶'],
-  [/(?<!<)!|\p{Extended_Pictographic}/u, 'no exclamation mark and no emoji'],
+  [/(?<!<)!/, 'no exclamation mark'],
 ];
-const LATIN_BANNED = /papital\.store|fair trade/i;
+/** in any string, Persian or not: a banned name, a full-width exclamation mark, an emoji (© and ™ are not emoji here) */
+const ANYWHERE: readonly [RegExp, string][] = [
+  [/papital\.store|fair trade/i, 'a name the brand is never given'],
+  [/！|[\p{Emoji_Presentation}\u{FE0F}]/u, 'no exclamation mark and no emoji'],
+];
 
 /** every string, template part and JSX text of a source file, with its line */
 function words(name: string, source: string): { line: number; text: string }[] {
@@ -40,7 +44,7 @@ function words(name: string, source: string): { line: number; text: string }[] {
 
 /** the problems of one text: a banned word in Persian words, or a banned name in any */
 function problems(text: string): string[] {
-  const out = LATIN_BANNED.test(text) ? ['a name the brand is never given'] : [];
+  const out = ANYWHERE.filter(([word]) => word.test(text)).map(([, why]) => why);
   if (/[؀-ۿ]/.test(text)) for (const [word, why] of BANNED) if (word.test(text)) out.push(why);
   return out;
 }
@@ -49,7 +53,10 @@ const SOURCES = [
   // the site's own words
   path.join(import.meta.dirname, '../app'),
   // the defaults the ERP gives the site: the home page's parts, the page templates, the shop's information, the notices
+  // (the ERP's own messages there are read too: the same voice serves the owner)
   path.join(import.meta.dirname, '../../src/lib/storefront'),
+  // what the ERP's server writes to a buyer: the emails, the sign-in texts and the answers the site shows
+  path.join(import.meta.dirname, '../../src/services/storefront'),
 ];
 
 describe('the brand book voice', () => {
@@ -64,15 +71,17 @@ describe('the brand book voice', () => {
         }
       }
     }
-    expect(files).toBeGreaterThan(60);
+    expect(files).toBeGreaterThan(90);
     expect(found).toEqual([]);
   });
 
   it('catches the words it is meant to, and lets the brand book\'s own words through', () => {
     for (const bad of ['کاشی خاک‌پایه، بدون کوره', 'متعهد به محیط زیست پایدار', 'با نقش کاشی‌کاری مسجدها', 'تجارت منصفانه', 'بند چرمی', 'بهترین هدیه',
-      'گردنبند سرامیکی', 'تخفیف ویژه!', 'هدیه 🎁', 'تأسیس ۱۳۹۵']) expect(problems(bad), bad).not.toEqual([]);
+      'گردنبند سرامیکی', 'تخفیف ویژه!', 'هدیه 🎁', 'تأسیس ۱۳۹۵',
+      'گردنبند ضد‌آب', 'دوست‌دار محیط زیست', '🎁', 'Sale！', 'پایداری رنگ']) expect(problems(bad), bad).not.toEqual([]);
     for (const good of ['بدون کوره؛ بدون پلاستیک یک‌بارمصرف', 'تجارت عادلانه', 'زنان هنرمند در تهران', 'زیورآلات کاشی', 'هر قطعه، تکه‌ای از تاریخ',
-      '<!doctype html><html lang="fa">', 'گل‌های شکوفهٔ انار']) expect(problems(good), good).toEqual([]);
+      '<!doctype html><html lang="fa">', 'گل‌های شکوفهٔ انار',
+      '© ۱۴۰۵ پاپیتال', 'اتصال ناپایدار است؛ دوباره بکوشید.', '!important']) expect(problems(good), good).toEqual([]);
     expect(problems('papital.store')).not.toEqual([]);
   });
 

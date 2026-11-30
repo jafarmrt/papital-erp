@@ -13,9 +13,10 @@ import { DOC_DEPTH_MAX, docIsBlank, pageImage } from '../lib/pages';
 type Node = { type?: unknown; attrs?: unknown; content?: unknown; text?: unknown; marks?: unknown };
 
 /**
- * The colours of a word. On the two deep grounds («لاجوردی», «سرمه‌ای») the cobalt and the tile blue would not be read,
- * so both become one light sky blue there, grey becomes the ground's own light text dimmed, and red (which no deep
- * ground carries legibly) is the ground's own text.
+ * The colours of a word. The two stored blues (`brand`, `accent`) are both the brand book's mid blue, the one «آبی برند»
+ * of the ERP. On a deep ground (navy, saved as `dark` or as the old `brand`) a blue would not be read, so it becomes the
+ * light blue of text on navy there, grey becomes the ground's own light text dimmed, and red (which no deep ground
+ * carries legibly) is the ground's own text.
  */
 const COLOR_CLASSES: Readonly<Record<TextColor, string>> = {
   brand: 'text-brand in-data-[tone=deep]:text-accent-light', accent: 'text-accent-ink in-data-[tone=deep]:text-accent-light',

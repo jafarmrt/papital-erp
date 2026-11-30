@@ -502,6 +502,8 @@ describe('«قیمت پیش از تخفیف» (phase 10h)', () => {
     const plain = feedItem({ ...base, compareAtPrice: null, discountPercent: null }, 'https://shop.example');
     expect(plain).toContain('<g:price>8900000 IRR</g:price>');
     expect(plain).not.toContain('g:sale_price');
+    // a product with no description of its own is named with the brand's motto, which never takes a full stop
+    expect(plain).toContain('<description>نمونه؛ هر قطعه، تکه‌ای از تاریخ</description>');
   });
 
   it('draws nothing it would not trust', async () => {

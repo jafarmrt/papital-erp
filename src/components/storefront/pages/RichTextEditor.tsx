@@ -111,7 +111,8 @@ const CONTENT = [
   '[&_ul]:list-disc [&_ul]:ps-6 [&_ol]:list-decimal [&_ol]:ps-6 [&_blockquote]:border-s-4 [&_blockquote]:border-slate-300 [&_blockquote]:ps-3 [&_blockquote]:text-slate-600',
   '[&_hr]:my-3 [&_hr]:border-slate-300 [&_a]:text-sky-700 [&_a]:underline',
   '[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-slate-300 [&_td]:p-1.5 [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-50 [&_th]:p-1.5',
-  '[&_[data-text-color=brand]]:text-sky-800 [&_[data-text-color=accent]]:text-sky-600 [&_[data-text-color=muted]]:text-slate-500 [&_[data-text-color=danger]]:text-rose-600',
+  // the words in the editor take the same colours as the swatches: both blues are the one brand blue the site draws
+  '[&_[data-text-color=brand]]:text-[#3c5582] [&_[data-text-color=accent]]:text-[#3c5582] [&_[data-text-color=muted]]:text-[#4a5a78] [&_[data-text-color=danger]]:text-rose-600',
 ].join(' ');
 
 function Toolbar({ editor, label, canPickImage }: { editor: Editor; label: string; canPickImage: boolean }) {
