@@ -182,7 +182,7 @@ sudo /opt/papital-erp/scripts/backup-media-offsite.sh
 | `MONITOR_DISK_PERCENT` | ۸۵ | آستانه پر شدن دیسک |
 | `MONITOR_BACKUP_MAX_AGE_HOURS` | ۲۶ | بیشترین سن پشتیبان و رونوشت |
 | `MONITOR_REPEAT_HOURS` | ۶ | فاصله یادآوری مشکلی که برطرف نشده |
-| `MONITOR_SITE_URL` | خالی | نشانی بررسی سایت فروشگاه؛ خالی یعنی `http://127.0.0.1:3100/healthz` وقتی سایت نصب است، `off` یعنی خاموش |
+| `MONITOR_SITE_URL` | خالی | نشانی بررسی سایت فروشگاه؛ خالی یعنی `http://127.0.0.1:3100/healthz` وقتی سایت نصب است، `off` یعنی خاموش. اگر درگاه یا میزبان سایت (`STOREFRONT_PORT` یا `STOREFRONT_HOST`) چیز دیگری است، نشانی را بنویسید. با `https://<دامنهٔ سایت>/healthz` خود nginx و گواهی امنیتی هم سنجیده می‌شوند (حتماً با https، چون تغییر مسیر دنبال نمی‌شود) |
 | `MONITOR_SITE_UNIT` | `/etc/systemd/system/papital-storefront.service` | فایل سرویس سایت که بودنش یعنی سایت روی این سرور نصب است |
 
 ساعت پشتیبان شبانه در `.env` نیست: `sudo BACKUP_HOUR=2 BACKUP_MINUTE=30 bash scripts/install-ops-cron.sh root` آن را می‌نویسد. ساعت رونوشت کتابخانه هم همین‌طور: `MEDIA_OFFSITE_HOUR` و `MEDIA_OFFSITE_MINUTE` (پیش‌فرض ۱:۰۰).

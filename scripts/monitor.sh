@@ -167,16 +167,22 @@ APP_CODE="${APP_CODE:-000}"
 if [ "$APP_CODE" = "200" ]; then record app ok app_ok; else record app fail app_down "HTTP $APP_CODE"; fi
 
 # --- shop site (v12 phase 10, launch pack part 7) ---
-# the site's settings file is root's only, so its port is not read here: a site on another port than 3100 names its
-# address in MONITOR_SITE_URL
+# the site's settings file is root's only, so its port is not read here: a site on another port than 3100 (or another
+# STOREFRONT_HOST) names its address in MONITOR_SITE_URL. The body is read from curl's output, not a temp file, and only
+# http(s) is asked; redirects are not followed, so a public address is given with https.
 if [ -z "$SITE_URL" ] && [ -f "$SITE_UNIT" ]; then SITE_URL="http://127.0.0.1:3100/healthz"; fi
-if [ -n "$SITE_URL" ] && [ "$SITE_URL" != "off" ]; then
-  SITE_BODY_FILE="$(mktemp)"
-  SITE_CODE="$(curl -s -o "$SITE_BODY_FILE" -m 10 -w '%{http_code}' "$SITE_URL" 2>/dev/null)"
-  SITE_CODE="${SITE_CODE:-000}"
-  SITE_BODY="$(head -c 16 "$SITE_BODY_FILE" 2>/dev/null)"
-  rm -f "$SITE_BODY_FILE"
+if [ -n "$SITE_URL" ] && [ "${SITE_URL,,}" != "off" ]; then
+  SITE_OUT="$(curl -s -m 10 --proto =http,https --max-filesize 4096 -w '\n%{http_code}' "$SITE_URL" 2>/dev/null)"
+  SITE_CODE="${SITE_OUT##*$'\n'}"
+  SITE_BODY="${SITE_OUT%$'\n'*}"
+  SITE_BODY="${SITE_BODY%$'\n'}"
+  whole_number "$SITE_CODE" || SITE_CODE="000"
   if [ "$SITE_CODE" = "200" ] && [ "$SITE_BODY" = "ok" ]; then record site ok site_ok; else record site fail site_down "HTTP $SITE_CODE"; fi
+elif [ -f "$STATE_DIR/check_site" ]; then
+  # the check was turned off (or the site removed) while it stood: its old record would otherwise come back weeks later
+  # as a «still» reminder or a stale «resolved»
+  rm -f "$STATE_DIR/check_site"
+  log "site check is off; its open record was cleared"
 fi
 
 # --- disk ---
