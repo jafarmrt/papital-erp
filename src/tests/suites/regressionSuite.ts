@@ -11262,6 +11262,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12 phase 10c: the site reads only the published copy of a page, with the reviewed fields, and only its images
   const { runStorefrontSitePagesV12Tests } = await import('../regression/storefrontSitePagesV12Tests.js');
   results.push(...await runStorefrontSitePagesV12Tests(shouldRun));
+  // site design piece 12: «کاشی‌های عکس‌دار» and «گام‌ها»
+  const { runStorefrontPageCardsV12Tests } = await import('../regression/storefrontPageCardsV12Tests.js');
+  results.push(...await runStorefrontPageCardsV12Tests(shouldRun));
 
   // v12 phase 10c (migration 0030): a menu link to a page by its row
   const { runStorefrontMenuPageLinkV12Tests } = await import('../regression/storefrontMenuPageLinkV12Tests.js');

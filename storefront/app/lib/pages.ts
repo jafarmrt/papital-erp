@@ -8,6 +8,7 @@ import {
 } from '@erp/storefront/storefrontPageParts';
 import { siteForm } from './forms';
 import { saleEndOf, wasPriceOf } from './compareAt';
+import { siteCardSection } from './pageCards';
 
 /**
  * v12 phase 10c (start plan V12_SITE_NEXT_START_PLAN.md §7.2): the pages of the ERP's «صفحه‌های سایت» as the site may
@@ -193,6 +194,9 @@ export function sitePageSection(value: unknown): SitePageSection | null {
       });
       return items.length ? { kind: 'faq', background, title, items } : null;
     }
+    case 'tiles': case 'steps':
+      // site design piece 12
+      return siteCardSection(value, background, title);
     default:
       return null;
   }

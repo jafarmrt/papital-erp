@@ -4,7 +4,7 @@ import { storefrontPages, type PublishedPage } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import {
-  COLLECTION_INTRO_PRODUCTS, HOME_PAGE_SLUG, HOME_PAGE_TITLE, LATEST_NEWS_COUNT, checkedPage, homeSectionLinks, isHomeSectionKind, pageAssetIds, pageLink, type HomeSection,
+  COLLECTION_INTRO_PRODUCTS, HOME_PAGE_SLUG, HOME_PAGE_TITLE, LATEST_NEWS_COUNT, checkedPage, isHomeSectionKind, pageAssetIds, pageLink, type HomeSection,
   type PageSection,
 } from '../../lib/storefront/storefrontPageRules.js';
 import type { StorefrontHomeOwnSection, StorefrontHomeSection, StorefrontPublicHome, StorefrontSlide } from '../../lib/storefront/storefrontHomePublicContracts.js';
@@ -14,8 +14,7 @@ import type { SiteLink } from '../../lib/storefront/storefrontSiteLinks.js';
 import { campaignCards } from './storefrontCatalog.service.js';
 import { publicCollectionTexts } from './storefrontCollections.service.js';
 import { publicNewsList } from './storefrontNewsPublic.js';
-import { imageOf, imagesOf, isoOf, publicSection, type Images } from './storefrontPagePublic.js';
-import { siteLinkResolver } from './storefrontSiteLinkTargets.js';
+import { imageOf, imagesOf, isoOf, publicSection, sectionHrefs, type Images } from './storefrontPagePublic.js';
 
 /**
  * v12 phase 10e (start plan §7.2; `AGENTS.md` §1.9): «صفحهٔ اصلی» as the site reads it. Only the published copy of the
@@ -118,21 +117,17 @@ export async function homeForSite(copy: PublishedPage, updatedAt: string): Promi
   // a part switched off is not on the site at all: its images and links are not even read
   const sections = keptSections(copy.sections).filter(section => section.hidden !== true);
   const images = await imagesOf(pageAssetIds({ shareImageAssetId: copy.shareImageAssetId, sections }));
-  const links = homeSectionLinks(sections).map(entry => entry.link);
-  const resolve = links.length ? await siteLinkResolver(links) : () => null;
+  // the slides', the banner's and (site design piece 12) the tiles' links, read once
+  const hrefOf = await sectionHrefs(sections);
   const now: HomeNow = {
-    today: await businessTodayIsoDate(), images,
-    hrefOf: (link) => {
-      const href = link ? resolve(link) ?? '' : '';
-      return { href, external: href !== '' && link?.kind === 'url' };
-    },
+    today: await businessTodayIsoDate(), images, hrefOf,
     collections: once(publicCollectionTexts),
     news: once(async () => (await publicNewsList(1)).data),
   };
   const out: StorefrontHomeSection[] = [];
   // one after another: the parts that read the catalog share its few seconds of memory
   for (const section of sections) {
-    const built = isHomeSectionKind(section.kind) ? await homeSection(section as HomeSection, now) : await publicSection(section, images);
+    const built = isHomeSectionKind(section.kind) ? await homeSection(section as HomeSection, now) : await publicSection(section, images, hrefOf);
     if (built) out.push(built);
   }
   return { seoTitle: copy.seoTitle, seoDescription: copy.seoDescription, shareImage: imageOf(images, copy.shareImageAssetId, copy.title), updatedAt, sections: out };
