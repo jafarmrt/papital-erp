@@ -23,6 +23,7 @@ const signInHere = '/account/sign-in?next=%2Faccount%2Freviews';
 function outcomeOf(status: number, code: string, field: string | undefined): string {
   if (status === 0 || status === 429 || status >= 500) return 'later';
   if (code === 'STOREFRONT_REVIEW_NOT_ELIGIBLE') return 'not-eligible';
+  if (code === 'STOREFRONT_REVIEW_TOO_MANY') return 'tomorrow';
   if (field === 'text') return 'long';
   if (field === 'stars' || status === 400) return 'stars';
   return 'gone';
@@ -72,7 +73,8 @@ export async function action({ request }: Route.ActionArgs) {
   }
   if (answer.status === 401) return redirect(`/account/sign-in?next=${encodeURIComponent(safeNext(next))}`, { headers: { 'Set-Cookie': clearSessionCookie() } });
   if (!answer.data) return redirect(back(next, outcomeOf(answer.status, answer.code, answer.field)));
-  return redirect(back(next, intent === 'write' ? 'saved' : 'removed'));
+  if (intent === 'remove') return redirect(back(next, 'removed'));
+  return redirect(back(next, (answer.data as { changed?: unknown }).changed === false ? 'unchanged' : 'saved'));
 }
 
 export const headers = () => ({ 'Cache-Control': 'no-store' });

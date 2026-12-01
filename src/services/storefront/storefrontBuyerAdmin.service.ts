@@ -173,8 +173,8 @@ export async function approveBuyer(req: Request, id: number, input: ApproveBuyer
       details: {
         before: { applicationStatus: account.applicationStatus, status: account.status, ...(proven ? {} : { emailSet: Boolean(account.emailKey) }) },
         after: { groupId: group.id, customerId: customer.id, ...(proven ? {} : { emailSet: false }) }, passwordLink: true,
-        ...(alertsCancelled ? { alertsCancelled } : {}),
-        ...(reviewsHidden ? { reviewsHidden } : {}),
+        // what the takeover took from the maker, always named for an unproven phone (0 when there was nothing)
+        ...(proven ? {} : { alertsCancelled, reviewsHidden }),
       },
     });
     return issued;

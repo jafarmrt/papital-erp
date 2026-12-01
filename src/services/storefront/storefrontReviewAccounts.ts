@@ -16,7 +16,8 @@ export async function lockAccountReviews(tx: DbExecutor, accountId: number): Pro
 /**
  * The owner of a phone nobody had proved takes an account over (an SMS sign-in, a reset by phone, or a colleague's
  * approval of a wholesale request whose phone was never proved): the reviews its maker wrote are left out of the buyer's
- * own list from now on, so the phone's owner can neither change nor remove words another wrote, and may write their own.
+ * own list from now on, so the phone's owner can neither change nor remove words another wrote, and the item
+ * reviewed takes no second review of this account (`deliveredOrderOf`).
  * The site and the ERP still show them as they were (a review stands on an order that was delivered, under the name its
  * writer had). The caller holds the account's row `FOR UPDATE`. Returns how many were hidden.
  */

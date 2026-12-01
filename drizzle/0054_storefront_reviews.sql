@@ -9,7 +9,7 @@
 -- `stars` or `body`. `product_name` and `product_slug` are what the site showed when the review was written: one whose
 -- product left the site is listed to the buyer by them. `written_at`: when the buyer wrote or last edited it.
 -- `buyer_hidden` 1: written by an account's earlier holder (the account was taken over by the owner of its phone), so the
--- buyer's own list leaves it out and the new holder may write their own; the site and the ERP still show it as it was.
+-- buyer's own list leaves it out and the item takes no second review of the account; the site and the ERP still show it as it was.
 -- `is_deleted` 1: removed by the buyer (soft); a removed review never comes back, and writing again is a new review.
 -- The partial unique index keeps one live review per account and item.
 -- The notification category site_review (a buyer wrote or edited a review, for the holders of site_reviews.view): the

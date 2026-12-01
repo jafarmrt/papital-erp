@@ -14,11 +14,13 @@ export const REVIEW_STATE_TITLES: Readonly<Record<ReviewStatus, string>> = {
 export const REVIEW_NOTES: Readonly<Record<string, string>> = {
   saved: 'نظر شما ثبت شد و پس از تأیید فروشگاه روی سایت می‌آید.',
   removed: 'نظر شما پاک شد.',
+  unchanged: 'نظرتان تغییری نکرد و همان‌طور که بود ماند.',
   stars: 'از یک تا پنج ستاره بدهید.',
   long: `متن نظر حداکثر ${REVIEW_TEXT_MAX.toLocaleString('fa-IR')} نویسه است.`,
   'not-eligible': 'فقط پس از رسیدن سفارشی که این کالا را داشته می‌توانید برای آن نظر بنویسید.',
   gone: 'این نظر یا این محصول دیگر پیدا نشد.',
   off: 'نوشتن نظر اکنون روی سایت نیست.',
+  tomorrow: 'امروز چند بار نظرتان را دربارهٔ این کالا پاک کرده‌اید؛ فردا دوباره بنویسید.',
   later: 'نظر شما هنوز ثبت نشد؛ چند لحظهٔ دیگر دوباره امتحان کنید.',
 };
 export const reviewNote = (said: string | null): string => (said && Object.hasOwn(REVIEW_NOTES, said) ? REVIEW_NOTES[said] : '');

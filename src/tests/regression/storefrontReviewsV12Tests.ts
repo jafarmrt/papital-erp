@@ -13,6 +13,7 @@ import { phoneMatchKey } from '../../lib/search/phoneMatchKey.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { forgetOnSale } from '../../services/storefront/storefrontOnSaleCache.js';
 import { hideEarlierHolderReviews } from '../../services/storefront/storefrontReviewAccounts.js';
+import { REVIEW_REMOVALS_PER_DAY } from '../../services/storefront/storefrontReview.service.js';
 
 /**
  * v12 phase 12e (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §9.6): «نظر خریداران» on real Express routes and PostgreSQL:
@@ -273,28 +274,48 @@ export async function runStorefrontReviewsV12Tests(shouldRun: (id: string, ...ex
     if (erpAfter.body.total !== 0) wrong.push('the ERP listed a removed review');
     const anew = await site(A.token).put(`${R}/${slugRing}`, { stars: 5 });
     if (anew.status !== 200 || Number(anew.body.data?.mine?.id) === reviewA || (await reviewsOf(A.id)).length !== 2) wrong.push(`writing after removing: ${anew.status}`);
+    // a delete and write loop (security review of #569): no bell within a day of a removal, and no new review after three
+    const ringsFor = async (reviewId: unknown) => (await orm.select().from(notifications).where(eq(notifications.link, `/site-reviews?review=${Number(reviewId)}`))).length;
+    if (await ringsFor(anew.body.data?.mine?.id) !== 0) wrong.push('a review written again within a day of its removal rang a bell');
+    let looped = Number(anew.body.data?.mine?.id);
+    for (let round = 2; round <= REVIEW_REMOVALS_PER_DAY; round++) {
+      await site(A.token).del(`${R}/${looped}`);
+      const again = await site(A.token).put(`${R}/${slugRing}`, { stars: 4 });
+      if (round < REVIEW_REMOVALS_PER_DAY) {
+        looped = Number(again.body.data?.mine?.id);
+        if (again.status !== 200 || await ringsFor(looped) !== 0) wrong.push(`removal ${round}: ${again.status}`);
+      } else if (again.status !== 409 || again.body.code !== 'STOREFRONT_REVIEW_TOO_MANY') {
+        wrong.push(`a review after ${round} removals in a day: ${again.status} ${JSON.stringify(again.body)}`);
+      }
+    }
+    // a day later it is taken again, with its bell
+    await orm.update(storefrontReviews).set({ updatedAt: sql`now() - interval '25 hours'` }).where(and(eq(storefrontReviews.accountId, A.id), eq(storefrontReviews.isDeleted, 1)));
+    const nextDay = await site(A.token).put(`${R}/${slugRing}`, { stars: 5 });
+    if (nextDay.status !== 200 || await ringsFor(nextDay.body.data?.mine?.id) === 0) wrong.push(`a review a day after the removals: ${nextDay.status}`);
     const listToReview = await site(B.token).get(R);
     if (listToReview.body.data?.toReview?.length !== 0) wrong.push(`B's products to review: ${JSON.stringify(listToReview.body.data?.toReview)}`);
 
-    // 9) a takeover: the earlier holder's reviews leave the list (and stay on the site); the new holder may write
+    // 9) a takeover: the earlier holder's reviews leave the list (and stay on the site); the item they reviewed takes no
+    // second review of the same account (review of #569: one delivered order of an account is one voice on the site)
     await hideEarlierHolderReviews(orm, B.id, systemNowUtcIso());
     const takenList = await site(B.token).get(R);
     const takenState = await site(B.token).get(`${R}/product/${slugRing}`);
-    if (takenList.body.data?.data?.length !== 0 || takenState.body.data?.mine !== null || takenList.body.data?.toReview?.[0]?.slug !== slugRing) wrong.push(`the list after a takeover: ${JSON.stringify(takenList.body.data)}`);
+    if (takenList.body.data?.data?.length !== 0 || takenState.body.data?.mine !== null || takenList.body.data?.toReview?.length !== 0 || takenState.body.data?.eligible !== false) wrong.push(`the list after a takeover: ${JSON.stringify(takenList.body.data)}`);
     if ((await site(B.token).del(`${R}/${reviewB}`)).status !== 404) wrong.push('the new holder removed the earlier holder\'s review');
     if ((await site().get(P(slugRing))).body.data?.count !== 1) wrong.push('a hidden review left the site');
-    if ((await site(B.token).put(`${R}/${slugRing}`, { stars: 1 })).status !== 200) wrong.push('the new holder could not write their own');
+    const second = await site(B.token).put(`${R}/${slugRing}`, { stars: 1 });
+    if (second.status !== 403 || second.body.code !== 'STOREFRONT_REVIEW_NOT_ELIGIBLE') wrong.push(`the new holder wrote a second review of the same item: ${second.status}`);
 
     // 10) the switch off: the reviews leave the site and the cards, and stay in the ERP
     await erp.put('/api/storefront/reviews/site', { enabled: false });
     if ((await site().get(P(slugRing))).status !== 404) wrong.push('the list while off');
     if ((await site().get(`/api/storefront/v1/products/${slugRing}`)).body.data?.rating !== undefined) wrong.push('a rating while off');
-    if (((await erp.get('/api/storefront/reviews')).body.total ?? 0) < 3) wrong.push('the ERP lost reviews when the switch went off');
+    if (((await erp.get('/api/storefront/reviews')).body.total ?? 0) < 2) wrong.push('the ERP lost reviews when the switch went off');
 
     if (wrong.length > 0) throw new Error(wrong.join(' | '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'every review route was 404 and no card had stars while the switch was off; it turned on with one audit row; a guest was 401; only an account whose order of the item was delivered wrote, within 1 to 5 stars and 1000 characters; the bell and audit named nothing of the review; the ERP listed it with the account and order for its viewers, and only its handlers accepted, rejected and replied under the version; the site showed only accepted reviews with a first name, stars, text, day and reply, and the cards their average; an edit went back to waiting; a buyer removed only their own; an earlier holder\'s reviews left a taken-over account\'s list; the switch off took them off the site and kept them in the ERP',
+      details: 'every review route was 404 and no card had stars while the switch was off; it turned on with one audit row; a guest was 401; only an account whose order of the item was delivered wrote, within 1 to 5 stars and 1000 characters; the bell and audit named nothing of the review; the ERP listed it with the account and order for its viewers, and only its handlers accepted, rejected and replied under the version; the site showed only accepted reviews with a first name, stars, text, day and reply, and the cards their average; an edit went back to waiting; a buyer removed only their own, a review written again within a day of a removal rang no bell and none was taken after three removals in a day; an earlier holder\'s reviews left a taken-over account\'s list and its item took no second review; the switch off took them off the site and kept them in the ERP',
     }));
   } catch (err) {
     results.push(makeTestCase({

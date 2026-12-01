@@ -65,14 +65,17 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const asked = Number(url.searchParams.get('reviews') ?? '1');
   const forms = settings.reviews === true && settings.ordering === true;
+  const note = reviewNote(url.searchParams.get('review'));
+  // back from the buyer's own change (removing an accepted review takes it off the list): the list as it is now
+  const fresh = note !== '' && forms && sessionOf(request) !== '';
   const [list, mine] = settings.reviews === true
     ? await Promise.all([
       // a section of the page: a shop that cannot answer it just then leaves it out, never the product
-      productReviews(item.slug, Number.isInteger(asked) && asked >= 1 && asked <= 9999 ? asked : 1).catch(() => null),
+      productReviews(item.slug, Number.isInteger(asked) && asked >= 1 && asked <= 9999 ? asked : 1, { fresh }).catch(() => null),
       forms ? reviewStateFor(request, item.slug) : null,
     ])
     : [null, null];
-  const reviews: ReviewPart = { list, mine, forms, signedIn: sessionOf(request) !== '', note: reviewNote(url.searchParams.get('review')) };
+  const reviews: ReviewPart = { list, mine, forms, signedIn: sessionOf(request) !== '', note };
   const page = {
     item,
     // v12 phase 11d: the price the buyer sees, their group's (with its own sale) or, for a guest or a retail buyer, the

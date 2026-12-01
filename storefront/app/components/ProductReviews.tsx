@@ -112,7 +112,7 @@ export function ProductReviews({ slug, part }: { slug: string; part: ReviewPart 
                 <span className="text-4xl font-extrabold">{faRating(list.average)}</span>
                 <span className="pb-1 text-muted-foreground">از ۵</span>
               </p>
-              <Stars value={list.average} size="size-5" />
+              <Stars value={list.average} size="size-5" label={`میانگین ${faRating(list.average)} ستاره از ۵`} />
               <p className="text-sm text-muted-foreground">{`از ${faNumber(list.count)} نظر خریدار`}</p>
               <ul className="space-y-1.5" aria-label="پخش ستاره‌ها">
                 {[5, 4, 3, 2, 1].map(n => (

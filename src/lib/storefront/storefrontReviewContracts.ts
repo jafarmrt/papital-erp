@@ -90,6 +90,8 @@ export interface StorefrontReviewState {
   /** the name the site would show under a review written now */
   shownAs: string;
   mine: StorefrontMyReview | null;
+  /** only in the answer of a write: false when the review was saved exactly as it was (nothing changed, nothing waits again) */
+  changed?: boolean;
 }
 
 /** `GET /account/reviews`: the buyer's reviews, and the products of their delivered orders on the site they have not reviewed */

@@ -156,10 +156,12 @@ export async function product(slug: string): Promise<StorefrontProductDetail | n
  * v12 phase 12e: a page of the accepted reviews of a product and its summary, kept as briefly as a catalog page; null
  * when there are none to show (the switch «نظر خریداران روی سایت باشد» off, or the product gone: the ERP's 404)
  */
-export async function productReviews(slug: string, page: number): Promise<StorefrontProductReviews | null> {
+/** `fresh`: asked again (and kept anew) instead of the answer kept a little while, as a buyer's own change has just been made */
+export async function productReviews(slug: string, page: number, { fresh = false } = {}): Promise<StorefrontProductReviews | null> {
   if (!slug || slug.length > STOREFRONT_SLUG_MAX || !Number.isInteger(page) || page < 1 || page > 9999) return null;
+  const path = `/products/${encodeURIComponent(slug)}/reviews${page > 1 ? `?page=${page}` : ''}`;
   try {
-    return (await get<{ data: StorefrontProductReviews }>(`/products/${encodeURIComponent(slug)}/reviews${page > 1 ? `?page=${page}` : ''}`, CATALOG_TTL_MS)).data;
+    return (await (fresh ? fetchJson<{ data: StorefrontProductReviews }>(path, CATALOG_TTL_MS) : get<{ data: StorefrontProductReviews }>(path, CATALOG_TTL_MS))).data;
   } catch (error) {
     if (error instanceof StorefrontApiError && error.status === 404) return null;
     throw error;

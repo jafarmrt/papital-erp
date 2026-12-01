@@ -66,6 +66,7 @@ let alertSeq = 0;
 // v12 phase 12e: «نظر خریداران روی سایت باشد», off unless MOCK_REVIEWS=1 (or `/__mock/reviews?on=1`). The reviews in
 // memory: `/__mock/reviews?seed=<slug>&stars=4&name=…&text=…` adds an accepted one, `?eligible=<slug>` lets every account
 // review that product (as a delivered order of it would), `?accept=<id>` accepts one, `?fail=503` answers the next write so
+// (`?fail=409` as the shop's «فردا دوباره بنویسید»), `?reset` forgets them all
 settings.reviews = process.env.MOCK_REVIEWS === '1';
 const reviews = [];
 const reviewable = new Set();
@@ -762,6 +763,7 @@ createServer(async (req, res) => {
     if (write && req.method === 'PUT') {
       const body = await readBody(req);
       lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body };
+      if (reviewFail === 409) { reviewFail = 0; return send(res, 409, { error: 'امروز چند بار نظرتان را دربارهٔ این کالا پاک کرده‌اید؛ فردا دوباره بنویسید.', code: 'STOREFRONT_REVIEW_TOO_MANY' }); }
       if (reviewFail) { const status = reviewFail; reviewFail = 0; return send(res, status, { error: 'در دسترس نیست' }); }
       const product = products.find(p => p.slug === write[1]);
       if (!product) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_PRODUCT_NOT_FOUND' });
@@ -770,12 +772,13 @@ createServer(async (req, res) => {
       const text = String(body.text ?? '').replace(/\r\n?/g, '\n').trim();
       if ([...text].length > 1000) return send(res, 422, { error: 'متن نظر حداکثر ۱٬۰۰۰ نویسه است.', code: 'STOREFRONT_REVIEW_FIELD_INVALID', details: { field: 'text' } });
       let mine = live().find(r => r.slug === product.slug);
+      const changed = !mine || mine.stars !== body.stars || mine.text !== text;
       if (!mine) {
         mine = { id: ++reviewSeq, owner, slug: product.slug, name: product.name, stars: 0, text: '', status: 'pending', reply: '', displayName: shownAs, day: '2026-12-01', removed: false };
         reviews.push(mine);
       }
       if (mine.stars !== body.stars || mine.text !== text) Object.assign(mine, { stars: body.stars, text, status: 'pending', reply: '' });
-      return send(res, 200, { data: { eligible: true, shownAs, mine: mineView(mine) } });
+      return send(res, 200, { data: { eligible: true, shownAs, mine: mineView(mine), changed } });
     }
     const remove = /^\/account\/reviews\/(\d+)$/.exec(route);
     if (remove && req.method === 'DELETE') {

@@ -350,6 +350,11 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
     const plantAlert = async (phone: string) => {
       await orm.insert(storefrontStockAlerts).values({ accountId: await accountOf(phone), itemId: two.id, productName: 'کالای ساکن', productSlug: `squat-${phone}` });
     };
+    // v12 phase 12e review: the takeover's audit row says the maker's reviews were hidden from the owner's list (the
+    // reviews regression shows what hiding does)
+    const hidReviews = async (phone: string) => (await orm.select({ details: activityLogs.details }).from(activityLogs)
+      .where(and(eq(activityLogs.entity, 'حساب خریدار سایت'), eq(activityLogs.entityId, String(await accountOf(phone))))))
+      .some(row => typeof (row.details as { after?: { reviewsHidden?: unknown } } | null)?.after?.reviewsHidden === 'number');
     const alertTakenOver = async (phone: string) => {
       const [row] = await orm.select({ status: storefrontStockAlerts.status, hidden: storefrontStockAlerts.buyerHidden }).from(storefrontStockAlerts)
         .where(eq(storefrontStockAlerts.accountId, await accountOf(phone)));
@@ -364,6 +369,7 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
     const squatterIn = await site().post('/api/storefront/v1/auth/email-login', { email: mailE, emailProof: await emailProofFor(mailE) });
     if (squatterIn.status !== 404) wrong.push(`the squatter's email after the SMS takeover: ${squatterIn.status}`);
     if (!(await alertTakenOver(phoneD))) wrong.push('the squatter\'s waiting alert after the SMS takeover');
+    if (!(await hidReviews(phoneD))) wrong.push('the SMS takeover did not hide the squatter\'s reviews');
 
     // 7d) review: the same through a forgotten password by SMS
     await squat(phoneF, mailF);
@@ -372,6 +378,7 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
     const ownerReset = await site().post('/api/storefront/v1/auth/reset-password', { phone: phoneF, phoneProof: await proofFor(phoneF), password: `${PASSWORD}-own` });
     if (ownerReset.status !== 200) wrong.push(`the owner's SMS reset: ${ownerReset.status} ${JSON.stringify(ownerReset.body)}`);
     if (!(await alertTakenOver(phoneF))) wrong.push('the squatter\'s waiting alert after the SMS reset');
+    if (!(await hidReviews(phoneF))) wrong.push('the SMS reset did not hide the squatter\'s reviews');
     const squatterReset = await site().post('/api/storefront/v1/auth/reset-password', { email: mailF, emailProof: await emailProofFor(mailF), password: `${PASSWORD}-steal` });
     if (squatterReset.status !== 404) wrong.push(`the squatter's email reset after the SMS reset: ${squatterReset.status}`);
 

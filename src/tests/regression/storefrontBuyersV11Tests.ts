@@ -3,7 +3,7 @@ import { and, eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import {
-  accounts, appSettings, bankAccounts, customers, itemPrices, items, notifications, storefrontBuyerAccounts, storefrontBuyerGroups,
+  accounts, activityLogs, appSettings, bankAccounts, customers, itemPrices, items, notifications, storefrontBuyerAccounts, storefrontBuyerGroups,
   storefrontBuyerSessions, storefrontPasswordTokens, storefrontProducts, storefrontSales, storefrontStockAlerts,
 } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
@@ -205,6 +205,10 @@ export async function runStorefrontBuyersV11Tests(shouldRun: (id: string, ...ext
     const [makersAlert] = await orm.select({ status: storefrontStockAlerts.status, hidden: storefrontStockAlerts.buyerHidden }).from(storefrontStockAlerts)
       .where(eq(storefrontStockAlerts.accountId, pending.id));
     if (makersAlert?.status !== 'cancelled' || makersAlert.hidden !== 1) wrong.push(`the maker's waiting alert after the approval: ${JSON.stringify(makersAlert)}`);
+    // v12 phase 12e review: and the maker's reviews leave the owner's list (the approval's audit row says how many)
+    const approvalTrail = await orm.select({ details: activityLogs.details }).from(activityLogs)
+      .where(and(eq(activityLogs.entity, 'حساب خریدار سایت'), eq(activityLogs.entityId, String(pending.id)), like(activityLogs.description, 'درخواست خرید عمدهٔ%')));
+    if (!approvalTrail.some(row => typeof (row.details as { reviewsHidden?: unknown } | null)?.reviewsHidden === 'number')) wrong.push('the approval did not hide the maker\'s reviews');
     if (approved.status !== 200 || !link.startsWith('pw_') || approved.body.data.account.applicationStatus !== 'approved' || !approved.body.data.account.customerId) {
       throw new Error(`approve: ${approved.status} ${JSON.stringify(approved.body)}`);
     }

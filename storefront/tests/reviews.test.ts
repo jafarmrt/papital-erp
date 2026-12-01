@@ -141,11 +141,16 @@ describe('«نظر خریداران» on the site', () => {
     expect(after).toContain('نظر شما ثبت شد');
     expect(after).toContain('در انتظار تأیید فروشگاه');
     expect(after).toContain('ذخیرهٔ ویرایش');
+    // saved again as it was: nothing waits again, and the page says so
+    expect((await post('/account/reviews', { intent: 'write', slug: OTHER, stars: '4', text: 'زیبا', next: `/p/${OTHER}` }, buyer)).location).toBe(`/p/${OTHER}?review=unchanged#review`);
+    expect(mainOf((await productPage(OTHER, buyer, 'review=unchanged')).html)).toContain('نظرتان تغییری نکرد');
 
     // no stars, a text too long, a cross-site post, a shop that cannot answer
     expect((await post('/account/reviews', { intent: 'write', slug: OTHER, stars: '0', next: `/p/${OTHER}` }, buyer)).location).toBe(`/p/${OTHER}?review=stars#review`);
     expect((await post('/account/reviews', { intent: 'write', slug: OTHER, stars: '4', text: 'ی'.repeat(1001), next: `/p/${OTHER}` }, buyer)).location).toBe(`/p/${OTHER}?review=long#review`);
     expect([400, 403]).toContain((await post('/account/reviews', { intent: 'write', slug: OTHER, stars: '4', next: `/p/${OTHER}` }, buyer, 'https://evil.example')).status);
+    await mockSet('fail=409');
+    expect((await post('/account/reviews', { intent: 'write', slug: OTHER, stars: '5', next: `/p/${OTHER}` }, buyer)).location).toBe(`/p/${OTHER}?review=tomorrow#review`);
     await mockSet('fail=503');
     expect((await post('/account/reviews', { intent: 'write', slug: OTHER, stars: '5', next: `/p/${OTHER}` }, buyer)).location).toBe(`/p/${OTHER}?review=later#review`);
     // another product the buyer did not receive
@@ -163,6 +168,20 @@ describe('«نظر خریداران» on the site', () => {
     expect((await mockReviews()).find(r => r.id === Number(id))?.removed).toBe(true);
     expect(mainOf((await page('/account/reviews?review=removed', buyer)).html)).toContain('نظر شما پاک شد.');
     expect(mainOf((await page('/account/reviews', buyer)).html)).toContain('data-to-review');
+  });
+
+  it('reads the list afresh when the buyer comes back from their own change', async () => {
+    const buyer = await signedIn();
+    await mockSet(`eligible=${OTHER}`);
+    await post('/account/reviews', { intent: 'write', slug: OTHER, stars: '5', text: 'تازه‌خوان', next: `/p/${OTHER}` }, buyer);
+    const id = String((await mockReviews()).find(r => r.text === 'تازه‌خوان' && !r.removed)?.id);
+    await mockSet(`accept=${id}`);
+    expect(mainOf((await productPage(OTHER)).html)).toContain('تازه‌خوان');
+    expect((await post('/account/reviews', { intent: 'remove', id, next: `/p/${OTHER}` }, buyer)).location).toBe(`/p/${OTHER}?review=removed#review`);
+    // within the time the list is kept, the buyer's own page is not the kept one
+    const back = mainOf((await page(`/p/${OTHER}?review=removed`, buyer)).html);
+    expect(back).toContain('نظر شما پاک شد.');
+    expect(back).not.toContain('تازه‌خوان');
   });
 
   it('sends a guest to the sign-in, and refuses a malformed request', async () => {
