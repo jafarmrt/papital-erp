@@ -2,10 +2,10 @@ import { STOREFRONT_SLUG_PATTERN } from './storefrontRules.js';
 import {
   BUTTON_LABEL_MAX, CARD_TEXT_MAX, CARD_TITLE_MAX, COLLECTION_NAME_MAX, GALLERY_MAX, GALLERY_MIN, ICON_CARDS_MAX, ICON_CARDS_MIN, IMAGE_ALT_MAX,
   MAP_ADDRESS_MAX, PAGE_ICONS, PAGE_SECTIONS_MAX, PAGE_SEO_DESCRIPTION_MAX, PAGE_SEO_TITLE_MAX, PAGE_SLUG_MAX, PAGE_TITLE_MAX, PEOPLE_MAX, PERSON_CONTACT_MAX,
-  PERSON_NAME_MAX, PERSON_ROLE_MAX, PRODUCT_ROW_MAX, Refused, SECTION_BACKGROUNDS, SECTION_KINDS, SECTION_KIND_TITLES, SECTION_TEXT_MAX, SECTION_TITLE_MAX,
+  PERSON_NAME_MAX, PERSON_ROLE_MAX, PRODUCT_ROW_BADGE_MAX, PRODUCT_ROW_MAX, PRODUCT_ROW_SOURCES, BESTSELLER_DAYS, Refused, SECTION_BACKGROUNDS, SECTION_KINDS, SECTION_KIND_TITLES, SECTION_TEXT_MAX, SECTION_TITLE_MAX,
   FAQ_MAX, FAQ_MIN, FAQ_QUESTION_MAX, FORM_LAYOUTS, GALLERY_LAYOUTS, GALLERY_STRIP_MAX, FAQ_ANSWER_MAX, RESERVED_PAGE_SLUG_MESSAGE, SHIPPING_SECTION_PAGE, assetId, fa, isId, isRecord, isReservedPageSlug, link, list, oneOf, onlyKeys, refuse, text, type BasePageSlug, type GalleryImage, type IconCard,
   type FaqItem, type PageProblem, type PageSection, type PageValues, type Person, FIXED_PAGE_TEXT_MAX,
- type SectionKind,
+ type SectionKind, type BestsellerDays,
 } from './storefrontPageParts.js';
 import { docAssetIds, docIsEmpty, richDoc } from './storefrontPageRichText.js';
 import { isWritten } from './storefrontFormRules.js';
@@ -117,12 +117,15 @@ function shownSectionOf(raw: unknown): PageSection {
       };
     }
     case 'products': {
-      keys('title', 'source', 'itemIds', 'collection');
+      keys('title', 'source', 'itemIds', 'collection', 'days', 'badge');
       const itemIds = list(raw.itemIds ?? [], PRODUCT_ROW_MAX, 'محصولات ردیف').map((id): number => (isId(id) ? id : refuse('یکی از محصولات ردیف خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID')));
       if (new Set(itemIds).size !== itemIds.length) return refuse('یک محصول دو بار در ردیف آمده است.', 'STOREFRONT_PAGE_SECTION_INVALID');
       return {
-        kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش'), source: oneOf(raw.source ?? 'items', ['items', 'collection'] as const, 'منبع ردیف'),
+        kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش'), source: oneOf(raw.source ?? 'items', PRODUCT_ROW_SOURCES, 'منبع ردیف'),
         itemIds, collection: text(raw.collection ?? '', COLLECTION_NAME_MAX, 'نام کالکشن'),
+        // site design piece 16: a row saved before has neither and keeps none, so its copy is not changed by a save alone
+        ...(raw.days === undefined ? {} : { days: (BESTSELLER_DAYS as readonly unknown[]).includes(raw.days) ? raw.days as BestsellerDays : refuse('«بازهٔ پرفروش‌ها» شناخته نیست.', 'STOREFRONT_PAGE_FIELD_INVALID') }),
+        ...(raw.badge === undefined ? {} : { badge: text(raw.badge, PRODUCT_ROW_BADGE_MAX, 'برچسب کارت‌های ردیف') }),
       };
     }
     case 'button':
@@ -185,6 +188,8 @@ function unfinished(section: PageSection): string | null {
       return !section.neshanUrl && !section.baladUrl && !section.googleUrl ? 'بخش نقشه دست‌کم یک پیوند مسیریابی می‌خواهد.' : null;
     case 'products':
       if (section.source === 'items') return section.itemIds.length === 0 ? 'ردیف محصولات هنوز محصولی ندارد.' : null;
+      // site design piece 16: «پرفروش‌ها» needs nothing chosen (it fills itself from the shop's order when little sold)
+      if (section.source === 'bestsellers') return null;
       return section.collection ? null : 'ردیف محصولات هنوز کالکشنی ندارد.';
     case 'button':
       return !section.label || !section.href ? 'دکمه هم نوشته می‌خواهد و هم پیوند.' : null;

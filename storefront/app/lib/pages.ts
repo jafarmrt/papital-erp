@@ -3,7 +3,7 @@ import type {
   StorefrontPageImage, StorefrontPageSection, StorefrontPageSummary, StorefrontPublicPage,
 } from '@erp/storefront/storefrontPagePublicContracts';
 import {
-  BASE_PAGES, GALLERY_STRIP_MAX, FAQ_ANSWER_MAX, FAQ_MAX, FAQ_QUESTION_MAX, FIXED_PAGES, FIXED_PAGE_PREFIX, PAGE_ICONS, PAGE_SLUG_MAX, RICH_TEXT_CHARS_MAX, RICH_TEXT_DEPTH_MAX, RICH_TEXT_NODES_MAX, SECTION_BACKGROUNDS, TEXT_ALIGNS, TEXT_COLORS, pageLink,
+  BASE_PAGES, GALLERY_STRIP_MAX, FAQ_ANSWER_MAX, FAQ_MAX, FAQ_QUESTION_MAX, FIXED_PAGES, FIXED_PAGE_PREFIX, PAGE_ICONS, PAGE_SLUG_MAX, PRODUCT_ROW_BADGE_MAX, RICH_TEXT_CHARS_MAX, RICH_TEXT_DEPTH_MAX, RICH_TEXT_NODES_MAX, SECTION_BACKGROUNDS, TEXT_ALIGNS, TEXT_COLORS, pageLink,
   type PageIcon, type RichDoc, type RichMark, type RichNode, type SectionBackground, type TextAlign, type TextColor,
 } from '@erp/storefront/storefrontPageParts';
 import { formFitsCompact } from '@erp/storefront/storefrontFormRules';
@@ -183,7 +183,11 @@ export function sitePageSection(value: unknown): SitePageSection | null {
         neshanUrl: href(value.neshanUrl), baladUrl: href(value.baladUrl), googleUrl: href(value.googleUrl),
       };
     case 'products':
-      return { kind: 'products', background, title, collection: str(value.collection, 200), products: list(value.products, 12).flatMap(raw => siteProductCard(raw) ?? []) };
+      return {
+        kind: 'products', background, title, collection: str(value.collection, 200), products: list(value.products, 12).flatMap(raw => siteProductCard(raw) ?? []),
+        // site design piece 16: a short label on the row's cards, one line ('' none, as from an ERP before the piece)
+        badge: oneLine(value.badge, PRODUCT_ROW_BADGE_MAX),
+      };
     case 'button':
       return { kind: 'button', background, label: str(value.label, 80), href: href(value.href) };
     case 'form': {

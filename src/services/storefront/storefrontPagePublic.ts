@@ -5,7 +5,7 @@ import { NotFoundError } from '../../errors/customErrors.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
 import { serverTimestampToUtcIso } from '../../lib/serverTimestamp.js';
 import {
-  PAGES_MAX, PRODUCT_ROW_MAX, pageAssetIds, pageLink, pageSectionLinks, safeRichDoc, type PageSection, type RichDoc, type RichNode, type SiteLink,
+  PAGES_MAX, PRODUCT_ROW_MAX, bestsellerDaysOf, pageAssetIds, pageLink, pageSectionLinks, safeRichDoc, type PageSection, type RichDoc, type RichNode, type SiteLink,
 } from '../../lib/storefront/storefrontPageRules.js';
 import type {
   StorefrontPageImage, StorefrontPageSection, StorefrontPageSummary, StorefrontPublicPage,
@@ -138,7 +138,12 @@ export async function publicSection(section: PageSection, images: Images, hrefOf
     case 'products':
       return {
         kind: 'products', background, title: section.title, collection: section.source === 'collection' ? section.collection : '',
-        products: await campaignCards(section.source === 'collection' ? { collection: section.collection } : { itemIds: section.itemIds }, PRODUCT_ROW_MAX),
+        // site design piece 16: «پرفروش‌ها» sends its cards in order and nothing of the sales behind it
+        products: await campaignCards(
+          section.source === 'collection' ? { collection: section.collection } : section.source === 'bestsellers' ? { bestsellers: bestsellerDaysOf(section.days) } : { itemIds: section.itemIds },
+          PRODUCT_ROW_MAX,
+        ),
+        badge: section.badge ?? '',
       };
     case 'button':
       return { kind: 'button', background, label: section.label, href: linkOf(section.href) };
