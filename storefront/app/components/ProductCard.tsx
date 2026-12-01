@@ -32,7 +32,7 @@ export function ProductImage({ image, sizes, eager = false, className = '' }: { 
  * 10h: with the «قیمت پیش از تخفیف» struck through and its «٪» when the item has one; 11d: for a group's buyer, the
  * group's price with whose it is, or «در خرید عمدهٔ شما نیست» for a product the group does not buy (`groupPrices.ts`)
  */
-export function ProductCard({ product, eager = false }: { product: StorefrontProductCard & GroupPriced; eager?: boolean }) {
+export function ProductCard({ product, eager = false, badge = '' }: { product: StorefrontProductCard & GroupPriced; eager?: boolean; badge?: string }) {
   return (
     <article className="group relative flex flex-col">
       <div className="relative overflow-hidden rounded-surface border border-border bg-card">
@@ -45,7 +45,14 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
         {product.stock.status !== 'in_stock' ? (
           <StockBadge stock={product.stock} className="absolute start-2 top-2" />
         ) : null}
-        <DiscountBadge item={product} className="absolute bottom-2 start-2" />
+        {/* site design piece 16: the row's own label («پرفروش») stands above the sale's in the same corner, so on a phone's
+            narrow card neither covers the other; a long one wraps at its spaces */}
+        {badge ? (
+          <div className="absolute inset-x-2 bottom-2 flex flex-col items-start gap-1">
+            <span data-row-badge className="max-w-full rounded-control bg-primary px-2.5 py-0.5 text-sm font-bold leading-6 break-words text-primary-foreground">{badge}</span>
+            <DiscountBadge item={product} />
+          </div>
+        ) : <DiscountBadge item={product} className="absolute bottom-2 start-2" />}
       </div>
       {/* v12 phase 12c: the heart of «علاقه‌مندی‌ها», above the card's link (only while the shop has it on) */}
       <WishlistHeart slug={product.slug} name={product.name} />
@@ -63,8 +70,10 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
 }
 
 /** `insert` (site design piece 15, «عکس میان محصولات»): one wide cell, two cards wide, after the first `after` cards, only when more follow */
-export function ProductGrid({ products, eagerCount = 0, insert }: {
+export function ProductGrid({ products, eagerCount = 0, insert, badge = '' }: {
   products: Array<StorefrontProductCard & GroupPriced>; eagerCount?: number; insert?: { after: number; node: ReactNode };
+  /** site design piece 16: a label on every card of the grid (a row of the page builder's own) */
+  badge?: string;
 }) {
   const at = insert && products.length > insert.after ? insert.after : -1;
   return (
@@ -72,7 +81,7 @@ export function ProductGrid({ products, eagerCount = 0, insert }: {
       {products.map((p, i) => (
         <Fragment key={p.slug}>
           {i === at ? <li className="col-span-2">{insert?.node}</li> : null}
-          <li><ProductCard product={p} eager={i < eagerCount} /></li>
+          <li><ProductCard product={p} eager={i < eagerCount} badge={badge} /></li>
         </Fragment>
       ))}
     </ul>

@@ -21,6 +21,8 @@ import { catalogFilterCounts, filteredItems, needsAllStock, type CatalogFilterIt
 import { bestSaleOf, saleCovers, type LiveSale, type SalePrice } from '../../lib/storefront/storefrontSaleRules.js';
 import { salesToday } from './storefrontSaleLive.js';
 import { wishlistOn } from './storefrontWishlistSwitch.js';
+import { bestsellerOrder, soldInLast } from './storefrontBestsellers.js';
+import type { BestsellerDays } from '../../lib/storefront/storefrontPageParts.js';
 import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
 
 /**
@@ -174,7 +176,7 @@ function sorted(list: readonly OnSale[], sort: CatalogSort): readonly OnSale[] {
 /** The search box's fold, the same as every list of the ERP (Arabic «ي/ك», digits, case) */
 const folded = (text: string) => normalizeSearchText(text);
 
-function stockOf(sellable: Map<number, number>, itemId: number, settings: StorefrontSettingsInput): StorefrontStock {
+function stockOf(sellable: ReadonlyMap<number, number>, itemId: number, settings: StorefrontSettingsInput): StorefrontStock {
   const units = sellable.get(itemId) ?? 0;
   return { status: stockStatusOf(units, settings.lowStockThreshold), quantity: settings.stockDisplay === 'count' ? maxOrderQuantity(units) : null };
 }
@@ -232,13 +234,18 @@ export async function catalogPage(query: CatalogQuery): Promise<StorefrontCatalo
  * items in the shop's order; at most `limit`
  */
 /** v12 phase 11c: a page's items: chosen ones, a collection's, or those a sale of a category, collection or the whole site covers */
-export type CampaignProducts = { itemIds: number[] } | { collection: string } | { sale: Pick<LiveSale, 'scope' | 'itemIds' | 'category' | 'collection'> };
+// site design piece 16: or «پرفروش‌ها», the items in stock the most sold in the last days first, then the shop's order
+export type CampaignProducts = { itemIds: number[] } | { collection: string } | { sale: Pick<LiveSale, 'scope' | 'itemIds' | 'category' | 'collection'> } | { bestsellers: BestsellerDays };
 
 export async function campaignCards(products: CampaignProducts, limit: number): Promise<StorefrontProductCard[]> {
   const settings = await storefrontSettingValues(orm);
   const onSale = await publicOnSale(settings);
   let chosen: OnSale[];
-  if ('itemIds' in products) {
+  if ('bestsellers' in products) {
+    // an item no one can buy now is not among them; the stock of every item on the site is read once (kept like the lists')
+    const units = await allSellable(settings, onSale);
+    chosen = bestsellerOrder(onSale.filter(item => stockOf(units, item.itemId, settings).status !== 'out'), await soldInLast(products.bestsellers));
+  } else if ('itemIds' in products) {
     const byId = new Map(onSale.map(item => [item.itemId, item]));
     chosen = products.itemIds.map(id => byId.get(id)).filter((item): item is OnSale => item !== undefined);
   } else if ('sale' in products) {

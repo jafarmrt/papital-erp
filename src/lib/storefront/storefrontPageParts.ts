@@ -176,6 +176,21 @@ export const PERSON_ROLE_MAX = 80;
 export const PERSON_CONTACT_MAX = 120;
 export const MAP_ADDRESS_MAX = 300;
 export const PRODUCT_ROW_MAX = 8;
+/**
+ * Site design piece 16 (V12_SITE_DESIGN_START_PLAN.md §10.12): where a row of products takes its products: «محصولات
+ * انتخابی», «یک کالکشن», or «پرفروش‌ها» (`bestsellers`: the items on the site ordered by what sold in the last `days`
+ * days, then the shop's order); and a short label on the row's cards (`badge`, e.g. «پرفروش»). Both new fields are
+ * optional: a row saved before the piece has neither and keeps none.
+ */
+export const PRODUCT_ROW_SOURCES = ['items', 'collection', 'bestsellers'] as const;
+export type ProductRowSource = typeof PRODUCT_ROW_SOURCES[number];
+export const PRODUCT_ROW_SOURCE_TITLES: Readonly<Record<ProductRowSource, string>> = { items: 'محصولات انتخابی', collection: 'یک کالکشن', bestsellers: 'پرفروش‌ها، از فروش واقعی' };
+export const BESTSELLER_DAYS = [30, 60, 90] as const;
+export type BestsellerDays = typeof BESTSELLER_DAYS[number];
+export const BESTSELLER_DAYS_DEFAULT: BestsellerDays = 30;
+export const PRODUCT_ROW_BADGE_MAX = 20;
+/** the days of a «پرفروش‌ها» row: one of three, 30 when a row has none */
+export const bestsellerDaysOf = (value: unknown): BestsellerDays => ((BESTSELLER_DAYS as readonly unknown[]).includes(value) ? value as BestsellerDays : BESTSELLER_DAYS_DEFAULT);
 export const COLLECTION_NAME_MAX = 120;
 /** site design piece 11 (V12_SITE_DESIGN_START_PLAN.md §10.7): «پرسش‌های پرتکرار», plain text, one line each */
 export const FAQ_MIN = 1;
@@ -232,7 +247,11 @@ export interface PeopleSection extends SectionBase { kind: 'people'; title: stri
 export interface MapSection extends SectionBase {
   kind: 'map'; title: string; imageAssetId: number | null; address: string; neshanUrl: string; baladUrl: string; googleUrl: string;
 }
-export interface ProductsSection extends SectionBase { kind: 'products'; title: string; source: 'items' | 'collection'; itemIds: number[]; collection: string }
+export interface ProductsSection extends SectionBase {
+  kind: 'products'; title: string; source: ProductRowSource; itemIds: number[]; collection: string;
+  /** site design piece 16: the days a «پرفروش‌ها» row counts (30 when none), and the label on the row's cards ('' none) */
+  days?: BestsellerDays; badge?: string;
+}
 export interface ButtonSection extends SectionBase { kind: 'button'; label: string; href: string }
 /** v12 phase 10f: one of «فرم‌های سایت», drawn with its own title and words (null = not picked yet); it shows only while that form is on the site */
 export interface FormSection extends SectionBase {

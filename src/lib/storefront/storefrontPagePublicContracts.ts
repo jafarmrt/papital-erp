@@ -35,7 +35,8 @@ export type StorefrontPageSection =
     kind: 'map'; title: string; image: StorefrontPageImage | null; address: string; neshanUrl: string; baladUrl: string; googleUrl: string;
   })
   /** `collection` is the collection the row was made from ('' for chosen items), so the site can link to the rest of it */
-  | (PublicSectionBase & { kind: 'products'; title: string; collection: string; products: StorefrontProductCard[] })
+  // site design piece 16: `badge`, a short label on the row's cards ('' none; an ERP before the piece sends none)
+  | (PublicSectionBase & { kind: 'products'; title: string; collection: string; products: StorefrontProductCard[]; badge?: string })
   | (PublicSectionBase & { kind: 'button'; label: string; href: string })
   // v12 phase 10f: a form of «فرم‌های سایت» that is on the site, as `GET /forms/:key` answers it
   // site design piece 14: `compact` only for a form short enough for it (`formFitsCompact`), else `full`

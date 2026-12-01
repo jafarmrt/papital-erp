@@ -7,6 +7,7 @@ import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { can } from '../../middleware/authorize.js';
 import { SECTION_KIND_TITLES, auditHomeSection, auditShopPhoto, auditTileSection, sectionAssetIds, type PageSection, type RichDoc, type RichNode } from '../../lib/storefront/storefrontPageRules.js';
 import type { PageAssetInfo } from '../../lib/storefront/storefrontPageContracts.js';
+import { bestsellerDaysOf } from '../../lib/storefront/storefrontPageParts.js';
 
 /**
  * v12 phase 10d: what every content of the site made of «بخش» shares on the ERP side, moved out of
@@ -103,7 +104,11 @@ function auditSection(section: PageSection): Record<string, unknown> {
     case 'gallery': return { ...base, title: section.title, ...(section.layout === 'strip' ? { layout: 'strip' } : {}), ...(section.buttonHref ? { button: section.buttonLabel, links: [section.buttonHref] } : {}), ...withImages };
     case 'people': return { ...base, title: section.title, people: section.people.map(person => [person.name, person.role, person.contact].filter(Boolean).join('، ')), ...withImages };
     case 'map': return { ...base, title: section.title, address: section.address, links: [section.neshanUrl, section.baladUrl, section.googleUrl].filter(Boolean), ...withImages };
-    case 'products': return { ...base, title: section.title, ...(section.source === 'items' ? { items: section.itemIds } : { collection: section.collection }) };
+    case 'products': return {
+      ...base, title: section.title,
+      ...(section.source === 'items' ? { items: section.itemIds } : section.source === 'bestsellers' ? { bestsellers: bestsellerDaysOf(section.days) } : { collection: section.collection }),
+      ...(section.badge ? { badge: section.badge } : {}),
+    };
     case 'button': return { ...base, label: section.label, links: [section.href].filter(Boolean) };
     case 'form': return { ...base, formId: section.formId, ...(section.layout === 'compact' ? { layout: 'compact' } : {}) };
     case 'shippingMethods': return { ...base, title: section.title };
