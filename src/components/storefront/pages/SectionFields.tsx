@@ -1,9 +1,9 @@
 import { Suspense, lazy, useId } from 'react';
-import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import type { MenuLinkOptions } from '../../../lib/storefront/storefrontMenuContracts';
 import {
   BUTTON_LABEL_MAX, CARD_TEXT_MAX, CARD_TITLE_MAX, GALLERY_LAYOUTS, GALLERY_LAYOUT_TITLES, GALLERY_MAX, GALLERY_STRIP_MAX, ICON_CARDS_MAX, IMAGE_ALT_MAX, MAP_ADDRESS_MAX, PAGE_ICONS, PAGE_ICON_TITLES, PEOPLE_MAX,
-  PERSON_CONTACT_MAX, PERSON_NAME_MAX, PERSON_ROLE_MAX, PRODUCT_ROW_MAX, SECTION_TEXT_MAX, SECTION_TITLE_MAX, isHomeSectionKind, type HomeSection, type PageIcon, type PageSection,
+  PERSON_CONTACT_MAX, PERSON_NAME_MAX, PERSON_ROLE_MAX, SECTION_TEXT_MAX, SECTION_TITLE_MAX, isHomeSectionKind, type HomeSection, type PageIcon, type PageSection,
 } from '../../../lib/storefront/storefrontPageRules';
 import { formatPersianNumber } from '../../../utils/persianNumber';
 import { LibraryImageField } from './LibraryImageField';
@@ -12,6 +12,8 @@ import { FormSectionField } from './FormSectionField';
 import { FaqFields } from './FaqFields';
 import { TileFields } from './TileFields';
 import { ShopPhotoFields } from './ShopPhotoFields';
+import { RowTools, moved } from './RowTools';
+import { ProductRowFields } from './ProductRowFields';
 
 /**
  * v12 phase 10b: the fields of one section of a page, by its kind. Every text is plain text; the section's long text is
@@ -23,30 +25,11 @@ const field = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 t
 const label = 'block text-xs font-bold text-slate-700 mb-1';
 const hint = 'mt-1 text-xs leading-6 text-slate-500';
 const small = 'inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-700 disabled:opacity-40';
-const iconButton = 'rounded-lg p-2 text-slate-600 hover:bg-slate-100 disabled:opacity-30';
 
 export interface AssetTitles {
   titleOf: (assetId: number | null) => string;
   unusable: (assetId: number | null) => boolean;
   remember: (assetId: number, title: string) => void;
-}
-
-function moved<T>(list: readonly T[], from: number, to: number): T[] {
-  const next = [...list];
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item);
-  return next;
-}
-
-/** «بالا», «پایین» and «حذف» of one row of a list inside a section */
-function RowTools({ index, count, what, onMove, onRemove }: { index: number; count: number; what: string; onMove: (to: number) => void; onRemove: () => void }) {
-  return (
-    <div className="flex items-center">
-      <button type="button" className={iconButton} disabled={index === 0} aria-label={`${what} بالاتر`} onClick={() => onMove(index - 1)}><ArrowUp className="h-4 w-4" /></button>
-      <button type="button" className={iconButton} disabled={index === count - 1} aria-label={`${what} پایین‌تر`} onClick={() => onMove(index + 1)}><ArrowDown className="h-4 w-4" /></button>
-      <button type="button" className={`${iconButton} text-rose-600`} aria-label={`حذف ${what}`} onClick={onRemove}><X className="h-4 w-4" /></button>
-    </div>
-  );
 }
 
 export function SectionFields({ section, name, disabled, assets, options, onChange }: {
@@ -229,53 +212,8 @@ export function SectionFields({ section, name, disabled, assets, options, onChan
           </div>
         </div>
       );
-    case 'products': {
-      const products = Array.isArray(options?.products) ? options.products : [];
-      const collections = Array.isArray(options?.collections) ? options.collections : [];
-      const nameOf = (itemId: number) => products.find(p => p.itemId === itemId)?.name ?? 'محصولی که اکنون روی سایت نیست';
-      return (
-        <div className="space-y-3">
-          {input('title', 'عنوان ردیف (اختیاری)', section.title, SECTION_TITLE_MAX, title => onChange({ ...section, title }))}
-          <div role="radiogroup" aria-label="منبع ردیف محصولات" className="flex flex-wrap gap-2">
-            {([['items', 'محصولات انتخابی'], ['collection', 'یک کالکشن']] as const).map(([source, title]) => (
-              <label key={source} className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-bold ${section.source === source ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 text-slate-700'}`}>
-                <input type="radio" className="sr-only" name={`${id}-source`} checked={section.source === source} onChange={() => onChange({ ...section, source })} />
-                {title}
-              </label>
-            ))}
-          </div>
-          {section.source === 'items' ? (
-            <>
-              <ul className="space-y-1">
-                {section.itemIds.map((itemId, index) => (
-                  <li key={itemId} className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-1">
-                    <span className="min-w-0 truncate text-sm text-slate-700">{nameOf(itemId)}</span>
-                    <RowTools index={index} count={section.itemIds.length} what={nameOf(itemId)}
-                      onMove={to => onChange({ ...section, itemIds: moved(section.itemIds, index, to) })} onRemove={() => onChange({ ...section, itemIds: section.itemIds.filter(i => i !== itemId) })} />
-                  </li>
-                ))}
-              </ul>
-              <div>
-                <label htmlFor={`${id}-add-product`} className={label}>{`افزودن محصول (تا ${formatPersianNumber(PRODUCT_ROW_MAX)} محصول)`}</label>
-                <select id={`${id}-add-product`} className={field} value="" disabled={section.itemIds.length >= PRODUCT_ROW_MAX}
-                  onChange={(e) => { const itemId = Number(e.target.value); if (itemId && !section.itemIds.includes(itemId)) onChange({ ...section, itemIds: [...section.itemIds, itemId] }); }}>
-                  <option value="">یک محصول روی سایت را برگزینید</option>
-                  {products.filter(p => !section.itemIds.includes(p.itemId)).map(p => <option key={p.itemId} value={p.itemId}>{p.name}</option>)}
-                </select>
-              </div>
-            </>
-          ) : (
-            <div>
-              <label htmlFor={`${id}-collection`} className={label}>کالکشن</label>
-              <select id={`${id}-collection`} className={field} value={section.collection} onChange={e => onChange({ ...section, collection: e.target.value })}>
-                <option value="">یک کالکشن را برگزینید</option>
-                {[...new Set([...(section.collection ? [section.collection] : []), ...collections])].map(name => <option key={name} value={name}>{name}</option>)}
-              </select>
-            </div>
-          )}
-        </div>
-      );
-    }
+    case 'products':
+      return <ProductRowFields section={section} options={options} onChange={onChange} />;
     case 'button':
       return (
         <div className="grid gap-3 md:grid-cols-2">

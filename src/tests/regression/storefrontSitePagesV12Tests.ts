@@ -161,7 +161,8 @@ export async function runStorefrontSitePagesV12Tests(shouldRun: (id: string, ...
       || got[2]?.buttonHref !== 'https://instagram.com/papital' || gallery.length !== 2 || gallery.some(g => keys(g) !== imageKeys) || gallery[1].alt !== 'دو') wrong.push(`the gallery: ${JSON.stringify(got[2])}`);
     for (const [index, wantCollection] of [[3, ''], [4, collection]] as const) {
       const cards = (got[index]?.products ?? []) as Body[];
-      if (keys(got[index]) !== 'background,collection,kind,products,title' || got[index]?.collection !== wantCollection || cards.length !== 1 || cards[0].slug !== ringSlug
+      // site design piece 16: and the row's label ('' none)
+      if (keys(got[index]) !== 'background,badge,collection,kind,products,title' || got[index]?.badge !== '' || got[index]?.collection !== wantCollection || cards.length !== 1 || cards[0].slug !== ringSlug
         || keys(cards[0]) !== 'category,collections,compareAtPrice,cover,discountPercent,name,retailPrice,saleEndsOn,sku,slug,stock') {
         wrong.push(`the product row ${index}: ${JSON.stringify(got[index])}`);
       }

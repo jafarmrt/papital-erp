@@ -207,7 +207,7 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
         <div className="space-y-6">
           <Title lead={lead}>{section.title}</Title>
           {/* a product card is always on white, as the photos are */}
-          <div data-tone="light" className={deep ? 'rounded-surface bg-background p-4 text-foreground lg:p-6' : ''}><ProductGrid products={section.products} /></div>
+          <div data-tone="light" className={deep ? 'rounded-surface bg-background p-4 text-foreground lg:p-6' : ''}><ProductGrid products={section.products} badge={section.badge} /></div>
           {section.collection ? (
             <p><Link to={collectionPath(section.collection)} className={`inline-flex min-h-11 items-center font-medium underline-offset-4 hover:underline ${deep ? '' : 'text-brand'}`}>{`همهٔ محصولات کالکشن ${section.collection}`}</Link></p>
           ) : null}

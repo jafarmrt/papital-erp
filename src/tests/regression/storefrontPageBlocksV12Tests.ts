@@ -137,7 +137,7 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
     const one = await read();
     const text = JSON.stringify(one.parts);
     if (one.partsFirst !== true || one.listTitle !== 'همهٔ هدیه‌ها' || one.parts.map(p => p.kind).join(',') !== 'text,products,faq'
-      || keys(one.parts[1]) !== 'background,collection,kind,products,title' || (one.parts[1].products as Body[])[0]?.slug !== `block-item-${tag}`
+      || keys(one.parts[1]) !== 'background,badge,collection,kind,products,title' || (one.parts[1].products as Body[])[0]?.slug !== `block-item-${tag}`
       || /itemIds|assetId|"id"|createdBy|updatedBy|draft/.test(text) || !text.includes(`پاسخ منتشرشده ${tag}`)) {
       wrong.push(`the page's sections on the site: ${text}`);
     }

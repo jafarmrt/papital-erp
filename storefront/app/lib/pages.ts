@@ -3,7 +3,7 @@ import type {
   StorefrontPageImage, StorefrontPageSection, StorefrontPageSummary, StorefrontPublicPage,
 } from '@erp/storefront/storefrontPagePublicContracts';
 import {
-  BASE_PAGES, GALLERY_STRIP_MAX, FAQ_ANSWER_MAX, FAQ_MAX, FAQ_QUESTION_MAX, FIXED_PAGES, FIXED_PAGE_PREFIX, PAGE_ICONS, PAGE_SLUG_MAX, RICH_TEXT_CHARS_MAX, RICH_TEXT_DEPTH_MAX, RICH_TEXT_NODES_MAX, SECTION_BACKGROUNDS, TEXT_ALIGNS, TEXT_COLORS, pageLink,
+  BASE_PAGES, GALLERY_STRIP_MAX, FAQ_ANSWER_MAX, FAQ_MAX, FAQ_QUESTION_MAX, FIXED_PAGES, FIXED_PAGE_PREFIX, PAGE_ICONS, PAGE_SLUG_MAX, PRODUCT_ROW_BADGE_MAX, RICH_TEXT_CHARS_MAX, RICH_TEXT_DEPTH_MAX, RICH_TEXT_NODES_MAX, SECTION_BACKGROUNDS, TEXT_ALIGNS, TEXT_COLORS, pageLink,
   type PageIcon, type RichDoc, type RichMark, type RichNode, type SectionBackground, type TextAlign, type TextColor,
 } from '@erp/storefront/storefrontPageParts';
 import { formFitsCompact } from '@erp/storefront/storefrontFormRules';
@@ -48,6 +48,8 @@ export const siteHref = href;
 const list = (value: unknown, max: number): unknown[] => (Array.isArray(value) ? value.slice(0, max) : []);
 /** Nothing a visitor would see: empty, spaces, or only the joiners and marks that draw nothing */
 export const isBlank = (value: string) => value.replace(/[\s\u200b-\u200f\u2060\ufeff]/g, '') === '';
+/** The label on the cards of a row of products (site design piece 16): one line, and none when nothing in it shows */
+const rowBadge = (value: unknown) => { const badge = oneLine(value, PRODUCT_ROW_BADGE_MAX); return isBlank(badge) ? '' : badge; };
 
 export function pageImage(value: unknown): SitePageImage | null {
   if (!isRecord(value) || typeof value.sha256 !== 'string' || !FILE_KEY.test(value.sha256)) return null;
@@ -183,7 +185,11 @@ export function sitePageSection(value: unknown): SitePageSection | null {
         neshanUrl: href(value.neshanUrl), baladUrl: href(value.baladUrl), googleUrl: href(value.googleUrl),
       };
     case 'products':
-      return { kind: 'products', background, title, collection: str(value.collection, 200), products: list(value.products, 12).flatMap(raw => siteProductCard(raw) ?? []) };
+      return {
+        kind: 'products', background, title, collection: str(value.collection, 200), products: list(value.products, 12).flatMap(raw => siteProductCard(raw) ?? []),
+        // site design piece 16: a short label on the row's cards, one line ('' none, as from an ERP before the piece)
+        badge: rowBadge(value.badge),
+      };
     case 'button':
       return { kind: 'button', background, label: str(value.label, 80), href: href(value.href) };
     case 'form': {
