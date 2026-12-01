@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { eq, inArray, like } from 'drizzle-orm';
+import { asc, eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, appSettings, itemPrices, items, storefrontCampaigns, storefrontPages, storefrontProducts } from '../../db/schema.js';
@@ -155,15 +155,23 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
     if (refusedDelete.status !== 422 || refusedDelete.body.code !== 'STOREFRONT_PAGE_BLOCK_IN_USE' || !String(refusedDelete.body.error ?? refusedDelete.body.message ?? '').includes(`یلدای بسته ${tag}`)) {
       wrong.push(`removing a block in use: ${refusedDelete.status} ${JSON.stringify(refusedDelete.body)}`);
     }
+    // a preview of the block, and its draft published again: the log says which pages that changed
+    const previewed = await erp.post(`/api/storefront/pages/${block.id}/preview`, {});
+    if (previewed.status !== 201) wrong.push(`a preview of the block: ${previewed.status} ${JSON.stringify(previewed.body)}`);
+    const republished = await erp.post(`/api/storefront/pages/${block.id}/publish`, { version: edited.body.data.version });
+    if (republished.status !== 200 || !JSON.stringify((await read()).parts).includes(draftWords)) wrong.push(`publishing the block again: ${republished.status}`);
     // off the site: the page draws none
-    const off = await erp.post(`/api/storefront/pages/${block.id}/unpublish`, { version: edited.body.data.version });
+    const off = await erp.post(`/api/storefront/pages/${block.id}/unpublish`, { version: republished.body.data.version });
     if (off.status !== 200 || (await read()).parts.length !== 0) wrong.push(`a block off the site: ${off.status}`);
     // the activity log names a block as one, and what unpublishing it took from (second review)
-    const trail = await orm.select({ description: activityLogs.description, details: activityLogs.details }).from(activityLogs).where(eq(activityLogs.entityId, `page-${block.id}`));
+    const trail = await orm.select({ description: activityLogs.description, details: activityLogs.details }).from(activityLogs).where(eq(activityLogs.entityId, `page-${block.id}`)).orderBy(asc(activityLogs.id));
     const noun = 'بستهٔ بخش‌ها';
     const unpublished = trail.find(entry => String(entry.description).includes('از روی سایت برداشته شد'));
     const usedWhenOff = (unpublished?.details as { usedByCampaigns?: unknown } | undefined)?.usedByCampaigns;
-    if (trail.length < 4 || trail.some(entry => !String(entry.description).includes(noun)) || JSON.stringify(usedWhenOff) !== JSON.stringify([pageTitle])) {
+    const lastPublish = trail.filter(entry => String(entry.description).includes('روی سایت منتشر شد')).at(-1);
+    const usedWhenPublished = (lastPublish?.details as { usedByCampaigns?: unknown } | undefined)?.usedByCampaigns;
+    if (JSON.stringify(usedWhenPublished) !== JSON.stringify([pageTitle])) wrong.push(`the pages publishing a block changed: ${JSON.stringify(usedWhenPublished)}`);
+    if (trail.length < 7 || trail.some(entry => !String(entry.description).includes(noun)) || JSON.stringify(usedWhenOff) !== JSON.stringify([pageTitle])) {
       wrong.push(`the activity log of a block: ${JSON.stringify(trail.map(entry => entry.description))} ${JSON.stringify(usedWhenOff)}`);
     }
     // the page lets it go, and then it can be removed
