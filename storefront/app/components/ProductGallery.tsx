@@ -79,7 +79,7 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
     // photo or a wheel scrolling the page past the row moves nothing, so the request stands)
     const byHand = () => { pending.current = null; };
     const touched = (event: PointerEvent) => { if (event.pointerType !== 'mouse') byHand(); };
-    const wheeled = (event: WheelEvent) => { if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) byHand(); };
+    const wheeled = (event: WheelEvent) => { if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) byHand(); };
     list.addEventListener('pointerdown', touched);
     list.addEventListener('wheel', wheeled, { passive: true });
     if ('onscrollend' in window) {
@@ -139,9 +139,10 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
     row.scrollTo({ left: row.scrollLeft + offset, behavior: lessMotion() ? 'auto' : 'smooth' });
   }, [current]);
   // the focus left an arrow that is still drawn: it went elsewhere on purpose (an arrow taken off the page keeps its mark)
-  const left = (event: React.FocusEvent<HTMLButtonElement>) => {
+  const leftArrow = (name: 'back' | 'ahead') => (event: React.FocusEvent<HTMLButtonElement>) => {
     const button = event.currentTarget;
-    window.setTimeout(() => { if (button.isConnected) onArrow.current = null; });
+    // only this arrow's own mark: a Tab from one arrow to the other has already marked the other one
+    window.setTimeout(() => { if (button.isConnected && onArrow.current === name) onArrow.current = null; });
   };
   // a phone has the swipe and the small photos; the arrows come from 640 px
   const arrow = 'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-control bg-card/90 text-foreground shadow hover:bg-card sm:inline-flex';
@@ -165,8 +166,8 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
         </ul>
         {many && ready ? (
           <>
-            {current > 0 ? <button ref={back} type="button" onFocus={() => { onArrow.current = 'back'; }} onBlur={left} className={`${arrow} right-3`} aria-label="تصویر قبلی" onClick={() => go(aim.current - 1)}><ChevronRight className="size-6" aria-hidden /></button> : null}
-            {current < images.length - 1 ? <button ref={ahead} type="button" onFocus={() => { onArrow.current = 'ahead'; }} onBlur={left} className={`${arrow} left-3`} aria-label="تصویر بعدی" onClick={() => go(aim.current + 1)}><ChevronLeft className="size-6" aria-hidden /></button> : null}
+            {current > 0 ? <button ref={back} type="button" onFocus={() => { onArrow.current = 'back'; }} onBlur={leftArrow('back')} className={`${arrow} right-3`} aria-label="تصویر قبلی" onClick={() => go(aim.current - 1)}><ChevronRight className="size-6" aria-hidden /></button> : null}
+            {current < images.length - 1 ? <button ref={ahead} type="button" onFocus={() => { onArrow.current = 'ahead'; }} onBlur={leftArrow('ahead')} className={`${arrow} left-3`} aria-label="تصویر بعدی" onClick={() => go(aim.current + 1)}><ChevronLeft className="size-6" aria-hidden /></button> : null}
             {/* which photo this is, for a phone: there the small photos may run past the screen's edge */}
             <p aria-hidden data-photo-count className="pointer-events-none absolute bottom-3 start-3 rounded-control bg-primary/80 px-2.5 py-1 text-sm font-medium text-primary-foreground lg:hidden">
               {`${faNumber(current + 1)} از ${faNumber(images.length)}`}
