@@ -166,49 +166,70 @@ async function claimDueEmails(): Promise<ClaimedEmail[]> {
 }
 
 /**
- * Round 2: a queued email whose product is out of stock again waits again, so the buyer still hears when it is back;
- * unless the buyer asked for it anew meanwhile (one waiting request an account and item), the account is at its cap, or
- * the request is an earlier holder's (round 3: a takeover since the batch was claimed), when it is `failed`. Under the
- * account's locks, as a request of the buyer is (`lockAccountRequests`).
+ * Round 2: a queued email whose product is out of stock again waits again, so the buyer still hears when it is back.
+ * Under the account's locks, as a request of the buyer is (`lockAccountRequests`), so a request or a takeover cannot
+ * change what is read here before it is written. Answers '' once it waits, else why it is closed (round 4): the request
+ * is an earlier holder's (a takeover since the batch was claimed), the buyer asked for it anew meanwhile (one waiting
+ * request an account and item), or the buyer's waiting requests are full.
  */
-async function waitAgain(row: ClaimedEmail, now: string): Promise<boolean> {
+async function waitAgain(row: ClaimedEmail, now: string): Promise<string> {
   return orm.transaction(async (tx) => {
     await lockAccountRequests(tx, row.accountId);
-    const [again] = await tx.update(storefrontStockAlerts).set({
+    const [self] = await tx.select({ status: storefrontStockAlerts.status, hidden: storefrontStockAlerts.buyerHidden })
+      .from(storefrontStockAlerts).where(eq(storefrontStockAlerts.id, row.id));
+    if (self?.status !== 'queued' || self.hidden) return 'حساب به دارندهٔ شمارهٔ همراه رسید';
+    const waiting = await tx.select({ itemId: storefrontStockAlerts.itemId, hidden: storefrontStockAlerts.buyerHidden }).from(storefrontStockAlerts)
+      .where(and(eq(storefrontStockAlerts.accountId, row.accountId), eq(storefrontStockAlerts.status, 'waiting')));
+    if (waiting.some(other => other.itemId === row.itemId)) return 'کالا پیش از فرستادن دوباره ناموجود شد؛ خریدار دوباره درخواست داده است';
+    if (waiting.filter(other => !other.hidden).length >= STOCK_ALERTS_WAITING_MAX) return 'کالا پیش از فرستادن دوباره ناموجود شد و درخواست‌های منتظر خریدار پر بود';
+    await tx.update(storefrontStockAlerts).set({
       status: 'waiting', channel: '', attempts: 0, error: '', notifiedAt: null, nextAttemptAt: sql`now()`, updatedAt: now, version: bumped(),
-    }).where(and(
-      eq(storefrontStockAlerts.id, row.id), eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.buyerHidden, 0),
-      sql`NOT EXISTS (SELECT 1 FROM storefront_stock_alerts other
-        WHERE other.account_id = ${row.accountId} AND other.item_id = ${row.itemId} AND other.status = 'waiting')`,
-      sql`(SELECT count(*) FROM storefront_stock_alerts other
-        WHERE other.account_id = ${row.accountId} AND other.status = 'waiting' AND other.buyer_hidden = 0) < ${STOCK_ALERTS_WAITING_MAX}`,
-    )).returning({ id: storefrontStockAlerts.id });
-    return Boolean(again);
+    }).where(eq(storefrontStockAlerts.id, row.id));
+    return '';
   });
 }
 
-/** One batch: each email sent, or why not recorded on its row */
-async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: ShopValues, origin: string): Promise<{ sent: number; failed: number }> {
+/** Round 4: a claimed email not tried because the shop's own side failed: its try is given back, and it waits */
+async function giveBack(row: ClaimedEmail, error: string): Promise<void> {
+  await orm.update(storefrontStockAlerts).set({
+    attempts: sql`greatest(${storefrontStockAlerts.attempts} - 1, 0)`, nextAttemptAt: sql`now() + make_interval(mins => ${EMAIL_CLAIM_MINUTES})`,
+    error: error.slice(0, 300), updatedAt: systemNowUtcIso(), version: bumped(),
+  }).where(and(eq(storefrontStockAlerts.id, row.id), eq(storefrontStockAlerts.status, 'queued')));
+}
+
+/**
+ * One batch: each email sent, or why not recorded on its row. A failure of the shop's own side (its server or settings,
+ * `shopSide`) ends the pass: that email and the rest of the batch get their try back and wait, so a wrong setting never
+ * spends every queued email's tries (the day's limit still closes them)
+ */
+async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: ShopValues, origin: string): Promise<{ sent: number; failed: number; stop: boolean }> {
   const onSite = new Map((await publicItemsOnSale()).map(item => [item.itemId, item]));
   // a product out of stock again since it was queued is not announced as back
   const sellable = await storefrontSellable(orm, [...new Set(claimed.map(row => row.itemId))], shop.warehouseCode);
   const outAgain = (itemId: number) => stockStatusOf(sellable.get(itemId) ?? 0, shop.lowStockThreshold) === 'out';
   let sent = 0;
   let failed = 0;
+  let stopped = '';
   for (const row of claimed.sort((a, b) => a.id - b.id)) {
     let mailedTo = '';
     let counted = false;
     try {
+      if (stopped) {
+        await giveBack(row, stopped);
+        continue;
+      }
       const [account] = await orm.select({ email: storefrontBuyerAccounts.email, status: storefrontBuyerAccounts.status })
         .from(storefrontBuyerAccounts).where(eq(storefrontBuyerAccounts.id, row.accountId));
       const product = onSite.get(row.itemId);
       // the account changed hands, lost its email or was suspended, or the product left the site since: nothing is sent
-      const reason = row.buyerHidden ? 'حساب به دارندهٔ شمارهٔ همراه رسید'
+      let refusal = row.buyerHidden ? 'حساب به دارندهٔ شمارهٔ همراه رسید'
         : !account?.email || account.status !== 'active' ? 'حساب خریدار دیگر ایمیل یا دسترسی ندارد'
           : !product ? 'محصول از سایت برداشته شد' : '';
       const now = systemNowUtcIso();
-      if (!reason && outAgain(row.itemId) && await waitAgain(row, now)) continue;
-      const refusal = reason || (outAgain(row.itemId) ? 'کالا پیش از فرستادن دوباره ناموجود شد' : '');
+      if (!refusal && outAgain(row.itemId)) {
+        refusal = await waitAgain(row, now);
+        if (!refusal) continue;
+      }
       const result = refusal ? { ok: false as const, error: refusal } : await sendEmail(server, {
         to: account.email, subject: `«${product?.name ?? row.name}» در پاپیتال موجود شد`,
         text: emailText(product?.name ?? row.name, `${origin}/p/${encodeURIComponent(product?.slug ?? row.keptSlug)}`),
@@ -218,10 +239,15 @@ async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: Sho
         mailedTo = maskedEmail(account.email);
         await orm.update(storefrontStockAlerts).set({ status: 'sent', error: '', sentTo: mailedTo, notifiedAt: now, updatedAt: now, version: bumped() })
           .where(eq(storefrontStockAlerts.id, row.id));
+      } else if (!refusal && 'shopSide' in result && result.shopSide) {
+        failed++;
+        counted = true;
+        stopped = result.error;
+        await giveBack(row, result.error);
       } else {
         failed++;
         counted = true;
-        const again = !refusal && result.retryable !== false && row.attempts < EMAIL_ATTEMPTS_MAX;
+        const again = !refusal && ('retryable' in result ? result.retryable !== false : true) && row.attempts < EMAIL_ATTEMPTS_MAX;
         const waitMinutes = EMAIL_RETRY_MINUTES[Math.min(row.attempts, EMAIL_RETRY_MINUTES.length) - 1] ?? 60;
         await orm.update(storefrontStockAlerts).set({
           status: again ? 'queued' : 'failed', error: result.error.slice(0, 300), updatedAt: now, version: bumped(),
@@ -238,7 +264,7 @@ async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: Sho
       } else if (!counted) failed++;
     }
   }
-  return { sent, failed };
+  return { sent, failed, stop: Boolean(stopped) };
 }
 
 /**
@@ -265,22 +291,22 @@ export async function sendDueStockEmailsOnce(passMs: number = EMAIL_PASS_MS): Pr
   await orm.update(storefrontStockAlerts)
     .set({ status: 'failed', error: 'پیام بیش از یک روز در صف ماند', updatedAt: systemNowUtcIso(), version: bumped() })
     .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), sql`${storefrontStockAlerts.notifiedAt} < now() - make_interval(hours => ${SMS_QUEUED_MAX_HOURS})`));
-  if (!await emailsMayGo()) return total;
+  let may = await emailsMayGo();
+  if (!may) return total;
   // a row claimed its most times and never recorded (a send whose outcome was lost) is closed, never sent again and again
   await orm.update(storefrontStockAlerts)
     .set({ status: 'failed', error: 'وضعیت ارسال نامعلوم است (سرور میان ارسال بازایستاد)', updatedAt: systemNowUtcIso(), version: bumped() })
     .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), gte(storefrontStockAlerts.attempts, EMAIL_ATTEMPTS_MAX), lte(storefrontStockAlerts.nextAttemptAt, sql`now()`)));
   const origin = await siteOrigin(orm);
   const until = Date.now() + passMs;
-  for (;;) {
-    const may = await emailsMayGo();
-    if (!may) break;
+  while (may) {
     const claimed = await claimDueEmails();
     if (claimed.length === 0) break;
     const done = await sendBatch(claimed, may.server, may.shop, origin);
     total.sent += done.sent;
     total.failed += done.failed;
-    if (claimed.length < EMAIL_SEND_BATCH || Date.now() >= until) break;
+    if (done.stop || claimed.length < EMAIL_SEND_BATCH || Date.now() >= until) break;
+    may = await emailsMayGo();
   }
   return total;
 }

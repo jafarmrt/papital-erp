@@ -39,8 +39,12 @@ export interface EmailMessage {
   text: string;
 }
 
-/** v12 phase 12d: `retryable` false when the receiving server refused the recipient or the mail itself for good (`refusedForGood`) */
-export type EmailSendResult = { ok: true } | { ok: false; error: string; retryable?: boolean };
+/**
+ * v12 phase 12d: `retryable` false when the receiving server refused the recipient or the mail itself for good
+ * (`refusedForGood`); `shopSide` true when the failure is the shop's own server or settings, not this message
+ * (`shopSideFailure`): a queue then stops for now instead of spending each message's tries on it.
+ */
+export type EmailSendResult = { ok: true } | { ok: false; error: string; retryable?: boolean; shopSide?: boolean };
 
 const UNSAFE = 'نشانی سرور ایمیل داخلی یا رزروشده است و برای امنیت پذیرفته نمی‌شود.';
 
@@ -77,25 +81,38 @@ function failureOf(err: unknown): string {
 }
 
 /**
+ * v12 phase 12d review (round 4): a failure of the shop's own side, never of this message: the server not reached or
+ * not answering (`ECONNECTION`, `ETIMEDOUT`, `ESOCKET`, `EDNS`, `ETLS`), its sign-in refused (`EAUTH`, 530, 535), or
+ * its sender address refused (`MAIL FROM`). The shop fixes it in its settings; until then every message would fail the same.
+ */
+export function shopSideFailure(err: unknown): boolean {
+  const { code, responseCode, command } = (err ?? {}) as { code?: unknown; responseCode?: unknown; command?: unknown };
+  if (['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ETLS', 'EAUTH'].includes(String(code ?? ''))) return true;
+  const answer = Number(responseCode);
+  if (answer === 530 || answer === 535) return true;
+  return (code === 'EENVELOPE' || code === 'EMESSAGE') && String(command ?? '').toUpperCase().startsWith('MAIL');
+}
+
+/**
  * v12 phase 12d review: the receiving server refused this message for good, so sending it again changes nothing: a 5xx
  * answer to its recipient or its content, or an address nodemailer itself could not use (no answer code). A 4xx answer
- * (greylisting, a full mailbox for now) passes, and so does what the shop fixes in its own settings (round 3): a refused
- * sender address (`MAIL FROM`), a refusal for its sign-in (530, 535) or its rights to send (`5.7.x`, as «relaying
- * denied»): those are tried again, so one wrong setting never closes every queued email at once.
+ * (greylisting, a full mailbox for now) passes and is tried again, as is a `5.7.x` answer (round 3: a rights refusal may
+ * be the shop's relay as well as the recipient's policy, so it is tried again, at most `EMAIL_ATTEMPTS_MAX` times), and
+ * so is a failure of the shop's own side (`shopSideFailure`).
  */
 export function refusedForGood(err: unknown): boolean {
-  const { code, responseCode, command, response } = (err ?? {}) as { code?: unknown; responseCode?: unknown; command?: unknown; response?: unknown };
+  if (shopSideFailure(err)) return false;
+  const { code, responseCode, response } = (err ?? {}) as { code?: unknown; responseCode?: unknown; response?: unknown };
   if (code !== 'EENVELOPE' && code !== 'EMESSAGE') return false;
-  if (String(command ?? '').toUpperCase().startsWith('MAIL')) return false;
   const answer = Number(responseCode);
   if (!answer) return code === 'EENVELOPE';
-  if (answer === 530 || answer === 535 || /\b5\.7\.\d{1,3}\b/.test(String(response ?? ''))) return false;
+  if (/\b5\.7\.\d{1,3}\b/.test(String(response ?? ''))) return false;
   return answer >= 500;
 }
 
 export async function sendEmail(server: EmailServer, message: EmailMessage): Promise<EmailSendResult> {
   const checked = await checkedAddress(server.host, server.port);
-  if ('error' in checked) return { ok: false, error: checked.error };
+  if ('error' in checked) return { ok: false, error: checked.error, shopSide: true };
   const address = checked.address;
   const transport = nodemailer.createTransport({
     host: address,
@@ -120,7 +137,7 @@ export async function sendEmail(server: EmailServer, message: EmailMessage): Pro
   } catch (err) {
     // only the kind of failure is logged: the server's words may carry its address or a user name
     logger.warn(`Storefront email not sent: ${String((err as { code?: unknown })?.code ?? 'unknown')}`);
-    return { ok: false, error: failureOf(err), retryable: !refusedForGood(err) };
+    return { ok: false, error: failureOf(err), retryable: !refusedForGood(err), shopSide: shopSideFailure(err) };
   } finally {
     transport.close();
   }

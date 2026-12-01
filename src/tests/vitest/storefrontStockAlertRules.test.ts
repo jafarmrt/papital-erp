@@ -1,7 +1,7 @@
 // v12 phase 12d review (round 2): the email hidden in part fits `sent_to`, and only a refusal for good stops the tries
 import { describe, expect, it } from 'vitest';
 import { STOCK_ALERT_SENT_TO_MAX, maskedEmail } from '../../lib/storefront/storefrontStockAlertContracts';
-import { refusedForGood } from '../../services/storefront/storefrontEmailClient';
+import { refusedForGood, shopSideFailure } from '../../services/storefront/storefrontEmailClient';
 
 describe('stock alert email rules', () => {
   it('hides an email in part and never past the length sent_to holds', () => {
@@ -20,8 +20,18 @@ describe('stock alert email rules', () => {
     expect(refusedForGood({ code: 'EENVELOPE', responseCode: 553, command: 'MAIL FROM' })).toBe(false);
     expect(refusedForGood({ code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO', response: '550 5.7.1 Relaying denied' })).toBe(false);
     expect(refusedForGood({ code: 'EENVELOPE', responseCode: 530, command: 'RCPT TO', response: '530 Authentication required' })).toBe(false);
+    expect(refusedForGood({ code: 'EAUTH', responseCode: 535, command: 'AUTH PLAIN' })).toBe(false);
     expect(refusedForGood({ code: 'EENVELOPE', command: 'API', message: 'No recipients defined' })).toBe(true);
     expect(refusedForGood({ code: 'ECONNECTION' })).toBe(false);
     expect(refusedForGood(undefined)).toBe(false);
+  });
+
+  it('names a failure of the shop\'s own server or settings, never one of a message', () => {
+    for (const err of [{ code: 'ECONNECTION' }, { code: 'ETIMEDOUT' }, { code: 'EAUTH', responseCode: 535 }, { code: 'EENVELOPE', responseCode: 530, command: 'RCPT TO' }, { code: 'EENVELOPE', responseCode: 553, command: 'MAIL FROM' }]) {
+      expect(shopSideFailure(err), JSON.stringify(err)).toBe(true);
+    }
+    for (const err of [{ code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' }, { code: 'EENVELOPE', responseCode: 450, command: 'RCPT TO' }, { code: 'EMESSAGE', responseCode: 554, command: 'DATA' }, undefined]) {
+      expect(shopSideFailure(err), JSON.stringify(err)).toBe(false);
+    }
   });
 });
