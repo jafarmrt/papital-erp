@@ -48,6 +48,7 @@ const puts = () => (fetchJson.mock.calls as Call[]).filter(([, init]) => init?.m
 function open(options: { list?: () => CollectionTextList; save?: (body: Record<string, unknown>) => Promise<{ data: CollectionTextRow }> | { data: CollectionTextRow } } = {}) {
   fetchJson.mockImplementation(async (url: string, init?: { method?: string; body?: string }) => {
     if (url === '/storefront/collections' && !init) return options.list ? options.list() : LIST;
+    if (url.startsWith('/storefront/pages/image-options') && !init) return { data: [{ id: 40, title: 'عکس تازه', section: 'کالکشن‌ها', itemCode: '', width: 2000, height: 860 }], total: 1, page: 1, limit: 24 };
     if (url === '/storefront/collections' && init?.method === 'PUT') {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       if (options.save) return options.save(body);
@@ -278,6 +279,17 @@ describe('the page of a collection in its form (site design piece 15)', () => {
     expect(within(form).getByText(/همان شکل پیشین/)).toBeTruthy();
     fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
     await waitFor(() => expect(puts()).toEqual([expect.objectContaining({ headerStyle: 'small', mobileImageAssetId: null, imageAssetId: 31 })]));
+  });
+
+  it('lets the phone crop go when another image is chosen, for it was cut from the one before', async () => {
+    permissions.current = ['site_content.manage', 'media.view'];
+    open({ list: () => ({ data: [PAGED], pages: PAGES, blocks: BLOCKS }) });
+    const form = await openRow('لاجورد');
+    fireEvent.click(within(form).getByRole('button', { name: /^عوض کردن عکس: تصویر کالکشن/ }));
+    fireEvent.click(await within(form).findByRole('button', { name: 'عکس تازه' }));
+    expect(within(form).queryByText('برش گوشی')).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(puts()).toEqual([expect.objectContaining({ imageAssetId: 40, mobileImageAssetId: null, gridImageAssetId: 33 })]));
   });
 
   it('drops the phone crop with the image, and the words of a photo taken out', async () => {

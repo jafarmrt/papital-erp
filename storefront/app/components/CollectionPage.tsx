@@ -14,8 +14,8 @@ import { NewsCover } from './NewsCover';
  * image taller instead of running out of it; below a computer the card is under the image. Other paragraphs follow.
  */
 const srcSetOf = (image: SitePageImage) => (image.thumb ? `${mediaPath(image.sha256, true)} 400w, ${mediaPath(image.sha256)} ${image.width ?? 1600}w` : mediaPath(image.sha256));
-/** the width under which a phone's own crop is drawn (Tailwind's `sm`) */
-const PHONE_MEDIA = '(max-width: 639px)';
+/** the width under which a phone's own crop is drawn: below Tailwind's `sm` (40rem), in rem as it is, whatever the visitor's font size */
+const PHONE_MEDIA = '(max-width: 39.99rem)';
 
 export function CollectionHead({ page, title }: { page: SiteCollectionPage; title: string }) {
   const text = page.text;

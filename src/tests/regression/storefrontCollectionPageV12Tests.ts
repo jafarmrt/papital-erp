@@ -186,8 +186,8 @@ export async function runStorefrontCollectionPageV12Tests(shouldRun: (id: string
     if (bare.status !== 200 || bareKeys.intro !== '' || bareKeys.image !== null || bareKeys.headerStyle !== 'large' || (bareKeys.others ?? []).map(o => o.name).join('|') !== [second, main].sort((a, b) => a.localeCompare(b, 'fa')).join('|')) {
       wrong.push(`a collection with nothing written: ${bare.status} ${JSON.stringify(bare.body).slice(0, 300)}`);
     }
-    const closed = [(await pageOf(offSite)).status, (await pageOf(`هیچ ${tag}`)).status, (await pageOf('ب'.repeat(500))).status, (await request(app).get(`/api/storefront/v1/collections/${encodeURIComponent(main)}`)).status].join(',');
-    if (closed !== '404,404,404,401') wrong.push(`a collection off the site, none by the name, a name no item can carry, no key: ${closed}`);
+    const closed = [(await pageOf(offSite)).status, (await pageOf(`هیچ ${tag}`)).status, (await pageOf('ب'.repeat(2001))).status, (await request(app).get(`/api/storefront/v1/collections/${encodeURIComponent(main)}`)).status].join(',');
+    if (closed !== '404,404,400,401') wrong.push(`a collection off the site, none by the name, a name no address could carry, no key: ${closed}`);
 
     // 4) the phone's crop goes with the image it was cut from (even for a caller that does not send it) and with the simple
     // head; without its image the head is simple; the photo among the products taken out is no longer served; the block

@@ -121,13 +121,16 @@ describe('a collection page on the site', () => {
     expect(status).toBe(200);
     expect(html.match(/<h1/g)).toHaveLength(1);
     const head = html.slice(html.indexOf('data-collection-head="large"'), html.indexOf('</header>', html.indexOf('data-collection-head="large"')));
-    expect(head).toMatch(/<source media="\(max-width: 639px\)" srcSet="\/media\/f{64}-thumb\.webp 400w, \/media\/f{64}\.webp 1080w"/);
+    expect(head).toMatch(/<source media="\(max-width: 39\.99rem\)" srcSet="\/media\/f{64}-thumb\.webp 400w, \/media\/f{64}\.webp 1080w"/);
     expect(head).toMatch(/<img [^>]*alt="کاشی هفت‌رنگ"/);
     expect(head).toMatch(/<h1[^>]*>کالکشن نمونه‌الف<\/h1>/);
     expect(head).toContain('نقش این کالکشن از کاشی آمده است.');
     expect(head).toMatch(/href="\/pages\/about-tiles"[^>]*>آشنایی بیشتر</);
     // the first paragraph sits on the card, the second under the image
     expect(head.indexOf('بند دوم دربارهٔ ساخت.')).toBeGreaterThan(head.indexOf('آشنایی بیشتر'));
+    // the head's image is the one the page hurries for; the cards' images wait their turn
+    expect(html.match(/fetchPriority="high"|fetchpriority="high"/gi)).toHaveLength(1);
+    expect(head).toMatch(/fetchPriority="high"|fetchpriority="high"/i);
   });
 
   it('draws the photo among the products after the fourth card, two cards wide, with its line and no link', async () => {
