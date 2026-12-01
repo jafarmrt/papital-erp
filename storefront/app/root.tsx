@@ -47,6 +47,10 @@ export async function loader({ request }: Route.LoaderArgs) {
     /** v11 phase 8.2: the site takes orders, so the cart and «افزودن به سبد» show */
     ordering: settings.ordering === true,
     cartCount: settings.ordering === true ? cartCount(cartOf(request)) : 0,
+    /** v12 phase 12c: the hearts and «علاقه‌مندی‌های من» (an account's, so only while the site takes orders) */
+    wishlist: settings.wishlist === true && settings.ordering === true,
+    /** v12 phase 12c: «اخیراً دیده‌اید», this browser's own (under the same switch) */
+    recent: settings.wishlist === true,
     /** a session cookie is there (it may have expired: /account then asks to sign in again) */
     signedIn: sessionOf(request) !== '',
     siteUrl: env.siteUrl,

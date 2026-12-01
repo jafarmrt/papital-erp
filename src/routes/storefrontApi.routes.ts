@@ -23,6 +23,7 @@ import { buyerOrder, sendReceipt } from '../services/storefront/storefrontOrderB
 import { orderAccessByPhone } from '../services/storefront/storefrontOrderTrack.service.js';
 import { EMAIL_ADDRESS_MAX, EMAIL_PROOF_MAX } from '../lib/storefront/storefrontEmailRules.js';
 import { storefrontEmailRoutes } from './storefrontApiEmail.routes.js';
+import { storefrontWishlistRoutes } from './storefrontApiWishlist.routes.js';
 import { PAGE_PREVIEW_KEY_MAX, PAGE_SLUG_MAX } from '../lib/storefront/storefrontPageRules.js';
 import { contentImageFile, publicPage, publicPages } from '../services/storefront/storefrontPagePublic.js';
 import { publicHome } from '../services/storefront/storefrontHomePublic.js';
@@ -552,5 +553,8 @@ router.post('/account/addresses/:id/default', writeLimiter, validate(addressDefa
 router.delete('/account/addresses/:id', writeLimiter, validate(addressSchema), asyncHandler(async (req: Request, res: Response) => {
   res.json({ data: await removeAddress(sessionOf(req), Number(req.params.id)) });
 }));
+
+// v12 phase 12c: the account's «علاقه‌مندی‌ها» (`storefrontApiWishlist.routes.ts`)
+router.use(storefrontWishlistRoutes({ writeLimiter, sessionOf }));
 
 export default router;

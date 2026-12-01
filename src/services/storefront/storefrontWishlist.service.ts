@@ -1,0 +1,123 @@
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { orm, type DbExecutor } from '../../db/drizzle.js';
+import { items, storefrontProducts, storefrontWishlistItems } from '../../db/schema.js';
+import { ConflictError, NotFoundError } from '../../errors/customErrors.js';
+import { logActivity } from '../../lib/auditLogger.js';
+import { systemNowUtcIso } from '../../lib/businessClock.js';
+import { WISHLIST_MAX, type StorefrontWishlist, type StorefrontWishlistSaved } from '../../lib/storefront/storefrontWishlistContracts.js';
+import { cardsOfItems, publicItemsOnSale } from './storefrontCatalog.service.js';
+import { STOREFRONT_BOT_USER } from './storefrontCustomer.js';
+import { requireAccount } from './storefrontBuyerAuth.service.js';
+import { wishlistOn } from './storefrontWishlistSwitch.js';
+
+/**
+ * v12 phase 12c (start plan V12_SITE_NEXT_START_PLAN.md §9.4): «علاقه‌مندی‌ها», the products a buyer account keeps on
+ * the site, and the switch «علاقه‌مندی‌ها روی سایت باشد» (`sf_wishlist_enabled`, off by default; while it is off every
+ * wishlist route is the same 404, as are all account routes while the site takes no orders). An account reads and changes
+ * only its own list, through its session; a product is added only while it is on the site, and one that leaves the site
+ * stays in the list as its name only. One account's list changes one at a time (an advisory lock), so the cap and the
+ * one live row a product hold under concurrent taps; the partial unique index is the last guard. Every change writes its
+ * audit row naming the account and the item only. The ERP shows no account's list: only how many accounts keep each
+ * product (`wishlistCounts`, in «کالاهای سایت»).
+ */
+const notFound = () => new NotFoundError('پیدا نشد');
+
+/** The signed-in account, once the switch is on (a 404 before the session is read, like any route the site does not have) */
+async function wishlistAccount(rawToken: unknown) {
+  if (!await wishlistOn(orm)) throw notFound();
+  return requireAccount(rawToken);
+}
+
+async function lockList(tx: DbExecutor, accountId: number): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`storefront-wishlist:${accountId}`}))`);
+}
+
+const live = (accountId: number) => and(eq(storefrontWishlistItems.accountId, accountId), eq(storefrontWishlistItems.isDeleted, 0));
+
+/** The account's live rows, the newest first, with each item's name and address name */
+async function rowsOf(executor: DbExecutor, accountId: number) {
+  return executor.select({ id: storefrontWishlistItems.id, itemId: storefrontWishlistItems.itemId, slug: storefrontProducts.slug, name: items.name })
+    .from(storefrontWishlistItems)
+    .innerJoin(items, eq(items.id, storefrontWishlistItems.itemId))
+    .innerJoin(storefrontProducts, eq(storefrontProducts.itemId, storefrontWishlistItems.itemId))
+    .where(live(accountId))
+    .orderBy(desc(storefrontWishlistItems.createdAt), desc(storefrontWishlistItems.id));
+}
+
+const savedOf = async (executor: DbExecutor, accountId: number): Promise<StorefrontWishlistSaved> => ({
+  slugs: (await rowsOf(executor, accountId)).map(r => r.slug), max: WISHLIST_MAX,
+});
+
+/** `GET /account/wishlist`: the kept products, each with the card of the site while it is on the site */
+export async function myWishlist(rawToken: unknown): Promise<StorefrontWishlist> {
+  const account = await wishlistAccount(rawToken);
+  const rows = await rowsOf(orm, account.id);
+  const cards = await cardsOfItems(rows.map(r => r.itemId));
+  return {
+    data: rows.map((r) => {
+      const card = cards.get(r.itemId) ?? null;
+      return { slug: r.slug, name: card?.name ?? r.name, card };
+    }),
+    max: WISHLIST_MAX,
+  };
+}
+
+/** `GET /account/wishlist/saved`: only the address names, for the hearts of the cards */
+export async function mySavedProducts(rawToken: unknown): Promise<StorefrontWishlistSaved> {
+  const account = await wishlistAccount(rawToken);
+  return savedOf(orm, account.id);
+}
+
+/** `POST /account/wishlist/:slug`: keeps a product that is on the site now; one already kept stays as it is */
+export async function keepProduct(rawToken: unknown, slug: string): Promise<StorefrontWishlistSaved> {
+  const account = await wishlistAccount(rawToken);
+  const product = (await publicItemsOnSale()).find(item => item.slug === slug);
+  if (!product) throw new NotFoundError('این محصول روی سایت نیست.', undefined, 'STOREFRONT_WISHLIST_PRODUCT_NOT_FOUND');
+  return orm.transaction(async (tx) => {
+    await lockList(tx, account.id);
+    const rows = await tx.select({ itemId: storefrontWishlistItems.itemId }).from(storefrontWishlistItems).where(live(account.id));
+    if (!rows.some(r => r.itemId === product.itemId)) {
+      if (rows.length >= WISHLIST_MAX) {
+        throw new ConflictError(`در علاقه‌مندی‌ها حداکثر ${WISHLIST_MAX.toLocaleString('fa-IR')} محصول می‌ماند؛ یکی را بردارید و دوباره امتحان کنید.`, undefined, 'STOREFRONT_WISHLIST_FULL');
+      }
+      const [created] = await tx.insert(storefrontWishlistItems).values({ accountId: account.id, itemId: product.itemId })
+        .returning({ id: storefrontWishlistItems.id });
+      await logActivity({
+        tx, username: STOREFRONT_BOT_USER, action: 'CREATE', entity: 'علاقه‌مندی خریدار سایت', entityId: created.id,
+        description: 'محصولی به علاقه‌مندی‌های حساب خریدار سایت افزوده شد', details: { after: { accountId: account.id, itemId: product.itemId } },
+      });
+    }
+    return savedOf(tx, account.id);
+  });
+}
+
+/** `DELETE /account/wishlist/:slug`: a soft delete; a product not in the list (or gone from it) changes nothing */
+export async function dropProduct(rawToken: unknown, slug: string): Promise<StorefrontWishlistSaved> {
+  const account = await wishlistAccount(rawToken);
+  return orm.transaction(async (tx) => {
+    await lockList(tx, account.id);
+    const [row] = await tx.select({ id: storefrontWishlistItems.id, itemId: storefrontWishlistItems.itemId }).from(storefrontWishlistItems)
+      .innerJoin(storefrontProducts, eq(storefrontProducts.itemId, storefrontWishlistItems.itemId))
+      .where(and(live(account.id), eq(storefrontProducts.slug, slug)));
+    if (row) {
+      await tx.update(storefrontWishlistItems)
+        .set({ isDeleted: 1, updatedAt: systemNowUtcIso(), version: sql`${storefrontWishlistItems.version} + 1` })
+        .where(eq(storefrontWishlistItems.id, row.id));
+      await logActivity({
+        tx, username: STOREFRONT_BOT_USER, action: 'DELETE', entity: 'علاقه‌مندی خریدار سایت', entityId: row.id,
+        description: 'محصولی از علاقه‌مندی‌های حساب خریدار سایت برداشته شد', details: { before: { accountId: account.id, itemId: row.itemId }, after: { isDeleted: true } },
+      });
+    }
+    return savedOf(tx, account.id);
+  });
+}
+
+/** «کالاهای سایت»: how many accounts keep each of these items now (no account is named) */
+export async function wishlistCounts(executor: DbExecutor, itemIds: readonly number[]): Promise<Map<number, number>> {
+  if (itemIds.length === 0) return new Map();
+  const rows = await executor.select({ itemId: storefrontWishlistItems.itemId, count: sql<number>`count(*)::int` })
+    .from(storefrontWishlistItems)
+    .where(and(inArray(storefrontWishlistItems.itemId, [...itemIds]), eq(storefrontWishlistItems.isDeleted, 0)))
+    .groupBy(storefrontWishlistItems.itemId);
+  return new Map(rows.map(r => [r.itemId, r.count]));
+}

@@ -1,0 +1,45 @@
+import { Router, type Request, type RequestHandler, type Response } from 'express';
+import { z } from 'zod';
+import { asyncHandler } from '../middleware/asyncHandler.js';
+import { validate } from '../middleware/validate.js';
+import { STOREFRONT_SLUG_MAX, STOREFRONT_SLUG_PATTERN } from '../lib/storefront/storefrontRules.js';
+import { dropProduct, keepProduct, mySavedProducts, myWishlist } from '../services/storefront/storefrontWishlist.service.js';
+
+/**
+ * v12 phase 12c (start plan V12_SITE_NEXT_START_PLAN.md §9.4): the «علاقه‌مندی‌ها» routes of the Storefront API, mounted
+ * inside its router (`storefrontApi.routes.ts`), so the site's key, the site switch and the shared limits stand in front
+ * of every one; a change has the tighter per-buyer limit of the writes. Each reads and changes only the list of the
+ * session's own account, and answers only address names and the cards anyone sees in a list.
+ */
+export interface WishlistRouteDeps {
+  writeLimiter: RequestHandler;
+  sessionOf: (req: Request) => string;
+}
+
+const slugSchema = z.object({
+  params: z.object({ slug: z.string().min(1).max(STOREFRONT_SLUG_MAX).regex(STOREFRONT_SLUG_PATTERN) }).strict(),
+  body: z.object({}).strict().optional(),
+});
+
+export function storefrontWishlistRoutes(deps: WishlistRouteDeps): Router {
+  const router = Router();
+  const { writeLimiter, sessionOf } = deps;
+
+  router.get('/account/wishlist', asyncHandler(async (req: Request, res: Response) => {
+    res.json({ data: await myWishlist(sessionOf(req)) });
+  }));
+
+  router.get('/account/wishlist/saved', asyncHandler(async (req: Request, res: Response) => {
+    res.json({ data: await mySavedProducts(sessionOf(req)) });
+  }));
+
+  router.post('/account/wishlist/:slug', writeLimiter, validate(slugSchema), asyncHandler(async (req: Request, res: Response) => {
+    res.json({ data: await keepProduct(sessionOf(req), String(req.params.slug)) });
+  }));
+
+  router.delete('/account/wishlist/:slug', writeLimiter, validate(slugSchema), asyncHandler(async (req: Request, res: Response) => {
+    res.json({ data: await dropProduct(sessionOf(req), String(req.params.slug)) });
+  }));
+
+  return router;
+}

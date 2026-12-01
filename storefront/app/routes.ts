@@ -34,6 +34,9 @@ export default [
   route('account/sign-out', 'routes/accountSignOut.ts'),
   // v11 phase 8.2: the cart, the checkout, an order's page and the account's own orders
   route('account', 'routes/account.tsx'),
+  // v12 phase 12c: «علاقه‌مندی‌های من» (where every heart is sent), and the kept products for a page's hearts
+  route('account/wishlist', 'routes/accountWishlist.tsx'),
+  route('account/wishlist/saved', 'routes/accountWishlistSaved.ts'),
   route('cart', 'routes/cart.tsx'),
   route('checkout', 'routes/checkout.tsx'),
   route('orders/track', 'routes/orderTrack.tsx'),

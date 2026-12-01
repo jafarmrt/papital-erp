@@ -1,0 +1,122 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import { RECENTLY_VIEWED_MAX } from '@erp/storefront/storefrontWishlistContracts';
+import type { StorefrontImage } from '@erp/storefront/storefrontContracts';
+
+/**
+ * v12 phase 12c (start plan V12_SITE_NEXT_START_PLAN.md §9.4): the browser's side of «علاقه‌مندی‌ها» and «اخیراً
+ * دیده‌اید».
+ *
+ * - Which products the signed-in buyer keeps is never in a page itself (a page may be kept by a browser or anything
+ *   between, and is the same for everyone): once the page's script runs it asks this site once
+ *   (`/account/wishlist/saved`), and every heart on the page shows it. A heart's own answer replaces it.
+ * - «اخیراً دیده‌اید» lives in this browser only (`localStorage`), and nothing of it goes to the shop: the last
+ *   `RECENTLY_VIEWED_MAX` products seen, the newest first, each only as much as its small card needs. A storage the
+ *   browser refuses (a private window, a full disk) keeps nothing, and the page is the same without it.
+ */
+let saved: ReadonlySet<string> | null = null;
+let asking = false;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+const tell = () => { for (const listener of listeners) listener(); };
+
+/** The products kept, as one of the site's answers says (only what it holds is taken: address names) */
+export function setSaved(slugs: unknown): void {
+  saved = Array.isArray(slugs) ? new Set(slugs.filter((slug): slug is string => typeof slug === 'string' && slug.length <= 120)) : saved;
+  tell();
+}
+
+/**
+ * The kept products of the signed-in buyer, or null while not known (before the script, a guest, a failed ask). Asked
+ * once a page load; forgotten when the buyer signs out, so the next buyer of the same browser is asked afresh.
+ */
+export function useSaved(active: boolean): ReadonlySet<string> | null {
+  const value = useSyncExternalStore(subscribe, () => saved, () => null);
+  useEffect(() => {
+    if (!active) {
+      if (saved !== null) { saved = null; tell(); }
+      return;
+    }
+    if (saved !== null || asking) return;
+    asking = true;
+    fetch('/account/wishlist/saved', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(res => (res.ok ? res.json() as Promise<{ slugs?: unknown }> : null))
+      .then((answer) => { if (answer) setSaved(answer.slugs); })
+      .catch(() => undefined)
+      .finally(() => { asking = false; });
+  }, [active]);
+  return active ? value : null;
+}
+
+/** One product of «اخیراً دیده‌اید»: enough for its small card, never a price (a price kept here would grow old) */
+export interface RecentProduct {
+  slug: string;
+  name: string;
+  cover: Pick<StorefrontImage, 'sha256' | 'alt' | 'width' | 'height'> | null;
+}
+
+const RECENT_KEY = 'sf_recent';
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const SHA = /^[0-9a-f]{64}$/;
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const size = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 20_000 ? value : null);
+
+/** What the browser kept, as the site trusts it: anything else (an old shape, a hand's change) is left out */
+export function recentOf(raw: string | null): RecentProduct[] {
+  let list: unknown;
+  try {
+    list = JSON.parse(raw ?? '[]');
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: RecentProduct[] = [];
+  for (const row of list) {
+    if (!isRecord(row) || typeof row.slug !== 'string' || !SLUG.test(row.slug) || row.slug.length > 120 || seen.has(row.slug)) continue;
+    if (typeof row.name !== 'string' || !row.name.trim()) continue;
+    const cover = isRecord(row.cover) && typeof row.cover.sha256 === 'string' && SHA.test(row.cover.sha256)
+      ? { sha256: row.cover.sha256, alt: typeof row.cover.alt === 'string' ? row.cover.alt.slice(0, 200) : '', width: size(row.cover.width), height: size(row.cover.height) }
+      : null;
+    seen.add(row.slug);
+    out.push({ slug: row.slug, name: row.name.slice(0, 200), cover });
+    if (out.length >= RECENTLY_VIEWED_MAX) break;
+  }
+  return out;
+}
+
+const storage = (): Storage | null => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+export function readRecent(): RecentProduct[] {
+  try {
+    return recentOf(storage()?.getItem(RECENT_KEY) ?? null);
+  } catch {
+    return [];
+  }
+}
+
+/** A product seen now goes first; the oldest beyond the limit go */
+export function rememberSeen(product: RecentProduct): void {
+  const next = [product, ...readRecent().filter(p => p.slug !== product.slug)].slice(0, RECENTLY_VIEWED_MAX);
+  try {
+    storage()?.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // a browser that keeps nothing (a private window, a full disk): the row is simply not there
+  }
+}
+
+export function forgetRecent(): void {
+  try {
+    storage()?.removeItem(RECENT_KEY);
+  } catch {
+    // nothing kept, nothing to forget
+  }
+}

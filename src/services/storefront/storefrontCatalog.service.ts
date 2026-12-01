@@ -20,6 +20,7 @@ import { keptOnSale, keptStock } from './storefrontOnSaleCache.js';
 import { catalogFilterCounts, filteredItems, needsAllStock, type CatalogFilterItem } from '../../lib/storefront/storefrontCatalogFilters.js';
 import { bestSaleOf, saleCovers, type LiveSale, type SalePrice } from '../../lib/storefront/storefrontSaleRules.js';
 import { salesToday } from './storefrontSaleLive.js';
+import { wishlistOn } from './storefrontWishlistSwitch.js';
 
 /**
  * v11 phase 8.1 (package 18): what the Storefront API answers the site app, read only. An item is on the site while its
@@ -254,6 +255,23 @@ export async function campaignCards(products: CampaignProducts, limit: number): 
   });
 }
 
+/**
+ * v12 phase 12c: the cards of the items of a buyer's «علاقه‌مندی‌ها» that are on the site now, by item; each exactly the
+ * card anyone sees in a list (the retail price, a group's buyer is priced by the site as everywhere else)
+ */
+export async function cardsOfItems(itemIds: readonly number[]): Promise<Map<number, StorefrontProductCard>> {
+  const settings = await storefrontSettingValues(orm);
+  const wanted = new Set(itemIds);
+  const chosen = (await publicOnSale(settings)).filter(item => wanted.has(item.itemId));
+  const ids = chosen.map(i => i.itemId);
+  const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
+  const covers = await imagesOf(orm, ids, { coverOnly: true });
+  return new Map(chosen.map((item) => {
+    const cover = covers.get(item.itemId)?.[0];
+    return [item.itemId, cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null)];
+  }));
+}
+
 /** At most this many other items of the same design are shown on a product page */
 export const SAME_DESIGN_MAX = 12;
 
@@ -309,6 +327,7 @@ export async function publicSettings(): Promise<StorefrontPublicSettings> {
     smsLogin: await smsLoginOn(orm),
     emailLogin: await emailCodesOn(orm),
     ordering: settings.enabled && settings.ordersEnabled,
+    wishlist: await wishlistOn(orm),
     shippingMethods: methods.map(({ id: _id, version: _version, isActive: _active, sortOrder: _sort, ...method }) => method),
   };
 }
