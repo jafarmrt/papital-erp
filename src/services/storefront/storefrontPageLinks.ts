@@ -55,21 +55,31 @@ export async function collectionsLinkingTo(executor: DbExecutor, pageId: number)
 }
 
 /**
- * Site design piece 12: the other pages (and «بستهٔ بخش‌ها») whose tiles lead to this page, in their draft or their copy
- * on the site, by their titles; removing it or taking it off the site says those tiles lose their link (piece 12 review)
+ * Site design piece 12: the other pages (and «بستهٔ بخش‌ها») whose tiles lead to a page or a news item, in their draft or
+ * their copy on the site, each named as what it is («صفحهٔ «…»», «بستهٔ «…»»); removing the target or taking it off the
+ * site says those tiles lose their link (piece 12 review). The database only hands over the rows that name the id at all
+ * (the JSON as text), and each is then read as the rules read it.
  */
-export async function pagesLinkingTo(executor: DbExecutor, pageId: number): Promise<string[]> {
+export async function pagesLinkingTo(executor: DbExecutor, target: { pageId: number } | { newsId: number }): Promise<string[]> {
+  const [key, id] = 'pageId' in target ? ['pageId', target.pageId] as const : ['newsId', target.newsId] as const;
+  // jsonb as text writes `"pageId": 7`; the id is a whole number, so the pattern holds nothing but digits of it
+  const names = `"${key}": ${Math.trunc(id)}([^0-9]|$)`;
   const rows = await executor.select({ id: storefrontPages.id, kind: storefrontPages.kind, title: storefrontPages.title, sections: storefrontPages.sections, published: storefrontPages.published })
-    .from(storefrontPages).where(and(eq(storefrontPages.isDeleted, 0), ne(storefrontPages.kind, 'home'), ne(storefrontPages.id, pageId))).orderBy(asc(storefrontPages.id));
+    .from(storefrontPages)
+    .where(and(
+      eq(storefrontPages.isDeleted, 0), ne(storefrontPages.kind, 'home'), ...('pageId' in target ? [ne(storefrontPages.id, target.pageId)] : []),
+      sql`(${storefrontPages.sections}::text ~ ${names} OR coalesce(${storefrontPages.published}::text, '') ~ ${names})`,
+    ))
+    .orderBy(asc(storefrontPages.id));
   return rows.filter((row) => {
     try {
       const links = [...pageSectionLinks(Array.isArray(row.sections) ? row.sections : []), ...pageSectionLinks(Array.isArray(row.published?.sections) ? row.published.sections : [])];
-      return links.some(({ link }) => link.kind === 'content' && link.pageId === pageId);
+      return links.some(({ link }) => (key === 'pageId' ? link.kind === 'content' && link.pageId === id : link.kind === 'news' && link.newsId === id));
     } catch {
       // a row changed by hand into another shape names no link
       return false;
     }
-  }).map(row => row.title);
+  }).map(row => `${row.kind === 'block' ? 'بستهٔ' : 'صفحهٔ'} «${row.title}»`);
 }
 
 /**

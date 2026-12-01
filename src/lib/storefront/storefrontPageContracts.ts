@@ -45,7 +45,7 @@ export interface PageDetail extends PageListRow {
   linkedCollections: string[];
   /** v12 phase 10e: a slide's button or a banner of «صفحهٔ اصلی» leads to this page */
   linkedFromHome: boolean;
-  /** site design piece 12: the other pages and blocks whose «کاشی‌های عکس‌دار» lead to this page, by their titles */
+  /** site design piece 12: the other pages and blocks whose «کاشی‌های عکس‌دار» lead to this page, each named («صفحهٔ «…»») */
   linkedFromPages?: string[];
 }
 

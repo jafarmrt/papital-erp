@@ -4,7 +4,7 @@ import request from 'supertest';
 import { and, eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { appSettings, itemPrices, items, mediaAssets, mediaSections, storefrontContentAssets, storefrontPages, storefrontProducts } from '../../db/schema.js';
+import { appSettings, itemPrices, items, mediaAssets, mediaSections, storefrontContentAssets, storefrontNews, storefrontPages, storefrontProducts } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
@@ -29,6 +29,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
   const name = 'site design piece 12: tiles and steps are checked on save and publish, and the site gets each tile by file key with where its link leads now, without ids';
   const tStart = Date.now();
   const pageIds: number[] = [];
+  const newsIds: number[] = [];
   const assetIds: number[] = [];
   const itemIds: number[] = [];
   const files: string[] = [];
@@ -36,6 +37,9 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
   const [savedHome] = await orm.select().from(storefrontPages).where(eq(storefrontPages.slug, HOME_PAGE_SLUG));
+  const savedHomeAssets = savedHome
+    ? await orm.select().from(storefrontContentAssets).where(and(eq(storefrontContentAssets.contentKind, 'page'), eq(storefrontContentAssets.contentId, savedHome.id)))
+    : [];
   try {
     const { getTestApp, getAdminSession } = await import('../fixtures/httpTestHelper.js');
     const { createTestItem } = await import('../fixtures/factories.js');
@@ -181,7 +185,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
 
     // the page a tile leads to says so before it is removed or taken off the site; off the site, the tile leads nowhere
     const targetDetail = (await erp.get(`/api/storefront/pages/${targetId}`)).body.data as Body;
-    if (JSON.stringify(targetDetail?.linkedFromPages) !== JSON.stringify([`کاشی‌ها ${tag}`])) wrong.push(`the pages linking to the target: ${JSON.stringify(targetDetail?.linkedFromPages)}`);
+    if (JSON.stringify(targetDetail?.linkedFromPages) !== JSON.stringify([`صفحهٔ «کاشی‌ها ${tag}»`])) wrong.push(`the pages linking to the target: ${JSON.stringify(targetDetail?.linkedFromPages)}`);
     const targetOff = await erp.post(`/api/storefront/pages/${targetId}/unpublish`, { version: Number(targetDetail?.version) });
     const afterOff = ((((await site(`/pages/${slug}`)).body.data?.sections ?? []) as Body[])[0]?.tiles ?? []) as Body[];
     if (targetOff.status !== 200 || afterOff[4]?.href !== '') wrong.push(`a tile to a page taken off the site: ${targetOff.status} ${JSON.stringify(afterOff[4])}`);
@@ -195,6 +199,21 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
       wrong.push(`the home page's tiles: ${homeSaved.status} ${homeOn.status} ${JSON.stringify(homeTiles)}`);
     }
 
+    // a news item a tile leads to names that page too, even while the tile waits in a draft
+    const news = await erp.post('/api/storefront/news', { title: `خبر کاشی ${tag}`, slug: `tile-news-${tag}` });
+    const newsId = Number(news.body.data?.id);
+    newsIds.push(newsId);
+    if (news.status !== 201) throw new Error(`a news item: ${news.status} ${JSON.stringify(news.body)}`);
+    const targetNow = (await erp.get(`/api/storefront/pages/${targetId}`)).body.data as Body;
+    const toNews = await erp.put(`/api/storefront/pages/${targetId}`, {
+      title: `مقصد کاشی ${tag}`, slug: targetSlug, seoTitle: '', seoDescription: '', noindex: false, shareImageAssetId: null,
+      sections: [tiles([tile({ link: link({ kind: 'news', newsId }) }), tile()])], version: Number(targetNow?.version),
+    });
+    const newsDetail = (await erp.get(`/api/storefront/news/${newsId}`)).body.data as Body;
+    if (toNews.status !== 200 || JSON.stringify(newsDetail?.linkedFromPages) !== JSON.stringify([`صفحهٔ «مقصد کاشی ${tag}»`])) {
+      wrong.push(`the pages linking to a news item: ${toNews.status} ${JSON.stringify(newsDetail?.linkedFromPages)}`);
+    }
+
     // 4) a photo that left the library takes its tiles with it; the step without its photo stays
     await orm.update(mediaAssets).set({ isDeleted: 1 }).where(eq(mediaAssets.id, first.id));
     const later = ((await site(`/pages/${slug}`)).body.data?.sections ?? []) as Body[];
@@ -205,7 +224,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
     if (wrong.length > 0) throw new Error(wrong.join(' | '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'a save refused a javascript link, an unknown product, an unknown field, a seventh tile and a fifth step; a publish refused a tile with no photo; the site got each tile with its photo by file key and the address its link leads to now (a product, a path with its price filter, a collection; a product off the site led nowhere, a page led to its address until it was taken off the site, which the page detail announced), the tiles of the home page were resolved too, the steps with and without a photo, and no id of the library, an item or a link; the photos were served; a photo that left the library took its tiles with it',
+      details: 'a save refused a javascript link, an unknown product, an unknown field, a seventh tile and a fifth step; a publish refused a tile with no photo; the site got each tile with its photo by file key and the address its link leads to now (a product, a path with its price filter, a collection; a product off the site led nowhere, a page led to its address until it was taken off the site, which the page detail announced), the tiles of the home page were resolved too, a news item named the page whose draft tile leads to it, the steps with and without a photo, and no id of the library, an item or a link; the photos were served; a photo that left the library took its tiles with it',
     }));
   } catch (err) {
     results.push(makeTestCase({
@@ -216,6 +235,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
     if (savedHome) {
       // the home row as the test found it
       await orm.delete(storefrontContentAssets).where(and(eq(storefrontContentAssets.contentKind, 'page'), eq(storefrontContentAssets.contentId, savedHome.id))).catch(() => undefined);
+      if (savedHomeAssets.length) await orm.insert(storefrontContentAssets).values(savedHomeAssets).catch(() => undefined);
       await orm.update(storefrontPages).set(savedHome).where(eq(storefrontPages.id, savedHome.id)).catch(() => undefined);
     }
     for (const file of files) {
@@ -231,6 +251,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
       await orm.update(itemPrices).set({ isDeleted: 1 }).where(inArray(itemPrices.itemId, itemIds)).catch(() => undefined);
       await orm.update(items).set({ isDeleted: 1 }).where(inArray(items.id, itemIds)).catch(() => undefined);
     }
+    if (newsIds.length > 0) await orm.delete(storefrontNews).where(inArray(storefrontNews.id, newsIds)).catch(() => undefined);
     if (assetIds.length > 0) await orm.delete(mediaAssets).where(inArray(mediaAssets.id, assetIds)).catch(() => undefined);
     if (sectionId) await orm.delete(mediaSections).where(eq(mediaSections.id, sectionId)).catch(() => undefined);
     await orm.delete(appSettings).where(like(appSettings.key, 'sf\\_%')).catch(() => undefined);

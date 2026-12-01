@@ -78,7 +78,7 @@ export function NewsEditor({ detail, canManage, onBack, onDeleted }: { detail: N
   const disabled = !canManage || busy;
   const onSite = base.status !== 'draft';
   // the menus that link to this item, as a phrase: the question before a removal says what it touches
-  const linkedFrom = [...(Array.isArray(detail.menuPlaces) ? detail.menuPlaces : []).map(place => `«${isMenuLocation(place) ? MENU_LOCATION_TITLES[place] : place}»`), ...(detail.linkedFromHome ? ['«صفحهٔ اصلی»'] : [])].join(' و ');
+  const linkedFrom = [...(Array.isArray(detail.menuPlaces) ? detail.menuPlaces : []).map(place => `«${isMenuLocation(place) ? MENU_LOCATION_TITLES[place] : place}»`), ...(detail.linkedFromHome ? ['«صفحهٔ اصلی»'] : []), ...(detail.linkedFromPages ?? [])].join(' و ');
 
   const assets: AssetTitles = {
     titleOf: assetId => (assetId === null ? '' : (pickedTitles[assetId] ?? detail.assets.find(a => a.assetId === assetId)?.title ?? '')),
