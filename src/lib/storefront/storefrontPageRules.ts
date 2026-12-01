@@ -14,6 +14,7 @@ import { homePartsProblem, homeSectionAssetIds, homeSectionLinks, homeSectionOf,
 import { tileSectionAssetIds, tileSectionLinks, tileSectionOf, tileUnfinished } from './storefrontPageCardRules.js';
 import { shopPhotoOf, shopPhotoUnfinished } from './storefrontPageShopPhoto.js';
 import { videoSectionOf, videoSectionVideoIds, videoUnfinished } from './storefrontPageVideo.js';
+import { reviewsSectionOf } from './storefrontPageReviews.js';
 import type { SiteLink } from './storefrontSiteLinks.js';
 
 /**
@@ -29,6 +30,7 @@ export * from './storefrontPageCardParts.js';
 export { auditTileSection } from './storefrontPageCardRules.js';
 export * from './storefrontPageShopPhoto.js';
 export * from './storefrontPageVideo.js';
+export * from './storefrontPageReviews.js';
 export { auditHomeSection, homeSectionLinks } from './storefrontHomeRules.js';
 export type { SiteLink } from './storefrontSiteLinks.js';
 
@@ -157,6 +159,8 @@ function shownSectionOf(raw: unknown): PageSection {
       return shopPhotoOf(raw, background, keys);
     case 'video':
       return videoSectionOf(raw, background, keys);
+    case 'reviews':
+      return reviewsSectionOf(raw, background, keys);
     default:
       return isHomeSectionKind(kind) ? homeSectionOf(raw, kind, background, keys) : refuse('نوع بخش شناخته نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
   }

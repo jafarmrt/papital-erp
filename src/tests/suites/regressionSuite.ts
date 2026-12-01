@@ -11269,6 +11269,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runStorefrontShopPhotoV12Tests(shouldRun));
   const { runStorefrontPageVideoV12Tests } = await import('../regression/storefrontPageVideoV12Tests.js');
   results.push(...await runStorefrontPageVideoV12Tests(shouldRun));
+  const { runStorefrontPageReviewsV12Tests } = await import('../regression/storefrontPageReviewsV12Tests.js');
+  results.push(...await runStorefrontPageReviewsV12Tests(shouldRun));
   const { runStorefrontCollectionPageV12Tests } = await import('../regression/storefrontCollectionPageV12Tests.js');
   results.push(...await runStorefrontCollectionPageV12Tests(shouldRun));
   const { runStorefrontBestsellersV12Tests } = await import('../regression/storefrontBestsellersV12Tests.js');

@@ -14,6 +14,7 @@ import { FaqFields } from './FaqFields';
 import { TileFields } from './TileFields';
 import { ShopPhotoFields } from './ShopPhotoFields';
 import { VideoFields } from './VideoFields';
+import { ReviewsFields } from './ReviewsFields';
 import { RowTools, moved } from './RowTools';
 import { ProductRowFields } from './ProductRowFields';
 
@@ -242,6 +243,8 @@ export function SectionFields({ section, name, disabled, assets, options, onChan
       return <ShopPhotoFields section={section} name={name} assets={assets} options={options} onChange={onChange} />;
     case 'video':
       return <VideoFields section={section} name={name} assets={assets} onChange={onChange} />;
+    case 'reviews':
+      return <ReviewsFields section={section} onChange={onChange} />;
     default:
       // v12 phase 10e: a part only the home page takes
       return isHomeSectionKind(section.kind) ? <HomeSectionFields section={section as HomeSection} name={name} assets={assets} options={options} onChange={onChange} /> : null;
