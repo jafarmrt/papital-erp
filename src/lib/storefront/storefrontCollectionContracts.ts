@@ -63,6 +63,13 @@ export interface CollectionRenamePlan {
   menus: string[];
   /** the collection's words: none, moved to the new name, or kept apart because the new name has its own */
   words: 'none' | 'move' | 'keep-both';
+  /**
+   * a merge widens the sales, «صفحه‌های ویژه» and buyer groups above to the other collection's products too, so it also
+   * needs the shop's own key (`storefront.manage`); false for a plain rename or when none of them names the collection
+   */
+  shopKeyNeeded: boolean;
+  /** the caller lacks that key: the merge is refused (the titles above are empty for a caller without `storefront.view`) */
+  shopKeyMissing: boolean;
   /** pages of «صفحه‌های سایت» and «صفحهٔ اصلی» whose sections name the old collection: left to the owner */
   pages: Array<{ id: number; title: string; kind: string }>;
 }

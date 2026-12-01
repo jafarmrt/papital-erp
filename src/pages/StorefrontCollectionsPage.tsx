@@ -4,7 +4,8 @@ import { useHasPermission } from '../contexts/AuthContext';
 import { useCollectionTextsQuery } from '../hooks/queries/useStorefrontCollectionQueries';
 import { CollectionTextEditor } from '../components/storefront/collections/CollectionTextEditor';
 import { CollectionProductsPanel } from '../components/storefront/collections/CollectionProductsPanel';
-import { CollectionRenamePanel } from '../components/storefront/collections/CollectionRenamePanel';
+import { CollectionRenamePanel, PagesLeft, doneText } from '../components/storefront/collections/CollectionRenamePanel';
+import type { CollectionRenameResult } from '../lib/storefront/storefrontCollectionContracts';
 import { lookalikeCollection, typedCollections } from '../lib/media/collectionNames';
 import { errorMessageOf } from '../utils';
 import { formatPersianNumber } from '../utils/persianNumber';
@@ -37,6 +38,8 @@ export default function StorefrontCollectionsPage() {
   const [fresh, setFresh] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newProblem, setNewProblem] = useState<string | null>(null);
+  // piece 12-2: the last rename, kept here because the renamed row leaves the list when it is read again
+  const [renamed, setRenamed] = useState<CollectionRenameResult | null>(null);
   const toggle = (name: string) => {
     setOpen(now => (now === name ? null : name));
     setOpened(list => (list.includes(name) ? list : [...list, name]));
@@ -107,6 +110,15 @@ export default function StorefrontCollectionsPage() {
           }} />
         </section>
       )}
+      {renamed && (
+        <section className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3" aria-label="تغییر نام کالکشن">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-emerald-800">{doneText(renamed)}</p>
+            <button type="button" className="text-xs font-bold text-emerald-900 underline" onClick={() => setRenamed(null)}>بستن</button>
+          </div>
+          <PagesLeft pages={renamed.pages} />
+        </section>
+      )}
       {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
       {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
       {list.data && rows.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">هنوز هیچ محصولی کالکشن ندارد.</p>}
@@ -146,7 +158,7 @@ export default function StorefrontCollectionsPage() {
                     </div>
                     {canManage && canChangeProducts && total > 0 && (
                       <div className="border-t border-slate-100 pt-4">
-                        <CollectionRenamePanel name={row.name} names={names} />
+                        <CollectionRenamePanel name={row.name} names={names} onDone={setRenamed} />
                       </div>
                     )}
                   </div>

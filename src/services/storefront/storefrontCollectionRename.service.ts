@@ -4,13 +4,13 @@ import { orm, type DbExecutor } from '../../db/drizzle.js';
 import {
   items, storefrontBuyerGroups, storefrontCampaigns, storefrontCollections, storefrontMenuItems, storefrontMenus, storefrontPages, storefrontSales,
 } from '../../db/schema.js';
-import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
+import { ForbiddenError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { nextVersion } from '../../lib/occHelper.js';
 import type { CollectionRenamePlan, CollectionRenameResult } from '../../lib/storefront/storefrontCollectionContracts.js';
 import { collectionNameOf, renameCollectionOnItems } from '../media/collectionMembers.service.js';
-import { redirectRenamedCollection } from './storefrontRedirects.service.js';
+import { lockRedirects, redirectRenamedCollection } from './storefrontRedirects.service.js';
 
 /**
  * Collections in bulk, piece 12-2 (owner's approval of 10 Azar 1405, V12_SITE_NEXT_START_PLAN.md §12.3): a collection
@@ -21,7 +21,13 @@ import { redirectRenamedCollection } from './storefrontRedirects.service.js';
  * kept and the old one is listed with no product); and the old address of the collection leads to the new one. The
  * sections of «صفحه‌های سایت» and «صفحهٔ اصلی» are only listed, for the owner to change (their drafts and published
  * copies are the owner's text). `GET …/rename-plan` says all this before the rename; both need `site_content.manage`
- * and one of the product card's keys.
+ * and one of the product card's keys. A merge also widens the sales, «صفحه‌های ویژه» and buyer groups of the old name to
+ * the other collection's products, so when any of them names it the merge needs the shop's own key (`storefront.manage`,
+ * the key of those screens) too; their titles are shown only to a holder of `storefront.view`.
+ *
+ * Locks follow the other writers' order: the redirects' lock, the menu places, then the «صفحه‌های ویژه» (a page's save
+ * locks it, then its sale, then items), the sales (a sale's save: the sale, then groups and items), the buyer groups, and
+ * only then the items and the collection's words.
  */
 const SITE_ENTITY = 'فروشگاه سایت';
 const MENU_ENTITY = 'منوی سایت';
@@ -29,6 +35,9 @@ const COLLECTION_ENTITY = 'کالکشن سایت';
 const LISTED_MAX = 50;
 const actorOf = (req: Request) => String((req.user as { username?: string } | undefined)?.username ?? '');
 const liveProduct = and(eq(items.isDeleted, 0), eq(items.type, 'product'))!;
+
+/** What the caller holds of the shop's own keys (read by the route) */
+export interface RenameCaller { seesShop: boolean; managesShop: boolean }
 
 /** the old name as the products carry it (spaces folded only: an old name may predate the rules) */
 function oldName(raw: string): string {
@@ -59,7 +68,7 @@ function mentions(value: unknown, name: string, depth = 0): boolean {
   return false;
 }
 
-async function planOf(executor: DbExecutor, from: string, to: string): Promise<CollectionRenamePlan> {
+async function planOf(executor: DbExecutor, from: string, to: string, caller: RenameCaller): Promise<CollectionRenamePlan> {
   const carries = (name: string) => sql`${name} = ANY(${items.collections})`;
   const [{ products }] = await executor.select({ products: sql<number>`count(*)::int` }).from(items).where(and(liveProduct, carries(from)));
   const [{ taken }] = await executor.select({ taken: sql<number>`count(*)::int` }).from(items).where(and(liveProduct, carries(to)));
@@ -75,49 +84,64 @@ async function planOf(executor: DbExecutor, from: string, to: string): Promise<C
   const pageRows = await executor.select({ id: storefrontPages.id, title: storefrontPages.title, kind: storefrontPages.kind, sections: storefrontPages.sections, published: storefrontPages.published })
     .from(storefrontPages).where(eq(storefrontPages.isDeleted, 0)).orderBy(asc(storefrontPages.id));
   const hasWords = (name: string) => words.some(w => w.name === name);
+  const merging = Number(taken) > 0 || hasWords(to);
+  const shopKeyNeeded = merging && sales.length + campaigns.length + groups.length > 0;
+  const shown = (rows: Array<{ id: number; title: string }>) => rows.slice(0, LISTED_MAX).map(r => (caller.seesShop ? r : { id: r.id, title: '' }));
   return {
-    from, to, products: Number(products), merging: Number(taken) > 0 || hasWords(to),
-    sales: sales.slice(0, LISTED_MAX), campaigns: campaigns.slice(0, LISTED_MAX), groups: groups.slice(0, LISTED_MAX),
+    from, to, products: Number(products), merging,
+    sales: shown(sales), campaigns: shown(campaigns), groups: shown(groups),
     menus: menuRows.map(r => r.location).sort(),
     words: !hasWords(from) ? 'none' : hasWords(to) ? 'keep-both' : 'move',
+    shopKeyNeeded, shopKeyMissing: shopKeyNeeded && !caller.managesShop,
     pages: pageRows.filter(p => mentions(p.sections, from) || mentions(p.published, from)).slice(0, LISTED_MAX).map(p => ({ id: p.id, title: p.title, kind: p.kind })),
   };
 }
 
 /** `GET /api/storefront/collections/rename-plan?from=&to=`: what a rename would change, and the pages left to the owner */
-export async function collectionRenamePlan(executor: DbExecutor, raw: { from: string; to: string }): Promise<CollectionRenamePlan> {
+export async function collectionRenamePlan(executor: DbExecutor, raw: { from: string; to: string }, caller: RenameCaller): Promise<CollectionRenamePlan> {
   const { from, to } = namesOf(raw);
-  const plan = await planOf(executor, from, to);
+  const plan = await planOf(executor, from, to, caller);
   if (plan.products === 0) throw new NotFoundError(`هیچ محصولی کالکشن «${from}» را ندارد.`, undefined, 'COLLECTION_NOT_FOUND');
   return plan;
 }
 
 /** `POST /api/storefront/collections/rename`: the rename itself, in one transaction */
-export async function renameCollection(req: Request, raw: { from: string; to: string }): Promise<CollectionRenameResult> {
+export async function renameCollection(req: Request, raw: { from: string; to: string }, caller: RenameCaller): Promise<CollectionRenameResult> {
   const { from, to } = namesOf(raw);
   const actor = actorOf(req);
   return orm.transaction(async (tx) => {
-    // read first: whether the new name is already a collection, and the pages that name the old one (left untouched)
-    const plan = await planOf(tx, from, to);
-    const products = await renameCollectionOnItems(tx, from, to, { req, userId: req.user?.id, username: actor });
-    if (products.length === 0) throw new NotFoundError(`هیچ محصولی کالکشن «${from}» را ندارد.`, undefined, 'COLLECTION_NOT_FOUND');
     const at = systemNowUtcIso();
     const said = (what: string) => `${what}: کالکشن «${from}» به «${to}» تغییر نام داد`;
-
-    const sales = await tx.select().from(storefrontSales)
-      .where(and(eq(storefrontSales.isDeleted, 0), eq(storefrontSales.scope, 'collection'), eq(storefrontSales.collection, from))).orderBy(asc(storefrontSales.id)).for('update');
-    for (const sale of sales) {
-      await tx.update(storefrontSales).set({ collection: to, version: nextVersion(sale.version), updatedBy: actor, updatedAt: at }).where(eq(storefrontSales.id, sale.id));
-      await logActivity({ req, tx, action: 'UPDATE', entity: SITE_ENTITY, entityId: `sale-${sale.id}`, description: said(`حراج «${sale.title}»`), details: { before: { collection: from }, after: { collection: to } } });
-    }
+    await lockRedirects(tx);
+    // a menu is saved whole under its place's version: every place is locked first (in order), so a save that adds a link
+    // to the old name either lands before this read or waits, and the version advances so an editor open on it is told
+    await tx.select({ location: storefrontMenus.location }).from(storefrontMenus).orderBy(asc(storefrontMenus.location)).for('update');
     const campaigns = await tx.select().from(storefrontCampaigns)
       .where(and(eq(storefrontCampaigns.isDeleted, 0), eq(storefrontCampaigns.collection, from))).orderBy(asc(storefrontCampaigns.id)).for('update');
+    const sales = await tx.select().from(storefrontSales)
+      .where(and(eq(storefrontSales.isDeleted, 0), eq(storefrontSales.scope, 'collection'), eq(storefrontSales.collection, from))).orderBy(asc(storefrontSales.id)).for('update');
+    const groups = await tx.select().from(storefrontBuyerGroups)
+      .where(and(eq(storefrontBuyerGroups.isDeleted, 0), sql`${from} = ANY(${storefrontBuyerGroups.collections})`)).orderBy(asc(storefrontBuyerGroups.id)).for('update');
+
+    // read under those locks: whether the new name is already a collection, and the pages that name the old one (left untouched)
+    const plan = await planOf(tx, from, to, caller);
+    if (plan.shopKeyMissing) {
+      throw new ForbiddenError(
+        `یکی کردن «${from}» با «${to}» حراج، صفحهٔ ویژه یا گروه خریداران «${from}» را به محصولات «${to}» هم می‌کشاند و کلید «مدیریت فروشگاه سایت» را هم می‌خواهد.`,
+        undefined, 'COLLECTION_MERGE_NEEDS_SHOP_KEY',
+      );
+    }
+    const products = await renameCollectionOnItems(tx, from, to, { req, userId: req.user?.id, username: actor });
+    if (products.length === 0) throw new NotFoundError(`هیچ محصولی کالکشن «${from}» را ندارد.`, undefined, 'COLLECTION_NOT_FOUND');
+
     for (const campaign of campaigns) {
       await tx.update(storefrontCampaigns).set({ collection: to, version: nextVersion(campaign.version), updatedBy: actor, updatedAt: at }).where(eq(storefrontCampaigns.id, campaign.id));
       await logActivity({ req, tx, action: 'UPDATE', entity: SITE_ENTITY, entityId: `campaign-${campaign.id}`, description: said(`صفحهٔ ویژهٔ «${campaign.title}»`), details: { before: { collection: from }, after: { collection: to } } });
     }
-    const groups = await tx.select().from(storefrontBuyerGroups)
-      .where(and(eq(storefrontBuyerGroups.isDeleted, 0), sql`${from} = ANY(${storefrontBuyerGroups.collections})`)).orderBy(asc(storefrontBuyerGroups.id)).for('update');
+    for (const sale of sales) {
+      await tx.update(storefrontSales).set({ collection: to, version: nextVersion(sale.version), updatedBy: actor, updatedAt: at }).where(eq(storefrontSales.id, sale.id));
+      await logActivity({ req, tx, action: 'UPDATE', entity: SITE_ENTITY, entityId: `sale-${sale.id}`, description: said(`حراج «${sale.title}»`), details: { before: { collection: from }, after: { collection: to } } });
+    }
     for (const group of groups) {
       const before = group.collections ?? [];
       const after = [...new Set(before.map(c => (c === from ? to : c)))];
@@ -125,15 +149,13 @@ export async function renameCollection(req: Request, raw: { from: string; to: st
       await logActivity({ req, tx, action: 'UPDATE', entity: SITE_ENTITY, entityId: `buyer-group-${group.id}`, description: said(`گروه خریداران «${group.title}»`), details: { before: { collections: before }, after: { collections: after } } });
     }
 
-    // a menu is saved whole under its place's version: the place is locked and its version advances, so an editor open on it is told
     const links = await tx.select({ id: storefrontMenuItems.id, location: storefrontMenuItems.location }).from(storefrontMenuItems)
       .where(and(eq(storefrontMenuItems.isDeleted, 0), eq(storefrontMenuItems.linkKind, 'collection'), eq(storefrontMenuItems.target, from)));
     const places = [...new Set(links.map(l => l.location))].sort();
     for (const location of places) {
-      const [menu] = await tx.select().from(storefrontMenus).where(eq(storefrontMenus.location, location)).for('update');
+      const [menu] = await tx.select().from(storefrontMenus).where(eq(storefrontMenus.location, location));
       const ids = links.filter(l => l.location === location).map(l => l.id);
-      await tx.update(storefrontMenuItems).set({ target: to, updatedBy: actor, updatedAt: at })
-        .where(and(inArray(storefrontMenuItems.id, ids), eq(storefrontMenuItems.target, from)));
+      await tx.update(storefrontMenuItems).set({ target: to, updatedBy: actor, updatedAt: at }).where(inArray(storefrontMenuItems.id, ids));
       if (menu) await tx.update(storefrontMenus).set({ version: nextVersion(menu.version), updatedBy: actor, updatedAt: at }).where(eq(storefrontMenus.location, location));
       await logActivity({ req, tx, action: 'UPDATE', entity: MENU_ENTITY, entityId: location, description: said(`${ids.length.toLocaleString('fa-IR')} پیوند منو`), details: { menuItemIds: ids, before: { target: from }, after: { target: to } } });
     }

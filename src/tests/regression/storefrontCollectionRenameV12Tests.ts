@@ -78,6 +78,7 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
     const writer = await userWith(['site_content.manage']);
     const editor = await userWith(['products.edit']);
     const both = await userWith(['site_content.manage', 'products.edit']);
+    const shop = await userWith(['site_content.manage', 'products.edit', 'storefront.manage']);
     const doors = [
       (await plan(viewer, old, fresh)).status, (await plan(writer, old, fresh)).status, (await plan(editor, old, fresh)).status, (await plan(both, old, fresh)).status,
       (await rename(viewer, old, fresh)).status, (await rename(writer, old, fresh)).status, (await rename(editor, old, fresh)).status,
@@ -86,14 +87,18 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
     if ((await row(a.id)).collections.join('|') !== `${old}|${other}`) wrong.push('a refused rename changed a product');
 
     // 2) the plan says what will change, and the pages left to the owner
-    const told = (await plan(both, old, fresh)).body.data as Body;
-    const expected = {
-      from: old, to: fresh, products: 2, merging: false, sales: [{ id: sale.id, title: sale.title }], campaigns: [{ id: campaign.id, title: campaign.title }],
-      groups: [{ id: group.id, title: group.title }], menus: ['footer'], words: 'move', pages: [{ id: page.id, title: page.title, kind: 'custom' }],
-    };
-    const mineOnly = { ...told, sales: (told.sales as Body[]).filter(s => s.id === sale.id), campaigns: (told.campaigns as Body[]).filter(s => s.id === campaign.id),
-      groups: (told.groups as Body[]).filter(s => s.id === group.id), pages: (told.pages as Body[]).filter(s => s.id === page.id) };
-    if (JSON.stringify(mineOnly) !== JSON.stringify(expected)) wrong.push(`the plan: ${JSON.stringify(told).slice(0, 600)}`);
+    // the shop's own titles only to a holder of its key; a plain rename needs no shop key
+    const expected = (titled: boolean) => ({
+      from: old, to: fresh, products: 2, merging: false, sales: [{ id: sale.id, title: titled ? sale.title : '' }],
+      campaigns: [{ id: campaign.id, title: titled ? campaign.title : '' }], groups: [{ id: group.id, title: titled ? group.title : '' }], menus: ['footer'],
+      words: 'move', shopKeyNeeded: false, shopKeyMissing: false, pages: [{ id: page.id, title: page.title, kind: 'custom' }],
+    });
+    const mineOnly = (told: Body) => ({ ...told, sales: (told.sales as Body[]).filter(s => s.id === sale.id), campaigns: (told.campaigns as Body[]).filter(s => s.id === campaign.id),
+      groups: (told.groups as Body[]).filter(s => s.id === group.id), pages: (told.pages as Body[]).filter(s => s.id === page.id) });
+    for (const [who, titled] of [[both, false], [shop, true]] as const) {
+      const told = (await plan(who, old, fresh)).body.data as Body;
+      if (JSON.stringify(mineOnly(told)) !== JSON.stringify(expected(titled))) wrong.push(`the plan (titled ${titled}): ${JSON.stringify(told).slice(0, 600)}`);
+    }
 
     // 3) what is refused, and nothing changes for it
     const refusals: Array<[string, string, string, number, string]> = [
@@ -146,8 +151,15 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
     ])));
     if (audits.length !== 8) wrong.push(`audit rows: ${audits.length} (${audits.map(r => r.entityId).join(',')})`);
 
-    // 5) a rename into a collection that exists merges the two; the words of both are kept apart
-    const merge = await rename(both, fresh, other);
+    // 5) a rename into a collection that exists merges the two; the words of both are kept apart. It widens the sale, the
+    // «صفحهٔ ویژه» and the group to the other's products, so it needs the shop's own key too
+    const mergePlan = (await plan(both, fresh, other)).body.data as Body;
+    if (mergePlan.merging !== true || mergePlan.shopKeyNeeded !== true || mergePlan.shopKeyMissing !== true) wrong.push(`the merge's plan: ${JSON.stringify(mergePlan).slice(0, 300)}`);
+    const held = await rename(both, fresh, other);
+    if (held.status !== 403 || held.body.code !== 'COLLECTION_MERGE_NEEDS_SHOP_KEY' || (await row(a.id)).collections.join('|') !== `${fresh}|${other}`) {
+      wrong.push(`a merge without the shop key: ${held.status} ${JSON.stringify(held.body).slice(0, 200)}`);
+    }
+    const merge = await rename(shop, fresh, other);
     const merged = merge.body.data as Body;
     if (merge.status !== 200 || merged.merged !== true || merged.wordsMoved !== false || merged.wordsKeptApart !== true) wrong.push(`the merge: ${merge.status} ${JSON.stringify(merge.body).slice(0, 300)}`);
     const after = [await row(a.id), await row(b.id), await row(c.id)].map(r => r.collections.join('|')).join(' / ');
@@ -165,6 +177,13 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
     if (fixed.status !== 200 || (await row(d.id)).collections.join('|') !== persian || arabicRedirect?.target !== persian) {
       wrong.push(`the Arabic spelling: ${fixed.status} ${JSON.stringify((await row(d.id)).collections)} ${JSON.stringify(arabicRedirect)}`);
     }
+
+    // 7) renamed back to a name it left: the old address's row would lead to itself and goes; the other old one follows
+    const back = await rename(both, other, old);
+    const freshKey = legacyPathKey(`/collections/${encodeURIComponent(fresh)}`) ?? '';
+    const liveRows = await orm.select().from(storefrontRedirects).where(and(inArray(storefrontRedirects.fromPath, [oldKey, freshKey]), eq(storefrontRedirects.isDeleted, 0)));
+    const rows = liveRows.map(r => `${r.fromPath === oldKey ? 'old' : 'fresh'}>${r.target === old ? 'old' : r.target}`).sort().join(',');
+    if (back.status !== 200 || rows !== 'fresh>old') wrong.push(`renamed back: ${back.status} ${rows} ${JSON.stringify(back.body).slice(0, 200)}`);
 
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({ id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart }));

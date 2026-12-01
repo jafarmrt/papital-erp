@@ -16,7 +16,8 @@ import { formatPersianNumber } from '../../../utils/persianNumber';
  */
 const button = 'inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50';
 const menuTitle = (location: string) => MENU_LOCATION_TITLES[location as MenuLocation] ?? location;
-const titles = (rows: Array<{ title: string }>) => rows.map(r => `«${r.title}»`).join('، ');
+// a caller without the shop's view key gets the rows without titles: only how many
+const titles = (rows: Array<{ title: string }>) => (rows.every(r => r.title) ? rows.map(r => `«${r.title}»`).join('، ') : formatPersianNumber(rows.length));
 
 function PlanLines({ plan }: { plan: CollectionRenamePlan }) {
   const n = formatPersianNumber;
@@ -28,6 +29,7 @@ function PlanLines({ plan }: { plan: CollectionRenamePlan }) {
     plan.groups.length ? `گروه خریداران: ${titles(plan.groups)}` : '',
     plan.menus.length ? `پیوند منو در ${plan.menus.map(menuTitle).join('، ')}` : '',
     plan.words === 'move' ? 'متن و تصویر کالکشن با نام تازه می‌ماند.' : '',
+    plan.shopKeyNeeded ? `با یکی کردن، حراج، صفحهٔ ویژه و گروه خریدارانِ «${plan.from}» محصولات «${plan.to}» را هم در بر می‌گیرند.` : '',
     plan.words === 'keep-both' ? `کالکشن «${plan.to}» متن و تصویر خودش را دارد؛ متن «${plan.from}» جدا و بی‌محصول در فهرست می‌ماند.` : '',
     'نشانی قدیمی صفحهٔ کالکشن در سایت به نشانی تازه می‌رود.',
   ].filter(Boolean);
@@ -38,7 +40,7 @@ function PlanLines({ plan }: { plan: CollectionRenamePlan }) {
   );
 }
 
-function PagesLeft({ pages }: { pages: CollectionRenamePlan['pages'] }) {
+export function PagesLeft({ pages }: { pages: CollectionRenamePlan['pages'] }) {
   if (pages.length === 0) return null;
   return (
     <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-900">
@@ -47,16 +49,19 @@ function PagesLeft({ pages }: { pages: CollectionRenamePlan['pages'] }) {
   );
 }
 
-const doneText = (r: CollectionRenameResult) => (r.merged
+export const doneText = (r: CollectionRenameResult) => (r.merged
   ? `کالکشن «${r.from}» در «${r.to}» یکی شد (${formatPersianNumber(r.products)} محصول).`
   : `نام کالکشن «${r.from}» به «${r.to}» تغییر کرد (${formatPersianNumber(r.products)} محصول).`);
 
-export function CollectionRenamePanel({ name, names }: { name: string; names: readonly string[] }) {
+/**
+ * `onDone` hands the result to the page: the list is read again after a rename, and the old name's row (with this panel)
+ * leaves it, so the page keeps the message and the pages left by hand
+ */
+export function CollectionRenamePanel({ name, names, onDone }: { name: string; names: readonly string[]; onDone: (result: CollectionRenameResult) => void }) {
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState('');
   const plan = useCollectionRenamePlanMutation();
   const rename = useRenameCollectionMutation();
-  const [done, setDone] = useState<CollectionRenameResult | null>(null);
   const shown = plan.data && plan.data.to === to.replace(/\s+/g, ' ').trim() ? plan.data : null;
   const like = lookalikeCollection(to.replace(/\s+/g, ' ').trim(), names.filter(n => n !== name));
 
@@ -68,20 +73,12 @@ export function CollectionRenamePanel({ name, names }: { name: string; names: re
     rename.mutate({ from: name, to }, {
       onSuccess: (result) => {
         toast.success(doneText(result));
-        setDone(result);
+        onDone(result);
       },
       onError: (error) => { toast.error(errorMessageOf(error)); },
     });
   };
 
-  if (done) {
-    return (
-      <div className="space-y-2" aria-label={`تغییر نام کالکشن ${name}`} role="group">
-        <p className="text-xs font-bold text-emerald-800">{doneText(done)}</p>
-        <PagesLeft pages={done.pages} />
-      </div>
-    );
-  }
   if (!open) {
     return (
       <button type="button" className={`${button} border border-slate-200 bg-white text-slate-700`} onClick={() => setOpen(true)}>
@@ -106,7 +103,10 @@ export function CollectionRenamePanel({ name, names }: { name: string; names: re
         <div className="space-y-2 rounded-xl border border-violet-100 bg-white p-3">
           <PlanLines plan={shown} />
           <PagesLeft pages={shown.pages} />
-          <button type="button" className={`${button} bg-violet-600 text-white`} disabled={rename.isPending} onClick={send}>
+          {shown.shopKeyMissing && (
+            <p role="alert" className="text-xs leading-6 text-rose-800">یکی کردن این دو کالکشن حراج، صفحهٔ ویژه یا گروه خریداران را گسترده‌تر می‌کند و کلید «مدیریت فروشگاه سایت» را هم می‌خواهد؛ از کسی که آن را دارد بخواهید.</p>
+          )}
+          <button type="button" className={`${button} bg-violet-600 text-white`} disabled={rename.isPending || shown.shopKeyMissing} onClick={send}>
             {shown.merging ? `یکی کردن با «${shown.to}»` : `تغییر نام به «${shown.to}»`}
           </button>
         </div>

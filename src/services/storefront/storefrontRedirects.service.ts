@@ -25,7 +25,8 @@ import type {
 export const REDIRECT_PAGE_MAX = 100;
 const LOCK_NAME = 'storefront_redirects';
 
-const lockRedirects = (tx: DbExecutor) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${LOCK_NAME}))`);
+/** the one lock every writer of redirects takes first (a rename of a collection takes it before its other rows too) */
+export const lockRedirects = (tx: DbExecutor) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${LOCK_NAME}))`);
 const userOf = (req: Request) => String((req.user as { username?: string } | undefined)?.username ?? '');
 
 export interface RedirectListQuery {
@@ -320,9 +321,18 @@ export async function redirectRenamedCollection(req: Request, tx: DbExecutor, re
   await lockRedirects(tx);
   const actor = userOf(req);
   const at = systemNowUtcIso();
+  const keyOf = (name: string) => legacyPathKey(`/collections/${encodeURIComponent(name)}`);
+  const fromKey = keyOf(rename.from);
+  const toKey = keyOf(rename.to);
   const led = await tx.select().from(storefrontRedirects)
     .where(and(eq(storefrontRedirects.isDeleted, 0), eq(storefrontRedirects.targetKind, 'collection'), eq(storefrontRedirects.target, rename.from))).for('update');
   for (const row of led) {
+    // renamed back to a name it left: the row of that old address would now lead to itself (a name that only folds to the
+    // same address, «ي» to «ی», keeps it: the site asked in the other letters still goes on)
+    if (toKey !== fromKey && row.fromPath === toKey) {
+      await removeRedirect(req, tx, row, 'چون کالکشن به همین نام برگشت');
+      continue;
+    }
     await tx.update(storefrontRedirects).set({ target: rename.to, updatedBy: actor, updatedAt: at, version: nextVersion(row.version) }).where(eq(storefrontRedirects.id, row.id));
     await logActivity({
       req, tx, action: 'UPDATE', entity: 'فروشگاه سایت', entityId: `redirect-${row.id}`,
@@ -330,7 +340,6 @@ export async function redirectRenamedCollection(req: Request, tx: DbExecutor, re
       details: { before: auditView(row), after: auditView({ ...row, target: rename.to }) },
     });
   }
-  const fromKey = legacyPathKey(`/collections/${encodeURIComponent(rename.from)}`);
   if (!fromKey) return false;
   const values = { targetKind: 'collection' as const, targetItemId: null, target: rename.to, note: `تغییر نام کالکشن «${rename.from}»`.slice(0, REDIRECT_NOTE_MAX), isActive: 1 };
   const [own] = await tx.select().from(storefrontRedirects).where(and(eq(storefrontRedirects.isDeleted, 0), eq(storefrontRedirects.fromPath, fromKey))).for('update');

@@ -3,6 +3,7 @@ import { data, Form, Link, redirect, useNavigate, useSubmit } from 'react-router
 import { SlidersHorizontal, X } from 'lucide-react';
 import type { Route } from './+types/products';
 import { catalog, collectionText, tooLongForCatalog } from '../lib/api.server';
+import { legacyRedirect } from '../lib/legacyRedirect.server';
 import { collectionDescription } from '../lib/collections';
 import {
   CATALOG_PAGE_SIZE, CATALOG_SORTS, NO_FILTERS, anyFilter, canonicalListPath, filterParams, filteredNoindex, forGroupBuyer, listNoindex,
@@ -65,6 +66,16 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   } : found;
   // a collection or a category that holds nothing is not a page; a filter that empties a real one is only an empty list
   if ((collection || ownCategory) && result.total === 0 && !(collection && category) && !q && !anyFilter(filters) && page === 1) {
+    // collections in bulk 12-2: a collection renamed in the ERP leaves its old address in «نشانی‌های سایت قبلی», so an old
+    // link (Instagram, a search engine) goes to the new collection (301) instead of this 404
+    if (collection) {
+      const moved = await legacyRedirect(request);
+      if (moved) {
+        // a collection can be renamed back to a name it left (see the page route): asked again each time, never kept
+        moved.headers.set('Cache-Control', 'no-cache');
+        throw moved;
+      }
+    }
     throw new Response('پیدا نشد', { status: 404 });
   }
   // v12 phase 10c: «همهٔ محصولات» itself (no collection, category or search) takes the words the shop wrote for it
