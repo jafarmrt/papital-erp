@@ -26,7 +26,8 @@ import { PAGE_PREVIEW_KEY_MAX, PAGE_SLUG_MAX } from '../lib/storefront/storefron
 import { contentImageFile, publicPage, publicPages } from '../services/storefront/storefrontPagePublic.js';
 import { publicHome } from '../services/storefront/storefrontHomePublic.js';
 import { newsImageFile, publicNewsIndex, publicNewsItem, publicNewsList } from '../services/storefront/storefrontNewsPublic.js';
-import { collectionImageFile, publicCollectionTexts } from '../services/storefront/storefrontCollections.service.js';
+import { collectionImageFile } from '../services/storefront/storefrontCollections.service.js';
+import { storefrontCollectionRoutes } from './storefrontApiCollections.routes.js';
 import { pagePreviewImageFile, publicPagePreview } from '../services/storefront/storefrontPagePreview.service.js';
 import { ACCESS_KEY_MAX } from '../services/storefront/storefrontOrderKeys.js';
 import { publicSeo } from '../services/storefront/storefrontSeo.service.js';
@@ -252,11 +253,8 @@ router.get('/home', asyncHandler(async (_req: Request, res: Response) => {
   res.json({ data: await publicHome() });
 }));
 
-// v12 phase 10e: «کالکشن‌های سایت»: the words the shop wrote for each collection that has an item on the site now (its
-// introduction, its image, the address of «آشنایی بیشتر»); never a row id, an editor or a collection with no item on the site
-router.get('/collections', asyncHandler(async (_req: Request, res: Response) => {
-  res.json({ data: await publicCollectionTexts() });
-}));
+// v12 phase 10e and site design piece 15: «کالکشن‌های سایت», the words of each collection and the page of one
+router.use(storefrontCollectionRoutes());
 
 router.get('/facets', asyncHandler(async (_req: Request, res: Response) => {
   res.json({ data: await catalogFacets() });

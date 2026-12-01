@@ -27,7 +27,7 @@ const { COLLECTIONS_KEY } = await import('../../hooks/queries/useStorefrontColle
 
 const row = (over: Partial<CollectionTextRow>): CollectionTextRow => ({
   name: 'کاشی', intro: '', imageAssetId: null, imageAlt: '', morePageId: null, count: 4, imageTitle: '', imageUsable: false, morePageTitle: '', morePageLive: false, total: 4,
-  version: 0, ...over,
+  headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, mobileImageTitle: '', mobileImageUsable: false, gridImageTitle: '', gridImageUsable: false, version: 0, ...over,
 });
 const WRITTEN = row({ name: 'فیروزه', intro: 'سنگ نیشابور', imageAssetId: 31, imageAlt: 'انگشتر فیروزه', morePageId: 8, imageTitle: 'عکس فیروزه', imageUsable: true, morePageTitle: 'داستان فیروزه', morePageLive: true, version: 3, count: 2 });
 /** what the server says when it refuses a save, and when the list cannot be read */
@@ -94,7 +94,7 @@ describe('the screen of the collections of the site', () => {
     // no image: no alternative text to write
     expect(within(form).queryByLabelText('متن جایگزین تصویر (اختیاری)')).toBeNull();
     fireEvent.click(save);
-    await waitFor(() => expect(puts()).toEqual([{ name: 'کاشی', intro: 'نقش کاشی هفت‌رنگ', imageAssetId: null, imageAlt: '', morePageId: 9, version: 0 }]));
+    await waitFor(() => expect(puts()).toEqual([{ name: 'کاشی', intro: 'نقش کاشی هفت‌رنگ', imageAssetId: null, imageAlt: '', morePageId: 9, headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, version: 0 }]));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('متن و تصویر کالکشن «کاشی» ذخیره شد.'));
     await waitFor(() => expect(save.disabled).toBe(true));
     fireEvent.change(within(form).getByLabelText('متن معرفی (اختیاری)'), { target: { value: 'متن دوم' } });
@@ -120,7 +120,7 @@ describe('the screen of the collections of the site', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'برداشتن تصویر کالکشن (اختیاری)' }));
     expect(within(form).queryByLabelText('متن جایگزین تصویر (اختیاری)')).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
-    await waitFor(() => expect(puts()).toEqual([{ name: 'فیروزه', intro: 'سنگ نیشابور', imageAssetId: null, imageAlt: '', morePageId: 8, version: 3 }]));
+    await waitFor(() => expect(puts()).toEqual([{ name: 'فیروزه', intro: 'سنگ نیشابور', imageAssetId: null, imageAlt: '', morePageId: 8, headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, version: 3 }]));
   });
 
   it('tells of an image that left the library and of a page that was removed', async () => {
@@ -130,7 +130,8 @@ describe('the screen of the collections of the site', () => {
     expect(within(form).getByText(/این عکس دیگر در کتابخانهٔ تصاویر نیست/)).toBeTruthy();
     expect(within(form).getByRole('option', { name: 'صفحه‌ای که حذف شده است' })).toBeTruthy();
     // without «مشاهده کتابخانه تصاویر» a new image cannot be chosen, and the form says so
-    expect(within(form).getByText(/دسترسی «مشاهده کتابخانه تصاویر» لازم است/)).toBeTruthy();
+    // once under each image field the form shows (the collection's image, the phone's crop, the photo among the products)
+    expect(within(form).getAllByText(/دسترسی «مشاهده کتابخانه تصاویر» لازم است/)).toHaveLength(3);
     expect(within(form).queryByRole('button', { name: /کتابخانهٔ تصاویر/ })).toBeNull();
   });
 
@@ -233,5 +234,67 @@ describe('the question before a page leaves the site', () => {
     expect(ask('delete', ['کاشی'])).toBe('پیوند «آشنایی بیشتر» کالکشن «کاشی» به این صفحه می‌آید و دیگر روی سایت نشان داده نمی‌شود؛ پس از حذف، در «کالکشن‌های سایت» صفحهٔ دیگری برایش برگزینید.');
     expect(ask('revert', ['کاشی'])).toBe('');
     expect(ask('delete', [])).toBe('');
+  });
+});
+
+describe('the page of a collection in its form (site design piece 15)', () => {
+  const BLOCKS = [{ id: 21, title: 'داستان کاشی', published: true }, { id: 22, title: 'خرید از روی عکس', published: false }];
+  const PAGED = row({
+    name: 'لاجورد', intro: 'آبی ژرف', imageAssetId: 31, imageTitle: 'عکس لاجورد', imageUsable: true, mobileImageAssetId: 32, mobileImageTitle: 'برش گوشی', mobileImageUsable: true,
+    gridImageAssetId: 33, gridImageTitle: 'دست سازنده', gridImageUsable: true, gridImageAlt: 'دست', gridCaption: 'با دست', partsPageId: 21, version: 5,
+  });
+
+  it('shows the head, the phone crop, the photo among the products and the block, and sends them with a save', async () => {
+    permissions.current = ['site_content.manage', 'media.view'];
+    open({ list: () => ({ data: [PAGED], pages: PAGES, blocks: BLOCKS }) });
+    const form = await openRow('لاجورد');
+    const head = within(form).getByLabelText('شکل سربرگ صفحهٔ کالکشن') as HTMLSelectElement;
+    expect(head.value).toBe('large');
+    expect([...head.options].map(o => o.textContent)).toEqual(['سربرگ بزرگ عکس‌دار', 'سربرگ ساده']);
+    expect(within(form).getByText('برش گوشی')).toBeTruthy();
+    expect(within(form).getByText('دست سازنده')).toBeTruthy();
+    expect((within(form).getByLabelText('نوشتهٔ کوتاه روی عکس (اختیاری)') as HTMLInputElement).value).toBe('با دست');
+    const parts = within(form).getByLabelText('بخش‌های زیر محصولات (اختیاری)') as HTMLSelectElement;
+    expect(parts.value).toBe('21');
+    expect([...parts.options].map(o => o.textContent)).toEqual(['بی بخش', 'داستان کاشی', 'خرید از روی عکس (هنوز منتشر نشده)']);
+    fireEvent.change(parts, { target: { value: '22' } });
+    fireEvent.change(within(form).getByLabelText('نوشتهٔ کوتاه روی عکس (اختیاری)'), { target: { value: 'هر قطعه با دست' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(puts()).toEqual([{
+      name: 'لاجورد', intro: 'آبی ژرف', imageAssetId: 31, imageAlt: '', morePageId: null, headerStyle: 'large', mobileImageAssetId: 32, gridImageAssetId: 33,
+      gridImageAlt: 'دست', gridCaption: 'هر قطعه با دست', partsPageId: 22, version: 5,
+    }]));
+  });
+
+  it('hides the phone crop with the simple head, drops it with the image, and drops the words of a photo taken out', async () => {
+    permissions.current = ['site_content.manage', 'media.view'];
+    open({ list: () => ({ data: [PAGED], pages: PAGES, blocks: BLOCKS }) });
+    const form = await openRow('لاجورد');
+    fireEvent.change(within(form).getByLabelText('شکل سربرگ صفحهٔ کالکشن'), { target: { value: 'small' } });
+    expect(within(form).queryByText('برش گوشی')).toBeNull();
+    expect(within(form).getByText(/همان شکل پیشین/)).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText('شکل سربرگ صفحهٔ کالکشن'), { target: { value: 'large' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'برداشتن تصویر کالکشن (اختیاری)' }));
+    expect(within(form).queryByText('برش گوشی')).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'برداشتن عکس میان محصولات (اختیاری)' }));
+    expect(within(form).queryByLabelText('نوشتهٔ کوتاه روی عکس (اختیاری)')).toBeNull();
+    fireEvent.change(within(form).getByLabelText('بخش‌های زیر محصولات (اختیاری)'), { target: { value: '' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(puts()).toEqual([{
+      name: 'لاجورد', intro: 'آبی ژرف', imageAssetId: null, imageAlt: '', morePageId: null, headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null,
+      gridImageAlt: '', gridCaption: '', partsPageId: null, version: 5,
+    }]));
+  });
+
+  it('names a block that was removed and refuses a line on the photo past its length before sending', async () => {
+    permissions.current = ['site_content.manage'];
+    open({ list: () => ({ data: [{ ...PAGED, partsPageId: 99 }], pages: PAGES, blocks: BLOCKS }) });
+    const form = await openRow('لاجورد');
+    expect(within(form).getByRole('option', { name: 'بسته‌ای که حذف شده است' })).toBeTruthy();
+    const caption = within(form).getByLabelText('نوشتهٔ کوتاه روی عکس (اختیاری)') as HTMLInputElement;
+    expect(caption.maxLength).toBe(80);
+    fireEvent.change(caption, { target: { value: `با دست${String.fromCharCode(0x202e)}` } });
+    expect(within(form).getByRole('alert').textContent).toBeTruthy();
+    expect((within(form).getByRole('button', { name: 'ذخیره' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

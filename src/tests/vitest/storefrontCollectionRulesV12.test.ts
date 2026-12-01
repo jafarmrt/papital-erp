@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COLLECTION_NAME_MAX, IMAGE_ALT_MAX } from '../../lib/storefront/storefrontPageParts';
 import { readFileSync } from 'node:fs';
 import {
-  COLLECTION_INTRO_MAX, checkedCollectionText, collectionIntro, collectionTextShows,
+  COLLECTION_GRID_CAPTION_MAX, COLLECTION_HEADER_STYLES, COLLECTION_INTRO_MAX, checkedCollectionText, collectionIntro, collectionTextShows,
 } from '../../lib/storefront/storefrontCollectionRules';
 
 /**
@@ -10,6 +10,8 @@ import {
  * the screen share, and the limits migration 0035 writes for the same fields.
  */
 const base = { name: 'کاشی', intro: '', imageAssetId: null, imageAlt: '', morePageId: null };
+/** what piece 15 of the site design adds, as a save without those fields reads */
+const PAGE_DEFAULTS = { headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null };
 const turn = String.fromCharCode(0x202e);
 const bell = String.fromCharCode(7);
 const loneHalf = String.fromCharCode(0xd83d);
@@ -19,7 +21,7 @@ describe('the words of a collection', () => {
     expect(collectionIntro('  one  \r\n\r\n\r\n\r\n two\ttwo \r third  \n\n')).toBe('one\n\ntwo two\nthird');
     expect(collectionIntro(' \n \n ')).toBe('');
     const checked = checkedCollectionText({ ...base, intro: ' بند یک \n\n\n بند دو ', imageAssetId: 4, imageAlt: '  کاشی آبی ', morePageId: 9 });
-    expect(checked.values).toEqual({ name: 'کاشی', intro: 'بند یک\n\nبند دو', imageAssetId: 4, imageAlt: 'کاشی آبی', morePageId: 9 });
+    expect(checked.values).toEqual({ name: 'کاشی', intro: 'بند یک\n\nبند دو', imageAssetId: 4, imageAlt: 'کاشی آبی', morePageId: 9, ...PAGE_DEFAULTS });
   });
 
   it('takes the name as the items carry it and refuses one no item could carry', () => {
@@ -46,7 +48,7 @@ describe('the words of a collection', () => {
     for (const morePageId of [0, -1, 1.5, '4', {}]) expect(checkedCollectionText({ ...base, morePageId }).problem?.field).toBe('morePageId');
     expect(checkedCollectionText({ ...base, imageAlt: 'ب'.repeat(121), imageAssetId: 3 }).problem?.field).toBe('imageAlt');
     expect(checkedCollectionText({ ...base, imageAlt: 'کاشی آبی' }).values?.imageAlt).toBe('');
-    expect(checkedCollectionText({ name: 'کاشی' }).values).toEqual(base);
+    expect(checkedCollectionText({ name: 'کاشی' }).values).toEqual({ ...base, ...PAGE_DEFAULTS });
   });
 
   it('shows on the site with a text or an image, never with a link alone', () => {
@@ -61,6 +63,56 @@ describe('the words of a collection', () => {
     expect(sql).toContain(`length(image_alt) <= ${IMAGE_ALT_MAX}`);
     expect(sql).toContain(`length(name) <= ${COLLECTION_NAME_MAX}`);
     expect(sql).toMatch(/CREATE UNIQUE INDEX[^;]*uq_storefront_collections_name/);
-    expect(sql).not.toMatch(/\bDROP\b|\bDELETE\b|\bTRUNCATE\b/i);
+    // a constraint is dropped only to be written again (the migration can run twice); no column or row goes
+    expect(sql.replace(/DROP CONSTRAINT IF EXISTS chk_storefront_collections_\w+;/g, '')).not.toMatch(/\bDROP\b|\bDELETE\b|\bTRUNCATE\b/i);
+  });
+});
+
+describe('the page of a collection (site design piece 15)', () => {
+  it('keeps the head large unless the shop asks for the simple one, and refuses a head nobody made', () => {
+    expect(COLLECTION_HEADER_STYLES).toEqual(['large', 'small']);
+    expect(checkedCollectionText({ ...base, headerStyle: 'small' }).values?.headerStyle).toBe('small');
+    for (const headerStyle of ['huge', '', 7, 'LARGE']) {
+      const { problem } = checkedCollectionText({ ...base, headerStyle });
+      expect([problem?.field, problem?.code], String(headerStyle)).toEqual(['headerStyle', 'STOREFRONT_COLLECTION_FIELD_INVALID']);
+    }
+  });
+
+  it('takes each new image and the block by a whole positive id', () => {
+    for (const key of ['mobileImageAssetId', 'gridImageAssetId', 'partsPageId']) {
+      for (const bad of [0, -1, 1.5, '4', {}]) expect(checkedCollectionText({ ...base, imageAssetId: 3, [key]: bad }).problem?.field, `${key} ${String(bad)}`).toBe(key);
+    }
+    expect(checkedCollectionText({ ...base, partsPageId: 12 }).values?.partsPageId).toBe(12);
+  });
+
+  it('keeps a phone crop only with the main image, and the words of the photo among the products only with that photo', () => {
+    expect(checkedCollectionText({ ...base, mobileImageAssetId: 5 }).values?.mobileImageAssetId).toBeNull();
+    expect(checkedCollectionText({ ...base, imageAssetId: 3, mobileImageAssetId: 5 }).values?.mobileImageAssetId).toBe(5);
+    expect(checkedCollectionText({ ...base, gridImageAlt: 'دست', gridCaption: 'با دست' }).values).toMatchObject({ gridImageAlt: '', gridCaption: '' });
+    expect(checkedCollectionText({ ...base, gridImageAssetId: 6, gridImageAlt: ' دست ', gridCaption: '  با دست  ' }).values).toMatchObject({ gridImageAssetId: 6, gridImageAlt: 'دست', gridCaption: 'با دست' });
+  });
+
+  it('refuses a line on the photo past its length or hiding a character', () => {
+    expect(COLLECTION_GRID_CAPTION_MAX).toBe(80);
+    expect(checkedCollectionText({ ...base, gridImageAssetId: 6, gridCaption: 'ب'.repeat(COLLECTION_GRID_CAPTION_MAX) }).problem).toBeNull();
+    for (const gridCaption of ['ب'.repeat(COLLECTION_GRID_CAPTION_MAX + 1), `خط${turn}`, `خط${bell}`, 7]) {
+      expect(checkedCollectionText({ ...base, gridImageAssetId: 6, gridCaption }).problem?.field).toBe('gridCaption');
+    }
+    expect(checkedCollectionText({ ...base, gridImageAssetId: 6, gridImageAlt: 'ب'.repeat(IMAGE_ALT_MAX + 1) }).problem?.field).toBe('gridImageAlt');
+  });
+
+  it('counts the photo among the products and the block as something the page shows', () => {
+    expect(collectionTextShows({ intro: '', imageAssetId: null, gridImageAssetId: 6 })).toBe(true);
+    expect(collectionTextShows({ intro: '', imageAssetId: null, partsPageId: 9 })).toBe(true);
+    expect(collectionTextShows({ intro: '', imageAssetId: null, gridImageAssetId: null, partsPageId: null })).toBe(false);
+  });
+
+  it('has the same limits in migration 0052, which adds and never drops', () => {
+    const sql = readFileSync('drizzle/0052_storefront_collection_page.sql', 'utf8');
+    expect(sql).toContain(`char_length(grid_caption) <= ${COLLECTION_GRID_CAPTION_MAX}`);
+    expect(sql).toContain(`header_style IN ('large', 'small')`);
+    for (const column of ['mobile_image_asset_id', 'grid_image_asset_id', 'parts_page_id']) expect(sql).toMatch(new RegExp(`CREATE INDEX[^;]*\\(${column}\\)[^;]*WHERE ${column} IS NOT NULL`));
+    // a constraint is dropped only to be written again (the migration can run twice); no column or row goes
+    expect(sql.replace(/DROP CONSTRAINT IF EXISTS chk_storefront_collections_\w+;/g, '')).not.toMatch(/\bDROP\b|\bDELETE\b|\bTRUNCATE\b/i);
   });
 });

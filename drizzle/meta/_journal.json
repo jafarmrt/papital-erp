@@ -365,6 +365,13 @@
       "when": 1800086400000,
       "tag": "0051_storefront_page_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1800172800000,
+      "tag": "0052_storefront_collection_page",
+      "breakpoints": true
     }
   ]
 }

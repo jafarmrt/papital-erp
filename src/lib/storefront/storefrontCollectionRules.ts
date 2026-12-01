@@ -11,6 +11,21 @@ export const COLLECTION_INTRO_MAX = 1500;
 /** the collections the ERP's screen lists and the site reads at most */
 export const COLLECTION_TEXTS_MAX = 500;
 
+/**
+ * Site design piece 15 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.11): the head of the collection's page, «سربرگ بزرگ
+ * عکس‌دار» (the image the width of the page, the title and first paragraph on a card over its corner) or «سربرگ ساده» (the
+ * title, the words and the image beside them, as before). Without an image the head is always the simple one.
+ */
+export const COLLECTION_HEADER_STYLES = ['large', 'small'] as const;
+export type CollectionHeaderStyle = typeof COLLECTION_HEADER_STYLES[number];
+export const COLLECTION_HEADER_STYLE_TITLES: Readonly<Record<CollectionHeaderStyle, string>> = { large: 'سربرگ بزرگ عکس‌دار', small: 'سربرگ ساده' };
+/** the short line on «عکس میان محصولات» */
+export const COLLECTION_GRID_CAPTION_MAX = 80;
+/** «عکس میان محصولات» comes after this many product cards, and only on a page with more cards than that */
+export const COLLECTION_GRID_IMAGE_AFTER = 4;
+/** «کالکشن‌های دیگر»: at most this many other collections with an image */
+export const COLLECTION_OTHERS_MAX = 4;
+
 export interface CollectionTextValues {
   /** the collection's name as the items carry it */
   name: string;
@@ -20,6 +35,16 @@ export interface CollectionTextValues {
   imageAlt: string;
   /** a page of «صفحه‌های سایت» the site links to as «آشنایی بیشتر» (null = no link) */
   morePageId: number | null;
+  /** site design piece 15: the head of the page (a collection saved before has «large») */
+  headerStyle: CollectionHeaderStyle;
+  /** «عکس سربرگ برای گوشی», an upright crop of the image for a phone (null = the image itself); only beside an image */
+  mobileImageAssetId: number | null;
+  /** «عکس میان محصولات», one wide image among the cards, with its alternative text and a short line on it */
+  gridImageAssetId: number | null;
+  gridImageAlt: string;
+  gridCaption: string;
+  /** «بخش‌های زیر محصولات»: a «بستهٔ بخش‌ها» of «صفحه‌های سایت» drawn under the list (null = none) */
+  partsPageId: number | null;
 }
 export interface CollectionTextProblem { field: keyof CollectionTextValues; message: string; code: string }
 export type CheckedCollectionText = { values: CollectionTextValues; problem: null } | { values: null; problem: CollectionTextProblem };
@@ -55,9 +80,42 @@ export function checkedCollectionText(raw: unknown): CheckedCollectionText {
   }
   if (raw.morePageId !== null && raw.morePageId !== undefined && !isId(raw.morePageId)) return refuse('morePageId', 'صفحهٔ «آشنایی بیشتر» خوانا نیست.');
   const morePageId = isId(raw.morePageId) ? raw.morePageId : null;
-  // an alternative text with no image has nothing to belong to
-  return { values: { name, intro, imageAssetId, imageAlt: imageAssetId === null ? '' : imageAlt, morePageId }, problem: null };
+  // site design piece 15: what a request left out is what a collection saved before has
+  const headerStyle = raw.headerStyle ?? 'large';
+  if (!COLLECTION_HEADER_STYLES.includes(headerStyle as CollectionHeaderStyle)) return refuse('headerStyle', '«شکل سربرگ» شناخته نیست.');
+  const ids: Array<[keyof CollectionTextValues, unknown, string]> = [
+    ['mobileImageAssetId', raw.mobileImageAssetId, 'عکس سربرگ برای گوشی'], ['gridImageAssetId', raw.gridImageAssetId, 'عکس میان محصولات'], ['partsPageId', raw.partsPageId, 'بخش‌های زیر محصولات'],
+  ];
+  for (const [field, value, title] of ids) if (value !== null && value !== undefined && !isId(value)) return refuse(field, `«${title}» خوانا نیست.`);
+  const gridImageAssetId = isId(raw.gridImageAssetId) ? raw.gridImageAssetId : null;
+  let gridImageAlt: string;
+  let gridCaption: string;
+  try {
+    gridImageAlt = text(raw.gridImageAlt ?? '', IMAGE_ALT_MAX, 'متن جایگزین عکس میان محصولات');
+  } catch (err) {
+    return refuse('gridImageAlt', (err as Error).message);
+  }
+  try {
+    gridCaption = text(raw.gridCaption ?? '', COLLECTION_GRID_CAPTION_MAX, 'نوشتهٔ روی عکس میان محصولات');
+  } catch (err) {
+    return refuse('gridCaption', (err as Error).message);
+  }
+  return {
+    values: {
+      // an alternative text with no image has nothing to belong to, nor has a phone's crop of an image there is not
+      name, intro, imageAssetId, imageAlt: imageAssetId === null ? '' : imageAlt, morePageId,
+      headerStyle: headerStyle as CollectionHeaderStyle, mobileImageAssetId: imageAssetId !== null && isId(raw.mobileImageAssetId) ? raw.mobileImageAssetId : null,
+      gridImageAssetId, gridImageAlt: gridImageAssetId === null ? '' : gridImageAlt, gridCaption: gridImageAssetId === null ? '' : gridCaption,
+      partsPageId: isId(raw.partsPageId) ? raw.partsPageId : null,
+    },
+    problem: null,
+  };
 }
 
-/** Whether a collection's words show anything on the site: a text or an image (a link alone is not drawn) */
-export const collectionTextShows = (values: Pick<CollectionTextValues, 'intro' | 'imageAssetId'>): boolean => values.intro !== '' || values.imageAssetId !== null;
+/**
+ * Whether a collection's words show anything on the site: a text, an image, «عکس میان محصولات» or «بخش‌های زیر محصولات»
+ * (a link alone is not drawn, nor is the shape of the head or a phone's crop alone)
+ */
+export const collectionTextShows = (values: Pick<CollectionTextValues, 'intro' | 'imageAssetId'> & Partial<Pick<CollectionTextValues, 'gridImageAssetId' | 'partsPageId'>>): boolean => (
+  values.intro !== '' || values.imageAssetId !== null || (values.gridImageAssetId ?? null) !== null || (values.partsPageId ?? null) !== null
+);

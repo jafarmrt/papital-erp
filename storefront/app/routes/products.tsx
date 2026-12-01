@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { data, Form, Link, redirect, useNavigate, useSubmit } from 'react-router';
 import { SlidersHorizontal, X } from 'lucide-react';
 import type { Route } from './+types/products';
-import { catalog, collectionText, tooLongForCatalog } from '../lib/api.server';
+import { catalog, collectionPage, tooLongForCatalog } from '../lib/api.server';
 import { legacyRedirect } from '../lib/legacyRedirect.server';
 import { collectionDescription } from '../lib/collections';
 import {
@@ -12,7 +12,7 @@ import {
 import { siteEnv } from '../lib/site.server';
 import { clientAddress } from '../lib/account.server';
 import { GROUP_PAGE_HEADERS, pageHeaders, pricingGroup } from '../lib/buyerGroup.server';
-import { groupPricedList } from '../lib/groupPrices';
+import { groupPricedList, groupPricedSections } from '../lib/groupPrices';
 import { allowSearch, searchRetryAfter } from '../lib/visitorLimit.server';
 import { SORT_TITLES, categoryPath, collectionPath, mediaPath } from '../lib/brand';
 import { faNumber, tomanDigits } from '../lib/format';
@@ -21,6 +21,9 @@ import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
 import { pageMeta } from '../lib/meta';
 import { CollectionIntro } from '../components/CollectionIntro';
+import { CollectionGridImage, CollectionHead, OtherCollections } from '../components/CollectionPage';
+import { drawnSections, PageSections } from '../components/PageSections';
+import { COLLECTION_GRID_IMAGE_AFTER } from '@erp/storefront/storefrontCollectionRules';
 import { ProductGrid } from '../components/ProductCard';
 import { Pagination } from '../components/Pagination';
 import { useRootData } from '../root';
@@ -83,15 +86,19 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   }
   // v12 phase 10c: «همهٔ محصولات» itself (no collection, category or search) takes the words the shop wrote for it
   const text = !collection && !category && !q ? await fixedText('fixed-products') : null;
-  // v12 phase 10e: a collection's own page (no category or search inside it, its first page) opens with the words the shop wrote for it
-  const words = collection && !category && !q && page === 1 ? await collectionText(collection) : null;
+  // v12 phase 10e: a collection's own page (no category or search inside it, its first page) opens with the words the shop
+  // wrote for it; site design piece 15: and, with no filter either, with its head, «عکس میان محصولات», the sections under its
+  // products (with a group's prices) and «کالکشن‌های دیگر». Any other list of the collection is the plain list.
+  const found15 = collection && !category && !q && page === 1 && !anyFilter(filters) ? await collectionPage(collection) : null;
+  const own = found15 ? { ...found15, parts: groupPricedSections(found15.parts, buyer) } : null;
+  const words = own?.text ?? null;
   const answer = {
     result, collection, category, ownCategory: Boolean(ownCategory), q, sort, page, filters, groupBuyer: Boolean(buyer), siteUrl: siteEnv().siteUrl,
     // a category's own address carries it in the path, so only a collection's keeps it in the query; the path is written
     // again from the name, so a request in other letters (lower-case %xx, a trailing slash) points to the one address
     path: canonicalListPath(collection ? collectionPath(collection) : ownCategory ? categoryPath(category) : '/products', {
       category: ownCategory ? '' : category, q, page,
-    }), text, words,
+    }), text, words, own,
     // a page past the last holds nothing, so it is no page for a search engine either
     pastLast: page > 1 && result.data.length === 0,
   };
@@ -338,19 +345,30 @@ export default function Products({ loaderData }: Route.ComponentProps) {
     ...(filters.material ? [{ label: `جنس: ${filters.material}`, href: hrefWith({ ...filters, material: '' }) }] : []),
   ];
 
+  const own = loaderData.own;
+  const largeHead = own?.headerStyle === 'large' && own.text?.image ? own : null;
+  const parts = own && drawnSections(own.parts, null).length ? <PageSections sections={own.parts} shipping={null} header={null} keepHeader /> : null;
   return (
+    <>
     <div className="mx-auto max-w-7xl px-4 pt-8 lg:px-8 lg:pt-12">
       <nav aria-label="مسیر" className="text-sm text-muted-foreground">
         <Link to="/" className="hover:text-foreground">خانه</Link>
         <span className="mx-2" aria-hidden>/</span>
         {collection ? <span>کالکشن‌ها</span> : ownCategory ? <Link to="/categories" className="hover:text-foreground">دسته‌ها</Link> : <Link to="/products" className="hover:text-foreground">محصولات</Link>}
       </nav>
-      <header className="mt-3">
-        <h1 className="max-w-3xl text-3xl font-extrabold lg:text-4xl">{title}</h1>
-        {loaderData.words ? <CollectionIntro text={loaderData.words} /> : null}
-        <FixedIntro text={loaderData.text} className="mt-4 max-w-3xl text-muted-foreground" />
-        <p className="mt-2 text-sm text-muted-foreground">{`${faNumber(result.total)} محصول`}</p>
-      </header>
+      {largeHead ? (
+        <>
+          <CollectionHead page={largeHead} title={title} />
+          <p className="mt-4 text-sm text-muted-foreground">{`${faNumber(result.total)} محصول`}</p>
+        </>
+      ) : (
+        <header className="mt-3">
+          <h1 className="max-w-3xl text-3xl font-extrabold lg:text-4xl">{title}</h1>
+          {loaderData.words ? <CollectionIntro text={loaderData.words} /> : null}
+          <FixedIntro text={loaderData.text} className="mt-4 max-w-3xl text-muted-foreground" />
+          <p className="mt-2 text-sm text-muted-foreground">{`${faNumber(result.total)} محصول`}</p>
+        </header>
+      )}
 
       <div className="sticky top-16 z-20 -mx-4 mt-6 flex items-center gap-2 border-y border-border bg-background/95 px-4 py-2.5 backdrop-blur lg:top-20 lg:mx-0 lg:rounded-surface lg:border">
         {/* the strip scrolls, so it keeps room on every side for a chip's focus ring (2px at 2px) */}
@@ -420,7 +438,8 @@ export default function Products({ loaderData }: Route.ComponentProps) {
             </ul>
           ) : null}
           {result.data.length ? (
-            <ProductGrid products={result.data} eagerCount={4} />
+            <ProductGrid products={result.data} eagerCount={4}
+              insert={own?.gridImage ? { after: COLLECTION_GRID_IMAGE_AFTER, node: <CollectionGridImage image={own.gridImage} caption={own.gridCaption} /> } : undefined} />
           ) : (
             <div className="rounded-surface border border-dashed border-border px-6 py-16 text-center">
               <p className="text-lg font-medium">
@@ -445,5 +464,9 @@ export default function Products({ loaderData }: Route.ComponentProps) {
         />
       ) : null}
     </div>
+    {/* site design piece 15: «بخش‌های زیر محصولات», each section on its own ground across the page */}
+    {parts ? <div className="mt-10">{parts}</div> : null}
+    {own?.others.length ? <div className="mx-auto max-w-7xl px-4 lg:px-8"><OtherCollections others={own.others} /></div> : null}
+    </>
   );
 }

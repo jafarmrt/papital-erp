@@ -15,6 +15,14 @@ export const storefrontCollections = pgTable('storefront_collections', {
   imageAssetId: integer('image_asset_id').references(() => mediaAssets.id),
   imageAlt: text('image_alt').notNull().default(''),
   morePageId: integer('more_page_id').references(() => storefrontPages.id),
+  // site design piece 15 (migration 0052): the head of the page, a phone's crop of the image, «عکس میان محصولات» and
+  // «بخش‌های زیر محصولات» (a «بستهٔ بخش‌ها»)
+  headerStyle: text('header_style').notNull().default('large'),
+  mobileImageAssetId: integer('mobile_image_asset_id').references(() => mediaAssets.id),
+  gridImageAssetId: integer('grid_image_asset_id').references(() => mediaAssets.id),
+  gridImageAlt: text('grid_image_alt').notNull().default(''),
+  gridCaption: text('grid_caption').notNull().default(''),
+  partsPageId: integer('parts_page_id').references(() => storefrontPages.id),
   version: integer('version').notNull().default(1),
   createdBy: text('created_by').notNull().default(''),
   updatedBy: text('updated_by').notNull().default(''),
@@ -24,4 +32,7 @@ export const storefrontCollections = pgTable('storefront_collections', {
   uq_storefront_collections_name: uniqueIndex('uq_storefront_collections_name').on(table.name),
   idx_storefront_collections_image_asset_id: index('idx_storefront_collections_image_asset_id').on(table.imageAssetId).where(sql`${table.imageAssetId} IS NOT NULL`),
   idx_storefront_collections_more_page_id: index('idx_storefront_collections_more_page_id').on(table.morePageId).where(sql`${table.morePageId} IS NOT NULL`),
+  idx_storefront_collections_mobile_image_asset_id: index('idx_storefront_collections_mobile_image_asset_id').on(table.mobileImageAssetId).where(sql`${table.mobileImageAssetId} IS NOT NULL`),
+  idx_storefront_collections_grid_image_asset_id: index('idx_storefront_collections_grid_image_asset_id').on(table.gridImageAssetId).where(sql`${table.gridImageAssetId} IS NOT NULL`),
+  idx_storefront_collections_parts_page_id: index('idx_storefront_collections_parts_page_id').on(table.partsPageId).where(sql`${table.partsPageId} IS NOT NULL`),
 }));

@@ -30,7 +30,7 @@ const { CollectionNameHints } = await import('../../components/media/CollectionN
 
 const text = (over: Partial<CollectionTextRow>): CollectionTextRow => ({
   name: 'ایرانشهر', intro: '', imageAssetId: null, imageAlt: '', morePageId: null, count: 1, total: 2, imageTitle: '', imageUsable: false, morePageTitle: '',
-  morePageLive: false, version: 0, ...over,
+  headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, mobileImageTitle: '', mobileImageUsable: false, gridImageTitle: '', gridImageUsable: false, morePageLive: false, version: 0, ...over,
 });
 const LIST: CollectionTextList = { data: [text({})], pages: [] };
 const product = (itemId: number, over: Partial<CollectionProductRow> = {}): CollectionProductRow => ({

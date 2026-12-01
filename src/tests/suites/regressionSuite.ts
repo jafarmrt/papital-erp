@@ -11267,6 +11267,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runStorefrontPageCardsV12Tests(shouldRun));
   const { runStorefrontShopPhotoV12Tests } = await import('../regression/storefrontShopPhotoV12Tests.js');
   results.push(...await runStorefrontShopPhotoV12Tests(shouldRun));
+  const { runStorefrontCollectionPageV12Tests } = await import('../regression/storefrontCollectionPageV12Tests.js');
+  results.push(...await runStorefrontCollectionPageV12Tests(shouldRun));
 
   // v12 phase 10c (migration 0030): a menu link to a page by its row
   const { runStorefrontMenuPageLinkV12Tests } = await import('../regression/storefrontMenuPageLinkV12Tests.js');
