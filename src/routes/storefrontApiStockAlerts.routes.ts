@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { validate } from '../middleware/validate.js';
 import { STOREFRONT_SLUG_MAX, STOREFRONT_SLUG_PATTERN } from '../lib/storefront/storefrontRules.js';
-import { WISHLIST_KEPT_AT_MAX, WISHLIST_KEPT_AT_PATTERN } from '../lib/storefront/storefrontWishlistContracts.js';
+import { STOCK_ALERT_ASKED_AT_MAX, STOCK_ALERT_ASKED_AT_PATTERN } from '../lib/storefront/storefrontStockAlertContracts.js';
 import { askStockAlert, cancelStockAlert, myStockAlerts, myWaitingStockAlerts } from '../services/storefront/storefrontStockAlert.service.js';
 
 /**
@@ -25,7 +25,7 @@ const askSchema = z.object({ params: slugParams, body: z.object({}).strict().opt
 /** `?asked=`: the product gone from the site that had this address and was asked for then (its «لغو» in «حساب من») */
 const cancelSchema = z.object({
   params: slugParams,
-  query: z.object({ asked: z.string().min(1).max(WISHLIST_KEPT_AT_MAX).regex(WISHLIST_KEPT_AT_PATTERN).optional() }).strict(),
+  query: z.object({ asked: z.string().min(1).max(STOCK_ALERT_ASKED_AT_MAX).regex(STOCK_ALERT_ASKED_AT_PATTERN).optional() }).strict(),
   body: z.object({}).strict().optional(),
 });
 

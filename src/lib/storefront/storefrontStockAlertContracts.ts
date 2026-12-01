@@ -32,9 +32,15 @@ export interface StorefrontStockAlert {
   slug: string;
   name: string;
   status: StockAlertStatus;
-  /** when it was asked (the buyer's own data; it names the request for «لغو») */
+  /** when it was asked (the buyer's own data; with the address it names a request gone from the site for «لغو») */
   askedAt: string;
+  /** the product is on the site now (its page opens); one gone is listed by the name it had when it was asked for */
+  onSite: boolean;
 }
+
+/** `?asked=`: when a request was made, as the shop says it (UTC, no offset, microseconds) */
+export const STOCK_ALERT_ASKED_AT_MAX = 40;
+export const STOCK_ALERT_ASKED_AT_PATTERN = /^[0-9TZ:. +-]+$/;
 
 /** `GET /account/stock-alerts`: the buyer's requests, the newest first, and whether a message can reach them now */
 export interface StorefrontStockAlerts {

@@ -45,7 +45,7 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
   const id = 'reg_storefront_stock_alerts_v12_p12d';
   if (!shouldRun(id, 'v12', 'phase12', 'storefront', 'stock-alerts', 'sms', 'email', 'customers')) return results;
 
-  const name = 'v12 phase 12d: «موجود شد خبرم کن» is 404 until its switch is on; an account asks only for a product out of stock on the site, by a way it proved; the check sends one text or email when it is back, within its caps';
+  const name = 'v12 phase 12d: the back-in-stock alerts are 404 until its switch is on; an account asks only for a product out of stock on the site, by a way it proved; the check sends one text or email when it is back, within its caps';
   const tStart = Date.now();
   const itemIds: number[] = [];
   const phoneKeys: string[] = [];
@@ -195,7 +195,7 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
     const listB = await site(tokenB).get(S);
     const rowB = listB.body.data?.data?.[0];
     if (listB.status !== 200 || listB.body.data?.data?.length !== 1 || rowB?.slug !== slugRing || rowB?.status !== 'waiting' || listB.body.data?.max !== STOCK_ALERTS_WAITING_MAX) wrong.push(`B's list: ${JSON.stringify(listB.body)}`);
-    if (rowB && Object.keys(rowB).sort().join(',') !== 'askedAt,name,slug,status') wrong.push(`a request's fields: ${Object.keys(rowB).join(',')}`);
+    if (rowB && Object.keys(rowB).sort().join(',') !== 'askedAt,name,onSite,slug,status') wrong.push(`a request's fields: ${Object.keys(rowB).join(',')}`);
     const answers = JSON.stringify([listB.body, askedB.body, (await site(tokenA).get(S)).body]);
     if ([phoneA, phoneB, mailB].some(v => answers.includes(v))) wrong.push('an answer carried a phone or email');
     // A cancels nothing of B's: A's own ring request goes, B's stays

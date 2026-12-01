@@ -27,6 +27,8 @@ import { ShareButton } from '../components/ShareButton';
 import { WishlistHeart } from '../components/WishlistHeart';
 import { RecentlyViewed } from '../components/RecentlyViewed';
 import { rememberSeen } from '../lib/wishlist';
+import { StockAlertButton } from '../components/StockAlertButton';
+import { alertStateFor } from '../lib/stockAlerts.server';
 
 // v12 phase 12c: a heart changed in place reads nothing of the page again
 export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
@@ -52,6 +54,8 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const notForGroup = Boolean(buyer) && !group;
   const inCart = cartOf(request).find(line => line.slug === item.slug)?.quantity ?? 0;
   const most = lineLimit(group, item.stock.quantity);
+  // v12 phase 12d: «موجود شد خبرم کن» for a product out of stock (an account's, so only while the site takes orders)
+  const alert = item.stock.status === 'out' && settings.stockAlerts === true && settings.ordering === true ? await alertStateFor(request, item.slug) : null;
   const page = {
     item,
     // v12 phase 11d: the price the buyer sees, their group's (with its own sale) or, for a guest or a retail buyer, the
@@ -65,6 +69,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     sameDesign: groupPricedList(item.sameDesign, buyer),
     relatedTitle: item.collections[0] ? `دیگر قطعه‌های کالکشن ${item.collections[0]}` : `دیگر ${item.category}‌ها`,
     siteUrl: siteEnv().siteUrl,
+    alert,
   };
   return buyer ? data(page, { headers: GROUP_PAGE_HEADERS }) : page;
 }
@@ -121,7 +126,7 @@ function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: S
 }
 
 export default function ProductPage({ loaderData }: Route.ComponentProps) {
-  const { item, shown, related, sameDesign, relatedTitle, siteUrl, add } = loaderData;
+  const { item, shown, related, sameDesign, relatedTitle, siteUrl, add, alert } = loaderData;
   const root = useRootData();
   const images = item.images.length ? item.images : item.cover ? [item.cover] : [];
   const details = [
@@ -211,6 +216,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                   </>
                 )
               ) : null}
+              {/* v12 phase 12d: under «فعلاً ناموجود», «موجود شد خبرم کن» */}
+              {out && alert ? <StockAlertButton slug={item.slug} name={item.name} state={alert} /> : null}
               {root?.whatsapp && !(root.ordering && out) ? (
                 <a
                   // out of stock: no address, so neither a tap nor the keyboard opens the chat

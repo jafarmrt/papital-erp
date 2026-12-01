@@ -37,6 +37,8 @@ export default [
   // v12 phase 12c: «علاقه‌مندی‌های من» (where every heart is sent), and the kept products for a page's hearts
   route('account/wishlist', 'routes/accountWishlist.tsx'),
   route('account/wishlist/saved', 'routes/accountWishlistSaved.ts'),
+  // v12 phase 12d: «منتظر موجود شدن», and where every «موجود شد خبرم کن» is sent
+  route('account/stock-alerts', 'routes/accountStockAlerts.tsx'),
   route('cart', 'routes/cart.tsx'),
   route('checkout', 'routes/checkout.tsx'),
   route('orders/track', 'routes/orderTrack.tsx'),

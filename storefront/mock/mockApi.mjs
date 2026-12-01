@@ -55,6 +55,14 @@ let wishlistFail = 0;
 // `/__mock/wishlist?failSaved=1`: the next read of the saved list is 503
 let wishlistSavedFail = false;
 let wishlistSavedFails = 0;
+// v12 phase 12d: «خبر موجود شدن روی سایت باشد», off unless MOCK_STOCK_ALERTS=1 (or `/__mock/stock-alerts?on=1`); each
+// account's requests in memory, the newest first. `/__mock/stock-alerts?channel=sms|email|none` is the way a message
+// would go (sms by default); `?fail=409|503` answers the next request so (409: a full list)
+settings.stockAlerts = process.env.MOCK_STOCK_ALERTS === '1';
+const stockAlerts = new Map();
+let alertChannel = 'sms';
+let alertFail = 0;
+let alertSeq = 0;
 if (settings.ordering && !settings.payment.cardNumber) settings.payment = { cardNumber: '6037990000000000', cardHolder: 'فروشگاه نمونه', bankName: 'بانک نمونه', iban: 'IR000000000000000000000000' };
 
 const brand = await readFile(path.join(dir, 'brand.json'), 'utf8').then(JSON.parse).catch(() => ({ logo: '', favicon: '' }));
@@ -482,6 +490,12 @@ createServer(async (req, res) => {
   if (url.pathname === '/__mock/catalog-asked') return send(res, 200, { query: lastCatalogQuery, visitor: lastCatalogVisitor });
   // v12 phase 10 (launch pack): how many times the buyer's group prices were asked for
   if (url.pathname === '/__mock/prices-asked') return send(res, 200, { count: pricesAsked });
+  if (url.pathname === '/__mock/stock-alerts') {
+    if (url.searchParams.has('on')) settings.stockAlerts = url.searchParams.get('on') === '1';
+    if (url.searchParams.has('channel')) alertChannel = url.searchParams.get('channel') === 'none' ? '' : String(url.searchParams.get('channel'));
+    if (url.searchParams.has('fail')) alertFail = Number(url.searchParams.get('fail')) || 0;
+    return send(res, 200, { on: settings.stockAlerts, channel: alertChannel, lists: Object.fromEntries(stockAlerts) });
+  }
   if (url.pathname === '/__mock/wishlist') {
     if (url.searchParams.has('on')) settings.wishlist = url.searchParams.get('on') === '1';
     if (url.searchParams.has('fail')) wishlistFail = Number(url.searchParams.get('fail')) || 0;
@@ -620,6 +634,46 @@ createServer(async (req, res) => {
         keptAt.delete(`${owner}:${one[1]}`);
       }
       return send(res, 200, { data: saved() });
+    }
+    return send(res, 404, { error: 'پیدا نشد' });
+  }
+  // v12 phase 12d: as the ERP: 404 while the switch (or ordering) is off, 401 without a session, a request only for a
+  // product on the site that is out of stock, and only while a message can reach the account
+  if (route === '/account/stock-alerts' || route.startsWith('/account/stock-alerts/')) {
+    if (!settings.stockAlerts || !settings.ordering) return send(res, 404, { error: 'پیدا نشد' });
+    const owner = accountOf(req);
+    if (!owner) return send(res, 401, { error: 'برای این کار وارد حساب خود شوید.', code: 'STOREFRONT_SESSION_REQUIRED' });
+    const asked = stockAlerts.get(owner) ?? [];
+    stockAlerts.set(owner, asked);
+    const waiting = () => ({ slugs: asked.filter(a => a.status === 'waiting' && products.some(p => p.slug === a.slug)).map(a => a.slug), channel: alertChannel });
+    if (route === '/account/stock-alerts' && req.method === 'GET') {
+      return send(res, 200, { data: { max: 20, channel: alertChannel, data: asked.filter(a => a.status !== 'cancelled').map(a => ({
+        slug: a.slug, name: a.name, status: a.status, askedAt: a.askedAt, onSite: products.some(p => p.slug === a.slug),
+      })) } });
+    }
+    if (route === '/account/stock-alerts/waiting' && req.method === 'GET') return send(res, 200, { data: waiting() });
+    const one = /^\/account\/stock-alerts\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(route);
+    if (!one) return send(res, 404, { error: 'پیدا نشد' });
+    lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body: { method: req.method, asked: url.searchParams.get('asked') } };
+    if (req.method === 'POST') {
+      const product = products.find(p => p.slug === one[1]);
+      if (!product) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_STOCK_ALERT_PRODUCT_NOT_FOUND' });
+      if (alertFail === 409) { alertFail = 0; return send(res, 409, { error: 'حداکثر ۲۰ درخواست «موجود شد خبرم کن» می‌ماند؛ یکی را در «حساب من» لغو کنید و دوباره امتحان کنید.', code: 'STOREFRONT_STOCK_ALERTS_FULL' }); }
+      if (alertFail) { const status = alertFail; alertFail = 0; return send(res, status, { error: 'در دسترس نیست' }); }
+      if (!alertChannel) return send(res, 409, { error: 'اکنون راهی برای فرستادن خبر به شما نیست؛ شمارهٔ همراه یا ایمیل خود را در «حساب من» تأیید کنید.', code: 'STOREFRONT_STOCK_ALERT_NO_CHANNEL' });
+      if (product.stock.status !== 'out') return send(res, 409, { error: 'این محصول اکنون موجود است و می‌توانید آن را بخرید.', code: 'STOREFRONT_STOCK_ALERT_IN_STOCK' });
+      if (!asked.some(a => a.slug === one[1] && a.status === 'waiting')) {
+        asked.unshift({ slug: one[1], name: product.name, status: 'waiting', askedAt: `2026-12-01 11:00:00.${String(100000 + ++alertSeq).padStart(6, '0')}` });
+      }
+      return send(res, 200, { data: waiting() });
+    }
+    if (req.method === 'DELETE') {
+      const onSite = products.some(p => p.slug === one[1]);
+      const row = url.searchParams.has('asked')
+        ? asked.find(a => !onSite && a.slug === one[1] && a.status === 'waiting' && a.askedAt === url.searchParams.get('asked'))
+        : asked.find(a => onSite && a.slug === one[1] && a.status === 'waiting');
+      if (row) row.status = 'cancelled';
+      return send(res, 200, { data: waiting() });
     }
     return send(res, 404, { error: 'پیدا نشد' });
   }

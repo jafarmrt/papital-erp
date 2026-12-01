@@ -76,7 +76,9 @@ export async function myStockAlerts(rawToken: unknown): Promise<StorefrontStockA
     )))
     .orderBy(desc(storefrontStockAlerts.createdAt), desc(storefrontStockAlerts.id)).limit(LIST_MAX);
   return {
-    data: rows.map(r => ({ slug: onSite.get(r.itemId) ?? r.keptSlug, name: r.name, status: r.status as StockAlertStatus, askedAt: r.askedAt })),
+    data: rows.map(r => ({
+      slug: onSite.get(r.itemId) ?? r.keptSlug, name: r.name, status: r.status as StockAlertStatus, askedAt: r.askedAt, onSite: onSite.has(r.itemId),
+    })),
     channel: await channelNow(account),
     max: STOCK_ALERTS_WAITING_MAX,
   };

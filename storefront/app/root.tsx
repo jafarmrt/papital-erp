@@ -52,6 +52,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     wishlist: settings.wishlist === true && settings.ordering === true,
     /** v12 phase 12c: «اخیراً دیده‌اید», this browser's own (under the same switch) */
     recent: settings.wishlist === true,
+    /** v12 phase 12d: «موجود شد خبرم کن» and «منتظر موجود شدن» (an account's, so only while the site takes orders) */
+    stockAlerts: settings.stockAlerts === true && settings.ordering === true,
     /** a session cookie is there (it may have expired: /account then asks to sign in again) */
     signedIn: sessionOf(request) !== '',
     siteUrl: env.siteUrl,
