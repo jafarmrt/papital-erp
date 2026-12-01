@@ -50,12 +50,18 @@ async function homeSection(section: HomeSection, now: HomeNow): Promise<Storefro
         if (!image) return [];
         const target = now.hrefOf(slide.link);
         return [{
-          image, mobileImage: imageOf(now.images, slide.mobileImageAssetId, slide.imageAlt), title: slide.title, text: slide.text,
+          image, mobileImage: imageOf(now.images, slide.mobileImageAssetId, slide.imageAlt), kicker: slide.kicker ?? '', title: slide.title, text: slide.text,
           // a button whose target is not on the site now is left out, and the slide stays
           buttonLabel: target.href ? slide.buttonLabel : '', ...target,
         }];
       });
-      return slides.length ? { kind: 'slider', slides } : null;
+      if (!slides.length) return null;
+      // a shortcut whose target is not on the site now is left out, and the rest stay (as a slide's button)
+      const shortcuts = (section.shortcuts ?? []).flatMap((shortcut) => {
+        const to = now.hrefOf(shortcut.link);
+        return shortcut.label && to.href ? [{ label: shortcut.label, ...to }] : [];
+      });
+      return { kind: 'slider', layout: section.layout ?? 'overlay', slides, shortcuts };
     }
     case 'banner': {
       const image = imageOf(now.images, section.imageAssetId, section.imageAlt);
