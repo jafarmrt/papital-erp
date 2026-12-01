@@ -16,7 +16,8 @@ import { listShippingMethods } from './storefrontShipping.service.js';
 import { compareAtOf, imagesOf, pricesOf } from './storefrontItemData.js';
 import { smsLoginOn } from './storefrontSmsSettings.service.js';
 import { emailCodesOn } from './storefrontEmailOtp.service.js';
-import { keptOnSale } from './storefrontOnSaleCache.js';
+import { keptOnSale, keptStock } from './storefrontOnSaleCache.js';
+import { catalogFilterCounts, filteredItems, needsAllStock, type CatalogFilterItem } from '../../lib/storefront/storefrontCatalogFilters.js';
 import { bestSaleOf, saleCovers, type LiveSale, type SalePrice } from '../../lib/storefront/storefrontSaleRules.js';
 import { salesToday } from './storefrontSaleLive.js';
 
@@ -39,6 +40,15 @@ export interface CatalogQuery {
   collection: string;
   category: string;
   sort: CatalogSort;
+  /** v12 phase 12a (start plan §9.2): the list's filters; '' / false = none */
+  minPrice?: string;
+  maxPrice?: string;
+  inStock?: boolean;
+  onSale?: boolean;
+  color?: string;
+  material?: string;
+  /** answer every filter choice with its count (`filters`) */
+  facets?: boolean;
 }
 
 export interface OnSale {
@@ -177,15 +187,30 @@ function cardOf(item: OnSale, stock: StorefrontStock, cover: StorefrontImage | n
 
 const altOf = (image: StorefrontImage, name: string): StorefrontImage => ({ ...image, alt: image.alt || name });
 
+/**
+ * v12 phase 12a: the sellable stock of every item on the site, for a list's «فقط کالاهای موجود» filter and its counts
+ * (kept with the list a few seconds, `keptStock`); a card's own stock is read fresh below
+ */
+async function allSellable(settings: StorefrontSettingsInput, onSale: readonly OnSale[]): Promise<ReadonlyMap<number, number>> {
+  const ids = onSale.map(item => item.itemId);
+  return keptStock(`${settings.warehouseCode}|${ids.join(',')}`, () => storefrontSellable(orm, ids, settings.warehouseCode));
+}
+
 export async function catalogPage(query: CatalogQuery): Promise<StorefrontCatalogPage> {
   const page = Math.max(1, query.page);
   const limit = Math.min(CATALOG_PAGE_MAX, Math.max(1, query.limit));
-  const q = folded(query.q);
   const settings = await storefrontSettingValues(orm);
-  const matching = (await publicOnSale(settings)).filter(item =>
-    (!query.collection || item.collections.includes(query.collection))
-    && (!query.category || item.category === query.category)
-    && (!q || folded(`${item.name} ${item.sku} ${item.collections.join(' ')}`).includes(q)));
+  const onSale = await publicOnSale(settings);
+  const filters = {
+    collection: query.collection, category: query.category, q: folded(query.q), minPrice: query.minPrice ?? '', maxPrice: query.maxPrice ?? '',
+    inStock: query.inStock === true, onSale: query.onSale === true, color: query.color ?? '', material: query.material ?? '',
+  };
+  const units = needsAllStock(filters, query.facets === true) ? await allSellable(settings, onSale) : new Map<number, number>();
+  const inStock = (itemId: number) => stockStatusOf(units.get(itemId) ?? 0, settings.lowStockThreshold) !== 'out';
+  const searchable: Array<OnSale & CatalogFilterItem> = onSale.map(item => ({
+    ...item, searchText: filters.q ? folded(`${item.name} ${item.sku} ${item.collections.join(' ')}`) : '',
+  }));
+  const matching = filteredItems(searchable, filters, inStock);
   const pageItems = sorted(matching, query.sort).slice((page - 1) * limit, page * limit);
   const ids = pageItems.map(i => i.itemId);
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
@@ -196,6 +221,7 @@ export async function catalogPage(query: CatalogQuery): Promise<StorefrontCatalo
       return cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null);
     }),
     total: matching.length, page, limit,
+    ...(query.facets ? { filters: catalogFilterCounts(searchable, filters, inStock) } : {}),
   };
 }
 

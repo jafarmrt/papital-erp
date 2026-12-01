@@ -17,10 +17,13 @@ const KEYS_MAX = 20_000;
 interface Window { start: number; count: number }
 const windows = new Map<string, Window>();
 
-/** Whether this visitor may make one more search now; the answer counts the search */
+/**
+ * Whether this visitor may make one more search (or, v12 phase 12a, one more filtered list) now; the answer counts it.
+ * An IPv6 visitor is counted by its /64 (`countedAddress`), so one line's many addresses share one count.
+ */
 export function allowSearch(address: string, now: number = Date.now()): boolean {
   if (!address) return true;
-  const key = `search:${address}`;
+  const key = `search:${countedAddress(address)}`;
   const current = windows.get(key);
   if (!current || now - current.start >= WINDOW_MS) {
     windows.delete(key);
@@ -34,7 +37,7 @@ export function allowSearch(address: string, now: number = Date.now()): boolean 
 
 /** Seconds until this visitor's window opens again (for `Retry-After`) */
 export function searchRetryAfter(address: string, now: number = Date.now()): number {
-  const current = windows.get(`search:${address}`);
+  const current = windows.get(`search:${countedAddress(address)}`);
   return current ? Math.max(1, Math.ceil((current.start + WINDOW_MS - now) / 1000)) : 1;
 }
 

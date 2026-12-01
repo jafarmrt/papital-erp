@@ -103,7 +103,7 @@ export function TargetField({ item, options, onChange, id }: {
       );
     }
     case 'path':
-      return <input id={id} dir="ltr" className={field} value={item.target} placeholder="/products?category=…" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={e => onChange({ target: e.target.value })} />;
+      return <input id={id} dir="ltr" className={field} value={item.target} placeholder="/categories/…" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={e => onChange({ target: e.target.value })} />;
     case 'url':
       // 9b review: a phone keyboard would start it with a capital «H», which is refused
       return <input id={id} type="url" dir="ltr" className={field} value={item.target} placeholder="https://" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={e => onChange({ target: e.target.value })} />;

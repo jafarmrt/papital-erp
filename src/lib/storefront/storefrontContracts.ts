@@ -256,6 +256,26 @@ export interface StorefrontCatalogPage {
   total: number;
   page: number;
   limit: number;
+  /** v12 phase 12a: only when the read asks for it (`facets=1`): every choice of the list's filters and its count */
+  filters?: StorefrontCatalogFilters;
+}
+
+/**
+ * v12 phase 12a (start plan §9.2): the choices of a product list's filters, each counted under the list's other filters
+ * (`storefrontCatalogFilters.ts`). Colour and material are the fields a product page already shows; nothing new about
+ * an item leaves the ERP.
+ */
+export interface StorefrontCatalogFilters {
+  collections: StorefrontFacet[];
+  categories: StorefrontFacet[];
+  colors: StorefrontFacet[];
+  materials: StorefrontFacet[];
+  /** how many of the list are «موجود» or «تعداد کم» */
+  inStock: number;
+  /** how many of the list have a retail sale today */
+  onSale: number;
+  /** the lowest and the highest price the list shows, whole rials; null for an empty list */
+  price: { min: string; max: string } | null;
 }
 
 export interface StorefrontFacet {

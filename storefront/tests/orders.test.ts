@@ -431,7 +431,7 @@ describe('phase 8a: the bottom bar, the order summary, the wholesale page and th
     expect(categories.status).toBe(200);
     expect(categories.html).toContain('href="/products"');
     expect(categories.html).toContain('کالکشن‌ها');
-    expect(categories.html).toMatch(/href="\/products\?category=/);
+    expect(categories.html).toMatch(/href="\/categories\/%/);
     const search = await page('/search');
     expect(search.status).toBe(200);
     expect(search.html).toMatch(/<form(?=[^>]*method="get")(?=[^>]*action="\/products")[^>]*>/);

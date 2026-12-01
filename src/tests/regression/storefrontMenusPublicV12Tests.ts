@@ -113,7 +113,7 @@ export async function runStorefrontMenusPublicV12Tests(shouldRun: (id: string, .
       if (Object.keys(item).sort().join() !== 'children,external,href,icon,label,role') wrong.push(`item fields: ${Object.keys(item).sort().join()}`);
     }
     const hrefOf = (label: string) => all.find(i => i.label === label)?.href;
-    if (hrefOf('دربارهٔ ما') !== '/about' || hrefOf('انگشترها') !== `/products?category=${encodeURIComponent(category)}`
+    if (hrefOf('دربارهٔ ما') !== '/about' || hrefOf('انگشترها') !== `/categories/${encodeURIComponent(category)}`
       || hrefOf('انگشتر') !== `/p/${slug}` || hrefOf('روشن') !== `/campaigns/site-live-${tag}` || hrefOf('ویژه') !== '') {
       wrong.push(`hrefs: ${JSON.stringify(all.map(i => [i.label, i.href]))}`);
     }

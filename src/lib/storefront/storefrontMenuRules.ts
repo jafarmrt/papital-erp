@@ -248,7 +248,8 @@ export function menuProblem(location: MenuLocation, items: readonly MenuItemValu
 /** The address of an item whose target the rules alone know (a page, a category, a collection, a path or an address) */
 export function menuRuleHref(kind: MenuLinkKind, target: string): string | null {
   if (kind === 'page') return isMenuSitePage(target) ? MENU_SITE_PAGES[target].path : null;
-  if (kind === 'category') return `/products?category=${encodeURIComponent(target)}`;
+  // v12 phase 12a (start plan §9.2): a category's own address; the site sends the old `/products?category=` here (301)
+  if (kind === 'category') return `/categories/${encodeURIComponent(target)}`;
   if (kind === 'collection') return `/collections/${encodeURIComponent(target)}`;
   if (kind === 'path') return isMenuPath(target) ? target : null;
   if (kind === 'url') return isMenuUrl(target) ? target : null;

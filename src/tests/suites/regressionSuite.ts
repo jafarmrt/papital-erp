@@ -11282,6 +11282,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12 phase 10h (migration 0044): «قیمت پیش از تخفیف», shown only, under products.edit_price
   const { runStorefrontCompareAtV12Tests } = await import('../regression/storefrontCompareAtV12Tests.js');
   results.push(...await runStorefrontCompareAtV12Tests(shouldRun));
+  const { runStorefrontCatalogFiltersV12Tests } = await import('../regression/storefrontCatalogFiltersV12Tests.js');
+  results.push(...await runStorefrontCatalogFiltersV12Tests(shouldRun));
 
   // v12 phase 10c (migration 0032): the words of the fixed pages of the site
   const { runStorefrontFixedPagesV12Tests } = await import('../regression/storefrontFixedPagesV12Tests.js');

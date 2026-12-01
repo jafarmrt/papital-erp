@@ -46,6 +46,8 @@ export default [
   route('campaigns/:slug', 'routes/campaign.tsx'),
   // v12 phase 8a: the phone's bottom bar (دسته‌ها، جست‌وجو) and «درخواست خرید عمده» (site review 2.3)
   route('categories', 'routes/categories.tsx'),
+  // v12 phase 12a: one category's list at its own address (the same page as «همهٔ محصولات»)
+  route('categories/:category', 'routes/products.tsx', { id: 'category' }),
   route('search', 'routes/search.tsx'),
   route('wholesale', 'routes/wholesale.tsx'),
   route('*', 'routes/notFound.tsx'),

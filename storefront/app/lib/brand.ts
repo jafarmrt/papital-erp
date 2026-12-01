@@ -10,7 +10,8 @@ export const SORT_TITLES = {
 
 export const productPath = (slug: string) => `/p/${slug}`;
 export const collectionPath = (name: string) => `/collections/${encodeURIComponent(name)}`;
-export const categoryPath = (name: string) => `/products?category=${encodeURIComponent(name)}`;
+/** v12 phase 12a (start plan §9.2): a category's own address; the old `/products?category=` is sent here (301) */
+export const categoryPath = (name: string) => `/categories/${encodeURIComponent(name)}`;
 export const mediaPath = (sha256: string, thumb = false) => `/media/${sha256}${thumb ? '-thumb' : ''}.webp`;
 /** v11 phase 8.5b: a «صفحهٔ ویژه» (a campaign page); its slug is lowercase Latin, so it needs no encoding */
 export const campaignPath = (slug: string) => `/campaigns/${slug}`;
