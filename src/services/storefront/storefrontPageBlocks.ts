@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { storefrontCampaigns, storefrontPages } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
@@ -48,8 +48,8 @@ export function refuseTooManyBlocks(live: ReadonlyArray<{ kind: string }>): void
 /** The blocks a campaign page may name, newest first, and whether each has a copy on the site */
 export async function blockOptions(executor: DbExecutor): Promise<CampaignsView['blocks']> {
   const rows = await executor.select({ id: storefrontPages.id, title: storefrontPages.title, publishedAt: storefrontPages.publishedAt }).from(storefrontPages)
-    .where(and(eq(storefrontPages.kind, 'block'), eq(storefrontPages.isDeleted, 0))).orderBy(asc(storefrontPages.id)).limit(BLOCKS_MAX);
-  return rows.reverse().map(row => ({ id: row.id, title: row.title, published: row.publishedAt !== null }));
+    .where(and(eq(storefrontPages.kind, 'block'), eq(storefrontPages.isDeleted, 0))).orderBy(desc(storefrontPages.id)).limit(BLOCKS_MAX);
+  return rows.map(row => ({ id: row.id, title: row.title, published: row.publishedAt !== null }));
 }
 
 /** A campaign page names a live block, or nothing (`pageId` null). Checked only when a save brings a new one (the sale's rule) */

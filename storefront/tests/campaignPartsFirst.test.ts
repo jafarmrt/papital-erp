@@ -12,6 +12,6 @@ describe('a campaign page with its block\'s sections first', () => {
     expect(html.indexOf('data-page-section="text"')).toBeLessThan(html.indexOf('id="campaign-list"'));
     expect(html).toContain('>محصولات این صفحه</h2>');
     expect(html).not.toContain('گروه‌های این صفحه');
-    expect(html).toMatch(/<section id="group-2"/);
+    expect(html).toMatch(/<section id="group-3"/);
   });
 });

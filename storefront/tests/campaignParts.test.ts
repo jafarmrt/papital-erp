@@ -12,12 +12,12 @@ describe('a campaign page with the sections of its block', () => {
     const html = await (await site(3989, { parts: PARTS, partsFirst: false, listTitle: 'همهٔ هدیه‌های یلدا' }))('/campaigns/yalda');
     const nav = html.slice(html.indexOf('<nav aria-label="گروه‌های این صفحه"'), html.indexOf('</nav>', html.indexOf('گروه‌های این صفحه')));
     expect([...nav.matchAll(/<a href="#([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(m => [m[1], m[2]])).toEqual([
-      ['campaign-list', 'همهٔ هدیه‌های یلدا'], ['group-2', 'ست‌های هدیه'], ['group-4', 'هدیه تا یک میلیون تومان'],
+      ['campaign-list', 'همهٔ هدیه‌های یلدا'], ['group-3', 'ست‌های هدیه'], ['group-5', 'هدیه تا یک میلیون تومان'],
     ]);
     // each link leads to its own place, which leaves room under the sticky header
     expect(html).toMatch(/<section id="campaign-list" class="scroll-mt-28[^"]*" aria-labelledby="campaign-products"><h2 id="campaign-products"[^>]*>همهٔ هدیه‌های یلدا<\/h2>/);
-    expect(html).toMatch(/<section id="group-2" data-page-section="products" data-tone="light" class="[^"]*scroll-mt-28/);
-    expect(html).toMatch(/<section id="group-4" data-page-section="products"/);
+    expect(html).toMatch(/<section id="group-3" data-page-section="products" data-tone="light" class="[^"]*scroll-mt-28/);
+    expect(html).toMatch(/<section id="group-5" data-page-section="products"/);
     // the untitled row is drawn without an anchor; the empty row and the unknown part are not drawn
     expect(html.match(/data-page-section="products"/g)?.length).toBe(3);
     expect(html).not.toContain('ردیف خالی');
@@ -27,6 +27,7 @@ describe('a campaign page with the sections of its block', () => {
     // the page's list, then the block's sections; the page has one h1, its own title
     expect(html.indexOf('id="campaign-list"')).toBeLessThan(html.indexOf('data-page-section="text"'));
     expect(html.match(/<h1/g)?.length).toBe(1);
+    expect(html).toMatch(/<h2[^>]*>هدیه‌های این شب<\/h2>/);
     expect(html.indexOf('<nav aria-label="گروه‌های این صفحه"')).toBeLessThan(html.indexOf('id="campaign-list"'));
   });
 });

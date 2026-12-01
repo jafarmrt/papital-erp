@@ -128,7 +128,7 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
     </section>
   );
   return (
-    <div className="pb-10 lg:pb-14">
+    <div className={parts && !page.partsFirst ? '' : 'pb-10 lg:pb-14'}>
       <div className="mx-auto max-w-7xl px-4 pt-6 lg:px-8 lg:pt-10">
         <nav aria-label="مسیر" className="text-sm text-muted-foreground">
           <Link to="/" className="hover:text-foreground">خانه</Link>

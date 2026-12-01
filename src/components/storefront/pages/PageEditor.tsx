@@ -77,6 +77,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
   // site design piece 11: «بستهٔ بخش‌ها»: sections only, with no address, search words or share image; a campaign page draws it
   const block = detail.kind === 'block';
   const blockSlug = block ? detail.slug : null;
+  const noun = block ? 'بستهٔ بخش‌ها' : undefined;
   const usedBy = detail.usedBy ?? [];
   const dirty = useMemo(() => canonical(draft) !== canonical(base.draft), [draft, base.draft]);
   const places = Array.isArray(detail.menuPlaces) ? detail.menuPlaces : [];
@@ -99,8 +100,8 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
   /** another colleague changed the page while this screen holds unsaved edits */
   const stale = outdated && dirty && !own;
 
-  const problem = useMemo(() => checkedPage(draft, { forPublish: false, baseSlug, fixedSlug, home, blockSlug }).problem, [draft, baseSlug, fixedSlug, home, blockSlug]);
-  const notReady = useMemo(() => checkedPage(base.draft, { forPublish: true, baseSlug, fixedSlug, home, blockSlug }).problem, [base.draft, baseSlug, fixedSlug, home, blockSlug]);
+  const problem = useMemo(() => checkedPage(draft, { forPublish: false, baseSlug, fixedSlug, home, blockSlug, noun }).problem, [draft, baseSlug, fixedSlug, home, blockSlug, noun]);
+  const notReady = useMemo(() => checkedPage(base.draft, { forPublish: true, baseSlug, fixedSlug, home, blockSlug, noun }).problem, [base.draft, baseSlug, fixedSlug, home, blockSlug, noun]);
   // a move on its way closes the editor like a save: what is typed meanwhile would be lost when its answer is taken (10c review)
   const busy = save.isPending || act.isPending || remove.isPending || mover.isPending;
   const disabled = !canManage || busy;

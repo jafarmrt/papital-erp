@@ -85,6 +85,7 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
       ['an address of its own', { slug: `my-block-${tag}` }, 'STOREFRONT_PAGE_SLUG_INVALID'],
       ['search words', { seoTitle: 'عنوان' }, 'STOREFRONT_PAGE_FIELD_INVALID'],
       ['kept out of search engines', { noindex: true }, 'STOREFRONT_PAGE_FIELD_INVALID'],
+      ['a share image', { shareImageAssetId: 2_000_000_000 }, 'STOREFRONT_PAGE_FIELD_INVALID'],
       ['the shipping part', { sections: [{ kind: 'shippingMethods', background: 'white', title: 'ارسال' }] }, 'STOREFRONT_PAGE_SECTION_INVALID'],
     ];
     for (const [what, change, errorCode] of refusals) {
@@ -102,6 +103,9 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
     if (listed.status !== 200 || (listed.body.data as Body[]).some(p => p.slug === block.slug)) wrong.push(`the site's list of pages: ${listed.status}`);
     const direct = await site(`/pages/${block.slug}`);
     if (direct.status !== 404) wrong.push(`the block by its name: ${direct.status}`);
+    // nor a page a menu, a collection or the home page may link to
+    const linkable = ((await erp.get('/api/storefront/menus/link-options')).body.data?.pages ?? []) as Body[];
+    if (linkable.some(p => p.id === block.id)) wrong.push('the block is offered as a link target');
 
     // 2) a campaign page names it; only a live block
     const custom = await erp.post('/api/storefront/pages', { title: `صفحهٔ عادی ${tag}`, slug: `plain-${tag}`, template: null });
@@ -155,6 +159,11 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
     const off = await erp.post(`/api/storefront/pages/${block.id}/unpublish`, { version: edited.body.data.version });
     if (off.status !== 200 || (await read()).parts.length !== 0) wrong.push(`a block off the site: ${off.status}`);
     // the page lets it go, and then it can be removed
+    // a removed page that named it does not hold it either
+    const [gone] = await orm.insert(storefrontCampaigns).values({
+      slug: `block-gone-${tag}`, title: 'removed page', source: 'products', collection: '', itemIds: [item.id], discountCode: '', partsPageId: block.id, isDeleted: 1, isActive: 0,
+    }).returning({ id: storefrontCampaigns.id });
+    campaignIds.push(gone.id);
     const freed = await erp.put(`/api/storefront/campaigns/${created.body.data.id}`, { ...page, partsPageId: null, version: created.body.data.version });
     if (freed.status !== 200) wrong.push(`the page without its block: ${freed.status} ${JSON.stringify(freed.body)}`);
     const removed = await erp.del(`/api/storefront/pages/${block.id}?version=${off.body.data.version}`);

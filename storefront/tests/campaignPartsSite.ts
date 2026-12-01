@@ -9,6 +9,8 @@ import { createRequestHandler, type ServerBuild } from 'react-router';
 export const KEY = 'test-key-not-a-secret';
 export const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 export const PARTS = [
+  // a part that titles itself: on a campaign page it must not take the page's h1
+  { kind: 'hero', background: 'white', title: 'هدیه‌های این شب', text: 'از کارگاه پاپیتال', image: null },
   { kind: 'text', background: 'white', doc: doc('آمادهٔ هدیه می‌رسد') },
   { kind: 'products', background: 'cream', title: 'ست‌های هدیه', collection: '', products: ['gift-set-sample'] },
   // a row with no title is drawn, but is no group

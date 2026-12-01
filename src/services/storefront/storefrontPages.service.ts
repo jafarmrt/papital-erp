@@ -254,7 +254,7 @@ export async function unpublishPage(req: Request, id: number, version: number): 
     await writeContentAssets(tx, id, []);
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `صفحهٔ «${row.title}» از روی سایت برداشته شد`, details: { before: { title: row.published.title, sections: auditSections(row.published.sections) }, after: null, linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
+      description: `${row.kind === 'block' ? 'بستهٔ بخش‌ها' : 'صفحهٔ'} «${row.title}» از روی سایت برداشته شد`, details: { before: { title: row.published.title, sections: auditSections(row.published.sections) }, after: null, usedByCampaigns: row.kind === 'block' ? ((await blockUses(tx, [id])).get(id) ?? []) : [], linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
     });
   });
   return pageDetail(orm, id);
@@ -276,7 +276,7 @@ export async function deletePage(req: Request, id: number, version: number): Pro
     await writeContentAssets(tx, id, []);
     await logActivity({
       req, tx, action: 'DELETE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `صفحهٔ «${row.title}» حذف شد`, details: { before: auditOf(draftOf(row)), wasOnSite: row.published !== null, linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
+      description: `${row.kind === 'block' ? 'بستهٔ بخش‌ها' : 'صفحهٔ'} «${row.title}» حذف شد`, details: { before: auditOf(draftOf(row)), wasOnSite: row.published !== null, linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
     });
   });
 }
