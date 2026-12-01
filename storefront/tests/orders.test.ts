@@ -351,21 +351,24 @@ describe('«هدیهٔ سازمانی»', () => {
       const { status, html } = await page(address);
       expect(status, address).toBe(200);
       expect(html).toMatch(/<div class="mx-auto w-full px-4 pt-8 pb-16 lg:pt-12 max-w-5xl">/);
-      expect(html).toMatch(/<aside class="[^"]*rounded-surface border border-border bg-card p-6[^"]*lg:order-2[^"]*" data-request-aside="true">/);
+      expect(html).toMatch(/<aside class="order-first [^"]*rounded-surface border border-border bg-card p-6[^"]*lg:order-none[^"]*" data-request-aside="true">/);
       const box = aside(html);
       for (const line of lines) expect(box, address).toContain(`</svg>${line}</li>`);
       expect(box.match(/<svg [^>]*class="[^"]*size-5 [^"]*text-brand/g)).toHaveLength(3);
-      // the box comes first in the page, so on a phone it is above the form; beside it from the desktop width
-      expect(html.indexOf('<aside')).toBeLessThan(html.indexOf('<form ', html.indexOf('<main')));
+      // the intro and the form come first in the page (a screen reader hears them first); the box is drawn above them on a
+      // phone (`order-first`) and beside them from the desktop width
+      expect(html.indexOf('<aside')).toBeGreaterThan(html.indexOf('<form ', html.indexOf('<main')));
     }
-    // the account pages keep their one narrow column
-    expect((await page('/account/sign-in')).html).toMatch(/<div class="mx-auto w-full px-4 pt-8 pb-16 lg:pt-12 max-w-md">/);
-    expect((await page('/account/sign-in')).html).not.toContain('<aside');
+    // the account pages keep their one narrow column: the intro and the fields as siblings under the title, as before
+    const signIn = (await page('/account/sign-in')).html;
+    expect(signIn).toMatch(/<div class="mx-auto w-full px-4 pt-8 pb-16 lg:pt-12 max-w-md"><nav aria-label="مسیر"[\s\S]*?<div class="tile-rule mt-4 w-24" aria-hidden="true"><\/div><div class="mt-4 text-base leading-8 text-muted-foreground">[\s\S]*?<\/div><div class="mt-6 space-y-5">/);
+    expect(signIn).not.toContain('<aside');
   });
 
   it('keeps the corporate gift\'s four optional fields under «جزئیات بیشتر (اختیاری)», open when one is filled or named', async () => {
     const closed = (await page('/corporate-gift')).html;
     const more = /<details( open="")? class="[^"]*" data-gift-more="true"><summary[^>]*>جزئیات بیشتر \(اختیاری\)<\/summary>([\s\S]*?)<\/details>/.exec(closed);
+    expect(more).not.toBeNull();
     expect(more?.[1]).toBeUndefined();
     for (const name of ['quantity', 'budget', 'neededBy', 'note']) expect(more?.[2]).toContain(`name="${name}"`);
     // the required ones stay outside

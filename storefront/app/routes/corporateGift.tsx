@@ -98,7 +98,7 @@ export default function CorporateGiftPage({ loaderData, actionData }: Route.Comp
         <Field label="نام رابط" name="contactName" autoComplete="name" maxLength={GIFT_CONTACT_MAX} defaultValue={value('contactName')} invalid={bad('contactName')} />
         <Field label="شمارهٔ تماس" name="phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" maxLength={20} defaultValue={value('phone')} hint="همراه یا تلفن ثابت با پیش‌شماره" invalid={bad('phone')} />
         {/* open by itself when one of them is filled in or the server named one of them; works without the script */}
-        <details open={MORE.some(f => value(f) !== '' || bad(f))} className="rounded-surface border border-border bg-card p-4" data-gift-more>
+        <details open={MORE.some(f => value(f).trim() !== '' || bad(f))} className="rounded-surface border border-border bg-card p-4" data-gift-more>
           <summary className="min-h-11 cursor-pointer py-2 text-base font-bold">جزئیات بیشتر (اختیاری)</summary>
           <div className="mt-4 space-y-5">
             <Field label="تعداد تقریبی (اختیاری)" name="quantity" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={10} required={false} defaultValue={value('quantity')} invalid={bad('quantity')} />

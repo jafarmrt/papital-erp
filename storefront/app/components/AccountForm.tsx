@@ -23,11 +23,12 @@ export function AccountShell({ title, intro, aside, children }: { title: string;
       <div className="tile-rule mt-4 w-24" aria-hidden />
       {aside ? (
         <div className="mt-4 grid gap-8 lg:grid-cols-5 lg:gap-12">
-          <aside className="h-fit rounded-surface border border-border bg-card p-6 lg:sticky lg:top-28 lg:order-2 lg:col-span-2" data-request-aside>{aside}</aside>
-          <div className="min-w-0 lg:order-1 lg:col-span-3">
+          <div className="min-w-0 lg:col-span-3">
             {intro && <div className="text-base leading-8 text-muted-foreground">{intro}</div>}
             <div className="mt-6 space-y-5">{children}</div>
           </div>
+          {/* after the form in the page, so a screen reader hears the intro first; drawn above it on a phone */}
+          <aside className="order-first h-fit rounded-surface border border-border bg-card p-6 lg:sticky lg:top-28 lg:order-none lg:col-span-2" data-request-aside>{aside}</aside>
         </div>
       ) : (
         <>
