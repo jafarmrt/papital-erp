@@ -8,7 +8,8 @@ import { categoryPath } from '../lib/brand';
  */
 export function ProductSearchForm({ autoFocus = false, className = '' }: { autoFocus?: boolean; className?: string }) {
   return (
-    <Form method="get" action="/products" role="search" className={className}>
+    // named, as the header has a search of its own on the same page
+    <Form method="get" action="/products" role="search" aria-label="جست‌وجو در محصولات" className={className}>
       <label className="relative flex items-center">
         <span className="sr-only">جست‌وجو در محصولات</span>
         <input

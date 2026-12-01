@@ -43,11 +43,16 @@ describe('the «پیدا نشد» page', () => {
       expect(html).toContain('بازگشت به صفحهٔ اصلی');
       const ways = html.slice(html.indexOf('data-not-found-ways'), html.indexOf('</section>', html.indexOf('data-not-found-ways')));
       expect(ways.length, address).toBeGreaterThan(30);
+      // under the owner's words and the link home
+      expect(html.indexOf('data-not-found-ways')).toBeGreaterThan(html.indexOf('بازگشت به صفحهٔ اصلی'));
+      // the field takes no focus by itself: that would pull the page down past the words above it
+      expect(ways).not.toMatch(/autofocus/i);
       // the same search as «جست‌وجو»: a GET form to the products, so it works without JavaScript
       const form = /<form [^>]*>/.exec(ways)?.[0] ?? '';
       expect(form).toContain('action="/products"');
       expect(form).toContain('method="get"');
       expect(form).toContain('role="search"');
+      expect(form).toContain('aria-label="جست‌وجو در محصولات"');
       expect(ways).toMatch(/<input type="search" [^>]*name="q"/);
       // «همهٔ محصولات», then every category of the shop
       expect(ways).toMatch(/<a [^>]*href="\/products"[^>]*>همهٔ محصولات<\/a>/);
