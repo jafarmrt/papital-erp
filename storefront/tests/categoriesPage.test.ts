@@ -40,10 +40,10 @@ const tiles = (html: string, sectionId: string) => {
   return [...section.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(([, tile]) => ({
     href: decodeURIComponent(/href="([^"]*)"/.exec(tile)?.[1] ?? ''),
     name: /<span class="font-bold[^"]*">([^<]*)<\/span>/.exec(tile)?.[1] ?? '',
-    count: /<span class="text-sm text-muted-foreground">([^<]*)<\/span>/.exec(tile)?.[1] ?? '',
+    count: /<span class="text-sm[^"]*">([^<]*)<\/span>/.exec(tile)?.[1] ?? '',
     image: /<img[^>]*src="([^"]*)"/.exec(tile)?.[1] ?? '',
     alt: /<img[^>]*alt="([^"]*)"/.exec(tile)?.[1] ?? null,
-    empty: /<div class="aspect-\[4\/5\] bg-card[^"]*" aria-hidden="true">/.test(tile),
+    empty: /<div class="h-full bg-card" aria-hidden="true">/.test(tile),
   }));
 };
 
@@ -72,5 +72,17 @@ describe('the page «دسته‌ها»', () => {
     // the page is as wide as the site, two tiles a row on a phone, three from `sm` and four from `lg`
     expect(html).toContain('max-w-7xl');
     expect(html).toContain('grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3');
+  });
+
+  it('is the same tile the home page draws in «خرید بر اساس دسته»', async () => {
+    const card = (html: string, part: RegExp) => {
+      const section = new RegExp(`<section[^>]*${part.source}[\\s\\S]*?</section>`).exec(html)?.[0] ?? '';
+      return /<a[^>]*href="\/categories\/[^"]*"[^>]*>[\s\S]*?<\/a>/.exec(section)?.[0]?.replace(/ (srcSet|sizes|loading|fetchPriority)="[^"]*"/g, '') ?? '';
+    };
+    const home = card(await (await handle(new Request('http://localhost/'))).text(), /data-home-part="homeCategories"/);
+    const page = card(await (await handle(new Request('http://localhost/categories'))).text(), /aria-labelledby="categories-title"/);
+    expect(home).toContain('aspect-[4/5]');
+    expect(home).toContain('محصول</span>');
+    expect(home).toBe(page);
   });
 });
