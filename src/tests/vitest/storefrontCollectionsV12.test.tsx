@@ -26,7 +26,7 @@ const StorefrontCollectionsPage = (await import('../../pages/StorefrontCollectio
 const { COLLECTIONS_KEY } = await import('../../hooks/queries/useStorefrontCollectionQueries');
 
 const row = (over: Partial<CollectionTextRow>): CollectionTextRow => ({
-  name: 'کاشی', intro: '', imageAssetId: null, imageAlt: '', morePageId: null, count: 4, imageTitle: '', imageUsable: false, morePageTitle: '', morePageLive: false,
+  name: 'کاشی', intro: '', imageAssetId: null, imageAlt: '', morePageId: null, count: 4, imageTitle: '', imageUsable: false, morePageTitle: '', morePageLive: false, total: 4,
   version: 0, ...over,
 });
 const WRITTEN = row({ name: 'فیروزه', intro: 'سنگ نیشابور', imageAssetId: 31, imageAlt: 'انگشتر فیروزه', morePageId: 8, imageTitle: 'عکس فیروزه', imageUsable: true, morePageTitle: 'داستان فیروزه', morePageLive: true, version: 3, count: 2 });
@@ -34,7 +34,7 @@ const WRITTEN = row({ name: 'فیروزه', intro: 'سنگ نیشابور', imag
 const REFUSED = 'این کالکشن روی سایت کالایی ندارد.';
 const UNREAD = 'خواندن نشد';
 const PAGES = [{ id: 8, title: 'داستان فیروزه', live: true }, { id: 9, title: 'راهنمای نگهداری', live: false }];
-const LIST: CollectionTextList = { data: [row({}), WRITTEN, row({ name: 'قدیمی', intro: 'متنی که مانده', count: 0, version: 1 })], pages: PAGES };
+const LIST: CollectionTextList = { data: [row({}), WRITTEN, row({ name: 'قدیمی', intro: 'متنی که مانده', count: 0, total: 0, version: 1 })], pages: PAGES };
 
 afterEach(() => {
   cleanup();
@@ -68,12 +68,12 @@ const openRow = async (name: string) => {
 };
 
 describe('the screen of the collections of the site', () => {
-  it('lists each collection with how many items it has on the site and whether it has words', async () => {
+  it('lists each collection with how many items it has on the site, how many products in all (§12) and whether it has words', async () => {
     permissions.current = ['site_content.manage'];
     open();
     const items = within(await screen.findByRole('list', { name: 'کالکشن‌ها' })).getAllByRole('listitem');
     expect(items.map(li => li.textContent)).toEqual([
-      expect.stringMatching(/^کاشی۴ کالا روی سایتبی متن و تصویر/), expect.stringMatching(/^فیروزه۲ کالا روی سایتمتن یا تصویر دارد/), expect.stringMatching(/^قدیمیاکنون کالایی روی سایت نداردمتن یا تصویر دارد/),
+      expect.stringMatching(/^کاشی۴ کالا روی سایتبی متن و تصویر/), expect.stringMatching(/^فیروزه۲ کالا روی سایت۴ محصول در ERPمتن یا تصویر دارد/), expect.stringMatching(/^قدیمیاکنون کالایی روی سایت نداردمتن یا تصویر دارد/),
     ]);
     // no form is open until a collection is chosen
     expect(screen.queryByRole('form')).toBeNull();
@@ -174,7 +174,7 @@ describe('the screen of the collections of the site', () => {
   it('shows everything and changes nothing for a holder of the view key alone', async () => {
     permissions.current = [];
     open();
-    expect(await screen.findByText(/شما فقط می‌توانید ببینید/)).toBeTruthy();
+    expect(await screen.findByText(/شما متن و تصویر را فقط می‌توانید ببینید/)).toBeTruthy();
     const form = await openRow('فیروزه');
     expect((form.querySelector('fieldset') as HTMLFieldSetElement).disabled).toBe(true);
     expect(within(form).queryByRole('button', { name: 'ذخیره' })).toBeNull();
@@ -211,10 +211,10 @@ describe('the screen of the collections of the site', () => {
     expect(items[1].textContent).toContain('متن یا تصویر دارد');
   });
 
-  it('says so when no collection has an item on the site, and when the list cannot be read', async () => {
+  it('says so when no product has a collection, and when the list cannot be read', async () => {
     permissions.current = ['site_content.manage'];
     open({ list: () => ({ data: [], pages: [] }) });
-    expect(await screen.findByText('هنوز هیچ کالکشنی کالایی روی سایت ندارد.')).toBeTruthy();
+    expect(await screen.findByText('هنوز هیچ محصولی کالکشن ندارد.')).toBeTruthy();
     cleanup();
     open({ list: () => { throw new Error(UNREAD); } });
     expect(await screen.findByText(UNREAD)).toBeTruthy();

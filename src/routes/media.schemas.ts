@@ -144,3 +144,13 @@ export const mediaItemImageSchema = z.object({
   params: z.object({ id: numericIdString }).passthrough(),
   body: z.object({ version: z.number().int().positive('نسخه کالا لازم است') }).strict(),
 });
+
+/** Collections in bulk (V12_SITE_NEXT_START_PLAN.md §12): one collection, the products to add and to take out */
+const itemId = z.number().int().min(1).max(2_147_483_647);
+export const collectionMembersSchema = z.object({
+  body: z.object({
+    name: z.string().min(1).max(400),
+    add: z.array(itemId).max(500),
+    remove: z.array(itemId).max(500),
+  }).strict(),
+});

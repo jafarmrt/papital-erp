@@ -11302,6 +11302,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runStorefrontMenuNewsLinkV12Tests(shouldRun));
   const { runStorefrontCollectionTextsV12Tests } = await import('../regression/storefrontCollectionTextsV12Tests.js');
   results.push(...await runStorefrontCollectionTextsV12Tests(shouldRun));
+  // collections in bulk (V12_SITE_NEXT_START_PLAN.md §12): the products of a collection moved in and out together
+  const { runStorefrontCollectionMembersV12Tests } = await import('../regression/storefrontCollectionMembersV12Tests.js');
+  results.push(...await runStorefrontCollectionMembersV12Tests(shouldRun));
   const { runStorefrontHomeV12Tests } = await import('../regression/storefrontHomeV12Tests.js');
   results.push(...await runStorefrontHomeV12Tests(shouldRun));
 

@@ -267,3 +267,9 @@ export function saveBlob(blob: Blob, fileName: string): void {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Collections in bulk (§12): every collection name the live products carry, for the hints of a «کالکشن‌ها» field */
+export async function fetchCollectionNames(): Promise<string[]> {
+  const res = await fetchJson<{ data: string[] }>('/media/collections/names');
+  return Array.isArray(res.data) ? res.data : [];
+}

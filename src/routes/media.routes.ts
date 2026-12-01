@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { authenticateToken } from '../middleware/auth.js';
+import { orm } from '../db/drizzle.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { can, requirePermission } from '../middleware/authorize.js';
 import { validate, paramsIdSchema } from '../middleware/validate.js';
@@ -13,9 +14,10 @@ import { MediaProductService } from '../services/media/mediaProducts.service.js'
 import { planMediaZip, writeMediaZip } from '../services/media/mediaZip.js';
 import { MediaSectionService } from '../services/media/mediaSections.service.js';
 import { MediaArrangeService } from '../services/media/mediaArrange.service.js';
+import { changeCollectionMembers, collectionNamesInUse } from '../services/media/collectionMembers.service.js';
 import { businessTodayIsoDate } from '../lib/businessClock.js';
 import {
-  mediaAssetOrderSchema, mediaFileSchema, mediaItemImageSchema, mediaListSchema, mediaPosterSchema,
+  collectionMembersSchema, mediaAssetOrderSchema, mediaFileSchema, mediaItemImageSchema, mediaListSchema, mediaPosterSchema,
   mediaProductInfoSchema, mediaProductListSchema, mediaProductParamsSchema, mediaReplaceSchema, mediaSectionCreateSchema,
   mediaSectionOrderSchema, mediaSectionUpdateSchema, mediaTagsSchema, mediaUpdateSchema, mediaUploadSchema, mediaZipSchema,
 } from './media.schemas.js';
@@ -205,6 +207,21 @@ router.put('/media/products/:itemId/info', authenticateToken, requirePermission(
     version: b.version, collections: b.collections, design_year: b.designYear, transfer_code: b.transferCode,
     product_description: b.productDescription, technical_notes: b.technicalNotes,
   }, { req, userId: req.user?.id, username: req.user?.username ?? '' });
+  res.json({ success: true, data });
+}));
+
+/**
+ * Collections in bulk (V12_SITE_NEXT_START_PLAN.md §12): the names the products carry, for the hints under every
+ * «کالکشن‌ها» field (whoever opens one of those fields reads them), and several products into or out of one collection
+ * with the product card's own keys.
+ */
+router.get('/media/collections/names', authenticateToken, requirePermission(MEDIA_VIEW_PERMISSION, 'products.view', 'products.edit', 'site_content.view'), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ data: await collectionNamesInUse(orm) });
+}));
+
+router.post('/media/collections/members', authenticateToken, requirePermission(...MEDIA_PRODUCT_INFO_PERMISSIONS), validate(collectionMembersSchema), asyncHandler(async (req: Request, res: Response) => {
+  const b = req.body as { name: string; add: number[]; remove: number[] };
+  const data = await changeCollectionMembers(b, { req, userId: req.user?.id, username: req.user?.username ?? '' });
   res.json({ success: true, data });
 }));
 
