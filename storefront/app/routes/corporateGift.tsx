@@ -10,7 +10,8 @@ import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
 import { faNumber } from '../lib/format';
 import { formStamp, keptStamp, trapRefusal } from '../lib/botTrap.server';
-import { AccountShell, BotTrapFields, Field, FormError, SubmitButton, TextAreaField } from '../components/AccountForm';
+import { FileText, Hand, PhoneCall } from 'lucide-react';
+import { AccountShell, AsideLines, BotTrapFields, Field, FormError, SubmitButton, TextAreaField } from '../components/AccountForm';
 
 /**
  * v11 phase 8.2c (start plan §7): «هدیهٔ سازمانی». An organization writes who to call, about how many gifts, the budget
@@ -19,6 +20,15 @@ import { AccountShell, BotTrapFields, Field, FormError, SubmitButton, TextAreaFi
  * v12 phase 8a (site review 2.12): each send makes a lead and a bell, so the robot trap is checked before the ERP is asked.
  */
 const FIELDS = ['organization', 'contactName', 'phone', 'quantity', 'budget', 'neededBy', 'note'] as const;
+/** the fields a request may leave out, together under «جزئیات بیشتر (اختیاری)» (site design piece 5) */
+const MORE = ['quantity', 'budget', 'neededBy', 'note'] as const;
+
+/** site design piece 5: beside the form, only what the site already says; no new number or promise */
+const GIFT_LINES = [
+  { icon: FileText, text: 'فاکتور رسمی صادر می‌شود' },
+  { icon: PhoneCall, text: 'پس از دریافت درخواست با شما تماس می‌گیریم' },
+  { icon: Hand, text: 'هر قطعه ساخت دست در کارگاه پاپیتال' },
+] as const;
 type Fields = Record<typeof FIELDS[number], string>;
 
 interface ActionAnswer {
@@ -79,7 +89,7 @@ export default function CorporateGiftPage({ loaderData, actionData }: Route.Comp
   }
 
   return (
-    <AccountShell title={fixedTitle(loaderData.text, 'هدیهٔ سازمانی')}
+    <AccountShell title={fixedTitle(loaderData.text, 'هدیهٔ سازمانی')} aside={<AsideLines lines={GIFT_LINES} />}
       intro={<FixedIntro text={loaderData.text}>برای هدیهٔ همکاران، مشتریان یا مناسبت‌های سازمان، چند خط بنویسید تا با شما تماس بگیریم. فاکتور رسمی صادر می‌شود.</FixedIntro>}>
       <Form method="post" className="space-y-5" replace>
         <FormError message={answer?.error} />
@@ -87,10 +97,16 @@ export default function CorporateGiftPage({ loaderData, actionData }: Route.Comp
         <Field label="نام سازمان یا شرکت" name="organization" autoComplete="organization" maxLength={GIFT_ORGANIZATION_MAX} defaultValue={value('organization')} invalid={bad('organization')} />
         <Field label="نام رابط" name="contactName" autoComplete="name" maxLength={GIFT_CONTACT_MAX} defaultValue={value('contactName')} invalid={bad('contactName')} />
         <Field label="شمارهٔ تماس" name="phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" maxLength={20} defaultValue={value('phone')} hint="همراه یا تلفن ثابت با پیش‌شماره" invalid={bad('phone')} />
-        <Field label="تعداد تقریبی (اختیاری)" name="quantity" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={10} required={false} defaultValue={value('quantity')} invalid={bad('quantity')} />
-        <Field label="بودجهٔ تقریبی به تومان (اختیاری)" name="budget" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} required={false} defaultValue={value('budget')} hint="جمع همهٔ هدیه‌ها" invalid={bad('budget')} />
-        <Field label="تاریخ نیاز (اختیاری)" name="neededBy" autoComplete="off" dir="ltr" maxLength={12} required={false} defaultValue={value('neededBy')} hint="مانند ۱۴۰۵/۱۰/۱۵" invalid={bad('neededBy')} />
-        <TextAreaField label="توضیح (اختیاری)" name="note" autoComplete="off" maxLength={GIFT_NOTE_MAX} required={false} defaultValue={value('note')} hint="مناسبت، سلیقه، بسته‌بندی یا هر چیزی که باید بدانیم" invalid={bad('note')} />
+        {/* open by itself when one of them is filled in or the server named one of them; works without the script */}
+        <details open={MORE.some(f => value(f) !== '' || bad(f))} className="rounded-surface border border-border bg-card p-4" data-gift-more>
+          <summary className="min-h-11 cursor-pointer py-2 text-base font-bold">جزئیات بیشتر (اختیاری)</summary>
+          <div className="mt-4 space-y-5">
+            <Field label="تعداد تقریبی (اختیاری)" name="quantity" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={10} required={false} defaultValue={value('quantity')} invalid={bad('quantity')} />
+            <Field label="بودجهٔ تقریبی به تومان (اختیاری)" name="budget" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} required={false} defaultValue={value('budget')} hint="جمع همهٔ هدیه‌ها" invalid={bad('budget')} />
+            <Field label="تاریخ نیاز (اختیاری)" name="neededBy" autoComplete="off" dir="ltr" maxLength={12} required={false} defaultValue={value('neededBy')} hint="مانند ۱۴۰۵/۱۰/۱۵" invalid={bad('neededBy')} />
+            <TextAreaField label="توضیح (اختیاری)" name="note" autoComplete="off" maxLength={GIFT_NOTE_MAX} required={false} defaultValue={value('note')} hint="مناسبت، سلیقه، بسته‌بندی یا هر چیزی که باید بدانیم" invalid={bad('note')} />
+          </div>
+        </details>
         <SubmitButton busy={busy}>فرستادن درخواست</SubmitButton>
       </Form>
     </AccountShell>

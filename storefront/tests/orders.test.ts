@@ -339,6 +339,46 @@ describe('«هدیهٔ سازمانی»', () => {
     expect((await lastPost()).body).toMatchObject({ organization: 'شرکت نمونه', phone: '۰۲۱-۸۸۷۷۶۶۵۵', quantity: 120, budget: '2000000000', neededBy: '۱۴۰۵/۱۰/۱۵' });
     expect((await post('/corporate-gift', { organization: 'x' }, '', { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
   });
+
+  // site design piece 5 (V12_SITE_DESIGN_START_PLAN.md §4.5): two columns from the desktop width, three lines beside the
+  // form, and the corporate gift's optional fields under one line to open
+  const aside = (html: string) => html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+  it('draws the wholesale and corporate-gift requests in two columns, with their three lines beside the form', async () => {
+    for (const [address, lines] of [
+      ['/corporate-gift', ['فاکتور رسمی صادر می‌شود', 'پس از دریافت درخواست با شما تماس می‌گیریم', 'هر قطعه ساخت دست در کارگاه پاپیتال']],
+      ['/wholesale', ['قیمت عمده برای فروشگاه‌ها و گالری‌ها', 'فاکتور رسمی', 'همکاران ما درخواست را بررسی می‌کنند و خبر می‌دهند']],
+    ] as const) {
+      const { status, html } = await page(address);
+      expect(status, address).toBe(200);
+      expect(html).toMatch(/<div class="mx-auto w-full px-4 pt-8 pb-16 lg:pt-12 max-w-5xl">/);
+      expect(html).toMatch(/<aside class="[^"]*rounded-surface border border-border bg-card p-6[^"]*lg:order-2[^"]*" data-request-aside="true">/);
+      const box = aside(html);
+      for (const line of lines) expect(box, address).toContain(`</svg>${line}</li>`);
+      expect(box.match(/<svg [^>]*class="[^"]*size-5 [^"]*text-brand/g)).toHaveLength(3);
+      // the box comes first in the page, so on a phone it is above the form; beside it from the desktop width
+      expect(html.indexOf('<aside')).toBeLessThan(html.indexOf('<form ', html.indexOf('<main')));
+    }
+    // the account pages keep their one narrow column
+    expect((await page('/account/sign-in')).html).toMatch(/<div class="mx-auto w-full px-4 pt-8 pb-16 lg:pt-12 max-w-md">/);
+    expect((await page('/account/sign-in')).html).not.toContain('<aside');
+  });
+
+  it('keeps the corporate gift\'s four optional fields under «جزئیات بیشتر (اختیاری)», open when one is filled or named', async () => {
+    const closed = (await page('/corporate-gift')).html;
+    const more = /<details( open="")? class="[^"]*" data-gift-more="true"><summary[^>]*>جزئیات بیشتر \(اختیاری\)<\/summary>([\s\S]*?)<\/details>/.exec(closed);
+    expect(more?.[1]).toBeUndefined();
+    for (const name of ['quantity', 'budget', 'neededBy', 'note']) expect(more?.[2]).toContain(`name="${name}"`);
+    // the required ones stay outside
+    for (const name of ['organization', 'contactName', 'phone']) expect(more?.[2]).not.toContain(`name="${name}"`);
+    const wrongCount = await post('/corporate-gift', { organization: 'شرکت نمونه', contactName: 'رابط نمونه', phone: '02188776655', quantity: 'صد', budget: '', neededBy: '', note: '', formAt: await stamp() });
+    expect(wrongCount.html).toContain('تعداد تقریبی را فقط با رقم بنویسید.');
+    expect(wrongCount.html).toMatch(/<details open="" [^>]*data-gift-more="true">/);
+    // a phone refused with the optional fields empty leaves them closed; one with a note opens them to show it
+    const wrongPhone = await post('/corporate-gift', { organization: 'شرکت نمونه', contactName: 'رابط نمونه', phone: '12', quantity: '', budget: '', neededBy: '', note: '', formAt: await stamp() });
+    expect(wrongPhone.html).toMatch(/<details class="[^"]*" data-gift-more="true">/);
+    const withNote = await post('/corporate-gift', { organization: 'شرکت نمونه', contactName: 'رابط نمونه', phone: '12', quantity: '', budget: '', neededBy: '', note: 'بسته‌بندی ساده', formAt: await stamp() });
+    expect(withNote.html).toMatch(/<details open="" [^>]*data-gift-more="true">/);
+  });
 });
 
 // v12 phase 7 (site review 1.3, 2.10): a retail buyer orders at most five of an item, and while the ERP signs in by SMS a

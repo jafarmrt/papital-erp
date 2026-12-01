@@ -1,22 +1,40 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ACCOUNTS_CLOSED } from '../lib/accountsClosed';
+import type { LucideIcon } from 'lucide-react';
 
 /**
  * v11 phase 8.4b: the frame and fields of the sign-in, sign-up and set-password pages. Built for the phone first: one
  * column, inputs and buttons at least 48px tall, the keyboard each field needs (`inputMode`, `autoComplete`), and the
  * SMS code field marked `one-time-code` so the phone offers the code from the message.
  */
-export function AccountShell({ title, intro, children }: { title: string; intro?: ReactNode; children: ReactNode }) {
+/**
+ * The frame of the account and request pages: one narrow column. Site design piece 5: a page given an `aside` (the
+ * wholesale and corporate-gift requests) is two columns from the desktop width, the form and beside it a box of short
+ * lines; on a phone the box comes above the form. Without one, every page is exactly the narrow column it was.
+ */
+export function AccountShell({ title, intro, aside, children }: { title: string; intro?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
-    <div className="mx-auto w-full max-w-md px-4 pt-8 pb-16 lg:pt-12">
+    <div className={`mx-auto w-full px-4 pt-8 pb-16 lg:pt-12 ${aside ? 'max-w-5xl' : 'max-w-md'}`}>
       <nav aria-label="مسیر" className="text-sm text-muted-foreground">
         <Link to="/" className="hover:text-foreground">خانه</Link>
       </nav>
       <h1 className="mt-3 text-2xl font-extrabold text-balance lg:text-3xl">{title}</h1>
       <div className="tile-rule mt-4 w-24" aria-hidden />
-      {intro && <div className="mt-4 text-base leading-8 text-muted-foreground">{intro}</div>}
-      <div className="mt-6 space-y-5">{children}</div>
+      {aside ? (
+        <div className="mt-4 grid gap-8 lg:grid-cols-5 lg:gap-12">
+          <aside className="h-fit rounded-surface border border-border bg-card p-6 lg:sticky lg:top-28 lg:order-2 lg:col-span-2" data-request-aside>{aside}</aside>
+          <div className="min-w-0 lg:order-1 lg:col-span-3">
+            {intro && <div className="text-base leading-8 text-muted-foreground">{intro}</div>}
+            <div className="mt-6 space-y-5">{children}</div>
+          </div>
+        </div>
+      ) : (
+        <>
+          {intro && <div className="mt-4 text-base leading-8 text-muted-foreground">{intro}</div>}
+          <div className="mt-6 space-y-5">{children}</div>
+        </>
+      )}
     </div>
   );
 }
@@ -31,6 +49,17 @@ export function AccountsClosed() {
       <FormNote>{ACCOUNTS_CLOSED}</FormNote>
       <Link to="/contact" className="inline-flex min-h-12 items-center font-bold text-brand hover:underline">تماس با فروشگاه</Link>
     </>
+  );
+}
+
+/** the short lines beside a request form, each with its icon */
+export function AsideLines({ lines }: { lines: ReadonlyArray<{ icon: LucideIcon; text: string }> }) {
+  return (
+    <ul className="space-y-4 text-base leading-7">
+      {lines.map(({ icon: Icon, text }) => (
+        <li key={text} className="flex items-start gap-3"><Icon className="mt-1 size-5 shrink-0 text-brand" strokeWidth={1.75} aria-hidden />{text}</li>
+      ))}
+    </ul>
   );
 }
 
