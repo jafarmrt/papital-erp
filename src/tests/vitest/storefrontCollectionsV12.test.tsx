@@ -256,8 +256,11 @@ describe('the page of a collection in its form (site design piece 15)', () => {
     expect((within(form).getByLabelText('نوشتهٔ کوتاه روی عکس (اختیاری)') as HTMLInputElement).value).toBe('با دست');
     const parts = within(form).getByLabelText('بخش‌های زیر محصولات (اختیاری)') as HTMLSelectElement;
     expect(parts.value).toBe('21');
-    expect([...parts.options].map(o => o.textContent)).toEqual(['بی بخش', 'داستان کاشی', 'خرید از روی عکس (هنوز منتشر نشده)']);
+    expect([...parts.options].map(o => o.textContent)).toEqual(['بی بخش', 'داستان کاشی', 'خرید از روی عکس (منتشرنشده)']);
     fireEvent.change(parts, { target: { value: '22' } });
+    // a block not on the site is drawn on no page: the field says so, read with it
+    const partsHint = document.getElementById(parts.getAttribute('aria-describedby') ?? '');
+    expect(partsHint?.textContent).toContain('اکنون منتشر نیست');
     fireEvent.change(within(form).getByLabelText('نوشتهٔ کوتاه روی عکس (اختیاری)'), { target: { value: 'هر قطعه با دست' } });
     fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
     await waitFor(() => expect(puts()).toEqual([{
@@ -266,14 +269,21 @@ describe('the page of a collection in its form (site design piece 15)', () => {
     }]));
   });
 
-  it('hides the phone crop with the simple head, drops it with the image, and drops the words of a photo taken out', async () => {
+  it('lets the phone crop go with the simple head', async () => {
     permissions.current = ['site_content.manage', 'media.view'];
     open({ list: () => ({ data: [PAGED], pages: PAGES, blocks: BLOCKS }) });
     const form = await openRow('لاجورد');
     fireEvent.change(within(form).getByLabelText('شکل سربرگ صفحهٔ کالکشن'), { target: { value: 'small' } });
     expect(within(form).queryByText('برش گوشی')).toBeNull();
     expect(within(form).getByText(/همان شکل پیشین/)).toBeTruthy();
-    fireEvent.change(within(form).getByLabelText('شکل سربرگ صفحهٔ کالکشن'), { target: { value: 'large' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(puts()).toEqual([expect.objectContaining({ headerStyle: 'small', mobileImageAssetId: null, imageAssetId: 31 })]));
+  });
+
+  it('drops the phone crop with the image, and the words of a photo taken out', async () => {
+    permissions.current = ['site_content.manage', 'media.view'];
+    open({ list: () => ({ data: [PAGED], pages: PAGES, blocks: BLOCKS }) });
+    const form = await openRow('لاجورد');
     fireEvent.click(within(form).getByRole('button', { name: 'برداشتن تصویر کالکشن (اختیاری)' }));
     expect(within(form).queryByText('برش گوشی')).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: 'برداشتن عکس میان محصولات (اختیاری)' }));
@@ -286,15 +296,16 @@ describe('the page of a collection in its form (site design piece 15)', () => {
     }]));
   });
 
-  it('names a block that was removed and refuses a line on the photo past its length before sending', async () => {
+  it('names a block that was removed and refuses a line on the photo that hides a character before sending', async () => {
     permissions.current = ['site_content.manage'];
     open({ list: () => ({ data: [{ ...PAGED, partsPageId: 99 }], pages: PAGES, blocks: BLOCKS }) });
     const form = await openRow('لاجورد');
     expect(within(form).getByRole('option', { name: 'بسته‌ای که حذف شده است' })).toBeTruthy();
+    expect(within(form).getByText(/این بسته دیگر در «صفحه‌های سایت» نیست/)).toBeTruthy();
     const caption = within(form).getByLabelText('نوشتهٔ کوتاه روی عکس (اختیاری)') as HTMLInputElement;
     expect(caption.maxLength).toBe(80);
     fireEvent.change(caption, { target: { value: `با دست${String.fromCharCode(0x202e)}` } });
-    expect(within(form).getByRole('alert').textContent).toBeTruthy();
+    expect(within(form).getByRole('alert').textContent).toContain('نوشتهٔ روی عکس میان محصولات');
     expect((within(form).getByRole('button', { name: 'ذخیره' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

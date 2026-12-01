@@ -186,14 +186,22 @@ export async function runStorefrontCollectionPageV12Tests(shouldRun: (id: string
     if (bare.status !== 200 || bareKeys.intro !== '' || bareKeys.image !== null || bareKeys.headerStyle !== 'large' || (bareKeys.others ?? []).map(o => o.name).join('|') !== [second, main].sort((a, b) => a.localeCompare(b, 'fa')).join('|')) {
       wrong.push(`a collection with nothing written: ${bare.status} ${JSON.stringify(bare.body).slice(0, 300)}`);
     }
-    const closed = [(await pageOf(offSite)).status, (await pageOf(`هیچ ${tag}`)).status, (await request(app).get(`/api/storefront/v1/collections/${encodeURIComponent(main)}`)).status].join(',');
-    if (closed !== '404,404,401') wrong.push(`a collection off the site, none by the name, no key: ${closed}`);
+    const closed = [(await pageOf(offSite)).status, (await pageOf(`هیچ ${tag}`)).status, (await pageOf('ب'.repeat(500))).status, (await request(app).get(`/api/storefront/v1/collections/${encodeURIComponent(main)}`)).status].join(',');
+    if (closed !== '404,404,404,401') wrong.push(`a collection off the site, none by the name, a name no item can carry, no key: ${closed}`);
 
-    // 4) without its image the head is simple and the phone's crop goes; the block taken off the site leaves no sections
-    const noImage = await erp.put('/api/storefront/collections', words({ imageAssetId: null, mobileImageAssetId: phone.id, gridImageAssetId: grid.id, gridCaption: 'هر قطعه با دست', partsPageId: block.id, version: 2 }));
+    // 4) the phone's crop goes with the image it was cut from (even for a caller that does not send it) and with the simple
+    // head; without its image the head is simple; the photo among the products taken out is no longer served; the block
+    // taken off the site leaves no sections
+    const swapped = await erp.put('/api/storefront/collections', { name: main, intro: 'بند نخست تازه.', imageAssetId: otherImage.id, imageAlt: '', morePageId: null, version: 2 });
+    if (swapped.status !== 200 || swapped.body.data?.mobileImageAssetId !== null || swapped.body.data?.gridImageAssetId !== grid.id) wrong.push(`a new image by a caller made before the piece: ${swapped.status} ${JSON.stringify(swapped.body.data).slice(0, 300)}`);
+    const simple = await erp.put('/api/storefront/collections', words({ imageAssetId: head.id, headerStyle: 'small', mobileImageAssetId: phone.id, gridImageAssetId: grid.id, gridCaption: 'هر قطعه با دست', partsPageId: block.id, version: 3 }));
+    if (simple.status !== 200 || simple.body.data?.mobileImageAssetId !== null || ((await pageOf(main)).body.data as Body)?.mobileImage !== null) wrong.push(`the simple head keeps a phone crop: ${simple.status} ${JSON.stringify(simple.body.data).slice(0, 300)}`);
+    const noImage = await erp.put('/api/storefront/collections', words({ imageAssetId: null, mobileImageAssetId: phone.id, gridImageAssetId: grid.id, gridCaption: 'هر قطعه با دست', partsPageId: block.id, version: 4 }));
     if (noImage.status !== 200 || noImage.body.data?.mobileImageAssetId !== null || noImage.body.data?.imageAlt !== '') wrong.push(`a save without the image: ${noImage.status} ${JSON.stringify(noImage.body.data).slice(0, 300)}`);
     const withoutImage = (await pageOf(main)).body.data as Body;
     if (withoutImage?.image !== null || withoutImage?.mobileImage !== null || await media(phone.sha256) !== '404/404') wrong.push(`the page without its image: ${JSON.stringify(withoutImage).slice(0, 300)}, phone file ${await media(phone.sha256)}`);
+    const noGrid = await erp.put('/api/storefront/collections', words({ imageAssetId: null, gridImageAssetId: null, gridCaption: 'هر قطعه با دست', partsPageId: block.id, version: 5 }));
+    if (noGrid.status !== 200 || noGrid.body.data?.gridCaption !== '' || await media(grid.sha256) !== '404/404') wrong.push(`the photo among the products taken out: ${noGrid.status}, file ${await media(grid.sha256)}`);
     const blockNow = (await erp.get(`/api/storefront/pages/${block.id}`)).body.data;
     const unpublished = await erp.post(`/api/storefront/pages/${block.id}/unpublish`, { version: Number(blockNow?.version) });
     if (unpublished.status !== 200 || JSON.stringify(((await pageOf(main)).body.data as Body)?.parts) !== '[]') wrong.push(`the block taken off the site: ${unpublished.status}`);
@@ -202,6 +210,8 @@ export async function runStorefrontCollectionPageV12Tests(shouldRun: (id: string
     const direct: Array<[string, () => Promise<unknown>]> = [
       ['a head nobody made', () => orm.execute(sql`UPDATE storefront_collections SET header_style = 'huge' WHERE name = ${main}`)],
       ['a line past its length', () => orm.execute(sql`UPDATE storefront_collections SET grid_caption = ${'ب'.repeat(81)} WHERE name = ${main}`)],
+      ['a line with a control character', () => orm.execute(sql`UPDATE storefront_collections SET grid_caption = ${`خط${String.fromCharCode(7)}`} WHERE name = ${main}`)],
+      ['an alternative text past its length', () => orm.execute(sql`UPDATE storefront_collections SET grid_image_alt = ${'ب'.repeat(121)} WHERE name = ${main}`)],
       ['an image that does not exist', () => orm.execute(sql`UPDATE storefront_collections SET grid_image_asset_id = 2000000000 WHERE name = ${main}`)],
       ['a block that does not exist', () => orm.execute(sql`UPDATE storefront_collections SET parts_page_id = 2000000000 WHERE name = ${main}`)],
     ];

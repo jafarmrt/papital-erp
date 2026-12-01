@@ -102,7 +102,8 @@ const collectionsMode = process.env.MOCK_COLLECTIONS ?? '';
 const collectionTexts = collectionsMode.startsWith('[') ? JSON.parse(collectionsMode) : [];
 // site design piece 15: one collection's page (`GET /collections/:name`). MOCK_COLLECTION_PAGES as JSON maps a name to the
 // answer (`{ name, intro, image, moreHref, headerStyle, mobileImage, gridImage, gridCaption, parts, others }`, its parts
-// naming catalog slugs for their products as a page's do); a name it does not give is 404, as an ERP not yet updated
+// naming catalog slugs for their products as a page's do); a name it does not give is 404, as an ERP not yet updated, and
+// a name whose answer is the word `fail` is 500
 const collectionPages = (process.env.MOCK_COLLECTION_PAGES ?? '').startsWith('{') ? JSON.parse(process.env.MOCK_COLLECTION_PAGES) : {};
 // v12 phase 10e: «صفحهٔ اصلی». Not published (404) unless MOCK_HOME gives the answer as JSON (`{ seoTitle, seoDescription,
 // shareImage, updatedAt, sections }`, a «معرفی کالکشن» naming catalog slugs for its products; a slider as the ERP sends it,
@@ -782,6 +783,7 @@ createServer(async (req, res) => {
   if (route.startsWith('/collections/')) {
     const found = collectionPages[decodeURIComponent(route.slice('/collections/'.length))];
     if (!found) return send(res, 404, { error: 'کالکشن پیدا نشد.', code: 'STOREFRONT_COLLECTION_NOT_FOUND' });
+    if (found === 'fail') return send(res, 500, { error: 'mock failure' });
     return send(res, 200, { data: { ...found, parts: withCards({ sections: found.parts ?? [] }).sections } });
   }
   if (route === '/collections') {

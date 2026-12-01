@@ -27,7 +27,11 @@ ALTER TABLE storefront_collections ADD CONSTRAINT chk_storefront_collections_hea
 --> statement-breakpoint
 ALTER TABLE storefront_collections DROP CONSTRAINT IF EXISTS chk_storefront_collections_grid_caption;
 --> statement-breakpoint
-ALTER TABLE storefront_collections ADD CONSTRAINT chk_storefront_collections_grid_caption CHECK (char_length(grid_caption) <= 80);
+ALTER TABLE storefront_collections ADD CONSTRAINT chk_storefront_collections_grid_caption CHECK (char_length(grid_caption) <= 80 AND grid_caption !~ '[[:cntrl:]]');
+--> statement-breakpoint
+ALTER TABLE storefront_collections DROP CONSTRAINT IF EXISTS chk_storefront_collections_grid_image_alt;
+--> statement-breakpoint
+ALTER TABLE storefront_collections ADD CONSTRAINT chk_storefront_collections_grid_image_alt CHECK (char_length(grid_image_alt) <= 120 AND grid_image_alt !~ '[[:cntrl:]]');
 --> statement-breakpoint
 CREATE INDEX IF NOT EXISTS idx_storefront_collections_mobile_image_asset_id ON storefront_collections (mobile_image_asset_id) WHERE mobile_image_asset_id IS NOT NULL;
 --> statement-breakpoint

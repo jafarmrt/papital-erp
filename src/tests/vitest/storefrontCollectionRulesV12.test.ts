@@ -88,6 +88,8 @@ describe('the page of a collection (site design piece 15)', () => {
   it('keeps a phone crop only with the main image, and the words of the photo among the products only with that photo', () => {
     expect(checkedCollectionText({ ...base, mobileImageAssetId: 5 }).values?.mobileImageAssetId).toBeNull();
     expect(checkedCollectionText({ ...base, imageAssetId: 3, mobileImageAssetId: 5 }).values?.mobileImageAssetId).toBe(5);
+    // the simple head draws no phone crop, so it is not kept with it
+    expect(checkedCollectionText({ ...base, imageAssetId: 3, mobileImageAssetId: 5, headerStyle: 'small' }).values?.mobileImageAssetId).toBeNull();
     expect(checkedCollectionText({ ...base, gridImageAlt: 'دست', gridCaption: 'با دست' }).values).toMatchObject({ gridImageAlt: '', gridCaption: '' });
     expect(checkedCollectionText({ ...base, gridImageAssetId: 6, gridImageAlt: ' دست ', gridCaption: '  با دست  ' }).values).toMatchObject({ gridImageAssetId: 6, gridImageAlt: 'دست', gridCaption: 'با دست' });
   });
@@ -110,6 +112,8 @@ describe('the page of a collection (site design piece 15)', () => {
   it('has the same limits in migration 0052, which adds and never drops', () => {
     const sql = readFileSync('drizzle/0052_storefront_collection_page.sql', 'utf8');
     expect(sql).toContain(`char_length(grid_caption) <= ${COLLECTION_GRID_CAPTION_MAX}`);
+    expect(sql).toContain(`char_length(grid_image_alt) <= ${IMAGE_ALT_MAX} AND grid_image_alt !~ '[[:cntrl:]]'`);
+    expect(sql).toContain("grid_caption !~ '[[:cntrl:]]'");
     expect(sql).toContain(`header_style IN ('large', 'small')`);
     for (const column of ['mobile_image_asset_id', 'grid_image_asset_id', 'parts_page_id']) expect(sql).toMatch(new RegExp(`CREATE INDEX[^;]*\\(${column}\\)[^;]*WHERE ${column} IS NOT NULL`));
     // a constraint is dropped only to be written again (the migration can run twice); no column or row goes

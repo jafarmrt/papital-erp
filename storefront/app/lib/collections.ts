@@ -73,7 +73,8 @@ export function siteCollectionPage(value: unknown, name: string): SiteCollection
   if (!isRecord(value) || value.name !== name) return null;
   const text = one(value);
   const gridImage = pageImage(value.gridImage);
-  const others = (Array.isArray(value.others) ? value.others : []).flatMap((raw) => {
+  // a few more than are drawn are read, so a name twice or one without an image still leaves four
+  const others = (Array.isArray(value.others) ? value.others.slice(0, COLLECTION_OTHERS_MAX * 4) : []).flatMap((raw) => {
     if (!isRecord(raw) || typeof raw.name !== 'string' || isBlank(raw.name) || raw.name.length > 200 || raw.name === name) return [];
     const image = pageImage(raw.image);
     return image ? [{ name: raw.name, image }] : [];

@@ -102,9 +102,11 @@ export function checkedCollectionText(raw: unknown): CheckedCollectionText {
   }
   return {
     values: {
-      // an alternative text with no image has nothing to belong to, nor has a phone's crop of an image there is not
+      // an alternative text with no image has nothing to belong to, nor has a phone's crop of an image there is not (or of
+      // the large head, the only head that draws it)
       name, intro, imageAssetId, imageAlt: imageAssetId === null ? '' : imageAlt, morePageId,
-      headerStyle: headerStyle as CollectionHeaderStyle, mobileImageAssetId: imageAssetId !== null && isId(raw.mobileImageAssetId) ? raw.mobileImageAssetId : null,
+      headerStyle: headerStyle as CollectionHeaderStyle,
+      mobileImageAssetId: imageAssetId !== null && headerStyle === 'large' && isId(raw.mobileImageAssetId) ? raw.mobileImageAssetId : null,
       gridImageAssetId, gridImageAlt: gridImageAssetId === null ? '' : gridImageAlt, gridCaption: gridImageAssetId === null ? '' : gridCaption,
       partsPageId: isId(raw.partsPageId) ? raw.partsPageId : null,
     },

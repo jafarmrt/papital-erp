@@ -319,7 +319,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
                 <button type="button" disabled={busy || dirty || outdated || base.status !== 'changed'} onClick={() => ask('revert')} className="block w-full rounded-lg px-3 py-2 text-start text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">برگرداندن به نسخهٔ روی سایت</button>
                 <button type="button" disabled={busy || dirty || outdated || !onSite} onClick={() => ask('unpublish')} className="block w-full rounded-lg px-3 py-2 text-start text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">برداشتن از روی سایت</button>
                 {(detail.kind === 'custom' || block) && (
-                  <button type="button" disabled={busy || outdated || usedBy.length > 0} onClick={() => ask('delete')} title={usedBy.length > 0 ? 'بسته‌ای که در صفحهٔ ویژه‌ای به کار رفته حذف نمی‌شود.' : undefined}
+                  <button type="button" disabled={busy || outdated || usedBy.length > 0} onClick={() => ask('delete')} title={usedBy.length > 0 ? 'بسته‌ای که در صفحهٔ ویژه یا کالکشنی به کار رفته حذف نمی‌شود.' : undefined}
                     className="block w-full rounded-lg px-3 py-2 text-start text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-40">{block ? 'حذف بسته' : 'حذف صفحه'}</button>
                 )}
               </div>

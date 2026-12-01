@@ -62,6 +62,8 @@ export function CollectionTextEditor({ row, pages, blocks = [], canManage, onDir
   const set = <K extends keyof CollectionTextValues>(key: K, value: CollectionTextValues[K]) => setDraft(d => ({ ...d, [key]: value }));
   const pageList = Array.isArray(pages) ? pages : [];
   const blockList = Array.isArray(blocks) ? blocks : [];
+  const chosenBlock = blockList.find(b => b.id === draft.partsPageId);
+  const partsMissing = draft.partsPageId !== null && !chosenBlock;
   const remember = (assetId: number | null, title: string) => { if (assetId !== null) setPicked(p => ({ ...p, [String(assetId)]: title })); };
 
   // a save started from the button, the form's own submit or a second click runs once (AGENTS.md §6.4)
@@ -90,7 +92,7 @@ export function CollectionTextEditor({ row, pages, blocks = [], canManage, onDir
         </div>
         <LibraryImageField label="تصویر کالکشن (اختیاری)" where={`کالکشن ${row.name}`} value={draft.imageAssetId}
           title={titleOf(draft.imageAssetId, row.imageAssetId, row.imageTitle)} unusable={draft.imageAssetId !== null && draft.imageAssetId === row.imageAssetId && !row.imageUsable}
-          onChange={(assetId, title) => { remember(assetId, title); setDraft(d => ({ ...d, imageAssetId: assetId, imageAlt: assetId === null ? '' : d.imageAlt, mobileImageAssetId: assetId === null ? null : d.mobileImageAssetId })); }} />
+          onChange={(assetId, title) => { remember(assetId, title); setDraft(d => ({ ...d, imageAssetId: assetId, imageAlt: assetId === null ? '' : d.imageAlt, mobileImageAssetId: assetId === d.imageAssetId ? d.mobileImageAssetId : null })); }} />
         {draft.imageAssetId !== null && (
           <div>
             <label htmlFor={`${id}-alt`} className={label}>متن جایگزین تصویر (اختیاری)</label>
@@ -100,12 +102,14 @@ export function CollectionTextEditor({ row, pages, blocks = [], canManage, onDir
         )}
         <div>
           <label htmlFor={`${id}-head`} className={label}>شکل سربرگ صفحهٔ کالکشن</label>
-          <select id={`${id}-head`} className={field} value={draft.headerStyle} onChange={e => set('headerStyle', e.target.value === 'small' ? 'small' : 'large')}>
+          <select id={`${id}-head`} className={field} value={draft.headerStyle} aria-describedby={`${id}-head-hint`}
+            // the simple head draws no phone crop, so it is let go with it (as the server does)
+            onChange={e => { const headerStyle = e.target.value === 'small' ? 'small' : 'large'; setDraft(d => ({ ...d, headerStyle, mobileImageAssetId: headerStyle === 'small' ? null : d.mobileImageAssetId })); }}>
             {COLLECTION_HEADER_STYLES.map(style => <option key={style} value={style}>{COLLECTION_HEADER_STYLE_TITLES[style]}</option>)}
           </select>
-          <p className={hint}>{draft.headerStyle === 'large'
+          <p id={`${id}-head-hint`} className={hint}>{draft.headerStyle === 'large'
             ? 'تصویر کالکشن به پهنای صفحه می‌آید و عنوان و بند نخست متن روی کارتی در گوشهٔ آن. راهنمای عکس: افقی ۲۰۰۰ در ۸۶۰. بی تصویر، سربرگ ساده کشیده می‌شود.'
-            : 'عنوان، متن و تصویر کنار هم، همان شکل پیشین.'}</p>
+            : 'عنوان، متن و تصویر کنار هم، همان شکل پیشین. عکس سربرگ برای گوشی با این شکل کنار گذاشته می‌شود.'}</p>
         </div>
         {draft.imageAssetId !== null && draft.headerStyle === 'large' && (
           <div>
@@ -119,7 +123,7 @@ export function CollectionTextEditor({ row, pages, blocks = [], canManage, onDir
           <LibraryImageField label="عکس میان محصولات (اختیاری)" where={`میان محصولات کالکشن ${row.name}`} value={draft.gridImageAssetId}
             title={titleOf(draft.gridImageAssetId, row.gridImageAssetId, row.gridImageTitle)} unusable={draft.gridImageAssetId !== null && draft.gridImageAssetId === row.gridImageAssetId && !row.gridImageUsable}
             onChange={(assetId, title) => { remember(assetId, title); setDraft(d => ({ ...d, gridImageAssetId: assetId, ...(assetId === null ? { gridImageAlt: '', gridCaption: '' } : {}) })); }} />
-          <p className={hint}>{`یک عکس پهن پس از کارت ${formatPersianNumber(COLLECTION_GRID_IMAGE_AFTER)}م، به پهنای دو کارت؛ پیوند نیست. با کمتر از ${formatPersianNumber(COLLECTION_GRID_IMAGE_AFTER + 1)} محصول در صفحه کشیده نمی‌شود.`}</p>
+          <p id={`${id}-grid-hint`} className={hint}>{`یک عکس پهن پس از کارت ${formatPersianNumber(COLLECTION_GRID_IMAGE_AFTER)}ام، به پهنای دو کارت؛ پیوند نیست. با کمتر از ${formatPersianNumber(COLLECTION_GRID_IMAGE_AFTER + 1)} محصول در صفحه کشیده نمی‌شود.`}</p>
           {draft.gridImageAssetId !== null && (
             <div className="grid gap-3 md:grid-cols-2">
               <div>
@@ -128,19 +132,22 @@ export function CollectionTextEditor({ row, pages, blocks = [], canManage, onDir
               </div>
               <div>
                 <label htmlFor={`${id}-grid-caption`} className={label}>نوشتهٔ کوتاه روی عکس (اختیاری)</label>
-                <input id={`${id}-grid-caption`} className={field} maxLength={COLLECTION_GRID_CAPTION_MAX} value={draft.gridCaption} onChange={e => set('gridCaption', e.target.value)} />
+                <input id={`${id}-grid-caption`} className={field} maxLength={COLLECTION_GRID_CAPTION_MAX} aria-describedby={`${id}-grid-hint`} value={draft.gridCaption} onChange={e => set('gridCaption', e.target.value)} />
               </div>
             </div>
           )}
         </div>
         <div>
           <label htmlFor={`${id}-parts`} className={label}>بخش‌های زیر محصولات (اختیاری)</label>
-          <select id={`${id}-parts`} className={field} value={draft.partsPageId ?? ''} onChange={e => set('partsPageId', e.target.value ? Number(e.target.value) : null)}>
+          <select id={`${id}-parts`} className={field} value={draft.partsPageId ?? ''} aria-describedby={`${id}-parts-hint`} onChange={e => set('partsPageId', e.target.value ? Number(e.target.value) : null)}>
             <option value="">بی بخش</option>
-            {draft.partsPageId !== null && !blockList.some(b => b.id === draft.partsPageId) && <option value={draft.partsPageId}>بسته‌ای که حذف شده است</option>}
-            {blockList.map(b => <option key={b.id} value={b.id}>{b.published ? b.title : `${b.title} (هنوز منتشر نشده)`}</option>)}
+            {partsMissing && <option value={draft.partsPageId ?? ''}>بسته‌ای که حذف شده است</option>}
+            {blockList.map(b => <option key={b.id} value={b.id}>{b.published ? b.title : `${b.title} (منتشرنشده)`}</option>)}
           </select>
-          <p className={hint}>یک «بستهٔ بخش‌ها» از «صفحه‌های سایت» (مثلاً «خرید از روی عکس» یا «متن و تصویر» برای داستان کالکشن) که زیر فهرست محصولات می‌آید. فقط نسخهٔ منتشرشدهٔ بسته روی سایت می‌آید.</p>
+          <p id={`${id}-parts-hint`} className={partsMissing || (chosenBlock && !chosenBlock.published) ? 'mt-1 text-xs leading-6 font-bold text-amber-700' : hint}>{partsMissing
+            ? 'این بسته دیگر در «صفحه‌های سایت» نیست؛ بستهٔ دیگری برگزینید یا آن را بردارید.'
+            : chosenBlock && !chosenBlock.published ? 'این بسته اکنون منتشر نیست و تا انتشار، بخش‌هایش زیر محصولات این کالکشن دیده نمی‌شود.'
+              : 'یک «بستهٔ بخش‌ها» از «صفحه‌های سایت» (مثلاً «خرید از روی عکس» یا «متن و تصویر» برای داستان کالکشن) که زیر فهرست محصولات می‌آید. فقط نسخهٔ منتشرشدهٔ بسته روی سایت می‌آید.'}</p>
         </div>
         <div>
           <label htmlFor={`${id}-more`} className={label}>پیوند «آشنایی بیشتر» (اختیاری)</label>

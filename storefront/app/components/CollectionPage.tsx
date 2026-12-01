@@ -8,11 +8,14 @@ import { NewsCover } from './NewsCover';
 /**
  * Site design piece 15 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.11): the parts of a collection's own page (its first
  * page, with no filter or search), each written in «کالکشن‌های سایت» of the ERP. The large head: the collection's image the
- * width of the page (21 by 9 on a computer, from 320 to 480 pixels high; 4 by 5 on a phone, or the phone's own crop) with a
- * card over its lower corner that holds the page's title, the first paragraph and «آشنایی بیشتر»; on a phone the card is
- * under the image, not over it. The other paragraphs follow under the head.
+ * width of the page (on a computer from 320 to 480 pixels high as the screen widens, about 21 by 9; 16 by 9 on a tablet;
+ * 4 by 5 on a phone, or the phone's own crop) with a card over its lower corner that holds the page's title, the first
+ * paragraph and «آشنایی بیشتر». On a computer the image and the card share one cell, so a long first paragraph makes the
+ * image taller instead of running out of it; below a computer the card is under the image. Other paragraphs follow.
  */
 const srcSetOf = (image: SitePageImage) => (image.thumb ? `${mediaPath(image.sha256, true)} 400w, ${mediaPath(image.sha256)} ${image.width ?? 1600}w` : mediaPath(image.sha256));
+/** the width under which a phone's own crop is drawn (Tailwind's `sm`) */
+const PHONE_MEDIA = '(max-width: 639px)';
 
 export function CollectionHead({ page, title }: { page: SiteCollectionPage; title: string }) {
   const text = page.text;
@@ -24,17 +27,17 @@ export function CollectionHead({ page, title }: { page: SiteCollectionPage; titl
   ) : null;
   return (
     <header className="mt-3" data-collection-head="large">
-      <div className="relative">
-        <picture className="block overflow-hidden rounded-surface bg-muted">
+      <div className="lg:grid lg:grid-cols-1">
+        <picture className="relative block overflow-hidden rounded-surface bg-muted lg:col-start-1 lg:row-start-1 lg:min-h-[clamp(20rem,38vw,30rem)] lg:self-stretch">
           {/* a phone's own upright crop, when the shop gave one */}
-          {page.mobileImage ? <source media="(max-width: 1023px)" srcSet={srcSetOf(page.mobileImage)} sizes="100vw" width={page.mobileImage.width ?? 1080} height={page.mobileImage.height ?? 1350} /> : null}
+          {page.mobileImage ? <source media={PHONE_MEDIA} srcSet={srcSetOf(page.mobileImage)} sizes="100vw" width={page.mobileImage.width ?? 1080} height={page.mobileImage.height ?? 1350} /> : null}
           <img
             src={mediaPath(image.sha256)} srcSet={image.thumb ? srcSetOf(image) : undefined} sizes={image.thumb ? '(min-width: 1280px) 1216px, 100vw' : undefined}
             alt={image.alt} width={image.width ?? 2000} height={image.height ?? 860} loading="eager" fetchPriority="high" decoding="async"
-            className="block aspect-[4/5] w-full object-cover lg:aspect-[21/9] lg:max-h-[30rem] lg:min-h-80"
+            className="block aspect-[4/5] w-full object-cover sm:aspect-[16/9] lg:absolute lg:inset-0 lg:aspect-auto lg:h-full"
           />
         </picture>
-        <div className="mt-4 space-y-3 rounded-surface border border-border bg-card p-5 text-foreground lg:absolute lg:start-6 lg:bottom-6 lg:mt-0 lg:w-[min(28rem,calc(100%-3rem))] lg:p-6 lg:shadow-md">
+        <div className="relative mt-4 space-y-3 rounded-surface border border-border bg-card p-5 text-foreground lg:col-start-1 lg:row-start-1 lg:m-6 lg:w-[min(28rem,calc(100%-3rem))] lg:self-end lg:justify-self-start lg:p-6 lg:shadow-md">
           <h1 className="text-3xl font-extrabold text-balance break-words lg:text-4xl">{title}</h1>
           {first ? <p className="text-lg leading-9 whitespace-pre-line break-words text-muted-foreground">{first}</p> : null}
           {more ? <p>{more}</p> : null}
@@ -71,7 +74,8 @@ export function OtherCollections({ others }: { others: SiteCollectionPage['other
         {others.map(other => (
           <li key={other.name} className="min-w-0">
             <ImageTile href={collectionPath(other.name)} title={`کالکشن ${other.name}`}
-              picture={<NewsCover image={other.image} sizes="(min-width: 1024px) 300px, 48vw" />} />
+              // the link already names the collection, so its image is not read out again
+              picture={<NewsCover image={{ ...other.image, alt: '' }} sizes="(min-width: 1024px) 300px, 48vw" />} />
           </li>
         ))}
       </ul>

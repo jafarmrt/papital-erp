@@ -32,6 +32,17 @@ const PAGE = {
 };
 // a collection of fewer than five products: its photo among the products is not drawn
 const SHORT_PAGE = { ...PAGE, name: SHORT, intro: '', headerStyle: 'small', others: [] };
+// the edge of «عکس میان محصولات»: four products (no photo, nothing would follow it) and five (one card after it)
+const FOUR = 'چهارتایی';
+const FIVE = 'پنج‌تایی';
+// the ERP fails on this one, and answers for another name on that one: the site keeps the collection's words alone
+const FAILING = 'ناپایدار';
+const BENT = 'کج';
+const WORDS = [
+  { name: MAIN, intro: 'متن فهرست کالکشن الف.', image: null, moreHref: '' },
+  { name: FAILING, intro: 'متن کالکشن ناپایدار.', image: null, moreHref: '' },
+  { name: BENT, intro: 'متن کالکشن کج.', image: null, moreHref: '' },
+];
 
 beforeAll(async () => {
   // the sample shop with six products in one collection, so the photo among the products has cards after it
@@ -41,9 +52,17 @@ beforeAll(async () => {
   const { products } = JSON.parse(await readFile(path.join(sample, 'catalog.json'), 'utf8')) as { products: Array<Record<string, unknown>> };
   const more = [1, 2, 3, 4].map(n => ({ ...products[0], itemId: 100 + n, slug: `tile-more-${n}`, sku: `MORE-${n}`, name: `گردنبند بیشتر ${n}`, transferCode: `10${n}` }));
   const short = { ...products[0], itemId: 200, slug: 'short-one', sku: 'SHORT-1', name: 'تنها کالای کوتاه', collections: [SHORT], transferCode: '200' };
-  await writeFile(path.join(fixtures, 'catalog.json'), JSON.stringify({ products: [...products, ...more, short] }));
+  const of = (collection: string, count: number, from: number) => Array.from({ length: count }, (_, i) => ({
+    ...products[0], itemId: from + i, slug: `edge-${from + i}`, sku: `EDGE-${from + i}`, name: `کالای مرز ${from + i}`, collections: [collection], transferCode: String(from + i),
+  }));
+  const edges = [...of(FOUR, 4, 300), ...of(FIVE, 5, 400), ...of(FAILING, 1, 500), ...of(BENT, 1, 600)];
+  await writeFile(path.join(fixtures, 'catalog.json'), JSON.stringify({ products: [...products, ...more, short, ...edges] }));
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
-    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, FIXTURE_DIR: fixtures, MOCK_COLLECTION_PAGES: JSON.stringify({ [MAIN]: PAGE, [SHORT]: SHORT_PAGE }) },
+    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, FIXTURE_DIR: fixtures, MOCK_COLLECTIONS: JSON.stringify(WORDS),
+      MOCK_COLLECTION_PAGES: JSON.stringify({
+        [MAIN]: PAGE, [SHORT]: SHORT_PAGE, [FOUR]: { ...SHORT_PAGE, name: FOUR }, [FIVE]: { ...SHORT_PAGE, name: FIVE }, [FAILING]: 'fail', [BENT]: { ...PAGE, name: MAIN },
+      }),
+    },
     stdio: 'pipe',
   });
   await new Promise<void>((resolve, reject) => {
@@ -102,7 +121,7 @@ describe('a collection page on the site', () => {
     expect(status).toBe(200);
     expect(html.match(/<h1/g)).toHaveLength(1);
     const head = html.slice(html.indexOf('data-collection-head="large"'), html.indexOf('</header>', html.indexOf('data-collection-head="large"')));
-    expect(head).toMatch(/<source media="\(max-width: 1023px\)" srcSet="\/media\/f{64}-thumb\.webp 400w, \/media\/f{64}\.webp 1080w"/);
+    expect(head).toMatch(/<source media="\(max-width: 639px\)" srcSet="\/media\/f{64}-thumb\.webp 400w, \/media\/f{64}\.webp 1080w"/);
     expect(head).toMatch(/<img [^>]*alt="کاشی هفت‌رنگ"/);
     expect(head).toMatch(/<h1[^>]*>کالکشن نمونه‌الف<\/h1>/);
     expect(head).toContain('نقش این کالکشن از کاشی آمده است.');
@@ -130,10 +149,12 @@ describe('a collection page on the site', () => {
     const { html } = await page(at(MAIN));
     expect(html).toContain('داستان کالکشن کاشی');
     expect(html.indexOf('داستان کالکشن کاشی')).toBeGreaterThan(html.indexOf('data-collection-grid-image'));
-    const others = html.slice(html.indexOf('data-other-collections'));
+    const others = html.slice(html.indexOf('data-other-collections'), html.indexOf('</section>', html.indexOf('data-other-collections')));
     expect(others).toMatch(/<h2[^>]*>کالکشن‌های دیگر<\/h2>/);
     expect(others).toContain(`href="${at(OTHER)}"`);
     expect(others).toContain(`href="${at(SHORT)}"`);
+    // the link names the collection; its image is not read out again
+    expect(others).not.toMatch(/<img [^>]*alt="[^"]+"/);
     expect(html).not.toMatch(/partsPageId|"id":7/);
   });
 
@@ -144,6 +165,28 @@ describe('a collection page on the site', () => {
       expect(html, query).not.toContain('data-collection-grid-image');
       expect(html, query).not.toContain('داستان کالکشن کاشی');
       expect(html, query).not.toContain('data-other-collections');
+    }
+    // a filtered first page keeps the collection's words, as before this piece; a search or a later page does not
+    expect((await page(at(MAIN, '?color=%D8%A2%D8%A8%DB%8C'))).html).toContain('متن فهرست کالکشن الف.');
+    expect((await page(at(MAIN, '?page=2'))).html).not.toContain('متن فهرست کالکشن الف.');
+  });
+
+  it('draws the photo among the products only when a card follows it: not with four products, after the fourth of five', async () => {
+    expect((await page(at(FOUR))).html).not.toContain('data-collection-grid-image');
+    const { html } = await page(at(FIVE));
+    const list = html.slice(html.indexOf('<ul class="grid grid-cols-2 gap-x-3'));
+    const cell = list.indexOf('<li class="col-span-2">');
+    expect(list.slice(0, cell).match(/<li>/g)?.length).toBe(4);
+    expect(list.slice(cell, list.indexOf('</ul>')).match(/<li>/g)?.length).toBe(1);
+  });
+
+  it('keeps the words of the collection alone when the ERP fails on its page or answers for another name', async () => {
+    for (const [name, words] of [[FAILING, 'متن کالکشن ناپایدار.'], [BENT, 'متن کالکشن کج.']] as const) {
+      const { status, html } = await page(at(name));
+      expect(status, name).toBe(200);
+      expect(html, name).toContain(words);
+      expect(html, name).not.toContain('data-collection-head="large"');
+      expect(html, name).not.toContain('داستان کالکشن کاشی');
     }
   });
 

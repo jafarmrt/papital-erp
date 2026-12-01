@@ -131,6 +131,8 @@ export async function saveCollectionText(req: Request, input: CollectionTextSave
     // site design piece 15: a field the request left out keeps what is saved (a caller made before the piece changes none of it)
     const kept: Record<string, unknown> = { ...raw };
     if (row) for (const key of PIECE_15_FIELDS) if ((raw as Record<string, unknown>)[key] === undefined) kept[key] = valuesOf(row)[key];
+    // the phone's crop belongs to the image it was cut from: a new image leaves the saved crop behind
+    if (row && raw.mobileImageAssetId === undefined && first.values.imageAssetId !== row.imageAssetId) kept.mobileImageAssetId = null;
     const checked = checkedCollectionText(kept);
     if (checked.problem) throw new ValidationError(checked.problem.message, { field: checked.problem.field }, checked.problem.code);
     const values = checked.values;
@@ -199,11 +201,11 @@ export async function publicCollectionTexts(): Promise<StorefrontCollectionText[
 export async function publicCollectionPage(name: string): Promise<StorefrontCollectionPage | null> {
   const onSite = new Set((await publicItemsOnSale()).flatMap(item => item.collections).filter(Boolean));
   if (!onSite.has(name)) return null;
-  const rows = await orm.select().from(storefrontCollections).where(inArray(storefrontCollections.name, [...onSite].slice(0, COLLECTION_NAMES_ON_SITE_MAX)))
-    .orderBy(asc(storefrontCollections.id)).limit(COLLECTION_TEXTS_MAX);
-  const row = rows.find(r => r.name === name);
+  const [row] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, name)).limit(1);
   // the others: collections on the site now whose own image can be shown, by name, the first four
-  const otherRows = rows.filter(r => r.name !== name && r.imageAssetId !== null).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+  const otherRows = (await orm.select().from(storefrontCollections)
+    .where(and(inArray(storefrontCollections.name, [...onSite].slice(0, COLLECTION_NAMES_ON_SITE_MAX)), isNotNull(storefrontCollections.imageAssetId)))
+    .orderBy(asc(storefrontCollections.id)).limit(COLLECTION_TEXTS_MAX)).filter(r => r.name !== name).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
   const images = await imagesOf([...(row ? imageIdsOf(row) : []), ...otherRows.flatMap(r => r.imageAssetId ?? [])]);
   const others = otherRows.flatMap(r => {
     const image = imageOf(images, r.imageAssetId, r.imageAlt || `کالکشن ${r.name}`);
@@ -215,8 +217,8 @@ export async function publicCollectionPage(name: string): Promise<StorefrontColl
   const headerStyle: CollectionHeaderStyle = row?.headerStyle === 'small' ? 'small' : 'large';
   return {
     name, intro: row?.intro ?? '', image, moreHref: page?.live && (image || row?.intro) ? page.href : '', headerStyle,
-    // the phone's crop belongs to the image: without that image it is not sent
-    mobileImage: row && image ? imageOf(images, row.mobileImageAssetId, row.imageAlt || `کالکشن ${row.name}`) : null,
+    // the phone's crop belongs to the image and the large head: without either it is not sent
+    mobileImage: row && image && headerStyle === 'large' ? imageOf(images, row.mobileImageAssetId, row.imageAlt || `کالکشن ${row.name}`) : null,
     gridImage, gridCaption: gridImage ? row?.gridCaption ?? '' : '',
     parts: await campaignParts(row?.partsPageId ?? null), others,
   };

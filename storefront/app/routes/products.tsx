@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { data, Form, Link, redirect, useNavigate, useSubmit } from 'react-router';
 import { SlidersHorizontal, X } from 'lucide-react';
 import type { Route } from './+types/products';
-import { catalog, collectionPage, tooLongForCatalog } from '../lib/api.server';
+import { catalog, collectionPage, collectionText, tooLongForCatalog } from '../lib/api.server';
 import { legacyRedirect } from '../lib/legacyRedirect.server';
 import { collectionDescription } from '../lib/collections';
 import {
@@ -89,9 +89,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   // v12 phase 10e: a collection's own page (no category or search inside it, its first page) opens with the words the shop
   // wrote for it; site design piece 15: and, with no filter either, with its head, «عکس میان محصولات», the sections under its
   // products (with a group's prices) and «کالکشن‌های دیگر». Any other list of the collection is the plain list.
-  const found15 = collection && !category && !q && page === 1 && !anyFilter(filters) ? await collectionPage(collection) : null;
+  const opening = Boolean(collection) && !category && !q && page === 1;
+  const found15 = opening && !anyFilter(filters) ? await collectionPage(collection) : null;
   const own = found15 ? { ...found15, parts: groupPricedSections(found15.parts, buyer) } : null;
-  const words = own?.text ?? null;
+  // a filtered first page keeps the collection's words (and the description and image they give the page), as before
+  const words = own ? own.text : opening ? await collectionText(collection) : null;
   const answer = {
     result, collection, category, ownCategory: Boolean(ownCategory), q, sort, page, filters, groupBuyer: Boolean(buyer), siteUrl: siteEnv().siteUrl,
     // a category's own address carries it in the path, so only a collection's keeps it in the query; the path is written
@@ -438,7 +440,7 @@ export default function Products({ loaderData }: Route.ComponentProps) {
             </ul>
           ) : null}
           {result.data.length ? (
-            <ProductGrid products={result.data} eagerCount={4}
+            <ProductGrid products={result.data} eagerCount={largeHead ? 0 : 4}
               insert={own?.gridImage ? { after: COLLECTION_GRID_IMAGE_AFTER, node: <CollectionGridImage image={own.gridImage} caption={own.gridCaption} /> } : undefined} />
           ) : (
             <div className="rounded-surface border border-dashed border-border px-6 py-16 text-center">

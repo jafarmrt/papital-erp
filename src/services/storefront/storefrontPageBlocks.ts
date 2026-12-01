@@ -42,7 +42,7 @@ export async function refuseUsedBlock(tx: DbExecutor, pageId: number): Promise<v
   const titles = (await blockUses(tx, [pageId])).get(pageId) ?? [];
   if (titles.length === 0) return;
   throw new ValidationError(
-    `این بسته در ${titles.map(t => `«${t}»`).join('، ')} به کار رفته است؛ نخست آن را از «بخش‌های صفحه‌ساز» آن صفحه بردارید.`,
+    `این بسته در ${titles.map(t => `«${t}»`).join('، ')} به کار رفته است؛ نخست آن را از «بخش‌های صفحه‌ساز» صفحهٔ ویژه یا «بخش‌های زیر محصولات» کالکشن بردارید.`,
     { field: 'id', usedBy: titles }, 'STOREFRONT_PAGE_BLOCK_IN_USE',
   );
 }
