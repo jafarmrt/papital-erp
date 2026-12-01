@@ -48,6 +48,49 @@ export interface CollectionMembersResult {
   /** asked for but already as asked (already in it, or not in it) */
   unchanged: number;
 }
+/** Collections in bulk, piece 12-2: what renaming a collection would change, before it is done */
+export interface CollectionRenamePlan {
+  from: string;
+  to: string;
+  /** the new name is already a collection: the two become one */
+  merging: boolean;
+  /** live products carrying the old name */
+  products: number;
+  sales: Array<{ id: number; title: string }>;
+  campaigns: Array<{ id: number; title: string }>;
+  groups: Array<{ id: number; title: string }>;
+  /** the menu places with a link to the collection */
+  menus: string[];
+  /** the collection's words: none, moved to the new name, or kept apart because the new name has its own */
+  words: 'none' | 'move' | 'keep-both';
+  /**
+   * the sales, «صفحه‌های ویژه» and buyer groups of the new name (any rename) or of either name (a merge) come to cover the
+   * other's products too, so it also needs the shop's own key (`storefront.manage`); false when none names them
+   */
+  shopKeyNeeded: boolean;
+  /** the old address can be kept in «نشانی‌های سایت قبلی» (a name the address folding drops, such as «feed», cannot) */
+  redirects: boolean;
+  /** the caller lacks that key: the merge is refused (the titles above are empty for a caller without `storefront.view`) */
+  shopKeyMissing: boolean;
+  /** pages of «صفحه‌های سایت» and «صفحهٔ اصلی» whose sections name the old collection: left to the owner */
+  pages: Array<{ id: number; title: string; kind: string }>;
+}
+/** Collections in bulk, piece 12-2: what a rename did */
+export interface CollectionRenameResult {
+  from: string;
+  to: string;
+  merged: boolean;
+  products: number;
+  sales: number;
+  campaigns: number;
+  groups: number;
+  menus: string[];
+  wordsMoved: boolean;
+  wordsKeptApart: boolean;
+  /** the old address of the collection now leads to the new one */
+  redirected: boolean;
+  pages: Array<{ id: number; title: string; kind: string }>;
+}
 export type CollectionTextSaveInput = CollectionTextValues & { version: number };
 
 /**

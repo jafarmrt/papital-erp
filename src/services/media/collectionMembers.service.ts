@@ -121,3 +121,27 @@ export async function changeCollectionMembers(input: CollectionMembersChange, ac
     return result;
   });
 }
+
+/**
+ * Collections in bulk, piece 12-2: a collection renamed (or merged into another), in the caller's transaction
+ * (`storefrontCollectionRename.service.ts`). Every live product carrying `from` is locked (ascending id) and carries `to`
+ * in its place instead: a product that already has `to` keeps one of it, and a spelling of `to` in other letter case
+ * gives way to `to`. Each product's version advances and writes one «کالا» audit row. Answers the ids changed.
+ */
+export async function renameCollectionOnItems(tx: DbExecutor, from: string, to: string, actor: CollectionMembersActor): Promise<number[]> {
+  const rows = await tx.select().from(items).where(and(liveProduct, sql`${from} = ANY(${items.collections})`)).orderBy(asc(items.id)).for('update');
+  const changed: number[] = [];
+  for (const row of rows) {
+    const before = row.collections ?? [];
+    const mapped = before.map(c => (c === from ? to : c)).filter(c => c === to || c.toLowerCase() !== to.toLowerCase());
+    const after = [...new Set(mapped)];
+    await tx.update(items).set({ collections: after, version: nextVersion(row.version) }).where(eq(items.id, row.id));
+    await logActivity({
+      tx, req: actor.req, userId: actor.userId, username: actor.username, action: 'UPDATE', entity: ITEM_AUDIT_ENTITY, entityId: row.id,
+      description: `کالکشن «${from}» کالای «${row.name}» (${row.code}) به «${to}» تغییر نام داد`,
+      details: { before: { collections: before }, after: { collections: after }, renamedFrom: from, renamedTo: to },
+    });
+    changed.push(row.id);
+  }
+  return changed;
+}

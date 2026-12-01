@@ -4,6 +4,8 @@ import { useHasPermission } from '../contexts/AuthContext';
 import { useCollectionTextsQuery } from '../hooks/queries/useStorefrontCollectionQueries';
 import { CollectionTextEditor } from '../components/storefront/collections/CollectionTextEditor';
 import { CollectionProductsPanel } from '../components/storefront/collections/CollectionProductsPanel';
+import { CollectionRenamePanel, PagesLeft, doneText } from '../components/storefront/collections/CollectionRenamePanel';
+import type { CollectionRenameResult } from '../lib/storefront/storefrontCollectionContracts';
 import { lookalikeCollection, typedCollections } from '../lib/media/collectionNames';
 import { errorMessageOf } from '../utils';
 import { formatPersianNumber } from '../utils/persianNumber';
@@ -14,7 +16,8 @@ import { formatPersianNumber } from '../utils/persianNumber';
  * `site_content.view` sees, `site_content.manage` changes. A collection is a name on the items.
  * Collections in bulk (§12): every collection a live product carries is listed (on the site or not yet), each with its
  * products; with the product card's keys (`products.edit` or `media.manage`) products are added to it or taken out of
- * it several at once, and a new collection is started here by its name and its first products.
+ * it several at once, and a new collection is started here by its name and its first products. Piece 12-2: with
+ * `site_content.manage` too, a collection is renamed or merged into another (`CollectionRenamePanel`).
  */
 export default function StorefrontCollectionsPage() {
   const canManage = useHasPermission('site_content.manage');
@@ -35,6 +38,8 @@ export default function StorefrontCollectionsPage() {
   const [fresh, setFresh] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
   const [newProblem, setNewProblem] = useState<string | null>(null);
+  // piece 12-2: the last rename, kept here because the renamed row leaves the list when it is read again
+  const [renamed, setRenamed] = useState<CollectionRenameResult | null>(null);
   const toggle = (name: string) => {
     setOpen(now => (now === name ? null : name));
     setOpened(list => (list.includes(name) ? list : [...list, name]));
@@ -105,6 +110,15 @@ export default function StorefrontCollectionsPage() {
           }} />
         </section>
       )}
+      {renamed && (
+        <section className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3" aria-label="تغییر نام کالکشن">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-emerald-800">{doneText(renamed)}</p>
+            <button type="button" className="text-xs font-bold text-emerald-900 underline" onClick={() => setRenamed(null)}>بستن</button>
+          </div>
+          <PagesLeft pages={renamed.pages} />
+        </section>
+      )}
       {list.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
       {list.isError && <p className="text-xs text-rose-700">{errorMessageOf(list.error)}</p>}
       {list.data && rows.length === 0 && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">هنوز هیچ محصولی کالکشن ندارد.</p>}
@@ -142,6 +156,14 @@ export default function StorefrontCollectionsPage() {
                         </button>
                       )}
                     </div>
+                    {canManage && canChangeProducts && total > 0 && (
+                      <div className="border-t border-slate-100 pt-4">
+                        <CollectionRenamePanel name={row.name} names={names} unsaved={unsaved.includes(row.name)} onDone={(result) => {
+                          setRenamed(result);
+                          setUnsaved(list => list.filter(n => n !== result.from));
+                        }} />
+                      </div>
+                    )}
                   </div>
                 )}
               </li>
