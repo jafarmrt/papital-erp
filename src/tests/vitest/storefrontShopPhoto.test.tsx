@@ -101,11 +101,22 @@ describe('the fields of the shop-the-photo part', () => {
     expect(last?.spots[0]).toEqual({ itemId: 7, x: 12, y: 100 });
     fireEvent.blur(left);
     expect(left.value).toBe('12');
+    fireEvent.keyDown(left, { key: 'ArrowUp' });
+    fireEvent.keyDown(left, { key: 'ArrowUp' });
+    fireEvent.keyDown(screen.getAllByLabelText('از بالا ٪')[0], { key: 'ArrowUp' });
+    expect(last?.spots[0]).toEqual({ itemId: 7, x: 14, y: 100 });
     fireEvent.click(screen.getByRole('button', { name: 'نقطهٔ ۲ بالاتر' }));
     expect(last?.spots.map(s => s.itemId)).toEqual([9, 7]);
     fireEvent.click(screen.getByRole('button', { name: 'حذف نقطهٔ ۱' }));
     expect(last?.spots.map(s => s.itemId)).toEqual([7]);
     expect(screen.getByText('بشقاب فیروزه‌ای')).toBeTruthy();
+    // a spot added after one was removed takes a free place, not the one left at 35
+    fireEvent.change(screen.getAllByLabelText('از چپ ٪')[0], { target: { value: '35' } });
+    fireEvent.change(screen.getAllByLabelText('از بالا ٪')[0], { target: { value: '50' } });
+    fireEvent.change(add, { target: { value: '9' } });
+    expect(last?.spots).toEqual([{ itemId: 7, x: 35, y: 50 }, { itemId: 9, x: 20, y: 50 }]);
+    // the photo is for the mouse: the keyboard sets a place in the number fields
+    expect(screen.getByRole('button', { name: /روی عکس ببرید/ }).getAttribute('tabindex')).toBe('-1');
   });
 
   it('moves the chosen spot to where the photo is clicked, in whole percents from its left and top, and the same spot after another is removed', () => {

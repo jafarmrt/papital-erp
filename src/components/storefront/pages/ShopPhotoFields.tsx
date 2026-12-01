@@ -36,6 +36,12 @@ function PercentField({ id, title, value, onChange }: { id: string; title: strin
     <div>
       <label htmlFor={id} className={label}>{title}</label>
       <input id={id} inputMode="numeric" dir="ltr" maxLength={3} className={field} value={typed} onBlur={() => setTyped(String(value))}
+        // the up and down keys nudge the spot by one percent, as a number field would
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          onChange(percent(value + (e.key === 'ArrowUp' ? 1 : -1)));
+        }}
         onChange={(e) => {
           setTyped(e.target.value);
           const digits = toLatinDigits(e.target.value.trim());
@@ -45,8 +51,11 @@ function PercentField({ id, title, value, onChange }: { id: string; title: strin
   );
 }
 
-/** Where a new spot first sits: across the middle of the photo, so two new spots are never one on top of the other */
-const newSpotX = (count: number) => 20 + 15 * count;
+/** Where a new spot first sits: the first free place across the middle of the photo, so it never covers a spot left there */
+const NEW_SPOT_XS = [20, 35, 50, 65, 80];
+const newSpotX = (spots: readonly ShopPhotoSpot[]) => NEW_SPOT_XS.find(x => !spots.some(spot => spot.x === x && spot.y === SHOP_PHOTO_MIDDLE)) ?? SHOP_PHOTO_MIDDLE;
+/** a spot's centre as the site draws it: half a spot inside the photo (the site's spot is larger, so this is near enough) */
+const inside = (value: number) => `clamp(0.875rem, ${value}%, calc(100% - 0.875rem))`;
 
 function moved<T>(list: readonly T[], from: number, to: number): T[] {
   const next = [...list];
@@ -66,7 +75,11 @@ export function ShopPhotoFields({ section, name, assets, options, onChange }: {
   const spots = section.spots;
   const found = spots.findIndex(spot => spot.itemId === activeItem);
   const chosen = Math.max(0, found);
-  const setSpots = (next: ShopPhotoSpot[]) => onChange({ ...section, spots: next });
+  const setSpots = (next: ShopPhotoSpot[]) => {
+    // the spot chosen by default (the first) is pinned by its product before the list changes, so a move keeps it chosen
+    if (found < 0 && spots[chosen]) setActiveItem(spots[chosen].itemId);
+    onChange({ ...section, spots: next });
+  };
   const patch = (index: number, change: Partial<ShopPhotoSpot>) => setSpots(spots.map((spot, i) => (i === index ? { ...spot, ...change } : spot)));
   const input = (key: string, title: string, value: string, max: number, set: (value: string) => void, extra: { ltr?: boolean; placeholder?: string } = {}) => (
     <div>
@@ -105,12 +118,13 @@ export function ShopPhotoFields({ section, name, assets, options, onChange }: {
       </div>
       {section.imageAssetId !== null ? (
         <div className="space-y-1">
-          <button type="button" onClick={place} disabled={spots.length === 0} dir="ltr"
+          {/* for the mouse alone (Enter on it has no place to give): the number fields are the keyboard's way */}
+          <button type="button" onClick={place} disabled={spots.length === 0} dir="ltr" tabIndex={-1}
             aria-label={spots.length ? `${spotName(chosen)} را به جای کلیک روی عکس ببرید` : 'نخست یک نقطه با محصول بیفزایید'}
             className="relative block w-full max-w-md cursor-crosshair overflow-hidden rounded-xl border border-slate-200 bg-slate-100 disabled:cursor-default">
             <img src={lightUrl(section.imageAssetId)} alt="" className="block h-auto w-full" />
             {spots.map((spot, index) => (
-              <span key={index} aria-hidden style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
+              <span key={index} aria-hidden style={{ left: inside(spot.x), top: inside(spot.y) }}
                 className={`absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-xs font-black ${index === chosen ? 'border-white bg-sky-700 text-white' : 'border-sky-700 bg-white text-sky-800'}`}>
                 {formatPersianNumber(index + 1)}
               </span>
@@ -148,7 +162,7 @@ export function ShopPhotoFields({ section, name, assets, options, onChange }: {
           onChange={(e) => {
             const itemId = Number(e.target.value);
             if (!itemId || spots.some(spot => spot.itemId === itemId)) return;
-            setSpots([...spots, { itemId, x: newSpotX(spots.length), y: SHOP_PHOTO_MIDDLE }]);
+            setSpots([...spots, { itemId, x: newSpotX(spots), y: SHOP_PHOTO_MIDDLE }]);
             setActiveItem(itemId);
           }}>
           <option value="">یک محصول روی سایت را برگزینید</option>
