@@ -16,14 +16,20 @@ import { cleanText, isBlank, isPageSlug, pageImage, siteHref, sitePageSection, s
 export interface SiteSlide {
   image: SitePageImage;
   mobileImage: SitePageImage | null;
+  /** site design piece 9: the short line above the title; '' for none */
+  kicker: string;
   title: string;
   text: string;
   buttonLabel: string;
   href: string;
   external: boolean;
 }
+/** piece 9: «overlay» is the slider as it always was; anything else the ERP may send is drawn that way too */
+export type SliderLayout = 'overlay' | 'split';
+/** piece 9: one link of the row under the slider */
+export interface SiteShortcut { label: string; href: string; external: boolean }
 export type SiteHomeOwnSection =
-  | { kind: 'slider'; slides: SiteSlide[] }
+  | { kind: 'slider'; layout: SliderLayout; slides: SiteSlide[]; shortcuts: SiteShortcut[] }
   | { kind: 'banner'; image: SitePageImage; mobileImage: SitePageImage | null; href: string; external: boolean }
   | { kind: 'collectionIntro'; background: SectionBackground; title: string; collection: string; paragraphs: string[]; image: SitePageImage | null; moreHref: string; products: StorefrontProductCard[] }
   | { kind: 'latestNews'; background: SectionBackground; title: string; items: SiteNewsCard[] }
@@ -65,7 +71,7 @@ function slide(value: unknown): SiteSlide | null {
   if (!image) return null;
   const to = target(value);
   const buttonLabel = to.href ? line(value.buttonLabel, 80) : '';
-  return { image, mobileImage: pageImage(value.mobileImage), title: line(value.title, 160), text: line(value.text, 400), buttonLabel, href: buttonLabel ? to.href : '', external: buttonLabel ? to.external : false };
+  return { image, mobileImage: pageImage(value.mobileImage), kicker: line(value.kicker, 160), title: line(value.title, 160), text: line(value.text, 400), buttonLabel, href: buttonLabel ? to.href : '', external: buttonLabel ? to.external : false };
 }
 
 function ownSection(value: Record<string, unknown>): SiteHomeOwnSection | null {
@@ -73,7 +79,14 @@ function ownSection(value: Record<string, unknown>): SiteHomeOwnSection | null {
   switch (value.kind) {
     case 'slider': {
       const slides = list(value.slides, 5).flatMap(raw => slide(raw) ?? []);
-      return slides.length ? { kind: 'slider', slides } : null;
+      if (!slides.length) return null;
+      // a shortcut is its words and an address of this site (or an https one marked as leaving it) together
+      const shortcuts = list(value.shortcuts, 6).flatMap((raw) => {
+        if (!isRecord(raw)) return [];
+        const [label, to] = [line(raw.label, 60), target(raw)];
+        return !isBlank(label) && to.href ? [{ label, ...to }] : [];
+      });
+      return { kind: 'slider', layout: value.layout === 'split' ? 'split' : 'overlay', slides, shortcuts };
     }
     case 'banner': {
       const image = pageImage(value.image);

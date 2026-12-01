@@ -44,6 +44,16 @@ export const SLIDES_MAX = 5;
 export const SLIDE_TITLE_MAX = 80;
 export const SLIDE_TEXT_MAX = 200;
 export const HOME_KICKER_MAX = 80;
+/**
+ * Site design piece 9 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.5): how a slider lays out a slide. «overlay» is the
+ * words over the foot of a wide image (the slider as it was); «split» is the image on one half and the words on the
+ * other, for the shop's upright photos taken from close by. A slider saved before has no layout and stays «overlay».
+ */
+export const SLIDER_LAYOUTS = ['overlay', 'split'] as const;
+export type SliderLayout = typeof SLIDER_LAYOUTS[number];
+/** «میان‌برهای زیر اسلایدر»: a row of short links under the slider */
+export const SLIDER_SHORTCUTS_MAX = 6;
+export const SLIDER_SHORTCUT_LABEL_MAX = 30;
 export const WHY_POINTS_MIN = 2;
 export const WHY_POINTS_MAX = 4;
 export const WHY_POINT_TEXT_MAX = 60;
@@ -59,6 +69,8 @@ export interface Slide {
   /** another crop for a phone's upright screen; null = the same image */
   mobileImageAssetId: number | null;
   imageAlt: string;
+  /** piece 9: «خط کوچک بالای تیتر»; a slide saved before has none */
+  kicker?: string;
   title: string;
   text: string;
   buttonLabel: string;
@@ -67,7 +79,15 @@ export interface Slide {
   startsOn: string;
   endsOn: string;
 }
-export interface SliderSection extends HomeBase { kind: 'slider'; slides: Slide[] }
+export interface SliderShortcut { label: string; link: SiteLink | null }
+export interface SliderSection extends HomeBase {
+  kind: 'slider';
+  slides: Slide[];
+  /** piece 9: none = «overlay», the slider as it was */
+  layout?: SliderLayout;
+  /** piece 9: none = no shortcuts */
+  shortcuts?: SliderShortcut[];
+}
 export interface BannerSection extends HomeBase { kind: 'banner'; imageAssetId: number | null; mobileImageAssetId: number | null; imageAlt: string; link: SiteLink | null }
 export interface CollectionIntroSection extends HomeBase { kind: 'collectionIntro'; title: string; collection: string }
 export interface LatestNewsSection extends HomeBase { kind: 'latestNews'; title: string }
@@ -85,6 +105,7 @@ export type HomeSection =
   | SliderSection | BannerSection | CollectionIntroSection | LatestNewsSection | HomeIntroSection | HomeCategoriesSection | HomeWhySection
   | HomeFeaturedSection | HomeCollectionsSection | HomeNewestSection | HomeWholesaleSection;
 
+export const emptyShortcut = (): SliderShortcut => ({ label: '', link: null });
 export const emptySlide = (): Slide => ({ imageAssetId: null, mobileImageAssetId: null, imageAlt: '', title: '', text: '', buttonLabel: '', link: null, startsOn: '', endsOn: '' });
 
 /**
@@ -94,7 +115,8 @@ export const emptySlide = (): Slide => ({ imageAssetId: null, mobileImageAssetId
 export function emptyHomeSection(kind: HomeSectionKind): HomeSection {
   const background: SectionBackground = 'white';
   switch (kind) {
-    case 'slider': return { kind, background, slides: [emptySlide()] };
+    // a new slider starts with the image on one half and the words on the other (piece 9)
+    case 'slider': return { kind, background, layout: 'split', slides: [emptySlide()], shortcuts: [] };
     case 'banner': return { kind, background, imageAssetId: null, mobileImageAssetId: null, imageAlt: '', link: null };
     case 'collectionIntro': return { kind, background: 'cream', title: '', collection: '' };
     case 'latestNews': return { kind, background, title: 'تازه‌ترین خبرها' };

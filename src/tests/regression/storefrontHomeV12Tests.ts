@@ -174,6 +174,10 @@ export async function runStorefrontHomeV12Tests(shouldRun: (id: string, ...extra
       // half of a surrogate pair is no text for the database: it is refused by name, not by a failed write
       ['a link target the database cannot keep', form([slider(slide({ link: linkTo('collection', { target: `a${String.fromCharCode(0xd83d)}` }) }))]), 'STOREFRONT_PAGE_LINK_INVALID'],
       ['markup in a path', form([slider(slide({ link: linkTo('path', { target: '/a"><x' }) }))]), 'STOREFRONT_PAGE_LINK_INVALID'],
+      // site design piece 9
+      ['a layout of no kind', form([{ ...slider(slide()), layout: 'grid' }]), 'STOREFRONT_PAGE_FIELD_INVALID'],
+      ['seven shortcuts', form([{ ...slider(slide()), shortcuts: Array.from({ length: 7 }, () => ({ label: 'یک', link: null })) }]), 'STOREFRONT_PAGE_TOO_MANY'],
+      ['a shortcut to a product that is not there', form([{ ...slider(slide()), shortcuts: [{ label: 'یک', link: linkTo('product', { itemId: 2_000_000_000 }) }] }]), 'STOREFRONT_PAGE_LINK_UNKNOWN'],
     ];
     for (const [what, body, code] of refusals) {
       const res = await erp.put(`/api/storefront/pages/${homeId}`, body);
@@ -197,11 +201,13 @@ export async function runStorefrontHomeV12Tests(shouldRun: (id: string, ...extra
       slide({ title: 'اسلاید فردا', startsOn: tomorrow }),
       slide({ title: 'اسلاید دیروز', endsOn: yesterday }),
       slide({ imageAssetId: lost.id, title: 'اسلاید بی‌عکس' }),
-      slide({ title: 'اسلاید بیرونی', buttonLabel: 'اینستاگرام', link: linkTo('url', { target: 'https://example.com/papital' }) }),
+      slide({ title: 'اسلاید بیرونی', kicker: 'خط بالای تیتر', buttonLabel: 'اینستاگرام', link: linkTo('url', { target: 'https://example.com/papital' }) }),
     ];
+    // site design piece 9: the slider's layout and its shortcuts; one shortcut leads to a product about to leave the site
+    const shortcuts = [{ label: 'محصول', link: linkTo('product', { itemId: leaving.id }) }, { label: 'کالکشن', link: linkTo('collection', { target: collection }) }, { label: 'بیرون', link: linkTo('url', { target: 'https://example.com/shop' }) }];
     const bannerOf = (imageAssetId: number, imageAlt: string, link: Body | null): Body => ({ kind: 'banner', background: 'white', imageAssetId, mobileImageAssetId: null, imageAlt, link });
     const draftSections: unknown[] = [
-      slider(...slides),
+      { ...slider(...slides), layout: 'split', shortcuts },
       { kind: 'banner', background: 'white', imageAssetId: bannerImage.id, mobileImageAssetId: null, imageAlt: 'بنر کالکشن', link: linkTo('collection', { target: collection }) },
       ...todayHomeSections(),
       { kind: 'collectionIntro', background: 'cream', title: '', collection },
@@ -256,11 +262,15 @@ export async function runStorefrontHomeV12Tests(shouldRun: (id: string, ...extra
     // no news yet (the switch is off), no collection without items, nothing switched off
     const expected = 'slider,banner,homeIntro,homeCategories,homeWhy,homeFeatured,homeCollections,homeNewest,homeWholesale,collectionIntro,text,banner,banner';
     if (await kindsOnSite() !== expected) wrong.push(`the parts on the site: ${await kindsOnSite()}`);
-    const top = data.sections[0] as { slides: Body[] };
+    const top = data.sections[0] as Body & { slides: Body[]; shortcuts?: Body[]; layout?: string };
     const shown = (top.slides ?? []).map(s => String(s.title)).join('|');
     if (shown !== 'اسلاید امروز|اسلاید بیرونی') wrong.push(`the slides on the site today: ${shown}`);
     const [todaySlide, outside] = top.slides ?? [];
-    if (keys(todaySlide) !== 'buttonLabel,external,href,image,mobileImage,text,title' || keys(todaySlide?.image) !== 'alt,height,sha256,thumb,width' || (todaySlide.image as Body).sha256 !== wide.sha256
+    const shortcutsOut = [{ label: 'محصول', href: `/p/${leaving.slug}`, external: false }, { label: 'کالکشن', href: `/collections/${encodeURIComponent(collection)}`, external: false }, { label: 'بیرون', href: 'https://example.com/shop', external: true }];
+    if (keys(top) !== 'kind,layout,shortcuts,slides' || top.layout !== 'split' || JSON.stringify(top.shortcuts) !== JSON.stringify(shortcutsOut)) wrong.push(`the slider's layout and shortcuts as the site gets them (piece 9): ${JSON.stringify({ ...top, slides: undefined })}`);
+    // a slide saved without a line above its title gets an empty one
+    if (todaySlide?.kicker !== '' || top.slides[1]?.kicker !== 'خط بالای تیتر') wrong.push(`the line above a slide's title: ${JSON.stringify(top.slides.map(s => s.kicker))}`);
+    if (keys(todaySlide) !== 'buttonLabel,external,href,image,kicker,mobileImage,text,title' || keys(todaySlide?.image) !== 'alt,height,sha256,thumb,width' || (todaySlide.image as Body).sha256 !== wide.sha256
       || (todaySlide.mobileImage as Body)?.sha256 !== tall.sha256 || todaySlide.href !== `/p/${leaving.slug}` || todaySlide.external !== false || todaySlide.buttonLabel !== 'دیدن محصول'
       || outside?.href !== 'https://example.com/papital' || outside.external !== true || outside.mobileImage !== null) {
       wrong.push(`the slides as the site gets them: ${JSON.stringify(top.slides)}`);
@@ -301,6 +311,9 @@ export async function runStorefrontHomeV12Tests(shouldRun: (id: string, ...extra
     if (lastNow.map(s => String(s.href)).join('|') !== `/pages/${pageSlug}|/news/home-news-${tag}`) wrong.push(`the links once their targets are on the site: ${JSON.stringify(lastNow)}`);
     const firstNow = (followed[0].slides ?? [])[0];
     if (firstNow?.title !== 'اسلاید امروز' || firstNow.href !== '' || firstNow.buttonLabel !== '') wrong.push(`a slide whose product left the site: ${JSON.stringify(firstNow)}`);
+    // a shortcut whose product left the site is left out, and the others stay
+    const shortcutsNow = ((followed[0] as Body & { shortcuts?: Body[] }).shortcuts ?? []).map(entry => String(entry.label)).join('|');
+    if (shortcutsNow !== 'کالکشن|بیرون') wrong.push(`the shortcuts once a product left the site: ${shortcutsNow}`);
     const newsPart = followed.find(s => s.kind === 'latestNews');
     if (!newsPart || keys(newsPart) !== 'background,items,kind,title' || !(newsPart.items ?? []).some(item => item.slug === `home-news-${tag}`) || (newsPart.items ?? []).length > 3) wrong.push(`«تازه‌ترین خبرها»: ${JSON.stringify(newsPart).slice(0, 300)}`);
 
@@ -319,6 +332,12 @@ export async function runStorefrontHomeV12Tests(shouldRun: (id: string, ...extra
     await orm.update(storefrontPages).set({ published: { ...live.published!, sections: brokenParts as never } }).where(eq(storefrontPages.id, homeId));
     const mended = await site('/home');
     if (mended.status !== 200 || ((mended.body.data?.sections ?? []) as Body[]).map(s => String(s.kind)).join(',') !== 'homeCategories' || JSON.stringify(mended.body).includes('javascript')) wrong.push(`a copy changed by hand: ${mended.status} ${JSON.stringify(mended.body).slice(0, 300)}`);
+    // site design piece 9: a slider saved before the layout and the shortcuts goes out as it always looked
+    await orm.update(storefrontPages).set({ published: { ...live.published!, sections: [slider(slide())] as never } }).where(eq(storefrontPages.id, homeId));
+    const before9 = (((await site('/home')).body.data?.sections ?? []) as Body[])[0] as Body & { slides?: Body[] };
+    if (keys(before9) !== 'kind,layout,shortcuts,slides' || before9.layout !== 'overlay' || JSON.stringify(before9.shortcuts) !== '[]' || before9.slides?.[0]?.kicker !== '') {
+      wrong.push(`a slider saved before piece 9, on the site: ${JSON.stringify({ ...before9, slides: undefined })}`);
+    }
     // a copy with nothing to show today is the same as none: the site keeps its own home page
     await orm.update(storefrontPages).set({ published: { ...live.published!, sections: [slider(slide({ endsOn: yesterday }))] as never } }).where(eq(storefrontPages.id, homeId));
     const nothing = await site('/home');

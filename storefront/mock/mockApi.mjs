@@ -89,7 +89,8 @@ const newsReads = {};
 const collectionsMode = process.env.MOCK_COLLECTIONS ?? '';
 const collectionTexts = collectionsMode.startsWith('[') ? JSON.parse(collectionsMode) : [];
 // v12 phase 10e: «صفحهٔ اصلی». Not published (404) unless MOCK_HOME gives the answer as JSON (`{ seoTitle, seoDescription,
-// shareImage, updatedAt, sections }`, a «معرفی کالکشن» naming catalog slugs for its products); MOCK_HOME=fail answers 500.
+// shareImage, updatedAt, sections }`, a «معرفی کالکشن» naming catalog slugs for its products; a slider as the ERP sends it,
+// with its `layout`, each slide's `kicker` and its `shortcuts` since site design piece 9); MOCK_HOME=fail answers 500.
 // `GET /__mock/home?mode=fail|ok|none|empty|nothing|gone` changes it while a test runs (the site must keep the copy it read last).
 let homeMode = process.env.MOCK_HOME ?? '';
 const homeAnswer = homeMode.startsWith('{') ? JSON.parse(homeMode) : null;

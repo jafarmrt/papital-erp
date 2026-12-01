@@ -165,6 +165,40 @@ describe('the home page in the page builder', () => {
     expect(kindsOffered()).not.toContain('اسلایدر');
   });
 
+  it('sets the slider\'s layout, the line above a slide\'s title and the shortcuts under it (site design piece 9)', async () => {
+    // a slider saved before piece 9: no layout (the words over the image), no shortcuts
+    open(detailOf([{ kind: 'slider', background: 'white', slides: [{ ...emptySlide(), imageAssetId: 31, imageAlt: 'کاشی' }] }]));
+    const [slider] = await waitFor(parts);
+    const layout = within(slider).getByLabelText('چیدمان اسلایدر') as HTMLSelectElement;
+    expect(layout.value).toBe('overlay');
+    expect(within(layout).getAllByRole('option').map(option => option.textContent)).toEqual(['متن روی عکس', 'عکس یک طرف، متن طرف دیگر']);
+    expect(within(slider).getByText(/عکس افقی و پهن/)).toBeTruthy();
+    fireEvent.change(layout, { target: { value: 'split' } });
+    // the image's hint follows the layout
+    expect(within(parts()[0]).getByText(/عکس ایستاده یا مربع، دست‌کم ۱۲۰۰ در ۱۵۰۰/)).toBeTruthy();
+    const slide = within(parts()[0]).getByRole('listitem', { name: 'بخش ۱، اسلاید ۱' });
+    fireEvent.change(within(slide).getByLabelText('خط کوچک بالای تیتر (اختیاری)'), { target: { value: 'تازه از کارگاه' } });
+    fireEvent.click(within(parts()[0]).getByRole('button', { name: 'میان‌بر تازه' }));
+    const first = within(parts()[0]).getByRole('listitem', { name: 'بخش ۱، میان‌بر ۱' });
+    fireEvent.change(within(first).getByLabelText('نوشتهٔ میان‌بر'), { target: { value: 'داستان ما' } });
+    fireEvent.change(within(first).getByLabelText('میان‌بر: پیوند به'), { target: { value: 'content' } });
+    fireEvent.change(within(first).getByLabelText('میان‌بر: مقصد'), { target: { value: '8' } });
+    const done = (await save()).sections[0];
+    expect(done.layout).toBe('split');
+    expect((done.slides as Array<Record<string, unknown>>)[0].kicker).toBe('تازه از کارگاه');
+    expect(done.shortcuts).toEqual([{ label: 'داستان ما', link: { kind: 'content', target: '', itemId: null, campaignId: null, pageId: 8, newsId: null } }]);
+    // a second shortcut moved before the first; each keeps its own words where it now stands
+    fireEvent.click(within(parts()[0]).getByRole('button', { name: 'میان‌بر تازه' }));
+    fireEvent.click(within(parts()[0]).getByRole('button', { name: 'بخش ۱، میان‌بر ۲ بالاتر' }));
+    expect((within(within(parts()[0]).getByRole('listitem', { name: 'بخش ۱، میان‌بر ۲' })).getByLabelText('نوشتهٔ میان‌بر') as HTMLInputElement).value).toBe('داستان ما');
+    // a half-made shortcut is kept in a draft (only «انتشار» asks for its words and its link)
+    fireEvent.click(within(parts()[0]).getByRole('button', { name: 'حذف بخش ۱، میان‌بر ۲' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }));
+    await waitFor(() => expect(saved().length).toBe(2));
+    expect(saved()[1].sections[0].shortcuts).toEqual([{ label: '', link: null }]);
+  });
+
   it('chooses the collection of the collection intro from the collections of the site and keeps one that left it', async () => {
     open(detailOf([{ kind: 'collectionIntro', background: 'cream', title: '', collection: 'قدیمی' }]));
     const [part] = await waitFor(parts);
