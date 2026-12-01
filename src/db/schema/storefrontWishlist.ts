@@ -22,5 +22,6 @@ export const storefrontWishlistItems = pgTable('storefront_wishlist_items', {
   version: integer('version').notNull().default(1),
 }, (table) => ({
   uq_storefront_wishlist_items_live: uniqueIndex('uq_storefront_wishlist_items_live').on(table.accountId, table.itemId).where(sql`${table.isDeleted} = 0`),
-  idx_storefront_wishlist_items_item: index('idx_storefront_wishlist_items_item').on(table.itemId).where(sql`${table.isDeleted} = 0`),
+  idx_storefront_wishlist_items_account: index('idx_storefront_wishlist_items_account').on(table.accountId),
+  idx_storefront_wishlist_items_item: index('idx_storefront_wishlist_items_item').on(table.itemId),
 }));

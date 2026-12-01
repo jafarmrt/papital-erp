@@ -26,4 +26,7 @@ CREATE TABLE IF NOT EXISTS storefront_wishlist_items (
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS uq_storefront_wishlist_items_live ON storefront_wishlist_items (account_id, item_id) WHERE is_deleted = 0;
 --> statement-breakpoint
-CREATE INDEX IF NOT EXISTS idx_storefront_wishlist_items_item ON storefront_wishlist_items (item_id) WHERE is_deleted = 0;
+-- each foreign key leads a whole index of its own (TD-614: a parent's lookup and delete check never scan the table)
+CREATE INDEX IF NOT EXISTS idx_storefront_wishlist_items_account ON storefront_wishlist_items (account_id);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS idx_storefront_wishlist_items_item ON storefront_wishlist_items (item_id);
