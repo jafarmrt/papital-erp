@@ -127,6 +127,9 @@ export async function publicSection(section: PageSection, images: Images): Promi
     }
     case 'shippingMethods':
       return { kind: 'shippingMethods', background, title: section.title };
+    case 'faq':
+      // site design piece 11: only a question with its answer (a half one is refused on publish; a copy changed by hand is not trusted)
+      return { kind: 'faq', background, title: section.title, items: section.items.filter(item => item.question && item.answer).map(item => ({ question: item.question, answer: item.answer })) };
     default:
       return null;
   }

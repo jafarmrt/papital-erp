@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { MapPin } from 'lucide-react';
 import type { SectionBackground } from '@erp/storefront/storefrontPageParts';
 import { PAGE_ICON_SHAPES } from './pageIcons';
+import { FaqList } from './FaqList';
 import { collectionPath } from '../lib/brand';
 import { usePageMediaPath } from '../lib/pageMedia';
 import { formatPrice } from '../lib/format';
@@ -230,6 +231,13 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
     case 'form':
       // v12 phase 10f: a form of «فرم‌های سایت»; its own title is the section's heading
       return <SiteFormBlock form={section.form} heading={lead ? 'h1' : 'h2'} />;
+    case 'faq':
+      return (
+        <div className="max-w-3xl space-y-6">
+          <Title lead={lead}>{section.title}</Title>
+          <FaqList items={section.items} deep={deep} />
+        </div>
+      );
     case 'shippingMethods':
       if (!shipping) return null;
       return (

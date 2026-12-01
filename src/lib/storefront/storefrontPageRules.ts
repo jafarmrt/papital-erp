@@ -3,11 +3,12 @@ import {
   BUTTON_LABEL_MAX, CARD_TEXT_MAX, CARD_TITLE_MAX, COLLECTION_NAME_MAX, GALLERY_MAX, GALLERY_MIN, ICON_CARDS_MAX, ICON_CARDS_MIN, IMAGE_ALT_MAX,
   MAP_ADDRESS_MAX, PAGE_ICONS, PAGE_SECTIONS_MAX, PAGE_SEO_DESCRIPTION_MAX, PAGE_SEO_TITLE_MAX, PAGE_SLUG_MAX, PAGE_TITLE_MAX, PEOPLE_MAX, PERSON_CONTACT_MAX,
   PERSON_NAME_MAX, PERSON_ROLE_MAX, PRODUCT_ROW_MAX, Refused, SECTION_BACKGROUNDS, SECTION_KINDS, SECTION_KIND_TITLES, SECTION_TEXT_MAX, SECTION_TITLE_MAX,
-  RESERVED_PAGE_SLUG_MESSAGE, SHIPPING_SECTION_PAGE, assetId, fa, isId, isRecord, isReservedPageSlug, link, list, oneOf, onlyKeys, refuse, text, type BasePageSlug, type GalleryImage, type IconCard,
-  type PageProblem, type PageSection, type PageValues, type Person, FIXED_PAGE_TEXT_MAX,
+  FAQ_MAX, FAQ_MIN, FAQ_QUESTION_MAX, FAQ_ANSWER_MAX, RESERVED_PAGE_SLUG_MESSAGE, SHIPPING_SECTION_PAGE, assetId, fa, isId, isRecord, isReservedPageSlug, link, list, oneOf, onlyKeys, refuse, text, type BasePageSlug, type GalleryImage, type IconCard,
+  type FaqItem, type PageProblem, type PageSection, type PageValues, type Person, FIXED_PAGE_TEXT_MAX,
  type SectionKind,
 } from './storefrontPageParts.js';
 import { docAssetIds, docIsEmpty, richDoc } from './storefrontPageRichText.js';
+import { isWritten } from './storefrontFormRules.js';
 import { HOME_PAGE_SLUG, HOME_PAGE_TITLE, HOME_SECTION_KIND_TITLES, isHomeSectionKind, type HomeSection } from './storefrontHomeParts.js';
 import { homePartsProblem, homeSectionAssetIds, homeSectionOf, homeUnfinished } from './storefrontHomeRules.js';
 
@@ -123,6 +124,16 @@ function shownSectionOf(raw: unknown): PageSection {
     case 'shippingMethods':
       keys('title');
       return { kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش') };
+    case 'faq':
+      keys('title', 'items');
+      return {
+        kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش'),
+        items: list(raw.items ?? [], FAQ_MAX, 'پرسش‌ها').map((item): FaqItem => {
+          if (!isRecord(item)) return refuse('یکی از پرسش‌ها خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
+          onlyKeys(item, ['question', 'answer'], 'پرسش');
+          return { question: text(item.question ?? '', FAQ_QUESTION_MAX, 'متن پرسش'), answer: text(item.answer ?? '', FAQ_ANSWER_MAX, 'پاسخ') };
+        }),
+      };
     default:
       return isHomeSectionKind(kind) ? homeSectionOf(raw, kind, background, keys) : refuse('نوع بخش شناخته نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
   }
@@ -161,6 +172,9 @@ function unfinished(section: PageSection): string | null {
       return !section.label || !section.href ? 'دکمه هم نوشته می‌خواهد و هم پیوند.' : null;
     case 'form':
       return section.formId === null ? 'بخش فرم هنوز فرمی ندارد.' : null;
+    case 'faq':
+      if (section.items.length < FAQ_MIN) return `بخش «پرسش‌های پرتکرار» دست‌کم ${fa(FAQ_MIN)} پرسش می‌خواهد.`;
+      return section.items.some(item => !isWritten(item.question) || !isWritten(item.answer)) ? 'هر پرسش هم متن پرسش می‌خواهد و هم پاسخ.' : null;
     default:
       return isHomeSection(section) ? homeUnfinished(section) : null;
   }

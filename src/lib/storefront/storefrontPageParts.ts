@@ -100,7 +100,7 @@ export const sectionBackgroundChoice = (background: SectionBackground, kind: str
 };
 
 /** the parts every page takes; the parts of the home page alone are `HOME_SECTION_KINDS` (v12 phase 10e) */
-export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'form', 'shippingMethods'] as const;
+export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'form', 'shippingMethods', 'faq'] as const;
 export const SECTION_KINDS = [...PAGE_SECTION_KINDS, ...HOME_SECTION_KINDS] as const;
 export type SectionKind = typeof SECTION_KINDS[number];
 export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
@@ -116,6 +116,7 @@ export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
   button: 'دکمه',
   form: 'فرم',
   shippingMethods: 'روش‌ها و هزینهٔ ارسال',
+  faq: 'پرسش‌های پرتکرار',
 };
 /** the kind that reads the live shipping settings belongs to the «ارسال و پرداخت» page alone */
 export const SHIPPING_SECTION_PAGE: BasePageSlug = 'shipping';
@@ -158,6 +159,11 @@ export const PERSON_CONTACT_MAX = 120;
 export const MAP_ADDRESS_MAX = 300;
 export const PRODUCT_ROW_MAX = 8;
 export const COLLECTION_NAME_MAX = 120;
+/** site design piece 11 (V12_SITE_DESIGN_START_PLAN.md §10.7): «پرسش‌های پرتکرار», plain text, one line each */
+export const FAQ_MIN = 1;
+export const FAQ_MAX = 12;
+export const FAQ_QUESTION_MAX = 160;
+export const FAQ_ANSWER_MAX = 600;
 
 /** A text of the editor: at most this many characters and nodes, nested this deep */
 export const RICH_TEXT_CHARS_MAX = 20_000;
@@ -206,9 +212,12 @@ export interface ButtonSection extends SectionBase { kind: 'button'; label: stri
 /** v12 phase 10f: one of «فرم‌های سایت», drawn with its own title and words (null = not picked yet); it shows only while that form is on the site */
 export interface FormSection extends SectionBase { kind: 'form'; formId: number | null }
 export interface ShippingMethodsSection extends SectionBase { kind: 'shippingMethods'; title: string }
+export interface FaqItem { question: string; answer: string }
+/** site design piece 11: questions and their answers, each opened on its own on the site */
+export interface FaqSection extends SectionBase { kind: 'faq'; title: string; items: FaqItem[] }
 export type PageSection =
   | HeroSection | TextSection | TextImageSection | IconCardsSection | GallerySection | PeopleSection | MapSection | ProductsSection | ButtonSection
-  | FormSection | ShippingMethodsSection | HomeSection;
+  | FormSection | ShippingMethodsSection | FaqSection | HomeSection;
 
 export interface PageValues {
   title: string;

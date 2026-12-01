@@ -107,6 +107,7 @@ function auditSection(section: PageSection): Record<string, unknown> {
     case 'button': return { ...base, label: section.label, links: [section.href].filter(Boolean) };
     case 'form': return { ...base, formId: section.formId };
     case 'shippingMethods': return { ...base, title: section.title };
+    case 'faq': return { ...base, title: section.title, items: section.items.map(item => `${item.question}: ${item.answer}`.slice(0, AUDIT_TEXT_MAX)) };
     // v12 phase 10e: a part of the home page
     default: return { ...base, ...auditHomeSection(section) };
   }

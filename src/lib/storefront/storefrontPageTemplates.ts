@@ -16,6 +16,7 @@ export function emptySection(kind: SectionKind): PageSection {
     case 'button': return { kind, background, label: '', href: '' };
     case 'form': return { kind, background, formId: null };
     case 'shippingMethods': return { kind, background, title: 'روش‌های ارسال' };
+    case 'faq': return { kind, background, title: 'پرسش‌های پرتکرار', items: [{ question: '', answer: '' }] };
     default: return isHomeSectionKind(kind) ? emptyHomeSection(kind) : { kind: 'text', background, doc: emptyDoc() };
   }
 }

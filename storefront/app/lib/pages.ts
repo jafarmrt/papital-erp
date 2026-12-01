@@ -3,7 +3,7 @@ import type {
   StorefrontPageImage, StorefrontPageSection, StorefrontPageSummary, StorefrontPublicPage,
 } from '@erp/storefront/storefrontPagePublicContracts';
 import {
-  BASE_PAGES, FIXED_PAGES, FIXED_PAGE_PREFIX, PAGE_ICONS, PAGE_SLUG_MAX, RICH_TEXT_CHARS_MAX, RICH_TEXT_DEPTH_MAX, RICH_TEXT_NODES_MAX, SECTION_BACKGROUNDS, TEXT_ALIGNS, TEXT_COLORS, pageLink,
+  BASE_PAGES, FAQ_ANSWER_MAX, FAQ_MAX, FAQ_QUESTION_MAX, FIXED_PAGES, FIXED_PAGE_PREFIX, PAGE_ICONS, PAGE_SLUG_MAX, RICH_TEXT_CHARS_MAX, RICH_TEXT_DEPTH_MAX, RICH_TEXT_NODES_MAX, SECTION_BACKGROUNDS, TEXT_ALIGNS, TEXT_COLORS, pageLink,
   type PageIcon, type RichDoc, type RichMark, type RichNode, type SectionBackground, type TextAlign, type TextColor,
 } from '@erp/storefront/storefrontPageParts';
 import { siteForm } from './forms';
@@ -34,6 +34,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 // half of a pair (an emoji cut in two, by the ERP or by the cut below): no address can be written from it
 const LONE_HALF = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 const str = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(UNSEEN, '').slice(0, max).replace(LONE_HALF, '') : '');
+/** one line of text: no line break, its spaces single */
+const oneLine = (value: unknown, max: number) => str(value, max).replace(/\s+/g, ' ').trim();
 /** A text of an answer as the site keeps it: no unseen or line-turning character, cut to `max` */
 export const cleanText = str;
 const side = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 20_000 ? value : null);
@@ -182,6 +184,15 @@ export function sitePageSection(value: unknown): SitePageSection | null {
     }
     case 'shippingMethods':
       return { kind: 'shippingMethods', background, title };
+    case 'faq': {
+      // site design piece 11: a question is one line of text, and goes with its answer or not at all
+      const items = list(value.items, FAQ_MAX).flatMap(raw => {
+        if (!isRecord(raw)) return [];
+        const [question, answer] = [oneLine(raw.question, FAQ_QUESTION_MAX), oneLine(raw.answer, FAQ_ANSWER_MAX)];
+        return isBlank(question) || isBlank(answer) ? [] : [{ question, answer }];
+      });
+      return items.length ? { kind: 'faq', background, title, items } : null;
+    }
     default:
       return null;
   }
