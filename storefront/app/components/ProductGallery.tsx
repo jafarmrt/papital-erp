@@ -30,15 +30,19 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
   const strip = useRef<HTMLUListElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const ahead = useRef<HTMLButtonElement>(null);
-  const [current, setCurrent] = useState(0);
+  const [shown, setCurrent] = useState(0);
+  // a refreshed page may bring fewer photos than were there: never a photo past the last
+  const current = Math.min(shown, Math.max(images.length - 1, 0));
   // where the row is, or is on its way to: two quick presses of «بعدی» move two photos
   const aim = useRef(0);
   // the photo an arrow or a small photo asked for, until the row has come to rest on it
   const pending = useRef<number | null>(null);
-  // the arrow that had the focus is no longer drawn (the first or the last photo): the other one takes it
-  const refocus = useRef<'back' | 'ahead' | null>(null);
+  // the arrow a keyboard is on: when it is no longer drawn (the first or the last photo), the other one takes the focus
+  const onArrow = useRef<'back' | 'ahead' | null>(null);
   const [ready, setReady] = useState(false);
   const many = images.length > 1;
+  // the photos themselves, not only their number: a refreshed page with other photos is watched afresh
+  const photos = images.map(image => image.sha256).join(' ');
   useEffect(() => { if (many) setReady(true); }, [many]);
   // the photo most in view is the current one, however the visitor got there (a swipe, an arrow, a small photo)
   useEffect(() => {
@@ -46,7 +50,8 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
     if (!list || !many || typeof IntersectionObserver === 'undefined') return undefined;
     const seen = new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
+        // a photo crosses 60% on its way out too, while still partly in view: only one coming in is the current one
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.6) continue;
         const index = Number((entry.target as HTMLElement).dataset.photo);
         aim.current = index;
         setCurrent(index);
@@ -54,7 +59,7 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
     }, { root: list, threshold: 0.6 });
     for (const item of Array.from(list.children)) seen.observe(item);
     return () => seen.disconnect();
-  }, [many, images.length]);
+  }, [many, photos]);
   // once the row has stopped, it rests exactly on the photo that was asked for: a jump made while an earlier glide was
   // still on its way could otherwise leave it a few pixels short (the draft's 7px finding, design plan §4.1)
   useEffect(() => {
@@ -70,16 +75,19 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
       aim.current = index;
       setCurrent(index);
     };
-    // a finger or a wheel on the row: from here on it goes where the visitor takes it
+    // a finger, or a wheel moving along the row: from here on it goes where the visitor takes it (a mouse click on a
+    // photo or a wheel scrolling the page past the row moves nothing, so the request stands)
     const byHand = () => { pending.current = null; };
-    list.addEventListener('pointerdown', byHand);
-    list.addEventListener('wheel', byHand, { passive: true });
+    const touched = (event: PointerEvent) => { if (event.pointerType !== 'mouse') byHand(); };
+    const wheeled = (event: WheelEvent) => { if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) byHand(); };
+    list.addEventListener('pointerdown', touched);
+    list.addEventListener('wheel', wheeled, { passive: true });
     if ('onscrollend' in window) {
       list.addEventListener('scrollend', settle);
       return () => {
         list.removeEventListener('scrollend', settle);
-        list.removeEventListener('pointerdown', byHand);
-        list.removeEventListener('wheel', byHand);
+        list.removeEventListener('pointerdown', touched);
+        list.removeEventListener('wheel', wheeled);
       };
     }
     // a browser without «scrollend»: the row has stopped when no scroll has come for a moment
@@ -89,8 +97,8 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
     return () => {
       window.clearTimeout(timer);
       list.removeEventListener('scroll', scrolled);
-      list.removeEventListener('pointerdown', byHand);
-      list.removeEventListener('wheel', byHand);
+      list.removeEventListener('pointerdown', touched);
+      list.removeEventListener('wheel', wheeled);
     };
   }, [many]);
   const go = useCallback((index: number) => {
@@ -99,26 +107,29 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
     const next = Math.min(Math.max(index, 0), images.length - 1);
     const item = list?.children[next] as HTMLElement | undefined;
     if (!list || !item) return;
-    const active = document.activeElement;
-    if (next === 0 && active === back.current) refocus.current = 'ahead';
-    if (next === images.length - 1 && active === ahead.current) refocus.current = 'back';
     // the next photo glides in; a photo further away is shown at once, so the ones between do not flash past
     const glide = Math.abs(next - aim.current) === 1 && !lessMotion();
     aim.current = next;
     pending.current = next;
     setCurrent(next);
     const off = photoOffset(list, item);
-    // already there: no scroll, so no «scrollend» will come to clear the request
-    if (Math.abs(off) < 1) { pending.current = null; return; }
+    if (Math.abs(off) < 1) {
+      // already there: a glide still on its way elsewhere is stopped here, and no «scrollend» may come to clear the request
+      pending.current = null;
+      list.scrollTo({ left: list.scrollLeft + off, behavior: 'auto' });
+      return;
+    }
     // the row alone is scrolled, never the page
     list.scrollTo({ left: list.scrollLeft + off, behavior: glide ? 'smooth' : 'auto' });
   }, [images.length]);
+  // however the photo changed (an arrow, a swipe, a small photo), an arrow the focus was on and that is no longer drawn
+  // hands the focus to the other one, rather than dropping it to the page
   useEffect(() => {
-    const to = refocus.current;
-    refocus.current = null;
-    if (to === 'back') back.current?.focus();
-    if (to === 'ahead') ahead.current?.focus();
-  }, [current]);
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (!lost) return;
+    if (onArrow.current === 'ahead' && current === images.length - 1) back.current?.focus();
+    if (onArrow.current === 'back' && current === 0) ahead.current?.focus();
+  }, [current, images.length]);
   // on a phone the small photos are one row that scrolls: the current one is kept in view
   useEffect(() => {
     const row = strip.current;
@@ -127,6 +138,11 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
     const offset = item.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - item.clientWidth) / 2;
     row.scrollTo({ left: row.scrollLeft + offset, behavior: lessMotion() ? 'auto' : 'smooth' });
   }, [current]);
+  // the focus left an arrow that is still drawn: it went elsewhere on purpose (an arrow taken off the page keeps its mark)
+  const left = (event: React.FocusEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    window.setTimeout(() => { if (button.isConnected) onArrow.current = null; });
+  };
   // a phone has the swipe and the small photos; the arrows come from 640 px
   const arrow = 'absolute top-1/2 z-10 hidden size-11 -translate-y-1/2 items-center justify-center rounded-control bg-card/90 text-foreground shadow hover:bg-card sm:inline-flex';
   return (
@@ -149,8 +165,8 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
         </ul>
         {many && ready ? (
           <>
-            {current > 0 ? <button ref={back} type="button" className={`${arrow} right-3`} aria-label="تصویر قبلی" onClick={() => go(aim.current - 1)}><ChevronRight className="size-6" aria-hidden /></button> : null}
-            {current < images.length - 1 ? <button ref={ahead} type="button" className={`${arrow} left-3`} aria-label="تصویر بعدی" onClick={() => go(aim.current + 1)}><ChevronLeft className="size-6" aria-hidden /></button> : null}
+            {current > 0 ? <button ref={back} type="button" onFocus={() => { onArrow.current = 'back'; }} onBlur={left} className={`${arrow} right-3`} aria-label="تصویر قبلی" onClick={() => go(aim.current - 1)}><ChevronRight className="size-6" aria-hidden /></button> : null}
+            {current < images.length - 1 ? <button ref={ahead} type="button" onFocus={() => { onArrow.current = 'ahead'; }} onBlur={left} className={`${arrow} left-3`} aria-label="تصویر بعدی" onClick={() => go(aim.current + 1)}><ChevronLeft className="size-6" aria-hidden /></button> : null}
             {/* which photo this is, for a phone: there the small photos may run past the screen's edge */}
             <p aria-hidden data-photo-count className="pointer-events-none absolute bottom-3 start-3 rounded-control bg-primary/80 px-2.5 py-1 text-sm font-medium text-primary-foreground lg:hidden">
               {`${faNumber(current + 1)} از ${faNumber(images.length)}`}
