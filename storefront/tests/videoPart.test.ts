@@ -144,13 +144,17 @@ describe('a silent looping video playing by itself', () => {
     let seen: (inView: boolean) => void = () => undefined;
     let watching = false;
     const watch = (callback: (inView: boolean) => void) => { seen = callback; watching = true; return () => { watching = false; }; };
-    return { video, watch, view: (inView: boolean) => seen(inView), watching: () => watching };
+    let hidden = false;
+    let shown: () => void = () => undefined;
+    const page = { hidden: () => hidden, onShow: (listener: () => void) => { shown = listener; return () => { shown = () => undefined; }; } };
+    const setHidden = (value: boolean) => { hidden = value; if (!value) shown(); };
+    return { video, watch, page, setHidden, view: (inView: boolean) => seen(inView), watching: () => watching };
   };
   const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
   it('plays silently in view and pauses out of it, and lets go when it is no longer drawn', async () => {
-    const { video, watch, view, watching } = fake();
-    const stop = playSilentLoop(video, watch, false);
+    const { video, watch, page, view, watching } = fake();
+    const stop = playSilentLoop(video, watch, false, page);
     expect(video.muted).toBe(true);
     view(false);
     expect(video.plays).toBe(0);
@@ -168,7 +172,7 @@ describe('a silent looping video playing by itself', () => {
 
   it('never starts again by itself once the visitor paused it or turned its sound on', async () => {
     const paused = fake();
-    playSilentLoop(paused.video, paused.watch, false);
+    playSilentLoop(paused.video, paused.watch, false, paused.page);
     paused.view(true);
     paused.video.paused = true;
     paused.video.fire('pause');
@@ -176,7 +180,7 @@ describe('a silent looping video playing by itself', () => {
     paused.view(true);
     expect(paused.video.plays).toBe(1);
     const loud = fake();
-    playSilentLoop(loud.video, loud.watch, false);
+    playSilentLoop(loud.video, loud.watch, false, loud.page);
     loud.view(true);
     loud.video.muted = false;
     loud.video.fire('volumechange');
@@ -186,11 +190,29 @@ describe('a silent looping video playing by itself', () => {
   });
 
   it('does nothing by itself for a visitor who asked for less motion', () => {
-    const { video, watch, view, watching } = fake();
-    playSilentLoop(video, watch, true);
+    const { video, watch, page, view, watching } = fake();
+    playSilentLoop(video, watch, true, page);
     view(true);
     expect(video.plays).toBe(0);
     expect(watching()).toBe(false);
     expect(video.muted).toBe(false);
+  });
+
+  it('takes a pause the browser made on a hidden page for no one\'s, and plays again when the page shows', async () => {
+    const { video, watch, page, view, setHidden } = fake();
+    playSilentLoop(video, watch, false, page);
+    view(true);
+    setHidden(true);
+    video.paused = true;
+    video.fire('pause');
+    setHidden(false);
+    expect(video.paused).toBe(false);
+    expect(video.plays).toBe(2);
+    // out of view meanwhile: it waits until it is seen
+    view(false);
+    await tick();
+    setHidden(true);
+    setHidden(false);
+    expect(video.plays).toBe(2);
   });
 });

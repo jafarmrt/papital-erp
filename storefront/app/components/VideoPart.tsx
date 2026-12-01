@@ -28,11 +28,19 @@ export function VideoPart({ section, lead }: { section: Part; lead: boolean }) {
     const video = ref.current;
     if (!section.silentLoop || !video || typeof IntersectionObserver === 'undefined') return;
     return playSilentLoop(video, (seen) => {
-      const watcher = new IntersectionObserver(([entry]) => seen(Boolean(entry?.isIntersecting)), { threshold: 0.5 });
+      // the callback comes at half in view either way; whether it is half in view is the ratio, not «intersecting»
+      const watcher = new IntersectionObserver(([entry]) => seen(Boolean(entry?.isIntersecting && entry.intersectionRatio >= 0.5)), { threshold: 0.5 });
       watcher.observe(video);
       return () => watcher.disconnect();
-    }, Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
-  }, [section.silentLoop]);
+    }, Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches), {
+      hidden: () => document.hidden,
+      onShow: (listener) => {
+        const shown = () => { if (!document.hidden) listener(); };
+        document.addEventListener('visibilitychange', shown);
+        return () => document.removeEventListener('visibilitychange', shown);
+      },
+    });
+  }, [section.silentLoop, section.video.sha256]);
 
   return (
     <figure className={tall ? 'mx-auto max-w-sm space-y-4' : 'mx-auto max-w-4xl space-y-4'}>

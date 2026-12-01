@@ -29,6 +29,8 @@ async function refusedRange(res: Response, filePath: string, status: number): Pr
 
 const sendVideo = (res: Response, filePath: string, cacheControl: string) => new Promise<void>((resolve, reject) => {
   res.sendFile(filePath, { headers: { 'Content-Type': 'video/mp4', 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' }, dotfiles: 'deny' }, (err) => {
+    // a read that fails partway (headers gone, the length promised) ends the connection, so nothing waits on the rest
+    if (err && res.headersSent && !res.writableEnded) res.destroy(err as Error);
     if (!err || res.headersSent) return resolve();
     const status = (err as { status?: unknown }).status;
     if (status === 416 || status === 412) refusedRange(res, filePath, status).then(resolve, () => reject(new NotFoundError('پیدا نشد')));

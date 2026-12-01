@@ -237,7 +237,8 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
       return section.spots.length ? <ShopPhotoPart section={section} lead={lead} deep={deep} /> : null;
     // site design piece 17
     case 'video':
-      return <VideoPart section={section} lead={lead} />;
+      // a new video is a new player: a browser does not read a changed <source> of a player it already has (one page to another)
+      return <VideoPart key={section.video.sha256} section={section} lead={lead} />;
     case 'shippingMethods':
       if (!shipping) return null;
       return (
