@@ -12,6 +12,7 @@ import { isWritten } from './storefrontFormRules.js';
 import { HOME_PAGE_SLUG, HOME_PAGE_TITLE, HOME_SECTION_KIND_TITLES, isHomeSectionKind, type HomeSection } from './storefrontHomeParts.js';
 import { homePartsProblem, homeSectionAssetIds, homeSectionLinks, homeSectionOf, homeUnfinished } from './storefrontHomeRules.js';
 import { tileSectionAssetIds, tileSectionLinks, tileSectionOf, tileUnfinished } from './storefrontPageCardRules.js';
+import { shopPhotoOf, shopPhotoUnfinished } from './storefrontPageShopPhoto.js';
 import type { SiteLink } from './storefrontSiteLinks.js';
 
 /**
@@ -25,6 +26,7 @@ export * from './storefrontPageTemplates.js';
 export * from './storefrontHomeParts.js';
 export * from './storefrontPageCardParts.js';
 export { auditTileSection } from './storefrontPageCardRules.js';
+export * from './storefrontPageShopPhoto.js';
 export { auditHomeSection, homeSectionLinks } from './storefrontHomeRules.js';
 export type { SiteLink } from './storefrontSiteLinks.js';
 
@@ -140,6 +142,8 @@ function shownSectionOf(raw: unknown): PageSection {
       };
     case 'tiles': case 'steps':
       return tileSectionOf(raw, kind, background, keys);
+    case 'shopPhoto':
+      return shopPhotoOf(raw, background, keys);
     default:
       return isHomeSectionKind(kind) ? homeSectionOf(raw, kind, background, keys) : refuse('نوع بخش شناخته نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
   }
@@ -183,6 +187,8 @@ function unfinished(section: PageSection): string | null {
       return section.items.some(item => !isWritten(item.question) || !isWritten(item.answer)) ? 'هر پرسش هم متن پرسش می‌خواهد و هم پاسخ.' : null;
     case 'tiles': case 'steps':
       return tileUnfinished(section);
+    case 'shopPhoto':
+      return shopPhotoUnfinished(section);
     default:
       return isHomeSection(section) ? homeUnfinished(section) : null;
   }
@@ -190,7 +196,7 @@ function unfinished(section: PageSection): string | null {
 
 export function sectionAssetIds(section: PageSection): number[] {
   switch (section.kind) {
-    case 'hero': case 'map': return section.imageAssetId === null ? [] : [section.imageAssetId];
+    case 'hero': case 'map': case 'shopPhoto': return section.imageAssetId === null ? [] : [section.imageAssetId];
     case 'text': return docAssetIds(section.doc);
     case 'textImage': return [...(section.imageAssetId === null ? [] : [section.imageAssetId]), ...docAssetIds(section.doc)];
     case 'gallery': return section.images.map(image => image.assetId);
@@ -220,9 +226,12 @@ export const pageSectionLinks = (sections: readonly PageSection[]): Array<{ link
   ...sections.flatMap((section, index) => (section.kind === 'tiles' ? tileSectionLinks(section).map(entry => ({ ...entry, label: `بخش ${fa(index + 1)}، ${entry.label}` })) : [])),
 ];
 
-/** Every item a page's product rows name, each once */
+/** Every item a page's product rows (and, site design piece 13, the spots of its «خرید از روی عکس») name, each once */
 export const pageItemIds = (page: Pick<PageValues, 'sections'>): number[] => [
-  ...new Set(page.sections.flatMap(section => (section.kind === 'products' && section.source === 'items' ? section.itemIds : []))),
+  ...new Set(page.sections.flatMap((section) => {
+    if (section.kind === 'shopPhoto') return section.spots.map(spot => spot.itemId);
+    return section.kind === 'products' && section.source === 'items' ? section.itemIds : [];
+  })),
 ];
 
 const FIXED_PAGE_TEXT_ONLY = 'صفحهٔ ثابت فقط یک «متن» بالای صفحه می‌گیرد.';

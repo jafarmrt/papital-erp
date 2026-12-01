@@ -5,7 +5,7 @@ import { items, mediaAssets, storefrontContentAssets } from '../../db/schema.js'
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { can } from '../../middleware/authorize.js';
-import { SECTION_KIND_TITLES, auditHomeSection, auditTileSection, sectionAssetIds, type PageSection, type RichDoc, type RichNode } from '../../lib/storefront/storefrontPageRules.js';
+import { SECTION_KIND_TITLES, auditHomeSection, auditShopPhoto, auditTileSection, sectionAssetIds, type PageSection, type RichDoc, type RichNode } from '../../lib/storefront/storefrontPageRules.js';
 import type { PageAssetInfo } from '../../lib/storefront/storefrontPageContracts.js';
 
 /**
@@ -51,7 +51,7 @@ export async function checkContentReferences(tx: DbExecutor, names: { assetIds: 
   if (itemIds.length) {
     const found = new Set((await tx.select({ id: items.id }).from(items)
       .where(and(inArray(items.id, itemIds), eq(items.isDeleted, 0), eq(items.type, 'product')))).map(r => r.id));
-    if (itemIds.some(id => !found.has(id))) throw invalid('یکی از محصولات «ردیف محصولات» در ERP نیست.', 'sections', 'STOREFRONT_PAGE_PRODUCT_UNKNOWN');
+    if (itemIds.some(id => !found.has(id))) throw invalid('یکی از محصولات «ردیف محصولات» یا «خرید از روی عکس» در ERP نیست.', 'sections', 'STOREFRONT_PAGE_PRODUCT_UNKNOWN');
   }
 }
 
@@ -110,6 +110,7 @@ function auditSection(section: PageSection): Record<string, unknown> {
     case 'faq': return { ...base, title: section.title, items: section.items.map(item => `${item.question}: ${item.answer}`.slice(0, AUDIT_TEXT_MAX)) };
     // site design piece 12
     case 'tiles': case 'steps': return { ...base, ...auditTileSection(section, AUDIT_TEXT_MAX) };
+    case 'shopPhoto': return { ...base, ...auditShopPhoto(section, AUDIT_TEXT_MAX) };
     // v12 phase 10e: a part of the home page
     default: return { ...base, ...auditHomeSection(section) };
   }

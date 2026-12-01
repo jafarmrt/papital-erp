@@ -113,13 +113,19 @@ const previews = process.env.MOCK_PREVIEWS ? JSON.parse(process.env.MOCK_PREVIEW
 const previewMedia = (process.env.MOCK_PREVIEW_MEDIA ?? '').split(',').filter(Boolean);
 let previewReads = 0;
 let previewKeysInAddress = 0;
-/** A page of MOCK_PAGES or MOCK_PREVIEWS as the ERP answers it: a «ردیف محصولات» names catalog slugs, sent as their cards */
+/**
+ * A page of MOCK_PAGES or MOCK_PREVIEWS as the ERP answers it: a «ردیف محصولات» names catalog slugs, sent as their cards;
+ * so does each spot of a «خرید از روی عکس» (site design piece 13), whose `product` may be a slug
+ */
+const cardOfSlug = entry => (typeof entry === 'string' ? products.find(p => p.slug === entry) && card(products.find(p => p.slug === entry)) : entry);
 const withCards = page => ({
   ...page,
-  sections: (page.sections ?? []).map(section => (section.kind === 'products'
+  sections: (page.sections ?? []).map((section) => {
     // a slug is a product of the catalog; an object is sent as it is (a test's own card, in whatever shape)
-    ? { ...section, products: (section.products ?? []).map(entry => (typeof entry === 'string' ? products.find(p => p.slug === entry) && card(products.find(p => p.slug === entry)) : entry)).filter(Boolean) }
-    : section)),
+    if (section.kind === 'products') return { ...section, products: (section.products ?? []).map(cardOfSlug).filter(Boolean) };
+    if (section.kind === 'shopPhoto') return { ...section, spots: (section.spots ?? []).map(spot => ({ ...spot, product: cardOfSlug(spot.product) })).filter(spot => spot.product) };
+    return section;
+  }),
 });
 /** A home page as the ERP answers it: the products of a «معرفی کالکشن» and of a «ردیف محصولات» named by slug are sent as their cards */
 const homeWithCards = home => ({

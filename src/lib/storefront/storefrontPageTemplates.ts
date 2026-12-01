@@ -25,6 +25,8 @@ export function emptySection(kind: SectionKind): PageSection {
     // site design piece 12: as many empty cards as the part needs at least, each to be filled in
     case 'tiles': return { kind, background, title: '', buttonLabel: '', buttonHref: '', tiles: [emptyTile(), emptyTile()] };
     case 'steps': return { kind, background, title: '', buttonLabel: '', buttonHref: '', steps: [emptyStep(), emptyStep(), emptyStep()] };
+    // site design piece 13: the photo and its spots are chosen in the editor
+    case 'shopPhoto': return { kind, background, title: '', text: '', imageAssetId: null, imageAlt: '', imageSide: 'right', spots: [], buttonLabel: '', buttonHref: '' };
     default: return isHomeSectionKind(kind) ? emptyHomeSection(kind) : { kind: 'text', background, doc: emptyDoc() };
   }
 }

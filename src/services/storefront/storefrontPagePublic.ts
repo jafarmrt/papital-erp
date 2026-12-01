@@ -10,7 +10,7 @@ import {
 import type {
   StorefrontPageImage, StorefrontPageSection, StorefrontPageSummary, StorefrontPublicPage,
 } from '../../lib/storefront/storefrontPagePublicContracts.js';
-import { campaignCards } from './storefrontCatalog.service.js';
+import { campaignCards, cardsOfItems } from './storefrontCatalog.service.js';
 import { formOnSite } from './storefrontFormPublic.js';
 import { siteLinkResolver } from './storefrontSiteLinkTargets.js';
 
@@ -160,6 +160,19 @@ export async function publicSection(section: PageSection, images: Images, hrefOf
         kind: 'steps', background, title: section.title, buttonLabel: section.buttonLabel, buttonHref: linkOf(section.buttonHref),
         steps: section.steps.map(step => ({ image: imageOf(images, step.imageAssetId, step.imageAlt), title: step.title, text: step.text })),
       };
+    case 'shopPhoto': {
+      // site design piece 13: a spot whose product is off the site is left out, and the part goes with its photo and a spot or not at all
+      const image = imageOf(images, section.imageAssetId, section.imageAlt);
+      const cards = image ? await cardsOfItems(section.spots.map(spot => spot.itemId)) : new Map();
+      const spots = section.spots.flatMap((spot) => {
+        const product = cards.get(spot.itemId);
+        return product ? [{ x: spot.x, y: spot.y, product }] : [];
+      });
+      return image && spots.length ? {
+        kind: 'shopPhoto', background, title: section.title, text: section.text, image, imageSide: section.imageSide,
+        buttonLabel: section.buttonLabel, buttonHref: linkOf(section.buttonHref), spots,
+      } : null;
+    }
     default:
       return null;
   }
