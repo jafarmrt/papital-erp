@@ -108,6 +108,6 @@ describe('the product list, the cards and the product page in the brand book', (
     expect(page).toMatch(/<span data-discount="true" class="[^"]*\btext-sm\b/);
     expect(page).toMatch(/<span class="inline-flex items-center rounded-control border [^"]*\btext-sm\b[^"]*">تعداد کم/);
     // a product with no photo yet: one empty white frame, as its card shows
-    expect(page).toMatch(/<section aria-label="تصویرهای محصول"[^>]*><ul [^>]*><li aria-hidden="true" [^>]*><div class="overflow-hidden rounded-surface border border-border bg-card"><div class="aspect-\[4\/5\] bg-card ?" aria-hidden="true"><\/div><\/div><\/li><\/ul>/);
+    expect(page).toMatch(/<section aria-label="تصویرهای محصول"[^>]*><div class="relative"><ul [^>]*><li aria-hidden="true" [^>]*><div class="overflow-hidden rounded-surface border border-border bg-card"><div class="aspect-\[4\/5\] bg-card ?" aria-hidden="true"><\/div><\/div><\/li><\/ul>/);
   });
 });

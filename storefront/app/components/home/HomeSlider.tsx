@@ -5,6 +5,7 @@ import { isRowSwipe, type SiteSlide } from '../../lib/home';
 import type { SitePageImage } from '../../lib/pages';
 import { usePageMediaPath } from '../../lib/pageMedia';
 import { faNumber } from '../../lib/format';
+import { lessMotion } from '../../lib/motion';
 
 /** how long a slide stays before the slider moves on by itself (start plan §7.2) */
 export const SLIDE_SECONDS = 6;
@@ -44,8 +45,6 @@ function SlideLink({ slide, className, children }: { slide: Pick<SiteSlide, 'hre
     ? <a href={slide.href} rel="noopener noreferrer" className={className}>{children}</a>
     : <Link to={slide.href} className={className}>{children}</Link>;
 }
-
-const lessMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function HomeSlider({ slides, heading }: { slides: readonly SiteSlide[]; /** the first slide's title is the page's `<h1>` */ heading: boolean }) {
   const track = useRef<HTMLDivElement>(null);
