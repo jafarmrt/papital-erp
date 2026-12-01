@@ -10,6 +10,7 @@ import { docIsBlank, isBlank, type SitePageSection } from '../lib/pages';
 import { ProductGrid } from './ProductCard';
 import { PageButton, PageImg, Title } from './PagePieces';
 import { StepsPart, TilesPart } from './PageCards';
+import { ShopPhotoPart } from './ShopPhotoPart';
 import { RichText } from './RichText';
 import { SiteFormBlock } from './SiteFormBlock';
 
@@ -118,16 +119,38 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
     }
     case 'gallery': {
       if (section.images.length === 0) return null;
+      // site design piece 14: «یک ردیف», six square photos in a row on a computer and a row to slide on a phone, and a
+      // button beside the title (an Instagram page, say)
+      const strip = section.layout === 'strip';
+      const button = !isBlank(section.buttonLabel) && section.buttonHref !== '';
       return (
         <div className="space-y-6">
-          <Title lead={lead}>{section.title}</Title>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4">
-            {section.images.map((image, i) => (
-              <li key={i} className="min-w-0">
-                <PageImg image={image} sizes="(min-width: 1024px) 320px, (min-width: 640px) 32vw, 48vw" className="aspect-square w-full rounded-surface bg-card object-cover" />
-              </li>
-            ))}
-          </ul>
+          {button ? (
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+              {/* a title of one long word breaks rather than pushing the page wider on a phone */}
+              <div className="min-w-0 max-w-full"><Title lead={lead}>{section.title}</Title></div>
+              <PageButton label={section.buttonLabel} href={section.buttonHref} deep={deep} />
+            </div>
+          ) : <Title lead={lead}>{section.title}</Title>}
+          {strip ? (
+            // a row that slides is reached by the keyboard too (it holds nothing else that takes the focus)
+            <ul tabIndex={0} aria-label={isBlank(section.title) ? 'گالری عکس' : section.title}
+              className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 focus-visible:outline-2 focus-visible:outline-offset-4 lg:grid lg:grid-cols-6 lg:gap-4 lg:overflow-visible lg:pb-0">
+              {section.images.map((image, i) => (
+                <li key={i} className="w-[42%] shrink-0 snap-start sm:w-[30%] lg:w-auto">
+                  <PageImg image={image} sizes="(min-width: 1024px) 200px, (min-width: 640px) 30vw, 42vw" className="aspect-square w-full rounded-surface bg-card object-cover" />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:gap-4">
+              {section.images.map((image, i) => (
+                <li key={i} className="min-w-0">
+                  <PageImg image={image} sizes="(min-width: 1024px) 320px, (min-width: 640px) 32vw, 48vw" className="aspect-square w-full rounded-surface bg-card object-cover" />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       );
     }
@@ -195,7 +218,7 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
       return !isBlank(section.label) && section.href ? <div className="text-center"><PageButton label={section.label} href={section.href} deep={deep} /></div> : null;
     case 'form':
       // v12 phase 10f: a form of «فرم‌های سایت»; its own title is the section's heading
-      return <SiteFormBlock form={section.form} heading={lead ? 'h1' : 'h2'} />;
+      return <SiteFormBlock form={section.form} heading={lead ? 'h1' : 'h2'} compact={section.layout === 'compact'} deep={deep} />;
     case 'faq':
       return (
         <div className="max-w-3xl space-y-6">
@@ -208,6 +231,9 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
       return section.tiles.length ? <TilesPart section={section} lead={lead} deep={deep} /> : null;
     case 'steps':
       return section.steps.length ? <StepsPart section={section} lead={lead} deep={deep} /> : null;
+    // site design piece 13
+    case 'shopPhoto':
+      return section.spots.length ? <ShopPhotoPart section={section} lead={lead} deep={deep} /> : null;
     case 'shippingMethods':
       if (!shipping) return null;
       return (

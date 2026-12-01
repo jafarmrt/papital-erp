@@ -369,8 +369,15 @@
     {
       "idx": 52,
       "version": "7",
-      "when": 1800096400000,
-      "tag": "0052_storefront_stock_alerts",
+      "when": 1800172800000,
+      "tag": "0052_storefront_collection_page",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1800182800000,
+      "tag": "0053_storefront_stock_alerts",
       "breakpoints": true
     }
   ]

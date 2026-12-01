@@ -43,7 +43,7 @@ describe('the form part of a page in the rules', () => {
   it('is a part a page can take, new without a form', () => {
     expect(PAGE_SECTION_KINDS).toContain('form');
     expect(SECTION_KIND_TITLES.form).toBe('فرم');
-    expect(emptySection('form')).toEqual({ kind: 'form', background: 'white', formId: null });
+    expect(emptySection('form')).toEqual({ kind: 'form', background: 'white', formId: null, layout: 'full' });
   });
 
   it('keeps only the form it names, and refuses anything else by name', () => {

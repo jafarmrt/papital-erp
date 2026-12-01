@@ -14,17 +14,19 @@ export function emptySection(kind: SectionKind): PageSection {
     case 'text': return { kind, background, doc: emptyDoc() };
     case 'textImage': return { kind, background, title: '', doc: emptyDoc(), imageAssetId: null, imageAlt: '', imageSide: 'right', buttonLabel: '', buttonHref: '' };
     case 'iconCards': return { kind, background, title: '', cards: [{ icon: 'leaf', title: '', text: '' }, { icon: 'handshake', title: '', text: '' }] };
-    case 'gallery': return { kind, background, title: '', images: [] };
+    case 'gallery': return { kind, background, title: '', images: [], layout: 'grid', buttonLabel: '', buttonHref: '' };
     case 'people': return { kind, background, title: '', people: [{ imageAssetId: null, name: '', role: '', contact: '' }] };
     case 'map': return { kind, background, title: '', imageAssetId: null, address: '', neshanUrl: '', baladUrl: '', googleUrl: '' };
     case 'products': return { kind, background, title: '', source: 'items', itemIds: [], collection: '' };
     case 'button': return { kind, background, label: '', href: '' };
-    case 'form': return { kind, background, formId: null };
+    case 'form': return { kind, background, formId: null, layout: 'full' };
     case 'shippingMethods': return { kind, background, title: 'روش‌های ارسال' };
     case 'faq': return { kind, background, title: 'پرسش‌های پرتکرار', items: [{ question: '', answer: '' }] };
     // site design piece 12: as many empty cards as the part needs at least, each to be filled in
     case 'tiles': return { kind, background, title: '', buttonLabel: '', buttonHref: '', tiles: [emptyTile(), emptyTile()] };
     case 'steps': return { kind, background, title: '', buttonLabel: '', buttonHref: '', steps: [emptyStep(), emptyStep(), emptyStep()] };
+    // site design piece 13: the photo and its spots are chosen in the editor
+    case 'shopPhoto': return { kind, background, title: '', text: '', imageAssetId: null, imageAlt: '', imageSide: 'right', spots: [], buttonLabel: '', buttonHref: '' };
     default: return isHomeSectionKind(kind) ? emptyHomeSection(kind) : { kind: 'text', background, doc: emptyDoc() };
   }
 }
@@ -50,7 +52,7 @@ export const PAGE_TEMPLATES = [
       },
       { kind: 'textImage', background: 'cream', title: 'تیم پاپیتال', doc: { type: 'doc', content: [paragraph(PLACEHOLDER)] }, imageAssetId: null, imageAlt: '', imageSide: 'left', buttonLabel: '', buttonHref: '' },
       { kind: 'text', background: 'white', doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'کارگاه‌های آموزشی' }] }, paragraph(PLACEHOLDER)] } },
-      { kind: 'gallery', background: 'white', title: '', images: [] },
+      { kind: 'gallery', background: 'white', title: '', images: [], layout: 'grid', buttonLabel: '', buttonHref: '' },
       // the shop's sales team (Iran, Europe, England): the owner writes their names and contacts in the ERP, never here
       { kind: 'people', background: 'cream', title: 'تیم فروش', people: [{ imageAssetId: null, name: '', role: '', contact: '' }, { imageAssetId: null, name: '', role: '', contact: '' }, { imageAssetId: null, name: '', role: '', contact: '' }] },
       {

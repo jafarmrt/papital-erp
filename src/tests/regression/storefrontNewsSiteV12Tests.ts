@@ -188,7 +188,7 @@ export async function runStorefrontNewsSiteV12Tests(shouldRun: (id: string, ...e
     const galleryImages = (parts[1]?.images ?? []) as Array<Record<string, unknown>>;
     if (item.status !== 200 || keys(data) !== 'cover,date,sections,seoDescription,seoTitle,slug,summary,title,updatedAt' || data.title !== `خبر روی سایت ${tag}` || data.date !== '2020-03-01'
       || data.seoTitle !== 'عنوان جست‌وجوی خبر' || data.seoDescription !== 'توضیح جست‌وجوی خبر' || !ISO_UTC.test(String(data.updatedAt)) || (data.cover as Body)?.sha256 !== cover.sha256
-      || parts.map(s => s.kind).join(',') !== 'text,gallery' || keys(parts[0]) !== 'background,doc,kind' || keys(parts[1]) !== 'background,images,kind,title'
+      || parts.map(s => s.kind).join(',') !== 'text,gallery' || keys(parts[0]) !== 'background,doc,kind' || keys(parts[1]) !== 'background,buttonHref,buttonLabel,images,kind,layout,title' || parts[1].layout !== 'grid'
       || galleryImages.map(i => i.sha256).join(',') !== `${first.sha256},${second.sha256}` || galleryImages.some(i => keys(i) !== 'alt,height,sha256,thumb,width')) {
       wrong.push(`one item: ${item.status} [${keys(data)}] parts ${parts.map(s => `${String(s.kind)} [${keys(s)}]`).join(' | ')}`);
     }
@@ -226,18 +226,20 @@ export async function runStorefrontNewsSiteV12Tests(shouldRun: (id: string, ...e
         ...row.published!, summary: { a: 1 } as unknown as string, coverAssetId: 1.5,
         sections: [null, { kind: 'text', background: 'white' }, { kind: 'gallery', background: 'white', title: 'x', images: 'no' },
           { kind: 'text', background: 'white', doc: { type: 'doc', content: [null] } }, { kind: 'text', background: 'white', doc: { type: 'doc', content: 'no' } },
-          { kind: 'gallery', background: 5, title: 7, images: [{ assetId: 'x' }, { assetId: 1.5 }, { assetId: 99_999_999_999 }, null, { assetId: first.id, alt: { a: 1 } }] },
+          { kind: 'gallery', background: 5, title: 7, images: [{ assetId: 'x' }, { assetId: 1.5 }, { assetId: 99_999_999_999 }, null, { assetId: first.id, alt: { a: 1 } }],
+            layout: 'wheel', buttonLabel: { a: 1 }, buttonHref: 'javascript:alert(1)' },
           { kind: 'text', background: 'white', doc: { type: 'doc', content: [{ type: 'iframe', content: [p('متن گره ناشناخته')] }] } }, text('متن درست')] as never,
       },
     }).where(eq(storefrontNews.id, shown.id));
     const [bentList, bentItem] = [await site('/news'), await site(`/news/${shown.slug}`)];
     const bentCard = ((bentList.body.data ?? []) as Array<Record<string, unknown>>).find(c => c.slug === shown.slug);
     const bentParts = ((bentItem.body.data?.sections ?? []) as Array<Record<string, unknown>>).map(part => (
-      part.kind === 'gallery' ? `gallery «${String(part.title)}» ${String(part.background)} ${JSON.stringify((part.images as Array<Record<string, unknown>>).map(i => [i.sha256 === first.sha256, i.alt]))}` : String(part.kind)
+      part.kind === 'gallery' ? `gallery «${String(part.title)}» ${String(part.background)} ${JSON.stringify((part.images as Array<Record<string, unknown>>).map(i => [i.sha256 === first.sha256, i.alt]))} ${String(part.layout)} «${String(part.buttonLabel)}» «${String(part.buttonHref)}»` : String(part.kind)
     )).join(' | ');
-    // of the parts, the two galleries (the first with no image, the second with its one real image and no words of its own) and the good text are left
+    // of the parts, the two galleries (the first with no image, the second with its one real image and no words of its own) and the good text are left;
+    // a shape nobody made is a grid, and a button of no words or an unsafe address is none
     if (bentList.status !== 200 || bentItem.status !== 200 || bentCard?.summary !== 'متن درست' || bentCard.cover !== null || bentItem.body.data?.summary !== 'متن درست'
-      || bentItem.body.data?.cover !== null || JSON.stringify(bentItem.body).includes('گره ناشناخته') || bentParts !== 'gallery «x» white [] | gallery «» white [[true,""]] | text') {
+      || bentItem.body.data?.cover !== null || JSON.stringify(bentItem.body).includes('گره ناشناخته') || bentParts !== 'gallery «x» white [] grid «» «» | gallery «» white [[true,""]] grid «» «» | text') {
       wrong.push(`a copy that cannot be read: list ${bentList.status}, item ${bentItem.status}, summary ${JSON.stringify(bentCard?.summary)}, parts ${bentParts}`);
     }
     await orm.update(storefrontNews).set({ published: row.published }).where(eq(storefrontNews.id, shown.id));

@@ -8,6 +8,8 @@ export interface FormListRow {
   /** «این فرم روی سایت باشد» */
   enabled: boolean;
   fieldCount: number;
+  /** site design piece 14: whether the form is short enough to be drawn «فشرده» (`formFitsCompact`) */
+  compactFits?: boolean;
   updatedAt: string;
   updatedBy: string;
   version: number;

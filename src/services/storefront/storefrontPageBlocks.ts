@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { storefrontCampaigns, storefrontPages } from '../../db/schema.js';
+import { storefrontCampaigns, storefrontCollections, storefrontPages } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { BLOCK_SLUG_PREFIX, BLOCKS_MAX } from '../../lib/storefront/storefrontPageRules.js';
 import type { StorefrontPageSection } from '../../lib/storefront/storefrontPagePublicContracts.js';
@@ -11,29 +11,38 @@ import { pageForSite } from './storefrontPagePublic.js';
 /**
  * Site design piece 11 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.7): «بستهٔ بخش‌ها», a row of «صفحه‌های سایت» of
  * kind 'block'. It is written, saved, published and previewed as a page, but it has no address on the site: a campaign
- * page («صفحهٔ ویژه») names one and draws the sections of its published copy. A block a page still names is not removed.
+ * page («صفحهٔ ویژه») names one and draws the sections of its published copy, and so does a collection (site design piece
+ * 15, «بخش‌های زیر محصولات»). A block a page or a collection still names is not removed.
  */
 
 /** A new block's name: never shown, never an address; only unique among the live rows, as every page's name is */
 export const newBlockSlug = (): string => `${BLOCK_SLUG_PREFIX}${randomBytes(5).toString('hex')}`;
 
-/** The campaign pages (not removed) that draw each of `pageIds`, by their titles; every block when `pageIds` is not given */
+/**
+ * The campaign pages (not removed) that draw each of `pageIds`, by their titles, then (site design piece 15) the collections
+ * of «کالکشن‌های سایت» that draw it under their products, as «کالکشن …»; every block when `pageIds` is not given
+ */
 export async function blockUses(executor: DbExecutor, pageIds?: readonly number[]): Promise<Map<number, string[]>> {
   const out = new Map<number, string[]>();
   if (pageIds && pageIds.length === 0) return out;
   const rows = await executor.select({ pageId: storefrontCampaigns.partsPageId, title: storefrontCampaigns.title }).from(storefrontCampaigns)
     .where(and(eq(storefrontCampaigns.isDeleted, 0), pageIds ? inArray(storefrontCampaigns.partsPageId, [...pageIds]) : isNotNull(storefrontCampaigns.partsPageId)))
     .orderBy(asc(storefrontCampaigns.id));
-  for (const row of rows) if (row.pageId !== null) out.set(row.pageId, [...(out.get(row.pageId) ?? []), row.title]);
+  const collections = await executor.select({ pageId: storefrontCollections.partsPageId, name: storefrontCollections.name }).from(storefrontCollections)
+    .where(pageIds ? inArray(storefrontCollections.partsPageId, [...pageIds]) : isNotNull(storefrontCollections.partsPageId))
+    .orderBy(asc(storefrontCollections.name));
+  for (const row of [...rows, ...collections.map(c => ({ pageId: c.pageId, title: `کالکشن ${c.name}` }))]) {
+    if (row.pageId !== null) out.set(row.pageId, [...(out.get(row.pageId) ?? []), row.title]);
+  }
   return out;
 }
 
-/** A block a campaign page still draws stays: the message names the pages */
+/** A block a campaign page or a collection still draws stays: the message names them */
 export async function refuseUsedBlock(tx: DbExecutor, pageId: number): Promise<void> {
   const titles = (await blockUses(tx, [pageId])).get(pageId) ?? [];
   if (titles.length === 0) return;
   throw new ValidationError(
-    `این بسته در ${titles.map(t => `«${t}»`).join('، ')} به کار رفته است؛ نخست آن را از «بخش‌های صفحه‌ساز» آن صفحه بردارید.`,
+    `این بسته در ${titles.map(t => `«${t}»`).join('، ')} به کار رفته است؛ نخست آن را از «بخش‌های صفحه‌ساز» صفحهٔ ویژه یا «بخش‌های زیر محصولات» کالکشن بردارید.`,
     { field: 'id', usedBy: titles }, 'STOREFRONT_PAGE_BLOCK_IN_USE',
   );
 }

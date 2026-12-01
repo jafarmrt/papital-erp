@@ -5,7 +5,7 @@ import { asyncHandler } from '../middleware/asyncHandler.js';
 import { requirePermission, userHasRoleOrPermission } from '../middleware/authorize.js';
 import { validate } from '../middleware/validate.js';
 import { orm } from '../db/drizzle.js';
-import { COLLECTION_INTRO_MAX } from '../lib/storefront/storefrontCollectionRules.js';
+import { COLLECTION_GRID_CAPTION_MAX, COLLECTION_INTRO_MAX } from '../lib/storefront/storefrontCollectionRules.js';
 import { COLLECTION_NAME_MAX, IMAGE_ALT_MAX } from '../lib/storefront/storefrontPageParts.js';
 import { listCollectionTexts, saveCollectionText } from '../services/storefront/storefrontCollections.service.js';
 import { collectionProductSearch, collectionProducts } from '../services/storefront/storefrontCollectionMembers.service.js';
@@ -23,6 +23,9 @@ const saveSchema = z.object({
   body: z.object({
     name: z.string().min(1).max(COLLECTION_NAME_MAX * 2), intro: z.string().max(COLLECTION_INTRO_MAX * 4), imageAssetId: id.nullable(),
     imageAlt: z.string().max(IMAGE_ALT_MAX * 2), morePageId: id.nullable(), version: z.number().int().min(0).max(2_147_483_647),
+    // site design piece 15: optional, so a caller made before the piece changes none of them (the service keeps what is saved)
+    headerStyle: z.string().max(20).optional(), mobileImageAssetId: id.nullable().optional(), gridImageAssetId: id.nullable().optional(),
+    gridImageAlt: z.string().max(IMAGE_ALT_MAX * 2).optional(), gridCaption: z.string().max(COLLECTION_GRID_CAPTION_MAX * 4).optional(), partsPageId: id.nullable().optional(),
   }).strict(),
 });
 

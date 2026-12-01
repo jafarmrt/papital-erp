@@ -106,7 +106,7 @@ export default function StorefrontPagesPage() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-slate-800">{row.title}</p>
                   <p dir="ltr" className="truncate text-end text-xs text-slate-500">{row.kind === 'home' ? '/' : row.kind === 'base' ? `/${row.slug}` : row.kind === 'fixed' ? (fixedPageOf(row.slug)?.path ?? '') : row.kind === 'block' ? '' : `/pages/${row.slug}`}</p>
-                  {row.kind === 'block' && <p className="truncate text-xs text-slate-500">{row.usedBy?.length ? `به کار رفته در ${row.usedBy.map(title => `«${title}»`).join('، ')}` : 'هنوز در هیچ صفحهٔ ویژه‌ای به کار نرفته'}</p>}
+                  {row.kind === 'block' && <p className="truncate text-xs text-slate-500">{row.usedBy?.length ? `به کار رفته در ${row.usedBy.map(title => `«${title}»`).join('، ')}` : 'هنوز در هیچ صفحهٔ ویژه یا کالکشنی به کار نرفته'}</p>}
                 </div>
                 {row.kind === 'home' && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">صفحهٔ اصلی سایت</span>}
                 {row.kind === 'base' && <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold text-violet-800">صفحهٔ پایه</span>}

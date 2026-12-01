@@ -2,6 +2,7 @@ import { isSafeSitePath } from './storefrontSeoRules.js';
 import { httpsLink } from './storefrontShopInfoRules.js';
 import { HOME_SECTION_KINDS, HOME_SECTION_KIND_TITLES, isHomeSectionKind, type HomeSection } from './storefrontHomeParts.js';
 import { TILE_KIND_TITLES, type TileSection } from './storefrontPageCardParts.js';
+import type { ShopPhotoSection } from './storefrontPageShopPhoto.js';
 
 /**
  * v12 phase 10b (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2, owner's decisions 4, 23 and 24): the rules of «صفحه‌های
@@ -106,7 +107,7 @@ export const sectionBackgroundChoice = (background: SectionBackground, kind: str
 };
 
 /** the parts every page takes; the parts of the home page alone are `HOME_SECTION_KINDS` (v12 phase 10e) */
-export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'form', 'shippingMethods', 'faq', 'tiles', 'steps'] as const;
+export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'form', 'shippingMethods', 'faq', 'tiles', 'steps', 'shopPhoto'] as const;
 export const SECTION_KINDS = [...PAGE_SECTION_KINDS, ...HOME_SECTION_KINDS] as const;
 export type SectionKind = typeof SECTION_KINDS[number];
 export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
@@ -124,6 +125,8 @@ export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
   form: 'فرم',
   shippingMethods: 'روش‌ها و هزینهٔ ارسال',
   faq: 'پرسش‌های پرتکرار',
+  // site design piece 13 (the same words as SHOP_PHOTO_TITLE, which is not imported here: that file reads this one)
+  shopPhoto: 'خرید از روی عکس',
 };
 /** the kind that reads the live shipping settings belongs to the «ارسال و پرداخت» page alone */
 export const SHIPPING_SECTION_PAGE: BasePageSlug = 'shipping';
@@ -158,6 +161,14 @@ export const ICON_CARDS_MIN = 2;
 export const ICON_CARDS_MAX = 4;
 export const GALLERY_MIN = 2;
 export const GALLERY_MAX = 12;
+export const GALLERY_LAYOUTS = ['grid', 'strip'] as const;
+export type GalleryLayout = typeof GALLERY_LAYOUTS[number];
+export const GALLERY_LAYOUT_TITLES: Readonly<Record<GalleryLayout, string>> = { grid: 'جدول', strip: 'یک ردیف' };
+/** the photos «یک ردیف» shows at most */
+export const GALLERY_STRIP_MAX = 6;
+export const FORM_LAYOUTS = ['full', 'compact'] as const;
+export type FormLayout = typeof FORM_LAYOUTS[number];
+export const FORM_LAYOUT_TITLES: Readonly<Record<FormLayout, string>> = { full: 'کامل', compact: 'فشرده (فیلدها در یک ردیف)' };
 export const IMAGE_ALT_MAX = 120;
 export const PEOPLE_MAX = 8;
 export const PERSON_NAME_MAX = 60;
@@ -208,7 +219,14 @@ export interface TextImageSection extends SectionBase {
 export interface IconCard { icon: PageIcon; title: string; text: string }
 export interface IconCardsSection extends SectionBase { kind: 'iconCards'; title: string; cards: IconCard[] }
 export interface GalleryImage { assetId: number; alt: string }
-export interface GallerySection extends SectionBase { kind: 'gallery'; title: string; images: GalleryImage[] }
+/**
+ * Site design piece 14: `layout` «جدول» (`grid`, what a gallery saved before it has none of is) or «یک ردیف» (`strip`, up
+ * to six square photos in one row, a row to slide on a phone), and a button beside the title (an https address too, for
+ * Instagram). Optional: a copy saved before the piece has none of them.
+ */
+export interface GallerySection extends SectionBase {
+  kind: 'gallery'; title: string; images: GalleryImage[]; layout?: GalleryLayout; buttonLabel?: string; buttonHref?: string;
+}
 export interface Person { imageAssetId: number | null; name: string; role: string; contact: string }
 export interface PeopleSection extends SectionBase { kind: 'people'; title: string; people: Person[] }
 export interface MapSection extends SectionBase {
@@ -217,14 +235,18 @@ export interface MapSection extends SectionBase {
 export interface ProductsSection extends SectionBase { kind: 'products'; title: string; source: 'items' | 'collection'; itemIds: number[]; collection: string }
 export interface ButtonSection extends SectionBase { kind: 'button'; label: string; href: string }
 /** v12 phase 10f: one of «فرم‌های سایت», drawn with its own title and words (null = not picked yet); it shows only while that form is on the site */
-export interface FormSection extends SectionBase { kind: 'form'; formId: number | null }
+export interface FormSection extends SectionBase {
+  kind: 'form'; formId: number | null;
+  /** site design piece 14: «کامل» (`full`, what a part saved before it has none of is) or «فشرده» (`compact`), for a short form (`formFitsCompact`) */
+  layout?: FormLayout;
+}
 export interface ShippingMethodsSection extends SectionBase { kind: 'shippingMethods'; title: string }
 export interface FaqItem { question: string; answer: string }
 /** site design piece 11: questions and their answers, each opened on its own on the site */
 export interface FaqSection extends SectionBase { kind: 'faq'; title: string; items: FaqItem[] }
 export type PageSection =
   | HeroSection | TextSection | TextImageSection | IconCardsSection | GallerySection | PeopleSection | MapSection | ProductsSection | ButtonSection
-  | FormSection | ShippingMethodsSection | FaqSection | TileSection | HomeSection;
+  | FormSection | ShippingMethodsSection | FaqSection | TileSection | ShopPhotoSection | HomeSection;
 
 export interface PageValues {
   title: string;

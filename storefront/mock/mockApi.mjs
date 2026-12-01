@@ -108,6 +108,11 @@ const newsReads = {};
 // moreHref }]`); none by default. MOCK_COLLECTIONS=fail answers 500 and MOCK_COLLECTIONS=missing 404 (an ERP not yet updated).
 const collectionsMode = process.env.MOCK_COLLECTIONS ?? '';
 const collectionTexts = collectionsMode.startsWith('[') ? JSON.parse(collectionsMode) : [];
+// site design piece 15: one collection's page (`GET /collections/:name`). MOCK_COLLECTION_PAGES as JSON maps a name to the
+// answer (`{ name, intro, image, moreHref, headerStyle, mobileImage, gridImage, gridCaption, parts, others }`, its parts
+// naming catalog slugs for their products as a page's do); a name it does not give is 404, as an ERP not yet updated, and
+// a name whose answer is the word `fail` is 500
+const collectionPages = (process.env.MOCK_COLLECTION_PAGES ?? '').startsWith('{') ? JSON.parse(process.env.MOCK_COLLECTION_PAGES) : {};
 // v12 phase 10e: «صفحهٔ اصلی». Not published (404) unless MOCK_HOME gives the answer as JSON (`{ seoTitle, seoDescription,
 // shareImage, updatedAt, sections }`, a «معرفی کالکشن» naming catalog slugs for its products; a slider as the ERP sends it,
 // with its `layout`, each slide's `kicker` and its `shortcuts` since site design piece 9); MOCK_HOME=fail answers 500.
@@ -121,20 +126,27 @@ const previews = process.env.MOCK_PREVIEWS ? JSON.parse(process.env.MOCK_PREVIEW
 const previewMedia = (process.env.MOCK_PREVIEW_MEDIA ?? '').split(',').filter(Boolean);
 let previewReads = 0;
 let previewKeysInAddress = 0;
-/** A page of MOCK_PAGES or MOCK_PREVIEWS as the ERP answers it: a «ردیف محصولات» names catalog slugs, sent as their cards */
+/**
+ * A page of MOCK_PAGES or MOCK_PREVIEWS as the ERP answers it: a «ردیف محصولات» names catalog slugs, sent as their cards;
+ * so does each spot of a «خرید از روی عکس» (site design piece 13), whose `product` may be a slug
+ */
+const cardOfSlug = entry => (typeof entry === 'string' ? products.find(p => p.slug === entry) && card(products.find(p => p.slug === entry)) : entry);
 const withCards = page => ({
   ...page,
-  sections: (page.sections ?? []).map(section => (section.kind === 'products'
+  sections: (page.sections ?? []).map((section) => {
     // a slug is a product of the catalog; an object is sent as it is (a test's own card, in whatever shape)
-    ? { ...section, products: (section.products ?? []).map(entry => (typeof entry === 'string' ? products.find(p => p.slug === entry) && card(products.find(p => p.slug === entry)) : entry)).filter(Boolean) }
-    : section)),
+    if (section.kind === 'products') return { ...section, products: (section.products ?? []).map(cardOfSlug).filter(Boolean) };
+    if (section.kind === 'shopPhoto') return { ...section, spots: (section.spots ?? []).map(spot => ({ ...spot, product: cardOfSlug(spot.product) })).filter(spot => spot.product) };
+    return section;
+  }),
 });
-/** A home page as the ERP answers it: the products of a «معرفی کالکشن» and of a «ردیف محصولات» named by slug are sent as their cards */
+/** A home page as the ERP answers it: the products of a «معرفی کالکشن», of a «ردیف محصولات» and of a photo's spots named by slug are sent as their cards */
 const homeWithCards = home => ({
   ...home,
-  sections: (home.sections ?? []).map(section => (section && (section.kind === 'collectionIntro' || section.kind === 'products')
-    ? { ...section, products: (section.products ?? []).map(entry => (typeof entry === 'string' ? products.find(p => p.slug === entry) && card(products.find(p => p.slug === entry)) : entry)).filter(Boolean) }
-    : section)),
+  sections: (home.sections ?? []).map((section) => {
+    if (section && (section.kind === 'collectionIntro' || section.kind === 'products')) return { ...section, products: (section.products ?? []).map(cardOfSlug).filter(Boolean) };
+    return section?.kind === 'shopPhoto' ? withCards({ sections: [section] }).sections[0] : section;
+  }),
 });
 const pageList = pagesMode.startsWith('[') ? JSON.parse(pagesMode) : [];
 const shopInfo = shopInfoMode && shopInfoMode !== 'fail' && shopInfoMode !== 'missing' ? JSON.parse(shopInfoMode) : {
@@ -821,6 +833,12 @@ createServer(async (req, res) => {
     if (homeMode === 'nothing') return send(res, 200, { data: { ...homeAnswer, sections: [{ kind: 'unknown-part' }] } });
     if (homeMode !== 'ok' || !homeAnswer) return send(res, 404, { error: 'صفحهٔ اصلی هنوز منتشر نشده است.', code: 'STOREFRONT_HOME_NOT_PUBLISHED' });
     return send(res, 200, { data: homeWithCards(homeAnswer) });
+  }
+  if (route.startsWith('/collections/')) {
+    const found = collectionPages[decodeURIComponent(route.slice('/collections/'.length))];
+    if (!found) return send(res, 404, { error: 'کالکشن پیدا نشد.', code: 'STOREFRONT_COLLECTION_NOT_FOUND' });
+    if (found === 'fail') return send(res, 500, { error: 'mock failure' });
+    return send(res, 200, { data: { ...found, parts: withCards({ sections: found.parts ?? [] }).sections } });
   }
   if (route === '/collections') {
     if (collectionsMode === 'fail') return send(res, 500, { error: 'mock failure' });

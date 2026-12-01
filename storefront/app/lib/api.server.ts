@@ -12,7 +12,7 @@ import { DEFAULT_SHOP, siteShop, type SiteShop } from './shopInfo';
 import type { StorefrontPageSummary } from '@erp/storefront/storefrontPagePublicContracts';
 import { isPageSlug, sitePage, sitePageList, type SitePage } from './pages';
 import { siteNewsIndex, siteNewsItem, siteNewsList, type SiteNewsIndexRow, type SiteNewsItem, type SiteNewsList } from './news';
-import { siteCollectionTexts, type SiteCollectionText } from './collections';
+import { siteCollectionPage, siteCollectionTexts, type SiteCollectionPage, type SiteCollectionText } from './collections';
 import { siteHome, siteHomeSections, type SiteHome, type SiteHomeSection } from './home';
 import { isFormKey, siteForm, type SiteForm } from './forms';
 import { NO_NOTICES, siteNotices, type SiteNotices } from './notices';
@@ -378,6 +378,24 @@ export async function collectionText(name: string): Promise<SiteCollectionText |
     return siteCollectionTexts((await get<{ data: unknown }>('/collections', PAGE_TTL_MS)).data).get(name) ?? null;
   } catch (error) {
     if (error instanceof StorefrontApiError) return null;
+    throw error;
+  }
+}
+
+/**
+ * Site design piece 15: the page of one collection (its words, the shape of its head, «عکس میان محصولات», the sections
+ * under its products and «کالکشن‌های دیگر»). An extra as the words are: an ERP not yet updated (404 for every name) or any
+ * failure is the collection's words alone, as before, never a down shop.
+ */
+export async function collectionPage(name: string): Promise<SiteCollectionPage> {
+  const plain = async (): Promise<SiteCollectionPage> => ({
+    name, text: await collectionText(name), headerStyle: 'small', mobileImage: null, gridImage: null, gridCaption: '', parts: [], others: [],
+  });
+  try {
+    const answer = await get<{ data?: unknown }>(`/collections/${encodeURIComponent(name)}`, PAGE_TTL_MS);
+    return siteCollectionPage(typeof answer === 'object' && answer !== null ? answer.data : null, name) ?? await plain();
+  } catch (error) {
+    if (error instanceof StorefrontApiError) return plain();
     throw error;
   }
 }

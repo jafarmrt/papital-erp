@@ -26,7 +26,7 @@ const StorefrontCollectionsPage = (await import('../../pages/StorefrontCollectio
 
 const row = (name: string): CollectionTextRow => ({
   name, intro: '', imageAssetId: null, imageAlt: '', morePageId: null, count: 1, total: 3, imageTitle: '', imageUsable: false, morePageTitle: '',
-  morePageLive: false, version: 0,
+  headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, mobileImageTitle: '', mobileImageUsable: false, gridImageTitle: '', gridImageUsable: false, morePageLive: false, version: 0,
 });
 const shopKey = { missing: false };
 const address = { kept: true };

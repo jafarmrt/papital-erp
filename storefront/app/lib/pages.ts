@@ -3,12 +3,14 @@ import type {
   StorefrontPageImage, StorefrontPageSection, StorefrontPageSummary, StorefrontPublicPage,
 } from '@erp/storefront/storefrontPagePublicContracts';
 import {
-  BASE_PAGES, FAQ_ANSWER_MAX, FAQ_MAX, FAQ_QUESTION_MAX, FIXED_PAGES, FIXED_PAGE_PREFIX, PAGE_ICONS, PAGE_SLUG_MAX, RICH_TEXT_CHARS_MAX, RICH_TEXT_DEPTH_MAX, RICH_TEXT_NODES_MAX, SECTION_BACKGROUNDS, TEXT_ALIGNS, TEXT_COLORS, pageLink,
+  BASE_PAGES, GALLERY_STRIP_MAX, FAQ_ANSWER_MAX, FAQ_MAX, FAQ_QUESTION_MAX, FIXED_PAGES, FIXED_PAGE_PREFIX, PAGE_ICONS, PAGE_SLUG_MAX, RICH_TEXT_CHARS_MAX, RICH_TEXT_DEPTH_MAX, RICH_TEXT_NODES_MAX, SECTION_BACKGROUNDS, TEXT_ALIGNS, TEXT_COLORS, pageLink,
   type PageIcon, type RichDoc, type RichMark, type RichNode, type SectionBackground, type TextAlign, type TextColor,
 } from '@erp/storefront/storefrontPageParts';
+import { formFitsCompact } from '@erp/storefront/storefrontFormRules';
 import { siteForm } from './forms';
 import { saleEndOf, wasPriceOf } from './compareAt';
 import { siteCardSection } from './pageCards';
+import { siteShopPhoto } from './pageShopPhoto';
 
 /**
  * v12 phase 10c (start plan V12_SITE_NEXT_START_PLAN.md §7.2): the pages of the ERP's «صفحه‌های سایت» as the site may
@@ -162,8 +164,14 @@ export function sitePageSection(value: unknown): SitePageSection | null {
         cards: list(value.cards, 8).flatMap(raw => (isRecord(raw) && PAGE_ICONS.includes(raw.icon as PageIcon)
           ? [{ icon: raw.icon as PageIcon, title: str(raw.title, 120), text: str(raw.text, 600) }] : [])),
       };
-    case 'gallery':
-      return { kind: 'gallery', background, title, images: list(value.images, 24).flatMap(raw => pageImage(raw) ?? []) };
+    case 'gallery': {
+      // site design piece 14: «یک ردیف» shows six photos at most; a gallery of an ERP not yet updated is a grid with no button
+      const strip = value.layout === 'strip';
+      return {
+        kind: 'gallery', background, title, images: list(value.images, strip ? GALLERY_STRIP_MAX : 24).flatMap(raw => pageImage(raw) ?? []),
+        layout: strip ? 'strip' : 'grid', buttonLabel: oneLine(value.buttonLabel, 80), buttonHref: href(value.buttonHref),
+      };
+    }
     case 'people':
       return {
         kind: 'people', background, title,
@@ -181,7 +189,8 @@ export function sitePageSection(value: unknown): SitePageSection | null {
     case 'form': {
       // v12 phase 10f: a form of «فرم‌های سایت», checked again as a form read on its own is
       const form = siteForm(value.form);
-      return form ? { kind: 'form', background, form } : null;
+      // site design piece 14: «فشرده» only for a form short enough for it, whatever the ERP says
+      return form ? { kind: 'form', background, form, layout: value.layout === 'compact' && formFitsCompact(form.fields) ? 'compact' : 'full' } : null;
     }
     case 'shippingMethods':
       return { kind: 'shippingMethods', background, title };
@@ -197,6 +206,9 @@ export function sitePageSection(value: unknown): SitePageSection | null {
     case 'tiles': case 'steps':
       // site design piece 12
       return siteCardSection(value, background, title);
+    case 'shopPhoto':
+      // site design piece 13
+      return siteShopPhoto(value, background, title);
     default:
       return null;
   }

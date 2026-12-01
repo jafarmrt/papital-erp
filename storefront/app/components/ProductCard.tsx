@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { StorefrontImage, StorefrontProductCard } from '@erp/storefront/storefrontContracts';
 import { mediaPath, productPath } from '../lib/brand';
@@ -61,10 +62,19 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
   );
 }
 
-export function ProductGrid({ products, eagerCount = 0 }: { products: Array<StorefrontProductCard & GroupPriced>; eagerCount?: number }) {
+/** `insert` (site design piece 15, «عکس میان محصولات»): one wide cell, two cards wide, after the first `after` cards, only when more follow */
+export function ProductGrid({ products, eagerCount = 0, insert }: {
+  products: Array<StorefrontProductCard & GroupPriced>; eagerCount?: number; insert?: { after: number; node: ReactNode };
+}) {
+  const at = insert && products.length > insert.after ? insert.after : -1;
   return (
     <ul className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4">
-      {products.map((p, i) => <li key={p.slug}><ProductCard product={p} eager={i < eagerCount} /></li>)}
+      {products.map((p, i) => (
+        <Fragment key={p.slug}>
+          {i === at ? <li className="col-span-2">{insert?.node}</li> : null}
+          <li><ProductCard product={p} eager={i < eagerCount} /></li>
+        </Fragment>
+      ))}
     </ul>
   );
 }
