@@ -120,7 +120,8 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
     const created = await erp.post('/api/storefront/campaigns', page);
     if (created.status !== 201) throw new Error(`the campaign page: ${created.status} ${JSON.stringify(created.body)}`);
     campaignIds.push(created.body.data.id);
-    if (created.body.data.listTitle !== 'همهٔ هدیه‌ها' || created.body.data.partsFirst !== true) wrong.push(`the kept fields: ${JSON.stringify(created.body.data)}`);
+    const keptTitle = 'همهٔ هدیه‌ها';
+    if (created.body.data.listTitle !== keptTitle || created.body.data.partsFirst !== true) wrong.push(`the kept fields: ${JSON.stringify(created.body.data)}`);
     const offered = ((await erp.get('/api/storefront/campaigns')).body.data?.blocks ?? []) as Body[];
     const mine = offered.find(b => b.id === block.id);
     if (!mine || keys(mine) !== 'id,published,title' || mine.published !== true || offered.some(b => b.id === custom.body.data.id)) wrong.push(`the blocks offered: ${JSON.stringify(offered)}`);
@@ -139,11 +140,13 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
       ...draft, sections: [sections[0], sections[1], { ...sections[2], items: [{ question: 'کی می‌رسد؟', answer: `پیش‌نویس ${tag}` }] }], version: detail.version,
     });
     if (edited.status !== 200) throw new Error(`editing the block: ${edited.status} ${JSON.stringify(edited.body)}`);
-    if (JSON.stringify((await read()).parts).includes(`پیش‌نویس ${tag}`)) wrong.push('the site was sent the block\'s draft');
+    const draftWords = `پیش‌نویس ${tag}`;
+    if (JSON.stringify((await read()).parts).includes(draftWords)) wrong.push('the site was sent the block\'s draft');
 
     // 4) a block a page names stays, and says where it is used
     const row = ((await erp.get('/api/storefront/pages')).body.data as Body[]).find(p => p.id === block.id);
-    if (JSON.stringify(row?.usedBy) !== JSON.stringify([`یلدای بسته ${tag}`])) wrong.push(`where the block is used: ${JSON.stringify(row)}`);
+    const pageTitle = `یلدای بسته ${tag}`;
+    if (JSON.stringify(row?.usedBy) !== JSON.stringify([pageTitle])) wrong.push(`where the block is used: ${JSON.stringify(row)}`);
     const refusedDelete = await erp.del(`/api/storefront/pages/${block.id}?version=${edited.body.data.version}`);
     if (refusedDelete.status !== 422 || refusedDelete.body.code !== 'STOREFRONT_PAGE_BLOCK_IN_USE' || !String(refusedDelete.body.error ?? refusedDelete.body.message ?? '').includes(`یلدای بسته ${tag}`)) {
       wrong.push(`removing a block in use: ${refusedDelete.status} ${JSON.stringify(refusedDelete.body)}`);
@@ -170,8 +173,8 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
     const insertCampaign = (values: Partial<typeof storefrontCampaigns.$inferInsert>) => orm.insert(storefrontCampaigns)
       .values({ slug: `block-db-${tag}`, title: 'بررسی', source: 'products', collection: '', itemIds: [item.id], discountCode: '', ...values });
     await checkRefuses('a parts-first flag that is not 0 or 1', () => insertCampaign({ partsFirst: 2 }));
-    await checkRefuses('a list title past 80 letters', () => insertCampaign({ listTitle: 'ا'.repeat(81) }));
-    await checkRefuses('a page of an unknown kind', () => orm.insert(storefrontPages).values({ kind: 'other', slug: `other-${tag}`, title: 'ناشناخته' }));
+    await checkRefuses('a list title past 80 letters', () => insertCampaign({ listTitle: 'x'.repeat(81) }));
+    await checkRefuses('a page of an unknown kind', () => orm.insert(storefrontPages).values({ kind: 'other', slug: `other-${tag}`, title: 'unknown' }));
 
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: wrong.length === 0, durationMs: Date.now() - tStart,
