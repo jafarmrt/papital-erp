@@ -26,9 +26,9 @@ export const storefrontCampaigns = pgTable('storefront_campaigns', {
   startsAt: timestamp('starts_at', { withTimezone: true, mode: 'string' }),
   endsAt: timestamp('ends_at', { withTimezone: true, mode: 'string' }),
   homeBanner: integer('home_banner').notNull().default(0),
-  /** site design piece 10 (migration 0049): «شمارش معکوس تا پایان», 0/1; on only with a last day or a sale */
+  /** site design piece 10 (migration 0050): «شمارش معکوس تا پایان», 0/1; on only with a last day or a sale */
   countdown: integer('countdown').notNull().default(0),
-  /** site design piece 10 (migration 0049): up to three «کارت خبر» under the page's top */
+  /** site design piece 10 (migration 0050): up to three «کارت خبر» under the page's top */
   facts: jsonb('facts').$type<CampaignFact[]>().notNull().default([]),
   isActive: integer('is_active').notNull().default(1),
   isDeleted: integer('is_deleted').notNull().default(0),

@@ -349,7 +349,14 @@
       "idx": 49,
       "version": "7",
       "when": 1800000000000,
-      "tag": "0049_storefront_countdown_facts",
+      "tag": "0049_storefront_wishlist",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1800010000000,
+      "tag": "0050_storefront_countdown_facts",
       "breakpoints": true
     }
   ]

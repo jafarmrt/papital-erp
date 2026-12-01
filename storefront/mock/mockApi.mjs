@@ -43,6 +43,18 @@ settings.smsLogin = process.env.MOCK_SMS_LOGIN !== '0';
 settings.emailLogin = process.env.MOCK_EMAIL_LOGIN === '1';
 // v11 phase 8.2: ordering (the cart and checkout), on only with MOCK_ORDERING=1; the card to pay to is a made-up one
 settings.ordering = process.env.MOCK_ORDERING === '1';
+// v12 phase 12c: «علاقه‌مندی‌ها روی سایت باشد», off unless MOCK_WISHLIST=1 (or `/__mock/wishlist?on=1`); each account's
+// kept products in memory, the newest first; MOCK_WISHLIST_GONE (a slug) is a kept product no longer on the site
+settings.wishlist = process.env.MOCK_WISHLIST === '1';
+const wishlists = new Map();
+const keptAt = new Map();
+let keptSeq = 0;
+let wishlistReads = 0;
+// `/__mock/wishlist?fail=409|503` answers the next added product so (a full list, a shop that cannot answer)
+let wishlistFail = 0;
+// `/__mock/wishlist?failSaved=1`: the next read of the saved list is 503
+let wishlistSavedFail = false;
+let wishlistSavedFails = 0;
 if (settings.ordering && !settings.payment.cardNumber) settings.payment = { cardNumber: '6037990000000000', cardHolder: 'فروشگاه نمونه', bankName: 'بانک نمونه', iban: 'IR000000000000000000000000' };
 
 const brand = await readFile(path.join(dir, 'brand.json'), 'utf8').then(JSON.parse).catch(() => ({ logo: '', favicon: '' }));
@@ -477,6 +489,12 @@ createServer(async (req, res) => {
   if (url.pathname === '/__mock/catalog-asked') return send(res, 200, { query: lastCatalogQuery, visitor: lastCatalogVisitor });
   // v12 phase 10 (launch pack): how many times the buyer's group prices were asked for
   if (url.pathname === '/__mock/prices-asked') return send(res, 200, { count: pricesAsked });
+  if (url.pathname === '/__mock/wishlist') {
+    if (url.searchParams.has('on')) settings.wishlist = url.searchParams.get('on') === '1';
+    if (url.searchParams.has('fail')) wishlistFail = Number(url.searchParams.get('fail')) || 0;
+    if (url.searchParams.has('failSaved')) wishlistSavedFail = url.searchParams.get('failSaved') === '1';
+    return send(res, 200, { on: settings.wishlist, reads: wishlistReads, savedFails: wishlistSavedFails, lists: Object.fromEntries(wishlists) });
+  }
   if (url.pathname === '/__mock/form') {
     const key = url.searchParams.get('key') ?? '';
     if (url.searchParams.has('stamp') && mockForms[key]) mockForms[key] = { ...mockForms[key], stamp: url.searchParams.get('stamp'), ...(url.searchParams.has('title') ? { title: url.searchParams.get('title') } : {}) };
@@ -566,6 +584,51 @@ createServer(async (req, res) => {
     Object.assign(account, { application: 'pending', companyName: String(body.companyName) });
     accounts.set(phone, account);
     return send(res, 201, { data: view(account) });
+  }
+  // v12 phase 12c: as the ERP: 404 while the switch (or ordering) is off, 401 without a session, a product added only while on the site
+  if (route === '/account/wishlist' || route.startsWith('/account/wishlist/')) {
+    if (!settings.wishlist || !settings.ordering) return send(res, 404, { error: 'پیدا نشد' });
+    const owner = accountOf(req);
+    if (!owner) return send(res, 401, { error: 'برای این کار وارد حساب خود شوید.', code: 'STOREFRONT_SESSION_REQUIRED' });
+    const kept = wishlists.get(owner) ?? [];
+    wishlists.set(owner, kept);
+    const saved = () => ({ slugs: [...kept], max: 200 });
+    if (route === '/account/wishlist' && req.method === 'GET') {
+      wishlistReads += 1;
+      return send(res, 200, { data: { max: 200, data: kept.map((slug) => {
+        const found = products.find(p => p.slug === slug && slug !== process.env.MOCK_WISHLIST_GONE);
+        return { slug, name: found?.name ?? `محصول ${slug}`, card: found ? card(found) : null, keptAt: keptAt.get(`${owner}:${slug}`) ?? '' };
+      }) } });
+    }
+    if (route === '/account/wishlist/saved' && req.method === 'GET') {
+      wishlistReads += 1;
+      if (wishlistSavedFail) { wishlistSavedFail = false; wishlistSavedFails += 1; return send(res, 503, { error: 'در دسترس نیست' }); }
+      return send(res, 200, { data: saved() });
+    }
+    const one = /^\/account\/wishlist\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(route);
+    if (!one) return send(res, 404, { error: 'پیدا نشد' });
+    lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body: { method: req.method, kept: url.searchParams.get('kept') } };
+    if (req.method === 'POST') {
+      if (!products.some(p => p.slug === one[1])) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_WISHLIST_PRODUCT_NOT_FOUND' });
+      if (wishlistFail === 409) { wishlistFail = 0; return send(res, 409, { error: 'در علاقه‌مندی‌ها حداکثر ۲۰۰ محصول می‌ماند؛ یکی را بردارید و دوباره امتحان کنید.', code: 'STOREFRONT_WISHLIST_FULL' }); }
+      if (wishlistFail) { const status = wishlistFail; wishlistFail = 0; return send(res, status, { error: status === 400 ? 'درخواست نادرست است.' : 'در دسترس نیست' }); }
+      if (!kept.includes(one[1])) {
+        kept.unshift(one[1]);
+        // as the ERP says the time a row was made (UTC, no offset, microseconds)
+        keptAt.set(`${owner}:${one[1]}`, `2026-12-01 10:00:00.${String(100000 + ++keptSeq).padStart(6, '0')}`);
+      }
+      return send(res, 200, { data: saved() });
+    }
+    if (req.method === 'DELETE') {
+      // as the ERP: with `kept`, only a product gone from the site; without it, only one on the site
+      const gone = one[1] === process.env.MOCK_WISHLIST_GONE || !products.some(p => p.slug === one[1]);
+      if (kept.includes(one[1]) && gone === url.searchParams.has('kept')) {
+        kept.splice(kept.indexOf(one[1]), 1);
+        keptAt.delete(`${owner}:${one[1]}`);
+      }
+      return send(res, 200, { data: saved() });
+    }
+    return send(res, 404, { error: 'پیدا نشد' });
   }
   if (route === '/account/addresses' || route.startsWith('/account/addresses/')) {
     const phone = accountOf(req);

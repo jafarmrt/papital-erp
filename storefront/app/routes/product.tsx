@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { data, Form, Link } from 'react-router';
 import { MessageCircle, ShoppingBag, Truck, Hand, ShieldCheck } from 'lucide-react';
 import type { Route } from './+types/product';
@@ -23,6 +24,12 @@ import { useRootData } from '../root';
 import { breadcrumbLd } from '../lib/jsonLd';
 import { JsonLdScripts } from '../components/JsonLdScripts';
 import { ShareButton } from '../components/ShareButton';
+import { WishlistHeart } from '../components/WishlistHeart';
+import { RecentlyViewed } from '../components/RecentlyViewed';
+import { rememberSeen } from '../lib/wishlist';
+
+// v12 phase 12c: a heart changed in place reads nothing of the page again
+export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const item = await productBySlug(params.slug);
@@ -126,6 +133,12 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
   const out = item.stock.status === 'out';
   // v12 phase 11b: the sale's last day; 11d: a group's buyer sees their group's own sale (none on a product it does not buy)
   const saleEnd = saleEndOf(shown);
+  // v12 phase 12c: this product joins «اخیراً دیده‌اید» of this browser (its photo and name only)
+  const cover = images[0] ?? null;
+  const seen = root?.recent === true;
+  useEffect(() => {
+    if (seen) rememberSeen({ slug: item.slug, name: item.name, cover: cover && { sha256: cover.sha256, alt: cover.alt, width: cover.width, height: cover.height } });
+  }, [seen, item.slug, item.name, cover]);
   const orderText = `سلام، این محصول را می‌خواهم:\n${item.name} (کد ${item.sku})${siteUrl ? `\n${siteUrl}${productPath(item.slug)}` : ''}`;
 
   return (
@@ -213,7 +226,11 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-muted-foreground">کد کالا: <bdi dir="ltr" className="font-medium text-foreground">{item.sku}</bdi></p>
                 {/* v12 phase 12b: the page's own address, told to the statistics service by the product's code */}
-                <ShareButton title={item.name} path={productPath(item.slug)} siteUrl={siteUrl} kind="product" id={item.sku || item.slug} className="ms-auto" />
+                <div className="ms-auto flex flex-wrap items-center gap-2">
+                  {/* v12 phase 12c: «علاقه‌مندی» beside «اشتراک» (only while the shop has it on) */}
+                  <WishlistHeart slug={item.slug} name={item.name} look="page" />
+                  <ShareButton title={item.name} path={productPath(item.slug)} siteUrl={siteUrl} kind="product" id={item.sku || item.slug} />
+                </div>
               </div>
             </div>
 
@@ -251,6 +268,9 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
       ) : null}
 
       {related.length ? <ProductRow id="related" title={relatedTitle} products={related} /> : null}
+
+      {/* v12 phase 12c: the products this browser saw before this one (from this browser alone) */}
+      <RecentlyViewed exclude={item.slug} />
 
       <JsonLdScripts
         siteUrl={siteUrl}

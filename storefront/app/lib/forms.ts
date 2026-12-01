@@ -61,9 +61,18 @@ export function siteForm(value: unknown): SiteForm | null {
  * the page's own reads are not made again after it. Made again, a store that cannot be read just then would turn the
  * page, with what the visitor wrote, into the error page (review of #514, L2).
  */
-export function keepPageAfterFormSend({ formAction, formMethod, defaultShouldRevalidate }: { formAction?: string; formMethod?: string; defaultShouldRevalidate: boolean }): boolean {
+export function keepPageAfterFormSend({ formAction, formMethod, formData, currentUrl, nextUrl, defaultShouldRevalidate }: {
+  formAction?: string; formMethod?: string; formData?: FormData; currentUrl?: URL; nextUrl?: URL; defaultShouldRevalidate: boolean;
+}): boolean {
   const sentTo = typeof formAction === 'string' ? formAction.split(/[?#]/)[0] : '';
-  return String(formMethod ?? '').toUpperCase() === 'POST' && /^\/forms\/[a-z0-9-]{1,60}\/?$/.test(sentTo) ? false : defaultShouldRevalidate;
+  if (String(formMethod ?? '').toUpperCase() !== 'POST') return defaultShouldRevalidate;
+  if (/^\/forms\/[a-z0-9-]{1,60}\/?$/.test(sentTo)) return false;
+  // v12 phase 12c: a heart changed in place (`WishlistHeart`) changes nothing else of the page; «علاقه‌مندی‌های من»
+  // itself does not take this, so its list follows the heart. A heart sent on to another page (a session that ended,
+  // to the sign-in) is a new page, read afresh
+  const stays = !currentUrl || !nextUrl || currentUrl.href === nextUrl.href;
+  if (/^\/account\/wishlist\/?$/.test(sentTo) && formData?.get('js') === '1' && stays) return false;
+  return defaultShouldRevalidate;
 }
 
 /** The words above a form as paragraphs (a blank line starts one) */

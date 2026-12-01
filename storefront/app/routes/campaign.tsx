@@ -29,6 +29,9 @@ import type { CampaignFact } from '@erp/storefront/storefrontCampaignRules';
  * and inside its days; before and after, its address is a 404 like any other. The text is plain: a blank line starts a
  * paragraph, and nothing in it is read as HTML.
  */
+// v12 phase 12c: a heart changed in place reads nothing of the page again
+export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
+
 export async function loader({ params, request }: Route.LoaderArgs) {
   const [found, buyer] = await Promise.all([campaign(params.slug), pricingGroup(request)]);
   const siteUrl = siteEnv().siteUrl;

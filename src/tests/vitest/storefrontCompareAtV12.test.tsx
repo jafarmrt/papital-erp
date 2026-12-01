@@ -33,7 +33,7 @@ const { RialDisplayProvider } = await import('../../contexts/RialDisplayContext'
 const ROW: StorefrontProductAdminRow = {
   itemId: 7, code: 'CA-1', name: 'گوشواره', category: '', collections: [], hasCover: true, retailPrice: '8900000', sellable: 3,
   published: true, slug: 'ca-1', seoTitle: '', seoDescription: '', sortOrder: 0, version: 2, blocker: null,
-  compareAtPrice: '11200000', discountPercent: 20,
+  compareAtPrice: '11200000', discountPercent: 20, wishlisted: 0,
 };
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const wrap = (node: React.ReactNode) => render(<QueryClientProvider client={client()}><RialDisplayProvider>{node}</RialDisplayProvider></QueryClientProvider>);

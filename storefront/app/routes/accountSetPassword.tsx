@@ -3,6 +3,7 @@ import { Form, Link, redirect, useNavigation } from 'react-router';
 import type { Route } from './+types/accountSetPassword';
 import { siteEnv } from '../lib/site.server';
 import { accountCall, crossSite, sameSite, sessionCookie, type SessionAnswer } from '../lib/account.server';
+import { dropPendingUnlessWishlist } from '../lib/wishlist.server';
 import { pageMeta } from '../lib/meta';
 import { publicSettings } from '../lib/api.server';
 import { AccountShell, AccountsClosed, Field, FormError, SubmitButton } from '../components/AccountForm';
@@ -31,7 +32,7 @@ export async function action({ request }: Route.ActionArgs) {
   const token = String(form.get('token') ?? '');
   if (!LINK_KEY.test(token)) return { error: 'پیوند کامل باز نشده است؛ پیوندی را که فروشگاه فرستاده، کامل باز کنید.' };
   const answer = await accountCall<SessionAnswer>(request, 'POST', '/auth/set-password', { token, password: String(form.get('password') ?? '').slice(0, 200) });
-  if (answer.data) return redirect('/', { headers: { 'Set-Cookie': sessionCookie(answer.data.sessionToken) } });
+  if (answer.data) return redirect('/', { headers: dropPendingUnlessWishlist(new Headers({ 'Set-Cookie': sessionCookie(answer.data.sessionToken) }), '/') });
   return { error: answer.error };
 }
 

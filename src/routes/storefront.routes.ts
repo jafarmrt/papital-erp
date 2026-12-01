@@ -18,6 +18,7 @@ import {
   createShippingMethod, deleteShippingMethod, listShippingMethods, updateShippingMethod,
 } from '../services/storefront/storefrontShipping.service.js';
 import { STOREFRONT_PAGE_MAX, listStorefrontProducts, saveStorefrontProduct } from '../services/storefront/storefrontProducts.service.js';
+import { setWishlistOnSite } from '../services/storefront/storefrontWishlistSwitch.js';
 import {
   ADMIN_ORDER_PAGE_MAX, approveOnAccount, cancelOrder, confirmPayment, fulfilOrder, listOrders, orderDetail, receiptImage, rejectReceipt,
 } from '../services/storefront/storefrontOrderAdmin.service.js';
@@ -213,6 +214,12 @@ router.get('/products', requirePermission(STOREFRONT_VIEW_PERMISSION), validate(
 
 router.put('/products/:itemId', requirePermission(STOREFRONT_MANAGE_PERMISSION), validate(productSaveSchema), asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await saveStorefrontProduct(req, Number(req.params.itemId), req.body) });
+}));
+
+// v12 phase 12c: «علاقه‌مندی‌ها روی سایت باشد», sent its target state (shown with «کالاهای سایت», whose rows count the kept)
+const wishlistSiteSchema = z.object({ body: z.object({ enabled: z.boolean() }).strict() });
+router.put('/wishlist/site', requirePermission(STOREFRONT_MANAGE_PERMISSION), validate(wishlistSiteSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await setWishlistOnSite(req, req.body.enabled) });
 }));
 
 router.get('/seo', requirePermission(STOREFRONT_VIEW_PERMISSION), asyncHandler(async (_req: Request, res: Response) => {

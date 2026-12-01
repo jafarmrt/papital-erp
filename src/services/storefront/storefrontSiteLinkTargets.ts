@@ -9,13 +9,15 @@ import { campaignOpenNow } from './storefrontCampaigns.service.js';
 import { newsLinkTargets, newsListLive } from './storefrontNewsLinks.js';
 import { pageLinkTargets } from './storefrontPageLinks.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
+import { wishlistOn } from './storefrontWishlistSwitch.js';
 
 /**
  * v12 phase 10e: where a link chosen as in the menus leads on the site now, moved out of `storefrontMenuPublic.ts`
  * unchanged so a slide's button and a banner are resolved by the same code as a menu item. The ERP builds every
  * address: a product's, a campaign page's, a page's and a news item's from their current slugs, so a link follows a
  * change of slug; a link whose target the site does not have now (a category or collection with no item on the site,
- * a product off the site, a campaign page outside its days, an unpublished page, the cart while no order is taken)
+ * a product off the site, a campaign page outside its days, an unpublished page, the cart while no order is taken,
+ * «علاقه‌مندی‌ها» while its switch is off)
  * leads nowhere.
  */
 export interface LinkRef {
@@ -44,6 +46,8 @@ export async function siteLinkResolver(refs: readonly LinkRef[]): Promise<(ref: 
   // v12 phase 10d: the news items named, and whether the site has its list of news now (read only when a link leads there)
   const news = await newsLinkTargets(orm, ids(refs.map(r => r.newsId)));
   const newsList = refs.some(r => r.kind === 'page' && r.target === 'news') && await newsListLive(orm);
+  // v12 phase 12c: «علاقه‌مندی‌ها» is an account page: only while the site takes orders and the switch is on
+  const wishlist = ordering && refs.some(r => r.kind === 'page' && r.target === 'wishlist') && await wishlistOn(orm);
 
   return (ref) => {
     const kind = isMenuLinkKind(ref.kind) ? ref.kind : null;
@@ -70,6 +74,7 @@ export async function siteLinkResolver(refs: readonly LinkRef[]): Promise<(ref: 
       }
       case 'page':
         if (ref.target === 'news' && !newsList) return null;
+        if (ref.target === 'wishlist' && !wishlist) return null;
         return !ordering && (ref.target === 'cart' || ref.target === 'track') ? null : menuRuleHref(kind, ref.target);
       case 'path': case 'url': return menuRuleHref(kind, ref.target);
       default: return null;
