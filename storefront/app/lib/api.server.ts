@@ -6,7 +6,7 @@ import type { StorefrontCampaignPage, StorefrontCampaignSummary, StorefrontEnded
 import { CAMPAIGN_SLUG_MAX } from '@erp/storefront/storefrontCampaignRules';
 import { siteEnv } from './site.server';
 import { STOREFRONT_QUERY_TEXT_MAX, STOREFRONT_SLUG_MAX } from '@erp/storefront/storefrontRules';
-import { CATALOG_PAGE_SIZE, type CatalogSort } from './catalog';
+import { CATALOG_PAGE_SIZE, type CatalogSort, type ListFilters } from './catalog';
 import { NO_MENUS, safeMenus, type SiteMenus } from './menus';
 import { DEFAULT_SHOP, siteShop, type SiteShop } from './shopInfo';
 import type { StorefrontPageSummary } from '@erp/storefront/storefrontPagePublicContracts';
@@ -110,6 +110,9 @@ export interface CatalogQuery {
   collection?: string;
   category?: string;
   sort?: CatalogSort;
+  /** v12 phase 12a (start plan §9.2): the list's filters (`catalog.ts`) and whether to answer each choice's count */
+  filters?: ListFilters;
+  facets?: boolean;
 }
 
 /** `visitor`: the searching visitor's address ('' = a shared read), passed on to the ERP when the answer is not kept */
@@ -121,6 +124,17 @@ export function catalog(query: CatalogQuery, visitor = ''): Promise<StorefrontCa
   if (query.collection) params.set('collection', query.collection);
   if (query.category) params.set('category', query.category);
   if (query.sort && query.sort !== 'default') params.set('sort', query.sort);
+  const f = query.filters;
+  if (f) {
+    // a price bound is whole tomans on the site and whole rials in the ERP
+    if (f.min) params.set('min_price', `${f.min}0`);
+    if (f.max) params.set('max_price', `${f.max}0`);
+    if (f.stock) params.set('in_stock', '1');
+    if (f.sale) params.set('on_sale', '1');
+    if (f.color) params.set('color', f.color);
+    if (f.material) params.set('material', f.material);
+  }
+  if (query.facets) params.set('facets', '1');
   return get<StorefrontCatalogPage>(`/products?${params}`, CATALOG_TTL_MS, visitor);
 }
 

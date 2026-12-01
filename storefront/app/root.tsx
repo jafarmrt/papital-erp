@@ -205,7 +205,7 @@ export function meta({ error, data }: Route.MetaArgs) {
   const brandName = data?.shop?.brand.fullName || DEFAULT_SHOP.brand.fullName;
   // each of the three pages `ErrorBoundary` draws has the title of its own heading
   const title = status === 404 ? (text?.seoTitle || fixedTitle(text, 'این صفحه پیدا نشد'))
-    : status === 429 ? 'جست‌وجوی زیادی در یک دقیقه' : 'فروشگاه لحظه‌ای در دسترس نیست';
+    : status === 429 ? 'جست‌وجو و فیلتر زیادی در یک دقیقه' : 'فروشگاه لحظه‌ای در دسترس نیست';
   return [
     { title: `${title} | ${brandName}` }, { name: 'robots', content: 'noindex' },
     ...(text?.seoDescription ? [{ name: 'description', content: text.seoDescription }] : []),
@@ -215,12 +215,12 @@ export function meta({ error, data }: Route.MetaArgs) {
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const notFound = isRouteErrorResponse(error) && error.status === 404;
   const text = useRootData()?.notFoundText;
-  // v12 phase 7: one visitor's searches past the limit (the shop itself is fine)
+  // v12 phase 7: one visitor's searches past the limit (the shop itself is fine); v12 phase 12a: or filtered lists
   if (isRouteErrorResponse(error) && error.status === 429) {
     return (
       <section className="mx-auto max-w-xl px-4 py-24 text-center">
-        <h1 className="text-2xl font-extrabold">جست‌وجوی زیادی در یک دقیقه</h1>
-        <p className="mt-3 text-muted-foreground">یک دقیقهٔ دیگر دوباره جست‌وجو کنید. دیدن محصولات و کالکشن‌ها همین حالا هم کار می‌کند.</p>
+        <h1 className="text-2xl font-extrabold">جست‌وجو و فیلتر زیادی در یک دقیقه</h1>
+        <p className="mt-3 text-muted-foreground">یک دقیقهٔ دیگر دوباره امتحان کنید. دیدن محصولات و کالکشن‌ها بی فیلتر همین حالا هم کار می‌کند.</p>
         <a href="/products" className="mt-8 inline-flex min-h-11 items-center rounded-control bg-primary px-6 font-medium text-primary-foreground">همهٔ محصولات</a>
       </section>
     );

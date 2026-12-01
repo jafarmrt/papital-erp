@@ -28,7 +28,10 @@ const MENUS = {
   ],
   bottom: [
     link('خانه', '/', { icon: 'home' }), link('سبد', '/cart', { icon: 'bag', role: 'cart' }),
-    link('هدیه', '/corporate-gift', { icon: 'gift' }), link('حساب', '/account', { icon: 'user', role: 'account' }),
+    link('هدیه', '/corporate-gift', { icon: 'gift' }),
+    // v12 phase 12a: «دسته‌ها» and one category's own address
+    link('دسته‌ها', '/categories'), link('گوشواره', `/categories/${encodeURIComponent('گوشواره')}`),
+    link('حساب', '/account', { icon: 'user', role: 'account' }),
     link('بیرون', 'https://blog.example/', { icon: 'book', external: true }),
   ],
 };
@@ -102,7 +105,15 @@ describe('menus built in the ERP', () => {
     expect(bar).not.toContain('blog.example');
     expect(bar).toContain('href="/account/sign-in"');
     expect(bar).toContain('ورود');
-    expect(bar).toContain('grid-cols-3');
+    expect(bar).toContain('grid-cols-5');
+  });
+
+  it('marks «دسته‌ها» on a category\'s own list, unless the bar has a button of that category (v12 phase 12a)', async () => {
+    const current = (bar: string) => [...bar.matchAll(/<a[^>]*aria-current="page"[^>]*>[^]*?<\/a>/g)].map(m => (/href="\/categories"/.test(m[0]) ? 'دسته‌ها' : /href="\/categories\/[^"]+"/.test(m[0]) ? 'گوشواره' : 'other'));
+    // red before: only the button whose address was the page's was marked, so a category's list marked nothing
+    expect(current(section(await html(`/categories/${encodeURIComponent('گردنبند')}`), /data-bottom-nav/, '</nav>'))).toEqual(['دسته‌ها']);
+    // and with «دسته‌ها» marked on every category, this page marked two buttons
+    expect(current(section(await html(`/categories/${encodeURIComponent('گوشواره')}`), /data-bottom-nav/, '</nav>'))).toEqual(['گوشواره']);
   });
 
   it('cuts a submenu at twelve links and drops a path with a control character', async () => {

@@ -5,7 +5,7 @@
  * that started before such a change never stores its older list.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ON_SALE_KEEP_MS, forgetOnSale, keepOnSaleFor, keptOnSale } from '../../services/storefront/storefrontOnSaleCache';
+import { ON_SALE_KEEP_MS, forgetOnSale, keepOnSaleFor, keptOnSale, keptStock } from '../../services/storefront/storefrontOnSaleCache';
 
 describe('the kept list of items on the site', () => {
   beforeEach(() => {
@@ -61,5 +61,32 @@ describe('the kept list of items on the site', () => {
     await expect(keptOnSale('retail', failing)).rejects.toThrow('database down');
     await expect(keptOnSale('retail', failing)).rejects.toThrow('database down');
     expect(failing).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the stock of the lists\' filters per warehouse and items, for the window, and forgets it with the list (v12 phase 12a)', async () => {
+    const read = vi.fn(async () => new Map([[1, 4], [2, 0]]));
+    const [first, second] = await Promise.all([keptStock('|1,2', read), keptStock('|1,2', read)]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(second).toBe(first);
+    expect(first.get(1)).toBe(4);
+    // another warehouse or another set of items is read on its own
+    await keptStock('W2|1,2', read);
+    await keptStock('W2|1,2,3', read);
+    expect(read).toHaveBeenCalledTimes(3);
+    await keptStock('W2|1,2,3', read);
+    expect(read).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(ON_SALE_KEEP_MS);
+    await keptStock('W2|1,2,3', read);
+    expect(read).toHaveBeenCalledTimes(4);
+    // a publish or a settings save forgets it, also a read already on its way
+    let release: (value: Map<number, number>) => void = () => undefined;
+    const slow = vi.fn(() => new Promise<Map<number, number>>((resolve) => { release = resolve; }));
+    const before = keptStock('W2|1,2,3,4', slow);
+    forgetOnSale();
+    release(new Map([[4, 9]]));
+    await before;
+    const fresh = vi.fn(async () => new Map([[4, 0]]));
+    expect((await keptStock('W2|1,2,3,4', fresh)).get(4)).toBe(0);
+    expect(fresh).toHaveBeenCalledTimes(1);
   });
 });

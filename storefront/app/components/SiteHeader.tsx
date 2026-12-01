@@ -23,6 +23,9 @@ function MenuLink({ item, className, current }: { item: SiteMenuItem; className:
     : <Link to={item.href} className={className} aria-current={current ? 'page' : undefined}>{item.label}</Link>;
 }
 
+/** a path segment as its text; a malformed one stays as it is */
+const safeDecode = (segment: string) => { try { return decodeURIComponent(segment); } catch { return segment; } };
+
 export function SiteHeader({ brand, categories, logoUrl, ordering, cartCount, signedIn, headerMenu = null, drawerMenu = null }: {
   /** v12 phase 10a: the brand's name and motto of the ERP's «اطلاعات فروشگاه» */
   brand: SiteBrand; categories: StorefrontFacet[]; logoUrl: string; ordering: boolean; cartCount: number; signedIn: boolean;
@@ -31,10 +34,10 @@ export function SiteHeader({ brand, categories, logoUrl, ordering, cartCount, si
   const accountTo = signedIn ? '/account' : '/account/sign-in';
   const accountLabel = signedIn ? 'حساب من' : 'ورود به حساب';
   const nav = [{ to: '/products', label: 'همهٔ محصولات' }, ...categories.map(c => ({ to: categoryPath(c.name), label: c.name }))];
-  // every link here is /products with or without ?category=, so the path alone cannot tell which one is open
+  // every link here is /products or a category's own address (v12 phase 12a: /categories/<name>)
   const location = useLocation();
-  const category = location.pathname === '/products' ? new URLSearchParams(location.search).get('category') : null;
-  const activeTo = location.pathname !== '/products' ? '' : category ? categoryPath(category) : '/products';
+  const categoryHere = /^\/categories\/([^/]+)$/.exec(location.pathname)?.[1];
+  const activeTo = location.pathname === '/products' ? '/products' : categoryHere ? categoryPath(safeDecode(categoryHere)) : '';
   const navKey = `${location.pathname}${location.search}`;
   const isHere = (item: SiteMenuItem) => !item.external && item.href !== '' && item.href === navKey;
   const drawerLine = 'flex min-h-12 items-center text-lg font-medium';

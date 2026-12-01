@@ -97,7 +97,7 @@ describe('the words of the fixed pages', () => {
   });
 
   it('keeps the words of a search, a category and a collection, which are not «همهٔ محصولات»', async () => {
-    for (const address of ['/products?q=%DA%AF%D8%B1%D8%AF%D9%86%D8%A8%D9%86%D8%AF', '/products?category=%DA%AF%D8%B1%D8%AF%D9%86%D8%A8%D9%86%D8%AF', `/collections/${encodeURIComponent('نمونه‌الف')}`]) {
+    for (const address of ['/products?q=%DA%AF%D8%B1%D8%AF%D9%86%D8%A8%D9%86%D8%AF', '/categories/%DA%AF%D8%B1%D8%AF%D9%86%D8%A8%D9%86%D8%AF', `/collections/${encodeURIComponent('نمونه‌الف')}`]) {
       const { status, html } = await page(address);
       expect(status, address).toBe(200);
       expect(h1(html), address).not.toBe('همهٔ زیورهای ما');

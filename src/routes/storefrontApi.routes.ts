@@ -8,9 +8,10 @@ import { validate } from '../middleware/validate.js';
 import { NotFoundError, UnauthorizedError } from '../errors/customErrors.js';
 import { isStorefrontApiKey, isStorefrontEnabled } from '../services/storefront/storefrontSettings.service.js';
 import {
-  CATALOG_PAGE_MAX, CATALOG_SORTS, catalogFacets, catalogPage, productBySlug, publicSettings, storefrontMediaFile, type CatalogSort,
+  CATALOG_PAGE_MAX, CATALOG_SORTS, catalogFacets, catalogPage, productBySlug, publicSettings, storefrontMediaFile,
 } from '../services/storefront/storefrontCatalog.service.js';
 import { STOREFRONT_QUERY_TEXT_MAX, STOREFRONT_SLUG_MAX } from '../lib/storefront/storefrontRules.js';
+import { CATALOG_PRICE_PATTERN } from '../lib/storefront/storefrontCatalogFilters.js';
 import { publicBrand } from '../services/storefront/storefrontBrand.service.js';
 import {
   GIFT_MESSAGE_MAX, ORDER_LINES_MAX, ORDER_TRACK_TRIES_PER_ORDER_HOUR, ORDER_TRACK_TRIES_PER_VISITOR_HOUR, PAYMENT_METHODS, RECEIPT_TRANSFER_KINDS,
@@ -157,6 +158,10 @@ const catalogSchema = z.object({
     collection: z.string().max(STOREFRONT_QUERY_TEXT_MAX).optional(),
     category: z.string().max(STOREFRONT_QUERY_TEXT_MAX).optional(),
     sort: z.enum(CATALOG_SORTS).optional(),
+    // v12 phase 12a (start plan §9.2): the list's filters, a price bound in whole rials and a flag as «1»
+    min_price: z.string().regex(CATALOG_PRICE_PATTERN).optional(), max_price: z.string().regex(CATALOG_PRICE_PATTERN).optional(),
+    in_stock: z.literal('1').optional(), on_sale: z.literal('1').optional(), facets: z.literal('1').optional(),
+    color: z.string().max(STOREFRONT_QUERY_TEXT_MAX).optional(), material: z.string().max(STOREFRONT_QUERY_TEXT_MAX).optional(),
   }).passthrough(),
 });
 const slugSchema = z.object({ params: z.object({ slug: z.string().min(1).max(STOREFRONT_SLUG_MAX) }).passthrough() });
@@ -192,10 +197,12 @@ router.get('/redirects', asyncHandler(async (_req: Request, res: Response) => {
 }));
 
 router.get('/products', visitorReadLimiter, validate(catalogSchema), asyncHandler(async (req: Request, res: Response) => {
-  const query = req.query as { page?: number; limit?: number; q?: string; collection?: string; category?: string; sort?: CatalogSort };
+  const query = req.query as z.output<typeof catalogSchema>['query'];
   res.json(await catalogPage({
     page: query.page ?? 1, limit: Math.min(query.limit ?? 24, CATALOG_PAGE_MAX), q: query.q ?? '',
     collection: query.collection ?? '', category: query.category ?? '', sort: query.sort ?? 'default',
+    minPrice: query.min_price ?? '', maxPrice: query.max_price ?? '', inStock: query.in_stock === '1', onSale: query.on_sale === '1',
+    color: query.color ?? '', material: query.material ?? '', facets: query.facets === '1',
   }));
 }));
 
