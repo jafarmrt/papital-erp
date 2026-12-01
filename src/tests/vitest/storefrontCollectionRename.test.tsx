@@ -105,7 +105,7 @@ describe('renaming a collection on the collections screen of the site', () => {
     fireEvent.click(screen.getByRole('button', { name: 'بررسی پیش از تغییر' }));
     expect(await screen.findByRole('button', { name: 'یکی کردن با «فیروزه»' })).toBeTruthy();
     expect(screen.getByText('کالکشن «فیروزه» از پیش هست: دو کالکشن یکی می‌شوند.')).toBeTruthy();
-    expect(screen.getByText('با یکی کردن، حراج‌ها، صفحه‌های ویژه و گروه‌های خریدارانِ هر دو کالکشن همهٔ محصولات «فیروزه» را در بر می‌گیرند.')).toBeTruthy();
+    expect(screen.getByText('پس از این کار، حراج‌ها، صفحه‌های ویژه و گروه‌های خریدارانی که نام «لوتوس» یا «فیروزه» را دارند همهٔ محصولات «فیروزه» را در بر می‌گیرند.')).toBeTruthy();
 
     type('فیروزه ۲');
     expect(screen.queryByRole('button', { name: /یکی کردن با/ })).toBeNull();

@@ -158,10 +158,16 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
     await make('5', [bare]);
     const widening = (await plan(both, bare, fresh)).body.data as Body;
     if (widening.merging !== true || widening.shopKeyNeeded !== true || widening.shopKeyMissing !== true) wrong.push(`a merge into a collection with a sale: ${JSON.stringify(widening).slice(0, 300)}`);
+    // and a plain rename onto a name a buyer group is already limited to (no product yet) widens that group
+    const future = `آینده آزمون ${tag}`;
+    const [later] = await orm.insert(storefrontBuyerGroups).values({ code: `rf${tag}`, title: `گروه آینده ${tag}`, catalogScope: 'collections', collections: [future] }).returning();
+    made.groups.push(later.id);
+    const ontoGroup = (await plan(both, bare, future)).body.data as Body;
+    if (ontoGroup.merging !== false || ontoGroup.shopKeyNeeded !== true || ontoGroup.shopKeyMissing !== true) wrong.push(`a rename onto a group's name: ${JSON.stringify(ontoGroup).slice(0, 300)}`);
     const mergePlan = (await plan(both, fresh, other)).body.data as Body;
     if (mergePlan.merging !== true || mergePlan.shopKeyNeeded !== true || mergePlan.shopKeyMissing !== true) wrong.push(`the merge's plan: ${JSON.stringify(mergePlan).slice(0, 300)}`);
     const held = await rename(both, fresh, other);
-    if (held.status !== 403 || held.body.code !== 'COLLECTION_MERGE_NEEDS_SHOP_KEY' || (await row(a.id)).collections.join('|') !== `${fresh}|${other}`) {
+    if (held.status !== 403 || held.body.code !== 'COLLECTION_RENAME_NEEDS_SHOP_KEY' || (await row(a.id)).collections.join('|') !== `${fresh}|${other}`) {
       wrong.push(`a merge without the shop key: ${held.status} ${JSON.stringify(held.body).slice(0, 200)}`);
     }
     const merge = await rename(shop, fresh, other);
@@ -195,6 +201,14 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
     const e = await make('6', [spaced]);
     const tidy = await rename(both, spaced, spaced.replace(/\s+/g, ' '));
     if (tidy.status !== 200 || (await row(e.id)).collections.join('|') !== spaced.replace(/\s+/g, ' ')) wrong.push(`an old name with two spaces: ${tidy.status} ${JSON.stringify(tidy.body).slice(0, 200)}`);
+
+    // 9) a name the address folding drops («amp») writes no row for the bare /collections address
+    const amp = await make('7', ['amp']);
+    const fromAmp = await rename(both, 'amp', `آمپ آزمون ${tag}`);
+    const bareRows = await orm.select().from(storefrontRedirects).where(and(eq(storefrontRedirects.fromPath, '/collections'), eq(storefrontRedirects.isDeleted, 0)));
+    if (fromAmp.status !== 200 || (fromAmp.body.data as Body).redirected !== false || bareRows.length > 0 || (await row(amp.id)).collections[0] !== `آمپ آزمون ${tag}`) {
+      wrong.push(`a collection named amp: ${fromAmp.status} ${JSON.stringify(fromAmp.body).slice(0, 200)} rows ${bareRows.length}`);
+    }
 
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({ id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart }));

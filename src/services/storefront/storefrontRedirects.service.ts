@@ -321,7 +321,11 @@ export async function redirectRenamedCollection(req: Request, tx: DbExecutor, re
   await lockRedirects(tx);
   const actor = userOf(req);
   const at = systemNowUtcIso();
-  const keyOf = (name: string) => legacyPathKey(`/collections/${encodeURIComponent(name)}`);
+  // a key without the name's own segment (a name «feed», «amp» or «embed» is dropped by the folding) is never written
+  const keyOf = (name: string) => {
+    const key = legacyPathKey(`/collections/${encodeURIComponent(name)}`);
+    return key?.startsWith('/collections/') ? key : null;
+  };
   const fromKey = keyOf(rename.from);
   const toKey = keyOf(rename.to);
   // the rows that led to the old collection lead to the new one; so does a row kept on the new name's own address (a name

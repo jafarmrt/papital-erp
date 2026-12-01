@@ -87,14 +87,15 @@ async function planOf(executor: DbExecutor, from: string, to: string, caller: Re
     .from(storefrontPages).where(eq(storefrontPages.isDeleted, 0)).orderBy(asc(storefrontPages.id));
   const hasWords = (name: string) => words.some(w => w.name === name);
   const merging = Number(taken) > 0 || hasWords(to);
-  // a merge widens the old name's sales, pages and groups to the other's products, and the other's to the old name's
+  // a merge widens the old name's sales, pages and groups to the other's products; and the new name's own (even with no
+  // product yet: a group may be limited to a collection to come) reach the old name's products, merge or not
   const counted = async (rows: Promise<Array<{ n: number }>>) => Number((await rows)[0]?.n ?? 0);
   const n = sql<number>`count(*)::int`;
-  const shopRows = !merging ? 0 : await counted(executor.select({ n }).from(storefrontSales)
+  const shopRows = await counted(executor.select({ n }).from(storefrontSales)
     .where(and(eq(storefrontSales.isDeleted, 0), eq(storefrontSales.scope, 'collection'), eq(storefrontSales.collection, to))))
     + await counted(executor.select({ n }).from(storefrontCampaigns).where(and(eq(storefrontCampaigns.isDeleted, 0), eq(storefrontCampaigns.collection, to))))
     + await counted(executor.select({ n }).from(storefrontBuyerGroups).where(and(eq(storefrontBuyerGroups.isDeleted, 0), sql`${to} = ANY(${storefrontBuyerGroups.collections})`)));
-  const shopKeyNeeded = merging && sales.length + campaigns.length + groups.length + shopRows > 0;
+  const shopKeyNeeded = shopRows > 0 || (merging && sales.length + campaigns.length + groups.length > 0);
   const shown = (rows: Array<{ id: number; title: string }>) => rows.slice(0, LISTED_MAX).map(r => (caller.seesShop ? r : { id: r.id, title: '' }));
   return {
     from, to, products: Number(products), merging,
@@ -134,8 +135,8 @@ export async function renameCollection(req: Request, raw: { from: string; to: st
     const plan = await planOf(tx, from, to, caller);
     if (plan.shopKeyMissing) {
       throw new ForbiddenError(
-        `یکی کردن «${from}» با «${to}» حراج، صفحهٔ ویژه یا گروه خریداران یکی از آن دو را به محصولات دیگری هم می‌کشاند و کلید «مدیریت فروشگاه سایت» را هم می‌خواهد.`,
-        undefined, 'COLLECTION_MERGE_NEEDS_SHOP_KEY',
+        `تغییر «${from}» به «${to}» حراج، صفحهٔ ویژه یا گروه خریدارانی را به محصولات بیشتری می‌کشاند و کلید «مدیریت فروشگاه سایت» را هم می‌خواهد.`,
+        undefined, 'COLLECTION_RENAME_NEEDS_SHOP_KEY',
       );
     }
     const products = await renameCollectionOnItems(tx, from, to, { req, userId: req.user?.id, username: actor });

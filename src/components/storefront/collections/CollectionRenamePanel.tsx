@@ -29,7 +29,7 @@ function PlanLines({ plan }: { plan: CollectionRenamePlan }) {
     plan.groups.length ? `گروه خریداران: ${titles(plan.groups)}` : '',
     plan.menus.length ? `پیوند منو در ${plan.menus.map(menuTitle).join('، ')}` : '',
     plan.words === 'move' ? 'متن و تصویر کالکشن با نام تازه می‌ماند.' : '',
-    plan.shopKeyNeeded ? `با یکی کردن، حراج‌ها، صفحه‌های ویژه و گروه‌های خریدارانِ هر دو کالکشن همهٔ محصولات «${plan.to}» را در بر می‌گیرند.` : '',
+    plan.shopKeyNeeded ? `پس از این کار، حراج‌ها، صفحه‌های ویژه و گروه‌های خریدارانی که نام «${plan.from}» یا «${plan.to}» را دارند همهٔ محصولات «${plan.to}» را در بر می‌گیرند.` : '',
     plan.words === 'keep-both' ? `کالکشن «${plan.to}» متن و تصویر خودش را دارد؛ متن «${plan.from}» جدا و بی‌محصول در فهرست می‌ماند.` : '',
     'نشانی قدیمی صفحهٔ کالکشن در سایت به نشانی تازه می‌رود.',
   ].filter(Boolean);
@@ -104,7 +104,7 @@ export function CollectionRenamePanel({ name, names, onDone }: { name: string; n
           <PlanLines plan={shown} />
           <PagesLeft pages={shown.pages} />
           {shown.shopKeyMissing && (
-            <p role="alert" className="text-xs leading-6 text-rose-800">یکی کردن این دو کالکشن حراج، صفحهٔ ویژه یا گروه خریداران را گسترده‌تر می‌کند و کلید «مدیریت فروشگاه سایت» را هم می‌خواهد؛ از کسی که آن را دارد بخواهید.</p>
+            <p role="alert" className="text-xs leading-6 text-rose-800">این کار حراج، صفحهٔ ویژه یا گروه خریداران را گسترده‌تر می‌کند و کلید «مدیریت فروشگاه سایت» را هم می‌خواهد؛ از کسی که آن را دارد بخواهید.</p>
           )}
           <button type="button" className={`${button} bg-violet-600 text-white`} disabled={rename.isPending || shown.shopKeyMissing} onClick={send}>
             {shown.merging ? `یکی کردن با «${shown.to}»` : `تغییر نام به «${shown.to}»`}
