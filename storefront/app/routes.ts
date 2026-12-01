@@ -6,6 +6,8 @@ export default [
   route('collections/:name', 'routes/products.tsx', { id: 'collection' }),
   route('p/:slug', 'routes/product.tsx'),
   route('media/:file', 'routes/media.ts'),
+  // site design piece 17: the video of a «فیلم کوتاه» part (its `Range` answered by the ERP)
+  route('media/video/:file', 'routes/mediaVideo.ts'),
   route('brand/:kind', 'routes/brandImage.ts'),
   // brand redesign: the Doran display face, read from a folder on the server (never in this public repository)
   route('brand-fonts/:file', 'routes/brandFont.ts'),
@@ -25,6 +27,7 @@ export default [
   // v12 phase 10c: «پیش‌نمایش»: a colleague's one-hour link to a page's draft, and the draft's images under the same key
   route('preview/:token', 'routes/pagePreview.tsx'),
   route('preview/:token/media/:file', 'routes/pagePreviewMedia.ts'),
+  route('preview/:token/video/:file', 'routes/pagePreviewVideo.ts'),
   // v11 phase 8.4b: sign-in, sign-up, the set-password link and sign-out (the /account area itself is 8.2b's)
   route('account/sign-in', 'routes/accountSignIn.tsx'),
   route('account/sign-up', 'routes/accountSignUp.tsx'),

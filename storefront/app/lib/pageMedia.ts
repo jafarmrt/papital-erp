@@ -11,5 +11,12 @@ const PageMediaContext = createContext<PageMediaPath>(mediaPath);
 export const PageMediaProvider = PageMediaContext.Provider;
 export const usePageMediaPath = (): PageMediaPath => useContext(PageMediaContext);
 
+/** Site design piece 17: where the video of a «فیلم کوتاه» part is read from (`/media/video/<file>`, or a preview's own) */
+export type PageVideoPath = (sha256: string) => string;
+const PageVideoContext = createContext<PageVideoPath>(sha256 => `/media/video/${sha256}.mp4`);
+export const PageVideoProvider = PageVideoContext.Provider;
+export const usePageVideoPath = (): PageVideoPath => useContext(PageVideoContext);
+export const previewVideoPath = (token: string): PageVideoPath => sha256 => `/preview/${token}/video/${sha256}.mp4`;
+
 /** The image path of a preview: `/preview/<key>/media/<file>` */
 export const previewMediaPath = (token: string): PageMediaPath => (sha256, thumb = false) => `/preview/${token}/media/${sha256}${thumb ? '-thumb' : ''}.webp`;

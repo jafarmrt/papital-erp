@@ -1,6 +1,7 @@
 import { Suspense, lazy, useId } from 'react';
 import { Plus } from 'lucide-react';
 import type { MenuLinkOptions } from '../../../lib/storefront/storefrontMenuContracts';
+import type { PageVideoInfo } from '../../../lib/storefront/storefrontPageContracts';
 import {
   BUTTON_LABEL_MAX, CARD_TEXT_MAX, CARD_TITLE_MAX, GALLERY_LAYOUTS, GALLERY_LAYOUT_TITLES, GALLERY_MAX, GALLERY_STRIP_MAX, ICON_CARDS_MAX, IMAGE_ALT_MAX, MAP_ADDRESS_MAX, PAGE_ICONS, PAGE_ICON_TITLES, PEOPLE_MAX,
   PERSON_CONTACT_MAX, PERSON_NAME_MAX, PERSON_ROLE_MAX, SECTION_TEXT_MAX, SECTION_TITLE_MAX, isHomeSectionKind, type HomeSection, type PageIcon, type PageSection,
@@ -12,6 +13,7 @@ import { FormSectionField } from './FormSectionField';
 import { FaqFields } from './FaqFields';
 import { TileFields } from './TileFields';
 import { ShopPhotoFields } from './ShopPhotoFields';
+import { VideoFields } from './VideoFields';
 import { RowTools, moved } from './RowTools';
 import { ProductRowFields } from './ProductRowFields';
 
@@ -30,6 +32,8 @@ export interface AssetTitles {
   titleOf: (assetId: number | null) => string;
   unusable: (assetId: number | null) => boolean;
   remember: (assetId: number, title: string) => void;
+  /** site design piece 17: a video the saved page names, with why it cannot go onto the site ('' when it can) */
+  video?: (assetId: number | null) => PageVideoInfo | undefined;
 }
 
 export function SectionFields({ section, name, disabled, assets, options, onChange }: {
@@ -236,6 +240,8 @@ export function SectionFields({ section, name, disabled, assets, options, onChan
       return <TileFields section={section} name={name} assets={assets} options={options} onChange={onChange} />;
     case 'shopPhoto':
       return <ShopPhotoFields section={section} name={name} assets={assets} options={options} onChange={onChange} />;
+    case 'video':
+      return <VideoFields section={section} name={name} assets={assets} onChange={onChange} />;
     default:
       // v12 phase 10e: a part only the home page takes
       return isHomeSectionKind(section.kind) ? <HomeSectionFields section={section as HomeSection} name={name} assets={assets} options={options} onChange={onChange} /> : null;

@@ -3,6 +3,7 @@ import { httpsLink } from './storefrontShopInfoRules.js';
 import { HOME_SECTION_KINDS, HOME_SECTION_KIND_TITLES, isHomeSectionKind, type HomeSection } from './storefrontHomeParts.js';
 import { TILE_KIND_TITLES, type TileSection } from './storefrontPageCardParts.js';
 import type { ShopPhotoSection } from './storefrontPageShopPhoto.js';
+import type { VideoSection } from './storefrontPageVideo.js';
 
 /**
  * v12 phase 10b (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2, owner's decisions 4, 23 and 24): the rules of «صفحه‌های
@@ -107,7 +108,7 @@ export const sectionBackgroundChoice = (background: SectionBackground, kind: str
 };
 
 /** the parts every page takes; the parts of the home page alone are `HOME_SECTION_KINDS` (v12 phase 10e) */
-export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'form', 'shippingMethods', 'faq', 'tiles', 'steps', 'shopPhoto'] as const;
+export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'form', 'shippingMethods', 'faq', 'tiles', 'steps', 'shopPhoto', 'video'] as const;
 export const SECTION_KINDS = [...PAGE_SECTION_KINDS, ...HOME_SECTION_KINDS] as const;
 export type SectionKind = typeof SECTION_KINDS[number];
 export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
@@ -127,6 +128,8 @@ export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
   faq: 'پرسش‌های پرتکرار',
   // site design piece 13 (the same words as SHOP_PHOTO_TITLE, which is not imported here: that file reads this one)
   shopPhoto: 'خرید از روی عکس',
+  // site design piece 17 (the same words as VIDEO_TITLE)
+  video: 'فیلم کوتاه',
 };
 /** the kind that reads the live shipping settings belongs to the «ارسال و پرداخت» page alone */
 export const SHIPPING_SECTION_PAGE: BasePageSlug = 'shipping';
@@ -265,7 +268,7 @@ export interface FaqItem { question: string; answer: string }
 export interface FaqSection extends SectionBase { kind: 'faq'; title: string; items: FaqItem[] }
 export type PageSection =
   | HeroSection | TextSection | TextImageSection | IconCardsSection | GallerySection | PeopleSection | MapSection | ProductsSection | ButtonSection
-  | FormSection | ShippingMethodsSection | FaqSection | TileSection | ShopPhotoSection | HomeSection;
+  | FormSection | ShippingMethodsSection | FaqSection | TileSection | ShopPhotoSection | VideoSection | HomeSection;
 
 export interface PageValues {
   title: string;

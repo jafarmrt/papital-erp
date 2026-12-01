@@ -12,6 +12,7 @@ import type {
 } from '../../lib/storefront/storefrontPagePublicContracts.js';
 import { campaignCards, cardsOfItems } from './storefrontCatalog.service.js';
 import { formOnSite } from './storefrontFormPublic.js';
+import { publicVideoOf } from './storefrontPageVideos.js';
 import { siteLinkResolver } from './storefrontSiteLinkTargets.js';
 import { formFitsCompact } from '../../lib/storefront/storefrontFormRules.js';
 
@@ -183,6 +184,12 @@ export async function publicSection(section: PageSection, images: Images, hrefOf
         kind: 'shopPhoto', background, title: section.title, text: section.text, image, imageSide: section.imageSide,
         buttonLabel: section.buttonLabel, buttonHref: linkOf(section.buttonHref), spots,
       } : null;
+    }
+    case 'video': {
+      // site design piece 17: the video by its file key and its poster; a part missing either is not sent
+      const poster = imageOf(images, section.posterAssetId, '');
+      const video = poster ? await publicVideoOf(section.videoAssetId) : null;
+      return poster && video ? { kind: 'video', background, title: section.title, caption: section.caption, video, poster, silentLoop: section.silentLoop } : null;
     }
     default:
       return null;

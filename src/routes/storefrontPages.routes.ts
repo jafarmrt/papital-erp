@@ -9,6 +9,7 @@ import { PAGE_SECTIONS_MAX, PAGE_SEO_DESCRIPTION_MAX, PAGE_SEO_TITLE_MAX, PAGE_S
 import { HERO_OPTIONS_PAGE_MAX, campaignHeroOptions } from '../services/storefront/storefrontCampaigns.service.js';
 import { movePage } from '../services/storefront/storefrontPageMove.service.js';
 import { createPagePreview } from '../services/storefront/storefrontPagePreview.service.js';
+import { videoOptions } from '../services/storefront/storefrontPageVideos.js';
 import {
   createPage, deletePage, listPages, pageDetail, publishPage, revertDraft, saveDraft, unpublishPage,
 } from '../services/storefront/storefrontPages.service.js';
@@ -87,6 +88,12 @@ router.get('/', requirePermission(VIEW), asyncHandler(async (_req: Request, res:
 router.get('/image-options', requirePermission(VIEW), requirePermission(MEDIA_VIEW), validate(imageSchema), asyncHandler(async (req: Request, res: Response) => {
   const query = req.query as { page?: number; limit?: number; q?: string };
   res.json(await campaignHeroOptions({ q: query.q ?? '', page: query.page ?? 1, limit: Math.min(query.limit ?? 24, HERO_OPTIONS_PAGE_MAX) }));
+}));
+
+// site design piece 17: the videos a «فیلم کوتاه» part may name: mp4 files of the media library that fit the site
+router.get('/video-options', requirePermission(VIEW), requirePermission(MEDIA_VIEW), validate(imageSchema), asyncHandler(async (req: Request, res: Response) => {
+  const query = req.query as { page?: number; limit?: number; q?: string };
+  res.json(await videoOptions({ q: query.q ?? '', page: query.page ?? 1, limit: query.limit ?? 24 }));
 }));
 
 router.get('/:id', requirePermission(VIEW), validate(detailSchema), asyncHandler(async (req: Request, res: Response) => {

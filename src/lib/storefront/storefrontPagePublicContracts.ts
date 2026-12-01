@@ -60,6 +60,11 @@ export type StorefrontPageSection =
   | (PublicSectionBase & {
     kind: 'shopPhoto'; title: string; text: string; image: StorefrontPageImage; imageSide: 'right' | 'left'; buttonLabel: string; buttonHref: string;
     spots: Array<{ x: number; y: number; product: StorefrontProductCard }>;
+  })
+  // site design piece 17: «فیلم کوتاه», an mp4 of the library (`GET /api/storefront/v1/videos/<sha256>.mp4`, which answers
+  // `Range`) with its poster; a part whose video or poster has left the library, or no longer fits, is not sent
+  | (PublicSectionBase & {
+    kind: 'video'; title: string; caption: string; video: { sha256: string; width: number | null; height: number | null }; poster: StorefrontPageImage; silentLoop: boolean;
   });
 
 /** One line of `GET /api/storefront/v1/pages`: the pages on the site now, for the sitemap and the site's own links */
