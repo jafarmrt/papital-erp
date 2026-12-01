@@ -58,6 +58,9 @@ describe('account pages', () => {
     expect(html).toContain('فرستادن کد ورود');
     expect(html).toMatch(/name="contact"/i);
     expect(html).toContain('ورود با رمز');
+    // design piece 2: while a code can be sent, the password stays a line to open under the code form, as before
+    expect(html).toMatch(/<details[^>]*><summary[^>]*>ورود با رمز<\/summary>/);
+    expect(html).not.toContain('data-password-sign-in');
     expect(html).toContain('name="robots" content="noindex"');
   });
 
