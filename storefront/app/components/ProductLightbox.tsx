@@ -14,6 +14,9 @@ import { PhotoArrows } from './PhotoArrows';
  * by Esc and by a press on the ground around a photo; the page behind does not scroll while it is open. The arrow keys
  * move between the photos; zooming in with two fingers is the browser's own. It exists only once the script has loaded.
  */
+const widthOf = (image: StorefrontImage) => image.width ?? 1280;
+const heightOf = (image: StorefrontImage) => image.height ?? 1600;
+
 /** the ground around a photo, where a press closes the view */
 const onGround = (target: EventTarget) => target instanceof HTMLElement && target.hasAttribute('data-zoom-ground');
 
@@ -30,10 +33,9 @@ export function ProductLightbox({ images, start, onClosed }: { images: readonly 
     if (!element) return undefined;
     if (!element.open) element.showModal();
     element.querySelector<HTMLElement>('[data-close]')?.focus();
-    // the page behind stays where it is, and does not shift sideways as its scrollbar goes
+    // the page behind stays where it is
     const page = document.documentElement;
-    const [overflow, gutter] = [page.style.overflow, page.style.scrollbarGutter];
-    if (window.innerWidth > page.clientWidth) page.style.scrollbarGutter = 'stable';
+    const overflow = page.style.overflow;
     page.style.overflow = 'hidden';
     const closed = () => { if (!element.open) closedRef.current(seen.current); };
     element.addEventListener('close', closed);
@@ -41,11 +43,13 @@ export function ProductLightbox({ images, start, onClosed }: { images: readonly 
       element.removeEventListener('close', closed);
       if (element.open) element.close();
       page.style.overflow = overflow;
-      page.style.scrollbarGutter = gutter;
     };
   }, []);
-  // it opens on the photo the gallery showed, at once
-  useEffect(() => { go(start, true); }, [go, start]);
+  // it opens on the photo the gallery showed, at once; until then the row's photo is not the one in view
+  const moved = useRef(false);
+  useEffect(() => { moved.current = true; go(start, true); }, [go, start]);
+  // the photos next to the one in view load ahead, as a browser may not look ahead along a row that scrolls sideways
+  const near = (i: number) => Math.abs(i - start) <= 1 || (moved.current && Math.abs(i - current) <= 1);
   const pressedGround = useRef(false);
   const many = images.length > 1;
   const control = 'bg-card/90 text-foreground shadow hover:bg-card';
@@ -81,11 +85,12 @@ export function ProductLightbox({ images, start, onClosed }: { images: readonly 
       <div className="relative h-full">
         <ul ref={row.track} className="scrollbar-none flex h-full snap-x snap-mandatory overflow-x-auto">
           {images.map((image, i) => (
-            <li key={image.sha256} data-photo={i} data-zoom-ground className="flex h-full w-full shrink-0 snap-center items-center justify-center p-2 sm:px-16 sm:py-6">
+            <li key={image.sha256} data-photo={i} data-zoom-ground className="flex h-full w-full shrink-0 snap-center items-center justify-center p-2 sm:px-16 sm:py-6" style={{ containerType: 'size' }}>
+              {/* the photo's own shape fills the room it has, before it has loaded too: a press beside it is on the ground */}
               <img
-                src={mediaPath(image.sha256)} alt={image.alt} width={image.width ?? 1280} height={image.height ?? 1600}
-                // the photos next to the one in view load ahead, as a browser may not look ahead along a row that scrolls sideways
-                loading={Math.abs(i - start) <= 1 || Math.abs(i - current) <= 1 ? 'eager' : 'lazy'} decoding="async" className="h-auto max-h-full w-auto max-w-full object-contain"
+                src={mediaPath(image.sha256)} alt={image.alt} width={widthOf(image)} height={heightOf(image)}
+                loading={near(i) ? 'eager' : 'lazy'} decoding="async" className="h-auto object-contain"
+                style={{ aspectRatio: `${widthOf(image)} / ${heightOf(image)}`, width: `min(100cqw, 100cqh * ${widthOf(image)} / ${heightOf(image)})` }}
               />
             </li>
           ))}
