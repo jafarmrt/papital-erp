@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { validate } from '../middleware/validate.js';
 import { STOREFRONT_SLUG_MAX, STOREFRONT_SLUG_PATTERN } from '../lib/storefront/storefrontRules.js';
+import { WISHLIST_KEPT_AT_MAX, WISHLIST_KEPT_AT_PATTERN } from '../lib/storefront/storefrontWishlistContracts.js';
 import { dropProduct, keepProduct, mySavedProducts, myWishlist } from '../services/storefront/storefrontWishlist.service.js';
 
 /**
@@ -21,8 +22,12 @@ export interface WishlistRouteDeps {
 
 const slugParams = z.object({ slug: z.string().min(1).max(STOREFRONT_SLUG_MAX).regex(STOREFRONT_SLUG_PATTERN) }).strict();
 const slugSchema = z.object({ params: slugParams, body: z.object({}).strict().optional() });
-/** `?gone=1`: the product gone from the site by the address it had (its «برداشتن» in «علاقه‌مندی‌های من») */
-const dropSchema = z.object({ params: slugParams, query: z.object({ gone: z.literal('1').optional() }).strict(), body: z.object({}).strict().optional() });
+/** `?kept=`: the product gone from the site that had this address and was kept then (its «برداشتن» in «علاقه‌مندی‌های من») */
+const dropSchema = z.object({
+  params: slugParams,
+  query: z.object({ kept: z.string().min(1).max(WISHLIST_KEPT_AT_MAX).regex(WISHLIST_KEPT_AT_PATTERN).optional() }).strict(),
+  body: z.object({}).strict().optional(),
+});
 
 export function storefrontWishlistRoutes(deps: WishlistRouteDeps): Router {
   const router = Router();
@@ -41,7 +46,7 @@ export function storefrontWishlistRoutes(deps: WishlistRouteDeps): Router {
   }));
 
   router.delete('/account/wishlist/:slug', writeLimiter, validate(dropSchema), asyncHandler(async (req: Request, res: Response) => {
-    res.json({ data: await dropProduct(sessionOf(req), String(req.params.slug), req.query.gone === '1') });
+    res.json({ data: await dropProduct(sessionOf(req), String(req.params.slug), typeof req.query.kept === 'string' ? req.query.kept : undefined) });
   }));
 
   return router;

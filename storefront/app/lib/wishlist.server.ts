@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { StorefrontWishlistSaved } from '@erp/storefront/storefrontWishlistContracts';
+import { WISHLIST_KEPT_AT_MAX, WISHLIST_KEPT_AT_PATTERN, type StorefrontWishlistSaved } from '@erp/storefront/storefrontWishlistContracts';
 import { accountCall, cookieOf, secure, sessionOf, type ApiAnswer } from './account.server';
 import { publicSettings } from './api.server';
 
@@ -70,12 +70,15 @@ export async function savedSlugs(request: Request): Promise<string[] | null> {
   return slugs;
 }
 
+/** When a product gone from the site was kept, as the shop said it (with its address it names that one alone) */
+export const isKeptAt = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= WISHLIST_KEPT_AT_MAX && WISHLIST_KEPT_AT_PATTERN.test(value);
+
 /**
- * Keeps or drops one product; the answer's list replaces the one kept here. `gone`: the product gone from the site by the
- * address it had (never one on the site that was given that address since)
+ * Keeps or drops one product; the answer's list replaces the one kept here. `keptAt`: the product gone from the site that
+ * had this address and was kept then (never one on the site that was given that address since)
  */
-export async function changeWish(request: Request, slug: string, keepIt: boolean, gone = false): Promise<ApiAnswer<StorefrontWishlistSaved>> {
-  const path = `/account/wishlist/${slug}${!keepIt && gone ? '?gone=1' : ''}`;
+export async function changeWish(request: Request, slug: string, keepIt: boolean, keptAt = ''): Promise<ApiAnswer<StorefrontWishlistSaved>> {
+  const path = `/account/wishlist/${slug}${!keepIt && keptAt ? `?kept=${encodeURIComponent(keptAt)}` : ''}`;
   const answer = await accountCall<StorefrontWishlistSaved>(request, keepIt ? 'POST' : 'DELETE', path, keepIt ? {} : undefined);
   if (answer.status === 200) keep(request, slugsOf(answer));
   else kept.delete(keyOf(request));

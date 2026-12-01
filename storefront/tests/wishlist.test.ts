@@ -230,12 +230,16 @@ describe('«علاقه‌مندی‌ها» on the pages', () => {
     expect(list).toContain('aria-label="برداشتن گردنبند کاشی نمونه از علاقه‌مندی‌ها"');
     // the gone one's «برداشتن» names it as gone (its address may be another product's since), the card's does not
     const gone = /<li[^>]*>(?:(?!<\/li>)[^])*data-wishlist-gone(?:(?!<\/li>)[^])*<\/li>/.exec(list)?.[0] ?? '';
-    expect(gone).toContain('name="gone" value="1"');
-    expect(list.match(/name="gone"/g)).toHaveLength(1);
-    await post('/account/wishlist', { slug: 'gift-set-sample', intent: 'remove', gone: '1', next: '/account/wishlist' }, buyer.cookie);
-    const last = (await (await fetch(`${API}/__mock/last`)).json() as { post: { route: string; body: { method: string; gone: string | null } } }).post;
+    const keptAt = /name="kept" value="([^"]+)"/.exec(gone)?.[1] ?? '';
+    expect(keptAt).toMatch(/^2026-12-01 10:00:0\d\+00$/);
+    expect(list.match(/name="kept"/g)).toHaveLength(1);
+    // a malformed time is refused before the shop is asked
+    expect((await post('/account/wishlist', { slug: 'gift-set-sample', intent: 'remove', kept: '<x>' }, buyer.cookie)).html).toContain('این محصول پیدا نشد.');
+    await post('/account/wishlist', { slug: 'gift-set-sample', intent: 'remove', kept: keptAt, next: '/account/wishlist' }, buyer.cookie);
+    const last = (await (await fetch(`${API}/__mock/last`)).json() as { post: { route: string; body: { method: string; kept: string | null } } }).post;
     expect(last.route).toBe('/account/wishlist/gift-set-sample');
-    expect(last.body).toEqual({ method: 'DELETE', gone: '1' });
+    expect(last.body).toEqual({ method: 'DELETE', kept: keptAt });
+    expect((await mockState()).lists[buyer.phone]).toEqual(['tile-necklace-sample']);
   });
 
   it('sends a signed-out visitor to the sign-in, and a buyer whose session ended too', async () => {

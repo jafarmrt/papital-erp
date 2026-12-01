@@ -20,7 +20,15 @@ export interface StorefrontWishlistEntry {
   name: string;
   /** null once the product is no longer on the site (unpublished, no retail price, no longer a live finished product) */
   card: StorefrontProductCard | null;
+  /**
+   * When the buyer kept it (the buyer's own data): with the address, it names one product gone from the site for its
+   * «برداشتن» (`DELETE /account/wishlist/:slug?kept=`), as two gone products may have had the same address
+   */
+  keptAt: string;
 }
+/** The longest `keptAt` the Storefront API takes back, and the characters it may hold */
+export const WISHLIST_KEPT_AT_MAX = 40;
+export const WISHLIST_KEPT_AT_PATTERN = /^[0-9TZ:. +-]+$/;
 
 /** `GET /account/wishlist`: the account's kept products, the newest first */
 export interface StorefrontWishlist {

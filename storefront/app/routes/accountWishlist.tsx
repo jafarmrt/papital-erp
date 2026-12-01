@@ -9,7 +9,7 @@ import { siteEnv } from '../lib/site.server';
 import { pageMeta } from '../lib/meta';
 import { faNumber } from '../lib/format';
 import {
-  changeWish, clearPendingWishCookie, isProductSlug, pendingWishCookie, pendingWishOf, wishlistOn,
+  changeWish, clearPendingWishCookie, isKeptAt, isProductSlug, pendingWishCookie, pendingWishOf, wishlistOn,
 } from '../lib/wishlist.server';
 import { ProductCard } from '../components/ProductCard';
 import { RecentlyViewed } from '../components/RecentlyViewed';
@@ -52,7 +52,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   if (list.status === 401) throw redirect(signInHere, { headers: { 'Set-Cookie': clearSessionCookie() } });
   if (!list.data) throw new Response('در دسترس نیست', { status: 503 });
   const entries = list.data.data.filter(entry => isProductSlug(entry.slug)).map(entry => ({
-    slug: entry.slug, name: entry.name, card: entry.card ? groupPriced(entry.card, buyer) : null,
+    slug: entry.slug, name: entry.name, card: entry.card ? groupPriced(entry.card, buyer) : null, keptAt: isKeptAt(entry.keptAt) ? entry.keptAt : '',
   }));
   // only the page's own words (a name a plain object has of its own, such as `__proto__`, is no word of it)
   const said = new URL(request.url).searchParams.get('not-kept') ?? '';
@@ -74,7 +74,11 @@ export async function action({ request }: Route.ActionArgs) {
   if (!isProductSlug(slug) || (intent !== 'add' && intent !== 'remove')) return { error: 'این محصول پیدا نشد.' };
   // a guest: the product waits for the sign-in (a heart that takes one off means nothing yet)
   if (!sessionOf(request)) return redirect(signInHere, intent === 'add' ? { headers: { 'Set-Cookie': pendingWishCookie(slug) } } : undefined);
-  const answer = await changeWish(request, slug, intent === 'add', form.get('gone') === '1');
+  // a product gone from the site: by when it was kept too (its address may be another product's since)
+  const kept = form.get('kept');
+  const keptAt = kept === null ? '' : isKeptAt(kept) ? kept : null;
+  if (keptAt === null) return { error: 'این محصول پیدا نشد.' };
+  const answer = await changeWish(request, slug, intent === 'add', keptAt);
   if (answer.status === 401) {
     const headers = new Headers({ 'Set-Cookie': clearSessionCookie() });
     if (intent === 'add') headers.append('Set-Cookie', pendingWishCookie(slug));
@@ -112,9 +116,9 @@ export default function WishlistPage({ loaderData, actionData }: Route.Component
         </div>
       ) : (
         <ul className="mt-6 grid grid-cols-2 gap-x-3 gap-y-10 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4" data-wishlist-list>
-          {entries.map((entry, i) => (
+          {entries.map(entry => (
             // one gone from the site may have the address a product on the site was given since: both are in the list
-            <li key={`${entry.card ? 'on' : 'gone'}-${entry.slug}-${i}`} className="flex flex-col gap-3">
+            <li key={`${entry.slug}-${entry.keptAt}`} className="flex flex-col gap-3">
               {entry.card ? (
                 <>
                   <ProductCard product={entry.card} />
@@ -136,7 +140,7 @@ export default function WishlistPage({ loaderData, actionData }: Route.Component
               <Form method="post">
                 <input type="hidden" name="slug" value={entry.slug} />
                 <input type="hidden" name="next" value="/account/wishlist" />
-                {entry.card ? null : <input type="hidden" name="gone" value="1" />}
+                {entry.card ? null : <input type="hidden" name="kept" value={entry.keptAt} />}
                 <button type="submit" name="intent" value="remove" aria-label={`برداشتن ${entry.name} از علاقه‌مندی‌ها`}
                   className="min-h-11 w-full text-sm font-medium text-muted-foreground hover:text-destructive">
                   برداشتن

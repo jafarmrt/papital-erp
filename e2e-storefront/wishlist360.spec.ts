@@ -54,16 +54,27 @@ test('a guest\'s heart is dropped when the next sign-in goes elsewhere (a shared
 });
 
 test('a shop that cannot say which products are kept is asked once a page, never again and again', async ({ page }) => {
-  await signUp(page, '/');
-  await expect(page).toHaveURL(/\/$/);
+  // to «حساب من», which has no heart (nothing asked, nothing kept by the site's server for this buyer yet)
+  await signUp(page, '/account');
+  await expect(page).toHaveURL(/\/account$/);
+  const mock = async () => (await (await page.request.get(`${SITE_MOCK_URL}/__mock/wishlist`)).json()) as { savedFails: number };
+  const failsBefore = (await mock()).savedFails;
+  await page.request.get(`${SITE_MOCK_URL}/__mock/wishlist?failSaved=1`);
   let asks = 0;
   page.on('request', (req) => { if (req.url().includes('/account/wishlist/saved')) asks += 1; });
-  await page.request.get(`${SITE_MOCK_URL}/__mock/wishlist?failSaved=1`);
-  await page.goto('/products');
-  await hydrated(page);
-  await page.waitForTimeout(1500);
-  expect(asks).toBe(1);
-  await expect(heart(page, 'gift-set-sample')).toHaveAttribute('aria-pressed', 'false');
+  try {
+    const answered = page.waitForResponse(res => res.url().includes('/account/wishlist/saved'));
+    await page.goto('/products');
+    expect((await answered).status()).toBe(503);
+    expect((await mock()).savedFails).toBe(failsBefore + 1);
+    await hydrated(page);
+    // a moment for any further ask to show (none is wanted)
+    await page.waitForTimeout(1000);
+    expect(asks).toBe(1);
+    await expect(heart(page, 'gift-set-sample')).toHaveAttribute('aria-pressed', 'false');
+  } finally {
+    await page.request.get(`${SITE_MOCK_URL}/__mock/wishlist?failSaved=0`);
+  }
 });
 
 test('a signed-in buyer\'s heart changes in place, stays after a reload, and comes off again', async ({ page }) => {

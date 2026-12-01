@@ -52,6 +52,7 @@ let wishlistReads = 0;
 let wishlistFail = 0;
 // `/__mock/wishlist?failSaved=1`: the next read of the saved list is 503
 let wishlistSavedFail = false;
+let wishlistSavedFails = 0;
 if (settings.ordering && !settings.payment.cardNumber) settings.payment = { cardNumber: '6037990000000000', cardHolder: 'فروشگاه نمونه', bankName: 'بانک نمونه', iban: 'IR000000000000000000000000' };
 
 const brand = await readFile(path.join(dir, 'brand.json'), 'utf8').then(JSON.parse).catch(() => ({ logo: '', favicon: '' }));
@@ -482,7 +483,7 @@ createServer(async (req, res) => {
     if (url.searchParams.has('on')) settings.wishlist = url.searchParams.get('on') === '1';
     if (url.searchParams.has('fail')) wishlistFail = Number(url.searchParams.get('fail')) || 0;
     if (url.searchParams.has('failSaved')) wishlistSavedFail = url.searchParams.get('failSaved') === '1';
-    return send(res, 200, { on: settings.wishlist, reads: wishlistReads, lists: Object.fromEntries(wishlists) });
+    return send(res, 200, { on: settings.wishlist, reads: wishlistReads, savedFails: wishlistSavedFails, lists: Object.fromEntries(wishlists) });
   }
   if (url.pathname === '/__mock/form') {
     const key = url.searchParams.get('key') ?? '';
@@ -586,17 +587,17 @@ createServer(async (req, res) => {
       wishlistReads += 1;
       return send(res, 200, { data: { max: 200, data: kept.map((slug) => {
         const found = products.find(p => p.slug === slug && slug !== process.env.MOCK_WISHLIST_GONE);
-        return { slug, name: found?.name ?? `محصول ${slug}`, card: found ? card(found) : null };
+        return { slug, name: found?.name ?? `محصول ${slug}`, card: found ? card(found) : null, keptAt: `2026-12-01 10:00:0${kept.indexOf(slug) % 10}+00` };
       }) } });
     }
     if (route === '/account/wishlist/saved' && req.method === 'GET') {
       wishlistReads += 1;
-      if (wishlistSavedFail) { wishlistSavedFail = false; return send(res, 503, { error: 'در دسترس نیست' }); }
+      if (wishlistSavedFail) { wishlistSavedFail = false; wishlistSavedFails += 1; return send(res, 503, { error: 'در دسترس نیست' }); }
       return send(res, 200, { data: saved() });
     }
     const one = /^\/account\/wishlist\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(route);
     if (!one) return send(res, 404, { error: 'پیدا نشد' });
-    lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body: { method: req.method, gone: url.searchParams.get('gone') } };
+    lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body: { method: req.method, kept: url.searchParams.get('kept') } };
     if (req.method === 'POST') {
       if (!products.some(p => p.slug === one[1])) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_WISHLIST_PRODUCT_NOT_FOUND' });
       if (wishlistFail === 409) { wishlistFail = 0; return send(res, 409, { error: 'در علاقه‌مندی‌ها حداکثر ۲۰۰ محصول می‌ماند؛ یکی را بردارید و دوباره امتحان کنید.', code: 'STOREFRONT_WISHLIST_FULL' }); }
@@ -605,7 +606,9 @@ createServer(async (req, res) => {
       return send(res, 200, { data: saved() });
     }
     if (req.method === 'DELETE') {
-      if (kept.includes(one[1])) kept.splice(kept.indexOf(one[1]), 1);
+      // as the ERP: with `kept`, only a product gone from the site; without it, only one on the site
+      const gone = one[1] === process.env.MOCK_WISHLIST_GONE || !products.some(p => p.slug === one[1]);
+      if (kept.includes(one[1]) && gone === url.searchParams.has('kept')) kept.splice(kept.indexOf(one[1]), 1);
       return send(res, 200, { data: saved() });
     }
     return send(res, 404, { error: 'پیدا نشد' });

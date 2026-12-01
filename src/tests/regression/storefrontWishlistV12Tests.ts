@@ -160,10 +160,10 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
     await site(tokenA).post(`${W}/${slugBand}`);
 
     // 4) the list: the newest first, each the public card; the saved list the same addresses
-    const list = (await site(tokenA).get(W)).body.data as { data: Array<{ slug: string; name: string; card: Record<string, unknown> | null }>; max: number };
+    const list = (await site(tokenA).get(W)).body.data as { data: Array<{ slug: string; name: string; card: Record<string, unknown> | null; keptAt: string }>; max: number };
     if (JSON.stringify(list.data.map(e => e.slug)) !== JSON.stringify([slugBand, slugRing]) || list.max !== WISHLIST_MAX) wrong.push(`the list: ${JSON.stringify(list)}`);
     for (const entry of list.data) {
-      if (JSON.stringify(Object.keys(entry).sort()) !== JSON.stringify(['card', 'name', 'slug'])) wrong.push(`an entry's fields: ${Object.keys(entry).join(',')}`);
+      if (JSON.stringify(Object.keys(entry).sort()) !== JSON.stringify(['card', 'keptAt', 'name', 'slug'])) wrong.push(`an entry's fields: ${Object.keys(entry).join(',')}`);
       if (!entry.card || JSON.stringify(Object.keys(entry.card).sort()) !== JSON.stringify(CARD_KEYS)) wrong.push(`a card's fields: ${Object.keys(entry.card ?? {}).join(',')}`);
     }
     const bandCard = list.data.find(e => e.slug === slugBand)?.card as { retailPrice?: string; stock?: { status?: string; quantity?: unknown } } | null;
@@ -198,8 +198,14 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
     if (goneTold.includes('secret') || goneTold.includes('نام داخلی')) wrong.push(`a gone product's new name or address was told: ${goneTold.slice(0, 300)}`);
     if (JSON.stringify((await site(tokenA).get(`${W}/saved`)).body.data?.slugs) !== JSON.stringify([slugRing])) wrong.push('a gone product was in the saved list');
 
-    // 8) removing is a soft delete; kept again, a new row; audit rows name the account and the item only
-    const drop = await site(tokenA).del(`${W}/${slugBand}`);
+    // 8) removing is a soft delete; kept again, a new row; audit rows name the account and the item only. A product gone
+    // from the site is taken off by its address and the time it was kept, never by its address alone
+    const plain = await site(tokenA).del(`${W}/${slugBand}`);
+    if ((await orm.select({ n: sql<number>`count(*)::int` }).from(storefrontWishlistItems).where(and(eq(storefrontWishlistItems.itemId, band.id), eq(storefrontWishlistItems.accountId, accountA.id), eq(storefrontWishlistItems.isDeleted, 0))))[0].n !== 1) {
+      wrong.push(`a gone product was taken off by its address alone: ${plain.status}`);
+    }
+    if ((await site(tokenA).del(`${W}/${slugBand}?kept=${encodeURIComponent('2000-01-01 00:00:00+00')}`)).body.data?.slugs === undefined) wrong.push('a removal with another time failed');
+    const drop = await site(tokenA).del(`${W}/${slugBand}?kept=${encodeURIComponent(gone?.keptAt ?? '')}`);
     if (JSON.stringify(drop.body.data?.slugs) !== JSON.stringify([slugRing])) wrong.push(`remove: ${JSON.stringify(drop.body)}`);
     await site(tokenA).del(`${W}/${slugRing}`);
     await site(tokenA).post(`${W}/${slugRing}`);
@@ -249,7 +255,8 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
     }
 
     // 9c) an address given again: a product kept, taken off the site and given another address, then its old address given
-    // to another product the buyer keeps too. The gone one is taken off by `?gone=1` alone; the one on the site stays
+    // to another product the buyer keeps too. A removal by the address alone takes off the one on the site; one with the
+    // time the gone one was kept, that one alone
     const twinSlug = `wish-twin-${tag}`;
     const twinA = await createTestItem({ name: `دوقلوی اول ${tag}`, code: `SFW-T1-${tag}`, stocks: { '': 1 } });
     const twinB = await createTestItem({ name: `دوقلوی دوم ${tag}`, code: `SFW-T2-${tag}`, stocks: { '': 1 } });
@@ -264,13 +271,23 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
     await site(tokenB).post(`${W}/${twinSlug}`);
     const twins = ((await site(tokenB).get(W)).body.data as typeof list).data.filter(e => e.slug === twinSlug);
     if (twins.length !== 2 || twins.filter(e => e.card === null).length !== 1) wrong.push(`two kept under one address: ${JSON.stringify(twins.map(e => [e.name, Boolean(e.card)]))}`);
-    if ((await site(tokenB).del(`${W}/${twinSlug}?gone=2`)).status < 400) wrong.push('a removal took an unknown query');
-    const goneOff = await site(tokenB).del(`${W}/${twinSlug}?gone=1`);
-    const twinRows = await orm.select({ itemId: storefrontWishlistItems.itemId }).from(storefrontWishlistItems)
-      .where(and(eq(storefrontWishlistItems.accountId, accountB.id), inArray(storefrontWishlistItems.itemId, [twinA.id, twinB.id]), eq(storefrontWishlistItems.isDeleted, 0)));
-    if (goneOff.status !== 200 || JSON.stringify(twinRows.map(r => r.itemId)) !== JSON.stringify([twinB.id]) || !goneOff.body.data?.slugs?.includes(twinSlug)) {
-      wrong.push(`the gone one taken off by its old address: ${goneOff.status} ${JSON.stringify(twinRows)} ${JSON.stringify(goneOff.body)}`);
+    for (const bad of ['?gone=1', '?kept=x%3Cy', `?kept=${'1'.repeat(41)}`]) {
+      if ((await site(tokenB).del(`${W}/${twinSlug}${bad}`)).status < 400) wrong.push(`a removal took ${bad}`);
     }
+    const liveTwins = async () => (await orm.select({ itemId: storefrontWishlistItems.itemId }).from(storefrontWishlistItems)
+      .where(and(eq(storefrontWishlistItems.accountId, accountB.id), inArray(storefrontWishlistItems.itemId, [twinA.id, twinB.id]), eq(storefrontWishlistItems.isDeleted, 0)))
+      .orderBy(asc(storefrontWishlistItems.itemId))).map(r => r.itemId);
+    const goneTwin = twins.find(e => e.card === null);
+    const goneOff = await site(tokenB).del(`${W}/${twinSlug}?kept=${encodeURIComponent(goneTwin?.keptAt ?? '')}`);
+    if (goneOff.status !== 200 || JSON.stringify(await liveTwins()) !== JSON.stringify([twinB.id]) || !goneOff.body.data?.slugs?.includes(twinSlug)) {
+      wrong.push(`the gone one taken off by its old address and time: ${goneOff.status} ${JSON.stringify(await liveTwins())} ${JSON.stringify(goneOff.body)}`);
+    }
+    // the time of a product that is on the site names nothing gone: nothing changes; the address alone takes off the one on the site
+    const liveTwin = twins.find(e => e.card !== null);
+    await site(tokenB).del(`${W}/${twinSlug}?kept=${encodeURIComponent(liveTwin?.keptAt ?? '')}`);
+    if (JSON.stringify(await liveTwins()) !== JSON.stringify([twinB.id])) wrong.push('the time of a product on the site took it off');
+    await site(tokenB).del(`${W}/${twinSlug}`);
+    if ((await liveTwins()).length !== 0) wrong.push('the address alone did not take off the product on the site');
 
     // 10) nothing of it while the site takes no orders
     const now = await erp.get('/api/storefront/settings');

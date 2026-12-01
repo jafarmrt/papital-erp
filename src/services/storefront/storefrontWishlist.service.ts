@@ -48,6 +48,7 @@ const onSiteNow = async (): Promise<OnSite> => new Map((await publicItemsOnSale(
 async function rowsOf(executor: DbExecutor, accountId: number, onSite: OnSite) {
   const rows = await executor.select({
     id: storefrontWishlistItems.id, itemId: storefrontWishlistItems.itemId, keptName: storefrontWishlistItems.productName, keptSlug: storefrontWishlistItems.productSlug,
+    keptAt: storefrontWishlistItems.createdAt,
   })
     .from(storefrontWishlistItems)
     .where(live(accountId))
@@ -68,7 +69,7 @@ export async function myWishlist(rawToken: unknown): Promise<StorefrontWishlist>
   return {
     data: rows.map((r) => {
       const card = cards.get(r.itemId) ?? null;
-      return { slug: card?.slug ?? r.keptSlug, name: card?.name ?? r.keptName, card };
+      return { slug: card?.slug ?? r.keptSlug, name: card?.name ?? r.keptName, card, keptAt: r.keptAt };
     }),
     max: WISHLIST_MAX,
   };
@@ -107,18 +108,19 @@ export async function keepProduct(rawToken: unknown, slug: string): Promise<Stor
 }
 
 /**
- * `DELETE /account/wishlist/:slug`: a soft delete, by the address the list names it by; one not in the list changes
- * nothing. `gone`: the one gone from the site by the address it had (its «برداشتن» in the list), never a product on the
- * site that was given that address since; otherwise a product on the site by its address today, else one gone by it.
+ * `DELETE /account/wishlist/:slug`: a soft delete; one not in the list changes nothing. Without `keptAt`, a product on
+ * the site by its address today (a heart, or a card's «برداشتن»); with it, the one gone from the site that had this
+ * address and was kept then (its «برداشتن» in the list), never a product on the site given that address since.
  */
-export async function dropProduct(rawToken: unknown, slug: string, gone = false): Promise<StorefrontWishlistSaved> {
+export async function dropProduct(rawToken: unknown, slug: string, keptAt?: string): Promise<StorefrontWishlistSaved> {
   const account = await wishlistAccount(rawToken);
   const onSite = await onSiteNow();
   return orm.transaction(async (tx) => {
     await lockList(tx, account.id);
     const rows = await rowsOf(tx, account.id, onSite);
-    const goneRow = rows.find(r => !r.onSite && r.keptSlug === slug);
-    const row = gone ? goneRow : rows.find(r => r.onSite && r.slug === slug) ?? goneRow;
+    const row = keptAt === undefined
+      ? rows.find(r => r.onSite && r.slug === slug)
+      : rows.find(r => !r.onSite && r.keptSlug === slug && r.keptAt === keptAt);
     if (row) {
       await tx.update(storefrontWishlistItems)
         .set({ isDeleted: 1, updatedAt: systemNowUtcIso(), version: sql`${storefrontWishlistItems.version} + 1` })
