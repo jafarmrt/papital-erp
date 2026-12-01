@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { StorefrontImage } from '@erp/storefront/storefrontContracts';
 import { ProductGallery, photoId } from '../app/components/ProductGallery';
+import { clampPhoto } from '../app/lib/usePhotoRow';
 
 const photos = (count: number): StorefrontImage[] => Array.from({ length: count }, (_, i) => ({
   sha256: String(i).padStart(64, 'a'), width: 1080, height: 1350, alt: `گوشواره، تصویر ${i + 1}`, isCover: i === 0,
@@ -51,10 +52,22 @@ describe('the product page\'s photo gallery', () => {
     for (const frame of frames.slice(1)) expect(frame).toEqual(expect.arrayContaining(['rounded-control', 'border-border']));
   });
 
-  it('draws the arrows and the count only once the script has loaded, so nothing on the page is a dead control', () => {
-    const html = gallery(5);
-    expect(html).not.toMatch(/<button/);
-    expect(html).not.toContain('data-photo-count');
+  it('draws the arrows, the count and the full-screen view only once the script has loaded, so nothing on the page is a dead control', () => {
+    for (const count of [1, 5]) {
+      const html = gallery(count);
+      expect(html).not.toMatch(/<button/);
+      expect(html).not.toContain('data-photo-count');
+      // design piece 3: without the script a photo is a photo, not a button, and no full-screen view is on the page
+      expect(html).not.toContain('بزرگ‌نمایی تصویر');
+      expect(html).not.toMatch(/<dialog/);
+    }
+  });
+
+  it('stops the arrows at the first and the last photo (design piece 3 shares the row)', () => {
+    expect(clampPhoto(-1, 5)).toBe(0);
+    expect(clampPhoto(5, 5)).toBe(4);
+    expect(clampPhoto(2, 5)).toBe(2);
+    expect(clampPhoto(3, 0)).toBe(0);
   });
 
   it('shows one photo alone, with no row of small photos and no address of its own', () => {
