@@ -1,0 +1,94 @@
+import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
+import type { StorefrontImage } from '@erp/storefront/storefrontContracts';
+import { mediaPath } from '../lib/brand';
+import { faNumber } from '../lib/format';
+import { usePhotoRow } from '../lib/usePhotoRow';
+import { PhotoArrows } from './PhotoArrows';
+
+/**
+ * Site design piece 3 (plan §4.3): the product's photos on the whole screen, opened from the gallery's large photo. A
+ * native modal `<dialog>` (as `NoticePopup`): the keyboard stays inside it and Esc closes it. The same row one photo wide
+ * that the browser scrolls and snaps, each photo whole (`object-contain`) in its full light copy, not the small one; it
+ * opens on the photo the gallery showed and tells the gallery, on closing, the photo seen last. It closes by its button,
+ * by Esc and by a press on the ground around a photo; the page behind does not scroll while it is open. The arrow keys
+ * move between the photos; zooming in with two fingers is the browser's own. It exists only once the script has loaded.
+ */
+export function ProductLightbox({ images, start, onClosed }: { images: readonly StorefrontImage[]; start: number; onClosed: (index: number) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const row = usePhotoRow(images.length, images.map(image => image.sha256).join(' '));
+  const { go, current } = row;
+  const seen = useRef(start);
+  seen.current = current;
+  const closedRef = useRef(onClosed);
+  closedRef.current = onClosed;
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return undefined;
+    if (!element.open) element.showModal();
+    element.querySelector<HTMLElement>('[data-close]')?.focus();
+    // the page behind stays where it is
+    const page = document.documentElement;
+    const overflow = page.style.overflow;
+    page.style.overflow = 'hidden';
+    const closed = () => { if (!element.open) closedRef.current(seen.current); };
+    element.addEventListener('close', closed);
+    return () => {
+      element.removeEventListener('close', closed);
+      if (element.open) element.close();
+      page.style.overflow = overflow;
+    };
+  }, []);
+  // it opens on the photo the gallery showed, at once
+  useEffect(() => { go(start, true); }, [go, start]);
+  const many = images.length > 1;
+  const control = 'bg-card/90 text-foreground shadow hover:bg-card';
+  return (
+    <dialog
+      ref={dialog} aria-label="تصویرهای محصول در اندازهٔ بزرگ" data-tone="deep" data-photo-zoom
+      // a press on the ground around a photo closes, never one on the photo itself
+      onClick={(event) => { if ((event.target as HTMLElement).hasAttribute('data-zoom-ground')) dialog.current?.close(); }}
+      onKeyDown={(event) => {
+        // the keyboard goes round the window's own controls, never out of it to the page or the browser
+        if (event.key === 'Tab') {
+          const all = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
+          const [first, last] = [all[0], all[all.length - 1]];
+          if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+          else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+          return;
+        }
+        // right to left: the arrow pointing left goes on to the next photo
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          event.preventDefault();
+          go(current + (event.key === 'ArrowLeft' ? 1 : -1));
+        }
+      }}
+      className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-primary/95 p-0 text-primary-foreground backdrop:bg-primary/95"
+    >
+      <div className="relative h-full">
+        <ul ref={row.track} className="scrollbar-none flex h-full snap-x snap-mandatory overflow-x-auto">
+          {images.map((image, i) => (
+            <li key={image.sha256} data-photo={i} data-zoom-ground className="flex h-full w-full shrink-0 snap-center items-center justify-center p-2 sm:px-16 sm:py-6">
+              <img
+                src={mediaPath(image.sha256)} alt={image.alt} width={image.width ?? 1280} height={image.height ?? 1600}
+                loading={Math.abs(i - start) <= 1 ? 'eager' : 'lazy'} decoding="async" className="h-auto max-h-full w-auto max-w-full object-contain"
+              />
+            </li>
+          ))}
+        </ul>
+        <button type="button" data-close aria-label="بستن" onClick={() => dialog.current?.close()}
+          className={`absolute end-3 top-3 z-20 inline-flex size-11 items-center justify-center rounded-control ${control}`}>
+          <X className="size-6" aria-hidden />
+        </button>
+        {many ? (
+          <>
+            <PhotoArrows row={row} count={images.length} className={control} />
+            <p aria-hidden data-photo-count className="pointer-events-none absolute bottom-3 start-3 rounded-control bg-primary/80 px-2.5 py-1 text-sm font-medium text-primary-foreground">
+              {`${faNumber(current + 1)} از ${faNumber(images.length)}`}
+            </p>
+          </>
+        ) : null}
+      </div>
+    </dialog>
+  );
+}
