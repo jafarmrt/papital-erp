@@ -63,6 +63,8 @@ describe('the shop details when the ERP has no answer', () => {
     // red before: «فروشگاه الان در دسترس نیست» with «ارتباط با انبار برقرار نشد»
     expect(html).toContain('فروشگاه لحظه‌ای در دسترس نیست');
     expect(html).toContain('چند دقیقهٔ دیگر دوباره سر بزنید.');
+    // design piece 4: the search and categories are for «پیدا نشد» only
+    expect(html).not.toContain('data-not-found-ways');
     expect(html).not.toContain('انبار');
     // the page around the message still names the brand
     expect(html).toContain('گالری پاپیتال');
