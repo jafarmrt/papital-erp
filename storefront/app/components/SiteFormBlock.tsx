@@ -117,7 +117,7 @@ export function SiteFormFields({ form, answer, stamp, busy, row = false }: { for
     <FormField key={`${form.stamp}-${field.id}`} field={field} id={`${id}-${field.id}`} value={answer?.values?.[field.id]} refusal={answer?.error && answer.field === field.id ? answer.error : ''} />
   );
   const button = (
-    <button type="submit" disabled={busy} className={`inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 sm:w-auto ${row ? 'shrink-0' : ''}`}>
+    <button type="submit" disabled={busy} className={`inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 sm:w-auto ${row ? 'max-w-full text-center break-words sm:mt-8' : ''}`}>
       {busy ? 'در حال فرستادن…' : form.submitLabel}
     </button>
   );
@@ -129,15 +129,18 @@ export function SiteFormFields({ form, answer, stamp, busy, row = false }: { for
     </>
   );
   if (row) {
+    // the fields wrap onto a line of their own before any gets narrower than 12rem, and the button too when its words are
+    // long; the button stands level with the boxes (under a one-line label), so a help line or a refusal under a box
+    // does not move it. The hidden parts come first, so the row is the last thing in the form and leaves no gap under it
     return (
       <>
+        {hidden}
         <FormError message={answer?.error} />
         {form.fields.filter(field => field.kind === 'consent').map(drawField)}
-        <div data-form-row className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          {form.fields.filter(field => field.kind !== 'consent').map(field => <div key={`${form.stamp}-${field.id}`} className="min-w-0 sm:flex-1">{drawField(field)}</div>)}
+        <div data-form-row className="flex flex-wrap items-start gap-3">
+          {form.fields.filter(field => field.kind !== 'consent').map(field => <div key={`${form.stamp}-${field.id}`} className="min-w-0 grow basis-48">{drawField(field)}</div>)}
           {button}
         </div>
-        {hidden}
       </>
     );
   }

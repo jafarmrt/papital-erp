@@ -32,9 +32,10 @@ const message = (sections: unknown[]) => check(sections, true).problem?.message.
 const fields = (...kinds: FormFieldKind[]) => kinds.map((kind, i) => ({ kind, id: `f${i}` }));
 
 describe('the gallery and form shapes in the rules', () => {
-  it('reads a gallery saved before as a grid with no button, and a form as a full one', () => {
-    expect(check([gallery()]).page?.sections).toEqual([{ ...gallery(), layout: 'grid', buttonLabel: '', buttonHref: '' }]);
-    expect(check([{ kind: 'form', background: 'white', formId: 7 }]).page?.sections).toEqual([{ kind: 'form', background: 'white', formId: 7, layout: 'full' }]);
+  it('leaves a gallery or a form saved before as it was (a grid with no button, a full form), so a save alone changes no copy', () => {
+    expect(check([gallery()]).page?.sections).toEqual([gallery()]);
+    expect(check([{ kind: 'form', background: 'white', formId: 7 }]).page?.sections).toEqual([{ kind: 'form', background: 'white', formId: 7 }]);
+    expect(check([gallery()], true).problem).toBeNull();
     expect(emptySection('gallery')).toMatchObject({ layout: 'grid', buttonLabel: '', buttonHref: '' });
     expect(emptySection('form')).toMatchObject({ layout: 'full' });
   });

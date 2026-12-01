@@ -47,8 +47,8 @@ describe('the form part of a page in the rules', () => {
   });
 
   it('keeps only the form it names, and refuses anything else by name', () => {
-    expect(checked([{ kind: 'form', background: 'cream', formId: 7 }]).page?.sections).toEqual([{ kind: 'form', background: 'cream', formId: 7, layout: 'full' }]);
-    expect(checked([{ kind: 'form', background: 'white' }]).page?.sections).toEqual([{ kind: 'form', background: 'white', formId: null, layout: 'full' }]);
+    expect(checked([{ kind: 'form', background: 'cream', formId: 7 }]).page?.sections).toEqual([{ kind: 'form', background: 'cream', formId: 7 }]);
+    expect(checked([{ kind: 'form', background: 'white' }]).page?.sections).toEqual([{ kind: 'form', background: 'white', formId: null }]);
     for (const formId of ['7', 0, -1, 1.5, {}, [7], true]) expect(checked([{ kind: 'form', background: 'white', formId }]).problem?.code, JSON.stringify(formId)).toBe('STOREFRONT_PAGE_SECTION_INVALID');
     for (const extra of [{ fields: [] }, { html: '<form>' }, { action: 'https://evil.example' }, { title: 'x' }]) {
       expect(checked([{ kind: 'form', background: 'white', formId: 7, ...extra }]).problem?.code, JSON.stringify(extra)).toBe('STOREFRONT_PAGE_FIELD_UNKNOWN');

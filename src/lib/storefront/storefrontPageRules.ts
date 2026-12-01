@@ -78,9 +78,11 @@ function shownSectionOf(raw: unknown): PageSection {
       keys('title', 'images', 'layout', 'buttonLabel', 'buttonHref');
       return {
         kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش'),
-        // site design piece 14: a gallery saved before it has no layout and no button
-        layout: oneOf(raw.layout ?? 'grid', GALLERY_LAYOUTS, 'شکل گالری'),
-        buttonLabel: text(raw.buttonLabel ?? '', BUTTON_LABEL_MAX, 'نوشتهٔ دکمه'), buttonHref: link(raw.buttonHref ?? '', 'پیوند دکمه'),
+        // site design piece 14: a gallery saved before has no layout and no button, and keeps none (it is a grid), so its
+        // copy is not changed by a save alone
+        ...(raw.layout === undefined ? {} : { layout: oneOf(raw.layout, GALLERY_LAYOUTS, 'شکل گالری') }),
+        ...(raw.buttonLabel === undefined ? {} : { buttonLabel: text(raw.buttonLabel, BUTTON_LABEL_MAX, 'نوشتهٔ دکمه') }),
+        ...(raw.buttonHref === undefined ? {} : { buttonHref: link(raw.buttonHref, 'پیوند دکمه') }),
         images: list(raw.images ?? [], GALLERY_MAX, 'عکس‌های گالری').map((image): GalleryImage => {
           if (!isRecord(image)) return refuse('یکی از عکس‌های گالری خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
           onlyKeys(image, ['assetId', 'alt'], 'عکس گالری');
@@ -129,7 +131,8 @@ function shownSectionOf(raw: unknown): PageSection {
     case 'form':
       keys('formId', 'layout');
       if (raw.formId !== null && raw.formId !== undefined && !isId(raw.formId)) return refuse('فرم این بخش خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
-      return { kind, background, formId: isId(raw.formId) ? raw.formId : null, layout: oneOf(raw.layout ?? 'full', FORM_LAYOUTS, 'شکل فرم') };
+      // site design piece 14: a part saved before has no layout and keeps none (it is drawn in full)
+      return { kind, background, formId: isId(raw.formId) ? raw.formId : null, ...(raw.layout === undefined ? {} : { layout: oneOf(raw.layout, FORM_LAYOUTS, 'شکل فرم') }) };
     case 'shippingMethods':
       keys('title');
       return { kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش') };

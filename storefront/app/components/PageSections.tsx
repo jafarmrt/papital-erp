@@ -127,7 +127,8 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
         <div className="space-y-6">
           {button ? (
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-              <Title lead={lead}>{section.title}</Title>
+              {/* a title of one long word breaks rather than pushing the page wider on a phone */}
+              <div className="min-w-0 max-w-full"><Title lead={lead}>{section.title}</Title></div>
               <PageButton label={section.buttonLabel} href={section.buttonHref} deep={deep} />
             </div>
           ) : <Title lead={lead}>{section.title}</Title>}
