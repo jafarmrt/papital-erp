@@ -177,6 +177,7 @@ describe('the per-visitor search limit', () => {
     const over = await search('انگشتر ۳۱', '203.0.113.50');
     expect(over.status).toBe(429);
     expect(over.html).toContain('جست‌وجوی زیادی در یک دقیقه');
+    expect(over.html).not.toContain('data-not-found-ways');
     // v12 phase 10c: the page has the title of its own heading (the shop is fine; only this visitor waits)
     expect(over.html).toContain('<title>جست‌وجوی زیادی در یک دقیقه | گالری پاپیتال</title>');
     expect(over.html).not.toContain('در دسترس نیست');
