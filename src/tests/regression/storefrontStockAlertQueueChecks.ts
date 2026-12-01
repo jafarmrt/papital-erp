@@ -141,13 +141,17 @@ export async function emailQueueChecks(ctx: EmailQueueContext, wrong: string[]):
   const refused = await orm.insert(storefrontStockAlerts).values([0, 1].map(() => ({
     accountId: accountB.id, itemId: gem.id, productName: 'آزمون', productSlug: slugGem, status: 'queued', channel: 'email', notifiedAt: sql`now()`,
   }))).returning({ id: storefrontStockAlerts.id });
-  let refusedRun = { sent: -1, failed: -1 };
-  try {
-    await pointTo(closedPort);
-    refusedRun = await sendDueStockEmailsOnce();
-  } finally {
-    await pointTo(mail.port);
-  }
+  // the settings go back to the test's mail server whatever happens; a failure of the run itself is the one reported
+  const refusedRun = await (async () => {
+    try {
+      await pointTo(closedPort);
+      return await sendDueStockEmailsOnce();
+    } catch (err) {
+      await pointTo(mail.port).catch(() => undefined);
+      throw err;
+    }
+  })();
+  await pointTo(mail.port);
   const refusedRows = await orm.select({ status: storefrontStockAlerts.status, attempts: storefrontStockAlerts.attempts }).from(storefrontStockAlerts)
     .where(inArray(storefrontStockAlerts.id, refused.map(r => r.id)));
   if (refusedRun.failed !== 1 || refusedRows.some(r => r.status !== 'queued' || r.attempts !== 0)) wrong.push(`the shop's mail server down: ${JSON.stringify(refusedRun)} ${JSON.stringify(refusedRows)}`);
