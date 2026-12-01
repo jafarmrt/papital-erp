@@ -1,5 +1,6 @@
 import { STOREFRONT_SLUG_PATTERN } from './storefrontRules.js';
 import { normalizeDiscountCode } from './storefrontDiscountRules.js';
+import { CARD_TITLE_MAX, PAGE_ICONS, type PageIcon } from './storefrontPageParts.js';
 
 /**
  * v11 phase 8.5b (docs/roadmap/V11_STOREFRONT_8_5_START_PLAN.md §5): the rules of a «صفحهٔ ویژه» (a campaign page of the
@@ -23,6 +24,13 @@ export const CAMPAIGN_COLLECTION_MAX = 120;
 export const CAMPAIGN_PRODUCTS_MAX = 48;
 /** v12 phase 10: the products an ended page still shows under «این جشنواره تمام شد» */
 export const ENDED_CAMPAIGN_PRODUCTS_MAX = 8;
+/** site design piece 10 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.6): the «کارت خبر» under a page's top */
+export const CAMPAIGN_FACTS_MAX = 3;
+export const CAMPAIGN_FACT_TITLE_MAX = CARD_TITLE_MAX;
+export const CAMPAIGN_FACT_TEXT_MAX = 120;
+/** one «کارت خبر»: an icon of the page builder's, a title, and a short line under it (optional) */
+export interface CampaignFact { icon: PageIcon; title: string; text: string }
+export const emptyCampaignFact = (): CampaignFact => ({ icon: 'clock', title: '', text: '' });
 /** live and removed pages together stay small; a list is read whole */
 export const CAMPAIGNS_MAX = 200;
 
@@ -47,6 +55,13 @@ export interface CampaignValues {
   endsOn: string;
   homeBanner: boolean;
   isActive: boolean;
+  /**
+   * site design piece 10: «شمارش معکوس تا پایان». While on, the page's top and its home banner count down to the end of
+   * the page's last day, or of its sale's while that sale is on. It needs one of the two.
+   */
+  countdown: boolean;
+  /** site design piece 10: up to three «کارت خبر» in one row under the page's top */
+  facts: CampaignFact[];
 }
 
 export interface CampaignProblem {
@@ -82,8 +97,16 @@ export function normalizedCampaign(input: CampaignValues): CampaignValues {
     endsOn: String(input.endsOn ?? '').trim(),
     homeBanner: Boolean(input.homeBanner),
     isActive: Boolean(input.isActive),
+    countdown: Boolean(input.countdown),
+    // a card is trimmed here and checked below; what is no card at all is kept as it came, so the check names it
+    facts: (Array.isArray(input.facts) ? input.facts : []).map(fact => (typeof fact === 'object' && fact !== null
+      ? { icon: fact.icon, title: String(fact.title ?? '').trim(), text: String(fact.text ?? '').trim() }
+      : fact)),
   };
 }
+
+const isFact = (value: unknown): value is CampaignFact => typeof value === 'object' && value !== null && !Array.isArray(value)
+  && (PAGE_ICONS as readonly unknown[]).includes((value as CampaignFact).icon) && typeof (value as CampaignFact).title === 'string' && typeof (value as CampaignFact).text === 'string';
 
 /** The first reason a (normalized) page cannot be saved; null when it can */
 export function campaignProblem(v: CampaignValues): CampaignProblem | null {
@@ -122,6 +145,18 @@ export function campaignProblem(v: CampaignValues): CampaignProblem | null {
   if (v.startsOn && !isDay(v.startsOn)) return problem('startsOn', 'روز آغاز تاریخ درستی نیست.', 'STOREFRONT_CAMPAIGN_DATE_INVALID');
   if (v.endsOn && !isDay(v.endsOn)) return problem('endsOn', 'روز پایان تاریخ درستی نیست.', 'STOREFRONT_CAMPAIGN_DATE_INVALID');
   if (v.startsOn && v.endsOn && v.endsOn < v.startsOn) return problem('endsOn', 'روز پایان نباید پیش از روز آغاز باشد.', 'STOREFRONT_CAMPAIGN_DATE_INVALID');
+  // site design piece 10: a countdown counts to a last day, the page's own or its sale's (a sale always has one)
+  if (v.countdown && !v.endsOn && v.saleId === null) {
+    return problem('countdown', 'شمارش معکوس روز پایان می‌خواهد: روز پایان صفحه را بدهید، یا صفحه را با یک حراج همراه کنید.', 'STOREFRONT_CAMPAIGN_COUNTDOWN_NO_END');
+  }
+  if (v.facts.length > CAMPAIGN_FACTS_MAX) return problem('facts', `یک صفحه حداکثر ${faNumber(CAMPAIGN_FACTS_MAX)} کارت خبر دارد.`, 'STOREFRONT_CAMPAIGN_FACTS_INVALID');
+  const at = v.facts.findIndex(fact => !isFact(fact) || !fact.title || fact.title.length > CAMPAIGN_FACT_TITLE_MAX || fact.text.length > CAMPAIGN_FACT_TEXT_MAX);
+  if (at >= 0) {
+    const fact: unknown = v.facts[at];
+    const why = !isFact(fact) ? 'خوانا نیست' : !fact.title ? 'عنوان می‌خواهد'
+      : fact.title.length > CAMPAIGN_FACT_TITLE_MAX ? `عنوانی حداکثر ${faNumber(CAMPAIGN_FACT_TITLE_MAX)} نویسه می‌خواهد` : `متنی حداکثر ${faNumber(CAMPAIGN_FACT_TEXT_MAX)} نویسه می‌خواهد`;
+    return problem('facts', `کارت خبر ${faNumber(at + 1)} ${why}.`, 'STOREFRONT_CAMPAIGN_FACTS_INVALID');
+  }
   return null;
 }
 
