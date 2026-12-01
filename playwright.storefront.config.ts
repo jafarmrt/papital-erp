@@ -8,7 +8,7 @@ import { MOCK_PORT, SITE_BASE_URL, SITE_E2E_MEDIA_DIR, SITE_MOCK_URL, SITE_PORT 
  * wide, from the product to the second receipt, against the site's mock Storefront API (storefront/mock/mockApi.mjs).
  * The site runs as on the server (`node storefront/server.mjs` over its production build, `npx react-router build` in
  * storefront/ first). Run with `npm run test:e2e:storefront`; the ERP's own browser run is playwright.config.ts. v12 phase
- * 12a adds the list filters' panel (listFilters360.spec.ts).
+ * 12a adds the list filters' panel (listFilters360.spec.ts), 12b the share button (share360.spec.ts).
  */
 // the mock's own key, made up here; nothing real is ever reached
 const MOCK_KEY = 'e2e-site-key-not-a-secret';

@@ -335,7 +335,7 @@ jobs:
           npm ci
           npx react-router build
 
-      - name: Shop Site Purchase and List Filters on a 360-Pixel Phone (mock Storefront API)
+      - name: Shop Site Purchase, List Filters and Share on a 360-Pixel Phone (mock Storefront API)
         if: ${{ !cancelled() && steps.site-build.outcome == 'success' }}
         run: npm run test:e2e:storefront
 

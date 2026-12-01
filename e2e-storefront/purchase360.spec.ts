@@ -70,6 +70,14 @@ test('a buyer orders on a 360-pixel phone and pays in two receipts', async ({ pa
   await page.evaluate(() => { const wide = document.createElement('div'); wide.style.cssText = 'width:500px;height:1px'; document.body.append(wide); });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeGreaterThan(360);
   await page.goto('/');
+  // only once the page's script has taken the page over: a box added inside <main> before that is a node React does not
+  // know, so it draws the page again without it (React error 418) and the check finds nothing (v12 phase 12b: that race
+  // was lost on a slower runner)
+  await page.waitForFunction(() => {
+    const modules = (window as unknown as { __reactRouterRouteModules?: Record<string, unknown> }).__reactRouterRouteModules;
+    return Boolean(modules && Object.keys(modules).length > 1);
+  });
+  await page.waitForLoadState('networkidle');
   await page.evaluate(() => { const out = document.createElement('div'); out.id = 'out-right'; out.style.cssText = 'height:4px;margin-right:-200px'; (document.querySelector('main') ?? document.body).append(out); });
   await expect(fitsThePhone(page, 'test of the check')).rejects.toThrow(/div#out-right/);
 

@@ -152,7 +152,9 @@ describe('storefront pages', () => {
 
   it('hides the WhatsApp button while the ERP sends no number (switched off)', async () => {
     const { html } = await page('/p/tile-necklace-sample');
-    expect(html).not.toContain('wa.me');
+    // the shop's own number nowhere (v12 phase 12b: «اشتراک» still offers WhatsApp, to whomever the buyer picks)
+    expect(html).not.toMatch(/wa\.me\/\d/);
+    expect(html).not.toContain('سفارش در واتس‌اپ');
   });
 
   it('shows the logo set in the ERP, served as an image that can run nothing, with the default icon while none is set', async () => {
