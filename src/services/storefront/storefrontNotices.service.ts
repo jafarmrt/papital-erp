@@ -35,10 +35,12 @@ const notFound = () => new NotFoundError('این اعلان پیدا نشد.', u
 export const noticeValuesOf = (row: NoticeRecord): NoticeValues => ({
   kind: row.kind, title: row.title, text: row.body, color: row.color, link: row.link ?? null, linkLabel: row.linkLabel, imageAssetId: row.imageAssetId,
   discountCode: row.discountCode, scope: row.scope, delaySeconds: row.delaySeconds, startsOn: row.startsOn ?? '', endsOn: row.endsOn ?? '',
+  countdown: row.countdown === 1,
 });
 const columnsOf = (notice: NoticeValues) => ({
   title: notice.title, body: notice.text, color: notice.color, link: notice.link, linkLabel: notice.linkLabel, imageAssetId: notice.imageAssetId,
   discountCode: notice.discountCode, scope: notice.scope, delaySeconds: notice.delaySeconds, startsOn: notice.startsOn || null, endsOn: notice.endsOn || null,
+  countdown: notice.countdown ? 1 : 0,
 });
 /** what an audit row keeps of a notice: its words, where it leads and when it shows (a notice holds nothing of a visitor) */
 const auditOf = (notice: NoticeValues) => ({ ...notice, link: notice.link ? siteLinkWords(notice.link) : '' });

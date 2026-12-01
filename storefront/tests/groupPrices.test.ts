@@ -16,6 +16,8 @@ const SESSION = 'group-session-11d1';
 const OTHER_SESSION = 'group-session-11d2';
 const ENDS = '2099-12-15';
 const GROUP_ENDS = '2099-12-20';
+const SALE_MOMENT = '2099-12-15T20:30:00.000Z';
+const PAGE_MOMENT = '2099-12-21T20:30:00.000Z';
 let mock: ChildProcess;
 let handle: (request: Request) => Promise<Response>;
 
@@ -23,6 +25,8 @@ beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
     env: {
       ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '1', MOCK_SALE_ENDS: ENDS,
+      // site design piece 10: the countdown to the sale's end, and to the page's own end for a buyer not told of the sale
+      MOCK_COUNTDOWN: SALE_MOMENT, MOCK_PAGE_COUNTDOWN: PAGE_MOMENT,
       // a home page the shop wrote: its lead, a collection's opening and a products row each carry cards
       MOCK_HOME: JSON.stringify({
         seoTitle: '', seoDescription: '', shareImage: null, updatedAt: '2026-11-30T08:00:00.000Z',
@@ -131,6 +135,13 @@ describe('a group\'s prices on the site', () => {
     expect(campaign.html).toContain(LABEL);
     expect(campaign.html).not.toContain('٪ تخفیف تا');
     expect((await page('/campaigns/yalda')).html).toContain('٪ تخفیف تا');
+    // site design piece 10: the group's buyer counts to the page's own end, never the sale's; a guest to the sale's
+    for (const address of ['/campaigns/yalda', '/']) {
+      const [group, guest] = [(await page(address, COOKIE)).html, (await page(address)).html];
+      expect(group, address).toContain(PAGE_MOMENT);
+      expect(group, address).not.toContain(SALE_MOMENT);
+      expect(guest, address).toContain(SALE_MOMENT);
+    }
   });
 
   it('names the group in Persian in the cart and strikes a line under the group\'s own sale', async () => {

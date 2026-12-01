@@ -6,13 +6,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  CAMPAIGN_PRODUCTS_MAX, CAMPAIGN_TEMPLATES, campaignParagraphs, campaignProblem, campaignStatus, normalizedCampaign, tehranDayOf,
-  type CampaignValues,
+  CAMPAIGN_FACTS_MAX, CAMPAIGN_FACT_TEXT_MAX, CAMPAIGN_FACT_TITLE_MAX, CAMPAIGN_PRODUCTS_MAX, CAMPAIGN_TEMPLATES, campaignParagraphs, campaignProblem, campaignStatus,
+  emptyCampaignFact, normalizedCampaign, tehranDayOf, type CampaignFact, type CampaignValues,
 } from '../../lib/storefront/storefrontCampaignRules';
 
 const page = (change: Partial<CampaignValues> = {}): CampaignValues => ({
   slug: 'yalda', title: 'یلدا با پاپیتال', summary: '', body: '', heroAssetId: null, source: 'collection', collection: 'یلدا', itemIds: [], saleId: null,
-  discountCode: '', startsOn: '', endsOn: '', homeBanner: false, isActive: true, ...change,
+  discountCode: '', startsOn: '', endsOn: '', homeBanner: false, isActive: true, countdown: false, facts: [], ...change,
 });
 const problemOf = (change: Partial<CampaignValues>) => campaignProblem(normalizedCampaign(page(change)))?.code ?? null;
 
@@ -107,5 +107,29 @@ describe('campaignParagraphs', () => {
   it('starts a paragraph at a blank line, keeps single breaks as lines and leaves markup as text', () => {
     expect(campaignParagraphs('یک\nدو\n\n\n  \nسه <b>پررنگ</b>\r\n')).toEqual([['یک', 'دو'], ['سه <b>پررنگ</b>']]);
     expect(campaignParagraphs('  \n\n ')).toEqual([]);
+  });
+});
+
+describe('the countdown and the news cards of a page (site design piece 10)', () => {
+  const fact = (change: Partial<CampaignFact> = {}): CampaignFact => ({ icon: 'clock', title: 'آخرین روز سفارش', text: '', ...change });
+
+  it('counts down only to a last day: the page\'s own, or its sale\'s', () => {
+    expect(problemOf({ countdown: true })).toBe('STOREFRONT_CAMPAIGN_COUNTDOWN_NO_END');
+    expect(problemOf({ countdown: true, endsOn: '2026-12-21' })).toBeNull();
+    expect(problemOf({ countdown: true, saleId: 4 })).toBeNull();
+    expect(problemOf({ countdown: false })).toBeNull();
+  });
+
+  it('keeps up to three cards, trimmed, each with a known icon and a title', () => {
+    expect(normalizedCampaign(page({ facts: [fact({ title: '  آخرین روز  ', text: ' یک خط ' })] })).facts).toEqual([fact({ title: 'آخرین روز', text: 'یک خط' })]);
+    expect(problemOf({ facts: Array.from({ length: CAMPAIGN_FACTS_MAX }, () => fact()) })).toBeNull();
+    expect(problemOf({ facts: Array.from({ length: CAMPAIGN_FACTS_MAX + 1 }, () => fact()) })).toBe('STOREFRONT_CAMPAIGN_FACTS_INVALID');
+    expect(campaignProblem(normalizedCampaign(page({ facts: [fact(), fact({ title: ' ' })] })))?.message).toBe('کارت خبر ۲ عنوان می‌خواهد.');
+    const bad = [
+      fact({ icon: 'rocket' as never }), fact({ title: 'ب'.repeat(CAMPAIGN_FACT_TITLE_MAX + 1) }), fact({ text: 'ب'.repeat(CAMPAIGN_FACT_TEXT_MAX + 1) }),
+      'آخرین روز' as never, null as never, [fact()] as never,
+    ];
+    for (const one of bad) expect(problemOf({ facts: [one] }), JSON.stringify(one)).toBe('STOREFRONT_CAMPAIGN_FACTS_INVALID');
+    expect(emptyCampaignFact()).toEqual({ icon: 'clock', title: '', text: '' });
   });
 });

@@ -64,11 +64,13 @@ export interface NoticeValues {
   /** the first and the last day (Tehran, `YYYY-MM-DD`, both inclusive); '' = open */
   startsOn: string;
   endsOn: string;
+  /** site design piece 10: a bar with a last day may count down to the end of that day (Tehran); never a pop-up */
+  countdown: boolean;
 }
 export interface NoticeProblem { field: keyof NoticeValues; message: string; code: string }
 export type CheckedNotice = { notice: NoticeValues; problem: null } | { notice: null; problem: NoticeProblem };
 
-const KEYS = ['kind', 'title', 'text', 'color', 'link', 'linkLabel', 'imageAssetId', 'discountCode', 'scope', 'delaySeconds', 'startsOn', 'endsOn'] as const;
+const KEYS = ['kind', 'title', 'text', 'color', 'link', 'linkLabel', 'imageAssetId', 'discountCode', 'scope', 'delaySeconds', 'startsOn', 'endsOn', 'countdown'] as const;
 // a control character, and the characters that turn the direction of a line over
 // eslint-disable-next-line no-control-regex
 const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
@@ -145,6 +147,11 @@ export function checkedNotice(raw: unknown, options: { forSite: boolean }): Chec
     const startsOn = String(value.startsOn ?? '');
     const endsOn = String(value.endsOn ?? '');
     if (startsOn && endsOn && endsOn < startsOn) return refuse('endsOn', 'روز پایان پیش از روز آغاز است.', 'STOREFRONT_NOTICE_DATE_INVALID');
+    // site design piece 10: a notice saved before has no countdown, and gets none
+    if (value.countdown !== undefined && typeof value.countdown !== 'boolean') return refuse('countdown', '«شمارش معکوس» خوانا نیست.');
+    const countdown = value.countdown === true;
+    if (countdown && popup) return refuse('countdown', 'پاپ‌آپ شمارش معکوس ندارد؛ آن را روی نوار اعلان بگذارید.', 'STOREFRONT_NOTICE_COUNTDOWN_INVALID');
+    if (countdown && !endsOn) return refuse('countdown', 'شمارش معکوس روز پایان می‌خواهد: «روز پایان» نوار را بدهید.', 'STOREFRONT_NOTICE_COUNTDOWN_INVALID');
 
     if (!popup) {
       // a bar has nothing of a pop-up: said, never dropped in silence (the editor empties them when the kind changes)
@@ -166,7 +173,7 @@ export function checkedNotice(raw: unknown, options: { forSite: boolean }): Chec
       notice: {
         kind, title, text: isWritten(text) ? text : '', color: !popup && value.color !== undefined ? value.color as NoticeColor : 'brand', link, linkLabel,
         imageAssetId: popup && isId(value.imageAssetId) ? value.imageAssetId : null, discountCode, scope: popup && value.scope === 'home' ? 'home' : 'all',
-        delaySeconds, startsOn, endsOn,
+        delaySeconds, startsOn, endsOn, countdown,
       },
       problem: null,
     };
@@ -177,7 +184,7 @@ export function checkedNotice(raw: unknown, options: { forSite: boolean }): Chec
 }
 
 export const emptyNotice = (kind: NoticeKind): NoticeValues => ({
-  kind, title: '', text: '', color: 'brand', link: null, linkLabel: '', imageAssetId: null, discountCode: '', scope: 'all', delaySeconds: NOTICE_DELAY_DEFAULT, startsOn: '', endsOn: '',
+  kind, title: '', text: '', color: 'brand', link: null, linkLabel: '', imageAssetId: null, discountCode: '', scope: 'all', delaySeconds: NOTICE_DELAY_DEFAULT, startsOn: '', endsOn: '', countdown: false,
 });
 
 /** Where a notice stands on a day (`today`: a Tehran day): switched off, before its days, inside them, or past them */

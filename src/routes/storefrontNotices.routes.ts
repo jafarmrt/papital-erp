@@ -32,6 +32,8 @@ const saveSchema = z.object({
   body: z.object({
     kind: z.enum(NOTICE_KINDS), title: text(NOTICE_POPUP_TITLE_MAX * 2), text: text(NOTICE_POPUP_TEXT_MAX * 4), color: text(20), link, linkLabel: text(NOTICE_LINK_LABEL_MAX * 2),
     imageAssetId: z.number().nullable(), discountCode: text(80), scope: text(20), delaySeconds: z.number(), startsOn: day, endsOn: day, version,
+    // site design piece 10: optional, so a save of a notice made before it keeps working (no countdown)
+    countdown: z.boolean().optional(),
   }).strict(),
 });
 const switchSchema = z.object({ params: idParams, body: z.object({ enabled: z.boolean(), version }).strict() });

@@ -107,7 +107,7 @@ export async function runStorefrontCampaignSalesV12Tests(shouldRun: (id: string,
     }
     const page: Body = {
       slug: `sale-page-${tag}`, title: 'حراج زمستان', summary: 'کالاهای حراج', body: '', heroAssetId: null, source: 'sale', collection: '', itemIds: [],
-      saleId: chosenSale, discountCode: '', startsOn: '', endsOn: '', homeBanner: true, isActive: true,
+      saleId: chosenSale, discountCode: '', startsOn: '', endsOn: '', homeBanner: true, isActive: true, countdown: false, facts: [],
     };
     const refusals: Array<[string, Body, string]> = [
       ['a page of a sale without one', { saleId: null }, 'STOREFRONT_CAMPAIGN_SALE_INVALID'],
@@ -165,6 +165,62 @@ export async function runStorefrontCampaignSalesV12Tests(shouldRun: (id: string,
     const offPage = await publicPage(`sale-page-o-${tag}`);
     if (offPage.status !== 200 || offPage.data.sale !== null || slugsOf(offPage.data) !== [slugs[0], slugs[1]].join(',')) {
       wrong.push(`a page whose sale is off: ${JSON.stringify(offPage.data.sale)} ${slugsOf(offPage.data)}`);
+    }
+
+    // 2b) site design piece 10: the countdown counts to the end of the sale's last Tehran day while the sale is on, else to the
+    // page's own; off, it counts to nothing; and the page's «کارت خبر» go out as written, nothing else of them
+    const endOfTehranDay = (day: string) => new Date(Date.parse(`${day}T00:00:00+03:30`) + 86_400_000).toISOString();
+    const pageEnds = new Date(Date.parse(`${ends}T00:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10);
+    const facts = [{ icon: 'clock', title: 'آخرین روز سفارش', text: 'تا این روز می‌رسد' }, { icon: 'gift', title: 'آمادهٔ هدیه', text: '' }];
+    const countdownRefusals: Array<[string, Body, number, string]> = [
+      ['a countdown with no last day and no sale', { source: 'collection', collection, saleId: null, countdown: true }, 422, 'STOREFRONT_CAMPAIGN_COUNTDOWN_NO_END'],
+      ['a fourth card', { facts: [...facts, ...facts] }, 422, 'STOREFRONT_CAMPAIGN_FACTS_INVALID'],
+      ['a card of an unknown icon', { facts: [{ icon: 'rocket', title: 'x', text: '' }] }, 422, 'STOREFRONT_CAMPAIGN_FACTS_INVALID'],
+      ['a card with a field of its own', { facts: [{ ...facts[0], href: '/x' }] }, 400, ''],
+      ['a countdown that is not yes or no', { countdown: 1 }, 400, ''],
+    ];
+    for (const [what, change, status, errorCode] of countdownRefusals) {
+      const res = await erp.post('/api/storefront/campaigns', { ...page, slug: `sale-page-cdx-${tag}`, homeBanner: false, ...change });
+      if (res.status !== status || (errorCode && res.body.code !== errorCode)) wrong.push(`${what}: ${res.status} ${res.body.code}`);
+    }
+    // the database refuses them too, by its own checks (23514), whatever the server does
+    const checkRefuses = async (what: string, values: Partial<typeof storefrontCampaigns.$inferInsert>) => {
+      try {
+        await orm.insert(storefrontCampaigns).values({ slug: `sale-db-cd-${tag}`, title: 'بررسی', source: 'collection', collection, itemIds: [], saleId: null, discountCode: '', ...values });
+        wrong.push(`the database kept ${what}`);
+      } catch (error) {
+        const code = (error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code;
+        if (code !== '23514') wrong.push(`${what}: refused for another reason (${String(code)})`);
+      }
+    };
+    await checkRefuses('a countdown with no last day and no sale', { countdown: 1 });
+    await checkRefuses('a countdown flag that is not 0 or 1', { countdown: 2, saleId: chosenSale });
+    await checkRefuses('four cards', { facts: [...facts, ...facts] as never });
+    await checkRefuses('cards that are no list', { facts: { icon: 'clock' } as never });
+    const counting = await create({ ...page, slug: `sale-page-cd-${tag}`, homeBanner: false, endsOn: pageEnds, countdown: true, facts });
+    if (counting.countdown !== true || JSON.stringify(counting.facts) !== JSON.stringify(facts)) wrong.push(`the kept countdown and cards: ${JSON.stringify(counting)}`);
+    await create({ ...page, slug: `sale-page-cdo-${tag}`, source: 'collection', collection, saleId: offSale, homeBanner: false, endsOn: pageEnds, countdown: true });
+    const countingPage = await publicPage(`sale-page-cd-${tag}`);
+    if (countingPage.data.countdownTo !== endOfTehranDay(ends) || countingPage.data.pageCountdownTo !== endOfTehranDay(pageEnds)
+      || JSON.stringify(countingPage.data.facts) !== JSON.stringify(facts)) {
+      wrong.push(`a page counting to its sale's end: ${JSON.stringify([countingPage.data.countdownTo, countingPage.data.pageCountdownTo, countingPage.data.facts])}`);
+    }
+    const countingListed = ((await site('/api/storefront/v1/campaigns')).body.data ?? []) as Body[];
+    const countingSummary = countingListed.find(c => c.slug === `sale-page-cd-${tag}`);
+    if (countingSummary?.countdownTo !== endOfTehranDay(ends) || 'facts' in (countingSummary ?? {})) wrong.push(`the counting page in the list: ${JSON.stringify(countingSummary)}`);
+    // a sale that ends after the page: the countdown stops at the page's own end, when the page leaves the site
+    const soonEnds = new Date(Date.parse(`${today}T00:00:00Z`) + 2 * 86_400_000).toISOString().slice(0, 10);
+    await create({ ...page, slug: `sale-page-cds-${tag}`, homeBanner: false, endsOn: soonEnds, countdown: true });
+    const capped = await publicPage(`sale-page-cds-${tag}`);
+    if (capped.data.countdownTo !== endOfTehranDay(soonEnds) || capped.data.pageCountdownTo !== endOfTehranDay(soonEnds)) {
+      wrong.push(`a page that ends before its sale: ${JSON.stringify([capped.data.countdownTo, capped.data.pageCountdownTo])}`);
+    }
+    const countingOff = await publicPage(`sale-page-cdo-${tag}`);
+    if (countingOff.data.countdownTo !== endOfTehranDay(pageEnds) || countingOff.data.pageCountdownTo !== endOfTehranDay(pageEnds)) {
+      wrong.push(`a page whose sale is off counts to its own end: ${JSON.stringify([countingOff.data.countdownTo, countingOff.data.pageCountdownTo])}`);
+    }
+    if (one.data.countdownTo !== null || one.data.pageCountdownTo !== null || JSON.stringify(one.data.facts) !== '[]') {
+      wrong.push(`a page without a countdown or cards: ${JSON.stringify([one.data.countdownTo, one.data.pageCountdownTo, one.data.facts])}`);
     }
 
     // 3) the chosen sale switched off: the page keeps its items without the sale's line; then removed: no items

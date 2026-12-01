@@ -12,6 +12,8 @@ import { homeCatalog } from '../lib/homeData.server';
 import { brandOf, pageMeta } from '../lib/meta';
 import { CampaignHeroImage } from '../components/CampaignHero';
 import { SaleLine } from '../components/CampaignSale';
+import { Countdown } from '../components/Countdown';
+import { countdownMomentOf } from '../lib/countdown';
 import { HomeSections } from '../components/home/HomeSections';
 import { useRootData } from '../root';
 import { homeLd } from '../lib/jsonLd';
@@ -35,7 +37,8 @@ export async function loader({ request }: Route.LoaderArgs) {
   // it stands where the page's top part (the slider, or the opening words) was, which is then not sent to the browser at all
   const top = pages.find(p => p.homeBanner) ?? null;
   // v12 phase 11d: a page's sale is a retail sale as the site knows it, so a group's buyer is not told it
-  const banner = top && buyer ? { ...top, sale: null } : top;
+  // (site design piece 10: so its countdown counts to the end of the page's own days)
+  const banner = top && buyer ? { ...top, sale: null, countdownTo: top.pageCountdownTo } : top;
   const sections = banner && all.length > 0 && isTopPart(all[0]) ? all.slice(1) : all;
   const catalog = await homeCatalog(sections, all);
   const answer = {
@@ -80,6 +83,9 @@ function languageAlternates(siteUrl: string, alternate: string): Array<Record<st
 function CampaignBanner({ banner }: { banner: NonNullable<Route.ComponentProps['loaderData']['banner']> }) {
   const until = faDay(banner.endsOn);
   const sale = campaignSaleOf(banner.sale);
+  // site design piece 10: the countdown the shop turned on takes the place of the line «تا پایان …» once the page runs
+  const countdownTo = countdownMomentOf(banner.countdownTo);
+  const untilLine = until ? <p className="text-sm font-medium text-brand lg:text-base">{`تا پایان ${until}`}</p> : null;
   return (
     <section className="border-b border-border bg-brand-soft" aria-labelledby="campaign-banner">
       <div className="mx-auto grid max-w-7xl items-center gap-6 px-4 py-7 lg:grid-cols-2 lg:gap-16 lg:px-8 lg:py-16">
@@ -89,7 +95,7 @@ function CampaignBanner({ banner }: { banner: NonNullable<Route.ComponentProps['
           </Link>
         ) : null}
         <div>
-          {until ? <p className="text-sm font-medium text-brand lg:text-base">{`تا پایان ${until}`}</p> : null}
+          {countdownTo ? <Countdown to={countdownTo} then={countdownMomentOf(banner.pageCountdownTo)} className="mb-1">{untilLine}</Countdown> : untilLine}
           <h1 id="campaign-banner" className="mt-2 text-3xl font-extrabold leading-tight text-balance sm:text-5xl lg:mt-3 lg:text-6xl">{banner.title}</h1>
           {sale ? <SaleLine sale={sale} className="mt-3" /> : null}
           {banner.summary ? <p className="mt-3 max-w-lg leading-8 text-muted-foreground lg:mt-5 lg:text-lg lg:leading-9">{banner.summary}</p> : null}
