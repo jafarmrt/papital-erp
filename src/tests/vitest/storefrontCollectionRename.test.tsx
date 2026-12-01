@@ -145,4 +145,18 @@ describe('renaming a collection on the collections screen of the site', () => {
     expect(await within(item).findByText('برای تغییر نام، نخست متن این کالکشن را ذخیره کنید (یا صفحه را دوباره باز کنید تا تغییرهای ذخیره‌نشده کنار بروند).')).toBeTruthy();
     expect(within(item).queryByRole('button', { name: 'تغییر نام یا یکی کردن با کالکشن دیگر' })).toBeNull();
   });
+
+  it('drops a plan checked before the words changed, and asks for it again', async () => {
+    const item = await open();
+    type('نیلوفر');
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی پیش از تغییر' }));
+    await screen.findByRole('button', { name: 'تغییر نام به «نیلوفر»' });
+    const words = item.querySelector('textarea') as HTMLTextAreaElement;
+    fireEvent.change(words, { target: { value: 'متن تازه' } });
+    await within(item).findByText(/برای تغییر نام، نخست متن این کالکشن را ذخیره کنید/);
+    fireEvent.change(words, { target: { value: '' } });
+    await waitFor(() => expect(within(item).queryByText(/برای تغییر نام، نخست متن/)).toBeNull());
+    expect(screen.queryByRole('button', { name: 'تغییر نام به «نیلوفر»' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'بررسی پیش از تغییر' })).toBeTruthy();
+  });
 });

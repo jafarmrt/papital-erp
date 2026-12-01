@@ -66,11 +66,21 @@ export function CollectionRenamePanel({ name, names, onDone, unsaved = false }: 
   const [to, setTo] = useState('');
   const plan = useCollectionRenamePlanMutation();
   const rename = useRenameCollectionMutation();
-  const shown = plan.data && plan.data.to === to.replace(/\s+/g, ' ').trim() ? plan.data : null;
+  // a plan checked before the words changed no longer says what happens to them: each change of the words starts a new
+  // round, and only a plan checked in this round is shown (the panel stays mounted, so a rename on its way still ends here)
+  const [round, setRound] = useState(0);
+  const [checkedIn, setCheckedIn] = useState(-1);
+  const [wasUnsaved, setWasUnsaved] = useState(unsaved);
+  if (wasUnsaved !== unsaved) {
+    setWasUnsaved(unsaved);
+    setRound(r => r + 1);
+  }
+  const shown = checkedIn === round && plan.data && plan.data.to === to.replace(/\s+/g, ' ').trim() ? plan.data : null;
   const like = lookalikeCollection(to.replace(/\s+/g, ' ').trim(), names.filter(n => n !== name));
 
   const check = (e: FormEvent) => {
     e.preventDefault();
+    setCheckedIn(round);
     plan.mutate({ from: name, to }, { onError: (error) => { toast.error(errorMessageOf(error)); } });
   };
   const send = () => {
@@ -83,7 +93,7 @@ export function CollectionRenamePanel({ name, names, onDone, unsaved = false }: 
     });
   };
 
-  if (unsaved) {
+  if (unsaved && !rename.isPending) {
     return <p className="text-xs leading-6 text-amber-800">برای تغییر نام، نخست متن این کالکشن را ذخیره کنید (یا صفحه را دوباره باز کنید تا تغییرهای ذخیره‌نشده کنار بروند).</p>;
   }
   if (!open) {
