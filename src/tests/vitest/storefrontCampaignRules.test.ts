@@ -110,7 +110,7 @@ describe('campaignParagraphs', () => {
   });
 });
 
-describe('the countdown and «کارت خبر» of a page (site design piece 10)', () => {
+describe('the countdown and the news cards of a page (site design piece 10)', () => {
   const fact = (change: Partial<CampaignFact> = {}): CampaignFact => ({ icon: 'clock', title: 'آخرین روز سفارش', text: '', ...change });
 
   it('counts down only to a last day: the page\'s own, or its sale\'s', () => {

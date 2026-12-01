@@ -68,7 +68,7 @@ describe('a campaign page that goes with a sale', () => {
   });
 });
 
-describe('the countdown and «کارت خبر» in the editor (site design piece 10)', () => {
+describe('the countdown and the news cards in the editor (site design piece 10)', () => {
   it('sends the countdown and the cards in the owner\'s order', async () => {
     fetchJson.mockImplementation(async (url: string, init?: { method?: string; body?: string }) => {
       if (init?.method === 'POST') return { data: { ...JSON.parse(init.body ?? '{}'), id: 9, version: 1 } };
