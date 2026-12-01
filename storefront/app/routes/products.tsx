@@ -149,12 +149,16 @@ function FilterPanel({ base, hidden, filters, counts, total, groupBuyer, onClose
     const was = shown.current;
     shown.current = filters;
     if (was === filters) return;
+    // the price is one filter (its chip takes off both bounds); an address with no filter left («پاک کردن همه») sets every field
+    const cleared = anyFilter(was) && !anyFilter(filters);
+    const priceMoved = cleared || was.min !== filters.min || was.max !== filters.max;
     for (const field of Array.from(formRef.current?.elements ?? [])) {
       if (!(field instanceof HTMLInputElement)) continue;
       const name = field.name;
-      if (field.type === 'checkbox' && (name === 'stock' || name === 'sale') && was[name] !== filters[name]) field.checked = filters[name];
-      if (field.type === 'radio' && (name === 'color' || name === 'material') && was[name] !== filters[name]) field.checked = field.value === filters[name];
-      if ((name === 'min' || name === 'max') && was[name] !== filters[name]) field.value = filters[name] ? typedToman(filters[name]) : '';
+      const moved = cleared || ((name === 'stock' || name === 'sale' || name === 'color' || name === 'material') && was[name] !== filters[name]);
+      if (field.type === 'checkbox' && (name === 'stock' || name === 'sale') && moved) field.checked = filters[name];
+      if (field.type === 'radio' && (name === 'color' || name === 'material') && moved) field.checked = field.value === filters[name];
+      if ((name === 'min' || name === 'max') && priceMoved) field.value = filters[name] ? typedToman(filters[name]) : '';
     }
   }, [filters]);
   // the form as an address without its empty fields, a typed price as plain digits (without a script the form sends
@@ -238,9 +242,12 @@ export default function Products({ loaderData }: Route.ComponentProps) {
     setOpen(next);
   };
   useEffect(() => {
-    if (boxRef.current?.checked) setOpen(true);
     // beside the list (a computer, a turned tablet) the panel is no window: one left open on a phone is closed
     const wide = window.matchMedia('(min-width: 64rem)');
+    if (boxRef.current?.checked) {
+      if (wide.matches) boxRef.current.checked = false;
+      else setOpen(true);
+    }
     const widened = () => {
       if (!wide.matches) return;
       if (boxRef.current) boxRef.current.checked = false;
@@ -364,7 +371,7 @@ export default function Products({ loaderData }: Route.ComponentProps) {
 
       <div className="relative mt-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         {/* v12 phase 12a: on a phone the panel opens from the bottom with the «فیلتر» button (no script needed); beside the list on a computer */}
-        <input ref={boxRef} id="filters-open" type="checkbox" className="peer sr-only" aria-hidden tabIndex={-1} onChange={e => setOpen(e.currentTarget.checked)} />
+        <input ref={boxRef} id="filters-open" type="checkbox" autoComplete="off" className="peer sr-only" aria-hidden tabIndex={-1} onChange={e => setOpen(e.currentTarget.checked)} />
         <div className="fixed inset-0 z-50 hidden bg-foreground/40 peer-checked:block lg:static lg:z-auto lg:block lg:bg-transparent">
           <label htmlFor="filters-open" className="absolute inset-0 lg:hidden" aria-hidden />
           <aside
