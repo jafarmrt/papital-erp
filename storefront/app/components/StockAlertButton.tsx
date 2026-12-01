@@ -1,19 +1,23 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useFetcher, useLocation } from 'react-router';
 import { BellRing } from 'lucide-react';
 import type { StockAlertChannel } from '@erp/storefront/storefrontStockAlertContracts';
 import { useRootData } from '../root';
 
 /**
- * v12 phase 12d (start plan V12_SITE_NEXT_START_PLAN.md §9.5): «موجود شد خبرم کن» under «فعلاً ناموجود» on the page of a
- * product out of stock, while the shop's switch is on and the site takes orders. A plain form to «منتظر موجود شدن», so it
+ * v12 phase 12d (start plan V12_SITE_NEXT_START_PLAN.md §9.5): «موجود شد خبرم کن» in the place of «فعلاً ناموجود» on the
+ * page of a product out of stock, while the shop's switch is on and the site takes orders. A plain form to «منتظر موجود شدن», so it
  * works without the page's script (the page comes back after it); with the script it changes in place. A guest's button
  * leads to the sign-in, after which the request is made. Once asked, «وقتی موجود شد خبرتان می‌کنیم» with «لغو». A
- * signed-in buyer no message can reach (no proven phone or email the shop can use now) sees no button.
+ * signed-in buyer no message can reach (no proven phone or email the shop can use now) sees no button (`alertShown`; the
+ * page shows «فعلاً ناموجود» then). The keyboard's focus moves to «لغو» once asked and back to the button once cancelled.
  */
+type AlertState = { signedIn: boolean; waiting: boolean; channel: StockAlertChannel };
+export const alertShown = (state: AlertState): boolean => !state.signedIn || state.waiting || state.channel !== '';
+
 export function StockAlertButton({ slug, name, state }: {
   slug: string; name: string;
-  state: { signedIn: boolean; waiting: boolean; channel: StockAlertChannel };
+  state: AlertState;
 }) {
   const root = useRootData();
   const fetcher = useFetcher<{ slugs?: string[]; channel?: StockAlertChannel; error?: string }>();
@@ -21,7 +25,10 @@ export function StockAlertButton({ slug, name, state }: {
   const messageId = useId();
   const [scripted, setScripted] = useState(false);
   useEffect(() => { setScripted(true); }, []);
-  if (root?.stockAlerts !== true) return null;
+  const askRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  // a press moved the focus's button away: the one drawn in its place takes it
+  const focusNext = useRef(false);
 
   // what was sent shows at once, and what the shop answered after
   const sending = fetcher.formData?.get('intent');
@@ -29,7 +36,16 @@ export function StockAlertButton({ slug, name, state }: {
   const waiting = sending === 'ask' || sending === 'cancel' ? sending === 'ask' : answered ? answered.slugs?.includes(slug) === true : state.waiting;
   const channel = answered?.channel ?? state.channel;
   const said = fetcher.state === 'idle' ? fetcher.data?.error ?? '' : '';
-  if (state.signedIn && !waiting && !channel) return null;
+  // until the shop has answered (a refusal draws the first button again, and it takes the focus back)
+  const idle = fetcher.state === 'idle';
+  useEffect(() => {
+    if (!focusNext.current) return;
+    (waiting ? cancelRef : askRef).current?.focus();
+    if (idle) focusNext.current = false;
+  }, [waiting, idle]);
+  if (root?.stockAlerts !== true) return null;
+  if (!alertShown({ signedIn: state.signedIn, waiting, channel })) return null;
+  const pressed = () => { focusNext.current = true; };
 
   return (
     <fetcher.Form method="post" action="/account/stock-alerts" className="space-y-2" data-stock-alert={slug}>
@@ -43,13 +59,13 @@ export function StockAlertButton({ slug, name, state }: {
             <BellRing className="size-5 text-brand" strokeWidth={1.75} aria-hidden />
             وقتی موجود شد خبرتان می‌کنیم.
           </p>
-          <button type="submit" name="intent" value="cancel" aria-label={`لغو خبر موجود شدن ${name}`} aria-describedby={said ? messageId : undefined}
+          <button ref={cancelRef} onClick={pressed} type="submit" name="intent" value="cancel" aria-label={`لغو خبر موجود شدن ${name}`} aria-describedby={said ? messageId : undefined}
             className="min-h-11 rounded-control px-3 text-sm font-medium text-muted-foreground hover:text-destructive">
             لغو
           </button>
         </div>
       ) : (
-        <button type="submit" name="intent" value="ask" aria-describedby={said ? messageId : undefined}
+        <button ref={askRef} onClick={pressed} type="submit" name="intent" value="ask" aria-describedby={said ? messageId : undefined}
           className="flex min-h-13 w-full items-center justify-center gap-2 rounded-control border border-brand bg-card px-6 text-lg font-bold text-brand hover:bg-brand-soft">
           <BellRing className="size-5" strokeWidth={2} aria-hidden />
           موجود شد خبرم کن

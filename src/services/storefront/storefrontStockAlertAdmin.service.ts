@@ -3,22 +3,17 @@ import { orm } from '../../db/drizzle.js';
 import { items, storefrontBuyerAccounts, storefrontSmsMessages, storefrontStockAlerts } from '../../db/schema.js';
 import { maskedMobile } from '../../lib/storefront/storefrontSmsRules.js';
 import { maskedEmail, type StockAlertAdminView, type StockAlertStatus } from '../../lib/storefront/storefrontStockAlertContracts.js';
+import { textOutcome } from './storefrontStockAlertChannel.js';
 import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
 
 /**
  * v12 phase 12d (start plan §9.5): «خبر موجود شدن» in the ERP, read with `storefront.view`. For each product, how many
  * requests wait (so the shop sees what to make again; no account is named), and the latest messages, each with the phone
- * or the email hidden in part, as the log of texts shows them. A text's outcome is its row in the queue of texts: queued
- * or sending is «در صف», sent «فرستاده شد», failed or not sent «ناموفق» with the reason.
+ * or the email hidden in part, as the log of texts shows them. A text's outcome is its row in the queue of texts
+ * (`textOutcome`), with the reason when it was not sent.
  */
 const PRODUCTS_MAX = 100;
 const MESSAGES_MAX = 100;
-
-function textOutcome(status: string | null): StockAlertStatus {
-  if (status === 'sent') return 'sent';
-  if (status === 'queued' || status === 'sending') return 'queued';
-  return 'failed';
-}
 
 export async function stockAlertAdminView(): Promise<StockAlertAdminView> {
   const products = await orm.select({
@@ -29,7 +24,7 @@ export async function stockAlertAdminView(): Promise<StockAlertAdminView> {
     .orderBy(desc(sql`count(*)`), items.code).limit(PRODUCTS_MAX);
   const rows = await orm.select({
     id: storefrontStockAlerts.id, sku: items.code, name: items.name, channel: storefrontStockAlerts.channel, status: storefrontStockAlerts.status,
-    error: storefrontStockAlerts.error, notifiedAt: storefrontStockAlerts.notifiedAt, email: storefrontBuyerAccounts.email,
+    error: storefrontStockAlerts.error, notifiedAt: storefrontStockAlerts.notifiedAt, sentTo: storefrontStockAlerts.sentTo, email: storefrontBuyerAccounts.email,
     smsPhone: storefrontSmsMessages.phone, smsStatus: storefrontSmsMessages.status, smsError: storefrontSmsMessages.error,
   }).from(storefrontStockAlerts)
     .innerJoin(items, eq(items.id, storefrontStockAlerts.itemId))
@@ -44,7 +39,8 @@ export async function stockAlertAdminView(): Promise<StockAlertAdminView> {
       const sms = r.channel === 'sms';
       return {
         id: r.id, sku: r.sku, name: r.name, channel: sms ? 'sms' : 'email',
-        to: sms ? maskedMobile(r.smsPhone ?? '') : maskedEmail(r.email),
+        // an email sent names the address it went to; one not sent yet the account's address now
+        to: sms ? maskedMobile(r.smsPhone ?? '') : r.sentTo || maskedEmail(r.email),
         // statuses are held to their lists by the tables' CHECK constraints
         status: sms ? textOutcome(r.smsStatus) : r.status as StockAlertStatus,
         error: sms ? r.smsError ?? '' : r.error, notifiedAt: r.notifiedAt,

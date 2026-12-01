@@ -4,8 +4,9 @@ import { SITE_MOCK_URL } from './support';
 /**
  * v12 phase 12d (start plan V12_SITE_NEXT_START_PLAN.md §9.5): «موجود شد خبرم کن» on a phone with the site's own script
  * (the mock has the shop's switch on). A guest's button leads to the sign-in, and the request is in «منتظر موجود شدن»
- * once the new account is made; a signed-in buyer's button changes in place under «فعلاً ناموجود», stays after a reload
- * and is cancelled again, all within the phone's width; a buyer no message can reach sees no button.
+ * once the new account is made; a signed-in buyer's button, in the place of «فعلاً ناموجود», changes in place, stays
+ * after a reload and is cancelled again, all within the phone's width, the keyboard's focus following it; a buyer no
+ * message can reach sees «فعلاً ناموجود» and no button.
  */
 const OUT = 'gift-set-sample';
 const hydrated = (page: Page) => page.waitForFunction(() => {
@@ -29,7 +30,8 @@ async function signUp(page: Page, next: string) {
 test('a guest\'s button leads to the sign-in, and the request is waiting once the account is made', async ({ page }) => {
   await page.goto(`/p/${OUT}`);
   await hydrated(page);
-  await expect(page.getByRole('button', { name: 'فعلاً ناموجود' })).toBeDisabled();
+  // in the place of «فعلاً ناموجود»
+  await expect(page.getByRole('button', { name: 'فعلاً ناموجود' })).toHaveCount(0);
   await alertForm(page).getByRole('button', { name: 'موجود شد خبرم کن' }).click();
   await expect(page).toHaveURL(/\/account\/sign-in\?next=%2Faccount%2Fstock-alerts$/);
   await signUp(page, '/account/stock-alerts');
@@ -63,6 +65,23 @@ test('a signed-in buyer asks in place, the request stays after a reload, and is 
   await page.locator('[data-alerts-link]').click();
   await expect(page).toHaveURL(/\/account\/stock-alerts$/);
   await expect(page.locator(`[data-alert="${OUT}"]`)).toHaveCount(0);
+});
+
+test('the keyboard asks and cancels, and the focus follows the button drawn in its place', async ({ page }) => {
+  await signUp(page, `/p/${OUT}`);
+  await expect(page).toHaveURL(new RegExp(`/p/${OUT}$`));
+  await hydrated(page);
+  await alertForm(page).getByRole('button', { name: 'موجود شد خبرم کن' }).focus();
+  await Promise.all([
+    page.waitForResponse(res => res.url().includes('/account/stock-alerts') && res.request().method() === 'POST'),
+    page.keyboard.press('Enter'),
+  ]);
+  await expect(alertForm(page).getByRole('button', { name: /^لغو خبر موجود شدن/ })).toBeFocused();
+  await Promise.all([
+    page.waitForResponse(res => res.url().includes('/account/stock-alerts') && res.request().method() === 'POST'),
+    page.keyboard.press('Enter'),
+  ]);
+  await expect(alertForm(page).getByRole('button', { name: 'موجود شد خبرم کن' })).toBeFocused();
 });
 
 test('a buyer no message can reach sees no button', async ({ page }) => {

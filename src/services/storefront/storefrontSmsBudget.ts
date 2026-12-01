@@ -3,7 +3,7 @@ import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { notifications, storefrontSmsMessages } from '../../db/schema.js';
 import { logger } from '../../middleware/logger.js';
 import {
-  SMS_BUDGET_POOL_TITLES, SMS_DAILY_CAP_HOURS, smsBudgetWarnAt, type SmsBudgetPool,
+  SMS_BUDGET_POOL_TITLES, SMS_DAILY_CAP_HOURS, smsBudgetWarnAt, type HourlySmsBudgetPool, type SmsBudgetPool,
 } from '../../lib/storefront/storefrontSmsRules.js';
 import { createNotifications } from '../notifications/notificationCreator.js';
 import { permissionHolderUserIdsWith } from '../notifications/notificationRecipients.js';
@@ -41,12 +41,11 @@ export async function smsBudgetSpent(tx: DbExecutor, hourlyCap: number, pool: Sm
   return await spentSince(tx, 3600, { pool }) >= hourlyCap || await spentSince(tx, 86_400, { pool }) >= hourlyCap * SMS_DAILY_CAP_HOURS;
 }
 
-const warningTitle = (pool: SmsBudgetPool) => `سقف ساعتی ${SMS_BUDGET_POOL_TITLES[pool]} سایت نزدیک است`;
+const warningTitle = (pool: HourlySmsBudgetPool) => `سقف ساعتی ${SMS_BUDGET_POOL_TITLES[pool]} سایت نزدیک است`;
 
-const BUDGET_HINTS: Readonly<Record<SmsBudgetPool, string>> = {
+const BUDGET_HINTS: Readonly<Record<HourlySmsBudgetPool, string>> = {
   codes: 'اگر خریداران واقعی‌اند سقف را بالا ببرید؛ وگرنه شاید کسی برای شماره‌های دیگران کد می‌خواهد.',
   orders: 'اگر سفارش‌ها واقعی‌اند سقف را بالا ببرید؛ وگرنه شاید سفارش ساختگی ثبت می‌شود.',
-  alerts: 'پیامک‌های «موجود شد خبرم کن» به سقف روزانهٔ خودشان رسیده‌اند؛ باقی خبرها فردا فرستاده می‌شوند.',
 };
 
 /**
@@ -55,7 +54,7 @@ const BUDGET_HINTS: Readonly<Record<SmsBudgetPool, string>> = {
  * failed count or notice is logged and never undoes the text (v12 phase 8b review: the reads were outside it, and a
  * failed one aborted the caller's transaction).
  */
-export async function warnIfBudgetNearlySpent(tx: DbExecutor, hourlyCap: number, pool: SmsBudgetPool): Promise<void> {
+export async function warnIfBudgetNearlySpent(tx: DbExecutor, hourlyCap: number, pool: HourlySmsBudgetPool): Promise<void> {
   try {
     await tx.transaction(async (sp) => {
       if (await spentSince(sp, 3600, { pool }) < smsBudgetWarnAt(hourlyCap)) return;

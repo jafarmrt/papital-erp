@@ -10,7 +10,7 @@ import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 import { phoneMatchKey } from '../../lib/search/phoneMatchKey.js';
-import { STOCK_ALERTS_WAITING_MAX, STOCK_ALERT_SMS_PER_PHONE_DAY } from '../../lib/storefront/storefrontStockAlertContracts.js';
+import { STOCK_ALERTS_WAITING_MAX, STOCK_ALERT_SMS_PER_DAY, STOCK_ALERT_SMS_PER_PHONE_DAY } from '../../lib/storefront/storefrontStockAlertContracts.js';
 import { EMAIL_TEST_SMTP_ENV } from '../../services/storefront/storefrontEmailClient.js';
 import { forgetOnSale } from '../../services/storefront/storefrontOnSaleCache.js';
 import { spentSince } from '../../services/storefront/storefrontSmsBudget.js';
@@ -69,6 +69,8 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
     const [phoneA, phoneB] = ['0917', '0918'].map(p => `${p}${tag}`);
     phoneKeys.push(...[phoneA, phoneB].map(p => phoneMatchKey(p)));
     const mailB = `buyer.alert.${tag}@papital-test.example`;
+    const fillerPhone = `0919${tag}`;
+    phoneKeys.push(phoneMatchKey(fillerPhone));
 
     // the shop: a retail list, two products out of stock and one in stock on the site, one off it; the switch off
     const retailList = `تکی خبر موجودی ${tag}`;
@@ -243,17 +245,47 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
     }
     if ([phoneA, phoneB, mailB].some(v => viewText.includes(v))) wrong.push('the section showed a whole phone or email');
 
-    // 8) a phone at its day's cap waits; an old request expires
+    // 8) a phone at its day's cap waits while another buyer's email on the same product goes; the site's day cap makes a
+    //    text wait too, never an email instead; a queued email waits while the switch is off; an old request expires
+    const askedBandB = await site(tokenB).post(`${S}/${slugBand}`);
+    if (askedBandB.status !== 200) wrong.push(`B asked band: ${askedBandB.status}`);
     await orm.insert(storefrontSmsMessages).values(Array.from({ length: STOCK_ALERT_SMS_PER_PHONE_DAY }, () => ({
       kind: 'stock_back', phone: phoneA, phoneKey: phoneMatchKey(phoneA), params: '{"PRODUCT":"X"}', status: 'sent', sentAt: sql`now()`, provider: 'smsir' as const,
     })));
     await restock(band.id, 1);
-    await checkStockAlertsOnce();
+    const capped = await checkStockAlertsOnce();
     const bandA = (await alertsOf(accountA.id)).find(r => r.itemId === band.id);
     if (bandA?.status !== 'waiting') wrong.push(`a phone at its day's cap: ${bandA?.status}`);
+    if (capped.queued !== 1 || (await alertsOf(accountB.id)).find(r => r.itemId === band.id)?.status !== 'queued') wrong.push(`the other buyer's email beside a capped phone: ${capped.queued}`);
+    // the site's day cap is full: A (now with an email too) still waits for a text, it is not sent an email instead
+    await orm.update(storefrontBuyerAccounts).set({ email: `a.${mailB}`, emailKey: `a.${mailB}`, emailVerifiedAt: sql`now()` }).where(eq(storefrontBuyerAccounts.id, accountA.id));
+    await orm.delete(storefrontSmsMessages).where(and(eq(storefrontSmsMessages.phoneKey, phoneMatchKey(phoneA)), eq(storefrontSmsMessages.params, '{"PRODUCT":"X"}')));
+    await orm.insert(storefrontSmsMessages).values(Array.from({ length: STOCK_ALERT_SMS_PER_DAY }, () => ({
+      kind: 'stock_back', phone: fillerPhone, phoneKey: phoneMatchKey(fillerPhone), params: '{"PRODUCT":"X"}', status: 'sent', sentAt: sql`now()`, provider: 'smsir' as const,
+    })));
+    await checkStockAlertsOnce();
+    if ((await alertsOf(accountA.id)).find(r => r.itemId === band.id)?.status !== 'waiting') wrong.push('a text over the site\'s day cap was not left waiting');
+    await orm.delete(storefrontSmsMessages).where(eq(storefrontSmsMessages.phoneKey, phoneMatchKey(fillerPhone)));
+    // the switch off: B's queued email waits; on again, it goes
+    await erp.put('/api/storefront/stock-alerts/site', { enabled: false });
+    if ((await sendDueStockEmailsOnce()).sent !== 0 || (await alertsOf(accountB.id)).find(r => r.itemId === band.id)?.status !== 'queued') wrong.push('an email went while the switch was off');
+    await erp.put('/api/storefront/stock-alerts/site', { enabled: true });
+    if ((await sendDueStockEmailsOnce()).sent !== 1) wrong.push('the queued email did not go once the switch was on');
     await restock(band.id, 0);
     await orm.update(storefrontStockAlerts).set({ createdAt: sql`now() - interval '91 days'` }).where(eq(storefrontStockAlerts.id, bandA?.id ?? 0));
     if ((await checkStockAlertsOnce()).expired < 1 || (await alertsOf(accountA.id)).find(r => r.itemId === band.id)?.status !== 'expired') wrong.push('an old request did not expire');
+    // a text the provider refused is not «sent» in the buyer's list
+    await orm.update(storefrontSmsMessages).set({ status: 'failed', error: 'آزمون' }).where(eq(storefrontSmsMessages.id, textA?.id ?? 0));
+    const ringA = ((await site(tokenA).get(S)).body.data?.data ?? []).find((r: { slug: string; status: string }) => r.slug === slugRing && r.status !== 'cancelled');
+    if (ringA?.status !== 'failed') wrong.push(`a refused text in the buyer's list: ${JSON.stringify(ringA)}`);
+    // a request whose product left the site is cancelled by its address and time only
+    await orm.insert(storefrontStockAlerts).values({ accountId: accountA.id, itemId: hidden.id, productName: 'گوشوارهٔ رفته', productSlug: `alert-gone-${tag}` });
+    const goneRow = ((await site(tokenA).get(S)).body.data?.data ?? []).find((r: { slug: string }) => r.slug === `alert-gone-${tag}`);
+    if (goneRow?.onSite !== false || goneRow?.status !== 'waiting') wrong.push(`a request gone from the site: ${JSON.stringify(goneRow)}`);
+    await site(tokenA).del(`${S}/alert-gone-${tag}`);
+    if ((await alertsOf(accountA.id)).find(r => r.itemId === hidden.id)?.status !== 'waiting') wrong.push('a cancel without its time took a request gone from the site');
+    const goneCancel = await site(tokenA).del(`${S}/alert-gone-${tag}?asked=${encodeURIComponent(String(goneRow?.askedAt ?? ''))}`);
+    if (goneCancel.status !== 200 || (await alertsOf(accountA.id)).find(r => r.itemId === hidden.id)?.status !== 'cancelled') wrong.push(`a cancel with its time: ${goneCancel.status}`);
 
     // 9) the cap: an account with the most waiting requests is refused (409)
     const others: Array<{ id: number }> = [];

@@ -7,7 +7,8 @@
 -- after a failure, then `sent` or `failed` with the reason). `cancelled` by
 -- the buyer, `expired` after STOCK_ALERT_WAIT_DAYS. A request is never changed back: the buyer asks again for a new one.
 -- `product_name` and `product_slug` are what the site showed when the buyer asked: a product that leaves the site is
--- listed by them, never by what the ERP calls the item later.
+-- listed by them, never by what the ERP calls the item later. `sent_to` is the email a message went to, hidden in part
+-- (as the ERP's log shows it); never the whole address.
 -- The partial unique index keeps one waiting request per account and item; the others stay as they were.
 -- The same migration lets storefront_sms_messages hold the new kind 'stock_back' («موجود شدن کالا»).
 -- A new table and a wider CHECK; no existing row is changed. Runs inside the Drizzle migrator transaction.
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS storefront_stock_alerts (
   attempts integer NOT NULL DEFAULT 0,
   next_attempt_at timestamptz NOT NULL DEFAULT now(),
   error text NOT NULL DEFAULT '',
+  sent_to text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   notified_at timestamptz,
@@ -34,6 +36,7 @@ CREATE TABLE IF NOT EXISTS storefront_stock_alerts (
   CONSTRAINT chk_storefront_stock_alerts_channel_set CHECK (status IN ('waiting', 'cancelled', 'expired') OR channel <> ''),
   CONSTRAINT chk_storefront_stock_alerts_attempts CHECK (attempts >= 0),
   CONSTRAINT chk_storefront_stock_alerts_error_len CHECK (length(error) <= 300),
+  CONSTRAINT chk_storefront_stock_alerts_sent_to_len CHECK (length(sent_to) <= 120),
   CONSTRAINT chk_storefront_stock_alerts_version CHECK (version >= 1)
 );
 --> statement-breakpoint

@@ -1,10 +1,11 @@
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { storefrontStockAlerts } from '../../db/schema.js';
+import { storefrontSmsMessages, storefrontStockAlerts } from '../../db/schema.js';
 import { ConflictError, NotFoundError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { stockStatusOf } from '../../lib/storefront/storefrontRules.js';
+import { textOutcome } from './storefrontStockAlertChannel.js';
 import {
   STOCK_ALERTS_WAITING_MAX, type StockAlertChannel, type StockAlertStatus, type StorefrontStockAlerts, type StorefrontStockAlertWaiting,
 } from '../../lib/storefront/storefrontStockAlertContracts.js';
@@ -68,8 +69,9 @@ export async function myStockAlerts(rawToken: unknown): Promise<StorefrontStockA
   const onSite = await onSiteNow();
   const rows = await orm.select({
     itemId: storefrontStockAlerts.itemId, name: storefrontStockAlerts.productName, keptSlug: storefrontStockAlerts.productSlug,
-    status: storefrontStockAlerts.status, askedAt: storefrontStockAlerts.createdAt,
+    status: storefrontStockAlerts.status, channel: storefrontStockAlerts.channel, textStatus: storefrontSmsMessages.status, askedAt: storefrontStockAlerts.createdAt,
   }).from(storefrontStockAlerts)
+    .leftJoin(storefrontSmsMessages, eq(storefrontSmsMessages.id, storefrontStockAlerts.smsMessageId))
     .where(and(eq(storefrontStockAlerts.accountId, account.id), or(
       eq(storefrontStockAlerts.status, 'waiting'),
       and(sql`${storefrontStockAlerts.status} <> 'cancelled'`, sql`${storefrontStockAlerts.updatedAt} > now() - make_interval(days => ${SHOWN_AFTER_DAYS})`),
@@ -77,7 +79,7 @@ export async function myStockAlerts(rawToken: unknown): Promise<StorefrontStockA
     .orderBy(desc(storefrontStockAlerts.createdAt), desc(storefrontStockAlerts.id)).limit(LIST_MAX);
   return {
     data: rows.map(r => ({
-      slug: onSite.get(r.itemId) ?? r.keptSlug, name: r.name, status: r.status as StockAlertStatus, askedAt: r.askedAt, onSite: onSite.has(r.itemId),
+      slug: onSite.get(r.itemId) ?? r.keptSlug, name: r.name, status: r.channel === 'sms' ? textOutcome(r.textStatus) : r.status as StockAlertStatus, askedAt: r.askedAt, onSite: onSite.has(r.itemId),
     })),
     channel: await channelNow(account),
     max: STOCK_ALERTS_WAITING_MAX,
@@ -141,10 +143,12 @@ export async function cancelStockAlert(rawToken: unknown, slug: string, askedAt?
       ? rows.find(r => r.onSite && r.slug === slug)
       : rows.find(r => !r.onSite && r.keptSlug === slug && r.askedAt === askedAt);
     if (row) {
-      await tx.update(storefrontStockAlerts)
+      // the check may have answered it meanwhile (it waits for no list's lock): then nothing changes and nothing is logged
+      const [cancelled] = await tx.update(storefrontStockAlerts)
         .set({ status: 'cancelled', updatedAt: systemNowUtcIso(), version: sql`${storefrontStockAlerts.version} + 1` })
-        .where(and(eq(storefrontStockAlerts.id, row.id), eq(storefrontStockAlerts.status, 'waiting')));
-      await logActivity({
+        .where(and(eq(storefrontStockAlerts.id, row.id), eq(storefrontStockAlerts.status, 'waiting')))
+        .returning({ id: storefrontStockAlerts.id });
+      if (cancelled) await logActivity({
         tx, username: STOREFRONT_BOT_USER, action: 'UPDATE', entity: 'خبر موجود شدن سایت', entityId: row.id,
         description: 'خریدار سایت درخواست «موجود شد خبرم کن» را لغو کرد', details: { before: { accountId: account.id, itemId: row.itemId, status: 'waiting' }, after: { status: 'cancelled' } },
       });

@@ -83,5 +83,6 @@ export interface StockAlertAdminView {
 export function maskedEmail(email: string): string {
   const at = email.lastIndexOf('@');
   if (at < 1) return email ? '***' : '';
-  return `${email.slice(0, Math.min(2, at))}***${email.slice(at)}`;
+  // a short name shows its first letter only, so the hidden part is never empty
+  return `${email.slice(0, at <= 2 ? 1 : 2)}***${email.slice(at)}`;
 }

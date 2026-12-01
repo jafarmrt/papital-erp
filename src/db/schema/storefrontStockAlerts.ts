@@ -23,6 +23,8 @@ export const storefrontStockAlerts = pgTable('storefront_stock_alerts', {
   attempts: integer('attempts').notNull().default(0),
   nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   error: text('error').notNull().default(''),
+  /** the email a message went to, hidden in part (`maskedEmail`); '' for a text (its row has the phone) */
+  sentTo: text('sent_to').notNull().default(''),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   notifiedAt: timestamp('notified_at', { withTimezone: true, mode: 'string' }),

@@ -42,7 +42,7 @@ function StockAlertsOnSite({ enabled, canManage }: { enabled: boolean; canManage
       <label className="flex items-center gap-2 text-sm font-bold text-slate-800">
         <input type="checkbox" checked={enabled} disabled={!canManage || change.isPending} onChange={e => set(e.target.checked)} />
         <BellRing className="w-4 h-4 text-violet-600" aria-hidden />
-        «موجود شد خبرم کن» روی سایت باشد
+        خبر موجود شدن روی سایت باشد («موجود شد خبرم کن»)
       </label>
       <p className="text-xs leading-6 text-slate-500">
         {enabled

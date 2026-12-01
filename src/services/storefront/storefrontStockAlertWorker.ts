@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { appSettings, storefrontBuyerAccounts, storefrontSmsMessages, storefrontStockAlerts } from '../../db/schema.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
@@ -9,9 +9,9 @@ import { normalizeMobile } from '../../lib/storefront/storefrontOrderRules.js';
 import { stockStatusOf } from '../../lib/storefront/storefrontRules.js';
 import { STOREFRONT_SEO_SETTING_KEYS } from '../../lib/storefront/storefrontSeoContracts.js';
 import { httpsSiteOrigin } from '../../lib/storefront/storefrontSeoRules.js';
-import { smsParamValue } from '../../lib/storefront/storefrontSmsRules.js';
+import { SMS_QUEUED_MAX_HOURS, smsParamValue } from '../../lib/storefront/storefrontSmsRules.js';
 import {
-  STOCK_ALERT_CHECK_MINUTES, STOCK_ALERT_SMS_PER_DAY, STOCK_ALERT_SMS_PER_PHONE_DAY, STOCK_ALERT_WAIT_DAYS,
+  STOCK_ALERT_CHECK_MINUTES, STOCK_ALERT_SMS_PER_DAY, STOCK_ALERT_SMS_PER_PHONE_DAY, STOCK_ALERT_WAIT_DAYS, maskedEmail,
 } from '../../lib/storefront/storefrontStockAlertContracts.js';
 import { publicItemsOnSale, type OnSale } from './storefrontCatalog.service.js';
 import { sendEmail } from './storefrontEmailClient.js';
@@ -32,7 +32,9 @@ import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
  *    text joins the queue of texts (kind `stock_back`, the item's code only), an email this table's own queue. A request
  *    no way reaches waits; so does a text over the day's caps (`STOCK_ALERT_SMS_PER_DAY` for the site, apart from the
  *    order texts' budget, and `STOCK_ALERT_SMS_PER_PHONE_DAY` for a phone): it goes in a later pass.
- * 3. The emails due are sent, a few at a time; one that fails is tried again later, at most `EMAIL_ATTEMPTS_MAX` times.
+ * 3. The emails due are sent, a few at a time, while the switch, the site and its orders are on; one that fails for a
+ *    passing reason is tried again later, at most `EMAIL_ATTEMPTS_MAX` times; a refused one, one whose product is out
+ *    again or gone, or one that waited a day is `failed` with the reason.
  * A message says only that the product is back: no count left, nothing held for anyone, no name of a person or amount.
  */
 export const EMAIL_ATTEMPTS_MAX = 3;
@@ -48,28 +50,37 @@ async function siteOrigin(executor: DbExecutor): Promise<string> {
   return httpsSiteOrigin(String(row?.value ?? '')) ?? STOREFRONT_SITE_ORIGIN;
 }
 
-/** One product back: each waiting request of an active account gets its message, in the order they were asked */
-async function answerProduct(product: OnSale, ways: StockAlertWays): Promise<{ queued: number; smsFull: boolean }> {
+/**
+ * The products back: every waiting request of an active account on them gets its message, the oldest request first
+ * over all of them (so the day's texts go in the order they were asked). A text over a cap is not turned into an email:
+ * that request waits for a later pass, as the others after it on the same cap do.
+ */
+async function answerProducts(back: readonly OnSale[], ways: StockAlertWays): Promise<number> {
+  const byItem = new Map(back.map(product => [product.itemId, product]));
   return orm.transaction(async (tx) => {
+    // one pass at a time counts and spends the day's texts (two servers overlapping in a deploy never pass a cap together)
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('storefront-stock-alerts:answer'))`);
     const rows = await tx.select({
-      id: storefrontStockAlerts.id, phone: storefrontBuyerAccounts.phone, phoneVerifiedAt: storefrontBuyerAccounts.phoneVerifiedAt,
-      email: storefrontBuyerAccounts.email,
+      id: storefrontStockAlerts.id, itemId: storefrontStockAlerts.itemId, phone: storefrontBuyerAccounts.phone,
+      phoneVerifiedAt: storefrontBuyerAccounts.phoneVerifiedAt, email: storefrontBuyerAccounts.email,
     }).from(storefrontStockAlerts)
       .innerJoin(storefrontBuyerAccounts, eq(storefrontBuyerAccounts.id, storefrontStockAlerts.accountId))
-      .where(and(eq(storefrontStockAlerts.itemId, product.itemId), eq(storefrontStockAlerts.status, 'waiting'), eq(storefrontBuyerAccounts.status, 'active')))
+      .where(and(inArray(storefrontStockAlerts.itemId, [...byItem.keys()]), eq(storefrontStockAlerts.status, 'waiting'), eq(storefrontBuyerAccounts.status, 'active')))
       .orderBy(asc(storefrontStockAlerts.createdAt), asc(storefrontStockAlerts.id))
       .for('update', { of: storefrontStockAlerts, skipLocked: true });
     let queued = 0;
-    let smsFull = false;
+    let siteFull = false;
     for (const row of rows) {
-      const channel = channelOf(row, { smsOn: ways.smsOn && !smsFull, emailOn: ways.emailOn });
+      const product = byItem.get(row.itemId) as OnSale;
+      const channel = channelOf(row, ways);
       if (!channel) continue;
       const now = systemNowUtcIso();
       if (channel === 'sms') {
+        if (siteFull) continue;
         const phone = normalizeMobile(row.phone) as string;
         const phoneKey = phoneMatchKey(phone);
         if (await spentSince(tx, 86_400, { pool: 'alerts' }) >= STOCK_ALERT_SMS_PER_DAY) {
-          smsFull = true;
+          siteFull = true;
           continue;
         }
         if (await spentSince(tx, 86_400, { pool: 'alerts', phoneKey }) >= STOCK_ALERT_SMS_PER_PHONE_DAY) continue;
@@ -87,7 +98,7 @@ async function answerProduct(product: OnSale, ways: StockAlertWays): Promise<{ q
       }
       queued++;
     }
-    return { queued, smsFull };
+    return queued;
   });
 }
 
@@ -95,7 +106,8 @@ async function answerProduct(product: OnSale, ways: StockAlertWays): Promise<{ q
 export async function checkStockAlertsOnce(): Promise<{ expired: number; queued: number }> {
   if (!await stockAlertsOn(orm)) return { expired: 0, queued: 0 };
   const settings = await storefrontSettingValues(orm);
-  if (!settings.enabled) return { expired: 0, queued: 0 };
+  // while the site takes no orders the buyer's list and «لغو» are closed: nothing is answered (it waits for them)
+  if (!settings.enabled || !settings.ordersEnabled) return { expired: 0, queued: 0 };
   const expired = await orm.update(storefrontStockAlerts)
     .set({ status: 'expired', updatedAt: systemNowUtcIso(), version: sql`${storefrontStockAlerts.version} + 1` })
     .where(and(eq(storefrontStockAlerts.status, 'waiting'), sql`${storefrontStockAlerts.createdAt} < now() - make_interval(days => ${STOCK_ALERT_WAIT_DAYS})`))
@@ -110,14 +122,7 @@ export async function checkStockAlertsOnce(): Promise<{ expired: number; queued:
   if (back.length === 0) return { expired: expired.length, queued: 0 };
   const ways = await stockAlertWays(orm);
   if (!ways.smsOn && !ways.emailOn) return { expired: expired.length, queued: 0 };
-  let queued = 0;
-  let smsFull = false;
-  for (const product of back) {
-    const answered = await answerProduct(product, { ...ways, smsOn: ways.smsOn && !smsFull });
-    queued += answered.queued;
-    smsFull ||= answered.smsFull;
-  }
-  return { expired: expired.length, queued };
+  return { expired: expired.length, queued: await answerProducts(back, ways) };
 }
 
 const emailText = (name: string, link: string) => [
@@ -126,19 +131,30 @@ const emailText = (name: string, link: string) => [
   `«${name}» که خواسته بودید وقتی موجود شد خبرتان کنیم، اکنون در پاپیتال موجود است:`,
   link,
   '',
-  'این پیام را یک بار و چون در سایت «موجود شد خبرم کن» را زده بودید می‌گیرید.',
+  'این پیام را تنها یک بار می‌گیرید، چون در سایت «موجود شد خبرم کن» را زده بودید.',
   'پاپیتال',
 ].join('\n');
 
 /** Step 3: the emails due, a few at a time, each claimed before it is sent */
 export async function sendDueStockEmailsOnce(): Promise<{ sent: number; failed: number }> {
+  // while the switch, the site, its orders or its email are off, queued emails wait (a request is never answered twice)
+  if (!await stockAlertsOn(orm)) return { sent: 0, failed: 0 };
+  const shop = await storefrontSettingValues(orm);
+  if (!shop.enabled || !shop.ordersEnabled) return { sent: 0, failed: 0 };
+  // an email that waited a day (the site's email was off a while) is no news any more, as for the texts
+  await orm.update(storefrontStockAlerts)
+    .set({ status: 'failed', error: 'پیام بیش از یک روز در صف ماند', updatedAt: systemNowUtcIso(), version: sql`${storefrontStockAlerts.version} + 1` })
+    .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), sql`${storefrontStockAlerts.notifiedAt} < now() - make_interval(hours => ${SMS_QUEUED_MAX_HOURS})`));
   const settings = await emailRuntimeSettings(orm);
   const server = settings.enabled ? usableServer(settings) : null;
-  // while the site's email is off, queued emails wait (a request is never answered twice)
   if (!server) return { sent: 0, failed: 0 };
+  // a row claimed its most times and never recorded (a send whose outcome was lost) is closed, never sent again and again
+  await orm.update(storefrontStockAlerts)
+    .set({ status: 'failed', error: 'وضعیت ارسال نامعلوم است (سرور میان ارسال بازایستاد)', updatedAt: systemNowUtcIso(), version: sql`${storefrontStockAlerts.version} + 1` })
+    .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), gte(storefrontStockAlerts.attempts, EMAIL_ATTEMPTS_MAX), lte(storefrontStockAlerts.nextAttemptAt, sql`now()`)));
   const claimed = await orm.transaction(async (tx) => {
     const due = await tx.select({ id: storefrontStockAlerts.id }).from(storefrontStockAlerts)
-      .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), lte(storefrontStockAlerts.nextAttemptAt, sql`now()`)))
+      .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), lt(storefrontStockAlerts.attempts, EMAIL_ATTEMPTS_MAX), lte(storefrontStockAlerts.nextAttemptAt, sql`now()`)))
       .orderBy(asc(storefrontStockAlerts.nextAttemptAt), asc(storefrontStockAlerts.id)).limit(EMAIL_SEND_BATCH).for('update', { skipLocked: true });
     if (due.length === 0) return [];
     return tx.update(storefrontStockAlerts).set({
@@ -151,6 +167,9 @@ export async function sendDueStockEmailsOnce(): Promise<{ sent: number; failed: 
   if (claimed.length === 0) return { sent: 0, failed: 0 };
   const origin = await siteOrigin(orm);
   const onSite = new Map((await publicItemsOnSale()).map(item => [item.itemId, item]));
+  // a product out of stock again since it was queued is not announced as back
+  const sellable = await storefrontSellable(orm, [...new Set(claimed.map(row => row.itemId))], shop.warehouseCode);
+  const outAgain = (itemId: number) => stockStatusOf(sellable.get(itemId) ?? 0, shop.lowStockThreshold) === 'out';
   let sent = 0;
   let failed = 0;
   for (const row of claimed.sort((a, b) => a.id - b.id)) {
@@ -159,7 +178,8 @@ export async function sendDueStockEmailsOnce(): Promise<{ sent: number; failed: 
         .from(storefrontBuyerAccounts).where(eq(storefrontBuyerAccounts.id, row.accountId));
       const product = onSite.get(row.itemId);
       // the account lost its email or was suspended, or the product left the site since: nothing is sent
-      const reason = !account?.email || account.status !== 'active' ? 'حساب خریدار دیگر ایمیل یا دسترسی ندارد' : !product ? 'محصول از سایت برداشته شد' : '';
+      const reason = !account?.email || account.status !== 'active' ? 'حساب خریدار دیگر ایمیل یا دسترسی ندارد'
+        : !product ? 'محصول از سایت برداشته شد' : outAgain(row.itemId) ? 'کالا پیش از فرستادن دوباره ناموجود شد' : '';
       const result = reason ? { ok: false as const, error: reason } : await sendEmail(server, {
         to: account.email, subject: `«${product?.name ?? row.name}» در پاپیتال موجود شد`,
         text: emailText(product?.name ?? row.name, `${origin}/p/${encodeURIComponent(product?.slug ?? row.keptSlug)}`),
@@ -167,11 +187,13 @@ export async function sendDueStockEmailsOnce(): Promise<{ sent: number; failed: 
       const now = systemNowUtcIso();
       if (result.ok) {
         sent++;
-        await orm.update(storefrontStockAlerts).set({ status: 'sent', error: '', updatedAt: now, version: sql`${storefrontStockAlerts.version} + 1` })
+        await orm.update(storefrontStockAlerts).set({
+          status: 'sent', error: '', sentTo: maskedEmail(account.email), notifiedAt: now, updatedAt: now, version: sql`${storefrontStockAlerts.version} + 1`,
+        })
           .where(eq(storefrontStockAlerts.id, row.id));
       } else {
         failed++;
-        const again = !reason && row.attempts < EMAIL_ATTEMPTS_MAX;
+        const again = !reason && result.retryable !== false && row.attempts < EMAIL_ATTEMPTS_MAX;
         const waitMinutes = EMAIL_RETRY_MINUTES[Math.min(row.attempts, EMAIL_RETRY_MINUTES.length) - 1] ?? 60;
         await orm.update(storefrontStockAlerts).set({
           status: again ? 'queued' : 'failed', error: result.error.slice(0, 300), updatedAt: now, version: sql`${storefrontStockAlerts.version} + 1`,

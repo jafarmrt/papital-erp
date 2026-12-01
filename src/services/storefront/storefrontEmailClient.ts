@@ -39,7 +39,8 @@ export interface EmailMessage {
   text: string;
 }
 
-export type EmailSendResult = { ok: true } | { ok: false; error: string };
+/** v12 phase 12d: `retryable` false when the server refused the sender, the recipient or the mail itself (no try again helps) */
+export type EmailSendResult = { ok: true } | { ok: false; error: string; retryable?: boolean };
 
 const UNSAFE = 'نشانی سرور ایمیل داخلی یا رزروشده است و برای امنیت پذیرفته نمی‌شود.';
 
@@ -102,7 +103,8 @@ export async function sendEmail(server: EmailServer, message: EmailMessage): Pro
   } catch (err) {
     // only the kind of failure is logged: the server's words may carry its address or a user name
     logger.warn(`Storefront email not sent: ${String((err as { code?: unknown })?.code ?? 'unknown')}`);
-    return { ok: false, error: failureOf(err) };
+    const code = String((err as { code?: unknown })?.code ?? '');
+    return { ok: false, error: failureOf(err), retryable: code !== 'EENVELOPE' && code !== 'EMESSAGE' };
   } finally {
     transport.close();
   }

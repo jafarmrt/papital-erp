@@ -64,8 +64,9 @@ const mainOf = (html: string) => html.slice(html.indexOf('<main'), html.indexOf(
 const statusOf = async (phone: string, slug: string) => (await mockState()).lists[phone]?.find(a => a.slug === slug)?.status ?? '';
 
 describe('«موجود شد خبرم کن» on a product page', () => {
-  it('is a plain form under «فعلاً ناموجود» on a product out of stock, and nowhere on one in stock', async () => {
+  it('is a plain form in the place of «فعلاً ناموجود» on a product out of stock, and nowhere on one in stock', async () => {
     const out = await page(`/p/${OUT}`);
+    expect(mainOf(out.html)).not.toContain('فعلاً ناموجود');
     const form = buttonOf(out.html, OUT);
     expect(form).toContain('action="/account/stock-alerts"');
     expect(form).toContain('value="ask"');
@@ -111,7 +112,9 @@ describe('«موجود شد خبرم کن» on a product page', () => {
     const buyer = await signedIn();
     await mockSet('channel=none');
     try {
-      expect(buttonOf((await page(`/p/${OUT}`, buyer.cookie)).html, OUT)).toBe('');
+      const product = await page(`/p/${OUT}`, buyer.cookie);
+      expect(buttonOf(product.html, OUT)).toBe('');
+      expect(mainOf(product.html)).toContain('فعلاً ناموجود');
       expect(mainOf((await page('/account/stock-alerts', buyer.cookie)).html)).toContain('اکنون راهی برای فرستادن خبر به شما نیست');
       const refused = await post('/account/stock-alerts', { slug: OUT, intent: 'ask', next: `/p/${OUT}` }, buyer.cookie);
       expect(refused.location).toBe('/account/stock-alerts?not-asked=no-way');
@@ -144,7 +147,7 @@ describe('«موجود شد خبرم کن» on a product page', () => {
     const away = await post('/account/stock-alerts', { slug: OUT, intent: 'cancel', next: '//evil.example/x' }, buyer.cookie);
     expect(away.location.startsWith('/') && !away.location.startsWith('//')).toBe(true);
     const before = JSON.stringify((await mockState()).lists[buyer.phone] ?? []);
-    for (const fields of [{ slug: 'Bad Slug', intent: 'ask' }, { slug: OUT, intent: 'other' }, { slug: OUT, intent: 'cancel', asked: '<script>' }]) {
+    for (const fields of [{ slug: 'Bad Slug', intent: 'ask' }, { slug: OUT, intent: 'other' }, { slug: OUT, intent: 'cancel', asked: '<script>' }] as Array<Record<string, string>>) {
       const res = await post('/account/stock-alerts', fields, buyer.cookie);
       expect(res.status).toBe(200);
     }

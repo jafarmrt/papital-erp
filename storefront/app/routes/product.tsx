@@ -27,7 +27,7 @@ import { ShareButton } from '../components/ShareButton';
 import { WishlistHeart } from '../components/WishlistHeart';
 import { RecentlyViewed } from '../components/RecentlyViewed';
 import { rememberSeen } from '../lib/wishlist';
-import { StockAlertButton } from '../components/StockAlertButton';
+import { StockAlertButton, alertShown } from '../components/StockAlertButton';
 import { alertStateFor } from '../lib/stockAlerts.server';
 
 // v12 phase 12c: a heart changed in place reads nothing of the page again
@@ -196,6 +196,9 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                     {fullCartNote(add)}
                     {' '}<Link to="/cart" className="font-medium text-brand hover:underline">دیدن سبد خرید</Link>
                   </p>
+                ) : out && alert && alertShown(alert) ? (
+                  // v12 phase 12d: «موجود شد خبرم کن» in the place of «فعلاً ناموجود»
+                  <StockAlertButton slug={item.slug} name={item.name} state={alert} />
                 ) : (
                   <>
                     <Form method="post" action="/cart" className="flex gap-3">
@@ -216,8 +219,6 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                   </>
                 )
               ) : null}
-              {/* v12 phase 12d: under «فعلاً ناموجود», «موجود شد خبرم کن» */}
-              {out && alert ? <StockAlertButton slug={item.slug} name={item.name} state={alert} /> : null}
               {root?.whatsapp && !(root.ordering && out) ? (
                 <a
                   // out of stock: no address, so neither a tap nor the keyboard opens the chat

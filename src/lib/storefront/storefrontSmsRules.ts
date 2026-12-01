@@ -65,7 +65,7 @@ export const SMS_KIND_SUGGESTED_TEXT: Readonly<Record<SmsKind, string>> = {
   order_delivered: 'سفارش {ORDER} تحویل شد. امیدواریم از آن لذت ببرید.',
   order_cancelled: 'سفارش {ORDER} پاپیتال لغو شد. اگر پرداخت کرده‌اید با ما تماس بگیرید.',
   // v12 phase 12d: the item's code only (a template's value takes no space and at most 40 letters), never a name
-  stock_back: 'کالای {PRODUCT} پاپیتال دوباره موجود شد. آن را در «حساب من ← منتظر موجود شدن» در سایت ببینید.',
+  stock_back: 'کالای {PRODUCT} پاپیتال دوباره موجود شد. آن را در «حساب من ← منتظر موجود شدن» ببینید:\npapitalgallery.com/account/stock-alerts',
 };
 
 /** The text as the provider's panel writes its placeholders */
@@ -131,6 +131,8 @@ export const SMS_HOURLY_CAP_DEFAULT = 200;
 export const SMS_BUDGET_WARN_PERCENT = 80;
 /** v12 phase 12d: `alerts`, the texts of «موجود شد خبرم کن», with a day's cap of their own (`STOCK_ALERT_SMS_PER_DAY`) */
 export type SmsBudgetPool = 'codes' | 'orders' | 'alerts';
+/** The budgets whose hour has a cap and a bell (`alerts` has a day's cap only) */
+export type HourlySmsBudgetPool = Exclude<SmsBudgetPool, 'alerts'>;
 export const SMS_BUDGET_POOL_TITLES: Readonly<Record<SmsBudgetPool, string>> = { codes: 'کد ورود', orders: 'پیامک سفارش', alerts: 'پیامک موجود شدن کالا' };
 /** The texts in an hour at which a budget's bell rings: `SMS_BUDGET_WARN_PERCENT` of it, at least one */
 export const smsBudgetWarnAt = (hourlyCap: number): number => Math.max(1, Math.ceil(hourlyCap * SMS_BUDGET_WARN_PERCENT / 100));
