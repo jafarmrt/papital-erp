@@ -109,9 +109,11 @@ export async function runStorefrontReviewsV12Tests(shouldRun: (id: string, ...ex
     }
     forgetOnSale();
     let ipCount = 10;
+    // the site server's own address is this test's (`X-Forwarded-For` through the trusted loopback), so its calls never
+    // spend the shared per-minute limit of the Storefront API that the next tests of the run read under 127.0.0.1
     const site = (session = '') => {
       const ip = `10.44.0.${ipCount++}`;
-      const call = (r: request.Test) => r.set('Authorization', `Bearer ${apiKey}`).set('X-Storefront-Client-IP', ip).set('X-Buyer-Session', session);
+      const call = (r: request.Test) => r.set('X-Forwarded-For', '10.44.1.1').set('Authorization', `Bearer ${apiKey}`).set('X-Storefront-Client-IP', ip).set('X-Buyer-Session', session);
       return {
         get: (url: string) => call(request(app).get(url)),
         post: (url: string, body: Body = {}) => call(request(app).post(url)).send(body),
@@ -274,16 +276,20 @@ export async function runStorefrontReviewsV12Tests(shouldRun: (id: string, ...ex
     if (erpAfter.body.total !== 0) wrong.push('the ERP listed a removed review');
     const anew = await site(A.token).put(`${R}/${slugRing}`, { stars: 5 });
     if (anew.status !== 200 || Number(anew.body.data?.mine?.id) === reviewA || (await reviewsOf(A.id)).length !== 2) wrong.push(`writing after removing: ${anew.status}`);
-    // a delete and write loop (security review of #569): no bell within a day of a removal, and no new review after three
+    // a delete and write loop (security review of #569): no new bell within a day of a waiting review's removal (its bells
+    // lead to the new one), and no new review after three removals
     const ringsFor = async (reviewId: unknown) => (await orm.select().from(notifications).where(eq(notifications.link, `/site-reviews?review=${Number(reviewId)}`))).length;
-    if (await ringsFor(anew.body.data?.mine?.id) !== 0) wrong.push('a review written again within a day of its removal rang a bell');
+    // its earlier bells lead to it now (none opens a removed review)
+    if (await ringsFor(anew.body.data?.mine?.id) === 0 || await ringsFor(reviewA) !== 0) wrong.push('the bells of a review removed and written again do not lead to the new one');
     let looped = Number(anew.body.data?.mine?.id);
     for (let round = 2; round <= REVIEW_REMOVALS_PER_DAY; round++) {
+      const bells = await ringsFor(looped);
       await site(A.token).del(`${R}/${looped}`);
       const again = await site(A.token).put(`${R}/${slugRing}`, { stars: 4 });
       if (round < REVIEW_REMOVALS_PER_DAY) {
+        const removedOne = looped;
         looped = Number(again.body.data?.mine?.id);
-        if (again.status !== 200 || await ringsFor(looped) !== 0) wrong.push(`removal ${round}: ${again.status}`);
+        if (again.status !== 200 || await ringsFor(looped) !== bells || await ringsFor(removedOne) !== 0) wrong.push(`removal ${round}: ${again.status}, bells ${bells}`);
       } else if (again.status !== 409 || again.body.code !== 'STOREFRONT_REVIEW_TOO_MANY') {
         wrong.push(`a review after ${round} removals in a day: ${again.status} ${JSON.stringify(again.body)}`);
       }
@@ -300,11 +306,11 @@ export async function runStorefrontReviewsV12Tests(shouldRun: (id: string, ...ex
     await hideEarlierHolderReviews(orm, B.id, systemNowUtcIso());
     const takenList = await site(B.token).get(R);
     const takenState = await site(B.token).get(`${R}/product/${slugRing}`);
-    if (takenList.body.data?.data?.length !== 0 || takenState.body.data?.mine !== null || takenList.body.data?.toReview?.length !== 0 || takenState.body.data?.eligible !== false) wrong.push(`the list after a takeover: ${JSON.stringify(takenList.body.data)}`);
+    if (takenList.body.data?.data?.length !== 0 || takenState.body.data?.mine !== null || takenList.body.data?.toReview?.length !== 0 || takenState.body.data?.eligible !== false || takenState.body.data?.reason !== 'reviewed-before') wrong.push(`the list after a takeover: ${JSON.stringify(takenList.body.data)}`);
     if ((await site(B.token).del(`${R}/${reviewB}`)).status !== 404) wrong.push('the new holder removed the earlier holder\'s review');
     if ((await site().get(P(slugRing))).body.data?.count !== 1) wrong.push('a hidden review left the site');
     const second = await site(B.token).put(`${R}/${slugRing}`, { stars: 1 });
-    if (second.status !== 403 || second.body.code !== 'STOREFRONT_REVIEW_NOT_ELIGIBLE') wrong.push(`the new holder wrote a second review of the same item: ${second.status}`);
+    if (second.status !== 403 || second.body.code !== 'STOREFRONT_REVIEW_REVIEWED_BEFORE') wrong.push(`the new holder wrote a second review of the same item: ${second.status}`);
 
     // 10) the switch off: the reviews leave the site and the cards, and stay in the ERP
     await erp.put('/api/storefront/reviews/site', { enabled: false });

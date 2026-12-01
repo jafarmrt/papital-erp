@@ -85,6 +85,7 @@ function MinePart({ slug, part }: { slug: string; part: ReviewPart }) {
         </details>
         <Form method="post" action="/account/reviews">
           <input type="hidden" name="id" value={own.id} />
+          <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="next" value={productPath(slug)} />
           <button type="submit" name="intent" value="remove" className="min-h-11 text-sm font-medium text-muted-foreground hover:text-destructive">پاک کردن نظر</button>
         </Form>
@@ -92,12 +93,14 @@ function MinePart({ slug, part }: { slug: string; part: ReviewPart }) {
     );
   }
   if (mine.eligible) return <ReviewForm slug={slug} shownAs={mine.shownAs} />;
+  if (mine.reason === 'reviewed-before') return <p className="leading-7 text-muted-foreground">این قطعه پیش‌تر با همین حساب نظر گرفته است؛ از هر حساب برای هر قطعه یک نظر روی سایت می‌آید.</p>;
   return <p className="leading-7 text-muted-foreground">پس از رسیدن سفارشتان می‌توانید برای این قطعه نظر بنویسید.</p>;
 }
 
 export function ProductReviews({ slug, part }: { slug: string; part: ReviewPart }) {
   const { list, note } = part;
-  if (!list) return null;
+  // the section is not on the site (its switch went off meanwhile): only a word of what became of the buyer's form
+  if (!list) return note ? <p id="review" role="status" className="mt-12 scroll-mt-28 rounded-control border border-border bg-card p-4 leading-7" data-review-note>{note}</p> : null;
   const pages = Math.max(1, Math.ceil(list.count / list.pageSize));
   const most = Math.max(1, ...list.stars);
   return (

@@ -90,6 +90,8 @@ export interface StorefrontReviewState {
   /** the name the site would show under a review written now */
   shownAs: string;
   mine: StorefrontMyReview | null;
+  /** why a buyer whose order arrived may not review: the account's earlier holder reviewed this item (a takeover) */
+  reason?: 'reviewed-before';
   /** only in the answer of a write: false when the review was saved exactly as it was (nothing changed, nothing waits again) */
   changed?: boolean;
 }

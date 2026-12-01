@@ -4,6 +4,7 @@ import { REVIEW_TEXT_MAX } from '@erp/storefront/storefrontReviewContracts';
 import { REVIEW_NOTES, REVIEW_STATE_TITLES } from '../lib/reviews';
 import { clearSessionCookie, crossSite, safeNext, sameSite, sessionOf } from '../lib/account.server';
 import { siteEnv } from '../lib/site.server';
+import { forgetProductReviews } from '../lib/api.server';
 import { pageMeta } from '../lib/meta';
 import { productPath } from '../lib/brand';
 import { isReviewId, myReviews, removeReview, reviewFormsOn, writeReview } from '../lib/reviews.server';
@@ -24,6 +25,7 @@ function outcomeOf(status: number, code: string, field: string | undefined): str
   if (status === 0 || status === 429 || status >= 500) return 'later';
   if (code === 'STOREFRONT_REVIEW_NOT_ELIGIBLE') return 'not-eligible';
   if (code === 'STOREFRONT_REVIEW_TOO_MANY') return 'tomorrow';
+  if (code === 'STOREFRONT_REVIEW_REVIEWED_BEFORE') return 'reviewed-before';
   if (field === 'text') return 'long';
   if (field === 'stars' || status === 400) return 'stars';
   return 'gone';
@@ -73,6 +75,9 @@ export async function action({ request }: Route.ActionArgs) {
   }
   if (answer.status === 401) return redirect(`/account/sign-in?next=${encodeURIComponent(safeNext(next))}`, { headers: { 'Set-Cookie': clearSessionCookie() } });
   if (!answer.data) return redirect(back(next, outcomeOf(answer.status, answer.code, answer.field)));
+  // the product's page shows the list as it is now (removing an accepted review takes it off); every form names its product
+  const product = String(form.get('slug') ?? '');
+  if (isProductSlug(product)) forgetProductReviews(product);
   if (intent === 'remove') return redirect(back(next, 'removed'));
   return redirect(back(next, (answer.data as { changed?: unknown }).changed === false ? 'unchanged' : 'saved'));
 }
@@ -112,6 +117,7 @@ export default function MyReviewsPage({ loaderData }: Route.ComponentProps) {
                 {review.onSite ? <Link to={`${productPath(review.slug)}#review`} className="inline-flex min-h-11 items-center text-sm font-bold text-brand hover:underline">ویرایش</Link> : null}
                 <Form method="post">
                   <input type="hidden" name="id" value={review.id} />
+                  <input type="hidden" name="slug" value={review.slug} />
                   <input type="hidden" name="next" value="/account/reviews" />
                   <button type="submit" name="intent" value="remove" aria-label={`پاک کردن نظر دربارهٔ ${review.name}`}
                     className="min-h-11 rounded-control px-3 text-sm font-medium text-muted-foreground hover:text-destructive">

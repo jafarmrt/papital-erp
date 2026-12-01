@@ -39,7 +39,10 @@ export async function reviewStateFor(request: Request, slug: string): Promise<St
   if (!sessionOf(request)) return null;
   const answer = await accountCall<StorefrontReviewState>(request, 'GET', `/account/reviews/product/${slug}`);
   if (answer.status !== 200 || !answer.data) return null;
-  return { eligible: answer.data.eligible === true, shownAs: text(answer.data.shownAs, 40), mine: myReviewOf(answer.data.mine) };
+  return {
+    eligible: answer.data.eligible === true, shownAs: text(answer.data.shownAs, 40), mine: myReviewOf(answer.data.mine),
+    ...(answer.data.reason === 'reviewed-before' ? { reason: 'reviewed-before' as const } : {}),
+  };
 }
 
 /** «نظرهای من»: the buyer's reviews and the products they may review */

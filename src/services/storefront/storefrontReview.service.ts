@@ -1,6 +1,6 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { orm, type DbExecutor, type DbTransaction } from '../../db/drizzle.js';
-import { documentItems, storefrontOrders, storefrontReviews } from '../../db/schema.js';
+import { documentItems, notifications, storefrontOrders, storefrontReviews } from '../../db/schema.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
@@ -56,21 +56,30 @@ async function lockReviews(tx: DbExecutor, accountId: number, rawToken: unknown)
   if (await currentSessionId(tx, rawToken) === 0) throw signInNeeded();
 }
 
-/**
- * The latest delivered order of the account that held the item, or null. An item the account's earlier holder already
- * reviewed (a review a takeover hid from the list, still on the site) takes no second review: one delivered order of an
- * account is one voice on the site (review of #569).
- */
+/** The latest delivered order of the account that held the item, or null */
 async function deliveredOrderOf(executor: DbExecutor, accountId: number, itemId: number): Promise<number | null> {
   const [row] = await executor.select({ id: storefrontOrders.id }).from(storefrontOrders)
     .where(and(
       eq(storefrontOrders.buyerAccountId, accountId), eq(storefrontOrders.status, 'delivered'),
       sql`EXISTS (SELECT 1 FROM ${documentItems} di WHERE di.document_id = ${storefrontOrders.documentId} AND di.is_deleted = 0 AND di.item_id = ${itemId})`,
-      sql`NOT EXISTS (SELECT 1 FROM ${storefrontReviews} r WHERE r.account_id = ${accountId} AND r.item_id = ${itemId} AND r.is_deleted = 0 AND r.buyer_hidden = 1)`,
     ))
     .orderBy(sql`${storefrontOrders.deliveredAt} DESC NULLS LAST`, desc(storefrontOrders.id)).limit(1);
   return row?.id ?? null;
 }
+
+/**
+ * Whether the account's earlier holder reviewed the item (a review a takeover hid from the list, still on the site): such
+ * an item takes no second review of the account, one delivered order of an account being one voice (review of #569)
+ */
+async function reviewedBefore(executor: DbExecutor, accountId: number, itemId: number): Promise<boolean> {
+  const [row] = await executor.select({ id: storefrontReviews.id }).from(storefrontReviews).where(and(
+    eq(storefrontReviews.accountId, accountId), eq(storefrontReviews.itemId, itemId), eq(storefrontReviews.isDeleted, 0), eq(storefrontReviews.buyerHidden, 1),
+  )).limit(1);
+  return row !== undefined;
+}
+const reviewedBeforeRefusal = () => new ForbiddenError(
+  'این قطعه پیش‌تر با همین حساب نظر گرفته است؛ از هر حساب برای هر قطعه یک نظر روی سایت می‌آید.', undefined, 'STOREFRONT_REVIEW_REVIEWED_BEFORE',
+);
 
 /** The account's own live reviews (not removed, not an earlier holder's) */
 const ownLive = (accountId: number) => and(eq(storefrontReviews.accountId, accountId), eq(storefrontReviews.isDeleted, 0), eq(storefrontReviews.buyerHidden, 0));
@@ -93,10 +102,12 @@ export async function myReviewState(rawToken: unknown, slug: string): Promise<St
   const account = await reviewAccount(rawToken);
   const { product, onSite } = await onSaleBySlug(slug);
   const [row] = await orm.select().from(storefrontReviews).where(and(ownLive(account.id), eq(storefrontReviews.itemId, product.itemId)));
+  const before = !row && await reviewedBefore(orm, account.id, product.itemId);
   return {
-    eligible: await deliveredOrderOf(orm, account.id, product.itemId) !== null,
+    eligible: !before && await deliveredOrderOf(orm, account.id, product.itemId) !== null,
     shownAs: reviewFirstName(account.name),
     mine: row ? mineOf(row, onSite) : null,
+    ...(before ? { reason: 'reviewed-before' as const } : {}),
   };
 }
 
@@ -156,6 +167,7 @@ export async function writeReview(rawToken: unknown, slug: string, input: Storef
   const productName = [...product.name].slice(0, 200).join('');
   return orm.transaction(async (tx) => {
     await lockReviews(tx, account.id, rawToken);
+    if (await reviewedBefore(tx, account.id, product.itemId)) throw reviewedBeforeRefusal();
     const orderId = await deliveredOrderOf(tx, account.id, product.itemId);
     if (orderId === null) throw notEligible();
     const [existing] = await tx.select().from(storefrontReviews).where(and(ownLive(account.id), eq(storefrontReviews.itemId, product.itemId))).for('update');
@@ -163,12 +175,11 @@ export async function writeReview(rawToken: unknown, slug: string, input: Storef
     let row: ReviewRecord;
     let changed = true;
     if (!existing) {
-      const [{ removed, removedWaiting }] = await tx.select({
-        removed: sql<number>`count(*)::int`, removedWaiting: sql<number>`(count(*) FILTER (WHERE ${storefrontReviews.status} = 'pending'))::int`,
-      }).from(storefrontReviews)
+      const removedToday = await tx.select({ id: storefrontReviews.id, status: storefrontReviews.status }).from(storefrontReviews)
         .where(and(eq(storefrontReviews.accountId, account.id), eq(storefrontReviews.itemId, product.itemId), eq(storefrontReviews.isDeleted, 1),
           sql`${storefrontReviews.updatedAt} > ${now}::timestamptz - interval '1 day'`));
-      if (removed >= REVIEW_REMOVALS_PER_DAY) {
+      const removedWaiting = removedToday.filter(r => r.status === 'pending').map(r => `/site-reviews?review=${r.id}`);
+      if (removedToday.length >= REVIEW_REMOVALS_PER_DAY) {
         throw new ConflictError('امروز چند بار نظرتان را دربارهٔ این کالا پاک کرده‌اید؛ فردا دوباره بنویسید.', undefined, 'STOREFRONT_REVIEW_TOO_MANY');
       }
       [row] = await tx.insert(storefrontReviews).values({
@@ -178,8 +189,9 @@ export async function writeReview(rawToken: unknown, slug: string, input: Storef
         tx, username: STOREFRONT_BOT_USER, action: 'CREATE', entity: AUDIT_ENTITY, entityId: row.id,
         description: 'خریدار سایت برای کالایی که به دستش رسیده نظر نوشت', details: { after: { accountId: account.id, itemId: product.itemId, orderId, stars } },
       });
-      // one that replaces a waiting review removed today rings no second bell (its first is still unread or answered)
-      if (removedWaiting === 0) await notifyWaiting(tx, row.id);
+      // one that replaces a waiting review removed today rings no second bell: the bells of the one it replaces lead to it
+      if (removedWaiting.length === 0) await notifyWaiting(tx, row.id);
+      else await tx.update(notifications).set({ link: `/site-reviews?review=${row.id}` }).where(inArray(notifications.link, removedWaiting));
     } else if (existing.stars === stars && existing.body === body && existing.displayName === displayName) {
       row = existing;
       changed = false;

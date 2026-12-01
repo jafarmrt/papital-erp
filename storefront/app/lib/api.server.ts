@@ -156,15 +156,26 @@ export async function product(slug: string): Promise<StorefrontProductDetail | n
  * v12 phase 12e: a page of the accepted reviews of a product and its summary, kept as briefly as a catalog page; null
  * when there are none to show (the switch «نظر خریداران روی سایت باشد» off, or the product gone: the ERP's 404)
  */
-/** `fresh`: asked again (and kept anew) instead of the answer kept a little while, as a buyer's own change has just been made */
-export async function productReviews(slug: string, page: number, { fresh = false } = {}): Promise<StorefrontProductReviews | null> {
+/** `visitor`: the reader's address for a page past the first (not kept long by many readers), so the ERP limits each apart */
+export async function productReviews(slug: string, page: number, visitor = ''): Promise<StorefrontProductReviews | null> {
   if (!slug || slug.length > STOREFRONT_SLUG_MAX || !Number.isInteger(page) || page < 1 || page > 9999) return null;
   const path = `/products/${encodeURIComponent(slug)}/reviews${page > 1 ? `?page=${page}` : ''}`;
   try {
-    return (await (fresh ? fetchJson<{ data: StorefrontProductReviews }>(path, CATALOG_TTL_MS) : get<{ data: StorefrontProductReviews }>(path, CATALOG_TTL_MS))).data;
+    return (await get<{ data: StorefrontProductReviews }>(path, CATALOG_TTL_MS, page > 1 ? visitor : '')).data;
   } catch (error) {
     if (error instanceof StorefrontApiError && error.status === 404) return null;
     throw error;
+  }
+}
+
+/**
+ * After a buyer's own review was written or removed: the product's kept reviews and card are forgotten, so the page they
+ * go back to shows the list as it is now (no address of the page itself can skip what is kept)
+ */
+export function forgetProductReviews(slug: string): void {
+  const product = `/products/${encodeURIComponent(slug)}`;
+  for (const path of [...cache.keys()]) {
+    if (path === product || path === `${product}/reviews` || path.startsWith(`${product}/reviews?`)) cache.delete(path);
   }
 }
 

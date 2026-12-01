@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS storefront_reviews (
   CONSTRAINT chk_storefront_reviews_product_slug CHECK (length(product_slug) BETWEEN 1 AND 200),
   CONSTRAINT chk_storefront_reviews_status CHECK (status IN ('pending', 'accepted', 'rejected')),
   CONSTRAINT chk_storefront_reviews_buyer_hidden CHECK (buyer_hidden IN (0, 1)),
-  CONSTRAINT chk_storefront_reviews_is_deleted CHECK (is_deleted IN (0, 1)),
+  CONSTRAINT chk_storefront_reviews_is_deleted_flag CHECK (is_deleted IN (0, 1)),
   CONSTRAINT chk_storefront_reviews_version CHECK (version >= 1)
 );
 --> statement-breakpoint

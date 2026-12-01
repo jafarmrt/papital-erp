@@ -170,18 +170,26 @@ describe('«نظر خریداران» on the site', () => {
     expect(mainOf((await page('/account/reviews', buyer)).html)).toContain('data-to-review');
   });
 
-  it('reads the list afresh when the buyer comes back from their own change', async () => {
+  it('forgets the kept list of a product once the buyer\'s own review of it is removed', async () => {
     const buyer = await signedIn();
     await mockSet(`eligible=${OTHER}`);
     await post('/account/reviews', { intent: 'write', slug: OTHER, stars: '5', text: 'تازه‌خوان', next: `/p/${OTHER}` }, buyer);
     const id = String((await mockReviews()).find(r => r.text === 'تازه‌خوان' && !r.removed)?.id);
     await mockSet(`accept=${id}`);
     expect(mainOf((await productPage(OTHER)).html)).toContain('تازه‌خوان');
-    expect((await post('/account/reviews', { intent: 'remove', id, next: `/p/${OTHER}` }, buyer)).location).toBe(`/p/${OTHER}?review=removed#review`);
-    // within the time the list is kept, the buyer's own page is not the kept one
-    const back = mainOf((await page(`/p/${OTHER}?review=removed`, buyer)).html);
-    expect(back).toContain('نظر شما پاک شد.');
+    expect((await post('/account/reviews', { intent: 'remove', id, slug: OTHER, next: `/p/${OTHER}` }, buyer)).location).toBe(`/p/${OTHER}?review=removed#review`);
+    // within the time the list is kept, the removal forgot it: the page is read anew, whatever its address
+    const back = mainOf((await page(`/p/${OTHER}`, buyer)).html);
     expect(back).not.toContain('تازه‌خوان');
+  });
+
+  it('keeps the word of what became of the form when the switch went off meanwhile', async () => {
+    await mockSet('on=0');
+    const off = mainOf((await productPage(OTHER, '', 'review=off')).html);
+    expect(off).toContain('نوشتن نظر اکنون روی سایت نیست.');
+    expect(off).not.toContain('نظر خریداران');
+    await mockSet('on=1');
+    expire();
   });
 
   it('sends a guest to the sign-in, and refuses a malformed request', async () => {

@@ -29,7 +29,7 @@ import { RecentlyViewed } from '../components/RecentlyViewed';
 import { rememberSeen } from '../lib/wishlist';
 import { StockAlertButton, alertShown } from '../components/StockAlertButton';
 import { alertStateFor } from '../lib/stockAlerts.server';
-import { sessionOf } from '../lib/account.server';
+import { clientAddress, sessionOf } from '../lib/account.server';
 import { reviewStateFor } from '../lib/reviews.server';
 import { reviewNote } from '../lib/reviews';
 import { ProductReviews, type ReviewPart } from '../components/ProductReviews';
@@ -66,12 +66,10 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const asked = Number(url.searchParams.get('reviews') ?? '1');
   const forms = settings.reviews === true && settings.ordering === true;
   const note = reviewNote(url.searchParams.get('review'));
-  // back from the buyer's own change (removing an accepted review takes it off the list): the list as it is now
-  const fresh = note !== '' && forms && sessionOf(request) !== '';
   const [list, mine] = settings.reviews === true
     ? await Promise.all([
       // a section of the page: a shop that cannot answer it just then leaves it out, never the product
-      productReviews(item.slug, Number.isInteger(asked) && asked >= 1 && asked <= 9999 ? asked : 1, { fresh }).catch(() => null),
+      productReviews(item.slug, Number.isInteger(asked) && asked >= 1 && asked <= 9999 ? asked : 1, clientAddress(request)).catch(() => null),
       forms ? reviewStateFor(request, item.slug) : null,
     ])
     : [null, null];
