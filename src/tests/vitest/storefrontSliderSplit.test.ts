@@ -50,12 +50,14 @@ describe('the slider of piece 9', () => {
     expect(home([slider({ shortcuts: [{ ...shortcut('یک'), onclick: 'x' }] })]).problem?.code).toBe('STOREFRONT_PAGE_FIELD_UNKNOWN');
     expect(home([slider({ shortcuts: ['یک'] })]).problem?.code).toBe('STOREFRONT_PAGE_SECTION_INVALID');
     expect(home([slider({ shortcuts: 'یک' })]).problem?.code).toBe('STOREFRONT_PAGE_FIELD_INVALID');
+    expect(home([slider({ shortcuts: null })]).problem?.code).toBe('STOREFRONT_PAGE_FIELD_INVALID');
     expect(home([slider({ shortcuts: [shortcut('بد', link('path', { target: 'javascript:alert(1)' }))] })]).problem?.code).toBe('STOREFRONT_PAGE_LINK_INVALID');
     expect(home([slider({ shortcuts: [shortcut('بد', link('url', { target: 'http://example.com' }))] })]).problem?.code).toBe('STOREFRONT_PAGE_LINK_INVALID');
   });
 
   it('asks a shortcut for both its words and its link only when the page is published, and not while the slider is off', () => {
-    for (const half of [shortcut('', link('path', { target: '/products' })), shortcut('گردنبند', null)]) {
+    // words made only of an invisible mark are no words
+    for (const half of [shortcut('', link('path', { target: '/products' })), shortcut('\u200c', link('path', { target: '/products' })), shortcut('گردنبند', null)]) {
       const part = slider({ shortcuts: [shortcut('یک'), half] });
       expect(home([part]).problem).toBeNull();
       expect(home([part], true).problem?.message).toContain('میان‌بر ۲ زیر اسلایدر هم نوشته می‌خواهد و هم پیوند');

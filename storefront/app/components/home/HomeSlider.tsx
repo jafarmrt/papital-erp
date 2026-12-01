@@ -219,7 +219,7 @@ export function HomeSlider({ slides, layout = 'overlay', shortcuts = [], heading
               className="relative flex min-h-[min(125vw,78vh)] w-full shrink-0 snap-start items-end sm:min-h-[min(37.5vw,78vh)] landscape:min-h-[min(37.5vw,78vh)]"
             >
               <WideImage image={slide.image} mobile={slide.mobileImage} eager={index === 0} fill />
-              {slide.title || slide.text || slide.buttonLabel ? (
+              {slide.kicker || slide.title || slide.text || slide.buttonLabel ? (
                 // brand redesign piece E: the words sit on a navy ground (the brand book's dark ground) in mist, never black and
                 // white; the fade is only above them, so no line of text ever stands on its light end over a white photo
                 <div className="relative w-full text-primary-foreground">

@@ -115,6 +115,22 @@ describe('a «split» slider', () => {
 });
 
 describe('what the site keeps of a slider', () => {
+  it('draws a slide\'s line above its title in the old layout too, even when it is the slide\'s only words', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { createElement } = await import('react');
+    const { MemoryRouter } = await import('react-router');
+    const { HomeSlider } = await import('../app/components/home/HomeSlider');
+    const slide = { image: { sha256: SHA('a'), width: 1600, height: 600, alt: 'x', thumb: false }, mobileImage: null, kicker: 'فقط خط بالا', title: '', text: '', buttonLabel: '', href: '', external: false };
+    const markup = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(HomeSlider, { slides: [slide], heading: false })));
+    expect(markup).toContain('فقط خط بالا');
+    expect(markup).not.toContain('data-slider-layout');
+  });
+
+  it('leaves out a shortcut whose words are only an invisible mark', () => {
+    const [part] = siteHomeSections([{ kind: 'slider', slides: [{ image: image('a', 'x'), title: 't' }], shortcuts: [{ label: '\u200c', href: '/products', external: false }] }]);
+    expect(part?.kind === 'slider' ? part.shortcuts : null).toEqual([]);
+  });
+
   it('takes «split» and nothing else as the other layout, and at most six shortcuts', () => {
     const img = image('a', 'x');
     const read = (value: Record<string, unknown>) => siteHomeSections([{ kind: 'slider', slides: [{ image: img, title: 't' }], ...value }])[0];

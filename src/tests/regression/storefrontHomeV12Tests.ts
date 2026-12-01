@@ -339,6 +339,12 @@ export async function runStorefrontHomeV12Tests(shouldRun: (id: string, ...extra
     await orm.update(storefrontPages).set({ published: { ...live.published!, sections: brokenParts as never } }).where(eq(storefrontPages.id, homeId));
     const mended = await site('/home');
     if (mended.status !== 200 || ((mended.body.data?.sections ?? []) as Body[]).map(s => String(s.kind)).join(',') !== 'homeCategories' || JSON.stringify(mended.body).includes('javascript')) wrong.push(`a copy changed by hand: ${mended.status} ${JSON.stringify(mended.body).slice(0, 300)}`);
+    // site design piece 9: a slider saved before the layout and the shortcuts goes out as it always looked
+    await orm.update(storefrontPages).set({ published: { ...live.published!, sections: [slider(slide())] as never } }).where(eq(storefrontPages.id, homeId));
+    const before9 = (((await site('/home')).body.data?.sections ?? []) as Body[])[0] as Body & { slides?: Body[] };
+    if (keys(before9) !== 'kind,layout,shortcuts,slides' || before9.layout !== 'overlay' || JSON.stringify(before9.shortcuts) !== '[]' || before9.slides?.[0]?.kicker !== '') {
+      wrong.push(`a slider saved before piece 9, on the site: ${JSON.stringify({ ...before9, slides: undefined })}`);
+    }
     // a copy with nothing to show today is the same as none: the site keeps its own home page
     await orm.update(storefrontPages).set({ published: { ...live.published!, sections: [slider(slide({ endsOn: yesterday }))] as never } }).where(eq(storefrontPages.id, homeId));
     const nothing = await site('/home');

@@ -7,6 +7,7 @@ import {
   refuse, text, type PageSection, type SectionBackground,
 } from './storefrontPageParts.js';
 import { checkedSiteLink, siteLinkWords, type SiteLink } from './storefrontSiteLinks.js';
+import { isWritten } from './storefrontFormRules.js';
 
 /**
  * v12 phase 10e: the parts of the home page as they are checked before every write (`storefrontHomeParts.ts` has their
@@ -50,7 +51,7 @@ function sliderOf(raw: Record<string, unknown>, background: SectionBackground): 
     kind: 'slider', background,
     ...(raw.layout === undefined ? {} : { layout: oneOf(raw.layout, SLIDER_LAYOUTS, 'چیدمان اسلایدر') }),
     slides: list(raw.slides ?? [], SLIDES_MAX, 'اسلایدها').map(slideOf),
-    ...(raw.shortcuts === undefined ? {} : { shortcuts: list(raw.shortcuts ?? [], SLIDER_SHORTCUTS_MAX, 'میان‌برهای زیر اسلایدر').map(shortcutOf) }),
+    ...(raw.shortcuts === undefined ? {} : { shortcuts: list(raw.shortcuts, SLIDER_SHORTCUTS_MAX, 'میان‌برهای زیر اسلایدر').map(shortcutOf) }),
   };
 }
 
@@ -114,7 +115,7 @@ export function homeUnfinished(section: HomeSection): string | null {
       if (section.slides.length === 0) return 'اسلایدر دست‌کم یک اسلاید می‌خواهد.';
       const at = section.slides.findIndex(slide => slide.imageAssetId === null || !slide.imageAlt || Boolean(slide.buttonLabel) !== Boolean(slide.link));
       if (at < 0) {
-        const cut = (section.shortcuts ?? []).findIndex(shortcut => !shortcut.label || !shortcut.link);
+        const cut = (section.shortcuts ?? []).findIndex(shortcut => !isWritten(shortcut.label) || !shortcut.link);
         return cut < 0 ? null : `میان‌بر ${fa(cut + 1)} زیر اسلایدر هم نوشته می‌خواهد و هم پیوند.`;
       }
       const slide = section.slides[at];

@@ -84,7 +84,7 @@ function ownSection(value: Record<string, unknown>): SiteHomeOwnSection | null {
       const shortcuts = list(value.shortcuts, 6).flatMap((raw) => {
         if (!isRecord(raw)) return [];
         const [label, to] = [line(raw.label, 60), target(raw)];
-        return label && to.href ? [{ label, ...to }] : [];
+        return !isBlank(label) && to.href ? [{ label, ...to }] : [];
       });
       return { kind: 'slider', layout: value.layout === 'split' ? 'split' : 'overlay', slides, shortcuts };
     }

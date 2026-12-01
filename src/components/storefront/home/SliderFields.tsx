@@ -168,7 +168,7 @@ export function SliderFields({ section, name, assets, options, onChange }: {
         </select>
         <p className={hint}>«عکس یک طرف، متن طرف دیگر» برای عکس‌های ایستاده و از نزدیک بهتر است: چیزی از عکس زیر نوشته نمی‌رود. در گوشی عکس بالا و متن زیر آن می‌آید.</p>
       </div>
-      <p className={hint}>{`تا ${formatPersianNumber(SLIDES_MAX)} اسلاید، به همین ترتیب. اگر بیش از یک اسلاید باشد، هر ۶ ثانیه خودش جلو می‌رود و بازدیدکننده با پیکان‌ها یا کشیدن هم جابه‌جا می‌شود. تیتر و متن بلند روی سایت پس از دو تا سه خط با سه‌نقطه کوتاه می‌شود.`}</p>
+      <p className={hint}>{`تا ${formatPersianNumber(SLIDES_MAX)} اسلاید، به همین ترتیب. اگر بیش از یک اسلاید باشد، هر ۶ ثانیه خودش جلو می‌رود و بازدیدکننده با پیکان‌ها یا کشیدن هم جابه‌جا می‌شود.${layout === 'split' ? '' : ' تیتر و متن بلند روی سایت پس از دو تا سه خط با سه‌نقطه کوتاه می‌شود.'}`}</p>
       <ol className="space-y-3">
         {section.slides.map((slide, index) => {
           const what = `اسلاید ${formatPersianNumber(index + 1)}`;
