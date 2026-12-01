@@ -135,14 +135,19 @@ export async function emailQueueChecks(ctx: EmailQueueContext, wrong: string[]):
       enabled: true, host: '127.0.0.1', port, security: 'none', username: '', password: '', clearPassword: true,
       fromAddress: view.fromAddress, fromName: view.fromName, version: view.version,
     });
-    if (saved.status !== 200) wrong.push(`point the email settings to ${port}: ${saved.status} ${JSON.stringify(saved.body)}`);
+    // a setting left wrong would only mislead every check after it: the run stops here
+    if (saved.status !== 200) throw new Error(`point the email settings to ${port}: ${saved.status} ${JSON.stringify(saved.body)}`);
   };
   const refused = await orm.insert(storefrontStockAlerts).values([0, 1].map(() => ({
     accountId: accountB.id, itemId: gem.id, productName: 'آزمون', productSlug: slugGem, status: 'queued', channel: 'email', notifiedAt: sql`now()`,
   }))).returning({ id: storefrontStockAlerts.id });
-  await pointTo(closedPort);
-  const refusedRun = await sendDueStockEmailsOnce();
-  await pointTo(mail.port);
+  let refusedRun = { sent: -1, failed: -1 };
+  try {
+    await pointTo(closedPort);
+    refusedRun = await sendDueStockEmailsOnce();
+  } finally {
+    await pointTo(mail.port);
+  }
   const refusedRows = await orm.select({ status: storefrontStockAlerts.status, attempts: storefrontStockAlerts.attempts }).from(storefrontStockAlerts)
     .where(inArray(storefrontStockAlerts.id, refused.map(r => r.id)));
   if (refusedRun.failed !== 1 || refusedRows.some(r => r.status !== 'queued' || r.attempts !== 0)) wrong.push(`the shop's mail server down: ${JSON.stringify(refusedRun)} ${JSON.stringify(refusedRows)}`);

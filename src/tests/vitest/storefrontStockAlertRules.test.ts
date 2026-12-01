@@ -42,13 +42,17 @@ describe('stock alert email rules', () => {
       { code: 'ESOCKET', originalCode: 'ECONNREFUSED', command: 'CONN' }, { code: 'ESOCKET', originalCode: 'ERR_SSL_WRONG_VERSION_NUMBER', command: 'CONN' },
       { code: 'ESOCKET', originalCode: 'DEPTH_ZERO_SELF_SIGNED_CERT', command: 'CONN' },
       { code: 'ETIMEDOUT', timeoutType: 'GREETING_TIMEOUT', command: 'CONN' }, { code: 'ETIMEDOUT', timeoutType: 'CONNECT_TIMEOUT', command: 'CONN' },
+      { code: 'ETIMEDOUT', timeoutType: 'UPGRADE_TIMEOUT', command: 'CONN' }, { code: 'ESOCKET', originalCode: 'EHOSTUNREACH', command: 'CONN' },
+      { code: 'ESOCKET', originalCode: 'ENETUNREACH', command: 'CONN' }, { code: 'ESOCKET', originalCode: 'ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE', command: 'CONN' },
       { code: 'EENVELOPE', responseCode: 553, command: 'MAIL FROM' },
     ]) {
       expect(nothingSentFailure(err), JSON.stringify(err)).toBe(true);
     }
     for (const err of [
       { code: 'ETIMEDOUT', timeoutType: 'SOCKET_TIMEOUT', command: 'CONN' }, { code: 'ESOCKET', originalCode: 'ECONNRESET', command: 'CONN' },
-      { code: 'ECONNECTION', command: 'CONN' }, { code: 'EMESSAGE', command: 'MAIL FROM' }, { code: 'EENVELOPE', responseCode: 552, command: 'MAIL FROM' },
+      { code: 'ECONNECTION', command: 'CONN' }, { code: 'EMESSAGE', command: 'MAIL FROM' },
+      { code: 'ESOCKET', originalCode: 'ERR_SSL_DECRYPTION_FAILED_OR_BAD_RECORD_MAC', command: 'CONN' },
+      { code: 'ESOCKET', originalCode: 'ERR_SSL_SSLV3_ALERT_BAD_RECORD_MAC', command: 'CONN' }, { code: 'EENVELOPE', responseCode: 552, command: 'MAIL FROM' },
       { code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' },
     ]) {
       expect(nothingSentFailure(err), JSON.stringify(err)).toBe(false);

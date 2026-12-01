@@ -86,7 +86,10 @@ const SIGN_IN_REFUSED = [530, 535];
 /** How nodemailer names a connection that never reached the server's greeting (round 6, read from nodemailer 10) */
 const NEVER_CONNECTED = ['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN'];
 const BEFORE_GREETING_TIMEOUTS = ['CONNECT_TIMEOUT', 'GREETING_TIMEOUT', 'UPGRADE_TIMEOUT'];
-const tlsFailure = (originalCode: string) => originalCode.startsWith('ERR_SSL_') || originalCode.startsWith('ERR_TLS_') || /CERT|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)/.test(originalCode);
+/** A TLS handshake refused (round 7: only the handshake's codes; a broken record may come after the message) */
+const TLS_HANDSHAKE = ['ERR_SSL_WRONG_VERSION_NUMBER', 'ERR_SSL_UNSUPPORTED_PROTOCOL', 'ERR_SSL_NO_PROTOCOLS_AVAILABLE', 'ERR_TLS_CERT_ALTNAME_INVALID'];
+const tlsFailure = (originalCode: string) => TLS_HANDSHAKE.includes(originalCode)
+  || /^ERR_SSL_.*ALERT_(HANDSHAKE_FAILURE|PROTOCOL_VERSION)$/.test(originalCode) || /CERT|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)/.test(originalCode);
 
 /**
  * v12 phase 12d review (rounds 5 and 6): the message cannot have gone, because the session stopped before it was handed
