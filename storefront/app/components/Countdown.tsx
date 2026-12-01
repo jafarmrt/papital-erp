@@ -41,7 +41,7 @@ function useTimeLeft(to: string, then: string | null): TimeLeft | null | undefin
   return left;
 }
 
-export function Countdown({ to, then = null, children, inline = false, className = '' }: {
+export function Countdown({ to, then = null, children, inline = false, lead = '', className = '' }: {
   to: string;
   /** a later moment to count on to once `to` has come (the end of the page's own days after its sale's) */
   then?: string | null;
@@ -49,12 +49,14 @@ export function Countdown({ to, then = null, children, inline = false, className
   children?: ReactNode;
   /** one line of words (the notice bar), not the three boxes */
   inline?: boolean;
+  /** words before the inline line, drawn only with it (the notice bar's « · ») */
+  lead?: string;
   className?: string;
 }) {
   // effects run only in the browser: the server, and the browser's first drawing, keep `children`
   const left = useTimeLeft(to, then);
   if (left === undefined) return children ?? null;
-  if (inline) return <span data-countdown={left ? '' : 'over'} className={className}>{left ? spoken(left) : COUNTDOWN_OVER}</span>;
+  if (inline) return <>{lead}<span data-countdown={left ? '' : 'over'} className={className}>{left ? spoken(left) : COUNTDOWN_OVER}</span></>;
   if (!left) return <p data-countdown="over" className={`text-sm font-medium text-muted-foreground ${className}`}>{COUNTDOWN_OVER}</p>;
   const boxes = [[left.days, 'روز'], [left.hours, 'ساعت'], [left.minutes, 'دقیقه']] as const;
   return (

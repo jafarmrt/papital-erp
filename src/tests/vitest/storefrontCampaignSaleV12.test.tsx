@@ -61,6 +61,10 @@ describe('a campaign page that goes with a sale', () => {
     expect((screen.getByLabelText('حراج این صفحه') as HTMLSelectElement).value).toBe('99');
     expect(screen.getByRole('option', { name: 'حراجِ حذف‌شده' })).toBeTruthy();
     expect(screen.getByText(/حراج این صفحه حذف شده/)).toBeTruthy();
+    // site design piece 10: a countdown that could never show says so
+    expect(screen.queryByText(/شمارش معکوس روی سایت دیده نمی‌شود/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('شمارش معکوس تا پایان'));
+    expect(screen.getByText(/شمارش معکوس روی سایت دیده نمی‌شود/)).toBeTruthy();
   });
 });
 

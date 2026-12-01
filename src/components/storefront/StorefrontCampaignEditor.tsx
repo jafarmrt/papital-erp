@@ -180,6 +180,12 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, onClose
           <p id={`${id}-countdown-hint`} className="w-full text-xs leading-5 text-slate-500">
             روز، ساعت و دقیقه‌ای که مانده، بالای صفحه و روی بنر صفحهٔ اصلی. تا پایان «تا پایان روز» صفحه می‌شمارد، یا تا پایان حراجِ همراه وقتی آن حراج در جریان است؛ یکی از این دو لازم است.
           </p>
+          {/* a countdown to a sale that will not be on, on a page with no last day of its own, never shows */}
+          {form.countdown && !form.endsOn && form.saleId !== null && (keptSaleGone || (chosenSale && chosenSale.status !== 'live' && chosenSale.status !== 'scheduled')) ? (
+            <p role="status" className="w-full text-xs font-bold leading-5 text-amber-700">
+              حراج این صفحه در جریان نیست و صفحه روز پایان ندارد، پس شمارش معکوس روی سایت دیده نمی‌شود. روز پایان صفحه را بدهید.
+            </p>
+          ) : null}
         </div>
         <div className="md:col-span-2">
           <StorefrontCampaignFacts facts={form.facts} onChange={facts => set('facts', facts)} />

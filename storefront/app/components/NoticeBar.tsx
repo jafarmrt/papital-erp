@@ -44,7 +44,7 @@ export function NoticeBar({ bar }: { bar: SiteBar }) {
           </>
         ) : null}
         {/* site design piece 10: the time left, in words, once the page runs (the bar's own words say the day) */}
-        {bar.countdownTo && running ? <>{' · '}<Countdown to={bar.countdownTo} inline className="font-bold" /></> : null}
+        {bar.countdownTo ? <Countdown to={bar.countdownTo} inline lead=" · " className="font-bold" /> : null}
       </p>
       {running ? (
         <button type="button" onClick={close} aria-label="بستن اعلان"
