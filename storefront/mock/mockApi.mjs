@@ -66,10 +66,12 @@ let alertSeq = 0;
 // v12 phase 12e: «نظر خریداران روی سایت باشد», off unless MOCK_REVIEWS=1 (or `/__mock/reviews?on=1`). The reviews in
 // memory: `/__mock/reviews?seed=<slug>&stars=4&name=…&text=…` adds an accepted one, `?eligible=<slug>` lets every account
 // review that product (as a delivered order of it would), `?accept=<id>` accepts one, `?fail=503` answers the next write so
-// (`?fail=409` as the shop's «فردا دوباره بنویسید»), `?reset` forgets them all
+// (`?fail=409` as the shop's «فردا دوباره بنویسید»), `?before=<slug>` as an item the account's earlier holder reviewed,
+// `?reset` forgets them all
 settings.reviews = process.env.MOCK_REVIEWS === '1';
 const reviews = [];
 const reviewable = new Set();
+const reviewedBefore = new Set();
 let reviewSeq = 0;
 let reviewFail = 0;
 const shownReviews = slug => reviews.filter(r => r.slug === slug && r.status === 'accepted' && !r.removed);
@@ -539,13 +541,14 @@ createServer(async (req, res) => {
     const q = name => url.searchParams.get(name);
     if (url.searchParams.has('on')) settings.reviews = q('on') === '1';
     if (q('eligible')) reviewable.add(q('eligible'));
+    if (q('before')) reviewedBefore.add(q('before'));
     if (q('seed')) {
       reviews.push({ id: ++reviewSeq, owner: '', slug: q('seed'), name: q('seed'), stars: Number(q('stars') ?? 5), text: q('text') ?? '', status: 'accepted',
         reply: q('reply') ?? '', displayName: q('name') ?? 'خریدار', day: `2026-11-${String(10 + (reviewSeq % 18)).padStart(2, '0')}`, removed: false });
     }
     if (q('accept')) { const r = reviews.find(x => x.id === Number(q('accept'))); if (r) r.status = 'accepted'; }
     if (url.searchParams.has('fail')) reviewFail = Number(q('fail')) || 0;
-    if (url.searchParams.has('reset')) { reviews.length = 0; reviewable.clear(); }
+    if (url.searchParams.has('reset')) { reviews.length = 0; reviewable.clear(); reviewedBefore.clear(); }
     return send(res, 200, { on: settings.reviews, reviews });
   }
   if (url.pathname === '/__mock/wishlist') {
@@ -757,7 +760,8 @@ createServer(async (req, res) => {
     if (state && req.method === 'GET') {
       if (!products.some(p => p.slug === state[1])) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_PRODUCT_NOT_FOUND' });
       const mine = live().find(r => r.slug === state[1]);
-      return send(res, 200, { data: { eligible: reviewable.has(state[1]), shownAs, mine: mine ? mineView(mine) : null } });
+      const before = !mine && reviewedBefore.has(state[1]);
+      return send(res, 200, { data: { eligible: !before && reviewable.has(state[1]), shownAs, mine: mine ? mineView(mine) : null, ...(before ? { reason: 'reviewed-before' } : {}) } });
     }
     const write = /^\/account\/reviews\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(route);
     if (write && req.method === 'PUT') {
@@ -767,6 +771,9 @@ createServer(async (req, res) => {
       if (reviewFail) { const status = reviewFail; reviewFail = 0; return send(res, status, { error: 'در دسترس نیست' }); }
       const product = products.find(p => p.slug === write[1]);
       if (!product) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_PRODUCT_NOT_FOUND' });
+      if (reviewedBefore.has(product.slug) && !live().some(r => r.slug === product.slug)) {
+        return send(res, 403, { error: 'این قطعه پیش‌تر با همین حساب نظر گرفته است؛ از هر حساب برای هر قطعه یک نظر روی سایت می‌آید.', code: 'STOREFRONT_REVIEW_REVIEWED_BEFORE' });
+      }
       if (!reviewable.has(product.slug)) return send(res, 403, { error: 'فقط پس از رسیدن سفارشی که این کالا را داشته می‌توانید برای آن نظر بنویسید.', code: 'STOREFRONT_REVIEW_NOT_ELIGIBLE' });
       if (!Number.isInteger(body.stars) || body.stars < 1 || body.stars > 5) return send(res, 400, { error: 'درخواست نادرست' });
       const text = String(body.text ?? '').replace(/\r\n?/g, '\n').trim();

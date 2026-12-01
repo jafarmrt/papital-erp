@@ -190,8 +190,10 @@ export async function writeReview(rawToken: unknown, slug: string, input: Storef
         description: 'خریدار سایت برای کالایی که به دستش رسیده نظر نوشت', details: { after: { accountId: account.id, itemId: product.itemId, orderId, stars } },
       });
       // one that replaces a waiting review removed today rings no second bell: the bells of the one it replaces lead to it
-      if (removedWaiting.length === 0) await notifyWaiting(tx, row.id);
-      else await tx.update(notifications).set({ link: `/site-reviews?review=${row.id}` }).where(inArray(notifications.link, removedWaiting));
+      // (when none is left to lead there, a colleague having decided the one between, it rings as any new review)
+      const relinked = removedWaiting.length === 0 ? [] : await tx.update(notifications).set({ link: `/site-reviews?review=${row.id}` })
+        .where(inArray(notifications.link, removedWaiting)).returning({ id: notifications.id });
+      if (relinked.length === 0) await notifyWaiting(tx, row.id);
     } else if (existing.stars === stars && existing.body === body && existing.displayName === displayName) {
       row = existing;
       changed = false;

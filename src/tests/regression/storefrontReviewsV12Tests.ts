@@ -281,19 +281,16 @@ export async function runStorefrontReviewsV12Tests(shouldRun: (id: string, ...ex
     const ringsFor = async (reviewId: unknown) => (await orm.select().from(notifications).where(eq(notifications.link, `/site-reviews?review=${Number(reviewId)}`))).length;
     // its earlier bells lead to it now (none opens a removed review)
     if (await ringsFor(anew.body.data?.mine?.id) === 0 || await ringsFor(reviewA) !== 0) wrong.push('the bells of a review removed and written again do not lead to the new one');
-    let looped = Number(anew.body.data?.mine?.id);
-    for (let round = 2; round <= REVIEW_REMOVALS_PER_DAY; round++) {
-      const bells = await ringsFor(looped);
-      await site(A.token).del(`${R}/${looped}`);
-      const again = await site(A.token).put(`${R}/${slugRing}`, { stars: 4 });
-      if (round < REVIEW_REMOVALS_PER_DAY) {
-        const removedOne = looped;
-        looped = Number(again.body.data?.mine?.id);
-        if (again.status !== 200 || await ringsFor(looped) !== bells || await ringsFor(removedOne) !== 0) wrong.push(`removal ${round}: ${again.status}, bells ${bells}`);
-      } else if (again.status !== 409 || again.body.code !== 'STOREFRONT_REVIEW_TOO_MANY') {
-        wrong.push(`a review after ${round} removals in a day: ${again.status} ${JSON.stringify(again.body)}`);
-      }
-    }
+    // decided in between: its bells were moved on, so the review after it rings again (review round 3 of #569)
+    const looped = Number(anew.body.data?.mine?.id);
+    const [loopedRow] = await orm.select({ version: storefrontReviews.version }).from(storefrontReviews).where(eq(storefrontReviews.id, looped));
+    await erp.put(`/api/storefront/reviews/${looped}/status`, { status: 'accepted', version: loopedRow?.version });
+    await site(A.token).del(`${R}/${looped}`);
+    const third = await site(A.token).put(`${R}/${slugRing}`, { stars: 4 });
+    if (third.status !== 200 || await ringsFor(third.body.data?.mine?.id) === 0) wrong.push(`a review after a decided one was removed: ${third.status}`);
+    await site(A.token).del(`${R}/${Number(third.body.data?.mine?.id)}`);
+    const over = await site(A.token).put(`${R}/${slugRing}`, { stars: 4 });
+    if (REVIEW_REMOVALS_PER_DAY !== 3 || over.status !== 409 || over.body.code !== 'STOREFRONT_REVIEW_TOO_MANY') wrong.push(`a review after three removals in a day: ${over.status} ${JSON.stringify(over.body)}`);
     // a day later it is taken again, with its bell
     await orm.update(storefrontReviews).set({ updatedAt: sql`now() - interval '25 hours'` }).where(and(eq(storefrontReviews.accountId, A.id), eq(storefrontReviews.isDeleted, 1)));
     const nextDay = await site(A.token).put(`${R}/${slugRing}`, { stars: 5 });

@@ -183,6 +183,15 @@ describe('«نظر خریداران» on the site', () => {
     expect(back).not.toContain('تازه‌خوان');
   });
 
+  it('tells a buyer why an item their account\'s earlier holder reviewed takes no second review', async () => {
+    const buyer = await signedIn();
+    await mockSet(`before=${RING}&eligible=${RING}`);
+    const product = mainOf((await productPage(RING, buyer)).html);
+    expect(product).toContain('این قطعه پیش‌تر با همین حساب نظر گرفته است');
+    expect(product).not.toContain('data-review-form');
+    expect((await post('/account/reviews', { intent: 'write', slug: RING, stars: '5', next: `/p/${RING}` }, buyer)).location).toBe(`/p/${RING}?review=reviewed-before#review`);
+  });
+
   it('keeps the word of what became of the form when the switch went off meanwhile', async () => {
     await mockSet('on=0');
     const off = mainOf((await productPage(OTHER, '', 'review=off')).html);
