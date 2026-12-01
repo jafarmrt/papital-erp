@@ -82,13 +82,13 @@ describe('site design piece 2: three small fixes', () => {
 
   it('keeps an out-of-stock card\'s photo at full strength, with its «ناموجود» label', () => {
     const card = {
-      slug: 'out-sample', sku: 'OUT-1', name: 'گوشوارهٔ ناموجود', category: 'گوشواره', collections: [], retailPrice: '8900000',
+      slug: 'out-sample', sku: 'OUT-1', name: 'گوشوارهٔ نمونه', category: 'گوشواره', collections: [], retailPrice: '8900000',
       compareAtPrice: null, discountPercent: null, saleEndsOn: null, stock: { status: 'out', quantity: null },
       cover: { sha256: 'a'.repeat(64), width: 1080, height: 1350, alt: 'گوشواره', isCover: true },
     } as unknown as StorefrontProductCard;
     const html = inRouter(createElement(ProductCard, { product: card }));
     expect(html).toMatch(/<img /);
     expect(html).not.toContain('opacity-50');
-    expect(html).toContain('ناموجود');
+    expect(html).toMatch(/<span class="inline-flex items-center rounded-control border [^"]*">ناموجود<\/span>/);
   });
 });
