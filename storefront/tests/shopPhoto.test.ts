@@ -64,7 +64,7 @@ describe('the shop-the-photo part on the site', () => {
   it('prices each spot\'s product for a group\'s buyer, as every product card', () => {
     const sections = [sitePageSection(photo([spot(1, 1, card('plate', 'بشقاب')), spot(2, 2, card('bowl', 'کاسه'))]))!];
     expect(showsProducts(sections)).toBe(true);
-    const buyer: GroupPrices = { title: 'فروشگاه‌ها', prices: new Map([['plate', { price: '900000', compareAtPrice: null, discountPercent: null, saleEndsOn: null }]]) } as GroupPrices;
+    const buyer: GroupPrices = { group: 'shops', title: 'فروشگاه‌ها', prices: new Map([['plate', { price: '900000', compareAtPrice: null, discountPercent: null, saleEndsOn: null }]]) };
     const [priced] = groupPricedSections(sections, buyer);
     const spots = priced.kind === 'shopPhoto' ? priced.spots : [];
     expect(spots.map(s => [s.product.retailPrice, 'notForGroup' in s.product])).toEqual([['900000', false], ['1200000', true]]);
