@@ -140,9 +140,9 @@ function FilterPanel({ base, hidden, filters, counts, total, groupBuyer, onClose
 }) {
   const navigate = useNavigate();
   // the panel is never drawn again for a new address (that would drop the keyboard's place on every choice): its fields
-  // are set to the address's filters instead, also when a chip or «پاک کردن همه» changed them outside the panel. Only a
-  // field whose filter the address changed is set, so nothing typed before the page's script woke, or while a choice's
-  // page is on its way, is wiped.
+  // are set to the address's filters instead, also when a chip or «پاک کردن همه» changed them outside the panel. Only what
+  // the address changed is set (the price as one: both bounds together), so a price typed before the page's script woke is
+  // kept; an address with no filter left sets every field.
   const formRef = useRef<HTMLFormElement>(null);
   const shown = useRef(filters);
   useEffect(() => {
@@ -371,6 +371,8 @@ export default function Products({ loaderData }: Route.ComponentProps) {
 
       <div className="relative mt-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         {/* v12 phase 12a: on a phone the panel opens from the bottom with the «فیلتر» button (no script needed); beside the list on a computer */}
+        {/* autoComplete off on a checkbox is outside the HTML spec but asks browsers not to restore it open after going back;
+            the script also closes one restored at a computer's width */}
         <input ref={boxRef} id="filters-open" type="checkbox" autoComplete="off" className="peer sr-only" aria-hidden tabIndex={-1} onChange={e => setOpen(e.currentTarget.checked)} />
         <div className="fixed inset-0 z-50 hidden bg-foreground/40 peer-checked:block lg:static lg:z-auto lg:block lg:bg-transparent">
           <label htmlFor="filters-open" className="absolute inset-0 lg:hidden" aria-hidden />

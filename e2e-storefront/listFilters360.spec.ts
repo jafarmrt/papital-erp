@@ -99,3 +99,19 @@ test('a price typed but not applied goes when the address takes the filters off'
   await stock(page).check();
   await expect(page).toHaveURL(/\/products\?stock=1$/);
 });
+
+test('a panel opened before the script woke on a page that then widened is no window', async ({ page }) => {
+  // a tablet turned while the page loads: the box was ticked, but the panel is beside the list once the script wakes
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/assets/*.js', async (route) => { await held; await route.continue(); });
+  await page.goto('/products', { waitUntil: 'domcontentloaded' });
+  await page.locator('label[for="filters-open"]').first().click();
+  await expect(box(page)).toBeChecked();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  release();
+  await hydrated(page);
+  await expect(box(page)).not.toBeChecked();
+  await expect(sheet(page)).not.toHaveAttribute('role', 'dialog');
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+});
