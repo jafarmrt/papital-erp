@@ -20,6 +20,7 @@ import { fixedText } from './lib/fixedText.server';
 import { formStamp } from './lib/botTrap.server';
 import { fixedTitle } from './lib/fixedText';
 import { FixedIntro } from './components/FixedIntro';
+import { CategoryLinks, ProductSearchForm } from './components/ProductSearch';
 import { NoticeBar } from './components/NoticeBar';
 import { NoticePopup } from './components/NoticePopup';
 import { BAR_CLOSED_COOKIE, closedBarStamp } from './lib/notices';
@@ -214,7 +215,8 @@ export function meta({ error, data }: Route.MetaArgs) {
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const notFound = isRouteErrorResponse(error) && error.status === 404;
-  const text = useRootData()?.notFoundText;
+  const root = useRootData();
+  const text = root?.notFoundText;
   // v12 phase 7: one visitor's searches past the limit (the shop itself is fine); v12 phase 12a: or filtered lists
   if (isRouteErrorResponse(error) && error.status === 429) {
     return (
@@ -234,6 +236,15 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
           : <p>چند دقیقهٔ دیگر دوباره سر بزنید.</p>}
       </div>
       <a href="/" className="mt-8 inline-flex min-h-11 items-center rounded-control bg-primary px-6 font-medium text-primary-foreground">بازگشت به صفحهٔ اصلی</a>
+      {/* site design piece 4: a way on from «پیدا نشد», a search and the categories; only while the shop itself answered */}
+      {notFound && root ? (
+        <div className="mt-12 text-start" data-not-found-ways>
+          <h2 className="text-lg font-bold">در محصولات جست‌وجو کنید</h2>
+          <ProductSearchForm className="mt-3" />
+          <h2 className="mt-10 text-lg font-bold">یا از دسته‌ها ببینید</h2>
+          <CategoryLinks categories={root.categories} all className="mt-3" />
+        </div>
+      ) : null}
     </section>
   );
 }
