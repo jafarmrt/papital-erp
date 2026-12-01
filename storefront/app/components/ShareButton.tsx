@@ -72,6 +72,8 @@ export function ShareButton({ title, path, siteUrl, kind, id, side = 'end', clas
       // the link chosen in its field, ready for the phone's own «کپی»
       if (!ok) field.current?.focus();
     };
+    // a second failure in a row is said again (the status line is emptied first)
+    setCopied('');
     if (!navigator.clipboard) return done(false);
     navigator.clipboard.writeText(url).then(() => done(true), () => done(false));
   };
