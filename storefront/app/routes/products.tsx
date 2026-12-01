@@ -140,14 +140,21 @@ function FilterPanel({ base, hidden, filters, counts, total, groupBuyer, onClose
 }) {
   const navigate = useNavigate();
   // the panel is never drawn again for a new address (that would drop the keyboard's place on every choice): its fields
-  // are set to the address's filters instead, also when a chip or «پاک کردن همه» changed them outside the panel
+  // are set to the address's filters instead, also when a chip or «پاک کردن همه» changed them outside the panel. Only a
+  // field whose filter the address changed is set, so nothing typed before the page's script woke, or while a choice's
+  // page is on its way, is wiped.
   const formRef = useRef<HTMLFormElement>(null);
+  const shown = useRef(filters);
   useEffect(() => {
+    const was = shown.current;
+    shown.current = filters;
+    if (was === filters) return;
     for (const field of Array.from(formRef.current?.elements ?? [])) {
       if (!(field instanceof HTMLInputElement)) continue;
-      if (field.type === 'checkbox' && (field.name === 'stock' || field.name === 'sale')) field.checked = filters[field.name];
-      if (field.type === 'radio' && (field.name === 'color' || field.name === 'material')) field.checked = field.value === filters[field.name];
-      if (field.name === 'min' || field.name === 'max') field.value = filters[field.name] ? typedToman(filters[field.name]) : '';
+      const name = field.name;
+      if (field.type === 'checkbox' && (name === 'stock' || name === 'sale') && was[name] !== filters[name]) field.checked = filters[name];
+      if (field.type === 'radio' && (name === 'color' || name === 'material') && was[name] !== filters[name]) field.checked = field.value === filters[name];
+      if ((name === 'min' || name === 'max') && was[name] !== filters[name]) field.value = filters[name] ? typedToman(filters[name]) : '';
     }
   }, [filters]);
   // the form as an address without its empty fields, a typed price as plain digits (without a script the form sends
@@ -219,21 +226,39 @@ export default function Products({ loaderData }: Route.ComponentProps) {
   const { result, collection, category, ownCategory, q, sort, page, siteUrl, filters, groupBuyer } = loaderData;
   const root = useRootData();
   const submit = useSubmit();
-  // v12 phase 12a: the phone's filter panel; without a script its hidden checkbox opens it on its own (the labels)
+  // v12 phase 12a: the phone's filter panel. Its hidden checkbox opens it through the labels, also before the page's script
+  // wakes; the script keeps `open` with it (and takes over a panel opened before it woke).
   const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLLabelElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const wasOpen = useRef(false);
+  const show = (next: boolean) => {
+    if (boxRef.current) boxRef.current.checked = next;
+    setOpen(next);
+  };
   useEffect(() => {
-    // opening takes the keyboard into the panel, closing gives it back to «فیلتر»
-    if (open) sheetRef.current?.focus();
-    else if (wasOpen.current) toggleRef.current?.focus();
+    if (boxRef.current?.checked) setOpen(true);
+    // beside the list (a computer, a turned tablet) the panel is no window: one left open on a phone is closed
+    const wide = window.matchMedia('(min-width: 64rem)');
+    const widened = () => {
+      if (!wide.matches) return;
+      if (boxRef.current) boxRef.current.checked = false;
+      setOpen(false);
+    };
+    wide.addEventListener('change', widened);
+    return () => wide.removeEventListener('change', widened);
+  }, []);
+  useEffect(() => {
+    // opening takes the keyboard into the panel, closing gives it back to «فیلتر» (when it is drawn)
+    if (open && !sheetRef.current?.contains(document.activeElement)) sheetRef.current?.focus();
+    else if (wasOpen.current && toggleRef.current?.getClientRects().length) toggleRef.current.focus();
     wasOpen.current = open;
   }, [open]);
   // while open on a phone the panel is a window: Esc closes it and Tab stays inside it
   const onSheetKey = (event: KeyboardEvent<HTMLElement>) => {
     if (!open) return;
-    if (event.key === 'Escape') { event.preventDefault(); setOpen(false); return; }
+    if (event.key === 'Escape') { event.preventDefault(); show(false); return; }
     if (event.key !== 'Tab') return;
     const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
       'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, [tabindex="0"]',
@@ -316,7 +341,7 @@ export default function Products({ loaderData }: Route.ComponentProps) {
         </ul>
         <label
           ref={toggleRef} htmlFor="filters-open" role="button" tabIndex={0} aria-expanded={open} aria-controls="filters-sheet"
-          onKeyDown={pressed(() => setOpen(was => !was))}
+          onKeyDown={pressed(() => show(!open))}
           className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-card px-3 text-sm font-medium hover:border-brand lg:hidden">
           <SlidersHorizontal className="size-4" strokeWidth={1.75} aria-hidden />
           {on.length ? `فیلتر (${faNumber(on.length)})` : 'فیلتر'}
@@ -339,7 +364,7 @@ export default function Products({ loaderData }: Route.ComponentProps) {
 
       <div className="relative mt-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         {/* v12 phase 12a: on a phone the panel opens from the bottom with the «فیلتر» button (no script needed); beside the list on a computer */}
-        <input id="filters-open" type="checkbox" className="peer sr-only" aria-hidden tabIndex={-1} checked={open} onChange={e => setOpen(e.currentTarget.checked)} />
+        <input ref={boxRef} id="filters-open" type="checkbox" className="peer sr-only" aria-hidden tabIndex={-1} onChange={e => setOpen(e.currentTarget.checked)} />
         <div className="fixed inset-0 z-50 hidden bg-foreground/40 peer-checked:block lg:static lg:z-auto lg:block lg:bg-transparent">
           <label htmlFor="filters-open" className="absolute inset-0 lg:hidden" aria-hidden />
           <aside
@@ -349,11 +374,11 @@ export default function Products({ loaderData }: Route.ComponentProps) {
           >
             <div className="mb-3 flex items-center justify-between lg:hidden">
               <p className="text-lg font-bold">فیلترها</p>
-              <label htmlFor="filters-open" role="button" tabIndex={0} onKeyDown={pressed(() => setOpen(false))} className="inline-flex size-11 cursor-pointer items-center justify-center rounded-control" aria-label="بستن فیلترها">
+              <label htmlFor="filters-open" role="button" tabIndex={0} onKeyDown={pressed(() => show(false))} className="inline-flex size-11 cursor-pointer items-center justify-center rounded-control" aria-label="بستن فیلترها">
                 <X className="size-5" strokeWidth={1.75} aria-hidden />
               </label>
             </div>
-            <FilterPanel base={base} hidden={filterHidden} filters={filters} counts={counts} total={result.total} groupBuyer={groupBuyer} onClose={() => setOpen(false)} />
+            <FilterPanel base={base} hidden={filterHidden} filters={filters} counts={counts} total={result.total} groupBuyer={groupBuyer} onClose={() => show(false)} />
           </aside>
         </div>
 

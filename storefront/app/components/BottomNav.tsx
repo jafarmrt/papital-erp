@@ -24,9 +24,13 @@ function builtButtons(menu: SiteMenuItem[], ordering: boolean, cartCount: number
     if (item.role === 'account') {
       return [{ to: signedIn ? '/account' : '/account/sign-in', label: signedIn ? 'حساب من' : 'ورود', icon, active: here.startsWith('/account') }];
     }
-    // v12 phase 12a: a category's own list is under «دسته‌ها»
-    return [{ to: item.href, label: item.label, icon, active: item.href === address || (item.href === '/categories' && here.startsWith('/categories/')) }];
+    return [{ to: item.href, label: item.label, icon, active: item.href === address }];
   });
+  // v12 phase 12a: a category's own list is under «دسته‌ها», unless a button of its own is the place
+  if (here.startsWith('/categories/') && !buttons.some(b => b.active)) {
+    const all = buttons.find(b => b.to === '/categories');
+    if (all) all.active = true;
+  }
   return buttons.length >= 3 ? buttons.slice(0, 5) : null;
 }
 
