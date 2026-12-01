@@ -309,5 +309,7 @@ export interface StorefrontPublicSettings {
    * and «اخیراً دیده‌اید». Absent from an older ERP, which is off.
    */
   wishlist?: boolean;
+  /** v12 phase 12d: «خبر موجود شدن روی سایت باشد» (the button «موجود شد خبرم کن» on a product out of stock) */
+  stockAlerts?: boolean;
   shippingMethods: Array<Omit<ShippingMethodInput, 'isActive' | 'sortOrder'>>;
 }

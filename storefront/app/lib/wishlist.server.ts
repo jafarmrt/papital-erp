@@ -31,14 +31,6 @@ export const pendingWishOf = (request: Request): string => {
 };
 export const pendingWishCookie = (slug: string) => `${pendingCookie()}=${slug}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${PENDING_MAX_AGE}${secure()}`;
 export const clearPendingWishCookie = () => `${pendingCookie()}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure()}`;
-/**
- * A sign-in (or a new account) that is not on its way to «علاقه‌مندی‌های من» drops a product still waiting: on a shared
- * browser it was another visitor's heart. Added to the headers of every answer that sets the session cookie.
- */
-export function dropPendingUnlessWishlist(headers: Headers, next: string): Headers {
-  if (next.split(/[?#]/)[0] !== '/account/wishlist') headers.append('Set-Cookie', clearPendingWishCookie());
-  return headers;
-}
 
 const KEPT_MS = 60_000;
 const KEPT_MAX = 500;

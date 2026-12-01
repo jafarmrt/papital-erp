@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { recentOf } from '../app/lib/wishlist';
-import { dropPendingUnlessWishlist } from '../app/lib/wishlist.server';
+import { dropPendingChoices } from '../app/lib/stockAlerts.server';
 
 const PORT = 3983;
 const KEY = 'test-key-not-a-secret';
@@ -173,11 +173,13 @@ describe('«علاقه‌مندی‌ها» on the pages', () => {
   it('drops a product left waiting at sign-out and at a sign-in not on its way to the list (a shared browser)', async () => {
     const out = await post('/account/sign-out', {}, '__Host-sf_wish=tile-earrings-sample');
     expect(out.cookies.some(c => c.startsWith('__Host-sf_wish=;') && c.includes('Max-Age=0'))).toBe(true);
-    const cleared = (next: string) => dropPendingUnlessWishlist(new Headers(), next).getSetCookie();
-    expect(cleared('/')).toEqual([expect.stringMatching(/^__Host-sf_wish=; .*Max-Age=0/)]);
-    expect(cleared('/products?x=1')).toHaveLength(1);
-    expect(cleared('/account/wishlist')).toEqual([]);
-    expect(cleared('/account/wishlist?not-kept=full')).toEqual([]);
+    const cleared = (next: string) => dropPendingChoices(new Headers(), next).getSetCookie();
+    // v12 phase 12d: a product a guest's «موجود شد خبرم کن» left waiting is dropped the same way
+    expect(cleared('/')).toEqual([expect.stringMatching(/^__Host-sf_wish=; .*Max-Age=0/), expect.stringMatching(/^__Host-sf_alert=; .*Max-Age=0/)]);
+    expect(cleared('/products?x=1')).toHaveLength(2);
+    expect(cleared('/account/wishlist')).toEqual([expect.stringMatching(/^__Host-sf_alert=;/)]);
+    expect(cleared('/account/wishlist?not-kept=full')).toHaveLength(1);
+    expect(cleared('/account/stock-alerts')).toEqual([expect.stringMatching(/^__Host-sf_wish=;/)]);
   });
 
   it('shows only its own words for «not kept» (a name every object has is none of them)', async () => {

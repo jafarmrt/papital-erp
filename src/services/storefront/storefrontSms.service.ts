@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { and, asc, desc, eq, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { storefrontOrders, storefrontSmsMessages } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
@@ -17,6 +17,8 @@ import type { SmsMessagePage, SmsTestResult } from '../../lib/storefront/storefr
 import { sendTemplateSms, type SmsSendResult } from './storefrontSmsClient.js';
 import { activeTemplate, smsRuntimeSettings, type SmsRuntimeSettings } from './storefrontSmsSettings.service.js';
 import { smsBudgetSpent, spentSince, warnIfBudgetNearlySpent } from './storefrontSmsBudget.js';
+import { storefrontSettingValues } from './storefrontSettings.service.js';
+import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
 
 /**
  * v11 phase 8.4a (start plan §3): the site's text messages to buyers.
@@ -124,9 +126,14 @@ export async function sendDueMessagesOnce(): Promise<{ sent: number; failed: num
   // a row a stopped server left `sending` may or may not have reached the buyer; it is closed, never sent twice
   await orm.update(storefrontSmsMessages).set({ status: 'failed', error: 'وضعیت ارسال نامعلوم است (سرور میان ارسال بازایستاد)', updatedAt: systemNowUtcIso() })
     .where(and(eq(storefrontSmsMessages.status, 'sending'), sql`${storefrontSmsMessages.updatedAt} < now() - make_interval(mins => ${SMS_STALE_SENDING_MINUTES})`));
+  // v12 phase 12d review: «موجود شدن کالا» texts wait while that switch or the site's orders are off, as its emails do
+  const alertsHeld = !(await stockAlertsOn(orm)) || !(await storefrontSettingValues(orm)).ordersEnabled;
   const claimed = await orm.transaction(async (tx) => {
     const due = await tx.select({ id: storefrontSmsMessages.id }).from(storefrontSmsMessages)
-      .where(and(eq(storefrontSmsMessages.status, 'queued'), lte(storefrontSmsMessages.nextAttemptAt, sql`now()`)))
+      .where(and(
+        eq(storefrontSmsMessages.status, 'queued'), lte(storefrontSmsMessages.nextAttemptAt, sql`now()`),
+        alertsHeld ? ne(storefrontSmsMessages.kind, 'stock_back') : undefined,
+      ))
       .orderBy(asc(storefrontSmsMessages.nextAttemptAt), asc(storefrontSmsMessages.id)).limit(SMS_SEND_BATCH).for('update', { skipLocked: true });
     if (due.length === 0) return [];
     return tx.update(storefrontSmsMessages).set({
@@ -179,7 +186,7 @@ export class StorefrontSmsWorker {
   }
 }
 
-const SAMPLE_PARAMS: SmsParams = { CODE: '123456', ORDER: '100001', TRACKING: '123456789012345678' };
+const SAMPLE_PARAMS: SmsParams = { CODE: '123456', ORDER: '100001', TRACKING: '123456789012345678', PRODUCT: 'PA-1001' };
 
 /**
  * A test of one kind's template to a number the colleague types, with sample values (code 123456, order 100001). It is a

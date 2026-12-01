@@ -3,7 +3,7 @@ import type { Route } from './+types/accountSignIn';
 import { publicSettings } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { accountCall, clearProofCookie, crossSite, proofCookie, safeNext, sameSite, sessionCookie, type SessionAnswer } from '../lib/account.server';
-import { dropPendingUnlessWishlist } from '../lib/wishlist.server';
+import { dropPendingChoices } from '../lib/stockAlerts.server';
 import {
   EMAIL_PROOF_COOKIE, clearKeptProofCookie, contactOf, contactWrong, keptProofCookie, sendCode, verifyCode,
 } from '../lib/contactCode.server';
@@ -41,7 +41,7 @@ function signedIn(token: string, next: string) {
   headers.append('Set-Cookie', sessionCookie(token));
   headers.append('Set-Cookie', clearProofCookie());
   headers.append('Set-Cookie', clearKeptProofCookie(EMAIL_PROOF_COOKIE, '/account'));
-  return redirect(next, { headers: dropPendingUnlessWishlist(headers, next) });
+  return redirect(next, { headers: dropPendingChoices(headers, next) });
 }
 
 export async function action({ request }: Route.ActionArgs): Promise<ActionAnswer | Response> {

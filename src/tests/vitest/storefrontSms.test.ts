@@ -32,7 +32,7 @@ describe('SMS rules', () => {
   it('no message names an amount, a price or a buyer', () => {
     for (const kind of SMS_KINDS) {
       expect(SMS_KIND_SUGGESTED_TEXT[kind]).not.toMatch(/ریال|تومان|مبلغ\s*\{|نام/);
-      expect(SMS_KIND_PARAMS[kind].every(p => ['CODE', 'ORDER', 'TRACKING'].includes(p))).toBe(true);
+      expect(SMS_KIND_PARAMS[kind].every(p => ['CODE', 'ORDER', 'TRACKING', 'PRODUCT'].includes(p))).toBe(true);
     }
   });
   it('writes the placeholders the way each panel does', () => {
