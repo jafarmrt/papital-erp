@@ -116,6 +116,7 @@ export function CollectionRenamePanel({ name, names, onDone, unsaved = false }: 
         <button type="submit" className={`${button} border border-violet-200 bg-violet-50 text-violet-800`} disabled={!to.trim() || plan.isPending}>بررسی پیش از تغییر</button>
         <button type="button" className={`${button} border border-slate-200 bg-white text-slate-700`} onClick={() => { setOpen(false); setTo(''); plan.reset(); }}>انصراف</button>
       </div>
+      {rename.isPending && <p className="text-xs font-bold text-violet-800">در حال تغییر نام…</p>}
       {shown && (
         <div className="space-y-2 rounded-xl border border-violet-100 bg-white p-3">
           <PlanLines plan={shown} />

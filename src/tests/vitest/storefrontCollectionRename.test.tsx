@@ -30,6 +30,7 @@ const row = (name: string): CollectionTextRow => ({
 });
 const shopKey = { missing: false };
 const address = { kept: true };
+const held = { rename: null as Promise<void> | null };
 const PLAN = (to: string, merging: boolean): CollectionRenamePlan => ({
   from: 'لوتوس', to, merging, products: 3, sales: [{ id: 1, title: 'حراج بهار' }], campaigns: [], groups: [{ id: 2, title: 'عمده' }],
   menus: ['footer'], words: merging ? 'keep-both' : 'move', pages: [{ id: 9, title: 'صفحهٔ لوتوس', kind: 'custom' }],
@@ -51,6 +52,7 @@ async function open(startRename = true) {
     }
     if (url === '/storefront/collections/rename' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { from: string; to: string };
+      if (held.rename) await held.rename;
       renamed = true;
       const result: CollectionRenameResult = {
         from: body.from, to: body.to, merged: body.to === 'فیروزه', products: 3, sales: 1, campaigns: 0, groups: 1, menus: ['footer'],
@@ -75,6 +77,7 @@ afterEach(() => {
   fetchJson.mockReset();
   shopKey.missing = false;
   address.kept = true;
+  held.rename = null;
   vi.mocked(toast.success).mockClear();
 });
 
@@ -158,5 +161,20 @@ describe('renaming a collection on the collections screen of the site', () => {
     await waitFor(() => expect(within(item).queryByText(/برای تغییر نام، نخست متن/)).toBeNull());
     expect(screen.queryByRole('button', { name: 'تغییر نام به «نیلوفر»' })).toBeNull();
     expect(screen.getByRole('button', { name: 'بررسی پیش از تغییر' })).toBeTruthy();
+  });
+
+  it('ends a rename on its way even when the words change meanwhile', async () => {
+    let release = () => {};
+    held.rename = new Promise<void>((resolve) => { release = resolve; });
+    const item = await open();
+    type('نیلوفر');
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی پیش از تغییر' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تغییر نام به «نیلوفر»' }));
+    expect(await within(item).findByText('در حال تغییر نام…')).toBeTruthy();
+    fireEvent.change(item.querySelector('textarea') as HTMLTextAreaElement, { target: { value: 'متن تازه' } });
+    release();
+    const done = await screen.findByRole('region', { name: 'تغییر نام کالکشن' });
+    expect(within(done).getByText('نام کالکشن «لوتوس» به «نیلوفر» تغییر کرد (۳ محصول).')).toBeTruthy();
+    expect(toast.success).toHaveBeenCalledTimes(1);
   });
 });
