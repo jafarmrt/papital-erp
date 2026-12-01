@@ -53,15 +53,19 @@ export function ProductGallery({ images }: { images: readonly StorefrontImage[] 
         <ul ref={track} className="scrollbar-none flex snap-x snap-mandatory gap-3 overflow-x-auto">
           {images.map((image, i) => (
             <li key={image.sha256} id={many ? photoId(i) : undefined} data-photo={i} className="relative w-full shrink-0 snap-center scroll-mt-28">
-              <div className="overflow-hidden rounded-surface border border-border bg-card">
+              {/* design piece 3: a press on the photo opens it on the whole screen, once the script has loaded; the photo itself
+                  stays what the pointer is on, so a long press or a right click still offers to save or open it */}
+              <div className={`overflow-hidden rounded-surface border border-border bg-card${ready ? ' cursor-zoom-in' : ''}`} onClick={ready ? () => setZoomAt(i) : undefined}>
                 <ProductImage image={image} eager={i === 0} sizes="(min-width: 1024px) 680px, 100vw" />
               </div>
-              {/* design piece 3: over the photo, the way to see it on the whole screen (a photo, not a button, without the script) */}
+              {/* for the keyboard, a button over the photo that the pointer passes through (a photo, not a button, without the script) */}
               {ready ? (
                 <button
                   type="button" ref={(button) => { zoomButtons.current[i] = button; }} aria-label="بزرگ‌نمایی تصویر" data-photo-zoom-open
-                  // only the photo in view takes a Tab: the focus would otherwise scroll the row to a photo out of sight
-                  tabIndex={i === current ? 0 : -1} onClick={() => setZoomAt(i)} className="absolute inset-0 cursor-zoom-in rounded-surface"
+                  // only the photo in view takes a Tab: the focus would otherwise scroll the row to a photo out of sight; the ring
+                  // is drawn inside, as the row clips anything outside the photo
+                  tabIndex={i === current ? 0 : -1} onClick={() => setZoomAt(i)}
+                  className="pointer-events-none absolute inset-0 rounded-surface focus-visible:outline-offset-[-4px]"
                 />
               ) : null}
             </li>

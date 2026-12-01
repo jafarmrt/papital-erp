@@ -14,6 +14,9 @@ import { PhotoArrows } from './PhotoArrows';
  * by Esc and by a press on the ground around a photo; the page behind does not scroll while it is open. The arrow keys
  * move between the photos; zooming in with two fingers is the browser's own. It exists only once the script has loaded.
  */
+/** the ground around a photo, where a press closes the view */
+const onGround = (target: EventTarget) => target instanceof HTMLElement && target.hasAttribute('data-zoom-ground');
+
 export function ProductLightbox({ images, start, onClosed }: { images: readonly StorefrontImage[]; start: number; onClosed: (index: number) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const row = usePhotoRow(images.length, images.map(image => image.sha256).join(' '));
@@ -27,9 +30,10 @@ export function ProductLightbox({ images, start, onClosed }: { images: readonly 
     if (!element) return undefined;
     if (!element.open) element.showModal();
     element.querySelector<HTMLElement>('[data-close]')?.focus();
-    // the page behind stays where it is
+    // the page behind stays where it is, and does not shift sideways as its scrollbar goes
     const page = document.documentElement;
-    const overflow = page.style.overflow;
+    const [overflow, gutter] = [page.style.overflow, page.style.scrollbarGutter];
+    if (window.innerWidth > page.clientWidth) page.style.scrollbarGutter = 'stable';
     page.style.overflow = 'hidden';
     const closed = () => { if (!element.open) closedRef.current(seen.current); };
     element.addEventListener('close', closed);
@@ -37,28 +41,37 @@ export function ProductLightbox({ images, start, onClosed }: { images: readonly 
       element.removeEventListener('close', closed);
       if (element.open) element.close();
       page.style.overflow = overflow;
+      page.style.scrollbarGutter = gutter;
     };
   }, []);
   // it opens on the photo the gallery showed, at once
   useEffect(() => { go(start, true); }, [go, start]);
+  const pressedGround = useRef(false);
   const many = images.length > 1;
   const control = 'bg-card/90 text-foreground shadow hover:bg-card';
   return (
     <dialog
       ref={dialog} aria-label="تصویرهای محصول در اندازهٔ بزرگ" data-tone="deep" data-photo-zoom
-      // a press on the ground around a photo closes, never one on the photo itself
-      onClick={(event) => { if ((event.target as HTMLElement).hasAttribute('data-zoom-ground')) dialog.current?.close(); }}
+      // a press on the ground around a photo closes, never one on the photo itself, nor one that began on it and was
+      // dragged off it (nor the reverse)
+      onPointerDown={(event) => { pressedGround.current = onGround(event.target); }}
+      onClick={(event) => {
+        const closes = pressedGround.current && onGround(event.target);
+        pressedGround.current = false;
+        if (closes) dialog.current?.close();
+      }}
       onKeyDown={(event) => {
         // the keyboard goes round the window's own controls, never out of it to the page or the browser
         if (event.key === 'Tab') {
-          const all = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
+          // only the buttons drawn at this width (the arrows are not on a phone)
+          const all = [...event.currentTarget.querySelectorAll<HTMLElement>('button')].filter(button => button.getClientRects().length > 0);
           const [first, last] = [all[0], all[all.length - 1]];
           if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
           else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
           return;
         }
-        // right to left: the arrow pointing left goes on to the next photo
-        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        // right to left: the arrow pointing left goes on to the next photo (with Alt they stay the browser's back and forward)
+        if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.altKey && !event.ctrlKey && !event.metaKey) {
           event.preventDefault();
           go(current + (event.key === 'ArrowLeft' ? 1 : -1));
         }
@@ -71,7 +84,8 @@ export function ProductLightbox({ images, start, onClosed }: { images: readonly 
             <li key={image.sha256} data-photo={i} data-zoom-ground className="flex h-full w-full shrink-0 snap-center items-center justify-center p-2 sm:px-16 sm:py-6">
               <img
                 src={mediaPath(image.sha256)} alt={image.alt} width={image.width ?? 1280} height={image.height ?? 1600}
-                loading={Math.abs(i - start) <= 1 ? 'eager' : 'lazy'} decoding="async" className="h-auto max-h-full w-auto max-w-full object-contain"
+                // the photos next to the one in view load ahead, as a browser may not look ahead along a row that scrolls sideways
+                loading={Math.abs(i - start) <= 1 || Math.abs(i - current) <= 1 ? 'eager' : 'lazy'} decoding="async" className="h-auto max-h-full w-auto max-w-full object-contain"
               />
             </li>
           ))}
