@@ -43,14 +43,22 @@ describe('the shop-the-photo part on the site', () => {
     expect(html).toContain('data-page-section="shopPhoto"');
     expect(html).toContain('>یک میز چیده</h2>');
     expect(html).toMatch(/<div class="relative min-w-0 lg:order-last"><img [^>]*alt="میز چیده"[^>]*class="h-auto max-w-full block w-full rounded-surface"/);
-    const links = [...html.matchAll(/<a href="#(shop-[\w-]+)" style="left:(\d+)%;top:(\d+)%" aria-label="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(m => [m[2], m[3], m[4], m[5], m[1]]);
+    // a spot's centre kept half a spot inside the photo, so one on the very edge never sticks out past the page
+    const links = [...html.matchAll(/<a href="#(shop-[\w-]+)" style="left:clamp\(1\.125rem, (\d+)%, calc\(100% - 1\.125rem\)\);top:clamp\(1\.125rem, (\d+)%, calc\(100% - 1\.125rem\)\)" aria-label="([^"]+)"[^>]*>([^<]+)<\/a>/g)]
+      .map(m => [m[2], m[3], m[4], m[5], m[1]]);
     expect(links.map(l => l.slice(0, 4))).toEqual([['30', '60', 'قطعهٔ ۱: بشقاب', '۱'], ['70', '20', 'قطعهٔ ۲: کاسه', '۲']]);
-    // each spot leads to the card of its own product, in the same order
-    for (const [, , , , anchor] of links) expect(html).toContain(`id="${anchor}"`);
-    expect(html.indexOf(`id="${links[0][4]}"`)).toBeLessThan(html.indexOf('href="/p/bowl"'));
-    expect(html).toContain('href="/p/plate"');
+    // each spot leads to the card of its own product
+    const cardOf = (anchor: string) => html.slice(html.indexOf(`id="${anchor}"`)).split('</li>')[0];
+    expect(cardOf(links[0][4])).toContain('href="/p/plate"');
+    expect(cardOf(links[1][4])).toContain('href="/p/bowl"');
     expect(html).toMatch(/data-was-price[^>]*>.*<del>/);
     expect(html).toContain('>همهٔ ظرف‌ها</a>');
+  });
+
+  it('gives the white cards the light focus ring on a deep ground, and says when a product is sold out', () => {
+    const html = draw([photo([spot(1, 1, card('plate', 'بشقاب', { stock: { status: 'out' } }))], { background: 'dark' })]);
+    expect(html).toMatch(/<ol data-tone="light" class="min-w-0 space-y-3">/);
+    expect(html).toMatch(/<li [^>]*id="shop-[^"]+-1"[^>]*>.*ناموجود/);
   });
 
   it('gives two such parts on a page anchors of their own, and leaves out a part with no spot', () => {

@@ -78,21 +78,29 @@ function Harness({ start }: { start: ShopPhotoSection }) {
 }
 
 describe('the fields of the shop-the-photo part', () => {
-  it('adds a spot per product in the middle of the photo, sets its place by number, moves and removes it', () => {
+  it('adds a spot per product across the middle of the photo, sets its place by number, moves and removes it', () => {
     render(<Harness start={{ ...(emptySection('shopPhoto') as ShopPhotoSection), imageAssetId: 4 }} />);
     const photoButton = screen.getByRole('button', { name: 'نخست یک نقطه با محصول بیفزایید' }) as HTMLButtonElement;
     expect(photoButton.disabled).toBe(true);
     const add = screen.getByLabelText(/افزودن نقطه با محصول/) as HTMLSelectElement;
     fireEvent.change(add, { target: { value: '7' } });
     fireEvent.change(add, { target: { value: '9' } });
-    expect(last?.spots).toEqual([{ itemId: 7, x: 50, y: 50 }, { itemId: 9, x: 50, y: 50 }]);
+    // side by side, never one on top of the other
+    expect(last?.spots).toEqual([{ itemId: 7, x: 20, y: 50 }, { itemId: 9, x: 35, y: 50 }]);
     // a product on a spot is not offered again
     expect([...add.options].map(o => o.textContent)).toEqual(['یک محصول روی سایت را برگزینید', 'گلدان']);
     // the new spot is the one a click on the photo moves
     expect(screen.getByRole('button', { name: 'نقطهٔ ۲ را به جای کلیک روی عکس ببرید' })).toBeTruthy();
-    fireEvent.change(screen.getAllByLabelText('از چپ ٪')[0], { target: { value: '12' } });
+    fireEvent.change(screen.getAllByLabelText('از چپ ٪')[0], { target: { value: '۱۲' } });
     fireEvent.change(screen.getAllByLabelText('از بالا ٪')[0], { target: { value: '140' } });
     expect(last?.spots[0]).toEqual({ itemId: 7, x: 12, y: 100 });
+    // an emptied field or one that is no whole number leaves the spot where it is
+    const left = screen.getAllByLabelText('از چپ ٪')[0] as HTMLInputElement;
+    fireEvent.change(left, { target: { value: '' } });
+    fireEvent.change(left, { target: { value: '1.5' } });
+    expect(last?.spots[0]).toEqual({ itemId: 7, x: 12, y: 100 });
+    fireEvent.blur(left);
+    expect(left.value).toBe('12');
     fireEvent.click(screen.getByRole('button', { name: 'نقطهٔ ۲ بالاتر' }));
     expect(last?.spots.map(s => s.itemId)).toEqual([9, 7]);
     fireEvent.click(screen.getByRole('button', { name: 'حذف نقطهٔ ۱' }));
@@ -100,13 +108,24 @@ describe('the fields of the shop-the-photo part', () => {
     expect(screen.getByText('بشقاب فیروزه‌ای')).toBeTruthy();
   });
 
-  it('moves the chosen spot to where the photo is clicked, in whole percents from its left and top', () => {
-    render(<Harness start={{ ...(emptySection('shopPhoto') as ShopPhotoSection), imageAssetId: 4, spots: [{ itemId: 7, x: 50, y: 50 }, { itemId: 9, x: 50, y: 50 }] }} />);
-    fireEvent.click(screen.getByLabelText('نقطهٔ ۱: جابه‌جایی با کلیک روی عکس'));
-    const photoButton = screen.getByRole('button', { name: 'نقطهٔ ۱ را به جای کلیک روی عکس ببرید' });
-    photoButton.getBoundingClientRect = () => ({ left: 100, top: 50, width: 400, height: 500, right: 500, bottom: 550, x: 100, y: 50, toJSON: () => ({}) });
-    fireEvent.click(photoButton, { clientX: 201, clientY: 425 });
-    expect(last?.spots).toEqual([{ itemId: 7, x: 25, y: 75 }, { itemId: 9, x: 50, y: 50 }]);
+  it('moves the chosen spot to where the photo is clicked, in whole percents from its left and top, and the same spot after another is removed', () => {
+    const start = [{ itemId: 7, x: 50, y: 50 }, { itemId: 9, x: 50, y: 50 }, { itemId: 11, x: 50, y: 50 }];
+    render(<Harness start={{ ...(emptySection('shopPhoto') as ShopPhotoSection), imageAssetId: 4, spots: start }} />);
+    const box = () => ({ left: 100, top: 50, width: 400, height: 500, right: 500, bottom: 550, x: 100, y: 50, toJSON: () => ({}) });
+    fireEvent.click(screen.getByLabelText('نقطهٔ ۲: جابه‌جایی با کلیک روی عکس'));
+    const photoButton = screen.getByRole('button', { name: 'نقطهٔ ۲ را به جای کلیک روی عکس ببرید' });
+    photoButton.getBoundingClientRect = box;
+    fireEvent.click(photoButton, { clientX: 201, clientY: 425, detail: 1 });
+    expect(last?.spots[1]).toEqual({ itemId: 9, x: 25, y: 75 });
+    // Enter or Space on the photo is a click with no place: the spot stays
+    fireEvent.click(photoButton, { clientX: 0, clientY: 0, detail: 0 });
+    expect(last?.spots[1]).toEqual({ itemId: 9, x: 25, y: 75 });
+    // the spot above the chosen one is removed: the chosen one is still the same product
+    fireEvent.click(screen.getByRole('button', { name: 'حذف نقطهٔ ۱' }));
+    const after = screen.getByRole('button', { name: 'نقطهٔ ۱ را به جای کلیک روی عکس ببرید' });
+    after.getBoundingClientRect = box;
+    fireEvent.click(after, { clientX: 500, clientY: 50, detail: 1 });
+    expect(last?.spots).toEqual([{ itemId: 9, x: 100, y: 0 }, { itemId: 11, x: 50, y: 50 }]);
   });
 
   it('stops offering products at five spots and names a product no longer on the site', () => {

@@ -127,12 +127,13 @@ const withCards = page => ({
     return section;
   }),
 });
-/** A home page as the ERP answers it: the products of a «معرفی کالکشن» and of a «ردیف محصولات» named by slug are sent as their cards */
+/** A home page as the ERP answers it: the products of a «معرفی کالکشن», of a «ردیف محصولات» and of a photo's spots named by slug are sent as their cards */
 const homeWithCards = home => ({
   ...home,
-  sections: (home.sections ?? []).map(section => (section && (section.kind === 'collectionIntro' || section.kind === 'products')
-    ? { ...section, products: (section.products ?? []).map(entry => (typeof entry === 'string' ? products.find(p => p.slug === entry) && card(products.find(p => p.slug === entry)) : entry)).filter(Boolean) }
-    : section)),
+  sections: (home.sections ?? []).map((section) => {
+    if (section && (section.kind === 'collectionIntro' || section.kind === 'products')) return { ...section, products: (section.products ?? []).map(cardOfSlug).filter(Boolean) };
+    return section?.kind === 'shopPhoto' ? withCards({ sections: [section] }).sections[0] : section;
+  }),
 });
 const pageList = pagesMode.startsWith('[') ? JSON.parse(pagesMode) : [];
 const shopInfo = shopInfoMode && shopInfoMode !== 'fail' && shopInfoMode !== 'missing' ? JSON.parse(shopInfoMode) : {

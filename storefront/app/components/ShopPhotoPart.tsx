@@ -5,6 +5,7 @@ import { faNumber, formatPrice } from '../lib/format';
 import type { GroupPriced } from '../lib/groupPrices';
 import { isBlank, type SitePageSection } from '../lib/pages';
 import { ProductImage } from './ProductCard';
+import { StockBadge } from './StockBadge';
 import { PageButton, PageImg, Title } from './PagePieces';
 import { WasPrice } from './WasPrice';
 
@@ -17,6 +18,8 @@ import { WasPrice } from './WasPrice';
  */
 type Part = Extract<SitePageSection, { kind: 'shopPhoto' }>;
 type Spot = Part['spots'][number] & { product: Part['spots'][number]['product'] & GroupPriced };
+/** a spot's centre, kept half a spot inside the photo, so a spot on its very edge never sticks out past the page (a phone's gutter) */
+const inside = (value: number) => `clamp(1.125rem, ${value}%, calc(100% - 1.125rem))`;
 
 export function ShopPhotoPart({ section, lead, deep }: { section: Part; lead: boolean; deep: boolean }) {
   // an anchor of its own for each part, so two such parts on a page never share one
@@ -34,17 +37,18 @@ export function ShopPhotoPart({ section, lead, deep }: { section: Part; lead: bo
         <div className={`relative min-w-0 ${section.imageSide === 'left' ? 'lg:order-last' : ''}`}>
           <PageImg image={section.image} eager={lead} sizes="(min-width: 1024px) 720px, 100vw" className="block w-full rounded-surface" />
           {spots.map((spot, i) => (
-            <a key={spot.product.slug} href={`#${base}-${i + 1}`} style={{ left: `${spot.x}%`, top: `${spot.y}%` }} aria-label={`قطعهٔ ${faNumber(i + 1)}: ${spot.product.name}`}
+            <a key={spot.product.slug} href={`#${base}-${i + 1}`} style={{ left: inside(spot.x), top: inside(spot.y) }} aria-label={`قطعهٔ ${faNumber(i + 1)}: ${spot.product.name}`}
               className="absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-control border border-primary bg-card font-bold text-primary shadow-sm transition-colors duration-(--motion) hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
               {faNumber(i + 1)}
             </a>
           ))}
         </div>
-        <ol className="min-w-0 space-y-3">
+        {/* the cards are white on any ground, so their focus ring is the light one (as a products row's) */}
+        <ol data-tone="light" className="min-w-0 space-y-3">
           {spots.map((spot, i) => (
             <li key={spot.product.slug} id={`${base}-${i + 1}`} className="relative flex scroll-mt-24 items-center gap-3 rounded-surface border border-border bg-card p-3 text-foreground target:ring-2 target:ring-brand">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control border border-primary font-bold text-primary" aria-hidden>{faNumber(i + 1)}</span>
-              <ProductImage image={spot.product.cover} sizes="80px" className="!w-20 shrink-0 rounded-control" />
+              <ProductImage image={spot.product.cover} sizes="80px" className="w-20! shrink-0 rounded-control" />
               <div className="min-w-0 space-y-1">
                 <h3 className="line-clamp-2 font-medium leading-7">
                   <Link to={productPath(spot.product.slug)} className="after:absolute after:inset-0" prefetch="intent">{spot.product.name}</Link>
@@ -53,6 +57,7 @@ export function ShopPhotoPart({ section, lead, deep }: { section: Part; lead: bo
                   <span className="font-bold">{formatPrice(spot.product.retailPrice)}</span>
                   <WasPrice item={spot.product} className="text-sm" />
                 </p>
+                {spot.product.stock.status !== 'in_stock' ? <StockBadge stock={spot.product.stock} /> : null}
                 {spot.product.groupLabel ? <p data-group-price className="text-sm text-muted-foreground">{spot.product.groupLabel}</p> : null}
                 {spot.product.notForGroup ? <p data-not-for-group className="text-sm text-muted-foreground">در خرید عمدهٔ شما نیست</p> : null}
               </div>
