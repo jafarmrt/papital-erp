@@ -6,7 +6,8 @@ import { SITE_MOCK_URL } from './support';
  * site's own script (the mock has the shop's switch on). A guest's heart leads to the sign-in, and the product is in
  * «علاقه‌مندی‌های من» once the new account is made; a signed-in buyer's heart changes in place, stays pressed after a
  * reload and is taken off again; one taken off in «علاقه‌مندی‌های من» is not pressed on the next page, and the shop's
- * refusal is said on the card within the phone's width, for a few seconds; the products seen last are below the next product, and «پاک کردن» forgets them.
+ * refusal is said on the card within the phone's width until the visitor does something else; another buyer signing in
+ * in the same tab sees their own hearts; the products seen last are below the next product, and «پاک کردن» forgets them.
  */
 const hydrated = (page: Page) => page.waitForFunction(() => {
   const modules = (window as unknown as { __reactRouterRouteModules?: Record<string, unknown> }).__reactRouterRouteModules;
@@ -45,7 +46,7 @@ test('a signed-in buyer\'s heart changes in place, stays after a reload, and com
   await hydrated(page);
   const necklace = heart(page, 'tile-necklace-sample');
   await expect(necklace).toHaveAttribute('aria-pressed', 'false');
-  await necklace.click();
+  await Promise.all([page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/account/wishlist')), necklace.click()]);
   await expect(necklace).toHaveAttribute('aria-pressed', 'true');
   await expect(page).toHaveURL(/\/products$/);
   await page.reload();
@@ -66,7 +67,7 @@ test('a product taken off in «علاقه‌مندی‌های من» is not pres
   await signUp(page, '/products');
   await expect(page).toHaveURL(/\/products$/);
   await hydrated(page);
-  await heart(page, 'tile-earrings-sample').click();
+  await Promise.all([page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/account/wishlist')), heart(page, 'tile-earrings-sample').click()]);
   await expect(heart(page, 'tile-earrings-sample')).toHaveAttribute('aria-pressed', 'true');
   // taken off on the list page with its plain «برداشتن», then back to the products by a link of the site
   await page.goto('/account/wishlist');
@@ -86,7 +87,29 @@ test('a product taken off in «علاقه‌مندی‌های من» is not pres
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   const box = await said.boundingBox();
   expect(box && box.x >= 0 && box.x + box.width <= 360).toBe(true);
-  await expect(said).toBeHidden({ timeout: 10_000 });
+  // it stays until the visitor does something else: a press elsewhere takes it away
+  await page.waitForTimeout(1500);
+  await expect(said).toBeVisible();
+  await page.locator('h1').first().click();
+  await expect(said).toBeHidden();
+});
+
+test('another buyer signing in in the same tab sees their own hearts, not the last buyer\'s', async ({ page }) => {
+  await signUp(page, '/products');
+  await expect(page).toHaveURL(/\/products$/);
+  await hydrated(page);
+  // the shop's answer is in before the page is left (a heart still on its way would be cut off by the navigation)
+  await Promise.all([page.waitForResponse(res => res.request().method() === 'POST' && res.url().includes('/account/wishlist')), heart(page, 'gift-set-sample').click()]);
+  await expect(heart(page, 'gift-set-sample')).toHaveAttribute('aria-pressed', 'true');
+  // straight to a new account in the same tab, with no sign-out between, by the site's own links
+  await page.evaluate(() => { window.history.pushState(null, '', '/account/sign-up?next=%2Fproducts'); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await expect(page.getByLabel('شمارهٔ همراه')).toBeVisible();
+  await page.getByLabel('شمارهٔ همراه').fill(phone());
+  await page.getByLabel('نام و نام خانوادگی').fill('خریدار دوم');
+  await page.getByLabel('رمز').fill('رمز-آزمون-1405');
+  await page.getByRole('button', { name: 'ساختن حساب' }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await expect(heart(page, 'gift-set-sample')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('the products seen last are below the next one, the newest first, until «پاک کردن»', async ({ page }) => {

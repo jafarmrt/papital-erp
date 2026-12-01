@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useNavigation } from 'react-router';
 import { RECENTLY_VIEWED_MAX } from '@erp/storefront/storefrontWishlistContracts';
 import type { StorefrontImage } from '@erp/storefront/storefrontContracts';
 
@@ -46,6 +47,7 @@ function forgetSaved(): void {
  */
 export function useSaved(active: boolean): ReadonlySet<string> | null {
   const value = useSyncExternalStore(subscribe, () => saved, () => null);
+  const unknown = value === null;
   useEffect(() => {
     if (!active) {
       forgetSaved();
@@ -59,25 +61,40 @@ export function useSaved(active: boolean): ReadonlySet<string> | null {
       .then((answer) => { if (answer && generation === mine) setSaved(answer.slugs); })
       .catch(() => undefined)
       .finally(() => { if (asking === mine) asking = null; });
-  }, [active]);
+    // asked again whenever the store was forgotten (another buyer signed in) while this heart stayed on the page
+  }, [active, unknown]);
   return active ? value : null;
 }
 
+const SESSION_FORMS = /^\/account\/(sign-in|sign-up|sign-out|set-password|forgot-password)\/?$/;
+
 /**
- * The root's watch over the session: whenever the buyer signs in or out (another buyer may follow in the same tab), what
- * was known of the kept products is forgotten, whether or not a heart is on the page just then; and once signed out,
- * «اخیراً دیده‌اید» too, so the next person at a shared browser does not see what the buyer looked at
+ * The root's watch over the session: whenever the buyer signs in or out (another buyer may follow in the same tab, even
+ * straight from one account to another through the sign-in page), what was known of the kept products is forgotten,
+ * whether or not a heart is on the page just then; and once signed out, «اخیراً دیده‌اید» too, so the next person at a
+ * shared browser does not see what the buyer looked at. `signedIn` is null while the root has no data (the shop could
+ * not answer): that is no sign-out.
  */
-export function useSavedFollowsSession(signedIn: boolean): void {
+export function useSavedFollowsSession(signedIn: boolean | null): void {
   const before = useRef(signedIn);
+  const navigation = useNavigation();
+  const sending = navigation.state !== 'idle' && String(navigation.formMethod ?? '').toUpperCase() === 'POST'
+    && SESSION_FORMS.test((navigation.formAction ?? '').split(/[?#]/)[0]);
+  const sent = useRef(false);
+  if (sending) sent.current = true;
   // a layout effect: it runs before the page's hearts ask (their effects come after every layout effect), so what they
   // learn of the new session is never forgotten after them
   useLayoutEffect(() => {
-    if (before.current === signedIn) return;
+    if (navigation.state === 'idle' && sent.current) {
+      sent.current = false;
+      forgetSaved();
+    }
+    if (signedIn === null || before.current === signedIn) return;
+    const wasIn = before.current;
     before.current = signedIn;
     forgetSaved();
-    if (!signedIn) forgetRecent();
-  }, [signedIn]);
+    if (!signedIn && wasIn) forgetRecent();
+  }, [signedIn, navigation.state]);
 }
 
 /** One product of «اخیراً دیده‌اید»: enough for its small card, never a price (a price kept here would grow old) */

@@ -5,6 +5,7 @@ import { siteEnv } from '../lib/site.server';
 import {
   accountCall, clearProofCookie, crossSite, normalizePhone, proofCookie, proofOf, provenPhoneOf, safeNext, sameSite, sessionCookie, type SessionAnswer,
 } from '../lib/account.server';
+import { dropPendingUnlessWishlist } from '../lib/wishlist.server';
 import {
   EMAIL_PROOF_COOKIE, clearKeptProofCookie, contactOf, contactWrong, keptProofCookie, keptProofOf, proofFields, sendCode, verifyCode,
   type Contact,
@@ -111,7 +112,7 @@ export async function action({ request }: Route.ActionArgs): Promise<ActionAnswe
       const headers = new Headers();
       headers.append('Set-Cookie', sessionCookie(answer.data.sessionToken));
       clearProofs(headers);
-      return redirect(next, { headers });
+      return redirect(next, { headers: dropPendingUnlessWishlist(headers, next) });
     }
     // a proof that ran out sends the buyer back to the code
     if (answer.code === 'STOREFRONT_PHONE_PROOF_REQUIRED' || answer.code === 'STOREFRONT_EMAIL_PROOF_REQUIRED') return { step: 'contact', contact: proven?.contact.value ?? '', error: answer.error };

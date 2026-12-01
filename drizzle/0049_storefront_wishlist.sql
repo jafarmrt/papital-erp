@@ -2,8 +2,8 @@
 -- the site to come back to, owned by package 18.
 --
 -- storefront_wishlist_items: one row per product an account keeps (`item_id`, an item of the ERP; the site names it by its
--- address), with the name the site showed when it was kept (`product_name`: a product that leaves the site stays in the
--- list as this name, never as a name the ERP gives the item later). At most WISHLIST_MAX live rows an account
+-- address), with the name and the address the site showed when it was kept (`product_name`, `product_slug`: a product
+-- that leaves the site stays in the list as these, never as a name or an address the ERP gives the item later). At most WISHLIST_MAX live rows an account
 -- (`storefrontWishlistContracts.ts`). Removing one is a soft delete; the
 -- partial unique index keeps each product once among an account's live rows only, so a product kept again after it was
 -- removed is a new row and the removed one stays as it was (docs/rules/DEBT_LESSONS.md). An account reads and changes
@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS storefront_wishlist_items (
   account_id integer NOT NULL REFERENCES storefront_buyer_accounts(id),
   item_id integer NOT NULL REFERENCES items(id),
   product_name varchar(200) NOT NULL,
+  product_slug varchar(120) NOT NULL,
   is_deleted integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),

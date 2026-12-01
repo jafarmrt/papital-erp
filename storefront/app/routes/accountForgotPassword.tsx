@@ -3,6 +3,7 @@ import type { Route } from './+types/accountForgotPassword';
 import { publicSettings } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { accountCall, crossSite, safeNext, sameSite, sessionCookie, type SessionAnswer } from '../lib/account.server';
+import { dropPendingUnlessWishlist } from '../lib/wishlist.server';
 import { contactOf, contactWrong, proofFields, sendCode, verifyCode } from '../lib/contactCode.server';
 import { pageMeta } from '../lib/meta';
 import { contactLabel } from '../lib/contactLabel';
@@ -49,7 +50,7 @@ export async function action({ request }: Route.ActionArgs): Promise<ActionAnswe
     const answer = await accountCall<SessionAnswer>(request, 'POST', '/auth/reset-password', {
       ...proofFields(contact, verified.proof), password: String(form.get('password') ?? '').slice(0, 200),
     });
-    if (answer.data) return redirect(next, { headers: { 'Set-Cookie': sessionCookie(answer.data.sessionToken) } });
+    if (answer.data) return redirect(next, { headers: dropPendingUnlessWishlist(new Headers({ 'Set-Cookie': sessionCookie(answer.data.sessionToken) }), next) });
     // the code was used by the check above: a refused password asks for a new code
     return { step: 'contact', contact: contact.value, error: answer.error, field: answer.field };
   }

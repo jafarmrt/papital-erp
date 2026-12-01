@@ -108,7 +108,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const data = useRootData();
   const inPreview = useInPreview();
   // v12 phase 12c: the hearts' kept products are forgotten when the buyer signs in or out
-  useSavedFollowsSession(data?.signedIn === true);
+  useSavedFollowsSession(data ? data.signedIn === true : null);
   const shop = data?.shop ?? DEFAULT_SHOP;
   return (
     <html lang="fa" dir="rtl">

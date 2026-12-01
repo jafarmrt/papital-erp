@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { recentOf } from '../app/lib/wishlist';
+import { dropPendingUnlessWishlist } from '../app/lib/wishlist.server';
 
 const PORT = 3983;
 const KEY = 'test-key-not-a-secret';
@@ -110,6 +111,13 @@ describe('«علاقه‌مندی‌ها» on the pages', () => {
     const mine = await page('/account/wishlist/saved', buyer.cookie);
     expect(JSON.parse(mine.html)).toEqual({ slugs: ['tile-earrings-sample'] });
     expect(mine.cache).toBe('private, no-store');
+    // a shop that could not answer just then: not known (503, the hearts ask again), never «none kept»
+    await fetch(`${API}/__mock/wishlist?failSaved=1`);
+    const other = await signedIn();
+    const failed = await page('/account/wishlist/saved', other.cookie);
+    expect(failed.status).toBe(503);
+    expect(failed.cache).toBe('no-store');
+    expect(JSON.parse((await page('/account/wishlist/saved', other.cookie)).html)).toEqual({ slugs: [] });
   });
 
   it('sends a guest\'s heart to the sign-in and adds the product once the buyer comes back signed in', async () => {
@@ -155,6 +163,30 @@ describe('«علاقه‌مندی‌ها» on the pages', () => {
     expect(later.cookies.some(c => c.includes('sf_wish'))).toBe(false);
     expect((await page('/account/wishlist', `${buyer.cookie}; __Host-sf_wish=tile-earrings-sample`)).location).toBe('/account/wishlist');
     expect((await mockState()).lists[buyer.phone]).toEqual(['tile-earrings-sample']);
+    // any other refusal of the shop is final: said as gone, the cookie goes
+    await fetch(`${API}/__mock/wishlist?fail=400`);
+    const refused = await page('/account/wishlist', `${buyer.cookie}; __Host-sf_wish=tile-necklace-sample`);
+    expect(refused.location).toBe('/account/wishlist?not-kept=gone');
+    expect(refused.cookies.some(c => c.startsWith('__Host-sf_wish=;'))).toBe(true);
+  });
+
+  it('drops a product left waiting at sign-out and at a sign-in not on its way to the list (a shared browser)', async () => {
+    const out = await post('/account/sign-out', {}, '__Host-sf_wish=tile-earrings-sample');
+    expect(out.cookies.some(c => c.startsWith('__Host-sf_wish=;') && c.includes('Max-Age=0'))).toBe(true);
+    const cleared = (next: string) => dropPendingUnlessWishlist(new Headers(), next).getSetCookie();
+    expect(cleared('/')).toEqual([expect.stringMatching(/^__Host-sf_wish=; .*Max-Age=0/)]);
+    expect(cleared('/products?x=1')).toHaveLength(1);
+    expect(cleared('/account/wishlist')).toEqual([]);
+    expect(cleared('/account/wishlist?not-kept=full')).toEqual([]);
+  });
+
+  it('shows only its own words for «not kept» (a name every object has is none of them)', async () => {
+    const buyer = await signedIn();
+    for (const said of ['__proto__', 'toString', 'constructor', 'hasOwnProperty']) {
+      const res = await page(`/account/wishlist?not-kept=${said}`, buyer.cookie);
+      expect(res.status).toBe(200);
+      expect(res.html.slice(res.html.indexOf('<main'), res.html.indexOf('</main>'))).not.toContain('role="alert"');
+    }
   });
 
   it('keeps and removes with a plain form, going back to the page it was on (and never off the site)', async () => {

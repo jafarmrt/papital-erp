@@ -50,6 +50,8 @@ const wishlists = new Map();
 let wishlistReads = 0;
 // `/__mock/wishlist?fail=409|503` answers the next added product so (a full list, a shop that cannot answer)
 let wishlistFail = 0;
+// `/__mock/wishlist?failSaved=1`: the next read of the saved list is 503
+let wishlistSavedFail = false;
 if (settings.ordering && !settings.payment.cardNumber) settings.payment = { cardNumber: '6037990000000000', cardHolder: 'فروشگاه نمونه', bankName: 'بانک نمونه', iban: 'IR000000000000000000000000' };
 
 const brand = await readFile(path.join(dir, 'brand.json'), 'utf8').then(JSON.parse).catch(() => ({ logo: '', favicon: '' }));
@@ -479,6 +481,7 @@ createServer(async (req, res) => {
   if (url.pathname === '/__mock/wishlist') {
     if (url.searchParams.has('on')) settings.wishlist = url.searchParams.get('on') === '1';
     if (url.searchParams.has('fail')) wishlistFail = Number(url.searchParams.get('fail')) || 0;
+    if (url.searchParams.has('failSaved')) wishlistSavedFail = url.searchParams.get('failSaved') === '1';
     return send(res, 200, { on: settings.wishlist, reads: wishlistReads, lists: Object.fromEntries(wishlists) });
   }
   if (url.pathname === '/__mock/form') {
@@ -586,14 +589,18 @@ createServer(async (req, res) => {
         return { slug, name: found?.name ?? `محصول ${slug}`, card: found ? card(found) : null };
       }) } });
     }
-    if (route === '/account/wishlist/saved' && req.method === 'GET') { wishlistReads += 1; return send(res, 200, { data: saved() }); }
+    if (route === '/account/wishlist/saved' && req.method === 'GET') {
+      wishlistReads += 1;
+      if (wishlistSavedFail) { wishlistSavedFail = false; return send(res, 503, { error: 'در دسترس نیست' }); }
+      return send(res, 200, { data: saved() });
+    }
     const one = /^\/account\/wishlist\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(route);
     if (!one) return send(res, 404, { error: 'پیدا نشد' });
     lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body: { method: req.method } };
     if (req.method === 'POST') {
       if (!products.some(p => p.slug === one[1])) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_WISHLIST_PRODUCT_NOT_FOUND' });
       if (wishlistFail === 409) { wishlistFail = 0; return send(res, 409, { error: 'در علاقه‌مندی‌ها حداکثر ۲۰۰ محصول می‌ماند؛ یکی را بردارید و دوباره امتحان کنید.', code: 'STOREFRONT_WISHLIST_FULL' }); }
-      if (wishlistFail) { wishlistFail = 0; return send(res, 503, { error: 'در دسترس نیست' }); }
+      if (wishlistFail) { const status = wishlistFail; wishlistFail = 0; return send(res, status, { error: status === 400 ? 'درخواست نادرست است.' : 'در دسترس نیست' }); }
       if (!kept.includes(one[1])) kept.unshift(one[1]);
       return send(res, 200, { data: saved() });
     }

@@ -43,7 +43,9 @@ export async function loader({ request }: Route.LoaderArgs) {
     const headers = { 'Set-Cookie': clearPendingWishCookie() };
     if (answer.status === 200) throw redirect('/account/wishlist', { headers });
     if (answer.status === 409) throw redirect('/account/wishlist?not-kept=full', { headers });
-    if (answer.status === 404) throw redirect('/account/wishlist?not-kept=gone', { headers });
+    // a shop that could not answer just then (no answer, too many at once, its own fault) keeps it waiting; any other
+    // refusal is final
+    if (answer.status !== 0 && answer.status !== 429 && answer.status < 500) throw redirect('/account/wishlist?not-kept=gone', { headers });
     waiting = true;
   }
   const [list, buyer] = await Promise.all([accountCall<StorefrontWishlist>(request, 'GET', '/account/wishlist'), pricingGroup(request)]);
@@ -52,7 +54,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   const entries = list.data.data.filter(entry => isProductSlug(entry.slug)).map(entry => ({
     slug: entry.slug, name: entry.name, card: entry.card ? groupPriced(entry.card, buyer) : null,
   }));
-  const notKept = waiting ? NOT_KEPT.later : NOT_KEPT[new URL(request.url).searchParams.get('not-kept') ?? ''] ?? '';
+  // only the page's own words (a name a plain object has of its own, such as `__proto__`, is no word of it)
+  const said = new URL(request.url).searchParams.get('not-kept') ?? '';
+  const notKept = waiting ? NOT_KEPT.later : Object.hasOwn(NOT_KEPT, said) ? NOT_KEPT[said] : '';
   return { entries, max: list.data.max, notKept, siteUrl: siteEnv().siteUrl };
 }
 

@@ -186,13 +186,17 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
       wrong.push(`the counts: ${JSON.stringify([...counted])} ${admin1.body.wishlistEnabled}`);
     }
 
-    // 7) a product that leaves the site stays as the name it had when it was kept (a name the ERP gives it later is not told)
+    // 7) a product that leaves the site stays as the name and address it had when it was kept (a name or an address the ERP
+    // gives it later is not told), with no heart (not in the saved list)
     const [bandRow] = await orm.select({ version: storefrontProducts.version }).from(storefrontProducts).where(eq(storefrontProducts.itemId, band.id));
-    await erp.put(`/api/storefront/products/${band.id}`, { published: false, slug: slugBand, seoTitle: '', seoDescription: '', sortOrder: 0, version: bandRow.version });
+    await erp.put(`/api/storefront/products/${band.id}`, { published: false, slug: `wish-band-secret-${tag}`, seoTitle: '', seoDescription: '', sortOrder: 0, version: bandRow.version });
     await orm.update(items).set({ name: `دستبند علاقه ${tag} نام داخلی تازه` }).where(eq(items.id, band.id));
     forgetOnSale();
     const gone = ((await site(tokenA).get(W)).body.data as typeof list).data.find(e => e.slug === slugBand);
     if (!gone || gone.card !== null || gone.name !== `دستبند علاقه ${tag}`) wrong.push(`a product gone: ${JSON.stringify(gone)}`);
+    const goneTold = JSON.stringify([(await site(tokenA).get(W)).body, (await site(tokenA).get(`${W}/saved`)).body]);
+    if (goneTold.includes('secret') || goneTold.includes('نام داخلی')) wrong.push(`a gone product's new name or address was told: ${goneTold.slice(0, 300)}`);
+    if (JSON.stringify((await site(tokenA).get(`${W}/saved`)).body.data?.slugs) !== JSON.stringify([slugRing])) wrong.push('a gone product was in the saved list');
 
     // 8) removing is a soft delete; kept again, a new row; audit rows name the account and the item only
     const drop = await site(tokenA).del(`${W}/${slugBand}`);
@@ -219,7 +223,7 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
     itemIds.push(...fillers.map(f => f.id));
     const others = fillers.map(f => f.id);
     {
-      await orm.insert(storefrontWishlistItems).values(others.map(itemId => ({ accountId: accountA.id, itemId, productName: `پرکننده ${itemId}` })));
+      await orm.insert(storefrontWishlistItems).values(others.map(itemId => ({ accountId: accountA.id, itemId, productName: `پرکننده ${itemId}`, productSlug: `filler-${itemId}` })));
       await erp.put(`/api/storefront/products/${band.id}`, { published: true, slug: slugBand, seoTitle: '', seoDescription: '', sortOrder: 0, version: bandRow.version + 1 });
       forgetOnSale();
       const full = await site(tokenA).post(`${W}/${slugBand}`);

@@ -14,6 +14,8 @@ export const storefrontWishlistItems = pgTable('storefront_wishlist_items', {
   itemId: integer('item_id').notNull().references(() => items.id),
   /** The name the site showed when the product was kept: a product gone from the site stays in the list as this */
   productName: varchar('product_name', { length: 200 }).notNull(),
+  /** And its address then: a product gone from the site is named (and taken off) by this one */
+  productSlug: varchar('product_slug', { length: 120 }).notNull(),
   isDeleted: integer('is_deleted').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),

@@ -31,6 +31,14 @@ export const pendingWishOf = (request: Request): string => {
 };
 export const pendingWishCookie = (slug: string) => `${pendingCookie()}=${slug}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${PENDING_MAX_AGE}${secure()}`;
 export const clearPendingWishCookie = () => `${pendingCookie()}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure()}`;
+/**
+ * A sign-in (or a new account) that is not on its way to «علاقه‌مندی‌های من» drops a product still waiting: on a shared
+ * browser it was another visitor's heart. Added to the headers of every answer that sets the session cookie.
+ */
+export function dropPendingUnlessWishlist(headers: Headers, next: string): Headers {
+  if (next.split(/[?#]/)[0] !== '/account/wishlist') headers.append('Set-Cookie', clearPendingWishCookie());
+  return headers;
+}
 
 const KEPT_MS = 60_000;
 const KEPT_MAX = 500;
@@ -46,14 +54,19 @@ function keep(request: Request, slugs: string[]): void {
 
 const slugsOf = (answer: ApiAnswer<StorefrontWishlistSaved>): string[] => (answer.data?.slugs ?? []).filter(isProductSlug);
 
-/** The signed-in buyer's kept products; [] for a guest, a session that ended or an ERP that could not answer */
-export async function savedSlugs(request: Request): Promise<string[]> {
+/**
+ * The signed-in buyer's kept products; [] for a guest or a session that ended; null when the ERP could not answer just
+ * then (not known: the page's hearts ask again rather than show every product as not kept)
+ */
+export async function savedSlugs(request: Request): Promise<string[] | null> {
   if (!sessionOf(request)) return [];
   const hit = kept.get(keyOf(request));
   if (hit && Date.now() - hit.at < KEPT_MS) return hit.slugs;
   const answer = await accountCall<StorefrontWishlistSaved>(request, 'GET', '/account/wishlist/saved');
+  if (answer.status === 401) return [];
+  if (answer.status !== 200) return null;
   const slugs = slugsOf(answer);
-  if (answer.status === 200) keep(request, slugs);
+  keep(request, slugs);
   return slugs;
 }
 

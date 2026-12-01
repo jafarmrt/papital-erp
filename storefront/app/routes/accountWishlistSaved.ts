@@ -9,5 +9,7 @@ import { savedSlugs, wishlistOn } from '../lib/wishlist.server';
 export async function loader({ request }: Route.LoaderArgs) {
   if (!(await wishlistOn()).hearts) return new Response('پیدا نشد', { status: 404, headers: { 'Cache-Control': 'no-store' } });
   const slugs = sessionOf(request) ? await savedSlugs(request) : [];
+  // the ERP could not answer: not known (the hearts ask again), never «none kept»
+  if (slugs === null) return Response.json({ error: 'در دسترس نیست' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   return Response.json({ slugs }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

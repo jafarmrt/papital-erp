@@ -1,10 +1,8 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useState } from 'react';
 import { useFetcher, useLocation } from 'react-router';
 import { Heart } from 'lucide-react';
 import { useRootData } from '../root';
 import { setSaved, useSaved } from '../lib/wishlist';
-
-const SAID_MS = 6000;
 
 /**
  * v12 phase 12c (start plan V12_SITE_NEXT_START_PLAN.md §9.4): the heart of «علاقه‌مندی‌ها» on a product card and on a
@@ -27,16 +25,20 @@ export function WishlistHeart({ slug, name, look = 'card', className = '' }: {
   const [scripted, setScripted] = useState(false);
   const [said, setSaid] = useState('');
   useEffect(() => { setScripted(true); }, []);
-  useEffect(() => {
-    if (fetcher.state !== 'idle') { setSaid(''); return; }
-    if (fetcher.data?.slugs) setSaved(fetcher.data.slugs);
-    setSaid(fetcher.data?.error ?? '');
+  // before the browser paints: the heart never shows its old state for a moment after the shop answered
+  useLayoutEffect(() => {
+    if (fetcher.state === 'idle' && fetcher.data?.slugs) setSaved(fetcher.data.slugs);
   }, [fetcher.state, fetcher.data]);
-  // the shop's word on a heart that was not changed stays a few seconds, then the card is whole again
+  useEffect(() => {
+    setSaid(fetcher.state === 'idle' ? fetcher.data?.error ?? '' : '');
+  }, [fetcher.state, fetcher.data]);
+  // the shop's word on a heart that was not changed stays until the visitor does something else (a press anywhere, or
+  // the focus leaving the heart), so it is read at the visitor's own pace; then the card is whole again
   useEffect(() => {
     if (!said) return;
-    const timer = window.setTimeout(() => { setSaid(''); }, SAID_MS);
-    return () => { window.clearTimeout(timer); };
+    const done = () => { setSaid(''); };
+    document.addEventListener('pointerdown', done);
+    return () => { document.removeEventListener('pointerdown', done); };
   }, [said]);
   if (!on) return null;
 
@@ -60,12 +62,12 @@ export function WishlistHeart({ slug, name, look = 'card', className = '' }: {
       {/* only a heart sent by the script answers in place; without it the page comes back */}
       {scripted ? <input type="hidden" name="js" value="1" /> : null}
       {look === 'card' ? (
-        <button type="submit" name="intent" value={kept ? 'remove' : 'add'} aria-pressed={kept} aria-label={`علاقه‌مندی: ${name}`} aria-describedby={describedBy}
+        <button type="submit" name="intent" value={kept ? 'remove' : 'add'} aria-pressed={kept} aria-label={`علاقه‌مندی: ${name}`} aria-describedby={describedBy} onBlur={() => { setSaid(''); }}
           title="علاقه‌مندی" className="flex size-11 items-center justify-center rounded-control border border-border bg-card/90 text-foreground hover:border-brand">
           {icon}
         </button>
       ) : (
-        <button type="submit" name="intent" value={kept ? 'remove' : 'add'} aria-pressed={kept} aria-describedby={describedBy}
+        <button type="submit" name="intent" value={kept ? 'remove' : 'add'} aria-pressed={kept} aria-describedby={describedBy} onBlur={() => { setSaid(''); }}
           className="inline-flex min-h-11 items-center gap-2 rounded-control border border-border bg-card px-4 text-sm font-medium hover:border-brand aria-pressed:border-brand">
           {icon}
           علاقه‌مندی

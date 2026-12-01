@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { storefrontProducts, storefrontWishlistItems } from '../../db/schema.js';
+import { storefrontWishlistItems } from '../../db/schema.js';
 import { ConflictError, NotFoundError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
@@ -15,7 +15,8 @@ import { wishlistOn } from './storefrontWishlistSwitch.js';
  * the site, and the switch «علاقه‌مندی‌ها روی سایت باشد» (`sf_wishlist_enabled`, off by default; while it is off every
  * wishlist route is the same 404, as are all account routes while the site takes no orders). An account reads and changes
  * only its own list, through its session; a product is added only while it is on the site, and one that leaves the site
- * stays in the list as the name the site showed when it was kept (never a name the ERP gives the item later). One account's list changes one at a time (an advisory lock), so the cap and the
+ * stays in the list as the name and address the site showed when it was kept (never a name or an address the ERP
+ * gives the item later). One account's list changes one at a time (an advisory lock), so the cap and the
  * one live row a product hold under concurrent taps; the partial unique index is the last guard. Every change writes its
  * audit row naming the account and the item only. No screen of the ERP shows an account's list: only how many accounts
  * keep each product (`wishlistCounts`, in «کالاهای سایت»); the audit log and the data export name the account's number,
@@ -36,17 +37,24 @@ async function lockList(tx: DbExecutor, accountId: number): Promise<void> {
 
 const live = (accountId: number) => and(eq(storefrontWishlistItems.accountId, accountId), eq(storefrontWishlistItems.isDeleted, 0));
 
-/** The account's live rows, the newest first, with each product's address name and the name it had when it was kept */
+/**
+ * The account's live rows, the newest first, each with the address the site names it by: its address of today while it
+ * is on the site, else the one it had when it was kept (what the ERP does with an item off the site is never told)
+ */
 async function rowsOf(executor: DbExecutor, accountId: number) {
-  return executor.select({ id: storefrontWishlistItems.id, itemId: storefrontWishlistItems.itemId, slug: storefrontProducts.slug, name: storefrontWishlistItems.productName })
+  const rows = await executor.select({
+    id: storefrontWishlistItems.id, itemId: storefrontWishlistItems.itemId, keptName: storefrontWishlistItems.productName, keptSlug: storefrontWishlistItems.productSlug,
+  })
     .from(storefrontWishlistItems)
-    .innerJoin(storefrontProducts, eq(storefrontProducts.itemId, storefrontWishlistItems.itemId))
     .where(live(accountId))
     .orderBy(desc(storefrontWishlistItems.createdAt), desc(storefrontWishlistItems.id));
+  const onSite = new Map((await publicItemsOnSale()).map(item => [item.itemId, item.slug]));
+  return rows.map(r => ({ ...r, onSite: onSite.has(r.itemId), slug: onSite.get(r.itemId) ?? r.keptSlug }));
 }
 
+/** The addresses of the kept products on the site now: a heart is only on those (one gone has no heart to press) */
 const savedOf = async (executor: DbExecutor, accountId: number): Promise<StorefrontWishlistSaved> => ({
-  slugs: (await rowsOf(executor, accountId)).map(r => r.slug), max: WISHLIST_MAX,
+  slugs: (await rowsOf(executor, accountId)).filter(r => r.onSite).map(r => r.slug), max: WISHLIST_MAX,
 });
 
 /** `GET /account/wishlist`: the kept products, each with the card of the site while it is on the site */
@@ -57,13 +65,13 @@ export async function myWishlist(rawToken: unknown): Promise<StorefrontWishlist>
   return {
     data: rows.map((r) => {
       const card = cards.get(r.itemId) ?? null;
-      return { slug: r.slug, name: card?.name ?? r.name, card };
+      return { slug: card?.slug ?? r.keptSlug, name: card?.name ?? r.keptName, card };
     }),
     max: WISHLIST_MAX,
   };
 }
 
-/** `GET /account/wishlist/saved`: only the address names, for the hearts of the cards */
+/** `GET /account/wishlist/saved`: only the address names of the kept products on the site, for the hearts of the cards */
 export async function mySavedProducts(rawToken: unknown): Promise<StorefrontWishlistSaved> {
   const account = await wishlistAccount(rawToken);
   return savedOf(orm, account.id);
@@ -81,7 +89,8 @@ export async function keepProduct(rawToken: unknown, slug: string): Promise<Stor
       if (rows.length >= WISHLIST_MAX) {
         throw new ConflictError(`در علاقه‌مندی‌ها حداکثر ${WISHLIST_MAX.toLocaleString('fa-IR')} محصول می‌ماند؛ یکی را بردارید و دوباره امتحان کنید.`, undefined, 'STOREFRONT_WISHLIST_FULL');
       }
-      const [created] = await tx.insert(storefrontWishlistItems).values({ accountId: account.id, itemId: product.itemId, productName: product.name.slice(0, 200) })
+      const [created] = await tx.insert(storefrontWishlistItems)
+        .values({ accountId: account.id, itemId: product.itemId, productName: product.name.slice(0, 200), productSlug: product.slug })
         .returning({ id: storefrontWishlistItems.id });
       await logActivity({
         tx, username: STOREFRONT_BOT_USER, action: 'CREATE', entity: 'علاقه‌مندی خریدار سایت', entityId: created.id,
@@ -92,14 +101,15 @@ export async function keepProduct(rawToken: unknown, slug: string): Promise<Stor
   });
 }
 
-/** `DELETE /account/wishlist/:slug`: a soft delete; a product not in the list (or gone from it) changes nothing */
+/** `DELETE /account/wishlist/:slug`: a soft delete, by the address the list names it by; one not in the list changes nothing */
 export async function dropProduct(rawToken: unknown, slug: string): Promise<StorefrontWishlistSaved> {
   const account = await wishlistAccount(rawToken);
   return orm.transaction(async (tx) => {
     await lockList(tx, account.id);
-    const [row] = await tx.select({ id: storefrontWishlistItems.id, itemId: storefrontWishlistItems.itemId }).from(storefrontWishlistItems)
-      .innerJoin(storefrontProducts, eq(storefrontProducts.itemId, storefrontWishlistItems.itemId))
-      .where(and(live(account.id), eq(storefrontProducts.slug, slug)));
+    // a product on the site by its address today; else one gone by the address it had (an address given again to
+    // another product later still takes off the one on the site)
+    const rows = await rowsOf(tx, account.id);
+    const row = rows.find(r => r.onSite && r.slug === slug) ?? rows.find(r => !r.onSite && r.keptSlug === slug);
     if (row) {
       await tx.update(storefrontWishlistItems)
         .set({ isDeleted: 1, updatedAt: systemNowUtcIso(), version: sql`${storefrontWishlistItems.version} + 1` })
