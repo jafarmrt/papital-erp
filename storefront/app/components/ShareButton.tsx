@@ -8,6 +8,14 @@ import { shareUrl, telegramShareLink, tellShare, whatsappShareLink, type ShareKi
  * the page's script, it opens a small list: «کپی پیوند» (once the script is there), WhatsApp and Telegram, and the link
  * itself in a field a buyer can copy by hand. Each share is told to the statistics service with its way, never the buyer.
  */
+/** Closes the list; the keyboard, when it was in the list, goes back to «اشتراک» */
+function shut(list: HTMLDetailsElement | null) {
+  if (!list?.open) return;
+  const inside = list.contains(document.activeElement);
+  list.open = false;
+  if (inside) list.querySelector('summary')?.focus();
+}
+
 export function ShareButton({ title, path, siteUrl, kind, id, side = 'end', className = '' }: {
   title: string; path: string; siteUrl: string; kind: ShareKind; id: string;
   /** the side of the page the button sits on, so its list opens towards the page, not off it */
@@ -29,23 +37,18 @@ export function ShareButton({ title, path, siteUrl, kind, id, side = 'end', clas
     shownFor.current = path;
   }, [siteUrl, path]);
 
-  // the list closes with Esc (back to «اشتراک» when the keyboard was in it) and with a touch anywhere else
+  // the list closes with Esc (back to «اشتراک» when the keyboard was in it) and with a touch anywhere else that ends
+  // there (pointerup: a finger that scrolls the page is no such touch, the browser cancels it)
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const list = box.current;
-      if (event.key !== 'Escape' || !list?.open) return;
-      const inside = list.contains(document.activeElement);
-      list.open = false;
-      if (inside) list.querySelector('summary')?.focus();
-    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') shut(box.current); };
     const onPointer = (event: PointerEvent) => {
       if (box.current?.open && !box.current.contains(event.target as Node)) box.current.open = false;
     };
     document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('pointerup', onPointer);
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('pointerup', onPointer);
     };
   }, []);
 
@@ -62,17 +65,19 @@ export function ShareButton({ title, path, siteUrl, kind, id, side = 'end', clas
   };
   const copy = () => {
     const done = (ok: boolean) => {
-      setCopied(ok ? 'yes' : 'no');
       if (ok) told('copy');
+      // a list closed while the copy was on its way says nothing of it the next time it opens
+      if (!box.current?.open) return;
+      setCopied(ok ? 'yes' : 'no');
       // the link chosen in its field, ready for the phone's own «کپی»
-      else field.current?.focus();
+      if (!ok) field.current?.focus();
     };
     if (!navigator.clipboard) return done(false);
     navigator.clipboard.writeText(url).then(() => done(true), () => done(false));
   };
   const away = (way: ShareWay) => () => {
     told(way);
-    if (box.current) box.current.open = false;
+    shut(box.current);
   };
   // the list starts fresh each time it opens
   const toggled = () => { if (!box.current?.open) setCopied(''); };
@@ -113,14 +118,15 @@ export function ShareButton({ title, path, siteUrl, kind, id, side = 'end', clas
             </a>
           </li>
         </ul>
+        {/* the line a screen reader says; seen only when the copy failed (a copy that worked says so on its button) */}
+        <p role="status" className={copied === 'no' ? 'mt-2 px-1 text-sm font-medium' : 'sr-only'}>{said}</p>
         <label className="mt-2 block px-1 pb-1 text-sm text-muted-foreground">
-          {copied === 'no' ? said : 'پیوند این صفحه'}
+          پیوند این صفحه
           <input
             ref={field} readOnly value={url} dir="ltr" onFocus={e => e.currentTarget.select()}
             className="mt-1 h-10 w-full min-w-0 rounded-control border border-border bg-background px-2 text-sm text-foreground"
           />
         </label>
-        <p role="status" className="sr-only">{said}</p>
       </div>
     </details>
   );

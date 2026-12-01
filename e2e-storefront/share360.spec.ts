@@ -117,6 +117,7 @@ test('a copy that fails is said, with the link chosen in its field', async ({ pa
   await box(page).locator('summary').click();
   await box(page).getByRole('button', { name: 'کپی پیوند' }).click();
   await expect(box(page).getByRole('status')).toHaveText('کپی نشد؛ پیوند را از این کادر کپی کنید.');
+  await expect(box(page).getByRole('status')).toBeVisible();
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('INPUT');
   expect((await stubbed(page)).events).toEqual([]);
 });
@@ -128,8 +129,31 @@ test('the list stays on the phone\'s screen, also beside a long product code', a
   // a long code wraps the row, so the button is on a line of its own
   await page.locator('bdi').filter({ hasText: 'SAMPLE-1' }).evaluate((el) => { el.textContent = 'PAPITAL-NECKLACE-2026-SILVER-0001'; });
   await box(page).locator('summary').click();
+  // the row did wrap: the button is below the code
+  const code = await page.locator('bdi').filter({ hasText: 'PAPITAL-NECKLACE' }).boundingBox();
+  const button = await box(page).locator('summary').boundingBox();
+  expect(button!.y).toBeGreaterThan(code!.y + code!.height - 1);
   const list = await box(page).locator('div').first().boundingBox();
   expect(list).not.toBeNull();
   expect(list!.x).toBeGreaterThanOrEqual(0);
   expect(list!.x + list!.width).toBeLessThanOrEqual(360);
+});
+
+test('WhatsApp from the keyboard gives the keyboard back to «اشتراک», and a finger that only starts a scroll keeps the list', async ({ page, context }) => {
+  await context.route(/^https:\/\/(wa\.me|t\.me)\//, route => route.abort());
+  await stub(page, 'none');
+  await page.goto('/p/tile-necklace-sample');
+  await hydrated(page);
+  await box(page).locator('summary').click();
+  // a touch outside that the browser takes as a scroll (pointerdown, then cancelled) leaves the list open
+  await page.locator('h1').dispatchEvent('pointerdown');
+  await page.locator('h1').dispatchEvent('pointercancel');
+  expect(await box(page).evaluate(el => (el as HTMLDetailsElement).open)).toBe(true);
+  const popup = page.waitForEvent('popup');
+  await box(page).getByRole('link', { name: 'واتس‌اپ' }).focus();
+  await page.keyboard.press('Enter');
+  await (await popup).close();
+  expect(await box(page).evaluate(el => (el as HTMLDetailsElement).open)).toBe(false);
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('SUMMARY');
+  expect((await stubbed(page)).events).toEqual([['event', 'share', { method: 'whatsapp', content_type: 'product', item_id: 'SAMPLE-1' }]]);
 });
