@@ -58,8 +58,9 @@ function matches(item: CatalogFilterItem, query: CatalogFilterQuery, inStock: (i
   if (query.q && !item.searchText.includes(query.q)) return false;
   if (skip !== 'collection' && query.collection && !item.collections.includes(query.collection)) return false;
   if (skip !== 'category' && query.category && item.category !== query.category) return false;
-  if (skip !== 'color' && query.color && item.color !== query.color) return false;
-  if (skip !== 'material' && query.material && item.material !== query.material) return false;
+  // a colour or a material is read without the spaces around it (an import can keep «آبی »), as its choice is counted
+  if (skip !== 'color' && query.color.trim() && item.color.trim() !== query.color.trim()) return false;
+  if (skip !== 'material' && query.material.trim() && item.material.trim() !== query.material.trim()) return false;
   if (skip !== 'onSale' && query.onSale && item.sale === null) return false;
   if (skip !== 'inStock' && query.inStock && !inStock(item.itemId)) return false;
   if (skip !== 'price') {
@@ -78,7 +79,10 @@ export function filteredItems<T extends CatalogFilterItem>(list: readonly T[], q
 
 function facet(values: string[]): StorefrontFacet[] {
   const counts = new Map<string, number>();
-  for (const value of values) if (value.trim()) counts.set(value, (counts.get(value) ?? 0) + 1);
+  for (const raw of values) {
+    const value = raw.trim();
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
   return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
 }
 

@@ -71,6 +71,21 @@ describe('a category at its own address', () => {
     expect(html).toContain('<link rel="canonical" href="https://shop.example/categories/%DA%AF%D9%88%D8%B4%D9%88%D8%A7%D8%B1%D9%87"/>');
     expect(html).not.toContain('name="robots"');
   });
+
+  it('points a request in other letters to the one address of the category', async () => {
+    // red before: the page echoed its request, so lower-case %xx and a trailing slash were indexable pages of their own
+    for (const asked of [`/categories/${earrings.toLowerCase()}`, `/categories/${earrings}/`]) {
+      const { status, html } = await page(asked);
+      expect(status, asked).toBe(200);
+      expect(html, asked).toContain(`<link rel="canonical" href="https://shop.example/categories/${earrings}"/>`);
+    }
+  });
+
+  it('marks «دسته‌ها» of the phone\'s bottom bar as the place', async () => {
+    const { html } = await page(`/categories/${earrings}`);
+    const bar = /<nav[^>]*data-bottom-nav[^>]*>[^]*?<\/nav>/.exec(html)?.[0] ?? '';
+    expect(bar).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/categories"|<a[^>]*href="\/categories"[^>]*aria-current="page"/);
+  });
 });
 
 describe('the filters of a list', () => {
@@ -104,7 +119,7 @@ describe('the filters of a list', () => {
     const sortForm = /<form[^>]*>(?:(?!<\/form>)[^])*?id="sort"[^]*?<\/form>/.exec(html)?.[0] ?? '';
     expect(sortForm).toContain('name="stock" value="1"');
     expect(sortForm).toContain('name="min" value="800000"');
-    const filterForm = /<form[^>]*aria-label="فیلترها"[^>]*>[^]*?<\/form>/.exec(html)?.[0] ?? '';
+    const filterForm = /<form[^>]*id="filter-form"[^>]*>[^]*?<\/form>/.exec(html)?.[0] ?? '';
     expect(filterForm).toContain('name="sort" value="price_desc"');
     expect(filterForm).toMatch(/<input type="checkbox"[^>]*name="stock" checked="" value="1"/);
     expect(html).toContain('<meta name="robots" content="noindex"/>');
@@ -113,7 +128,7 @@ describe('the filters of a list', () => {
 
   it('count each choice, and leave out a colour or material group that cannot narrow the list', async () => {
     const { html } = await page('/products');
-    const form = /<form[^>]*aria-label="فیلترها"[^>]*>[^]*?<\/form>/.exec(html)?.[0] ?? '';
+    const form = /<form[^>]*id="filter-form"[^>]*>[^]*?<\/form>/.exec(html)?.[0] ?? '';
     // two of three in stock; the sample has one colour and one material, so neither group is drawn
     expect(form).toMatch(/فقط کالاهای موجود<\/span><span class="text-muted-foreground">۲<\/span>/);
     expect(form).not.toContain('name="color"');

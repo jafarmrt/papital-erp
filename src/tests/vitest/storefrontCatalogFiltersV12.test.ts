@@ -67,6 +67,14 @@ describe('the counts of the filter choices', () => {
     expect(catalogFilterCounts(list, { ...none, q: 'هیچ' }, inStock).price).toBeNull();
   });
 
+  it('a colour or material saved with spaces around it is one choice with the same, and its filter finds it', () => {
+    // red before: «آبی » and «آبی» were two choices that look alike, and the site's trimmed «آبی» found only one of them
+    const spaced = [item(1, { color: 'آبی ', material: ' نقره' }), item(2, { color: 'آبی', material: 'نقره' })];
+    expect(catalogFilterCounts(spaced, none, () => true).colors).toEqual([{ name: 'آبی', count: 2 }]);
+    expect(catalogFilterCounts(spaced, none, () => true).materials).toEqual([{ name: 'نقره', count: 2 }]);
+    expect(ids(filteredItems(spaced, { ...none, color: 'آبی', material: 'نقره' }, () => true))).toEqual([1, 2]);
+  });
+
   it('an empty colour or material is no choice', () => {
     const counts = catalogFilterCounts([item(9)], none, () => true);
     expect(counts.colors).toEqual([]);

@@ -135,9 +135,10 @@ describe('storefront pages', () => {
     expect(html).not.toContain('گردنبند کاشی نمونه</a>');
   });
 
-  it('underlines only the open category in the header', async () => {
+  it('underlines only the open category in the header (and the phone\'s bottom bar marks «دسته‌ها»)', async () => {
     const { html } = await page(`/categories/${encodeURIComponent('گوشواره')}`);
-    expect(html.match(/aria-current="page"/g)?.length).toBe(1);
+    const header = html.replace(/<nav[^>]*data-bottom-nav[^]*?<\/nav>/, '');
+    expect(header.match(/aria-current="page"/g)?.length).toBe(1);
     expect(html).toMatch(/<a aria-current="page"[^>]*href="\/categories\/[^"]+"|<a[^>]*href="\/categories\/[^"]+"[^>]*aria-current="page"/);
   });
 

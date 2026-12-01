@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { data, Form, Link, redirect, useNavigate, useSubmit } from 'react-router';
 import { SlidersHorizontal, X } from 'lucide-react';
 import type { Route } from './+types/products';
@@ -55,10 +56,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const visitor = clientAddress(request);
   const ownRead = Boolean(q) || anyFilter(filters);
   if (ownRead && !allowSearch(visitor)) {
-    throw new Response('جست‌وجوی زیاد', { status: 429, headers: { 'Retry-After': String(searchRetryAfter(visitor)) } });
+    throw new Response(q ? 'جست‌وجوی زیاد' : 'فیلتر زیاد', { status: 429, headers: { 'Retry-After': String(searchRetryAfter(visitor)) } });
   }
   const found = await catalog({ page, collection, category, q, sort, filters, facets: true }, ownRead ? visitor : '');
-  const result = buyer ? { ...found, data: groupPricedList(found.data, buyer) } : found;
+  // a group's buyer gets neither the retail price range nor the count of retail sales (`groupPriced` keeps the cards so)
+  const result = buyer ? {
+    ...found, data: groupPricedList(found.data, buyer), ...(found.filters ? { filters: { ...found.filters, price: null, onSale: 0 } } : {}),
+  } : found;
   // a collection or a category that holds nothing is not a page; a filter that empties a real one is only an empty list
   if ((collection || ownCategory) && result.total === 0 && !(collection && category) && !q && !anyFilter(filters) && page === 1) {
     throw new Response('پیدا نشد', { status: 404 });
@@ -69,8 +73,11 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const words = collection && !category && !q && page === 1 ? await collectionText(collection) : null;
   const answer = {
     result, collection, category, ownCategory: Boolean(ownCategory), q, sort, page, filters, groupBuyer: Boolean(buyer), siteUrl: siteEnv().siteUrl,
-    // a category's own address carries it in the path, so only a collection's keeps it in the query
-    path: canonicalListPath(url.pathname, { category: ownCategory ? '' : category, q, page }), text, words,
+    // a category's own address carries it in the path, so only a collection's keeps it in the query; the path is written
+    // again from the name, so a request in other letters (lower-case %xx, a trailing slash) points to the one address
+    path: canonicalListPath(collection ? collectionPath(collection) : ownCategory ? categoryPath(category) : '/products', {
+      category: ownCategory ? '' : category, q, page,
+    }), text, words,
     // a page past the last holds nothing, so it is no page for a search engine either
     pastLast: page > 1 && result.data.length === 0,
   };
@@ -92,9 +99,14 @@ export function meta({ data, matches }: Route.MetaArgs) {
   ];
 }
 
-/** a price in rials, or a typed bound in whole tomans, as the toman number a buyer reads */
-const toman = (rial: string) => tomanDigits(rial);
+/** a typed bound in whole tomans as the toman number a buyer reads */
 const typedToman = (value: string) => tomanDigits(`${value}0`);
+/** the list's lowest or highest price as whole tomans (down for the lowest, up for the highest), under «قیمت (تومان)» */
+const tomanBoundOf = (rial: string, up: boolean) => tomanDigits(((BigInt(rial) + (up ? 9n : 0n)) / 10n * 10n).toString());
+/** Enter or Space on a label drawn as a button (the phone panel's open and close) */
+const pressed = (act: () => void) => (event: KeyboardEvent) => {
+  if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); act(); }
+};
 
 /** One group of choices (a colour, a material), shown only when it can narrow the list or one of it is chosen */
 function ChoiceGroup({ title, name, facets, chosen, onPick }: {
@@ -122,10 +134,22 @@ function ChoiceGroup({ title, name, facets, chosen, onPick }: {
   );
 }
 
-function FilterPanel({ base, hidden, filters, counts, total, groupBuyer }: {
+function FilterPanel({ base, hidden, filters, counts, total, groupBuyer, onClose }: {
   base: string; hidden: Record<string, string>; filters: ListFilters; counts: StorefrontCatalogFilters | undefined; total: number; groupBuyer: boolean;
+  onClose: () => void;
 }) {
   const navigate = useNavigate();
+  // the panel is never drawn again for a new address (that would drop the keyboard's place on every choice): its fields
+  // are set to the address's filters instead, also when a chip or «پاک کردن همه» changed them outside the panel
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    for (const field of Array.from(formRef.current?.elements ?? [])) {
+      if (!(field instanceof HTMLInputElement)) continue;
+      if (field.type === 'checkbox' && (field.name === 'stock' || field.name === 'sale')) field.checked = filters[field.name];
+      if (field.type === 'radio' && (field.name === 'color' || field.name === 'material')) field.checked = field.value === filters[field.name];
+      if (field.name === 'min' || field.name === 'max') field.value = filters[field.name] ? typedToman(filters[field.name]) : '';
+    }
+  }, [filters]);
   // the form as an address without its empty fields, a typed price as plain digits (without a script the form sends
   // itself as it is, and the page reads it the same way)
   const addressOf = (form: HTMLFormElement) => {
@@ -138,16 +162,15 @@ function FilterPanel({ base, hidden, filters, counts, total, groupBuyer }: {
   };
   // a choice applies at once (the panel stays open on a phone, with the new counts); the price waits for its button
   const apply = (form: HTMLFormElement | null) => { if (form) void navigate(addressOf(form), { preventScrollReset: true, replace: true }); };
-  const close = () => { const toggle = document.getElementById('filters-open') as HTMLInputElement | null; if (toggle) toggle.checked = false; };
   const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    close();
+    onClose();
     void navigate(addressOf(event.currentTarget), { preventScrollReset: true });
   };
   const box = 'size-4 accent-brand';
   const priceField = 'h-11 w-full min-w-0 rounded-control border border-muted-foreground bg-card px-3 text-sm';
   return (
-    <Form method="get" action={base} onSubmit={onSubmit} aria-label="فیلترها" className="space-y-4">
+    <Form ref={formRef} id="filter-form" method="get" action={base} onSubmit={onSubmit} className="space-y-4">
       {Object.entries(hidden).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
       {groupBuyer ? null : (
         <fieldset>
@@ -155,10 +178,10 @@ function FilterPanel({ base, hidden, filters, counts, total, groupBuyer }: {
           <div className="mt-2 flex items-center gap-2">
             <label className="sr-only" htmlFor="price-min">کمترین قیمت به تومان</label>
             <input id="price-min" name="min" inputMode="numeric" autoComplete="off" defaultValue={filters.min ? typedToman(filters.min) : ''}
-              placeholder={counts?.price ? `از ${toman(counts.price.min)}` : 'از'} className={priceField} />
+              placeholder={counts?.price ? `از ${tomanBoundOf(counts.price.min, false)}` : 'از'} className={priceField} />
             <label className="sr-only" htmlFor="price-max">بیشترین قیمت به تومان</label>
             <input id="price-max" name="max" inputMode="numeric" autoComplete="off" defaultValue={filters.max ? typedToman(filters.max) : ''}
-              placeholder={counts?.price ? `تا ${toman(counts.price.max)}` : 'تا'} className={priceField} />
+              placeholder={counts?.price ? `تا ${tomanBoundOf(counts.price.max, true)}` : 'تا'} className={priceField} />
           </div>
           <button type="submit" className="mt-2 min-h-10 rounded-control border border-border px-4 text-sm font-medium hover:border-brand">اعمال قیمت</button>
         </fieldset>
@@ -181,6 +204,10 @@ function FilterPanel({ base, hidden, filters, counts, total, groupBuyer }: {
       </fieldset>
       <ChoiceGroup title="رنگ" name="color" facets={counts?.colors ?? []} chosen={filters.color} onPick={apply} />
       <ChoiceGroup title="جنس" name="material" facets={counts?.materials ?? []} chosen={filters.material} onPick={apply} />
+      {/* without a script a choice waits for a button: on a phone the panel's own, beside the list this one */}
+      <noscript>
+        <button type="submit" className="hidden min-h-10 w-full rounded-control bg-primary px-4 text-sm font-bold text-primary-foreground lg:block">اعمال فیلترها</button>
+      </noscript>
       <div className="sticky bottom-0 -mx-5 flex items-center gap-3 border-t border-border bg-card px-5 py-3 lg:hidden">
         <button type="submit" className="min-h-11 flex-1 rounded-control bg-primary px-4 text-sm font-bold text-primary-foreground">{`دیدن ${faNumber(total)} محصول`}</button>
       </div>
@@ -192,6 +219,30 @@ export default function Products({ loaderData }: Route.ComponentProps) {
   const { result, collection, category, ownCategory, q, sort, page, siteUrl, filters, groupBuyer } = loaderData;
   const root = useRootData();
   const submit = useSubmit();
+  // v12 phase 12a: the phone's filter panel; without a script its hidden checkbox opens it on its own (the labels)
+  const [open, setOpen] = useState(false);
+  const toggleRef = useRef<HTMLLabelElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    // opening takes the keyboard into the panel, closing gives it back to «فیلتر»
+    if (open) sheetRef.current?.focus();
+    else if (wasOpen.current) toggleRef.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  // while open on a phone the panel is a window: Esc closes it and Tab stays inside it
+  const onSheetKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (!open) return;
+    if (event.key === 'Escape') { event.preventDefault(); setOpen(false); return; }
+    if (event.key !== 'Tab') return;
+    const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select, [tabindex="0"]',
+    )).filter(el => el.getClientRects().length > 0);
+    if (stops.length === 0) return;
+    const [first, last] = [stops[0], stops[stops.length - 1]];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  };
   const pages = Math.ceil(result.total / (result.limit || CATALOG_PAGE_SIZE));
   const base = collection ? collectionPath(collection) : ownCategory ? categoryPath(category) : '/products';
   // what every link and form of the page keeps: a collection's category, the search and the order
@@ -263,7 +314,10 @@ export default function Products({ loaderData }: Route.ComponentProps) {
             <li key={c.name}><Link to={placeHref(c.name)} className={chip(category === c.name)}>{c.name}</Link></li>
           ))}
         </ul>
-        <label htmlFor="filters-open" className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-card px-3 text-sm font-medium hover:border-brand lg:hidden">
+        <label
+          ref={toggleRef} htmlFor="filters-open" role="button" tabIndex={0} aria-expanded={open} aria-controls="filters-sheet"
+          onKeyDown={pressed(() => setOpen(was => !was))}
+          className="inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-control border border-border bg-card px-3 text-sm font-medium hover:border-brand lg:hidden">
           <SlidersHorizontal className="size-4" strokeWidth={1.75} aria-hidden />
           {on.length ? `فیلتر (${faNumber(on.length)})` : 'فیلتر'}
         </label>
@@ -285,17 +339,21 @@ export default function Products({ loaderData }: Route.ComponentProps) {
 
       <div className="relative mt-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         {/* v12 phase 12a: on a phone the panel opens from the bottom with the «فیلتر» button (no script needed); beside the list on a computer */}
-        <input id="filters-open" type="checkbox" className="peer sr-only" aria-hidden tabIndex={-1} />
+        <input id="filters-open" type="checkbox" className="peer sr-only" aria-hidden tabIndex={-1} checked={open} onChange={e => setOpen(e.currentTarget.checked)} />
         <div className="fixed inset-0 z-50 hidden bg-foreground/40 peer-checked:block lg:static lg:z-auto lg:block lg:bg-transparent">
           <label htmlFor="filters-open" className="absolute inset-0 lg:hidden" aria-hidden />
-          <aside className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-surface border-t border-border bg-card px-5 pt-4 lg:sticky lg:top-40 lg:max-h-none lg:overflow-visible lg:rounded-surface lg:border lg:pb-5" aria-label="فیلترها">
+          <aside
+            id="filters-sheet" ref={sheetRef} tabIndex={-1} onKeyDown={onSheetKey} aria-label="فیلترها"
+            role={open ? 'dialog' : undefined} aria-modal={open ? true : undefined}
+            className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-surface border-t border-border bg-card px-5 pt-4 focus:outline-none lg:sticky lg:top-40 lg:max-h-[calc(100dvh-11rem)] lg:rounded-surface lg:border lg:pb-5"
+          >
             <div className="mb-3 flex items-center justify-between lg:hidden">
               <p className="text-lg font-bold">فیلترها</p>
-              <label htmlFor="filters-open" className="inline-flex size-11 cursor-pointer items-center justify-center rounded-control" aria-label="بستن فیلترها">
+              <label htmlFor="filters-open" role="button" tabIndex={0} onKeyDown={pressed(() => setOpen(false))} className="inline-flex size-11 cursor-pointer items-center justify-center rounded-control" aria-label="بستن فیلترها">
                 <X className="size-5" strokeWidth={1.75} aria-hidden />
               </label>
             </div>
-            <FilterPanel key={`${base}?${filterParams(filters)}&${sort}`} base={base} hidden={filterHidden} filters={filters} counts={counts} total={result.total} groupBuyer={groupBuyer} />
+            <FilterPanel base={base} hidden={filterHidden} filters={filters} counts={counts} total={result.total} groupBuyer={groupBuyer} onClose={() => setOpen(false)} />
           </aside>
         </div>
 

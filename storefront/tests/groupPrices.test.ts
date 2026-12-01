@@ -179,3 +179,24 @@ describe('a group\'s prices on the site', () => {
     expect(showsProducts([{ kind: 'text' }])).toBe(false);
   });
 });
+
+describe('the list filters of a group\'s buyer (v12 phase 12a)', () => {
+  it('leave out the retail price and sale filters, ask the ERP for neither, and keep the page the buyer\'s own', async () => {
+    const own = await page('/products?min=800000&max=3000000&sale=1&stock=1', COOKIE);
+    expect(own.control).toBe('private, no-store');
+    const form = /<form[^>]*id="filter-form"[^>]*>[^]*?<\/form>/.exec(own.html)?.[0] ?? '';
+    expect(form).toContain('name="stock"');
+    expect(form).not.toContain('name="min"');
+    expect(form).not.toContain('name="sale"');
+    const on = /<ul[^>]*aria-label="فیلترهای روشن"[^>]*>([^]*?)<\/ul>/.exec(own.html)?.[1] ?? '';
+    expect(on).toContain('فقط موجودها');
+    expect(on).not.toContain('تومان');
+    expect(on).not.toContain('فقط حراجی‌ها');
+    const asked = new URLSearchParams(((await (await fetch(`http://127.0.0.1:${PORT}/__mock/catalog-asked`)).json()) as { query: string }).query);
+    expect(asked.get('in_stock')).toBe('1');
+    for (const retail of ['min_price', 'max_price', 'on_sale']) expect(asked.has(retail), retail).toBe(false);
+    // the page's data carries no retail price range either (the earrings' retail price is the list's lowest)
+    expect(own.html).not.toContain('8900000');
+    expect((await page('/products')).html).toContain('8900000');
+  });
+});

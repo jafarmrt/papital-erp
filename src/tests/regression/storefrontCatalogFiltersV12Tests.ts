@@ -2,7 +2,8 @@ import request from 'supertest';
 import { eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { appSettings, itemPrices, items, storefrontProducts } from '../../db/schema.js';
+import { appSettings, itemPrices, items, storefrontProducts, storefrontSales } from '../../db/schema.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
@@ -26,6 +27,7 @@ export async function runStorefrontCatalogFiltersV12Tests(shouldRun: (id: string
   const name = 'v12 phase 12a: the site lists filter by shown price, stock, sale, colour and material, count each choice under the other filters, refuse a malformed filter and send only the reviewed fields';
   const tStart = Date.now();
   const itemIds: number[] = [];
+  const saleIds: number[] = [];
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
   try {
@@ -121,10 +123,26 @@ export async function runStorefrontCatalogFiltersV12Tests(shouldRun: (id: string
       if (res.status !== 400) wrong.push(`${bad}: ${res.status}, not 400`);
     }
 
+    // 5) a retail sale today: «only on sale» finds it, and the price range reads its sale price (30,000,000 at 50% shows 15,000,000)
+    const today = await businessTodayIsoDate();
+    const sale = await erp.post('/api/storefront/sales', {
+      title: `حراج فیلتر ${tag}`, percent: 50, scope: 'items', itemIds: [itemIds[2]], category: '', collection: '', groupIds: [],
+      startsOn: today, endsOn: today, isActive: true,
+    });
+    if (sale.status !== 201) throw new Error(`a sale: ${sale.status} ${JSON.stringify(sale.body)}`);
+    saleIds.push(Number(sale.body.data.id));
+    want('on sale', (await list('&on_sale=1')).slugs, [slugs[2]]);
+    want('the sale price in the range', (await list('&min_price=14000000&max_price=16000000')).slugs, [slugs[2]]);
+    want('the price before the sale out of the range', (await list('&min_price=29000000')).slugs, []);
+    const withSale = (await list('&facets=1')).body.filters as { onSale?: number; price?: Body | null } | undefined;
+    if (withSale?.onSale !== 1 || JSON.stringify(withSale?.price) !== JSON.stringify({ min: '5000000', max: '15000000' })) {
+      wrong.push(`the counts with a sale: ${JSON.stringify(withSale)}`);
+    }
+
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: wrong.length === 0, durationMs: Date.now() - tStart,
       error: wrong.length > 0 ? wrong.join(' | ') : undefined,
-      details: 'the price range read the shown price with both bounds kept, «only in stock» read the site warehouse, colour, material and category narrowed together, the counts of each group were taken under the other filters with exactly the reviewed fields, a card kept its fields, and malformed filters were 400',
+      details: 'the price range read the shown price with both bounds kept, «only in stock» read the site warehouse, colour, material and category narrowed together, the counts of each group were taken under the other filters with exactly the reviewed fields, a card kept its fields, and malformed filters were 400; a retail sale was found by «only on sale» and by its sale price',
     }));
   } catch (err) {
     results.push(makeTestCase({
@@ -132,6 +150,7 @@ export async function runStorefrontCatalogFiltersV12Tests(shouldRun: (id: string
       error: err instanceof Error ? err.message : String(err),
     }));
   } finally {
+    if (saleIds.length > 0) await orm.delete(storefrontSales).where(inArray(storefrontSales.id, saleIds)).catch(() => undefined);
     if (itemIds.length > 0) {
       await orm.delete(storefrontProducts).where(inArray(storefrontProducts.itemId, itemIds)).catch(() => undefined);
       await orm.update(itemPrices).set({ isDeleted: 1 }).where(inArray(itemPrices.itemId, itemIds)).catch(() => undefined);

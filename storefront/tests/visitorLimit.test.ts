@@ -20,4 +20,12 @@ describe('allowSearch', () => {
     expect(allowSearch('198.51.100.1', 5_000)).toBe(true);
     for (let i = 0; i < SEARCHES_PER_MINUTE * 3; i++) expect(allowSearch('', 5_000)).toBe(true);
   });
+
+  it('counts an IPv6 visitor by its /64, so one line\'s many addresses share one count (v12 phase 12a)', () => {
+    // red before: each address of the line was a visitor of its own, so one host could send every filtered read to the ERP
+    for (let i = 0; i < SEARCHES_PER_MINUTE; i++) expect(allowSearch(`2001:db8:1:2::${(i + 1).toString(16)}`, 7_000)).toBe(true);
+    expect(allowSearch('2001:db8:1:2:abcd::99', 7_000)).toBe(false);
+    expect(searchRetryAfter('2001:db8:1:2::ffff', 7_000)).toBe(60);
+    expect(allowSearch('2001:db8:1:3::1', 7_000)).toBe(true);
+  });
 });
