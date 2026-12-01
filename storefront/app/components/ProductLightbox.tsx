@@ -89,8 +89,9 @@ export function ProductLightbox({ images, start, onClosed }: { images: readonly 
               {/* the photo's own shape fills the room it has, before it has loaded too: a press beside it is on the ground */}
               <img
                 src={mediaPath(image.sha256)} alt={image.alt} width={widthOf(image)} height={heightOf(image)}
-                loading={near(i) ? 'eager' : 'lazy'} decoding="async" className="h-auto object-contain"
-                style={{ aspectRatio: `${widthOf(image)} / ${heightOf(image)}`, width: `min(100cqw, 100cqh * ${widthOf(image)} / ${heightOf(image)})` }}
+                loading={near(i) ? 'eager' : 'lazy'} decoding="async" className="h-auto max-h-full max-w-full object-contain"
+                // never larger than its own file; the max sizes hold where a browser has no container units
+                style={{ aspectRatio: `${widthOf(image)} / ${heightOf(image)}`, width: `min(100cqw, 100cqh * ${widthOf(image)} / ${heightOf(image)})`, maxWidth: `min(100%, ${widthOf(image)}px)` }}
               />
             </li>
           ))}
