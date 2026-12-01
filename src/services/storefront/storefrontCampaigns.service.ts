@@ -11,7 +11,7 @@ import { foldedContains } from '../../lib/search/searchSql.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
 import {
   CAMPAIGNS_MAX, CAMPAIGN_PRODUCTS_MAX, ENDED_CAMPAIGN_PRODUCTS_MAX, campaignProblem, campaignStatus, isCampaignSource, normalizedCampaign, tehranDayOf,
-  type CampaignValues,
+  type CampaignFact, type CampaignValues,
 } from '../../lib/storefront/storefrontCampaignRules.js';
 import type {
   CampaignHeroOptionPage, CampaignInput, CampaignRow, CampaignsView, StorefrontCampaignPage, StorefrontCampaignSummary, StorefrontEndedCampaign,
@@ -41,12 +41,15 @@ type CampaignRecord = typeof storefrontCampaigns.$inferSelect;
 const invalid = (message: string, field: string, code: string) => new ValidationError(message, { field }, code);
 const actorOf = (req: Request) => String((req.user as { username?: string } | undefined)?.username ?? '');
 
+/** site design piece 10: a page's «کارت خبر» as kept (jsonb keeps no order of keys: each card is written out again) */
+const factsOf = (row: CampaignRecord): CampaignFact[] => (Array.isArray(row.facts) ? row.facts : []).map(fact => ({ icon: fact.icon, title: fact.title, text: fact.text }));
+
 function valuesOf(row: CampaignRecord): CampaignValues {
   return {
     slug: row.slug, title: row.title, summary: row.summary, body: row.body, heroAssetId: row.heroAssetId,
     source: isCampaignSource(row.source) ? row.source : 'collection', collection: row.collection, itemIds: row.itemIds ?? [],
     saleId: row.saleId ?? null, discountCode: row.discountCode, startsOn: tehranDay(row.startsAt), endsOn: tehranDay(row.endsAt, { ends: true }),
-    homeBanner: row.homeBanner === 1, isActive: row.isActive === 1,
+    homeBanner: row.homeBanner === 1, isActive: row.isActive === 1, countdown: row.countdown === 1, facts: factsOf(row),
   };
 }
 
@@ -54,7 +57,7 @@ const columnsOf = (v: CampaignValues) => ({
   slug: v.slug, title: v.title, summary: v.summary, body: v.body, heroAssetId: v.heroAssetId, source: v.source,
   collection: v.collection, itemIds: v.itemIds, saleId: v.saleId, discountCode: v.discountCode,
   startsAt: v.startsOn ? dayStart(v.startsOn) : null, endsAt: v.endsOn ? dayStart(dayAfter(v.endsOn)) : null,
-  homeBanner: v.homeBanner ? 1 : 0, isActive: v.isActive ? 1 : 0,
+  homeBanner: v.homeBanner ? 1 : 0, isActive: v.isActive ? 1 : 0, countdown: v.countdown ? 1 : 0, facts: v.facts,
 });
 
 /** The collections of live finished products, the names a page may take */
@@ -296,14 +299,27 @@ async function heroImages(rows: CampaignRecord[]): Promise<Map<number, Storefron
   return out;
 }
 
+/** site design piece 10: a moment the countdown counts to, as it goes out (ISO, UTC); null for none or one already past */
+const countdownMoment = (stored: string | null, now: number): string | null => {
+  if (!stored) return null;
+  const at = Date.parse(stored);
+  return Number.isNaN(at) || at <= now ? null : new Date(at).toISOString();
+};
+
 function summaryOf(row: CampaignRecord, heroes: Map<number, StorefrontImage>, live: readonly LiveSale[]): StorefrontCampaignSummary {
   const hero = row.heroAssetId !== null ? heroes.get(row.heroAssetId) : undefined;
   // v12 phase 11c: the page's sale only while it lowers prices today; only its percent and last day leave the ERP
   const sale = row.saleId !== null ? live.find(s => s.id === row.saleId) : undefined;
+  // site design piece 10: to the end of the sale's last day while the sale is on, else of the page's own (Tehran days);
+  // never past the page's own end, since the page is gone then whatever the sale does
+  const now = Date.parse(systemNowUtcIso());
+  const pageCountdownTo = row.countdown === 1 ? countdownMoment(row.endsAt, now) : null;
+  const saleCountdownTo = row.countdown === 1 && sale ? countdownMoment(dayStart(dayAfter(sale.endsOn)), now) : null;
+  const countdownTo = saleCountdownTo && (!pageCountdownTo || saleCountdownTo < pageCountdownTo) ? saleCountdownTo : pageCountdownTo;
   return {
     slug: row.slug, title: row.title, summary: row.summary, hero: hero ? { ...hero, alt: row.title } : null,
     homeBanner: row.homeBanner === 1, endsOn: tehranDay(row.endsAt, { ends: true }),
-    sale: sale ? { percent: sale.percent, endsOn: sale.endsOn } : null,
+    sale: sale ? { percent: sale.percent, endsOn: sale.endsOn } : null, countdownTo, pageCountdownTo,
   };
 }
 
@@ -357,7 +373,7 @@ export async function publicCampaign(slug: string): Promise<StorefrontCampaignPa
   if (!row) throw new NotFoundError('صفحه پیدا نشد.', undefined, 'STOREFRONT_CAMPAIGN_NOT_FOUND');
   const products = await campaignCards(await productsOf(row), CAMPAIGN_PRODUCTS_MAX);
   const live = row.saleId !== null ? await salesToday(orm) : [];
-  return { ...summaryOf(row, await heroImages([row]), live), body: row.body, discountCode: await shownCode(row.discountCode), products };
+  return { ...summaryOf(row, await heroImages([row]), live), body: row.body, discountCode: await shownCode(row.discountCode), products, facts: factsOf(row) };
 }
 
 /**

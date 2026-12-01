@@ -108,6 +108,16 @@ export function NoticeFields({ id, draft, problemField, imageTitle, imageUnusabl
           </div>
         </div>
         <p className={hint}>بی تاریخ یعنی تا وقتی روشن است. اگر دو اعلان از یک نوع هم‌زمان روشن و در بازهٔ خود باشند، سایت آن را نشان می‌دهد که روز آغازش دیرتر است.</p>
+        {/* site design piece 10: a bar may count down to the end of its last day */}
+        {!popup && (
+          <div>
+            <label className={`flex min-h-11 items-center gap-2 text-sm text-slate-700 ${mark('countdown')}`}>
+              <input type="checkbox" className="h-4 w-4" checked={draft.countdown} onChange={e => onChange({ countdown: e.target.checked })} />
+              شمارش معکوس تا پایان روز آخر
+            </label>
+            <p className={hint}>کنار متن نوار، روز و ساعت و دقیقه‌ای که تا پایان «تا پایان روز» مانده نشان داده می‌شود. روز پایان لازم است.</p>
+          </div>
+        )}
         {popup && (
           <div className="grid gap-3 md:grid-cols-2">
             <div>

@@ -9,6 +9,7 @@ import { checkedNotice, shownNotice, type NoticeValues } from '../../lib/storefr
 import type { StorefrontPublicBar, StorefrontPublicNotices, StorefrontPublicPopup } from '../../lib/storefront/storefrontNoticeContracts.js';
 import type { SiteLink } from '../../lib/storefront/storefrontSiteLinks.js';
 import { shownCode } from './storefrontCampaigns.service.js';
+import { dayAfter, dayStart } from './storefrontDiscounts.service.js';
 import { noticeValuesOf } from './storefrontNotices.service.js';
 import { MEDIA_FILE_NAME, imageOf, imagesOf } from './storefrontPagePublic.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
@@ -74,7 +75,11 @@ export async function publicNotices(): Promise<StorefrontPublicNotices> {
   let publicBar: StorefrontPublicBar | null = null;
   if (bar) {
     const to = target(bar.notice.link);
-    publicBar = { stamp: noticeStampOf(bar.row), text: bar.notice.text, color: bar.notice.color, ...to, linkLabel: to.href ? bar.notice.linkLabel : '' };
+    publicBar = {
+      stamp: noticeStampOf(bar.row), text: bar.notice.text, color: bar.notice.color, ...to, linkLabel: to.href ? bar.notice.linkLabel : '',
+      // site design piece 10: to the end of its last day (Tehran); the bar is shown only inside its days, so that end is ahead
+      countdownTo: bar.notice.countdown && bar.notice.endsOn ? new Date(dayStart(dayAfter(bar.notice.endsOn))).toISOString() : null,
+    };
   }
   let publicPopup: StorefrontPublicPopup | null = null;
   if (popup) {

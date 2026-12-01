@@ -24,6 +24,8 @@ export const storefrontNotices = pgTable('storefront_notices', {
   delaySeconds: integer('delay_seconds').notNull().default(8),
   startsOn: text('starts_on'),
   endsOn: text('ends_on'),
+  /** site design piece 10 (migration 0050): a bar with a last day may count down to its end; 0/1 */
+  countdown: integer('countdown').notNull().default(0),
   enabled: integer('enabled').notNull().default(0),
   version: integer('version').notNull().default(1),
   isDeleted: integer('is_deleted').notNull().default(0),

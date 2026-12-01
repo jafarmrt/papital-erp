@@ -12,6 +12,7 @@ import { SALE_STATUS_TITLES } from '../../lib/storefront/storefrontSaleRules';
 import { isoToJalaliDate } from '../../utils/calendarDate';
 import { formatPersianNumber } from '../../utils/persianNumber';
 import { errorMessageOf } from '../../utils';
+import { StorefrontCampaignFacts } from './StorefrontCampaignFacts';
 import { StorefrontCampaignHeroPicker } from './StorefrontCampaignHeroPicker';
 import { StorefrontCampaignProducts, type ChosenProduct } from './StorefrontCampaignProducts';
 
@@ -28,7 +29,7 @@ const check = 'flex min-h-11 items-center gap-2 text-sm text-slate-700';
 
 const EMPTY: CampaignInput = {
   slug: '', title: '', summary: '', body: '', heroAssetId: null, source: 'collection', collection: '', itemIds: [], saleId: null, discountCode: '',
-  startsOn: '', endsOn: '', homeBanner: false, isActive: true,
+  startsOn: '', endsOn: '', homeBanner: false, isActive: true, countdown: false, facts: [],
 };
 
 export function StorefrontCampaignEditor({ campaign, collections, sales, onClose }: {
@@ -174,6 +175,20 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, onClose
         <div className="flex flex-wrap gap-x-5 md:col-span-2">
           <label className={check}><input type="checkbox" checked={form.homeBanner} onChange={e => set('homeBanner', e.target.checked)} />در این روزها بالای صفحهٔ اصلی سایت بیاید</label>
           <label className={check}><input type="checkbox" checked={form.isActive} onChange={e => set('isActive', e.target.checked)} />صفحه روشن است</label>
+          {/* site design piece 10 */}
+          <label className={check}><input type="checkbox" checked={form.countdown} onChange={e => set('countdown', e.target.checked)} aria-describedby={`${id}-countdown-hint`} />شمارش معکوس تا پایان</label>
+          <p id={`${id}-countdown-hint`} className="w-full text-xs leading-5 text-slate-500">
+            روز، ساعت و دقیقه‌ای که مانده، بالای صفحه و روی بنر صفحهٔ اصلی. تا پایان «تا پایان روز» صفحه می‌شمارد، یا تا پایان حراجِ همراه وقتی آن حراج در جریان است؛ یکی از این دو لازم است.
+          </p>
+          {/* a countdown to a sale that will not be on, on a page with no last day of its own, never shows */}
+          {form.countdown && !form.endsOn && form.saleId !== null && (keptSaleGone || (chosenSale && chosenSale.status !== 'live' && chosenSale.status !== 'scheduled')) ? (
+            <p role="status" className="w-full text-xs font-bold leading-5 text-amber-700">
+              حراج این صفحه در جریان نیست و صفحه روز پایان ندارد، پس شمارش معکوس روی سایت دیده نمی‌شود. روز پایان صفحه را بدهید.
+            </p>
+          ) : null}
+        </div>
+        <div className="md:col-span-2">
+          <StorefrontCampaignFacts facts={form.facts} onChange={facts => set('facts', facts)} />
         </div>
       </fieldset>
       {shown && problem && <p role="alert" className="text-xs text-rose-700">{problem.message}</p>}

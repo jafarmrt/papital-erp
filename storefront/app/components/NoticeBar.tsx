@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import type { NoticeColor } from '@erp/storefront/storefrontNoticeRules';
 import { BAR_CLOSED_COOKIE, BAR_CLOSED_MAX_AGE, type SiteBar } from '../lib/notices';
+import { Countdown } from './Countdown';
 
 /**
  * v12 phase 10g, part 2: the «نوار اعلان» of the ERP's «اعلان‌های سایت», one line above every page. It is drawn by the
@@ -42,6 +43,8 @@ export function NoticeBar({ bar }: { bar: SiteBar }) {
             <a href={bar.href} {...outside} className="font-bold underline underline-offset-4 hover:no-underline">{bar.linkLabel}</a>
           </>
         ) : null}
+        {/* site design piece 10: the time left, in words, once the page runs (the bar's own words say the day) */}
+        {bar.countdownTo ? <Countdown to={bar.countdownTo} inline lead=" · " className="font-bold" /> : null}
       </p>
       {running ? (
         <button type="button" onClick={close} aria-label="بستن اعلان"

@@ -4,6 +4,7 @@ import {
   NOTICE_POPUP_TITLE_MAX, NOTICE_SCOPES, NOTICE_STAMP, type NoticeColor, type NoticeScope,
 } from '@erp/storefront/storefrontNoticeRules';
 import { cleanText, isBlank, pageImage } from './pages';
+import { countdownMomentOf } from './countdown';
 
 /**
  * v12 phase 10g, part 2 (start plan V12_SITE_NEXT_START_PLAN.md §7.2 «۱۰ز»): the «نوار اعلان» and the «پاپ‌آپ» of the
@@ -57,7 +58,8 @@ export function siteBar(value: unknown): SiteBar | null {
   const color: NoticeColor = (NOTICE_COLORS as readonly unknown[]).includes(value.color) ? value.color as NoticeColor : 'brand';
   const to = link(value);
   const linkLabel = to.href ? oneLine(value.linkLabel, NOTICE_LINK_LABEL_MAX) : '';
-  return { stamp: value.stamp, text, color, ...to, linkLabel: isBlank(linkLabel) ? '' : linkLabel };
+  // site design piece 10: the end of the bar's last day, when the shop turned its countdown on
+  return { stamp: value.stamp, text, color, ...to, linkLabel: isBlank(linkLabel) ? '' : linkLabel, countdownTo: countdownMomentOf(value.countdownTo) };
 }
 
 export function sitePopup(value: unknown): SitePopup | null {

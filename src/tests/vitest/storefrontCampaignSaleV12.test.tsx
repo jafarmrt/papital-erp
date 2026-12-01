@@ -55,11 +55,44 @@ describe('a campaign page that goes with a sale', () => {
   it('names a removed sale of a kept page as removed', () => {
     const row = {
       id: 2, version: 3, status: 'live', hero: null, products: [], slug: 'old-sale', title: 'حراج قدیمی', summary: '', body: '', heroAssetId: null,
-      source: 'sale', collection: '', itemIds: [], saleId: 99, discountCode: '', startsOn: '', endsOn: '', homeBanner: false, isActive: true,
+      source: 'sale', collection: '', itemIds: [], saleId: 99, discountCode: '', startsOn: '', endsOn: '', homeBanner: false, isActive: true, countdown: false, facts: [],
     } as CampaignRow;
     wrap(<StorefrontCampaignEditor campaign={row} collections={[]} sales={SALES} onClose={() => undefined} />);
     expect((screen.getByLabelText('حراج این صفحه') as HTMLSelectElement).value).toBe('99');
     expect(screen.getByRole('option', { name: 'حراجِ حذف‌شده' })).toBeTruthy();
     expect(screen.getByText(/حراج این صفحه حذف شده/)).toBeTruthy();
+    // site design piece 10: a countdown that could never show says so
+    expect(screen.queryByText(/شمارش معکوس روی سایت دیده نمی‌شود/)).toBeNull();
+    fireEvent.click(screen.getByLabelText('شمارش معکوس تا پایان'));
+    expect(screen.getByText(/شمارش معکوس روی سایت دیده نمی‌شود/)).toBeTruthy();
+  });
+});
+
+describe('the countdown and the news cards in the editor (site design piece 10)', () => {
+  it('sends the countdown and the cards in the owner\'s order', async () => {
+    fetchJson.mockImplementation(async (url: string, init?: { method?: string; body?: string }) => {
+      if (init?.method === 'POST') return { data: { ...JSON.parse(init.body ?? '{}'), id: 9, version: 1 } };
+      return { data: [] };
+    });
+    wrap(<StorefrontCampaignEditor campaign={null} collections={['یلدا']} sales={SALES} onClose={() => undefined} />);
+    fireEvent.change(screen.getByLabelText('عنوان صفحه'), { target: { value: 'هدیهٔ زمستان' } });
+    fireEvent.change(screen.getByLabelText(/نشانی لاتین/), { target: { value: 'winter' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'کالاهای یک حراج' }));
+    fireEvent.change(screen.getByLabelText('حراج این صفحه'), { target: { value: '4' } });
+    fireEvent.click(screen.getByLabelText('شمارش معکوس تا پایان'));
+    const add = screen.getByRole('button', { name: 'کارت خبر تازه' });
+    for (let i = 0; i < 3; i++) fireEvent.click(add);
+    expect((add as HTMLButtonElement).disabled).toBe(true);
+    const titles = screen.getAllByLabelText('عنوان کارت');
+    fireEvent.change(titles[0], { target: { value: 'آخرین روز سفارش' } });
+    fireEvent.change(titles[1], { target: { value: 'آمادهٔ هدیه می‌رسد' } });
+    fireEvent.change(screen.getAllByLabelText('آیکون')[1], { target: { value: 'gift' } });
+    fireEvent.click(screen.getByRole('button', { name: 'حذف کارت خبر ۳' }));
+    fireEvent.click(screen.getByRole('button', { name: 'کارت خبر ۲ بالاتر' }));
+    fireEvent.click(screen.getByRole('button', { name: /ذخیره/ }));
+    await waitFor(() => expect(sentBody()).toMatchObject({
+      countdown: true, saleId: 4,
+      facts: [{ icon: 'gift', title: 'آمادهٔ هدیه می‌رسد', text: '' }, { icon: 'clock', title: 'آخرین روز سفارش', text: '' }],
+    }));
   });
 });

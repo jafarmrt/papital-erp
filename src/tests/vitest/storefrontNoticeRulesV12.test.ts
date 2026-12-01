@@ -133,3 +133,14 @@ describe('where a notice stands on a day, and which one the site shows', () => {
     for (const stamp of ['', '0123456789abcdef0123456', '0123456789ABCDEF01234567', '12']) expect(NOTICE_STAMP.test(stamp), stamp).toBe(false);
   });
 });
+
+describe('a bar that counts down (site design piece 10)', () => {
+  it('counts down only on a bar with a last day, and a notice saved before has no countdown', () => {
+    expect(kept(bar({ endsOn: '2026-12-21', countdown: true }))?.countdown).toBe(true);
+    const { countdown: _none, ...before } = bar();
+    expect(kept(before)?.countdown).toBe(false);
+    expect(problemOf(bar({ countdown: true }))).toMatchObject({ field: 'countdown', code: 'STOREFRONT_NOTICE_COUNTDOWN_INVALID' });
+    expect(problemOf(popup({ endsOn: '2026-12-21', countdown: true }))).toMatchObject({ field: 'countdown', code: 'STOREFRONT_NOTICE_COUNTDOWN_INVALID' });
+    expect(problemOf({ ...bar({ endsOn: '2026-12-21' }), countdown: 'yes' })).toMatchObject({ field: 'countdown' });
+  });
+});

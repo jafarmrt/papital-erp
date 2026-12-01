@@ -42,6 +42,8 @@ export interface StorefrontPublicBar {
   href: string;
   external: boolean;
   linkLabel: string;
+  /** site design piece 10: the moment the bar counts down to (ISO, UTC: the end of its last Tehran day), or null for none */
+  countdownTo: string | null;
 }
 export interface StorefrontPublicPopup {
   stamp: string;

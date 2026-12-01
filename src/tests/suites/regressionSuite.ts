@@ -11305,6 +11305,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // collections in bulk (V12_SITE_NEXT_START_PLAN.md §12): the products of a collection moved in and out together
   const { runStorefrontCollectionMembersV12Tests } = await import('../regression/storefrontCollectionMembersV12Tests.js');
   results.push(...await runStorefrontCollectionMembersV12Tests(shouldRun));
+  const { runStorefrontCollectionRenameV12Tests } = await import('../regression/storefrontCollectionRenameV12Tests.js');
+  results.push(...await runStorefrontCollectionRenameV12Tests(shouldRun));
   const { runStorefrontHomeV12Tests } = await import('../regression/storefrontHomeV12Tests.js');
   results.push(...await runStorefrontHomeV12Tests(shouldRun));
 

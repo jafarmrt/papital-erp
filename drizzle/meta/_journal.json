@@ -355,8 +355,15 @@
     {
       "idx": 50,
       "version": "7",
-      "when": 1800000001000,
-      "tag": "0050_storefront_stock_alerts",
+      "when": 1800010000000,
+      "tag": "0050_storefront_countdown_facts",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1800020000000,
+      "tag": "0051_storefront_stock_alerts",
       "breakpoints": true
     }
   ]

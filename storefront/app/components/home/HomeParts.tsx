@@ -1,8 +1,8 @@
 import { Link } from 'react-router';
-import { ArrowLeft, Building2, Clock, Gift, Hand, Handshake, Heart, Leaf, Mail, MapPin, Phone, ShieldCheck, Sparkles, Star, Truck, type LucideIcon } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { StorefrontFacet, StorefrontImage, StorefrontProductCard } from '@erp/storefront/storefrontContracts';
 import type { GroupPriced } from '../../lib/groupPrices';
-import type { PageIcon } from '@erp/storefront/storefrontPageParts';
+import { PAGE_ICON_SHAPES } from '../pageIcons';
 import type { SiteHomeOwnSection } from '../../lib/home';
 import { categoryPath, collectionPath, productPath } from '../../lib/brand';
 import { faNumber, formatPrice } from '../../lib/format';
@@ -18,10 +18,7 @@ import { WasPrice } from '../WasPrice';
 type Part<K extends SiteHomeOwnSection['kind']> = Extract<SiteHomeOwnSection, { kind: K }>;
 export interface HomeCategory extends StorefrontFacet { cover: StorefrontImage | null }
 
-const ICONS: Readonly<Record<PageIcon, LucideIcon>> = {
-  leaf: Leaf, handshake: Handshake, truck: Truck, gift: Gift, heart: Heart, sparkles: Sparkles, clock: Clock, map: MapPin, phone: Phone, mail: Mail,
-  shield: ShieldCheck, star: Star, hand: Hand, building: Building2,
-};
+const ICONS = PAGE_ICON_SHAPES;
 
 /** A link of a part's words: a path of this site moves inside it, an https address leaves it */
 export function PartLink({ to, className, children }: { to: string; className: string; children: React.ReactNode }) {

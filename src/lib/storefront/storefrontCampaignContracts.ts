@@ -1,5 +1,5 @@
 import type { StorefrontImage, StorefrontProductCard } from './storefrontContracts.js';
-import type { CampaignStatus, CampaignValues } from './storefrontCampaignRules.js';
+import type { CampaignFact, CampaignStatus, CampaignValues } from './storefrontCampaignRules.js';
 
 /**
  * Where a sale a page may take stands (`SaleStatus` of storefrontSaleRules.ts, written out here: the site's type check
@@ -65,6 +65,17 @@ export interface StorefrontCampaignSummary {
    * «۲۰٪ تخفیف تا ۲۵ آذر»; null otherwise. Nothing else of the sale is sent.
    */
   sale: { percent: number; endsOn: string } | null;
+  /**
+   * site design piece 10: with «شمارش معکوس تا پایان» on, the moment it counts to (ISO, UTC): the end of the Tehran day the
+   * sale ends while `sale` is set (never past the page's own end), else the end of the page's last day; null when the
+   * countdown is off
+   */
+  countdownTo: string | null;
+  /**
+   * piece 10: the end of the page's own last day, for a buyer the site does not tell of the sale (a group's buyer); null
+   * when the countdown is off or the page has no last day
+   */
+  pageCountdownTo: string | null;
 }
 
 /** `GET /api/storefront/v1/campaigns/:slug`: one page on the site now */
@@ -74,6 +85,8 @@ export interface StorefrontCampaignPage extends StorefrontCampaignSummary {
   discountCode: string;
   /** the items on the site now, in the page's order (a collection's in the shop's order), at most CAMPAIGN_PRODUCTS_MAX */
   products: StorefrontProductCard[];
+  /** site design piece 10: the page's «کارت خبر», in the owner's order (an icon of the page builder's, a title, a line) */
+  facts: CampaignFact[];
 }
 
 /**

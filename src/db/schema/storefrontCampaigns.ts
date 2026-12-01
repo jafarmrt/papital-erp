@@ -1,7 +1,8 @@
-import { pgTable, text, serial, integer, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, text, serial, integer, timestamp, jsonb, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { mediaAssets } from './media';
 import { storefrontSales } from './storefrontSales';
+import type { CampaignFact } from '../../lib/storefront/storefrontCampaignRules';
 
 /**
  * v11 phase 8.5b (migration 0022, package 18): «صفحه‌های ویژه», a campaign page of the site (Yalda first). Its products are
@@ -25,6 +26,10 @@ export const storefrontCampaigns = pgTable('storefront_campaigns', {
   startsAt: timestamp('starts_at', { withTimezone: true, mode: 'string' }),
   endsAt: timestamp('ends_at', { withTimezone: true, mode: 'string' }),
   homeBanner: integer('home_banner').notNull().default(0),
+  /** site design piece 10 (migration 0050): «شمارش معکوس تا پایان», 0/1; on only with a last day or a sale */
+  countdown: integer('countdown').notNull().default(0),
+  /** site design piece 10 (migration 0050): up to three «کارت خبر» under the page's top */
+  facts: jsonb('facts').$type<CampaignFact[]>().notNull().default([]),
   isActive: integer('is_active').notNull().default(1),
   isDeleted: integer('is_deleted').notNull().default(0),
   createdBy: text('created_by').notNull().default(''),
