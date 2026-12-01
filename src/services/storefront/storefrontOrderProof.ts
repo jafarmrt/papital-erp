@@ -15,6 +15,8 @@ import { smsLoginConfigured, smsLoginOn } from './storefrontSmsSettings.service.
  * - v12 phase 7 (site review 1.3): while the site signs in by SMS, a guest's phone proof is used up. A signed-in account
  *   ordering with its own proven phone needs none (8e3 review: an unproven account phone is no proof).
  * - v12 phase 8c review: a signed-in account that types another phone proves that phone like a guest.
+ * - v12 «ورود بی کد»: while the owner's switch turns every code off, no proof is asked or used: the order goes as on a
+ *   site that never set the texts up, with its phone unproven.
  * - v12 phase 8e (start plan §5, owner's decision of 21 Aban 1405): an email code proves the buyer instead, whichever is
  *   at hand: the site asks for it while the texts cannot prove a phone («حالت بی پیامک»), and an account's own proven
  *   email needs none. Such an order's phone stays unproven: its customer goes by the email, its open-orders limit counts
@@ -68,7 +70,8 @@ export async function proveOrderBuyer(tx: DbTransaction, account: AccountRecord 
   // 8e3 review: the texts are set up but paused and the email is off: no proof can be had now, so the order waits,
   // never goes without one (the account of an unproven phone included)
   if (await smsLoginConfigured(tx)) throw phoneProofInvalid();
-  // only a site that never set the texts up: today's behavior (start plan), for a guest and for any account
+  // only a site that never set the texts up, or v12 «ورود بی کد» (the owner turned every code off): today's behavior
+  // (start plan), for a guest and for any account
   return { ...NONE, phoneProven: Boolean(account?.phoneKey && account.phoneKey === phoneKey && account.phoneVerifiedAt) };
 }
 

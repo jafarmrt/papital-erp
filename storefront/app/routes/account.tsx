@@ -12,6 +12,7 @@ import { fixedText } from '../lib/fixedText.server';
 import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
 import { Pagination } from '../components/Pagination';
+import { AccountsClosed } from '../components/AccountForm';
 
 /**
  * v11 phase 8.2b part 2: «حساب من». A signed-out visitor (or an expired session) goes to the sign-in and comes back here.
@@ -30,6 +31,14 @@ export async function loader({ request }: Route.LoaderArgs) {
   const signIn = () => redirect(`/account/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`, { headers: { 'Set-Cookie': clearSessionCookie() } });
   if (!sessionOf(request)) throw redirect(`/account/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`);
   const page = Math.max(1, Math.min(100_000, Number(url.searchParams.get('page')) || 1));
+  // v12 (delta review): while the site takes no orders the ERP answers no account, but keeps the account's own orders
+  // open (site review 1.5: a buyer who paid still sends the receipt), so the page shows the orders under the closed notice
+  if ((await publicSettings()).ordering !== true) {
+    const orders = await accountCall<AccountOrderPage>(request, 'GET', `/account/orders?page=${page}&limit=${PAGE_SIZE}`);
+    if (orders.status === 401) throw signIn();
+    if (!orders.data) throw new Response('در دسترس نیست', { status: 503 });
+    return { closed: true as const, orders: orders.data, siteUrl: siteEnv().siteUrl, text: await fixedText('fixed-account') };
+  }
   const [account, orders, book, settings] = await Promise.all([
     accountCall<StorefrontAccountView>(request, 'GET', '/account'),
     accountCall<AccountOrderPage>(request, 'GET', `/account/orders?page=${page}&limit=${PAGE_SIZE}`),
@@ -39,7 +48,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   if (account.status === 401 || orders.status === 401) throw signIn();
   if (!account.data || !orders.data) throw new Response('در دسترس نیست', { status: 503 });
   return {
-    account: account.data, orders: orders.data, addresses: book.data?.data ?? [], siteUrl: siteEnv().siteUrl,
+    closed: false as const, account: account.data, orders: orders.data, addresses: book.data?.data ?? [], siteUrl: siteEnv().siteUrl,
     smsLogin: settings.smsLogin === true, emailLogin: settings.emailLogin === true, text: await fixedText('fixed-account'),
   };
 }
@@ -66,12 +75,22 @@ export function meta({ data, matches }: Route.MetaArgs) {
 }
 
 export default function AccountPage({ loaderData, actionData }: Route.ComponentProps) {
+  if (loaderData.closed) {
+    return (
+      <div className="mx-auto w-full max-w-xl px-4 pt-6 pb-16 lg:pt-10">
+        <h1 className="text-2xl font-extrabold lg:text-3xl">{fixedTitle(loaderData.text, 'حساب من')}</h1>
+        <div className="tile-rule mt-4 w-24" aria-hidden />
+        <div className="mt-6 space-y-5"><AccountsClosed /></div>
+        <OrdersSection orders={loaderData.orders} />
+        <AccountFooter />
+      </div>
+    );
+  }
   const { account, orders, addresses, smsLogin, emailLogin } = loaderData;
   // v12 phase 8e review: «ایمیل و شمارهٔ حساب» offers only a way the ERP takes now
   const contactLink = account.email && account.phone ? (emailLogin || smsLogin ? 'عوض کردن ایمیل یا شماره' : '')
     : !account.email ? (emailLogin ? 'افزودن ایمیل' : '') : smsLogin ? 'افزودن شمارهٔ همراه' : '';
   const said = (actionData as { error?: string } | undefined)?.error;
-  const pages = Math.max(1, Math.ceil(orders.total / orders.limit));
   const application = APPLICATION_TITLES[account.application];
 
   return (
@@ -130,38 +149,52 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
         )}
       </section>
 
-      <section className="mt-10" aria-labelledby="orders">
-        <h2 id="orders" className="text-lg font-extrabold">سفارش‌های من</h2>
-        {orders.total === 0 ? (
-          <p className="mt-3 text-muted-foreground">هنوز سفارشی در این حساب نیست. سفارشی که بی حساب ثبت کرده‌اید، از صفحهٔ همان سفارش به حساب افزوده می‌شود.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-border border-y border-border">
-            {orders.data.map(o => (
-              <li key={o.number}>
-                <Link to={`/orders/${o.number}`} className="flex min-h-16 items-center gap-3 py-3">
-                  <span className="flex-1 space-y-1">
-                    <span className="block font-bold">سفارش {faDigits(o.number)} <span className="font-normal text-muted-foreground">، {faNumber(o.itemCount)} کالا</span></span>
-                    <span className="block text-sm text-muted-foreground">{faDateTime(o.createdAt)}</span>
-                  </span>
-                  <span className="space-y-1 text-end">
-                    <span className="block text-sm font-bold">{o.statusTitle}</span>
-                    <span className="block text-sm">{formatPrice(o.payableAmount)}</span>
-                  </span>
-                  <ChevronLeft className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        {pages > 1 ? <Pagination page={orders.page} pages={pages} hrefOf={p => (p === 1 ? '/account' : `/account?page=${p}`)} /> : null}
-      </section>
+      <OrdersSection orders={orders} />
 
-      <div className="mt-10 space-y-3">
-        <Link to="/orders/track" className="flex min-h-12 items-center justify-center rounded-control border border-border bg-card px-6 font-bold hover:border-brand">پیگیری سفارش با شماره و کد</Link>
-        <Form method="post" action="/account/sign-out">
-          <button type="submit" className="flex min-h-12 w-full items-center justify-center rounded-control px-6 font-bold text-muted-foreground hover:text-destructive">خروج از حساب</button>
-        </Form>
-      </div>
+      <AccountFooter />
+    </div>
+  );
+}
+
+/** The account's own orders, newest first, ten to a page */
+function OrdersSection({ orders }: { orders: AccountOrderPage }) {
+  const pages = Math.max(1, Math.ceil(orders.total / orders.limit));
+  return (
+    <section className="mt-10" aria-labelledby="orders">
+      <h2 id="orders" className="text-lg font-extrabold">سفارش‌های من</h2>
+      {orders.total === 0 ? (
+        <p className="mt-3 text-muted-foreground">هنوز سفارشی در این حساب نیست. سفارشی که بی حساب ثبت کرده‌اید، از صفحهٔ همان سفارش به حساب افزوده می‌شود.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-border border-y border-border">
+          {orders.data.map(o => (
+            <li key={o.number}>
+              <Link to={`/orders/${o.number}`} className="flex min-h-16 items-center gap-3 py-3">
+                <span className="flex-1 space-y-1">
+                  <span className="block font-bold">سفارش {faDigits(o.number)} <span className="font-normal text-muted-foreground">، {faNumber(o.itemCount)} کالا</span></span>
+                  <span className="block text-sm text-muted-foreground">{faDateTime(o.createdAt)}</span>
+                </span>
+                <span className="space-y-1 text-end">
+                  <span className="block text-sm font-bold">{o.statusTitle}</span>
+                  <span className="block text-sm">{formatPrice(o.payableAmount)}</span>
+                </span>
+                <ChevronLeft className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {pages > 1 ? <Pagination page={orders.page} pages={pages} hrefOf={p => (p === 1 ? '/account' : `/account?page=${p}`)} /> : null}
+    </section>
+  );
+}
+
+function AccountFooter() {
+  return (
+    <div className="mt-10 space-y-3">
+      <Link to="/orders/track" className="flex min-h-12 items-center justify-center rounded-control border border-border bg-card px-6 font-bold hover:border-brand">پیگیری سفارش با شماره و کد</Link>
+      <Form method="post" action="/account/sign-out">
+        <button type="submit" className="flex min-h-12 w-full items-center justify-center rounded-control px-6 font-bold text-muted-foreground hover:text-destructive">خروج از حساب</button>
+      </Form>
     </div>
   );
 }

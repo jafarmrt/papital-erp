@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ACCOUNTS_CLOSED } from '../lib/accountsClosed';
 
 /**
  * v11 phase 8.4b: the frame and fields of the sign-in, sign-up and set-password pages. Built for the phone first: one
@@ -17,6 +18,19 @@ export function AccountShell({ title, intro, children }: { title: string; intro?
       {intro && <div className="mt-4 text-base leading-8 text-muted-foreground">{intro}</div>}
       <div className="mt-6 space-y-5">{children}</div>
     </div>
+  );
+}
+
+/**
+ * v12 (owner's report of 10 Azar 1405): the ERP opens accounts only while the site takes orders («ثبت سفارش»), and
+ * answered a sign-up then with a bare «پیدا نشد». While ordering is off the account pages say so instead of a form.
+ */
+export function AccountsClosed() {
+  return (
+    <>
+      <FormNote>{ACCOUNTS_CLOSED}</FormNote>
+      <Link to="/contact" className="inline-flex min-h-12 items-center font-bold text-brand hover:underline">تماس با فروشگاه</Link>
+    </>
   );
 }
 

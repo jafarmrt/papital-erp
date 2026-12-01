@@ -45,6 +45,10 @@ import {
  * own transaction, and `POST /auth/sms-login` signs in with one. A proven phone is marked (`phone_verified_at`). A phone
  * held by an account nobody proved (made before SMS, perhaps with another person's number) is taken by its SMS sign-in:
  * the old password and sessions end, with an audit row.
+ *
+ * v12 «ورود بی کد»: while the owner's switch turns every code off (`codesOff`), `smsLoginOn`, `smsLoginConfigured` and
+ * `emailCodesOn` are false, so a sign-up by phone and password goes without a proof as before SMS, its phone unproven,
+ * and the SMS sign-in once the switch is off takes such an account as above.
  */
 const LAST_SEEN_STEP_MS = 10 * 60_000;
 

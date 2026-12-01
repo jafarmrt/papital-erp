@@ -14,6 +14,11 @@ export const STOREFRONT_SMS_SETTING_KEYS = {
   orderHourlyCap: 'sf_sms_order_hourly_cap',
   /** v12 phase 8e: the owner's «حالت بی پیامک» switch ('1' = login codes paused) */
   loginPaused: 'sf_sms_login_paused',
+  /**
+   * v12 «ورود بی کد» ('1' = on): the owner lets buyers make accounts, sign in and order with no SMS or email code at all,
+   * for when both services are not set up or are down. The site then works as one that never set the texts up.
+   */
+  codesOff: 'sf_sms_codes_off',
   version: 'sf_sms_version',
 } as const;
 
@@ -33,6 +38,8 @@ export interface StorefrontSmsSettingsInput {
   orderHourlyCap?: number;
   /** v12 phase 8e: «حالت بی پیامک», login codes paused by hand; absent keeps the stored one */
   loginPaused?: boolean;
+  /** v12 «ورود بی کد»: no code is asked or sent; absent keeps the stored one */
+  codesOff?: boolean;
   version: number;
 }
 
@@ -47,6 +54,8 @@ export interface StorefrontSmsSettingsView {
   loginPaused: boolean;
   /** v12 phase 8e: the latest login texts all failed, so the site works without SMS until a while has passed */
   autoPaused: boolean;
+  /** v12 «ورود بی کد»: switched on by the owner */
+  codesOff: boolean;
   version: number;
   /** whether the server can keep a provider key at all (`ERP_SECRETS_KEY` is set) */
   secretsKeyConfigured: boolean;

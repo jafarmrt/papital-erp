@@ -6,7 +6,7 @@ import { accountCall, crossSite, safeNext, sameSite, sessionCookie, type Session
 import { contactOf, contactWrong, proofFields, sendCode, verifyCode } from '../lib/contactCode.server';
 import { pageMeta } from '../lib/meta';
 import { contactLabel } from '../lib/contactLabel';
-import { AccountShell, CodeField, ContactField, Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
+import { AccountShell, AccountsClosed, CodeField, ContactField, Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
 
 /**
  * v12 phase 8e (start plan §5): a forgotten password. The buyer writes the account's phone or email, gets a code (an SMS
@@ -20,7 +20,7 @@ interface ActionAnswer { step: Step; contact: string; error?: string; field?: st
 export async function loader({ request }: Route.LoaderArgs) {
   const settings = await publicSettings();
   return {
-    smsLogin: settings.smsLogin === true, emailLogin: settings.emailLogin === true,
+    smsLogin: settings.smsLogin === true, emailLogin: settings.emailLogin === true, ordering: settings.ordering === true,
     next: safeNext(new URL(request.url).searchParams.get('next')), siteUrl: siteEnv().siteUrl,
   };
 }
@@ -63,6 +63,7 @@ export default function ForgotPasswordPage({ loaderData, actionData }: Route.Com
   const step: Step = answer?.step === 'code' ? 'code' : 'contact';
   const sentBy = answer?.contact?.includes('@') ? 'به ایمیل' : 'با پیامک به';
 
+  if (!loaderData.ordering) return <AccountShell title="فراموشی رمز"><AccountsClosed /></AccountShell>;
   if (!smsLogin && !emailLogin) {
     return (
       <AccountShell title="فراموشی رمز" intro="گذاشتن رمز تازه اکنون از سایت ممکن نیست؛ با فروشگاه تماس بگیرید.">

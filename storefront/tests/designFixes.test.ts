@@ -20,7 +20,7 @@ let handle: (request: Request) => Promise<Response>;
 beforeAll(async () => {
   // both codes off: the SMS sign-in is turned off here, the email codes are off unless asked for
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
-    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_SMS_LOGIN: '0', MOCK_EMAIL_LOGIN: '0' },
+    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_SMS_LOGIN: '0', MOCK_EMAIL_LOGIN: '0', MOCK_ORDERING: '1' },
     stdio: 'pipe',
   });
   await new Promise<void>((resolve, reject) => {
