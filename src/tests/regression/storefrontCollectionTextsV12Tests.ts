@@ -14,7 +14,7 @@ import { money } from '../../lib/money.js';
  * v12 phase 10e, part 1 (migration 0035, docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2): «متن و تصویر کالکشن‌ها» on real
  * Express routes and PostgreSQL. `site_content.view` reads the collections of the site with their words,
  * `site_content.manage` saves the words of one under its version (0 = nothing saved yet), a new image needs
- * `media.view` too; a name no item of the site carries gets no row; every save that changes something writes one audit
+ * `media.view` too; a name no live product carries gets no row (§12: a product not on the site yet is enough); every save that changes something writes one audit
  * row. The site reads the words of a collection only while the collection has an item on the site and something to
  * show, only what a visitor sees (no row id, no library id, no editor), the link «آشنایی بیشتر» only while its page is
  * published, and the image's file only then. The CHECK constraints and the unique name of migration 0035 hold against
@@ -131,11 +131,13 @@ export async function runStorefrontCollectionTextsV12Tests(shouldRun: (id: strin
     ].join(',');
     if (doors !== '403,403,200,403,401,401') wrong.push(`the doors: ${doors}`);
 
-    // 2) the list: the collections with an item on the site, none saved yet; the one whose item is not on the site is not there
+    // 2) the list: the collections with an item on the site, none saved yet, then (§12) the one whose product is not on the site yet
     const rowsOf = async (who = erp) => (((await who.get('/api/storefront/collections')).body.data ?? []) as Body[]).filter(row => String(row.name).endsWith(tag));
     const first = await rowsOf(viewer);
     const told = first.map(r => `${String(r.name)}:${String(r.count)}:${String(r.version)}:${String(r.intro)}:${String(r.imageAssetId)}:${String(r.morePageId)}`).join('|');
-    if (told !== `${second}:1:0::null:null|${onSite}:2:0::null:null`) wrong.push(`the first list: ${told}`);
+    if (told !== `${second}:1:0::null:null|${onSite}:2:0::null:null|${offSite}:0:0::null:null`) wrong.push(`the first list: ${told}`);
+    const totals = first.map(r => `${String(r.name)}:${String(r.total)}`).join('|');
+    if (totals !== `${second}:1|${onSite}:2|${offSite}:1`) wrong.push(`the products of each collection in the ERP: ${totals}`);
     const listed = (await erp.get('/api/storefront/collections')).body as { pages?: Array<Body> };
     const pageOption = (listed.pages ?? []).find(p => p.id === pageId);
     if (!pageOption || pageOption.title !== `داستان کاشی ${tag}` || pageOption.live !== false || Object.keys(pageOption).sort().join(',') !== 'id,live,title' || (listed.pages ?? []).some(p => p.id === aboutPage?.id)) {
@@ -146,7 +148,6 @@ export async function runStorefrontCollectionTextsV12Tests(shouldRun: (id: strin
     // 3) what is refused, and nothing is written for it
     const control = String.fromCharCode(7);
     const refusals: Array<[string, Body, number, string]> = [
-      ['a collection no item of the site carries', words({ name: offSite, intro: 'متن' }), 404, 'STOREFRONT_COLLECTION_NOT_FOUND'],
       ['a name nobody has', words({ name: `ناشناس ${tag}`, intro: 'متن' }), 404, 'STOREFRONT_COLLECTION_NOT_FOUND'],
       ['a field the form does not have', words({ intro: 'متن', isDeleted: 1 }), 400, 'VALIDATION_ERROR'],
       ['an introduction past its length', words({ intro: 'ب'.repeat(1501) }), 422, 'STOREFRONT_COLLECTION_FIELD_INVALID'],
@@ -183,7 +184,7 @@ export async function runStorefrontCollectionTextsV12Tests(shouldRun: (id: strin
     const data = (saved.body.data ?? {}) as Body;
     if (saved.status !== 200 || data.version !== 1 || data.intro !== kept || data.imageAssetId !== cover.id || data.imageAlt !== '' || data.morePageId !== pageId || data.count !== 2
       || data.imageTitle !== `عکس کالکشن 1 ${tag}` || data.imageUsable !== true || data.morePageTitle !== `داستان کاشی ${tag}` || data.morePageLive !== false
-      || Object.keys(data).sort().join(',') !== 'count,imageAlt,imageAssetId,imageTitle,imageUsable,intro,morePageId,morePageLive,morePageTitle,name,version') {
+      || Object.keys(data).sort().join(',') !== 'count,imageAlt,imageAssetId,imageTitle,imageUsable,intro,morePageId,morePageLive,morePageTitle,name,total,version') {
       wrong.push(`the first save: ${saved.status} ${JSON.stringify(saved.body).slice(0, 500)}`);
     }
     const [row] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, onSite));
@@ -251,6 +252,12 @@ export async function runStorefrontCollectionTextsV12Tests(shouldRun: (id: strin
     }
     await orm.update(mediaAssets).set({ isDeleted: 0 }).where(eq(mediaAssets.id, cover.id));
 
+    // §12: a collection whose products are not on the site yet takes its words ahead of them; the site shows nothing of it
+    const ahead = await erp.put('/api/storefront/collections', words({ name: offSite, intro: 'پیش از انتشار' }));
+    if (ahead.status !== 200 || ahead.body.data?.version !== 1 || ahead.body.data?.count !== 0 || ahead.body.data?.total !== 1 || (await mine()).some(r => r.name === offSite)) {
+      wrong.push(`words ahead of the products: ${ahead.status} ${JSON.stringify(ahead.body).slice(0, 300)}`);
+    }
+
     // 8) a collection whose items have left the site: nothing of it on the site, its words kept and still editable in the ERP
     for (const item of made.filter(m => m.collection === onSite)) await publish(item.id, false, item.slug);
     const left = (await rowsOf()).find(r => r.name === onSite);
@@ -277,7 +284,7 @@ export async function runStorefrontCollectionTextsV12Tests(shouldRun: (id: strin
     // the list puts a collection with an item on the site before one whose items have left it, whatever their names
     await publish(made[2].id, false, made[2].slug);
     const order = (await rowsOf()).map(r => `${String(r.name)}:${String(r.count)}`).join('|');
-    if (order !== `${onSite}:1|${second}:0`) wrong.push(`the order of the list: ${order}`);
+    if (order !== `${onSite}:1|${offSite}:0|${second}:0`) wrong.push(`the order of the list: ${order}`);
     // removing the page records the collections whose link is lost with it
     const lastVersion = Number((await erp.get(`/api/storefront/pages/${pageId}`)).body.data?.version);
     const removed = await request(app).delete(`/api/storefront/pages/${pageId}?version=${lastVersion}`).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken);

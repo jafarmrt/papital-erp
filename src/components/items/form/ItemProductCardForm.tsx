@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ItemFormData } from './types';
 import type { ProductCardFormData } from '../../../lib/media/productCardForm';
+import { CollectionNameHints } from '../../media/CollectionNameHints';
 
 interface ItemProductCardFormProps {
   form: ItemFormData;
@@ -25,6 +26,7 @@ export const ItemProductCardForm: React.FC<ItemProductCardFormProps> = ({ form, 
         <div className="col-span-2">
           <label htmlFor="item-card-collections" className="block text-xs font-medium mb-1 text-slate-600">کالکشن‌ها (با «،» جدا کنید)</label>
           <input id="item-card-collections" className={inputClass} value={form.card.collections} onChange={set('collections')} />
+          <CollectionNameHints value={form.card.collections} onChange={collections => setForm(prev => ({ ...prev, card: { ...prev.card, collections } }))} />
         </div>
         <div>
           <label htmlFor="item-card-year" className="block text-xs font-medium mb-1 text-slate-600">سال طراحی</label>
