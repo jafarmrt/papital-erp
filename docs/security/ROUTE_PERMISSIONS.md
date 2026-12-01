@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 673
+تعداد مسیرها: 677
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -292,6 +292,8 @@
 | PUT | `/api/media/assets/:id/poster` | media.upload \| media.manage |
 | POST | `/api/media/assets/:id/rebuild-light` | media.manage |
 | PUT | `/api/media/assets/order` | media.manage |
+| POST | `/api/media/collections/members` | media.manage \| products.edit |
+| GET | `/api/media/collections/names` | media.view \| products.view \| products.edit \| site_content.view |
 | GET | `/api/media/products` | media.view |
 | GET | `/api/media/products/:itemId` | media.view |
 | PUT | `/api/media/products/:itemId/info` | media.manage \| products.edit |
@@ -455,6 +457,8 @@
 | GET | `/api/storefront/campaigns/hero-images` | storefront.view & media.view |
 | GET | `/api/storefront/collections/` | site_content.view |
 | PUT | `/api/storefront/collections/` | site_content.manage |
+| GET | `/api/storefront/collections/product-search` | site_content.view |
+| GET | `/api/storefront/collections/products` | site_content.view |
 | GET | `/api/storefront/discounts` | storefront.view |
 | POST | `/api/storefront/discounts` | storefront.manage |
 | DELETE | `/api/storefront/discounts/:id` | storefront.manage |

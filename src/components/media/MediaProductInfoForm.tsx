@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import { toPersianDigits } from '../../utils';
 import { mediaErrorMessage, updateMediaProductInfo, type MediaProductItem } from '../../lib/media/mediaApi';
+import { CollectionNameHints } from './CollectionNameHints';
 import { PRODUCT_CARD_LIMITS, PRODUCT_CARD_TEXT, normalizeCollections, parseCardText, parseDesignYear } from '../../lib/media/productCard';
 
 interface Props {
@@ -58,10 +59,13 @@ export function MediaProductInfoForm({ item, onCancel, onSaved }: Props) {
 
   return (
     <form onSubmit={e => void submit(e)} className="space-y-3" aria-label="ویرایش مشخصات محصول">
-      <label className="block space-y-1">
-        <span className="text-xs font-bold text-slate-600">کالکشن‌ها (با «،» جدا کنید)</span>
-        <input className={inputClass} value={collections} onChange={e => setCollections(e.target.value)} />
-      </label>
+      <div>
+        <label className="block space-y-1">
+          <span className="text-xs font-bold text-slate-600">کالکشن‌ها (با «،» جدا کنید)</span>
+          <input className={inputClass} value={collections} onChange={e => setCollections(e.target.value)} />
+        </label>
+        <CollectionNameHints value={collections} onChange={setCollections} />
+      </div>
       <div className="grid grid-cols-2 gap-3">
         <label className="block space-y-1">
           <span className="text-xs font-bold text-slate-600">سال طراحی</span>

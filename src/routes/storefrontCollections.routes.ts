@@ -8,6 +8,7 @@ import { orm } from '../db/drizzle.js';
 import { COLLECTION_INTRO_MAX } from '../lib/storefront/storefrontCollectionRules.js';
 import { COLLECTION_NAME_MAX, IMAGE_ALT_MAX } from '../lib/storefront/storefrontPageParts.js';
 import { listCollectionTexts, saveCollectionText } from '../services/storefront/storefrontCollections.service.js';
+import { collectionProductSearch, collectionProducts } from '../services/storefront/storefrontCollectionMembers.service.js';
 
 /**
  * v12 phase 10e (V12_SITE_NEXT_START_PLAN.md §7.2): «متن و تصویر کالکشن‌ها» in the ERP (`/api/storefront/collections`),
@@ -24,10 +25,22 @@ const saveSchema = z.object({
   }).strict(),
 });
 
+// collections in bulk (§12): the products of one collection, and a search among the others to add; the name is in the query
+const productsSchema = z.object({ query: z.object({ name: z.string().min(1).max(400) }).strict() });
+const searchSchema = z.object({ query: z.object({ name: z.string().min(1).max(400), q: z.string().max(200).optional() }).strict() });
+
 router.use(authenticateToken);
 
 router.get('/', requirePermission('site_content.view'), asyncHandler(async (_req: Request, res: Response) => {
   res.json(await listCollectionTexts(orm));
+}));
+
+router.get('/products', requirePermission('site_content.view'), validate(productsSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json(await collectionProducts(orm, String(req.query.name)));
+}));
+
+router.get('/product-search', requirePermission('site_content.view'), validate(searchSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json(await collectionProductSearch(orm, String(req.query.name), String(req.query.q ?? '')));
 }));
 
 router.put('/', requirePermission('site_content.manage'), validate(saveSchema), asyncHandler(async (req: Request, res: Response) => {

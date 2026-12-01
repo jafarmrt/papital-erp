@@ -5,6 +5,8 @@ import type { CollectionTextValues } from './storefrontCollectionRules.js';
 export interface CollectionTextRow extends CollectionTextValues {
   /** how many items of the collection are on the site now (0 = the collection has no page there) */
   count: number;
+  /** how many live products of the ERP carry the name, on the site or not (collections in bulk, §12) */
+  total: number;
   /** the title of the chosen image in the library ('' = none), and whether it can still be shown */
   imageTitle: string;
   imageUsable: boolean;
@@ -18,6 +20,33 @@ export interface CollectionTextList {
   data: CollectionTextRow[];
   /** the pages of «صفحه‌های سایت» «آشنایی بیشتر» may name */
   pages: Array<{ id: number; title: string; live: boolean }>;
+}
+/** Collections in bulk (§12): one product of a collection, or one found to add to it, as «کالکشن‌های سایت» shows it */
+export interface CollectionProductRow {
+  itemId: number;
+  code: string;
+  name: string;
+  category: string;
+  /** the item's own picture (thumbnail, else image), or null */
+  picture: string | null;
+  onSite: boolean;
+  /** how many collections the product has now (the product card takes at most 20) */
+  collectionCount: number;
+}
+export interface CollectionProductList {
+  /** the collection's name as the server cleaned it */
+  name: string;
+  data: CollectionProductRow[];
+  /** more rows than the answer holds (a narrower search shows them) */
+  more: boolean;
+}
+/** `POST /api/media/collections/members`: what one bulk change did */
+export interface CollectionMembersResult {
+  name: string;
+  added: number;
+  removed: number;
+  /** asked for but already as asked (already in it, or not in it) */
+  unchanged: number;
 }
 export type CollectionTextSaveInput = CollectionTextValues & { version: number };
 
