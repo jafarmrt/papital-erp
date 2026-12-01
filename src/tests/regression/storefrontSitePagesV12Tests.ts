@@ -112,7 +112,7 @@ export async function runStorefrontSitePagesV12Tests(shouldRun: (id: string, ...
     const sections = [
       { kind: 'hero', background: 'brand', title: 'از کاشی تا زیور', text: 'کارگاهی کوچک', imageAssetId: onPage.id, buttonLabel: 'محصولات', buttonHref: '/products' },
       { kind: 'text', background: 'white', doc: { type: 'doc', content: [p('متن روی سایت', [{ type: 'link', attrs: { href: 'https://example.org/a' } }]), { type: 'libraryImage', attrs: { assetId: inText.id, alt: 'میز کار' } }] } },
-      { kind: 'gallery', background: 'cream', title: 'گالری', images: [{ assetId: onPage.id, alt: 'یک' }, { assetId: inText.id, alt: 'دو' }] },
+      { kind: 'gallery', background: 'cream', title: 'گالری', layout: 'strip', buttonLabel: 'ما در اینستاگرام', buttonHref: 'https://instagram.com/papital', images: [{ assetId: onPage.id, alt: 'یک' }, { assetId: inText.id, alt: 'دو' }] },
       { kind: 'products', background: 'white', title: 'برگزیده‌ها', source: 'items', itemIds: [hidden.id, ring.id], collection: '' },
       { kind: 'products', background: 'white', title: 'از کالکشن', source: 'collection', itemIds: [], collection },
       // site design piece 11
@@ -156,7 +156,9 @@ export async function runStorefrontSitePagesV12Tests(shouldRun: (id: string, ...
       wrong.push(`the text: ${JSON.stringify(got[1])}`);
     }
     const gallery = (got[2]?.images ?? []) as Body[];
-    if (keys(got[2]) !== 'background,images,kind,title' || gallery.length !== 2 || gallery.some(g => keys(g) !== imageKeys) || gallery[1].alt !== 'دو') wrong.push(`the gallery: ${JSON.stringify(got[2])}`);
+    // site design piece 14: a gallery in one row, with a button beside its title
+    if (keys(got[2]) !== 'background,buttonHref,buttonLabel,images,kind,layout,title' || got[2]?.layout !== 'strip' || got[2]?.buttonLabel !== 'ما در اینستاگرام'
+      || got[2]?.buttonHref !== 'https://instagram.com/papital' || gallery.length !== 2 || gallery.some(g => keys(g) !== imageKeys) || gallery[1].alt !== 'دو') wrong.push(`the gallery: ${JSON.stringify(got[2])}`);
     for (const [index, wantCollection] of [[3, ''], [4, collection]] as const) {
       const cards = (got[index]?.products ?? []) as Body[];
       if (keys(got[index]) !== 'background,collection,kind,products,title' || got[index]?.collection !== wantCollection || cards.length !== 1 || cards[0].slug !== ringSlug

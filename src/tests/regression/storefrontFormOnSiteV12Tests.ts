@@ -139,6 +139,7 @@ export async function runStorefrontFormOnSiteV12Tests(shouldRun: (id: string, ..
       ['a form nobody made', part(2_000_000_000), 'STOREFRONT_PAGE_FORM_UNKNOWN'],
       ['a part with a field of its own', part(formId, { fields: [] }), 'STOREFRONT_PAGE_FIELD_UNKNOWN'],
       ['a part with markup of its own', part(formId, { html: '<form action="https://evil.example">' }), 'STOREFRONT_PAGE_FIELD_UNKNOWN'],
+      ['a part of a shape nobody made', part(formId, { layout: 'wide' }), 'STOREFRONT_PAGE_FIELD_INVALID'],
     ];
     for (const [what, section, code] of refusals) {
       const res = await savePage([text, section]);
@@ -158,10 +159,24 @@ export async function runStorefrontFormOnSiteV12Tests(shouldRun: (id: string, ..
     if (withForm.status !== 200 || published.status !== 200) throw new Error(`the page with its form: save ${withForm.status} ${JSON.stringify(withForm.body).slice(0, 200)}, publish ${published.status} ${JSON.stringify(published.body).slice(0, 200)}`);
     const sectionsOnSite = async () => ((await site(`/pages/${slug}`)).body.data?.sections ?? []) as Body[];
     const shown = await sectionsOnSite();
-    if (shown.map(s => s.kind).join(',') !== 'text,form' || keys(shown[1]) !== 'background,form,kind' || shown[1].background !== 'cream'
+    if (shown.map(s => s.kind).join(',') !== 'text,form' || keys(shown[1]) !== 'background,form,kind,layout' || shown[1].layout !== 'full' || shown[1].background !== 'cream'
       || JSON.stringify(shown[1].form) !== JSON.stringify(withLead.body.data)) {
       wrong.push(`the page on the site: ${JSON.stringify(shown).slice(0, 500)}`);
     }
+    // site design piece 14: «فشرده» goes out only for a form of at most two fields besides the consent tick, none of them a
+    // long text or a choice; for any other form the site is told the full shape, so it never draws a crowded row
+    await savePage([text, part(formId, { layout: 'compact' })]);
+    await publish();
+    const tooBig = (await sectionsOnSite())[1];
+    const [fullRow] = await orm.select().from(storefrontForms).where(eq(storefrontForms.id, formId));
+    await orm.update(storefrontForms).set({ fields: [fields[0], fields[2]] as never }).where(eq(storefrontForms.id, formId));
+    const short = (await sectionsOnSite())[1];
+    await orm.update(storefrontForms).set({ fields: fullRow.fields }).where(eq(storefrontForms.id, formId));
+    if (tooBig?.layout !== 'full' || short?.layout !== 'compact' || keys(short) !== 'background,form,kind,layout') {
+      wrong.push(`a compact form part: with a choice ${String(tooBig?.layout)}, with one short field ${String(short?.layout)} ${keys(short)}`);
+    }
+    await savePage([text, part(formId)]);
+    await publish();
     const detail = (await erp.get(`/api/storefront/forms/${formId}`)).body.data;
     if (JSON.stringify(detail?.usedInPages) !== JSON.stringify([`صفحهٔ فرم ${tag}`])) wrong.push(`the pages a form is in: ${JSON.stringify(detail?.usedInPages)}`);
 

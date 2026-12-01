@@ -43,12 +43,12 @@ describe('the form part of a page in the rules', () => {
   it('is a part a page can take, new without a form', () => {
     expect(PAGE_SECTION_KINDS).toContain('form');
     expect(SECTION_KIND_TITLES.form).toBe('فرم');
-    expect(emptySection('form')).toEqual({ kind: 'form', background: 'white', formId: null });
+    expect(emptySection('form')).toEqual({ kind: 'form', background: 'white', formId: null, layout: 'full' });
   });
 
   it('keeps only the form it names, and refuses anything else by name', () => {
-    expect(checked([{ kind: 'form', background: 'cream', formId: 7 }]).page?.sections).toEqual([{ kind: 'form', background: 'cream', formId: 7 }]);
-    expect(checked([{ kind: 'form', background: 'white' }]).page?.sections).toEqual([{ kind: 'form', background: 'white', formId: null }]);
+    expect(checked([{ kind: 'form', background: 'cream', formId: 7 }]).page?.sections).toEqual([{ kind: 'form', background: 'cream', formId: 7, layout: 'full' }]);
+    expect(checked([{ kind: 'form', background: 'white' }]).page?.sections).toEqual([{ kind: 'form', background: 'white', formId: null, layout: 'full' }]);
     for (const formId of ['7', 0, -1, 1.5, {}, [7], true]) expect(checked([{ kind: 'form', background: 'white', formId }]).problem?.code, JSON.stringify(formId)).toBe('STOREFRONT_PAGE_SECTION_INVALID');
     for (const extra of [{ fields: [] }, { html: '<form>' }, { action: 'https://evil.example' }, { title: 'x' }]) {
       expect(checked([{ kind: 'form', background: 'white', formId: 7, ...extra }]).problem?.code, JSON.stringify(extra)).toBe('STOREFRONT_PAGE_FIELD_UNKNOWN');

@@ -3,7 +3,7 @@ import {
   BUTTON_LABEL_MAX, CARD_TEXT_MAX, CARD_TITLE_MAX, COLLECTION_NAME_MAX, GALLERY_MAX, GALLERY_MIN, ICON_CARDS_MAX, ICON_CARDS_MIN, IMAGE_ALT_MAX,
   MAP_ADDRESS_MAX, PAGE_ICONS, PAGE_SECTIONS_MAX, PAGE_SEO_DESCRIPTION_MAX, PAGE_SEO_TITLE_MAX, PAGE_SLUG_MAX, PAGE_TITLE_MAX, PEOPLE_MAX, PERSON_CONTACT_MAX,
   PERSON_NAME_MAX, PERSON_ROLE_MAX, PRODUCT_ROW_MAX, Refused, SECTION_BACKGROUNDS, SECTION_KINDS, SECTION_KIND_TITLES, SECTION_TEXT_MAX, SECTION_TITLE_MAX,
-  FAQ_MAX, FAQ_MIN, FAQ_QUESTION_MAX, FAQ_ANSWER_MAX, RESERVED_PAGE_SLUG_MESSAGE, SHIPPING_SECTION_PAGE, assetId, fa, isId, isRecord, isReservedPageSlug, link, list, oneOf, onlyKeys, refuse, text, type BasePageSlug, type GalleryImage, type IconCard,
+  FAQ_MAX, FAQ_MIN, FAQ_QUESTION_MAX, FORM_LAYOUTS, GALLERY_LAYOUTS, GALLERY_STRIP_MAX, FAQ_ANSWER_MAX, RESERVED_PAGE_SLUG_MESSAGE, SHIPPING_SECTION_PAGE, assetId, fa, isId, isRecord, isReservedPageSlug, link, list, oneOf, onlyKeys, refuse, text, type BasePageSlug, type GalleryImage, type IconCard,
   type FaqItem, type PageProblem, type PageSection, type PageValues, type Person, FIXED_PAGE_TEXT_MAX,
  type SectionKind,
 } from './storefrontPageParts.js';
@@ -75,9 +75,12 @@ function shownSectionOf(raw: unknown): PageSection {
         }),
       };
     case 'gallery':
-      keys('title', 'images');
+      keys('title', 'images', 'layout', 'buttonLabel', 'buttonHref');
       return {
         kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش'),
+        // site design piece 14: a gallery saved before it has no layout and no button
+        layout: oneOf(raw.layout ?? 'grid', GALLERY_LAYOUTS, 'شکل گالری'),
+        buttonLabel: text(raw.buttonLabel ?? '', BUTTON_LABEL_MAX, 'نوشتهٔ دکمه'), buttonHref: link(raw.buttonHref ?? '', 'پیوند دکمه'),
         images: list(raw.images ?? [], GALLERY_MAX, 'عکس‌های گالری').map((image): GalleryImage => {
           if (!isRecord(image)) return refuse('یکی از عکس‌های گالری خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
           onlyKeys(image, ['assetId', 'alt'], 'عکس گالری');
@@ -124,9 +127,9 @@ function shownSectionOf(raw: unknown): PageSection {
       keys('label', 'href');
       return { kind, background, label: text(raw.label ?? '', BUTTON_LABEL_MAX, 'نوشتهٔ دکمه'), href: link(raw.href ?? '', 'پیوند دکمه') };
     case 'form':
-      keys('formId');
+      keys('formId', 'layout');
       if (raw.formId !== null && raw.formId !== undefined && !isId(raw.formId)) return refuse('فرم این بخش خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
-      return { kind, background, formId: isId(raw.formId) ? raw.formId : null };
+      return { kind, background, formId: isId(raw.formId) ? raw.formId : null, layout: oneOf(raw.layout ?? 'full', FORM_LAYOUTS, 'شکل فرم') };
     case 'shippingMethods':
       keys('title');
       return { kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش') };
@@ -168,6 +171,8 @@ function unfinished(section: PageSection): string | null {
       return section.cards.some(card => !card.title) ? 'هر کارت عنوان می‌خواهد.' : null;
     case 'gallery':
       if (section.images.length < GALLERY_MIN) return `گالری دست‌کم ${fa(GALLERY_MIN)} عکس می‌خواهد.`;
+      if (section.layout === 'strip' && section.images.length > GALLERY_STRIP_MAX) return `گالری «یک ردیف» حداکثر ${fa(GALLERY_STRIP_MAX)} عکس می‌گیرد؛ عکس‌ها را کم کنید یا شکل «جدول» را برگزینید.`;
+      if (buttonHalf(section.buttonLabel ?? '', section.buttonHref ?? '')) return 'دکمهٔ گالری هم نوشته می‌خواهد و هم پیوند.';
       return section.images.some(image => !image.alt) ? 'هر عکس گالری متن جایگزین می‌خواهد.' : null;
     case 'people':
       if (section.people.length === 0) return 'بخش افراد دست‌کم یک نفر می‌خواهد.';

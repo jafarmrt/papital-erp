@@ -58,6 +58,17 @@ export const sameNameKey = (value: string): string => (
   normalizeSearchText(seenPart(value)).replace(/[ةۀ]/g, 'ه').replace(/[\s\u200b-\u200f\ufeff]+/g, ' ').trim()
 );
 
+/**
+ * Site design piece 14: whether a form can be drawn «فشرده» (its words on one side, its fields and button in one row on
+ * the other): at most two fields besides the ticks of acceptance, none of them a long text or a list of choices. Any
+ * other form is drawn in full whatever its part asks for.
+ */
+export const FORM_COMPACT_FIELDS_MAX = 2;
+export function formFitsCompact(fields: ReadonlyArray<{ kind: FormFieldKind }>): boolean {
+  const own = fields.filter(field => field.kind !== 'consent');
+  return own.length <= FORM_COMPACT_FIELDS_MAX && own.every(field => field.kind !== 'longText' && field.kind !== 'choice' && field.kind !== 'choices');
+}
+
 export interface FormField {
   id: string;
   kind: FormFieldKind;

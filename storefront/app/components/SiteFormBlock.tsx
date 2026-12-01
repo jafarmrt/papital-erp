@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useFetcher, useRouteLoaderData } from 'react-router';
+import { formFitsCompact } from '@erp/storefront/storefrontFormRules';
 import { formParagraphs, type FormValuesSent, type SiteForm, type SiteFormField } from '../lib/forms';
 import { BotTrapFields, FormError } from './AccountForm';
 
@@ -99,25 +100,53 @@ function FormField({ field, id, value, refusal }: { field: SiteFormField; id: st
   );
 }
 
-/** The fields of a form, its hidden parts and its button, inside whichever `<form>` posts them */
-export function SiteFormFields({ form, answer, stamp, busy }: { form: SiteForm; answer: FormAnswer | undefined; stamp: string; busy: boolean }) {
+/**
+ * The fields of a form, its hidden parts and its button, inside whichever `<form>` posts them. `row` (site design piece
+ * 14, a form drawn «فشرده»): the ticks of acceptance first, then the other fields and the button side by side (one under
+ * the other on a phone), so the focus still meets the button last.
+ */
+export function SiteFormFields({ form, answer, stamp, busy, row = false }: { form: SiteForm; answer: FormAnswer | undefined; stamp: string; busy: boolean; row?: boolean }) {
   const id = useId();
   // a key of the request's own, made in the browser: a form sent without the script gets one from the server
   // the key is the request's: the same words sent again go under the same key (the ERP answers the message it took),
   // and a send the ERP said it had already taken under this key is followed by a request of its own
   const [requestKey, setRequestKey] = useState('');
   useEffect(() => { setRequestKey(typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : ''); }, [answer?.reference, answer?.renew, form.stamp]);
-  return (
+  // a form that has changed is drawn anew (by its stamp), so nothing written for the form before it stays in a field by itself
+  const drawField = (field: SiteFormField) => (
+    <FormField key={`${form.stamp}-${field.id}`} field={field} id={`${id}-${field.id}`} value={answer?.values?.[field.id]} refusal={answer?.error && answer.field === field.id ? answer.error : ''} />
+  );
+  const button = (
+    <button type="submit" disabled={busy} className={`inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 sm:w-auto ${row ? 'shrink-0' : ''}`}>
+      {busy ? 'در حال فرستادن…' : form.submitLabel}
+    </button>
+  );
+  const hidden = (
     <>
-      <FormError message={answer?.error} />
-      {/* a form that has changed is drawn anew (by its stamp), so nothing written for the form before it stays in a field by itself */}
-      {form.fields.map(field => <FormField key={`${form.stamp}-${field.id}`} field={field} id={`${id}-${field.id}`} value={answer?.values?.[field.id]} refusal={answer?.error && answer.field === field.id ? answer.error : ''} />)}
       <input type="hidden" name="formStamp" value={form.stamp} />
       <input type="hidden" name="requestKey" value={requestKey} />
       <BotTrapFields stamp={answer?.stamp ?? stamp} />
-      <button type="submit" disabled={busy} className="inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-60 sm:w-auto">
-        {busy ? 'در حال فرستادن…' : form.submitLabel}
-      </button>
+    </>
+  );
+  if (row) {
+    return (
+      <>
+        <FormError message={answer?.error} />
+        {form.fields.filter(field => field.kind === 'consent').map(drawField)}
+        <div data-form-row className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          {form.fields.filter(field => field.kind !== 'consent').map(field => <div key={`${form.stamp}-${field.id}`} className="min-w-0 sm:flex-1">{drawField(field)}</div>)}
+          {button}
+        </div>
+        {hidden}
+      </>
+    );
+  }
+  return (
+    <>
+      <FormError message={answer?.error} />
+      {form.fields.map(drawField)}
+      {hidden}
+      {button}
     </>
   );
 }
@@ -150,8 +179,12 @@ export function useAnswerInView(answer: FormAnswer | undefined) {
   return box;
 }
 
-/** A form inside a page: sent in place when the script has loaded, and to `/forms/<key>` when it has not */
-export function SiteFormBlock({ form: drawn, heading = 'h2' }: { form: SiteForm; heading?: 'h1' | 'h2' }) {
+/**
+ * A form inside a page: sent in place when the script has loaded, and to `/forms/<key>` when it has not. `compact` (site
+ * design piece 14, «فشرده»): the form's title and words on one side and its fields in a row on the other, on the part's
+ * own ground (in a white box on a deep one, so every word and focus ring reads); a form too long for it is drawn in full.
+ */
+export function SiteFormBlock({ form: drawn, heading = 'h2', compact = false, deep = false }: { form: SiteForm; heading?: 'h1' | 'h2'; compact?: boolean; deep?: boolean }) {
   const fetcher = useFetcher<FormAnswer>();
   // the robot trap's stamp comes with every page (the root loader), so a form may stand on any of them
   const stamp = (useRouteLoaderData('root') as { formStamp?: string } | undefined)?.formStamp ?? '';
@@ -161,6 +194,25 @@ export function SiteFormBlock({ form: drawn, heading = 'h2' }: { form: SiteForm;
   const box = useAnswerInView(answer);
   const Heading = heading;
   const paragraphs = formParagraphs(form.intro);
+  if (compact && formFitsCompact(form.fields)) {
+    return (
+      <div ref={box} className="grid items-center gap-6 lg:grid-cols-2 lg:gap-12" data-site-form={form.key} data-form-layout="compact">
+        <div className="min-w-0 space-y-3">
+          <Heading className="text-2xl font-extrabold text-balance break-words lg:text-3xl">{form.title}</Heading>
+          {paragraphs.map((paragraph, index) => <p key={index} className="whitespace-pre-line break-words leading-8 opacity-90">{paragraph}</p>)}
+        </div>
+        <div className="min-w-0">
+          {answer?.reference
+            ? <FormSent answer={answer} />
+            : (
+              <fetcher.Form method="post" action={`/forms/${form.key}`} className={deep ? 'space-y-4 rounded-surface bg-background p-4 text-foreground lg:p-5' : 'space-y-4'} data-tone={deep ? 'light' : undefined}>
+                <SiteFormFields form={form} answer={answer} stamp={stamp} busy={fetcher.state !== 'idle'} row />
+              </fetcher.Form>
+            )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div ref={box} className="mx-auto max-w-2xl space-y-5" data-site-form={form.key}>
       <Heading className="text-2xl font-extrabold text-balance break-words lg:text-3xl">{form.title}</Heading>

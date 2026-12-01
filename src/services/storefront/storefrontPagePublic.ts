@@ -13,6 +13,7 @@ import type {
 import { campaignCards, cardsOfItems } from './storefrontCatalog.service.js';
 import { formOnSite } from './storefrontFormPublic.js';
 import { siteLinkResolver } from './storefrontSiteLinkTargets.js';
+import { formFitsCompact } from '../../lib/storefront/storefrontFormRules.js';
 
 /**
  * v12 phase 10c (start plan §7.2, `AGENTS.md` §1.9): the pages of «صفحه‌های سایت» as the site reads them. Only the
@@ -118,7 +119,11 @@ export async function publicSection(section: PageSection, images: Images, hrefOf
     case 'iconCards':
       return { kind: 'iconCards', background, title: section.title, cards: section.cards.map(card => ({ icon: card.icon, title: card.title, text: card.text })) };
     case 'gallery':
-      return { kind: 'gallery', background, title: section.title, images: section.images.flatMap(image => imageOf(images, image.assetId, image.alt) ?? []) };
+      return {
+        kind: 'gallery', background, title: section.title, images: section.images.flatMap(image => imageOf(images, image.assetId, image.alt) ?? []),
+        // site design piece 14: a gallery saved before it is a grid with no button
+        layout: section.layout === 'strip' ? 'strip' : 'grid', buttonLabel: section.buttonLabel ?? '', buttonHref: linkOf(section.buttonHref ?? ''),
+      };
     case 'people':
       return {
         kind: 'people', background, title: section.title,
@@ -140,7 +145,8 @@ export async function publicSection(section: PageSection, images: Images, hrefOf
     case 'form': {
       // only a form that is on the site now: a form that is off or removed leaves no trace of the part
       const form = section.formId === null ? null : await formOnSite(section.formId);
-      return form ? { kind: 'form', background, form } : null;
+      // site design piece 14: «فشرده» only for a form that fits it now (its fields may have changed since the page was published)
+      return form ? { kind: 'form', background, form, layout: section.layout === 'compact' && formFitsCompact(form.fields) ? 'compact' : 'full' } : null;
     }
     case 'shippingMethods':
       return { kind: 'shippingMethods', background, title: section.title };

@@ -6,7 +6,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../errors/cust
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
-import { FORMS_MAX, checkedForm, contactFormTemplate, type FormProblem, type FormValues } from '../../lib/storefront/storefrontFormRules.js';
+import { FORMS_MAX, checkedForm, contactFormTemplate, formFitsCompact, type FormProblem, type FormValues } from '../../lib/storefront/storefrontFormRules.js';
 import type { FormCreateInput, FormDetail, FormList, FormListRow, FormSaveInput } from '../../lib/storefront/storefrontFormContracts.js';
 import { pagesUsingForm } from './storefrontFormPublic.js';
 
@@ -30,6 +30,7 @@ const valuesOf = (row: FormRecord): FormValues => ({
 });
 const listRowOf = (row: FormRecord): FormListRow => ({
   id: row.id, key: row.key, title: row.title, enabled: row.enabled === 1, fieldCount: Array.isArray(row.fields) ? row.fields.length : 0,
+  compactFits: Array.isArray(row.fields) && formFitsCompact(row.fields),
   updatedAt: row.updatedAt, updatedBy: row.updatedBy, version: row.version,
 });
 const detailOf = async (executor: DbExecutor, row: FormRecord): Promise<FormDetail> => ({

@@ -188,7 +188,7 @@ export async function runStorefrontNewsSiteV12Tests(shouldRun: (id: string, ...e
     const galleryImages = (parts[1]?.images ?? []) as Array<Record<string, unknown>>;
     if (item.status !== 200 || keys(data) !== 'cover,date,sections,seoDescription,seoTitle,slug,summary,title,updatedAt' || data.title !== `خبر روی سایت ${tag}` || data.date !== '2020-03-01'
       || data.seoTitle !== 'عنوان جست‌وجوی خبر' || data.seoDescription !== 'توضیح جست‌وجوی خبر' || !ISO_UTC.test(String(data.updatedAt)) || (data.cover as Body)?.sha256 !== cover.sha256
-      || parts.map(s => s.kind).join(',') !== 'text,gallery' || keys(parts[0]) !== 'background,doc,kind' || keys(parts[1]) !== 'background,images,kind,title'
+      || parts.map(s => s.kind).join(',') !== 'text,gallery' || keys(parts[0]) !== 'background,doc,kind' || keys(parts[1]) !== 'background,buttonHref,buttonLabel,images,kind,layout,title' || parts[1].layout !== 'grid'
       || galleryImages.map(i => i.sha256).join(',') !== `${first.sha256},${second.sha256}` || galleryImages.some(i => keys(i) !== 'alt,height,sha256,thumb,width')) {
       wrong.push(`one item: ${item.status} [${keys(data)}] parts ${parts.map(s => `${String(s.kind)} [${keys(s)}]`).join(' | ')}`);
     }

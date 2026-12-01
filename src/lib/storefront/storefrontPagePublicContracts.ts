@@ -1,6 +1,6 @@
 import type { StorefrontPublicForm } from './storefrontFormContracts.js';
 import type { StorefrontProductCard } from './storefrontContracts.js';
-import type { IconCard, PageKind, RichDoc, SectionBackground } from './storefrontPageParts.js';
+import type { FormLayout, GalleryLayout, IconCard, PageKind, RichDoc, SectionBackground } from './storefrontPageParts.js';
 import type { StorefrontPublicHome } from './storefrontHomePublicContracts.js';
 
 /**
@@ -28,7 +28,8 @@ export type StorefrontPageSection =
     kind: 'textImage'; title: string; doc: RichDoc; image: StorefrontPageImage | null; imageSide: 'right' | 'left'; buttonLabel: string; buttonHref: string;
   })
   | (PublicSectionBase & { kind: 'iconCards'; title: string; cards: IconCard[] })
-  | (PublicSectionBase & { kind: 'gallery'; title: string; images: StorefrontPageImage[] })
+  // site design piece 14: `layout` and a button beside the title (an https address too)
+  | (PublicSectionBase & { kind: 'gallery'; title: string; images: StorefrontPageImage[]; layout: GalleryLayout; buttonLabel: string; buttonHref: string })
   | (PublicSectionBase & { kind: 'people'; title: string; people: Array<{ image: StorefrontPageImage | null; name: string; role: string; contact: string }> })
   | (PublicSectionBase & {
     kind: 'map'; title: string; image: StorefrontPageImage | null; address: string; neshanUrl: string; baladUrl: string; googleUrl: string;
@@ -37,7 +38,8 @@ export type StorefrontPageSection =
   | (PublicSectionBase & { kind: 'products'; title: string; collection: string; products: StorefrontProductCard[] })
   | (PublicSectionBase & { kind: 'button'; label: string; href: string })
   // v12 phase 10f: a form of «فرم‌های سایت» that is on the site, as `GET /forms/:key` answers it
-  | (PublicSectionBase & { kind: 'form'; form: StorefrontPublicForm })
+  // site design piece 14: `compact` only for a form short enough for it (`formFitsCompact`), else `full`
+  | (PublicSectionBase & { kind: 'form'; form: StorefrontPublicForm; layout: FormLayout })
   | (PublicSectionBase & { kind: 'shippingMethods'; title: string })
   // site design piece 11: «پرسش‌های پرتکرار», plain text
   | (PublicSectionBase & { kind: 'faq'; title: string; items: Array<{ question: string; answer: string }> })
