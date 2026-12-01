@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 700
+تعداد مسیرها: 703
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -516,6 +516,7 @@
 | POST | `/api/storefront/pages/:id/revert` | site_content.manage |
 | POST | `/api/storefront/pages/:id/unpublish` | site_content.manage |
 | GET | `/api/storefront/pages/image-options` | site_content.view & media.view |
+| GET | `/api/storefront/pages/video-options` | site_content.view & media.view |
 | GET | `/api/storefront/products` | storefront.view |
 | PUT | `/api/storefront/products/:itemId` | storefront.manage |
 | GET | `/api/storefront/redirects` | storefront.view |
@@ -606,6 +607,7 @@
 | POST | `/api/storefront/v1/orders/:number/receipts` | public |
 | GET | `/api/storefront/v1/page-preview` | public |
 | GET | `/api/storefront/v1/page-preview/media/:file` | public |
+| GET | `/api/storefront/v1/page-preview/videos/:file` | public |
 | GET | `/api/storefront/v1/pages` | public |
 | GET | `/api/storefront/v1/pages/:slug` | public |
 | GET | `/api/storefront/v1/products` | public |
@@ -616,6 +618,7 @@
 | GET | `/api/storefront/v1/settings` | public |
 | POST | `/api/storefront/v1/shipping/quote` | public |
 | GET | `/api/storefront/v1/shop-info` | public |
+| GET | `/api/storefront/v1/videos/:file` | public |
 | POST | `/api/storefront/v1/wholesale/apply` | public |
 | PUT | `/api/storefront/wishlist/site` | storefront.manage |
 | GET | `/api/system/business-date` | login-only |

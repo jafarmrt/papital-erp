@@ -28,6 +28,7 @@ import { publicHome } from '../services/storefront/storefrontHomePublic.js';
 import { newsImageFile, publicNewsIndex, publicNewsItem, publicNewsList } from '../services/storefront/storefrontNewsPublic.js';
 import { collectionImageFile } from '../services/storefront/storefrontCollections.service.js';
 import { storefrontCollectionRoutes } from './storefrontApiCollections.routes.js';
+import { storefrontVideoRoutes } from './storefrontApiVideos.routes.js';
 import { pagePreviewImageFile, publicPagePreview } from '../services/storefront/storefrontPagePreview.service.js';
 import { ACCESS_KEY_MAX } from '../services/storefront/storefrontOrderKeys.js';
 import { publicSeo } from '../services/storefront/storefrontSeo.service.js';
@@ -253,8 +254,9 @@ router.get('/home', asyncHandler(async (_req: Request, res: Response) => {
   res.json({ data: await publicHome() });
 }));
 
-// v12 phase 10e and site design piece 15: «کالکشن‌های سایت», the words of each collection and the page of one
-router.use(storefrontCollectionRoutes());
+// v12 phase 10e and site design piece 15: «کالکشن‌های سایت», the words of each collection and the page of one; site
+// design piece 17: the videos of «فیلم کوتاه» parts (and of a preview's draft)
+router.use(storefrontCollectionRoutes(), storefrontVideoRoutes());
 
 router.get('/facets', asyncHandler(async (_req: Request, res: Response) => {
   res.json({ data: await catalogFacets() });

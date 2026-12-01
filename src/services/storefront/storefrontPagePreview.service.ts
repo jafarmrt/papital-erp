@@ -8,13 +8,14 @@ import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
 import { STOREFRONT_SITE_ORIGIN } from '../../lib/storefront/storefrontBuyerRules.js';
-import { PAGE_PREVIEW_MINUTES, PAGE_PREVIEW_TOKEN, pageAssetIds, type PageValues } from '../../lib/storefront/storefrontPageRules.js';
+import { PAGE_PREVIEW_MINUTES, PAGE_PREVIEW_TOKEN, pageAssetIds, pageVideoIds, type PageValues } from '../../lib/storefront/storefrontPageRules.js';
 import type { PagePreviewLink } from '../../lib/storefront/storefrontPageContracts.js';
 import type { StorefrontPagePreview } from '../../lib/storefront/storefrontPagePublicContracts.js';
 import { STOREFRONT_SEO_SETTING_KEYS } from '../../lib/storefront/storefrontSeoContracts.js';
 import { httpsSiteOrigin } from '../../lib/storefront/storefrontSeoRules.js';
 import { homeForSite } from './storefrontHomePublic.js';
 import { MEDIA_FILE_NAME, isoOf, pageForSite, type PageRecord } from './storefrontPagePublic.js';
+import { videoFileAmong } from './storefrontPageVideos.js';
 
 /**
  * v12 phase 10c (start plan §7.2, «پیش‌نمایش»; migration 0031): a link on the site itself that shows a page's saved
@@ -112,4 +113,13 @@ export async function pagePreviewImageFile(token: string, file: string): Promise
     .where(and(inArray(mediaAssets.id, ids), eq(mediaAssets.sha256, sha256), eq(mediaAssets.isDeleted, 0), eq(mediaAssets.kind, 'image'), isNotNull(mediaAssets.lightBytes)));
   if (!assets.some(a => (thumb ? a.thumbBytes : a.lightBytes) !== null)) throw new NotFoundError('پیدا نشد');
   return mediaFilePath(sha256, thumb ? 'thumb' : 'light', 'webp');
+}
+
+/**
+ * `GET /api/storefront/v1/page-preview/videos/:file` (key in `X-Preview-Key`, site design piece 17): a video the page's
+ * draft names and that fits the site, while the link is open; any other file is the same 404
+ */
+export async function pagePreviewVideoFile(token: string, file: string): Promise<string> {
+  const row = await pageOfToken(token);
+  return videoFileAmong(pageVideoIds(draftOf(row)), file);
 }

@@ -7,7 +7,7 @@ import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
 import {
-  BASE_PAGES, FIXED_PAGES, PAGES_MAX, PAGE_TEMPLATES, checkedPage, isPageKind, pageSectionLinks, pageAssetIds, pageFormIds, pageItemIds, type BasePageSlug, type PageValues,
+  BASE_PAGES, FIXED_PAGES, PAGES_MAX, PAGE_TEMPLATES, checkedPage, isPageKind, pageSectionLinks, pageAssetIds, pageFormIds, pageItemIds, pageVideoIds, type BasePageSlug, type PageValues,
 } from '../../lib/storefront/storefrontPageRules.js';
 import type { PageCreateInput, PageDetail, PageListRow, PageSaveInput, PageStatus } from '../../lib/storefront/storefrontPageContracts.js';
 import { collectionsLinkingTo, homeLinksTo, menuPlacesOf, pagesLinkingTo } from './storefrontPageLinks.js';
@@ -16,6 +16,7 @@ import { checkSiteLinkReferences } from './storefrontSiteLinkTargets.js';
 import { liveForms } from './storefrontFormPublic.js';
 import { clearRedirectFrom, redirectMovedPage } from './storefrontRedirects.service.js';
 import { blockUses, newBlockSlug, refuseTooManyBlocks, refuseUsedBlock } from './storefrontPageBlocks.js';
+import { checkPageVideos, videoInfos } from './storefrontPageVideos.js';
 
 /**
  * v12 phase 10b (package 18, V12_SITE_NEXT_START_PLAN.md §7.2): «صفحه‌های سایت» on the ERP side. Reading needs
@@ -66,8 +67,11 @@ const listRowOf = (row: PageRecord, usedBy: string[] = []): PageListRow => ({
 });
 
 /** The checks and the image rows every content of the site shares (`storefrontContentShared.ts`), said for a page */
-const checkReferences = async (tx: DbExecutor, page: PageValues, mayKeep: readonly number[]) => {
-  await checkContentReferences(tx, { assetIds: pageAssetIds(page), itemIds: pageItemIds(page) }, mayKeep, 'صفحه');
+const checkReferences = async (tx: DbExecutor, page: PageValues, mayKeep: Had) => {
+  await checkContentReferences(tx, { assetIds: pageAssetIds(page), itemIds: pageItemIds(page) }, mayKeep.images, 'صفحه');
+  // site design piece 17: the videos of its «فیلم کوتاه» parts are mp4 files of the library that fit the site (an image
+  // the page had is never kept as its video, nor a video as an image)
+  await checkPageVideos(tx, pageVideoIds(page), mayKeep.videos);
   // v12 phase 10e: what a slide's button or a banner of the home page leads to is still there
   await checkSiteLinkReferences(tx, pageSectionLinks(page.sections));
   // v12 phase 10f: the form a «فرم» part shows is still one of «فرم‌های سایت» (on the site or not)
@@ -76,13 +80,21 @@ const checkReferences = async (tx: DbExecutor, page: PageValues, mayKeep: readon
     throw new ValidationError('فرمِ یکی از بخش‌های «فرم» دیگر در «فرم‌های سایت» نیست؛ فرم دیگری برگزینید یا آن بخش را بردارید.', { field: 'sections' }, 'STOREFRONT_PAGE_FORM_UNKNOWN');
   }
 };
-const refuseNewImagesWithoutMedia = (req: Request, page: PageValues, before: readonly number[]) => refuseNewContentImages(req, pageAssetIds(page), before, 'صفحه');
+/** The images and (site design piece 17) the videos of the library a page already names, each kind apart */
+interface Had { images: readonly number[]; videos: readonly number[] }
+const NOTHING_HAD: Had = { images: [], videos: [] };
+/** The files of the library a page names: its images and (site design piece 17) its videos */
+const libraryIds = (page: Pick<PageValues, 'sections' | 'shareImageAssetId'>): number[] => [...pageAssetIds(page), ...pageVideoIds(page)];
+const refuseNewImagesWithoutMedia = async (req: Request, page: PageValues, before: Had) => {
+  await refuseNewContentImages(req, pageAssetIds(page), before.images, 'صفحه');
+  await refuseNewContentImages(req, pageVideoIds(page), before.videos, 'صفحه', 'فیلم');
+};
 const writeContentAssets = (tx: DbExecutor, contentId: number, assetIds: readonly number[]) => writeContentAssetRows(tx, CONTENT_KIND, contentId, assetIds);
 
 async function detailOf(executor: DbExecutor, row: PageRecord): Promise<PageDetail> {
   const draft = draftOf(row);
   const usedBy = row.kind === 'block' ? ((await blockUses(executor, [row.id])).get(row.id) ?? []) : [];
-  return { ...listRowOf(row, usedBy), draft, assets: await assetInfos(executor, pageAssetIds(draft)), menuPlaces: await menuPlacesOf(executor, row.id), linkedCollections: await collectionsLinkingTo(executor, row.id), linkedFromHome: await homeLinksTo(executor, { pageId: row.id }), linkedFromPages: await pagesLinkingTo(executor, { pageId: row.id }) };
+  return { ...listRowOf(row, usedBy), draft, assets: await assetInfos(executor, pageAssetIds(draft)), videos: await videoInfos(executor, pageVideoIds(draft)), menuPlaces: await menuPlacesOf(executor, row.id), linkedCollections: await collectionsLinkingTo(executor, row.id), linkedFromHome: await homeLinksTo(executor, { pageId: row.id }), linkedFromPages: await pagesLinkingTo(executor, { pageId: row.id }) };
 }
 
 /** `GET /api/storefront/pages`: every page, the five base ones first, then the fixed ones */
@@ -177,8 +189,11 @@ export async function saveDraft(req: Request, id: number, input: PageSaveInput):
       // redirects that led to the page's old address follow it, though it is off the site now (10c review)
       await redirectMovedPage(req, tx, { from: `/pages/${row.slug}`, to: `/pages/${page.slug}`, title: page.title, onSite: false });
     }
-    // the images the page already has: its draft's, and those of its copy on the site (which «برگرداندن» brings back)
-    const had = [...pageAssetIds(before), ...(row.published ? pageAssetIds(row.published) : [])];
+    // the images (and videos) the page already has: its draft's, and those of its copy on the site (which «برگرداندن» brings back)
+    const had: Had = {
+      images: [...pageAssetIds(before), ...(row.published ? pageAssetIds(row.published) : [])],
+      videos: [...pageVideoIds(before), ...(row.published ? pageVideoIds(row.published) : [])],
+    };
     await refuseNewImagesWithoutMedia(req, page, had);
     await checkReferences(tx, page, had);
     const actor = actorOf(req);
@@ -202,7 +217,7 @@ export async function publishPage(req: Request, id: number, version: number): Pr
     const checked = checkedPage(draftOf(row), { forPublish: true, ...rulesOf(row) });
     if (checked.problem) throw refused(checked.problem);
     const page = checked.page;
-    await checkReferences(tx, page, []);
+    await checkReferences(tx, page, NOTHING_HAD);
     const copy = publishedCopyOf(page);
     if (sameCopy(copy, row.published)) return;
     if (row.published === null && row.kind === 'custom') await clearRedirectFrom(req, tx, `/pages/${row.slug}`);
@@ -212,7 +227,7 @@ export async function publishPage(req: Request, id: number, version: number): Pr
       published: copy, publishedAt: at, publishedBy: actor, version: nextVersion(row.version), updatedBy: actor, updatedAt: at,
     }).where(eq(storefrontPages.id, id));
     // the images of a part switched off are not on the site, so the site's image route does not serve them (10e review)
-    await writeContentAssets(tx, id, pageAssetIds({ shareImageAssetId: page.shareImageAssetId, sections: page.sections.filter(section => !section.hidden) }));
+    await writeContentAssets(tx, id, libraryIds({ shareImageAssetId: page.shareImageAssetId, sections: page.sections.filter(section => !section.hidden) }));
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
       description: `${auditNoun(row)} «${page.title}» روی سایت منتشر شد`,

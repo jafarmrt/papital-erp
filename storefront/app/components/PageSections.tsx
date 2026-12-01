@@ -11,6 +11,7 @@ import { ProductGrid } from './ProductCard';
 import { PageButton, PageImg, Title } from './PagePieces';
 import { StepsPart, TilesPart } from './PageCards';
 import { ShopPhotoPart } from './ShopPhotoPart';
+import { VideoPart } from './VideoPart';
 import { RichText } from './RichText';
 import { SiteFormBlock } from './SiteFormBlock';
 
@@ -234,6 +235,10 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
     // site design piece 13
     case 'shopPhoto':
       return section.spots.length ? <ShopPhotoPart section={section} lead={lead} deep={deep} /> : null;
+    // site design piece 17
+    case 'video':
+      // a new video is a new player: a browser does not read a changed <source> of a player it already has (one page to another)
+      return <VideoPart key={section.video.sha256} section={section} lead={lead} />;
     case 'shippingMethods':
       if (!shipping) return null;
       return (

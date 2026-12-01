@@ -1031,6 +1031,22 @@ createServer(async (req, res) => {
     const found = products.find(p => p.slug === decodeURIComponent(slug[1]));
     return found ? send(res, 200, { data: detail(found) }) : send(res, 404, { error: 'محصول پیدا نشد.' });
   }
+  // site design piece 17: the video of a «فیلم کوتاه» part, `<sha256>.mp4` in the fixture's `media/` (or MOCK_MEDIA_DIR),
+  // answering one `Range` of bytes as the ERP's sendFile does; the preview's under any key it knows
+  const video = /^\/(?:page-preview\/)?videos\/([0-9a-f]{64}\.mp4)$/.exec(route);
+  if (video) {
+    const previewKey = String(req.headers['x-preview-key'] ?? '');
+    if (route.startsWith('/page-preview/') && (typeof previews[previewKey] !== 'object' || String(req.url).includes(previewKey))) return send(res, 404, { error: 'پیدا نشد' });
+    const bytes = await readFile(path.join(process.env.MOCK_MEDIA_DIR ?? path.join(dir, 'media'), video[1])).catch(() => null);
+    if (!bytes) return send(res, 404, { error: 'پیدا نشد' });
+    const head = { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=31536000, immutable' };
+    const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
+    if (!range || (!range[1] && !range[2])) return send(res, 200, bytes, { ...head, 'Content-Length': String(bytes.length) });
+    const start = range[1] ? Number(range[1]) : Math.max(0, bytes.length - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), bytes.length - 1) : bytes.length - 1;
+    if (start > end || start >= bytes.length) return send(res, 416, Buffer.alloc(0), { ...head, 'Content-Range': `bytes */${bytes.length}` });
+    return send(res, 206, bytes.subarray(start, end + 1), { ...head, 'Content-Range': `bytes ${start}-${end}/${bytes.length}`, 'Content-Length': String(end - start + 1) });
+  }
   const media = /^\/media\/([0-9a-f]{64}(-thumb)?\.webp)$/.exec(route);
   if (media) {
     try {

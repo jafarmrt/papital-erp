@@ -27,6 +27,8 @@ export function emptySection(kind: SectionKind): PageSection {
     case 'steps': return { kind, background, title: '', buttonLabel: '', buttonHref: '', steps: [emptyStep(), emptyStep(), emptyStep()] };
     // site design piece 13: the photo and its spots are chosen in the editor
     case 'shopPhoto': return { kind, background, title: '', text: '', imageAssetId: null, imageAlt: '', imageSide: 'right', spots: [], buttonLabel: '', buttonHref: '' };
+    // site design piece 17: the video and its poster are chosen in the editor
+    case 'video': return { kind, background, title: '', videoAssetId: null, posterAssetId: null, caption: '', silentLoop: false };
     default: return isHomeSectionKind(kind) ? emptyHomeSection(kind) : { kind: 'text', background, doc: emptyDoc() };
   }
 }

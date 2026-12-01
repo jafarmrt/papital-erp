@@ -11,6 +11,7 @@ import { siteForm } from './forms';
 import { saleEndOf, wasPriceOf } from './compareAt';
 import { siteCardSection } from './pageCards';
 import { siteShopPhoto } from './pageShopPhoto';
+import { siteVideo } from './pageVideo';
 
 /**
  * v12 phase 10c (start plan V12_SITE_NEXT_START_PLAN.md §7.2): the pages of the ERP's «صفحه‌های سایت» as the site may
@@ -215,6 +216,9 @@ export function sitePageSection(value: unknown): SitePageSection | null {
     case 'shopPhoto':
       // site design piece 13
       return siteShopPhoto(value, background, title);
+    case 'video':
+      // site design piece 17
+      return siteVideo(value, background, title);
     default:
       return null;
   }

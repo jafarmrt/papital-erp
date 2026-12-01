@@ -13,6 +13,7 @@ import { HOME_PAGE_SLUG, HOME_PAGE_TITLE, HOME_SECTION_KIND_TITLES, isHomeSectio
 import { homePartsProblem, homeSectionAssetIds, homeSectionLinks, homeSectionOf, homeUnfinished } from './storefrontHomeRules.js';
 import { tileSectionAssetIds, tileSectionLinks, tileSectionOf, tileUnfinished } from './storefrontPageCardRules.js';
 import { shopPhotoOf, shopPhotoUnfinished } from './storefrontPageShopPhoto.js';
+import { videoSectionOf, videoSectionVideoIds, videoUnfinished } from './storefrontPageVideo.js';
 import type { SiteLink } from './storefrontSiteLinks.js';
 
 /**
@@ -27,6 +28,7 @@ export * from './storefrontHomeParts.js';
 export * from './storefrontPageCardParts.js';
 export { auditTileSection } from './storefrontPageCardRules.js';
 export * from './storefrontPageShopPhoto.js';
+export * from './storefrontPageVideo.js';
 export { auditHomeSection, homeSectionLinks } from './storefrontHomeRules.js';
 export type { SiteLink } from './storefrontSiteLinks.js';
 
@@ -153,6 +155,8 @@ function shownSectionOf(raw: unknown): PageSection {
       return tileSectionOf(raw, kind, background, keys);
     case 'shopPhoto':
       return shopPhotoOf(raw, background, keys);
+    case 'video':
+      return videoSectionOf(raw, background, keys);
     default:
       return isHomeSectionKind(kind) ? homeSectionOf(raw, kind, background, keys) : refuse('نوع بخش شناخته نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
   }
@@ -202,6 +206,8 @@ function unfinished(section: PageSection): string | null {
       return tileUnfinished(section);
     case 'shopPhoto':
       return shopPhotoUnfinished(section);
+    case 'video':
+      return videoUnfinished(section);
     default:
       return isHomeSection(section) ? homeUnfinished(section) : null;
   }
@@ -215,6 +221,8 @@ export function sectionAssetIds(section: PageSection): number[] {
     case 'gallery': return section.images.map(image => image.assetId);
     case 'people': return section.people.flatMap(person => (person.imageAssetId === null ? [] : [person.imageAssetId]));
     case 'tiles': case 'steps': return tileSectionAssetIds(section);
+    // site design piece 17: the poster is an image; the video itself is named by `pageVideoIds`
+    case 'video': return section.posterAssetId === null ? [] : [section.posterAssetId];
     default: return isHomeSection(section) ? homeSectionAssetIds(section) : [];
   }
 }
@@ -222,6 +230,11 @@ export function sectionAssetIds(section: PageSection): number[] {
 /** Every image of the media library a page names (its sections and its sharing image), each once */
 export const pageAssetIds = (page: Pick<PageValues, 'sections' | 'shareImageAssetId'>): number[] => [
   ...new Set([...(page.shareImageAssetId === null ? [] : [page.shareImageAssetId]), ...page.sections.flatMap(sectionAssetIds)]),
+];
+
+/** Every video of the media library a page's «فیلم کوتاه» parts name, each once (site design piece 17) */
+export const pageVideoIds = (page: Pick<PageValues, 'sections'>): number[] => [
+  ...new Set(page.sections.flatMap(section => (section.kind === 'video' ? videoSectionVideoIds(section) : []))),
 ];
 
 /** Every form of «فرم‌های سایت» a page's parts name, each once (v12 phase 10f) */

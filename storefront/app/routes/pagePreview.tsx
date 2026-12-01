@@ -3,7 +3,7 @@ import { pagePreview } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { faDigits } from '../lib/format';
 import { brandOf } from '../lib/meta';
-import { PageMediaProvider, previewMediaPath } from '../lib/pageMedia';
+import { PageMediaProvider, PageVideoProvider, previewMediaPath, previewVideoPath } from '../lib/pageMedia';
 import { shippingViewFor } from '../lib/pageView.server';
 import { SitePageView } from '../components/SitePageView';
 import { HomeSections } from '../components/home/HomeSections';
@@ -68,11 +68,13 @@ export default function PagePreview({ loaderData, matches }: Route.ComponentProp
         {`پیش‌نمایش پیش‌نویس است و هنوز روی سایت نیست.${endsAt ? ` این نشانی تا ساعت ${faDigits(endsAt)} کار می‌کند.` : ''}`}
       </p>
       <PageMediaProvider value={previewMediaPath(token)}>
-        {home ? (
-          home.sections.length > 0
-            ? <HomeSections sections={home.sections} shopName={brandOf(matches).fullName} data={{ lead: home.lead, featured: home.featured, newest: home.newest, categories: home.categories, collections: home.collections, freeShippingThreshold: root?.freeShippingThreshold ?? '', whatsapp: root?.whatsapp ?? '' }} />
-            : <><h1 className="sr-only">{page.title}</h1><p className="mx-auto max-w-3xl px-4 py-16 text-center text-muted-foreground">این پیش‌نویس صفحهٔ اصلی امروز چیزی برای نشان دادن ندارد (بخش‌هایش خاموش‌اند یا روز اسلایدهایش نرسیده است).</p></>
-        ) : <SitePageView page={page} shipping={shipping} siteUrl={siteUrl} preview />}
+        <PageVideoProvider value={previewVideoPath(token)}>
+          {home ? (
+            home.sections.length > 0
+              ? <HomeSections sections={home.sections} shopName={brandOf(matches).fullName} data={{ lead: home.lead, featured: home.featured, newest: home.newest, categories: home.categories, collections: home.collections, freeShippingThreshold: root?.freeShippingThreshold ?? '', whatsapp: root?.whatsapp ?? '' }} />
+              : <><h1 className="sr-only">{page.title}</h1><p className="mx-auto max-w-3xl px-4 py-16 text-center text-muted-foreground">این پیش‌نویس صفحهٔ اصلی امروز چیزی برای نشان دادن ندارد (بخش‌هایش خاموش‌اند یا روز اسلایدهایش نرسیده است).</p></>
+          ) : <SitePageView page={page} shipping={shipping} siteUrl={siteUrl} preview />}
+        </PageVideoProvider>
       </PageMediaProvider>
     </>
   );

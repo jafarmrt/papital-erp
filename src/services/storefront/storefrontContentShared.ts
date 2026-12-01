@@ -5,7 +5,7 @@ import { items, mediaAssets, storefrontContentAssets } from '../../db/schema.js'
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { can } from '../../middleware/authorize.js';
-import { SECTION_KIND_TITLES, auditHomeSection, auditShopPhoto, auditTileSection, sectionAssetIds, type PageSection, type RichDoc, type RichNode } from '../../lib/storefront/storefrontPageRules.js';
+import { SECTION_KIND_TITLES, auditHomeSection, auditShopPhoto, auditTileSection, auditVideoSection, sectionAssetIds, type PageSection, type RichDoc, type RichNode } from '../../lib/storefront/storefrontPageRules.js';
 import type { PageAssetInfo } from '../../lib/storefront/storefrontPageContracts.js';
 import { bestsellerDaysOf } from '../../lib/storefront/storefrontPageParts.js';
 
@@ -60,10 +60,10 @@ export async function checkContentReferences(tx: DbExecutor, names: { assetIds: 
  * An image a page did not name before is a file of the media library going towards the site, so whoever adds it must be
  * allowed to see the library (the rule of a campaign page's hero); keeping the images a page already has needs nothing more
  */
-export async function refuseNewContentImages(req: Request, assetIds: readonly number[], before: readonly number[], noun: string): Promise<void> {
+export async function refuseNewContentImages(req: Request, assetIds: readonly number[], before: readonly number[], noun: string, what = 'عکس'): Promise<void> {
   if (assetIds.every(id => before.includes(id))) return;
   if (!(await can(req.user as { role?: string } | undefined, 'media.view'))) {
-    throw new ForbiddenError(`برای افزودن عکس به ${noun}، دسترسی «مشاهده کتابخانه تصاویر» لازم است.`, { field: 'sections' }, 'STOREFRONT_PAGE_IMAGE_FORBIDDEN');
+    throw new ForbiddenError(`برای افزودن ${what} به ${noun}، دسترسی «مشاهده کتابخانه تصاویر» لازم است.`, { field: 'sections' }, 'STOREFRONT_PAGE_IMAGE_FORBIDDEN');
   }
 }
 
@@ -116,6 +116,8 @@ function auditSection(section: PageSection): Record<string, unknown> {
     // site design piece 12
     case 'tiles': case 'steps': return { ...base, ...auditTileSection(section, AUDIT_TEXT_MAX) };
     case 'shopPhoto': return { ...base, ...auditShopPhoto(section, AUDIT_TEXT_MAX) };
+    // site design piece 17
+    case 'video': return { ...base, ...auditVideoSection(section) };
     // v12 phase 10e: a part of the home page
     default: return { ...base, ...auditHomeSection(section) };
   }

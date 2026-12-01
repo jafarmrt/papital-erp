@@ -35,10 +35,35 @@ export interface PageAssetInfo {
   usable: boolean;
 }
 
+/** Site design piece 17: a video of the media library a page names, as its builder shows it */
+export interface PageVideoInfo {
+  assetId: number;
+  title: string;
+  /** why the page cannot be published with it (gone, not mp4, too large or too long); '' when it can */
+  problem: string;
+}
+
+/** Site design piece 17: one line of the videos a «فیلم کوتاه» part may name (`GET /api/storefront/pages/video-options`) */
+export interface PageVideoOption {
+  id: number;
+  title: string;
+  section: string;
+  itemCode: string;
+  sizeBytes: number;
+  /** null while the library has not measured it */
+  durationSeconds: number | null;
+  /** the library has a still of it (its first frame) */
+  hasThumb: boolean;
+}
+
+export interface PageVideoOptionPage { data: PageVideoOption[]; total: number; page: number; limit: number }
+
 export interface PageDetail extends PageListRow {
   /** the draft the builder edits */
   draft: PageValues;
   assets: PageAssetInfo[];
+  /** site design piece 17: the videos of its «فیلم کوتاه» parts, each with why it cannot go onto the site ('' when it can) */
+  videos?: PageVideoInfo[];
   /** v12 phase 10c: the places of «فهرست‌های سایت» (`header`, `drawer`, `footer`, `bottom`) that link to this page */
   menuPlaces: string[];
   /** v12 phase 10e: the collections of «کالکشن‌های سایت» whose «آشنایی بیشتر» leads to this page */

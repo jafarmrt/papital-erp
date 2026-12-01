@@ -1,12 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
 import type { CampaignHeroOptionPage } from '../../lib/storefront/storefrontCampaignContracts';
-import type { PageCreateInput, PageDetail, PageListRow, PagePreviewLink, PageSaveInput } from '../../lib/storefront/storefrontPageContracts';
+import type { PageCreateInput, PageDetail, PageListRow, PagePreviewLink, PageSaveInput, PageVideoOptionPage } from '../../lib/storefront/storefrontPageContracts';
 import { STOREFRONT_KEY } from './useStorefrontQueries';
 
 /** v12 phase 10b: «صفحه‌های سایت», the page builder of the sidebar's «فروشگاه سایت» */
 export const PAGES_KEY = [...STOREFRONT_KEY, 'pages'] as const;
 export const PAGE_IMAGE_OPTIONS_PAGE_SIZE = 24;
+
+/** Site design piece 17: the library's videos a «فیلم کوتاه» part may name; read only while the list is open (it needs «مشاهده کتابخانه تصاویر») */
+export function usePageVideoOptionsQuery(q: string, page: number, enabled: boolean) {
+  return useQuery<PageVideoOptionPage>({
+    queryKey: [...PAGES_KEY, 'video-options', q, page],
+    queryFn: async () => {
+      const params = new URLSearchParams({ page: String(page), limit: String(PAGE_IMAGE_OPTIONS_PAGE_SIZE) });
+      if (q.trim()) params.set('q', q.trim());
+      return (await fetchJson(`/storefront/pages/video-options?${params.toString()}`)) as PageVideoOptionPage;
+    },
+    enabled,
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
+  });
+}
 
 export function usePagesQuery() {
   return useQuery<PageListRow[]>({

@@ -112,7 +112,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
   const assets: AssetTitles = {
     titleOf: assetId => (assetId === null ? '' : (pickedTitles[assetId] ?? detail.assets.find(a => a.assetId === assetId)?.title ?? '')),
     unusable: assetId => assetId !== null && detail.assets.some(a => a.assetId === assetId && !a.usable),
-    remember: (assetId, title) => setPickedTitles(titles => ({ ...titles, [assetId]: title })),
+    remember: (assetId, title) => setPickedTitles(titles => ({ ...titles, [assetId]: title })), video: assetId => detail.videos?.find(v => v.assetId === assetId),
   };
   const set = <K extends keyof PageValues>(key: K, value: PageValues[K]) => setDraft(d => ({ ...d, [key]: value }));
   const setSection = (index: number, next: PageSection) => setDraft(d => ({ ...d, sections: d.sections.map((s, i) => (i === index ? next : s)) }));
