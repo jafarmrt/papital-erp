@@ -42,6 +42,8 @@ export default [
   route('account/wishlist/saved', 'routes/accountWishlistSaved.ts'),
   // v12 phase 12d: «منتظر موجود شدن», and where every «موجود شد خبرم کن» is sent
   route('account/stock-alerts', 'routes/accountStockAlerts.tsx'),
+  // v12 phase 12e: «نظرهای من», and where every review form of the site is sent
+  route('account/reviews', 'routes/accountReviews.tsx'),
   route('cart', 'routes/cart.tsx'),
   route('checkout', 'routes/checkout.tsx'),
   route('orders/track', 'routes/orderTrack.tsx'),

@@ -12,6 +12,8 @@ import { pageMeta } from '../lib/meta';
 import { Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
 import { ReceiptImageField } from '../components/ReceiptImageField';
 import { purchaseEvent, useSaleEvent } from '../components/SaleEvents';
+import { useRootData } from '../root';
+import { productPath } from '../lib/brand';
 
 /**
  * v11 phase 8.2: one order, as its buyer sees it. The page reads the order with the tracking key this browser kept when
@@ -120,6 +122,8 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   const { order, source, key, signedIn, placed, days } = loaderData;
   const answer = actionData as ActionAnswer | undefined;
   const busy = useNavigation().state === 'submitting';
+  // v12 phase 12e: an order of the buyer's account that arrived offers «نظرتان دربارهٔ این قطعه» beside each item
+  const reviewable = useRootData()?.reviewForms === true && source === 'account' && order.status === 'delivered';
   const bad = (f: string) => answer?.field === f;
   const shippingAmount = order.shipping.kind === 'cost' ? order.shipping.amount : '';
   // v12 phase 11b: what the sales took off (an order of an older ERP has none)
@@ -234,7 +238,12 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
         <ul className="mt-3 divide-y divide-border border-y border-border">
           {order.lines.map(line => (
             <li key={line.slug} className="flex justify-between gap-4 py-3">
-              <span className="leading-7">{line.name} <span className="text-muted-foreground">× {faNumber(line.quantity)}</span></span>
+              <span className="leading-7">
+                {line.name} <span className="text-muted-foreground">× {faNumber(line.quantity)}</span>
+                {reviewable && line.slug ? (
+                  <Link to={`${productPath(line.slug)}#review`} data-review-item={line.slug} className="mt-1 block text-sm font-bold text-brand hover:underline">نظرتان دربارهٔ این قطعه</Link>
+                ) : null}
+              </span>
               {/* before the sale and the code: each is its own row below (the ERP line carries them as its discount) */}
               <span className="shrink-0 font-bold">{formatPrice(order.discount || saleAmount ? grossOf(line) : line.lineAmount)}</span>
             </li>

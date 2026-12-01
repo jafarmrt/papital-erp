@@ -9,7 +9,7 @@ import { MOCK_PORT, SITE_BASE_URL, SITE_E2E_MEDIA_DIR, SITE_MOCK_URL, SITE_PORT 
  * The site runs as on the server (`node storefront/server.mjs` over its production build, `npx react-router build` in
  * storefront/ first). Run with `npm run test:e2e:storefront`; the ERP's own browser run is playwright.config.ts. v12 phase
  * 12a adds the list filters' panel (listFilters360.spec.ts), 12b the share button (share360.spec.ts), 12c the hearts and
- * «اخیراً دیده‌اید» (wishlist360.spec.ts), 12d «موجود شد خبرم کن» (stockAlerts360.spec.ts).
+ * «اخیراً دیده‌اید» (wishlist360.spec.ts), 12d «موجود شد خبرم کن» (stockAlerts360.spec.ts), 12e «نظر خریداران» (reviews360.spec.ts).
  */
 // the mock's own key, made up here; nothing real is ever reached
 const MOCK_KEY = 'e2e-site-key-not-a-secret';
@@ -59,7 +59,7 @@ export default defineConfig({
       stderr: 'pipe',
       // ordering on, with the shop's card and Sheba number; no SMS code, so a guest orders as in «حالت بی پیامک»; v12
       // phase 12c: «علاقه‌مندی‌ها» on, so every page is tried with its hearts
-      env: { MOCK_PORT: String(MOCK_PORT), MOCK_API_KEY: MOCK_KEY, MOCK_ORDERING: '1', MOCK_SMS_LOGIN: '0', MOCK_WISHLIST: '1', MOCK_STOCK_ALERTS: '1', MOCK_MEDIA_DIR: MEDIA_DIR },
+      env: { MOCK_PORT: String(MOCK_PORT), MOCK_API_KEY: MOCK_KEY, MOCK_ORDERING: '1', MOCK_SMS_LOGIN: '0', MOCK_WISHLIST: '1', MOCK_STOCK_ALERTS: '1', MOCK_REVIEWS: '1', MOCK_MEDIA_DIR: MEDIA_DIR },
     },
     {
       command: 'node storefront/server.mjs',

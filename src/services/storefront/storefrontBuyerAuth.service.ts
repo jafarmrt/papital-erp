@@ -26,6 +26,7 @@ import { smsLoginConfigured, smsLoginOn } from './storefrontSmsSettings.service.
 import { emailCodesOn } from './storefrontEmailOtp.service.js';
 import { consumePhoneProof } from './storefrontSmsOtp.service.js';
 import { cancelWaitingAlertsOf } from './storefrontStockAlertAccounts.js';
+import { hideEarlierHolderReviews } from './storefrontReviewAccounts.js';
 import {
   PASSWORD_TOKEN_PREFIX, SESSION_TOKEN_PREFIX, hashPassword, newToken, presentedToken, tokenHash, verifyPassword,
 } from './storefrontBuyerSecrets.js';
@@ -302,10 +303,12 @@ export async function smsSignIn(input: SmsLoginRequest): Promise<StorefrontSessi
         .where(and(eq(storefrontPasswordTokens.accountId, account.id), isNull(storefrontPasswordTokens.usedAt)));
       // v12 phase 12d review: and the requests «موجود شد خبرم کن» its maker left waiting (the phone's owner did not ask)
       const alertsCancelled = await cancelWaitingAlertsOf(tx, account.id, now);
+      // v12 phase 12e: and the maker's reviews leave the list of the phone's owner (the site still shows them)
+      const reviewsHidden = await hideEarlierHolderReviews(tx, account.id, now);
       await logActivity({
         tx, username: STOREFRONT_BOT_USER, action: 'UPDATE', entity: 'حساب خریدار سایت', entityId: account.id,
         description: `شمارهٔ ${account.phone} با پیامک تأیید شد؛ رمز، ایمیل و نشست‌های پیشین حساب پاک شد`,
-        details: { before: { passwordSet: Boolean(account.passwordHash), emailSet: Boolean(account.emailKey) }, after: { passwordSet: false, emailSet: false, alertsCancelled } },
+        details: { before: { passwordSet: Boolean(account.passwordHash), emailSet: Boolean(account.emailKey) }, after: { passwordSet: false, emailSet: false, alertsCancelled, reviewsHidden } },
       });
     }
     return newSession(tx, { ...account, ...updated });

@@ -61,7 +61,9 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
     });
     if (on.status !== 200) throw new Error(`turning the site on: ${on.status} ${JSON.stringify(on.body)}`);
     const apiKey = String((await erp.post('/api/storefront/api-key')).body.data?.apiKey ?? '');
-    const site = (url: string) => request(app).get(`/api/storefront/v1${url}`).set('Authorization', `Bearer ${apiKey}`);
+    // its own site-server address (`X-Forwarded-For` through the trusted loopback): the tests before it in a full run spend
+    // the Storefront API's shared per-minute limit under 127.0.0.1, which answered 429 here (#569)
+    const site = (url: string) => request(app).get(`/api/storefront/v1${url}`).set('X-Forwarded-For', '10.47.1.1').set('Authorization', `Bearer ${apiKey}`);
     const item = await createTestItem({ name: `گوشوارهٔ بسته ${tag}`, code: `SPB-${tag}`, collections: [] });
     itemIds.push(item.id);
     await orm.insert(itemPrices).values({ itemId: item.id, title: retailList, price: money('2000000'), currency: 'IRR' });

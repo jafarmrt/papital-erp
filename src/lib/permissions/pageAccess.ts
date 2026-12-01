@@ -137,6 +137,8 @@ export const PAGE_ACCESS = {
   '/site-notices': { gate: anyOf('site_content.view'), api: ['GET /api/storefront/notices/', 'GET /api/storefront/notices/:id'] },
   // v12 phase 10f: «پیام‌های سایت»: what visitors sent through the forms; their own keys (a message holds a person's name and number)
   '/site-messages': { gate: anyOf('site_messages.view'), api: ['GET /api/storefront/messages/', 'GET /api/storefront/messages/:id'] },
+  // v12 phase 12e: «نظرهای خریداران»: the buyers' reviews; their own keys (each review is tied to a buyer account)
+  '/site-reviews': { gate: anyOf('site_reviews.view'), api: ['GET /api/storefront/reviews/'] },
   '/reserved-items': { gate: anyOf('products.view', 'reports.view', 'warehouse.view', 'documents.view'), api: ['GET /api/inventory/reserved-items'] },
   '/transactions': { gate: anyOf('warehouse.view', 'accounting.view'), api: ['GET /api/transactions'] },
   '/accounting': { gate: { anyOf: ACCOUNTING_KEYS }, api: [] },

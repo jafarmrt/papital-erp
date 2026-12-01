@@ -19,6 +19,7 @@ import { resolveSiteCustomer } from './storefrontCustomer.js';
 import { DROP_EMAIL, nowPlus, revokeSessions, type AccountRecord } from './storefrontBuyerAuth.service.js';
 import { PASSWORD_TOKEN_PREFIX, newToken, tokenHash } from './storefrontBuyerSecrets.js';
 import { cancelWaitingAlertsOf } from './storefrontStockAlertAccounts.js';
+import { hideEarlierHolderReviews } from './storefrontReviewAccounts.js';
 
 /**
  * v11 phase 8.2b (package 18, start plan §6): the «خریداران عمده» page. `site_buyers.view` reads; `site_buyers.manage`
@@ -164,6 +165,7 @@ export async function approveBuyer(req: Request, id: number, input: ApproveBuyer
     if (!proven) await revokeSessions(tx, id);
     // v12 phase 12d review: the link reaches the phone's owner, who never asked for the maker's «موجود شد خبرم کن»
     const alertsCancelled = proven ? 0 : await cancelWaitingAlertsOf(tx, id, now);
+    const reviewsHidden = proven ? 0 : await hideEarlierHolderReviews(tx, id, now);
     const issued = await issuePasswordLink(tx, id, actor);
     await logActivity({
       req, tx, action: 'UPDATE', entity: 'حساب خریدار سایت', entityId: id,
@@ -171,7 +173,8 @@ export async function approveBuyer(req: Request, id: number, input: ApproveBuyer
       details: {
         before: { applicationStatus: account.applicationStatus, status: account.status, ...(proven ? {} : { emailSet: Boolean(account.emailKey) }) },
         after: { groupId: group.id, customerId: customer.id, ...(proven ? {} : { emailSet: false }) }, passwordLink: true,
-        ...(alertsCancelled ? { alertsCancelled } : {}),
+        // what the takeover took from the maker, always named for an unproven phone (0 when there was nothing)
+        ...(proven ? {} : { alertsCancelled, reviewsHidden }),
       },
     });
     return issued;

@@ -1,4 +1,5 @@
 import type { PublishBlocker, ShippingPricing, StockDisplay, StockStatus } from './storefrontRules.js';
+import type { StorefrontRating } from './storefrontReviewContracts.js';
 
 /**
  * v11 phase 8.1: the answers of the storefront routes, one contract for the server, the ERP settings tab and the
@@ -217,6 +218,8 @@ export interface StorefrontProductCard {
   saleEndsOn: string | null;
   stock: StorefrontStock;
   cover: StorefrontImage | null;
+  /** v12 phase 12e: the average of the accepted reviews and their count; absent while there is none or the switch is off */
+  rating?: StorefrontRating;
 }
 
 export interface StorefrontProductDetail extends StorefrontProductCard {
@@ -311,5 +314,7 @@ export interface StorefrontPublicSettings {
   wishlist?: boolean;
   /** v12 phase 12d: «خبر موجود شدن روی سایت باشد» (the button «موجود شد خبرم کن» on a product out of stock) */
   stockAlerts?: boolean;
+  /** v12 phase 12e: «نظر خریداران روی سایت باشد» (the stars, the product's reviews and the form) */
+  reviews?: boolean;
   shippingMethods: Array<Omit<ShippingMethodInput, 'isActive' | 'sortOrder'>>;
 }

@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 694
+تعداد مسیرها: 703
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -525,6 +525,10 @@
 | PUT | `/api/storefront/redirects/:id` | storefront.manage |
 | PUT | `/api/storefront/redirects/:id/active` | storefront.manage |
 | POST | `/api/storefront/redirects/import` | storefront.manage |
+| GET | `/api/storefront/reviews/` | site_reviews.view |
+| PUT | `/api/storefront/reviews/:id/reply` | site_reviews.manage |
+| PUT | `/api/storefront/reviews/:id/status` | site_reviews.manage |
+| PUT | `/api/storefront/reviews/site` | site_reviews.manage |
 | GET | `/api/storefront/sales/` | storefront.view |
 | POST | `/api/storefront/sales/` | storefront.manage |
 | DELETE | `/api/storefront/sales/:id` | storefront.manage |
@@ -556,6 +560,10 @@
 | POST | `/api/storefront/v1/account/orders/claim` | public |
 | POST | `/api/storefront/v1/account/phone` | public |
 | GET | `/api/storefront/v1/account/prices` | public |
+| GET | `/api/storefront/v1/account/reviews` | public |
+| DELETE | `/api/storefront/v1/account/reviews/:id` | public |
+| PUT | `/api/storefront/v1/account/reviews/:slug` | public |
+| GET | `/api/storefront/v1/account/reviews/product/:slug` | public |
 | GET | `/api/storefront/v1/account/stock-alerts` | public |
 | DELETE | `/api/storefront/v1/account/stock-alerts/:slug` | public |
 | POST | `/api/storefront/v1/account/stock-alerts/:slug` | public |
@@ -604,6 +612,7 @@
 | GET | `/api/storefront/v1/pages/:slug` | public |
 | GET | `/api/storefront/v1/products` | public |
 | GET | `/api/storefront/v1/products/:slug` | public |
+| GET | `/api/storefront/v1/products/:slug/reviews` | public |
 | GET | `/api/storefront/v1/redirects` | public |
 | GET | `/api/storefront/v1/seo` | public |
 | GET | `/api/storefront/v1/settings` | public |
