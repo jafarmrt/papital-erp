@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../middleware/asyncHandler.js';
@@ -17,9 +18,22 @@ import { pagePreviewVideoFile } from '../services/storefront/storefrontPagePrevi
  */
 const videoSchema = z.object({ params: z.object({ file: z.string().min(1).max(80) }).passthrough() });
 
+/**
+ * A range past the file's end (416) or a condition it fails (412) is answered as such, with the file's length for a 416
+ * (`Content-Range` with no range and the length), so a player or a cache in front asks again rightly; any other failure is a 404
+ */
+async function refusedRange(res: Response, filePath: string, status: number): Promise<void> {
+  const { size } = await fs.stat(filePath);
+  res.status(status).set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(status === 416 ? { 'Content-Range': `bytes */${size}` } : {}) }).end();
+}
+
 const sendVideo = (res: Response, filePath: string, cacheControl: string) => new Promise<void>((resolve, reject) => {
-  res.sendFile(filePath, { headers: { 'Content-Type': 'video/mp4', 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' }, dotfiles: 'deny' },
-    (err) => (err && !res.headersSent ? reject(new NotFoundError('پیدا نشد')) : resolve()));
+  res.sendFile(filePath, { headers: { 'Content-Type': 'video/mp4', 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' }, dotfiles: 'deny' }, (err) => {
+    if (!err || res.headersSent) return resolve();
+    const status = (err as { status?: unknown }).status;
+    if (status === 416 || status === 412) refusedRange(res, filePath, status).then(resolve, () => reject(new NotFoundError('پیدا نشد')));
+    else reject(new NotFoundError('پیدا نشد'));
+  });
 });
 
 export function storefrontVideoRoutes(): Router {

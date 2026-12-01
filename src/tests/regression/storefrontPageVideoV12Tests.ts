@@ -81,6 +81,8 @@ export async function runStorefrontPageVideoV12Tests(shouldRun: (id: string, ...
     const tooLong = await add({ sha256: shaOf(5), durationSeconds: 75 });
     const webm = await add({ sha256: shaOf(6), mimeType: 'video/webm', originalName: 'clip.webm' });
     const gone = await add({ sha256: shaOf(7), isDeleted: 1 });
+    // a video that fits and no copy of the page ever named
+    const fresh = await add({ sha256: shaOf(8) });
 
     const slug = `video-${tag}`;
     const created = await erp.post('/api/storefront/pages', { title: `فیلم ${tag}`, slug, template: null });
@@ -141,6 +143,8 @@ export async function runStorefrontPageVideoV12Tests(shouldRun: (id: string, ...
       || String(whole.body) !== clipBytes) wrong.push(`the whole video: ${whole.status} ${JSON.stringify(whole.headers)}`);
     const ranged = await site(`/videos/${shaOf(2)}.mp4`).set('Range', 'bytes=10-15');
     if (ranged.status !== 206 || ranged.headers['content-range'] !== `bytes 10-15/${clipBytes.length}` || ranged.headers['content-length'] !== '6') wrong.push(`a range of the video: ${ranged.status} ${JSON.stringify(ranged.headers)}`);
+    const past = await site(`/videos/${shaOf(2)}.mp4`).set('Range', 'bytes=999999-');
+    if (past.status !== 416 || past.headers['content-range'] !== `bytes */${clipBytes.length}`) wrong.push(`a range past the end: ${past.status} ${JSON.stringify(past.headers)}`);
     if ((await site(`/media/${shaOf(1)}.webp`)).status !== 200) wrong.push('the poster was not served');
     for (const file of [`${shaOf(3)}.mp4`, `${shaOf(2)}.webm`, `${shaOf(2)}`, `${shaOf(1)}.mp4`]) {
       if ((await site(`/videos/${file}`)).status !== 404) wrong.push(`${file} was served`);
@@ -155,12 +159,28 @@ export async function runStorefrontPageVideoV12Tests(shouldRun: (id: string, ...
     if ((await site(`/page-preview/videos/${shaOf(3)}.mp4`).set('X-Preview-Key', 'A'.repeat(43))).status !== 404) wrong.push('a preview video under another key');
     if ((await site(`/videos/${shaOf(3)}.mp4`)).status !== 404) wrong.push('the draft\'s new video was served on the site');
 
-    // 5) the builder's list offers only the videos that fit
+    // 5) a colleague who may not see the media library keeps the page's video but adds no new one; an image the page
+    // had is never kept as its video
+    const { loginTestUserWithSession } = await import('../fixtures/httpTestHelper.js');
+    const { createTestRole, createTestUser } = await import('../fixtures/factories.js');
+    const editorSession: Session = await loginTestUserWithSession(app, (await createTestUser({ role: (await createTestRole({ permissions: ['site_content.view', 'site_content.manage'] })).code })).username);
+    const editorPut = (list: unknown[]) => request(app).put(`/api/storefront/pages/${pageId}`).set('Cookie', editorSession.cookie).set('x-csrf-token', editorSession.csrfToken)
+      .send({ title: `فیلم ${tag}`, slug, seoTitle: '', seoDescription: '', noindex: false, shareImageAssetId: null, sections: list, version });
+    const keeps = await editorPut([part({ videoAssetId: draftClip, caption: 'نوشتهٔ تازه' })]);
+    if (keeps.status === 200) version = Number(keeps.body.data.version);
+    const adds = await editorPut([part({ videoAssetId: fresh })]);
+    if (keeps.status !== 200 || adds.status !== 403 || adds.body.code !== 'STOREFRONT_PAGE_IMAGE_FORBIDDEN' || !String(adds.body.error ?? adds.body.message ?? '').includes('فیلم')) {
+      wrong.push(`an editor without the library: keeps ${keeps.status}, adds ${adds.status} ${JSON.stringify(adds.body)}`);
+    }
+    const imageAsVideo = await save([part({ videoAssetId: poster })]);
+    if (imageAsVideo.status !== 422 || imageAsVideo.body.code !== 'STOREFRONT_PAGE_VIDEO_UNFIT') wrong.push(`the page's own image as its video: ${imageAsVideo.status} ${imageAsVideo.body.code}`);
+
+    // 6) the builder's list offers only the videos that fit
     const options = await erp.get(`/api/storefront/pages/video-options?q=${encodeURIComponent(`فیلم ${tag}`)}&limit=48`);
     const offered = ((options.body.data ?? []) as Body[]).map(row => Number(row.id)).sort((a, b) => a - b);
-    if (options.status !== 200 || JSON.stringify(offered) !== JSON.stringify([clip, draftClip].sort((a, b) => a - b))) wrong.push(`the list of videos: ${options.status} ${JSON.stringify(options.body)}`);
+    if (options.status !== 200 || JSON.stringify(offered) !== JSON.stringify([clip, draftClip, fresh].sort((a, b) => a - b))) wrong.push(`the list of videos: ${options.status} ${JSON.stringify(options.body)}`);
 
-    // 6) a part switched off, and a video gone from the library, are not on the site
+    // 7) a part switched off, and a video gone from the library, are not on the site
     await save([part({ hidden: true })]);
     await publish();
     if ((await site(`/videos/${shaOf(2)}.mp4`)).status !== 404) wrong.push('the video of a part switched off was served');

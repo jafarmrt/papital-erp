@@ -67,10 +67,11 @@ const listRowOf = (row: PageRecord, usedBy: string[] = []): PageListRow => ({
 });
 
 /** The checks and the image rows every content of the site shares (`storefrontContentShared.ts`), said for a page */
-const checkReferences = async (tx: DbExecutor, page: PageValues, mayKeep: readonly number[]) => {
-  await checkContentReferences(tx, { assetIds: pageAssetIds(page), itemIds: pageItemIds(page) }, mayKeep, 'صفحه');
-  // site design piece 17: the videos of its «فیلم کوتاه» parts are mp4 files of the library that fit the site
-  await checkPageVideos(tx, pageVideoIds(page), mayKeep);
+const checkReferences = async (tx: DbExecutor, page: PageValues, mayKeep: Had) => {
+  await checkContentReferences(tx, { assetIds: pageAssetIds(page), itemIds: pageItemIds(page) }, mayKeep.images, 'صفحه');
+  // site design piece 17: the videos of its «فیلم کوتاه» parts are mp4 files of the library that fit the site (an image
+  // the page had is never kept as its video, nor a video as an image)
+  await checkPageVideos(tx, pageVideoIds(page), mayKeep.videos);
   // v12 phase 10e: what a slide's button or a banner of the home page leads to is still there
   await checkSiteLinkReferences(tx, pageSectionLinks(page.sections));
   // v12 phase 10f: the form a «فرم» part shows is still one of «فرم‌های سایت» (on the site or not)
@@ -79,9 +80,15 @@ const checkReferences = async (tx: DbExecutor, page: PageValues, mayKeep: readon
     throw new ValidationError('فرمِ یکی از بخش‌های «فرم» دیگر در «فرم‌های سایت» نیست؛ فرم دیگری برگزینید یا آن بخش را بردارید.', { field: 'sections' }, 'STOREFRONT_PAGE_FORM_UNKNOWN');
   }
 };
+/** The images and (site design piece 17) the videos of the library a page already names, each kind apart */
+interface Had { images: readonly number[]; videos: readonly number[] }
+const NOTHING_HAD: Had = { images: [], videos: [] };
 /** The files of the library a page names: its images and (site design piece 17) its videos */
 const libraryIds = (page: Pick<PageValues, 'sections' | 'shareImageAssetId'>): number[] => [...pageAssetIds(page), ...pageVideoIds(page)];
-const refuseNewImagesWithoutMedia = (req: Request, page: PageValues, before: readonly number[]) => refuseNewContentImages(req, libraryIds(page), before, 'صفحه');
+const refuseNewImagesWithoutMedia = async (req: Request, page: PageValues, before: Had) => {
+  await refuseNewContentImages(req, pageAssetIds(page), before.images, 'صفحه');
+  await refuseNewContentImages(req, pageVideoIds(page), before.videos, 'صفحه', 'فیلم');
+};
 const writeContentAssets = (tx: DbExecutor, contentId: number, assetIds: readonly number[]) => writeContentAssetRows(tx, CONTENT_KIND, contentId, assetIds);
 
 async function detailOf(executor: DbExecutor, row: PageRecord): Promise<PageDetail> {
@@ -183,7 +190,10 @@ export async function saveDraft(req: Request, id: number, input: PageSaveInput):
       await redirectMovedPage(req, tx, { from: `/pages/${row.slug}`, to: `/pages/${page.slug}`, title: page.title, onSite: false });
     }
     // the images (and videos) the page already has: its draft's, and those of its copy on the site (which «برگرداندن» brings back)
-    const had = [...libraryIds(before), ...(row.published ? libraryIds(row.published) : [])];
+    const had: Had = {
+      images: [...pageAssetIds(before), ...(row.published ? pageAssetIds(row.published) : [])],
+      videos: [...pageVideoIds(before), ...(row.published ? pageVideoIds(row.published) : [])],
+    };
     await refuseNewImagesWithoutMedia(req, page, had);
     await checkReferences(tx, page, had);
     const actor = actorOf(req);
@@ -207,7 +217,7 @@ export async function publishPage(req: Request, id: number, version: number): Pr
     const checked = checkedPage(draftOf(row), { forPublish: true, ...rulesOf(row) });
     if (checked.problem) throw refused(checked.problem);
     const page = checked.page;
-    await checkReferences(tx, page, []);
+    await checkReferences(tx, page, NOTHING_HAD);
     const copy = publishedCopyOf(page);
     if (sameCopy(copy, row.published)) return;
     if (row.published === null && row.kind === 'custom') await clearRedirectFrom(req, tx, `/pages/${row.slug}`);

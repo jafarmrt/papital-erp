@@ -60,10 +60,10 @@ export async function checkContentReferences(tx: DbExecutor, names: { assetIds: 
  * An image a page did not name before is a file of the media library going towards the site, so whoever adds it must be
  * allowed to see the library (the rule of a campaign page's hero); keeping the images a page already has needs nothing more
  */
-export async function refuseNewContentImages(req: Request, assetIds: readonly number[], before: readonly number[], noun: string): Promise<void> {
+export async function refuseNewContentImages(req: Request, assetIds: readonly number[], before: readonly number[], noun: string, what = 'عکس'): Promise<void> {
   if (assetIds.every(id => before.includes(id))) return;
   if (!(await can(req.user as { role?: string } | undefined, 'media.view'))) {
-    throw new ForbiddenError(`برای افزودن عکس به ${noun}، دسترسی «مشاهده کتابخانه تصاویر» لازم است.`, { field: 'sections' }, 'STOREFRONT_PAGE_IMAGE_FORBIDDEN');
+    throw new ForbiddenError(`برای افزودن ${what} به ${noun}، دسترسی «مشاهده کتابخانه تصاویر» لازم است.`, { field: 'sections' }, 'STOREFRONT_PAGE_IMAGE_FORBIDDEN');
   }
 }
 

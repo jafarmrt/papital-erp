@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sitePageSection } from '../app/lib/pages';
 import { PageVideoProvider, PageMediaProvider, previewMediaPath, previewVideoPath } from '../app/lib/pageMedia';
 import { PageSections } from '../app/components/PageSections';
+import { playSilentLoop } from '../app/lib/silentLoop';
 
 const V = 'c'.repeat(64);
 const P = 'd'.repeat(64);
@@ -124,5 +125,72 @@ describe('the address of a video', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     expect((await ask(`/preview/${OTHER}/video/${V}.mp4`)).status).toBe(404);
     expect((await ask(`/preview/not-a-key/video/${V}.mp4`)).status).toBe(404);
+  });
+});
+
+describe('a silent looping video playing by itself', () => {
+  const fake = () => {
+    const listeners = new Map<string, () => void>();
+    const video = {
+      muted: false, paused: true, plays: 0,
+      play() { this.plays += 1; this.paused = false; return Promise.resolve(); },
+      // as a browser does: the event comes later, on its own
+      pause() { this.paused = true; queueMicrotask(() => listeners.get('pause')?.()); },
+      addEventListener: (type: string, fn: () => void) => { listeners.set(type, fn); },
+      removeEventListener: (type: string) => { listeners.delete(type); },
+      fire: (type: string) => listeners.get(type)?.(),
+      listening: () => listeners.size,
+    };
+    let seen: (inView: boolean) => void = () => undefined;
+    let watching = false;
+    const watch = (callback: (inView: boolean) => void) => { seen = callback; watching = true; return () => { watching = false; }; };
+    return { video, watch, view: (inView: boolean) => seen(inView), watching: () => watching };
+  };
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  it('plays silently in view and pauses out of it, and lets go when it is no longer drawn', async () => {
+    const { video, watch, view, watching } = fake();
+    const stop = playSilentLoop(video, watch, false);
+    expect(video.muted).toBe(true);
+    view(false);
+    expect(video.plays).toBe(0);
+    view(true);
+    expect(video.paused).toBe(false);
+    view(false);
+    await tick();
+    expect(video.paused).toBe(true);
+    view(true);
+    expect(video.plays).toBe(2);
+    stop();
+    expect(watching()).toBe(false);
+    expect(video.listening()).toBe(0);
+  });
+
+  it('never starts again by itself once the visitor paused it or turned its sound on', async () => {
+    const paused = fake();
+    playSilentLoop(paused.video, paused.watch, false);
+    paused.view(true);
+    paused.video.paused = true;
+    paused.video.fire('pause');
+    paused.view(false);
+    paused.view(true);
+    expect(paused.video.plays).toBe(1);
+    const loud = fake();
+    playSilentLoop(loud.video, loud.watch, false);
+    loud.view(true);
+    loud.video.muted = false;
+    loud.video.fire('volumechange');
+    loud.view(false);
+    await tick();
+    expect(loud.video.paused).toBe(false);
+  });
+
+  it('does nothing by itself for a visitor who asked for less motion', () => {
+    const { video, watch, view, watching } = fake();
+    playSilentLoop(video, watch, true);
+    view(true);
+    expect(video.plays).toBe(0);
+    expect(watching()).toBe(false);
+    expect(video.muted).toBe(false);
   });
 });
