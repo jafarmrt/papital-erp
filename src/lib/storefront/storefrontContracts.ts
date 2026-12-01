@@ -144,6 +144,8 @@ export interface StorefrontProductAdminRow {
   compareAtPrice: string | null;
   /** the «٪» the site shows beside it; null when the site does not show it (no retail price, or not above it) */
   discountPercent: number | null;
+  /** v12 phase 12c: how many buyer accounts keep the item in «علاقه‌مندی‌ها» now */
+  wishlisted: number;
 }
 
 export interface StorefrontProductAdminPage {
@@ -152,6 +154,8 @@ export interface StorefrontProductAdminPage {
   publishedCount: number;
   page: number;
   limit: number;
+  /** v12 phase 12c: «علاقه‌مندی‌ها روی سایت باشد» */
+  wishlistEnabled: boolean;
 }
 
 export interface StorefrontProductInput {
@@ -300,5 +304,10 @@ export interface StorefrontPublicSettings {
   emailLogin: boolean;
   /** v11 phase 8.2: the site takes orders («ثبت سفارش» on), so the pages offer the cart and checkout */
   ordering: boolean;
+  /**
+   * v12 phase 12c: «علاقه‌مندی‌ها روی سایت باشد»: the hearts, «علاقه‌مندی‌های من» (with `ordering`, as every account page)
+   * and «اخیراً دیده‌اید». Absent from an older ERP, which is off.
+   */
+  wishlist?: boolean;
   shippingMethods: Array<Omit<ShippingMethodInput, 'isActive' | 'sortOrder'>>;
 }

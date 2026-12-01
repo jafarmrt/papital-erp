@@ -30,3 +30,4 @@ export * from './storefrontCollections';
 export * from './storefrontForms';
 export * from './storefrontNotices';
 export * from './storefrontSales';
+export * from './storefrontWishlist';

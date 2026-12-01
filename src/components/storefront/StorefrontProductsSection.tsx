@@ -7,11 +7,13 @@ import { PUBLISH_BLOCKER_MESSAGES } from '../../lib/storefront/storefrontRules';
 import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber';
 import { errorMessageOf } from '../../utils';
 import { StorefrontProductEditor } from './StorefrontProductEditor';
+import { WishlistOnSite } from './WishlistOnSite';
 
 /**
  * v11 phase 8.1: which finished products are on the site. Each row shows the retail price of the site's list, the cover,
  * the sellable stock of the site's warehouse and, when it cannot be published, why. v12 phase 10h: and the «قیمت پیش از
- * تخفیف» with its «٪», or why the site does not show it.
+ * تخفیف» with its «٪», or why the site does not show it. v12 phase 12c: and how many buyer accounts keep it in «علاقه‌مندی‌ها»,
+ * under the switch «علاقه‌مندی‌ها روی سایت باشد».
  */
 const FILTERS: Array<{ value: StorefrontProductFilter['published']; label: string }> = [
   { value: 'all', label: 'همه' }, { value: 'published', label: 'روی سایت' }, { value: 'unpublished', label: 'منتشرنشده' },
@@ -51,6 +53,7 @@ export function StorefrontProductsSection({ canManage }: { canManage: boolean })
         </div>
       </div>
 
+      {page && <WishlistOnSite enabled={page.wishlistEnabled === true} canManage={canManage} />}
       {editing && <StorefrontProductEditor key={editing.itemId} row={editing} onClose={() => setEditing(null)} />}
       {products.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
       {products.isError && <p className="text-xs text-rose-700">{errorMessageOf(products.error)}</p>}
@@ -64,6 +67,7 @@ export function StorefrontProductsSection({ canManage }: { canManage: boolean })
                 <th className="p-2 text-start font-bold">کالا</th>
                 <th className="p-2 text-start font-bold">قیمت تکی ({rial.label})</th>
                 <th className="p-2 text-start font-bold">موجودی قابل فروش</th>
+                <th className="p-2 text-start font-bold">علاقه‌مندی</th>
                 <th className="p-2 text-start font-bold">وضعیت</th>
                 <th className="p-2"><span className="sr-only">کار</span></th>
               </tr>
@@ -88,6 +92,7 @@ export function StorefrontProductsSection({ canManage }: { canManage: boolean })
                       </p>)}
                   </td>
                   <td className="p-2">{formatPersianNumber(row.sellable)}</td>
+                  <td className="p-2">{formatPersianNumber(row.wishlisted ?? 0)}</td>
                   <td className="p-2">
                     {row.published
                       ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700">روی سایت</span>
