@@ -26,6 +26,8 @@ describe('the label of a row of products on the site', () => {
     expect(read({ badge: 'پ'.repeat(40) })).toHaveLength(20);
     expect(read({})).toBe('');
     expect(read({ badge: 7 })).toBe('');
+    // only characters that draw nothing: no empty label on the cards
+    expect(read({ badge: '\u200c\u200b ' })).toBe('');
   });
 
   it('draws it on every card of the row, above the sale label in the same corner, and nothing more without it', () => {

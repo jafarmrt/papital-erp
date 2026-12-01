@@ -85,9 +85,12 @@ describe('the sums behind a bestsellers row', () => {
     netSold.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     const early = soldInLast(60);
     keepBestsellersFor(BESTSELLERS_KEEP_MS);
-    finish(new Map([[1, 1]]));
-    await early;
+    // asked again while the old read still runs: a read of its own, not the old one
     netSold.mockResolvedValueOnce(new Map([[3, 3]])).mockResolvedValueOnce(new Map([[4, 4]]));
+    const fresh = soldInLast(60);
+    finish(new Map([[1, 1]]));
+    expect([...(await early)]).toEqual([[1, 1]]);
+    expect([...(await fresh)]).toEqual([[3, 3]]);
     expect([...(await soldInLast(60))]).toEqual([[3, 3]]);
     expect([...(await soldInLast(90))]).toEqual([[4, 4]]);
     expect(netSold).toHaveBeenCalledTimes(3);
