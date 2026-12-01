@@ -3,12 +3,12 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { faNumber } from '../lib/format';
 
 /** Plain links, so every page of a list has its own address (and works without JavaScript) */
-export function Pagination({ page, pages, hrefOf }: { page: number; pages: number; hrefOf: (page: number) => string }) {
+export function Pagination({ page, pages, hrefOf, label = 'صفحه‌ها' }: { page: number; pages: number; hrefOf: (page: number) => string; label?: string }) {
   if (pages <= 1) return null;
   const numbers = Array.from({ length: pages }, (_, i) => i + 1).filter(n => n === 1 || n === pages || Math.abs(n - page) <= 1);
   const cell = 'flex size-11 items-center justify-center rounded-control border border-border';
   return (
-    <nav className="mt-12 flex items-center justify-center gap-2" aria-label="صفحه‌ها">
+    <nav className="mt-12 flex items-center justify-center gap-2" aria-label={label}>
       {page > 1 ? <Link to={hrefOf(page - 1)} className={cell} aria-label="صفحهٔ قبل"><ChevronRight className="size-5" aria-hidden /></Link> : null}
       {numbers.map((n, i) => (
         <span key={n} className="flex items-center gap-2">

@@ -21,6 +21,7 @@ import { hashPassword } from './storefrontBuyerSecrets.js';
 import { emailCodesOn } from './storefrontEmailOtp.service.js';
 import { smsLoginOn } from './storefrontSmsSettings.service.js';
 import { cancelWaitingAlertsOf } from './storefrontStockAlertAccounts.js';
+import { hideEarlierHolderReviews } from './storefrontReviewAccounts.js';
 
 /**
  * v12 phase 8e (start plan §5, owner's decision 7): the email side of buyer accounts, and a forgotten password.
@@ -111,12 +112,14 @@ export async function resetPassword(input: ResetPasswordRequest): Promise<Storef
       .where(and(eq(storefrontPasswordTokens.accountId, account.id), isNull(storefrontPasswordTokens.usedAt)));
     // v12 phase 12d review: a takeover cancels the requests «موجود شد خبرم کن» the account's maker left waiting
     const alertsCancelled = takeover ? await cancelWaitingAlertsOf(tx, account.id, now) : 0;
+    // v12 phase 12e: and the maker's reviews leave the list of the phone's owner
+    const reviewsHidden = takeover ? await hideEarlierHolderReviews(tx, account.id, now) : 0;
     await logActivity({
       tx, username: STOREFRONT_BOT_USER, action: 'UPDATE', entity: 'حساب خریدار سایت', entityId: account.id,
       description: `رمز حساب خریدار سایت با کد ${byPhone ? 'پیامکی' : 'ایمیلی'} تازه شد؛ نشست‌های پیشین بسته شد`,
       details: {
         before: { passwordSet: Boolean(account.passwordHash), ...(takeover ? { emailSet: Boolean(account.emailKey) } : {}) },
-        after: { passwordSet: true, by: byPhone ? 'sms' : 'email', ...(takeover ? { emailSet: false, alertsCancelled } : {}) },
+        after: { passwordSet: true, by: byPhone ? 'sms' : 'email', ...(takeover ? { emailSet: false, alertsCancelled, reviewsHidden } : {}) },
       },
     });
     return newSession(tx, { ...account, ...updated });

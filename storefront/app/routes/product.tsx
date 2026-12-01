@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { data, Form, Link } from 'react-router';
 import { MessageCircle, ShoppingBag, Truck, Hand, ShieldCheck } from 'lucide-react';
 import type { Route } from './+types/product';
-import { catalog, product as productBySlug, publicSettings } from '../lib/api.server';
+import { catalog, product as productBySlug, productReviews, publicSettings } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { GROUP_PAGE_HEADERS, pageHeaders, pricingGroup } from '../lib/buyerGroup.server';
 import { groupPriced, groupPricedList, type GroupPriced } from '../lib/groupPrices';
@@ -29,6 +29,11 @@ import { RecentlyViewed } from '../components/RecentlyViewed';
 import { rememberSeen } from '../lib/wishlist';
 import { StockAlertButton, alertShown } from '../components/StockAlertButton';
 import { alertStateFor } from '../lib/stockAlerts.server';
+import { sessionOf } from '../lib/account.server';
+import { reviewStateFor } from '../lib/reviews.server';
+import { reviewNote } from '../lib/reviews';
+import { ProductReviews, type ReviewPart } from '../components/ProductReviews';
+import { REVIEWS_IN_JSON_LD, type StorefrontProductReviews } from '@erp/storefront/storefrontReviewContracts';
 
 // v12 phase 12c: a heart changed in place reads nothing of the page again
 export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
@@ -56,6 +61,18 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const most = lineLimit(group, item.stock.quantity);
   // v12 phase 12d: «موجود شد خبرم کن» for a product out of stock (an account's, so only while the site takes orders)
   const alert = item.stock.status === 'out' && settings.stockAlerts === true && settings.ordering === true ? await alertStateFor(request, item.slug) : null;
+  // v12 phase 12e: «نظر خریداران»: a page of the accepted reviews (`?reviews=`), and the buyer's own part while the form is on
+  const url = new URL(request.url);
+  const asked = Number(url.searchParams.get('reviews') ?? '1');
+  const forms = settings.reviews === true && settings.ordering === true;
+  const [list, mine] = settings.reviews === true
+    ? await Promise.all([
+      // a section of the page: a shop that cannot answer it just then leaves it out, never the product
+      productReviews(item.slug, Number.isInteger(asked) && asked >= 1 && asked <= 9999 ? asked : 1).catch(() => null),
+      forms ? reviewStateFor(request, item.slug) : null,
+    ])
+    : [null, null];
+  const reviews: ReviewPart = { list, mine, forms, signedIn: sessionOf(request) !== '', note: reviewNote(url.searchParams.get('review')) };
   const page = {
     item,
     // v12 phase 11d: the price the buyer sees, their group's (with its own sale) or, for a guest or a retail buyer, the
@@ -70,6 +87,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     relatedTitle: item.collections[0] ? `دیگر قطعه‌های کالکشن ${item.collections[0]}` : `دیگر ${item.category}‌ها`,
     siteUrl: siteEnv().siteUrl,
     alert,
+    reviews,
   };
   return buyer ? data(page, { headers: GROUP_PAGE_HEADERS }) : page;
 }
@@ -99,7 +117,19 @@ export function fullCartNote({ inCart, limit, byStock }: { inCart: number; limit
 /** The buyer's own cart and group shape the page, so nothing between keeps it for another */
 export const headers = ({ loaderHeaders }: Route.HeadersArgs) => pageHeaders(loaderHeaders, { 'Cache-Control': 'private, no-cache' });
 
-function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: SiteShop) {
+/** v12 phase 12e: the average and the newest reviews, only while at least one accepted review is shown */
+function ratingLd(list: StorefrontProductReviews | null) {
+  if (!list || list.count < 1) return {};
+  const rating = (value: number) => ({ '@type': 'Rating', ratingValue: value, bestRating: 5, worstRating: 1 });
+  return {
+    aggregateRating: { '@type': 'AggregateRating', ratingValue: list.average, reviewCount: list.count, bestRating: 5, worstRating: 1 },
+    review: (list.page === 1 ? list.data : []).slice(0, REVIEWS_IN_JSON_LD).map(r => ({
+      '@type': 'Review', author: { '@type': 'Person', name: r.name }, datePublished: r.day, reviewRating: rating(r.stars), ...(r.text ? { reviewBody: r.text } : {}),
+    })),
+  };
+}
+
+function productJsonLd({ item, shipping, reviews }: ProductData, siteUrl: string, shop: SiteShop) {
   const returns = offerReturns(shop.returns);
   const photos = item.images.length ? item.images : item.cover ? [item.cover] : [];
   const availability = item.stock.status === 'out' ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock';
@@ -113,6 +143,7 @@ function productJsonLd({ item, shipping }: ProductData, siteUrl: string, shop: S
     description: item.seoDescription || item.description.slice(0, 300),
     ...(photos.length ? { image: photos.map(i => `${siteUrl}${mediaPath(i.sha256)}`) } : {}),
     brand: { '@type': 'Brand', name: shop.brand.fullName },
+    ...ratingLd(reviews.list),
     offers: {
       '@type': 'Offer', priceCurrency: 'IRR', price: item.retailPrice, availability, url: `${siteUrl}${productPath(item.slug)}`,
       ...(shipping.length ? { shippingDetails: shipping } : {}),
@@ -275,6 +306,9 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
       {sameDesign.length ? (
         <ProductRow id="same-design" title="از همین طرح" note="همین نقش، روی قطعه‌های دیگر" products={sameDesign} />
       ) : null}
+
+      {/* v12 phase 12e: «نظر خریداران» (while the shop shows them) */}
+      <ProductReviews key={item.slug} slug={item.slug} part={loaderData.reviews} />
 
       {related.length ? <ProductRow id="related" title={relatedTitle} products={related} /> : null}
 

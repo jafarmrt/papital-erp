@@ -63,6 +63,20 @@ const stockAlerts = new Map();
 let alertChannel = 'sms';
 let alertFail = 0;
 let alertSeq = 0;
+// v12 phase 12e: «نظر خریداران روی سایت باشد», off unless MOCK_REVIEWS=1 (or `/__mock/reviews?on=1`). The reviews in
+// memory: `/__mock/reviews?seed=<slug>&stars=4&name=…&text=…` adds an accepted one, `?eligible=<slug>` lets every account
+// review that product (as a delivered order of it would), `?accept=<id>` accepts one, `?fail=503` answers the next write so
+settings.reviews = process.env.MOCK_REVIEWS === '1';
+const reviews = [];
+const reviewable = new Set();
+let reviewSeq = 0;
+let reviewFail = 0;
+const shownReviews = slug => reviews.filter(r => r.slug === slug && r.status === 'accepted' && !r.removed);
+const ratingOf = (slug) => {
+  const shown = settings.reviews ? shownReviews(slug) : [];
+  if (!shown.length) return null;
+  return { average: Math.round((shown.reduce((a, r) => a + r.stars, 0) / shown.length) * 10) / 10, count: shown.length };
+};
 if (settings.ordering && !settings.payment.cardNumber) settings.payment = { cardNumber: '6037990000000000', cardHolder: 'فروشگاه نمونه', bankName: 'بانک نمونه', iban: 'IR000000000000000000000000' };
 
 const brand = await readFile(path.join(dir, 'brand.json'), 'utf8').then(JSON.parse).catch(() => ({ logo: '', favicon: '' }));
@@ -174,12 +188,14 @@ const fold = s => String(s).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, '�
 // v12 phase 10h: «قیمت پیش از تخفیف» and its «٪», as the ERP sends them (null for an item without one)
 const card = ({ slug, sku, name, category, collections, retailPrice, compareAtPrice = null, discountPercent = null, saleEndsOn = null, stock, cover }) => ({
   slug, sku, name, category, collections, retailPrice, compareAtPrice, discountPercent, saleEndsOn, stock, cover,
+  ...(ratingOf(slug) ? { rating: ratingOf(slug) } : {}),
 });
 // like the ERP: the transfer code links items of one design («هم‌طرح») and is never sent
 // (nor is the day of the last change, which only the feed carries)
 const detail = ({ itemId: _id, transferCode, updatedAt: _changed, ...rest }) => ({
   compareAtPrice: null, discountPercent: null, saleEndsOn: null,
   ...rest,
+  ...(ratingOf(rest.slug) ? { rating: ratingOf(rest.slug) } : {}),
   sameDesign: transferCode ? products.filter(p => p.transferCode === transferCode && p.slug !== rest.slug).slice(0, 12).map(card) : [],
 });
 const cmp = (a, b) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0);
@@ -518,6 +534,19 @@ createServer(async (req, res) => {
     if (url.searchParams.has('fail')) alertFail = Number(url.searchParams.get('fail')) || 0;
     return send(res, 200, { on: settings.stockAlerts, channel: alertChannel, lists: Object.fromEntries(stockAlerts) });
   }
+  if (url.pathname === '/__mock/reviews') {
+    const q = name => url.searchParams.get(name);
+    if (url.searchParams.has('on')) settings.reviews = q('on') === '1';
+    if (q('eligible')) reviewable.add(q('eligible'));
+    if (q('seed')) {
+      reviews.push({ id: ++reviewSeq, owner: '', slug: q('seed'), name: q('seed'), stars: Number(q('stars') ?? 5), text: q('text') ?? '', status: 'accepted',
+        reply: q('reply') ?? '', displayName: q('name') ?? 'خریدار', day: `2026-11-${String(10 + (reviewSeq % 18)).padStart(2, '0')}`, removed: false });
+    }
+    if (q('accept')) { const r = reviews.find(x => x.id === Number(q('accept'))); if (r) r.status = 'accepted'; }
+    if (url.searchParams.has('fail')) reviewFail = Number(q('fail')) || 0;
+    if (url.searchParams.has('reset')) { reviews.length = 0; reviewable.clear(); }
+    return send(res, 200, { on: settings.reviews, reviews });
+  }
   if (url.pathname === '/__mock/wishlist') {
     if (url.searchParams.has('on')) settings.wishlist = url.searchParams.get('on') === '1';
     if (url.searchParams.has('fail')) wishlistFail = Number(url.searchParams.get('fail')) || 0;
@@ -696,6 +725,65 @@ createServer(async (req, res) => {
         : asked.find(a => onSite && a.slug === one[1] && a.status === 'waiting');
       if (row) row.status = 'cancelled';
       return send(res, 200, { data: waiting() });
+    }
+    return send(res, 404, { error: 'پیدا نشد' });
+  }
+  // v12 phase 12e: as the ERP: a product's accepted reviews, ten a page, while the switch is on
+  const reviewsOfProduct = /^\/products\/([a-z0-9]+(?:-[a-z0-9]+)*)\/reviews$/.exec(route);
+  if (reviewsOfProduct) {
+    const product = products.find(p => p.slug === reviewsOfProduct[1]);
+    if (!settings.reviews || !product) return send(res, 404, { error: 'پیدا نشد' });
+    const page = Number(url.searchParams.get('page') ?? 1);
+    const shown = shownReviews(product.slug).slice().reverse();
+    const stars = [1, 2, 3, 4, 5].map(n => shown.filter(r => r.stars === n).length);
+    return send(res, 200, { data: {
+      average: ratingOf(product.slug)?.average ?? 0, count: shown.length, stars, page, pageSize: 10,
+      data: shown.slice((page - 1) * 10, page * 10).map(r => ({ name: r.displayName, stars: r.stars, text: r.text, day: r.day, reply: r.reply })),
+    } });
+  }
+  // and the account's own: 404 while the switch (or ordering) is off, 401 without a session; only for a product it may review
+  if (route === '/account/reviews' || route.startsWith('/account/reviews/')) {
+    if (!settings.reviews || !settings.ordering) return send(res, 404, { error: 'پیدا نشد' });
+    const owner = accountOf(req);
+    if (!owner) return send(res, 401, { error: 'برای این کار وارد حساب خود شوید.', code: 'STOREFRONT_SESSION_REQUIRED' });
+    const shownAs = String(accounts.get(owner)?.name ?? '').trim().split(/\s+/u)[0] || 'خریدار';
+    const live = () => reviews.filter(r => r.owner === owner && !r.removed);
+    const mineView = r => ({ id: r.id, slug: r.slug, name: r.name, onSite: products.some(p => p.slug === r.slug), stars: r.stars, text: r.text, status: r.status, reply: r.reply, writtenAt: '2026-12-01T08:00:00.000Z' });
+    if (route === '/account/reviews' && req.method === 'GET') {
+      return send(res, 200, { data: { data: live().map(mineView), shownAs, toReview: [...reviewable].filter(slug => !live().some(r => r.slug === slug)).map(slug => ({ slug, name: products.find(p => p.slug === slug)?.name ?? slug })) } });
+    }
+    const state = /^\/account\/reviews\/product\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(route);
+    if (state && req.method === 'GET') {
+      if (!products.some(p => p.slug === state[1])) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_PRODUCT_NOT_FOUND' });
+      const mine = live().find(r => r.slug === state[1]);
+      return send(res, 200, { data: { eligible: reviewable.has(state[1]), shownAs, mine: mine ? mineView(mine) : null } });
+    }
+    const write = /^\/account\/reviews\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(route);
+    if (write && req.method === 'PUT') {
+      const body = await readBody(req);
+      lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body };
+      if (reviewFail) { const status = reviewFail; reviewFail = 0; return send(res, status, { error: 'در دسترس نیست' }); }
+      const product = products.find(p => p.slug === write[1]);
+      if (!product) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_PRODUCT_NOT_FOUND' });
+      if (!reviewable.has(product.slug)) return send(res, 403, { error: 'فقط پس از رسیدن سفارشی که این کالا را داشته می‌توانید برای آن نظر بنویسید.', code: 'STOREFRONT_REVIEW_NOT_ELIGIBLE' });
+      if (!Number.isInteger(body.stars) || body.stars < 1 || body.stars > 5) return send(res, 400, { error: 'درخواست نادرست' });
+      const text = String(body.text ?? '').replace(/\r\n?/g, '\n').trim();
+      if ([...text].length > 1000) return send(res, 422, { error: 'متن نظر حداکثر ۱٬۰۰۰ نویسه است.', code: 'STOREFRONT_REVIEW_FIELD_INVALID', details: { field: 'text' } });
+      let mine = live().find(r => r.slug === product.slug);
+      if (!mine) {
+        mine = { id: ++reviewSeq, owner, slug: product.slug, name: product.name, stars: 0, text: '', status: 'pending', reply: '', displayName: shownAs, day: '2026-12-01', removed: false };
+        reviews.push(mine);
+      }
+      if (mine.stars !== body.stars || mine.text !== text) Object.assign(mine, { stars: body.stars, text, status: 'pending', reply: '' });
+      return send(res, 200, { data: { eligible: true, shownAs, mine: mineView(mine) } });
+    }
+    const remove = /^\/account\/reviews\/(\d+)$/.exec(route);
+    if (remove && req.method === 'DELETE') {
+      lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body: { method: 'DELETE' } };
+      const mine = live().find(r => r.id === Number(remove[1]));
+      if (!mine) return send(res, 404, { error: 'این نظر پیدا نشد.', code: 'STOREFRONT_REVIEW_NOT_FOUND' });
+      mine.removed = true;
+      return send(res, 200, { data: { removed: true } });
     }
     return send(res, 404, { error: 'پیدا نشد' });
   }

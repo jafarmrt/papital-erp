@@ -7,6 +7,7 @@ import { StockBadge } from './StockBadge';
 import { DiscountBadge, WasPrice } from './WasPrice';
 import type { GroupPriced } from '../lib/groupPrices';
 import { WishlistHeart } from './WishlistHeart';
+import { CardRating } from './ReviewStars';
 
 export function ProductImage({ image, sizes, eager = false, className = '' }: { image: StorefrontImage | null; sizes: string; eager?: boolean; className?: string }) {
   if (!image) return <div className={`aspect-[4/5] bg-card ${className}`} aria-hidden />;
@@ -58,6 +59,8 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
       </p>
       {product.groupLabel ? <p data-group-price className="text-sm text-muted-foreground">{product.groupLabel}</p> : null}
       {product.notForGroup ? <p data-not-for-group className="text-sm text-muted-foreground">در خرید عمدهٔ شما نیست</p> : null}
+      {/* v12 phase 12e: the small stars and count, once the product has an accepted review (only while the shop shows them) */}
+      <CardRating rating={product.rating} />
     </article>
   );
 }

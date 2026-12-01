@@ -9,7 +9,7 @@ import {
   Users,
   Settings,
   ClipboardList,
-  Inbox, Megaphone,
+  Inbox, Megaphone, Star,
   Image,
   DollarSign,
   UsersRound,
@@ -119,6 +119,7 @@ export function getMenuGroups(
         { name: 'کالکشن‌های سایت', path: '/site-collections', icon: LayoutGrid, visible: open('/site-collections') },
         { name: 'فرم‌های سایت', path: '/site-forms', icon: ClipboardList, visible: open('/site-forms') },
         { name: 'پیام‌های سایت', path: '/site-messages', icon: Inbox, visible: open('/site-messages') },
+        { name: 'نظرهای خریداران', path: '/site-reviews', icon: Star, visible: open('/site-reviews') },
         { name: 'اعلان‌های سایت', path: '/site-notices', icon: Megaphone, visible: open('/site-notices') },
       ]
     },

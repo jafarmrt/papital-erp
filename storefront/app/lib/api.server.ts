@@ -18,6 +18,7 @@ import { isFormKey, siteForm, type SiteForm } from './forms';
 import { NO_NOTICES, siteNotices, type SiteNotices } from './notices';
 import { HOME_PAGE_TITLE } from '@erp/storefront/storefrontHomeParts';
 import { PAGE_PREVIEW_TOKEN } from '@erp/storefront/storefrontPageParts';
+import type { StorefrontProductReviews } from '@erp/storefront/storefrontReviewContracts';
 
 /**
  * The only door to the ERP: the five read routes of the Storefront API (phase 8.1), called from this server with the
@@ -145,6 +146,20 @@ export async function product(slug: string): Promise<StorefrontProductDetail | n
   if (!slug || slug.length > STOREFRONT_SLUG_MAX) return null;
   try {
     return (await get<{ data: StorefrontProductDetail }>(`/products/${encodeURIComponent(slug)}`, CATALOG_TTL_MS)).data;
+  } catch (error) {
+    if (error instanceof StorefrontApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * v12 phase 12e: a page of the accepted reviews of a product and its summary, kept as briefly as a catalog page; null
+ * when there are none to show (the switch «نظر خریداران روی سایت باشد» off, or the product gone: the ERP's 404)
+ */
+export async function productReviews(slug: string, page: number): Promise<StorefrontProductReviews | null> {
+  if (!slug || slug.length > STOREFRONT_SLUG_MAX || !Number.isInteger(page) || page < 1 || page > 9999) return null;
+  try {
+    return (await get<{ data: StorefrontProductReviews }>(`/products/${encodeURIComponent(slug)}/reviews${page > 1 ? `?page=${page}` : ''}`, CATALOG_TTL_MS)).data;
   } catch (error) {
     if (error instanceof StorefrontApiError && error.status === 404) return null;
     throw error;

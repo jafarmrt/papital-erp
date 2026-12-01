@@ -32,3 +32,4 @@ export * from './storefrontNotices';
 export * from './storefrontSales';
 export * from './storefrontWishlist';
 export * from './storefrontStockAlerts';
+export * from './storefrontReviews';

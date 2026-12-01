@@ -21,6 +21,7 @@ import { EMAIL_ADDRESS_MAX, EMAIL_PROOF_MAX } from '../lib/storefront/storefront
 import { storefrontEmailRoutes } from './storefrontApiEmail.routes.js';
 import { storefrontWishlistRoutes } from './storefrontApiWishlist.routes.js';
 import { storefrontStockAlertRoutes } from './storefrontApiStockAlerts.routes.js';
+import { storefrontReviewRoutes } from './storefrontApiReviews.routes.js';
 import { PAGE_PREVIEW_KEY_MAX, PAGE_SLUG_MAX } from '../lib/storefront/storefrontPageRules.js';
 import { contentImageFile, publicPage, publicPages } from '../services/storefront/storefrontPagePublic.js';
 import { publicHome } from '../services/storefront/storefrontHomePublic.js';
@@ -549,9 +550,8 @@ router.delete('/account/addresses/:id', writeLimiter, validate(addressSchema), a
   res.json({ data: await removeAddress(sessionOf(req), Number(req.params.id)) });
 }));
 
-// v12 phase 12c: the account's «علاقه‌مندی‌ها» (`storefrontApiWishlist.routes.ts`)
-router.use(storefrontWishlistRoutes({ writeLimiter, visitorReadLimiter, sessionOf }));
-// v12 phase 12d: the account's «موجود شد خبرم کن» (`storefrontApiStockAlerts.routes.ts`)
-router.use(storefrontStockAlertRoutes({ writeLimiter, visitorReadLimiter, sessionOf }));
+// v12 phase 12c: the account's «علاقه‌مندی‌ها» (`storefrontApiWishlist.routes.ts`); 12d: its «موجود شد خبرم کن»
+// (`storefrontApiStockAlerts.routes.ts`); 12e: a product's reviews and the account's own (`storefrontApiReviews.routes.ts`)
+for (const routes of [storefrontWishlistRoutes, storefrontStockAlertRoutes, storefrontReviewRoutes]) router.use(routes({ writeLimiter, visitorReadLimiter, sessionOf }));
 
 export default router;

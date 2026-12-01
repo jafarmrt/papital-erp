@@ -22,6 +22,11 @@ import { bestSaleOf, saleCovers, type LiveSale, type SalePrice } from '../../lib
 import { salesToday } from './storefrontSaleLive.js';
 import { wishlistOn } from './storefrontWishlistSwitch.js';
 import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
+import { reviewsOn } from './storefrontReviewSwitch.js';
+import { ratingsOf } from './storefrontReviewRatings.js';
+import type { StorefrontRating } from '../../lib/storefront/storefrontReviewContracts.js';
+
+type Ratings = ReadonlyMap<number, StorefrontRating>;
 
 /**
  * v11 phase 8.1 (package 18): what the Storefront API answers the site app, read only. An item is on the site while its
@@ -179,11 +184,14 @@ function stockOf(sellable: Map<number, number>, itemId: number, settings: Storef
   return { status: stockStatusOf(units, settings.lowStockThreshold), quantity: settings.stockDisplay === 'count' ? maxOrderQuantity(units) : null };
 }
 
-function cardOf(item: OnSale, stock: StorefrontStock, cover: StorefrontImage | null): StorefrontProductCard {
+function cardOf(item: OnSale, stock: StorefrontStock, cover: StorefrontImage | null, ratings: Ratings): StorefrontProductCard {
+  const rating = ratings.get(item.itemId);
   return {
     slug: item.slug, sku: item.sku, name: item.name, category: item.category, collections: item.collections,
     retailPrice: item.retailPrice, compareAtPrice: item.compareAtPrice, discountPercent: item.discountPercent,
     saleEndsOn: item.sale?.endsOn ?? null, stock, cover,
+    // v12 phase 12e: the small stars, only while the switch is on and the item has an accepted review
+    ...(rating ? { rating } : {}),
   };
 }
 
@@ -217,10 +225,11 @@ export async function catalogPage(query: CatalogQuery): Promise<StorefrontCatalo
   const ids = pageItems.map(i => i.itemId);
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
   const covers = await imagesOf(orm, ids, { coverOnly: true });
+  const ratings = await ratingsOf(orm, ids);
   return {
     data: pageItems.map(item => {
       const cover = covers.get(item.itemId)?.[0];
-      return cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null);
+      return cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null, ratings);
     }),
     total: matching.length, page, limit,
     ...(query.facets ? { filters: catalogFilterCounts(searchable, filters, inStock) } : {}),
@@ -250,9 +259,10 @@ export async function campaignCards(products: CampaignProducts, limit: number): 
   const ids = chosen.map(i => i.itemId);
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
   const covers = await imagesOf(orm, ids, { coverOnly: true });
+  const ratings = await ratingsOf(orm, ids);
   return chosen.map(item => {
     const cover = covers.get(item.itemId)?.[0];
-    return cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null);
+    return cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null, ratings);
   });
 }
 
@@ -267,9 +277,10 @@ export async function cardsOfItems(itemIds: readonly number[]): Promise<Map<numb
   const ids = chosen.map(i => i.itemId);
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
   const covers = await imagesOf(orm, ids, { coverOnly: true });
+  const ratings = await ratingsOf(orm, ids);
   return new Map(chosen.map((item) => {
     const cover = covers.get(item.itemId)?.[0];
-    return [item.itemId, cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null)];
+    return [item.itemId, cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null, ratings)];
   }));
 }
 
@@ -287,14 +298,15 @@ export async function productBySlug(slug: string): Promise<StorefrontProductDeta
     : [];
   const ids = [item.itemId, ...twins.map(t => t.itemId)];
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
+  const ratings = await ratingsOf(orm, ids);
   const images = (await imagesOf(orm, [item.itemId])).get(item.itemId)?.map(image => altOf(image, item.name)) ?? [];
   const twinCovers = twins.length > 0 ? await imagesOf(orm, twins.map(t => t.itemId), { coverOnly: true }) : new Map<number, StorefrontImage[]>();
   const sameDesign = twins.map(twin => {
     const cover = twinCovers.get(twin.itemId)?.[0];
-    return cardOf(twin, stockOf(sellable, twin.itemId, settings), cover ? altOf(cover, twin.name) : null);
+    return cardOf(twin, stockOf(sellable, twin.itemId, settings), cover ? altOf(cover, twin.name) : null, ratings);
   });
   return {
-    ...cardOf(item, stockOf(sellable, item.itemId, settings), images.find(i => i.isCover) ?? images[0] ?? null),
+    ...cardOf(item, stockOf(sellable, item.itemId, settings), images.find(i => i.isCover) ?? images[0] ?? null, ratings),
     description: item.description, material: item.material, size: item.size, color: item.color,
     // rounded up like the checkout's cart weight, so a weight-priced row read from the product page is the one the checkout picks
     weightGrams: item.weight !== null && item.weight > 0 ? Math.ceil(item.weight) : null, designYear: item.designYear,
@@ -330,6 +342,7 @@ export async function publicSettings(): Promise<StorefrontPublicSettings> {
     ordering: settings.enabled && settings.ordersEnabled,
     wishlist: await wishlistOn(orm),
     stockAlerts: await stockAlertsOn(orm),
+    reviews: await reviewsOn(orm),
     shippingMethods: methods.map(({ id: _id, version: _version, isActive: _active, sortOrder: _sort, ...method }) => method),
   };
 }
