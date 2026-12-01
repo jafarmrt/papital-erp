@@ -29,7 +29,7 @@ function PlanLines({ plan }: { plan: CollectionRenamePlan }) {
     plan.groups.length ? `گروه خریداران: ${titles(plan.groups)}` : '',
     plan.menus.length ? `پیوند منو در ${plan.menus.map(menuTitle).join('، ')}` : '',
     plan.words === 'move' ? 'متن و تصویر کالکشن با نام تازه می‌ماند.' : '',
-    plan.shopKeyNeeded ? `با یکی کردن، حراج، صفحهٔ ویژه و گروه خریدارانِ «${plan.from}» محصولات «${plan.to}» را هم در بر می‌گیرند.` : '',
+    plan.shopKeyNeeded ? `با یکی کردن، حراج‌ها، صفحه‌های ویژه و گروه‌های خریدارانِ هر دو کالکشن همهٔ محصولات «${plan.to}» را در بر می‌گیرند.` : '',
     plan.words === 'keep-both' ? `کالکشن «${plan.to}» متن و تصویر خودش را دارد؛ متن «${plan.from}» جدا و بی‌محصول در فهرست می‌ماند.` : '',
     'نشانی قدیمی صفحهٔ کالکشن در سایت به نشانی تازه می‌رود.',
   ].filter(Boolean);

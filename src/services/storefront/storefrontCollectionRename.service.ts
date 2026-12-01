@@ -26,8 +26,10 @@ import { lockRedirects, redirectRenamedCollection } from './storefrontRedirects.
  * the key of those screens) too; their titles are shown only to a holder of `storefront.view`.
  *
  * Locks follow the other writers' order: the redirects' lock, the menu places, then the «صفحه‌های ویژه» (a page's save
- * locks it, then its sale, then items), the sales (a sale's save: the sale, then groups and items), the buyer groups, and
- * only then the items and the collection's words.
+ * locks it, then its sale, then items), the sales (a sale's save: the sale, then its items, then its groups), the items,
+ * the buyer groups and the collection's words. A sale, page or group saved onto the old name while a rename runs is not
+ * held back (its save reads the name without a lock); it is then left naming a collection with no product, as when a
+ * collection's last product leaves it.
  */
 const SITE_ENTITY = 'فروشگاه سایت';
 const MENU_ENTITY = 'منوی سایت';
@@ -39,10 +41,10 @@ const liveProduct = and(eq(items.isDeleted, 0), eq(items.type, 'product'))!;
 /** What the caller holds of the shop's own keys (read by the route) */
 export interface RenameCaller { seesShop: boolean; managesShop: boolean }
 
-/** the old name as the products carry it (spaces folded only: an old name may predate the rules) */
+/** the old name exactly as the products carry it (an old name may predate the rules: two spaces, a space at its end) */
 function oldName(raw: string): string {
-  const name = raw.replace(/\s+/g, ' ').trim();
-  if (!name) throw new ValidationError('نام کالکشن کنونی را بنویسید.', { field: 'from' }, 'COLLECTION_NAME_REQUIRED');
+  const name = raw;
+  if (!name.trim()) throw new ValidationError('نام کالکشن کنونی را بنویسید.', { field: 'from' }, 'COLLECTION_NAME_REQUIRED');
   return name;
 }
 
@@ -85,7 +87,14 @@ async function planOf(executor: DbExecutor, from: string, to: string, caller: Re
     .from(storefrontPages).where(eq(storefrontPages.isDeleted, 0)).orderBy(asc(storefrontPages.id));
   const hasWords = (name: string) => words.some(w => w.name === name);
   const merging = Number(taken) > 0 || hasWords(to);
-  const shopKeyNeeded = merging && sales.length + campaigns.length + groups.length > 0;
+  // a merge widens the old name's sales, pages and groups to the other's products, and the other's to the old name's
+  const counted = async (rows: Promise<Array<{ n: number }>>) => Number((await rows)[0]?.n ?? 0);
+  const n = sql<number>`count(*)::int`;
+  const shopRows = !merging ? 0 : await counted(executor.select({ n }).from(storefrontSales)
+    .where(and(eq(storefrontSales.isDeleted, 0), eq(storefrontSales.scope, 'collection'), eq(storefrontSales.collection, to))))
+    + await counted(executor.select({ n }).from(storefrontCampaigns).where(and(eq(storefrontCampaigns.isDeleted, 0), eq(storefrontCampaigns.collection, to))))
+    + await counted(executor.select({ n }).from(storefrontBuyerGroups).where(and(eq(storefrontBuyerGroups.isDeleted, 0), sql`${to} = ANY(${storefrontBuyerGroups.collections})`)));
+  const shopKeyNeeded = merging && sales.length + campaigns.length + groups.length + shopRows > 0;
   const shown = (rows: Array<{ id: number; title: string }>) => rows.slice(0, LISTED_MAX).map(r => (caller.seesShop ? r : { id: r.id, title: '' }));
   return {
     from, to, products: Number(products), merging,
@@ -120,19 +129,20 @@ export async function renameCollection(req: Request, raw: { from: string; to: st
       .where(and(eq(storefrontCampaigns.isDeleted, 0), eq(storefrontCampaigns.collection, from))).orderBy(asc(storefrontCampaigns.id)).for('update');
     const sales = await tx.select().from(storefrontSales)
       .where(and(eq(storefrontSales.isDeleted, 0), eq(storefrontSales.scope, 'collection'), eq(storefrontSales.collection, from))).orderBy(asc(storefrontSales.id)).for('update');
-    const groups = await tx.select().from(storefrontBuyerGroups)
-      .where(and(eq(storefrontBuyerGroups.isDeleted, 0), sql`${from} = ANY(${storefrontBuyerGroups.collections})`)).orderBy(asc(storefrontBuyerGroups.id)).for('update');
 
     // read under those locks: whether the new name is already a collection, and the pages that name the old one (left untouched)
     const plan = await planOf(tx, from, to, caller);
     if (plan.shopKeyMissing) {
       throw new ForbiddenError(
-        `یکی کردن «${from}» با «${to}» حراج، صفحهٔ ویژه یا گروه خریداران «${from}» را به محصولات «${to}» هم می‌کشاند و کلید «مدیریت فروشگاه سایت» را هم می‌خواهد.`,
+        `یکی کردن «${from}» با «${to}» حراج، صفحهٔ ویژه یا گروه خریداران یکی از آن دو را به محصولات دیگری هم می‌کشاند و کلید «مدیریت فروشگاه سایت» را هم می‌خواهد.`,
         undefined, 'COLLECTION_MERGE_NEEDS_SHOP_KEY',
       );
     }
     const products = await renameCollectionOnItems(tx, from, to, { req, userId: req.user?.id, username: actor });
     if (products.length === 0) throw new NotFoundError(`هیچ محصولی کالکشن «${from}» را ندارد.`, undefined, 'COLLECTION_NOT_FOUND');
+    // a sale's save locks its items, then its groups: the groups come after the items here too
+    const groups = await tx.select().from(storefrontBuyerGroups)
+      .where(and(eq(storefrontBuyerGroups.isDeleted, 0), sql`${from} = ANY(${storefrontBuyerGroups.collections})`)).orderBy(asc(storefrontBuyerGroups.id)).for('update');
 
     for (const campaign of campaigns) {
       await tx.update(storefrontCampaigns).set({ collection: to, version: nextVersion(campaign.version), updatedBy: actor, updatedAt: at }).where(eq(storefrontCampaigns.id, campaign.id));

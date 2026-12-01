@@ -153,6 +153,11 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
 
     // 5) a rename into a collection that exists merges the two; the words of both are kept apart. It widens the sale, the
     // «صفحهٔ ویژه» and the group to the other's products, so it needs the shop's own key too
+    // the other way round too: a collection with none of them merged into one with a sale widens that sale
+    const bare = `بی‌حراج آزمون ${tag}`;
+    await make('5', [bare]);
+    const widening = (await plan(both, bare, fresh)).body.data as Body;
+    if (widening.merging !== true || widening.shopKeyNeeded !== true || widening.shopKeyMissing !== true) wrong.push(`a merge into a collection with a sale: ${JSON.stringify(widening).slice(0, 300)}`);
     const mergePlan = (await plan(both, fresh, other)).body.data as Body;
     if (mergePlan.merging !== true || mergePlan.shopKeyNeeded !== true || mergePlan.shopKeyMissing !== true) wrong.push(`the merge's plan: ${JSON.stringify(mergePlan).slice(0, 300)}`);
     const held = await rename(both, fresh, other);
@@ -178,12 +183,18 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
       wrong.push(`the Arabic spelling: ${fixed.status} ${JSON.stringify((await row(d.id)).collections)} ${JSON.stringify(arabicRedirect)}`);
     }
 
-    // 7) renamed back to a name it left: the old address's row would lead to itself and goes; the other old one follows
+    // 7) renamed back to a name it left: the rows on both old addresses lead to it (the site never sends a page to itself)
     const back = await rename(both, other, old);
     const freshKey = legacyPathKey(`/collections/${encodeURIComponent(fresh)}`) ?? '';
     const liveRows = await orm.select().from(storefrontRedirects).where(and(inArray(storefrontRedirects.fromPath, [oldKey, freshKey]), eq(storefrontRedirects.isDeleted, 0)));
     const rows = liveRows.map(r => `${r.fromPath === oldKey ? 'old' : 'fresh'}>${r.target === old ? 'old' : r.target}`).sort().join(',');
-    if (back.status !== 200 || rows !== 'fresh>old') wrong.push(`renamed back: ${back.status} ${rows} ${JSON.stringify(back.body).slice(0, 200)}`);
+    if (back.status !== 200 || rows !== 'fresh>old,old>old') wrong.push(`renamed back: ${back.status} ${rows} ${JSON.stringify(back.body).slice(0, 200)}`);
+
+    // 8) a name kept from before the rules (two spaces) is found as written, and its spacing can be put right
+    const spaced = `دو  فاصله آزمون ${tag}`;
+    const e = await make('6', [spaced]);
+    const tidy = await rename(both, spaced, spaced.replace(/\s+/g, ' '));
+    if (tidy.status !== 200 || (await row(e.id)).collections.join('|') !== spaced.replace(/\s+/g, ' ')) wrong.push(`an old name with two spaces: ${tidy.status} ${JSON.stringify(tidy.body).slice(0, 200)}`);
 
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({ id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart }));
