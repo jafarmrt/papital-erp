@@ -129,7 +129,7 @@ export function SiteFormFields({ form, answer, stamp, busy, row = false }: { for
     </>
   );
   if (row) {
-    // the fields wrap onto a line of their own before any gets narrower than 12rem, and the button too when its words are
+    // the fields wrap onto a line of their own before any gets narrower than 12rem (10rem on a computer, where the words take two fifths and two boxes and the button fit in the rest), and the button too when its words are
     // long; the button stands level with the boxes (under a one-line label), so a help line or a refusal under a box
     // does not move it. The hidden parts come first, so the row is the last thing in the form and leaves no gap under it
     return (
@@ -138,7 +138,7 @@ export function SiteFormFields({ form, answer, stamp, busy, row = false }: { for
         <FormError message={answer?.error} />
         {form.fields.filter(field => field.kind === 'consent').map(drawField)}
         <div data-form-row className="flex flex-wrap items-start gap-3">
-          {form.fields.filter(field => field.kind !== 'consent').map(field => <div key={`${form.stamp}-${field.id}`} className="min-w-0 grow basis-48">{drawField(field)}</div>)}
+          {form.fields.filter(field => field.kind !== 'consent').map(field => <div key={`${form.stamp}-${field.id}`} className="min-w-0 grow basis-48 lg:basis-40">{drawField(field)}</div>)}
           {button}
         </div>
       </>
@@ -199,7 +199,7 @@ export function SiteFormBlock({ form: drawn, heading = 'h2', compact = false, de
   const paragraphs = formParagraphs(form.intro);
   if (compact && formFitsCompact(form.fields)) {
     return (
-      <div ref={box} className="grid items-center gap-6 lg:grid-cols-2 lg:gap-12" data-site-form={form.key} data-form-layout="compact">
+      <div ref={box} className="grid items-center gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-12" data-site-form={form.key} data-form-layout="compact">
         <div className="min-w-0 space-y-3">
           <Heading className="text-2xl font-extrabold text-balance break-words lg:text-3xl">{form.title}</Heading>
           {paragraphs.map((paragraph, index) => <p key={index} className="whitespace-pre-line break-words leading-8 opacity-90">{paragraph}</p>)}

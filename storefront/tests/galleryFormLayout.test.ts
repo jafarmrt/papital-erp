@@ -79,8 +79,8 @@ describe('a compact form on the site', () => {
     const withHelp = [{ ...field('f1', 'mobile', 'شمارهٔ همراه'), help: 'فقط برای خبر کالکشن تازه.' }, field('f2', 'email', 'ایمیل')];
     const html = draw([formPart(withHelp, { form: { ...form(withHelp), submitLabel: 'خبرم کن وقتی کالکشن تازهٔ پاییز رسید' } })]);
     const row = html.slice(html.indexOf('data-form-row'));
-    // the boxes wrap onto lines of their own before any is narrower than 12rem; they and the button line up at the top
-    expect(row).toMatch(/^data-form-row="true" class="flex flex-wrap items-start gap-3"><div class="min-w-0 grow basis-48">/);
+    // the boxes wrap onto lines of their own before any is narrower than 12rem (10rem on a computer, so two fit beside the button); they and the button line up at the top
+    expect(row).toMatch(/^data-form-row="true" class="flex flex-wrap items-start gap-3"><div class="min-w-0 grow basis-48 lg:basis-40">/);
     expect(row).toMatch(/<button type="submit" class="[^"]*sm:w-auto max-w-full text-center break-words sm:mt-8"[^>]*>خبرم کن وقتی کالکشن تازهٔ پاییز رسید<\/button>/);
     expect(row).toContain('فقط برای خبر کالکشن تازه.');
     // the row is the form's last part, so no gap is left under it
