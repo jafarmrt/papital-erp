@@ -199,8 +199,9 @@ async function giveBack(row: ClaimedEmail, error: string): Promise<void> {
 
 /**
  * One batch: each email sent, or why not recorded on its row. A failure of the shop's own side (its server or settings,
- * `shopSide`) ends the pass: that email and the rest of the batch get their try back and wait, so a wrong setting never
- * spends every queued email's tries (the day's limit still closes them)
+ * `shopSide`) ends the pass: the rest of the batch get their try back and wait, and so does that email when it cannot
+ * have gone (`nothingSent`), so a wrong setting never spends every queued email's tries (the day's limit still closes
+ * them); an email that may have gone keeps its try counted, so it is never sent more than `EMAIL_ATTEMPTS_MAX` times.
  */
 async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: ShopValues, origin: string): Promise<{ sent: number; failed: number; stop: boolean }> {
   const onSite = new Map((await publicItemsOnSale()).map(item => [item.itemId, item]));
@@ -239,7 +240,8 @@ async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: Sho
         mailedTo = maskedEmail(account.email);
         await orm.update(storefrontStockAlerts).set({ status: 'sent', error: '', sentTo: mailedTo, notifiedAt: now, updatedAt: now, version: bumped() })
           .where(eq(storefrontStockAlerts.id, row.id));
-      } else if (!refusal && 'shopSide' in result && result.shopSide) {
+      } else if (!refusal && 'nothingSent' in result && result.shopSide && result.nothingSent) {
+        // the shop's side failed before the message was handed over: its try is given back, with the batch's rest
         failed++;
         counted = true;
         stopped = result.error;
@@ -247,6 +249,9 @@ async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: Sho
       } else {
         failed++;
         counted = true;
+        // round 5: a connection lost on the shop's side may come after the message went: its try counts, and the pass
+        // stops (the batch's rest get theirs back)
+        if (!refusal && 'shopSide' in result && result.shopSide) stopped = result.error;
         const again = !refusal && ('retryable' in result ? result.retryable !== false : true) && row.attempts < EMAIL_ATTEMPTS_MAX;
         const waitMinutes = EMAIL_RETRY_MINUTES[Math.min(row.attempts, EMAIL_RETRY_MINUTES.length) - 1] ?? 60;
         await orm.update(storefrontStockAlerts).set({

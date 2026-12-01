@@ -1,7 +1,7 @@
 // v12 phase 12d review (round 2): the email hidden in part fits `sent_to`, and only a refusal for good stops the tries
 import { describe, expect, it } from 'vitest';
 import { STOCK_ALERT_SENT_TO_MAX, maskedEmail } from '../../lib/storefront/storefrontStockAlertContracts';
-import { refusedForGood, shopSideFailure } from '../../services/storefront/storefrontEmailClient';
+import { nothingSentFailure, refusedForGood, shopSideFailure } from '../../services/storefront/storefrontEmailClient';
 
 describe('stock alert email rules', () => {
   it('hides an email in part and never past the length sent_to holds', () => {
@@ -33,5 +33,17 @@ describe('stock alert email rules', () => {
     for (const err of [{ code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' }, { code: 'EENVELOPE', responseCode: 450, command: 'RCPT TO' }, { code: 'EMESSAGE', responseCode: 554, command: 'DATA' }, undefined]) {
       expect(shopSideFailure(err), JSON.stringify(err)).toBe(false);
     }
+  });
+
+  it('gives a try back only when the message cannot have gone (round 5)', () => {
+    for (const err of [{ code: 'EAUTH', responseCode: 535 }, { code: 'ETLS' }, { code: 'EDNS' }, { code: 'ECONNECTION', originalCode: 'ECONNREFUSED', command: 'CONN' }, { code: 'EENVELOPE', responseCode: 553, command: 'MAIL FROM' }]) {
+      expect(nothingSentFailure(err), JSON.stringify(err)).toBe(true);
+    }
+    for (const err of [{ code: 'ETIMEDOUT', command: 'CONN' }, { code: 'ESOCKET', command: 'CONN' }, { code: 'ECONNECTION', command: 'CONN' }, { code: 'EMESSAGE', command: 'MAIL FROM' }, { code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' }]) {
+      expect(nothingSentFailure(err), JSON.stringify(err)).toBe(false);
+    }
+    // a lost connection still stops a queue; a too-large message is not the shop's side
+    expect(shopSideFailure({ code: 'ETIMEDOUT', command: 'CONN' })).toBe(true);
+    expect(shopSideFailure({ code: 'EMESSAGE', command: 'MAIL FROM' })).toBe(false);
   });
 });

@@ -362,7 +362,14 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
     });
     await lockHeld;
     const inFlight = site(tokenB).post(`${S}/${slugRing}`).then(res => res);
-    await new Promise(resolve => setTimeout(resolve, 400));
+    // the ask is waiting for the account's row (never a guess of time: a slow ask past the revoke would pass anyway)
+    let waited = false;
+    for (let i = 0; i < 100 && !waited; i++) {
+      const locks = await orm.execute(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`);
+      waited = Number(locks.rows[0]?.n ?? 0) > 0;
+      if (!waited) await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (!waited) wrong.push('the ask never waited for the account taken over');
     release();
     await takeover;
     const raced = await inFlight;

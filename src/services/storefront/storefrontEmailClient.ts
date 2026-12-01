@@ -42,9 +42,10 @@ export interface EmailMessage {
 /**
  * v12 phase 12d: `retryable` false when the receiving server refused the recipient or the mail itself for good
  * (`refusedForGood`); `shopSide` true when the failure is the shop's own server or settings, not this message
- * (`shopSideFailure`): a queue then stops for now instead of spending each message's tries on it.
+ * (`shopSideFailure`): a queue then stops for now instead of trying the next messages; `nothingSent` true when, besides,
+ * the message cannot have gone (`nothingSentFailure`), so its try may be given back.
  */
-export type EmailSendResult = { ok: true } | { ok: false; error: string; retryable?: boolean; shopSide?: boolean };
+export type EmailSendResult = { ok: true } | { ok: false; error: string; retryable?: boolean; shopSide?: boolean; nothingSent?: boolean };
 
 const UNSAFE = 'نشانی سرور ایمیل داخلی یا رزروشده است و برای امنیت پذیرفته نمی‌شود.';
 
@@ -80,17 +81,35 @@ function failureOf(err: unknown): string {
   return 'فرستادن ایمیل نشد.';
 }
 
+type MailError = { code?: unknown; responseCode?: unknown; command?: unknown; originalCode?: unknown };
+const SIGN_IN_REFUSED = [530, 535];
+
+/**
+ * v12 phase 12d review (round 5): the message cannot have gone, because the session stopped before it was handed over:
+ * the server's name not found or its port closed (no greeting), its encryption or sign-in refused (`ETLS`, `EAUTH`,
+ * 530, 535), or the shop's sender address refused with an answer (`MAIL FROM`; without one it is nodemailer's own
+ * refusal of this message's size).
+ */
+export function nothingSentFailure(err: unknown): boolean {
+  const { code, responseCode, command, originalCode } = (err ?? {}) as MailError;
+  if (code === 'EDNS' || code === 'ETLS' || code === 'EAUTH') return true;
+  if (code === 'ECONNECTION' && ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(String(originalCode ?? ''))) return true;
+  const answer = Number(responseCode);
+  if (SIGN_IN_REFUSED.includes(answer)) return true;
+  return (code === 'EENVELOPE' || code === 'EMESSAGE') && Boolean(answer) && String(command ?? '').toUpperCase().startsWith('MAIL');
+}
+
 /**
  * v12 phase 12d review (round 4): a failure of the shop's own side, never of this message: the server not reached or
  * not answering (`ECONNECTION`, `ETIMEDOUT`, `ESOCKET`, `EDNS`, `ETLS`), its sign-in refused (`EAUTH`, 530, 535), or
- * its sender address refused (`MAIL FROM`). The shop fixes it in its settings; until then every message would fail the same.
+ * its sender address refused (`MAIL FROM`). The shop fixes it in its settings; until then every message would fail the
+ * same. A lost connection may come after the message was handed over (round 5), so only `nothingSentFailure` gives a
+ * try back.
  */
 export function shopSideFailure(err: unknown): boolean {
-  const { code, responseCode, command } = (err ?? {}) as { code?: unknown; responseCode?: unknown; command?: unknown };
-  if (['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ETLS', 'EAUTH'].includes(String(code ?? ''))) return true;
-  const answer = Number(responseCode);
-  if (answer === 530 || answer === 535) return true;
-  return (code === 'EENVELOPE' || code === 'EMESSAGE') && String(command ?? '').toUpperCase().startsWith('MAIL');
+  const { code } = (err ?? {}) as MailError;
+  if (['ECONNECTION', 'ETIMEDOUT', 'ESOCKET'].includes(String(code ?? ''))) return true;
+  return nothingSentFailure(err);
 }
 
 /**
@@ -112,7 +131,7 @@ export function refusedForGood(err: unknown): boolean {
 
 export async function sendEmail(server: EmailServer, message: EmailMessage): Promise<EmailSendResult> {
   const checked = await checkedAddress(server.host, server.port);
-  if ('error' in checked) return { ok: false, error: checked.error, shopSide: true };
+  if ('error' in checked) return { ok: false, error: checked.error, shopSide: true, nothingSent: true };
   const address = checked.address;
   const transport = nodemailer.createTransport({
     host: address,
@@ -137,7 +156,7 @@ export async function sendEmail(server: EmailServer, message: EmailMessage): Pro
   } catch (err) {
     // only the kind of failure is logged: the server's words may carry its address or a user name
     logger.warn(`Storefront email not sent: ${String((err as { code?: unknown })?.code ?? 'unknown')}`);
-    return { ok: false, error: failureOf(err), retryable: !refusedForGood(err), shopSide: shopSideFailure(err) };
+    return { ok: false, error: failureOf(err), retryable: !refusedForGood(err), shopSide: shopSideFailure(err), nothingSent: nothingSentFailure(err) };
   } finally {
     transport.close();
   }

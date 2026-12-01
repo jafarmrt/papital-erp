@@ -29,7 +29,7 @@ export interface EmailQueueContext {
   hidden: { id: number };
   accountB: { id: number };
   phoneA: string;
-  mail: { received: Array<{ data: string }>; answers: { rcpt: string }; port: number };
+  mail: { received: Array<{ data: string }>; answers: { rcpt: string; dropAfterData: boolean }; port: number };
   restock: (itemId: number, qty: number) => Promise<void>;
   alertsOf: (accountId: number) => Promise<Array<typeof storefrontStockAlerts.$inferSelect>>;
 }
@@ -117,8 +117,22 @@ export async function emailQueueChecks(ctx: EmailQueueContext, wrong: string[]):
   process.env[EMAIL_TEST_SMTP_ENV] = `127.0.0.1:${mail.port}`;
   const downRows = await orm.select({ status: storefrontStockAlerts.status, attempts: storefrontStockAlerts.attempts }).from(storefrontStockAlerts)
     .where(inArray(storefrontStockAlerts.id, shopDown.map(r => r.id)));
-  if (downRun.sent !== 0 || downRows.some(r => r.status !== 'queued' || r.attempts !== 0)) wrong.push(`the shop's server failing: ${JSON.stringify(downRun)} ${JSON.stringify(downRows)}`);
+  if (downRun.sent !== 0 || downRun.failed !== 1 || downRows.some(r => r.status !== 'queued' || r.attempts !== 0)) wrong.push(`the shop's server failing: ${JSON.stringify(downRun)} ${JSON.stringify(downRows)}`);
   await orm.update(storefrontStockAlerts).set({ status: 'failed', error: 'آزمون' }).where(inArray(storefrontStockAlerts.id, shopDown.map(r => r.id)));
+  // round 5: the connection lost after the message was handed over: that email keeps its try (it may have gone), the
+  // pass stops, and the rest of its batch get theirs back
+  const dropped = await orm.insert(storefrontStockAlerts).values([0, 1].map(() => ({
+    accountId: accountB.id, itemId: gem.id, productName: 'آزمون', productSlug: slugGem, status: 'queued', channel: 'email', notifiedAt: sql`now()`,
+  }))).returning({ id: storefrontStockAlerts.id });
+  mail.answers.dropAfterData = true;
+  const dropRun = await sendDueStockEmailsOnce();
+  mail.answers.dropAfterData = false;
+  const dropRows = await orm.select({ status: storefrontStockAlerts.status, attempts: storefrontStockAlerts.attempts }).from(storefrontStockAlerts)
+    .where(inArray(storefrontStockAlerts.id, dropped.map(r => r.id))).orderBy(asc(storefrontStockAlerts.id));
+  if (dropRun.failed !== 1 || dropRows[0]?.status !== 'queued' || dropRows[0]?.attempts !== 1 || dropRows[1]?.status !== 'queued' || dropRows[1]?.attempts !== 0) {
+    wrong.push(`a connection lost after the message: ${JSON.stringify(dropRun)} ${JSON.stringify(dropRows)}`);
+  }
+  await orm.update(storefrontStockAlerts).set({ status: 'failed', error: 'آزمون' }).where(inArray(storefrontStockAlerts.id, dropped.map(r => r.id)));
   await restock(band.id, 0);
   const [claimedOut] = await orm.insert(storefrontStockAlerts).values({
     accountId: accountB.id, itemId: gem.id, productName: 'آزمون', productSlug: slugGem, status: 'queued', channel: 'email', attempts: 3, nextAttemptAt: sql`now() - interval '1 minute'`, notifiedAt: sql`now()`,

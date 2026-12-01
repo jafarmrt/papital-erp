@@ -52,7 +52,7 @@ async function fakeSmsServer() {
 export async function fakeMailServer() {
   const received: Received[] = [];
   // v12 phase 12d review: what the server answers to a recipient (a refusal, for now or for good)
-  const answers = { rcpt: '250 ok' };
+  const answers = { rcpt: '250 ok', dropAfterData: false };
   const server = net.createServer((socket) => {
     let buffer = '';
     let inData = false;
@@ -68,6 +68,8 @@ export async function fakeMailServer() {
           buffer = buffer.slice(end + 5);
           inData = false;
           received.push({ ...current, to: [...current.to] });
+          // round 5 of the 12d review: the connection lost after the message was handed over
+          if (answers.dropAfterData) { socket.destroy(); return; }
           socket.write('250 2.0.0 queued\r\n');
           continue;
         }
