@@ -8,7 +8,7 @@ import {
 } from '../lib/contactCode.server';
 import { pageMeta } from '../lib/meta';
 import { contactLabel } from '../lib/contactLabel';
-import { AccountShell, CodeField, ContactField, Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
+import { AccountShell, AccountsClosed, CodeField, ContactField, Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
 
 /**
  * v11 phase 8.4b: signing in. While the ERP signs buyers in by SMS (`smsLogin`), the page asks for the phone, sends a
@@ -26,7 +26,7 @@ interface ActionAnswer { step: Step; contact: string; error?: string; password?:
 export async function loader({ request }: Route.LoaderArgs) {
   const settings = await publicSettings();
   return {
-    smsLogin: settings.smsLogin === true, emailLogin: settings.emailLogin === true,
+    smsLogin: settings.smsLogin === true, emailLogin: settings.emailLogin === true, ordering: settings.ordering === true,
     next: safeNext(new URL(request.url).searchParams.get('next')), siteUrl: siteEnv().siteUrl,
   };
 }
@@ -90,6 +90,7 @@ export default function SignInPage({ loaderData, actionData }: Route.ComponentPr
   const step: Step = codes && answer?.step === 'code' ? 'code' : 'contact';
   const signUp = `/account/sign-up${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`;
   const sentBy = answer?.contact?.includes('@') ? 'به ایمیل' : 'با پیامک به';
+  if (!loaderData.ordering) return <AccountShell title="ورود به حساب"><AccountsClosed /></AccountShell>;
 
   return (
     <AccountShell

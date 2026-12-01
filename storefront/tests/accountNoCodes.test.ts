@@ -13,7 +13,7 @@ let handle: (request: Request) => Promise<Response>;
 
 beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
-    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_SMS_LOGIN: '0', MOCK_EMAIL_LOGIN: '0' },
+    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '1', MOCK_SMS_LOGIN: '0', MOCK_EMAIL_LOGIN: '0' },
     stdio: 'pipe',
   });
   await new Promise<void>((resolve, reject) => {

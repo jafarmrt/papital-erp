@@ -20,6 +20,19 @@ export function AccountShell({ title, intro, children }: { title: string; intro?
   );
 }
 
+/**
+ * v12 (owner's report of 10 Azar 1405): the ERP opens accounts only while the site takes orders («ثبت سفارش»), and
+ * answered a sign-up then with a bare «پیدا نشد». While ordering is off the account pages say so instead of a form.
+ */
+export function AccountsClosed() {
+  return (
+    <>
+      <FormNote>ساختن حساب و ورود به حساب فعلاً بسته است، چون فروشگاه هنوز سفارش آنلاین نمی‌گیرد. برای خرید یا هر پرسشی با ما تماس بگیرید.</FormNote>
+      <Link to="/contact" className="inline-flex min-h-12 items-center font-bold text-brand hover:underline">تماس با فروشگاه</Link>
+    </>
+  );
+}
+
 export function FormError({ message }: { message?: string }) {
   if (!message) return null;
   return (

@@ -12,7 +12,7 @@ import {
 import { pageMeta } from '../lib/meta';
 import { contactLabel } from '../lib/contactLabel';
 import { formStamp, keptStamp, trapRefusal } from '../lib/botTrap.server';
-import { AccountShell, BotTrapFields, CodeField, ContactField, Field, FormError, FormNote, PhoneField, SubmitButton } from '../components/AccountForm';
+import { AccountShell, AccountsClosed, BotTrapFields, CodeField, ContactField, Field, FormError, FormNote, PhoneField, SubmitButton } from '../components/AccountForm';
 
 /**
  * v11 phase 8.4b: making a retail account. While the ERP signs in by SMS the phone is proven first (phone, then the
@@ -39,6 +39,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   return {
     smsLogin: settings.smsLogin === true,
     emailLogin: settings.emailLogin === true,
+    ordering: settings.ordering === true,
     proven: provenOf(request)?.contact ?? null,
     next: safeNext(new URL(request.url).searchParams.get('next')),
     siteUrl: siteEnv().siteUrl,
@@ -130,6 +131,7 @@ export default function SignUpPage({ loaderData, actionData }: Route.ComponentPr
     : proven ? 'details' : 'contact';
   const signIn = `/account/sign-in${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`;
   const sentBy = answer?.contact?.includes('@') ? 'به ایمیل' : 'با پیامک به';
+  if (!loaderData.ordering) return <AccountShell title="ساختن حساب"><AccountsClosed /></AccountShell>;
 
   return (
     <AccountShell

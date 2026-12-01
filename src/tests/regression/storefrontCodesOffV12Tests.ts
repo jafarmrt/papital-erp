@@ -4,7 +4,7 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { fakeMailServer, fakeSmsServer } from './storefrontEmailTestServers.js';
 import { orm } from '../../db/drizzle.js';
 import {
-  accounts, activityLogs, appSettings, bankAccounts, customers, itemPrices, items, storefrontBuyerAccounts, storefrontBuyerSessions, storefrontEmailCodes,
+  accounts, activityLogs, appSettings, bankAccounts, customers, itemPrices, items, notifications, storefrontBuyerAccounts, storefrontBuyerSessions, storefrontEmailCodes,
   storefrontOrders, storefrontProducts, storefrontShippingMethods, storefrontSmsCodes, storefrontSmsMessages, warehouses,
 } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
@@ -19,11 +19,14 @@ import { EMAIL_TEST_SMTP_ENV } from '../../services/storefront/storefrontEmailCl
  * mail server:
  *
  * - The switch is saved with one audit row naming it, and a later save that leaves it out keeps it.
- * - The site's flags say no code way (`smsLogin` and `emailLogin` false); an SMS code is refused and an email code is 404.
+ * - The site's flags say no code way (`smsLogin` and `emailLogin` false); the SMS and email code routes, asking and
+ *   verifying, are 404 and nothing is sent; an email sign-up still needs its proof (422).
  * - A phone-only sign-up without a proof is 201 with the phone unproven, and the password signs in by that phone.
- * - A guest order and an anonymous wholesale form without a proof are 201; the order's phone stays unproven.
- * - Off again: the flags come back, a guest order and a phone-only sign-up without a proof are refused again, and the
- *   phone's owner signs in by SMS, which takes the account made in the switch: its old password stops working.
+ * - A guest order and an anonymous wholesale form without a proof are 201; the order's and the applicant's phones stay
+ *   unproven and the application waits for a colleague.
+ * - Off again: the flags come back; a guest order, a phone-only sign-up, a wholesale form and an order of the account
+ *   made in the switch (its phone unproven) are refused without a proof; the phone's owner signs in by SMS, which takes
+ *   that account: its old password stops working.
  */
 
 interface Session { cookie: string; csrfToken: string }
@@ -39,7 +42,7 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
   const id = 'reg_storefront_codes_off_v12';
   if (!shouldRun(id, 'v12', 'storefront', 'sms', 'email', 'accounts', 'orders', 'security')) return results;
 
-  const name = 'v12 «ورود بی کد»: the owner\'s switch turns every login code off; a phone sign-up, a password sign-in, a guest order and a wholesale form go without a proof and leave the phone unproven; off again, proofs are asked again and an SMS sign-in takes the account made in the switch';
+  const name = 'v12 codes-off switch: the owner\'s switch turns every login code off; a phone sign-up, a password sign-in, a guest order and a wholesale form go without a proof and leave the phone unproven; off again, proofs are asked again and an SMS sign-in takes the account made in the switch';
   const tStart = Date.now();
   const itemIds: number[] = [];
   const phoneKeys: string[] = [];
@@ -50,6 +53,7 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
   const savedBase = process.env.ERP_SMS_TEST_API_BASE;
   const savedEmailEnv = process.env[EMAIL_TEST_SMTP_ENV];
+  const tag = String(Date.now()).slice(-7);
   const sms = await fakeSmsServer();
   const mail = await fakeMailServer();
   try {
@@ -64,7 +68,6 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
       put: (url: string, body: Body) => request(app).put(url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body),
       post: (url: string, body: Body = {}) => request(app).post(url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body),
     };
-    const tag = String(Date.now()).slice(-7);
     const wrong: string[] = [];
     const [phoneA, phoneB, phoneC, phoneD] = ['0941', '0942', '0943', '0944'].map(p => `${p}${tag}`);
     phoneKeys.push(...[phoneA, phoneB, phoneC, phoneD].map(p => phoneMatchKey(p)));
@@ -154,11 +157,18 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
 
     // 1) no code way: the flags, an SMS code and an email code
     const flagsOff = await publicFlags();
+    const offMail = `codes.off.${tag}@papital-test.example`;
     const smsCode = await site().post('/api/storefront/v1/auth/otp/request', { phone: phoneA });
-    const emailCode = await site().post('/api/storefront/v1/auth/email-code/request', { email: `codes.off.${tag}@papital-test.example` });
-    if (flagsOff !== 'false/false' || smsCode.status === 202 || emailCode.status !== 404 || sms.bodies.length !== 0 || mail.received.length !== 0) {
-      wrong.push(`with the switch on: flags ${flagsOff}, an SMS code ${smsCode.status}, an email code ${emailCode.status}, ${sms.bodies.length} texts and ${mail.received.length} mails sent`);
+    const smsVerify = await site().post('/api/storefront/v1/auth/otp/verify', { phone: phoneA, code: '123456' });
+    const emailCode = await site().post('/api/storefront/v1/auth/email-code/request', { email: offMail });
+    const emailVerify = await site().post('/api/storefront/v1/auth/email-code/verify', { email: offMail, code: '123456' });
+    const codeAnswers = [smsCode.status, smsVerify.status, emailCode.status, emailVerify.status].join('/');
+    if (flagsOff !== 'false/false' || codeAnswers !== '404/404/404/404' || sms.bodies.length !== 0 || mail.received.length !== 0) {
+      wrong.push(`with the switch on: flags ${flagsOff}, the SMS and email code routes ${codeAnswers}, ${sms.bodies.length} texts and ${mail.received.length} mails sent`);
     }
+    // an email still needs its proof: no account is made of an email nobody proved
+    const byEmail = await site().post('/api/storefront/v1/auth/register', { name: `Email Buyer ${tag}`, email: offMail, password: `Pass-${tag}-word` });
+    if (byEmail.status !== 422) wrong.push(`an email sign-up with the switch on: ${byEmail.status} ${JSON.stringify(byEmail.body)}`);
 
     // 2) a phone-only sign-up without a proof, then the password signs in by that phone
     const PASSWORD = `Pass-${tag}-word`;
@@ -183,15 +193,24 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
     const wholesale = await site().post('/api/storefront/v1/wholesale/apply', {
       name: `عمده بی کد ${tag}`, companyName: `شرکت بی کد ${tag}`, city: 'تهران', phone: phoneC, nationalId: '', economicCode: '', note: '',
     });
-    if (wholesale.status !== 201) wrong.push(`a wholesale form: ${wholesale.status} ${JSON.stringify(wholesale.body)}`);
+    const [applicant] = await orm.select().from(storefrontBuyerAccounts).where(eq(storefrontBuyerAccounts.phoneKey, phoneMatchKey(phoneC)));
+    if (wholesale.status !== 201 || applicant?.phoneVerifiedAt !== null || applicant?.applicationStatus !== 'pending') {
+      wrong.push(`a wholesale form: ${wholesale.status} ${JSON.stringify(wholesale.body)}, proven ${applicant?.phoneVerifiedAt}, application ${applicant?.applicationStatus}`);
+    }
 
     // 4) off again: the flags come back and a proof is asked again
     const switchedOff = await codesSwitch(false);
     const flagsBack = await publicFlags();
     const guestAgain = await site().post('/api/storefront/v1/orders', order(phoneB, `rk-off-b-${tag}`));
     const signUpAgain = await site().post('/api/storefront/v1/auth/register', { name: `بی کد دوم ${tag}`, phone: phoneD, password: PASSWORD });
-    if (switchedOff.codesOff !== false || flagsBack !== 'true/true' || guestAgain.status !== 422 || signUpAgain.status !== 422) {
-      wrong.push(`the switch off: view ${switchedOff.codesOff}, flags ${flagsBack}, a guest order ${guestAgain.status}, a phone sign-up ${signUpAgain.status}`);
+    const wholesaleAgain = await site().post('/api/storefront/v1/wholesale/apply', {
+      name: `عمده بی کد دوم ${tag}`, companyName: `شرکت بی کد دوم ${tag}`, city: 'تهران', phone: phoneD, nationalId: '', economicCode: '', note: '',
+    });
+    // the account made in the switch, signed in with its unproven phone, orders only with a proof again
+    const accountOrder = await site(String(signIn.body.data?.sessionToken ?? '')).post('/api/storefront/v1/orders', order(phoneA, `rk-off-c-${tag}`));
+    const refusals = [guestAgain.status, signUpAgain.status, wholesaleAgain.status, accountOrder.status].join('/');
+    if (switchedOff.codesOff !== false || flagsBack !== 'true/true' || refusals !== '422/422/422/422') {
+      wrong.push(`the switch off: view ${switchedOff.codesOff}, flags ${flagsBack}, a guest order, a phone sign-up, a wholesale form and the unproven account's order ${refusals}`);
     }
 
     // 5) the phone's owner signs in by SMS and takes the account made in the switch: the old password stops working
@@ -208,7 +227,7 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'with the texts and the email on, the owner\'s switch was saved with an audit row and kept by a save without it; the site\'s flags said no code way, an SMS code was refused and an email code was 404, and nothing was sent; a phone-only sign-up without a proof was 201 with the phone unproven and its password signed in; a guest order (phone unproven) and a wholesale form without a proof were 201; switched off, the flags came back, a guest order and a phone sign-up without a proof were 422, and the phone owner\'s SMS sign-in took the account so its old password was 401',
+      details: 'with the texts and the email on, the owner\'s switch was saved with an audit row and kept by a save without it; the site\'s flags said no code way, the SMS and email code routes were 404 and nothing was sent, and an email sign-up was 422; a phone-only sign-up without a proof was 201 with the phone unproven and its password signed in; a guest order (phone unproven) and a wholesale form (phone unproven, pending) without a proof were 201; switched off, the flags came back, a guest order, a phone sign-up, a wholesale form and the unproven account\'s order without a proof were 422, and the phone owner\'s SMS sign-in took the account so its old password was 401',
     }));
   } catch (err) {
     results.push(makeTestCase({
@@ -216,6 +235,7 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
       error: err instanceof Error ? `${err.message} ${err.stack ?? ''}` : String(err),
     }));
   } finally {
+    await orm.delete(notifications).where(like(notifications.title, `%${tag}%`)).catch(() => undefined);
     if (customerIds.length > 0) await orm.update(customers).set({ isDeleted: 1 }).where(inArray(customers.id, customerIds)).catch(() => undefined);
     await sms.close().catch(() => undefined);
     await mail.close().catch(() => undefined);
