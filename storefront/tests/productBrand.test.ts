@@ -44,7 +44,7 @@ const cardOf = (html: string, slug: string) => {
 };
 
 describe('the product list, the cards and the product page in the brand book', () => {
-  const pages = ['/products', `/products?category=${encodeURIComponent('گوشواره')}`, `/collections/${encodeURIComponent('نمونه‌الف')}`, '/p/tile-earrings-sample', '/p/tile-necklace-sample', '/categories', '/search'];
+  const pages = ['/products', `/categories/${encodeURIComponent('گوشواره')}`, `/collections/${encodeURIComponent('نمونه‌الف')}`, '/p/tile-earrings-sample', '/p/tile-necklace-sample', '/categories', '/search'];
 
   it('draw no pill, no black, white or grey utility colour and no text under 14px in the main part', async () => {
     for (const address of pages) {
@@ -70,8 +70,8 @@ describe('the product list, the cards and the product page in the brand book', (
     // the strip keeps room for a chip's focus ring at its ends
     expect(page).toMatch(/<ul class="[^"]*\bpx-1\b[^"]*\bpy-1\b[^"]*" aria-label="دسته‌ها">/);
     // on a category page the chosen chip is that category
-    const category = await main(`/products?category=${encodeURIComponent('گوشواره')}`);
-    const chosen2 = /<a class="([^"]*)" href="\/products\?category=%DA%AF%D9%88%D8%B4%D9%88%D8%A7%D8%B1%D9%87"/.exec(/<ul [^>]*aria-label="دسته‌ها"[^>]*>([^]*?)<\/ul>/.exec(category)?.[1] ?? '')?.[1].split(' ') ?? [];
+    const category = await main(`/categories/${encodeURIComponent('گوشواره')}`);
+    const chosen2 = /<a class="([^"]*)" href="\/categories\/%DA%AF%D9%88%D8%B4%D9%88%D8%A7%D8%B1%D9%87"/.exec(/<ul [^>]*aria-label="دسته‌ها"[^>]*>([^]*?)<\/ul>/.exec(category)?.[1] ?? '')?.[1].split(' ') ?? [];
     expect(chosen2).toEqual(expect.arrayContaining(['rounded-control', 'bg-primary']));
   });
 

@@ -67,7 +67,8 @@ describe('storefront pages', () => {
     const all = await page('/products');
     expect(all.status).toBe(200);
     expect(all.html).toContain('۳ محصول');
-    const filtered = await page(`/products?category=${encodeURIComponent('گوشواره')}`);
+    const filtered = await page(`/categories/${encodeURIComponent('گوشواره')}`);
+    expect(filtered.status).toBe(200);
     expect(filtered.html).toContain('گوشوارهٔ کاشی نمونه');
     expect(filtered.html).not.toContain('ست هدیهٔ نمونه</a>');
     const cheapest = await page('/products?sort=price_asc');
@@ -79,12 +80,15 @@ describe('storefront pages', () => {
     for (const asked of ['/products?sort=price_asc', '/products?page=1&sort=newest', '/products?x=1']) {
       const { html } = await page(asked);
       expect(html).toContain('<link rel="canonical" href="https://shop.example/products"/>');
-      expect(html).not.toContain('name="robots"');
+      // v12 phase 12a: an order but the default is no page of its own for a search engine
+      if (asked.includes('sort=')) expect(html).toContain('<meta name="robots" content="noindex"/>');
+      else expect(html).not.toContain('name="robots"');
     }
-    const category = new URLSearchParams({ category: 'گوشواره' }).toString();
-    expect((await page(`/products?sort=price_desc&${category}&page=1`)).html).toContain(`<link rel="canonical" href="https://shop.example/products?${category}"/>`);
+    // v12 phase 12a: a category has its own address; another order of it points to it
+    const category = `/categories/${encodeURIComponent('گوشواره')}`;
+    expect((await page(`${category}?sort=price_desc&page=1`)).html).toContain(`<link rel="canonical" href="https://shop.example${category}"/>`);
     // a later page holds other products, so it is no copy of the first
-    expect((await page(`/products?page=2&sort=newest&${category}`)).html).toContain(`<link rel="canonical" href="https://shop.example/products?${category}&amp;page=2"/>`);
+    expect((await page(`${category}?page=2&sort=newest`)).html).toContain(`<link rel="canonical" href="https://shop.example${category}?page=2"/>`);
     // a page past the last is empty, so it stays out too
     expect((await page('/products?page=999')).html).toContain('<meta name="robots" content="noindex"/>');
     const search = await page('/products?sort=newest&q=%DA%AF%D8%B1%D8%AF%D9%86%D8%A8%D9%86%D8%AF');
@@ -120,7 +124,9 @@ describe('storefront pages', () => {
     // a name longer than the ERP takes is a 404 here, not the ERP's 400 shown as «not available»
     expect((await page(`/p/${'a'.repeat(121)}`)).status).toBe(404);
     expect((await page(`/collections/${'ب'.repeat(101)}`)).status).toBe(404);
-    expect((await page(`/products?category=${'ب'.repeat(101)}`)).status).toBe(404);
+    expect((await page(`/categories/${'ب'.repeat(101)}`)).status).toBe(404);
+    // v12 phase 12a: a category the shop has no product in is no page either
+    expect((await page(`/categories/${encodeURIComponent('نیست')}`)).status).toBe(404);
   });
 
   it('keeps a real collection a page when a filter empties it', async () => {
@@ -130,9 +136,9 @@ describe('storefront pages', () => {
   });
 
   it('underlines only the open category in the header', async () => {
-    const { html } = await page(`/products?category=${encodeURIComponent('گوشواره')}`);
+    const { html } = await page(`/categories/${encodeURIComponent('گوشواره')}`);
     expect(html.match(/aria-current="page"/g)?.length).toBe(1);
-    expect(html).toMatch(/<a aria-current="page"[^>]*href="\/products\?category=[^"]+"|<a[^>]*href="\/products\?category=[^"]+"[^>]*aria-current="page"/);
+    expect(html).toMatch(/<a aria-current="page"[^>]*href="\/categories\/[^"]+"|<a[^>]*href="\/categories\/[^"]+"[^>]*aria-current="page"/);
   });
 
   it('never puts the API key or the ERP address in a page', async () => {
@@ -225,7 +231,7 @@ describe('search engines and information pages', () => {
     const product = await page('/p/tile-necklace-sample');
     expect(product.html).toContain('"@type":"Product"');
     expect(product.html).toContain('"@type":"BreadcrumbList"');
-    expect(product.html).toContain('"item":"https://shop.example/products?category=');
+    expect(product.html).toContain('"item":"https://shop.example/categories/');
     // the sample has no photos: a Product with an empty image list is an error to Google, so the field is left out
     expect(product.html).not.toContain('"image":[]');
   });
@@ -302,7 +308,7 @@ describe('old addresses of the WooCommerce site (phase 8.5)', () => {
 
   it('sends old tag, category and page addresses to their collection, category and page', async () => {
     expect((await visit(`/product-tag/${encodeURIComponent('نمونه‌الف')}/page/2/`)).headers.get('location')).toBe(`/collections/${encodeURIComponent('نمونه‌الف')}`);
-    expect((await visit('/product-category/jewelry/earrings/')).headers.get('location')).toBe(`/products?category=${encodeURIComponent('گوشواره')}`);
+    expect((await visit('/product-category/jewelry/earrings/')).headers.get('location')).toBe(`/categories/${encodeURIComponent('گوشواره')}`);
     expect((await visit('/about-us/')).headers.get('location')).toBe('/about');
   });
 
