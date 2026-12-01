@@ -36,10 +36,21 @@ describe('stock alert email rules', () => {
   });
 
   it('gives a try back only when the message cannot have gone (round 5)', () => {
-    for (const err of [{ code: 'EAUTH', responseCode: 535 }, { code: 'ETLS' }, { code: 'EDNS' }, { code: 'ECONNECTION', originalCode: 'ECONNREFUSED', command: 'CONN' }, { code: 'EENVELOPE', responseCode: 553, command: 'MAIL FROM' }]) {
+    // the shapes nodemailer 10 gives (round 6)
+    for (const err of [
+      { code: 'EAUTH', responseCode: 535, command: 'AUTH PLAIN' }, { code: 'ETLS' }, { code: 'EDNS' },
+      { code: 'ESOCKET', originalCode: 'ECONNREFUSED', command: 'CONN' }, { code: 'ESOCKET', originalCode: 'ERR_SSL_WRONG_VERSION_NUMBER', command: 'CONN' },
+      { code: 'ESOCKET', originalCode: 'DEPTH_ZERO_SELF_SIGNED_CERT', command: 'CONN' },
+      { code: 'ETIMEDOUT', timeoutType: 'GREETING_TIMEOUT', command: 'CONN' }, { code: 'ETIMEDOUT', timeoutType: 'CONNECT_TIMEOUT', command: 'CONN' },
+      { code: 'EENVELOPE', responseCode: 553, command: 'MAIL FROM' },
+    ]) {
       expect(nothingSentFailure(err), JSON.stringify(err)).toBe(true);
     }
-    for (const err of [{ code: 'ETIMEDOUT', command: 'CONN' }, { code: 'ESOCKET', command: 'CONN' }, { code: 'ECONNECTION', command: 'CONN' }, { code: 'EMESSAGE', command: 'MAIL FROM' }, { code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' }]) {
+    for (const err of [
+      { code: 'ETIMEDOUT', timeoutType: 'SOCKET_TIMEOUT', command: 'CONN' }, { code: 'ESOCKET', originalCode: 'ECONNRESET', command: 'CONN' },
+      { code: 'ECONNECTION', command: 'CONN' }, { code: 'EMESSAGE', command: 'MAIL FROM' }, { code: 'EENVELOPE', responseCode: 552, command: 'MAIL FROM' },
+      { code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO' },
+    ]) {
       expect(nothingSentFailure(err), JSON.stringify(err)).toBe(false);
     }
     // a lost connection still stops a queue; a too-large message is not the shop's side

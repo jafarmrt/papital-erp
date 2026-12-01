@@ -81,22 +81,29 @@ function failureOf(err: unknown): string {
   return 'فرستادن ایمیل نشد.';
 }
 
-type MailError = { code?: unknown; responseCode?: unknown; command?: unknown; originalCode?: unknown };
+type MailError = { code?: unknown; responseCode?: unknown; command?: unknown; originalCode?: unknown; timeoutType?: unknown };
 const SIGN_IN_REFUSED = [530, 535];
+/** How nodemailer names a connection that never reached the server's greeting (round 6, read from nodemailer 10) */
+const NEVER_CONNECTED = ['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN'];
+const BEFORE_GREETING_TIMEOUTS = ['CONNECT_TIMEOUT', 'GREETING_TIMEOUT', 'UPGRADE_TIMEOUT'];
+const tlsFailure = (originalCode: string) => originalCode.startsWith('ERR_SSL_') || originalCode.startsWith('ERR_TLS_') || /CERT|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)/.test(originalCode);
 
 /**
- * v12 phase 12d review (round 5): the message cannot have gone, because the session stopped before it was handed over:
- * the server's name not found or its port closed (no greeting), its encryption or sign-in refused (`ETLS`, `EAUTH`,
- * 530, 535), or the shop's sender address refused with an answer (`MAIL FROM`; without one it is nodemailer's own
- * refusal of this message's size).
+ * v12 phase 12d review (rounds 5 and 6): the message cannot have gone, because the session stopped before it was handed
+ * over: the server not reached (its port closed, no route, its name not found, no greeting in time), its encryption or
+ * sign-in refused (`ETLS`, a TLS error, `EAUTH`, 530, 535), or the shop's sender address refused with an answer
+ * (`MAIL FROM`; without one it is nodemailer's own refusal of this message's size, and 552 is a size refusal too). Each
+ * transport sends one message and signs in before it, so none of these can follow a message handed over.
  */
 export function nothingSentFailure(err: unknown): boolean {
-  const { code, responseCode, command, originalCode } = (err ?? {}) as MailError;
+  const { code, responseCode, command, originalCode, timeoutType } = (err ?? {}) as MailError;
+  const cause = String(originalCode ?? '');
   if (code === 'EDNS' || code === 'ETLS' || code === 'EAUTH') return true;
-  if (code === 'ECONNECTION' && ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(String(originalCode ?? ''))) return true;
+  if ((code === 'ESOCKET' || code === 'ECONNECTION') && (NEVER_CONNECTED.includes(cause) || tlsFailure(cause))) return true;
+  if (code === 'ETIMEDOUT' && BEFORE_GREETING_TIMEOUTS.includes(String(timeoutType ?? ''))) return true;
   const answer = Number(responseCode);
   if (SIGN_IN_REFUSED.includes(answer)) return true;
-  return (code === 'EENVELOPE' || code === 'EMESSAGE') && Boolean(answer) && String(command ?? '').toUpperCase().startsWith('MAIL');
+  return (code === 'EENVELOPE' || code === 'EMESSAGE') && Boolean(answer) && answer !== 552 && String(command ?? '').toUpperCase().startsWith('MAIL');
 }
 
 /**

@@ -354,7 +354,9 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
     let held = (): void => undefined;
     const gate = new Promise<void>(resolve => { release = resolve; });
     const lockHeld = new Promise<void>(resolve => { held = resolve; });
+    let takeoverPid = 0;
     const takeover = orm.transaction(async (tx) => {
+      takeoverPid = Number((await tx.execute(sql`SELECT pg_backend_pid() AS pid`)).rows[0]?.pid ?? 0);
       await tx.select({ id: storefrontBuyerAccounts.id }).from(storefrontBuyerAccounts).where(eq(storefrontBuyerAccounts.id, accountB.id)).for('update');
       held();
       await gate;
@@ -365,7 +367,8 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
     // the ask is waiting for the account's row (never a guess of time: a slow ask past the revoke would pass anyway)
     let waited = false;
     for (let i = 0; i < 100 && !waited; i++) {
-      const locks = await orm.execute(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()`);
+      const locks = await orm.execute(sql`SELECT count(*)::int AS n FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock' AND datname = current_database() AND pid <> ${takeoverPid} AND query ILIKE '%for key share%'`);
       waited = Number(locks.rows[0]?.n ?? 0) > 0;
       if (!waited) await new Promise(resolve => setTimeout(resolve, 50));
     }

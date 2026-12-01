@@ -1,3 +1,4 @@
+import net from 'net';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type request from 'supertest';
 import { orm } from '../../db/drizzle.js';
@@ -18,7 +19,7 @@ import { checkStockAlertsOnce, sendDueStockEmailsOnce } from '../../services/sto
 type Caller = { get: (url: string) => request.Test; post: (url: string, body?: Record<string, unknown>) => request.Test };
 export interface EmailQueueContext {
   site: (session?: string) => Caller;
-  erp: { put: (url: string, body: Record<string, unknown>) => request.Test };
+  erp: { get: (url: string) => request.Test; put: (url: string, body: Record<string, unknown>) => request.Test };
   tokenB: string;
   S: string;
   slugBand: string;
@@ -119,6 +120,33 @@ export async function emailQueueChecks(ctx: EmailQueueContext, wrong: string[]):
     .where(inArray(storefrontStockAlerts.id, shopDown.map(r => r.id)));
   if (downRun.sent !== 0 || downRun.failed !== 1 || downRows.some(r => r.status !== 'queued' || r.attempts !== 0)) wrong.push(`the shop's server failing: ${JSON.stringify(downRun)} ${JSON.stringify(downRows)}`);
   await orm.update(storefrontStockAlerts).set({ status: 'failed', error: 'آزمون' }).where(inArray(storefrontStockAlerts.id, shopDown.map(r => r.id)));
+  // round 6: the shop's mail server down (its port closed, as nodemailer meets it): the tries are given back too
+  const closedPort = await new Promise<number>((resolve) => {
+    const probe = net.createServer();
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as net.AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
+  const pointTo = async (port: number) => {
+    const view = (await erp.get('/api/storefront/email/settings')).body.data;
+    process.env[EMAIL_TEST_SMTP_ENV] = `127.0.0.1:${port}`;
+    const saved = await erp.put('/api/storefront/email/settings', {
+      enabled: true, host: '127.0.0.1', port, security: 'none', username: '', password: '', clearPassword: true,
+      fromAddress: view.fromAddress, fromName: view.fromName, version: view.version,
+    });
+    if (saved.status !== 200) wrong.push(`point the email settings to ${port}: ${saved.status} ${JSON.stringify(saved.body)}`);
+  };
+  const refused = await orm.insert(storefrontStockAlerts).values([0, 1].map(() => ({
+    accountId: accountB.id, itemId: gem.id, productName: 'آزمون', productSlug: slugGem, status: 'queued', channel: 'email', notifiedAt: sql`now()`,
+  }))).returning({ id: storefrontStockAlerts.id });
+  await pointTo(closedPort);
+  const refusedRun = await sendDueStockEmailsOnce();
+  await pointTo(mail.port);
+  const refusedRows = await orm.select({ status: storefrontStockAlerts.status, attempts: storefrontStockAlerts.attempts }).from(storefrontStockAlerts)
+    .where(inArray(storefrontStockAlerts.id, refused.map(r => r.id)));
+  if (refusedRun.failed !== 1 || refusedRows.some(r => r.status !== 'queued' || r.attempts !== 0)) wrong.push(`the shop's mail server down: ${JSON.stringify(refusedRun)} ${JSON.stringify(refusedRows)}`);
+  await orm.update(storefrontStockAlerts).set({ status: 'failed', error: 'آزمون' }).where(inArray(storefrontStockAlerts.id, refused.map(r => r.id)));
   // round 5: the connection lost after the message was handed over: that email keeps its try (it may have gone), the
   // pass stops, and the rest of its batch get theirs back
   const dropped = await orm.insert(storefrontStockAlerts).values([0, 1].map(() => ({
