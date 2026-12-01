@@ -423,6 +423,12 @@ describe('«صفحه‌های ویژه», the campaign pages (phase 8.5b)', () =
     // a single line break stays a line break inside its paragraph
     expect(html).toMatch(/ارسال می‌شوند\.<\/span><span><br\/>اگر هدیه‌ای/);
     expect(html).toContain('YALDA1405');
+    // site design piece 10: «کپی کد» comes only once the page runs, since without a script it can do nothing
+    expect(html).toContain('<aside aria-label="کد تخفیف"');
+    expect(html).not.toContain('کپی کد');
+    // no countdown asked for: today's line, and no row of cards
+    expect(html).toContain('>تا پایان ');
+    expect(html).not.toContain('خبرهای این صفحه');
     expect(html.indexOf('ست هدیهٔ نمونه')).toBeLessThan(html.indexOf('گردنبند کاشی نمونه'));
     expect(html).not.toContain('گوشوارهٔ کاشی نمونه');
     expect(html).toContain('"@type":"BreadcrumbList"');

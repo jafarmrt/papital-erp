@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Building2, Clock, Gift, Hand, Handshake, Heart, Leaf, Mail, MapPin, Phone, ShieldCheck, Sparkles, Star, Truck, type LucideIcon } from 'lucide-react';
-import type { PageIcon, SectionBackground } from '@erp/storefront/storefrontPageParts';
+import { MapPin } from 'lucide-react';
+import type { SectionBackground } from '@erp/storefront/storefrontPageParts';
+import { PAGE_ICON_SHAPES } from './pageIcons';
 import { collectionPath } from '../lib/brand';
 import { usePageMediaPath } from '../lib/pageMedia';
 import { formatPrice } from '../lib/format';
@@ -34,10 +35,7 @@ const GROUNDS: Readonly<Record<SectionBackground, string>> = {
 };
 const isDeep = (background: SectionBackground) => background === 'brand' || background === 'dark';
 
-const ICONS: Readonly<Record<PageIcon, LucideIcon>> = {
-  leaf: Leaf, handshake: Handshake, truck: Truck, gift: Gift, heart: Heart, sparkles: Sparkles, clock: Clock, map: MapPin, phone: Phone, mail: Mail,
-  shield: ShieldCheck, star: Star, hand: Hand, building: Building2,
-};
+const ICONS = PAGE_ICON_SHAPES;
 const CARD_COLUMNS: Readonly<Record<number, string>> = { 1: '', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-2 lg:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4' };
 
 function PageImg({ image, sizes, eager = false, className = '' }: { image: SitePageImage; sizes: string; eager?: boolean; className?: string }) {

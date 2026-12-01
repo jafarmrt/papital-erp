@@ -111,7 +111,7 @@ export async function runStorefrontNoticesV12Tests(shouldRun: (id: string, ...ex
     const { noticeId: barId, made } = await make('bar');
     const first = made.body.data as Body;
     if (keys(first) !== 'codeLive,enabled,endsOn,id,imageTitle,imageUsable,kind,name,notice,startsOn,state,updatedAt,updatedBy,version' || first.enabled !== false || first.state !== 'off' || first.version !== 1
-      || keys(first.notice) !== 'color,delaySeconds,discountCode,endsOn,imageAssetId,kind,link,linkLabel,scope,startsOn,text,title') {
+      || keys(first.notice) !== 'color,countdown,delaySeconds,discountCode,endsOn,imageAssetId,kind,link,linkLabel,scope,startsOn,text,title') {
       wrong.push(`a new notice: ${JSON.stringify(first).slice(0, 400)}`);
     }
     const access = [
@@ -155,6 +155,9 @@ export async function runStorefrontNoticesV12Tests(shouldRun: (id: string, ...ex
       ['a pop-up after minutes', popupId, popup({ delaySeconds: 121 }), 422, 'STOREFRONT_NOTICE_DELAY_INVALID'],
       ['a pop-up with an image that is not there', popupId, popup({ imageAssetId: 2_000_000_000 }), 422, 'STOREFRONT_NOTICE_IMAGE_UNKNOWN'],
       ['a pop-up with a text too long', popupId, popup({ text: 'ا'.repeat(401) }), 422, 'STOREFRONT_NOTICE_TOO_LONG'],
+      // site design piece 10: a countdown is a bar's, and counts to its last day
+      ['a bar counting down with no last day', barId, bar({ countdown: true }), 422, 'STOREFRONT_NOTICE_COUNTDOWN_INVALID'],
+      ['a pop-up counting down', popupId, popup({ endsOn: dayFrom(2), countdown: true }), 422, 'STOREFRONT_NOTICE_COUNTDOWN_INVALID'],
     ];
     for (const [what, noticeId, body, status, code] of refusals) {
       const res = await save(noticeId, body);
@@ -178,7 +181,7 @@ export async function runStorefrontNoticesV12Tests(shouldRun: (id: string, ...ex
     const shown = await site('/notices');
     const shownBar = (shown.body.data?.bar ?? {}) as Body;
     const sent = JSON.stringify(shown.body);
-    if (keys(shown.body.data) !== 'bar,popup' || keys(shownBar) !== 'color,external,href,linkLabel,stamp,text' || shownBar.text !== MARKUP || shownBar.color !== 'dark' || shownBar.href !== '/products'
+    if (keys(shown.body.data) !== 'bar,popup' || keys(shownBar) !== 'color,countdownTo,external,href,linkLabel,stamp,text' || shownBar.text !== MARKUP || shownBar.color !== 'dark' || shownBar.href !== '/products'
       || shownBar.external !== false || shownBar.linkLabel !== 'دیدن محصولات' || !NOTICE_STAMP.test(String(shownBar.stamp)) || shown.body.data?.popup !== null
       || /"id"|version|updatedBy|createdBy|startsOn|endsOn|enabled|isDeleted|admin/.test(sent)) {
       wrong.push(`the bar on the site: ${sent.slice(0, 500)}`);
@@ -212,6 +215,26 @@ export async function runStorefrontNoticesV12Tests(shouldRun: (id: string, ...ex
       const now = (await onSite()).bar;
       if (res.status !== 200 || await stateOf(barId) !== state || Boolean(now) !== there) wrong.push(`a bar ${what}: ${res.status}, ${await stateOf(barId)}, on the site ${Boolean(now)}`);
     }
+
+    // 4b) site design piece 10: a bar counting down goes out with the end of its last Tehran day; without it, with none
+    const endOfTehranDay = (day: string) => new Date(Date.parse(`${day}T00:00:00+03:30`) + 86_400_000).toISOString();
+    const countingBar = await save(barId, bar({ text: `متن تازه ${tag}`, endsOn: dayFrom(1), countdown: true }));
+    const counting = (await onSite()).bar;
+    const notCounting = await save(barId, bar({ text: `متن تازه ${tag}`, endsOn: dayFrom(1) }));
+    const plain = (await onSite()).bar;
+    if (countingBar.status !== 200 || countingBar.body.data?.notice?.countdown !== true || counting?.countdownTo !== endOfTehranDay(dayFrom(1))
+      || notCounting.status !== 200 || plain?.countdownTo !== null || plain?.stamp === counting?.stamp) {
+      wrong.push(`a bar counting down: ${countingBar.status} ${JSON.stringify(counting)}, then ${notCounting.status} ${JSON.stringify(plain)}`);
+    }
+
+    // the database keeps a countdown to a bar with a last day, by its own check
+    let barCheck = '';
+    try {
+      await orm.update(storefrontNotices).set({ countdown: 1, endsOn: null }).where(eq(storefrontNotices.id, barId));
+    } catch (error) {
+      barCheck = String((error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code);
+    }
+    if (barCheck !== '23514') wrong.push(`a countdown with no last day in the database: ${barCheck || 'kept'}`);
 
     // 5) of two bars inside their days the site shows the one whose days began last; the other stands behind, and comes back
     await save(barId, bar({ text: `نوار همیشگی ${tag}` }));

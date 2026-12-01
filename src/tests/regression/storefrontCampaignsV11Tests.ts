@@ -116,7 +116,7 @@ export async function runStorefrontCampaignsV11Tests(shouldRun: (id: string, ...
     const slug = `yalda-${tag}`;
     const page: Body = {
       slug, title: 'یلدا با پاپیتال', summary: 'هدیه‌های یلدا', body: 'بند یکم\n\nبند دوم', heroAssetId: assetId, source: 'products', collection: '',
-      itemIds: [itemIds[1], itemIds[2], itemIds[0]], saleId: null, discountCode: codeText.toLowerCase(), startsOn: '', endsOn: '', homeBanner: true, isActive: true,
+      itemIds: [itemIds[1], itemIds[2], itemIds[0]], saleId: null, discountCode: codeText.toLowerCase(), startsOn: '', endsOn: '', homeBanner: true, isActive: true, countdown: false, facts: [],
     };
     const refusals: Array<[string, Body, number, string]> = [
       ['an address in Persian letters', { slug: 'یلدا' }, 422, 'STOREFRONT_CAMPAIGN_SLUG_INVALID'],
@@ -148,12 +148,12 @@ export async function runStorefrontCampaignsV11Tests(shouldRun: (id: string, ...
     // 2) the site: exactly the reviewed fields, the items on the site in the page's order, the code, the banner file
     const list = await site('/api/storefront/v1/campaigns');
     const listed = (list.body.data ?? []).find((c: Body) => c.slug === slug);
-    if (list.status !== 200 || !listed || keys(listed) !== 'endsOn,hero,homeBanner,sale,slug,summary,title' || listed.homeBanner !== true || listed.sale !== null
+    if (list.status !== 200 || !listed || keys(listed) !== 'countdownTo,endsOn,hero,homeBanner,pageCountdownTo,sale,slug,summary,title' || listed.homeBanner !== true || listed.sale !== null
       || keys(listed.hero ?? {}) !== 'alt,height,isCover,sha256,width' || listed.hero.sha256 !== sha256 || listed.hero.alt !== 'یلدا با پاپیتال') {
       wrong.push(`the public list: ${list.status} ${JSON.stringify(listed)}`);
     }
     const one = await site(`/api/storefront/v1/campaigns/${slug}`);
-    if (one.status !== 200 || keys(one.body.data) !== 'body,discountCode,endsOn,hero,homeBanner,products,sale,slug,summary,title') {
+    if (one.status !== 200 || keys(one.body.data) !== 'body,countdownTo,discountCode,endsOn,facts,hero,homeBanner,pageCountdownTo,products,sale,slug,summary,title') {
       wrong.push(`the public page fields: ${one.status} ${JSON.stringify(one.body)}`);
     } else {
       if (one.body.data.products.map((p: Body) => p.slug).join(',') !== [slugs[1], slugs[0]].join(',')) wrong.push(`the page's items: ${JSON.stringify(one.body.data.products.map((p: Body) => p.slug))}`);

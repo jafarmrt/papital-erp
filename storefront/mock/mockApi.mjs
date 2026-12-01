@@ -59,7 +59,14 @@ const seo = process.env.MOCK_SEO ? JSON.parse(process.env.MOCK_SEO) : await read
 const campaignList = process.env.MOCK_CAMPAIGNS === '0' ? [] : await readFile(path.join(dir, 'campaigns.json'), 'utf8').then(JSON.parse).catch(() => []);
 // v12 phase 11c: with MOCK_SALE_ENDS a page goes with a 20% sale to that day (its percent and last day), as a page whose sale is on
 const campaignSale = process.env.MOCK_SALE_ENDS ? { percent: 20, endsOn: process.env.MOCK_SALE_ENDS } : null;
-const campaignSummary = ({ slug, title, summary, hero, homeBanner, endsOn, sale }) => ({ slug, title, summary, hero, homeBanner, endsOn, sale: sale ?? campaignSale });
+// site design piece 10: with MOCK_COUNTDOWN (an ISO moment) every page counts down to it, and to MOCK_PAGE_COUNTDOWN (else
+// the same moment) for a buyer not told of the sale; MOCK_CAMPAIGN_FACTS (JSON) are the «کارت خبر» of a page without its own
+const countdownTo = process.env.MOCK_COUNTDOWN || null;
+const pageCountdownTo = process.env.MOCK_PAGE_COUNTDOWN || countdownTo;
+const campaignFacts = process.env.MOCK_CAMPAIGN_FACTS ? JSON.parse(process.env.MOCK_CAMPAIGN_FACTS) : [];
+const campaignSummary = ({ slug, title, summary, hero, homeBanner, endsOn, sale }) => ({
+  slug, title, summary, hero, homeBanner, endsOn, sale: sale ?? campaignSale, countdownTo, pageCountdownTo,
+});
 // v12 phase 10 (launch pack): pages whose days are over while they are still on (MOCK_ENDED_CAMPAIGNS as JSON, a list of
 // `{ slug, title, products }` with catalog slugs); none by default, as an ERP not yet updated (it answers 404)
 const endedCampaignList = process.env.MOCK_ENDED_CAMPAIGNS ? JSON.parse(process.env.MOCK_ENDED_CAMPAIGNS) : [];
@@ -657,7 +664,7 @@ createServer(async (req, res) => {
     const page = campaignList.find(c => c.slug === wanted);
     if (!page) return send(res, 404, { error: 'این صفحه پیدا نشد.', code: 'STOREFRONT_CAMPAIGN_NOT_FOUND' });
     const items = page.products.map(slug => products.find(p => p.slug === slug)).filter(Boolean).map(card);
-    return send(res, 200, { data: { ...campaignSummary(page), body: page.body, discountCode: page.discountCode, products: items } });
+    return send(res, 200, { data: { ...campaignSummary(page), body: page.body, discountCode: page.discountCode, products: items, facts: page.facts ?? campaignFacts } });
   }
   // v12 phase 10c: «صفحه‌های سایت»: the published pages MOCK_PAGES gives as JSON (a list of pages as the ERP answers them,
   // where a «ردیف محصولات» section names catalog slugs in `products`); none by default, as an ERP with nothing published.

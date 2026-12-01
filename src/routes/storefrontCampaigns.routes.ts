@@ -7,8 +7,8 @@ import { idempotency } from '../middleware/idempotency.js';
 import { numericIdString, validate } from '../middleware/validate.js';
 import { orm } from '../db/drizzle.js';
 import {
-  CAMPAIGN_BODY_MAX, CAMPAIGN_COLLECTION_MAX, CAMPAIGN_PRODUCTS_MAX, CAMPAIGN_SLUG_MAX, CAMPAIGN_SOURCES, CAMPAIGN_SUMMARY_MAX,
-  CAMPAIGN_TITLE_MAX,
+  CAMPAIGN_BODY_MAX, CAMPAIGN_COLLECTION_MAX, CAMPAIGN_FACTS_MAX, CAMPAIGN_FACT_TEXT_MAX, CAMPAIGN_FACT_TITLE_MAX, CAMPAIGN_PRODUCTS_MAX, CAMPAIGN_SLUG_MAX,
+  CAMPAIGN_SOURCES, CAMPAIGN_SUMMARY_MAX, CAMPAIGN_TITLE_MAX,
 } from '../lib/storefront/storefrontCampaignRules.js';
 import {
   HERO_OPTIONS_PAGE_MAX, campaignHeroOptions, createCampaign, deleteCampaign, listCampaigns, updateCampaign,
@@ -34,6 +34,9 @@ const body = z.object({
   // v12 phase 11c: the sale the page goes with (null for none); always sent, so a save never drops it unasked
   saleId: z.number().int().min(1).max(2_147_483_647).nullable(),
   startsOn: text(10), endsOn: text(10), homeBanner: z.boolean(), isActive: z.boolean(),
+  // site design piece 10: always sent too; the icon and the count are checked with their messages by the service
+  countdown: z.boolean(),
+  facts: z.array(z.object({ icon: text(40), title: text(CAMPAIGN_FACT_TITLE_MAX * 2), text: text(CAMPAIGN_FACT_TEXT_MAX * 2) }).strict()).max(CAMPAIGN_FACTS_MAX * 2),
 });
 const createSchema = z.object({ body: body.strict() });
 const updateSchema = z.object({ params: z.object({ id: numericIdString }).passthrough(), body: body.extend({ version: version.min(1) }).strict() });
