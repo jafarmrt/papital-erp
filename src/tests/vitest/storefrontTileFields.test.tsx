@@ -23,7 +23,7 @@ describe('the fields of the tiles and steps parts', () => {
   it('writes, moves and removes tiles, each with its photo, words and a link chosen as in the menus', () => {
     render(<Harness kind="tiles" />);
     expect(screen.getAllByText(/ایستاده، ۱۰۸۰ در ۱۳۵۰/)).toHaveLength(2);
-    expect(screen.getAllByText(/\/products\?max=1000000/)).toHaveLength(2);
+    expect(screen.getAllByText(/«نشانی درون سایت».*\/products\?max=1000000/)).toHaveLength(1);
     fireEvent.change(screen.getAllByLabelText('نام کاشی')[0], { target: { value: 'گوشواره' } });
     fireEvent.change(screen.getAllByLabelText('نام کاشی')[1], { target: { value: 'گردنبند' } });
     fireEvent.change(screen.getAllByLabelText('متن کوتاه (اختیاری)')[1], { target: { value: '۴ قطعه' } });

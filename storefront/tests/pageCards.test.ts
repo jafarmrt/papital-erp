@@ -17,7 +17,7 @@ const draw = (raw: unknown[], keepHeader = false) => {
   return renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PageSections, { sections, shipping: null, header: null, keepHeader })));
 };
 
-describe('«کاشی‌های عکس‌دار» on the site', () => {
+describe('the tiles part on the site', () => {
   it('keeps a tile only with its photo and name, checks its link again and reads six at most', () => {
     const kept = sitePageSection(tiles([
       tile(1, { title: ' گوشواره\nها ' }), tile(2, { image: { sha256: 'x' } }), tile(3, { title: '‌' }), tile(4, { href: 'javascript:alert(1)' }),
@@ -47,7 +47,7 @@ describe('«کاشی‌های عکس‌دار» on the site', () => {
   });
 });
 
-describe('«گام‌ها» on the site', () => {
+describe('the steps part on the site', () => {
   it('keeps a step with its title, its photo when it has one, four at most', () => {
     const kept = sitePageSection(steps([{ title: 'طرح', text: 'با دست', image: image(1) }, { title: '', text: 'بی عنوان', image: null }, { title: 'رنگ', text: '', image: null }, 'x', { title: '۳' }, { title: '۴' }]));
     const list = kept?.kind === 'steps' ? kept.steps : [];

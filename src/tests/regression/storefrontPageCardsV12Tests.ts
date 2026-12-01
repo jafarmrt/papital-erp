@@ -9,6 +9,7 @@ import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
+import { HOME_PAGE_SLUG } from '../../lib/storefront/storefrontPageRules.js';
 
 /**
  * Site design piece 12 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.8, `AGENTS.md` §1.9c), on real Express routes and
@@ -34,6 +35,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
   let sectionId = 0;
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
+  const [savedHome] = await orm.select().from(storefrontPages).where(eq(storefrontPages.slug, HOME_PAGE_SLUG));
   try {
     const { getTestApp, getAdminSession } = await import('../fixtures/httpTestHelper.js');
     const { createTestItem } = await import('../fixtures/factories.js');
@@ -94,6 +96,18 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
     const pub = await erp.put(`/api/storefront/products/${ring.id}`, { published: true, slug: ringSlug, seoTitle: '', seoDescription: '', sortOrder: 1, version: 0 });
     if (pub.status !== 200) throw new Error(`publishing an item: ${pub.status} ${JSON.stringify(pub.body)}`);
 
+    // a page a tile leads to, on the site
+    const targetSlug = `tile-target-${tag}`;
+    const target = await erp.post('/api/storefront/pages', { title: `مقصد کاشی ${tag}`, slug: targetSlug, template: null });
+    const targetId = Number(target.body.data?.id);
+    pageIds.push(targetId);
+    const targetSaved = await erp.put(`/api/storefront/pages/${targetId}`, {
+      title: `مقصد کاشی ${tag}`, slug: targetSlug, seoTitle: '', seoDescription: '', noindex: false, shareImageAssetId: null,
+      sections: [{ kind: 'button', background: 'white', label: 'محصولات', href: '/products' }], version: 1,
+    });
+    const targetOn = await erp.post(`/api/storefront/pages/${targetId}/publish`, { version: Number(targetSaved.body.data?.version) });
+    if (targetOn.status !== 200) throw new Error(`publishing the target page: ${targetOn.status} ${JSON.stringify(targetOn.body)}`);
+
     const slug = `tiles-${tag}`;
     const created = await erp.post('/api/storefront/pages', { title: `کاشی‌ها ${tag}`, slug, template: null });
     if (created.status !== 201) throw new Error(`a new page: ${created.status} ${JSON.stringify(created.body)}`);
@@ -135,6 +149,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
       tiles([
         tile({ link: link({ itemId: ring.id }) }), tile({ imageAssetId: second.id, title: 'هدیه ارزان', link: link({ kind: 'path', target: '/products?max=1000000' }) }),
         tile({ title: 'پنهان', link: link({ itemId: hidden.id }) }), tile({ title: 'کالکشن', text: '', link: link({ kind: 'collection', target: collection }) }),
+        tile({ title: 'صفحه', text: '', link: link({ kind: 'content', pageId: targetId }) }),
       ]),
       steps,
     ]);
@@ -147,7 +162,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
       wrong.push(`the tiles' fields: ${read.status} ${JSON.stringify(gotTiles)}`);
     }
     const hrefs = cards.map(card => card.href);
-    const wantHrefs = [`/p/${ringSlug}`, '/products?max=1000000', '', `/collections/${encodeURIComponent(collection)}`];
+    const wantHrefs = [`/p/${ringSlug}`, '/products?max=1000000', '', `/collections/${encodeURIComponent(collection)}`, `/pages/${targetSlug}`];
     if (JSON.stringify(hrefs) !== JSON.stringify(wantHrefs) || cards.some(card => card.external !== false)) wrong.push(`where the tiles lead: ${JSON.stringify(hrefs)}`);
     if ((cards[0]?.image as Body)?.sha256 !== first.sha256 || keys(cards[0]?.image) !== 'alt,height,sha256,thumb,width' || (cards[1]?.image as Body)?.sha256 !== second.sha256) wrong.push(`the tiles' photos: ${JSON.stringify(cards.map(card => card.image))}`);
     const stepCards = (gotSteps?.steps ?? []) as Body[];
@@ -164,6 +179,22 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
       if (served.status !== 200) wrong.push(`a tile's photo was not served: ${served.status}`);
     }
 
+    // the page a tile leads to says so before it is removed or taken off the site; off the site, the tile leads nowhere
+    const targetDetail = (await erp.get(`/api/storefront/pages/${targetId}`)).body.data as Body;
+    if (JSON.stringify(targetDetail?.linkedFromPages) !== JSON.stringify([`کاشی‌ها ${tag}`])) wrong.push(`the pages linking to the target: ${JSON.stringify(targetDetail?.linkedFromPages)}`);
+    const targetOff = await erp.post(`/api/storefront/pages/${targetId}/unpublish`, { version: Number(targetDetail?.version) });
+    const afterOff = ((((await site(`/pages/${slug}`)).body.data?.sections ?? []) as Body[])[0]?.tiles ?? []) as Body[];
+    if (targetOff.status !== 200 || afterOff[4]?.href !== '') wrong.push(`a tile to a page taken off the site: ${targetOff.status} ${JSON.stringify(afterOff[4])}`);
+
+    // the home page takes tiles too, its links read with its own
+    const homeForm = (list: unknown[], homeVersion: number) => ({ title: 'صفحهٔ اصلی', slug: HOME_PAGE_SLUG, seoTitle: '', seoDescription: '', noindex: false, shareImageAssetId: null, sections: list, version: homeVersion });
+    const homeSaved = await erp.put(`/api/storefront/pages/${savedHome.id}`, homeForm([tiles([tile({ link: link({ itemId: ring.id }) }), tile({ imageAssetId: second.id, link: link({ kind: 'path', target: '/products?max=1000000' }) })])], savedHome.version));
+    const homeOn = await erp.post(`/api/storefront/pages/${savedHome.id}/publish`, { version: Number(homeSaved.body.data?.version) });
+    const homeTiles = ((((await site('/home')).body.data?.sections ?? []) as Body[])[0]?.tiles ?? []) as Body[];
+    if (homeOn.status !== 200 || JSON.stringify(homeTiles.map(card => card.href)) !== JSON.stringify([`/p/${ringSlug}`, '/products?max=1000000'])) {
+      wrong.push(`the home page's tiles: ${homeSaved.status} ${homeOn.status} ${JSON.stringify(homeTiles)}`);
+    }
+
     // 4) a photo that left the library takes its tiles with it; the step without its photo stays
     await orm.update(mediaAssets).set({ isDeleted: 1 }).where(eq(mediaAssets.id, first.id));
     const later = ((await site(`/pages/${slug}`)).body.data?.sections ?? []) as Body[];
@@ -174,7 +205,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
     if (wrong.length > 0) throw new Error(wrong.join(' | '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'a save refused a javascript link, an unknown product, an unknown field, a seventh tile and a fifth step; a publish refused a tile with no photo; the site got each tile with its photo by file key and the address its link leads to now (a product, a path with its price filter, a collection; a product off the site led nowhere), the steps with and without a photo, and no id of the library, an item or a link; the photos were served; a photo that left the library took its tiles with it',
+      details: 'a save refused a javascript link, an unknown product, an unknown field, a seventh tile and a fifth step; a publish refused a tile with no photo; the site got each tile with its photo by file key and the address its link leads to now (a product, a path with its price filter, a collection; a product off the site led nowhere, a page led to its address until it was taken off the site, which the page detail announced), the tiles of the home page were resolved too, the steps with and without a photo, and no id of the library, an item or a link; the photos were served; a photo that left the library took its tiles with it',
     }));
   } catch (err) {
     results.push(makeTestCase({
@@ -182,6 +213,11 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
       error: err instanceof Error ? err.message : String(err),
     }));
   } finally {
+    if (savedHome) {
+      // the home row as the test found it
+      await orm.delete(storefrontContentAssets).where(and(eq(storefrontContentAssets.contentKind, 'page'), eq(storefrontContentAssets.contentId, savedHome.id))).catch(() => undefined);
+      await orm.update(storefrontPages).set(savedHome).where(eq(storefrontPages.id, savedHome.id)).catch(() => undefined);
+    }
     for (const file of files) {
       await fs.rm(file, { force: true }).catch(() => undefined);
       await fs.rmdir(path.dirname(file)).catch(() => undefined);

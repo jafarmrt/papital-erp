@@ -215,7 +215,9 @@ export const pageFormIds = (page: Pick<PageValues, 'sections'>): number[] => [
  * words that name it in a message; site design piece 12 adds the tiles to the home page's own
  */
 export const pageSectionLinks = (sections: readonly PageSection[]): Array<{ link: SiteLink; label: string }> => [
-  ...homeSectionLinks(sections), ...sections.flatMap(section => (section.kind === 'tiles' ? tileSectionLinks(section) : [])),
+  ...homeSectionLinks(sections),
+  // a tile is named with its part, so a page with two parts of tiles says which one (piece 12 review)
+  ...sections.flatMap((section, index) => (section.kind === 'tiles' ? tileSectionLinks(section).map(entry => ({ ...entry, label: `بخش ${fa(index + 1)}، ${entry.label}` })) : [])),
 ];
 
 /** Every item a page's product rows name, each once */

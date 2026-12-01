@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { storefrontCollections, storefrontMenuItems, storefrontPages } from '../../db/schema.js';
 import { MENU_LOCATIONS } from '../../lib/storefront/storefrontMenuRules.js';
@@ -52,6 +52,24 @@ export async function collectionsLinkingTo(executor: DbExecutor, pageId: number)
   const rows = await executor.select({ name: storefrontCollections.name }).from(storefrontCollections)
     .where(eq(storefrontCollections.morePageId, pageId)).orderBy(asc(storefrontCollections.name)).limit(50);
   return rows.map(row => row.name);
+}
+
+/**
+ * Site design piece 12: the other pages (and «بستهٔ بخش‌ها») whose tiles lead to this page, in their draft or their copy
+ * on the site, by their titles; removing it or taking it off the site says those tiles lose their link (piece 12 review)
+ */
+export async function pagesLinkingTo(executor: DbExecutor, pageId: number): Promise<string[]> {
+  const rows = await executor.select({ id: storefrontPages.id, kind: storefrontPages.kind, title: storefrontPages.title, sections: storefrontPages.sections, published: storefrontPages.published })
+    .from(storefrontPages).where(and(eq(storefrontPages.isDeleted, 0), ne(storefrontPages.kind, 'home'), ne(storefrontPages.id, pageId))).orderBy(asc(storefrontPages.id));
+  return rows.filter((row) => {
+    try {
+      const links = [...pageSectionLinks(Array.isArray(row.sections) ? row.sections : []), ...pageSectionLinks(Array.isArray(row.published?.sections) ? row.published.sections : [])];
+      return links.some(({ link }) => link.kind === 'content' && link.pageId === pageId);
+    } catch {
+      // a row changed by hand into another shape names no link
+      return false;
+    }
+  }).map(row => row.title);
 }
 
 /**

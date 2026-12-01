@@ -32,7 +32,7 @@ describe('the tiles and steps parts (tiles, steps)', () => {
     expect(kept.problem).toBeNull();
     const section = kept.page?.sections[0] as TilesSection;
     expect(section.tiles.map(t => t.link)).toEqual([link({ target: '/products?max=1000000' }), link({ kind: 'product', itemId: 7 })]);
-    expect(pageSectionLinks(kept.page?.sections ?? []).map(entry => entry.label)).toEqual(['کاشی ۱', 'کاشی ۲']);
+    expect(pageSectionLinks(kept.page?.sections ?? []).map(entry => entry.label)).toEqual(['بخش ۱، کاشی ۱', 'بخش ۱، کاشی ۲']);
   });
 
   it('refuses a link of another scheme, a field of its own, too many cards and too long a line', () => {

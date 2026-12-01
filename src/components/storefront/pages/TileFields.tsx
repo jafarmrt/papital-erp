@@ -46,6 +46,7 @@ export function TileFields({ section, name, assets, options, onChange }: {
   return (
     <div className="space-y-3">
       {input('title', 'عنوان بخش (اختیاری)', section.title, SECTION_TITLE_MAX, title => onChange({ ...section, title }))}
+      {tiles ? <p className={hint}>هر کاشی می‌تواند پیوندی مانند فهرست‌های سایت داشته باشد. برای میان‌بر قیمت، «نشانی درون سایت» را برگزینید و نشانی فهرست محصولات با سقف قیمت به تومان را بنویسید، مانند /products?max=1000000.</p> : null}
       <ol className="space-y-3">
         {cards.map((card, index) => {
           const what = `${noun} ${formatPersianNumber(index + 1)}`;
@@ -77,7 +78,6 @@ export function TileFields({ section, name, assets, options, onChange }: {
               {tiles ? (
                 <div>
                   <SiteLinkField title={what} value={(card as Tile).link} options={options} onChange={link => patch(index, { link })} />
-                  <p className={hint}>برای میان‌بر قیمت، «نشانی سایت» را برگزینید و نشانی فهرست محصولات با سقف قیمت به تومان را بنویسید، مانند /products?max=1000000.</p>
                 </div>
               ) : null}
             </li>
