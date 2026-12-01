@@ -204,10 +204,7 @@ export async function runStorefrontHomeV12Tests(shouldRun: (id: string, ...extra
       slide({ title: 'اسلاید بیرونی', kicker: 'خط بالای تیتر', buttonLabel: 'اینستاگرام', link: linkTo('url', { target: 'https://example.com/papital' }) }),
     ];
     // site design piece 9: the slider's layout and its shortcuts; one shortcut leads to a product about to leave the site
-    const shortcuts = [
-      { label: 'محصول', link: linkTo('product', { itemId: leaving.id }) }, { label: 'کالکشن', link: linkTo('collection', { target: collection }) },
-      { label: 'بیرون', link: linkTo('url', { target: 'https://example.com/shop' }) },
-    ];
+    const shortcuts = [{ label: 'محصول', link: linkTo('product', { itemId: leaving.id }) }, { label: 'کالکشن', link: linkTo('collection', { target: collection }) }, { label: 'بیرون', link: linkTo('url', { target: 'https://example.com/shop' }) }];
     const bannerOf = (imageAssetId: number, imageAlt: string, link: Body | null): Body => ({ kind: 'banner', background: 'white', imageAssetId, mobileImageAssetId: null, imageAlt, link });
     const draftSections: unknown[] = [
       { ...slider(...slides), layout: 'split', shortcuts },
@@ -269,12 +266,8 @@ export async function runStorefrontHomeV12Tests(shouldRun: (id: string, ...extra
     const shown = (top.slides ?? []).map(s => String(s.title)).join('|');
     if (shown !== 'اسلاید امروز|اسلاید بیرونی') wrong.push(`the slides on the site today: ${shown}`);
     const [todaySlide, outside] = top.slides ?? [];
-    if (keys(top) !== 'kind,layout,shortcuts,slides' || top.layout !== 'split' || JSON.stringify(top.shortcuts) !== JSON.stringify([
-      { label: 'محصول', href: `/p/${leaving.slug}`, external: false }, { label: 'کالکشن', href: `/collections/${encodeURIComponent(collection)}`, external: false },
-      { label: 'بیرون', href: 'https://example.com/shop', external: true },
-    ])) {
-      wrong.push(`the slider's layout and shortcuts as the site gets them (piece 9): ${JSON.stringify({ ...top, slides: undefined })}`);
-    }
+    const shortcutsOut = [{ label: 'محصول', href: `/p/${leaving.slug}`, external: false }, { label: 'کالکشن', href: `/collections/${encodeURIComponent(collection)}`, external: false }, { label: 'بیرون', href: 'https://example.com/shop', external: true }];
+    if (keys(top) !== 'kind,layout,shortcuts,slides' || top.layout !== 'split' || JSON.stringify(top.shortcuts) !== JSON.stringify(shortcutsOut)) wrong.push(`the slider's layout and shortcuts as the site gets them (piece 9): ${JSON.stringify({ ...top, slides: undefined })}`);
     // a slide saved without a line above its title gets an empty one
     if (todaySlide?.kicker !== '' || top.slides[1]?.kicker !== 'خط بالای تیتر') wrong.push(`the line above a slide's title: ${JSON.stringify(top.slides.map(s => s.kicker))}`);
     if (keys(todaySlide) !== 'buttonLabel,external,href,image,kicker,mobileImage,text,title' || keys(todaySlide?.image) !== 'alt,height,sha256,thumb,width' || (todaySlide.image as Body).sha256 !== wide.sha256
