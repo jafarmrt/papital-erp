@@ -96,7 +96,7 @@ function LatestNewsPart({ part }: { part: Extract<SiteHomeOwnSection, { kind: 'l
 
 function ownPart(part: SiteHomeOwnSection, data: HomeData, heading: boolean): ReactNode {
   switch (part.kind) {
-    case 'slider': return <HomeSlider slides={part.slides} heading={heading} />;
+    case 'slider': return <HomeSlider slides={part.slides} layout={part.layout} shortcuts={part.shortcuts} heading={heading} />;
     case 'banner': return <HomeBanner image={part.image} mobileImage={part.mobileImage} href={part.href} external={part.external} />;
     case 'collectionIntro': return <CollectionIntroPart part={part} />;
     case 'latestNews': return <LatestNewsPart part={part} />;

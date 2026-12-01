@@ -1,12 +1,13 @@
 import {
-  COLLECTION_INTROS_MAX, HOME_KICKER_MAX, HOME_KINDS_ONCE, HOME_SECTION_KIND_TITLES, SLIDES_MAX, SLIDE_TEXT_MAX, SLIDE_TITLE_MAX, WHY_POINTS_MAX, WHY_POINTS_MIN, WHY_POINT_TEXT_MAX,
-  type HomeSection, type HomeSectionKind, type Slide, type WhyPoint,
+  COLLECTION_INTROS_MAX, HOME_KICKER_MAX, HOME_KINDS_ONCE, HOME_SECTION_KIND_TITLES, SLIDER_LAYOUTS, SLIDER_SHORTCUTS_MAX, SLIDER_SHORTCUT_LABEL_MAX, SLIDES_MAX, SLIDE_TEXT_MAX,
+  SLIDE_TITLE_MAX, WHY_POINTS_MAX, WHY_POINTS_MIN, WHY_POINT_TEXT_MAX, type HomeSection, type HomeSectionKind, type Slide, type SliderSection, type SliderShortcut, type WhyPoint,
 } from './storefrontHomeParts.js';
 import {
   BUTTON_LABEL_MAX, COLLECTION_NAME_MAX, IMAGE_ALT_MAX, PAGE_ICONS, SECTION_TEXT_MAX, SECTION_TITLE_MAX, assetId, fa, isCalendarDay, isRecord, link, list, oneOf, onlyKeys,
   refuse, text, type PageSection, type SectionBackground,
 } from './storefrontPageParts.js';
 import { checkedSiteLink, siteLinkWords, type SiteLink } from './storefrontSiteLinks.js';
+import { isWritten } from './storefrontFormRules.js';
 
 /**
  * v12 phase 10e: the parts of the home page as they are checked before every write (`storefrontHomeParts.ts` has their
@@ -24,14 +25,33 @@ const day = (value: unknown, title: string): string => {
 
 function slideOf(raw: unknown): Slide {
   if (!isRecord(raw)) return refuse('یکی از اسلایدها خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
-  onlyKeys(raw, ['imageAssetId', 'mobileImageAssetId', 'imageAlt', 'title', 'text', 'buttonLabel', 'link', 'startsOn', 'endsOn'], 'اسلاید');
+  onlyKeys(raw, ['imageAssetId', 'mobileImageAssetId', 'imageAlt', 'kicker', 'title', 'text', 'buttonLabel', 'link', 'startsOn', 'endsOn'], 'اسلاید');
   const [startsOn, endsOn] = [day(raw.startsOn, 'روز آغاز اسلاید'), day(raw.endsOn, 'روز پایان اسلاید')];
   if (startsOn && endsOn && endsOn < startsOn) return refuse('روز پایان اسلاید پیش از روز آغاز آن است.', 'STOREFRONT_PAGE_FIELD_INVALID');
   return {
     imageAssetId: assetId(raw.imageAssetId, 'عکس اسلاید'), mobileImageAssetId: assetId(raw.mobileImageAssetId, 'عکس اسلاید برای گوشی'),
-    imageAlt: text(raw.imageAlt ?? '', IMAGE_ALT_MAX, 'متن جایگزین عکس اسلاید'), title: text(raw.title ?? '', SLIDE_TITLE_MAX, 'تیتر اسلاید'),
+    imageAlt: text(raw.imageAlt ?? '', IMAGE_ALT_MAX, 'متن جایگزین عکس اسلاید'),
+    // piece 9: a slide saved before has no line above its title, and keeps none
+    ...(raw.kicker === undefined ? {} : { kicker: text(raw.kicker ?? '', HOME_KICKER_MAX, 'خط کوچک بالای تیتر اسلاید') }),
+    title: text(raw.title ?? '', SLIDE_TITLE_MAX, 'تیتر اسلاید'),
     text: text(raw.text ?? '', SLIDE_TEXT_MAX, 'متن اسلاید'), buttonLabel: text(raw.buttonLabel ?? '', BUTTON_LABEL_MAX, 'نوشتهٔ دکمهٔ اسلاید'),
     link: siteLink(raw.link, 'پیوند اسلاید'), startsOn, endsOn,
+  };
+}
+
+function shortcutOf(raw: unknown): SliderShortcut {
+  if (!isRecord(raw)) return refuse('یکی از میان‌برها خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
+  onlyKeys(raw, ['label', 'link'], 'میان‌بر');
+  return { label: text(raw.label ?? '', SLIDER_SHORTCUT_LABEL_MAX, 'نوشتهٔ میان‌بر'), link: siteLink(raw.link, 'پیوند میان‌بر') };
+}
+
+/** piece 9: a slider saved before has no layout and no shortcuts, and keeps none, so it is drawn as it always was */
+function sliderOf(raw: Record<string, unknown>, background: SectionBackground): SliderSection {
+  return {
+    kind: 'slider', background,
+    ...(raw.layout === undefined ? {} : { layout: oneOf(raw.layout, SLIDER_LAYOUTS, 'چیدمان اسلایدر') }),
+    slides: list(raw.slides ?? [], SLIDES_MAX, 'اسلایدها').map(slideOf),
+    ...(raw.shortcuts === undefined ? {} : { shortcuts: list(raw.shortcuts, SLIDER_SHORTCUTS_MAX, 'میان‌برهای زیر اسلایدر').map(shortcutOf) }),
   };
 }
 
@@ -41,8 +61,8 @@ export function homeSectionOf(raw: Record<string, unknown>, kind: HomeSectionKin
   const button = () => ({ buttonLabel: text(raw.buttonLabel ?? '', BUTTON_LABEL_MAX, 'نوشتهٔ دکمه'), buttonHref: link(raw.buttonHref ?? '', 'پیوند دکمه') });
   switch (kind) {
     case 'slider':
-      keys('slides');
-      return { kind, background, slides: list(raw.slides ?? [], SLIDES_MAX, 'اسلایدها').map(slideOf) };
+      keys('layout', 'slides', 'shortcuts');
+      return sliderOf(raw, background);
     case 'banner':
       keys('imageAssetId', 'mobileImageAssetId', 'imageAlt', 'link');
       return {
@@ -94,7 +114,10 @@ export function homeUnfinished(section: HomeSection): string | null {
     case 'slider': {
       if (section.slides.length === 0) return 'اسلایدر دست‌کم یک اسلاید می‌خواهد.';
       const at = section.slides.findIndex(slide => slide.imageAssetId === null || !slide.imageAlt || Boolean(slide.buttonLabel) !== Boolean(slide.link));
-      if (at < 0) return null;
+      if (at < 0) {
+        const cut = (section.shortcuts ?? []).findIndex(shortcut => !isWritten(shortcut.label) || !shortcut.link);
+        return cut < 0 ? null : `میان‌بر ${fa(cut + 1)} زیر اسلایدر هم نوشته می‌خواهد و هم پیوند.`;
+      }
       const slide = section.slides[at];
       const why = slide.imageAssetId === null ? 'عکس ندارد' : !slide.imageAlt ? 'متن جایگزین عکس می‌خواهد' : 'دکمه‌اش هم نوشته می‌خواهد و هم پیوند';
       return `اسلاید ${fa(at + 1)} ${why}.`;
@@ -131,7 +154,10 @@ export function homeSectionLinks(sections: readonly PageSection[]): Array<{ link
   return sections.flatMap((section) => {
     if (section.kind === 'banner') return section.link ? [{ link: section.link, label: 'بنر' }] : [];
     if (section.kind !== 'slider') return [];
-    return section.slides.flatMap((slide, index) => (slide.link ? [{ link: slide.link, label: `اسلاید ${fa(index + 1)}` }] : []));
+    return [
+      ...section.slides.flatMap((slide, index) => (slide.link ? [{ link: slide.link, label: `اسلاید ${fa(index + 1)}` }] : [])),
+      ...(section.shortcuts ?? []).flatMap((shortcut, index) => (shortcut.link ? [{ link: shortcut.link, label: `میان‌بر ${fa(index + 1)}` }] : [])),
+    ];
   });
 }
 
@@ -143,7 +169,9 @@ export function auditHomeSection(section: HomeSection): Record<string, unknown> 
     case 'slider':
       return {
         ...withImages,
-        slides: section.slides.map(slide => [slide.title, slide.text, slide.buttonLabel, siteLinkWords(slide.link), slide.startsOn && `از ${slide.startsOn}`, slide.endsOn && `تا ${slide.endsOn}`].filter(Boolean).join(' | ').slice(0, 300)),
+        ...(section.layout ? { layout: section.layout } : {}),
+        ...(section.shortcuts?.length ? { shortcuts: section.shortcuts.map(shortcut => [shortcut.label, siteLinkWords(shortcut.link)].filter(Boolean).join(' | ').slice(0, 120)) } : {}),
+        slides: section.slides.map(slide => [slide.kicker, slide.title, slide.text, slide.buttonLabel, siteLinkWords(slide.link), slide.startsOn && `از ${slide.startsOn}`, slide.endsOn && `تا ${slide.endsOn}`].filter(Boolean).join(' | ').slice(0, 300)),
       };
     case 'banner': return { ...withImages, alt: section.imageAlt, link: siteLinkWords(section.link) };
     case 'collectionIntro': return { title: section.title, collection: section.collection };

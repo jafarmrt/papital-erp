@@ -5,7 +5,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter, createRequestHandler, type ServerBuild } from 'react-router';
+import { MemoryRouter, createRequestHandler, createRoutesStub, type ServerBuild } from 'react-router';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { StorefrontProductCard } from '@erp/storefront/storefrontContracts';
 import type { RootData } from '../app/root';
@@ -86,7 +86,10 @@ describe('site design piece 2: three small fixes', () => {
       compareAtPrice: null, discountPercent: null, saleEndsOn: null, stock: { status: 'out', quantity: null },
       cover: { sha256: 'a'.repeat(64), width: 1080, height: 1350, alt: 'گوشواره', isCover: true },
     } as unknown as StorefrontProductCard;
-    const html = inRouter(createElement(ProductCard, { product: card }));
+    // v12 phase 12c: a card carries the heart of «علاقه‌مندی‌ها», which reads the page's data: drawn in a data router (with
+    // no root data, so no heart)
+    const Stub = createRoutesStub([{ path: '/', Component: () => createElement(ProductCard, { product: card }) }]);
+    const html = renderToStaticMarkup(createElement(Stub, { initialEntries: ['/'] }));
     expect(html).toMatch(/<img /);
     expect(html).not.toContain('opacity-50');
     expect(html).toMatch(/<span class="inline-flex items-center rounded-control border [^"]*">ناموجود<\/span>/);

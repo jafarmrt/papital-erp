@@ -13,6 +13,8 @@ import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
 import { Pagination } from '../components/Pagination';
 import { AccountsClosed } from '../components/AccountForm';
+import { RecentlyViewed } from '../components/RecentlyViewed';
+import { useRootData } from '../root';
 
 /**
  * v11 phase 8.2b part 2: «حساب من». A signed-out visitor (or an expired session) goes to the sign-in and comes back here.
@@ -20,6 +22,7 @@ import { AccountsClosed } from '../components/AccountForm';
  * orders, newest first, ten to a page.
  * v12 phase 8c: and the address book the checkout keeps addresses in: the default first, with «پیش‌فرض شود» and «حذف» as
  * plain forms posted here (a book the ERP cannot read leaves the rest of the page as it is).
+ * v12 phase 12c: and the way to «علاقه‌مندی‌های من», and «اخیراً دیده‌اید».
  */
 const PAGE_SIZE = 10;
 const APPLICATION_TITLES: Record<StorefrontAccountView['application'], string> = {
@@ -75,6 +78,7 @@ export function meta({ data, matches }: Route.MetaArgs) {
 }
 
 export default function AccountPage({ loaderData, actionData }: Route.ComponentProps) {
+  const root = useRootData();
   if (loaderData.closed) {
     return (
       <div className="mx-auto w-full max-w-xl px-4 pt-6 pb-16 lg:pt-10">
@@ -121,6 +125,14 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
         ) : null}
       </section>
 
+      {/* v12 phase 12c: «علاقه‌مندی‌های من» (while the shop has it on) */}
+      {root?.wishlist ? (
+        <Link to="/account/wishlist" data-wishlist-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
+          علاقه‌مندی‌های من
+          <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+        </Link>
+      ) : null}
+
       <section className="mt-10" aria-labelledby="addresses" data-address-book>
         <h2 id="addresses" className="text-lg font-extrabold">دفترچهٔ نشانی</h2>
         {said ? <p role="alert" className="mt-3 text-sm text-destructive">{said}</p> : null}
@@ -151,6 +163,9 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
 
       <OrdersSection orders={orders} />
 
+      {/* v12 phase 12c: the products this browser saw last (from this browser alone) */}
+      <RecentlyViewed className="mt-10" />
+
       <AccountFooter />
     </div>
   );
@@ -177,7 +192,7 @@ function OrdersSection({ orders }: { orders: AccountOrderPage }) {
                   <span className="block text-sm font-bold">{o.statusTitle}</span>
                   <span className="block text-sm">{formatPrice(o.payableAmount)}</span>
                 </span>
-                <ChevronLeft className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                <ChevronLeft className="size-5 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
               </Link>
             </li>
           ))}

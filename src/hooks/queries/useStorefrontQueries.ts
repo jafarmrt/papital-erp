@@ -106,6 +106,18 @@ export function useSaveStorefrontProductMutation() {
   });
 }
 
+/** v12 phase 12c: «علاقه‌مندی‌ها روی سایت باشد», sent the state it should take; the list on the screen shows it at once */
+export function useWishlistOnSiteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (enabled: boolean) => ((await fetchJson('/storefront/wishlist/site', { method: 'PUT', body: JSON.stringify({ enabled }) })) as { data: { enabled: boolean } }).data,
+    onSuccess: (now) => {
+      queryClient.setQueriesData<StorefrontProductAdminPage>({ queryKey: STOREFRONT_PRODUCTS_KEY }, old => (old ? { ...old, wishlistEnabled: now.enabled } : old));
+    },
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: STOREFRONT_PRODUCTS_KEY }); },
+  });
+}
+
 /** v11 phase 8.3: saves or removes the site's logo or browser icon */
 export function useSaveStorefrontBrandMutation() {
   const queryClient = useQueryClient();

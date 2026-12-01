@@ -32,6 +32,9 @@ import type { StorefrontCatalogFilters, StorefrontFacet } from '@erp/storefront/
  * «همهٔ محصولات» (/products), one category (/categories/:category, v12 phase 12a) and one collection
  * (/collections/:name) share this page; the order and the filters live in the address (start plan §9.2)
  */
+// v12 phase 12c: a heart changed in place reads nothing of the page again
+export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
+
 export async function loader({ request, params }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const collection = params.name ?? '';

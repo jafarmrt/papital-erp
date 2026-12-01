@@ -32,6 +32,7 @@ G  scripts/check-version-sync.ts
 18 src/routes/storefront.routes.ts
 18 src/routes/storefrontApi.routes.ts
 18 src/routes/storefrontApiEmail.routes.ts
+18 src/routes/storefrontApiWishlist.routes.ts
 18 src/routes/storefrontApiCampaigns.routes.ts
 18 src/routes/storefrontSms.routes.ts
 18 src/routes/storefrontEmail.routes.ts

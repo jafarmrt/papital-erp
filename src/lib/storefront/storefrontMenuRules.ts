@@ -51,6 +51,8 @@ export const MENU_SITE_PAGES = {
   search: { title: 'جست‌وجو', path: '/search' },
   cart: { title: 'سبد خرید', path: '/cart' },
   account: { title: 'حساب من', path: '/account' },
+  // v12 phase 12c: «علاقه‌مندی‌های من»; the site shows the link only while «علاقه‌مندی‌ها روی سایت باشد» is on
+  wishlist: { title: 'علاقه‌مندی‌ها', path: '/account/wishlist' },
   track: { title: 'پیگیری سفارش', path: '/orders/track' },
   wholesale: { title: 'درخواست خرید عمده', path: '/wholesale' },
   corporate_gift: { title: 'هدیهٔ سازمانی', path: '/corporate-gift' },

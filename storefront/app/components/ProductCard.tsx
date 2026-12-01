@@ -5,6 +5,7 @@ import { formatPrice } from '../lib/format';
 import { StockBadge } from './StockBadge';
 import { DiscountBadge, WasPrice } from './WasPrice';
 import type { GroupPriced } from '../lib/groupPrices';
+import { WishlistHeart } from './WishlistHeart';
 
 export function ProductImage({ image, sizes, eager = false, className = '' }: { image: StorefrontImage | null; sizes: string; eager?: boolean; className?: string }) {
   if (!image) return <div className={`aspect-[4/5] bg-card ${className}`} aria-hidden />;
@@ -45,6 +46,8 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
         ) : null}
         <DiscountBadge item={product} className="absolute bottom-2 start-2" />
       </div>
+      {/* v12 phase 12c: the heart of «علاقه‌مندی‌ها», above the card's link (only while the shop has it on) */}
+      <WishlistHeart slug={product.slug} name={product.name} />
       <h3 className="mt-3 line-clamp-2 text-sm font-medium leading-6 sm:text-base">
         <Link to={productPath(product.slug)} className="after:absolute after:inset-0" prefetch="intent">{product.name}</Link>
       </h3>

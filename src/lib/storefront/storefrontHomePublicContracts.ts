@@ -16,6 +16,8 @@ export interface StorefrontSlide {
   image: StorefrontPageImage;
   /** another crop for an upright screen, or null for the same image */
   mobileImage: StorefrontPageImage | null;
+  /** site design piece 9: the short line above the title; '' for none */
+  kicker: string;
   title: string;
   text: string;
   /** '' with `href` '' when the slide has no button, or its target is not on the site now */
@@ -26,7 +28,14 @@ export interface StorefrontSlide {
 }
 
 export type StorefrontHomeOwnSection =
-  | { kind: 'slider'; slides: StorefrontSlide[] }
+  | {
+    kind: 'slider';
+    /** site design piece 9: «overlay» (the words over the image, as before) or «split» (image and words side by side) */
+    layout: 'overlay' | 'split';
+    slides: StorefrontSlide[];
+    /** piece 9: the links under the slider, each one whose target is on the site now */
+    shortcuts: Array<{ label: string; href: string; external: boolean }>;
+  }
   | { kind: 'banner'; image: StorefrontPageImage; mobileImage: StorefrontPageImage | null; href: string; external: boolean }
   | {
     kind: 'collectionIntro'; background: SectionBackground; title: string; collection: string; intro: string; image: StorefrontPageImage | null;

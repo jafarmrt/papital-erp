@@ -20,6 +20,8 @@ import { storefrontSellable } from './storefrontStock.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 import { compareAtOf, imagesOf, pricesOf } from './storefrontItemData.js';
 import { forgetOnSale } from './storefrontOnSaleCache.js';
+import { wishlistCounts } from './storefrontWishlist.service.js';
+import { wishlistOn } from './storefrontWishlistSwitch.js';
 
 /**
  * v11 phase 8.1 (package 18): which items the site offers, under which address and SEO texts. The list shows every live
@@ -27,6 +29,7 @@ import { forgetOnSale } from './storefrontOnSaleCache.js';
  * site's warehouse (`storefrontSellable`), and why it cannot be published. A save is one row under its version (0 = the item has no row
  * yet); publishing an item without a retail price is refused (start plan decision 3).
  * v12 phase 10h: and its «قیمت پیش از تخفیف» (shown only, `compareAtOf`), which also needs `products.edit_price` to change.
+ * v12 phase 12c: and how many buyer accounts keep it in «علاقه‌مندی‌ها», with the switch «علاقه‌مندی‌ها روی سایت باشد».
  */
 export const STOREFRONT_PAGE_MAX = 100;
 const SORT_MAX = 100_000;
@@ -62,6 +65,8 @@ async function adminRows(where: SQL | undefined, limit: number, offset: number):
   const prices = await pricesOf(orm, ids, settings.retailPriceList);
   const covers = await imagesOf(orm, ids, { coverOnly: true });
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
+  // v12 phase 12c: how many buyer accounts keep each item in «علاقه‌مندی‌ها» (no account is named)
+  const kept = await wishlistCounts(orm, ids);
 
   return rows.map(r => {
     const retailPrice = prices.get(r.itemId) ?? null;
@@ -71,6 +76,7 @@ async function adminRows(where: SQL | undefined, limit: number, offset: number):
       published: r.published === 1, slug: r.slug ?? suggestedSlug(r.code), seoTitle: r.seoTitle ?? '', seoDescription: r.seoDescription ?? '',
       sortOrder: r.sortOrder ?? 0, version: r.version ?? null, blocker: blockerOf(r.type, settings.retailPriceList, retailPrice),
       compareAtPrice: storedCompareAt(r.compareAt), discountPercent: compareAtOf(r.compareAt, retailPrice).discountPercent,
+      wishlisted: kept.get(r.itemId) ?? 0,
     };
   });
 }
@@ -92,7 +98,7 @@ export async function listStorefrontProducts(query: StorefrontProductQuery): Pro
     .where(and(eq(storefrontProducts.isPublished, 1), eq(items.isDeleted, 0), eq(items.type, 'product')));
 
   const data = await adminRows(where, limit, (page - 1) * limit);
-  return { data, total, publishedCount, page, limit };
+  return { data, total, publishedCount, page, limit, wishlistEnabled: await wishlistOn(orm) };
 }
 
 /** v12 phase 10h: the highest «قیمت پیش از تخفیف» a row takes, in rials (the column is numeric(18, 4)) */
