@@ -31,7 +31,7 @@ export const storefrontCampaigns = pgTable('storefront_campaigns', {
   countdown: integer('countdown').notNull().default(0),
   /** site design piece 10 (migration 0050): up to three «کارت خبر» under the page's top */
   facts: jsonb('facts').$type<CampaignFact[]>().notNull().default([]),
-  /** site design piece 11 (migration 0050): the «بستهٔ بخش‌ها» whose published sections the page draws, or null */
+  /** site design piece 11 (migration 0051): the «بستهٔ بخش‌ها» whose published sections the page draws, or null */
   partsPageId: integer('parts_page_id').references(() => storefrontPages.id),
   /** piece 11: 0/1, the block's sections above the page's list of products */
   partsFirst: integer('parts_first').notNull().default(0),

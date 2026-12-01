@@ -8,7 +8,7 @@ import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 
 /**
- * Site design piece 11 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.7; migration 0050), on real Express routes and
+ * Site design piece 11 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.7; migration 0051), on real Express routes and
  * PostgreSQL: «بستهٔ بخش‌ها». A block is made, saved and published as a page, but its name is the server's, it takes no
  * address, search words or share image, and it is never a page of the site (not listed, `GET /pages/:slug` 404). A campaign
  * page may name a live block (not a page of another kind: 422); the Storefront API then sends the sections of the block's

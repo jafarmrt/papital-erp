@@ -17,7 +17,7 @@ import { HOME_SECTION_KINDS, HOME_SECTION_KIND_TITLES, isHomeSectionKind, type H
  */
 
 // 'home' (v12 phase 10e): the one row of «صفحهٔ اصلی», made by migration 0036 (`storefrontHomeParts.ts`); 'block' (site
-// design piece 11, migration 0050): «بستهٔ بخش‌ها», sections with no address of their own that a campaign page draws
+// design piece 11, migration 0051): «بستهٔ بخش‌ها», sections with no address of their own that a campaign page draws
 export const PAGE_KINDS = ['base', 'custom', 'fixed', 'home', 'block'] as const;
 export type PageKind = typeof PAGE_KINDS[number];
 export const isPageKind = (value: unknown): value is PageKind => PAGE_KINDS.includes(value as PageKind);
