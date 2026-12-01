@@ -38,7 +38,7 @@ const page = async (pathname: string) => {
 
 describe('account pages while the site takes no orders', () => {
   it('say the accounts are closed and link the shop, with no form, instead of the ERP\'s bare not-found message', async () => {
-    for (const pathname of ['/account/sign-in', '/account/sign-up', '/account/forgot-password', '/wholesale']) {
+    for (const pathname of ['/account/sign-in', '/account/sign-up', '/account/forgot-password', '/wholesale', '/account/set-password']) {
       const { status, html } = await page(pathname);
       expect(status, pathname).toBe(200);
       expect(html, pathname).toContain('ساختن حساب و ورود به حساب فعلاً بسته است');
@@ -47,5 +47,20 @@ describe('account pages while the site takes no orders', () => {
       expect(html, pathname).not.toContain('name="phone"');
       expect(html, pathname).not.toContain('name="contact"');
     }
+  });
+
+  it('sends a signed-in buyer\'s account page to the closed notice instead of an error', async () => {
+    const res = await handle(new Request('http://localhost/account', { headers: { cookie: 'sf_session=sb_test-session-value' } }));
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/account/sign-in');
+  });
+
+  it('turns the ERP\'s bare not-found answer of a form posted from an older page into the closed sentence', async () => {
+    const { accountCall } = await import('../app/lib/account.server');
+    const { ACCOUNTS_CLOSED } = await import('../app/lib/accountsClosed');
+    const answer = await accountCall(new Request('http://localhost/account/sign-up'), 'POST', '/auth/register', { name: 'x', phone: '09120000000', password: 'y' });
+    expect(answer.status).toBe(404);
+    expect(answer.error).toBe(ACCOUNTS_CLOSED);
+    expect(answer.code).toBe('STOREFRONT_ACCOUNTS_CLOSED');
   });
 });

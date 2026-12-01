@@ -29,6 +29,8 @@ export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const signIn = () => redirect(`/account/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`, { headers: { 'Set-Cookie': clearSessionCookie() } });
   if (!sessionOf(request)) throw redirect(`/account/sign-in?next=${encodeURIComponent(url.pathname + url.search)}`);
+  // v12 (delta review): the ERP answers no account while the site takes no orders; the page says so instead of a 503
+  if ((await publicSettings()).ordering !== true) throw redirect('/account/sign-in');
   const page = Math.max(1, Math.min(100_000, Number(url.searchParams.get('page')) || 1));
   const [account, orders, book, settings] = await Promise.all([
     accountCall<StorefrontAccountView>(request, 'GET', '/account'),

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ACCOUNTS_CLOSED } from '../lib/accountsClosed';
 
 /**
  * v11 phase 8.4b: the frame and fields of the sign-in, sign-up and set-password pages. Built for the phone first: one
@@ -27,7 +28,7 @@ export function AccountShell({ title, intro, children }: { title: string; intro?
 export function AccountsClosed() {
   return (
     <>
-      <FormNote>ساختن حساب و ورود به حساب فعلاً بسته است، چون فروشگاه هنوز سفارش آنلاین نمی‌گیرد. برای خرید یا هر پرسشی با ما تماس بگیرید.</FormNote>
+      <FormNote>{ACCOUNTS_CLOSED}</FormNote>
       <Link to="/contact" className="inline-flex min-h-12 items-center font-bold text-brand hover:underline">تماس با فروشگاه</Link>
     </>
   );
