@@ -16,15 +16,18 @@ export const SMS_PROVIDER_TITLES: Readonly<Record<SmsProvider, string>> = {
 export const isSmsProvider = (value: unknown): value is SmsProvider => SMS_PROVIDERS.includes(value as SmsProvider);
 
 export const SMS_KINDS = [
-  'otp', 'order_placed', 'receipt_rejected', 'order_paid', 'order_shipped', 'order_delivered', 'order_cancelled',
+  'otp', 'order_placed', 'receipt_rejected', 'order_paid', 'order_shipped', 'order_delivered', 'order_cancelled', 'stock_back',
 ] as const;
 export type SmsKind = typeof SMS_KINDS[number];
 export const isSmsKind = (value: unknown): value is SmsKind => SMS_KINDS.includes(value as SmsKind);
-/** The kinds that follow an order; `otp` is the login and phone check code */
-export type OrderSmsKind = Exclude<SmsKind, 'otp'>;
+/**
+ * The kinds that follow an order; `otp` is the login and phone check code, `stock_back` (v12 phase 12d) «موجود شدن کالا»,
+ * the one text of a buyer's «موجود شد خبرم کن»
+ */
+export type OrderSmsKind = Exclude<SmsKind, 'otp' | 'stock_back'>;
 
 /** The parameters of each kind's template, in order: Kavenegar's token, token2…; sms.ir's parameter names */
-export const SMS_PARAM_NAMES = ['CODE', 'ORDER', 'TRACKING'] as const;
+export const SMS_PARAM_NAMES = ['CODE', 'ORDER', 'TRACKING', 'PRODUCT'] as const;
 export type SmsParamName = typeof SMS_PARAM_NAMES[number];
 export const SMS_KIND_PARAMS: Readonly<Record<SmsKind, readonly SmsParamName[]>> = {
   otp: ['CODE'],
@@ -34,6 +37,7 @@ export const SMS_KIND_PARAMS: Readonly<Record<SmsKind, readonly SmsParamName[]>>
   order_shipped: ['ORDER', 'TRACKING'],
   order_delivered: ['ORDER'],
   order_cancelled: ['ORDER'],
+  stock_back: ['PRODUCT'],
 };
 export type SmsParams = Partial<Record<SmsParamName, string>>;
 
@@ -45,6 +49,7 @@ export const SMS_KIND_TITLES: Readonly<Record<SmsKind, string>> = {
   order_shipped: 'ارسال سفارش',
   order_delivered: 'تحویل سفارش',
   order_cancelled: 'لغو سفارش',
+  stock_back: 'موجود شدن کالا',
 };
 
 /**
@@ -59,6 +64,8 @@ export const SMS_KIND_SUGGESTED_TEXT: Readonly<Record<SmsKind, string>> = {
   order_shipped: 'سفارش {ORDER} پاپیتال ارسال شد. کد رهگیری: {TRACKING}',
   order_delivered: 'سفارش {ORDER} تحویل شد. امیدواریم از آن لذت ببرید.',
   order_cancelled: 'سفارش {ORDER} پاپیتال لغو شد. اگر پرداخت کرده‌اید با ما تماس بگیرید.',
+  // v12 phase 12d: the item's code only (a template's value takes no space and at most 40 letters), never a name
+  stock_back: 'کالای {PRODUCT} پاپیتال دوباره موجود شد. آن را در «حساب من ← منتظر موجود شدن» در سایت ببینید.',
 };
 
 /** The text as the provider's panel writes its placeholders */
@@ -122,8 +129,9 @@ export const OTP_WRONG_PER_PHONE_DAY_MAX = 10;
  */
 export const SMS_HOURLY_CAP_DEFAULT = 200;
 export const SMS_BUDGET_WARN_PERCENT = 80;
-export type SmsBudgetPool = 'codes' | 'orders';
-export const SMS_BUDGET_POOL_TITLES: Readonly<Record<SmsBudgetPool, string>> = { codes: 'کد ورود', orders: 'پیامک سفارش' };
+/** v12 phase 12d: `alerts`, the texts of «موجود شد خبرم کن», with a day's cap of their own (`STOCK_ALERT_SMS_PER_DAY`) */
+export type SmsBudgetPool = 'codes' | 'orders' | 'alerts';
+export const SMS_BUDGET_POOL_TITLES: Readonly<Record<SmsBudgetPool, string>> = { codes: 'کد ورود', orders: 'پیامک سفارش', alerts: 'پیامک موجود شدن کالا' };
 /** The texts in an hour at which a budget's bell rings: `SMS_BUDGET_WARN_PERCENT` of it, at least one */
 export const smsBudgetWarnAt = (hourlyCap: number): number => Math.max(1, Math.ceil(hourlyCap * SMS_BUDGET_WARN_PERCENT / 100));
 export const SMS_HOURLY_CAP_MAX = 5000;

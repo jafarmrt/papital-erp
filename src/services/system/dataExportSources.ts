@@ -12,7 +12,7 @@ import {
   workflowDefinitions, workflowDefinitionVersions, workflowStates, workflowTransitions, workflowInstances,
   workflowHistoryLogs, workflowTasks, workflowPendingApprovals, workflowDelegations,
   mediaSections, mediaAssets, projectManagers, stockReceiptConfirmations, workshopTaskReports,
-  storefrontProducts, storefrontShippingMethods, storefrontShippingRates, storefrontOrders, storefrontPaymentReceipts, storefrontBuyerGroups, storefrontBuyerAccounts, storefrontBuyerAddresses, storefrontWishlistItems, storefrontSmsMessages, storefrontRedirects, storefrontDiscountCodes, storefrontDiscountRedemptions, storefrontCampaigns, storefrontMenus, storefrontMenuItems, storefrontPages, storefrontNews, storefrontCollections, storefrontForms, storefrontNotices, storefrontSales, storefrontMessages, storefrontContentAssets,
+  storefrontProducts, storefrontShippingMethods, storefrontShippingRates, storefrontOrders, storefrontPaymentReceipts, storefrontBuyerGroups, storefrontBuyerAccounts, storefrontBuyerAddresses, storefrontWishlistItems, storefrontStockAlerts, storefrontSmsMessages, storefrontRedirects, storefrontDiscountCodes, storefrontDiscountRedemptions, storefrontCampaigns, storefrontMenus, storefrontMenuItems, storefrontPages, storefrontNews, storefrontCollections, storefrontForms, storefrontNotices, storefrontSales, storefrontMessages, storefrontContentAssets,
 } from '../../db/schema.js';
 import { SENSITIVE_SETTING_PATTERN } from '../settings/systemSettings.service.js';
 
@@ -146,6 +146,8 @@ export const DATA_EXPORT_TABLE_SOURCES: Readonly<Record<string, TableSpecSource>
   storefront_buyer_addresses: { table: storefrontBuyerAddresses, key: ['id'] },
   // v12 phase 12c: the buyer accounts' «علاقه‌مندی‌ها»
   storefront_wishlist_items: { table: storefrontWishlistItems, key: ['id'] },
+  // v12 phase 12d: the buyer accounts' requests «موجود شد خبرم کن»
+  storefront_stock_alerts: { table: storefrontStockAlerts, key: ['id'] },
   storefront_redirects: { table: storefrontRedirects, key: ['id'] },
   storefront_campaigns: { table: storefrontCampaigns, key: ['id'] },
   // v12 phase 9b: the site's menus

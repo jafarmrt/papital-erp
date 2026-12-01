@@ -49,7 +49,7 @@ async function fakeSmsServer() {
 }
 
 /** A mail server that speaks just enough SMTP for one mail per connection, signing in with PLAIN */
-async function fakeMailServer() {
+export async function fakeMailServer() {
   const received: Received[] = [];
   const server = net.createServer((socket) => {
     let buffer = '';
@@ -95,7 +95,7 @@ async function fakeMailServer() {
 }
 
 /** The text of a mail as the fake server got it: its body, with quoted-printable or base64 undone */
-function decodeMail(raw: string): string {
+export function decodeMail(raw: string): string {
   const [headers, ...rest] = raw.split('\r\n\r\n');
   const body = rest.join('\r\n\r\n');
   if (/Content-Transfer-Encoding: base64/i.test(headers)) return Buffer.from(body.replace(/\s+/g, ''), 'base64').toString('utf8');

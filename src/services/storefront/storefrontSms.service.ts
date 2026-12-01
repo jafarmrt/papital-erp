@@ -179,7 +179,7 @@ export class StorefrontSmsWorker {
   }
 }
 
-const SAMPLE_PARAMS: SmsParams = { CODE: '123456', ORDER: '100001', TRACKING: '123456789012345678' };
+const SAMPLE_PARAMS: SmsParams = { CODE: '123456', ORDER: '100001', TRACKING: '123456789012345678', PRODUCT: 'PA-1001' };
 
 /**
  * A test of one kind's template to a number the colleague types, with sample values (code 123456, order 100001). It is a

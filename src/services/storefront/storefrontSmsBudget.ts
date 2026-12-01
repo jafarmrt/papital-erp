@@ -1,4 +1,4 @@
-import { and, eq, gt, ne, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, ne, notInArray, sql, type SQL } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { notifications, storefrontSmsMessages } from '../../db/schema.js';
 import { logger } from '../../middleware/logger.js';
@@ -28,7 +28,9 @@ export async function spentSince(tx: DbExecutor, seconds: number, scope: { pool?
     sql`${storefrontSmsMessages.createdAt} > now() - make_interval(secs => ${seconds})`,
   ];
   if (scope.pool === 'codes') conditions.push(eq(storefrontSmsMessages.kind, 'otp'));
-  if (scope.pool === 'orders' || scope.phoneKey) conditions.push(ne(storefrontSmsMessages.kind, 'otp'));
+  // v12 phase 12d: «موجود شدن کالا» texts count only against their own cap, never an order's budget or a phone's order texts
+  if (scope.pool === 'alerts') conditions.push(eq(storefrontSmsMessages.kind, 'stock_back'));
+  else if (scope.pool === 'orders' || scope.phoneKey) conditions.push(notInArray(storefrontSmsMessages.kind, ['otp', 'stock_back']));
   if (scope.phoneKey) conditions.push(eq(storefrontSmsMessages.phoneKey, scope.phoneKey));
   const [{ count }] = await tx.select({ count: sql<number>`count(*)::int` }).from(storefrontSmsMessages).where(and(...conditions));
   return count;
@@ -44,6 +46,7 @@ const warningTitle = (pool: SmsBudgetPool) => `سقف ساعتی ${SMS_BUDGET_PO
 const BUDGET_HINTS: Readonly<Record<SmsBudgetPool, string>> = {
   codes: 'اگر خریداران واقعی‌اند سقف را بالا ببرید؛ وگرنه شاید کسی برای شماره‌های دیگران کد می‌خواهد.',
   orders: 'اگر سفارش‌ها واقعی‌اند سقف را بالا ببرید؛ وگرنه شاید سفارش ساختگی ثبت می‌شود.',
+  alerts: 'پیامک‌های «موجود شد خبرم کن» به سقف روزانهٔ خودشان رسیده‌اند؛ باقی خبرها فردا فرستاده می‌شوند.',
 };
 
 /**

@@ -23,6 +23,7 @@ import { OperationalPurgeService } from './src/services/events/operationalPurge.
 import { WcShopSyncWorker } from './src/services/woocommerce/wcSyncWorker.service.js';
 import { StorefrontOrderWorker } from './src/services/storefront/storefrontOrderExpiry.service.js';
 import { StorefrontSmsWorker } from './src/services/storefront/storefrontSms.service.js';
+import { StorefrontStockAlertWorker } from './src/services/storefront/storefrontStockAlertWorker.js';
 import { purgeOldAutoRuns } from './src/services/woocommerce/wcSyncRunPurge.js';
 import { purgeEndedSessions } from './src/services/auth/sessionPurge.js';
 import { purgeOldSiteMessages } from './src/services/storefront/storefrontMessagePurge.js';
@@ -107,6 +108,8 @@ async function startServer() {
     StorefrontOrderWorker.start();
     // v11 phase 8.4a: the site's texts to buyers, a pass every half minute while they are on (default off)
     StorefrontSmsWorker.start();
+    // v12 phase 12d: «موجود شد خبرم کن», a check every ten minutes while its switch is on (default off)
+    StorefrontStockAlertWorker.start();
     // v10.1.38 (messenger plan part 1): link codes and «/stop» sent to the staff bots
     MessengerUpdatePoller.start(5000);
     markStartupComplete();
@@ -173,6 +176,7 @@ async function startServer() {
       WcShopSyncWorker.stop();
       StorefrontOrderWorker.stop();
       StorefrontSmsWorker.stop();
+      StorefrontStockAlertWorker.stop();
       MessengerUpdatePoller.stop();
 
       if (pool && typeof pool.end === 'function') {

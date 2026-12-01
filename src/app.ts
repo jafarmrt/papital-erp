@@ -59,6 +59,7 @@ import storefrontFormsRoutes from './routes/storefrontForms.routes.js';
 import storefrontMessagesRoutes from './routes/storefrontMessages.routes.js';
 import storefrontNoticesRoutes from './routes/storefrontNotices.routes.js';
 import storefrontSalesRoutes from './routes/storefrontSales.routes.js';
+import storefrontStockAlertsRoutes from './routes/storefrontStockAlerts.routes.js';
 import accountingRoutes from './routes/accounting.routes.js';
 import historyImportRoutes from './routes/historyImport.routes.js';
 import workflowRoutes from './routes/workflow.routes.js';
@@ -389,6 +390,8 @@ export async function createApp(): Promise<express.Express> {
   app.use('/api/storefront/messages', storefrontMessagesRoutes);
   app.use('/api/storefront/notices', storefrontNoticesRoutes);
   app.use('/api/storefront/sales', storefrontSalesRoutes);
+  // v12 phase 12d: «خبر موجود شدن»
+  app.use('/api/storefront/stock-alerts', storefrontStockAlertsRoutes);
   app.use('/api/storefront', storefrontRoutes);
   app.use('/api', authRoutes);
   app.use('/api', usersRoutes);
