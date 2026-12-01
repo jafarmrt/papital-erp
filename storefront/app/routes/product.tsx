@@ -22,6 +22,7 @@ import { saleEndOf, wasPriceOf } from '../lib/compareAt';
 import { useRootData } from '../root';
 import { breadcrumbLd } from '../lib/jsonLd';
 import { JsonLdScripts } from '../components/JsonLdScripts';
+import { ShareButton } from '../components/ShareButton';
 
 export async function loader({ params, request }: Route.LoaderArgs) {
   const item = await productBySlug(params.slug);
@@ -209,7 +210,11 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                   {out ? 'فعلاً ناموجود' : 'سفارش در واتس‌اپ'}
                 </a>
               ) : null}
-              <p className="text-sm text-muted-foreground">کد کالا: <bdi dir="ltr" className="font-medium text-foreground">{item.sku}</bdi></p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">کد کالا: <bdi dir="ltr" className="font-medium text-foreground">{item.sku}</bdi></p>
+                {/* v12 phase 12b: the page's own address, told to the statistics service by the product's code */}
+                <ShareButton title={item.name} path={productPath(item.slug)} siteUrl={siteUrl} kind="product" id={item.sku || item.slug} className="ms-auto" />
+              </div>
             </div>
 
             <ul className="mt-6 grid gap-3 border-y border-border py-5 text-sm">
