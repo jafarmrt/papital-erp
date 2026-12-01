@@ -102,7 +102,7 @@ describe('the short video part in the page builder', () => {
     expect(seen).toHaveBeenLastCalledWith(expect.objectContaining({ videoAssetId: null }));
   });
 
-  it('says why a saved video cannot go onto the site, and offers no new one without «مشاهده کتابخانه تصاویر»', () => {
+  it('says why a saved video cannot go onto the site, and offers no new one without the media library permission', () => {
     mayViewMedia = false;
     const video = () => ({ assetId: 31, title: 'کارگاه قدیمی', problem: 'این فیلم بلندتر از ۶۰ ثانیه است؛ آن را کوتاه‌تر کنید.' });
     render(<Part start={part() as VideoSection} assets={assets({ video })} seen={vi.fn()} />);

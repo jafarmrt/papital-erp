@@ -55,7 +55,7 @@ describe('a short video part on the site', () => {
     expect(html).toMatch(/<figcaption[^>]*>ساختن یک کاسه<\/figcaption>/);
   });
 
-  it('is silent and starts over with «بی‌صدا و پشت سر هم», and reads a preview\'s video under its key', () => {
+  it('is silent and starts over when asked to loop, and reads a preview\'s video under its key', () => {
     const tag = /<video[^>]*>/.exec(draw([part({ silentLoop: true, title: '', caption: '' })]))?.[0] ?? '';
     expect(tag).toContain('loop=""');
     expect(tag).toContain('aria-label="فیلم کوتاه"');
