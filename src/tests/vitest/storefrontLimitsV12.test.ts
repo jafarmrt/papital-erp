@@ -17,8 +17,8 @@ describe('the text budgets', () => {
     expect(smsBudgetWarnAt(1)).toBe(1);
   });
 
-  it('names the two budgets in Persian', () => {
-    expect(SMS_BUDGET_POOL_TITLES).toEqual({ codes: 'کد ورود', orders: 'پیامک سفارش' });
+  it('names the three budgets in Persian', () => {
+    expect(SMS_BUDGET_POOL_TITLES).toEqual({ codes: 'کد ورود', orders: 'پیامک سفارش', alerts: 'پیامک موجود شدن کالا' });
   });
 });
 

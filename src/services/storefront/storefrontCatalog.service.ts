@@ -23,6 +23,7 @@ import { salesToday } from './storefrontSaleLive.js';
 import { wishlistOn } from './storefrontWishlistSwitch.js';
 import { bestsellerOrder, soldInLast } from './storefrontBestsellers.js';
 import type { BestsellerDays } from '../../lib/storefront/storefrontPageParts.js';
+import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
 
 /**
  * v11 phase 8.1 (package 18): what the Storefront API answers the site app, read only. An item is on the site while its
@@ -335,6 +336,7 @@ export async function publicSettings(): Promise<StorefrontPublicSettings> {
     emailLogin: await emailCodesOn(orm),
     ordering: settings.enabled && settings.ordersEnabled,
     wishlist: await wishlistOn(orm),
+    stockAlerts: await stockAlertsOn(orm),
     shippingMethods: methods.map(({ id: _id, version: _version, isActive: _active, sortOrder: _sort, ...method }) => method),
   };
 }

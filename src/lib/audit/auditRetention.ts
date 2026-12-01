@@ -129,6 +129,8 @@ export const CRITICAL_AUDIT_ENTITIES = [
   'نشانی خریدار سایت',
   // v12 phase 12c: a product a buyer account keeps or takes off («علاقه‌مندی‌ها») is never purged from the log
   'علاقه‌مندی خریدار سایت',
+  // v12 phase 12d: a request «موجود شد خبرم کن» a buyer account makes or cancels is never purged from the log
+  'خبر موجود شدن سایت',
   // v12 phase 9b: a save of one of the site's menus (before and after) is never purged from the log
   'منوی سایت',
   // v12 phase 10b: a page of the site made, saved, published, taken off the site or removed is never purged from the log

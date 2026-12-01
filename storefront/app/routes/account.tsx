@@ -132,6 +132,13 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
           <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
         </Link>
       ) : null}
+      {/* v12 phase 12d: «منتظر موجود شدن» (while the shop has it on) */}
+      {root?.stockAlerts ? (
+        <Link to="/account/stock-alerts" data-alerts-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
+          منتظر موجود شدن
+          <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+        </Link>
+      ) : null}
 
       <section className="mt-10" aria-labelledby="addresses" data-address-book>
         <h2 id="addresses" className="text-lg font-extrabold">دفترچهٔ نشانی</h2>

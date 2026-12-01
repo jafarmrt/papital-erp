@@ -72,6 +72,8 @@ export function keepPageAfterFormSend({ formAction, formMethod, formData, curren
   // to the sign-in) is a new page, read afresh
   const stays = !currentUrl || !nextUrl || currentUrl.href === nextUrl.href;
   if (/^\/account\/wishlist\/?$/.test(sentTo) && formData?.get('js') === '1' && stays) return false;
+  // v12 phase 12d: so does «موجود شد خبرم کن» asked or cancelled in place (`StockAlertButton`)
+  if (/^\/account\/stock-alerts\/?$/.test(sentTo) && formData?.get('js') === '1' && stays) return false;
   return defaultShouldRevalidate;
 }
 

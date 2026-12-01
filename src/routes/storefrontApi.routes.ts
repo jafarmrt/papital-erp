@@ -11,9 +11,7 @@ import { CATALOG_PAGE_MAX, CATALOG_SORTS, catalogFacets, catalogPage, productByS
 import { STOREFRONT_QUERY_TEXT_MAX, STOREFRONT_SLUG_MAX } from '../lib/storefront/storefrontRules.js';
 import { CATALOG_PRICE_PATTERN } from '../lib/storefront/storefrontCatalogFilters.js';
 import { publicBrand } from '../services/storefront/storefrontBrand.service.js';
-import {
-  GIFT_MESSAGE_MAX, ORDER_LINES_MAX, ORDER_TRACK_TRIES_PER_ORDER_HOUR, ORDER_TRACK_TRIES_PER_VISITOR_HOUR, PAYMENT_METHODS, RECEIPT_TRANSFER_KINDS,
-} from '../lib/storefront/storefrontOrderRules.js';
+import { GIFT_MESSAGE_MAX, ORDER_LINES_MAX, ORDER_TRACK_TRIES_PER_ORDER_HOUR, ORDER_TRACK_TRIES_PER_VISITOR_HOUR, PAYMENT_METHODS, RECEIPT_TRANSFER_KINDS } from '../lib/storefront/storefrontOrderRules.js';
 import { claimOrder, myOrder, myOrders, sendAccountReceipt } from '../services/storefront/storefrontAccountOrders.service.js';
 import { myAddresses, removeAddress, setDefaultAddress } from '../services/storefront/storefrontBuyerAddresses.service.js';
 import { placeOrder, quoteShipping } from '../services/storefront/storefrontOrderPlace.service.js';
@@ -22,6 +20,7 @@ import { orderAccessByPhone } from '../services/storefront/storefrontOrderTrack.
 import { EMAIL_ADDRESS_MAX, EMAIL_PROOF_MAX } from '../lib/storefront/storefrontEmailRules.js';
 import { storefrontEmailRoutes } from './storefrontApiEmail.routes.js';
 import { storefrontWishlistRoutes } from './storefrontApiWishlist.routes.js';
+import { storefrontStockAlertRoutes } from './storefrontApiStockAlerts.routes.js';
 import { PAGE_PREVIEW_KEY_MAX, PAGE_SLUG_MAX } from '../lib/storefront/storefrontPageRules.js';
 import { contentImageFile, publicPage, publicPages } from '../services/storefront/storefrontPagePublic.js';
 import { publicHome } from '../services/storefront/storefrontHomePublic.js';
@@ -552,5 +551,7 @@ router.delete('/account/addresses/:id', writeLimiter, validate(addressSchema), a
 
 // v12 phase 12c: the account's «علاقه‌مندی‌ها» (`storefrontApiWishlist.routes.ts`)
 router.use(storefrontWishlistRoutes({ writeLimiter, visitorReadLimiter, sessionOf }));
+// v12 phase 12d: the account's «موجود شد خبرم کن» (`storefrontApiStockAlerts.routes.ts`)
+router.use(storefrontStockAlertRoutes({ writeLimiter, visitorReadLimiter, sessionOf }));
 
 export default router;

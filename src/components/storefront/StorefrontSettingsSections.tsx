@@ -15,6 +15,7 @@ import { StorefrontSeoSection } from './StorefrontSeoForm';
 import { StorefrontShopInfoSection } from './StorefrontShopInfoForm';
 import { StorefrontRedirectsSection } from './StorefrontRedirectsSection';
 import { StorefrontCampaignsSection } from './StorefrontCampaignsSection';
+import { StockAlertsSection } from './StockAlertsSection';
 
 /**
  * v11 phase 8.1 (docs/roadmap/V11_STOREFRONT_START_PLAN.md): the sections of «فروشگاه سایت» of the new papitalgallery.com,
@@ -23,8 +24,9 @@ import { StorefrontCampaignsSection } from './StorefrontCampaignsSection';
  * «کالاها و تنظیمات سایت» (`/site-settings`) of the sidebar's «فروشگاه سایت», with the open section in its address.
  * v12 phase 10a: «اطلاعات فروشگاه» (`info`), the brand's name, the contact details and the footer's texts.
  * v12 phase 11a: «حراج‌ها» (`sales`), the timed sales.
+ * v12 phase 12d: «خبر موجود شدن» (`stock-alerts`), the requests «موجود شد خبرم کن».
  */
-export const STOREFRONT_SECTION_IDS = ['products', 'settings', 'info', 'brand', 'shipping', 'groups', 'discounts', 'sales', 'campaigns', 'sms', 'email', 'seo', 'redirects', 'key'] as const;
+export const STOREFRONT_SECTION_IDS = ['products', 'settings', 'info', 'brand', 'shipping', 'groups', 'discounts', 'sales', 'stock-alerts', 'campaigns', 'sms', 'email', 'seo', 'redirects', 'key'] as const;
 export type StorefrontSection = typeof STOREFRONT_SECTION_IDS[number];
 export const isStorefrontSection = (value: unknown): value is StorefrontSection => (STOREFRONT_SECTION_IDS as readonly unknown[]).includes(value);
 
@@ -37,6 +39,7 @@ const SECTIONS: Array<{ id: StorefrontSection; label: string }> = [
   { id: 'groups', label: 'گروه‌های خریدار' },
   { id: 'discounts', label: 'کدهای تخفیف' },
   { id: 'sales', label: 'حراج‌ها' },
+  { id: 'stock-alerts', label: 'خبر موجود شدن' },
   { id: 'campaigns', label: 'صفحه‌های ویژه' },
   { id: 'sms', label: 'پیامک' },
   { id: 'email', label: 'ایمیل' },
@@ -76,6 +79,7 @@ export function StorefrontSettingsSections({ canManage, section, onSection }: {
       {section === 'groups' && <BuyerGroupsSection canManage={canManage} />}
       {section === 'discounts' && <DiscountCodesSection canManage={canManage} />}
       {section === 'sales' && <SalesSection canManage={canManage} />}
+      {section === 'stock-alerts' && <StockAlertsSection canManage={canManage} />}
       {section === 'campaigns' && <StorefrontCampaignsSection canManage={canManage} />}
       {section === 'sms' && <StorefrontSmsSection canManage={canManage} />}
       {section === 'email' && <StorefrontEmailSection canManage={canManage} />}

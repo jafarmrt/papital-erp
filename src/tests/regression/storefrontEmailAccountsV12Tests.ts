@@ -6,7 +6,7 @@ import { and, asc, eq, inArray, like, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import {
-  accounts, activityLogs, appSettings, bankAccounts, itemPrices, items, storefrontBuyerAccounts, storefrontBuyerSessions, storefrontEmailCodes, storefrontOrders,
+  accounts, activityLogs, appSettings, bankAccounts, itemPrices, items, storefrontBuyerAccounts, storefrontBuyerSessions, storefrontEmailCodes, storefrontOrders, storefrontStockAlerts,
   storefrontProducts, storefrontShippingMethods, storefrontSmsCodes, storefrontSmsMessages, warehouses,
 } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
@@ -49,8 +49,10 @@ async function fakeSmsServer() {
 }
 
 /** A mail server that speaks just enough SMTP for one mail per connection, signing in with PLAIN */
-async function fakeMailServer() {
+export async function fakeMailServer() {
   const received: Received[] = [];
+  // v12 phase 12d review: what the server answers to a recipient (a refusal, for now or for good)
+  const answers = { rcpt: '250 ok', dropAfterData: false };
   const server = net.createServer((socket) => {
     let buffer = '';
     let inData = false;
@@ -66,6 +68,8 @@ async function fakeMailServer() {
           buffer = buffer.slice(end + 5);
           inData = false;
           received.push({ ...current, to: [...current.to] });
+          // round 5 of the 12d review: the connection lost after the message was handed over
+          if (answers.dropAfterData) { socket.destroy(); return; }
           socket.write('250 2.0.0 queued\r\n');
           continue;
         }
@@ -80,7 +84,7 @@ async function fakeMailServer() {
           current.auth = plain;
           socket.write('235 2.7.0 ok\r\n');
         } else if (verb === 'MAIL') { current.from = line; socket.write('250 ok\r\n'); }
-        else if (verb === 'RCPT') { current.to.push(line); socket.write('250 ok\r\n'); }
+        else if (verb === 'RCPT') { current.to.push(line); socket.write(`${answers.rcpt}\r\n`); }
         else if (verb === 'DATA') { inData = true; socket.write('354 go\r\n'); }
         else if (verb === 'QUIT') { socket.end('221 bye\r\n'); return; }
         else if (verb === 'RSET' || verb === 'NOOP') socket.write('250 ok\r\n');
@@ -91,11 +95,11 @@ async function fakeMailServer() {
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
   const port = (server.address() as net.AddressInfo).port;
-  return { received, port, close: () => new Promise<void>(resolve => server.close(() => resolve())) };
+  return { received, port, answers, close: () => new Promise<void>(resolve => server.close(() => resolve())) };
 }
 
 /** The text of a mail as the fake server got it: its body, with quoted-printable or base64 undone */
-function decodeMail(raw: string): string {
+export function decodeMail(raw: string): string {
   const [headers, ...rest] = raw.split('\r\n\r\n');
   const body = rest.join('\r\n\r\n');
   if (/Content-Transfer-Encoding: base64/i.test(headers)) return Buffer.from(body.replace(/\s+/g, ''), 'base64').toString('utf8');
@@ -340,19 +344,34 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
       await smsSwitch(true);
       if (made.status !== 201) throw new Error(`squat ${phone}: ${made.status} ${JSON.stringify(made.body)}`);
     };
+    // v12 phase 12d review: the squatter's waiting «موجود شد خبرم کن» go with the takeover, and leave the owner's list
+    const accountOf = async (phone: string) => (await orm.select({ id: storefrontBuyerAccounts.id }).from(storefrontBuyerAccounts)
+      .where(eq(storefrontBuyerAccounts.phoneKey, phoneMatchKey(phone))))[0]?.id ?? 0;
+    const plantAlert = async (phone: string) => {
+      await orm.insert(storefrontStockAlerts).values({ accountId: await accountOf(phone), itemId: two.id, productName: 'کالای ساکن', productSlug: `squat-${phone}` });
+    };
+    const alertTakenOver = async (phone: string) => {
+      const [row] = await orm.select({ status: storefrontStockAlerts.status, hidden: storefrontStockAlerts.buyerHidden }).from(storefrontStockAlerts)
+        .where(eq(storefrontStockAlerts.accountId, await accountOf(phone)));
+      return row?.status === 'cancelled' && row.hidden === 1;
+    };
     await squat(phoneD, mailE);
+    await plantAlert(phoneD);
     await ageCodes(phoneD);
     const owner = await site().post('/api/storefront/v1/auth/sms-login', { phone: phoneD, phoneProof: await proofFor(phoneD) });
     const ownerView = await site(String(owner.body.data?.sessionToken ?? '')).get('/api/storefront/v1/account');
     if (owner.status !== 200 || ownerView.body.data?.email !== '') wrong.push(`the SMS takeover: ${owner.status}, email after it '${ownerView.body.data?.email}'`);
     const squatterIn = await site().post('/api/storefront/v1/auth/email-login', { email: mailE, emailProof: await emailProofFor(mailE) });
     if (squatterIn.status !== 404) wrong.push(`the squatter's email after the SMS takeover: ${squatterIn.status}`);
+    if (!(await alertTakenOver(phoneD))) wrong.push('the squatter\'s waiting alert after the SMS takeover');
 
     // 7d) review: the same through a forgotten password by SMS
     await squat(phoneF, mailF);
+    await plantAlert(phoneF);
     await ageCodes(phoneF);
     const ownerReset = await site().post('/api/storefront/v1/auth/reset-password', { phone: phoneF, phoneProof: await proofFor(phoneF), password: `${PASSWORD}-own` });
     if (ownerReset.status !== 200) wrong.push(`the owner's SMS reset: ${ownerReset.status} ${JSON.stringify(ownerReset.body)}`);
+    if (!(await alertTakenOver(phoneF))) wrong.push('the squatter\'s waiting alert after the SMS reset');
     const squatterReset = await site().post('/api/storefront/v1/auth/reset-password', { email: mailF, emailProof: await emailProofFor(mailF), password: `${PASSWORD}-steal` });
     if (squatterReset.status !== 404) wrong.push(`the squatter's email reset after the SMS reset: ${squatterReset.status}`);
 
@@ -397,6 +416,7 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
       await orm.delete(storefrontEmailCodes).where(inArray(storefrontEmailCodes.emailKey, emailKeys)).catch(() => undefined);
       const ids = (await orm.select({ id: storefrontBuyerAccounts.id }).from(storefrontBuyerAccounts).where(inArray(storefrontBuyerAccounts.emailKey, emailKeys))).map(r => r.id);
       if (ids.length > 0) {
+        await orm.delete(storefrontStockAlerts).where(inArray(storefrontStockAlerts.accountId, ids)).catch(() => undefined);
         await orm.delete(storefrontBuyerSessions).where(inArray(storefrontBuyerSessions.accountId, ids)).catch(() => undefined);
         await orm.delete(storefrontBuyerAccounts).where(inArray(storefrontBuyerAccounts.id, ids)).catch(() => undefined);
       }
@@ -410,6 +430,7 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
       const ids = (await orm.select({ id: storefrontBuyerAccounts.id }).from(storefrontBuyerAccounts)
         .where(inArray(storefrontBuyerAccounts.phoneKey, phoneKeys)).catch(() => [])).map(r => r.id);
       if (ids.length > 0) {
+        await orm.delete(storefrontStockAlerts).where(inArray(storefrontStockAlerts.accountId, ids)).catch(() => undefined);
         await orm.delete(storefrontBuyerSessions).where(inArray(storefrontBuyerSessions.accountId, ids)).catch(() => undefined);
         await orm.delete(storefrontBuyerAccounts).where(inArray(storefrontBuyerAccounts.id, ids)).catch(() => undefined);
       }
