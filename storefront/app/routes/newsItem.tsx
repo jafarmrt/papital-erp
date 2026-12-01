@@ -68,7 +68,7 @@ export default function NewsItemPage({ loaderData }: Route.ComponentProps) {
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-muted-foreground"><time dateTime={item.date}>{faFullDay(item.date)}</time></p>
               {/* v12 phase 12b */}
-              <ShareButton title={item.title} path={newsPath(item.slug)} siteUrl={siteUrl} kind="news" id={item.slug} />
+              <ShareButton title={item.title} path={newsPath(item.slug)} siteUrl={siteUrl} kind="news" id={item.slug} className="ms-auto" />
             </div>
             <div className="tile-rule mt-4 w-24" aria-hidden />
             {item.cover ? (

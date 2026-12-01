@@ -213,7 +213,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm text-muted-foreground">کد کالا: <bdi dir="ltr" className="font-medium text-foreground">{item.sku}</bdi></p>
                 {/* v12 phase 12b: the page's own address, told to the statistics service by the product's code */}
-                <ShareButton title={item.name} path={productPath(item.slug)} siteUrl={siteUrl} kind="product" id={item.sku || item.slug} />
+                <ShareButton title={item.name} path={productPath(item.slug)} siteUrl={siteUrl} kind="product" id={item.sku || item.slug} className="ms-auto" />
               </div>
             </div>
 

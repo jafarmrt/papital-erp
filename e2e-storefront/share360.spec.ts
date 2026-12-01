@@ -10,7 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 interface Stubbed { shared: Array<{ title?: string; url?: string }>; events: unknown[][] }
 
 /** a stand-in for the phone's share window and for GA4, set before the page's own script */
-async function stub(page: Page, answer: 'shared' | 'cancel' | 'fail' | 'none') {
+async function stub(page: Page, answer: 'shared' | 'cancel' | 'fail' | 'none' | 'cannot') {
   await page.addInitScript((how) => {
     const w = window as unknown as Stubbed & { gtag: (...args: unknown[]) => void };
     w.shared = [];
@@ -28,7 +28,7 @@ async function stub(page: Page, answer: 'shared' | 'cancel' | 'fail' | 'none') {
         return Promise.reject(new DOMException('no', how === 'cancel' ? 'AbortError' : 'NotAllowedError'));
       },
     });
-    Object.defineProperty(Navigator.prototype, 'canShare', { value: () => true, configurable: true });
+    Object.defineProperty(Navigator.prototype, 'canShare', { value: () => how !== 'cannot', configurable: true });
   }, answer);
 }
 
@@ -80,4 +80,56 @@ test('without a share window the list copies the link, tells the copy, and close
   await page.keyboard.press('Escape');
   expect(await box(page).evaluate(el => (el as HTMLDetailsElement).open)).toBe(false);
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('SUMMARY');
+});
+
+test('a browser that cannot share this link gives the list, and a touch elsewhere closes it', async ({ page }) => {
+  await stub(page, 'cannot');
+  await page.goto('/p/tile-necklace-sample');
+  await hydrated(page);
+  await box(page).locator('summary').click();
+  await expect(box(page).getByRole('link', { name: 'تلگرام' })).toBeVisible();
+  expect((await stubbed(page)).shared).toEqual([]);
+  await page.locator('h1').click();
+  expect(await box(page).evaluate(el => (el as HTMLDetailsElement).open)).toBe(false);
+});
+
+test('a list opened before the page\'s script woke stays open when it wakes', async ({ page }) => {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/assets/*.js', async (route) => { await held; await route.continue(); });
+  await page.goto('/p/tile-necklace-sample', { waitUntil: 'domcontentloaded' });
+  await box(page).locator('summary').click();
+  await expect(box(page).getByRole('link', { name: 'واتس‌اپ' })).toBeVisible();
+  release();
+  await hydrated(page);
+  // the script woke: «کپی پیوند» joins the list, which is still open
+  await expect(box(page).getByRole('button', { name: 'کپی پیوند' })).toBeVisible();
+  expect(await box(page).evaluate(el => (el as HTMLDetailsElement).open)).toBe(true);
+});
+
+test('a copy that fails is said, with the link chosen in its field', async ({ page }) => {
+  await stub(page, 'none');
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) }, configurable: true });
+  });
+  await page.goto('/p/tile-necklace-sample');
+  await hydrated(page);
+  await box(page).locator('summary').click();
+  await box(page).getByRole('button', { name: 'کپی پیوند' }).click();
+  await expect(box(page).getByRole('status')).toHaveText('کپی نشد؛ پیوند را از این کادر کپی کنید.');
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('INPUT');
+  expect((await stubbed(page)).events).toEqual([]);
+});
+
+test('the list stays on the phone\'s screen, also beside a long product code', async ({ page }) => {
+  await stub(page, 'none');
+  await page.goto('/p/tile-necklace-sample');
+  await hydrated(page);
+  // a long code wraps the row, so the button is on a line of its own
+  await page.locator('bdi').filter({ hasText: 'SAMPLE-1' }).evaluate((el) => { el.textContent = 'PAPITAL-NECKLACE-2026-SILVER-0001'; });
+  await box(page).locator('summary').click();
+  const list = await box(page).locator('div').first().boundingBox();
+  expect(list).not.toBeNull();
+  expect(list!.x).toBeGreaterThanOrEqual(0);
+  expect(list!.x + list!.width).toBeLessThanOrEqual(360);
 });

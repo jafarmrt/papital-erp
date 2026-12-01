@@ -14,31 +14,38 @@ export function ShareButton({ title, path, siteUrl, kind, id, side = 'end', clas
   side?: 'start' | 'end'; className?: string;
 }) {
   const box = useRef<HTMLDetailsElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   // the link is the site's own address; without one set (a test server) the browser's, once the script is there
   const [url, setUrl] = useState(siteUrl ? shareUrl(siteUrl, path) : '');
   const [scripted, setScripted] = useState(false);
   const [copied, setCopied] = useState<'' | 'yes' | 'no'>('');
+  const shownFor = useRef(path);
   useEffect(() => {
     setScripted(true);
     setUrl(shareUrl(siteUrl || window.location.origin, path));
-    setCopied('');
-    if (box.current) box.current.open = false;
+    // another page in the same place (a product reached from another) starts with its list shut; a list the buyer
+    // opened before the script woke stays open
+    if (shownFor.current !== path && box.current) box.current.open = false;
+    shownFor.current = path;
   }, [siteUrl, path]);
 
-  // the list closes with Esc (back to «اشتراک») and with a tap anywhere else
+  // the list closes with Esc (back to «اشتراک» when the keyboard was in it) and with a touch anywhere else
   useEffect(() => {
-    const close = (focus: boolean) => {
-      if (!box.current?.open) return;
-      box.current.open = false;
-      if (focus) box.current.querySelector('summary')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      const list = box.current;
+      if (event.key !== 'Escape' || !list?.open) return;
+      const inside = list.contains(document.activeElement);
+      list.open = false;
+      if (inside) list.querySelector('summary')?.focus();
     };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(true); };
-    const onClick = (event: globalThis.MouseEvent) => { if (box.current && !box.current.contains(event.target as Node)) close(false); };
+    const onPointer = (event: PointerEvent) => {
+      if (box.current?.open && !box.current.contains(event.target as Node)) box.current.open = false;
+    };
     document.addEventListener('keydown', onKey);
-    document.addEventListener('click', onClick);
+    document.addEventListener('pointerdown', onPointer);
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.removeEventListener('click', onClick);
+      document.removeEventListener('pointerdown', onPointer);
     };
   }, []);
 
@@ -57,14 +64,25 @@ export function ShareButton({ title, path, siteUrl, kind, id, side = 'end', clas
     const done = (ok: boolean) => {
       setCopied(ok ? 'yes' : 'no');
       if (ok) told('copy');
+      // the link chosen in its field, ready for the phone's own «کپی»
+      else field.current?.focus();
     };
     if (!navigator.clipboard) return done(false);
     navigator.clipboard.writeText(url).then(() => done(true), () => done(false));
   };
+  const away = (way: ShareWay) => () => {
+    told(way);
+    if (box.current) box.current.open = false;
+  };
+  // the list starts fresh each time it opens
+  const toggled = () => { if (!box.current?.open) setCopied(''); };
+  const said = copied === 'yes' ? 'پیوند کپی شد' : copied === 'no' ? 'کپی نشد؛ پیوند را از این کادر کپی کنید.' : '';
   const item = 'flex min-h-11 w-full items-center gap-3 rounded-control px-3 text-start text-sm font-medium hover:bg-muted';
+  // without the site's address (a test server) and before the script, there is no link to share yet
+  if (!url) return null;
 
   return (
-    <details ref={box} className={`group relative ${className}`} data-share={kind}>
+    <details ref={box} onToggle={toggled} className={['relative', className].filter(Boolean).join(' ')} data-share={kind}>
       <summary
         onClick={openSummary}
         className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-control border border-border bg-card px-4 text-sm font-medium hover:border-brand [&::-webkit-details-marker]:hidden"
@@ -72,7 +90,7 @@ export function ShareButton({ title, path, siteUrl, kind, id, side = 'end', clas
         <Share2 className="size-4" strokeWidth={1.75} aria-hidden />
         اشتراک
       </summary>
-      <div className={`absolute ${side === 'start' ? 'start-0' : 'end-0'} top-full z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-surface border border-border bg-card p-2 shadow-lg`}>
+      <div className={`absolute ${side === 'start' ? 'start-0' : 'end-0'} top-full z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-surface border border-border bg-card p-2 shadow-lg`}>
         <ul className="space-y-1">
           {scripted ? (
             <li>
@@ -82,33 +100,27 @@ export function ShareButton({ title, path, siteUrl, kind, id, side = 'end', clas
               </button>
             </li>
           ) : null}
-          {url ? (
-            <>
-              <li>
-                <a href={whatsappShareLink(title, url)} target="_blank" rel="noopener noreferrer" onClick={() => told('whatsapp')} className={item}>
-                  <MessageCircle className="size-4" strokeWidth={1.75} aria-hidden />
-                  واتس‌اپ
-                </a>
-              </li>
-              <li>
-                <a href={telegramShareLink(title, url)} target="_blank" rel="noopener noreferrer" onClick={() => told('telegram')} className={item}>
-                  <Send className="size-4" strokeWidth={1.75} aria-hidden />
-                  تلگرام
-                </a>
-              </li>
-            </>
-          ) : null}
+          <li>
+            <a href={whatsappShareLink(title, url)} target="_blank" rel="noopener noreferrer" onClick={away('whatsapp')} className={item}>
+              <MessageCircle className="size-4" strokeWidth={1.75} aria-hidden />
+              واتس‌اپ
+            </a>
+          </li>
+          <li>
+            <a href={telegramShareLink(title, url)} target="_blank" rel="noopener noreferrer" onClick={away('telegram')} className={item}>
+              <Send className="size-4" strokeWidth={1.75} aria-hidden />
+              تلگرام
+            </a>
+          </li>
         </ul>
-        {url ? (
-          <label className="mt-2 block px-1 pb-1 text-sm text-muted-foreground">
-            {copied === 'no' ? 'کپی نشد؛ پیوند را از این‌جا بردارید:' : 'پیوند این صفحه'}
-            <input
-              readOnly value={url} dir="ltr" onFocus={e => e.currentTarget.select()}
-              className="mt-1 h-10 w-full min-w-0 rounded-control border border-border bg-background px-2 text-sm text-foreground"
-            />
-          </label>
-        ) : null}
-        <p role="status" className="sr-only">{copied === 'yes' ? 'پیوند کپی شد' : ''}</p>
+        <label className="mt-2 block px-1 pb-1 text-sm text-muted-foreground">
+          {copied === 'no' ? said : 'پیوند این صفحه'}
+          <input
+            ref={field} readOnly value={url} dir="ltr" onFocus={e => e.currentTarget.select()}
+            className="mt-1 h-10 w-full min-w-0 rounded-control border border-border bg-background px-2 text-sm text-foreground"
+          />
+        </label>
+        <p role="status" className="sr-only">{said}</p>
       </div>
     </details>
   );
