@@ -1,4 +1,5 @@
 import { siteEnv } from './site.server';
+import { ACCOUNTS_CLOSED, ACCOUNTS_OPEN_ONLY } from './accountsClosed';
 
 /**
  * v11 phase 8.4b (docs/roadmap/V11_STOREFRONT_8_4B_SMS_LOGIN_START_PLAN.md): the buyer's session and the ERP's account
@@ -156,6 +157,8 @@ export async function accountCall<T>(
   }
   if (res.ok) return { status: res.status, data: (json.data ?? null) as T | null, error: '', code: '' };
   const said = typeof json.error === 'string' ? json.error : typeof json.message === 'string' ? json.message : '';
+  // v12 (owner's report): a form read while the site took orders, posted after «ثبت سفارش» went off, says why
+  if (res.status === 404 && said === 'پیدا نشد' && ACCOUNTS_OPEN_ONLY.has(path)) return { status: 404, data: null, code: 'STOREFRONT_ACCOUNTS_CLOSED', field: '', error: ACCOUNTS_CLOSED };
   return {
     status: res.status, data: null, code: typeof json.code === 'string' ? json.code : '',
     field: typeof json.details?.field === 'string' ? json.details.field : '',

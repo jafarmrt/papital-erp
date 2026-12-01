@@ -58,8 +58,9 @@ const wrongCode = () => new ValidationError('کد درست نیست یا مهل�
 
 async function otpTemplateOn() {
   const settings = await smsRuntimeSettings(orm);
-  // off (or no login template): the routes do not exist for the site
-  if (!activeTemplate(settings, 'otp')) throw new NotFoundError('پیدا نشد');
+  // off (or no login template): the routes do not exist for the site; v12 «ورود بی کد» (review): nor while the owner
+  // turned every code off, so a code sent just before is not verified either
+  if (!activeTemplate(settings, 'otp') || settings.codesOff) throw new NotFoundError('پیدا نشد');
   return settings;
 }
 

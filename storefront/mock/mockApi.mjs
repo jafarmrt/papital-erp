@@ -190,6 +190,8 @@ async function auth(req, res, route) {
   if (route === '/auth/register' || route === '/auth/reset-password') lastPost = { route, orderKey: '', session: '', body };
   const phone = String(body.phone ?? '');
   const refuse = (status, code, error) => send(res, status, { error, code });
+  // as the ERP: accounts are open only while the site takes orders (assertAccountsOpen)
+  if (!settings.ordering && ['/auth/register', '/auth/login', '/auth/set-password'].includes(route)) return send(res, 404, { error: 'پیدا نشد' });
   if (route === '/auth/otp/request') return /^09\d{9}$/.test(phone) ? send(res, 202, { data: { resendAfter: 60, expiresIn: 180 } }) : refuse(422, 'STOREFRONT_OTP_PHONE_INVALID', 'شمارهٔ همراه را درست بنویسید.');
   if (route === '/auth/otp/verify') return body.code === '123456' ? send(res, 200, { data: { phoneProof: `pp_mock${phone}`, expiresIn: 600 } }) : refuse(422, 'STOREFRONT_OTP_INVALID', 'کد درست نیست یا مهلتش گذشته است؛ کد را دوباره بخواهید.');
   if (route === '/auth/sms-login') {
@@ -348,7 +350,9 @@ const overRetailCap = (res, lines) => {
 };
 
 async function ordering(req, res, route) {
-  if (!settings.ordering) return send(res, 404, { error: 'پیدا نشد' });
+  // as the ERP (site review 1.5): an account's own orders stay open while ordering is off
+  // (reading them and sending a receipt; claiming a guest order still needs ordering on)
+  if (!settings.ordering && (!route.startsWith('/account/orders') || route === '/account/orders/claim')) return send(res, 404, { error: 'پیدا نشد' });
   const body = req.method === 'POST' ? await readBody(req) : {};
   if (req.method === 'POST') lastPost = { route, orderKey: String(req.headers['x-order-key'] ?? ''), session: String(req.headers['x-buyer-session'] ?? ''), body };
   const presentedKey = String(req.headers['x-order-key'] ?? '');
@@ -494,6 +498,10 @@ createServer(async (req, res) => {
   if (url.pathname === '/__mock/pages') {
     pagesMode = url.searchParams.get('mode') ?? 'ok';
     return send(res, 200, { pages: pagesMode });
+  }
+  if (url.pathname === '/__mock/ordering') {
+    settings.ordering = url.searchParams.get('on') === '1';
+    return send(res, 200, { ordering: settings.ordering });
   }
   if (url.pathname === '/__mock/sms-login') {
     settings.smsLogin = url.searchParams.get('on') === '1';

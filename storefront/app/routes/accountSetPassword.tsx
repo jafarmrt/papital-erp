@@ -4,7 +4,8 @@ import type { Route } from './+types/accountSetPassword';
 import { siteEnv } from '../lib/site.server';
 import { accountCall, crossSite, sameSite, sessionCookie, type SessionAnswer } from '../lib/account.server';
 import { pageMeta } from '../lib/meta';
-import { AccountShell, Field, FormError, SubmitButton } from '../components/AccountForm';
+import { publicSettings } from '../lib/api.server';
+import { AccountShell, AccountsClosed, Field, FormError, SubmitButton } from '../components/AccountForm';
 
 /**
  * v11 phase 8.4b: the page of the one-time set-password link a colleague sends (8.2b, `…/account/set-password#pw_…`).
@@ -13,8 +14,11 @@ import { AccountShell, Field, FormError, SubmitButton } from '../components/Acco
  */
 const LINK_KEY = /^pw_[A-Za-z0-9_-]{8,200}$/;
 
-export function loader() {
-  return { siteUrl: siteEnv().siteUrl };
+export async function loader() {
+  // v12 (owner's report, delta review): the ERP takes a link only while the site takes orders; until then the page says so
+  // an ERP that cannot be read leaves the form as before: the action reports the ERP's own answer
+  const ordering = await publicSettings().then(settings => settings.ordering === true, () => true);
+  return { siteUrl: siteEnv().siteUrl, ordering };
 }
 
 export function meta({ data, matches }: Route.MetaArgs) {
@@ -31,7 +35,7 @@ export async function action({ request }: Route.ActionArgs) {
   return { error: answer.error };
 }
 
-export default function SetPasswordPage({ actionData }: Route.ComponentProps) {
+export default function SetPasswordPage({ loaderData, actionData }: Route.ComponentProps) {
   const [token, setToken] = useState('');
   const [read, setRead] = useState(false);
   const busy = useNavigation().state === 'submitting';
@@ -40,6 +44,7 @@ export default function SetPasswordPage({ actionData }: Route.ComponentProps) {
     setToken(LINK_KEY.test(fromHash) ? fromHash : '');
     setRead(true);
   }, []);
+  if (!loaderData.ordering) return <AccountShell title="گذاشتن رمز حساب"><AccountsClosed /></AccountShell>;
 
   return (
     <AccountShell title="گذاشتن رمز حساب" intro="رمزی برای حساب خود بگذارید. پس از آن با شمارهٔ همراه و همین رمز وارد می‌شوید.">

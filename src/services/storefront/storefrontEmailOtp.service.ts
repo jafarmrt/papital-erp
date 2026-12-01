@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { storefrontEmailCodes } from '../../db/schema.js';
+import { appSettings, storefrontEmailCodes } from '../../db/schema.js';
 import { AppError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { derivedSecretKey } from '../../lib/secretBox.js';
 import { normalizeOtpCode } from '../../lib/storefront/storefrontSmsRules.js';
@@ -11,6 +11,7 @@ import {
   EMAIL_WRONG_PER_EMAIL_DAY_MAX, emailMatchKey, normalizeEmail,
 } from '../../lib/storefront/storefrontEmailRules.js';
 import type { EmailCodeRequestResult, EmailCodeVerifyResult } from '../../lib/storefront/storefrontEmailContracts.js';
+import { STOREFRONT_SMS_SETTING_KEYS } from '../../lib/storefront/storefrontSmsContracts.js';
 import { sendEmail } from './storefrontEmailClient.js';
 import { emailRuntimeSettings, usableServer } from './storefrontEmailSettings.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
@@ -53,9 +54,18 @@ class TooManyCodesError extends AppError {
 
 const wrongCode = () => new ValidationError('کد درست نیست یا مهلتش گذشته است؛ کد را دوباره بخواهید.', { field: 'code' }, 'STOREFRONT_EMAIL_CODE_INVALID');
 
+/**
+ * v12 «ورود بی کد»: the owner's switch (kept with the SMS settings, beside «حالت بی پیامک») turns every login code off,
+ * the email ones too, so the site signs up, signs in and orders by phone and password alone
+ */
+export async function codesOff(executor: DbExecutor): Promise<boolean> {
+  const [row] = await executor.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, STOREFRONT_SMS_SETTING_KEYS.codesOff));
+  return String(row?.value ?? '') === '1';
+}
+
 /** The mail server while the site and its email are on, else the routes are 404 */
 async function liveServer() {
-  if (!(await storefrontSettingValues(orm)).enabled) throw new NotFoundError('پیدا نشد');
+  if (!(await storefrontSettingValues(orm)).enabled || await codesOff(orm)) throw new NotFoundError('پیدا نشد');
   const settings = await emailRuntimeSettings(orm);
   const server = settings.enabled ? usableServer(settings) : null;
   if (!server) throw new NotFoundError('پیدا نشد');
@@ -64,6 +74,7 @@ async function liveServer() {
 
 /** Whether the site signs buyers in and proves addresses by email now */
 export async function emailCodesOn(executor: DbExecutor): Promise<boolean> {
+  if (await codesOff(executor)) return false;
   const settings = await emailRuntimeSettings(executor);
   return settings.enabled && usableServer(settings) !== null;
 }

@@ -25,7 +25,7 @@ import {
  * budget of login codes. One save writes the group under the lock of its version row with one audit row in the same
  * transaction; the audit row never holds the key.
  */
-const GROUP_KEYS = [KEYS.enabled, KEYS.provider, KEYS.apiKey, KEYS.apiKeyHint, KEYS.templates, KEYS.hourlyCap, KEYS.orderHourlyCap, KEYS.loginPaused, KEYS.version, STOREFRONT_SETTING_KEYS.enabled] as const;
+const GROUP_KEYS = [KEYS.enabled, KEYS.provider, KEYS.apiKey, KEYS.apiKeyHint, KEYS.templates, KEYS.hourlyCap, KEYS.orderHourlyCap, KEYS.loginPaused, KEYS.codesOff, KEYS.version, STOREFRONT_SETTING_KEYS.enabled] as const;
 
 type Stored = Record<string, string>;
 
@@ -68,6 +68,8 @@ export interface SmsRuntimeSettings {
   orderHourlyCap: number;
   /** v12 phase 8e: «حالت بی پیامک» by hand: no login code is sent (order texts still go) */
   loginPaused: boolean;
+  /** v12 «ورود بی کد»: no login code at all, by SMS or email; the site works as one that never set the texts up */
+  codesOff: boolean;
 }
 
 function runtimeOf(stored: Stored): SmsRuntimeSettings {
@@ -82,6 +84,7 @@ function runtimeOf(stored: Stored): SmsRuntimeSettings {
     // v12 phase 8b review: until the order budget is saved, it is the cap the owner set for all texts before the split
     orderHourlyCap: hourlyCapOf(stored[KEYS.orderHourlyCap] || stored[KEYS.hourlyCap]),
     loginPaused: stored[KEYS.loginPaused] === '1',
+    codesOff: stored[KEYS.codesOff] === '1',
   };
 }
 
@@ -117,7 +120,9 @@ export async function smsLoginFailing(executor: DbExecutor): Promise<boolean> {
  * a site that never set the texts up orders as before.
  */
 export async function smsLoginConfigured(executor: DbExecutor): Promise<boolean> {
-  return activeTemplate(await smsRuntimeSettings(executor), 'otp') !== null;
+  const settings = await smsRuntimeSettings(executor);
+  // v12 «ورود بی کد»: the owner chose to go without proofs, so nothing waits for one
+  return !settings.codesOff && activeTemplate(settings, 'otp') !== null;
 }
 
 /**
@@ -126,7 +131,7 @@ export async function smsLoginConfigured(executor: DbExecutor): Promise<boolean>
  */
 export async function smsLoginOn(executor: DbExecutor): Promise<boolean> {
   const settings = await smsRuntimeSettings(executor);
-  if (activeTemplate(settings, 'otp') === null || settings.loginPaused) return false;
+  if (activeTemplate(settings, 'otp') === null || settings.loginPaused || settings.codesOff) return false;
   // 8e3 delta review: the automatic pause only turns the site to email; with the email off it would gain nothing (codes
   // that fail, fail anyway) and only stop buyers, so failing texts pause nothing then
   return !(await smsLoginFailing(executor)) || !(await emailCodesOn(executor));
@@ -144,6 +149,7 @@ export async function readSmsSettings(executor: DbExecutor): Promise<StorefrontS
     orderHourlyCap: runtime.orderHourlyCap,
     loginPaused: runtime.loginPaused,
     autoPaused: await smsLoginFailing(executor) && await emailCodesOn(executor),
+    codesOff: runtime.codesOff,
     version: Number(stored[KEYS.version]) || 0,
     secretsKeyConfigured: isSecretsKeyConfigured(),
   };
@@ -215,6 +221,8 @@ export async function saveSmsSettings(req: Request, input: StorefrontSmsSettings
     if (before.orderHourlyCap !== orderHourlyCap) changes.orderHourlyCap = { before: before.orderHourlyCap, after: orderHourlyCap };
     const loginPaused = input.loginPaused ?? before.loginPaused;
     if (before.loginPaused !== loginPaused) changes.loginPaused = { before: before.loginPaused, after: loginPaused };
+    const codesOff = input.codesOff ?? before.codesOff;
+    if (before.codesOff !== codesOff) changes.codesOff = { before: before.codesOff, after: codesOff };
     const keyChanged = keyAfter !== (stored[KEYS.apiKey] ?? '');
     const hintAfter = !keyAfter ? '' : sealedKey ? newKey.slice(-4) : stored[KEYS.apiKeyHint] ?? '';
     // the key itself never enters the audit row: only that it changed and its last four letters
@@ -226,6 +234,7 @@ export async function saveSmsSettings(req: Request, input: StorefrontSmsSettings
     await writeValue(tx, KEYS.hourlyCap, String(input.hourlyCap));
     await writeValue(tx, KEYS.orderHourlyCap, String(orderHourlyCap));
     await writeValue(tx, KEYS.loginPaused, loginPaused ? '1' : '0');
+    await writeValue(tx, KEYS.codesOff, codesOff ? '1' : '0');
     if (keyChanged) {
       await writeValue(tx, KEYS.apiKey, keyAfter);
       await writeValue(tx, KEYS.apiKeyHint, hintAfter);
