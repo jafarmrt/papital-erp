@@ -77,9 +77,10 @@ export function ProductRowFields({ section, options, onChange }: { section: Prod
       )}
       <div>
         <label htmlFor={`${id}-badge`} className={label}>برچسب روی کارت‌های این ردیف (اختیاری)</label>
-        <input id={`${id}-badge`} maxLength={PRODUCT_ROW_BADGE_MAX} className={field} value={section.badge ?? ''} placeholder={section.source === 'bestsellers' ? 'مثلاً «پرفروش»' : undefined}
+        <input id={`${id}-badge`} maxLength={PRODUCT_ROW_BADGE_MAX} className={field} value={section.badge ?? ''}
           aria-describedby={`${id}-badge-hint`} onChange={e => onChange({ ...section, badge: e.target.value })} />
-        <p id={`${id}-badge-hint`} className={hint}>{`یک یا دو واژه، حداکثر ${formatPersianNumber(PRODUCT_ROW_BADGE_MAX)} نویسه، که روی عکس هر کارت همین ردیف می‌نشیند. خالی بماند، برچسبی نمی‌آید.`}</p>
+        <p id={`${id}-badge-hint`} className={hint}>{`یک یا دو واژه، حداکثر ${formatPersianNumber(PRODUCT_ROW_BADGE_MAX)} نویسه، که روی عکس همهٔ کارت‌های همین ردیف می‌نشیند. خالی بماند، برچسبی نمی‌آید.`}
+          {section.source === 'bestsellers' ? ` در ردیف پرفروش‌ها، کالاهایی که فقط جای خالی ردیف را پر می‌کنند هم همین برچسب را می‌گیرند؛ پس واژه‌ای مانند «پرفروش» وقتی درست است که فروش این بازه بیشتر ردیف را پر کند.` : ''}</p>
       </div>
     </div>
   );

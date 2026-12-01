@@ -4,10 +4,11 @@ import type { ReportRange } from '../../lib/reports/reportPeriods.js';
 
 /**
  * Site design piece 16 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.12): how many of each item sold in a range, net of
- * returns, for «پرفروش‌ها» on the site. The same documents as the management sales report (`salesReportQuery.ts`): a sales
- * invoice (and an old finalised proforma, which gets the sales voucher) and a return from sale, final and not removed, by
- * the document's own date; a return counts against its item. Only quantities: no amount, cost or party is read. Only the
- * items that sold more than they came back are returned.
+ * returns, for «پرفروش‌ها» on the site. The documents the management sales report (`salesReportQuery.ts`) starts from: a
+ * sales invoice (and an old finalised proforma, which gets the sales voucher) and a return from sale, final and not removed,
+ * by the document's own date; a return counts against its item. Unlike the report's view in toman, a document in another
+ * currency with no rate still counts, since only its quantities are read. No amount, cost or party is read. Only the items
+ * that sold more than they came back are returned.
  */
 export async function netSoldQuantities(range: ReportRange): Promise<Map<number, number>> {
   const res = await orm.execute(sql`

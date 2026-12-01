@@ -17,11 +17,15 @@ const DAY_MS = 86_400_000;
 let keepMs = process.env.NODE_ENV === 'test' ? 0 : BESTSELLERS_KEEP_MS;
 const kept = new Map<BestsellerDays, { at: number; sold: ReadonlyMap<number, number> }>();
 const pending = new Map<BestsellerDays, Promise<ReadonlyMap<number, number>>>();
+/** Moves on with each reset, so a read that began before it never keeps its sums after it */
+let generation = 0;
 
-/** For a test: keep the sums this long (0 = read every time), and forget what is kept */
+/** For a test: keep the sums this long (0 = read every time), and forget what is kept or still being read */
 export function keepBestsellersFor(ms: number): void {
   keepMs = ms;
+  generation += 1;
   kept.clear();
+  pending.clear();
 }
 
 /** The first and last day (Tehran) of the last `days` days, today included */
@@ -38,10 +42,11 @@ export async function soldInLast(days: BestsellerDays): Promise<ReadonlyMap<numb
   if (held && Date.now() - held.at < keepMs) return held.sold;
   const waiting = pending.get(days);
   if (waiting) return waiting;
+  const started = generation;
   const promise = netSoldQuantities(bestsellerRange(days)).then((sold) => {
-    kept.set(days, { at: Date.now(), sold });
+    if (started === generation) kept.set(days, { at: Date.now(), sold });
     return sold;
-  }).finally(() => { pending.delete(days); });
+  }).finally(() => { if (pending.get(days) === promise) pending.delete(days); });
   pending.set(days, promise);
   return promise;
 }

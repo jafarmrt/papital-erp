@@ -4,15 +4,17 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { BESTSELLER_DAYS, PRODUCT_ROW_BADGE_MAX, bestsellerDaysOf, checkedPage, type PageSection } from '../../lib/storefront/storefrontPageRules';
 import { ProductRowFields } from '../../components/storefront/pages/ProductRowFields';
 
+const netSold = vi.hoisted(() => vi.fn<(range: { from: string; to: string }) => Promise<Map<number, number>>>());
 vi.mock('../../db/drizzle.js', () => ({ orm: {} }));
-const { bestsellerOrder, bestsellerRange } = await import('../../services/storefront/storefrontBestsellers');
+vi.mock('../../services/reports/salesItemQuantities.js', () => ({ netSoldQuantities: netSold }));
+const { BESTSELLERS_KEEP_MS, bestsellerOrder, bestsellerRange, keepBestsellersFor, soldInLast } = await import('../../services/storefront/storefrontBestsellers');
 
 /**
  * Site design piece 16 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.12): «پرفروش‌ها، از فروش واقعی» as a source of a
  * «ردیف محصولات», with its range of days and a label on the row's cards; the order it gives; and its fields in the page
  * builder. A row saved before the piece reads and saves as it did.
  */
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); keepBestsellersFor(0); netSold.mockReset(); });
 
 type ProductsSection = Extract<PageSection, { kind: 'products' }>;
 const page = (sections: unknown[]) => ({ title: 'پرفروش‌ها', slug: 'bestsellers', seoTitle: '', seoDescription: '', noindex: false, shareImageAssetId: null, sections });
@@ -59,6 +61,39 @@ describe('the order of a bestsellers row', () => {
   });
 });
 
+describe('the sums behind a bestsellers row', () => {
+  it('reads once for callers at the same moment, keeps the sums half an hour, then reads again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
+    keepBestsellersFor(BESTSELLERS_KEEP_MS);
+    netSold.mockResolvedValueOnce(new Map([[1, 5]])).mockResolvedValueOnce(new Map([[2, 9]]));
+    const [first, second] = await Promise.all([soldInLast(30), soldInLast(30)]);
+    expect(first).toBe(second);
+    expect(netSold).toHaveBeenCalledTimes(1);
+    expect(netSold).toHaveBeenLastCalledWith({ from: '2026-11-02', to: '2026-12-01' });
+    vi.setSystemTime(Date.now() + BESTSELLERS_KEEP_MS - 1);
+    expect(await soldInLast(30)).toBe(first);
+    expect(netSold).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + 1);
+    expect([...(await soldInLast(30))]).toEqual([[2, 9]]);
+    expect(netSold).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps each range apart, and never keeps a read that began before the sums were forgotten', async () => {
+    keepBestsellersFor(BESTSELLERS_KEEP_MS);
+    let finish: (sold: Map<number, number>) => void = () => undefined;
+    netSold.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const early = soldInLast(60);
+    keepBestsellersFor(BESTSELLERS_KEEP_MS);
+    finish(new Map([[1, 1]]));
+    await early;
+    netSold.mockResolvedValueOnce(new Map([[3, 3]])).mockResolvedValueOnce(new Map([[4, 4]]));
+    expect([...(await soldInLast(60))]).toEqual([[3, 3]]);
+    expect([...(await soldInLast(90))]).toEqual([[4, 4]]);
+    expect(netSold).toHaveBeenCalledTimes(3);
+  });
+});
+
 function Row({ start, seen }: { start: ProductsSection; seen: (next: ProductsSection) => void }) {
   const [section, setSection] = useState(start);
   return <ProductRowFields section={section} options={{ products: [], collections: ['کاشی'] } as never} onChange={(next) => { seen(next); setSection(next); }} />;
@@ -87,5 +122,14 @@ describe('a bestsellers row in the page builder', () => {
     fireEvent.change(badge, { target: { value: 'تازه' } });
     expect(seen).toHaveBeenLastCalledWith(expect.objectContaining({ badge: 'تازه', source: 'collection' }));
     expect(screen.queryByLabelText('بازهٔ فروش')).toBeNull();
+    expect(badge.placeholder).toBe('');
+    expect(document.getElementById(badge.getAttribute('aria-describedby') ?? '')?.textContent).not.toContain('جای خالی');
+  });
+
+  it('says on a bestsellers row that the label goes on the cards that only fill the row too', () => {
+    render(<Row start={{ kind: 'products', background: 'white', title: '', source: 'bestsellers', itemIds: [], collection: '', days: 30 }} seen={vi.fn()} />);
+    const badge = screen.getByLabelText('برچسب روی کارت‌های این ردیف (اختیاری)') as HTMLInputElement;
+    expect(badge.placeholder).toBe('');
+    expect(document.getElementById(badge.getAttribute('aria-describedby') ?? '')?.textContent).toContain('فقط جای خالی ردیف را پر می‌کنند');
   });
 });
