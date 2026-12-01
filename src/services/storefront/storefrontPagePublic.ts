@@ -13,6 +13,7 @@ import type {
 import { campaignCards, cardsOfItems } from './storefrontCatalog.service.js';
 import { formOnSite } from './storefrontFormPublic.js';
 import { publicVideoOf } from './storefrontPageVideos.js';
+import { pageReviews } from './storefrontPageReviewsPublic.js';
 import { siteLinkResolver } from './storefrontSiteLinkTargets.js';
 import { formFitsCompact } from '../../lib/storefront/storefrontFormRules.js';
 
@@ -190,6 +191,11 @@ export async function publicSection(section: PageSection, images: Images, hrefOf
       const poster = imageOf(images, section.posterAssetId, '');
       const video = poster ? await publicVideoOf(section.videoAssetId) : null;
       return poster && video ? { kind: 'video', background, title: section.title, caption: section.caption, video, poster, silentLoop: section.silentLoop } : null;
+    }
+    case 'reviews': {
+      // site design piece 18: the newest accepted reviews; not sent while they are off the site or fewer than two are there
+      const reviews = await pageReviews(section.count === 6 ? 6 : 3);
+      return reviews.length ? { kind: 'reviews', background, title: section.title, reviews } : null;
     }
     default:
       return null;

@@ -5,7 +5,7 @@ import { items, mediaAssets, storefrontContentAssets } from '../../db/schema.js'
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { can } from '../../middleware/authorize.js';
-import { SECTION_KIND_TITLES, auditHomeSection, auditShopPhoto, auditTileSection, auditVideoSection, sectionAssetIds, type PageSection, type RichDoc, type RichNode } from '../../lib/storefront/storefrontPageRules.js';
+import { SECTION_KIND_TITLES, auditHomeSection, auditShopPhoto, auditTileSection, auditReviewsSection, auditVideoSection, sectionAssetIds, type PageSection, type RichDoc, type RichNode } from '../../lib/storefront/storefrontPageRules.js';
 import type { PageAssetInfo } from '../../lib/storefront/storefrontPageContracts.js';
 import { bestsellerDaysOf } from '../../lib/storefront/storefrontPageParts.js';
 
@@ -118,6 +118,8 @@ function auditSection(section: PageSection): Record<string, unknown> {
     case 'shopPhoto': return { ...base, ...auditShopPhoto(section, AUDIT_TEXT_MAX) };
     // site design piece 17
     case 'video': return { ...base, ...auditVideoSection(section) };
+    // site design piece 18
+    case 'reviews': return { ...base, ...auditReviewsSection(section) };
     // v12 phase 10e: a part of the home page
     default: return { ...base, ...auditHomeSection(section) };
   }

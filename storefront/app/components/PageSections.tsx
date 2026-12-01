@@ -12,6 +12,7 @@ import { PageButton, PageImg, Title } from './PagePieces';
 import { StepsPart, TilesPart } from './PageCards';
 import { ShopPhotoPart } from './ShopPhotoPart';
 import { VideoPart } from './VideoPart';
+import { ReviewsPart } from './ReviewsPart';
 import { RichText } from './RichText';
 import { SiteFormBlock } from './SiteFormBlock';
 
@@ -239,6 +240,9 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
     case 'video':
       // a new video is a new player: a browser does not read a changed <source> of a player it already has (one page to another)
       return <VideoPart key={section.video.sha256} section={section} lead={lead} />;
+    // site design piece 18
+    case 'reviews':
+      return section.reviews.length ? <ReviewsPart section={section} lead={lead} deep={deep} /> : null;
     case 'shippingMethods':
       if (!shipping) return null;
       return (

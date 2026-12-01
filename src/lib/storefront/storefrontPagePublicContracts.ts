@@ -65,7 +65,21 @@ export type StorefrontPageSection =
   // `Range`) with its poster; a part whose video or poster has left the library, or no longer fits, is not sent
   | (PublicSectionBase & {
     kind: 'video'; title: string; caption: string; video: { sha256: string; width: number | null; height: number | null }; poster: StorefrontPageImage; silentLoop: boolean;
-  });
+  })
+  // site design piece 18: «نظر خریداران», the newest accepted reviews with a text (three or six) of products on the site
+  // now, each under the first name and stars the product page shows, with the product by its address and name; never an
+  // account, an order or an id. Not sent while the reviews are off the site, or with fewer than two to show.
+  | (PublicSectionBase & { kind: 'reviews'; title: string; reviews: StorefrontPageReview[] });
+
+/** One review of a «نظر خریداران» part */
+export interface StorefrontPageReview {
+  name: string;
+  stars: number;
+  text: string;
+  /** the Tehran day it was written or last edited, `YYYY-MM-DD` */
+  day: string;
+  product: { slug: string; name: string };
+}
 
 /** One line of `GET /api/storefront/v1/pages`: the pages on the site now, for the sitemap and the site's own links */
 export interface StorefrontPageSummary {

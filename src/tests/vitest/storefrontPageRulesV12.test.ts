@@ -214,7 +214,8 @@ describe('a page', () => {
 
   it('saves an unfinished draft, and refuses to publish it with the section and the reason', () => {
     // the kinds every page takes (v12 phase 10e: the home page's own are in `storefrontHomeRulesV12.test.ts`)
-    const unfinished: unknown[] = PAGE_SECTION_KINDS.filter(kind => kind !== 'shippingMethods').map(kind => emptySection(kind));
+    // site design piece 18: «نظر خریداران» has nothing to fill in (its reviews are the shop's), so a new one is finished
+    const unfinished: unknown[] = PAGE_SECTION_KINDS.filter(kind => kind !== 'shippingMethods' && kind !== 'reviews').map(kind => emptySection(kind));
     // every new section of the builder is a draft that saves
     expect(refusal(page(unfinished))).toBeNull();
     for (const [index, section] of unfinished.entries()) {
