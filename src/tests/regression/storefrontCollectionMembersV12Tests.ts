@@ -109,6 +109,10 @@ export async function runStorefrontCollectionMembersV12Tests(shouldRun: (id: str
     const foundIds = (found.data ?? []).map(r => Number(r.itemId)).filter(n => itemIds.includes(n)).sort((a, b) => a - b);
     if (foundIds.join(',') !== [crowded.id, plain.id, cased.id].sort((a, b) => a - b).join(',')) wrong.push(`the search: ${JSON.stringify(foundIds)}`);
     if ((found.data ?? []).find(r => r.itemId === crowded.id)?.collectionCount !== 20) wrong.push('the search does not tell a product with twenty collections');
+    // a name written before these rules (holding «،») is still read; only a change refuses it (review of 12-1)
+    const legacy = await make('8', { collections: [`قدیم، نو ${tag}`] });
+    const legacyRead = await productsOf(viewer, `قدیم، نو ${tag}`);
+    if (legacyRead.status !== 200 || legacyRead.body.data?.[0]?.itemId !== legacy.id) wrong.push(`reading an old name: ${legacyRead.status} ${JSON.stringify(legacyRead.body).slice(0, 200)}`);
     const names = ((await viewer.get('/api/media/collections/names')).body.data ?? []) as string[];
     if (!names.includes(collection) || !names.includes(other) || !names.includes(full[0])) wrong.push(`the names in use: ${names.filter(n => n.endsWith(tag)).join('|')}`);
 
@@ -154,6 +158,9 @@ export async function runStorefrontCollectionMembersV12Tests(shouldRun: (id: str
     // the media library's key moves products too; a name in other letter case takes the spelling asked for
     const recased = await librarian.post('/api/media/collections/members', { name: `lotus ${tag}`, add: [cased.id], remove: [] });
     if (recased.status !== 200 || (await row(cased.id)).collections.join('|') !== `lotus ${tag}`) wrong.push(`a name in other letter case: ${recased.status} ${JSON.stringify((await row(cased.id)).collections)}`);
+    // the audit row names the spelling it replaced (review of 12-1)
+    const casedAudit = (await audits()).find(r => r.entityId === String(cased.id));
+    if (!casedAudit?.description?.endsWith(`(به جای «Lotus ${tag}»)`)) wrong.push(`the audit of a recased name: ${String(casedAudit?.description)}`);
 
     // 5) two requests at once on the same products lose nothing
     const [first, second] = await Promise.all([

@@ -40,6 +40,14 @@ export interface CollectionProductList {
   /** more rows than the answer holds (a narrower search shows them) */
   more: boolean;
 }
+/** `POST /api/media/collections/members`: what one bulk change did */
+export interface CollectionMembersResult {
+  name: string;
+  added: number;
+  removed: number;
+  /** asked for but already as asked (already in it, or not in it) */
+  unchanged: number;
+}
 export type CollectionTextSaveInput = CollectionTextValues & { version: number };
 
 /**

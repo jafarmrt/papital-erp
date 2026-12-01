@@ -5,6 +5,7 @@ import {
   useChangeCollectionMembersMutation, useCollectionProductSearchQuery, useCollectionProductsQuery,
 } from '../../../hooks/queries/useStorefrontCollectionQueries';
 import { useDebounce } from '../../../hooks/useDebounce';
+import { PRODUCT_CARD_LIMITS } from '../../../lib/media/productCard';
 import type { CollectionProductRow } from '../../../lib/storefront/storefrontCollectionContracts';
 import { errorMessageOf } from '../../../utils';
 import { formatPersianCode, formatPersianNumber } from '../../../utils/persianNumber';
@@ -18,8 +19,7 @@ import { SafeImage } from '../../SafeImage';
  * as writing the name in each product's «کالکشن‌ها» field.
  */
 
-/** the product card takes at most this many collections (`PRODUCT_CARD_LIMITS.collections`) */
-const CARD_COLLECTIONS_MAX = 20;
+const CARD_COLLECTIONS_MAX = PRODUCT_CARD_LIMITS.collections;
 const button = 'inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50';
 
 function ProductLine({ row, picked, onPick, disabled, note }: {
@@ -61,14 +61,18 @@ export function CollectionProductsPanel({ name, canChange, startAdding = false, 
 }) {
   const members = useCollectionProductsQuery(name, true);
   const change = useChangeCollectionMembersMutation();
-  const [leaving, setLeaving] = useState<number[]>([]);
-  const [joining, setJoining] = useState<number[]>([]);
+  const [leavingPicked, setLeaving] = useState<number[]>([]);
+  const [joiningPicked, setJoining] = useState<number[]>([]);
   const [search, setSearch] = useState('');
   const [adding, setAdding] = useState(startAdding);
   const q = useDebounce(search.trim());
   const found = useCollectionProductSearchQuery(name, q, canChange && adding);
   const rows = members.data?.data ?? [];
   const candidates = found.data?.data ?? [];
+  // only ticks on screen count (review of 12-1): a product gone from the list after a refusal, or out of a changed
+  // search, is neither counted nor sent
+  const leaving = leavingPicked.filter(id => rows.some(r => r.itemId === id));
+  const joining = joiningPicked.filter(id => candidates.some(r => r.itemId === id));
 
   const run = (input: { add: number[]; remove: number[] }) => {
     change.mutate({ name, ...input }, {

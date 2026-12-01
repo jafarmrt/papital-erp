@@ -73,7 +73,7 @@ afterEach(() => {
   vi.mocked(toast.success).mockClear();
 });
 
-describe('the products of a collection in «کالکشن‌های سایت»', () => {
+describe('the products of a collection on the collections screen of the site', () => {
   it('reads them only when asked, and shows a holder of the view keys alone no way to change them', async () => {
     permissions.current = ['site_content.view'];
     open();
@@ -103,6 +103,26 @@ describe('the products of a collection in «کالکشن‌های سایت»', (
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('۲ محصول از کالکشن «ایرانشهر» برداشته شد'));
   });
 
+  it('drops a tick whose product has left the list after a refusal (review of 12-1)', async () => {
+    permissions.current = ['site_content.view', 'products.edit'];
+    open();
+    let removed = false;
+    const base = fetchJson.getMockImplementation() as (url: string, init?: Init) => Promise<unknown>;
+    fetchJson.mockImplementation(async (url: string, init?: Init) => {
+      if (url.startsWith('/storefront/collections/products?')) return removed ? { ...MEMBERS, data: [product(1)] } : MEMBERS;
+      if (url === '/media/collections/members') {
+        removed = true;
+        throw new Error('some chosen products are gone');
+      }
+      return base(url, init);
+    });
+    const panel = await openProducts();
+    fireEvent.click(await within(panel).findByRole('checkbox', { name: /گردنبند 2/ }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'برداشتن ۱ محصول از کالکشن' }));
+    await waitFor(() => expect(within(panel).queryByRole('checkbox', { name: /گردنبند 2/ })).toBeNull());
+    expect((within(panel).getByRole('button', { name: 'برداشتن از کالکشن' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('adds the ticked products found by a search, and a product with twenty collections cannot be ticked', async () => {
     permissions.current = ['site_content.view', 'media.manage'];
     open();
@@ -129,6 +149,9 @@ describe('the products of a collection in «کالکشن‌های سایت»', (
     fireEvent.submit(form);
     expect((await within(form).findByRole('alert')).textContent).toContain('شبیه کالکشن موجود «ایرانشهر»');
     expect(screen.queryByRole('region', { name: /^کالکشن تازه/ })).toBeNull();
+    // pressed again with the same name: a separate collection is wanted
+    fireEvent.submit(form);
+    expect(await screen.findByRole('region', { name: 'کالکشن تازه ايران شهر' })).toBeTruthy();
     fireEvent.change(name, { target: { value: 'لاجورد، فیروزه' } });
     fireEvent.submit(form);
     expect((await within(form).findByRole('alert')).textContent).toContain('«،»');
@@ -140,7 +163,7 @@ describe('the products of a collection in «کالکشن‌های سایت»', (
   });
 });
 
-describe('the hints under a «کالکشن‌ها» field', () => {
+describe('the hints under a collections field', () => {
   const inUse = ['ایرانشهر', 'فیروزه', 'لوتوس'];
 
   it('offers the names in use that hold the words typed last, and puts one in', () => {

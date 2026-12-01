@@ -4,7 +4,7 @@ import { items } from '../../db/schema.js';
 import { foldedLike, foldedSearchPattern } from '../../lib/search/searchSql.js';
 import type { CollectionProductList, CollectionProductRow } from '../../lib/storefront/storefrontCollectionContracts.js';
 import { featuredImageOf } from '../media/mediaProducts.service.js';
-import { collectionNameOf } from '../media/collectionMembers.service.js';
+import { ValidationError } from '../../errors/customErrors.js';
 import { NO_SALES, catalogItems } from './storefrontCatalog.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 
@@ -27,6 +27,16 @@ const carries = (name: string) => sql`${name} = ANY(${items.collections})`;
 const columns = { itemId: items.id, code: items.code, name: items.name, category: items.category, image: items.image, thumbnail: items.thumbnail, collections: items.collections };
 type Picked = { itemId: number; code: string; name: string; category: string | null; image: string | null; thumbnail: string | null; collections: string[] | null };
 
+/**
+ * The name to read, spaces folded: a read takes any name the products carry (review of 12-1: one written before the
+ * bulk rules, too long or holding «،», must still be seen), only a change applies the full rule
+ */
+function readName(raw: string): string {
+  const name = raw.replace(/\s+/g, ' ').trim();
+  if (!name) throw new ValidationError('نام کالکشن را بنویسید.', { field: 'name' }, 'COLLECTION_NAME_REQUIRED');
+  return name;
+}
+
 async function onSiteIds(executor: DbExecutor): Promise<Set<number>> {
   return new Set((await catalogItems(executor, await storefrontSettingValues(executor), NO_SALES)).map(item => item.itemId));
 }
@@ -40,7 +50,7 @@ function rowOf(row: Picked, onSite: ReadonlySet<number>): CollectionProductRow {
 
 /** `GET /api/storefront/collections/products?name=`: the products of one collection, by code */
 export async function collectionProducts(executor: DbExecutor, rawName: string): Promise<CollectionProductList> {
-  const name = collectionNameOf(rawName);
+  const name = readName(rawName);
   const rows = await executor.select(columns).from(items).where(and(liveProduct, carries(name)))
     .orderBy(asc(items.code), asc(items.id)).limit(COLLECTION_PRODUCTS_MAX + 1);
   const onSite = await onSiteIds(executor);
@@ -52,7 +62,7 @@ export async function collectionProducts(executor: DbExecutor, rawName: string):
  * the words searched (the ERP's one search rule); with nothing searched, the newest products
  */
 export async function collectionProductSearch(executor: DbExecutor, rawName: string, q: string): Promise<CollectionProductList> {
-  const name = collectionNameOf(rawName);
+  const name = readName(rawName);
   const pattern = foldedSearchPattern(q);
   const where = and(liveProduct, not(carries(name)), pattern ? sql`(${foldedLike(items.code, pattern)} OR ${foldedLike(items.name, pattern)})` : undefined);
   const rows = await executor.select(columns).from(items).where(where)

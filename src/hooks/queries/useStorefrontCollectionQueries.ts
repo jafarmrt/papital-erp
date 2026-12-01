@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
-import type { CollectionProductList, CollectionTextList, CollectionTextRow, CollectionTextSaveInput } from '../../lib/storefront/storefrontCollectionContracts';
+import type { CollectionMembersResult, CollectionProductList, CollectionTextList, CollectionTextRow, CollectionTextSaveInput } from '../../lib/storefront/storefrontCollectionContracts';
 import { STOREFRONT_KEY } from './useStorefrontQueries';
 
 /** v12 phase 10e: «کالکشن‌های سایت» of the sidebar's «فروشگاه سایت» */
@@ -46,8 +46,6 @@ export function useCollectionProductSearchQuery(name: string, q: string, enabled
     staleTime: 0,
   });
 }
-
-export interface CollectionMembersResult { name: string; added: number; removed: number; unchanged: number }
 
 /** §12: several products into one collection, or out of it (the product card's keys: products.edit or media.manage) */
 export function useChangeCollectionMembersMutation() {

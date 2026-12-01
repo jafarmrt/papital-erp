@@ -6,7 +6,7 @@ import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { PRODUCT_CARD_LIMITS, normalizeCollections } from '../../lib/media/productCard.js';
 import { nextVersion } from '../../lib/occHelper.js';
-import { ITEM_AUDIT_ENTITY } from './mediaProducts.service.js';
+import type { CollectionMembersResult } from '../../lib/storefront/storefrontCollectionContracts.js';
 
 /**
  * Collections in bulk (owner request 2026-12-01, V12_SITE_NEXT_START_PLAN.md §12): a collection is a name on the items
@@ -26,13 +26,6 @@ export interface CollectionMembersChange {
   remove: readonly number[];
 }
 
-export interface CollectionMembersResult {
-  name: string;
-  added: number;
-  removed: number;
-  /** asked for but already as asked (already in it, or not in it) */
-  unchanged: number;
-}
 
 export interface CollectionMembersActor {
   req?: Request;
@@ -40,6 +33,8 @@ export interface CollectionMembersActor {
   username: string;
 }
 
+/** the item's own audit entity (`ITEM_AUDIT_ENTITY` of the media library), written here as a literal for the audit retention check */
+const ITEM_AUDIT_ENTITY = 'کالا';
 const liveProduct = and(eq(items.isDeleted, 0), eq(items.type, 'product'))!;
 
 /** One collection name, cleaned the way the product card cleans it (spaces folded, length checked) */
@@ -90,12 +85,14 @@ export async function changeCollectionMembers(input: CollectionMembersChange, ac
       const before = row.collections ?? [];
       const joining = adding.has(row.id);
       let after: string[];
+      let replaced = '';
       if (joining) {
         if (before.includes(name)) {
           result.unchanged += 1;
           continue;
         }
         // the same name in other letter case is the same collection to the item form: it takes the spelling asked for
+        replaced = before.find(c => c.toLowerCase() === name.toLowerCase()) ?? '';
         after = [...before.filter(c => c.toLowerCase() !== name.toLowerCase()), name];
         if (after.length > PRODUCT_CARD_LIMITS.collections) {
           throw new ValidationError(
@@ -114,9 +111,9 @@ export async function changeCollectionMembers(input: CollectionMembersChange, ac
       await logActivity({
         tx, req: actor.req, userId: actor.userId, username: actor.username, action: 'UPDATE', entity: ITEM_AUDIT_ENTITY, entityId: row.id,
         description: joining
-          ? `کالای «${row.name}» (${row.code}) به کالکشن «${name}» افزوده شد`
+          ? `کالای «${row.name}» (${row.code}) به کالکشن «${name}» افزوده شد${replaced ? ` (به جای «${replaced}»)` : ''}`
           : `کالای «${row.name}» (${row.code}) از کالکشن «${name}» برداشته شد`,
-        details: { before: { collections: before }, after: { collections: after }, collection: name },
+        details: { before: { collections: before }, after: { collections: after }, collection: name, ...(replaced ? { replaced } : {}) },
       });
       if (joining) result.added += 1;
       else result.removed += 1;
