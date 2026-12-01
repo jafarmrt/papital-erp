@@ -15,6 +15,7 @@ import { assetInfos, auditSections, canonical, checkContentReferences, refuseNew
 import { checkSiteLinkReferences } from './storefrontSiteLinkTargets.js';
 import { liveForms } from './storefrontFormPublic.js';
 import { clearRedirectFrom, redirectMovedPage } from './storefrontRedirects.service.js';
+import { blockUses, newBlockSlug, refuseTooManyBlocks, refuseUsedBlock } from './storefrontPageBlocks.js';
 
 /**
  * v12 phase 10b (package 18, V12_SITE_NEXT_START_PLAN.md §7.2): «صفحه‌های سایت» on the ERP side. Reading needs
@@ -38,6 +39,13 @@ const baseSlugOf = (row: Pick<PageRecord, 'kind' | 'slug'>): BasePageSlug | null
 );
 /** v12 phase 10c: the row holds the words of a page whose work is in the site's code; its slug never changes */
 const fixedSlugOf = (row: Pick<PageRecord, 'kind' | 'slug'>): string | null => (row.kind === 'fixed' ? row.slug : null);
+/** The rules a row's page is checked by: a base, a fixed, the home page or (site design piece 11) a «بستهٔ بخش‌ها» */
+const rulesOf = (row: Pick<PageRecord, 'kind' | 'slug'>) => ({
+  baseSlug: baseSlugOf(row), fixedSlug: fixedSlugOf(row), home: row.kind === 'home',
+  ...(row.kind === 'block' ? { blockSlug: row.slug, noun: 'بستهٔ بخش‌ها' } : {}),
+});
+/** What the activity log calls a row: a page, or a «بستهٔ بخش‌ها» (piece 11) */
+const auditNoun = (row: { kind: string }) => (row.kind === 'block' ? 'بستهٔ بخش‌ها' : 'صفحهٔ');
 
 const draftOf = (row: PageRecord): PageValues => ({
   title: row.title, slug: row.slug, seoTitle: row.seoTitle, seoDescription: row.seoDescription, noindex: row.noindex === 1,
@@ -52,9 +60,9 @@ function statusOf(row: PageRecord): PageStatus {
   return sameCopy(publishedCopyOf(draftOf(row)), row.published) ? 'published' : 'changed';
 }
 
-const listRowOf = (row: PageRecord): PageListRow => ({
+const listRowOf = (row: PageRecord, usedBy: string[] = []): PageListRow => ({
   id: row.id, kind: isPageKind(row.kind) ? row.kind : 'custom', slug: row.slug, title: row.title, status: statusOf(row),
-  publishedAt: row.publishedAt ?? '', updatedAt: row.updatedAt, updatedBy: row.updatedBy, version: row.version,
+  publishedAt: row.publishedAt ?? '', updatedAt: row.updatedAt, updatedBy: row.updatedBy, version: row.version, usedBy,
 });
 
 /** The checks and the image rows every content of the site shares (`storefrontContentShared.ts`), said for a page */
@@ -73,7 +81,8 @@ const writeContentAssets = (tx: DbExecutor, contentId: number, assetIds: readonl
 
 async function detailOf(executor: DbExecutor, row: PageRecord): Promise<PageDetail> {
   const draft = draftOf(row);
-  return { ...listRowOf(row), draft, assets: await assetInfos(executor, pageAssetIds(draft)), menuPlaces: await menuPlacesOf(executor, row.id), linkedCollections: await collectionsLinkingTo(executor, row.id), linkedFromHome: await homeLinksTo(executor, { pageId: row.id }) };
+  const usedBy = row.kind === 'block' ? ((await blockUses(executor, [row.id])).get(row.id) ?? []) : [];
+  return { ...listRowOf(row, usedBy), draft, assets: await assetInfos(executor, pageAssetIds(draft)), menuPlaces: await menuPlacesOf(executor, row.id), linkedCollections: await collectionsLinkingTo(executor, row.id), linkedFromHome: await homeLinksTo(executor, { pageId: row.id }) };
 }
 
 /** `GET /api/storefront/pages`: every page, the five base ones first, then the fixed ones */
@@ -83,9 +92,10 @@ export async function listPages(executor: DbExecutor): Promise<PageListRow[]> {
   const order = (row: PageRecord) => (
     row.kind === 'home' ? -1 : row.kind === 'base' ? BASE_PAGES.findIndex(page => page.slug === row.slug)
       : row.kind === 'fixed' ? BASE_PAGES.length + FIXED_PAGES.findIndex(page => page.slug === row.slug)
-        : BASE_PAGES.length + FIXED_PAGES.length
+        : BASE_PAGES.length + FIXED_PAGES.length + (row.kind === 'block' ? 1 : 0)
   );
-  return [...rows].sort((a, b) => (order(a) - order(b)) || (a.id - b.id)).map(listRowOf);
+  const uses = await blockUses(executor);
+  return [...rows].sort((a, b) => (order(a) - order(b)) || (a.id - b.id)).map(row => listRowOf(row, row.kind === 'block' ? (uses.get(row.id) ?? []) : []));
 }
 
 async function liveRow(executor: DbExecutor, id: number): Promise<PageRecord> {
@@ -120,25 +130,28 @@ function refused(problem: { field: string; section: number; message: string; cod
   return invalid(problem.message, problem.field, problem.code, { section: problem.section });
 }
 
-/** `POST /api/storefront/pages`: a new custom page, empty or from a template; it starts as a draft */
+/** `POST /api/storefront/pages`: a new custom page or (site design piece 11) «بستهٔ بخش‌ها», empty or from a template; a draft */
 export async function createPage(req: Request, input: PageCreateInput): Promise<PageDetail> {
   const template = input.template === null ? null : PAGE_TEMPLATES.find(t => t.key === input.template);
   if (input.template !== null && !template) throw invalid('این الگو شناخته نیست.', 'template', 'STOREFRONT_PAGE_TEMPLATE_UNKNOWN');
-  const checked = checkedPage({ title: input.title, slug: input.slug, sections: template ? template.sections() : [] }, { forPublish: false, baseSlug: null });
+  const kind = input.kind === 'block' ? 'block' : 'custom';
+  const slug = kind === 'block' ? newBlockSlug() : input.slug;
+  const checked = checkedPage({ title: input.title, slug, sections: template ? template.sections() : [] }, { forPublish: false, ...rulesOf({ kind, slug }) });
   if (checked.problem) throw refused(checked.problem);
   const page = checked.page;
   const id = await orm.transaction(async (tx) => {
     const live = await tx.select({ id: storefrontPages.id, slug: storefrontPages.slug, kind: storefrontPages.kind }).from(storefrontPages).where(eq(storefrontPages.isDeleted, 0));
     // the ceiling is for the pages the shop makes: the base and the fixed rows are not counted against it
-    if (live.filter(row => row.kind === 'custom').length >= PAGES_MAX) throw invalid('شمار صفحه‌ها به سقف رسیده است؛ صفحه‌ای را که لازم نیست بردارید.', 'title', 'STOREFRONT_PAGE_TOO_MANY');
+    if (kind === 'block') refuseTooManyBlocks(live);
+    else if (live.filter(row => row.kind === 'custom').length >= PAGES_MAX) throw invalid('شمار صفحه‌ها به سقف رسیده است؛ صفحه‌ای را که لازم نیست بردارید.', 'title', 'STOREFRONT_PAGE_TOO_MANY');
     if (live.some(row => row.slug === page.slug)) throw new ConflictError('صفحهٔ دیگری همین نشانی را دارد.', { field: 'slug' }, 'STOREFRONT_PAGE_SLUG_TAKEN');
     const actor = actorOf(req);
     const [row] = await tx.insert(storefrontPages).values({
-      kind: 'custom', slug: page.slug, title: page.title, sections: page.sections, createdBy: actor, updatedBy: actor,
+      kind, slug: page.slug, title: page.title, sections: page.sections, createdBy: actor, updatedBy: actor,
     }).returning({ id: storefrontPages.id });
     await logActivity({
       req, tx, action: 'CREATE', entity: AUDIT_ENTITY, entityId: `page-${row.id}`,
-      description: `صفحهٔ «${page.title}» ساخته شد (پیش‌نویس)`, details: { after: auditOf(page), template: input.template },
+      description: `${auditNoun({ kind })} «${page.title}» ساخته شد (پیش‌نویس)`, details: { after: auditOf(page), template: input.template, kind },
     });
     return row.id;
   });
@@ -150,7 +163,7 @@ export async function saveDraft(req: Request, id: number, input: PageSaveInput):
   const { version, ...raw } = input;
   await orm.transaction(async (tx) => {
     const row = await lockedRow(tx, id, version);
-    const checked = checkedPage(raw, { forPublish: false, baseSlug: baseSlugOf(row), fixedSlug: fixedSlugOf(row), home: row.kind === 'home' });
+    const checked = checkedPage(raw, { forPublish: false, ...rulesOf(row) });
     if (checked.problem) throw refused(checked.problem);
     const page = checked.page;
     const before = draftOf(row);
@@ -175,7 +188,7 @@ export async function saveDraft(req: Request, id: number, input: PageSaveInput):
     }).where(eq(storefrontPages.id, id));
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `پیش‌نویس صفحهٔ «${page.title}» ذخیره شد`, details: { before: auditOf(before), after: auditOf(page) },
+      description: `پیش‌نویس ${auditNoun(row)} «${page.title}» ذخیره شد`, details: { before: auditOf(before), after: auditOf(page) },
     });
   });
   return pageDetail(orm, id);
@@ -186,7 +199,7 @@ export async function publishPage(req: Request, id: number, version: number): Pr
   await orm.transaction(async (tx) => {
     const row = await lockedRow(tx, id, version);
     // the draft was checked when it was saved; it is checked whole again here, now as a page that must be finished
-    const checked = checkedPage(draftOf(row), { forPublish: true, baseSlug: baseSlugOf(row), fixedSlug: fixedSlugOf(row), home: row.kind === 'home' });
+    const checked = checkedPage(draftOf(row), { forPublish: true, ...rulesOf(row) });
     if (checked.problem) throw refused(checked.problem);
     const page = checked.page;
     await checkReferences(tx, page, []);
@@ -202,8 +215,8 @@ export async function publishPage(req: Request, id: number, version: number): Pr
     await writeContentAssets(tx, id, pageAssetIds({ shareImageAssetId: page.shareImageAssetId, sections: page.sections.filter(section => !section.hidden) }));
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `صفحهٔ «${page.title}» روی سایت منتشر شد`,
-      details: { before: row.published ? { title: row.published.title, sections: auditSections(row.published.sections) } : null, after: auditOf(page) },
+      description: `${auditNoun(row)} «${page.title}» روی سایت منتشر شد`,
+      details: { before: row.published ? { title: row.published.title, sections: auditSections(row.published.sections) } : null, after: auditOf(page), ...(row.kind === 'block' ? { usedByCampaigns: (await blockUses(tx, [id])).get(id) ?? [] } : {}) },
     });
   });
   return pageDetail(orm, id);
@@ -224,7 +237,7 @@ export async function revertDraft(req: Request, id: number, version: number): Pr
     }).where(eq(storefrontPages.id, id));
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `پیش‌نویس صفحهٔ «${published.title}» به نسخهٔ روی سایت برگشت`,
+      description: `پیش‌نویس ${auditNoun(row)} «${published.title}» به نسخهٔ روی سایت برگشت`,
       details: { before: auditOf(draftOf(row)), after: { title: published.title, sections: auditSections(published.sections) } },
     });
   });
@@ -243,7 +256,7 @@ export async function unpublishPage(req: Request, id: number, version: number): 
     await writeContentAssets(tx, id, []);
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `صفحهٔ «${row.title}» از روی سایت برداشته شد`, details: { before: { title: row.published.title, sections: auditSections(row.published.sections) }, after: null, linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
+      description: `${auditNoun(row)} «${row.title}» از روی سایت برداشته شد`, details: { before: { title: row.published.title, sections: auditSections(row.published.sections) }, after: null, usedByCampaigns: row.kind === 'block' ? ((await blockUses(tx, [id])).get(id) ?? []) : [], linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
     });
   });
   return pageDetail(orm, id);
@@ -255,7 +268,9 @@ export async function deletePage(req: Request, id: number, version: number): Pro
     const row = await lockedRow(tx, id, version);
     if (row.kind === 'home') throw invalid('صفحهٔ اصلی حذف نمی‌شود؛ می‌توانید آن را از روی سایت بردارید تا سایت صفحهٔ اصلی خودش را نشان دهد.', 'id', 'STOREFRONT_PAGE_BASE_KEPT');
     if (row.kind === 'base') throw invalid('صفحه‌های پایهٔ سایت حذف نمی‌شوند؛ می‌توانید آن را از روی سایت بردارید.', 'id', 'STOREFRONT_PAGE_BASE_KEPT');
-    if (row.kind !== 'custom') throw invalid('صفحه‌های ثابت سایت حذف نمی‌شوند؛ می‌توانید متن آن را از روی سایت بردارید.', 'id', 'STOREFRONT_PAGE_BASE_KEPT');
+    if (row.kind !== 'custom' && row.kind !== 'block') throw invalid('صفحه‌های ثابت سایت حذف نمی‌شوند؛ می‌توانید متن آن را از روی سایت بردارید.', 'id', 'STOREFRONT_PAGE_BASE_KEPT');
+    // site design piece 11: a block a campaign page draws stays
+    if (row.kind === 'block') await refuseUsedBlock(tx, id);
     const actor = actorOf(req);
     await tx.update(storefrontPages).set({
       isDeleted: 1, published: null, publishedAt: null, publishedBy: '', version: nextVersion(row.version), updatedBy: actor, updatedAt: systemNowUtcIso(),
@@ -263,7 +278,7 @@ export async function deletePage(req: Request, id: number, version: number): Pro
     await writeContentAssets(tx, id, []);
     await logActivity({
       req, tx, action: 'DELETE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `صفحهٔ «${row.title}» حذف شد`, details: { before: auditOf(draftOf(row)), wasOnSite: row.published !== null, linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
+      description: `${auditNoun(row)} «${row.title}» حذف شد`, details: { before: auditOf(draftOf(row)), wasOnSite: row.published !== null, linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
     });
   });
 }

@@ -38,7 +38,9 @@ export type StorefrontPageSection =
   | (PublicSectionBase & { kind: 'button'; label: string; href: string })
   // v12 phase 10f: a form of «فرم‌های سایت» that is on the site, as `GET /forms/:key` answers it
   | (PublicSectionBase & { kind: 'form'; form: StorefrontPublicForm })
-  | (PublicSectionBase & { kind: 'shippingMethods'; title: string });
+  | (PublicSectionBase & { kind: 'shippingMethods'; title: string })
+  // site design piece 11: «پرسش‌های پرتکرار», plain text
+  | (PublicSectionBase & { kind: 'faq'; title: string; items: Array<{ question: string; answer: string }> });
 
 /** One line of `GET /api/storefront/v1/pages`: the pages on the site now, for the sitemap and the site's own links */
 export interface StorefrontPageSummary {

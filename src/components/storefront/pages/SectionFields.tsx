@@ -9,6 +9,7 @@ import { formatPersianNumber } from '../../../utils/persianNumber';
 import { LibraryImageField } from './LibraryImageField';
 import { HomeSectionFields } from '../home/HomeSectionFields';
 import { FormSectionField } from './FormSectionField';
+import { FaqFields } from './FaqFields';
 
 /**
  * v12 phase 10b: the fields of one section of a page, by its kind. Every text is plain text; the section's long text is
@@ -272,6 +273,8 @@ export function SectionFields({ section, name, disabled, assets, options, onChan
           {input('title', 'عنوان بخش', section.title, SECTION_TITLE_MAX, title => onChange({ ...section, title }))}
         </div>
       );
+    case 'faq':
+      return <FaqFields section={section} onChange={onChange} />;
     default:
       // v12 phase 10e: a part only the home page takes
       return isHomeSectionKind(section.kind) ? <HomeSectionFields section={section as HomeSection} name={name} assets={assets} options={options} onChange={onChange} /> : null;

@@ -50,6 +50,8 @@ const detailSchema = z.object({ params: idParams });
 const createSchema = z.object({
   body: z.object({
     title: text(PAGE_TITLE_MAX * 2), slug: text(PAGE_SLUG_MAX * 2), template: z.enum(PAGE_TEMPLATES.map(t => t.key) as [string, ...string[]]).nullable(),
+    // site design piece 11: a «بستهٔ بخش‌ها» instead of a page
+    kind: z.enum(['custom', 'block']).optional(),
   }).strict(),
 });
 const saveSchema = z.object({

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, ne, notInArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { mediaAssets, storefrontContentAssets, storefrontPages, type PublishedPage } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
@@ -43,8 +43,9 @@ const summaryOf = (row: PageRecord): StorefrontPageSummary => ({
 export async function publicPages(): Promise<StorefrontPageSummary[]> {
   // the fixed pages are not in this list: they are not pages to visit by this name (the site's own code has them at
   // their addresses); the site asks for each one's words by its name
-  // nor is the home page (v12 phase 10e): it is at «/», and the site reads it by `GET /home`
-  const rows = await orm.select().from(storefrontPages).where(and(onSite(), notInArray(storefrontPages.kind, ['fixed', 'home']))).orderBy(asc(storefrontPages.slug)).limit(PAGES_MAX);
+  // nor is the home page (v12 phase 10e): it is at «/», and the site reads it by `GET /home`; nor a «بستهٔ بخش‌ها» (site
+  // design piece 11), which has no address: a campaign page draws it
+  const rows = await orm.select().from(storefrontPages).where(and(onSite(), notInArray(storefrontPages.kind, ['fixed', 'home', 'block']))).orderBy(asc(storefrontPages.slug)).limit(PAGES_MAX);
   return rows.map(summaryOf);
 }
 
@@ -127,6 +128,9 @@ export async function publicSection(section: PageSection, images: Images): Promi
     }
     case 'shippingMethods':
       return { kind: 'shippingMethods', background, title: section.title };
+    case 'faq':
+      // site design piece 11: only a question with its answer (a half one is refused on publish; a copy changed by hand is not trusted)
+      return { kind: 'faq', background, title: section.title, items: section.items.filter(item => item.question && item.answer).map(item => ({ question: item.question, answer: item.answer })) };
     default:
       return null;
   }
@@ -150,8 +154,8 @@ export async function pageForSite(copy: PublishedPage, summary: StorefrontPageSu
 
 /** `GET /api/storefront/v1/pages/:slug`: the copy on the site of one page, or the same 404 for any other address */
 export async function publicPage(slug: string): Promise<StorefrontPublicPage> {
-  // the home page has no address among the pages (v12 phase 10e)
-  const [row] = await orm.select().from(storefrontPages).where(and(onSite(), eq(storefrontPages.slug, slug), ne(storefrontPages.kind, 'home'))).limit(1);
+  // the home page has no address among the pages (v12 phase 10e), nor has a «بستهٔ بخش‌ها» (site design piece 11)
+  const [row] = await orm.select().from(storefrontPages).where(and(onSite(), eq(storefrontPages.slug, slug), notInArray(storefrontPages.kind, ['home', 'block']))).limit(1);
   if (!row?.published) throw notFound();
   return pageForSite(row.published, summaryOf(row));
 }

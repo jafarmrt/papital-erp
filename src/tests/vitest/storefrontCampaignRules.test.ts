@@ -12,7 +12,7 @@ import {
 
 const page = (change: Partial<CampaignValues> = {}): CampaignValues => ({
   slug: 'yalda', title: 'یلدا با پاپیتال', summary: '', body: '', heroAssetId: null, source: 'collection', collection: 'یلدا', itemIds: [], saleId: null,
-  discountCode: '', startsOn: '', endsOn: '', homeBanner: false, isActive: true, countdown: false, facts: [], ...change,
+  discountCode: '', startsOn: '', endsOn: '', homeBanner: false, isActive: true, countdown: false, facts: [], partsPageId: null, partsFirst: false, listTitle: '', ...change,
 });
 const problemOf = (change: Partial<CampaignValues>) => campaignProblem(normalizedCampaign(page(change)))?.code ?? null;
 

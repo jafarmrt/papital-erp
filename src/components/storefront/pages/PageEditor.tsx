@@ -6,11 +6,12 @@ import type { MenuLinkOptions } from '../../../lib/storefront/storefrontMenuCont
 import { PAGE_STATUS_TITLES, type PageDetail } from '../../../lib/storefront/storefrontPageContracts';
 import {
   BASE_PAGES, PAGE_SECTIONS_MAX, PAGE_SEO_DESCRIPTION_MAX, PAGE_SEO_TITLE_MAX, PAGE_SLUG_MAX, PAGE_TITLE_MAX, SECTION_BACKGROUND_TITLES, sectionBackgroundChoice, sectionBackgroundChoices,
-  PAGE_SECTION_KINDS, SECTION_KIND_TITLES, SHIPPING_SECTION_PAGE, checkedPage, emptySection, fixedPageOf, type BasePageSlug, type PageSection, type PageValues,
+  PAGE_SECTION_KINDS, SECTION_KIND_TITLES, SHIPPING_SECTION_PAGE, checkedPage, emptySection, type BasePageSlug, type PageSection, type PageValues,
   type SectionBackground, type SectionKind,
 } from '../../../lib/storefront/storefrontPageRules';
 import { MENU_LOCATION_TITLES, isMenuLocation } from '../../../lib/storefront/storefrontMenuRules';
 import { PageAddressMove } from './PageAddressMove';
+import { PageKindNote } from './PageKindNote';
 import { PageActionConfirm } from './PageActionConfirm';
 import { PagePreviewLink } from './PagePreviewLink';
 import { formatPersianNumber } from '../../../utils/persianNumber';
@@ -73,6 +74,13 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
   const fixedSlug = fixed ? detail.slug : null;
   // v12 phase 10e: «صفحهٔ اصلی»: its own parts, each of which can be switched off; no address, title or «نیاید» to set
   const home = detail.kind === 'home';
+  // site design piece 11: «بستهٔ بخش‌ها»: sections only, with no address, search words or share image; a campaign page draws it
+  const block = detail.kind === 'block';
+  const blockSlug = block ? detail.slug : null;
+  const noun = block ? 'بستهٔ بخش‌ها' : undefined;
+  // the editor's own words name what is open: a page, or a block of sections (piece 11 review)
+  const thing = block ? 'بسته' : 'صفحه';
+  const usedBy = detail.usedBy ?? [];
   const dirty = useMemo(() => canonical(draft) !== canonical(base.draft), [draft, base.draft]);
   const places = Array.isArray(detail.menuPlaces) ? detail.menuPlaces : [];
   const linkedFrom = [...places.map(place => `«${isMenuLocation(place) ? MENU_LOCATION_TITLES[place] : place}»`), ...(detail.linkedFromHome ? ['«صفحهٔ اصلی»'] : [])].join(' و ');
@@ -94,8 +102,8 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
   /** another colleague changed the page while this screen holds unsaved edits */
   const stale = outdated && dirty && !own;
 
-  const problem = useMemo(() => checkedPage(draft, { forPublish: false, baseSlug, fixedSlug, home }).problem, [draft, baseSlug, fixedSlug, home]);
-  const notReady = useMemo(() => checkedPage(base.draft, { forPublish: true, baseSlug, fixedSlug, home }).problem, [base.draft, baseSlug, fixedSlug, home]);
+  const problem = useMemo(() => checkedPage(draft, { forPublish: false, baseSlug, fixedSlug, home, blockSlug, noun }).problem, [draft, baseSlug, fixedSlug, home, blockSlug, noun]);
+  const notReady = useMemo(() => checkedPage(base.draft, { forPublish: true, baseSlug, fixedSlug, home, blockSlug, noun }).problem, [base.draft, baseSlug, fixedSlug, home, blockSlug, noun]);
   // a move on its way closes the editor like a save: what is typed meanwhile would be lost when its answer is taken (10c review)
   const busy = save.isPending || act.isPending || remove.isPending || mover.isPending;
   const disabled = !canManage || busy;
@@ -144,8 +152,8 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
     });
   };
   const DONE: Readonly<Record<PageAction, string>> = {
-    publish: fixed ? 'متن این صفحه روی سایت منتشر شد.' : 'صفحه روی سایت منتشر شد.', revert: 'پیش‌نویس به نسخهٔ روی سایت برگشت.',
-    unpublish: fixed ? 'متن این صفحه از روی سایت برداشته شد؛ خود صفحه می‌ماند.' : 'صفحه از روی سایت برداشته شد.',
+    publish: fixed ? 'متن این صفحه روی سایت منتشر شد.' : `${thing} روی سایت منتشر شد.`, revert: 'پیش‌نویس به نسخهٔ روی سایت برگشت.',
+    unpublish: fixed ? 'متن این صفحه از روی سایت برداشته شد؛ خود صفحه می‌ماند.' : `${thing} از روی سایت برداشته شد.`,
   };
   // «انتشار», «برگرداندن» and «برداشتن» act on the saved draft, so they wait for a screen with nothing unsaved and
   // always go out under the version this screen has read
@@ -165,7 +173,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
     if (sending.current || outdated) return;
     sending.current = true;
     remove.mutate({ id: detail.id, version: base.version }, {
-      onSuccess: () => { toast.success('صفحه حذف شد.'); onDeleted(); },
+      onSuccess: () => { toast.success(`${thing} حذف شد.`); onDeleted(); },
       onError: err => toast.error(errorMessageOf(err)),
       onSettled: () => { sending.current = false; },
     });
@@ -194,26 +202,21 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
       </div>
 
       <fieldset disabled={disabled} className="space-y-5">
-        <section aria-label="مشخصات صفحه" className={card}>
-          <h3 className="text-sm font-black text-slate-800">مشخصات صفحه</h3>
-          {fixed && (
-            <p role="note" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-6 text-sky-900">
-              این صفحهٔ ثابت سایت است{fixedPageOf(detail.slug)?.path ? <> (<span dir="ltr">{fixedPageOf(detail.slug)?.path}</span>)</> : ''}: فرم و کار آن در خود سایت است و عوض نمی‌شود. این‌جا فقط عنوان، متن بالای صفحه و عنوان و توضیح جست‌وجوی آن نوشته می‌شود. تا «انتشار»، سایت متن کنونی خودش را نشان می‌دهد.
-            </p>
-          )}
-          {home && <p role="note" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-6 text-sky-900">این صفحهٔ اصلی سایت است. تا آن را منتشر نکنید، سایت همان صفحهٔ اصلی امروزش را نشان می‌دهد؛ با «برداشتن از روی سایت» هم به همان برمی‌گردد.</p>}
+        <section aria-label={`مشخصات ${thing}`} className={card}>
+          <h3 className="text-sm font-black text-slate-800">{`مشخصات ${thing}`}</h3>
+          <PageKindNote kind={detail.kind} slug={detail.slug} usedBy={usedBy} />
           <div className="grid gap-3 md:grid-cols-2">
             <div hidden={home}>
-              <label htmlFor={`${id}-title`} className={label}>عنوان صفحه</label>
+              <label htmlFor={`${id}-title`} className={label}>{block ? 'نام بسته' : 'عنوان صفحه'}</label>
               <input id={`${id}-title`} className={field} maxLength={PAGE_TITLE_MAX} value={draft.title} onChange={e => set('title', e.target.value)} />
             </div>
-            <div hidden={fixed || home}>
+            <div hidden={fixed || home || block}>
               <label htmlFor={`${id}-slug`} className={label}>نشانی لاتین</label>
               <input id={`${id}-slug`} dir="ltr" className={field} maxLength={PAGE_SLUG_MAX} value={draft.slug} disabled={detail.kind !== 'custom' || onSite} onChange={e => set('slug', e.target.value)} />
               {canManage && detail.kind === 'custom' && onSite && (
                 <PageAddressMove
                   move={mover} slug={base.draft.slug} version={base.version} onMoved={() => setOwn(true)} onFailed={() => setOwn(false)}
-                  blocked={dirty ? 'نخست پیش‌نویس را ذخیره کنید یا تغییرها را برگردانید.' : outdated ? 'نسخهٔ تازهٔ این صفحه هنوز خوانده نشده است.' : ''}
+                  blocked={dirty ? 'نخست پیش‌نویس را ذخیره کنید یا تغییرها را برگردانید.' : outdated ? `نسخهٔ تازهٔ این ${thing} هنوز خوانده نشده است.` : ''}
                 />
               )}
               <p className={hint}>
@@ -222,31 +225,31 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
                     : 'حرف کوچک انگلیسی، رقم و خط تیره، مانند our-story.'}
               </p>
             </div>
-            <div>
+            <div hidden={block}>
               <label htmlFor={`${id}-seo-title`} className={label}>عنوان جست‌وجو (اختیاری)</label>
               <input id={`${id}-seo-title`} className={field} maxLength={PAGE_SEO_TITLE_MAX} value={draft.seoTitle} onChange={e => set('seoTitle', e.target.value)} />
               <p className={hint}>{home ? 'اگر خالی بماند، عنوان خود سایت در نتیجهٔ موتور جست‌وجو می‌آید.' : 'اگر خالی بماند، عنوان صفحه در نتیجهٔ موتور جست‌وجو می‌آید.'}</p>
             </div>
-            <div>
+            <div hidden={block}>
               <label htmlFor={`${id}-seo-description`} className={label}>توضیح جست‌وجو (اختیاری)</label>
               <input id={`${id}-seo-description`} className={field} maxLength={PAGE_SEO_DESCRIPTION_MAX} value={draft.seoDescription} onChange={e => set('seoDescription', e.target.value)} />
             </div>
           </div>
-          {!fixed && !home && (
+          {!fixed && !home && !block && (
             <label className="inline-flex items-center gap-2 text-sm font-bold text-slate-700">
               <input type="checkbox" checked={draft.noindex} onChange={e => set('noindex', e.target.checked)} />
               این صفحه در موتور جست‌وجو نیاید
             </label>
           )}
-          {!fixed && <LibraryImageField label="تصویر اشتراک‌گذاری (اختیاری)" value={draft.shareImageAssetId} title={assets.titleOf(draft.shareImageAssetId)}
+          {!fixed && !block && <LibraryImageField label="تصویر اشتراک‌گذاری (اختیاری)" value={draft.shareImageAssetId} title={assets.titleOf(draft.shareImageAssetId)}
             unusable={assets.unusable(draft.shareImageAssetId)}
             onChange={(assetId, title) => { if (assetId !== null) assets.remember(assetId, title); set('shareImageAssetId', assetId); }} />}
         </section>
 
-        <section aria-label={fixed ? 'متن بالای صفحه' : 'بخش‌های صفحه'} className="space-y-3">
-          <h3 className="text-sm font-black text-slate-800">{fixed ? 'متن بالای صفحه (اختیاری)' : 'بخش‌های صفحه'}</h3>
+        <section aria-label={fixed ? 'متن بالای صفحه' : `بخش‌های ${thing}`} className="space-y-3">
+          <h3 className="text-sm font-black text-slate-800">{fixed ? 'متن بالای صفحه (اختیاری)' : `بخش‌های ${thing}`}</h3>
           {home && canManage && draft.sections.length === 0 && <HomeStart onStart={(sections) => { setDraft(d => ({ ...d, sections })); setKeys(sections.map(newKey)); }} />}
-          {draft.sections.length === 0 && !(home && canManage) && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">{home ? 'پیش‌نویس صفحهٔ اصلی بخشی ندارد.' : fixed ? 'این صفحه متنی بالای خود ندارد. اگر می‌خواهید، از پایین یک متن بیفزایید.' : 'این صفحه هنوز بخشی ندارد. نخستین بخش را از پایین بیفزایید.'}</p>}
+          {draft.sections.length === 0 && !(home && canManage) && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">{home ? 'پیش‌نویس صفحهٔ اصلی بخشی ندارد.' : fixed ? 'این صفحه متنی بالای خود ندارد. اگر می‌خواهید، از پایین یک متن بیفزایید.' : `این ${thing} هنوز بخشی ندارد. نخستین بخش را از پایین بیفزایید.`}</p>}
           <ol className="space-y-3">
             {draft.sections.map((section, index) => {
               const name = fixed ? 'متن بالای صفحه' : `بخش ${formatPersianNumber(index + 1)}، ${SECTION_KIND_TITLES[section.kind]}`;
@@ -290,7 +293,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
 
       {stale && (
         <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-          <p className="min-w-0 flex-1">همکار دیگری این صفحه را در همین فاصله عوض کرده است. تغییرهای شما ذخیره نشده و روی نسخهٔ پیشین است.</p>
+          <p className="min-w-0 flex-1">{`همکار دیگری این ${thing} را در همین فاصله عوض کرده است. تغییرهای شما ذخیره نشده و روی نسخهٔ پیشین است.`}</p>
           <button type="button" onClick={adopt} className="rounded-lg bg-amber-800 px-3 py-1.5 font-bold text-white">خواندن نسخهٔ تازه و دور ریختن تغییرهای من</button>
         </div>
       )}
@@ -308,27 +311,28 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
               انتشار روی سایت
             </button>
             <details ref={menu} className="relative">
-              <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700" aria-label="کارهای دیگر این صفحه">
+              <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700" aria-label={`کارهای دیگر این ${thing}`}>
                 <MoreVertical className="h-4 w-4" />
                 کارهای دیگر
               </summary>
               <div className="absolute end-0 z-10 mt-1 w-64 space-y-1 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
                 <button type="button" disabled={busy || dirty || outdated || base.status !== 'changed'} onClick={() => ask('revert')} className="block w-full rounded-lg px-3 py-2 text-start text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">برگرداندن به نسخهٔ روی سایت</button>
                 <button type="button" disabled={busy || dirty || outdated || !onSite} onClick={() => ask('unpublish')} className="block w-full rounded-lg px-3 py-2 text-start text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40">برداشتن از روی سایت</button>
-                {detail.kind === 'custom' && (
-                  <button type="button" disabled={busy || outdated} onClick={() => ask('delete')} className="block w-full rounded-lg px-3 py-2 text-start text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-40">حذف صفحه</button>
+                {(detail.kind === 'custom' || block) && (
+                  <button type="button" disabled={busy || outdated || usedBy.length > 0} onClick={() => ask('delete')} title={usedBy.length > 0 ? 'بسته‌ای که در صفحهٔ ویژه‌ای به کار رفته حذف نمی‌شود.' : undefined}
+                    className="block w-full rounded-lg px-3 py-2 text-start text-xs font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-40">{block ? 'حذف بسته' : 'حذف صفحه'}</button>
                 )}
               </div>
             </details>
           </div>
           {/* v12 phase 10c: a one-hour link on the site to the saved draft, to see it as a visitor would before «انتشار» */}
-          {!fixed && <PagePreviewLink pageId={detail.id} blocked={dirty ? 'پیش‌نمایش پیش‌نویس ذخیره‌شده را نشان می‌دهد؛ نخست ذخیره کنید.' : outdated ? 'نسخهٔ تازهٔ این صفحه هنوز خوانده نشده است.' : ''} />}
-          {dirty && <p className="text-xs text-slate-500">تغییرهای این صفحه هنوز ذخیره نشده‌اند؛ «انتشار»، «برگرداندن» و «برداشتن از روی سایت» پس از ذخیرهٔ پیش‌نویس روشن می‌شوند.</p>}
+          {!fixed && <PagePreviewLink pageId={detail.id} blocked={dirty ? 'پیش‌نمایش پیش‌نویس ذخیره‌شده را نشان می‌دهد؛ نخست ذخیره کنید.' : outdated ? `نسخهٔ تازهٔ این ${thing} هنوز خوانده نشده است.` : ''} />}
+          {dirty && <p className="text-xs text-slate-500">{`تغییرهای این ${thing} هنوز ذخیره نشده‌اند؛ «انتشار»، «برگرداندن» و «برداشتن از روی سایت» پس از ذخیرهٔ پیش‌نویس روشن می‌شوند.`}</p>}
           {!dirty && base.status !== 'published' && notReady && (
             <p className="text-xs text-amber-800">{`برای انتشار: ${notReady.section >= 0 ? `بخش ${formatPersianNumber(notReady.section + 1)}، ` : ''}${notReady.message.replace(/^بخش [۰-۹]+: /, '')}`}</p>
           )}
           {asking !== 'none' && (
-            <PageActionConfirm ref={confirmation} asking={asking} kind={detail.kind} dirty={dirty} linkedFrom={linkedFrom} linkedCollections={detail.linkedCollections ?? []} busy={busy}
+            <PageActionConfirm ref={confirmation} asking={asking} kind={detail.kind} dirty={dirty} linkedFrom={linkedFrom} linkedCollections={detail.linkedCollections ?? []} usedBy={usedBy} busy={busy}
               onYes={() => (asking === 'delete' ? removePage() : run(asking))} onNo={() => setAsking('none')} />
           )}
         </div>

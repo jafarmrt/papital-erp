@@ -16,8 +16,9 @@ import { HOME_SECTION_KINDS, HOME_SECTION_KIND_TITLES, isHomeSectionKind, type H
  * is refused on every save, what only makes it unfinished is refused when it is published.
  */
 
-// 'home' (v12 phase 10e): the one row of «صفحهٔ اصلی», made by migration 0036 (`storefrontHomeParts.ts`)
-export const PAGE_KINDS = ['base', 'custom', 'fixed', 'home'] as const;
+// 'home' (v12 phase 10e): the one row of «صفحهٔ اصلی», made by migration 0036 (`storefrontHomeParts.ts`); 'block' (site
+// design piece 11, migration 0051): «بستهٔ بخش‌ها», sections with no address of their own that a campaign page draws
+export const PAGE_KINDS = ['base', 'custom', 'fixed', 'home', 'block'] as const;
 export type PageKind = typeof PAGE_KINDS[number];
 export const isPageKind = (value: unknown): value is PageKind => PAGE_KINDS.includes(value as PageKind);
 
@@ -74,6 +75,10 @@ export const PAGE_SEO_TITLE_MAX = 200;
 export const PAGE_SEO_DESCRIPTION_MAX = 400;
 export const PAGE_SECTIONS_MAX = 30;
 export const PAGES_MAX = 200;
+/** site design piece 11: «بستهٔ بخش‌ها» are counted apart from the pages; a block's name is made by the server, never shown */
+export const BLOCKS_MAX = 60;
+export const BLOCK_SLUG_PREFIX = 'parts-';
+export const BLOCK_KIND_TITLE = 'بستهٔ بخش‌ها';
 
 export const SECTION_BACKGROUNDS = ['white', 'cream', 'brand', 'dark'] as const;
 export type SectionBackground = typeof SECTION_BACKGROUNDS[number];
@@ -100,7 +105,7 @@ export const sectionBackgroundChoice = (background: SectionBackground, kind: str
 };
 
 /** the parts every page takes; the parts of the home page alone are `HOME_SECTION_KINDS` (v12 phase 10e) */
-export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'form', 'shippingMethods'] as const;
+export const PAGE_SECTION_KINDS = ['hero', 'text', 'textImage', 'iconCards', 'gallery', 'people', 'map', 'products', 'button', 'form', 'shippingMethods', 'faq'] as const;
 export const SECTION_KINDS = [...PAGE_SECTION_KINDS, ...HOME_SECTION_KINDS] as const;
 export type SectionKind = typeof SECTION_KINDS[number];
 export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
@@ -116,6 +121,7 @@ export const SECTION_KIND_TITLES: Readonly<Record<SectionKind, string>> = {
   button: 'دکمه',
   form: 'فرم',
   shippingMethods: 'روش‌ها و هزینهٔ ارسال',
+  faq: 'پرسش‌های پرتکرار',
 };
 /** the kind that reads the live shipping settings belongs to the «ارسال و پرداخت» page alone */
 export const SHIPPING_SECTION_PAGE: BasePageSlug = 'shipping';
@@ -158,6 +164,11 @@ export const PERSON_CONTACT_MAX = 120;
 export const MAP_ADDRESS_MAX = 300;
 export const PRODUCT_ROW_MAX = 8;
 export const COLLECTION_NAME_MAX = 120;
+/** site design piece 11 (V12_SITE_DESIGN_START_PLAN.md §10.7): «پرسش‌های پرتکرار», plain text, one line each */
+export const FAQ_MIN = 1;
+export const FAQ_MAX = 12;
+export const FAQ_QUESTION_MAX = 160;
+export const FAQ_ANSWER_MAX = 600;
 
 /** A text of the editor: at most this many characters and nodes, nested this deep */
 export const RICH_TEXT_CHARS_MAX = 20_000;
@@ -206,9 +217,12 @@ export interface ButtonSection extends SectionBase { kind: 'button'; label: stri
 /** v12 phase 10f: one of «فرم‌های سایت», drawn with its own title and words (null = not picked yet); it shows only while that form is on the site */
 export interface FormSection extends SectionBase { kind: 'form'; formId: number | null }
 export interface ShippingMethodsSection extends SectionBase { kind: 'shippingMethods'; title: string }
+export interface FaqItem { question: string; answer: string }
+/** site design piece 11: questions and their answers, each opened on its own on the site */
+export interface FaqSection extends SectionBase { kind: 'faq'; title: string; items: FaqItem[] }
 export type PageSection =
   | HeroSection | TextSection | TextImageSection | IconCardsSection | GallerySection | PeopleSection | MapSection | ProductsSection | ButtonSection
-  | FormSection | ShippingMethodsSection | HomeSection;
+  | FormSection | ShippingMethodsSection | FaqSection | HomeSection;
 
 export interface PageValues {
   title: string;

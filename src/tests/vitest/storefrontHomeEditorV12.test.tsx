@@ -212,7 +212,7 @@ describe('the home page in the page builder', () => {
   it('offers another page none of the home page: no part of it, no switch, no start from today', async () => {
     open(detailOf([{ kind: 'button', background: 'white', label: 'محصولات', href: '/products' }], { kind: 'custom', slug: 'our-story', title: 'داستان ما', draft: { title: 'داستان ما', slug: 'our-story', seoTitle: '', seoDescription: '', noindex: false, shareImageAssetId: null, sections: [{ kind: 'button', background: 'white', label: 'محصولات', href: '/products' }] } }));
     await waitFor(parts);
-    expect(kindsOffered()).toEqual(['سربرگ', 'متن', 'متن و تصویر', 'کارت‌های آیکون‌دار', 'گالری تصاویر', 'کارت افراد', 'نقشه', 'ردیف محصولات', 'دکمه', 'فرم']);
+    expect(kindsOffered()).toEqual(['سربرگ', 'متن', 'متن و تصویر', 'کارت‌های آیکون‌دار', 'گالری تصاویر', 'کارت افراد', 'نقشه', 'ردیف محصولات', 'دکمه', 'فرم', 'پرسش‌های پرتکرار']);
     expect(screen.queryByRole('checkbox', { name: /روی سایت نشان داده شود/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'شروع از صفحهٔ اصلی امروز' })).toBeNull();
     expect(screen.queryByText(/این صفحهٔ اصلی سایت است/)).toBeNull();

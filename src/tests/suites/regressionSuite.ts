@@ -11344,6 +11344,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12 phase 11c: a campaign page that goes with a sale (its percent and last day, its items, no code)
   const { runStorefrontCampaignSalesV12Tests } = await import('../regression/storefrontCampaignSalesV12Tests.js');
   results.push(...await runStorefrontCampaignSalesV12Tests(shouldRun));
+  // site design piece 11: «بستهٔ بخش‌ها», a block of sections a campaign page draws
+  const { runStorefrontPageBlocksV12Tests } = await import('../regression/storefrontPageBlocksV12Tests.js');
+  results.push(...await runStorefrontPageBlocksV12Tests(shouldRun));
 
   return results;
 }

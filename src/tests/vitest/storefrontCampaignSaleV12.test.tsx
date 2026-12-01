@@ -55,7 +55,7 @@ describe('a campaign page that goes with a sale', () => {
   it('names a removed sale of a kept page as removed', () => {
     const row = {
       id: 2, version: 3, status: 'live', hero: null, products: [], slug: 'old-sale', title: 'حراج قدیمی', summary: '', body: '', heroAssetId: null,
-      source: 'sale', collection: '', itemIds: [], saleId: 99, discountCode: '', startsOn: '', endsOn: '', homeBanner: false, isActive: true, countdown: false, facts: [],
+      source: 'sale', collection: '', itemIds: [], saleId: 99, discountCode: '', startsOn: '', endsOn: '', homeBanner: false, isActive: true, countdown: false, facts: [], partsPageId: null, partsFirst: false, listTitle: '',
     } as CampaignRow;
     wrap(<StorefrontCampaignEditor campaign={row} collections={[]} sales={SALES} onClose={() => undefined} />);
     expect((screen.getByLabelText('حراج این صفحه') as HTMLSelectElement).value).toBe('99');

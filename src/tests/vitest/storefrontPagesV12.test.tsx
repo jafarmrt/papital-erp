@@ -125,7 +125,7 @@ describe('the site pages screen', () => {
     fireEvent.change(within(form).getByLabelText('شروع از الگو'), { target: { value: 'about' } });
     fireEvent.click(make);
     await waitFor(() => expect(calls('POST')).toHaveLength(1));
-    expect(JSON.parse(calls('POST')[0][1]!.body!)).toEqual({ title: 'کارگاه ما', slug: 'our-workshop', template: 'about' });
+    expect(JSON.parse(calls('POST')[0][1]!.body!)).toEqual({ title: 'کارگاه ما', slug: 'our-workshop', template: 'about', kind: 'custom' });
     // the new page opens in the builder
     expect(await screen.findByRole('button', { name: 'همهٔ صفحه‌ها' })).toBeTruthy();
   });

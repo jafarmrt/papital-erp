@@ -6,7 +6,7 @@ import { useHasPermission } from '../contexts/AuthContext';
 import { useMenuLinkOptionsQuery } from '../hooks/queries/useStorefrontMenuQueries';
 import { useCreatePageMutation, usePageQuery, usePagesQuery } from '../hooks/queries/useStorefrontPageQueries';
 import { PAGE_STATUS_TITLES } from '../lib/storefront/storefrontPageContracts';
-import { PAGE_SLUG_MAX, PAGE_TEMPLATES, PAGE_TITLE_MAX, checkedPage, fixedPageOf, isPageTemplateKey, type PageTemplateKey } from '../lib/storefront/storefrontPageRules';
+import { BLOCK_KIND_TITLE, BLOCK_SLUG_PREFIX, PAGE_SLUG_MAX, PAGE_TEMPLATES, PAGE_TITLE_MAX, checkedPage, fixedPageOf, isPageTemplateKey, type PageTemplateKey } from '../lib/storefront/storefrontPageRules';
 import { PageEditor } from '../components/storefront/pages/PageEditor';
 import { errorMessageOf } from '../utils';
 
@@ -24,22 +24,31 @@ function NewPageForm({ onCreated }: { onCreated: (id: number) => void }) {
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
   const [template, setTemplate] = useState<PageTemplateKey | ''>('');
-  const problem = title.trim() || slug.trim() ? checkedPage({ title, slug, sections: [] }, { forPublish: false, baseSlug: null }).problem : null;
+  // site design piece 11: a «بستهٔ بخش‌ها» takes a name and no address (the server makes its name)
+  const [kind, setKind] = useState<'custom' | 'block'>('custom');
+  const block = kind === 'block';
+  const problem = title.trim() || slug.trim() ? checkedPage({ title, slug: block ? BLOCK_SLUG_PREFIX : slug, sections: [] }, { forPublish: false, baseSlug: null, blockSlug: block ? BLOCK_SLUG_PREFIX : null }).problem : null;
+  const ready = Boolean(title.trim()) && (block || Boolean(slug.trim()));
   const submit = () => {
-    create.mutate({ title, slug: slug.trim(), template: template || null }, {
-      onSuccess: (detail) => { toast.success('صفحه ساخته شد (پیش‌نویس).'); setTitle(''); setSlug(''); setTemplate(''); onCreated(detail.id); },
+    create.mutate({ title, slug: block ? '' : slug.trim(), template: template || null, kind }, {
+      onSuccess: (detail) => { toast.success(block ? 'بسته ساخته شد (پیش‌نویس).' : 'صفحه ساخته شد (پیش‌نویس).'); setTitle(''); setSlug(''); setTemplate(''); onCreated(detail.id); },
       onError: err => toast.error(errorMessageOf(err)),
     });
   };
   return (
-    <form aria-label="صفحهٔ تازه" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5" onSubmit={(e) => { e.preventDefault(); if (!problem && title.trim() && slug.trim()) submit(); }}>
+    <form aria-label="صفحهٔ تازه" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5" onSubmit={(e) => { e.preventDefault(); if (!problem && ready) submit(); }}>
       <h2 className="text-sm font-black text-slate-800">صفحهٔ تازه</h2>
+      <fieldset disabled={create.isPending} className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-700">
+        <legend className="sr-only">چه بسازیم</legend>
+        <label className="inline-flex min-h-10 items-center gap-2"><input type="radio" name={`${id}-kind`} checked={!block} onChange={() => setKind('custom')} />صفحه با نشانی خودش</label>
+        <label className="inline-flex min-h-10 items-center gap-2"><input type="radio" name={`${id}-kind`} checked={block} onChange={() => setKind('block')} />بستهٔ بخش‌ها (برای زیر صفحه‌های ویژه)</label>
+      </fieldset>
       <fieldset disabled={create.isPending} className="grid gap-3 md:grid-cols-3">
         <div>
-          <label htmlFor={`${id}-title`} className={label}>عنوان صفحه</label>
+          <label htmlFor={`${id}-title`} className={label}>{block ? 'نام بسته' : 'عنوان صفحه'}</label>
           <input id={`${id}-title`} className={field} maxLength={PAGE_TITLE_MAX} value={title} onChange={e => setTitle(e.target.value)} />
         </div>
-        <div>
+        <div hidden={block}>
           <label htmlFor={`${id}-slug`} className={label}>نشانی لاتین</label>
           <input id={`${id}-slug`} dir="ltr" className={field} maxLength={PAGE_SLUG_MAX} placeholder="our-story" value={slug} onChange={e => setSlug(e.target.value)} />
         </div>
@@ -51,11 +60,12 @@ function NewPageForm({ onCreated }: { onCreated: (id: number) => void }) {
           </select>
         </div>
       </fieldset>
+      {block && <p className="text-xs leading-6 text-slate-500">بسته نشانی روی سایت ندارد: بخش‌های آن را این‌جا می‌سازید و منتشر می‌کنید، و در «صفحه‌های ویژه» آن را زیر یک صفحه می‌گذارید.</p>}
       <p className="text-xs leading-6 text-slate-500">الگو چیدمان و تیترهای همان صفحهٔ سایت قبلی را می‌آورد و جای عکس‌ها و متن‌ها را خالی می‌گذارد. صفحهٔ تازه پیش‌نویس است و تا «انتشار» روی سایت نمی‌آید.</p>
       {problem && <p role="alert" className="text-xs text-rose-700">{problem.message}</p>}
-      <button type="submit" disabled={create.isPending || Boolean(problem) || !title.trim() || !slug.trim()} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+      <button type="submit" disabled={create.isPending || Boolean(problem) || !ready} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
         <Plus className="h-4 w-4" />
-        {create.isPending ? 'در حال ساختن…' : 'ساختن صفحه'}
+        {create.isPending ? 'در حال ساختن…' : block ? 'ساختن بسته' : 'ساختن صفحه'}
       </button>
     </form>
   );
@@ -95,10 +105,12 @@ export default function StorefrontPagesPage() {
               <li key={row.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-bold text-slate-800">{row.title}</p>
-                  <p dir="ltr" className="truncate text-end text-xs text-slate-500">{row.kind === 'home' ? '/' : row.kind === 'base' ? `/${row.slug}` : row.kind === 'fixed' ? (fixedPageOf(row.slug)?.path ?? '') : `/pages/${row.slug}`}</p>
+                  <p dir="ltr" className="truncate text-end text-xs text-slate-500">{row.kind === 'home' ? '/' : row.kind === 'base' ? `/${row.slug}` : row.kind === 'fixed' ? (fixedPageOf(row.slug)?.path ?? '') : row.kind === 'block' ? '' : `/pages/${row.slug}`}</p>
+                  {row.kind === 'block' && <p className="truncate text-xs text-slate-500">{row.usedBy?.length ? `به کار رفته در ${row.usedBy.map(title => `«${title}»`).join('، ')}` : 'هنوز در هیچ صفحهٔ ویژه‌ای به کار نرفته'}</p>}
                 </div>
                 {row.kind === 'home' && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-800">صفحهٔ اصلی سایت</span>}
                 {row.kind === 'base' && <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold text-violet-800">صفحهٔ پایه</span>}
+                {row.kind === 'block' && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">{BLOCK_KIND_TITLE}</span>}
                 {row.kind === 'fixed' && <span className="rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800">صفحهٔ ثابت</span>}
                 <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.status === 'published' ? 'bg-emerald-50 text-emerald-800' : row.status === 'changed' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'}`}>
                   {PAGE_STATUS_TITLES[row.status]}
