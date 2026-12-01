@@ -379,6 +379,13 @@
       "when": 1800182800000,
       "tag": "0053_storefront_stock_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1800182900000,
+      "tag": "0054_storefront_reviews",
+      "breakpoints": true
     }
   ]
 }

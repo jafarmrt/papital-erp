@@ -255,6 +255,15 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
     ]
   },
   {
+    // v12 phase 12e (V12_SITE_NEXT_START_PLAN.md §9.6): apart from site_content.*, as for the messages: each review is tied
+    // to a buyer account, and the page shows the account's name and the order it stands on
+    category: 'نظرهای خریداران سایت',
+    permissions: [
+      { key: 'site_reviews.view', title: 'مشاهده نظرهای خریداران سایت', description: 'دیدن نظر و امتیازی که خریداران برای کالاهای رسیده نوشته‌اند، با نام حساب و شمارهٔ سفارش' },
+      { key: 'site_reviews.manage', title: 'رسیدگی به نظرهای خریداران سایت', description: 'پذیرفتن یا رد نظر، نوشتن «پاسخ پاپیتال» و روشن یا خاموش کردن نظر خریداران روی سایت', requires: ['site_reviews.view'] },
+    ]
+  },
+  {
     category: 'گزارش‌ها و سجل رویدادها',
     permissions: [
       { key: 'reports.view', title: 'مشاهده گزارش‌ها و آمار', description: 'دسترسی به نمودارها، گزارش تراکنش‌ها و پیشخوان' },
