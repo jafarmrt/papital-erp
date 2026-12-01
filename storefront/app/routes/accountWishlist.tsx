@@ -116,9 +116,9 @@ export default function WishlistPage({ loaderData, actionData }: Route.Component
         </div>
       ) : (
         <ul className="mt-6 grid grid-cols-2 gap-x-3 gap-y-10 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4" data-wishlist-list>
-          {entries.map(entry => (
+          {entries.map((entry, i) => (
             // one gone from the site may have the address a product on the site was given since: both are in the list
-            <li key={`${entry.slug}-${entry.keptAt}`} className="flex flex-col gap-3">
+            <li key={entry.keptAt ? `${entry.slug}-${entry.keptAt}` : `${entry.slug}-${i}`} className="flex flex-col gap-3">
               {entry.card ? (
                 <>
                   <ProductCard product={entry.card} />

@@ -204,8 +204,13 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
     if ((await orm.select({ n: sql<number>`count(*)::int` }).from(storefrontWishlistItems).where(and(eq(storefrontWishlistItems.itemId, band.id), eq(storefrontWishlistItems.accountId, accountA.id), eq(storefrontWishlistItems.isDeleted, 0))))[0].n !== 1) {
       wrong.push(`a gone product was taken off by its address alone: ${plain.status}`);
     }
-    if ((await site(tokenA).del(`${W}/${slugBand}?kept=${encodeURIComponent('2000-01-01 00:00:00+00')}`)).body.data?.slugs === undefined) wrong.push('a removal with another time failed');
+    const bandLive = async () => (await orm.select({ n: sql<number>`count(*)::int` }).from(storefrontWishlistItems)
+      .where(and(eq(storefrontWishlistItems.itemId, band.id), eq(storefrontWishlistItems.accountId, accountA.id), eq(storefrontWishlistItems.isDeleted, 0))))[0].n;
+    const otherTime = await site(tokenA).del(`${W}/${slugBand}?kept=${encodeURIComponent('2000-01-01 00:00:00.123456')}`);
+    if (otherTime.status !== 200 || await bandLive() !== 1) wrong.push(`a removal with another time: ${otherTime.status} ${await bandLive()}`);
+    if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(gone?.keptAt ?? '')) wrong.push(`the kept time's shape: ${gone?.keptAt}`);
     const drop = await site(tokenA).del(`${W}/${slugBand}?kept=${encodeURIComponent(gone?.keptAt ?? '')}`);
+    if (await bandLive() !== 0) wrong.push('the gone product stayed after its removal by address and time');
     if (JSON.stringify(drop.body.data?.slugs) !== JSON.stringify([slugRing])) wrong.push(`remove: ${JSON.stringify(drop.body)}`);
     await site(tokenA).del(`${W}/${slugRing}`);
     await site(tokenA).post(`${W}/${slugRing}`);

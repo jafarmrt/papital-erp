@@ -47,6 +47,7 @@ settings.ordering = process.env.MOCK_ORDERING === '1';
 // kept products in memory, the newest first; MOCK_WISHLIST_GONE (a slug) is a kept product no longer on the site
 settings.wishlist = process.env.MOCK_WISHLIST === '1';
 const wishlists = new Map();
+const keptAt = new Map();
 let wishlistReads = 0;
 // `/__mock/wishlist?fail=409|503` answers the next added product so (a full list, a shop that cannot answer)
 let wishlistFail = 0;
@@ -588,7 +589,7 @@ createServer(async (req, res) => {
       wishlistReads += 1;
       return send(res, 200, { data: { max: 200, data: kept.map((slug) => {
         const found = products.find(p => p.slug === slug && slug !== process.env.MOCK_WISHLIST_GONE);
-        return { slug, name: found?.name ?? `محصول ${slug}`, card: found ? card(found) : null, keptAt: `2026-12-01 10:00:0${kept.indexOf(slug) % 10}+00` };
+        return { slug, name: found?.name ?? `محصول ${slug}`, card: found ? card(found) : null, keptAt: keptAt.get(`${owner}:${slug}`) ?? '' };
       }) } });
     }
     if (route === '/account/wishlist/saved' && req.method === 'GET') {
@@ -603,7 +604,11 @@ createServer(async (req, res) => {
       if (!products.some(p => p.slug === one[1])) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_WISHLIST_PRODUCT_NOT_FOUND' });
       if (wishlistFail === 409) { wishlistFail = 0; return send(res, 409, { error: 'در علاقه‌مندی‌ها حداکثر ۲۰۰ محصول می‌ماند؛ یکی را بردارید و دوباره امتحان کنید.', code: 'STOREFRONT_WISHLIST_FULL' }); }
       if (wishlistFail) { const status = wishlistFail; wishlistFail = 0; return send(res, status, { error: status === 400 ? 'درخواست نادرست است.' : 'در دسترس نیست' }); }
-      if (!kept.includes(one[1])) kept.unshift(one[1]);
+      if (!kept.includes(one[1])) {
+        kept.unshift(one[1]);
+        // as the ERP says the time a row was made (UTC, no offset, microseconds)
+        keptAt.set(`${owner}:${one[1]}`, `2026-12-01 10:00:00.${String(100000 + keptAt.size).padStart(6, '0')}`);
+      }
       return send(res, 200, { data: saved() });
     }
     if (req.method === 'DELETE') {
