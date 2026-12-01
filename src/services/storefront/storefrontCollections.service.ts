@@ -1,7 +1,7 @@
 import type { Request } from 'express';
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { mediaAssets, storefrontCollections } from '../../db/schema.js';
+import { items, mediaAssets, storefrontCollections } from '../../db/schema.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
@@ -45,8 +45,16 @@ function countsOf(onSale: ReadonlyArray<{ collections: readonly string[] }>): Ma
   return counts;
 }
 
+/** How many live products of the ERP carry each name, on the site or not (collections in bulk, §12) */
+async function totalsOf(executor: DbExecutor): Promise<Map<string, number>> {
+  const rows = await executor.execute(sql`
+    SELECT c.name AS name, count(DISTINCT ${items.id})::int AS total FROM ${items}, unnest(${items.collections}) AS c(name)
+     WHERE ${items.isDeleted} = 0 AND ${items.type} = 'product' AND btrim(c.name) <> '' GROUP BY c.name`);
+  return new Map((rows.rows as Array<{ name: string; total: number }>).map(row => [row.name, Number(row.total)]));
+}
+
 /** The rows of the screen for some names, each with its saved words (if any) and what the image and the page are now */
-async function rowsFor(executor: DbExecutor, names: readonly string[], counts: ReadonlyMap<string, number>): Promise<CollectionTextRow[]> {
+async function rowsFor(executor: DbExecutor, names: readonly string[], counts: ReadonlyMap<string, number>, totals: ReadonlyMap<string, number>): Promise<CollectionTextRow[]> {
   if (names.length === 0) return [];
   const rows = await executor.select().from(storefrontCollections).where(inArray(storefrontCollections.name, [...names]));
   const saved = new Map(rows.map(row => [row.name, row]));
@@ -58,22 +66,29 @@ async function rowsFor(executor: DbExecutor, names: readonly string[], counts: R
     const page = row?.morePageId ? pages.get(row.morePageId) : undefined;
     return {
       name, intro: row?.intro ?? '', imageAssetId: row?.imageAssetId ?? null, imageAlt: row?.imageAlt ?? '', morePageId: row?.morePageId ?? null,
-      count: counts.get(name) ?? 0, imageTitle: image?.title ?? '', imageUsable: image?.usable ?? false, morePageTitle: page?.title ?? '', morePageLive: page?.live ?? false,
+      count: counts.get(name) ?? 0, total: totals.get(name) ?? 0, imageTitle: image?.title ?? '', imageUsable: image?.usable ?? false, morePageTitle: page?.title ?? '', morePageLive: page?.live ?? false,
       version: row?.version ?? 0,
     };
   });
 }
 
-/** `GET /api/storefront/collections`: every collection with an item on the site, and every collection that has words, with those words */
+/**
+ * `GET /api/storefront/collections`: every collection with an item on the site, every collection a live product carries
+ * (§12: a collection being filled before its products go on the site), and every collection that has words, with those words
+ */
 export async function listCollectionTexts(executor: DbExecutor): Promise<CollectionTextList> {
   const counts = countsOf(await catalogItems(executor, await storefrontSettingValues(executor), NO_SALES));
+  const totals = await totalsOf(executor);
   const byName = (a: string, b: string) => a.localeCompare(b, 'fa');
-  // the collections with a page on the site first, then those whose items have left it (their words are kept); the
-  // ceiling cuts the second kind first (10e review: it was applied before the two were told apart)
-  const written = (await executor.select({ name: storefrontCollections.name }).from(storefrontCollections)).map(row => row.name).filter(name => !counts.has(name));
-  const names = [...[...counts.keys()].sort(byName), ...written.sort(byName)].slice(0, COLLECTION_TEXTS_MAX);
+  // the collections with a page on the site first, then those with products not on the site yet, then those whose
+  // items have all gone (their words are kept); the ceiling cuts the last kind first (10e review: it was applied
+  // before the kinds were told apart)
+  const offSite = [...totals.keys()].filter(name => !counts.has(name));
+  const known = new Set([...counts.keys(), ...offSite]);
+  const written = (await executor.select({ name: storefrontCollections.name }).from(storefrontCollections)).map(row => row.name).filter(name => !known.has(name));
+  const names = [...[...counts.keys()].sort(byName), ...offSite.sort(byName), ...written.sort(byName)].slice(0, COLLECTION_TEXTS_MAX);
   const pages = await pageLinkTargets(executor);
-  return { data: await rowsFor(executor, names, counts), pages: [...pages].map(([id, page]) => ({ id, title: page.title, live: page.live })) };
+  return { data: await rowsFor(executor, names, counts, totals), pages: [...pages].map(([id, page]) => ({ id, title: page.title, live: page.live })) };
 }
 
 /** An image problem of the shared content checks, said for this form: its own field and its own code */
@@ -104,11 +119,13 @@ export async function saveCollectionText(req: Request, input: CollectionTextSave
       throw new ValidationError('صفحه‌ای که برای «آشنایی بیشتر» برگزیده‌اید در «صفحه‌های سایت» نیست (حذف شده یا از صفحه‌های پایه است)؛ صفحهٔ دیگری برگزینید.', { field: 'morePageId' }, 'STOREFRONT_COLLECTION_PAGE_UNKNOWN');
     }
     const counts = countsOf(await catalogItems(tx, await storefrontSettingValues(tx), NO_SALES));
-    const answer = async () => (await rowsFor(tx, [values.name], counts))[0];
+    const totals = await totalsOf(tx);
+    const answer = async () => (await rowsFor(tx, [values.name], counts, totals))[0];
     const actor = actorOf(req);
     if (!row) {
-      // a collection is one of the names the items of the site carry now, or one that already has words: no row is made for any other name
-      if (!counts.has(values.name)) throw new NotFoundError('این کالکشن روی سایت کالایی ندارد.', undefined, 'STOREFRONT_COLLECTION_NOT_FOUND');
+      // a collection is one of the names the live products carry now (§12: on the site or not yet), or one that already
+      // has words: no row is made for any other name
+      if (!totals.has(values.name) && !counts.has(values.name)) throw new NotFoundError('هیچ محصولی این کالکشن را ندارد.', undefined, 'STOREFRONT_COLLECTION_NOT_FOUND');
       // nothing written: nothing to keep yet (10e review: an empty save made an empty row)
       if (!collectionTextShows(values) && values.morePageId === null) return answer();
       const [made] = await tx.insert(storefrontCollections).values({ ...values, createdBy: actor, updatedBy: actor }).onConflictDoNothing().returning({ id: storefrontCollections.id });
