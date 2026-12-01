@@ -6,6 +6,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { collectionDescription, siteCollectionTexts } from '../app/lib/collections';
+import { legacyPathKey } from '@erp/storefront/storefrontSeoRules';
 
 const PORT = 3940;
 const KEY = 'test-key-not-a-secret';
@@ -16,6 +17,7 @@ const SHA = (letter: string) => letter.repeat(64);
 const catalog = JSON.parse(readFileSync(path.join(import.meta.dirname, '../mock/sample/catalog.json'), 'utf8')) as { products: Array<{ collections: string[] }> };
 const names = [...new Set(catalog.products.flatMap(product => product.collections))];
 const [FIRST, SECOND] = names;
+const RENAMED = 'کالکشن نام پیشین';
 const TEXTS = [
   {
     name: FIRST, intro: 'نقش این کالکشن از کاشی‌های هفت‌رنگ آمده است.\n\nهر قطعه با دست <b>ساخته</b> می‌شود.\nو یک خط دیگر.',
@@ -30,7 +32,11 @@ const TEXTS = [
 
 beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
-    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_COLLECTIONS: JSON.stringify(TEXTS) },
+    env: {
+      ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_COLLECTIONS: JSON.stringify(TEXTS),
+      // collections in bulk 12-2: the row the ERP keeps when a collection is renamed
+      MOCK_REDIRECTS: JSON.stringify([{ from: legacyPathKey(`/collections/${encodeURIComponent(RENAMED)}`), kind: 'collection', target: FIRST }]),
+    },
     stdio: 'pipe',
   });
   await new Promise<void>((resolve, reject) => {
@@ -132,5 +138,13 @@ describe('the answer of the Storefront API for the words of the collections', ()
     expect(description.endsWith('…')).toBe(true);
     expect(description).not.toContain('\n');
     expect(collectionDescription(null)).toBe('');
+  });
+
+  it('sends the old address of a renamed collection to the new one, and keeps the 404 for a name no one kept', async () => {
+    const res = await handle(new Request(`http://localhost${collectionUrl(RENAMED)}?utm_source=instagram`));
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe(`${collectionUrl(FIRST)}?utm_source=instagram`);
+    expect(res.headers.get('Cache-Control')).toBe('no-cache');
+    expect((await page(collectionUrl('کالکشنی که نبوده'))).status).toBe(404);
   });
 });

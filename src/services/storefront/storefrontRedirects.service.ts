@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { and, asc, desc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { items, storefrontPages, storefrontProducts, storefrontRedirects } from '../../db/schema.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
@@ -25,7 +25,8 @@ import type {
 export const REDIRECT_PAGE_MAX = 100;
 const LOCK_NAME = 'storefront_redirects';
 
-const lockRedirects = (tx: DbExecutor) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${LOCK_NAME}))`);
+/** the one lock every writer of redirects takes first (a rename of a collection takes it before its other rows too) */
+export const lockRedirects = (tx: DbExecutor) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${LOCK_NAME}))`);
 const userOf = (req: Request) => String((req.user as { username?: string } | undefined)?.username ?? '');
 
 export interface RedirectListQuery {
@@ -305,6 +306,68 @@ export async function redirectMovedPage(req: Request, tx: DbExecutor, move: { fr
   await logActivity({
     req, tx, action: 'CREATE', entity: 'فروشگاه سایت', entityId: `redirect-${created.id}`,
     description: `انتقال نشانی «${fromKey}» به نشانی تازهٔ صفحه ثبت شد`, details: { after: auditView({ fromPath: fromKey, ...values }) },
+  });
+  return true;
+}
+
+/**
+ * The key of a collection's address in «نشانی‌های سایت قبلی», or null when it has none: a key without the name's own
+ * segment (a name «feed», «amp» or «embed» is dropped by the folding) is never written
+ */
+export function collectionAddressKey(name: string): string | null {
+  const key = legacyPathKey(`/collections/${encodeURIComponent(name)}`);
+  return key?.startsWith('/collections/') ? key : null;
+}
+
+/**
+ * Collections in bulk, piece 12-2: a collection renamed from `from` to `to`, in the renamer's transaction. Redirects that
+ * led to the old collection lead to the new one, and the old collection's address itself goes to the new one (the row
+ * already kept on that address is pointed anew and switched on, else a row is made). The site never sends an address
+ * back to itself, so an old name whose address folds to the new one's («ي/ی», capitals) is safe. Each row changed
+ * writes its own audit row. Answers whether the old address now leads to the new one.
+ */
+export async function redirectRenamedCollection(req: Request, tx: DbExecutor, rename: { from: string; to: string }): Promise<boolean> {
+  await lockRedirects(tx);
+  const actor = userOf(req);
+  const at = systemNowUtcIso();
+  const keyOf = collectionAddressKey;
+  const fromKey = keyOf(rename.from);
+  const toKey = keyOf(rename.to);
+  // the rows that led to the old collection lead to the new one; so does a row kept on the new name's own address (a name
+  // reused, or two names swapped, would otherwise leave it leading to another collection; the site never sends a page to
+  // its own address, and the same address in other letters, «علي» for «علی», still goes on to the new name)
+  const led = await tx.select().from(storefrontRedirects)
+    .where(and(eq(storefrontRedirects.isDeleted, 0), or(
+      and(eq(storefrontRedirects.targetKind, 'collection'), eq(storefrontRedirects.target, rename.from)),
+      toKey && toKey !== fromKey ? eq(storefrontRedirects.fromPath, toKey) : sql`false`,
+    ))).orderBy(asc(storefrontRedirects.id)).for('update');
+  for (const row of led) {
+    const toNew = { targetKind: 'collection' as const, targetItemId: null, target: rename.to };
+    if (row.targetKind === 'collection' && row.target === rename.to) continue;
+    await tx.update(storefrontRedirects).set({ ...toNew, updatedBy: actor, updatedAt: at, version: nextVersion(row.version) }).where(eq(storefrontRedirects.id, row.id));
+    await logActivity({
+      req, tx, action: 'UPDATE', entity: 'فروشگاه سایت', entityId: `redirect-${row.id}`,
+      description: `مقصد انتقال نشانی قدیمی «${row.fromPath}» به کالکشن تازهٔ «${rename.to}» عوض شد`,
+      details: { before: auditView(row), after: auditView({ ...row, ...toNew }) },
+    });
+  }
+  if (!fromKey) return false;
+  const values = { targetKind: 'collection' as const, targetItemId: null, target: rename.to, note: `تغییر نام کالکشن «${rename.from}»`.slice(0, REDIRECT_NOTE_MAX), isActive: 1 };
+  const [own] = await tx.select().from(storefrontRedirects).where(and(eq(storefrontRedirects.isDeleted, 0), eq(storefrontRedirects.fromPath, fromKey))).for('update');
+  if (own) {
+    if (own.targetKind === 'collection' && own.target === rename.to && own.isActive === 1) return true;
+    await tx.update(storefrontRedirects).set({ ...values, updatedBy: actor, updatedAt: at, version: nextVersion(own.version) }).where(eq(storefrontRedirects.id, own.id));
+    await logActivity({
+      req, tx, action: 'UPDATE', entity: 'فروشگاه سایت', entityId: `redirect-${own.id}`,
+      description: `انتقال نشانی قدیمی «${fromKey}» به کالکشن تازهٔ «${rename.to}» داده شد`, details: { before: auditView(own), after: auditView({ ...own, ...values }) },
+    });
+    return true;
+  }
+  const [created] = await tx.insert(storefrontRedirects).values({ fromPath: fromKey, ...values, source: 'manual', createdBy: actor, updatedBy: actor })
+    .returning({ id: storefrontRedirects.id });
+  await logActivity({
+    req, tx, action: 'CREATE', entity: 'فروشگاه سایت', entityId: `redirect-${created.id}`,
+    description: `انتقال نشانی «${fromKey}» به کالکشن تازهٔ «${rename.to}» ثبت شد`, details: { after: auditView({ fromPath: fromKey, ...values }) },
   });
   return true;
 }
