@@ -29,10 +29,11 @@ const row = (name: string): CollectionTextRow => ({
   morePageLive: false, version: 0,
 });
 const shopKey = { missing: false };
+const address = { kept: true };
 const PLAN = (to: string, merging: boolean): CollectionRenamePlan => ({
   from: 'لوتوس', to, merging, products: 3, sales: [{ id: 1, title: 'حراج بهار' }], campaigns: [], groups: [{ id: 2, title: 'عمده' }],
   menus: ['footer'], words: merging ? 'keep-both' : 'move', pages: [{ id: 9, title: 'صفحهٔ لوتوس', kind: 'custom' }],
-  shopKeyNeeded: merging, shopKeyMissing: merging && shopKey.missing, redirects: to !== 'feed',
+  shopKeyNeeded: merging, shopKeyMissing: merging && shopKey.missing, redirects: address.kept,
 });
 type Init = { method?: string; body?: string } | undefined;
 const posts = () => (fetchJson.mock.calls as Array<[string, Init]>).filter(([, init]) => init?.method === 'POST').map(([url, init]) => [url, JSON.parse(String(init?.body))]);
@@ -73,6 +74,7 @@ afterEach(() => {
   cleanup();
   fetchJson.mockReset();
   shopKey.missing = false;
+  address.kept = true;
   vi.mocked(toast.success).mockClear();
 });
 
@@ -130,8 +132,9 @@ describe('renaming a collection on the collections screen of the site', () => {
   });
 
   it('does not promise the old address when the plan says it cannot be kept', async () => {
+    address.kept = false;
     await open();
-    type('feed');
+    type('نیلوفر');
     fireEvent.click(screen.getByRole('button', { name: 'بررسی پیش از تغییر' }));
     expect(await screen.findByText('نشانی قدیمی این کالکشن را نمی‌توان به نشانی تازه برگرداند.')).toBeTruthy();
   });
@@ -139,7 +142,7 @@ describe('renaming a collection on the collections screen of the site', () => {
   it('asks for the words not saved to be saved or dropped before a rename, which would lose them', async () => {
     const item = await open(false);
     fireEvent.change(item.querySelector('textarea') as HTMLTextAreaElement, { target: { value: 'متن تازه' } });
-    expect(await within(item).findByText('برای تغییر نام، نخست تغییرهای متن این کالکشن را ذخیره یا رها کنید.')).toBeTruthy();
+    expect(await within(item).findByText('برای تغییر نام، نخست متن این کالکشن را ذخیره کنید (یا صفحه را دوباره باز کنید تا تغییرهای ذخیره‌نشده کنار بروند).')).toBeTruthy();
     expect(within(item).queryByRole('button', { name: 'تغییر نام یا یکی کردن با کالکشن دیگر' })).toBeNull();
   });
 });

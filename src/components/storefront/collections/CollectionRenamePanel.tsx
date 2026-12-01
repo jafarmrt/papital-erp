@@ -84,7 +84,7 @@ export function CollectionRenamePanel({ name, names, onDone, unsaved = false }: 
   };
 
   if (unsaved) {
-    return <p className="text-xs leading-6 text-amber-800">برای تغییر نام، نخست تغییرهای متن این کالکشن را ذخیره یا رها کنید.</p>;
+    return <p className="text-xs leading-6 text-amber-800">برای تغییر نام، نخست متن این کالکشن را ذخیره کنید (یا صفحه را دوباره باز کنید تا تغییرهای ذخیره‌نشده کنار بروند).</p>;
   }
   if (!open) {
     return (
