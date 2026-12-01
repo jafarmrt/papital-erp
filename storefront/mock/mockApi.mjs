@@ -348,7 +348,8 @@ const overRetailCap = (res, lines) => {
 
 async function ordering(req, res, route) {
   // as the ERP (site review 1.5): an account's own orders stay open while ordering is off
-  if (!settings.ordering && !route.startsWith('/account/orders')) return send(res, 404, { error: 'پیدا نشد' });
+  // (reading them and sending a receipt; claiming a guest order still needs ordering on)
+  if (!settings.ordering && (!route.startsWith('/account/orders') || route === '/account/orders/claim')) return send(res, 404, { error: 'پیدا نشد' });
   const body = req.method === 'POST' ? await readBody(req) : {};
   if (req.method === 'POST') lastPost = { route, orderKey: String(req.headers['x-order-key'] ?? ''), session: String(req.headers['x-buyer-session'] ?? ''), body };
   const presentedKey = String(req.headers['x-order-key'] ?? '');
