@@ -5,7 +5,7 @@ import { items, mediaAssets, storefrontContentAssets } from '../../db/schema.js'
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { can } from '../../middleware/authorize.js';
-import { SECTION_KIND_TITLES, auditHomeSection, sectionAssetIds, type PageSection, type RichDoc, type RichNode } from '../../lib/storefront/storefrontPageRules.js';
+import { SECTION_KIND_TITLES, auditHomeSection, auditTileSection, sectionAssetIds, type PageSection, type RichDoc, type RichNode } from '../../lib/storefront/storefrontPageRules.js';
 import type { PageAssetInfo } from '../../lib/storefront/storefrontPageContracts.js';
 
 /**
@@ -107,6 +107,9 @@ function auditSection(section: PageSection): Record<string, unknown> {
     case 'button': return { ...base, label: section.label, links: [section.href].filter(Boolean) };
     case 'form': return { ...base, formId: section.formId };
     case 'shippingMethods': return { ...base, title: section.title };
+    case 'faq': return { ...base, title: section.title, items: section.items.map(item => `${item.question}: ${item.answer}`.slice(0, AUDIT_TEXT_MAX)) };
+    // site design piece 12
+    case 'tiles': case 'steps': return { ...base, ...auditTileSection(section, AUDIT_TEXT_MAX) };
     // v12 phase 10e: a part of the home page
     default: return { ...base, ...auditHomeSection(section) };
   }

@@ -1,4 +1,5 @@
 import type { StorefrontImage, StorefrontProductCard } from './storefrontContracts.js';
+import type { StorefrontPageSection } from './storefrontPagePublicContracts.js';
 import type { CampaignFact, CampaignStatus, CampaignValues } from './storefrontCampaignRules.js';
 
 /**
@@ -31,6 +32,8 @@ export interface CampaignsView {
   collections: string[];
   /** v12 phase 11c: the sales a page may go with (not removed), newest first, with where each stands today */
   sales: Array<{ id: number; title: string; percent: number; status: CampaignSaleStatus; endsOn: string }>;
+  /** site design piece 11: the «بستهٔ بخش‌ها» of «صفحه‌های سایت» a page may draw, newest first; `published` = it has a copy on the site */
+  blocks: Array<{ id: number; title: string; published: boolean }>;
 }
 
 /** An image of the media library a page may take as its hero (it has a light version) */
@@ -87,6 +90,15 @@ export interface StorefrontCampaignPage extends StorefrontCampaignSummary {
   products: StorefrontProductCard[];
   /** site design piece 10: the page's «کارت خبر», in the owner's order (an icon of the page builder's, a title, a line) */
   facts: CampaignFact[];
+  /**
+   * site design piece 11: the sections of the page's «بستهٔ بخش‌ها» as a page of «صفحه‌های سایت» sends them (its copy on the
+   * site, never its draft); [] for none, or while the block is not published
+   */
+  parts: StorefrontPageSection[];
+  /** piece 11: the sections stand above the page's list of products (below it when false) */
+  partsFirst: boolean;
+  /** piece 11: the title of the page's list of products, '' for the site's own words */
+  listTitle: string;
 }
 
 /**

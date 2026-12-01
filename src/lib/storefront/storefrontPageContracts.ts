@@ -23,6 +23,8 @@ export interface PageListRow {
   updatedAt: string;
   updatedBy: string;
   version: number;
+  /** site design piece 11: for a «بستهٔ بخش‌ها», the titles of the campaign pages that draw it (removed ones aside); [] otherwise */
+  usedBy?: string[];
 }
 
 /** An image of the media library a page names, as the builder shows it */
@@ -43,6 +45,8 @@ export interface PageDetail extends PageListRow {
   linkedCollections: string[];
   /** v12 phase 10e: a slide's button or a banner of «صفحهٔ اصلی» leads to this page */
   linkedFromHome: boolean;
+  /** site design piece 12: the other pages and blocks whose «کاشی‌های عکس‌دار» lead to this page, each named («صفحهٔ «…»») */
+  linkedFromPages?: string[];
 }
 
 /** v12 phase 10c: what «پیش‌نمایش» answers: the link on the site (its key is in it and is kept nowhere else) and when it ends */
@@ -66,6 +70,8 @@ export interface PageCreateInput {
   slug: string;
   /** «شروع از الگو»; null = an empty page */
   template: PageTemplateKey | null;
+  /** site design piece 11: 'block' makes a «بستهٔ بخش‌ها» (its name is made by the server; `slug` is not read); 'custom' when absent */
+  kind?: 'custom' | 'block';
 }
 
 export interface PageImageOptions {

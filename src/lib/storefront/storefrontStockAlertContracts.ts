@@ -79,7 +79,7 @@ export interface StockAlertAdminView {
   messages: StockAlertMessageRow[];
 }
 
-/** The longest `sent_to` (the CHECK of migration 0051) */
+/** The longest `sent_to` (the CHECK of migration 0052) */
 export const STOCK_ALERT_SENT_TO_MAX = 120;
 /** An email shown in the ERP's log, hiding most of the name (ab***@example.com) */
 export function maskedEmail(email: string): string {

@@ -115,6 +115,8 @@ export async function runStorefrontSitePagesV12Tests(shouldRun: (id: string, ...
       { kind: 'gallery', background: 'cream', title: 'گالری', images: [{ assetId: onPage.id, alt: 'یک' }, { assetId: inText.id, alt: 'دو' }] },
       { kind: 'products', background: 'white', title: 'برگزیده‌ها', source: 'items', itemIds: [hidden.id, ring.id], collection: '' },
       { kind: 'products', background: 'white', title: 'از کالکشن', source: 'collection', itemIds: [], collection },
+      // site design piece 11
+      { kind: 'faq', background: 'cream', title: 'پرسش‌ها', items: [{ question: 'کی می‌رسد؟', answer: 'سه روز کاری.' }, { question: 'بسته‌بندی هدیه دارد؟', answer: 'بله.' }] },
     ];
     const form = (list: unknown[], version: number, over: Body = {}) => ({
       title: `داستان سایت ${tag}`, slug, seoTitle: 'عنوان جست‌وجو', seoDescription: 'توضیح جست‌وجو', noindex: true, shareImageAssetId: onPage.id, sections: list, version, ...over,
@@ -143,7 +145,8 @@ export async function runStorefrontSitePagesV12Tests(shouldRun: (id: string, ...
       || keys(page.shareImage) !== imageKeys || (page.shareImage as Body).sha256 !== onPage.sha256) {
       wrong.push(`the page's values: ${JSON.stringify({ ...page, sections: undefined })}`);
     }
-    if (got.map(s => s.kind).join(',') !== 'hero,text,gallery,products,products') wrong.push(`the sections: ${got.map(s => s.kind).join(',')}`);
+    if (got.map(s => s.kind).join(',') !== 'hero,text,gallery,products,products,faq') wrong.push(`the sections: ${got.map(s => s.kind).join(',')}`);
+    if (keys(got[5]) !== 'background,items,kind,title' || JSON.stringify(got[5]?.items) !== JSON.stringify(sections[5].items)) wrong.push(`«پرسش‌های پرتکرار»: ${JSON.stringify(got[5])}`);
     if (keys(got[0]) !== 'background,buttonHref,buttonLabel,image,kind,text,title' || (got[0]?.image as Body)?.sha256 !== onPage.sha256 || (got[0]?.image as Body)?.thumb !== true) {
       wrong.push(`the hero: ${JSON.stringify(got[0])}`);
     }

@@ -29,6 +29,8 @@ export interface NewsDetail extends NewsListRow {
   menuPlaces: string[];
   /** v12 phase 10e: a slide's button or a banner of «صفحهٔ اصلی» leads to this item */
   linkedFromHome: boolean;
+  /** site design piece 12: the pages and blocks whose «کاشی‌های عکس‌دار» lead to this item, each named («صفحهٔ «…»») */
+  linkedFromPages?: string[];
 }
 
 export interface NewsList {

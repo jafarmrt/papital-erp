@@ -107,7 +107,7 @@ export async function runStorefrontCampaignSalesV12Tests(shouldRun: (id: string,
     }
     const page: Body = {
       slug: `sale-page-${tag}`, title: 'حراج زمستان', summary: 'کالاهای حراج', body: '', heroAssetId: null, source: 'sale', collection: '', itemIds: [],
-      saleId: chosenSale, discountCode: '', startsOn: '', endsOn: '', homeBanner: true, isActive: true, countdown: false, facts: [],
+      saleId: chosenSale, discountCode: '', startsOn: '', endsOn: '', homeBanner: true, isActive: true, countdown: false, facts: [], partsPageId: null, partsFirst: false, listTitle: '',
     };
     const refusals: Array<[string, Body, string]> = [
       ['a page of a sale without one', { saleId: null }, 'STOREFRONT_CAMPAIGN_SALE_INVALID'],

@@ -1,17 +1,18 @@
-import { and, asc, eq, inArray, isNotNull, ne, notInArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, notInArray } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { mediaAssets, storefrontContentAssets, storefrontPages, type PublishedPage } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
 import { serverTimestampToUtcIso } from '../../lib/serverTimestamp.js';
 import {
-  PAGES_MAX, PRODUCT_ROW_MAX, pageAssetIds, pageLink, safeRichDoc, type PageSection, type RichDoc, type RichNode,
+  PAGES_MAX, PRODUCT_ROW_MAX, pageAssetIds, pageLink, pageSectionLinks, safeRichDoc, type PageSection, type RichDoc, type RichNode, type SiteLink,
 } from '../../lib/storefront/storefrontPageRules.js';
 import type {
   StorefrontPageImage, StorefrontPageSection, StorefrontPageSummary, StorefrontPublicPage,
 } from '../../lib/storefront/storefrontPagePublicContracts.js';
 import { campaignCards } from './storefrontCatalog.service.js';
 import { formOnSite } from './storefrontFormPublic.js';
+import { siteLinkResolver } from './storefrontSiteLinkTargets.js';
 
 /**
  * v12 phase 10c (start plan §7.2, `AGENTS.md` §1.9): the pages of «صفحه‌های سایت» as the site reads them. Only the
@@ -43,8 +44,9 @@ const summaryOf = (row: PageRecord): StorefrontPageSummary => ({
 export async function publicPages(): Promise<StorefrontPageSummary[]> {
   // the fixed pages are not in this list: they are not pages to visit by this name (the site's own code has them at
   // their addresses); the site asks for each one's words by its name
-  // nor is the home page (v12 phase 10e): it is at «/», and the site reads it by `GET /home`
-  const rows = await orm.select().from(storefrontPages).where(and(onSite(), notInArray(storefrontPages.kind, ['fixed', 'home']))).orderBy(asc(storefrontPages.slug)).limit(PAGES_MAX);
+  // nor is the home page (v12 phase 10e): it is at «/», and the site reads it by `GET /home`; nor a «بستهٔ بخش‌ها» (site
+  // design piece 11), which has no address: a campaign page draws it
+  const rows = await orm.select().from(storefrontPages).where(and(onSite(), notInArray(storefrontPages.kind, ['fixed', 'home', 'block']))).orderBy(asc(storefrontPages.slug)).limit(PAGES_MAX);
   return rows.map(summaryOf);
 }
 
@@ -82,8 +84,23 @@ function publicDoc(doc: RichDoc, images: Images): RichDoc {
 /** A link as it goes out: checked again like a text, so a row changed by hand cannot send another kind of address */
 const linkOf = (value: unknown): string => pageLink(value) ?? '';
 
+/** Where a link chosen as in the menus leads on the site now ('' nowhere), and whether it leaves the site */
+export type HrefOf = (link: SiteLink | null) => { href: string; external: boolean };
+const NO_LINKS: HrefOf = () => ({ href: '', external: false });
+
+/** For the links a copy's parts name (a tile's, a slide's), one function that says where each leads now: read once per copy */
+export async function sectionHrefs(sections: readonly PageSection[]): Promise<HrefOf> {
+  const links = pageSectionLinks(sections).map(entry => entry.link);
+  if (links.length === 0) return NO_LINKS;
+  const resolve = await siteLinkResolver(links);
+  return (link) => {
+    const href = link ? resolve(link) ?? '' : '';
+    return { href, external: href !== '' && link?.kind === 'url' };
+  };
+}
+
 /** A part every page takes, as the site gets it; null for a part of the home page alone (`storefrontHomePublic.ts` builds those) */
-export async function publicSection(section: PageSection, images: Images): Promise<StorefrontPageSection | null> {
+export async function publicSection(section: PageSection, images: Images, hrefOf: HrefOf = NO_LINKS): Promise<StorefrontPageSection | null> {
   const { background } = section;
   switch (section.kind) {
     case 'hero':
@@ -127,6 +144,22 @@ export async function publicSection(section: PageSection, images: Images): Promi
     }
     case 'shippingMethods':
       return { kind: 'shippingMethods', background, title: section.title };
+    case 'faq':
+      // site design piece 11: only a question with its answer (a half one is refused on publish; a copy changed by hand is not trusted)
+      return { kind: 'faq', background, title: section.title, items: section.items.filter(item => item.question && item.answer).map(item => ({ question: item.question, answer: item.answer })) };
+    case 'tiles': {
+      // site design piece 12: a tile whose photo has left the library is left out, and a part with none left is not sent
+      const tiles = section.tiles.flatMap((tile) => {
+        const image = imageOf(images, tile.imageAssetId, tile.imageAlt);
+        return image ? [{ image, title: tile.title, text: tile.text, ...hrefOf(tile.link) }] : [];
+      });
+      return tiles.length ? { kind: 'tiles', background, title: section.title, buttonLabel: section.buttonLabel, buttonHref: linkOf(section.buttonHref), tiles } : null;
+    }
+    case 'steps':
+      return {
+        kind: 'steps', background, title: section.title, buttonLabel: section.buttonLabel, buttonHref: linkOf(section.buttonHref),
+        steps: section.steps.map(step => ({ image: imageOf(images, step.imageAssetId, step.imageAlt), title: step.title, text: step.text })),
+      };
     default:
       return null;
   }
@@ -139,10 +172,11 @@ export async function publicSection(section: PageSection, images: Images): Promi
 export async function pageForSite(copy: PublishedPage, summary: StorefrontPageSummary): Promise<StorefrontPublicPage> {
   const sections = Array.isArray(copy.sections) ? copy.sections : [];
   const images = await imagesOf(pageAssetIds({ shareImageAssetId: copy.shareImageAssetId, sections }));
+  const hrefOf = await sectionHrefs(sections);
   const out: StorefrontPageSection[] = [];
   // one after another: a row of products reads the catalog, which is kept a few seconds
   for (const section of sections) {
-    const built = await publicSection(section, images);
+    const built = await publicSection(section, images, hrefOf);
     if (built) out.push(built);
   }
   return { ...summary, seoTitle: copy.seoTitle, seoDescription: copy.seoDescription, shareImage: imageOf(images, copy.shareImageAssetId, copy.title), sections: out };
@@ -150,8 +184,8 @@ export async function pageForSite(copy: PublishedPage, summary: StorefrontPageSu
 
 /** `GET /api/storefront/v1/pages/:slug`: the copy on the site of one page, or the same 404 for any other address */
 export async function publicPage(slug: string): Promise<StorefrontPublicPage> {
-  // the home page has no address among the pages (v12 phase 10e)
-  const [row] = await orm.select().from(storefrontPages).where(and(onSite(), eq(storefrontPages.slug, slug), ne(storefrontPages.kind, 'home'))).limit(1);
+  // the home page has no address among the pages (v12 phase 10e), nor has a «بستهٔ بخش‌ها» (site design piece 11)
+  const [row] = await orm.select().from(storefrontPages).where(and(onSite(), eq(storefrontPages.slug, slug), notInArray(storefrontPages.kind, ['home', 'block']))).limit(1);
   if (!row?.published) throw notFound();
   return pageForSite(row.published, summaryOf(row));
 }

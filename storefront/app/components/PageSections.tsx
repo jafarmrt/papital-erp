@@ -3,11 +3,13 @@ import { Link } from 'react-router';
 import { MapPin } from 'lucide-react';
 import type { SectionBackground } from '@erp/storefront/storefrontPageParts';
 import { PAGE_ICON_SHAPES } from './pageIcons';
+import { FaqList } from './FaqList';
 import { collectionPath } from '../lib/brand';
-import { usePageMediaPath } from '../lib/pageMedia';
 import { formatPrice } from '../lib/format';
-import { docIsBlank, isBlank, type SitePageImage, type SitePageSection } from '../lib/pages';
+import { docIsBlank, isBlank, type SitePageSection } from '../lib/pages';
 import { ProductGrid } from './ProductCard';
+import { PageButton, PageImg, Title } from './PagePieces';
+import { StepsPart, TilesPart } from './PageCards';
 import { RichText } from './RichText';
 import { SiteFormBlock } from './SiteFormBlock';
 
@@ -37,42 +39,6 @@ const isDeep = (background: SectionBackground) => background === 'brand' || back
 
 const ICONS = PAGE_ICON_SHAPES;
 const CARD_COLUMNS: Readonly<Record<number, string>> = { 1: '', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-2 lg:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4' };
-
-function PageImg({ image, sizes, eager = false, className = '' }: { image: SitePageImage; sizes: string; eager?: boolean; className?: string }) {
-  const mediaPath = usePageMediaPath();
-  const width = image.width ?? 1600;
-  return (
-    <img
-      src={mediaPath(image.sha256)}
-      srcSet={image.thumb ? `${mediaPath(image.sha256, true)} 400w, ${mediaPath(image.sha256)} ${width}w` : undefined}
-      sizes={image.thumb ? sizes : undefined}
-      alt={image.alt}
-      width={width}
-      height={image.height ?? 1000}
-      loading={eager ? 'eager' : 'lazy'}
-      fetchPriority={eager ? 'high' : undefined}
-      decoding="async"
-      className={`h-auto max-w-full ${className}`}
-    />
-  );
-}
-
-/** A button of a page: a path of the site stays in the app; an outside address opens without telling it where the visitor came from */
-function PageButton({ label, href, deep }: { label: string; href: string; deep: boolean }) {
-  if (isBlank(label) || !href) return null;
-  const className = `inline-flex min-h-11 max-w-full items-center wrap-anywhere justify-center rounded-control px-6 py-2 text-center font-bold transition-colors duration-(--motion) ${
-    deep ? 'bg-background text-foreground hover:bg-brand-soft' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`;
-  return href.startsWith('/')
-    ? <Link to={href} className={className}>{label}</Link>
-    : <a href={href} rel="noopener noreferrer" className={className}>{label}</a>;
-}
-
-const Title = ({ children, lead = false }: { children: string; lead?: boolean }) => {
-  if (isBlank(children)) return null;
-  return lead
-    ? <h1 className="text-3xl font-extrabold leading-tight text-balance break-words lg:text-5xl">{children}</h1>
-    : <h2 className="text-2xl font-extrabold text-balance break-words lg:text-3xl">{children}</h2>;
-};
 
 /** `listClassName`: the list is a white card, so on a deep ground it is given the dark text of a card */
 export function ShippingMethodsList({ shipping, listClassName = '' }: { shipping: ShippingView; listClassName?: string }) {
@@ -230,6 +196,18 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
     case 'form':
       // v12 phase 10f: a form of «فرم‌های سایت»; its own title is the section's heading
       return <SiteFormBlock form={section.form} heading={lead ? 'h1' : 'h2'} />;
+    case 'faq':
+      return (
+        <div className="max-w-3xl space-y-6">
+          <Title lead={lead}>{section.title}</Title>
+          <FaqList items={section.items} deep={deep} />
+        </div>
+      );
+    // site design piece 12
+    case 'tiles':
+      return section.tiles.length ? <TilesPart section={section} lead={lead} deep={deep} /> : null;
+    case 'steps':
+      return section.steps.length ? <StepsPart section={section} lead={lead} deep={deep} /> : null;
     case 'shippingMethods':
       if (!shipping) return null;
       return (
@@ -245,22 +223,30 @@ const writesTitle = (section: SitePageSection): boolean => (
   section.kind === 'shippingMethods' || section.kind === 'form' || ('title' in section && !isBlank(section.title))
 );
 
+/** The sections that have something to show (a row whose products are all gone has not): those `PageSections` draws */
+export const drawnSections = (sections: readonly SitePageSection[], shipping: ShippingView | null): SitePageSection[] => (
+  sections.filter(section => body(section, false, shipping) !== null)
+);
+
 /**
  * The sections of a page, top to bottom. The page has one `<h1>`: the title of its first drawn section when that section
  * has one, else `header` (the page's own title), which is then drawn above the sections.
  */
-export function PageSections({ sections, shipping, header, keepHeader = false }: {
+export function PageSections({ sections, shipping, header, keepHeader = false, anchors }: {
   sections: readonly SitePageSection[]; shipping: ShippingView | null; header: ReactNode;
   /** v12 phase 10d: the header is always drawn and no section takes the page's `<h1>` (a news item's title is its own) */
   keepHeader?: boolean;
+  /** site design piece 11: the anchor a section is linked to by (a campaign page's «گروه‌های این صفحه») */
+  anchors?: ReadonlyMap<SitePageSection, { id: string }>;
 }) {
-  const drawn = sections.filter(section => body(section, false, shipping) !== null);
+  const drawn = drawnSections(sections, shipping);
   const titled = !keepHeader && drawn.length > 0 && writesTitle(drawn[0]);
   return (
     <>
       {titled ? null : header}
       {drawn.map((section, i) => (
-        <section key={i} data-page-section={section.kind} data-tone={isDeep(section.background) ? 'deep' : 'light'} className={`${GROUNDS[section.background]} py-10 lg:py-14`}>
+        <section key={i} id={anchors?.get(section)?.id} data-page-section={section.kind} data-tone={isDeep(section.background) ? 'deep' : 'light'}
+          className={`${GROUNDS[section.background]} py-10 lg:py-14${anchors?.has(section) ? ' scroll-mt-28' : ''}`}>
           <div className="mx-auto max-w-5xl px-4 lg:px-8">{body(section, titled && i === 0, shipping)}</div>
         </section>
       ))}

@@ -52,7 +52,7 @@ export async function createPagePreview(req: Request, id: number): Promise<PageP
     await tx.update(storefrontPages).set({ previewHash: hashOf(token), previewExpiresAt: expiresAt }).where(eq(storefrontPages.id, id));
     await logActivity({
       req, tx, action: 'UPDATE', entity: 'صفحهٔ سایت', entityId: `page-${id}`,
-      description: `پیوند پیش‌نمایش یک‌ساعتهٔ صفحهٔ «${row.title}» ساخته شد`, details: { previewExpiresAt: expiresAt },
+      description: `پیوند پیش‌نمایش یک‌ساعتهٔ ${row.kind === 'block' ? 'بستهٔ بخش‌ها' : 'صفحهٔ'} «${row.title}» ساخته شد`, details: { previewExpiresAt: expiresAt },
     });
   });
   const path = `/preview/${token}`;

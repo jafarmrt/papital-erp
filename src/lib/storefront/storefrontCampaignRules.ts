@@ -31,6 +31,8 @@ export const CAMPAIGN_FACT_TEXT_MAX = 120;
 /** one «کارت خبر»: an icon of the page builder's, a title, and a short line under it (optional) */
 export interface CampaignFact { icon: PageIcon; title: string; text: string }
 export const emptyCampaignFact = (): CampaignFact => ({ icon: 'clock', title: '', text: '' });
+/** site design piece 11 (§10.7): the title of a page's own list of products */
+export const CAMPAIGN_LIST_TITLE_MAX = 80;
 /** live and removed pages together stay small; a list is read whole */
 export const CAMPAIGNS_MAX = 200;
 
@@ -62,6 +64,12 @@ export interface CampaignValues {
   countdown: boolean;
   /** site design piece 10: up to three «کارت خبر» in one row under the page's top */
   facts: CampaignFact[];
+  /** site design piece 11: «بخش‌های صفحه‌ساز این صفحه», a «بستهٔ بخش‌ها» of «صفحه‌های سایت» whose published sections the page draws, or null */
+  partsPageId: number | null;
+  /** piece 11: «بخش‌ها بالای فهرست محصولات بیاید»; below it when off */
+  partsFirst: boolean;
+  /** piece 11: «عنوان فهرست محصولات», '' for the site's own words */
+  listTitle: string;
 }
 
 export interface CampaignProblem {
@@ -102,6 +110,9 @@ export function normalizedCampaign(input: CampaignValues): CampaignValues {
     facts: (Array.isArray(input.facts) ? input.facts : []).map(fact => (typeof fact === 'object' && fact !== null
       ? { icon: fact.icon, title: String(fact.title ?? '').trim(), text: String(fact.text ?? '').trim() }
       : fact)),
+    partsPageId: input.partsPageId ? Number(input.partsPageId) : null,
+    partsFirst: Boolean(input.partsFirst),
+    listTitle: String(input.listTitle ?? '').replace(/\s+/g, ' ').trim(),
   };
 }
 
@@ -156,6 +167,12 @@ export function campaignProblem(v: CampaignValues): CampaignProblem | null {
     const why = !isFact(fact) ? 'خوانا نیست' : !fact.title ? 'عنوان می‌خواهد'
       : fact.title.length > CAMPAIGN_FACT_TITLE_MAX ? `عنوانی حداکثر ${faNumber(CAMPAIGN_FACT_TITLE_MAX)} نویسه می‌خواهد` : `متنی حداکثر ${faNumber(CAMPAIGN_FACT_TEXT_MAX)} نویسه می‌خواهد`;
     return problem('facts', `کارت خبر ${faNumber(at + 1)} ${why}.`, 'STOREFRONT_CAMPAIGN_FACTS_INVALID');
+  }
+  if (v.partsPageId !== null && (!Number.isInteger(v.partsPageId) || v.partsPageId < 1)) {
+    return problem('partsPageId', 'بستهٔ بخش‌های انتخاب‌شده شناخته نیست.', 'STOREFRONT_CAMPAIGN_PARTS_INVALID');
+  }
+  if (v.listTitle.length > CAMPAIGN_LIST_TITLE_MAX) {
+    return problem('listTitle', `عنوان فهرست محصولات حداکثر ${faNumber(CAMPAIGN_LIST_TITLE_MAX)} نویسه است.`, 'STOREFRONT_CAMPAIGN_TEXT_TOO_LONG');
   }
   return null;
 }

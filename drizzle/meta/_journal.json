@@ -362,8 +362,15 @@
     {
       "idx": 51,
       "version": "7",
-      "when": 1800020000000,
-      "tag": "0051_storefront_stock_alerts",
+      "when": 1800086400000,
+      "tag": "0051_storefront_page_blocks",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1800096400000,
+      "tag": "0052_storefront_stock_alerts",
       "breakpoints": true
     }
   ]

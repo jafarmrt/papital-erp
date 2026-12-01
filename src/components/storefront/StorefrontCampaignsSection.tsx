@@ -69,7 +69,7 @@ export function StorefrontCampaignsSection({ canManage }: { canManage: boolean }
       </p>
       {editing !== null && campaigns.data && (
         <StorefrontCampaignEditor key={editing === 'new' ? 'new' : editing.id} campaign={editing === 'new' ? null : editing}
-          collections={campaigns.data.collections} sales={campaigns.data.sales} onClose={() => setEditing(null)} />
+          collections={campaigns.data.collections} sales={campaigns.data.sales} blocks={campaigns.data.blocks ?? []} onClose={() => setEditing(null)} />
       )}
       {campaigns.isLoading && <p className="text-xs text-slate-500">در حال خواندن…</p>}
       {campaigns.isError && <p className="text-xs text-rose-700">{errorMessageOf(campaigns.error)}</p>}

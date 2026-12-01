@@ -3,13 +3,16 @@ import {
   BUTTON_LABEL_MAX, CARD_TEXT_MAX, CARD_TITLE_MAX, COLLECTION_NAME_MAX, GALLERY_MAX, GALLERY_MIN, ICON_CARDS_MAX, ICON_CARDS_MIN, IMAGE_ALT_MAX,
   MAP_ADDRESS_MAX, PAGE_ICONS, PAGE_SECTIONS_MAX, PAGE_SEO_DESCRIPTION_MAX, PAGE_SEO_TITLE_MAX, PAGE_SLUG_MAX, PAGE_TITLE_MAX, PEOPLE_MAX, PERSON_CONTACT_MAX,
   PERSON_NAME_MAX, PERSON_ROLE_MAX, PRODUCT_ROW_MAX, Refused, SECTION_BACKGROUNDS, SECTION_KINDS, SECTION_KIND_TITLES, SECTION_TEXT_MAX, SECTION_TITLE_MAX,
-  RESERVED_PAGE_SLUG_MESSAGE, SHIPPING_SECTION_PAGE, assetId, fa, isId, isRecord, isReservedPageSlug, link, list, oneOf, onlyKeys, refuse, text, type BasePageSlug, type GalleryImage, type IconCard,
-  type PageProblem, type PageSection, type PageValues, type Person, FIXED_PAGE_TEXT_MAX,
+  FAQ_MAX, FAQ_MIN, FAQ_QUESTION_MAX, FAQ_ANSWER_MAX, RESERVED_PAGE_SLUG_MESSAGE, SHIPPING_SECTION_PAGE, assetId, fa, isId, isRecord, isReservedPageSlug, link, list, oneOf, onlyKeys, refuse, text, type BasePageSlug, type GalleryImage, type IconCard,
+  type FaqItem, type PageProblem, type PageSection, type PageValues, type Person, FIXED_PAGE_TEXT_MAX,
  type SectionKind,
 } from './storefrontPageParts.js';
 import { docAssetIds, docIsEmpty, richDoc } from './storefrontPageRichText.js';
+import { isWritten } from './storefrontFormRules.js';
 import { HOME_PAGE_SLUG, HOME_PAGE_TITLE, HOME_SECTION_KIND_TITLES, isHomeSectionKind, type HomeSection } from './storefrontHomeParts.js';
-import { homePartsProblem, homeSectionAssetIds, homeSectionOf, homeUnfinished } from './storefrontHomeRules.js';
+import { homePartsProblem, homeSectionAssetIds, homeSectionLinks, homeSectionOf, homeUnfinished } from './storefrontHomeRules.js';
+import { tileSectionAssetIds, tileSectionLinks, tileSectionOf, tileUnfinished } from './storefrontPageCardRules.js';
+import type { SiteLink } from './storefrontSiteLinks.js';
 
 /**
  * v12 phase 10b: the sections of a page and the page itself, as they are checked before every write. The constants, the
@@ -20,6 +23,8 @@ export * from './storefrontPageParts.js';
 export { safeRichDoc } from './storefrontPageRichText.js';
 export * from './storefrontPageTemplates.js';
 export * from './storefrontHomeParts.js';
+export * from './storefrontPageCardParts.js';
+export { auditTileSection } from './storefrontPageCardRules.js';
 export { auditHomeSection, homeSectionLinks } from './storefrontHomeRules.js';
 export type { SiteLink } from './storefrontSiteLinks.js';
 
@@ -123,6 +128,18 @@ function shownSectionOf(raw: unknown): PageSection {
     case 'shippingMethods':
       keys('title');
       return { kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش') };
+    case 'faq':
+      keys('title', 'items');
+      return {
+        kind, background, title: text(raw.title ?? '', SECTION_TITLE_MAX, 'عنوان بخش'),
+        items: list(raw.items ?? [], FAQ_MAX, 'پرسش‌ها').map((item): FaqItem => {
+          if (!isRecord(item)) return refuse('یکی از پرسش‌ها خوانا نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
+          onlyKeys(item, ['question', 'answer'], 'پرسش');
+          return { question: text(item.question ?? '', FAQ_QUESTION_MAX, 'متن پرسش'), answer: text(item.answer ?? '', FAQ_ANSWER_MAX, 'پاسخ') };
+        }),
+      };
+    case 'tiles': case 'steps':
+      return tileSectionOf(raw, kind, background, keys);
     default:
       return isHomeSectionKind(kind) ? homeSectionOf(raw, kind, background, keys) : refuse('نوع بخش شناخته نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
   }
@@ -161,6 +178,11 @@ function unfinished(section: PageSection): string | null {
       return !section.label || !section.href ? 'دکمه هم نوشته می‌خواهد و هم پیوند.' : null;
     case 'form':
       return section.formId === null ? 'بخش فرم هنوز فرمی ندارد.' : null;
+    case 'faq':
+      if (section.items.length < FAQ_MIN) return `بخش «پرسش‌های پرتکرار» دست‌کم ${fa(FAQ_MIN)} پرسش می‌خواهد.`;
+      return section.items.some(item => !isWritten(item.question) || !isWritten(item.answer)) ? 'هر پرسش هم متن پرسش می‌خواهد و هم پاسخ.' : null;
+    case 'tiles': case 'steps':
+      return tileUnfinished(section);
     default:
       return isHomeSection(section) ? homeUnfinished(section) : null;
   }
@@ -173,6 +195,7 @@ export function sectionAssetIds(section: PageSection): number[] {
     case 'textImage': return [...(section.imageAssetId === null ? [] : [section.imageAssetId]), ...docAssetIds(section.doc)];
     case 'gallery': return section.images.map(image => image.assetId);
     case 'people': return section.people.flatMap(person => (person.imageAssetId === null ? [] : [person.imageAssetId]));
+    case 'tiles': case 'steps': return tileSectionAssetIds(section);
     default: return isHomeSection(section) ? homeSectionAssetIds(section) : [];
   }
 }
@@ -185,6 +208,16 @@ export const pageAssetIds = (page: Pick<PageValues, 'sections' | 'shareImageAsse
 /** Every form of «فرم‌های سایت» a page's parts name, each once (v12 phase 10f) */
 export const pageFormIds = (page: Pick<PageValues, 'sections'>): number[] => [
   ...new Set(page.sections.flatMap(section => (section.kind === 'form' && section.formId !== null ? [section.formId] : []))),
+];
+
+/**
+ * Every link chosen as in the menus that a page's parts name (a slide's button, a banner, a shortcut, a tile), with the
+ * words that name it in a message; site design piece 12 adds the tiles to the home page's own
+ */
+export const pageSectionLinks = (sections: readonly PageSection[]): Array<{ link: SiteLink; label: string }> => [
+  ...homeSectionLinks(sections),
+  // a tile is named with its part, so a page with two parts of tiles says which one (piece 12 review)
+  ...sections.flatMap((section, index) => (section.kind === 'tiles' ? tileSectionLinks(section).map(entry => ({ ...entry, label: `بخش ${fa(index + 1)}، ${entry.label}` })) : [])),
 ];
 
 /** Every item a page's product rows name, each once */
@@ -211,6 +244,8 @@ export type CheckedPage = { page: PageValues; problem: null } | { page: null; pr
  */
 export function checkedPage(raw: unknown, options: {
   forPublish: boolean; baseSlug: BasePageSlug | null; fixedSlug?: string | null; home?: boolean;
+  /** site design piece 11: the row is a «بستهٔ بخش‌ها» of this name: the name never changes, and it has no search words or share image */
+  blockSlug?: string | null;
   /** v12 phase 10d: another content made of «بخش» checked by the same rules (a news item): what it is called and the kinds it takes */
   noun?: string; kinds?: readonly SectionKind[];
 }): CheckedPage {
@@ -225,13 +260,15 @@ export function checkedPage(raw: unknown, options: {
     if (home && slug !== HOME_PAGE_SLUG) return refuse('نشانی صفحهٔ اصلی عوض نمی‌شود.', 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
     const fixedSlug = options.fixedSlug ?? null;
     if (fixedSlug !== null && slug !== fixedSlug) return refuse('نشانی این صفحهٔ ثابت عوض نمی‌شود.', 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
-    if (fixedSlug !== null || home ? false : options.baseSlug !== null ? slug !== options.baseSlug : (!slug || slug.length > PAGE_SLUG_MAX || !STOREFRONT_SLUG_PATTERN.test(slug))) {
+    const blockSlug = options.blockSlug ?? null;
+    if (blockSlug !== null && slug !== blockSlug) return refuse('بستهٔ بخش‌ها نشانی ندارد و نامش عوض نمی‌شود.', 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
+    if (fixedSlug !== null || home || blockSlug !== null ? false : options.baseSlug !== null ? slug !== options.baseSlug : (!slug || slug.length > PAGE_SLUG_MAX || !STOREFRONT_SLUG_PATTERN.test(slug))) {
       return refuse(
         options.baseSlug !== null ? 'نشانی این صفحهٔ پایه عوض نمی‌شود.' : `نشانی لاتین ${noun} حداکثر ${fa(PAGE_SLUG_MAX)} نویسه است و فقط حرف کوچک انگلیسی، رقم و خط تیره میان کلمه‌ها دارد، مانند our-story.`,
         'STOREFRONT_PAGE_SLUG_INVALID', 'slug',
       );
     }
-    if (options.baseSlug === null && fixedSlug === null && !home && isReservedPageSlug(slug)) return refuse(RESERVED_PAGE_SLUG_MESSAGE, 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
+    if (options.baseSlug === null && fixedSlug === null && blockSlug === null && !home && isReservedPageSlug(slug)) return refuse(RESERVED_PAGE_SLUG_MESSAGE, 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
     const field = (name: 'seoTitle' | 'seoDescription', max: number, label: string) => {
       try { return text(raw[name] ?? '', max, label); } catch (e) { return refuse((e as Error).message, 'STOREFRONT_PAGE_FIELD_INVALID', name); }
     };
@@ -242,6 +279,9 @@ export function checkedPage(raw: unknown, options: {
     if (fixedSlug !== null && raw.noindex === true) return refuse('دیده شدن صفحهٔ ثابت در موتور جست‌وجو را خود سایت تعیین می‌کند.', 'STOREFRONT_PAGE_FIELD_INVALID', 'noindex');
     if (home && raw.noindex === true) return refuse('صفحهٔ اصلی همیشه در موتور جست‌وجو می‌آید.', 'STOREFRONT_PAGE_FIELD_INVALID', 'noindex');
     if (fixedSlug !== null && shareImageAssetId !== null) return refuse('صفحهٔ ثابت تصویر اشتراک‌گذاری نمی‌گیرد.', 'STOREFRONT_PAGE_IMAGE_INVALID', 'shareImageAssetId');
+    if (blockSlug !== null && (seoTitle || seoDescription || raw.noindex === true || shareImageAssetId !== null)) {
+      return refuse('بستهٔ بخش‌ها نشانی ندارد، پس عنوان و توضیح جست‌وجو و تصویر اشتراک‌گذاری نمی‌گیرد.', 'STOREFRONT_PAGE_FIELD_INVALID', 'seoTitle');
+    }
     const rawSections = list(raw.sections ?? [], PAGE_SECTIONS_MAX, `بخش‌های ${noun}`);
     if (fixedSlug !== null && rawSections.length > 1) return refuse(FIXED_PAGE_TEXT_ONLY, 'STOREFRONT_PAGE_SECTION_INVALID');
     const sections: PageSection[] = [];

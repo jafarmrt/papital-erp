@@ -8,6 +8,7 @@ import { logActivity } from '../../lib/auditLogger.js';
 import { businessTodayIsoDate, systemNowUtcIso } from '../../lib/businessClock.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
+import { blockOptions, campaignParts, checkBlockReference } from './storefrontPageBlocks.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
 import {
   CAMPAIGNS_MAX, CAMPAIGN_PRODUCTS_MAX, ENDED_CAMPAIGN_PRODUCTS_MAX, campaignProblem, campaignStatus, isCampaignSource, normalizedCampaign, tehranDayOf,
@@ -50,6 +51,7 @@ function valuesOf(row: CampaignRecord): CampaignValues {
     source: isCampaignSource(row.source) ? row.source : 'collection', collection: row.collection, itemIds: row.itemIds ?? [],
     saleId: row.saleId ?? null, discountCode: row.discountCode, startsOn: tehranDay(row.startsAt), endsOn: tehranDay(row.endsAt, { ends: true }),
     homeBanner: row.homeBanner === 1, isActive: row.isActive === 1, countdown: row.countdown === 1, facts: factsOf(row),
+    partsPageId: row.partsPageId ?? null, partsFirst: row.partsFirst === 1, listTitle: row.listTitle,
   };
 }
 
@@ -58,6 +60,7 @@ const columnsOf = (v: CampaignValues) => ({
   collection: v.collection, itemIds: v.itemIds, saleId: v.saleId, discountCode: v.discountCode,
   startsAt: v.startsOn ? dayStart(v.startsOn) : null, endsAt: v.endsOn ? dayStart(dayAfter(v.endsOn)) : null,
   homeBanner: v.homeBanner ? 1 : 0, isActive: v.isActive ? 1 : 0, countdown: v.countdown ? 1 : 0, facts: v.facts,
+  partsPageId: v.partsPageId, partsFirst: v.partsFirst ? 1 : 0, listTitle: v.listTitle,
 });
 
 /** The collections of live finished products, the names a page may take */
@@ -100,6 +103,7 @@ export async function listCampaigns(executor: DbExecutor): Promise<CampaignsView
     }),
     collections: await liveCollections(executor),
     sales: await saleOptions(executor),
+    blocks: await blockOptions(executor),
   };
 }
 
@@ -141,6 +145,8 @@ async function checkReferences(tx: DbExecutor, v: CampaignValues, before: Campai
       .where(and(eq(storefrontSales.id, v.saleId), eq(storefrontSales.isDeleted, 0))).for('share');
     if (!sale) throw invalid('حراج انتخاب‌شده پیدا نشد؛ آن را در «حراج‌ها» ببینید.', 'saleId', 'STOREFRONT_CAMPAIGN_SALE_INVALID');
   }
+  // site design piece 11: a live «بستهٔ بخش‌ها», checked when a save brings it (a block removed since cannot be: it is kept while named)
+  await checkBlockReference(tx, v.partsPageId, before?.partsPageId ?? null);
   if (v.source === 'sale') {
     // the page's items are the sale's
   } else if (v.source === 'products') {
@@ -373,7 +379,9 @@ export async function publicCampaign(slug: string): Promise<StorefrontCampaignPa
   if (!row) throw new NotFoundError('صفحه پیدا نشد.', undefined, 'STOREFRONT_CAMPAIGN_NOT_FOUND');
   const products = await campaignCards(await productsOf(row), CAMPAIGN_PRODUCTS_MAX);
   const live = row.saleId !== null ? await salesToday(orm) : [];
-  return { ...summaryOf(row, await heroImages([row]), live), body: row.body, discountCode: await shownCode(row.discountCode), products, facts: factsOf(row) };
+  return { ...summaryOf(row, await heroImages([row]), live), body: row.body, discountCode: await shownCode(row.discountCode), products, facts: factsOf(row),
+    parts: await campaignParts(row.partsPageId ?? null), partsFirst: row.partsFirst === 1, listTitle: row.listTitle,
+  };
 }
 
 /**

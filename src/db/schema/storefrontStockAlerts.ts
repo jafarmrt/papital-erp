@@ -5,7 +5,7 @@ import { storefrontBuyerAccounts } from './storefront';
 import { storefrontSmsMessages } from './storefrontSms';
 
 /**
- * v12 phase 12d (migration 0051, package 18, start plan V12_SITE_NEXT_START_PLAN.md §9.5): «موجود شد خبرم کن». One row
+ * v12 phase 12d (migration 0052, package 18, start plan V12_SITE_NEXT_START_PLAN.md §9.5): «موجود شد خبرم کن». One row
  * per request of a buyer account to hear once when an out-of-stock item is back; an email request is its own small queue.
  */
 export const storefrontStockAlerts = pgTable('storefront_stock_alerts', {

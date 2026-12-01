@@ -27,6 +27,8 @@ beforeAll(async () => {
       ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '1', MOCK_SALE_ENDS: ENDS,
       // site design piece 10: the countdown to the sale's end, and to the page's own end for a buyer not told of the sale
       MOCK_COUNTDOWN: SALE_MOMENT, MOCK_PAGE_COUNTDOWN: PAGE_MOMENT,
+      // site design piece 11: the page's «بستهٔ بخش‌ها» has a row of the earrings, which the page's own list has not
+      MOCK_CAMPAIGN_PARTS: JSON.stringify({ parts: [{ kind: 'products', background: 'white', title: 'گوشواره‌ها', collection: '', products: ['tile-earrings-sample'] }], partsFirst: false, listTitle: '' }),
       // a home page the shop wrote: its lead, a collection's opening and a products row each carry cards
       MOCK_HOME: JSON.stringify({
         seoTitle: '', seoDescription: '', shareImage: null, updatedAt: '2026-11-30T08:00:00.000Z',
@@ -135,6 +137,10 @@ describe('a group\'s prices on the site', () => {
     expect(campaign.html).toContain(LABEL);
     expect(campaign.html).not.toContain('٪ تخفیف تا');
     expect((await page('/campaigns/yalda')).html).toContain('٪ تخفیف تا');
+    // site design piece 11: the cards of the page's block are the group's too
+    expect(campaign.html).toContain('گوشواره‌ها');
+    expect(campaign.html).toContain(formatPrice('7000000'));
+    expect((await page('/campaigns/yalda')).html).not.toContain(formatPrice('7000000'));
     // site design piece 10: the group's buyer counts to the page's own end, never the sale's; a guest to the sale's
     for (const address of ['/campaigns/yalda', '/']) {
       const [group, guest] = [(await page(address, COOKIE)).html, (await page(address)).html];
