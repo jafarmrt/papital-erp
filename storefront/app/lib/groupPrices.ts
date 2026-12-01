@@ -71,16 +71,21 @@ export function groupPricedList<T extends Priced>(items: readonly T[], buyer: Gr
 }
 
 const productsOf = (section: object): unknown => ('products' in section ? section.products : undefined);
+/** site design piece 13: the spots of «خرید از روی عکس», each with the card of its product */
+const spotsOf = (section: object): unknown => ('spots' in section ? section.spots : undefined);
+const isSpot = (spot: unknown): spot is { product: Priced } => typeof spot === 'object' && spot !== null && 'product' in spot && typeof spot.product === 'object' && spot.product !== null;
 
-/** Whether any section of a page or the home page shows product cards (a products row, a collection's opening) */
-export const showsProducts = (sections: ReadonlyArray<object>) => sections.some(section => Array.isArray(productsOf(section)));
+/** Whether any section of a page or the home page shows product cards (a products row, a collection's opening, the spots of a photo) */
+export const showsProducts = (sections: ReadonlyArray<object>) => sections.some(section => Array.isArray(productsOf(section)) || Array.isArray(spotsOf(section)));
 
 /** The sections of a builder page («صفحه‌های سایت») or the home page, with every product card as the group's buyer sees it */
 export function groupPricedSections<S extends object>(sections: readonly S[], buyer: GroupPrices | null): S[] {
   if (!buyer) return [...sections];
   return sections.map((section) => {
     const products = productsOf(section);
-    return Array.isArray(products) ? { ...section, products: groupPricedList(products as Priced[], buyer) } : section;
+    if (Array.isArray(products)) return { ...section, products: groupPricedList(products as Priced[], buyer) };
+    const spots = spotsOf(section);
+    return Array.isArray(spots) ? { ...section, spots: spots.map(spot => (isSpot(spot) ? { ...spot, product: groupPriced(spot.product, buyer) } : spot)) } : section;
   });
 }
 

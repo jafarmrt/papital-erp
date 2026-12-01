@@ -11265,6 +11265,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // site design piece 12: «کاشی‌های عکس‌دار» and «گام‌ها»
   const { runStorefrontPageCardsV12Tests } = await import('../regression/storefrontPageCardsV12Tests.js');
   results.push(...await runStorefrontPageCardsV12Tests(shouldRun));
+  const { runStorefrontShopPhotoV12Tests } = await import('../regression/storefrontShopPhotoV12Tests.js');
+  results.push(...await runStorefrontShopPhotoV12Tests(shouldRun));
 
   // v12 phase 10c (migration 0030): a menu link to a page by its row
   const { runStorefrontMenuPageLinkV12Tests } = await import('../regression/storefrontMenuPageLinkV12Tests.js');

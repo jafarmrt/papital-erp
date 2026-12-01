@@ -10,6 +10,7 @@ import { docIsBlank, isBlank, type SitePageSection } from '../lib/pages';
 import { ProductGrid } from './ProductCard';
 import { PageButton, PageImg, Title } from './PagePieces';
 import { StepsPart, TilesPart } from './PageCards';
+import { ShopPhotoPart } from './ShopPhotoPart';
 import { RichText } from './RichText';
 import { SiteFormBlock } from './SiteFormBlock';
 
@@ -208,6 +209,9 @@ function body(section: SitePageSection, lead: boolean, shipping: ShippingView | 
       return section.tiles.length ? <TilesPart section={section} lead={lead} deep={deep} /> : null;
     case 'steps':
       return section.steps.length ? <StepsPart section={section} lead={lead} deep={deep} /> : null;
+    // site design piece 13
+    case 'shopPhoto':
+      return section.spots.length ? <ShopPhotoPart section={section} lead={lead} deep={deep} /> : null;
     case 'shippingMethods':
       if (!shipping) return null;
       return (

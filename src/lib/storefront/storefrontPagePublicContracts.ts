@@ -50,6 +50,13 @@ export type StorefrontPageSection =
   // site design piece 12: «گام‌ها», numbered by their order; a step's photo is optional
   | (PublicSectionBase & {
     kind: 'steps'; title: string; buttonLabel: string; buttonHref: string; steps: Array<{ image: StorefrontPageImage | null; title: string; text: string }>;
+  })
+  // site design piece 13: «خرید از روی عکس», the photo with its spots (whole percents from its left and top edges), each
+  // with the card of its product; only the spots whose product is on the site now, numbered by their order here. A part
+  // whose photo has left the library, or with no spot left, is not sent.
+  | (PublicSectionBase & {
+    kind: 'shopPhoto'; title: string; text: string; image: StorefrontPageImage; imageSide: 'right' | 'left'; buttonLabel: string; buttonHref: string;
+    spots: Array<{ x: number; y: number; product: StorefrontProductCard }>;
   });
 
 /** One line of `GET /api/storefront/v1/pages`: the pages on the site now, for the sitemap and the site's own links */
