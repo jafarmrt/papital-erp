@@ -89,7 +89,7 @@ describe('blocks in the site pages screen', () => {
     expect(items[1].textContent).toContain('بستهٔ بخش‌ها');
     expect(items[1].textContent).toContain('به کار رفته در «یلدا با پاپیتال»');
     expect(items[1].textContent).not.toContain('/pages/');
-    expect(items[2].textContent).toContain('هنوز در هیچ صفحهٔ ویژه‌ای به کار نرفته');
+    expect(items[2].textContent).toContain('هنوز در هیچ صفحهٔ ویژه یا کالکشنی به کار نرفته');
 
     const form = screen.getByRole('form', { name: 'صفحهٔ تازه' });
     fireEvent.click(within(form).getByLabelText(/بستهٔ بخش‌ها/));
@@ -113,7 +113,7 @@ describe('blocks in the site pages screen', () => {
 
   it('lets a block no page uses be removed', async () => {
     open('/site-pages?page=7', []);
-    await screen.findByText(/هنوز در هیچ صفحهٔ ویژه‌ای به کار نرفته است/);
+    await screen.findByText(/هنوز در هیچ صفحهٔ ویژه یا کالکشنی به کار نرفته است/);
     expect((screen.getByRole('button', { name: 'حذف بسته' }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

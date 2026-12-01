@@ -27,6 +27,7 @@ export default function StorefrontCollectionsPage() {
   const list = useCollectionTextsQuery();
   const rows = Array.isArray(list.data?.data) ? list.data.data : [];
   const pages = Array.isArray(list.data?.pages) ? list.data.pages : [];
+  const blocks = Array.isArray(list.data?.blocks) ? list.data.blocks : [];
   const [open, setOpen] = useState<string | null>(null);
   /** the rows opened so far: a form stays where it is when its row is closed, so what was typed in it is not lost (10e review) */
   const [opened, setOpened] = useState<readonly string[]>([]);
@@ -147,7 +148,7 @@ export default function StorefrontCollectionsPage() {
                 </button>
                 {opened.includes(row.name) && (
                   <div hidden={!shown} className="space-y-4 border-t border-slate-100 p-4">
-                    <CollectionTextEditor row={row} pages={pages} canManage={canManage} onDirty={dirty => markUnsaved(row.name, dirty)} />
+                    <CollectionTextEditor row={row} pages={pages} blocks={blocks} canManage={canManage} onDirty={dirty => markUnsaved(row.name, dirty)} />
                     <div className="border-t border-slate-100 pt-4">
                       {withProducts.includes(row.name) ? <CollectionProductsPanel name={row.name} canChange={canChangeProducts} /> : (
                         <button type="button" className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700"

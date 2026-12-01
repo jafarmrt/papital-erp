@@ -1,5 +1,5 @@
-import type { StorefrontPageImage } from './storefrontPagePublicContracts.js';
-import type { CollectionTextValues } from './storefrontCollectionRules.js';
+import type { StorefrontPageImage, StorefrontPageSection } from './storefrontPagePublicContracts.js';
+import type { CollectionHeaderStyle, CollectionTextValues } from './storefrontCollectionRules.js';
 
 /** v12 phase 10e: one collection as «کالکشن‌های سایت» lists it, with its own words when the shop has written them */
 export interface CollectionTextRow extends CollectionTextValues {
@@ -13,6 +13,11 @@ export interface CollectionTextRow extends CollectionTextValues {
   /** the title of the chosen page ('' = none or removed), and whether it is on the site now */
   morePageTitle: string;
   morePageLive: boolean;
+  /** site design piece 15: the titles of «عکس سربرگ برای گوشی» and «عکس میان محصولات» in the library, and whether each can still be shown */
+  mobileImageTitle: string;
+  mobileImageUsable: boolean;
+  gridImageTitle: string;
+  gridImageUsable: boolean;
   /** 0 while nothing has been saved for the collection yet; every save is sent under it */
   version: number;
 }
@@ -20,6 +25,8 @@ export interface CollectionTextList {
   data: CollectionTextRow[];
   /** the pages of «صفحه‌های سایت» «آشنایی بیشتر» may name */
   pages: Array<{ id: number; title: string; live: boolean }>;
+  /** site design piece 15: the «بستهٔ بخش‌ها» «بخش‌های زیر محصولات» may name, newest first, and whether each is published */
+  blocks?: Array<{ id: number; title: string; published: boolean }>;
 }
 /** Collections in bulk (§12): one product of a collection, or one found to add to it, as «کالکشن‌های سایت» shows it */
 export interface CollectionProductRow {
@@ -104,4 +111,19 @@ export interface StorefrontCollectionText {
   image: StorefrontPageImage | null;
   /** the address on the site of the page «آشنایی بیشتر» leads to ('' = none) */
   moreHref: string;
+}
+
+/**
+ * `GET /api/storefront/v1/collections/:name` (site design piece 15, `AGENTS.md` §1.9c): the page of one collection that has
+ * an item on the site now, as a visitor sees it: its words (as the list above), the shape of its head, the phone's crop of
+ * its image, «عکس میان محصولات» with its line, the sections of its «بستهٔ بخش‌ها» (its copy on the site only, built as a
+ * page's are) and up to four other collections on the site with an image («کالکشن‌های دیگر»). No row id, no library id.
+ */
+export interface StorefrontCollectionPage extends StorefrontCollectionText {
+  headerStyle: CollectionHeaderStyle;
+  mobileImage: StorefrontPageImage | null;
+  gridImage: StorefrontPageImage | null;
+  gridCaption: string;
+  parts: StorefrontPageSection[];
+  others: Array<{ name: string; image: StorefrontPageImage }>;
 }

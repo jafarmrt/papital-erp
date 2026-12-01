@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { items, mediaAssets, storefrontCollections } from '../../db/schema.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
@@ -8,11 +8,12 @@ import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
 import {
-  COLLECTION_TEXTS_MAX, checkedCollectionText, collectionTextShows, type CollectionTextValues,
+  COLLECTION_OTHERS_MAX, COLLECTION_TEXTS_MAX, checkedCollectionText, collectionTextShows, type CollectionHeaderStyle, type CollectionTextValues,
 } from '../../lib/storefront/storefrontCollectionRules.js';
 import type {
-  CollectionTextList, CollectionTextRow, CollectionTextSaveInput, StorefrontCollectionText,
+  CollectionTextList, CollectionTextRow, CollectionTextSaveInput, StorefrontCollectionPage, StorefrontCollectionText,
 } from '../../lib/storefront/storefrontCollectionContracts.js';
+import { blockOptions, campaignParts, checkBlockReference } from './storefrontPageBlocks.js';
 import { NO_SALES, catalogItems, publicItemsOnSale } from './storefrontCatalog.service.js';
 import { assetInfos, checkContentReferences, refuseNewContentImages } from './storefrontContentShared.js';
 import { MEDIA_FILE_NAME, imageOf, imagesOf } from './storefrontPagePublic.js';
@@ -33,7 +34,15 @@ const NOUN = 'کالکشن';
 const actorOf = (req: Request) => String((req.user as { username?: string } | undefined)?.username ?? '');
 const valuesOf = (row: CollectionRecord): CollectionTextValues => ({
   name: row.name, intro: row.intro, imageAssetId: row.imageAssetId, imageAlt: row.imageAlt, morePageId: row.morePageId,
+  headerStyle: row.headerStyle === 'small' ? 'small' : 'large', mobileImageAssetId: row.mobileImageAssetId, gridImageAssetId: row.gridImageAssetId,
+  gridImageAlt: row.gridImageAlt, gridCaption: row.gridCaption, partsPageId: row.partsPageId,
 });
+/** the images a row names: its own, the phone's crop and «عکس میان محصولات» */
+const imageIdsOf = (values: Pick<CollectionTextValues, 'imageAssetId' | 'mobileImageAssetId' | 'gridImageAssetId'>): number[] => (
+  [values.imageAssetId, values.mobileImageAssetId, values.gridImageAssetId].flatMap(id => id ?? [])
+);
+/** site design piece 15: the fields a save may leave out (a caller made before the piece); a left-out one keeps what is saved */
+const PIECE_15_FIELDS = ['headerStyle', 'mobileImageAssetId', 'gridImageAssetId', 'gridImageAlt', 'gridCaption', 'partsPageId'] as const;
 /** the names asked for in one read of the site; a shop has tens of collections, never thousands */
 const COLLECTION_NAMES_ON_SITE_MAX = 5000;
 const stale = (name: string, expectedVersion: number, currentVersion: number) => new OptimisticLockError({ entityType: 'StorefrontCollection', entityId: name, expectedVersion, currentVersion });
@@ -58,15 +67,20 @@ async function rowsFor(executor: DbExecutor, names: readonly string[], counts: R
   if (names.length === 0) return [];
   const rows = await executor.select().from(storefrontCollections).where(inArray(storefrontCollections.name, [...names]));
   const saved = new Map(rows.map(row => [row.name, row]));
-  const images = new Map((await assetInfos(executor, rows.flatMap(row => row.imageAssetId ?? []))).map(asset => [asset.assetId, asset]));
+  const images = new Map((await assetInfos(executor, rows.flatMap(row => imageIdsOf(row)))).map(asset => [asset.assetId, asset]));
   const pages = await pageLinkTargets(executor, rows.flatMap(row => row.morePageId ?? []));
   return names.map((name): CollectionTextRow => {
     const row = saved.get(name);
     const image = row?.imageAssetId ? images.get(row.imageAssetId) : undefined;
+    const mobile = row?.mobileImageAssetId ? images.get(row.mobileImageAssetId) : undefined;
+    const grid = row?.gridImageAssetId ? images.get(row.gridImageAssetId) : undefined;
     const page = row?.morePageId ? pages.get(row.morePageId) : undefined;
     return {
       name, intro: row?.intro ?? '', imageAssetId: row?.imageAssetId ?? null, imageAlt: row?.imageAlt ?? '', morePageId: row?.morePageId ?? null,
+      headerStyle: row?.headerStyle === 'small' ? 'small' : 'large', mobileImageAssetId: row?.mobileImageAssetId ?? null, gridImageAssetId: row?.gridImageAssetId ?? null,
+      gridImageAlt: row?.gridImageAlt ?? '', gridCaption: row?.gridCaption ?? '', partsPageId: row?.partsPageId ?? null,
       count: counts.get(name) ?? 0, total: totals.get(name) ?? 0, imageTitle: image?.title ?? '', imageUsable: image?.usable ?? false, morePageTitle: page?.title ?? '', morePageLive: page?.live ?? false,
+      mobileImageTitle: mobile?.title ?? '', mobileImageUsable: mobile?.usable ?? false, gridImageTitle: grid?.title ?? '', gridImageUsable: grid?.usable ?? false,
       version: row?.version ?? 0,
     };
   });
@@ -88,16 +102,20 @@ export async function listCollectionTexts(executor: DbExecutor): Promise<Collect
   const written = (await executor.select({ name: storefrontCollections.name }).from(storefrontCollections)).map(row => row.name).filter(name => !known.has(name));
   const names = [...[...counts.keys()].sort(byName), ...offSite.sort(byName), ...written.sort(byName)].slice(0, COLLECTION_TEXTS_MAX);
   const pages = await pageLinkTargets(executor);
-  return { data: await rowsFor(executor, names, counts, totals), pages: [...pages].map(([id, page]) => ({ id, title: page.title, live: page.live })) };
+  return {
+    data: await rowsFor(executor, names, counts, totals), pages: [...pages].map(([id, page]) => ({ id, title: page.title, live: page.live })),
+    blocks: await blockOptions(executor),
+  };
 }
 
 /** An image problem of the shared content checks, said for this form: its own field and its own code */
-async function imageChecks(run: () => Promise<void>): Promise<void> {
+async function imageChecks(run: () => Promise<void>, field: keyof CollectionTextValues = 'imageAssetId'): Promise<void> {
   try {
     await run();
   } catch (error) {
-    if (error instanceof ForbiddenError && error.code === 'STOREFRONT_PAGE_IMAGE_FORBIDDEN') throw new ForbiddenError(error.message, { field: 'imageAssetId' }, 'STOREFRONT_COLLECTION_IMAGE_FORBIDDEN');
-    if (error instanceof ValidationError && error.code === 'STOREFRONT_PAGE_IMAGE_UNKNOWN') throw new ValidationError(error.message, { field: 'imageAssetId' }, 'STOREFRONT_COLLECTION_IMAGE_UNKNOWN');
+    if (error instanceof ForbiddenError && error.code === 'STOREFRONT_PAGE_IMAGE_FORBIDDEN') throw new ForbiddenError(error.message, { field }, 'STOREFRONT_COLLECTION_IMAGE_FORBIDDEN');
+    if (error instanceof ValidationError && error.code === 'STOREFRONT_PAGE_IMAGE_UNKNOWN') throw new ValidationError(error.message, { field }, 'STOREFRONT_COLLECTION_IMAGE_UNKNOWN');
+    if (error instanceof ValidationError && error.code === 'STOREFRONT_CAMPAIGN_PARTS_INVALID') throw new ValidationError(error.message, { field: 'partsPageId' }, 'STOREFRONT_COLLECTION_PARTS_INVALID');
     throw error;
   }
 }
@@ -105,16 +123,27 @@ async function imageChecks(run: () => Promise<void>): Promise<void> {
 /** `PUT /api/storefront/collections`: the words of one collection, under its version (0 = nothing saved for it yet) */
 export async function saveCollectionText(req: Request, input: CollectionTextSaveInput): Promise<CollectionTextRow> {
   const { version, ...raw } = input;
-  const checked = checkedCollectionText(raw);
-  if (checked.problem) throw new ValidationError(checked.problem.message, { field: checked.problem.field }, checked.problem.code);
-  const values = checked.values;
+  const first = checkedCollectionText(raw);
+  if (first.problem) throw new ValidationError(first.problem.message, { field: first.problem.field }, first.problem.code);
   return orm.transaction(async (tx) => {
-    const [row] = await tx.select().from(storefrontCollections).where(eq(storefrontCollections.name, values.name)).for('update');
-    if ((row?.version ?? 0) !== version) throw stale(values.name, version, row?.version ?? 0);
-    const had = row?.imageAssetId ? [row.imageAssetId] : [];
-    const named = values.imageAssetId ? [values.imageAssetId] : [];
-    await imageChecks(() => refuseNewContentImages(req, named, had, NOUN));
-    await imageChecks(() => checkContentReferences(tx, { assetIds: named, itemIds: [] }, had, NOUN));
+    const [row] = await tx.select().from(storefrontCollections).where(eq(storefrontCollections.name, first.values.name)).for('update');
+    if ((row?.version ?? 0) !== version) throw stale(first.values.name, version, row?.version ?? 0);
+    // site design piece 15: a field the request left out keeps what is saved (a caller made before the piece changes none of it)
+    const kept: Record<string, unknown> = { ...raw };
+    if (row) for (const key of PIECE_15_FIELDS) if ((raw as Record<string, unknown>)[key] === undefined) kept[key] = valuesOf(row)[key];
+    // the phone's crop belongs to the image it was cut from: a new image leaves the saved crop behind
+    if (row && raw.mobileImageAssetId === undefined && first.values.imageAssetId !== row.imageAssetId) kept.mobileImageAssetId = null;
+    const checked = checkedCollectionText(kept);
+    if (checked.problem) throw new ValidationError(checked.problem.message, { field: checked.problem.field }, checked.problem.code);
+    const values = checked.values;
+    const had = row ? imageIdsOf(row) : [];
+    for (const field of ['imageAssetId', 'mobileImageAssetId', 'gridImageAssetId'] as const) {
+      const named = values[field] ? [values[field]] : [];
+      await imageChecks(() => refuseNewContentImages(req, named, had, NOUN), field);
+      await imageChecks(() => checkContentReferences(tx, { assetIds: named, itemIds: [] }, had, NOUN), field);
+    }
+    // «بخش‌های زیر محصولات» names a live «بستهٔ بخش‌ها», checked only when a save brings a new one (a campaign page's rule)
+    await imageChecks(() => checkBlockReference(tx, values.partsPageId, row?.partsPageId ?? null), 'partsPageId');
     if (values.morePageId !== null && values.morePageId !== row?.morePageId && !(await pageLinkTargets(tx, [values.morePageId])).has(values.morePageId)) {
       throw new ValidationError('صفحه‌ای که برای «آشنایی بیشتر» برگزیده‌اید در «صفحه‌های سایت» نیست (حذف شده یا از صفحه‌های پایه است)؛ صفحهٔ دیگری برگزینید.', { field: 'morePageId' }, 'STOREFRONT_COLLECTION_PAGE_UNKNOWN');
     }
@@ -127,7 +156,7 @@ export async function saveCollectionText(req: Request, input: CollectionTextSave
       // has words: no row is made for any other name
       if (!totals.has(values.name) && !counts.has(values.name)) throw new NotFoundError('هیچ محصولی این کالکشن را ندارد.', undefined, 'STOREFRONT_COLLECTION_NOT_FOUND');
       // nothing written: nothing to keep yet (10e review: an empty save made an empty row)
-      if (!collectionTextShows(values) && values.morePageId === null) return answer();
+      if (!collectionTextShows(values) && values.morePageId === null && values.headerStyle === 'large') return answer();
       const [made] = await tx.insert(storefrontCollections).values({ ...values, createdBy: actor, updatedBy: actor }).onConflictDoNothing().returning({ id: storefrontCollections.id });
       // another request made the row first: this one read no row, so its version is stale
       if (!made) throw stale(values.name, version, 1);
@@ -138,6 +167,8 @@ export async function saveCollectionText(req: Request, input: CollectionTextSave
     if (JSON.stringify(before) === JSON.stringify(values)) return answer();
     await tx.update(storefrontCollections).set({
       intro: values.intro, imageAssetId: values.imageAssetId, imageAlt: values.imageAlt, morePageId: values.morePageId,
+      headerStyle: values.headerStyle, mobileImageAssetId: values.mobileImageAssetId, gridImageAssetId: values.gridImageAssetId,
+      gridImageAlt: values.gridImageAlt, gridCaption: values.gridCaption, partsPageId: values.partsPageId,
       version: nextVersion(row.version), updatedBy: actor, updatedAt: systemNowUtcIso(),
     }).where(eq(storefrontCollections.id, row.id));
     await logActivity({ req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `collection-${row.id}`, description: `متن و تصویر کالکشن «${values.name}» ذخیره شد`, details: { before, after: values } });
@@ -164,8 +195,39 @@ export async function publicCollectionTexts(): Promise<StorefrontCollectionText[
 }
 
 /**
+ * `GET /api/storefront/v1/collections/:name` (site design piece 15): the page of one collection that has an item on the
+ * site now, whether or not the shop wrote anything for it (its «کالکشن‌های دیگر» are shown either way); null for any other
+ */
+export async function publicCollectionPage(name: string): Promise<StorefrontCollectionPage | null> {
+  const onSite = new Set((await publicItemsOnSale()).flatMap(item => item.collections).filter(Boolean));
+  if (!onSite.has(name)) return null;
+  const [row] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, name)).limit(1);
+  // the others: collections on the site now whose own image can be shown, by name, the first four
+  const otherRows = (await orm.select().from(storefrontCollections)
+    .where(and(inArray(storefrontCollections.name, [...onSite].slice(0, COLLECTION_NAMES_ON_SITE_MAX)), isNotNull(storefrontCollections.imageAssetId)))
+    .orderBy(asc(storefrontCollections.id)).limit(COLLECTION_TEXTS_MAX)).filter(r => r.name !== name).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+  const images = await imagesOf([...(row ? imageIdsOf(row) : []), ...otherRows.flatMap(r => r.imageAssetId ?? [])]);
+  const others = otherRows.flatMap(r => {
+    const image = imageOf(images, r.imageAssetId, r.imageAlt || `کالکشن ${r.name}`);
+    return image ? [{ name: r.name, image }] : [];
+  }).slice(0, COLLECTION_OTHERS_MAX);
+  const image = row ? imageOf(images, row.imageAssetId, row.imageAlt || `کالکشن ${row.name}`) : null;
+  const page = row?.morePageId != null ? (await pageLinkTargets(orm, [row.morePageId])).get(row.morePageId) : undefined;
+  const gridImage = row ? imageOf(images, row.gridImageAssetId, row.gridImageAlt || row.gridCaption) : null;
+  const headerStyle: CollectionHeaderStyle = row?.headerStyle === 'small' ? 'small' : 'large';
+  return {
+    name, intro: row?.intro ?? '', image, moreHref: page?.live && (image || row?.intro) ? page.href : '', headerStyle,
+    // the phone's crop belongs to the image and the large head: without either it is not sent
+    mobileImage: row && image && headerStyle === 'large' ? imageOf(images, row.mobileImageAssetId, row.imageAlt || `کالکشن ${row.name}`) : null,
+    gridImage, gridCaption: gridImage ? row?.gridCaption ?? '' : '',
+    parts: await campaignParts(row?.partsPageId ?? null), others,
+  };
+}
+
+/**
  * The light (or small) WEBP of the image of a collection that has an item on the site now; any other file (the image
- * of a collection whose items have left the site among them) is the same 404
+ * of a collection whose items have left the site among them) is the same 404. Site design piece 15: its phone's crop and
+ * «عکس میان محصولات» too.
  */
 export async function collectionImageFile(file: string): Promise<string> {
   const match = MEDIA_FILE_NAME.exec(file);
@@ -173,7 +235,9 @@ export async function collectionImageFile(file: string): Promise<string> {
   if (!match) throw notFound;
   const [sha256, thumb] = [match[1], Boolean(match[2])];
   const rows = await orm.select({ name: storefrontCollections.name, lightBytes: mediaAssets.lightBytes, thumbBytes: mediaAssets.thumbBytes }).from(mediaAssets)
-    .innerJoin(storefrontCollections, eq(storefrontCollections.imageAssetId, mediaAssets.id))
+    .innerJoin(storefrontCollections, or(
+      eq(storefrontCollections.imageAssetId, mediaAssets.id), eq(storefrontCollections.mobileImageAssetId, mediaAssets.id), eq(storefrontCollections.gridImageAssetId, mediaAssets.id),
+    ))
     .where(and(eq(mediaAssets.sha256, sha256), eq(mediaAssets.isDeleted, 0), eq(mediaAssets.kind, 'image'), isNotNull(mediaAssets.lightBytes)));
   const held = rows.filter(row => (thumb ? row.thumbBytes : row.lightBytes) !== null);
   if (held.length === 0) throw notFound;
