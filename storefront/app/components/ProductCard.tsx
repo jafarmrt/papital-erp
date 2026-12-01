@@ -31,7 +31,6 @@ export function ProductImage({ image, sizes, eager = false, className = '' }: { 
  * group's price with whose it is, or «در خرید عمدهٔ شما نیست» for a product the group does not buy (`groupPrices.ts`)
  */
 export function ProductCard({ product, eager = false }: { product: StorefrontProductCard & GroupPriced; eager?: boolean }) {
-  const out = product.stock.status === 'out';
   return (
     <article className="group relative flex flex-col">
       <div className="relative overflow-hidden rounded-surface border border-border bg-card">
@@ -39,7 +38,7 @@ export function ProductCard({ product, eager = false }: { product: StorefrontPro
           image={product.cover}
           eager={eager}
           sizes="(min-width: 1280px) 300px, (min-width: 1024px) 24vw, (min-width: 640px) 32vw, 48vw"
-          className={`transition-transform duration-500 ease-motion group-hover:scale-[1.03] ${out ? 'opacity-50' : ''}`}
+          className="transition-transform duration-500 ease-motion group-hover:scale-[1.03]"
         />
         {product.stock.status !== 'in_stock' ? (
           <StockBadge stock={product.stock} className="absolute start-2 top-2" />

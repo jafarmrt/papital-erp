@@ -82,6 +82,20 @@ export async function action({ request }: Route.ActionArgs): Promise<ActionAnswe
   return { step: 'contact', contact: contact.value };
 }
 
+/** sign in with the mobile number (or email) and the password */
+function PasswordForm({ next, answer, busy, emailLogin, className = '' }: { next: string; answer: ActionAnswer | undefined; busy: boolean; emailLogin: boolean; className?: string }) {
+  return (
+    <Form method="post" className={`space-y-5 ${className}`} replace>
+      <input type="hidden" name="next" value={next} />
+      {answer?.password && <FormError message={answer.error} />}
+      {/* an email account signs in with its password even while the email codes are off; the label names email only while they are on */}
+      <ContactField label={emailLogin ? 'شمارهٔ همراه یا ایمیل' : 'شمارهٔ همراه'} ways={{ sms: true, email: emailLogin }} defaultValue={answer?.contact} />
+      <Field label="رمز" name="password" type="password" autoComplete="current-password" dir="ltr" maxLength={200} />
+      <SubmitButton intent="password" busy={busy}>ورود با رمز</SubmitButton>
+    </Form>
+  );
+}
+
 export default function SignInPage({ loaderData, actionData }: Route.ComponentProps) {
   const { smsLogin, emailLogin, next } = loaderData;
   const codes = smsLogin || emailLogin;
@@ -116,20 +130,19 @@ export default function SignInPage({ loaderData, actionData }: Route.ComponentPr
         </Form>
       )}
 
-      {step === 'contact' && (
-        <details open={!codes || answer?.password} className="rounded-surface border border-border bg-card p-4">
-          <summary className="min-h-11 cursor-pointer py-2 text-base font-bold">{codes ? 'ورود با رمز' : 'شمارهٔ همراه و رمز'}</summary>
-          <Form method="post" className="mt-4 space-y-5" replace>
-            <input type="hidden" name="next" value={next} />
-            {answer?.password && <FormError message={answer.error} />}
-            {/* an email account signs in with its password even while the email codes are off; the label names email only while they are on */}
-            <ContactField label={emailLogin ? 'شمارهٔ همراه یا ایمیل' : 'شمارهٔ همراه'} ways={{ sms: true, email: emailLogin }} defaultValue={answer?.contact} />
-            <Field label="رمز" name="password" type="password" autoComplete="current-password" dir="ltr" maxLength={200} />
-            <SubmitButton intent="password" busy={busy}>ورود با رمز</SubmitButton>
-          </Form>
-          {codes && <Link to="/account/forgot-password" className="mt-3 inline-block min-h-11 py-2 text-base font-bold text-brand underline-offset-4 hover:underline">رمز را فراموش کرده‌اید؟</Link>}
+      {step === 'contact' && (codes ? (
+        <details open={answer?.password} className="rounded-surface border border-border bg-card p-4">
+          <summary className="min-h-11 cursor-pointer py-2 text-base font-bold">ورود با رمز</summary>
+          <PasswordForm next={next} answer={answer} busy={busy} emailLogin={emailLogin} className="mt-4" />
+          <Link to="/account/forgot-password" className="mt-3 inline-block min-h-11 py-2 text-base font-bold text-brand underline-offset-4 hover:underline">رمز را فراموش کرده‌اید؟</Link>
         </details>
-      )}
+      ) : (
+        // design piece 2: with the SMS and email codes off the password is the only way in, so it is the form itself, not
+        // a line to open that looked like one more button
+        <div className="rounded-surface border border-border bg-card p-4" data-password-sign-in>
+          <PasswordForm next={next} answer={answer} busy={busy} emailLogin={emailLogin} />
+        </div>
+      ))}
 
       <p className="text-base leading-8 text-muted-foreground">
         حساب ندارید؟ <Link to={signUp} className="font-bold text-brand underline-offset-4 hover:underline">ساختن حساب</Link>

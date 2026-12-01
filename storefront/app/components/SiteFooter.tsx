@@ -64,9 +64,12 @@ export function SiteFooter({ data }: { data: RootData | undefined }) {
   const columns = data?.menus?.footer ?? null;
   const shop = data?.shop ?? DEFAULT_SHOP;
   const alternateSiteUrl = data?.seo.alternateSiteUrl ?? '';
+  // design piece 2: with no footer menu and no collection on the site, the «کالکشن‌ها» column would be an empty heading
+  const collections = (data?.collections ?? []).slice(0, 12);
+  const linkColumns = columns?.length ?? (collections.length ? 3 : 2);
   return (
     <footer className="mt-24 border-t border-border bg-muted text-foreground">
-      <div className={`mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 ${FOOTER_GRID[2 + (columns?.length ?? 3)] ?? 'lg:grid-cols-5'} lg:px-8`}>
+      <div className={`mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 ${FOOTER_GRID[2 + linkColumns] ?? 'lg:grid-cols-5'} lg:px-8`}>
         <div>
           {data?.logoUrl
             ? <img src={data.logoUrl} alt={shop.brand.fullName} loading="lazy" className="h-12 w-auto max-w-48 object-contain" />
@@ -105,10 +108,10 @@ export function SiteFooter({ data }: { data: RootData | undefined }) {
             ))}
           </ul>
         </nav>}
-        {columns ? null : <nav aria-label="کالکشن‌ها">
+        {columns || !collections.length ? null : <nav aria-label="کالکشن‌ها">
           <p className="font-bold">کالکشن‌ها</p>
           <ul className="mt-3 grid grid-cols-2 gap-x-4">
-            {(data?.collections ?? []).slice(0, 12).map(c => (
+            {collections.map(c => (
               <li key={c.name}><Link to={collectionPath(c.name)} className="inline-flex min-h-10 items-center hover:underline">{c.name}</Link></li>
             ))}
           </ul>
