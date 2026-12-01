@@ -83,7 +83,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
   const usedBy = detail.usedBy ?? [];
   const dirty = useMemo(() => canonical(draft) !== canonical(base.draft), [draft, base.draft]);
   const places = Array.isArray(detail.menuPlaces) ? detail.menuPlaces : [];
-  const linkedFrom = [...places.map(place => `«${isMenuLocation(place) ? MENU_LOCATION_TITLES[place] : place}»`), ...(detail.linkedFromHome ? ['«صفحهٔ اصلی»'] : [])].join(' و ');
+  const linkedFrom = [...places.map(place => `«${isMenuLocation(place) ? MENU_LOCATION_TITLES[place] : place}»`), ...(detail.linkedFromHome ? ['«صفحهٔ اصلی»'] : []), ...(detail.linkedFromPages ?? [])].join(' و ');
   const outdated = detail.version !== base.version;
   /**
    * The server's copy replaces the screen's when this screen itself moved the page's version, or when nothing here is

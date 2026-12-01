@@ -10,7 +10,9 @@ import {
 import { docAssetIds, docIsEmpty, richDoc } from './storefrontPageRichText.js';
 import { isWritten } from './storefrontFormRules.js';
 import { HOME_PAGE_SLUG, HOME_PAGE_TITLE, HOME_SECTION_KIND_TITLES, isHomeSectionKind, type HomeSection } from './storefrontHomeParts.js';
-import { homePartsProblem, homeSectionAssetIds, homeSectionOf, homeUnfinished } from './storefrontHomeRules.js';
+import { homePartsProblem, homeSectionAssetIds, homeSectionLinks, homeSectionOf, homeUnfinished } from './storefrontHomeRules.js';
+import { tileSectionAssetIds, tileSectionLinks, tileSectionOf, tileUnfinished } from './storefrontPageCardRules.js';
+import type { SiteLink } from './storefrontSiteLinks.js';
 
 /**
  * v12 phase 10b: the sections of a page and the page itself, as they are checked before every write. The constants, the
@@ -21,6 +23,8 @@ export * from './storefrontPageParts.js';
 export { safeRichDoc } from './storefrontPageRichText.js';
 export * from './storefrontPageTemplates.js';
 export * from './storefrontHomeParts.js';
+export * from './storefrontPageCardParts.js';
+export { auditTileSection } from './storefrontPageCardRules.js';
 export { auditHomeSection, homeSectionLinks } from './storefrontHomeRules.js';
 export type { SiteLink } from './storefrontSiteLinks.js';
 
@@ -134,6 +138,8 @@ function shownSectionOf(raw: unknown): PageSection {
           return { question: text(item.question ?? '', FAQ_QUESTION_MAX, 'متن پرسش'), answer: text(item.answer ?? '', FAQ_ANSWER_MAX, 'پاسخ') };
         }),
       };
+    case 'tiles': case 'steps':
+      return tileSectionOf(raw, kind, background, keys);
     default:
       return isHomeSectionKind(kind) ? homeSectionOf(raw, kind, background, keys) : refuse('نوع بخش شناخته نیست.', 'STOREFRONT_PAGE_SECTION_INVALID');
   }
@@ -175,6 +181,8 @@ function unfinished(section: PageSection): string | null {
     case 'faq':
       if (section.items.length < FAQ_MIN) return `بخش «پرسش‌های پرتکرار» دست‌کم ${fa(FAQ_MIN)} پرسش می‌خواهد.`;
       return section.items.some(item => !isWritten(item.question) || !isWritten(item.answer)) ? 'هر پرسش هم متن پرسش می‌خواهد و هم پاسخ.' : null;
+    case 'tiles': case 'steps':
+      return tileUnfinished(section);
     default:
       return isHomeSection(section) ? homeUnfinished(section) : null;
   }
@@ -187,6 +195,7 @@ export function sectionAssetIds(section: PageSection): number[] {
     case 'textImage': return [...(section.imageAssetId === null ? [] : [section.imageAssetId]), ...docAssetIds(section.doc)];
     case 'gallery': return section.images.map(image => image.assetId);
     case 'people': return section.people.flatMap(person => (person.imageAssetId === null ? [] : [person.imageAssetId]));
+    case 'tiles': case 'steps': return tileSectionAssetIds(section);
     default: return isHomeSection(section) ? homeSectionAssetIds(section) : [];
   }
 }
@@ -199,6 +208,16 @@ export const pageAssetIds = (page: Pick<PageValues, 'sections' | 'shareImageAsse
 /** Every form of «فرم‌های سایت» a page's parts name, each once (v12 phase 10f) */
 export const pageFormIds = (page: Pick<PageValues, 'sections'>): number[] => [
   ...new Set(page.sections.flatMap(section => (section.kind === 'form' && section.formId !== null ? [section.formId] : []))),
+];
+
+/**
+ * Every link chosen as in the menus that a page's parts name (a slide's button, a banner, a shortcut, a tile), with the
+ * words that name it in a message; site design piece 12 adds the tiles to the home page's own
+ */
+export const pageSectionLinks = (sections: readonly PageSection[]): Array<{ link: SiteLink; label: string }> => [
+  ...homeSectionLinks(sections),
+  // a tile is named with its part, so a page with two parts of tiles says which one (piece 12 review)
+  ...sections.flatMap((section, index) => (section.kind === 'tiles' ? tileSectionLinks(section).map(entry => ({ ...entry, label: `بخش ${fa(index + 1)}، ${entry.label}` })) : [])),
 ];
 
 /** Every item a page's product rows name, each once */

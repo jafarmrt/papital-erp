@@ -1,5 +1,10 @@
 import { emptyHomeSection, isHomeSectionKind } from './storefrontHomeParts.js';
 import { emptyDoc, type PageSection, type RichNode, type SectionBackground, type SectionKind } from './storefrontPageParts.js';
+import type { Step, Tile } from './storefrontPageCardParts.js';
+
+/** A new, empty card of «کاشی‌های عکس‌دار» or «گام‌ها» */
+export const emptyTile = (): Tile => ({ imageAssetId: null, imageAlt: '', title: '', text: '', link: null });
+export const emptyStep = (): Step => ({ imageAssetId: null, imageAlt: '', title: '', text: '' });
 
 /** A new, empty section of a kind, as the builder adds it */
 export function emptySection(kind: SectionKind): PageSection {
@@ -17,6 +22,9 @@ export function emptySection(kind: SectionKind): PageSection {
     case 'form': return { kind, background, formId: null };
     case 'shippingMethods': return { kind, background, title: 'روش‌های ارسال' };
     case 'faq': return { kind, background, title: 'پرسش‌های پرتکرار', items: [{ question: '', answer: '' }] };
+    // site design piece 12: as many empty cards as the part needs at least, each to be filled in
+    case 'tiles': return { kind, background, title: '', buttonLabel: '', buttonHref: '', tiles: [emptyTile(), emptyTile()] };
+    case 'steps': return { kind, background, title: '', buttonLabel: '', buttonHref: '', steps: [emptyStep(), emptyStep(), emptyStep()] };
     default: return isHomeSectionKind(kind) ? emptyHomeSection(kind) : { kind: 'text', background, doc: emptyDoc() };
   }
 }

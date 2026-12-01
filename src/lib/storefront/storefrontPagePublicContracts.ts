@@ -40,7 +40,17 @@ export type StorefrontPageSection =
   | (PublicSectionBase & { kind: 'form'; form: StorefrontPublicForm })
   | (PublicSectionBase & { kind: 'shippingMethods'; title: string })
   // site design piece 11: «پرسش‌های پرتکرار», plain text
-  | (PublicSectionBase & { kind: 'faq'; title: string; items: Array<{ question: string; answer: string }> });
+  | (PublicSectionBase & { kind: 'faq'; title: string; items: Array<{ question: string; answer: string }> })
+  // site design piece 12: «کاشی‌های عکس‌دار», only the tiles whose photo the library still has; a tile's link is where
+  // its target is on the site now ('' while the site does not have it, `external` for an https address)
+  | (PublicSectionBase & {
+    kind: 'tiles'; title: string; buttonLabel: string; buttonHref: string;
+    tiles: Array<{ image: StorefrontPageImage; title: string; text: string; href: string; external: boolean }>;
+  })
+  // site design piece 12: «گام‌ها», numbered by their order; a step's photo is optional
+  | (PublicSectionBase & {
+    kind: 'steps'; title: string; buttonLabel: string; buttonHref: string; steps: Array<{ image: StorefrontPageImage | null; title: string; text: string }>;
+  });
 
 /** One line of `GET /api/storefront/v1/pages`: the pages on the site now, for the sitemap and the site's own links */
 export interface StorefrontPageSummary {
