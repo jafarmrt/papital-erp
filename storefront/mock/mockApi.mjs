@@ -76,6 +76,9 @@ const campaignSale = process.env.MOCK_SALE_ENDS ? { percent: 20, endsOn: process
 const countdownTo = process.env.MOCK_COUNTDOWN || null;
 const pageCountdownTo = process.env.MOCK_PAGE_COUNTDOWN || countdownTo;
 const campaignFacts = process.env.MOCK_CAMPAIGN_FACTS ? JSON.parse(process.env.MOCK_CAMPAIGN_FACTS) : [];
+// site design piece 11: MOCK_CAMPAIGN_PARTS (JSON `{ parts, partsFirst, listTitle }`, a row of products naming catalog slugs)
+// for every page; none by default, as an ERP not yet updated
+const campaignParts = process.env.MOCK_CAMPAIGN_PARTS ? JSON.parse(process.env.MOCK_CAMPAIGN_PARTS) : {};
 const campaignSummary = ({ slug, title, summary, hero, homeBanner, endsOn, sale }) => ({
   slug, title, summary, hero, homeBanner, endsOn, sale: sale ?? campaignSale, countdownTo, pageCountdownTo,
 });
@@ -727,7 +730,8 @@ createServer(async (req, res) => {
     const page = campaignList.find(c => c.slug === wanted);
     if (!page) return send(res, 404, { error: 'این صفحه پیدا نشد.', code: 'STOREFRONT_CAMPAIGN_NOT_FOUND' });
     const items = page.products.map(slug => products.find(p => p.slug === slug)).filter(Boolean).map(card);
-    return send(res, 200, { data: { ...campaignSummary(page), body: page.body, discountCode: page.discountCode, products: items, facts: page.facts ?? campaignFacts } });
+    return send(res, 200, { data: { ...campaignSummary(page), body: page.body, discountCode: page.discountCode, products: items, facts: page.facts ?? campaignFacts,
+      ...(campaignParts.parts ? { ...campaignParts, parts: withCards({ sections: campaignParts.parts }).sections } : {}) } });
   }
   // v12 phase 10c: «صفحه‌های سایت»: the published pages MOCK_PAGES gives as JSON (a list of pages as the ERP answers them,
   // where a «ردیف محصولات» section names catalog slugs in `products`); none by default, as an ERP with nothing published.

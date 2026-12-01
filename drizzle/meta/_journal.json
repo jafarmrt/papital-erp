@@ -358,6 +358,13 @@
       "when": 1800010000000,
       "tag": "0050_storefront_countdown_facts",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1800086400000,
+      "tag": "0050_storefront_page_blocks",
+      "breakpoints": true
     }
   ]
 }

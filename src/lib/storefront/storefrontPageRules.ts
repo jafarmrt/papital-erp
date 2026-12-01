@@ -225,6 +225,8 @@ export type CheckedPage = { page: PageValues; problem: null } | { page: null; pr
  */
 export function checkedPage(raw: unknown, options: {
   forPublish: boolean; baseSlug: BasePageSlug | null; fixedSlug?: string | null; home?: boolean;
+  /** site design piece 11: the row is a «بستهٔ بخش‌ها» of this name: the name never changes, and it has no search words or share image */
+  blockSlug?: string | null;
   /** v12 phase 10d: another content made of «بخش» checked by the same rules (a news item): what it is called and the kinds it takes */
   noun?: string; kinds?: readonly SectionKind[];
 }): CheckedPage {
@@ -239,13 +241,15 @@ export function checkedPage(raw: unknown, options: {
     if (home && slug !== HOME_PAGE_SLUG) return refuse('نشانی صفحهٔ اصلی عوض نمی‌شود.', 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
     const fixedSlug = options.fixedSlug ?? null;
     if (fixedSlug !== null && slug !== fixedSlug) return refuse('نشانی این صفحهٔ ثابت عوض نمی‌شود.', 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
-    if (fixedSlug !== null || home ? false : options.baseSlug !== null ? slug !== options.baseSlug : (!slug || slug.length > PAGE_SLUG_MAX || !STOREFRONT_SLUG_PATTERN.test(slug))) {
+    const blockSlug = options.blockSlug ?? null;
+    if (blockSlug !== null && slug !== blockSlug) return refuse('بستهٔ بخش‌ها نشانی ندارد و نامش عوض نمی‌شود.', 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
+    if (fixedSlug !== null || home || blockSlug !== null ? false : options.baseSlug !== null ? slug !== options.baseSlug : (!slug || slug.length > PAGE_SLUG_MAX || !STOREFRONT_SLUG_PATTERN.test(slug))) {
       return refuse(
         options.baseSlug !== null ? 'نشانی این صفحهٔ پایه عوض نمی‌شود.' : `نشانی لاتین ${noun} حداکثر ${fa(PAGE_SLUG_MAX)} نویسه است و فقط حرف کوچک انگلیسی، رقم و خط تیره میان کلمه‌ها دارد، مانند our-story.`,
         'STOREFRONT_PAGE_SLUG_INVALID', 'slug',
       );
     }
-    if (options.baseSlug === null && fixedSlug === null && !home && isReservedPageSlug(slug)) return refuse(RESERVED_PAGE_SLUG_MESSAGE, 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
+    if (options.baseSlug === null && fixedSlug === null && blockSlug === null && !home && isReservedPageSlug(slug)) return refuse(RESERVED_PAGE_SLUG_MESSAGE, 'STOREFRONT_PAGE_SLUG_INVALID', 'slug');
     const field = (name: 'seoTitle' | 'seoDescription', max: number, label: string) => {
       try { return text(raw[name] ?? '', max, label); } catch (e) { return refuse((e as Error).message, 'STOREFRONT_PAGE_FIELD_INVALID', name); }
     };
@@ -256,6 +260,9 @@ export function checkedPage(raw: unknown, options: {
     if (fixedSlug !== null && raw.noindex === true) return refuse('دیده شدن صفحهٔ ثابت در موتور جست‌وجو را خود سایت تعیین می‌کند.', 'STOREFRONT_PAGE_FIELD_INVALID', 'noindex');
     if (home && raw.noindex === true) return refuse('صفحهٔ اصلی همیشه در موتور جست‌وجو می‌آید.', 'STOREFRONT_PAGE_FIELD_INVALID', 'noindex');
     if (fixedSlug !== null && shareImageAssetId !== null) return refuse('صفحهٔ ثابت تصویر اشتراک‌گذاری نمی‌گیرد.', 'STOREFRONT_PAGE_IMAGE_INVALID', 'shareImageAssetId');
+    if (blockSlug !== null && (seoTitle || seoDescription || raw.noindex === true || shareImageAssetId !== null)) {
+      return refuse('بستهٔ بخش‌ها نشانی ندارد، پس عنوان و توضیح جست‌وجو و تصویر اشتراک‌گذاری نمی‌گیرد.', 'STOREFRONT_PAGE_FIELD_INVALID', 'seoTitle');
+    }
     const rawSections = list(raw.sections ?? [], PAGE_SECTIONS_MAX, `بخش‌های ${noun}`);
     if (fixedSlug !== null && rawSections.length > 1) return refuse(FIXED_PAGE_TEXT_ONLY, 'STOREFRONT_PAGE_SECTION_INVALID');
     const sections: PageSection[] = [];

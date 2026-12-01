@@ -23,6 +23,8 @@ export interface PageListRow {
   updatedAt: string;
   updatedBy: string;
   version: number;
+  /** site design piece 11: for a «بستهٔ بخش‌ها», the titles of the campaign pages that draw it (removed ones aside); [] otherwise */
+  usedBy?: string[];
 }
 
 /** An image of the media library a page names, as the builder shows it */
@@ -66,6 +68,8 @@ export interface PageCreateInput {
   slug: string;
   /** «شروع از الگو»; null = an empty page */
   template: PageTemplateKey | null;
+  /** site design piece 11: 'block' makes a «بستهٔ بخش‌ها» (its name is made by the server; `slug` is not read); 'custom' when absent */
+  kind?: 'custom' | 'block';
 }
 
 export interface PageImageOptions {

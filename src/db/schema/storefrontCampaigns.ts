@@ -2,6 +2,7 @@ import { pgTable, text, serial, integer, timestamp, jsonb, index, uniqueIndex } 
 import { sql } from 'drizzle-orm';
 import { mediaAssets } from './media';
 import { storefrontSales } from './storefrontSales';
+import { storefrontPages } from './storefrontPages';
 import type { CampaignFact } from '../../lib/storefront/storefrontCampaignRules';
 
 /**
@@ -30,6 +31,12 @@ export const storefrontCampaigns = pgTable('storefront_campaigns', {
   countdown: integer('countdown').notNull().default(0),
   /** site design piece 10 (migration 0050): up to three «کارت خبر» under the page's top */
   facts: jsonb('facts').$type<CampaignFact[]>().notNull().default([]),
+  /** site design piece 11 (migration 0050): the «بستهٔ بخش‌ها» whose published sections the page draws, or null */
+  partsPageId: integer('parts_page_id').references(() => storefrontPages.id),
+  /** piece 11: 0/1, the block's sections above the page's list of products */
+  partsFirst: integer('parts_first').notNull().default(0),
+  /** piece 11: the title of the page's list of products ('' = the site's own words) */
+  listTitle: text('list_title').notNull().default(''),
   isActive: integer('is_active').notNull().default(1),
   isDeleted: integer('is_deleted').notNull().default(0),
   createdBy: text('created_by').notNull().default(''),
@@ -42,4 +49,5 @@ export const storefrontCampaigns = pgTable('storefront_campaigns', {
   idx_storefront_campaigns_list: index('idx_storefront_campaigns_list').on(table.isDeleted, table.id.desc()),
   idx_storefront_campaigns_hero_asset_id: index('idx_storefront_campaigns_hero_asset_id').on(table.heroAssetId).where(sql`${table.heroAssetId} IS NOT NULL`),
   idx_storefront_campaigns_sale_id: index('idx_storefront_campaigns_sale_id').on(table.saleId).where(sql`${table.saleId} IS NOT NULL`),
+  idx_storefront_campaigns_parts_page_id: index('idx_storefront_campaigns_parts_page_id').on(table.partsPageId).where(sql`${table.partsPageId} IS NOT NULL`),
 }));

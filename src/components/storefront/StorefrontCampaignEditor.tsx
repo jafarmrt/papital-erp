@@ -13,6 +13,7 @@ import { isoToJalaliDate } from '../../utils/calendarDate';
 import { formatPersianNumber } from '../../utils/persianNumber';
 import { errorMessageOf } from '../../utils';
 import { StorefrontCampaignFacts } from './StorefrontCampaignFacts';
+import { StorefrontCampaignParts } from './StorefrontCampaignParts';
 import { StorefrontCampaignHeroPicker } from './StorefrontCampaignHeroPicker';
 import { StorefrontCampaignProducts, type ChosenProduct } from './StorefrontCampaignProducts';
 
@@ -29,11 +30,14 @@ const check = 'flex min-h-11 items-center gap-2 text-sm text-slate-700';
 
 const EMPTY: CampaignInput = {
   slug: '', title: '', summary: '', body: '', heroAssetId: null, source: 'collection', collection: '', itemIds: [], saleId: null, discountCode: '',
-  startsOn: '', endsOn: '', homeBanner: false, isActive: true, countdown: false, facts: [],
+  startsOn: '', endsOn: '', homeBanner: false, isActive: true, countdown: false, facts: [], partsPageId: null, partsFirst: false, listTitle: '',
 };
 
-export function StorefrontCampaignEditor({ campaign, collections, sales, onClose }: {
-  campaign: CampaignRow | null; collections: string[]; sales: CampaignsView['sales']; onClose: () => void;
+export function StorefrontCampaignEditor({ campaign, collections, sales, blocks = [], onClose }: {
+  campaign: CampaignRow | null; collections: string[]; sales: CampaignsView['sales'];
+  /** site design piece 11: the «بستهٔ بخش‌ها» a page may draw */
+  blocks?: CampaignsView['blocks'];
+  onClose: () => void;
 }) {
   const id = useId();
   const save = useSaveCampaignMutation();
@@ -189,6 +193,9 @@ export function StorefrontCampaignEditor({ campaign, collections, sales, onClose
         </div>
         <div className="md:col-span-2">
           <StorefrontCampaignFacts facts={form.facts} onChange={facts => set('facts', facts)} />
+        </div>
+        <div className="md:col-span-2">
+          <StorefrontCampaignParts value={{ partsPageId: form.partsPageId, partsFirst: form.partsFirst, listTitle: form.listTitle }} blocks={blocks} onChange={parts => setForm(f => ({ ...f, ...parts }))} />
         </div>
       </fieldset>
       {shown && problem && <p role="alert" className="text-xs text-rose-700">{problem.message}</p>}

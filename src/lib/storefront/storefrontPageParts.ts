@@ -16,8 +16,9 @@ import { HOME_SECTION_KINDS, HOME_SECTION_KIND_TITLES, isHomeSectionKind, type H
  * is refused on every save, what only makes it unfinished is refused when it is published.
  */
 
-// 'home' (v12 phase 10e): the one row of «صفحهٔ اصلی», made by migration 0036 (`storefrontHomeParts.ts`)
-export const PAGE_KINDS = ['base', 'custom', 'fixed', 'home'] as const;
+// 'home' (v12 phase 10e): the one row of «صفحهٔ اصلی», made by migration 0036 (`storefrontHomeParts.ts`); 'block' (site
+// design piece 11, migration 0050): «بستهٔ بخش‌ها», sections with no address of their own that a campaign page draws
+export const PAGE_KINDS = ['base', 'custom', 'fixed', 'home', 'block'] as const;
 export type PageKind = typeof PAGE_KINDS[number];
 export const isPageKind = (value: unknown): value is PageKind => PAGE_KINDS.includes(value as PageKind);
 
@@ -74,6 +75,10 @@ export const PAGE_SEO_TITLE_MAX = 200;
 export const PAGE_SEO_DESCRIPTION_MAX = 400;
 export const PAGE_SECTIONS_MAX = 30;
 export const PAGES_MAX = 200;
+/** site design piece 11: «بستهٔ بخش‌ها» are counted apart from the pages; a block's name is made by the server, never shown */
+export const BLOCKS_MAX = 60;
+export const BLOCK_SLUG_PREFIX = 'parts-';
+export const BLOCK_KIND_TITLE = 'بستهٔ بخش‌ها';
 
 export const SECTION_BACKGROUNDS = ['white', 'cream', 'brand', 'dark'] as const;
 export type SectionBackground = typeof SECTION_BACKGROUNDS[number];

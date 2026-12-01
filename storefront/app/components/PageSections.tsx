@@ -257,10 +257,12 @@ const writesTitle = (section: SitePageSection): boolean => (
  * The sections of a page, top to bottom. The page has one `<h1>`: the title of its first drawn section when that section
  * has one, else `header` (the page's own title), which is then drawn above the sections.
  */
-export function PageSections({ sections, shipping, header, keepHeader = false }: {
+export function PageSections({ sections, shipping, header, keepHeader = false, anchors }: {
   sections: readonly SitePageSection[]; shipping: ShippingView | null; header: ReactNode;
   /** v12 phase 10d: the header is always drawn and no section takes the page's `<h1>` (a news item's title is its own) */
   keepHeader?: boolean;
+  /** site design piece 11: the anchor a section is linked to by (a campaign page's «گروه‌های این صفحه») */
+  anchors?: ReadonlyMap<SitePageSection, { id: string }>;
 }) {
   const drawn = sections.filter(section => body(section, false, shipping) !== null);
   const titled = !keepHeader && drawn.length > 0 && writesTitle(drawn[0]);
@@ -268,7 +270,8 @@ export function PageSections({ sections, shipping, header, keepHeader = false }:
     <>
       {titled ? null : header}
       {drawn.map((section, i) => (
-        <section key={i} data-page-section={section.kind} data-tone={isDeep(section.background) ? 'deep' : 'light'} className={`${GROUNDS[section.background]} py-10 lg:py-14`}>
+        <section key={i} id={anchors?.get(section)?.id} data-page-section={section.kind} data-tone={isDeep(section.background) ? 'deep' : 'light'}
+          className={`${GROUNDS[section.background]} py-10 lg:py-14${anchors?.has(section) ? ' scroll-mt-28' : ''}`}>
           <div className="mx-auto max-w-5xl px-4 lg:px-8">{body(section, titled && i === 0, shipping)}</div>
         </section>
       ))}
