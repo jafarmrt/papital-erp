@@ -41,6 +41,7 @@ export async function runStorefrontPageCardsV12Tests(shouldRun: (id: string, ...
     ? await orm.select().from(storefrontContentAssets).where(and(eq(storefrontContentAssets.contentKind, 'page'), eq(storefrontContentAssets.contentId, savedHome.id)))
     : [];
   try {
+    if (!savedHome) throw new Error('no home page row');
     const { getTestApp, getAdminSession } = await import('../fixtures/httpTestHelper.js');
     const { createTestItem } = await import('../fixtures/factories.js');
     const app = await getTestApp();
