@@ -12,7 +12,8 @@ import { pageMeta } from '../lib/meta';
 import { fixedText } from '../lib/fixedText.server';
 import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
-import { AccountShell, AccountsClosed, BotTrapFields, CodeField, Field, FormError, FormNote, PhoneField, SubmitButton, TextAreaField } from '../components/AccountForm';
+import { FileText, Store, UserCheck } from 'lucide-react';
+import { AccountShell, AccountsClosed, AsideLines, BotTrapFields, CodeField, Field, FormError, FormNote, PhoneField, SubmitButton, TextAreaField } from '../components/AccountForm';
 
 /**
  * v12 phase 8a (site review 2.3): «درخواست خرید عمده». The ERP already took the request (`POST /wholesale/apply`) and its
@@ -116,6 +117,13 @@ export async function action({ request }: Route.ActionArgs) {
   return { step: 'details', fields, error: answer.error, field: answer.field ?? '', stamp };
 }
 
+/** site design piece 5: beside the form, only what the site already says; no new number or promise */
+const WHOLESALE_LINES = [
+  { icon: Store, text: 'قیمت عمده برای فروشگاه‌ها و گالری‌ها' },
+  { icon: FileText, text: 'فاکتور رسمی' },
+  { icon: UserCheck, text: 'همکاران ما درخواست را بررسی می‌کنند و خبر می‌دهند' },
+] as const;
+
 export default function WholesalePage({ loaderData, actionData }: Route.ComponentProps) {
   const { smsLogin, account, provenPhone } = loaderData;
   const answer = actionData as ActionAnswer | undefined;
@@ -164,7 +172,7 @@ export default function WholesalePage({ loaderData, actionData }: Route.Componen
     : smsLogin ? 'phone' : 'details';
 
   return (
-    <AccountShell title={fixedTitle(loaderData.text, 'درخواست خرید عمده')} intro={<FixedIntro text={loaderData.text}>{intro}</FixedIntro>}>
+    <AccountShell title={fixedTitle(loaderData.text, 'درخواست خرید عمده')} intro={<FixedIntro text={loaderData.text}>{intro}</FixedIntro>} aside={<AsideLines lines={WHOLESALE_LINES} />}>
       {!account ? (
         <p className="text-base leading-8 text-muted-foreground">
           حساب دارید؟ <Link to={SIGN_IN} className="font-bold text-brand hover:underline">ورود به حساب</Link> و فرستادن درخواست از همان‌جا.
