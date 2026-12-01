@@ -48,6 +48,7 @@ settings.ordering = process.env.MOCK_ORDERING === '1';
 settings.wishlist = process.env.MOCK_WISHLIST === '1';
 const wishlists = new Map();
 const keptAt = new Map();
+let keptSeq = 0;
 let wishlistReads = 0;
 // `/__mock/wishlist?fail=409|503` answers the next added product so (a full list, a shop that cannot answer)
 let wishlistFail = 0;
@@ -607,14 +608,17 @@ createServer(async (req, res) => {
       if (!kept.includes(one[1])) {
         kept.unshift(one[1]);
         // as the ERP says the time a row was made (UTC, no offset, microseconds)
-        keptAt.set(`${owner}:${one[1]}`, `2026-12-01 10:00:00.${String(100000 + keptAt.size).padStart(6, '0')}`);
+        keptAt.set(`${owner}:${one[1]}`, `2026-12-01 10:00:00.${String(100000 + ++keptSeq).padStart(6, '0')}`);
       }
       return send(res, 200, { data: saved() });
     }
     if (req.method === 'DELETE') {
       // as the ERP: with `kept`, only a product gone from the site; without it, only one on the site
       const gone = one[1] === process.env.MOCK_WISHLIST_GONE || !products.some(p => p.slug === one[1]);
-      if (kept.includes(one[1]) && gone === url.searchParams.has('kept')) kept.splice(kept.indexOf(one[1]), 1);
+      if (kept.includes(one[1]) && gone === url.searchParams.has('kept')) {
+        kept.splice(kept.indexOf(one[1]), 1);
+        keptAt.delete(`${owner}:${one[1]}`);
+      }
       return send(res, 200, { data: saved() });
     }
     return send(res, 404, { error: 'پیدا نشد' });
