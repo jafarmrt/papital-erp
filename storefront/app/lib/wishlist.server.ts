@@ -70,9 +70,13 @@ export async function savedSlugs(request: Request): Promise<string[] | null> {
   return slugs;
 }
 
-/** Keeps or drops one product; the answer's list replaces the one kept here */
-export async function changeWish(request: Request, slug: string, keepIt: boolean): Promise<ApiAnswer<StorefrontWishlistSaved>> {
-  const answer = await accountCall<StorefrontWishlistSaved>(request, keepIt ? 'POST' : 'DELETE', `/account/wishlist/${slug}`, keepIt ? {} : undefined);
+/**
+ * Keeps or drops one product; the answer's list replaces the one kept here. `gone`: the product gone from the site by the
+ * address it had (never one on the site that was given that address since)
+ */
+export async function changeWish(request: Request, slug: string, keepIt: boolean, gone = false): Promise<ApiAnswer<StorefrontWishlistSaved>> {
+  const path = `/account/wishlist/${slug}${!keepIt && gone ? '?gone=1' : ''}`;
+  const answer = await accountCall<StorefrontWishlistSaved>(request, keepIt ? 'POST' : 'DELETE', path, keepIt ? {} : undefined);
   if (answer.status === 200) keep(request, slugsOf(answer));
   else kept.delete(keyOf(request));
   return answer;

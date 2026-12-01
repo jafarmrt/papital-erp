@@ -6,7 +6,8 @@ import { SITE_MOCK_URL } from './support';
  * site's own script (the mock has the shop's switch on). A guest's heart leads to the sign-in, and the product is in
  * «علاقه‌مندی‌های من» once the new account is made; a signed-in buyer's heart changes in place, stays pressed after a
  * reload and is taken off again; one taken off in «علاقه‌مندی‌های من» is not pressed on the next page, and the shop's
- * refusal is said on the card within the phone's width until the visitor does something else; another buyer signing in
+ * refusal is said on the card within the phone's width until the visitor does something else; a guest's heart is dropped
+ * when the next sign-in goes elsewhere, and a shop that cannot answer is asked once a page; another buyer signing in
  * in the same tab sees their own hearts; the products seen last are below the next product, and «پاک کردن» forgets them.
  */
 const hydrated = (page: Page) => page.waitForFunction(() => {
@@ -38,6 +39,31 @@ test('a guest\'s heart leads to the sign-in, and the product is kept once the ac
   await expect(page.locator('[data-wishlist-list]')).toContainText('گوشواره');
   // the page's own heart shows it kept
   await expect(heart(page, 'tile-earrings-sample')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a guest\'s heart is dropped when the next sign-in goes elsewhere (a shared browser)', async ({ page }) => {
+  await page.goto('/products');
+  await hydrated(page);
+  await heart(page, 'gift-set-sample').click();
+  await expect(page).toHaveURL(/\/account\/sign-in\?next=%2Faccount%2Fwishlist$/);
+  // someone else makes an account, on their way to the products, not to the list
+  await signUp(page, '/products');
+  await expect(page).toHaveURL(/\/products$/);
+  await page.goto('/account/wishlist');
+  await expect(page.getByText('هنوز محصولی نگه نداشته‌اید.', { exact: false })).toBeVisible();
+});
+
+test('a shop that cannot say which products are kept is asked once a page, never again and again', async ({ page }) => {
+  await signUp(page, '/');
+  await expect(page).toHaveURL(/\/$/);
+  let asks = 0;
+  page.on('request', (req) => { if (req.url().includes('/account/wishlist/saved')) asks += 1; });
+  await page.request.get(`${SITE_MOCK_URL}/__mock/wishlist?failSaved=1`);
+  await page.goto('/products');
+  await hydrated(page);
+  await page.waitForTimeout(1500);
+  expect(asks).toBe(1);
+  await expect(heart(page, 'gift-set-sample')).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('a signed-in buyer\'s heart changes in place, stays after a reload, and comes off again', async ({ page }) => {

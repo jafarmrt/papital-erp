@@ -74,7 +74,7 @@ export async function action({ request }: Route.ActionArgs) {
   if (!isProductSlug(slug) || (intent !== 'add' && intent !== 'remove')) return { error: 'این محصول پیدا نشد.' };
   // a guest: the product waits for the sign-in (a heart that takes one off means nothing yet)
   if (!sessionOf(request)) return redirect(signInHere, intent === 'add' ? { headers: { 'Set-Cookie': pendingWishCookie(slug) } } : undefined);
-  const answer = await changeWish(request, slug, intent === 'add');
+  const answer = await changeWish(request, slug, intent === 'add', form.get('gone') === '1');
   if (answer.status === 401) {
     const headers = new Headers({ 'Set-Cookie': clearSessionCookie() });
     if (intent === 'add') headers.append('Set-Cookie', pendingWishCookie(slug));
@@ -95,7 +95,7 @@ export default function WishlistPage({ loaderData, actionData }: Route.Component
   const { entries, max, notKept } = loaderData;
   const said = (actionData as { error?: string } | undefined)?.error ?? '';
   // this list is what the buyer keeps now: every heart of the next page shows it (one taken off here too)
-  useEffect(() => { setSaved(entries.map(entry => entry.slug)); }, [entries]);
+  useEffect(() => { setSaved(entries.filter(entry => entry.card).map(entry => entry.slug)); }, [entries]);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-16 lg:pt-10">
@@ -112,8 +112,9 @@ export default function WishlistPage({ loaderData, actionData }: Route.Component
         </div>
       ) : (
         <ul className="mt-6 grid grid-cols-2 gap-x-3 gap-y-10 sm:grid-cols-3 sm:gap-x-5 lg:grid-cols-4" data-wishlist-list>
-          {entries.map(entry => (
-            <li key={entry.slug} className="flex flex-col gap-3">
+          {entries.map((entry, i) => (
+            // one gone from the site may have the address a product on the site was given since: both are in the list
+            <li key={`${entry.card ? 'on' : 'gone'}-${entry.slug}-${i}`} className="flex flex-col gap-3">
               {entry.card ? (
                 <>
                   <ProductCard product={entry.card} />
@@ -135,6 +136,7 @@ export default function WishlistPage({ loaderData, actionData }: Route.Component
               <Form method="post">
                 <input type="hidden" name="slug" value={entry.slug} />
                 <input type="hidden" name="next" value="/account/wishlist" />
+                {entry.card ? null : <input type="hidden" name="gone" value="1" />}
                 <button type="submit" name="intent" value="remove" aria-label={`برداشتن ${entry.name} از علاقه‌مندی‌ها`}
                   className="min-h-11 w-full text-sm font-medium text-muted-foreground hover:text-destructive">
                   برداشتن

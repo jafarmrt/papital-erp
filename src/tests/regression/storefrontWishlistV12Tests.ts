@@ -248,6 +248,30 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
       if (limit !== '120') wrong.push(`the per-visitor read limit of ${path}: ${limit}`);
     }
 
+    // 9c) an address given again: a product kept, taken off the site and given another address, then its old address given
+    // to another product the buyer keeps too. The gone one is taken off by `?gone=1` alone; the one on the site stays
+    const twinSlug = `wish-twin-${tag}`;
+    const twinA = await createTestItem({ name: `دوقلوی اول ${tag}`, code: `SFW-T1-${tag}`, stocks: { '': 1 } });
+    const twinB = await createTestItem({ name: `دوقلوی دوم ${tag}`, code: `SFW-T2-${tag}`, stocks: { '': 1 } });
+    itemIds.push(twinA.id, twinB.id);
+    await orm.insert(itemPrices).values([twinA, twinB].map(item => ({ itemId: item.id, title: retailList, price: money(PRICE), currency: 'IRR' })));
+    await erp.put(`/api/storefront/products/${twinA.id}`, { published: true, slug: twinSlug, seoTitle: '', seoDescription: '', sortOrder: 0, version: 0 });
+    forgetOnSale();
+    await site(tokenB).post(`${W}/${twinSlug}`);
+    await erp.put(`/api/storefront/products/${twinA.id}`, { published: false, slug: `wish-twin-old-${tag}`, seoTitle: '', seoDescription: '', sortOrder: 0, version: 1 });
+    await erp.put(`/api/storefront/products/${twinB.id}`, { published: true, slug: twinSlug, seoTitle: '', seoDescription: '', sortOrder: 0, version: 0 });
+    forgetOnSale();
+    await site(tokenB).post(`${W}/${twinSlug}`);
+    const twins = ((await site(tokenB).get(W)).body.data as typeof list).data.filter(e => e.slug === twinSlug);
+    if (twins.length !== 2 || twins.filter(e => e.card === null).length !== 1) wrong.push(`two kept under one address: ${JSON.stringify(twins.map(e => [e.name, Boolean(e.card)]))}`);
+    if ((await site(tokenB).del(`${W}/${twinSlug}?gone=2`)).status < 400) wrong.push('a removal took an unknown query');
+    const goneOff = await site(tokenB).del(`${W}/${twinSlug}?gone=1`);
+    const twinRows = await orm.select({ itemId: storefrontWishlistItems.itemId }).from(storefrontWishlistItems)
+      .where(and(eq(storefrontWishlistItems.accountId, accountB.id), inArray(storefrontWishlistItems.itemId, [twinA.id, twinB.id]), eq(storefrontWishlistItems.isDeleted, 0)));
+    if (goneOff.status !== 200 || JSON.stringify(twinRows.map(r => r.itemId)) !== JSON.stringify([twinB.id]) || !goneOff.body.data?.slugs?.includes(twinSlug)) {
+      wrong.push(`the gone one taken off by its old address: ${goneOff.status} ${JSON.stringify(twinRows)} ${JSON.stringify(goneOff.body)}`);
+    }
+
     // 10) nothing of it while the site takes no orders
     const now = await erp.get('/api/storefront/settings');
     const closing = await erp.put('/api/storefront/settings', {

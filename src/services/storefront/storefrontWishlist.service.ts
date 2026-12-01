@@ -37,30 +37,33 @@ async function lockList(tx: DbExecutor, accountId: number): Promise<void> {
 
 const live = (accountId: number) => and(eq(storefrontWishlistItems.accountId, accountId), eq(storefrontWishlistItems.isDeleted, 0));
 
+/** Each item on the site now by its address of today (read before a list's lock is taken: it reads on a pool connection of its own) */
+type OnSite = ReadonlyMap<number, string>;
+const onSiteNow = async (): Promise<OnSite> => new Map((await publicItemsOnSale()).map(item => [item.itemId, item.slug]));
+
 /**
  * The account's live rows, the newest first, each with the address the site names it by: its address of today while it
  * is on the site, else the one it had when it was kept (what the ERP does with an item off the site is never told)
  */
-async function rowsOf(executor: DbExecutor, accountId: number) {
+async function rowsOf(executor: DbExecutor, accountId: number, onSite: OnSite) {
   const rows = await executor.select({
     id: storefrontWishlistItems.id, itemId: storefrontWishlistItems.itemId, keptName: storefrontWishlistItems.productName, keptSlug: storefrontWishlistItems.productSlug,
   })
     .from(storefrontWishlistItems)
     .where(live(accountId))
     .orderBy(desc(storefrontWishlistItems.createdAt), desc(storefrontWishlistItems.id));
-  const onSite = new Map((await publicItemsOnSale()).map(item => [item.itemId, item.slug]));
   return rows.map(r => ({ ...r, onSite: onSite.has(r.itemId), slug: onSite.get(r.itemId) ?? r.keptSlug }));
 }
 
 /** The addresses of the kept products on the site now: a heart is only on those (one gone has no heart to press) */
-const savedOf = async (executor: DbExecutor, accountId: number): Promise<StorefrontWishlistSaved> => ({
-  slugs: (await rowsOf(executor, accountId)).filter(r => r.onSite).map(r => r.slug), max: WISHLIST_MAX,
+const savedOf = async (executor: DbExecutor, accountId: number, onSite: OnSite): Promise<StorefrontWishlistSaved> => ({
+  slugs: (await rowsOf(executor, accountId, onSite)).filter(r => r.onSite).map(r => r.slug), max: WISHLIST_MAX,
 });
 
 /** `GET /account/wishlist`: the kept products, each with the card of the site while it is on the site */
 export async function myWishlist(rawToken: unknown): Promise<StorefrontWishlist> {
   const account = await wishlistAccount(rawToken);
-  const rows = await rowsOf(orm, account.id);
+  const rows = await rowsOf(orm, account.id, await onSiteNow());
   const cards = await cardsOfItems(rows.map(r => r.itemId));
   return {
     data: rows.map((r) => {
@@ -74,14 +77,16 @@ export async function myWishlist(rawToken: unknown): Promise<StorefrontWishlist>
 /** `GET /account/wishlist/saved`: only the address names of the kept products on the site, for the hearts of the cards */
 export async function mySavedProducts(rawToken: unknown): Promise<StorefrontWishlistSaved> {
   const account = await wishlistAccount(rawToken);
-  return savedOf(orm, account.id);
+  return savedOf(orm, account.id, await onSiteNow());
 }
 
 /** `POST /account/wishlist/:slug`: keeps a product that is on the site now; one already kept stays as it is */
 export async function keepProduct(rawToken: unknown, slug: string): Promise<StorefrontWishlistSaved> {
   const account = await wishlistAccount(rawToken);
-  const product = (await publicItemsOnSale()).find(item => item.slug === slug);
+  const onSale = await publicItemsOnSale();
+  const product = onSale.find(item => item.slug === slug);
   if (!product) throw new NotFoundError('این محصول روی سایت نیست.', undefined, 'STOREFRONT_WISHLIST_PRODUCT_NOT_FOUND');
+  const onSite: OnSite = new Map(onSale.map(item => [item.itemId, item.slug]));
   return orm.transaction(async (tx) => {
     await lockList(tx, account.id);
     const rows = await tx.select({ itemId: storefrontWishlistItems.itemId }).from(storefrontWishlistItems).where(live(account.id));
@@ -97,19 +102,23 @@ export async function keepProduct(rawToken: unknown, slug: string): Promise<Stor
         description: 'محصولی به علاقه‌مندی‌های حساب خریدار سایت افزوده شد', details: { after: { accountId: account.id, itemId: product.itemId } },
       });
     }
-    return savedOf(tx, account.id);
+    return savedOf(tx, account.id, onSite);
   });
 }
 
-/** `DELETE /account/wishlist/:slug`: a soft delete, by the address the list names it by; one not in the list changes nothing */
-export async function dropProduct(rawToken: unknown, slug: string): Promise<StorefrontWishlistSaved> {
+/**
+ * `DELETE /account/wishlist/:slug`: a soft delete, by the address the list names it by; one not in the list changes
+ * nothing. `gone`: the one gone from the site by the address it had (its «برداشتن» in the list), never a product on the
+ * site that was given that address since; otherwise a product on the site by its address today, else one gone by it.
+ */
+export async function dropProduct(rawToken: unknown, slug: string, gone = false): Promise<StorefrontWishlistSaved> {
   const account = await wishlistAccount(rawToken);
+  const onSite = await onSiteNow();
   return orm.transaction(async (tx) => {
     await lockList(tx, account.id);
-    // a product on the site by its address today; else one gone by the address it had (an address given again to
-    // another product later still takes off the one on the site)
-    const rows = await rowsOf(tx, account.id);
-    const row = rows.find(r => r.onSite && r.slug === slug) ?? rows.find(r => !r.onSite && r.keptSlug === slug);
+    const rows = await rowsOf(tx, account.id, onSite);
+    const goneRow = rows.find(r => !r.onSite && r.keptSlug === slug);
+    const row = gone ? goneRow : rows.find(r => r.onSite && r.slug === slug) ?? goneRow;
     if (row) {
       await tx.update(storefrontWishlistItems)
         .set({ isDeleted: 1, updatedAt: systemNowUtcIso(), version: sql`${storefrontWishlistItems.version} + 1` })
@@ -119,7 +128,7 @@ export async function dropProduct(rawToken: unknown, slug: string): Promise<Stor
         description: 'محصولی از علاقه‌مندی‌های حساب خریدار سایت برداشته شد', details: { before: { accountId: account.id, itemId: row.itemId }, after: { isDeleted: true } },
       });
     }
-    return savedOf(tx, account.id);
+    return savedOf(tx, account.id, onSite);
   });
 }
 

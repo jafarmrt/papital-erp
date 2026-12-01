@@ -80,13 +80,14 @@ export function useSavedFollowsSession(signedIn: boolean | null): void {
   const navigation = useNavigation();
   const sending = navigation.state !== 'idle' && String(navigation.formMethod ?? '').toUpperCase() === 'POST'
     && SESSION_FORMS.test((navigation.formAction ?? '').split(/[?#]/)[0]);
-  const sent = useRef(false);
-  if (sending) sent.current = true;
+  const wasSending = useRef(false);
   // a layout effect: it runs before the page's hearts ask (their effects come after every layout effect), so what they
-  // learn of the new session is never forgotten after them
+  // learn of the new session is never forgotten after them. Forgotten when such a form is sent (no heart of the next page
+  // is drawn with the last buyer's products) and again once it is done (what a heart asked meanwhile, with the old
+  // session, goes too)
   useLayoutEffect(() => {
-    if (navigation.state === 'idle' && sent.current) {
-      sent.current = false;
+    if (sending !== wasSending.current) {
+      wasSending.current = sending;
       forgetSaved();
     }
     if (signedIn === null || before.current === signedIn) return;
@@ -94,7 +95,7 @@ export function useSavedFollowsSession(signedIn: boolean | null): void {
     before.current = signedIn;
     forgetSaved();
     if (!signedIn && wasIn) forgetRecent();
-  }, [signedIn, navigation.state]);
+  }, [signedIn, sending]);
 }
 
 /** One product of «اخیراً دیده‌اید»: enough for its small card, never a price (a price kept here would grow old) */

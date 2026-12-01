@@ -596,7 +596,7 @@ createServer(async (req, res) => {
     }
     const one = /^\/account\/wishlist\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(route);
     if (!one) return send(res, 404, { error: 'پیدا نشد' });
-    lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body: { method: req.method } };
+    lastPost = { route, orderKey: '', session: String(req.headers['x-buyer-session'] ?? ''), body: { method: req.method, gone: url.searchParams.get('gone') } };
     if (req.method === 'POST') {
       if (!products.some(p => p.slug === one[1])) return send(res, 404, { error: 'این محصول روی سایت نیست.', code: 'STOREFRONT_WISHLIST_PRODUCT_NOT_FOUND' });
       if (wishlistFail === 409) { wishlistFail = 0; return send(res, 409, { error: 'در علاقه‌مندی‌ها حداکثر ۲۰۰ محصول می‌ماند؛ یکی را بردارید و دوباره امتحان کنید.', code: 'STOREFRONT_WISHLIST_FULL' }); }

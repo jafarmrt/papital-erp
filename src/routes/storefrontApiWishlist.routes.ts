@@ -19,10 +19,10 @@ export interface WishlistRouteDeps {
   sessionOf: (req: Request) => string;
 }
 
-const slugSchema = z.object({
-  params: z.object({ slug: z.string().min(1).max(STOREFRONT_SLUG_MAX).regex(STOREFRONT_SLUG_PATTERN) }).strict(),
-  body: z.object({}).strict().optional(),
-});
+const slugParams = z.object({ slug: z.string().min(1).max(STOREFRONT_SLUG_MAX).regex(STOREFRONT_SLUG_PATTERN) }).strict();
+const slugSchema = z.object({ params: slugParams, body: z.object({}).strict().optional() });
+/** `?gone=1`: the product gone from the site by the address it had (its «برداشتن» in «علاقه‌مندی‌های من») */
+const dropSchema = z.object({ params: slugParams, query: z.object({ gone: z.literal('1').optional() }).strict(), body: z.object({}).strict().optional() });
 
 export function storefrontWishlistRoutes(deps: WishlistRouteDeps): Router {
   const router = Router();
@@ -40,8 +40,8 @@ export function storefrontWishlistRoutes(deps: WishlistRouteDeps): Router {
     res.json({ data: await keepProduct(sessionOf(req), String(req.params.slug)) });
   }));
 
-  router.delete('/account/wishlist/:slug', writeLimiter, validate(slugSchema), asyncHandler(async (req: Request, res: Response) => {
-    res.json({ data: await dropProduct(sessionOf(req), String(req.params.slug)) });
+  router.delete('/account/wishlist/:slug', writeLimiter, validate(dropSchema), asyncHandler(async (req: Request, res: Response) => {
+    res.json({ data: await dropProduct(sessionOf(req), String(req.params.slug), req.query.gone === '1') });
   }));
 
   return router;

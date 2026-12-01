@@ -32,13 +32,18 @@ export function WishlistHeart({ slug, name, look = 'card', className = '' }: {
   useEffect(() => {
     setSaid(fetcher.state === 'idle' ? fetcher.data?.error ?? '' : '');
   }, [fetcher.state, fetcher.data]);
-  // the shop's word on a heart that was not changed stays until the visitor does something else (a press anywhere, or
-  // the focus leaving the heart), so it is read at the visitor's own pace; then the card is whole again
+  // the shop's word on a heart that was not changed stays until the visitor does something else (a press anywhere, Esc,
+  // or the focus leaving the heart), so it is read at the visitor's own pace; then the card is whole again
   useEffect(() => {
     if (!said) return;
     const done = () => { setSaid(''); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') done(); };
     document.addEventListener('pointerdown', done);
-    return () => { document.removeEventListener('pointerdown', done); };
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', done);
+      document.removeEventListener('keydown', escape);
+    };
   }, [said]);
   if (!on) return null;
 
