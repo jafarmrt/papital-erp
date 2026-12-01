@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useFetcher, useLocation } from 'react-router';
 import { Heart } from 'lucide-react';
 import { useRootData } from '../root';
 import { setSaved, useSaved } from '../lib/wishlist';
+
+const SAID_MS = 6000;
 
 /**
  * v12 phase 12c (start plan V12_SITE_NEXT_START_PLAN.md §9.4): the heart of «علاقه‌مندی‌ها» on a product card and on a
@@ -13,7 +15,7 @@ import { setSaved, useSaved } from '../lib/wishlist';
  */
 export function WishlistHeart({ slug, name, look = 'card', className = '' }: {
   slug: string; name: string;
-  /** `card`: a round button on the photo of a card; `page`: a button with its word, beside «اشتراک» */
+  /** `card`: a square button on the photo of a card; `page`: a button with its word, beside «اشتراک» */
   look?: 'card' | 'page'; className?: string;
 }) {
   const root = useRootData();
@@ -21,39 +23,56 @@ export function WishlistHeart({ slug, name, look = 'card', className = '' }: {
   const saved = useSaved(on && root?.signedIn === true);
   const fetcher = useFetcher<{ slugs?: string[]; error?: string }>();
   const location = useLocation();
+  const messageId = useId();
   const [scripted, setScripted] = useState(false);
+  const [said, setSaid] = useState('');
   useEffect(() => { setScripted(true); }, []);
   useEffect(() => {
-    if (fetcher.state === 'idle' && fetcher.data?.slugs) setSaved(fetcher.data.slugs);
+    if (fetcher.state !== 'idle') { setSaid(''); return; }
+    if (fetcher.data?.slugs) setSaved(fetcher.data.slugs);
+    setSaid(fetcher.data?.error ?? '');
   }, [fetcher.state, fetcher.data]);
+  // the shop's word on a heart that was not changed stays a few seconds, then the card is whole again
+  useEffect(() => {
+    if (!said) return;
+    const timer = window.setTimeout(() => { setSaid(''); }, SAID_MS);
+    return () => { window.clearTimeout(timer); };
+  }, [said]);
   if (!on) return null;
 
   // the heart shows what was sent at once, and what the shop answered after
   const sending = fetcher.formData?.get('intent');
   const kept = sending === 'add' || sending === 'remove' ? sending === 'add' : saved?.has(slug) === true;
-  const said = fetcher.state === 'idle' ? fetcher.data?.error ?? '' : '';
-  const label = kept ? `برداشتن ${name} از علاقه‌مندی‌ها` : `افزودن ${name} به علاقه‌مندی‌ها`;
+  // one name whatever the state (pressed or not says whether it is kept)
   const icon = <Heart className={`size-5 ${kept ? 'fill-current text-brand' : ''}`} strokeWidth={1.75} aria-hidden />;
+  const describedBy = said ? messageId : undefined;
+  // on a card the word is over the card's photo, the card's width (never past a phone's edge); on a page, under the button
+  const message = (
+    <p id={messageId} role="status" className={said
+      ? (look === 'card' ? 'absolute inset-x-2 top-14 z-20' : 'absolute end-0 top-full z-20 mt-1 w-56 max-w-[calc(100vw-2rem)]') + ' rounded-control border border-border bg-card p-2 text-sm leading-6 shadow-lg'
+      : 'sr-only'}>{said}</p>
+  );
 
-  return (
+  const form = (
     <fetcher.Form method="post" action="/account/wishlist" className={[look === 'card' ? 'absolute end-2 top-2 z-10' : 'relative', className].filter(Boolean).join(' ')} data-wishlist={slug}>
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="next" value={`${location.pathname}${location.search}`} />
       {/* only a heart sent by the script answers in place; without it the page comes back */}
       {scripted ? <input type="hidden" name="js" value="1" /> : null}
       {look === 'card' ? (
-        <button type="submit" name="intent" value={kept ? 'remove' : 'add'} aria-pressed={kept} aria-label={label} title={label}
-          className="flex size-11 items-center justify-center rounded-control border border-border bg-card/90 text-foreground hover:border-brand">
+        <button type="submit" name="intent" value={kept ? 'remove' : 'add'} aria-pressed={kept} aria-label={`علاقه‌مندی: ${name}`} aria-describedby={describedBy}
+          title="علاقه‌مندی" className="flex size-11 items-center justify-center rounded-control border border-border bg-card/90 text-foreground hover:border-brand">
           {icon}
         </button>
       ) : (
-        <button type="submit" name="intent" value={kept ? 'remove' : 'add'} aria-pressed={kept} aria-label={label}
-          className="inline-flex min-h-11 items-center gap-2 rounded-control border border-border bg-card px-4 text-sm font-medium hover:border-brand">
+        <button type="submit" name="intent" value={kept ? 'remove' : 'add'} aria-pressed={kept} aria-describedby={describedBy}
+          className="inline-flex min-h-11 items-center gap-2 rounded-control border border-border bg-card px-4 text-sm font-medium hover:border-brand aria-pressed:border-brand">
           {icon}
-          {kept ? 'در علاقه‌مندی‌ها' : 'علاقه‌مندی'}
+          علاقه‌مندی
         </button>
       )}
-      <p role="status" className={said ? 'absolute end-0 top-full z-20 mt-1 w-56 max-w-[calc(100vw-2rem)] rounded-control border border-border bg-card p-2 text-sm shadow-lg' : 'sr-only'}>{said}</p>
+      {look === 'page' ? message : null}
     </fetcher.Form>
   );
+  return look === 'card' ? <>{form}{message}</> : form;
 }

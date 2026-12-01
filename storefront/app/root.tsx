@@ -18,6 +18,7 @@ import { cookieOf, sessionOf } from './lib/account.server';
 import { cartCount, cartOf } from './lib/cart.server';
 import { fixedText } from './lib/fixedText.server';
 import { formStamp } from './lib/botTrap.server';
+import { useSavedFollowsSession } from './lib/wishlist';
 import { fixedTitle } from './lib/fixedText';
 import { FixedIntro } from './components/FixedIntro';
 import { CategoryLinks, ProductSearchForm } from './components/ProductSearch';
@@ -106,6 +107,8 @@ function PreviewLeaves() {
 export function Layout({ children }: { children: React.ReactNode }) {
   const data = useRootData();
   const inPreview = useInPreview();
+  // v12 phase 12c: the hearts' kept products are forgotten when the buyer signs in or out
+  useSavedFollowsSession(data?.signedIn === true);
   const shop = data?.shop ?? DEFAULT_SHOP;
   return (
     <html lang="fa" dir="rtl">

@@ -8,11 +8,14 @@ import { dropProduct, keepProduct, mySavedProducts, myWishlist } from '../servic
 /**
  * v12 phase 12c (start plan V12_SITE_NEXT_START_PLAN.md §9.4): the «علاقه‌مندی‌ها» routes of the Storefront API, mounted
  * inside its router (`storefrontApi.routes.ts`), so the site's key, the site switch and the shared limits stand in front
- * of every one; a change has the tighter per-buyer limit of the writes. Each reads and changes only the list of the
- * session's own account, and answers only address names and the cards anyone sees in a list.
+ * of every one; a change has the tighter per-buyer limit of the writes, and a read the per-visitor limit of the reads
+ * (the site names the buyer's address), so one buyer's script cannot use up the shared limit of every visitor. Each
+ * reads and changes only the list of the session's own account, and answers only address names, the name the product
+ * had when it was kept, and the cards anyone sees in a list.
  */
 export interface WishlistRouteDeps {
   writeLimiter: RequestHandler;
+  visitorReadLimiter: RequestHandler;
   sessionOf: (req: Request) => string;
 }
 
@@ -23,13 +26,13 @@ const slugSchema = z.object({
 
 export function storefrontWishlistRoutes(deps: WishlistRouteDeps): Router {
   const router = Router();
-  const { writeLimiter, sessionOf } = deps;
+  const { writeLimiter, visitorReadLimiter, sessionOf } = deps;
 
-  router.get('/account/wishlist', asyncHandler(async (req: Request, res: Response) => {
+  router.get('/account/wishlist', visitorReadLimiter, asyncHandler(async (req: Request, res: Response) => {
     res.json({ data: await myWishlist(sessionOf(req)) });
   }));
 
-  router.get('/account/wishlist/saved', asyncHandler(async (req: Request, res: Response) => {
+  router.get('/account/wishlist/saved', visitorReadLimiter, asyncHandler(async (req: Request, res: Response) => {
     res.json({ data: await mySavedProducts(sessionOf(req)) });
   }));
 

@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, serial, integer, varchar, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { items } from './inventory';
 import { storefrontBuyerAccounts } from './storefront';
@@ -12,6 +12,8 @@ export const storefrontWishlistItems = pgTable('storefront_wishlist_items', {
   id: serial('id').primaryKey(),
   accountId: integer('account_id').notNull().references(() => storefrontBuyerAccounts.id),
   itemId: integer('item_id').notNull().references(() => items.id),
+  /** The name the site showed when the product was kept: a product gone from the site stays in the list as this */
+  productName: varchar('product_name', { length: 200 }).notNull(),
   isDeleted: integer('is_deleted').notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),

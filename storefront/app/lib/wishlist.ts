@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { RECENTLY_VIEWED_MAX } from '@erp/storefront/storefrontWishlistContracts';
 import type { StorefrontImage } from '@erp/storefront/storefrontContracts';
 
@@ -14,7 +14,10 @@ import type { StorefrontImage } from '@erp/storefront/storefrontContracts';
  *   browser refuses (a private window, a full disk) keeps nothing, and the page is the same without it.
  */
 let saved: ReadonlySet<string> | null = null;
-let asking = false;
+// every change of the store is a new generation: an ask still on its way when the store changed (a heart's answer, a
+// sign-out) is left out when it comes back, so an older list never replaces a newer one
+let generation = 0;
+let asking: number | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -24,8 +27,17 @@ const tell = () => { for (const listener of listeners) listener(); };
 
 /** The products kept, as one of the site's answers says (only what it holds is taken: address names) */
 export function setSaved(slugs: unknown): void {
-  saved = Array.isArray(slugs) ? new Set(slugs.filter((slug): slug is string => typeof slug === 'string' && slug.length <= 120)) : saved;
+  if (!Array.isArray(slugs)) return;
+  generation += 1;
+  saved = new Set(slugs.filter((slug): slug is string => typeof slug === 'string' && slug.length <= 120));
   tell();
+}
+
+/** Nothing known any more (the buyer signed out or in): the next heart asks afresh */
+function forgetSaved(): void {
+  generation += 1;
+  asking = null;
+  if (saved !== null) { saved = null; tell(); }
 }
 
 /**
@@ -36,18 +48,36 @@ export function useSaved(active: boolean): ReadonlySet<string> | null {
   const value = useSyncExternalStore(subscribe, () => saved, () => null);
   useEffect(() => {
     if (!active) {
-      if (saved !== null) { saved = null; tell(); }
+      forgetSaved();
       return;
     }
-    if (saved !== null || asking) return;
-    asking = true;
+    if (saved !== null || asking !== null) return;
+    const mine = generation;
+    asking = mine;
     fetch('/account/wishlist/saved', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
       .then(res => (res.ok ? res.json() as Promise<{ slugs?: unknown }> : null))
-      .then((answer) => { if (answer) setSaved(answer.slugs); })
+      .then((answer) => { if (answer && generation === mine) setSaved(answer.slugs); })
       .catch(() => undefined)
-      .finally(() => { asking = false; });
+      .finally(() => { if (asking === mine) asking = null; });
   }, [active]);
   return active ? value : null;
+}
+
+/**
+ * The root's watch over the session: whenever the buyer signs in or out (another buyer may follow in the same tab), what
+ * was known of the kept products is forgotten, whether or not a heart is on the page just then; and once signed out,
+ * «اخیراً دیده‌اید» too, so the next person at a shared browser does not see what the buyer looked at
+ */
+export function useSavedFollowsSession(signedIn: boolean): void {
+  const before = useRef(signedIn);
+  // a layout effect: it runs before the page's hearts ask (their effects come after every layout effect), so what they
+  // learn of the new session is never forgotten after them
+  useLayoutEffect(() => {
+    if (before.current === signedIn) return;
+    before.current = signedIn;
+    forgetSaved();
+    if (!signedIn) forgetRecent();
+  }, [signedIn]);
 }
 
 /** One product of «اخیراً دیده‌اید»: enough for its small card, never a price (a price kept here would grow old) */

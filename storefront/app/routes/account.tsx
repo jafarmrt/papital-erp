@@ -129,7 +129,7 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
       {root?.wishlist ? (
         <Link to="/account/wishlist" data-wishlist-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
           علاقه‌مندی‌های من
-          <ChevronLeft className="size-5 text-muted-foreground" aria-hidden />
+          <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
         </Link>
       ) : null}
 
@@ -192,7 +192,7 @@ function OrdersSection({ orders }: { orders: AccountOrderPage }) {
                   <span className="block text-sm font-bold">{o.statusTitle}</span>
                   <span className="block text-sm">{formatPrice(o.payableAmount)}</span>
                 </span>
-                <ChevronLeft className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                <ChevronLeft className="size-5 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
               </Link>
             </li>
           ))}

@@ -116,22 +116,45 @@ describe('«علاقه‌مندی‌ها» on the pages', () => {
     const guest = await post('/account/wishlist', { slug: 'tile-earrings-sample', intent: 'add', next: '/products' });
     expect(guest.status).toBe(302);
     expect(guest.location).toBe('/account/sign-in?next=%2Faccount%2Fwishlist');
-    const kept = guest.cookies.find(c => c.startsWith('sf_wish='));
-    expect(kept).toMatch(/^sf_wish=tile-earrings-sample; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600/);
+    const kept = guest.cookies.find(c => c.startsWith('__Host-sf_wish='));
+    // on the https site only this very site can set it
+    expect(kept).toMatch(/^__Host-sf_wish=tile-earrings-sample; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600; Secure/);
     // a removal by a guest means nothing yet
-    expect((await post('/account/wishlist', { slug: 'tile-earrings-sample', intent: 'remove' })).cookies.some(c => c.startsWith('sf_wish='))).toBe(false);
+    expect((await post('/account/wishlist', { slug: 'tile-earrings-sample', intent: 'remove' })).cookies.some(c => c.startsWith('__Host-sf_wish='))).toBe(false);
     const buyer = await signedIn();
-    const back = await page('/account/wishlist', `${buyer.cookie}; sf_wish=tile-earrings-sample`);
+    const back = await page('/account/wishlist', `${buyer.cookie}; __Host-sf_wish=tile-earrings-sample`);
     expect(back.status).toBe(302);
     expect(back.location).toBe('/account/wishlist');
-    expect(back.cookies.some(c => c.startsWith('sf_wish=;') && c.includes('Max-Age=0'))).toBe(true);
+    expect(back.cookies.some(c => c.startsWith('__Host-sf_wish=;') && c.includes('Max-Age=0'))).toBe(true);
     expect((await mockState()).lists[buyer.phone]).toEqual(['tile-earrings-sample']);
     // a product gone from the site by then is said, and the cookie goes all the same
     const late = await signedIn();
-    const gone = await page('/account/wishlist', `${late.cookie}; sf_wish=no-such-product`);
+    const gone = await page('/account/wishlist', `${late.cookie}; __Host-sf_wish=no-such-product`);
     expect(gone.location).toBe('/account/wishlist?not-kept=gone');
-    expect(gone.cookies.some(c => c.startsWith('sf_wish=;'))).toBe(true);
+    expect(gone.cookies.some(c => c.startsWith('__Host-sf_wish=;'))).toBe(true);
     expect((await page('/account/wishlist?not-kept=gone', late.cookie)).html).toContain('دیگر روی سایت نیست');
+    // a cookie of the same name without the prefix (set by another site under the domain) adds nothing
+    const other = await signedIn();
+    expect((await page('/account/wishlist', `${other.cookie}; sf_wish=tile-earrings-sample`)).status).toBe(200);
+    expect((await mockState()).lists[other.phone]).toEqual([]);
+  });
+
+  it('says so when the list is full, and keeps the product waiting while the shop cannot answer', async () => {
+    const buyer = await signedIn();
+    await fetch(`${API}/__mock/wishlist?fail=409`);
+    const full = await page('/account/wishlist', `${buyer.cookie}; __Host-sf_wish=tile-earrings-sample`);
+    expect(full.location).toBe('/account/wishlist?not-kept=full');
+    expect(full.cookies.some(c => c.startsWith('__Host-sf_wish=;'))).toBe(true);
+    expect((await page('/account/wishlist?not-kept=full', buyer.cookie)).html).toContain('فهرست علاقه‌مندی‌های شما پر است');
+    // a shop that could not answer: no «دیگر روی سایت نیست», the cookie stays, and the page opened again adds it
+    await fetch(`${API}/__mock/wishlist?fail=503`);
+    const later = await page('/account/wishlist', `${buyer.cookie}; __Host-sf_wish=tile-earrings-sample`);
+    expect(later.status).toBe(200);
+    expect(later.html).toContain('هنوز افزوده نشد');
+    expect(later.html).not.toContain('دیگر روی سایت نیست');
+    expect(later.cookies.some(c => c.includes('sf_wish'))).toBe(false);
+    expect((await page('/account/wishlist', `${buyer.cookie}; __Host-sf_wish=tile-earrings-sample`)).location).toBe('/account/wishlist');
+    expect((await mockState()).lists[buyer.phone]).toEqual(['tile-earrings-sample']);
   });
 
   it('keeps and removes with a plain form, going back to the page it was on (and never off the site)', async () => {
@@ -205,6 +228,13 @@ describe('«علاقه‌مندی‌ها» off', () => {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'http://localhost' },
       }));
       expect(sent.status).toBe(404);
+      // a page opened before the switch went off: the script's heart says so in place, the page stays
+      const scripted = await off(new Request('http://localhost/account/wishlist.data', {
+        method: 'POST', body: new URLSearchParams({ slug: 'tile-necklace-sample', intent: 'add', js: '1' }),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'http://localhost' },
+      }));
+      expect(scripted.status).toBe(200);
+      expect(await scripted.text()).toContain('علاقه‌مندی‌ها اکنون روی سایت نیست.');
     } finally {
       await switchTo(true);
     }

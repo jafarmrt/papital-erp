@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Form, Link, redirect } from 'react-router';
 import type { Route } from './+types/accountWishlist';
 import type { StorefrontWishlist } from '@erp/storefront/storefrontWishlistContracts';
@@ -12,6 +13,7 @@ import {
 } from '../lib/wishlist.server';
 import { ProductCard } from '../components/ProductCard';
 import { RecentlyViewed } from '../components/RecentlyViewed';
+import { setSaved } from '../lib/wishlist';
 
 /**
  * v12 phase 12c (start plan V12_SITE_NEXT_START_PLAN.md §9.4): «علاقه‌مندی‌های من», the products the buyer keeps, the
@@ -25,19 +27,24 @@ const signInHere = '/account/sign-in?next=%2Faccount%2Fwishlist';
 const NOT_KEPT: Record<string, string> = {
   full: 'فهرست علاقه‌مندی‌های شما پر است؛ محصولی را که می‌خواستید، پس از برداشتن یکی دوباره نگه دارید.',
   gone: 'محصولی که می‌خواستید نگه دارید دیگر روی سایت نیست.',
+  later: 'محصولی که می‌خواستید نگه دارید هنوز افزوده نشد؛ چند لحظهٔ دیگر این صفحه را دوباره باز کنید.',
 };
 
 export async function loader({ request }: Route.LoaderArgs) {
   if (!(await wishlistOn()).hearts) throw new Response('پیدا نشد', { status: 404 });
   if (!sessionOf(request)) throw redirect(signInHere);
   // the product a guest's heart chose before signing in: added now, once
+  // (a shop that could not answer just then keeps it waiting, and says so: the page opened again tries once more)
   const pending = pendingWishOf(request);
+  let waiting = false;
   if (pending) {
     const answer = await changeWish(request, pending, true);
     if (answer.status === 401) throw redirect(signInHere, { headers: { 'Set-Cookie': clearSessionCookie() } });
     const headers = { 'Set-Cookie': clearPendingWishCookie() };
     if (answer.status === 200) throw redirect('/account/wishlist', { headers });
-    throw redirect(`/account/wishlist?not-kept=${answer.status === 409 ? 'full' : 'gone'}`, { headers });
+    if (answer.status === 409) throw redirect('/account/wishlist?not-kept=full', { headers });
+    if (answer.status === 404) throw redirect('/account/wishlist?not-kept=gone', { headers });
+    waiting = true;
   }
   const [list, buyer] = await Promise.all([accountCall<StorefrontWishlist>(request, 'GET', '/account/wishlist'), pricingGroup(request)]);
   if (list.status === 401) throw redirect(signInHere, { headers: { 'Set-Cookie': clearSessionCookie() } });
@@ -45,14 +52,19 @@ export async function loader({ request }: Route.LoaderArgs) {
   const entries = list.data.data.filter(entry => isProductSlug(entry.slug)).map(entry => ({
     slug: entry.slug, name: entry.name, card: entry.card ? groupPriced(entry.card, buyer) : null,
   }));
-  return { entries, max: list.data.max, notKept: NOT_KEPT[new URL(request.url).searchParams.get('not-kept') ?? ''] ?? '', siteUrl: siteEnv().siteUrl };
+  const notKept = waiting ? NOT_KEPT.later : NOT_KEPT[new URL(request.url).searchParams.get('not-kept') ?? ''] ?? '';
+  return { entries, max: list.data.max, notKept, siteUrl: siteEnv().siteUrl };
 }
 
 /** A heart of any page, and «برداشتن» of this one */
 export async function action({ request }: Route.ActionArgs) {
   if (!sameSite(request)) return crossSite();
-  if (!(await wishlistOn()).hearts) throw new Response('پیدا نشد', { status: 404 });
   const form = await request.formData();
+  // a page opened before the shop turned it off: the script's heart says so in place, and keeps the page
+  if (!(await wishlistOn()).hearts) {
+    if (form.get('js') === '1') return { error: 'علاقه‌مندی‌ها اکنون روی سایت نیست.' };
+    throw new Response('پیدا نشد', { status: 404 });
+  }
   const slug = String(form.get('slug') ?? '');
   const intent = String(form.get('intent') ?? '');
   if (!isProductSlug(slug) || (intent !== 'add' && intent !== 'remove')) return { error: 'این محصول پیدا نشد.' };
@@ -78,6 +90,8 @@ export function meta({ data, matches }: Route.MetaArgs) {
 export default function WishlistPage({ loaderData, actionData }: Route.ComponentProps) {
   const { entries, max, notKept } = loaderData;
   const said = (actionData as { error?: string } | undefined)?.error ?? '';
+  // this list is what the buyer keeps now: every heart of the next page shows it (one taken off here too)
+  useEffect(() => { setSaved(entries.map(entry => entry.slug)); }, [entries]);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-16 lg:pt-10">

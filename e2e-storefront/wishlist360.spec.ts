@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { SITE_MOCK_URL } from './support';
 
 /**
  * v12 phase 12c (start plan V12_SITE_NEXT_START_PLAN.md §9.4): «علاقه‌مندی‌ها» and «اخیراً دیده‌اید» on a phone with the
  * site's own script (the mock has the shop's switch on). A guest's heart leads to the sign-in, and the product is in
  * «علاقه‌مندی‌های من» once the new account is made; a signed-in buyer's heart changes in place, stays pressed after a
- * reload and is taken off again; the products seen last are below the next product, and «پاک کردن» forgets them.
+ * reload and is taken off again; one taken off in «علاقه‌مندی‌های من» is not pressed on the next page, and the shop's
+ * refusal is said on the card within the phone's width, for a few seconds; the products seen last are below the next product, and «پاک کردن» forgets them.
  */
 const hydrated = (page: Page) => page.waitForFunction(() => {
   const modules = (window as unknown as { __reactRouterRouteModules?: Record<string, unknown> }).__reactRouterRouteModules;
@@ -52,17 +54,47 @@ test('a signed-in buyer\'s heart changes in place, stays after a reload, and com
   // the product's page says the same, beside «اشتراک»
   await page.goto('/p/tile-necklace-sample');
   await hydrated(page);
-  await expect(heart(page, 'tile-necklace-sample')).toHaveText('در علاقه‌مندی‌ها');
+  await expect(heart(page, 'tile-necklace-sample')).toHaveAttribute('aria-pressed', 'true');
+  await expect(heart(page, 'tile-necklace-sample')).toHaveText('علاقه‌مندی');
   await heart(page, 'tile-necklace-sample').click();
   await expect(heart(page, 'tile-necklace-sample')).toHaveAttribute('aria-pressed', 'false');
   await page.goto('/account/wishlist');
   await expect(page.getByText('هنوز محصولی نگه نداشته‌اید.', { exact: false })).toBeVisible();
 });
 
+test('a product taken off in «علاقه‌مندی‌های من» is not pressed on the next page, and a refusal stays on the phone', async ({ page }) => {
+  await signUp(page, '/products');
+  await expect(page).toHaveURL(/\/products$/);
+  await hydrated(page);
+  await heart(page, 'tile-earrings-sample').click();
+  await expect(heart(page, 'tile-earrings-sample')).toHaveAttribute('aria-pressed', 'true');
+  // taken off on the list page with its plain «برداشتن», then back to the products by a link of the site
+  await page.goto('/account/wishlist');
+  await hydrated(page);
+  await page.getByRole('button', { name: /^برداشتن/ }).first().click();
+  await expect(page.getByText('هنوز محصولی نگه نداشته‌اید.', { exact: false })).toBeVisible();
+  await page.getByRole('link', { name: 'دیدن محصولات' }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await expect(heart(page, 'tile-earrings-sample')).toHaveAttribute('aria-pressed', 'false');
+  // the shop refuses the next heart (a full list): its word is on the card, inside the phone's width, and goes
+  await page.request.get(`${SITE_MOCK_URL}/__mock/wishlist?fail=409`);
+  const last = heart(page, 'tile-necklace-sample');
+  await last.click();
+  const said = page.locator('[role="status"]', { hasText: 'حداکثر' });
+  await expect(said).toBeVisible();
+  await expect(last).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  const box = await said.boundingBox();
+  expect(box && box.x >= 0 && box.x + box.width <= 360).toBe(true);
+  await expect(said).toBeHidden({ timeout: 10_000 });
+});
+
 test('the products seen last are below the next one, the newest first, until «پاک کردن»', async ({ page }) => {
   for (const slug of ['tile-earrings-sample', 'gift-set-sample', 'tile-necklace-sample']) {
     await page.goto(`/p/${slug}`);
     await hydrated(page);
+    // the page has noted it (its script does once the page is up) before the next one is opened
+    await page.waitForFunction(seen => (localStorage.getItem('sf_recent') ?? '').includes(`"${seen}"`), slug);
   }
   const row = page.locator('[data-recently-viewed]');
   await expect(row).toBeVisible();

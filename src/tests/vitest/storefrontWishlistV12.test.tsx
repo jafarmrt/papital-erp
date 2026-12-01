@@ -47,7 +47,7 @@ const list = async (enabled: boolean, canManage = true) => {
   await screen.findByText('گوشواره');
 };
 
-describe('«علاقه‌مندی‌ها» in «کالاهای سایت»', () => {
+describe('wishlist in the site products screen', () => {
   it('counts the accounts that keep each product in a column of its own', async () => {
     await list(false);
     const table = screen.getByRole('table');
@@ -77,7 +77,7 @@ describe('«علاقه‌مندی‌ها» in «کالاهای سایت»', () =
   });
 });
 
-describe('«علاقه‌مندی‌ها» in the menus', () => {
+describe('wishlist in the menus', () => {
   it('is a page of the site a menu may lead to, at the site\'s own address', () => {
     expect(MENU_SITE_PAGES.wishlist).toEqual({ title: 'علاقه‌مندی‌ها', path: '/account/wishlist' });
   });

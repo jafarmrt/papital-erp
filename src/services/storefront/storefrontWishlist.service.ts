@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { items, storefrontProducts, storefrontWishlistItems } from '../../db/schema.js';
+import { storefrontProducts, storefrontWishlistItems } from '../../db/schema.js';
 import { ConflictError, NotFoundError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
@@ -15,10 +15,12 @@ import { wishlistOn } from './storefrontWishlistSwitch.js';
  * the site, and the switch «علاقه‌مندی‌ها روی سایت باشد» (`sf_wishlist_enabled`, off by default; while it is off every
  * wishlist route is the same 404, as are all account routes while the site takes no orders). An account reads and changes
  * only its own list, through its session; a product is added only while it is on the site, and one that leaves the site
- * stays in the list as its name only. One account's list changes one at a time (an advisory lock), so the cap and the
+ * stays in the list as the name the site showed when it was kept (never a name the ERP gives the item later). One account's list changes one at a time (an advisory lock), so the cap and the
  * one live row a product hold under concurrent taps; the partial unique index is the last guard. Every change writes its
- * audit row naming the account and the item only. The ERP shows no account's list: only how many accounts keep each
- * product (`wishlistCounts`, in «کالاهای سایت»).
+ * audit row naming the account and the item only. No screen of the ERP shows an account's list: only how many accounts
+ * keep each product (`wishlistCounts`, in «کالاهای سایت»); the audit log and the data export name the account's number,
+ * as every other buyer record does, and are for those who may read them. A product kept again after it was taken off
+ * is a new row (docs/rules/DEBT_LESSONS.md); the per-buyer limit of the writes bounds how fast rows can grow.
  */
 const notFound = () => new NotFoundError('پیدا نشد');
 
@@ -34,11 +36,10 @@ async function lockList(tx: DbExecutor, accountId: number): Promise<void> {
 
 const live = (accountId: number) => and(eq(storefrontWishlistItems.accountId, accountId), eq(storefrontWishlistItems.isDeleted, 0));
 
-/** The account's live rows, the newest first, with each item's name and address name */
+/** The account's live rows, the newest first, with each product's address name and the name it had when it was kept */
 async function rowsOf(executor: DbExecutor, accountId: number) {
-  return executor.select({ id: storefrontWishlistItems.id, itemId: storefrontWishlistItems.itemId, slug: storefrontProducts.slug, name: items.name })
+  return executor.select({ id: storefrontWishlistItems.id, itemId: storefrontWishlistItems.itemId, slug: storefrontProducts.slug, name: storefrontWishlistItems.productName })
     .from(storefrontWishlistItems)
-    .innerJoin(items, eq(items.id, storefrontWishlistItems.itemId))
     .innerJoin(storefrontProducts, eq(storefrontProducts.itemId, storefrontWishlistItems.itemId))
     .where(live(accountId))
     .orderBy(desc(storefrontWishlistItems.createdAt), desc(storefrontWishlistItems.id));
@@ -80,7 +81,7 @@ export async function keepProduct(rawToken: unknown, slug: string): Promise<Stor
       if (rows.length >= WISHLIST_MAX) {
         throw new ConflictError(`در علاقه‌مندی‌ها حداکثر ${WISHLIST_MAX.toLocaleString('fa-IR')} محصول می‌ماند؛ یکی را بردارید و دوباره امتحان کنید.`, undefined, 'STOREFRONT_WISHLIST_FULL');
       }
-      const [created] = await tx.insert(storefrontWishlistItems).values({ accountId: account.id, itemId: product.itemId })
+      const [created] = await tx.insert(storefrontWishlistItems).values({ accountId: account.id, itemId: product.itemId, productName: product.name.slice(0, 200) })
         .returning({ id: storefrontWishlistItems.id });
       await logActivity({
         tx, username: STOREFRONT_BOT_USER, action: 'CREATE', entity: 'علاقه‌مندی خریدار سایت', entityId: created.id,

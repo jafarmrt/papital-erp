@@ -8,7 +8,7 @@ import { publicSettings } from './api.server';
  *
  * - The hearts, «علاقه‌مندی‌های من» and «اخیراً دیده‌اید» are there only while the shop's switch is on, and the first
  *   two (an account's own) only while the site takes orders, as every account page (`wishlistOn`).
- * - A guest's heart keeps the product in a cookie of its own for ten minutes (`sf_wish`, httpOnly, set only by a form of
+ * - A guest's heart keeps the product in a cookie of its own for ten minutes (`sf_wish`, `__Host-sf_wish` on https; httpOnly, set only by a form of
  *   this site), and the sign-in leads to «علاقه‌مندی‌های من», which adds it once the buyer is signed in.
  * - Which products a buyer keeps (for the hearts) is kept a minute in this process, by a hash of the session (never the
  *   session itself); a change made through this server replaces it at once.
@@ -21,14 +21,16 @@ export async function wishlistOn(): Promise<{ hearts: boolean; recent: boolean }
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const isProductSlug = (value: unknown): value is string => typeof value === 'string' && value.length <= 120 && SLUG.test(value);
 
-const PENDING_COOKIE = 'sf_wish';
+// on the live https site the cookie's name starts `__Host-`: only this very site can set it (no other site under the
+// same domain, no plain-http answer), so nothing but this site's own heart puts a product in waiting
 const PENDING_MAX_AGE = 600;
+const pendingCookie = () => (secure() ? '__Host-sf_wish' : 'sf_wish');
 export const pendingWishOf = (request: Request): string => {
-  const slug = cookieOf(request, PENDING_COOKIE);
+  const slug = cookieOf(request, pendingCookie());
   return isProductSlug(slug) ? slug : '';
 };
-export const pendingWishCookie = (slug: string) => `${PENDING_COOKIE}=${slug}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${PENDING_MAX_AGE}${secure()}`;
-export const clearPendingWishCookie = () => `${PENDING_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure()}`;
+export const pendingWishCookie = (slug: string) => `${pendingCookie()}=${slug}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${PENDING_MAX_AGE}${secure()}`;
+export const clearPendingWishCookie = () => `${pendingCookie()}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure()}`;
 
 const KEPT_MS = 60_000;
 const KEPT_MAX = 500;

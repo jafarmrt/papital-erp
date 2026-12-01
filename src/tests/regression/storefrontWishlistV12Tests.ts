@@ -20,9 +20,10 @@ import { siteLinkResolver, type LinkRef } from '../../services/storefront/storef
  *   takes its target state, and a repeat writes no second audit row. The site's settings say it.
  * - Signed in, an account keeps a product that is on the site (twice is still once), not one off the site (404) nor a
  *   malformed address (422), and reads its list as the cards anyone sees in a list (no cost, no other price, no stock
- *   count beyond the card's); a product that leaves the site stays as its name only. Removing is a soft delete; kept
+ *   count beyond the card's); a product that leaves the site stays as the name it had when it was kept. Removing is a soft delete; kept
  *   again, it is a new row. Another account reads none of it and removes nothing of it; a guest is 401.
- * - A full list keeps its products (409), «کالاهای سایت» counts the accounts per product, every change writes its audit
+ * - A full list keeps its products (409), also under two taps at once, and one product sent five times at once is one
+ *   row; the reads have the per-visitor limit. «کالاهای سایت» counts the accounts per product, every change writes its audit
  *   row with the account and item only, and nothing of it is open while the site takes no orders. A menu's link to
  *   «علاقه‌مندی‌ها» leads there only while the switch is on and orders are taken.
  */
@@ -38,7 +39,7 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
   const id = 'reg_storefront_wishlist_v12_p12c';
   if (!shouldRun(id, 'v12', 'phase12', 'storefront', 'wishlist', 'customers')) return results;
 
-  const name = 'v12 phase 12c: «علاقه‌مندی‌ها» is 404 until its switch is on; an account keeps, reads and removes only its own products on the site, as public cards, up to its cap; the ERP counts them per product only';
+  const name = 'v12 phase 12c: the wishlist is 404 until its switch is on; an account keeps, reads and removes only its own products on the site, as public cards, up to its cap; the ERP counts them per product only';
   const tStart = Date.now();
   const itemIds: number[] = [];
   const phoneKeys: string[] = [];
@@ -113,6 +114,7 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
     const tokenA = await register(phoneA);
     const tokenB = await register(phoneB);
     const [accountA] = await orm.select({ id: storefrontBuyerAccounts.id }).from(storefrontBuyerAccounts).where(eq(storefrontBuyerAccounts.phoneKey, phoneMatchKey(phoneA)));
+    const [accountB] = await orm.select({ id: storefrontBuyerAccounts.id }).from(storefrontBuyerAccounts).where(eq(storefrontBuyerAccounts.phoneKey, phoneMatchKey(phoneB)));
     const W = '/api/storefront/v1/account/wishlist';
 
     // 1) the switch off: every route is 404, signed in or not; the settings say it is off
@@ -184,9 +186,10 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
       wrong.push(`the counts: ${JSON.stringify([...counted])} ${admin1.body.wishlistEnabled}`);
     }
 
-    // 7) a product that leaves the site stays as its name only
+    // 7) a product that leaves the site stays as the name it had when it was kept (a name the ERP gives it later is not told)
     const [bandRow] = await orm.select({ version: storefrontProducts.version }).from(storefrontProducts).where(eq(storefrontProducts.itemId, band.id));
     await erp.put(`/api/storefront/products/${band.id}`, { published: false, slug: slugBand, seoTitle: '', seoDescription: '', sortOrder: 0, version: bandRow.version });
+    await orm.update(items).set({ name: `دستبند علاقه ${tag} نام داخلی تازه` }).where(eq(items.id, band.id));
     forgetOnSale();
     const gone = ((await site(tokenA).get(W)).body.data as typeof list).data.find(e => e.slug === slugBand);
     if (!gone || gone.card !== null || gone.name !== `دستبند علاقه ${tag}`) wrong.push(`a product gone: ${JSON.stringify(gone)}`);
@@ -216,13 +219,29 @@ export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...e
     itemIds.push(...fillers.map(f => f.id));
     const others = fillers.map(f => f.id);
     {
-      await orm.insert(storefrontWishlistItems).values(others.map(itemId => ({ accountId: accountA.id, itemId })));
+      await orm.insert(storefrontWishlistItems).values(others.map(itemId => ({ accountId: accountA.id, itemId, productName: `پرکننده ${itemId}` })));
       await erp.put(`/api/storefront/products/${band.id}`, { published: true, slug: slugBand, seoTitle: '', seoDescription: '', sortOrder: 0, version: bandRow.version + 1 });
       forgetOnSale();
       const full = await site(tokenA).post(`${W}/${slugBand}`);
       if (full.status !== 409 || full.body.code !== 'STOREFRONT_WISHLIST_FULL') wrong.push(`a full list: ${full.status} ${JSON.stringify(full.body)}`);
       const kept = await site(tokenA).post(`${W}/${slugRing}`);
       if (kept.status !== 200) wrong.push(`a product already kept in a full list: ${kept.status}`);
+      // taps at the same moment: one place left, two products sent together, one is kept and the list stays at its cap
+      await site(tokenA).del(`${W}/${slugRing}`);
+      const both = await Promise.all([site(tokenA).post(`${W}/${slugRing}`), site(tokenA).post(`${W}/${slugBand}`)]);
+      const liveA = (await orm.select({ n: sql<number>`count(*)::int` }).from(storefrontWishlistItems)
+        .where(and(eq(storefrontWishlistItems.accountId, accountA.id), eq(storefrontWishlistItems.isDeleted, 0))))[0].n;
+      if (JSON.stringify(both.map(r => r.status).sort()) !== '[200,409]' || liveA !== WISHLIST_MAX) wrong.push(`two taps at the cap: ${both.map(r => r.status).join(',')} ${liveA}`);
+    }
+
+    // 9b) the same product sent several times at once is one live row; the reads have the per-visitor limit
+    const many = await Promise.all(Array.from({ length: 5 }, () => site(tokenB).post(`${W}/${slugBand}`)));
+    const bandRowsB = (await orm.select({ n: sql<number>`count(*)::int` }).from(storefrontWishlistItems)
+      .where(and(eq(storefrontWishlistItems.accountId, accountB.id), eq(storefrontWishlistItems.itemId, band.id), eq(storefrontWishlistItems.isDeleted, 0))))[0].n;
+    if (many.some(r => r.status !== 200) || bandRowsB !== 1) wrong.push(`one product sent five times at once: ${many.map(r => r.status).join(',')} ${bandRowsB}`);
+    for (const path of [W, `${W}/saved`]) {
+      const limit = (await site(tokenB).get(path)).headers['ratelimit-limit'];
+      if (limit !== '120') wrong.push(`the per-visitor read limit of ${path}: ${limit}`);
     }
 
     // 10) nothing of it while the site takes no orders

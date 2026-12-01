@@ -7,9 +7,7 @@ import { takenCountLimiter } from '../middleware/takenCount.js';
 import { validate } from '../middleware/validate.js';
 import { NotFoundError, UnauthorizedError } from '../errors/customErrors.js';
 import { isStorefrontApiKey, isStorefrontEnabled } from '../services/storefront/storefrontSettings.service.js';
-import {
-  CATALOG_PAGE_MAX, CATALOG_SORTS, catalogFacets, catalogPage, productBySlug, publicSettings, storefrontMediaFile,
-} from '../services/storefront/storefrontCatalog.service.js';
+import { CATALOG_PAGE_MAX, CATALOG_SORTS, catalogFacets, catalogPage, productBySlug, publicSettings, storefrontMediaFile } from '../services/storefront/storefrontCatalog.service.js';
 import { STOREFRONT_QUERY_TEXT_MAX, STOREFRONT_SLUG_MAX } from '../lib/storefront/storefrontRules.js';
 import { CATALOG_PRICE_PATTERN } from '../lib/storefront/storefrontCatalogFilters.js';
 import { publicBrand } from '../services/storefront/storefrontBrand.service.js';
@@ -555,6 +553,6 @@ router.delete('/account/addresses/:id', writeLimiter, validate(addressSchema), a
 }));
 
 // v12 phase 12c: the account's «علاقه‌مندی‌ها» (`storefrontApiWishlist.routes.ts`)
-router.use(storefrontWishlistRoutes({ writeLimiter, sessionOf }));
+router.use(storefrontWishlistRoutes({ writeLimiter, visitorReadLimiter, sessionOf }));
 
 export default router;
