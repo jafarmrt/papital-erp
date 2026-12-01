@@ -14,7 +14,8 @@ import { faDay, faDigits, faNumber, priceUnit, tomanDigits } from '../lib/format
 import { pageMeta, productMeta } from '../lib/meta';
 import { whatsappLink } from '../lib/whatsapp';
 import type { StorefrontProductCard } from '@erp/storefront/storefrontContracts';
-import { ProductCard, ProductImage } from '../components/ProductCard';
+import { ProductCard } from '../components/ProductCard';
+import { ProductGallery } from '../components/ProductGallery';
 import { StockBadge } from '../components/StockBadge';
 import { DiscountBadge, WasPrice } from '../components/WasPrice';
 import { saleEndOf, wasPriceOf } from '../lib/compareAt';
@@ -135,24 +136,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
       </nav>
 
       <div className="mt-4 grid gap-8 lg:mt-6 lg:grid-cols-12 lg:gap-12">
-        <section aria-label="تصویرهای محصول" className="lg:col-span-7">
-          <ul className="scrollbar-none -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 lg:mx-0 lg:grid lg:grid-cols-2 lg:gap-4 lg:overflow-visible lg:px-0">
-            {images.map((image, i) => (
-              <li key={image.sha256} className={`w-[86%] shrink-0 snap-center sm:w-[60%] lg:w-auto ${i === 0 ? 'lg:col-span-2' : ''}`}>
-                <div className="overflow-hidden rounded-surface border border-border bg-card">
-                  <ProductImage image={image} eager={i === 0} sizes={i === 0 ? '(min-width: 1024px) 680px, 86vw' : '(min-width: 1024px) 330px, 86vw'} />
-                </div>
-              </li>
-            ))}
-            {/* a product with no photo yet shows the same empty white frame its card does */}
-            {images.length ? null : (
-              <li aria-hidden className="w-[86%] shrink-0 sm:w-[60%] lg:col-span-2 lg:w-auto">
-                <div className="overflow-hidden rounded-surface border border-border bg-card"><ProductImage image={null} sizes="" /></div>
-              </li>
-            )}
-          </ul>
-          {images.length > 1 ? <p className="mt-2 text-center text-sm text-muted-foreground lg:hidden">{`${faNumber(images.length)} تصویر، برای دیدن بقیه بکشید`}</p> : null}
-        </section>
+        {/* a product reached from another product starts at its own first photo */}
+        <ProductGallery key={item.slug} images={images} />
 
         <section className="lg:col-span-5">
           <div className="lg:sticky lg:top-28">
