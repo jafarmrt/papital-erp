@@ -61,8 +61,8 @@ const coverOf = (copy: { coverAssetId?: unknown }): number | null => (isId(copy.
 
 /**
  * The parts of a copy a news item may have, each rebuilt from the fields its kind is drawn from: a text is its checked
- * text (`safeRichDoc`) and is passed over when that is refused or empty, a gallery is its title and the images it names by a
- * whole id. So a row changed by hand cannot send a part of another kind (a row of products, a button) or a field of its
+ * text (`safeRichDoc`) and is passed over when that is refused or empty, a gallery is its title, the images it names by a
+ * whole id, its layout and its button (site design piece 14). So a row changed by hand cannot send a part of another kind (a row of products, a button) or a field of its
  * own, and a part that is no part takes neither the item nor the list down.
  */
 function partsOf(copy: { sections?: unknown }): PageSection[] {
@@ -75,7 +75,12 @@ function partsOf(copy: { sections?: unknown }): PageSection[] {
     }
     const images = (Array.isArray(section.images) ? section.images : [])
       .flatMap(image => (isRecord(image) && isId(image.assetId) ? [{ assetId: image.assetId, alt: typeof image.alt === 'string' ? image.alt : '' }] : []));
-    return [{ kind: 'gallery', background: 'white', title: typeof section.title === 'string' ? section.title : '', images }];
+    // site design piece 14: its layout and button too (the button's address is checked again on its way out, `publicSection`)
+    const words = (value: unknown) => (typeof value === 'string' ? value : '');
+    return [{
+      kind: 'gallery', background: 'white', title: words(section.title), images,
+      layout: section.layout === 'strip' ? 'strip' : 'grid', buttonLabel: words(section.buttonLabel), buttonHref: words(section.buttonHref),
+    }];
   });
 }
 const summaryOf = (copy: { summary?: unknown }, parts: readonly PageSection[]): string => (

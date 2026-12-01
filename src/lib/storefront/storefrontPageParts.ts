@@ -161,6 +161,14 @@ export const ICON_CARDS_MIN = 2;
 export const ICON_CARDS_MAX = 4;
 export const GALLERY_MIN = 2;
 export const GALLERY_MAX = 12;
+export const GALLERY_LAYOUTS = ['grid', 'strip'] as const;
+export type GalleryLayout = typeof GALLERY_LAYOUTS[number];
+export const GALLERY_LAYOUT_TITLES: Readonly<Record<GalleryLayout, string>> = { grid: 'جدول', strip: 'یک ردیف' };
+/** the photos «یک ردیف» shows at most */
+export const GALLERY_STRIP_MAX = 6;
+export const FORM_LAYOUTS = ['full', 'compact'] as const;
+export type FormLayout = typeof FORM_LAYOUTS[number];
+export const FORM_LAYOUT_TITLES: Readonly<Record<FormLayout, string>> = { full: 'کامل', compact: 'فشرده (فیلدها در یک ردیف)' };
 export const IMAGE_ALT_MAX = 120;
 export const PEOPLE_MAX = 8;
 export const PERSON_NAME_MAX = 60;
@@ -211,7 +219,14 @@ export interface TextImageSection extends SectionBase {
 export interface IconCard { icon: PageIcon; title: string; text: string }
 export interface IconCardsSection extends SectionBase { kind: 'iconCards'; title: string; cards: IconCard[] }
 export interface GalleryImage { assetId: number; alt: string }
-export interface GallerySection extends SectionBase { kind: 'gallery'; title: string; images: GalleryImage[] }
+/**
+ * Site design piece 14: `layout` «جدول» (`grid`, what a gallery saved before it has none of is) or «یک ردیف» (`strip`, up
+ * to six square photos in one row, a row to slide on a phone), and a button beside the title (an https address too, for
+ * Instagram). Optional: a copy saved before the piece has none of them.
+ */
+export interface GallerySection extends SectionBase {
+  kind: 'gallery'; title: string; images: GalleryImage[]; layout?: GalleryLayout; buttonLabel?: string; buttonHref?: string;
+}
 export interface Person { imageAssetId: number | null; name: string; role: string; contact: string }
 export interface PeopleSection extends SectionBase { kind: 'people'; title: string; people: Person[] }
 export interface MapSection extends SectionBase {
@@ -220,7 +235,11 @@ export interface MapSection extends SectionBase {
 export interface ProductsSection extends SectionBase { kind: 'products'; title: string; source: 'items' | 'collection'; itemIds: number[]; collection: string }
 export interface ButtonSection extends SectionBase { kind: 'button'; label: string; href: string }
 /** v12 phase 10f: one of «فرم‌های سایت», drawn with its own title and words (null = not picked yet); it shows only while that form is on the site */
-export interface FormSection extends SectionBase { kind: 'form'; formId: number | null }
+export interface FormSection extends SectionBase {
+  kind: 'form'; formId: number | null;
+  /** site design piece 14: «کامل» (`full`, what a part saved before it has none of is) or «فشرده» (`compact`), for a short form (`formFitsCompact`) */
+  layout?: FormLayout;
+}
 export interface ShippingMethodsSection extends SectionBase { kind: 'shippingMethods'; title: string }
 export interface FaqItem { question: string; answer: string }
 /** site design piece 11: questions and their answers, each opened on its own on the site */

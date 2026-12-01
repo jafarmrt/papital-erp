@@ -100,12 +100,12 @@ function auditSection(section: PageSection): Record<string, unknown> {
       return { ...base, title: section.title, text: doc.text, links: [...doc.links, ...(section.buttonHref ? [section.buttonHref] : [])], ...withImages };
     }
     case 'iconCards': return { ...base, title: section.title, cards: section.cards.map(card => `${card.title}: ${card.text}`.slice(0, AUDIT_TEXT_MAX)) };
-    case 'gallery': return { ...base, title: section.title, ...withImages };
+    case 'gallery': return { ...base, title: section.title, ...(section.layout === 'strip' ? { layout: 'strip' } : {}), ...(section.buttonHref ? { button: section.buttonLabel, links: [section.buttonHref] } : {}), ...withImages };
     case 'people': return { ...base, title: section.title, people: section.people.map(person => [person.name, person.role, person.contact].filter(Boolean).join('، ')), ...withImages };
     case 'map': return { ...base, title: section.title, address: section.address, links: [section.neshanUrl, section.baladUrl, section.googleUrl].filter(Boolean), ...withImages };
     case 'products': return { ...base, title: section.title, ...(section.source === 'items' ? { items: section.itemIds } : { collection: section.collection }) };
     case 'button': return { ...base, label: section.label, links: [section.href].filter(Boolean) };
-    case 'form': return { ...base, formId: section.formId };
+    case 'form': return { ...base, formId: section.formId, ...(section.layout === 'compact' ? { layout: 'compact' } : {}) };
     case 'shippingMethods': return { ...base, title: section.title };
     case 'faq': return { ...base, title: section.title, items: section.items.map(item => `${item.question}: ${item.answer}`.slice(0, AUDIT_TEXT_MAX)) };
     // site design piece 12

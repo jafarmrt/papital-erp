@@ -2,7 +2,7 @@ import { Suspense, lazy, useId } from 'react';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import type { MenuLinkOptions } from '../../../lib/storefront/storefrontMenuContracts';
 import {
-  BUTTON_LABEL_MAX, CARD_TEXT_MAX, CARD_TITLE_MAX, GALLERY_MAX, ICON_CARDS_MAX, IMAGE_ALT_MAX, MAP_ADDRESS_MAX, PAGE_ICONS, PAGE_ICON_TITLES, PEOPLE_MAX,
+  BUTTON_LABEL_MAX, CARD_TEXT_MAX, CARD_TITLE_MAX, GALLERY_LAYOUTS, GALLERY_LAYOUT_TITLES, GALLERY_MAX, GALLERY_STRIP_MAX, ICON_CARDS_MAX, IMAGE_ALT_MAX, MAP_ADDRESS_MAX, PAGE_ICONS, PAGE_ICON_TITLES, PEOPLE_MAX,
   PERSON_CONTACT_MAX, PERSON_NAME_MAX, PERSON_ROLE_MAX, PRODUCT_ROW_MAX, SECTION_TEXT_MAX, SECTION_TITLE_MAX, isHomeSectionKind, type HomeSection, type PageIcon, type PageSection,
 } from '../../../lib/storefront/storefrontPageRules';
 import { formatPersianNumber } from '../../../utils/persianNumber';
@@ -148,10 +148,22 @@ export function SectionFields({ section, name, disabled, assets, options, onChan
             onClick={() => onChange({ ...section, cards: [...section.cards, { icon: 'star', title: '', text: '' }] })}><Plus className="h-4 w-4" />کارت تازه</button>
         </div>
       );
-    case 'gallery':
+    case 'gallery': {
+      const strip = section.layout === 'strip';
       return (
         <div className="space-y-3">
           {input('title', 'عنوان بخش (اختیاری)', section.title, SECTION_TITLE_MAX, title => onChange({ ...section, title }))}
+          {/* site design piece 14: a grid, or one row of square photos with a button beside the title (for Instagram) */}
+          <div>
+            <label htmlFor={`${id}-layout`} className={label}>شکل گالری</label>
+            <select id={`${id}-layout`} className={field} value={strip ? 'strip' : 'grid'} onChange={e => onChange({ ...section, layout: e.target.value === 'strip' ? 'strip' : 'grid' })}>
+              {GALLERY_LAYOUTS.map(layout => <option key={layout} value={layout}>{GALLERY_LAYOUT_TITLES[layout]}</option>)}
+            </select>
+            <p className={hint}>{strip
+              ? `یک ردیف تا ${formatPersianNumber(GALLERY_STRIP_MAX)} عکس مربع؛ در گوشی ردیف با انگشت جابه‌جا می‌شود.`
+              : 'عکس‌ها مربع، دو ستون در گوشی و سه ستون در کامپیوتر.'}</p>
+            {strip && section.images.length > GALLERY_STRIP_MAX ? <p role="alert" className="mt-1 text-xs text-rose-700">{`این شکل حداکثر ${formatPersianNumber(GALLERY_STRIP_MAX)} عکس می‌گیرد؛ عکس‌ها را کم کنید یا «جدول» را برگزینید.`}</p> : null}
+          </div>
           <ul className="space-y-3">
             {section.images.map((item, index) => (
               <li key={`${index}-${item.assetId}`} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
@@ -168,8 +180,13 @@ export function SectionFields({ section, name, disabled, assets, options, onChan
           {section.images.length < GALLERY_MAX && image('افزودن عکس به گالری', null, (assetId) => {
             if (assetId !== null && !section.images.some(g => g.assetId === assetId)) onChange({ ...section, images: [...section.images, { assetId, alt: '' }] });
           })}
+          <div className="grid gap-3 md:grid-cols-2">
+            {input('gallery-button-label', 'نوشتهٔ دکمهٔ کنار عنوان (اختیاری)', section.buttonLabel ?? '', BUTTON_LABEL_MAX, buttonLabel => onChange({ ...section, buttonLabel }))}
+            {input('gallery-button-href', 'پیوند دکمه', section.buttonHref ?? '', 300, buttonHref => onChange({ ...section, buttonHref }), { ltr: true, placeholder: 'https://instagram.com/… یا /products' })}
+          </div>
         </div>
       );
+    }
     case 'people':
       return (
         <div className="space-y-3">
