@@ -1,0 +1,116 @@
+import { useState, type FormEvent } from 'react';
+import { PenLine } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { useCollectionRenamePlanMutation, useRenameCollectionMutation } from '../../../hooks/queries/useStorefrontCollectionQueries';
+import type { CollectionRenamePlan, CollectionRenameResult } from '../../../lib/storefront/storefrontCollectionContracts';
+import { MENU_LOCATION_TITLES, type MenuLocation } from '../../../lib/storefront/storefrontMenuRules';
+import { lookalikeCollection } from '../../../lib/media/collectionNames';
+import { errorMessageOf } from '../../../utils';
+import { formatPersianNumber } from '../../../utils/persianNumber';
+
+/**
+ * Collections in bulk, piece 12-2 (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §12.3): rename a collection, or merge it into
+ * one that already exists. The new name is checked first: the screen shows what will change (products, sales, «صفحه‌های
+ * ویژه», buyer groups, menus, the collection's words, the old address) and the pages whose sections still name the old
+ * collection, which the owner changes by hand; only then is the rename sent.
+ */
+const button = 'inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-50';
+const menuTitle = (location: string) => MENU_LOCATION_TITLES[location as MenuLocation] ?? location;
+const titles = (rows: Array<{ title: string }>) => rows.map(r => `«${r.title}»`).join('، ');
+
+function PlanLines({ plan }: { plan: CollectionRenamePlan }) {
+  const n = formatPersianNumber;
+  const lines = [
+    `${n(plan.products)} محصول نام «${plan.to}» را می‌گیرند.`,
+    plan.merging ? `کالکشن «${plan.to}» از پیش هست: دو کالکشن یکی می‌شوند.` : '',
+    plan.sales.length ? `حراج: ${titles(plan.sales)}` : '',
+    plan.campaigns.length ? `صفحهٔ ویژه: ${titles(plan.campaigns)}` : '',
+    plan.groups.length ? `گروه خریداران: ${titles(plan.groups)}` : '',
+    plan.menus.length ? `پیوند منو در ${plan.menus.map(menuTitle).join('، ')}` : '',
+    plan.words === 'move' ? 'متن و تصویر کالکشن با نام تازه می‌ماند.' : '',
+    plan.words === 'keep-both' ? `کالکشن «${plan.to}» متن و تصویر خودش را دارد؛ متن «${plan.from}» جدا و بی‌محصول در فهرست می‌ماند.` : '',
+    'نشانی قدیمی صفحهٔ کالکشن در سایت به نشانی تازه می‌رود.',
+  ].filter(Boolean);
+  return (
+    <ul className="list-disc space-y-1 ps-5 text-xs leading-6 text-slate-700">
+      {lines.map(line => <li key={line}>{line}</li>)}
+    </ul>
+  );
+}
+
+function PagesLeft({ pages }: { pages: CollectionRenamePlan['pages'] }) {
+  if (pages.length === 0) return null;
+  return (
+    <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-900">
+      {`این صفحه‌ها در بخش‌هایشان نام کالکشن قدیم را دارند و خودکار عوض نمی‌شوند؛ پس از تغییر نام، در «صفحه‌های سایت» بازشان کنید و کالکشن تازه را برگزینید: ${pages.map(p => `«${p.title}»`).join('، ')}`}
+    </p>
+  );
+}
+
+const doneText = (r: CollectionRenameResult) => (r.merged
+  ? `کالکشن «${r.from}» در «${r.to}» یکی شد (${formatPersianNumber(r.products)} محصول).`
+  : `نام کالکشن «${r.from}» به «${r.to}» تغییر کرد (${formatPersianNumber(r.products)} محصول).`);
+
+export function CollectionRenamePanel({ name, names }: { name: string; names: readonly string[] }) {
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState('');
+  const plan = useCollectionRenamePlanMutation();
+  const rename = useRenameCollectionMutation();
+  const [done, setDone] = useState<CollectionRenameResult | null>(null);
+  const shown = plan.data && plan.data.to === to.replace(/\s+/g, ' ').trim() ? plan.data : null;
+  const like = lookalikeCollection(to.replace(/\s+/g, ' ').trim(), names.filter(n => n !== name));
+
+  const check = (e: FormEvent) => {
+    e.preventDefault();
+    plan.mutate({ from: name, to }, { onError: (error) => { toast.error(errorMessageOf(error)); } });
+  };
+  const send = () => {
+    rename.mutate({ from: name, to }, {
+      onSuccess: (result) => {
+        toast.success(doneText(result));
+        setDone(result);
+      },
+      onError: (error) => { toast.error(errorMessageOf(error)); },
+    });
+  };
+
+  if (done) {
+    return (
+      <div className="space-y-2" aria-label={`تغییر نام کالکشن ${name}`} role="group">
+        <p className="text-xs font-bold text-emerald-800">{doneText(done)}</p>
+        <PagesLeft pages={done.pages} />
+      </div>
+    );
+  }
+  if (!open) {
+    return (
+      <button type="button" className={`${button} border border-slate-200 bg-white text-slate-700`} onClick={() => setOpen(true)}>
+        <PenLine size={14} aria-hidden /> تغییر نام یا یکی کردن با کالکشن دیگر
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={check} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3" aria-label={`تغییر نام کالکشن ${name}`}>
+      <label className="block text-xs font-bold text-slate-700">
+        <span className="mb-1 block">{`نام تازهٔ «${name}» (نام کالکشنی موجود: یکی کردن با آن)`}</span>
+        <input className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" value={to} list={`rename-names-${name}`}
+          onChange={e => setTo(e.target.value)} />
+        <datalist id={`rename-names-${name}`}>{names.filter(n => n !== name).map(n => <option key={n} value={n} />)}</datalist>
+      </label>
+      {like && <p className="text-xs leading-6 text-amber-800">{`«${to.trim()}» شبیه کالکشن موجود «${like}» است ولی یکی نیست؛ برای یکی کردن، همان «${like}» را بنویسید.`}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className={`${button} border border-violet-200 bg-violet-50 text-violet-800`} disabled={!to.trim() || plan.isPending}>بررسی پیش از تغییر</button>
+        <button type="button" className={`${button} border border-slate-200 bg-white text-slate-700`} onClick={() => { setOpen(false); setTo(''); plan.reset(); }}>انصراف</button>
+      </div>
+      {shown && (
+        <div className="space-y-2 rounded-xl border border-violet-100 bg-white p-3">
+          <PlanLines plan={shown} />
+          <PagesLeft pages={shown.pages} />
+          <button type="button" className={`${button} bg-violet-600 text-white`} disabled={rename.isPending} onClick={send}>
+            {shown.merging ? `یکی کردن با «${shown.to}»` : `تغییر نام به «${shown.to}»`}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}

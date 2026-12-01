@@ -4,6 +4,7 @@ import { useHasPermission } from '../contexts/AuthContext';
 import { useCollectionTextsQuery } from '../hooks/queries/useStorefrontCollectionQueries';
 import { CollectionTextEditor } from '../components/storefront/collections/CollectionTextEditor';
 import { CollectionProductsPanel } from '../components/storefront/collections/CollectionProductsPanel';
+import { CollectionRenamePanel } from '../components/storefront/collections/CollectionRenamePanel';
 import { lookalikeCollection, typedCollections } from '../lib/media/collectionNames';
 import { errorMessageOf } from '../utils';
 import { formatPersianNumber } from '../utils/persianNumber';
@@ -14,7 +15,8 @@ import { formatPersianNumber } from '../utils/persianNumber';
  * `site_content.view` sees, `site_content.manage` changes. A collection is a name on the items.
  * Collections in bulk (§12): every collection a live product carries is listed (on the site or not yet), each with its
  * products; with the product card's keys (`products.edit` or `media.manage`) products are added to it or taken out of
- * it several at once, and a new collection is started here by its name and its first products.
+ * it several at once, and a new collection is started here by its name and its first products. Piece 12-2: with
+ * `site_content.manage` too, a collection is renamed or merged into another (`CollectionRenamePanel`).
  */
 export default function StorefrontCollectionsPage() {
   const canManage = useHasPermission('site_content.manage');
@@ -142,6 +144,11 @@ export default function StorefrontCollectionsPage() {
                         </button>
                       )}
                     </div>
+                    {canManage && canChangeProducts && total > 0 && (
+                      <div className="border-t border-slate-100 pt-4">
+                        <CollectionRenamePanel name={row.name} names={names} />
+                      </div>
+                    )}
                   </div>
                 )}
               </li>

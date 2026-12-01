@@ -310,6 +310,49 @@ export async function redirectMovedPage(req: Request, tx: DbExecutor, move: { fr
 }
 
 /**
+ * Collections in bulk, piece 12-2: a collection renamed from `from` to `to`, in the renamer's transaction. Redirects that
+ * led to the old collection lead to the new one, and the old collection's address itself goes to the new one (the row
+ * already kept on that address is pointed anew and switched on, else a row is made). The site never sends an address
+ * back to itself, so an old name whose address folds to the new one's («ي/ی», capitals) is safe. Each row changed
+ * writes its own audit row. Answers whether the old address now leads to the new one.
+ */
+export async function redirectRenamedCollection(req: Request, tx: DbExecutor, rename: { from: string; to: string }): Promise<boolean> {
+  await lockRedirects(tx);
+  const actor = userOf(req);
+  const at = systemNowUtcIso();
+  const led = await tx.select().from(storefrontRedirects)
+    .where(and(eq(storefrontRedirects.isDeleted, 0), eq(storefrontRedirects.targetKind, 'collection'), eq(storefrontRedirects.target, rename.from))).for('update');
+  for (const row of led) {
+    await tx.update(storefrontRedirects).set({ target: rename.to, updatedBy: actor, updatedAt: at, version: nextVersion(row.version) }).where(eq(storefrontRedirects.id, row.id));
+    await logActivity({
+      req, tx, action: 'UPDATE', entity: 'فروشگاه سایت', entityId: `redirect-${row.id}`,
+      description: `مقصد انتقال نشانی قدیمی «${row.fromPath}» به کالکشن تازهٔ «${rename.to}» عوض شد`,
+      details: { before: auditView(row), after: auditView({ ...row, target: rename.to }) },
+    });
+  }
+  const fromKey = legacyPathKey(`/collections/${encodeURIComponent(rename.from)}`);
+  if (!fromKey) return false;
+  const values = { targetKind: 'collection' as const, targetItemId: null, target: rename.to, note: `تغییر نام کالکشن «${rename.from}»`.slice(0, REDIRECT_NOTE_MAX), isActive: 1 };
+  const [own] = await tx.select().from(storefrontRedirects).where(and(eq(storefrontRedirects.isDeleted, 0), eq(storefrontRedirects.fromPath, fromKey))).for('update');
+  if (own) {
+    if (own.targetKind === 'collection' && own.target === rename.to && own.isActive === 1) return true;
+    await tx.update(storefrontRedirects).set({ ...values, updatedBy: actor, updatedAt: at, version: nextVersion(own.version) }).where(eq(storefrontRedirects.id, own.id));
+    await logActivity({
+      req, tx, action: 'UPDATE', entity: 'فروشگاه سایت', entityId: `redirect-${own.id}`,
+      description: `انتقال نشانی قدیمی «${fromKey}» به کالکشن تازهٔ «${rename.to}» داده شد`, details: { before: auditView(own), after: auditView({ ...own, ...values }) },
+    });
+    return true;
+  }
+  const [created] = await tx.insert(storefrontRedirects).values({ fromPath: fromKey, ...values, source: 'manual', createdBy: actor, updatedBy: actor })
+    .returning({ id: storefrontRedirects.id });
+  await logActivity({
+    req, tx, action: 'CREATE', entity: 'فروشگاه سایت', entityId: `redirect-${created.id}`,
+    description: `انتقال نشانی «${fromKey}» به کالکشن تازهٔ «${rename.to}» ثبت شد`, details: { after: auditView({ fromPath: fromKey, ...values }) },
+  });
+  return true;
+}
+
+/**
  * `GET /api/storefront/v1/redirects`: every live, switched-on redirect whose target is on the site: a product only while it
  * is published (by its current slug), the other kinds as saved. A product that left the site drops out, so its old
  * address falls back to the site's own guess (a search) instead of a page that 404s.

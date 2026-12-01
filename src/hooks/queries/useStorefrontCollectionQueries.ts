@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
-import type { CollectionMembersResult, CollectionProductList, CollectionTextList, CollectionTextRow, CollectionTextSaveInput } from '../../lib/storefront/storefrontCollectionContracts';
+import type { CollectionMembersResult, CollectionProductList, CollectionRenamePlan, CollectionRenameResult, CollectionTextList, CollectionTextRow, CollectionTextSaveInput } from '../../lib/storefront/storefrontCollectionContracts';
 import { STOREFRONT_KEY } from './useStorefrontQueries';
 
 /** v12 phase 10e: «کالکشن‌های سایت» of the sidebar's «فروشگاه سایت» */
@@ -54,6 +54,24 @@ export function useChangeCollectionMembersMutation() {
     mutationFn: async (input: { name: string; add: number[]; remove: number[] }) => (
       (await fetchJson('/media/collections/members', { method: 'POST', body: JSON.stringify(input) })) as { data: CollectionMembersResult }).data,
     // the list's counts, every collection's products (a product's count of collections changes) and the searches
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: COLLECTIONS_KEY }); },
+  });
+}
+
+/** piece 12-2: what renaming a collection would change (read on demand, when the owner asks for it) */
+export function useCollectionRenamePlanMutation() {
+  return useMutation({
+    mutationFn: async (input: { from: string; to: string }) => (
+      (await fetchJson(`/storefront/collections/rename-plan?from=${encodeURIComponent(input.from)}&to=${encodeURIComponent(input.to)}`)) as { data: CollectionRenamePlan }).data,
+  });
+}
+
+/** piece 12-2: the rename itself (`site_content.manage` and a product card key) */
+export function useRenameCollectionMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { from: string; to: string }) => (
+      (await fetchJson('/storefront/collections/rename', { method: 'POST', body: JSON.stringify(input) })) as { data: CollectionRenameResult }).data,
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: COLLECTIONS_KEY }); },
   });
 }
