@@ -1,5 +1,5 @@
 // Site design piece 11: the site drawn against the mock with a campaign page's «بستهٔ بخش‌ها» (MOCK_CAMPAIGN_PARTS), shared
-// by `campaignParts.test.ts` and `campaignPartsFirst.test.ts`. One site per test file: the site keeps the ERP's answers by
+// by `campaignParts.test.ts`, `campaignPartsFirst.test.ts` and `campaignPartsEmpty.test.ts`. One site per test file: the site keeps the ERP's answers by
 // their path, so a second mock in the same file would not be asked. Run `npm run build` first.
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';

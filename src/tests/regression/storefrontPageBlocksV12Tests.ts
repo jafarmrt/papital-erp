@@ -2,7 +2,7 @@ import request from 'supertest';
 import { eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { appSettings, itemPrices, items, storefrontCampaigns, storefrontPages, storefrontProducts } from '../../db/schema.js';
+import { activityLogs, appSettings, itemPrices, items, storefrontCampaigns, storefrontPages, storefrontProducts } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
@@ -158,6 +158,14 @@ export async function runStorefrontPageBlocksV12Tests(shouldRun: (id: string, ..
     // off the site: the page draws none
     const off = await erp.post(`/api/storefront/pages/${block.id}/unpublish`, { version: edited.body.data.version });
     if (off.status !== 200 || (await read()).parts.length !== 0) wrong.push(`a block off the site: ${off.status}`);
+    // the activity log names a block as one, and what unpublishing it took from (second review)
+    const trail = await orm.select({ description: activityLogs.description, details: activityLogs.details }).from(activityLogs).where(eq(activityLogs.entityId, `page-${block.id}`));
+    const noun = 'بستهٔ بخش‌ها';
+    const unpublished = trail.find(entry => String(entry.description).includes('از روی سایت برداشته شد'));
+    const usedWhenOff = (unpublished?.details as { usedByCampaigns?: unknown } | undefined)?.usedByCampaigns;
+    if (trail.length < 4 || trail.some(entry => !String(entry.description).includes(noun)) || JSON.stringify(usedWhenOff) !== JSON.stringify([pageTitle])) {
+      wrong.push(`the activity log of a block: ${JSON.stringify(trail.map(entry => entry.description))} ${JSON.stringify(usedWhenOff)}`);
+    }
     // the page lets it go, and then it can be removed
     // a removed page that named it does not hold it either
     const [gone] = await orm.insert(storefrontCampaigns).values({

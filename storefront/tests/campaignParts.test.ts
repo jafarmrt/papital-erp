@@ -29,6 +29,8 @@ describe('a campaign page with the sections of its block', () => {
     expect(html.match(/<h1/g)?.length).toBe(1);
     expect(html).toMatch(/<h2[^>]*>هدیه‌های این شب<\/h2>/);
     expect(html.indexOf('<nav aria-label="گروه‌های این صفحه"')).toBeLessThan(html.indexOf('id="campaign-list"'));
+    // the sections end the page, so it takes no padding of its own below them
+    expect(html).toMatch(/<div class=""><div class="mx-auto max-w-7xl px-4 pt-6/);
   });
 });
 

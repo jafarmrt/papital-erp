@@ -44,6 +44,8 @@ const rulesOf = (row: Pick<PageRecord, 'kind' | 'slug'>) => ({
   baseSlug: baseSlugOf(row), fixedSlug: fixedSlugOf(row), home: row.kind === 'home',
   ...(row.kind === 'block' ? { blockSlug: row.slug, noun: 'بستهٔ بخش‌ها' } : {}),
 });
+/** What the activity log calls a row: a page, or a «بستهٔ بخش‌ها» (piece 11) */
+const auditNoun = (row: { kind: string }) => (row.kind === 'block' ? 'بستهٔ بخش‌ها' : 'صفحهٔ');
 
 const draftOf = (row: PageRecord): PageValues => ({
   title: row.title, slug: row.slug, seoTitle: row.seoTitle, seoDescription: row.seoDescription, noindex: row.noindex === 1,
@@ -149,7 +151,7 @@ export async function createPage(req: Request, input: PageCreateInput): Promise<
     }).returning({ id: storefrontPages.id });
     await logActivity({
       req, tx, action: 'CREATE', entity: AUDIT_ENTITY, entityId: `page-${row.id}`,
-      description: `${kind === 'block' ? 'بستهٔ بخش‌ها' : 'صفحهٔ'} «${page.title}» ساخته شد (پیش‌نویس)`, details: { after: auditOf(page), template: input.template, kind },
+      description: `${auditNoun({ kind })} «${page.title}» ساخته شد (پیش‌نویس)`, details: { after: auditOf(page), template: input.template, kind },
     });
     return row.id;
   });
@@ -186,7 +188,7 @@ export async function saveDraft(req: Request, id: number, input: PageSaveInput):
     }).where(eq(storefrontPages.id, id));
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `پیش‌نویس صفحهٔ «${page.title}» ذخیره شد`, details: { before: auditOf(before), after: auditOf(page) },
+      description: `پیش‌نویس ${auditNoun(row)} «${page.title}» ذخیره شد`, details: { before: auditOf(before), after: auditOf(page) },
     });
   });
   return pageDetail(orm, id);
@@ -213,8 +215,8 @@ export async function publishPage(req: Request, id: number, version: number): Pr
     await writeContentAssets(tx, id, pageAssetIds({ shareImageAssetId: page.shareImageAssetId, sections: page.sections.filter(section => !section.hidden) }));
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `صفحهٔ «${page.title}» روی سایت منتشر شد`,
-      details: { before: row.published ? { title: row.published.title, sections: auditSections(row.published.sections) } : null, after: auditOf(page) },
+      description: `${auditNoun(row)} «${page.title}» روی سایت منتشر شد`,
+      details: { before: row.published ? { title: row.published.title, sections: auditSections(row.published.sections) } : null, after: auditOf(page), ...(row.kind === 'block' ? { usedByCampaigns: (await blockUses(tx, [id])).get(id) ?? [] } : {}) },
     });
   });
   return pageDetail(orm, id);
@@ -235,7 +237,7 @@ export async function revertDraft(req: Request, id: number, version: number): Pr
     }).where(eq(storefrontPages.id, id));
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `پیش‌نویس صفحهٔ «${published.title}» به نسخهٔ روی سایت برگشت`,
+      description: `پیش‌نویس ${auditNoun(row)} «${published.title}» به نسخهٔ روی سایت برگشت`,
       details: { before: auditOf(draftOf(row)), after: { title: published.title, sections: auditSections(published.sections) } },
     });
   });
@@ -254,7 +256,7 @@ export async function unpublishPage(req: Request, id: number, version: number): 
     await writeContentAssets(tx, id, []);
     await logActivity({
       req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `${row.kind === 'block' ? 'بستهٔ بخش‌ها' : 'صفحهٔ'} «${row.title}» از روی سایت برداشته شد`, details: { before: { title: row.published.title, sections: auditSections(row.published.sections) }, after: null, usedByCampaigns: row.kind === 'block' ? ((await blockUses(tx, [id])).get(id) ?? []) : [], linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
+      description: `${auditNoun(row)} «${row.title}» از روی سایت برداشته شد`, details: { before: { title: row.published.title, sections: auditSections(row.published.sections) }, after: null, usedByCampaigns: row.kind === 'block' ? ((await blockUses(tx, [id])).get(id) ?? []) : [], linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
     });
   });
   return pageDetail(orm, id);
@@ -276,7 +278,7 @@ export async function deletePage(req: Request, id: number, version: number): Pro
     await writeContentAssets(tx, id, []);
     await logActivity({
       req, tx, action: 'DELETE', entity: AUDIT_ENTITY, entityId: `page-${id}`,
-      description: `${row.kind === 'block' ? 'بستهٔ بخش‌ها' : 'صفحهٔ'} «${row.title}» حذف شد`, details: { before: auditOf(draftOf(row)), wasOnSite: row.published !== null, linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
+      description: `${auditNoun(row)} «${row.title}» حذف شد`, details: { before: auditOf(draftOf(row)), wasOnSite: row.published !== null, linkedFromMenus: await menuPlacesOf(tx, id), linkedFromCollections: await collectionsLinkingTo(tx, id), linkedFromHome: await homeLinksTo(tx, { pageId: id }) },
     });
   });
 }

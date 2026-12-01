@@ -13,5 +13,7 @@ describe('a campaign page with its block\'s sections first', () => {
     expect(html).toContain('>محصولات این صفحه</h2>');
     expect(html).not.toContain('گروه‌های این صفحه');
     expect(html).toMatch(/<section id="group-3"/);
+    // the list ends the page, which keeps its padding below
+    expect(html).toMatch(/<div class="pb-10 lg:pb-14"><div class="mx-auto max-w-7xl px-4 pt-6/);
   });
 });

@@ -253,6 +253,11 @@ const writesTitle = (section: SitePageSection): boolean => (
   section.kind === 'shippingMethods' || section.kind === 'form' || ('title' in section && !isBlank(section.title))
 );
 
+/** The sections that have something to show (a row whose products are all gone has not): those `PageSections` draws */
+export const drawnSections = (sections: readonly SitePageSection[], shipping: ShippingView | null): SitePageSection[] => (
+  sections.filter(section => body(section, false, shipping) !== null)
+);
+
 /**
  * The sections of a page, top to bottom. The page has one `<h1>`: the title of its first drawn section when that section
  * has one, else `header` (the page's own title), which is then drawn above the sections.
@@ -264,7 +269,7 @@ export function PageSections({ sections, shipping, header, keepHeader = false, a
   /** site design piece 11: the anchor a section is linked to by (a campaign page's «گروه‌های این صفحه») */
   anchors?: ReadonlyMap<SitePageSection, { id: string }>;
 }) {
-  const drawn = sections.filter(section => body(section, false, shipping) !== null);
+  const drawn = drawnSections(sections, shipping);
   const titled = !keepHeader && drawn.length > 0 && writesTitle(drawn[0]);
   return (
     <>

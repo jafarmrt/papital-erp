@@ -18,7 +18,7 @@ import { JsonLdScripts } from '../components/JsonLdScripts';
 import { ShareButton } from '../components/ShareButton';
 import { Countdown } from '../components/Countdown';
 import { CodeBox, FactRow } from '../components/CampaignFacts';
-import { PageSections } from '../components/PageSections';
+import { drawnSections, PageSections } from '../components/PageSections';
 import { countdownMomentOf } from '../lib/countdown';
 import { campaignFactsOf } from '../lib/campaignFacts';
 import { campaignPartsOf, listTitleOf, partAnchors } from '../lib/campaignParts';
@@ -115,7 +115,8 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
   const anchors = partAnchors(page.parts);
   const listGroup = page.listTitle ? [{ id: 'campaign-list', title: page.listTitle }] : [];
   const groups = page.partsFirst ? [...anchors.values(), ...listGroup] : [...listGroup, ...anchors.values()];
-  const parts = page.parts.length ? <PageSections sections={page.parts} shipping={null} header={null} keepHeader anchors={anchors} /> : null;
+  // a block whose rows have lost every product draws nothing: no band, and the page keeps its padding below (review)
+  const parts = drawnSections(page.parts, null).length ? <PageSections sections={page.parts} shipping={null} header={null} keepHeader anchors={anchors} /> : null;
   const list = (
     <section id="campaign-list" className="scroll-mt-28 pt-10 pb-2 lg:pt-14" aria-labelledby="campaign-products">
       <h2 id="campaign-products" className="text-xl font-extrabold lg:text-3xl">{page.listTitle || 'محصولات این صفحه'}</h2>

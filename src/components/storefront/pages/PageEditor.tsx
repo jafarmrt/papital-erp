@@ -78,6 +78,8 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
   const block = detail.kind === 'block';
   const blockSlug = block ? detail.slug : null;
   const noun = block ? 'بستهٔ بخش‌ها' : undefined;
+  // the editor's own words name what is open: a page, or a block of sections (piece 11 review)
+  const thing = block ? 'بسته' : 'صفحه';
   const usedBy = detail.usedBy ?? [];
   const dirty = useMemo(() => canonical(draft) !== canonical(base.draft), [draft, base.draft]);
   const places = Array.isArray(detail.menuPlaces) ? detail.menuPlaces : [];
@@ -150,8 +152,8 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
     });
   };
   const DONE: Readonly<Record<PageAction, string>> = {
-    publish: fixed ? 'متن این صفحه روی سایت منتشر شد.' : 'صفحه روی سایت منتشر شد.', revert: 'پیش‌نویس به نسخهٔ روی سایت برگشت.',
-    unpublish: fixed ? 'متن این صفحه از روی سایت برداشته شد؛ خود صفحه می‌ماند.' : 'صفحه از روی سایت برداشته شد.',
+    publish: fixed ? 'متن این صفحه روی سایت منتشر شد.' : `${thing} روی سایت منتشر شد.`, revert: 'پیش‌نویس به نسخهٔ روی سایت برگشت.',
+    unpublish: fixed ? 'متن این صفحه از روی سایت برداشته شد؛ خود صفحه می‌ماند.' : `${thing} از روی سایت برداشته شد.`,
   };
   // «انتشار», «برگرداندن» and «برداشتن» act on the saved draft, so they wait for a screen with nothing unsaved and
   // always go out under the version this screen has read
@@ -171,7 +173,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
     if (sending.current || outdated) return;
     sending.current = true;
     remove.mutate({ id: detail.id, version: base.version }, {
-      onSuccess: () => { toast.success('صفحه حذف شد.'); onDeleted(); },
+      onSuccess: () => { toast.success(`${thing} حذف شد.`); onDeleted(); },
       onError: err => toast.error(errorMessageOf(err)),
       onSettled: () => { sending.current = false; },
     });
@@ -200,8 +202,8 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
       </div>
 
       <fieldset disabled={disabled} className="space-y-5">
-        <section aria-label="مشخصات صفحه" className={card}>
-          <h3 className="text-sm font-black text-slate-800">مشخصات صفحه</h3>
+        <section aria-label={`مشخصات ${thing}`} className={card}>
+          <h3 className="text-sm font-black text-slate-800">{`مشخصات ${thing}`}</h3>
           <PageKindNote kind={detail.kind} slug={detail.slug} usedBy={usedBy} />
           <div className="grid gap-3 md:grid-cols-2">
             <div hidden={home}>
@@ -214,7 +216,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
               {canManage && detail.kind === 'custom' && onSite && (
                 <PageAddressMove
                   move={mover} slug={base.draft.slug} version={base.version} onMoved={() => setOwn(true)} onFailed={() => setOwn(false)}
-                  blocked={dirty ? 'نخست پیش‌نویس را ذخیره کنید یا تغییرها را برگردانید.' : outdated ? 'نسخهٔ تازهٔ این صفحه هنوز خوانده نشده است.' : ''}
+                  blocked={dirty ? 'نخست پیش‌نویس را ذخیره کنید یا تغییرها را برگردانید.' : outdated ? `نسخهٔ تازهٔ این ${thing} هنوز خوانده نشده است.` : ''}
                 />
               )}
               <p className={hint}>
@@ -244,10 +246,10 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
             onChange={(assetId, title) => { if (assetId !== null) assets.remember(assetId, title); set('shareImageAssetId', assetId); }} />}
         </section>
 
-        <section aria-label={fixed ? 'متن بالای صفحه' : 'بخش‌های صفحه'} className="space-y-3">
-          <h3 className="text-sm font-black text-slate-800">{fixed ? 'متن بالای صفحه (اختیاری)' : 'بخش‌های صفحه'}</h3>
+        <section aria-label={fixed ? 'متن بالای صفحه' : `بخش‌های ${thing}`} className="space-y-3">
+          <h3 className="text-sm font-black text-slate-800">{fixed ? 'متن بالای صفحه (اختیاری)' : `بخش‌های ${thing}`}</h3>
           {home && canManage && draft.sections.length === 0 && <HomeStart onStart={(sections) => { setDraft(d => ({ ...d, sections })); setKeys(sections.map(newKey)); }} />}
-          {draft.sections.length === 0 && !(home && canManage) && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">{home ? 'پیش‌نویس صفحهٔ اصلی بخشی ندارد.' : fixed ? 'این صفحه متنی بالای خود ندارد. اگر می‌خواهید، از پایین یک متن بیفزایید.' : 'این صفحه هنوز بخشی ندارد. نخستین بخش را از پایین بیفزایید.'}</p>}
+          {draft.sections.length === 0 && !(home && canManage) && <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-xs text-slate-500">{home ? 'پیش‌نویس صفحهٔ اصلی بخشی ندارد.' : fixed ? 'این صفحه متنی بالای خود ندارد. اگر می‌خواهید، از پایین یک متن بیفزایید.' : `این ${thing} هنوز بخشی ندارد. نخستین بخش را از پایین بیفزایید.`}</p>}
           <ol className="space-y-3">
             {draft.sections.map((section, index) => {
               const name = fixed ? 'متن بالای صفحه' : `بخش ${formatPersianNumber(index + 1)}، ${SECTION_KIND_TITLES[section.kind]}`;
@@ -291,7 +293,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
 
       {stale && (
         <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-          <p className="min-w-0 flex-1">همکار دیگری این صفحه را در همین فاصله عوض کرده است. تغییرهای شما ذخیره نشده و روی نسخهٔ پیشین است.</p>
+          <p className="min-w-0 flex-1">{`همکار دیگری این ${thing} را در همین فاصله عوض کرده است. تغییرهای شما ذخیره نشده و روی نسخهٔ پیشین است.`}</p>
           <button type="button" onClick={adopt} className="rounded-lg bg-amber-800 px-3 py-1.5 font-bold text-white">خواندن نسخهٔ تازه و دور ریختن تغییرهای من</button>
         </div>
       )}
@@ -309,7 +311,7 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
               انتشار روی سایت
             </button>
             <details ref={menu} className="relative">
-              <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700" aria-label="کارهای دیگر این صفحه">
+              <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700" aria-label={`کارهای دیگر این ${thing}`}>
                 <MoreVertical className="h-4 w-4" />
                 کارهای دیگر
               </summary>
@@ -324,8 +326,8 @@ export function PageEditor({ detail, canManage, options, onBack, onDeleted }: {
             </details>
           </div>
           {/* v12 phase 10c: a one-hour link on the site to the saved draft, to see it as a visitor would before «انتشار» */}
-          {!fixed && <PagePreviewLink pageId={detail.id} blocked={dirty ? 'پیش‌نمایش پیش‌نویس ذخیره‌شده را نشان می‌دهد؛ نخست ذخیره کنید.' : outdated ? 'نسخهٔ تازهٔ این صفحه هنوز خوانده نشده است.' : ''} />}
-          {dirty && <p className="text-xs text-slate-500">تغییرهای این صفحه هنوز ذخیره نشده‌اند؛ «انتشار»، «برگرداندن» و «برداشتن از روی سایت» پس از ذخیرهٔ پیش‌نویس روشن می‌شوند.</p>}
+          {!fixed && <PagePreviewLink pageId={detail.id} blocked={dirty ? 'پیش‌نمایش پیش‌نویس ذخیره‌شده را نشان می‌دهد؛ نخست ذخیره کنید.' : outdated ? `نسخهٔ تازهٔ این ${thing} هنوز خوانده نشده است.` : ''} />}
+          {dirty && <p className="text-xs text-slate-500">{`تغییرهای این ${thing} هنوز ذخیره نشده‌اند؛ «انتشار»، «برگرداندن» و «برداشتن از روی سایت» پس از ذخیرهٔ پیش‌نویس روشن می‌شوند.`}</p>}
           {!dirty && base.status !== 'published' && notReady && (
             <p className="text-xs text-amber-800">{`برای انتشار: ${notReady.section >= 0 ? `بخش ${formatPersianNumber(notReady.section + 1)}، ` : ''}${notReady.message.replace(/^بخش [۰-۹]+: /, '')}`}</p>
           )}
