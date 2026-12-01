@@ -127,7 +127,8 @@ export default function SignInPage({ loaderData, actionData }: Route.ComponentPr
             <Field label="رمز" name="password" type="password" autoComplete="current-password" dir="ltr" maxLength={200} />
             <SubmitButton intent="password" busy={busy}>ورود با رمز</SubmitButton>
           </Form>
-          {codes && <Link to="/account/forgot-password" className="mt-3 inline-block min-h-11 py-2 text-base font-bold text-brand underline-offset-4 hover:underline">رمز را فراموش کرده‌اید؟</Link>}
+          {/* v12 «ورود بی کد»: with no code way the page sends the buyer to the shop, who makes a set-password link */}
+          <Link to="/account/forgot-password" className="mt-3 inline-block min-h-11 py-2 text-base font-bold text-brand underline-offset-4 hover:underline">رمز را فراموش کرده‌اید؟</Link>
         </details>
       )}
 

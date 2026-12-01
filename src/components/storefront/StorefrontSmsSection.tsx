@@ -26,7 +26,7 @@ const hint = 'mt-1 text-xs leading-6 text-slate-500';
 
 const formOf = (view: StorefrontSmsSettingsView): StorefrontSmsSettingsInput => ({
   enabled: view.enabled, provider: view.provider, apiKey: '', clearApiKey: false, templates: { ...view.templates },
-  hourlyCap: view.hourlyCap, orderHourlyCap: view.orderHourlyCap, loginPaused: view.loginPaused, version: view.version,
+  hourlyCap: view.hourlyCap, orderHourlyCap: view.orderHourlyCap, loginPaused: view.loginPaused, codesOff: view.codesOff, version: view.version,
 });
 
 const STATUS_TONE: Readonly<Record<SmsMessageStatus, string>> = {
@@ -156,6 +156,18 @@ function SmsSettingsForm({ view, canManage }: { view: StorefrontSmsSettingsView;
             وقتی روشن است، سایت کد ورود پیامکی نمی‌فرستد و ورود، ساخت حساب، فراموشی رمز و خرید مهمان با کد ایمیلی انجام می‌شود (اگر ایمیل سایت تنظیم شده باشد). پیامک سفارش‌ها همچنان می‌رود. اگر {formatPersianNumber(SMS_FAILURE_PAUSE_COUNT)} پیامک ورود پیاپی در {formatPersianNumber(SMS_FAILURE_PAUSE_MINUTES)} دقیقه فرستاده نشود، سایت خودبه‌خود همین کار را می‌کند تا آن مدت بگذرد و زنگولهٔ مدیران فروشگاه سایت به صدا درمی‌آید. اگر ایمیل سایت روشن نباشد، در این حالت خرید مهمان و ساختن حساب با شماره تا بازگشت پیامک ممکن نیست.
           </p>
           {view.autoPaused && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">پیامک‌های ورود اخیر فرستاده نشده‌اند؛ سایت اکنون بی پیامک کار می‌کند.</p>}
+        </section>
+
+        <section aria-label="ورود و خرید بدون کد تأیید" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2">
+          {/* v12 «ورود بی کد»: the owner lets the site work with no SMS and no email, as a site that never set them up */}
+          <label className="flex items-center gap-2 text-sm font-bold text-slate-800">
+            <input type="checkbox" checked={form.codesOff === true} onChange={e => set('codesOff', e.target.checked)} />
+            ورود و خرید بدون کد تأیید
+          </label>
+          <p className={hint}>
+            برای وقتی که پیامک و ایمیل هیچ‌کدام کار نمی‌کنند. وقتی روشن است، سایت هیچ کد پیامکی یا ایمیلی نمی‌فرستد: خریدار با شمارهٔ همراه، نام و رمز حساب می‌سازد، با شماره یا ایمیل و رمز وارد می‌شود، و خرید مهمان و درخواست خرید عمده بدون کد ثبت می‌شود. شماره‌ها در این حالت تأییدنشده می‌مانند؛ وقتی پیامک برگشت و این کلید را خاموش کردید، صاحب هر شماره با کد پیامکی وارد حسابِ همان شماره می‌شود و رمز پیشین آن حساب دیگر کار نمی‌کند. خریداری که رمزش را فراموش کرده به تماس با فروشگاه فرستاده می‌شود؛ از «خریداران سایت» برایش «پیوند تازهٔ رمز» بسازید و پیوند را خودتان برایش بفرستید.
+          </p>
+          {view.codesOff && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">سایت اکنون بدون کد تأیید کار می‌کند؛ پس از بازگشت پیامک یا ایمیل این کلید را خاموش کنید.</p>}
         </section>
       </fieldset>
       {canManage && (

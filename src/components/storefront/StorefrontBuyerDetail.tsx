@@ -174,7 +174,7 @@ function BuyerSteps({ buyer, busy, run }: { buyer: BuyerAccountDetail; busy: boo
 
 function PasswordLinkBox({ answer }: { answer: PasswordLinkAnswer }) {
   const url = setPasswordLinkOf(answer.token);
-  const message = `سلام. برای گذاشتن رمز حساب خرید عمدهٔ پاپیتال این پیوند را باز کنید (تا ${formatPersianDateTime(answer.expiresAt)} و فقط یک بار کار می‌کند):\n${url}`;
+  const message = `سلام. برای گذاشتن رمز حساب خرید پاپیتال این پیوند را باز کنید (تا ${formatPersianDateTime(answer.expiresAt)} و فقط یک بار کار می‌کند):\n${url}`;
   const whatsapp = `https://wa.me/98${answer.account.phone.replace(/^0/, '')}?text=${encodeURIComponent(message)}`;
   const copy = () => {
     navigator.clipboard.writeText(url).then(() => toast.success('پیوند کپی شد.'), () => toast.error('کپی نشد؛ پیوند را دستی بردارید.'));
