@@ -16,7 +16,9 @@ const LINK_KEY = /^pw_[A-Za-z0-9_-]{8,200}$/;
 
 export async function loader() {
   // v12 (owner's report, delta review): the ERP takes a link only while the site takes orders; until then the page says so
-  return { siteUrl: siteEnv().siteUrl, ordering: (await publicSettings()).ordering === true };
+  // an ERP that cannot be read leaves the form as before: the action reports the ERP's own answer
+  const ordering = await publicSettings().then(settings => settings.ordering === true, () => true);
+  return { siteUrl: siteEnv().siteUrl, ordering };
 }
 
 export function meta({ data, matches }: Route.MetaArgs) {

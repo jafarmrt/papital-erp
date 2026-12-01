@@ -347,7 +347,8 @@ const overRetailCap = (res, lines) => {
 };
 
 async function ordering(req, res, route) {
-  if (!settings.ordering) return send(res, 404, { error: 'پیدا نشد' });
+  // as the ERP (site review 1.5): an account's own orders stay open while ordering is off
+  if (!settings.ordering && !route.startsWith('/account/orders')) return send(res, 404, { error: 'پیدا نشد' });
   const body = req.method === 'POST' ? await readBody(req) : {};
   if (req.method === 'POST') lastPost = { route, orderKey: String(req.headers['x-order-key'] ?? ''), session: String(req.headers['x-buyer-session'] ?? ''), body };
   const presentedKey = String(req.headers['x-order-key'] ?? '');
@@ -492,6 +493,10 @@ createServer(async (req, res) => {
   if (url.pathname === '/__mock/pages') {
     pagesMode = url.searchParams.get('mode') ?? 'ok';
     return send(res, 200, { pages: pagesMode });
+  }
+  if (url.pathname === '/__mock/ordering') {
+    settings.ordering = url.searchParams.get('on') === '1';
+    return send(res, 200, { ordering: settings.ordering });
   }
   if (url.pathname === '/__mock/sms-login') {
     settings.smsLogin = url.searchParams.get('on') === '1';

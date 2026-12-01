@@ -13,7 +13,7 @@ let handle: (request: Request) => Promise<Response>;
 
 beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
-    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '0' },
+    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '0', MOCK_SMS_LOGIN: '0' },
     stdio: 'pipe',
   });
   await new Promise<void>((resolve, reject) => {
@@ -49,10 +49,23 @@ describe('account pages while the site takes no orders', () => {
     }
   });
 
-  it('sends a signed-in buyer\'s account page to the closed notice instead of an error', async () => {
-    const res = await handle(new Request('http://localhost/account', { headers: { cookie: 'sf_session=sb_test-session-value' } }));
-    expect(res.status).toBe(302);
-    expect(res.headers.get('location')).toBe('/account/sign-in');
+  it('shows a signed-in buyer the closed notice with the account\'s own orders, which stay open', async () => {
+    // an account made while the mock took orders (the site's settings, read above, still say ordering is off)
+    const api = `http://127.0.0.1:${PORT}`;
+    await fetch(`${api}/__mock/ordering?on=1`);
+    const made = await fetch(`${api}/api/storefront/v1/auth/register`, {
+      method: 'POST', headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Closed Buyer', phone: '09125550000', password: 'test-pass-1405' }),
+    });
+    await fetch(`${api}/__mock/ordering?on=0`);
+    const token = ((await made.json()) as { data: { sessionToken: string } }).data.sessionToken;
+    const res = await handle(new Request('http://localhost/account', { headers: { cookie: `sf_session=${encodeURIComponent(token)}` } }));
+    const html = await res.text();
+    expect(res.status).toBe(200);
+    expect(html).toContain('ساختن حساب و ورود به حساب فعلاً بسته است');
+    expect(html).toContain('aria-labelledby="orders"');
+    expect(html).toContain('href="/orders/track"');
+    expect(html).not.toContain('data-address-book');
   });
 
   it('turns the ERP\'s bare not-found answer of a form posted from an older page into the closed sentence', async () => {
