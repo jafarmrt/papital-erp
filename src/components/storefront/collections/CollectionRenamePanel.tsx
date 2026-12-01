@@ -31,7 +31,7 @@ function PlanLines({ plan }: { plan: CollectionRenamePlan }) {
     plan.words === 'move' ? 'متن و تصویر کالکشن با نام تازه می‌ماند.' : '',
     plan.shopKeyNeeded ? `پس از این کار، حراج‌ها، صفحه‌های ویژه و گروه‌های خریدارانی که نام «${plan.from}» یا «${plan.to}» را دارند همهٔ محصولات «${plan.to}» را در بر می‌گیرند.` : '',
     plan.words === 'keep-both' ? `کالکشن «${plan.to}» متن و تصویر خودش را دارد؛ متن «${plan.from}» جدا و بی‌محصول در فهرست می‌ماند.` : '',
-    'نشانی قدیمی صفحهٔ کالکشن در سایت به نشانی تازه می‌رود.',
+    plan.redirects ? 'نشانی قدیمی صفحهٔ کالکشن در سایت به نشانی تازه می‌رود.' : 'نشانی قدیمی این کالکشن را نمی‌توان به نشانی تازه برگرداند.',
   ].filter(Boolean);
   return (
     <ul className="list-disc space-y-1 ps-5 text-xs leading-6 text-slate-700">
@@ -57,7 +57,11 @@ export const doneText = (r: CollectionRenameResult) => (r.merged
  * `onDone` hands the result to the page: the list is read again after a rename, and the old name's row (with this panel)
  * leaves it, so the page keeps the message and the pages left by hand
  */
-export function CollectionRenamePanel({ name, names, onDone }: { name: string; names: readonly string[]; onDone: (result: CollectionRenameResult) => void }) {
+export function CollectionRenamePanel({ name, names, onDone, unsaved = false }: {
+  name: string; names: readonly string[]; onDone: (result: CollectionRenameResult) => void;
+  /** the collection's words have changes not saved: the row leaves the list after a rename and they would be lost */
+  unsaved?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [to, setTo] = useState('');
   const plan = useCollectionRenamePlanMutation();
@@ -79,6 +83,9 @@ export function CollectionRenamePanel({ name, names, onDone }: { name: string; n
     });
   };
 
+  if (unsaved) {
+    return <p className="text-xs leading-6 text-amber-800">برای تغییر نام، نخست تغییرهای متن این کالکشن را ذخیره یا رها کنید.</p>;
+  }
   if (!open) {
     return (
       <button type="button" className={`${button} border border-slate-200 bg-white text-slate-700`} onClick={() => setOpen(true)}>

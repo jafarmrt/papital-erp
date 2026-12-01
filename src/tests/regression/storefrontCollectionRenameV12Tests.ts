@@ -91,7 +91,7 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
     const expected = (titled: boolean) => ({
       from: old, to: fresh, products: 2, merging: false, sales: [{ id: sale.id, title: titled ? sale.title : '' }],
       campaigns: [{ id: campaign.id, title: titled ? campaign.title : '' }], groups: [{ id: group.id, title: titled ? group.title : '' }], menus: ['footer'],
-      words: 'move', shopKeyNeeded: false, shopKeyMissing: false, pages: [{ id: page.id, title: page.title, kind: 'custom' }],
+      words: 'move', shopKeyNeeded: false, redirects: true, shopKeyMissing: false, pages: [{ id: page.id, title: page.title, kind: 'custom' }],
     });
     const mineOnly = (told: Body) => ({ ...told, sales: (told.sales as Body[]).filter(s => s.id === sale.id), campaigns: (told.campaigns as Body[]).filter(s => s.id === campaign.id),
       groups: (told.groups as Body[]).filter(s => s.id === group.id), pages: (told.pages as Body[]).filter(s => s.id === page.id) });
@@ -164,6 +164,16 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
     made.groups.push(later.id);
     const ontoGroup = (await plan(both, bare, future)).body.data as Body;
     if (ontoGroup.merging !== false || ontoGroup.shopKeyNeeded !== true || ontoGroup.shopKeyMissing !== true) wrong.push(`a rename onto a group's name: ${JSON.stringify(ontoGroup).slice(0, 300)}`);
+    // a merge where only the old name has a sale: the sale comes to cover the other's products
+    const saleOnly = `فقط حراج آزمون ${tag}`;
+    const plainTarget = `بی‌همه‌چیز آزمون ${tag}`;
+    await make('8', [saleOnly]);
+    await make('9', [plainTarget]);
+    const [onlySale] = await orm.insert(storefrontSales).values({ title: `حراج تنها ${tag}`, percent: 5, scope: 'collection', collection: saleOnly, startsOn: '2026-01-01', endsOn: '2026-12-31' }).returning();
+    made.sales.push(onlySale.id);
+    const oldSide = (await plan(both, saleOnly, plainTarget)).body.data as Body;
+    const oldSideHeld = await rename(both, saleOnly, plainTarget);
+    if (oldSide.merging !== true || oldSide.shopKeyNeeded !== true || oldSideHeld.status !== 403) wrong.push(`a merge with a sale on the old name only: ${JSON.stringify(oldSide).slice(0, 200)} ${oldSideHeld.status}`);
     const mergePlan = (await plan(both, fresh, other)).body.data as Body;
     if (mergePlan.merging !== true || mergePlan.shopKeyNeeded !== true || mergePlan.shopKeyMissing !== true) wrong.push(`the merge's plan: ${JSON.stringify(mergePlan).slice(0, 300)}`);
     const held = await rename(both, fresh, other);
@@ -204,6 +214,8 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
 
     // 9) a name the address folding drops («amp») writes no row for the bare /collections address
     const amp = await make('7', ['amp']);
+    const ampPlan = (await plan(both, 'amp', `آمپ دیگر ${tag}`)).body.data as Body;
+    if (ampPlan.redirects !== false) wrong.push(`the plan for amp: ${JSON.stringify(ampPlan).slice(0, 200)}`);
     const fromAmp = await rename(both, 'amp', `آمپ آزمون ${tag}`);
     const bareRows = await orm.select().from(storefrontRedirects).where(and(eq(storefrontRedirects.fromPath, '/collections'), eq(storefrontRedirects.isDeleted, 0)));
     if (fromAmp.status !== 200 || (fromAmp.body.data as Body).redirected !== false || bareRows.length > 0 || (await row(amp.id)).collections[0] !== `آمپ آزمون ${tag}`) {

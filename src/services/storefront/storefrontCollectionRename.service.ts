@@ -10,7 +10,7 @@ import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { nextVersion } from '../../lib/occHelper.js';
 import type { CollectionRenamePlan, CollectionRenameResult } from '../../lib/storefront/storefrontCollectionContracts.js';
 import { collectionNameOf, renameCollectionOnItems } from '../media/collectionMembers.service.js';
-import { lockRedirects, redirectRenamedCollection } from './storefrontRedirects.service.js';
+import { collectionAddressKey, lockRedirects, redirectRenamedCollection } from './storefrontRedirects.service.js';
 
 /**
  * Collections in bulk, piece 12-2 (owner's approval of 10 Azar 1405, V12_SITE_NEXT_START_PLAN.md §12.3): a collection
@@ -21,9 +21,10 @@ import { lockRedirects, redirectRenamedCollection } from './storefrontRedirects.
  * kept and the old one is listed with no product); and the old address of the collection leads to the new one. The
  * sections of «صفحه‌های سایت» and «صفحهٔ اصلی» are only listed, for the owner to change (their drafts and published
  * copies are the owner's text). `GET …/rename-plan` says all this before the rename; both need `site_content.manage`
- * and one of the product card's keys. A merge also widens the sales, «صفحه‌های ویژه» and buyer groups of the old name to
- * the other collection's products, so when any of them names it the merge needs the shop's own key (`storefront.manage`,
- * the key of those screens) too; their titles are shown only to a holder of `storefront.view`.
+ * and one of the product card's keys. The sales, «صفحه‌های ویژه» and buyer groups that already name the new name come to
+ * cover the old name's products (any rename), and in a merge the old name's come to cover the other's, so then the rename
+ * needs the shop's own key (`storefront.manage`, the key of those screens) too; their titles are shown only to a holder
+ * of `storefront.view`.
  *
  * Locks follow the other writers' order: the redirects' lock, the menu places, then the «صفحه‌های ویژه» (a page's save
  * locks it, then its sale, then items), the sales (a sale's save: the sale, then its items, then its groups), the items,
@@ -102,7 +103,7 @@ async function planOf(executor: DbExecutor, from: string, to: string, caller: Re
     sales: shown(sales), campaigns: shown(campaigns), groups: shown(groups),
     menus: menuRows.map(r => r.location).sort(),
     words: !hasWords(from) ? 'none' : hasWords(to) ? 'keep-both' : 'move',
-    shopKeyNeeded, shopKeyMissing: shopKeyNeeded && !caller.managesShop,
+    shopKeyNeeded, redirects: collectionAddressKey(from) !== null, shopKeyMissing: shopKeyNeeded && !caller.managesShop,
     pages: pageRows.filter(p => mentions(p.sections, from) || mentions(p.published, from)).slice(0, LISTED_MAX).map(p => ({ id: p.id, title: p.title, kind: p.kind })),
   };
 }

@@ -311,6 +311,15 @@ export async function redirectMovedPage(req: Request, tx: DbExecutor, move: { fr
 }
 
 /**
+ * The key of a collection's address in «نشانی‌های سایت قبلی», or null when it has none: a key without the name's own
+ * segment (a name «feed», «amp» or «embed» is dropped by the folding) is never written
+ */
+export function collectionAddressKey(name: string): string | null {
+  const key = legacyPathKey(`/collections/${encodeURIComponent(name)}`);
+  return key?.startsWith('/collections/') ? key : null;
+}
+
+/**
  * Collections in bulk, piece 12-2: a collection renamed from `from` to `to`, in the renamer's transaction. Redirects that
  * led to the old collection lead to the new one, and the old collection's address itself goes to the new one (the row
  * already kept on that address is pointed anew and switched on, else a row is made). The site never sends an address
@@ -321,11 +330,7 @@ export async function redirectRenamedCollection(req: Request, tx: DbExecutor, re
   await lockRedirects(tx);
   const actor = userOf(req);
   const at = systemNowUtcIso();
-  // a key without the name's own segment (a name «feed», «amp» or «embed» is dropped by the folding) is never written
-  const keyOf = (name: string) => {
-    const key = legacyPathKey(`/collections/${encodeURIComponent(name)}`);
-    return key?.startsWith('/collections/') ? key : null;
-  };
+  const keyOf = collectionAddressKey;
   const fromKey = keyOf(rename.from);
   const toKey = keyOf(rename.to);
   // the rows that led to the old collection lead to the new one; so does a row kept on the new name's own address (a name

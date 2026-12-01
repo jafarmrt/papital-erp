@@ -32,12 +32,12 @@ const shopKey = { missing: false };
 const PLAN = (to: string, merging: boolean): CollectionRenamePlan => ({
   from: 'لوتوس', to, merging, products: 3, sales: [{ id: 1, title: 'حراج بهار' }], campaigns: [], groups: [{ id: 2, title: 'عمده' }],
   menus: ['footer'], words: merging ? 'keep-both' : 'move', pages: [{ id: 9, title: 'صفحهٔ لوتوس', kind: 'custom' }],
-  shopKeyNeeded: merging, shopKeyMissing: merging && shopKey.missing,
+  shopKeyNeeded: merging, shopKeyMissing: merging && shopKey.missing, redirects: to !== 'feed',
 });
 type Init = { method?: string; body?: string } | undefined;
 const posts = () => (fetchJson.mock.calls as Array<[string, Init]>).filter(([, init]) => init?.method === 'POST').map(([url, init]) => [url, JSON.parse(String(init?.body))]);
 
-async function open() {
+async function open(startRename = true) {
   let renamed = false;
   fetchJson.mockImplementation(async (url: string, init?: Init) => {
     if (url === '/storefront/collections' && !init) {
@@ -64,7 +64,8 @@ async function open() {
   const list = await screen.findByRole('list', { name: 'کالکشن‌ها' });
   const item = within(list).getAllByRole('listitem').find(li => within(li).queryByText('لوتوس')) as HTMLElement;
   fireEvent.click(within(item).getByRole('button', { expanded: false }));
-  fireEvent.click(within(item).getByRole('button', { name: 'تغییر نام یا یکی کردن با کالکشن دیگر' }));
+  if (startRename) fireEvent.click(within(item).getByRole('button', { name: 'تغییر نام یا یکی کردن با کالکشن دیگر' }));
+  return item;
 }
 const type = (value: string) => fireEvent.change(screen.getByRole('combobox', { name: /نام تازهٔ/ }), { target: { value } });
 
@@ -126,5 +127,19 @@ describe('renaming a collection on the collections screen of the site', () => {
     const confirm = await screen.findByRole('button', { name: 'یکی کردن با «فیروزه»' }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     expect(screen.getByRole('alert').textContent).toContain('مدیریت فروشگاه سایت');
+  });
+
+  it('does not promise the old address when the plan says it cannot be kept', async () => {
+    await open();
+    type('feed');
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی پیش از تغییر' }));
+    expect(await screen.findByText('نشانی قدیمی این کالکشن را نمی‌توان به نشانی تازه برگرداند.')).toBeTruthy();
+  });
+
+  it('asks for the words not saved to be saved or dropped before a rename, which would lose them', async () => {
+    const item = await open(false);
+    fireEvent.change(item.querySelector('textarea') as HTMLTextAreaElement, { target: { value: 'متن تازه' } });
+    expect(await within(item).findByText('برای تغییر نام، نخست تغییرهای متن این کالکشن را ذخیره یا رها کنید.')).toBeTruthy();
+    expect(within(item).queryByRole('button', { name: 'تغییر نام یا یکی کردن با کالکشن دیگر' })).toBeNull();
   });
 });

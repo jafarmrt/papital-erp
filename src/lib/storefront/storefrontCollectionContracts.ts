@@ -68,6 +68,8 @@ export interface CollectionRenamePlan {
    * other's products too, so it also needs the shop's own key (`storefront.manage`); false when none names them
    */
   shopKeyNeeded: boolean;
+  /** the old address can be kept in «نشانی‌های سایت قبلی» (a name the address folding drops, such as «feed», cannot) */
+  redirects: boolean;
   /** the caller lacks that key: the merge is refused (the titles above are empty for a caller without `storefront.view`) */
   shopKeyMissing: boolean;
   /** pages of «صفحه‌های سایت» and «صفحهٔ اصلی» whose sections name the old collection: left to the owner */

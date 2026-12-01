@@ -158,7 +158,10 @@ export default function StorefrontCollectionsPage() {
                     </div>
                     {canManage && canChangeProducts && total > 0 && (
                       <div className="border-t border-slate-100 pt-4">
-                        <CollectionRenamePanel name={row.name} names={names} onDone={setRenamed} />
+                        <CollectionRenamePanel name={row.name} names={names} unsaved={unsaved.includes(row.name)} onDone={(result) => {
+                          setRenamed(result);
+                          setUnsaved(list => list.filter(n => n !== result.from));
+                        }} />
                       </div>
                     )}
                   </div>

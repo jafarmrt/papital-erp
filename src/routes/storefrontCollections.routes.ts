@@ -34,7 +34,7 @@ const searchSchema = z.object({ query: z.object({ name: z.string().min(1).max(40
 const renamePlanSchema = z.object({ query: z.object({ from: z.string().min(1).max(400), to: z.string().min(1).max(400) }).strict() });
 const renameSchema = z.object({ body: z.object({ from: z.string().min(1).max(400), to: z.string().min(1).max(400) }).strict() });
 const RENAME_GUARDS = [requirePermission('site_content.manage'), requirePermission('products.edit', 'media.manage')];
-// a merge widens the old name's sales, «صفحه‌های ویژه» and buyer groups, which are the shop's own screens (`storefront.*`)
+// a rename may widen sales, «صفحه‌های ویژه» and buyer groups (the service says when), which are the shop's own screens (`storefront.*`)
 const callerOf = async (req: Request): Promise<RenameCaller> => ({
   seesShop: await userHasRoleOrPermission(req.user, 'storefront.view', 'storefront.manage'),
   managesShop: await userHasRoleOrPermission(req.user, 'storefront.manage'),
