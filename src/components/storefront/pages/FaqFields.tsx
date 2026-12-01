@@ -49,7 +49,9 @@ export function FaqFields({ section, onChange }: { section: FaqSection; onChange
                 <label htmlFor={`${id}-a-${index}`} className={label}>پاسخ</label>
                 {/* one paragraph: a line break is no part of an answer, so the field takes none */}
                 <textarea id={`${id}-a-${index}`} className={field} rows={3} maxLength={FAQ_ANSWER_MAX} value={item.answer}
+                  onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
                   onChange={e => patch(index, { answer: e.target.value.replace(/[\r\n]+/g, ' ') })} />
+                <p className="mt-1 text-xs text-slate-500">پاسخ یک بند است و رفتن به خط تازه ندارد.</p>
               </div>
             </li>
           );

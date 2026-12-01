@@ -13,7 +13,7 @@ function Harness() {
   return <FaqFields section={section} onChange={next => { last = next; setSection(next); }} />;
 }
 
-describe('the fields of «پرسش‌های پرتکرار»', () => {
+describe('the fields of the FAQ part (faq)', () => {
   it('writes, adds, moves and removes questions, and keeps an answer to one paragraph', () => {
     render(<Harness />);
     fireEvent.change(screen.getByLabelText('عنوان بخش'), { target: { value: 'پرسش‌های خرید' } });

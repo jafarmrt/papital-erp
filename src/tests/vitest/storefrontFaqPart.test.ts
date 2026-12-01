@@ -12,7 +12,7 @@ const check = (sections: unknown[], forPublish = false) => checkedPage(page(sect
 const faq = (items: unknown[], over: Record<string, unknown> = {}) => ({ kind: 'faq', background: 'white', title: 'پرسش‌های پرتکرار', items, ...over });
 const item = (question = 'کی می‌رسد؟', answer = 'سه روز کاری.') => ({ question, answer });
 
-describe('«پرسش‌های پرتکرار»', () => {
+describe('the FAQ part (faq)', () => {
   it('is a part every page takes, and starts with one empty question', () => {
     expect(PAGE_SECTION_KINDS).toContain('faq');
     expect(SECTION_KIND_TITLES.faq).toBe('پرسش‌های پرتکرار');
