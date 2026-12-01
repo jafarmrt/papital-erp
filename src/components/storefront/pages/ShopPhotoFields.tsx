@@ -38,9 +38,11 @@ function PercentField({ id, title, value, onChange }: { id: string; title: strin
       <input id={id} inputMode="numeric" dir="ltr" maxLength={3} className={field} value={typed} onBlur={() => setTyped(String(value))}
         // the up and down keys nudge the spot by one percent, as a number field would
         onKeyDown={(e) => {
-          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          if ((e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.ctrlKey || e.metaKey) return;
           e.preventDefault();
-          onChange(percent(value + (e.key === 'ArrowUp' ? 1 : -1)));
+          const next = percent(value + (e.key === 'ArrowUp' ? 1 : -1));
+          setTyped(String(next));
+          if (next !== value) onChange(next);
         }}
         onChange={(e) => {
           setTyped(e.target.value);
@@ -51,9 +53,10 @@ function PercentField({ id, title, value, onChange }: { id: string; title: strin
   );
 }
 
-/** Where a new spot first sits: the first free place across the middle of the photo, so it never covers a spot left there */
+/** Where a new spot first sits: the first place across the middle of the photo with no spot near it (one of five is always free) */
 const NEW_SPOT_XS = [20, 35, 50, 65, 80];
-const newSpotX = (spots: readonly ShopPhotoSpot[]) => NEW_SPOT_XS.find(x => !spots.some(spot => spot.x === x && spot.y === SHOP_PHOTO_MIDDLE)) ?? SHOP_PHOTO_MIDDLE;
+const near = (spot: ShopPhotoSpot, x: number) => Math.abs(spot.x - x) < 8 && Math.abs(spot.y - SHOP_PHOTO_MIDDLE) < 8;
+const newSpotX = (spots: readonly ShopPhotoSpot[]) => NEW_SPOT_XS.find(x => !spots.some(spot => near(spot, x))) ?? SHOP_PHOTO_MIDDLE;
 /** a spot's centre as the site draws it: half a spot inside the photo (the site's spot is larger, so this is near enough) */
 const inside = (value: number) => `clamp(0.875rem, ${value}%, calc(100% - 0.875rem))`;
 
@@ -118,8 +121,8 @@ export function ShopPhotoFields({ section, name, assets, options, onChange }: {
       </div>
       {section.imageAssetId !== null ? (
         <div className="space-y-1">
-          {/* for the mouse alone (Enter on it has no place to give): the number fields are the keyboard's way */}
-          <button type="button" onClick={place} disabled={spots.length === 0} dir="ltr" tabIndex={-1}
+          {/* for the mouse alone (Enter on it has no place to give), so hidden from the keyboard and a screen reader: the number fields are their way */}
+          <button type="button" onClick={place} disabled={spots.length === 0} dir="ltr" tabIndex={-1} aria-hidden
             aria-label={spots.length ? `${spotName(chosen)} را به جای کلیک روی عکس ببرید` : 'نخست یک نقطه با محصول بیفزایید'}
             className="relative block w-full max-w-md cursor-crosshair overflow-hidden rounded-xl border border-slate-200 bg-slate-100 disabled:cursor-default">
             <img src={lightUrl(section.imageAssetId)} alt="" className="block h-auto w-full" />
