@@ -7,11 +7,10 @@ import type { LucideIcon } from 'lucide-react';
  * v11 phase 8.4b: the frame and fields of the sign-in, sign-up and set-password pages. Built for the phone first: one
  * column, inputs and buttons at least 48px tall, the keyboard each field needs (`inputMode`, `autoComplete`), and the
  * SMS code field marked `one-time-code` so the phone offers the code from the message.
- */
-/**
- * The frame of the account and request pages: one narrow column. Site design piece 5: a page given an `aside` (the
- * wholesale and corporate-gift requests) is two columns from the desktop width, the form and beside it a box of short
- * lines; on a phone the box comes above the form. Without one, every page is exactly the narrow column it was.
+ *
+ * Site design piece 5: a page given an `aside` (the wholesale and corporate-gift requests) is two columns from the
+ * desktop width, the form and beside it a box of short lines; on a phone the box comes above the form. Without one,
+ * every page is exactly the narrow column it was.
  */
 export function AccountShell({ title, intro, aside, children }: { title: string; intro?: ReactNode; aside?: ReactNode; children: ReactNode }) {
   return (
