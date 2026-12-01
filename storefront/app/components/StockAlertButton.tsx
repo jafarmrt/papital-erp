@@ -30,22 +30,27 @@ export function StockAlertButton({ slug, name, state }: {
   const outRef = useRef<HTMLParagraphElement>(null);
   // a press moved the focus's button away: the one drawn in its place takes it
   const focusNext = useRef(false);
-  // the shop's last answer for this product (round 2: a refused press after an accepted one shows that one's state, not
-  // the page's first)
-  const [known, setKnown] = useState<{ slug: string; waiting: boolean; channel: StockAlertChannel } | null>(null);
+  // the shop's last answer (round 2: a refused press after an accepted one shows that one's state, not the page's
+  // first; round 3: until the page's own data is read again, which then wins). Kept while rendering, so no frame shows
+  // the older state
+  const idle = fetcher.state === 'idle';
+  const data = idle ? fetcher.data : undefined;
+  const [known, setKnown] = useState<{ waiting: boolean; channel: StockAlertChannel } | null>(null);
+  const [seenState, setSeenState] = useState(state);
+  const [seenData, setSeenData] = useState(data);
+  if (state !== seenState) {
+    setSeenState(state);
+    setKnown(null);
+  }
+  if (data !== seenData) {
+    setSeenData(data);
+    if (data?.slugs) setKnown({ waiting: data.slugs.includes(slug), channel: data.channel ?? state.channel });
+  }
 
   // what was sent shows at once, and what the shop answered after
   const sending = fetcher.formData?.get('intent');
-  const idle = fetcher.state === 'idle';
-  const answeredWaiting = idle && fetcher.data?.slugs ? fetcher.data.slugs.includes(slug) : null;
-  const answeredChannel = fetcher.data?.channel ?? state.channel;
-  useEffect(() => {
-    if (answeredWaiting !== null) setKnown({ slug, waiting: answeredWaiting, channel: answeredChannel });
-  }, [slug, answeredWaiting, answeredChannel]);
-  const answered = answeredWaiting === null ? null : { slug, waiting: answeredWaiting, channel: answeredChannel };
-  const last = answered ?? (known?.slug === slug ? known : null);
-  const waiting = sending === 'ask' || sending === 'cancel' ? sending === 'ask' : last ? last.waiting : state.waiting;
-  const channel = last?.channel ?? state.channel;
+  const waiting = sending === 'ask' || sending === 'cancel' ? sending === 'ask' : known ? known.waiting : state.waiting;
+  const channel = known?.channel ?? state.channel;
   const said = idle ? fetcher.data?.error ?? '' : '';
   const shown = alertShown({ signedIn: state.signedIn, waiting, channel });
   // until the shop has answered (a refusal draws the first button again, and it takes the focus back)

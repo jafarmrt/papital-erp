@@ -197,8 +197,9 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                     {' '}<Link to="/cart" className="font-medium text-brand hover:underline">دیدن سبد خرید</Link>
                   </p>
                 ) : out && alert && alertShown(alert) ? (
-                  // v12 phase 12d: «موجود شد خبرم کن» in the place of «فعلاً ناموجود»
-                  <StockAlertButton slug={item.slug} name={item.name} state={alert} />
+                  // v12 phase 12d: «موجود شد خبرم کن» in the place of «فعلاً ناموجود» (one per product: another product's
+                  // page starts afresh, never with this one's answer)
+                  <StockAlertButton key={item.slug} slug={item.slug} name={item.name} state={alert} />
                 ) : (
                   <>
                     <Form method="post" action="/cart" className="flex gap-3">

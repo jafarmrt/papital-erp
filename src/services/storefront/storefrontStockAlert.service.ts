@@ -11,7 +11,8 @@ import {
 } from '../../lib/storefront/storefrontStockAlertContracts.js';
 import { publicItemsOnSale } from './storefrontCatalog.service.js';
 import { STOREFRONT_BOT_USER } from './storefrontCustomer.js';
-import { requireAccount, type AccountRecord } from './storefrontBuyerAuth.service.js';
+import { currentSessionId, requireAccount, signInNeeded, type AccountRecord } from './storefrontBuyerAuth.service.js';
+import { lockAccountRequests } from './storefrontStockAlertAccounts.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 import { storefrontSellable } from './storefrontStock.js';
 import { channelOf, stockAlertWays } from './storefrontStockAlertChannel.js';
@@ -38,14 +39,20 @@ async function alertAccount(rawToken: unknown): Promise<AccountRecord> {
   return requireAccount(rawToken);
 }
 
-async function lockRequests(tx: DbExecutor, accountId: number): Promise<void> {
-  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`storefront-stock-alerts:${accountId}`}))`);
+/**
+ * Round 3: the account's requests locked (`lockAccountRequests`), and the session that asked still live: a takeover that
+ * ended it meanwhile (the phone's owner signed in) is waited for, and its maker's request is refused (401), never left
+ * waiting on the owner's account.
+ */
+async function lockRequests(tx: DbExecutor, accountId: number, rawToken: unknown): Promise<void> {
+  await lockAccountRequests(tx, accountId);
+  if (await currentSessionId(tx, rawToken) === 0) throw signInNeeded();
 }
 
 type OnSite = ReadonlyMap<number, string>;
 const onSiteNow = async (): Promise<OnSite> => new Map((await publicItemsOnSale()).map(item => [item.itemId, item.slug]));
 
-const waitingOf = (accountId: number) => and(eq(storefrontStockAlerts.accountId, accountId), eq(storefrontStockAlerts.status, 'waiting'));
+const waitingOf = (accountId: number) => and(eq(storefrontStockAlerts.accountId, accountId), eq(storefrontStockAlerts.status, 'waiting'), eq(storefrontStockAlerts.buyerHidden, 0));
 
 /** The account's waiting requests, each with the address the site names it by now (its own while it is on the site) */
 async function waitingRows(executor: DbExecutor, accountId: number, onSite: OnSite) {
@@ -109,7 +116,7 @@ export async function askStockAlert(rawToken: unknown, slug: string): Promise<St
   }
   const onSite: OnSite = new Map(onSale.map(item => [item.itemId, item.slug]));
   return orm.transaction(async (tx) => {
-    await lockRequests(tx, account.id);
+    await lockRequests(tx, account.id, rawToken);
     const waiting = await tx.select({ itemId: storefrontStockAlerts.itemId }).from(storefrontStockAlerts).where(waitingOf(account.id));
     if (!waiting.some(r => r.itemId === product.itemId)) {
       if (waiting.length >= STOCK_ALERTS_WAITING_MAX) {
@@ -137,7 +144,7 @@ export async function cancelStockAlert(rawToken: unknown, slug: string, askedAt?
   const onSite = await onSiteNow();
   const channel = await channelNow(account);
   return orm.transaction(async (tx) => {
-    await lockRequests(tx, account.id);
+    await lockRequests(tx, account.id, rawToken);
     const rows = await waitingRows(tx, account.id, onSite);
     const row = askedAt === undefined
       ? rows.find(r => r.onSite && r.slug === slug)

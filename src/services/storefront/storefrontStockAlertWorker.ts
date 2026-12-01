@@ -11,10 +11,11 @@ import { STOREFRONT_SEO_SETTING_KEYS } from '../../lib/storefront/storefrontSeoC
 import { httpsSiteOrigin } from '../../lib/storefront/storefrontSeoRules.js';
 import { SMS_QUEUED_MAX_HOURS, smsParamValue } from '../../lib/storefront/storefrontSmsRules.js';
 import {
-  STOCK_ALERT_CHECK_MINUTES, STOCK_ALERT_SMS_PER_DAY, STOCK_ALERT_SMS_PER_PHONE_DAY, STOCK_ALERT_WAIT_DAYS, maskedEmail,
+  STOCK_ALERTS_WAITING_MAX, STOCK_ALERT_CHECK_MINUTES, STOCK_ALERT_SMS_PER_DAY, STOCK_ALERT_SMS_PER_PHONE_DAY, STOCK_ALERT_WAIT_DAYS, maskedEmail,
 } from '../../lib/storefront/storefrontStockAlertContracts.js';
 import { publicItemsOnSale, type OnSale } from './storefrontCatalog.service.js';
 import { sendEmail } from './storefrontEmailClient.js';
+import { lockAccountRequests } from './storefrontStockAlertAccounts.js';
 import { emailRuntimeSettings, usableServer } from './storefrontEmailSettings.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 import { spentSince } from './storefrontSmsBudget.js';
@@ -65,7 +66,10 @@ async function answerProducts(back: readonly OnSale[], ways: StockAlertWays): Pr
       phoneVerifiedAt: storefrontBuyerAccounts.phoneVerifiedAt, email: storefrontBuyerAccounts.email,
     }).from(storefrontStockAlerts)
       .innerJoin(storefrontBuyerAccounts, eq(storefrontBuyerAccounts.id, storefrontStockAlerts.accountId))
-      .where(and(inArray(storefrontStockAlerts.itemId, [...byItem.keys()]), eq(storefrontStockAlerts.status, 'waiting'), eq(storefrontBuyerAccounts.status, 'active')))
+      .where(and(
+        inArray(storefrontStockAlerts.itemId, [...byItem.keys()]), eq(storefrontStockAlerts.status, 'waiting'), eq(storefrontStockAlerts.buyerHidden, 0),
+        eq(storefrontBuyerAccounts.status, 'active'),
+      ))
       .orderBy(asc(storefrontStockAlerts.createdAt), asc(storefrontStockAlerts.id))
       .for('update', { of: storefrontStockAlerts, skipLocked: true });
     let queued = 0;
@@ -163,16 +167,24 @@ async function claimDueEmails(): Promise<ClaimedEmail[]> {
 
 /**
  * Round 2: a queued email whose product is out of stock again waits again, so the buyer still hears when it is back;
- * unless the buyer asked for it anew meanwhile (one waiting request an account and item), when it is `failed`.
+ * unless the buyer asked for it anew meanwhile (one waiting request an account and item), the account is at its cap, or
+ * the request is an earlier holder's (round 3: a takeover since the batch was claimed), when it is `failed`. Under the
+ * account's locks, as a request of the buyer is (`lockAccountRequests`).
  */
 async function waitAgain(row: ClaimedEmail, now: string): Promise<boolean> {
-  const [again] = await orm.update(storefrontStockAlerts).set({
-    status: 'waiting', channel: '', attempts: 0, error: '', notifiedAt: null, nextAttemptAt: sql`now()`, updatedAt: now, version: bumped(),
-  }).where(and(eq(storefrontStockAlerts.id, row.id), eq(storefrontStockAlerts.status, 'queued'), sql`NOT EXISTS (
-    SELECT 1 FROM storefront_stock_alerts other
-    WHERE other.account_id = ${row.accountId} AND other.item_id = ${row.itemId} AND other.status = 'waiting')`))
-    .returning({ id: storefrontStockAlerts.id });
-  return Boolean(again);
+  return orm.transaction(async (tx) => {
+    await lockAccountRequests(tx, row.accountId);
+    const [again] = await tx.update(storefrontStockAlerts).set({
+      status: 'waiting', channel: '', attempts: 0, error: '', notifiedAt: null, nextAttemptAt: sql`now()`, updatedAt: now, version: bumped(),
+    }).where(and(
+      eq(storefrontStockAlerts.id, row.id), eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.buyerHidden, 0),
+      sql`NOT EXISTS (SELECT 1 FROM storefront_stock_alerts other
+        WHERE other.account_id = ${row.accountId} AND other.item_id = ${row.itemId} AND other.status = 'waiting')`,
+      sql`(SELECT count(*) FROM storefront_stock_alerts other
+        WHERE other.account_id = ${row.accountId} AND other.status = 'waiting' AND other.buyer_hidden = 0) < ${STOCK_ALERTS_WAITING_MAX}`,
+    )).returning({ id: storefrontStockAlerts.id });
+    return Boolean(again);
+  });
 }
 
 /** One batch: each email sent, or why not recorded on its row */
@@ -185,6 +197,7 @@ async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: Sho
   let failed = 0;
   for (const row of claimed.sort((a, b) => a.id - b.id)) {
     let mailedTo = '';
+    let counted = false;
     try {
       const [account] = await orm.select({ email: storefrontBuyerAccounts.email, status: storefrontBuyerAccounts.status })
         .from(storefrontBuyerAccounts).where(eq(storefrontBuyerAccounts.id, row.accountId));
@@ -207,6 +220,7 @@ async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: Sho
           .where(eq(storefrontStockAlerts.id, row.id));
       } else {
         failed++;
+        counted = true;
         const again = !refusal && result.retryable !== false && row.attempts < EMAIL_ATTEMPTS_MAX;
         const waitMinutes = EMAIL_RETRY_MINUTES[Math.min(row.attempts, EMAIL_RETRY_MINUTES.length) - 1] ?? 60;
         await orm.update(storefrontStockAlerts).set({
@@ -221,36 +235,49 @@ async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: Sho
         await orm.update(storefrontStockAlerts).set({ status: 'sent', error: '', updatedAt: systemNowUtcIso(), version: bumped() })
           .where(eq(storefrontStockAlerts.id, row.id))
           .catch(() => logger.warn({ message: `[Storefront] stock alert email ${row.id} was sent but stays claimed` }));
-      } else failed++;
+      } else if (!counted) failed++;
     }
   }
   return { sent, failed };
 }
 
+/**
+ * Whether queued emails may go now, and by which server: the switch, the site, its orders and its email on (round 3:
+ * asked again before every batch, so turning one off stops a pass within a batch)
+ */
+async function emailsMayGo(): Promise<{ shop: ShopValues; server: EmailServer } | null> {
+  if (!await stockAlertsOn(orm)) return null;
+  const shop = await storefrontSettingValues(orm);
+  if (!shop.enabled || !shop.ordersEnabled) return null;
+  const settings = await emailRuntimeSettings(orm);
+  const server = settings.enabled ? usableServer(settings) : null;
+  return server ? { shop, server } : null;
+}
+
 /** Step 3: the emails due, a batch at a time for up to `EMAIL_PASS_MS` */
 export async function sendDueStockEmailsOnce(passMs: number = EMAIL_PASS_MS): Promise<{ sent: number; failed: number }> {
+  const total = { sent: 0, failed: 0 };
   // while the switch, the site, its orders or its email are off, queued emails wait (a request is never answered twice)
-  if (!await stockAlertsOn(orm)) return { sent: 0, failed: 0 };
-  const shop = await storefrontSettingValues(orm);
-  if (!shop.enabled || !shop.ordersEnabled) return { sent: 0, failed: 0 };
+  if (!await stockAlertsOn(orm)) return total;
+  const shopNow = await storefrontSettingValues(orm);
+  if (!shopNow.enabled || !shopNow.ordersEnabled) return total;
   // an email that waited a day (the site's email was off a while) is no news any more, as for the texts
   await orm.update(storefrontStockAlerts)
     .set({ status: 'failed', error: 'پیام بیش از یک روز در صف ماند', updatedAt: systemNowUtcIso(), version: bumped() })
     .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), sql`${storefrontStockAlerts.notifiedAt} < now() - make_interval(hours => ${SMS_QUEUED_MAX_HOURS})`));
-  const settings = await emailRuntimeSettings(orm);
-  const server = settings.enabled ? usableServer(settings) : null;
-  if (!server) return { sent: 0, failed: 0 };
+  if (!await emailsMayGo()) return total;
   // a row claimed its most times and never recorded (a send whose outcome was lost) is closed, never sent again and again
   await orm.update(storefrontStockAlerts)
     .set({ status: 'failed', error: 'وضعیت ارسال نامعلوم است (سرور میان ارسال بازایستاد)', updatedAt: systemNowUtcIso(), version: bumped() })
     .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), gte(storefrontStockAlerts.attempts, EMAIL_ATTEMPTS_MAX), lte(storefrontStockAlerts.nextAttemptAt, sql`now()`)));
   const origin = await siteOrigin(orm);
   const until = Date.now() + passMs;
-  const total = { sent: 0, failed: 0 };
   for (;;) {
+    const may = await emailsMayGo();
+    if (!may) break;
     const claimed = await claimDueEmails();
     if (claimed.length === 0) break;
-    const done = await sendBatch(claimed, server, shop, origin);
+    const done = await sendBatch(claimed, may.server, may.shop, origin);
     total.sent += done.sent;
     total.failed += done.failed;
     if (claimed.length < EMAIL_SEND_BATCH || Date.now() >= until) break;

@@ -78,14 +78,19 @@ function failureOf(err: unknown): string {
 
 /**
  * v12 phase 12d review: the receiving server refused this message for good, so sending it again changes nothing: a 5xx
- * answer to its recipient or its content. A 4xx answer (greylisting, a full mailbox for now) passes, and so does a refusal
- * of the shop's own sender address (`MAIL FROM`), which the shop fixes in its settings: both are tried again.
+ * answer to its recipient or its content, or an address nodemailer itself could not use (no answer code). A 4xx answer
+ * (greylisting, a full mailbox for now) passes, and so does what the shop fixes in its own settings (round 3): a refused
+ * sender address (`MAIL FROM`), a refusal for its sign-in (530, 535) or its rights to send (`5.7.x`, as «relaying
+ * denied»): those are tried again, so one wrong setting never closes every queued email at once.
  */
 export function refusedForGood(err: unknown): boolean {
-  const { code, responseCode, command } = (err ?? {}) as { code?: unknown; responseCode?: unknown; command?: unknown };
+  const { code, responseCode, command, response } = (err ?? {}) as { code?: unknown; responseCode?: unknown; command?: unknown; response?: unknown };
   if (code !== 'EENVELOPE' && code !== 'EMESSAGE') return false;
   if (String(command ?? '').toUpperCase().startsWith('MAIL')) return false;
-  return Number(responseCode) >= 500;
+  const answer = Number(responseCode);
+  if (!answer) return code === 'EENVELOPE';
+  if (answer === 530 || answer === 535 || /\b5\.7\.\d{1,3}\b/.test(String(response ?? ''))) return false;
+  return answer >= 500;
 }
 
 export async function sendEmail(server: EmailServer, message: EmailMessage): Promise<EmailSendResult> {

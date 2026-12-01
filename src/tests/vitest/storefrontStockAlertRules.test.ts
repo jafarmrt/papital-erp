@@ -18,6 +18,9 @@ describe('stock alert email rules', () => {
     expect(refusedForGood({ code: 'EENVELOPE', responseCode: 450, command: 'RCPT TO' })).toBe(false);
     expect(refusedForGood({ code: 'EMESSAGE', responseCode: 451, command: 'DATA' })).toBe(false);
     expect(refusedForGood({ code: 'EENVELOPE', responseCode: 553, command: 'MAIL FROM' })).toBe(false);
+    expect(refusedForGood({ code: 'EENVELOPE', responseCode: 550, command: 'RCPT TO', response: '550 5.7.1 Relaying denied' })).toBe(false);
+    expect(refusedForGood({ code: 'EENVELOPE', responseCode: 530, command: 'RCPT TO', response: '530 Authentication required' })).toBe(false);
+    expect(refusedForGood({ code: 'EENVELOPE', command: 'API', message: 'No recipients defined' })).toBe(true);
     expect(refusedForGood({ code: 'ECONNECTION' })).toBe(false);
     expect(refusedForGood(undefined)).toBe(false);
   });
