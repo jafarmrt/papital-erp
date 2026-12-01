@@ -6,6 +6,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
+import { keepPageAfterFormSend } from '../app/lib/forms';
 
 const PORT = 3984;
 const KEY = 'test-key-not-a-secret';
@@ -158,5 +159,22 @@ describe('«موجود شد خبرم کن» on a product page', () => {
     const res = await page('/account/stock-alerts');
     expect(res.status).toBe(302);
     expect(res.location).toBe('/account/sign-in?next=%2Faccount%2Fstock-alerts');
+  });
+});
+
+describe('the page after «موجود شد خبرم کن» sent in place', () => {
+  const here = new URL('https://shop.example/p/gift-set-sample');
+  const sent = (js: boolean) => {
+    const formData = new FormData();
+    formData.set('slug', OUT);
+    if (js) formData.set('js', '1');
+    return formData;
+  };
+  it('is kept when the script sent it and the page stays, and read again otherwise', () => {
+    const args = { formMethod: 'POST', formAction: '/account/stock-alerts', currentUrl: here, nextUrl: here, defaultShouldRevalidate: true };
+    expect(keepPageAfterFormSend({ ...args, formData: sent(true) })).toBe(false);
+    expect(keepPageAfterFormSend({ ...args, formData: sent(false) })).toBe(true);
+    expect(keepPageAfterFormSend({ ...args, formData: sent(true), nextUrl: new URL('https://shop.example/account/sign-in') })).toBe(true);
+    expect(keepPageAfterFormSend({ ...args, formData: sent(true), formAction: '/account/stock-alerts-x' })).toBe(true);
   });
 });

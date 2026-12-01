@@ -4,7 +4,7 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import {
   accounts, appSettings, bankAccounts, customers, itemPrices, items, notifications, storefrontBuyerAccounts, storefrontBuyerGroups,
-  storefrontBuyerSessions, storefrontPasswordTokens, storefrontProducts, storefrontSales,
+  storefrontBuyerSessions, storefrontPasswordTokens, storefrontProducts, storefrontSales, storefrontStockAlerts,
 } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { forgetOnSale } from '../../services/storefront/storefrontOnSaleCache.js';
@@ -198,8 +198,13 @@ export async function runStorefrontBuyersV11Tests(shouldRun: (id: string, ...ext
     const squatEmail = `squat.${tag}@papital-test.example`;
     await orm.update(storefrontBuyerAccounts).set({ email: squatEmail, emailKey: squatEmail, emailVerifiedAt: new Date().toISOString() })
       .where(eq(storefrontBuyerAccounts.id, pending.id));
+    // v12 phase 12d review: the maker's «موجود شد خبرم کن» go too, so the phone's owner is never texted for them
+    await orm.insert(storefrontStockAlerts).values({ accountId: pending.id, itemId: outOfScope.id, productName: 'کالای سازنده', productSlug: `squat-alert-${tag}` });
     const approved = await erp.post(`/api/storefront/buyers/${pending.id}/approve`, { groupId, customerId: 0, version: pending.version });
     const link = String(approved.body.data?.token ?? '');
+    const [makersAlert] = await orm.select({ status: storefrontStockAlerts.status, hidden: storefrontStockAlerts.buyerHidden }).from(storefrontStockAlerts)
+      .where(eq(storefrontStockAlerts.accountId, pending.id));
+    if (makersAlert?.status !== 'cancelled' || makersAlert.hidden !== 1) wrong.push(`the maker's waiting alert after the approval: ${JSON.stringify(makersAlert)}`);
     if (approved.status !== 200 || !link.startsWith('pw_') || approved.body.data.account.applicationStatus !== 'approved' || !approved.body.data.account.customerId) {
       throw new Error(`approve: ${approved.status} ${JSON.stringify(approved.body)}`);
     }
@@ -290,6 +295,7 @@ export async function runStorefrontBuyersV11Tests(shouldRun: (id: string, ...ext
         .where(inArray(storefrontBuyerAccounts.phoneKey, phoneKeys)).catch(() => []);
       const ids = rows.map(r => r.id);
       if (ids.length > 0) {
+        await orm.delete(storefrontStockAlerts).where(inArray(storefrontStockAlerts.accountId, ids)).catch(() => undefined);
         await orm.delete(storefrontBuyerSessions).where(inArray(storefrontBuyerSessions.accountId, ids)).catch(() => undefined);
         await orm.delete(storefrontPasswordTokens).where(inArray(storefrontPasswordTokens.accountId, ids)).catch(() => undefined);
         await orm.delete(storefrontBuyerAccounts).where(inArray(storefrontBuyerAccounts.id, ids)).catch(() => undefined);

@@ -10,7 +10,7 @@ import { useRootData } from '../root';
  * works without the page's script (the page comes back after it); with the script it changes in place. A guest's button
  * leads to the sign-in, after which the request is made. Once asked, «وقتی موجود شد خبرتان می‌کنیم» with «لغو». A
  * signed-in buyer no message can reach (no proven phone or email the shop can use now) sees no button (`alertShown`; the
- * page shows «فعلاً ناموجود» then). The keyboard's focus moves to «لغو» once asked and back to the button once cancelled.
+ * page shows «فعلاً ناموجود» then, and so does this one once such a buyer cancels in place). The keyboard's focus moves to «لغو» once asked and back to the button once cancelled.
  */
 type AlertState = { signedIn: boolean; waiting: boolean; channel: StockAlertChannel };
 export const alertShown = (state: AlertState): boolean => !state.signedIn || state.waiting || state.channel !== '';
@@ -27,24 +27,43 @@ export function StockAlertButton({ slug, name, state }: {
   useEffect(() => { setScripted(true); }, []);
   const askRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
+  const outRef = useRef<HTMLParagraphElement>(null);
   // a press moved the focus's button away: the one drawn in its place takes it
   const focusNext = useRef(false);
+  // the shop's last answer for this product (round 2: a refused press after an accepted one shows that one's state, not
+  // the page's first)
+  const [known, setKnown] = useState<{ slug: string; waiting: boolean; channel: StockAlertChannel } | null>(null);
 
   // what was sent shows at once, and what the shop answered after
   const sending = fetcher.formData?.get('intent');
-  const answered = fetcher.state === 'idle' && fetcher.data?.slugs ? fetcher.data : null;
-  const waiting = sending === 'ask' || sending === 'cancel' ? sending === 'ask' : answered ? answered.slugs?.includes(slug) === true : state.waiting;
-  const channel = answered?.channel ?? state.channel;
-  const said = fetcher.state === 'idle' ? fetcher.data?.error ?? '' : '';
-  // until the shop has answered (a refusal draws the first button again, and it takes the focus back)
   const idle = fetcher.state === 'idle';
+  const answeredWaiting = idle && fetcher.data?.slugs ? fetcher.data.slugs.includes(slug) : null;
+  const answeredChannel = fetcher.data?.channel ?? state.channel;
+  useEffect(() => {
+    if (answeredWaiting !== null) setKnown({ slug, waiting: answeredWaiting, channel: answeredChannel });
+  }, [slug, answeredWaiting, answeredChannel]);
+  const answered = answeredWaiting === null ? null : { slug, waiting: answeredWaiting, channel: answeredChannel };
+  const last = answered ?? (known?.slug === slug ? known : null);
+  const waiting = sending === 'ask' || sending === 'cancel' ? sending === 'ask' : last ? last.waiting : state.waiting;
+  const channel = last?.channel ?? state.channel;
+  const said = idle ? fetcher.data?.error ?? '' : '';
+  const shown = alertShown({ signedIn: state.signedIn, waiting, channel });
+  // until the shop has answered (a refusal draws the first button again, and it takes the focus back)
   useEffect(() => {
     if (!focusNext.current) return;
-    (waiting ? cancelRef : askRef).current?.focus();
+    (!shown ? outRef : waiting ? cancelRef : askRef).current?.focus();
     if (idle) focusNext.current = false;
-  }, [waiting, idle]);
+  }, [waiting, idle, shown]);
   if (root?.stockAlerts !== true) return null;
-  if (!alertShown({ signedIn: state.signedIn, waiting, channel })) return null;
+  // round 2: a buyer no message reaches who cancels in place sees «فعلاً ناموجود», as the page shows it then
+  if (!shown) {
+    return (
+      <p ref={outRef} tabIndex={-1} data-stock-alert-out={slug}
+        className="flex min-h-13 w-full items-center justify-center rounded-control bg-muted px-6 text-lg font-bold text-muted-foreground">
+        فعلاً ناموجود
+      </p>
+    );
+  }
   const pressed = () => { focusNext.current = true; };
 
   return (

@@ -39,7 +39,7 @@ export interface EmailMessage {
   text: string;
 }
 
-/** v12 phase 12d: `retryable` false when the server refused the sender, the recipient or the mail itself (no try again helps) */
+/** v12 phase 12d: `retryable` false when the receiving server refused the recipient or the mail itself for good (`refusedForGood`) */
 export type EmailSendResult = { ok: true } | { ok: false; error: string; retryable?: boolean };
 
 const UNSAFE = 'نشانی سرور ایمیل داخلی یا رزروشده است و برای امنیت پذیرفته نمی‌شود.';
@@ -76,6 +76,18 @@ function failureOf(err: unknown): string {
   return 'فرستادن ایمیل نشد.';
 }
 
+/**
+ * v12 phase 12d review: the receiving server refused this message for good, so sending it again changes nothing: a 5xx
+ * answer to its recipient or its content. A 4xx answer (greylisting, a full mailbox for now) passes, and so does a refusal
+ * of the shop's own sender address (`MAIL FROM`), which the shop fixes in its settings: both are tried again.
+ */
+export function refusedForGood(err: unknown): boolean {
+  const { code, responseCode, command } = (err ?? {}) as { code?: unknown; responseCode?: unknown; command?: unknown };
+  if (code !== 'EENVELOPE' && code !== 'EMESSAGE') return false;
+  if (String(command ?? '').toUpperCase().startsWith('MAIL')) return false;
+  return Number(responseCode) >= 500;
+}
+
 export async function sendEmail(server: EmailServer, message: EmailMessage): Promise<EmailSendResult> {
   const checked = await checkedAddress(server.host, server.port);
   if ('error' in checked) return { ok: false, error: checked.error };
@@ -103,8 +115,7 @@ export async function sendEmail(server: EmailServer, message: EmailMessage): Pro
   } catch (err) {
     // only the kind of failure is logged: the server's words may carry its address or a user name
     logger.warn(`Storefront email not sent: ${String((err as { code?: unknown })?.code ?? 'unknown')}`);
-    const code = String((err as { code?: unknown })?.code ?? '');
-    return { ok: false, error: failureOf(err), retryable: code !== 'EENVELOPE' && code !== 'EMESSAGE' };
+    return { ok: false, error: failureOf(err), retryable: !refusedForGood(err) };
   } finally {
     transport.close();
   }

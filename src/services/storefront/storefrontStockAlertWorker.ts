@@ -32,9 +32,9 @@ import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
  *    text joins the queue of texts (kind `stock_back`, the item's code only), an email this table's own queue. A request
  *    no way reaches waits; so does a text over the day's caps (`STOCK_ALERT_SMS_PER_DAY` for the site, apart from the
  *    order texts' budget, and `STOCK_ALERT_SMS_PER_PHONE_DAY` for a phone): it goes in a later pass.
- * 3. The emails due are sent, a few at a time, while the switch, the site and its orders are on; one that fails for a
- *    passing reason is tried again later, at most `EMAIL_ATTEMPTS_MAX` times; a refused one, one whose product is out
- *    again or gone, or one that waited a day is `failed` with the reason.
+ * 3. The emails due are sent, a batch at a time, while the switch, the site and its orders are on; one that fails for a
+ *    passing reason is tried again later, at most `EMAIL_ATTEMPTS_MAX` times; one whose product is out of stock again
+ *    waits again; a refused one, one whose product is gone, or one that waited a day is `failed` with the reason.
  * A message says only that the product is back: no count left, nothing held for anyone, no name of a person or amount.
  */
 export const EMAIL_ATTEMPTS_MAX = 3;
@@ -135,24 +135,18 @@ const emailText = (name: string, link: string) => [
   'پاپیتال',
 ].join('\n');
 
-/** Step 3: the emails due, a few at a time, each claimed before it is sent */
-export async function sendDueStockEmailsOnce(): Promise<{ sent: number; failed: number }> {
-  // while the switch, the site, its orders or its email are off, queued emails wait (a request is never answered twice)
-  if (!await stockAlertsOn(orm)) return { sent: 0, failed: 0 };
-  const shop = await storefrontSettingValues(orm);
-  if (!shop.enabled || !shop.ordersEnabled) return { sent: 0, failed: 0 };
-  // an email that waited a day (the site's email was off a while) is no news any more, as for the texts
-  await orm.update(storefrontStockAlerts)
-    .set({ status: 'failed', error: 'پیام بیش از یک روز در صف ماند', updatedAt: systemNowUtcIso(), version: sql`${storefrontStockAlerts.version} + 1` })
-    .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), sql`${storefrontStockAlerts.notifiedAt} < now() - make_interval(hours => ${SMS_QUEUED_MAX_HOURS})`));
-  const settings = await emailRuntimeSettings(orm);
-  const server = settings.enabled ? usableServer(settings) : null;
-  if (!server) return { sent: 0, failed: 0 };
-  // a row claimed its most times and never recorded (a send whose outcome was lost) is closed, never sent again and again
-  await orm.update(storefrontStockAlerts)
-    .set({ status: 'failed', error: 'وضعیت ارسال نامعلوم است (سرور میان ارسال بازایستاد)', updatedAt: systemNowUtcIso(), version: sql`${storefrontStockAlerts.version} + 1` })
-    .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), gte(storefrontStockAlerts.attempts, EMAIL_ATTEMPTS_MAX), lte(storefrontStockAlerts.nextAttemptAt, sql`now()`)));
-  const claimed = await orm.transaction(async (tx) => {
+/** Emails a pass may send for this long, a batch at a time (round 2: one batch a pass was 1,440 a day at most) */
+const EMAIL_PASS_MS = 4 * 60_000;
+
+type ShopValues = Awaited<ReturnType<typeof storefrontSettingValues>>;
+type EmailServer = NonNullable<ReturnType<typeof usableServer>>;
+type ClaimedEmail = { id: number; accountId: number; itemId: number; name: string; keptSlug: string; attempts: number; buyerHidden: number };
+
+const bumped = () => sql`${storefrontStockAlerts.version} + 1`;
+
+/** Up to `EMAIL_SEND_BATCH` emails due, each claimed (its try counted) before it is sent */
+async function claimDueEmails(): Promise<ClaimedEmail[]> {
+  return orm.transaction(async (tx) => {
     const due = await tx.select({ id: storefrontStockAlerts.id }).from(storefrontStockAlerts)
       .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), lt(storefrontStockAlerts.attempts, EMAIL_ATTEMPTS_MAX), lte(storefrontStockAlerts.nextAttemptAt, sql`now()`)))
       .orderBy(asc(storefrontStockAlerts.nextAttemptAt), asc(storefrontStockAlerts.id)).limit(EMAIL_SEND_BATCH).for('update', { skipLocked: true });
@@ -162,10 +156,27 @@ export async function sendDueStockEmailsOnce(): Promise<{ sent: number; failed: 
     }).where(inArray(storefrontStockAlerts.id, due.map(d => d.id))).returning({
       id: storefrontStockAlerts.id, accountId: storefrontStockAlerts.accountId, itemId: storefrontStockAlerts.itemId,
       name: storefrontStockAlerts.productName, keptSlug: storefrontStockAlerts.productSlug, attempts: storefrontStockAlerts.attempts,
+      buyerHidden: storefrontStockAlerts.buyerHidden,
     });
   });
-  if (claimed.length === 0) return { sent: 0, failed: 0 };
-  const origin = await siteOrigin(orm);
+}
+
+/**
+ * Round 2: a queued email whose product is out of stock again waits again, so the buyer still hears when it is back;
+ * unless the buyer asked for it anew meanwhile (one waiting request an account and item), when it is `failed`.
+ */
+async function waitAgain(row: ClaimedEmail, now: string): Promise<boolean> {
+  const [again] = await orm.update(storefrontStockAlerts).set({
+    status: 'waiting', channel: '', attempts: 0, error: '', notifiedAt: null, nextAttemptAt: sql`now()`, updatedAt: now, version: bumped(),
+  }).where(and(eq(storefrontStockAlerts.id, row.id), eq(storefrontStockAlerts.status, 'queued'), sql`NOT EXISTS (
+    SELECT 1 FROM storefront_stock_alerts other
+    WHERE other.account_id = ${row.accountId} AND other.item_id = ${row.itemId} AND other.status = 'waiting')`))
+    .returning({ id: storefrontStockAlerts.id });
+  return Boolean(again);
+}
+
+/** One batch: each email sent, or why not recorded on its row */
+async function sendBatch(claimed: ClaimedEmail[], server: EmailServer, shop: ShopValues, origin: string): Promise<{ sent: number; failed: number }> {
   const onSite = new Map((await publicItemsOnSale()).map(item => [item.itemId, item]));
   // a product out of stock again since it was queued is not announced as back
   const sellable = await storefrontSellable(orm, [...new Set(claimed.map(row => row.itemId))], shop.warehouseCode);
@@ -173,39 +184,78 @@ export async function sendDueStockEmailsOnce(): Promise<{ sent: number; failed: 
   let sent = 0;
   let failed = 0;
   for (const row of claimed.sort((a, b) => a.id - b.id)) {
+    let mailedTo = '';
     try {
       const [account] = await orm.select({ email: storefrontBuyerAccounts.email, status: storefrontBuyerAccounts.status })
         .from(storefrontBuyerAccounts).where(eq(storefrontBuyerAccounts.id, row.accountId));
       const product = onSite.get(row.itemId);
-      // the account lost its email or was suspended, or the product left the site since: nothing is sent
-      const reason = !account?.email || account.status !== 'active' ? 'حساب خریدار دیگر ایمیل یا دسترسی ندارد'
-        : !product ? 'محصول از سایت برداشته شد' : outAgain(row.itemId) ? 'کالا پیش از فرستادن دوباره ناموجود شد' : '';
-      const result = reason ? { ok: false as const, error: reason } : await sendEmail(server, {
+      // the account changed hands, lost its email or was suspended, or the product left the site since: nothing is sent
+      const reason = row.buyerHidden ? 'حساب به دارندهٔ شمارهٔ همراه رسید'
+        : !account?.email || account.status !== 'active' ? 'حساب خریدار دیگر ایمیل یا دسترسی ندارد'
+          : !product ? 'محصول از سایت برداشته شد' : '';
+      const now = systemNowUtcIso();
+      if (!reason && outAgain(row.itemId) && await waitAgain(row, now)) continue;
+      const refusal = reason || (outAgain(row.itemId) ? 'کالا پیش از فرستادن دوباره ناموجود شد' : '');
+      const result = refusal ? { ok: false as const, error: refusal } : await sendEmail(server, {
         to: account.email, subject: `«${product?.name ?? row.name}» در پاپیتال موجود شد`,
         text: emailText(product?.name ?? row.name, `${origin}/p/${encodeURIComponent(product?.slug ?? row.keptSlug)}`),
       });
-      const now = systemNowUtcIso();
       if (result.ok) {
         sent++;
-        await orm.update(storefrontStockAlerts).set({
-          status: 'sent', error: '', sentTo: maskedEmail(account.email), notifiedAt: now, updatedAt: now, version: sql`${storefrontStockAlerts.version} + 1`,
-        })
+        mailedTo = maskedEmail(account.email);
+        await orm.update(storefrontStockAlerts).set({ status: 'sent', error: '', sentTo: mailedTo, notifiedAt: now, updatedAt: now, version: bumped() })
           .where(eq(storefrontStockAlerts.id, row.id));
       } else {
         failed++;
-        const again = !reason && result.retryable !== false && row.attempts < EMAIL_ATTEMPTS_MAX;
+        const again = !refusal && result.retryable !== false && row.attempts < EMAIL_ATTEMPTS_MAX;
         const waitMinutes = EMAIL_RETRY_MINUTES[Math.min(row.attempts, EMAIL_RETRY_MINUTES.length) - 1] ?? 60;
         await orm.update(storefrontStockAlerts).set({
-          status: again ? 'queued' : 'failed', error: result.error.slice(0, 300), updatedAt: now, version: sql`${storefrontStockAlerts.version} + 1`,
+          status: again ? 'queued' : 'failed', error: result.error.slice(0, 300), updatedAt: now, version: bumped(),
           ...(again ? { nextAttemptAt: sql`now() + make_interval(mins => ${waitMinutes})` } : {}),
         }).where(eq(storefrontStockAlerts.id, row.id));
       }
     } catch (err) {
-      failed++;
       logger.warn({ message: `[Storefront] stock alert email ${row.id} could not be recorded`, error: err instanceof Error ? err.message : String(err) });
+      // round 2: an email that went out is never sent again because its row could not take what it was sent to
+      if (mailedTo) {
+        await orm.update(storefrontStockAlerts).set({ status: 'sent', error: '', updatedAt: systemNowUtcIso(), version: bumped() })
+          .where(eq(storefrontStockAlerts.id, row.id))
+          .catch(() => logger.warn({ message: `[Storefront] stock alert email ${row.id} was sent but stays claimed` }));
+      } else failed++;
     }
   }
   return { sent, failed };
+}
+
+/** Step 3: the emails due, a batch at a time for up to `EMAIL_PASS_MS` */
+export async function sendDueStockEmailsOnce(passMs: number = EMAIL_PASS_MS): Promise<{ sent: number; failed: number }> {
+  // while the switch, the site, its orders or its email are off, queued emails wait (a request is never answered twice)
+  if (!await stockAlertsOn(orm)) return { sent: 0, failed: 0 };
+  const shop = await storefrontSettingValues(orm);
+  if (!shop.enabled || !shop.ordersEnabled) return { sent: 0, failed: 0 };
+  // an email that waited a day (the site's email was off a while) is no news any more, as for the texts
+  await orm.update(storefrontStockAlerts)
+    .set({ status: 'failed', error: 'پیام بیش از یک روز در صف ماند', updatedAt: systemNowUtcIso(), version: bumped() })
+    .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), sql`${storefrontStockAlerts.notifiedAt} < now() - make_interval(hours => ${SMS_QUEUED_MAX_HOURS})`));
+  const settings = await emailRuntimeSettings(orm);
+  const server = settings.enabled ? usableServer(settings) : null;
+  if (!server) return { sent: 0, failed: 0 };
+  // a row claimed its most times and never recorded (a send whose outcome was lost) is closed, never sent again and again
+  await orm.update(storefrontStockAlerts)
+    .set({ status: 'failed', error: 'وضعیت ارسال نامعلوم است (سرور میان ارسال بازایستاد)', updatedAt: systemNowUtcIso(), version: bumped() })
+    .where(and(eq(storefrontStockAlerts.status, 'queued'), eq(storefrontStockAlerts.channel, 'email'), gte(storefrontStockAlerts.attempts, EMAIL_ATTEMPTS_MAX), lte(storefrontStockAlerts.nextAttemptAt, sql`now()`)));
+  const origin = await siteOrigin(orm);
+  const until = Date.now() + passMs;
+  const total = { sent: 0, failed: 0 };
+  for (;;) {
+    const claimed = await claimDueEmails();
+    if (claimed.length === 0) break;
+    const done = await sendBatch(claimed, server, shop, origin);
+    total.sent += done.sent;
+    total.failed += done.failed;
+    if (claimed.length < EMAIL_SEND_BATCH || Date.now() >= until) break;
+  }
+  return total;
 }
 
 /** The check `server.ts` starts and stops; a pass still running skips the next tick */

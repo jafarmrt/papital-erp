@@ -14,7 +14,9 @@ import { STOCK_ALERTS_WAITING_MAX, STOCK_ALERT_SMS_PER_DAY, STOCK_ALERT_SMS_PER_
 import { EMAIL_TEST_SMTP_ENV } from '../../services/storefront/storefrontEmailClient.js';
 import { forgetOnSale } from '../../services/storefront/storefrontOnSaleCache.js';
 import { spentSince } from '../../services/storefront/storefrontSmsBudget.js';
+import { cancelWaitingAlertsOf } from '../../services/storefront/storefrontStockAlertAccounts.js';
 import { checkStockAlertsOnce, sendDueStockEmailsOnce } from '../../services/storefront/storefrontStockAlertWorker.js';
+import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { decodeMail, fakeMailServer } from './storefrontEmailAccountsV12Tests.js';
 
 /**
@@ -234,7 +236,10 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
     // 7) the ERP section: the waiting per product, the messages with the phone and email hidden in part
     const askedBand = await site(tokenA).post(`${S}/${slugBand}`);
     if (askedBand.status !== 200) wrong.push(`ask band: ${askedBand.status}`);
+    // B's email changes after the send: the log still names the address it went to (round 2: the column, not today's)
+    await orm.update(storefrontBuyerAccounts).set({ email: `other.${mailB}`, emailKey: `other.${mailB}` }).where(eq(storefrontBuyerAccounts.id, accountB.id));
     const view = await erp.get('/api/storefront/stock-alerts');
+    await orm.update(storefrontBuyerAccounts).set({ email: mailB, emailKey: mailB }).where(eq(storefrontBuyerAccounts.id, accountB.id));
     const viewText = JSON.stringify(view.body);
     const bandRow = (view.body.data?.products ?? []).find((p: { itemId: number }) => p.itemId === band.id);
     if (view.status !== 200 || bandRow?.waiting !== 1) wrong.push(`the section's products: ${view.status} ${JSON.stringify(bandRow)}`);
@@ -287,6 +292,42 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
     const goneCancel = await site(tokenA).del(`${S}/alert-gone-${tag}?asked=${encodeURIComponent(String(goneRow?.askedAt ?? ''))}`);
     if (goneCancel.status !== 200 || (await alertsOf(accountA.id)).find(r => r.itemId === hidden.id)?.status !== 'cancelled') wrong.push(`a cancel with its time: ${goneCancel.status}`);
 
+    // 8b) round 2: a queued email whose product is out again waits again; a server's refusal for now is tried again, one
+    //     for good is not; a row claimed its most times, or queued over a day, is closed
+    const bandOfB = async () => (await alertsOf(accountB.id)).filter(r => r.itemId === band.id).at(-1);
+    if ((await site(tokenB).post(`${S}/${slugBand}`)).status !== 200) wrong.push('B could not ask for band again');
+    await restock(band.id, 1);
+    await checkStockAlertsOnce();
+    if ((await bandOfB())?.status !== 'queued') wrong.push(`B's second band email was not queued: ${(await bandOfB())?.status}`);
+    await restock(band.id, 0);
+    const outAgain = await sendDueStockEmailsOnce();
+    const waitsAgain = await bandOfB();
+    if (outAgain.sent !== 0 || waitsAgain?.status !== 'waiting' || waitsAgain.channel !== '' || waitsAgain.attempts !== 0) wrong.push(`out of stock again before the email: ${JSON.stringify(outAgain)} ${JSON.stringify(waitsAgain)}`);
+    await restock(band.id, 1);
+    await checkStockAlertsOnce();
+    mail.answers.rcpt = '450 4.2.0 greylisted, try again later';
+    const greylisted = await sendDueStockEmailsOnce();
+    const triedOnce = await bandOfB();
+    if (greylisted.sent !== 0 || triedOnce?.status !== 'queued' || triedOnce.attempts !== 1) wrong.push(`a refusal for now: ${JSON.stringify(greylisted)} ${triedOnce?.status} ${triedOnce?.attempts}`);
+    await orm.update(storefrontStockAlerts).set({ nextAttemptAt: sql`now() - interval '1 minute'` }).where(eq(storefrontStockAlerts.id, triedOnce?.id ?? 0));
+    mail.answers.rcpt = '550 5.1.1 no such mailbox';
+    await sendDueStockEmailsOnce();
+    if ((await bandOfB())?.status !== 'failed') wrong.push(`a refusal for good was not failed: ${(await bandOfB())?.status}`);
+    mail.answers.rcpt = '250 ok';
+    await restock(band.id, 0);
+    const [claimedOut] = await orm.insert(storefrontStockAlerts).values({
+      accountId: accountB.id, itemId: gem.id, productName: 'آزمون', productSlug: slugGem, status: 'queued', channel: 'email', attempts: 3, nextAttemptAt: sql`now() - interval '1 minute'`, notifiedAt: sql`now()`,
+    }).returning({ id: storefrontStockAlerts.id });
+    const [stale] = await orm.insert(storefrontStockAlerts).values({
+      accountId: accountB.id, itemId: hidden.id, productName: 'آزمون', productSlug: slugHidden, status: 'queued', channel: 'email', notifiedAt: sql`now() - interval '25 hours'`,
+    }).returning({ id: storefrontStockAlerts.id });
+    const closedRun = await sendDueStockEmailsOnce();
+    const closedRows = await orm.select({ id: storefrontStockAlerts.id, status: storefrontStockAlerts.status, error: storefrontStockAlerts.error }).from(storefrontStockAlerts)
+      .where(inArray(storefrontStockAlerts.id, [claimedOut.id, stale.id])).orderBy(asc(storefrontStockAlerts.id));
+    if (closedRun.sent !== 0 || closedRows.some(r => r.status !== 'failed') || !closedRows[0]?.error.includes('نامعلوم') || !closedRows[1]?.error.includes('یک روز')) {
+      wrong.push(`a row at its most tries or queued a day: ${JSON.stringify(closedRun)} ${JSON.stringify(closedRows)}`);
+    }
+
     // 9) the cap: an account with the most waiting requests is refused (409)
     const others: Array<{ id: number }> = [];
     for (let i = 0; i < STOCK_ALERTS_WAITING_MAX; i++) others.push(await createTestItem({ name: `پرکنندهٔ خبر ${tag} ${i}`, code: `SFA-F${i}-${tag}`, stocks: { '': 0 } }));
@@ -296,6 +337,18 @@ export async function runStorefrontStockAlertsV12Tests(shouldRun: (id: string, .
     if (full.status !== 409 || full.body.code !== 'STOREFRONT_STOCK_ALERTS_FULL') wrong.push(`a full list: ${full.status} ${full.body.code}`);
     const auditRows = await orm.select({ details: activityLogs.details }).from(activityLogs).where(eq(activityLogs.entity, 'خبر موجود شدن سایت')).orderBy(sql`${activityLogs.id} desc`).limit(5);
     if (auditRows.length === 0 || auditRows.some(r => [phoneA, phoneB, mailB].some(v => JSON.stringify(r.details).includes(v)))) wrong.push('the audit rows are missing or name a phone or email');
+
+    // 9b) round 2: a pass sends more than one batch (11 emails due: all are handled in one pass; these products are off
+    //     the site, so each is closed with that reason)
+    await orm.insert(storefrontStockAlerts).values(others.slice(0, 11).map(o => ({
+      accountId: accountB.id, itemId: o.id, productName: 'کالای آزمون', productSlug: `filler-${o.id}`, status: 'queued', channel: 'email', notifiedAt: sql`now()`,
+    })));
+    const batches = await sendDueStockEmailsOnce();
+    if (batches.failed !== 11) wrong.push(`one pass over 11 emails due: ${JSON.stringify(batches)}`);
+    // 9c) round 2: the account taken over by its phone's owner: the maker's requests leave the buyer's list
+    await cancelWaitingAlertsOf(orm, accountB.id, systemNowUtcIso());
+    const takenList = await site(tokenB).get(S);
+    if (takenList.status !== 200 || (takenList.body.data?.data ?? []).length !== 0) wrong.push(`the maker's requests after a takeover: ${JSON.stringify(takenList.body.data?.data)}`);
 
     // 10) while the site takes no orders, nothing is open
     const closing = await shop(false, Number((await erp.get('/api/storefront/settings')).body.data.version));

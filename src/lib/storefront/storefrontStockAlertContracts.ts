@@ -79,10 +79,13 @@ export interface StockAlertAdminView {
   messages: StockAlertMessageRow[];
 }
 
+/** The longest `sent_to` (the CHECK of migration 0051) */
+export const STOCK_ALERT_SENT_TO_MAX = 120;
 /** An email shown in the ERP's log, hiding most of the name (ab***@example.com) */
 export function maskedEmail(email: string): string {
   const at = email.lastIndexOf('@');
   if (at < 1) return email ? '***' : '';
   // a short name shows its first letter only, so the hidden part is never empty
-  return `${email.slice(0, at <= 2 ? 1 : 2)}***${email.slice(at)}`;
+  // round 2: never longer than `sent_to` holds (an address may be 254 long, and its domain is kept whole)
+  return `${email.slice(0, at <= 2 ? 1 : 2)}***${email.slice(at)}`.slice(0, STOCK_ALERT_SENT_TO_MAX);
 }

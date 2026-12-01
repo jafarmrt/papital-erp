@@ -97,3 +97,53 @@ test('a buyer no message can reach sees no button', async ({ page }) => {
     await page.request.get(`${SITE_MOCK_URL}/__mock/stock-alerts?channel=sms`);
   }
 });
+
+/** asks in place on the product page, then reads the page again: the loader says the request is waiting */
+async function askedAndReloaded(page: Page) {
+  await signUp(page, `/p/${OUT}`);
+  await expect(page).toHaveURL(new RegExp(`/p/${OUT}$`));
+  await hydrated(page);
+  await Promise.all([
+    page.waitForResponse(res => res.url().includes('/account/stock-alerts') && res.request().method() === 'POST'),
+    alertForm(page).getByRole('button', { name: 'موجود شد خبرم کن' }).click(),
+  ]);
+  await expect(alertForm(page)).toContainText('وقتی موجود شد خبرتان می‌کنیم.');
+  await page.reload();
+  await hydrated(page);
+}
+
+test('review: a refused ask after an accepted cancel keeps the cancelled state, not the page\'s first', async ({ page }) => {
+  await askedAndReloaded(page);
+  await Promise.all([
+    page.waitForResponse(res => res.url().includes('/account/stock-alerts') && res.request().method() === 'POST'),
+    alertForm(page).getByRole('button', { name: /^لغو خبر موجود شدن/ }).click(),
+  ]);
+  await expect(alertForm(page).getByRole('button', { name: 'موجود شد خبرم کن' })).toBeVisible();
+  await page.request.get(`${SITE_MOCK_URL}/__mock/stock-alerts?fail=503`);
+  await Promise.all([
+    page.waitForResponse(res => res.url().includes('/account/stock-alerts') && res.request().method() === 'POST'),
+    alertForm(page).getByRole('button', { name: 'موجود شد خبرم کن' }).click(),
+  ]);
+  await expect(alertForm(page).getByRole('alert')).not.toBeEmpty();
+  await expect(alertForm(page).getByRole('button', { name: 'موجود شد خبرم کن' })).toBeVisible();
+  await expect(alertForm(page)).not.toContainText('وقتی موجود شد خبرتان می‌کنیم.');
+});
+
+test('review: a waiting buyer no message can reach any more cancels in place and sees «فعلاً ناموجود», with the focus', async ({ page }) => {
+  await askedAndReloaded(page);
+  await page.request.get(`${SITE_MOCK_URL}/__mock/stock-alerts?channel=none`);
+  try {
+    await page.reload();
+    await hydrated(page);
+    await alertForm(page).getByRole('button', { name: /^لغو خبر موجود شدن/ }).focus();
+    await Promise.all([
+      page.waitForResponse(res => res.url().includes('/account/stock-alerts') && res.request().method() === 'POST'),
+      page.keyboard.press('Enter'),
+    ]);
+    const out = page.locator(`[data-stock-alert-out="${OUT}"]`);
+    await expect(out).toHaveText('فعلاً ناموجود');
+    await expect(out).toBeFocused();
+  } finally {
+    await page.request.get(`${SITE_MOCK_URL}/__mock/stock-alerts?channel=sms`);
+  }
+});

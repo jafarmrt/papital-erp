@@ -72,7 +72,7 @@ export async function myStockAlerts(rawToken: unknown): Promise<StorefrontStockA
     status: storefrontStockAlerts.status, channel: storefrontStockAlerts.channel, textStatus: storefrontSmsMessages.status, askedAt: storefrontStockAlerts.createdAt,
   }).from(storefrontStockAlerts)
     .leftJoin(storefrontSmsMessages, eq(storefrontSmsMessages.id, storefrontStockAlerts.smsMessageId))
-    .where(and(eq(storefrontStockAlerts.accountId, account.id), or(
+    .where(and(eq(storefrontStockAlerts.accountId, account.id), eq(storefrontStockAlerts.buyerHidden, 0), or(
       eq(storefrontStockAlerts.status, 'waiting'),
       and(sql`${storefrontStockAlerts.status} <> 'cancelled'`, sql`${storefrontStockAlerts.updatedAt} > now() - make_interval(days => ${SHOWN_AFTER_DAYS})`),
     )))
