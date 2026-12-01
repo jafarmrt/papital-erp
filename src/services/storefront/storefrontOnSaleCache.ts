@@ -38,11 +38,37 @@ export async function keptOnSale<T>(key: string, read: () => Promise<T[]>): Prom
   return promise;
 }
 
+/**
+ * v12 phase 12a (start plan §9.2): the sellable stock of every item on the site, for the lists' «فقط کالاهای موجود»
+ * filter and its counts, kept as long as the list and forgotten with it. Only a list's filter and counts read it; a
+ * card's own stock, the cart and an order read the database as before, so a stale count never sells anything.
+ */
+let keptUnits: { at: number; key: string; units: ReadonlyMap<number, number> } | null = null;
+let pendingUnits: { key: string; promise: Promise<ReadonlyMap<number, number>> } | null = null;
+
+/** The kept stock for `key` (the warehouse setting and the list's items), or the one `read` gives now */
+export async function keptStock(key: string, read: () => Promise<Map<number, number>>): Promise<ReadonlyMap<number, number>> {
+  if (keepMs <= 0) return read();
+  if (keptUnits && keptUnits.key === key && Date.now() - keptUnits.at < keepMs) return keptUnits.units;
+  if (pendingUnits && pendingUnits.key === key) return pendingUnits.promise;
+  const started = generation;
+  const promise: Promise<ReadonlyMap<number, number>> = read().then((units) => {
+    if (started === generation) keptUnits = { at: Date.now(), key, units };
+    return units;
+  }).finally(() => {
+    if (pendingUnits?.promise === promise) pendingUnits = null;
+  });
+  pendingUnits = { key, promise };
+  return promise;
+}
+
 /** After a publish, an unpublish or a settings save: the next public read reads the database */
 export function forgetOnSale(): void {
   generation += 1;
   kept = null;
   pending = null;
+  keptUnits = null;
+  pendingUnits = null;
 }
 
 /** For tests: keep the list this long (0 = never), starting empty */

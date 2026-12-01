@@ -26,6 +26,11 @@ function builtButtons(menu: SiteMenuItem[], ordering: boolean, cartCount: number
     }
     return [{ to: item.href, label: item.label, icon, active: item.href === address }];
   });
+  // v12 phase 12a: a category's own list is under «دسته‌ها», unless a button of its own is the place
+  if (here.startsWith('/categories/') && !buttons.some(b => b.active)) {
+    const all = buttons.find(b => b.to === '/categories');
+    if (all) all.active = true;
+  }
   return buttons.length >= 3 ? buttons.slice(0, 5) : null;
 }
 
@@ -35,7 +40,7 @@ export function BottomNav({ ordering, cartCount, signedIn, menu = null }: { orde
   const { pathname, search } = useLocation();
   const fixed: Button[] = [
     { to: '/', label: 'خانه', icon: House, active: pathname === '/' },
-    { to: '/categories', label: 'دسته‌ها', icon: LayoutGrid, active: pathname === '/categories' },
+    { to: '/categories', label: 'دسته‌ها', icon: LayoutGrid, active: pathname === '/categories' || pathname.startsWith('/categories/') },
     { to: '/search', label: 'جست‌وجو', icon: Search, active: pathname === '/search' },
     ...(ordering ? [{ to: '/cart', label: 'سبد', icon: ShoppingBag, active: pathname === '/cart' || pathname === '/checkout', badge: cartCount }] : []),
     { to: signedIn ? '/account' : '/account/sign-in', label: signedIn ? 'حساب من' : 'ورود', icon: UserRound, active: pathname.startsWith('/account') },

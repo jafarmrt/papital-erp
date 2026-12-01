@@ -12,7 +12,7 @@ import { pageMeta } from '../lib/meta';
 import { fixedText } from '../lib/fixedText.server';
 import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
-import { AccountShell, BotTrapFields, CodeField, Field, FormError, FormNote, PhoneField, SubmitButton, TextAreaField } from '../components/AccountForm';
+import { AccountShell, AccountsClosed, BotTrapFields, CodeField, Field, FormError, FormNote, PhoneField, SubmitButton, TextAreaField } from '../components/AccountForm';
 
 /**
  * v12 phase 8a (site review 2.3): «درخواست خرید عمده». The ERP already took the request (`POST /wholesale/apply`) and its
@@ -52,6 +52,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const [settings, account] = await Promise.all([publicSettings(), accountOf(request)]);
   return {
     smsLogin: settings.smsLogin === true,
+    ordering: settings.ordering === true,
     account: account ? { name: account.name, phone: account.phone, city: account.city, kind: account.kind, application: account.application } : null,
     provenPhone: wholesaleProofOf(request).phone,
     stamp: formStamp(),
@@ -141,6 +142,15 @@ export default function WholesalePage({ loaderData, actionData }: Route.Componen
       <AccountShell title={fixedTitle(loaderData.text, 'درخواست خرید عمده')}>
         <FormNote>{account.application === 'pending' ? 'درخواست خرید عمدهٔ شما ثبت شده و در دست بررسی است.' : 'حساب شما برای خرید عمده باز است.'}</FormNote>
         <Link to="/account" className="inline-flex min-h-12 items-center font-bold text-brand hover:underline">حساب من</Link>
+      </AccountShell>
+    );
+  }
+
+  // v12 (owner's report): the ERP takes a request only while the site takes orders; until then the page says so
+  if (!loaderData.ordering) {
+    return (
+      <AccountShell title={fixedTitle(loaderData.text, 'درخواست خرید عمده')} intro={<FixedIntro text={loaderData.text}>{intro}</FixedIntro>}>
+        <AccountsClosed />
       </AccountShell>
     );
   }

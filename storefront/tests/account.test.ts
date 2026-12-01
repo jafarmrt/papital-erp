@@ -12,7 +12,7 @@ let handle: (request: Request) => Promise<Response>;
 
 beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
-    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY },
+    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY, MOCK_ORDERING: '1' },
     stdio: 'pipe',
   });
   await new Promise<void>((resolve, reject) => {
@@ -176,10 +176,10 @@ describe('the per-visitor search limit', () => {
     for (let i = 1; i < 30; i++) expect((await search(`انگشتر ${i}`, '203.0.113.50')).status).toBe(200);
     const over = await search('انگشتر ۳۱', '203.0.113.50');
     expect(over.status).toBe(429);
-    expect(over.html).toContain('جست‌وجوی زیادی در یک دقیقه');
+    expect(over.html).toContain('جست‌وجو و فیلتر زیادی در یک دقیقه');
     expect(over.html).not.toContain('data-not-found-ways');
     // v12 phase 10c: the page has the title of its own heading (the shop is fine; only this visitor waits)
-    expect(over.html).toContain('<title>جست‌وجوی زیادی در یک دقیقه | گالری پاپیتال</title>');
+    expect(over.html).toContain('<title>جست‌وجو و فیلتر زیادی در یک دقیقه | گالری پاپیتال</title>');
     expect(over.html).not.toContain('در دسترس نیست');
     expect(Number(over.retryAfter)).toBeGreaterThan(0);
     expect((await search('انگشتر ۳۱', '198.51.100.20')).status).toBe(200);

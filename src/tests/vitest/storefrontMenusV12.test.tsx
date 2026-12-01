@@ -102,7 +102,7 @@ describe('menu rules (v12 phase 9b)', () => {
 
   it('writes the site address of a page, a category, a collection, a path and an https address', () => {
     expect(rules.menuRuleHref('page', 'track')).toBe('/orders/track');
-    expect(rules.menuRuleHref('category', 'انگشتر')).toBe(`/products?category=${encodeURIComponent('انگشتر')}`);
+    expect(rules.menuRuleHref('category', 'انگشتر')).toBe(`/categories/${encodeURIComponent('انگشتر')}`);
     expect(rules.menuRuleHref('collection', 'یلدا')).toBe(`/collections/${encodeURIComponent('یلدا')}`);
     expect(rules.menuRuleHref('path', '//evil.example')).toBeNull();
     expect(rules.menuRuleHref('url', 'javascript:alert(1)')).toBeNull();

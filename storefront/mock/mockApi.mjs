@@ -151,6 +151,9 @@ const facet = values => {
 const accounts = new Map();
 const sessions = new Map();
 let last = { clientIp: '', session: '' };
+/** v12 phase 12a: the query of the last catalog read and the visitor it named (`GET /__mock/catalog-asked`) */
+let lastCatalogQuery = '';
+let lastCatalogVisitor = '';
 /** the last order write (route, key header and body), kept apart since the page's own reads follow it */
 let lastPost = null;
 // v12 phase 10f: the forms of the site by key, how often one was read, and the next message's number
@@ -187,6 +190,8 @@ async function auth(req, res, route) {
   if (route === '/auth/register' || route === '/auth/reset-password') lastPost = { route, orderKey: '', session: '', body };
   const phone = String(body.phone ?? '');
   const refuse = (status, code, error) => send(res, status, { error, code });
+  // as the ERP: accounts are open only while the site takes orders (assertAccountsOpen)
+  if (!settings.ordering && ['/auth/register', '/auth/login', '/auth/set-password'].includes(route)) return send(res, 404, { error: 'پیدا نشد' });
   if (route === '/auth/otp/request') return /^09\d{9}$/.test(phone) ? send(res, 202, { data: { resendAfter: 60, expiresIn: 180 } }) : refuse(422, 'STOREFRONT_OTP_PHONE_INVALID', 'شمارهٔ همراه را درست بنویسید.');
   if (route === '/auth/otp/verify') return body.code === '123456' ? send(res, 200, { data: { phoneProof: `pp_mock${phone}`, expiresIn: 600 } }) : refuse(422, 'STOREFRONT_OTP_INVALID', 'کد درست نیست یا مهلتش گذشته است؛ کد را دوباره بخواهید.');
   if (route === '/auth/sms-login') {
@@ -345,7 +350,9 @@ const overRetailCap = (res, lines) => {
 };
 
 async function ordering(req, res, route) {
-  if (!settings.ordering) return send(res, 404, { error: 'پیدا نشد' });
+  // as the ERP (site review 1.5): an account's own orders stay open while ordering is off
+  // (reading them and sending a receipt; claiming a guest order still needs ordering on)
+  if (!settings.ordering && (!route.startsWith('/account/orders') || route === '/account/orders/claim')) return send(res, 404, { error: 'پیدا نشد' });
   const body = req.method === 'POST' ? await readBody(req) : {};
   if (req.method === 'POST') lastPost = { route, orderKey: String(req.headers['x-order-key'] ?? ''), session: String(req.headers['x-buyer-session'] ?? ''), body };
   const presentedKey = String(req.headers['x-order-key'] ?? '');
@@ -459,6 +466,7 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://mock');
   const route = url.pathname.replace(/^\/api\/storefront\/v1/, '');
   if (url.pathname === '/__mock/last') return send(res, 200, { ...last, post: lastPost });
+  if (url.pathname === '/__mock/catalog-asked') return send(res, 200, { query: lastCatalogQuery, visitor: lastCatalogVisitor });
   // v12 phase 10 (launch pack): how many times the buyer's group prices were asked for
   if (url.pathname === '/__mock/prices-asked') return send(res, 200, { count: pricesAsked });
   if (url.pathname === '/__mock/form') {
@@ -490,6 +498,10 @@ createServer(async (req, res) => {
   if (url.pathname === '/__mock/pages') {
     pagesMode = url.searchParams.get('mode') ?? 'ok';
     return send(res, 200, { pages: pagesMode });
+  }
+  if (url.pathname === '/__mock/ordering') {
+    settings.ordering = url.searchParams.get('on') === '1';
+    return send(res, 200, { ordering: settings.ordering });
   }
   if (url.pathname === '/__mock/sms-login') {
     settings.smsLogin = url.searchParams.get('on') === '1';
@@ -732,14 +744,41 @@ createServer(async (req, res) => {
     const page = Number(url.searchParams.get('page') ?? 1);
     const limit = Math.min(PAGE_MAX, Number(url.searchParams.get('limit') ?? 24));
     // the ERP's own limits (src/routes/storefrontApi.routes.ts): a longer text is a 400 there too
-    const tooLong = [url.searchParams.get('q'), collection, category].some(t => (t ?? '').length > TEXT_MAX);
-    if (tooLong || !SORTS.includes(sort) || !(page >= 1) || !(limit >= 1)) return send(res, 400, { error: 'درخواست نادرست' });
-    let list = products.filter(p => (!collection || p.collections.includes(collection)) && (!category || p.category === category)
-      && (!q || fold(`${p.name} ${p.sku} ${p.collections.join(' ')}`).includes(q)));
+    // v12 phase 12a: the filters, read as the ERP reads them (src/lib/storefront/storefrontCatalogFilters.ts)
+    const p12 = name => url.searchParams.get(name);
+    const color = p12('color') ?? '';
+    const material = p12('material') ?? '';
+    const tooLong = [url.searchParams.get('q'), collection, category, color, material].some(t => (t ?? '').length > TEXT_MAX);
+    const badFilter = ['min_price', 'max_price'].some(k => p12(k) !== null && !/^\d{1,15}$/.test(p12(k)))
+      || ['in_stock', 'on_sale', 'facets'].some(k => p12(k) !== null && p12(k) !== '1');
+    if (tooLong || badFilter || !SORTS.includes(sort) || !(page >= 1) || !(limit >= 1)) return send(res, 400, { error: 'درخواست نادرست' });
+    lastCatalogQuery = url.search;
+    lastCatalogVisitor = String(req.headers['x-storefront-client-ip'] ?? '');
+    let min = p12('min_price') === null ? null : BigInt(p12('min_price'));
+    let max = p12('max_price') === null ? null : BigInt(p12('max_price'));
+    if (min !== null && max !== null && min > max) [min, max] = [max, min];
+    const inStockOf = p => p.stock?.status !== 'out';
+    const passes = (p, skip) => (!collection || skip === 'collection' || p.collections.includes(collection))
+      && (!category || skip === 'category' || p.category === category)
+      && (!q || fold(`${p.name} ${p.sku} ${p.collections.join(' ')}`).includes(q))
+      && (!color || skip === 'color' || (p.color ?? '') === color)
+      && (!material || skip === 'material' || (p.material ?? '') === material)
+      && (p12('in_stock') !== '1' || skip === 'inStock' || inStockOf(p))
+      && (p12('on_sale') !== '1' || skip === 'onSale' || Boolean(p.saleEndsOn))
+      && (skip === 'price' || ((min === null || BigInt(p.retailPrice) >= min) && (max === null || BigInt(p.retailPrice) <= max)));
+    let list = products.filter(p => passes(p, null));
     if (sort === 'newest') list = [...list].sort((a, b) => b.itemId - a.itemId);
     if (sort === 'price_asc') list = [...list].sort((a, b) => cmp(a.retailPrice, b.retailPrice) || a.itemId - b.itemId);
     if (sort === 'price_desc') list = [...list].sort((a, b) => cmp(b.retailPrice, a.retailPrice) || a.itemId - b.itemId);
-    return send(res, 200, { data: list.slice((page - 1) * limit, page * limit).map(card), total: list.length, page, limit });
+    const under = skip => products.filter(p => passes(p, skip));
+    const prices = under('price').map(p => BigInt(p.retailPrice));
+    const filters = p12('facets') === '1' ? {
+      collections: facet(under('collection').flatMap(p => p.collections)), categories: facet(under('category').map(p => p.category)),
+      colors: facet(under('color').map(p => p.color ?? '')), materials: facet(under('material').map(p => p.material ?? '')),
+      inStock: under('inStock').filter(inStockOf).length, onSale: under('onSale').filter(p => Boolean(p.saleEndsOn)).length,
+      price: prices.length ? { min: prices.reduce((a, b) => (b < a ? b : a)).toString(), max: prices.reduce((a, b) => (b > a ? b : a)).toString() } : null,
+    } : undefined;
+    return send(res, 200, { data: list.slice((page - 1) * limit, page * limit).map(card), total: list.length, page, limit, ...(filters ? { filters } : {}) });
   }
   const slug = /^\/products\/([^/]+)$/.exec(route);
   if (slug) {
