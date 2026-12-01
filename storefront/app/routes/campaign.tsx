@@ -17,6 +17,7 @@ import { campaignParagraphs } from '@erp/storefront/storefrontCampaignRules';
 import { ProductGrid } from '../components/ProductCard';
 import { CampaignHeroImage } from '../components/CampaignHero';
 import { JsonLdScripts } from '../components/JsonLdScripts';
+import { ShareButton } from '../components/ShareButton';
 
 /**
  * v11 phase 8.5b: one «صفحهٔ ویژه» (Yalda first), written in «فروشگاه سایت» of the ERP. It is a page only while it is on
@@ -135,6 +136,8 @@ export default function CampaignPage({ loaderData }: Route.ComponentProps) {
         {page.summary ? <p className="mt-4 text-lg leading-9 text-muted-foreground">{page.summary}</p> : null}
         {sale ? <SaleLine sale={sale} className="mt-4" /> : null}
         {until ? <p className="mt-2 text-sm font-medium text-brand">{`تا پایان ${until}`}</p> : null}
+        {/* v12 phase 12b */}
+        <ShareButton title={page.title} path={campaignPath(page.slug)} siteUrl={siteUrl} kind="campaign" id={page.slug} side="start" className="mt-4 w-fit" />
       </header>
       {paragraphs.length ? (
         <div className="mt-6 max-w-3xl space-y-4 leading-9 lg:text-lg lg:leading-10">

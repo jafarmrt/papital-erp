@@ -11,6 +11,7 @@ import { isBlank, pageCardImage, pageDescription } from '../lib/pages';
 import { useRootData } from '../root';
 import { JsonLdScripts } from '../components/JsonLdScripts';
 import { NewsCover } from '../components/NewsCover';
+import { ShareButton } from '../components/ShareButton';
 import { PageSections } from '../components/PageSections';
 export { keepPageAfterFormSend as shouldRevalidate } from '../lib/forms';
 
@@ -64,7 +65,11 @@ export default function NewsItemPage({ loaderData }: Route.ComponentProps) {
         header={(
           <header className="mx-auto max-w-5xl px-4 pt-2 pb-2 lg:px-8">
             <h1 className="text-3xl font-extrabold leading-tight text-balance break-words lg:text-4xl">{item.title}</h1>
-            <p className="mt-3 text-sm text-muted-foreground"><time dateTime={item.date}>{faFullDay(item.date)}</time></p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground"><time dateTime={item.date}>{faFullDay(item.date)}</time></p>
+              {/* v12 phase 12b */}
+              <ShareButton title={item.title} path={newsPath(item.slug)} siteUrl={siteUrl} kind="news" id={item.slug} />
+            </div>
             <div className="tile-rule mt-4 w-24" aria-hidden />
             {item.cover ? (
               <figure className="mt-6 overflow-hidden rounded-surface border border-border bg-muted">
