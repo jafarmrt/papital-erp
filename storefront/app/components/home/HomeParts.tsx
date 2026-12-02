@@ -9,6 +9,7 @@ import { faNumber, formatPrice } from '../../lib/format';
 import { whatsappLink } from '../../lib/whatsapp';
 import { ProductGrid, ProductImage } from '../ProductCard';
 import { WasPrice } from '../WasPrice';
+import { CategoryTile } from '../CategoryTile';
 
 /**
  * v12 phase 10e: the seven parts the home page has always had, each drawn from its words (the shop's, once it publishes
@@ -94,15 +95,7 @@ export function HomeCategories({ part, categories }: { part: Part<'homeCategorie
       <ul className="scrollbar-none -mx-4 mt-5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:mt-8 lg:grid lg:grid-cols-4 lg:gap-5 lg:overflow-visible lg:px-0">
         {categories.map(c => (
           <li key={c.name} className="w-[36%] shrink-0 snap-start sm:w-[28%] lg:w-auto">
-            <Link to={categoryPath(c.name)} className="group block">
-              <div className="overflow-hidden rounded-surface border border-border bg-card">
-                <ProductImage image={c.cover} eager sizes="(min-width: 1024px) 300px, 36vw" className="transition-transform duration-500 ease-motion group-hover:scale-[1.03]" />
-              </div>
-              <p className="mt-2 flex flex-col lg:mt-3 lg:flex-row lg:items-baseline lg:justify-between">
-                <span className="font-bold lg:text-lg">{c.name}</span>
-                <span className="text-sm text-muted-foreground">{`${faNumber(c.count)} محصول`}</span>
-              </p>
-            </Link>
+            <CategoryTile to={categoryPath(c.name)} name={c.name} count={c.count} cover={c.cover} eager sizes="(min-width: 1024px) 300px, 36vw" />
           </li>
         ))}
       </ul>

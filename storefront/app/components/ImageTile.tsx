@@ -22,7 +22,7 @@ export function ImageTile({ picture, title, text, href }: { picture: ReactNode; 
     </>
   );
   if (!href) return <div className={card}>{inside}</div>;
-  const linked = `${card} transition-colors duration-(--motion) hover:border-brand focus-visible:border-brand [&:hover_img]:scale-[1.03]`;
+  const linked = `${card} transition-colors duration-(--motion) hover:border-brand focus-visible:border-brand hover:[&_img]:scale-[1.03]`;
   return href.startsWith('/')
     ? <Link to={href} className={linked}>{inside}</Link>
     : <a href={href} rel="noopener noreferrer" className={linked}>{inside}</a>;
