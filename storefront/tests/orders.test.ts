@@ -288,8 +288,11 @@ describe('an order page', () => {
     const photo = (await post(`/orders/${number}`, form, orders)).html;
     expect(photo).toContain('JPEG، PNG یا WEBP');
     // site design piece 8a: said under the photo field too, which is outlined red
-    expect(photo).toMatch(/<input[^>]*id="field-image"[^>]*aria-describedby="field-image-error field-image-hint"[^>]*aria-invalid="true"[^>]*border-destructive/);
+    expect(photo).toMatch(/<label class="[^"]*border-destructive[^"]*"><input[^>]*id="field-image"[^>]*aria-describedby="field-image-error field-image-hint" aria-invalid="true"/);
     expect(photo).toMatch(/<p id="field-image-error" data-field-error[^>]*>عکس رسید باید JPEG/);
+    // site design piece 8b: until the script runs (and without it) the browser's own picker shows, so what was picked is seen
+    expect(photo).toMatch(/<input[^>]*id="field-image"[^>]*class="min-w-0 flex-1[^"]*"[^>]*aria-labelledby="field-image-label"/);
+    expect(photo).toMatch(/<label for="field-image" id="field-image-label"/);
   });
 
   it('opens on another phone after «پیگیری سفارش» with the number and key', async () => {
@@ -512,6 +515,13 @@ describe('phase 8a: the bottom bar, the order summary, the wholesale page and th
     const withCode = await api<{ itemsAmount: string; discount: { amount: string } }>('/shipping/quote', { province: 'تهران', lines, discountCode: 'YALDA' });
     const product = await (await fetch(`http://127.0.0.1:${PORT}/api/storefront/v1/products/tile-earrings-sample`, { headers: { Authorization: `Bearer ${KEY}` } })).json() as { data: { name: string } };
     const summary = (html: string) => /<section[^>]*data-order-summary[^>]*>(.*?)<\/section>/s.exec(html)?.[1] ?? '';
+
+    // site design piece 8b: before the quote, the items and their quantities, and where the sums will come (no price)
+    const opened = (await page('/checkout', cart)).html;
+    expect(opened).toMatch(/<section[^>]*data-order-summary="items"/);
+    expect(summary(opened)).toContain(`${product.data.name} × ۲`);
+    expect(summary(opened)).toContain('همین‌جا می‌آید');
+    expect(summary(opened)).not.toContain('تومان');
 
     const post1 = summary((await post('/checkout', { intent: 'quote', requestKey: 'rk-summary-check-00001', ...address, shippingMethod: 'post' }, cart)).html);
     expect(post1).toContain(product.data.name);
