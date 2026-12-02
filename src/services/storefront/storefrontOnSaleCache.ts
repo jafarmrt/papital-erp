@@ -40,7 +40,8 @@ export async function keptOnSale<T>(key: string, read: () => Promise<T[]>): Prom
 
 /**
  * v12 phase 12a (start plan §9.2): the sellable stock of every item on the site, for the lists' «فقط کالاهای موجود»
- * filter and its counts, kept as long as the list and forgotten with it. Only a list's filter and counts read it; a
+ * filter and its counts (and the bestsellers rows, and site design piece 7's «پیشنهاد ما» order, which puts the items out
+ * of stock last), kept as long as the list and forgotten with it. Only these read it; a
  * card's own stock, the cart and an order read the database as before, so a stale count never sells anything.
  */
 let keptUnits: { at: number; key: string; units: ReadonlyMap<number, number> } | null = null;

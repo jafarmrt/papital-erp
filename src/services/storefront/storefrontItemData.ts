@@ -61,11 +61,13 @@ export async function pricesOf(executor: DbExecutor, itemIds: number[], priceLis
 }
 
 /**
- * The live images of each item that have a light version: the cover first, then the library order. `coverOnly` (cards)
- * keeps one image per item: the cover, or (v12 phase 7) the first image in the library order when the item has no cover
- * mark, so a product with photos never shows as «without a featured image».
+ * The live images of each item that have a light version: the cover first, then the library order. `coverOnly` keeps one
+ * image per item: the cover, or (v12 phase 7) the first image in the library order when the item has no cover mark, so a
+ * product with photos never shows as «without a featured image»; `forCards` (site design piece 7) keeps the first two,
+ * the card's cover and the photo shown over it.
  */
-export async function imagesOf(executor: DbExecutor, itemIds: number[], options: { coverOnly?: boolean } = {}): Promise<Map<number, StorefrontImage[]>> {
+export async function imagesOf(executor: DbExecutor, itemIds: number[], options: { coverOnly?: boolean; forCards?: boolean } = {}): Promise<Map<number, StorefrontImage[]>> {
+  const most = options.coverOnly ? 1 : options.forCards ? 2 : Infinity;
   const images = new Map<number, StorefrontImage[]>();
   if (itemIds.length === 0) return images;
   for (const part of chunks([...new Set(itemIds)])) {
@@ -82,7 +84,7 @@ export async function imagesOf(executor: DbExecutor, itemIds: number[], options:
       const list = images.get(itemId) ?? [];
       // one file may be filed twice for an item; the site shows it once
       if (list.some(image => image.sha256 === row.sha256)) continue;
-      if (options.coverOnly && list.length > 0) continue;
+      if (list.length >= most) continue;
       list.push({ sha256: row.sha256, width: row.width, height: row.height, alt: row.title.trim(), isCover: row.isCover === 1 });
       images.set(itemId, list);
     }

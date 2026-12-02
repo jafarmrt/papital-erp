@@ -28,21 +28,48 @@ export function ProductImage({ image, sizes, eager = false, className = '' }: { 
   );
 }
 
+const CARD_SIZES = '(min-width: 1280px) 300px, (min-width: 1024px) 24vw, (min-width: 640px) 32vw, 48vw';
+
+/**
+ * Site design piece 7 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §4.7): the product's second photo laid over the cover,
+ * seen only while a pointer is on the card (Tailwind's `group-hover:` is for a device that hovers). On a device that does
+ * not hover (a phone) it is not laid out at all, so the browser never fetches it there; on one that hovers it is fetched
+ * lazily, as the card nears the screen. It says nothing to a screen reader (the cover already names the product).
+ */
+function HoverImage({ image }: { image: StorefrontImage }) {
+  return (
+    <img
+      src={mediaPath(image.sha256, true)}
+      srcSet={`${mediaPath(image.sha256, true)} 400w, ${mediaPath(image.sha256)} ${image.width ?? 1600}w`}
+      sizes={CARD_SIZES}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      data-card-hover
+      className="absolute inset-0 hidden h-full w-full bg-card object-contain opacity-0 [@media(hover:hover)]:block transition-opacity duration-300 ease-motion group-hover:opacity-100"
+    />
+  );
+}
+
 /**
  * One product in a grid: the photo, the name and the price in plain sight (Instagram finding: show the price); v12 phase
  * 10h: with the «قیمت پیش از تخفیف» struck through and its «٪» when the item has one; 11d: for a group's buyer, the
  * group's price with whose it is, or «در خرید عمدهٔ شما نیست» for a product the group does not buy (`groupPrices.ts`)
  */
 export function ProductCard({ product, eager = false, badge = '' }: { product: StorefrontProductCard & GroupPriced; eager?: boolean; badge?: string }) {
+  // only with a cover under it, and never the cover again (an ERP before the piece sends none)
+  const hover = product.cover && product.hover && product.hover.sha256 !== product.cover.sha256 ? product.hover : null;
   return (
     <article className="group relative flex flex-col">
       <div className="relative overflow-hidden rounded-surface border border-border bg-card">
         <ProductImage
           image={product.cover}
           eager={eager}
-          sizes="(min-width: 1280px) 300px, (min-width: 1024px) 24vw, (min-width: 640px) 32vw, 48vw"
-          className="transition-transform duration-500 ease-motion group-hover:scale-[1.03]"
+          sizes={CARD_SIZES}
+          // site design piece 7: a card with a second photo shows it under a pointer instead of zooming the first
+          className={hover ? '' : 'transition-transform duration-500 ease-motion group-hover:scale-[1.03]'}
         />
+        {hover ? <HoverImage image={hover} /> : null}
         {product.stock.status !== 'in_stock' ? (
           <StockBadge stock={product.stock} className="absolute start-2 top-2" />
         ) : null}

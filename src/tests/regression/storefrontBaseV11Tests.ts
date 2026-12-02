@@ -134,7 +134,7 @@ export async function runStorefrontBaseV11Tests(shouldRun: (id: string, ...extra
       // the security review's contract: exactly these fields leave the ERP, so a new one (a cost, a wholesale price, a
       // warehouse) fails here until it is reviewed
       const keys = (value: Body) => Object.keys(value).sort().join(',');
-      if (keys(card) !== 'category,collections,compareAtPrice,cover,discountPercent,name,retailPrice,saleEndsOn,sku,slug,stock') wrong.push(`catalog card fields: ${keys(card)}`);
+      if (keys(card) !== 'category,collections,compareAtPrice,cover,discountPercent,hover,name,retailPrice,saleEndsOn,sku,slug,stock') wrong.push(`catalog card fields: ${keys(card)}`);
       if (keys(card.stock) !== 'quantity,status') wrong.push(`stock fields: ${keys(card.stock)}`);
     }
     // v12 phase 7: an item whose photos carry no cover mark (nothing set it since v10.1.71) still has a card image, the
@@ -149,6 +149,8 @@ export async function runStorefrontBaseV11Tests(shouldRun: (id: string, ...extra
     const pictured = await site(`/api/storefront/v1/products?q=${encodeURIComponent(tag)}`);
     const pictureCard = (pictured.body.data ?? []).find((c: Body) => c.slug === slug);
     if (pictureCard?.cover?.sha256 !== photoSha(1)) wrong.push(`card image without a cover mark: ${JSON.stringify(pictureCard?.cover)}, expected the first photo`);
+    // site design piece 7: and the second photo in that order is the card's `hover`, named as the cover is (its title, else the item)
+    if (pictureCard?.hover?.sha256 !== photoSha(2) || pictureCard?.hover?.alt !== 'عکس 2') wrong.push(`card second photo: ${JSON.stringify(pictureCard?.hover)}, expected the second photo`);
     const adminRow = ((await erp.get(`/api/storefront/products?q=${encodeURIComponent(`SF-A-${tag}`)}`)).body.data ?? [])[0];
     if (adminRow?.hasCover !== true) wrong.push(`admin list «بی تصویر شاخص» for an item with photos: ${JSON.stringify(adminRow)}`);
     await erp.put('/api/storefront/settings', { ...settings, enabled: true, lowStockThreshold: 100, stockDisplay: 'status', version: version + 2 });
@@ -172,7 +174,7 @@ export async function runStorefrontBaseV11Tests(shouldRun: (id: string, ...extra
       wrong.push(`detail after threshold 100 and status display: ${detail.status} ${JSON.stringify(detail.body.data?.stock)}`);
     }
     const detailKeys = Object.keys(detail.body.data ?? {}).sort().join(',');
-    const expectedDetail = 'category,collections,color,compareAtPrice,cover,description,designYear,discountPercent,images,material,name,retailPrice,saleEndsOn,sameDesign,seoDescription,seoTitle,size,sku,slug,stock,weightGrams';
+    const expectedDetail = 'category,collections,color,compareAtPrice,cover,description,designYear,discountPercent,hover,images,material,name,retailPrice,saleEndsOn,sameDesign,seoDescription,seoTitle,size,sku,slug,stock,weightGrams';
     if (detailKeys !== expectedDetail) wrong.push(`detail fields: ${detailKeys}`);
     const publicKeys = Object.keys(pub.body.data ?? {}).sort().join(',');
     if (publicKeys !== 'currency,emailLogin,freeShippingThreshold,ordering,payment,reservationHours,reviews,shippingMethods,smsLogin,stockAlerts,stockDisplay,whatsapp,wishlist') wrong.push(`site settings fields: ${publicKeys}`);

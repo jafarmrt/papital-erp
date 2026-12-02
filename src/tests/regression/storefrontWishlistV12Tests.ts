@@ -32,7 +32,7 @@ type Body = Record<string, unknown>;
 
 const PASSWORD = 'رمز-آزمون-1405';
 const PRICE = '7000000';
-const CARD_KEYS = ['category', 'collections', 'compareAtPrice', 'cover', 'discountPercent', 'name', 'retailPrice', 'saleEndsOn', 'sku', 'slug', 'stock'];
+const CARD_KEYS = ['category', 'collections', 'compareAtPrice', 'cover', 'discountPercent', 'hover', 'name', 'retailPrice', 'saleEndsOn', 'sku', 'slug', 'stock'];
 
 export async function runStorefrontWishlistV12Tests(shouldRun: (id: string, ...extra: string[]) => boolean): Promise<TestCaseResult[]> {
   const results: TestCaseResult[] = [];

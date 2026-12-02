@@ -171,11 +171,13 @@ const compareRial = (a: string, b: string) => {
   return x < y ? -1 : x > y ? 1 : 0;
 };
 
-function sorted(list: readonly OnSale[], sort: CatalogSort): readonly OnSale[] {
+/** `inStock`: whether a buyer can take the item now (in stock or few left); site design piece 7 puts the rest last in «پیشنهاد ما» */
+function sorted(list: readonly OnSale[], sort: CatalogSort, inStock: (itemId: number) => boolean): readonly OnSale[] {
   if (sort === 'newest') return [...list].sort((a, b) => b.itemId - a.itemId);
   if (sort === 'price_asc') return [...list].sort((a, b) => compareRial(a.retailPrice, b.retailPrice) || (a.itemId - b.itemId));
   if (sort === 'price_desc') return [...list].sort((a, b) => compareRial(b.retailPrice, a.retailPrice) || (a.itemId - b.itemId));
-  return list;
+  // the shop's order, the items out of stock after the rest, each part in that order
+  return [...list.filter(item => inStock(item.itemId)), ...list.filter(item => !inStock(item.itemId))];
 }
 
 /** The search box's fold, the same as every list of the ERP (Arabic «ي/ك», digits, case) */
@@ -186,12 +188,16 @@ function stockOf(sellable: ReadonlyMap<number, number>, itemId: number, settings
   return { status: stockStatusOf(units, settings.lowStockThreshold), quantity: settings.stockDisplay === 'count' ? maxOrderQuantity(units) : null };
 }
 
-function cardOf(item: OnSale, stock: StorefrontStock, cover: StorefrontImage | null, ratings: Ratings): StorefrontProductCard {
+/** `photos`: the item's first photos, the cover first (`imagesOf` with `forCards`); the card takes the first two */
+function cardOf(item: OnSale, stock: StorefrontStock, photos: readonly StorefrontImage[], ratings: Ratings): StorefrontProductCard {
   const rating = ratings.get(item.itemId);
+  const [cover, hover] = photos.map(photo => altOf(photo, item.name));
   return {
     slug: item.slug, sku: item.sku, name: item.name, category: item.category, collections: item.collections,
     retailPrice: item.retailPrice, compareAtPrice: item.compareAtPrice, discountPercent: item.discountPercent,
-    saleEndsOn: item.sale?.endsOn ?? null, stock, cover,
+    saleEndsOn: item.sale?.endsOn ?? null, stock, cover: cover ?? null,
+    // site design piece 7: the second photo, shown over the cover under a pointer
+    hover: hover ?? null,
     // v12 phase 12e: the small stars, only while the switch is on and the item has an accepted review
     ...(rating ? { rating } : {}),
   };
@@ -200,8 +206,10 @@ function cardOf(item: OnSale, stock: StorefrontStock, cover: StorefrontImage | n
 const altOf = (image: StorefrontImage, name: string): StorefrontImage => ({ ...image, alt: image.alt || name });
 
 /**
- * v12 phase 12a: the sellable stock of every item on the site, for a list's «فقط کالاهای موجود» filter and its counts
- * (kept with the list a few seconds, `keptStock`); a card's own stock is read fresh below
+ * v12 phase 12a: the sellable stock of every item on the site, for a list's «فقط کالاهای موجود» filter and its counts,
+ * the bestsellers rows, and (site design piece 7) the «پیشنهاد ما» order that puts those out of stock last; kept with the
+ * list a few seconds (`keptStock`). A card's own stock is read fresh below, so for those seconds an item just sold out
+ * may still stand among the rest with its «ناموجود» badge, or move between pages: nothing is sold by this count.
  */
 async function allSellable(settings: StorefrontSettingsInput, onSale: readonly OnSale[]): Promise<ReadonlyMap<number, number>> {
   const ids = onSale.map(item => item.itemId);
@@ -217,22 +225,21 @@ export async function catalogPage(query: CatalogQuery): Promise<StorefrontCatalo
     collection: query.collection, category: query.category, q: folded(query.q), minPrice: query.minPrice ?? '', maxPrice: query.maxPrice ?? '',
     inStock: query.inStock === true, onSale: query.onSale === true, color: query.color ?? '', material: query.material ?? '',
   };
-  const units = needsAllStock(filters, query.facets === true) ? await allSellable(settings, onSale) : new Map<number, number>();
+  // site design piece 7: «پیشنهاد ما» reads every item's stock too, to put those out of stock last (kept with the list a few seconds)
+  const byShop = query.sort !== 'newest' && query.sort !== 'price_asc' && query.sort !== 'price_desc';
+  const units = needsAllStock(filters, query.facets === true) || byShop ? await allSellable(settings, onSale) : new Map<number, number>();
   const inStock = (itemId: number) => stockStatusOf(units.get(itemId) ?? 0, settings.lowStockThreshold) !== 'out';
   const searchable: Array<OnSale & CatalogFilterItem> = onSale.map(item => ({
     ...item, searchText: filters.q ? folded(`${item.name} ${item.sku} ${item.collections.join(' ')}`) : '',
   }));
   const matching = filteredItems(searchable, filters, inStock);
-  const pageItems = sorted(matching, query.sort).slice((page - 1) * limit, page * limit);
+  const pageItems = sorted(matching, query.sort, inStock).slice((page - 1) * limit, page * limit);
   const ids = pageItems.map(i => i.itemId);
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
-  const covers = await imagesOf(orm, ids, { coverOnly: true });
+  const covers = await imagesOf(orm, ids, { forCards: true });
   const ratings = await ratingsOf(orm, ids);
   return {
-    data: pageItems.map(item => {
-      const cover = covers.get(item.itemId)?.[0];
-      return cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null, ratings);
-    }),
+    data: pageItems.map(item => cardOf(item, stockOf(sellable, item.itemId, settings), covers.get(item.itemId) ?? [], ratings)),
     total: matching.length, page, limit,
     ...(query.facets ? { filters: catalogFilterCounts(searchable, filters, inStock) } : {}),
   };
@@ -265,11 +272,10 @@ export async function campaignCards(products: CampaignProducts, limit: number): 
   chosen = chosen.slice(0, limit);
   const ids = chosen.map(i => i.itemId);
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
-  const covers = await imagesOf(orm, ids, { coverOnly: true });
+  const covers = await imagesOf(orm, ids, { forCards: true });
   const ratings = await ratingsOf(orm, ids);
   return chosen.map(item => {
-    const cover = covers.get(item.itemId)?.[0];
-    return cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null, ratings);
+    return cardOf(item, stockOf(sellable, item.itemId, settings), covers.get(item.itemId) ?? [], ratings);
   });
 }
 
@@ -283,11 +289,10 @@ export async function cardsOfItems(itemIds: readonly number[]): Promise<Map<numb
   const chosen = (await publicOnSale(settings)).filter(item => wanted.has(item.itemId));
   const ids = chosen.map(i => i.itemId);
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
-  const covers = await imagesOf(orm, ids, { coverOnly: true });
+  const covers = await imagesOf(orm, ids, { forCards: true });
   const ratings = await ratingsOf(orm, ids);
   return new Map(chosen.map((item) => {
-    const cover = covers.get(item.itemId)?.[0];
-    return [item.itemId, cardOf(item, stockOf(sellable, item.itemId, settings), cover ? altOf(cover, item.name) : null, ratings)];
+    return [item.itemId, cardOf(item, stockOf(sellable, item.itemId, settings), covers.get(item.itemId) ?? [], ratings)];
   }));
 }
 
@@ -307,13 +312,13 @@ export async function productBySlug(slug: string): Promise<StorefrontProductDeta
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
   const ratings = await ratingsOf(orm, ids);
   const images = (await imagesOf(orm, [item.itemId])).get(item.itemId)?.map(image => altOf(image, item.name)) ?? [];
-  const twinCovers = twins.length > 0 ? await imagesOf(orm, twins.map(t => t.itemId), { coverOnly: true }) : new Map<number, StorefrontImage[]>();
+  const twinCovers = twins.length > 0 ? await imagesOf(orm, twins.map(t => t.itemId), { forCards: true }) : new Map<number, StorefrontImage[]>();
   const sameDesign = twins.map(twin => {
-    const cover = twinCovers.get(twin.itemId)?.[0];
-    return cardOf(twin, stockOf(sellable, twin.itemId, settings), cover ? altOf(cover, twin.name) : null, ratings);
+    return cardOf(twin, stockOf(sellable, twin.itemId, settings), twinCovers.get(twin.itemId) ?? [], ratings);
   });
   return {
-    ...cardOf(item, stockOf(sellable, item.itemId, settings), images.find(i => i.isCover) ?? images[0] ?? null, ratings),
+    // the photos are the cover first, so the card's two are the first two of them
+    ...cardOf(item, stockOf(sellable, item.itemId, settings), images.slice(0, 2), ratings),
     description: item.description, material: item.material, size: item.size, color: item.color,
     // rounded up like the checkout's cart weight, so a weight-priced row read from the product page is the one the checkout picks
     weightGrams: item.weight !== null && item.weight > 0 ? Math.ceil(item.weight) : null, designYear: item.designYear,
