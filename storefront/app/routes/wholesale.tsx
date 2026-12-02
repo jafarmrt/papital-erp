@@ -13,7 +13,7 @@ import { fixedText } from '../lib/fixedText.server';
 import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
 import { FileText, Store, UserCheck } from 'lucide-react';
-import { AccountShell, AccountsClosed, AsideLines, BotTrapFields, CodeField, Field, FormError, FormNote, PhoneField, SubmitButton, TextAreaField } from '../components/AccountForm';
+import { AccountShell, AccountsClosed, AsideLines, BotTrapFields, CodeField, Field, FormError, FormNote, PhoneField, shownContact, SubmitButton, TextAreaField } from '../components/AccountForm';
 
 /**
  * v12 phase 8a (site review 2.3): «درخواست خرید عمده». The ERP already took the request (`POST /wholesale/apply`) and its
@@ -193,7 +193,7 @@ export default function WholesalePage({ loaderData, actionData }: Route.Componen
       {step === 'code' && (
         <Form method="post" className="space-y-5" replace>
           <input type="hidden" name="phone" value={value('phone')} />
-          {answer?.error ? <FormError message={answer.error} /> : <FormNote>کد تأیید به <span dir="ltr">{value('phone')}</span> پیامک شد.</FormNote>}
+          {answer?.error ? <FormError message={answer.error} /> : <FormNote>کد تأیید به <span dir="ltr">{shownContact(value('phone'))}</span> پیامک شد.</FormNote>}
           <CodeField />
           <SubmitButton intent="verify-code" busy={busy}>تأیید شماره</SubmitButton>
           <SubmitButton intent="send-code" busy={busy} secondary>کد نرسید؟ دوباره بفرست</SubmitButton>
@@ -214,7 +214,7 @@ export default function WholesalePage({ loaderData, actionData }: Route.Componen
               {provenPhone ? (
                 <>
                   <input type="hidden" name="phone" value={provenPhone} />
-                  <FormNote>شمارهٔ <span dir="ltr">{provenPhone}</span> تأیید شد.</FormNote>
+                  <FormNote>شمارهٔ <span dir="ltr">{shownContact(provenPhone)}</span> تأیید شد.</FormNote>
                 </>
               ) : (
                 <PhoneField defaultValue={value('phone')} error={why('phone')} />

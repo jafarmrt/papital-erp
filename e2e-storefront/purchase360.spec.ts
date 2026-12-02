@@ -150,7 +150,10 @@ test('a buyer orders on a 360-pixel phone and pays in two receipts', async ({ pa
   // 5. the rest by PAYA or SATNA: the amount left is already in the form
   await page.getByText('پایا یا ساتنا', { exact: true }).click();
   await page.locator('[name="reference"]').fill('PAYA0002');
-  const left = await page.locator('[name="amount"]').inputValue();
+  // site design piece 8c: shown in Persian digits with «٬» between thousands; the site reads it back as Latin
+  const shown = await page.locator('[name="amount"]').inputValue();
+  expect(shown).toMatch(/^[۰-۹٬]+$/);
+  const left = shown.replace(/٬/g, '').replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
   expect(Number(left)).toBeGreaterThan(0);
   await page.locator('[name="time"]').fill('09:30');
   await page.getByRole('button', { name: 'فرستادن رسید' }).click();

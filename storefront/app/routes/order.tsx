@@ -71,6 +71,8 @@ interface ActionAnswer { error?: string; field?: string; done?: 'receipt' | 'cla
 /** A multipart post a little above the photo limit is refused before it is read */
 const POST_BYTES_MAX = Math.ceil(RECEIPT_IMAGE_BYTES_MAX * 1.1) + 64 * 1024;
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+/** site design piece 8c: the amount the receipt form starts with, as the page writes amounts (the server reads it back: `latin`, no «٬») */
+const shownAmount = (toman: string | undefined) => (toman && /^\d{1,15}$/.test(toman) ? faDigits(toman.replace(/\B(?=(\d{3})+(?!\d))/g, '٬')) : toman);
 const latin = (value: string) => value.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
 
 async function imageDataUrl(entry: FormDataEntryValue | null): Promise<string | ActionAnswer> {
@@ -219,7 +221,7 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
             {cardless ? null : (
               <Field label="چهار رقم آخر کارت شما" name="cardLast4" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={8} required={!sheba} error={why('cardLast4')} hint={sheba ? 'فقط برای کارت‌به‌کارت؛ برای پایا و ساتنا خالی بماند' : undefined} />
             )}
-            <Field label="مبلغ این واریز (تومان)" name="amount" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={order.remainingToman ?? order.payableToman} error={why('amount')} />
+            <Field label="مبلغ این واریز (تومان)" name="amount" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={shownAmount(order.remainingToman ?? order.payableToman)} error={why('amount')} />
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <label htmlFor="field-day" className="block text-base font-bold">روز واریز</label>

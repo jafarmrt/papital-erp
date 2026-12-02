@@ -101,6 +101,9 @@ describe('«موجود شد خبرم کن» on a product page', () => {
     const list = await page('/account/stock-alerts', buyer.cookie);
     expect(list.status).toBe(200);
     expect(mainOf(list.html)).toContain('data-alert="gift-set-sample"');
+    // site design piece 8c: the way back to «حساب من» at the top, none at the foot
+    expect(mainOf(list.html)).toMatch(/<nav aria-label="مسیر"[^>]*><a[^>]*href="\/account"[^>]*>حساب من<\/a>/);
+    expect(mainOf(list.html)).not.toContain('بازگشت به حساب من');
     expect(mainOf(list.html)).toContain('خبر با پیامک به شمارهٔ همراهی می‌رسد');
     expect(list.html).not.toContain(buyer.phone);
     const cancelled = await post('/account/stock-alerts', { slug: OUT, intent: 'cancel', next: `/p/${OUT}` }, buyer.cookie);

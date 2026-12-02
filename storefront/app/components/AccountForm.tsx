@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ACCOUNTS_CLOSED } from '../lib/accountsClosed';
+import { faDigits } from '../lib/format';
 import type { LucideIcon } from 'lucide-react';
 
 /**
@@ -12,13 +13,15 @@ import type { LucideIcon } from 'lucide-react';
  * desktop width, the form and beside it a box of short lines; on a phone the box comes above the form. Without one,
  * every page is exactly the narrow column it was.
  */
-export function AccountShell({ title, intro, aside, children }: { title: string; intro?: ReactNode; aside?: ReactNode; children: ReactNode }) {
+export function AccountShell({ title, intro, aside, children, crumb = HOME }: {
+  title: string; intro?: ReactNode; aside?: ReactNode; children: ReactNode;
+  /** site design piece 8c: the page above this one («حساب من» for a page of the account) */
+  crumb?: { to: string; label: string };
+}) {
   return (
     <div className={`mx-auto w-full px-4 pt-8 pb-16 lg:pt-12 ${aside ? 'max-w-5xl' : 'max-w-md'}`}>
-      <nav aria-label="مسیر" className="text-sm text-muted-foreground">
-        <Link to="/" className="hover:text-foreground">خانه</Link>
-      </nav>
-      <h1 className="mt-3 text-2xl font-extrabold text-balance lg:text-3xl">{title}</h1>
+      <Crumb {...crumb} />
+      <h1 className="mt-1 text-2xl font-extrabold text-balance lg:text-3xl">{title}</h1>
       <div className="tile-rule mt-4 w-24" aria-hidden />
       {aside ? (
         <div className="mt-4 grid gap-8 lg:grid-cols-5 lg:gap-12">
@@ -38,6 +41,27 @@ export function AccountShell({ title, intro, aside, children }: { title: string;
     </div>
   );
 }
+
+const HOME = { to: '/', label: 'خانه' };
+/** site design piece 8c: the page above a page of «حساب من» */
+export const ACCOUNT_CRUMB = { to: '/account', label: 'حساب من' };
+
+/** Site design piece 8c: the one link back at the top of a page (a full tap target, the same on every page) */
+export function Crumb({ to, label }: { to: string; label: string }) {
+  return (
+    <nav aria-label="مسیر" className="text-sm text-muted-foreground">
+      <Link to={to} className="inline-flex min-h-11 items-center hover:text-foreground">{label}</Link>
+    </nav>
+  );
+}
+
+/** site design piece 8c: the one frame of every list of the account (orders, addresses, alerts, reviews): rows in a card */
+export const ACCOUNT_LIST = 'divide-y divide-border rounded-surface border border-border bg-card';
+/** site design piece 8c: a row's own small action («لغو», «پاک کردن», «حذف»), framed so it reads as a button */
+export const ROW_ACTION = 'inline-flex min-h-11 items-center rounded-control border border-border bg-card px-3 text-sm font-medium text-muted-foreground hover:border-destructive hover:text-destructive';
+
+/** site design piece 8c: a phone said back in Persian digits, like the hint above it (an email as it is) */
+export const shownContact = (contact: string) => (contact.includes('@') ? contact : faDigits(contact));
 
 /**
  * v12 (owner's report of 10 Azar 1405): the ERP opens accounts only while the site takes orders («ثبت سفارش»), and

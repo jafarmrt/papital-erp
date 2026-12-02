@@ -9,7 +9,7 @@ import {
 } from '../lib/contactCode.server';
 import { pageMeta } from '../lib/meta';
 import { contactLabel } from '../lib/contactLabel';
-import { AccountShell, AccountsClosed, CodeField, ContactField, Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
+import { AccountShell, AccountsClosed, CodeField, ContactField, Field, FormError, FormNote, shownContact, SubmitButton } from '../components/AccountForm';
 
 /**
  * v11 phase 8.4b: signing in. While the ERP signs buyers in by SMS (`smsLogin`), the page asks for the phone, sends a
@@ -125,7 +125,7 @@ export default function SignInPage({ loaderData, actionData }: Route.ComponentPr
         <Form method="post" className="space-y-5" replace>
           <input type="hidden" name="next" value={next} />
           <input type="hidden" name="contact" value={answer.contact} />
-          {answer.error ? <FormError message={answer.error} /> : <FormNote>{`کد ورود ${sentBy} `}<span dir="ltr">{answer.contact}</span>{' فرستاده شد.'}</FormNote>}
+          {answer.error ? <FormError message={answer.error} /> : <FormNote>{`کد ورود ${sentBy} `}<span dir="ltr">{shownContact(answer.contact)}</span>{' فرستاده شد.'}</FormNote>}
           <CodeField byEmail={answer.contact.includes('@')} />
           <SubmitButton intent="verify-code" busy={busy}>ورود</SubmitButton>
           <SubmitButton intent="send-code" busy={busy} secondary>کد نرسید؟ دوباره بفرست</SubmitButton>

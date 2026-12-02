@@ -7,7 +7,7 @@ import { dropPendingChoices } from '../lib/stockAlerts.server';
 import { contactOf, contactWrong, proofFields, sendCode, verifyCode } from '../lib/contactCode.server';
 import { pageMeta } from '../lib/meta';
 import { contactLabel } from '../lib/contactLabel';
-import { AccountShell, AccountsClosed, CodeField, ContactField, Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
+import { AccountShell, AccountsClosed, CodeField, ContactField, Field, FormError, FormNote, shownContact, SubmitButton } from '../components/AccountForm';
 
 /**
  * v12 phase 8e (start plan §5): a forgotten password. The buyer writes the account's phone or email, gets a code (an SMS
@@ -86,7 +86,7 @@ export default function ForgotPasswordPage({ loaderData, actionData }: Route.Com
         <Form method="post" className="space-y-5" replace>
           <input type="hidden" name="next" value={next} />
           <input type="hidden" name="contact" value={answer.contact} />
-          {answer.error ? <FormError message={answer.error} /> : <FormNote>{`کد ${sentBy} `}<span dir="ltr">{answer.contact}</span>{' فرستاده شد.'}</FormNote>}
+          {answer.error ? <FormError message={answer.error} /> : <FormNote>{`کد ${sentBy} `}<span dir="ltr">{shownContact(answer.contact)}</span>{' فرستاده شد.'}</FormNote>}
           <CodeField byEmail={answer.contact.includes('@')} />
           <Field label="رمز تازه" name="password" type="password" autoComplete="new-password" dir="ltr" maxLength={200} hint="دست‌کم هشت نویسه، و نه خود شمارهٔ همراه." />
           <SubmitButton intent="reset" busy={busy}>گذاشتن رمز تازه</SubmitButton>

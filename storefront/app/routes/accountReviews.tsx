@@ -1,4 +1,5 @@
 import { Form, Link, redirect } from 'react-router';
+import { ACCOUNT_CRUMB, ACCOUNT_LIST, Crumb, ROW_ACTION } from '../components/AccountForm';
 import type { Route } from './+types/accountReviews';
 import { REVIEW_TEXT_MAX } from '@erp/storefront/storefrontReviewContracts';
 import { REVIEW_NOTES, REVIEW_STATE_TITLES } from '../lib/reviews';
@@ -93,20 +94,26 @@ export default function MyReviewsPage({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 lg:pt-10">
-      <h1 className="text-2xl font-extrabold lg:text-3xl">نظرهای من</h1>
+      {/* site design piece 8c: the one way back of every page of the account, at the top */}
+      <Crumb {...ACCOUNT_CRUMB} />
+      <h1 className="mt-1 text-2xl font-extrabold lg:text-3xl">نظرهای من</h1>
       <div className="tile-rule mt-4 w-24" aria-hidden />
       <p className="mt-4 leading-7 text-muted-foreground">{`هر نظر پس از تأیید فروشگاه با نام کوچک شما («${shownAs}») روی سایت می‌آید. ویرایش، نظر را دوباره به انتظار تأیید می‌برد.`}</p>
       {said ? <p role="status" className="mt-4 rounded-control border border-border bg-card p-4 leading-7">{REVIEW_NOTES[said]}</p> : null}
 
       {data.length === 0 ? (
-        <p className="mt-6 leading-7 text-muted-foreground">هنوز نظری ننوشته‌اید.</p>
+        // site design piece 8c: an empty list says where reviews are written, and the way there
+        <div className="mt-6 space-y-4 leading-7">
+          <p className="text-muted-foreground">هنوز نظری ننوشته‌اید. پس از رسیدن سفارش، از صفحهٔ هر قطعه یا از صفحهٔ همان سفارش نظرتان را بنویسید.</p>
+          <Link to="/account#orders" className="inline-flex min-h-12 items-center justify-center rounded-control bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90">سفارش‌های من</Link>
+        </div>
       ) : (
-        <ul className="mt-6 divide-y divide-border rounded-surface border border-border bg-card" data-my-reviews>
+        <ul className={`mt-6 ${ACCOUNT_LIST}`} data-my-reviews>
           {data.map(review => (
             <li key={review.id} className="space-y-2 px-4 py-4" data-my-review={review.slug}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {review.onSite
-                  ? <Link to={`${productPath(review.slug)}#review`} className="font-medium leading-6 hover:text-brand">{review.name}</Link>
+                  ? <Link to={`${productPath(review.slug)}#review`} className="inline-flex min-h-11 items-center font-medium leading-6 hover:text-brand">{review.name}</Link>
                   : <p className="font-medium leading-6">{review.name}</p>}
                 <span className="text-sm text-muted-foreground" data-review-state>{REVIEW_STATE_TITLES[review.status]}</span>
               </div>
@@ -120,7 +127,7 @@ export default function MyReviewsPage({ loaderData }: Route.ComponentProps) {
                   <input type="hidden" name="slug" value={review.slug} />
                   <input type="hidden" name="next" value="/account/reviews" />
                   <button type="submit" name="intent" value="remove" aria-label={`پاک کردن نظر دربارهٔ ${review.name}`}
-                    className="min-h-11 rounded-control px-3 text-sm font-medium text-muted-foreground hover:text-destructive">
+                    className={ROW_ACTION}>
                     پاک کردن
                   </button>
                 </Form>
@@ -134,9 +141,9 @@ export default function MyReviewsPage({ loaderData }: Route.ComponentProps) {
         <section className="mt-10" aria-labelledby="to-review">
           <h2 id="to-review" className="text-lg font-extrabold">نظرتان دربارهٔ این قطعه‌ها</h2>
           <p className="mt-1 text-sm text-muted-foreground">کالاهایی که به دستتان رسیده و هنوز برایشان نظر ننوشته‌اید</p>
-          <ul className="mt-3 divide-y divide-border border-y border-border" data-to-review>
+          <ul className={`mt-3 ${ACCOUNT_LIST}`} data-to-review>
             {toReview.map(product => (
-              <li key={product.slug} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <li key={product.slug} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <span className="leading-7">{product.name}</span>
                 <Link to={`${productPath(product.slug)}#review`} className="inline-flex min-h-11 items-center text-sm font-bold text-brand hover:underline">نوشتن نظر</Link>
               </li>
@@ -145,7 +152,6 @@ export default function MyReviewsPage({ loaderData }: Route.ComponentProps) {
         </section>
       ) : null}
 
-      <Link to="/account" className="mt-12 inline-flex min-h-11 items-center text-sm font-bold text-brand hover:underline">بازگشت به حساب من</Link>
     </div>
   );
 }

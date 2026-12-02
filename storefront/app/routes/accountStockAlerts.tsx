@@ -6,6 +6,7 @@ import { siteEnv } from '../lib/site.server';
 import { pageMeta } from '../lib/meta';
 import { productPath } from '../lib/brand';
 import { faNumber } from '../lib/format';
+import { ACCOUNT_CRUMB, ACCOUNT_LIST, Crumb, ROW_ACTION } from '../components/AccountForm';
 import { changeAlert, clearPendingAlertCookie, isAskedAt, pendingAlertCookie, pendingAlertOf, stockAlertsOn } from '../lib/stockAlerts.server';
 import { isProductSlug } from '../lib/wishlist.server';
 
@@ -118,7 +119,9 @@ export default function StockAlertsPage({ loaderData, actionData }: Route.Compon
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 lg:pt-10">
-      <h1 className="text-2xl font-extrabold lg:text-3xl">منتظر موجود شدن</h1>
+      {/* site design piece 8c: the one way back of every page of the account, at the top */}
+      <Crumb {...ACCOUNT_CRUMB} />
+      <h1 className="mt-1 text-2xl font-extrabold lg:text-3xl">منتظر موجود شدن</h1>
       <div className="tile-rule mt-4 w-24" aria-hidden />
       <p className="mt-4 leading-7 text-muted-foreground" data-alert-way>{way}</p>
       {waitingCount ? <p className="mt-2 text-sm text-muted-foreground">{`${faNumber(waitingCount)} درخواست منتظر از ${faNumber(max)}`}</p> : null}
@@ -131,12 +134,12 @@ export default function StockAlertsPage({ loaderData, actionData }: Route.Compon
           <Link to="/products" className="inline-flex min-h-12 items-center justify-center rounded-control bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90">دیدن محصولات</Link>
         </div>
       ) : (
-        <ul className="mt-6 divide-y divide-border rounded-surface border border-border bg-card" data-alert-list>
+        <ul className={`mt-6 ${ACCOUNT_LIST}`} data-alert-list>
           {entries.map((entry, i) => (
             <li key={`${entry.slug}-${entry.askedAt || i}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-alert={entry.slug}>
               <div className="min-w-0 space-y-1">
                 {entry.onSite
-                  ? <Link to={productPath(entry.slug)} className="font-medium leading-6 hover:text-brand">{entry.name}</Link>
+                  ? <Link to={productPath(entry.slug)} className="inline-flex min-h-11 items-center font-medium leading-6 hover:text-brand">{entry.name}</Link>
                   : <p className="font-medium leading-6">{entry.name}</p>}
                 <p className="text-sm text-muted-foreground">
                   {STATUS_TITLES[entry.status] ?? ''}
@@ -149,7 +152,7 @@ export default function StockAlertsPage({ loaderData, actionData }: Route.Compon
                   <input type="hidden" name="next" value="/account/stock-alerts" />
                   {entry.onSite ? null : <input type="hidden" name="asked" value={entry.askedAt} />}
                   <button type="submit" name="intent" value="cancel" aria-label={`لغو خبر موجود شدن ${entry.name}`}
-                    className="min-h-11 rounded-control px-3 text-sm font-medium text-muted-foreground hover:text-destructive">
+                    className={ROW_ACTION}>
                     لغو
                   </button>
                 </Form>
@@ -159,7 +162,6 @@ export default function StockAlertsPage({ loaderData, actionData }: Route.Compon
         </ul>
       )}
 
-      <Link to="/account" className="mt-12 inline-flex min-h-11 items-center text-sm font-bold text-brand hover:underline">بازگشت به حساب من</Link>
     </div>
   );
 }

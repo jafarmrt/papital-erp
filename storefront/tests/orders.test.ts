@@ -259,14 +259,16 @@ describe('an order page', () => {
     expect(sent.html).toContain('فرستادن رسید واریز بعدی');
     expect(sent.html).toContain('data-remaining');
     // the next form asks for what is left
-    const left = /name="amount"[^>]*value="(\d+)"/.exec(sent.html)?.[1] ?? /value="(\d+)"[^>]*name="amount"/.exec(sent.html)?.[1];
+    // site design piece 8c: in Persian digits with «٬», as the page writes amounts (the server reads them back)
+    const shown = /name="amount"[^>]*value="([۰-۹٬]+)"/.exec(sent.html)?.[1] ?? /value="([۰-۹٬]+)"[^>]*name="amount"/.exec(sent.html)?.[1] ?? '';
+    const left = shown.replace(/٬/g, '').replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
     expect(Number(left)).toBeGreaterThan(0);
     const second = new FormData();
     second.set('intent', 'receipt');
     second.set('transferKind', 'sheba');
     second.set('reference', 'PAYA0002');
     second.set('cardLast4', '9999');
-    second.set('amount', String(left));
+    second.set('amount', shown);
     second.set('day', '0');
     second.set('time', '09:30');
     const done = await post(`/orders/${split}`, second, kept);
@@ -316,7 +318,12 @@ describe('«حساب من»', () => {
     const made = await post('/account/sign-up', { intent: 'register', phone: '09129998877', name: 'خریدار حساب', password: 'رمز-آزمون-1405', next: '/', formAt: await stamp() });
     const session = cookieValue(made.cookies, 'sf_session');
     expect(session).toMatch(/^sf_session=bs_/);
-    expect((await page('/account', session)).html).toContain('هنوز سفارشی در این حساب نیست');
+    const fresh = (await page('/account', session)).html;
+    expect(fresh).toContain('هنوز سفارشی در این حساب نیست');
+    // site design piece 8c: the orders before the address book, an empty list with its next step, the number on the name's side
+    expect(fresh.indexOf('id="orders"')).toBeLessThan(fresh.indexOf('id="addresses"'));
+    expect(fresh).toMatch(/هنوز سفارشی در این حساب نیست[\s\S]{0,400}href="\/products"[^>]*>دیدن محصولات/);
+    expect(fresh).toContain('<bdi dir="ltr">۰۹۱۲۹۹۹۸۸۷۷</bdi>');
 
     // a guest order on this phone, then the buyer signs in and adds it from its page
     const cart = cookieValue((await post('/cart', { intent: 'add', slug: 'tile-necklace-sample', quantity: '1' })).cookies, 'sf_cart');
@@ -568,7 +575,7 @@ describe('phase 8a: the bottom bar, the order summary, the wholesale page and th
     expect(proof).toMatch(/Path=\/;/);
     const kept = cookieValue(verified.cookies, 'sf_wholesale_proof');
     const details = await page('/wholesale', kept);
-    expect(details.html).toContain('شمارهٔ <span dir="ltr">09131112233</span> تأیید شد');
+    expect(details.html).toContain('شمارهٔ <span dir="ltr">۰۹۱۳۱۱۱۲۲۳۳</span> تأیید شد');
     expect(details.html).toContain('name="companyName"');
 
     const sent = await post('/wholesale', {
