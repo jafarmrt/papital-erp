@@ -23,7 +23,7 @@ export async function runStorefrontCardOrderV12Tests(shouldRun: (id: string, ...
   const id = 'reg_storefront_card_order_v12_design7';
   if (!shouldRun(id, 'v12', 'design', 'storefront', 'catalog', 'security')) return results;
 
-  const name = 'site design piece 7: «پیشنهاد ما» lists the items out of stock last, other orders unchanged, and a card carries its second photo';
+  const name = 'site design piece 7: the default order lists the items out of stock last, other orders unchanged, and a card carries its second photo';
   const tStart = Date.now();
   const wrong: string[] = [];
   const tag = String(Date.now()).slice(-7);
