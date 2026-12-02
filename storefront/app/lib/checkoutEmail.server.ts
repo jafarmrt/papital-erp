@@ -35,7 +35,7 @@ export async function placeWithEmail<A extends Answerable>(input: {
     const codeKept = !sent.error || sent.wait;
     // review: an email the ERP no longer takes leaves the email path, so the next tap goes by the phone again
     const via = isOffRefusal(sent.error) ? undefined : 'email';
-    return answer({ ...quoted, codeFor: codeKept ? email : undefined, codeVia: via, error: sent.error || said, field: codeKept ? '' : 'email' } as Partial<A>);
+    return answer({ ...quoted, codeFor: codeKept ? email : undefined, codeVia: via, error: sent.error || said, field: codeKept || sent.field !== 'email' ? '' : 'email' } as Partial<A>);
   };
   if (intent === 'send-code') return ask();
   const kept = keptProofOf(request, COOKIE);

@@ -275,6 +275,8 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
   const sameRecipient = answer?.checks.sameRecipient ?? loaderData.sameRecipient;
   const value = (f: typeof FIELDS[number]) => answer?.fields[f] ?? (f in prefill ? prefill[f as keyof typeof prefill] : '');
   const bad = (f: string) => answer?.field === f;
+  // site design piece 8a: the server's words for the field it refused, shown under that field
+  const why = (f: string) => (answer?.field === f ? answer?.error : undefined);
   const options = answer?.options ?? null;
   const chosen = options?.some(o => o.code === answer?.shippingMethod) ? answer?.shippingMethod : options?.[0]?.code;
   const onAccount = paymentMethods.includes('on_account');
@@ -309,20 +311,21 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
 
       <Form key={`checkout-${answer?.filled ?? 0}`} method="post" className="mt-6 space-y-5" replace>
         <input type="hidden" name="requestKey" value={answer?.requestKey ?? loaderData.requestKey} />
-        <FormError message={answer?.error} />
+        {/* a word about the code with no field is said beside the code field instead (below) */}
+        <FormError message={answer?.codeFor && !answer.field && options?.length ? undefined : answer?.error} answer={answer} />
         {answer?.field === 'lines' ? (
           <p className="text-base leading-8"><Link to="/cart" className="font-bold text-brand hover:underline">بازگشت به سبد خرید</Link> و تغییر تعداد</p>
         ) : null}
         {/* v12 phase 8c (site review 2.5): the buyer, whom the ERP's customer, the texts and the code are for */}
         <fieldset className="space-y-5">
           <legend className="text-base font-bold">خریدار</legend>
-          <Field label="نام و نام خانوادگی" name="buyerName" autoComplete="name" maxLength={RECIPIENT_NAME_MAX} defaultValue={value('buyerName')} invalid={bad('buyerName')} />
-          <PhoneField defaultValue={value('phone')} invalid={bad('phone')} />
+          <Field label="نام و نام خانوادگی" name="buyerName" autoComplete="name" maxLength={RECIPIENT_NAME_MAX} defaultValue={value('buyerName')} error={why('buyerName')} />
+          <PhoneField defaultValue={value('phone')} error={why('phone')} />
           {/* v12 phase 8e («حالت بی پیامک»): a guest's email, proven with a code at «ثبت سفارش» */}
           {/* 8e4 review: a signed-in buyer whose account has no proven phone or email is asked by the ERP too */}
           {(emailProof && !signedIn) || answer?.codeVia === 'email' ? (
             <Field label="ایمیل" name="email" type="email" inputMode="email" autoComplete="email" dir="ltr" maxLength={254} defaultValue={value('email')}
-              invalid={bad('email')} hint="کد تأیید سفارش به این ایمیل فرستاده می‌شود." />
+              error={why('email')} hint="کد تأیید سفارش به این ایمیل فرستاده می‌شود." />
           ) : null}
           {answer?.codeVia === 'email' ? <input type="hidden" name="codeVia" value="email" /> : null}
         </fieldset>
@@ -347,14 +350,14 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
             <span className="font-medium">گیرنده خودم هستم</span>
           </label>
           <div className="space-y-5 group-has-[#same-recipient:checked]:hidden" data-recipient-fields>
-            <Field label="نام و نام خانوادگی گیرنده" name="recipientName" autoComplete="off" maxLength={RECIPIENT_NAME_MAX} required={false} defaultValue={value('recipientName')} invalid={bad('recipientName')} />
+            <Field label="نام و نام خانوادگی گیرنده" name="recipientName" autoComplete="off" maxLength={RECIPIENT_NAME_MAX} required={false} defaultValue={value('recipientName')} error={why('recipientName')} />
             <Field label="شمارهٔ همراه گیرنده (اختیاری)" name="recipientPhone" type="tel" inputMode="tel" autoComplete="off" dir="ltr" maxLength={20} required={false}
-              defaultValue={value('recipientPhone')} hint="برای هماهنگی پیک؛ پیامک و کد به آن نمی‌رود." invalid={bad('recipientPhone')} />
+              defaultValue={value('recipientPhone')} hint="برای هماهنگی پیک؛ پیامک و کد به آن نمی‌رود." error={why('recipientPhone')} />
           </div>
-          <SelectField label="استان" name="province" options={IRAN_PROVINCES} autoComplete="address-level1" defaultValue={value('province')} invalid={bad('province')} />
-          <Field label="شهر" name="city" autoComplete="address-level2" maxLength={CITY_MAX} defaultValue={value('city')} invalid={bad('city')} />
-          <TextAreaField label="نشانی" name="address" autoComplete="street-address" maxLength={ADDRESS_MAX} defaultValue={value('address')} hint="خیابان، کوچه، پلاک و واحد" invalid={bad('address')} />
-          <Field label="کد پستی" name="postalCode" inputMode="numeric" autoComplete="postal-code" dir="ltr" maxLength={20} defaultValue={value('postalCode')} hint="ده رقم، بی خط تیره" invalid={bad('postalCode')} />
+          <SelectField label="استان" name="province" options={IRAN_PROVINCES} autoComplete="address-level1" defaultValue={value('province')} error={why('province')} />
+          <Field label="شهر" name="city" autoComplete="address-level2" maxLength={CITY_MAX} defaultValue={value('city')} error={why('city')} />
+          <TextAreaField label="نشانی" name="address" autoComplete="street-address" maxLength={ADDRESS_MAX} defaultValue={value('address')} hint="خیابان، کوچه، پلاک و واحد" error={why('address')} />
+          <Field label="کد پستی" name="postalCode" inputMode="numeric" autoComplete="postal-code" dir="ltr" maxLength={20} defaultValue={value('postalCode')} hint="ده رقم، بی خط تیره" error={why('postalCode')} />
           {canSaveAddress ? (
             <label className="flex min-h-12 cursor-pointer items-center gap-3">
               <input type="checkbox" name="saveAddress" defaultChecked={answer?.checks.saveAddress ?? false} className="size-5 accent-[var(--color-brand)]" />
@@ -374,19 +377,21 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
             </span>
           </label>
           <div className="hidden group-has-[#is-gift:checked]:block">
-            <TextAreaField label="پیام کارت هدیه (اختیاری)" name="giftMessage" autoComplete="off" maxLength={GIFT_MESSAGE_MAX} required={false} defaultValue={value('giftMessage')} invalid={bad('giftMessage')} />
+            <TextAreaField label="پیام کارت هدیه (اختیاری)" name="giftMessage" autoComplete="off" maxLength={GIFT_MESSAGE_MAX} required={false} defaultValue={value('giftMessage')} error={why('giftMessage')} />
           </div>
         </fieldset>
 
-        <TextAreaField label="توضیح (اختیاری)" name="note" autoComplete="off" maxLength={BUYER_NOTE_MAX} defaultValue={value('note')} required={false} invalid={bad('note')} />
+        <TextAreaField label="توضیح (اختیاری)" name="note" autoComplete="off" maxLength={BUYER_NOTE_MAX} defaultValue={value('note')} required={false} error={why('note')} />
 
         <Field label="کد تخفیف (اختیاری)" name="discountCode" autoComplete="off" dir="ltr" maxLength={40} required={false}
-          defaultValue={answer?.discountCode ?? ''} invalid={bad('discountCode')} hint={discount ? `«${discount.title || discount.code}» روی این سبد نشست.${saleAmount ? ' کد روی کالاهای حراجی کار نمی‌کند.' : ''}`
+          defaultValue={answer?.discountCode ?? ''} error={why('discountCode')} hint={discount ? `«${discount.title || discount.code}» روی این سبد نشست.${saleAmount ? ' کد روی کالاهای حراجی کار نمی‌کند.' : ''}`
             : saleAmount ? 'اگر کدی دارید بنویسید؛ کد روی کالاهای حراجی کار نمی‌کند.' : 'اگر کدی دارید بنویسید؛ با «هزینهٔ ارسال» سنجیده می‌شود.'} />
 
         {options ? (
-          <fieldset className="space-y-3" aria-invalid={bad('shippingMethod') || undefined} onChange={e => { if (e.target instanceof HTMLInputElement) setPicked(e.target.value); }}>
+          <fieldset className="space-y-3" aria-invalid={bad('shippingMethod') || undefined} aria-describedby={why('shippingMethod') ? 'field-shippingMethod-error' : undefined}
+            onChange={e => { if (e.target instanceof HTMLInputElement) setPicked(e.target.value); }}>
             <legend className="text-base font-bold">روش ارسال</legend>
+            {why('shippingMethod') ? <p id="field-shippingMethod-error" data-field-error className="text-sm font-bold leading-6 text-destructive">{why('shippingMethod')}</p> : null}
             {options.length === 0 ? (
               <p className="text-sm leading-7 text-destructive">برای این استان و این سبد روش ارسالی نیست؛ با فروشگاه تماس بگیرید.</p>
             ) : options.map(o => (
@@ -455,9 +460,10 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
                 <span className="font-bold">{method.kind === 'on_delivery' ? 'هنگام تحویل' : method.free ? 'رایگان' : formatPrice(method.amount)}</span>
               </p>
             </div>
-            <p className="flex items-baseline justify-between gap-3 border-t border-border pt-3">
-              <span className="text-lg font-bold">مبلغ قابل پرداخت</span>
-              <span className="text-2xl font-extrabold" data-payable>{formatPrice(payable)}</span>
+            {/* site design piece 8a: each on one line (a smaller amount on a phone), the amount under the words only if a long one cannot fit */}
+            <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-t border-border pt-3">
+              <span className="whitespace-nowrap text-lg font-bold">مبلغ قابل پرداخت</span>
+              <span className="whitespace-nowrap text-xl font-extrabold sm:text-2xl" data-payable>{formatPrice(payable)}</span>
               <input type="hidden" name="shownPayable" value={payable} />
             </p>
             {method.kind === 'on_delivery' ? <p className="text-sm leading-7 text-muted-foreground">هزینهٔ ارسال این روش را هنگام تحویل به پیک می‌دهید.</p> : null}
@@ -471,7 +477,9 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
           <div className="space-y-3 border-t border-border pt-5">
             {answer.field !== 'code' ? <FormNote>{`کد تأیید ${answer.codeVia === 'email' ? 'به ایمیل' : 'با پیامک به'} `}<span dir="ltr">{answer.codeFor}</span>{' فرستاده شد. آن را بنویسید و سفارش را ثبت کنید.'}</FormNote> : null}
             <input type="hidden" name="codeFor" value={answer.codeFor} />
-            <CodeField byEmail={answer.codeVia === 'email'} />
+            {/* site design piece 8a: a wrong code is said under it; a word about the code with no field (a new code, «wait a little») beside it */}
+            {answer.error && !answer.field ? <p data-code-said role="alert" className="text-sm font-bold leading-6 text-destructive">{answer.error}</p> : null}
+            <CodeField byEmail={answer.codeVia === 'email'} error={why('code')} />
           </div>
         ) : null}
 

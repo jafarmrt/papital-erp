@@ -136,10 +136,23 @@ describe('cart and checkout', () => {
     expect(quoted.html).toContain('پست پیشتاز');
     expect(quoted.html).toContain('اسنپ باکس');
     expect(quoted.html).toContain('ثبت سفارش');
+    // site design piece 8a: the sum to pay and its words each keep to one line
+    expect(quoted.html).toMatch(/<span class="whitespace-nowrap text-xl font-extrabold sm:text-2xl" data-payable="true">/);
 
     const refused = await post('/checkout', { intent: 'place', requestKey, ...address, postalCode: '123', shippingMethod: 'post' }, cart);
     expect(refused.html).toContain('کد پستی باید ۱۰ رقم باشد');
     expect(refused.html).toMatch(/id="field-postalCode"[^>]*aria-invalid="true"/);
+    // site design piece 8a: the refused field is outlined red alone (never with the usual border too), and the server's
+    // words stand under it, read with it; a field not refused keeps the usual border and no words
+    const postal = refused.html.match(/<input[^>]*id="field-postalCode"[^>]*>/)?.[0] ?? '';
+    expect(postal).toContain('border-destructive');
+    expect(postal).not.toContain('border-muted-foreground');
+    expect(postal).toContain('aria-describedby="field-postalCode-error field-postalCode-hint"');
+    expect(refused.html).toMatch(/<p id="field-postalCode-error" data-field-error[^>]*>کد پستی باید ۱۰ رقم باشد/);
+    const city = refused.html.match(/<input[^>]*id="field-city"[^>]*>/)?.[0] ?? '';
+    expect(city).toContain('border-muted-foreground');
+    expect(city).not.toContain('border-destructive');
+    expect(refused.html.match(/data-field-error/g)).toHaveLength(1);
     expect(refused.html).not.toContain(`value="${requestKey}"`);
 
     const placed = await post('/checkout', { intent: 'place', requestKey, ...address, shippingMethod: 'post' }, cart);
@@ -272,7 +285,11 @@ describe('an order page', () => {
     expect((await post(`/orders/${number}`, form, orders)).html).toContain('ساعت واریز را مانند');
     form.set('time', '10:00');
     form.set('image', new File(['<svg/>'], 'r.svg', { type: 'image/svg+xml' }));
-    expect((await post(`/orders/${number}`, form, orders)).html).toContain('JPEG، PNG یا WEBP');
+    const photo = (await post(`/orders/${number}`, form, orders)).html;
+    expect(photo).toContain('JPEG، PNG یا WEBP');
+    // site design piece 8a: said under the photo field too, which is outlined red
+    expect(photo).toMatch(/<input[^>]*id="field-image"[^>]*aria-describedby="field-image-error field-image-hint"[^>]*aria-invalid="true"[^>]*border-destructive/);
+    expect(photo).toMatch(/<p id="field-image-error" data-field-error[^>]*>عکس رسید باید JPEG/);
   });
 
   it('opens on another phone after «پیگیری سفارش» with the number and key', async () => {
@@ -306,6 +323,9 @@ describe('«حساب من»', () => {
     expect((await page(`/orders/${number}`, both)).html).toContain('افزودن این سفارش به حساب من');
     const claimed = await post(`/orders/${number}`, { intent: 'claim' }, both);
     expect(claimed.html).toContain('سفارش به حساب شما افزوده شد');
+    // site design piece 8a: a claim refused is said beside its own button
+    const again = await post(`/orders/${number}`, { intent: 'claim' }, both);
+    expect(again.html).toContain('این سفارش در حساب شماست');
     const account = await page('/account', session);
     expect(account.html).toContain(`href="/orders/${number}"`);
 
@@ -418,6 +438,9 @@ describe('the retail cap and the guest phone proof', () => {
     const wrong = await post('/checkout', { intent: 'place', requestKey, ...address, shippingMethod: 'post', codeFor: '09121234567', code: '000000' }, cart);
     expect(wrong.html).toContain('کد درست نیست');
     expect(wrong.html).toContain('name="code"');
+    // site design piece 8a: said under the code field, which is the refused one
+    expect(wrong.html).toMatch(/<input[^>]*id="field-code"[^>]*aria-invalid="true"/);
+    expect(wrong.html).toMatch(/<p id="field-code-error" data-field-error[^>]*>کد درست نیست/);
 
     // a refusal after the code (here the postal code): the order rolled back, so the proof waits for the next tap
     const refused = await post('/checkout', { intent: 'place', requestKey, ...address, postalCode: '123', shippingMethod: 'post', codeFor: '09121234567', code: '123456' }, cart);

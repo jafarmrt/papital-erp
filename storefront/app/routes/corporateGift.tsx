@@ -78,6 +78,8 @@ export default function CorporateGiftPage({ loaderData, actionData }: Route.Comp
   const busy = useNavigation().state === 'submitting';
   const value = (f: typeof FIELDS[number]) => answer?.fields?.[f] ?? '';
   const bad = (f: string) => answer?.field === f;
+  // site design piece 8a: the server's words for the field it refused, shown under that field
+  const why = (f: string) => (answer?.field === f ? answer?.error : undefined);
 
   if (answer?.reference) {
     return (
@@ -92,19 +94,19 @@ export default function CorporateGiftPage({ loaderData, actionData }: Route.Comp
     <AccountShell title={fixedTitle(loaderData.text, 'هدیهٔ سازمانی')} aside={<AsideLines lines={GIFT_LINES} />}
       intro={<FixedIntro text={loaderData.text}>برای هدیهٔ همکاران، مشتریان یا مناسبت‌های سازمان، چند خط بنویسید تا با شما تماس بگیریم. فاکتور رسمی صادر می‌شود.</FixedIntro>}>
       <Form method="post" className="space-y-5" replace>
-        <FormError message={answer?.error} />
+        <FormError message={answer?.error} answer={answer} />
         <BotTrapFields stamp={answer?.stamp ?? loaderData.stamp} />
-        <Field label="نام سازمان یا شرکت" name="organization" autoComplete="organization" maxLength={GIFT_ORGANIZATION_MAX} defaultValue={value('organization')} invalid={bad('organization')} />
-        <Field label="نام رابط" name="contactName" autoComplete="name" maxLength={GIFT_CONTACT_MAX} defaultValue={value('contactName')} invalid={bad('contactName')} />
-        <Field label="شمارهٔ تماس" name="phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" maxLength={20} defaultValue={value('phone')} hint="همراه یا تلفن ثابت با پیش‌شماره" invalid={bad('phone')} />
+        <Field label="نام سازمان یا شرکت" name="organization" autoComplete="organization" maxLength={GIFT_ORGANIZATION_MAX} defaultValue={value('organization')} error={why('organization')} />
+        <Field label="نام رابط" name="contactName" autoComplete="name" maxLength={GIFT_CONTACT_MAX} defaultValue={value('contactName')} error={why('contactName')} />
+        <Field label="شمارهٔ تماس" name="phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" maxLength={20} defaultValue={value('phone')} hint="همراه یا تلفن ثابت با پیش‌شماره" error={why('phone')} />
         {/* open by itself when one of them is filled in or the server named one of them; works without the script */}
         <details open={MORE.some(f => value(f).trim() !== '' || bad(f))} className="rounded-surface border border-border bg-card p-4" data-gift-more>
           <summary className="min-h-11 cursor-pointer py-2 text-base font-bold">جزئیات بیشتر (اختیاری)</summary>
           <div className="mt-4 space-y-5">
-            <Field label="تعداد تقریبی (اختیاری)" name="quantity" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={10} required={false} defaultValue={value('quantity')} invalid={bad('quantity')} />
-            <Field label="بودجهٔ تقریبی به تومان (اختیاری)" name="budget" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} required={false} defaultValue={value('budget')} hint="جمع همهٔ هدیه‌ها" invalid={bad('budget')} />
-            <Field label="تاریخ نیاز (اختیاری)" name="neededBy" autoComplete="off" dir="ltr" maxLength={12} required={false} defaultValue={value('neededBy')} hint="مانند ۱۴۰۵/۱۰/۱۵" invalid={bad('neededBy')} />
-            <TextAreaField label="توضیح (اختیاری)" name="note" autoComplete="off" maxLength={GIFT_NOTE_MAX} required={false} defaultValue={value('note')} hint="مناسبت، سلیقه، بسته‌بندی یا هر چیزی که باید بدانیم" invalid={bad('note')} />
+            <Field label="تعداد تقریبی (اختیاری)" name="quantity" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={10} required={false} defaultValue={value('quantity')} error={why('quantity')} />
+            <Field label="بودجهٔ تقریبی به تومان (اختیاری)" name="budget" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} required={false} defaultValue={value('budget')} hint="جمع همهٔ هدیه‌ها" error={why('budget')} />
+            <Field label="تاریخ نیاز (اختیاری)" name="neededBy" autoComplete="off" dir="ltr" maxLength={12} required={false} defaultValue={value('neededBy')} hint="مانند ۱۴۰۵/۱۰/۱۵" error={why('neededBy')} />
+            <TextAreaField label="توضیح (اختیاری)" name="note" autoComplete="off" maxLength={GIFT_NOTE_MAX} required={false} defaultValue={value('note')} hint="مناسبت، سلیقه، بسته‌بندی یا هر چیزی که باید بدانیم" error={why('note')} />
           </div>
         </details>
         <SubmitButton busy={busy}>فرستادن درخواست</SubmitButton>

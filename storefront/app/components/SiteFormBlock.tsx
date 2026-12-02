@@ -28,12 +28,13 @@ export interface FormAnswer {
   renew?: boolean;
 }
 
-const inputClass = 'block min-h-12 w-full rounded-control border border-muted-foreground bg-card px-4 text-lg text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring';
+const inputClass = 'block min-h-12 w-full rounded-control border bg-card px-4 text-lg text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
 const faNumber = (n: number) => n.toLocaleString('fa-IR', { useGrouping: false });
 
 function FieldInput({ field, id, value, invalid, described }: { field: SiteFormField; id: string; value: string | string[] | undefined; invalid: boolean; described: string | undefined }) {
   const text = typeof value === 'string' ? value : '';
-  const border = invalid ? 'border-destructive' : '';
+  // site design piece 8a: one border colour, never two (a refused field was never red), red while typed in too
+  const border = invalid ? 'border-destructive' : 'border-muted-foreground focus:border-brand';
   const common = { id, name: field.id, required: field.required, 'aria-describedby': described, 'aria-invalid': invalid || undefined } as const;
   switch (field.kind) {
     case 'longText':

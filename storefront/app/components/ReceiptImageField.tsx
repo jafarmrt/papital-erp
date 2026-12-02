@@ -36,15 +36,17 @@ async function onPick(event: ChangeEvent<HTMLInputElement>) {
   }
 }
 
-export function ReceiptImageField() {
+/** `error` (site design piece 8a): the words the photo was refused with, under it, the field outlined red */
+export function ReceiptImageField({ error }: { error?: string } = {}) {
   return (
     <div className="space-y-2">
       <label htmlFor="field-image" className="block text-base font-bold">عکس رسید (اختیاری)</label>
       <input
         id="field-image" name="image" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => void onPick(e)}
-        aria-describedby="field-image-hint"
-        className="block min-h-12 w-full rounded-control border border-muted-foreground bg-card px-4 py-3 text-base file:me-3 file:rounded-control file:border-0 file:bg-muted file:px-3 file:py-1.5"
+        aria-describedby={error ? 'field-image-error field-image-hint' : 'field-image-hint'} aria-invalid={error ? true : undefined}
+        className={`block min-h-12 w-full rounded-control border ${error ? 'border-destructive' : 'border-muted-foreground'} bg-card px-4 py-3 text-base file:me-3 file:rounded-control file:border-0 file:bg-muted file:px-3 file:py-1.5`}
       />
+      {error ? <p id="field-image-error" data-field-error className="text-sm font-bold leading-6 text-destructive">{error}</p> : null}
       <p id="field-image-hint" className="text-sm leading-6 text-muted-foreground">عکس یا تصویر صفحهٔ رسید بانک؛ JPEG، PNG یا WEBP.</p>
     </div>
   );

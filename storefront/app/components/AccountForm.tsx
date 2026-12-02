@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ACCOUNTS_CLOSED } from '../lib/accountsClosed';
 import type { LucideIcon } from 'lucide-react';
@@ -63,20 +63,56 @@ export function AsideLines({ lines }: { lines: ReadonlyArray<{ icon: LucideIcon;
   );
 }
 
-export function FormError({ message }: { message?: string }) {
+/**
+ * Site design piece 8a: a refusal the buyer cannot see is no answer. After the page answers (with JS; without it the
+ * browser opens the new page at its top, where this box is), the first field the server refused (`aria-invalid`) in
+ * the same form, or else this box, is brought to the middle of the screen and takes the focus (a group of choices: its
+ * picked one, or its first), but only when it is out of sight below the site's header: what is already in view is left
+ * as it is. With no refused field, a buyer in a code field just opened is not moved either.
+ * `answer` is the page's answer, so a second refusal in the same words is shown again.
+ */
+export function FormError({ message, answer }: { message?: string; answer?: unknown }) {
+  const box = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const own = box.current;
+    const form = own?.closest('form');
+    if (!message || !own) return;
+    const field = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!field && form && document.activeElement instanceof HTMLElement && form.contains(document.activeElement)
+      && document.activeElement.matches('[autocomplete="one-time-code"]')) return;
+    // a field not laid out (hidden) has no place to go to: the box then
+    const target = field && field.getClientRects().length > 0 ? field : own;
+    const header = document.querySelector('[data-site-header]')?.getBoundingClientRect().bottom ?? 0;
+    const { top, bottom } = target.getBoundingClientRect();
+    if (top >= Math.max(0, header) && bottom <= window.innerHeight) return;
+    target.scrollIntoView({ block: 'center' });
+    const focusable = target.matches('input, select, textarea, [tabindex]') ? target
+      : target.querySelector<HTMLElement>('input:checked') ?? target.querySelector<HTMLElement>('input, select, textarea') ?? own;
+    focusable.focus({ preventScroll: true });
+  }, [message, answer]);
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-control border border-destructive/40 bg-card px-4 py-3 text-sm leading-7 text-destructive">
+    <p ref={box} role="alert" tabIndex={-1} className="rounded-control border border-destructive/40 bg-card px-4 py-3 text-sm leading-7 text-destructive focus:outline-none">
       {message}
     </p>
   );
 }
 
+/** Site design piece 8a: the server's words under the field it refused, beside the box at the top of the form */
+function FieldError({ id, error }: { id: string; error?: string }) {
+  return error ? <p id={`${id}-error`} data-field-error className="text-sm font-bold leading-6 text-destructive">{error}</p> : null;
+}
+
+/** what a field is described by: its refusal first, then its hint */
+const describedBy = (id: string, hint?: string, error?: string) => [error ? `${id}-error` : '', hint ? `${id}-hint` : ''].filter(Boolean).join(' ') || undefined;
+
 export function FormNote({ children }: { children: ReactNode }) {
   return <p role="status" className="rounded-control border border-border bg-card px-4 py-3 text-sm leading-7 text-muted-foreground">{children}</p>;
 }
 
-const inputClass = 'block min-h-12 w-full rounded-control border border-muted-foreground bg-card px-4 text-lg text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-ring';
+const inputClass = 'block min-h-12 w-full rounded-control border bg-card px-4 text-lg text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
+/** site design piece 8a: one border colour, never two (the later of two such classes in the built CSS won, so a refused field was never red); a refused one stays red while typed in */
+const borderOf = (invalid: boolean) => (invalid ? 'border-destructive' : 'border-muted-foreground focus:border-brand');
 
 export function Field(props: {
   label: string;
@@ -92,26 +128,30 @@ export function Field(props: {
   autoFocus?: boolean;
   /** the server refused this field: it is marked for screen readers and outlined */
   invalid?: boolean;
+  /** site design piece 8a: the server's words for this field, under it (and the field is refused) */
+  error?: string;
 }) {
   const id = `field-${props.name}`;
+  const invalid = Boolean(props.invalid || props.error);
   return (
     <div className="space-y-2">
       <label htmlFor={id} className="block text-base font-bold">{props.label}</label>
       <input
         id={id} name={props.name} type={props.type ?? 'text'} autoComplete={props.autoComplete} inputMode={props.inputMode}
         defaultValue={props.defaultValue} dir={props.dir} maxLength={props.maxLength} required={props.required ?? true}
-        autoFocus={props.autoFocus} aria-describedby={props.hint ? `${id}-hint` : undefined} aria-invalid={props.invalid || undefined}
-        className={`${inputClass} ${props.dir === 'ltr' ? 'text-left' : ''} ${props.invalid ? 'border-destructive' : ''}`}
+        autoFocus={props.autoFocus} aria-describedby={describedBy(id, props.hint, props.error)} aria-invalid={invalid || undefined}
+        className={`${inputClass} ${borderOf(invalid)} ${props.dir === 'ltr' ? 'text-left' : ''}`}
       />
+      <FieldError id={id} error={props.error} />
       {props.hint && <p id={`${id}-hint`} className="text-sm leading-6 text-muted-foreground">{props.hint}</p>}
     </div>
   );
 }
 
-export function PhoneField({ defaultValue, autoFocus, invalid }: { defaultValue?: string; autoFocus?: boolean; invalid?: boolean }) {
+export function PhoneField({ defaultValue, autoFocus, invalid, error }: { defaultValue?: string; autoFocus?: boolean; invalid?: boolean; error?: string }) {
   return (
     <Field label="شمارهٔ همراه" name="phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" maxLength={20}
-      defaultValue={defaultValue} autoFocus={autoFocus} hint="مانند ۰۹۱۲۱۲۳۴۵۶۷" invalid={invalid} />
+      defaultValue={defaultValue} autoFocus={autoFocus} hint="مانند ۰۹۱۲۱۲۳۴۵۶۷" invalid={invalid} error={error} />
   );
 }
 
@@ -129,9 +169,9 @@ export function ContactField({ label, ways, defaultValue, autoFocus, invalid }: 
   );
 }
 
-export function CodeField({ byEmail }: { byEmail?: boolean } = {}) {
+export function CodeField({ byEmail, error }: { byEmail?: boolean; error?: string } = {}) {
   return (
-    <Field label={byEmail ? 'کد تأیید' : 'کد پیامک‌شده'} name="code" inputMode="numeric" autoComplete="one-time-code" dir="ltr" maxLength={12} autoFocus
+    <Field label={byEmail ? 'کد تأیید' : 'کد پیامک‌شده'} name="code" inputMode="numeric" autoComplete="one-time-code" dir="ltr" maxLength={12} autoFocus error={error}
       hint={byEmail ? "کد شش‌رقمی ده دقیقه اعتبار دارد؛ اگر نرسید، پوشهٔ هرزنامه را هم ببینید." : "کد شش‌رقمی سه دقیقه اعتبار دارد."} />
   );
 }
@@ -150,18 +190,20 @@ export function SubmitButton({ children, intent, busy, secondary }: { children: 
 }
 
 /** v11 phase 8.2: a choice from a fixed list (the province), the phone's own picker */
-export function SelectField(props: { label: string; name: string; options: readonly string[]; defaultValue?: string; autoComplete: string; invalid?: boolean }) {
+export function SelectField(props: { label: string; name: string; options: readonly string[]; defaultValue?: string; autoComplete: string; invalid?: boolean; error?: string }) {
   const id = `field-${props.name}`;
+  const invalid = Boolean(props.invalid || props.error);
   return (
     <div className="space-y-2">
       <label htmlFor={id} className="block text-base font-bold">{props.label}</label>
       <select
-        id={id} name={props.name} defaultValue={props.defaultValue ?? ''} autoComplete={props.autoComplete} required aria-invalid={props.invalid || undefined}
-        className={`${inputClass} ${props.invalid ? 'border-destructive' : ''}`}
+        id={id} name={props.name} defaultValue={props.defaultValue ?? ''} autoComplete={props.autoComplete} required aria-invalid={invalid || undefined}
+        aria-describedby={describedBy(id, undefined, props.error)} className={`${inputClass} ${borderOf(invalid)}`}
       >
         <option value="" disabled>انتخاب کنید</option>
         {props.options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
+      <FieldError id={id} error={props.error} />
     </div>
   );
 }
@@ -169,16 +211,19 @@ export function SelectField(props: { label: string; name: string; options: reado
 /** v11 phase 8.2: several lines of text (the address, a note) */
 export function TextAreaField(props: {
   label: string; name: string; autoComplete: string; maxLength: number; defaultValue?: string; hint?: string; required?: boolean; invalid?: boolean;
+  error?: string;
 }) {
   const id = `field-${props.name}`;
+  const invalid = Boolean(props.invalid || props.error);
   return (
     <div className="space-y-2">
       <label htmlFor={id} className="block text-base font-bold">{props.label}</label>
       <textarea
         id={id} name={props.name} autoComplete={props.autoComplete} maxLength={props.maxLength} defaultValue={props.defaultValue} rows={3}
-        required={props.required ?? true} aria-describedby={props.hint ? `${id}-hint` : undefined} aria-invalid={props.invalid || undefined}
-        className={`${inputClass} py-3 leading-8 ${props.invalid ? 'border-destructive' : ''}`}
+        required={props.required ?? true} aria-describedby={describedBy(id, props.hint, props.error)} aria-invalid={invalid || undefined}
+        className={`${inputClass} ${borderOf(invalid)} py-3 leading-8`}
       />
+      <FieldError id={id} error={props.error} />
       {props.hint && <p id={`${id}-hint`} className="text-sm leading-6 text-muted-foreground">{props.hint}</p>}
     </div>
   );
