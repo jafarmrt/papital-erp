@@ -61,7 +61,7 @@ export function SiteHeader({ brand, categories, logoUrl, ordering, cartCount, si
     </Form>
   );
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-chrome text-chrome-foreground">
+    <header data-site-header className="sticky top-0 z-30 border-b border-border bg-chrome text-chrome-foreground">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-4 lg:h-20 lg:px-8">
         <details key={`menu-${navKey}`} className="group relative lg:hidden" data-header-panel="menu">
           <summary className="flex size-11 cursor-pointer list-none items-center justify-center rounded-control hover:bg-chrome-foreground/10 [&::-webkit-details-marker]:hidden" aria-label="فهرست">

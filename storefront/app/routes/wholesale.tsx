@@ -85,7 +85,8 @@ export async function action({ request }: Route.ActionArgs) {
   if (intent === 'send-code') {
     if (!phone) return { step: 'phone', fields, error: PHONE_WRONG, field: 'phone' };
     const sent = await accountCall(request, 'POST', '/auth/otp/request', { phone });
-    if (sent.status !== 202) return { step: 'phone', fields, error: sent.error, field: 'phone' };
+    // site design piece 8a: the number is marked only when the refusal is about it (not «wait», nor a paused SMS)
+    if (sent.status !== 202) return { step: 'phone', fields, error: sent.error, field: sent.field === 'phone' ? 'phone' : '' };
     return { step: 'code', fields: { phone } };
   }
   if (intent === 'verify-code') {
@@ -129,7 +130,8 @@ export default function WholesalePage({ loaderData, actionData }: Route.Componen
   const answer = actionData as ActionAnswer | undefined;
   const busy = useNavigation().state === 'submitting';
   const value = (f: typeof FIELDS[number]) => answer?.fields?.[f] ?? (f === 'city' ? account?.city ?? '' : '');
-  const bad = (f: string) => answer?.field === f;
+  // site design piece 8a: the server's words for the field it refused, shown under that field
+  const why = (f: string) => (answer?.field === f ? answer?.error : undefined);
 
   if (answer?.sent) {
     return (
@@ -181,9 +183,9 @@ export default function WholesalePage({ loaderData, actionData }: Route.Componen
 
       {step === 'phone' && (
         <Form method="post" className="space-y-5" replace>
-          <FormError message={answer?.error} />
+          <FormError message={answer?.error} answer={answer} />
           <FormNote>نخست شمارهٔ همراه با یک کد پیامکی تأیید می‌شود.</FormNote>
-          <PhoneField defaultValue={value('phone')} invalid={bad('phone')} autoFocus />
+          <PhoneField defaultValue={value('phone')} error={why('phone')} autoFocus />
           <SubmitButton intent="send-code" busy={busy}>فرستادن کد تأیید</SubmitButton>
         </Form>
       )}
@@ -200,7 +202,7 @@ export default function WholesalePage({ loaderData, actionData }: Route.Componen
 
       {step === 'details' && (
         <Form method="post" className="space-y-5" replace>
-          <FormError message={answer?.error} />
+          <FormError message={answer?.error} answer={answer} />
           {answer?.hasAccount ? (
             <p className="text-base leading-8"><Link to={SIGN_IN} className="font-bold text-brand hover:underline">ورود به حساب</Link> و فرستادن درخواست از همان‌جا</p>
           ) : null}
@@ -215,19 +217,19 @@ export default function WholesalePage({ loaderData, actionData }: Route.Componen
                   <FormNote>شمارهٔ <span dir="ltr">{provenPhone}</span> تأیید شد.</FormNote>
                 </>
               ) : (
-                <PhoneField defaultValue={value('phone')} invalid={bad('phone')} />
+                <PhoneField defaultValue={value('phone')} error={why('phone')} />
               )}
-              <Field label="نام و نام خانوادگی" name="name" autoComplete="name" maxLength={BUYER_NAME_MAX} defaultValue={value('name')} invalid={bad('name')} />
+              <Field label="نام و نام خانوادگی" name="name" autoComplete="name" maxLength={BUYER_NAME_MAX} defaultValue={value('name')} error={why('name')} />
             </>
           )}
-          <Field label="نام فروشگاه یا شرکت" name="companyName" autoComplete="organization" maxLength={COMPANY_NAME_MAX} defaultValue={value('companyName')} invalid={bad('companyName')} />
-          <Field label="شهر" name="city" autoComplete="address-level2" maxLength={BUYER_CITY_MAX} defaultValue={value('city')} invalid={bad('city')} />
+          <Field label="نام فروشگاه یا شرکت" name="companyName" autoComplete="organization" maxLength={COMPANY_NAME_MAX} defaultValue={value('companyName')} error={why('companyName')} />
+          <Field label="شهر" name="city" autoComplete="address-level2" maxLength={BUYER_CITY_MAX} defaultValue={value('city')} error={why('city')} />
           <Field label="شناسهٔ ملی یا کد ملی (اختیاری)" name="nationalId" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} required={false}
-            defaultValue={value('nationalId')} hint="شناسهٔ ملی ۱۱ رقم یا کد ملی ۱۰ رقم؛ برای فاکتور رسمی" invalid={bad('nationalId')} />
+            defaultValue={value('nationalId')} hint="شناسهٔ ملی ۱۱ رقم یا کد ملی ۱۰ رقم؛ برای فاکتور رسمی" error={why('nationalId')} />
           <Field label="کد اقتصادی (اختیاری)" name="economicCode" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} required={false}
-            defaultValue={value('economicCode')} hint="۱۲ رقم" invalid={bad('economicCode')} />
+            defaultValue={value('economicCode')} hint="۱۲ رقم" error={why('economicCode')} />
           <TextAreaField label="توضیح (اختیاری)" name="note" autoComplete="off" maxLength={APPLICATION_NOTE_MAX} required={false} defaultValue={value('note')}
-            hint="چه کالاهایی و حدود چه تعدادی، و کجا می‌فروشید" invalid={bad('note')} />
+            hint="چه کالاهایی و حدود چه تعدادی، و کجا می‌فروشید" error={why('note')} />
           <SubmitButton intent="apply" busy={busy}>فرستادن درخواست</SubmitButton>
           {!account && provenPhone ? <SubmitButton intent="another-phone" busy={busy} secondary>شمارهٔ دیگری دارم</SubmitButton> : null}
         </Form>

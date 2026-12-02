@@ -66,7 +66,7 @@ export function meta({ data, matches }: Route.MetaArgs) {
   return [...pageMeta({ matches, title: `سفارش ${faDigits(data?.order.number ?? '')}`, description: 'وضعیت سفارش پاپیتال', path: '/orders', siteUrl: data?.siteUrl ?? '' }), { name: 'robots', content: 'noindex' }];
 }
 
-interface ActionAnswer { error?: string; field?: string; done?: 'receipt' | 'claim' }
+interface ActionAnswer { error?: string; field?: string; done?: 'receipt' | 'claim'; claimError?: string }
 
 /** A multipart post a little above the photo limit is refused before it is read */
 const POST_BYTES_MAX = Math.ceil(RECEIPT_IMAGE_BYTES_MAX * 1.1) + 64 * 1024;
@@ -91,9 +91,9 @@ export async function action({ request, params }: Route.ActionArgs): Promise<Act
   const intent = String(form.get('intent') ?? '');
 
   if (intent === 'claim') {
-    if (found.source !== 'key' || !found.key) return { error: 'این سفارش در حساب شماست.' };
+    if (found.source !== 'key' || !found.key) return { claimError: 'این سفارش در حساب شماست.' };
     const claimed = await accountCall<BuyerOrder>(request, 'POST', '/account/orders/claim', { number, accessKey: found.key });
-    return claimed.data ? { done: 'claim' } : { error: claimed.error };
+    return claimed.data ? { done: 'claim' } : { claimError: claimed.error };
   }
   if (intent !== 'receipt') return {};
 
@@ -125,6 +125,8 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   // v12 phase 12e: an order of the buyer's account that arrived offers «نظرتان دربارهٔ این قطعه» beside each item
   const reviewable = useRootData()?.reviewForms === true && source === 'account' && order.status === 'delivered';
   const bad = (f: string) => answer?.field === f;
+  // site design piece 8a: the server's words for the field it refused, shown under that field
+  const why = (f: string) => (answer?.field === f ? answer?.error : undefined);
   const shippingAmount = order.shipping.kind === 'cost' ? order.shipping.amount : '';
   // v12 phase 11b: what the sales took off (an order of an older ERP has none)
   const saleAmount = typeof order.saleAmount === 'string' && /^[1-9]\d{0,19}$/.test(order.saleAmount) && /^\d{1,20}$/.test(order.itemsAmount) ? order.saleAmount : '';
@@ -197,7 +199,7 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
           <h2 id="receipt" className="text-lg font-extrabold">{partly ? 'فرستادن رسید واریز بعدی' : 'فرستادن رسید'}</h2>
           {/* a new form for each receipt sent, so the next one starts empty */}
           <Form key={order.receipts.length} method="post" encType="multipart/form-data" className="mt-4 space-y-5" replace preventScrollReset>
-            <FormError message={answer?.error} />
+            <FormError message={answer?.error} answer={answer} />
             {cardless ? <input type="hidden" name="transferKind" value="sheba" /> : sheba ? (
               <fieldset className="space-y-2">
                 <legend className="text-base font-bold">روش واریز</legend>
@@ -213,21 +215,21 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
                 </div>
               </fieldset>
             ) : null}
-            <Field label="شمارهٔ پیگیری یا ارجاع" name="reference" autoComplete="off" dir="ltr" maxLength={40} invalid={bad('reference')} hint="همان شماره‌ای که بانک پس از واریز نشان داد" />
+            <Field label="شمارهٔ پیگیری یا ارجاع" name="reference" autoComplete="off" dir="ltr" maxLength={40} error={why('reference')} hint="همان شماره‌ای که بانک پس از واریز نشان داد" />
             {cardless ? null : (
-              <Field label="چهار رقم آخر کارت شما" name="cardLast4" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={8} required={!sheba} invalid={bad('cardLast4')} hint={sheba ? 'فقط برای کارت‌به‌کارت؛ برای پایا و ساتنا خالی بماند' : undefined} />
+              <Field label="چهار رقم آخر کارت شما" name="cardLast4" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={8} required={!sheba} error={why('cardLast4')} hint={sheba ? 'فقط برای کارت‌به‌کارت؛ برای پایا و ساتنا خالی بماند' : undefined} />
             )}
-            <Field label="مبلغ این واریز (تومان)" name="amount" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={order.remainingToman ?? order.payableToman} invalid={bad('amount')} />
+            <Field label="مبلغ این واریز (تومان)" name="amount" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={order.remainingToman ?? order.payableToman} error={why('amount')} />
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
                 <label htmlFor="field-day" className="block text-base font-bold">روز واریز</label>
-                <select id="field-day" name="day" defaultValue="0" aria-invalid={bad('paidAt') || undefined} className="block min-h-12 w-full rounded-control border border-muted-foreground bg-card px-3 text-base">
+                <select id="field-day" name="day" defaultValue="0" aria-invalid={bad('paidAt') || undefined} aria-describedby={bad('paidAt') ? 'field-time-error' : undefined} className={`block min-h-12 w-full rounded-control border bg-card px-3 text-base ${bad('paidAt') ? 'border-destructive' : 'border-muted-foreground'}`}>
                   {days.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
                 </select>
               </div>
-              <Field label="ساعت" name="time" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={5} invalid={bad('time') || bad('paidAt')} hint="مانند ۱۴:۳۰" />
+              <Field label="ساعت" name="time" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={5} error={why('time') ?? why('paidAt')} hint="مانند ۱۴:۳۰" />
             </div>
-            <ReceiptImageField />
+            <ReceiptImageField error={why('image')} />
             <SubmitButton intent="receipt" busy={busy}>فرستادن رسید</SubmitButton>
           </Form>
         </section>
@@ -289,9 +291,12 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
         {order.gift ? <p data-gift className="font-bold">{order.gift.message ? `هدیه است؛ پیام کارت: ${order.gift.message}` : 'هدیه است'}</p> : null}
       </section>
 
-      {source === 'key' && signedIn && answer?.done !== 'claim' ? (
-        <Form method="post" className="mt-10" replace preventScrollReset>
-          <SubmitButton intent="claim" busy={busy} secondary>افزودن این سفارش به حساب من</SubmitButton>
+      {(source === 'key' && signedIn && answer?.done !== 'claim') || answer?.claimError ? (
+        <Form method="post" className="mt-10 space-y-3" replace preventScrollReset>
+          {/* site design piece 8a: the claim's refusal beside its own button, not in the receipt's form (and seen even
+              when the page no longer offers the button) */}
+          <FormError message={answer?.claimError} answer={answer} />
+          {source === 'key' && signedIn && answer?.done !== 'claim' ? <SubmitButton intent="claim" busy={busy} secondary>افزودن این سفارش به حساب من</SubmitButton> : null}
         </Form>
       ) : null}
 

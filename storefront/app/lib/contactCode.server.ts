@@ -35,14 +35,14 @@ const EMAIL_OFF = 'کد ایمیلی اکنون فرستاده نمی‌شود؛
  */
 export async function sendCode(
   request: Request, contact: Contact, ways: { sms: boolean; email: boolean }, smsOff = SMS_OFF,
-): Promise<{ error: string; wait: boolean }> {
+): Promise<{ error: string; wait: boolean; field?: string }> {
   const answer = contact.kind === 'phone'
     ? await accountCall(request, 'POST', '/auth/otp/request', { phone: contact.value })
     : await accountCall(request, 'POST', '/auth/email-code/request', { email: contact.value });
   if (answer.status === (contact.kind === 'phone' ? 202 : 200)) return { error: '', wait: false };
   const off = answer.status === 404 || answer.code === 'STOREFRONT_SMS_PAUSED';
   if (off) return { error: contact.kind === 'phone' ? (ways.email ? SMS_OFF_EMAIL : smsOff) : EMAIL_OFF, wait: false };
-  return { error: answer.error, wait: answer.status === 429 };
+  return { error: answer.error, wait: answer.status === 429, field: answer.field ?? '' };
 }
 
 export const isOffRefusal = (error: string) => error === EMAIL_OFF || error === SMS_OFF || error === SMS_OFF_EMAIL;
