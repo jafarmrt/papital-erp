@@ -296,11 +296,12 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
   useSaleEvent({ kind: 'begin_checkout', items: items.map(i => ({ id: i.sku || i.slug, name: i.name, price: '', quantity: i.quantity })) }, visit);
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pt-6 pb-16 lg:pt-10">
+    // site design piece 8b: from the desktop width two columns, the form and beside it the summary that stays in view
+    <div className="mx-auto w-full max-w-xl px-4 pt-6 pb-16 lg:max-w-5xl lg:pt-10">
       <nav aria-label="مسیر" className="text-sm text-muted-foreground">
-        <Link to="/cart" className="hover:text-foreground">سبد خرید ({faNumber(count)} کالا)</Link>
+        <Link to="/cart" className="inline-flex min-h-11 items-center hover:text-foreground">سبد خرید ({faNumber(count)} کالا)</Link>
       </nav>
-      <h1 className="mt-3 text-2xl font-extrabold lg:text-3xl">ثبت سفارش</h1>
+      <h1 className="mt-1 text-2xl font-extrabold lg:text-3xl">ثبت سفارش</h1>
       <div className="tile-rule mt-4 w-24" aria-hidden />
       {!signedIn ? (
         <p className="mt-4 text-base leading-8 text-muted-foreground">
@@ -309,7 +310,9 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
         </p>
       ) : null}
 
-      <Form key={`checkout-${answer?.filled ?? 0}`} method="post" className="mt-6 space-y-5" replace>
+      {/* site design piece 8b: on a desktop every part takes the first column but the summary, which takes the second
+          beside all of them (a span of rows longer than the form); on a phone they stay one column, in this order */}
+      <Form key={`checkout-${answer?.filled ?? 0}`} method="post" className="mt-6 space-y-5 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-x-10 lg:*:col-start-1" replace>
         <input type="hidden" name="requestKey" value={answer?.requestKey ?? loaderData.requestKey} />
         {/* a word about the code with no field is said beside the code field instead (below) */}
         <FormError message={answer?.codeFor && !answer.field && options?.length ? undefined : answer?.error} answer={answer} />
@@ -385,7 +388,8 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
 
         <Field label="کد تخفیف (اختیاری)" name="discountCode" autoComplete="off" dir="ltr" maxLength={40} required={false}
           defaultValue={answer?.discountCode ?? ''} error={why('discountCode')} hint={discount ? `«${discount.title || discount.code}» روی این سبد نشست.${saleAmount ? ' کد روی کالاهای حراجی کار نمی‌کند.' : ''}`
-            : saleAmount ? 'اگر کدی دارید بنویسید؛ کد روی کالاهای حراجی کار نمی‌کند.' : 'اگر کدی دارید بنویسید؛ با «هزینهٔ ارسال» سنجیده می‌شود.'} />
+            : saleAmount ? 'اگر کدی دارید بنویسید؛ کد روی کالاهای حراجی کار نمی‌کند.'
+            : options?.length ? 'اگر کدی دارید بنویسید؛ با «ثبت سفارش» یا «هزینهٔ ارسال دوباره» سنجیده می‌شود.' : 'اگر کدی دارید بنویسید؛ با «دیدن روش‌ها و هزینهٔ ارسال» سنجیده می‌شود.'} />
 
         {options ? (
           <fieldset className="space-y-3" aria-invalid={bad('shippingMethod') || undefined} aria-describedby={why('shippingMethod') ? 'field-shippingMethod-error' : undefined}
@@ -432,8 +436,9 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
           </fieldset>
         ) : null}
 
+        <div className="lg:col-start-2! lg:row-span-50 lg:row-start-1 lg:my-0!">
         {options && options.length && method ? (
-          <section aria-labelledby="order-summary" className="space-y-3 rounded-control border border-border bg-card p-4" data-order-summary>
+          <section aria-labelledby="order-summary" className="space-y-3 rounded-surface border border-border bg-card p-4 lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} data-order-summary>
             <h2 id="order-summary" className="text-base font-bold">خلاصهٔ سفارش</h2>
             <ul className="space-y-1 text-sm leading-7">
               {items.map(i => (
@@ -471,7 +476,18 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
               پس از ثبت، کالاها {faNumber(reservationHours)} ساعت برای شما کنار گذاشته می‌شوند تا پرداخت را انجام دهید.
             </p>
           </section>
+        ) : items.length > 0 ? (
+          // site design piece 8b: before the methods are quoted, the items and their quantities (this page reads no price:
+          // a group's buyer pays the group's), and where the sums will come
+          <section aria-labelledby="order-summary" className="space-y-3 rounded-surface border border-border bg-card p-4 lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} data-order-summary="items">
+            <h2 id="order-summary" className="text-base font-bold">خلاصهٔ سفارش</h2>
+            <ul className="space-y-1 text-sm leading-7">
+              {items.map(i => <li key={i.slug} data-summary-line>{`${i.name || i.slug} × ${faNumber(i.quantity)}`}</li>)}
+            </ul>
+            <p className="border-t border-border pt-3 text-sm leading-7 text-muted-foreground">جمع کالاها، هزینهٔ ارسال و مبلغ قابل پرداخت پس از «دیدن روش‌ها و هزینهٔ ارسال» همین‌جا می‌آید.</p>
+          </section>
         ) : null}
+        </div>
 
         {options && options.length && answer?.codeFor ? (
           <div className="space-y-3 border-t border-border pt-5">
