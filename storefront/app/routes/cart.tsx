@@ -125,9 +125,10 @@ export default function CartPage({ loaderData, actionData }: Route.ComponentProp
       <div className="mt-6"><FormError message={(actionData as { error?: string } | undefined)?.error} /></div>
 
       {rows.length === 0 ? (
-        <div className="mt-8 space-y-6 text-center">
-          <p className="text-lg text-muted-foreground">سبد خرید شما خالی است.</p>
-          <Link to="/products" className="inline-flex min-h-12 items-center rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground">دیدن محصولات</Link>
+        // site design piece 8c: like every other empty list of the shop, from the start side
+        <div className="mt-6 space-y-4 leading-7">
+          <p className="text-muted-foreground">سبد خرید شما خالی است.</p>
+          <Link to="/products" className="inline-flex min-h-12 items-center justify-center rounded-control bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90">دیدن محصولات</Link>
         </div>
       ) : (
         <>

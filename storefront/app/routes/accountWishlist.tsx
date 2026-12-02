@@ -8,6 +8,7 @@ import { groupPriced } from '../lib/groupPrices';
 import { siteEnv } from '../lib/site.server';
 import { pageMeta } from '../lib/meta';
 import { faNumber } from '../lib/format';
+import { ACCOUNT_CRUMB, Crumb } from '../components/AccountForm';
 import {
   changeWish, clearPendingWishCookie, isKeptAt, isProductSlug, pendingWishCookie, pendingWishOf, wishlistOn,
 } from '../lib/wishlist.server';
@@ -102,8 +103,11 @@ export default function WishlistPage({ loaderData, actionData }: Route.Component
   useEffect(() => { setSaved(entries.filter(entry => entry.card).map(entry => entry.slug)); }, [entries]);
 
   return (
+    // a grid of cards, so wider than the account's lists
     <div className="mx-auto w-full max-w-6xl px-4 pt-6 pb-16 lg:pt-10">
-      <h1 className="text-2xl font-extrabold lg:text-3xl">علاقه‌مندی‌های من</h1>
+      {/* site design piece 8c: the one way back of every page of the account, at the top */}
+      <Crumb {...ACCOUNT_CRUMB} />
+      <h1 className="mt-1 text-2xl font-extrabold lg:text-3xl">علاقه‌مندی‌های من</h1>
       <div className="tile-rule mt-4 w-24" aria-hidden />
       {entries.length ? <p className="mt-4 text-sm text-muted-foreground">{`${faNumber(entries.length)} محصول از ${faNumber(max)}`}</p> : null}
       {notKept ? <p role="alert" className="mt-4 rounded-control border border-border bg-card p-4 leading-7">{notKept}</p> : null}
@@ -137,7 +141,8 @@ export default function WishlistPage({ loaderData, actionData }: Route.Component
                   <p className="text-sm text-muted-foreground">دیگر روی سایت نیست</p>
                 </div>
               )}
-              <Form method="post">
+              {/* site design piece 8c: at the foot of the cell, so «برداشتن» lines up across a row whether or not the card can go in the cart */}
+              <Form method="post" className="mt-auto">
                 <input type="hidden" name="slug" value={entry.slug} />
                 <input type="hidden" name="next" value="/account/wishlist" />
                 {entry.card ? null : <input type="hidden" name="kept" value={entry.keptAt} />}
@@ -153,7 +158,6 @@ export default function WishlistPage({ loaderData, actionData }: Route.Component
 
       <RecentlyViewed />
 
-      <Link to="/account" className="mt-12 inline-flex min-h-11 items-center text-sm font-bold text-brand hover:underline">بازگشت به حساب من</Link>
     </div>
   );
 }

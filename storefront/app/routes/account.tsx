@@ -12,7 +12,7 @@ import { fixedText } from '../lib/fixedText.server';
 import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
 import { Pagination } from '../components/Pagination';
-import { AccountsClosed } from '../components/AccountForm';
+import { ACCOUNT_LIST, AccountsClosed, ROW_ACTION } from '../components/AccountForm';
 import { RecentlyViewed } from '../components/RecentlyViewed';
 import { useRootData } from '../root';
 
@@ -98,16 +98,18 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
   const application = APPLICATION_TITLES[account.application];
 
   return (
-    <div className="mx-auto w-full max-w-xl px-4 pt-6 pb-16 lg:pt-10">
+    // site design piece 8c: the width of every list page of the account
+    <div className="mx-auto w-full max-w-3xl px-4 pt-6 pb-16 lg:pt-10">
       <h1 className="text-2xl font-extrabold lg:text-3xl">{fixedTitle(loaderData.text, 'حساب من')}</h1>
       <div className="tile-rule mt-4 w-24" aria-hidden />
       <FixedIntro text={loaderData.text} className="mt-4 text-muted-foreground" />
 
       <section className="mt-6 space-y-2 rounded-surface border border-border bg-card p-5 leading-7">
         <p className="text-lg font-bold">{account.name}</p>
-        {account.phone ? <p dir="ltr" className="text-start text-muted-foreground">{faDigits(account.phone)}</p> : null}
+        {/* site design piece 8c: on the same side as the name, the number itself left to right */}
+        {account.phone ? <p className="text-muted-foreground"><bdi dir="ltr">{faDigits(account.phone)}</bdi></p> : null}
         {/* v12 phase 8e: the account's proven email, and the page that adds or replaces an email or phone */}
-        {account.email ? <p dir="ltr" className="text-start text-muted-foreground" data-account-email>{account.email}</p> : null}
+        {account.email ? <p className="text-muted-foreground" data-account-email><bdi dir="ltr">{account.email}</bdi></p> : null}
         {contactLink ? <Link to="/account/contact" className="inline-flex min-h-11 items-center text-sm font-bold text-brand hover:underline">{contactLink}</Link> : null}
         {account.companyName ? <p>{account.companyName}</p> : null}
         {account.group ? (
@@ -121,7 +123,10 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
         {application ? <p className="mt-3 border-t border-border pt-3 text-sm">{application}</p> : null}
         {/* v12 phase 8a (site review 2.3): a retail account sends its wholesale request from here */}
         {account.kind === 'retail' && (account.application === 'none' || account.application === 'declined') ? (
-          <Link to="/wholesale" data-wholesale-request className="mt-3 inline-flex min-h-11 items-center border-t border-border pt-3 text-sm font-bold text-brand hover:underline">درخواست خرید عمده</Link>
+          // site design piece 8c: the rule above it the card's whole width, as above the group and the application
+          <div className="mt-3 border-t border-border pt-1">
+            <Link to="/wholesale" data-wholesale-request className="inline-flex min-h-11 items-center text-sm font-bold text-brand hover:underline">درخواست خرید عمده</Link>
+          </div>
         ) : null}
       </section>
 
@@ -147,26 +152,29 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
         </Link>
       ) : null}
 
+      {/* site design piece 8c: the buyer's orders before the address book, so a phone reaches them first */}
+      <OrdersSection orders={orders} />
+
       <section className="mt-10" aria-labelledby="addresses" data-address-book>
         <h2 id="addresses" className="text-lg font-extrabold">دفترچهٔ نشانی</h2>
         {said ? <p role="alert" className="mt-3 text-sm text-destructive">{said}</p> : null}
         {addresses.length === 0 ? (
           <p className="mt-3 text-muted-foreground">هنوز نشانی‌ای نگه نداشته‌اید. هنگام ثبت سفارش، «این نشانی را در دفترچهٔ نشانی نگه دار» را بزنید.</p>
         ) : (
-          <ul className="mt-3 divide-y divide-border border-y border-border">
+          <ul className={`mt-3 ${ACCOUNT_LIST}`}>
             {addresses.map(a => (
-              <li key={a.id} className="space-y-2 py-4 text-sm leading-7">
+              <li key={a.id} className="space-y-2 px-4 py-4 text-sm leading-7">
                 <p className="font-bold">{a.recipientName}{a.isDefault ? <span className="ms-2 rounded-control bg-brand-soft px-2 text-sm text-brand">پیش‌فرض</span> : null}</p>
                 <p>{`${a.province}، ${a.city}، ${a.address}`}</p>
-                <p className="text-muted-foreground">{`کد پستی ${faDigits(a.postalCode)}`}{a.recipientPhone ? <span dir="ltr" className="ms-3">{faDigits(a.recipientPhone)}</span> : null}</p>
-                <div className="flex gap-4">
+                <p className="text-muted-foreground">{`کد پستی ${faDigits(a.postalCode)}`}{a.recipientPhone ? <bdi dir="ltr" className="ms-3">{faDigits(a.recipientPhone)}</bdi> : null}</p>
+                <div className="flex gap-3">
                   {!a.isDefault ? (
                     <Form method="post"><input type="hidden" name="addressId" value={a.id} />
-                      <button type="submit" name="intent" value="address-default" className="min-h-11 font-bold text-brand hover:underline">پیش‌فرض شود</button>
+                      <button type="submit" name="intent" value="address-default" className="inline-flex min-h-11 items-center rounded-control border border-border bg-card px-3 text-sm font-bold text-brand hover:border-brand">پیش‌فرض شود</button>
                     </Form>
                   ) : null}
                   <Form method="post"><input type="hidden" name="addressId" value={a.id} />
-                    <button type="submit" name="intent" value="address-remove" className="min-h-11 font-bold text-muted-foreground hover:text-destructive">حذف</button>
+                    <button type="submit" name="intent" value="address-remove" className={ROW_ACTION}>حذف</button>
                   </Form>
                 </div>
               </li>
@@ -175,7 +183,6 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
         )}
       </section>
 
-      <OrdersSection orders={orders} />
 
       {/* v12 phase 12c: the products this browser saw last (from this browser alone) */}
       <RecentlyViewed className="mt-10" />
@@ -190,16 +197,20 @@ function OrdersSection({ orders }: { orders: AccountOrderPage }) {
   const pages = Math.max(1, Math.ceil(orders.total / orders.limit));
   return (
     <section className="mt-10" aria-labelledby="orders">
-      <h2 id="orders" className="text-lg font-extrabold">سفارش‌های من</h2>
+      <h2 id="orders" className="scroll-mt-28 text-lg font-extrabold">سفارش‌های من</h2>
       {orders.total === 0 ? (
-        <p className="mt-3 text-muted-foreground">هنوز سفارشی در این حساب نیست. سفارشی که بی حساب ثبت کرده‌اید، از صفحهٔ همان سفارش به حساب افزوده می‌شود.</p>
+        // site design piece 8c: an empty list says the next step too
+        <div className="mt-3 space-y-4 leading-7">
+          <p className="text-muted-foreground">هنوز سفارشی در این حساب نیست. سفارشی که بی حساب ثبت کرده‌اید، از صفحهٔ همان سفارش به حساب افزوده می‌شود.</p>
+          <Link to="/products" className="inline-flex min-h-12 items-center justify-center rounded-control bg-primary px-6 font-bold text-primary-foreground hover:bg-primary/90">دیدن محصولات</Link>
+        </div>
       ) : (
-        <ul className="mt-3 divide-y divide-border border-y border-border">
+        <ul className={`mt-3 ${ACCOUNT_LIST}`}>
           {orders.data.map(o => (
             <li key={o.number}>
-              <Link to={`/orders/${o.number}`} className="flex min-h-16 items-center gap-3 py-3">
+              <Link to={`/orders/${o.number}`} className="flex min-h-16 items-center gap-3 px-4 py-3">
                 <span className="flex-1 space-y-1">
-                  <span className="block font-bold">سفارش {faDigits(o.number)} <span className="font-normal text-muted-foreground">، {faNumber(o.itemCount)} کالا</span></span>
+                  <span className="block font-bold">سفارش {faDigits(o.number)}<span className="font-normal text-muted-foreground">، {faNumber(o.itemCount)} کالا</span></span>
                   <span className="block text-sm text-muted-foreground">{faDateTime(o.createdAt)}</span>
                 </span>
                 <span className="space-y-1 text-end">

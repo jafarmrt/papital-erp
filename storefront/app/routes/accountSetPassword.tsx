@@ -53,7 +53,11 @@ export default function SetPasswordPage({ loaderData, actionData }: Route.Compon
         <p className="rounded-control border border-border bg-card px-4 py-3 text-sm leading-7">برای این صفحه، جاوااسکریپت مرورگر را روشن کنید.</p>
       </noscript>
       {read && !token ? (
-        <FormError message="این پیوند کامل نیست؛ پیوندی را که فروشگاه فرستاده، کامل باز کنید یا پیوند تازه بخواهید." />
+        <>
+          <FormError message="این پیوند کامل نیست؛ پیوندی را که فروشگاه فرستاده، کامل باز کنید یا پیوند تازه بخواهید." />
+          {/* site design piece 8c: the way to that new link */}
+          <Link to="/account/forgot-password" className="inline-flex min-h-11 items-center font-bold text-brand hover:underline">خواستن پیوند تازه (فراموشی رمز)</Link>
+        </>
       ) : (
         <Form method="post" className="space-y-5" replace>
           <input type="hidden" name="token" value={token} />

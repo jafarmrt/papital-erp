@@ -13,7 +13,7 @@ import { fixedText } from '../lib/fixedText.server';
 import { fixedHead, fixedTitle } from '../lib/fixedText';
 import { FixedIntro } from '../components/FixedIntro';
 import { contactLabel } from '../lib/contactLabel';
-import { AccountShell, CodeField, ContactField, Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
+import { AccountShell, CodeField, ContactField, Field, FormError, FormNote, shownContact, SubmitButton } from '../components/AccountForm';
 
 /**
  * v11 phase 8.2: «پیگیری سفارش» on a phone that did not place the order. The number and the tracking key are typed (a
@@ -140,7 +140,7 @@ export default function OrderTrackPage({ loaderData, actionData }: Route.Compone
       <Form method="post" className="space-y-5" replace>
         <FormError message={answer?.by !== 'phone' ? answer?.error : undefined} />
         <Field label="شمارهٔ سفارش" name="number" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={number} />
-        <Field label="کد پیگیری" name="key" autoComplete="off" dir="ltr" maxLength={100} hint="با ok_ آغاز می‌شود" />
+        <Field label="کد پیگیری" name="key" autoComplete="off" dir="ltr" maxLength={100} hint="کدی که پس از ثبت سفارش برای «پیگیری از گوشی دیگر» نشان داده شد" />
         <SubmitButton busy={busy}>دیدن سفارش</SubmitButton>
       </Form>
 
@@ -152,7 +152,7 @@ export default function OrderTrackPage({ loaderData, actionData }: Route.Compone
             <Field label="شمارهٔ سفارش" name="number" inputMode="numeric" autoComplete="off" dir="ltr" maxLength={20} defaultValue={number} />
             {proven ? (
               <>
-                <FormNote>{`${proven.includes('@') ? 'ایمیل' : 'شمارهٔ'} `}<span dir="ltr">{proven}</span>{' تأیید شد؛ شمارهٔ سفارشی را که با آن ثبت کرده‌اید بنویسید.'}</FormNote>
+                <FormNote>{`${proven.includes('@') ? 'ایمیل' : 'شمارهٔ'} `}<span dir="ltr">{shownContact(proven)}</span>{' تأیید شد؛ شمارهٔ سفارشی را که با آن ثبت کرده‌اید بنویسید.'}</FormNote>
                 <SubmitButton intent="by-phone" busy={busy}>دیدن سفارش</SubmitButton>
                 <SubmitButton intent="another-phone" busy={busy} secondary>شماره یا ایمیل دیگر</SubmitButton>
               </>

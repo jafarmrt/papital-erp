@@ -1,4 +1,4 @@
-import { Form, Link, redirect, useNavigation } from 'react-router';
+import { Form, redirect, useNavigation } from 'react-router';
 import type { Route } from './+types/accountContact';
 import type { StorefrontAccountView } from '@erp/storefront/storefrontBuyerContracts';
 import { publicSettings } from '../lib/api.server';
@@ -8,7 +8,7 @@ import { contactOf, contactWrong, proofFields, sendCode, verifyCode } from '../l
 import { pageMeta } from '../lib/meta';
 import { faDigits } from '../lib/format';
 import { contactLabel } from '../lib/contactLabel';
-import { AccountShell, CodeField, ContactField, Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
+import { ACCOUNT_CRUMB, AccountShell, CodeField, shownContact, ContactField, Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
 
 /**
  * v12 phase 8e (start plan §5): an email or a phone added to the signed-in account, or one it has replaced. The buyer
@@ -72,10 +72,10 @@ export default function AccountContactPage({ loaderData, actionData }: Route.Com
   const replacing = step === 'code' && (typedEmail ? Boolean(email) : Boolean(phone));
 
   if (!smsLogin && !emailLogin) {
-    return <AccountShell title="ایمیل و شمارهٔ حساب" intro="افزودن ایمیل یا شماره اکنون از سایت ممکن نیست."><Link to="/account" className="font-bold text-brand">بازگشت به حساب من</Link></AccountShell>;
+    return <AccountShell title="ایمیل و شمارهٔ حساب" crumb={ACCOUNT_CRUMB} intro="افزودن ایمیل یا شماره اکنون از سایت ممکن نیست.">{null}</AccountShell>;
   }
   return (
-    <AccountShell title="ایمیل و شمارهٔ حساب" intro="ایمیل یا شمارهٔ تازه با کدی که برایش فرستاده می‌شود تأیید و روی حساب گذاشته می‌شود.">
+    <AccountShell title="ایمیل و شمارهٔ حساب" crumb={ACCOUNT_CRUMB} intro="ایمیل یا شمارهٔ تازه با کدی که برایش فرستاده می‌شود تأیید و روی حساب گذاشته می‌شود.">
       <FormNote>
         {phone ? <>{'شمارهٔ همراه: '}<span dir="ltr">{faDigits(phone)}</span></> : 'شمارهٔ همراه ندارد.'}{' '}
         {email ? <>ایمیل: <span dir="ltr">{email}</span></> : 'ایمیل ندارد.'}
@@ -90,13 +90,12 @@ export default function AccountContactPage({ loaderData, actionData }: Route.Com
       {step === 'code' && answer && (
         <Form method="post" className="space-y-5" replace>
           <input type="hidden" name="contact" value={answer.contact} />
-          {answer.error ? <FormError message={answer.error} /> : <FormNote>{`کد تأیید ${typedEmail ? 'به ایمیل' : 'با پیامک به'} `}<span dir="ltr">{answer.contact}</span>{' فرستاده شد.'}</FormNote>}
+          {answer.error ? <FormError message={answer.error} /> : <FormNote>{`کد تأیید ${typedEmail ? 'به ایمیل' : 'با پیامک به'} `}<span dir="ltr">{shownContact(answer.contact)}</span>{' فرستاده شد.'}</FormNote>}
           <CodeField byEmail={typedEmail} />
           {replacing && <Field label="رمز حساب" name="password" type="password" autoComplete="current-password" dir="ltr" maxLength={200} hint={`برای عوض کردن ${typedEmail ? 'ایمیل' : 'شمارهٔ'} حساب، رمز حساب را هم بنویسید.`} />}
           <SubmitButton intent="save" busy={busy}>تأیید و ذخیره</SubmitButton>
         </Form>
       )}
-      <Link to="/account" className="inline-block min-h-11 py-2 text-base font-bold text-brand underline-offset-4 hover:underline">بازگشت به حساب من</Link>
     </AccountShell>
   );
 }

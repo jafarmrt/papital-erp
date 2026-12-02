@@ -162,6 +162,10 @@ describe('«نظر خریداران» on the site', () => {
     const list = await page('/account/reviews', buyer);
     expect(list.status).toBe(200);
     expect(mainOf(list.html)).toContain('data-my-review="gift-set-sample"');
+    // site design piece 8c: the way back to «حساب من» at the top (a full tap target), none at the foot; rows in the account's one card
+    expect(mainOf(list.html)).toMatch(/^[\s\S]{0,400}<nav aria-label="مسیر"[^>]*><a[^>]*class="inline-flex min-h-11[^"]*"[^>]*href="\/account"[^>]*>حساب من<\/a>/);
+    expect(mainOf(list.html)).not.toContain('بازگشت به حساب من');
+    expect(mainOf(list.html)).toMatch(/<ul class="mt-6 divide-y divide-border rounded-surface border border-border bg-card" data-my-reviews="true">/);
     const id = String((await mockReviews()).find(r => r.slug === OTHER && !r.removed)?.id);
     const removed = await post('/account/reviews', { intent: 'remove', id, next: '/account/reviews' }, buyer);
     expect(removed.location).toBe('/account/reviews?review=removed');

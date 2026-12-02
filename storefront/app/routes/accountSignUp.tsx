@@ -13,7 +13,7 @@ import {
 import { pageMeta } from '../lib/meta';
 import { contactLabel } from '../lib/contactLabel';
 import { formStamp, keptStamp, trapRefusal } from '../lib/botTrap.server';
-import { AccountShell, AccountsClosed, BotTrapFields, CodeField, ContactField, Field, FormError, FormNote, PhoneField, SubmitButton } from '../components/AccountForm';
+import { AccountShell, AccountsClosed, BotTrapFields, CodeField, ContactField, Field, FormError, FormNote, PhoneField, shownContact, SubmitButton } from '../components/AccountForm';
 
 /**
  * v11 phase 8.4b: making a retail account. While the ERP signs in by SMS the phone is proven first (phone, then the
@@ -152,7 +152,7 @@ export default function SignUpPage({ loaderData, actionData }: Route.ComponentPr
         <Form method="post" className="space-y-5" replace>
           <input type="hidden" name="next" value={next} />
           <input type="hidden" name="contact" value={answer.contact} />
-          {answer.error ? <FormError message={answer.error} /> : <FormNote>{`کد تأیید ${sentBy} `}<span dir="ltr">{answer.contact}</span>{' فرستاده شد.'}</FormNote>}
+          {answer.error ? <FormError message={answer.error} /> : <FormNote>{`کد تأیید ${sentBy} `}<span dir="ltr">{shownContact(answer.contact)}</span>{' فرستاده شد.'}</FormNote>}
           <CodeField byEmail={answer.contact.includes('@')} />
           <SubmitButton intent="verify-code" busy={busy}>تأیید</SubmitButton>
           <SubmitButton intent="send-code" busy={busy} secondary>کد نرسید؟ دوباره بفرست</SubmitButton>
@@ -164,7 +164,7 @@ export default function SignUpPage({ loaderData, actionData }: Route.ComponentPr
           <input type="hidden" name="next" value={next} />
           <FormError message={answer?.error} />
           <BotTrapFields stamp={answer?.stamp ?? loaderData.stamp} />
-          {codes && proven && <FormNote>{`${proven.kind === 'phone' ? 'شمارهٔ' : 'ایمیل'} `}<span dir="ltr">{proven.value}</span>{' تأیید شد.'}</FormNote>}
+          {codes && proven && <FormNote>{`${proven.kind === 'phone' ? 'شمارهٔ' : 'ایمیل'} `}<span dir="ltr">{shownContact(proven.value)}</span>{' تأیید شد.'}</FormNote>}
           {/* no code ways: the phone as in 8.2b; an email proven with the texts off: a phone may go beside it, unproven */}
           {(!codes || (proven?.kind === 'email' && !smsLogin)) && <PhoneField defaultValue={answer?.phone} />}
           <Field label="نام و نام خانوادگی" name="name" autoComplete="name" maxLength={120} defaultValue={answer?.name} autoFocus={codes} />
