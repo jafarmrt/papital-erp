@@ -67,6 +67,7 @@ export function siteProductCard(value: unknown): StorefrontProductCard | null {
   const stock = isRecord(value.stock) ? value.stock : {};
   if (!STOCK.includes(stock.status as typeof STOCK[number])) return null;
   const cover = pageImage(value.cover);
+  const hover = pageImage(value.hover);
   return {
     slug: str(value.slug, 200), sku: str(value.sku, 100), name: str(value.name, 300), category: str(value.category, 200),
     collections: list(value.collections, 30).flatMap(name => (typeof name === 'string' ? [str(name, 200)] : [])), retailPrice: str(value.retailPrice, 40),
@@ -77,6 +78,8 @@ export function siteProductCard(value: unknown): StorefrontProductCard | null {
     saleEndsOn: saleEndOf({ retailPrice: str(value.retailPrice, 40), compareAtPrice: value.compareAtPrice, discountPercent: value.discountPercent, saleEndsOn: value.saleEndsOn }),
     stock: { status: stock.status as typeof STOCK[number], quantity: typeof stock.quantity === 'number' && Number.isInteger(stock.quantity) && stock.quantity >= 0 ? stock.quantity : null },
     cover: cover ? { sha256: cover.sha256, width: cover.width, height: cover.height, alt: cover.alt, isCover: true } : null,
+    // site design piece 7: the second photo, by its file key alone (an ERP before the piece sends none)
+    hover: hover ? { sha256: hover.sha256, width: hover.width, height: hover.height, alt: '', isCover: false } : null,
   };
 }
 

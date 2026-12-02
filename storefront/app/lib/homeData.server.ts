@@ -24,7 +24,8 @@ export async function homeCatalog(sections: readonly SiteHomeSection[], written:
   const none = { data: [] as StorefrontProductCard[] };
   const [f, featured, newest] = await Promise.all([
     needs.categories || needs.collections ? facets() : Promise.resolve({ collections: [], categories: [] }),
-    // the owner's order (sort order in «فروشگاه سایت») picks what the home page leads with
+    // the owner's order (sort order in «فروشگاه سایت») picks what the home page leads with; since site design piece 7, those
+    // a buyer can take first, so the home page leads with something a buyer can take, while there is one
     needs.featured ? catalog({ limit: 9 }) : none,
     needs.newest ? catalog({ sort: 'newest', limit: 8 }) : none,
   ]);

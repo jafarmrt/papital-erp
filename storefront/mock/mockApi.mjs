@@ -189,8 +189,10 @@ let noticeReads = 0;
 
 const fold = s => String(s).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[‌\s]+/g, ' ');
 // v12 phase 10h: «قیمت پیش از تخفیف» and its «٪», as the ERP sends them (null for an item without one)
-const card = ({ slug, sku, name, category, collections, retailPrice, compareAtPrice = null, discountPercent = null, saleEndsOn = null, stock, cover }) => ({
+// site design piece 7: `hover`, the item's second photo (the first of its photos that is not the cover), null with one photo
+const card = ({ slug, sku, name, category, collections, retailPrice, compareAtPrice = null, discountPercent = null, saleEndsOn = null, stock, cover, images = [] }) => ({
   slug, sku, name, category, collections, retailPrice, compareAtPrice, discountPercent, saleEndsOn, stock, cover,
+  hover: cover ? images.find(image => image.sha256 !== cover.sha256) ?? null : null,
   ...(ratingOf(slug) ? { rating: ratingOf(slug) } : {}),
 });
 // like the ERP: the transfer code links items of one design («هم‌طرح») and is never sent
@@ -199,6 +201,8 @@ const detail = ({ itemId: _id, transferCode, updatedAt: _changed, ...rest }) => 
   compareAtPrice: null, discountPercent: null, saleEndsOn: null,
   ...rest,
   ...(ratingOf(rest.slug) ? { rating: ratingOf(rest.slug) } : {}),
+  // like the ERP since site design piece 7: the second photo, as on the cards
+  hover: rest.cover ? (rest.images ?? []).find(image => image.sha256 !== rest.cover.sha256) ?? null : null,
   sameDesign: transferCode ? products.filter(p => p.transferCode === transferCode && p.slug !== rest.slug).slice(0, 12).map(card) : [],
 });
 const cmp = (a, b) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0);
@@ -1015,6 +1019,8 @@ createServer(async (req, res) => {
     if (sort === 'newest') list = [...list].sort((a, b) => b.itemId - a.itemId);
     if (sort === 'price_asc') list = [...list].sort((a, b) => cmp(a.retailPrice, b.retailPrice) || a.itemId - b.itemId);
     if (sort === 'price_desc') list = [...list].sort((a, b) => cmp(b.retailPrice, a.retailPrice) || a.itemId - b.itemId);
+    // site design piece 7: as the ERP, «پیشنهاد ما» (no sort) puts the items out of stock after the rest, each part in its order
+    if (!['newest', 'price_asc', 'price_desc'].includes(sort)) list = [...list.filter(inStockOf), ...list.filter(p => !inStockOf(p))];
     const under = skip => products.filter(p => passes(p, skip));
     const prices = under('price').map(p => BigInt(p.retailPrice));
     const filters = p12('facets') === '1' ? {

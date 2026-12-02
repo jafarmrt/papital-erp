@@ -14,8 +14,8 @@ import { CategoryTile } from '../components/CategoryTile';
 /**
  * v12 phase 8a: «دسته‌ها» of the phone's bottom bar: every category and collection on the site, from the same counts the
  * header's menu reads (the root loader). Site design piece 6: each is the home page's tile (`CategoryTile`), with the
- * cover of its first product read as the home page reads it (`catalog({ category, limit: 1 })`, kept by the site's own
- * catalog cache), for the first twelve categories and twelve collections; the rest, or one whose cover could not be read,
+ * cover of its first product (in «پیشنهاد ما», so one in stock while there is one: site design piece 7) read as the
+ * home page reads it (`catalog({ category, limit: 1 })`, kept by the site's own catalog cache), for the first twelve categories and twelve collections; the rest, or one whose cover could not be read,
  * have an empty white frame. A cover that could not be read never takes the page down.
  */
 export const COVERED_MAX = 12;

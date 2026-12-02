@@ -218,6 +218,12 @@ export interface StorefrontProductCard {
   saleEndsOn: string | null;
   stock: StorefrontStock;
   cover: StorefrontImage | null;
+  /**
+   * site design piece 7: the item's second photo in the order its product page shows them (the cover, then the library's
+   * order), shown over the cover while a pointer is on the card; null when the item has one photo. Nothing new leaves:
+   * the product page already shows every photo.
+   */
+  hover: StorefrontImage | null;
   /** v12 phase 12e: the average of the accepted reviews and their count; absent while there is none or the switch is off */
   rating?: StorefrontRating;
 }
@@ -243,7 +249,7 @@ export interface StorefrontProductDetail extends StorefrontProductCard {
  * v11 phase 8.5b: `GET /api/storefront/v1/feed`, every item on the site with what a product feed (Google Merchant and the
  * price-comparison sites) needs: the fields its own page already shows, and no more
  */
-export interface StorefrontFeedItem extends Omit<StorefrontProductCard, 'cover' | 'stock'> {
+export interface StorefrontFeedItem extends Omit<StorefrontProductCard, 'cover' | 'hover' | 'stock'> {
   /** the page's description (its search description, else the product description), at most FEED_DESCRIPTION_MAX */
   description: string;
   material: string;

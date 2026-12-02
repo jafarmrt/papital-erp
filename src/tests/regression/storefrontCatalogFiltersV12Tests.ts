@@ -87,9 +87,9 @@ export async function runStorefrontCatalogFiltersV12Tests(shouldRun: (id: string
       if (JSON.stringify(got) !== JSON.stringify(expected)) wrong.push(`${label}: ${JSON.stringify(got)}, not ${JSON.stringify(expected)}`);
     };
 
-    // 1) no filter: all three, and no `filters` unless asked
+    // 1) no filter: all three (site design piece 7: in «پیشنهاد ما» the one out of stock last), and no `filters` unless asked
     const plain = await list('');
-    want('no filter', plain.slugs, slugs);
+    want('no filter', plain.slugs, [slugs[0], slugs[2], slugs[1]]);
     if ('filters' in plain.body) wrong.push('the filters were answered without facets=1');
 
     // 2) each filter alone and together
@@ -115,7 +115,7 @@ export async function runStorefrontCatalogFiltersV12Tests(shouldRun: (id: string
     if (JSON.stringify(filters?.price) !== JSON.stringify({ min: '5000000', max: '30000000' })) wrong.push(`price range: ${JSON.stringify(filters?.price)}`);
     // a card keeps exactly its reviewed fields (storefrontBaseV11Tests)
     const card = counted.body.data?.[0];
-    if (keys(card) !== 'category,collections,compareAtPrice,cover,discountPercent,name,retailPrice,saleEndsOn,sku,slug,stock') wrong.push(`card fields: ${keys(card)}`);
+    if (keys(card) !== 'category,collections,compareAtPrice,cover,discountPercent,hover,name,retailPrice,saleEndsOn,sku,slug,stock') wrong.push(`card fields: ${keys(card)}`);
 
     // 4) a malformed filter is refused, not read as no filter
     for (const bad of ['&min_price=abc', '&max_price=-5', '&min_price=1.5', '&in_stock=2', '&on_sale=true', '&facets=yes', `&color=${'ب'.repeat(101)}`]) {
