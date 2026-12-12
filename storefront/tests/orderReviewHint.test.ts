@@ -1,6 +1,7 @@
 // Site review fix 2 (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md §3.3, owner decision 3): a delivered order read by its
 // tracking key says how to review its pieces: add it to an account (a guest is led to the sign-in first). Nothing is
-// said before the order is delivered, nor while «نظر خریداران» is off. Against the mock Storefront API; run
+// said before the order is delivered (and, by the page's own `reviewForms`, nothing while «نظر خریداران» is off). Against
+// the mock Storefront API; run
 // `npm run build` first (`npm test` does).
 import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';

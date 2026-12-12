@@ -20,9 +20,9 @@ type AlertState = { signedIn: boolean; waiting: boolean; channel: StockAlertChan
 export const alertShown = (state: AlertState): boolean => (!state.signedIn && state.reachable) || state.waiting || state.channel !== '';
 
 /** Site review fix 2: under «فعلاً ناموجود», for a signed-in buyer no message reaches who can prove a phone or an email */
-export function StockAlertProveHint() {
+export function StockAlertProveHint({ id }: { id?: string }) {
   return (
-    <p className="text-sm leading-6 text-muted-foreground" data-stock-alert-prove>
+    <p id={id} className="text-sm leading-6 text-muted-foreground" data-stock-alert-prove>
       برای گرفتن خبر موجود شدن، شمارهٔ همراه یا ایمیل خود را در
       {' '}<Link to="/account/contact" className="font-medium text-brand hover:underline">حساب من</Link>{' '}
       تأیید کنید.
@@ -79,11 +79,11 @@ export function StockAlertButton({ slug, name, state }: {
   if (!shown) {
     return (
       <div className="space-y-2">
-        <p ref={outRef} tabIndex={-1} data-stock-alert-out={slug}
+        <p ref={outRef} tabIndex={-1} data-stock-alert-out={slug} aria-describedby={state.signedIn && state.reachable ? `stock-alert-prove-${slug}` : undefined}
           className="flex min-h-13 w-full items-center justify-center rounded-control bg-muted px-6 text-lg font-bold text-muted-foreground">
           فعلاً ناموجود
         </p>
-        {state.signedIn && state.reachable ? <StockAlertProveHint /> : null}
+        {state.signedIn && state.reachable ? <StockAlertProveHint id={`stock-alert-prove-${slug}`} /> : null}
       </div>
     );
   }

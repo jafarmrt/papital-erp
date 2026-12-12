@@ -225,10 +225,37 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
       wrong.push(`the owner's SMS sign-in: code ${asked.status}, sign-in ${smsLogin.status} ${JSON.stringify(smsLogin.body)}, the old password ${oldPassword.status}`);
     }
 
+    // 6) site review fix 2 (review of #581): with the email off, only the texts can tell a new account «موجود شد»: the
+    // template «موجود شدن کالا» beside a login code that proves a phone, and not while «حالت بی پیامک» stops the codes
+    const emailNow = (await erp.get('/api/storefront/email/settings')).body.data;
+    const emailOff = await erp.put('/api/storefront/email/settings', {
+      enabled: false, host: '127.0.0.1', port: mail.port, security: 'none', username: '', password: '', clearPassword: true,
+      fromAddress: `shop.${tag}@papital-test.example`, fromName: 'پاپیتال', version: emailNow.version,
+    });
+    if (emailOff.status !== 200) throw new Error(`email off: ${emailOff.status} ${JSON.stringify(emailOff.body)}`);
+    const smsSave = async (templates: Record<string, string>, loginPaused: boolean) => {
+      const view = (await erp.get('/api/storefront/sms/settings')).body.data;
+      const res = await erp.put('/api/storefront/sms/settings', {
+        enabled: view.enabled, provider: view.provider, apiKey: '', clearApiKey: false, templates, hourlyCap: view.hourlyCap,
+        orderHourlyCap: view.orderHourlyCap, loginPaused, codesOff: false, version: view.version,
+      });
+      if (res.status !== 200) throw new Error(`sms save: ${res.status} ${JSON.stringify(res.body)}`);
+    };
+    const smsOnly = await publicFlags();
+    await smsSave({ otp: '111', stock_back: '222' }, false);
+    const withStockBack = await publicFlags();
+    await smsSave({ otp: '111', stock_back: '222' }, true);
+    const paused = await publicFlags();
+    await smsSave({ stock_back: '222' }, false);
+    const noLogin = await publicFlags();
+    if ([smsOnly, withStockBack, paused, noLogin].join(' ') !== 'true/false/false true/false/true false/false/false false/false/false') {
+      wrong.push(`the texts alone: a login template ${smsOnly}, with the stock-back template ${withStockBack}, paused ${paused}, no login template ${noLogin}`);
+    }
+
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'with the texts and the email on, the owner\'s switch was saved with an audit row and kept by a save without it; the site\'s flags said no code way, the SMS and email code routes were 404 and nothing was sent, and an email sign-up was 422; a phone-only sign-up without a proof was 201 with the phone unproven and its password signed in; a guest order (phone unproven) and a wholesale form (phone unproven, pending) without a proof were 201; switched off, the flags came back, a guest order, a phone sign-up, a wholesale form and the unproven account\'s order without a proof were 422, and the phone owner\'s SMS sign-in took the account so its old password was 401',
+      details: 'with the texts and the email on, the owner\'s switch was saved with an audit row and kept by a save without it; the site\'s flags said no code way, the SMS and email code routes were 404 and nothing was sent, and an email sign-up was 422; a phone-only sign-up without a proof was 201 with the phone unproven and its password signed in; a guest order (phone unproven) and a wholesale form (phone unproven, pending) without a proof were 201; switched off, the flags came back, a guest order, a phone sign-up, a wholesale form and the unproven account\'s order without a proof were 422, and the phone owner\'s SMS sign-in took the account so its old password was 401; with the email off, a new account could be told of a restock only with the stock-back template beside a login code, and not while the codes were paused',
     }));
   } catch (err) {
     results.push(makeTestCase({
