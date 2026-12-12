@@ -88,6 +88,16 @@ describe('the price before a discount in the list', () => {
     expect(screen.getByText(/پیش از تخفیف/).textContent).toContain('۲۰٪');
   });
 
+  it('keeps the hidden action heading inside the scrolling box, so a phone does not scroll sideways (site review fix 4b)', async () => {
+    await list(ROW);
+    const hidden = screen.getByText('کار');
+    expect(hidden.className).toContain('sr-only');
+    const box = hidden.closest('[data-products-scroll]');
+    expect(box?.className).toContain('overflow-x-auto');
+    // an absolutely placed element is clipped by a scrolling box only when that box is its containing block
+    expect(box?.className.split(' ')).toContain('relative');
+  });
+
   it('says why the site does not show one that is not above the retail price', async () => {
     await list({ ...ROW, compareAtPrice: '8900000', discountPercent: null });
     expect(screen.getByText(/از قیمت تکی بیشتر نیست، پس روی سایت نشان داده نمی‌شود/)).toBeTruthy();

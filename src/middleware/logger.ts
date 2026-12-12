@@ -290,8 +290,12 @@ export const errorHandler = (err: any, req: any, res: any, next: any) => {
   // v9.0.147 (TD-602): never the raw client header; requestContextMiddleware accepted or replaced it
   const traceId = req.requestId || getRequestContext()?.requestId || acceptedTraceId(req.headers?.['x-request-id']);
 
-  // 4. Log error with trace context
-  logger.error(errorLogEntry(normalized, req, traceId));
+  // 4. Log error with trace context. Site review fix 4b: an answer below 500 is a «no» the app meant (stock gone, a wrong
+  // code, over a limit), so it is a warning in the application log and stays out of the error log, which keeps the
+  // server's own failures; nothing (monitor.sh, the alerts) reads that log by level
+  const entry = errorLogEntry(normalized, req, traceId);
+  if (normalized.statusCode >= 500) logger.error(entry);
+  else logger.warn(entry);
 
   // 5. Response payload with traceId and sanitized error message
   const isProduction = process.env.NODE_ENV === 'production';

@@ -18,16 +18,29 @@ afterEach(() => vi.restoreAllMocks());
 // and in the log files only
 describe('error log lines on the terminal (TD-625)', () => {
   it('logs a business error with its status, code and route, and keeps the user message out of the terminal line', () => {
-    const spy = vi.spyOn(logger, 'error').mockImplementation(() => logger);
+    // site review fix 4b: an answer below 500 is a warning, not an error
+    const errors = vi.spyOn(logger, 'error').mockImplementation(() => logger);
+    const spy = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
     const res = fakeResponse();
     errorHandler(new ValidationError(USER_MESSAGE), { method: 'POST', url: '/api/documents?draft=1', originalUrl: '/api/documents?draft=1', headers: {} }, res, () => undefined);
 
+    expect(errors).not.toHaveBeenCalled();
     const entry = spy.mock.calls[0][0] as unknown as Record<string, unknown>;
     expect(entry.message).toBe('HTTP 422 VALIDATION_ERROR POST /api/documents');
     expect(entry.stack).toBeUndefined();
     expect(entry.userMessage).toBe(USER_MESSAGE);
     expect(res.statusCode).toBe(422);
     expect((res.body as { message: string }).message).toBe(USER_MESSAGE);
+  });
+
+  it('logs a server error as an error (site review fix 4b)', () => {
+    const errors = vi.spyOn(logger, 'error').mockImplementation(() => logger);
+    const warnings = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const res = fakeResponse();
+    errorHandler(new Error('boom'), { method: 'GET', url: '/api/items', originalUrl: '/api/items', headers: {} }, res, () => undefined);
+    expect(res.statusCode).toBe(500);
+    expect(warnings).not.toHaveBeenCalled();
+    expect((errors.mock.calls[0][0] as unknown as Record<string, unknown>).message).toBe('HTTP 500 INTERNAL_ERROR GET /api/items: boom');
   });
 
   it('keeps an English message and the stack frames of a server error, and replaces a Persian message line', () => {
