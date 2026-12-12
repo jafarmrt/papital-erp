@@ -36,18 +36,16 @@ test('the buy bar shows once the buy box is out of sight, sits above the bottom 
   expect(footer && barBox && footer.y + footer.height <= barBox.y + 1).toBe(true);
   // no sideways scroll
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  // the floating WhatsApp button, when there is one, stands above the bar
-  // the floating WhatsApp button stands above the bar (the sample shop has none, so a stand-in with its mark is placed as
-  // the site places it: fixed, at the end, its foot set by the stylesheet)
+  // the floating WhatsApp button stands 1rem above the bar (the sample shop has none, so a stand-in with its mark and the
+  // real button's own classes is placed: without the stylesheet's lift it would sit low, behind the bar)
   await page.evaluate(() => {
     const stand = document.createElement('a');
     stand.dataset.floatingWhatsapp = '';
-    stand.style.cssText = 'position:fixed;inset-inline-end:16px;width:56px;height:56px;bottom:20px';
-    stand.style.removeProperty('bottom');
+    stand.className = 'fixed end-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 size-14';
     document.body.append(stand);
   });
   const whatsapp = await page.locator('[data-floating-whatsapp]').boundingBox();
-  expect(whatsapp!.y + whatsapp!.height).toBeLessThanOrEqual(barBox!.y);
+  expect(Math.round(barBox!.y - (whatsapp!.y + whatsapp!.height))).toBe(16);
   // back at the box the bar goes again, out of reach of a screen reader and the keyboard
   await page.locator('#product-buy').scrollIntoViewIfNeeded();
   await expect(bar(page)).toHaveCount(0);
