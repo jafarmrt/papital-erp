@@ -27,8 +27,8 @@ import { ShareButton } from '../components/ShareButton';
 import { WishlistHeart } from '../components/WishlistHeart';
 import { RecentlyViewed } from '../components/RecentlyViewed';
 import { rememberSeen } from '../lib/wishlist';
-import { StockAlertButton, alertShown } from '../components/StockAlertButton';
-import { alertStateFor } from '../lib/stockAlerts.server';
+import { StockAlertButton, StockAlertProveHint, alertShown } from '../components/StockAlertButton';
+import { alertStateFor, alertsReachable } from '../lib/stockAlerts.server';
 import { clientAddress, sessionOf } from '../lib/account.server';
 import { reviewStateFor } from '../lib/reviews.server';
 import { reviewNote } from '../lib/reviews';
@@ -60,7 +60,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const inCart = cartOf(request).find(line => line.slug === item.slug)?.quantity ?? 0;
   const most = lineLimit(group, item.stock.quantity);
   // v12 phase 12d: «موجود شد خبرم کن» for a product out of stock (an account's, so only while the site takes orders)
-  const alert = item.stock.status === 'out' && settings.stockAlerts === true && settings.ordering === true ? await alertStateFor(request, item.slug) : null;
+  const alert = item.stock.status === 'out' && settings.stockAlerts === true && settings.ordering === true ? await alertStateFor(request, item.slug, alertsReachable(settings)) : null;
   // v12 phase 12e: «نظر خریداران»: a page of the accepted reviews (`?reviews=`), and the buyer's own part while the form is on
   const url = new URL(request.url);
   const asked = Number(url.searchParams.get('reviews') ?? '1');
@@ -246,6 +246,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                         {out || !add.choices.length ? 'فعلاً ناموجود' : 'افزودن به سبد'}
                       </button>
                     </Form>
+                    {/* site review fix 2: a signed-in buyer no message reaches, who can prove a phone or an email now */}
+                    {out && alert?.signedIn && alert.reachable ? <StockAlertProveHint /> : null}
                     {!out && add.retail && !add.byStock && add.choices.length ? (
                       <p className="text-sm text-muted-foreground">{`در خرید تکی از هر کالا حداکثر ${faNumber(add.limit)} عدد سفارش داده می‌شود.`}</p>
                     ) : null}

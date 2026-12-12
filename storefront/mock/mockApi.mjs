@@ -59,6 +59,9 @@ let wishlistSavedFails = 0;
 // account's requests in memory, the newest first. `/__mock/stock-alerts?channel=sms|email|none` is the way a message
 // would go (sms by default); `?fail=409|503` answers the next request so (409: a full list)
 settings.stockAlerts = process.env.MOCK_STOCK_ALERTS === '1';
+// site review fix 2: MOCK_STOCK_ALERTS_REACHABLE=0 as «ورود و خرید بدون کد تأیید» (no code proves a phone or an email), =1
+// as a shop that can prove one; unset, the key is absent, as from an ERP before the fix
+if (process.env.MOCK_STOCK_ALERTS_REACHABLE) settings.stockAlertsReachable = process.env.MOCK_STOCK_ALERTS_REACHABLE === '1';
 const stockAlerts = new Map();
 let alertChannel = 'sms';
 let alertFail = 0;
@@ -346,7 +349,7 @@ const keepAddress = (phone, to, recipientPhone) => {
 let nextNumber = 100001;
 let nextLead = 501;
 const keyOf = number => `ok_mock${number}`.padEnd(46, 'x');
-const STATUS_TITLES = { awaiting_payment: 'در انتظار پرداخت', payment_submitted: 'در انتظار تأیید پرداخت', awaiting_approval: 'در انتظار تأیید فروشگاه' };
+const STATUS_TITLES = { awaiting_payment: 'در انتظار پرداخت', payment_submitted: 'در انتظار تأیید پرداخت', awaiting_approval: 'در انتظار تأیید فروشگاه', delivered: 'تحویل‌شده' };
 const priced = lines => {
   const out = [];
   for (const l of Array.isArray(lines) ? lines : []) {
@@ -590,6 +593,12 @@ createServer(async (req, res) => {
   if (url.pathname === '/__mock/pages') {
     pagesMode = url.searchParams.get('mode') ?? 'ok';
     return send(res, 200, { pages: pagesMode });
+  }
+  // site review fix 2: `/__mock/order-status?number=…&status=delivered` moves an order on, as the ERP would
+  if (url.pathname === '/__mock/order-status') {
+    const found = orders.get(url.searchParams.get('number') ?? '');
+    if (found) found.status = String(url.searchParams.get('status'));
+    return send(res, found ? 200 : 404, { status: found?.status ?? '' });
   }
   if (url.pathname === '/__mock/ordering') {
     settings.ordering = url.searchParams.get('on') === '1';

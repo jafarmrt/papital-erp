@@ -7,7 +7,8 @@ import { pageMeta } from '../lib/meta';
 import { productPath } from '../lib/brand';
 import { faNumber } from '../lib/format';
 import { ACCOUNT_CRUMB, ACCOUNT_LIST, Crumb, ROW_ACTION } from '../components/AccountForm';
-import { changeAlert, clearPendingAlertCookie, isAskedAt, pendingAlertCookie, pendingAlertOf, stockAlertsOn } from '../lib/stockAlerts.server';
+import { alertsReachable, changeAlert, clearPendingAlertCookie, isAskedAt, pendingAlertCookie, pendingAlertOf, stockAlertsOn } from '../lib/stockAlerts.server';
+import { publicSettings } from '../lib/api.server';
 import { isProductSlug } from '../lib/wishlist.server';
 
 /**
@@ -42,6 +43,8 @@ const WAY: Record<string, string> = {
   email: 'خبر با ایمیل به نشانی‌ای می‌رسد که با کد تأیید کرده‌اید.',
   '': 'اکنون راهی برای فرستادن خبر به شما نیست؛ شمارهٔ همراه یا ایمیل خود را با کد تأیید کنید.',
 };
+/** Site review fix 2: no way, and none can be made now («ورود و خرید بدون کد تأیید»: no code proves a phone or an email) */
+const ALERTS_RESTING = 'خبر موجود شدن فعلاً خاموش است.';
 
 export async function loader({ request }: Route.LoaderArgs) {
   if (!(await stockAlertsOn())) throw new Response('پیدا نشد', { status: 404 });
@@ -67,9 +70,10 @@ export async function loader({ request }: Route.LoaderArgs) {
   }));
   // only the page's own words (a name a plain object has of its own, such as `__proto__`, is no word of it)
   const said = new URL(request.url).searchParams.get('not-asked') ?? '';
-  const notAsked = waiting ? NOT_ASKED.later : Object.hasOwn(NOT_ASKED, said) ? NOT_ASKED[said] : '';
+  const resting = !list.data.channel && !alertsReachable(await publicSettings());
+  const notAsked = waiting ? NOT_ASKED.later : Object.hasOwn(NOT_ASKED, said) ? (said === 'no-way' && resting ? ALERTS_RESTING : NOT_ASKED[said]) : '';
   return {
-    entries, max: list.data.max, way: WAY[list.data.channel] ?? WAY[''], notAsked,
+    entries, max: list.data.max, way: resting ? ALERTS_RESTING : WAY[list.data.channel] ?? WAY[''], notAsked,
     waitingCount: entries.filter(entry => entry.status === 'waiting').length, siteUrl: siteEnv().siteUrl,
   };
 }

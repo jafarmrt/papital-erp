@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useFetcher, useLocation } from 'react-router';
+import { Link, useFetcher, useLocation } from 'react-router';
 import { BellRing } from 'lucide-react';
 import type { StockAlertChannel } from '@erp/storefront/storefrontStockAlertContracts';
 import { useRootData } from '../root';
@@ -12,8 +12,23 @@ import { useRootData } from '../root';
  * signed-in buyer no message can reach (no proven phone or email the shop can use now) sees no button (`alertShown`; the
  * page shows «فعلاً ناموجود» then, and so does this one once such a buyer cancels in place). The keyboard's focus moves to «لغو» once asked and back to the button once cancelled.
  */
-type AlertState = { signedIn: boolean; waiting: boolean; channel: StockAlertChannel };
-export const alertShown = (state: AlertState): boolean => !state.signedIn || state.waiting || state.channel !== '';
+type AlertState = { signedIn: boolean; waiting: boolean; channel: StockAlertChannel; reachable: boolean };
+/**
+ * Site review fix 2: a guest sees the button only while a new account can be told (not in «ورود و خرید بدون کد
+ * تأیید», when no code proves a phone or an email); else «فعلاً ناموجود», as for a buyer no message reaches
+ */
+export const alertShown = (state: AlertState): boolean => (!state.signedIn && state.reachable) || state.waiting || state.channel !== '';
+
+/** Site review fix 2: under «فعلاً ناموجود», for a signed-in buyer no message reaches who can prove a phone or an email */
+export function StockAlertProveHint({ id }: { id?: string }) {
+  return (
+    <p id={id} className="text-sm leading-6 text-muted-foreground" data-stock-alert-prove>
+      برای گرفتن خبر موجود شدن، شمارهٔ همراه یا ایمیل خود را در
+      {' '}<Link to="/account/contact" className="font-medium text-brand hover:underline">حساب من</Link>{' '}
+      تأیید کنید.
+    </p>
+  );
+}
 
 export function StockAlertButton({ slug, name, state }: {
   slug: string; name: string;
@@ -52,7 +67,7 @@ export function StockAlertButton({ slug, name, state }: {
   const waiting = sending === 'ask' || sending === 'cancel' ? sending === 'ask' : known ? known.waiting : state.waiting;
   const channel = known?.channel ?? state.channel;
   const said = idle ? fetcher.data?.error ?? '' : '';
-  const shown = alertShown({ signedIn: state.signedIn, waiting, channel });
+  const shown = alertShown({ signedIn: state.signedIn, waiting, channel, reachable: state.reachable });
   // until the shop has answered (a refusal draws the first button again, and it takes the focus back)
   useEffect(() => {
     if (!focusNext.current) return;
@@ -63,10 +78,13 @@ export function StockAlertButton({ slug, name, state }: {
   // round 2: a buyer no message reaches who cancels in place sees «فعلاً ناموجود», as the page shows it then
   if (!shown) {
     return (
-      <p ref={outRef} tabIndex={-1} data-stock-alert-out={slug}
-        className="flex min-h-13 w-full items-center justify-center rounded-control bg-muted px-6 text-lg font-bold text-muted-foreground">
-        فعلاً ناموجود
-      </p>
+      <div className="space-y-2">
+        <p ref={outRef} tabIndex={-1} data-stock-alert-out={slug} aria-describedby={state.signedIn && state.reachable ? `stock-alert-prove-${slug}` : undefined}
+          className="flex min-h-13 w-full items-center justify-center rounded-control bg-muted px-6 text-lg font-bold text-muted-foreground">
+          فعلاً ناموجود
+        </p>
+        {state.signedIn && state.reachable ? <StockAlertProveHint id={`stock-alert-prove-${slug}`} /> : null}
+      </div>
     );
   }
   const pressed = () => { focusNext.current = true; };
