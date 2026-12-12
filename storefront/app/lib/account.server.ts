@@ -183,7 +183,6 @@ export function safeNext(raw: string | null | undefined, fallback = '/'): string
   }
 }
 
-
 /**
  * A form post that came from this site: the browser's `Sec-Fetch-Site` says same-origin (or `none`, typed by the buyer),
  * else its `Origin` is this site's own address. A request with neither header (an old browser, a test) is let through:

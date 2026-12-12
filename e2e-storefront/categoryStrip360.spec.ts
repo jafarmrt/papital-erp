@@ -23,6 +23,8 @@ test('the category strip has its own line on a phone, beside neither button', as
   expect(boxes.strip!.width).toBeGreaterThan(boxes.bar!.width - 40);
   // the fade is at the far end (the left of a right-to-left page), never over «همه» at the start
   expect(boxes.mask).toMatch(/linear-gradient\(90deg, rgba\(0, 0, 0, 0\)/);
+  // and the strip runs on past its last chip as far as the fade (2.5rem), so the last chip scrolls clear of it
+  expect(await strip.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(40);
   // it still slides when its chips are wider than the phone
   const slides = await strip.evaluate(el => el.scrollWidth > el.clientWidth);
   const chips = await strip.locator('li').count();

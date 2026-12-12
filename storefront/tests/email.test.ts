@@ -75,6 +75,8 @@ describe('email accounts and orders', () => {
     expect(details.html).toContain(EMAIL);
     const made = await post('/account/sign-up', { intent: 'register', name: 'خریدار ایمیلی', password: 'رمز-آزمون-1405', phone: '', formAt: await stamp() }, kept);
     expect(made.status).toBe(302);
+    // site review fix 3d (ر۷): with no page asking, «حساب من», not the home page
+    expect(made.location).toBe('/account');
     expect(cookieValue(made.cookies, 'sf_session')).toMatch(/^sf_session=/);
     expect((await lastPost()).body).toMatchObject({ email: EMAIL, emailProof: expect.stringMatching(/^ep_mock/) });
   });
