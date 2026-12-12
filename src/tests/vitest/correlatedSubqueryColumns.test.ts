@@ -40,14 +40,14 @@ function closing(text: string, open: number): number {
 
 function unqualifiedOuterColumns(text: string): number[] {
   const lines: number[] = [];
-  for (const match of text.matchAll(/\.select\(\{/g)) {
-    const open = match.index + '.select('.length;
+  for (const match of text.matchAll(/\.(?:select|selectDistinct)\(\{/g)) {
+    const open = match.index + match[0].length - 1;
     const end = closing(text, open);
     if (end < 0) continue;
     const fields = text.slice(open, end);
     if (!/\(\s*SELECT\b/i.test(fields)) continue;
     const after = text.slice(end, end + 4000);
-    const from = /^\}\)\s*\.from\(\s*([A-Za-z_$][\w$]*)\s*\)/.exec(after);
+    const from = /^\}\)\s*\.from\(\s*(?:[A-Za-z_$][\w$]*\.)?([A-Za-z_$][\w$]*)\s*\)/.exec(after);
     if (!from) continue;
     const statementEnd = after.search(/;\n/);
     if (/Join\(/.test(after.slice(0, statementEnd < 0 ? after.length : statementEnd))) continue;
@@ -67,10 +67,12 @@ describe('correlated subqueries in a select field list (site review fix 1b)', ()
   });
 
   it('finds the unqualified outer column, and only it', () => {
+    const distinct = "db.selectDistinct({ n: sql<number>`(SELECT 1 FROM ${b} WHERE b.a_id = ${a.id})` }).from(schema.a);\n";
     const bad = "db.select({ n: sql<number>`(SELECT count(*) FROM ${b} WHERE b.a_id = ${a.id})` }).from(a).where(x);\n";
     const joined = "db.select({ n: sql<number>`(SELECT count(*) FROM ${b} WHERE b.a_id = ${a.id})` }).from(a).innerJoin(c, y);\n";
     const good = "db.select({ n: sql<number>`(SELECT count(*) FROM ${b} WHERE b.a_id = ${qualifiedColumn(a.id)})` }).from(a);\n";
     expect(unqualifiedOuterColumns(bad)).toEqual([1]);
+    expect(unqualifiedOuterColumns(distinct)).toEqual([1]);
     expect(unqualifiedOuterColumns(joined)).toEqual([]);
     expect(unqualifiedOuterColumns(good)).toEqual([]);
   });
