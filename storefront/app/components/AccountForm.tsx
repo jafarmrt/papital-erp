@@ -200,10 +200,15 @@ export function CodeField({ byEmail, error }: { byEmail?: boolean; error?: strin
   );
 }
 
-export function SubmitButton({ children, intent, busy, secondary }: { children: ReactNode; intent?: string; busy?: boolean; secondary?: boolean }) {
+/**
+ * `skipCheck` (review of site review fix 3b): the button sends the form without the browser's own check of its fields,
+ * for an action that does not need them all filled (fill from a kept address, send the code again, quote again); the
+ * server still checks what it reads
+ */
+export function SubmitButton({ children, intent, busy, secondary, skipCheck }: { children: ReactNode; intent?: string; busy?: boolean; secondary?: boolean; skipCheck?: boolean }) {
   return (
     <button
-      type="submit" name={intent ? 'intent' : undefined} value={intent} disabled={busy}
+      type="submit" name={intent ? 'intent' : undefined} value={intent} disabled={busy} formNoValidate={skipCheck || undefined}
       className={secondary
         ? 'inline-flex min-h-12 w-full items-center justify-center rounded-control border border-border bg-card px-6 text-base font-bold hover:border-brand disabled:opacity-60'
         : 'inline-flex min-h-12 w-full items-center justify-center rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 disabled:opacity-60'}

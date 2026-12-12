@@ -444,6 +444,10 @@ describe('the retail cap and the guest phone proof', () => {
     expect(asked.html).toContain('کد تأیید با پیامک به');
     expect(asked.html).toContain('name="code"');
     expect(asked.html).toContain('name="codeFor" value="09121234567"');
+    // site review fix 3b (review): «کد نرسید؟ دوباره بفرست» and «نشانی را عوض کردم» go with the code field empty
+    expect(asked.html).toMatch(/<button[^>]*formNoValidate=""[^>]*value="send-code"|<button[^>]*value="send-code"[^>]*formNoValidate=""/i);
+    expect(asked.html).toMatch(/<button[^>]*formNoValidate=""[^>]*value="quote"|<button[^>]*value="quote"[^>]*formNoValidate=""/i);
+    expect(asked.html).not.toMatch(/<button[^>]*formNoValidate=""[^>]*value="place"|<button[^>]*value="place"[^>]*formNoValidate=""/i);
 
     const wrong = await post('/checkout', { intent: 'place', requestKey, ...address, shippingMethod: 'post', codeFor: '09121234567', code: '000000' }, cart);
     expect(wrong.html).toContain('کد درست نیست');
@@ -693,6 +697,7 @@ describe('phase 8c: buyer and recipient, the gift and the address book', () => {
     expect(next.html).toContain(address.address);
     const mother = /<option value="(\d+)">مادر خریدار، اصفهان<\/option>/.exec(next.html)?.[1];
     expect(mother).toBeDefined();
+    expect(next.html).toMatch(/<button[^>]*formNoValidate=""[^>]*value="use-address"|<button[^>]*value="use-address"[^>]*formNoValidate=""/i);
     const filled = await post('/checkout', { ...address, intent: 'use-address', savedAddress: mother!, requestKey: 'rk-address-book-0003', buyerName: 'خریدار دفترچه', phone: '09126660001' }, `${await cart()}; ${session}`);
     expect(filled.html).toContain('خیابان چهارباغ، کوچهٔ آزمون، پلاک ۴');
     expect(filled.html).toContain('value="مادر خریدار"');
