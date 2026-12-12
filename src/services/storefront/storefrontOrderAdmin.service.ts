@@ -26,6 +26,7 @@ import { rialText } from './storefrontShipping.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 import { queueOrderSms } from './storefrontSms.service.js';
 import { releaseDiscount } from './storefrontDiscountApply.js';
+import { qualifiedColumn } from '../../db/qualifiedColumn.js';
 
 /**
  * v11 phase 8.2a (start plan §5): the «سفارش‌های سایت» screen of the ERP. Every action locks the order row first and
@@ -77,7 +78,7 @@ export async function listOrders(query: AdminOrderQuery): Promise<AdminOrderPage
     recipientName: storefrontOrders.recipientName, phone: storefrontOrders.phone, city: storefrontOrders.city, status: storefrontOrders.status,
     payableAmount: storefrontOrders.payableAmount, reserveUntil: storefrontOrders.reserveUntil,
     paymentMethod: storefrontOrders.paymentMethod,
-    hasPendingReceipt: sql<boolean>`EXISTS (SELECT 1 FROM storefront_payment_receipts r WHERE r.order_id = ${storefrontOrders.id} AND r.status = 'pending')`,
+    hasPendingReceipt: sql<boolean>`EXISTS (SELECT 1 FROM storefront_payment_receipts r WHERE r.order_id = ${qualifiedColumn(storefrontOrders.id)} AND r.status = 'pending')`,
   }).from(storefrontOrders).where(where)
     .orderBy(desc(storefrontOrders.createdAt), desc(storefrontOrders.id))
     .limit(limit).offset((page - 1) * limit);

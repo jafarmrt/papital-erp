@@ -3,8 +3,8 @@ import { and, eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import {
-  accounts, appSettings, bankAccounts, customers, documentItems, itemPrices, items, notifications, storefrontBuyerAccounts, storefrontBuyerSessions,
-  storefrontOrders, storefrontPaymentReceipts, storefrontProducts, storefrontShippingMethods, storefrontSmsMessages,
+  accounts, appSettings, bankAccounts, customers, documentItems, itemPrices, items, mediaAssets, mediaSections, notifications, storefrontBuyerAccounts,
+  storefrontBuyerSessions, storefrontOrders, storefrontPaymentReceipts, storefrontProducts, storefrontShippingMethods, storefrontSmsMessages,
 } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
@@ -16,6 +16,9 @@ import { serverTimestampToUtcIso } from '../../lib/serverTimestamp.js';
  * Site review fixes (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md), on real Express routes and PostgreSQL.
  * Fix 1a: every server time the site and the ERP's site screens read carries a Z and names the moment the database
  * holds, so neither shows an order, its payment deadline or a receipt 3.5 hours early.
+ * Fix 1b: a correlated subquery in a join-less select names the outer row's column with its table, so «سفارش‌های من»
+ * counts each order's own lines, «رسید در انتظار بررسی» marks only the order with a pending receipt, and each media
+ * section counts its own live files.
  */
 
 interface Session { cookie: string; csrfToken: string }
@@ -32,12 +35,13 @@ export async function runStorefrontSiteReviewFixesV12Tests(shouldRun: (id: strin
   const id = 'reg_storefront_site_review_fixes_v12';
   if (!shouldRun(id, 'v12', 'storefront', 'orders', 'site-review')) return results;
 
-  const name = 'v12 site review fixes: server times of the site and of the ERP site screens carry a Z';
+  const name = 'v12 site review fixes: server times of the site and of the ERP site screens carry a Z; order line counts, the pending-receipt marker and media section counts are each row\'s own';
   const tStart = Date.now();
   const itemIds: number[] = [];
   const phoneKeys: string[] = [];
   let bankId: number | null = null;
   let methodId: number | null = null;
+  const sectionIds: number[] = [];
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
   const savedStrategies = await orm.select().from(appSettings).where(eq(appSettings.key, 'pricing_strategies'));
   try {
@@ -141,10 +145,33 @@ export async function runStorefrontSiteReviewFixesV12Tests(shouldRun: (id: strin
     const buyer = await erp.get(`/api/storefront/buyers/${account.id}`);
     same('the ERP buyer createdAt', buyer.body.data?.createdAt, account.createdAt);
 
+    // fix 1b: a second order of the same account with three lines and no receipt
+    const second = await site.post('/orders', order([{ slug: slugs[0], quantity: 1 }, { slug: slugs[1], quantity: 1 }, { slug: slugs[2], quantity: 3 }]), session);
+    if (second.status !== 201) throw new Error(`second order: ${second.status} ${JSON.stringify(second.body)}`);
+    const secondNumber = String(second.body.data.order.number);
+    const counts = (await site.get('/account/orders', session)).body.data?.data as Array<{ number: string; itemCount: number }> | undefined;
+    const countOf = (n: string) => counts?.find(o => o.number === n)?.itemCount;
+    if (countOf(number) !== 2 || countOf(secondNumber) !== 3) wrong.push(`account order line counts: ${countOf(number)} and ${countOf(secondNumber)}, not 2 and 3`);
+    const marked = async (n: string) => (await erp.get(`/api/storefront/orders?q=${n}`)).body.data?.find((o: { number: string }) => o.number === n)?.hasPendingReceipt;
+    const [withReceipt, without] = [await marked(number), await marked(secondNumber)];
+    if (withReceipt !== true || without !== false) wrong.push(`pending receipt markers: ${withReceipt} and ${without}, not true and false`);
+    // fix 1b: two media sections with one and two live files (and a removed one)
+    const { listLiveSections } = await import('../../services/media/mediaAsset.service.js');
+    const sections = await orm.insert(mediaSections).values([1, 2].map(n => ({ title: `ERP-TEST-MARKER بخش بازبینی ${n} ${tag}`, sortOrder: 9000 + n })))
+      .returning({ id: mediaSections.id });
+    sectionIds.push(...sections.map(r => r.id));
+    const file = (sectionId: number, n: number, isDeleted = 0) => ({
+      sectionId, kind: 'image', mimeType: 'image/webp', sizeBytes: 1, sha256: `${tag}${n}`.padEnd(64, '0'), isDeleted,
+    });
+    await orm.insert(mediaAssets).values([file(sectionIds[0], 1), file(sectionIds[1], 2), file(sectionIds[1], 3), file(sectionIds[1], 4, 1)]);
+    const live = await listLiveSections(orm);
+    const filesOf = (sectionId: number) => live.find(r => r.id === sectionId)?.assetCount;
+    if (filesOf(sectionIds[0]) !== 1 || filesOf(sectionIds[1]) !== 2) wrong.push(`media section counts: ${filesOf(sectionIds[0])} and ${filesOf(sectionIds[1])}, not 1 and 2`);
+
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'the placed order, its payment deadline, the account order list and order, its receipt (sent and paid), the ERP order list and detail and the ERP buyer each gave the stored moment as ISO with a Z',
+      details: 'the placed order, its payment deadline, the account order list and order, its receipt (sent and paid), the ERP order list and detail and the ERP buyer each gave the stored moment as ISO with a Z; the account listed 2 and 3 lines for its two orders, only the order with a pending receipt was marked, and two media sections counted 1 and 2 live files',
     }));
   } catch (err) {
     results.push(makeTestCase({
@@ -152,6 +179,10 @@ export async function runStorefrontSiteReviewFixesV12Tests(shouldRun: (id: strin
       error: err instanceof Error ? `${err.message} ${err.stack ?? ''}` : String(err),
     }));
   } finally {
+    if (sectionIds.length > 0) {
+      await orm.delete(mediaAssets).where(inArray(mediaAssets.sectionId, sectionIds)).catch(() => undefined);
+      await orm.delete(mediaSections).where(inArray(mediaSections.id, sectionIds)).catch(() => undefined);
+    }
     if (phoneKeys.length > 0) {
       const orderRows = await orm.select({ id: storefrontOrders.id, documentId: storefrontOrders.documentId }).from(storefrontOrders)
         .where(inArray(storefrontOrders.phoneKey, phoneKeys)).catch(() => []);

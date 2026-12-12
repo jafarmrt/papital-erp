@@ -13,6 +13,7 @@ import { receiptFor } from './storefrontOrderBuyer.service.js';
 import { buyerOrderView, paymentMethodOf } from './storefrontOrderView.js';
 import { rialText } from './storefrontShipping.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
+import { qualifiedColumn } from '../../db/qualifiedColumn.js';
 
 /**
  * v11 phase 8.2b part 2 (start plan §6): a signed-in buyer's own orders. The history holds only the orders linked to the
@@ -34,7 +35,7 @@ export async function myOrders(rawToken: unknown, query: { page: number; limit: 
   const rows = await orm.select({
     number: storefrontOrders.orderNumber, createdAt: storefrontOrders.createdAt, status: storefrontOrders.status,
     payableAmount: storefrontOrders.payableAmount, paymentMethod: storefrontOrders.paymentMethod,
-    itemCount: sql<number>`(SELECT count(*)::int FROM ${documentItems} di WHERE di.document_id = ${storefrontOrders.documentId} AND di.is_deleted = 0)`,
+    itemCount: sql<number>`(SELECT count(*)::int FROM ${documentItems} di WHERE di.document_id = ${qualifiedColumn(storefrontOrders.documentId)} AND di.is_deleted = 0)`,
   }).from(storefrontOrders).where(mine)
     .orderBy(desc(storefrontOrders.createdAt), desc(storefrontOrders.id))
     .limit(limit).offset((page - 1) * limit);
