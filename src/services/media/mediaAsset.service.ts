@@ -20,6 +20,7 @@ import {
   readImageFacts, receiveToTemp,
 } from './mediaStorage.js';
 import { normalizeMediaTags } from '../../lib/media/mediaTags.js';
+import { qualifiedColumn } from '../../db/qualifiedColumn.js';
 
 /**
  * v10.0.21 (N-05): records of the media library. Every write runs in one transaction with its «کتابخانه تصاویر» audit row
@@ -169,7 +170,7 @@ export async function listLiveSections(db: DbExecutor): Promise<MediaSectionView
   const rows = await db.select({
     id: mediaSections.id, kind: mediaSections.kind, title: mediaSections.title, description: mediaSections.description,
     sortOrder: mediaSections.sortOrder, version: mediaSections.version,
-    assetCount: sql<number>`(SELECT count(*)::int FROM ${mediaAssets} WHERE ${mediaAssets.sectionId} = ${mediaSections.id} AND ${mediaAssets.isDeleted} = 0)`,
+    assetCount: sql<number>`(SELECT count(*)::int FROM ${mediaAssets} WHERE ${mediaAssets.sectionId} = ${qualifiedColumn(mediaSections.id)} AND ${mediaAssets.isDeleted} = 0)`,
   }).from(mediaSections).where(eq(mediaSections.isDeleted, 0))
     .orderBy(asc(mediaSections.sortOrder), asc(mediaSections.id));
   return rows.map(r => ({ ...r, assetCount: Number(r.assetCount ?? 0) }));
