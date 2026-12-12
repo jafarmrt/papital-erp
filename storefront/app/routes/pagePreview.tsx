@@ -1,7 +1,7 @@
 import type { Route } from './+types/pagePreview';
 import { pagePreview } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
-import { faDigits } from '../lib/format';
+import { faDigits, instantMs } from '../lib/format';
 import { brandOf } from '../lib/meta';
 import { PageMediaProvider, PageVideoProvider, previewMediaPath, previewVideoPath } from '../lib/pageMedia';
 import { shippingViewFor } from '../lib/pageView.server';
@@ -20,7 +20,7 @@ import { useRootData } from '../root';
 export async function loader({ params }: Route.LoaderArgs) {
   const found = await pagePreview(params.token);
   if (!found) throw new Response('پیدا نشد', { status: 404 });
-  const ends = new Date(found.expiresAt);
+  const ends = new Date(instantMs(found.expiresAt));
   // the hour the link ends, on a Tehran clock, as the colleague reads it
   const endsAt = Number.isNaN(ends.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hour12: false }).format(ends);
   // v12 phase 10e: a draft of «صفحهٔ اصلی» is drawn as the home page, with what its parts read from the catalog

@@ -43,9 +43,22 @@ export function priceUnit(rial: string): string {
 const DATE_TIME = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const DAY = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { timeZone: 'Asia/Tehran', weekday: 'long', month: 'long', day: 'numeric' });
 
+const SERVER_TIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+
+/**
+ * Site review fix 1a: a moment the ERP sent, in milliseconds (NaN for none). The ERP's server times are UTC; up to
+ * v12.6.0 the Storefront API sent them without a zone (`2026-12-12 07:14:16.920048`), which `Date.parse` reads as the
+ * reader's own clock, 3.5 hours early in a browser in Iran. Such a text is read as UTC here; one with a zone as it is.
+ */
+export function instantMs(value: string | null | undefined): number {
+  const text = String(value ?? '').trim();
+  const bare = SERVER_TIME.exec(text);
+  return Date.parse(bare ? `${bare[1]}T${bare[2]}Z` : text);
+}
+
 /** v11 phase 8.2: a moment on the Persian calendar and Tehran's clock («۱۲ آبان ۱۴۰۵، ساعت ۱۴:۳۰»); '' for none */
 export function faDateTime(iso: string | null | undefined): string {
-  const ms = Date.parse(String(iso ?? ''));
+  const ms = instantMs(iso);
   return Number.isFinite(ms) ? DATE_TIME.format(ms) : '';
 }
 

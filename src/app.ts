@@ -61,6 +61,8 @@ import storefrontNoticesRoutes from './routes/storefrontNotices.routes.js';
 import storefrontSalesRoutes from './routes/storefrontSales.routes.js';
 import storefrontStockAlertsRoutes from './routes/storefrontStockAlerts.routes.js';
 import storefrontReviewsRoutes from './routes/storefrontReviews.routes.js';
+import { utcTimestampResponses } from './middleware/utcTimestampResponses.js';
+import { STOREFRONT_OPAQUE_KEYS, STOREFRONT_TIMESTAMP_KEYS } from './lib/storefront/storefrontTimestampKeys.js';
 import accountingRoutes from './routes/accounting.routes.js';
 import historyImportRoutes from './routes/historyImport.routes.js';
 import workflowRoutes from './routes/workflow.routes.js';
@@ -375,6 +377,8 @@ export async function createApp(): Promise<express.Express> {
   }));
 
   app.use('/api/woocommerce', woocommerceRoutes);
+  // site review fix 1a: server times in every answer of the site and of the ERP's site screens carry a Z (AGENTS §1.10)
+  app.use('/api/storefront', utcTimestampResponses(STOREFRONT_TIMESTAMP_KEYS, STOREFRONT_OPAQUE_KEYS));
   // v11 phase 8.1: the Storefront API (the site app's key, no session) is mounted before the ERP side of the same prefix
   app.use('/api/storefront/v1', storefrontApiRoutes);
   // v11 phase 8.4a: the site's text messages (settings, test, log)
