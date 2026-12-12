@@ -141,3 +141,11 @@
   [data-tone="deep"] & { background-color: var(--tile); }
   [data-tone="light"] & { background-color: var(--brand); }
 }
+
+/*
+ * site review fix 3b: a field the browser would not send, with the site's words under it (FieldChecks.tsx), is drawn
+ * in the red of a refusal of the server. Outside the layers, so it wins over the field's own border colour.
+ */
+[data-field-check]:not([type="radio"], [type="checkbox"]) {
+  border-color: var(--color-destructive);
+}

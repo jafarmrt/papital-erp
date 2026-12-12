@@ -345,7 +345,7 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
                   {addresses.map(a => <option key={a.id} value={a.id}>{`${a.recipientName}، ${a.city}${a.isDefault ? ' (پیش‌فرض)' : ''}`}</option>)}
                 </select>
               </label>
-              <SubmitButton intent="use-address" busy={busy} secondary>پر کردن از این نشانی</SubmitButton>
+              <SubmitButton intent="use-address" busy={busy} secondary skipCheck>پر کردن از این نشانی</SubmitButton>
             </div>
           ) : null}
           <label className="flex min-h-12 cursor-pointer items-center gap-3">
@@ -502,8 +502,8 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
         {options && options.length ? (
           <>
             <SubmitButton intent="place" busy={busy}>{answer?.codeFor ? (answer.codeVia === 'email' ? 'تأیید ایمیل و ثبت سفارش' : 'تأیید شماره و ثبت سفارش') : 'ثبت سفارش'}</SubmitButton>
-            {answer?.codeFor ? <SubmitButton intent="send-code" busy={busy} secondary>کد نرسید؟ دوباره بفرست</SubmitButton> : null}
-            <SubmitButton intent="quote" busy={busy} secondary>نشانی را عوض کردم؛ هزینهٔ ارسال دوباره</SubmitButton>
+            {answer?.codeFor ? <SubmitButton intent="send-code" busy={busy} secondary skipCheck>کد نرسید؟ دوباره بفرست</SubmitButton> : null}
+            <SubmitButton intent="quote" busy={busy} secondary skipCheck>نشانی را عوض کردم؛ هزینهٔ ارسال دوباره</SubmitButton>
           </>
         ) : (
           <SubmitButton intent="quote" busy={busy}>دیدن روش‌ها و هزینهٔ ارسال</SubmitButton>
