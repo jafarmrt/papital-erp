@@ -11,8 +11,9 @@ export const STOREFRONT_TIMESTAMP_KEYS: ReadonlySet<string> = new Set([
   'endsAt', 'expiresAt', 'lastLoginAt', 'lastSeenAt', 'lockedUntil', 'nextAttemptAt', 'notifiedAt', 'paidAt', 'phoneVerifiedAt',
   'previewExpiresAt', 'proofExpiresAt', 'proofUsedAt', 'publishedAt', 'releasedAt', 'repliedAt', 'reserveUntil', 'reviewedAt',
   'revokedAt', 'sentAt', 'shippedAt', 'startsAt', 'statusAt', 'updatedAt', 'usedAt', 'verifiedAt', 'writtenAt',
-  // the same columns under the names an answer gives them
-  'payBefore', 'keptAt', 'askedAt', 'passwordLinkExpiresAt',
+  // the same columns under the names an answer gives them. Not `keptAt` (wishlist) nor `askedAt` (stock alerts): the site
+  // sends those back as they came to name a row that left the site, and the server matches them as stored text
+  'payBefore', 'passwordLinkExpiresAt',
 ]);
 
 /** what a visitor wrote (a form's answers) goes as it was written */

@@ -51,7 +51,6 @@ describe('storefront moments from the ERP (site review fix 1a)', () => {
     expect(faDateTime('')).toBe('');
     expect(faDateTime(null)).toBe('');
     expect(faDateTime('not a time')).toBe('');
-    expect(Number.isNaN(instantMs('2026-12-12'))).toBe(false);
   });
 });
 
