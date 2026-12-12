@@ -524,15 +524,19 @@ describe('phase 8a: the bottom bar, the order summary, the wholesale page and th
     const lines = [{ slug: 'tile-earrings-sample', quantity: 2 }];
     const quote = await api<{ itemsAmount: string; discount: { amount: string } | null }>('/shipping/quote', { province: 'تهران', lines });
     const withCode = await api<{ itemsAmount: string; discount: { amount: string } }>('/shipping/quote', { province: 'تهران', lines, discountCode: 'YALDA' });
-    const product = await (await fetch(`http://127.0.0.1:${PORT}/api/storefront/v1/products/tile-earrings-sample`, { headers: { Authorization: `Bearer ${KEY}` } })).json() as { data: { name: string } };
+    const product = await (await fetch(`http://127.0.0.1:${PORT}/api/storefront/v1/products/tile-earrings-sample`, { headers: { Authorization: `Bearer ${KEY}` } })).json() as { data: { name: string; retailPrice: string } };
     const summary = (html: string) => /<section[^>]*data-order-summary[^>]*>(.*?)<\/section>/s.exec(html)?.[1] ?? '';
 
-    // site design piece 8b: before the quote, the items and their quantities, and where the sums will come (no price)
+    // site design piece 8b: before the quote, the items and their quantities, and where the sums will come; site review
+    // fix 3c: with the cart page's own «جمع کالاها», and only the shipping and the payable still to come
     const opened = (await page('/checkout', cart)).html;
     expect(opened).toMatch(/<section[^>]*data-order-summary="items"/);
     expect(summary(opened)).toContain(`${product.data.name} × ۲`);
-    expect(summary(opened)).toContain('همین‌جا می‌آید');
-    expect(summary(opened)).not.toContain('تومان');
+    const itemsSum = formatPrice((BigInt(product.data.retailPrice) * 2n).toString());
+    expect(summary(opened)).toMatch(new RegExp(`data-items-total.*جمع کالاها.*${itemsSum}`, 's'));
+    expect((await page('/cart', cart)).html).toContain(itemsSum);
+    expect(summary(opened)).toContain('هزینهٔ ارسال و مبلغ قابل پرداخت پس از');
+    expect(summary(opened)).not.toContain('جمع کالاها، هزینهٔ ارسال');
 
     const post1 = summary((await post('/checkout', { intent: 'quote', requestKey: 'rk-summary-check-00001', ...address, shippingMethod: 'post' }, cart)).html);
     expect(post1).toContain(product.data.name);

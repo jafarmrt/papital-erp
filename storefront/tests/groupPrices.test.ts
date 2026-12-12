@@ -217,3 +217,27 @@ describe('the list filters of a group\'s buyer (v12 phase 12a)', () => {
     expect((await page('/products')).html).toContain('8900000');
   });
 });
+
+describe('the items\' sum before the methods are quoted (site review fix 3c)', () => {
+  const sumOf = (html: string) => /<[^>]*data-items-total[^>]*>([^]*?)<\/div>/.exec(html)?.[1] ?? '';
+
+  it('sums a group\'s buyer\'s lines at the group\'s prices, under the group\'s own sale', async () => {
+    const own = await page('/checkout', `${COOKIE}; sf_cart=tile-necklace-sample~1%7Ctile-earrings-sample~1`);
+    expect(own.status).toBe(200);
+    const sum = sumOf(own.html);
+    expect(sum).toContain('جمع پس از حراج');
+    // 12,000,000 + 7,000,000 rial
+    expect(sum).toContain('۱٬۹۰۰٬۰۰۰');
+  });
+
+  it('shows no sum when a line is one the group does not buy, or when the group\'s prices could not be read', async () => {
+    const notForGroup = await page('/checkout', `${COOKIE}; sf_cart=gift-set-sample~1`);
+    expect(notForGroup.status).toBe(200);
+    expect(notForGroup.html).not.toContain('data-items-total');
+    const down = await page('/checkout', 'sf_session=prices-down-session; sf_cart=tile-necklace-sample~1');
+    expect(down.status).toBe(200);
+    expect(down.html).not.toContain('data-items-total');
+    // the same cart for a guest has its sum
+    expect((await page('/checkout', 'sf_cart=tile-necklace-sample~1')).html).toContain('data-items-total');
+  });
+});
