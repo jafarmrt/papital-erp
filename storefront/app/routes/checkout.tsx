@@ -8,7 +8,8 @@ import type { AppliedDiscount } from '@erp/storefront/storefrontDiscountContract
 import type { StorefrontAccountView } from '@erp/storefront/storefrontBuyerContracts';
 import { ADDRESS_MAX, BUYER_NOTE_MAX, CITY_MAX, GIFT_MESSAGE_MAX, RECIPIENT_NAME_MAX, payableWith } from '@erp/storefront/storefrontOrderRules';
 import { IRAN_PROVINCES } from '@erp/storefront/storefrontRules';
-import { product as productBySlug, publicSettings } from '../lib/api.server';
+import { publicSettings } from '../lib/api.server';
+import { cartPrices } from '../lib/cartPrices.server';
 import {
   accountCall, checkoutProofCookie, checkoutProofOf, clearCheckoutProofCookie, crossSite, normalizePhone, sameSite, sessionOf,
 } from '../lib/account.server';
@@ -106,11 +107,15 @@ export async function loader({ request }: Route.LoaderArgs) {
   if (!settings.ordering) throw new Response('پیدا نشد', { status: 404 });
   const lines = cartOf(request);
   if (!lines.length) throw redirect('/cart');
-  const [account, book, products] = await Promise.all([accountOf(request), bookOf(request), Promise.all(lines.map(l => productBySlug(l.slug)))]);
+  const [account, book, priced] = await Promise.all([accountOf(request), bookOf(request), cartPrices(request, lines)]);
+  const { rows } = priced;
   const addresses = account ? book?.data ?? [] : [];
   const kept = addresses[0] ? fromAddress(addresses[0], account?.name ?? '') : null;
   return {
-    items: lines.map((l, i) => ({ slug: l.slug, sku: products[i]?.sku ?? '', name: products[i]?.name ?? '', quantity: l.quantity })),
+    items: rows.map(r => ({ slug: r.slug, sku: r.sku, name: r.name, quantity: r.quantity })),
+    // site review fix 3c (ر۴): the cart page's own sum, shown before the methods are quoted; none when a line has no
+    // price the cart can reckon (a product gone, one the group does not buy), so the summary stays as it was
+    itemsTotal: rows.every(r => r.amount && !r.notForGroup) ? { total: priced.total, afterSale: priced.saleOff !== '0' } : null,
     requestKey: randomUUID(),
     count: lines.reduce((sum, l) => sum + l.quantity, 0),
     prefill: {
@@ -269,7 +274,7 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export default function CheckoutPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { prefill, paymentMethods, groupTitle, signedIn, smsLogin, emailProof, count, reservationHours, items, addresses, canSaveAddress } = loaderData;
+  const { prefill, paymentMethods, groupTitle, signedIn, smsLogin, emailProof, count, reservationHours, items, itemsTotal, addresses, canSaveAddress } = loaderData;
   const answer = actionData as ActionAnswer | undefined;
   const busy = useNavigation().state === 'submitting';
   const sameRecipient = answer?.checks.sameRecipient ?? loaderData.sameRecipient;
@@ -477,14 +482,23 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
             </p>
           </section>
         ) : items.length > 0 ? (
-          // site design piece 8b: before the methods are quoted, the items and their quantities (this page reads no price:
-          // a group's buyer pays the group's), and where the sums will come
+          // site design piece 8b: before the methods are quoted, the items and their quantities, and where the sums will
+          // come; site review fix 3c: with the cart page's «جمع کالاها» (a group's buyer the group's prices)
           <section aria-labelledby="order-summary" className="space-y-3 rounded-surface border border-border bg-card p-4 lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} data-order-summary="items">
             <h2 id="order-summary" className="text-base font-bold">خلاصهٔ سفارش</h2>
             <ul className="space-y-1 text-sm leading-7">
               {items.map(i => <li key={i.slug} data-summary-line>{`${i.name || i.slug} × ${faNumber(i.quantity)}`}</li>)}
             </ul>
-            <p className="border-t border-border pt-3 text-sm leading-7 text-muted-foreground">جمع کالاها، هزینهٔ ارسال و مبلغ قابل پرداخت پس از «دیدن روش‌ها و هزینهٔ ارسال» همین‌جا می‌آید.</p>
+            {itemsTotal ? (
+              <>
+                <p className="flex justify-between gap-3 border-t border-border pt-3 text-base" data-items-total>
+                  <span>{itemsTotal.afterSale ? 'جمع پس از حراج' : 'جمع کالاها'}</span><span className="font-bold">{formatPrice(itemsTotal.total)}</span>
+                </p>
+                <p className="text-sm leading-7 text-muted-foreground">هزینهٔ ارسال و مبلغ قابل پرداخت پس از «دیدن روش‌ها و هزینهٔ ارسال» همین‌جا می‌آید.</p>
+              </>
+            ) : (
+              <p className="border-t border-border pt-3 text-sm leading-7 text-muted-foreground">جمع کالاها، هزینهٔ ارسال و مبلغ قابل پرداخت پس از «دیدن روش‌ها و هزینهٔ ارسال» همین‌جا می‌آید.</p>
+            )}
           </section>
         ) : null}
         </div>

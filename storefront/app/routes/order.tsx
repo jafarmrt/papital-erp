@@ -11,6 +11,8 @@ import { faDateTime, faDigits, faNumber, formatPrice, grouped4, recentDays } fro
 import { pageMeta } from '../lib/meta';
 import { Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
 import { ReceiptImageField } from '../components/ReceiptImageField';
+import { CopyButton } from '../components/CopyButton';
+import { amountToCopy, cardToCopy, ibanToCopy } from '../lib/copyText';
 import { purchaseEvent, useSaleEvent } from '../components/SaleEvents';
 import { useRootData } from '../root';
 import { productPath } from '../lib/brand';
@@ -183,9 +185,15 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
       {order.payment ? (
         <section className="mt-8 space-y-4 rounded-surface border border-brand/40 bg-card p-5" aria-labelledby="pay">
           <h2 id="pay" className="text-lg font-extrabold">{cardless ? 'پرداخت با شبا' : sheba ? 'پرداخت کارت‌به‌کارت یا با شبا' : 'پرداخت کارت‌به‌کارت'}</h2>
-          <p className="text-lg">مبلغ: <span className="font-extrabold">{formatPrice(order.payableAmount)}</span></p>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <p className="text-lg">مبلغ: <span className="font-extrabold">{formatPrice(order.payableAmount)}</span></p>
+            {partly ? null : <CopyButton text={amountToCopy(order.payableAmount)} label="کپی مبلغ" />}
+          </div>
           {partly ? (
-            <p data-remaining className="font-bold">رسیدهای فرستاده: {formatPrice(order.pendingAmount)}؛ مانده: <span className="text-brand">{formatPrice(order.remainingAmount)}</span></p>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <p data-remaining className="font-bold">رسیدهای فرستاده: {formatPrice(order.pendingAmount)}؛ مانده: <span className="text-brand">{formatPrice(order.remainingAmount)}</span></p>
+              <CopyButton text={amountToCopy(order.remainingAmount)} label="کپی مبلغ مانده" />
+            </div>
           ) : null}
           <p className="text-sm leading-7 text-muted-foreground">
             {sheba && !cardless ? 'اگر سقف روزانهٔ کارتتان کمتر از مبلغ است، با چند کارت یا با پایا و ساتنا به شمارهٔ شبا بپردازید.' : 'اگر سقف روزانه‌تان کمتر از مبلغ است، در چند واریز بپردازید.'}
@@ -193,8 +201,24 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
           </p>
           {order.payBefore ? <p className="text-sm leading-7 text-muted-foreground">کالاها تا {faDateTime(order.payBefore)} برای شما کنار گذاشته شده‌اند؛ تا آن زمان پرداخت کنید و رسید را بفرستید.</p> : null}
           <dl className="space-y-3">
-            {order.payment.cardNumber ? (<div><dt className="text-sm text-muted-foreground">شمارهٔ کارت</dt><dd dir="ltr" className="select-all text-start text-xl font-extrabold tracking-wide">{grouped4(order.payment.cardNumber)}</dd></div>) : null}
-            {order.payment.iban ? (<div><dt className="text-sm text-muted-foreground">شمارهٔ شبا</dt><dd dir="ltr" className="select-all text-start font-bold break-all">{grouped4(order.payment.iban)}</dd></div>) : null}
+            {order.payment.cardNumber ? (
+              <div>
+                <dt className="text-sm text-muted-foreground">شمارهٔ کارت</dt>
+                <dd className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <span dir="ltr" className="min-w-0 select-all text-start text-xl font-extrabold tracking-wide">{grouped4(order.payment.cardNumber)}</span>
+                  <CopyButton text={cardToCopy(order.payment.cardNumber)} label="کپی شمارهٔ کارت" />
+                </dd>
+              </div>
+            ) : null}
+            {order.payment.iban ? (
+              <div>
+                <dt className="text-sm text-muted-foreground">شمارهٔ شبا</dt>
+                <dd className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <span dir="ltr" className="min-w-0 select-all text-start font-bold break-all">{grouped4(order.payment.iban)}</span>
+                  <CopyButton text={ibanToCopy(order.payment.iban)} label="کپی شمارهٔ شبا" />
+                </dd>
+              </div>
+            ) : null}
             {order.payment.cardHolder ? (<div><dt className="text-sm text-muted-foreground">به نام</dt><dd className="font-bold">{order.payment.cardHolder}{order.payment.bankName ? `، ${order.payment.bankName}` : ''}</dd></div>) : null}
           </dl>
         </section>
