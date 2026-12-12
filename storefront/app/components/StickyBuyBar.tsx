@@ -9,14 +9,6 @@ type Priced = { retailPrice: string; compareAtPrice?: unknown; discountPercent?:
 export const BUY_FORM_ID = 'product-buy';
 
 /**
- * Site review fix 3a (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md §3.4): on a phone the first screen of a product is
- * its photo and name; the price and «افزودن به سبد» are further down. Once the buy box has scrolled out of sight, a bar
- * along the bottom (above the phone's bottom bar) shows the price and a button that sends the page's own buy form, so
- * the count chosen there goes with it. Only after the page's script runs: without it the page is as before. The page
- * draws it only for a product that can be added now (in stock, priced, the site taking orders).
- * While it is on the page the body keeps room at its foot (`data-buy-bar`), so the footer is never under it.
- */
-/**
  * Whether the page draws the bar at all: the site takes orders, the buyer's group (if any) buys the product, it is in
  * stock, there is a count to pick and a price to show
  */
@@ -24,6 +16,14 @@ export function buyBarWanted(page: { ordering: boolean; notForGroup: boolean; ou
   return page.ordering && !page.notForGroup && !page.out && page.choices > 0 && /^\d+$/.test(page.retailPrice);
 }
 
+/**
+ * Site review fix 3a (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md §3.4): on a phone the first screen of a product is
+ * its photo and name; the price and «افزودن به سبد» are further down. Once the buy box has scrolled out of sight, a bar
+ * along the bottom (above the phone's bottom bar) shows the price and a button that sends the page's own buy form, so
+ * the count chosen there goes with it. Only after the page's script runs: without it the page is as before. The page
+ * draws it only for a product that can be added now (in stock, priced, the site taking orders).
+ * While it is on the page the body keeps room at its foot (`data-buy-bar`), so the footer is never under it.
+ */
 export function StickyBuyBar({ item }: { item: Priced }) {
   const [boxSeen, setBoxSeen] = useState(true);
   const [scripted, setScripted] = useState(false);
@@ -33,17 +33,11 @@ export function StickyBuyBar({ item }: { item: Priced }) {
   useEffect(() => {
     setScripted(true);
     const nav = document.querySelector<HTMLElement>('[data-bottom-nav]');
-    // review of #582: the bottom bar's height and the bar's own (their words may wrap) are measured again whenever they
-    // change, and the floating WhatsApp button is lifted above both (`--buy-bar-top`, app.css)
-    const measure = () => {
-      const navHeight = nav && nav.offsetHeight > 0 ? nav.offsetHeight : 0;
-      setAbove(navHeight);
-      const own = barRef.current?.offsetHeight ?? 0;
-      if (own > 0) document.body.style.setProperty('--buy-bar-top', `${navHeight + own}px`);
-    };
+    const measure = () => setAbove(nav && nav.offsetHeight > 0 ? nav.offsetHeight : 0);
     measure();
     window.addEventListener('resize', measure);
-    const sizes = 'ResizeObserver' in window ? new ResizeObserver(measure) : null;
+    // review of #582: measured again whenever it changes (its words may wrap), not only on a resize of the window
+    const sizes = nav && 'ResizeObserver' in window ? new ResizeObserver(measure) : null;
     if (nav) sizes?.observe(nav);
     document.body.dataset.buyBar = '1';
     const box = document.getElementById(BUY_FORM_ID);
@@ -57,20 +51,22 @@ export function StickyBuyBar({ item }: { item: Priced }) {
       sizes?.disconnect();
       window.removeEventListener('resize', measure);
       delete document.body.dataset.buyBar;
-      document.body.style.removeProperty('--buy-bar-top');
     };
   }, []);
-  // the bar is drawn after the first pass (`scripted`), so its own height is known only then
+  // review of #582: the floating WhatsApp button is lifted above the bottom bar and this bar, both measured
+  // (`--buy-bar-top`, app.css); the bar is drawn after the first pass, so this runs once it is there
   useEffect(() => {
-    if (!scripted || !barRef.current) return;
     const bar = barRef.current;
-    const nav = document.querySelector<HTMLElement>('[data-bottom-nav]');
-    const lift = () => document.body.style.setProperty('--buy-bar-top', `${(nav?.offsetHeight ?? 0) + bar.offsetHeight}px`);
+    if (!scripted || !bar || above === null) return;
+    const lift = () => document.body.style.setProperty('--buy-bar-top', `${above + bar.offsetHeight}px`);
     lift();
     const sizes = 'ResizeObserver' in window ? new ResizeObserver(lift) : null;
     sizes?.observe(bar);
-    return () => sizes?.disconnect();
-  }, [scripted]);
+    return () => {
+      sizes?.disconnect();
+      document.body.style.removeProperty('--buy-bar-top');
+    };
+  }, [scripted, above]);
   if (!scripted) return null;
   const hidden = boxSeen;
   return (
