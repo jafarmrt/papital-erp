@@ -36,9 +36,21 @@ test('the buy bar shows once the buy box is out of sight, sits above the bottom 
   expect(footer && barBox && footer.y + footer.height <= barBox.y + 1).toBe(true);
   // no sideways scroll
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // the floating WhatsApp button, when there is one, stands above the bar
+  if (await page.locator('[data-floating-whatsapp]').count() > 0) {
+    const whatsapp = await page.locator('[data-floating-whatsapp]').boundingBox();
+    expect(whatsapp!.y + whatsapp!.height).toBeLessThanOrEqual(barBox!.y);
+  }
+  // back at the box the bar goes again, out of reach of a screen reader and the keyboard
+  await page.locator('#product-buy').scrollIntoViewIfNeeded();
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.locator('[inert][aria-hidden="true"]').filter({ hasText: 'افزودن به سبد' })).toHaveCount(1);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(bar(page)).toBeVisible();
   await bar(page).getByRole('button', { name: 'افزودن به سبد' }).click();
   await expect(page).toHaveURL(/\/cart$/);
-  await expect(page.locator('main')).toContainText('۲');
+  // the count picked in the box went with the bar's button
+  await expect(page.locator('[aria-label="تعداد ۲"]')).toBeVisible();
 });
 
 test('a product out of stock has no buy bar', async ({ page }) => {

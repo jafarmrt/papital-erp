@@ -28,7 +28,7 @@ import { WishlistHeart } from '../components/WishlistHeart';
 import { RecentlyViewed } from '../components/RecentlyViewed';
 import { rememberSeen } from '../lib/wishlist';
 import { StockAlertButton, StockAlertProveHint, alertShown } from '../components/StockAlertButton';
-import { BUY_FORM_ID, StickyBuyBar } from '../components/StickyBuyBar';
+import { BUY_FORM_ID, StickyBuyBar, buyBarWanted } from '../components/StickyBuyBar';
 import { alertStateFor, alertsReachable } from '../lib/stockAlerts.server';
 import { clientAddress, sessionOf } from '../lib/account.server';
 import { reviewStateFor } from '../lib/reviews.server';
@@ -331,7 +331,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
         ]}
       />
       {/* site review fix 3a: the price and «افزودن به سبد» along the bottom of a phone, once the buy box is out of sight */}
-      {root?.ordering && !add.notForGroup && !out && add.choices.length > 0 && /^\d+$/.test(shown.retailPrice) ? <StickyBuyBar item={shown} /> : null}
+      {buyBarWanted({ ordering: root?.ordering === true, notForGroup: add.notForGroup, out, choices: add.choices.length, retailPrice: shown.retailPrice }) ? <StickyBuyBar item={shown} /> : null}
     </div>
   );
 }
