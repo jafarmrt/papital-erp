@@ -19,6 +19,12 @@ export async function stockAlertsOn(): Promise<boolean> {
   return settings.stockAlerts === true && settings.ordering === true;
 }
 
+/**
+ * Site review fix 2: whether a buyer with no proven phone or email can prove one now (false in «ورود و خرید بدون کد
+ * تأیید», when no code is sent). An older ERP does not say, and is read as yes, as before.
+ */
+export const alertsReachable = (settings: { stockAlertsReachable?: boolean }): boolean => settings.stockAlertsReachable !== false;
+
 const PENDING_MAX_AGE = 600;
 const pendingCookie = () => (secure() ? '__Host-sf_alert' : 'sf_alert');
 export const pendingAlertOf = (request: Request): string => {
@@ -34,23 +40,27 @@ export const isAskedAt = (value: unknown): value is string => typeof value === '
 const CHANNELS: readonly StockAlertChannel[] = ['', 'sms', 'email'];
 const channelOf = (value: unknown): StockAlertChannel => (CHANNELS.includes(value as StockAlertChannel) ? value as StockAlertChannel : '');
 
-/** What the product page needs: whether this buyer waits for it, and whether a message can reach them */
+/**
+ * What the product page needs: whether this buyer waits for it, whether a message can reach them, and (site review fix 2)
+ * whether a buyer no message reaches can prove a phone or an email now
+ */
 export interface AlertState {
   signedIn: boolean;
   waiting: boolean;
   channel: StockAlertChannel;
+  reachable: boolean;
 }
 
 /**
  * For a product out of stock: the buyer's state, or null when the button is not shown (the switch off, or the ERP could
  * not answer just then). A guest sees the button, which leads to the sign-in.
  */
-export async function alertStateFor(request: Request, slug: string): Promise<AlertState | null> {
-  if (!sessionOf(request)) return { signedIn: false, waiting: false, channel: '' };
+export async function alertStateFor(request: Request, slug: string, reachable = true): Promise<AlertState | null> {
+  if (!sessionOf(request)) return { signedIn: false, waiting: false, channel: '', reachable };
   const answer = await accountCall<StorefrontStockAlertWaiting>(request, 'GET', '/account/stock-alerts/waiting');
-  if (answer.status === 401) return { signedIn: false, waiting: false, channel: '' };
+  if (answer.status === 401) return { signedIn: false, waiting: false, channel: '', reachable };
   if (answer.status !== 200 || !answer.data) return null;
-  return { signedIn: true, waiting: (answer.data.slugs ?? []).includes(slug), channel: channelOf(answer.data.channel) };
+  return { signedIn: true, waiting: (answer.data.slugs ?? []).includes(slug), channel: channelOf(answer.data.channel), reachable };
 }
 
 /** Asks for one product or cancels it; `askedAt`: the request gone from the site that was made then */

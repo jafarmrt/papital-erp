@@ -19,7 +19,7 @@ import { EMAIL_TEST_SMTP_ENV } from '../../services/storefront/storefrontEmailCl
  * mail server:
  *
  * - The switch is saved with one audit row naming it, and a later save that leaves it out keeps it.
- * - The site's flags say no code way (`smsLogin` and `emailLogin` false); the SMS and email code routes, asking and
+ * - The site's flags say no code way (`smsLogin`, `emailLogin` and, site review fix 2, `stockAlertsReachable` false); the SMS and email code routes, asking and
  *   verifying, are 404 and nothing is sent; an email sign-up still needs its proof (422).
  * - A phone-only sign-up without a proof is 201 with the phone unproven, and the password signs in by that phone.
  * - A guest order and an anonymous wholesale form without a proof are 201; the order's and the applicant's phones stay
@@ -118,7 +118,8 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
     const publicFlags = async () => {
       invalidateSettingsCache();
       const res = await site().get('/api/storefront/v1/settings');
-      return `${res.body.data?.smsLogin}/${res.body.data?.emailLogin}`;
+      // site review fix 2: and whether a new account could be told «موجود شد» (a code proves its email here)
+      return `${res.body.data?.smsLogin}/${res.body.data?.emailLogin}/${res.body.data?.stockAlertsReachable}`;
     };
 
     // the texts on with a login template, and the email on
@@ -134,7 +135,7 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
       fromAddress: `shop.${tag}@papital-test.example`, fromName: 'پاپیتال', version: emailView.version,
     });
     if (emailOn.status !== 200 || emailOn.body.data?.ready !== true) throw new Error(`email settings: ${emailOn.status} ${JSON.stringify(emailOn.body)}`);
-    if (await publicFlags() !== 'true/true') wrong.push(`the flags with both ways on: ${await publicFlags()}`);
+    if (await publicFlags() !== 'true/true/true') wrong.push(`the flags with both ways on: ${await publicFlags()}`);
 
     // the owner's switch: on, with one audit row that names it
     const codesSwitch = async (codesOff: boolean | undefined) => {
@@ -163,7 +164,7 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
     const emailCode = await site().post('/api/storefront/v1/auth/email-code/request', { email: offMail });
     const emailVerify = await site().post('/api/storefront/v1/auth/email-code/verify', { email: offMail, code: '123456' });
     const codeAnswers = [smsCode.status, smsVerify.status, emailCode.status, emailVerify.status].join('/');
-    if (flagsOff !== 'false/false' || codeAnswers !== '404/404/404/404' || sms.bodies.length !== 0 || mail.received.length !== 0) {
+    if (flagsOff !== 'false/false/false' || codeAnswers !== '404/404/404/404' || sms.bodies.length !== 0 || mail.received.length !== 0) {
       wrong.push(`with the switch on: flags ${flagsOff}, the SMS and email code routes ${codeAnswers}, ${sms.bodies.length} texts and ${mail.received.length} mails sent`);
     }
     // an email still needs its proof: no account is made of an email nobody proved
@@ -209,7 +210,7 @@ export async function runStorefrontCodesOffV12Tests(shouldRun: (id: string, ...e
     // the account made in the switch, signed in with its unproven phone, orders only with a proof again
     const accountOrder = await site(String(signIn.body.data?.sessionToken ?? '')).post('/api/storefront/v1/orders', order(phoneA, `rk-off-c-${tag}`));
     const refusals = [guestAgain.status, signUpAgain.status, wholesaleAgain.status, accountOrder.status].join('/');
-    if (switchedOff.codesOff !== false || flagsBack !== 'true/true' || refusals !== '422/422/422/422') {
+    if (switchedOff.codesOff !== false || flagsBack !== 'true/true/true' || refusals !== '422/422/422/422') {
       wrong.push(`the switch off: view ${switchedOff.codesOff}, flags ${flagsBack}, a guest order, a phone sign-up, a wholesale form and the unproven account's order ${refusals}`);
     }
 

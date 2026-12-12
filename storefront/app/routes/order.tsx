@@ -125,7 +125,11 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   const answer = actionData as ActionAnswer | undefined;
   const busy = useNavigation().state === 'submitting';
   // v12 phase 12e: an order of the buyer's account that arrived offers «نظرتان دربارهٔ این قطعه» beside each item
-  const reviewable = useRootData()?.reviewForms === true && source === 'account' && order.status === 'delivered';
+  const reviewForms = useRootData()?.reviewForms === true && order.status === 'delivered';
+  const reviewable = reviewForms && source === 'account';
+  // site review fix 2 (owner decision 3): a delivered order read by its key takes reviews once it is in an account
+  const reviewHint = reviewForms && source === 'key' && answer?.done !== 'claim';
+  const REVIEW_HINT = 'برای نوشتن نظر دربارهٔ این قطعه‌ها، این سفارش را به حساب خود اضافه کنید.';
   const bad = (f: string) => answer?.field === f;
   // site design piece 8a: the server's words for the field it refused, shown under that field
   const why = (f: string) => (answer?.field === f ? answer?.error : undefined);
@@ -298,8 +302,14 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
           {/* site design piece 8a: the claim's refusal beside its own button, not in the receipt's form (and seen even
               when the page no longer offers the button) */}
           <FormError message={answer?.claimError} answer={answer} />
+          {reviewHint ? <p className="leading-7 text-muted-foreground" data-review-hint>{REVIEW_HINT}</p> : null}
           {source === 'key' && signedIn && answer?.done !== 'claim' ? <SubmitButton intent="claim" busy={busy} secondary>افزودن این سفارش به حساب من</SubmitButton> : null}
         </Form>
+      ) : reviewHint && !signedIn ? (
+        <p className="mt-10 leading-7 text-muted-foreground" data-review-hint>
+          {REVIEW_HINT}
+          {' '}<Link to={`/account/sign-in?next=${encodeURIComponent(`/orders/${order.number}`)}`} className="font-medium text-brand hover:underline">ورود به حساب</Link>
+        </p>
       ) : null}
 
       {source === 'key' && key ? (

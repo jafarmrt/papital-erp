@@ -320,6 +320,12 @@ export interface StorefrontPublicSettings {
   wishlist?: boolean;
   /** v12 phase 12d: «خبر موجود شدن روی سایت باشد» (the button «موجود شد خبرم کن» on a product out of stock) */
   stockAlerts?: boolean;
+  /**
+   * Site review fix 2: a buyer with no proven phone or email can prove one now (a login code by text with the template
+   * «موجود شدن کالا», or an email code), so a guest's button can lead somewhere. False in «ورود و خرید بدون کد تأیید».
+   * Absent from an older ERP, which is read as true.
+   */
+  stockAlertsReachable?: boolean;
   /** v12 phase 12e: «نظر خریداران روی سایت باشد» (the stars, the product's reviews and the form) */
   reviews?: boolean;
   shippingMethods: Array<Omit<ShippingMethodInput, 'isActive' | 'sortOrder'>>;

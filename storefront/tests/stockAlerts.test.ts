@@ -119,6 +119,8 @@ describe('«موجود شد خبرم کن» on a product page', () => {
       const product = await page(`/p/${OUT}`, buyer.cookie);
       expect(buttonOf(product.html, OUT)).toBe('');
       expect(mainOf(product.html)).toContain('فعلاً ناموجود');
+      // site review fix 2: such a buyer is told where to prove a phone or an email (the shop can send a code)
+      expect(mainOf(product.html)).toMatch(/data-stock-alert-prove[^]*href="\/account\/contact"/);
       expect(mainOf((await page('/account/stock-alerts', buyer.cookie)).html)).toContain('اکنون راهی برای فرستادن خبر به شما نیست');
       const refused = await post('/account/stock-alerts', { slug: OUT, intent: 'ask', next: `/p/${OUT}` }, buyer.cookie);
       expect(refused.location).toBe('/account/stock-alerts?not-asked=no-way');

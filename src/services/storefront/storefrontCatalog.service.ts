@@ -24,6 +24,7 @@ import { wishlistOn } from './storefrontWishlistSwitch.js';
 import { bestsellerOrder, soldInLast } from './storefrontBestsellers.js';
 import type { BestsellerDays } from '../../lib/storefront/storefrontPageParts.js';
 import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
+import { stockAlertsReachable } from './storefrontStockAlertChannel.js';
 import { reviewsOn } from './storefrontReviewSwitch.js';
 import { ratingsOf } from './storefrontReviewRatings.js';
 import type { StorefrontRating } from '../../lib/storefront/storefrontReviewContracts.js';
@@ -354,6 +355,7 @@ export async function publicSettings(): Promise<StorefrontPublicSettings> {
     ordering: settings.enabled && settings.ordersEnabled,
     wishlist: await wishlistOn(orm),
     stockAlerts: await stockAlertsOn(orm),
+    stockAlertsReachable: await stockAlertsReachable(orm),
     reviews: await reviewsOn(orm),
     shippingMethods: methods.map(({ id: _id, version: _version, isActive: _active, sortOrder: _sort, ...method }) => method),
   };
