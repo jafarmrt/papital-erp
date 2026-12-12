@@ -36,6 +36,8 @@ describe('storefront moments from the ERP (site review fix 1a)', () => {
       // Node reads TZ again when it changes: a browser in Iran, a site server on UTC and one in Berlin
       for (const tz of ['Asia/Tehran', 'UTC', 'Europe/Berlin']) {
         process.env.TZ = tz;
+        // the clock really moved (a worker thread would ignore TZ and let this test pass with the bug)
+        if (tz === 'Asia/Tehran') expect(new Date(Date.UTC(2026, 11, 12)).getTimezoneOffset()).toBe(-210);
         expect(faDateTime('2026-12-12 07:14:16.920048')).toBe(tehran);
         expect(faDateTime('2026-12-12T07:14:16.920048')).toBe(tehran);
         expect(instantMs('2026-12-12 07:14:16.920048')).toBe(Date.UTC(2026, 11, 12, 7, 14, 16, 920));
