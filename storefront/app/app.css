@@ -102,6 +102,14 @@
   }
 }
 
+/* site review fix 3a: while a product page has its buy bar, the page keeps room for it at its foot on a phone, and the
+   floating WhatsApp button sits above it */
+@media (width < 48rem) {
+  body[data-buy-bar] { padding-bottom: 4.5rem; }
+  /* the measured heights already hold the phone's safe area (the bottom bar's own padding); only the fallback adds it */
+  body[data-buy-bar] [data-floating-whatsapp] { bottom: calc(var(--buy-bar-top, calc(8.5rem + env(safe-area-inset-bottom))) + 1rem); }
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }

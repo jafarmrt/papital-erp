@@ -28,6 +28,7 @@ import { WishlistHeart } from '../components/WishlistHeart';
 import { RecentlyViewed } from '../components/RecentlyViewed';
 import { rememberSeen } from '../lib/wishlist';
 import { StockAlertButton, StockAlertProveHint, alertShown } from '../components/StockAlertButton';
+import { BUY_FORM_ID, StickyBuyBar, buyBarWanted } from '../components/StickyBuyBar';
 import { alertStateFor, alertsReachable } from '../lib/stockAlerts.server';
 import { clientAddress, sessionOf } from '../lib/account.server';
 import { reviewStateFor } from '../lib/reviews.server';
@@ -234,7 +235,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
                   <StockAlertButton key={item.slug} slug={item.slug} name={item.name} state={alert} />
                 ) : (
                   <>
-                    <Form method="post" action="/cart" className="flex gap-3">
+                    <Form method="post" action="/cart" id={BUY_FORM_ID} className="flex gap-3">
                       <input type="hidden" name="slug" value={item.slug} />
                       <input type="hidden" name="intent" value="add" />
                       <label className="sr-only" htmlFor="add-quantity">تعداد</label>
@@ -329,6 +330,8 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
           ], siteUrl),
         ]}
       />
+      {/* site review fix 3a: the price and «افزودن به سبد» along the bottom of a phone, once the buy box is out of sight */}
+      {buyBarWanted({ ordering: root?.ordering === true, notForGroup: add.notForGroup, out, choices: add.choices.length, retailPrice: shown.retailPrice }) ? <StickyBuyBar item={shown} /> : null}
     </div>
   );
 }
