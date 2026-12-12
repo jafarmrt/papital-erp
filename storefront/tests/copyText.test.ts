@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountToCopy, cardToCopy, ibanToCopy } from '../app/lib/copyText';
+import { amountToCopy, amountUnit, cardToCopy, ibanToCopy } from '../app/lib/copyText';
 
 describe('site review fix 3c: what «کپی» puts on the clipboard', () => {
   it('copies a card number as its sixteen Latin digits', () => {
@@ -18,5 +18,8 @@ describe('site review fix 3c: what «کپی» puts on the clipboard', () => {
     expect(amountToCopy('14500005')).toBe('14500005');
     expect(amountToCopy('')).toBe('');
     expect(amountToCopy('12a')).toBe('');
+    // and the button names that unit
+    expect(amountUnit('14500000')).toBe('تومان');
+    expect(amountUnit('14500005')).toBe('ریال');
   });
 });

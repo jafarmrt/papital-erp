@@ -2,28 +2,34 @@ import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 
 /**
- * Site review fix 3c (ر۳): «کپی» beside a number to type into a bank's app, drawn only once the page runs in the browser
- * (as «کپی کد» of site design piece 10): without JavaScript it could do nothing, and the number stands written beside
- * it, selectable at a tap. `label` names what it copies, for a screen reader («کپی شمارهٔ کارت»).
+ * Site review fix 3c (ر۳): «کپی» beside a number to type into a bank's app, drawn only once the page runs in a browser
+ * that can copy (as «کپی کد» of site design piece 10): without JavaScript, or on a page the browser lets no script copy
+ * from (an http address, some in-app browsers), it could do nothing, and the number stands written beside it, selectable
+ * at a tap. `label` names what it copies, for a screen reader («کپی شمارهٔ کارت»); what happened is said in a status
+ * line beside the button, since a button's own text is not read out again when it changes.
  */
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [running, setRunning] = useState(false);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => setRunning(true), []);
+  const [state, setState] = useState<'' | 'copied' | 'failed'>('');
+  useEffect(() => setRunning(typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function'), []);
   useEffect(() => {
-    if (!copied) return;
-    const back = window.setTimeout(() => setCopied(false), 2500);
+    if (!state) return;
+    const back = window.setTimeout(() => setState(''), 2500);
     return () => window.clearTimeout(back);
-  }, [copied]);
+  }, [state]);
   if (!running || !text) return null;
   const copy = () => {
-    navigator.clipboard?.writeText(text).then(() => setCopied(true), () => setCopied(false));
+    navigator.clipboard.writeText(text).then(() => setState('copied'), () => setState('failed'));
   };
+  const said = state === 'copied' ? 'کپی شد' : state === 'failed' ? 'کپی نشد' : '';
   return (
-    <button type="button" onClick={copy} aria-label={copied ? `${label}: کپی شد` : label} data-copy={text}
-      className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-control border border-brand/30 bg-card px-3 text-sm font-medium hover:border-brand">
-      {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-      <span aria-live="polite">{copied ? 'کپی شد' : 'کپی'}</span>
-    </button>
+    <span className="inline-flex shrink-0">
+      <button type="button" onClick={copy} aria-label={said ? `${label}: ${said}` : label} data-copy={text}
+        className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control border border-brand/30 bg-card px-3 text-sm font-medium hover:border-brand">
+        {state === 'copied' ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+        <span>{said || 'کپی'}</span>
+      </button>
+      <span role="status" className="sr-only">{said ? `${label}: ${said}` : ''}</span>
+    </span>
   );
 }

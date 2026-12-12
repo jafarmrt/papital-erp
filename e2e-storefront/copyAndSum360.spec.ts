@@ -6,6 +6,8 @@ import { expect, test, type Page } from '@playwright/test';
  * On a 360-pixel phone and on a 1280-pixel desktop, with nothing scrolling sideways.
  */
 
+const latin = (value: string) => value.replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+
 async function noSideScroll(page: Page, where: string) {
   const size = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
   expect(size.scroll, `${where}: the page scrolls sideways`).toBeLessThanOrEqual(size.client);
@@ -37,11 +39,20 @@ async function orderAndCopy(page: Page, width: number) {
   const copied = async (label: string) => {
     await page.getByRole('button', { name: label, exact: true }).click();
     await expect(page.getByRole('button', { name: `${label}: کپی شد` })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: `${label}: کپی شد` })).toHaveCount(1);
     return page.evaluate(() => navigator.clipboard.readText());
   };
-  expect(await copied('کپی شمارهٔ کارت')).toMatch(/^\d{16}$/);
-  expect(await copied('کپی شمارهٔ شبا')).toMatch(/^IR\d{24}$/);
-  expect(await copied('کپی مبلغ')).toMatch(/^[1-9]\d*$/);
+  // what the page writes beside each button, in Latin digits with the separators taken out
+  const shown = async (where: string) => latin(await page.locator(where).first().innerText()).replace(/[^0-9IR]/g, '');
+  const card = await copied('کپی شمارهٔ کارت');
+  expect(card).toMatch(/^\d{16}$/);
+  expect(card).toBe(await shown('dd:has([data-copy]) span[dir="ltr"] >> nth=0'));
+  const iban = await copied('کپی شمارهٔ شبا');
+  expect(iban).toMatch(/^IR\d{24}$/);
+  expect(iban).toBe(await shown('dd:has([data-copy]) span[dir="ltr"] >> nth=1'));
+  const amount = await copied('کپی مبلغ به تومان');
+  expect(amount).toMatch(/^[1-9]\d*$/);
+  expect(amount).toBe(await shown('#pay ~ div p span.font-extrabold'));
   await noSideScroll(page, `order after copying at ${width}`);
 }
 

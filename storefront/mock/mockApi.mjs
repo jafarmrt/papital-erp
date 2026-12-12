@@ -840,6 +840,8 @@ createServer(async (req, res) => {
       const priced = slug => ({ slug, price: products.find(p => p.slug === slug)?.retailPrice ?? '0', compareAtPrice: null, discountPercent: null, saleEndsOn: null, ...(group.prices?.[slug] ?? {}) });
       return send(res, 200, { data: { group: group.group, title: group.title ?? '', prices: group.slugs.map(priced) } });
     }
+    // site review fix 3c review: the ERP down for this read
+    if (session === 'prices-down-session') return send(res, 503, { error: 'down' });
     if (session === 'expired-session') return send(res, 401, { error: 'دوباره وارد شوید.', code: 'STOREFRONT_SESSION_REQUIRED' });
     if (group || session) return send(res, 403, { error: 'گروه خرید ندارید.', code: 'STOREFRONT_NO_GROUP' });
     return send(res, 200, { data: { group: '', prices: [] } });

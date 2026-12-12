@@ -19,3 +19,6 @@ export function amountToCopy(rial: string): string {
   const amount = BigInt(rial);
   return (amount % 10n === 0n ? amount / 10n : amount).toString();
 }
+
+/** the unit `amountToCopy` copies in, for the button's name: «کپی مبلغ به تومان» */
+export const amountUnit = (rial: string) => (/^\d+$/.test(rial) && BigInt(rial) % 10n !== 0n ? 'ریال' : 'تومان');

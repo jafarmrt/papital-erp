@@ -50,5 +50,8 @@ export async function cartPrices(request: Request, lines: CartLine[]) {
   const total = rows.reduce((sum, r) => (r.amount ? sum + BigInt(r.amount) : sum), 0n).toString();
   // v12 phase 11b: what the sales take off the shown lines (a guide, as every price here; the ERP prices the order)
   const saleOff = rows.reduce((sum, r) => (r.amount && r.listUnit ? sum + (BigInt(r.listUnit) - BigInt(r.unit)) * BigInt(r.quantity) : sum), 0n).toString();
-  return { rows, total, saleOff, buyer };
+  // site review fix 3c review: the group's prices could not be read (the ERP down, a timeout): a group's buyer would read
+  // the shop's prices as if they were theirs, so «ثبت سفارش» shows no sum then
+  const pricesUnread = Boolean(prices && prices.status >= 500);
+  return { rows, total, saleOff, buyer, pricesUnread };
 }

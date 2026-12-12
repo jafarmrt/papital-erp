@@ -114,8 +114,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   return {
     items: rows.map(r => ({ slug: r.slug, sku: r.sku, name: r.name, quantity: r.quantity })),
     // site review fix 3c (ر۴): the cart page's own sum, shown before the methods are quoted; none when a line has no
-    // price the cart can reckon (a product gone, one the group does not buy), so the summary stays as it was
-    itemsTotal: rows.every(r => r.amount && !r.notForGroup) ? { total: priced.total, afterSale: priced.saleOff !== '0' } : null,
+    // price the cart can reckon (a product gone, one the group does not buy, the group's prices not read), so the summary
+    // stays as it was
+    itemsTotal: !priced.pricesUnread && rows.every(r => r.amount && !r.notForGroup) ? { total: priced.total, afterSale: priced.saleOff !== '0' } : null,
     requestKey: randomUUID(),
     count: lines.reduce((sum, l) => sum + l.quantity, 0),
     prefill: {
@@ -295,8 +296,8 @@ export default function CheckoutPage({ loaderData, actionData }: Route.Component
   // v12 phase 11b: the items before the sales, and what the sales took off, beside the code
   const saleAmount = answer?.saleAmount && answer.saleAmount !== '0' && /^\d{1,20}$/.test(answer.itemsAmount ?? '') ? answer.saleAmount : '';
   const beforeSale = saleAmount ? (BigInt(answer?.itemsAmount ?? '0') + BigInt(saleAmount)).toString() : answer?.itemsAmount ?? '';
-  // v12 phase 10: «آغاز تسویه», once each time the page opens (not again after its own forms); no prices, since a group's
-  // buyer pays the group's and this page does not read them
+  // v12 phase 10: «آغاز تسویه», once each time the page opens (not again after its own forms); no prices, as before (the
+  // items' sum above is a guide on the page, not a figure for the analytics)
   const [visit] = useState(randomKey);
   useSaleEvent({ kind: 'begin_checkout', items: items.map(i => ({ id: i.sku || i.slug, name: i.name, price: '', quantity: i.quantity })) }, visit);
 

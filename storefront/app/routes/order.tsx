@@ -12,7 +12,7 @@ import { pageMeta } from '../lib/meta';
 import { Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
 import { ReceiptImageField } from '../components/ReceiptImageField';
 import { CopyButton } from '../components/CopyButton';
-import { amountToCopy, cardToCopy, ibanToCopy } from '../lib/copyText';
+import { amountToCopy, amountUnit, cardToCopy, ibanToCopy } from '../lib/copyText';
 import { purchaseEvent, useSaleEvent } from '../components/SaleEvents';
 import { useRootData } from '../root';
 import { productPath } from '../lib/brand';
@@ -187,12 +187,12 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
           <h2 id="pay" className="text-lg font-extrabold">{cardless ? 'پرداخت با شبا' : sheba ? 'پرداخت کارت‌به‌کارت یا با شبا' : 'پرداخت کارت‌به‌کارت'}</h2>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <p className="text-lg">مبلغ: <span className="font-extrabold">{formatPrice(order.payableAmount)}</span></p>
-            {partly ? null : <CopyButton text={amountToCopy(order.payableAmount)} label="کپی مبلغ" />}
+            {partly ? null : <CopyButton text={amountToCopy(order.payableAmount)} label={`کپی مبلغ به ${amountUnit(order.payableAmount)}`} />}
           </div>
           {partly ? (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <p data-remaining className="font-bold">رسیدهای فرستاده: {formatPrice(order.pendingAmount)}؛ مانده: <span className="text-brand">{formatPrice(order.remainingAmount)}</span></p>
-              <CopyButton text={amountToCopy(order.remainingAmount)} label="کپی مبلغ مانده" />
+              <CopyButton text={amountToCopy(order.remainingAmount)} label={`کپی مبلغ مانده به ${amountUnit(order.remainingAmount)}`} />
             </div>
           ) : null}
           <p className="text-sm leading-7 text-muted-foreground">
