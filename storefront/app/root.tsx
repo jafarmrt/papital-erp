@@ -24,6 +24,7 @@ import { FixedIntro } from './components/FixedIntro';
 import { CategoryLinks, ProductSearchForm } from './components/ProductSearch';
 import { NoticeBar } from './components/NoticeBar';
 import { NoticePopup } from './components/NoticePopup';
+import { useFieldChecks } from './components/FieldChecks';
 import { BAR_CLOSED_COOKIE, closedBarStamp } from './lib/notices';
 export { keepPageAfterFormSend as shouldRevalidate } from './lib/forms';
 
@@ -190,6 +191,7 @@ function useServiceWorker(enabled: boolean) {
 export default function App() {
   const data = useRootData();
   useServiceWorker(data?.pwa ?? false);
+  useFieldChecks();
   return (
     <>
       <NavigationProgress />
