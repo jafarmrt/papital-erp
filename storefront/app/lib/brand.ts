@@ -25,3 +25,6 @@ export const PWA_THEME = { background: '#f8fbff', theme: '#f8fbff' } as const;
  * square crop in a messenger keeps it). A page's own image, set in the ERP, always comes first.
  */
 export const DEFAULT_SHARE_IMAGE = { path: '/og-image.jpg', width: 1200, height: 630 } as const;
+
+/** Site review fix 3d (ر۷): where a buyer who signed in, signed up or set a password goes when no page asked for them */
+export const ACCOUNT_HOME = '/account';

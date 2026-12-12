@@ -3,6 +3,7 @@ import type { Route } from './+types/accountForgotPassword';
 import { publicSettings } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { accountCall, crossSite, safeNext, sameSite, sessionCookie, type SessionAnswer } from '../lib/account.server';
+import { ACCOUNT_HOME } from '../lib/brand';
 import { dropPendingChoices } from '../lib/stockAlerts.server';
 import { contactOf, contactWrong, proofFields, sendCode, verifyCode } from '../lib/contactCode.server';
 import { pageMeta } from '../lib/meta';
@@ -22,7 +23,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const settings = await publicSettings();
   return {
     smsLogin: settings.smsLogin === true, emailLogin: settings.emailLogin === true, ordering: settings.ordering === true,
-    next: safeNext(new URL(request.url).searchParams.get('next')), siteUrl: siteEnv().siteUrl,
+    next: safeNext(new URL(request.url).searchParams.get('next'), ACCOUNT_HOME), siteUrl: siteEnv().siteUrl,
   };
 }
 
@@ -36,7 +37,7 @@ export async function action({ request }: Route.ActionArgs): Promise<ActionAnswe
   const ways = { sms: settings.smsLogin === true, email: settings.emailLogin === true };
   const form = await request.formData();
   const intent = String(form.get('intent') ?? '');
-  const next = safeNext(String(form.get('next') ?? ''));
+  const next = safeNext(String(form.get('next') ?? ''), ACCOUNT_HOME);
   const typed = String(form.get('contact') ?? '').slice(0, 254);
   const contact = contactOf(typed);
   if (!contact) return { step: 'contact', contact: typed, error: contactWrong(ways.sms, ways.email) };

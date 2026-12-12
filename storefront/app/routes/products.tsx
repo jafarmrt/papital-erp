@@ -372,9 +372,11 @@ export default function Products({ loaderData }: Route.ComponentProps) {
         </header>
       )}
 
-      <div className="sticky top-16 z-20 -mx-4 mt-6 flex items-center gap-2 border-y border-border bg-background/95 px-4 py-2.5 backdrop-blur lg:top-20 lg:mx-0 lg:rounded-surface lg:border">
-        {/* the strip scrolls, so it keeps room on every side for a chip's focus ring (2px at 2px) */}
-        <ul className="scrollbar-none -mx-1 -my-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 py-1" aria-label="دسته‌ها">
+      <div className="sticky top-16 z-20 -mx-4 mt-6 flex flex-wrap items-center gap-2 border-y border-border bg-background/95 px-4 py-2.5 backdrop-blur lg:top-20 lg:mx-0 lg:flex-nowrap lg:rounded-surface lg:border">
+        {/* the strip scrolls, so it keeps room on every side for a chip's focus ring (2px at 2px); site review fix 3d (ر۵):
+            on a phone it has a line of its own above «فیلتر» and the order, and its far end fades so it reads as one that
+            slides */}
+        <ul className="scrollbar-none -mx-1 -my-1 flex min-w-0 basis-full gap-2 overflow-x-auto px-1 py-1 max-lg:[mask-image:linear-gradient(to_right,transparent,#000_2.5rem)] lg:flex-1 lg:basis-auto" aria-label="دسته‌ها" data-category-strip>
           <li><Link to={placeHref('')} className={chip(!category)}>همه</Link></li>
           {(root?.categories ?? []).map(c => (
             <li key={c.name}><Link to={placeHref(c.name)} className={chip(category === c.name)}>{c.name}</Link></li>
@@ -387,7 +389,7 @@ export default function Products({ loaderData }: Route.ComponentProps) {
           <SlidersHorizontal className="size-4" strokeWidth={1.75} aria-hidden />
           {on.length ? `فیلتر (${faNumber(on.length)})` : 'فیلتر'}
         </label>
-        <Form method="get" action={base} className="flex shrink-0 items-center gap-2">
+        <Form method="get" action={base} className="ms-auto flex shrink-0 items-center gap-2">
           {Object.entries(sortHidden).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
           <label htmlFor="sort" className="sr-only text-sm text-muted-foreground sm:not-sr-only">ترتیب</label>
           <select

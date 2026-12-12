@@ -129,7 +129,8 @@ export default function CartPage({ loaderData, actionData }: Route.ComponentProp
                           <Minus className="size-4" aria-hidden />
                         </button>
                         <span className="min-w-8 text-center font-bold" aria-label={`تعداد ${faNumber(row.quantity)}`}>{faNumber(row.quantity)}</span>
-                        <button type="submit" name="quantity" value={row.quantity + 1} disabled={busy || row.quantity >= row.limit} aria-label="یکی بیشتر" className="flex size-11 items-center justify-center disabled:opacity-50">
+                        <button type="submit" name="quantity" value={row.quantity + 1} disabled={busy || row.quantity >= row.limit} aria-label="یکی بیشتر"
+                          aria-describedby={row.stock?.status !== 'out' && row.limit > 0 && row.quantity === row.limit ? `cap-${row.slug}` : undefined} className="flex size-11 items-center justify-center disabled:opacity-50">
                           <Plus className="size-4" aria-hidden />
                         </button>
                       </Form>
@@ -142,6 +143,12 @@ export default function CartPage({ loaderData, actionData }: Route.ComponentProp
                     </Form>
                     {row.amount ? <p className="ms-auto font-bold">{formatPrice(row.amount)}</p> : null}
                   </div>
+                  {/* site review fix 3d (ر۶): «یکی بیشتر» stopped at the cap, and why */}
+                  {!row.gone && row.stock?.status !== 'out' && row.limit > 0 && row.quantity === row.limit ? (
+                    <p id={`cap-${row.slug}`} className="text-sm leading-6 text-muted-foreground" data-cart-cap>
+                      {row.byStock ? `فقط ${faNumber(row.limit)} عدد مانده است.` : `بیشترین تعداد برای هر سفارش ${faNumber(row.limit)} عدد است.`}
+                    </p>
+                  ) : null}
                 </div>
               </li>
             ))}
