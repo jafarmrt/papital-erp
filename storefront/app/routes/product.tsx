@@ -33,6 +33,7 @@ import { alertStateFor, alertsReachable } from '../lib/stockAlerts.server';
 import { clientAddress, sessionOf } from '../lib/account.server';
 import { reviewStateFor } from '../lib/reviews.server';
 import { reviewNote } from '../lib/reviews';
+import { relatedTitleOf } from '../lib/catalog';
 import { ProductReviews, type ReviewPart } from '../components/ProductReviews';
 import { REVIEWS_IN_JSON_LD, type StorefrontProductReviews } from '@erp/storefront/storefrontReviewContracts';
 
@@ -86,7 +87,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     // an item already shown as «از همین طرح» is not repeated in the row below it
     related: groupPricedList(sameCollection.data.filter(p => p.slug !== item.slug && !item.sameDesign.some(t => t.slug === p.slug)).slice(0, 8), buyer),
     sameDesign: groupPricedList(item.sameDesign, buyer),
-    relatedTitle: item.collections[0] ? `دیگر قطعه‌های کالکشن ${item.collections[0]}` : `دیگر ${item.category}‌ها`,
+    relatedTitle: relatedTitleOf(item),
     siteUrl: siteEnv().siteUrl,
     alert,
     reviews,

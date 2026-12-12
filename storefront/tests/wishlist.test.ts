@@ -253,8 +253,12 @@ describe('«علاقه‌مندی‌ها» on the pages', () => {
 
   it('shows «علاقه‌مندی‌های من» in «حساب من»', async () => {
     const buyer = await signedIn();
-    const link = /<a[^>]*data-wishlist-link[^>]*>/.exec((await page('/account', buyer.cookie)).html)?.[0] ?? '';
+    const html = (await page('/account', buyer.cookie)).html;
+    const link = /<a[^>]*data-wishlist-link[^>]*>/.exec(html)?.[0] ?? '';
     expect(link).toContain('href="/account/wishlist"');
+    // site review fix 4a: under «سفارش‌های من», which a buyer mostly comes for
+    expect(html.indexOf('id="orders"')).toBeGreaterThan(0);
+    expect(html.indexOf('id="orders"')).toBeLessThan(html.indexOf('data-wishlist-link'));
   });
 });
 
