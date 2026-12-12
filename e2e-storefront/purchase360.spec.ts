@@ -89,12 +89,12 @@ test('a buyer orders on a 360-pixel phone and pays in two receipts', async ({ pa
   await fitsThePhone(page, 'products');
   await page.locator('a[href="/p/tile-necklace-sample"]').first().click();
   await expect(page).toHaveURL(/\/p\/tile-necklace-sample$/);
-  await expect(page.getByRole('button', { name: 'افزودن به سبد' })).toBeVisible();
+  await expect(page.locator('#product-buy').getByRole('button', { name: 'افزودن به سبد' })).toBeVisible();
   await fitsThePhone(page, 'product');
 
   // 2. two into the cart
   await page.locator('#add-quantity').selectOption('2');
-  await page.getByRole('button', { name: 'افزودن به سبد' }).click();
+  await page.locator('#product-buy').getByRole('button', { name: 'افزودن به سبد' }).click();
   await expect(page).toHaveURL(/\/cart$/);
   await expect(page.getByRole('button', { name: 'یکی بیشتر' })).toBeVisible();
   await fitsThePhone(page, 'cart');
