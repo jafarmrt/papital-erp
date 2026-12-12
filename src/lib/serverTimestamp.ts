@@ -20,7 +20,8 @@ export function serverTimestampToUtcIso(value: string | null | undefined): strin
  */
 export function withUtcTimestampKeys<T>(value: T, keys: ReadonlySet<string>, opaqueKeys?: ReadonlySet<string>): T {
   if (Array.isArray(value)) return value.map((v) => withUtcTimestampKeys(v, keys, opaqueKeys)) as T;
-  if (!value || typeof value !== 'object' || value instanceof Date) return value;
+  // a value that writes its own JSON (a Date, a Money) goes as it is: walking its fields would change what it sends
+  if (!value || typeof value !== 'object' || typeof (value as { toJSON?: unknown }).toJSON === 'function') return value;
   const out: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
     if (opaqueKeys?.has(key)) out[key] = v;

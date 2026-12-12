@@ -11370,6 +11370,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // site design piece 11: «بستهٔ بخش‌ها», a block of sections a campaign page draws
   const { runStorefrontPageBlocksV12Tests } = await import('../regression/storefrontPageBlocksV12Tests.js');
   results.push(...await runStorefrontPageBlocksV12Tests(shouldRun));
+  // v12 site review fixes (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md)
+  const { runStorefrontSiteReviewFixesV12Tests } = await import('../regression/storefrontSiteReviewFixesV12Tests.js');
+  results.push(...await runStorefrontSiteReviewFixesV12Tests(shouldRun));
 
   return results;
 }
