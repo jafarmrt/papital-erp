@@ -179,7 +179,7 @@ describe('the site pages screen', () => {
     const save = await screen.findByRole('button', { name: 'ذخیرهٔ پیش‌نویس' }) as HTMLButtonElement;
     const ground = screen.getByLabelText('زمینه') as HTMLSelectElement;
     expect(ground.value).toBe('dark');
-    expect([...ground.options].map(option => option.text)).toEqual(['سفید', 'آبی روشن', 'سرمه‌ای']);
+    expect([...ground.options].map(option => option.text)).toEqual(['شیری', 'سفید کاشی', 'لاجوردی']);
     fireEvent.change(screen.getByLabelText('نوشتهٔ دکمه'), { target: { value: 'خرید از کارگاه' } });
     fireEvent.click(save);
     await waitFor(() => expect(calls('PUT')).toHaveLength(1));

@@ -68,11 +68,13 @@ export function SiteFooter({ data }: { data: RootData | undefined }) {
   const collections = (data?.collections ?? []).slice(0, 12);
   const linkColumns = columns?.length ?? (collections.length ? 3 : 2);
   return (
-    <footer className="mt-24 border-t border-border bg-muted text-foreground">
+    <footer data-tone="deep" className="mt-24 bg-primary text-primary-foreground">
+      {/* حاشیهٔ کاشی (راهنمای برند ۳٫۳، بخش ۶٫۳: قاب): نوار لوزی‌های لاجوردی و فیروزه‌ای با نقطهٔ زرین، از بستهٔ قلم ۱۲ */}
+      <div aria-hidden="true" className="h-[19px] border-y-4 border-background bg-background bg-[url(/brand-kit/border-band.svg)] bg-[length:44px_11px] bg-repeat-x" />
       <div className={`mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 ${FOOTER_GRID[2 + linkColumns] ?? 'lg:grid-cols-5'} lg:px-8`}>
         <div>
           {data?.logoUrl
-            ? <img src={data.logoUrl} alt={shop.brand.fullName} loading="lazy" className="h-12 w-auto max-w-48 object-contain" />
+            ? <span role="img" aria-label={shop.brand.fullName} className="block aspect-[2.35/1] h-14 bg-primary-foreground" style={{ WebkitMask: `url(${data.logoUrl}) right center / contain no-repeat`, mask: `url(${data.logoUrl}) right center / contain no-repeat` }} />
             : <p className="text-2xl font-extrabold">{shop.brand.name}</p>}
           {/* brand redesign piece D: the motto on its own line and with no full stop, as the brand book writes it */}
           <p className="mt-3 font-heading text-xl">{shop.brand.tagline}</p>

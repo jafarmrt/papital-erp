@@ -1,4 +1,4 @@
-// Brand redesign, piece C: the site's theme is the brand book's palette, type and shapes. These read the stylesheet and
+// Brand redesign, piece C, and brand book 3.3 (Azar 1405, option «الف»): the site's theme is the brand book's palette, type and shapes. These read the stylesheet and
 // the theme constant themselves, so a later change that drifts from the brand book (or loses contrast) fails here.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -12,50 +12,107 @@ import { cartCountLabel } from '../app/lib/format';
 import { contrast } from './contrast';
 
 const css = await readFile(path.join(import.meta.dirname, '../app/app.css'), 'utf8');
-const BRAND = { navy: '#162644', mist: '#e9f1fe', 'mid-blue': '#3c5582', page: '#f8fbff', 'ink-soft': '#4a5a78', line: '#c9d8f5', 'ink-on-navy': '#a9bde0' };
+const BRAND = {
+  lajvard: '#1c3080', shiri: '#f5eedd', 'shiri-dark': '#e9e2d2', panel: '#fbf8f0', firoozei: '#2aa7b5', 'firoozei-ink': '#0e6e7b',
+  zarrin: '#dda62f', laki: '#a53b2a', sormeh: '#162644', 'ink-soft': '#5a607a', line: '#e3d9c3',
+};
+/** the old palette (brand book v2: mist, mid blue, the near-white page, ink on navy, the blue line) and the old green and red */
+const OLD = ['#f8fbff', '#e9f1fe', '#3c5582', '#a9bde0', '#c9d8f5', '#4a5a78', '#00774b', '#c51a38'];
+const ON_LAPIS_MUTED = '#c9cee3';
 const token = (name: string) => new RegExp(`\\n  --${name}: ([^;]+);`).exec(css)?.[1] ?? '';
 const resolve = (value: string): string => {
   const named = /^var\(--papital-([a-z-]+)\)$/.exec(value);
   return named ? (BRAND as Record<string, string>)[named[1]] ?? '' : value;
 };
+/** a colour at an alpha over another, as the eye sees it */
+const over = (colour: string, alpha: number, ground: string) => {
+  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const [top, bottom] = [rgb(colour), rgb(ground)];
+  return `#${top.map((c, i) => Math.round(alpha * c + (1 - alpha) * bottom[i]).toString(16).padStart(2, '0')).join('')}`;
+};
 
-describe('the brand book palette', () => {
-  it('names the seven screen colours of the brand book, and never the bronze foil', async () => {
-    for (const [name, hex] of Object.entries(BRAND)) expect(token(`papital-${name}`), name).toBe(hex);
+describe('the brand book 3.3 palette', () => {
+  it('names the screen colours of brand book 3.3 (the plain milk-white ground), and never the bronze foil', async () => {
+    for (const [name, hex] of Object.entries(BRAND)) expect(token(`papital-${name}`).split(' ')[0], name).toBe(hex);
     const sources = ['../app/app.css', '../app/root.tsx', '../app/lib/brand.ts', '../app/routes/serviceWorker.ts'];
     for (const file of sources) expect(await readFile(path.join(import.meta.dirname, file), 'utf8'), file).not.toMatch(/a88a5a/i);
   });
 
-  it('maps the theme onto it: navy ink and buttons on the near-white page, white photo frames, mist surfaces', () => {
-    expect(resolve(token('background'))).toBe(BRAND.page);
-    expect(resolve(token('foreground'))).toBe(BRAND.navy);
-    expect(resolve(token('primary'))).toBe(BRAND.navy);
-    expect(token('card')).toBe('#ffffff');
-    expect(resolve(token('muted'))).toBe(BRAND.mist);
-    expect(resolve(token('brand'))).toBe(BRAND['mid-blue']);
+  it('maps the theme onto it: milk-white page and header, tile-white cards, lapis titles, buttons and links, ink text', () => {
+    expect(resolve(token('background'))).toBe(BRAND.shiri);
+    expect(resolve(token('foreground'))).toBe(BRAND.sormeh);
+    expect(resolve(token('primary'))).toBe(BRAND.lajvard);
+    expect(resolve(token('primary-foreground'))).toBe(BRAND.shiri);
+    expect(resolve(token('card'))).toBe(BRAND.panel);
+    expect(resolve(token('muted'))).toBe(BRAND.panel);
+    expect(resolve(token('brand'))).toBe(BRAND.lajvard);
+    expect(resolve(token('chrome'))).toBe(BRAND.shiri);
+    expect(resolve(token('chrome-foreground'))).toBe(BRAND.lajvard);
     expect(resolve(token('border'))).toBe(BRAND.line);
+    expect(resolve(token('ring'))).toBe(BRAND.lajvard);
+    expect(resolve(token('success'))).toBe(BRAND['firoozei-ink']);
+    expect(resolve(token('destructive'))).toBe(BRAND.laki);
+    expect(resolve(token('sale'))).toBe(BRAND.laki);
+    expect(resolve(token('sale-foreground'))).toBe(BRAND.shiri);
+    expect(css).toMatch(/h1, h2 \{ font-family: var\(--font-heading\); color: var\(--papital-lajvard\); \}/);
   });
 
   it('keeps every text pair of the theme at 4.5:1 or more', () => {
     const pairs: [string, string][] = [
       ['foreground', 'background'], ['foreground', 'muted'], ['muted-foreground', 'background'], ['muted-foreground', 'muted'], ['muted-foreground', 'card'],
-      ['primary-foreground', 'primary'], ['brand-foreground', 'brand'], ['brand', 'background'], ['brand', 'card'], ['brand', 'muted'], ['tile', 'primary'],
+      ['primary-foreground', 'primary'], ['brand-foreground', 'brand'], ['brand', 'background'], ['brand', 'card'], ['brand', 'muted'],
       ['success', 'background'], ['success', 'muted'], ['success', 'card'], ['destructive', 'background'], ['destructive', 'muted'], ['destructive', 'card'],
+      ['sale-foreground', 'sale'], ['chrome-foreground', 'chrome'],
     ];
     for (const [text, ground] of pairs) {
       expect(contrast(resolve(token(text)), resolve(token(ground))), `${text} on ${ground}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it('gives the browser bar and the installed app the page colour', () => {
-    expect(PWA_THEME).toEqual({ background: BRAND.page, theme: BRAND.page });
+  it('keeps the pairs the site guide measured: ink and lapis on milk-white, the secondary inks, gold and milk-white on lapis', () => {
+    expect(contrast(BRAND.sormeh, BRAND.shiri)).toBeGreaterThanOrEqual(13);
+    expect(contrast(BRAND.lajvard, BRAND.shiri)).toBeGreaterThanOrEqual(10);
+    expect(contrast(BRAND['ink-soft'], BRAND.shiri)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(BRAND['ink-soft'], BRAND.panel)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(ON_LAPIS_MUTED, BRAND.lajvard)).toBeGreaterThanOrEqual(7);
+    expect(contrast(BRAND.zarrin, BRAND.lajvard)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(BRAND.shiri, BRAND.laki)).toBeGreaterThanOrEqual(4.5);
+    // the slider's words: milk-white on the lapis curtain at 80%, even over a pure white photo
+    expect(contrast(BRAND.shiri, over(BRAND.lajvard, 0.8, '#ffffff'))).toBeGreaterThanOrEqual(4.5);
+    // and the deep sections take that secondary ink and a milk-white hairline by themselves
+    expect(css).toContain(`[data-tone="deep"] { --foreground: var(--papital-shiri); --muted-foreground: ${ON_LAPIS_MUTED};`);
+    // turquoise and gold never stand as text on a light ground: too faint there (the guide's 2.5:1 and 1.9:1)
+    expect(contrast(BRAND.firoozei, BRAND.shiri)).toBeLessThan(3);
+    expect(contrast(BRAND.zarrin, BRAND.shiri)).toBeLessThan(3);
+  });
+
+  it('gives the browser bar and the installed app the milk-white page colour', () => {
+    expect(PWA_THEME).toEqual({ background: BRAND.shiri, theme: BRAND.shiri });
+  });
+
+  it('leaves no colour of the old palette in the site, and the dark milk-white on no large ground', async () => {
+    const app = path.join(import.meta.dirname, '../app');
+    const files = (await readdir(app, { recursive: true })).filter(name => /\.(tsx?|css)$/.test(name));
+    for (const name of files) {
+      const source = (await readFile(path.join(app, name), 'utf8')).toLowerCase();
+      for (const old of OLD) expect(source.includes(old), `${name}: ${old}`).toBe(false);
+      for (const old of ['papital-navy', 'papital-mist', 'papital-mid-blue', 'papital-page', 'ink-on-navy']) expect(source.includes(old), `${name}: ${old}`).toBe(false);
+    }
+    // the dark milk-white is a small label's colour only: no theme token, so no bg-* utility can paint a section with it
+    expect(css.match(/var\(--papital-shiri-dark\)/g)).toBeNull();
+  });
+
+  it('draws no gradient on any ground of the site', async () => {
+    const app = path.join(import.meta.dirname, '../app');
+    const files = (await readdir(app, { recursive: true })).filter(name => /\.tsx?$/.test(name));
+    for (const name of files) expect(classTexts(name, await readFile(path.join(app, name), 'utf8')), name).not.toMatch(/\bbg-(?:linear|radial|conic|gradient)-/);
   });
 });
 
 describe('the brand book type and shapes', () => {
   it('sets h1 and h2 in Doran with Vazirmatn behind it, and a small h2 in Vazirmatn', () => {
     expect(css).toMatch(/--font-heading: 'Doran', 'Vazirmatn'/);
-    expect(css).toMatch(/h1, h2 \{ font-family: var\(--font-heading\); \}/);
+    expect(css).toMatch(/h1, h2 \{ font-family: var\(--font-heading\); color: var\(--papital-lajvard\); \}/);
     expect(css).toMatch(/h2:where\(\.text-base, \.text-lg, \.text-sm\) \{ font-family: var\(--font-sans\); \}/);
   });
 
@@ -216,7 +273,7 @@ describe('the pages as drawn', () => {
       const address = entry[1] ? `${entry[0]} (${entry[1].split('=')[0]})` : entry[0];
       expect(page, address).not.toMatch(OFF_BRAND);
     }
-    // the cart's count in the header and the bottom bar was really drawn, as a small square-cornered mid-blue label
+    // the cart's count in the header and the bottom bar was really drawn, as a small square-cornered lapis label
     const checkout = await drawn(PAGES.find(([address, cookie]) => address === '/checkout' && cookie)!);
     expect(checkout.match(/class="absolute [^"]*\brounded-control bg-brand\b[^"]*\btext-sm\b[^"]*"/g)).toHaveLength(2);
   });

@@ -7,7 +7,7 @@ import { PageButton, PageImg, Title } from './PagePieces';
  * Site design piece 12 (docs/roadmap/V12_SITE_DESIGN_START_PLAN.md §10.8): the two parts of a page made of cards.
  * «کاشی‌های عکس‌دار»: two columns on a phone; from `lg` four columns up to four tiles and three for five or six.
  * «گام‌ها»: numbered cards (the number in Persian digits, the display face, the brand's blue), a lying photo above a
- * card when it has one. The cards are white on any ground, so their words read the same on a navy one.
+ * card when it has one. The cards are white on any ground, so their words read the same on a lapis one.
  */
 type Part<K extends SitePageSection['kind']> = Extract<SitePageSection, { kind: K }>;
 
@@ -37,7 +37,7 @@ export function StepsPart({ section, lead, deep }: { section: Part<'steps'>; lea
       <Title lead={lead}>{section.title}</Title>
       <ol className={`grid gap-4 lg:gap-5 ${STEP_COLUMNS[section.steps.length] ?? ''}`}>
         {section.steps.map((step, i) => (
-          <li key={i} className="flex min-w-0 flex-col overflow-hidden rounded-surface border border-border bg-card text-foreground">
+          <li key={i} data-tone="light" className="flex min-w-0 flex-col overflow-hidden rounded-surface border border-border bg-card text-foreground">
             {step.image ? <PageImg image={step.image} sizes="(min-width: 1024px) 320px, (min-width: 640px) 48vw, 100vw" className="aspect-[4/3] w-full object-cover" /> : null}
             <div className="space-y-2 p-4 lg:p-5">
               {/* the list says the order to a screen reader; the number is for the eye */}

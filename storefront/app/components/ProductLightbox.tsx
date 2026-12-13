@@ -52,7 +52,8 @@ export function ProductLightbox({ images, start, onClosed }: { images: readonly 
   const near = (i: number) => Math.abs(i - start) <= 1 || (moved.current && Math.abs(i - current) <= 1);
   const pressedGround = useRef(false);
   const many = images.length > 1;
-  const control = 'bg-card/90 text-foreground shadow hover:bg-card';
+  // a light button on the deep window: lapis icons on tile-white (the window's own text is milk-white)
+  const control = 'bg-card/90 text-primary shadow hover:bg-card';
   return (
     <dialog
       ref={dialog} aria-label="تصویرهای محصول در اندازهٔ بزرگ" data-tone="deep" data-photo-zoom

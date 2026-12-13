@@ -17,10 +17,11 @@ export const NOTICE_KIND_TITLES: Readonly<Record<NoticeKind, string>> = { bar: '
 export const NOTICE_COLORS = ['brand', 'dark', 'cream'] as const;
 export type NoticeColor = typeof NOTICE_COLORS[number];
 /**
- * Brand redesign: the site draws a `brand` bar in navy like `dark` (the brand book never fills a whole bar with its mid
- * blue), so the ERP offers the two bars the site has (`NOTICE_COLOR_CHOICES`) and shows a saved `brand` as «سرمه‌ای»
+ * Brand book 3.3: the site draws a `brand` bar in lapis like `dark` (milk-white words), and `cream` as a light tile-white
+ * bar with ink words, so the ERP offers the two bars the site has (`NOTICE_COLOR_CHOICES`) and shows a saved `brand` as
+ * «لاجوردی»
  */
-export const NOTICE_COLOR_TITLES: Readonly<Record<NoticeColor, string>> = { brand: 'سرمه‌ای', dark: 'سرمه‌ای', cream: 'آبی روشن' };
+export const NOTICE_COLOR_TITLES: Readonly<Record<NoticeColor, string>> = { brand: 'لاجوردی', dark: 'لاجوردی', cream: 'روشن' };
 export const NOTICE_COLOR_CHOICES = ['dark', 'cream'] as const satisfies readonly NoticeColor[];
 /** the choice a saved bar colour is shown as */
 export const noticeColorChoice = (color: NoticeColor): typeof NOTICE_COLOR_CHOICES[number] => (color === 'brand' ? 'dark' : color);

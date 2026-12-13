@@ -1,4 +1,5 @@
-// Brand redesign, piece D: the brand book's icons and social card (its v02 web files) stand in until the shop sets its own
+// Brand redesign, piece D, and brand book 3.3: the brand book's icons and social card (digital pack 12 v04, milk-white
+// ground) stand in until the shop sets its own
 // in the ERP, the logo is drawn no smaller than the brand book allows, and the footer writes the motto as the book does.
 // Run `npm run build` first.
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -61,12 +62,12 @@ describe('the brand book icons and social card', () => {
     const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + i * 16]);
     expect(sizes).toEqual(expect.arrayContaining([16, 32]));
     expect(jpegSize(await publicFile('og-image.jpg'))).toEqual({ width: DEFAULT_SHARE_IMAGE.width, height: DEFAULT_SHARE_IMAGE.height });
-    // the small icon is the three-diamond cluster in the brand book's navy and mist, never the old blue tile
-    const svg = (await publicFile('favicon.svg')).toString('utf8');
-    expect(svg).toContain('#162644');
-    expect(svg.toLowerCase()).toContain('#e9f1fe');
+    // the small icon is the three-diamond cluster in milk-white on a lapis tile (brand book 3.3), never the old navy and mist
+    const svg = (await publicFile('favicon.svg')).toString('utf8').toLowerCase();
+    expect(svg).toContain('#1c3080');
+    expect(svg).toContain('#f5eedd');
     expect(svg.match(/<path /g)).toHaveLength(3);
-    expect(svg).not.toContain('#1f3f8f');
+    for (const old of ['#162644', '#e9f1fe', '#1f3f8f']) expect(svg).not.toContain(old);
   });
 
   it('names them in every page head while the ERP sets no icon', async () => {
@@ -121,7 +122,7 @@ describe('the home-screen icon and the worker', () => {
     process.env.STOREFRONT_PWA = '1';
     try {
       const worker = await (await handle(new Request('http://localhost/sw.js'))).text();
-      expect(worker).toMatch(/STATIC = 'papital-static-v2'/);
+      expect(worker).toMatch(/STATIC = 'papital-static-v3'/);
       // product photos are named by their content: a new icon is no reason to fetch them all again
       expect(worker).toMatch(/MEDIA = 'papital-media-v1'/);
       // the install and a missing icon or font ask the server, never the browser's own copy
