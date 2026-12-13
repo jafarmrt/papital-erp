@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
 import { DEFAULT_SHARE_IMAGE } from '../app/lib/brand';
-import { DEFAULT_HOME_SCREEN_ICON, homeScreenIcon } from '../app/lib/brandImage.server';
+import { DEFAULT_HOME_SCREEN_ICON, homeScreenIcon, logoMaskable } from '../app/lib/brandImage.server';
 
 const PORT = 3952;
 const KEY = 'test-key-not-a-secret';
@@ -150,5 +150,36 @@ describe('the logo and the motto', () => {
     expect(motto).not.toBe('');
     expect(motto.endsWith('.')).toBe(false);
     expect(footer).not.toContain(`${motto}.`);
+  });
+});
+
+describe('the footer logo on lapis (brand book 3.3)', () => {
+  const dataUrl = (type: string, bytes: Buffer) => `data:${type};base64,${bytes.toString('base64')}`;
+  /** a PNG header with the given colour type (byte 25) */
+  const png = (colourType: number) => {
+    const bytes = Buffer.alloc(33);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+    bytes.writeUInt32BE(13, 8);
+    bytes.write('IHDR', 12, 'latin1');
+    bytes.writeUInt32BE(400, 16);
+    bytes.writeUInt32BE(170, 20);
+    bytes[24] = 8;
+    bytes[25] = colourType;
+    return dataUrl('image/png', bytes);
+  };
+
+  it('masks only a logo that can be transparent: an SVG, or a PNG with alpha or a palette', () => {
+    expect(logoMaskable(dataUrl('image/svg+xml', Buffer.from('<svg/>')))).toBe(true);
+    for (const type of [3, 4, 6]) expect(logoMaskable(png(type)), String(type)).toBe(true);
+    // red before: an opaque PNG or a JPEG was masked into a solid milk-white block
+    for (const type of [0, 2]) expect(logoMaskable(png(type)), String(type)).toBe(false);
+    expect(logoMaskable(dataUrl('image/jpeg', Buffer.from([0xff, 0xd8, 0xff, 0xe0])))).toBe(false);
+    expect(logoMaskable('')).toBe(false);
+  });
+
+  it('draws the sample shop\'s SVG logo milk-white through the mask, on the lapis footer', async () => {
+    const footer = /<footer\b[^]*?<\/footer>/.exec(await drawn('/'))?.[0] ?? '';
+    expect(footer).toMatch(/^<footer data-tone="deep" class="[^"]*\bbg-primary\b/);
+    expect(footer).toMatch(/<span role="img" aria-label="[^"]+" data-footer-logo="mask" class="[^"]*\bbg-primary-foreground\b[^"]*" style="[^"]*mask:url\(\/brand\/logo\?v=[0-9a-f]{12}\)/);
   });
 });

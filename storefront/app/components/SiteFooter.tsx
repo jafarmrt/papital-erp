@@ -73,9 +73,14 @@ export function SiteFooter({ data }: { data: RootData | undefined }) {
       <div aria-hidden="true" className="h-[19px] border-y-4 border-background bg-background bg-[url(/brand-kit/border-band.svg)] bg-[length:44px_11px] bg-repeat-x" />
       <div className={`mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 ${FOOTER_GRID[2 + linkColumns] ?? 'lg:grid-cols-5'} lg:px-8`}>
         <div>
-          {data?.logoUrl
-            ? <span role="img" aria-label={shop.brand.fullName} className="block aspect-[2.35/1] h-14 bg-primary-foreground" style={{ WebkitMask: `url(${data.logoUrl}) right center / contain no-repeat`, mask: `url(${data.logoUrl}) right center / contain no-repeat` }} />
-            : <p className="text-2xl font-extrabold">{shop.brand.name}</p>}
+          {/* brand book 3.3: the ERP's one (lapis) logo, drawn milk-white on the lapis footer through a mask; a logo that
+              cannot be transparent (a JPEG, an opaque PNG) would be a solid block that way, so it sits on a small
+              milk-white plate as it is */}
+          {data?.logoUrl && data.logoMaskable
+            ? <span role="img" aria-label={shop.brand.fullName} data-footer-logo="mask" className="block aspect-[2.35/1] h-14 bg-primary-foreground" style={{ WebkitMask: `url(${data.logoUrl}) right center / contain no-repeat`, mask: `url(${data.logoUrl}) right center / contain no-repeat` }} />
+            : data?.logoUrl
+              ? <span className="inline-block rounded-control bg-primary-foreground px-3 py-2"><img src={data.logoUrl} alt={shop.brand.fullName} loading="lazy" data-footer-logo="plate" className="h-12 w-auto max-w-48 object-contain" /></span>
+              : <p className="text-2xl font-extrabold">{shop.brand.name}</p>}
           {/* brand redesign piece D: the motto on its own line and with no full stop, as the brand book writes it */}
           <p className="mt-3 font-heading text-xl">{shop.brand.tagline}</p>
           <p className="mt-2 text-muted-foreground">{shop.footerNote}</p>

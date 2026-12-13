@@ -43,8 +43,10 @@ const isDeep = (background: SectionBackground) => background === 'brand' || back
 const ICONS = PAGE_ICON_SHAPES;
 const CARD_COLUMNS: Readonly<Record<number, string>> = { 1: '', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-2 lg:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4' };
 
-/** `listClassName`: the list is a white card, so on a deep ground it is given the dark text of a card */
-/** the list is a tile-white card, so on a lapis section it says it is light again (its words and lines turn dark) */
+/**
+ * The list is a tile-white card, so on a lapis section it says it is light again (its words and lines turn dark);
+ * `listClassName` gives it the dark text of a card there too
+ */
 export function ShippingMethodsList({ shipping, listClassName = '' }: { shipping: ShippingView; listClassName?: string }) {
   const free = shipping.methods.filter(m => m.free);
   return (

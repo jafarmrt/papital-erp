@@ -16,6 +16,19 @@ export function decodeDataUrl(dataUrl: string): { type: string; bytes: Buffer } 
   return match ? { type: match[1], bytes: Buffer.from(match[2], 'base64') } : null;
 }
 
+/**
+ * Brand book 3.3: the footer draws the ERP's lapis logo in milk-white through a CSS mask, which follows the picture's
+ * transparency. So only a logo that can be transparent is masked: an SVG, or a PNG whose colour type has an alpha channel
+ * or a palette (which may carry one). A JPEG or WebP, or an opaque PNG, would come out a solid block; the footer draws
+ * those as they are, on a small milk-white plate.
+ */
+export function logoMaskable(logo: string): boolean {
+  const image = decodeDataUrl(logo);
+  if (!image) return false;
+  if (image.type === 'image/svg+xml') return true;
+  return image.type === 'image/png' && pngSize(image.bytes) !== null && [3, 4, 6].includes(image.bytes[25]);
+}
+
 /** the brand book's home-screen icon (180px, brand redesign piece D), drawn while the ERP's icon cannot stand in for it */
 export const DEFAULT_HOME_SCREEN_ICON = '/apple-touch-icon.png';
 
