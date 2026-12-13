@@ -38,7 +38,7 @@ export function ShopPhotoPart({ section, lead, deep }: { section: Part; lead: bo
           <PageImg image={section.image} eager={lead} sizes="(min-width: 1024px) 720px, 100vw" className="block w-full rounded-surface" />
           {spots.map((spot, i) => (
             <a key={spot.product.slug} href={`#${base}-${i + 1}`} style={{ left: inside(spot.x), top: inside(spot.y) }} aria-label={`قطعهٔ ${faNumber(i + 1)}: ${spot.product.name}`}
-              className="absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-control border border-primary bg-card font-bold text-primary shadow-sm transition-colors duration-(--motion) hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              className="absolute flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-control border border-primary bg-card font-bold text-primary shadow-sm transition-colors duration-(--motion) hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
               {faNumber(i + 1)}
             </a>
           ))}

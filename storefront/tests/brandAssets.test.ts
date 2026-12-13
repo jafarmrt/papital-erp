@@ -155,24 +155,35 @@ describe('the logo and the motto', () => {
 
 describe('the footer logo on lapis (brand book 3.3)', () => {
   const dataUrl = (type: string, bytes: Buffer) => `data:${type};base64,${bytes.toString('base64')}`;
-  /** a PNG header with the given colour type (byte 25) */
-  const png = (colourType: number) => {
-    const bytes = Buffer.alloc(33);
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
-    bytes.writeUInt32BE(13, 8);
-    bytes.write('IHDR', 12, 'latin1');
-    bytes.writeUInt32BE(400, 16);
-    bytes.writeUInt32BE(170, 20);
-    bytes[24] = 8;
-    bytes[25] = colourType;
+  /** a chunk: length, type, data and an (unchecked) checksum */
+  const chunk = (type: string, data: Buffer) => {
+    const bytes = Buffer.alloc(12 + data.length);
+    bytes.writeUInt32BE(data.length, 0);
+    bytes.write(type, 4, 'latin1');
+    data.copy(bytes, 8);
+    return bytes;
+  };
+  /** a PNG with the given colour type (byte 25), with or without a tRNS chunk before its image data */
+  const png = (colourType: number, transparency = false) => {
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(400, 0);
+    header.writeUInt32BE(170, 4);
+    header[8] = 8;
+    header[9] = colourType;
+    const bytes = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header),
+      ...(colourType === 3 ? [chunk('PLTE', Buffer.alloc(6))] : []), ...(transparency ? [chunk('tRNS', Buffer.alloc(2))] : []),
+      chunk('IDAT', Buffer.alloc(4)), chunk('IEND', Buffer.alloc(0)),
+    ]);
     return dataUrl('image/png', bytes);
   };
 
-  it('masks only a logo that can be transparent: an SVG, or a PNG with alpha or a palette', () => {
+  it('masks only a logo that can be transparent: an SVG, or a PNG with alpha or a transparency chunk', () => {
     expect(logoMaskable(dataUrl('image/svg+xml', Buffer.from('<svg/>')))).toBe(true);
-    for (const type of [3, 4, 6]) expect(logoMaskable(png(type)), String(type)).toBe(true);
-    // red before: an opaque PNG or a JPEG was masked into a solid milk-white block
-    for (const type of [0, 2]) expect(logoMaskable(png(type)), String(type)).toBe(false);
+    for (const type of [4, 6]) expect(logoMaskable(png(type)), String(type)).toBe(true);
+    for (const type of [0, 2, 3]) expect(logoMaskable(png(type, true)), `${type} with tRNS`).toBe(true);
+    // red before: an opaque PNG (a palette one included) or a JPEG was masked into a solid milk-white block
+    for (const type of [0, 2, 3]) expect(logoMaskable(png(type)), String(type)).toBe(false);
     expect(logoMaskable(dataUrl('image/jpeg', Buffer.from([0xff, 0xd8, 0xff, 0xe0])))).toBe(false);
     expect(logoMaskable('')).toBe(false);
   });
