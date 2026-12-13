@@ -60,7 +60,9 @@ export function StorefrontProductsSection({ canManage }: { canManage: boolean })
       {page && page.data.length === 0 && <p className="text-xs text-slate-500">کالایی با این شرط‌ها پیدا نشد.</p>}
 
       {page && page.data.length > 0 && (
-        <div className="overflow-x-auto">
+        // site review fix 4b: `relative`, so the hidden «کار» heading (sr-only, placed absolutely) is clipped by this scrolling
+        // box: without it the heading was placed from an outer box, past the phone's edge, and the whole page scrolled sideways
+        <div className="relative overflow-x-auto" data-products-scroll>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-xs text-slate-500">
