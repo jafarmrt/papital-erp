@@ -131,7 +131,8 @@ describe('the news of the site', () => {
   it('draws an item with its title, day, cover and text, keeping only the parts and marks a news item may have', async () => {
     const { status, html } = await page('/news/yalda-night');
     expect(status).toBe(200);
-    const article = html.slice(html.indexOf('data-news-item="yalda-night"'));
+    // up to the footer, which is a lapis ground of its own (brand book 3.3)
+    const article = html.slice(html.indexOf('data-news-item="yalda-night"'), html.indexOf('<footer'));
     expect(article).toMatch(/<h1[^>]*>شب یلدا در گالری<\/h1>/);
     expect((html.match(/<h1/g) ?? []).length).toBe(1);
     expect(article).toMatch(/<time dateTime="2026-12-20">۲۹ آذر ۱۴۰۵<\/time>/);

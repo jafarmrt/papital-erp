@@ -29,8 +29,8 @@ export interface ShippingView {
 
 /**
  * The four grounds of a section. The ERP keeps the names it was first given (`cream`, `brand`); `ui` titles there say what
- * the site draws. Brand redesign: the brand book allows its mid blue only for links and stress (at most a tenth of a
- * surface), never as a whole ground, so the `brand` ground is drawn in navy like `dark` until the ERP's choice is renamed.
+ * the site draws. Brand book 3.3: `white` is the milk-white page, `cream` tile-white, and the old `brand` ground is drawn
+ * solid lapis like `dark` (the ERP shows both as «لاجوردی»).
  */
 const GROUNDS: Readonly<Record<SectionBackground, string>> = {
   white: 'bg-background text-foreground',
@@ -43,13 +43,16 @@ const isDeep = (background: SectionBackground) => background === 'brand' || back
 const ICONS = PAGE_ICON_SHAPES;
 const CARD_COLUMNS: Readonly<Record<number, string>> = { 1: '', 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-2 lg:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4' };
 
-/** `listClassName`: the list is a white card, so on a deep ground it is given the dark text of a card */
+/**
+ * The list is a tile-white card, so on a lapis section it says it is light again (its words and lines turn dark);
+ * `listClassName` gives it the dark text of a card there too
+ */
 export function ShippingMethodsList({ shipping, listClassName = '' }: { shipping: ShippingView; listClassName?: string }) {
   const free = shipping.methods.filter(m => m.free);
   return (
     <>
       {shipping.methods.length ? (
-        <ul className={`divide-y divide-border rounded-surface border border-border bg-card${listClassName ? ` ${listClassName}` : ''}`}>
+        <ul data-tone="light" className={`divide-y divide-border rounded-surface border border-border bg-card${listClassName ? ` ${listClassName}` : ''}`}>
           {shipping.methods.map(m => (
             <li key={m.title} className="space-y-1 px-4 py-4">
               <p className="font-bold text-foreground">{m.title}</p>

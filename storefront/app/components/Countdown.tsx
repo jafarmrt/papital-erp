@@ -64,7 +64,8 @@ export function Countdown({ to, then = null, children, inline = false, lead = ''
       <p className="sr-only">{`تا پایان این پیشنهاد ${spoken(left)}`}</p>
       <div aria-hidden className="flex items-end gap-2">
         {boxes.map(([value, unit]) => (
-          <span key={unit} className="flex min-w-16 flex-col items-center rounded-control border border-border bg-card px-3 py-2">
+          // a tile-white box, light again on the lapis home banner (brand book 3.3)
+          <span key={unit} data-tone="light" className="flex min-w-16 flex-col items-center rounded-control border border-border bg-card px-3 py-2">
             <span className="text-2xl font-bold leading-8 tabular-nums text-foreground">{faDigits(value)}</span>
             <span className="text-sm text-muted-foreground">{unit}</span>
           </span>

@@ -23,6 +23,7 @@ export function ProductImage({ image, sizes, eager = false, className = '' }: { 
       loading={eager ? 'eager' : 'lazy'}
       fetchPriority={eager ? 'high' : undefined}
       decoding="async"
+      data-product-photo
       className={`aspect-[4/5] w-full bg-card object-contain ${className}`}
     />
   );
@@ -46,6 +47,7 @@ function HoverImage({ image }: { image: StorefrontImage }) {
       loading="lazy"
       decoding="async"
       data-card-hover
+      data-product-photo
       className="absolute inset-0 hidden h-full w-full bg-card object-contain opacity-0 [@media(hover:hover)]:block transition-opacity duration-300 ease-motion group-hover:opacity-100"
     />
   );
@@ -66,8 +68,9 @@ export function ProductCard({ product, eager = false, badge = '' }: { product: S
           image={product.cover}
           eager={eager}
           sizes={CARD_SIZES}
-          // site design piece 7: a card with a second photo shows it under a pointer instead of zooming the first
-          className={hover ? '' : 'transition-transform duration-500 ease-motion group-hover:scale-[1.03]'}
+          // site design piece 7: a card with a second photo shows it under a pointer instead of zooming the first; the
+          // cover fades out under it, since both photos are multiplied onto the card (app.css) and would mix otherwise
+          className={hover ? 'transition-opacity duration-300 ease-motion [@media(hover:hover)]:group-hover:opacity-0' : 'transition-transform duration-500 ease-motion group-hover:scale-[1.03]'}
         />
         {hover ? <HoverImage image={hover} /> : null}
         {product.stock.status !== 'in_stock' ? (

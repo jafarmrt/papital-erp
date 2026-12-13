@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
 /*
- * Papital storefront design language: editorial paper (VibeFarsi «کاغذ») with the cobalt of Persian tilework as the
- * one accent. Product photos sit on pure white, so every image frame is white and the page is a warm off-white.
+ * Papital storefront design language (brand book 3.3, option «الف», Azar 1405): a plain milk-white («شیری») page, the
+ * lapis («لاجوردی») of Persian tilework for titles, buttons and the solid header band and footer, and the Iranian palette
+ * (turquoise, gold, lacquer red) only in small doses. No ground has a texture, a diamond lattice or a gradient.
  */
 @font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Vazirmatn'; src: url('/fonts/Vazirmatn-Medium.woff2') format('woff2'); font-weight: 500; font-display: swap; }
@@ -17,36 +18,43 @@
 
 :root {
   /*
-   * the brand book's palette (brand redesign piece C): navy ink and buttons, the mist for light surfaces, the mid blue only
-   * for links and emphasis (at most a tenth of a surface, never behind the logo), on the near-white page; product photos
-   * keep white frames (--card). Green and red are the site's own working colours, checked for 4.5:1 on the page and mist.
+   * the brand book 3.3 palette (section 4, the plain milk-white ground): milk-white page and header, tile-white cards,
+   * photo frames, fields and light bands, lapis for titles, the main button, links and the deep sections, ink for long
+   * text. Turquoise and gold are never small text on a light ground (2.5:1 and 1.9:1): they are diamonds and the tile
+   * band only, and gold is small text on lapis alone. The old palette (navy as the brand colour, mist, mid blue) and green
+   * are gone. Contrast is kept by brandTheme.test.ts.
    */
   color-scheme: light;
-  /* brand book v2 (Azar 1405) colours. Bronze is foil only and never appears on screen, so it has no name here. */
-  --papital-navy: #162644;
-  --papital-mist: #e9f1fe;
-  --papital-mid-blue: #3c5582;
-  --papital-page: #f8fbff;
-  --papital-ink-soft: #4a5a78;
-  --papital-line: #c9d8f5;
-  --papital-ink-on-navy: #a9bde0;
-  --background: var(--papital-page);
-  --foreground: var(--papital-navy);
-  --card: #ffffff;
-  --muted: var(--papital-mist);
+  --papital-lajvard: #1c3080;      /* lapis: logo, h1 and h2, main button, links, deep sections */
+  --papital-shiri: #f5eedd;        /* milk-white: the page and the header; text on lapis */
+  --papital-shiri-dark: #e9e2d2;   /* dark milk-white: a small label only, never a large surface */
+  --papital-panel: #fbf8f0;        /* tile-white: cards, photo frames, fields and light bands */
+  --papital-firoozei: #2aa7b5;     /* turquoise: diamonds and the tile band, never text */
+  --papital-firoozei-ink: #0e6e7b; /* deep turquoise: «in stock» and a success message */
+  --papital-zarrin: #dda62f;       /* gold: a small spark, as text only on lapis */
+  --papital-laki: #a53b2a;         /* lacquer red: the discount label and errors */
+  --papital-sormeh: #162644;       /* ink: text only */
+  --papital-ink-soft: #5a607a;     /* secondary text, and the edge of a field */
+  --papital-line: #e3d9c3;         /* hairlines and card edges */
+  --background: var(--papital-shiri);
+  --foreground: var(--papital-sormeh);
+  --card: var(--papital-panel);
+  --muted: var(--papital-panel);
   --muted-foreground: var(--papital-ink-soft);
-  --primary: var(--papital-navy);
-  --primary-foreground: var(--papital-mist);
-  --brand: var(--papital-mid-blue);
-  --brand-soft: var(--papital-mist);
-  --brand-foreground: var(--papital-page);
-  --chrome: var(--papital-page);
-  --chrome-foreground: var(--papital-navy);
-  --tile: var(--papital-ink-on-navy);
-  --success: #00774b;
-  --destructive: #c51a38;
+  --primary: var(--papital-lajvard);
+  --primary-foreground: var(--papital-shiri);
+  --brand: var(--papital-lajvard);
+  --brand-soft: var(--papital-panel);
+  --brand-foreground: var(--papital-shiri);
+  --chrome: var(--papital-shiri);
+  --chrome-foreground: var(--papital-lajvard);
+  --tile: var(--papital-firoozei);
+  --success: var(--papital-firoozei-ink);
+  --destructive: var(--papital-laki);
+  --sale: var(--papital-laki);
+  --sale-foreground: var(--papital-shiri);
   --border: var(--papital-line);
-  --ring: var(--papital-mid-blue);
+  --ring: var(--papital-lajvard);
   /* the brand book's shapes: squares and rectangles with barely rounded corners, no arches */
   --radius-control: 0.25rem;
   --radius-surface: 0.375rem;
@@ -73,6 +81,8 @@
   --color-chrome-foreground: var(--chrome-foreground);
   --color-success: var(--success);
   --color-destructive: var(--destructive);
+  --color-sale: var(--sale);
+  --color-sale-foreground: var(--sale-foreground);
   --color-border: var(--border);
   --color-ring: var(--ring);
   --radius-control: var(--radius-control);
@@ -85,13 +95,22 @@
   body { font-size: 1rem; line-height: 1.8; letter-spacing: 0; min-height: 100dvh; display: flex; flex-direction: column; }
   h1, h2, h3 { line-height: 1.3; text-wrap: balance; }
   /* Doran for the large titles; a title set smaller than 20px stays in Vazirmatn (brand book, type section) */
-  h1, h2 { font-family: var(--font-heading); }
+  h1, h2 { font-family: var(--font-heading); color: var(--papital-lajvard); }
+  /* a title on a deep section takes the section's milk-white, and a light card inside one is lapis again */
+  [data-tone="deep"] :where(h1, h2) { color: inherit; }
+  [data-tone="deep"] [data-tone="light"] :where(h1, h2) { color: var(--papital-lajvard); }
   h2:where(.text-base, .text-lg, .text-sm) { font-family: var(--font-sans); }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  /* v12 phase 10c: on a section's deep ground the cobalt ring is the ground's own colour, so the ring is white there;
-     a white card inside such a section (the product row) says it is light again */
+  /* v12 phase 10c: on a section's deep ground the lapis ring is the ground's own colour, so the ring is milk-white there;
+     a tile-white card inside such a section (the product row) says it is light again */
   [data-tone="deep"] :focus-visible { outline-color: var(--background); }
   [data-tone="light"] :focus-visible { outline-color: var(--ring); }
+  /*
+   * brand book 3.3 «on lapis»: inside a deep section the text, the secondary text (#c9cee3, 7.5:1), the hairlines
+   * (milk-white at 24%) and the links turn light by themselves; a light card inside one turns them back
+   */
+  [data-tone="deep"] { --foreground: var(--papital-shiri); --muted-foreground: #c9cee3; --border: rgb(245 238 221 / 0.24); --brand: var(--papital-shiri); }
+  [data-tone="light"] { --foreground: var(--papital-sormeh); --muted-foreground: var(--papital-ink-soft); --border: var(--papital-line); --brand: var(--papital-lajvard); color: var(--foreground); }
   ::selection { background: var(--brand-soft); }
   img { color: transparent; }
   @supports (-webkit-touch-callout: none) {
@@ -115,31 +134,31 @@
   &::-webkit-scrollbar { display: none; }
 }
 
-/* v12 phase 10c, brand redesign: a stressed word on a light ground is the brand book's mid blue (7.46:1 on white) */
+/* a stressed word on a light ground (a text's «accent» colour, which the ERP shows as «لاجوردی»): lapis, 10.2:1 */
 @utility text-accent-ink {
-  color: var(--papital-mid-blue);
+  color: var(--papital-lajvard);
 }
 
-/* and on a navy ground the brand book's secondary text on navy (7.92:1) */
+/* and on lapis: gold (5.4:1), the small line above the home page's title */
 @utility text-accent-light {
-  color: var(--papital-ink-on-navy);
+  color: var(--papital-zarrin);
 }
 
 /*
  * the rule under a title (brand redesign): the brand book's single diamond, for dividers, at the start of a hairline. The
- * three-diamond cluster is never drawn in a row, so a rule has one diamond only. Drawn with masks, so its colour is the
- * mid blue on a light ground and the secondary blue on navy.
+ * three-diamond cluster is never drawn in a row, so a rule has one diamond only. Drawn with masks, so its colour is
+ * turquoise on a light ground and gold on lapis (brand book 3.3: a diamond, never text).
  */
 @utility tile-rule {
   height: 8px;
-  background-color: var(--brand);
+  background-color: var(--papital-firoozei);
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M4 0 8 4 4 8 0 4Z'/%3E%3C/svg%3E"), linear-gradient(#000, #000);
   mask-size: 8px 8px, calc(100% - 12px) 1px;
   /* the site is right to left only, so the diamond sits at the physical right, where a title starts */
   mask-position: right center, left center;
   mask-repeat: no-repeat;
-  [data-tone="deep"] & { background-color: var(--tile); }
-  [data-tone="light"] & { background-color: var(--brand); }
+  [data-tone="deep"] & { background-color: var(--papital-zarrin); }
+  [data-tone="light"] & { background-color: var(--papital-firoozei); }
 }
 
 /*
@@ -149,3 +168,10 @@
 [data-field-check]:not([type="radio"], [type="checkbox"]) {
   border-color: var(--color-destructive);
 }
+
+/*
+ * brand book 3.3, section 3.4: product photos are shot on pure white; multiplied onto their tile-white card, the photo's
+ * white becomes the card's colour and no second white frame shows. Only product photos (ProductCard.tsx), never a logo
+ * or a photo on a deep ground. Outside the layers, so it wins over the photo's own bg-card.
+ */
+img[data-product-photo] { mix-blend-mode: multiply; background-color: transparent; }

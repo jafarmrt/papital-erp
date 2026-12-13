@@ -21,9 +21,10 @@ export function ImageTile({ picture, title, text, href }: { picture: ReactNode; 
       </div>
     </>
   );
-  if (!href) return <div className={card}>{inside}</div>;
+  // the card is tile-white on any ground, so on a lapis section it says it is light again (brand book 3.3)
+  if (!href) return <div data-tone="light" className={card}>{inside}</div>;
   const linked = `${card} transition-colors duration-(--motion) hover:border-brand focus-visible:border-brand hover:[&_img]:scale-[1.03]`;
   return href.startsWith('/')
-    ? <Link to={href} className={linked}>{inside}</Link>
-    : <a href={href} rel="noopener noreferrer" className={linked}>{inside}</a>;
+    ? <Link to={href} data-tone="light" className={linked}>{inside}</Link>
+    : <a href={href} data-tone="light" rel="noopener noreferrer" className={linked}>{inside}</a>;
 }

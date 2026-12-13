@@ -8,7 +8,7 @@ import { siteEnv } from '../lib/site.server';
  * icons, and shows a small «no connection» page when a page cannot be reached. Bump CACHE_VERSION when a font or app
  * icon changes under the same name.
  */
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 /** the product photos' cache: their names are their content's hash, so they are never stale and keep their own version */
 const MEDIA_CACHE_VERSION = 1;
 
@@ -20,9 +20,9 @@ const offlinePage = (brandFullName: string) => `<!doctype html>
 <title>اتصال برقرار نیست | ${html(brandFullName)}</title>
 <style>
 @font-face{font-family:Vazirmatn;src:url(/fonts/Vazirmatn-Regular.woff2) format("woff2");font-display:swap}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fbff;color:#162644;font-family:Vazirmatn,Tahoma,sans-serif;text-align:center}
-main{max-width:22rem;padding:2rem 1rem}h1{font-size:1.4rem;margin:1rem 0 .5rem}p{line-height:1.9;color:#4a5a78}
-img{width:96px;height:96px}button{margin-top:1.5rem;min-height:44px;padding:0 1.5rem;border:0;border-radius:.25rem;background:#162644;color:#e9f1fe;font:inherit;cursor:pointer}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f5eedd;color:#162644;font-family:Vazirmatn,Tahoma,sans-serif;text-align:center}
+main{max-width:22rem;padding:2rem 1rem}h1{font-size:1.4rem;margin:1rem 0 .5rem}p{line-height:1.9;color:#5a607a}
+img{width:96px;height:96px}button{margin-top:1.5rem;min-height:44px;padding:0 1.5rem;border:0;border-radius:.25rem;background:#1c3080;color:#f5eedd;font:inherit;cursor:pointer}
 </style></head><body><main>
 <img src="/pwa/icon-192.png" alt="">
 <h1>اتصال به اینترنت برقرار نیست</h1>

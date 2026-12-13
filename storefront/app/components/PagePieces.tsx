@@ -29,7 +29,8 @@ export function PageImg({ image, sizes, eager = false, className = '' }: { image
 export function PageButton({ label, href, deep }: { label: string; href: string; deep: boolean }) {
   if (isBlank(label) || !href) return null;
   const className = `inline-flex min-h-11 max-w-full items-center wrap-anywhere justify-center rounded-control px-6 py-2 text-center font-bold transition-colors duration-(--motion) ${
-    deep ? 'bg-background text-foreground hover:bg-brand-soft' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`;
+    // brand book 3.3: on a lapis section the button is milk-white with lapis words
+    deep ? 'bg-primary-foreground text-primary hover:bg-primary-foreground/90' : 'bg-primary text-primary-foreground hover:bg-primary/90'}`;
   return href.startsWith('/')
     ? <Link to={href} className={className}>{label}</Link>
     : <a href={href} rel="noopener noreferrer" className={className}>{label}</a>;

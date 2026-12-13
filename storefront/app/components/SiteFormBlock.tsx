@@ -158,7 +158,7 @@ export function SiteFormFields({ form, answer, stamp, busy, row = false }: { for
 /** What is shown in place of a form once it is sent */
 export function FormSent({ answer }: { answer: FormAnswer }) {
   return (
-    <div role="status" tabIndex={-1} className="space-y-2 rounded-surface border border-border bg-card p-5 text-foreground">
+    <div role="status" tabIndex={-1} data-tone="light" className="space-y-2 rounded-surface border border-border bg-card p-5 text-foreground">
       <p className="text-lg font-bold leading-8">{answer.successMessage}</p>
       {answer.reference && /^\d{1,12}$/.test(answer.reference) ? <p className="text-sm text-muted-foreground">{`شمارهٔ پیام: ${faNumber(Number(answer.reference))}`}</p> : null}
     </div>
