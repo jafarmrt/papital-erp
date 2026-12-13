@@ -82,14 +82,14 @@ describe('the product list, the cards and the product page in the brand book', (
     for (const link of links) expect(link).toEqual(expect.arrayContaining(['rounded-control', 'border-border', 'hover:border-brand']));
   });
 
-  it('frames each photo in white with a hairline, gives the sale label the mid blue and keeps the price before in the second ink', async () => {
+  it('frames each photo on a tile-white card with a hairline, gives the sale label lacquer red and keeps the price before in the second ink', async () => {
     const page = await main('/products');
     const card = cardOf(page, 'tile-earrings-sample');
     expect(card).toMatch(/<div class="relative overflow-hidden rounded-surface border border-border bg-card">/);
-    // the sale label: a small mid-blue label in page-coloured words (the pair's contrast is in brandTheme.test.ts)
+    // the sale label: a small lacquer-red label in milk-white words (brand book 3.3; the pair's contrast is in brandTheme.test.ts)
     const label = /<span data-discount="true" class="([^"]*)">/.exec(card)?.[1].split(' ') ?? [];
-    expect(label).toEqual(expect.arrayContaining(['rounded-control', 'bg-brand', 'text-brand-foreground', 'text-sm']));
-    // the price before: struck through in the second ink, 14px, never the mid blue of a link (the second ink on a white
+    expect(label).toEqual(expect.arrayContaining(['rounded-control', 'bg-sale', 'text-sale-foreground', 'text-sm']));
+    // the price before: struck through in the second ink, 14px, never the lapis of a link (the second ink on a white
     // card and on the page is in brandTheme.test.ts)
     const was = /<span data-was-price="true" class="([^"]*)">/.exec(card)?.[1].split(' ') ?? [];
     expect(was).toEqual(expect.arrayContaining(['text-muted-foreground', 'text-sm']));

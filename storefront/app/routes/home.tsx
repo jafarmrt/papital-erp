@@ -85,9 +85,9 @@ function CampaignBanner({ banner }: { banner: NonNullable<Route.ComponentProps['
   const sale = campaignSaleOf(banner.sale);
   // site design piece 10: the countdown the shop turned on takes the place of the line «تا پایان …» once the page runs
   const countdownTo = countdownMomentOf(banner.countdownTo);
-  const untilLine = until ? <p className="text-sm font-medium text-brand lg:text-base">{`تا پایان ${until}`}</p> : null;
+  const untilLine = until ? <p className="text-sm font-medium text-accent-light lg:text-base">{`تا پایان ${until}`}</p> : null;
   return (
-    <section className="border-b border-border bg-brand-soft" aria-labelledby="campaign-banner">
+    <section data-tone="deep" className="bg-primary text-primary-foreground" aria-labelledby="campaign-banner">
       <div className="mx-auto grid max-w-7xl items-center gap-6 px-4 py-7 lg:grid-cols-2 lg:gap-16 lg:px-8 lg:py-16">
         {banner.hero ? (
           <Link to={campaignPath(banner.slug)} className="-mx-4 block overflow-hidden sm:mx-0 sm:rounded-surface sm:border sm:border-border lg:order-last" tabIndex={-1} aria-hidden>
@@ -100,10 +100,10 @@ function CampaignBanner({ banner }: { banner: NonNullable<Route.ComponentProps['
           {sale ? <SaleLine sale={sale} className="mt-3" /> : null}
           {banner.summary ? <p className="mt-3 max-w-lg leading-8 text-muted-foreground lg:mt-5 lg:text-lg lg:leading-9">{banner.summary}</p> : null}
           <div className="mt-5 flex flex-wrap gap-3 lg:mt-8">
-            <Link to={campaignPath(banner.slug)} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-control bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary/90 sm:flex-none">
+            <Link to={campaignPath(banner.slug)} className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-control bg-primary-foreground px-6 text-lg font-bold text-primary hover:bg-primary-foreground/90 sm:flex-none">
               دیدن صفحه<ArrowLeft className="size-5" aria-hidden />
             </Link>
-            <Link to="/products" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-brand/30 bg-card px-5 font-medium hover:border-brand">
+            <Link to="/products" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-primary-foreground/40 px-5 font-medium hover:border-primary-foreground">
               همهٔ محصولات
             </Link>
           </div>

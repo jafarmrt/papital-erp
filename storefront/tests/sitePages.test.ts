@@ -285,13 +285,14 @@ describe('a text on a deep ground', () => {
     expect(sectionOf(main, 'products')).toMatch(/data-tone="deep".*<div data-tone="light" class="rounded-surface bg-background/s);
     // the classes are only names; the rules behind them are in the site's stylesheet (10c review: without these the suite stayed green)
     const css = await readFile(path.join(import.meta.dirname, '../app/app.css'), 'utf8');
-    // brand redesign: the light blue is the brand book's secondary text on navy, read at 4.5:1 at least on the navy ground
-    expect(css).toMatch(/@utility text-accent-light \{\s*color: var\(--papital-ink-on-navy\);/);
+    // brand book 3.3: a coloured word on lapis is gold, read at 4.5:1 at least on the lapis ground
+    expect(css).toMatch(/@utility text-accent-light \{\s*color: var\(--papital-zarrin\);/);
     const hex = (name: string) => new RegExp(`--papital-${name}: (#[0-9a-f]{6});`).exec(css)?.[1] ?? '';
-    expect(contrast(hex('ink-on-navy'), hex('navy'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(hex('zarrin'), hex('lajvard'))).toBeGreaterThanOrEqual(4.5);
     expect(css).toMatch(/\[data-tone="deep"\] :focus-visible \{ outline-color: var\(--background\); \}\s*\[data-tone="light"\] :focus-visible \{ outline-color: var\(--ring\); \}/);
     // the shipping list is a white card: its words are the card's dark text
-    expect(sectionOf(main, 'shippingMethods')).toMatch(/<ul class="[^"]*bg-card text-foreground"/);
+    // and says it is light again, so the deep ground's milk-white text and lines (brand book 3.3) do not reach it
+    expect(sectionOf(main, 'shippingMethods')).toMatch(/<ul data-tone="light" class="[^"]*bg-card text-foreground"/);
   });
 });
 

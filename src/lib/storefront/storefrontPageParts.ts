@@ -88,20 +88,21 @@ export const SECTION_BACKGROUNDS = ['white', 'cream', 'brand', 'dark'] as const;
 export type SectionBackground = typeof SECTION_BACKGROUNDS[number];
 /**
  * The titles say what the site draws. The stored names `cream` and `brand` are those 10b first gave the two middle grounds;
- * they are kept so a saved draft stays readable. Brand redesign: the brand book never fills a whole ground with its mid
- * blue, so on a page the site draws `brand` in navy like `dark`; the ERP offers only the three grounds the site has
- * (`SECTION_BACKGROUND_CHOICES`) and shows a saved `brand` as «سرمه‌ای». The home page's own parts that take a ground
- * («کالکشن», «تازه‌ترین خبرها») are drawn only white or light (`HomeSections.tsx`), so for them the ERP offers those two
- * (`HOME_BACKGROUND_CHOICES`) and shows a saved `brand` or `dark` as «آبی روشن».
+ * they are kept so a saved draft stays readable. Brand book 3.3 (Azar 1405): the site draws `white` as the milk-white
+ * page («شیری»), `cream` as tile-white («سفید کاشی») and both `brand` and `dark` as solid lapis («لاجوردی»); the ERP
+ * offers only the three grounds the site has (`SECTION_BACKGROUND_CHOICES`) and shows a saved `brand` as «لاجوردی». The
+ * home page's own parts that take a ground («کالکشن», «تازه‌ترین خبرها») are drawn only milk-white or tile-white
+ * (`HomeSections.tsx`), so for them the ERP offers those two (`HOME_BACKGROUND_CHOICES`) and shows a saved `brand` or
+ * `dark` as «سفید کاشی».
  */
-export const SECTION_BACKGROUND_TITLES: Readonly<Record<SectionBackground, string>> = { white: 'سفید', cream: 'آبی روشن', brand: 'سرمه‌ای', dark: 'سرمه‌ای' };
+export const SECTION_BACKGROUND_TITLES: Readonly<Record<SectionBackground, string>> = { white: 'شیری', cream: 'سفید کاشی', brand: 'لاجوردی', dark: 'لاجوردی' };
 export const SECTION_BACKGROUND_CHOICES = ['white', 'cream', 'dark'] as const satisfies readonly SectionBackground[];
 export const HOME_BACKGROUND_CHOICES = ['white', 'cream'] as const satisfies readonly SectionBackground[];
 /** the grounds the ERP offers for a part of this kind */
 export const sectionBackgroundChoices = (kind: string): readonly SectionBackground[] => (isHomeSectionKind(kind) ? HOME_BACKGROUND_CHOICES : SECTION_BACKGROUND_CHOICES);
 /**
- * the choice a saved ground is shown as: on a page a `brand` ground is drawn navy, so it is the «سرمه‌ای» choice; on a
- * home part every ground but white is drawn light, so it is the «آبی روشن» choice
+ * the choice a saved ground is shown as: on a page a `brand` ground is drawn lapis, so it is the «لاجوردی» choice; on a
+ * home part every ground but white is drawn tile-white, so it is the «سفید کاشی» choice
  */
 export const sectionBackgroundChoice = (background: SectionBackground, kind: string): SectionBackground => {
   if (isHomeSectionKind(kind)) return background === 'white' ? 'white' : 'cream';
@@ -146,13 +147,13 @@ export const PAGE_ICON_TITLES: Readonly<Record<PageIcon, string>> = {
 };
 
 /**
- * The colours a word of a text may take: names, never a colour code, so the site keeps its own palette. Brand redesign:
- * the site draws `brand` and `accent` both in the brand book's mid blue, so the editor offers one «آبی برند»
- * (`TEXT_COLOR_CHOICES`); a word saved as `accent` stays valid and is drawn the same.
+ * The colours a word of a text may take: names, never a colour code, so the site keeps its own palette. Brand book 3.3:
+ * the site draws `brand` and `accent` both in lapis, `muted` in the secondary ink and `danger` in lacquer red, so the
+ * editor offers one «لاجوردی» (`TEXT_COLOR_CHOICES`); a word saved as `accent` stays valid and is drawn the same.
  */
 export const TEXT_COLORS = ['brand', 'accent', 'muted', 'danger'] as const;
 export type TextColor = typeof TEXT_COLORS[number];
-export const TEXT_COLOR_TITLES: Readonly<Record<TextColor, string>> = { brand: 'آبی برند', accent: 'آبی برند', muted: 'خاکستری', danger: 'قرمز' };
+export const TEXT_COLOR_TITLES: Readonly<Record<TextColor, string>> = { brand: 'لاجوردی', accent: 'لاجوردی', muted: 'خاکستری', danger: 'لاکی' };
 export const TEXT_COLOR_CHOICES = ['brand', 'muted', 'danger'] as const satisfies readonly TextColor[];
 export const TEXT_ALIGNS = ['right', 'center', 'left', 'justify'] as const;
 export type TextAlign = typeof TEXT_ALIGNS[number];

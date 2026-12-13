@@ -1,6 +1,6 @@
-// Brand redesign, piece E: the home page in the brand book's colours and shapes. The slider's words sit on a navy ground
-// in mist (never black and white) that keeps them readable over a white photo, its marks are single diamonds, a focus ring
-// on a navy ground is the page colour, the collections are not pills, and the trust strip is never set under 14px.
+// Brand redesign, piece E: the home page in the brand book's colours and shapes. The slider's words sit on a lapis ground
+// in milk-white (never black and white) that keeps them readable over a white photo, its marks are single diamonds, a focus ring
+// on a lapis ground is the page colour, the collections are not pills, and the trust strip is never set under 14px.
 // Run `npm run build` first.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -63,21 +63,22 @@ const part = (html: string, name: string) => {
 };
 
 describe('the home page in the brand book', () => {
-  it('sets the slide words in mist on a navy ground that reads at 4.5:1 even over a white photo, with a mist button', async () => {
+  it('sets the slide words in milk-white on a lapis curtain that reads at 4.5:1 even over a white photo, with a milk-white button', async () => {
     const slider = part(await home(), 'slider');
-    // the words' own ground: navy at an alpha high enough for mist on it over pure white
+    // the words' own ground: lapis at an alpha high enough for milk-white on it over pure white
     const ground = /<div data-tone="deep" class="bg-primary\/(\d+) [^"]*">([^]*?)<\/div><\/div><\/div>/.exec(slider);
     expect(ground, 'the words ground').not.toBeNull();
     const alpha = Number(ground![1]) / 100;
-    const [navy, white] = [[0x16, 0x26, 0x44], [0xff, 0xff, 0xff]];
-    const blend = `#${navy.map((c, i) => Math.round(alpha * c + (1 - alpha) * white[i]).toString(16).padStart(2, '0')).join('')}`;
-    expect(contrast('#e9f1fe', blend)).toBeGreaterThanOrEqual(4.5);
-    // every word of the slide stands on that ground, never on the fade above it, which holds nothing
+    const [lapis, white] = [[0x1c, 0x30, 0x80], [0xff, 0xff, 0xff]];
+    const blend = `#${lapis.map((c, i) => Math.round(alpha * c + (1 - alpha) * white[i]).toString(16).padStart(2, '0')).join('')}`;
+    expect(contrast('#f5eedd', blend)).toBeGreaterThanOrEqual(4.5);
+    // every word of the slide stands on that ground
     const words = ground![2];
     expect(words).toMatch(/<h1 class="[^"]*font-heading[^"]*"[^>]*>هر قطعه، تکه‌ای از تاریخ/);
     expect(words).toContain('زیورآلات کاشی');
     expect(words).toMatch(/<a [^>]*class="[^"]*\bbg-primary-foreground\b[^"]*\btext-primary(?=[\s"])[^"]*"[^>]*href="\/products"/);
-    expect(slider).toMatch(/<div aria-hidden="true" class="[^"]*bg-gradient-to-t from-primary\/\d+ to-transparent[^"]*"><\/div>/);
+    // and no fade stands above it (brand book 3.3: no gradient on any ground)
+    expect(slider).not.toMatch(/bg-gradient|from-primary/);
     expect(slider).toContain('text-primary-foreground');
   });
 
@@ -97,16 +98,16 @@ describe('the home page in the brand book', () => {
     expect(source).toMatch(/const arrow = '[^']*rounded-control[^']*'/);
     // each mark is a single diamond
     expect(source).toMatch(/<span className=\{`block rotate-45 /);
-    // on the navy shade a focus ring is the page colour, not the mid blue (2:1 there): the marks' shade is a deep ground
+    // on the lapis shade a focus ring is the page colour, not lapis: the marks' shade is a deep ground
     expect(source).toMatch(/<div data-tone="deep" className="absolute inset-x-0 bottom-0 /);
     // and the marks and the play control (both drawn with `round`) take a two-band ring: the page colour outside and
-    // navy in the gap, so it shows on the navy shade and on a white photo where the shade has faded
+    // lapis in the gap, so it shows on the lapis shade and on a white photo next to it
     expect(source).toMatch(/const round = '[^']*focus-visible:outline-background focus-visible:shadow-\[0_0_0_2px_var\(--primary\)\]'/);
     expect(source).toMatch(/className=\{`\$\{round\} absolute bottom-0 left-1 /);
     expect(source).toMatch(/onClick=\{\(\) => byHand\(index\)\} className=\{round\}/);
   });
 
-  it('marks the navy grounds as deep, so a focus ring on them is the page colour', async () => {
+  it('marks the lapis grounds as deep, so a focus ring on them is the page colour', async () => {
     const page = await home();
     const css = await readFile(path.join(import.meta.dirname, '../app/app.css'), 'utf8');
     expect(css).toContain('[data-tone="deep"] :focus-visible { outline-color: var(--background); }');

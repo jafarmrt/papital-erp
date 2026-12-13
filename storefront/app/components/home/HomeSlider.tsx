@@ -157,11 +157,11 @@ export function HomeSlider({ slides, layout = 'overlay', shortcuts = [], heading
     setPlaying(false);
     go(index);
   };
-  // the marks and the play control sit on a shade that fades to the bare photo: their focus ring is two bands, navy in
-  // the gap next to the control and the page colour outside it, so one of them shows on navy and on a white photo alike
+  // the marks and the play control sit on a small lapis shade over the photo: their focus ring is two bands, lapis in
+  // the gap next to the control and the page colour outside it, so one of them shows on lapis and on a white photo alike
   const round = 'inline-flex size-11 items-center justify-center focus-visible:outline-background focus-visible:shadow-[0_0_0_2px_var(--primary)]';
   // each slide's mark is the brand book's single diamond, in the ink that stands on the ground under it (light on the
-  // navy shade, navy on the light row of a «split» slider)
+  // lapis shade, lapis on the light row of a «split» slider)
   const marks = (onLight: boolean) => slides.map((_, index) => (
     <button key={index} type="button" aria-label={`اسلاید ${faNumber(index + 1)}`} aria-current={index === current ? 'true' : undefined} onClick={() => byHand(index)} className={round}>
       <span className={`block rotate-45 ${index === current ? `size-2.5 ${onLight ? 'bg-primary' : 'bg-primary-foreground'}` : `size-2 ${onLight ? 'bg-primary/50' : 'bg-primary-foreground/50'}`}`} />
@@ -220,10 +220,9 @@ export function HomeSlider({ slides, layout = 'overlay', shortcuts = [], heading
             >
               <WideImage image={slide.image} mobile={slide.mobileImage} eager={index === 0} fill />
               {slide.kicker || slide.title || slide.text || slide.buttonLabel ? (
-                // brand redesign piece E: the words sit on a navy ground (the brand book's dark ground) in mist, never black and
-                // white; the fade is only above them, so no line of text ever stands on its light end over a white photo
+                // brand redesign piece E, brand book 3.3: the words sit on a lapis curtain at 80% in milk-white (5.7:1 even
+                // over a white photo), never black and white, and with no fade above it (no gradient on any ground)
                 <div className="relative w-full text-primary-foreground">
-                  <div aria-hidden className="h-12 bg-gradient-to-t from-primary/80 to-transparent lg:h-16" />
                   <div data-tone="deep" className={`bg-primary/80 px-4 sm:px-16 ${many ? 'pb-12 lg:pb-14' : 'pb-6 lg:pb-10'}`}>
                     <div className="mx-auto max-w-7xl">
                       {slide.kicker ? <p className="mb-2 text-base font-bold break-words">{slide.kicker}</p> : null}
@@ -246,9 +245,11 @@ export function HomeSlider({ slides, layout = 'overlay', shortcuts = [], heading
         <>
           <button type="button" className={`${arrow} right-3`} aria-label="اسلاید قبلی" onClick={() => byHand(aim.current - 1)}><ChevronRight className="size-6" aria-hidden /></button>
           <button type="button" className={`${arrow} left-3`} aria-label="اسلاید بعدی" onClick={() => byHand(aim.current + 1)}><ChevronLeft className="size-6" aria-hidden /></button>
-          {/* a shade of their own, for a slide without words */}
+          {/* a small solid lapis box of their own, for a slide without words (no fade: brand book 3.3) */}
           {split ? null : (
-            <div data-tone="deep" className="absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-primary/80 to-transparent">{marks(false)}</div>
+            <div data-tone="deep" className="absolute inset-x-0 bottom-0 z-10 flex justify-center">
+              <div className="flex rounded-control bg-primary/80 px-1">{marks(false)}</div>
+            </div>
           )}
         </>
       ) : null}

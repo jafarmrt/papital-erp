@@ -3,7 +3,7 @@ import { Links, Meta, Outlet, Scripts, ScrollRestoration, isRouteErrorResponse, 
 import type { Route } from './+types/root';
 import './app.css';
 import { brand, facets, menus, notices, publicSettings, shopInfo } from './lib/api.server';
-import { homeScreenIcon, imageVersion } from './lib/brandImage.server';
+import { homeScreenIcon, logoMaskable, imageVersion } from './lib/brandImage.server';
 import { brandFontFaces } from './lib/brandFonts.server';
 import { siteEnv } from './lib/site.server';
 import { SiteHeader } from './components/SiteHeader';
@@ -66,6 +66,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     pwa: env.pwa,
     /** '' = none; otherwise the address of the image, versioned by its content */
     logoUrl: images.logo ? `/brand/logo?v=${imageVersion(images.logo)}` : '',
+    /** brand book 3.3: the footer masks the logo milk-white only when it can be transparent (`logoMaskable`) */
+    logoMaskable: logoMaskable(images.logo),
     faviconUrl: images.favicon ? `/brand/favicon?v=${imageVersion(images.favicon)}` : '',
     /** the home-screen icon of iOS: the ERP's when it is a square PNG of 180px or more, else the brand book's */
     homeScreenIcon: homeScreenIcon(images.favicon),

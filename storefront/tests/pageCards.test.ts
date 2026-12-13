@@ -38,9 +38,9 @@ describe('the tiles part on the site', () => {
     expect(html).toContain('>خرید سریع</h1>');
     expect(html).toMatch(/<ul class="grid grid-cols-2 gap-3 lg:gap-5 lg:grid-cols-4">/);
     // a path of the site, a card with no link, an outside address
-    expect(html).toMatch(/<a class="group flex[^"]*" href="\/products\?max=1000000" data-discover="true"><div class="aspect-\[4\/5\][^"]*"><img [^>]*alt="عکس 1"/);
-    expect(html).toMatch(/<div class="group flex[^"]*"><div class="aspect-\[4\/5\]/);
-    expect(html).toMatch(/<a href="https:\/\/instagram.com\/x" rel="noopener noreferrer" class="group flex/);
+    expect(html).toMatch(/<a data-tone="light" class="group flex[^"]*" href="\/products\?max=1000000" data-discover="true"><div class="aspect-\[4\/5\][^"]*"><img [^>]*alt="عکس 1"/);
+    expect(html).toMatch(/<div data-tone="light" class="group flex[^"]*"><div class="aspect-\[4\/5\]/);
+    expect(html).toMatch(/<a href="https:\/\/instagram.com\/x" data-tone="light" rel="noopener noreferrer" class="group flex/);
     expect(html).toContain('<span class="font-bold break-words lg:text-lg">کاشی 1</span><span class="text-sm');
     expect(html).toContain('>همهٔ محصولات</a>');
     expect(draw([tiles([1, 2, 3, 4, 5].map(n => tile(n)))])).toContain('lg:grid-cols-3');

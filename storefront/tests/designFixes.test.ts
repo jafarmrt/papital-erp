@@ -39,7 +39,8 @@ afterAll(() => {
 });
 
 const inRouter = (element: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(MemoryRouter, null, element));
-const footerGrid = (html: string) => /<footer[^>]*><div class="([^"]*)"/.exec(html)?.[1].split(' ') ?? [];
+// the footer's grid comes after the tile band at its top (brand book 3.3)
+const footerGrid = (html: string) => /<footer[^>]*>(?:<div aria-hidden="true"[^>]*><\/div>)?<div class="([^"]*)"/.exec(html)?.[1].split(' ') ?? [];
 // the root data the footer reads, with no footer menu
 const rootData = (collections: Array<{ name: string; count: number }>) => ({
   menus: { header: null, drawer: null, footer: null, bottom: null }, logoUrl: null, whatsapp: '', pwa: false,
