@@ -97,7 +97,8 @@ export default function CartPage({ loaderData, actionData }: Route.ComponentProp
           <ul className="mt-6 divide-y divide-border border-y border-border">
             {rows.map(row => (
               <li key={row.slug} className="flex gap-4 py-5">
-                <div className="w-24 shrink-0 overflow-hidden rounded-surface border border-border sm:w-28">
+                {/* site review fix 4a: the box is the photo's own 4:5, not as tall as the row beside it */}
+                <div className="aspect-[4/5] w-24 shrink-0 self-start overflow-hidden rounded-surface border border-border sm:w-28" data-cart-photo>
                   <ProductImage image={row.cover} sizes="112px" />
                 </div>
                 <div className="min-w-0 flex-1 space-y-2">

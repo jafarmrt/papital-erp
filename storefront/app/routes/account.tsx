@@ -130,30 +130,37 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
         ) : null}
       </section>
 
-      {/* v12 phase 12c: «علاقه‌مندی‌های من» (while the shop has it on) */}
-      {root?.wishlist ? (
-        <Link to="/account/wishlist" data-wishlist-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
-          علاقه‌مندی‌های من
-          <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
-        </Link>
-      ) : null}
-      {/* v12 phase 12d: «منتظر موجود شدن» (while the shop has it on) */}
-      {root?.stockAlerts ? (
-        <Link to="/account/stock-alerts" data-alerts-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
-          منتظر موجود شدن
-          <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
-        </Link>
-      ) : null}
-      {/* v12 phase 12e: «نظرهای من» (while the shop has it on) */}
-      {root?.reviewForms ? (
-        <Link to="/account/reviews" data-reviews-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
-          نظرهای من
-          <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
-        </Link>
-      ) : null}
-
-      {/* site design piece 8c: the buyer's orders before the address book, so a phone reaches them first */}
+      {/* site design piece 8c: the buyer's orders before the address book, so a phone reaches them first; site review fix
+          4a: and before the other lists too, as a buyer mostly comes for an order */}
       <OrdersSection orders={orders} />
+
+      {/* site review fix 4a review: a list of its own after the orders, so a screen reader does not hear the links as
+          part of «سفارش‌های من»; none while the shop has all three off */}
+      {root?.wishlist || root?.stockAlerts || root?.reviewForms ? (
+      <nav className="mt-6" aria-label="فهرست‌های دیگر حساب">
+        {/* v12 phase 12c: «علاقه‌مندی‌های من» (while the shop has it on) */}
+        {root?.wishlist ? (
+          <Link to="/account/wishlist" data-wishlist-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
+            علاقه‌مندی‌های من
+            <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+          </Link>
+        ) : null}
+        {/* v12 phase 12d: «منتظر موجود شدن» (while the shop has it on) */}
+        {root?.stockAlerts ? (
+          <Link to="/account/stock-alerts" data-alerts-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
+            منتظر موجود شدن
+            <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+          </Link>
+        ) : null}
+        {/* v12 phase 12e: «نظرهای من» (while the shop has it on) */}
+        {root?.reviewForms ? (
+          <Link to="/account/reviews" data-reviews-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
+            نظرهای من
+            <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+          </Link>
+        ) : null}
+      </nav>
+      ) : null}
 
       <section className="mt-10" aria-labelledby="addresses" data-address-book>
         <h2 id="addresses" className="text-lg font-extrabold">دفترچهٔ نشانی</h2>
