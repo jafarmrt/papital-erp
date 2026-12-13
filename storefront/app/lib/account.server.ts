@@ -168,17 +168,18 @@ export async function accountCall<T>(
 
 /**
  * Where to go after signing in: a path on this site only (never `//other.site`, a full address, or a path a browser
- * would read as one once it drops tabs and line breaks and turns `\` into `/`)
+ * would read as one once it drops tabs and line breaks and turns `\` into `/`). `fallback` when none is given or it is
+ * no such path: the sign-in, sign-up and password pages go to «حساب من» (site review fix 3d, ر۷).
  */
-export function safeNext(raw: string | null | undefined): string {
+export function safeNext(raw: string | null | undefined, fallback = '/'): string {
   const next = String(raw ?? '');
   // eslint-disable-next-line no-control-regex
-  if (!next.startsWith('/') || next.startsWith('//') || next.length > 300 || /[\u0000-\u001f\u007f\\]/.test(next)) return '/';
+  if (!next.startsWith('/') || next.startsWith('//') || next.length > 300 || /[\u0000-\u001f\u007f\\]/.test(next)) return fallback;
   try {
     const resolved = new URL(next, 'http://site.invalid');
-    return resolved.origin === 'http://site.invalid' ? next : '/';
+    return resolved.origin === 'http://site.invalid' ? next : fallback;
   } catch {
-    return '/';
+    return fallback;
   }
 }
 

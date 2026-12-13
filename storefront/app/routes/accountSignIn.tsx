@@ -3,6 +3,7 @@ import type { Route } from './+types/accountSignIn';
 import { publicSettings } from '../lib/api.server';
 import { siteEnv } from '../lib/site.server';
 import { accountCall, clearProofCookie, crossSite, proofCookie, safeNext, sameSite, sessionCookie, type SessionAnswer } from '../lib/account.server';
+import { ACCOUNT_HOME } from '../lib/brand';
 import { dropPendingChoices } from '../lib/stockAlerts.server';
 import {
   EMAIL_PROOF_COOKIE, clearKeptProofCookie, contactOf, contactWrong, keptProofCookie, sendCode, verifyCode,
@@ -28,7 +29,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const settings = await publicSettings();
   return {
     smsLogin: settings.smsLogin === true, emailLogin: settings.emailLogin === true, ordering: settings.ordering === true,
-    next: safeNext(new URL(request.url).searchParams.get('next')), siteUrl: siteEnv().siteUrl,
+    next: safeNext(new URL(request.url).searchParams.get('next'), ACCOUNT_HOME), siteUrl: siteEnv().siteUrl,
   };
 }
 
@@ -50,7 +51,7 @@ export async function action({ request }: Route.ActionArgs): Promise<ActionAnswe
   const ways = { sms: settings.smsLogin === true, email: settings.emailLogin === true };
   const form = await request.formData();
   const intent = String(form.get('intent') ?? '');
-  const next = safeNext(String(form.get('next') ?? ''));
+  const next = safeNext(String(form.get('next') ?? ''), ACCOUNT_HOME);
   const typed = String(form.get('contact') ?? '').slice(0, 254);
   const contact = contactOf(typed);
   // the password signs in by a phone or an email, whatever the code ways
@@ -103,7 +104,7 @@ export default function SignInPage({ loaderData, actionData }: Route.ComponentPr
   const answer = actionData as ActionAnswer | undefined;
   const busy = useNavigation().state === 'submitting';
   const step: Step = codes && answer?.step === 'code' ? 'code' : 'contact';
-  const signUp = `/account/sign-up${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`;
+  const signUp = `/account/sign-up${next !== ACCOUNT_HOME ? `?next=${encodeURIComponent(next)}` : ''}`;
   const sentBy = answer?.contact?.includes('@') ? 'به ایمیل' : 'با پیامک به';
   if (!loaderData.ordering) return <AccountShell title="ورود به حساب"><AccountsClosed /></AccountShell>;
 

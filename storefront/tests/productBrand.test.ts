@@ -68,7 +68,7 @@ describe('the product list, the cards and the product page in the brand book', (
     expect(chosen).toEqual(expect.arrayContaining(['bg-primary', 'text-primary-foreground']));
     for (const chip of others) expect(chip).toEqual(expect.arrayContaining(['border-border', 'bg-card', 'hover:border-brand']));
     // the strip keeps room for a chip's focus ring at its ends
-    expect(page).toMatch(/<ul class="[^"]*\bpx-1\b[^"]*\bpy-1\b[^"]*" aria-label="دسته‌ها">/);
+    expect(page).toMatch(/<ul class="[^"]*\bpx-1\b[^"]*\bpy-1\b[^"]*" aria-label="دسته‌ها"[^>]*>/);
     // on a category page the chosen chip is that category
     const category = await main(`/categories/${encodeURIComponent('گوشواره')}`);
     const chosen2 = /<a class="([^"]*)" href="\/categories\/%DA%AF%D9%88%D8%B4%D9%88%D8%A7%D8%B1%D9%87"/.exec(/<ul [^>]*aria-label="دسته‌ها"[^>]*>([^]*?)<\/ul>/.exec(category)?.[1] ?? '')?.[1].split(' ') ?? [];
