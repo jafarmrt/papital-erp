@@ -1027,6 +1027,7 @@ createServer(async (req, res) => {
       && (p12('on_sale') !== '1' || skip === 'onSale' || Boolean(p.saleEndsOn))
       && (skip === 'price' || ((min === null || BigInt(p.retailPrice) >= min) && (max === null || BigInt(p.retailPrice) <= max)));
     let list = products.filter(p => passes(p, null));
+    // the ERP sorts «تازه‌ترین» by when the site row was first saved (site review fix 4a); the mock has no such time, so by number
     if (sort === 'newest') list = [...list].sort((a, b) => b.itemId - a.itemId);
     if (sort === 'price_asc') list = [...list].sort((a, b) => cmp(a.retailPrice, b.retailPrice) || a.itemId - b.itemId);
     if (sort === 'price_desc') list = [...list].sort((a, b) => cmp(b.retailPrice, a.retailPrice) || a.itemId - b.itemId);

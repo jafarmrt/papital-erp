@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { createHash } from 'node:crypto';
-import { eq, inArray, like } from 'drizzle-orm';
+import { eq, inArray, like, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { appSettings, itemPrices, items, mediaAssets, mediaSections, storefrontProducts } from '../../db/schema.js';
@@ -84,6 +84,11 @@ export async function runStorefrontCardOrderV12Tests(shouldRun: (id: string, ...
     if (letters(await list('&sort=price_asc')) !== 'PRQS') wrong.push(`cheapest first: ${letters(await list('&sort=price_asc'))}`);
     if (letters(await list('&sort=price_desc')) !== 'SQRP') wrong.push('dearest first');
     if (letters(await list('&sort=newest')) !== 'SRQP') wrong.push('newest first');
+    // site review fix 4a: «تازه‌ترین» is by when the item came on the site, not by its number: P (the oldest item) put on
+    // the site last comes first
+    await orm.update(storefrontProducts).set({ createdAt: sql`now() + interval '1 hour'` }).where(eq(storefrontProducts.itemId, itemIds[0]));
+    forgetOnSale();
+    if (letters(await list('&sort=newest')) !== 'PSRQ') wrong.push(`newest by its time on the site: ${letters(await list('&sort=newest'))}`);
 
     // 3) a second photo: Q has three (the cover marked, then the library order), R one, P none
     const [section] = await orm.insert(mediaSections).values({ kind: 'custom', title: `عکس‌های ترتیب کارت ${tag}` }).returning({ id: mediaSections.id });

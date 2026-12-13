@@ -91,6 +91,11 @@ export interface OnSale {
   listPrice: string;
   /** v12 phase 11b: the retail sale on the item today (guests and retail accounts), or null */
   sale: SalePrice | null;
+  /**
+   * Site review fix 4a: when the item came on the site (its row of «کالاهای سایت» was made), for «تازه‌ترین»; never sent.
+   * A server time as PostgreSQL writes it (UTC), so two compare as text.
+   */
+  onSiteSince: string;
 }
 
 /** Every item the site offers now, in the shop's own order */
@@ -108,7 +113,7 @@ async function itemsOnSale(
     collections: items.collections, sortOrder: storefrontProducts.sortOrder, description: items.productDescription,
     material: items.material, size: items.size, color: items.color, weight: items.weight, designYear: items.designYear,
     seoTitle: storefrontProducts.seoTitle, seoDescription: storefrontProducts.seoDescription, transferCode: items.transferCode,
-    compareAt: storefrontProducts.compareAtPrice,
+    compareAt: storefrontProducts.compareAtPrice, onSiteSince: storefrontProducts.createdAt,
   }).from(storefrontProducts).innerJoin(items, eq(items.id, storefrontProducts.itemId)).where(and(...conditions));
   if (rows.length === 0) return [];
   const ids = rows.map(r => r.itemId);
@@ -174,7 +179,8 @@ const compareRial = (a: string, b: string) => {
 
 /** `inStock`: whether a buyer can take the item now (in stock or few left); site design piece 7 puts the rest last in «پیشنهاد ما» */
 function sorted(list: readonly OnSale[], sort: CatalogSort, inStock: (itemId: number) => boolean): readonly OnSale[] {
-  if (sort === 'newest') return [...list].sort((a, b) => b.itemId - a.itemId);
+  // site review fix 4a: the last to come on the site first (the item's number only between two of the same moment)
+  if (sort === 'newest') return [...list].sort((a, b) => (a.onSiteSince < b.onSiteSince ? 1 : a.onSiteSince > b.onSiteSince ? -1 : b.itemId - a.itemId));
   if (sort === 'price_asc') return [...list].sort((a, b) => compareRial(a.retailPrice, b.retailPrice) || (a.itemId - b.itemId));
   if (sort === 'price_desc') return [...list].sort((a, b) => compareRial(b.retailPrice, a.retailPrice) || (a.itemId - b.itemId));
   // the shop's order, the items out of stock after the rest, each part in that order

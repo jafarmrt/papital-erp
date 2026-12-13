@@ -91,3 +91,11 @@ export const forGroupBuyer = (f: ListFilters): ListFilters => ({ ...f, min: '', 
 
 /** A list with any filter but its place, or an order but the default, is no page of its own for a search engine */
 export const filteredNoindex = (f: ListFilters, sort: CatalogSort): boolean => anyFilter(f) || sort !== 'default';
+
+/**
+ * The title of the row of related products under a product: its first collection's other pieces, else its category's.
+ * Site review fix 4a: «دیگر ‹دسته›‌ها» did not read for a category of several words («دیگر گوشواره آویزها»).
+ */
+export function relatedTitleOf(item: { category: string; collections: readonly string[] }): string {
+  return item.collections[0] ? `دیگر قطعه‌های کالکشن ${item.collections[0]}` : `محصولات دیگر دستهٔ ${item.category}`;
+}
