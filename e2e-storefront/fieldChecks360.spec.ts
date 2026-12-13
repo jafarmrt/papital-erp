@@ -44,10 +44,10 @@ test('an empty checkout says in Persian, under the field and in sight, what is m
   expect(place.top).toBeGreaterThanOrEqual(place.header);
   expect(place.bottom).toBeLessThanOrEqual(place.height);
   expect(place.note).toBeGreaterThanOrEqual(place.bottom);
-  // every empty required field is marked, in red
+  // every empty required field is marked, in the site's error colour (brand book 3.3: lacquer red #a53b2a)
   expect(await page.locator('[data-field-check-words]').count()).toBeGreaterThan(1);
   const red = await name.evaluate(field => getComputedStyle(field).borderTopColor);
-  expect(red).toBe('rgb(197, 26, 56)');
+  expect(red).toBe('rgb(165, 59, 42)');
 
   // the first letter takes the words away, and the field is no longer refused
   const shown = await words.getAttribute('id');
