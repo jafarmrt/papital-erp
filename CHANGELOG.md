@@ -23,6 +23,8 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+
+### v12.6.2 — پایان هشدار نادرست صف خطا
 - Site review fix 4c (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md §3.10, #590): no more false Telegram alert from the test webhook rule. On the main server, start-up switches off any webhook rule aimed at the integration simulator's local echo path and dismisses its «صف خطا» rows with an audit row (owner-approved second exception to the no-rewrite-at-start rule; the rule is never deleted or edited), and saving or switching on a webhook rule whose address the server refuses is rejected. monitor.sh unchanged. No migration.
 
 ### v12.6.1 — اصلاح‌های بازبینی کامل سایت و ظاهر برند ۳٫۳
