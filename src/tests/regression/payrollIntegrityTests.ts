@@ -43,18 +43,25 @@ async function salariedWorker(name: string, extra: { employmentStatus?: string; 
 
 const isoPlusDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-/** What `logger.error` was handed while `run` ran, as text (an error's message and stack included) */
+/**
+ * What `logger.error` and `logger.warn` were handed while `run` ran, as text (an error's message and stack included):
+ * since site review fix 4b a refusal below 500 is logged as a warning, and the same privacy rule holds for it
+ */
 async function errorLogDuring<T>(run: () => Promise<T>): Promise<{ result: T; logged: string }> {
-  const original = logger.error;
+  const originalError = logger.error;
+  const originalWarn = logger.warn;
   const entries: string[] = [];
-  logger.error = ((...args: unknown[]) => {
+  const capture = (original: typeof logger.error) => ((...args: unknown[]) => {
     entries.push(inspect(args, { depth: 8 }));
     return (original as (...a: unknown[]) => unknown).apply(logger, args);
   }) as typeof logger.error;
+  logger.error = capture(originalError);
+  logger.warn = capture(originalWarn);
   try {
     return { result: await run(), logged: entries.join('\n') };
   } finally {
-    logger.error = original;
+    logger.error = originalError;
+    logger.warn = originalWarn;
   }
 }
 

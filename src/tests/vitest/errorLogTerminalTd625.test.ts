@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
 import winston from 'winston';
 import { errorHandler, errorLogEntry, logger, PERSIAN_TERMINAL_MARKER, terminalLine } from '../../middleware/logger';
 import { normalizeError, ValidationError } from '../../errors/customErrors';
@@ -41,6 +42,17 @@ describe('error log lines on the terminal (TD-625)', () => {
     expect(res.statusCode).toBe(500);
     expect(warnings).not.toHaveBeenCalled();
     expect((errors.mock.calls[0][0] as unknown as Record<string, unknown>).message).toBe('HTTP 500 INTERNAL_ERROR GET /api/items: boom');
+  });
+
+  it('keeps a refusal of the database itself at error level, though its answer is below 500 (site review fix 4b)', () => {
+    const errors = vi.spyOn(logger, 'error').mockImplementation(() => logger);
+    const warnings = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const res = fakeResponse();
+    const unique = new DrizzleQueryError('insert into items values ($1)', [], Object.assign(new Error('dup'), { severity: 'ERROR', code: '23505' }));
+    errorHandler(unique, { method: 'POST', url: '/api/items', originalUrl: '/api/items', headers: {} }, res, () => undefined);
+    expect(res.statusCode).toBe(409);
+    expect(warnings).not.toHaveBeenCalled();
+    expect((errors.mock.calls[0][0] as unknown as Record<string, unknown>).message).toContain('UNIQUE_VIOLATION');
   });
 
   it('keeps an English message and the stack frames of a server error, and replaces a Persian message line', () => {

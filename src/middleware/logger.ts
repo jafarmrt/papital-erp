@@ -277,6 +277,12 @@ export function errorLogEntry(
 }
 
 // Global Error Handler Middleware
+/** Site review fix 4b: the 4xx answers `normalizeError` gives for a refusal of the database itself, kept at error level */
+export const DATABASE_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  'UNIQUE_VIOLATION', 'FOREIGN_KEY_VIOLATION', 'CHECK_VIOLATION', 'NOT_NULL_VIOLATION', 'NUMERIC_OUT_OF_RANGE',
+  'DB_DEADLOCK_RETRY', 'DB_SERIALIZATION_RETRY', 'DB_LOCK_NOT_AVAILABLE',
+]);
+
 export const errorHandler = (err: any, req: any, res: any, next: any) => {
   // 1. If headers already sent, delegate to default express error handler
   if (res.headersSent) {
@@ -292,9 +298,10 @@ export const errorHandler = (err: any, req: any, res: any, next: any) => {
 
   // 4. Log error with trace context. Site review fix 4b: an answer below 500 is a «no» the app meant (stock gone, a wrong
   // code, over a limit), so it is a warning in the application log and stays out of the error log, which keeps the
-  // server's own failures; nothing (monitor.sh, the alerts) reads that log by level
+  // server's own failures; a rule the database itself refused (a constraint, a deadlock, a lock) stays an error whatever
+  // its status, as it often means a fault in the code. No alert (monitor.sh, the queue metrics) reads the log by level.
   const entry = errorLogEntry(normalized, req, traceId);
-  if (normalized.statusCode >= 500) logger.error(entry);
+  if (normalized.statusCode >= 500 || DATABASE_REFUSAL_CODES.has(normalized.code)) logger.error(entry);
   else logger.warn(entry);
 
   // 5. Response payload with traceId and sanitized error message
