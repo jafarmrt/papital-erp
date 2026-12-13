@@ -134,7 +134,10 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
           4a: and before the other lists too, as a buyer mostly comes for an order */}
       <OrdersSection orders={orders} />
 
-      <div className="mt-6">
+      {/* site review fix 4a review: a list of its own after the orders, so a screen reader does not hear the links as
+          part of «سفارش‌های من»; none while the shop has all three off */}
+      {root?.wishlist || root?.stockAlerts || root?.reviewForms ? (
+      <nav className="mt-6" aria-label="فهرست‌های دیگر حساب">
         {/* v12 phase 12c: «علاقه‌مندی‌های من» (while the shop has it on) */}
         {root?.wishlist ? (
           <Link to="/account/wishlist" data-wishlist-link className="mt-4 flex min-h-12 items-center justify-between rounded-surface border border-border bg-card px-5 font-bold hover:border-brand">
@@ -156,7 +159,8 @@ export default function AccountPage({ loaderData, actionData }: Route.ComponentP
             <ChevronLeft className="size-5 text-muted-foreground" strokeWidth={1.75} aria-hidden />
           </Link>
         ) : null}
-      </div>
+      </nav>
+      ) : null}
 
       <section className="mt-10" aria-labelledby="addresses" data-address-book>
         <h2 id="addresses" className="text-lg font-extrabold">دفترچهٔ نشانی</h2>
