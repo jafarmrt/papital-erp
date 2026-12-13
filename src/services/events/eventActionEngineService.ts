@@ -27,6 +27,8 @@ import { type RuleActionType } from '../../lib/events/ruleActionTypes.js';
 import { assertRuleActionTypeAllowed, assertRuleEventTypeAllowed } from './ruleActionTypeGuard.js';
 import type { ActionEngineStats, ActionLogPage } from '../../lib/events/actionLogContract.js';
 import { deleteEventActionRule, type IntegrationDeleteActor } from './integrationParentDelete.js';
+import { assertRuleWebhookTargetAllowed } from './ruleWebhookTarget.js';
+import { retireEchoSimulatorRules } from './echoSimulatorRuleRetire.js';
 import { IntegrationDeliveryService, RULE_ACTION_MAX_ATTEMPTS, type DeliveryAttemptContext, type DeliveryAttemptOutcome } from './integrationDelivery.service.js';
 
 export interface RuleCondition {
@@ -470,6 +472,9 @@ export class EventActionEngineService {
     // 10.2 package 8 (TD-1297, review M-3): an installed seeded high-value treasury rule moves from the amount to
     // `isHighValue` once (its own transaction and error handling), before the empty-table check below
     await repairSeededHighValueTreasuryRule();
+    // site review fix 4ج (owner's decision 2026-12-13, the second exception to TD-715 / AGENTS §9.2): outside test and
+    // development an echo-simulator webhook rule is switched off (never deleted or edited) and its dead letters dismissed
+    await retireEchoSimulatorRules();
     await logRulesOnMissingNumericFields();
     try {
       const webhookSecret = await EventActionEngineService.getWebhookSecretToken();
@@ -614,6 +619,8 @@ export class EventActionEngineService {
     assertRuleActionTypeAllowed(data.actionType, { active: (data.isActive ?? 1) === 1, changingType: true });
     assertRuleEventTypeAllowed(data.eventType, { active: (data.isActive ?? 1) === 1, changingType: true });
     if (data.actionType === 'in_app_notification') assertNotificationPermission((data.actionConfigJson as InAppNotificationConfig | undefined)?.targetPermission);
+    // site review fix 4ج: an active webhook rule's address is checked on save, as a webhook subscription's is
+    await assertRuleWebhookTargetAllowed({ actionType: data.actionType, actionConfigJson: data.actionConfigJson, isActive: data.isActive ?? 1 });
     const [newRule] = await orm.insert(eventActionRules).values({
       name: data.name,
       description: data.description || '',
@@ -645,6 +652,11 @@ export class EventActionEngineService {
       assertRuleActionTypeAllowed(data.actionType ?? current.actionType, { active: nextActive, changingType: data.actionType !== undefined && data.actionType !== current.actionType });
       // v9.0.406 (TD-726): a rule is saved active only with an event type the server publishes
       assertRuleEventTypeAllowed(data.eventType ?? current.eventType, { active: nextActive, changingType: data.eventType !== undefined && data.eventType !== current.eventType });
+      // site review fix 4ج: a new address, action type or switching on is checked on save (a rename of a rule left off is not)
+      await assertRuleWebhookTargetAllowed(
+        { actionType: data.actionType ?? current.actionType, actionConfigJson: data.actionConfigJson ?? current.actionConfigJson, isActive: nextActive ? 1 : 0 },
+        current,
+      );
     }
     const updatePayload: Record<string, unknown> = {
       updatedAt: new Date().toISOString()

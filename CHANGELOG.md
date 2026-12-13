@@ -23,6 +23,7 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+- Site review fix 4c (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md §3.10, #590): no more false Telegram alert from the test webhook rule. On the main server, start-up switches off any webhook rule aimed at the integration simulator's local echo path and dismisses its «صف خطا» rows with an audit row (owner-approved second exception to the no-rewrite-at-start rule; the rule is never deleted or edited), and saving or switching on a webhook rule whose address the server refuses is rejected. monitor.sh unchanged. No migration.
 
 ### v12.6.1 — اصلاح‌های بازبینی کامل سایت و ظاهر برند ۳٫۳
 - Site review fix 4b (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md §3.9, #588): the ERP's «کالاها و تنظیمات سایت» page no longer scrolls sideways on a phone (the products table's scroll box is `relative`, so its hidden «کار» heading stays inside it); and an answer below 500 (stock gone, a wrong code, over a limit) is logged as a warning, not an error, so the error log keeps the server's own failures (a refusal of the database itself, such as a constraint or a deadlock, stays an error). monitor.sh and the alerts unchanged.
