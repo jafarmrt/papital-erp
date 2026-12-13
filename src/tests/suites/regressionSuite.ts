@@ -10785,6 +10785,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPublicUploadPathTests(shouldRun));
   const { runWebhookRuleSeedTests } = await import('../regression/webhookRuleSeedTests.js');
   results.push(...await runWebhookRuleSeedTests(shouldRun));
+  const { runEchoSimulatorRuleRetireTests } = await import('../regression/echoSimulatorRuleRetireTests.js');
+  results.push(...await runEchoSimulatorRuleRetireTests(shouldRun));
   const { runWebhookSecretEditTests } = await import('../regression/webhookSecretEditTests.js');
   results.push(...await runWebhookSecretEditTests(shouldRun));
   const { runWebhookKeyTimeoutTests } = await import('../regression/webhookKeyTimeoutTests.js');

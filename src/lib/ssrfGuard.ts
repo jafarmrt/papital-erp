@@ -274,6 +274,28 @@ export function isLocalEchoTarget(parsed: URL, env: NodeJS.ProcessEnv = process.
   return parsed.pathname === LOCAL_ECHO_PATH;
 }
 
+/**
+ * Site review fix 4ج (the 2026-12-05 plan, owner's decision 2026-12-13): a rule or subscription address that can only
+ * ever reach this server's echo simulator, in any environment: a loopback host (`127.0.0.1`, `localhost`, `::1`) or a
+ * bare path (the action engine puts `http://127.0.0.1:<PORT>` before one), and exactly `LOCAL_ECHO_PATH`. The port is
+ * not read: `PORT` may have changed since the rule was saved. An address with a `{{…}}` placeholder or one that is no
+ * address is not known, so it is never named one.
+ */
+export function isEchoSimulatorUrl(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const value = raw.trim();
+  if (value === '' || value.includes('{{')) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(value.startsWith('/') ? `http://127.0.0.1${value}` : value);
+  } catch {
+    return false;
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) return false;
+  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase().replace(/^\[|\]$/g, ''))) return false;
+  return parsed.pathname === LOCAL_ECHO_PATH;
+}
+
 const testLoopbackOrigins = new Set<string>();
 
 /**
@@ -303,7 +325,7 @@ const unsafeTarget = (message: string, reason: string) => new ValidationError(me
  * Normalizes hostnames, strips brackets, resolves DNS, and blocks private IPs,
  * loopback, IPv4-mapped IPv6, CGNAT, cloud metadata endpoints, and internal database ports.
  */
-export async function assertSafeExternalUrl(url: string, options?: { allowLocalEcho?: boolean }): Promise<void> {
+export async function assertSafeExternalUrl(url: string, options?: { allowLocalEcho?: boolean; env?: NodeJS.ProcessEnv }): Promise<void> {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -326,7 +348,7 @@ export async function assertSafeExternalUrl(url: string, options?: { allowLocalE
   
   // v9.0.356 (TD-704): the echo simulator exception holds only in test / development, only for this server's own port and
   // only for the exact echo path; before, any loopback port with "/webhook-echo" anywhere in its path passed in production too
-  if (options?.allowLocalEcho && isLocalEchoTarget(parsed)) {
+  if (options?.allowLocalEcho && isLocalEchoTarget(parsed, options.env)) {
     return;
   }
   if (isTestLoopbackOrigin(parsed)) return;

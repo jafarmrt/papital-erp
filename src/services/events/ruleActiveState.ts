@@ -5,6 +5,7 @@ import { eventActionRules } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { assertRuleActionTypeAllowed, assertRuleEventTypeAllowed } from './ruleActionTypeGuard.js';
+import { assertRuleWebhookTargetAllowed } from './ruleWebhookTarget.js';
 
 type ActionRuleRow = typeof eventActionRules.$inferSelect;
 
@@ -24,6 +25,8 @@ export async function setRuleActive(id: number, active: boolean, req?: Request):
 
     assertRuleActionTypeAllowed(rule.actionType, { active, changingType: false });
     assertRuleEventTypeAllowed(rule.eventType, { active, changingType: false });
+    // site review fix 4ج: switching a webhook rule on checks its address (an echo-simulator rule stays off in production)
+    if (active) await assertRuleWebhookTargetAllowed({ ...rule, isActive: 1 }, rule);
     const [updated] = await tx.update(eventActionRules)
       .set({ isActive: target, updatedAt: new Date().toISOString() })
       .where(eq(eventActionRules.id, id))
