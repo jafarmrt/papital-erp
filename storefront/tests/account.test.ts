@@ -110,15 +110,17 @@ describe('account pages', () => {
     expect(bad.html).toContain('شمارهٔ همراه یا رمز درست نیست');
     const good = await post('/account/sign-in', { intent: 'password', contact: '09123456789', password: 'رمز-آزمون-1405' });
     expect(good.status).toBe(302);
+    // site review fix 3d (ر۷): with no page asking, «حساب من», not the home page
+    expect(good.location).toBe('/account');
     expect(cookieValue(good.cookies, 'sf_session')).toMatch(/^sf_session=bs_/);
   });
 
   it('never sends a buyer to another site after signing in', async () => {
     const away = await post('/account/sign-in', { intent: 'password', contact: '09123456789', password: 'رمز-آزمون-1405', next: '//evil.example/x' });
-    expect(away.location).toBe('/');
+    expect(away.location).toBe('/account');
     for (const next of ['/\t/evil.example', '/%09/evil.example', '/\\evil.example', '/\n/evil.example', 'https://evil.example', '/a\\b']) {
       const tricked = await post('/account/sign-in', { intent: 'password', contact: '09123456789', password: 'رمز-آزمون-1405', next });
-      expect(tricked.location, next).toBe(next === '/%09/evil.example' ? next : '/');
+      expect(tricked.location, next).toBe(next === '/%09/evil.example' ? next : '/account');
     }
     const kept = await post('/account/sign-in', { intent: 'password', contact: '09123456789', password: 'رمز-آزمون-1405', next: '/p/tile-necklace-sample?x=1#top' });
     expect(kept.location).toBe('/p/tile-necklace-sample?x=1#top');
@@ -150,6 +152,8 @@ describe('account pages', () => {
     expect(wrong.html).toContain('دیگر کار نمی‌کند');
     const set = await post('/account/set-password', { token: 'pw_mocklink0001', password: 'رمز-آزمون-1405' });
     expect(set.status).toBe(302);
+    // site review fix 3d (ر۷): to «حساب من»
+    expect(set.location).toBe('/account');
     const session = cookieValue(set.cookies, 'sf_session');
     expect(session).toMatch(/^sf_session=bs_/);
 

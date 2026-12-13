@@ -119,3 +119,18 @@ describe('the limit of a line', () => {
     expect(addChoices(99, 10)).toHaveLength(20);
   });
 });
+
+describe('site review fix 3d: the cart says why «یکی بیشتر» stopped', () => {
+  const cart = async (cookie: string) => (await handle(new Request('http://localhost/cart', { headers: { cookie } }))).text();
+
+  it('names the retail cap, or the count left, under a line at it, and nothing below it', async () => {
+    const capped = await cart('sf_cart=tile-necklace-sample~5');
+    expect(capped).toMatch(/data-cart-cap[^>]*>بیشترین تعداد برای هر سفارش ۵ عدد است\./);
+    expect(capped).toMatch(/aria-label="یکی بیشتر"[^>]*aria-describedby="cap-tile-necklace-sample"/);
+    const allLeft = await cart('sf_cart=tile-earrings-sample~3');
+    expect(allLeft).toMatch(/data-cart-cap[^>]*>فقط ۳ عدد مانده است\./);
+    expect(await cart('sf_cart=tile-necklace-sample~4')).not.toContain('data-cart-cap');
+    // a line above the cap keeps its own red words, not this one
+    expect(await cart('sf_cart=tile-necklace-sample~8')).not.toContain('data-cart-cap');
+  });
+});

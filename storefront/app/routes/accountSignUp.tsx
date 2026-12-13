@@ -5,6 +5,7 @@ import { siteEnv } from '../lib/site.server';
 import {
   accountCall, clearProofCookie, crossSite, normalizePhone, proofCookie, proofOf, provenPhoneOf, safeNext, sameSite, sessionCookie, type SessionAnswer,
 } from '../lib/account.server';
+import { ACCOUNT_HOME } from '../lib/brand';
 import { dropPendingChoices } from '../lib/stockAlerts.server';
 import {
   EMAIL_PROOF_COOKIE, clearKeptProofCookie, contactOf, contactWrong, keptProofCookie, keptProofOf, proofFields, sendCode, verifyCode,
@@ -42,7 +43,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     emailLogin: settings.emailLogin === true,
     ordering: settings.ordering === true,
     proven: provenOf(request)?.contact ?? null,
-    next: safeNext(new URL(request.url).searchParams.get('next')),
+    next: safeNext(new URL(request.url).searchParams.get('next'), ACCOUNT_HOME),
     siteUrl: siteEnv().siteUrl,
     stamp: formStamp(),
   };
@@ -65,8 +66,8 @@ export async function action({ request }: Route.ActionArgs): Promise<ActionAnswe
   const ways = { sms: settings.smsLogin === true, email: settings.emailLogin === true };
   const form = await request.formData();
   const intent = String(form.get('intent') ?? '');
-  const next = safeNext(String(form.get('next') ?? ''));
-  const here = `/account/sign-up${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`;
+  const next = safeNext(String(form.get('next') ?? ''), ACCOUNT_HOME);
+  const here = `/account/sign-up${next !== ACCOUNT_HOME ? `?next=${encodeURIComponent(next)}` : ''}`;
   if (intent === 'another-phone') {
     const headers = new Headers();
     clearProofs(headers);
@@ -130,7 +131,7 @@ export default function SignUpPage({ loaderData, actionData }: Route.ComponentPr
     : answer?.step === 'code' ? 'code'
     : answer?.step === 'contact' ? 'contact'
     : proven ? 'details' : 'contact';
-  const signIn = `/account/sign-in${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`;
+  const signIn = `/account/sign-in${next !== ACCOUNT_HOME ? `?next=${encodeURIComponent(next)}` : ''}`;
   const sentBy = answer?.contact?.includes('@') ? 'به ایمیل' : 'با پیامک به';
   if (!loaderData.ordering) return <AccountShell title="ساختن حساب"><AccountsClosed /></AccountShell>;
 
