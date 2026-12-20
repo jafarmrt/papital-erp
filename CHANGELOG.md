@@ -23,7 +23,9 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
-- Collections piece 12-3 (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §12.3, migration 0055): «کالکشن‌های سایت» gets «نمایش در سایت» and «ترتیب نمایش» per collection. A hidden collection is never named to a visitor (lists, cards, product page, filters, search, feed, its page and image, «کالکشن‌های دیگر», links) while its products, sales, «صفحه‌های ویژه» and buyer groups go on; the site's lists of collections follow «ترتیب نمایش», then the name. No storefront app change.
+
+### v12.6.3 — پنهان کردن و ترتیب کالکشن‌ها
+- Collections piece 12-3 (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §12.3, #592, migration 0055): «کالکشن‌های سایت» gets «نمایش در سایت» and «ترتیب نمایش» per collection. A hidden collection is never named to a visitor (lists, cards, product page, filters, search, feed, its page and image, «کالکشن‌های دیگر», links) while its products, sales, «صفحه‌های ویژه» and buyer groups go on; the site's lists of collections follow «ترتیب نمایش», then the name. No storefront app change.
 - Dev tooling: vite 7.3.7 → 7.3.8 in the ERP and the storefront app (GHSA-p4f5-76q4-ffq7, development server only; the CI audit gate stopped on it). No server step.
 
 ### v12.6.2 — پایان هشدار نادرست صف خطا
