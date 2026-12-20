@@ -26,6 +26,7 @@ import type { BestsellerDays } from '../../lib/storefront/storefrontPageParts.js
 import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
 import { stockAlertsReachable } from './storefrontStockAlertChannel.js';
 import { reviewsOn } from './storefrontReviewSwitch.js';
+import { hiddenCollectionNames, publicCollectionPlaceOrder } from './storefrontCollectionPlaces.js';
 import { ratingsOf } from './storefrontReviewRatings.js';
 import type { StorefrontRating } from '../../lib/storefront/storefrontReviewContracts.js';
 
@@ -67,7 +68,13 @@ export interface OnSale {
   sku: string;
   name: string;
   category: string;
+  /** every collection the item carries: what a sale, a «صفحهٔ ویژه» or a buyer group of a collection is matched by */
   collections: string[];
+  /**
+   * collections piece 12-3: the collections a visitor may be told of, those with «نمایش در سایت» off left out; every list,
+   * card, filter, search and link of the site reads these, never `collections`
+   */
+  shownCollections: string[];
   sortOrder: number;
   description: string;
   material: string;
@@ -119,6 +126,7 @@ async function itemsOnSale(
   const ids = rows.map(r => r.itemId);
   const retail = await pricesOf(executor, ids, settings.retailPriceList);
   const live = sales ?? await salesToday(executor);
+  const hidden = await hiddenCollectionNames(executor);
   const out: OnSale[] = [];
   for (const { transferCode, compareAt, ...r } of rows) {
     const listPrice = retail.get(r.itemId);
@@ -128,7 +136,7 @@ async function itemsOnSale(
     // a guest's or a retail account's sale: only the sales open to retail buyers (every sale is)
     const sale = bestSaleOf(live, { itemId: r.itemId, category, collections }, listPrice, null);
     out.push({
-      ...r, category, collections, description: r.description ?? '', material: r.material ?? '',
+      ...r, category, collections, shownCollections: hidden.size === 0 ? collections : collections.filter(name => !hidden.has(name)), description: r.description ?? '', material: r.material ?? '',
       size: r.size ?? '', color: r.color ?? '', weight: r.weight ?? null, designKey: storefrontDesignKey(transferCode, r.sku),
       retailPrice: sale?.price ?? listPrice, listPrice, sale,
       // while a sale is on, the struck price is the base and the «٪» the sale's (10h's own price before is not shown)
@@ -158,6 +166,11 @@ const publicOnSale = (settings: StorefrontSettingsInput): Promise<readonly OnSal
 /** v12 phase 9c: the items on the site now for a public read that only names them (the menus' product links), kept a few seconds */
 export async function publicItemsOnSale(): Promise<readonly OnSale[]> {
   return publicOnSale(await storefrontSettingValues(orm));
+}
+
+/** collections piece 12-3: the collections the site may name now (an item on the site, «نمایش در سایت» on), kept as the list is */
+export async function shownCollectionNames(): Promise<ReadonlySet<string>> {
+  return new Set((await publicItemsOnSale()).flatMap(item => item.shownCollections));
 }
 
 /**
@@ -200,7 +213,7 @@ function cardOf(item: OnSale, stock: StorefrontStock, photos: readonly Storefron
   const rating = ratings.get(item.itemId);
   const [cover, hover] = photos.map(photo => altOf(photo, item.name));
   return {
-    slug: item.slug, sku: item.sku, name: item.name, category: item.category, collections: item.collections,
+    slug: item.slug, sku: item.sku, name: item.name, category: item.category, collections: item.shownCollections,
     retailPrice: item.retailPrice, compareAtPrice: item.compareAtPrice, discountPercent: item.discountPercent,
     saleEndsOn: item.sale?.endsOn ?? null, stock, cover: cover ?? null,
     // site design piece 7: the second photo, shown over the cover under a pointer
@@ -236,8 +249,10 @@ export async function catalogPage(query: CatalogQuery): Promise<StorefrontCatalo
   const byShop = query.sort !== 'newest' && query.sort !== 'price_asc' && query.sort !== 'price_desc';
   const units = needsAllStock(filters, query.facets === true) || byShop ? await allSellable(settings, onSale) : new Map<number, number>();
   const inStock = (itemId: number) => stockStatusOf(units.get(itemId) ?? 0, settings.lowStockThreshold) !== 'out';
+  // collections piece 12-3: the list, its filters and its search know only the collections shown on the site, so a hidden
+  // one holds nothing here (its address is then the site's 404) and no search finds an item by its name
   const searchable: Array<OnSale & CatalogFilterItem> = onSale.map(item => ({
-    ...item, searchText: filters.q ? folded(`${item.name} ${item.sku} ${item.collections.join(' ')}`) : '',
+    ...item, collections: item.shownCollections, searchText: filters.q ? folded(`${item.name} ${item.sku} ${item.shownCollections.join(' ')}`) : '',
   }));
   const matching = filteredItems(searchable, filters, inStock);
   const pageItems = sorted(matching, query.sort, inStock).slice((page - 1) * limit, page * limit);
@@ -248,7 +263,7 @@ export async function catalogPage(query: CatalogQuery): Promise<StorefrontCatalo
   return {
     data: pageItems.map(item => cardOf(item, stockOf(sellable, item.itemId, settings), covers.get(item.itemId) ?? [], ratings)),
     total: matching.length, page, limit,
-    ...(query.facets ? { filters: catalogFilterCounts(searchable, filters, inStock) } : {}),
+    ...(query.facets ? { filters: await placedFilterCounts(catalogFilterCounts(searchable, filters, inStock)) } : {}),
   };
 }
 
@@ -333,16 +348,26 @@ export async function productBySlug(slug: string): Promise<StorefrontProductDeta
   };
 }
 
-function facet(values: string[]): StorefrontFacet[] {
+function facet(values: string[], order: (a: string, b: string) => number = (a, b) => a.localeCompare(b, 'fa')): StorefrontFacet[] {
   const counts = new Map<string, number>();
   for (const value of values) if (value.trim()) counts.set(value, (counts.get(value) ?? 0) + 1);
-  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => order(a.name, b.name));
 }
 
-/** The collections and categories that have an item on the site, with their counts */
+/** collections piece 12-3: a list's choice of collections in the order of the site's lists («ترتیب نمایش», then by name) */
+async function placedFilterCounts<T extends { collections: StorefrontFacet[] }>(counts: T): Promise<T> {
+  if (counts.collections.length < 2) return counts;
+  const order = await publicCollectionPlaceOrder();
+  return { ...counts, collections: [...counts.collections].sort((a, b) => order(a.name, b.name)) };
+}
+
+/**
+ * The collections and categories that have an item on the site, with their counts; collections piece 12-3: only the
+ * collections shown on the site, by «ترتیب نمایش» (the footer, «دسته‌ها», the home page and the sitemap read this order)
+ */
 export async function catalogFacets(): Promise<{ collections: StorefrontFacet[]; categories: StorefrontFacet[] }> {
   const onSale = await publicOnSale(await storefrontSettingValues(orm));
-  return { collections: facet(onSale.flatMap(i => i.collections)), categories: facet(onSale.map(i => i.category)) };
+  return { collections: facet(onSale.flatMap(i => i.shownCollections), await publicCollectionPlaceOrder()), categories: facet(onSale.map(i => i.category)) };
 }
 
 /** What the checkout shows: where to pay, the free-shipping threshold, the reservation hours and the active methods */

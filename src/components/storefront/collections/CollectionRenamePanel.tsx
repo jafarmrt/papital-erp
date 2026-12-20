@@ -28,9 +28,14 @@ function PlanLines({ plan }: { plan: CollectionRenamePlan }) {
     plan.campaigns.length ? `صفحهٔ ویژه: ${titles(plan.campaigns)}` : '',
     plan.groups.length ? `گروه خریداران: ${titles(plan.groups)}` : '',
     plan.menus.length ? `پیوند منو در ${plan.menus.map(menuTitle).join('، ')}` : '',
-    plan.words === 'move' ? 'متن و تصویر کالکشن با نام تازه می‌ماند.' : '',
+    plan.words === 'move' ? (plan.merging ? 'متن و تصویر کالکشن با نام تازه می‌ماند.' : 'متن و تصویر کالکشن، و «نمایش در سایت» و «ترتیب نمایش» آن، با نام تازه می‌ماند.') : '',
+    // piece 12-3: where the collection stands on the site after the change
+    !plan.merging && plan.fromHidden ? `کالکشن «${plan.from}» از سایت پنهان است و با نام تازه هم پنهان می‌ماند.` : '',
+    plan.merging && plan.toHidden ? `کالکشن «${plan.to}» از سایت پنهان است: پس از یکی شدن، نام این ${n(plan.products)} محصول هم روی سایت نمی‌آید.` : '',
+    plan.merging && plan.fromHidden && !plan.toHidden ? `کالکشن «${plan.from}» از سایت پنهان بود؛ «${plan.to}» روی سایت می‌ماند و این محصولات هم با نام آن دیده می‌شوند.` : '',
     plan.shopKeyNeeded ? `پس از این کار، حراج‌ها، صفحه‌های ویژه و گروه‌های خریدارانی که نام «${plan.from}» یا «${plan.to}» را دارند همهٔ محصولات «${plan.to}» را در بر می‌گیرند.` : '',
     plan.words === 'keep-both' ? `کالکشن «${plan.to}» متن و تصویر خودش را دارد؛ متن «${plan.from}» جدا و بی‌محصول در فهرست می‌ماند.` : '',
+    plan.merging ? `«نمایش در سایت» و «ترتیب نمایش» همان کالکشن «${plan.to}» می‌ماند.` : '',
     plan.redirects ? 'نشانی قدیمی صفحهٔ کالکشن در سایت به نشانی تازه می‌رود.' : 'نشانی قدیمی این کالکشن را نمی‌توان به نشانی تازه برگرداند.',
   ].filter(Boolean);
   return (

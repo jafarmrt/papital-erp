@@ -11,6 +11,7 @@ import {
   REDIRECTS_MAX, REDIRECT_NOTE_MAX, REDIRECT_TARGET_KIND_TITLES, legacyPathError, legacyPathKey, redirectTargetError,
   type RedirectSource, type RedirectTargetKind,
 } from '../../lib/storefront/storefrontSeoRules.js';
+import { hiddenCollectionNames } from './storefrontCollectionPlaces.js';
 import type {
   StorefrontPublicRedirect, StorefrontRedirectInput, StorefrontRedirectPage, StorefrontRedirectRow,
 } from '../../lib/storefront/storefrontSeoContracts.js';
@@ -391,6 +392,8 @@ export async function publicRedirects(): Promise<StorefrontPublicRedirect[]> {
   const pages = await orm.select({ slug: storefrontPages.slug }).from(storefrontPages)
     .where(and(eq(storefrontPages.kind, 'custom'), eq(storefrontPages.isDeleted, 0), isNotNull(storefrontPages.published)));
   const pageAddresses = new Set(pages.map(page => `/pages/${page.slug}`));
+  // collections piece 12-3: a row that leads to a collection kept off the site never goes out (the site names it nowhere)
+  const hidden = await hiddenCollectionNames(orm);
   const out: StorefrontPublicRedirect[] = [];
   for (const r of rows) {
     if (pageAddresses.has(r.from)) continue;
@@ -400,6 +403,7 @@ export async function publicRedirects(): Promise<StorefrontPublicRedirect[]> {
       if (r.published !== 1 || r.itemDeleted !== 0 || r.itemType !== 'product' || !r.slug) continue;
       out.push({ from: r.from, kind, target: r.slug });
     } else {
+      if (kind === 'collection' && hidden.has(r.target)) continue;
       out.push({ from: r.from, kind, target: r.target });
     }
   }

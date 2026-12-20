@@ -10,7 +10,7 @@ import {
 import type {
   StorefrontPageImage, StorefrontPageSection, StorefrontPageSummary, StorefrontPublicPage,
 } from '../../lib/storefront/storefrontPagePublicContracts.js';
-import { campaignCards, cardsOfItems } from './storefrontCatalog.service.js';
+import { campaignCards, cardsOfItems, shownCollectionNames } from './storefrontCatalog.service.js';
 import { formOnSite } from './storefrontFormPublic.js';
 import { publicVideoOf } from './storefrontPageVideos.js';
 import { pageReviews } from './storefrontPageReviewsPublic.js';
@@ -139,7 +139,9 @@ export async function publicSection(section: PageSection, images: Images, hrefOf
       };
     case 'products':
       return {
-        kind: 'products', background, title: section.title, collection: section.source === 'collection' ? section.collection : '',
+        // collections piece 12-3: «همهٔ محصولات کالکشن» only to a collection the site names (its products are shown either way)
+        kind: 'products', background, title: section.title,
+        collection: section.source === 'collection' && (await shownCollectionNames()).has(section.collection) ? section.collection : '',
         // site design piece 16: «پرفروش‌ها» sends its cards in order and nothing of the sales behind it
         products: await campaignCards(
           section.source === 'collection' ? { collection: section.collection } : section.source === 'bestsellers' ? { bestsellers: bestsellerDaysOf(section.days) } : { itemIds: section.itemIds },

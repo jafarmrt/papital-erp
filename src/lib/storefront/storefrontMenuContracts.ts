@@ -37,6 +37,11 @@ export interface MenuSaveInput {
 export interface MenuLinkOptions {
   categories: string[];
   collections: string[];
+  /**
+   * collections piece 12-3: the collections with items on the site whose «نمایش در سایت» is off: no link leads to them, but
+   * a «ردیف محصولات» may still show their products
+   */
+  hiddenCollections?: string[];
   campaigns: Array<{ id: number; title: string; live: boolean }>;
   /** v12 phase 10c: the pages the shop made in «صفحه‌های سایت» (also while one is not published, marked); the five base pages are «صفحه‌ای از سایت» */
   pages: Array<{ id: number; title: string; live: boolean }>;

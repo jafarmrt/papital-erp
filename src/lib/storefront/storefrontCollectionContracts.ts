@@ -71,6 +71,12 @@ export interface CollectionRenamePlan {
   /** the collection's words: none, moved to the new name, or kept apart because the new name has its own */
   words: 'none' | 'move' | 'keep-both';
   /**
+   * collections piece 12-3: «نمایش در سایت» is off for the old name, and for the new name (a rename takes the old name's
+   * place on the site with it; a merge keeps the place of the collection it joins)
+   */
+  fromHidden?: boolean;
+  toHidden?: boolean;
+  /**
    * the sales, «صفحه‌های ویژه» and buyer groups of the new name (any rename) or of either name (a merge) come to cover the
    * other's products too, so it also needs the shop's own key (`storefront.manage`); false when none names them
    */

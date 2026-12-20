@@ -26,15 +26,16 @@ const StorefrontCollectionsPage = (await import('../../pages/StorefrontCollectio
 
 const row = (name: string): CollectionTextRow => ({
   name, intro: '', imageAssetId: null, imageAlt: '', morePageId: null, count: 1, total: 3, imageTitle: '', imageUsable: false, morePageTitle: '',
-  headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, mobileImageTitle: '', mobileImageUsable: false, gridImageTitle: '', gridImageUsable: false, morePageLive: false, version: 0,
+  headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, mobileImageTitle: '', mobileImageUsable: false, gridImageTitle: '', gridImageUsable: false, morePageLive: false, showOnSite: true, sortOrder: 0, version: 0,
 });
 const shopKey = { missing: false };
 const address = { kept: true };
+const places = { fromHidden: false, toHidden: false };
 const held = { rename: null as Promise<void> | null };
 const PLAN = (to: string, merging: boolean): CollectionRenamePlan => ({
   from: 'لوتوس', to, merging, products: 3, sales: [{ id: 1, title: 'حراج بهار' }], campaigns: [], groups: [{ id: 2, title: 'عمده' }],
   menus: ['footer'], words: merging ? 'keep-both' : 'move', pages: [{ id: 9, title: 'صفحهٔ لوتوس', kind: 'custom' }],
-  shopKeyNeeded: merging, shopKeyMissing: merging && shopKey.missing, redirects: address.kept,
+  shopKeyNeeded: merging, shopKeyMissing: merging && shopKey.missing, redirects: address.kept, ...places,
 });
 type Init = { method?: string; body?: string } | undefined;
 const posts = () => (fetchJson.mock.calls as Array<[string, Init]>).filter(([, init]) => init?.method === 'POST').map(([url, init]) => [url, JSON.parse(String(init?.body))]);
@@ -77,6 +78,8 @@ afterEach(() => {
   fetchJson.mockReset();
   shopKey.missing = false;
   address.kept = true;
+  places.fromHidden = false;
+  places.toHidden = false;
   held.rename = null;
   vi.mocked(toast.success).mockClear();
 });
@@ -91,7 +94,7 @@ describe('renaming a collection on the collections screen of the site', () => {
     expect(screen.getByText('۳ محصول نام «نیلوفر» را می‌گیرند.')).toBeTruthy();
     expect(screen.getByText('حراج: «حراج بهار»')).toBeTruthy();
     expect(screen.getByText('گروه خریداران: «عمده»')).toBeTruthy();
-    expect(screen.getByText('متن و تصویر کالکشن با نام تازه می‌ماند.')).toBeTruthy();
+    expect(screen.getByText('متن و تصویر کالکشن، و «نمایش در سایت» و «ترتیب نمایش» آن، با نام تازه می‌ماند.')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('«صفحهٔ لوتوس»');
 
     fireEvent.click(confirm);
@@ -132,6 +135,20 @@ describe('renaming a collection on the collections screen of the site', () => {
     const confirm = await screen.findByRole('button', { name: 'یکی کردن با «فیروزه»' }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     expect(screen.getByRole('alert').textContent).toContain('مدیریت فروشگاه سایت');
+  });
+
+  it('says where the collection stands on the site after a rename or a merge (piece 12-3)', async () => {
+    places.fromHidden = true;
+    await open();
+    type('نیلوفر');
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی پیش از تغییر' }));
+    expect(await screen.findByText('کالکشن «لوتوس» از سایت پنهان است و با نام تازه هم پنهان می‌ماند.')).toBeTruthy();
+    places.fromHidden = false;
+    places.toHidden = true;
+    type('فیروزه');
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی پیش از تغییر' }));
+    expect(await screen.findByText('کالکشن «فیروزه» از سایت پنهان است: پس از یکی شدن، نام این ۳ محصول هم روی سایت نمی‌آید.')).toBeTruthy();
+    expect(screen.getByText('«نمایش در سایت» و «ترتیب نمایش» همان کالکشن «فیروزه» می‌ماند.')).toBeTruthy();
   });
 
   it('does not promise the old address when the plan says it cannot be kept', async () => {

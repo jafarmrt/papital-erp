@@ -5,7 +5,7 @@
  * that started before such a change never stores its older list.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ON_SALE_KEEP_MS, forgetOnSale, keepOnSaleFor, keptOnSale, keptStock } from '../../services/storefront/storefrontOnSaleCache';
+import { ON_SALE_KEEP_MS, forgetOnSale, keepOnSaleFor, keptCollectionOrder, keptOnSale, keptStock } from '../../services/storefront/storefrontOnSaleCache';
 
 describe('the kept list of items on the site', () => {
   beforeEach(() => {
@@ -88,5 +88,33 @@ describe('the kept list of items on the site', () => {
     const fresh = vi.fn(async () => new Map([[4, 0]]));
     expect((await keptStock('W2|1,2,3,4', fresh)).get(4)).toBe(0);
     expect(fresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the order of the collections for the window, with one read for many, and forgets it with the list (collections piece 12-3)', async () => {
+    const read = vi.fn(async () => 'first');
+    const [a, b] = await Promise.all([keptCollectionOrder(read), keptCollectionOrder(read)]);
+    expect([a, b]).toEqual(['first', 'first']);
+    expect(read).toHaveBeenCalledTimes(1);
+    await keptCollectionOrder(read);
+    expect(read).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(ON_SALE_KEEP_MS);
+    await keptCollectionOrder(read);
+    expect(read).toHaveBeenCalledTimes(2);
+    // a collection's place saved forgets it, also a read already on its way
+    let release: (value: string) => void = () => undefined;
+    const slow = vi.fn(() => new Promise<string>((resolve) => { release = resolve; }));
+    forgetOnSale();
+    const before = keptCollectionOrder(slow);
+    forgetOnSale();
+    release('older');
+    expect(await before).toBe('older');
+    const fresh = vi.fn(async () => 'newer');
+    expect(await keptCollectionOrder(fresh)).toBe('newer');
+    expect(fresh).toHaveBeenCalledTimes(1);
+    keepOnSaleFor(0);
+    const direct = vi.fn(async () => 'direct');
+    await keptCollectionOrder(direct);
+    await keptCollectionOrder(direct);
+    expect(direct).toHaveBeenCalledTimes(2);
   });
 });

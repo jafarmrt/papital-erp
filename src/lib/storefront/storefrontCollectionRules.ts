@@ -25,6 +25,20 @@ export const COLLECTION_GRID_CAPTION_MAX = 80;
 export const COLLECTION_GRID_IMAGE_AFTER = 4;
 /** «کالکشن‌های دیگر»: at most this many other collections with an image */
 export const COLLECTION_OTHERS_MAX = 4;
+/** collections piece 12-3: the highest «ترتیب نمایش» (0 = none: after the numbered ones, by name) */
+export const COLLECTION_SORT_ORDER_MAX = 9999;
+
+/**
+ * Collections piece 12-3: the order of the site's lists of collections (the footer, «دسته‌ها», «کالکشن‌های» of the home
+ * page, «کالکشن‌های دیگر»): by «ترتیب نمایش», 1 before 2, then the collections with none (0) by name, as before the piece
+ */
+export function byCollectionPlace(order: ReadonlyMap<string, number>): (a: string, b: string) => number {
+  const rank = (name: string) => {
+    const place = order.get(name) ?? 0;
+    return place > 0 ? place : COLLECTION_SORT_ORDER_MAX + 1;
+  };
+  return (a, b) => (rank(a) - rank(b)) || a.localeCompare(b, 'fa');
+}
 
 export interface CollectionTextValues {
   /** the collection's name as the items carry it */
@@ -45,6 +59,13 @@ export interface CollectionTextValues {
   gridCaption: string;
   /** «بخش‌های زیر محصولات»: a «بستهٔ بخش‌ها» of «صفحه‌های سایت» drawn under the list (null = none) */
   partsPageId: number | null;
+  /**
+   * collections piece 12-3: «نمایش در سایت» (a collection saved before is shown). Off, the site never names the collection:
+   * no list, no page, no link, no name on a product; its products, and the sales, pages and groups of the name, go on.
+   */
+  showOnSite: boolean;
+  /** collections piece 12-3: «ترتیب نمایش» in the site's lists, 0 to `COLLECTION_SORT_ORDER_MAX` (0 = none) */
+  sortOrder: number;
 }
 export interface CollectionTextProblem { field: keyof CollectionTextValues; message: string; code: string }
 export type CheckedCollectionText = { values: CollectionTextValues; problem: null } | { values: null; problem: CollectionTextProblem };
@@ -100,6 +121,12 @@ export function checkedCollectionText(raw: unknown): CheckedCollectionText {
   } catch (err) {
     return refuse('gridCaption', (err as Error).message);
   }
+  // collections piece 12-3: what a request left out is what a collection saved before has (shown, no order)
+  if (raw.showOnSite !== undefined && typeof raw.showOnSite !== 'boolean') return refuse('showOnSite', '«نمایش در سایت» خوانا نیست.');
+  const sortOrder = raw.sortOrder === undefined ? 0 : raw.sortOrder;
+  if (typeof sortOrder !== 'number' || !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > COLLECTION_SORT_ORDER_MAX) {
+    return refuse('sortOrder', `«ترتیب نمایش» عددی درست از ۰ تا ${COLLECTION_SORT_ORDER_MAX.toLocaleString('fa-IR', { useGrouping: false })} است.`);
+  }
   return {
     values: {
       // an alternative text with no image has nothing to belong to, nor has a phone's crop of an image there is not (or of
@@ -109,6 +136,7 @@ export function checkedCollectionText(raw: unknown): CheckedCollectionText {
       mobileImageAssetId: imageAssetId !== null && headerStyle === 'large' && isId(raw.mobileImageAssetId) ? raw.mobileImageAssetId : null,
       gridImageAssetId, gridImageAlt: gridImageAssetId === null ? '' : gridImageAlt, gridCaption: gridImageAssetId === null ? '' : gridCaption,
       partsPageId: isId(raw.partsPageId) ? raw.partsPageId : null,
+      showOnSite: raw.showOnSite !== false, sortOrder,
     },
     problem: null,
   };

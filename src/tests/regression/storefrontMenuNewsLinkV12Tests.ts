@@ -87,7 +87,7 @@ export async function runStorefrontMenuNewsLinkV12Tests(shouldRun: (id: string, 
     const optionsAnswer = (await erp.get('/api/storefront/menus/link-options')).body.data as Record<string, unknown>;
     const options = (optionsAnswer?.news ?? []) as Array<{ id: number; title: string; live: boolean }>;
     const optionOf = (wanted: number) => options.find(n => n.id === wanted);
-    if (Object.keys(optionsAnswer ?? {}).sort().join(',') !== 'campaigns,categories,collections,news,pages,products' || options.some(o => Object.keys(o).sort().join(',') !== 'id,live,title')
+    if (Object.keys(optionsAnswer ?? {}).sort().join(',') !== 'campaigns,categories,collections,hiddenCollections,news,pages,products' || options.some(o => Object.keys(o).sort().join(',') !== 'id,live,title')
       || optionOf(shown.id)?.title !== shown.title || [shown, later, draft].some(item => optionOf(item.id)?.live !== false)) {
       wrong.push(`the link options: ${JSON.stringify([optionOf(shown.id), optionOf(later.id), optionOf(draft.id)])}`);
     }

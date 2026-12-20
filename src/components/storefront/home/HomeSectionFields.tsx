@@ -46,7 +46,7 @@ export function HomeSectionFields({ section, name, assets, options, onChange }: 
       const collections = Array.isArray(options?.collections) ? options.collections : [];
       return (
         <div className="space-y-3">
-          <p className={hint}>متن معرفی، تصویر و پیوند «آشنایی بیشتر» این کالکشن از «کالکشن‌های سایت» می‌آید و چند محصول آن کنارش نشان داده می‌شود. اگر کالکشن کالایی روی سایت نداشته باشد، این بخش نشان داده نمی‌شود.</p>
+          <p className={hint}>متن معرفی، تصویر و پیوند «آشنایی بیشتر» این کالکشن از «کالکشن‌های سایت» می‌آید و چند محصول آن کنارش نشان داده می‌شود. اگر کالکشن کالایی روی سایت نداشته باشد یا از سایت پنهان باشد، این بخش نشان داده نمی‌شود.</p>
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label htmlFor={`${id}-collection`} className={label}>کالکشن</label>

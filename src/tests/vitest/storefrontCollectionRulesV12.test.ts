@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { COLLECTION_NAME_MAX, IMAGE_ALT_MAX } from '../../lib/storefront/storefrontPageParts';
 import { readFileSync } from 'node:fs';
 import {
-  COLLECTION_GRID_CAPTION_MAX, COLLECTION_HEADER_STYLES, COLLECTION_INTRO_MAX, checkedCollectionText, collectionIntro, collectionTextShows,
+  COLLECTION_GRID_CAPTION_MAX, COLLECTION_HEADER_STYLES, COLLECTION_INTRO_MAX, COLLECTION_SORT_ORDER_MAX, byCollectionPlace, checkedCollectionText, collectionIntro,
+  collectionTextShows,
 } from '../../lib/storefront/storefrontCollectionRules';
 
 /**
@@ -11,7 +12,7 @@ import {
  */
 const base = { name: 'کاشی', intro: '', imageAssetId: null, imageAlt: '', morePageId: null };
 /** what piece 15 of the site design adds, as a save without those fields reads */
-const PAGE_DEFAULTS = { headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null };
+const PAGE_DEFAULTS = { headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, showOnSite: true, sortOrder: 0 };
 const turn = String.fromCharCode(0x202e);
 const bell = String.fromCharCode(7);
 const loneHalf = String.fromCharCode(0xd83d);
@@ -118,5 +119,31 @@ describe('the page of a collection (site design piece 15)', () => {
     for (const column of ['mobile_image_asset_id', 'grid_image_asset_id', 'parts_page_id']) expect(sql).toMatch(new RegExp(`CREATE INDEX[^;]*\\(${column}\\)[^;]*WHERE ${column} IS NOT NULL`));
     // a constraint is dropped only to be written again (the migration can run twice); no column or row goes
     expect(sql.replace(/DROP CONSTRAINT IF EXISTS chk_storefront_collections_\w+;/g, '')).not.toMatch(/\bDROP\b|\bDELETE\b|\bTRUNCATE\b/i);
+  });
+});
+
+describe('where a collection stands on the site (collections piece 12-3)', () => {
+  it('takes the show-on-site switch as a yes or no and the display order as a whole number from 0 to its highest, a left-out one as before the piece', () => {
+    expect(checkedCollectionText({ name: 'کاشی', showOnSite: false, sortOrder: 7 }).values).toMatchObject({ showOnSite: false, sortOrder: 7 });
+    expect(checkedCollectionText({ name: 'کاشی', sortOrder: COLLECTION_SORT_ORDER_MAX }).values).toMatchObject({ showOnSite: true, sortOrder: COLLECTION_SORT_ORDER_MAX });
+    for (const showOnSite of [0, 1, 'false', null]) {
+      expect(checkedCollectionText({ name: 'کاشی', showOnSite }).problem?.field, String(showOnSite)).toBe('showOnSite');
+    }
+    for (const sortOrder of [-1, 1.5, COLLECTION_SORT_ORDER_MAX + 1, '3', null, Number.NaN]) {
+      expect(checkedCollectionText({ name: 'کاشی', sortOrder }).problem?.field, String(sortOrder)).toBe('sortOrder');
+    }
+  });
+
+  it('lists the collections with an order first, 1 before 2, then the rest by name', () => {
+    const order = byCollectionPlace(new Map([['لاجورد', 2], ['فیروزه', 1], ['کاشی', 0]]));
+    expect(['کاشی', 'آینه', 'لاجورد', 'بیرون', 'فیروزه'].sort(order)).toEqual(['فیروزه', 'لاجورد', 'آینه', 'بیرون', 'کاشی']);
+    // no order at all is the order by name the site had before the piece
+    expect(['کاشی', 'آینه', 'بیرون'].sort(byCollectionPlace(new Map()))).toEqual(['آینه', 'بیرون', 'کاشی']);
+  });
+
+  it('keeps the limits of migration 0055 the same as the rules', () => {
+    const sql = readFileSync('drizzle/0055_storefront_collection_places.sql', 'utf8');
+    expect(sql).toContain('CHECK (show_on_site IN (0, 1))');
+    expect(sql).toContain(`CHECK (sort_order BETWEEN 0 AND ${COLLECTION_SORT_ORDER_MAX})`);
   });
 });

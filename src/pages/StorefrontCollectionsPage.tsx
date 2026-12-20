@@ -17,7 +17,8 @@ import { formatPersianNumber } from '../utils/persianNumber';
  * Collections in bulk (§12): every collection a live product carries is listed (on the site or not yet), each with its
  * products; with the product card's keys (`products.edit` or `media.manage`) products are added to it or taken out of
  * it several at once, and a new collection is started here by its name and its first products. Piece 12-2: with
- * `site_content.manage` too, a collection is renamed or merged into another (`CollectionRenamePanel`).
+ * `site_content.manage` too, a collection is renamed or merged into another (`CollectionRenamePanel`). Piece 12-3: each
+ * row says when the collection is kept off the site and its «ترتیب نمایش»; the list follows that order.
  */
 export default function StorefrontCollectionsPage() {
   const canManage = useHasPermission('site_content.manage');
@@ -82,7 +83,7 @@ export default function StorefrontCollectionsPage() {
           کالکشن‌های سایت
         </h1>
         <p className="text-xs leading-6 text-slate-500">
-          برای هر کالکشن می‌توانید متن معرفی، یک تصویر و پیوند «آشنایی بیشتر» بنویسید؛ این‌ها بالای صفحهٔ همان کالکشن روی سایت می‌آیند. خود کالکشن‌ها از محصولات می‌آیند: هر کالکشنی که محصولی دارد این‌جا هست، و صفحهٔ سایتش وقتی پیدا می‌شود که دست‌کم یکی از محصولاتش روی سایت باشد.
+          برای هر کالکشن می‌توانید متن معرفی، یک تصویر و پیوند «آشنایی بیشتر» بنویسید؛ این‌ها بالای صفحهٔ همان کالکشن روی سایت می‌آیند. با «نمایش در سایت» کالکشنی را از سایت پنهان می‌کنید و با «ترتیب نمایش» جای آن را در فهرست کالکشن‌های سایت می‌گذارید. خود کالکشن‌ها از محصولات می‌آیند: هر کالکشنی که محصولی دارد این‌جا هست، و صفحهٔ سایتش وقتی پیدا می‌شود که دست‌کم یکی از محصولاتش روی سایت باشد.
           {canChangeProducts ? ' از «محصولات این کالکشن» می‌توانید چند محصول را با هم به کالکشن بیفزایید یا از آن بردارید.' : ''}
           {!canManage && ' شما متن و تصویر را فقط می‌توانید ببینید.'}
         </p>
@@ -137,6 +138,8 @@ export default function StorefrontCollectionsPage() {
                   <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${row.count > 0 ? 'bg-slate-100 text-slate-700' : 'bg-amber-50 text-amber-800'}`}>
                     {row.count > 0 ? `${formatPersianNumber(row.count)} کالا روی سایت` : 'اکنون کالایی روی سایت ندارد'}
                   </span>
+                  {row.showOnSite === false && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">پنهان از سایت</span>}
+                  {(row.sortOrder ?? 0) > 0 && <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{`ترتیب ${formatPersianNumber(row.sortOrder)}`}</span>}
                   {total > row.count && (
                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{`${formatPersianNumber(total)} محصول در ERP`}</span>
                   )}
