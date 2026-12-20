@@ -23,6 +23,7 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+- Collections piece 12-3 (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §12.3, migration 0055): «کالکشن‌های سایت» gets «نمایش در سایت» and «ترتیب نمایش» per collection. A hidden collection is never named to a visitor (lists, cards, product page, filters, search, feed, its page and image, «کالکشن‌های دیگر», links) while its products, sales, «صفحه‌های ویژه» and buyer groups go on; the site's lists of collections follow «ترتیب نمایش», then the name. No storefront app change.
 
 ### v12.6.2 — پایان هشدار نادرست صف خطا
 - Site review fix 4c (docs/roadmap/V12_SITE_REVIEW_FIX_START_PLAN.md §3.10, #590): no more false Telegram alert from the test webhook rule. On the main server, start-up switches off any webhook rule aimed at the integration simulator's local echo path and dismisses its «صف خطا» rows with an audit row (owner-approved second exception to the no-rewrite-at-start rule; the rule is never deleted or edited), and saving or switching on a webhook rule whose address the server refuses is rejected. monitor.sh unchanged. No migration.

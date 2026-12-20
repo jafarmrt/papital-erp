@@ -8,7 +8,7 @@ import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
 import { OptimisticLockError, nextVersion } from '../../lib/occHelper.js';
 import {
-  COLLECTION_OTHERS_MAX, COLLECTION_TEXTS_MAX, checkedCollectionText, collectionTextShows, type CollectionHeaderStyle, type CollectionTextValues,
+  COLLECTION_OTHERS_MAX, COLLECTION_TEXTS_MAX, byCollectionPlace, checkedCollectionText, collectionTextShows, type CollectionHeaderStyle, type CollectionTextValues,
 } from '../../lib/storefront/storefrontCollectionRules.js';
 import type {
   CollectionTextList, CollectionTextRow, CollectionTextSaveInput, StorefrontCollectionPage, StorefrontCollectionText,
@@ -19,6 +19,8 @@ import { assetInfos, checkContentReferences, refuseNewContentImages } from './st
 import { MEDIA_FILE_NAME, imageOf, imagesOf } from './storefrontPagePublic.js';
 import { pageLinkTargets } from './storefrontPageLinks.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
+import { collectionPlaceOrder } from './storefrontCollectionPlaces.js';
+import { forgetOnSale } from './storefrontOnSaleCache.js';
 
 /**
  * v12 phase 10e (package 18, V12_SITE_NEXT_START_PLAN.md §7.2): «متن و تصویر کالکشن‌ها». A collection is a name on the
@@ -36,13 +38,17 @@ const valuesOf = (row: CollectionRecord): CollectionTextValues => ({
   name: row.name, intro: row.intro, imageAssetId: row.imageAssetId, imageAlt: row.imageAlt, morePageId: row.morePageId,
   headerStyle: row.headerStyle === 'small' ? 'small' : 'large', mobileImageAssetId: row.mobileImageAssetId, gridImageAssetId: row.gridImageAssetId,
   gridImageAlt: row.gridImageAlt, gridCaption: row.gridCaption, partsPageId: row.partsPageId,
+  showOnSite: row.showOnSite !== 0, sortOrder: row.sortOrder,
 });
 /** the images a row names: its own, the phone's crop and «عکس میان محصولات» */
 const imageIdsOf = (values: Pick<CollectionTextValues, 'imageAssetId' | 'mobileImageAssetId' | 'gridImageAssetId'>): number[] => (
   [values.imageAssetId, values.mobileImageAssetId, values.gridImageAssetId].flatMap(id => id ?? [])
 );
-/** site design piece 15: the fields a save may leave out (a caller made before the piece); a left-out one keeps what is saved */
-const PIECE_15_FIELDS = ['headerStyle', 'mobileImageAssetId', 'gridImageAssetId', 'gridImageAlt', 'gridCaption', 'partsPageId'] as const;
+/**
+ * site design piece 15 and collections piece 12-3: the fields a save may leave out (a caller made before the piece); a
+ * left-out one keeps what is saved
+ */
+const OPTIONAL_FIELDS = ['headerStyle', 'mobileImageAssetId', 'gridImageAssetId', 'gridImageAlt', 'gridCaption', 'partsPageId', 'showOnSite', 'sortOrder'] as const;
 /** the names asked for in one read of the site; a shop has tens of collections, never thousands */
 const COLLECTION_NAMES_ON_SITE_MAX = 5000;
 const stale = (name: string, expectedVersion: number, currentVersion: number) => new OptimisticLockError({ entityType: 'StorefrontCollection', entityId: name, expectedVersion, currentVersion });
@@ -79,6 +85,7 @@ async function rowsFor(executor: DbExecutor, names: readonly string[], counts: R
       name, intro: row?.intro ?? '', imageAssetId: row?.imageAssetId ?? null, imageAlt: row?.imageAlt ?? '', morePageId: row?.morePageId ?? null,
       headerStyle: row?.headerStyle === 'small' ? 'small' : 'large', mobileImageAssetId: row?.mobileImageAssetId ?? null, gridImageAssetId: row?.gridImageAssetId ?? null,
       gridImageAlt: row?.gridImageAlt ?? '', gridCaption: row?.gridCaption ?? '', partsPageId: row?.partsPageId ?? null,
+      showOnSite: row ? row.showOnSite !== 0 : true, sortOrder: row?.sortOrder ?? 0,
       count: counts.get(name) ?? 0, total: totals.get(name) ?? 0, imageTitle: image?.title ?? '', imageUsable: image?.usable ?? false, morePageTitle: page?.title ?? '', morePageLive: page?.live ?? false,
       mobileImageTitle: mobile?.title ?? '', mobileImageUsable: mobile?.usable ?? false, gridImageTitle: grid?.title ?? '', gridImageUsable: grid?.usable ?? false,
       version: row?.version ?? 0,
@@ -94,13 +101,15 @@ export async function listCollectionTexts(executor: DbExecutor): Promise<Collect
   const counts = countsOf(await catalogItems(executor, await storefrontSettingValues(executor), NO_SALES));
   const totals = await totalsOf(executor);
   const byName = (a: string, b: string) => a.localeCompare(b, 'fa');
+  // collections piece 12-3: those with products in the order of the site's lists («ترتیب نمایش», then by name)
+  const byPlace = await collectionPlaceOrder(executor);
   // the collections with a page on the site first, then those with products not on the site yet, then those whose
   // items have all gone (their words are kept); the ceiling cuts the last kind first (10e review: it was applied
   // before the kinds were told apart)
   const offSite = [...totals.keys()].filter(name => !counts.has(name));
   const known = new Set([...counts.keys(), ...offSite]);
   const written = (await executor.select({ name: storefrontCollections.name }).from(storefrontCollections)).map(row => row.name).filter(name => !known.has(name));
-  const names = [...[...counts.keys()].sort(byName), ...offSite.sort(byName), ...written.sort(byName)].slice(0, COLLECTION_TEXTS_MAX);
+  const names = [...[...counts.keys()].sort(byPlace), ...offSite.sort(byPlace), ...written.sort(byName)].slice(0, COLLECTION_TEXTS_MAX);
   const pages = await pageLinkTargets(executor);
   return {
     data: await rowsFor(executor, names, counts, totals), pages: [...pages].map(([id, page]) => ({ id, title: page.title, live: page.live })),
@@ -125,12 +134,13 @@ export async function saveCollectionText(req: Request, input: CollectionTextSave
   const { version, ...raw } = input;
   const first = checkedCollectionText(raw);
   if (first.problem) throw new ValidationError(first.problem.message, { field: first.problem.field }, first.problem.code);
-  return orm.transaction(async (tx) => {
+  const saved = await orm.transaction(async (tx) => {
     const [row] = await tx.select().from(storefrontCollections).where(eq(storefrontCollections.name, first.values.name)).for('update');
     if ((row?.version ?? 0) !== version) throw stale(first.values.name, version, row?.version ?? 0);
-    // site design piece 15: a field the request left out keeps what is saved (a caller made before the piece changes none of it)
+    // site design piece 15 and piece 12-3: a field the request left out keeps what is saved (a caller made before the
+    // piece changes none of it)
     const kept: Record<string, unknown> = { ...raw };
-    if (row) for (const key of PIECE_15_FIELDS) if ((raw as Record<string, unknown>)[key] === undefined) kept[key] = valuesOf(row)[key];
+    if (row) for (const key of OPTIONAL_FIELDS) if ((raw as Record<string, unknown>)[key] === undefined) kept[key] = valuesOf(row)[key];
     // the phone's crop belongs to the image it was cut from: a new image leaves the saved crop behind
     if (row && raw.mobileImageAssetId === undefined && first.values.imageAssetId !== row.imageAssetId) kept.mobileImageAssetId = null;
     const checked = checkedCollectionText(kept);
@@ -155,9 +165,11 @@ export async function saveCollectionText(req: Request, input: CollectionTextSave
       // a collection is one of the names the live products carry now (§12: on the site or not yet), or one that already
       // has words: no row is made for any other name
       if (!totals.has(values.name) && !counts.has(values.name)) throw new NotFoundError('هیچ محصولی این کالکشن را ندارد.', undefined, 'STOREFRONT_COLLECTION_NOT_FOUND');
-      // nothing written: nothing to keep yet (10e review: an empty save made an empty row)
-      if (!collectionTextShows(values) && values.morePageId === null && values.headerStyle === 'large') return answer();
-      const [made] = await tx.insert(storefrontCollections).values({ ...values, createdBy: actor, updatedBy: actor }).onConflictDoNothing().returning({ id: storefrontCollections.id });
+      // nothing written: nothing to keep yet (10e review: an empty save made an empty row); piece 12-3: a collection kept
+      // off the site or given an order is something written
+      if (!collectionTextShows(values) && values.morePageId === null && values.headerStyle === 'large' && values.showOnSite && values.sortOrder === 0) return answer();
+      const [made] = await tx.insert(storefrontCollections).values({ ...values, showOnSite: values.showOnSite ? 1 : 0, createdBy: actor, updatedBy: actor })
+        .onConflictDoNothing().returning({ id: storefrontCollections.id });
       // another request made the row first: this one read no row, so its version is stale
       if (!made) throw stale(values.name, version, 1);
       await logActivity({ req, tx, action: 'CREATE', entity: AUDIT_ENTITY, entityId: `collection-${made.id}`, description: `متن و تصویر کالکشن «${values.name}» نوشته شد`, details: { after: values } });
@@ -169,16 +181,24 @@ export async function saveCollectionText(req: Request, input: CollectionTextSave
       intro: values.intro, imageAssetId: values.imageAssetId, imageAlt: values.imageAlt, morePageId: values.morePageId,
       headerStyle: values.headerStyle, mobileImageAssetId: values.mobileImageAssetId, gridImageAssetId: values.gridImageAssetId,
       gridImageAlt: values.gridImageAlt, gridCaption: values.gridCaption, partsPageId: values.partsPageId,
+      showOnSite: values.showOnSite ? 1 : 0, sortOrder: values.sortOrder,
       version: nextVersion(row.version), updatedBy: actor, updatedAt: systemNowUtcIso(),
     }).where(eq(storefrontCollections.id, row.id));
-    await logActivity({ req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `collection-${row.id}`, description: `متن و تصویر کالکشن «${values.name}» ذخیره شد`, details: { before, after: values } });
+    // piece 12-3: a change of the collection's place on the site is said in so many words
+    const place = before.showOnSite === values.showOnSite ? '' : values.showOnSite ? '؛ روی سایت نمایش داده می‌شود' : '؛ از سایت پنهان شد';
+    await logActivity({ req, tx, action: 'UPDATE', entity: AUDIT_ENTITY, entityId: `collection-${row.id}`, description: `متن و تصویر کالکشن «${values.name}» ذخیره شد${place}`, details: { before, after: values } });
     return answer();
   });
+  // collections piece 12-3: the site's kept list of items carries the collections it may name, so a collection hidden or
+  // shown again is read afresh at once (as a publish is)
+  forgetOnSale();
+  return saved;
 }
 
 /** `GET /api/storefront/v1/collections`: the words of each collection that has an item on the site now and something to show */
 export async function publicCollectionTexts(): Promise<StorefrontCollectionText[]> {
-  const onSite = new Set((await publicItemsOnSale()).flatMap(item => item.collections));
+  // collections piece 12-3: only the collections shown on the site (those with «نمایش در سایت» off are never named)
+  const onSite = new Set((await publicItemsOnSale()).flatMap(item => item.shownCollections));
   if (onSite.size === 0) return [];
   // by the names on the site (10e review: a ceiling on the whole table would drop the newest rows first, on the site or not)
   const rows = (await orm.select().from(storefrontCollections).where(inArray(storefrontCollections.name, [...onSite].slice(0, COLLECTION_NAMES_ON_SITE_MAX)))
@@ -199,13 +219,16 @@ export async function publicCollectionTexts(): Promise<StorefrontCollectionText[
  * site now, whether or not the shop wrote anything for it (its «کالکشن‌های دیگر» are shown either way); null for any other
  */
 export async function publicCollectionPage(name: string): Promise<StorefrontCollectionPage | null> {
-  const onSite = new Set((await publicItemsOnSale()).flatMap(item => item.collections).filter(Boolean));
+  // collections piece 12-3: a collection with «نمایش در سایت» off has no page, and is none of «کالکشن‌های دیگر»
+  const onSite = new Set((await publicItemsOnSale()).flatMap(item => item.shownCollections).filter(Boolean));
   if (!onSite.has(name)) return null;
   const [row] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, name)).limit(1);
-  // the others: collections on the site now whose own image can be shown, by name, the first four
+  // the others: collections on the site now whose own image can be shown, by «ترتیب نمایش» then by name (piece 12-3), the first four
   const otherRows = (await orm.select().from(storefrontCollections)
     .where(and(inArray(storefrontCollections.name, [...onSite].slice(0, COLLECTION_NAMES_ON_SITE_MAX)), isNotNull(storefrontCollections.imageAssetId)))
-    .orderBy(asc(storefrontCollections.id)).limit(COLLECTION_TEXTS_MAX)).filter(r => r.name !== name).sort((a, b) => a.name.localeCompare(b.name, 'fa'));
+    .orderBy(asc(storefrontCollections.id)).limit(COLLECTION_TEXTS_MAX)).filter(r => r.name !== name);
+  const byPlace = byCollectionPlace(new Map(otherRows.map(r => [r.name, r.sortOrder])));
+  otherRows.sort((a, b) => byPlace(a.name, b.name));
   const images = await imagesOf([...(row ? imageIdsOf(row) : []), ...otherRows.flatMap(r => r.imageAssetId ?? [])]);
   const others = otherRows.flatMap(r => {
     const image = imageOf(images, r.imageAssetId, r.imageAlt || `کالکشن ${r.name}`);
@@ -241,7 +264,7 @@ export async function collectionImageFile(file: string): Promise<string> {
     .where(and(eq(mediaAssets.sha256, sha256), eq(mediaAssets.isDeleted, 0), eq(mediaAssets.kind, 'image'), isNotNull(mediaAssets.lightBytes)));
   const held = rows.filter(row => (thumb ? row.thumbBytes : row.lightBytes) !== null);
   if (held.length === 0) throw notFound;
-  const onSite = new Set((await publicItemsOnSale()).flatMap(item => item.collections));
+  const onSite = new Set((await publicItemsOnSale()).flatMap(item => item.shownCollections));
   if (!held.some(row => onSite.has(row.name))) throw notFound;
   return mediaFilePath(sha256, thumb ? 'thumb' : 'light', 'webp');
 }

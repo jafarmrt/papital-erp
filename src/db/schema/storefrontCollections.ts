@@ -23,6 +23,10 @@ export const storefrontCollections = pgTable('storefront_collections', {
   gridImageAlt: text('grid_image_alt').notNull().default(''),
   gridCaption: text('grid_caption').notNull().default(''),
   partsPageId: integer('parts_page_id').references(() => storefrontPages.id),
+  // collections piece 12-3 (migration 0055): «نمایش در سایت» (0 = the site never names the collection) and «ترتیب نمایش»
+  // in the site's lists of collections (1 before 2, then those at 0 by name)
+  showOnSite: integer('show_on_site').notNull().default(1),
+  sortOrder: integer('sort_order').notNull().default(0),
   version: integer('version').notNull().default(1),
   createdBy: text('created_by').notNull().default(''),
   updatedBy: text('updated_by').notNull().default(''),

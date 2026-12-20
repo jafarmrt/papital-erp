@@ -4,20 +4,22 @@ import toast from 'react-hot-toast';
 import { useSaveCollectionTextMutation } from '../../../hooks/queries/useStorefrontCollectionQueries';
 import type { CollectionTextList, CollectionTextRow } from '../../../lib/storefront/storefrontCollectionContracts';
 import {
-  COLLECTION_GRID_CAPTION_MAX, COLLECTION_GRID_IMAGE_AFTER, COLLECTION_HEADER_STYLES, COLLECTION_HEADER_STYLE_TITLES, COLLECTION_INTRO_MAX, checkedCollectionText,
-  type CollectionTextValues,
+  COLLECTION_GRID_CAPTION_MAX, COLLECTION_GRID_IMAGE_AFTER, COLLECTION_HEADER_STYLES, COLLECTION_HEADER_STYLE_TITLES, COLLECTION_INTRO_MAX, COLLECTION_SORT_ORDER_MAX,
+  checkedCollectionText, type CollectionTextValues,
 } from '../../../lib/storefront/storefrontCollectionRules';
 import { IMAGE_ALT_MAX } from '../../../lib/storefront/storefrontPageParts';
 import { errorMessageOf } from '../../../utils';
 import { formatPersianNumber } from '../../../utils/persianNumber';
 import { LibraryImageField } from '../pages/LibraryImageField';
+import { DecimalInput } from '../../common/DecimalInput';
 
 /**
  * v12 phase 10e (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §7.2): the words of one collection of the site: its
  * introduction, its image with an alternative text, and «آشنایی بیشتر», a link to a page of «صفحه‌های سایت». The rules
  * the server checks with (`checkedCollectionText`) run here first, and a save goes out under the version this form read.
  * Site design piece 15 (V12_SITE_DESIGN_START_PLAN.md §10.11): the head of the page, a phone's crop of the image, «عکس
- * میان محصولات» and «بخش‌های زیر محصولات» (a «بستهٔ بخش‌ها» of «صفحه‌های سایت»).
+ * میان محصولات» and «بخش‌های زیر محصولات» (a «بستهٔ بخش‌ها» of «صفحه‌های سایت»). Collections piece 12-3
+ * (V12_SITE_NEXT_START_PLAN.md §12.3): «نمایش در سایت» and «ترتیب نمایش», saved with the rest.
  */
 const field = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm';
 const label = 'block text-xs font-bold text-slate-700 mb-1';
@@ -26,8 +28,11 @@ const valuesOf = (row: CollectionTextRow): CollectionTextValues => ({
   name: row.name, intro: row.intro, imageAssetId: row.imageAssetId, imageAlt: row.imageAlt, morePageId: row.morePageId,
   headerStyle: row.headerStyle === 'small' ? 'small' : 'large', mobileImageAssetId: row.mobileImageAssetId ?? null, gridImageAssetId: row.gridImageAssetId ?? null,
   gridImageAlt: row.gridImageAlt ?? '', gridCaption: row.gridCaption ?? '', partsPageId: row.partsPageId ?? null,
+  showOnSite: row.showOnSite !== false, sortOrder: row.sortOrder ?? 0,
 });
-const KEYS = ['intro', 'imageAssetId', 'imageAlt', 'morePageId', 'headerStyle', 'mobileImageAssetId', 'gridImageAssetId', 'gridImageAlt', 'gridCaption', 'partsPageId'] as const;
+const KEYS = [
+  'intro', 'imageAssetId', 'imageAlt', 'morePageId', 'headerStyle', 'mobileImageAssetId', 'gridImageAssetId', 'gridImageAlt', 'gridCaption', 'partsPageId', 'showOnSite', 'sortOrder',
+] as const;
 const same = (a: CollectionTextValues, b: CollectionTextValues) => KEYS.every(key => a[key] === b[key]);
 
 export function CollectionTextEditor({ row, pages, blocks = [], canManage, onDirty }: {
@@ -85,6 +90,23 @@ export function CollectionTextEditor({ row, pages, blocks = [], canManage, onDir
   return (
     <form className="space-y-3" aria-label={`متن و تصویر کالکشن ${row.name}`} onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <fieldset disabled={!canManage || save.isPending} className="space-y-3">
+        <div className="grid gap-3 rounded-xl border border-slate-200 p-3 md:grid-cols-2">
+          <div>
+            <label className="flex min-h-10 items-center gap-2 text-sm font-bold text-slate-700">
+              <input type="checkbox" checked={draft.showOnSite} aria-describedby={`${id}-show-hint`} onChange={e => set('showOnSite', e.target.checked)} />
+              نمایش در سایت
+            </label>
+            <p id={`${id}-show-hint`} className={draft.showOnSite ? hint : 'mt-1 text-xs leading-6 font-bold text-amber-700'}>{draft.showOnSite
+              ? 'نام این کالکشن روی سایت دیده می‌شود: پاورقی، «دسته‌ها»، صفحهٔ اول، صفحهٔ محصول و صفحهٔ خود کالکشن.'
+              : 'نام این کالکشن هیچ‌جای سایت نمی‌آید و صفحه‌اش باز نمی‌شود. محصولاتش روی سایت می‌مانند و حراج، صفحهٔ ویژه و گروه خریداران این کالکشن مثل قبل کار می‌کنند.'}</p>
+          </div>
+          <div>
+            <label htmlFor={`${id}-sort`} className={label}>ترتیب نمایش</label>
+            <DecimalInput id={`${id}-sort`} className={field} grouped={false} value={draft.sortOrder} min={0} max={COLLECTION_SORT_ORDER_MAX} step={1}
+              aria-describedby={`${id}-sort-hint`} onValueChange={v => set('sortOrder', Number(v) || 0)} />
+            <p id={`${id}-sort-hint`} className={hint}>جای این کالکشن در فهرست کالکشن‌های سایت (پاورقی، «دسته‌ها»، صفحهٔ اول و «کالکشن‌های دیگر»): ۱ پیش از ۲ می‌آید. کالکشن‌های بی ترتیب (۰) پس از آن‌ها و به ترتیب الفبا می‌آیند.</p>
+          </div>
+        </div>
         <div>
           <label htmlFor={`${id}-intro`} className={label}>متن معرفی (اختیاری)</label>
           <textarea id={`${id}-intro`} rows={5} className={field} maxLength={COLLECTION_INTRO_MAX} value={draft.intro} onChange={e => set('intro', e.target.value)} />

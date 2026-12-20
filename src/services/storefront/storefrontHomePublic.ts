@@ -11,7 +11,7 @@ import type { StorefrontHomeOwnSection, StorefrontHomeSection, StorefrontPublicH
 import type { StorefrontCollectionText } from '../../lib/storefront/storefrontCollectionContracts.js';
 import type { StorefrontNewsCard } from '../../lib/storefront/storefrontNewsPublicContracts.js';
 import type { SiteLink } from '../../lib/storefront/storefrontSiteLinks.js';
-import { campaignCards } from './storefrontCatalog.service.js';
+import { campaignCards, shownCollectionNames } from './storefrontCatalog.service.js';
 import { publicCollectionTexts } from './storefrontCollections.service.js';
 import { publicNewsList } from './storefrontNewsPublic.js';
 import { imageOf, imagesOf, isoOf, publicSection, sectionHrefs, type Images } from './storefrontPagePublic.js';
@@ -67,6 +67,8 @@ async function homeSection(section: HomeSection, now: HomeNow): Promise<Storefro
       return image ? { kind: 'banner', image, mobileImage: imageOf(now.images, section.mobileImageAssetId, section.imageAlt), ...now.hrefOf(section.link) } : null;
     }
     case 'collectionIntro': {
+      // collections piece 12-3: a collection with «نمایش در سایت» off is not introduced (its page is not on the site)
+      if (!(await shownCollectionNames()).has(section.collection)) return null;
       const products = await campaignCards({ collection: section.collection }, COLLECTION_INTRO_PRODUCTS);
       // a collection with no item on the site has no page to lead to
       if (products.length === 0) return null;

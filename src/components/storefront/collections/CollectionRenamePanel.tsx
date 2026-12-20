@@ -28,9 +28,9 @@ function PlanLines({ plan }: { plan: CollectionRenamePlan }) {
     plan.campaigns.length ? `صفحهٔ ویژه: ${titles(plan.campaigns)}` : '',
     plan.groups.length ? `گروه خریداران: ${titles(plan.groups)}` : '',
     plan.menus.length ? `پیوند منو در ${plan.menus.map(menuTitle).join('، ')}` : '',
-    plan.words === 'move' ? 'متن و تصویر کالکشن با نام تازه می‌ماند.' : '',
+    plan.words === 'move' ? 'متن و تصویر کالکشن، و «نمایش در سایت» و «ترتیب نمایش» آن، با نام تازه می‌ماند.' : '',
     plan.shopKeyNeeded ? `پس از این کار، حراج‌ها، صفحه‌های ویژه و گروه‌های خریدارانی که نام «${plan.from}» یا «${plan.to}» را دارند همهٔ محصولات «${plan.to}» را در بر می‌گیرند.` : '',
-    plan.words === 'keep-both' ? `کالکشن «${plan.to}» متن و تصویر خودش را دارد؛ متن «${plan.from}» جدا و بی‌محصول در فهرست می‌ماند.` : '',
+    plan.words === 'keep-both' ? `کالکشن «${plan.to}» متن و تصویر خودش را دارد (و «نمایش در سایت» و «ترتیب نمایش» آن می‌ماند)؛ متن «${plan.from}» جدا و بی‌محصول در فهرست می‌ماند.` : '',
     plan.redirects ? 'نشانی قدیمی صفحهٔ کالکشن در سایت به نشانی تازه می‌رود.' : 'نشانی قدیمی این کالکشن را نمی‌توان به نشانی تازه برگرداند.',
   ].filter(Boolean);
   return (

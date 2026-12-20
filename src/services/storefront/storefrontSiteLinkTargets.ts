@@ -37,7 +37,8 @@ export async function siteLinkResolver(refs: readonly LinkRef[]): Promise<(ref: 
   const settings = await storefrontSettingValues(orm);
   const ordering = settings.enabled && settings.ordersEnabled;
   const categories = new Set(onSale.map(i => i.category).filter(Boolean));
-  const collections = new Set(onSale.flatMap(i => i.collections));
+  // collections piece 12-3: a link to a collection with «نمایش در سایت» off leads nowhere
+  const collections = new Set(onSale.flatMap(i => i.shownCollections));
   const productSlugs = new Map(onSale.map(i => [i.itemId, i.slug]));
   const campaignIds = ids(refs.map(r => r.campaignId));
   const campaignSlugs = new Map(campaignIds.length === 0 ? [] : (await orm.select({ id: storefrontCampaigns.id, slug: storefrontCampaigns.slug })

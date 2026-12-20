@@ -26,6 +26,8 @@ const saveSchema = z.object({
     // site design piece 15: optional, so a caller made before the piece changes none of them (the service keeps what is saved)
     headerStyle: z.string().max(20).optional(), mobileImageAssetId: id.nullable().optional(), gridImageAssetId: id.nullable().optional(),
     gridImageAlt: z.string().max(IMAGE_ALT_MAX * 2).optional(), gridCaption: z.string().max(COLLECTION_GRID_CAPTION_MAX * 4).optional(), partsPageId: id.nullable().optional(),
+    // collections piece 12-3: «نمایش در سایت» and «ترتیب نمایش», optional for the same reason (the service says a wrong one)
+    showOnSite: z.boolean().optional(), sortOrder: z.number().min(-2_147_483_647).max(2_147_483_647).optional(),
   }).strict(),
 });
 

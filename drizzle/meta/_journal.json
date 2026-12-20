@@ -386,6 +386,13 @@
       "when": 1800182900000,
       "tag": "0054_storefront_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1800183000000,
+      "tag": "0055_storefront_collection_places",
+      "breakpoints": true
     }
   ]
 }

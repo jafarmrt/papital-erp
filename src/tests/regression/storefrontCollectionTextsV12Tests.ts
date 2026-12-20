@@ -184,7 +184,7 @@ export async function runStorefrontCollectionTextsV12Tests(shouldRun: (id: strin
     const data = (saved.body.data ?? {}) as Body;
     if (saved.status !== 200 || data.version !== 1 || data.intro !== kept || data.imageAssetId !== cover.id || data.imageAlt !== '' || data.morePageId !== pageId || data.count !== 2
       || data.imageTitle !== `عکس کالکشن 1 ${tag}` || data.imageUsable !== true || data.morePageTitle !== `داستان کاشی ${tag}` || data.morePageLive !== false
-      || Object.keys(data).sort().join(',') !== 'count,gridCaption,gridImageAlt,gridImageAssetId,gridImageTitle,gridImageUsable,headerStyle,imageAlt,imageAssetId,imageTitle,imageUsable,intro,mobileImageAssetId,mobileImageTitle,mobileImageUsable,morePageId,morePageLive,morePageTitle,name,partsPageId,total,version') {
+      || Object.keys(data).sort().join(',') !== 'count,gridCaption,gridImageAlt,gridImageAssetId,gridImageTitle,gridImageUsable,headerStyle,imageAlt,imageAssetId,imageTitle,imageUsable,intro,mobileImageAssetId,mobileImageTitle,mobileImageUsable,morePageId,morePageLive,morePageTitle,name,partsPageId,showOnSite,sortOrder,total,version') {
       wrong.push(`the first save: ${saved.status} ${JSON.stringify(saved.body).slice(0, 500)}`);
     }
     const [row] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, onSite));

@@ -24,7 +24,7 @@ export async function catalogFeed(): Promise<StorefrontFeedItem[]> {
   const images = await imagesOf(orm, ids);
   const changed = await changedAtOf(orm, ids, settings.retailPriceList);
   return onSale.map(item => ({
-    slug: item.slug, sku: item.sku, name: item.name, category: item.category, collections: item.collections, retailPrice: item.retailPrice,
+    slug: item.slug, sku: item.sku, name: item.name, category: item.category, collections: item.shownCollections, retailPrice: item.retailPrice,
     compareAtPrice: item.compareAtPrice, discountPercent: item.discountPercent, saleEndsOn: item.sale?.endsOn ?? null,
     description: (item.seoDescription.trim() || item.description.trim()).slice(0, FEED_DESCRIPTION_MAX),
     material: item.material, color: item.color, inStock: stockStatusOf(sellable.get(item.itemId) ?? 0) !== 'out',

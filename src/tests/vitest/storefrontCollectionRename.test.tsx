@@ -26,7 +26,7 @@ const StorefrontCollectionsPage = (await import('../../pages/StorefrontCollectio
 
 const row = (name: string): CollectionTextRow => ({
   name, intro: '', imageAssetId: null, imageAlt: '', morePageId: null, count: 1, total: 3, imageTitle: '', imageUsable: false, morePageTitle: '',
-  headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, mobileImageTitle: '', mobileImageUsable: false, gridImageTitle: '', gridImageUsable: false, morePageLive: false, version: 0,
+  headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, mobileImageTitle: '', mobileImageUsable: false, gridImageTitle: '', gridImageUsable: false, morePageLive: false, showOnSite: true, sortOrder: 0, version: 0,
 });
 const shopKey = { missing: false };
 const address = { kept: true };
@@ -91,7 +91,7 @@ describe('renaming a collection on the collections screen of the site', () => {
     expect(screen.getByText('۳ محصول نام «نیلوفر» را می‌گیرند.')).toBeTruthy();
     expect(screen.getByText('حراج: «حراج بهار»')).toBeTruthy();
     expect(screen.getByText('گروه خریداران: «عمده»')).toBeTruthy();
-    expect(screen.getByText('متن و تصویر کالکشن با نام تازه می‌ماند.')).toBeTruthy();
+    expect(screen.getByText('متن و تصویر کالکشن، و «نمایش در سایت» و «ترتیب نمایش» آن، با نام تازه می‌ماند.')).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('«صفحهٔ لوتوس»');
 
     fireEvent.click(confirm);

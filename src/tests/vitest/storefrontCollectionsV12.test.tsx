@@ -27,7 +27,7 @@ const { COLLECTIONS_KEY } = await import('../../hooks/queries/useStorefrontColle
 
 const row = (over: Partial<CollectionTextRow>): CollectionTextRow => ({
   name: 'کاشی', intro: '', imageAssetId: null, imageAlt: '', morePageId: null, count: 4, imageTitle: '', imageUsable: false, morePageTitle: '', morePageLive: false, total: 4,
-  headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, mobileImageTitle: '', mobileImageUsable: false, gridImageTitle: '', gridImageUsable: false, version: 0, ...over,
+  headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, mobileImageTitle: '', mobileImageUsable: false, gridImageTitle: '', gridImageUsable: false, showOnSite: true, sortOrder: 0, version: 0, ...over,
 });
 const WRITTEN = row({ name: 'فیروزه', intro: 'سنگ نیشابور', imageAssetId: 31, imageAlt: 'انگشتر فیروزه', morePageId: 8, imageTitle: 'عکس فیروزه', imageUsable: true, morePageTitle: 'داستان فیروزه', morePageLive: true, version: 3, count: 2 });
 /** what the server says when it refuses a save, and when the list cannot be read */
@@ -95,7 +95,7 @@ describe('the screen of the collections of the site', () => {
     // no image: no alternative text to write
     expect(within(form).queryByLabelText('متن جایگزین تصویر (اختیاری)')).toBeNull();
     fireEvent.click(save);
-    await waitFor(() => expect(puts()).toEqual([{ name: 'کاشی', intro: 'نقش کاشی هفت‌رنگ', imageAssetId: null, imageAlt: '', morePageId: 9, headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, version: 0 }]));
+    await waitFor(() => expect(puts()).toEqual([{ name: 'کاشی', intro: 'نقش کاشی هفت‌رنگ', imageAssetId: null, imageAlt: '', morePageId: 9, headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, showOnSite: true, sortOrder: 0, version: 0 }]));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('متن و تصویر کالکشن «کاشی» ذخیره شد.'));
     await waitFor(() => expect(save.disabled).toBe(true));
     fireEvent.change(within(form).getByLabelText('متن معرفی (اختیاری)'), { target: { value: 'متن دوم' } });
@@ -121,7 +121,7 @@ describe('the screen of the collections of the site', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'برداشتن تصویر کالکشن (اختیاری)' }));
     expect(within(form).queryByLabelText('متن جایگزین تصویر (اختیاری)')).toBeNull();
     fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
-    await waitFor(() => expect(puts()).toEqual([{ name: 'فیروزه', intro: 'سنگ نیشابور', imageAssetId: null, imageAlt: '', morePageId: 8, headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, version: 3 }]));
+    await waitFor(() => expect(puts()).toEqual([{ name: 'فیروزه', intro: 'سنگ نیشابور', imageAssetId: null, imageAlt: '', morePageId: 8, headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null, gridImageAlt: '', gridCaption: '', partsPageId: null, showOnSite: true, sortOrder: 0, version: 3 }]));
   });
 
   it('tells of an image that left the library and of a page that was removed', async () => {
@@ -266,7 +266,7 @@ describe('the page of a collection in its form (site design piece 15)', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
     await waitFor(() => expect(puts()).toEqual([{
       name: 'لاجورد', intro: 'آبی ژرف', imageAssetId: 31, imageAlt: '', morePageId: null, headerStyle: 'large', mobileImageAssetId: 32, gridImageAssetId: 33,
-      gridImageAlt: 'دست', gridCaption: 'هر قطعه با دست', partsPageId: 22, version: 5,
+      gridImageAlt: 'دست', gridCaption: 'هر قطعه با دست', partsPageId: 22, showOnSite: true, sortOrder: 0, version: 5,
     }]));
   });
 
@@ -304,7 +304,7 @@ describe('the page of a collection in its form (site design piece 15)', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'ذخیره' }));
     await waitFor(() => expect(puts()).toEqual([{
       name: 'لاجورد', intro: 'آبی ژرف', imageAssetId: null, imageAlt: '', morePageId: null, headerStyle: 'large', mobileImageAssetId: null, gridImageAssetId: null,
-      gridImageAlt: '', gridCaption: '', partsPageId: null, version: 5,
+      gridImageAlt: '', gridCaption: '', partsPageId: null, showOnSite: true, sortOrder: 0, version: 5,
     }]));
   });
 
