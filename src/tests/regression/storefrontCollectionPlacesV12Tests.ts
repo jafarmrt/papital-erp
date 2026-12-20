@@ -218,6 +218,9 @@ export async function runStorefrontCollectionPlacesV12Tests(shouldRun: (id: stri
 
     // 4) shown again, by name among those with no order; a place alone (nothing written) is kept as a row of its own
     const back = await save(hidden, { intro: `متن ${hidden}`, imageAssetId: images[3].id, showOnSite: true });
+    const lastAudit = async (collection: string) => (await orm.select({ description: activityLogs.description }).from(activityLogs)
+      .where(and(eq(activityLogs.entity, 'کالکشن سایت'), like(activityLogs.description, `%«${collection}»%`))).orderBy(sql`${activityLogs.id} DESC`).limit(1))[0]?.description ?? '';
+    if (!(await lastAudit(hidden)).includes('روی سایت نمایش داده می‌شود')) wrong.push(`the audit of showing again: ${await lastAudit(hidden)}`);
     const again = await facets();
     if (back.status !== 200 || again.join('|') !== [lajvard, firuze, ...byName([kashi, hidden])].join('|')) wrong.push(`shown again: ${back.status} ${again.join('|')}`);
     const alone = `تنها جای ${tag}`;
@@ -226,6 +229,7 @@ export async function runStorefrontCollectionPlacesV12Tests(shouldRun: (id: stri
     const onlyPlace = await save(alone, { showOnSite: false });
     const [loneRow] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, alone));
     if (onlyPlace.status !== 200 || onlyPlace.body.data?.version !== 1 || loneRow?.showOnSite !== 0) wrong.push(`a collection hidden with nothing written: ${onlyPlace.status} ${JSON.stringify(loneRow)}`);
+    if (!(await lastAudit(alone)).includes('نوشته شد؛ از سایت پنهان شد')) wrong.push(`the audit of a first save that hides: ${await lastAudit(alone)}`);
 
     // 5) a rename keeps the place; a merge keeps the place of the collection it joins; no redirect leads to a hidden one
     const hiddenAgain = await save(hidden, { intro: `متن ${hidden}`, imageAssetId: images[3].id, showOnSite: false });
@@ -235,7 +239,12 @@ export async function runStorefrontCollectionPlacesV12Tests(shouldRun: (id: stri
     const [renamedRow] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, renamedName));
     if (renamed.status !== 200 || renamedRow?.showOnSite !== 0 || (await facets()).includes(renamedName)) wrong.push(`a hidden collection renamed: ${renamed.status} ${JSON.stringify(renamedRow).slice(0, 200)}`);
     const redirectsNow = ((await site('/redirects')).body.data ?? []) as Body[];
-    if (redirectsNow.some(r => r.target === renamedName)) wrong.push('a redirect leads to a hidden collection');
+    const writtenRedirect = await orm.select({ id: storefrontRedirects.id }).from(storefrontRedirects)
+      .where(and(eq(storefrontRedirects.target, renamedName), eq(storefrontRedirects.isDeleted, 0), eq(storefrontRedirects.isActive, 1)));
+    if (writtenRedirect.length === 0 || redirectsNow.some(r => r.target === renamedName)) wrong.push(`a redirect leads to a hidden collection (rows ${writtenRedirect.length})`);
+    // the rows of products may still name it, marked, while no link may
+    const options = (await erp.get('/api/storefront/menus/link-options')).body.data as { collections?: string[]; hiddenCollections?: string[] };
+    if (!options?.hiddenCollections?.includes(renamedName) || options.collections?.includes(renamedName)) wrong.push(`the choices of a link and of a row: ${JSON.stringify(options).slice(0, 300)}`);
     // a collection with products and no words of its own: the merge keeps it shown, with no order
     const plainName = `ساده جای ${tag}`;
     const plainItem = await createTestItem({ name: `انگشتر جای ${tag}`, code: `SF-PL8-${tag}`, collections: [plainName] });

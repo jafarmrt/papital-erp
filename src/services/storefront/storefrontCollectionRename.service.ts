@@ -186,7 +186,7 @@ export async function renameCollection(req: Request, raw: { from: string; to: st
       await tx.update(storefrontCollections).set({
         name: to, ...(plan.merging ? { showOnSite: 1, sortOrder: 0 } : {}), version: nextVersion(oldWords.version), updatedBy: actor, updatedAt: at,
       }).where(eq(storefrontCollections.id, oldWords.id));
-      await logActivity({ req, tx, action: 'UPDATE', entity: COLLECTION_ENTITY, entityId: `collection-${oldWords.id}`, description: `متن و تصویر کالکشن «${from}» با نام تازهٔ «${to}» ماند`, details: plan.merging
+      await logActivity({ req, tx, action: 'UPDATE', entity: COLLECTION_ENTITY, entityId: `collection-${oldWords.id}`, description: `متن و تصویر کالکشن «${from}» با نام تازهٔ «${to}» ماند${plan.merging && oldWords.showOnSite === 0 ? '؛ روی سایت نمایش داده می‌شود' : ''}`, details: plan.merging
         ? { before: { name: from, showOnSite: oldWords.showOnSite === 1, sortOrder: oldWords.sortOrder }, after: { name: to, showOnSite: true, sortOrder: 0 } }
         : { before: { name: from }, after: { name: to } } });
       wordsMoved = true;

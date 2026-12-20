@@ -19,6 +19,8 @@ export function ProductRowFields({ section, options, onChange }: { section: Prod
   const id = useId();
   const products = Array.isArray(options?.products) ? options.products : [];
   const collections = Array.isArray(options?.collections) ? options.collections : [];
+  // collections piece 12-3: a collection kept off the site still gives a row its products, without «همهٔ محصولات کالکشن»
+  const hiddenCollections = Array.isArray(options?.hiddenCollections) ? options.hiddenCollections : [];
   const nameOf = (itemId: number) => products.find(p => p.itemId === itemId)?.name ?? 'محصولی که اکنون روی سایت نیست';
   return (
     <div className="space-y-3">
@@ -58,10 +60,15 @@ export function ProductRowFields({ section, options, onChange }: { section: Prod
       ) : section.source === 'collection' ? (
         <div>
           <label htmlFor={`${id}-collection`} className={label}>کالکشن</label>
-          <select id={`${id}-collection`} className={field} value={section.collection} onChange={e => onChange({ ...section, collection: e.target.value })}>
+          <select id={`${id}-collection`} className={field} value={section.collection} aria-describedby={`${id}-collection-hint`} onChange={e => onChange({ ...section, collection: e.target.value })}>
             <option value="">یک کالکشن را برگزینید</option>
-            {[...new Set([...(section.collection ? [section.collection] : []), ...collections])].map(name => <option key={name} value={name}>{name}</option>)}
+            {[...new Set([...(section.collection ? [section.collection] : []), ...collections, ...hiddenCollections])].map(name => (
+              <option key={name} value={name}>{hiddenCollections.includes(name) ? `${name} (پنهان از سایت)` : name}</option>
+            ))}
           </select>
+          {hiddenCollections.includes(section.collection) && (
+            <p id={`${id}-collection-hint`} className={hint}>این کالکشن از سایت پنهان است: محصولاتش در این ردیف می‌آیند، ولی نامش و پیوند «همهٔ محصولات کالکشن» نمی‌آید.</p>
+          )}
         </div>
       ) : (
         <div>

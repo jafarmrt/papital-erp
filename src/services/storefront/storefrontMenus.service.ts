@@ -165,6 +165,8 @@ export async function menuLinkOptions(executor: DbExecutor): Promise<MenuLinkOpt
   return {
     categories: [...new Set(onSale.map(i => i.category).filter(Boolean))].sort(fa),
     collections: [...new Set(onSale.flatMap(i => i.shownCollections).filter(Boolean))].sort(fa),
+    // collections piece 12-3: those kept off the site, for a row of products only
+    hiddenCollections: [...new Set(onSale.flatMap(i => i.collections.filter(c => c && !i.shownCollections.includes(c))))].sort(fa),
     campaigns: campaigns.map(c => ({ id: c.id, title: c.title, live: open.has(c.id) })),
     pages: [...await pageLinkTargets(executor)].map(([id, page]) => ({ id, title: page.title, live: page.live })),
     news: [...await newsLinkTargets(executor)].map(([id, news]) => ({ id, title: news.title, live: news.live })),
