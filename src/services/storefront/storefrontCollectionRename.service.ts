@@ -8,6 +8,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '../../errors/cus
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { nextVersion } from '../../lib/occHelper.js';
+import { forgetOnSale } from './storefrontOnSaleCache.js';
 import type { CollectionRenamePlan, CollectionRenameResult } from '../../lib/storefront/storefrontCollectionContracts.js';
 import { collectionNameOf, renameCollectionOnItems } from '../media/collectionMembers.service.js';
 import { collectionAddressKey, lockRedirects, redirectRenamedCollection } from './storefrontRedirects.service.js';
@@ -83,7 +84,8 @@ async function planOf(executor: DbExecutor, from: string, to: string, caller: Re
     .where(and(eq(storefrontBuyerGroups.isDeleted, 0), sql`${from} = ANY(${storefrontBuyerGroups.collections})`)).orderBy(asc(storefrontBuyerGroups.id));
   const menuRows = await executor.selectDistinct({ location: storefrontMenuItems.location }).from(storefrontMenuItems)
     .where(and(eq(storefrontMenuItems.isDeleted, 0), eq(storefrontMenuItems.linkKind, 'collection'), eq(storefrontMenuItems.target, from)));
-  const words = await executor.select({ name: storefrontCollections.name }).from(storefrontCollections).where(inArray(storefrontCollections.name, [from, to]));
+  const words = await executor.select({ name: storefrontCollections.name, showOnSite: storefrontCollections.showOnSite }).from(storefrontCollections)
+    .where(inArray(storefrontCollections.name, [from, to]));
   const pageRows = await executor.select({ id: storefrontPages.id, title: storefrontPages.title, kind: storefrontPages.kind, sections: storefrontPages.sections, published: storefrontPages.published })
     .from(storefrontPages).where(eq(storefrontPages.isDeleted, 0)).orderBy(asc(storefrontPages.id));
   const hasWords = (name: string) => words.some(w => w.name === name);
@@ -103,6 +105,8 @@ async function planOf(executor: DbExecutor, from: string, to: string, caller: Re
     sales: shown(sales), campaigns: shown(campaigns), groups: shown(groups),
     menus: menuRows.map(r => r.location).sort(),
     words: !hasWords(from) ? 'none' : hasWords(to) ? 'keep-both' : 'move',
+    // piece 12-3: a rename keeps the collection's place on the site; a merge keeps the place of the collection it joins
+    fromHidden: words.some(w => w.name === from && w.showOnSite === 0), toHidden: words.some(w => w.name === to && w.showOnSite === 0),
     shopKeyNeeded, redirects: collectionAddressKey(from) !== null, shopKeyMissing: shopKeyNeeded && !caller.managesShop,
     pages: pageRows.filter(p => mentions(p.sections, from) || mentions(p.published, from)).slice(0, LISTED_MAX).map(p => ({ id: p.id, title: p.title, kind: p.kind })),
   };
@@ -120,7 +124,7 @@ export async function collectionRenamePlan(executor: DbExecutor, raw: { from: st
 export async function renameCollection(req: Request, raw: { from: string; to: string }, caller: RenameCaller): Promise<CollectionRenameResult> {
   const { from, to } = namesOf(raw);
   const actor = actorOf(req);
-  return orm.transaction(async (tx) => {
+  const done = await orm.transaction(async (tx) => {
     const at = systemNowUtcIso();
     const said = (what: string) => `${what}: کالکشن «${from}» به «${to}» تغییر نام داد`;
     await lockRedirects(tx);
@@ -177,8 +181,14 @@ export async function renameCollection(req: Request, raw: { from: string; to: st
     const newWords = words.find(w => w.name === to);
     let wordsMoved = false;
     if (oldWords && !newWords) {
-      await tx.update(storefrontCollections).set({ name: to, version: nextVersion(oldWords.version), updatedBy: actor, updatedAt: at }).where(eq(storefrontCollections.id, oldWords.id));
-      await logActivity({ req, tx, action: 'UPDATE', entity: COLLECTION_ENTITY, entityId: `collection-${oldWords.id}`, description: `متن و تصویر کالکشن «${from}» با نام تازهٔ «${to}» ماند`, details: { before: { name: from }, after: { name: to } } });
+      // piece 12-3: a rename takes the collection's place on the site («نمایش در سایت», «ترتیب نمایش») with its words; a merge
+      // into a collection with no words of its own keeps that collection's place (shown, no order), never the old name's
+      await tx.update(storefrontCollections).set({
+        name: to, ...(plan.merging ? { showOnSite: 1, sortOrder: 0 } : {}), version: nextVersion(oldWords.version), updatedBy: actor, updatedAt: at,
+      }).where(eq(storefrontCollections.id, oldWords.id));
+      await logActivity({ req, tx, action: 'UPDATE', entity: COLLECTION_ENTITY, entityId: `collection-${oldWords.id}`, description: `متن و تصویر کالکشن «${from}» با نام تازهٔ «${to}» ماند`, details: plan.merging
+        ? { before: { name: from, showOnSite: oldWords.showOnSite === 1, sortOrder: oldWords.sortOrder }, after: { name: to, showOnSite: true, sortOrder: 0 } }
+        : { before: { name: from }, after: { name: to } } });
       wordsMoved = true;
     }
     const redirected = await redirectRenamedCollection(req, tx, { from, to });
@@ -189,4 +199,7 @@ export async function renameCollection(req: Request, raw: { from: string; to: st
       pages: plan.pages,
     };
   });
+  // piece 12-3: the site's kept list of items carries the collections it may name: the new name is read afresh at once
+  forgetOnSale();
+  return done;
 }

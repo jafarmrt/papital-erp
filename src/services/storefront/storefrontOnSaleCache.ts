@@ -63,13 +63,39 @@ export async function keptStock(key: string, read: () => Promise<Map<number, num
   return promise;
 }
 
-/** After a publish, an unpublish or a settings save: the next public read reads the database */
+/**
+ * Collections piece 12-3: the order of the site's lists of collections («ترتیب نمایش»), for the public reads that list
+ * collections (`/facets` on every page of the site, a list's filter choices), kept as long as the list and forgotten with
+ * it, so they read the database no more often than before the piece
+ */
+let keptOrder: { at: number; order: unknown } | null = null;
+let pendingOrder: Promise<unknown> | null = null;
+
+/** The kept order, or the one `read` gives now */
+export async function keptCollectionOrder<T>(read: () => Promise<T>): Promise<T> {
+  if (keepMs <= 0) return read();
+  if (keptOrder && Date.now() - keptOrder.at < keepMs) return keptOrder.order as T;
+  if (pendingOrder) return pendingOrder as Promise<T>;
+  const started = generation;
+  const promise: Promise<T> = read().then((order) => {
+    if (started === generation) keptOrder = { at: Date.now(), order };
+    return order;
+  }).finally(() => {
+    if (pendingOrder === promise) pendingOrder = null;
+  });
+  pendingOrder = promise;
+  return promise;
+}
+
+/** After a publish, an unpublish, a settings save or a collection's place saved: the next public read reads the database */
 export function forgetOnSale(): void {
   generation += 1;
   kept = null;
   pending = null;
   keptUnits = null;
   pendingUnits = null;
+  keptOrder = null;
+  pendingOrder = null;
 }
 
 /** For tests: keep the list this long (0 = never), starting empty */

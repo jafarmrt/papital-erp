@@ -87,12 +87,23 @@ describe('collections piece 12-3: the show-on-site switch and the display order'
     await waitFor(() => expect(saved).toEqual([expect.objectContaining({ name: 'کاشی', intro: '', showOnSite: false, sortOrder: 3, version: 0 })]));
   });
 
-  it('refuses an order past its highest before sending', async () => {
+  it('refuses an order past its highest before sending, even beside another change', async () => {
     permissions.current = ['site_content.manage'];
-    open();
+    const saved: Array<Record<string, unknown>> = [];
+    open({
+      list: () => ({ data: [row({ sortOrder: 5, version: 2 })], pages: PAGES }),
+      save: (body) => { saved.push(body); return { data: { ...row({}), ...body, version: 3 } as CollectionTextRow }; },
+    });
     const form = await openRow('کاشی');
+    expect((within(form).getByLabelText('ترتیب نمایش') as HTMLInputElement).value).toBe('۵');
+    fireEvent.click(within(form).getByRole('checkbox', { name: 'نمایش در سایت' }));
     fireEvent.change(within(form).getByLabelText('ترتیب نمایش'), { target: { value: '10000' } });
-    expect(within(form).getAllByRole('alert').length).toBeGreaterThan(0);
-    expect((within(form).getByRole('button', { name: 'ذخیره' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(form).getByRole('alert').textContent).toContain('«ترتیب نمایش» عددی درست از ۰ تا ۹۹۹۹ است.');
+    const save = within(form).getByRole('button', { name: 'ذخیره' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.submit(form);
+    fireEvent.change(within(form).getByLabelText('ترتیب نمایش'), { target: { value: '9999' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(saved).toEqual([expect.objectContaining({ showOnSite: false, sortOrder: 9999, version: 2 })]));
   });
 });

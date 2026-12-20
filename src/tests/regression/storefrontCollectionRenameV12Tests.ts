@@ -91,7 +91,7 @@ export async function runStorefrontCollectionRenameV12Tests(shouldRun: (id: stri
     const expected = (titled: boolean) => ({
       from: old, to: fresh, products: 2, merging: false, sales: [{ id: sale.id, title: titled ? sale.title : '' }],
       campaigns: [{ id: campaign.id, title: titled ? campaign.title : '' }], groups: [{ id: group.id, title: titled ? group.title : '' }], menus: ['footer'],
-      words: 'move', shopKeyNeeded: false, redirects: true, shopKeyMissing: false, pages: [{ id: page.id, title: page.title, kind: 'custom' }],
+      words: 'move', fromHidden: false, toHidden: false, shopKeyNeeded: false, redirects: true, shopKeyMissing: false, pages: [{ id: page.id, title: page.title, kind: 'custom' }],
     });
     const mineOnly = (told: Body) => ({ ...told, sales: (told.sales as Body[]).filter(s => s.id === sale.id), campaigns: (told.campaigns as Body[]).filter(s => s.id === campaign.id),
       groups: (told.groups as Body[]).filter(s => s.id === group.id), pages: (told.pages as Body[]).filter(s => s.id === page.id) });

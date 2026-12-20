@@ -1,7 +1,8 @@
 import { eq, gt } from 'drizzle-orm';
-import type { DbExecutor } from '../../db/drizzle.js';
+import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { storefrontCollections } from '../../db/schema.js';
 import { byCollectionPlace } from '../../lib/storefront/storefrontCollectionRules.js';
+import { keptCollectionOrder } from './storefrontOnSaleCache.js';
 
 /**
  * Collections piece 12-3 (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §12.3): where each collection stands on the site, as
@@ -20,4 +21,9 @@ export async function collectionPlaceOrder(executor: DbExecutor): Promise<(a: st
   const rows = await executor.select({ name: storefrontCollections.name, sortOrder: storefrontCollections.sortOrder })
     .from(storefrontCollections).where(gt(storefrontCollections.sortOrder, 0));
   return byCollectionPlace(new Map(rows.map(row => [row.name, row.sortOrder])));
+}
+
+/** The same order for the site's public reads, kept a few seconds with the list of items (`storefrontOnSaleCache.ts`) */
+export function publicCollectionPlaceOrder(): Promise<(a: string, b: string) => number> {
+  return keptCollectionOrder(() => collectionPlaceOrder(orm));
 }

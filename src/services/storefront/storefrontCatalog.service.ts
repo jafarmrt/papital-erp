@@ -26,7 +26,7 @@ import type { BestsellerDays } from '../../lib/storefront/storefrontPageParts.js
 import { stockAlertsOn } from './storefrontStockAlertSwitch.js';
 import { stockAlertsReachable } from './storefrontStockAlertChannel.js';
 import { reviewsOn } from './storefrontReviewSwitch.js';
-import { collectionPlaceOrder, hiddenCollectionNames } from './storefrontCollectionPlaces.js';
+import { hiddenCollectionNames, publicCollectionPlaceOrder } from './storefrontCollectionPlaces.js';
 import { ratingsOf } from './storefrontReviewRatings.js';
 import type { StorefrontRating } from '../../lib/storefront/storefrontReviewContracts.js';
 
@@ -357,7 +357,7 @@ function facet(values: string[], order: (a: string, b: string) => number = (a, b
 /** collections piece 12-3: a list's choice of collections in the order of the site's lists («ترتیب نمایش», then by name) */
 async function placedFilterCounts<T extends { collections: StorefrontFacet[] }>(counts: T): Promise<T> {
   if (counts.collections.length < 2) return counts;
-  const order = await collectionPlaceOrder(orm);
+  const order = await publicCollectionPlaceOrder();
   return { ...counts, collections: [...counts.collections].sort((a, b) => order(a.name, b.name)) };
 }
 
@@ -367,7 +367,7 @@ async function placedFilterCounts<T extends { collections: StorefrontFacet[] }>(
  */
 export async function catalogFacets(): Promise<{ collections: StorefrontFacet[]; categories: StorefrontFacet[] }> {
   const onSale = await publicOnSale(await storefrontSettingValues(orm));
-  return { collections: facet(onSale.flatMap(i => i.shownCollections), await collectionPlaceOrder(orm)), categories: facet(onSale.map(i => i.category)) };
+  return { collections: facet(onSale.flatMap(i => i.shownCollections), await publicCollectionPlaceOrder()), categories: facet(onSale.map(i => i.category)) };
 }
 
 /** What the checkout shows: where to pay, the free-shipping threshold, the reservation hours and the active methods */

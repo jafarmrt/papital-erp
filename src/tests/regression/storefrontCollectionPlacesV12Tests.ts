@@ -4,7 +4,11 @@ import path from 'node:path';
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { activityLogs, appSettings, itemPrices, items, mediaAssets, mediaSections, storefrontCollections, storefrontProducts } from '../../db/schema.js';
+import {
+  activityLogs, appSettings, itemPrices, items, mediaAssets, mediaSections, storefrontCollections, storefrontPages, storefrontProducts, storefrontRedirects, storefrontSales,
+} from '../../db/schema.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { keepOnSaleFor } from '../../services/storefront/storefrontOnSaleCache.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
@@ -16,7 +20,9 @@ import { money } from '../../lib/money.js';
  * visitor (the facets, a list, its search and filters, a card, a product's page, the feed, the collection's words, its
  * page, its image, «کالکشن‌های دیگر», a link), while its products stay on the site and what is matched by the name (a
  * «صفحهٔ ویژه», a section of products) goes on; the site's lists of collections follow «ترتیب نمایش», then the name. A
- * save from a caller made before the piece keeps both; a change is audited; the CHECKs of the migration hold.
+ * save from a caller made before the piece keeps both; a change is audited; the CHECKs of the migration hold. A sale of
+ * the hidden name still prices its items; a rename keeps the place, a merge keeps the place of the collection it joins; no
+ * redirect leads to a hidden collection; a save is seen at once though the site's reads are kept a few seconds.
  */
 interface Session { cookie: string; csrfToken: string }
 type Body = Record<string, unknown>;
@@ -32,6 +38,8 @@ export async function runStorefrontCollectionPlacesV12Tests(shouldRun: (id: stri
   const tag = String(Date.now()).slice(-7);
   const itemIds: number[] = [];
   const assetIds: number[] = [];
+  const saleIds: number[] = [];
+  const pageIds: number[] = [];
   const files: string[] = [];
   let sectionId = 0;
   const savedSettings = await orm.select().from(appSettings).where(like(appSettings.key, 'sf\\_%'));
@@ -165,6 +173,30 @@ export async function runStorefrontCollectionPlacesV12Tests(shouldRun: (id: stri
     // what is matched by the name goes on: a «صفحهٔ ویژه» or a row of products of the collection still has its items
     const matched = await campaignCards({ collection: hidden }, 10);
     if (matched.length !== 2 || JSON.stringify(matched).includes(hidden)) wrong.push(`the items matched by a hidden name: ${matched.length} ${JSON.stringify(matched.map(c => c.collections))}`);
+    // a sale of the hidden name still prices its items (2,500,000 at 40% = 1,500,000), and says nothing of the name
+    const today = await businessTodayIsoDate();
+    const sale = await erp.post('/api/storefront/sales', {
+      title: `حراج پنهان ${tag}`, percent: 40, scope: 'collection', itemIds: [], category: '', collection: hidden, groupIds: [], startsOn: today, endsOn: today, isActive: true,
+    });
+    if (sale.status !== 201) throw new Error(`a sale of the hidden collection: ${sale.status} ${JSON.stringify(sale.body)}`);
+    saleIds.push(Number(sale.body.data.id));
+    const onSale = (await site(`/products?q=${encodeURIComponent(`جای ${tag}`)}&limit=60`)).body.data as Body[];
+    const prices = slugs.map(slug => onSale.find(c => c.slug === slug)?.retailPrice).join(',');
+    if (prices !== '1500000,2500000,1500000') wrong.push(`the prices under a sale of a hidden collection: ${prices}`);
+    // a row of products of the hidden collection keeps its items and loses only «همهٔ محصولات کالکشن»
+    const made = await erp.post('/api/storefront/pages', { title: `ردیف جای ${tag}`, slug: `collection-place-row-${tag}`, template: null });
+    const pageId = Number(made.body.data?.id);
+    pageIds.push(pageId);
+    const rowOf = (collection: string) => ({ kind: 'products', background: 'white', title: '', source: 'collection', itemIds: [], collection });
+    const draft = await erp.put(`/api/storefront/pages/${pageId}`, {
+      title: `ردیف جای ${tag}`, slug: `collection-place-row-${tag}`, seoTitle: '', seoDescription: '', noindex: false, shareImageAssetId: null,
+      sections: [rowOf(hidden), rowOf(kashi)], version: Number(made.body.data?.version ?? 1),
+    });
+    const published = await erp.post(`/api/storefront/pages/${pageId}/publish`, { version: draft.body.data?.version });
+    if (draft.status !== 200 || published.status !== 200) throw new Error(`the page with rows: ${draft.status} ${published.status} ${JSON.stringify(draft.body).slice(0, 300)}`);
+    const rows = ((await site(`/pages/collection-place-row-${tag}`)).body.data?.sections ?? []) as Array<Body & { products?: Body[] }>;
+    const rowText = rows.map(r => `${String(r.collection)}:${(r.products ?? []).length}`).join('|');
+    if (rowText !== `:2|${kashi}:1` || JSON.stringify(rows).includes(hidden)) wrong.push(`rows of products by collection: ${rowText}`);
 
     // 3) the order of the site's lists, and a save from a caller made before the piece keeps it
     for (const [collection, sortOrder] of [[lajvard, 1], [firuze, 2]] as const) {
@@ -195,7 +227,43 @@ export async function runStorefrontCollectionPlacesV12Tests(shouldRun: (id: stri
     const [loneRow] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, alone));
     if (onlyPlace.status !== 200 || onlyPlace.body.data?.version !== 1 || loneRow?.showOnSite !== 0) wrong.push(`a collection hidden with nothing written: ${onlyPlace.status} ${JSON.stringify(loneRow)}`);
 
-    // 5) the rules of migration 0055 hold against a direct write
+    // 5) a rename keeps the place; a merge keeps the place of the collection it joins; no redirect leads to a hidden one
+    const hiddenAgain = await save(hidden, { intro: `متن ${hidden}`, imageAssetId: images[3].id, showOnSite: false });
+    if (hiddenAgain.status !== 200) wrong.push(`hiding again: ${hiddenAgain.status}`);
+    const renamedName = `پنهان نو جای ${tag}`;
+    const renamed = await erp.post('/api/storefront/collections/rename', { from: hidden, to: renamedName });
+    const [renamedRow] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, renamedName));
+    if (renamed.status !== 200 || renamedRow?.showOnSite !== 0 || (await facets()).includes(renamedName)) wrong.push(`a hidden collection renamed: ${renamed.status} ${JSON.stringify(renamedRow).slice(0, 200)}`);
+    const redirectsNow = ((await site('/redirects')).body.data ?? []) as Body[];
+    if (redirectsNow.some(r => r.target === renamedName)) wrong.push('a redirect leads to a hidden collection');
+    // a collection with products and no words of its own: the merge keeps it shown, with no order
+    const plainName = `ساده جای ${tag}`;
+    const plainItem = await createTestItem({ name: `انگشتر جای ${tag}`, code: `SF-PL8-${tag}`, collections: [plainName] });
+    itemIds.push(plainItem.id);
+    await orm.insert(itemPrices).values({ itemId: plainItem.id, title: retailList, price: money('2500000'), currency: 'IRR' });
+    await erp.put(`/api/storefront/products/${plainItem.id}`, { published: true, slug: `collection-place-8-${tag}`, seoTitle: '', seoDescription: '', sortOrder: 8, version: 0 });
+    const planned = (await erp.get(`/api/storefront/collections/rename-plan?from=${encodeURIComponent(renamedName)}&to=${encodeURIComponent(plainName)}`)).body.data as Body;
+    if (planned?.merging !== true || planned.fromHidden !== true || planned.toHidden !== false || planned.words !== 'move') wrong.push(`the plan of a merge: ${JSON.stringify(planned).slice(0, 300)}`);
+    const merged = await erp.post('/api/storefront/collections/rename', { from: renamedName, to: plainName });
+    const [mergedRow] = await orm.select().from(storefrontCollections).where(eq(storefrontCollections.name, plainName));
+    if (merged.status !== 200 || mergedRow?.showOnSite !== 1 || mergedRow.sortOrder !== 0 || !(await facets()).includes(plainName)) wrong.push(`a hidden collection merged into a shown one: ${merged.status} ${JSON.stringify(mergedRow).slice(0, 200)}`);
+    if (!((await site('/redirects')).body.data as Body[]).some(r => r.target === plainName)) wrong.push('the old address of a merged collection does not lead to the one it joined');
+
+    if (mergedRow) versions.set(plainName, mergedRow.version);
+
+    // 6) a save is seen at once though the site's public reads are kept a few seconds
+    keepOnSaleFor(60_000);
+    const keptBefore = await facets();
+    const keptHide = await save(plainName, { intro: `متن ${plainName}`, showOnSite: false, sortOrder: 0 });
+    const keptAfter = await facets();
+    const keptOrder = await save(kashi, { intro: `متن ${kashi}`, imageAssetId: images[0].id, sortOrder: 1 });
+    const keptOrdered = await facets();
+    keepOnSaleFor(0);
+    if (!keptBefore.includes(plainName) || keptHide.status !== 200 || keptAfter.includes(plainName) || keptOrder.status !== 200 || keptOrdered[0] !== kashi) {
+      wrong.push(`a save under the kept reads (${keptHide.status}, ${keptOrder.status}): ${keptBefore.join('|')} → ${keptAfter.join('|')} → ${keptOrdered.join('|')}`);
+    }
+
+    // 7) the rules of migration 0055 hold against a direct write
     const direct: Array<[string, () => Promise<unknown>]> = [
       ['a switch of 2', () => orm.execute(sql`UPDATE storefront_collections SET show_on_site = 2 WHERE name = ${kashi}`)],
       ['an order below 0', () => orm.execute(sql`UPDATE storefront_collections SET sort_order = -1 WHERE name = ${kashi}`)],
@@ -214,11 +282,15 @@ export async function runStorefrontCollectionPlacesV12Tests(shouldRun: (id: stri
       error: ((told: string) => (wrong.length > 0 && told !== wrong.join('; ') ? `${wrong.join('; ')}; ${told}` : told))(err instanceof Error ? err.message : String(err)),
     }));
   } finally {
+    keepOnSaleFor(0);
     for (const file of files) {
       await fs.rm(file, { force: true }).catch(() => undefined);
       await fs.rmdir(path.dirname(file)).catch(() => undefined);
     }
     await orm.delete(storefrontCollections).where(like(storefrontCollections.name, `%${tag}`)).catch(() => undefined);
+    await orm.delete(storefrontRedirects).where(like(storefrontRedirects.target, `%${tag}`)).catch(() => undefined);
+    if (saleIds.length > 0) await orm.delete(storefrontSales).where(inArray(storefrontSales.id, saleIds)).catch(() => undefined);
+    if (pageIds.length > 0) await orm.delete(storefrontPages).where(inArray(storefrontPages.id, pageIds)).catch(() => undefined);
     if (itemIds.length > 0) {
       await orm.delete(storefrontProducts).where(inArray(storefrontProducts.itemId, itemIds)).catch(() => undefined);
       await orm.update(itemPrices).set({ isDeleted: 1 }).where(inArray(itemPrices.itemId, itemIds)).catch(() => undefined);

@@ -172,7 +172,7 @@ export async function saveCollectionText(req: Request, input: CollectionTextSave
         .onConflictDoNothing().returning({ id: storefrontCollections.id });
       // another request made the row first: this one read no row, so its version is stale
       if (!made) throw stale(values.name, version, 1);
-      await logActivity({ req, tx, action: 'CREATE', entity: AUDIT_ENTITY, entityId: `collection-${made.id}`, description: `متن و تصویر کالکشن «${values.name}» نوشته شد`, details: { after: values } });
+      await logActivity({ req, tx, action: 'CREATE', entity: AUDIT_ENTITY, entityId: `collection-${made.id}`, description: `متن و تصویر کالکشن «${values.name}» نوشته شد${values.showOnSite ? '' : '؛ از سایت پنهان شد'}`, details: { after: values } });
       return answer();
     }
     const before = valuesOf(row);

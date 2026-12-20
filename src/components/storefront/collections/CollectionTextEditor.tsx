@@ -9,7 +9,7 @@ import {
 } from '../../../lib/storefront/storefrontCollectionRules';
 import { IMAGE_ALT_MAX } from '../../../lib/storefront/storefrontPageParts';
 import { errorMessageOf } from '../../../utils';
-import { formatPersianNumber } from '../../../utils/persianNumber';
+import { formatPersianNumber, toPersianDigits } from '../../../utils/persianNumber';
 import { LibraryImageField } from '../pages/LibraryImageField';
 import { DecimalInput } from '../../common/DecimalInput';
 
@@ -102,9 +102,9 @@ export function CollectionTextEditor({ row, pages, blocks = [], canManage, onDir
           </div>
           <div>
             <label htmlFor={`${id}-sort`} className={label}>ترتیب نمایش</label>
-            <DecimalInput id={`${id}-sort`} className={field} grouped={false} value={draft.sortOrder} min={0} max={COLLECTION_SORT_ORDER_MAX} step={1}
+            <DecimalInput id={`${id}-sort`} className={field} grouped={false} value={draft.sortOrder} min={0} step={1}
               aria-describedby={`${id}-sort-hint`} onValueChange={v => set('sortOrder', Number(v) || 0)} />
-            <p id={`${id}-sort-hint`} className={hint}>جای این کالکشن در فهرست کالکشن‌های سایت (پاورقی، «دسته‌ها»، صفحهٔ اول و «کالکشن‌های دیگر»): ۱ پیش از ۲ می‌آید. کالکشن‌های بی ترتیب (۰) پس از آن‌ها و به ترتیب الفبا می‌آیند.</p>
+            <p id={`${id}-sort-hint`} className={hint}>{`جای این کالکشن در فهرست کالکشن‌های سایت (پاورقی، «دسته‌ها»، صفحهٔ اول و «کالکشن‌های دیگر»): ۱ پیش از ۲ می‌آید، تا ${toPersianDigits(COLLECTION_SORT_ORDER_MAX)}. کالکشن‌های بی ترتیب (۰) پس از آن‌ها و به ترتیب الفبا می‌آیند.`}</p>
           </div>
         </div>
         <div>
