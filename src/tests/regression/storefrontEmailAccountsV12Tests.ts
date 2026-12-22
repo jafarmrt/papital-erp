@@ -13,6 +13,7 @@ import { money } from '../../lib/money.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { readPricingStrategies } from '../../lib/items/pricingStrategies.js';
 import { phoneMatchKey } from '../../lib/search/phoneMatchKey.js';
+import { proofAfterRefusedReset } from './storefrontRefusedReset.js';
 import { LOGIN_FAILURES_MAX } from '../../lib/storefront/storefrontBuyerRules.js';
 import { EMAIL_TEST_SMTP_ENV } from '../../services/storefront/storefrontEmailClient.js';
 
@@ -289,7 +290,7 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
     const sessionB = String(madeB.body.data?.sessionToken ?? '');
 
     // 5) a forgotten password by email: the new one signs in, the old one and every old session stop
-    const reset = await site().post('/api/storefront/v1/auth/reset-password', { email: mailA, emailProof: await emailProofFor(mailA), password: `${PASSWORD}-new` });
+    const reset = await site().post('/api/storefront/v1/auth/reset-password', { email: mailA, emailProof: await proofAfterRefusedReset(site().post, wrong, { email: mailA }, await emailProofFor(mailA), '12345678'), password: `${PASSWORD}-new` });
     if (reset.status !== 200 || !reset.body.data?.sessionToken) wrong.push(`reset by email: ${reset.status} ${JSON.stringify(reset.body)}`);
     const oldPass = await site().post('/api/storefront/v1/auth/login', { email: mailA, password: PASSWORD });
     const newPass = await site().post('/api/storefront/v1/auth/login', { email: mailA, password: `${PASSWORD}-new` });
@@ -299,7 +300,7 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
 
     // 6) a forgotten password by SMS for an account with a phone
     await ageCodes(phoneB);
-    const resetSms = await site().post('/api/storefront/v1/auth/reset-password', { phone: phoneB, phoneProof: await proofFor(phoneB), password: `${PASSWORD}-sms` });
+    const resetSms = await site().post('/api/storefront/v1/auth/reset-password', { phone: phoneB, phoneProof: await proofAfterRefusedReset(site().post, wrong, { phone: phoneB }, await proofFor(phoneB), phoneB), password: `${PASSWORD}-sms` });
     if (resetSms.status !== 200) wrong.push(`reset by SMS: ${resetSms.status} ${JSON.stringify(resetSms.body)}`);
     const smsPass = await site().post('/api/storefront/v1/auth/login', { phone: phoneB, password: `${PASSWORD}-sms` });
     if (smsPass.status !== 200) wrong.push(`the password set by SMS: ${smsPass.status}`);

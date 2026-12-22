@@ -1,7 +1,9 @@
 import { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from 'react';
+import toast from 'react-hot-toast';
 import { User } from '../types';
 import { ApiError, fetchJson, setAuthToken, setCsrfToken } from '../api';
 import { queryClient } from '../lib/queryClient';
+import { PASSWORD_NOTICE_ID } from '../lib/auth/passwordPolicy';
 import { userHoldsPermission } from '../lib/permissions/userHoldsPermission';
 import { isSystemAdminViewer, type ViewerAccess } from '../lib/permissions/pageAccess';
 
@@ -60,6 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthToken(null);
     // v9.0.74 (TD-518): داده کاربر قبلی در کش نمی‌ماند تا کاربر بعدی همین مرورگر آن را بی درخواست به سرور نبیند
     queryClient.clear();
+    // the notice about this user's password is not for the next one at this browser
+    toast.dismiss(PASSWORD_NOTICE_ID);
     setUser(null);
     setUserPermissions({ permissions: [], isAdmin: false });
     setPermissionsLoaded(false);

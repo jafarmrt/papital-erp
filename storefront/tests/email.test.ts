@@ -99,7 +99,26 @@ describe('email accounts and orders', () => {
     expect((await page('/account/sign-in')).html).toContain('/account/forgot-password');
     const forgot = await post('/account/forgot-password', { intent: 'send-code', contact: EMAIL });
     expect(forgot.html).toContain('name="code"');
-    const reset = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, code: '654321', password: 'رمز-تازهٔ-1405' });
+    const refused = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, code: '654321', password: 'کوتاه' });
+    expect(refused.html).toContain('رمز دست‌کم ۸ نویسه است.');
+    expect(refused.html).not.toContain('name="code"');
+    expect(refused.html).toContain('name="password"');
+    const proof = cookieValue(refused.cookies, 'sf_reset_proof');
+    expect(refused.cookies.find(c => c.startsWith('sf_reset_proof='))).toMatch(/HttpOnly/);
+    // the code was right, so another password is taken with no new code; without the kept proof the code is asked
+    const noProof = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, password: 'رمز-تازهٔ-1405' });
+    expect(noProof.html).toContain('name="code"');
+    const busy = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, password: 'mock-busy' }, proof);
+    expect(busy.html).toContain('کمی صبر کنید');
+    expect(cookieValue(busy.cookies, 'sf_reset_proof')).toBe(proof);
+    const down = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, password: 'mock-down' }, proof);
+    expect(cookieValue(down.cookies, 'sf_reset_proof')).toBe(proof);
+    expect(down.html).toContain('name="password"');
+    // the proof is of one contact only
+    const other = await post('/account/forgot-password', { intent: 'reset', contact: 'someone.else@example.com', password: 'رمز-تازهٔ-1405' }, proof);
+    expect(other.html).toContain('name="code"');
+    const reset = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, password: 'رمز-تازهٔ-1405' }, proof);
+    expect(reset.cookies.find(c => c.startsWith('sf_reset_proof='))).toMatch(/Max-Age=0/);
     expect(reset.status).toBe(302);
     expect((await post('/account/sign-in', { intent: 'password', contact: EMAIL, password: 'رمز-تازهٔ-1405', next: '/' })).status).toBe(302);
     const session = cookieValue(byPassword.cookies, 'sf_session');
