@@ -1,6 +1,6 @@
-import { and, count, eq } from 'drizzle-orm';
+import { and, count, eq, inArray } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { bankAccounts, journalVoucherItems, journalVouchers } from '../../db/schema.js';
+import { bankAccounts, customers, journalVoucherItems, journalVouchers } from '../../db/schema.js';
 import { createTestCustomer } from '../fixtures/factories.js';
 import { TestCaseResult } from '../types.js';
 import { assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient, type ShouldRun } from './fiscalClosingTests.js';
@@ -19,96 +19,131 @@ export async function runPartyForeignLeftoverTests(shouldRun: ShouldRun): Promis
 
   const listId = 'reg_party_foreign_leftover_list_v12';
   if (shouldRun(listId, 'health', 'currency', 'settlement', 'treasury')) {
-    await runCase(results, listId, 'v12: a customer or supplier whose foreign balance is settled but still holds rials (an old settlement, or a receipt voided after a later one) is listed in the health check with the manual voucher that corrects it, changes nothing by itself, and leaves the list with that voucher; settled and open balances of today are not listed', async () => inFiscalSandbox(async () => {
+    await runCase(results, listId, 'v12: a customer or supplier whose foreign balance is settled but still holds rials (an old settlement, or a receipt voided after a later one) is listed in the health check with the manual voucher that corrects it; that voucher takes the party off the list and leaves its foreign and rial balances as they should be; settlements of today, open balances and differences paid in rials are not listed', async () => inFiscalSandbox(async () => {
       const problems: string[] = [];
       const admin = await sandboxAdminClient();
       const w = await currencyWorld(admin);
-      const listed = async () => {
+      const check = async () => {
         const res = await admin.get('/api/accounting/reports/health-check');
         if (res.status !== 200) throw new Error(`the health check returned ${brief(res)}`);
-        const test = (res.body.tests as Array<{ id: string; status: string; count: number; items?: Array<{ title: string; subtitle?: string; details?: string }> }>).find(t => t.id === 'party_foreign_settled_leftover');
+        const test = (res.body.tests as Array<{ id: string; status: string; count: number; message: string; items?: Array<{ title: string; subtitle?: string; details?: string }> }>).find(t => t.id === 'party_foreign_settled_leftover');
         if (!test) throw new Error('the health check has no party_foreign_settled_leftover check');
         if (test.count !== (test.items ?? []).length || test.status !== (test.count > 0 ? 'warning' : 'healthy')) problems.push(`count ${test.count}, status ${test.status}, ${(test.items ?? []).length} rows`);
-        return new Map((test.items ?? []).map(i => [i.title, `${i.subtitle} ${i.details}`]));
+        return test;
       };
-      const expectListed = async (step: string, wanted: Array<[Party, string[]]>) => {
-        const now = await listed();
-        for (const [party, parts] of wanted) {
-          const text = now.get(party.name);
-          if (text === undefined) problems.push(`${step}: ${party.name} is not listed`);
-          else for (const p of parts.filter(x => !text.includes(x))) problems.push(`${step}: «${p}» is not in «${text}»`);
+      const expectListed = async (step: string, wanted: Array<[Party, string, string[]]>, message: string[] = []) => {
+        const test = await check();
+        const left = [...(test.items ?? [])];
+        for (const [party, currency, parts] of wanted) {
+          const at = left.findIndex(i => i.title === party.name && String(i.subtitle).includes(currency));
+          if (at < 0) { problems.push(`${step}: ${party.name} is not listed in ${currency}`); continue; }
+          const text = String(left.splice(at, 1)[0].details);
+          for (const x of parts.filter(part => !text.includes(part))) problems.push(`${step}: «${x}» is not in «${text}»`);
         }
-        const names = new Set(wanted.map(([p]) => p.name));
-        for (const name of now.keys()) if (!names.has(name)) problems.push(`${step}: ${name} is listed`);
+        if (left.length > 0) problems.push(`${step}: also listed ${left.map(i => `${i.title} ${i.details}`).join(' / ')}`);
+        for (const x of message.filter(part => !test.message.includes(part))) problems.push(`${step}: «${x}» is not in «${test.message}»`);
       };
-      const usd = (docType: 'invoice' | 'receipt', party: Party, price: number, exchangeRate: number) => w.doc(docType, party, price, 'final', { currency: 'USD', exchangeRate });
-      /** the settlement as v12.6.3 stored it: the party's row at the money's own rate and no exchange row */
-      const asBefore = async (voucherId: number, account: '1201' | '3001', rate: number) => {
-        await orm.update(journalVoucherItems).set({ exchangeRate: String(rate) }).where(and(eq(journalVoucherItems.voucherId, voucherId), eq(journalVoucherItems.accountId, w.acc[account])));
-        for (const code of ['5201', '7008'] as const) {
-          await orm.update(journalVoucherItems).set({ isDeleted: 1 }).where(and(eq(journalVoucherItems.voucherId, voucherId), eq(journalVoucherItems.accountId, w.acc[code])));
-        }
+      const foreign = (docType: 'invoice' | 'receipt', party: Party, price: number, exchangeRate: number, currency = 'USD') => w.doc(docType, party, price, 'final', { currency, exchangeRate });
+      /** a settlement as v12.6.3 stored it: the party's row at the money's own rate and no exchange row */
+      const old = async (type: 'receipt' | 'payment', party: Party, amount: number, rate: number, currency = 'USD') => {
+        const { voucherId } = await w.money(type, party, amount, rate, currency);
+        await orm.update(journalVoucherItems).set({ exchangeRate: String(rate) }).where(and(eq(journalVoucherItems.voucherId, voucherId), eq(journalVoucherItems.accountId, w.acc[type === 'receipt' ? '1201' : '3001'])));
+        await orm.update(journalVoucherItems).set({ isDeleted: 1 }).where(and(eq(journalVoucherItems.voucherId, voucherId), inArray(journalVoucherItems.accountId, [w.acc['5201'], w.acc['7008']])));
+        return voucherId;
       };
 
       // today's settlements, an open balance and an advance: nothing to list
       const settled = await createTestCustomer();
-      await usd('invoice', settled, 100, 500_000);
+      await foreign('invoice', settled, 100, 500_000);
       await w.money('receipt', settled, 100, 600_000);
       const open = await createTestCustomer();
-      await usd('invoice', open, 100, 500_000);
+      await foreign('invoice', open, 100, 500_000);
       await w.money('receipt', open, 40, 600_000);
       await w.money('receipt', await createTestCustomer(), 70, 610_000);
       await expectListed('settlements of today', []);
 
-      // old settlements: a customer with a gain nobody posted, then a new open invoice; a supplier with a loss
+      // old settlements: a gain of a customer who has a new open invoice, and a loss in euros of the same one
       const customer = await createTestCustomer();
-      await usd('invoice', customer, 100, 500_000);
-      await asBefore((await w.money('receipt', customer, 100, 600_000)).voucherId, '1201', 600_000);
-      await usd('invoice', customer, 30, 700_000);
-      const supplier = await createTestCustomer({ partyType: 'supplier' });
-      await usd('receipt', supplier, 200, 500_000);
-      await asBefore((await w.money('payment', supplier, 200, 530_000)).voucherId, '3001', 530_000);
-
+      await foreign('invoice', customer, 100, 500_000);
+      await old('receipt', customer, 100, 600_000);
+      await foreign('invoice', customer, 30, 700_000);
+      await foreign('invoice', customer, 10, 800_000, 'EUR');
+      await old('receipt', customer, 10, 750_000, 'EUR');
+      // a loss and a gain of two suppliers
+      const dear = await createTestCustomer({ partyType: 'supplier' });
+      await foreign('receipt', dear, 200, 500_000);
+      await old('payment', dear, 200, 530_000);
+      const cheap = await createTestCustomer({ partyType: 'supplier' });
+      await foreign('receipt', cheap, 20, 600_000);
+      await old('payment', cheap, 20, 550_000);
       // a receipt entered twice at two rates, the first one voided last: the second had gone on account at its own rate
       const twice = await createTestCustomer();
-      await usd('invoice', twice, 50, 500_000);
+      await foreign('invoice', twice, 50, 500_000);
       const wrong = await w.money('receipt', twice, 50, 700_000);
       await w.money('receipt', twice, 50, 560_000);
       const voided = await admin.post(`/api/accounting/treasury/${wrong.id}/void`, { reason: 'wrong rate' });
       if (voided.status >= 300) throw new Error(`setup: the void returned ${brief(voided)}`);
-
-      // a row without a rate says nothing about rials; its own list has it
+      // the customer paid the difference in rials: nothing is left
+      const paidUp = await createTestCustomer();
+      await foreign('invoice', paidUp, 100, 600_000);
+      await old('receipt', paidUp, 100, 500_000);
+      const rials = await admin.post('/api/accounting/treasury', { type: 'receipt', method: 'bank_transfer', bankAccountId: w.bank, amount: 10 * MILLION, date: w.today, partyType: 'customer', partyId: paidUp.id, partyName: paidUp.name });
+      if (rials.status !== 201) throw new Error(`setup: the rials of the difference returned ${brief(rials)}`);
+      // a row without a rate says nothing about rials, and a deleted party takes no voucher: only counted
       const unrated = await createTestCustomer();
-      await usd('invoice', unrated, 10, 500_000);
-      await asBefore((await w.money('receipt', unrated, 10, 600_000)).voucherId, '1201', 1);
+      await foreign('invoice', unrated, 10, 500_000);
+      await old('receipt', unrated, 10, 1);
+      const gone = await createTestCustomer();
+      await foreign('invoice', gone, 10, 500_000);
+      await old('receipt', gone, 10, 600_000);
+      await orm.update(customers).set({ isDeleted: 1 }).where(eq(customers.id, gone.id));
 
       const before = await orm.select({ n: count() }).from(journalVouchers);
       await expectListed('leftovers', [
-        [customer, ['USD', '۱۰٬۰۰۰٬۰۰۰ ریال بستانکار مانده', '۱۲۰۱', 'بدهکار و در', '۵۲۰۱']],
-        [supplier, ['USD', '۶٬۰۰۰٬۰۰۰ ریال بدهکار مانده', '۳۰۰۱', 'بستانکار و در', '۷۰۰۸']],
-        [twice, ['۳٬۰۰۰٬۰۰۰ ریال بستانکار مانده', '۵۲۰۱']],
-      ]);
+        [customer, 'USD', ['۱۰٬۰۰۰٬۰۰۰ ریال بستانکار مانده', '۱۲۰۱', '۱۰۰ دلار بدهکار با نرخ ۶۰۰٬۰۰۰؛', '۱۰۰ دلار بستانکار با نرخ ۵۰۰٬۰۰۰؛', '۵۲۰۱', '۱۰٬۰۰۰٬۰۰۰ ریال بستانکار.']],
+        [customer, 'EUR', ['۵۰۰٬۰۰۰ ریال بدهکار مانده', '۱۰ یورو بدهکار با نرخ ۷۵۰٬۰۰۰؛', '۱۰ یورو بستانکار با نرخ ۸۰۰٬۰۰۰؛', '۷۰۰۸', '۵۰۰٬۰۰۰ ریال بدهکار.']],
+        [dear, 'USD', ['۶٬۰۰۰٬۰۰۰ ریال بدهکار مانده', '۳۰۰۱', '۲۰۰ دلار بدهکار با نرخ ۵۰۰٬۰۰۰؛', '۲۰۰ دلار بستانکار با نرخ ۵۳۰٬۰۰۰؛', '۷۰۰۸']],
+        [cheap, 'USD', ['۱٬۰۰۰٬۰۰۰ ریال بستانکار مانده', '۳۰۰۱', '۲۰ دلار بدهکار با نرخ ۶۰۰٬۰۰۰؛', '۲۰ دلار بستانکار با نرخ ۵۵۰٬۰۰۰؛', '۵۲۰۱']],
+        [twice, 'USD', ['۳٬۰۰۰٬۰۰۰ ریال بستانکار مانده', '۵۰ دلار بدهکار با نرخ ۵۶۰٬۰۰۰؛', '۵۲۰۱']],
+      ], ['۱ حساب ارزی که ردیف بی نرخ دارد', '۱ طرف حساب حذف‌شده']);
       const after = await orm.select({ n: count() }).from(journalVouchers);
       if (after[0].n !== before[0].n) problems.push('the health check wrote a voucher');
 
-      // the voucher the list names, as a user with the permission enters it
-      const correct = async (party: Party, account: '1201' | '3001', exchange: '5201' | '7008', amount: number) => {
-        const debitParty = exchange === '5201';
-        const row = (accountId: number, debit: boolean, extra: object = {}) => ({ accountId, debit: debit ? amount : 0, credit: debit ? 0 : amount, ...extra });
+      // the vouchers the list names, as a user with the permission enters them
+      const correct = async (party: Party, account: '1201' | '3001', units: number, debitRate: number, creditRate: number, currency = 'USD') => {
+        const rial = units * (debitRate - creditRate);
+        const detail = { accountId: w.acc[account], detailedType: account === '1201' ? 'customer' : 'supplier', detailedId: party.id, detailedName: party.name, currency };
         const res = await admin.post('/api/accounting/vouchers', {
           date: w.today, description: `exchange difference of ${party.name}`, controlReason: 'exchange difference of an old settlement',
-          items: [row(w.acc[account], debitParty, { detailedType: account === '1201' ? 'customer' : 'supplier', detailedId: party.id, detailedName: party.name }), row(w.acc[exchange], !debitParty)],
+          items: [
+            { ...detail, debit: units, credit: 0, exchangeRate: debitRate }, { ...detail, debit: 0, credit: units, exchangeRate: creditRate },
+            { accountId: w.acc[rial > 0 ? '5201' : '7008'], debit: rial > 0 ? 0 : -rial, credit: rial > 0 ? rial : 0 },
+          ],
         });
         if (res.status !== 201) problems.push(`the voucher of ${party.name} returned ${brief(res)}`);
       };
-      await correct(customer, '1201', '5201', 4 * MILLION);
-      await expectListed('a part corrected', [[customer, ['۶٬۰۰۰٬۰۰۰ ریال بستانکار مانده']], [supplier, []], [twice, []]]);
-      await correct(customer, '1201', '5201', 6 * MILLION);
-      await correct(supplier, '3001', '7008', 6 * MILLION);
-      await correct(twice, '1201', '5201', 3 * MILLION);
+      await correct(customer, '1201', 100, 540_000, 500_000);
+      await correct(customer, '1201', 10, 750_000, 800_000, 'EUR');
+      await correct(dear, '3001', 200, 500_000, 530_000);
+      await correct(cheap, '3001', 20, 600_000, 550_000);
+      await correct(twice, '1201', 50, 560_000, 500_000);
+      await expectListed('a part corrected', [[customer, 'USD', ['۶٬۰۰۰٬۰۰۰ ریال بستانکار مانده', '۱۰۰ دلار بدهکار با نرخ ۵۶۰٬۰۰۰؛', '۱۰۰ دلار بستانکار با نرخ ۵۰۰٬۰۰۰؛']]]);
+      await correct(customer, '1201', 100, 560_000, 500_000);
       await expectListed('after the vouchers', []);
+
+      // the open invoice keeps its own rate, and nothing is left on the others in any currency
+      const own = await w.balance(customer, '1201');
+      if (own.amount !== 30 || own.rial !== 21 * MILLION) problems.push(`the customer with an open invoice has ${JSON.stringify(own)}`);
+      await w.money('receipt', customer, 30, 720_000);
+      const closed = await w.balance(customer, '1201');
+      if (closed.amount !== 0 || closed.rial !== 0 || closed.exchange - own.exchange !== 600_000) problems.push(`its receipt leaves ${JSON.stringify(closed)} after ${JSON.stringify(own)}`);
+      for (const [party, account] of [[dear, '3001'], [cheap, '3001'], [twice, '1201']] as const) {
+        const b = await w.balance(party, account);
+        const inRials = await w.balance(party, account, 'IRR');
+        if (b.amount !== 0 || b.rial !== 0 || inRials.amount !== 0) problems.push(`${party.name} is left with ${JSON.stringify(b)} and ${inRials.amount} rials`);
+      }
       assertNoProblems(problems);
-      return 'Two old settlements and a receipt voided out of order are listed with their voucher, and leave the list with it.';
+      return 'Five leftovers of customers and suppliers, gains and losses, are listed with their voucher and go with it; an open invoice keeps its rate.';
     }));
   }
 

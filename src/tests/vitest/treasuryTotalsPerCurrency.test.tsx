@@ -5,7 +5,7 @@ import { useTreasuryCalculations } from '../../components/accounting/treasury/us
 import { bankTotalsByCurrency } from '../../lib/treasury/bankTotals';
 import type { BankAccount } from '../../types';
 
-// v12: the treasury page added 500 dollars to 1,160,000,000 rials and called the sum «میزان مغایرت کل»
+// v12: the treasury page added dollars to rials and called the sum «میزان مغایرت کل»
 const accounts = [
   { id: 1, currency: 'USD', ledgerBalance: 1500, treasuryBalance: 1000, discrepancy: 500, syncStatus: 'discrepant' },
   { id: 2, currency: 'IRR', ledgerBalance: 5_000_000, treasuryBalance: 7_000_000, discrepancy: 2_000_000, syncStatus: 'discrepant' },

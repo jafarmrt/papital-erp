@@ -1,61 +1,65 @@
-import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { customers, journalVoucherItems, journalVouchers } from '../../db/schema.js';
-import { settledBalanceLeftover, type PartyForeignRow } from '../../lib/accounting/partySettlement.js';
+import { settledBalanceCorrection, settledPartyBalances, type PartyForeignRow } from '../../lib/accounting/partySettlement.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { HealthCheckTestResult } from '../../types.js';
-import { formatPersianPrice, toPersianDigits } from '../../utils/persianNumber.js';
+import { isoToJalaliDate } from '../../utils/calendarDate.js';
+import { formatPersianNumber, formatPersianPrice, toPersianDigits } from '../../utils/persianNumber.js';
 import { AccountMappingService } from './accountMapping.service.js';
 
 /**
  * v12: rials that a settled foreign balance left on a customer (mapped 1201) or supplier (mapped 3001). A balance of zero in
  * its currency is worth zero rials (`partySettlement.ts`), but a settlement before v12 left the whole exchange difference on
  * the party, and so does a receipt voided after a later one had gone on account because of it. No later move takes these
- * rials off, so the list names each and the manual voucher that does. Nothing is changed by itself (§2.11).
+ * rials off, so the list names each and the manual voucher that does (`settledBalanceCorrection`): the party's row in that
+ * currency on both sides at two rates, so neither its foreign amount nor its rial balance moves. Nothing is changed by
+ * itself (§2.11).
  *
- * A party leaves the list with that voucher: its rial rows of the party in a voucher that also has a row on the exchange gain
- * or loss account are counted against the leftover. A balance with a row without a rate is in the list of
- * `voucherForeignRateHealth.ts` first.
+ * Not listed: rials that the party's own rial balance on the account offsets to the rial (the difference was paid in rials, or
+ * corrected with a rial row), and a deleted party, of whom a manual voucher takes no row; both are only counted. A balance
+ * with a row without a rate is in the list of `voucherForeignRateHealth.ts` first.
  */
 export interface PartyForeignLeftover {
   partyId: number;
   partyName: string;
-  partyDeleted: boolean;
   /** the account the rials are on, as the chart names it */
   account: { code: string; name: string };
-  currencies: string[];
+  currency: string;
   /** above zero: a debit nobody owes (a loss that was not posted); below zero: a credit (a gain) */
   rial: string;
-  /** the exchange account of the manual voucher; null when the mapping does not find it */
+  /** the day of the last settlement that left them, ISO */
+  settledOn: string;
+  /** the manual voucher: the units at the two rates, and the rials of its exchange row */
+  correction: { units: string; highRate: string; lowRate: string; rial: string };
+  /** the exchange account of that voucher; null when the mapping does not find it */
   exchangeAccount: { code: string; name: string } | null;
+  /** the party's rial balance on the account when it is on the other side, so a part of the rials may be paid; else null */
+  oppositeRialBalance: string | null;
+}
+
+export interface PartyForeignLeftovers {
+  listed: PartyForeignLeftover[];
+  /** balances with a row without a rate, whose rials cannot be told */
+  unratedCount: number;
+  deletedPartyCount: number;
 }
 
 /** Below this the rials are rounding: above 10,000 units no 4-decimal rate hits every rial */
 const LEFTOVER_TOLERANCE_RIALS = 1000;
+const isLeft = (rial: FinancialDecimal) => rial.abs().greaterThan(LEFTOVER_TOLERANCE_RIALS);
 
 const ITEM_CURRENCY = sql<string>`UPPER(COALESCE(NULLIF(${journalVoucherItems.currency}, ''), 'IRR'))`;
 
-export async function findPartyForeignLeftovers(db: DbExecutor): Promise<PartyForeignLeftover[]> {
-  const named = (a: { id: number; code: string; name: string } | null) => (a ? { id: a.id, code: a.code, name: a.name } : null);
-  const receivables = named(await AccountMappingService.getTradeReceivablesAccount(db));
-  const payables = named(await AccountMappingService.getTradePayablesAccount(db));
-  const gain = named(await AccountMappingService.getFxGainAccount(db));
-  const loss = named(await AccountMappingService.getFxLossAccount(db));
-  const trade = new Map([receivables, payables].flatMap(a => (a ? [[a.id, a] as const] : [])));
-  if (trade.size === 0) return [];
+interface Balance { accountId: number; partyId: number; currency: string; rows: PartyForeignRow[] }
 
-  const ofParties = and(
-    inArray(journalVoucherItems.accountId, [...trade.keys()]),
-    inArray(journalVoucherItems.detailedType, ['customer', 'supplier']),
-    isNotNull(journalVoucherItems.detailedId),
-    eq(journalVoucherItems.isDeleted, 0),
-    eq(journalVouchers.isDeleted, 0),
-  );
-  // the rows and their order are those of `readPartyForeignBalance`, for every party at once
+/** The foreign rows of every party on the trade accounts, in the order of `readPartyForeignBalance` */
+async function foreignBalances(db: DbExecutor, ofParties: SQL | undefined): Promise<{ balances: Balance[]; dates: Map<number, string> }> {
   const rows = await db.select({
     accountId: journalVoucherItems.accountId,
     partyId: journalVoucherItems.detailedId,
     currency: ITEM_CURRENCY,
+    date: journalVouchers.date,
     voucherId: journalVouchers.id,
     voucherNumber: journalVouchers.voucherNumber,
     referenceId: journalVouchers.referenceId,
@@ -67,79 +71,102 @@ export async function findPartyForeignLeftovers(db: DbExecutor): Promise<PartyFo
     .innerJoin(journalVouchers, eq(journalVoucherItems.voucherId, journalVouchers.id))
     .where(and(ofParties, sql`${ITEM_CURRENCY} <> 'IRR'`))
     .orderBy(asc(journalVouchers.id), asc(journalVoucherItems.rowOrder), asc(journalVoucherItems.id));
-  if (rows.length === 0) return [];
-
-  const balances = new Map<string, { accountId: number; partyId: number; currency: string; rows: PartyForeignRow[] }>();
-  for (const { accountId, partyId, currency, ...row } of rows) {
+  const balances = new Map<string, Balance>();
+  const dates = new Map<number, string>();
+  for (const { accountId, partyId, currency, date, ...row } of rows) {
     const key = `${accountId}:${partyId}:${currency}`;
     const balance = balances.get(key) ?? { accountId: Number(accountId), partyId: Number(partyId), currency, rows: [] };
     balance.rows.push(row);
     balances.set(key, balance);
+    dates.set(row.voucherId, String(date ?? '').slice(0, 10));
   }
-  const leftovers = new Map<string, { accountId: number; partyId: number; currencies: string[]; rial: FinancialDecimal }>();
-  for (const { accountId, partyId, currency, rows: own } of balances.values()) {
-    const left = settledBalanceLeftover(own);
-    if (left === null || !left.abs().greaterThan(LEFTOVER_TOLERANCE_RIALS)) continue;
-    const key = `${accountId}:${partyId}`;
-    const sum = leftovers.get(key) ?? { accountId, partyId, currencies: [], rial: fin(0) };
-    leftovers.set(key, { ...sum, currencies: [...sum.currencies, currency], rial: sum.rial.add(left) });
-  }
-  if (leftovers.size === 0) return [];
-
-  const partyIds = [...new Set([...leftovers.values()].map(l => l.partyId))];
-  const exchangeIds = [gain, loss].flatMap(a => (a ? [a.id] : []));
-  if (exchangeIds.length > 0) {
-    const corrections = await db.select({
-      accountId: journalVoucherItems.accountId,
-      partyId: journalVoucherItems.detailedId,
-      rial: sql<string>`COALESCE(SUM(${journalVoucherItems.debit} - ${journalVoucherItems.credit}), 0)::text`,
-    }).from(journalVoucherItems)
-      .innerJoin(journalVouchers, eq(journalVoucherItems.voucherId, journalVouchers.id))
-      .where(and(
-        ofParties,
-        inArray(journalVoucherItems.detailedId, partyIds),
-        sql`${ITEM_CURRENCY} = 'IRR'`,
-        sql`EXISTS (SELECT 1 FROM journal_voucher_items x WHERE x.voucher_id = ${journalVouchers.id} AND x.is_deleted = 0 AND x.account_id IN (${sql.join(exchangeIds.map(id => sql`${id}::int`), sql`, `)}))`,
-      ))
-      .groupBy(journalVoucherItems.accountId, journalVoucherItems.detailedId);
-    for (const c of corrections) {
-      const sum = leftovers.get(`${c.accountId}:${c.partyId}`);
-      if (sum) sum.rial = sum.rial.add(c.rial);
-    }
-  }
-
-  const parties = new Map((await db.select({ id: customers.id, name: customers.name, isDeleted: customers.isDeleted })
-    .from(customers).where(inArray(customers.id, partyIds))).map(p => [p.id, p]));
-  return [...leftovers.values()]
-    .filter(l => l.rial.abs().greaterThan(LEFTOVER_TOLERANCE_RIALS))
-    .sort((a, b) => a.accountId - b.accountId || a.partyId - b.partyId)
-    .flatMap(l => {
-      const account = trade.get(l.accountId);
-      if (!account) return [];
-      const party = parties.get(l.partyId);
-      const exchange = l.rial.isNegative() ? gain : loss;
-      return [{
-        partyId: l.partyId,
-        partyName: party?.name ?? '',
-        partyDeleted: !party || party.isDeleted === 1,
-        account: { code: account.code, name: account.name },
-        currencies: l.currencies,
-        rial: l.rial.toString(),
-        exchangeAccount: exchange ? { code: exchange.code, name: exchange.name } : null,
-      }];
-    });
+  return { balances: [...balances.values()], dates };
 }
+
+export async function findPartyForeignLeftovers(db: DbExecutor): Promise<PartyForeignLeftovers> {
+  const result: PartyForeignLeftovers = { listed: [], unratedCount: 0, deletedPartyCount: 0 };
+  const accounts = [await AccountMappingService.getTradeReceivablesAccount(db), await AccountMappingService.getTradePayablesAccount(db)];
+  const trade = new Map(accounts.flatMap(a => (a ? [[a.id, { code: a.code, name: a.name }] as const] : [])));
+  if (trade.size === 0) return result;
+  const ofParties = and(
+    inArray(journalVoucherItems.accountId, [...trade.keys()]),
+    inArray(journalVoucherItems.detailedType, ['customer', 'supplier']),
+    isNotNull(journalVoucherItems.detailedId),
+    eq(journalVoucherItems.isDeleted, 0),
+    eq(journalVouchers.isDeleted, 0),
+  );
+  const { balances, dates } = await foreignBalances(db, ofParties);
+  const all = balances.map(b => ({ ...b, settled: settledPartyBalances(b.rows) }));
+  result.unratedCount = all.filter(b => b.settled.unrated).length;
+  const left = all.filter(b => isLeft(b.settled.rial));
+  if (left.length === 0) return result;
+
+  const partyIds = [...new Set(left.map(b => b.partyId))];
+  const keyOf = (accountId: number | null, partyId: number | null) => `${accountId}:${partyId}`;
+  const rialBalances = new Map((await db.select({
+    accountId: journalVoucherItems.accountId,
+    partyId: journalVoucherItems.detailedId,
+    rial: sql<string>`COALESCE(SUM(${journalVoucherItems.debit} - ${journalVoucherItems.credit}), 0)::text`,
+  }).from(journalVoucherItems)
+    .innerJoin(journalVouchers, eq(journalVoucherItems.voucherId, journalVouchers.id))
+    .where(and(ofParties, inArray(journalVoucherItems.detailedId, partyIds), sql`${ITEM_CURRENCY} = 'IRR'`))
+    .groupBy(journalVoucherItems.accountId, journalVoucherItems.detailedId)).map(r => [keyOf(r.accountId, r.partyId), fin(r.rial)]));
+  const leftOf = new Map<string, FinancialDecimal>();
+  for (const b of left) leftOf.set(keyOf(b.accountId, b.partyId), (leftOf.get(keyOf(b.accountId, b.partyId)) ?? fin(0)).add(b.settled.rial));
+
+  const parties = new Map((await db.select({ id: customers.id, name: customers.name })
+    .from(customers).where(and(inArray(customers.id, partyIds), eq(customers.isDeleted, 0)))).map(p => [p.id, p.name]));
+  const gain = await AccountMappingService.getFxGainAccount(db);
+  const loss = await AccountMappingService.getFxLossAccount(db);
+  for (const b of [...left].sort((x, y) => x.accountId - y.accountId || x.partyId - y.partyId || x.currency.localeCompare(y.currency))) {
+    const { rial, voucherId } = b.settled;
+    const account = trade.get(b.accountId);
+    const correction = settledBalanceCorrection(b.settled);
+    const ownRial = rialBalances.get(keyOf(b.accountId, b.partyId)) ?? fin(0);
+    const offset = !isLeft(ownRial.add(rial)) || !isLeft(ownRial.add(leftOf.get(keyOf(b.accountId, b.partyId)) ?? 0));
+    if (!account || !correction || offset) continue;
+    const partyName = parties.get(b.partyId);
+    if (partyName === undefined) {
+      result.deletedPartyCount += 1;
+      continue;
+    }
+    const exchange = rial.isNegative() ? gain : loss;
+    result.listed.push({
+      partyId: b.partyId,
+      partyName,
+      account,
+      currency: b.currency,
+      rial: rial.toString(),
+      settledOn: voucherId === null ? '' : dates.get(voucherId) ?? '',
+      correction: { units: correction.units.toString(), highRate: correction.highRate.toString(), lowRate: correction.lowRate.toString(), rial: correction.rial.toString() },
+      exchangeAccount: exchange ? { code: exchange.code, name: exchange.name } : null,
+      oppositeRialBalance: isLeft(ownRial) && ownRial.isNegative() !== rial.isNegative() ? ownRial.toString() : null,
+    });
+  }
+  return result;
+}
+
+const rialText = (value: string) => formatPersianPrice(fin(value).abs().toString(), 'IRR', 0);
+const accountText = (a: { code: string; name: string }) => `«${toPersianDigits(a.code)} ${a.name}»`;
 
 function detailsOf(row: PartyForeignLeftover): string {
   const credit = fin(row.rial).isNegative();
-  const amount = formatPersianPrice(fin(row.rial).abs().toString(), 'IRR', 0);
-  const label = (a: { code: string; name: string }) => `«${toPersianDigits(a.code)} ${a.name}»`;
-  const exchange = row.exchangeAccount ? label(row.exchangeAccount) : `«${credit ? 'سود' : 'زیان'} تسعیر ارز» (در نگاشت حساب‌ها پیدا نشد)`;
-  return `${amount} ${credit ? 'بستانکار' : 'بدهکار'} مانده است. در سند دستی همین مبلغ را در ${label(row.account)} با تفصیلی همین طرف حساب ${credit ? 'بدهکار' : 'بستانکار'} و در ${exchange} ${credit ? 'بستانکار' : 'بدهکار'} کنید.`;
+  const units = formatPersianPrice(row.correction.units, row.currency, 4);
+  const rate = (value: string) => formatPersianNumber(value, 4);
+  const [debitRate, creditRate] = credit ? [row.correction.highRate, row.correction.lowRate] : [row.correction.lowRate, row.correction.highRate];
+  const exchange = row.exchangeAccount ? accountText(row.exchangeAccount) : `«${credit ? 'سود' : 'زیان'} تسعیر ارز» (در نگاشت حساب‌ها پیدا نشد)`;
+  const text = `${rialText(row.rial)} ${credit ? 'بستانکار' : 'بدهکار'} مانده است. سند دستی اصلاح سه ردیف دارد: ${accountText(row.account)} با تفصیلی همین طرف حساب ${units} بدهکار با نرخ ${rate(debitRate)}؛ همان حساب و تفصیلی ${units} بستانکار با نرخ ${rate(creditRate)}؛ و ${exchange} ${rialText(row.correction.rial)} ${credit ? 'بستانکار' : 'بدهکار'}.`;
+  return row.oppositeRialBalance === null
+    ? text
+    : `${text} این طرف حساب ${rialText(row.oppositeRialBalance)} ماندهٔ ریالی ${credit ? 'بدهکار' : 'بستانکار'} هم دارد؛ اگر بخشی از آن بابت همین تفاوت نرخ ثبت شده است، پیش از سند آن را بررسی کنید.`;
 }
 
-export function buildPartyForeignLeftoverHealthTest(rows: PartyForeignLeftover[]): HealthCheckTestResult {
-  const count = rows.length;
+export function buildPartyForeignLeftoverHealthTest({ listed, unratedCount, deletedPartyCount }: PartyForeignLeftovers): HealthCheckTestResult {
+  const count = listed.length;
+  const notes = [
+    unratedCount > 0 ? ` ${toPersianDigits(unratedCount)} حساب ارزی که ردیف بی نرخ دارد کامل سنجیده نشد؛ نخست نرخ آن را اصلاح کنید.` : '',
+    deletedPartyCount > 0 ? ` ${toPersianDigits(deletedPartyCount)} طرف حساب حذف‌شده هم چنین مانده‌ای دارد که سند دستی نمی‌پذیرد و در این فهرست نیست.` : '',
+  ].join('');
   return {
     id: 'party_foreign_settled_leftover',
     category: 'accounts',
@@ -149,16 +176,17 @@ export function buildPartyForeignLeftoverHealthTest(rows: PartyForeignLeftover[]
     scoreImpact: -Math.min(5, count),
     count,
     message: count > 0
-      ? `${toPersianDigits(count)} حساب ارزی تسویه‌شده هنوز ماندهٔ ریالی دارد و این مبلغ در طلب یا بدهی طرف حساب دیده می‌شود؛ آن را با سند دستی به سود یا زیان تسعیر ارز ببرید (مجوز «اصلاح حساب کنترلی» لازم است).`
-      : 'هیچ حساب ارزی تسویه‌شده‌ای ماندهٔ ریالی ندارد.',
+      ? `${toPersianDigits(count)} حساب ارزی تسویه‌شده هنوز ماندهٔ ریالی دارد؛ آن را با سند دستی به سود یا زیان تسعیر ارز ببرید (مجوز «اصلاح حساب کنترلی» لازم است). اگر سال مالی باز است، تاریخ سند را روز همان تسویه بگذارید.${notes}`
+      : `حساب ارزی تسویه‌شده‌ای با ماندهٔ ریالی پیدا نشد.${notes}`,
     quickFixAction: count > 0 ? 'open_vouchers' : undefined,
-    items: rows.slice(0, 200).map(r => ({
-      id: `${r.account.code}-${r.partyId}`,
+    items: listed.slice(0, 200).map(r => ({
+      id: `${r.account.code}-${r.partyId}-${r.currency}`,
       code: `حساب ${toPersianDigits(r.account.code)}`,
       title: r.partyName || `طرف حساب شماره ${toPersianDigits(r.partyId)}`,
-      subtitle: `ارز: ${r.currencies.join('، ')}${r.partyDeleted ? ' | طرف حساب حذف شده است' : ''}`,
+      subtitle: `ارز: ${r.currency}${r.settledOn ? ` | تسویه: ${toPersianDigits(isoToJalaliDate(r.settledOn) || r.settledOn)}` : ''}`,
+      date: r.settledOn || undefined,
       details: detailsOf(r),
     })),
-    metrics: { partyForeignLeftovers: count },
+    metrics: { partyForeignLeftovers: count, unratedPartyBalances: unratedCount, deletedPartyLeftovers: deletedPartyCount },
   };
 }

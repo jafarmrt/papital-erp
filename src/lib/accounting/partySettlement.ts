@@ -53,33 +53,94 @@ function withoutReversedPairs(rows: readonly PartyForeignRow[]): PartyForeignRow
   return rows.filter(r => !paired.has(r.voucherId));
 }
 
-/**
- * The party's open balance from its rows in the order they were entered. Rials left behind when the balance came to zero
- * (a settlement before v12) belong to that settled balance, so they stay out of the next one's average rate.
- */
-export function openPartyBalance(rows: readonly PartyForeignRow[]): PartyForeignBalance {
-  let open: PartyForeignBalance = { foreign: fin(0), rial: fin(0), rated: true };
-  for (const r of withoutReversedPairs(rows)) {
-    const net = fin(r.debit).subtract(fin(r.credit));
-    const foreign = open.foreign.add(net);
-    open = isSettled(foreign)
-      ? { foreign: fin(0), rial: fin(0), rated: true }
-      : { foreign, rial: open.rial.add(net.multiply(fin(r.exchangeRate ?? 1)).round(0)), rated: open.rated && hasRate(r.exchangeRate) };
-  }
-  return open;
+/** What the settled balances of a party left in rials, and what the voucher that takes them off is made of */
+export interface SettledBalances {
+  /** above zero: a debit nobody owes (a loss that was not posted); below zero: a credit (a gain) */
+  rial: FinancialDecimal;
+  /** the units of the settlements that left them, and what their cheaper side is worth in rials */
+  units: FinancialDecimal;
+  low: FinancialDecimal;
+  /** the voucher of the last of those settlements */
+  voucherId: number | null;
+  /** a balance with a row without a rate was settled: its rials say nothing and are not counted */
+  unrated: boolean;
 }
 
 /**
- * The rials that settled balances left on the party (above zero: a debit nobody owes): every row at its own rate, less the
- * open balance. It comes from a settlement before v12, or from a receipt voided after a later one had gone on account; no
- * later move takes it off. Null when a row has no rate, since its rials say nothing until the rate is corrected.
+ * The party's balance from its rows in the order they were entered. Rials left behind when the balance came to zero (a
+ * settlement before v12, or a receipt voided after a later one had gone on account) belong to that settled balance, so they
+ * stay out of the next one's average rate and are kept apart in `settled`. A voucher whose rows of this currency come to
+ * zero moves rials only: it takes the rials of settled balances off first, and the rest is the open balance's.
  */
-export function settledBalanceLeftover(rows: readonly PartyForeignRow[]): FinancialDecimal | null {
-  const live = withoutReversedPairs(rows);
-  if (!live.every(r => hasRate(r.exchangeRate))) return null;
-  return live
-    .reduce((sum, r) => sum.add(fin(r.debit).subtract(fin(r.credit)).multiply(fin(r.exchangeRate ?? 1)).round(0)), fin(0))
-    .subtract(openPartyBalance(rows).rial);
+function walkPartyBalance(rows: readonly PartyForeignRow[]): { open: PartyForeignBalance; settled: SettledBalances } {
+  let open: PartyForeignBalance = { foreign: fin(0), rial: fin(0), rated: true };
+  let settled: SettledBalances = { rial: fin(0), units: fin(0), low: fin(0), voucherId: null, unrated: false };
+  let since = { units: fin(0), debit: fin(0), credit: fin(0) };
+  const vouchers = new Map<number, PartyForeignRow[]>();
+  for (const r of withoutReversedPairs(rows)) vouchers.set(r.voucherId, [...(vouchers.get(r.voucherId) ?? []), r]);
+
+  const leave = (rial: FinancialDecimal, of: { units: FinancialDecimal; debit: FinancialDecimal; credit: FinancialDecimal }, voucherId: number) => {
+    const sum = settled.rial.add(rial);
+    if (!sum.abs().greaterThan(ROUNDING_RIALS)) settled = { ...settled, rial: sum, units: fin(0), low: fin(0), voucherId: null };
+    else if (settled.units.isPositive() && (!rial.abs().greaterThan(ROUNDING_RIALS) || !sum.abs().greaterThan(settled.rial.abs()))) settled = { ...settled, rial: sum };
+    else settled = { ...settled, rial: sum, units: settled.units.add(of.units), low: settled.low.add(of.debit.lessThan(of.credit) ? of.debit : of.credit), voucherId };
+  };
+
+  for (const [voucherId, own] of vouchers) {
+    const worth = own.map(r => {
+      const net = fin(r.debit).subtract(fin(r.credit));
+      return { net, rial: net.multiply(fin(r.exchangeRate ?? 1)).round(0), rated: hasRate(r.exchangeRate) };
+    });
+    if (own.length > 1 && worth.reduce((sum, w) => sum.add(w.net), fin(0)).isZero()) {
+      const rial = worth.reduce((sum, w) => sum.add(w.rial), fin(0));
+      const rated = worth.every(w => w.rated);
+      const isOpen = !open.foreign.isZero();
+      const takesOff = !settled.rial.isZero() && rial.isPositive() !== settled.rial.isPositive();
+      const part = !isOpen ? rial : !takesOff || !rated ? fin(0) : rial.abs().greaterThan(settled.rial.abs()) ? settled.rial.negate() : rial;
+      if (!rated && !isOpen) settled = { ...settled, unrated: true };
+      else if (!part.isZero()) {
+        const debits = worth.filter(w => w.net.isPositive());
+        leave(part, {
+          units: debits.reduce((sum, w) => sum.add(w.net), fin(0)),
+          debit: debits.reduce((sum, w) => sum.add(w.rial), fin(0)),
+          credit: worth.filter(w => !w.net.isPositive()).reduce((sum, w) => sum.subtract(w.rial), fin(0)),
+        }, voucherId);
+      }
+      if (isOpen) open = { ...open, rial: open.rial.add(rial.subtract(part)), rated: open.rated && rated };
+      continue;
+    }
+    for (const { net, rial, rated } of worth) {
+      const debit = net.isPositive();
+      since = { units: debit ? since.units.add(net) : since.units, debit: debit ? since.debit.add(rial) : since.debit, credit: debit ? since.credit : since.credit.subtract(rial) };
+      open = { foreign: open.foreign.add(net), rial: open.rial.add(rial), rated: open.rated && rated };
+      if (!isSettled(open.foreign)) continue;
+      if (open.rated) leave(open.rial, since, voucherId);
+      else settled = { ...settled, unrated: true };
+      open = { foreign: fin(0), rial: fin(0), rated: true };
+      since = { units: fin(0), debit: fin(0), credit: fin(0) };
+    }
+  }
+  return { open, settled };
+}
+
+/** The party's open balance from its rows in the order they were entered */
+export const openPartyBalance = (rows: readonly PartyForeignRow[]): PartyForeignBalance => walkPartyBalance(rows).open;
+
+/** The rials that settled balances left on the party; no later move takes them off */
+export const settledPartyBalances = (rows: readonly PartyForeignRow[]): SettledBalances => walkPartyBalance(rows).settled;
+
+/**
+ * The manual voucher that takes them off: the settled units once on each side of the party, at two rates, and the
+ * difference on the exchange gain or loss account. The party's foreign amount does not move, and neither does its rial
+ * account. Null when nothing is left.
+ */
+export function settledBalanceCorrection(settled: SettledBalances): { units: FinancialDecimal; highRate: FinancialDecimal; lowRate: FinancialDecimal; rial: FinancialDecimal } | null {
+  const { units, low } = settled;
+  if (!units.isPositive()) return null;
+  const rateAt = (rial: FinancialDecimal) => rateForRial(units, rial, rial.divide(units));
+  const highRate = rateAt(low.add(settled.rial.abs()));
+  const lowRate = rateAt(low);
+  return { units, highRate, lowRate, rial: units.multiply(highRate).round(0).subtract(units.multiply(lowRate).round(0)) };
 }
 
 export interface PartyMove {
