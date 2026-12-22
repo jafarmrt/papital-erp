@@ -10,6 +10,8 @@ import { ValidationError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { RESERVING_DOCUMENT_STATUS, RESERVING_DOCUMENT_TYPES } from '../../lib/documents/reservingDocuments.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
+import { activeWarehouseCodeOf } from '../inventory/warehouseResolver.js';
+import { reservedByWarehouse, reservedHereAndElsewhere, warehouseSellable } from '../../lib/inventory/warehouseSellable.js';
 import { itemRefKeyCondition } from './itemRefKeyRead.js';
 import { reservationQtyField, reservingProjectRows, storedReservationRows, type ReservationQtyField } from '../../lib/projects/projectReservationState.js';
 import { findProjectItemMatch, itemCodeKey, itemNameKey, itemRefKeys } from '../../lib/projects/projectItemMatch.js';
@@ -21,10 +23,22 @@ export interface SellableStockContext {
   location: string;            // کد انبار (پس از resolveWarehouseCode)
   excludeDocumentId?: number;  // سندی که در حال نهایی‌شدن است (رزرو خودش حساب نشود)
   projectId?: number | null;   // رزرو همین پروژه آزاد است
+  /** v12: what the same document takes of the item from other warehouses; it is not free in the total any more */
+  takenElsewhere?: number;
+}
+
+export interface SellableStock {
+  locationStock: number;
+  reservedForOthers: number;
+  /** the part of `reservedForOthers` that takes from other warehouses */
+  reservedElsewhere: number;
+  sellable: number;
 }
 
 export interface ReservedStockInfo {
   totalReserved: number;
+  /** the part of the sales proformas, by the warehouse they take from (`reservedByWarehouse`) */
+  byWarehouse: Record<string, number>;
   reservations: Array<{
     projectId: number;
     projectCode: string;
@@ -519,6 +533,7 @@ export class ItemStockReservationService {
         buyerName: documents.buyerName,
         date: documents.date,
         quantity: documentItems.quantity,
+        location: documentItems.location,
         item: RESERVATION_ITEM_COLUMNS,
       })
       .from(documentItems)
@@ -534,6 +549,8 @@ export class ItemStockReservationService {
         scopeIds ? inArray(documentItems.itemId, [...scopeIds]) : undefined
       ));
 
+    // v12 (AGENTS.md §4.6): the warehouse each line takes from, read as its finalize reads it
+    const warehouseOf = proformaLines.length > 0 ? await activeWarehouseCodeOf(client) : () => null;
     for (const line of proformaLines) {
       const qty = Number(line.quantity || 0);
       if (qty <= 0) continue;
@@ -554,6 +571,7 @@ export class ItemStockReservationService {
         category: line.item.category || 'عمومی',
         unit: line.item.unit || 'عدد',
         reservedQty: qty,
+        warehouseCode: warehouseOf(line.location) ?? (line.location?.trim() || null),
         unitCost: cost.toNumber(),
         totalCost: cost.multiply(qty).toNumber(),
         // v10.0.169 (OBS-R1-88): تاریخ خود سند (ستون اجباری)؛ هرگز ساعت کارساز به جای آن
@@ -588,6 +606,7 @@ export class ItemStockReservationService {
         category: rowText(row.raw.category) || matched.category || 'عمومی',
         unit: rowText(row.raw.convertedUnit) || rowText(row.raw.warehouseUnit) || rowText(row.raw.unit) || matched.unit || 'عدد',
         reservedQty: row.qty,
+        warehouseCode: null,
         unitCost: cost.toNumber(),
         totalCost: cost.multiply(row.qty).toNumber(),
         // v10.0.169 (OBS-R1-88): زمان ثبت پروژه زمان کارساز به UTC است و با Z می‌رود؛ بی آن خالی («-»)، نه اکنون
@@ -702,6 +721,7 @@ export class ItemStockReservationService {
         totalReserved: reservations === summary.reservations
           ? summary.totalReservedQty
           : reservations.reduce((s, r) => fin(s).add(Number(r.reservedQty) || 0).toNumber(), 0),
+        byWarehouse: reservedByWarehouse(reservations),
         reservations: reservations.map(r => ({
           projectId: r.sourceId,
           projectCode: r.sourceRef,
@@ -716,26 +736,29 @@ export class ItemStockReservationService {
   }
 
   /**
-   * قابل‌فروش = min(موجودی انبار مقصد، موجودی کل − رزرو دیگران)
    * V5 Phase 2 (TD-118): Calculates sellable quantity for a specific warehouse location
    * taking other active reservations into account while excluding self-reservations.
+   * v12 (AGENTS.md §4.6, owner's decision 2026-12-22): the warehouse's stock less the reservations that take from it, at
+   * most the total less every reservation (`warehouseSellable`).
    */
   static computeSellable(
     summary: ItemReservedReportSummary | undefined,
     stocks: Record<string, number> | null | undefined,
     ctx: SellableStockContext
-  ): { locationStock: number; reservedForOthers: number; sellable: number } {
+  ): SellableStock {
     const rawStocks = (stocks || summary?.stocks || {}) as Record<string, number>;
     // v10.0.170 (OBS-R1-89): انبار پیش‌فرض را فراخوان با TD-203 پیدا می‌کند؛ بی محل، «main» حدس زده نمی‌شود
     const locKey = ctx.location ? ctx.location.trim() : '';
     if (!locKey) throw new ValidationError('انبار برای محاسبه موجودی قابل فروش مشخص نیست.', undefined, 'SELLABLE_LOCATION_REQUIRED');
     const locationStock = fin(rawStocks[locKey] || 0).toNumber();
     const total = Object.values(rawStocks).reduce((s, v) => fin(s).add(Number(v) || 0).toNumber(), 0);
-    const reservedForOthers = othersReservations(summary?.reservations || [], ctx)
-      .reduce((s, r) => fin(s).add(Number(r.reservedQty) || 0).toNumber(), 0);
-    const availableFromTotal = Math.max(0, fin(total).subtract(reservedForOthers).toNumber());
-    const sellable = Math.max(0, Math.min(locationStock, availableFromTotal));
-    return { locationStock, reservedForOthers, sellable };
+    const others = othersReservations(summary?.reservations || [], ctx);
+    const reservedForOthers = others.reduce((s, r) => fin(s).add(Number(r.reservedQty) || 0).toNumber(), 0);
+    const { here, elsewhere } = reservedHereAndElsewhere(reservedByWarehouse(others), locKey);
+    const sellable = warehouseSellable({
+      locationStock, totalStock: fin(total).subtract(ctx.takenElsewhere ?? 0), reservedHere: here, reservedTotal: reservedForOthers,
+    });
+    return { locationStock, reservedForOthers, reservedElsewhere: elsewhere, sellable };
   }
 }
 

@@ -5,6 +5,7 @@ import { formatCurrencyLabel, formatPersianNumber, formatPersianPrice, formatPer
 import { SearchableSelect } from '../../SearchableSelect';
 import type { StockDocumentForm } from '../../../hooks/documents/useStockDocumentForm';
 import { PICK_LIST_URLS } from '../../../lib/permissions/pickLists';
+import { reservedQuantityText } from '../../../lib/inventory/warehouseSellable';
 import { stockInLabels } from '../../../lib/documents/stockInLabels';
 import { DecimalInput, refuseInvalidDecimalInputs } from '../../common/DecimalInput';
 import { RialEquivalent } from '../../common/RialEquivalent';
@@ -66,7 +67,7 @@ export function StockItemPicker({ form, onItemSelect, onAddItem, onCreateItem }:
               className="w-full shadow-2xs rounded-xl"
               fetchUrl={production ? `${PICK_LIST_URLS.items}?type=product` : PICK_LIST_URLS.items}
               mapResultToOption={(it: Item) => {
-                const { totalReservedQty, reservedForOtherProjects, reservedForSelectedProject, locationStock, maxAllowedForExit } = getItemReservationSummary(it);
+                const { totalReservedQty, reservedForOtherProjects, reservedElsewhere, reservedForSelectedProject, locationStock, maxAllowedForExit } = getItemReservationSummary(it);
 
                 let label = `${formatPersianCode(it.code)} - ${it.name} (موجودی فعلی: ${formatPersianNumber(it.current_stock)} ${it.unit})`;
 
@@ -77,7 +78,7 @@ export function StockItemPicker({ form, onItemSelect, onAddItem, onCreateItem }:
                   }
                   if (totalReservedQty > 0) {
                     if (reservedForOtherProjects > 0) {
-                      label += ` | 🔒 رزرو سایر مصارف: ${formatPersianNumber(reservedForOtherProjects)} ${it.unit}`;
+                      label += ` | 🔒 رزرو سایر مصارف: ${reservedQuantityText(reservedForOtherProjects, reservedElsewhere)} ${it.unit}`;
                     }
                     if (reservedForSelectedProject > 0) {
                       label += ` | 🟢 سهم رزرو این پروژه: ${formatPersianNumber(reservedForSelectedProject)} ${it.unit}`;
@@ -152,14 +153,14 @@ export function StockItemPicker({ form, onItemSelect, onAddItem, onCreateItem }:
               <span className="font-bold text-slate-900">{selectedItemObj.name}</span>
             </div>
             {(() => {
-              const { reservedForOtherProjects, reservedForSelectedProject, locationStock, maxAllowedForExit } = getItemReservationSummary(selectedItemObj);
+              const { reservedForOtherProjects, reservedElsewhere, reservedForSelectedProject, locationStock, maxAllowedForExit } = getItemReservationSummary(selectedItemObj);
               return (
                 <div className="flex flex-wrap items-center gap-2 font-mono">
                   <span className="px-2 py-0.5 bg-slate-100 rounded text-slate-700 border">موجودی کل: {formatPersianNumber(selectedItemObj.current_stock)} {selectedItemObj.unit}</span>
                   <span className="px-2 py-0.5 bg-slate-100 rounded text-slate-700 border">موجودی انبار مبدا: {formatPersianNumber(locationStock)} {selectedItemObj.unit}</span>
                   {reservedForOtherProjects > 0 && (
                     <span className="px-2 py-0.5 bg-purple-100 text-purple-950 rounded font-bold border border-purple-300">
-                      🔒 رزرو سایر پروژه‌ها: {formatPersianNumber(reservedForOtherProjects)} {selectedItemObj.unit}
+                      🔒 رزرو سایر پروژه‌ها: {reservedQuantityText(reservedForOtherProjects, reservedElsewhere)} {selectedItemObj.unit}
                     </span>
                   )}
                   {reservedForSelectedProject > 0 && (

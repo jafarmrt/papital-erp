@@ -21,6 +21,7 @@ import { useInvoiceReferenceData, useItemPricesQuery } from '../hooks/invoices/u
 import { recordedSalesType } from '../lib/documents/recordedSalesType';
 import { useInvoiceBuyer } from '../hooks/invoices/useInvoiceBuyer';
 import { useInvoiceSave } from '../hooks/invoices/useInvoiceSave';
+import { reservedQuantityText } from '../lib/inventory/warehouseSellable';
 import { getSellableStock } from '../lib/stockAvailability';
 import { proformaLineShortages } from '../lib/invoices/proformaLineShortage';
 import { computeInvoiceTotals } from '../lib/invoiceTotals';
@@ -289,14 +290,14 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     }
 
     if (status === 'final' && docType === 'invoice') {
-      const { loc, reserved, sellable } = getSellableStock(it, location);
+      const { loc, reserved, reservedElsewhere, sellable } = getSellableStock(it, location);
       const existingInList = docItems.find(p => p.item.id === it.id && lineLocationOf(p, location) === location);
       const currentListQty = existingInList ? existingInList.quantity : 0;
       const totalRequestedQty = currentListQty + Number(quantity);
 
       if (sellable < totalRequestedQty) {
         const whName = warehouses.find(w => w.code === location)?.name || location || 'انبار انتخابی';
-        toast.error(`عدم موجودی کافی قابل فروش! موجودی ${whName}: ${formatPersianNumber(loc)}، رزرو سایر مصارف: ${formatPersianNumber(reserved)}، قابل فروش: ${formatPersianNumber(sellable)} ${it.unit} (مجموع درخواستی: ${formatPersianNumber(totalRequestedQty)} ${it.unit})`);
+        toast.error(`عدم موجودی کافی قابل فروش! موجودی ${whName}: ${formatPersianNumber(loc)}، رزرو سایر مصارف: ${reservedQuantityText(reserved, reservedElsewhere)}، قابل فروش: ${formatPersianNumber(sellable)} ${it.unit} (مجموع درخواستی: ${formatPersianNumber(totalRequestedQty)} ${it.unit})`);
         return;
       }
     }
@@ -382,10 +383,10 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
 
       for (const d of docItems) {
         const it = d.item;
-        const { loc, reserved, sellable } = getSellableStock(it, lineLocationOf(d, location));
+        const { loc, reserved, reservedElsewhere, sellable } = getSellableStock(it, lineLocationOf(d, location));
 
         if (sellable < d.quantity) {
-          toast.error(`موجودی قابل فروش کالا «${it.name}» (${formatPersianCode(it.code)}) در «${whName}» کافی نیست! موجودی انبار: ${formatPersianNumber(loc)}، رزرو سایر مصارف: ${formatPersianNumber(reserved)}، قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}، درخواستی: ${formatPersianNumber(d.quantity)} ${it.unit}`);
+          toast.error(`موجودی قابل فروش کالا «${it.name}» (${formatPersianCode(it.code)}) در «${whName}» کافی نیست! موجودی انبار: ${formatPersianNumber(loc)}، رزرو سایر مصارف: ${reservedQuantityText(reserved, reservedElsewhere)}، قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}، درخواستی: ${formatPersianNumber(d.quantity)} ${it.unit}`);
           return;
         }
       }

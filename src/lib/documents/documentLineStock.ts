@@ -10,6 +10,8 @@ export interface DocumentLineStock {
   requested: number;
   locationStock: number;
   reservedForOthers: number;
+  /** the part of it that takes from other warehouses (v12, AGENTS.md §4.6) */
+  reservedElsewhere: number;
   sellable: number;
 }
 

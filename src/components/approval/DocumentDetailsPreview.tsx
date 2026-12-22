@@ -4,6 +4,7 @@ import { useShownRial } from '../../contexts/RialDisplayContext';
 import { docAmountFormatOf } from '../../lib/invoices/invoiceListDocuments';
 import { fin } from '../../lib/financialDecimal';
 import { serverPayableOf, type PayableAmountFields } from '../../lib/invoices/documentPayable';
+import { reservedQuantityText } from '../../lib/inventory/warehouseSellable';
 import { lineStockOf, type DocumentLineStock } from '../../lib/documents/documentLineStock';
 
 export interface ApprovalDocumentItemRow {
@@ -126,7 +127,7 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
                     {hasLineStock && <td className="p-2 text-gray-700 dark:text-gray-200">{stock?.warehouseName ?? '—'}</td>}
                     {hasLineStock && (
                       <td className={`p-2 text-center font-mono ${stock && stock.requested > stock.sellable ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-emerald-700 dark:text-emerald-400'}`}
-                        title={stock && stock.reservedForOthers > 0 ? `رزرو سایر مصارف: ${formatPersianNumber(stock.reservedForOthers)}` : undefined}>
+                        title={stock && stock.reservedForOthers > 0 ? `رزرو سایر مصارف: ${reservedQuantityText(stock.reservedForOthers, stock.reservedElsewhere)}` : undefined}>
                         {stock ? `${formatPersianNumber(stock.locationStock)} / ${formatPersianNumber(stock.sellable)}` : '—'}
                       </td>
                     )}

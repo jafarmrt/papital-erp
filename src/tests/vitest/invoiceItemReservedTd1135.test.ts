@@ -16,6 +16,6 @@ describe('reserved quantity in the sales invoice item picker (TD-1135)', () => {
 
   it('takes the reservation of a pick row into the sellable quantity', () => {
     const pick = { id: 1, current_stock: 10, stocks: { MAIN: 10 }, stock_MAIN: 10, reserved_stock: 3 };
-    expect(getSellableStock(pick, 'MAIN')).toEqual({ loc: 10, total: 10, reserved: 3, sellable: 7 });
+    expect(getSellableStock(pick, 'MAIN')).toEqual({ loc: 10, total: 10, reserved: 3, reservedElsewhere: 0, sellable: 7 });
   });
 });

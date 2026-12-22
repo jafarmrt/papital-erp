@@ -285,6 +285,11 @@ export interface StorefrontCatalogPage {
   limit: number;
   /** v12 phase 12a: only when the read asks for it (`facets=1`): every choice of the list's filters and its count */
   filters?: StorefrontCatalogFilters;
+  /**
+   * v12 (package 6): only when a search finds nothing: the products under the list's other filters that hold some of its
+   * words (`searchNearness`), at most `NEAREST_PRODUCTS_MAX`; the same cards as `data`. An older ERP sends none.
+   */
+  nearest?: StorefrontProductCard[];
 }
 
 /**

@@ -191,6 +191,9 @@ const noticeData = { bar: null, popup: null, ...(process.env.MOCK_NOTICES && !no
 let noticeReads = 0;
 
 const fold = s => String(s).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[‌\s]+/g, ' ');
+// v12 (package 6): the search by words, in short (the ERP's own rule is src/lib/storefront/storefrontSearch.ts)
+const wordsOf = s => fold(s).split(/[\s،؟!]+/).filter(Boolean);
+const searchTextOf = p => fold([p.name, p.sku, p.category, ...p.collections, p.color ?? '', p.material ?? '', p.description ?? ''].join('\n')).replace(/ /g, '');
 // v12 phase 10h: «قیمت پیش از تخفیف» and its «٪», as the ERP sends them (null for an item without one)
 // site design piece 7: `hover`, the item's second photo (the first of its photos that is not the cover), null with one photo
 const card = ({ slug, sku, name, category, collections, retailPrice, compareAtPrice = null, discountPercent = null, saleEndsOn = null, stock, cover, images = [] }) => ({
@@ -1001,7 +1004,7 @@ createServer(async (req, res) => {
     return send(res, 200, { data: { collections: facet(products.flatMap(p => p.collections)), categories: facet(products.map(p => p.category)) } });
   }
   if (route === '/products') {
-    const q = fold(url.searchParams.get('q') ?? '');
+    const words = wordsOf(url.searchParams.get('q') ?? '');
     const collection = url.searchParams.get('collection') ?? '';
     const category = url.searchParams.get('category') ?? '';
     const sort = url.searchParams.get('sort') ?? 'default';
@@ -1024,7 +1027,7 @@ createServer(async (req, res) => {
     const inStockOf = p => p.stock?.status !== 'out';
     const passes = (p, skip) => (!collection || skip === 'collection' || p.collections.includes(collection))
       && (!category || skip === 'category' || p.category === category)
-      && (!q || fold(`${p.name} ${p.sku} ${p.collections.join(' ')}`).includes(q))
+      && (skip === 'search' || words.every(word => searchTextOf(p).includes(word)))
       && (!color || skip === 'color' || (p.color ?? '') === color)
       && (!material || skip === 'material' || (p.material ?? '') === material)
       && (p12('in_stock') !== '1' || skip === 'inStock' || inStockOf(p))
@@ -1037,6 +1040,8 @@ createServer(async (req, res) => {
     if (sort === 'price_desc') list = [...list].sort((a, b) => cmp(b.retailPrice, a.retailPrice) || a.itemId - b.itemId);
     // site design piece 7: as the ERP, «پیشنهاد ما» (no sort) puts the items out of stock after the rest, each part in its order
     if (!['newest', 'price_asc', 'price_desc'].includes(sort)) list = [...list.filter(inStockOf), ...list.filter(p => !inStockOf(p))];
+    const nearest = words.length && !list.length
+      ? products.filter(p => passes(p, 'search') && words.some(word => searchTextOf(p).includes(word))).slice(0, 8).map(card) : [];
     const under = skip => products.filter(p => passes(p, skip));
     const prices = under('price').map(p => BigInt(p.retailPrice));
     const filters = p12('facets') === '1' ? {
@@ -1045,7 +1050,7 @@ createServer(async (req, res) => {
       inStock: under('inStock').filter(inStockOf).length, onSale: under('onSale').filter(p => Boolean(p.saleEndsOn)).length,
       price: prices.length ? { min: prices.reduce((a, b) => (b < a ? b : a)).toString(), max: prices.reduce((a, b) => (b > a ? b : a)).toString() } : null,
     } : undefined;
-    return send(res, 200, { data: list.slice((page - 1) * limit, page * limit).map(card), total: list.length, page, limit, ...(filters ? { filters } : {}) });
+    return send(res, 200, { data: list.slice((page - 1) * limit, page * limit).map(card), total: list.length, page, limit, ...(filters ? { filters } : {}), ...(nearest.length ? { nearest } : {}) });
   }
   const slug = /^\/products\/([^/]+)$/.exec(route);
   if (slug) {
