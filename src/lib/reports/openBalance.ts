@@ -9,7 +9,8 @@ import { managementReportPath } from './managementReportTabs.js';
  *   total = what is open on the parties' accounts + the cheques that have not cleared + the received cheques that bounced
  *
  * A debt counts once: a cheque whose own voucher took the debt back to the party's account, when it bounced or when the
- * voucher was reversed, is `chequesInDocuments`, and the account alone counts.
+ * voucher was reversed, is `chequesInDocuments`, and the account alone counts. Only a cheque saved without a voucher can stand
+ * beside its own open invoice, until its receipt is posted by hand.
  *
  * A party on the other side of its account (a customer who paid ahead) does not lower the debt of the others: it is
  * `advance`, beside the total. Draft vouchers count, because the cheques and the documents behind them are already there;

@@ -83,6 +83,9 @@ async function onceCase(h: Harness, wrong: string[], { debit, credit, party, d, 
   await check('saved without a voucher and bounced back to the account', async (p) => {
     await cheque(h, 'received', p, d(30), 6, 'bounced', { later: [await debit(p, 6, 5)] });
   }, { total: 6, openDocuments: 6, bouncedCheques: 6, chequesInDocuments: 6 });
+  await check('saved without a voucher, and its bounce waits for approval', async (p) => {
+    await cheque(h, 'received', p, d(30), 4, 'bounced', { later: [await debit(p, 4, 5, 'draft')] });
+  }, { total: 4, openDocuments: 4, bouncedCheques: 4, chequesInDocuments: 4 });
   await check('its voucher waits for approval', async (p) => {
     await debit(p, 12, 40);
     await cheque(h, 'received', p, d(3), 12, 'received', { receipt: await credit(p, 12, 3, 'draft') });

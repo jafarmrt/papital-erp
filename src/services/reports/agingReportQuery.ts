@@ -170,7 +170,7 @@ function chequesCte(scope: AgingScope): SQL {
     SELECT NULL::text AS g_key, NULL::int AS party_id, NULL::text AS detail_name, 0::numeric AS pending, 0::numeric AS bounced, 0::numeric AS counted, 0::numeric AS counted_approved WHERE false
   )`;
   }
-  const takenPart = (taken: SQL) => sql`CASE WHEN c.voucher_id IS NULL AND t.cheque_id IS NULL THEN c.amount
+  const takenPart = (taken: SQL) => sql`CASE WHEN c.voucher_id IS NULL AND ${taken} IS NULL THEN c.amount
                     WHEN c.party_account_id IS NOT NULL AND NOT ${accountSubtreeCondition(sql`c.party_account_id`, scope.accountId)} THEN c.amount
                     ELSE LEAST(GREATEST(COALESCE(${taken}, 0), 0), c.amount) END`;
   const statuses = scope.kind === 'receivable'
