@@ -182,6 +182,13 @@ export interface BankAccount {
   openingVoucherIssued?: boolean;
   /** v11 phase 3.1 (M2): the opening voucher is approved, so the start date no longer changes (a draft moves with it) */
   openingDateLocked?: boolean;
+  /** v12: «نرخ روز آغاز» of a foreign account, rials per unit; null for a rial account or when it is not recorded */
+  openingExchangeRate?: number | null;
+  /**
+   * v12: what the approved vouchers of a foreign account's opening balance hold, foreign amount, rial value and rates, and
+   * whether they are at the stored rate once the waiting vouchers are approved; null without one
+   */
+  openingApproved?: { amount: number; rial: number; rates: number[]; atStoredRate: boolean } | null;
   createdAt?: string | null;
   isDeleted?: number | null;
   is_deleted?: number | null;

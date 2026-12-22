@@ -4,7 +4,7 @@ import { journalVoucherItems } from '../../db/schema.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
 import { computeVoucherCurrencyBalance, voucherRowCurrency, voucherRowRate } from '../../lib/accounting/voucherCurrencyBalance.js';
-import { formatPersianNumber } from '../../utils.js';
+import { formatCurrencyLabel, formatPersianNumber } from '../../utils.js';
 import { UnbalancedVoucherError, ValidationError } from '../../errors/customErrors.js';
 
 /**
@@ -15,6 +15,8 @@ import { UnbalancedVoucherError, ValidationError } from '../../errors/customErro
  * - سند دستی (ثبت و ویرایش از مسیر اسناد، سند اصلاحی): ارز ردیف بی ارز، ارز سند است؛ هر ردیف غیرریالی نرخ مثبت
  *   لازم دارد (۴۲۲ `VOUCHER_ROW_RATE_REQUIRED`، هرگز نرخ ۱)؛ سند تک‌ارزی با چند نرخ هم به ریال سنجیده می‌شود.
  *   پیش‌تر «۱۰۰ دلار بی نرخ / ۱۰۰ ریال» پذیرفته و دلار با نرخ ۱ ذخیره می‌شد.
+ * - v12: a voucher the app writes itself needs a positive rate too on a row that names a foreign currency (`automaticRowRate`);
+ *   a row without a currency is a rial row there.
  */
 
 export interface VoucherRowAmounts {
@@ -106,6 +108,21 @@ export function resolveManualVoucherRows<T extends VoucherRowAmounts>(
     return { ...item, currency, exchangeRate: voucherRowRate(currency, item.exchangeRate)!.round(4).toString() };
   });
   return { rows, totals: assertVoucherRowsBalanced(rows, voucherCurrency, { manual: true }) };
+}
+
+/**
+ * v12: the stored rate of a row of a voucher the app writes itself (`createJournalVoucher`, `updateJournalVoucher`): 1 for a
+ * rial row, the row's own positive rate for a foreign one. A foreign row without a rate is refused (422
+ * `VOUCHER_ROW_RATE_REQUIRED`): a source without a rate asks for it, the voucher never fills it with 1. Before, it did,
+ * and a rial report read 1,000 dollars as 1,000 rials.
+ */
+export function automaticRowRate(row: { currency?: string; exchangeRate?: DecimalValue }, index: number): FinancialDecimal {
+  const rate = voucherRowRate(voucherRowCurrency(row.currency), row.exchangeRate);
+  if (rate) return rate;
+  throw new ValidationError(
+    `ردیف ${rowNumbers([index + 1])} سند خودکار به ارز ${formatCurrencyLabel(voucherRowCurrency(row.currency))} است و نرخ تبدیل به ریال ندارد؛ سند ارزی بی نرخ صادر نمی‌شود.`,
+    { rows: [index + 1] }, 'VOUCHER_ROW_RATE_REQUIRED',
+  );
 }
 
 /**
