@@ -175,15 +175,30 @@ export async function runPayrollVoidWithReversalTests(shouldRun: ShouldRun): Pro
       if (approved.status !== 200) problems.push(`approving the draft reversal answered ${brief(approved)}, expected 200`);
       await voidedClean('the draft reversal approved', waiting);
 
-      // reversed twice (before v8.0.68): the void would leave an amount behind, so nothing changes
+      // reversed twice (before v8.0.68), and a second reversal taken back to draft: the surplus one goes with the void
       const twice = await setup('twice', false);
       await copyOf(twice.voucherId, 'VOID-REPOST-V');
-      const refused = await admin.del(`/api/piecework/payrolls/${twice.id}`);
-      const [kept] = await q('SELECT is_deleted AS "deleted" FROM piecework_payrolls WHERE id = $1', [twice.id]);
-      if (refused.status !== 409 || codeOf(refused) !== 'PAYROLL_VOUCHERS_NOT_CLEARED' || Number(kept?.deleted) !== 0) problems.push(`reversed twice: the void answered ${brief(refused)} and left deleted=${kept?.deleted}, expected 409 PAYROLL_VOUCHERS_NOT_CLEARED and nothing changed`);
+      await voidedClean('reversed twice', twice);
+      const surplus = await setup('surplus draft', false);
+      await q("UPDATE journal_vouchers SET status = 'draft' WHERE id = $1", [await copyOf(surplus.voucherId, 'VOID-REPOST-V')]);
+      await voidedClean('a second reversal in draft', surplus);
+      // the voucher deleted under its live reversal (before v8.0.70): the reversal goes with the void
+      const orphan = await setup('orphan', false);
+      await q('UPDATE journal_vouchers SET is_deleted = 1 WHERE id = $1', [orphan.voucherId]);
+      await voidedClean('a reversal of a deleted voucher', orphan);
+
+      // a reversal on another person's detail: the void would leave an amount behind on both, so nothing changes
+      const uneven = await setup('uneven', false);
+      await reverseInService(uneven.reversalId);
+      await q('UPDATE journal_voucher_items SET detailed_id = $2 WHERE voucher_id = $1 AND detailed_id IS NOT NULL', [uneven.reversalId, await newWorker('v12 another person')]);
+      const state = async () => JSON.stringify([await q('SELECT id, status, is_deleted FROM journal_vouchers ORDER BY id'), await q('SELECT id, is_deleted FROM journal_voucher_items ORDER BY id'), await q('SELECT id, status, is_deleted FROM piecework_payrolls ORDER BY id'), await q('SELECT id, payroll_id, status FROM piecework_logs ORDER BY id')]);
+      const untouched = await state();
+      const refused = await admin.del(`/api/piecework/payrolls/${uneven.id}`);
+      if (refused.status !== 409 || codeOf(refused) !== 'PAYROLL_VOUCHERS_NOT_CLEARED') problems.push(`uneven: the void answered ${brief(refused)}, expected 409 PAYROLL_VOUCHERS_NOT_CLEARED`);
+      if (await state() !== untouched) problems.push('uneven: the refused void changed the vouchers, the payslip or the work logs');
 
       assertNoProblems(problems);
-      return 'A reversed voucher kept its one reversal and did not go back to draft; an approved correction and the draft correction of a correction were named with 409, and once deleted or reversed on the voucher page the void answered 200; a restored voucher left the books; a draft reversal was named and, once approved, the void went on; a voucher reversed twice was refused with nothing changed; the books were as before the payslip each time.';
+      return 'A reversed voucher kept its one reversal and did not go back to draft; an approved correction and the draft correction of a correction were named with 409, and once deleted or reversed on the voucher page the void answered 200; a restored voucher left the books; a draft reversal was named and, once approved, the void went on; a second reversal and the reversal of a deleted voucher went with the void; the books were as before the payslip each time, and a void that would leave an amount behind changed nothing.';
     }));
   }
 
