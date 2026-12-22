@@ -7,6 +7,7 @@ import { toPersianDigits } from '../../utils/persianNumber.js';
  */
 export const MY_PAYSLIPS_LINK = '/my-payslips';
 export const APPROVAL_INBOX_LINK = '/approval-inbox';
+export const PROCUREMENT_LINK = '/procurement';
 
 /**
  * v11 phase 6.3p (U6): a workflow notice links to its own record in the inbox, so the bell opens that task and the notice
@@ -57,4 +58,17 @@ export function workflowTaskArrivedNotice(input: WorkflowTaskNoticeInput): Notic
     title: 'کار تازه در کارتابل',
     message: `کار «${task}»${subject ? ` برای ${subject}` : ''} در کارتابل شما منتظر است.`,
   };
+}
+
+/** To the approvers, when an order is priced far above its requisition's estimate (`orderPriceLimit.ts`); it names no amount */
+export function orderPriceApprovalNotice(refNumber: string): Notice {
+  return {
+    title: 'تأیید قیمت سفارش خرید',
+    message: `قیمت سفارش خرید ${toPersianDigits(refNumber)} از برآورد تأییدشده خیلی بالاتر است؛ پیش از تحویل به انبار، قیمت را در میز تدارکات، بخش سفارش‌های خرید، ببینید و تأیید کنید.`,
+  };
+}
+
+/** To the user who set that price, once another user approved it */
+export function orderPriceApprovedNotice(refNumber: string): Notice {
+  return { title: 'قیمت سفارش خرید تأیید شد', message: `قیمت سفارش خرید ${toPersianDigits(refNumber)} تأیید شد و سفارش آمادهٔ تحویل به انبار است.` };
 }

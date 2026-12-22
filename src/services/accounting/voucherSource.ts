@@ -90,26 +90,27 @@ export async function assertVoucherWithoutSource(
 
 /**
  * v10.0.x (TD-1239): سند برگشت فعال هر سند (ابطال `REV-V…` یا ابطال برای بازثبت `VOID-REPOST-V…`، همان قاعده
- * `findActiveReversal`)؛ کلید شناسه سند اصلی و مقدار شماره سند برگشت. منوی ردیف سند با آن برگشت و اصلاح دوباره را پیشنهاد نمی‌دهد.
+ * `findActiveReversal`)؛ کلید شناسه سند اصلی و مقدار شماره سند برگشت و اینکه هنوز پیش‌نویس است یا نه (v12). منوی ردیف سند با آن برگشت و اصلاح دوباره را پیشنهاد نمی‌دهد.
  */
 export async function voucherActiveReversals(
   executor: DbExecutor,
   vouchers: Array<{ id: number; voucherNumber: string | number }>,
-): Promise<Map<number, string>> {
+): Promise<Map<number, { voucherNumber: string; pending: boolean }>> {
   const byId = new Map(vouchers.filter(v => Number.isInteger(v.id) && v.id > 0).map(v => [v.id, String(v.voucherNumber)]));
-  const found = new Map<number, string>();
+  const found = new Map<number, { voucherNumber: string; pending: boolean }>();
   if (byId.size === 0) return found;
   const rows = await executor.select({
     referenceId: journalVouchers.referenceId,
     referenceNumber: journalVouchers.referenceNumber,
     voucherNumber: journalVouchers.voucherNumber,
+    status: journalVouchers.status,
   }).from(journalVouchers)
     .where(and(inArray(journalVouchers.referenceId, Array.from(byId.keys())), eq(journalVouchers.isDeleted, 0)));
   for (const row of rows) {
     const number = row.referenceId === null ? undefined : byId.get(row.referenceId);
     if (number === undefined || row.referenceId === null || found.has(row.referenceId)) continue;
     if (row.referenceNumber === `REV-V${number}` || row.referenceNumber === `VOID-REPOST-V${number}`) {
-      found.set(row.referenceId, String(row.voucherNumber));
+      found.set(row.referenceId, { voucherNumber: String(row.voucherNumber), pending: row.status === 'draft' });
     }
   }
   return found;

@@ -18,6 +18,7 @@ import { workLogFreeOfLivePayroll } from './workLogPayrollLink.js';
 import { auditPayrollDeleted, auditPayrollIssued, auditPayrollUpdated } from './pieceworkAudit.js';
 import { payrollStatusLabel } from '../../lib/payroll/payrollStatusLabels.js';
 import { assertPayrollDuty, assertPayrollVersion } from './payrollDuties.js';
+import { statutoryMonthNote, statutoryRefusalHint } from './payrollStatutoryMonth.js';
 import { assertPayrollVoucherStillDraft, voidPayrollVouchers } from './payrollLiveVouchers.js';
 import { onPayslipApproved, onPayslipDeleted } from './payrollEvents.js';
 import { resolvePayrollStatutory, statutoryAuditInfo, statutoryPayrollColumns, type StatutoryEntryInput } from './payrollStatutory.js';
@@ -244,14 +245,15 @@ export class PieceworkPayrollService {
       await assertRunningDeductionWithinDebt(tx, { personnelId: pId, fullName: pInfo.fullName, deduction: runningDeductionFin, statusCode: 400 });
 
       // v10.0.210 (TD-1087، طرح حقوق §۳.۳): بیمه سهم کارگر و مالیات حقوق از خالص کم می‌شوند؛ سهم کارفرما هزینه کارفرماست
-      const statutory = await resolvePayrollStatutory(tx, { person: pInfo, startIso: sDate, endIso: eDate, gross: pieceworkTotalFin.add(fixedPortionFin).add(totBonusesFin),
+      const statutory = await resolvePayrollStatutory(tx, { person: pInfo, period: { startIso: sDate, endIso: eDate }, gross: pieceworkTotalFin.add(fixedPortionFin).add(totBonusesFin),
         entered: { employeeInsurance: input.employeeInsurance, employerInsurance: input.employerInsurance, incomeTax: input.incomeTax }, overrideReason: input.statutoryOverrideReason });
 
       const netFin = pieceworkTotalFin.add(fixedPortionFin).add(totBonusesFin).subtract(statutory.amounts.employeeInsurance)
         .subtract(statutory.amounts.incomeTax).subtract(totDeductionsFin).subtract(advanceDeductionFin).subtract(runningDeductionFin).round(4);
 
       if (netFin.isNegative()) {
-        throw new AppError('جمع بیمه، مالیات، کسورات، کسر مساعده و کسر از حساب جاری همکار از اجزای فیش بیشتر است — مقادیر را اصلاح کنید.', 400, 'PAYROLL_NET_NEGATIVE');
+        // the hint names amounts of the person, so the text stays out of the error log
+        throw payrollRefusal(`جمع بیمه، مالیات، کسورات، کسر مساعده و کسر از حساب جاری همکار از اجزای فیش بیشتر است — مقادیر را اصلاح کنید.${statutoryRefusalHint(statutory)}`, 'PAYROLL_NET_NEGATIVE');
       }
 
       // v10.0.222 (TD-1089، طرح حقوق §۳.۸، ت۱۴ الف): سهم عیدی از کارکرد و حقوق ثابت، بی پاداش و کسورات؛ از خالص کم نمی‌شود
@@ -270,7 +272,7 @@ export class PieceworkPayrollService {
       const payrollNumber = `PAY-${seq}`;
 
       const defaultTitle = title && String(title).trim() ? String(title).trim() : `فیش کارکرد ${pInfo.fullName} (${isoToJalaliDate(sDate)} تا ${isoToJalaliDate(eDate)})`;
-      const finalNotes = [isPrepayment ? `فیش پیش‌پرداخت: ${prepaymentReason}` : '', notes ? String(notes).trim() : '', fixedDedupNote].filter(Boolean).join(' | ');
+      const finalNotes = [isPrepayment ? `فیش پیش‌پرداخت: ${prepaymentReason}` : '', notes ? String(notes).trim() : '', fixedDedupNote, statutoryMonthNote(statutory)].filter(Boolean).join(' | ');
 
       // 5. Insert payroll record
       const [newPayroll] = await tx.insert(pieceworkPayrolls).values({

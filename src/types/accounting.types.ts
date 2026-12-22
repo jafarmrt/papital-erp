@@ -104,6 +104,8 @@ export interface JournalVoucher {
   sourceKind?: VoucherSourceKind | null;
   /** v10.0.x (TD-1239): شماره سند برگشت فعال این سند (ابطال یا ابطال برای بازثبت)؛ null وقتی برگشت نخورده است */
   reversedByVoucherNumber?: string | null;
+  /** v12: that reversal is still a draft, so this voucher stays in the books until it is approved */
+  reversalPending?: boolean;
   /** v10.1.11 (TD-1263): the voucher's workflow is running; its status moves only through the workflow steps */
   inWorkflow?: boolean;
   /** v11 phase 6.1b (M3): why this manual voucher posts on a control account; empty for every other voucher */

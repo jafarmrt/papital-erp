@@ -22,7 +22,7 @@ import { type ShouldRun, inFiscalSandbox, runCase } from './fiscalClosingTests.j
 const brief = (res: request.Response) => `${res.status} ${JSON.stringify(res.body ?? {}).slice(0, 220)}`;
 const expect = (cond: boolean, message: string) => { if (!cond) throw new Error(message); };
 
-async function clientWith(permissions: string[]) {
+export async function clientWith(permissions: string[]) {
   const { getTestApp, loginTestUserWithSession } = await import('../fixtures/httpTestHelper.js');
   const app = await getTestApp();
   const role = await createTestRole({ permissions });
@@ -33,6 +33,7 @@ async function clientWith(permissions: string[]) {
     username: user.username,
     get: (url: string) => request(app).get(url).set('Cookie', s.cookie),
     post: (url: string, body: unknown) => request(app).post(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
+    put: (url: string, body: unknown) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
   };
 }
 
@@ -43,7 +44,7 @@ async function guardsOf(definitionId: number): Promise<Record<string, { perm: st
   return Object.fromEntries(rows.map(r => [r.actionKey, { perm: r.perm ?? '', excluded: Number(r.excluded ?? 0) }]));
 }
 
-async function stepOf(requisitionId: number): Promise<string> {
+export async function stepOf(requisitionId: number): Promise<string> {
   const [row] = await orm.select({ stateKey: workflowStates.stateKey })
     .from(purchaseRequisitions)
     .innerJoin(workflowInstances, eq(workflowInstances.id, purchaseRequisitions.workflowInstanceId))

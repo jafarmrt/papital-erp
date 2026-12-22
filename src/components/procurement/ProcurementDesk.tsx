@@ -38,6 +38,7 @@ export function ProcurementDesk() {
   const access = useProcurementAccess();
   const [activeMainTab, setActiveMainTab] = useState<DeskTab>('requisitions');
   const [deliveringOrderId, setDeliveringOrderId] = useState<number | null>(null);
+  const [approvingOrderId, setApprovingOrderId] = useState<number | null>(null);
   const [deliveryModalOrder, setDeliveryModalOrder] = useState<ProcurementOrder | null>(null);
   const [isSubmittingDelivery, setIsSubmittingDelivery] = useState(false);
   const [requisitionToDelete, setRequisitionToDelete] = useState<{ id: number; code: string } | null>(null);
@@ -115,6 +116,22 @@ export function ProcurementDesk() {
       setIsSubmittingDelivery(false);
       setDeliveringOrderId(null);
       if (delivered) void reloadAfter('delivery');
+    }
+  };
+
+  // v12: a price far above the approved estimate; the version is the order as this user sees it
+  const handleApprovePrice = async (order: ProcurementOrder) => {
+    setApprovingOrderId(order.id);
+    try {
+      const res = await fetchJson<{ message?: string }>(`/api/procurement/orders/${order.id}/approve-price`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: order.version }),
+      });
+      toast.success(res.message || 'قیمت سفارش تأیید شد.');
+    } catch (err: unknown) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setApprovingOrderId(null);
+      void refreshDesk();
     }
   };
 
@@ -379,6 +396,8 @@ export function ProcurementDesk() {
           error={orderList.error}
           onDeliverOrder={activeMainTab === 'active_orders' && access.canDeliver ? handleDeliverOrder : undefined}
           deliveringOrderId={deliveringOrderId}
+          onApprovePrice={activeMainTab === 'active_orders' && access.canApprove ? order => void handleApprovePrice(order) : undefined}
+          approvingOrderId={approvingOrderId}
           onViewRequisition={reqId => void handleViewRequisition(reqId)}
         />
       )}

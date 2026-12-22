@@ -7,9 +7,12 @@ import { idempotency } from '../middleware/idempotency.js';
 import { validate, paramsIdSchema } from '../middleware/validate.js';
 import { ProcurementService } from '../services/procurement.service.js';
 import { requisitionWorkflowActions } from '../services/procurement/requisitionWorkflowActions.js';
+import { approveOrderPrice } from '../services/procurement/orderPriceApproval.js';
+import { ORDER_PRICE_APPROVE_PERMISSION } from '../lib/procurement/orderPriceLimit.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
+import { toPersianDigits } from '../utils/persianNumber.js';
 import {
-  consolidateRequisitionsSchema, convertToOrdersSchema, createRequisitionSchema, listProcurementOrdersSchema, listRequisitionsSchema,
+  approveOrderPriceSchema, consolidateRequisitionsSchema, convertToOrdersSchema, createRequisitionSchema, listProcurementOrdersSchema, listRequisitionsSchema,
   updateRequisitionSchema, workflowActionSchema,
 } from './procurement.schemas.js';
 
@@ -162,7 +165,8 @@ router.post('/requisitions/:id/convert-to-orders', authorizePermission('procurem
   res.json({
     success: true,
     data: result,
-    message: `${result.createdDocuments.length} سند خرید صادر و وضعیت درخواست به‌روز شد.`
+    message: `${result.createdDocuments.length} سند خرید صادر و وضعیت درخواست به‌روز شد.${result.pricePendingOrders.length > 0
+      ? ` قیمت سفارش ${toPersianDigits(result.pricePendingOrders.join('، '))} خیلی بالاتر از برآورد است؛ پیش از تحویل به انبار، کاربر دیگری باید آن را تأیید کند.` : ''}`
   });
 }));
 
@@ -193,8 +197,21 @@ router.post('/consolidate', authorizePermission('procurement.manage'), idempoten
 router.get('/orders', authorizePermission(...READ_PERMISSIONS.procurementOrders), validate(listProcurementOrdersSchema), asyncHandler(async (req, res) => {
   const { status, requisitionId, search, page, limit } = req.query as z.infer<typeof listProcurementOrdersSchema>['query'];
 
-  const result = await ProcurementService.getProcurementOrders({ status, requisitionId, search, page, limit });
+  const result = await ProcurementService.getProcurementOrders({ status, requisitionId, search, page, limit }, { id: req.user?.id, role: req.user?.role });
   res.json({ success: true, data: result.data, total: result.total, page: result.page, limit: result.limit });
+}));
+
+/**
+ * POST /api/procurement/orders/:id/approve-price
+ * Second approval of an order priced far above the approved estimate (`orderPriceApproval.ts`); not by the user who set it
+ */
+router.post('/orders/:id/approve-price', authorizePermission(ORDER_PRICE_APPROVE_PERMISSION), idempotency({ scope: 'procurement' }), validate(approveOrderPriceSchema), asyncHandler(async (req, res) => {
+  res.json(await approveOrderPrice(Number(req.params.id), req.body.version, {
+    id: req.user!.id,
+    username: req.user!.username,
+    fullName: req.user!.full_name,
+    role: req.user!.role,
+  }));
 }));
 
 /**

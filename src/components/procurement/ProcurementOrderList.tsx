@@ -5,6 +5,8 @@ import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../..
 import { ProcurementPager } from './ProcurementPager';
 import { sumAmounts } from '../../lib/procurement/procurementNumbers';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
+import { OrderPriceApprovalPanel } from './OrderPriceNotice';
+import { ProcurementOrderLines } from './ProcurementOrderLines';
 
 interface ProcurementOrderListProps {
   /** v9.0.353 (TD-697): یک صفحه از سفارش‌های همین زبانه، فیلترشده در سرور */
@@ -20,6 +22,9 @@ interface ProcurementOrderListProps {
   error?: string;
   onDeliverOrder?: (orderId: number) => Promise<void> | void;
   deliveringOrderId?: number | null;
+  /** «تأیید قیمت»، only for a holder of the approve permission */
+  onApprovePrice?: (order: ProcurementOrder) => void;
+  approvingOrderId?: number | null;
   onViewRequisition?: (requisitionId: number) => void;
   type: 'active' | 'delivered';
 }
@@ -36,6 +41,8 @@ export function ProcurementOrderList({
   error,
   onDeliverOrder,
   deliveringOrderId,
+  onApprovePrice,
+  approvingOrderId,
   onViewRequisition,
   type
 }: ProcurementOrderListProps) {
@@ -225,10 +232,10 @@ export function ProcurementOrderList({
                           {order.status !== 'final' && onDeliverOrder ? (
                             <button
                               type="button"
-                              disabled={isDelivering}
+                              disabled={isDelivering || order.priceApproval?.pending === true}
                               onClick={() => onDeliverOrder(order.id)}
                               className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-black rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer mx-auto disabled:opacity-50"
-                              title="تایید رسید کالا و ثبت در کاردکس انبار"
+                              title={order.priceApproval?.pending ? 'تا کاربر دیگری قیمت را تأیید نکند، سفارش تحویل نمی‌شود' : 'تایید رسید کالا و ثبت در کاردکس انبار'}
                             >
                               <PackageCheck className="w-4 h-4" />
                               <span>{isDelivering ? 'در حال تحویل...' : 'تایید و تحویل به انبار'}</span>
@@ -245,55 +252,23 @@ export function ProcurementOrderList({
                         </td>
                       </tr>
 
+                      {order.priceApproval && (order.priceApproval.pending || isExpanded) && (
+                        <tr className={order.priceApproval.pending ? 'bg-amber-50/60' : 'bg-amber-50/20'}>
+                          <td colSpan={9} className="px-4 py-3">
+                            <OrderPriceApprovalPanel
+                              approval={order.priceApproval}
+                              onApprove={onApprovePrice ? () => onApprovePrice(order) : undefined}
+                              isApproving={approvingOrderId === order.id}
+                            />
+                          </td>
+                        </tr>
+                      )}
+
                       {/* Expanded Line Items */}
                       {isExpanded && (
                         <tr className="bg-amber-50/20">
                           <td colSpan={9} className="p-4 border-t border-b border-amber-100">
-                            <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
-                              <div className="font-bold text-slate-800 text-xs flex items-center justify-between">
-                                <span>ریز اقلام سفارش خرید #{formatPersianCode(order.refNumber)} ({order.supplierName}):</span>
-                                <span className="text-slate-400 font-normal">کاربر ثبت‌کننده: {order.user}</span>
-                              </div>
-                              <div className="overflow-x-auto">
-                                <table className="w-full text-xs text-right">
-                                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                                    <tr>
-                                      <th className="p-2 text-center w-10">#</th>
-                                      <th className="p-2">نام و کد کالا</th>
-                                      <th className="p-2 text-center">تعداد / مقدار</th>
-                                      <th className="p-2 text-center">واحد</th>
-                                      <th className="p-2 text-center">قیمت واحد ({rial.label})</th>
-                                      <th className="p-2 text-center">مبلغ کل ({rial.label})</th>
-                                      <th className="p-2 text-center">انبار تحویل‌گیرنده</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-slate-100">
-                                    {order.items.map((line, lIdx) => (
-                                      <tr key={line.id || lIdx}>
-                                        <td className="p-2 text-center font-mono text-slate-400">{formatPersianNumber(lIdx + 1)}</td>
-                                        <td className="p-2 font-bold text-slate-900">
-                                          {line.itemName}
-                                          {line.itemCode && (
-                                            <span className="text-[10px] text-slate-400 font-mono mr-1.5">({formatPersianCode(line.itemCode)})</span>
-                                          )}
-                                        </td>
-                                        <td className="p-2 text-center font-mono font-bold text-slate-800">
-                                          {formatPersianNumber(line.quantity)}
-                                        </td>
-                                        <td className="p-2 text-center text-slate-600">{line.unit}</td>
-                                        <td className="p-2 text-center font-mono text-slate-700">
-                                          {rial.number(line.unitPrice)}
-                                        </td>
-                                        <td className="p-2 text-center font-mono font-black text-amber-800">
-                                          {rial.number(line.totalPrice)}
-                                        </td>
-                                        <td className="p-2 text-center text-slate-600">{line.locationName || line.location}</td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </div>
+                            <ProcurementOrderLines order={order} />
                           </td>
                         </tr>
                       )}

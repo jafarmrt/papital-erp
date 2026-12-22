@@ -5,6 +5,7 @@ import { ConflictError, NotFoundError, PrivateRefusalError, ValidationError } fr
 import { fin } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
 import { payrollAmountText } from '../../lib/payroll/payrollCurrency.js';
+import { decidedStatutoryParts, type StatutoryKey } from '../../lib/payroll/statutoryDeductions.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { PayrollPaymentService } from '../accounting/payrollPayment.service.js';
 import { payrollVouchersWhere } from '../accounting/payrollVoucherLink.js';
@@ -13,6 +14,7 @@ import { VoucherSyncService } from '../accounting/voucherSync.service.js';
 import { auditPayrollUpdated } from './pieceworkAudit.js';
 import { assertPayrollVersion } from './payrollDuties.js';
 import { resolvePayrollStatutory, statutoryAuditInfo, statutoryPayrollColumns } from './payrollStatutory.js';
+import { statutoryRefusalHint } from './payrollStatutoryMonth.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 
 type AmountInput = number | string;
@@ -32,10 +34,10 @@ export interface EditDraftPayrollInput {
   advanceDeduction?: AmountInput;
   /** v12 colleague sales part B: «کسر از حساب جاری همکار» */
   runningAccountDeduction?: AmountInput;
-  /** v10.0.210 (TD-1087): کسورات قانونی؛ نفرستاده = مبلغ ذخیره‌شده اگر پیش‌تر با شرح تغییر کرده، وگرنه پیشنهاد سرور */
-  employeeInsurance?: AmountInput;
-  employerInsurance?: AmountInput;
-  incomeTax?: AmountInput;
+  /** v10.0.210 (TD-1087): کسورات قانونی؛ نفرستاده = مبلغ ذخیره‌شده اگر همان مبلغ پیش‌تر با شرح تغییر کرده، وگرنه (و با null) پیشنهاد سرور */
+  employeeInsurance?: AmountInput | null;
+  employerInsurance?: AmountInput | null;
+  incomeTax?: AmountInput | null;
   statutoryOverrideReason?: string;
   userId?: number;
   username: string;
@@ -95,23 +97,19 @@ export async function editDraftPayroll(id: number, input: EditDraftPayrollInput)
     });
     // v10.0.210 (TD-1087): کسورات قانونی با ناخالص تازه؛ مبلغی که پیش‌تر با شرح تغییر کرده می‌ماند مگر دوباره فرستاده شود
     const gross = fin(before.totalPieceworkAmount ?? 0).add(before.totalFixedAmount ?? 0).add(bonuses);
-    const keptOverride = (before.statutoryOverrideReason ?? '').trim() !== '';
+    const decided = decidedStatutoryParts({ amounts: before, reason: before.statutoryOverrideReason, calculated: before.statutoryCalculated });
+    const enteredPart = (key: StatutoryKey) => (input[key] !== undefined ? input[key] : decided.includes(key) ? before[key].toString() : null);
     const statutory = await resolvePayrollStatutory(tx, {
-      person: person ?? {},
-      startIso: before.startDate,
-      endIso: before.endDate,
+      person: { id: before.personnelId, ...person },
+      period: { startIso: before.startDate, endIso: before.endDate, payrollId: id },
       gross,
-      entered: {
-        employeeInsurance: input.employeeInsurance ?? (keptOverride ? before.employeeInsurance.toString() : undefined),
-        employerInsurance: input.employerInsurance ?? (keptOverride ? before.employerInsurance.toString() : undefined),
-        incomeTax: input.incomeTax ?? (keptOverride ? before.incomeTax.toString() : undefined),
-      },
+      entered: { employeeInsurance: enteredPart('employeeInsurance'), employerInsurance: enteredPart('employerInsurance'), incomeTax: enteredPart('incomeTax') },
       overrideReason: input.statutoryOverrideReason ?? before.statutoryOverrideReason ?? '',
     });
     const net = gross.subtract(statutory.amounts.employeeInsurance).subtract(statutory.amounts.incomeTax)
       .subtract(deductions).subtract(advance).subtract(running).round(4);
     if (net.isNegative()) {
-      throw new ValidationError('جمع بیمه، مالیات، کسورات، کسر مساعده و کسر از حساب جاری همکار از اجزای فیش بیشتر است؛ مقادیر را اصلاح کنید.', undefined, 'PAYROLL_NET_NEGATIVE');
+      throw new PrivateRefusalError(`جمع بیمه، مالیات، کسورات، کسر مساعده و کسر از حساب جاری همکار از اجزای فیش بیشتر است؛ مقادیر را اصلاح کنید.${statutoryRefusalHint(statutory)}`, 422, 'PAYROLL_NET_NEGATIVE');
     }
 
     // سند فیش پیش‌نویس با همان تراکنش کنار می‌رود و از روی فیش ویرایش‌شده دوباره ساخته می‌شود

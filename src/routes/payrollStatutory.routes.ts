@@ -39,6 +39,8 @@ const saveRatesSchema = z.object({
 const previewSchema = z.object({
   query: z.object({
     personnelId: numericIdString,
+    // v12: the draft payslip under edit; the others of its months are counted with the gross of the form
+    payrollId: numericIdString.optional(),
     startDate: z.string().min(1, 'تاریخ شروع الزامی است'),
     endDate: z.string().min(1, 'تاریخ پایان الزامی است'),
     // v11 phase 6.1a (M16): a negative gross answered 200 with zeros
@@ -61,7 +63,7 @@ router.put('/piecework/statutory-rates/:year', requirePermission(PAYROLL_RATES_P
 
 router.get('/piecework/statutory-preview', authorizePermission(...READ_PERMISSIONS.payrolls), validate(previewSchema), asyncHandler(async (req, res) => {
   const query = req.query as unknown as z.infer<typeof previewSchema>['query'];
-  res.json(await previewPayrollStatutory({ personnelId: Number(query.personnelId), startDate: query.startDate, endDate: query.endDate, gross: query.gross ?? 0 }));
+  res.json(await previewPayrollStatutory({ personnelId: Number(query.personnelId), startDate: query.startDate, endDate: query.endDate, gross: query.gross ?? 0, payrollId: query.payrollId === undefined ? undefined : Number(query.payrollId) }));
 }));
 
 router.get('/piecework/reports/statutory', authorizePermission(...READ_PERMISSIONS.payrolls), validate(reportSchema), asyncHandler(async (req, res) => {

@@ -55,6 +55,29 @@ describe('editing a draft payslip (TD-1242)', () => {
     expect(JSON.parse(put?.options?.body ?? '{}')).toEqual({ version: 7, title: 'فیش', bonuses: 250000, deductions: 40000, deductionsDescription: 'قسط وام', advanceDeduction: 0, runningAccountDeduction: 0 });
   });
 
+  it('shows only the insurance or tax somebody changed, and an emptied one is calculated again (v12)', async () => {
+    const changed: PieceworkPayroll = { ...payslip(1, 'draft'), employeeInsurance: '4465195.0000', employerInsurance: '14671355.0000', incomeTax: '0.0000',
+      statutoryOverrideReason: 'نامه', statutoryCalculated: { employeeInsurance: '4465195', employerInsurance: '14671355', incomeTax: '6500000' } };
+    const bodyAfter = async (change: () => void) => {
+      calls.length = 0;
+      const onReload = vi.fn();
+      renderWithQuery(<PieceworkPayrollsTab payrollsList={[changed]} onOpenPayrollModal={noop} onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop} onReload={onReload} />);
+      fireEvent.click(screen.getByLabelText('ویرایش فیش پیش‌نویس'));
+      expect((screen.getByLabelText('بیمه سهم کارگر (ریال)') as HTMLInputElement).value).toBe('');
+      change();
+      fireEvent.click(screen.getByText('ذخیره فیش پیش‌نویس'));
+      await waitFor(() => expect(onReload).toHaveBeenCalled());
+      cleanup();
+      return JSON.parse(calls.find(c => c.options?.method === 'PUT')?.options?.body ?? '{}') as Record<string, unknown>;
+    };
+    const kept = await bodyAfter(noop);
+    expect([Number(kept.incomeTax), kept.statutoryOverrideReason]).toEqual([0, 'نامه']);
+    expect(Object.keys(kept)).not.toContain('employeeInsurance');
+    const emptied = await bodyAfter(() => fireEvent.change(screen.getByLabelText('مالیات حقوق (ریال)'), { target: { value: '' } }));
+    expect(emptied.incomeTax).toBeNull();
+    expect(Object.keys(emptied)).not.toContain('statutoryOverrideReason');
+  });
+
   it('an edit refused because the payslip changed reads the list again and keeps the form open (v12)', async () => {
     refusal.current = Object.assign(new Error('payslip changed'), { code: 'OCC_CONFLICT' });
     const onReload = vi.fn();

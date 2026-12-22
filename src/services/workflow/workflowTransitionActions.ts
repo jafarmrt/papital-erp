@@ -60,6 +60,11 @@ export interface WorkflowTransitionAction {
    * موجودیت نیست (لایه دوم B14-01).
    */
   requiredPermissions?: (target: WorkflowActionTarget, entity: WorkflowActionEntity) => string[] | Promise<string[]>;
+  /**
+   * The last user who changed the content of each record (record id → user id), for a domain whose records are edited while
+   * their workflow runs. A step that leaves the initiator out leaves this user out as well.
+   */
+  contentEditors?: (db: DbExecutor, entityIds: string[]) => Promise<Map<string, number>>;
   /** پس از جابه‌جایی گام، درون همان تراکنش؛ خطای آن انتقال را رد می‌کند */
   run: (tx: DbExecutor, event: WorkflowTransitionEvent) => Promise<void>;
 }
@@ -93,6 +98,24 @@ export async function workflowEntityExists(tx: DbExecutor, entityType: string, e
 /** v9.0.35 (TD-445): مجوزهای موجودیتِ اقدام دامنه این گام؛ نوع بی دامنه یا گام بی اقدام: خالی */
 export async function workflowActionPermissions(entityType: string, target: WorkflowActionTarget, entity: WorkflowActionEntity): Promise<string[]> {
   return (await actions.get(entityType)?.requiredPermissions?.(target, entity)) ?? [];
+}
+
+/** The last content editor of the given records; the result answers for one record, null when nobody edited it or its domain keeps none */
+export async function workflowContentEditors(
+  db: DbExecutor,
+  entities: ReadonlyArray<{ entityType: string; entityId: string }>,
+): Promise<(entity: { entityType: string; entityId: string }) => number | null> {
+  const byType = new Map<string, Set<string>>();
+  for (const { entityType, entityId } of entities) {
+    if (!actions.get(entityType)?.contentEditors) continue;
+    byType.set(entityType, (byType.get(entityType) ?? new Set<string>()).add(entityId));
+  }
+  const editors = new Map<string, Map<string, number>>();
+  for (const [entityType, ids] of byType) {
+    const read = actions.get(entityType)?.contentEditors;
+    if (read) editors.set(entityType, await read(db, [...ids]));
+  }
+  return ({ entityType, entityId }) => editors.get(entityType)?.get(entityId) ?? null;
 }
 
 /** شناسه عددی مثبت موجودیت، یا undefined */
