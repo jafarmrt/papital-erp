@@ -64,9 +64,12 @@ function numberParts(number: string): { main: string; extension: string } {
   const cut = (at: number) => ({ main: text.slice(0, at), extension: (text.slice(at).match(/\d+/g) ?? []).join(',') });
   const word = text.search(EXTENSION_WORD);
   if (word > 0 && digitsIn(text.slice(0, word)) >= OWN_NUMBER_MIN_DIGITS && SHORT_NUMBERS.test(text.slice(word))) return cut(word);
-  // a comma stands inside no number: «021-4444-4444, 12»
-  const comma = text.indexOf(',');
-  if (comma > 0 && digitsIn(text.slice(0, comma)) > OWN_NUMBER_MIN_DIGITS && SHORT_NUMBERS.test(text.slice(comma))) return cut(comma);
+  // a comma after a whole number stands inside no number («021-4444-4444, 12»), and more extensions may stand before it («…-101, 102»)
+  const comma = [...text.matchAll(/,/g)].map(match => match.index).find(at => digitsIn(text.slice(0, at)) > OWN_NUMBER_MIN_DIGITS);
+  if (comma !== undefined && SHORT_NUMBERS.test(text.slice(comma))) {
+    const before = numberParts(text.slice(0, comma));
+    return { main: before.main, extension: [before.extension, cut(comma).extension].filter(Boolean).join(',') };
+  }
   const tail = EXTENSION_TAIL.exec(text);
   if (tail) {
     const main = text.slice(0, tail.index);
