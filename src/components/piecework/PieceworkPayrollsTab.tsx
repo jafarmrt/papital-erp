@@ -5,6 +5,8 @@ import type { PieceworkPayroll, UpdatePayrollStatus } from '../../types';
 import { formatPersianDate, formatPersianCode } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
+import { useViewerIdentity } from '../../contexts/AuthContext';
+import { payrollDutyRefusal } from '../../lib/payroll/payrollDuties';
 import { fetchJson } from '../../api';
 import { PayrollPaymentModal } from './PayrollPaymentModal';
 import { PayrollStatusCell, StatusChip } from './PayrollStatusCell';
@@ -41,6 +43,7 @@ export function PieceworkPayrollsTab({
   const curLbl = rial.label;
   // v9.0.320 (TD-805): صدور، تأیید، سند و ابطال فیش با «محاسبه و صدور فیش حقوقی»؛ پرداخت با «پرداخت و ابطال پرداخت فیش»
   const { canIssuePayroll } = usePieceworkPermissions();
+  const viewer = useViewerIdentity();
   const [syncingId, setSyncingId] = useState<number | null>(null);
   // V10-4.4: پرداخت فقط از مودال خزانه‌ای
   const [paymentTarget, setPaymentTarget] = useState<PieceworkPayroll | null>(null);
@@ -279,6 +282,7 @@ export function PieceworkPayrollsTab({
           paidAmount: paymentTarget.paidAmount,
           status: paymentTarget.status
         } : null}
+        dutyRefusal={paymentTarget ? payrollDutyRefusal(paymentTarget, viewer, 'pay')?.message : undefined}
         onClose={() => setPaymentTarget(null)}
         onPaid={() => onReload?.()}
       />

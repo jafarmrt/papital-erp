@@ -315,6 +315,7 @@ export function PieceworkPayslipModal({
       {/* V10-4.4: مودال پرداخت خزانه‌ای */}
       <PayrollPaymentModal
         payroll={paymentTarget}
+        dutyRefusal={payRefusal}
         onClose={() => setPaymentTarget(null)}
         onPaid={onReload}
       />

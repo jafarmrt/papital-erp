@@ -7,7 +7,8 @@ vi.mock('../../contexts/AuthContext', async () => ({
   ...(await vi.importActual<typeof import('../../contexts/AuthContext')>('../../contexts/AuthContext')),
   useViewerIdentity: () => viewer.current,
 }));
-vi.mock('../../api', () => ({ fetchJson: async () => ({}) }));
+const PAYMENTS = [{ id: 11, transactionNumber: 'PAY-T-11', amount: 1000000, status: 'completed', bankAccountTitle: 'Test bank', date: '2026-05-01' }];
+vi.mock('../../api', () => ({ fetchJson: async (url: string) => (url.endsWith('/payments') ? PAYMENTS : {}) }));
 vi.mock('../../hooks/useAppCurrency', async () => {
   const { rialDisplayOf } = await vi.importActual<typeof import('../../lib/rialDisplay')>('../../lib/rialDisplay');
   return { useAppCurrency: () => 'IRR', useRialDisplay: () => rialDisplayOf('IRR') };
@@ -118,5 +119,15 @@ describe('the last amounts editor and the person a payslip pays do not approve i
     expect(button('تأیید فیش').disabled).toBe(true);
     expect(button('ثبت پرداخت').disabled).toBe(true);
     expect(button('ثبت پرداخت').title).toContain('فیش حقوق خودتان');
+  });
+
+  it('opening the viewer own paid payslip shows its payments with the void disabled', async () => {
+    viewer.current = { id: 9, isAdmin: false };
+    renderWithQuery(<PieceworkPayrollsTab payrollsList={[{ ...payslip(3, 'paid', 4, 6), paidAmount: 1000000, personnelUserId: 9 }]} onOpenPayrollModal={noop}
+      onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop} />);
+    button('پرداخت‌شده').click();
+    const voidButton = await screen.findByText('ابطال پرداخت') as HTMLButtonElement;
+    expect(voidButton.disabled).toBe(true);
+    expect(voidButton.title).toContain('فیش حقوق خودتان');
   });
 });

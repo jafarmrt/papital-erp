@@ -29,6 +29,8 @@ interface PayrollPaymentModalProps {
     paid_amount?: number | string;
     status?: string;
   } | null;
+  /** v12: why the viewer neither pays this payslip nor voids its payment (`payrollDutyRefusal`); the history stays readable */
+  dutyRefusal?: string;
   onClose: () => void;
   onPaid?: () => void;
 }
@@ -40,16 +42,17 @@ const METHOD_OPTIONS = [
   // v8.0.120 (TD-411، تصمیم مالک محصول): روش «چک» حذف شد؛ چکی در دفتر چک ثبت نمی‌شد و بانک همان روز بستانکار می‌شد
 ] as const;
 
-export function PayrollPaymentModal({ payroll, onClose, onPaid }: PayrollPaymentModalProps) {
+export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: PayrollPaymentModalProps) {
   const fieldId = useId();
   // v9.0.320 (TD-805): ثبت و ابطال پرداخت با «پرداخت و ابطال پرداخت فیش»؛ دیگر خوانندگان فیش فقط سابقه را می‌بینند
   const { canPay } = usePieceworkPermissions();
+  const offersPayment = canPay && !dutyRefusal;
   // 10.3 (ARCH review finding 3): the accounts and the payments come from the shared cache, so a payment or void made
   // elsewhere (or in this window) refreshes them while the window is open; each opening reads both again. v9.0.97
   // (TD-505, t7): the pick list has no account number or balance
   const open = payroll !== null;
-  const banksQuery = useBankAccountOptionsQuery({ enabled: open && canPay, readOnEveryOpening: true });
-  const banksRead = useOpeningRead(banksQuery, open && canPay);
+  const banksQuery = useBankAccountOptionsQuery({ enabled: open && offersPayment, readOnEveryOpening: true });
+  const banksRead = useOpeningRead(banksQuery, open && offersPayment);
   const paymentsQuery = usePayrollPaymentsQuery(payroll ? payroll.id : null);
   const paymentsRead = useOpeningRead(paymentsQuery, open);
   // OBS-R2-51: a payslip is rial only and the server refuses a bank in another currency, so only rial accounts are offered
@@ -204,10 +207,11 @@ export function PayrollPaymentModal({ payroll, onClose, onPaid }: PayrollPayment
               loading={loadingPayments}
               initiallyOpen={showHistory}
               canVoid={canPay}
+              voidRefusal={dutyRefusal}
               onVoided={() => { onPaid?.(); onClose(); }}
             />
 
-            {canPay ? (
+            {offersPayment ? (
               <>
                 {/* فیلد مبلغ پرداختی این نوبت */}
                 <div>
@@ -334,7 +338,7 @@ export function PayrollPaymentModal({ payroll, onClose, onPaid }: PayrollPayment
               </>
             ) : (
               <p className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] font-bold text-amber-800">
-                ثبت و ابطال پرداخت فیش مجوز «پرداخت و ابطال پرداخت فیش» را می‌خواهد.
+                {canPay ? dutyRefusal : 'ثبت و ابطال پرداخت فیش مجوز «پرداخت و ابطال پرداخت فیش» را می‌خواهد.'}
               </p>
             )}
           </div>
@@ -347,7 +351,7 @@ export function PayrollPaymentModal({ payroll, onClose, onPaid }: PayrollPayment
             >
               انصراف
             </button>
-            {canPay && (
+            {offersPayment && (
               <button
                 type="submit"
                 disabled={isSaving || !bankAccountId || payAmount <= 0 || payAmount > remainingPayable}

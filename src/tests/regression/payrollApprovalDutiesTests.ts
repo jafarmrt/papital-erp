@@ -218,6 +218,12 @@ export async function runPayrollApprovalDutiesTests(shouldRun: ShouldRun): Promi
       if (bonus.status !== 200 || await editorOf(a) !== editor.userId) problems.push(`a bonus edit answered ${brief(bonus)} and kept editor ${await editorOf(a)}, expected 200 and ${editor.userId}`);
       const selfApprove = await setStatus(editor, a, 'approved');
       if (selfApprove.status !== 403 || codeOf(selfApprove) !== 'PAYROLL_EDITOR_CANNOT_APPROVE') problems.push(`the amounts editor approving answered ${brief(selfApprove)}, expected 403 PAYROLL_EDITOR_CANNOT_APPROVE`);
+      // a later title edit, by the editor or by anyone, does not take the figures from the editor
+      for (const [who, client] of [['the editor', editor], ['a third user', third]] as const) {
+        const retitled = await edit(client, a, { title: `v12 title by ${who}` });
+        const retry = await setStatus(editor, a, 'approved');
+        if (retitled.status !== 200 || await editorOf(a) !== editor.userId || codeOf(retry) !== 'PAYROLL_EDITOR_CANNOT_APPROVE') problems.push(`after a title edit by ${who} (${retitled.status}) the editor is ${await editorOf(a)} and their approval answered ${brief(retry)}, expected ${editor.userId} and 403 PAYROLL_EDITOR_CANNOT_APPROVE`);
+      }
       const byIssuer = await setStatus(issuer, a, 'approved');
       if (byIssuer.status !== 403 || codeOf(byIssuer) !== 'PAYROLL_ISSUER_CANNOT_APPROVE') problems.push(`the issuer approving answered ${brief(byIssuer)}, expected 403 PAYROLL_ISSUER_CANNOT_APPROVE`);
       if (await payrollState(a) !== 'draft paid=0 logs=draft') problems.push(`the refused approvals left ${await payrollState(a)}`);
@@ -227,11 +233,15 @@ export async function runPayrollApprovalDutiesTests(shouldRun: ShouldRun): Promi
 
       // approved with no other user on record: the editor does not pay it
       const b = await issue('v12 editor alone');
-      await edit(editor, b, { bonuses: 50_000 });
+      await edit(editor, b, { deductions: 50_000, deductionsDescription: 'v12' });
+      if (await editorOf(b) !== editor.userId) problems.push(`an edit of the deductions kept editor ${await editorOf(b)}, expected ${editor.userId}`);
       await q(`UPDATE piecework_payrolls SET status = 'approved', approved_by_id = $2 WHERE id = $1`, [b, editor.userId]);
       await q(`UPDATE piecework_logs SET status = 'approved' WHERE payroll_id = $1`, [b]);
       const refusedPay = await pay(editor, b);
       if (refusedPay.status !== 403 || codeOf(refusedPay) !== 'PAYROLL_EDITOR_CANNOT_PAY') problems.push(`the editor paying what they approved answered ${brief(refusedPay)}, expected 403 PAYROLL_EDITOR_CANNOT_PAY`);
+      const thirdPays = await pay(third, b);
+      const refusedVoid = await editor.post(`/api/piecework/payrolls/${b}/payments/${(thirdPays.body as { transactionId?: number })?.transactionId}/void`, { reason: 'v12 editor' });
+      if (thirdPays.status !== 200 || refusedVoid.status !== 403 || codeOf(refusedVoid) !== 'PAYROLL_EDITOR_CANNOT_PAY') problems.push(`a third user paying answered ${brief(thirdPays)} and the editor voiding that payment ${brief(refusedVoid)}, expected 200 and 403 PAYROLL_EDITOR_CANNOT_PAY`);
 
       // the issuer writes the amount themselves: the figures are theirs again, and the first editor may approve
       const c = await issue('v12 editor handed back');
@@ -241,7 +251,7 @@ export async function runPayrollApprovalDutiesTests(shouldRun: ShouldRun): Promi
       if (rewritten.status !== 200 || handedBack.status !== 200) problems.push(`the issuer writing the amount again answered ${brief(rewritten)} and the first editor approving ${brief(handedBack)}, expected 200 for both`);
 
       assertNoProblems(problems);
-      return 'A title edit did not move the figures; the amounts editor was refused approval (403) and, with no other approver, payment (403); a third user approved and the editor paid; after the issuer wrote the amount again the first editor approved.';
+      return 'A title edit did not move the figures; the amounts editor was refused approval (403) and, with no other approver, payment and its void (403), whatever title edits followed; a third user approved and the editor paid; after the issuer wrote the amount again the first editor approved.';
     }));
   }
 
@@ -329,6 +339,10 @@ export async function runPayrollApprovalDutiesTests(shouldRun: ShouldRun): Promi
       await expectState('the payment', 'v4 bonuses=70000 deductions=0 partially_paid');
       refused('its void', await issuer.post(`/api/piecework/payrolls/${id}/payments/${(paid.body as { transactionId?: number })?.transactionId}/void`, { reason: 'v12 version' }), 200);
       await expectState('the void', 'v5 bonuses=70000 deductions=0 approved');
+      // two edits of one copy at the same moment: the row lock lets one of them write
+      const other = idOf(await issuer.post('/api/piecework/payrolls/generate', { personnelId: await workerWithLog('v12 version race', 500_000), startDate: '2026-04-01', endDate: '2026-04-30' }));
+      const race = await Promise.all([editor, issuer].map((client, i) => client.put(`/api/piecework/payrolls/${other}`, { version: 1, bonuses: 10_000 * (i + 1) }).then((res: Res) => res)));
+      if (race.map(res => res.status).sort().join(',') !== '200,409') problems.push(`two edits of one copy at once answered ${race.map(brief).join(' and ')}, expected one 200 and one 409`);
       refused('a return to draft from the copy before the payment', await approver.put(`/api/piecework/payrolls/${id}/status`, { version: 3, status: 'draft' }), 409, 'OCC_CONFLICT');
       await expectState('the stale return to draft', 'v5 bonuses=70000 deductions=0 approved');
 
