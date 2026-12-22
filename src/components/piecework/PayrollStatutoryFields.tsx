@@ -1,6 +1,6 @@
 import { ShieldCheck } from 'lucide-react';
-import { errorMessageOf, formatCurrencyLabel, formatPersianPrice } from '../../utils';
-import type { StatutoryAmounts } from '../../lib/payroll/statutoryDeductions';
+import { errorMessageOf, formatCurrencyLabel, formatPersianCode, formatPersianPrice } from '../../utils';
+import type { StatutoryAmounts, StatutoryCounted } from '../../lib/payroll/statutoryDeductions';
 import {
   STATUTORY_ENTRY_KEYS, statutoryAmountsOf, statutoryEntryError, statutoryNeedsReason, type PayrollStatutoryEntry,
 } from '../../lib/payroll/statutoryForm';
@@ -13,9 +13,10 @@ import { DecimalInput } from '../common/DecimalInput';
  * v10.0.210 (TD-1087، طرح حقوق §۳.۳ بندهای ۳ و ۴، تصمیم ت۶ الف): بیمه سهم کارگر، سهم کارفرما و مالیات حقوق فرم صدور و ویرایش
  * فیش. پیشنهاد از سرور (`GET /piecework/statutory-preview`) روی ناخالص همین فرم می‌آید؛ کادر خالی همان پیشنهاد است و مبلغ دیگر
  * شرح می‌خواهد. سهم کارفرما از خالص کم نمی‌شود.
+ * v12: the suggestion is what the total of the month still lacks; the form names the payslips counted with this one.
  */
 interface Preview {
-  suggestion: StatutoryAmounts;
+  suggestion: StatutoryAmounts & { counted?: StatutoryCounted | null };
   warning: string | null;
   covered: { insurance: boolean; tax: boolean };
 }
@@ -28,8 +29,10 @@ const LABELS: Record<(typeof STATUTORY_ENTRY_KEYS)[number], string> = {
 
 const fieldClass = 'w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 font-mono';
 
-export function PayrollStatutoryFields({ personnelId, startDate, endDate, gross, entry, onChange }: {
+export function PayrollStatutoryFields({ personnelId, payrollId, startDate, endDate, gross, entry, onChange }: {
   personnelId: number | '';
+  /** the draft payslip under edit */
+  payrollId?: number;
   startDate: string;
   endDate: string;
   gross: number;
@@ -40,7 +43,7 @@ export function PayrollStatutoryFields({ personnelId, startDate, endDate, gross,
   // invalidates that domain refreshes an open form; each gross, period or personnel is its own entry
   const complete = Boolean(personnelId && startDate && endDate);
   const previewQuery = useStatutoryPreviewQuery<Partial<Preview> | null>(
-    complete ? { personnelId: Number(personnelId), startDate, endDate, gross } : null,
+    complete ? { personnelId: Number(personnelId), startDate, endDate, gross, payrollId } : null,
   );
   // only a suggestion read for this form whose last read succeeded is offered (a failed refresh shows the error alone)
   const previewRead = useOpeningRead(previewQuery, true);
@@ -58,12 +61,20 @@ export function PayrollStatutoryFields({ personnelId, startDate, endDate, gross,
   const needsReason = statutoryNeedsReason(entry, suggestion);
   const anyEntered = STATUTORY_ENTRY_KEYS.some(k => entry[k].trim() !== '');
   const cur = formatCurrencyLabel('IRR');
+  const counted = suggestion?.counted ?? null;
+  const numbers = (payslips: string[]) => payslips.map(formatPersianCode).join('، ');
 
   return (
     <div className="p-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 space-y-2">
       <div className="flex items-center gap-1.5 text-xs font-black text-indigo-900"><ShieldCheck size={14} /> بیمه و مالیات حقوق</div>
       {error && <p className="text-[10px] text-rose-700 font-bold">{error}</p>}
       {preview?.warning && <p className="text-[10px] text-amber-700 font-bold leading-5">{preview.warning}</p>}
+      {counted && (
+        <p className="text-[10px] text-slate-600 font-bold leading-5">
+          {`بیمه و مالیات روی جمع فیش‌های ماه حساب می‌شود. فیش‌های دیگر این ماه (${numbers(counted.payslips)}): ناخالص ${formatPersianPrice(Number(counted.gross))}. سهم آن فیش‌ها از بیمه و مالیات ماه (بیمه سهم کارگر ${formatPersianPrice(Number(counted.employeeInsurance))}، مالیات ${formatPersianPrice(Number(counted.incomeTax))}) کنار گذاشته شده و فقط باقی‌مانده در این فیش آمده است.`}
+          {counted.decided.length > 0 && ` مبلغ فیش ${numbers(counted.decided)} با شرح تغییر کرده است؛ این فیش آن تغییر را جبران نمی‌کند.`}
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         {STATUTORY_ENTRY_KEYS.map(key => (
           <div key={key}>

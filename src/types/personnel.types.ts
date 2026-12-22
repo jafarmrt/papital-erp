@@ -1,6 +1,7 @@
 import type { LinkedAccountState } from '../lib/personnel/personnelAccountClose';
 import type { FixedSalaryMonthShare } from '../lib/payroll/fixedSalaryProration';
 import type { SalaryTerm } from '../lib/payroll/salaryTerms';
+import type { StatutoryCalculated } from '../lib/payroll/statutoryDeductions';
 
 export interface Personnel {
   id: number;
@@ -156,6 +157,7 @@ export interface PieceworkPayroll {
   employerInsurance?: number | string;
   incomeTax?: number | string;
   statutoryOverrideReason?: string | null;
+  statutoryCalculated?: StatutoryCalculated | null;
   isStatutorySplit?: number;
   // v10.0.222 (TD-1089): سهم عیدی فیش عادی، یا عیدی و بخش انباشته فیش عیدی؛ جمع سهم تأییدشده سال
   eidiAmount?: number | string;

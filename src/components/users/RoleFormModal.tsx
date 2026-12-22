@@ -18,6 +18,7 @@ import {
   withoutPermission,
 } from '../../lib/permissions/permissionCatalog';
 import { canGrantPermission, keepBeyondGrant, type GrantorPermissions } from '../../lib/permissions/grantBoundary';
+import { heldDutyPairs } from '../../lib/permissions/dutyPairs';
 import type { RoleDraft } from '../../lib/permissions/roleTemplates';
 import { DialogLayer } from '../common/DialogLayer';
 import { searchMatches } from '../../lib/search/searchText';
@@ -116,6 +117,9 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
       })
       .filter(Boolean) as PermissionCategory[];
   }, [permCatalog, permSearch, permCategoryFilter]);
+
+  // package 2 of the full review: a note while the ticks hold both ends of a job; saving stays free
+  const dutyPairs = useMemo(() => (isFixedAdmin ? [] : heldDutyPairs(roleForm.permissions)), [isFixedAdmin, roleForm.permissions]);
 
   if (!isOpen) return null;
 
@@ -329,6 +333,14 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
             {addedOnOpen.length > 0 && (
               <div role="status" className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
                 با ذخیره، این مجوزهای لازم هم به نقش افزوده می‌شوند: {addedOnOpen.map((k) => `«${permissionTitle(k)}»`).join('، ')}
+              </div>
+            )}
+            {dutyPairs.length > 0 && (
+              <div role="note" aria-label="دو سر یک کار در این نقش" className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 space-y-1.5">
+                <p className="font-semibold">این نقش هر دو سر یک کار را دارد؛ بهتر است دو نفر آن‌ها را انجام دهند. ذخیره آزاد است.</p>
+                <ul className="list-disc pr-4 space-y-1">
+                  {dutyPairs.map((pair) => <li key={pair.id}>{pair.text}</li>)}
+                </ul>
               </div>
             )}
             {isFixedAdmin && (

@@ -607,6 +607,7 @@ export function JournalVouchersTab({
           isOpen={!!reversalTargetVoucher}
           onClose={() => setReversalTargetVoucher(null)}
           voucher={reversalTargetVoucher}
+          canApprove={Boolean(onSetVoucherStatus)}
           onConfirm={async (voucherId, reason, date) => {
             if (onReverseVoucher) {
               await onReverseVoucher(voucherId, reason, date);

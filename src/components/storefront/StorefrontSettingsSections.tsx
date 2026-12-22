@@ -1,5 +1,7 @@
 import { Store } from 'lucide-react';
+import { useHasPermission } from '../../contexts/AuthContext';
 import { useStorefrontSettingsQuery } from '../../hooks/queries/useStorefrontQueries';
+import { STOREFRONT_KEY_PERMISSION } from '../../lib/storefront/storefrontContracts';
 import { errorMessageOf } from '../../utils';
 import { StorefrontSettingsForm } from './StorefrontSettingsForm';
 import { StorefrontApiKeyCard } from './StorefrontApiKeyCard';
@@ -52,6 +54,7 @@ export function StorefrontSettingsSections({ canManage, section, onSection }: {
   canManage: boolean; section: StorefrontSection; onSection: (section: StorefrontSection) => void;
 }) {
   const settings = useStorefrontSettingsQuery();
+  const canMakeKey = useHasPermission(STOREFRONT_KEY_PERMISSION);
   const setSection = onSection;
 
   return (
@@ -92,7 +95,7 @@ export function StorefrontSettingsSections({ canManage, section, onSection }: {
           {settings.isError && <p className="text-xs text-rose-700">{errorMessageOf(settings.error)}</p>}
           {settings.data && section === 'settings' && <StorefrontSettingsForm view={settings.data} canManage={canManage} />}
           {settings.data && section === 'brand' && <StorefrontBrandCard brand={settings.data.brand} canManage={canManage} />}
-          {settings.data && section === 'key' && <StorefrontApiKeyCard view={settings.data} canManage={canManage} />}
+          {settings.data && section === 'key' && <StorefrontApiKeyCard view={settings.data} canMake={canMakeKey} />}
         </>
       )}
     </div>

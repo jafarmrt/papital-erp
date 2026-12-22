@@ -1,6 +1,8 @@
 import { and, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents } from '../../db/schema.js';
+import type { DecimalValue } from '../../lib/financialDecimal.js';
+import type { OrderPriceApproval } from '../../lib/procurement/orderPriceLimit.js';
 
 /** سطر سفارش پیش و پس از ویرایش، برای قاعده «سفارش بیش از درخواست» */
 export interface LinkedOrderLine { itemId: number; quantity: number | string }
@@ -14,6 +16,15 @@ export interface LinkedOrderEdit {
   user: string;
 }
 
+/** The money side of an order: its lines as stored, with its currency and rate */
+export interface LinkedOrderPrices {
+  currency: string | null;
+  exchangeRate: DecimalValue;
+  items: ReadonlyArray<{ itemId: number | null; quantity: DecimalValue; unitPrice: DecimalValue; discount: DecimalValue }>;
+}
+
+interface LinkedOrderPriceFacts { documentId: number; refNumber: string | null; requisitionId: number; approval: OrderPriceApproval | null }
+
 /**
  * v10.0.237 / v10.0.238 (TD-912 / TD-913، تصمیم ت۹ الف): کاری که ابطال یا ویرایش سند سفارشِ وصل به درخواست خرید
  * (`documents.procurement_requisition_id`) با خود درخواست می‌کند. بسته اسناد بسته تدارکات را import نمی‌کند (مرز بسته‌ها،
@@ -26,6 +37,10 @@ export interface LinkedOrderHooks {
   editOrder(tx: DbExecutor, edit: LinkedOrderEdit): Promise<{ note: string }>;
   /** پس از ابطال سفارش: مقدار سفارش‌شده و دریافتی درخواست از اسناد زنده دوباره ساخته می‌شود */
   voidOrder(tx: DbExecutor, voided: { documentId: number; requisitionId: number; user: string }): Promise<void>;
+  /** After an edit wrote the order: a new price far above the approved estimate waits for another user's approval */
+  recordOrderPrice(tx: DbExecutor, edit: LinkedOrderPriceFacts & { before: LinkedOrderPrices | null; after: LinkedOrderPrices; actorId: number | null }): Promise<unknown>;
+  /** Before the finalize: 409 `ORDER_PRICE_NOT_APPROVED` while such a price waits */
+  assertOrderPriceApproved(tx: DbExecutor, order: LinkedOrderPriceFacts & { order: LinkedOrderPrices }): Promise<void>;
 }
 
 let hooks: LinkedOrderHooks | null = null;
@@ -63,4 +78,13 @@ export async function editLinkedOrder(
 export async function voidLinkedOrder(tx: DbExecutor, voided: { documentId: number; requisitionId: number | null; user: string }): Promise<void> {
   if (!hooks || voided.requisitionId === null) return;
   await hooks.voidOrder(tx, { ...voided, requisitionId: voided.requisitionId });
+}
+
+/** The document must be a linked order for these two; any other document has no requisition to be compared with */
+export async function recordLinkedOrderPrice(tx: DbExecutor, edit: Parameters<LinkedOrderHooks['recordOrderPrice']>[1]): Promise<void> {
+  await hooks?.recordOrderPrice(tx, edit);
+}
+
+export async function assertLinkedOrderPriceApproved(tx: DbExecutor, order: Parameters<LinkedOrderHooks['assertOrderPriceApproved']>[1]): Promise<void> {
+  await hooks?.assertOrderPriceApproved(tx, order);
 }

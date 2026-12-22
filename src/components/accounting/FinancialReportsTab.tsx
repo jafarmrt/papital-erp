@@ -105,6 +105,8 @@ export function FinancialReportsTab({
   // v9.0.116 (TD-566): هر صورت تاریخ خودش را دارد (ISO)؛ ترازنامه و نسبت‌ها «تا تاریخ»، سود و زیان دوره خودش را
   const [balanceAsOfDate, setBalanceAsOfDate] = useState('');
   const [ratiosAsOfDate, setRatiosAsOfDate] = useState('');
+  /** v12: the chosen currency of the ratios, empty = all; the page, its tab button and «همراه اسناد اختتامیه» ask for the same one */
+  const [ratiosCurrency, setRatiosCurrency] = useState<string>();
   const [incomePeriod, setIncomePeriod] = useState({ startDate: '', endDate: '' });
   // v9.0.159 (TD-545): «همراه اسناد اختتامیه» برای تراز آزمایشی، سود و زیان، ترازنامه و نسبت‌ها
   const [includeClosing, setIncludeClosing] = useState(false);
@@ -165,6 +167,7 @@ export function FinancialReportsTab({
   };
 
   const fetchFinancialRatios = (currency?: string, date = ratiosAsOfDate, withClosing = includeClosing) => {
+    setRatiosCurrency(currency);
     void ratios.fetchFinancialRatios(date, currency, withClosing);
   };
 
@@ -183,7 +186,7 @@ export function FinancialReportsTab({
     if (activeSubTab === 'trial_balance') handleApplyTrialFilter(undefined, checked);
     else if (activeSubTab === 'income_statement') handleApplyIncomeFilter(incomePeriod, checked);
     else if (activeSubTab === 'balance_sheet') handleApplyBalanceSheetFilter(balanceAsOfDate, checked);
-    else if (activeSubTab === 'ratios') fetchFinancialRatios(undefined, ratiosAsOfDate, checked);
+    else if (activeSubTab === 'ratios') fetchFinancialRatios(ratiosCurrency, ratiosAsOfDate, checked);
   };
 
   // v11 phase 6.1ch (M13): a card of several pages prints every row, not only the page on screen
@@ -337,7 +340,7 @@ export function FinancialReportsTab({
         </button>
 
         <button
-          onClick={() => { setActiveSubTab('ratios'); fetchFinancialRatios(); }}
+          onClick={() => { setActiveSubTab('ratios'); fetchFinancialRatios(ratiosCurrency); }}
           className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition whitespace-nowrap ${
             activeSubTab === 'ratios'
               ? 'bg-indigo-600 text-white shadow-sm'
@@ -476,6 +479,7 @@ export function FinancialReportsTab({
         <FinancialRatiosView
           ratiosData={ratiosData}
           onFetchFinancialRatios={fetchFinancialRatios}
+          currency={ratiosCurrency}
           asOfDate={ratiosAsOfDate}
           onAsOfDateChange={setRatiosAsOfDate}
           loading={ratiosLoading}

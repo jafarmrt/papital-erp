@@ -16,6 +16,7 @@ export const NOTIFICATION_CATEGORIES = [
   'workshop',
   'social',
   'settings_change',
+  'security',
   'site_order',
   'site_buyer',
   'site_inquiry',
@@ -37,7 +38,9 @@ export const NOTIFICATION_CATEGORY_LABELS: Readonly<Record<NotificationCategory,
   workshop: 'کارها و گزارش‌های کارتابل کارگاه',
   social: 'تولد همکاران و تبریک‌ها',
   // 10.3 package 5 (ت۴۷ item 5): for the system admins, e.g. «آستانه تراکنش کلان خزانه» changed by another user
-  settings_change: 'تغییر تنظیمات حساس سامانه',
+  settings_change: 'تغییر تنظیمات حساس سامانه و سایت',
+  // for the system admins: an admin's sign-in from a new device, a locked account, a changed role (`securityNotices.ts`)
+  security: 'رویدادهای امنیتی حساب‌های کاربری',
   // v11 phase 8.2a: a new order or card-to-card receipt from the new site, for the holders of site_orders.manage
   site_order: 'سفارش، رسید و مهلت تأیید سفارش‌های سایت',
   // v11 phase 8.2b: a new wholesale application from the new site, for the holders of site_buyers.manage
@@ -92,7 +95,8 @@ const GENERIC_SENTENCES: Readonly<Partial<Record<NotificationCategory, string>>>
   crm_won: 'یک پرونده فروش با موفقیت نهایی شد.',
   payslip: 'فیش حقوق شما تأیید شد.',
   workshop: 'یک کار یا گزارش در کارتابل کارگاه منتظر شماست.',
-  settings_change: 'یکی از تنظیمات حساس سامانه تغییر کرد.',
+  settings_change: 'یکی از تنظیمات حساس سامانه یا سایت تغییر کرد.',
+  security: 'یک رویداد امنیتی در حساب‌های کاربری ثبت شد: ورود مدیر از دستگاه تازه، قفل شدن یک حساب، یا تغییر نقش و مجوز.',
   // v12 phase 8b: also the bell that an «به حساب» order's wait for confirmation runs out
   site_order: 'یک خرید تازه، رسید کارت‌به‌کارت یا مهلت تأیید خرید عمده از سایت منتظر رسیدگی شماست.',
   site_buyer: 'یک فروشگاه یا خریدار تازه از سایت می‌خواهد عمده بخرد.',
@@ -108,12 +112,16 @@ const GENERIC_DEFAULT_SENTENCE = 'اعلان تازه‌ای در برنامه �
  * one opens a fixed page of its section (never a rule template's link, which may carry amounts or ids), else the app's
  * first page.
  */
-const GENERIC_LINK_SECTIONS: readonly string[] = ['/daily-logs', '/crm', '/approval-inbox', '/workshop', '/my-payslips', '/settings', '/site-orders', '/site-buyers', '/site-settings', '/site-messages', '/site-reviews'];
+const GENERIC_LINK_SECTIONS: readonly string[] = ['/daily-logs', '/crm', '/approval-inbox', '/workshop', '/my-payslips', '/settings', '/site-orders', '/site-buyers', '/site-settings', '/site-messages', '/site-reviews', '/activity-logs'];
+
+/** fixed links of the notices to the system admins: the tab of the site settings that the notice is about, and nothing else in them */
+const FIXED_LINKS: readonly string[] = ['/site-settings?section=settings', '/site-settings?section=key'];
 
 export function messengerLinkPath(category: NotificationCategory, path: string | null | undefined): string {
   const target = String(path ?? '').trim();
   if (OWN_LINK_CATEGORIES.has(category)) return target;
   if (category === 'event_rule') return '/';
+  if (FIXED_LINKS.includes(target)) return target;
   const section = target.split(/[?#]/)[0];
   return GENERIC_LINK_SECTIONS.includes(section) ? section : '/';
 }

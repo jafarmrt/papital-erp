@@ -7,7 +7,7 @@ import { isReversalReference, voucherSourceHint, voucherSourceLabel } from './vo
  * می‌کند)، سند بستن سال معکوس و اصلاح داشت و سند برگشت دوباره برگشت می‌خورد؛ همه ۴۰۹ یا ۴۲۲ می‌گرفتند.
  *
  * قاعده‌ها همان سرورند (`voucher.service.ts`): ویرایش و حذف فقط پیش‌نویس؛ بازگشت به پیش‌نویس فقط تأییدشده؛ برگشت
- * تأییدشده و دائم؛ اصلاح فقط تأییدشده؛ سند برگشت نه برگشت می‌خورد نه اصلاح می‌شود؛ سند منشأدار (TD-552) و سند بستن
+ * تأییدشده و دائم؛ اصلاح فقط تأییدشده؛ سند برگشت نه برگشت می‌خورد نه اصلاح می‌شود (پیش‌نویسش فقط حذف می‌شود، v12)؛ سند منشأدار (TD-552) و سند بستن
  * سال (TD-559) هیچ‌یک از این کارها را ندارند. گردش کار همیشه هست.
  */
 export type VoucherRowAction = 'edit' | 'delete' | 'revert_to_draft' | 'reverse' | 'correct' | 'workflow';
@@ -19,6 +19,8 @@ export interface VoucherRowFacts {
   referenceNumber?: string | null;
   /** v10.0.x (TD-1239): شماره سند برگشت فعال؛ سندی که برگشت خورده نه دوباره برگشت می‌خورد، نه اصلاح می‌شود، نه به پیش‌نویس برمی‌گردد */
   reversedByVoucherNumber?: string | null;
+  /** v12: that reversal is a draft, so the voucher is in the books until it is approved */
+  reversalPending?: boolean;
   /** v10.1.11 (TD-1263): the voucher's workflow is running, so its status moves only through the workflow steps */
   inWorkflow?: boolean;
 }
@@ -32,7 +34,9 @@ export function voucherRowActions(v: VoucherRowFacts, access: { canApprove?: boo
   const reversed = Boolean(v.reversedByVoucherNumber);
   const actions: VoucherRowAction[] = [];
   if (!locked) {
-    if (v.status === 'draft') actions.push('edit', 'delete');
+    if (v.status === 'draft' && !reversal) actions.push('edit');
+    // v12: the draft that replaces a reversed voucher is deleted only by an approver (`VOUCHER_CORRECTION_DELETE_NEEDS_APPROVER`)
+    if (v.status === 'draft' && (canApprove || !v.referenceNumber?.startsWith('CORR-V'))) actions.push('delete');
     if (!reversal && !reversed && !v.inWorkflow && v.status === 'approved' && canApprove) actions.push('revert_to_draft');
     if (!reversal && !reversed && (v.status === 'approved' || v.status === 'permanent')) actions.push('reverse');
     if (!reversal && !reversed && v.status === 'approved') actions.push('correct');
@@ -49,12 +53,17 @@ export function voucherLockNote(v: VoucherRowFacts): string | null {
     const year = toPersianDigits(String(v.sourceFiscalYear));
     return `این سند را بستن سال مالی ${year} صادر کرده است و فقط با بازگشایی سال ${year} تغییر می‌کند.`;
   }
+  if (v.reversedByVoucherNumber && v.reversalPending) {
+    return `سند برگشتی این سند با شماره ${toPersianDigits(String(v.reversedByVoucherNumber))} پیش‌نویس است و پس از تأیید اثر می‌کند؛ برای انصراف، همان پیش‌نویس را حذف کنید.`;
+  }
   // v10.0.x (TD-1239)
   if (v.reversedByVoucherNumber) {
     return `این سند با سند شماره ${toPersianDigits(String(v.reversedByVoucherNumber))} برگشت خورده است؛ برای ثبت دوباره، سند تازه بزنید.`;
   }
-  if (isReversalReference(v.referenceNumber) && v.status !== 'draft') {
-    return 'این سند برگشت است و تغییر نمی‌کند؛ برای ثبت دوباره، سند تازه بزنید.';
+  if (isReversalReference(v.referenceNumber)) {
+    return v.status === 'draft'
+      ? 'این سند برگشت سند دیگری است و ویرایش نمی‌شود؛ اگر نادرست است حذفش کنید و برگشت را دوباره بزنید.'
+      : 'این سند برگشت است و تغییر نمی‌کند؛ برای ثبت دوباره، سند تازه بزنید.';
   }
   return null;
 }

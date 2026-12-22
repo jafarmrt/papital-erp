@@ -28,6 +28,7 @@
     "secrets:encrypt": "tsx scripts/encrypt-personnel-secrets.ts",
     "media:cover-repair": "tsx scripts/media-cover-repair.ts",
     "users:lock-plain-passwords": "tsx scripts/lock-plain-passwords.ts",
+    "users:reset-admin": "tsx scripts/reset-admin-access.ts",
     "db:cleanup-test": "tsx scripts/cleanup-test-data.ts",
     "lint": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit",
     "db:studio": "drizzle-kit studio",
@@ -46,7 +47,7 @@
     "ratchet:latin-digits": "tsx scripts/latin-digits-ratchet.ts"
   },
   "dependencies": {
-    "axios": "^1.20.0",
+    "axios": "^1.22.0",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "cookie-parser": "^1.4.7",

@@ -52,6 +52,11 @@ export async function voucherStepPermissions(toStateKey: string, tx: DbExecutor,
 export function registerVoucherWorkflowAction(): void {
   registerWorkflowTransitionAction(['journal_voucher', 'voucher'], {
     run: applyVoucherWorkflowStep,
+    // v12: the voucher before its workflow, like the voucher page (approve, delete, void), so the two never wait for each other
+    lockEntity: async (tx, entityId) => {
+      const id = workflowEntityNumericId(entityId);
+      if (id !== undefined) await tx.select({ id: journalVouchers.id }).from(journalVouchers).where(eq(journalVouchers.id, id)).for('update');
+    },
     entityExists: voucherExists,
     // v9.0.35 (TD-445، ت۳): تغییر وضعیت سند حسابداری همان مجوز `PUT /accounting/vouchers/:id/status` را می‌خواهد
     requiredPermissions: (t, entity) => voucherStepPermissions(t.toStateKey, entity.tx, entity.entityId),

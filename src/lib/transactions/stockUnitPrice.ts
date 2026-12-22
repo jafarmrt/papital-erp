@@ -1,4 +1,10 @@
-import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import { ValidationError } from '../../errors/customErrors.js';
+import { fin, type DecimalValue, type FinancialDecimal } from '../financialDecimal.js';
+
+export function normalizeCurrency(currency: unknown): string {
+  const cur = String(currency ?? '').trim().toUpperCase();
+  return cur || 'IRR';
+}
 
 /**
  * v8.0.9 (TD-250): بهای ورود کالا به انبار در سند ورودی (رسید، خرید، رسید تولید) قیمت خالص پس از تخفیف ردیف است:
@@ -18,4 +24,18 @@ export function netLineUnitPrice(unitPrice: DecimalValue, quantity: DecimalValue
   // دقت میانی ۱۲ رقم: گرد کردن ۴ رقمی قیمت ارزی پیش از تسعیر، با نرخ بزرگ می‌شود (۰٫۰۰۰۰۵ دلار × ۶۰۰٬۰۰۰ = ۳۰ ریال در
   // هر واحد)؛ stockUnitPriceInIrr پس از تسعیر تا ۴ رقم گرد می‌کند و ستون پولی ریالی ۴ رقم نگه می‌دارد
   return net.isNegative() ? fin(0) : net.divide(qty, NET_UNIT_PRICE_SCALE);
+}
+
+/**
+ * v7.0.69 (TD-227، تصمیم مالک محصول): قیمت واحد اقلام سند برای گردش انبار و بهای میانگین موزون (WAC) به ریال.
+ * سند ریالی بدون تغییر؛ سند ارزی قیمت × نرخ تسعیر سند. سند ارزی بدون نرخ پذیرفته نمی‌شود (WAC ریالی با عدد ارزی خراب می‌شود).
+ */
+export function stockUnitPriceInIrr(unitPrice: DecimalValue, currency: unknown, exchangeRate: DecimalValue): FinancialDecimal {
+  const cur = normalizeCurrency(currency);
+  if (cur === 'IRR') return fin(unitPrice);
+  const rate = fin(exchangeRate);
+  if (!rate.isPositive()) {
+    throw new ValidationError(`برای گردش انبار سند با ارز ${cur} نرخ تسعیر الزامی است.`);
+  }
+  return fin(unitPrice).multiply(rate).round(4);
 }

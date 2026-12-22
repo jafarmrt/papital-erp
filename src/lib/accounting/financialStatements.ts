@@ -15,6 +15,7 @@ export interface StatementRow {
 
 export interface IncomeStatementReport {
   revenues: StatementRow[];
+  /** the sales alone */
   totalRevenue: number;
   costOfSales: StatementRow[];
   totalCostOfSales: number;
@@ -22,6 +23,9 @@ export interface IncomeStatementReport {
   operatingExpenses: StatementRow[];
   totalOperatingExpenses: number;
   operatingProfit: number;
+  /** v12: income that is not of sales, and the exchange loss below zero; after the operating profit */
+  otherIncome: StatementRow[];
+  totalOtherIncome: number;
   netProfit: number;
   /** v12: the drafts of the period the statement leaves out */
   drafts?: UncountedDrafts;
@@ -40,14 +44,20 @@ export interface BalanceSheetReport {
   /** سود (زیان) حساب‌های موقت تا تاریخ ترازنامه که هنوز به حقوق صاحبان سهام بسته نشده است */
   netProfitPeriod: number;
   totalLiabilitiesAndEquity: number;
+  /**
+   * v12: what customers paid ahead, moved from the customers' account to a row of the liabilities, and what we paid suppliers
+   * ahead, moved from theirs to a row of the assets; so those two accounts differ from the trial balance by these amounts
+   */
+  customerAdvances: number;
+  supplierAdvances: number;
   /** v12: the drafts up to its date the statement leaves out */
   drafts?: UncountedDrafts;
 }
 
-/** حاشیه سود خالص به درصد (سود خالص ÷ درآمد × ۱۰۰)؛ بی درآمد `null` */
+/** حاشیه سود خالص به درصد (سود خالص ÷ درآمد فروش × ۱۰۰)؛ بی فروش، یا وقتی برگشت از فروش بیشتر است، `null` */
 export function netProfitMarginPercent(report: Pick<IncomeStatementReport, 'netProfit' | 'totalRevenue'> | null | undefined): number | null {
   const revenue = Number(report?.totalRevenue ?? 0);
-  if (!Number.isFinite(revenue) || revenue === 0) return null;
+  if (!Number.isFinite(revenue) || revenue <= 0) return null;
   return (Number(report?.netProfit ?? 0) / revenue) * 100;
 }
 

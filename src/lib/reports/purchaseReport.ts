@@ -3,6 +3,7 @@ import { toPersianDigits } from '../../utils/persianNumber.js';
 import {
   REPORT_COMPARE_LABELS, REPORT_PERIOD_UNIT_LABELS, presetRange, type ReportCompareMode, type ReportPeriodUnit, type ReportRange,
 } from './reportPeriods.js';
+import type { LedgerCheckUnavailable, ReportLedgerCheck } from './ledgerCheck.js';
 import { rangeMeta, reportFileName, type ReportCell, type ReportSheet } from './reportExport.js';
 
 /**
@@ -105,6 +106,9 @@ export interface PurchaseReport {
   comparison: { mode: ReportCompareMode; range: ReportRange; totals: PurchaseAmounts; changePercent: number | null } | null;
   topSuppliers: PurchaseTopEntry[];
   topItems: PurchaseTopEntry[];
+  /** v12: the ledger line, as in the sales report */
+  ledger: ReportLedgerCheck | null;
+  ledgerUnavailable: LedgerCheckUnavailable | null;
   /** سند ارزی بی نرخ تبدیل که در نمای همه ارزها کنار ماند */
   unconvertedDocuments: number;
 }
@@ -163,6 +167,11 @@ export function purchaseCurrencyLabel(currency: string): string {
   return currency === 'all' ? 'همه ارزها به ریال' : formatCurrencyLabel(currency);
 }
 
+/** واحد ستون‌های مبلغ اکسل: ریال در نمای همه ارزها، وگرنه همان ارز */
+export function purchaseAmountUnit(currency: string): string {
+  return currency === 'all' ? 'ریال' : formatCurrencyLabel(currency);
+}
+
 const num = (value: string | null | undefined): number | null => (value === null || value === undefined ? null : Number(value));
 
 function groupTitle(group: PurchaseGroup): string {
@@ -171,7 +180,7 @@ function groupTitle(group: PurchaseGroup): string {
 
 /** برگه اصلی خروجی اکسل گزارش خرید، با همان ستون‌های جدول صفحه */
 export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[string, string]> = []): ReportSheet {
-  const unit = report.currency === 'all' ? 'ریال' : formatCurrencyLabel(report.currency);
+  const unit = purchaseAmountUnit(report.currency);
   const withQuantity = report.rows.some(r => r.quantity !== null) || report.totals.quantity !== null;
   const withPrevious = report.comparison !== null;
   const columns = [
@@ -222,7 +231,7 @@ export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[s
 
 /** برگه‌های ده تأمین‌کننده بزرگ و ده کالای پرخرید */
 export function purchaseTopSheets(report: PurchaseReport): ReportSheet[] {
-  const unit = report.currency === 'all' ? 'ریال' : formatCurrencyLabel(report.currency);
+  const unit = purchaseAmountUnit(report.currency);
   const sheet = (name: string, column: string, entries: PurchaseTopEntry[], withQuantity: boolean): ReportSheet => ({
     name,
     title: name,

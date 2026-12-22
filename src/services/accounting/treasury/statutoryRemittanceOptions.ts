@@ -97,7 +97,7 @@ export async function monthFigures(
 
 /**
  * پرداخت‌های بی نام پرسنل روی حساب: بدهکار خالص ردیف‌های زنده‌ای که تفصیلی پرسنل ندارند (فرم خزانه «متفرقه» با طرف حساب
- * ۳۲۰۴ یا ۳۲۰۶، یا سند دستی)، و سندهایی که آن را ساخته‌اند (سند معکوس و سندی که معکوس زنده دارد نه). فیش هر ردیف این حساب
+ * ۳۲۰۴ یا ۳۲۰۶، یا سند دستی)، و سندهایی که آن را ساخته‌اند (سند معکوس و سندی که معکوس زنده دارد نه؛ معکوس پیش‌نویس هنوز اثری ندارد). فیش هر ردیف این حساب
  * را با تفصیلی پرسنل می‌زند، پس هر مانده بی تفصیلی پرداختی است که معلوم نیست برای کدام ماه و کدام نفر بوده؛ سند اصلاحی که
  * آن را به نام افراد می‌برد خالص را صفر می‌کند. همان قاعده بررسی سلامت `statutory_payments_without_personnel`.
  */
@@ -107,7 +107,8 @@ export async function unassignedPayments(db: DbExecutor, accountId: number): Pro
     SELECT COALESCE(SUM(i.debit - i.credit), 0)::text AS amount
       FROM journal_voucher_items i
       JOIN journal_vouchers v ON v.id = i.voucher_id AND v.is_deleted = 0
-     WHERE i.is_deleted = 0 AND i.account_id = ${accountId} AND ${noPersonnel}`);
+     WHERE i.is_deleted = 0 AND i.account_id = ${accountId} AND ${noPersonnel}
+       AND NOT (v.status = 'draft' AND COALESCE(v.reference_number, '') ~ '^(REV-V|VOID-REPOST-V)')`);
   const amount = fin(String((net.rows[0] as { amount?: unknown } | undefined)?.amount ?? '0'));
   if (!amount.isPositive()) return { amount: '0', vouchers: [] };
   const res = await db.execute(sql`
@@ -119,7 +120,7 @@ export async function unassignedPayments(db: DbExecutor, accountId: number): Pro
        AND COALESCE(v.reference_number, '') NOT LIKE 'VOID-REPOST-V%'
        AND NOT EXISTS (
          SELECT 1 FROM journal_vouchers r
-          WHERE r.is_deleted = 0 AND r.reference_id = v.id
+          WHERE r.is_deleted = 0 AND r.status <> 'draft' AND r.reference_id = v.id
             AND r.reference_number IN ('REV-V' || v.voucher_number::text, 'VOID-REPOST-V' || v.voucher_number::text))
      GROUP BY v.id, v.voucher_number, v.date
     HAVING SUM(i.debit - i.credit) > 0

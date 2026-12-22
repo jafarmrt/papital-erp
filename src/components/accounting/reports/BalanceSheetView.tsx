@@ -46,6 +46,7 @@ export function BalanceSheetView({
   const nonCurrentAssets = statementRows(balanceSheet?.nonCurrentAssets);
   const currentLiabilities = statementRows(balanceSheet?.currentLiabilities);
   const equity = statementRows(balanceSheet?.equity);
+  const hasAdvances = (balanceSheet?.customerAdvances ?? 0) > 0 || (balanceSheet?.supplierAdvances ?? 0) > 0;
 
   return (
     <div className="space-y-4">
@@ -101,6 +102,12 @@ export function BalanceSheetView({
           </div>
         </div>
       </div>
+
+      {hasAdvances && (
+        <p role="note" className="text-xs leading-6 text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-2 border border-slate-200/70 dark:border-slate-700/70">
+          پیش‌دریافت از مشتریان جزو بدهی‌ها و پیش‌پرداخت به تأمین‌کنندگان جزو دارایی‌ها آمده است تا از طلب و بدهی دیگران کم نشود. در تراز آزمایشی این مبلغ‌ها در مانده همان حساب مشتریان و تأمین‌کنندگان است.
+        </p>
+      )}
     </div>
   );
 }

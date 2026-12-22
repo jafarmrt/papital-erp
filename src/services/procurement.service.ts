@@ -8,6 +8,7 @@ import { logActivity } from '../lib/auditLogger.js';
 import { documentAuditDetails } from './documents/documentAudit.js';
 import { AppError, ValidationError, NotFoundError, ConflictError } from '../errors/customErrors.js';
 import { WorkflowTransitionExecutor } from './workflow/workflowTransitionExecutor.js';
+import { clearStepSignatures } from './workflow/workflowStepSignatures.js';
 import { hasWorkflowTransitionAction } from './workflow/workflowTransitionActions.js';
 import { DocumentService } from './document.service.js';
 import { userHasRoleOrPermission } from '../middleware/authorize.js';
@@ -24,6 +25,7 @@ import type { PurchaseRequisition, ProcurementOrder } from '../types.js';
 import { applyDeliveredLines, isClosedRequisitionRow, isSettledRequisitionRow, type RequisitionItemWithReceipt } from './procurement/requisitionReceipt.js';
 import { assertMayReceiveIntoStock, assertProcurementIncomingDocument, RECEIVED_REQUISITION_STATUSES, requisitionOrderDocuments } from './procurement/requisitionReceiveAction.js';
 import { describeOverOrders, findOverOrders, spreadOrderedQuantity } from './procurement/requisitionOrder.js';
+import { recordOrderPrice, storedOrderPrices } from './procurement/orderPriceApproval.js';
 import { fin } from '../lib/financialDecimal.js';
 import { money } from '../lib/money.js';
 import { canEditRequisition, REQUISITION_PRIORITIES, requisitionActionLabel, type RequisitionPriority } from '../lib/procurement/requisitionFields.js';
@@ -31,7 +33,7 @@ import {
   ensureRequisitionApproved, ensureRequisitionInstance, RECEIVE_ACTION_KEYS, RECEIVED_STEP_KEY, requisitionFlow, requisitionsInitiatorCannotApprove, requisitionWorkflowGraph, transitionFromStep,
   type RequisitionActor, type WorkflowStateRef, type WorkflowTransitionRef,
 } from './procurement/requisitionApproval.js';
-import { buildRequisitionRows, resolveRequisitionProject, type RequisitionRowFields } from './procurement/requisitionRows.js';
+import { buildRequisitionRows, requisitionRowsContent, resolveRequisitionProject, type RequisitionRowFields } from './procurement/requisitionRows.js';
 import { listProcurementOrders, procurementOrderCounts, type ProcurementOrderListParams } from './procurement/procurementOrderList.js';
 import { listRequisitions, requisitionDtos, toRequisitionDto, type GetRequisitionsFilter } from './procurement/requisitionList.js';
 import { withRowCurrentStock } from './procurement/requisitionRowStock.js';
@@ -331,6 +333,9 @@ export class ProcurementService {
       const storedRowIds = new Set((Array.isArray(existing.items) ? existing.items : []).map(row => String(row.id ?? '')).filter(Boolean));
       const rebuilt = updates.items === undefined ? null : await buildRequisitionRows(tx, updates.items, storedRowIds);
       const project = updates.projectId === undefined ? null : await resolveRequisitionProject(tx, updates.projectId);
+      // the user who changes what is asked for does not approve it (`WF_EDITOR_EXCLUDED`); a title, priority, date or note is not such a change
+      const contentChanged = (rebuilt !== null && requisitionRowsContent(rebuilt.rows) !== requisitionRowsContent(existing.items))
+        || (project !== null && (project.projectId ?? null) !== (existing.projectId ?? null));
 
       const [updated] = await tx.update(purchaseRequisitions).set({
         title: updates.title !== undefined ? updates.title.trim() : existing.title,
@@ -339,9 +344,12 @@ export class ProcurementService {
         notes: updates.notes !== undefined ? updates.notes : existing.notes,
         ...(project ? { projectId: project.projectId, projectCode: project.projectCode, projectName: project.projectName } : {}),
         ...(rebuilt ? { items: rebuilt.rows, totalEstimatedAmount: money(rebuilt.total) } : {}),
+        ...(contentChanged ? { contentEditedById: user.id ?? null } : {}),
         updatedAt: new Date().toISOString()
       }).where(eq(purchaseRequisitions.id, id)).returning();
       const after = toRequisitionDto(updated);
+      // the signatures of a step with several signers are of the rows as they were
+      const clearedSignatures = contentChanged ? await clearStepSignatures(tx, 'purchase_requisition', String(id)) : 0;
 
       const snapshot = (r: PurchaseRequisition) => ({
         title: r.title, priority: r.priority, requiredDate: r.requiredDate, notes: r.notes, projectId: r.projectId ?? null,
@@ -355,7 +363,7 @@ export class ProcurementService {
         entity: 'درخواست خرید',
         entityId: id,
         description: `ویرایش درخواست خرید ${updated.code}`,
-        details: { code: updated.code, before: snapshot(existing), after: snapshot(after) }
+        details: { code: updated.code, before: snapshot(existing), after: snapshot(after), ...(clearedSignatures > 0 ? { clearedSignatures } : {}) }
       });
 
       return after;
@@ -615,7 +623,7 @@ export class ProcurementService {
   static async convertToPurchaseOrders(
     params: ConvertToOrdersInput,
     user: RequisitionActor
-  ): Promise<{ createdDocuments: CreatedProcurementDocument[]; requisition: PurchaseRequisition }> {
+  ): Promise<{ createdDocuments: CreatedProcurementDocument[]; requisition: PurchaseRequisition; pricePendingOrders: string[] }> {
     const { requisitionId, orderGroups } = params;
     if (!orderGroups || !Array.isArray(orderGroups) || orderGroups.length === 0) {
       throw new ValidationError('حداقل یک گروه سفارش خرید باید تعیین شود.');
@@ -665,6 +673,7 @@ export class ProcurementService {
       }
       const overOrderedIds = new Set(overOrders.map(o => o.itemId));
       const createdDocuments: CreatedProcurementDocument[] = [];
+      const pricePendingOrders: string[] = [];
       const documentIdsByItem = new Map<number, number[]>();
 
       for (const group of orderGroups) {
@@ -709,7 +718,13 @@ export class ProcurementService {
 
         // v9.0.347 (TD-691، ت۲): پیوند سفارش به درخواست در ستون؛ فهرست، خلاصه و تحویل تدارکات فقط همین سندها را می‌بینند
         await tx.update(documents).set({ procurementRequisitionId: req.id }).where(eq(documents.id, createdDocId));
+        // v12: a price far above the approved estimate waits for another user's approval before the goods enter stock
+        const ordered = await storedOrderPrices(tx, createdDocId);
         const [createdDocRecord] = await tx.select().from(documents).where(eq(documents.id, createdDocId));
+        const waitingPrices = !ordered ? [] : await recordOrderPrice(tx, {
+          documentId: createdDocId, refNumber: createdDocRecord.refNumber, requisitionId: req.id, before: null, after: ordered, approval: null, actorId: user.id ?? null,
+        });
+        if (waitingPrices.length > 0) pricePendingOrders.push(createdDocRecord.refNumber ?? String(createdDocId));
         // v11 phase 6.1b (C8, S16): an order goes to a supplier that exists, picked from the list (its id, else its unique
         // name, as the document resolved it); the whole conversion rolls back otherwise. Before, a name no party had, or the
         // fallback «تامین‌کننده تدارکات» for none, was ordered and delivered with a payable row on no party.
@@ -724,7 +739,7 @@ export class ProcurementService {
           );
         }
         const supplierName = (createdDocRecord.buyerName || requestedSupplierName).trim();
-        createdDocuments.push(createdDocRecord);
+        createdDocuments.push({ ...createdDocRecord, orderPriceApproval: null }); // who set a price is read in the order list only
 
         // Update matching items in the requisition
         for (const groupItem of group.items) {
@@ -819,13 +834,14 @@ export class ProcurementService {
         }
       });
 
-      return { createdDocuments, finalUpdatedReq };
+      return { createdDocuments, finalUpdatedReq, pricePendingOrders };
     });
-    const { createdDocuments, finalUpdatedReq } = converted;
+    const { createdDocuments, finalUpdatedReq, pricePendingOrders } = converted;
 
     return {
       createdDocuments,
-      requisition: toRequisitionDto(finalUpdatedReq)
+      requisition: toRequisitionDto(finalUpdatedReq),
+      pricePendingOrders,
     };
   }
 
@@ -860,8 +876,10 @@ export class ProcurementService {
   /**
    * سفارش‌های خرید تدارکات (سندهای دارای پیوند درخواست؛ فیلتر و صفحه‌بندی در SQL، v9.0.347، TD-691 / TD-698)
    */
-  static async getProcurementOrders(params: ProcurementOrderListParams): Promise<{ data: ProcurementOrder[]; total: number; page: number; limit: number }> {
-    return listProcurementOrders(params);
+  static async getProcurementOrders(
+    params: ProcurementOrderListParams, viewer: { id?: number; role?: string } = {},
+  ): Promise<{ data: ProcurementOrder[]; total: number; page: number; limit: number }> {
+    return listProcurementOrders(params, viewer);
   }
 
   /**

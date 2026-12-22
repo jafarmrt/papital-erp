@@ -1,6 +1,6 @@
-import { inArray, notLike } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, notLike } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { appSettings, eventActionRules, personnel, users, webhookSubscriptions } from '../../db/schema.js';
+import { appSettings, eventActionRules, personnel, userSecondSteps, users, webhookSubscriptions } from '../../db/schema.js';
 import { decryptSecret, isEncryptedSecret, isSecretsKeyConfigured } from '../../lib/secretBox.js';
 import { startsWithLikePattern } from '../../lib/sqlLike.js';
 import type { HealthCheckTestResult } from '../../types/accounting.types.js';
@@ -18,6 +18,8 @@ export interface SecretsAtRestCounts {
   plaintext: { personnel: number; settings: number; webhooks: number };
   /** stored secrets the current key cannot open */
   unreadable: number;
+  /** of those, the keys of the second sign-in step of live users that is on: they cannot sign in (missing = none) */
+  unreadableSecondSteps?: number;
   /** users (deleted ones too) whose stored password is not a bcrypt hash and is not locked yet */
   nonBcryptPasswords: number;
   /** whether ERP_SECRETS_KEY is set on this server (missing = treated as set, for older callers) */
@@ -60,9 +62,13 @@ export async function countSecretsAtRest(): Promise<SecretsAtRestCounts> {
     if (typeof secretToken === 'string') tally(secretToken, w);
     if (headers && typeof headers === 'object' && !Array.isArray(headers)) Object.values(headers as Record<string, unknown>).forEach(h => tally(h, w));
   }
+  const stepRows = await orm.select({ secret: userSecondSteps.secret }).from(userSecondSteps)
+    .innerJoin(users, eq(users.id, userSecondSteps.userId)).where(and(isNotNull(userSecondSteps.enabledAt), eq(users.isDeleted, 0)));
+  const unreadableSecondSteps = stepRows.filter(r => decryptSecret(r.secret) === null).length;
   return {
     plaintext: { personnel: p.plain, settings: s.plain, webhooks: w.plain },
-    unreadable: p.unreadable + s.unreadable + w.unreadable,
+    unreadable: p.unreadable + s.unreadable + w.unreadable + unreadableSecondSteps,
+    unreadableSecondSteps,
     nonBcryptPasswords: passwordRows.filter(r => !isBcryptHash(r.password)).length,
     keyConfigured: isSecretsKeyConfigured(),
   };
@@ -110,9 +116,10 @@ export function buildSecretsAtRestHealthTest(counts: SecretsAtRestCounts): Healt
       id: 'unreadable_secrets',
       title: 'رمز ذخیره‌شده‌ای که با کلید فعلی باز نمی‌شود',
       subtitle: `${fa(counts.unreadable)} مقدار`,
-      details: noKey
+      details: (noKey
         ? 'کلید ERP_SECRETS_KEY روی سرور تعریف نشده است؛ همان کلید پیشین را در فایل .env بگذارید یا این رمزها را دوباره وارد کنید.'
-        : 'کلید ERP_SECRETS_KEY عوض شده است؛ کلید پیشین را برگردانید یا این رمزها را دوباره وارد کنید.',
+        : 'کلید ERP_SECRETS_KEY عوض شده است؛ کلید پیشین را برگردانید یا این رمزها را دوباره وارد کنید.')
+        + (counts.unreadableSecondSteps ? ` ${fa(counts.unreadableSecondSteps)} مقدار آن کلید ورود دومرحله‌ای کاربران است: تا آن را در صفحه «کاربران» خاموش نکنید، صاحبش وارد نمی‌شود.` : ''),
     });
   }
   return {

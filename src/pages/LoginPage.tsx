@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useId } from 'react';
+import React, { useState, useEffect, useCallback, useId, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useAppFavicon } from '../hooks/useAppFavicon';
 import { ApiError, fetchJson } from '../api';
@@ -11,6 +11,7 @@ import { errorMessageOf } from '../utils';
 import { persianRequired } from '../lib/ui/persianRequired';
 import { PASSWORD_NOTICE_ID, PASSWORD_SHOULD_CHANGE_NOTICE } from '../lib/auth/passwordPolicy';
 import { mustChangePassword } from '../lib/auth/passwordReset';
+import { SECOND_STEP_REQUIRED, SECOND_STEP_REQUIRED_MESSAGE, SECOND_STEP_WRONG } from '../lib/auth/secondStep';
 
 interface LoginPageProps {
   onLogin: (user: User, token: string) => void;
@@ -22,6 +23,10 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
   const fieldId = useId();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  // the second step: asked by the server after a right password, for an account that has turned it on
+  const [codeAsked, setCodeAsked] = useState(false);
+  const [code, setCode] = useState('');
+  const codeField = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   const [isSetup, setIsSetup] = useState<boolean | null>(null);
   const versionLabel = useAppVersionLabel();
@@ -74,7 +79,7 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
     try {
       const res = await fetchJson('/login', {
         method: 'POST',
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify(codeAsked ? { username, password, code } : { username, password })
       });
       if (res.success) {
         onLogin(res.user, res.token);
@@ -82,6 +87,15 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
         if (res.passwordTooSimple && !mustChangePassword(res.user)) toast(PASSWORD_SHOULD_CHANGE_NOTICE, { id: PASSWORD_NOTICE_ID, duration: 15_000 });
       }
     } catch (err) {
+      const reason = err instanceof ApiError ? err.code : null;
+      if (reason === SECOND_STEP_REQUIRED) {
+        setCodeAsked(true);
+        return;
+      }
+      setCode('');
+      if (reason === SECOND_STEP_WRONG) codeField.current?.focus();
+      // a wrong code is typed again; any other refusal (a lock, a password changed meanwhile) starts from the password
+      if (reason !== SECOND_STEP_WRONG) setCodeAsked(false);
       setError(errorMessageOf(err) || 'خطا در ارتباط با سرور');
       // v9.0.220 (TD-539): قفل فقط از `locked` و `remainingMinutes` پاسخ؛ ۴۲۹ عمومی درخواست‌ها قفل نیست و شمارشی ندارد
       const minutes = err instanceof ApiError && err.status === 429 ? loginLockoutMinutes(err.details) : null;
@@ -146,13 +160,34 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
             </div>
           </div>
         ) : error ? (
-          <div className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-lg mb-4 text-xs font-medium flex items-center gap-2">
+          <div role="alert" className="bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-lg mb-4 text-xs font-medium flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>{error}</span>
           </div>
         ) : null}
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {codeAsked ? (
+            <div>
+              <p role="status" className="mb-3 rounded-lg bg-blue-50 p-3 text-xs leading-6 text-blue-900">{SECOND_STEP_REQUIRED_MESSAGE}</p>
+              <label htmlFor={`${fieldId}-code`} className="block text-sm font-medium text-slate-700 mb-1">کد شش‌رقمی</label>
+              <input id={`${fieldId}-code`} ref={codeField}
+                {...persianRequired('کد شش‌رقمی')}
+                autoFocus
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                maxLength={7}
+                type="text"
+                value={code}
+                onChange={e => setCode(e.target.value)}
+                className="w-full px-3 py-2 border rounded-lg text-center text-lg tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-500"
+                dir="ltr"
+              />
+              <button type="button" onClick={() => { setCodeAsked(false); setCode(''); setError(''); }} className="mt-3 min-h-[44px] text-xs text-slate-600 underline md:min-h-0">
+                بازگشت به نام کاربری و رمز
+              </button>
+            </div>
+          ) : (<>
           <div>
             <label htmlFor={`${fieldId}-username`} className="block text-sm font-medium text-slate-700 mb-1">نام کاربری</label>
             <div className="relative">
@@ -197,7 +232,8 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
               </button>
             </div>
           </div>
-          
+          </>)}
+
           <button 
             type="submit" 
             disabled={isSaving || isLocked} 

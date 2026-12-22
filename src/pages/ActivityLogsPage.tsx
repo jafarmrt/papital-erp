@@ -43,6 +43,7 @@ const ACTION_BADGE_STYLES: Record<string, { className: string; icon: typeof Hist
   DELETE: { className: 'bg-rose-50 text-rose-700 border-rose-200', icon: Trash2 },
   LOGIN: { className: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: KeyRound },
   LOGIN_FAILED: { className: 'bg-rose-50 text-rose-700 border-rose-300', icon: AlertCircle },
+  LOGIN_CODE_ASKED: { className: 'bg-amber-50 text-amber-700 border-amber-200', icon: KeyRound },
   LOGOUT: { className: 'bg-slate-100 text-slate-700 border-slate-300', icon: LogOut },
   SETTING_CHANGE: { className: 'bg-purple-50 text-purple-700 border-purple-200', icon: SettingsIcon },
   PURGE: { className: 'bg-orange-50 text-orange-700 border-orange-300', icon: Trash2 },
@@ -642,6 +643,13 @@ export default function ActivityLogsPage() {
                               <div className="bg-white p-3 rounded-lg border border-slate-200">
                                 <span className="text-slate-400 block mb-0.5 text-2xs">شیوه احراز هویت:</span>
                                 <span className="font-semibold text-slate-800">{selectedLog.details.method}</span>
+                              </div>
+                            )}
+
+                            {selectedLog.details.newDevice === true && (
+                              <div className="bg-white p-3 rounded-lg border border-amber-200 bg-amber-50/30">
+                                <span className="text-amber-600 block mb-0.5 text-2xs">مرورگر یا دستگاه:</span>
+                                <span className="font-bold text-amber-800">تازه؛ نخستین ورود به این حساب با آن، یا نخستین ورود پس از عوض شدن رمز یا بستن دستگاه‌ها</span>
                               </div>
                             )}
 

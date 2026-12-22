@@ -6,7 +6,7 @@ import { isoToJalaliDate } from '../../src/utils/calendarDate';
 /**
  * v10 (I-02): shared kit of the four business flow specs (purchase, project production and delivery, payroll and
  * payment, treasury and cheque). The browser drives the step under test; the API prepares what the step needs and
- * the database is read only to check the result down to the accounting voucher rows.
+ * the database is read only to check the result down to the accounting voucher rows. v12: `flows/reports.spec.ts` uses it too.
  */
 const BASE_URL = `http://localhost:${Number(process.env.E2E_PORT || 3100)}`;
 

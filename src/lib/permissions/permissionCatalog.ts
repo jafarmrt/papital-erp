@@ -224,7 +224,9 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
     category: 'فروشگاه سایت',
     permissions: [
       { key: 'storefront.view', title: 'مشاهده تنظیمات فروشگاه سایت', description: 'دیدن کالاهای منتشرشده روی سایت، روش‌ها و نرخ‌های ارسال، کارت و شبای دریافت پول و لیست‌های قیمت سایت' },
-      { key: 'storefront.manage', title: 'مدیریت فروشگاه سایت', description: 'انتشار و برداشتن کالا از سایت، نشانی و متن جست‌وجوی کالا، روش‌ها و نرخ‌های ارسال، کارت و شبا، سقف ارسال رایگان و ساخت کلید برنامه سایت', requires: ['storefront.view'] },
+      { key: 'storefront.manage', title: 'مدیریت فروشگاه سایت', description: 'انتشار و برداشتن کالا از سایت، نشانی و متن جست‌وجوی کالا، روش‌ها و نرخ‌های ارسال و سقف ارسال رایگان؛ عوض کردن کارت، شبا و حساب دریافت پول افزون بر این مجوز خزانه را هم می‌خواهد', requires: ['storefront.view'] },
+      // given to no role by default: a new key stops the site until it is put on the site's server
+      { key: 'storefront.key', title: 'ساخت کلید برنامه سایت', description: 'ساخت کلید تازه برای برنامه سایت؛ کلید پیشین همان دم از کار می‌افتد و سایت تا گذاشتن کلید تازه روی سرور آن، کالایی نشان نمی‌دهد', requires: ['storefront.view'] },
       // v12 phase 9b (V12_SITE_NEXT_START_PLAN.md §6): menus now, news, pages and banners from phase 10; apart from
       // storefront.manage, so an editor of content never reaches the card, the prices or the site's key
       { key: 'site_content.view', title: 'مشاهده منوها و محتوای سایت', description: 'دیدن منوی بالا، منوی همبرگری، پاورقی و نوار پایین گوشی سایت و آنچه هر پیوند به آن می‌رود، و دیدن صفحه‌ها و خبرهای سایت و پیش‌نویس آن‌ها، و متن و تصویر کالکشن‌ها' },

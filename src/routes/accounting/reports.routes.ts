@@ -8,6 +8,9 @@ import { authorizePermission } from '../../middleware/authorize.js';
 import { AccountingService } from '../../services/accounting.service.js';
 import { validate } from '../../middleware/validate.js';
 import { asyncHandler } from '../../middleware/asyncHandler.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { openBalance } from '../../services/reports/agingReport.service.js';
+import type { FinancialSummaryStats } from '../../types.js';
 import { orm } from '../../db/drizzle.js';
 import { eq, and, asc, desc } from 'drizzle-orm';
 import { workflowInstances, workflowHistoryLogs, workflowStates } from '../../db/schema.js';
@@ -33,8 +36,12 @@ const router = Router();
 // 1. STATS & OVERVIEW
 // ==========================================
 const getStatsHandler = asyncHandler(async (req, res) => {
-  const [overview, drafts] = await Promise.all([AccountingService.getFinancialOverviewStats(), AccountingService.readUncountedDrafts()]);
-  const stats = { ...overview, drafts };
+  const today = await businessTodayIsoDate();
+  // v12: the receivables and payables are the numbers of the aging report, as on the main dashboard
+  const [overview, drafts, receivables, payables] = await Promise.all([
+    AccountingService.getFinancialOverviewStats(), AccountingService.readUncountedDrafts(), openBalance('receivable', today), openBalance('payable', today),
+  ]);
+  const stats: FinancialSummaryStats = { ...overview, receivables, payables, drafts };
   res.json({ stats, ...stats });
 });
 router.get('/accounting/stats', authorizePermission('accounting.view'), getStatsHandler);

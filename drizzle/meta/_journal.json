@@ -421,6 +421,41 @@
       "when": 1800213100000,
       "tag": "0059_rial_settlement_of_foreign_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1800223100000,
+      "tag": "0060_security_notice_category",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1800233100000,
+      "tag": "0061_payslip_statutory_calculated",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1800243100000,
+      "tag": "0062_requisition_content_edited_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1800253100000,
+      "tag": "0063_order_price_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1800263100000,
+      "tag": "0064_user_second_steps",
+      "breakpoints": true
     }
   ]
 }

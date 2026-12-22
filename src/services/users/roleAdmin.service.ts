@@ -8,8 +8,10 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import { ROLE_CODE_PATTERN } from '../../middleware/authorize.js';
 import { isCatalogPermission, isSystemAdminRole, missingRequiredPermissions, withRequiredPermissions } from '../../lib/permissions/permissionCatalog.js';
 import { assertGrantWithinOwn, assertNotOwnRole, assertRemovalWithinOwn, grantorPermissions } from './grantBoundary.js';
+import { lockSystemAdminSet } from './lastAdminGuard.js';
 import { WORKSHOP_LONG_SESSION_PERMISSION } from '../../lib/permissions/workshopPermissions.js';
 import { invalidateUserAuthCache } from '../../middleware/auth.js';
+import { notifyAdmins } from '../notifications/securityNotices.js';
 
 export type RoleRow = typeof roles.$inferSelect;
 
@@ -84,6 +86,9 @@ export async function createRole(req: Request, input: RoleCreateInput): Promise<
 export async function updateRole(req: Request, roleId: number, input: RoleUpdateInput): Promise<void> {
   const grantor = await grantorPermissions(req.user?.role);
   const updated = await orm.transaction(async (tx) => {
+    // before the role's row, in the order of a user's edit: that edit holds this lock and an admin's row when it reads a role,
+    // and the notice at the end of this one reads the admins
+    await lockSystemAdminSet(tx);
     const [targetRole] = await tx.select().from(roles).where(eq(roles.id, roleId)).for('update');
     if (!targetRole) throw new NotFoundError(ROLE_NOT_FOUND);
     // v9.0.129 (TD-520، ت۳): نقش خود ویرایشگر ویرایش نمی‌شود
@@ -146,6 +151,7 @@ export async function updateRole(req: Request, roleId: number, input: RoleUpdate
         ...(longSessionTouched ? { sessionsEndedUserIds } : {}),
       },
     });
+    if (addedPermissions.length > 0 || removedPermissions.length > 0) await notifyAdmins(tx, 'role_permissions', { exceptUserId: req.user?.id });
     return { code: targetRole.code, sessionsEndedUserIds };
   });
   invalidateRoleCache(updated.code);

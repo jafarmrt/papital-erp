@@ -80,7 +80,6 @@
     "src/services/events/eventActionEngineService.ts": 5,
     "src/services/events/integrationDelivery.service.ts": 1,
     "src/services/media/mediaStorage.ts": 1,
-    "src/services/notifications/notificationRecipients.ts": 1,
     "src/services/system/bootData.ts": 2,
     "src/services/system/dataExport.service.ts": 1
   },

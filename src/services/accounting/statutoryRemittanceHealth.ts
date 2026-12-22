@@ -35,6 +35,7 @@ export async function findStatutoryPaymentsWithoutPersonnel(): Promise<Statutory
     SELECT i.account_id FROM journal_voucher_items i
       JOIN journal_vouchers v ON v.id = i.voucher_id AND v.is_deleted = 0
      WHERE i.is_deleted = 0 AND i.account_id IN (${sql.join(accounts.map(a => sql`${a.id}`), sql`, `)}) AND ${noPersonnel}
+       AND NOT (v.status = 'draft' AND COALESCE(v.reference_number, '') ~ '^(REV-V|VOID-REPOST-V)')
      GROUP BY i.account_id
     HAVING SUM(i.debit - i.credit) > 0`);
   const open = (net.rows as Array<{ account_id: unknown }>).map(r => Number(r.account_id));
@@ -52,7 +53,7 @@ export async function findStatutoryPaymentsWithoutPersonnel(): Promise<Statutory
        AND COALESCE(v.reference_number, '') NOT LIKE 'VOID-REPOST-V%'
        AND NOT EXISTS (
          SELECT 1 FROM journal_vouchers r
-          WHERE r.is_deleted = 0 AND r.reference_id = v.id
+          WHERE r.is_deleted = 0 AND r.status <> 'draft' AND r.reference_id = v.id
             AND r.reference_number IN ('REV-V' || v.voucher_number::text, 'VOID-REPOST-V' || v.voucher_number::text))
      GROUP BY v.id, v.voucher_number, v.date, a.code, a.name
     HAVING SUM(i.debit - i.credit) > 0

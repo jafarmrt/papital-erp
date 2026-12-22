@@ -11,7 +11,7 @@ import { reportDayFileName, type ReportCell, type ReportSheet } from './reportEx
  * گزارش»، از ردیف‌های سند با تفصیلی همان طرف حساب (قاعده TD-416 صورت‌حساب). ردیف کاهنده به ترتیب از قدیمی‌ترین ردیف
  * افزاینده کم می‌شود و آنچه می‌ماند به سن تاریخ سند خودش می‌رود (فاکتور سررسید ندارد، ت۸). مانده سوی دیگر (پیش‌دریافت یا
  * پیش‌پرداخت) جدا و بی سن است. سند پیش‌نویس پیش‌فرض شمرده می‌شود و سهمش جدا نشان داده می‌شود (ت۱۰). چک وصول‌نشده طرف
- * حساب ستون جداست (ت۱۱). مبلغ‌ها رشته دهدهی‌اند؛ نمای «همه ارزها» ردیف ارزی را با نرخ خودش به ریال می‌آورد (TD-260).
+ * حساب ستون جداست (ت۱۱) و با مانده سن‌دار «مطالبات» یا «بدهی» همه صفحه‌ها را می‌سازد (`openBalance.ts`، v12). مبلغ‌ها رشته دهدهی‌اند؛ نمای «همه ارزها» ردیف ارزی را با نرخ خودش به ریال می‌آورد (TD-260).
  */
 
 export const AGING_KINDS = ['receivable', 'payable'] as const;
@@ -111,6 +111,14 @@ export interface AgingRow extends AgingAmounts {
 
 export interface AgingTotals extends AgingAmounts {
   partyCount: number;
+  /** v12: the part of the pending and bounced cheques whose debt went back to the party's account (`chequesCte`); null without cheques */
+  chequesInDocuments: string | null;
+  /**
+   * v12: what the draft vouchers add to what the parties owe (ages and cheques) and what they take from it, party by party
+   * (`draft` is the sum of both sides and of the prepayments); null with «فقط تأییدشده»
+   */
+  draftAdded: string | null;
+  draftDeducted: string | null;
 }
 
 export interface AgingReport {
@@ -130,6 +138,8 @@ export interface AgingReport {
   account: { code: string; name: string };
   /** ستون‌های چک (چک‌ها فقط ریالی‌اند، TD-275) */
   chequesApply: boolean;
+  /** v12: the cheques are read as they stand today, so only the report of today adds them to the open documents */
+  isToday: boolean;
 }
 
 /** پیش‌فرض زبانه، همان پیش‌فرض کارساز: مطالبات تا امروز، همه ارزها به ریال، با پیش‌نویس، بیشترین مانده نخست */

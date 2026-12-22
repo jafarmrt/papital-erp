@@ -1,10 +1,11 @@
-import { ArrowUpRight, ArrowDownLeft, Wallet, Building2, CreditCard, FileText, TrendingUp, TrendingDown, PlusCircle } from 'lucide-react';
+import { ArrowDownLeft, Wallet, Building2, CreditCard, FileText, TrendingUp, TrendingDown, PlusCircle } from 'lucide-react';
 import { formatPersianPrice, formatPersianNumber, formatPersianDate, toPersianDigits } from '../../utils';
 import type { FinancialSummaryStats, JournalVoucher, Cheque } from '../../types';
 import { voucherMakerName } from '../../lib/accounting/voucherListViewer';
 import { voucherShownTotal } from '../../lib/accounting/voucherPrintAmounts';
 import { CashBankTotals } from './CashBankTotals';
 import { DashboardSecondaryStats } from './DashboardSecondaryStats';
+import { OpenBalanceCard } from './OpenBalanceCard';
 import { UncountedDraftsNotice } from './reports/UncountedDraftsNotice';
 
 interface AccountingDashboardProps {
@@ -23,8 +24,8 @@ interface AccountingDashboardProps {
   canRecordTreasury: boolean;
   canRecordCheque: boolean;
   /**
-   * v10.0.122 (TD-1121): کارت‌های مطالبات، بدهی‌ها و سود خالص فقط برای دارنده `accounting.reports` (کلید برگه گزارش‌ها)
-   * به گزارش می‌روند و کارت موجودی نقد فقط برای دارنده `accounting.treasury` به خزانه؛ پیش‌تر خزانه‌دار با کلیک به
+   * v10.0.122 (TD-1121): کارت‌های مطالبات، بدهی‌ها و سود خالص فقط برای دارنده `accounting.reports` (کلید برگه گزارش‌ها
+   * و گزارش سن) به گزارش می‌روند و کارت موجودی نقد فقط برای دارنده `accounting.treasury` به خزانه؛ پیش‌تر خزانه‌دار با کلیک به
    * صفحه‌ای می‌رسید که اجازه‌اش را نداشت
    */
   canOpenReports: boolean;
@@ -98,8 +99,8 @@ export function AccountingDashboard({
         </div>
       </div>
 
-      {/* cash and cheques come from the treasury and do not wait for a voucher; the other cards do */}
-      <UncountedDraftsNotice drafts={stats?.drafts} missingFrom="در مطالبات، بدهی‌ها، درآمد و سود این صفحه" />
+      {/* cash and cheques come from the treasury, and the receivables and payables count the drafts and say so themselves */}
+      <UncountedDraftsNotice drafts={stats?.drafts} missingFrom="در درآمد و سود این صفحه" />
 
       {/* Main KPI Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -117,53 +118,8 @@ export function AccountingDashboard({
           <CashBankTotals total={stats?.totalCashAndBank} byCurrency={stats?.cashAndBankByCurrency} />
         </div>
 
-        {/* Receivables */}
-        <div
-          {...linkCard('reports?subTab=party_ledger&partyType=customer', canOpenReports).props}
-          className={`bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm transition group ${linkCard('reports?subTab=party_ledger&partyType=customer', canOpenReports).cursor}`}
-          title="مشاهده گردش حساب و کاردکس مطالبات تجاری (مشتریان)"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">مطالبات تجاری (مشتریان)</span>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-110 transition">
-              <ArrowUpRight className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-xl font-black text-blue-600 dark:text-blue-400">
-            {formatPersianPrice(stats?.totalReceivables || 0)}
-          </div>
-          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">مانده بدهکاران تجاری و اسناد دریافتنی</p>
-          {canOpenReports && (
-            <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700/50 flex items-center justify-between text-[11px] text-blue-600 dark:text-blue-400 font-bold">
-              <span>مشاهده صورت‌حساب و گردش مشتریان</span>
-              <span className="group-hover:translate-x-[-3px] transition-transform">←</span>
-            </div>
-          )}
-        </div>
-
-        {/* Payables */}
-        <div
-          {...linkCard('reports?subTab=party_ledger&partyType=supplier', canOpenReports).props}
-          className={`bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm transition group ${linkCard('reports?subTab=party_ledger&partyType=supplier', canOpenReports).cursor}`}
-          title="مشاهده گردش حساب و کاردکس بدهی‌ها و تعهدات تجاری"
-        >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">بدهی‌ها و تعهدات جاری (تجاری)</span>
-            <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 flex items-center justify-center group-hover:scale-110 transition">
-              <ArrowDownLeft className="w-5 h-5" />
-            </div>
-          </div>
-          <div className="text-xl font-black text-rose-600 dark:text-rose-400">
-            {formatPersianPrice(stats?.totalPayables || 0)}
-          </div>
-          <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">مانده بستانکاران و اسناد پرداختنی</p>
-          {canOpenReports && (
-            <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700/50 flex items-center justify-between text-[11px] text-rose-600 dark:text-rose-400 font-bold">
-              <span>مشاهده صورت‌حساب و بدهی به تامین‌کنندگان</span>
-              <span className="group-hover:translate-x-[-3px] transition-transform">←</span>
-            </div>
-          )}
-        </div>
+        <OpenBalanceCard kind="receivable" balance={stats?.receivables} canOpenReport={canOpenReports} />
+        <OpenBalanceCard kind="payable" balance={stats?.payables} canOpenReport={canOpenReports} />
 
         {/* Net Profit */}
         <div

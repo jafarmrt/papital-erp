@@ -13,6 +13,7 @@ import {
 import {
   AGING_KINDS, AGING_REPORT_DEFAULT_LIMIT, AGING_REPORT_EXPORT_LIMIT, AGING_REPORT_MAX_LIMIT, AGING_SORTS,
 } from '../lib/reports/agingReport.js';
+import { LEDGER_CHECK_VOIDED_LIMIT } from '../lib/reports/ledgerCheck.js';
 import { REPORT_COMPARE_MODES, REPORT_PERIOD_UNITS, presetRange } from '../lib/reports/reportPeriods.js';
 import {
   SALES_CHANNELS, SALES_DIMENSIONS, SALES_REPORT_DEFAULT_LIMIT, SALES_REPORT_EXPORT_LIMIT, SALES_REPORT_MAX_LIMIT,
@@ -23,9 +24,9 @@ import {
 import {
   PURCHASE_DIMENSIONS, PURCHASE_REPORT_DEFAULT_LIMIT, PURCHASE_REPORT_EXPORT_LIMIT, PURCHASE_REPORT_MAX_LIMIT,
 } from '../lib/reports/purchaseReport.js';
-import { agingReport } from '../services/reports/agingReport.service.js';
+import { agingReport, openBalance } from '../services/reports/agingReport.service.js';
 import { purchaseReport } from '../services/reports/purchaseReport.service.js';
-import { dashboardReceivablesSummary, dashboardSalesSummary, salesChartSeries } from '../services/reports/salesCharts.service.js';
+import { dashboardSalesSummary, salesChartSeries } from '../services/reports/salesCharts.service.js';
 import { salesReport } from '../services/reports/salesReport.service.js';
 import { vatReport } from '../services/reports/vatReport.service.js';
 
@@ -92,6 +93,7 @@ router.get('/reports/sales', requirePermission(SALES_REPORT_PERMISSION), validat
   }, {
     cost: await can(req.user, ...ITEM_COST_READ_PERMISSIONS),
     ledger: await can(req.user, ...LEDGER_CHECK_PERMISSIONS),
+    voidedLimit: exportAll ? SALES_REPORT_EXPORT_LIMIT : LEDGER_CHECK_VOIDED_LIMIT,
   });
   res.json(report);
 }));
@@ -226,6 +228,9 @@ router.get('/reports/purchases', requirePermission(PURCHASE_REPORT_PERMISSION), 
     compare: query.compare ?? 'none',
     page: exportAll ? 1 : Number(query.page ?? 1),
     limit: exportAll ? PURCHASE_REPORT_EXPORT_LIMIT : Math.min(Number(query.limit ?? PURCHASE_REPORT_DEFAULT_LIMIT), PURCHASE_REPORT_MAX_LIMIT),
+  }, {
+    ledger: await can(req.user, ...LEDGER_CHECK_PERMISSIONS),
+    voidedLimit: exportAll ? PURCHASE_REPORT_EXPORT_LIMIT : LEDGER_CHECK_VOIDED_LIMIT,
   }));
 }));
 
@@ -233,7 +238,7 @@ router.get('/reports/dashboard-summary', requirePermission(...DASHBOARD_SALES_WI
   const today = await businessTodayIsoDate();
   const [sales, receivables] = await Promise.all([
     can(req.user, SALES_REPORT_PERMISSION).then(ok => (ok ? dashboardSalesSummary(today) : null)),
-    can(req.user, AGING_REPORT_PERMISSION).then(ok => (ok ? dashboardReceivablesSummary(today) : null)),
+    can(req.user, AGING_REPORT_PERMISSION).then(ok => (ok ? openBalance('receivable', today) : null)),
   ]);
   res.json({ sales, receivables });
 }));

@@ -10,6 +10,8 @@ import { useSupplierSelectOptions } from '../../hooks/useEntitySelectors';
 import { supplierNameOption } from '../../lib/documents/documentPartyKind';
 import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { OverOrderWarning, type OverOrderedItem } from './OverOrderWarning';
+import { OrderPriceWarning } from './OrderPriceNotice';
+import { orderPriceOverruns } from '../../lib/procurement/orderPriceLimit';
 import { requisitionRowRemaining } from '../../lib/procurement/requisitionFields';
 import { overOrdersFromError } from '../../lib/procurement/overOrderError';
 import { lineAmount, sumAmounts } from '../../lib/procurement/procurementNumbers';
@@ -389,6 +391,9 @@ export function SplitOrderModal({
       setIsSubmitting(false);
     }
   };
+
+  // v12: prices far above the approved estimate; the server decides again when it stores the order
+  const priceOverruns = orderPriceOverruns(requisitionItems, packages.flatMap(p => p.items));
 
   const grandTotal = sumAmounts(packages, p => sumAmounts(p.items, i => lineAmount(i.quantity, i.unitPrice)));
 
@@ -790,6 +795,8 @@ export function SplitOrderModal({
           </div>
 
           <OverOrderWarning items={shownOverOrders} reason={overOrderReason} onReasonChange={setOverOrderReason} />
+
+          <OrderPriceWarning items={priceOverruns} />
 
           {/* REQUISITION CLOSURE & DISCREPANCY REASON CARD */}
           <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">

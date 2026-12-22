@@ -12,9 +12,11 @@ import { isSyntheticTestUsername, SYNTHETIC_USERNAME_REFUSED } from '../../lib/s
 import { PASSWORD_TOO_SIMPLE, simplePasswordError } from '../../lib/auth/passwordPolicy.js';
 import { USERNAME_OF_DELETED_USER, deletedUsernameMessage } from '../../lib/users/userRestore.js';
 import { USERNAME_FORMAT_INVALID, usernameFormatError, usernameKey } from '../../lib/users/usernameRules.js';
+import { oneTryAtATime } from '../auth/oneTryAtATime.js';
 import { allowPreviousTokenVersion, refuseTokenGrace } from '../auth/tokenVersionGrace.js';
 import { passwordChangeLockMinutes, passwordChangeLockedError, recordPasswordChangeFailure, resetPasswordChangeFailures, verifyPasswordConstantWork } from '../auth/loginSecurity.service.js';
 import { lockSystemAdminSet, assertAnotherActiveAdmin, assertMayTouchAdminAccounts, SYSTEM_ADMIN_ROLE } from './lastAdminGuard.js';
+import { notifyAdmins } from '../notifications/securityNotices.js';
 import { closeUserAccount } from './userAccountClose.js';
 import { assertAssignableRole, assertManageableAccount, assertNotOwnAccountRole, grantorPermissions } from './grantBoundary.js';
 
@@ -46,7 +48,7 @@ function isUniqueViolation(err: unknown, constraint?: string): boolean {
   return (e?.cause?.constraint || e?.constraint) === constraint || text.includes(`"${constraint}"`);
 }
 
-const hashPassword = async (password: string) => bcrypt.hash(password, await bcrypt.genSalt(10));
+export const hashPassword = async (password: string) => bcrypt.hash(password, await bcrypt.genSalt(10));
 
 /** A new password is not a common one and does not hold the username (`passwordPolicy.ts`); its length is checked by the route */
 function assertPasswordNotSimple(password: string, username: string): void {
@@ -87,15 +89,19 @@ export async function updateOwnProfile(req: Request, userId: number, input: Prof
       throw new BadRequestError('جهت تغییر رمز عبور، وارد کردن رمز عبور فعلی الزامی است');
     }
     // v10.0.191 (TD-961): wrong current passwords lock the change progressively, like the login pair
-    const lockedFor = passwordChangeLockMinutes(userId);
-    if (lockedFor !== null) throw passwordChangeLockedError(lockedFor);
-    const isMatch = await verifyPasswordConstantWork(input.current_password, u.password);
-    if (!isMatch) {
-      const lockMinutes = recordPasswordChangeFailure(userId);
-      if (lockMinutes > 0) throw passwordChangeLockedError(lockMinutes);
-      throw new BadRequestError('رمز عبور فعلی اشتباه است');
-    }
-    resetPasswordChangeFailures(userId);
+    // full review, package 1: tries sent together are compared one after another, each against the count of those before it
+    const currentPassword = input.current_password;
+    await oneTryAtATime(userId, async () => {
+      const lockedFor = passwordChangeLockMinutes(userId);
+      if (lockedFor !== null) throw passwordChangeLockedError(lockedFor);
+      const isMatch = await verifyPasswordConstantWork(currentPassword, u.password);
+      if (!isMatch) {
+        const lockMinutes = recordPasswordChangeFailure(userId);
+        if (lockMinutes > 0) throw passwordChangeLockedError(lockMinutes);
+        throw new BadRequestError('رمز عبور فعلی اشتباه است');
+      }
+      resetPasswordChangeFailures(userId);
+    });
     assertPasswordNotSimple(input.new_password, u.username);
     updateData.password = await hashPassword(input.new_password);
     updateData.mustResetPassword = 0;
@@ -192,6 +198,7 @@ export async function createUser(req: Request, input: UserCreateInput): Promise<
           mustResetPassword: true,
         }
       });
+      if (role === SYSTEM_ADMIN_ROLE) await notifyAdmins(tx, 'admin_account');
       return { id: info.id, username: tUsername, full_name: tFullName, role };
     });
   } catch (err) {
@@ -270,6 +277,8 @@ export async function updateUser(req: Request, targetUserId: number, input: User
           ...(passwordChanged ? { mustResetPassword: updateData.mustResetPassword === 1 } : {})
         }
       });
+      if (roleChanged && role === SYSTEM_ADMIN_ROLE) await notifyAdmins(tx, 'admin_account');
+      else if (roleChanged) await notifyAdmins(tx, 'user_role', { exceptUserId: req.user?.id });
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw new BadRequestError('اطلاعات یکتا با حساب کاربری دیگری تداخل دارد');
@@ -344,6 +353,7 @@ export async function restoreUser(req: Request, targetUserId: number, input: { p
         mustResetPassword: true,
       }
     });
+    if (role === SYSTEM_ADMIN_ROLE) await notifyAdmins(tx, 'admin_account');
     return { id: targetUserId, username: target.username, full_name: name, role };
   }).catch((err: unknown) => {
     if (isUniqueViolation(err, USERNAME_KEY_INDEX)) throw new ConflictError(USERNAME_TAKEN_DURING_RESTORE, undefined, USERNAME_HELD_BY_LIVE_USER);

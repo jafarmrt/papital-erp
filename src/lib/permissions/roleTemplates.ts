@@ -155,7 +155,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
     // finalize keys (owner's decision 15, proposal 2); `media.view` picks the picture of a campaign page
     code: 'site_manager',
     name: 'مدیر سایت',
-    description: 'کالاها، تنظیمات، سفارش‌ها و خریداران سایت تازه؛ تأیید پرداخت مجوز خزانه را جدا می‌خواهد',
+    description: 'کالاها، تنظیمات، سفارش‌ها و خریداران سایت تازه؛ تأیید پرداخت، عوض کردن کارت و حساب دریافت، و ساخت کلید سایت مجوز جدا می‌خواهد',
     permissions: [
       'storefront.view', 'storefront.manage', 'site_content.view', 'site_content.manage', 'site_orders.view',
       'site_orders.manage', 'site_buyers.view', 'site_buyers.manage', 'site_messages.view', 'site_messages.manage',

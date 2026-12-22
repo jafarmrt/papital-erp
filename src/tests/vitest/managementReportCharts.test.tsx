@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { toStorageDate } from '../../utils/calendarDate';
 import {
-  OTHER_CATEGORIES_LABEL, agingChartBars, categoryShareBars, receivablesOf, sparklinePoints, trendPeriodFor,
+  OTHER_CATEGORIES_LABEL, agingChartBars, categoryShareBars, sparklinePoints, trendPeriodFor,
   type DashboardSummary,
 } from '../../lib/reports/reportCharts';
 import { purchaseReportFileName, purchaseReportSheet, type PurchaseAmounts, type PurchaseReport } from '../../lib/reports/purchaseReport';
@@ -86,10 +86,9 @@ describe('report chart data (D-03)', () => {
     expect(categoryShareBars(rows.slice(0, 2), '0').map(b => b.percent)).toEqual([null, null]);
   });
 
-  it('gives the five aging bars their share and sums the receivables over 90 days', () => {
+  it('gives the five aging bars their share', () => {
     const buckets = { upTo30: '500', upTo60: '200', upTo90: '100', upTo180: '150', over180: '50' };
     expect(agingChartBars(buckets).map(b => `${b.key}:${b.percent}`)).toEqual(['upTo30:50', 'upTo60:20', 'upTo90:10', 'upTo180:15', 'over180:5']);
-    expect(receivablesOf(buckets)).toEqual({ total: '1000', over90: '200' });
   });
 
   it('draws the dashboard trend right to left, the first month on the right', () => {
@@ -147,6 +146,7 @@ function samplePurchaseReport(over: Partial<PurchaseReport> = {}): PurchaseRepor
     currency: 'all', groupBy: 'supplier', thenBy: null, period: 'month',
     rows: [{ ...amounts(), group: { key: 'p4', label: 'تأمین‌کننده نمونه', code: null, unit: null }, then: null, previousNet: null, changePercent: null }],
     total: 1, page: 1, limit: 50, totals: amounts(), comparison: null,
+    ledger: null, ledgerUnavailable: 'no_access',
     topSuppliers: [{ key: 'p4', label: 'تأمین‌کننده نمونه', code: null, unit: null, quantity: null, net: '5480000' }],
     topItems: [{ key: '9', label: 'مهره کریستالی', code: 'R-9', unit: 'عدد', quantity: '30', net: '5080000' }],
     unconvertedDocuments: 0,
@@ -176,7 +176,14 @@ describe('purchase report (D-03)', () => {
   it('shows the purchase tab by supplier and exports it with its top lists', async () => {
     viewerPermissions = ['reports.purchases'];
     fetchJson.mockImplementation((url: string) => {
-      if (String(url).startsWith('/reports/purchases')) return Promise.resolve(samplePurchaseReport());
+      if (String(url).startsWith('/reports/purchases')) return Promise.resolve(samplePurchaseReport({
+        ledgerUnavailable: null,
+        unconvertedDocuments: 1,
+        ledger: {
+          reportNet: '5480000', approved: '5480090', draft: '0', ledgerTotal: '5480090', difference: '-90', accounts: [], unexplained: '-40', tolerance: 1,
+          voided: { rows: [{ id: 9, type: 'receipt', refNumber: 'N-9', party: null, date: '2026-10-25', voidedOn: '2026-12-01', ledger: '50', vouchers: [] }], rowCount: 1, difference: '-50' },
+        },
+      }));
       if (String(url).startsWith('/categories')) return Promise.resolve([{ name: 'مهره', type: 'raw_material' }]);
       return Promise.resolve({ success: true, data: [] });
     });
@@ -184,6 +191,8 @@ describe('purchase report (D-03)', () => {
     expect((await screen.findAllByText('تأمین‌کننده نمونه')).length).toBeGreaterThan(0);
     expect(screen.getByRole('tab', { name: 'خرید' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('tab', { name: 'فروش' })).toBeNull();
+    expect(screen.getByTestId('ledger-check-voided').textContent).toContain('رسید خرید N-۹');
+    expect(screen.getByText(/سند ارزی بی نرخ هم در گزارش نیست/)).toBeTruthy();
     const url = String(fetchJson.mock.calls.find(([u]) => String(u).startsWith('/reports/purchases'))?.[0]);
     expect(url).toContain('groupBy=supplier');
     expect(url).toContain('currency=all');
@@ -192,7 +201,7 @@ describe('purchase report (D-03)', () => {
     fireEvent.click(screen.getByRole('button', { name: /خروجی اکسل/ }));
     await waitFor(() => expect(downloadReportWorkbook).toHaveBeenCalledTimes(1));
     const [sheets, fileName] = downloadReportWorkbook.mock.calls[0] as [Array<{ name: string }>, string];
-    expect(sheets.map(s => s.name)).toEqual(['گزارش خرید', 'ده تأمین‌کننده بزرگ', 'ده کالای پرخرید']);
+    expect(sheets.map(s => s.name)).toEqual(['گزارش خرید', 'ده تأمین‌کننده بزرگ', 'ده کالای پرخرید', 'سندهای باطل‌شده']);
     expect(fileName).toBe('گزارش-خرید-۱۴۰۵-۰۸.xlsx');
   });
 });
@@ -205,7 +214,10 @@ const summary = (over: Partial<DashboardSummary> = {}): DashboardSummary => ({
     trend: ['۰۳', '۰۴', '۰۵', '۰۶', '۰۷', '۰۸'].map((m, i) => ({ key: `1405/${i + 3}`, label: `ماه ${m}`, value: String((i + 1) * 1_000_000) })),
     unconvertedDocuments: 1,
   },
-  receivables: { asOf: iso('1405/08/14'), total: '40000000', over90: '7000000', partyCount: 4 },
+  receivables: {
+    kind: 'receivable', total: '40000000', openDocuments: '40000000', over90: '7000000', pendingCheques: '0', bouncedCheques: '0',
+    advance: '0', chequesInDocuments: '0', draftAdded: '0', draftDeducted: '0',
+  },
   ...over,
 });
 
@@ -218,7 +230,7 @@ describe('dashboard sales widget (D-03)', () => {
     expect(screen.getByText('+۲۰٪ نسبت به همان روزهای ماه قبل')).toBeTruthy();
     expect(screen.getByRole('img').getAttribute('aria-label')).toContain('ماه ۰۳');
     expect(screen.getByText('مطالبات از مشتریان')).toBeTruthy();
-    expect(screen.getByText('بالای ۹۰ روز: ۷٬۰۰۰٬۰۰۰ ریال')).toBeTruthy();
+    expect(screen.getByText('فاکتورهای بالای ۹۰ روز: ۷٬۰۰۰٬۰۰۰ ریال')).toBeTruthy();
     expect(screen.getByText(/۱ سند ارزی این ماه نرخ تبدیل ندارد/)).toBeTruthy();
     expect(fetchJson.mock.calls.map(([u]) => String(u))).toEqual(['/reports/dashboard-summary']);
   });
