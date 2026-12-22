@@ -1,4 +1,5 @@
 import { fin } from '../../lib/financialDecimal.js';
+import { VoucherService } from '../../services/accounting/voucher.service.js';
 import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, newTask, newWorker, personNet } from '../invariants/payrollScenarios.js';
 import { checkPayrollInvariants } from '../invariants/payrollInvariants.js';
@@ -9,7 +10,7 @@ import { q } from './projectStageIntegrityTests.js';
 /**
  * Full review fixes, package 2 piece 2: voiding a payslip follows the void rule every other source has
  * (docs/rules/accounting.md, «Draft Vouchers at Closing and Void»): an approved or permanent voucher gets a reversal. And a
- * payslip leaves «approved» for «draft» only while its voucher is still a draft, so the two never tell different stories.
+ * payslip leaves «approved» for «draft» only while its voucher is still a draft.
  */
 
 type Res = { status: number; body?: unknown };
@@ -67,6 +68,44 @@ export async function runPayrollVoidWithReversalTests(shouldRun: ShouldRun): Pro
       if (violations.length > 0) problems.push(`I10 reports ${JSON.stringify(violations).slice(0, 300)}`);
       assertNoProblems(problems);
       return 'For an approved and for a permanent voucher: back to draft 409 with nothing changed; the void answered 200, the voucher stayed and got one approved reversal, wages payable 0, the work log free; the next payslip counted it once.';
+    }));
+  }
+
+  const reversedId = 'reg_payroll_void_with_voucher_already_reversed_v12';
+  if (shouldRun(reversedId, 'v12', 'payroll', 'voucher', 'correction', 'reversal')) {
+    await runCase(results, reversedId, 'v12: a payslip whose voucher was already reversed from the voucher page is voided without a second reversal; while a live correction voucher stands in its place the void is refused (409 PAYROLL_VOUCHER_CORRECTED) and goes through once that correction is undone', async () => inFiscalSandbox(async () => {
+      const problems: string[] = [];
+      const admin = await sandboxAdminClient();
+      const task = await newTask();
+      for (const corrected of [false, true]) {
+        const worker = await newWorker(`v12 reversed ${corrected}`);
+        await addLog(worker, task, '2026-04-08', 600_000);
+        const id = Number(((await admin.post('/api/piecework/payrolls/generate', { personnelId: worker, ...PERIOD })).body as { id?: number })?.id);
+        await admin.put(`/api/piecework/payrolls/${id}/status`, { version: await payrollVersion(id), status: 'approved' });
+        await q("UPDATE journal_vouchers SET status = 'approved' WHERE source_payroll_id = $1", [id]);
+        const [voucher] = await q('SELECT id, voucher_number AS "number" FROM journal_vouchers WHERE source_payroll_id = $1', [id]);
+        // as the voucher page did before v9.0.294: a reversal, and with it perhaps a correction voucher
+        await VoucherService.reverseVoucher({ voucherId: Number(voucher.id), reason: 'v12 test', username: 'inv' });
+        if (corrected) {
+          const items = await q('SELECT account_id AS "accountId", detailed_type AS "detailedType", detailed_id AS "detailedId", debit::text AS debit, credit::text AS credit FROM journal_voucher_items WHERE voucher_id = $1 AND is_deleted = 0 ORDER BY row_order', [Number(voucher.id)]);
+          const correction = await VoucherService.createJournalVoucher({
+            date: '2026-04-30', voucherType: 'general', status: 'approved', description: 'v12 correction', currency: 'IRR', username: 'inv',
+            referenceModule: 'payroll', referenceId: Number(voucher.id), referenceNumber: `CORR-V${voucher.number}`,
+            items: items.map(i => ({ accountId: Number(i.accountId), detailedType: String(i.detailedType ?? 'none'), detailedId: i.detailedId == null ? null : Number(i.detailedId), debit: String(i.debit), credit: String(i.credit), description: 'v12' })),
+          });
+          const refused = await admin.del(`/api/piecework/payrolls/${id}`);
+          if (refused.status !== 409 || codeOf(refused) !== 'PAYROLL_VOUCHER_CORRECTED') problems.push(`voiding beside a live correction answered ${brief(refused)}, expected 409 PAYROLL_VOUCHER_CORRECTED`);
+          await VoucherService.reverseVoucher({ voucherId: Number(correction?.id), reason: 'v12 test', username: 'inv' });
+        }
+        const voided = await admin.del(`/api/piecework/payrolls/${id}`);
+        if (voided.status !== 200) problems.push(`voiding with a reversed voucher (correction ${corrected}) answered ${brief(voided)}, expected 200`);
+        const [counts] = await q('SELECT count(*)::int AS n FROM journal_vouchers WHERE reference_id = $1 AND reference_number = $2 AND is_deleted = 0', [Number(voucher.id), `REV-V${voucher.number}`]);
+        if (Number(counts?.n) !== 1) problems.push(`the payslip voucher has ${counts?.n} reversals, expected 1`);
+        const owed = await personNet('3201', worker);
+        if (!fin(owed).isZero()) problems.push(`after the void the wages payable of the worker are ${owed}, expected 0`);
+      }
+      assertNoProblems(problems);
+      return 'The reversed voucher kept its one reversal and the payslip was voided with wages payable 0; with a live correction voucher 409, then 200 once the correction was reversed.';
     }));
   }
 

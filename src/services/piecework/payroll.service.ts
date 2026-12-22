@@ -17,7 +17,7 @@ import { workLogFreeOfLivePayroll } from './workLogPayrollLink.js';
 import { auditPayrollDeleted, auditPayrollIssued, auditPayrollUpdated } from './pieceworkAudit.js';
 import { payrollStatusLabel } from '../../lib/payroll/payrollStatusLabels.js';
 import { assertPayrollDuty, assertPayrollVersion } from './payrollDuties.js';
-import { assertPayrollVoucherStillDraft, lockLivePayrollVouchers } from './payrollLiveVouchers.js';
+import { assertPayrollVoucherStillDraft, lockVoidablePayrollVouchers } from './payrollLiveVouchers.js';
 import { onPayslipApproved, onPayslipDeleted } from './payrollEvents.js';
 import { resolvePayrollStatutory, statutoryAuditInfo, statutoryPayrollColumns, type StatutoryEntryInput } from './payrollStatutory.js';
 import { isEidiCovered } from '../../lib/payroll/eidi.js';
@@ -353,14 +353,14 @@ export class PieceworkPayrollService {
       const [pay] = await tx.select().from(pieceworkPayrolls).where(and(eq(pieceworkPayrolls.id, id), eq(pieceworkPayrolls.isDeleted, 0))).for('update');
       if (!pay) throw new NotFoundError('فیش حقوقی یافت نشد', undefined, 'PAYROLL_NOT_FOUND');
       assertPayrollVersion(pay, input.version);
+      // v8.0.28 (TD-281): وضعیت فیشی که پرداخت دارد دستی عوض نمی‌شود (برگرداندنش به «approved» حذف آن را با پرداخت باقی‌مانده ممکن می‌کرد)
+      if (targetStatus && (['paid', 'partially_paid'].includes(pay.status || '') || fin(pay.paidAmount ?? 0).isPositive())) {
+        throw new ConflictError(`فیش ${pay.payrollNumber} پرداخت ثبت‌شده دارد؛ وضعیت آن فقط از مسیر پرداخت تغییر می‌کند.`);
+      }
       if (targetStatus === 'draft' && pay.status !== 'draft') {
         await assertEidiShareNotSettled(tx, pay);
         // v12: the books already count the payslip, so it is corrected by voiding it, never by a draft beside a live voucher
         await assertPayrollVoucherStillDraft(tx, pay);
-      }
-      // v8.0.28 (TD-281): وضعیت فیشی که پرداخت دارد دستی عوض نمی‌شود (برگرداندنش به «approved» حذف آن را با پرداخت باقی‌مانده ممکن می‌کرد)
-      if (targetStatus && (['paid', 'partially_paid'].includes(pay.status || '') || fin(pay.paidAmount ?? 0).isPositive())) {
-        throw new ConflictError(`فیش ${pay.payrollNumber} پرداخت ثبت‌شده دارد؛ وضعیت آن فقط از مسیر پرداخت تغییر می‌کند.`);
       }
       // v10.0.193 (TD-1084، طرح حقوق ت۲ و ت۳ الف): صادرکننده فیش آن را تأیید نمی‌کند؛ مدیر سیستم مستثناست. v12: آخرین
       // ویرایشگر مبلغ و خود پرسنل هم نه
@@ -464,11 +464,11 @@ export class PieceworkPayrollService {
       // V4.0.33: Guard against deleting payrolls with treasury payment records
       if (['paid', 'partially_paid'].includes(pay.status || '')) {
         throw new BadRequestError(
-          'این فیش حقوقی دارای تراکنش پرداخت خزانه‌ای ثبت‌شده است؛ ابطال آن مجاز نیست مگر اینکه ابتدا تراکنش‌های پرداخت آن در بخش خزانه ابطال گردند.'
+          'این فیش حقوقی دارای تراکنش پرداخت خزانه‌ای ثبت‌شده است؛ ابطال آن مجاز نیست مگر اینکه ابتدا پرداخت‌های آن از «سابقه پرداخت» همین فیش ابطال شوند.'
         );
       }
 
-      const linkedVouchers = await lockLivePayrollVouchers(tx, pay);
+      const linkedVouchers = await lockVoidablePayrollVouchers(tx, pay);
 
       // v10.0.222 (TD-1089): سهم عیدی پرداخت‌شده در فیش عیدی آزاد نمی‌شود
       await assertEidiShareNotSettled(tx, pay);
