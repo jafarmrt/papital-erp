@@ -153,7 +153,7 @@ describe('the party Excel preview', () => {
 });
 
 describe('the numbers of one phone field', () => {
-  it('splits at a comma, and at a slash, a dash, «و» or a space only between full numbers', () => {
+  it('splits at a comma, and at a slash, a dash, the Persian word for and or a space only between full numbers', () => {
     const two = ['02188880001', '09121110095'];
     for (const sign of [', ', '، ', '؛', '\n', ' / ', '/', ' - ', '-', ' و ', ' | ', ' ']) expect(phoneNumbersOf(two.join(sign))).toEqual(two);
     for (const one of ['021/77777777', '0912/1111111', '0912-111-1111', '021 - 77777777', '+98 912 111 1111', '0912/111/1111', '۰۹۱۲ ۱۱۱ ۱۱۱۱']) expect(phoneNumbersOf(one)).toEqual([one]);
