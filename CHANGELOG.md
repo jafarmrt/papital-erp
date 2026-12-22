@@ -24,6 +24,7 @@ under «### Unreleased», then one section per released version.
 
 ### Unreleased
 - Reports piece 1: in «سن مطالبات و بدهی‌ها» and the dashboard's aged receivables a voided document, receipt or payment no longer settles an old debt, and the debt of a cheque that bounced and went back keeps its own age. The balance, the draft share and the «oldest first» rule are unchanged. No migration.
+- Dev tooling: jsdom 26.1 → 31.3 (the browser stand-in of the Vitest tests, a devDependency; parse5 7.3 → 8.1.1, GHSA-wp8c-jm64-5g84, stopped the CI audit gate). Nothing of it is in the server or browser bundle, so no server step. Start plan of the improvements after the full review: docs/roadmap/V12_FULL_REVIEW_FIX_START_PLAN.md.
 
 ### v12.6.3 — پنهان کردن و ترتیب کالکشن‌ها
 - Collections piece 12-3 (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §12.3, #592, migration 0055): «کالکشن‌های سایت» gets «نمایش در سایت» and «ترتیب نمایش» per collection. A hidden collection is never named to a visitor (lists, cards, product page, filters, search, feed, its page and image, «کالکشن‌های دیگر», links) while its products, sales, «صفحه‌های ویژه» and buyer groups go on; the site's lists of collections follow «ترتیب نمایش», then the name. No storefront app change.
