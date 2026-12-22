@@ -78,6 +78,16 @@ describe('the issuer of a payslip does not approve it, and pays it only once ano
     expect(onUpdateStatus).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }), 'draft');
   });
 
+  it('back to draft is offered while the voucher is a draft, and disabled with the reason once it is approved or permanent (v12)', () => {
+    viewer.current = { id: 4, isAdmin: false };
+    for (const [voucherStatus, disabled] of [['draft', false], [null, false], ['approved', true], ['permanent', true]] as const) {
+      const { unmount } = renderWithQuery(<PieceworkPayslipModal viewingPayroll={{ ...payslip(6, 'approved', 9), voucherStatus }} onClose={noop} onUpdateStatus={noop} onDeletePayroll={noop} />);
+      expect(button('بازگشت به پیش‌نویس').disabled).toBe(disabled);
+      expect(button('بازگشت به پیش‌نویس').title.includes('باطل و دوباره صادر')).toBe(disabled);
+      unmount();
+    }
+  });
+
   it('an approval goes with the payslip the approver sees', () => {
     viewer.current = { id: 4, isAdmin: false };
     const onUpdateStatus = vi.fn();
