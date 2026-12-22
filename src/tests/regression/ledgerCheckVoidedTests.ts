@@ -1,6 +1,6 @@
 import { eq, inArray } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { documents, journalVouchers } from '../../db/schema.js';
+import { documents, journalVoucherItems, journalVouchers } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import type { ReportLedgerCheck } from '../../lib/reports/ledgerCheck.js';
 import { AccountMappingService } from '../../services/accounting/accountMapping.service.js';
@@ -108,8 +108,18 @@ export async function runLedgerCheckVoidedTests(shouldRun: ShouldRun): Promise<T
       const voided = await make('receipt', then, 3, 100);
       // goods without a price are stock at their average cost, not a purchase; a sale moves the stock accounts too
       await make('receipt', then, 2, 0);
+      await make('receipt', then, 2, 0, { currency: 'EUR', exchangeRate: 500 });
       const sale = await make('invoice', then, 1, 1_000);
       await approve([kept.id, euro.id, voided.id, sale.id]);
+      // the exchange difference of a foreign purchase stands in its voucher and is no goods, on whichever income account
+      const acc = await accountIdsByCode('3001', '5201', '5204');
+      const [euroVoucher] = await orm.select({ id: journalVouchers.id }).from(journalVouchers).where(eq(journalVouchers.sourceDocumentId, euro.id));
+      for (const incomeId of [acc['5201'], acc['5204']]) {
+        await orm.insert(journalVoucherItems).values([
+          { voucherId: euroVoucher.id, accountId: acc['3001'], debit: 40, credit: 0, currency: 'IRR', exchangeRate: 1 },
+          { voucherId: euroVoucher.id, accountId: incomeId, debit: 0, credit: 40, currency: 'IRR', exchangeRate: 1 },
+        ] as unknown as Array<typeof journalVoucherItems.$inferInsert>);
+      }
       const problems = differ('before the void', summary((await check('purchases', then, then)).ledger), {
         report: 7_300, ledger: 7_300, draft: 0, difference: 0, voided: 0, unexplained: 0, rows: [],
       });
@@ -135,6 +145,10 @@ export async function runLedgerCheckVoidedTests(shouldRun: ShouldRun): Promise<T
       await ChartOfAccountsService.createAccount({ code: '5299', name: 'V12 donated goods', level: 'subsidiary', parentId, accountType: 'revenue', nature: 'credit' });
       await AccountMappingService.saveMappings({ donatedGoodsIncomeAccountCode: '5299' });
       problems.push(...differ('donated goods mapped elsewhere since', summary((await check('purchases', then, then)).ledger)?.ledger, 7_300));
+      // one account for the donated goods and the exchange gain
+      await AccountMappingService.saveMappings({ donatedGoodsIncomeAccountCode: '5201' });
+      await make('receipt', then, 1, 0);
+      problems.push(...differ('donated goods on the account of the exchange gain', summary((await check('purchases', then, then)).ledger)?.ledger, 7_300));
       // a voucher changed by hand is what the voided documents do not explain
       await orm.update(journalVouchers).set({ date: today }).where(eq(journalVouchers.sourceDocumentId, kept.id));
       problems.push(...differ('a voucher on another day', summary((await check('purchases', then, then)).ledger), {

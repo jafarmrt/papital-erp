@@ -179,8 +179,9 @@ describe('purchase report (D-03)', () => {
     fetchJson.mockImplementation((url: string) => {
       if (String(url).startsWith('/reports/purchases')) return Promise.resolve(samplePurchaseReport({
         ledgerUnavailable: null,
+        unconvertedDocuments: 1,
         ledger: {
-          reportNet: '5480000', approved: '5480050', draft: '0', ledgerTotal: '5480050', difference: '-50', accounts: [], unexplained: '0', tolerance: 1,
+          reportNet: '5480000', approved: '5480090', draft: '0', ledgerTotal: '5480090', difference: '-90', accounts: [], unexplained: '-40', tolerance: 1,
           voided: { rows: [{ id: 9, type: 'receipt', refNumber: 'N-9', party: null, date: '2026-10-25', voidedOn: '2026-12-01', ledger: '50', vouchers: [] }], rowCount: 1, difference: '-50' },
         },
       }));
@@ -192,6 +193,7 @@ describe('purchase report (D-03)', () => {
     expect(screen.getByRole('tab', { name: 'خرید' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('tab', { name: 'فروش' })).toBeNull();
     expect(screen.getByTestId('ledger-check-voided').textContent).toContain('رسید خرید N-۹');
+    expect(screen.getByText(/سند ارزی بی نرخ هم در گزارش نیست/)).toBeTruthy();
     const url = String(fetchJson.mock.calls.find(([u]) => String(u).startsWith('/reports/purchases'))?.[0]);
     expect(url).toContain('groupBy=supplier');
     expect(url).toContain('currency=all');

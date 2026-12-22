@@ -242,13 +242,15 @@ describe('management reports page (D-03)', () => {
     viewerPermissions = ['reports.sales'];
     routeFetch(sampleReport({
       ledgerUnavailable: null,
+      unconvertedDocuments: 1,
       ledger: {
-        reportNet: '2700000', approved: '2700050', draft: '0', ledgerTotal: '2700050', difference: '-50', accounts: [], unexplained: '0', tolerance: 1,
+        reportNet: '2700000', approved: '2700090', draft: '0', ledgerTotal: '2700090', difference: '-90', accounts: [], unexplained: '-40', tolerance: 1,
         voided: { rows: [{ id: 9, type: 'invoice', refNumber: 'N-9', party: null, date: '2026-10-25', voidedOn: '2026-12-01', ledger: '50', vouchers: [] }], rowCount: 1, difference: '-50' },
       },
     }));
     renderPage();
     expect((await screen.findByTestId('ledger-check-voided')).textContent).toContain('فاکتور فروش N-۹');
+    expect(screen.getByText(/سند ارزی بی نرخ هم در گزارش نیست/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /خروجی اکسل/ }));
     await waitFor(() => expect(downloadReportWorkbook).toHaveBeenCalledTimes(1));
     const [sheets] = downloadReportWorkbook.mock.calls[0] as [Array<{ name: string }>, string];

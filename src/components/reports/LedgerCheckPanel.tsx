@@ -24,7 +24,7 @@ interface LedgerCheckPanelProps {
   unavailable: LedgerCheckUnavailable | null;
   money: ReportMoney;
   texts: LedgerCheckTexts;
-  /** a foreign document without a rate is left out of the report */
+  /** a foreign document without a rate is left out of the report; an old one may have a voucher */
   hasUnconverted?: boolean;
 }
 
@@ -102,13 +102,13 @@ export function LedgerCheckPanel({ ledger, unavailable, money, texts, hasUnconve
         <p className="mt-1">
           این گزارش سند باطل‌شده را از روز خود سند برمی‌دارد، ولی دفتر کل آن روز را نگه می‌دارد و برگشت سند را در روز ابطال ثبت می‌کند؛ پس ابطال در
           ماهی دیگر، هر دو ماه را با دفتر کل متفاوت می‌کند.
-          {matched && ' در این بازه مبلغ این سندها همدیگر را خنثی می‌کنند.'}
+          {matched && voided.rowCount > 1 && ' در این بازه مبلغ این سندها همدیگر را خنثی می‌کنند.'}
         </p>
       )}
       <p className="mt-1">
         {matched && texts.matched}
         {!small(ledger.unexplained) && `${voided.rows.length > 0 ? 'بقیهٔ تفاوت' : 'تفاوت'} یعنی ${texts.otherReasons}`}
-        {!small(ledger.unexplained) && hasUnconverted && ' سند ارزی بی نرخ هم در گزارش نیست ولی در دفتر کل ردیف دارد.'}
+        {!small(ledger.unexplained) && hasUnconverted && ' سند ارزی بی نرخ هم در گزارش نیست، ولی ممکن است در دفتر کل ردیف داشته باشد.'}
         {accounts && ` حساب‌ها: ${accounts}.`}
       </p>
       {voided.rows.length > 0 && <VoidedTable voided={voided} title={matched ? 'سندهای باطل‌شده در دفتر کل این بازه' : 'سندهای باطل‌شده در این تفاوت'} money={money} />}

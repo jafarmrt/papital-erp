@@ -63,6 +63,11 @@ describe('ledger check line', () => {
     expect(text).not.toContain('در این تفاوت');
     expect(text).toContain('برگشت از فروش INV-۱۲');
     expect(text).toContain('۴۲ (پیش‌نویس)');
+    cleanup();
+    // one voided document within the rounding cancels nothing
+    const single = show(ledger({ difference: '-2', tolerance: 2, voided: { rows: [{ ...voidedInvoice, ledger: '2' }], rowCount: 1, difference: '-2' } }));
+    expect(single).toContain('برابر است.');
+    expect(single).not.toContain('خنثی');
   });
 
   it('names a foreign document without a rate among the reasons only when there is one', () => {
@@ -87,7 +92,7 @@ describe('ledger check line', () => {
     expect(voidedLedgerSheets(range, 'ریال', null)).toEqual([]);
     expect(voidedLedgerSheets(range, 'ریال', ledger())).toEqual([]);
     const [sheet] = voidedLedgerSheets(range, 'ریال', voidedLedger());
-    expect(sheet.rows).toEqual([['فاکتور فروش INV-۱۲', 'مشتری نمونه', '۱۴۰۵/۰۸/۱۹', '۱۴۰۵/۰۹/۲۹', '۴۱', 3000]]);
-    expect(sheet.columns).toHaveLength(6);
+    expect(sheet.rows).toEqual([['فاکتور فروش INV-۱۲', 3000, 'مشتری نمونه', '۱۴۰۵/۰۸/۱۹', '۱۴۰۵/۰۹/۲۹', '۴۱']]);
+    expect(sheet.columns).toEqual(['سند', 'در دفتر کل این بازه (ریال)', 'طرف حساب', 'تاریخ سند', 'روز ابطال', 'سند حسابداری']);
   });
 });

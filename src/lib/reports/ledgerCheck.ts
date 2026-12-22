@@ -79,13 +79,13 @@ export const ledgerCheckVouchers = (vouchers: LedgerCheckVoucher[]): string =>
 export function voidedLedgerSheets(range: ReportRange, unit: string, ledger: ReportLedgerCheck | null): ReportSheet[] {
   if (!ledger || ledger.voided.rows.length === 0) return [];
   const rows: ReportCell[][] = ledger.voided.rows.map(row => [
-    voidedDocumentTitle(row), row.party ?? '', ledgerCheckDay(row.date), ledgerCheckDay(row.voidedOn), ledgerCheckVouchers(row.vouchers), Number(row.ledger),
+    voidedDocumentTitle(row), Number(row.ledger), row.party ?? '', ledgerCheckDay(row.date), ledgerCheckDay(row.voidedOn), ledgerCheckVouchers(row.vouchers),
   ]);
   return [{
     name: 'سندهای باطل‌شده',
-    title: 'سندهای باطل‌شده‌ای که گزارش را از دفتر کل جدا می‌کنند',
+    title: 'سندهای باطل‌شده در دفتر کل این بازه',
     meta: [rangeMeta(range)],
-    columns: ['سند', 'طرف حساب', 'تاریخ سند', 'روز ابطال', 'سند حسابداری', `در دفتر کل این بازه (${unit})`],
+    columns: ['سند', `در دفتر کل این بازه (${unit})`, 'طرف حساب', 'تاریخ سند', 'روز ابطال', 'سند حسابداری'],
     rows,
   }];
 }
