@@ -4,7 +4,7 @@ import { eq, asc, and, or, sql, gte, lte, lt, SQL } from 'drizzle-orm';
 import { ChartOfAccountsService } from './chartOfAccounts.service.js';
 import { TreasuryService } from './treasury.service.js';
 import { normalizeDateToIso } from '../../lib/businessClock.js';
-import { fin, FinancialMath, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { 
   TrialBalanceRow, 
   FinancialSummaryStats, 
@@ -20,7 +20,7 @@ import type { BalanceSheetReport, IncomeStatementReport, StatementRow } from '..
 import { accountSubtreeCondition } from './accountSubtree.js';
 import { foreignOrigin, permanentAccountCondition, readPartyTemporaryRows } from './partyTemporaryRows.js';
 import { readPartyDraftRows } from './partyDraftRows.js';
-import { buildFinancialRatios } from './financialRatios.js';
+import { buildFinancialRatios, readRatioPeriod } from './financialRatios.js';
 import type { FinancialRatiosReport } from '../../lib/accounting/financialRatios.js';
 import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosingVouchers.js';
 import { ACCOUNT_CARD_MAX_PAGE_SIZE, ACCOUNT_CARD_PAGE_SIZE, accountCardHasFilter, type AccountCardReport } from '../../lib/accounting/accountCard.js';
@@ -459,11 +459,13 @@ export class AccountingReportService {
    * Financial Ratios & Health Indicators (نسبت‌های مالی استاندارد، شاخص‌های سلامت مالی و تفکیک ارزی)
    */
   static async getFinancialRatios(params: { asOfDate?: string; currency?: string; includeClosing?: boolean }): Promise<FinancialRatiosReport> {
+    const { asOfDate, currency, includeClosing } = params;
+    const period = await readRatioPeriod({ asOfDate, includeClosing });
     const [balanceSheet, income] = await Promise.all([
-      this.getBalanceSheet({ date: params.asOfDate, currency: params.currency, includeClosing: params.includeClosing }),
-      this.getIncomeStatement({ endDate: params.asOfDate, currency: params.currency, includeClosing: params.includeClosing }),
+      this.getBalanceSheet({ date: asOfDate, currency, includeClosing }),
+      period.startDate ? this.getIncomeStatement({ startDate: period.startDate, endDate: period.endDate, currency, includeClosing }) : null,
     ]);
-    return buildFinancialRatios(params, balanceSheet, income);
+    return buildFinancialRatios(params, period, balanceSheet, income);
   }
 
   /**

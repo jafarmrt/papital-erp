@@ -4,12 +4,12 @@ import { financialRatiosOf, type RatioAmounts } from '../../lib/accounting/finan
 const NOTHING: RatioAmounts = {
   totalCurrentAssets: 0, totalNonCurrentAssets: 0, totalCurrentLiabilities: 0, totalEquity: 0,
   totalRevenue: 0, totalCostOfSales: 0, grossProfit: 0, operatingProfit: 0, netProfit: 0,
-  cashAndBankBalance: 0, chequesReceivableBalance: 0, receivablesBalance: 0, inventoryBalance: 0,
+  cashAndBankBalance: 0, chequesReceivableBalance: 0, receivablesBalance: 0, inventoryBalance: 0, quickAssets: 0,
 };
 const COMPANY: RatioAmounts = {
   totalCurrentAssets: 2_000, totalNonCurrentAssets: 500, totalCurrentLiabilities: 1_000, totalEquity: 1_500,
   totalRevenue: 900, totalCostOfSales: 300, grossProfit: 600, operatingProfit: 300, netProfit: 180,
-  cashAndBankBalance: 400, chequesReceivableBalance: 150, receivablesBalance: 450, inventoryBalance: 600,
+  cashAndBankBalance: 400, chequesReceivableBalance: 150, receivablesBalance: 450, inventoryBalance: 600, quickAssets: 1_400,
 };
 
 // v12: every ratio is made of the amounts the page shows beside it, and one without a divisor has no value
@@ -53,6 +53,50 @@ describe('financialRatiosOf', () => {
     const debtFree = financialRatiosOf({ ...COMPANY, totalCurrentLiabilities: 0, totalEquity: 2_500 }, 90);
     expect(debtFree).toMatchObject({ currentRatio: null, quickRatio: null, cashRatio: null, debtRatio: 0, debtToEquityRatio: 0 });
     expect(debtFree.status).toMatchObject({ liquidity: 'excellent', solvency: 'excellent', overallScore: 100 });
+  });
+
+  it('no debt counts as well covered without current assets too, and nothing to weigh adds and takes nothing', () => {
+    const fixedOnly = financialRatiosOf({ ...NOTHING, totalNonCurrentAssets: 900, totalEquity: 900 }, 30);
+    expect(fixedOnly.status).toEqual({ liquidity: 'excellent', solvency: 'excellent', profitability: null, efficiency: 'warning', overallScore: 90 });
+    const breakEven = financialRatiosOf({ ...NOTHING, totalRevenue: 70, totalCostOfSales: 70 }, 30);
+    expect(breakEven.status).toEqual({ liquidity: null, solvency: null, profitability: 'warning', efficiency: null, overallScore: 50 });
+  });
+
+  it('a loss without sales is a loss', () => {
+    const rentOnly = financialRatiosOf({ ...COMPANY, totalRevenue: 0, totalCostOfSales: 0, grossProfit: 0, operatingProfit: -900, netProfit: -900 }, 10);
+    expect(rentOnly.netProfitMargin).toBeNull();
+    expect(rentOnly.status).toMatchObject({ profitability: 'danger', overallScore: 70 });
+  });
+
+  it.each<[string, Partial<RatioAmounts>, Partial<ReturnType<typeof financialRatiosOf>['status']>]>([
+    // liabilities are 1,000 and assets 2,500 unless the case says otherwise; the best parts add up to 105, shown as 100
+    ['current ratio 2', { totalCurrentAssets: 2_000 }, { liquidity: 'excellent', overallScore: 100 }],
+    ['current ratio 1.99', { totalCurrentAssets: 1_990, totalNonCurrentAssets: 510 }, { liquidity: 'good', overallScore: 100 }],
+    ['current ratio 1.5', { totalCurrentAssets: 1_500, totalNonCurrentAssets: 1_000 }, { liquidity: 'good', overallScore: 100 }],
+    ['current ratio 1.49', { totalCurrentAssets: 1_490, totalNonCurrentAssets: 1_010 }, { liquidity: 'good', overallScore: 95 }],
+    ['current ratio 1.2', { totalCurrentAssets: 1_200, totalNonCurrentAssets: 1_300 }, { liquidity: 'good', overallScore: 95 }],
+    ['current ratio 1.19', { totalCurrentAssets: 1_190, totalNonCurrentAssets: 1_310 }, { liquidity: 'warning', overallScore: 95 }],
+    ['current ratio 1', { totalCurrentAssets: 1_000, totalNonCurrentAssets: 1_500 }, { liquidity: 'warning', overallScore: 95 }],
+    ['current ratio just under 1', { totalCurrentAssets: 999, totalNonCurrentAssets: 1_501 }, { liquidity: 'danger', overallScore: 75 }],
+    ['quick ratio 1', { quickAssets: 1_000 }, { overallScore: 100 }],
+    ['quick ratio just under 1', { quickAssets: 999 }, { overallScore: 95 }],
+    ['quick ratio 0.7', { quickAssets: 700 }, { overallScore: 95 }],
+    ['quick ratio just under 0.7', { quickAssets: 699 }, { overallScore: 85 }],
+    ['debt just over 40 percent', { totalNonCurrentAssets: 499 }, { solvency: 'good', overallScore: 100 }],
+    ['debt 50 percent', { totalNonCurrentAssets: 0 }, { solvency: 'good', overallScore: 100 }],
+    ['debt just over 50 percent', { totalCurrentAssets: 1_999, totalNonCurrentAssets: 0 }, { solvency: 'good', overallScore: 90 }],
+    ['debt just over 65 percent', { totalCurrentAssets: 1_538, totalNonCurrentAssets: 0 }, { solvency: 'warning', overallScore: 90 }],
+    ['debt just over 70 percent', { totalCurrentAssets: 1_428, totalNonCurrentAssets: 0 }, { solvency: 'warning', overallScore: 65 }],
+    ['margin just under 20 percent', { netProfit: 179.9 }, { profitability: 'good', overallScore: 100 }],
+    ['margin 15 percent', { netProfit: 135 }, { profitability: 'good', overallScore: 100 }],
+    ['margin just under 15 percent', { netProfit: 134.9 }, { profitability: 'good', overallScore: 95 }],
+    ['margin 8 percent', { netProfit: 72 }, { profitability: 'good', overallScore: 95 }],
+    ['margin just under 8 percent', { netProfit: 71.9 }, { profitability: 'warning', overallScore: 95 }],
+    ['margin 5 percent', { netProfit: 45 }, { profitability: 'warning', overallScore: 95 }],
+    ['margin just under 5 percent', { netProfit: 44.9 }, { profitability: 'warning', overallScore: 90 }],
+    ['a loss of a thousandth', { netProfit: -0.9 }, { profitability: 'danger', overallScore: 70 }],
+  ])('reads the level and the score from the exact ratio: %s', (_label, change, status) => {
+    expect(financialRatiosOf({ ...COMPANY, ...change }, 90).status).toMatchObject(status);
   });
 
   it('debt without assets, a loss, and no equity give the lowest levels and no made-up percent', () => {

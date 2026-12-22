@@ -1,7 +1,10 @@
 import type { TestCaseResult } from '../types.js';
 import type { CurrencyBalances, FinancialRatiosReport } from '../../lib/accounting/financialRatios.js';
+import { sql } from 'drizzle-orm';
 import { AccountMappingService } from '../../services/accounting/accountMapping.service.js';
 import { ChartOfAccountsService } from '../../services/accounting/chartOfAccounts.service.js';
+import { orm } from '../../db/drizzle.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { FiscalYearService } from '../../services/accounting/fiscalYear.service.js';
 import { VoucherService } from '../../services/accounting/voucher.service.js';
 import { accountIdsByCode, assertNoProblems, inFiscalSandbox, postApproved, runCase, sandboxAdminClient, yearBounds, type ShouldRun } from './fiscalClosingTests.js';
@@ -47,16 +50,10 @@ export async function runFinancialRatiosTests(shouldRun: ShouldRun): Promise<Tes
         receivablesTurnover: 1, inventoryTurnover: 0.33, inventoryTurnoverDays: 270,
         periodStart: day(1), periodDays: 90,
       });
+      // the equity holds the profit of the period: 1,550 on its accounts and 450 of profit
+      problems.push(...differences('equity', got, { totalEquity: 2_000, returnOnEquity: 22.5 }));
       const longer = await read(`asOfDate=${day(120)}`);
       problems.push(...differences('120 days', longer, { periodDays: 120, inventoryTurnoverDays: 360 }));
-
-      // stock and customers mapped to accounts under another general account count with their whole group too
-      const [assets] = (await ChartOfAccountsService.getAllAccounts()).filter(a => a.code === '1');
-      const general = await ChartOfAccountsService.createAccount({ code: '19', name: 'V12 consigned stock', level: 'general', parentId: assets.id, accountType: 'asset', nature: 'debit' });
-      const mapped = await ChartOfAccountsService.createAccount({ code: '1901', name: 'V12 consigned goods', level: 'subsidiary', parentId: general.id, accountType: 'asset', nature: 'debit' });
-      await AccountMappingService.saveMappings({ inventoryFinishedGoodsCode: '1901' });
-      await postApproved(day(70), mapped.id, acc['4001'], 50, 'V12 ratios mapped stock');
-      problems.push(...differences('mapped stock', await read(`asOfDate=${day(90)}`), { inventoryBalance: 650, receivablesBalance: 500 }));
 
       // before the first voucher nothing is known, and nothing is made up
       const empty = await read(`asOfDate=${yearBounds(year - 1).firstDay}`);
@@ -94,6 +91,85 @@ export async function runFinancialRatiosTests(shouldRun: ShouldRun): Promise<Tes
     }));
   }
 
+  const foreignId = 'reg_financial_ratios_one_currency_after_closed_year_v12';
+  if (shouldRun(foreignId, 'v12', 'reports', 'ratio', 'financial', 'fiscal', 'closing', 'currency')) {
+    await runCase(results, foreignId, 'v12: after a closed year the ratios of one currency hold the income of the new year only, and the balances of the closed day keep their rials', async () => inFiscalSandbox(async () => {
+      const acc = await accountIdsByCode('1001', '1002', '5001');
+      const { firstDay, lastDay, nextFirstDay } = yearBounds(1395);
+      const euros = (date: string, amount: number) => VoucherService.createJournalVoucher({
+        date, voucherType: 'general', status: 'approved', description: 'V12 ratios euro sale', referenceModule: 'manual',
+        items: [
+          { accountId: acc['1002'], debit: amount, credit: 0, currency: 'EUR', exchangeRate: 40_000, description: 'V12' },
+          { accountId: acc['5001'], debit: 0, credit: amount, currency: 'EUR', exchangeRate: 40_000, description: 'V12' },
+        ],
+      });
+      await postApproved(firstDay, acc['1001'], acc['5001'], 1_000_000, 'V12 ratios sale');
+      await euros(firstDay, 100);
+      await FiscalYearService.executeFiscalYearClosing({ year: 1395, createOpeningVoucher: true, username: 'reg' });
+      await postApproved(nextFirstDay, acc['1001'], acc['5001'], 200_000, 'V12 ratios sale of the next year');
+      await euros(nextFirstDay, 5);
+      const next = `asOfDate=${new Date(Date.parse(`${nextFirstDay}T00:00:00Z`) + 9 * 86_400_000).toISOString().slice(0, 10)}`;
+      const rials = { currency: 'IRR', cash: '1000000', receivables: '0', payables: '0', net: '1000000' };
+      const euro = { currency: 'EUR', cash: '100', receivables: '0', payables: '0', net: '100' };
+      assertNoProblems([
+        ...differences('all currencies', await read(next), { periodStart: nextFirstDay, periodDays: 10, totalRevenue: 400_000 }),
+        ...differences('rials', await read(`${next}&currency=IRR`), { periodDays: 10, totalRevenue: 200_000, netProfitMargin: 100 }),
+        ...differences('euros', await read(`${next}&currency=EUR`), { periodDays: 10, totalRevenue: 5, cashAndBankBalance: 105 }),
+        // the last day of the closed year: with its closing vouchers no income is left, and no currency is emptied
+        ...differences('closed day', await read(`asOfDate=${lastDay}`), { totalRevenue: 5_000_000, currencyBalances: [rials, euro] }),
+        ...differences('closed day with closing', await read(`asOfDate=${lastDay}&includeClosing=true`), { totalRevenue: 0, periodStart: null, periodDays: 0, currencyBalances: [rials, euro] }),
+      ]);
+      return 'the euro sales of the closed year stay out of the new year';
+    }));
+  }
+
+  const mappedId = 'reg_financial_ratios_mapped_accounts_v12';
+  if (shouldRun(mappedId, 'v12', 'reports', 'ratio', 'financial', 'mapping', 'accounting')) {
+    await runCase(results, mappedId, 'v12: a mapped account outside its standard group counts by itself, its neighbours stay what they are, and accounts without a parent count by their code', async () => inFiscalSandbox(async () => {
+      const acc = await accountIdsByCode('1', '12', '13', '32', '1201', '1301', '1403', '3001', '3201', '4001');
+      const [fixedAssets] = (await ChartOfAccountsService.getAllAccounts()).filter(a => a.level === 'general' && a.accountType === 'asset' && a.code.startsWith('2'));
+      const under = async (code: string, parentId: number | null, accountType: 'asset' | 'liability' = 'asset') => (await ChartOfAccountsService.createAccount({
+        code, name: `V12 ratios ${code}`, level: 'subsidiary', parentId, accountType, nature: accountType === 'asset' ? 'debit' : 'credit',
+      })).id;
+      const cheque = await under('1203', acc['12']);
+      const bounced = await under('1303', acc['13']);
+      const suppliers = await under('3209', acc['32'], 'liability');
+      const cashWithoutParent = await under('1007', null);
+      const customersOddCode = await under('9012', acc['12']);
+      const materials = await under(`${fixedAssets.code}09`, fixedAssets.id);
+      const day = '2016-04-10';
+      const post = (debit: number, credit: number, amount: number) => postApproved(day, debit, credit, amount, 'V12 ratios mapped');
+      await post(acc['1201'], acc['4001'], 500);
+      await post(customersOddCode, acc['4001'], 17);
+      await post(acc['1301'], acc['4001'], 70);
+      await post(acc['1403'], acc['3001'], 200);
+      await post(acc['4001'], acc['3201'], 40);
+      await post(cashWithoutParent, acc['4001'], 11);
+      const amounts = { receivablesBalance: 517, chequesReceivableBalance: 0, inventoryBalance: 200, cashAndBankBalance: 11 };
+      const balance = (receivables: string, payables: string, net: string) => [{ currency: 'IRR', cash: '11', receivables, payables, net }];
+      const problems = differences('standard accounts', await read('asOfDate=2016-05-01'), { ...amounts, currencyBalances: balance('517', '200', '328') });
+
+      await AccountMappingService.saveMappings({ chequeReceivableAccountCode: '1203', chequeProtestAccountCode: '1303', tradePayablesAccountCode: '3209', inventoryRawMaterialsCode: `${fixedAssets.code}09` });
+      problems.push(...differences('empty mapped accounts', await read('asOfDate=2016-05-01'), { ...amounts, currencyBalances: balance('517', '200', '328') }));
+      await post(cheque, acc['4001'], 3);
+      await post(bounced, acc['4001'], 4);
+      await post(materials, suppliers, 300);
+      problems.push(...differences('mapped accounts with amounts', await read('asOfDate=2016-05-01'), {
+        ...amounts, chequesReceivableBalance: 7, inventoryBalance: 500, currencyBalances: balance('524', '500', '35'),
+        // 788 of current assets less the 200 of stock among them, over 540 owed: by its code the materials account is not a current asset
+        quickAssets: 588, quickRatio: 1.09,
+      }));
+
+      // a mapping that is switched off counts as the standard one
+      await AccountMappingService.saveMappings({ tradeReceivablesAccountCode: '1301' }, ['tradeReceivablesAccountCode']);
+      problems.push(...differences('mapping switched off', await read('asOfDate=2016-05-01'), { receivablesBalance: 517 }));
+      await AccountMappingService.saveMappings({ tradeReceivablesAccountCode: '1301' }, []);
+      problems.push(...differences('customers mapped elsewhere', await read('asOfDate=2016-05-01'), { receivablesBalance: 587 }));
+      assertNoProblems(problems);
+      return 'cheques 7 of the two mapped accounts, stock 500, suppliers 500, wages and staff loans apart';
+    }));
+  }
+
   const currencyId = 'reg_financial_ratios_currency_balances_v12';
   if (shouldRun(currencyId, 'v12', 'reports', 'ratio', 'financial', 'currency')) {
     await runCase(results, currencyId, 'v12: the ratios list what each currency holds and owes in that currency, not the sum of both sides of every voucher', async () => inFiscalSandbox(async () => {
@@ -111,11 +187,21 @@ export async function runFinancialRatiosTests(shouldRun: ShouldRun): Promise<Tes
       await post('1002', '5001', 999, 'EUR', 40_000, 'draft');
       await post('1002', '1002', 5, 'USD', 35_000);
       await post('1001', '3101', 900_000, 'IRR', 1);
+      const erased = await post('1002', '5001', 777, 'EUR', 40_000);
+      await orm.execute(sql`UPDATE journal_vouchers SET is_deleted = 1 WHERE id = ${erased.id}`);
+      const kept = await post('1002', '5001', 666, 'EUR', 40_000);
+      await orm.execute(sql`UPDATE journal_voucher_items SET is_deleted = 1 WHERE voucher_id = ${kept.id}`);
       const expected: CurrencyBalances[] = [
         { currency: 'IRR', cash: '900000', receivables: '0', payables: '900000', net: '0' },
         { currency: 'EUR', cash: '130', receivables: '70', payables: '30', net: '170' },
       ];
-      assertNoProblems(differences('balances', await read('asOfDate=2016-05-01'), { currencyBalances: expected }));
+      const today = await businessTodayIsoDate();
+      const daysToToday = Math.round((Date.parse(today) - Date.parse('2016-04-10')) / 86_400_000) + 1;
+      assertNoProblems([
+        ...differences('balances', await read('asOfDate=2016-05-01'), { currencyBalances: expected, periodDays: 22 }),
+        ...differences('without a date', await read(''), { currencyBalances: expected, periodDays: daysToToday }),
+        ...differences('a day to come', await read(`asOfDate=${Number(today.slice(0, 4)) + 1}-01-01`), { currencyBalances: expected, periodDays: daysToToday }),
+      ]);
       return 'EUR 130 in cash, 70 from customers, 30 to suppliers; a currency with nothing left is not listed';
     }));
   }

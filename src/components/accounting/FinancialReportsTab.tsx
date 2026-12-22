@@ -105,6 +105,8 @@ export function FinancialReportsTab({
   // v9.0.116 (TD-566): هر صورت تاریخ خودش را دارد (ISO)؛ ترازنامه و نسبت‌ها «تا تاریخ»، سود و زیان دوره خودش را
   const [balanceAsOfDate, setBalanceAsOfDate] = useState('');
   const [ratiosAsOfDate, setRatiosAsOfDate] = useState('');
+  /** v12: the currency last asked for, so «همراه اسناد اختتامیه» asks again for the same one */
+  const [ratiosCurrency, setRatiosCurrency] = useState<string>();
   const [incomePeriod, setIncomePeriod] = useState({ startDate: '', endDate: '' });
   // v9.0.159 (TD-545): «همراه اسناد اختتامیه» برای تراز آزمایشی، سود و زیان، ترازنامه و نسبت‌ها
   const [includeClosing, setIncludeClosing] = useState(false);
@@ -165,6 +167,7 @@ export function FinancialReportsTab({
   };
 
   const fetchFinancialRatios = (currency?: string, date = ratiosAsOfDate, withClosing = includeClosing) => {
+    setRatiosCurrency(currency);
     void ratios.fetchFinancialRatios(date, currency, withClosing);
   };
 
@@ -183,7 +186,7 @@ export function FinancialReportsTab({
     if (activeSubTab === 'trial_balance') handleApplyTrialFilter(undefined, checked);
     else if (activeSubTab === 'income_statement') handleApplyIncomeFilter(incomePeriod, checked);
     else if (activeSubTab === 'balance_sheet') handleApplyBalanceSheetFilter(balanceAsOfDate, checked);
-    else if (activeSubTab === 'ratios') fetchFinancialRatios(undefined, ratiosAsOfDate, checked);
+    else if (activeSubTab === 'ratios') fetchFinancialRatios(ratiosCurrency, ratiosAsOfDate, checked);
   };
 
   // v11 phase 6.1ch (M13): a card of several pages prints every row, not only the page on screen

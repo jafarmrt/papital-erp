@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type React from 'react';
-import { Activity, Coins, Layers, TrendingUp, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, BarChart2, Wallet, type LucideIcon } from 'lucide-react';
+import { Activity, Layers, TrendingUp, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, BarChart2, Wallet, type LucideIcon } from 'lucide-react';
 import { formatPersianDate, formatPersianNumber, formatCurrencyLabel } from '../../../utils';
 import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
 import type { FinancialRatiosReport } from '../../../types';
@@ -100,11 +100,18 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
       cards: [
         { label: 'نقد و بانک', value: price(r?.cashAndBankBalance), valueClassName: AMOUNT, hint: 'صندوق‌ها و حساب‌های بانکی، بی چک‌ها' },
         { label: 'چک‌های دریافتی', value: price(r?.chequesReceivableBalance), valueClassName: AMOUNT, hint: 'نزد صندوق، در جریان وصول و برگشتی' },
-        { label: 'طلب از مشتریان', value: price(r?.receivablesBalance), valueClassName: AMOUNT, hint: 'همهٔ حساب‌های مشتریان؛ پیش‌دریافت از آن کم شده است' },
+        { label: 'طلب از مشتریان', value: price(r?.receivablesBalance), valueClassName: AMOUNT, hint: 'همهٔ حساب‌های مشتریان؛ دریافتیِ پیش از فاکتور از آن کم شده است' },
         { label: 'موجودی کالا', value: price(r?.inventoryBalance), valueClassName: AMOUNT, hint: 'مواد اولیه، در جریان ساخت، نیمه‌ساخته و ساخته‌شده' },
       ],
     },
   ];
+}
+
+/** why there is no score: nothing asked yet, no counted voucher, or no amount (in the chosen currency) */
+function noScoreText(r: FinancialRatiosReport | null): string {
+  if (!r) return 'هنوز محاسبه نشده است';
+  if (!r.periodStart && r.currencyBalances.length === 0) return 'سند تأییدشده‌ای تا این تاریخ نیست';
+  return r.currency ? `تا این تاریخ مبلغی به ${formatCurrencyLabel(r.currency)} نیست` : 'تا این تاریخ مبلغی نیست';
 }
 
 function RatioCard({ card, status }: { card: RatioCardSpec; status?: string | null }) {
@@ -221,7 +228,7 @@ export function FinancialRatiosView({
               {formatPersianNumber(overallScore)} <span className="text-sm font-normal text-indigo-200">از ۱۰۰</span>
             </h3>
           ) : (
-            <h3 className="text-base font-bold text-indigo-100">{loading ? 'در حال محاسبه…' : ratiosData ? 'سند تأییدشده‌ای تا این تاریخ نیست' : 'هنوز محاسبه نشده است'}</h3>
+            <h3 className="text-base font-bold text-indigo-100">{loading ? 'در حال محاسبه…' : noScoreText(ratiosData)}</h3>
           )}
           <p className="text-xs text-indigo-200/80 max-w-xl leading-relaxed">
             امتیاز از نسبت جاری، نسبت آنی، نسبت بدهی و حاشیه سود خالص ساخته می‌شود.
