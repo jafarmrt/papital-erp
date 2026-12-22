@@ -24,16 +24,16 @@ import {
 } from '../services/auth/loginSecurity.service.js';
 import { notSyntheticTestUsername, isSyntheticTestUsername, SYNTHETIC_USERNAME_REFUSED } from '../lib/syntheticUsers.js';
 import { USERNAME_FORMAT_INVALID, usernameFormatError } from '../lib/users/usernameRules.js';
-import { MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT_MESSAGE } from '../lib/auth/passwordPolicy.js';
+import { MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT_MESSAGE, PASSWORD_TOO_SIMPLE, newPasswordError, simplePasswordError } from '../lib/auth/passwordPolicy.js';
 import { publicUserView } from '../lib/auth/publicUser.js';
 import { FULL_NAME_MAX_LENGTH, FULL_NAME_TOO_LONG_MESSAGE } from '../lib/users/profileFields.js';
 import { roleDisplayName } from '../lib/users/roleDisplayName.js';
 import { normalizeRialDisplayUnit } from '../lib/rialDisplay.js';
 import {
   SETUP_USERNAME_MIN_LENGTH, SETUP_USERNAME_TOO_SHORT_MESSAGE, SETUP_COMPANY_NAME_REQUIRED_MESSAGE,
-  SETUP_TOKEN_NOT_CONFIGURED_MESSAGE, SETUP_DEFAULT_PASSWORD_MESSAGE, SETUP_STATE_UNREADABLE_MESSAGE,
+  SETUP_DEFAULT_PASSWORD_MESSAGE, SETUP_STATE_UNREADABLE_MESSAGE,
 } from '../lib/auth/setupRules.js';
-import { setupTokenOf } from '../services/auth/setupToken.js';
+import { assertSetupToken } from '../services/auth/setupToken.js';
 
 const router = Router();
 
@@ -123,20 +123,9 @@ const setupSchema = z.object({
 router.post('/setup', validate(setupSchema), asyncHandler(async (req, res) => {
   // 1. Enforce setup token (SEC-012 / S-4; v11 phase 6.2, X18: in every environment but test)
   const isProduction = process.env.NODE_ENV === 'production';
-  const effectiveSetupToken = setupTokenOf(process.env.ERP_SETUP_TOKEN, process.env.NODE_ENV);
-  if (!effectiveSetupToken) {
-    logger.error(`[Setup] ERP_SETUP_TOKEN is missing, built-in or shorter than 16 characters; setup refused (IP: ${req.ip})`);
-    throw new UnauthorizedError(SETUP_TOKEN_NOT_CONFIGURED_MESSAGE);
-  }
-
   const headerToken = (req.headers['x-setup-token'] as string || '').trim();
   const bodyToken = (req.body?.setupToken as string || '').trim();
-  const providedToken = headerToken || bodyToken;
-
-  if (!providedToken || !safeCompareTokens(providedToken, effectiveSetupToken)) {
-    logger.warn(`[Setup] Unauthorized setup attempt with invalid or missing token from IP: ${req.ip}`);
-    throw new UnauthorizedError('رمز راه‌اندازی نادرست است');
-  }
+  assertSetupToken(headerToken || bodyToken, req.ip);
 
   const { username, password, fullName, companyName, warehouseName, phone, address, logo, currency } = req.body;
   if (isProduction && (password === 'admin123456' || password.length < MIN_PASSWORD_LENGTH)) {
@@ -150,6 +139,8 @@ router.post('/setup', validate(setupSchema), asyncHandler(async (req, res) => {
   // OBS-R1-30 (ت۴۰): the first admin's username follows the rule of every new username
   const usernameError = usernameFormatError(tUsername);
   if (usernameError) throw new ValidationError(usernameError, undefined, USERNAME_FORMAT_INVALID);
+  const passwordError = simplePasswordError(password, tUsername);
+  if (passwordError) throw new ValidationError(passwordError, undefined, PASSWORD_TOO_SIMPLE);
 
   // v10.0.46 (L5 E7, TD-960): admin, default warehouse, company settings and the audit row in one transaction under
   // the transaction advisory lock 79234 (SEC-012); the company logo stays a data URL in app_settings (V3.1.11)
@@ -243,7 +234,9 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
       user: publicUserView(activeUser),
       // v7.0.27 (TD-185 / audit P1-4): توکن فقط در کوکی HttpOnly؛ فیلد token تنها با EXPOSE_TOKEN_IN_BODY=true
       ...(shouldExposeTokenInBody() ? { token } : {}),
-      csrfToken
+      csrfToken,
+      // told only to the person who just typed it; neither stored nor logged
+      ...(newPasswordError(password, activeUser.username) ? { passwordTooSimple: true } : {})
     });
   }
 

@@ -189,6 +189,8 @@ export const bankAccounts = pgTable('bank_accounts', {
   notes: text('notes').default(''),
   // 10.3 package 4 (OBS-R1-65, migration 0134): «تاریخ آغاز حساب», ISO; the opening voucher is dated with it ('' = not recorded)
   openingDate: text('opening_date').default(''),
+  // v12 (migration 0057): «نرخ روز آغاز», rials per unit of a foreign account on its start date; null = not recorded or a rial account
+  openingExchangeRate: moneyNumeric('opening_exchange_rate'),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   version: integer('version').notNull().default(1),
   isDeleted: integer('is_deleted').default(0),

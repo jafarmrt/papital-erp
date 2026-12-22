@@ -113,7 +113,7 @@ export function DecimalInput({ value, onValueChange, min, max, step, grouped = t
           setError(read.kind === 'invalid' ? read.error : read.kind === 'value' ? read.rangeError : undefined);
           onValueChange(read.kind === 'value' ? read.text : '');
         }}
-        aria-invalid={error ? true : undefined}
+        aria-invalid={error ? true : rest['aria-invalid']}
         aria-describedby={error ? errorId : rest['aria-describedby']}
         className={className}
       />

@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { UserFormModal } from '../../components/users/UserFormModal';
 import { setCsrfToken } from '../../api';
+import toast from 'react-hot-toast';
+import { PASSWORD_HOLDS_USERNAME_MESSAGE } from '../../lib/auth/passwordPolicy';
 import type { Role } from '../../types';
 import { QueryWrapper } from './helpers/queryWrapper';
 
@@ -61,6 +63,21 @@ describe('TD-519 a deleted user\'s username is restored only by an explicit acti
     const restore = calls.find(c => c.method === 'POST' && c.url.endsWith('/api/users/8/restore'));
     expect(restore).toBeTruthy();
     expect(JSON.parse(restore!.body!)).toEqual({ role: 'sales_clerk', password: 'Tempor4ry!' });
+  });
+
+  it('asks the password rule again, with the deleted user\'s own username', async () => {
+    setCsrfToken('test-csrf');
+    const calls = stubFetch();
+    const refused = vi.spyOn(toast, 'error');
+    render(<UserFormModal isOpen onClose={() => {}} editingUser={null} rolesList={rolesList} onSuccess={() => {}} />, { wrapper: QueryWrapper });
+    fillNewUser('ali');
+    fireEvent.submit(document.querySelector('form')!);
+    await screen.findByRole('alert');
+    fireEvent.change(document.querySelector('input[type="password"]') as HTMLInputElement, { target: { value: 'x9-ALI-77k' } });
+    fireEvent.click(screen.getByRole('button', { name: 'بازگرداندن «علی رضایی»' }));
+    await waitFor(() => expect(refused).toHaveBeenCalledWith(PASSWORD_HOLDS_USERNAME_MESSAGE));
+    expect(calls.some(c => c.url.endsWith('/restore'))).toBe(false);
+    refused.mockRestore();
   });
 
   it('drops the restore offer when the username changes', async () => {

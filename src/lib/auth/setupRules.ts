@@ -16,6 +16,8 @@ export const SETUP_IN_PROGRESS_MESSAGE = 'راه‌اندازی اولیه هم�
 export const SETUP_TOKEN_NOT_CONFIGURED_MESSAGE =
   'رمز راه‌اندازی در سرور تعیین نشده یا کوتاه‌تر از ۱۶ نویسه است. مدیر سرور باید آن را تعیین کند؛ راهنمای زیر فیلد «رمز راه‌اندازی» را ببینید.';
 
+export const SETUP_TOKEN_WRONG_MESSAGE = 'رمز راه‌اندازی نادرست است';
+
 /** v9.0.393 (TD-621، B01-41): گام ۱ جادوگر بی رمز راه‌اندازی پیش نمی‌رود */
 export const SETUP_TOKEN_REQUIRED_MESSAGE = 'رمز راه‌اندازی را وارد کنید.';
 

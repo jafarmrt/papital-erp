@@ -4,7 +4,7 @@ import { User } from '../types';
 import { Shield, Building2, User as UserIcon, Lock, KeyRound, CheckCircle2, ArrowRight, ArrowLeft, Upload, Image as ImageIcon, Phone, MapPin, DollarSign, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { compressTo300KB } from '../utils/imageCompression';
-import { MIN_PASSWORD_LENGTH, passwordLengthError } from '../lib/auth/passwordPolicy';
+import { newPasswordError } from '../lib/auth/passwordPolicy';
 import { FULL_NAME_MAX_LENGTH } from '../lib/users/profileFields';
 import { RIAL_DISPLAY_UNITS, RIAL_DISPLAY_UNIT_LABELS } from '../lib/rialDisplay';
 import { SETUP_TOKEN_REQUIRED_MESSAGE, setupCompanyNameError } from '../lib/auth/setupRules';
@@ -93,8 +93,8 @@ export default function SetupPage({ onLogin }: SetupPageProps) {
       setError(usernameError);
       return;
     }
-    // v9.0.217 (TD-532): همان کمینه مشترک سرور (۸ نویسه)، نه ۶
-    const passwordError = passwordLengthError(password);
+    // v9.0.217 (TD-532): همان قاعده مشترک سرور
+    const passwordError = newPasswordError(password, username);
     if (passwordError) {
       setError(passwordError);
       return;
@@ -160,7 +160,7 @@ export default function SetupPage({ onLogin }: SetupPageProps) {
   // Password strength checker helper
   const getPasswordStrength = () => {
     if (!password) return { score: 0, label: '', color: '' };
-    if (password.length < MIN_PASSWORD_LENGTH) return { score: 1, label: 'ضعیف', color: 'bg-red-500' };
+    if (newPasswordError(password, username)) return { score: 1, label: 'ضعیف', color: 'bg-red-500' };
     if (password.length < 10 || !/\d/.test(password)) return { score: 2, label: 'متوسط', color: 'bg-amber-500' };
     return { score: 3, label: 'قوی', color: 'bg-emerald-500' };
   };

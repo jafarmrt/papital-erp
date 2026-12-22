@@ -64,6 +64,8 @@ export function PieceworkPayslipModal({
   const approveRefusal = payrollDutyRefusal(viewingPayroll, viewer, 'approve')?.message;
   const payRefusal = payrollDutyRefusal(viewingPayroll, viewer, 'pay')?.message;
   const canReturnToDraft = viewingPayroll.status === 'approved' && !(Number(viewingPayroll.paidAmount ?? 0) > 0);
+  // v12: a payslip whose voucher is approved or permanent is corrected by voiding it, so the server refuses its return to draft
+  const voucherInBooks = !!viewingPayroll.voucherStatus && viewingPayroll.voucherStatus !== 'draft';
   const fixedRows = payslipFixedSalaryRows(viewingPayroll);
   const writesWait = freshness !== 'current';
 
@@ -92,7 +94,8 @@ export function PieceworkPayslipModal({
             {!readOnly && canApprovePayroll && canReturnToDraft && (
               <button
                 onClick={() => onUpdateStatus(viewingPayroll, 'draft')}
-                disabled={writesWait}
+                disabled={voucherInBooks || writesWait}
+                title={voucherInBooks ? 'سند حسابداری این فیش تأیید شده است؛ برای اصلاح، فیش را باطل و دوباره صادر کنید.' : undefined}
                 className="px-3 py-1.5 bg-slate-600 hover:bg-slate-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 بازگشت به پیش‌نویس

@@ -76,8 +76,8 @@ describe('setup wizard wording (TD-622)', () => {
   const toStep2 = async () => {
     fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'test_setup_token_at_least_16_chars_long' } });
     fill('مثال: علی رضایی', 'مدیر');
-    fill('••••••••', 'abcd12345678', 0);
-    fill('••••••••', 'abcd12345678', 1);
+    fill('••••••••', 'Kaveh-river-88', 0);
+    fill('••••••••', 'Kaveh-river-88', 1);
     fireEvent.click(screen.getByText(/گام بعدی/));
     await screen.findByText(/اطلاعات فروشگاه \/ شرکت جهت درج/);
   };

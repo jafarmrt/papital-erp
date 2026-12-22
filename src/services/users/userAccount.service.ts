@@ -9,6 +9,7 @@ import { invalidateUserAuthCache } from '../../middleware/auth.js';
 import { isDataUrl, uploadBase64ToStorage } from '../../lib/storage.js';
 import { AVATAR_INVALID_MESSAGE, isStoredAvatarPath } from '../../lib/users/profileFields.js';
 import { isSyntheticTestUsername, SYNTHETIC_USERNAME_REFUSED } from '../../lib/syntheticUsers.js';
+import { PASSWORD_TOO_SIMPLE, simplePasswordError } from '../../lib/auth/passwordPolicy.js';
 import { USERNAME_OF_DELETED_USER, deletedUsernameMessage } from '../../lib/users/userRestore.js';
 import { USERNAME_FORMAT_INVALID, usernameFormatError, usernameKey } from '../../lib/users/usernameRules.js';
 import { allowPreviousTokenVersion, refuseTokenGrace } from '../auth/tokenVersionGrace.js';
@@ -59,6 +60,12 @@ function isUniqueViolation(err: unknown, constraint?: string): boolean {
 
 const hashPassword = async (password: string) => bcrypt.hash(password, await bcrypt.genSalt(10));
 
+/** A new password is not a common one and does not hold the username (`passwordPolicy.ts`); its length is checked by the route */
+function assertPasswordNotSimple(password: string, username: string): void {
+  const reason = simplePasswordError(password, username);
+  if (reason) throw new ValidationError(reason, undefined, PASSWORD_TOO_SIMPLE);
+}
+
 export interface ProfileInput { full_name?: string; avatar?: string; current_password?: string; new_password?: string }
 
 /**
@@ -101,6 +108,7 @@ export async function updateOwnProfile(req: Request, userId: number, input: Prof
       throw new BadRequestError('رمز عبور فعلی اشتباه است');
     }
     resetPasswordChangeFailures(userId);
+    assertPasswordNotSimple(input.new_password, u.username);
     updateData.password = await hashPassword(input.new_password);
     updateData.mustResetPassword = 0;
     // V3.0.6 (BUG-08): با تغییر کلمه عبور، تمام sessionهای قبلی (توکن‌های صادرشده)
@@ -151,6 +159,7 @@ export async function createUser(req: Request, input: UserCreateInput): Promise<
   const formatError = usernameFormatError(tUsername);
   if (formatError) throw new ValidationError(formatError, undefined, USERNAME_FORMAT_INVALID);
   const tFullName = (input.full_name && String(input.full_name).trim()) ? String(input.full_name).trim() : tUsername;
+  assertPasswordNotSimple(input.password, tUsername);
   const hashedPassword = await hashPassword(input.password);
 
   try {
@@ -240,6 +249,7 @@ export async function updateUser(req: Request, targetUserId: number, input: User
       // v9.0.219 (TD-523، ت۵ الف): رمزی که مدیر برای کاربر دیگری می‌گذارد موقت است (پیش‌تر پرچم را ۰ می‌کرد)؛ رمزی که
       // کسی برای حساب خودش می‌گذارد موقت نیست
       if (passwordHash) {
+        assertPasswordNotSimple(input.password as string, prevUser.username);
         updateData.password = passwordHash;
         updateData.mustResetPassword = targetUserId === Number(req.user?.id) ? 0 : 1;
       }
@@ -306,6 +316,7 @@ export async function restoreUser(req: Request, targetUserId: number, input: { p
     await assertManageableAccount(tx, grantor, target.role ?? '');
     await assertAssignableRole(tx, grantor, role);
     await assertRoleDefined(tx, role);
+    assertPasswordNotSimple(input.password, target.username);
     // OBS-R1-30 (ت۴۰): a deleted user comes back only when no live user holds its username in another letter case
     const [liveHolder] = await tx.select({ id: users.id, username: users.username, fullName: users.fullName }).from(users)
       .where(and(sql`lower(btrim(${users.username})) = ${usernameKey(target.username)}::text`, eq(users.isDeleted, 0), sql`${users.id} <> ${targetUserId}`))

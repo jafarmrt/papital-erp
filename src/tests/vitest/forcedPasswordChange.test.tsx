@@ -73,7 +73,7 @@ const passwordInputs = () => Array.from(document.querySelectorAll('input[type="p
 const APP_OPEN_TIMEOUT_MS = 10_000;
 const waitForStep = (check: () => void) => waitFor(check, { timeout: APP_OPEN_TIMEOUT_MS });
 const passwordFormShown = () => waitForStep(() => expect(passwordInputs()).toHaveLength(3));
-const PASSWORD_FORM_VALUES = ['Tempor4ry!', 'N3w-passw0rd', 'N3w-passw0rd'];
+const PASSWORD_FORM_VALUES = ['Tempor4ry!', 'N3w-river-88', 'N3w-river-88'];
 /**
  * The form clears its fields in an effect when it opens. On a busy runner the inputs can be in the page before that
  * effect has run; the first change then flushes it and the first field is cleared again. So each field is filled

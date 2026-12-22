@@ -232,7 +232,7 @@ export function PieceworkPayrollsTab({
                             <button
                               onClick={() => onDeletePayroll(payroll.id)}
                               disabled={isPaid || isPartiallyPaid}
-                              title={isPaid || isPartiallyPaid ? "فیش‌های دارای پرداخت خزانه‌ای قابل حذف نیستند (ابتدا تراکنش پرداخت را در خزانه ابطال کنید)" : "ابطال فیش"}
+                              title={isPaid || isPartiallyPaid ? "فیش‌های دارای پرداخت خزانه‌ای قابل حذف نیستند (ابتدا پرداخت را از سابقهٔ پرداخت همین فیش ابطال کنید)" : "ابطال فیش"}
                               className="p-1.5 text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:cursor-not-allowed rounded-lg cursor-pointer transition-colors"
                             >
                               <Trash2 size={16} />
