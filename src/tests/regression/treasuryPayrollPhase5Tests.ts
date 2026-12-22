@@ -6,6 +6,7 @@ import { getDefaultWarehouseCode } from '../../services/inventory/warehouseResol
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { createTestCustomer, createTestItem } from '../fixtures/factories.js';
 import { miscContraAccountId } from '../fixtures/treasuryParty.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, newTask, newWorker } from '../invariants/payrollScenarios.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient } from './fiscalClosingTests.js';
@@ -256,7 +257,7 @@ export async function runTreasuryPayrollPhase5Tests(shouldRun: ShouldRun): Promi
       const payrollId = Number((issued.body as { id?: unknown } | undefined)?.id);
       if ((issued.status !== 200 && issued.status !== 201) || !payrollId) throw new Error(`setup: payslip ${brief(issued)}`);
       // v10.0.193 (TD-1083): issued as a draft, paid once approved
-      const approved = await api.put(`/api/piecework/payrolls/${payrollId}/status`, { status: 'approved' });
+      const approved = await api.put(`/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'approved' });
       if (approved.status !== 200) throw new Error(`setup: approving the payslip ${brief(approved)}`);
       const bankId = await fundedBank(api, 'IRR', 5_000_000);
       const pay = (body: Record<string, unknown>) => api.post(`/api/piecework/payrolls/${payrollId}/register-payment`, { bankAccountId: bankId, method: 'bank_transfer', ...body });

@@ -66,7 +66,7 @@ async function approvePayslipOfAdmin(admin: AdminApi, adminUserId: number): Prom
   const payroll = dataOf(await admin.send('post', '/api/piecework/payrolls', {
     personnelId: Number(person.id), startDate: today.iso, endDate: today.iso,
   }));
-  await admin.send('put', `/api/piecework/payrolls/${Number(payroll.id)}/status`, { status: 'approved' });
+  await admin.send('put', `/api/piecework/payrolls/${Number(payroll.id)}/status`, { version: Number(payroll.version), status: 'approved' });
   return Number(payroll.id);
 }
 

@@ -1,7 +1,7 @@
 import { useState, type ComponentProps } from 'react';
 import { PayslipRunningAccountRow } from './PayrollRunningAccountField';
 import { X, FileText, Printer } from 'lucide-react';
-import { PieceworkPayroll } from '../../types';
+import type { PieceworkPayroll, UpdatePayrollStatus } from '../../types';
 import { formatQuantityOrTime, formatPersianDate, formatPersianNumber, formatPersianCode } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
@@ -14,7 +14,7 @@ import { payrollStatusLabel } from '../../lib/payroll/payrollStatusLabels';
 import { payslipFixedSalaryRows } from '../../lib/payroll/payslipFixedSalaryRows';
 import { useCompanyName } from '../../hooks/useCompanyName';
 import { useViewerIdentity } from '../../contexts/AuthContext';
-import { payrollIssuerDutyRefusal } from '../../lib/payroll/payrollDuties';
+import { payrollDutyRefusal } from '../../lib/payroll/payrollDuties';
 import { DialogLayer } from '../common/DialogLayer';
 
 type PaymentTarget = NonNullable<ComponentProps<typeof PayrollPaymentModal>['payroll']>;
@@ -30,7 +30,7 @@ const STATUS_BADGE_CLASS: Record<string, string> = {
 interface PieceworkPayslipModalProps {
   viewingPayroll: PieceworkPayroll | null;
   onClose: () => void;
-  onUpdateStatus: (id: number, status: 'draft' | 'approved' | 'paid', expectedNetPayable?: number | string) => void;
+  onUpdateStatus: UpdatePayrollStatus;
   onDeletePayroll: (id: number) => void;
   onReload?: () => void;
   /** مشاهده صرفاً برای پرسنل (بدون دکمه‌های پرداخت/ابطال) */
@@ -61,8 +61,8 @@ export function PieceworkPayslipModal({
   const viewer = useViewerIdentity();
   if (!viewingPayroll) return null;
   // v10.0.193 (TD-1083 / TD-1084): تأیید با «تأیید فیش حقوق»؛ صادرکننده تأیید نمی‌کند و دلیل را می‌بیند؛ v11: پس از تأیید دیگری می‌پردازد
-  const approveRefusal = payrollIssuerDutyRefusal(viewingPayroll, viewer, 'approve');
-  const payRefusal = payrollIssuerDutyRefusal(viewingPayroll, viewer, 'pay');
+  const approveRefusal = payrollDutyRefusal(viewingPayroll, viewer, 'approve')?.message;
+  const payRefusal = payrollDutyRefusal(viewingPayroll, viewer, 'pay')?.message;
   const canReturnToDraft = viewingPayroll.status === 'approved' && !(Number(viewingPayroll.paidAmount ?? 0) > 0);
   const fixedRows = payslipFixedSalaryRows(viewingPayroll);
   const writesWait = freshness !== 'current';
@@ -81,9 +81,9 @@ export function PieceworkPayslipModal({
             {/* v9.0.269 (TD-816): فیش پیش‌نویس پرداخت نمی‌شود؛ نخست تأیید می‌شود */}
             {!readOnly && canApprovePayroll && viewingPayroll.status === 'draft' && (
               <button
-                onClick={() => onUpdateStatus(viewingPayroll.id, 'approved', viewingPayroll.netPayable)}
+                onClick={() => onUpdateStatus(viewingPayroll, 'approved')}
                 disabled={!!approveRefusal || writesWait}
-                title={approveRefusal ?? undefined}
+                title={approveRefusal}
                 className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 تأیید فیش
@@ -91,7 +91,7 @@ export function PieceworkPayslipModal({
             )}
             {!readOnly && canApprovePayroll && canReturnToDraft && (
               <button
-                onClick={() => onUpdateStatus(viewingPayroll.id, 'draft')}
+                onClick={() => onUpdateStatus(viewingPayroll, 'draft')}
                 disabled={writesWait}
                 className="px-3 py-1.5 bg-slate-600 hover:bg-slate-700 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
@@ -112,7 +112,7 @@ export function PieceworkPayslipModal({
                   });
                 }}
                 disabled={!!payRefusal || writesWait}
-                title={payRefusal ?? undefined}
+                title={payRefusal}
                 className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 ثبت پرداخت (از خزانه)

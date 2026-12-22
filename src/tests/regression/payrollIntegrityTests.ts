@@ -11,6 +11,7 @@ import { AccountMappingService } from '../../services/accounting/accountMapping.
 import { FinancialHealthService } from '../../services/accounting/financialHealth.service.js';
 import { PieceworkPayrollService } from '../../services/piecework/payroll.service.js';
 import { findPayrollVoucherMismatches } from '../../services/piecework/payrollVoucherHealth.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, fundedBank, issueApproved, newTask, newWorker, payrollCount, personNet } from '../invariants/payrollScenarios.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient } from './fiscalClosingTests.js';
@@ -197,20 +198,20 @@ export async function runPayrollIntegrityTests(shouldRun: ShouldRun): Promise<Te
         .from(pieceworkPayrolls).where(eq(pieceworkPayrolls.id, payrollId)))[0];
 
       // 1) a draft is not paid; approving it makes it payable
-      const toDraft = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { status: 'draft' });
+      const toDraft = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'draft' });
       if (toDraft.status !== 200) problems.push(`moving the payslip to draft answered ${toDraft.status} ${brief(toDraft.body)}`);
       const refused = await admin.post(`/api/piecework/payrolls/${payrollId}/register-payment`, { bankAccountId: bankId, paymentDate: '2026-05-01' });
       if (refused.status !== 409 || codeOf(refused.body) !== 'PAYROLL_NOT_APPROVED') problems.push(`paying a draft payslip answered ${refused.status} ${brief(refused.body)}, expected 409 PAYROLL_NOT_APPROVED`);
       const afterRefusal = await row();
       if (afterRefusal?.status !== 'draft' || !fin(afterRefusal?.paidAmount ?? 0).isZero()) problems.push(`the draft payslip is ${afterRefusal?.status} with ${afterRefusal?.paidAmount} paid after the refusal`);
-      const approved = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { status: 'approved', notes: 'approved for payment' });
+      const approved = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'approved', notes: 'approved for payment' });
       if (approved.status !== 200) problems.push(`approving the payslip answered ${approved.status} ${brief(approved.body)}`);
       const paid = await admin.post(`/api/piecework/payrolls/${payrollId}/register-payment`, { bankAccountId: bankId, paymentDate: '2026-05-01' });
       if (paid.status !== 200 && paid.status !== 201) problems.push(`paying the approved payslip answered ${paid.status} ${brief(paid.body)}`);
 
       // 2) the status route does not rewrite the payment details of a paid payslip (it used to take «cheque» and any date)
       const before = await row();
-      const rewrite = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { paymentMethod: 'cheque', paymentDate: '2026-01-01' });
+      const rewrite = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), paymentMethod: 'cheque', paymentDate: '2026-01-01' });
       if (rewrite.status !== 400) problems.push(`rewriting the payment details answered ${rewrite.status} ${brief(rewrite.body)}, expected 400`);
       const after = await row();
       if (after?.paymentMethod !== before?.paymentMethod || after?.paymentDate !== before?.paymentDate || after?.status !== 'paid') {
@@ -338,7 +339,7 @@ export async function runPayrollIntegrityTests(shouldRun: ShouldRun): Promise<Te
       }
 
       const missing = 2_000_000_000;
-      const status = await admin.put(`/api/piecework/payrolls/${missing}/status`, { notes: 'TD-1386' });
+      const status = await admin.put(`/api/piecework/payrolls/${missing}/status`, { version: await payrollVersion(missing), notes: 'TD-1386' });
       if (status.status !== 404 || codeOf(status.body) !== 'PAYROLL_NOT_FOUND') problems.push(`a status change of a missing payslip answered ${answer(status)}, expected 404 PAYROLL_NOT_FOUND`);
       const sync = await admin.post(`/api/piecework/payrolls/${missing}/sync-voucher`, {});
       if (sync.status !== 404 || codeOf(sync.body) !== 'PAYROLL_NOT_FOUND') problems.push(`a voucher sync of a missing payslip answered ${answer(sync)}, expected 404 PAYROLL_NOT_FOUND`);

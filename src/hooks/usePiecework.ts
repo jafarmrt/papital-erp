@@ -22,7 +22,8 @@ import {
   Personnel,
   PieceworkTask,
   PieceworkLog,
-  PieceworkPayroll
+  PieceworkPayroll,
+  UpdatePayrollStatus
 } from '../types';
 import { toast as hotToast } from 'react-hot-toast';
 import { hasMisplacedGroupSeparator } from '../lib/numericInput';
@@ -695,13 +696,13 @@ export function usePiecework() {
     setViewingPayrollId(null);
   };
 
-  /** v11: an approval sends the net the user saw, so a payslip changed since is not approved */
-  const handleUpdatePayrollStatus = async (id: number, status: 'draft' | 'approved' | 'paid', expectedNetPayable?: number | string) => {
+  /** v11: an approval sends the net the user saw; v12: both send the version they saw, so a payslip changed since is refused */
+  const handleUpdatePayrollStatus = async (...[seen, status]: Parameters<UpdatePayrollStatus>) => {
     try {
-      await fetchJson(`/piecework/payrolls/${id}/status`, {
+      await fetchJson(`/piecework/payrolls/${seen.id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(status === 'approved' && expectedNetPayable !== undefined ? { status, expectedNetPayable } : { status })
+        body: JSON.stringify({ status, version: seen.version, ...(status === 'approved' ? { expectedNetPayable: seen.netPayable } : {}) })
       });
       hotToast.success(status === 'approved' ? 'فیش تأیید شد و آماده پرداخت است.' : 'فیش به پیش‌نویس برگشت.');
       reloadAfterPayrollChange();

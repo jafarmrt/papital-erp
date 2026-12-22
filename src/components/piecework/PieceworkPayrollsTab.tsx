@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Plus, Printer, Trash2, BookOpen, RefreshCw, Wallet, Info, Pencil, FileSpreadsheet, Gift } from 'lucide-react';
-import { PieceworkPayroll } from '../../types';
+import type { PieceworkPayroll, UpdatePayrollStatus } from '../../types';
 import { formatPersianDate, formatPersianCode } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
@@ -18,7 +18,7 @@ interface PieceworkPayrollsTabProps {
   payrollsList: PieceworkPayroll[];
   onOpenPayrollModal: () => void;
   onViewPayslip: (id: number) => void;
-  onUpdateStatus: (id: number, status: 'draft' | 'approved' | 'paid', expectedNetPayable?: number | string) => void;
+  onUpdateStatus: UpdatePayrollStatus;
   onDeletePayroll: (id: number) => void;
   onReload?: () => void;
   /** پس از صدور سند فیش: فهرست فیش‌ها و حافظه سندهای حسابداری دوباره خوانده می‌شوند (OBS-R2-104؛ پیش‌تر کل صفحه بارگذاری دوباره می‌شد) */
@@ -184,7 +184,7 @@ export function PieceworkPayrollsTab({
                           payroll={payroll}
                           paidAmount={paidAmount}
                           remainingAmount={remainingAmount}
-                          onApprove={() => onUpdateStatus(payroll.id, 'approved', payroll.netPayable)}
+                          onApprove={() => onUpdateStatus(payroll, 'approved')}
                           onOpenPayment={() => setPaymentTarget(payroll)}
                         />
                       </td>

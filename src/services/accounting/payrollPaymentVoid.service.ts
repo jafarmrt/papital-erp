@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { assertPayrollDutyNotByIssuer } from '../piecework/payrollDuties.js';
+import { assertPayrollDuty } from '../piecework/payrollDuties.js';
 import { pieceworkLogs, pieceworkPayrolls, treasuryTransactions } from '../../db/schema.js';
 import { VoucherService } from './voucher.service.js';
 import { lockTreasuryBankRow, reverseTreasuryRow } from './treasury/treasuryPosting.js';
@@ -73,7 +73,7 @@ export class PayrollPaymentVoidService {
 
       if (!payroll) throw new NotFoundError('فیش حقوقی یافت نشد');
       // v10.0.193 (TD-1084): قاعدهٔ پرداخت؛ v11: صادرکننده پس از تأیید کاربر دیگری پرداخت را ابطال هم می‌کند
-      await assertPayrollDutyNotByIssuer(tx, payroll, input.userId, 'pay');
+      await assertPayrollDuty(tx, payroll, input.userId, 'pay');
 
       const amount = fin(payment.amount);
 
@@ -114,6 +114,7 @@ export class PayrollPaymentVoidService {
       const [updated] = await tx.update(pieceworkPayrolls).set({
         paidAmount: money(paidAmount),
         status,
+        version: payroll.version + 1,
         ...(paidAmount.isPositive() ? {} : { paymentDate: '', paymentMethod: '', paymentReference: '' }),
       }).where(eq(pieceworkPayrolls.id, payroll.id)).returning();
       await tx.update(pieceworkLogs).set({ status: 'approved' })

@@ -8,10 +8,17 @@
  * another user has approved the payslip, its issuer may pay it and void its payment. The payslip keeps who approved it
  * (`approvedById`, migration 0012); a payslip with no approver (approved before v11, or issued already approved before
  * v10.0.193) or approved by its issuer as system admin is not paid by its issuer.
+ *
+ * v12 (full review fixes, package 2): the figures of a payslip are its issuer's and those of the user who last changed an
+ * amount of the draft (`amountsEditedById`, migration 0056), so both follow the issuer's rule. And nobody approves or pays
+ * their own payslip (its personnel is linked to them), as a workshop reviewer never approves their own report.
  */
 
 export const PAYROLL_ISSUER_CANNOT_APPROVE = 'PAYROLL_ISSUER_CANNOT_APPROVE';
 export const PAYROLL_ISSUER_CANNOT_PAY = 'PAYROLL_ISSUER_CANNOT_PAY';
+export const PAYROLL_EDITOR_CANNOT_APPROVE = 'PAYROLL_EDITOR_CANNOT_APPROVE';
+export const PAYROLL_EDITOR_CANNOT_PAY = 'PAYROLL_EDITOR_CANNOT_PAY';
+export const PAYROLL_OWN_PAYSLIP = 'PAYROLL_OWN_PAYSLIP';
 
 export type PayrollDuty = 'approve' | 'pay';
 
@@ -20,22 +27,49 @@ export interface PayrollDutyViewer {
   isAdmin: boolean;
 }
 
-/** The reason the issuer may not do this duty on their own payslip, or null when the rule does not apply */
-export function payrollIssuerDutyRefusal(
-  payroll: { createdById?: number | null; approvedById?: number | null; status?: string | null },
-  viewer: PayrollDutyViewer | null,
-  duty: PayrollDuty,
-): string | null {
+/** What the rule reads of a payslip; `personnelUserId` is the user its personnel is linked to */
+export interface PayrollDutyFacts {
+  createdById?: number | null;
+  amountsEditedById?: number | null;
+  approvedById?: number | null;
+  personnelUserId?: number | null;
+  status?: string | null;
+}
+
+export interface PayrollDutyRefusal {
+  code: string;
+  message: string;
+}
+
+/** Why this user may not do this duty on the payslip, or null when they may */
+export function payrollDutyRefusal(payroll: PayrollDutyFacts, viewer: PayrollDutyViewer | null, duty: PayrollDuty): PayrollDutyRefusal | null {
   if (!viewer || viewer.isAdmin) return null;
-  const issuerId = payroll.createdById ?? null;
-  if (issuerId === null || issuerId !== viewer.id) return null;
-  const approverId = payroll.approvedById ?? null;
-  if (duty === 'pay' && payroll.status && payroll.status !== 'draft' && approverId !== null && approverId !== issuerId) return null;
-  if (duty === 'approve') return 'این فیش را خودتان صادر کرده‌اید؛ تأیید آن با کاربر دیگری است.';
-  if (payroll.status && payroll.status !== 'draft') {
-    return approverId === issuerId
-      ? 'این فیش را خودتان صادر و تأیید کرده‌اید؛ پرداخت آن با کاربر دیگری است.'
-      : 'تأییدکنندهٔ این فیش ثبت نشده است (پیش از این نسخه تأیید شده)؛ پرداخت آن با کاربر دیگری است، یا کاربر دیگری آن را به پیش‌نویس برگرداند و دوباره تأیید کند.';
+  const isViewer = (id: number | null | undefined) => id !== null && id !== undefined && id === viewer.id;
+  if (isViewer(payroll.personnelUserId)) {
+    return {
+      code: PAYROLL_OWN_PAYSLIP,
+      message: duty === 'approve'
+        ? 'این فیش حقوق خودتان است؛ تأیید آن با کاربر دیگری است.'
+        : 'این فیش حقوق خودتان است؛ پرداخت آن و ابطال پرداختش با کاربر دیگری است.',
+    };
   }
-  return 'این فیش را خودتان صادر کرده‌اید؛ پس از تأیید کاربر دیگری می‌توانید آن را بپردازید.';
+  const isIssuer = isViewer(payroll.createdById);
+  if (!isIssuer && !isViewer(payroll.amountsEditedById)) return null;
+  if (duty === 'approve') {
+    return isIssuer
+      ? { code: PAYROLL_ISSUER_CANNOT_APPROVE, message: 'این فیش را خودتان صادر کرده‌اید؛ تأیید آن با کاربر دیگری است.' }
+      : { code: PAYROLL_EDITOR_CANNOT_APPROVE, message: 'مبلغ این فیش را آخرین بار خودتان تغییر داده‌اید؛ تأیید آن با کاربر دیگری است.' };
+  }
+  const approverId = payroll.approvedById ?? null;
+  const isDraft = !payroll.status || payroll.status === 'draft';
+  if (!isDraft && approverId !== null && approverId !== viewer.id) return null;
+  const code = isIssuer ? PAYROLL_ISSUER_CANNOT_PAY : PAYROLL_EDITOR_CANNOT_PAY;
+  const did = isIssuer ? 'این فیش را خودتان صادر' : 'مبلغ این فیش را خودتان تغییر';
+  if (isDraft) return { code, message: `${did} ${isIssuer ? 'کرده‌اید' : 'داده‌اید'}؛ پس از تأیید کاربر دیگری می‌توانید آن را بپردازید.` };
+  return {
+    code,
+    message: approverId === viewer.id
+      ? `${isIssuer ? 'این فیش را خودتان صادر و تأیید کرده‌اید' : 'مبلغ این فیش را خودتان تغییر داده و آن را تأیید کرده‌اید'}؛ پرداخت آن با کاربر دیگری است.`
+      : 'تأییدکنندهٔ این فیش ثبت نشده است (پیش از این نسخه تأیید شده)؛ پرداخت آن با کاربر دیگری است، یا کاربر دیگری آن را به پیش‌نویس برگرداند و دوباره تأیید کند.',
+  };
 }

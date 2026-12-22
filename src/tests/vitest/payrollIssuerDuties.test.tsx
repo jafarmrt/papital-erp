@@ -19,7 +19,7 @@ vi.mock('../../hooks/usePieceworkPermissions', () => ({
 
 import { PieceworkPayrollsTab } from '../../components/piecework/PieceworkPayrollsTab';
 import { PieceworkPayslipModal } from '../../components/piecework/PieceworkPayslipModal';
-import { payrollIssuerDutyRefusal } from '../../lib/payroll/payrollDuties';
+import { payrollDutyRefusal, type PayrollDuty, type PayrollDutyFacts, type PayrollDutyViewer } from '../../lib/payroll/payrollDuties';
 import type { PieceworkPayroll } from '../../types';
 
 afterEach(cleanup);
@@ -29,24 +29,25 @@ const payslip = (id: number, status: PieceworkPayroll['status'], createdById: nu
   id, payrollNumber: `PAY-${id}`, personnelId: 5, personnelName: 'کارگر', startDate: '2026-08-23', endDate: '2026-09-22', title: 'فیش',
   totalPieceworkAmount: 1000000, totalBonuses: 0, totalDeductions: 0, netPayable: 1000000, paidAmount: 0, status, createdById, approvedById,
 });
+const refusalOf = (facts: PayrollDutyFacts, who: PayrollDutyViewer | null, duty: PayrollDuty) => payrollDutyRefusal(facts, who, duty)?.message ?? null;
 const button = (text: string) => screen.getByText(text).closest('button') as HTMLButtonElement;
 
 // v10.0.193 (TD-1083 / TD-1084, payroll duties plan t2 / t3 «الف»): the issuer sees approve and pay disabled with the reason
 describe('the issuer of a payslip does not approve it, and pays it only once another user approved it (TD-1084, v11)', () => {
   it('the shared rule spares other users, the system admin and a payslip without an issuer', () => {
     const own = { createdById: 9 };
-    expect(payrollIssuerDutyRefusal(own, { id: 9, isAdmin: false }, 'approve')).toContain('تأیید آن با کاربر دیگری است');
-    expect(payrollIssuerDutyRefusal({ ...own, status: 'draft' }, { id: 9, isAdmin: false }, 'pay')).toContain('پس از تأیید کاربر دیگری');
+    expect(refusalOf(own, { id: 9, isAdmin: false }, 'approve')).toContain('تأیید آن با کاربر دیگری است');
+    expect(refusalOf({ ...own, status: 'draft' }, { id: 9, isAdmin: false }, 'pay')).toContain('پس از تأیید کاربر دیگری');
     // v11: once another user approved it, the issuer pays it and voids its payment
-    expect(payrollIssuerDutyRefusal({ ...own, status: 'approved', approvedById: 4 }, { id: 9, isAdmin: false }, 'pay')).toBeNull();
-    expect(payrollIssuerDutyRefusal({ ...own, status: 'partially_paid', approvedById: 4 }, { id: 9, isAdmin: false }, 'pay')).toBeNull();
+    expect(refusalOf({ ...own, status: 'approved', approvedById: 4 }, { id: 9, isAdmin: false }, 'pay')).toBeNull();
+    expect(refusalOf({ ...own, status: 'partially_paid', approvedById: 4 }, { id: 9, isAdmin: false }, 'pay')).toBeNull();
     // not one with no approver kept (approved before v11), nor one they approved themselves (as system admin)
-    expect(payrollIssuerDutyRefusal({ ...own, status: 'approved', approvedById: null }, { id: 9, isAdmin: false }, 'pay')).toContain('تأییدکنندهٔ این فیش ثبت نشده');
-    expect(payrollIssuerDutyRefusal({ ...own, status: 'approved', approvedById: 9 }, { id: 9, isAdmin: false }, 'pay')).toContain('خودتان صادر و تأیید کرده‌اید');
-    expect(payrollIssuerDutyRefusal(own, { id: 4, isAdmin: false }, 'approve')).toBeNull();
-    expect(payrollIssuerDutyRefusal(own, { id: 9, isAdmin: true }, 'pay')).toBeNull();
-    expect(payrollIssuerDutyRefusal({ createdById: null }, { id: 9, isAdmin: false }, 'pay')).toBeNull();
-    expect(payrollIssuerDutyRefusal(own, null, 'pay')).toBeNull();
+    expect(refusalOf({ ...own, status: 'approved', approvedById: null }, { id: 9, isAdmin: false }, 'pay')).toContain('تأییدکنندهٔ این فیش ثبت نشده');
+    expect(refusalOf({ ...own, status: 'approved', approvedById: 9 }, { id: 9, isAdmin: false }, 'pay')).toContain('خودتان صادر و تأیید کرده‌اید');
+    expect(refusalOf(own, { id: 4, isAdmin: false }, 'approve')).toBeNull();
+    expect(refusalOf(own, { id: 9, isAdmin: true }, 'pay')).toBeNull();
+    expect(refusalOf({ createdById: null }, { id: 9, isAdmin: false }, 'pay')).toBeNull();
+    expect(refusalOf(own, null, 'pay')).toBeNull();
   });
 
   it('disables approve in the list for the issuer, with the reason, and leaves pay on an approved payslip', () => {
@@ -73,14 +74,49 @@ describe('the issuer of a payslip does not approve it, and pays it only once ano
     renderWithQuery(<PieceworkPayslipModal viewingPayroll={payslip(4, 'approved', 9)} onClose={noop} onUpdateStatus={onUpdateStatus} onDeletePayroll={noop} />);
     expect(button('ثبت پرداخت (از خزانه)').disabled).toBe(false);
     button('بازگشت به پیش‌نویس').click();
-    expect(onUpdateStatus).toHaveBeenCalledWith(4, 'draft');
+    expect(onUpdateStatus).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }), 'draft');
   });
 
-  it('an approval sends the net the approver sees', () => {
+  it('an approval goes with the payslip the approver sees', () => {
     viewer.current = { id: 4, isAdmin: false };
     const onUpdateStatus = vi.fn();
     renderWithQuery(<PieceworkPayslipModal viewingPayroll={payslip(5, 'draft', 9)} onClose={noop} onUpdateStatus={onUpdateStatus} onDeletePayroll={noop} />);
     button('تأیید فیش').click();
-    expect(onUpdateStatus).toHaveBeenCalledWith(5, 'approved', 1000000);
+    expect(onUpdateStatus).toHaveBeenCalledWith(expect.objectContaining({ id: 5, netPayable: 1000000 }), 'approved');
+  });
+});
+
+// v12 (full review fixes, package 2): the last user who changed an amount follows the issuer's rule; nobody approves or pays their own payslip
+describe('the last amounts editor and the person a payslip pays do not approve it (v12)', () => {
+  const code = (facts: PayrollDutyFacts, who: PayrollDutyViewer, duty: PayrollDuty) => payrollDutyRefusal(facts, who, duty)?.code ?? null;
+
+  it('the amounts editor does not approve, and pays only what another user approved', () => {
+    const edited: PayrollDutyFacts = { createdById: 4, amountsEditedById: 9, status: 'draft' };
+    const editor = { id: 9, isAdmin: false };
+    expect(code(edited, editor, 'approve')).toBe('PAYROLL_EDITOR_CANNOT_APPROVE');
+    expect(code(edited, editor, 'pay')).toBe('PAYROLL_EDITOR_CANNOT_PAY');
+    expect(code({ ...edited, status: 'approved', approvedById: 6 }, editor, 'pay')).toBeNull();
+    expect(code({ ...edited, status: 'approved', approvedById: 9 }, editor, 'pay')).toBe('PAYROLL_EDITOR_CANNOT_PAY');
+    expect(code({ ...edited, status: 'approved', approvedById: null }, editor, 'pay')).toBe('PAYROLL_EDITOR_CANNOT_PAY');
+    expect(code(edited, { id: 6, isAdmin: false }, 'approve')).toBeNull();
+    expect(code(edited, { id: 9, isAdmin: true }, 'approve')).toBeNull();
+  });
+
+  it('nobody approves or pays their own payslip, whoever issued or approved it; the system admin is exempt', () => {
+    const own: PayrollDutyFacts = { createdById: 4, personnelUserId: 9, status: 'approved', approvedById: 6 };
+    expect(code({ ...own, status: 'draft', approvedById: null }, { id: 9, isAdmin: false }, 'approve')).toBe('PAYROLL_OWN_PAYSLIP');
+    expect(code(own, { id: 9, isAdmin: false }, 'pay')).toBe('PAYROLL_OWN_PAYSLIP');
+    expect(code(own, { id: 9, isAdmin: true }, 'pay')).toBeNull();
+    expect(code({ ...own, personnelUserId: null }, { id: 9, isAdmin: false }, 'pay')).toBeNull();
+  });
+
+  it('the list shows the viewer own payslip with approve and pay disabled, and the reason', () => {
+    viewer.current = { id: 9, isAdmin: false };
+    const own = (id: number, status: PieceworkPayroll['status']) => ({ ...payslip(id, status, 4, status === 'draft' ? null : 6), personnelUserId: 9 });
+    renderWithQuery(<PieceworkPayrollsTab payrollsList={[own(1, 'draft'), own(2, 'approved')]} onOpenPayrollModal={noop} onViewPayslip={noop}
+      onUpdateStatus={noop} onDeletePayroll={noop} />);
+    expect(button('تأیید فیش').disabled).toBe(true);
+    expect(button('ثبت پرداخت').disabled).toBe(true);
+    expect(button('ثبت پرداخت').title).toContain('فیش حقوق خودتان');
   });
 });
