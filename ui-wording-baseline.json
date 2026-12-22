@@ -4,7 +4,6 @@
   "src/components/accounting/reconciliation/BankReconciliationModal.tsx": 3,
   "src/components/accounting/reports/TrialBalanceView.tsx": 1,
   "src/components/accounting/treasury/BankAccountModal.tsx": 1,
-  "src/components/accounting/treasury/CashFlowModal.tsx": 1,
   "src/components/accounting/treasury/TreasuryTransactionsTable.tsx": 3,
   "src/components/audit/auditExportUtils.ts": 2,
   "src/components/audit/AuditPrintModal.tsx": 2,
