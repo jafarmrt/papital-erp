@@ -17,6 +17,9 @@ import { voucherItemCurrencyCondition, voucherItemReportAmountSql } from '../acc
  *   (بدهکار برای مطالبات، بستانکار برای بدهی‌ها) مثبت است.
  * - سن (ت۷ الف): جمع ردیف‌های کاهنده یک طرف حساب از قدیمی‌ترین ردیف افزاینده کم می‌شود؛ باقی‌مانده هر ردیف افزاینده
  *   `max(0, min(جمع افزاینده تا همین ردیف − جمع کاهنده، مبلغ ردیف))` است که همان تسویه «اولین وارده، اولین تسویه» است.
+ * - برگشت، تسویه نیست (`aging_kept`): سند و سند برگشت آن، و ثبت و برگشت یا عودت یک چک، هر دو تا تاریخ گزارش، از حساب سن
+ *   بیرون می‌مانند، تا بدهی‌ای که چک یا دریافتِ باطل‌شده بسته بود با سن خودش باز شود. مانده و سهم پیش‌نویس همه ردیف‌ها را
+ *   دارند؛ ردیف‌هایی کنار می‌روند که جمعشان برای همان طرف حساب صفر است، پس جمع بازه‌ها همان مانده می‌ماند.
  */
 
 export interface AgingScope {
@@ -65,6 +68,7 @@ function factsCte(scope: AgingScope): SQL {
            COALESCE(journal_vouchers.voucher_number, 0) AS vno,
            COALESCE(journal_voucher_items.row_order, 0) AS ro,
            journal_voucher_items.id AS rid,
+           journal_vouchers.id AS vid,
            ${amount}::numeric AS amt,
            (journal_vouchers.status = 'draft') AS is_draft
       FROM journal_voucher_items
@@ -84,6 +88,59 @@ function factsCte(scope: AgingScope): SQL {
     SELECT f.*, CASE WHEN f.party_id IS NOT NULL THEN 'p' || f.party_id ELSE 'n' || COALESCE(f.detail_name, '') END AS g_key
       FROM aging_facts f
      WHERE f.day <= ${scope.asOf}
+  ),
+  ${keptCte()}`;
+}
+
+/**
+ * v12: `aging_kept`, the rows the ages are worked out from. Before, a reversal settled the oldest debt like a receipt and
+ * the voided voucher stayed open, so voiding a recent invoice showed an old debt as a new one.
+ *
+ * `aging_chain` walks a reversal (`REV-V…`, `VOID-REPOST-V…`, `RE-REV-V…`, the rule of `voucherSourceKinds`) to the
+ * voucher it started from. A unit is one party's rows of such a voucher and its reversals, or of one cheque's vouchers
+ * (`source_cheque_id`). The rows of a unit that sum to zero go: all of them when the unit is undone, only the reversals
+ * when a reversal was itself reversed. Every other unit stays whole (a cheque in hand, a legacy reversal of another
+ * amount), and so does an ordinary voucher with both sides on the party: that one is a settlement, oldest debt first.
+ */
+function keptCte(): SQL {
+  return sql`aging_chain AS (
+    SELECT v.id AS vid, v.reference_id AS cur_id, 1 AS depth
+      FROM journal_vouchers v
+     WHERE v.id IN (SELECT d.vid FROM aging_dated d)
+       AND v.reference_number ~ '^(REV-V|VOID-REPOST-V|RE-REV-V)'
+       AND v.reference_id IS NOT NULL
+    UNION ALL
+    SELECT c.vid, o.reference_id, c.depth + 1
+      FROM aging_chain c
+      JOIN journal_vouchers o ON o.id = c.cur_id
+     WHERE c.depth < 5
+       AND o.reference_number ~ '^(REV-V|VOID-REPOST-V|RE-REV-V)'
+       AND o.reference_id IS NOT NULL
+  ),
+  aging_root AS (
+    SELECT DISTINCT ON (c.vid) c.vid, c.cur_id AS root_id FROM aging_chain c ORDER BY c.vid, c.depth DESC
+  ),
+  aging_unit AS (
+    SELECT d.g_key, d.day, d.vno, d.ro, d.rid, d.amt,
+           (r.root_id IS NOT NULL) AS is_reversal,
+           o.source_cheque_id AS cheque_id,
+           CASE WHEN o.source_cheque_id IS NULL THEN COALESCE(r.root_id, d.vid) END AS root_id
+      FROM aging_dated d
+      LEFT JOIN aging_root r ON r.vid = d.vid
+      LEFT JOIN journal_vouchers o ON o.id = COALESCE(r.root_id, d.vid)
+  ),
+  aging_kept AS (
+    SELECT u.g_key, u.day, u.vno, u.ro, u.rid, u.amt
+      FROM (
+        SELECT w.*,
+               SUM(w.amt) OVER unit AS net,
+               COALESCE(SUM(w.amt) FILTER (WHERE w.is_reversal) OVER unit, 0) AS reversed,
+               BOOL_OR(w.is_reversal) OVER unit AS has_reversal
+          FROM aging_unit w
+        WINDOW unit AS (PARTITION BY w.g_key, w.cheque_id, w.root_id)
+      ) u
+     WHERE NOT (u.net = 0 AND (u.has_reversal OR u.cheque_id IS NOT NULL))
+       AND NOT (u.is_reversal AND u.reversed = 0)
   )`;
 }
 
@@ -117,20 +174,22 @@ const bucketSum = (from: number, to: number | null): SQL => (to === null
 /** `aging_rows`: یک ردیف برای هر طرف حساب با مانده یا چک وصول‌نشده */
 export function agingRowsCte(scope: AgingScope): SQL {
   const partyFilter = scope.partyId ? sql`AND COALESCE(g.g_key, c.g_key) = ${`p${scope.partyId}`}` : sql``;
-  return sql`WITH ${factsCte(scope)},
+  return sql`WITH RECURSIVE ${factsCte(scope)},
   aging_groups AS (
     SELECT d.g_key, MIN(d.party_id) AS party_id, MIN(d.detail_name) AS detail_name,
            SUM(d.amt) AS balance,
-           SUM(CASE WHEN d.amt < 0 THEN -d.amt ELSE 0 END) AS settled,
            COALESCE(SUM(d.amt) FILTER (WHERE d.is_draft), 0) AS draft
       FROM aging_dated d
      GROUP BY d.g_key
   ),
+  aging_settled AS (
+    SELECT k.g_key, SUM(-k.amt) AS settled FROM aging_kept k WHERE k.amt < 0 GROUP BY k.g_key
+  ),
   aging_open AS (
-    SELECT d.g_key, d.day, d.amt,
-           SUM(d.amt) OVER (PARTITION BY d.g_key ORDER BY d.day, d.vno, d.ro, d.rid ROWS UNBOUNDED PRECEDING) AS cum
-      FROM aging_dated d
-     WHERE d.amt > 0
+    SELECT k.g_key, k.day, k.amt,
+           SUM(k.amt) OVER (PARTITION BY k.g_key ORDER BY k.day, k.vno, k.ro, k.rid ROWS UNBOUNDED PRECEDING) AS cum
+      FROM aging_kept k
+     WHERE k.amt > 0
   ),
   aging_buckets AS (
     SELECT x.g_key,
@@ -141,10 +200,10 @@ export function agingRowsCte(scope: AgingScope): SQL {
            ${bucketSum(181, null)} AS over_180
       FROM (
         SELECT o.g_key,
-               GREATEST(LEAST(o.cum - g.settled, o.amt), 0) AS rem,
+               GREATEST(LEAST(o.cum - COALESCE(t.settled, 0), o.amt), 0) AS rem,
                (${scope.asOf}::date - o.day::date) AS age
           FROM aging_open o
-          JOIN aging_groups g ON g.g_key = o.g_key
+          LEFT JOIN aging_settled t ON t.g_key = o.g_key
       ) x
      GROUP BY x.g_key
   ),
