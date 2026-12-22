@@ -414,6 +414,13 @@
       "when": 1800203100000,
       "tag": "0058_personnel_salary_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1800213100000,
+      "tag": "0059_rial_settlement_of_foreign_documents",
+      "breakpoints": true
     }
   ]
 }

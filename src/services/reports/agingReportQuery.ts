@@ -277,14 +277,16 @@ export function agingTotalsSql(scope: AgingScope): SQL {
 /**
  * آخرین دریافت (مطالبات) یا پرداخت (بدهی‌ها) هر طرف حساب تا تاریخ گزارش: تراکنش خزانه انجام‌شده و برگشت‌نخورده، یا چک
  * دریافتی / پرداختی که برگشت نخورده است. مبلغ به ارز نما (همان قاعده TD-260 با نرخ خود تراکنش).
+ * v12: rial money that settled a foreign balance counts in the view of that currency, with its foreign units, and not in the
+ * rial view (`settlingSide` of `src/lib/treasury/foreignSettlement.ts`); the view of all currencies shows its rials.
  */
 export function lastSettlementSql(scope: AgingScope, partyIds: number[]): SQL {
   const ids = sql.join(partyIds.map(id => sql`${id}::int`), sql`, `);
-  const treasuryCurrency = sql`UPPER(COALESCE(NULLIF(t.currency, ''), 'IRR'))`;
+  const rowCurrency = sql`UPPER(COALESCE(NULLIF(t.currency, ''), 'IRR'))`;
   const treasuryAmount = scope.currency === 'all'
-    ? sql`CASE WHEN ${treasuryCurrency} = 'IRR' THEN t.amount ELSE ROUND(t.amount * COALESCE(NULLIF(t.exchange_rate, 0), 1), 0) END`
-    : sql`t.amount`;
-  const treasuryCurrencyFilter = scope.currency === 'all' ? sql`` : sql`AND ${treasuryCurrency} = ${scope.currency}`;
+    ? sql`CASE WHEN ${rowCurrency} = 'IRR' THEN t.amount ELSE ROUND(t.amount * COALESCE(NULLIF(t.exchange_rate, 0), 1), 0) END`
+    : sql`COALESCE(t.settlement_amount, t.amount)`;
+  const treasuryCurrencyFilter = scope.currency === 'all' ? sql`` : sql`AND COALESCE(t.settlement_currency, ${rowCurrency}) = ${scope.currency}`;
   const cheques = scope.chequesApply
     ? sql`UNION ALL
       SELECT q.party_id, ${isoDay(sql`q.issue_date`)} AS day, 1 AS src, q.id AS sid, q.amount AS amount

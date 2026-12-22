@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openPartyBalance, planOwnMove, planPartyMove, type PartyForeignRow, type PartyMove } from '../../lib/accounting/partySettlement';
+import { openPartyBalance, planOwnMove, planPartyMove, settledBalanceCorrection, settledPartyBalances, type PartyForeignRow, type PartyMove } from '../../lib/accounting/partySettlement';
 import { fin } from '../../lib/financialDecimal';
 
 // v12: the exchange difference of a customer's or supplier's foreign balance (src/lib/accounting/partySettlement.ts)
@@ -20,6 +20,61 @@ const plan = (rows: PartyForeignRow[], move: PartyMove) => {
   const result = planPartyMove(openPartyBalance(rows), move);
   return { parts: result.parts.map(p => [p.amount.toNumber(), p.exchangeRate.toNumber()]), exchange: result.exchange.toNumber() };
 };
+
+describe('the rials settled balances left', () => {
+  const left = (rows: PartyForeignRow[]) => {
+    const settled = settledPartyBalances(rows);
+    const voucher = settledBalanceCorrection(settled);
+    return [settled.rial.toNumber(), ...(voucher ? [voucher.units.toNumber(), voucher.highRate.toNumber(), voucher.lowRate.toNumber(), voucher.rial.toNumber()] : [])];
+  };
+  /** the voucher of the health list: the units on both sides in one voucher */
+  const pair = (units: number, debitRate: number, creditRate: number) => {
+    const debit = row(units, debitRate);
+    return [debit, { ...row(-units, creditRate), voucherId: debit.voucherId, voucherNumber: debit.voucherNumber }];
+  };
+
+  it('are what the settled rows were worth, with the units and the two rates of the voucher that corrects them', () => {
+    expect(left([row(100, 500), row(-100, 600)])).toEqual([-10_000, 100, 600, 500, 10_000]);
+    expect(left([row(-200, 500), row(200, 530), row(-40, 700)])).toEqual([6_000, 200, 530, 500, 6_000]);
+    // two settlements: a credit of 10,000 and one of 4,000; then one the other way
+    expect(left([row(100, 500), row(-100, 600), row(50, 500), row(-50, 580)])).toEqual([-14_000, 150, 593.3333, 500, 14_000]);
+    expect(left([row(100, 500), row(-100, 600), row(50, 580), row(-50, 500)])).toEqual([-6_000, 100, 560, 500, 6_000]);
+  });
+
+  it('are nothing for an open balance or one settled at its own rials, and unknown for a row without a rate', () => {
+    expect(left([])).toEqual([0]);
+    expect(left([row(100, 500), row(100, 600), row(-50, 550)])).toEqual([0]);
+    expect(left([row(100, 500), row(100, 600), row(-200, 550)])).toEqual([0]);
+    const unrated = [row(100, 1), row(-100, 600)];
+    expect(settledPartyBalances(unrated)).toMatchObject({ unrated: true });
+    expect(left(unrated)).toEqual([0]);
+    // a later settlement whose rows all have a rate still counts
+    expect(left([...unrated, row(10, 500), row(-10, 600)])).toEqual([-1_000, 10, 600, 500, 1_000]);
+  });
+
+  it('of a single cent have no second rate, so no voucher', () => {
+    expect(settledBalanceCorrection(settledPartyBalances([row(-0.01, 600_000)]))).toBeNull();
+    expect(settledBalanceCorrection(settledPartyBalances([row(0.01, 600_000)]))).toBeNull();
+  });
+
+  it('do not count a voucher and its reversal', () => {
+    const receipt = row(-100, 600);
+    expect(left([row(100, 500), receipt, row(100, 600, { referenceId: receipt.voucherId, referenceNumber: `REV-V${receipt.voucherNumber}` })])).toEqual([0]);
+  });
+
+  it('go with that voucher, in one or more parts, and an open balance keeps its own rials', () => {
+    const old = [row(100, 500), row(-100, 600)];
+    expect(left([...old, ...pair(100, 600, 500)])).toEqual([0]);
+    const open = [...old, row(30, 700)];
+    expect(left([...open, ...pair(100, 540, 500)])).toEqual([-6_000, 100, 560, 500, 6_000]);
+    expect(left([...open, ...pair(100, 600, 500)])).toEqual([0]);
+    expect(balance([...open, ...pair(100, 600, 500)])).toEqual([30, 21_000, true]);
+    // beyond what was left, or with nothing left, such a voucher is a new value of the open balance
+    expect(balance([...open, ...pair(100, 610, 500)])).toEqual([30, 22_000, true]);
+    expect(balance([row(100, 500), ...pair(100, 600, 500)])).toEqual([100, 60_000, true]);
+    expect(balance([row(100, 500), ...pair(100, 600, 1)])).toEqual([100, 109_900, false]);
+  });
+});
 
 describe('the open balance', () => {
   it('adds each row at its own rate', () => {
@@ -119,7 +174,7 @@ describe('the rows of a move', () => {
     // no rate of four decimals hits every rial of 40,000 units, so the odd rial is a row of its own
     const large = own(40_000, 1);
     expect(large.parts[0].rial.toNumber() - large.exchange.toNumber()).toBe(40_000 * 612_345 + 1);
-    // 4 rials are no rounding: the voucher's own check judges its rows
-    expect([own(21.97, 4).parts[0].exchangeRate.toNumber(), own(21.97, 4).exchange.toNumber()]).toEqual([612_345, 0]);
+    // 4 rials are no rounding: the plan names them, and a document that settles nothing leaves its rows to the voucher's own check
+    expect([own(21.97, 4).parts[0].exchangeRate.toNumber(), own(21.97, 4).exchange.toNumber(), own(21.97, 4).settles]).toEqual([612_345, -4, false]);
   });
 });
