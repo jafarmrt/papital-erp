@@ -17,7 +17,7 @@ import { openingApprovedValues, referencesTreasuryAccount } from '../../../lib/t
 import { resolveTreasuryWriteDate } from './treasuryDate.js';
 import { requireBankLedgerAccount } from './bankLinks.js';
 import { assertBankCurrencyChangeAllowed, assertBankLedgerChangeAllowed, assertBankTypeChangeKeepsPaidCheques, assertPettyCashCurrency, requireTreasuryCurrency } from './bankAccountCurrency.js';
-import { bankTotalsByCurrency } from '../../../lib/treasury/bankTotals.js';
+import { bankTotalsByCurrency, type BankCurrencyTotals } from '../../../lib/treasury/bankTotals.js';
 import { normalizeTreasuryCurrency } from '../../../lib/treasury/treasuryCurrency.js';
 import { assignTreasuryAccountCode, peekNextTreasuryAccountCode, type TreasuryAccountType } from './bankAccountCode.js';
 import { auditBankAccountChange, auditBankBalanceSync, type TreasuryAuditActor } from './treasuryAudit.js';
@@ -30,9 +30,11 @@ export interface BankReconciliationReport {
   /** v10.1.63 (OBS-PR-11): accounts whose difference is only draft vouchers waiting for approval */
   pendingApprovalCount: number;
   unlinkedCount: number;
+  /** the rial accounts only; the other currencies are in `totalsByCurrency` */
   totalCashAndBankLedger: number;
   totalCashAndBankTreasury: number;
   totalDiscrepancy: number;
+  totalsByCurrency: BankCurrencyTotals[];
   accounts: BankAccount[];
 }
 

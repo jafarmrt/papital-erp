@@ -1,14 +1,19 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import rateLimit, { MemoryStore, ipKeyGenerator } from 'express-rate-limit';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { NotFoundError, UnauthorizedError } from '../errors/customErrors.js';
 import { isStorefrontApiKey, isStorefrontEnabled } from '../services/storefront/storefrontSettings.service.js';
 
 const STOREFRONT_API_REQUESTS_PER_MINUTE = 1200;
 
+const limitStore = new MemoryStore();
+/** the site's tests all come from one address, more of them in a minute than one site sends: each starts its own count */
+export const resetStorefrontApiLimitForTests = (): Promise<void> => limitStore.resetAll();
+
 const limiter = rateLimit({
   windowMs: 60_000,
   max: STOREFRONT_API_REQUESTS_PER_MINUTE,
+  store: limitStore,
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => `storefront:${ipKeyGenerator(req.ip || req.socket?.remoteAddress || '127.0.0.1')}`,

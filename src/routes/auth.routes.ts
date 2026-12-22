@@ -24,7 +24,7 @@ import {
 } from '../services/auth/loginSecurity.service.js';
 import { notSyntheticTestUsername, isSyntheticTestUsername, SYNTHETIC_USERNAME_REFUSED } from '../lib/syntheticUsers.js';
 import { USERNAME_FORMAT_INVALID, usernameFormatError } from '../lib/users/usernameRules.js';
-import { MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT_MESSAGE } from '../lib/auth/passwordPolicy.js';
+import { MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT_MESSAGE, PASSWORD_TOO_SIMPLE, newPasswordError, simplePasswordError } from '../lib/auth/passwordPolicy.js';
 import { publicUserView } from '../lib/auth/publicUser.js';
 import { FULL_NAME_MAX_LENGTH, FULL_NAME_TOO_LONG_MESSAGE } from '../lib/users/profileFields.js';
 import { roleDisplayName } from '../lib/users/roleDisplayName.js';
@@ -139,6 +139,8 @@ router.post('/setup', validate(setupSchema), asyncHandler(async (req, res) => {
   // OBS-R1-30 (ت۴۰): the first admin's username follows the rule of every new username
   const usernameError = usernameFormatError(tUsername);
   if (usernameError) throw new ValidationError(usernameError, undefined, USERNAME_FORMAT_INVALID);
+  const passwordError = simplePasswordError(password, tUsername);
+  if (passwordError) throw new ValidationError(passwordError, undefined, PASSWORD_TOO_SIMPLE);
 
   // v10.0.46 (L5 E7, TD-960): admin, default warehouse, company settings and the audit row in one transaction under
   // the transaction advisory lock 79234 (SEC-012); the company logo stays a data URL in app_settings (V3.1.11)
@@ -232,7 +234,9 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
       user: publicUserView(activeUser),
       // v7.0.27 (TD-185 / audit P1-4): توکن فقط در کوکی HttpOnly؛ فیلد token تنها با EXPOSE_TOKEN_IN_BODY=true
       ...(shouldExposeTokenInBody() ? { token } : {}),
-      csrfToken
+      csrfToken,
+      // told only to the person who just typed it; neither stored nor logged
+      ...(newPasswordError(password, activeUser.username) ? { passwordTooSimple: true } : {})
     });
   }
 

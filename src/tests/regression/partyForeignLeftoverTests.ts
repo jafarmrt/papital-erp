@@ -1,6 +1,7 @@
 import { and, count, eq, inArray } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { bankAccounts, customers, journalVoucherItems, journalVouchers } from '../../db/schema.js';
+import { money } from '../../lib/money.js';
 import { createTestCustomer } from '../fixtures/factories.js';
 import { TestCaseResult } from '../types.js';
 import { assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient, type ShouldRun } from './fiscalClosingTests.js';
@@ -49,7 +50,7 @@ export async function runPartyForeignLeftoverTests(shouldRun: ShouldRun): Promis
       /** a settlement as v12.6.3 stored it: the party's row at the money's own rate and no exchange row */
       const old = async (type: 'receipt' | 'payment', party: Party, amount: number, rate: number, currency = 'USD') => {
         const { voucherId } = await w.money(type, party, amount, rate, currency);
-        await orm.update(journalVoucherItems).set({ exchangeRate: String(rate) }).where(and(eq(journalVoucherItems.voucherId, voucherId), eq(journalVoucherItems.accountId, w.acc[type === 'receipt' ? '1201' : '3001'])));
+        await orm.update(journalVoucherItems).set({ exchangeRate: money(rate) }).where(and(eq(journalVoucherItems.voucherId, voucherId), eq(journalVoucherItems.accountId, w.acc[type === 'receipt' ? '1201' : '3001'])));
         await orm.update(journalVoucherItems).set({ isDeleted: 1 }).where(and(eq(journalVoucherItems.voucherId, voucherId), inArray(journalVoucherItems.accountId, [w.acc['5201'], w.acc['7008']])));
         return voucherId;
       };

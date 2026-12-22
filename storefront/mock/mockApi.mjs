@@ -291,7 +291,11 @@ async function auth(req, res, route) {
     if (byPhone ? !proofOk(phone, body.phoneProof) : !emailProofOk(email, body.emailProof)) return refuse(422, byPhone ? 'STOREFRONT_PHONE_PROOF_REQUIRED' : 'STOREFRONT_EMAIL_PROOF_REQUIRED', 'کد را دوباره بخواهید.');
     const account = findAccount(byPhone ? { phone } : { email });
     if (!account) return refuse(404, 'STOREFRONT_ACCOUNT_NOT_FOUND', 'حسابی با این نشانی نیست؛ حساب تازه بسازید.');
-    if (String(body.password ?? '').length < 8) return refuse(422, 'STOREFRONT_ACCOUNT_FIELD_INVALID', 'رمز دست‌کم ۸ نویسه است.');
+    // as the ERP: a refused password names its field and leaves the proof unused
+    if (String(body.password ?? '').length < 8) return send(res, 422, { error: 'رمز دست‌کم ۸ نویسه است.', code: 'STOREFRONT_ACCOUNT_FIELD_INVALID', details: { field: 'password' } });
+    // the password «mock-busy» answers as an ERP that asks to wait, «mock-down» as one that cannot answer
+    if (body.password === 'mock-busy') return refuse(429, 'RATE_LIMITED', 'درخواست‌ها زیاد بود؛ کمی صبر کنید.');
+    if (body.password === 'mock-down') return refuse(503, 'UNAVAILABLE', 'پاسخ داده نشد.');
     account.password = String(body.password);
     for (const [token, owner] of sessions) if (owner === accountKey(account)) sessions.delete(token);
     return send(res, 200, { data: session(account) });

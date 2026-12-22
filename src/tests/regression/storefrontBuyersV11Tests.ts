@@ -127,6 +127,8 @@ export async function runStorefrontBuyersV11Tests(shouldRun: (id: string, ...ext
     // 2) a retail account: signed in at once, exact fields; the same phone again is 409; a weak password names its field
     const weak = await site.post('/auth/register', { name: 'خریدار آزمون', phone: phone1, password: '1234' });
     if (weak.status !== 422 || weak.body.details?.field !== 'password') wrong.push(`a weak password: ${weak.status} ${JSON.stringify(weak.body)}`);
+    const common = await site.post('/auth/register', { name: 'خریدار آزمون', phone: phone1, password: '12345678' });
+    if (common.status !== 422 || common.body.details?.field !== 'password') wrong.push(`a common password: ${common.status} ${JSON.stringify(common.body)}`);
     const reg = await site.post('/auth/register', { name: `خریدار تکی ${tag}`, phone: phone1, password: PASSWORD });
     const retailSession = String(reg.body.data?.sessionToken ?? '');
     if (reg.status !== 201 || !retailSession.startsWith('bs_') || keysOf(reg.body.data) !== SESSION_KEYS || keysOf(reg.body.data.account) !== ACCOUNT_KEYS

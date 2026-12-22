@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useId } from 'react';
+import toast from 'react-hot-toast';
 import { useAppFavicon } from '../hooks/useAppFavicon';
 import { ApiError, fetchJson } from '../api';
 import { User } from '../types';
@@ -8,6 +9,8 @@ import { useAppVersionLabel } from '../hooks/useAppVersionLabel';
 import { formatLockoutCountdown, loginLockoutMinutes } from '../lib/auth/loginLockout';
 import { errorMessageOf } from '../utils';
 import { persianRequired } from '../lib/ui/persianRequired';
+import { PASSWORD_NOTICE_ID, PASSWORD_SHOULD_CHANGE_NOTICE } from '../lib/auth/passwordPolicy';
+import { mustChangePassword } from '../lib/auth/passwordReset';
 
 interface LoginPageProps {
   onLogin: (user: User, token: string) => void;
@@ -75,6 +78,8 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
       });
       if (res.success) {
         onLogin(res.user, res.token);
+        // the page that shows it is the application's, once it opens; a temporary password is changed there anyway
+        if (res.passwordTooSimple && !mustChangePassword(res.user)) toast(PASSWORD_SHOULD_CHANGE_NOTICE, { id: PASSWORD_NOTICE_ID, duration: 15_000 });
       }
     } catch (err) {
       setError(errorMessageOf(err) || 'خطا در ارتباط با سرور');
