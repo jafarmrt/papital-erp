@@ -9,9 +9,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { UserFormModal } from '../../components/users/UserFormModal';
 import UserProfileModal from '../../components/UserProfileModal';
 import SetupPage from '../../pages/SetupPage';
+import { AuthProvider, useAuth } from '../../contexts/AuthContext';
 import { setCsrfToken } from '../../api';
 import {
-  MIN_PASSWORD_LENGTH, PASSWORD_COMMON_MESSAGE, PASSWORD_HOLDS_USERNAME_MESSAGE, PASSWORD_SHOULD_CHANGE_NOTICE, PASSWORD_TOO_SHORT_MESSAGE,
+  MIN_PASSWORD_LENGTH, PASSWORD_COMMON_MESSAGE, PASSWORD_HOLDS_USERNAME_MESSAGE, PASSWORD_NOTICE_ID, PASSWORD_SHOULD_CHANGE_NOTICE, PASSWORD_TOO_SHORT_MESSAGE,
   newPasswordError, passwordLengthError,
 } from '../../lib/auth/passwordPolicy';
 import LoginPage from '../../pages/LoginPage';
@@ -20,8 +21,9 @@ import { QueryWrapper } from './helpers/queryWrapper';
 
 const toastError = vi.fn();
 const toastNotice = vi.fn();
+const toastDismiss = vi.fn();
 vi.mock('react-hot-toast', () => {
-  const toast = Object.assign((msg: string) => toastNotice(msg), { error: (msg: string) => toastError(msg), success: vi.fn(), loading: vi.fn(), dismiss: vi.fn() });
+  const toast = Object.assign((msg: string, options?: { id?: string }) => toastNotice(msg, options?.id), { error: (msg: string) => toastError(msg), success: vi.fn(), loading: vi.fn(), dismiss: (id?: string) => toastDismiss(id) });
   return { default: toast, toast, Toaster: () => null };
 });
 
@@ -39,14 +41,14 @@ function stubFetch(answers: Record<string, unknown> = {}) {
 const writes = (calls: Array<{ method: string }>) => calls.filter(c => c.method !== 'GET');
 const flush = () => new Promise(r => setTimeout(r, 20));
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); toastError.mockReset(); toastNotice.mockReset(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); toastError.mockReset(); toastNotice.mockReset(); toastDismiss.mockReset(); });
 
 describe('password minimum length (TD-532)', () => {
   it('is one constant of eight characters with one Persian message', () => {
     expect(MIN_PASSWORD_LENGTH).toBe(8);
     expect(PASSWORD_TOO_SHORT_MESSAGE).toBe('رمز عبور باید دست‌کم ۸ نویسه داشته باشد.');
     expect(passwordLengthError(SEVEN)).toBe(PASSWORD_TOO_SHORT_MESSAGE);
-    expect(passwordLengthError('kav3h-42')).toBeNull();
+    expect(passwordLengthError('gol7-b9x')).toBeNull();
   });
 
   it.each([
@@ -66,6 +68,23 @@ describe('password minimum length (TD-532)', () => {
     await flush();
     expect(writes(calls)).toEqual([]);
     expect(toastError).toHaveBeenCalledWith(message);
+  });
+
+  it.each([['Password1', PASSWORD_COMMON_MESSAGE], ['x9-ALI-77k', PASSWORD_HOLDS_USERNAME_MESSAGE]])('the edit form does not send «%s», and sends an edit with no password', async (password, message) => {
+    setCsrfToken('test-csrf');
+    const calls = stubFetch();
+    const roles = [{ id: 3, code: 'accountant', name: 'حسابدار', permissions: [], isSystem: 0 }] as unknown as Role[];
+    const user = { id: 5, username: 'ali', full_name: 'علی رضایی', role: 'accountant' } as unknown as User;
+    render(<UserFormModal isOpen onClose={() => {}} editingUser={user} rolesList={roles} onSuccess={() => {}} />, { wrapper: QueryWrapper });
+    const field = document.querySelector('input[type="password"]') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: password } });
+    fireEvent.submit(field.closest('form')!);
+    await flush();
+    expect(writes(calls)).toEqual([]);
+    expect(toastError).toHaveBeenCalledWith(message);
+    fireEvent.change(field, { target: { value: '' } });
+    fireEvent.submit(field.closest('form')!);
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
   });
 
   it.each([
@@ -99,6 +118,8 @@ describe('password minimum length (TD-532)', () => {
     }
     fireEvent.submit(screen.getByPlaceholderText('مثال: علی رضایی').closest('form')!);
     await waitFor(() => expect(screen.getByText(message)).toBeTruthy());
+    // the strength meter beside the field says the same
+    expect(screen.getByText('ضعیف')).toBeTruthy();
     expect(screen.queryByPlaceholderText('مثال: انبار مرکزی')).toBeNull();
   });
 });
@@ -111,6 +132,9 @@ describe('a password that is simple but already in use', () => {
     expect(newPasswordError('kaveh-river-88', 'ali')).toBeNull();
     // an old username shorter than today's rule would stand in half of all passwords
     expect(newPasswordError('kaveh-river-88', 'ri')).toBeNull();
+    // the same letters typed with an Arabic keyboard, or with a half-space between them, are the same name
+    expect(newPasswordError('x9-كيان-77', 'کیان')).toBe(PASSWORD_HOLDS_USERNAME_MESSAGE);
+    expect(newPasswordError('x9-کی\u200cان-77', 'کیان')).toBe(PASSWORD_HOLDS_USERNAME_MESSAGE);
   });
 
   const signIn = async (user: Record<string, unknown>, extra: Record<string, unknown>) => {
@@ -126,7 +150,17 @@ describe('a password that is simple but already in use', () => {
 
   it('still signs in, and its owner is told to change it', async () => {
     await signIn({ id: 5, username: 'ali' }, { passwordTooSimple: true });
-    expect(toastNotice).toHaveBeenCalledWith(PASSWORD_SHOULD_CHANGE_NOTICE);
+    expect(toastNotice).toHaveBeenCalledWith(PASSWORD_SHOULD_CHANGE_NOTICE, PASSWORD_NOTICE_ID);
+  });
+
+  it('is not told to the next user: the notice goes with the session', async () => {
+    stubFetch({ '/api/auth/me': { authenticated: false } });
+    const Leave = () => { const { logout } = useAuth(); return <button type="button" onClick={() => { void logout(); }}>leave</button>; };
+    render(<AuthProvider><Leave /></AuthProvider>);
+    await flush();
+    toastDismiss.mockReset();
+    fireEvent.click(screen.getByText('leave'));
+    await waitFor(() => expect(toastDismiss).toHaveBeenCalledWith(PASSWORD_NOTICE_ID));
   });
 
   it('is not mentioned when it is fine, or when the page that changes it opens anyway', async () => {

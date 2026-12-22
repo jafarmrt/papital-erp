@@ -29,7 +29,7 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
       details: 'B02-17: creating, editing and restoring a user took 6 characters while the profile and setup took 8; now a 7-character password is refused with one Persian message by POST /users, PUT /users/:id, POST /users/:id/restore and PUT /users/profile, and 8 characters pass',
     }, async (h, wrong) => {
       const seven = 'abc1234';
-      const eight = 'kav3h-42';
+      const eight = 'gol7-b9x';
       const member = await h.sessionWith(['documents.view']);
       const username = `td532_${h.tag}`;
       let id = 0;
@@ -108,6 +108,7 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
         const simple = await signIn(username, '12345678');
         if (simple.status !== 200 || simple.body?.passwordTooSimple !== true) wrong.push(`signing in with a simple stored password returned ${simple.status} ${JSON.stringify(simple.body?.passwordTooSimple)}`);
         const [audit] = await h.q(`SELECT details::text AS details, description FROM activity_logs WHERE username = $1 AND action = 'LOGIN' ORDER BY id DESC LIMIT 1`, [username]);
+        if (!audit) wrong.push('the sign-in left no audit row');
         if (/simple"|TooSimple|ساده/i.test(`${String(audit?.details)}${String(audit?.description)}`)) wrong.push('the audit log says the password is simple');
       } finally {
         await h.q('DELETE FROM users WHERE username = $1', [username]).catch(() => undefined);
@@ -125,7 +126,7 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
       const [row] = await h.q('SELECT username FROM users WHERE id = $1', [member.userId]);
       const other = await loginTestUserWithSession(h.app as Parameters<typeof loginTestUserWithSession>[0], String(row?.username));
 
-      const changed = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-passw0rd' }, member);
+      const changed = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-river-88' }, member);
       if (changed.status !== 200) throw new Error(`changing the password returned ${changed.status}`);
       const setCookie = changed.headers['set-cookie'] as unknown as string[] | string | undefined;
       const raw = Array.isArray(setCookie) ? setCookie.find(c => c.startsWith('auth_token=')) : setCookie;
@@ -174,7 +175,7 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
           if (res.status !== 200) wrong.push(`GET ${url} with a temporary password returned ${res.status}, not 200`);
         }
 
-        const changed = await h.put('/api/users/profile', { current_password: temporary, new_password: 'N3w-passw0rd' }, session);
+        const changed = await h.put('/api/users/profile', { current_password: temporary, new_password: 'N3w-river-88' }, session);
         if (changed.status !== 200) throw new Error(`changing the temporary password returned ${changed.status}`);
         if (await flagOf(id) !== 0) wrong.push('changing the password left it temporary');
         const setCookie = changed.headers['set-cookie'] as unknown as string[] | string | undefined;
@@ -261,18 +262,18 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
       try {
         const statuses: number[] = [];
         for (let i = 0; i < 5; i++) {
-          statuses.push((await h.put('/api/users/profile', { current_password: `wrong-${i}-pass`, new_password: 'N3w-passw0rd' }, member)).status);
+          statuses.push((await h.put('/api/users/profile', { current_password: `wrong-${i}-pass`, new_password: 'N3w-river-88' }, member)).status);
         }
         if (statuses.slice(0, 4).some(s => s !== 400)) wrong.push(`the first four wrong current passwords returned ${statuses.slice(0, 4).join(', ')}, not 400`);
         if (statuses[4] !== 429) wrong.push(`the fifth wrong current password returned ${statuses[4]}, not 429`);
-        const right = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-passw0rd' }, member);
+        const right = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-river-88' }, member);
         const details = (right.body as { code?: unknown; details?: { locked?: unknown; remainingMinutes?: unknown } } | undefined);
         if (right.status !== 429 || details?.code !== 'PASSWORD_CHANGE_LOCKED') {
           wrong.push(`the right current password while locked returned ${right.status} ${String(details?.code ?? '')}, not 429 PASSWORD_CHANGE_LOCKED`);
         } else if (details?.details?.locked !== true || Number(details?.details?.remainingMinutes) < 1) {
           wrong.push('the lock answer does not carry locked and remainingMinutes');
         }
-        const otherChange = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-passw0rd' }, other);
+        const otherChange = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-river-88' }, other);
         if (otherChange.status !== 200) wrong.push(`another user's password change returned ${otherChange.status}`);
       } finally {
         resetPhantomLockouts();

@@ -69,7 +69,7 @@ export async function runSessionGraceTests(shouldRun: ShouldRun): Promise<TestCa
       const member = await h.sessionWith(['documents.view']);
       const username = await usernameOf(h, member.userId);
       const other = await loginTestUserWithSession(h.app as Parameters<typeof loginTestUserWithSession>[0], username);
-      const changed = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-passw0rd' }, member);
+      const changed = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-river-88' }, member);
       if (changed.status !== 200) throw new Error(`changing the password returned ${changed.status}`);
       const fresh = cookieOf(changed.headers['set-cookie'], String(changed.body?.csrfToken ?? member.csrfToken));
       if (!fresh) throw new Error('the password change set no new cookie');
@@ -82,7 +82,7 @@ export async function runSessionGraceTests(shouldRun: ShouldRun): Promise<TestCa
       if (await signedIn(h, member)) wrong.push('the previous token still passes after the grace');
 
       // a later raise ends the grace at once (a role change raises the version and leaves the session row open)
-      const again = await h.put('/api/users/profile', { current_password: 'N3w-passw0rd', new_password: 'N3w-passw0rd-2' }, fresh);
+      const again = await h.put('/api/users/profile', { current_password: 'N3w-river-88', new_password: 'N3w-river-88-2' }, fresh);
       if (again.status !== 200) throw new Error(`the second password change returned ${again.status}`);
       if (!(await signedIn(h, fresh))) wrong.push('the previous token was refused right after the second change');
       await h.q('UPDATE users SET token_version = token_version + 1 WHERE id = $1', [member.userId]);
@@ -99,7 +99,7 @@ export async function runSessionGraceTests(shouldRun: ShouldRun): Promise<TestCa
     }, async (h, wrong) => {
       clearTokenVersionGraceForTests();
       const owner = await h.sessionWith(['documents.view']);
-      const changed = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-passw0rd' }, owner);
+      const changed = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-river-88' }, owner);
       if (changed.status !== 200) throw new Error(`changing the password returned ${changed.status}`);
       const fresh = cookieOf(changed.headers['set-cookie'], String(changed.body?.csrfToken ?? owner.csrfToken));
       if (!fresh) throw new Error('the password change set no new cookie');
@@ -109,7 +109,7 @@ export async function runSessionGraceTests(shouldRun: ShouldRun): Promise<TestCa
 
       const attempts: Array<[string, () => ReturnType<Harness['get']>]> = [
         ['close-others', () => h.post('/api/auth/sessions/close-others', {}, owner)],
-        ['a password change', () => h.put('/api/users/profile', { current_password: 'N3w-passw0rd', new_password: 'Th1ef-passw0rd' }, owner)],
+        ['a password change', () => h.put('/api/users/profile', { current_password: 'N3w-river-88', new_password: 'Th1ef-passw0rd' }, owner)],
         ['a profile edit', () => h.put('/api/users/profile', { full_name: `thief ${h.tag}` }, owner)],
         ['closing a session', () => h.del(`/api/auth/sessions/${Number(row?.id ?? 0)}`, owner)],
         ['a user change', () => h.put(`/api/users/${owner.userId}`, { full_name: `thief ${h.tag}` }, owner)],

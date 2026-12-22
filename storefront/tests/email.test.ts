@@ -99,7 +99,16 @@ describe('email accounts and orders', () => {
     expect((await page('/account/sign-in')).html).toContain('/account/forgot-password');
     const forgot = await post('/account/forgot-password', { intent: 'send-code', contact: EMAIL });
     expect(forgot.html).toContain('name="code"');
-    const reset = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, code: '654321', password: 'رمز-تازهٔ-1405' });
+    const refused = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, code: '654321', password: 'کوتاه' });
+    expect(refused.html).toContain('رمز دست‌کم ۸ نویسه است.');
+    expect(refused.html).not.toContain('name="code"');
+    expect(refused.html).toContain('name="password"');
+    const proof = cookieValue(refused.cookies, 'sf_reset_proof');
+    expect(refused.cookies.find(c => c.startsWith('sf_reset_proof='))).toMatch(/HttpOnly/);
+    // the code was right, so another password is taken with no new code; without the kept proof the code is asked
+    const noProof = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, password: 'رمز-تازهٔ-1405' });
+    expect(noProof.html).toContain('name="code"');
+    const reset = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, password: 'رمز-تازهٔ-1405' }, proof);
     expect(reset.status).toBe(302);
     expect((await post('/account/sign-in', { intent: 'password', contact: EMAIL, password: 'رمز-تازهٔ-1405', next: '/' })).status).toBe(302);
     const session = cookieValue(byPassword.cookies, 'sf_session');

@@ -312,11 +312,11 @@ export async function restoreUser(req: Request, targetUserId: number, input: { p
     }
     assertMayTouchAdminAccounts(req.user?.role, [target.role, role]);
     if (isSyntheticTestUsername(target.username)) throw new ValidationError(SYNTHETIC_USERNAME_REFUSED);
-    assertPasswordNotSimple(input.password, target.username);
     const grantor = await grantorPermissions(req.user?.role, tx);
     await assertManageableAccount(tx, grantor, target.role ?? '');
     await assertAssignableRole(tx, grantor, role);
     await assertRoleDefined(tx, role);
+    assertPasswordNotSimple(input.password, target.username);
     // OBS-R1-30 (ت۴۰): a deleted user comes back only when no live user holds its username in another letter case
     const [liveHolder] = await tx.select({ id: users.id, username: users.username, fullName: users.fullName }).from(users)
       .where(and(sql`lower(btrim(${users.username})) = ${usernameKey(target.username)}::text`, eq(users.isDeleted, 0), sql`${users.id} <> ${targetUserId}`))

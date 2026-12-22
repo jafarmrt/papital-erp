@@ -9,7 +9,7 @@ import { useAppVersionLabel } from '../hooks/useAppVersionLabel';
 import { formatLockoutCountdown, loginLockoutMinutes } from '../lib/auth/loginLockout';
 import { errorMessageOf } from '../utils';
 import { persianRequired } from '../lib/ui/persianRequired';
-import { PASSWORD_SHOULD_CHANGE_NOTICE } from '../lib/auth/passwordPolicy';
+import { PASSWORD_NOTICE_ID, PASSWORD_SHOULD_CHANGE_NOTICE } from '../lib/auth/passwordPolicy';
 import { mustChangePassword } from '../lib/auth/passwordReset';
 
 interface LoginPageProps {
@@ -79,7 +79,7 @@ export default function LoginPage({ onLogin, notice }: LoginPageProps) {
       if (res.success) {
         onLogin(res.user, res.token);
         // the page that shows it is the application's, once it opens; a temporary password is changed there anyway
-        if (res.passwordTooSimple && !mustChangePassword(res.user)) toast(PASSWORD_SHOULD_CHANGE_NOTICE, { duration: 15_000 });
+        if (res.passwordTooSimple && !mustChangePassword(res.user)) toast(PASSWORD_SHOULD_CHANGE_NOTICE, { id: PASSWORD_NOTICE_ID, duration: 15_000 });
       }
     } catch (err) {
       setError(errorMessageOf(err) || 'خطا در ارتباط با سرور');

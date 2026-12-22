@@ -8,7 +8,7 @@ import { fetchJson } from '../api';
 import { compressTo300KB } from '../utils/imageCompression';
 import toast from 'react-hot-toast';
 import { errorMessageOf } from '../utils';
-import { PASSWORD_LENGTH_HINT, newPasswordError } from '../lib/auth/passwordPolicy';
+import { PASSWORD_HINT, newPasswordError } from '../lib/auth/passwordPolicy';
 import { mustChangePassword } from '../lib/auth/passwordReset';
 import { FULL_NAME_MAX_LENGTH, isProfileImageType, PROFILE_IMAGE_ACCEPT, PROFILE_IMAGE_HINT, PROFILE_IMAGE_TYPE_MESSAGE } from '../lib/users/profileFields';
 import { DialogLayer } from './common/DialogLayer';
@@ -463,7 +463,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                     type={showNewPassword ? 'text' : 'password'}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder={PASSWORD_LENGTH_HINT}
+                    placeholder={PASSWORD_HINT}
                     className="w-full pr-3.5 pl-10 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-left ltr"
                   />
                   <button
