@@ -1,4 +1,4 @@
-import { useState, FormEvent, useEffect } from 'react';
+import { useState, FormEvent, useEffect, useRef } from 'react';
 import { confirmAction, confirmWithTick } from '../components/ConfirmDialogHost';
 import { Personnel } from '../types';
 import { toast as hotToast } from 'react-hot-toast';
@@ -271,13 +271,19 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     resetForm();
   };
 
+  // the last delete that was pressed: the late answer of an earlier one, or of a page already left, opens no window
+  const lastDeletePress = useRef(0);
+  useEffect(() => () => { lastDeletePress.current += 1; }, []);
+
   const handleDelete = async (p: Personnel) => {
-    // the account is read again, for the row of the list may be some minutes old; it is asked in the same window, so closing
-    // the window stops the delete too
-    const person = p.userId ? await loadPersonnelDetail(p) : p;
-    if (!person) return;
+    // the person is read again, for the row of the list may be some minutes old; the account is asked in the same window,
+    // so closing the window stops the delete too
+    lastDeletePress.current += 1;
+    const press = lastDeletePress.current;
+    const person = await loadPersonnelDetail(p);
+    if (!person || press !== lastDeletePress.current) return;
     const offer = linkedAccountOffer(person, viewer);
-    const sure = `آیا از حذف اطلاعات پرسنل «${p.fullName}» اطمینان دارید؟`;
+    const sure = `آیا از حذف اطلاعات پرسنل «${person.fullName}» اطمینان دارید؟`;
     const question = { title: 'حذف پرسنل', message: offer.kind === 'note' ? [sure, offer.text].join(' ') : sure };
     const answer = offer.kind === 'ask'
       ? await confirmWithTick({ ...question, tick: { label: offer.label, hint: offer.hint, checked: offer.closeByDefault } })

@@ -188,7 +188,20 @@ export async function runLeaverAccountTests(shouldRun: ShouldRun): Promise<TestC
           tx.rollback();
         }).catch((err: unknown) => { if (!(err instanceof TransactionRollbackError)) throw err; });
 
-        // 7) the file is deleted by someone else while this delete waits behind the account locks: nothing closes
+        // 7) the users page closes the account while this save waits behind the account locks: the save goes on
+        const seventh = await account(weak.code);
+        const p10 = await people.add('ده', seventh.id);
+        let waitingSave: ReturnType<People['end']> | undefined;
+        await orm.transaction(async tx => {
+          await lockSystemAdminSet(tx);
+          waitingSave = people.end(p10, { employmentStatus: ENDED, closeUserAccount: true }, manager);
+          await waitForWaiter(h, 'advisory');
+          await tx.update(users).set({ isDeleted: 1 }).where(eq(users.id, seventh.id));
+        });
+        const beaten = await waitingSave;
+        if (beaten?.status !== 200 || beaten.body.closedAccount !== null || await people.statusOf(p10) !== ENDED) wrong.push(`a save beaten to the close returned ${beaten?.status} ${JSON.stringify(beaten?.body).slice(0, 120)}`);
+
+        // 8) the file is deleted by someone else while this delete waits behind the account locks: nothing closes
         const fifth = await account(weak.code);
         const p8 = await people.add('هشت', fifth.id);
         let late: Promise<{ status: number }> | undefined;

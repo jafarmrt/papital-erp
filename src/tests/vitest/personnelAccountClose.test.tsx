@@ -180,6 +180,34 @@ describe('saving and deleting with the answer', () => {
       expect(deletes()).toEqual(['/personnel/5?closeUserAccount=9', '/personnel/5']);
     });
 
+    it('opens one window for the last press, and none after the page is left', async () => {
+      const other = { ...person, id: 6, fullName: 'سارا آزمون', userId: null, username: undefined, accountState: null } as unknown as Personnel;
+      const waiting: Array<{ url: string; answer: () => void }> = [];
+      const usual = fetchJson.getMockImplementation() as (url: string, init?: { method?: string }) => Promise<unknown>;
+      fetchJson.mockImplementation((url: string, init?: { method?: string }) => {
+        if (init?.method || !/^\/personnel\/\d+$/.test(url)) return usual(url, init);
+        return new Promise(resolve => { waiting.push({ url, answer: () => resolve(url === '/personnel/6' ? other : person) }); });
+      });
+      render(<ConfirmDialogHost />);
+      const { result, unmount } = renderHook(() => usePersonnel({ mayCloseAccounts: true, ownUserId: 1 }), { wrapper });
+      const presses: Array<Promise<void>> = [];
+      act(() => { presses.push(result.current.handleDelete(person), result.current.handleDelete(other)); });
+      expect(waiting.map(w => w.url)).toEqual(['/personnel/5', '/personnel/6']);
+      await act(async () => { waiting[1]?.answer(); });
+      await screen.findByRole('dialog');
+      await act(async () => { waiting[0]?.answer(); });
+      expect(screen.getByRole('dialog').textContent).toContain('سارا آزمون');
+      confirm();
+      await act(async () => { await Promise.all(presses); });
+      expect(deletes()).toEqual(['/personnel/6']);
+
+      let left: Promise<void> | undefined;
+      act(() => { left = result.current.handleDelete(person); });
+      unmount();
+      await act(async () => { waiting[2]?.answer(); await left; });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
     it('only says who may close the account to a user without the permission', async () => {
       render(<ConfirmDialogHost />);
       const result = await open({ mayCloseAccounts: false, ownUserId: 1 });
