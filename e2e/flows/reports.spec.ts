@@ -10,26 +10,76 @@ import { toEnglishDigits, toPersianDigits } from '../../src/utils/persianNumber'
  * worked out by hand below, and each report is opened in the browser on that day and must show them. A server test alone
  * does not see a page that reads another field name and shows zero, and a page test alone makes up its own answer.
  *
- * The day (rials), a day of its own on which nothing else is registered:
- *   purchase        10 × 400,000                                  = 4,000,000   approved
- *   invoice A        3 × 900,000 − 200,000 discount               = 2,500,000   approved, VAT 10% = 250,000
- *   invoice B        1 × 1,000,000                                = 1,000,000   its voucher stays a draft
- *   invoice C        1 × 500,000                                  =   500,000   approved, then voided (reversed today)
- *   money in from the customer 1,000,000, money out to the supplier 400,000    approved
+ * The day (rials), a day of its own on which nothing else is registered; each piece costs 400,000:
+ *   purchase        10 × 400,000                      = 4,000,000   approved
+ *   invoice A        4 × 900,000 − 200,000 discount   = 3,400,000   approved, VAT 10% = 340,000
+ *   return from A    1 × 850,000, its net price in A  =   850,000   approved, VAT 10% =  85,000
+ *   invoice B        1 × 1,000,000                    = 1,000,000   its voucher stays a draft
+ *   invoice C        1 × 500,000                      =   500,000   approved, then voided (reversed today)
+ *   money in   1,000,000 from the customer, 50,000 bank interest    approved
+ *   money out    400,000 to the supplier, 150,000 rent              approved
  *
- * The management reports count the documents (A and B) or every voucher; the official statements count the approved
- * vouchers of that day (A and C, whose reversal is on the day of the void) and say that one draft is left out.
+ * The management reports count the documents (A, its return and B) or every voucher; the official statements count the
+ * approved vouchers of that day (A, its return and C, whose reversal is on the day of the void) and say that one draft is
+ * left out. The balance sheet and the ratios add up everything until that day: the first is read as the difference with
+ * the day before, and the ratios stay the same when the days before are this same day again (a second local run).
  */
 const COST = 400_000;
-const PURCHASE = 10 * COST;
-const A = { quantity: 3, price: 900_000, discount: 200_000, net: 2_500_000, vat: 250_000 };
-const B = { quantity: 1, price: 1_000_000 };
-const C = { quantity: 1, price: 500_000 };
-const MONEY_IN = 1_000_000;
-const MONEY_OUT = 400_000;
+const LINES = {
+  purchase: { quantity: 10, unit_price: COST },
+  A: { quantity: 4, unit_price: 900_000, discount: 200_000 },
+  returned: { quantity: 1, unit_price: 850_000 },
+  B: { quantity: 1, unit_price: 1_000_000 },
+  C: { quantity: 1, unit_price: 500_000 },
+} as const;
+const MONEY = { fromCustomer: 1_000_000, interest: 50_000, toSupplier: 400_000, rent: 150_000 } as const;
+
+const SALES = {
+  net: 4_400_000, // A 3,400,000 + B 1,000,000
+  returns: 850_000,
+  afterReturns: 3_550_000,
+  grossProfit: 1_950_000, // less 4 pieces: A 4 + B 1 − returned 1
+  ledger: 4_050_000, // the voided C is still in the ledger of that day
+  voided: 500_000,
+};
+const PURCHASES = 4_000_000;
+const VAT = { sales: 340_000, returns: 85_000, net: 255_000 };
+const OWED = {
+  customer: 3_305_000, // A 3,740,000 + B 1,000,000 + C 500,000 − return 935,000 − received 1,000,000
+  draft: 1_000_000,
+  supplier: 3_600_000,
+};
+const CASH = { in: 1_050_000, out: 550_000, net: 500_000 };
+/** debit and credit of the day by account */
+const TURNOVER: Array<[code: string, debit: number, credit: number]> = [
+  ['1003', 1_050_000, 550_000], // bank
+  ['1201', 4_240_000, 1_935_000], // customers: A and C with VAT; the return and the receipt
+  ['1403', 4_400_000, 2_000_000], // finished goods: 10 bought and 1 returned; 5 sold
+  ['3001', 400_000, 4_000_000], // suppliers
+  ['3203', 85_000, 340_000], // VAT
+  ['5001', 0, 4_100_000], // sales before the discount: A 3,600,000 + C 500,000
+  ['7002', 150_000, 0], // rent
+];
+const INCOME = {
+  sales: 3_050_000, // A 3,400,000 + C 500,000 − return 850,000
+  costOfSales: 1_600_000,
+  gross: 1_450_000,
+  expenses: 150_000,
+  operating: 1_300_000,
+  other: 50_000,
+  net: 1_350_000,
+};
+const BALANCE = {
+  assets: 5_205_000, // bank 500,000 + customers 2,305,000 + goods 2,400,000
+  liabilities: 3_855_000, // supplier 3,600,000 + VAT 255,000
+  profit: 1_350_000,
+};
+const DRAFT_VOUCHER = 1_400_000; // B 1,000,000 and its cost 400,000
+/** 5,205,000 ÷ 3,855,000, without goods 2,805,000 ÷ 3,855,000, cash 500,000 ÷ 3,855,000; profits ÷ 3,050,000 */
+const RATIOS = { current: 1.35, quick: 0.73, cash: 0.13, grossMargin: 47.5, operatingMargin: 42.6, netMargin: 44.3 };
 
 const TEXT = {
-  apply: { trial: 'اعمال تاریخ', income: 'به‌روزرسانی', balance: 'به‌روزرسانی ترازنامه', cashFlow: 'نمایش گزارش' },
+  apply: { income: 'به‌روزرسانی', balance: 'به‌روزرسانی ترازنامه', cashFlow: 'نمایش گزارش' },
   subsidiaryLevel: 'سطح ۳: معین',
   cashFlowButton: 'گزارش جریان نقدینگی',
   payables: 'بدهی به تأمین‌کنندگان',
@@ -62,13 +112,14 @@ async function prepare(api: AdminApi): Promise<Day> {
     type: 'product', name: `انگشتر گزارش ${suffix}`, code: `RP-${suffix}`, unit: 'عدد', category: 'انگشتر',
   }));
   const document = async (docType: string, line: Json, more: Json) => Number(dataOf(await api.send('post', '/api/documents', {
-    docType, inOut: docType === 'receipt' ? 'in' : 'out', status: 'final', date: jalali, items: [{ itemId: item.id, ...line }], ...more,
+    docType, inOut: docType === 'invoice' ? 'out' : 'in', status: 'final', date: jalali, items: [{ itemId: item.id, ...line }], ...more,
   })).docId);
   const buyer = { partyId: customer.id, buyerName: customerName, refNumber: 'auto' };
-  await document('receipt', { quantity: 10, unit_price: COST }, { partyId: supplier.id, buyerName: supplier.name, refNumber: `RP-REC-${suffix}` });
-  await document('invoice', { quantity: A.quantity, unit_price: A.price, discount: A.discount }, { ...buyer, vatPercent: 10 });
-  const draftId = await document('invoice', { quantity: B.quantity, unit_price: B.price }, buyer);
-  const voidedId = await document('invoice', { quantity: C.quantity, unit_price: C.price }, buyer);
+  await document('receipt', LINES.purchase, { partyId: supplier.id, buyerName: supplier.name, refNumber: `RP-REC-${suffix}` });
+  const soldId = await document('invoice', LINES.A, { ...buyer, vatPercent: 10 });
+  await document('return', LINES.returned, { ...buyer, vatPercent: 10, returnOfDocumentId: soldId });
+  const draftId = await document('invoice', LINES.B, buyer);
+  const voidedId = await document('invoice', LINES.C, buyer);
 
   const [ledger] = await db<{ id: number }>(
     "SELECT a.id FROM accounts a JOIN accounts p ON p.id = a.parent_id WHERE a.code = '1003' AND p.code = '10' AND a.is_deleted = 0");
@@ -79,8 +130,15 @@ async function prepare(api: AdminApi): Promise<Day> {
   const treasury = (type: 'receipt' | 'payment', amount: number, party: Json) => api.send('post', '/api/accounting/treasury', {
     type, amount, method: 'bank_transfer', date: iso, bankAccountId: bank.id, ...party,
   });
-  await treasury('receipt', MONEY_IN, { partyType: 'customer', partyId: customer.id, partyName: customerName });
-  await treasury('payment', MONEY_OUT, { partyType: 'supplier', partyId: supplier.id, partyName: supplier.name });
+  const other = async (code: string) => {
+    const [account] = await db<{ id: number }>('SELECT id FROM accounts WHERE code = $1 AND is_deleted = 0', [code]);
+    return { partyType: 'other', partyName: 'متفرقه', contraAccountId: account.id };
+  };
+  const [payer, payee] = [{ partyType: 'customer', partyId: customer.id, partyName: customerName }, { partyType: 'supplier', partyId: supplier.id, partyName: supplier.name }];
+  await treasury('receipt', MONEY.fromCustomer, payer);
+  await treasury('receipt', MONEY.interest, await other('5202'));
+  await treasury('payment', MONEY.toSupplier, payee);
+  await treasury('payment', MONEY.rent, await other('7002'));
 
   const vouchers = await db<{ id: number }>(
     'SELECT id FROM journal_vouchers WHERE date = $1 AND is_deleted = 0 AND source_document_id IS DISTINCT FROM $2', [iso, draftId]);
@@ -90,10 +148,10 @@ async function prepare(api: AdminApi): Promise<Day> {
   return { iso, jalali, customer: customerName, supplier: supplier.name, bank: bankTitle, voided: voided.ref };
 }
 
-/** The number in a text of the page: Persian digits, separators and a unit are left aside, and a lone dash is zero */
+/** The number in a text of the page: Persian digits, separators and a unit are left aside. The trial balance writes zero as «-»; «—» is a missing value and never a number */
 function numberIn(text: string): number {
   const plain = toEnglishDigits(text).replace(/[٬,\s\u200e\u200f]/g, '').replace('٫', '.').replace('−', '-');
-  if (/^[-—]$/.test(plain)) return 0;
+  if (plain === '-') return 0;
   const found = /-?\d+(\.\d+)?/.exec(plain);
   return found ? Number(found[0]) : Number.NaN;
 }
@@ -111,6 +169,9 @@ async function expectCells(row: Locator, from: number, expected: number[], what:
 }
 
 const afterTitle = (page: Page, title: string) => page.getByText(title, { exact: true }).first().locator('xpath=following-sibling::*[1]');
+
+/** The line that compares a management report with the ledger */
+const ledgerLine = (page: Page) => page.getByText('هم‌خوانی با دفتر کل', { exact: true }).locator('xpath=..');
 
 async function pickDay(input: Locator, jalali: string): Promise<void> {
   // the calendar of an empty field opens on today and writes it, so the field is opened before the day is typed
@@ -151,47 +212,48 @@ test('the sales report shows the invoices of the day and explains its difference
   await signIn(page);
   await page.goto('/management-reports/sales');
   await setRange(page);
-  const net = A.net + B.price;
-  await expectNumber(afterTitle(page, 'فروش خالص (پس از تخفیف)'), net, 'net sales');
-  await expectNumber(afterTitle(page, 'فروش خالص پس از برگشت'), net, 'net sales after returns');
-  await expectNumber(afterTitle(page, 'سود ناخالص'), net - (A.quantity + B.quantity) * COST, 'gross profit');
-  const line = page.getByText('هم‌خوانی با دفتر کل', { exact: true }).locator('xpath=..');
-  await expectNumber(line.getByText(/^دفتر کل:/), net + C.price, 'sales in the ledger');
-  await expectNumber(line.getByText(/^تفاوت:/), -C.price, 'difference with the ledger');
+  await expectNumber(afterTitle(page, 'فروش خالص (پس از تخفیف)'), SALES.net, 'net sales');
+  await expectNumber(afterTitle(page, 'برگشت از فروش'), SALES.returns, 'returns');
+  await expectNumber(afterTitle(page, 'فروش خالص پس از برگشت'), SALES.afterReturns, 'net sales after returns');
+  await expectNumber(afterTitle(page, 'سود ناخالص'), SALES.grossProfit, 'gross profit');
+  const line = ledgerLine(page);
+  await expectNumber(line.getByText(/^دفتر کل:/), SALES.ledger, 'sales in the ledger');
+  await expectNumber(line.getByText(/^تفاوت:/), -SALES.voided, 'difference with the ledger');
   const voided = page.getByTestId('ledger-check-voided').locator('tbody tr');
   await expect(voided).toHaveCount(1);
   await expect(voided.locator('td').first()).toHaveText(`فاکتور فروش ${toPersianDigits(day.voided)}`);
-  await expectCells(voided, 1, [C.price], 'voided invoice in the ledger');
+  await expectCells(voided, 1, [SALES.voided], 'voided invoice in the ledger');
 });
 
 test('the purchase report shows the purchase of the day and equals the ledger', async ({ page }) => {
   await signIn(page);
   await page.goto('/management-reports/purchases');
   await setRange(page);
-  await expectNumber(afterTitle(page, 'خرید خالص'), PURCHASE, 'net purchases');
-  const line = page.getByText('هم‌خوانی با دفتر کل', { exact: true }).locator('xpath=..');
-  await expectNumber(line.getByText(/^دفتر کل:/), PURCHASE, 'purchases in the ledger');
-  await expectNumber(line.getByText(/^تفاوت:/), 0, 'difference with the ledger');
+  await expectNumber(afterTitle(page, 'خرید خالص'), PURCHASES, 'net purchases');
+  await expectNumber(ledgerLine(page).getByText(/^دفتر کل:/), PURCHASES, 'purchases in the ledger');
+  await expectNumber(ledgerLine(page).getByText(/^تفاوت:/), 0, 'difference with the ledger');
 });
 
-test('the VAT report shows the VAT of the invoices and of the ledger', async ({ page }) => {
+test('the VAT report shows the VAT of the documents and of the ledger', async ({ page }) => {
   await signIn(page);
   await page.goto('/management-reports/vat');
   await setRange(page);
-  await expectNumber(afterTitle(page, 'مالیات فاکتورهای فروش'), A.vat, 'VAT of the invoices');
-  await expectCells(page.getByTestId('vat-ledger-figures').locator('tr', { hasText: 'بستانکار دوره' }), 1, [A.vat], 'VAT in the ledger');
+  await expectNumber(afterTitle(page, 'مالیات فاکتورهای فروش'), VAT.sales, 'VAT of the invoices');
+  await expectNumber(afterTitle(page, 'مالیات برگشت از فروش (کاهنده)'), VAT.returns, 'VAT of the return');
+  await expectNumber(afterTitle(page, 'خالص مالیات فروش دوره'), VAT.net, 'net VAT');
+  const figures = page.getByTestId('vat-ledger-figures');
+  await expectCells(figures.locator('tr', { hasText: 'بستانکار دوره' }), 1, [VAT.sales], 'VAT credited in the ledger');
+  await expectCells(figures.locator('tr', { hasText: 'بدهکار دوره' }), 1, [VAT.returns], 'VAT debited in the ledger');
 });
 
 test('the aging report shows what the customer owes and what is owed to the supplier on that day', async ({ page }) => {
   await signIn(page);
   await page.goto('/management-reports/aging');
   await pickDay(page.getByText('تاریخ گزارش:', { exact: true }).locator('xpath=..').locator('input'), day.jalali);
-  // the voided invoice was still owed on that day; the draft one is counted and told apart
-  const owed = A.net + A.vat + B.price + C.price - MONEY_IN;
-  await expectCells(page.locator('tbody tr', { hasText: day.customer }), 1, [owed, owed, 0, 0, 0, 0, 0, B.price], 'the customer');
+  // balance, five ages, advance, drafts; the voided invoice was still owed on that day
+  await expectCells(page.locator('tbody tr', { hasText: day.customer }), 1, [OWED.customer, OWED.customer, 0, 0, 0, 0, 0, OWED.draft], 'the customer');
   await page.getByRole('button', { name: TEXT.payables, exact: true }).click();
-  const due = PURCHASE - MONEY_OUT;
-  await expectCells(page.locator('tbody tr', { hasText: day.supplier }), 1, [due, due, 0, 0, 0, 0, 0, 0], 'the supplier');
+  await expectCells(page.locator('tbody tr', { hasText: day.supplier }), 1, [OWED.supplier, OWED.supplier, 0, 0, 0, 0, 0, 0], 'the supplier');
 });
 
 test('the cash flow report shows the money in and out of the bank account', async ({ page }) => {
@@ -202,10 +264,10 @@ test('the cash flow report shows the money in and out of the bank account', asyn
   await pickDay(dialog.locator('input').nth(0), day.jalali);
   await pickDay(dialog.locator('input').nth(1), day.jalali);
   await dialog.getByRole('button', { name: TEXT.apply.cashFlow }).click();
-  await expectCells(dialog.locator('tbody tr', { hasText: day.bank }), 1, [0, MONEY_IN, MONEY_OUT, MONEY_IN - MONEY_OUT], 'the bank account');
-  await expectNumber(afterTitle(page, 'ورودی نقدینگی'), MONEY_IN, 'money in');
-  await expectNumber(afterTitle(page, 'خروجی نقدینگی'), MONEY_OUT, 'money out');
-  await expectNumber(afterTitle(page, 'جریان خالص نقد'), MONEY_IN - MONEY_OUT, 'net cash flow');
+  await expectCells(dialog.locator('tbody tr', { hasText: day.bank }), 1, [0, CASH.in, CASH.out, CASH.net], 'the bank account');
+  await expectNumber(afterTitle(page, 'ورودی نقدینگی'), CASH.in, 'money in');
+  await expectNumber(afterTitle(page, 'خروجی نقدینگی'), CASH.out, 'money out');
+  await expectNumber(afterTitle(page, 'جریان خالص نقد'), CASH.net, 'net cash flow');
 });
 
 test('the trial balance shows the turnover of the approved vouchers of the day', async ({ page }) => {
@@ -213,70 +275,61 @@ test('the trial balance shows the turnover of the approved vouchers of the day',
   await pickDay(page.getByPlaceholder('از تاریخ...'), day.jalali);
   await pickDay(page.getByPlaceholder('تا تاریخ...'), day.jalali);
   await page.getByRole('button', { name: TEXT.subsidiaryLevel }).click();
-  const owed = A.net + A.vat + C.price;
-  const costOfSales = (A.quantity + C.quantity) * COST;
-  // the turnover of the day; the balance beside it also holds what came before
-  const rows: Array<[code: string, debit: number, credit: number]> = [
-    ['1003', MONEY_IN, MONEY_OUT],
-    ['1201', owed, MONEY_IN],
-    ['1403', PURCHASE, costOfSales],
-    ['3001', MONEY_OUT, PURCHASE],
-    ['3203', 0, A.vat],
-    ['5001', 0, A.quantity * A.price + C.price],
-  ];
-  for (const [code, ...expected] of rows) {
+  for (const [code, debit, credit] of TURNOVER) {
     const row = page.locator('tbody tr', { has: page.getByRole('cell', { name: toPersianDigits(code), exact: true }) });
-    await expectCells(row, 4, expected, `account ${code}`);
+    await expectCells(row, 4, [debit, credit], `account ${code}`);
   }
 });
 
-test('the income statement shows the profit of the approved vouchers and the draft it leaves out', async ({ page }) => {
+test('the income statement shows each profit of the approved vouchers and the draft it leaves out', async ({ page }) => {
   await openStatement(page, 'income_statement');
   const dates = page.getByText('از:', { exact: true }).locator('xpath=..').locator('input');
   await pickDay(dates.nth(0), day.jalali);
   await pickDay(dates.nth(1), day.jalali);
   await dates.first().locator('xpath=ancestor::div[contains(@class,"no-print")][1]').getByRole('button', { name: TEXT.apply.income, exact: true }).click();
-  const sales = A.net + C.price;
-  const costOfSales = (A.quantity + C.quantity) * COST;
-  await expectNumber(afterTitle(page, 'درآمد فروش و خدمات (الف)'), sales, 'sales');
-  await expectNumber(afterTitle(page, 'بهای تمام شده کالای فروش رفته (ب)'), costOfSales, 'cost of sales');
-  await expectNumber(afterTitle(page, 'سود ناخالص (الف - ب)'), sales - costOfSales, 'gross profit');
-  await expectNumber(afterTitle(page, 'سود خالص (سود عملیاتی + د)'), sales - costOfSales, 'net profit');
-  await expectNumber(afterTitle(page, 'سود (زیان) خالص دوره مالی:'), sales - costOfSales, 'net profit on top');
+  await expectNumber(afterTitle(page, 'درآمد فروش و خدمات (الف)'), INCOME.sales, 'sales');
+  await expectNumber(afterTitle(page, 'بهای تمام شده کالای فروش رفته (ب)'), INCOME.costOfSales, 'cost of sales');
+  await expectNumber(afterTitle(page, 'سود ناخالص (الف - ب)'), INCOME.gross, 'gross profit');
+  await expectNumber(afterTitle(page, 'هزینه‌های عمومی، اداری و تشکیلاتی (ج)'), INCOME.expenses, 'expenses');
+  await expectNumber(afterTitle(page, 'سود عملیاتی (سود ناخالص - ج)'), INCOME.operating, 'operating profit');
+  await expectNumber(afterTitle(page, 'سایر درآمدها و هزینه‌ها (د)'), INCOME.other, 'other income');
+  await expectNumber(afterTitle(page, 'سود خالص (سود عملیاتی + د)'), INCOME.net, 'net profit');
+  await expectNumber(afterTitle(page, 'سود (زیان) خالص دوره مالی:'), INCOME.net, 'net profit on top');
   const notice = page.getByTestId('uncounted-drafts');
   await expect(notice).toContainText('۱ سند پیش‌نویس');
-  await expectNumber(notice.locator('strong').nth(1), B.price + B.quantity * COST, 'amount of the draft voucher');
+  await expectNumber(notice.locator('strong').nth(1), DRAFT_VOUCHER, 'amount of the draft voucher');
 });
 
 test('the balance sheet grows by what the day added', async ({ page }) => {
   await openStatement(page, 'balance_sheet');
+  const titles = { assets: 'دارایی‌ها', liabilities: 'بدهی‌های جاری', profit: 'سود (زیان) دوره', both: 'بدهی‌ها و حقوق صاحبان سهام' };
+  type Figures = Record<keyof typeof titles, number>;
+  const shown = async () => Object.fromEntries(await Promise.all(Object.entries(titles)
+    .map(async ([key, title]) => [key, numberIn(await afterTitle(page, title).innerText())]))) as Figures;
   const asOf = page.getByText('تا تاریخ:', { exact: true }).locator('xpath=..').locator('input');
-  const read = async (jalali: string) => {
-    await pickDay(asOf, jalali);
-    const answer = page.waitForResponse(r => r.url().includes('/reports/balance-sheet') && r.url().includes(String(toStorageDate(jalali))));
-    await page.getByRole('button', { name: TEXT.apply.balance }).click();
-    expect((await answer).status()).toBe(200);
-    await expect(page.getByRole('button', { name: TEXT.apply.balance })).toBeEnabled();
-    const at = async (title: string) => numberIn(await afterTitle(page, title).innerText());
-    return { assets: await at('دارایی‌ها'), liabilities: await at('بدهی‌های جاری'), profit: await at('سود (زیان) دوره'), both: await at('بدهی‌ها و حقوق صاحبان سهام') };
-  };
-  const before = await read(isoToJalaliDate(shiftDay(day.iso, -1)));
-  const after = await read(day.jalali);
-  const costOfSales = (A.quantity + C.quantity) * COST;
-  const profit = A.net + C.price - costOfSales;
-  const liabilities = PURCHASE - MONEY_OUT + A.vat;
-  expect({
-    assets: after.assets - before.assets, liabilities: after.liabilities - before.liabilities, profit: after.profit - before.profit, both: after.both - before.both,
-  }).toEqual({ assets: liabilities + profit, liabilities, profit, both: liabilities + profit });
+  // the page keeps the statement on screen until the next one comes, so the day before is read once it equals its answer
+  const eve = shiftDay(day.iso, -1);
+  const answer = page.waitForResponse(res => res.url().includes('/reports/balance-sheet') && res.url().includes(eve));
+  await pickDay(asOf, isoToJalaliDate(eve));
+  await page.getByRole('button', { name: TEXT.apply.balance }).click();
+  const sent = JSON.stringify(await (await answer).json());
+  await expect.poll(async () => { const now = await shown(); return sent.includes(`"totalAssets":${now.assets},`); }, { message: 'the day before' }).toBe(true);
+  const before = await shown();
+  await pickDay(asOf, day.jalali);
+  await page.getByRole('button', { name: TEXT.apply.balance }).click();
+  await expect.poll(async () => {
+    const now = await shown();
+    return { assets: now.assets - before.assets, liabilities: now.liabilities - before.liabilities, profit: now.profit - before.profit, both: now.both - before.both };
+  }, { message: 'what the day added' }).toEqual({ ...BALANCE, both: BALANCE.assets });
 });
 
 test('the ratios come from the same amounts', async ({ page }) => {
   await openStatement(page, 'ratios');
   await pickDay(page.getByText('تا تاریخ:', { exact: true }).locator('xpath=..').locator('input'), day.jalali);
-  // cash 600,000, customers 2,250,000 and stock 2,400,000 against 3,850,000 of suppliers and VAT; a profit of 1,400,000 on sales of 3,000,000
-  await expectNumber(ratio(page, 'نسبت جاری'), 1.36, 'current ratio');
-  await expectNumber(ratio(page, 'نسبت آنی (سریع)'), 0.74, 'quick ratio');
-  await expectNumber(ratio(page, 'نسبت نقدی'), 0.16, 'cash ratio');
-  await expectNumber(ratio(page, 'حاشیه سود ناخالص'), 46.7, 'gross margin');
-  await expectNumber(ratio(page, 'حاشیه سود خالص'), 46.7, 'net margin');
+  await expectNumber(ratio(page, 'نسبت جاری'), RATIOS.current, 'current ratio');
+  await expectNumber(ratio(page, 'نسبت آنی (سریع)'), RATIOS.quick, 'quick ratio');
+  await expectNumber(ratio(page, 'نسبت نقدی'), RATIOS.cash, 'cash ratio');
+  await expectNumber(ratio(page, 'حاشیه سود ناخالص'), RATIOS.grossMargin, 'gross margin');
+  await expectNumber(ratio(page, 'حاشیه سود عملیاتی'), RATIOS.operatingMargin, 'operating margin');
+  await expectNumber(ratio(page, 'حاشیه سود خالص'), RATIOS.netMargin, 'net margin');
 });
