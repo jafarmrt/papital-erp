@@ -92,14 +92,16 @@ if ! [[ "$stamp" =~ ^[0-9]+$ ]] || ! [[ "$name" =~ ^erp_daily_([0-9]{8}_[0-9]{6}
   fail no-backup "no finished daily backup named by $MARKER"
 fi
 SUFFIX="${BASH_REMATCH[1]}"
-MONTH="$(jalali_month "$stamp")" || fail no-calendar "the Jalali month of $name could not be read"
-
 # the time in the name of a kept backup, as backup.sh wrote it (server time), in epoch seconds
 kept_epoch() {
   local s="${1##*/}"
   s="${s#erp_monthly_}"; s="${s#erp_yearly_}"; s="${s%%.*}"
   date -d "${s:0:4}-${s:4:2}-${s:6:2} ${s:9:2}:${s:11:2}:${s:13:2}" +%s
 }
+# an old marker says nothing about this month: without a backup of the last two days there is nothing to report as good
+[ $(( $(date +%s) - stamp )) -le 172800 ] || fail stale-backup "the last finished daily backup, $name, is more than two days old"
+# by the time in its name, like the kept ones it is compared with
+MONTH="$(jalali_month "$(kept_epoch "$SUFFIX")")" || fail no-calendar "the Jalali month of $name could not be read"
 # base paths of the complete kept backups of a kind, oldest first (the dump is written last)
 kept_backups() { find "$KEPT_DIR" -maxdepth 1 -type f -name "erp_$1_*.dump.gz" 2>/dev/null | LC_ALL=C sort | sed 's/\.dump\.gz$//'; }
 
@@ -118,6 +120,7 @@ if [ -z "$HAVE" ]; then
       if (r && r.backupFile === process.argv[2] && r.failure === "restore") process.stdout.write("bad");' "$NIGHTLY_REPORT" "$name.dump.gz" 2>/dev/null || true)" = "bad" ]; then
     fail not-restorable "the nightly check could not restore $name; the next good backup is kept instead"
   fi
+  gunzip -t "$BACKUP_ROOT/$name.dump.gz" 2>/dev/null || fail damaged "$name.dump.gz does not read back; the next good backup is kept instead"
   KIND=monthly
   [ "${MONTH#* }" != "1" ] || KIND=yearly
   HAVE="$KEPT_DIR/erp_${KIND}_${SUFFIX}"
@@ -155,6 +158,8 @@ while IFS= read -r base; do
   [ -n "$base" ] && [ ! -f "$base.offsite_ok" ] || continue
   days="$OFFSITE_DAYS"
   case "${base##*/}" in erp_yearly_*) days=36500 ;; esac
+  # past its days off the server: the retention would take it away right after the upload
+  [ $(( $(date +%s) - $(kept_epoch "$base") )) -lt $((days * 86400)) ] || continue
   # BACKUP_DIR: the status file of this upload stays in monthly/, so it never stands in for the daily copy's
   if APP_DIR="$APP_DIR" BACKUP_DIR="$KEPT_DIR" BACKUP_RCLONE_REMOTE="$REMOTE" OFFSITE_RETENTION_DAYS="$days" \
       bash "$(dirname "${BASH_SOURCE[0]}")/backup-offsite.sh" "$base"; then

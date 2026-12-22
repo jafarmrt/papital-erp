@@ -25,6 +25,8 @@ set -euo pipefail
 umask 022
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+# without links, like the folders below: a folder of the app is told from its code by its path
+APP_DIR="$(readlink -f "$APP_DIR")"
 NEW_USER="${SERVICE_USER:-papital}"
 SERVICE_NAME="papital-erp"
 UNIT_DIR="${SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
@@ -66,6 +68,7 @@ as_new_user() { runuser -u "$NEW_USER" -- env HOME="$(user_home "$NEW_USER")" "$
 # ---------- the folders the app writes, each once, links resolved ----------
 # The same list as install.sh; links are followed here because only root wrote in these folders until now
 STATE_DIRS=()
+MISSING_DIRS=()
 STATE_PROBLEMS=()
 collect_state_dirs() {
   local raw dir owner seen
@@ -73,7 +76,13 @@ collect_state_dirs() {
     "$(env_value ATTACHMENTS_DIR)" media-library "$(env_value MEDIA_DIR)" "$BACKUP_ROOT"; do
     [ -n "$raw" ] || continue
     dir="$(absolute "$raw")"
-    [ -e "$dir" ] || continue
+    if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
+      # not there yet: the new user could not make it in a folder of root, so --apply makes it, as install.sh does
+      dir="$(readlink -m "$dir")"
+      for seen in "${STATE_DIRS[@]}" "${MISSING_DIRS[@]}"; do case "$dir/" in "$seen"/*) continue 2 ;; esac; done
+      MISSING_DIRS+=("$dir")
+      continue
+    fi
     if [ -L "$dir" ] && [ "$(stat -c %U "$dir")" != root ]; then STATE_PROBLEMS+=("$dir is a link root did not make"); continue; fi
     dir="$(readlink -f "$dir")"
     if [ ! -d "$dir" ]; then STATE_PROBLEMS+=("$dir is not a folder"); continue; fi
@@ -99,6 +108,19 @@ unreadable_code() {
   local user="$1" dir prune=()
   for dir in "${STATE_DIRS[@]}"; do case "$dir" in "$APP_DIR"/*) prune+=(-path "${dir#"$APP_DIR"/}" -o) ;; esac; done
   runuser -u "$user" -- find "${CODE_PATHS[@]}" \( "${prune[@]}" -false \) -prune -o ! -type l \( ! -readable -o -type d ! -executable \) -print 2>/dev/null | head -1000 || true
+}
+# code every user may write (a zip or an odd umask leaves it so): root runs some of it every night
+writable_code() {
+  local dir prune=()
+  for dir in "${STATE_DIRS[@]}"; do case "$dir" in "$APP_DIR"/*) prune+=(-path "$dir" -o) ;; esac; done
+  find "$APP_DIR" -xdev \( "${prune[@]}" -false \) -prune -o ! -type l -perm /o=w "$@" 2>/dev/null || true
+}
+# the backup jobs of the cron file that are running now, by script name
+running_jobs() {
+  local job
+  for job in backup backup-media-offsite backup-monthly; do
+    ! pgrep -f "^([^ ]*/)?bash $APP_DIR/scripts/$job\.sh( |\$)" >/dev/null 2>&1 || echo "$job.sh"
+  done
 }
 unit_node() { sed -nE 's/^[[:space:]]*ExecStart[[:space:]]*=[[:space:]]*([^[:space:]]+).*/\1/p' "$UNIT_FILE" | tail -1; }
 
@@ -146,11 +168,15 @@ run_check() {
     bad="$(unreadable_code "$probe_user" | grep -c . || true)"
     if [ "$bad" -eq 0 ]; then line_ok "the code is readable"; else line_note "$bad file(s) of the code are readable by root only; --apply makes them readable (the code is public)"; fi
   fi
+  [ -z "$(writable_code -print -quit)" ] || line_note "some of the code is writable by every user; --apply takes that away"
   for p in "${STATE_PROBLEMS[@]}"; do line_stop "$p"; done
   for dir in "${STATE_DIRS[@]}"; do
     size="$(du -sh "$dir" 2>/dev/null | cut -f1 || true)"
     line_ok "goes to $NEW_USER: $dir (${size:-?})"
   done
+  for dir in "${MISSING_DIRS[@]}"; do line_ok "would be made for $NEW_USER: $dir"; done
+  bad="$(running_jobs | tr '\n' ' ')"
+  [ -z "$bad" ] || line_stop "running now: ${bad% }; run this again when it has finished"
   if [ -n "$(env_value RCLONE_CONFIG)" ]; then
     line_stop "RCLONE_CONFIG is set in .env; put that file at $ROOT_RCLONE_CONFIG and remove the line first"
   elif [ "${#REMOTES[@]}" -eq 0 ]; then
@@ -178,11 +204,16 @@ put_back() {
   [ "${1:-}" = untouched ] || systemctl stop "$SERVICE_NAME" 2>/dev/null || true
   rm -f "$DROPIN"
   rmdir "$(dirname "$DROPIN")" 2>/dev/null || true
+  systemctl daemon-reload || rc=1
   while IFS='|' read -r kind a b path; do
     case "$kind" in
-      dir) if [ -d "$path" ] && [ ! -L "$path" ]; then chown -R -h "$a" "$path" || rc=1; chmod "$b" "$path" || rc=1; fi ;;
+      # nothing was handed over yet when the service was never stopped
+      dir) [ "${1:-}" != untouched ] || continue
+           if [ -d "$path" ] && [ ! -L "$path" ]; then chown -R -h "$a" "$path" || rc=1; chmod "$b" "$path" || rc=1; fi ;;
       env) chown "$a" "$APP_DIR/.env" || rc=1; chmod "$b" "$APP_DIR/.env" || rc=1 ;;
-      cron) if [ "$a" = yes ]; then APP_DIR="$APP_DIR" bash scripts/install-ops-cron.sh root >/dev/null 2>&1 || rc=1; else rm -f "$CRON_FILE"; fi ;;
+      made) if [ -d "$path" ] && [ ! -L "$path" ]; then chown -R -h root:root "$path" || rc=1; fi ;;
+      # a server that had no schedule before keeps one when it is put back by hand later: backups never stop by it
+      cron) if [ "$a" = yes ] || [ "$MODE" = rollback ]; then APP_DIR="$APP_DIR" bash scripts/install-ops-cron.sh root >/dev/null 2>&1 || rc=1; else rm -f "$CRON_FILE"; fi ;;
     esac
   done < "$SAVED"
   if [ "${1:-}" != untouched ] && ! restart_and_verify; then
@@ -192,7 +223,19 @@ put_back() {
   [ "$rc" -eq 0 ] || { log "WARNING: part of the earlier layout could not be put back (see above); the service runs as root"; return 1; }
   mv -f "$SAVED" "$SAVED.undone"
   rm -f "$SAVED.running"
-  log "The service runs as root, as before."
+  log "The service runs as root, as before. (The user $NEW_USER and its own copy of the rclone configuration stay; root's was not changed.)"
+}
+
+# start_log <name>: from here on everything also goes to a log. A dropped SSH session or a closed pipe must not stop the
+# run half way: HUP and PIPE are ignored, and the log goes on without the terminal
+start_log() {
+  [ ! -L "$STATE_DIR" ] || die "$STATE_DIR is a link"
+  install -d -m 700 "$(dirname "$STATE_DIR")" "$STATE_DIR"
+  trap '' HUP PIPE
+  LOG_FILE="$STATE_DIR/$1-$(date +%Y%m%d-%H%M%S).log"
+  ( umask 077; : > "$LOG_FILE" )
+  # (the log writer lets go of the update lock it inherits, or the backup of step 5 would wait for this very run)
+  exec > >(exec 9>&-; exec tee -a --output-error=warn "$LOG_FILE") 2>&1
 }
 
 take_lock() {
@@ -205,7 +248,8 @@ take_lock() {
 if [ "$MODE" = rollback ]; then
   [ -f "$SAVED" ] || die "There is nothing to put back ($SAVED does not exist)."
   take_lock
-  trap '' HUP INT TERM
+  start_log rollback
+  trap '' INT TERM
   put_back
   exit $?
 fi
@@ -216,6 +260,7 @@ if [ "$CURRENT_USER" = "$NEW_USER" ] && [ ! -f "$SAVED.running" ]; then
 fi
 [ "$CURRENT_USER" = root ] || [ "$CURRENT_USER" = "$NEW_USER" ] || die "The service runs as $CURRENT_USER, not root; this script does not change that."
 [ ! -f "$SAVED.running" ] || die "An earlier --apply stopped half way. Put the earlier layout back first: sudo bash scripts/move-service-user.sh --rollback"
+[ "$MODE" != apply ] || start_log move
 collect_state_dirs
 run_check
 if [ "$STOPS" -gt 0 ]; then
@@ -229,19 +274,12 @@ fi
 
 # ---------- --apply ----------
 take_lock
-[ ! -L "$STATE_DIR" ] || die "$STATE_DIR is a link"
-install -d -m 700 "$(dirname "$STATE_DIR")" "$STATE_DIR"
-# a dropped SSH session must not stop the run half way: HUP is ignored, and the log goes on without the terminal
-trap '' HUP
-LOG_FILE="$STATE_DIR/move-$(date +%Y%m%d-%H%M%S).log"
-( umask 077; : > "$LOG_FILE" )
-# (the log writer lets go of the update lock it inherits, or the backup of step 5 would wait for this very run)
-exec > >(trap '' HUP; exec 9>&-; exec tee -a "$LOG_FILE") 2>&1
 
 {
   echo "env|$(stat -c '%u:%g|%a' .env)|.env"
   if [ -f "$CRON_FILE" ]; then echo "cron|yes||"; else echo "cron|no||"; fi
   for dir in "${STATE_DIRS[@]}"; do echo "dir|$(stat -c '%u:%g|%a' "$dir")|$dir"; done
+  for dir in "${MISSING_DIRS[@]}"; do echo "made|||$dir"; done
 } > "$SAVED.new"
 mv -f "$SAVED.new" "$SAVED"
 : > "$SAVED.running"
@@ -270,8 +308,13 @@ NEW_HOME="$(user_home "$NEW_USER")"
 [ -n "$NEW_HOME" ] || die "$NEW_USER has no home folder"
 [ -d "$NEW_HOME" ] || install -d -m 750 -o "$NEW_USER" -g "$NEW_GROUP" "$NEW_HOME"
 if [ "${#REMOTES[@]}" -gt 0 ]; then
-  # written by the user itself, so root never writes by path into its home
-  runuser -u "$NEW_USER" -- sh -c 'umask 077; mkdir -p "$1/.config/rclone" && cat > "$1/.config/rclone/rclone.conf"' conf "$NEW_HOME" < "$ROOT_RCLONE_CONFIG"
+  # written by the user itself, so root never writes by path into its home; one it changed after root's was last changed
+  # (its access was set up again) is kept
+  # shellcheck disable=SC2016 # the $ belongs to the inner shell
+  runuser -u "$NEW_USER" -- sh -c '
+    umask 077; f="$1/.config/rclone/rclone.conf"
+    if [ -s "$f" ] && [ "$(stat -c %Y "$f")" -gt "$2" ]; then echo "  (its own newer $f is kept)"; exit 0; fi
+    mkdir -p "$1/.config/rclone" && cat > "$f"' conf "$NEW_HOME" "$(stat -L -c %Y "$ROOT_RCLONE_CONFIG")" < "$ROOT_RCLONE_CONFIG"
 fi
 chown "root:$NEW_GROUP" .env
 chmod 640 .env
@@ -281,6 +324,9 @@ if [ -n "$(unreadable_code "$NEW_USER")" ]; then
   for dir in "${STATE_DIRS[@]}"; do case "$dir" in "$APP_DIR"/*) prune+=(-path "${dir#"$APP_DIR"/}" -o) ;; esac; done
   find "${CODE_PATHS[@]}" \( "${prune[@]}" -false \) -prune -o ! -type l -exec chmod o+rX {} +
 fi
+# as install.sh does: the new user must not be able to change what root runs
+writable_code -exec chmod o-w {} +
+[ -z "$(writable_code -print -quit)" ] || die "some of the code stays writable by every user"
 
 log "[2/5] Trying node, the code, the database and the remote as $NEW_USER (the service still runs untouched)"
 NODE_BIN="$(unit_node)"
@@ -295,16 +341,24 @@ as_new_user "$NODE_BIN" --env-file="$APP_DIR/.env" -e '
 if [ "${#REMOTES[@]}" -gt 0 ]; then remote_answers "$NEW_USER" "$NEW_HOME" || die "$NEW_USER could not reach the off-server remote"; fi
 
 log "[3/5] The cron file"
-APP_DIR="$APP_DIR" CRON_FILE="$CRON_FILE" bash scripts/install-ops-cron.sh "$NEW_USER" 2>/dev/null
+APP_DIR="$APP_DIR" CRON_FILE="$CRON_FILE" bash scripts/install-ops-cron.sh "$NEW_USER"
+# a backup of root that started in these seconds waits for this run and would then write root's files among the new user's
+bad="$(running_jobs | tr '\n' ' ')"
+[ -z "$bad" ] || die "${bad% } started just now; run this again when it has finished"
 # a monitor run root started a moment ago finishes first, or it would leave root's files behind
-for _ in $(seq 1 30); do pgrep -f "bash $APP_DIR/scripts/monitor.sh" >/dev/null 2>&1 || break; sleep 2; done
+for _ in $(seq 1 30); do pgrep -f "^([^ ]*/)?bash $APP_DIR/scripts/monitor\.sh( |\$)" >/dev/null 2>&1 || break; sleep 2; done
 
 log "[4/5] Stopping the service, handing over the folders, starting it as $NEW_USER"
 STOPPED_AT="$(date +%s)"
 TOUCHED=""
 systemctl stop "$SERVICE_NAME"
 for dir in "${STATE_DIRS[@]}"; do chown -R -h "$NEW_USER:$NEW_GROUP" "$dir"; done
-for dir in "${STATE_DIRS[@]}"; do
+for dir in "${MISSING_DIRS[@]}"; do
+  mode=750
+  [ "$dir" != "$BACKUP_ROOT" ] || mode=700
+  install -d -m "$mode" -o "$NEW_USER" -g "$NEW_GROUP" "$dir"
+done
+for dir in "${STATE_DIRS[@]}" "${MISSING_DIRS[@]}"; do
   as_new_user sh -c 'f="$1/.write-test.$$"; : > "$f" && rm -f "$f"' test "$dir" || die "$NEW_USER cannot write in $dir"
 done
 install -d -m 755 "$(dirname "$DROPIN")"
@@ -335,7 +389,7 @@ log "[5/5] One backup as $NEW_USER, to prove tonight's will work"
 flock -u 9
 exec 9>&-
 BACKUP_RC=0
-as_new_user env APP_DIR="$APP_DIR" bash scripts/backup.sh || BACKUP_RC=$?
+( trap - PIPE; as_new_user env APP_DIR="$APP_DIR" bash scripts/backup.sh ) || BACKUP_RC=$?
 case "$BACKUP_RC" in
   0) log "DONE. The service, its backups and its monitor run as $NEW_USER." ;;
   3) log "DONE, but the off-server copy of this backup failed (above). The backup on this server is complete; run it again later: sudo -u $NEW_USER -H bash $APP_DIR/scripts/backup.sh" ;;

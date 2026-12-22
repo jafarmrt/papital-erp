@@ -24,7 +24,8 @@
 
 ```bash
 cd /opt/papital-erp
-sudo bash scripts/install-ops-cron.sh root
+SVC_USER="$(systemctl show -p User --value papital-erp)"; SVC_USER="${SVC_USER:-root}"
+sudo bash scripts/install-ops-cron.sh "$SVC_USER"
 ```
 
 این دستور فایل `/etc/cron.d/papital-erp` را می‌سازد و فایل قدیمی `/etc/cron.d/papital-erp-backup` را، اگر باشد، برمی‌دارد. خروجی دو کار در `logs/backup.log` و `logs/monitor.log` نوشته می‌شود. نصب تازه با `install.sh` این گام را خودش انجام می‌دهد.
@@ -58,8 +59,9 @@ rclone config
 
 ```bash
 echo 'BACKUP_RCLONE_REMOTE=papital-crypt:' >> /opt/papital-erp/.env
-/opt/papital-erp/scripts/backup.sh
-rclone ls papital-crypt:
+SVC_USER="$(systemctl show -p User --value papital-erp)"; SVC_USER="${SVC_USER:-root}"
+sudo -u "$SVC_USER" -H bash /opt/papital-erp/scripts/backup.sh
+sudo -u "$SVC_USER" -H rclone ls papital-crypt:
 ```
 
 باید چهار فایل `erp_daily_…` (dump، manifest، uploads و env) را ببینید. در خود گوگل‌درایو، پوشه `papital-erp-backup` فقط نام‌های درهم دارد.
@@ -75,7 +77,7 @@ rclone ls papital-crypt:
 
 **سروری که با شناسهٔ خالی راه افتاده است:** `rclone config`، سپس `e`، سپس `gdrive`؛ `client_id` و `client_secret` تازه را وارد کنید، بقیه را با پیش‌فرض رد کنید و اجازه را دوباره بدهید. دو چیز را بدانید:
 
-- دسترسی `drive.file` فقط پرونده‌های همان شناسه را می‌بیند. پس rclone پوشهٔ تازه‌ای با همان نام می‌سازد و رونوشت‌های پیشین را دیگر نمی‌بیند. آن‌ها در درایو می‌مانند و با همان رمزها باز می‌شوند. پس از یک ماه می‌توانید پوشهٔ پیشین را در مرورگر پاک کنید.
+- دسترسی `drive.file` فقط پرونده‌های همان شناسه را می‌بیند. پس rclone پوشهٔ تازه‌ای با همان نام می‌سازد و رونوشت‌های پیشین را دیگر نمی‌بیند. آن‌ها در درایو می‌مانند و با همان رمزها باز می‌شوند. پس از یک ماه می‌توانید پوشهٔ پیشین را در مرورگر پاک کنید: همان که تازه‌ترین پرونده‌اش قدیمی‌تر است.
 - کتابخانهٔ تصاویر یک بار از نو کامل فرستاده می‌شود. برای فرستادن دوبارهٔ پشتیبان‌های ماهانه این را اجرا کنید: `sudo sh -c 'rm -f /var/backups/erp/monthly/*.offsite_ok'`
 
 سپس یک پشتیبان بگیرید و ببینید چهار فایل تازه می‌آیند (دستور پایان گام ۲).
@@ -150,12 +152,14 @@ sleep 60; /opt/papital-erp/scripts/monitor.sh
    اگر گام ۲ را هنوز انجام نداده‌اید، نخست آن را انجام دهید.
 2. زمان‌بندی را یک بار دوباره بنویسید تا کار تازه در آن بیاید (ساعت‌های دیگر همان می‌مانند):
    ```bash
-   cd /opt/papital-erp && sudo bash scripts/install-ops-cron.sh root
+   cd /opt/papital-erp
+   SVC_USER="$(systemctl show -p User --value papital-erp)"; SVC_USER="${SVC_USER:-root}"
+   sudo bash scripts/install-ops-cron.sh "$SVC_USER"
    ```
 3. یک بار دستی اجرا کنید و نتیجه را ببینید:
    ```bash
-   sudo /opt/papital-erp/scripts/backup-media-offsite.sh
-   rclone size papital-crypt:media-library
+   sudo -u "$SVC_USER" -H bash /opt/papital-erp/scripts/backup-media-offsite.sh
+   sudo -u "$SVC_USER" -H rclone size papital-crypt:media-library
    ```
    بار نخست همه کتابخانه فرستاده می‌شود و ممکن است ساعت‌ها طول بکشد؛ از آن پس هر شب فقط پرونده‌های تازه می‌روند. اگر اجرای پیشین هنوز تمام نشده باشد، اجرای بعدی خودش کنار می‌کشد.
 
@@ -166,8 +170,9 @@ sleep 60; /opt/papital-erp/scripts/monitor.sh
 اگر بررسی هر شب برای یک پرونده ناموفق می‌شود (گزارش نام پرونده رمزنگاری‌نشده را با «ERROR» نشان می‌دهد)، نسخه خراب آن را از درایو پاک کنید و دوباره اجرا کنید تا از نو فرستاده شود:
 
 ```bash
-rclone deletefile papital-crypt:media-library/originals/<مسیر پرونده در گزارش>
-sudo /opt/papital-erp/scripts/backup-media-offsite.sh
+SVC_USER="$(systemctl show -p User --value papital-erp)"; SVC_USER="${SVC_USER:-root}"
+sudo -u "$SVC_USER" -H rclone deletefile papital-crypt:media-library/originals/<مسیر پرونده در گزارش>
+sudo -u "$SVC_USER" -H bash /opt/papital-erp/scripts/backup-media-offsite.sh
 ```
 
 ## گام ۵: نسخهٔ دوم، دور از دسترس سرور
@@ -206,7 +211,7 @@ sudo bash scripts/move-service-user.sh --apply
 sudo bash scripts/move-service-user.sh --rollback
 ```
 
-`--apply` برنامه را چند ثانیه می‌ایستاند، پوشه‌هایی را که برنامه در آن‌ها می‌نویسد به `papital` می‌دهد، پیکربندی rclone را برای او کپی می‌کند، زمان‌بندی را با او می‌نویسد و در پایان یک پشتیبان می‌گیرد. اگر هر مرحله‌ای ناموفق باشد خودش چیدمان پیشین را برمی‌گرداند. `--rollback` هر زمان بعد هم همین کار را می‌کند. داده، پایگاه‌داده، nginx، SSH و سایت دست نمی‌خورند. پس از آن دستورهای `rclone` این راهنما را با `sudo -u papital -H` آغاز کنید.
+`--apply` برنامه را چند ثانیه می‌ایستاند، پوشه‌هایی را که برنامه در آن‌ها می‌نویسد به `papital` می‌دهد، پیکربندی rclone را برای او کپی می‌کند، زمان‌بندی را با او می‌نویسد و در پایان یک پشتیبان می‌گیرد. اگر هر مرحله‌ای ناموفق باشد خودش چیدمان پیشین را برمی‌گرداند. `--rollback` هر زمان بعد هم همین کار را می‌کند. پس از برگشت، ارسال به درایو با پیکربندی rclone خود root انجام می‌شود؛ اگر در این میان دسترسی درایو را برای `papital` از نو ساخته‌اید، برای root هم بسازید. داده، پایگاه‌داده، nginx، SSH و سایت دست نمی‌خورند. پس از آن دستورهای `rclone` این راهنما را با `sudo -u papital -H` آغاز کنید.
 
 ## بازیابی روی سرور تازه
 
@@ -247,4 +252,4 @@ sudo bash scripts/move-service-user.sh --rollback
 | `MONITOR_SITE_URL` | خالی | نشانی بررسی سایت فروشگاه؛ خالی یعنی `http://127.0.0.1:3100/healthz` وقتی سایت نصب است، `off` یعنی خاموش. اگر درگاه یا میزبان سایت (`STOREFRONT_PORT` یا `STOREFRONT_HOST`) چیز دیگری است، نشانی را بنویسید. با `https://<دامنهٔ سایت>/healthz` خود nginx و گواهی امنیتی هم سنجیده می‌شوند (حتماً با https، چون تغییر مسیر دنبال نمی‌شود). در هشدار، «HTTP 000, curl 7» یعنی سایت بالا نیست، «curl 28» یعنی پاسخ در ده ثانیه نیامد و «curl 60» یعنی گواهی امنیتی مشکل دارد |
 | `MONITOR_SITE_UNIT` | `/etc/systemd/system/papital-storefront.service` | فایل سرویس سایت که بودنش یعنی سایت روی این سرور نصب است |
 
-ساعت پشتیبان شبانه در `.env` نیست: `sudo BACKUP_HOUR=2 BACKUP_MINUTE=30 bash scripts/install-ops-cron.sh root` آن را می‌نویسد. ساعت رونوشت کتابخانه هم همین‌طور: `MEDIA_OFFSITE_HOUR` و `MEDIA_OFFSITE_MINUTE` (پیش‌فرض ۱:۰۰). ساعت پشتیبان ماهانه: `BACKUP_MONTHLY_HOUR` و `BACKUP_MONTHLY_MINUTE` (پیش‌فرض ۵:۳۰).
+ساعت پشتیبان شبانه در `.env` نیست: `sudo BACKUP_HOUR=2 BACKUP_MINUTE=30 bash scripts/install-ops-cron.sh root` آن را می‌نویسد (اگر سرویس کاربر خودش را داشته باشد، کارها با همان کاربر نوشته می‌شوند). ساعت رونوشت کتابخانه هم همین‌طور: `MEDIA_OFFSITE_HOUR` و `MEDIA_OFFSITE_MINUTE` (پیش‌فرض ۱:۰۰). ساعت پشتیبان ماهانه: `BACKUP_MONTHLY_HOUR` و `BACKUP_MONTHLY_MINUTE` (پیش‌فرض ۵:۳۰).

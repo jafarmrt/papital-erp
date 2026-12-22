@@ -33,6 +33,10 @@ function setup(envLines = 'BACKUP_RCLONE_REMOTE=papital-crypt:\n') {
   for (const d of [path.join(app, 'logs'), backups, remote, bin]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(bin, 'rclone'), FAKE_RCLONE, { mode: 0o755 });
   fs.writeFileSync(path.join(app, '.env'), `ERP_SECRETS_KEY=k-1\n${envLines}`);
+  // the clock of the script: an hour after the last backup made, unless a test moves it
+  const clock = path.join(dir, 'clock');
+  fs.writeFileSync(path.join(bin, 'date'), `#!/bin/bash\n[ "$*" != "+%s" ] || [ ! -f "${clock}" ] || exec cat "${clock}"\nexec /bin/date "$@"\n`, { mode: 0o755 });
+  const setClock = (seconds: number) => fs.writeFileSync(clock, `${seconds}\n`);
   const rcloneLog = path.join(dir, 'rclone.log');
   const env: NodeJS.ProcessEnv = {
     ...process.env, TZ: 'UTC', PATH: `${bin}:${process.env.PATH}`, APP_DIR: app, BACKUP_DIR: backups,
@@ -47,13 +51,14 @@ function setup(envLines = 'BACKUP_RCLONE_REMOTE=papital-crypt:\n') {
     fs.writeFileSync(path.join(backups, `${name}.manifest`), 'manifest');
     fs.writeFileSync(path.join(backups, `${name}_uploads.tar.gz`), 'uploads');
     fs.writeFileSync(path.join(backups, '.last_daily_ok'), `${at.getTime() / 1000} ${name}\n`);
+    setClock(at.getTime() / 1000 + 3600);
     return name;
   };
   const run = (extra: Record<string, string> = {}) =>
     spawnSync('bash', [path.join(ROOT, 'scripts/backup-monthly.sh')], { encoding: 'utf8', env: { ...env, ...extra } });
   const report = () => JSON.parse(fs.readFileSync(path.join(app, 'logs/backup-monthly.json'), 'utf8')) as Report;
   const kept = () => fs.readdirSync(path.join(backups, 'monthly')).filter(f => f.endsWith('.dump.gz')).sort();
-  return { dir, app, backups, remote, rcloneLog, daily, run, report, kept };
+  return { dir, app, backups, remote, rcloneLog, setClock, daily, run, report, kept };
 }
 
 describe('backup_monthly: the first good backup of each Jalali month is kept', () => {
@@ -134,6 +139,14 @@ describe('backup_monthly: the first good backup of each Jalali month is kept', (
     fs.writeFileSync(path.join(damaged.backups, `${name}.dump.gz`), 'not gzip');
     expect(damaged.run().status).toBe(1);
     expect(damaged.report().error).toBe('damaged');
+    // the month is not lost by it: the next good night is kept
+    damaged.daily('2026-11-23T02:30:00Z');
+    expect(damaged.run().status).toBe(0);
+    expect(damaged.kept()).toEqual(['erp_monthly_20261123_023000.dump.gz']);
+    // backups that stopped are not reported as good by an old marker
+    damaged.setClock(Date.parse('2026-11-26T05:30:00Z') / 1000);
+    expect(damaged.run().status).toBe(1);
+    expect(damaged.report().error).toBe('stale-backup');
     const setting = setup('');
     setting.daily('2026-11-22T02:30:00Z');
     expect(setting.run({ BACKUP_MONTHLY_KEEP: '0' }).status).toBe(1);
@@ -154,6 +167,22 @@ describe('backup_monthly: the first good backup of each Jalali month is kept', (
     expect(fs.readFileSync(cron, 'utf8')).toMatch(/^10 6 \* \* \* .*backup-monthly\.sh/m);
     expect(install({ BACKUP_MONTHLY_HOUR: '24' }).status).toBe(1);
   });
+
+  it('jobs asked for as root are written for the user of the service once it has one', () => {
+    const s = setup('');
+    const cron = path.join(s.dir, 'cron');
+    const install = (serviceUser: string) => {
+      fs.writeFileSync(path.join(s.dir, 'bin/systemctl'), `#!/bin/bash\necho "${serviceUser}"\n`, { mode: 0o755 });
+      const r = spawnSync('bash', [path.join(ROOT, 'scripts/install-ops-cron.sh'), 'root'],
+        { encoding: 'utf8', env: { ...process.env, PATH: `${path.join(s.dir, 'bin')}:${process.env.PATH}`, CRON_FILE: cron, APP_DIR: s.app } });
+      expect(r.status, r.stderr).toBe(0);
+      return fs.readFileSync(cron, 'utf8');
+    };
+    fs.mkdirSync(path.join(s.app, 'scripts'));
+    fs.writeFileSync(path.join(s.app, 'scripts/backup.sh'), '');
+    expect(install('daemon')).toMatch(/^30 2 \* \* \* daemon bash /m);
+    expect(install('')).toMatch(/^30 2 \* \* \* root bash /m);
+  });
 });
 
 describe('backup_monthly_monitor: the monitor reports a monthly backup that failed or stopped running', () => {
@@ -163,6 +192,20 @@ describe('backup_monthly_monitor: the monitor reports a monthly backup that fail
     fs.writeFileSync(path.join(h.dir, 'logs/backup-monthly.json'), `{"version":1,"state":"${state}","at":1,"lastOkAt":${lastOkAt},"backup":"","error":""}\n`);
   };
   const now = () => Math.floor(Date.now() / 1000);
+
+  it('a scheduled job that never reported is reported after 36 hours, counted from when its line appeared', async () => {
+    h.fresh();
+    fs.mkdirSync(path.join(h.dir, 'cron.d'), { recursive: true });
+    fs.writeFileSync(path.join(h.dir, 'cron.d/papital-erp'), '30 5 * * * root bash /x/scripts/backup-monthly.sh\n');
+    fs.mkdirSync(h.stateDir, { recursive: true });
+    // the monitor itself has run for months
+    fs.writeFileSync(path.join(h.stateDir, 'first_run'), `${now() - 9_000_000}\n`);
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).not.toContain(alertText('monthly_missing'));
+    fs.writeFileSync(path.join(h.stateDir, 'monthly_awaited'), `${now() - 37 * 3600}\n`);
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).toContain(alertText('monthly_missing'));
+  });
 
   it('is silent without a report and with a fresh good one', async () => {
     h.fresh();

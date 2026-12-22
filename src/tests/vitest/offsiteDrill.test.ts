@@ -14,6 +14,7 @@ afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true
 // the remote opens only with the passwords its copies were made with, as a crypt remote does
 const FAKE_RCLONE = `#!/bin/bash
 echo "$*" >> "$FAKE_LOG"
+echo "\${AS_USER:-root} $1" >> "$FAKE_LOG.users"
 opens() { grep -qx 'password = ob:first' "$RCLONE_CONFIG" && grep -qx 'password2 = ob:second' "$RCLONE_CONFIG"; }
 case "$1" in
   listremotes) echo "papital-crypt: crypt" ;;
@@ -66,10 +67,12 @@ describe('offsite_restore_drill: the newest off-server copy is downloaded and re
   it('with the kept passwords only the typed ones are used, and they reach no command line and no output', () => {
     const s = setup();
     const config = fs.readFileSync(s.config, 'utf8');
+    // every awk is recorded with its arguments: rclone can turn an obscured password back
+    fs.writeFileSync(path.join(s.bin, 'awk'), `#!/bin/bash\necho "$*" >> "${s.log}"\nexec /usr/bin/awk "$@"\n`, { mode: 0o755 });
     const good = s.run(['--kept-passwords'], 'first\nsecond\n');
     expect(good.status, good.out).toBe(0);
     expect(JSON.parse(fs.readFileSync(s.result, 'utf8'))).toMatchObject({ keptPasswords: true });
-    expect(fs.readFileSync(s.log, 'utf8')).not.toMatch(/first|second/);
+    expect(fs.readFileSync(s.log, 'utf8')).not.toMatch(/first|second|ob:/);
     expect(good.out).not.toMatch(/ob:|\bfirst\b/);
     fs.rmSync(s.result);
     const wrong = s.run(['--kept-passwords'], 'first\nother\n');
@@ -77,6 +80,22 @@ describe('offsite_restore_drill: the newest off-server copy is downloaded and re
     expect(wrong.out).toContain('with the typed passwords');
     expect(fs.existsSync(s.result)).toBe(false);
     expect(fs.readFileSync(s.config, 'utf8')).toBe(config);
+  });
+
+  it('root runs rclone, and reads and writes its configuration, only as the owner of the backups', () => {
+    const s = setup();
+    // stand-ins for root's own commands: this process counts as root and the backups as another user's
+    const shim = (name: string, body: string) => fs.writeFileSync(path.join(s.bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+    shim('id', 'case "$*" in -u) echo 0 ;; -un) echo root ;; *) exec /usr/bin/id "$@" ;; esac');
+    shim('stat', 'case "$*" in *backups) echo daemon ;; *logs) echo root ;; *) exec /usr/bin/stat "$@" ;; esac');
+    shim('runuser', '[ "$2" = daemon ] || exit 1\nshift 3\nAS_USER=daemon exec "$@"');
+    for (const args of [[], ['--kept-passwords']]) {
+      const r = s.run(args, 'first\nsecond\n');
+      expect(r.status, r.out).toBe(0);
+    }
+    const users = fs.readFileSync(`${s.log}.users`, 'utf8').trim().split('\n');
+    expect(users.length).toBeGreaterThan(8);
+    expect(users.filter(l => !l.startsWith('daemon '))).toEqual([]);
   });
 
   it('a copy without its .env, with another secrets key or that does not restore fails the drill', () => {

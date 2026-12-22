@@ -76,6 +76,14 @@ fi
 id "$RUN_USER" >/dev/null 2>&1 || { echo "ERROR: user $RUN_USER does not exist" >&2; exit 1; }
 [ -f "$APP_DIR/scripts/backup.sh" ] || { echo "ERROR: $APP_DIR/scripts/backup.sh not found" >&2; exit 1; }
 
+# package 10: an older guide says «root» here. Once the service has a user of its own its jobs stay with that user: root's
+# would leave files in that user's folders it cannot read
+SERVICE_OWNER="$(systemctl show -p User --value papital-erp 2>/dev/null || true)"
+if [ "$RUN_USER" = root ] && [ -n "$SERVICE_OWNER" ] && [ "$SERVICE_OWNER" != root ] && id "$SERVICE_OWNER" >/dev/null 2>&1; then
+  echo "Note: the service runs as $SERVICE_OWNER, so its jobs are written for $SERVICE_OWNER, not root" >&2
+  RUN_USER="$SERVICE_OWNER"
+fi
+
 mkdir -p "$LOG_DIR"
 # the jobs run as RUN_USER; the log directory must be writable by it (it already is when install.sh made it)
 if [ "$(id -u)" -eq 0 ] && [ "$RUN_USER" != "root" ]; then chown "$RUN_USER" "$LOG_DIR" 2>/dev/null || true; fi

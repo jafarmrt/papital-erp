@@ -16,10 +16,11 @@ var STALE_HOURS = 48;
 var COPY_EVERY_DAYS = 7;
 var KEEP_WEEKS = 5;
 var KEEP_MONTHS = 12;
-/** The files of one backup are uploaded one after another; those made within this time belong together */
-var SET_HOURS = 3;
-/** A backup has at least its dump, its manifest and its settings file */
-var MIN_FILES = 3;
+/** The files of a night are uploaded one after another; a longer pause than this separates two nights. A night can hold
+ *  two backups (the monthly one follows the daily one): both are copied then */
+var PAUSE_HOURS = 6;
+/** A backup has at least its dump, its manifest, its attachments and its settings file */
+var MIN_FILES = 4;
 var HOUR = 3600 * 1000;
 
 /** Run once by hand: starts the daily run and does the first one now */
@@ -110,7 +111,11 @@ function secondCopy(now) {
     return { message: 'the copy of ' + copies[0].day + ' is recent enough', problem: null };
   }
 
-  var set = files.filter(function (x) { return newest - x.made <= SET_HOURS * HOUR; });
+  var set = [];
+  files.sort(function (a, b) { return b.made - a.made; }).every(function (x) {
+    if (set.length && set[set.length - 1].made - x.made > PAUSE_HOURS * HOUR) return false;
+    return set.push(x);
+  });
   if (set.length < MIN_FILES) return { message: 'incomplete set', problem: 'آخرین پشتیبان در درایو کامل نیست (' + set.length + ' پرونده).' };
   // what a run that stopped half way left behind
   var left = target.getFolders();

@@ -478,8 +478,9 @@ jobs:
           sudo sed -i -E '/^(User|Group|UMask|NoNewPrivileges|PrivateTmp|Protect[A-Za-z]+|RestrictSUIDSGID|LockPersonality)=/d' "$unit"
           sudo chown -R root:root logs public/uploads media-library /var/backups/erp
           sudo chown root:root .env && sudo chmod 600 .env
+          sudo systemctl daemon-reload
           sudo bash scripts/install-ops-cron.sh root
-          sudo systemctl daemon-reload && sudo systemctl start papital-erp
+          sudo systemctl start papital-erp
           bash scripts/verify-startup.sh 3000 180
           test "$(runs_as)" = root
           layout > "$RUNNER_TEMP/before"
@@ -493,7 +494,12 @@ jobs:
           sudo rm "$unit.d/only-root.conf" && sudo systemctl daemon-reload
           test "$(runs_as)" = root
           layout | grep -v '^MainPID=' > "$RUNNER_TEMP/after"; grep -v '^MainPID=' "$RUNNER_TEMP/before" | diff - "$RUNNER_TEMP/after"
+          # a folder that was never made, and a script every user may write
+          sudo mv media-library "$RUNNER_TEMP/media-library"
+          sudo chmod o+w scripts/nightly-verify.sh
           sudo bash scripts/move-service-user.sh --apply
+          test "$(sudo stat -c '%U %a' media-library)" = "papital 750"
+          if sudo -u papital test -w scripts/nightly-verify.sh; then echo "::error::papital can write a script root runs"; exit 1; fi
           test "$(runs_as)" = papital
           test "$(sudo stat -c '%a %U %G' .env)" = "640 root papital"
           systemctl show -p NoNewPrivileges --value papital-erp | grep -qx yes
@@ -501,8 +507,13 @@ jobs:
           sudo bash scripts/move-service-user.sh --rollback
           test "$(runs_as)" = root
           layout | grep -v '^MainPID=' | diff "$RUNNER_TEMP/after" -
-          sudo bash scripts/move-service-user.sh --apply
+          # the reader of the output goes away at once: the change is still carried through
+          sudo bash scripts/move-service-user.sh --apply | head -1
           test "$(runs_as)" = papital
+          sudo grep -h 'DONE' /var/lib/papital-erp/service-user-move/move-*.log | tail -1 | grep -q .
+          # the command of an older guide does not hand the jobs back to root
+          sudo bash scripts/install-ops-cron.sh root
+          grep -qE '^[0-9]+ [0-9]+ \* \* \* papital bash /opt/papital-erp/scripts/backup.sh' /etc/cron.d/papital-erp
           curl -fsS http://localhost:3000/health/ready
 
       - name: App Port Answers On Every Address By Default

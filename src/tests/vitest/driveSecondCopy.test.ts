@@ -85,13 +85,28 @@ describe('drive_second_copy: a weekly copy of the newest backup in a folder of t
     upload(drive, at('2026-12-22T02:35:00Z').getTime());
     expect(script.secondCopy(at('2026-12-22T06:00:00Z')).problem).toBeNull();
     expect(second(drive).map(f => f.name)).toEqual(['2026-12-22']);
-    expect(second(drive)[0].files.map(f => f.name)).toEqual([0, 1, 2, 3].map(i => `x${at('2026-12-22T02:35:00Z').getTime()}-${i}`));
+    expect(second(drive)[0].files.map(f => f.name).sort()).toEqual([0, 1, 2, 3].map(i => `x${at('2026-12-22T02:35:00Z').getTime()}-${i}`));
     upload(drive, at('2026-12-28T02:35:00Z').getTime());
     script.secondCopy(at('2026-12-28T06:00:00Z'));
     expect(second(drive)).toHaveLength(1);
     upload(drive, at('2026-12-29T02:35:00Z').getTime());
     script.secondCopy(at('2026-12-29T06:00:00Z'));
     expect(second(drive).map(f => f.name)).toEqual(['2026-12-22', '2026-12-29']);
+  });
+
+  it('a slow night, and the monthly backup after the daily one, are copied whole; the night before is not', () => {
+    const drive = new FakeDrive();
+    const script = load(drive);
+    upload(drive, at('2026-12-21T02:35:00Z').getTime());
+    upload(drive, at('2026-12-22T02:35:00Z').getTime());
+    upload(drive, at('2026-12-22T05:34:00Z').getTime());
+    script.secondCopy(at('2026-12-22T09:00:00Z'));
+    expect(second(drive)[0].files).toHaveLength(8);
+    const slow = new FakeDrive();
+    const source = slow.createFolder('papital-erp-backup');
+    ['02:35', '03:00', '06:40', '06:41'].forEach((t, i) => source.files.push(new FakeFile(`s${i}`, 9, at(`2026-12-22T${t}:00Z`).getTime(), slow)));
+    expect(load(slow).secondCopy(at('2026-12-22T09:00:00Z')).problem).toBeNull();
+    expect(second(slow)[0].files).toHaveLength(4);
   });
 
   it('keeps five weekly copies and the first copy of each of twelve months', () => {
@@ -131,7 +146,7 @@ describe('drive_second_copy: a weekly copy of the newest backup in a folder of t
     expect(script.secondCopy(at('2026-12-22T06:00:00Z')).problem).not.toBeNull();
     upload(drive, at('2026-12-19T02:35:00Z').getTime());
     expect(script.secondCopy(at('2026-12-22T06:00:00Z')).problem).toContain('75');
-    upload(drive, at('2026-12-22T02:35:00Z').getTime(), 2);
+    upload(drive, at('2026-12-22T02:35:00Z').getTime(), 3);
     expect(script.secondCopy(at('2026-12-22T06:00:00Z')).problem).not.toBeNull();
     expect(second(drive)).toEqual([]);
   });
@@ -143,9 +158,9 @@ describe('drive_second_copy: a weekly copy of the newest backup in a folder of t
     const again = new FakeFolder('papital-erp-backup');
     drive.top.push(again);
     const t = at('2026-12-22T02:35:00Z').getTime();
-    again.files.push(...[0, 1, 2].map(i => new FakeFile(`n${i}`, 5, t + i, drive)));
+    again.files.push(...[0, 1, 2, 3].map(i => new FakeFile(`n${i}`, 5, t + i, drive)));
     script.secondCopy(at('2026-12-22T06:00:00Z'));
-    expect(second(drive)[0].files.map(f => f.name)).toEqual(['n0', 'n1', 'n2']);
+    expect(second(drive)[0].files.map(f => f.name).sort()).toEqual(['n0', 'n1', 'n2', 'n3']);
     drive.createFolder('papital-erp-second-copy');
     expect(() => script.secondCopy(at('2026-12-22T07:00:00Z'))).toThrow('papital-erp-second-copy');
   });
