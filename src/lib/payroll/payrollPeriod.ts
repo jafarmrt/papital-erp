@@ -1,5 +1,6 @@
 import { isoToJalaliDate, toStorageDate } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
+import { TERMINATED_EMPLOYMENT_STATUS, serviceEndOf, type ServiceEnd } from '../personnel/employmentEnd.js';
 
 /**
  * v9.0.268 (TD-808، B12P-05، تصمیم ت۴ الف): حقوق ثابت فقط تا پایان همکاری داده می‌شود. پیش‌تر سهم ثابت وضعیت استخدام و
@@ -9,19 +10,9 @@ import { toPersianDigits } from '../../utils/persianNumber.js';
  * از این فایل می‌خوانند.
  */
 
-export const TERMINATED_EMPLOYMENT_STATUS = 'قطع همکاری';
-
-export type ServiceEnd =
-  | { kind: 'open' }
-  | { kind: 'ended'; endIso: string }
-  /** «قطع همکاری» بی تاریخ پایان همکاری معتبر */
-  | { kind: 'unknown' };
-
-export function serviceEndOf(person: { employmentStatus?: string | null; endDate?: string | null }): ServiceEnd {
-  if (String(person.employmentStatus ?? '').trim() !== TERMINATED_EMPLOYMENT_STATUS) return { kind: 'open' };
-  const endIso = toStorageDate(String(person.endDate ?? '').trim());
-  return endIso ? { kind: 'ended', endIso } : { kind: 'unknown' };
-}
+// full review, package 1: the end of employment is a fact of the person, read by the health page too
+export { TERMINATED_EMPLOYMENT_STATUS, serviceEndOf };
+export type { ServiceEnd };
 
 /** آخرین روز بازه فیش که حقوق ثابت می‌گیرد؛ null وقتی همکاری پیش از آغاز بازه تمام شده است */
 export function fixedSalaryPeriodEnd(startIso: string, endIso: string, serviceEnd: ServiceEnd): string | null {

@@ -1,3 +1,4 @@
+import type { LinkedAccountState } from '../lib/personnel/personnelAccountClose';
 import type { FixedSalaryMonthShare } from '../lib/payroll/fixedSalaryProration';
 import type { SalaryTerm } from '../lib/payroll/salaryTerms';
 
@@ -9,6 +10,8 @@ export interface Personnel {
   personnelCode?: string;
   userId?: number | null;
   username?: string;
+  /** the linked account: live, closed, or live and linked to another live file too; null without one (dossier readers only) */
+  accountState?: LinkedAccountState | null;
   gender?: string;
   birthDate?: string;
   nationality?: string;

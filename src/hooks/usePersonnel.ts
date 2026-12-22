@@ -1,5 +1,5 @@
-import { useState, FormEvent, useEffect } from 'react';
-import { confirmAction } from '../components/ConfirmDialogHost';
+import { useState, FormEvent, useEffect, useRef } from 'react';
+import { confirmAction, confirmWithTick } from '../components/ConfirmDialogHost';
 import { Personnel } from '../types';
 import { toast as hotToast } from 'react-hot-toast';
 import { fetchJson } from '../api';
@@ -7,6 +7,7 @@ import { errorMessageOf } from '../utils/formatters';
 import { getTodayIsoDate, validateIranianNationalId, validateIranianPhoneNumber, normalizeNationalId, normalizePhoneNumber } from '../utils';
 import { useDebounce } from './useDebounce';
 import { EMPTY_PERSONNEL_STATS } from '../lib/personnel/personnelList';
+import { accountCloseOffer, closesAccount, linkedAccountOffer } from '../lib/personnel/personnelAccountClose';
 import type { SalaryMonthDifference } from '../lib/payroll/fixedSalaryProration';
 import { NEW_PERSONNEL_SALARY, salaryRowsChanged, salaryRowsError, salaryRowsOf, salaryTermsPayload, type SalaryTermRow } from '../lib/payroll/salaryTermRows';
 import {
@@ -96,9 +97,10 @@ const INITIAL_FORM_DATA: PersonnelFormData = {
 /**
  * OBS-R2-57 (TD-1321): the table reads one page from the server (search, status and page in SQL, the cards from the same
  * answer); every personnel is read only while a window that needs them is open: the form (users linked to another
- * personnel) or the Excel window (`fullListOpen`).
+ * personnel) or the Excel window (`fullListOpen`). `mayCloseAccounts` and `ownUserId` are for the question about the linked
+ * user account when the employment ends (`personnelAccountClose.ts`).
  */
-export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
+export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts?: boolean; ownUserId?: number | null } = {}) {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const debouncedSearch = useDebounce(searchQuery);
@@ -132,6 +134,9 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
   const [editingId, setEditingId] = useState<number | null>(null);
   // v9.0.30 (TD-442): نسخه رکوردی که فرم ویرایش از آن ساخته شده؛ سرور نسخه کهنه را با ۴۰۹ رد می‌کند
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
+  // the person as stored while the edit form is open, and the user's own answer about closing that account
+  const [storedPerson, setStoredPerson] = useState<Personnel | null>(null);
+  const [closeAccountTick, setCloseAccountTick] = useState<boolean | null>(null);
   // v12: the salaries the edit form was opened with; an unchanged list is not sent
   const [storedSalary, setStoredSalary] = useState<SalaryTermRow[] | null>(null);
   // v12: the months whose issued payslips hold another fixed salary than the one just saved
@@ -146,8 +151,14 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
     setFormData(INITIAL_FORM_DATA);
     setEditingId(null);
     setEditingVersion(undefined);
+    setStoredPerson(null);
+    setCloseAccountTick(null);
     setStoredSalary(null);
   };
+
+  const viewer = { mayClose: Boolean(options.mayCloseAccounts), ownUserId: options.ownUserId };
+  const accountOffer = accountCloseOffer(formData, storedPerson, viewer, getTodayIsoDate());
+  const closeAccount = closesAccount(accountOffer, closeAccountTick);
 
   const handleOpenAddModal = () => {
     resetForm();
@@ -167,6 +178,8 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
   const fillEditForm = (p: Personnel) => {
     setEditingId(p.id);
     setEditingVersion(p.version);
+    setStoredPerson(p);
+    setCloseAccountTick(null);
     setStoredSalary(salaryRowsOf(p));
     setFormData({
       firstName: p.firstName || '',
@@ -257,7 +270,8 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
       phone: cleanPhone,
       fullName: computedFullName,
       userId: formData.userId ? Number(formData.userId) : null,
-      ...(editingId !== null ? { version: editingVersion } : {})
+      ...(editingId !== null ? { version: editingVersion } : {}),
+      ...(closeAccount ? { closeUserAccount: true } : {})
     };
 
     // OBS-R2-55: a refused save (the server's message is shown by the mutation's `onError`) keeps the form open with what was
@@ -273,10 +287,26 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
     setPayslipSalaryDifferences(saved.payslipSalaryDifferences ?? []);
   };
 
+  // the last delete that was pressed: the late answer of an earlier one, or of a page already left, opens no window
+  const lastDeletePress = useRef(0);
+  useEffect(() => () => { lastDeletePress.current += 1; }, []);
+
   const handleDelete = async (p: Personnel) => {
-    if (await confirmAction({ title: 'حذف پرسنل', message: `آیا از حذف اطلاعات پرسنل «${p.fullName}» اطمینان دارید؟` })) {
+    // the person is read again, for the row of the list may be some minutes old; the account is asked in the same window,
+    // so closing the window stops the delete too
+    lastDeletePress.current += 1;
+    const press = lastDeletePress.current;
+    const person = await loadPersonnelDetail(p);
+    if (!person || press !== lastDeletePress.current) return;
+    const offer = linkedAccountOffer(person, viewer);
+    const sure = `آیا از حذف اطلاعات پرسنل «${person.fullName}» اطمینان دارید؟`;
+    const question = { title: 'حذف پرسنل', message: offer.kind === 'note' ? [sure, offer.text].join(' ') : sure };
+    const answer = offer.kind === 'ask'
+      ? await confirmWithTick({ ...question, tick: { label: offer.label, hint: offer.hint, checked: offer.closeByDefault } })
+      : (await confirmAction(question) ? { ticked: false } : null);
+    if (answer) {
       // v9.0.29 (TD-441): حذف ردشده (۴۰۹ با دلیل) را پیام خطای mutation نشان می‌دهد؛ پنجره جزئیات باز می‌ماند
-      const removed = await deleteMutation.mutateAsync(p.id).then(() => true, () => false);
+      const removed = await deleteMutation.mutateAsync({ id: p.id, closeUserAccount: offer.kind === 'ask' && answer.ticked ? offer.accountId : null }).then(() => true, () => false);
       if (removed && selectedPersonnel?.id === p.id) {
         setShowDetailModal(false);
         setSelectedPersonnel(null);
@@ -351,6 +381,9 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
     isSaving: saveMutation.isPending || deleteMutation.isPending,
     formData,
     setFormData,
+    accountOffer,
+    closeAccount,
+    setCloseAccount: setCloseAccountTick,
     payslipSalaryDifferences,
     dismissPayslipSalaryDifferences: () => setPayslipSalaryDifferences([]),
     loadData,

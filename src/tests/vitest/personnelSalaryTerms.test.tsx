@@ -11,7 +11,7 @@ const fetchJson = vi.fn<(url: string, opts?: FetchOpts) => Promise<unknown>>();
 vi.mock('../../api', () => ({ fetchJson: (url: string, opts?: FetchOpts) => fetchJson(url, opts) }));
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: toastError }, toast: { success: vi.fn(), error: toastError } }));
-vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: () => true, useHasAnyPermission: () => true }));
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 1 } }), useHasPermission: () => true, useHasAnyPermission: () => true }));
 vi.mock('../../components/common/JalaliDateInput', () => ({
   JalaliDateInput: ({ id, value, onChange }: { id?: string; value: string; onChange: (iso: string) => void }) => (
     <input id={id} value={value} onChange={e => onChange(e.target.value)} />
