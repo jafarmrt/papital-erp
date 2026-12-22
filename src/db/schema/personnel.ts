@@ -2,7 +2,7 @@ import { pgTable, text, serial, numeric, integer, jsonb, timestamp, index, uniqu
 import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
 import type { FixedSalaryMonthShare } from '../../lib/payroll/fixedSalaryProration';
-import type { TaxBracket } from '../../lib/payroll/statutoryDeductions';
+import type { StatutoryCalculated, TaxBracket } from '../../lib/payroll/statutoryDeductions';
 import { users } from './auth';
 import { registerColumnRef, baseRelations } from './baseRelations';
 import { moneyNumeric } from './moneyColumn';
@@ -197,6 +197,8 @@ export const pieceworkPayrolls = pgTable('piecework_payrolls', {
   incomeTax: moneyNumeric('income_tax').notNull().default(sql`0`),
   statutoryOverrideReason: text('statutory_override_reason').notNull().default(''),
   isStatutorySplit: integer('is_statutory_split').notNull().default(1),
+  // v12 (migration 0059): what the calculation gave at the issue or the last draft edit; empty on an older payslip
+  statutoryCalculated: jsonb('statutory_calculated').$type<StatutoryCalculated>(),
   // v10.0.222 (TD-1089، طرح حقوق §۳.۸، ت۱۴ تا ت۱۶ الف): فیش عادی سهم عیدی خود را نگه می‌دارد (سال = سال جلالی پایان دوره)؛
   // «فیش عیدی» (is_eidi) عیدی یک سال را می‌پردازد و eidi_from_accrual بخشی است که از «عیدی پرداختنی» انباشته برداشته می‌شود
   eidiAmount: moneyNumeric('eidi_amount').notNull().default(sql`0`),

@@ -6,6 +6,7 @@ import { PieceworkPayroll } from '../../types';
 import { errorMessageOf, formatCurrencyLabel, formatPersianCode } from '../../utils';
 import { PayrollDeductionsField, deductionsNeedDescription } from './PayrollDeductionsField';
 import { PayrollStatutoryFields } from './PayrollStatutoryFields';
+import { decidedStatutoryParts } from '../../lib/payroll/statutoryDeductions';
 import { EMPTY_STATUTORY_ENTRY, statutoryPayloadOf, type PayrollStatutoryEntry } from '../../lib/payroll/statutoryForm';
 import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
@@ -14,10 +15,13 @@ import { useAdvanceBalanceQuery } from '../../hooks/queries/usePayrollWindowQuer
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
 import { PayrollRunningAccountField, runningDeductionExceedsDebt } from './PayrollRunningAccountField';
 
-/** v10.0.210 (TD-1087): فیشی که بیمه یا مالیاتش با شرح تغییر کرده، همان مبلغ‌ها و شرح را در فرم نشان می‌دهد */
-const storedStatutoryEntry = (p: PieceworkPayroll): PayrollStatutoryEntry => (p.statutoryOverrideReason
-  ? { employeeInsurance: String(p.employeeInsurance ?? ''), employerInsurance: String(p.employerInsurance ?? ''), incomeTax: String(p.incomeTax ?? ''), reason: p.statutoryOverrideReason }
-  : EMPTY_STATUTORY_ENTRY);
+/** v10.0.210 (TD-1087): فیشی که بیمه یا مالیاتش با شرح تغییر کرده، همان مبلغ تغییرکرده و شرح را در فرم نشان می‌دهد؛ کادر دیگر خالی است */
+const decidedPartsOf = (p: PieceworkPayroll) => decidedStatutoryParts({ amounts: p, reason: p.statutoryOverrideReason, calculated: p.statutoryCalculated });
+const storedStatutoryEntry = (p: PieceworkPayroll): PayrollStatutoryEntry => decidedPartsOf(p).reduce<PayrollStatutoryEntry>(
+  (entry, key) => ({ ...entry, [key]: String(p[key] ?? ''), reason: p.statutoryOverrideReason ?? '' }), EMPTY_STATUTORY_ENTRY);
+/** A changed amount whose box was emptied goes as null: calculate it again */
+const clearedStatutoryParts = (p: PieceworkPayroll, entry: PayrollStatutoryEntry) =>
+  Object.fromEntries(decidedPartsOf(p).filter(key => entry[key].trim() === '').map(key => [key, null]));
 
 const nonNegative = (raw: string): number => Math.max(0, Number(raw) || 0);
 
@@ -59,7 +63,7 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
       const res = await fetchJson(`/piecework/payrolls/${payroll.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version: payroll.version, title, bonuses, deductions, deductionsDescription: deductions > 0 ? description.trim() : '', advanceDeduction: advance, runningAccountDeduction: running, ...statutoryPayloadOf(statutory) }),
+        body: JSON.stringify({ version: payroll.version, title, bonuses, deductions, deductionsDescription: deductions > 0 ? description.trim() : '', advanceDeduction: advance, runningAccountDeduction: running, ...clearedStatutoryParts(payroll, statutory), ...statutoryPayloadOf(statutory) }),
       }) as { statutoryWarning?: string | null };
       toast.success(`فیش ${formatPersianCode(payroll.payrollNumber)} ویرایش شد و سند پیش‌نویس آن دوباره ساخته شد.`);
       if (res?.statutoryWarning) toast(res.statutoryWarning, { icon: '⚠️' });
@@ -96,7 +100,7 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
               <DecimalInput id="draft-payroll-bonuses" min="0" value={bonuses} onValueChange={(v) => setBonuses(nonNegative(v))} className={fieldClass} />
               <RialEquivalent value={bonuses} />
             </div>
-            <PayrollStatutoryFields personnelId={payroll.personnelId} startDate={payroll.startDate} endDate={payroll.endDate}
+            <PayrollStatutoryFields personnelId={payroll.personnelId} payrollId={payroll.id} startDate={payroll.startDate} endDate={payroll.endDate}
               gross={Number(payroll.totalPieceworkAmount || 0) + Number(payroll.totalFixedAmount || 0) + bonuses} entry={statutory} onChange={setStatutory} />
             <PayrollDeductionsField amount={deductions} onAmountChange={setDeductions} description={description} onDescriptionChange={setDescription} />
             <div>

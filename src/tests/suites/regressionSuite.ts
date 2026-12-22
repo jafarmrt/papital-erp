@@ -11006,6 +11006,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPayrollPrepaymentStartTests(shouldRun));
   const { runPayrollStatutoryTests } = await import('../regression/payrollStatutoryTests.js');
   results.push(...await runPayrollStatutoryTests(shouldRun));
+  const { runStatutoryMonthTotalTests } = await import('../regression/statutoryMonthTotalTests.js');
+  results.push(...await runStatutoryMonthTotalTests(shouldRun));
   const { runStatutoryRemittanceTests } = await import('../regression/statutoryRemittanceTests.js');
   results.push(...await runStatutoryRemittanceTests(shouldRun));
   // v10.1.38 (messenger plan part 1): staff bots and each user's link to them

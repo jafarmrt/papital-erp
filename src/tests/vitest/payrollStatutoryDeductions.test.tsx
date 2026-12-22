@@ -10,7 +10,7 @@ vi.mock('../../hooks/useAppCurrency', async () => {
   return { useAppCurrency: () => 'IRR', useRialDisplay: () => rialDisplayOf('IRR') };
 });
 
-import { periodMonthFraction, statutoryRatesError, suggestStatutoryDeductions, type StatutoryRates } from '../../lib/payroll/statutoryDeductions';
+import { coveredMonthFraction, statutoryRatesError, suggestStatutoryDeductions, type StatutoryRates } from '../../lib/payroll/statutoryDeductions';
 import { EMPTY_STATUTORY_ENTRY, statutoryEntryError, statutoryNeedsReason, statutoryPayloadOf } from '../../lib/payroll/statutoryForm';
 import { statutoryReportFileName, statutoryReportSheetRows, type StatutoryReport } from '../../lib/payroll/statutoryReport';
 import { PayrollStatutoryFields } from '../../components/piecework/PayrollStatutoryFields';
@@ -38,7 +38,7 @@ describe('statutory deduction rule (TD-1087)', () => {
   it('caps the insurance base and scales the cap and brackets by the month fraction', () => {
     const capped = suggestStatutoryDeductions({ gross: 200_000_000, ...FARVARDIN, rates: { ...RATES, insuranceWageCap: '100000000' }, coverage: BOTH });
     expect(capped.employeeInsurance).toBe('7000000');
-    expect(periodMonthFraction('2026-03-21', '2026-04-05').toNumber()).toBeCloseTo(16 / 31, 6);
+    expect(coveredMonthFraction([{ startIso: '2026-03-21', endIso: '2026-04-05' }]).toNumber()).toBeCloseTo(16 / 31, 6);
     const half = suggestStatutoryDeductions({ gross: 10_000_000, startIso: '2026-03-21', endIso: '2026-04-05', rates: RATES, coverage: { insurance: false, tax: true } });
     // bracket top scaled to 10,000,000 × 16/31; tax on the rest at 10 %
     expect(Number(half.incomeTax)).toBe(Math.round((10_000_000 - 10_000_000 * 16 / 31) * 0.1));
@@ -88,6 +88,18 @@ describe('statutory form entry (TD-1087)', () => {
     fireEvent.change(screen.getByLabelText('مالیات حقوق (ریال)'), { target: { value: '500000' } });
     rerender(<PayrollStatutoryFields personnelId={5} startDate="2026-03-21" endDate="2026-04-20" gross={20_000_000} entry={entry} onChange={onChange} />);
     expect(screen.getByText('مبلغ با محاسبه فرق دارد؛ فیش بی شرح تغییر صادر نمی‌شود.')).toBeTruthy();
+  });
+
+  it('names the payslips counted with this one and leaves the edited payslip out of them', async () => {
+    const counted = { payslips: ['PAY-7', 'PAY-8'], decided: ['PAY-8'], gross: '600000000', employeeInsurance: '42000000', employerInsurance: '138000000', incomeTax: '15800000' };
+    answers.current = () => ({ suggestion: { ...suggestion, counted }, warning: null, covered: BOTH });
+    renderWithQuery(<PayrollStatutoryFields personnelId={5} payrollId={9} startDate="2026-03-21" endDate="2026-04-20" gross={1} entry={EMPTY_STATUTORY_ENTRY} onChange={() => undefined} />);
+    const note = (await screen.findByText(/جمع فیش‌های ماه/)).textContent ?? '';
+    expect(note).toContain('PAY-۷، PAY-۸');
+    expect(note).toContain('ناخالص ۶۰۰٬۰۰۰٬۰۰۰');
+    expect(note).toContain('بیمه سهم کارگر ۴۲٬۰۰۰٬۰۰۰، مالیات ۱۵٬۸۰۰٬۰۰۰');
+    expect(note).toContain('مبلغ فیش PAY-۸ با شرح تغییر کرده است');
+    expect(calls[0].url).toContain('payrollId=9');
   });
 
   it('shows the missing-rates warning and says when the worker is not covered', async () => {
