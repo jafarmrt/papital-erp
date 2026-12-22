@@ -50,8 +50,8 @@ const digitsIn = (text: string): number => phoneMatchKey(text).length;
 /** Weaker signs than a comma, strongest first: each one also stands inside one number («021-7777 7777», «0912/1111111») */
 const WEAK_SEPARATORS = [/\//, /\|/, /\s+و\s+/, /\s+[-–—]\s+/, /[-–—]/, /\s+/];
 const EXTENSION_WORD = /\(? ?(?:داخل[یي]|ext(?![a-z]))/i;
-/** «/12», «, 12», « - 12», «(12)» at the end of a number */
-const EXTENSION_TAIL = /( ?[/,(]| ?[-–—]) ?\d{1,6}(?: ?(?:و|,) ?\d{1,6})* ?\)?$/;
+/** «/12», « - 12», «(12)» at the end of a number */
+const EXTENSION_TAIL = /( ?[/(]| ?[-–—]) ?\d{1,6}(?: ?(?:و|,) ?\d{1,6})* ?\)?$/;
 const SHORT_NUMBERS = /^\D*\d{1,6}(?:\D+\d{1,6})*\D*$/;
 /** Whole with its area code: «+98 21 77777777», «021 77777777», «0912 111 1111» */
 const WHOLE_IRANIAN = /^(?:0098|98|0(?!0))\d{10}$/;
@@ -64,12 +64,15 @@ function numberParts(number: string): { main: string; extension: string } {
   const cut = (at: number) => ({ main: text.slice(0, at), extension: (text.slice(at).match(/\d+/g) ?? []).join(',') });
   const word = text.search(EXTENSION_WORD);
   if (word > 0 && digitsIn(text.slice(0, word)) >= OWN_NUMBER_MIN_DIGITS && SHORT_NUMBERS.test(text.slice(word))) return cut(word);
+  // a comma stands inside no number: «021-4444-4444, 12»
+  const comma = text.indexOf(',');
+  if (comma > 0 && digitsIn(text.slice(0, comma)) > OWN_NUMBER_MIN_DIGITS && SHORT_NUMBERS.test(text.slice(comma))) return cut(comma);
   const tail = EXTENSION_TAIL.exec(text);
   if (tail) {
     const main = text.slice(0, tail.index);
     const sign = tail[1];
     // a sign that also stands inside one number («0912/111/11/11», «0912-111-11-11») starts an extension only after a whole one
-    const inside = sign.includes('/') ? main.includes('/') : !sign.includes(',');
+    const inside = !sign.includes('/') || main.includes('/');
     const whole = WHOLE_IRANIAN.test(onlyDigits(main))
       || (/^ [-–—]$/.test(sign) && onlyDigits(main).replace(/^0*(?:98)?/, '').length >= 10)
       || (!inside && digitsIn(main) > OWN_NUMBER_MIN_DIGITS);

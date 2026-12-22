@@ -74,9 +74,9 @@ function applyPhones(people: PartyContact[], before: string, now: string): strin
     const held = phoneNumbersOf(holderOf(number)?.phone).find(n => numberIdentity(n) === numberIdentity(number));
     if (held && onlyDigits(held) !== onlyDigits(number) && was.some(old => onlyDigits(old) === onlyDigits(held))) put(held, [number]);
   }
-  // several numbers written together at one person are written apart at the same person
+  // several numbers written together at one person are written apart at the same person, often with another prefix
   for (const garbled of gone.filter(old => isSeveralNumbers(old) && holderOf(old))) {
-    const parts = added.filter(n => !holderOf(n) && onlyDigits(garbled).includes(onlyDigits(n)));
+    const parts = added.filter(n => !holderOf(n) && onlyDigits(garbled).includes(numberKey(n).slice(-7)));
     if (parts.length) put(garbled, parts);
   }
   for (const [old, number] of replacements(gone.filter(n => holderOf(n) || !isSeveralNumbers(n)), added.filter(n => !holderOf(n)), holderOf)) put(old, [number]);
