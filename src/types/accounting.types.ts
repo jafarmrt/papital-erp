@@ -1,5 +1,6 @@
 import type { VoucherSourceKind } from '../lib/accounting/voucherSource';
 import type { UncountedDrafts } from '../lib/accounting/uncountedDrafts';
+import type { OpenBalance } from '../lib/reports/openBalance';
 import type { BankSyncStatus } from '../lib/treasury/bankSyncStatus';
 export type AccountLevel = 'group' | 'general' | 'subsidiary' | 'detailed';
 export type AccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense' | 'cost_of_sales';
@@ -468,8 +469,9 @@ export interface FinancialSummaryStats {
   totalCashAndBank: number;
   /** v10.0.251 (TD-967): every treasury balance summed in its own currency, rials first */
   cashAndBankByCurrency?: Array<{ currency: string; amount: number }>;
-  totalReceivables: number;
-  totalPayables: number;
+  /** v12: the one definition of the main dashboard and the aging report (`openBalance.ts`); null while the account is not mapped */
+  receivables: OpenBalance | null;
+  payables: OpenBalance | null;
   totalChequesInCollection: number;
   totalChequesReceived: number;
   totalChequesPaid: number;
@@ -477,11 +479,14 @@ export interface FinancialSummaryStats {
   totalCostOfSales: number;
   totalExpenses: number;
   netProfit: number;
-  /** every voucher, the drafts too; the money above counts no draft */
+  /** every voucher, the drafts too; the income and the profit above count no draft */
   totalVouchersCount: number;
-  /** v12: the drafts the money of this page leaves out */
+  /** v12: the drafts the income and the profit leave out */
   drafts?: UncountedDrafts;
 }
+
+/** the part of the summary the accounting service reads; the route adds the open balances and the drafts */
+export type FinancialLedgerStats = Omit<FinancialSummaryStats, 'receivables' | 'payables' | 'drafts'>;
 
 // v12: the ratios have one contract shared by the server and the screen
 export type { FinancialRatiosReport } from '../lib/accounting/financialRatios';

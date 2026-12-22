@@ -7,7 +7,7 @@ import { normalizeDateToIso } from '../../lib/businessClock.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { 
   TrialBalanceRow, 
-  FinancialSummaryStats, 
+  FinancialLedgerStats,
   Account,
   DetailedPartyLedgerResult,
   DetailedPartyLedgerItem,
@@ -19,6 +19,7 @@ import { exactDetailedNameCondition, partyDetailedRowsCondition, personnelDetail
 import type { BalanceSheetReport, IncomeStatementReport, StatementRow } from '../../lib/accounting/financialStatements.js';
 import { accountSubtreeCondition } from './accountSubtree.js';
 import { foreignOrigin, permanentAccountCondition, readPartyTemporaryRows } from './partyTemporaryRows.js';
+import { readPartyAdvances } from './partyAdvances.js';
 import { readPartyDraftRows } from './partyDraftRows.js';
 import { buildFinancialRatios, readRatioPeriod } from './financialRatios.js';
 import { buildIncomeStatement } from './incomeStatement.js';
@@ -1031,8 +1032,14 @@ export class AccountingReportService {
   /**
    * Balance Sheet (ترازنامه با پشتیبانی از ارز)
    */
-  static async getBalanceSheet(params: { date?: string; currency?: string; includeClosing?: boolean }, tx?: DbExecutor): Promise<BalanceSheetReport> {
-    const trial = await this.getTrialBalance({ level: 'subsidiary', endDate: params.date, currency: params.currency, includeClosing: params.includeClosing }, tx);
+  static async getBalanceSheet(params: { date?: string; currency?: string; includeClosing?: boolean }): Promise<BalanceSheetReport> {
+    // v12: what parties paid ahead stands on the other side of the sheet, not inside the account of the others' debts
+    const [trial, { fromCustomers, toSuppliers }] = await Promise.all([
+      this.getTrialBalance({ level: 'subsidiary', endDate: params.date, currency: params.currency, includeClosing: params.includeClosing }),
+      readPartyAdvances(params),
+    ]);
+    let customerAdvances = fin(0);
+    let supplierAdvances = fin(0);
 
     const currentAssets: StatementRow[] = [];
     const nonCurrentAssets: StatementRow[] = [];
@@ -1050,7 +1057,8 @@ export class AccountingReportService {
 
     for (const r of trial) {
       if (r.accountType === 'asset') {
-        const netAmt = fin(r.debitBalance).subtract(r.creditBalance);
+        if (r.code === fromCustomers.rowCode) customerAdvances = fromCustomers.amount;
+        const netAmt = fin(r.debitBalance).subtract(r.creditBalance).add(r.code === fromCustomers.rowCode ? customerAdvances : 0);
         if (r.code.startsWith('1')) {
           currentAssets.push({ code: r.code, name: r.name, amount: netAmt.toNumber() });
           totalCurrentAssets = totalCurrentAssets.add(netAmt);
@@ -1059,7 +1067,8 @@ export class AccountingReportService {
           totalNonCurrentAssets = totalNonCurrentAssets.add(netAmt);
         }
       } else if (r.accountType === 'liability') {
-        const netAmt = fin(r.creditBalance).subtract(r.debitBalance);
+        if (r.code === toSuppliers.rowCode) supplierAdvances = toSuppliers.amount;
+        const netAmt = fin(r.creditBalance).subtract(r.debitBalance).add(r.code === toSuppliers.rowCode ? supplierAdvances : 0);
         currentLiabilities.push({ code: r.code, name: r.name, amount: netAmt.toNumber() });
         totalCurrentLiabilities = totalCurrentLiabilities.add(netAmt);
       } else if (r.accountType === 'equity') {
@@ -1071,6 +1080,15 @@ export class AccountingReportService {
       } else if (r.accountType === 'expense' || r.accountType === 'cost_of_sales') {
         periodExpenses = periodExpenses.add(fin(r.debitTurnover).subtract(r.creditTurnover));
       }
+    }
+
+    if (supplierAdvances.isPositive()) {
+      currentAssets.push({ code: String(toSuppliers.rowCode), name: 'پیش‌پرداخت به تأمین‌کنندگان', amount: supplierAdvances.toNumber() });
+      totalCurrentAssets = totalCurrentAssets.add(supplierAdvances);
+    }
+    if (customerAdvances.isPositive()) {
+      currentLiabilities.push({ code: String(fromCustomers.rowCode), name: 'پیش‌دریافت از مشتریان', amount: customerAdvances.toNumber() });
+      totalCurrentLiabilities = totalCurrentLiabilities.add(customerAdvances);
     }
 
     const netProfitPeriod = periodRevenues.subtract(periodExpenses);
@@ -1089,13 +1107,16 @@ export class AccountingReportService {
       totalEquity: totalEquity.toNumber(),
       netProfitPeriod: netProfitPeriod.toNumber(),
       totalLiabilitiesAndEquity: totalLiabilitiesAndEquity.toNumber(),
+      customerAdvances: customerAdvances.toNumber(),
+      supplierAdvances: supplierAdvances.toNumber(),
     };
   }
 
   /**
-   * Financial Overview Stats for Accounting Dashboard
+   * Financial Overview Stats for Accounting Dashboard. v12: receivables and payables are not here: the net balance of an
+   * account hid a debt behind another party's prepayment, so the route reads them from the aging report (`openBalance`).
    */
-  static async getFinancialOverviewStats(): Promise<FinancialSummaryStats> {
+  static async getFinancialOverviewStats(): Promise<FinancialLedgerStats> {
     // v7.0.71 (P2-6 بخش ۳): جمع‌ها با Decimal و جمع چک‌ها در SQL
     // v10.0.251 (TD-967): each treasury account's balance is in its own currency, so the card is summed per currency and
     // `totalCashAndBank` is the rial accounts only; before, 1,000 USD and 50,000,000 rials made «50,001,000».
@@ -1104,18 +1125,12 @@ export class AccountingReportService {
 
     const trial = await this.getTrialBalance({ level: 'general' });
 
-    let totalReceivables = fin(0);
-    let totalPayables = fin(0);
     let totalRevenues = fin(0);
     let totalCostOfSales = fin(0);
     let totalExpenses = fin(0);
 
     for (const r of trial) {
-      if (r.code === '12' || r.code === '11') {
-        totalReceivables = totalReceivables.add(r.debitBalance);
-      } else if (r.code === '30' || r.code === '31' || r.code === '32') {
-        totalPayables = totalPayables.add(r.creditBalance);
-      } else if (r.accountType === 'revenue') {
+      if (r.accountType === 'revenue') {
         totalRevenues = totalRevenues.add(fin(r.creditTurnover).subtract(r.debitTurnover));
       } else if (r.accountType === 'cost_of_sales') {
         totalCostOfSales = totalCostOfSales.add(fin(r.debitTurnover).subtract(r.creditTurnover));
@@ -1140,8 +1155,6 @@ export class AccountingReportService {
     return {
       totalCashAndBank: totalCashAndBank.toNumber(),
       cashAndBankByCurrency,
-      totalReceivables: totalReceivables.toNumber(),
-      totalPayables: totalPayables.toNumber(),
       totalChequesInCollection: fin(chequeSums?.inCollection).toNumber(),
       totalChequesReceived: fin(chequeSums?.received).toNumber(),
       totalChequesPaid: fin(chequeSums?.paid).toNumber(),

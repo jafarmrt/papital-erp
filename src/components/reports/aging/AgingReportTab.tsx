@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { ErrorStateView } from '../../common/ErrorStateView';
 import { ReportActions } from '../ReportActions';
@@ -23,7 +24,11 @@ import { getTodayIsoDate } from '../../../utils';
 
 export function AgingReportTab() {
   const todayIso = useMemo(() => getTodayIsoDate(), []);
-  const [params, setParams] = useState<AgingReportParams>(() => defaultAgingParams(todayIso));
+  // v12: the payables card of the accounting dashboard opens this tab on its own side
+  const [address] = useSearchParams();
+  const [params, setParams] = useState<AgingReportParams>(() => ({
+    ...defaultAgingParams(todayIso), kind: address.get('kind') === 'payable' ? 'payable' : 'receivable',
+  }));
   const [partyLabel, setPartyLabel] = useState<string | undefined>(undefined);
   const { data: report, error, isLoading, isFetching, refetch } = useAgingReport(params);
   const money = useReportMoney(report?.currency ?? params.currency);

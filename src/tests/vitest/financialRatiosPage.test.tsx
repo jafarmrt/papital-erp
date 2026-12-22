@@ -37,7 +37,7 @@ const card = (label: string) => screen.getByText(label).closest('.rounded-2xl') 
 describe('the financial ratios page', () => {
   it('shows each amount behind the ratios in the currency of the report, and the days its income is of', () => {
     view(report({}, { currency: 'EUR' }));
-    for (const [label, amount] of [['نقد و بانک', '۴۰۱'], ['چک‌های دریافتی', '۱۵۲'], ['طلب از مشتریان', '۴۵۳'], ['موجودی کالا', '۶۰۴'], ['سرمایه در گردش خالص', '۱٬۰۰۰']]) {
+    for (const [label, amount] of [['نقد و بانک', '۴۰۱'], ['چک‌های دریافتی', '۱۵۲'], ['مانده بدهکار مشتریان', '۴۵۳'], ['موجودی کالا', '۶۰۴'], ['سرمایه در گردش خالص', '۱٬۰۰۰']]) {
       expect(card(label).textContent, label).toContain(amount);
       expect(card(label).textContent, label).toContain('یورو');
     }

@@ -32,7 +32,7 @@ export interface RatioAmounts {
   cashAndBankBalance: number;
   /** received cheques that are not cash yet: in the box, sent to the bank, bounced */
   chequesReceivableBalance: number;
-  /** every account of the customers' group and the mapped one */
+  /** every account of the customers' group and the mapped one; what customers paid ahead is with the liabilities */
   receivablesBalance: number;
   /** every stock account: raw materials, work in progress, finished goods and the rest of the group */
   inventoryBalance: number;

@@ -44,6 +44,12 @@ export interface BalanceSheetReport {
   /** سود (زیان) حساب‌های موقت تا تاریخ ترازنامه که هنوز به حقوق صاحبان سهام بسته نشده است */
   netProfitPeriod: number;
   totalLiabilitiesAndEquity: number;
+  /**
+   * v12: what customers paid ahead, moved from the customers' account to a row of the liabilities, and what we paid suppliers
+   * ahead, moved from theirs to a row of the assets; so those two accounts differ from the trial balance by these amounts
+   */
+  customerAdvances: number;
+  supplierAdvances: number;
   /** v12: the drafts up to its date the statement leaves out */
   drafts?: UncountedDrafts;
 }

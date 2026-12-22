@@ -167,7 +167,7 @@ describe('every report shows its own drafts', () => {
       onTabChange={noop} onOpenNewVoucher={noop} onOpenNewTreasury={noop} onOpenNewCheque={noop}
       canRecordVoucher canRecordTreasury canRecordCheque canOpenReports
     />);
-    expect(notice()!.textContent).toContain('در مطالبات، بدهی‌ها، درآمد و سود این صفحه نیامده است.');
+    expect(notice()!.textContent).toContain('در درآمد و سود این صفحه نیامده است.');
     expect(screen.getByText(/۱۲ سند مالی/).textContent).toContain('(۷ پیش‌نویس)');
   });
 });

@@ -63,7 +63,7 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
       title: '۱. نسبت‌های نقدینگی', icon: Wallet, iconClassName: 'text-indigo-600', gridClassName: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
       cards: [
         { label: 'نسبت جاری', value: num(r?.currentRatio), valueClassName: `${BIG} ${NEUTRAL}`, hint: 'دارایی جاری ÷ بدهی جاری (معیار: > ۱.۵)', statusKey: 'liquidity' },
-        { label: 'نسبت آنی (سریع)', value: num(r?.quickRatio), valueClassName: `${BIG} ${INDIGO}`, hint: '(دارایی جاری - کالا) ÷ بدهی جاری (معیار: > ۱.۰)' },
+        { label: 'نسبت آنی (سریع)', value: num(r?.quickRatio), valueClassName: `${BIG} ${INDIGO}`, hint: '(دارایی جاری - کالا - پیش‌پرداخت) ÷ بدهی جاری (معیار: > ۱.۰)' },
         { label: 'نسبت نقدی', value: num(r?.cashRatio), valueClassName: `${BIG} ${EMERALD}`, hint: 'موجودی نقد و بانک (بی چک‌ها) ÷ بدهی جاری' },
         { label: 'سرمایه در گردش خالص', value: price(r?.netWorkingCapital), valueClassName: `text-xl font-bold font-mono ${NEUTRAL}`, hint: 'دارایی جاری منهای بدهی جاری' },
       ],
@@ -90,7 +90,7 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
       title: '۴. نسبت‌های کارایی و گردش دارایی‌ها', icon: BarChart2, iconClassName: 'text-blue-600', gridClassName: 'grid-cols-1 sm:grid-cols-3',
       cards: [
         { label: 'گردش کل دارایی‌ها', value: withSuffix(r?.assetTurnover, 'مرتبه'), valueClassName: `${BIG} ${NEUTRAL}`, hint: `درآمد فروش ${days} ÷ کل دارایی‌ها (نشان: با آهنگ یک سال)`, statusKey: 'efficiency' },
-        { label: 'گردش حساب‌های دریافتنی', value: withSuffix(r?.receivablesTurnover, 'مرتبه'), valueClassName: `${BIG} text-blue-600 dark:text-blue-400`, hint: `درآمد فروش ${days} ÷ (طلب از مشتریان + چک‌های دریافتی)` },
+        { label: 'گردش حساب‌های دریافتنی', value: withSuffix(r?.receivablesTurnover, 'مرتبه'), valueClassName: `${BIG} text-blue-600 dark:text-blue-400`, hint: `درآمد فروش ${days} ÷ (مانده بدهکار مشتریان + چک‌های دریافتی)` },
         { label: 'دوره گردش کالا و انبار', value: withSuffix(r?.inventoryTurnoverDays, 'روز'), valueClassName: `${BIG} ${INDIGO}`, hint: `موجودی کالا با آهنگ فروش ${days} چند روز می‌ماند` },
       ],
     },
@@ -99,7 +99,7 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
       cards: [
         { label: 'نقد و بانک', value: price(r?.cashAndBankBalance), valueClassName: AMOUNT, hint: 'صندوق‌ها و حساب‌های بانکی، بی چک‌ها' },
         { label: 'چک‌های دریافتی', value: price(r?.chequesReceivableBalance), valueClassName: AMOUNT, hint: 'نزد صندوق، در جریان وصول و برگشتی' },
-        { label: 'طلب از مشتریان', value: price(r?.receivablesBalance), valueClassName: AMOUNT, hint: 'همهٔ حساب‌های مشتریان؛ دریافتیِ پیش از فاکتور از آن کم شده است' },
+        { label: 'مانده بدهکار مشتریان', value: price(r?.receivablesBalance), valueClassName: AMOUNT, hint: 'همهٔ حساب‌های مشتریان، بی چک‌ها؛ پیش‌دریافت‌ها جزو بدهی‌هاست' },
         { label: 'موجودی کالا', value: price(r?.inventoryBalance), valueClassName: AMOUNT, hint: 'مواد اولیه، در جریان ساخت، نیمه‌ساخته و ساخته‌شده' },
       ],
     },

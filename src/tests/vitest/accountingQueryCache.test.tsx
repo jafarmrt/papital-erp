@@ -123,6 +123,7 @@ describe('useAccounting — mutations invalidate the affected caches', () => {
       QUERY_KEYS.accounting.report('ledger', { accountId: 5 }),
       QUERY_KEYS.documents.list({ page: 1, limit: 50 }),
       QUERY_KEYS.piecework.payrolls(),
+      QUERY_KEYS.reports.dashboardSummary,
     ];
     const unrelated = [QUERY_KEYS.items.list({ type: 'all', all: true })];
     seed(client, [...otherKeys, ...unrelated]);
@@ -153,6 +154,7 @@ describe('useAccounting — mutations invalidate the affected caches', () => {
       QUERY_KEYS.accounting.report('trial-balance', { level: 'all' }),
       QUERY_KEYS.documents.list({ page: 1, limit: 50 }),
       QUERY_KEYS.piecework.payrolls(),
+      QUERY_KEYS.reports.dashboardSummary,
     ];
     seed(client, otherKeys);
     const spy = vi.spyOn(client, 'invalidateQueries');

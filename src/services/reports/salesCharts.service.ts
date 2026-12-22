@@ -3,12 +3,11 @@ import { orm } from '../../db/drizzle.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
 import {
-  DASHBOARD_TREND_MONTHS, categoryShareBars, receivablesOf, trendPeriodFor,
-  type ChartBar, type DashboardReceivablesSummary, type DashboardSalesSummary, type SalesChartParams, type SalesChartSeries,
+  DASHBOARD_TREND_MONTHS, categoryShareBars, trendPeriodFor,
+  type ChartBar, type DashboardSalesSummary, type SalesChartParams, type SalesChartSeries,
 } from '../../lib/reports/reportCharts.js';
 import { comparisonRange, percentChange, periodBuckets, presetRange, unitRange, type ReportPeriodUnit, type ReportRange } from '../../lib/reports/reportPeriods.js';
 import { NET_AFTER_SUM, salesFactsCte, unconvertedDocsSql, type SalesScope } from './salesReportQuery.js';
-import { agingReport } from './agingReport.service.js';
 
 /**
  * v10.1.15 (D-03 بخش ۴، طرح گزارش‌های مدیریتی §۵، ت۱۴ و ت۱۶): داده نمودارهای گزارش فروش و ابزارک فروش پیشخوان، با همان
@@ -86,12 +85,4 @@ export async function dashboardSalesSummary(todayIso: string): Promise<Dashboard
     trend,
     unconvertedDocuments: Number((unconverted.rows as Row[])[0]?.n ?? 0),
   };
-}
-
-/** جمع مطالبات سن‌دار تا امروز و بخش بالای ۹۰ روز، از همان گزارش سن (همه ارزها به ریال، با پیش‌نویس) */
-export async function dashboardReceivablesSummary(todayIso: string): Promise<DashboardReceivablesSummary> {
-  const aging = await agingReport({
-    kind: 'receivable', asOf: todayIso, currency: 'all', approvedOnly: false, partyId: null, sort: 'balance', page: 1, limit: 1,
-  });
-  return { asOf: todayIso, ...receivablesOf(aging.totals.buckets), partyCount: aging.totals.partyCount };
 }

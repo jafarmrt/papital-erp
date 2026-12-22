@@ -5,8 +5,8 @@ import { Money } from '../../Money';
 
 const ROWS: Array<[string, 'cash' | 'receivables' | 'payables']> = [
   ['نقد و بانک', 'cash'],
-  ['طلب از مشتریان و چک‌های دریافتی', 'receivables'],
-  ['بدهی به فروشندگان و چک‌های پرداختی', 'payables'],
+  ['خالص حساب مشتریان و چک‌های دریافتی', 'receivables'],
+  ['خالص حساب فروشندگان و چک‌های پرداختی', 'payables'],
 ];
 
 /**
