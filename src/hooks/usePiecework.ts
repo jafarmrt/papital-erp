@@ -714,7 +714,7 @@ export function usePiecework() {
   };
 
   const handleDeletePayroll = async (id: number) => {
-    if (await confirmAction({ title: 'ابطال فیش حقوقی', message: 'آیا از ابطال این فیش حقوقی اطمینان دارید؟ تمامی کارکردهای آن مجدداً به حالت «در انتظار» برمی‌گردند.' })) {
+    if (await confirmAction({ title: 'ابطال فیش حقوقی', message: 'آیا از ابطال این فیش حقوقی اطمینان دارید؟ تمامی کارکردهای آن مجدداً به حالت «در انتظار» برمی‌گردند و سند حسابداری تأییدشده یا قطعی آن سند برگشت می‌گیرد.' })) {
       try {
         await fetchJson(`/piecework/payrolls/${id}`, { method: 'DELETE' });
         hotToast.success('فیش حقوقی با موفقیت ابطال و حذف شد');
