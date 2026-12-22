@@ -238,6 +238,23 @@ describe('management reports page (D-03)', () => {
     expect(fileName).toBe('گزارش-فروش-۱۴۰۵-۰۸.xlsx');
   });
 
+  it('lists and exports the voided invoices behind a difference with the ledger', async () => {
+    viewerPermissions = ['reports.sales'];
+    routeFetch(sampleReport({
+      ledgerUnavailable: null,
+      ledger: {
+        reportNet: '2700000', approved: '2700050', draft: '0', ledgerTotal: '2700050', difference: '-50', accounts: [], unexplained: '0', tolerance: 1,
+        voided: { rows: [{ id: 9, type: 'invoice', refNumber: 'N-9', party: null, date: '2026-10-25', voidedOn: '2026-12-01', ledger: '50', vouchers: [] }], rowCount: 1, difference: '-50' },
+      },
+    }));
+    renderPage();
+    expect((await screen.findByTestId('ledger-check-voided')).textContent).toContain('فاکتور فروش N-۹');
+    fireEvent.click(screen.getByRole('button', { name: /خروجی اکسل/ }));
+    await waitFor(() => expect(downloadReportWorkbook).toHaveBeenCalledTimes(1));
+    const [sheets] = downloadReportWorkbook.mock.calls[0] as [Array<{ name: string }>, string];
+    expect(sheets.map(s => s.name)).toContain('سندهای باطل‌شده');
+  });
+
   it('reloads from page one when a condition changes', async () => {
     viewerPermissions = ['reports.sales'];
     routeFetch(sampleReport({ total: 120 }));

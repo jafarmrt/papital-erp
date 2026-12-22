@@ -24,48 +24,52 @@ interface LedgerCheckPanelProps {
   unavailable: LedgerCheckUnavailable | null;
   money: ReportMoney;
   texts: LedgerCheckTexts;
+  /** a foreign document without a rate is left out of the report */
+  hasUnconverted?: boolean;
 }
 
 const TH = 'px-3 py-1.5 text-[11px] font-black whitespace-nowrap';
 const TD = 'px-3 py-1.5 whitespace-nowrap';
 
-function VoidedTable({ voided, money }: { voided: ReportLedgerCheck['voided']; money: ReportMoney }) {
+function VoidedTable({ voided, title, money }: { voided: ReportLedgerCheck['voided']; title: string; money: ReportMoney }) {
   return (
-    <div className="mt-2 overflow-x-auto rounded-lg border border-current/20 bg-white/70 dark:bg-slate-900/40">
-      <table className="w-full text-right" data-testid="ledger-check-voided">
-        <caption className="px-3 py-1.5 text-right font-bold">
-          سندهای باطل‌شده در این تفاوت
-          {voided.rowCount > voided.rows.length
-            && ` (${formatPersianNumber(voided.rows.length)} سند بزرگ‌تر از ${formatPersianNumber(voided.rowCount)}؛ همه در خروجی اکسل)`}
-        </caption>
-        <thead className="border-y border-current/20">
-          <tr>
-            <th className={TH}>سند</th>
-            <th className={TH}>طرف حساب</th>
-            <th className={TH}>تاریخ سند</th>
-            <th className={TH}>روز ابطال</th>
-            <th className={TH}>سند حسابداری</th>
-            <th className={TH}>در دفتر کل این بازه ({money.label})</th>
-          </tr>
-        </thead>
-        <tbody>
-          {voided.rows.map(row => (
-            <tr key={row.id} className="border-b border-current/10 last:border-0">
-              <td className={`${TD} font-bold`}>{voidedDocumentTitle(row)}</td>
-              <td className={TD}>{row.party ?? '—'}</td>
-              <td className={TD}>{ledgerCheckDay(row.date)}</td>
-              <td className={TD}>{ledgerCheckDay(row.voidedOn)}</td>
-              <td className={TD}>{ledgerCheckVouchers(row.vouchers)}</td>
-              <td className={`${TD} font-mono font-bold`}>{money.format(row.ledger)}</td>
+    <div className="mt-2 rounded-lg border border-current/20 bg-white/70 dark:bg-slate-900/40">
+      <p className="px-3 py-1.5 font-bold">
+        {title}
+        {voided.rowCount > voided.rows.length
+          && ` (${formatPersianNumber(voided.rows.length)} سند بزرگ‌تر از ${formatPersianNumber(voided.rowCount)}؛ همه در خروجی اکسل)`}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-right" aria-label={title} data-testid="ledger-check-voided">
+          <thead className="border-y border-current/20">
+            <tr>
+              <th className={TH}>سند</th>
+              <th className={TH}>در دفتر کل این بازه ({money.label})</th>
+              <th className={TH}>طرف حساب</th>
+              <th className={TH}>تاریخ سند</th>
+              <th className={TH}>روز ابطال</th>
+              <th className={TH}>سند حسابداری</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {voided.rows.map(row => (
+              <tr key={row.id} className="border-b border-current/10 last:border-0">
+                <td className={`${TD} font-bold`}>{voidedDocumentTitle(row)}</td>
+                <td className={`${TD} font-mono font-bold`}>{money.format(row.ledger)}</td>
+                <td className="px-3 py-1.5 min-w-[7rem] break-words">{row.party ?? '—'}</td>
+                <td className={TD}>{ledgerCheckDay(row.date)}</td>
+                <td className={TD}>{ledgerCheckDay(row.voidedOn)}</td>
+                <td className={TD}>{ledgerCheckVouchers(row.vouchers)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
-export function LedgerCheckPanel({ ledger, unavailable, money, texts }: LedgerCheckPanelProps) {
+export function LedgerCheckPanel({ ledger, unavailable, money, texts, hasUnconverted }: LedgerCheckPanelProps) {
   if (unavailable === 'filtered') {
     return (
       <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 px-1">
@@ -75,7 +79,7 @@ export function LedgerCheckPanel({ ledger, unavailable, money, texts }: LedgerCh
     );
   }
   if (!ledger) return null;
-  const small = (value: string) => fin(value).abs().lessThan(ledger.tolerance);
+  const small = (value: string) => fin(value).abs().lessThanOrEqual(ledger.tolerance);
   // a voided document and another reason can cancel each other out: that is no match
   const matched = small(ledger.difference) && small(ledger.unexplained);
   const { voided } = ledger;
@@ -98,14 +102,16 @@ export function LedgerCheckPanel({ ledger, unavailable, money, texts }: LedgerCh
         <p className="mt-1">
           این گزارش سند باطل‌شده را از روز خود سند برمی‌دارد، ولی دفتر کل آن روز را نگه می‌دارد و برگشت سند را در روز ابطال ثبت می‌کند؛ پس ابطال در
           ماهی دیگر، هر دو ماه را با دفتر کل متفاوت می‌کند.
+          {matched && ' در این بازه مبلغ این سندها همدیگر را خنثی می‌کنند.'}
         </p>
       )}
       <p className="mt-1">
         {matched && texts.matched}
         {!small(ledger.unexplained) && `${voided.rows.length > 0 ? 'بقیهٔ تفاوت' : 'تفاوت'} یعنی ${texts.otherReasons}`}
+        {!small(ledger.unexplained) && hasUnconverted && ' سند ارزی بی نرخ هم در گزارش نیست ولی در دفتر کل ردیف دارد.'}
         {accounts && ` حساب‌ها: ${accounts}.`}
       </p>
-      {voided.rows.length > 0 && <VoidedTable voided={voided} money={money} />}
+      {voided.rows.length > 0 && <VoidedTable voided={voided} title={matched ? 'سندهای باطل‌شده در دفتر کل این بازه' : 'سندهای باطل‌شده در این تفاوت'} money={money} />}
     </div>
   );
 }

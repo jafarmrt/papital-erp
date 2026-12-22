@@ -75,6 +75,7 @@ export function SalesSummary({ report, money }: { report: SalesReport; money: Re
       <LedgerCheckPanel
         ledger={report.ledger}
         unavailable={report.ledgerUnavailable}
+        hasUnconverted={report.currency === 'all' && report.unconvertedDocuments > 0}
         money={money}
         texts={{
           matched: 'فروش این گزارش با مانده حساب‌های فروش در دفتر کل برابر است.',

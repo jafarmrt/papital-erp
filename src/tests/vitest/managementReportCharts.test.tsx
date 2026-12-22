@@ -177,7 +177,13 @@ describe('purchase report (D-03)', () => {
   it('shows the purchase tab by supplier and exports it with its top lists', async () => {
     viewerPermissions = ['reports.purchases'];
     fetchJson.mockImplementation((url: string) => {
-      if (String(url).startsWith('/reports/purchases')) return Promise.resolve(samplePurchaseReport());
+      if (String(url).startsWith('/reports/purchases')) return Promise.resolve(samplePurchaseReport({
+        ledgerUnavailable: null,
+        ledger: {
+          reportNet: '5480000', approved: '5480050', draft: '0', ledgerTotal: '5480050', difference: '-50', accounts: [], unexplained: '0', tolerance: 1,
+          voided: { rows: [{ id: 9, type: 'receipt', refNumber: 'N-9', party: null, date: '2026-10-25', voidedOn: '2026-12-01', ledger: '50', vouchers: [] }], rowCount: 1, difference: '-50' },
+        },
+      }));
       if (String(url).startsWith('/categories')) return Promise.resolve([{ name: 'مهره', type: 'raw_material' }]);
       return Promise.resolve({ success: true, data: [] });
     });
@@ -185,6 +191,7 @@ describe('purchase report (D-03)', () => {
     expect((await screen.findAllByText('تأمین‌کننده نمونه')).length).toBeGreaterThan(0);
     expect(screen.getByRole('tab', { name: 'خرید' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('tab', { name: 'فروش' })).toBeNull();
+    expect(screen.getByTestId('ledger-check-voided').textContent).toContain('رسید خرید N-۹');
     const url = String(fetchJson.mock.calls.find(([u]) => String(u).startsWith('/reports/purchases'))?.[0]);
     expect(url).toContain('groupBy=supplier');
     expect(url).toContain('currency=all');
@@ -193,7 +200,7 @@ describe('purchase report (D-03)', () => {
     fireEvent.click(screen.getByRole('button', { name: /خروجی اکسل/ }));
     await waitFor(() => expect(downloadReportWorkbook).toHaveBeenCalledTimes(1));
     const [sheets, fileName] = downloadReportWorkbook.mock.calls[0] as [Array<{ name: string }>, string];
-    expect(sheets.map(s => s.name)).toEqual(['گزارش خرید', 'ده تأمین‌کننده بزرگ', 'ده کالای پرخرید']);
+    expect(sheets.map(s => s.name)).toEqual(['گزارش خرید', 'ده تأمین‌کننده بزرگ', 'ده کالای پرخرید', 'سندهای باطل‌شده']);
     expect(fileName).toBe('گزارش-خرید-۱۴۰۵-۰۸.xlsx');
   });
 });

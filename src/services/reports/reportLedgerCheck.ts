@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { accounts, journalVoucherItems, journalVouchers } from '../../db/schema.js';
 import { getDisplayTimezone } from '../../lib/businessClock.js';
@@ -6,8 +6,8 @@ import { fin } from '../../lib/financialDecimal.js';
 import type { LedgerCheckVoucher, ReportLedgerCheck, VoidedLedgerDocument } from '../../lib/reports/ledgerCheck.js';
 import type { ReportRange } from '../../lib/reports/reportPeriods.js';
 import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
-import { AccountMappingService } from '../accounting/accountMapping.service.js';
-import { voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
+import { AccountMappingService, DEFAULT_ACCOUNT_MAPPINGS } from '../accounting/accountMapping.service.js';
+import { voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemRateSql, voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
 import { yearEndClosingVoucherSql } from '../accounting/yearEndClosingVouchers.js';
 import { voucherChainCte } from './voucherChain.js';
 
@@ -52,7 +52,8 @@ function ledgerRowsCte({ range, currency }: LedgerCheckRequest, rows: LedgerRows
   return sql`voucher_rows AS (
     SELECT ${journalVouchers.id} AS voucher_id, ${journalVouchers.voucherNumber} AS vno, ${journalVouchers.status} AS status, ${journalVouchers.date} AS day,
            ${accounts.code} AS account_code, ${accounts.name} AS account_name,
-           (${voucherItemCurrencySql} <> 'IRR') AS is_foreign,
+           -- the amount is rounded to four decimals and its rials to the rial
+           CASE WHEN ${voucherItemCurrencySql} = 'IRR' THEN 0 ELSE 0.5 + 0.00005 * ${voucherItemRateSql} END AS rounding,
            (${voucherItemReportAmountSql(plus, currency)} - ${voucherItemReportAmountSql(minus, currency)}) AS amount
       FROM ${journalVoucherItems}
       JOIN ${journalVouchers} ON ${journalVouchers.id} = ${journalVoucherItems.voucherId}
@@ -123,7 +124,7 @@ async function ledgerCheck(request: LedgerCheckRequest, rows: LedgerRows): Promi
     orm.execute(sql`WITH RECURSIVE ${ledgerRowsCte(request, rows)}
       SELECT COALESCE(SUM(l.amount) FILTER (WHERE l.status <> 'draft'), 0)::text AS approved,
              COALESCE(SUM(l.amount) FILTER (WHERE l.status = 'draft'), 0)::text AS draft,
-             COUNT(*) FILTER (WHERE l.is_foreign)::int AS foreign_rows,
+             COALESCE(SUM(l.rounding), 0)::float8 AS rounding,
              COALESCE(jsonb_agg(DISTINCT jsonb_build_object('code', l.account_code, 'name', l.account_name)), '[]'::jsonb) AS accounts
         FROM ledger_rows l`),
     voidedDocuments(request, rows),
@@ -143,8 +144,7 @@ async function ledgerCheck(request: LedgerCheckRequest, rows: LedgerRows): Promi
     accounts: row.accounts as ReportLedgerCheck['accounts'],
     voided,
     unexplained: difference.subtract(voided.difference).round(4).toString(),
-    // the ledger rounds each foreign row to the rial, at most half a rial off
-    tolerance: inRials ? Math.max(1, Number(row.foreign_rows ?? 0) / 2) : 0.01,
+    tolerance: inRials ? Math.max(1, Number(row.rounding ?? 0)) : 0.01,
   };
 }
 
@@ -165,13 +165,16 @@ export async function salesLedgerCheck(request: LedgerCheckRequest): Promise<Rep
 }
 
 /**
- * v12: what the vouchers of the purchase documents put in the stock accounts, less the donated goods, which the report counts
- * at no price. The stock accounts also move with sales and production, so only the vouchers of receipts and purchases count.
+ * v12: what the vouchers of the purchase documents put in the stock accounts, less the donated goods (their income row), which
+ * the report counts at no price. The stock accounts also move with sales and production, so only the vouchers of receipts and
+ * purchases count. The rows are taken by the type of their account, because an old voucher keeps the account that was mapped
+ * then; the exchange gain is the one income row of a purchase that is not of donated goods.
  */
 export async function purchaseLedgerCheck(request: LedgerCheckRequest): Promise<ReportLedgerCheck> {
-  const donated = await AccountMappingService.getDonatedGoodsIncomeAccount();
+  const gain = await AccountMappingService.getFxGainAccount();
+  const gainCodes = [...new Set([DEFAULT_ACCOUNT_MAPPINGS.fxGainAccountCode, ...(gain ? [gain.code] : [])])];
   return ledgerCheck(request, {
-    onAccounts: donated ? sql`(${accounts.accountType} = 'asset' OR ${accounts.id} = ${donated.id})` : sql`${accounts.accountType} = 'asset'`,
+    onAccounts: sql`(${accounts.accountType} = 'asset' OR (${accounts.accountType} = 'revenue' AND ${notInArray(accounts.code, gainCodes)}))`,
     side: 'debit',
     ofDocumentTypes: PURCHASE_TYPES,
   });

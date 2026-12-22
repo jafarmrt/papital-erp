@@ -50,6 +50,7 @@ export function PurchaseSummary({ report, money }: { report: PurchaseReport; mon
       <LedgerCheckPanel
         ledger={report.ledger}
         unavailable={report.ledgerUnavailable}
+        hasUnconverted={report.currency === 'all' && report.unconvertedDocuments > 0}
         money={money}
         texts={{
           matched: 'خرید این گزارش با سندهای حسابداری خرید در دفتر کل برابر است.',

@@ -54,7 +54,7 @@ export interface ReportLedgerCheck {
   };
   /** the part of `difference` that is left */
   unexplained: string;
-  /** a smaller difference is rounding: the ledger rounds every foreign row to the rial */
+  /** a difference up to this is rounding: the ledger rounds the amount and the rials of every foreign row */
   tolerance: number;
 }
 
