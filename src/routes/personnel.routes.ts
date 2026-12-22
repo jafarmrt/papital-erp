@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { personnelBulkImportSchema } from './importRows.schemas.js';
 import { validate, paramsIdSchema, numericIdString, decimalInput } from '../middleware/validate.js';
 import { normalizePhoneNumber, normalizeNationalId, isoToJalaliDate } from '../utils.js';
+import { businessTodayIsoDate } from '../lib/businessClock.js';
 import { requireStorageDate } from '../lib/storageDate.js';
 import { canAccessSensitivePersonnelData, sanitizePersonnelRecord } from '../lib/piiMasker.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
@@ -22,6 +23,7 @@ import { OptimisticLockError, checkOccVersion, nextVersion } from '../lib/occHel
 import { fin } from '../lib/financialDecimal.js';
 import { PERSONNEL_IMPORT_DEFAULTS, parseEmploymentStatusCell, parseGenderCell, parseNationalityCell } from '../lib/personnel/personnelImportCells.js';
 import { assertPersonnelDeletable } from '../services/personnel/personnelDeleteGuard.js';
+import { payslipSalaryDifferences, requestedSalaryTerms, salaryTermsAudit, salaryTermsOfPersonnel, sameSalaryTerms, withSalaryTerms, writeSalaryTerms } from '../services/personnel/personnelSalaryTerms.js';
 import { insertPersonnel, softDeletePersonnel, updatePersonnelAtVersion } from '../services/personnel/personnelWrite.service.js';
 import { requirePersonnelNationalId } from '../services/personnel/personnelNationalId.js';
 import { paddedNationalIdNotice, readImportedNationalId } from '../lib/personnel/nationalIdCell.js';
@@ -95,6 +97,12 @@ const personnelBodySchema = z.object({
   employmentStatus: z.string().optional(),
   salaryType: z.enum(['none', 'piecework', 'monthly_fixed', 'mixed']).optional(),
   monthlySalary: monthlySalaryInput.optional(),
+  // v12: the whole list of dated salaries, the first one with an empty date; an edit changes the salary only with it
+  salaryTerms: z.array(z.object({
+    effectiveFrom: z.string(),
+    salaryType: z.enum(['none', 'piecework', 'monthly_fixed', 'mixed']),
+    monthlySalary: monthlySalaryInput.optional(),
+  })).min(1).max(100).optional(),
   jobTitle: z.string().optional(),
   education: z.string().optional(),
   // v10.0.199 (TD-1086): «آغاز همکاری»؛ حقوق ثابت از این روز آغاز می‌شود
@@ -450,9 +458,10 @@ router.get('/personnel', authorizePermission(...READ_PERMISSIONS.personnel), asy
     const [rows, total, stats] = await Promise.all([
       listPersonnelRows(filter, { limit, offset }), countPersonnelRows(filter), personnelListStats(),
     ]);
-    return res.json({ data: view(rows), total, page, limit, stats });
+    return res.json({ data: view(await withSalaryTerms(orm, rows)), total, page, limit, stats });
   }
-  res.json(view(await listPersonnelRows(filter, { limit: parsePickListLimit(req.query.limit, PERSONNEL_PICK_REQUEST_LIMIT) })));
+  const rows = await listPersonnelRows(filter, { limit: parsePickListLimit(req.query.limit, PERSONNEL_PICK_REQUEST_LIMIT) });
+  res.json(view(scope.salary ? await withSalaryTerms(orm, rows) : rows));
 }));
 
 // GET /api/personnel/:id - Single personnel detail
@@ -469,7 +478,8 @@ router.get('/personnel/:id', authorizePermission(...READ_PERMISSIONS.personnel),
   }
 
   const [canViewSensitive, scope] = await Promise.all([canAccessSensitivePersonnelData(req.user, record.userId), personnelReadScope(req.user)]);
-  res.json(scopePersonnelRow(sanitizePersonnelRecord(openPersonnelSecret(record), canViewSensitive), scope));
+  const [withTerms] = await withSalaryTerms(orm, [record]);
+  res.json(scopePersonnelRow(sanitizePersonnelRecord(openPersonnelSecret(withTerms), canViewSensitive), scope));
 }));
 
 // POST /api/personnel - Create new personnel
@@ -487,8 +497,6 @@ router.post('/personnel', authorizePermission('personnel.manage'), validate(crea
       nationalId = '',
       phone = '',
       employmentStatus = 'فعال',
-      salaryType,
-      monthlySalary,
       jobTitle = '',
       education = '',
       startDate = '',
@@ -516,6 +524,8 @@ router.post('/personnel', authorizePermission('personnel.manage'), validate(crea
       : `${firstName} ${lastName}`.trim() || 'بدون نام';
 
     const nowIso = new Date().toISOString();
+    const salaryTerms = requestedSalaryTerms(req.body, null, await businessTodayIsoDate());
+    const currentSalary = salaryTerms[salaryTerms.length - 1];
 
     // v9.0.24 (TD-435): کاربر متصل زیر قفل ردیف کاربر سنجیده می‌شود (ناموجود ۴۲۲، وصل به پرسنل فعال دیگر ۴۰۹)
     // v9.0.28 (TD-439): کد پرسنلی با کلید lower(btrim) میان پرسنل فعال یکتاست؛ نقض ایندکس 0054 همان پیام فارسی ۴۰۰ است
@@ -539,8 +549,8 @@ router.post('/personnel', authorizePermission('personnel.manage'), validate(crea
           nationalId: newNationalId,
           phone: normalizePhoneNumber(phone),
           employmentStatus,
-          salaryType: salaryType && ['none', 'piecework', 'monthly_fixed', 'mixed'].includes(String(salaryType)) ? String(salaryType) : 'none',
-          monthlySalary: money(monthlySalary ?? 0),
+          salaryType: currentSalary.salaryType,
+          monthlySalary: money(currentSalary.monthlySalary ?? 0),
           jobTitle: jobTitle.trim(),
           education: education.trim(),
           startDate: requireStorageDate(startDate, 'تاریخ آغاز همکاری'),
@@ -564,6 +574,7 @@ router.post('/personnel', authorizePermission('personnel.manage'), validate(crea
           createdAt: nowIso,
           updatedAt: nowIso
         });
+      await writeSalaryTerms(tx, row.id, salaryTerms, req.user?.id);
 
       await logActivity({
         userId: req.user?.id,
@@ -572,7 +583,7 @@ router.post('/personnel', authorizePermission('personnel.manage'), validate(crea
         entity: 'پرسنل',
         entityId: row.id,
         description: `ثبت پرسنل جدید «${computedFullName}» (کد پرسنلی: ${personnelCode || '---'})`,
-        details: { after: personnelAuditSnapshot(row) },
+        details: { after: { ...personnelAuditSnapshot(row), ...(salaryTerms.length > 1 ? { salaryTerms: salaryTermsAudit(salaryTerms) } : {}) } },
         req,
         tx
       });
@@ -617,8 +628,6 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
       nationalId = existing.nationalId,
       phone = existing.phone,
       employmentStatus = existing.employmentStatus,
-      salaryType = existing.salaryType,
-      monthlySalary = existing.monthlySalary,
       jobTitle = existing.jobTitle,
       education = existing.education,
       startDate = existing.startDate,
@@ -646,6 +655,10 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
       : `${firstName} ${lastName}`.trim() || existing.fullName;
 
     const nowIso = new Date().toISOString();
+    const storedTerms = await salaryTermsOfPersonnel(orm, existing);
+    const salaryTerms = requestedSalaryTerms(req.body, storedTerms, await businessTodayIsoDate());
+    const salaryChanged = !sameSalaryTerms(storedTerms, salaryTerms);
+    const currentSalary = salaryTerms[salaryTerms.length - 1];
     const nextNobitex = await nextNobitexPassword(nobitexPassword, existing, req.user);
     // v11 phase 6.2 (X6): a change of the account needs «مدیریت کاربران», and never goes straight to another account
     const requestedUserId = parsePersonnelUserId(userId);
@@ -656,7 +669,7 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
     const codeChanged = personnelCodeKey(personnelCode) !== personnelCodeKey(existing.personnelCode);
     const nextNationalId = requirePersonnelNationalId(nationalId, existing.nationalId);
     const nationalIdChanged = personnelNationalIdKey(nextNationalId) !== personnelNationalIdKey(existing.nationalId);
-    await guardPersonnelNationalId(nextNationalId, () => guardPersonnelCode(personnelCode ?? '', () => guardPersonnelUserLink(() => orm.transaction(async (tx) => {
+    const salaryDifferences = await guardPersonnelNationalId(nextNationalId, () => guardPersonnelCode(personnelCode ?? '', () => guardPersonnelUserLink(() => orm.transaction(async (tx) => {
       if (codeChanged) await assertPersonnelCodeAvailable(personnelCode ?? '', tx, id);
       if (nationalIdChanged) await assertPersonnelNationalIdAvailable(nextNationalId, tx, id);
       const linkedUserId = requestedUserId === existing.userId ? requestedUserId : await resolvePersonnelUserLink(tx, requestedUserId, id);
@@ -673,8 +686,8 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
           phone: phone ? normalizePhoneNumber(phone) : '',
           employmentStatus,
           // V10-4.4: مدل حقوق ثابت/ترکیبی
-          salaryType: salaryType && ['none', 'piecework', 'monthly_fixed', 'mixed'].includes(String(salaryType)) ? String(salaryType) : 'none',
-          monthlySalary: money(monthlySalary ?? 0),
+          salaryType: currentSalary.salaryType,
+          monthlySalary: money(currentSalary.monthlySalary ?? 0),
           jobTitle: jobTitle ? jobTitle.trim() : '',
           education: education ? education.trim() : '',
           startDate: requireStorageDate(startDate, 'تاریخ آغاز همکاری'),
@@ -699,6 +712,8 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
           version: nextVersion(existing.version)
         }, existing.birthDate);
       if (!updated) throw new OptimisticLockError({ entityType: 'Personnel', entityId: id, expectedVersion });
+      if (salaryChanged) await writeSalaryTerms(tx, id, salaryTerms, req.user?.id);
+      const changes = personnelAuditChanges(existing, updated);
 
       await logActivity({
         userId: req.user?.id,
@@ -707,14 +722,17 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
         entity: 'پرسنل',
         entityId: id,
         description: `ویرایش اطلاعات پرسنل «${computedFullName}» (کد ${id})`,
-        details: personnelAuditChanges(existing, updated),
+        details: salaryChanged
+          ? { ...changes, before: { ...changes.before, salaryTerms: salaryTermsAudit(storedTerms) }, after: { ...changes.after, salaryTerms: salaryTermsAudit(salaryTerms) } }
+          : changes,
         req,
         tx
       });
       await recordPersonnelUserLinkChange(tx, { req, personnelId: id, fullName: computedFullName, before: existing.userId ?? null, after: linkedUserId });
+      return salaryChanged ? payslipSalaryDifferences(tx, updated, salaryTerms) : [];
     }))));
 
-    res.json({ status: 'ok', message: 'اطلاعات پرسنل با موفقیت ویرایش شد' });
+    res.json({ status: 'ok', message: 'اطلاعات پرسنل با موفقیت ویرایش شد', payslipSalaryDifferences: salaryDifferences });
   } catch (err) {
     logger.error({ message: 'Error updating personnel', error: err });
     throw err;

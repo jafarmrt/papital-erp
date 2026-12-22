@@ -5,7 +5,9 @@ import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { daysInclusive, eidiEntitlement, isEidiCovered } from '../../lib/payroll/eidi.js';
 import type { EidiReport, EidiReportRow } from '../../lib/payroll/eidiReport.js';
 import { serviceEndOf, serviceStartOf } from '../../lib/payroll/payrollPeriod.js';
+import { lastFixedSalaryBetween, salaryTermsOf } from '../../lib/payroll/salaryTerms.js';
 import { jalaliYearBounds } from '../../utils/calendarDate.js';
+import { storedSalaryTerms } from '../personnel/personnelSalaryTerms.js';
 import { eidiRatesOf, eidiRatesOfYear } from './payrollEidi.js';
 
 /**
@@ -32,7 +34,7 @@ export async function payrollEidiReport(jalaliYear: number): Promise<EidiReport>
        GROUP BY p.personnel_id
     )
     SELECT pe.id, pe.full_name, COALESCE(pe.personnel_code, '') AS personnel_code, pe.start_date, pe.end_date, pe.employment_status,
-           COALESCE(pe.monthly_salary, 0)::text AS monthly_salary, pe.is_eidi_covered,
+           COALESCE(pe.monthly_salary, 0)::text AS monthly_salary, pe.salary_type, pe.is_eidi_covered,
            s.accrued, s.draft_shares, s.issued, s.issued_from_accrual, s.paid
       FROM personnel pe
       LEFT JOIN sums s ON s.personnel_id = pe.id
@@ -40,6 +42,8 @@ export async function payrollEidiReport(jalaliYear: number): Promise<EidiReport>
         OR (${accrues ? sql`false` : sql`true`} AND pe.is_deleted = 0 AND pe.is_eidi_covered = 1)
      ORDER BY pe.full_name, pe.id`);
   const yearDays = daysInclusive(bounds.firstDay, bounds.lastDay);
+  // v12: the last fixed salary of the year (or of the service), as the eidi payslip takes it
+  const datedSalaries = accrues ? new Map() : await storedSalaryTerms(orm, (res.rows as Array<{ id: unknown }>).map(r => Number(r.id)));
   const rows: EidiReportRow[] = [];
   const total = { due: fin(0), issued: fin(0), paid: fin(0), remaining: fin(0) };
   for (const r of res.rows as Array<Record<string, unknown>>) {
@@ -56,7 +60,8 @@ export async function payrollEidiReport(jalaliYear: number): Promise<EidiReport>
       const to = end.kind === 'ended' && end.endIso < bounds.lastDay ? end.endIso : bounds.lastDay;
       const worked = daysInclusive(from, to);
       if (worked === 0 && t('issued').isZero()) continue;
-      due = eidiEntitlement({ rates: eidiRatesOf(rates), monthlySalary: String(r.monthly_salary ?? '0'), workedDays: worked, yearDays }) ?? fin(0);
+      const terms = salaryTermsOf({ salaryType: r.salary_type as string | null, monthlySalary: String(r.monthly_salary ?? '0'), salaryTerms: datedSalaries.get(Number(r.id)) });
+      due = eidiEntitlement({ rates: eidiRatesOf(rates), monthlySalary: lastFixedSalaryBetween(terms, from, to), workedDays: worked, yearDays }) ?? fin(0);
       settled = t('issued');
     }
     const left = due.subtract(settled);

@@ -407,6 +407,13 @@
       "when": 1800193100000,
       "tag": "0057_bank_opening_exchange_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1800203100000,
+      "tag": "0058_personnel_salary_terms",
+      "breakpoints": true
     }
   ]
 }

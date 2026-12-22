@@ -4,6 +4,7 @@ import { usePersonnel } from '../hooks/usePersonnel';
 import { PersonnelStatsCards } from '../components/personnel/PersonnelStatsCards';
 import { PersonnelTable } from '../components/personnel/PersonnelTable';
 import { PersonnelFormModal } from '../components/personnel/PersonnelFormModal';
+import { PayslipSalaryDifferenceNotice } from '../components/personnel/PayslipSalaryDifferenceNotice';
 import { PersonnelDetailModal } from '../components/personnel/PersonnelDetailModal';
 import { PersonnelExcelModal } from '../components/personnel/PersonnelExcelModal';
 import { PERSONNEL_USER_LINK_PERMISSION, usersLinkedToOtherPersonnel } from '../lib/personnel/personnelUserLinks';
@@ -22,6 +23,8 @@ export function PersonnelPage() {
     fullListReady,
     fullListFailed,
     usersReady,
+    payslipSalaryDifferences,
+    dismissPayslipSalaryDifferences,
     isLoading,
     searchQuery,
     setSearchQuery,
@@ -136,6 +139,8 @@ export function PersonnelPage() {
         storedUserId={editingId === null ? '' : String([selectedPersonnel, ...paginatedPersonnel, ...personnelList].find(p => p?.id === editingId)?.userId ?? '')}
         isSaving={isSaving}
       />
+
+      <PayslipSalaryDifferenceNotice months={payslipSalaryDifferences} onClose={dismissPayslipSalaryDifferences} />
 
       {/* Modal 2: View Detail / Dossier */}
       <PersonnelDetailModal
