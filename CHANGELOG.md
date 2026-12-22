@@ -24,6 +24,7 @@ under «### Unreleased», then one section per released version.
 
 ### Unreleased
 - Reports piece 2: «گزارش جریان نقدینگی» on the treasury page shows, per currency, the opening balance, money in, money out, net and closing balance of the period, a row for each account and the Jalali months. The closing balance equals the balance on the account's card: cleared cheques count on their day, a voided row is taken off its own side on the day of the void and transfers between own accounts are apart. The answer of `GET /accounting/reports/cash-flow` has a new shape (`src/lib/treasury/cashFlowReport.ts`). No migration.
+- Reports piece 1: in «سن مطالبات و بدهی‌ها» and the dashboard's aged receivables a voided document, receipt or payment no longer settles an old debt, and the debt of a cheque that bounced and went back keeps its own age. The balance, the draft share and the «oldest first» rule are unchanged. No migration.
 - Dev tooling: jsdom 26.1 → 31.3 (the browser stand-in of the Vitest tests, a devDependency; parse5 7.3 → 8.1.1, GHSA-wp8c-jm64-5g84, stopped the CI audit gate). Nothing of it is in the server or browser bundle, so no server step. Start plan of the improvements after the full review: docs/roadmap/V12_FULL_REVIEW_FIX_START_PLAN.md.
 
 ### v12.6.3 — پنهان کردن و ترتیب کالکشن‌ها
