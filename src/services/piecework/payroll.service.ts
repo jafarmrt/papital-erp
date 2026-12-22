@@ -1,23 +1,22 @@
-import { eq, and, sql, inArray, asc } from 'drizzle-orm';
+import { eq, and, sql, inArray } from 'drizzle-orm';
 import { assertAdvanceDeductionWithinBalance, assertRunningDeductionWithinDebt } from './payrollRunningAccount.js';
 import { type DbExecutor } from '../../db/drizzle.js';
-import { pieceworkLogs, pieceworkPayrolls, personnel, journalVouchers } from '../../db/schema.js';
+import { pieceworkLogs, pieceworkPayrolls, personnel } from '../../db/schema.js';
 import { AppError, NotFoundError, BadRequestError, ConflictError, ValidationError, PrivateRefusalError } from '../../errors/customErrors.js';
 import { isoToJalaliDate, toStorageDate } from '../../utils.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
-import { VoucherService } from '../accounting/voucher.service.js';
 import { VoucherSyncService } from '../accounting/voucherSync.service.js';
 import { computeFixedSalaryShares, describeFixedSalaryShares, priorFixedGrantsOf, type FixedSalaryMonthShare } from '../../lib/payroll/fixedSalaryProration.js';
 import { fixedSalaryPeriodEnd, fixedSalaryPeriodStart, payrollPrepaymentError, serviceEndOf, serviceStartOf } from '../../lib/payroll/payrollPeriod.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import { isLegacyPayrollVoucher, payrollVouchersWhere } from '../accounting/payrollVoucherLink.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
 import { workLogFreeOfLivePayroll } from './workLogPayrollLink.js';
 import { auditPayrollDeleted, auditPayrollIssued, auditPayrollUpdated } from './pieceworkAudit.js';
 import { payrollStatusLabel } from '../../lib/payroll/payrollStatusLabels.js';
 import { assertPayrollDuty, assertPayrollVersion } from './payrollDuties.js';
+import { assertPayrollVoucherStillDraft, voidPayrollVouchers } from './payrollLiveVouchers.js';
 import { onPayslipApproved, onPayslipDeleted } from './payrollEvents.js';
 import { resolvePayrollStatutory, statutoryAuditInfo, statutoryPayrollColumns, type StatutoryEntryInput } from './payrollStatutory.js';
 import { isEidiCovered } from '../../lib/payroll/eidi.js';
@@ -353,10 +352,14 @@ export class PieceworkPayrollService {
       const [pay] = await tx.select().from(pieceworkPayrolls).where(and(eq(pieceworkPayrolls.id, id), eq(pieceworkPayrolls.isDeleted, 0))).for('update');
       if (!pay) throw new NotFoundError('فیش حقوقی یافت نشد', undefined, 'PAYROLL_NOT_FOUND');
       assertPayrollVersion(pay, input.version);
-      if (targetStatus === 'draft' && pay.status !== 'draft') await assertEidiShareNotSettled(tx, pay);
       // v8.0.28 (TD-281): وضعیت فیشی که پرداخت دارد دستی عوض نمی‌شود (برگرداندنش به «approved» حذف آن را با پرداخت باقی‌مانده ممکن می‌کرد)
       if (targetStatus && (['paid', 'partially_paid'].includes(pay.status || '') || fin(pay.paidAmount ?? 0).isPositive())) {
         throw new ConflictError(`فیش ${pay.payrollNumber} پرداخت ثبت‌شده دارد؛ وضعیت آن فقط از مسیر پرداخت تغییر می‌کند.`);
+      }
+      if (targetStatus === 'draft' && pay.status !== 'draft') {
+        await assertEidiShareNotSettled(tx, pay);
+        // v12: the books already count the payslip, so it is corrected by voiding it, never by a draft beside a live voucher
+        await assertPayrollVoucherStillDraft(tx, pay);
       }
       // v10.0.193 (TD-1084، طرح حقوق ت۲ و ت۳ الف): صادرکننده فیش آن را تأیید نمی‌کند؛ مدیر سیستم مستثناست. v12: آخرین
       // ویرایشگر مبلغ و خود پرسنل هم نه
@@ -460,58 +463,13 @@ export class PieceworkPayrollService {
       // V4.0.33: Guard against deleting payrolls with treasury payment records
       if (['paid', 'partially_paid'].includes(pay.status || '')) {
         throw new BadRequestError(
-          'این فیش حقوقی دارای تراکنش پرداخت خزانه‌ای ثبت‌شده است؛ ابطال آن مجاز نیست مگر اینکه ابتدا تراکنش‌های پرداخت آن در بخش خزانه ابطال گردند.'
+          'این فیش حقوقی دارای تراکنش پرداخت خزانه‌ای ثبت‌شده است؛ ابطال آن مجاز نیست مگر اینکه ابتدا پرداخت‌های آن از «سابقه پرداخت» همین فیش ابطال شوند.'
         );
-      }
-
-      // Check linked voucher
-      // TD-242: سند فیش فقط از پیوند صریح source_payroll_id (یا سند قدیمی بدون پیوند با الگوی دقیق VoucherSync)؛
-      // پیش‌تر (reference_module = 'payroll', reference_id = شناسه فیش) سند معکوس/اصلاحیِ سند فیش دیگری را — که
-      // reference_id آن شناسه «سند حسابداری مبدأ» است — برمی‌گرداند و ابطال فیش آن را معکوس یا حذف می‌کرد.
-      const voucherCandidates = await tx
-        .select()
-        .from(journalVouchers)
-        .where(payrollVouchersWhere(payrollId, pay.payrollNumber))
-        .orderBy(asc(journalVouchers.id))
-        .for('update');
-
-      const linkedVouchers: typeof voucherCandidates = [];
-      for (const v of voucherCandidates) {
-        if (v.sourcePayrollId === payrollId) {
-          linkedVouchers.push(v);
-          continue;
-        }
-        if (!isLegacyPayrollVoucher(v, payrollId, pay.payrollNumber)) continue;
-        // سند قدیمی بدون پیوند که حسابدار قبلاً معکوسش کرده است دوباره معکوس نمی‌شود (همان رفتار TD-193 برای اسناد انبار)
-        const [alreadyReversed] = await tx.select({ id: journalVouchers.id }).from(journalVouchers)
-          .where(and(
-            eq(journalVouchers.referenceId, v.id),
-            eq(journalVouchers.referenceNumber, `REV-V${v.voucherNumber}`),
-            eq(journalVouchers.isDeleted, 0)
-          ));
-        if (!alreadyReversed) linkedVouchers.push(v);
       }
 
       // v10.0.222 (TD-1089): سهم عیدی پرداخت‌شده در فیش عیدی آزاد نمی‌شود
       await assertEidiShareNotSettled(tx, pay);
-      const permanentVoucher = linkedVouchers.find(v => v.status === 'permanent');
-      if (permanentVoucher) {
-        throw new BadRequestError(
-          `سند حسابداری شماره #${permanentVoucher.voucherNumber} قطعی شده است و امکان ابطال فیش حقوقی وجود ندارد.`
-        );
-      }
-
-      // تأییدشده: سند معکوس؛ پیش‌نویس: حذف نرم با کنترل سال مالی باز — v8.0.2 (TD-251) همان قاعده مشترک همه ابطال‌ها
-      for (const linkedVoucher of linkedVouchers) {
-        await VoucherService.voidSourceVoucher({
-          voucherId: linkedVoucher.id,
-          reason: `${reason} #${pay.payrollNumber || payrollId}`,
-          userId: operatorId ?? undefined,
-          username: operatorName,
-          externalTx: tx,
-          allowReversalOfReversal: true
-        });
-      }
+      const voidedVoucherIds = await voidPayrollVouchers(tx, pay, { reason: `${reason} #${pay.payrollNumber || payrollId}`, userId: operatorId ?? undefined, username: operatorName });
 
       // Unlink logs back to pending
       const freedLogs = await tx
@@ -530,7 +488,7 @@ export class PieceworkPayrollService {
       // v9.0.285 (TD-810): عکس فیش، دلیل، سندهای باطل‌شده و کارکردهای آزادشده در همان تراکنش
       await auditPayrollDeleted(tx, pay, {
         reason,
-        voidedVoucherIds: linkedVouchers.map(v => v.id),
+        voidedVoucherIds,
         freedLogIds: freedLogs.map(l => l.id),
       }, { req: options?.req, userId: operatorId ?? undefined, username: operatorName });
       // v10.1.66 (ت۴۰): a payslip past draft told its subscribers so; its delete is told too, in this transaction

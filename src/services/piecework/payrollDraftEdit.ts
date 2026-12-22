@@ -45,7 +45,7 @@ export interface EditDraftPayrollInput {
 /**
  * v10.0.200 (TD-1242، طرح حقوق §۳.۱ بند ۳ و ۴): فیش پیش‌نویس ویرایش می‌شود (عنوان، پاداش، کسورات و شرحش، کسر مساعده) و
  * سند پیش‌نویس آن با همان تراکنش دوباره ساخته می‌شود. پیش‌تر برای اصلاح یک رقم فیش باید باطل و دوباره صادر می‌شد. فیش
- * تأییدشده فقط پس از بازگشت به پیش‌نویس ویرایش می‌شود (۴۰۹ `PAYROLL_NOT_DRAFT`) و فیشی که سندش تأیید شده ویرایش نمی‌شود
+ * تأییدشده فقط پس از بازگشت به پیش‌نویس ویرایش می‌شود (۴۰۹ `PAYROLL_NOT_DRAFT`؛ تا وقتی سندش پیش‌نویس است) و فیشی که سندش تأیید شده ویرایش نمی‌شود
  * (۴۰۹ `PAYROLL_VOUCHER_NOT_DRAFT`). کارکرد و حقوق ثابت فیش همان صدور می‌ماند؛ قاعده‌های پاداش، کسورات و مساعده همان صدورند.
  */
 export async function editDraftPayroll(id: number, input: EditDraftPayrollInput) {
@@ -64,7 +64,7 @@ export async function editDraftPayroll(id: number, input: EditDraftPayrollInput)
       throw new ConflictError(`فیش ${before.payrollNumber} فیش عیدی است و ویرایش نمی‌شود؛ آن را باطل و دوباره صادر کنید.`, undefined, 'PAYROLL_EIDI_NOT_EDITABLE');
     }
     if (before.status !== 'draft') {
-      throw new ConflictError(`فیش ${before.payrollNumber} پیش‌نویس نیست؛ برای ویرایش، دارنده «تأیید فیش حقوق» نخست آن را به پیش‌نویس برگرداند.`, undefined, 'PAYROLL_NOT_DRAFT');
+      throw new ConflictError(`فیش ${before.payrollNumber} پیش‌نویس نیست؛ برای ویرایش، دارنده «تأیید فیش حقوق» نخست آن را به پیش‌نویس برگرداند، یا اگر سند حسابداری آن تأیید شده است فیش را باطل و دوباره صادر کنید.`, undefined, 'PAYROLL_NOT_DRAFT');
     }
 
     const bonuses = fin(input.bonuses ?? before.totalBonuses ?? 0);
