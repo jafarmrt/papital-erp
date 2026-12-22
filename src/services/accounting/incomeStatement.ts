@@ -12,8 +12,8 @@ import { ChartOfAccountsService } from './chartOfAccounts.service.js';
  * Sales and their cost make the gross profit, the expenses the operating profit, and what the shop does not earn or lose by
  * selling comes after it: every income account of the general account «سایر درآمدهای عملیاتی و غیرعملیاتی», the accounts
  * mapped to the exchange gain and the donated goods, and the exchange loss, so both sides of an exchange difference stand
- * together. An account mapped to the sales or their cost stays with them wherever it is. A row is a subsidiary account, so a
- * mapped account of the last level stands where the subsidiary account above it stands.
+ * together. An account mapped to the sales or their cost never moves there. A row is a subsidiary account, so a mapped
+ * account of the last level stands where the subsidiary account above it stands.
  */
 
 const OTHER_INCOME_GENERAL = '52';
