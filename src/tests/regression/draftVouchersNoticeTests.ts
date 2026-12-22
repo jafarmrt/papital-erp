@@ -85,10 +85,14 @@ async function noticeCase(h: Harness, wrong: string[]): Promise<void> {
     `INSERT INTO journal_voucher_items (voucher_id, account_id, row_order, debit, credit, currency, exchange_rate, is_deleted)
      VALUES ($1, $2, 9, 8888, 0, 'EUR', 1000, 1)`, [first, receivable],
   );
-  // euros on the credit side only: five euros in the view of euros, 5,000 rials in the view of all currencies
+  // euros on one side only, the credit and then the debit: five and seven euros in the view of euros, 5,000 and 7,000 rials in the view of all currencies
   await voucher(h, inside, 'draft', [
     { account: receivable, debit: 5_000 },
     { account: Number(revenue.id), credit: 5, currency: 'EUR', rate: 1_000 },
+  ]);
+  await voucher(h, inside, 'draft', [
+    { account: receivable, debit: 7, currency: 'EUR', rate: 1_000 },
+    { account: Number(revenue.id), credit: 7_000 },
   ]);
   await sale(after, 'draft', 40_000);
   await sale(inside, 'approved', 500);
@@ -102,7 +106,7 @@ async function noticeCase(h: Harness, wrong: string[]): Promise<void> {
   );
   const drafted = await readAll();
   expectMore('with drafts', start, drafted, {
-    trial: [6, 10_110], balance: [6, 10_110], ratios: [6, 10_110], euros: [2, 8], income: [5, 10_010], overview: [7, 50_110],
+    trial: [7, 17_110], balance: [7, 17_110], ratios: [7, 17_110], euros: [3, 15], income: [6, 17_010], overview: [8, 57_110],
   });
   if (drafted.income.revenue - start.income.revenue !== 1_200) wrong.push(`the period's income moved by ${drafted.income.revenue - start.income.revenue}, expected the approved and permanent 1200`);
 
@@ -120,7 +124,7 @@ async function noticeCase(h: Harness, wrong: string[]): Promise<void> {
   await h.q('UPDATE journal_vouchers SET is_deleted = 1 WHERE id = $1', [empty.id]);
   const approved = await readAll();
   expectMore('after one approval', start, approved, {
-    trial: [4, 8_110], balance: [4, 8_110], ratios: [4, 8_110], euros: [2, 8], income: [3, 8_010], overview: [5, 48_110],
+    trial: [5, 15_110], balance: [5, 15_110], ratios: [5, 15_110], euros: [3, 15], income: [4, 15_010], overview: [6, 55_110],
   });
   if (approved.income.revenue - drafted.income.revenue !== 2_000) wrong.push('the approved voucher did not enter the income statement');
 }

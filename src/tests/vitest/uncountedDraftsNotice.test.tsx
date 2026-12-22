@@ -142,10 +142,10 @@ describe('every report shows its own drafts', () => {
     expect(notice()!.textContent).toContain('۱ سند پیش‌نویس');
     fireEvent.click(screen.getByText('صورت سود و زیان'));
     expect(notice()!.textContent).toContain('۲ سند پیش‌نویس');
-    expect(notice()!.textContent).toContain('فقط سندهایی که ردیف درآمد یا هزینه دارند');
+    expect(notice()!.textContent).toContain('فقط سندهایی که ردیف درآمد، بهای تمام‌شده یا هزینه دارند');
     fireEvent.click(screen.getByText('ترازنامه اساسی'));
     expect(notice()!.textContent).toContain('۳ سند پیش‌نویس');
-    expect(notice()!.textContent).not.toContain('درآمد یا هزینه');
+    expect(notice()!.textContent).not.toContain('بهای تمام‌شده');
     fireEvent.click(screen.getByText('دفاتر کل و معین'));
     expect(notice()).toBeNull();
   });
