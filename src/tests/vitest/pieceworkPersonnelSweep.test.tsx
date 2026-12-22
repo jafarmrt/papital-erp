@@ -27,6 +27,7 @@ vi.mock('../../hooks/useAppCurrency', async () => {
 });
 const granted = new Set<string>();
 vi.mock('../../contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 1 } }),
   useHasPermission: (key: string) => granted.has(key),
   useHasAnyPermission: (keys: readonly string[]) => keys.some(k => granted.has(k)),
 }));

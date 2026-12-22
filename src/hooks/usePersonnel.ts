@@ -7,6 +7,8 @@ import { errorMessageOf } from '../utils/formatters';
 import { validateIranianNationalId, validateIranianPhoneNumber, normalizeNationalId, normalizePhoneNumber } from '../utils';
 import { useDebounce } from './useDebounce';
 import { EMPTY_PERSONNEL_STATS } from '../lib/personnel/personnelList';
+import { accountCloseOffer, closesAccount, deleteAccountQuestion } from '../lib/personnel/personnelAccountClose';
+import { getTodayIsoDate } from '../utils/dateUtils';
 import {
   usePersonnelListQuery,
   usePersonnelPageQuery,
@@ -96,9 +98,10 @@ const INITIAL_FORM_DATA: PersonnelFormData = {
 /**
  * OBS-R2-57 (TD-1321): the table reads one page from the server (search, status and page in SQL, the cards from the same
  * answer); every personnel is read only while a window that needs them is open: the form (users linked to another
- * personnel) or the Excel window (`fullListOpen`).
+ * personnel) or the Excel window (`fullListOpen`). `mayCloseAccounts` and `ownUserId` are for the question about the linked
+ * sign-in account when the employment ends (`personnelAccountClose.ts`).
  */
-export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
+export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts?: boolean; ownUserId?: number | null } = {}) {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const debouncedSearch = useDebounce(searchQuery);
@@ -132,6 +135,9 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
   const [editingId, setEditingId] = useState<number | null>(null);
   // v9.0.30 (TD-442): نسخه رکوردی که فرم ویرایش از آن ساخته شده؛ سرور نسخه کهنه را با ۴۰۹ رد می‌کند
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
+  // the stored state and account of the person in the edit form, and the user's own answer about closing that account
+  const [storedPerson, setStoredPerson] = useState<Pick<Personnel, 'employmentStatus' | 'userId'> | null>(null);
+  const [closeAccountTick, setCloseAccountTick] = useState<boolean | null>(null);
   const [showDetailModal, setShowDetailModal] = useState<boolean>(false);
   const [selectedPersonnel, setSelectedPersonnel] = useState<Personnel | null>(null);
 
@@ -142,7 +148,13 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
     setFormData(INITIAL_FORM_DATA);
     setEditingId(null);
     setEditingVersion(undefined);
+    setStoredPerson(null);
+    setCloseAccountTick(null);
   };
+
+  const viewer = { users: usersList, mayClose: Boolean(options.mayCloseAccounts), ownUserId: options.ownUserId };
+  const accountOffer = accountCloseOffer({ ...viewer, form: formData, stored: storedPerson, todayIso: getTodayIsoDate() });
+  const closeAccount = closesAccount(accountOffer, closeAccountTick);
 
   const handleOpenAddModal = () => {
     resetForm();
@@ -162,6 +174,8 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
   const fillEditForm = (p: Personnel) => {
     setEditingId(p.id);
     setEditingVersion(p.version);
+    setStoredPerson({ employmentStatus: p.employmentStatus, userId: p.userId });
+    setCloseAccountTick(null);
     setFormData({
       firstName: p.firstName || '',
       lastName: p.lastName || '',
@@ -241,7 +255,8 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
       phone: cleanPhone,
       fullName: computedFullName,
       userId: formData.userId ? Number(formData.userId) : null,
-      ...(editingId !== null ? { version: editingVersion } : {})
+      ...(editingId !== null ? { version: editingVersion } : {}),
+      ...(closeAccount ? { closeUserAccount: true } : {})
     };
 
     // OBS-R2-55: a refused save (the server's message is shown by the mutation's `onError`) keeps the form open with what was
@@ -259,7 +274,9 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
   const handleDelete = async (p: Personnel) => {
     if (await confirmAction({ title: 'حذف پرسنل', message: `آیا از حذف اطلاعات پرسنل «${p.fullName}» اطمینان دارید؟` })) {
       // v9.0.29 (TD-441): حذف ردشده (۴۰۹ با دلیل) را پیام خطای mutation نشان می‌دهد؛ پنجره جزئیات باز می‌ماند
-      const removed = await deleteMutation.mutateAsync(p.id).then(() => true, () => false);
+      const question = deleteAccountQuestion(p, viewer);
+      const closeUserAccount = question !== null && await confirmAction(question);
+      const removed = await deleteMutation.mutateAsync({ id: p.id, closeUserAccount }).then(() => true, () => false);
       if (removed && selectedPersonnel?.id === p.id) {
         setShowDetailModal(false);
         setSelectedPersonnel(null);
@@ -334,6 +351,9 @@ export function usePersonnel(options: { fullListOpen?: boolean } = {}) {
     isSaving: saveMutation.isPending || deleteMutation.isPending,
     formData,
     setFormData,
+    accountOffer,
+    closeAccount,
+    setCloseAccount: setCloseAccountTick,
     loadData,
     resetForm,
     handleOpenAddModal,

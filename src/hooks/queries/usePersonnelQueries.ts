@@ -67,6 +67,9 @@ export function useUsersListQuery() {
   });
 }
 
+/** «حساب ورود … بسته شد» after the save or the delete that also closed the linked account */
+const closedAccountText = (res: { closedAccount?: string | null } | null | undefined) => (res?.closedAccount ? `؛ حساب ورود «${res.closedAccount}» هم بسته شد` : '');
+
 /**
  * Hook to create or update personnel
  */
@@ -83,10 +86,11 @@ export function useSavePersonnelMutation() {
         body: JSON.stringify(payload),
       });
     },
-    onSuccess: (_, variables) => {
+    onSuccess: (res, variables) => {
       void invalidateDomain(queryClient, 'personnel');
+      if (res?.closedAccount) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users.all });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.personnel.all });
-      toast.success(variables.id ? 'اطلاعات پرسنل با موفقیت به‌روزرسانی شد' : 'پرسنل جدید با موفقیت ثبت شد');
+      toast.success(variables.id ? `اطلاعات پرسنل با موفقیت به‌روزرسانی شد${closedAccountText(res)}` : 'پرسنل جدید با موفقیت ثبت شد');
     },
     onError: (err: any) => {
       toast.error(err?.message || 'خطا در ذخیره اطلاعات پرسنل');
@@ -101,13 +105,14 @@ export function useDeletePersonnelMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (id: number) => {
-      return fetchJson(`/personnel/${id}`, { method: 'DELETE' });
+    mutationFn: async ({ id, closeUserAccount }: { id: number; closeUserAccount?: boolean }) => {
+      return fetchJson(`/personnel/${id}${closeUserAccount ? '?closeUserAccount=true' : ''}`, { method: 'DELETE' });
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
+      if (res?.closedAccount) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users.all });
       void invalidateDomain(queryClient, 'personnel');
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.personnel.all });
-      toast.success('پرسنل با موفقیت حذف شد');
+      toast.success(`پرسنل با موفقیت حذف شد${closedAccountText(res)}`);
     },
     onError: (err: any) => {
       toast.error(err?.message || 'خطا در حذف پرسنل');

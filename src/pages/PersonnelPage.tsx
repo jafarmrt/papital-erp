@@ -4,11 +4,12 @@ import { usePersonnel } from '../hooks/usePersonnel';
 import { PersonnelStatsCards } from '../components/personnel/PersonnelStatsCards';
 import { PersonnelTable } from '../components/personnel/PersonnelTable';
 import { PersonnelFormModal } from '../components/personnel/PersonnelFormModal';
+import { PersonnelAccountCloseField } from '../components/personnel/PersonnelAccountCloseField';
 import { PersonnelDetailModal } from '../components/personnel/PersonnelDetailModal';
 import { PersonnelExcelModal } from '../components/personnel/PersonnelExcelModal';
 import { PERSONNEL_USER_LINK_PERMISSION, usersLinkedToOtherPersonnel } from '../lib/personnel/personnelUserLinks';
 import { PERSONNEL_MANAGE_PERMISSION } from '../lib/permissions/personnelPermissions';
-import { useHasPermission } from '../contexts/AuthContext';
+import { useAuth, useHasPermission } from '../contexts/AuthContext';
 
 export function PersonnelPage() {
   const [showExcelModal, setShowExcelModal] = useState<boolean>(false);
@@ -16,6 +17,7 @@ export function PersonnelPage() {
   const canManage = useHasPermission(PERSONNEL_MANAGE_PERMISSION);
   // v11 phase 6.2 (X6): linking a person to an account, or unlinking it, is the server's «مدیریت کاربران» rule
   const canLinkUser = useHasPermission(PERSONNEL_USER_LINK_PERMISSION);
+  const { user } = useAuth();
   const {
     personnelList,
     usersList,
@@ -47,6 +49,9 @@ export function PersonnelPage() {
     isSaving,
     formData,
     setFormData,
+    accountOffer,
+    closeAccount,
+    setCloseAccount,
     loadData,
     handleOpenAddModal,
     handleOpenEditModal,
@@ -54,7 +59,7 @@ export function PersonnelPage() {
     handleDelete,
     handleViewDetail,
     stats
-  } = usePersonnel({ fullListOpen: canManage && showExcelModal });
+  } = usePersonnel({ fullListOpen: canManage && showExcelModal, mayCloseAccounts: canLinkUser, ownUserId: user?.id });
 
   return (
     <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto font-farsi text-slate-800 dir-rtl">
@@ -134,6 +139,7 @@ export function PersonnelPage() {
         linkedUsersState={fullListFailed ? 'failed' : (fullListReady && usersReady ? 'ready' : 'loading')}
         canLinkUser={canLinkUser}
         storedUserId={editingId === null ? '' : String([selectedPersonnel, ...paginatedPersonnel, ...personnelList].find(p => p?.id === editingId)?.userId ?? '')}
+        accountClose={<PersonnelAccountCloseField offer={accountOffer} checked={closeAccount} onChange={setCloseAccount} />}
         isSaving={isSaving}
       />
 
