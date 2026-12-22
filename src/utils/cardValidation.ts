@@ -117,7 +117,8 @@ export const IRANIAN_BANKS_BIN: Record<string, { name: string; shortName: string
   '606373': { name: 'بانک قرض‌الحسنه مهر ایران', shortName: 'مهر ایران', code: '060', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
   '504172': { name: 'بانک قرض‌الحسنه رسالت', shortName: 'رسالت', code: '070', color: 'text-blue-700 bg-blue-50 border-blue-200' },
   '505809': { name: 'بانک خاورمیانه', shortName: 'خاورمیانه', code: '078', color: 'text-sky-700 bg-sky-50 border-sky-200' },
-  '581874': { name: 'بانک ایران و ونزوئلا', shortName: 'ایران ونزوئلا', code: '052', color: 'text-teal-700 bg-teal-50 border-teal-200' }
+  '639599': { name: 'بانک قوامین (سپه)', shortName: 'قوامین', code: '052', color: 'text-amber-700 bg-amber-50 border-amber-200' },
+  '581874': { name: 'بانک ایران و ونزوئلا', shortName: 'ایران ونزوئلا', code: '095', color: 'text-teal-700 bg-teal-50 border-teal-200' }
 };
 
 /**
@@ -138,7 +139,7 @@ export const SHEBA_BANKS_CODE: Record<string, { name: string; shortName: string 
   '021': { name: 'پست بانک ایران', shortName: 'پست بانک' },
   '022': { name: 'بانک توسعه تعاون', shortName: 'توسعه تعاون' },
   '051': { name: 'موسسه اعتباری توسعه', shortName: 'توسعه' },
-  '052': { name: 'بانک مشترک ایران و ونزوئلا', shortName: 'ایران ونزوئلا' },
+  '052': { name: 'بانک قوامین (سپه)', shortName: 'قوامین' },
   '053': { name: 'بانک کارآفرین', shortName: 'کارآفرین' },
   '054': { name: 'بانک پارسیان', shortName: 'پارسیان' },
   '055': { name: 'بانک اقتصاد نوین', shortName: 'اقتصاد نوین' },
@@ -158,7 +159,8 @@ export const SHEBA_BANKS_CODE: Record<string, { name: string; shortName: string 
   '073': { name: 'موسسه اعتباری کوثر (سپه)', shortName: 'کوثر' },
   '075': { name: 'موسسه اعتباری ملل', shortName: 'ملل' },
   '078': { name: 'بانک خاورمیانه', shortName: 'خاورمیانه' },
-  '079': { name: 'بانک مهر اقتصاد (سپه)', shortName: 'مهر اقتصاد' }
+  '079': { name: 'بانک مهر اقتصاد (سپه)', shortName: 'مهر اقتصاد' },
+  '095': { name: 'بانک مشترک ایران و ونزوئلا', shortName: 'ایران ونزوئلا' }
 };
 
 /**

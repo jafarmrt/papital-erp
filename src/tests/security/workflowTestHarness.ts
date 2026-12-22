@@ -2,7 +2,7 @@ import request from 'supertest';
 import { inArray } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm, pool } from '../../db/drizzle.js';
-import { roles, users } from '../../db/schema.js';
+import { notifications, roles, users } from '../../db/schema.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
 
 /**
@@ -96,7 +96,11 @@ export async function createHarness(): Promise<Harness> {
       return statuses;
     },
     async cleanup() {
-      if (userIds.length > 0) await orm.delete(users).where(inArray(users.id, userIds)).catch(() => undefined);
+      if (userIds.length > 0) {
+        // a session of an admin gets the notices to the system admins, and a user with a notice is not deleted
+        await orm.delete(notifications).where(inArray(notifications.userId, userIds)).catch(() => undefined);
+        await orm.delete(users).where(inArray(users.id, userIds)).catch(() => undefined);
+      }
       if (roleIds.length > 0) await deleteTestRoles(inArray(roles.id, roleIds)).catch(() => undefined);
     },
   };

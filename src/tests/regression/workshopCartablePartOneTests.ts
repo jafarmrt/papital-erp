@@ -69,6 +69,8 @@ async function longSessionCase(h: Harness, wrong: string[]): Promise<string> {
       return { tokenSeconds: Number(payload?.exp) - Number(payload?.iat), maxAge };
     } finally {
       await h.q(`DELETE FROM activity_logs WHERE user_id = $1`, [user.id]);
+      // an admin is told of the sign-in of an admin from a new browser
+      await h.q(`DELETE FROM notifications WHERE user_id = $1`, [user.id]);
       await h.q(`DELETE FROM users WHERE id = $1`, [user.id]);
     }
   };
