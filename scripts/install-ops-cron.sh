@@ -82,6 +82,8 @@ SERVICE_OWNER="$(systemctl show -p User --value papital-erp 2>/dev/null || true)
 if [ "$RUN_USER" = root ] && [ -n "$SERVICE_OWNER" ] && [ "$SERVICE_OWNER" != root ] && id "$SERVICE_OWNER" >/dev/null 2>&1; then
   echo "Note: the service runs as $SERVICE_OWNER, so its jobs are written for $SERVICE_OWNER, not root" >&2
   RUN_USER="$SERVICE_OWNER"
+  # the logs root's jobs opened until now: a job that cannot open its log does not start
+  if [ "$(id -u)" -eq 0 ] && [ -d "$LOG_DIR" ]; then find "$LOG_DIR" -maxdepth 1 -type f -user root -name '*.log' -exec chown -h "$RUN_USER" {} +; fi
 fi
 
 mkdir -p "$LOG_DIR"

@@ -486,8 +486,21 @@ jobs:
           layout > "$RUNNER_TEMP/before"
           sudo bash scripts/move-service-user.sh
           layout | diff "$RUNNER_TEMP/before" -
-          # a unit that starts only as root
           sudo mkdir -p "$unit.d"
+          # Ctrl-C while the new start is awaited: the put-back still runs to its end
+          printf '[Service]\nExecStartPre=/bin/sh -c "test $$(id -u) = 0 || sleep 60"\n' | sudo tee "$unit.d/only-root.conf" >/dev/null
+          sudo systemctl daemon-reload
+          layout | grep -v '^MainPID=' > "$RUNNER_TEMP/slow"
+          touch "$RUNNER_TEMP/int-start"
+          newest() { sudo find /var/lib/papital-erp/service-user-move -name 'move-*.log' -newer "$RUNNER_TEMP/int-start" 2>/dev/null || true; }
+          ( for _ in $(seq 1 90); do log="$(newest)"; if [ -n "$log" ] && sudo grep -qF '[4/5]' "$log"; then break; fi; sleep 1; done
+            sleep 3; sudo kill -INT -- "-$(pgrep -o -f '^bash scripts/move-service-user.sh --apply')" ) &
+          if sudo setsid -w bash scripts/move-service-user.sh --apply; then echo "::error::an interrupted change was reported as done"; exit 1; fi
+          wait
+          sudo grep -F 'Nothing is different from before' "$(newest)"
+          test "$(runs_as)" = root
+          layout | grep -v '^MainPID=' | diff "$RUNNER_TEMP/slow" -
+          # a unit that starts only as root
           printf '[Service]\nExecStartPre=/bin/sh -c "test $$(id -u) = 0"\n' | sudo tee "$unit.d/only-root.conf" >/dev/null
           sudo systemctl daemon-reload
           if sudo STARTUP_TIMEOUT=30 bash scripts/move-service-user.sh --apply; then echo "::error::a failed start was reported as done"; exit 1; fi
@@ -510,7 +523,7 @@ jobs:
           # the reader of the output goes away at once: the change is still carried through
           sudo bash scripts/move-service-user.sh --apply | head -1
           test "$(runs_as)" = papital
-          sudo grep -h 'DONE' /var/lib/papital-erp/service-user-move/move-*.log | tail -1 | grep -q .
+          sudo sh -c 'grep -F DONE "$(ls -t /var/lib/papital-erp/service-user-move/move-*.log | head -1)"'
           # the command of an older guide does not hand the jobs back to root
           sudo bash scripts/install-ops-cron.sh root
           grep -qE '^[0-9]+ [0-9]+ \* \* \* papital bash /opt/papital-erp/scripts/backup.sh' /etc/cron.d/papital-erp

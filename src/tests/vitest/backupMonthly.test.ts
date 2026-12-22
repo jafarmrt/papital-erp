@@ -202,9 +202,14 @@ describe('backup_monthly_monitor: the monitor reports a monthly backup that fail
     fs.writeFileSync(path.join(h.stateDir, 'first_run'), `${now() - 9_000_000}\n`);
     await h.monitor();
     expect(h.srv.sent.join('\n')).not.toContain(alertText('monthly_missing'));
-    fs.writeFileSync(path.join(h.stateDir, 'monthly_awaited'), `${now() - 37 * 3600}\n`);
+    const awaited = path.join(h.stateDir, 'monthly_awaited');
+    expect(Math.abs(Number(fs.readFileSync(awaited, 'utf8')) - now())).toBeLessThan(60);
+    fs.writeFileSync(awaited, `${now() - 37 * 3600}\n`);
     await h.monitor();
     expect(h.srv.sent.join('\n')).toContain(alertText('monthly_missing'));
+    writeReport('ok', now());
+    await h.monitor();
+    expect(fs.existsSync(awaited)).toBe(false);
   });
 
   it('is silent without a report and with a fresh good one', async () => {

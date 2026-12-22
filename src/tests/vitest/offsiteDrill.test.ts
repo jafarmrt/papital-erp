@@ -89,12 +89,17 @@ describe('offsite_restore_drill: the newest off-server copy is downloaded and re
     shim('id', 'case "$*" in -u) echo 0 ;; -un) echo root ;; *) exec /usr/bin/id "$@" ;; esac');
     shim('stat', 'case "$*" in *backups) echo daemon ;; *logs) echo root ;; *) exec /usr/bin/stat "$@" ;; esac');
     shim('runuser', '[ "$2" = daemon ] || exit 1\nshift 3\nAS_USER=daemon exec "$@"');
+    // whoever names a file of the owner on a command line is recorded: root must not open one by its path
+    for (const tool of ['cat', 'sh', 'mktemp', 'test']) {
+      shim(tool, `case "$*" in *rclone.conf*|*/copy/*) echo "\${AS_USER:-root} ${tool}" >> "$FAKE_LOG.users" ;; esac\nexec /usr/bin/${tool} "$@"`);
+    }
     for (const args of [[], ['--kept-passwords']]) {
       const r = s.run(args, 'first\nsecond\n');
       expect(r.status, r.out).toBe(0);
     }
     const users = fs.readFileSync(`${s.log}.users`, 'utf8').trim().split('\n');
-    expect(users.length).toBeGreaterThan(8);
+    expect(users).toContain('daemon cat');
+    expect(users).toContain('daemon sh');
     expect(users.filter(l => !l.startsWith('daemon '))).toEqual([]);
   });
 

@@ -26,6 +26,7 @@ umask 022
 
 APP_DIR="${APP_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 # without links, like the folders below: a folder of the app is told from its code by its path
+GIVEN_DIR="$APP_DIR"
 APP_DIR="$(readlink -f "$APP_DIR")"
 NEW_USER="${SERVICE_USER:-papital}"
 SERVICE_NAME="papital-erp"
@@ -44,7 +45,14 @@ case "${1:-}" in
   *) echo "Usage: sudo bash scripts/move-service-user.sh [--apply | --rollback]" >&2; exit 2 ;;
 esac
 
-log()  { echo "[$(date '+%H:%M:%S')] $*"; }
+LOG_FILE=""
+# never fails: when nothing takes the output any more, it and that of every later command goes to the log file alone
+log() {
+  echo "[$(date '+%H:%M:%S')] $*" 2>/dev/null && return 0
+  [ -n "$LOG_FILE" ] || return 0
+  exec >> "$LOG_FILE" 2>&1
+  echo "[$(date '+%H:%M:%S')] $*" || true
+}
 die()  { log "ERROR: $*"; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "Run it as root: sudo bash $APP_DIR/scripts/move-service-user.sh"
 cd "$APP_DIR" || die "Application directory not found: $APP_DIR"
@@ -119,7 +127,7 @@ writable_code() {
 running_jobs() {
   local job
   for job in backup backup-media-offsite backup-monthly; do
-    ! pgrep -f "^([^ ]*/)?bash $APP_DIR/scripts/$job\.sh( |\$)" >/dev/null 2>&1 || echo "$job.sh"
+    ! pgrep -f "^([^ ]*/)?bash ($APP_DIR|$GIVEN_DIR)/scripts/$job\.sh( |\$)" >/dev/null 2>&1 || echo "$job.sh"
   done
 }
 unit_node() { sed -nE 's/^[[:space:]]*ExecStart[[:space:]]*=[[:space:]]*([^[:space:]]+).*/\1/p' "$UNIT_FILE" | tail -1; }
@@ -207,9 +215,11 @@ put_back() {
   systemctl daemon-reload || rc=1
   while IFS='|' read -r kind a b path; do
     case "$kind" in
-      # nothing was handed over yet when the service was never stopped
-      dir) [ "${1:-}" != untouched ] || continue
-           if [ -d "$path" ] && [ ! -L "$path" ]; then chown -R -h "$a" "$path" || rc=1; chmod "$b" "$path" || rc=1; fi ;;
+      # what is inside was not handed over yet when the service was never stopped (the cron file gives logs/ itself)
+      dir) if [ -d "$path" ] && [ ! -L "$path" ]; then
+             if [ "${1:-}" = untouched ]; then chown -h "$a" "$path" || rc=1; else chown -R -h "$a" "$path" || rc=1; fi
+             chmod "$b" "$path" || rc=1
+           fi ;;
       env) chown "$a" "$APP_DIR/.env" || rc=1; chmod "$b" "$APP_DIR/.env" || rc=1 ;;
       made) if [ -d "$path" ] && [ ! -L "$path" ]; then chown -R -h root:root "$path" || rc=1; fi ;;
       # a server that had no schedule before keeps one when it is put back by hand later: backups never stop by it
@@ -227,15 +237,18 @@ put_back() {
 }
 
 # start_log <name>: from here on everything also goes to a log. A dropped SSH session or a closed pipe must not stop the
-# run half way: HUP and PIPE are ignored, and the log goes on without the terminal
+# run half way: HUP and PIPE are ignored, and the log goes on without the terminal. Ctrl-C reaches the log writer too: it
+# lives on, to show how the earlier layout is put back
 start_log() {
   [ ! -L "$STATE_DIR" ] || die "$STATE_DIR is a link"
-  install -d -m 700 "$(dirname "$STATE_DIR")" "$STATE_DIR"
+  # a parent that is there keeps its mode: it may be a folder of the system
+  [ -d "$(dirname "$STATE_DIR")" ] || install -d -m 700 "$(dirname "$STATE_DIR")"
+  install -d -m 700 "$STATE_DIR"
   trap '' HUP PIPE
   LOG_FILE="$STATE_DIR/$1-$(date +%Y%m%d-%H%M%S).log"
   ( umask 077; : > "$LOG_FILE" )
   # (the log writer lets go of the update lock it inherits, or the backup of step 5 would wait for this very run)
-  exec > >(exec 9>&-; exec tee -a --output-error=warn "$LOG_FILE") 2>&1
+  exec > >(trap '' INT TERM; exec 9>&-; exec tee -a --output-error=warn "$LOG_FILE") 2>&1
 }
 
 take_lock() {
