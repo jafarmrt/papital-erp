@@ -393,6 +393,13 @@
       "when": 1800183000000,
       "tag": "0055_storefront_collection_places",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1800183100000,
+      "tag": "0056_payslip_version_and_amounts_editor",
+      "breakpoints": true
     }
   ]
 }

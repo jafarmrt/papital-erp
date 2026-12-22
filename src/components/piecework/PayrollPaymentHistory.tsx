@@ -17,6 +17,8 @@ interface PayrollPaymentHistoryProps {
   initiallyOpen: boolean;
   /** v9.0.320 (TD-805): ابطال پرداخت فقط با «پرداخت و ابطال پرداخت فیش» */
   canVoid: boolean;
+  /** v12: the viewer holds the key but not the duty on this payslip: the button is shown disabled, with the reason */
+  voidRefusal?: string;
   onVoided: () => void;
 }
 
@@ -24,7 +26,7 @@ interface PayrollPaymentHistoryProps {
  * سابقه پرداخت‌های یک فیش در پنجره پرداخت. v8.0.31 (TD-283، تصمیم مالک محصول — گزینه الف): هر پرداخت ابطال‌نشده با ذکر
  * دلیل ابطال می‌شود (POST /piecework/payrolls/:id/payments/:transactionId/void)؛ پرداخت ابطال‌شده با برچسب می‌ماند.
  */
-export function PayrollPaymentHistory({ payrollId, payments, loading, initiallyOpen, canVoid, onVoided }: PayrollPaymentHistoryProps) {
+export function PayrollPaymentHistory({ payrollId, payments, loading, initiallyOpen, canVoid, voidRefusal, onVoided }: PayrollPaymentHistoryProps) {
   const [open, setOpen] = useState(initiallyOpen);
   const [voidTarget, setVoidTarget] = useState<TreasuryTransaction | null>(null);
 
@@ -83,7 +85,9 @@ export function PayrollPaymentHistory({ payrollId, payments, loading, initiallyO
                   <button
                     type="button"
                     onClick={() => setVoidTarget(p as TreasuryTransaction)}
-                    className="px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200 rounded-md hover:bg-rose-50 cursor-pointer"
+                    disabled={!!voidRefusal}
+                    title={voidRefusal}
+                    className="px-2 py-0.5 text-[10px] font-bold text-rose-700 border border-rose-200 rounded-md hover:bg-rose-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     ابطال پرداخت
                   </button>

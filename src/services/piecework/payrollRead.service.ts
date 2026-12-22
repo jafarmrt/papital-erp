@@ -17,6 +17,8 @@ const payrollHeadColumns = {
 
 const payrollPersonnelColumns = {
   personnelName: personnel.fullName,
+  // v12: the person the payslip pays does not approve or pay it (`payrollDutyRefusal`), so the screens read their user
+  personnelUserId: personnel.userId,
   personnelCode: personnel.personnelCode,
   jobTitle: personnel.jobTitle,
   cardNumber: personnel.cardNumber,
@@ -67,6 +69,9 @@ const payrollPaymentColumns = {
   createdById: pieceworkPayrolls.createdById,
   // v11: who approved it; its issuer pays it only when another user did
   approvedById: pieceworkPayrolls.approvedById,
+  // v12 (migration 0056): who last changed its amounts, and the version an edit or an approval sends back
+  amountsEditedById: pieceworkPayrolls.amountsEditedById,
+  version: pieceworkPayrolls.version,
   // v10.0.199 (TD-1085): فیش پیش‌پرداخت و دلیلش در فهرست و چاپ
   isPrepayment: pieceworkPayrolls.isPrepayment,
   prepaymentReason: pieceworkPayrolls.prepaymentReason,
@@ -215,7 +220,6 @@ export class PayrollReadService {
   static async getPayrollDetail(id: number) {
     const [pay] = await orm.select({
       ...payrollHeadColumns,
-      personnelUserId: personnel.userId,
       ...payrollPersonnelColumns,
       nobitexUsername: personnel.nobitexUsername,
       ...payrollAmountColumns,

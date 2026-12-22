@@ -4,6 +4,7 @@ import { personnel, pieceworkLogs, pieceworkPersonnelRates, pieceworkTasks, prod
 import { fin } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
 import { PieceworkService } from '../../services/piecework.service.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { newTask, newWorker } from '../invariants/payrollScenarios.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient } from './fiscalClosingTests.js';
@@ -425,7 +426,7 @@ export async function runPieceworkEntryTests(shouldRun: ShouldRun): Promise<Test
       if (issued.status !== 201 || !payrollId) problems.push(`issuing the payslip answered ${issued.status} ${brief(issued.body)}`);
       if (payrollId) {
         // v10.0.193 (TD-1083): a payslip is issued as a draft, so the status change approves it
-        const toApproved = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { status: 'approved' });
+        const toApproved = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'approved' });
         if (toApproved.status !== 200) problems.push(`approving the payslip answered ${toApproved.status}`);
         const del = await admin.del(`/api/piecework/payrolls/${payrollId}`);
         if (del.status !== 200) problems.push(`deleting the payslip answered ${del.status} ${brief(del.body)}`);

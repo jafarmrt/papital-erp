@@ -124,7 +124,10 @@ describe('piecework_one_data_layer_td_1361', () => {
     client.setQueryData(QUERY_KEYS.accounting.vouchers({ page: 1 }), { data: [] });
     render(<Page client={client} />);
     await waitFor(() => expect(hook.loading).toBe(false));
-    await act(async () => { await hook.handleUpdatePayrollStatus(9, 'approved'); });
+    await act(async () => { await hook.handleUpdatePayrollStatus({ id: 9, version: 4, netPayable: 500 }, 'approved'); });
+    // v12: the approval names the version and the net the user saw
+    const [, sent] = fetchJson.mock.calls.find(([url]) => url === '/piecework/payrolls/9/status') ?? [];
+    expect(JSON.parse(String((sent as { body?: string } | undefined)?.body))).toEqual({ status: 'approved', version: 4, expectedNetPayable: 500 });
     await waitFor(() => expect(callsOf('/piecework/payrolls')).toBe(2));
     expect(client.getQueryState(QUERY_KEYS.accounting.treasury())?.isInvalidated).toBe(true);
     expect(client.getQueryState(QUERY_KEYS.accounting.vouchers({ page: 1 }))?.isInvalidated).toBe(true);

@@ -3,6 +3,7 @@ import { orm } from '../../db/drizzle.js';
 import { workflowTasks } from '../../db/schema.js';
 import { approvalInboxInstanceLink } from '../../lib/notifications/notificationNotices.js';
 import { notifyWorkflowTasksArrived } from '../../services/workflow/workflowTaskNotice.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, newTask, newWorker } from '../invariants/payrollScenarios.js';
 import { createHarness, draftSalesDocument } from '../security/workflowTestHarness.js';
 import { TestCaseResult } from '../types.js';
@@ -69,7 +70,7 @@ export async function runMessengerNoticeTests(shouldRun: ShouldRun): Promise<Tes
       if (Number(pay?.net_payable) !== PAYSLIP_AMOUNT) throw new Error(`setup: the payslip pays ${String(pay?.net_payable)}, expected ${PAYSLIP_AMOUNT}`);
       if ((await bellOf(owner.userId, APPROVED_TITLE)).length !== 0) problems.push('issuing a draft payslip already notified its owner');
 
-      const approved = await approver.put(`/api/piecework/payrolls/${payrollId}/status`, { status: 'approved' });
+      const approved = await approver.put(`/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'approved' });
       if (approved.status !== 200) throw new Error(`approve: ${brief(approved)}`);
       const bell = await bellOf(owner.userId, APPROVED_TITLE);
       const message = String(bell[0]?.message ?? '');
@@ -89,7 +90,7 @@ export async function runMessengerNoticeTests(shouldRun: ShouldRun): Promise<Tes
       const loner = await newWorker('notice worker without user');
       await addLog(loner, await newTask(), '2026-04-09', 400_000);
       const lonerIssued = await issuer.post('/api/piecework/payrolls/generate', { personnelId: loner, startDate: '2026-04-01', endDate: '2026-04-30' });
-      const lonerApproved = await approver.put(`/api/piecework/payrolls/${idOf(lonerIssued)}/status`, { status: 'approved' });
+      const lonerApproved = await approver.put(`/api/piecework/payrolls/${idOf(lonerIssued)}/status`, { version: await payrollVersion(idOf(lonerIssued)), status: 'approved' });
       if (lonerApproved.status !== 200) problems.push(`approving the payslip of a personnel without a user answered ${brief(lonerApproved)}, expected 200`);
       const [stray] = await q('SELECT count(*)::int AS n FROM notifications WHERE title = $1', [APPROVED_TITLE]);
       if (Number(stray?.n) !== 1) problems.push(`a personnel without a user produced a notice (${String(stray?.n)} in all)`);

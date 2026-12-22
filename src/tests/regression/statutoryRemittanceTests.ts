@@ -5,6 +5,7 @@ import { fin } from '../../lib/financialDecimal.js';
 import { FinancialHealthService } from '../../services/accounting/financialHealth.service.js';
 import { TreasuryTransactionService } from '../../services/accounting/treasury/treasuryTransaction.service.js';
 import { miscContraAccountId } from '../fixtures/treasuryParty.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, fundedBank, newTask, newWorker, personNet } from '../invariants/payrollScenarios.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, accountIdsByCode, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient, sandboxClientWith } from './fiscalClosingTests.js';
@@ -53,7 +54,7 @@ async function approvedPayslip(admin: Admin, personnelId: number, period: { star
   const issued = await admin.post('/api/piecework/payrolls/generate', { personnelId, ...period });
   const payrollId = Number(field(issued, 'id'));
   if (issued.status !== 201 || !payrollId) throw new Error(`setup: payslip ${brief(issued)}`);
-  const approved = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { status: 'approved' });
+  const approved = await admin.put(`/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'approved' });
   if (approved.status !== 200) throw new Error(`setup: approve ${brief(approved)}`);
   return payrollId;
 }
