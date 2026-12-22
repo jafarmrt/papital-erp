@@ -10580,6 +10580,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v10.1.45 closing sweep: accounting server observations of package 3 (OBS-R1-42, OBS-R1-43, OBS-R1-48)
   const { runAccountingSweepTests } = await import('../regression/accountingSweepTests.js');
   results.push(...await runAccountingSweepTests(shouldRun));
+  const { runFinancialRatiosTests } = await import('../regression/financialRatiosTests.js');
+  results.push(...await runFinancialRatiosTests(shouldRun));
+  const { runIncomeStatementTests } = await import('../regression/incomeStatementTests.js');
+  results.push(...await runIncomeStatementTests(shouldRun));
   const { runClosingPartyDetailTests } = await import('../regression/closingPartyDetailTests.js');
   results.push(...await runClosingPartyDetailTests(shouldRun));
   const { runFiscalYearOrderTests } = await import('../regression/fiscalYearOrderTests.js');
@@ -10738,6 +10742,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Series 10.1 D-03 PR4 (v10.1.15): the purchase report, the sales charts and the dashboard sales widget
   const { runPurchaseReportTests } = await import('../regression/purchaseReportTests.js');
   results.push(...await runPurchaseReportTests(shouldRun));
+  const { runLedgerCheckVoidedTests } = await import('../regression/ledgerCheckVoidedTests.js');
+  results.push(...await runLedgerCheckVoidedTests(shouldRun));
   const { runSalesEventsTests } = await import('../regression/salesEventsTests.js');
   results.push(...await runSalesEventsTests(shouldRun));
   // Package 8 PR D (v9.0.323+): lead link of a document edit, stock count lines, production receipts, return lookup, numbers

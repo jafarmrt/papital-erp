@@ -10,9 +10,10 @@ import { SalesSummary } from './SalesSummary';
 import { SalesTopLists } from './SalesTopLists';
 import { fetchSalesReportExport, useSalesReport } from '../../../hooks/reports/useSalesReport';
 import { useReportMoney } from '../../../hooks/reports/useReportMoney';
+import { voidedLedgerSheets } from '../../../lib/reports/ledgerCheck';
 import { downloadReportWorkbook } from '../../../lib/reports/reportWorkbook';
 import {
-  defaultSalesParams, salesFilterMeta, salesReportFileName, salesReportSheet, salesTopSheets,
+  defaultSalesParams, salesAmountUnit, salesFilterMeta, salesReportFileName, salesReportSheet, salesTopSheets,
   type SalesFilterLabels, type SalesReportParams,
 } from '../../../lib/reports/salesReport';
 import { getTodayIsoDate } from '../../../utils';
@@ -39,7 +40,7 @@ export function SalesReportTab() {
   const filterMeta = salesFilterMeta(params, labels);
   const exportExcel = async () => {
     const full = await fetchSalesReportExport(params);
-    await downloadReportWorkbook([salesReportSheet(full, filterMeta), ...salesTopSheets(full)], salesReportFileName(full.range));
+    await downloadReportWorkbook([salesReportSheet(full, filterMeta), ...salesTopSheets(full), ...voidedLedgerSheets(full.range, salesAmountUnit(full.currency), full.ledger)], salesReportFileName(full.range));
   };
 
   const printMeta = report ? salesReportSheet(report, filterMeta).meta : [];

@@ -1,9 +1,10 @@
-import { AlertTriangle, CheckCircle2, Scale } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import { REPORT_COMPARE_LABELS, rangeLabel } from '../../../lib/reports/reportPeriods';
 import type { SalesReport } from '../../../lib/reports/salesReport';
 import { fin } from '../../../lib/financialDecimal';
-import { formatPersianCode, formatPersianNumber } from '../../../utils';
+import { formatPersianNumber } from '../../../utils';
+import { LedgerCheckPanel } from '../LedgerCheckPanel';
 
 /**
  * v10.1.8 (D-03، طرح گزارش‌های مدیریتی §۲.۳ و §۲.۴): کارت‌های جمع گزارش فروش، مقایسه با دوره دیگر، سطر هم‌خوانی با دفتر کل
@@ -71,7 +72,17 @@ export function SalesSummary({ report, money }: { report: SalesReport; money: Re
         )}
         {comparison && <span>{REPORT_COMPARE_LABELS[comparison.mode]}: {rangeLabel(comparison.range)}</span>}
       </div>
-      <SalesLedgerLine report={report} money={money} />
+      <LedgerCheckPanel
+        ledger={report.ledger}
+        unavailable={report.ledgerUnavailable}
+        hasUnconverted={report.currency === 'all' && report.unconvertedDocuments > 0}
+        money={money}
+        texts={{
+          matched: 'فروش این گزارش با مانده حساب‌های فروش در دفتر کل برابر است.',
+          otherReasons: 'سند حسابداری فاکتوری هنوز صادر نشده، مبلغ یا تاریخ سند حسابداری با فاکتور یکی نیست، سند دستی روی حساب‌های فروش ثبت شده، یا حساب فروش در نگاشت حساب‌ها عوض شده است.',
+          filtered: 'هم‌خوانی با دفتر کل فقط بی پالایه مشتری، کالا، دسته، پروژه و کانال سنجیده می‌شود.',
+        }}
+      />
       {report.unconvertedDocuments > 0 && (
         <p className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-xl px-4 py-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -80,43 +91,6 @@ export function SalesSummary({ report, money }: { report: SalesReport; money: Re
             : `${formatPersianNumber(report.unconvertedDocuments)} سند این ارز نرخ تبدیل ندارد و بهای آن در سود ناخالص نیامده است.`}
         </p>
       )}
-    </div>
-  );
-}
-
-function SalesLedgerLine({ report, money }: { report: SalesReport; money: ReportMoney }) {
-  if (report.ledgerUnavailable === 'filtered') {
-    return (
-      <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 px-1">
-        <Scale className="w-4 h-4 shrink-0" />
-        هم‌خوانی با دفتر کل فقط بی پالایه مشتری، کالا، دسته، پروژه و کانال سنجیده می‌شود.
-      </p>
-    );
-  }
-  const ledger = report.ledger;
-  if (!ledger) return null;
-  // مبلغ ردیف ارزی دفتر به ریال گرد می‌شود (TD-260)، پس تفاوت کمتر از یک ریال گرد کردن است
-  const tolerance = report.currency === 'all' || report.currency === 'IRR' ? 1 : 0.01;
-  const matched = fin(ledger.difference).abs().lessThan(tolerance);
-  const accounts = ledger.accounts.map(a => `${formatPersianCode(a.code)} ${a.name}`).join('، ');
-  return (
-    <div className={`text-xs rounded-xl px-4 py-2 border ${matched
-      ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-      : 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-100'}`}
-    >
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 font-bold">
-        {matched ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <Scale className="w-4 h-4 shrink-0" />}
-        <span>هم‌خوانی با دفتر کل</span>
-        <span>گزارش: {money.format(ledger.reportNet)}</span>
-        <span>دفتر کل: {money.format(ledger.ledgerTotal)} (تأییدشده {money.format(ledger.approved)}، پیش‌نویس {money.format(ledger.draft)})</span>
-        <span>تفاوت: {money.format(ledger.difference)}</span>
-      </p>
-      <p className="mt-1 font-normal">
-        {matched
-          ? 'فروش این گزارش با مانده حساب‌های فروش در دفتر کل برابر است.'
-          : 'تفاوت یعنی سند حسابداری فاکتوری هنوز صادر نشده یا سند دستی روی حساب‌های فروش ثبت شده است.'}
-        {accounts && ` حساب‌ها: ${accounts}.`}
-      </p>
     </div>
   );
 }
