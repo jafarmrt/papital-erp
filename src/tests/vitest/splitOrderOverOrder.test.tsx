@@ -51,7 +51,7 @@ describe('split order over-ordering (TD-289)', () => {
   it('warns about the excess and blocks submitting until a reason is entered, then sends it', async () => {
     renderModal();
     fireEvent.change(screen.getByLabelText('تامین‌کننده'), { target: { value: 'تامین‌کننده الف' } });
-    fireEvent.change(screen.getByDisplayValue('10'), { target: { value: '12' } });
+    fireEvent.change(screen.getByDisplayValue('۱۰'), { target: { value: '12' } });
 
     expect(screen.getByText('سفارش بیش از درخواست')).toBeTruthy();
     expect(screen.getByText(/«سنگ فیروزه»: ۲ عدد بیش از مانده درخواست/)).toBeTruthy();
@@ -64,5 +64,20 @@ describe('split order over-ordering (TD-289)', () => {
     submit();
     await vi.waitFor(() => expect(fetchJson).toHaveBeenCalledTimes(1));
     expect(sentBody().overOrderReason).toBe('پک ۱۲ تایی');
+  });
+});
+
+// v12 full review, package 5: typing «2.5» one key at a time gave 25, and 25 was ordered
+describe('split order quantities with decimals', () => {
+  it('keeps the decimal point while typing and orders 2.5', async () => {
+    renderModal();
+    fireEvent.change(screen.getByLabelText('تامین‌کننده'), { target: { value: 'تامین‌کننده الف' } });
+    const quantity = screen.getByLabelText<HTMLInputElement>('مقدار خرید سنگ فیروزه در بسته ۱');
+    for (const typed of ['2', '2.', '2.5']) fireEvent.change(quantity, { target: { value: typed } });
+    expect(quantity.value).toBe('۲٫۵');
+    submit();
+    await vi.waitFor(() => expect(fetchJson).toHaveBeenCalledTimes(1));
+    const [group] = sentBody().orderGroups as Array<{ items: Array<{ quantity: number; unit: string }> }>;
+    expect(group.items).toMatchObject([{ quantity: 2.5, unit: 'عدد' }]);
   });
 });

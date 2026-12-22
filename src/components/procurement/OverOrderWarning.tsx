@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import { formatPersianNumber } from '../../utils';
+import { REQUISITION_QTY_SCALE } from '../../lib/procurement/procurementNumbers';
 
 export interface OverOrderedItem {
   key: string;
@@ -29,7 +30,7 @@ export function OverOrderWarning({ items, reason, onReasonChange }: OverOrderWar
       <ul className="list-disc pr-5 space-y-1 text-rose-900">
         {items.map(it => (
           <li key={it.key}>
-            «{it.itemName}»: {formatPersianNumber(it.excess)} {it.unit} بیش از مانده درخواست
+            «{it.itemName}»: {formatPersianNumber(it.excess, REQUISITION_QTY_SCALE)} {it.unit} بیش از مانده درخواست
           </li>
         ))}
       </ul>

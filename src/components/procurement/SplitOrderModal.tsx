@@ -3,7 +3,7 @@ import { X, ShoppingBag, Plus, Trash2, CheckCircle2, Building2, FileText, AlertC
 import { toast } from 'react-hot-toast';
 import { PurchaseRequisition, PurchaseRequisitionItemRow } from '../../types';
 import { fetchJson } from '../../api';
-import { formatPersianPrice, formatPersianNumber, parseCleanNumber, formatPersianDate, formatPersianCode } from '../../utils';
+import { formatPersianPrice, formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
 import { SearchableSelect } from '../SearchableSelect';
 import { useWarehousesQuery } from '../../hooks/queries/useSettingsQueries';
 import { useSupplierSelectOptions } from '../../hooks/useEntitySelectors';
@@ -14,7 +14,8 @@ import { OrderPriceWarning } from './OrderPriceNotice';
 import { orderPriceOverruns } from '../../lib/procurement/orderPriceLimit';
 import { requisitionRowRemaining } from '../../lib/procurement/requisitionFields';
 import { overOrdersFromError } from '../../lib/procurement/overOrderError';
-import { lineAmount, sumAmounts } from '../../lib/procurement/procurementNumbers';
+import { lineAmount, REQUISITION_QTY_SCALE, sumAmounts } from '../../lib/procurement/procurementNumbers';
+import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
 import { RialEquivalent } from '../common/RialEquivalent';
 
@@ -356,7 +357,8 @@ export function SplitOrderModal({
           itemName: i.itemName,
           quantity: Number(i.quantity),
           unitPrice: Number(i.unitPrice || 0),
-          unit: i.unit
+          // the unit stored on the row, not the form's «عدد» for a row without one: the server compares it with the item's
+          unit: requisitionItems.find(r => r.id === i.reqItemId)?.unit || undefined
         }))
       }));
 
@@ -489,14 +491,14 @@ export function SplitOrderModal({
                     } else if (liveRem > 0) {
                       statusBadge = (
                         <span className="px-2 py-0.5 bg-blue-100 text-blue-900 rounded-md font-bold text-[11px]">
-                          کسری: {formatPersianNumber(liveRem)} {item.unit}
+                          کسری: {formatPersianNumber(liveRem, REQUISITION_QTY_SCALE)} {item.unit}
                         </span>
                       );
                     } else {
                       statusBadge = (
                         <span className="px-2 py-0.5 bg-amber-100 text-amber-900 rounded-md font-bold text-[11px] flex items-center justify-center gap-1">
                           <AlertCircle className="w-3 h-3 text-amber-600" />
-                          مازاد: {formatPersianNumber(Math.abs(liveRem))} {item.unit}
+                          مازاد: {formatPersianNumber(Math.abs(liveRem), REQUISITION_QTY_SCALE)} {item.unit}
                         </span>
                       );
                     }
@@ -510,20 +512,20 @@ export function SplitOrderModal({
                         </td>
                         <td className="p-2.5 text-center font-bold text-slate-600">{item.unit || 'عدد'}</td>
                         <td className="p-2.5 text-center font-mono font-bold text-slate-800">
-                          {formatPersianNumber(item.requestedQty)}
+                          {formatPersianNumber(item.requestedQty, REQUISITION_QTY_SCALE)}
                         </td>
                         <td className="p-2.5 text-center font-mono text-slate-500">
-                          {formatPersianNumber(item.orderedQty || 0)}
+                          {formatPersianNumber(item.orderedQty || 0, REQUISITION_QTY_SCALE)}
                         </td>
                         <td className="p-2.5 text-center font-mono font-black text-amber-800 bg-amber-50/40">
-                          {formatPersianNumber(allocated)}
+                          {formatPersianNumber(allocated, REQUISITION_QTY_SCALE)}
                         </td>
                         <td className={`p-2.5 text-center font-mono font-black ${
                           liveRem === 0 ? 'text-emerald-700 bg-emerald-50/30' : 
                           liveRem > 0 ? 'text-blue-700 bg-blue-50/20' : 
                           'text-amber-700 bg-amber-50/30'
                         }`}>
-                          {formatPersianNumber(liveRem)}
+                          {formatPersianNumber(liveRem, REQUISITION_QTY_SCALE)}
                         </td>
                         <td className="p-2.5 text-center">
                           {statusBadge}
@@ -712,7 +714,7 @@ export function SplitOrderModal({
                                 value={it.id}
                                 disabled={isAlreadyInGroup}
                               >
-                                {it.itemName} ({formatPersianNumber(it.requestedQty)} {it.unit || 'عدد'})
+                                {it.itemName} ({formatPersianNumber(it.requestedQty, REQUISITION_QTY_SCALE)} {it.unit || 'عدد'})
                               </option>
                             );
                           })}
@@ -749,11 +751,13 @@ export function SplitOrderModal({
                                 </td>
                                 <td className="p-2 text-center font-bold text-slate-600">{it.unit}</td>
                                 <td className="p-2 text-center">
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
+                                  {/* v12 full review, package 5: the typed text stays until it is a number; before, «2.5» became 25 */}
+                                  <DecimalInput
+                                    min="0"
+                                    step="any"
+                                    aria-label={`مقدار خرید ${it.itemName} در بسته ${formatPersianNumber(pkg.packageNumber)}`}
                                     value={it.quantity === 0 ? '' : it.quantity}
-                                    onChange={e => handleUpdateItemField(pkg.id, it.reqItemId, 'quantity', parseCleanNumber(e.target.value, 0))}
+                                    onValueChange={text => handleUpdateItemField(pkg.id, it.reqItemId, 'quantity', Number(text) || 0)}
                                     className="w-24 p-1 text-center font-mono font-bold bg-white border border-slate-300 rounded focus:ring-1 focus:ring-amber-500 focus:outline-none"
                                   />
                                 </td>
