@@ -116,16 +116,17 @@ interface ScoreParts {
   owes: boolean;
   /** owes nothing, has assets and no overdrawn current ones */
   covered: boolean;
+  quickCovered: boolean;
   isLoss: boolean;
 }
 
 /** starts at 50; a part that has no value adds nothing, no debt counts as well covered, and a loss without sales as a loss */
-function scoreOf({ current, quick, debt, margin, owes, covered, isLoss }: ScoreParts): number {
+function scoreOf({ current, quick, debt, margin, owes, covered, quickCovered, isLoss }: ScoreParts): number {
   let score = 50;
   if (covered || (current !== null && current >= 1.5)) score += 15;
   else if (current !== null) score += current >= 1 ? 5 : -15;
 
-  if (covered || (quick !== null && quick >= 1)) score += 10;
+  if (quickCovered || (quick !== null && quick >= 1)) score += 10;
   else if (quick !== null && quick < 0.7) score -= 10;
 
   if (debt === null) score -= owes ? 15 : 0;
@@ -187,7 +188,7 @@ export function financialRatiosOf(a: RatioAmounts, periodDays: number): Financia
       profitability: isLoss ? 'danger' : levelOf(netProfitMargin(EXACT), [['excellent', v => v >= 20], ['good', v => v >= 8]], 'warning'),
       efficiency: levelOf(yearlyTurnover, [['excellent', v => v >= 1.5], ['good', v => v >= 0.8]], 'warning'),
       overallScore: hasAmounts
-        ? scoreOf({ current: currentRatio(EXACT), quick: quickRatio(EXACT), debt: debtRatio(EXACT), margin: netProfitMargin(EXACT), owes, covered, isLoss })
+        ? scoreOf({ current: currentRatio(EXACT), quick: quickRatio(EXACT), debt: debtRatio(EXACT), margin: netProfitMargin(EXACT), owes, covered, quickCovered: covered && !fin(a.quickAssets).isNegative(), isLoss })
         : null,
     },
   };

@@ -36,7 +36,7 @@ const KINDS: ReadonlyArray<{ kind: AccountKind; generalCodes: readonly string[];
 
 interface AccountPlace {
   kind: AccountKind;
-  /** in the balance sheet's current assets: its subsidiary account has a code of group 1 (`getBalanceSheet`) */
+  /** in the balance sheet's current assets: its subsidiary account is an asset with a code of group 1 (`getBalanceSheet`) */
   isCurrentAsset: boolean;
 }
 
@@ -61,7 +61,8 @@ async function accountPlaces(): Promise<Map<number, AccountPlace>> {
     const own = line.map(a => mapped.get(a.id) ?? (a.level === 'general' ? standard.get(a.code) : undefined)).find(kind => kind !== undefined);
     // an account without a parent belongs to the general account its code begins with
     const kind = own ?? (line.every(a => a.level !== 'general' && a.level !== 'group') ? standard.get(top.code.slice(0, 2)) : undefined);
-    if (kind) places.set(account.id, { kind, isCurrentAsset: (line.find(a => a.level === 'subsidiary') ?? account).code.startsWith('1') });
+    const row = line.find(a => a.level === 'subsidiary');
+    if (kind) places.set(account.id, { kind, isCurrentAsset: row?.accountType === 'asset' && row.code.startsWith('1') });
   }
   return places;
 }

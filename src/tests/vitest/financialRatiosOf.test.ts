@@ -65,6 +65,9 @@ describe('financialRatiosOf', () => {
   it('overdrawn current assets are not well covered, though nothing is owed', () => {
     const overdrawn = financialRatiosOf({ ...NOTHING, totalCurrentAssets: -500, quickAssets: -500, totalNonCurrentAssets: 900, totalEquity: 400 }, 30);
     expect(overdrawn.status).toMatchObject({ liquidity: null, overallScore: 65 });
+    // stock covers the overdrawn bank, but not quickly
+    const stockOnly = financialRatiosOf({ ...NOTHING, totalCurrentAssets: 200, quickAssets: -300, inventoryBalance: 500, totalEquity: 200 }, 30);
+    expect(stockOnly.status).toMatchObject({ liquidity: 'excellent', overallScore: 80 });
   });
 
   it('the smallest loss is a loss in the score too', () => {

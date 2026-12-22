@@ -106,10 +106,10 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
   ];
 }
 
-/** why there is no score: nothing asked yet, or no counted voucher gives an amount (in the chosen currency) */
+/** why there is no score: nothing asked yet, or every total is zero (in the chosen currency) */
 function noScoreText(r: FinancialRatiosReport | null): string {
   if (!r) return 'هنوز محاسبه نشده است';
-  return `سندهای تأییدشده تا این تاریخ مبلغی${r.currency ? ` به ${formatCurrencyLabel(r.currency)}` : ''} ندارند`;
+  return `جمع دارایی، بدهی، سرمایه و درآمد${r.currency ? ` به ${formatCurrencyLabel(r.currency)}` : ''} تا این تاریخ صفر است`;
 }
 
 function RatioCard({ card, status }: { card: RatioCardSpec; status?: string | null }) {

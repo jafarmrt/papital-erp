@@ -9,6 +9,11 @@ vi.mock('../../api', () => ({
   getAuthToken: () => null,
   isAbortError: () => false,
 }));
+vi.mock('../../components/common/JalaliDateInput', () => ({
+  JalaliDateInput: ({ value, onChange, placeholder }: { value: string; onChange: (iso: string) => void; placeholder?: string }) => (
+    <input aria-label={placeholder} value={value} onChange={e => onChange(e.target.value)} />
+  ),
+}));
 
 import { FinancialReportsTab } from '../../components/accounting/FinancialReportsTab';
 import { FinancialRatiosView } from '../../components/accounting/reports/FinancialRatiosView';
@@ -62,13 +67,13 @@ describe('the financial ratios page', () => {
 
   it('says why there is no score', () => {
     view(report(NOTHING, { periodStart: null }));
-    expect(screen.getByText('سندهای تأییدشده تا این تاریخ مبلغی ندارند')).toBeTruthy();
+    expect(screen.getByText('جمع دارایی، بدهی، سرمایه و درآمد تا این تاریخ صفر است')).toBeTruthy();
     cleanup();
     view(report(NOTHING, { currency: 'GBP' }));
-    expect(screen.getByText('سندهای تأییدشده تا این تاریخ مبلغی به پوند ندارند')).toBeTruthy();
+    expect(screen.getByText('جمع دارایی، بدهی، سرمایه و درآمد به پوند تا این تاریخ صفر است')).toBeTruthy();
   });
 
-  it('the tab button and the closing vouchers switch ask again for the chosen currency', async () => {
+  it('the tab button, the date, the button and the closing vouchers switch ask again for the chosen currency', async () => {
     fetchJson.mockResolvedValue({ report: report({}, { currency: 'EUR' }) });
     const nothing = vi.fn(async () => {});
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
@@ -86,7 +91,12 @@ describe('the financial ratios page', () => {
     await waitFor(() => expect(asked()).toBe('currency=EUR'));
     expect((await screen.findByRole('button', { name: 'یورو' })).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'همه ارزها' }).getAttribute('aria-pressed')).toBe('false');
+    fetchJson.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'محاسبه مجدد' }));
+    await waitFor(() => expect(asked()).toBe('currency=EUR'));
     fireEvent.click(screen.getByLabelText('همراه اسناد اختتامیه'));
     await waitFor(() => expect(asked()).toBe('currency=EUR&includeClosing=true'));
+    fireEvent.change(screen.getByLabelText('امروز'), { target: { value: '2026-03-20' } });
+    await waitFor(() => expect(asked()).toBe('asOfDate=2026-03-20&currency=EUR&includeClosing=true'));
   });
 });
