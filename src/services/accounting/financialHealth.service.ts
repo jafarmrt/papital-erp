@@ -331,7 +331,7 @@ export class FinancialHealthService {
           AND v.source_document_id IS NULL
           AND NOT EXISTS (
             SELECT 1 FROM journal_vouchers r
-            WHERE r.reference_id = v.id AND r.reference_number = 'REV-V' || v.voucher_number AND r.is_deleted = 0
+            WHERE r.reference_id = v.id AND r.reference_number = 'REV-V' || v.voucher_number AND r.is_deleted = 0 AND r.status <> 'draft'
           )
         ORDER BY v.id DESC
         LIMIT 50;

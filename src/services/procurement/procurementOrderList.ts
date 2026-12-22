@@ -5,7 +5,11 @@ import { createLedgerLocationResolver } from '../inventory/warehouseResolver.js'
 import { fin } from '../../lib/financialDecimal.js';
 import { groupRowsBy } from '../../lib/groupRows.js';
 import { procurementListPage } from '../../lib/procurement/procurementLists.js';
-import type { ProcurementOrder } from '../../types.js';
+import { isSystemAdminRole } from '../../lib/permissions/permissionCatalog.js';
+import { approvedEstimates, orderPriceOverruns, pendingOrderPrices, priceApprovalItem } from '../../lib/procurement/orderPriceLimit.js';
+import type { ProcurementOrder, ProcurementOrderPriceApproval, PurchaseRequisitionItemRow } from '../../types.js';
+import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
+import { orderUnitPrices } from './orderPriceApproval.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 
 export interface ProcurementOrderListParams {
@@ -41,6 +45,27 @@ function orderListConditions(params: ProcurementOrderListParams): SQL | undefine
   return and(...conditions);
 }
 
+/** The price state of an order far above its estimate: waiting for approval (not once it is delivered), or approved; else null */
+function priceApprovalOf(
+  doc: typeof documents.$inferSelect,
+  lines: Array<typeof documentItems.$inferSelect>,
+  requisitionRows: PurchaseRequisitionItemRow[],
+  viewer: { id?: number; role?: string },
+): ProcurementOrderPriceApproval | null {
+  const overruns = orderPriceOverruns(requisitionRows, orderUnitPrices({ currency: doc.currency, exchangeRate: doc.exchangeRate, items: lines }) ?? []);
+  if (overruns.length === 0) return null;
+  const approval = doc.orderPriceApproval;
+  const waiting = new Set(pendingOrderPrices(overruns, approval).map(o => o.itemId));
+  if (waiting.size > 0 && doc.status === 'final') return null;
+  const items = overruns.map(({ exactPrice: _exact, ...overrun }) => ({
+    ...overrun,
+    pending: waiting.has(overrun.itemId),
+    setByViewer: waiting.has(overrun.itemId) && !isSystemAdminRole(viewer.role) && (priceApprovalItem(approval, overrun.itemId)?.setByIds ?? []).some(id => id === viewer.id),
+  }));
+  const names = overruns.filter(o => !waiting.has(o.itemId)).map(o => priceApprovalItem(approval, o.itemId)?.approvedByName ?? '');
+  return { pending: waiting.size > 0, items, approvedByName: [...new Set(names)].filter(Boolean).join(' و ') };
+}
+
 /**
  * v9.0.347 (TD-691 / TD-698، B10-04 و B10-11، ت۲): فهرست سفارش‌های تدارکات فقط سندهای دارای پیوند درخواست است، و
  * فیلتر، شمارش و صفحه‌بندی در SQL انجام می‌شود. پیش‌تر برای هر صفحه همه رسیدها، پیش‌فاکتورها و درخواست‌ها در حافظه
@@ -48,6 +73,7 @@ function orderListConditions(params: ProcurementOrderListParams): SQL | undefine
  */
 export async function listProcurementOrders(
   params: ProcurementOrderListParams,
+  viewer: { id?: number; role?: string } = {},
   db: DbExecutor = orm,
 ): Promise<{ data: ProcurementOrder[]; total: number; page: number; limit: number }> {
   const { page, limit } = procurementListPage(params.page, params.limit);
@@ -61,6 +87,7 @@ export async function listProcurementOrders(
     requisitionId: purchaseRequisitions.id,
     requisitionCode: purchaseRequisitions.code,
     requisitionProject: purchaseRequisitions.projectName,
+    requisitionItems: purchaseRequisitions.items,
   })
     .from(documents)
     .innerJoin(purchaseRequisitions, eq(purchaseRequisitions.id, documents.procurementRequisitionId))
@@ -85,8 +112,10 @@ export async function listProcurementOrders(
   const warehouseNameOf = (code: string): string => resolveWarehouse(code)?.name || code;
 
   const linesByOrder = groupRowsBy(lines, line => line.documentId);
-  const data = pageRows.map(({ doc, requisitionId, requisitionCode, requisitionProject }): ProcurementOrder => {
+  const data = pageRows.map(({ doc, requisitionId, requisitionCode, requisitionProject, requisitionItems }): ProcurementOrder => {
     const docLines = linesByOrder.get(doc.id) ?? [];
+    const requisitionRows = Array.isArray(requisitionItems) ? requisitionItems as PurchaseRequisitionItemRow[] : [];
+    const estimates = approvedEstimates(requisitionRows);
     // v7.0.113 (TD-239): جمع مبلغ سفارش خرید با FinancialDecimal؛ خروجی API عددی می‌ماند
     let totalAmount = fin(0);
     const orderItems = docLines.map(line => {
@@ -103,6 +132,8 @@ export async function listProcurementOrders(
         unit: item?.unit || 'عدد',
         quantity,
         unitPrice: unitPrice.toNumber(),
+        // in rial, like the requisition; left out beside the prices of an order in another currency
+        ...(normalizeCurrency(doc.currency) === 'IRR' ? { estimate: estimates.get(line.itemId)?.estimate.toNumber() ?? null } : {}),
         totalPrice: lineTotal.toNumber(),
         location: line.location || docLines[0]?.location || '',
         locationName: warehouseNameOf(line.location || docLines[0]?.location || ''),
@@ -126,6 +157,8 @@ export async function listProcurementOrders(
       itemsCount: orderItems.length,
       items: orderItems,
       user: doc.user || 'کارشناس تدارکات',
+      version: doc.version,
+      priceApproval: priceApprovalOf(doc, docLines, requisitionRows, viewer),
     };
   });
   return { data, total: Number(total), page, limit };

@@ -25,6 +25,8 @@ export const purchaseRequisitions = pgTable('purchase_requisitions', {
   items: jsonb('items').notNull().default([]),
   /** v9.0.349 (TD-694, migration 0083): the requisition this one was consolidated into (status 'consolidated') */
   consolidatedIntoId: integer('consolidated_into_id').references((): AnyPgColumn => purchaseRequisitions.id),
+  /** The last user who changed the rows, their estimate or the project; an approval that leaves the initiator out leaves them out too (migration 0062) */
+  contentEditedById: integer('content_edited_by_id').references(() => users.id),
   isDeleted: integer('is_deleted').default(0),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
@@ -39,5 +41,6 @@ export const purchaseRequisitions = pgTable('purchase_requisitions', {
   // v9.0.449 (TD-614): an index leading with each foreign key column (migration 0094)
   idx_purchase_requisitions_assigned_to_id: index('idx_purchase_requisitions_assigned_to_id').on(table.assignedToId).where(sql`${table.assignedToId} IS NOT NULL`),
   idx_purchase_requisitions_requested_by_id: index('idx_purchase_requisitions_requested_by_id').on(table.requestedById).where(sql`${table.requestedById} IS NOT NULL`),
+  idx_purchase_requisitions_content_edited_by_id: index('idx_purchase_requisitions_content_edited_by_id').on(table.contentEditedById).where(sql`${table.contentEditedById} IS NOT NULL`),
 }));
 registerColumnRef('purchaseRequisitions.id', () => purchaseRequisitions.id);

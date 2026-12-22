@@ -10785,6 +10785,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runProcurementRequisitionTests(shouldRun));
   const { runProcurementOrderSyncTests } = await import('../regression/procurementOrderSyncTests.js');
   results.push(...await runProcurementOrderSyncTests(shouldRun));
+  const { runOrderPriceApprovalTests } = await import('../regression/orderPriceApprovalTests.js');
+  results.push(...await runOrderPriceApprovalTests(shouldRun));
 
   // Package 15 PR a (v9.0.332+): WooCommerce
   const { runWooNamesakeCustomerTests } = await import('../regression/wooNamesakeCustomerTests.js');
@@ -10999,6 +11001,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // TD-1239: a reversed voucher names its reversal; a reversal voucher stays out of draft
   const { runVoucherReversalLockTests } = await import('../regression/voucherReversalLockTests.js');
   results.push(...await runVoucherReversalLockTests(shouldRun));
+  const { runVoucherReversalApprovalTests } = await import('../regression/voucherReversalApprovalTests.js');
+  results.push(...await runVoucherReversalApprovalTests(shouldRun));
   // TD-1241: a voided document's reversal names its type in Persian
   const { runDocumentVoidReasonTests } = await import('../regression/documentVoidReasonTests.js');
   results.push(...await runDocumentVoidReasonTests(shouldRun));
@@ -11029,6 +11033,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPayrollVoucherDateTests(shouldRun));
   const { runPurchaseWorkflowGuardTests } = await import('../regression/purchaseWorkflowGuardTests.js');
   results.push(...await runPurchaseWorkflowGuardTests(shouldRun));
+  const { runRequisitionEditorTests } = await import('../regression/requisitionEditorTests.js');
+  results.push(...await runRequisitionEditorTests(shouldRun));
   // Lane L1 guide findings (v10.0.123+): move a treasury row to another document
   const { runTreasuryRelinkOptionsTests } = await import('../regression/treasuryRelinkOptionsTests.js');
   results.push(...await runTreasuryRelinkOptionsTests(shouldRun));

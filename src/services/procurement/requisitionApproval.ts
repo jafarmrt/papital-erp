@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import type { DbExecutor, DbTransaction } from '../../db/drizzle.js';
 import { purchaseRequisitions, users, workflowDefinitions, workflowInstances, workflowStates, workflowTasks, workflowTransitions } from '../../db/schema.js';
 import { AppError, ConflictError, ValidationError } from '../../errors/customErrors.js';
@@ -204,40 +204,41 @@ export async function ensureRequisitionApproved(
  * started the requisition's workflow and an approval step on the way to «تأییدشده» leaves the initiator out (the engine's
  * `initiatorExcluded`, system admin exempt). The desk disables «تفکیک و صدور فاکتور» on them with the reason; before, the
  * initiator filled the whole split form and only then got the 403 `WF_INITIATOR_EXCLUDED` of `ensureRequisitionApproved`.
+ * The last user who changed the requisition's content is left out in the same way (`WF_EDITOR_EXCLUDED`).
  */
 export async function requisitionsInitiatorCannotApprove(
   db: DbExecutor,
-  rows: ReadonlyArray<{ id: number; status?: string | null; workflowInstanceId?: number | null; requestedById?: number | null }>,
+  rows: ReadonlyArray<{ id: number; status?: string | null; workflowInstanceId?: number | null; requestedById?: number | null; contentEditedById?: number | null }>,
   viewer: { id?: number; role?: string },
 ): Promise<Set<number>> {
   const blocked = new Set<number>();
   const open = rows.filter(r => OPEN_REQUISITION_STATUSES.has(String(r.status)));
   if (!viewer.id || open.length === 0) return blocked;
   const signer = { userId: viewer.id, actorId: viewer.id, role: viewer.role };
-  const initiatorLeftOut = (graph: Awaited<ReturnType<typeof requisitionWorkflowGraph>>, fromStateId: number, startedBy: number | null) => {
+  const viewerLeftOut = (graph: Awaited<ReturnType<typeof requisitionWorkflowGraph>>, fromStateId: number) => {
     let currentStateId = fromStateId;
     for (let round = 0; round <= graph.states.length; round += 1) {
       const step = graph.states.find(s => s.id === currentStateId);
       const approve = step?.stateKey === APPROVED_STEP_KEY ? undefined : transitionFromStep({ ...graph, instance: { currentStateId } }, APPROVE_ACTION_KEYS);
       if (!approve) return false;
-      if (WorkflowTransitionExecutor.initiatorExcluded(approve, startedBy, signer)) return true;
+      if (WorkflowTransitionExecutor.initiatorExcluded(approve, signer.userId, signer)) return true;
       currentStateId = approve.toStateId;
     }
     return false;
   };
 
-  // review of #406: only the viewer's own running instances, with the columns the walk reads; a live graph is read once
-  // per workflow definition
+  // review of #406: only the running instances the viewer started or whose requisition they edited, with the columns the
+  // walk reads; a live graph is read once per workflow definition
   const withInstance = open.filter(r => r.workflowInstanceId);
+  const editedInstanceIds = withInstance.filter(r => r.contentEditedById === viewer.id).map(r => Number(r.workflowInstanceId));
   const instances = withInstance.length === 0 ? [] : await db.select({
     id: workflowInstances.id,
-    startedBy: workflowInstances.startedBy,
     currentStateId: workflowInstances.currentStateId,
     snapshotDsl: workflowInstances.snapshotDsl,
     workflowDefinitionId: workflowInstances.workflowDefinitionId,
   }).from(workflowInstances).where(and(
     inArray(workflowInstances.id, withInstance.map(r => Number(r.workflowInstanceId))),
-    eq(workflowInstances.startedBy, viewer.id),
+    editedInstanceIds.length === 0 ? eq(workflowInstances.startedBy, viewer.id) : or(eq(workflowInstances.startedBy, viewer.id), inArray(workflowInstances.id, editedInstanceIds)),
     eq(workflowInstances.status, 'IN_PROGRESS'),
   ));
   const liveGraphs = new Map<number, ReturnType<typeof requisitionWorkflowGraph>>();
@@ -252,7 +253,7 @@ export async function requisitionsInitiatorCannotApprove(
     const graph = isUsableSnapshot(instance.snapshotDsl as WorkflowSnapshotDsl | null)
       ? await requisitionWorkflowGraph(instance, db)
       : await liveGraphOf(instance.workflowDefinitionId);
-    if (initiatorLeftOut(graph, instance.currentStateId, instance.startedBy)) {
+    if (viewerLeftOut(graph, instance.currentStateId)) {
       const req = withInstance.find(r => Number(r.workflowInstanceId) === instance.id);
       if (req) blocked.add(req.id);
     }
@@ -261,7 +262,7 @@ export async function requisitionsInitiatorCannotApprove(
   // review 2 of #406: a requisition with no instance gets one in its requester's name on its first action
   // (`ensureRequisitionInstance`), so for its requester the walk starts at the first step of the active definition's
   // published design, as `startInstance` does (review 3: never the step tables, which may hold an unpublished draft)
-  const ownWithout = open.filter(r => !r.workflowInstanceId && r.requestedById === viewer.id);
+  const ownWithout = open.filter(r => !r.workflowInstanceId && (r.requestedById === viewer.id || r.contentEditedById === viewer.id));
   if (ownWithout.length > 0) {
     const [definition] = await db.select({ id: workflowDefinitions.id }).from(workflowDefinitions)
       .where(and(eq(workflowDefinitions.entityType, 'purchase_requisition'), eq(workflowDefinitions.isActive, 1)))
@@ -269,7 +270,7 @@ export async function requisitionsInitiatorCannotApprove(
     const design = definition ? await publishedDesignOf(db, definition.id) : null;
     const graph = isUsableSnapshot(design) ? { states: design.states ?? [], transitions: design.transitions ?? [] } : null;
     const initial = graph?.states.find(state => state.stateType === 'initial');
-    if (graph && initial && initiatorLeftOut(graph, initial.id, viewer.id)) {
+    if (graph && initial && viewerLeftOut(graph, initial.id)) {
       for (const r of ownWithout) blocked.add(r.id);
     }
   }

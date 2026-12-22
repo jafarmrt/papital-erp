@@ -111,7 +111,10 @@ router.put('/accounting/vouchers/:id', authorizePermission('accounting.vouchers'
 router.delete('/accounting/vouchers/:id', authorizePermission('accounting.vouchers'), idempotency({ scope: 'accounting' }), validate(paramsIdSchema), asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   const before = await AccountingService.getJournalVoucherById(id); // v9.0.295 (TD-555): ممیزی حذف کل سند را دارد
-  const result = await AccountingService.deleteJournalVoucher(id, { mayAdjustControl: await can(req.user, CONTROL_ADJUSTMENT_PERMISSION) });
+  const result = await AccountingService.deleteJournalVoucher(id, {
+    mayAdjustControl: await can(req.user, CONTROL_ADJUSTMENT_PERMISSION),
+    mayApprove: await can(req.user, 'accounting.vouchers_approve'), // v12 (full review fixes, package 2)
+  });
   await logActivity({
     userId: req.user?.id,
     username: req.user?.username || 'system',
@@ -137,7 +140,9 @@ router.post('/accounting/vouchers/:id/reverse', authorizePermission('accounting.
     username: req.user?.fullName || req.user?.username,
     manualEntry: true, // v9.0.294 (TD-552، ت۸): سند منشأدار فقط با ابطال منشأ برمی‌گردد
     mayAdjustControl: await can(req.user, CONTROL_ADJUSTMENT_PERMISSION), // v11 phase 6.1b (M3)
+    mayApprove: await can(req.user, 'accounting.vouchers_approve'), // v12: بی این مجوز، سند برگشت پیش‌نویس می‌ماند
   });
+  const isDraft = reversalVoucher.status === 'draft';
 
   await logActivity({
     userId: req.user?.id,
@@ -146,13 +151,15 @@ router.post('/accounting/vouchers/:id/reverse', authorizePermission('accounting.
     action: 'CREATE',
     entity: 'journal_voucher',
     entityId: String(reversalVoucher.id),
-    description: `صدور سند معکوس شماره #${reversalVoucher.voucherNumber} برای سند شماره #${id}${reason ? ` (علت: ${reason})` : ''}`,
+    description: `صدور سند معکوس${isDraft ? ' پیش‌نویس' : ''} شماره #${reversalVoucher.voucherNumber} برای سند شماره #${id}${reason ? ` (علت: ${reason})` : ''}`,
     details: { originalVoucherId: id, reversalVoucherId: reversalVoucher.id, reason },
     ipAddress: req.ip || '',
   });
 
   res.status(201).json({
-    message: `سند معکوس شماره #${reversalVoucher.voucherNumber} با موفقیت صادر گردید.`,
+    message: isDraft
+      ? `سند برگشتی شماره #${reversalVoucher.voucherNumber} پیش‌نویس ثبت شد؛ پس از تأیید کاربر دیگر در دفاتر می‌آید و تا آن زمان سند اصلی سر جایش است.`
+      : `سند معکوس شماره #${reversalVoucher.voucherNumber} با موفقیت صادر گردید.`,
     voucher: reversalVoucher
   });
 }));
