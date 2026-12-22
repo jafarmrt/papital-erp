@@ -6,7 +6,8 @@ import { users } from '../../db/schema.js';
 import { logger } from '../../middleware/logger.js';
 import { AppError } from '../../errors/customErrors.js';
 import { notifyAdmins } from '../notifications/securityNotices.js';
-import { LOGIN_STATE_UNREADABLE_MESSAGE, passwordChangeLockoutMessage, usernameLockoutMessage } from '../../lib/auth/loginLockout.js';
+import { LOGIN_STATE_UNREADABLE_MESSAGE, passwordChangeLockoutMessage, secondStepLockoutMessage, usernameLockoutMessage } from '../../lib/auth/loginLockout.js';
+import { SECOND_STEP_LOCKED } from '../../lib/auth/secondStep.js';
 
 /**
  * v7.0.28 (TD-186 / audit P1-5) — Login hardening
@@ -54,6 +55,19 @@ export function markPasswordNotChecked(res: ResponseLocals): void {
 export function passwordWasNotChecked(res: ResponseLocals): boolean {
   return res.locals.loginPasswordNotChecked === true;
 }
+
+/**
+ * The password was right and the sign-in waits for the code of the second step: not a failure of the address limiter either.
+ * The failure counts of the account stay as they are, so the answer never clears a streak of wrong codes.
+ */
+export function markSecondStepAsked(res: ResponseLocals): void {
+  res.locals.loginSecondStepAsked = true;
+}
+
+export function isLoginFailure(res: ResponseLocals & { statusCode: number }): boolean {
+  return res.statusCode >= 400 && !passwordWasNotChecked(res) && res.locals.loginSecondStepAsked !== true;
+}
+
 /** After this quiet period since the last failure, a failure streak starts again from zero */
 const STREAK_RESET_AFTER_MS = 24 * 60 * 60 * 1000;
 
@@ -126,6 +140,7 @@ export function resetPhantomLockouts(): void {
   pairFailures.clear();
   phantomAccountFailures.clear();
   passwordChangeFailures.clear();
+  secondStepFailures.clear();
 }
 
 // --- v10.0.191 (TD-961, OBS-R1-29): wrong «current password» answers of the profile password change ---------
@@ -155,6 +170,32 @@ export function resetPasswordChangeFailures(userId: number): void {
 /** The 429 error of a locked password change; `details` carries `locked` and `remainingMinutes`, as the login lock does. */
 export function passwordChangeLockedError(minutes: number): AppError {
   return new AppError(passwordChangeLockoutMessage(minutes), 429, 'PASSWORD_CHANGE_LOCKED', { locked: true, remainingMinutes: minutes });
+}
+
+// --- full review, package 1: wrong codes of the second sign-in step in the profile. A count of its own that a right
+// code ends, or a manager who turns the step off: a right password says nothing about who holds the phone.
+const secondStepFailures = new Map<string, FailureState>();
+
+/** Minutes left on the user's lock of the second step in the profile, or null when a code may be tried. */
+export function secondStepLockMinutes(userId: number): number | null {
+  const until = activeMemoryLock(secondStepFailures, passwordChangeKey(userId));
+  return until > 0 ? remainingMinutes(until) : null;
+}
+
+/** Records one wrong code; returns the lock it causes in minutes (0 = none yet). */
+export function recordSecondStepFailure(userId: number): number {
+  const { count, lockMinutes } = bumpMemoryCounter(secondStepFailures, passwordChangeKey(userId), LOCKOUT_THRESHOLD);
+  if (lockMinutes > 0) logger.warn(`[Second Step Lockout] user ID ${userId} locked for ${lockMinutes} minute(s) after ${count} wrong codes`);
+  return lockMinutes;
+}
+
+export function resetSecondStepFailures(userId: number): void {
+  secondStepFailures.delete(passwordChangeKey(userId));
+}
+
+/** The 429 of the second step in the profile, after wrong passwords or wrong codes in a row */
+export function secondStepLockedError(minutes: number): AppError {
+  return new AppError(secondStepLockoutMessage(minutes), 429, SECOND_STEP_LOCKED, { locked: true, remainingMinutes: minutes });
 }
 
 /**
