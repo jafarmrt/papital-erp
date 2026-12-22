@@ -93,6 +93,12 @@ describe('the check of the rows in the window', () => {
     expect(check({}).isDuplicateInDb).toBe(true);
   });
 
+  it('no rule of a new item, and nothing only the server can tell, stops an exported row of a live item', () => {
+    const cells = { 'موجودی کل': 5, [ITEM_REORDER_POINT_COLUMN]: -2 };
+    expect(check({ ...cells, [ITEM_EXPORT_STAMP_COLUMN]: 'v1|7|t|x|y|' })).toMatchObject({ hasPrefixMismatch: false, hasCellError: false, issues: [] });
+    expect(check({ ...cells, [ITEM_EXPORT_STAMP_COLUMN]: 'v1|8|t|x|y|' })).toMatchObject({ hasPrefixMismatch: true, hasCellError: true });
+  });
+
   it('a negative reorder point or weight is refused', () => {
     expect(check({ [ITEM_REORDER_POINT_COLUMN]: -1 }).hasCellError).toBe(true);
     expect(check({ 'وزن': '-۲' }).hasCellError).toBe(true);

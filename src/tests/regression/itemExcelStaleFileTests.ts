@@ -325,6 +325,13 @@ async function warehouseColumnsCase(ctx: Ctx): Promise<string> {
     const own = await importItemFile(ctx.post, { rows: [{ 'کد کالا': item.code, 'نام محصول': item.name, 'رنگ': 'مسی', [oldColumn]: 9 }] });
     if (!errorsOf(own).includes(oldColumn) || (await state(item.id)).stock !== expected || (await state(item.id)).color === 'مسی') wrong.push(`a column of no warehouse: «${errorsOf(own)}»`);
 
+    // a count of 0 under a name no warehouse has would be lost in the same way while the item has stock there; else it says nothing
+    const counts = { [`موجودی انبار ${main.name}`]: 10, [`stock_${later.code}`]: 3 };
+    const zeroRow = { 'کد کالا': item.code, 'نام محصول': item.name, [oldColumn]: 0, ...counts };
+    const [zero, harmless] = [(await previewOf(ctx, [zeroRow]))[0], (await previewOf(ctx, [{ ...zeroRow, [`stock_${renamed.code}`]: 6 }]))[0]];
+    if (zero.action !== 'refused' || !zero.errors.join().includes(oldColumn)) wrong.push(`a count of 0 in a column of no warehouse: ${JSON.stringify(zero)}`);
+    if (harmless.action !== 'none' || harmless.errors.length > 0) wrong.push(`a 0 beside a full count: ${JSON.stringify(harmless)}`);
+
     // two warehouses of one name: each has its own column
     const twin = await createTestWarehouse({ name: later.name });
     made.push(twin);
@@ -349,8 +356,12 @@ async function olderRecordsCase(ctx: Ctx): Promise<string> {
     { itemId: old.id, title: 'عمده', price: money(1000000), currency: 'IRR' },
     { itemId: old.id, title: 'عمده', price: money(1300000), currency: 'IRR' },
     { itemId: old.id, title: 'همکار', price: money(12), currency: 'usd' },
+    // the same list in another spelling (Arabic kaf), newer than the first
+    { itemId: old.id, title: 'مصرف‌کننده', price: money(12), currency: 'USD' },
+    { itemId: old.id, title: 'مصرف‌\u0643ننده', price: money(15), currency: 'USD' },
   ]);
   const row = await exportedRow(ctx, old);
+  if (row['قیمت مصرف‌کننده'] !== 15) wrong.push(`the exported price of a list with two spellings is ${String(row['قیمت مصرف‌کننده'])}, expected the newest, 15`);
   const [untouched] = await previewOf(ctx, [row]);
   if (untouched.action !== 'none' || untouched.errors.length > 0) wrong.push(`the untouched row of older data: ${JSON.stringify(untouched)}`);
 
@@ -360,6 +371,13 @@ async function olderRecordsCase(ctx: Ctx): Promise<string> {
     const [shown] = res.body.rows as ItemImportPreviewRow[];
     if (shown.row !== 5 || shown.action !== 'refused' || !shown.errors.join().includes(column)) wrong.push(`a negative «${column}»: ${JSON.stringify(shown)}`);
   }
+  // an older record that already holds one keeps it while the cell is as exported
+  const negative = await newItem(ctx);
+  await orm.update(items).set({ reorderPoint: -2, weight: -1.5 }).where(eq(items.id, negative.id));
+  const negativeRow = await exportedRow(ctx, negative);
+  const [held, edited] = await previewOf(ctx, [{ ...negativeRow, 'رنگ': 'مسی' }]).then(async ([first]) => [first, (await previewOf(ctx, [{ ...negativeRow, 'وزن': -4 }]))[0]]);
+  if (held.errors.length > 0 || held.changes.map(c => c.label).join() !== 'رنگ') wrong.push(`the row of a record with negative numbers: ${JSON.stringify(held)}`);
+  if (edited.action !== 'refused') wrong.push(`another negative weight on it: ${JSON.stringify(edited)}`);
   const short = await ctx.post('/api/items/unified-import/preview', { rows: [row, row], rowNumbers: [5] });
   if (short.status !== 400) wrong.push(`row numbers of another file answered ${short.status}`);
 

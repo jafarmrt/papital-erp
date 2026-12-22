@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, pieceworkTaskRateHistory, pieceworkTasks } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
@@ -104,6 +104,37 @@ async function emptyCellsCase(): Promise<string> {
   return 'an empty cell changed nothing, 0 changed the rate, a new task took the defaults';
 }
 
+/** Older data can hold two live tasks of one code, where the unique index could not be made */
+async function sharedCodeCase(): Promise<string> {
+  const { admin, preview, problems } = await setup();
+  await orm.execute(sql`DROP INDEX uq_ptask_code_active`);
+  const [first, plain] = [await newTask(), await newTask()];
+  const second = await newTask({ code: first.code.toLowerCase(), defaultRate: money(9000) });
+  const rows = [{ ...exported(first), 'نرخ پایه': 41000 }, exported(second), exported(plain)];
+  const shown = await preview(rows, 'replace');
+  if (shown.removed.length > 0 || shown.rows.map(r => r.action).join() !== 'update,none,none') problems.push(`the two tasks of one code: ${JSON.stringify(shown)}`);
+  const res = await importTaskFile(admin, { rows, mode: 'replace' });
+  if (res.status !== 200 || fin((await taskOf(first.id)).defaultRate ?? 0).toNumber() !== 41000 || said(await taskOf(second.id)) !== said(second)) problems.push(`the replacement: ${res.status} ${JSON.stringify(res.body)}, ${said(await taskOf(first.id))}, ${said(await taskOf(second.id))}`);
+
+  // the sheet's own numbers stand in the messages, and a written code no task has never changes the task of the same title
+  const title = tag('one title');
+  const file = {
+    rows: [
+      { 'کد کار': first.code, 'نرخ پایه': 1 }, { 'کد کار': codeTag(), 'عنوان کار': plain.title, 'نرخ پایه': 2 },
+      { 'کد کار': codeTag(), 'عنوان کار': title }, { 'کد کار': codeTag(), 'عنوان کار': title }, { 'عنوان کار': title, 'نرخ پایه': 3 },
+    ],
+    rowNumbers: [3, 5, 8, 9, 12],
+  };
+  const asked = await admin.post(`${TASK_IMPORT_URL}/preview`, file);
+  const read = asked.body as TaskImportPreview;
+  if (read.rows?.map(r => `${r.row} ${r.action}`).join() !== '3 refused,5 refused,8 create,9 refused,12 update') problems.push(`the rows read ${JSON.stringify(read)}`);
+  else if (!read.rows[1].error?.includes(plain.code) || !read.rows[4].notes.join().includes('۸')) problems.push(`the messages read ${JSON.stringify(read.rows)}`);
+  const other = await admin.post(`${TASK_IMPORT_URL}/preview`, { ...file, rowNumbers: [3] });
+  if (other.status !== 400) problems.push(`row numbers of another file answered ${other.status}`);
+  assertNoProblems(problems);
+  return 'each task of the shared code took its own row; a row that fits both, or a new code with a used title, was refused by its sheet number';
+}
+
 async function previewCase(): Promise<string> {
   const { admin, preview, problems } = await setup();
   const [task, twinA, twinB] = [await newTask(), await newTask(), await newTask()];
@@ -146,6 +177,7 @@ export async function runPieceworkTaskImportTests(shouldRun: ShouldRun): Promise
     ['reg_piecework_import_replace_keeps_tasks_v12', 'v12 full review (package 5): a full replacement from Excel keeps the tasks the file names, with their ids and personal rates, and removes only the others', replaceCase],
     ['reg_piecework_import_empty_cells_v12', 'v12 full review (package 5): an empty cell of the task Excel file changes nothing, an explicit 0 is a rate, and an untouched export is no change', emptyCellsCase],
     ['reg_piecework_import_preview_v12', 'v12 full review (package 5): the task import saves only what its preview showed; without a preview or after a change it is refused', previewCase],
+    ['reg_piecework_import_shared_code_v12', 'v12 full review (package 5): two older tasks of one code each take the row of their title and no replacement removes them; a new code beside a used title is refused', sharedCodeCase],
   ];
   for (const [id, name, run] of cases) {
     if (shouldRun(id, 'piecework', 'excel', 'package5', 'full-review')) await runCase(results, id, name, () => inFiscalSandbox(run));

@@ -12,6 +12,7 @@ import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { buildItemExcelTemplate } from '../services/items/itemExcelTemplate.js';
 import { previewItemsFromExcel } from '../services/items/itemExcelImport.js';
 import { idempotency } from '../middleware/idempotency.js';
+import { importRowNumbers, rowNumbersFit } from './importRows.schemas.js';
 
 const router = Router();
 router.use(authenticateToken);
@@ -21,15 +22,11 @@ const importFile = {
   typeFilter: z.string().optional(),
   /** v12 full review, package 5: the stock of existing items changes only when the user asked for it */
   applyStock: z.boolean({ message: 'تیک «موجودی کالاهای موجود» خوانده نشد' }).optional(),
-  /** the sheet's own number of each row, which the messages name; an empty row of the sheet is not sent */
-  rowNumbers: z.array(z.number().int().positive()).optional(),
+  rowNumbers: importRowNumbers,
 };
 
-const ROW_NUMBERS_UNREAD = 'شمارهٔ ردیف‌های فایل با ردیف‌ها نمی‌خواند؛ صفحه را تازه کنید و فایل را دوباره بیاورید.';
-const numbersFitRows = (b: { rows: unknown[]; rowNumbers?: number[] }) => b.rowNumbers === undefined || b.rowNumbers.length === b.rows.length;
-
 export const unifiedImportPreviewSchema = z.object({
-  body: z.object(importFile).refine(numbersFitRows, { message: ROW_NUMBERS_UNREAD, path: ['rowNumbers'] }),
+  body: z.object(importFile).refine(...rowNumbersFit),
 });
 
 const PREVIEW_NEEDED = 'پیش از ثبت باید پیش‌نمایش همین فایل دیده شود؛ صفحه را تازه کنید و فایل را دوباره بیاورید.';
@@ -39,7 +36,7 @@ export const unifiedImportSchema = z.object({
     /** the fingerprint the preview gave each row, in row order: a row that would now do something else is refused */
     previewed: z.array(z.string(), { message: PREVIEW_NEEDED }),
   }).refine(b => b.previewed.length === b.rows.length, { message: PREVIEW_NEEDED, path: ['previewed'] })
-    .refine(numbersFitRows, { message: ROW_NUMBERS_UNREAD, path: ['rowNumbers'] }),
+    .refine(...rowNumbersFit),
 });
 
 // v9.0.208 (O8): الگوی ورود اکسل کالا از سرور، بی خواندن کالاها و بی ردیف ممیزی خروجی

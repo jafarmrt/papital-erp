@@ -21,8 +21,8 @@ import {
 import { money } from '../lib/money.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../lib/financialDecimal.js';
 import { parsePieceworkRate } from '../lib/piecework/pieceworkRate.js';
-import { taskImportCounts, type TaskImportMode, type TaskImportPreview } from '../lib/piecework/taskImport.js';
-import { applyTaskImport, planTaskImport, previewOfTaskImport } from './piecework/taskExcelImport.js';
+import { taskImportCounts, type TaskImportPreview } from '../lib/piecework/taskImport.js';
+import { applyTaskImport, planTaskImport, previewOfTaskImport, type TaskImportFile } from './piecework/taskExcelImport.js';
 import { recordTaskRateHistory } from './piecework/taskRateHistory.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 
@@ -336,15 +336,13 @@ export class PieceworkService {
   }
 
   /** v12 full review, package 5: what the task Excel file would do, row by row; nothing is written */
-  static async previewTaskImport(rows: Array<Record<string, unknown>>, mode: TaskImportMode = 'upsert'): Promise<TaskImportPreview> {
-    return previewOfTaskImport(await planTaskImport(orm, rows, mode, false), mode);
+  static async previewTaskImport(file: TaskImportFile): Promise<TaskImportPreview> {
+    return previewOfTaskImport(await planTaskImport(orm, file, false), file.mode ?? 'upsert');
   }
 
   /** Imports piecework tasks from Excel rows (the plan in `./piecework/taskExcelImport.ts`) */
   static async importTasksFromExcel(
-    data: {
-      rows: Array<Record<string, unknown>>;
-      mode?: TaskImportMode;
+    data: TaskImportFile & {
       /** the fingerprint of the preview the user confirmed; a file that would now do something else is refused */
       previewed?: string;
       userId?: number;
@@ -353,7 +351,7 @@ export class PieceworkService {
     executor: DbExecutor = orm,
     actor: AuditActor = {}
   ): Promise<TaskImportResult> {
-    const { rows, mode = 'upsert', previewed, userId, username } = data;
+    const { rows, mode = 'upsert', rowNumbers, previewed, userId, username } = data;
     if (!Array.isArray(rows) || rows.length === 0) {
       throw new BadRequestError('فهرست ردیف‌های فایل اکسل خالی است');
     }
@@ -361,7 +359,7 @@ export class PieceworkService {
     // TD-246: ورود اکسل یکجاست؛ ردیفی که کد تکراری دارد کل فایل را رد می‌کند و هیچ ردیفی ثبت نمی‌شود
     // (روی تراکنش فراخواننده، savepoint)
     const importRows = async (tx: DbTransaction) => {
-      const plan = await planTaskImport(tx, rows, mode, true);
+      const plan = await planTaskImport(tx, { rows, mode, rowNumbers }, true);
       const preview = previewOfTaskImport(plan, mode);
       if (previewed !== undefined && previewed !== preview.fingerprint) {
         throw new ConflictError('پس از پیش‌نمایش، عناوین کاری در سامانه عوض شده است. چیزی ثبت نشد؛ پیش‌نمایش تازه را ببینید و دوباره تأیید کنید.', undefined, 'PIECEWORK_TASK_IMPORT_CHANGED');

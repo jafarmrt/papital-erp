@@ -14,7 +14,7 @@ import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import { productCardValues, type ProductCardValues } from '../media/productCardWrite.js';
 import { errorMessageOf } from '../../utils.js';
 import {
-  cellDecision, priceText, pricesByList, quantityText, shownPriceText, type CellDecision, type ItemExportBase,
+  cellDecision, itemFieldText, priceText, pricesByList, quantityText, shownPriceText, type CellDecision, type ItemExportBase, type ItemFieldKey,
 } from './itemExportStamp.js';
 export { codeFormatError } from '../../lib/items/itemCodeFormat.js';
 
@@ -95,20 +95,28 @@ function readRowProductCard(row: Row, errors: string[]): ProductCardValues {
   }
 }
 
-export function readRowFields(row: Row): RowFields {
+/** v12 full review, package 5: a negative number of an older record refuses nothing while the user leaves it as exported */
+function heldAsExported(row: Row, headers: readonly string[], key: ItemFieldKey, base: ItemExportBase | null): boolean {
+  const { value } = parseNumberCell(row, headers);
+  return value !== undefined && base !== null && cellDecision(itemFieldText(key, value), '', base.field(key)) === 'kept';
+}
+
+export function readRowFields(row: Row, base: ItemExportBase | null = null): RowFields {
   // v10.0.1 (TD-1010): «مواد اولیه» و «محصول» هم خوانده می‌شوند و نوشته ناشناخته خطای ردیف است، نه «محصول» بی‌صدا
   const type = parseItemTypeCell(row);
   const errors: string[] = type.error ? [type.error] : [];
+  const notNegative = (headers: readonly string[], key: ItemFieldKey) =>
+    numberCell(row, headers, errors, { nonNegative: !heldAsExported(row, headers, key, base) });
   const fields: RowFields = {
     itemType: type.value,
     category: textCell(row, ['دسته‌بندی', 'دسته', 'category']),
     unit: textCell(row, ['واحد', 'واحد اندازه‌گیری', 'unit']),
-    reorderPoint: numberCell(row, REORDER_POINT_COLUMNS, errors, { nonNegative: true }),
+    reorderPoint: notNegative(REORDER_POINT_COLUMNS, 'reorderPoint'),
     weightedAverageCost: numberCell(row, WAC_COLUMNS, errors) ?? 0,
     image: textCell(row, ['تصویر', 'آدرس عکس', 'image']),
     color: textCell(row, ['رنگ', 'color']),
     size: textCell(row, ['سایز', 'size']),
-    weight: numberCell(row, ['وزن', 'weight'], errors, { nonNegative: true }),
+    weight: notNegative(['وزن', 'weight'], 'weight'),
     material: textCell(row, ['جنس', 'material']),
     card: readRowProductCard(row, errors),
   };
@@ -131,7 +139,7 @@ export interface RowStock {
   /** v10.0.2 (TD-1011): سلول موجودی‌ای که عدد نیست؛ آن‌گاه ردیف ثبت نمی‌شود */
   cellError?: string;
   /** v12 full review, package 5: filled stock columns that name no warehouse; their count would be lost without a word */
-  unknownColumns: string[];
+  unknownColumns: Array<{ header: string; quantity: number }>;
 }
 
 /** v12 full review, package 5: a stock column keeps four decimals, so the preview shows the quantity the Kardex will hold */
@@ -151,14 +159,14 @@ export function readRowStock(row: Row, whs: Warehouse[], base: ItemExportBase | 
     const v = numberCell(row, headers, errors);
     if (v !== undefined) byWarehouse[w.code] = roundQuantity(v);
   }
-  const unknownColumns: string[] = [];
+  const unknownColumns: RowStock['unknownColumns'] = [];
   for (const header of stockColumnsOf(row).filter(h => !known.has(h))) {
     const v = numberCell(row, [header], errors);
     if (v === undefined) continue;
     const exported = base?.stockColumn(header) ?? null;
     const w = exported && whs.find(x => exported.isOf(x.code));
     if (w) byWarehouse[w.code] ??= roundQuantity(v);
-    else if (v !== 0 && !exported?.holds(v)) unknownColumns.push(header);
+    else if (!exported?.holds(v)) unknownColumns.push({ header, quantity: v });
   }
   const total = numberCell(row, TOTAL_STOCK_COLUMNS, errors);
   return { byWarehouse, total: total === undefined ? undefined : roundQuantity(total), cellError: errors[0], unknownColumns };
@@ -236,9 +244,12 @@ export function planStockChanges(
   defaultWhCode: string,
   base: ItemExportBase | null = null,
 ): StockPlan | { error: string } {
-  if (stock.unknownColumns.length > 0) {
+  // a count of 0 is lost too when the item holds stock in a warehouse the row does not name: the column may be that one
+  const unnamedStock = Object.entries(existing.byCode).some(([code, qty]) => !sameQty(qty, 0) && stock.byWarehouse[code] === undefined);
+  const lost = stock.unknownColumns.filter(c => c.quantity !== 0 || unnamedStock);
+  if (lost.length > 0) {
     return {
-      error: `ستون ${stock.unknownColumns.map(c => `«${c}»`).join('، ')} نام هیچ انباری در سامانه نیست و شمارش آن جایی ثبت نمی‌شود. `
+      error: `ستون ${lost.map(c => `«${c.header}»`).join('، ')} نام هیچ انباری در سامانه نیست و شمارش آن جایی ثبت نمی‌شود. `
         + 'نام انبار را در سرستون درست کنید یا ستون را خالی بگذارید. ردیف ثبت نشد.',
     };
   }

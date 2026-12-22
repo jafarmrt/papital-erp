@@ -29,8 +29,8 @@ async function sheetFile(): Promise<File> {
 
 const previewOf = (over: Partial<TaskImportPreview> = {}): TaskImportPreview => ({
   rows: [
-    { row: 1, code: 'PW-1', title: 'مونتاژ', action: 'update', changes: [{ field: 'defaultRate', from: '35000', to: '40000' }], notes: ['یادداشت نرخ شخصی'] },
-    { row: 2, code: 'PW-2', title: 'پولیش', action: 'none', changes: [], notes: [] },
+    { row: 2, code: 'PW-1', title: 'مونتاژ', action: 'update', changes: [{ field: 'defaultRate', from: '35000', to: '40000' }], notes: ['یادداشت نرخ شخصی'] },
+    { row: 4, code: 'PW-2', title: 'پولیش', action: 'none', changes: [], notes: [] },
   ],
   removed: [], fingerprint: 'f1', ...over,
 });
@@ -69,13 +69,13 @@ describe('the piecework task Excel window (v12 full review, package 5)', () => {
     expect(screen.getByText(/نرخ شخصی ۲ همکار/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /تأیید و ثبت ۲ تغییر/ }));
     await screen.findByText('فایل ثبت شد');
-    expect(bodyOf(1).mode).toBe('replace');
-    expect(bodyOf(2)).toMatchObject({ mode: 'replace', previewed: 'f2' });
+    expect(bodyOf(1)).toMatchObject({ mode: 'replace', rowNumbers: [2, 4] });
+    expect(bodyOf(2)).toMatchObject({ mode: 'replace', previewed: 'f2', rowNumbers: [2, 4] });
     expect(onSuccess).toHaveBeenCalledTimes(1);
   });
 
   it('a replacement with an unreadable row and a file without a change cannot be confirmed', async () => {
-    const refused: TaskImportPreview['rows'][number] = { row: 2, code: '', title: '', action: 'refused', changes: [], notes: [], error: 'عنوان کار خالی است' };
+    const refused: TaskImportPreview['rows'][number] = { row: 4, code: '', title: '', action: 'refused', changes: [], notes: [], error: 'عنوان کار خالی است' };
     fetchJson.mockResolvedValueOnce(previewOf({ rows: [previewOf().rows[0], refused] })).mockResolvedValueOnce(previewOf({ rows: [previewOf().rows[0], refused] }));
     await openWindow();
     const confirm = () => screen.getByRole('button', { name: /تأیید و ثبت/ }) as HTMLButtonElement;

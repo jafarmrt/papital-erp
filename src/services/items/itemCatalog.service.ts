@@ -25,7 +25,7 @@ import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import type { ItemImportPermissions } from '../../lib/items/itemImportPermissions.js';
 import { importItemsFromExcel, type ItemImportActor, type ItemImportOptions, type ItemImportResult } from './itemExcelImport.js';
 import { EXCEL_WAC_TOLERANCE } from './itemImportPlan.js';
-import { itemExportStamp } from './itemExportStamp.js';
+import { itemExportStamp, pricesByList, shownPrice } from './itemExportStamp.js';
 import { newItemProductCard, productCardValues } from '../media/productCardWrite.js';
 import { idempotentTransaction, idempotentTransactionOn } from '../../middleware/idempotency.js';
 
@@ -367,7 +367,6 @@ export class ItemCatalogService {
     const exportStockMap = await ItemWarehouseStockService.getStocksForItems(orm, fetchedItems.map(i => i.id));
     const allPrices = await orm.select().from(itemPrices).where(eq(itemPrices.isDeleted, 0)).orderBy(asc(itemPrices.id));
 
-    const priceMap = new Map<number, Map<string, { price: number; currency: string }>>();
     const normalizedToRawMap = new Map<string, string>();
 
     configuredStrategies.forEach(s => {
@@ -379,22 +378,6 @@ export class ItemCatalogService {
       }
     });
 
-    for (const pr of allPrices) {
-      const cleanRaw = (pr.title || '').trim();
-      if (!cleanRaw) continue;
-      const norm = normalizeStrategyTitle(cleanRaw);
-      const canKey = getStrategyCanonicalKey(cleanRaw);
-
-      if (!priceMap.has(pr.itemId)) {
-        priceMap.set(pr.itemId, new Map());
-      }
-      const itemMap = priceMap.get(pr.itemId)!;
-      const priceObj = { price: Number(pr.price), currency: pr.currency || 'IRR' };
-      itemMap.set(cleanRaw, priceObj);
-      itemMap.set(norm, priceObj);
-      if (canKey) itemMap.set(canKey, priceObj);
-    }
-
     const normalizedStrategies = Array.from(normalizedToRawMap.keys());
     // v12 full review, package 5: every row says when it was taken and what it held then, for the import (`itemExportStamp`)
     const exportedAt = systemNowUtcIso();
@@ -402,7 +385,8 @@ export class ItemCatalogService {
     const pricesOfItem = Map.groupBy(allPrices, p => p.itemId);
 
     const exportRows = fetchedItems.map(it => {
-      const itemPriceObj = priceMap.get(it.id);
+      const prices = pricesOfItem.get(it.id) ?? [];
+      const priceLists = pricesByList(prices);
       const row: Record<string, unknown> = {
         'کد کالا': it.code,
         'نام محصول': it.name,
@@ -421,9 +405,10 @@ export class ItemCatalogService {
       row[ITEM_WAC_COLUMN] = Number(it.weightedAverageCost || 0);
 
       // v9.0.207 (O12): ارز هر فهرست در ستون خودش، نه یک «واحد ارز» برای کل ردیف
-      Object.assign(row, priceExportCells(normalizedStrategies, (normStrat) => {
-        const canKey = getStrategyCanonicalKey(normStrat);
-        return itemPriceObj?.get(normStrat) || (canKey ? itemPriceObj?.get(canKey) : undefined);
+      // v12 full review, package 5: the cell shows the same price as the export mark, whichever spelling of the list holds it
+      Object.assign(row, priceExportCells(normalizedStrategies, list => {
+        const shown = shownPrice(priceLists.get(getStrategyCanonicalKey(list)) ?? []);
+        return shown && { price: shown.price.toString(), currency: shown.currency };
       }));
 
       row['تصویر'] = it.image || '';
@@ -442,7 +427,7 @@ export class ItemCatalogService {
         item: it,
         total: Number(it.currentStock || 0),
         stock: whs.map(w => ({ code: w.code, column: warehouseStockColumn(w, whs), quantity: Number(st[w.code] || 0) })),
-        prices: pricesOfItem.get(it.id) ?? [],
+        prices,
       }, exportedAt);
 
       return row;

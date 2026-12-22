@@ -207,7 +207,7 @@ export function PieceworkExcelModal({
                 <ul className="w-full max-w-lg text-right text-xs bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 space-y-1">
                   {result.errors.map(e => (
                     <li key={e.row} className="text-rose-800 font-bold">
-                      {`ردیف ${formatPersianNumber(file?.rowNumbers[e.row - 1] ?? e.row)}${e.title ? ` (${e.title})` : ''}: ${e.message}`}
+                      {`ردیف ${formatPersianNumber(e.row)}${e.title ? ` (${e.title})` : ''}: ${e.message}`}
                     </li>
                   ))}
                 </ul>

@@ -8,6 +8,13 @@ import { numericIdString } from '../middleware/validate.js';
  */
 export const IMPORT_MAX_ROWS = 5000;
 
+/** v12 full review, package 5: the sheet's own number of each row, which the messages name; an empty row of the sheet is not sent */
+export const importRowNumbers = z.array(z.number().int().positive()).optional();
+export const rowNumbersFit: [(b: { rows: unknown[]; rowNumbers?: number[] }) => boolean, { message: string; path: string[] }] = [
+  b => b.rowNumbers === undefined || b.rowNumbers.length === b.rows.length,
+  { message: 'شمارهٔ ردیف‌های فایل با ردیف‌ها نمی‌خواند؛ صفحه را تازه کنید و فایل را دوباره بیاورید.', path: ['rowNumbers'] },
+];
+
 const importCell = z.union([z.string().max(5000), z.number(), z.boolean(), z.null()]);
 const importRow = z.record(z.string().max(200), importCell);
 /** ردیف طرف حساب: خانه‌ها، به‌علاوه شیء کهنه `bankInfo` که سرویس هنوز می‌خواند */
@@ -34,8 +41,9 @@ export const personnelBulkImportSchema = z.object({
 const pieceworkTaskFile = {
   rows: importRows(importRow, 'عنوان کار'),
   mode: z.enum(['upsert', 'replace', 'append']).optional(),
+  rowNumbers: importRowNumbers,
 };
-export const pieceworkTaskImportPreviewSchema = z.object({ body: z.object(pieceworkTaskFile) });
+export const pieceworkTaskImportPreviewSchema = z.object({ body: z.object(pieceworkTaskFile).refine(...rowNumbersFit) });
 export const pieceworkTaskImportSchema = z.object({
   body: z.object({
     ...pieceworkTaskFile,
@@ -44,7 +52,7 @@ export const pieceworkTaskImportSchema = z.object({
      * sends 0 for an empty rate cell, so it is refused
      */
     previewed: z.string({ message: 'پیش از ثبت باید پیش‌نمایش همین فایل دیده شود؛ صفحه را تازه کنید و فایل را دوباره بیاورید.' }).min(1),
-  }),
+  }).refine(...rowNumbersFit),
 });
 
 /** دسته کاری با شناسه، یا (دسته‌ای که فقط در عنوان‌های کار آمده) با نامش */

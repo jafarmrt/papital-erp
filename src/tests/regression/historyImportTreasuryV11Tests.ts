@@ -283,8 +283,19 @@ export async function runHistoryImportTreasuryV11Tests(shouldRun: ShouldRun): Pr
          WHERE t.bank_account_id IN (${euro}, ${secondEuro}) GROUP BY t.id, t.type, t.exchange_rate ORDER BY t.id`)).rows as Array<{ type: string; row_rate: string; line_rates: string }>;
       if (rates.length !== 4 || rates.some(r => r.row_rate !== '1800000.5' || r.line_rates !== '1800000.5')) problems.push(`the posted rates are ${JSON.stringify(rates)}, expected 1800000.5 on four rows and their voucher lines`);
       if (await balanceOf(euro) !== 50 || await balanceOf(secondEuro) !== 200 || await balanceOf(rial) !== 900_000) problems.push(`balances ${await balanceOf(euro)}, ${await balanceOf(secondEuro)}, ${await balanceOf(rial)}`);
+
+      // a euro receipt settles the euro invoice of its customer, beside an older open rial one
+      const w = await world(admin);
+      const rialInvoice = await w.doc('invoice', w.customer, 1_000_000, 'final', { date: '2026-04-10' });
+      const euroInvoice = await w.doc('invoice', w.customer, 100, 'final', { date: '2026-04-12', currency: 'EUR', exchangeRate: 1800000 });
+      const settling = await post(admin, [{ rowNo: 7, sheet: SHEET, date: '1405-02-10', kind: 'receipt', bankAccountId: euro, amount: '40', rate: '1800000', partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true }], true);
+      const [rialParts, euroParts] = [(await w.state(rialInvoice)).parts, (await w.state(euroInvoice)).parts];
+      if (!settling.committed || rialParts.length !== 0 || euroParts.length !== 1 || rowOf(settling, 7)?.settled?.[0]?.amount !== 40) problems.push(`a euro receipt of a customer with an open rial invoice: ${JSON.stringify(settling.rows)}, parts ${JSON.stringify([rialParts, euroParts])}`);
+      // the cell of a rial row is sent as written and never read
+      const remark = await post(admin, [{ ...file()[3], rowNo: 8, date: '1405-02-11', rate: 'یادداشت '.repeat(20) }], false);
+      if (rowOf(remark, 8)?.status !== 'ok') problems.push(`a remark in the rate cell of a rial row: ${JSON.stringify(remark.rows)}`);
       if (problems.length > 0) throw new Error(problems.join(' | '));
-      return 'a receipt, a transfer and a payment of a euro account posted at the rate of their rows; without it refused';
+      return 'a receipt, a transfer and a payment of a euro account posted at the rate of their rows; without it refused; a euro receipt settled the euro invoice';
     }));
   }
 

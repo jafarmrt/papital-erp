@@ -339,7 +339,7 @@ async function planRow(ctx: PlanContext, row: Row, rowNum: number, sameItemRows:
       ? 'ستون «نشان خروجی» این ردیف دست خورده است و خوانده نمی‌شود. ردیف ثبت نشد؛ خروجی تازه بگیرید.'
       : 'ستون «نشان خروجی» این ردیف از کالای دیگری است. ردیف ثبت نشد؛ خانهٔ «نشان خروجی» را در این ردیف خالی کنید یا خروجی تازه بگیرید.');
   }
-  const fields = readRowFields(row);
+  const fields = readRowFields(row, found.item ? base : null);
   const stock = readRowStock(row, ctx.whs, base);
   const cellError = fields.cellError ?? (ctx.options.applyStock ? stock.cellError : undefined);
   if (cellError) return refuse(plan, cellError);

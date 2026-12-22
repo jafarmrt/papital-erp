@@ -44,6 +44,13 @@ interface PlannedRow {
   task: PlannedTask | null;
 }
 
+export interface TaskImportFile {
+  rows: ReadonlyArray<Record<string, unknown>>;
+  mode?: TaskImportMode;
+  /** the sheet's own number of each row, which the messages name; an empty row of the sheet is not sent */
+  rowNumbers?: readonly number[];
+}
+
 export interface TaskImportPlan {
   rows: PlannedRow[];
   removed: TaskImportRemoval[];
@@ -69,7 +76,7 @@ async function personalRateCounts(tx: DbExecutor): Promise<Map<number, number>> 
 /** The tasks a row can name, growing with the tasks the file itself makes */
 class TaskIndex {
   readonly tasks: PlannedTask[] = [];
-  private readonly byCode = new Map<string, PlannedTask>();
+  private readonly byCode = new Map<string, PlannedTask[]>();
   private readonly byTitle = new Map<string, PlannedTask[]>();
 
   constructor(rows: readonly TaskRow[], personalRates: ReadonlyMap<number, number>) {
@@ -87,8 +94,9 @@ class TaskIndex {
     }
   }
 
-  ofCode(code: string): PlannedTask | undefined {
-    return code ? this.byCode.get(pieceworkTaskCodeKey(code)) : undefined;
+  /** more than one only in older data, where two live tasks already shared a code when the unique index came */
+  ofCode(code: string): PlannedTask[] {
+    return code ? this.byCode.get(pieceworkTaskCodeKey(code)) ?? [] : [];
   }
 
   ofTitle(title: string): PlannedTask[] {
@@ -97,7 +105,7 @@ class TaskIndex {
 
   add(task: PlannedTask): void {
     this.tasks.push(task);
-    if (task.code) this.byCode.set(pieceworkTaskCodeKey(task.code), task);
+    if (task.code) this.byCode.set(pieceworkTaskCodeKey(task.code), [...this.ofCode(task.code), task]);
     this.byTitle.set(titleKey(task.values.title), [...this.ofTitle(task.values.title), task]);
   }
 
@@ -135,9 +143,6 @@ function planExistingTask(row: number, cells: TaskImportCells, rate: string | un
   });
   const notes: string[] = [];
   if (task.rows.length > 0) notes.push(`این کار در ردیف ${task.rows.map(n => formatPersianNumber(n)).join(' و ')} همین فایل هم آمده است؛ ردیف پایین‌تر می‌ماند.`);
-  if (cells.code && pieceworkTaskCodeKey(cells.code) !== pieceworkTaskCodeKey(task.code)) {
-    notes.push(`کد «${cells.code}» ثبت نشده است؛ این کار با عنوانش پیدا شد و کد خودش («${task.code || 'خودکار'}») می‌ماند.`);
-  }
   if (task.personalRates > 0 && changes.some(c => c.field === 'defaultRate')) notes.push(personalRatesNote(task.personalRates));
   task.rows.push(row);
   index.change(task, changes);
@@ -161,18 +166,31 @@ function planNewTask(row: number, cells: TaskImportCells, rate: string | undefin
   };
 }
 
+/** A written code no task has is another task to the user; before, such a row changed the task that only shared its title */
+function titleTakenMessage(code: string, sameTitle: readonly PlannedTask[]): string {
+  const holders = sameTitle.map(t => (t.code ? `کد «${t.code}»` : t.id === null ? `ردیف ${t.rows.map(n => formatPersianNumber(n)).join(' و ')} همین فایل` : 'بی کد')).join('، ');
+  return `کد «${code}» ثبت نشده است، ولی کاری با همین عنوان هست (${holders}). اگر همان کار است، خانهٔ کد را خالی بگذارید؛ اگر کار دیگری است، عنوان دیگری بنویسید`;
+}
+
 function planRow(row: number, cells: TaskImportCells, mode: TaskImportMode, index: TaskIndex): PlannedRow {
   const rate = rateCell(cells);
   if (rate.error) return refused(row, cells, rate.error);
-  const owner = index.ofCode(cells.code);
+  const owners = index.ofCode(cells.code);
   if (mode === 'append') {
+    const [owner] = owners;
     if (!owner) return planNewTask(row, cells, rate.value, index);
     // TD-246: append never writes over a task; one used code refuses the whole file
     const where = owner.id === null ? ' (در ردیف دیگری از همین فایل)' : '';
     const base = pieceworkTaskCodeConflictError(cells.code, owner.values.title);
     throw new ConflictError(`ردیف ${row} فایل اکسل${where}: ${base.message} هیچ ردیفی ثبت نشد.`, { code: cells.code, row });
   }
-  const named = owner ? [owner] : index.ofTitle(cells.title);
+  if (owners.length > 1) {
+    const ofTitle = owners.filter(t => titleKey(t.values.title) === titleKey(cells.title));
+    if (ofTitle.length === 1) return planExistingTask(row, cells, rate.value, ofTitle[0], index);
+    return refused(row, cells, `${formatPersianNumber(owners.length)} کار با کد «${cells.code}» ثبت شده است و این ردیف معلوم نمی‌کند کدام است؛ اول کد یکی از آن‌ها را در فهرست کارها عوض کنید`);
+  }
+  const named = owners.length === 1 ? owners : index.ofTitle(cells.title);
+  if (cells.code && owners.length === 0 && named.length > 0) return refused(row, cells, titleTakenMessage(cells.code, named));
   if (named.length > 1) {
     return refused(row, cells, `${formatPersianNumber(named.length)} کار با این عنوان ثبت شده است؛ کد کار را هم بنویسید تا معلوم شود کدام است`);
   }
@@ -185,12 +203,13 @@ function planRow(row: number, cells: TaskImportCells, mode: TaskImportMode, inde
  * - `replace`: the same, and the live tasks no row names leave the list. The named ones stay the same tasks.
  * - `append`: every row makes a task; a code in use refuses the file.
  */
-export async function planTaskImport(tx: DbExecutor, rows: ReadonlyArray<Record<string, unknown>>, mode: TaskImportMode, lock: boolean): Promise<TaskImportPlan> {
+export async function planTaskImport(tx: DbExecutor, file: TaskImportFile, lock: boolean): Promise<TaskImportPlan> {
+  const { rows, mode = 'upsert', rowNumbers } = file;
   const index = new TaskIndex(await liveTasks(tx, lock), await personalRateCounts(tx));
   const planned: PlannedRow[] = [];
   rows.forEach((row, i) => {
     const cells = readTaskImportCells(row);
-    if (!cells.isEmpty) planned.push(planRow(i + 1, cells, mode, index));
+    if (!cells.isEmpty) planned.push(planRow(rowNumbers?.[i] ?? i + 1, cells, mode, index));
   });
   if (planned.length === 0) throw new BadRequestError('فایل اکسل ردیفی برای ثبت ندارد.');
   const removed = mode === 'replace' && !replaceNeedsWholeFile(mode, planned.map(p => p.shown))

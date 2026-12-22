@@ -323,16 +323,17 @@ router.post('/piecework/tasks', requirePermission(PIECEWORK_TASKS_PERMISSION), i
 
 // POST /api/piecework/tasks/import-excel/preview: v12 full review, package 5: what the file would do («از … به …»); nothing is written
 router.post('/piecework/tasks/import-excel/preview', requirePermission(PIECEWORK_TASKS_PERMISSION), validate(pieceworkTaskImportPreviewSchema), asyncHandler(async (req, res) => {
-  res.json(await PieceworkService.previewTaskImport(req.body.rows, req.body.mode));
+  res.json(await PieceworkService.previewTaskImport(req.body));
 }));
 
 // POST /api/piecework/tasks/import-excel - Bulk import piecework tasks
 router.post('/piecework/tasks/import-excel', requirePermission(PIECEWORK_TASKS_PERMISSION), idempotency({ scope: 'piecework' }), validate(pieceworkTaskImportSchema), asyncHandler(async (req, res) => {
   try {
-    const { rows, mode, previewed } = req.body;
+    const { rows, mode, rowNumbers, previewed } = req.body;
     const result = await PieceworkService.importTasksFromExcel({
       rows,
       mode,
+      rowNumbers,
       previewed,
       userId: req.user?.id,
       username: req.user?.username

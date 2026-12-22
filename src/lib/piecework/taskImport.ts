@@ -14,7 +14,7 @@ export interface TaskImportChange {
 }
 
 export interface TaskImportPlanRow {
-  /** the row's number under the header, as the «ردیف» column of the export counts */
+  /** the row's own number in the sheet when the window sent it, else its place under the header */
   row: number;
   code: string;
   title: string;

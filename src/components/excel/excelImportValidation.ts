@@ -15,12 +15,16 @@ export interface ParsedExcelItem {
   type: string;
 }
 
-/** v10.0.2 (TD-1011): سلول‌های عددی که سرور رد می‌کند؛ ستون‌های موجودی از سرستون خوانده می‌شوند */
-function numberCellErrors(raw: Record<string, unknown>): Array<string | undefined> {
+/**
+ * v10.0.2 (TD-1011): سلول‌های عددی که سرور رد می‌کند؛ ستون‌های موجودی از سرستون خوانده می‌شوند
+ * v12 full review, package 5: a negative number of an older record is no error while its cell is as exported, which only the
+ * server can tell, so it judges the negative numbers of an exported row
+ */
+function numberCellErrors(raw: Record<string, unknown>, exported: boolean): Array<string | undefined> {
   const groups: Array<readonly string[]> = [WAC_COLUMNS, ...stockColumnsOf(raw).map(h => [h])];
   return [
     ...groups.map(headers => parseNumberCell(raw, headers).error),
-    ...[REORDER_POINT_COLUMNS, ['وزن', 'weight']].map(headers => parseNumberCell(raw, headers, { nonNegative: true }).error),
+    ...[REORDER_POINT_COLUMNS, ['وزن', 'weight']].map(headers => parseNumberCell(raw, headers, { nonNegative: !exported }).error),
   ];
 }
 
@@ -42,11 +46,6 @@ function typeChangeIssue(item: Item | undefined, newType: ItemExcelType | undefi
 function markedItemId(raw: Record<string, unknown> | undefined): number | null {
   const found = /^v\d+\|(\d+)\|/.exec(String(raw?.[ITEM_EXPORT_STAMP_COLUMN] ?? ''));
   return found ? Number(found[1]) : null;
-}
-
-function cleanCodeIsNew(code: string, dbCodes: Set<string>): boolean {
-  const clean = code.trim();
-  return clean !== '' && !dbCodes.has(clean);
 }
 
 export function validateExcelRows(
@@ -71,7 +70,7 @@ export function validateExcelRows(
   });
 
   // v9.0.155 (TD-650): کالای موجود با کد شناخته می‌شود و قالب کد فقط برای کالای تازه سنجیده می‌شود (مثل سرور)
-  const dbCodes = new Set(dbItems.map(it => String(it.code ?? '').trim()).filter(Boolean));
+  const dbIds = new Set(dbItems.map(it => Number(it.id)));
   const dbByCode = new Map(dbItems.map(it => [String(it.code ?? '').trim(), it]));
 
   // Create category lookup
@@ -88,6 +87,12 @@ export function validateExcelRows(
     const matchedCat = catMap.get(cleanCat.toLowerCase());
     const expectedPrefix = matchedCat?.prefix?.trim() || '';
 
+    const itemOfCode = cleanCode ? dbByCode.get(cleanCode) : undefined;
+    // v12 full review, package 5: a file taken before a change of the item's code still names the same item, which the server
+    // finds by its earlier code; no rule of a new item is for such a row
+    const marked = markedItemId(r.raw);
+    const exported = marked !== null && dbIds.has(marked);
+    const isNew = cleanCode !== '' && !itemOfCode && !exported;
     const issues: string[] = [];
     let hasPrefixMismatch = false;
     let isDuplicateInBatch = false;
@@ -96,12 +101,13 @@ export function validateExcelRows(
     // v10.0.1 (TD-1010): نوع کالای تازه با قاعده سرور (ستون نوع، وگرنه پالایش صفحه، وگرنه محصول)؛ پیش‌تر از دسته
     // خوانده می‌شد و پیش‌نمایش کدی را درست می‌دید که سرور با قالب نوع دیگر رد می‌کرد
     const typeCell = parseItemTypeCell(r.raw ?? {});
-    const cellErrors = [typeCell.error, ...numberCellErrors(r.raw ?? {})].filter((e): e is string => !!e);
+    const cellErrors = [typeCell.error, ...numberCellErrors(r.raw ?? {}, exported)].filter((e): e is string => !!e);
     // v10.0.13 (TD-1012): کالای تازه با موجودی و بی میانگین موزون بها، مثل سرور
-    if (cleanCodeIsNew(r.code, dbCodes) && newItemStockWithoutCost(r.raw ?? {}, WAC_COLUMNS)) {
+    if (isNew && newItemStockWithoutCost(r.raw ?? {}, WAC_COLUMNS)) {
       cellErrors.push(`کالای تازه موجودی دارد ولی «${ITEM_WAC_COLUMN}» ندارد؛ موجودی بی‌بها وارد انبار نمی‌شود.`);
     }
-    const typeChange = typeChangeIssue(dbByCode.get(r.code.trim()), typeCell.value);
+    // the server knows whether the type of an exported row is the user's change or the one the app had then
+    const typeChange = exported ? {} : typeChangeIssue(itemOfCode, typeCell.value);
     if (typeChange.error) cellErrors.push(typeChange.error);
     issues.push(...cellErrors);
     if (typeChange.warning) issues.push(typeChange.warning);
@@ -112,7 +118,7 @@ export function validateExcelRows(
     if (!cleanCode) {
       hasPrefixMismatch = true;
       issues.push(`کد کالا خالی است.`);
-    } else if (!dbCodes.has(cleanCode)) {
+    } else if (isNew) {
       if (itemType === 'product') {
         if (!PRODUCT_CODE_PATTERN.test(cleanCode)) {
           hasPrefixMismatch = true;
@@ -142,9 +148,7 @@ export function validateExcelRows(
 
     // 3. Duplicate Name in Database with different code
     const dbMatch = dbNameMap.get(cleanName.toLowerCase());
-    // v12 full review, package 5: a file taken before a change of the item's code still names the same item; the server finds
-    // it by its earlier code
-    if (dbMatch && dbMatch.code !== cleanCode && markedItemId(r.raw) !== Number(dbMatch.id)) {
+    if (dbMatch && dbMatch.code !== cleanCode && marked !== Number(dbMatch.id)) {
       isDuplicateInDb = true;
       issues.push(`کالایی با نام «${cleanName}» قبلاً با کد «${dbMatch.code}» در سامانه ثبت شده است.`);
     }

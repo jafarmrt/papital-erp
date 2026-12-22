@@ -65,13 +65,13 @@ function RemovedTasks({ removed }: { removed: readonly TaskImportRemoval[] }) {
 const valueText = (change: TaskImportChange, value: string, rial: RialDisplay) =>
   change.field === 'defaultRate' ? rial.amount(value) : value || 'خالی';
 
-function PlanRow({ row, sheetRow, rial }: { row: TaskImportPlanRow; sheetRow: number; rial: RialDisplay }) {
+function PlanRow({ row, rial }: { row: TaskImportPlanRow; rial: RialDisplay }) {
   const action = ACTIONS[row.action];
   // the title of a new task already stands in its own column
   const changes = row.changes.filter(c => c.field !== 'title' || c.from !== null);
   return (
     <tr className={row.action === 'refused' ? 'bg-rose-50/60' : 'hover:bg-slate-50/70'}>
-      <td className="p-2.5 text-center text-slate-500 align-top">{formatPersianNumber(sheetRow)}</td>
+      <td className="p-2.5 text-center text-slate-500 align-top">{formatPersianNumber(row.row)}</td>
       <td className="p-2.5 text-slate-600 align-top">{row.code ? formatPersianCode(row.code) : row.action === 'create' && 'خودکار'}</td>
       <td className="p-2.5 text-slate-900 font-bold align-top">{row.title || 'بی عنوان'}</td>
       <td className="p-2.5 align-top space-y-1">
@@ -153,7 +153,7 @@ export const PieceworkImportPreviewStep: React.FC<PieceworkImportPreviewStepProp
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.map(r => <PlanRow key={r.row} row={r} sheetRow={file.rowNumbers[r.row - 1] ?? r.row} rial={rial} />)}
+                {rows.map(r => <PlanRow key={r.row} row={r} rial={rial} />)}
               </tbody>
             </table>
           </div>

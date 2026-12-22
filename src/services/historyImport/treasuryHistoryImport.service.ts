@@ -213,8 +213,8 @@ async function receiptsWithPurchaseRef(tx: DbExecutor, ids: number[]): Promise<S
 }
 
 /**
- * The open documents of a customer (receipt) or supplier (payment) dated on or before the row, oldest first, with what each has left, read in the
- * import's transaction, so a document an earlier row of the same import settled shows what it still has left.
+ * The open documents of a customer (receipt) or supplier (payment) in the row's currency, dated on or before the row, oldest first, with what each
+ * has left, read in the import's transaction, so a document an earlier row of the same import settled shows what it still has left.
  */
 async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate: string, amount: string): Promise<SettlementAllocationInput[]> {
   const isReceipt = row.kind === 'receipt';
@@ -225,7 +225,9 @@ async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate:
       eq(documents.isDeleted, 0),
       inArray(documents.type, isReceipt ? RECEIPT_DOCUMENT_TYPES : PAYMENT_DOCUMENT_TYPES),
       inArray(documents.status, [...SETTLEABLE_DOCUMENT_STATUSES]),
-      sql`coalesce(nullif(trim(${documents.currency}), ''), 'IRR') = 'IRR'`,
+      // v12 full review, package 5: a part is in the currency of its row, so a euro receipt goes to the euro invoices; before,
+      // it was offered the rial ones, and the row of a customer with an open rial invoice was refused
+      sql`upper(coalesce(nullif(trim(${documents.currency}), ''), 'IRR')) = ${await bankCurrencyOf(tx, row.bankAccountId)}`,
       sql`${documents.date}::date <= ${isoDate}::date`,
       // v12 phase 10 (TD-1393): an open site order's proforma takes no receipt; the next document does
       notOpenSiteOrderDocument(documents.id),

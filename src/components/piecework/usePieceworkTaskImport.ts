@@ -45,7 +45,7 @@ export function usePieceworkTaskImport(onSaved: () => void) {
     if (!file) return;
     const controller = new AbortController();
     const { signal } = controller;
-    post('/piecework/tasks/import-excel/preview', { rows: file.rows, mode }, { signal }).then(
+    post('/piecework/tasks/import-excel/preview', { rows: file.rows, rowNumbers: file.rowNumbers, mode }, { signal }).then(
       (preview: TaskImportPreview) => { if (!signal.aborted) setAnswer({ file, mode, preview }); },
       (err: unknown) => { if (!signal.aborted) setAnswer({ file, mode, error: previewFailure(err) }); },
     );
@@ -63,7 +63,7 @@ export function usePieceworkTaskImport(onSaved: () => void) {
     if (!file || !preview) return;
     setIsSaving(true);
     try {
-      const res = await post('/piecework/tasks/import-excel', { rows: file.rows, mode, previewed: preview.fingerprint }, { acceptReplay: true }) as PieceworkImportResult;
+      const res = await post('/piecework/tasks/import-excel', { rows: file.rows, rowNumbers: file.rowNumbers, mode, previewed: preview.fingerprint }, { acceptReplay: true }) as PieceworkImportResult;
       setResult(isIdempotentReplay(res) ? { message: res.message, createdCount: 0, updatedCount: 0, removedCount: 0, errors: [], replay: true } : res);
       onSaved();
     } catch (err) {
