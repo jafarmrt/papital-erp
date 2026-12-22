@@ -8,6 +8,10 @@ import type { HealthCheckTestResult } from '../../types.js';
  * v9.0.190 (TD-551، B03-09، تصمیم ت۷ الف): سند فعالی که ردیف غیرریالی بی نرخ واقعی دارد (نرخ خالی، صفر یا ۱).
  * تا این نسخه سند دستی ارز بی نرخ را با نرخ ۱ ذخیره می‌کرد و گزارش‌های ریالی ۱۰۰ دلار را ۱۰۰ ریال می‌شمردند.
  * ردیف‌ها خودکار بازنویسی نمی‌شوند؛ فهرست می‌شوند تا حسابدار سند را اصلاح کند.
+ *
+ * v12: the opening voucher of a foreign treasury account is corrected from the account («نرخ روز آغاز» in its edit form,
+ * `applyOpeningRate`), not from the voucher. It leaves the list once the rows without a rate of that account's opening
+ * vouchers come to zero, counting for an approved voucher only the approved ones: a waiting correction is not in the books.
  */
 
 export interface VoucherWithoutForeignRate {
@@ -19,20 +23,41 @@ export interface VoucherWithoutForeignRate {
   /** شماره ردیف‌های بی نرخ در سند */
   rows: number[];
   currencies: string[];
+  /** v12: the treasury account whose opening balance the voucher holds, or null for any other voucher */
+  openingBank: string | null;
+  /** v12: a draft correction of that account's rate waits for its approval */
+  correctionWaits: boolean;
 }
 
 export async function findVouchersWithoutForeignRate(): Promise<VoucherWithoutForeignRate[]> {
   const res = await orm.execute(sql`
-    SELECT v.id, v.voucher_number, v.date, v.status, COALESCE(v.description, '') AS description,
-           ARRAY_AGG(vi.row_order ORDER BY vi.row_order) AS row_orders,
-           ARRAY_AGG(DISTINCT UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR'))) AS currencies
-      FROM journal_vouchers v
-      JOIN journal_voucher_items vi ON vi.voucher_id = v.id AND vi.is_deleted = 0
-     WHERE v.is_deleted = 0
-       AND UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) <> 'IRR'
-       AND COALESCE(vi.exchange_rate, 0) IN (0, 1)
-     GROUP BY v.id, v.voucher_number, v.date, v.status, v.description
-     ORDER BY v.date, v.voucher_number
+    WITH rated AS (
+      SELECT v.id, v.voucher_number, v.date, v.status, v.reference_module, COALESCE(v.description, '') AS description,
+             vi.row_order, vi.detailed_type, vi.detailed_id, COALESCE(vi.debit, 0) - COALESCE(vi.credit, 0) AS net,
+             UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) AS cur
+        FROM journal_vouchers v
+        JOIN journal_voucher_items vi ON vi.voucher_id = v.id AND vi.is_deleted = 0
+       WHERE v.is_deleted = 0
+         AND UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) <> 'IRR'
+         AND COALESCE(vi.exchange_rate, 0) IN (0, 1)
+    ), opening AS (
+      SELECT detailed_id AS bank_id, SUM(net) AS all_net, SUM(net) FILTER (WHERE status <> 'draft') AS approved_net
+        FROM rated WHERE reference_module = 'treasury_opening' AND detailed_type = 'bank_account' GROUP BY detailed_id
+    ), listed AS (
+      SELECT r.id, r.voucher_number, r.date, r.status, r.description,
+             ARRAY_AGG(r.row_order ORDER BY r.row_order) AS row_orders,
+             ARRAY_AGG(DISTINCT r.cur) AS currencies,
+             MAX(r.detailed_id) FILTER (WHERE r.reference_module = 'treasury_opening' AND r.detailed_type = 'bank_account') AS bank_id
+        FROM rated r
+       GROUP BY r.id, r.voucher_number, r.date, r.status, r.description
+    )
+    SELECT l.*, b.title AS bank_title, (l.bank_id IS NOT NULL AND l.status <> 'draft' AND COALESCE(o.all_net, 0) = 0) AS correction_waits
+      FROM listed l
+      LEFT JOIN opening o ON o.bank_id = l.bank_id
+      LEFT JOIN bank_accounts b ON b.id = l.bank_id
+     WHERE l.bank_id IS NULL
+        OR COALESCE(CASE WHEN l.status = 'draft' THEN o.all_net ELSE o.approved_net END, 0) <> 0
+     ORDER BY l.date, l.voucher_number
      LIMIT 200`);
   return (res.rows as Array<Record<string, unknown>>).map(r => ({
     id: Number(r.id),
@@ -42,7 +67,16 @@ export async function findVouchersWithoutForeignRate(): Promise<VoucherWithoutFo
     description: String(r.description ?? ''),
     rows: (Array.isArray(r.row_orders) ? r.row_orders : []).map(Number),
     currencies: (Array.isArray(r.currencies) ? r.currencies : []).map(String),
+    openingBank: r.bank_id === null || r.bank_id === undefined ? null : String(r.bank_title ?? ''),
+    correctionWaits: r.correction_waits === true,
   }));
+}
+
+function adviceOf(entry: VoucherWithoutForeignRate): string {
+  if (entry.openingBank === null) return '';
+  return entry.correctionWaits
+    ? ' سند اصلاح نرخ این حساب پیش‌نویس است؛ با تأیید آن این سند از فهرست می‌رود.'
+    : ` نرخ روز آغاز حساب «${entry.openingBank}» را در ویرایش همان حساب خزانه وارد کنید.`;
 }
 
 export function buildForeignRateHealthTest(entries: VoucherWithoutForeignRate[]): HealthCheckTestResult {
@@ -56,7 +90,7 @@ export function buildForeignRateHealthTest(entries: VoucherWithoutForeignRate[])
     count: entries.length,
     message: entries.length === 0
       ? 'همه ردیف‌های ارزی اسناد نرخ تبدیل دارند.'
-      : `${toPersianDigits(String(entries.length))} سند ردیف ارزی با نرخ خالی، صفر یا ۱ دارد؛ گزارش‌های ریالی این ردیف‌ها را با نرخ ۱ می‌شمرند. سند را با «سند اصلاحی» و نرخ درست اصلاح کنید.`,
+      : `${toPersianDigits(String(entries.length))} سند ردیف ارزی با نرخ خالی، صفر یا ۱ دارد؛ گزارش‌های ریالی این ردیف‌ها را با نرخ ۱ می‌شمرند. سند را با «سند اصلاحی» و نرخ درست اصلاح کنید؛ نرخ سند افتتاحیهٔ حساب خزانه در ویرایش همان حساب («نرخ روز آغاز») وارد می‌شود.`,
     quickFixAction: entries.length > 0 ? 'open_vouchers' : undefined,
     items: entries.map(e => ({
       id: e.id,
@@ -66,7 +100,7 @@ export function buildForeignRateHealthTest(entries: VoucherWithoutForeignRate[])
       date: e.date,
       linkType: 'voucher' as const,
       linkId: e.id,
-      details: `ردیف ${toPersianDigits(e.rows.join('، '))} نرخ تبدیل ندارد (TD-551).`,
+      details: `ردیف ${toPersianDigits(e.rows.join('، '))} نرخ تبدیل ندارد (TD-551).${adviceOf(e)}`,
     })),
     metrics: { vouchersWithoutForeignRate: entries.length },
   };

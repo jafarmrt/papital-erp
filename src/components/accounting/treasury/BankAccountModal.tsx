@@ -5,10 +5,12 @@ import { formatCurrencyLabel, getIranianBankFromCard, getIranianBankFromSheba } 
 import { BankCardInput, ShebaInput, FinancialAmountInput } from '../../common';
 import { fetchJson } from '../../../api';
 import type { BankAccount, BankAccountType, Account } from '../../../types';
-import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
+import { sameTreasuryCurrency, TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
 import { DialogLayer } from '../../common/DialogLayer';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { getTodayIsoDate } from '../../../utils/dateUtils';
+import { isForeignTreasuryCurrency, isOpeningRate, OPENING_RATE_REQUIRED_MESSAGE } from '../../../lib/treasury/openingRate';
+import { OpeningRateField } from './OpeningRateField';
 import { PETTY_CASH_CURRENCY, PETTY_CASH_RIAL_ONLY_MESSAGE } from '../../../lib/treasury/pettyCash';
 import { defaultTreasuryLedger, defaultTreasuryLedgerCode, TREASURY_LEDGER_REQUIRED_MESSAGE } from '../../../lib/treasury/treasuryLedgerDefault';
 
@@ -43,6 +45,7 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
     currency: 'IRR' as string,
     accountId: null as number | null,
     openingDate: '',
+    openingExchangeRate: 0,
   });
   const [isSaving, setIsSaving] = useState(false);
   const [isLoadingCode, setIsLoadingCode] = useState(false);
@@ -53,6 +56,7 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
   /** v11 phase 6.3b (U19): the user picked the ledger, so a change of type or currency keeps it */
   const [ledgerPickedByUser, setLedgerPickedByUser] = useState(false);
   const [ledgerError, setLedgerError] = useState('');
+  const [rateError, setRateError] = useState('');
 
   // واکشی کد خودکار پیشنهادی برای حساب جدید بر اساس نوع
   const fetchNextCode = useCallback(async (accountType: BankAccountType) => {
@@ -89,11 +93,13 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
         currency: (editingBank.currency || 'IRR').toUpperCase(),
         accountId: editingBank.accountId || null,
         openingDate: editingBank.openingDate || '',
+        openingExchangeRate: editingBank.openingExchangeRate || 0,
       });
       setAutoCodeGenerated(false);
       setShowAllAccounts(false);
       setLedgerPickedByUser(true);
       setLedgerError('');
+      setRateError('');
     } else if (isOpen) {
       setFormData({
         code: '',
@@ -108,11 +114,13 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
         currency: 'IRR',
         accountId: null,
         openingDate: getTodayIsoDate(),
+        openingExchangeRate: 0,
       });
       setAutoCodeGenerated(false);
       setShowAllAccounts(false);
       setLedgerPickedByUser(false);
       setLedgerError('');
+      setRateError('');
       void fetchNextCode('bank');
     }
   }, [editingBank, isOpen, fetchNextCode]);
@@ -130,7 +138,7 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
   const handleTypeChange = (newType: BankAccountType) => {
     const pettyLedger = defaultTreasuryLedger(Array.isArray(accounts) ? accounts : [], 'petty_cash', PETTY_CASH_CURRENCY);
     setFormData(prev => newType === 'petty_cash'
-      ? { ...prev, type: newType, currency: PETTY_CASH_CURRENCY, accountId: prev.accountId ?? pettyLedger?.id ?? null }
+      ? { ...prev, type: newType, currency: PETTY_CASH_CURRENCY, openingExchangeRate: 0, accountId: prev.accountId ?? pettyLedger?.id ?? null }
       : { ...prev, type: newType });
     if (!editingBank) {
       void fetchNextCode(newType);
@@ -147,13 +155,23 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
       setLedgerError(TREASURY_LEDGER_REQUIRED_MESSAGE);
       return;
     }
+    // v12: a foreign balance needs the rate of the start date; an older account without one can still be renamed
+    const storedRate = editingBank?.openingExchangeRate || 0;
+    const rateChanged = formData.openingExchangeRate !== storedRate;
+    if (isForeignTreasuryCurrency(formData.currency) && !isOpeningRate(formData.openingExchangeRate)
+      && Number(formData.initialBalance) !== 0 && (balanceIsNew || rateChanged)) {
+      setRateError(OPENING_RATE_REQUIRED_MESSAGE);
+      return;
+    }
     setIsSaving(true);
     try {
       const serverAssignsCode = !editingBank && autoCodeGenerated && formData.code.trim() === suggestedCode;
       // 10.3 package 4 (OBS-R1-65): an edit sends the start date only when the user changed it
-      const { openingDate, ...rest } = formData;
+      const { openingDate, openingExchangeRate, ...rest } = formData;
       const sendsOpeningDate = !editingBank || openingDate !== (editingBank.openingDate || '');
-      const payload = { ...rest, ...(sendsOpeningDate ? { openingDate } : {}) };
+      const currencyChanged = !sameTreasuryCurrency(formData.currency, editingBank?.currency);
+      const sendsRate = isForeignTreasuryCurrency(formData.currency) && (!editingBank || rateChanged || currencyChanged);
+      const payload = { ...rest, ...(sendsOpeningDate ? { openingDate } : {}), ...(sendsRate ? { openingExchangeRate: openingExchangeRate || null } : {}) };
       await onSave(serverAssignsCode ? { ...payload, code: '' } : payload, editingBank?.id);
       onClose();
     } catch {
@@ -394,7 +412,7 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
               id={`${fieldId}-currency`}
               value={formData.currency}
               disabled={formData.type === 'petty_cash'}
-              onChange={e => setFormData({ ...formData, currency: e.target.value })}
+              onChange={e => { setFormData({ ...formData, currency: e.target.value, openingExchangeRate: 0 }); setRateError(''); }}
               className="w-full px-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl"
             >
               {TREASURY_CURRENCIES.map(code => (
@@ -420,6 +438,15 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
               inputClassName="!py-1.5 !text-xs"
             />
           </div>
+
+          <OpeningRateField
+            currency={formData.currency}
+            initialBalance={formData.initialBalance}
+            value={formData.openingExchangeRate}
+            onChange={rate => { setFormData(prev => ({ ...prev, openingExchangeRate: rate })); setRateError(''); }}
+            error={rateError}
+            editingBank={editingBank}
+          />
 
           {/* 10.3 package 4 (OBS-R1-65, decision ت۴۷ item 2): the opening voucher is dated with the account's start date */}
           <div>

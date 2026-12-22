@@ -256,6 +256,9 @@ const positiveTreasuryAmount = (label: string, positiveMessage: string) => decim
   .refine(v => v === undefined || Number(v) > 0, positiveMessage);
 const optionalPositiveRate = decimalInput('نرخ تسعیر').optional()
   .refine(v => v === undefined || Number(v) > 0, 'نرخ تسعیر باید بزرگتر از صفر باشد');
+// v12: «نرخ روز آغاز» of a foreign account; the service says when it is missing (422 `BANK_OPENING_RATE_REQUIRED`), null clears it
+const openingRate = decimalInput('نرخ روز آغاز').nullable().optional()
+  .refine(v => v === undefined || v === null || Number(v) >= 0, 'نرخ روز آغاز نمی‌تواند منفی باشد');
 const treasuryCurrency = z.preprocess(
   normalizeTreasuryCurrency,
   z.enum(TREASURY_CURRENCIES, { message: 'ارز پشتیبانی نمی‌شود؛ یکی از ریال، دلار، یورو، درهم یا پوند را انتخاب کنید' }),
@@ -282,6 +285,7 @@ export const createBankAccountSchema = z.object({
     notes: z.string().optional(),
     // 10.3 package 4 (OBS-R1-65): «تاریخ آغاز حساب»; the service reads it (empty = today, a later day 422)
     openingDate: z.string().optional(),
+    openingExchangeRate: openingRate,
   })
 });
 
@@ -306,6 +310,7 @@ export const updateBankAccountSchema = z.object({
     accountName: z.string().optional(),
     notes: z.string().optional(),
     openingDate: z.string().optional(),
+    openingExchangeRate: openingRate,
   })
 });
 

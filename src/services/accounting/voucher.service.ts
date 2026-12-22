@@ -14,7 +14,7 @@ import { NotFoundError, ValidationError, UnbalancedVoucherError, BusinessLogicEr
 import { FiscalPeriodService } from './fiscalPeriod.service.js';
 import { AttachmentStorageService } from '../attachments/attachmentStorage.service.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
-import { assertVoucherRowsBalanced, isVoucherBalancedForFinalize, resolveManualVoucherRows } from './voucherRowBalance.js';
+import { assertVoucherRowsBalanced, automaticRowRate, isVoucherBalancedForFinalize, resolveManualVoucherRows } from './voucherRowBalance.js';
 
 // v7.0.49 (audit P2-5): ثابت یگانه تلورانس تراز؛ v7.0.76 به src/lib/voucherBalance.ts منتقل شد تا فرم‌ها هم آن را بخوانند
 import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
@@ -380,7 +380,7 @@ export class VoucherService {
         debit: money(item.debit),
         credit: money(item.credit),
         currency: item.currency || 'IRR',
-        exchangeRate: moneyOr(item.exchangeRate, 1),
+        exchangeRate: money(automaticRowRate(item, idx)),
         description: item.description?.trim() || data.description.trim(),
       })));
 
@@ -490,7 +490,7 @@ export class VoucherService {
           debit: money(item.debit),
           credit: money(item.credit),
           currency: item.currency || 'IRR',
-          exchangeRate: moneyOr(item.exchangeRate, 1),
+          exchangeRate: money(automaticRowRate(item, idx)),
           description: item.description?.trim() || data.description || existing.description,
           isDeleted: 0,
         })));

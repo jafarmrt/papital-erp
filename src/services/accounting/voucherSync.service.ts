@@ -846,6 +846,8 @@ export class VoucherSyncService {
       description?: string;
     }[] = [];
 
+    // v12: the rows of a remittance and of waste carry the Kardex cost, which is rial whatever the document's currency
+    // (before, a foreign document's currency was written on them with rate 1)
     if (doc.type === 'remittance') {
       // v8.0.115 (TD-400): بهای حواله همان بهای ردیف‌های خروج کاردکس همین سند است (بی کاردکس: WAC جاری، هرگز قیمت سند)؛
       // پیش‌تر WAC لحظه صدور خوانده می‌شد و همگام‌سازی دوباره پیش‌نویس پس از رسید تازه عدد سند را عوض می‌کرد
@@ -878,7 +880,7 @@ export class VoucherSyncService {
         detailedName: matchedProjectName || (doc.buyerName || 'مصرف خط تولید / پروژه'),
         debit: totalCost,
         credit: 0,
-        currency: doc.currency || 'IRR',
+        currency: 'IRR',
         description: `بهای مواد و کالای خارج‌شده بابت حواله ${doc.refNumber}${matchedProjectName ? ` (پروژه: ${matchedProjectName})` : ''}`
       });
 
@@ -894,7 +896,7 @@ export class VoucherSyncService {
             detailedName: 'موجودی مواد اولیه و ملزومات',
             debit: 0,
             credit: rawMatCostNum,
-            currency: doc.currency || 'IRR',
+            currency: 'IRR',
             description: `کاهش موجودی مواد اولیه بابت حواله خروج شماره ${doc.refNumber}`
           });
         }
@@ -912,7 +914,7 @@ export class VoucherSyncService {
             detailedName: 'موجودی محصولات نهایی و کالای ساخته‌شده',
             debit: 0,
             credit: productCostNum,
-            currency: doc.currency || 'IRR',
+            currency: 'IRR',
             description: `کاهش موجودی محصولات بابت حواله خروج شماره ${doc.refNumber}`
           });
         }
@@ -941,7 +943,7 @@ export class VoucherSyncService {
         detailedName: 'هزینه ضایعات و افت کیفی',
         debit: totalWasteAmount,
         credit: 0,
-        currency: doc.currency || 'IRR',
+        currency: 'IRR',
         description: `هزینه ضایعات و افت کیفی بابت سند شماره ${doc.refNumber}`
       });
 
@@ -957,7 +959,7 @@ export class VoucherSyncService {
             detailedName: 'موجودی مواد اولیه و ملزومات',
             debit: 0,
             credit: rawMatWasteNum,
-            currency: doc.currency || 'IRR',
+            currency: 'IRR',
             description: `کاهش موجودی مواد اولیه بابت ضایعات سند شماره ${doc.refNumber}`
           });
         }
@@ -975,7 +977,7 @@ export class VoucherSyncService {
             detailedName: 'موجودی محصولات نهایی و کالای ساخته‌شده',
             debit: 0,
             credit: productWasteNum,
-            currency: doc.currency || 'IRR',
+            currency: 'IRR',
             description: `کاهش موجودی محصولات بابت ضایعات سند شماره ${doc.refNumber}`
           });
         }
@@ -1191,7 +1193,7 @@ export class VoucherSyncService {
         referenceId: docId,
         referenceNumber: doc.refNumber,
         sourceDocumentId: docId,
-        currency: doc.currency || 'IRR',
+        currency: doc.type === 'return' ? (doc.currency || 'IRR') : 'IRR',
         userId: options?.userId,
         username: options?.username,
         items: voucherItems
