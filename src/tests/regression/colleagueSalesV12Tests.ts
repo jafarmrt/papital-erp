@@ -8,6 +8,7 @@ import { fin } from '../../lib/financialDecimal.js';
 import { VoucherSyncService } from '../../services/accounting/voucherSync.service.js';
 import { createTestCustomer } from '../fixtures/factories.js';
 import { checkPartyBalances } from '../invariants/partyBalanceInvariant.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, newTask, newWorker, personNet } from '../invariants/payrollScenarios.js';
 import { checkPayrollInvariants } from '../invariants/payrollInvariants.js';
 import { BankAccountService } from '../../services/accounting/treasury/bankAccount.service.js';
@@ -352,11 +353,11 @@ export async function runColleagueSalesV12Tests(shouldRun: ShouldRun): Promise<T
       if (i10.length !== 0) problems.push(`I10 reads ${JSON.stringify(i10)}`);
 
       // a draft edit: the ceiling is the debt plus this payslip's own deduction
-      const lower = await admin.put(`/api/piecework/payrolls/${payrollId}`, { runningAccountDeduction: 300_000 });
+      const lower = await admin.put(`/api/piecework/payrolls/${payrollId}`, { version: await payrollVersion(payrollId), runningAccountDeduction: 300_000 });
       if (!ok(lower) || Number(lower.body?.netPayable) !== 700_000 || fin(await personNet('3208', colleague)).toNumber() !== 100_000) {
         problems.push(`lowering the deduction to 300000 answered ${brief(lower)} with 3208 at ${await personNet('3208', colleague)}, expected net 700000 and 100000 owed`);
       }
-      const above = await admin.put(`/api/piecework/payrolls/${payrollId}`, { runningAccountDeduction: 400_001 });
+      const above = await admin.put(`/api/piecework/payrolls/${payrollId}`, { version: await payrollVersion(payrollId), runningAccountDeduction: 400_001 });
       if (above.status !== 422 || codeOf(above) !== 'PAYROLL_RUNNING_ACCOUNT_DEDUCTION_EXCEEDS_DEBT') problems.push(`raising the deduction above the debt answered ${brief(above)}, expected 422`);
 
       // voiding the payslip gives the debt back

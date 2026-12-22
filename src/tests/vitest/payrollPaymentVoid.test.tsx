@@ -44,4 +44,13 @@ describe('payroll payment void (TD-283)', () => {
     renderWithQuery(<PayrollPaymentModal payroll={{ id: 7, payrollNumber: 'PAY-7', netPayable: 1000000, paidAmount: 1000000, status: 'paid' }} onClose={() => undefined} />);
     expect(await screen.findByText('ابطال پرداخت')).toBeTruthy();
   });
+
+  it('shows the history with the void disabled, the reason and no payment form when the viewer has no duty on the payslip (v12)', async () => {
+    renderWithQuery(<PayrollPaymentModal payroll={{ id: 7, payrollNumber: 'PAY-7', netPayable: 1000000, paidAmount: 1000000, status: 'paid' }} dutyRefusal="با کاربر دیگری است" onClose={() => undefined} />);
+    const button = await screen.findByText('ابطال پرداخت') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.title).toBe('با کاربر دیگری است');
+    expect(screen.getByText('با کاربر دیگری است')).toBeTruthy();
+    expect(screen.queryByText(/ثبت تسویه کامل|ثبت پرداخت مرحله‌ای/)).toBeNull();
+  });
 });

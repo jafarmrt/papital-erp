@@ -3,7 +3,14 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithQuery } from './helpers/queryWrapper';
 
 const calls: Array<{ url: string; options?: { method?: string; body?: string } }> = [];
-vi.mock('../../api', () => ({ fetchJson: async (url: string, options?: { method?: string; body?: string }) => { calls.push({ url, options }); return {}; } }));
+const refusal: { current: Error | null } = { current: null };
+vi.mock('../../api', () => ({
+  fetchJson: async (url: string, options?: { method?: string; body?: string }) => {
+    calls.push({ url, options });
+    if (options?.method === 'PUT' && refusal.current) throw refusal.current;
+    return {};
+  },
+}));
 vi.mock('../../contexts/AuthContext', async () => ({
   ...(await vi.importActual<typeof import('../../contexts/AuthContext')>('../../contexts/AuthContext')),
   useViewerIdentity: () => ({ id: 3, isAdmin: false }),
@@ -18,12 +25,12 @@ vi.mock('../../hooks/usePieceworkPermissions', () => ({ usePieceworkPermissions:
 import { PieceworkPayrollsTab } from '../../components/piecework/PieceworkPayrollsTab';
 import type { PieceworkPayroll } from '../../types';
 
-afterEach(() => { cleanup(); calls.length = 0; });
+afterEach(() => { cleanup(); calls.length = 0; refusal.current = null; });
 
 const noop = () => undefined;
 const payslip = (id: number, status: PieceworkPayroll['status']): PieceworkPayroll => ({
   id, payrollNumber: `PAY-${id}`, personnelId: 5, personnelName: 'کارگر', startDate: '2026-08-23', endDate: '2026-09-22', title: 'فیش',
-  totalPieceworkAmount: 1000000, totalBonuses: 0, totalDeductions: 0, netPayable: 1000000, paidAmount: 0, status, createdById: 9,
+  totalPieceworkAmount: 1000000, totalBonuses: 0, totalDeductions: 0, netPayable: 1000000, paidAmount: 0, status, createdById: 9, version: 7,
 });
 
 // v10.0.200 (TD-1242, payroll duties plan §3.1 item 3): a draft payslip is edited from the list with the issue key
@@ -45,7 +52,18 @@ describe('editing a draft payslip (TD-1242)', () => {
     await waitFor(() => expect(onReload).toHaveBeenCalled());
     const put = calls.find(c => c.options?.method === 'PUT');
     expect(put?.url).toBe('/piecework/payrolls/1');
-    expect(JSON.parse(put?.options?.body ?? '{}')).toEqual({ title: 'فیش', bonuses: 250000, deductions: 40000, deductionsDescription: 'قسط وام', advanceDeduction: 0, runningAccountDeduction: 0 });
+    expect(JSON.parse(put?.options?.body ?? '{}')).toEqual({ version: 7, title: 'فیش', bonuses: 250000, deductions: 40000, deductionsDescription: 'قسط وام', advanceDeduction: 0, runningAccountDeduction: 0 });
+  });
+
+  it('an edit refused because the payslip changed reads the list again and keeps the form open (v12)', async () => {
+    refusal.current = Object.assign(new Error('payslip changed'), { code: 'OCC_CONFLICT' });
+    const onReload = vi.fn();
+    renderWithQuery(<PieceworkPayrollsTab payrollsList={[payslip(1, 'draft')]} onOpenPayrollModal={noop} onViewPayslip={noop}
+      onUpdateStatus={noop} onDeletePayroll={noop} onReload={onReload} />);
+    fireEvent.click(screen.getByLabelText('ویرایش فیش پیش‌نویس'));
+    fireEvent.click(screen.getByText('ذخیره فیش پیش‌نویس'));
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('ذخیره فیش پیش‌نویس')).toBeTruthy();
   });
 
   it('hides the edit without the issue key', () => {

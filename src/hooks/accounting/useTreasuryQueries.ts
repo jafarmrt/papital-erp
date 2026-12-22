@@ -8,6 +8,7 @@ import { ACCOUNTING_LIST_QUERY_OPTIONS, fetchAccountingList, silentMutationError
 import { invalidateAfterReconciliation, invalidateAfterTreasuryChange } from './accountingInvalidation';
 import { useOnDemandReport, type OnDemandReportSpec } from './useOnDemandReport';
 import type { TreasuryRelinkOption } from '../../lib/treasury/treasuryRelink';
+import type { CashFlowReport } from '../../lib/treasury/cashFlowReport';
 import type { ReconcilableCheque } from '../../lib/treasury/reconcilableCheque';
 import type { StatutoryRemittanceKind, StatutoryRemittanceOptions } from '../../lib/treasury/statutoryRemittance';
 
@@ -273,19 +274,7 @@ export interface CashFlowParams {
   endDate?: string;
 }
 
-export interface CashFlowMonth {
-  month: string;
-  inflow: number;
-  outflow: number;
-  net: number;
-}
-
-export interface CashFlowReport {
-  summary?: { totalInflow?: number; totalOutflow?: number; netCashFlow?: number };
-  monthly?: CashFlowMonth[];
-}
-
-// V1.6.0: گزارش جریان نقدی (مودال خزانه)؛ مثل قبل خطا پیام جداگانه ندارد
+// V1.6.0: گزارش جریان نقدی (مودال خزانه)
 const CASH_FLOW_REPORT: OnDemandReportSpec<CashFlowParams, CashFlowReport | null> = {
   key: (p) => QUERY_KEYS.accounting.report('cash-flow', p),
   idleKey: QUERY_KEYS.accounting.report('cash-flow', { idle: true }),
@@ -296,6 +285,7 @@ const CASH_FLOW_REPORT: OnDemandReportSpec<CashFlowParams, CashFlowReport | null
     return `/accounting/reports/cash-flow?${q.toString()}`;
   },
   parse: (res) => (res ?? null) as CashFlowReport | null,
+  errorText: 'دریافت گزارش جریان نقدینگی انجام نشد',
 };
 
 export function useCashFlowReport() {

@@ -87,7 +87,7 @@ export class AccountingService {
   static getPartiesList = AccountingReportService.getPartiesList.bind(AccountingReportService);
   static getJournalBook = AccountingReportService.getJournalBook.bind(AccountingReportService);
   static getFinancialRatios = AccountingReportService.getFinancialRatios.bind(AccountingReportService);
-  static getCashFlowReport = AccountingReportService.getCashFlowReport.bind(AccountingReportService);
+  static getCashFlowReport = TreasuryService.getCashFlowReport.bind(TreasuryService);
   static getChequeReconciliationReport = AccountingReportService.getChequeReconciliationReport.bind(AccountingReportService);
   static getProjectSummaryReport = AccountingReportService.getProjectSummaryReport.bind(AccountingReportService);
   static getProjectDetailReport = AccountingReportService.getProjectDetailReport.bind(AccountingReportService);

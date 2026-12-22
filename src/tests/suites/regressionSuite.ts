@@ -7745,11 +7745,12 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
     const tStart = Date.now();
     const testName = 'v7.0.136: the Jalali date filter of the Kardex and documents does not fail; the cash flow takes a Jalali range and gives Jalali months; server timestamp columns accept only a Gregorian timestamp (TD-232)';
     const violations: string[] = [];
+    let bankId: number | null = null;
     let treasuryId: number | null = null;
     try {
       const request = (await import('supertest')).default;
       const { getTestApp, getAdminSession } = await import('../fixtures/httpTestHelper.js');
-      const { treasuryTransactions } = await import('../../db/schema.js');
+      const { bankAccounts, treasuryTransactions } = await import('../../db/schema.js');
       const { isoToJalaliDate } = await import('../../utils/calendarDate.js');
       const { DateCalendarReportService } = await import('../../services/system/dateCalendarReport.service.js');
 
@@ -7789,17 +7790,20 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
 
       // ۳) جریان نقدی: بازه شمسی و ماه شمسی
       const today = await businessTodayIsoDate();
+      const [bank] = await orm.insert(bankAccounts).values({ code: `TD232-${Date.now()}`, title: 'ERP-TEST-MARKER TD-232', type: 'cash' }).returning({ id: bankAccounts.id });
+      bankId = bank.id;
       const [t] = await orm.insert(treasuryTransactions).values({
-        transactionNumber: `TRX-TD232-${Date.now()}`, type: 'receipt', date: today, method: 'cash', amount: money(7777), partyName: 'ERP-TEST-MARKER TD-232',
+        transactionNumber: `TRX-TD232-${Date.now()}`, type: 'receipt', date: today, method: 'cash', amount: money(7777), bankAccountId: bank.id, partyName: 'ERP-TEST-MARKER TD-232',
       }).returning({ id: treasuryTransactions.id });
       treasuryId = t.id;
       const yesterday = new Date(`${today}T00:00:00Z`);
       yesterday.setUTCDate(yesterday.getUTCDate() - 1);
       const cash = await AccountingService.getCashFlowReport({ startDate: isoToJalaliDate(yesterday.toISOString().slice(0, 10)), endDate: isoToJalaliDate(today) });
       const monthKey = isoToJalaliDate(today).slice(0, 7);
-      const month = cash.months.find(m => m.month === monthKey);
-      if (!month || month.receipts < 7777) violations.push(`Jalali monthly trend ${monthKey}: ${JSON.stringify(cash.months)}`);
-      if (cash.months.some(m => /^\d{4}-/.test(m.month))) violations.push(`Gregorian month in the monthly trend: ${JSON.stringify(cash.months.map(m => m.month))}`);
+      const months = cash.currencies.find(c => c.currency === 'IRR')?.months ?? [];
+      const month = months.find(m => m.month === monthKey);
+      if (!month || Number(month.receipts) < 7777) violations.push(`Jalali monthly trend ${monthKey}: ${JSON.stringify(months)}`);
+      if (cash.currencies.some(c => c.months.some(m => /^\d{4}-/.test(m.month)))) violations.push(`Gregorian month in the monthly trend: ${JSON.stringify(cash.currencies.map(c => c.months.map(m => m.month)))}`);
 
       if (violations.length > 0) throw new Error(violations.join(' | '));
       results.push(makeTestCase({
@@ -7825,6 +7829,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       }));
     } finally {
       if (treasuryId !== null) await cleanTestTableData('treasury_transactions', 'id', [treasuryId]);
+      if (bankId !== null) await cleanTestTableData('bank_accounts', 'id', [bankId]);
     }
   }
 
@@ -10721,6 +10726,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Series 10.1 D-03 PR2 (v10.1.10): the receivables and payables aging tab
   const { runAgingReportTests } = await import('../regression/agingReportTests.js');
   results.push(...await runAgingReportTests(shouldRun));
+  // v12: the cash flow report of the treasury page
+  const { runCashFlowReportTests } = await import('../regression/cashFlowReportTests.js');
+  results.push(...await runCashFlowReportTests(shouldRun));
   // v12: every accounting report says how many drafts it leaves out
   const { runDraftVouchersNoticeTests } = await import('../regression/draftVouchersNoticeTests.js');
   results.push(...await runDraftVouchersNoticeTests(shouldRun));

@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { personnel } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, newTask, newWorker, personNet } from '../invariants/payrollScenarios.js';
 import { checkPayrollInvariants } from '../invariants/payrollInvariants.js';
 import { TestCaseResult } from '../types.js';
@@ -124,7 +125,7 @@ export async function runPayrollEidiTests(shouldRun: ShouldRun): Promise<TestCas
       const first = await admin.post('/api/piecework/payrolls/generate', { personnelId: worker, ...FARVARDIN });
       const firstId = Number(field(first, 'id'));
       await admin.post('/api/piecework/payrolls/generate', { personnelId: worker, ...ORDIBEHESHT });
-      const approve = await admin.put(`/api/piecework/payrolls/${firstId}/status`, { status: 'approved' });
+      const approve = await admin.put(`/api/piecework/payrolls/${firstId}/status`, { version: await payrollVersion(firstId), status: 'approved' });
       if (approve.status !== 200) throw new Error(`setup: approve ${brief(approve)}`);
 
       const preview = await admin.get(`/api/piecework/eidi-preview?personnelId=${worker}&year=1405`);
@@ -143,7 +144,7 @@ export async function runPayrollEidiTests(shouldRun: ShouldRun): Promise<TestCas
       const extraId = Number(field(extra, 'id'));
       if (extra.status !== 201 || !fin(await personNet('7014', worker)).equals(6_000_000)) problems.push(`the extra eidi answered ${brief(extra)} with 7014 ${await personNet('7014', worker)}, expected 6,000,000`);
 
-      const edit = await admin.put(`/api/piecework/payrolls/${eidiId}`, { bonuses: 1 });
+      const edit = await admin.put(`/api/piecework/payrolls/${eidiId}`, { version: await payrollVersion(eidiId), bonuses: 1 });
       if (edit.status !== 409 || codeOf(edit) !== 'PAYROLL_EIDI_NOT_EDITABLE') problems.push(`editing the eidi payslip answered ${brief(edit)}, expected 409 PAYROLL_EIDI_NOT_EDITABLE`);
 
       const report = await admin.get('/api/piecework/reports/eidi?year=1405');
@@ -152,11 +153,11 @@ export async function runPayrollEidiTests(shouldRun: ShouldRun): Promise<TestCas
         problems.push(`the report answered ${brief(report)} with ${JSON.stringify(line)}`);
       }
 
-      const back = await admin.put(`/api/piecework/payrolls/${firstId}/status`, { status: 'draft' });
+      const back = await admin.put(`/api/piecework/payrolls/${firstId}/status`, { version: await payrollVersion(firstId), status: 'draft' });
       if (back.status !== 409 || codeOf(back) !== 'PAYROLL_EIDI_ALREADY_SETTLED') problems.push(`back to draft of a paid-out share answered ${brief(back)}, expected 409 PAYROLL_EIDI_ALREADY_SETTLED`);
       await admin.del(`/api/piecework/payrolls/${eidiId}`);
       await admin.del(`/api/piecework/payrolls/${extraId}`);
-      const freed = await admin.put(`/api/piecework/payrolls/${firstId}/status`, { status: 'draft' });
+      const freed = await admin.put(`/api/piecework/payrolls/${firstId}/status`, { version: await payrollVersion(firstId), status: 'draft' });
       if (freed.status !== 200) problems.push(`back to draft after voiding the eidi payslips answered ${brief(freed)}`);
 
       const violations = await checkPayrollInvariants(0);
