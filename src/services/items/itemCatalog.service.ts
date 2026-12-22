@@ -5,7 +5,8 @@ import { items, itemPrices, warehouses, itemCodeCounters, documentItems, project
 import { isDataUrl, uploadBase64ToStorage } from '../../lib/storage.js';
 import { normalizeStrategyTitle, getStrategyCanonicalKey } from '../../utils.js';
 import { ItemPricingService } from './itemPricing.service.js';
-import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { businessTodayIsoDate, systemNowUtcIso } from '../../lib/businessClock.js';
+import { formatPersianDateTime } from '../../utils/dateUtils.js';
 import { ValidationError, NotFoundError, ConflictError, BadRequestError } from '../../errors/customErrors.js';
 import { DocumentService } from '../document.service.js';
 import { getDefaultWarehouseCode } from '../inventory/warehouseResolver.js';
@@ -19,10 +20,12 @@ import { openProjectsProducingItem } from './itemProjectProducts.js';
 import { startsWithLikePattern } from '../../lib/sqlLike.js';
 import { money } from '../../lib/money.js';
 import { ITEM_WAC_COLUMN, priceExportCells } from '../../lib/items/excelPriceColumns.js';
-import { ITEM_REORDER_POINT_COLUMN } from '../../lib/items/itemExcelColumns.js';
+import { ITEM_EXPORT_STAMP_COLUMN, ITEM_EXPORT_TIME_COLUMN, ITEM_REORDER_POINT_COLUMN } from '../../lib/items/itemExcelColumns.js';
 import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import type { ItemImportPermissions } from '../../lib/items/itemImportPermissions.js';
-import { EXCEL_WAC_TOLERANCE, importItemsFromExcel, type ItemImportActor, type ItemImportResult } from './itemExcelImport.js';
+import { importItemsFromExcel, type ItemImportActor, type ItemImportOptions, type ItemImportResult } from './itemExcelImport.js';
+import { EXCEL_WAC_TOLERANCE } from './itemImportPlan.js';
+import { itemExportStamp } from './itemExportStamp.js';
 import { newItemProductCard, productCardValues } from '../media/productCardWrite.js';
 import { idempotentTransaction, idempotentTransactionOn } from '../../middleware/idempotency.js';
 
@@ -393,6 +396,10 @@ export class ItemCatalogService {
     }
 
     const normalizedStrategies = Array.from(normalizedToRawMap.keys());
+    // v12 full review, package 5: every row says when it was taken and what it held then, for the import (`itemExportStamp`)
+    const exportedAt = systemNowUtcIso();
+    const exportedAtText = formatPersianDateTime(exportedAt);
+    const pricesOfItem = Map.groupBy(allPrices, p => p.itemId);
 
     const exportRows = fetchedItems.map(it => {
       const itemPriceObj = priceMap.get(it.id);
@@ -430,6 +437,13 @@ export class ItemCatalogService {
       row[PRODUCT_CARD_COLUMNS.transferCode] = it.transferCode || '';
       row[PRODUCT_CARD_COLUMNS.productDescription] = it.productDescription || '';
       row[PRODUCT_CARD_COLUMNS.technicalNotes] = it.technicalNotes || '';
+      row[ITEM_EXPORT_TIME_COLUMN] = exportedAtText;
+      row[ITEM_EXPORT_STAMP_COLUMN] = itemExportStamp({
+        item: it,
+        total: Number(it.currentStock || 0),
+        stock: Object.fromEntries(whs.map(w => [w.code, Number(st[w.code] || 0)])),
+        prices: pricesOfItem.get(it.id) ?? [],
+      }, exportedAt);
 
       return row;
     });
@@ -449,8 +463,9 @@ export class ItemCatalogService {
     typeFilter: string | undefined,
     req: { user?: ItemImportActor },
     permissions: ItemImportPermissions,
+    options: ItemImportOptions = {},
   ): Promise<ItemImportResult> {
-    return importItemsFromExcel(rows, typeFilter, req.user ?? {}, permissions);
+    return importItemsFromExcel(rows, typeFilter, req.user ?? {}, permissions, options);
   }
 
   /**

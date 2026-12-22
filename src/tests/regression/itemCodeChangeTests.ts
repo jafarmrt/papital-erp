@@ -157,7 +157,7 @@ async function excelOldCodeCase(h: Harness, wrong: string[]): Promise<string> {
   const [before] = await h.q(`SELECT name, code FROM items WHERE id = $1`, [item.id]);
   const result = await importItemsFromExcel([
     { 'کد کالا': item.code, 'نام محصول': before.name, 'نوع کالا': 'محصول نهایی', 'رنگ': 'طلایی' },
-  ], 'product', { username: 'admin' }, { createItems: true, editItems: true, editPrices: true, stockIn: true, stockOut: true });
+  ], 'product', { username: 'admin' }, { createItems: true, editItems: true, editPrices: true, stockIn: true, countStock: true });
   const holders = await h.q(`SELECT id FROM items WHERE code = $1 AND is_deleted = 0`, [item.code]);
   if (holders.length > 0) wrong.push(`the import created item ${holders[0].id} with the old code`);
   const [after] = await h.q(`SELECT code, color FROM items WHERE id = $1`, [item.id]);

@@ -10683,6 +10683,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Package 5 PR A (v9.0.152+): Excel import / export of items and the pricing quick import
   const { runItemExcelImportTests } = await import('../regression/itemExcelImportTests.js');
   results.push(...await runItemExcelImportTests(shouldRun));
+
+  // Full review fixes, package 5: an item Excel file taken earlier does not undo what the app did since
+  const { runItemExcelStaleFileTests } = await import('../regression/itemExcelStaleFileTests.js');
+  results.push(...await runItemExcelStaleFileTests(shouldRun));
   const { runItemIntegrityTests } = await import('../regression/itemIntegrityTests.js');
   results.push(...await runItemIntegrityTests(shouldRun));
   // v11 phase 3.2 (S1, S3): Excel type change of a stocked item, item delete with an open allocation or a reservation

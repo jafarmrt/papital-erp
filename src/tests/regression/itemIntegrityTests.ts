@@ -3,6 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm, pool } from '../../db/drizzle.js';
 import { items, transactions, journalVouchers, warehouses } from '../../db/schema.js';
+import { importItemFile } from '../fixtures/itemImport.js';
 
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
 type Row = Record<string, unknown>;
@@ -219,7 +220,7 @@ async function versionLockCase(ctx: Ctx): Promise<string> {
     throw new Error(`after A and stale B: reorder point ${row.reorderPoint}, colour ${row.color}; expected 25 and the unchanged colour`);
   }
   if (row.version === v0) throw new Error('a saved edit did not advance the version');
-  const imp = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': code, 'نام محصول': base.name, 'رنگ': 'نقره‌ای' }], typeFilter: 'product' });
+  const imp = await importItemFile(ctx.post, { rows: [{ 'کد کالا': code, 'نام محصول': base.name, 'رنگ': 'نقره‌ای' }], typeFilter: 'product' });
   const [afterImport] = await orm.select({ color: items.color, version: items.version }).from(items).where(eq(items.id, id));
   if (imp.status !== 200 || afterImport.color !== 'نقره‌ای' || afterImport.version <= row.version) {
     throw new Error(`Excel change of the colour: ${imp.status}, row ${JSON.stringify(afterImport)}; expected the colour and a newer version than ${row.version}`);

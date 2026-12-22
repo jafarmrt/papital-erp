@@ -1,18 +1,21 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { items, itemPrices, warehouses } from '../../db/schema.js';
 import { normalizeStrategyTitle, getStrategyCanonicalKey } from '../../utils.js';
 import { DocumentService } from '../document.service.js';
-import { money, Money } from '../../lib/money.js';
+import { fin } from '../../lib/financialDecimal.js';
+import { money, type Money } from '../../lib/money.js';
 import { ITEM_WAC_COLUMN, WAC_COLUMNS, extractRowPriceColumns, unknownPriceColumnMessage } from '../../lib/items/excelPriceColumns.js';
 import { REORDER_POINT_COLUMNS } from '../../lib/items/itemExcelColumns.js';
 import { DECIMAL_INPUT_MAX_WHOLE_DIGITS, DECIMAL_PATTERN, decimalTextScaleIssue } from '../../lib/numericInput.js';
 import { parsePriceAmount, priceAmountFits, priceCurrencyOf } from '../../lib/items/priceInput.js';
-import type { ItemImportPermissions } from '../../lib/items/itemImportPermissions.js';
 import { ITEM_EXCEL_TYPE_LABELS, newItemTypeOf, parseItemTypeCell, parseNumberCell } from '../../lib/items/itemExcelCells.js';
 import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import { productCardValues, type ProductCardValues } from '../media/productCardWrite.js';
 import { errorMessageOf } from '../../utils.js';
+import {
+  activePriceText, cellDecision, priceText, pricesByList, quantityText, type CellDecision, type ItemExportBase,
+} from './itemExportStamp.js';
 export { codeFormatError } from '../../lib/items/itemCodeFormat.js';
 
 /**
@@ -129,15 +132,18 @@ export interface RowStock {
   cellError?: string;
 }
 
+/** v12 full review, package 5: a stock column keeps four decimals, so the preview shows the quantity the Kardex will hold */
+const roundQuantity = (quantity: number) => fin(quantity).round(4).toNumber();
+
 export function readRowStock(row: Row, whs: Warehouse[]): RowStock {
   const byWarehouse: Record<string, number> = {};
   const errors: string[] = [];
   for (const w of whs) {
     const v = numberCell(row, [`موجودی انبار ${w.name}`, `موجودی ${w.name}`, w.name, `stock_${w.code}`], errors);
-    if (v !== undefined) byWarehouse[w.code] = v;
+    if (v !== undefined) byWarehouse[w.code] = roundQuantity(v);
   }
   const total = numberCell(row, ['موجودی کل', 'موجودی فعلی', 'موجودی'], errors);
-  return { byWarehouse, total, cellError: errors[0] };
+  return { byWarehouse, total: total === undefined ? undefined : roundQuantity(total), cellError: errors[0] };
 }
 
 /** اختلاف موجودی هر انبار که ورود باید ثبت کند */
@@ -185,44 +191,74 @@ export async function itemTypeChangeError(tx: DbExecutor, item: ItemRow, newType
 const QTY_EPSILON = 1e-6;
 const sameQty = (a: number, b: number) => Math.abs(a - b) < QTY_EPSILON;
 
+/** What the stock columns of a row do; `kept` and `conflicts` name their columns */
+export interface StockPlan {
+  changes: StockChange[];
+  /** columns the user left as exported while the app changed them since; the app's stock stays */
+  kept: string[];
+  /** columns that the user and the app both changed since the export */
+  conflicts: string[];
+}
+
+const TOTAL_STOCK_LABEL = 'موجودی کل';
+
 /**
  * گردش‌های موجودی ردیف، یا پیام خطای ردیف (آن‌گاه هیچ بخشی از ردیف ثبت نمی‌شود):
  * - ستون انبار: موجودی همان انبارها؛ انبارهای دیگر بی‌تغییر؛ «موجودی کل» پر باید با جمع همه انبارها برابر باشد.
  * - فقط «موجودی کل»: کالای تازه در انبار پیش‌فرض؛ کالای موجود اگر کل برابر است بی‌تغییر، اگر همه موجودی‌اش در انبار
  *   پیش‌فرض است همان انبار، وگرنه خطای «موجودی هر انبار لازم است».
  * - موجودی منفی و تغییر موجودی انبار غیرفعال خطای ردیف است (پیش‌تر کل ورود با خطای پایگاه‌داده برمی‌گشت).
+ * v12 full review, package 5: with the export mark (`base`) only the cells the user changed count (`cellDecision`), so a
+ * file taken before a sale or a transfer does not put the stock back.
  */
 export function planStockChanges(
   stock: RowStock,
   existing: { byCode: Record<string, number>; total: number },
   whs: Warehouse[],
   defaultWhCode: string,
-): { changes: StockChange[] } | { error: string } {
+  base: ItemExportBase | null = null,
+): StockPlan | { error: string } {
+  const plan: StockPlan = { changes: [], kept: [], conflicts: [] };
   const targets: Record<string, number> = { ...existing.byCode };
-  const explicit = Object.keys(stock.byWarehouse);
-  if (explicit.length > 0) {
-    for (const code of explicit) targets[code] = stock.byWarehouse[code];
-    const sum = Object.values(targets).reduce((a, b) => a + b, 0);
-    if (stock.total !== undefined && !sameQty(sum, stock.total)) {
-      return { error: `«موجودی کل» (${stock.total}) با جمع موجودی انبارها (${sum}) برابر نیست. ردیف ثبت نشد.` };
+  const nameOf = (code: string) => whs.find(w => w.code === code)?.name ?? code;
+  const note = (decision: CellDecision, label: string) => {
+    if (decision === 'kept') plan.kept.push(label);
+    if (decision === 'conflict') plan.conflicts.push(label);
+  };
+  const totalDecision = stock.total === undefined
+    ? 'same' : cellDecision(quantityText(stock.total), quantityText(existing.total), base?.total ?? null);
+  const byWarehouse = Object.entries(stock.byWarehouse);
+  if (byWarehouse.length > 0) {
+    let edited = totalDecision === 'set' || totalDecision === 'conflict';
+    for (const [code, qty] of byWarehouse) {
+      const decision = cellDecision(quantityText(qty), quantityText(existing.byCode[code]), base?.stock(code) ?? null);
+      note(decision, `موجودی انبار ${nameOf(code)}`);
+      if (decision === 'set') targets[code] = qty;
+      if (decision === 'set' || decision === 'conflict') edited = true;
     }
-  } else if (stock.total !== undefined && !sameQty(stock.total, existing.total)) {
-    const inDefault = existing.byCode[defaultWhCode] ?? 0;
-    if (!sameQty(inDefault, existing.total)) {
-      return { error: 'این کالا در چند انبار موجودی دارد؛ ستون موجودی هر انبار لازم است و «موجودی کل» تنها پذیرفته نمی‌شود. ردیف ثبت نشد.' };
+    const fileSum = Object.values({ ...existing.byCode, ...stock.byWarehouse }).reduce((a, b) => a + b, 0);
+    if (edited && stock.total !== undefined && !sameQty(fileSum, stock.total)) {
+      return { error: `«موجودی کل» (${stock.total}) با جمع موجودی انبارها (${quantityText(fileSum)}) برابر نیست. ردیف ثبت نشد.` };
     }
-    targets[defaultWhCode] = stock.total;
+  } else if (stock.total !== undefined) {
+    note(totalDecision, TOTAL_STOCK_LABEL);
+    if (totalDecision === 'set') {
+      const inDefault = existing.byCode[defaultWhCode] ?? 0;
+      if (!sameQty(inDefault, existing.total)) {
+        return { error: 'این کالا در چند انبار موجودی دارد؛ ستون موجودی هر انبار لازم است و «موجودی کل» تنها پذیرفته نمی‌شود. ردیف ثبت نشد.' };
+      }
+      targets[defaultWhCode] = stock.total;
+    }
   }
-  const changes: StockChange[] = [];
   for (const [whCode, qty] of Object.entries(targets)) {
-    const diff = qty - (existing.byCode[whCode] ?? 0);
+    const diff = roundQuantity(qty - (existing.byCode[whCode] ?? 0));
     if (sameQty(diff, 0)) continue;
     if (qty < 0) return { error: `موجودی منفی (${qty}) پذیرفته نیست. ردیف ثبت نشد.` };
     const wh = whs.find(w => w.code === whCode);
     if (wh && wh.isActive !== 1) return { error: `انبار «${wh.name}» غیرفعال است و موجودی آن از اکسل تغییر نمی‌کند. ردیف ثبت نشد.` };
-    changes.push({ whCode, diff });
+    plan.changes.push({ whCode, diff });
   }
-  return { changes };
+  return plan;
 }
 
 export interface MovementContext {
@@ -246,24 +282,6 @@ export async function applyStockChange(tx: DbExecutor, ctx: MovementContext, cha
     notes: change.diff > 0 ? notes.in : notes.out,
   });
   return movement.transactionId;
-}
-
-/** v9.0.154 (TD-648): بخش‌هایی از تغییر موجودی که کاربر مجوزش را ندارد */
-export function deniedStockPermissions(changes: StockChange[], perms: ItemImportPermissions): Array<keyof ItemImportPermissions> {
-  const denied: Array<keyof ItemImportPermissions> = [];
-  if (!perms.stockIn && changes.some(c => c.diff > 0)) denied.push('stockIn');
-  if (!perms.stockOut && changes.some(c => c.diff < 0)) denied.push('stockOut');
-  return denied;
-}
-
-export const ITEM_FIELD_KEYS = [
-  'name', 'type', 'unit', 'category', 'reorderPoint', 'weightedAverageCost', 'color', 'size', 'weight', 'material', 'image',
-  'collections', 'designYear', 'transferCode', 'productDescription', 'technicalNotes',
-] as const;
-
-export function sameFieldValue(a: unknown, b: unknown): boolean {
-  if (a instanceof Money || b instanceof Money) return money(a as number).equals(money(b as number));
-  return String(a ?? '') === String(b ?? '');
 }
 
 export type RowPrice = { price: string; currency: string };
@@ -302,33 +320,46 @@ export function readRowPrices(row: Row, strategies: string[], push: (message: st
   return extracted;
 }
 
-/** قیمت‌هایی از ردیف که با قیمت فعال فعلی فرق دارند (TD-662: قیمت بی‌تغییر دوباره نوشته نمی‌شود) */
-export async function changedRowPrices(tx: DbExecutor, itemId: number, prices: Map<string, RowPrice>, isNewItem = false) {
-  if (prices.size === 0) return [];
-  // v9.0.206 (TD-663): کالایی که همین ردیف ساخته قیمتی ندارد؛ خواندنش لازم نیست
-  const existingList = isNewItem ? [] : await tx.select().from(itemPrices)
-    .where(and(eq(itemPrices.itemId, itemId), eq(itemPrices.isDeleted, 0)))
-    .for('update');
-  const changed: Array<{ title: string; price: RowPrice; replaces: number[] }> = [];
-  for (const [normKey, pObj] of prices.entries()) {
-    const cleanTitle = normalizeStrategyTitle(normKey);
-    const canKey = getStrategyCanonicalKey(cleanTitle);
-    const matchingActive = existingList.filter(p => getStrategyCanonicalKey(p.title) === canKey);
-    // v9.0.153 (TD-662): قیمت بی‌تغییر (همان مبلغ و ارز) دوباره نوشته نمی‌شود؛ پیش‌تر هر ورود همان فایل هر قیمت را نرم
-    // حذف و دوباره درج می‌کرد و تاریخچه قیمت با ردیف‌های تکراری پر می‌شد
-    if (matchingActive.length === 1 && matchingActive[0].price.equals(money(pObj.price)) && (matchingActive[0].currency || 'IRR') === pObj.currency) {
-      continue;
-    }
-    changed.push({ title: cleanTitle, price: pObj, replaces: matchingActive.map(m => m.id) });
-  }
-  return changed;
+/** یک ردیف قیمت فعال کالا، چنان که طرح ورود می‌خواند */
+export type ActivePrice = Pick<typeof itemPrices.$inferSelect, 'id' | 'itemId' | 'title' | 'price' | 'currency'>;
+
+export interface RowPriceChange {
+  title: string;
+  price: RowPrice;
+  /** the active rows the new price takes the place of */
+  replaces: ActivePrice[];
 }
 
-export async function saveRowPrices(tx: DbExecutor, itemId: number, changed: Awaited<ReturnType<typeof changedRowPrices>>): Promise<number> {
+export interface PricePlan {
+  changes: RowPriceChange[];
+  kept: string[];
+  conflicts: string[];
+}
+
+/**
+ * قیمت‌هایی از ردیف که با قیمت فعال فعلی فرق دارند. v9.0.153 (TD-662): قیمت بی‌تغییر (همان مبلغ و ارز) دوباره نوشته نمی‌شود؛
+ * پیش‌تر هر ورود همان فایل هر قیمت را نرم حذف و دوباره درج می‌کرد و تاریخچه قیمت با ردیف‌های تکراری پر می‌شد.
+ * v12 full review, package 5: with the export mark a price the user left as exported stays what it is in the app now.
+ */
+export function planRowPrices(active: readonly ActivePrice[], prices: Map<string, RowPrice>, base: ItemExportBase | null): PricePlan {
+  const plan: PricePlan = { changes: [], kept: [], conflicts: [] };
+  const lists = pricesByList(active);
+  for (const [listTitle, price] of prices) {
+    const title = normalizeStrategyTitle(listTitle);
+    const replaces = lists.get(getStrategyCanonicalKey(title)) ?? [];
+    const decision = cellDecision(priceText(price.price, price.currency), activePriceText(replaces), base?.price(title) ?? null);
+    if (decision === 'set') plan.changes.push({ title, price, replaces });
+    if (decision === 'kept') plan.kept.push(`قیمت ${title}`);
+    if (decision === 'conflict') plan.conflicts.push(`قیمت ${title}`);
+  }
+  return plan;
+}
+
+export async function saveRowPrices(tx: DbExecutor, itemId: number, changes: readonly RowPriceChange[]): Promise<number> {
   const nowIso = new Date().toISOString();
-  for (const c of changed) {
-    for (const id of c.replaces) {
-      await tx.update(itemPrices).set({ isDeleted: 1, updatedAt: nowIso }).where(eq(itemPrices.id, id));
+  for (const c of changes) {
+    if (c.replaces.length > 0) {
+      await tx.update(itemPrices).set({ isDeleted: 1, updatedAt: nowIso }).where(inArray(itemPrices.id, c.replaces.map(r => r.id)));
     }
     await tx.insert(itemPrices).values({
       itemId,
@@ -340,5 +371,5 @@ export async function saveRowPrices(tx: DbExecutor, itemId: number, changed: Awa
       isDeleted: 0,
     });
   }
-  return changed.length;
+  return changes.length;
 }

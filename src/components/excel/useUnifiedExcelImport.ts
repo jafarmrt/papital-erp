@@ -4,11 +4,13 @@ import { itemImportOutcome } from '../../lib/items/itemImportOutcome';
 import { fetchJson } from '../../api';
 import { formatPersianNumber, errorMessageOf } from '../../utils';
 import { Category, Item } from '../../types';
-import { PreviewRow, ImportResult } from './types';
+import { PreviewRow, ImportResult, PreviewFilterMode } from './types';
 import { validateExcelRows, ParsedExcelItem } from './excelImportValidation';
 import { exportCompleteExcel, downloadExcelTemplate } from './excelExportHelpers';
 import { importFailureMessage } from './importFailureMessage';
 import { searchMatches } from '../../lib/search/searchText';
+import { itemImportPreviewCounts } from '../../lib/items/itemImportPreview';
+import { importFileRows, isBlockedRow, previewRowProblems, useItemImportPreview } from './useItemImportPreview';
 
 export function useUnifiedExcelImport({
   typeFilter = '',
@@ -27,7 +29,9 @@ export function useUnifiedExcelImport({
   const [categories, setCategories] = useState<Category[]>([]);
   const [existingItems, setExistingItems] = useState<Item[]>([]);
   const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
-  const [filterMode, setFilterMode] = useState<'all' | 'issues'>('all');
+  const [filterMode, setFilterMode] = useState<PreviewFilterMode>('all');
+  /** v12 full review, package 5: the stock of existing items changes only when the user asks for it, file by file */
+  const [applyStock, setApplyStock] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
 
@@ -35,17 +39,15 @@ export function useUnifiedExcelImport({
   // v10.0.220 (OBS-R1-78): دریافت داده‌های پایه با بستن پنجره یا انتخاب پرونده تازه لغو می‌شود
   const metadataAbortRef = useRef<AbortController | null>(null);
 
-  const filteredPreviewRows = useMemo(() => {
-    return previewRows.filter(r => {
-      const matchesSearch = searchMatches(searchQuery, r.name, r.code, r.category);
+  const { preview, previewError, retryPreview } = useItemImportPreview(previewRows, typeFilter, applyStock, step === 'preview');
+  const serverRows = useMemo(() => new Map((preview?.rows ?? []).map(r => [r.row - 2, r])), [preview]);
 
-      if (!matchesSearch) return false;
-      if (filterMode === 'issues') {
-        return r.hasPrefixMismatch || r.hasTypeChange || r.isDuplicateInBatch || r.isDuplicateInDb || r.hasCellError;
-      }
-      return true;
-    });
-  }, [previewRows, filterMode, searchQuery]);
+  const filteredPreviewRows = useMemo(() => previewRows.filter((r) => {
+    if (!searchMatches(searchQuery, r.name, r.code, r.category)) return false;
+    const server = serverRows.get(r.index);
+    if (filterMode === 'issues') return previewRowProblems(r, server).length > 0;
+    return filterMode === 'all' || (server?.changes.length ?? 0) > 0;
+  }), [previewRows, serverRows, filterMode, searchQuery]);
 
   const handleResetModal = () => {
     metadataAbortRef.current?.abort();
@@ -56,6 +58,7 @@ export function useUnifiedExcelImport({
     setImportResult(null);
     setSearchQuery('');
     setFilterMode('all');
+    setApplyStock(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -118,7 +121,7 @@ export function useUnifiedExcelImport({
           const bstr = evt.target?.result;
           const wb = xlsx.read(bstr, { type: 'binary' });
           const ws = wb.Sheets[wb.SheetNames[0]];
-          const rawRows = xlsx.utils.sheet_to_json<any>(ws);
+          const rawRows = xlsx.utils.sheet_to_json<Record<string, unknown>>(ws);
 
           if (!rawRows || rawRows.length === 0) {
             toast.error('فایل اکسل خالی است یا قالب آن پشتیبانی نمی‌شود.');
@@ -126,7 +129,7 @@ export function useUnifiedExcelImport({
             return;
           }
 
-          const parsedList: ParsedExcelItem[] = rawRows.map((row: any, idx: number) => ({
+          const parsedList: ParsedExcelItem[] = rawRows.map((row, idx) => ({
             index: idx,
             raw: row,
             code: String(row['کد کالا'] || row['کد'] || row['code'] || row['Code'] || '').trim(),
@@ -172,56 +175,23 @@ export function useUnifiedExcelImport({
     });
   };
 
-  const handleAutoFixAllPrefixes = () => {
-    let fixedCount = 0;
-    setPreviewRows(prev => {
-      const updated = prev.map(r => {
-        if (r.hasPrefixMismatch && r.expectedPrefix) {
-          let newCode = r.code;
-          if (!newCode) {
-            newCode = `${r.expectedPrefix}${100 + r.index + 1}`;
-          } else if (!newCode.toLowerCase().startsWith(r.expectedPrefix.toLowerCase())) {
-            newCode = `${r.expectedPrefix}${newCode}`;
-          }
-          fixedCount++;
-          return { ...r, raw: { ...r.raw, 'کد کالا': newCode }, code: newCode };
-        }
-        return r;
-      });
-
-      return validateExcelRows(updated, categories, existingItems, typeFilter);
-    });
-
-    if (fixedCount > 0) {
-      toast.success(`پیشوند کد ${formatPersianNumber(fixedCount)} محصول به طور خودکار اصلاح شد!`);
-    } else {
-      toast('کدی نیازمند اصلاح پیشوند یافت نشد.');
-    }
-  };
-
   const handleConfirmImport = async () => {
+    if (!preview) return;
     setIsImporting(true);
     setImportResult(null);
 
     try {
-      const finalRawRows = previewRows.map(r => {
-        const rowObj = { ...r.raw };
-        rowObj['کد کالا'] = r.code;
-        rowObj['نام محصول'] = r.name;
-        rowObj['دسته‌بندی'] = r.category;
-        return rowObj;
-      });
-
       const res = await fetchJson('/items/unified-import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows: finalRawRows, typeFilter })
+        body: JSON.stringify({ rows: importFileRows(previewRows), typeFilter, applyStock, previewed: preview.rows.map(r => r.fingerprint) })
       });
 
       if (res && res.success) {
         const result = {
           createdCount: res.createdCount || 0,
           updatedCount: res.updatedCount || 0,
+          unchangedCount: res.unchangedCount || 0,
           pricesCount: res.pricesCount || 0,
           errors: Array.isArray(res.errors) ? res.errors : []
         };
@@ -258,18 +228,21 @@ export function useUnifiedExcelImport({
     setSearchQuery,
     importResult,
     fileInputRef,
-    totalRows: previewRows.length,
-    mismatchCount: previewRows.filter(r => r.hasPrefixMismatch).length,
-    duplicateBatchCount: previewRows.filter(r => r.isDuplicateInBatch).length,
-    duplicateDbCount: previewRows.filter(r => r.isDuplicateInDb).length,
-    totalIssues: previewRows.filter(r => r.hasPrefixMismatch || r.hasTypeChange || r.isDuplicateInBatch || r.isDuplicateInDb || r.hasCellError).length,
+    applyStock,
+    setApplyStock,
+    preview,
+    previewError,
+    retryPreview,
+    serverRows,
+    counts: itemImportPreviewCounts(preview),
+    blockedCount: previewRows.filter(isBlockedRow).length,
+    problemCount: previewRows.filter(r => previewRowProblems(r, serverRows.get(r.index)).length > 0).length,
     handleClose,
     handleResetModal,
     handleDownloadExport,
     handleDownloadTemplate,
     handleFileChange,
     handleCellEdit,
-    handleAutoFixAllPrefixes,
     handleConfirmImport
   };
 }

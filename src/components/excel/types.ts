@@ -8,7 +8,7 @@ export interface UnifiedExcelModalProps {
 
 export interface PreviewRow {
   index: number; // 0-based
-  raw: Record<string, any>;
+  raw: Record<string, unknown>;
   code: string;
   name: string;
   category: string;
@@ -24,9 +24,13 @@ export interface PreviewRow {
   issues: string[];
 }
 
+/** v12 full review, package 5: every row, only those that write something, or only those with a problem */
+export type PreviewFilterMode = 'all' | 'changes' | 'issues';
+
 export interface ImportResult {
   createdCount: number;
   updatedCount: number;
+  unchangedCount?: number;
   pricesCount: number;
   errors: Array<{ row: number; message: string }>;
 }

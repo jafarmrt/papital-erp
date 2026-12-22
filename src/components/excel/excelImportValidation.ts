@@ -7,7 +7,7 @@ import { PRODUCT_CODE_FORMAT_HINT, PRODUCT_CODE_PATTERN, RAW_MATERIAL_CODE_FORMA
 
 export interface ParsedExcelItem {
   index: number;
-  raw: Record<string, any>;
+  raw: Record<string, unknown>;
   code: string;
   name: string;
   category: string;
@@ -134,7 +134,7 @@ export function validateExcelRows(
     const dbMatch = dbNameMap.get(cleanName.toLowerCase());
     if (dbMatch && dbMatch.code !== cleanCode) {
       isDuplicateInDb = true;
-      issues.push(`کالایی با نام «${cleanName}» قبلاً با کد «${dbMatch.code}» در سیستم ثبت شده است.`);
+      issues.push(`کالایی با نام «${cleanName}» قبلاً با کد «${dbMatch.code}» در سامانه ثبت شده است.`);
     }
 
     return {

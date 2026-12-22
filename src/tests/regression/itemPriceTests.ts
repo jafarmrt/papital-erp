@@ -4,6 +4,7 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { items, itemPrices, activityLogs } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
+import { importItemFile } from '../fixtures/itemImport.js';
 
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
 
@@ -161,13 +162,13 @@ async function amountCurrencyCase(ctx: Ctx): Promise<string> {
     { 'کد کالا': item.code, 'نام محصول': item.name, 'واحد': 'جفت', 'قیمت عمده': 1000, 'واحد ارز': 'XYZ' },
   ];
   for (const row of rows) {
-    const res = await ctx.post('/api/items/unified-import', { rows: [row] });
+    const res = await importItemFile(ctx.post, { rows: [row] });
     const errors = ((res.body?.errors ?? []) as Array<{ message: string }>).map(e => e.message).join(' | ');
     if (!errors.includes('این ردیف ثبت نشد')) wrong.push(`Excel ${JSON.stringify(row['قیمت عمده'])} ${row['واحد ارز'] ?? ''} gave no row error: ${res.status} ${errors}`);
   }
   const [afterRefused] = await orm.select({ unit: items.unit }).from(items).where(eq(items.id, id));
   if (afterRefused.unit !== item.unit || await activePrice(id, 'عمده') !== 'none') wrong.push(`a refused Excel row wrote unit ${afterRefused.unit} / price ${await activePrice(id, 'عمده')}`);
-  const okRow = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': item.code, 'نام محصول': item.name, 'قیمت عمده': '۲٬۵۰۰٬۰۰۰' }] });
+  const okRow = await importItemFile(ctx.post, { rows: [{ 'کد کالا': item.code, 'نام محصول': item.name, 'قیمت عمده': '۲٬۵۰۰٬۰۰۰' }] });
   if (await activePrice(id, 'عمده') !== '2500000 IRR') wrong.push(`Excel Persian digits stored ${await activePrice(id, 'عمده')} (${okRow.status})`);
 
   // d) rows written before this version are listed by the health check and not changed
