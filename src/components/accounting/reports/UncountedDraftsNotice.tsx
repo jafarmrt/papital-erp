@@ -15,14 +15,16 @@ interface UncountedDraftsNoticeProps {
   drafts: UncountedDrafts | null | undefined;
   /** what does not hold them, as the end of the sentence */
   missingFrom: string;
+  /** which of the drafts matter to this page, when not every one does */
+  remark?: string;
 }
 
 /**
- * v12: «N سند پیش‌نویس به مبلغ M …» above every accounting report and the accounting overview. Automatic vouchers wait for
- * the accountant's approval and no report counts them until then, so a report with waiting vouchers says so itself, on paper
- * too. The link opens the voucher list with the same drafts, for whoever may open that page.
+ * v12: «N سند پیش‌نویس به مبلغ M …» above the trial balance, income statement, balance sheet, ratios and the accounting
+ * overview. Automatic vouchers wait for the accountant's approval and these pages do not count them until then, so a page with
+ * waiting vouchers says so itself, on paper too. The link opens the voucher list with the same drafts, for whoever may open that page.
  */
-export function UncountedDraftsNotice({ drafts, missingFrom }: UncountedDraftsNoticeProps) {
+export function UncountedDraftsNotice({ drafts, missingFrom, remark }: UncountedDraftsNoticeProps) {
   const canOpenVouchers = useHasPermission('accounting.vouchers');
   if (!drafts || !(drafts.count > 0)) return null;
   const range = rangeText(drafts);
@@ -35,7 +37,7 @@ export function UncountedDraftsNotice({ drafts, missingFrom }: UncountedDraftsNo
       <FileClock className="w-5 h-5 shrink-0" aria-hidden="true" />
       <p className="flex-1 min-w-[220px] leading-6">
         <strong>{formatPersianNumber(drafts.count)} سند پیش‌نویس</strong>
-        {range && ` ${range}`} به مبلغ <strong><Money amount={drafts.amount} currency={drafts.currency} /></strong> هنوز تأیید نشده و {missingFrom} نیامده است.
+        {range && ` ${range}`} به مبلغ <strong><Money amount={drafts.amount} currency={drafts.currency} /></strong> هنوز تأیید نشده و {missingFrom} نیامده است.{remark && ` ${remark}`}
       </p>
       {canOpenVouchers && (
         <Link to={draftVouchersAddress(drafts)} className="no-print font-bold underline underline-offset-4 hover:no-underline">

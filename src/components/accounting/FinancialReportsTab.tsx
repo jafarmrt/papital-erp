@@ -387,7 +387,11 @@ export function FinancialReportsTab({
         </button>
       </div>
 
-      <UncountedDraftsNotice drafts={shownDrafts} missingFrom="در این گزارش" />
+      <UncountedDraftsNotice
+        drafts={shownDrafts}
+        missingFrom="در این گزارش"
+        remark={activeSubTab === 'income_statement' ? 'از این‌ها فقط سندهایی که ردیف درآمد یا هزینه دارند، سود و زیان را تغییر می‌دهند.' : undefined}
+      />
 
       {/* 1. TRIAL BALANCE TAB */}
       {activeSubTab === 'trial_balance' && (

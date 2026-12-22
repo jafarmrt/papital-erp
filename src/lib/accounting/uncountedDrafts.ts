@@ -4,6 +4,8 @@ export interface UncountedDrafts {
   /** the sum of the vouchers' amounts, decimal text in `currency` (rials, or the one currency the report is of) */
   amount: string;
   currency: string;
+  /** the one currency the report is of, empty in the view of all currencies */
+  onlyCurrency: string;
   /** ISO days; empty = no limit on that side */
   startDate: string;
   endDate: string;

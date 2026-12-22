@@ -23,7 +23,7 @@ export async function runDraftVouchersNoticeTests(shouldRun: ShouldRun): Promise
     if (wrong.length > 0) throw new Error(wrong.join('; '));
     return [makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'Drafts of three days and two currencies were counted by each report in its own range, a deleted and an approved voucher were not, one approval moved the amount from the notice into the report, and the voucher list of the notice had the same count.',
+      details: 'Drafts of the first, the last and other days and of two currencies were counted by each report in its own range, a deleted row, a deleted and an approved voucher were not, one approval moved the amount from the notice into the report, and the voucher list of the notice had the same count.',
     })];
   } catch (err) {
     return [makeTestCase({
@@ -79,11 +79,22 @@ async function noticeCase(h: Harness, wrong: string[]): Promise<void> {
   await sale(before, 'draft', 100);
   const rial = await sale(inside, 'draft', 2_000);
   await sale(inside, 'draft', 3, { currency: 'EUR', rate: 1_000 });
+  // the first day of the period counts, and a deleted row of a draft does not
+  const first = await sale(from, 'draft', 10);
+  await h.q(
+    `INSERT INTO journal_voucher_items (voucher_id, account_id, row_order, debit, credit, currency, exchange_rate, is_deleted)
+     VALUES ($1, $2, 9, 8888, 0, 'EUR', 1000, 1)`, [first, receivable],
+  );
+  // euros on the credit side only: five euros in the view of euros, 5,000 rials in the view of all currencies
+  await voucher(h, inside, 'draft', [
+    { account: receivable, debit: 5_000 },
+    { account: Number(revenue.id), credit: 5, currency: 'EUR', rate: 1_000 },
+  ]);
   await sale(after, 'draft', 40_000);
   await sale(inside, 'approved', 500);
   await sale(inside, 'permanent', 700);
   await sale(inside, 'draft', 9_999, { deleted: true });
-  // a draft of a day outside the range is counted by the reports that add up from the beginning, not by the period report
+  // a draft without rows waits in the voucher list too, so it counts with no amount
   const [empty] = await h.q(
     `INSERT INTO journal_vouchers (voucher_number, date, voucher_type, status, description, is_deleted)
      VALUES (nextval('journal_voucher_number_seq'), $1, 'general', 'draft', $2, 0) RETURNING id`,
@@ -91,11 +102,11 @@ async function noticeCase(h: Harness, wrong: string[]): Promise<void> {
   );
   const drafted = await readAll();
   expectMore('with drafts', start, drafted, {
-    trial: [4, 5_100], balance: [4, 5_100], ratios: [4, 5_100], euros: [1, 3], income: [3, 5_000], overview: [5, 45_100],
+    trial: [6, 10_110], balance: [6, 10_110], ratios: [6, 10_110], euros: [2, 8], income: [5, 10_010], overview: [7, 50_110],
   });
   if (drafted.income.revenue - start.income.revenue !== 1_200) wrong.push(`the period's income moved by ${drafted.income.revenue - start.income.revenue}, expected the approved and permanent 1200`);
 
-  for (const [report, range] of [['income', [from, to]], ['trial', ['', to]], ['balance', ['', to]], ['ratios', ['', to]], ['overview', ['', '']]] as const) {
+  for (const [report, range] of [['income', [from, to]], ['trial', ['', to]], ['balance', ['', to]], ['ratios', ['', to]], ['euros', ['', to]], ['overview', ['', '']]] as const) {
     const { drafts } = drafted[report];
     if (drafts.startDate !== range[0] || drafts.endDate !== range[1]) wrong.push(`${report}: the notice is of ${drafts.startDate} to ${drafts.endDate}, expected ${range.join(' to ')}`);
     const address = new URL(draftVouchersAddress(drafts), 'http://erp');
@@ -109,7 +120,7 @@ async function noticeCase(h: Harness, wrong: string[]): Promise<void> {
   await h.q('UPDATE journal_vouchers SET is_deleted = 1 WHERE id = $1', [empty.id]);
   const approved = await readAll();
   expectMore('after one approval', start, approved, {
-    trial: [2, 3_100], balance: [2, 3_100], ratios: [2, 3_100], euros: [1, 3], income: [1, 3_000], overview: [3, 43_100],
+    trial: [4, 8_110], balance: [4, 8_110], ratios: [4, 8_110], euros: [2, 8], income: [3, 8_010], overview: [5, 48_110],
   });
   if (approved.income.revenue - drafted.income.revenue !== 2_000) wrong.push('the approved voucher did not enter the income statement');
 }
