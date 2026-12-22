@@ -129,6 +129,21 @@ describe('the invoice settlement form', () => {
     await screen.findByDisplayValue(/بانک ملت ریالی/);
     expect(screen.queryByRole('radio', { name: 'ریال' })).toBeNull();
   });
+
+  it('picks a rial account when the accounts come after the choice of rials, and asks for the agreed rate', async () => {
+    let answer: (rows: typeof accounts) => void = () => undefined;
+    fetchJson.mockImplementation((url: string) => (url === '/accounting/bank-accounts/options'
+      ? new Promise(resolve => { answer = resolve; })
+      : Promise.resolve({ success: true })));
+    renderWithQuery(<InvoiceSettlementModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} document={invoice} />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'ریال' }));
+    answer(accounts);
+    await screen.findByDisplayValue(/بانک ملت ریالی/);
+    fireEvent.change(amountField(), { target: { value: '650000000' } });
+    fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('لطفاً نرخ توافقی (ریال برای هر واحد ارز) را وارد کنید.'));
+    expect(fetchJson).not.toHaveBeenCalledWith('/accounting/treasury', expect.anything());
+  });
 });
 
 describe('the treasury form', () => {
