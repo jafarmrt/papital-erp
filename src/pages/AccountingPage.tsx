@@ -1,5 +1,5 @@
 import { useEffect, lazy, Suspense } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccounting } from '../hooks/useAccounting';
 import { AccountingDashboard } from '../components/accounting/AccountingDashboard';
 import { SectionErrorBoundary } from '../components/common';
@@ -13,6 +13,7 @@ import {
 import { User } from '../types';
 import { canOpenPage, isSystemAdminViewer, pageAccessRule } from '../lib/permissions/pageAccess';
 import { permissionTitles } from '../lib/permissions/grantBoundary';
+import { voucherFiltersFromAddress } from '../lib/accounting/voucherList';
 
 // v4.0.30: تفکیک chunk تب‌های سنگین حسابداری — هر تب هنگام کلیک بارگذاری می‌شود
 const ChartOfAccountsTab = lazy(() => import('../components/accounting/ChartOfAccountsTab').then(m => ({ default: m.ChartOfAccountsTab })));
@@ -33,6 +34,7 @@ interface AccountingPageProps {
 export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
   const { tab } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const viewer = { permissions: userPermissions?.permissions, isAdmin: userPermissions?.isAdmin, role: user?.role };
   const hasPerm = (perm: string) => {
@@ -234,6 +236,9 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
 
           {currentTab === 'vouchers' && (
             <JournalVouchersTab
+              // v12: a link into the list (the drafts notice of a report) brings its filters; another address opens the list anew
+              key={searchParams.toString()}
+              initialFilters={voucherFiltersFromAddress(searchParams)}
               accounts={accounts}
               customers={customers}
               personnelList={personnelList}

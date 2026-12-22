@@ -43,6 +43,9 @@ async function runCase(
 
 const tagOf = () => String(Date.now()).slice(-6);
 
+/** The salary part of an edit: one salary from the start of the cooperation (v12: an edit changes the salary only with its list) */
+const oneSalary = (monthlySalary: number | string) => ({ salaryTerms: [{ effectiveFrom: '', salaryType: 'monthly_fixed', monthlySalary }] });
+
 export async function runPersonnelIntegrityTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   const results: TestCaseResult[] = [];
 
@@ -105,7 +108,7 @@ export async function runPersonnelIntegrityTests(shouldRun: ShouldRun): Promise<
         ids.push(pid);
         const put = await send('put', `/api/personnel/${pid}`, {
           version: await personnelVersion(pid),
-          firstName: 'زهرا', lastName: `ممیزی ${tag}`, salaryType: 'monthly_fixed', monthlySalary: 60000000,
+          firstName: 'زهرا', lastName: `ممیزی ${tag}`, ...oneSalary(60000000),
           shebaNumber: 'IR550560000000009876543210', nobitexPassword: 'New#437',
         });
         if (put.status !== 200) throw new Error(`Personnel edit returned ${put.status}`);
@@ -180,12 +183,12 @@ export async function runPersonnelIntegrityTests(shouldRun: ShouldRun): Promise<
       if (fa.status === 201) {
         const pid = Number(fa.body.id);
         for (const value of ['abc', '-5000000']) {
-          const res = await send('put', `/api/personnel/${pid}`, { version: await personnelVersion(pid), ...base('فارسی'), monthlySalary: value });
+          const res = await send('put', `/api/personnel/${pid}`, { version: await personnelVersion(pid), ...base('فارسی'), ...oneSalary(value) });
           if (res.status !== 400 || await salaryOf(pid) !== 45000000) wrong.push(`edit with "${value}": ${res.status} and salary ${await salaryOf(pid)}`);
         }
         const keep = await send('put', `/api/personnel/${pid}`, { version: await personnelVersion(pid), ...base('فارسی'), jobTitle: 'زرگر' });
         if (keep.status !== 200 || await salaryOf(pid) !== 45000000) wrong.push(`edit without the salary field: ${keep.status} and salary ${await salaryOf(pid)}`);
-        const clear = await send('put', `/api/personnel/${pid}`, { version: await personnelVersion(pid), ...base('فارسی'), monthlySalary: '' });
+        const clear = await send('put', `/api/personnel/${pid}`, { version: await personnelVersion(pid), ...base('فارسی'), ...oneSalary('') });
         if (clear.status !== 200 || await salaryOf(pid) !== 0) wrong.push(`edit with an empty cell: ${clear.status} and salary ${await salaryOf(pid)}`);
       }
       if (wrong.length > 0) throw new Error(wrong.join('; '));
@@ -387,8 +390,8 @@ export async function runPersonnelIntegrityTests(shouldRun: ShouldRun): Promise<
       // ۲) دو مدیر فرم را با یک نسخه باز می‌کنند؛ ذخیره دوم تغییر حقوق اولی را پاک نمی‌کند
       const v1 = Number((await detail()).version);
       if (!Number.isInteger(v1) || v1 < 1) wrong.push(`detail has no version: ${v1}`);
-      const first = await send('put', `/api/personnel/${pid}`, form({ version: v1, monthlySalary: 52000000, phone: '09121110000' }));
-      const second = await send('put', `/api/personnel/${pid}`, form({ version: v1, monthlySalary: 40000000, phone: '09129990000' }));
+      const first = await send('put', `/api/personnel/${pid}`, form({ version: v1, ...oneSalary(52000000), phone: '09121110000' }));
+      const second = await send('put', `/api/personnel/${pid}`, form({ version: v1, ...oneSalary(40000000), phone: '09129990000' }));
       const afterTwo = await row();
       if (first.status !== 200) wrong.push(`first save returned ${first.status}`);
       if (second.status !== 409 || second.body?.code !== 'OCC_CONFLICT') wrong.push(`save with a stale version ${second.status} ${JSON.stringify(second.body).slice(0, 120)}`);
@@ -398,8 +401,8 @@ export async function runPersonnelIntegrityTests(shouldRun: ShouldRun): Promise<
 
       // ۳) دو ذخیره هم‌زمان با یک نسخه: یکی ۲۰۰، دیگری ۴۰۹
       const race = await Promise.all([
-        send('put', `/api/personnel/${pid}`, form({ version: v2, monthlySalary: 61000000 })),
-        send('put', `/api/personnel/${pid}`, form({ version: v2, monthlySalary: 62000000 })),
+        send('put', `/api/personnel/${pid}`, form({ version: v2, ...oneSalary(61000000) })),
+        send('put', `/api/personnel/${pid}`, form({ version: v2, ...oneSalary(62000000) })),
       ]);
       const statuses = race.map(r => r.status).sort().join(',');
       if (statuses !== '200,409') wrong.push(`two concurrent saves returned ${statuses}`);
@@ -407,7 +410,7 @@ export async function runPersonnelIntegrityTests(shouldRun: ShouldRun): Promise<
       // ۴) ورود اکسل نسخه را جلو می‌برد، پس فرم بازشده پیش از آن کهنه است
       const v3 = Number((await detail()).version);
       await send('post', '/api/personnel/bulk-import', { rows: [{ personnelCode: `OCC-${tag}`, firstName: 'نرگس', jobTitle: 'مونتاژکار' }] });
-      const staleAfterImport = await send('put', `/api/personnel/${pid}`, form({ version: v3, monthlySalary: 1000 }));
+      const staleAfterImport = await send('put', `/api/personnel/${pid}`, form({ version: v3, ...oneSalary(1000) }));
       if (staleAfterImport.status !== 409) wrong.push(`stale form after Excel import returned ${staleAfterImport.status}`);
 
       if (wrong.length > 0) throw new Error(wrong.join('; '));

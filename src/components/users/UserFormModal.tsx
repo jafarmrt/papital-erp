@@ -6,7 +6,7 @@ import { User, Role } from '../../types';
 import { isSystemAdminRole, SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog';
 import { roleWithinGrant, type GrantorPermissions } from '../../lib/permissions/grantBoundary';
 import { USERNAME_OF_DELETED_USER, deletedUserOf, deletedUsernameMessage, type DeletedUserMatch } from '../../lib/users/userRestore';
-import { PASSWORD_LENGTH_HINT, passwordLengthError } from '../../lib/auth/passwordPolicy';
+import { PASSWORD_HINT, newPasswordError } from '../../lib/auth/passwordPolicy';
 import { FULL_NAME_MAX_LENGTH } from '../../lib/users/profileFields';
 import { USERNAME_MAX_LENGTH, usernameFormatError } from '../../lib/users/usernameRules';
 import { DialogLayer } from '../common/DialogLayer';
@@ -86,8 +86,8 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
       toast.error(usernameError);
       return;
     }
-    // v9.0.217 (TD-532): رمز تازه (و در ویرایش، اگر وارد شده) با همان کمینه مشترک سرور
-    const passwordError = !isEditing || userForm.password ? passwordLengthError(userForm.password) : null;
+    // v9.0.217 (TD-532): رمز تازه (و در ویرایش، اگر وارد شده) با همان قاعده مشترک سرور
+    const passwordError = !isEditing || userForm.password ? newPasswordError(userForm.password, userForm.username) : null;
     if (passwordError) {
       toast.error(passwordError);
       return;
@@ -118,7 +118,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
       toast.error('برای بازگرداندن، نقش و رمز موقت را در همین فرم وارد کنید');
       return;
     }
-    const passwordError = passwordLengthError(userForm.password);
+    const passwordError = newPasswordError(userForm.password, deletedMatch.username);
     if (passwordError) {
       toast.error(passwordError);
       return;
@@ -247,7 +247,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
               onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
               className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-left"
               dir="ltr"
-              placeholder={isEditing ? 'برای عدم تغییر خالی بگذارید' : `رمز عبور کاربر، ${PASSWORD_LENGTH_HINT}`}
+              placeholder={isEditing ? 'برای عدم تغییر خالی بگذارید' : PASSWORD_HINT}
             />
           </div>
 

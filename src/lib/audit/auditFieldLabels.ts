@@ -55,6 +55,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   jobTitle: 'عنوان شغلی',
   employmentStatus: 'وضعیت همکاری',
   monthlySalary: 'حقوق ماهانه',
+  salaryTerms: 'حقوق از تاریخ',
   nationalId: 'کد ملی',
   bankName: 'نام بانک',
   accountNumber: 'شماره حساب',

@@ -179,7 +179,7 @@ export async function runSecurityHardeningV11Tests(shouldRun: ShouldRun): Promis
           if (configured === undefined) delete process.env.ERP_SETUP_TOKEN;
           else process.env.ERP_SETUP_TOKEN = configured;
           const res = await request(h.app as never).post('/api/setup').set('x-setup-token', TEST_SETUP_TOKEN)
-            .send({ username: `x18_${h.tag}`, password: 'abcd12345678', fullName: 'X18', companyName: 'X18' });
+            .send({ username: `x18_${h.tag}`, password: 'Kaveh-river-88', fullName: 'X18', companyName: 'X18' });
           if (res.status !== 401 || !errorText(res).includes(SETUP_TOKEN_NOT_CONFIGURED_MESSAGE)) {
             wrong.push(`setup with ERP_SETUP_TOKEN ${configured ? 'set to the built-in token' : 'unset'} returned ${res.status} «${errorText(res).slice(0, 120)}»`);
           }

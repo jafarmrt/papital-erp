@@ -27,7 +27,7 @@ vi.mock('../../api', () => ({
   ApiError: class ApiError extends Error { status = 500; },
 }));
 vi.mock('react-hot-toast', () => {
-  const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
+  const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() });
   return { toast, default: toast, Toaster: () => null };
 });
 

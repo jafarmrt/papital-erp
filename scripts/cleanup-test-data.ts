@@ -172,6 +172,7 @@ export function cleanupSteps(m: string): CleanupStep[] {
           AND NOT EXISTS (SELECT 1 FROM journal_voucher_items vi WHERE vi.detailed_type = 'personnel' AND vi.detailed_id = p.id)`,
         // v10.2 package 9 (review N-6): a test personnel's birthday greetings go first (fk_birthday_greetings_personnel)
         sql`DELETE FROM birthday_greetings WHERE personnel_id IN (SELECT id FROM erp_cleanup_personnel)`,
+        sql`DELETE FROM personnel_salary_terms WHERE personnel_id IN (SELECT id FROM erp_cleanup_personnel)`,
         sql`DELETE FROM personnel WHERE id IN (SELECT id FROM erp_cleanup_personnel)`,
       ],
     },

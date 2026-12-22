@@ -170,7 +170,7 @@ export default function SignUpPage({ loaderData, actionData }: Route.ComponentPr
           {(!codes || (proven?.kind === 'email' && !smsLogin)) && <PhoneField defaultValue={answer?.phone} />}
           <Field label="نام و نام خانوادگی" name="name" autoComplete="name" maxLength={120} defaultValue={answer?.name} autoFocus={codes} />
           <Field label="رمز" name="password" type="password" autoComplete="new-password" dir="ltr" maxLength={200}
-            hint={proven?.kind === 'email' ? 'دست‌کم هشت نویسه.' : 'دست‌کم هشت نویسه، و نه خود شمارهٔ همراه.'} />
+            hint={proven?.kind === 'email' ? 'دست‌کم هشت نویسه؛ نه رمز رایجی مثل ۱۲۳۴۵۶۷۸.' : 'دست‌کم هشت نویسه؛ نه شمارهٔ همراه و نه رمز رایجی مثل ۱۲۳۴۵۶۷۸.'} />
           <SubmitButton intent="register" busy={busy}>ساختن حساب</SubmitButton>
           {codes && <SubmitButton intent="another-phone" busy={busy} secondary>{proven?.kind === 'email' ? 'ایمیل یا شمارهٔ دیگری دارم' : 'شمارهٔ دیگری دارم'}</SubmitButton>}
         </Form>

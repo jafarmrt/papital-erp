@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Modal, ModalFooterActions } from './common/Modal';
 
@@ -19,6 +19,8 @@ interface ConfirmModalProps {
   isLoading?: boolean;
   confirmText?: string;
   cancelText?: string;
+  /** shown under the message, such as the tick of `confirmWithTick` */
+  children?: ReactNode;
 }
 
 export default function ConfirmModal({
@@ -30,6 +32,7 @@ export default function ConfirmModal({
   confirmText = 'بله، مطمئنم',
   cancelText = 'انصراف',
   isLoading = false,
+  children,
 }: ConfirmModalProps) {
   // OBS-R1-34: a second click while the action runs sends nothing; the ref sees it before React re-renders
   const runningRef = useRef(false);
@@ -78,6 +81,7 @@ export default function ConfirmModal({
       <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed font-sans">
         {message}
       </p>
+      {children}
     </Modal>
   );
 }

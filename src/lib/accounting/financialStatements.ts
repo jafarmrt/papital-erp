@@ -1,3 +1,5 @@
+import type { UncountedDrafts } from './uncountedDrafts';
+
 /**
  * v9.0.114 (TD-563، B03-21): قرارداد مشترک سرور و مرورگر برای صورت سود و زیان و ترازنامه.
  * `AccountingReportService.getIncomeStatement` / `getBalanceSheet` همین شکل را برمی‌گردانند و نماهای
@@ -21,6 +23,8 @@ export interface IncomeStatementReport {
   totalOperatingExpenses: number;
   operatingProfit: number;
   netProfit: number;
+  /** v12: the drafts of the period the statement leaves out */
+  drafts?: UncountedDrafts;
 }
 
 export interface BalanceSheetReport {
@@ -36,6 +40,8 @@ export interface BalanceSheetReport {
   /** سود (زیان) حساب‌های موقت تا تاریخ ترازنامه که هنوز به حقوق صاحبان سهام بسته نشده است */
   netProfitPeriod: number;
   totalLiabilitiesAndEquity: number;
+  /** v12: the drafts up to its date the statement leaves out */
+  drafts?: UncountedDrafts;
 }
 
 /** حاشیه سود خالص به درصد (سود خالص ÷ درآمد × ۱۰۰)؛ بی درآمد `null` */

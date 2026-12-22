@@ -64,7 +64,7 @@ export default function SetPasswordPage({ loaderData, actionData }: Route.Compon
           <input type="hidden" name="token" value={token} />
           <FormError message={actionData?.error} />
           <Field label="رمز تازه" name="password" type="password" autoComplete="new-password" dir="ltr" maxLength={200} autoFocus
-            hint="دست‌کم هشت نویسه، و نه خود شمارهٔ همراه." />
+            hint="دست‌کم هشت نویسه؛ نه شمارهٔ همراه و نه رمز رایجی مثل ۱۲۳۴۵۶۷۸." />
           <SubmitButton busy={busy || !token}>گذاشتن رمز و ورود</SubmitButton>
         </Form>
       )}

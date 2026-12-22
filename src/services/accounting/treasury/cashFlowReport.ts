@@ -136,6 +136,7 @@ export async function buildCashFlowReport(params: { startDate?: string; endDate?
     SELECT s.*, k.* FROM sums s FULL JOIN banks k ON k.id = s.bank_id ORDER BY k.id`)) as unknown as { rows: Row[] };
 
   const banks = rows.filter(row => row.id !== null);
+  // an account without any movement has no `by_day` at all (null from the FULL JOIN), so only an exact 0 is a sum
   const withoutAccount = Number(rows.find(row => row.by_day === 0 && row.bank_id === null)?.standing ?? 0);
   const days = rows.filter(row => row.by_day === 1 && row.day_currency !== null && row.money_day !== null);
   const byCurrency = new Map<string, { totals: Totals; accounts: CashFlowAccountRow[] }>();
