@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS personnel_salary_terms (
   CONSTRAINT chk_personnel_salary_terms_effective_from CHECK (effective_from = '' OR effective_from ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
   CONSTRAINT chk_personnel_salary_terms_type CHECK (salary_type IN ('none', 'piecework', 'monthly_fixed', 'mixed')),
   CONSTRAINT chk_personnel_salary_terms_salary CHECK (monthly_salary >= 0),
-  CONSTRAINT chk_personnel_salary_terms_is_deleted CHECK (is_deleted IN (0, 1))
+  CONSTRAINT chk_personnel_salary_terms_is_deleted_flag CHECK (is_deleted IN (0, 1))
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS uq_personnel_salary_terms_active ON personnel_salary_terms (personnel_id, effective_from) WHERE is_deleted = 0;
