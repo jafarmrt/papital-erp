@@ -74,6 +74,19 @@ describe('financial statements read the server keys (TD-563)', () => {
     expect(screen.getByText('حاشیه سود خالص:').parentElement!.textContent).not.toContain('٪');
   });
 
+  it('income statement with more returns than sales shows no margin instead of a negative one of a profitable period', () => {
+    render(<IncomeStatementView incomeStatement={{ ...incomeStatement, totalRevenue: -20_000_000, netProfit: 980_000_000 }} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
+    expect(screen.getByText('حاشیه سود خالص:').parentElement!.textContent).not.toContain('٪');
+  });
+
+  it('income statement: an answer without the other income shows an empty section', () => {
+    const older = { ...incomeStatement, otherIncome: undefined, totalOtherIncome: undefined } as unknown as IncomeStatementReport;
+    render(<IncomeStatementView incomeStatement={older} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
+    const box = screen.getByText('سایر درآمدها و هزینه‌ها (د)').closest('div.border') as HTMLElement;
+    expect(within(box).getByText('ثبتی یافت نشد')).toBeTruthy();
+    expect(within(box).getByText('۰')).toBeTruthy();
+  });
+
   it('balance sheet: asset, liability and equity rows and the period profit add up to both totals', () => {
     const { container } = render(<BalanceSheetView balanceSheet={balanceSheet} asOfDate="" onAsOfDateChange={() => {}} onApplyBalanceSheetFilter={() => {}} />);
     const text = container.textContent || '';

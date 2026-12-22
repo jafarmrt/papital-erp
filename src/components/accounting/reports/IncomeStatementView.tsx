@@ -30,8 +30,8 @@ function StatementSection({ title, hint, total, rows, totalClassName }: { title:
         {safeRows.length === 0 ? (
           <div className="text-slate-400 py-1">ثبتی یافت نشد</div>
         ) : (
-          safeRows.map(r => (
-            <div key={r.code} className="flex justify-between py-1 border-b border-slate-50 dark:border-slate-750">
+          safeRows.map((r, i) => (
+            <div key={i} className="flex justify-between py-1 border-b border-slate-50 dark:border-slate-750">
               <span>{formatPersianCode(r.code)} - {r.name}</span>
               <span className="font-mono font-semibold">{formatPersianPrice(r.amount)}</span>
             </div>
@@ -110,7 +110,7 @@ export function IncomeStatementView({
           <ProfitBar label="سود عملیاتی (سود ناخالص - ج)" amount={incomeStatement?.operatingProfit} />
           <StatementSection
             title="سایر درآمدها و هزینه‌ها (د)"
-            hint="درآمدی که از فروش نیست، مانند سود سپرده و سود تسعیر ارز؛ زیان تسعیر ارز با عدد منفی می‌آید."
+            hint="درآمدی که از فروش نیست (حساب کل ۵۲)، مانند سود سپرده و سود تسعیر ارز؛ زیان تسعیر ارز با عدد منفی می‌آید."
             total={otherIncome}
             rows={incomeStatement?.otherIncome}
             totalClassName={otherIncome < 0 ? RED : GREEN}

@@ -48,10 +48,10 @@ export interface BalanceSheetReport {
   drafts?: UncountedDrafts;
 }
 
-/** حاشیه سود خالص به درصد (سود خالص ÷ درآمد × ۱۰۰)؛ بی درآمد `null` */
+/** حاشیه سود خالص به درصد (سود خالص ÷ درآمد فروش × ۱۰۰)؛ بی فروش، یا وقتی برگشت از فروش بیشتر است، `null` */
 export function netProfitMarginPercent(report: Pick<IncomeStatementReport, 'netProfit' | 'totalRevenue'> | null | undefined): number | null {
   const revenue = Number(report?.totalRevenue ?? 0);
-  if (!Number.isFinite(revenue) || revenue === 0) return null;
+  if (!Number.isFinite(revenue) || revenue <= 0) return null;
   return (Number(report?.netProfit ?? 0) / revenue) * 100;
 }
 

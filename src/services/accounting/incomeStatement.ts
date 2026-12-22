@@ -10,31 +10,30 @@ import { ChartOfAccountsService } from './chartOfAccounts.service.js';
  * v12: the sections of the income statement, from the subsidiary rows of the trial balance.
  *
  * Sales and their cost make the gross profit, the expenses the operating profit, and what the shop does not earn or lose by
- * selling comes after it: every account of the general account «سایر درآمدهای عملیاتی و غیرعملیاتی», the accounts mapped to
- * the exchange gain and the donated goods, and the exchange loss, so both sides of an exchange difference stand together. An
- * account mapped to sales stays with the sales wherever it is. A row is a subsidiary account, so an exchange loss mapped to
- * an account under another one stays in the row of that one.
+ * selling comes after it: every income account of the general account «سایر درآمدهای عملیاتی و غیرعملیاتی», the accounts
+ * mapped to the exchange gain and the donated goods, and the exchange loss, so both sides of an exchange difference stand
+ * together. An account mapped to the sales or their cost stays with them wherever it is. A row is a subsidiary account, so a
+ * mapped account of the last level stands where the subsidiary account above it stands.
  */
 
 const OTHER_INCOME_GENERAL = '52';
-const SALES: readonly AccountMappingKey[] = ['salesRevenueAccountCode', 'salesDiscountAccountCode', 'serviceRevenueAccountCode'];
+const OF_SALES: readonly AccountMappingKey[] = ['salesRevenueAccountCode', 'salesDiscountAccountCode', 'serviceRevenueAccountCode', 'costOfGoodsSoldCode'];
 const OTHER_INCOME: readonly AccountMappingKey[] = ['fxGainAccountCode', 'donatedGoodsIncomeAccountCode'];
-const OTHER_LOSS: AccountMappingKey = 'fxLossAccountCode';
+const EXCHANGE_LOSS: AccountMappingKey = 'fxLossAccountCode';
 
 /** tells whether a row stands after the operating profit */
 async function otherIncomeRule(tx?: DbExecutor): Promise<(row: TrialBalanceRow) => boolean> {
-  const [chart, mapped] = await Promise.all([
-    ChartOfAccountsService.getAllAccounts(tx), AccountMappingService.resolveAccounts([...SALES, ...OTHER_INCOME, OTHER_LOSS], tx),
-  ]);
-  const codes = mapped.map(account => account?.code);
-  const sales = new Set(codes.slice(0, SALES.length));
-  const income = new Set(codes.slice(SALES.length, SALES.length + OTHER_INCOME.length));
-  const losses = new Set([codes[codes.length - 1], DEFAULT_ACCOUNT_MAPPINGS[OTHER_LOSS]]);
+  const chart = await ChartOfAccountsService.getAllAccounts(tx);
+  const codes = (await AccountMappingService.resolveAccounts([...OF_SALES, ...OTHER_INCOME, EXCHANGE_LOSS], tx)).map(account => account?.code);
+  const ofSales = new Set(codes.slice(0, OF_SALES.length));
+  const income = new Set(codes.slice(OF_SALES.length, OF_SALES.length + OTHER_INCOME.length));
+  const losses = new Set([codes[codes.length - 1], DEFAULT_ACCOUNT_MAPPINGS[EXCHANGE_LOSS]]);
   const generalId = chart.find(account => account.level === 'general' && account.code === OTHER_INCOME_GENERAL)?.id;
   return row => {
-    if (row.accountType === 'expense') return losses.has(row.code);
-    if (row.accountType !== 'revenue' || sales.has(row.code)) return false;
-    return income.has(row.code) || (row.parentId ? row.parentId === generalId : row.code.startsWith(OTHER_INCOME_GENERAL));
+    if (ofSales.has(row.code)) return false;
+    if (row.accountType === 'expense' || row.accountType === 'cost_of_sales') return losses.has(row.code);
+    return row.accountType === 'revenue'
+      && (income.has(row.code) || (row.parentId ? row.parentId === generalId : row.code.startsWith(OTHER_INCOME_GENERAL)));
   };
 }
 
@@ -56,7 +55,7 @@ export async function buildIncomeStatement(trial: TrialBalanceRow[], tx?: DbExec
   };
 
   const revenue = section(row => row.accountType === 'revenue' && !isOther(row), 'income');
-  const cost = section(row => row.accountType === 'cost_of_sales', 'cost');
+  const cost = section(row => row.accountType === 'cost_of_sales' && !isOther(row), 'cost');
   const expenses = section(row => row.accountType === 'expense' && !isOther(row), 'cost');
   const other = section(isOther, 'income');
   const grossProfit = revenue.total.subtract(cost.total);

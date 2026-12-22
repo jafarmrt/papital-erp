@@ -55,32 +55,46 @@ export async function runIncomeStatementTests(shouldRun: ShouldRun): Promise<Tes
   const mappedId = 'reg_income_statement_other_income_mapped_v12';
   if (shouldRun(mappedId, 'v12', 'reports', 'income', 'financial', 'accounting', 'mapping')) {
     await runCase(results, mappedId, 'v12: a mapped account decides its section of the income statement wherever it stands', async () => inFiscalSandbox(async () => {
-      const acc = await accountIdsByCode('1001', '5', '7', '50', '52', '70', '5001', '5201', '7008', '7009');
-      const make = async (code: string, parentId: number | null, accountType: 'revenue' | 'expense', level: 'general' | 'subsidiary' = 'subsidiary') => (await ChartOfAccountsService.createAccount({
+      const acc = await accountIdsByCode('1001', '5', '50', '52', '60', '70', '5001', '6001', '7008', '7009');
+      const make = async (code: string, parentId: number | null, accountType: 'revenue' | 'expense' | 'cost_of_sales', level: 'general' | 'subsidiary' = 'subsidiary') => (await ChartOfAccountsService.createAccount({
         code, name: `V12 income ${code}`, level, parentId, accountType, nature: accountType === 'revenue' ? 'credit' : 'debit',
       })).id;
-      const gain = await make('5091', acc['50'], 'revenue');
-      const loss = await make('7091', acc['70'], 'expense');
-      const freight = await make('5291', acc['52'], 'revenue');
-      const rent = await make('5391', await make('53', acc['5'], 'revenue', 'general'), 'revenue');
-      const post = (debit: number, credit: number, amount: number) => postApproved(firstDay, debit, credit, amount, 'V12 income mapped');
       const cash = acc['1001'];
-      await post(cash, acc['5001'], 100);
-      await post(cash, gain, 7);
-      await post(loss, cash, 3);
-      await post(cash, freight, 11);
-      await post(cash, rent, 13);
-      await post(acc['7008'], cash, 1);
-      await post(acc['7009'], cash, 17);
+      const earn = (account: number, amount: number) => postApproved(firstDay, cash, account, amount, 'V12 income mapped');
+      const spend = (account: number, amount: number) => postApproved(firstDay, account, cash, amount, 'V12 income mapped');
+      await earn(acc['5001'], 1_000);
+      await spend(acc['6001'], 200);
+      await spend(acc['7008'], 1);
+      await spend(acc['7009'], 17);
+      // the parent decides, not the code; without a parent the code does
+      await earn(await make('5091', acc['52'], 'revenue'), 3);
+      await earn(await make('5291', acc['50'], 'revenue'), 5);
+      await earn(await make('5292', null, 'revenue'), 7);
+      await earn(await make('5391', await make('53', acc['5'], 'revenue', 'general'), 'revenue'), 11);
+      const before = { revenue: 1_016, cost: 200, gross: 816, expenses: 17, operating: 799, other: 9, net: 808, otherRows: '5091:3 5292:7 7008:-1' };
+      const problems = differ('standard', summary(await readStatement()), before);
 
-      const before = summary(await readStatement());
-      await AccountMappingService.saveMappings({ fxGainAccountCode: '5091', fxLossAccountCode: '7091', serviceRevenueAccountCode: '5291' });
-      assertNoProblems([
-        // unmapped: the general account decides, and an income account of another general account is a sale as before
-        ...differ('standard', before, { revenue: 120, cost: 0, gross: 120, expenses: 20, operating: 100, other: 10, net: 110, otherRows: '5291:11 7008:-1' }),
-        ...differ('mapped', summary(await readStatement()), { revenue: 124, cost: 0, gross: 124, expenses: 17, operating: 107, other: 3, net: 110, otherRows: '5091:7 7008:-1 7091:-3' }),
-      ]);
-      return 'the mapped gain and loss move after the operating profit, the mapped service income to the sales';
+      // mapped later: exchange gain and donated goods among the sales, sales accounts among the other income, the loss in the cost
+      await earn(await make('5092', acc['50'], 'revenue'), 20);
+      await earn(await make('5093', acc['50'], 'revenue'), 30);
+      await earn(await make('5293', acc['52'], 'revenue'), 40);
+      await spend(await make('5294', acc['52'], 'revenue'), 50);
+      await earn(await make('5295', acc['52'], 'revenue'), 60);
+      await spend(await make('6091', acc['60'], 'cost_of_sales'), 70);
+      await AccountMappingService.saveMappings({
+        fxGainAccountCode: '5092', donatedGoodsIncomeAccountCode: '5093', fxLossAccountCode: '6091',
+        salesRevenueAccountCode: '5293', salesDiscountAccountCode: '5294', serviceRevenueAccountCode: '5295',
+      });
+      problems.push(...differ('mapped', summary(await readStatement()), {
+        revenue: 1_066, cost: 200, gross: 866, expenses: 17, operating: 849, other: -11, net: 838, otherRows: '5091:3 5092:20 5093:30 5292:7 6091:-70 7008:-1',
+      }));
+      // one account of the sales and of the other income is a sale, and the cost of goods sold never leaves the cost
+      await AccountMappingService.saveMappings({ fxGainAccountCode: '5293', fxLossAccountCode: '6001' });
+      problems.push(...differ('mapped twice', summary(await readStatement()), {
+        revenue: 1_086, cost: 270, gross: 816, expenses: 17, operating: 799, other: 39, net: 838, otherRows: '5091:3 5093:30 5292:7 7008:-1',
+      }));
+      assertNoProblems(problems);
+      return 'the general account, then the mapped accounts, decide the section; the net profit stays the same';
     }));
   }
 
