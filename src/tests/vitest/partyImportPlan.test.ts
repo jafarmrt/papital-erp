@@ -235,7 +235,7 @@ describe('the phone field and the contact people after a row', () => {
   });
 
   it('of several numbers written together each person gets only their own parts', () => {
-    const [together, desk, newDesk] = ['0912 111 1111 0935 222 2222', '02144444444', '02188888888'];
+    const [together, desk, newDesk] = ['0912 111 1111 0935 222 2222', '02144444444', '02199999999'];
     const two = { ...before, phone: `${together}, ${desk}`, contacts: [{ ...people[0], phone: together }, { ...people[1], phone: desk }] };
     expect(after({ phone: `0912 111 1111, 0935 222 2222, ${newDesk}` }, two)).toEqual([['Ali', '0912 111 1111, 0935 222 2222'], ['Sara', newDesk]]);
     // the parts may come back with another prefix
