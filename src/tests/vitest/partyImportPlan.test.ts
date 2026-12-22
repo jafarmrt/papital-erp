@@ -168,6 +168,8 @@ describe('the numbers of one phone field', () => {
     for (const written of ['02177777777 داخلی 101، 102', '+982177777777 داخلي 1234، 1235', '+98 21 77777777-1234', '+98 21 77777777 (1234)', '021 77777777 ext.12']) {
       expect(phoneNumbersOf(written).map(numberKey)).toEqual(['2177777777']);
     }
+    for (const written of ['0912/111/11/11', '+98/912/111/1111', '+98 912 111 11 - 11', '0098-912-1111-111']) expect(numberKey(written)).toBe('9121111111');
+    for (const written of ['0086-138-1234-5678', '0044-7911-123-456', '0033-6-12-34-56-78', '+86 138 1234 5678']) expect(numberKey(written)).toBe(numberKey(written.replace(/[- ]/g, '')));
     for (const written of ['0912/1111111', '0912 111 - 1111', '0098-912-111-1111', '0912 - 111 - 1111']) expect(numberKey(written)).toBe('9121111111');
     expect(numberKey('0912')).toBe('0912');
   });
@@ -204,7 +206,7 @@ describe('the phone field and the contact people after a row', () => {
 
   it('a very long phone cell is read at once', () => {
     const started = performance.now();
-    for (const cell of [`${'1'.repeat(2000)}${' '.repeat(2000)}x`, '1 '.repeat(2500), '1,'.repeat(2500), '/1'.repeat(2500)]) plan([{ [NAME]: 'X', [PHONE]: cell }], []);
+    for (const cell of [`${'1'.repeat(2000)}${' '.repeat(2000)}x`, '1 '.repeat(2500), '1,'.repeat(2500), '/1'.repeat(2500), `02177777777${',12'.repeat(20000)}`]) expect(plan([{ [NAME]: 'X', [PHONE]: cell }], [])[0].plan.action).toBe('error');
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
@@ -229,6 +231,20 @@ describe('the phone field and the contact people after a row', () => {
     }
     expect(partyContactsAfter({ ...one, contactName: 'Old' }, { contactName: 'Hasan', phone: '0912 111 1111, 0935 222 2222' }).map(c => [c.name, c.phone]))
       .toEqual([['Ali', '0912 111 1111, 0935 222 2222'], ['Hasan', '']]);
+  });
+
+  it('of several numbers written together each person gets only their own parts', () => {
+    const [together, desk, newDesk] = ['0912 111 1111 0935 222 2222', '02144444444', '02188888888'];
+    const two = { ...before, phone: `${together}, ${desk}`, contacts: [{ ...people[0], phone: together }, { ...people[1], phone: desk }] };
+    expect(after({ phone: `0912 111 1111, 0935 222 2222, ${newDesk}` }, two)).toEqual([['Ali', '0912 111 1111, 0935 222 2222'], ['Sara', newDesk]]);
+  });
+
+  it('a number written with other digits before it is written anew at its person', () => {
+    for (const [old, now] of [['9121111111', '09121111111'], ['30 12345678', '+49 30 12345678'], ['+86 238 1234 5678', '+86 138 1234 5678']]) {
+      expect(after({ phone: now }, { ...before, phone: old, contacts: [{ ...people[0], phone: old }] })).toEqual([['Ali', now]]);
+    }
+    expect(after({ phone: '02144444444 داخلی 5 و 6' }, { ...before, phone: '02144444444 داخلی 56', contacts: [{ ...people[0], phone: '02144444444 داخلی 56' }] }))
+      .toEqual([['Ali', '02144444444 داخلی 5 و 6']]);
   });
 
   it('extensions of one line are numbers of their own', () => {

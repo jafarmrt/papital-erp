@@ -265,6 +265,9 @@ function planDecision<P extends PlannedParty>(
   return planUpdate(index, party, row, 'decision', decision === 'rename' ? row.name : party.name, updateIfExists);
 }
 
+/** Room for a dozen numbers with their extensions; reading a much longer cell would hold the server up */
+const PHONE_CELL_MAX = 500;
+
 export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input: PartyImportRow, updateIfExists: boolean): PartyImportPlan<P> {
   // a phone cell without a digit («-») is an empty cell
   const row = { ...input, name: text(input.name), phone: phoneMatchKey(input.phone) ? text(input.phone) : '', notes: text(input.notes) };
@@ -272,6 +275,8 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
   // v10.1.15 (N-02 بخش ۱): راه ارتباط نادرست کل ردیف را رد می‌کند؛ خانه خالی یعنی «بی تغییر»
   const channelErrors = Object.values(contactChannelErrors(filledChannels(row)));
   if (channelErrors.length) return { action: 'error', message: channelErrors.join(' ') };
+
+  if (row.phone.length > PHONE_CELL_MAX) return { action: 'error', message: `خانه تلفن بیش از ${formatPersianNumber(PHONE_CELL_MAX)} نویسه دارد؛ فقط شماره‌ها را در آن بنویسید.` };
 
   const party = row.id === undefined ? undefined : index.byId(row.id);
   const [namesake, ...others] = index.byName(row.name);

@@ -1,4 +1,4 @@
-import { numberIdentity, numberKey, partyPhoneKeys, phoneNumbersOf, unreadableNumber } from './partyMatch.js';
+import { isSeveralNumbers, numberIdentity, numberKey, onlyDigits, partyPhoneKeys, phoneNumbersOf } from './partyMatch.js';
 
 /** One contact person of a party (`customers.contacts`) */
 export interface PartyContact {
@@ -69,10 +69,17 @@ function applyPhones(people: PartyContact[], before: string, now: string): strin
     const person = holderOf(old);
     if (person) person.phone = phoneNumbersOf(person.phone).flatMap(n => (numberIdentity(n) === numberIdentity(old) ? numbers : [n])).join(', ');
   };
+  // the same number with other digits before it («912…» and «0912…», another country) is written anew where it was
+  for (const number of is) {
+    const held = phoneNumbersOf(holderOf(number)?.phone).find(n => numberIdentity(n) === numberIdentity(number));
+    if (held && onlyDigits(held) !== onlyDigits(number) && was.some(old => onlyDigits(old) === onlyDigits(held))) put(held, [number]);
+  }
   // several numbers written together at one person are written apart at the same person
-  const garbled = unreadableNumber(before);
-  if (garbled !== null && holderOf(garbled) && added.length && gone.some(old => numberIdentity(old) === numberIdentity(garbled))) put(garbled, added.filter(n => !holderOf(n)));
-  else for (const [old, number] of replacements(gone, added.filter(n => !holderOf(n)), holderOf)) put(old, [number]);
+  for (const garbled of gone.filter(old => isSeveralNumbers(old) && holderOf(old))) {
+    const parts = added.filter(n => !holderOf(n) && onlyDigits(garbled).includes(onlyDigits(n)));
+    if (parts.length) put(garbled, parts);
+  }
+  for (const [old, number] of replacements(gone.filter(n => holderOf(n) || !isSeveralNumbers(n)), added.filter(n => !holderOf(n)), holderOf)) put(old, [number]);
   return is.filter(number => !holderOf(number));
 }
 

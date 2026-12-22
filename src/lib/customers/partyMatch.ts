@@ -54,22 +54,25 @@ const EXTENSION_WORD = /\(? ?(?:داخل[یي]|ext(?![a-z]))/i;
 const EXTENSION_TAIL = /( ?[/,(]| ?[-–—]) ?\d{1,6}(?: ?(?:و|,) ?\d{1,6})* ?\)?$/;
 const SHORT_NUMBERS = /^\D*\d{1,6}(?:\D+\d{1,6})*\D*$/;
 /** Whole with its area code: «+98 21 77777777», «021 77777777», «0912 111 1111» */
-const WHOLE_IRANIAN = /^(?:0098|98|0)\d{10}$/;
-const onlyDigits = (text: string): string => text.replace(/\D/g, '');
+const WHOLE_IRANIAN = /^(?:0098|98|0(?!0))\d{10}$/;
+/** The digits of a number, in Latin */
+export const onlyDigits = (text: string): string => toLatinDigits(text).replace(/\D/g, '');
 
 /** A number in Latin digits, and the extension written after it */
 function numberParts(number: string): { main: string; extension: string } {
   const text = toLatinDigits(number).replace(/\s+/g, ' ').trim();
-  const cut = (at: number) => ({ main: text.slice(0, at), extension: onlyDigits(text.slice(at)) });
+  const cut = (at: number) => ({ main: text.slice(0, at), extension: (text.slice(at).match(/\d+/g) ?? []).join(',') });
   const word = text.search(EXTENSION_WORD);
   if (word > 0 && digitsIn(text.slice(0, word)) >= OWN_NUMBER_MIN_DIGITS && SHORT_NUMBERS.test(text.slice(word))) return cut(word);
   const tail = EXTENSION_TAIL.exec(text);
   if (tail) {
     const main = text.slice(0, tail.index);
-    const sign = tail[1].trim();
-    // a dash or a bracket also stands inside one number, so it starts an extension only after a whole number
-    const whole = sign === '/' || sign === ',' ? digitsIn(main) > OWN_NUMBER_MIN_DIGITS
-      : WHOLE_IRANIAN.test(onlyDigits(main)) || (/^ [-–—]$/.test(tail[1]) && onlyDigits(main).replace(/^0+/, '').length >= 10);
+    const sign = tail[1];
+    // a sign that also stands inside one number («0912/111/11/11», «0912-111-11-11») starts an extension only after a whole one
+    const inside = sign.includes('/') ? main.includes('/') : !sign.includes(',');
+    const whole = WHOLE_IRANIAN.test(onlyDigits(main))
+      || (/^ [-–—]$/.test(sign) && onlyDigits(main).replace(/^0*(?:98)?/, '').length >= 10)
+      || (!inside && digitsIn(main) > OWN_NUMBER_MIN_DIGITS);
     if (whole) return cut(tail.index);
   }
   return { main: text, extension: '' };
@@ -107,10 +110,11 @@ export function numberKey(number: string): string {
 const NUMBER_MAX_DIGITS = 15;
 
 const isSeveral = (main: string): boolean => onlyDigits(main).replace(/^0+/, '').length > NUMBER_MAX_DIGITS;
+export const isSeveralNumbers = (number: string): boolean => isSeveral(numberParts(number).main);
 
 /** The part of a phone field that cannot be read as one number, or null */
 export function unreadableNumber(phone: string): string | null {
-  return phoneNumbersOf(phone).find(number => isSeveral(numberParts(number).main)) ?? null;
+  return phoneNumbersOf(phone).find(isSeveralNumbers) ?? null;
 }
 
 /** One number told apart from another extension of the same line, and from several numbers written together that end in it */
