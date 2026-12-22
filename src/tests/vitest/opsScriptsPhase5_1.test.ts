@@ -91,7 +91,7 @@ sleep 1; ops_wait_idle "$1" 20 && echo update-idle; sleep 2; echo update-done`.r
 
   it('a restore waits for client sessions only, not for the database server’s own autovacuum worker', () => {
     // the recovery suite proves that a client session still refuses the restore
-    expect(read('scripts/restore.sh')).toMatch(/FROM pg_stat_activity WHERE datname = current_database\(\) AND pid <> pg_backend_pid\(\) AND backend_type = 'client backend'"/);
+    expect(read('scripts/restore.sh')).toMatch(/FROM pg_stat_activity WHERE datname = current_database\(\) AND pid <> pg_backend_pid\(\) AND usesysid IS NOT NULL"/);
   });
 });
 
