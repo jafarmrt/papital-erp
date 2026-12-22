@@ -14,6 +14,8 @@ import { closeUserAccount, type AccountCloseReason } from '../users/userAccountC
 
 export interface ClosedAccount { id: number; username: string }
 
+const withUntick = (message: string) => `${message.replace(/[.\s]+$/, '')}. ${ACCOUNT_CLOSE_UNTICK}`;
+
 /** Closing the linked account may be asked only by a holder of «مدیریت کاربران» */
 export async function assertMayCloseLinkedAccount(req: Request): Promise<void> {
   refuseTokenGrace(req);
@@ -35,14 +37,16 @@ export async function assertMayCloseLeaverAccount(req: Request, employmentStatus
  */
 export async function closeLeaverAccount(tx: DbTransaction, req: Request, userId: number | null, reason: AccountCloseReason): Promise<ClosedAccount | null> {
   if (userId === null) return null;
-  if (Number(req.user?.id) === userId) throw new ConflictError(`${ACCOUNT_CLOSE_OWN_MESSAGE} ${ACCOUNT_CLOSE_UNTICK}`, undefined, 'PERSONNEL_ACCOUNT_CLOSE_OWN');
+  if (Number(req.user?.id) === userId) throw new ConflictError(withUntick(ACCOUNT_CLOSE_OWN_MESSAGE), undefined, 'PERSONNEL_ACCOUNT_CLOSE_OWN');
   const [live] = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, userId), eq(users.isDeleted, 0)));
   if (!live) return null;
   try {
     return await closeUserAccount(tx, req, userId, reason);
   } catch (err) {
-    if (err instanceof ForbiddenError) throw new ForbiddenError(`${err.message} ${ACCOUNT_CLOSE_UNTICK}`, err.details, err.code);
-    if (err instanceof ConflictError) throw new ConflictError(`${err.message} ${ACCOUNT_CLOSE_UNTICK}`, err.details, err.code);
+    // closed by someone else between the read above and the account's lock: already closed is no error
+    if (err instanceof NotFoundError) return null;
+    if (err instanceof ForbiddenError) throw new ForbiddenError(withUntick(err.message), err.details, err.code);
+    if (err instanceof ConflictError) throw new ConflictError(withUntick(err.message), err.details, err.code);
     throw err;
   }
 }

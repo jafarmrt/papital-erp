@@ -129,15 +129,14 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
   // a failed background read keeps a list that already arrived usable
   const fullListFailed = fullListQuery.isError && fullListQuery.data === undefined;
   const usersReady = usersQuery.data !== undefined;
-  const usersFailed = usersQuery.isError && usersQuery.data === undefined;
 
   const saveMutation = useSavePersonnelMutation();
   const deleteMutation = useDeletePersonnelMutation();
   const [editingId, setEditingId] = useState<number | null>(null);
   // v9.0.30 (TD-442): نسخه رکوردی که فرم ویرایش از آن ساخته شده؛ سرور نسخه کهنه را با ۴۰۹ رد می‌کند
   const [editingVersion, setEditingVersion] = useState<number | undefined>(undefined);
-  // the stored state and account of the person in the edit form, and the user's own answer about closing that account
-  const [storedPerson, setStoredPerson] = useState<Pick<Personnel, 'employmentStatus' | 'userId'> | null>(null);
+  // the person as stored while the edit form is open, and the user's own answer about closing that account
+  const [storedPerson, setStoredPerson] = useState<Personnel | null>(null);
   const [closeAccountTick, setCloseAccountTick] = useState<boolean | null>(null);
   const [showDetailModal, setShowDetailModal] = useState<boolean>(false);
   const [selectedPersonnel, setSelectedPersonnel] = useState<Personnel | null>(null);
@@ -153,7 +152,7 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     setCloseAccountTick(null);
   };
 
-  const viewer = { users: usersQuery.data ?? null, mayClose: Boolean(options.mayCloseAccounts), ownUserId: options.ownUserId };
+  const viewer = { mayClose: Boolean(options.mayCloseAccounts), ownUserId: options.ownUserId };
   const accountOffer = accountCloseOffer(formData, storedPerson, viewer, getTodayIsoDate());
   const closeAccount = closesAccount(accountOffer, closeAccountTick);
 
@@ -175,7 +174,7 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
   const fillEditForm = (p: Personnel) => {
     setEditingId(p.id);
     setEditingVersion(p.version);
-    setStoredPerson({ employmentStatus: p.employmentStatus, userId: p.userId });
+    setStoredPerson(p);
     setCloseAccountTick(null);
     setFormData({
       firstName: p.firstName || '',
@@ -273,8 +272,11 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
   };
 
   const handleDelete = async (p: Personnel) => {
-    // the linked account is asked in the same window, so closing the window stops the delete too
-    const offer = linkedAccountOffer(p, viewer);
+    // the account is read again, for the row of the list may be some minutes old; it is asked in the same window, so closing
+    // the window stops the delete too
+    const person = p.userId ? await loadPersonnelDetail(p) : p;
+    if (!person) return;
+    const offer = linkedAccountOffer(person, viewer);
     const sure = `آیا از حذف اطلاعات پرسنل «${p.fullName}» اطمینان دارید؟`;
     const question = { title: 'حذف پرسنل', message: offer.kind === 'note' ? [sure, offer.text].join(' ') : sure };
     const answer = offer.kind === 'ask'
@@ -329,7 +331,6 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     fullListReady,
     fullListFailed,
     usersReady,
-    usersFailed,
     isLoading: pageQuery.isLoading,
     searchQuery,
     setSearchQuery,

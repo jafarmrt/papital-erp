@@ -6,7 +6,7 @@ import { usePersonnel } from '../../hooks/usePersonnel';
 import { ConfirmDialogHost } from '../../components/ConfirmDialogHost';
 import { PersonnelAccountCloseField } from '../../components/personnel/PersonnelAccountCloseField';
 import {
-  ACCOUNT_CLOSE_FUTURE_HINT, ACCOUNT_CLOSE_HINT, ACCOUNT_CLOSE_OWN_MESSAGE, ACCOUNT_NOT_READ_NOTE, ACCOUNT_STAYS_OPEN_NOTE, accountCloseOffer,
+  ACCOUNT_CLOSE_FUTURE_HINT, ACCOUNT_CLOSE_HINT, ACCOUNT_CLOSE_OWN_MESSAGE, ACCOUNT_SHARED_NOTE, ACCOUNT_STAYS_OPEN_NOTE, accountCloseOffer,
   closesAccount, linkedAccountOffer, type AccountViewer,
 } from '../../lib/personnel/personnelAccountClose';
 import { employmentIsOver } from '../../lib/personnel/employmentEnd';
@@ -20,11 +20,12 @@ vi.mock('react-hot-toast', () => ({ toast: toastFn, default: toastFn }));
 
 const ENDED = 'قطع همکاری';
 const TODAY = '2026-12-22';
-const users = [{ id: 7, username: 'maryam', full_name: 'مریم' }, { id: 1, username: 'boss', full_name: 'مدیر' }];
-const working = { employmentStatus: 'فعال', userId: 7 };
+const account = { userId: 7, username: 'maryam', accountState: 'open' as const };
+const working = { employmentStatus: 'فعال', ...account };
+const left = { employmentStatus: ENDED, ...account };
 type Stored = Parameters<typeof accountCloseOffer>[1];
 const ask = ({ form = { employmentStatus: ENDED, endDate: '' }, stored = working, ...viewer }: { form?: object; stored?: Stored } & Partial<AccountViewer> = {}) =>
-  accountCloseOffer(form, stored, { users, mayClose: true, ownUserId: 1, ...viewer }, TODAY);
+  accountCloseOffer(form, stored, { mayClose: true, ownUserId: 1, ...viewer }, TODAY);
 
 describe('the question about the account of a person who leaves', () => {
   it('says when the employment is over', () => {
@@ -38,14 +39,14 @@ describe('the question about the account of a person who leaves', () => {
   it('offers the close by default at the end of employment, and unticked for a future end or a person who had left before', () => {
     expect(ask()).toMatchObject({ kind: 'ask', closeByDefault: true, hint: ACCOUNT_CLOSE_HINT });
     expect(ask({ form: { employmentStatus: ENDED, endDate: '2027-02-01' } })).toMatchObject({ kind: 'ask', closeByDefault: false, hint: ACCOUNT_CLOSE_FUTURE_HINT });
-    expect(ask({ stored: { employmentStatus: ENDED, userId: 7 } })).toMatchObject({ kind: 'ask', closeByDefault: false });
+    expect(ask({ stored: left })).toMatchObject({ kind: 'ask', closeByDefault: false });
   });
 
   it('asks nothing for a working person, a new person, or one without a live account', () => {
     expect(ask({ form: { employmentStatus: 'مرخصی' } }).kind).toBe('none');
     expect(ask({ stored: null }).kind).toBe('none');
-    expect(ask({ stored: { employmentStatus: 'فعال', userId: null } }).kind).toBe('none');
-    expect(ask({ stored: { employmentStatus: 'فعال', userId: 99 } }).kind).toBe('none');
+    expect(ask({ stored: { employmentStatus: 'فعال', userId: null, accountState: null } }).kind).toBe('none');
+    expect(ask({ stored: { ...working, accountState: 'closed' } }).kind).toBe('none');
   });
 
   it('only informs a user who may not close accounts, or one looking at the own account', () => {
@@ -57,13 +58,12 @@ describe('the question about the account of a person who leaves', () => {
   it('follows the user\'s own tick over the default', () => {
     expect(closesAccount(ask(), null)).toBe(true);
     expect(closesAccount(ask(), false)).toBe(false);
-    expect(closesAccount(ask({ stored: { employmentStatus: ENDED, userId: 7 } }), true)).toBe(true);
+    expect(closesAccount(ask({ stored: left }), true)).toBe(true);
   });
 
-  it('says that the account was not read, instead of nothing, while the user list is missing', () => {
-    expect(ask({ users: null })).toEqual({ kind: 'note', text: ACCOUNT_NOT_READ_NOTE });
-    expect(ask({ users: null, stored: { employmentStatus: 'فعال', userId: null } }).kind).toBe('none');
-    expect(linkedAccountOffer({ userId: 7 }, { users: null, mayClose: true })).toEqual({ kind: 'note', text: ACCOUNT_NOT_READ_NOTE });
+  it('leaves an account alone that another live file has too', () => {
+    expect(ask({ stored: { ...working, accountState: 'shared' } })).toEqual({ kind: 'note', text: ACCOUNT_SHARED_NOTE });
+    expect(linkedAccountOffer({ ...account, accountState: 'shared' }, { mayClose: true })).toEqual({ kind: 'note', text: ACCOUNT_SHARED_NOTE });
   });
 });
 
@@ -86,7 +86,7 @@ describe('the field in the personnel form', () => {
 });
 
 describe('saving and deleting with the answer', () => {
-  const person = { id: 5, version: 3, firstName: 'مریم', lastName: 'آزمون', fullName: 'مریم آزمون', employmentStatus: 'فعال', userId: 7 } as unknown as Personnel;
+  const person = { id: 5, version: 3, firstName: 'مریم', lastName: 'آزمون', fullName: 'مریم آزمون', employmentStatus: 'فعال', ...account } as unknown as Personnel;
   const writes = () => fetchJson.mock.calls.filter(c => (c[1] as { method?: string } | undefined)?.method).map(c => [String(c[0]), (c[1] as { method: string }).method, (c[1] as { body?: string }).body]);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
@@ -100,11 +100,14 @@ describe('saving and deleting with the answer', () => {
   };
   const save = (result: Awaited<ReturnType<typeof open>>) => act(async () => { await result.current.handleSave({ preventDefault: () => undefined } as FormEvent); });
 
+  let stored = person;
+
   beforeEach(() => {
+    stored = person;
     fetchJson.mockImplementation((url: string, init?: { method?: string }) => {
       if (init?.method) return Promise.resolve({ status: 'ok', closedAccount: String(url).includes('closeUserAccount') || init.method === 'PUT' ? 'maryam' : null });
-      if (url === '/users') return Promise.resolve(users);
-      if (url === '/personnel/5') return Promise.resolve(person);
+      if (url === '/users') return Promise.resolve([]);
+      if (url === '/personnel/5') return Promise.resolve(stored);
       return Promise.resolve(url === '/personnel' ? [person] : { data: [person], total: 1, page: 1, limit: 15 });
     });
   });
@@ -137,20 +140,6 @@ describe('saving and deleting with the answer', () => {
     expect(writes()).toHaveLength(2);
   });
 
-  it('says in the form that a failed user list leaves the account as it is, and sends no close', async () => {
-    const answer = fetchJson.getMockImplementation() as (url: string, init?: object) => Promise<unknown>;
-    fetchJson.mockImplementation((url: string, init?: object) => (url === '/users' ? Promise.reject(new Error('offline')) : answer(url, init)));
-    const { result } = renderHook(() => usePersonnel({ mayCloseAccounts: true, ownUserId: 1 }), { wrapper });
-    await waitFor(() => expect(result.current.usersFailed).toBe(true));
-    expect(result.current.usersReady).toBe(false);
-    act(() => result.current.handleOpenEditModal(person));
-    await waitFor(() => expect(result.current.editingId).toBe(5));
-    act(() => result.current.setFormData(prev => ({ ...prev, employmentStatus: ENDED })));
-    expect(result.current.accountOffer).toEqual({ kind: 'note', text: ACCOUNT_NOT_READ_NOTE });
-    await save(result);
-    expect(JSON.parse(String(writes()[0]?.[2]))).not.toHaveProperty('closeUserAccount');
-  });
-
   describe('the delete window', () => {
     const remove = async (result: Awaited<ReturnType<typeof open>>, answer: () => void) => {
       let done: Promise<void> | undefined;
@@ -179,6 +168,16 @@ describe('saving and deleting with the answer', () => {
       expect(deletes()).toEqual([]);
       await remove(result, () => { fireEvent.click(screen.getByRole('checkbox')); confirm(); });
       expect(deletes()).toEqual(['/personnel/5']);
+    });
+
+    it('asks about the account as it is now, not as the list had it', async () => {
+      render(<ConfirmDialogHost />);
+      const result = await open();
+      stored = { ...person, userId: 9, username: 'sara' };
+      await remove(result, () => { expect(screen.getByRole('checkbox', { name: /sara/ })).toBeTruthy(); confirm(); });
+      stored = { ...person, accountState: 'closed' };
+      await remove(result, () => { expect(screen.queryByRole('checkbox')).toBeNull(); confirm(); });
+      expect(deletes()).toEqual(['/personnel/5?closeUserAccount=9', '/personnel/5']);
     });
 
     it('only says who may close the account to a user without the permission', async () => {

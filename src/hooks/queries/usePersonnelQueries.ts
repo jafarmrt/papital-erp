@@ -54,10 +54,13 @@ export function usePersonnelPageQuery(params: PersonnelPageParams) {
 export function useUsersListQuery() {
   return useQuery<User[]>({
     queryKey: ['users', 'list'],
-    // full review, package 1: a failed read is a failed query, never an empty list that reads as «no account»
     queryFn: async () => {
-      const res = await fetchJson('/users');
-      return Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+      try {
+        const res = await fetchJson('/users');
+        return Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+      } catch (e) {
+        return [];
+      }
     },
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,

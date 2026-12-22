@@ -1,3 +1,5 @@
+import type { LinkedAccountState } from '../lib/personnel/personnelAccountClose';
+
 export interface Personnel {
   id: number;
   firstName?: string;
@@ -6,6 +8,8 @@ export interface Personnel {
   personnelCode?: string;
   userId?: number | null;
   username?: string;
+  /** the linked account: live, closed, or live and linked to another live file too; null without one (dossier readers only) */
+  accountState?: LinkedAccountState | null;
   gender?: string;
   birthDate?: string;
   nationality?: string;

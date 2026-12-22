@@ -1,8 +1,11 @@
-import { eq, inArray, like } from 'drizzle-orm';
+import type { Request } from 'express';
+import { TransactionRollbackError, eq, inArray, like, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { notifications, personnel, pieceworkPayrolls, roles, users } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
 import { ACCOUNT_CLOSE_UNTICK } from '../../lib/personnel/personnelAccountClose.js';
+import { PERSONNEL_DETAIL_COLUMNS } from '../../services/personnel/personnelList.js';
+import { closeLeaverAccount } from '../../services/personnel/personnelAccountClose.js';
 import { SYSTEM_ADMIN_ROLE, lockSystemAdminSet } from '../../services/users/lastAdminGuard.js';
 import { TestCaseResult } from '../types.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
@@ -19,6 +22,7 @@ interface People {
   end(id: number, fields: object, session?: Session): Promise<{ status: number; body: Record<string, unknown> }>;
   isOpen(userId: number): Promise<boolean>;
   statusOf(id: number): Promise<string>;
+  accountStateOf(id: number): Promise<unknown>;
   cleanup(): Promise<void>;
 }
 
@@ -35,14 +39,15 @@ function peopleOf(h: Harness): People {
     end: async (id, fields, session) => h.put(`/api/personnel/${id}`, { ...names('پرسنل'), version: await personnelVersion(id), ...fields }, session),
     isOpen: async userId => (await h.q('SELECT 1 FROM users WHERE id = $1 AND is_deleted = 0', [userId])).length === 1,
     statusOf: async id => String((await h.q('SELECT employment_status FROM personnel WHERE id = $1', [id]))[0]?.employment_status),
+    accountStateOf: async id => (await h.get(`/api/personnel/${id}`)).body?.accountState,
     cleanup: async () => { if (ids.length > 0) await orm.delete(personnel).where(inArray(personnel.id, ids)); },
   };
 }
 
-/** until a request waits for the advisory lock of the admin set, at most five seconds */
-async function waitForLockWaiter(h: Harness): Promise<void> {
+/** until a request of this database waits for a lock (the advisory lock of the admin set, or any), at most five seconds */
+async function waitForWaiter(h: Harness, kind: 'advisory' | 'any'): Promise<void> {
   for (let i = 0; i < 100; i += 1) {
-    if ((await h.q(`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)).length > 0) return;
+    if ((await h.q(`SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database() AND ($1 = 'any' OR l.locktype = $1)`, [kind])).length > 0) return;
     await new Promise(resolve => { setTimeout(resolve, 50); });
   }
   throw new Error('no request came to wait for the lock');
@@ -90,11 +95,12 @@ export async function runLeaverAccountTests(shouldRun: ShouldRun): Promise<TestC
         const session = await loginTestUserWithSession(h.app as never, first.username);
         await stillSignedIn(session, 'the first employee');
         const p1 = await people.add('یک', first.id);
+        if (await people.accountStateOf(p1) !== 'open') wrong.push(`the file of a live account reads ${String(await people.accountStateOf(p1))}`);
         const kept = await people.end(p1, { employmentStatus: ENDED }, manager);
         if (kept.status !== 200 || !(await people.isOpen(first.id))) wrong.push(`ending the employment without the flag returned ${kept.status} or closed the account`);
         const closed = await people.end(p1, { employmentStatus: ENDED, closeUserAccount: true }, manager);
         if (closed.status !== 200 || closed.body.closedAccount !== first.username) wrong.push(`closing with the end of employment returned ${closed.status} ${JSON.stringify(closed.body).slice(0, 160)}`);
-        if (await people.isOpen(first.id)) wrong.push('the account stayed open after the asked close');
+        if (await people.isOpen(first.id) || await people.accountStateOf(p1) !== 'closed') wrong.push('the account stayed open after the asked close, or the file does not say it is closed');
         await signedOut(session, 'the first employee');
         const [audit] = await h.q(`SELECT details FROM activity_logs WHERE entity = 'کاربران سیستم' AND entity_id = $1 ORDER BY id DESC LIMIT 1`, [String(first.id)]);
         const details = typeof audit?.details === 'string' ? JSON.parse(audit.details) : audit?.details;
@@ -157,14 +163,39 @@ export async function runLeaverAccountTests(shouldRun: ShouldRun): Promise<TestC
         const plain = await h.del(`/api/personnel/${p5}`, hr);
         if (plain.status !== 200 || !(await people.isOpen(third.id))) wrong.push(`deleting the file alone returned ${plain.status} or closed the account`);
 
-        // 5) the file is deleted by someone else while this delete waits behind the account locks: nothing closes
+        // 5) a save of the person that writes a notice to the account goes on beside a close that holds the account
+        const sixth = await account(weak.code);
+        const p9 = await people.add('نه', sixth.id);
+        const asAdmin = { user: { id: 0, role: SYSTEM_ADMIN_ROLE }, headers: {} } as unknown as Request;
+        let beside: Promise<number> | undefined;
+        await orm.transaction(async tx => {
+          await closeLeaverAccount(tx, asAdmin, sixth.id, { personnelId: p9, personnelName: 'نه', event: 'employment_ended' });
+          beside = people.end(p9, { userId: null }).then(r => r.status);
+          await Promise.race([beside, waitForWaiter(h, 'any')]);
+          await tx.select({ id: personnel.id }).from(personnel).where(eq(personnel.id, p9)).for('update');
+          tx.rollback();
+        }).catch((err: unknown) => { if (!(err instanceof TransactionRollbackError)) wrong.push(`the close beside a save of the person failed: ${err instanceof Error ? err.message : String(err)}`); });
+        const besideStatus = await beside;
+        await orm.update(personnel).set({ userId: sixth.id }).where(eq(personnel.id, p9));
+        if (besideStatus !== 200) wrong.push(`a save of the person beside a close returned ${besideStatus}, not 200`);
+
+        // 6) an old database where another live file has the same account: the row says so, and the page leaves the account alone
+        await orm.transaction(async tx => {
+          await tx.execute(sql`DROP INDEX IF EXISTS uq_personnel_user_active`);
+          await tx.insert(personnel).values({ fullName: `پروندهٔ دوم ${h.tag}`, userId: sixth.id });
+          const [row] = await tx.select({ state: PERSONNEL_DETAIL_COLUMNS.accountState }).from(personnel).leftJoin(users, eq(personnel.userId, users.id)).where(eq(personnel.id, p9));
+          if (row?.state !== 'shared') wrong.push(`an account of two live files reads ${String(row?.state)}, not shared`);
+          tx.rollback();
+        }).catch((err: unknown) => { if (!(err instanceof TransactionRollbackError)) throw err; });
+
+        // 7) the file is deleted by someone else while this delete waits behind the account locks: nothing closes
         const fifth = await account(weak.code);
         const p8 = await people.add('هشت', fifth.id);
         let late: Promise<{ status: number }> | undefined;
         await orm.transaction(async tx => {
           await lockSystemAdminSet(tx);
           late = h.del(`/api/personnel/${p8}?closeUserAccount=${fifth.id}`, manager).then(r => ({ status: r.status }));
-          await waitForLockWaiter(h);
+          await waitForWaiter(h, 'advisory');
           await tx.update(personnel).set({ isDeleted: 1 }).where(eq(personnel.id, p8));
         });
         const lateAnswer = await late;

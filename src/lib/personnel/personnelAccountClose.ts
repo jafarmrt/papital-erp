@@ -11,23 +11,21 @@ export const PERSONNEL_ACCOUNT_CLOSE_PERMISSION = PERSONNEL_USER_LINK_PERMISSION
 /** the way on after any refused close: the same tick is in the form and in the delete window */
 export const ACCOUNT_CLOSE_UNTICK = 'برای ادامه بدون بستن حساب، تیک «هم بسته شود» را بردارید.';
 export const ACCOUNT_CLOSE_FORBIDDEN_MESSAGE = `بستن حساب کاربری با کسی است که «مدیریت کاربران» دارد. ${ACCOUNT_CLOSE_UNTICK}`;
-export const ACCOUNT_CLOSE_OWN_MESSAGE = 'این پرسنل به حساب کاربری خود شما وصل است و از این‌جا بسته نمی‌شود.';
+export const ACCOUNT_CLOSE_OWN_MESSAGE = 'این پرسنل به حساب کاربری خود شما وصل است؛ حساب خودتان از این‌جا بسته نمی‌شود.';
 export const ACCOUNT_CLOSE_NEEDS_END_MESSAGE = 'حساب کاربری فقط همراه وضعیت «قطع همکاری» بسته می‌شود.';
 export const ACCOUNT_CHANGED_MESSAGE = 'حساب کاربری این پرسنل عوض شده است؛ صفحه را تازه کنید و دوباره حذف کنید.';
 
 export const ACCOUNT_CLOSE_HINT = 'با این تیک، این شخص بی‌درنگ از همهٔ دستگاه‌ها بیرون می‌رود و دیگر وارد نمی‌شود. برای بازگرداندنش، در بخش کاربران کاربری تازه با همان نام کاربری بسازید تا فرم، بازگردانی را پیشنهاد دهد.';
 export const ACCOUNT_CLOSE_FUTURE_HINT = `تاریخ پایان کار هنوز نرسیده است؛ فقط اگر حساب باید همین حالا بسته شود تیک بزنید. ${ACCOUNT_CLOSE_HINT}`;
-export const ACCOUNT_STAYS_OPEN_NOTE = 'اگر این شخص حساب کاربری باز دارد، باز می‌ماند؛ بستنش با کسی است که «مدیریت کاربران» دارد.';
-export const ACCOUNT_NOT_READ_NOTE = 'حساب کاربری این شخص خوانده نشده است و با این کار به همان حال می‌ماند. صفحه را تازه کنید، یا حساب را بعد از بخش کاربران ببندید.';
+export const ACCOUNT_STAYS_OPEN_NOTE = 'حساب کاربری این شخص باز می‌ماند؛ بستنش با کسی است که «مدیریت کاربران» دارد.';
+export const ACCOUNT_SHARED_NOTE = 'حساب کاربری این شخص به پروندهٔ دیگری هم وصل است و باز می‌ماند. اگر باید بسته شود، آن را از بخش کاربران ببندید.';
 
 type Id = number | string | null | undefined;
 
-/** Who looks, and the live accounts that person may see (deleted ones are not in it); null while the list is not read */
-export interface AccountViewer {
-  users: ReadonlyArray<{ id: number | string; username?: string; full_name?: string }> | null;
-  mayClose: boolean;
-  ownUserId?: Id;
-}
+/** `accountState` of a personnel row (`PERSONNEL_DETAIL_COLUMNS`), read with the row so no list of users is needed */
+export type LinkedAccountState = 'open' | 'closed' | 'shared';
+export interface AccountHolder { userId?: Id; username?: string | null; accountState?: LinkedAccountState | null }
+export interface AccountViewer { mayClose: boolean; ownUserId?: Id }
 
 export type AccountCloseOffer =
   | { kind: 'none' }
@@ -35,21 +33,19 @@ export type AccountCloseOffer =
   | { kind: 'ask'; accountId: number; label: string; hint: string; closeByDefault: boolean };
 
 /** What the page says about the linked account: the question, one line, or nothing. The delete window shows it as it is. */
-export function linkedAccountOffer(person: { userId?: Id }, { users, mayClose, ownUserId }: AccountViewer): AccountCloseOffer {
+export function linkedAccountOffer(person: AccountHolder, { mayClose, ownUserId }: AccountViewer): AccountCloseOffer {
   const accountId = Number(person.userId);
-  if (!accountId) return { kind: 'none' };
+  if (!accountId || !person.accountState || person.accountState === 'closed') return { kind: 'none' };
   if (!mayClose) return { kind: 'note', text: ACCOUNT_STAYS_OPEN_NOTE };
   if (Number(ownUserId) === accountId) return { kind: 'note', text: ACCOUNT_CLOSE_OWN_MESSAGE };
-  if (!users) return { kind: 'note', text: ACCOUNT_NOT_READ_NOTE };
-  const account = users.find(u => Number(u.id) === accountId);
-  if (!account) return { kind: 'none' };
-  return { kind: 'ask', accountId, label: `حساب کاربری «${account.username || account.full_name}» هم بسته شود`, hint: ACCOUNT_CLOSE_HINT, closeByDefault: true };
+  if (person.accountState === 'shared') return { kind: 'note', text: ACCOUNT_SHARED_NOTE };
+  return { kind: 'ask', accountId, label: `حساب کاربری «${person.username ?? ''}» هم بسته شود`, hint: ACCOUNT_CLOSE_HINT, closeByDefault: true };
 }
 
 /** What the form shows while its status is «قطع همکاری»; `stored` is the saved person, null for a new one */
 export function accountCloseOffer(
   form: { employmentStatus?: string | null; endDate?: string | null },
-  stored: { employmentStatus?: string | null; userId?: Id } | null,
+  stored: (AccountHolder & { employmentStatus?: string | null }) | null,
   viewer: AccountViewer,
   todayIso: string,
 ): AccountCloseOffer {
