@@ -1,12 +1,12 @@
 import { terminateOpenWorkflows } from '../workflow/workflowTermination.js';
 import { assertProjectNotCancelled } from '../accounting/projectCancelledGuard.js';
-import { eq, and, inArray, isNull, sql } from 'drizzle-orm';
+import { eq, ne, and, inArray, isNull, sql } from 'drizzle-orm';
 import { type DbExecutor, type DbTransaction } from '../../db/drizzle.js';
 import { documents, documentItems, items, transactions, journalVouchers, productionProjects } from '../../db/schema.js';
 import { businessNowIsoDateTime, businessTodayIsoDate, resolveJalaliFiscalYear } from '../../lib/businessClock.js';
 import { resolveDocumentVat } from './documentVat.js';
 import { resolveDocumentExchangeRate, stockUnitPriceInIrr } from './documentExchangeRate.js';
-import { netLineUnitPrice } from './purchaseLineCost.js';
+import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
 import { assertIncomingLinesHaveCost } from './incomingLineCost.js';
 import { assertReturnWithinSold, resolveSalesReturnUnitCosts } from './salesReturnCost.js';
 import { enforceReturnInvoiceTerms } from './salesReturnPrice.js';
@@ -32,7 +32,7 @@ import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { assertTransferVoidKeepsReservations } from '../inventory/transferReservations.js';
 import { finalizeDayTarget, proformaInvoiceTarget } from './proformaInvoice.js';
 import { recordFinalizeEvent } from './documentFinalizeEvents.js';
-import { lockLinkedRequisition, voidLinkedOrder } from './linkedOrderHooks.js';
+import { assertLinkedOrderPriceApproved, lockLinkedRequisition, voidLinkedOrder } from './linkedOrderHooks.js';
 import { assertProductionReceiptNotFinalized, stockDirectionOf } from './documentRecordRule.js';
 import { assertVoidOutsideClosedYears } from './voidClosedYear.js';
 import { assertOutflowWithinSellable } from './documentSellableGate.js';
@@ -196,6 +196,14 @@ export class DocumentLifecycleService {
             input: { exchangeRate: returnTerms ? returnTerms.exchangeRate : options?.exchangeRate },
             existing: doc.exchangeRate,
           });
+
+          // v12: a procurement order priced far above the approved estimate waits for another user's approval, on every path
+          if (doc.procurementRequisitionId !== null) {
+            await assertLinkedOrderPriceApproved(tx, {
+              documentId: id, refNumber: doc.refNumber, requisitionId: doc.procurementRequisitionId, approval: doc.orderPriceApproval,
+              order: { currency: doc.currency, exchangeRate: finalExchangeRate, items: docLines },
+            });
+          }
 
           // Step 2: Inventory & Kardex Stock Movement (WAC preserved)
           // v7.0.81 (TD-230): برگشت از فروش با بهای خروج فاکتور اصلی (یا WAC جاری بدون فاکتور مرجع)، نه قیمت فروش
@@ -491,6 +499,7 @@ export class DocumentLifecycleService {
             .where(and(
               eq(journalVouchers.referenceId, lv.id),
               eq(journalVouchers.referenceNumber, `REV-V${lv.voucherNumber}`),
+              ne(journalVouchers.status, 'draft'), // v12: a draft reversal has not taken the voucher out of the books yet
               eq(journalVouchers.isDeleted, 0)
             ));
           if (!alreadyReversed) linkedVouchers.push(lv);

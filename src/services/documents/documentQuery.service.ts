@@ -153,6 +153,7 @@ export class DocumentQueryService {
 
       return {
         ...d,
+        orderPriceApproval: undefined,
         buyer_name: d.buyerName,
         buyer_city: d.buyerCity,
         buyer_phone: d.buyerPhone,
@@ -307,6 +308,7 @@ export class DocumentQueryService {
 
     return {
       ...doc,
+      orderPriceApproval: undefined,
       buyer_name: doc.buyerName,
       buyerName: doc.buyerName,
       buyer_city: doc.buyerCity,

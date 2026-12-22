@@ -1,6 +1,7 @@
 import { pgTable, text, serial, numeric, integer, jsonb, timestamp, index, uniqueIndex, varchar, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
+import type { OrderPriceApproval } from '../../lib/procurement/orderPriceLimit';
 import { registerColumnRef, baseRelations } from './baseRelations';
 import { moneyNumeric } from './moneyColumn';
 
@@ -47,6 +48,8 @@ export const documents = pgTable('documents', {
   // v7.0.63 (TD-198): نرخ تسعیر (ریال به ازای یک واحد ارز سند)؛ برای سند غیرریالی الزامی، برای ریالی تهی.
   exchangeRate: moneyNumeric('exchange_rate'),
   attachments: jsonb('attachments').$type<FinancialAttachment[]>().default([]),
+  /** A purchase order priced far above its requisition's estimate: who set the price and what another user approved (migration 0063) */
+  orderPriceApproval: jsonb('order_price_approval').$type<OrderPriceApproval>(),
   version: integer('version').notNull().default(1),
   isDeleted: integer('is_deleted').default(0),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),

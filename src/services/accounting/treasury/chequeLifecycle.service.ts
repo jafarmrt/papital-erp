@@ -921,7 +921,7 @@ export class ChequeLifecycleService {
       for (const v of activeChequeVouchers) {
         if (v.status !== 'permanent') continue;
         const [reversal] = await txEngine.select({ id: journalVouchers.id }).from(journalVouchers)
-          .where(and(eq(journalVouchers.referenceId, v.id), eq(journalVouchers.referenceNumber, `REV-V${v.voucherNumber}`), eq(journalVouchers.isDeleted, 0)));
+          .where(and(eq(journalVouchers.referenceId, v.id), eq(journalVouchers.referenceNumber, `REV-V${v.voucherNumber}`), ne(journalVouchers.status, 'draft'), eq(journalVouchers.isDeleted, 0)));
         if (!reversal) permanentStanding.push(String(v.voucherNumber));
       }
       if (permanentStanding.length > 0) {
@@ -941,6 +941,7 @@ export class ChequeLifecycleService {
             .where(and(
               eq(journalVouchers.referenceId, v.id),
               eq(journalVouchers.referenceNumber, expectedRevRef),
+              ne(journalVouchers.status, 'draft'), // v12: a draft reversal has not taken the voucher out of the books yet
               eq(journalVouchers.isDeleted, 0)
             ));
 

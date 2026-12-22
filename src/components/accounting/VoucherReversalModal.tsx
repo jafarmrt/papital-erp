@@ -13,6 +13,8 @@ interface VoucherReversalModalProps {
   onClose: () => void;
   voucher: JournalVoucher | null;
   onConfirm: (voucherId: number, reason: string, date: string) => Promise<void>;
+  /** v12: holder of `accounting.vouchers_approve`; without it the reversal is saved as a draft that another user approves */
+  canApprove?: boolean;
 }
 
 const COMMON_REVERSAL_REASONS = [
@@ -28,6 +30,7 @@ export function VoucherReversalModal({
   onClose,
   voucher,
   onConfirm,
+  canApprove = true,
 }: VoucherReversalModalProps) {
   const fieldId = useId();
   const rial = useRialDisplay();
@@ -81,6 +84,12 @@ export function VoucherReversalModal({
             <span className="font-bold">حفظ سلامت دفاتر مالی:</span> بر اساس استانداردهای رسمی حسابداری، اسناد تأییدشده برای پیشگیری از ناهماهنگی دفاتر، مستقیماً حذف نمی‌شوند؛ بلکه با صدور یک سند برگشتی متوازن، ردیف‌های بدهکار و بستانکار خنثی شده و سند اصلی بدون ایجاد مغایرت، ابطال می‌گردد.
           </div>
         </div>
+
+        {!canApprove && (
+          <p role="note" className="p-3.5 bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 rounded-xl text-xs font-bold leading-relaxed text-sky-900 dark:text-sky-200">
+            شما مجوز تأیید سند ندارید؛ سند برگشتی پیش‌نویس ثبت می‌شود و سند اصلی تا تأیید کاربر دیگر سر جایش می‌ماند.
+          </p>
+        )}
 
           {/* Details & Inputs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -217,7 +226,7 @@ export function VoucherReversalModal({
               className="flex items-center gap-1.5 px-5 py-2.5 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition shadow-md shadow-amber-900/20 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{isSubmitting ? 'در حال ثبت سند برگشتی...' : 'تأیید و صدور سند برگشتی (ابطال سند)'}</span>
+              <span>{isSubmitting ? 'در حال ثبت سند برگشتی...' : canApprove ? 'تأیید و صدور سند برگشتی (ابطال سند)' : 'ثبت پیش‌نویس سند برگشتی'}</span>
             </button>
           </div>
         </form>

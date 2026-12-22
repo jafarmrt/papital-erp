@@ -8,7 +8,7 @@ import {
 import { and, eq, desc, inArray, sql } from 'drizzle-orm';
 import { logActivity } from '../../lib/auditLogger.js';
 import { WorkflowTransitionExecutor } from './workflowTransitionExecutor.js';
-import { lockWorkflowEntity } from './workflowTransitionActions.js';
+import { lockWorkflowEntity, workflowContentEditors } from './workflowTransitionActions.js';
 import { WorkflowDelegationService, type ActingDelegation } from './workflowDelegationService.js';
 import { snapshotTransitionsOf } from './workflowSnapshot.js';
 import { isSystemAdminRole } from '../../lib/permissions/permissionCatalog.js';
@@ -166,6 +166,7 @@ export class WorkflowTaskService {
       return 0;
     });
 
+    const editorOf = await workflowContentEditors(orm, allTasks.map(({ instance }) => instance));
     const seenInstances = new Set<number>();
     const matched: PendingTaskMatch[] = [];
     for (const { task, instance, definitionCode, isOverdue } of sortedTasks) {
@@ -182,7 +183,7 @@ export class WorkflowTaskService {
           delegationInfo = { delegatedFromUserId: del.fromUserId, delegationScope: del.scope };
         }
       }
-      if (isAssigned && !isAdmin && WorkflowTaskService.excludedAsInitiator(task, instance, { userId: delegationInfo?.delegatedFromUserId ?? userId, actorId: userId, role: userRole })) {
+      if (isAssigned && !isAdmin && WorkflowTaskService.excludedAsInitiator(task, { ...instance, editorId: editorOf(instance) }, { userId: delegationInfo?.delegatedFromUserId ?? userId, actorId: userId, role: userRole })) {
         isAssigned = false;
       }
       if (isAssigned) {
@@ -398,12 +399,13 @@ export class WorkflowTaskService {
    */
   private static excludedAsInitiator(
     task: { transitionId: number | null },
-    instance: { snapshotDsl: unknown; startedBy: number | null },
+    instance: { snapshotDsl: unknown; startedBy: number | null; editorId: number | null },
     signer: { userId?: number; actorId?: number; role?: string }
   ): boolean {
     const transition = snapshotTransitionsOf(instance.snapshotDsl)?.find(t => t.id === task.transitionId);
     // v10.0.120 (TD-1220): کار گام «فقط آغازکننده» فقط در کارتابل آغازکننده (و جانشین او) می‌آید
     return !!transition && (WorkflowTransitionExecutor.initiatorExcluded(transition, instance.startedBy, signer)
+      || WorkflowTransitionExecutor.initiatorExcluded(transition, instance.editorId, signer)
       || WorkflowTransitionExecutor.initiatorOnlyRefused(transition, instance.startedBy, signer));
   }
 

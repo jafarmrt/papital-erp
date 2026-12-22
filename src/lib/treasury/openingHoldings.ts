@@ -55,7 +55,8 @@ export async function standingOpeningVouchers(db: DbExecutor, bankIds: number[],
   const vouchers = options.lock ? await query.for('update') : await query;
   if (vouchers.length === 0) return standing;
 
-  const reversalOf = (v: { id: number; voucherNumber: number }) => vouchers.some(r =>
+  // a draft reversal (v12) has not taken its voucher out of the books yet
+  const reversalOf = (v: { id: number; voucherNumber: number }) => vouchers.some(r => r.status !== 'draft' &&
     Number(r.referenceId) === v.id && (r.referenceNumber === `REV-V${v.voucherNumber}` || r.referenceNumber === `VOID-REPOST-V${v.voucherNumber}`));
   const live = vouchers.filter(v => !REVERSAL_REFERENCE.test(v.referenceNumber ?? '') && !reversalOf(v));
   if (live.length === 0) return standing;

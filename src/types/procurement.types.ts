@@ -69,7 +69,9 @@ export interface PurchaseRequisition {
   assigned_to_name?: string;
   workflowInstanceId?: number | null;
   workflow_instance_id?: number | null;
-  /** v11 phase 6.3a (U10): list rows only; this user started the requisition's workflow and its approval leaves the initiator out */
+  /** The last user who changed the rows, their estimate or the project; null while nobody edited them */
+  contentEditedById?: number | null;
+  /** v11 phase 6.3a (U10): this user started the requisition's workflow, or last edited its content, and its approval leaves them out */
   initiatorCannotApprove?: boolean;
   notes?: string;
   description?: string;
@@ -97,6 +99,8 @@ export interface ProcurementOrderItem {
   itemCode?: string;
   unit?: string;
   quantity: number;
+  /** The approved estimate of the item in the requisition; null when it had none, absent for an order in another currency */
+  estimate?: number | null;
   unitPrice: number;
   totalPrice: number;
   location?: string;
@@ -123,6 +127,23 @@ export interface ProcurementOrder {
   itemsCount: number;
   items: ProcurementOrderItem[];
   user?: string;
+  /** The document's version, sent with «تأیید قیمت» */
+  version?: number;
+  /** Set only for an order priced far above the approved estimate (`orderPriceLimit.ts`) */
+  priceApproval?: ProcurementOrderPriceApproval | null;
+}
+
+export interface ProcurementOrderPriceApproval {
+  /** A price of the order is not approved yet: it is not delivered to the warehouse until another user approves */
+  pending: boolean;
+  items: Array<{
+    itemId: number; itemName: string; estimate: number; unitPrice: number; percent: number;
+    pending: boolean;
+    /** The signed-in user set this waiting price and does not approve it */
+    setByViewer: boolean;
+  }>;
+  /** Who approved the prices that do not wait */
+  approvedByName: string;
 }
 
 /** خلاصه میز تدارکات، همان پاسخ `GET /procurement/inbox/summary` (`ProcurementService.getInboxSummary`) */

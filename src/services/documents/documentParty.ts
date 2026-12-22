@@ -6,7 +6,7 @@ import type { HealthCheckTestResult } from '../../types.js';
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { DOCUMENT_PARTY_SIDE_LABELS, documentPartySide, partyFitsDocument } from '../../lib/documents/documentPartyKind.js';
 import type { DecimalValue } from '../../lib/financialDecimal.js';
-import { netLineUnitPrice } from './purchaseLineCost.js';
+import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
 
 /**
  * v9.0.336 (TD-778، یافته B08-09، تصمیم ت۶ الف بسته ۸): سند فروش و خرید طرف حسابش را با شناسه (`documents.party_id`) نگه

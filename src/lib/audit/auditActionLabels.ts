@@ -6,6 +6,7 @@
 export const AUDIT_ACTION_LABELS = {
   LOGIN: 'ورود',
   LOGIN_FAILED: 'ورود ناموفق',
+  LOGIN_CODE_ASKED: 'درخواست کد ورود',
   LOGOUT: 'خروج',
   CREATE: 'ایجاد',
   UPDATE: 'ویرایش',

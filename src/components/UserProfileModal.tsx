@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useEffectEvent, useRef, useId } from 'react';
 import { 
   User as UserIcon, Lock, Camera, Check, X, Eye, EyeOff, ShieldCheck, KeyRound, 
-  UploadCloud, AlertCircle, RefreshCw, MessageCircle, PartyPopper, MonitorSmartphone
+  UploadCloud, AlertCircle, RefreshCw, MessageCircle, PartyPopper, MonitorSmartphone, Smartphone
 } from 'lucide-react';
 import { User } from '../types';
 import { fetchJson } from '../api';
@@ -15,6 +15,7 @@ import { DialogLayer } from './common/DialogLayer';
 import { MessengerLinksPanel } from './messenger/MessengerLinksPanel';
 import { SocialPreferencesPanel } from './dashboard/social/SocialPreferencesPanel';
 import { UserSessionsPanel } from './users/UserSessionsPanel';
+import { SecondStepPanel } from './users/SecondStepPanel';
 
 interface UserProfileModalProps {
   user: User;
@@ -29,7 +30,7 @@ interface UserProfileModalProps {
 
 export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, roleName, onLogout }: UserProfileModalProps) {
   const fieldId = useId();
-  const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'messenger' | 'social' | 'devices'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'messenger' | 'social' | 'devices' | 'secondStep'>('profile');
   const [socialSaving, setSocialSaving] = useState(false);
   const [sessionsBusy, setSessionsBusy] = useState(false);
   const [fullName, setFullName] = useState<string>(user.full_name || '');
@@ -201,7 +202,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               </div>
               <div>
                 <h2 className="text-lg font-bold">تنظیمات حساب کاربری</h2>
-                <p className="text-xs text-slate-400">ویرایش مشخصات، تصویر نمایه، رمز عبور، پیام‌رسان، پیشخوان گروهی و دستگاه‌ها</p>
+                <p className="text-xs text-slate-400">ویرایش مشخصات، تصویر نمایه، رمز عبور، پیام‌رسان، پیشخوان گروهی، دستگاه‌ها و ورود دومرحله‌ای</p>
               </div>
             </div>
             {!requiresPasswordReset && (
@@ -273,6 +274,17 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               <MonitorSmartphone className="w-4 h-4" />
               دستگاه‌ها
             </button>
+            <button
+              onClick={() => setActiveTab('secondStep')}
+              className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
+                activeTab === 'secondStep'
+                  ? 'bg-amber-400 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Smartphone className="w-4 h-4" />
+              ورود دومرحله‌ای
+            </button>
           </div>
           )}
         </div>
@@ -285,6 +297,8 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
             <SocialPreferencesPanel onBusyChange={setSocialSaving} />
           ) : activeTab === 'devices' && !requiresPasswordReset ? (
             <UserSessionsPanel onBusyChange={setSessionsBusy} />
+          ) : activeTab === 'secondStep' && !requiresPasswordReset ? (
+            <SecondStepPanel onBusyChange={setSessionsBusy} />
           ) : activeTab === 'profile' && !requiresPasswordReset ? (
             <form onSubmit={handleSubmitProfile} className="space-y-6">
               {/* Avatar Upload Box */}
