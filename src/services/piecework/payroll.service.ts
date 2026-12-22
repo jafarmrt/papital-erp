@@ -7,7 +7,9 @@ import { isoToJalaliDate, toStorageDate } from '../../utils.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
 import { VoucherSyncService } from '../accounting/voucherSync.service.js';
 import { computeFixedSalaryShares, describeFixedSalaryShares, priorFixedGrantsOf, type FixedSalaryMonthShare } from '../../lib/payroll/fixedSalaryProration.js';
-import { fixedSalaryPeriodEnd, fixedSalaryPeriodStart, payrollPrepaymentError, serviceEndOf, serviceStartOf } from '../../lib/payroll/payrollPeriod.js';
+import { hasFixedSalaryBetween } from '../../lib/payroll/salaryTerms.js';
+import { salaryTermsOfPersonnel } from '../personnel/personnelSalaryTerms.js';
+import { fixedSalaryPeriodEnd, fixedSalaryPeriodStart, payrollPrepaymentError, serviceBoundsOf, serviceEndOf, serviceStartOf } from '../../lib/payroll/payrollPeriod.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { fin } from '../../lib/financialDecimal.js';
@@ -164,8 +166,9 @@ export class PieceworkPayrollService {
       // v8.0.30 (TD-284، تصمیم مالک محصول — گزینه ب): سهم حقوق ثابت برای هر ماه شمسیِ بازه، ماه ناقص به نسبت روزها، پس از
       // کسر سهم فیش‌های پیشین همان ماه (computeFixedSalaryShares). پیش‌تر هر فیش یک ماه کامل به ماه شمسی تاریخ شروعش
       // می‌گرفت: فیش دوماهه یک ماه و فیش نیم‌ماهه ماه کامل.
-      const salaryType = String(pInfo.salaryType || 'none');
-      const fixedIncluded = salaryType === 'monthly_fixed' || salaryType === 'mixed';
+      // v12: هر روز دوره با حقوقی که همان روز برقرار بوده (salaryTerms)، نه با حقوق امروز پرونده
+      const salaryTerms = await salaryTermsOfPersonnel(tx, pInfo);
+      const fixedIncluded = hasFixedSalaryBetween(salaryTerms, sDate, eDate);
       let fixedPortionFin = fin(0);
       let fixedSalaryMonths: FixedSalaryMonthShare[] = [];
       let fixedDedupNote = '';
@@ -175,23 +178,24 @@ export class PieceworkPayrollService {
       // v10.0.199 (TD-1086، طرح حقوق §۳.۴): حقوق ثابت از «آغاز همکاری» پرسنل؛ ماه نخست روزشمار
       const serviceStart = serviceStartOf(pInfo);
       const fixedStart = fixedEnd === null ? null : fixedSalaryPeriodStart(sDate, fixedEnd, serviceStart);
-      if (isPrepayment && (!fixedIncluded || !fin(pInfo.monthlySalary || 0).greaterThan(0))) {
+      if (isPrepayment && !fixedIncluded) {
         throw new PrivateRefusalError(
           `فیش پیش‌پرداخت فقط حقوق ثابت را می‌پردازد و ${pInfo.fullName} حقوق ثابت ماهانه ندارد.`,
           422,
           'PAYROLL_PREPAYMENT_FIXED_SALARY_ONLY'
         );
       }
-      if (fixedIncluded && fin(pInfo.monthlySalary || 0).greaterThan(0) && serviceEnd.kind === 'unknown') {
+      if (fixedIncluded && serviceEnd.kind === 'unknown') {
         throw new PrivateRefusalError(
           `${pInfo.fullName} «قطع همکاری» است ولی تاریخ پایان همکاری معتبری ندارد؛ پیش از صدور فیش با حقوق ثابت، تاریخ پایان همکاری را در پرونده پرسنل ثبت کنید.`,
           422,
           'PAYROLL_SERVICE_END_DATE_REQUIRED'
         );
       }
-      if (fixedIncluded && fin(pInfo.monthlySalary || 0).greaterThan(0) && fixedEnd !== null && fixedStart !== null) {
+      if (fixedIncluded && fixedEnd !== null && fixedStart !== null) {
         const priorFixedPayrolls = await tx.select({
           startDate: pieceworkPayrolls.startDate,
+          endDate: pieceworkPayrolls.endDate,
           totalFixedAmount: pieceworkPayrolls.totalFixedAmount,
           fixedSalaryMonths: pieceworkPayrolls.fixedSalaryMonths,
         })
@@ -202,11 +206,12 @@ export class PieceworkPayrollService {
         ))
         .for('update');
 
-        const shares = computeFixedSalaryShares(pInfo.monthlySalary, fixedStart, fixedEnd, priorFixedPayrolls.flatMap(priorFixedGrantsOf));
+        const service = serviceBoundsOf(pInfo);
+        const shares = computeFixedSalaryShares(salaryTerms, fixedStart, fixedEnd, priorFixedPayrolls.flatMap(p => priorFixedGrantsOf(p, service)));
         fixedPortionFin = shares.total;
         fixedSalaryMonths = shares.months;
         fixedDedupNote = [
-          describeFixedSalaryShares(shares.months, pInfo.monthlySalary),
+          describeFixedSalaryShares(shares.months, salaryTerms),
           fixedStart > sDate ? `حقوق ثابت از آغاز همکاری (${toPersianDigits(isoToJalaliDate(fixedStart))})` : '',
           fixedEnd < eDate ? `حقوق ثابت تا پایان همکاری (${toPersianDigits(isoToJalaliDate(fixedEnd))})` : '',
         ].filter(Boolean).join(' — ');

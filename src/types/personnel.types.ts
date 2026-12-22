@@ -1,4 +1,6 @@
 import type { LinkedAccountState } from '../lib/personnel/personnelAccountClose';
+import type { FixedSalaryMonthShare } from '../lib/payroll/fixedSalaryProration';
+import type { SalaryTerm } from '../lib/payroll/salaryTerms';
 
 export interface Personnel {
   id: number;
@@ -19,6 +21,8 @@ export interface Personnel {
   // V10-4.4: مدل حقوق — 'none' | 'piecework' | 'monthly_fixed' | 'mixed'
   salaryType?: 'none' | 'piecework' | 'monthly_fixed' | 'mixed';
   monthlySalary?: number | string | null;
+  /** v12: every salary by its start day; empty until a second salary is entered */
+  salaryTerms?: SalaryTerm[];
   jobTitle?: string;
   education?: string;
   startDate?: string;
@@ -137,7 +141,7 @@ export interface PieceworkPayroll {
   // V10-4.4: سهم حقوق ثابت در فیش (monthly_fixed / mixed)
   totalFixedAmount?: number;
   // v8.0.30 (TD-284): سهم حقوق ثابت به تفکیک ماه شمسی
-  fixedSalaryMonths?: Array<{ month: string; days: number; monthDays: number; amount: string }>;
+  fixedSalaryMonths?: FixedSalaryMonthShare[];
   // V1.9.0: کسر از مساعده/وام پرسنلی (بستانکار حساب مساعده در سند تسویه)
   advanceDeduction?: number;
   advance_deduction?: number;

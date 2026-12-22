@@ -5,6 +5,7 @@ import { PersonnelStatsCards } from '../components/personnel/PersonnelStatsCards
 import { PersonnelTable } from '../components/personnel/PersonnelTable';
 import { PersonnelFormModal } from '../components/personnel/PersonnelFormModal';
 import { PersonnelAccountCloseField } from '../components/personnel/PersonnelAccountCloseField';
+import { PayslipSalaryDifferenceNotice } from '../components/personnel/PayslipSalaryDifferenceNotice';
 import { PersonnelDetailModal } from '../components/personnel/PersonnelDetailModal';
 import { PersonnelExcelModal } from '../components/personnel/PersonnelExcelModal';
 import { PERSONNEL_USER_LINK_PERMISSION, usersLinkedToOtherPersonnel } from '../lib/personnel/personnelUserLinks';
@@ -24,6 +25,8 @@ export function PersonnelPage() {
     fullListReady,
     fullListFailed,
     usersReady,
+    payslipSalaryDifferences,
+    dismissPayslipSalaryDifferences,
     isLoading,
     searchQuery,
     setSearchQuery,
@@ -142,6 +145,8 @@ export function PersonnelPage() {
         accountClose={<PersonnelAccountCloseField offer={accountOffer} checked={closeAccount} onChange={setCloseAccount} />}
         isSaving={isSaving}
       />
+
+      <PayslipSalaryDifferenceNotice months={payslipSalaryDifferences} onClose={dismissPayslipSalaryDifferences} />
 
       {/* Modal 2: View Detail / Dossier */}
       <PersonnelDetailModal

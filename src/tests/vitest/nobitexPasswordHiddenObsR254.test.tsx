@@ -24,7 +24,7 @@ describe('nobitex password hidden (OBS-R2-54)', () => {
 
   it('form field is a password input until the reveal button is pressed', () => {
     // every unknown field reads as an empty string, so the form renders without the hook's initial data
-    const formData = new Proxy({ nobitexPassword: SECRET } as Record<string, unknown>, {
+    const formData = new Proxy({ nobitexPassword: SECRET, salaryTerms: null } as Record<string, unknown>, {
       get: (target, key) => (typeof key === 'string' && !(key in target) ? '' : target[key as string]),
     }) as unknown as PersonnelFormData;
     const { container } = render(

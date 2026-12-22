@@ -4,11 +4,12 @@ import { Personnel } from '../types';
 import { toast as hotToast } from 'react-hot-toast';
 import { fetchJson } from '../api';
 import { errorMessageOf } from '../utils/formatters';
-import { validateIranianNationalId, validateIranianPhoneNumber, normalizeNationalId, normalizePhoneNumber } from '../utils';
+import { getTodayIsoDate, validateIranianNationalId, validateIranianPhoneNumber, normalizeNationalId, normalizePhoneNumber } from '../utils';
 import { useDebounce } from './useDebounce';
 import { EMPTY_PERSONNEL_STATS } from '../lib/personnel/personnelList';
 import { accountCloseOffer, closesAccount, linkedAccountOffer } from '../lib/personnel/personnelAccountClose';
-import { getTodayIsoDate } from '../utils/dateUtils';
+import type { SalaryMonthDifference } from '../lib/payroll/fixedSalaryProration';
+import { NEW_PERSONNEL_SALARY, salaryRowsChanged, salaryRowsError, salaryRowsOf, salaryTermsPayload, type SalaryTermRow } from '../lib/payroll/salaryTermRows';
 import {
   usePersonnelListQuery,
   usePersonnelPageQuery,
@@ -32,9 +33,8 @@ export interface PersonnelFormData {
   nationalId: string;
   phone: string;
   employmentStatus: string;
-  // V10-4.4: مدل حقوق
-  salaryType: string;
-  monthlySalary: string;
+  // v12: every salary with its start day; null = the server did not send it to this user, and the form sends none
+  salaryTerms: SalaryTermRow[] | null;
   jobTitle: string;
   education: string;
   startDate: string;
@@ -71,8 +71,7 @@ const INITIAL_FORM_DATA: PersonnelFormData = {
   nationalId: '',
   phone: '',
   employmentStatus: 'فعال',
-  salaryType: 'none',
-  monthlySalary: '',
+  salaryTerms: NEW_PERSONNEL_SALARY,
   jobTitle: '',
   education: '',
   startDate: '',
@@ -138,6 +137,10 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
   // the person as stored while the edit form is open, and the user's own answer about closing that account
   const [storedPerson, setStoredPerson] = useState<Personnel | null>(null);
   const [closeAccountTick, setCloseAccountTick] = useState<boolean | null>(null);
+  // v12: the salaries the edit form was opened with; an unchanged list is not sent
+  const [storedSalary, setStoredSalary] = useState<SalaryTermRow[] | null>(null);
+  // v12: the months whose issued payslips hold another fixed salary than the one just saved
+  const [payslipSalaryDifferences, setPayslipSalaryDifferences] = useState<SalaryMonthDifference[]>([]);
   const [showDetailModal, setShowDetailModal] = useState<boolean>(false);
   const [selectedPersonnel, setSelectedPersonnel] = useState<Personnel | null>(null);
 
@@ -150,6 +153,7 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     setEditingVersion(undefined);
     setStoredPerson(null);
     setCloseAccountTick(null);
+    setStoredSalary(null);
   };
 
   const viewer = { mayClose: Boolean(options.mayCloseAccounts), ownUserId: options.ownUserId };
@@ -176,6 +180,7 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     setEditingVersion(p.version);
     setStoredPerson(p);
     setCloseAccountTick(null);
+    setStoredSalary(salaryRowsOf(p));
     setFormData({
       firstName: p.firstName || '',
       lastName: p.lastName || '',
@@ -188,8 +193,7 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
       nationalId: p.nationalId || '',
       phone: p.phone || '',
       employmentStatus: p.employmentStatus || 'فعال',
-      salaryType: String(p.salaryType || 'none'),
-      monthlySalary: p.monthlySalary != null && p.monthlySalary !== '' ? String(p.monthlySalary) : '',
+      salaryTerms: salaryRowsOf(p),
       jobTitle: p.jobTitle || '',
       education: p.education || '',
       startDate: p.startDate || '',
@@ -248,9 +252,20 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
       }
     }
 
+    const { salaryTerms, isInsuranceCovered, isTaxCovered, isEidiCovered, ...profile } = formData;
+    const sendsSalary = salaryTerms !== null && (editingId === null || storedSalary === null || salaryRowsChanged(storedSalary, salaryTerms));
+    const salaryError = sendsSalary ? salaryRowsError(salaryTerms, getTodayIsoDate()) : null;
+    if (salaryError) {
+      hotToast.error(salaryError);
+      return;
+    }
+
     const computedFullName = formData.fullName.trim() || `${formData.firstName} ${formData.lastName}`.trim();
     const payload = {
-      ...formData,
+      ...profile,
+      // a user the server hides the salary from sends neither it nor the coverage flags, so a save cannot erase them
+      ...(salaryTerms !== null ? { isInsuranceCovered, isTaxCovered, isEidiCovered } : {}),
+      ...(sendsSalary ? { salaryTerms: salaryTermsPayload(salaryTerms) } : {}),
       nationalId: cleanNationalId,
       phone: cleanPhone,
       fullName: computedFullName,
@@ -264,11 +279,12 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     const saved = await saveMutation.mutateAsync({
       id: editingId,
       payload
-    }).then(() => true, () => false);
+    }).then((result: { payslipSalaryDifferences?: SalaryMonthDifference[] } | null) => result ?? {}, () => null);
     if (!saved) return;
 
     setShowFormModal(false);
     resetForm();
+    setPayslipSalaryDifferences(saved.payslipSalaryDifferences ?? []);
   };
 
   // the last delete that was pressed: the late answer of an earlier one, or of a page already left, opens no window
@@ -368,6 +384,8 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     accountOffer,
     closeAccount,
     setCloseAccount: setCloseAccountTick,
+    payslipSalaryDifferences,
+    dismissPayslipSalaryDifferences: () => setPayslipSalaryDifferences([]),
     loadData,
     resetForm,
     handleOpenAddModal,
