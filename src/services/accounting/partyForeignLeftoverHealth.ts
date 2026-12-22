@@ -34,7 +34,7 @@ export interface PartyForeignLeftover {
   correction: { units: string; highRate: string; lowRate: string; rial: string };
   /** the exchange account of that voucher; null when the mapping does not find it */
   exchangeAccount: { code: string; name: string } | null;
-  /** the party has rial rows on the other side, so the difference may have been paid in rials already */
+  /** the party has rial rows on the other side, so the difference may have been paid or corrected in rials already */
   maybePaidInRials: boolean;
 }
 
@@ -161,7 +161,7 @@ function detailsOf(row: PartyForeignLeftover): string {
   const exchange = row.exchangeAccount ? accountText(row.exchangeAccount) : `«${credit ? 'سود' : 'زیان'} تسعیر ارز» (در نگاشت حساب‌ها پیدا نشد)`;
   const text = `${rialText(row.rial)} ${credit ? 'بستانکار' : 'بدهکار'} مانده است. سند دستی اصلاح سه ردیف دارد: ${accountText(row.account)} با تفصیلی همین طرف حساب ${units} بدهکار با نرخ ${rate(debitRate)}؛ همان حساب و تفصیلی ${units} بستانکار با نرخ ${rate(creditRate)}؛ و ${exchange} ${rialText(row.correction.rial)} ${credit ? 'بستانکار' : 'بدهکار'}.`;
   return row.maybePaidInRials
-    ? `${text} این طرف حساب گردش ریالی هم دارد؛ اگر این تفاوت پیش‌تر به ریال دریافت یا پرداخت شده است، ردیف سوم را به جای حساب تسعیر روی ${accountText(row.account)} با تفصیلی همین طرف حساب بزنید.`
+    ? `${text} این طرف حساب گردش ریالی هم دارد؛ اگر این تفاوت پیش‌تر به ریال دریافت یا پرداخت شده، یا با سند ریالی اصلاح شده است، ردیف سوم را به جای حساب تسعیر روی ${accountText(row.account)} با تفصیلی همین طرف حساب بزنید.`
     : text;
 }
 
@@ -180,7 +180,7 @@ export function buildPartyForeignLeftoverHealthTest({ listed, unratedCount, dele
     scoreImpact: -Math.min(5, count),
     count,
     message: count > 0
-      ? `${toPersianDigits(count)} حساب ارزی تسویه‌شده هنوز ماندهٔ ریالی دارد؛ آن را با سند دستی به سود یا زیان تسعیر ارز ببرید (مجوز «اصلاح حساب کنترلی» لازم است). تاریخ سند را روز همان تسویه بگذارید؛ با تاریخ دیرتر، سن فاکتورهای باز همان ارز در گزارش سن مطالبات و بدهی‌ها کمتر دیده می‌شود.${notes}`
+      ? `${toPersianDigits(count)} حساب ارزی تسویه‌شده هنوز ماندهٔ ریالی دارد؛ آن را با سند دستی به سود یا زیان تسعیر ارز ببرید (مجوز «اصلاح حساب کنترلی» لازم است). تاریخ سند را روز همان تسویه بگذارید. اگر سال مالی آن بسته است، تاریخ امروز را بگذارید؛ در این حالت سن فاکتورهای باز همان ارز در گزارش سن مطالبات و بدهی‌ها کمتر از واقع دیده می‌شود.${notes}`
       : `حساب ارزی تسویه‌شده‌ای با ماندهٔ ریالی پیدا نشد.${notes}`,
     quickFixAction: count > 0 ? 'open_vouchers' : undefined,
     items: listed.slice(0, 200).map(r => ({
