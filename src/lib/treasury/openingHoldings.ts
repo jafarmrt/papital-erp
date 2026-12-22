@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import type { DbExecutor } from '../../../db/drizzle.js';
-import { journalVoucherItems, journalVouchers } from '../../../db/schema.js';
-import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
-import { voucherRowCurrency } from '../../../lib/accounting/voucherCurrencyBalance.js';
-import { isForeignTreasuryCurrency } from '../../../lib/treasury/openingRate.js';
+import type { DbExecutor } from '../../db/drizzle.js';
+import { journalVoucherItems, journalVouchers } from '../../db/schema.js';
+import { businessTodayIsoDate } from '../businessClock.js';
+import { fin, type FinancialDecimal } from '../financialDecimal.js';
+import { voucherRowCurrency } from '../accounting/voucherCurrencyBalance.js';
+import { isForeignTreasuryCurrency } from './openingRate.js';
+import { FiscalPeriodService } from '../../services/accounting/fiscalPeriod.service.js';
 
 export type OpeningVoucherRow = typeof journalVoucherItems.$inferSelect;
 
@@ -87,10 +89,76 @@ export function reportedRate(row: { exchangeRate: OpeningVoucherRow['exchangeRat
   return stored.isPositive() ? stored : fin(1);
 }
 
+/**
+ * A rate correction is the adjustment `applyOpeningRate` writes: it moves the account at two rates or more. An opening voucher
+ * or a change of the balance has one rate, also when it was split into several rows of the account.
+ */
+export const isRateCorrection = (voucher: OpeningVoucher, own: OpeningVoucherRow[]): boolean =>
+  voucher.voucherType === 'adjustment' && new Set(own.map(r => reportedRate(r).toString())).size > 1;
+
+export interface OpeningHoldings {
+  /** the standing vouchers with the account's rows in its own currency */
+  vouchers: Array<{ voucher: OpeningVoucher; own: OpeningVoucherRow[] }>;
+  /** the day a voucher's day is corrected on */
+  dayOf: (date: string) => string;
+  /** what the approved vouchers hold, by correction day and by rate (rate as text) */
+  held: Map<string, Map<string, FinancialDecimal>>;
+}
+
+/**
+ * What the opening balance of each account is made of, for applying a rate, for the preview of one and for the health list.
+ * A day is corrected on itself, or, once it is in a closed fiscal year, on the next open day the opening balance moved (an
+ * earlier correction sits there), else today. `lock` holds the vouchers and their fiscal years until the transaction ends.
+ */
+export async function openingHoldings(
+  db: DbExecutor,
+  banks: Array<{ id: number; currency: string | null }>,
+  options: { lock?: boolean } = {},
+): Promise<Map<number, OpeningHoldings>> {
+  const standing = await standingOpeningVouchers(db, banks.map(b => b.id), options);
+  const holdings = new Map<number, OpeningHoldings>();
+  if (standing.size === 0) return holdings;
+  const today = await businessTodayIsoDate();
+  const closedYears = new Map<number, boolean>();
+  const isClosed = async (date: string): Promise<boolean> => {
+    const year = FiscalPeriodService.yearOf(date);
+    const known = closedYears.get(year);
+    if (known !== undefined) return known;
+    const closed = await (options.lock ? FiscalPeriodService.isClosedShared(date, db) : FiscalPeriodService.isClosed(date, db));
+    closedYears.set(year, closed);
+    return closed;
+  };
+  for (const bank of banks) {
+    const vouchers = (standing.get(bank.id) ?? []).map(voucher => ({ voucher, own: openingRowsOf(voucher, bank) })).filter(v => v.own.length > 0);
+    if (vouchers.length === 0) continue;
+    const issued = vouchers.filter(v => v.voucher.status !== 'draft');
+    const openDays: string[] = [];
+    const closedDays = new Set<string>();
+    for (const date of new Set(issued.map(v => v.voucher.date))) {
+      if (await isClosed(date)) closedDays.add(date);
+      else openDays.push(date);
+    }
+    openDays.sort();
+    const dayOf = (date: string) => (closedDays.has(date) ? openDays.find(day => day > date) ?? today : date);
+    const held: OpeningHoldings['held'] = new Map();
+    for (const { voucher, own } of issued) {
+      const day = dayOf(voucher.date);
+      const rates = held.get(day) ?? new Map<string, FinancialDecimal>();
+      held.set(day, rates);
+      for (const row of own) {
+        const rate = reportedRate(row).toString();
+        rates.set(rate, (rates.get(rate) ?? fin(0)).add(netOf([row])));
+      }
+    }
+    holdings.set(bank.id, { vouchers, dayOf, held });
+  }
+  return holdings;
+}
+
 export interface OpeningApproved {
   amount: FinancialDecimal;
   rial: FinancialDecimal;
-  /** the rates at which it moved on some day: a zero balance that moved at another rate is corrected day by day too */
+  /** the rates it is held at on some correction day: a zero balance that moved at another rate is corrected day by day too */
   rates: FinancialDecimal[];
 }
 
@@ -102,23 +170,15 @@ export async function openingApprovedValues(
   db: DbExecutor,
   banks: Array<{ id: number; currency: string | null }>,
 ): Promise<Map<number, OpeningApproved>> {
-  const foreign = banks.filter(b => isForeignTreasuryCurrency(b.currency));
-  const standing = await standingOpeningVouchers(db, foreign.map(b => b.id));
   const values = new Map<number, OpeningApproved>();
-  for (const bank of foreign) {
-    const rows = (standing.get(bank.id) ?? []).filter(v => v.status !== 'draft')
-      .flatMap(v => openingRowsOf(v, bank).map(row => ({ day: v.date, row, rate: reportedRate(row) })));
+  for (const [bankId, { vouchers, held }] of await openingHoldings(db, banks.filter(b => isForeignTreasuryCurrency(b.currency)))) {
+    const rows = vouchers.filter(v => v.voucher.status !== 'draft').flatMap(v => v.own);
     if (rows.length === 0) continue;
-    const moves = new Map<string, { rate: FinancialDecimal; net: FinancialDecimal }>();
-    for (const { day, row, rate } of rows) {
-      const key = `${day} ${rate.toString()}`;
-      moves.set(key, { rate, net: (moves.get(key)?.net ?? fin(0)).add(netOf([row])) });
-    }
-    const rates = new Map([...moves.values()].filter(m => !m.net.isZero()).map(m => [m.rate.toString(), m.rate]));
-    values.set(bank.id, {
-      amount: netOf(rows.map(r => r.row)),
-      rial: rows.reduce((sum, r) => sum.add(netOf([r.row]).multiply(r.rate).round(0)), fin(0)),
-      rates: [...rates.values()],
+    const rates = new Set([...held.values()].flatMap(day => [...day].filter(([, amount]) => !amount.isZero()).map(([rate]) => rate)));
+    values.set(bankId, {
+      amount: netOf(rows),
+      rial: rows.reduce((sum, row) => sum.add(netOf([row]).multiply(reportedRate(row)).round(0)), fin(0)),
+      rates: [...rates].map(rate => fin(rate)),
     });
   }
   return values;

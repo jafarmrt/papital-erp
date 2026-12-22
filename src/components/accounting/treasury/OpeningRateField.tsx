@@ -4,6 +4,7 @@ import { RialEquivalent } from '../../common/RialEquivalent';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { fin } from '../../../lib/financialDecimal';
 import { isForeignTreasuryCurrency, isOpeningRate } from '../../../lib/treasury/openingRate';
+import { sameTreasuryCurrency } from '../../../lib/treasury/treasuryCurrency';
 import { formatCurrencyLabel } from '../../../utils';
 import type { BankAccount } from '../../../types';
 
@@ -30,7 +31,9 @@ export function OpeningRateField({ currency, initialBalance, value, onChange, er
   const hasRate = isOpeningRate(value);
   const nextValue = hasRate ? fin(initialBalance || 0).multiply(value).round(0) : null;
   // a new rate moves what the approved vouchers hold; the same rate, or one still waiting as a draft, writes nothing new
-  const approved = hasRate && value !== (editingBank?.openingExchangeRate || 0) ? editingBank?.openingApproved ?? null : null;
+  // (vouchers in the currency the account had before stay as they are)
+  const approved = hasRate && value !== (editingBank?.openingExchangeRate || 0) && sameTreasuryCurrency(currency, editingBank?.currency)
+    ? editingBank?.openingApproved ?? null : null;
   const corrected = approved ? fin(approved.amount).multiply(value).round(0) : null;
   const corrects = approved !== null && corrected !== null
     && (!corrected.equals(approved.rial) || (approved.amount === 0 && approved.rates.some(rate => rate !== value)));

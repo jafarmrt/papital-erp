@@ -1,8 +1,10 @@
-import { sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
+import { bankAccounts } from '../../db/schema.js';
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import type { HealthCheckTestResult } from '../../types.js';
+import { isRateCorrection, openingHoldings, reportedRate } from '../../lib/treasury/openingHoldings.js';
 
 /**
  * v9.0.190 (TD-551، B03-09، تصمیم ت۷ الف): سند فعالی که ردیف غیرریالی بی نرخ واقعی دارد (نرخ خالی، صفر یا ۱).
@@ -10,9 +12,9 @@ import type { HealthCheckTestResult } from '../../types.js';
  * ردیف‌ها خودکار بازنویسی نمی‌شوند؛ فهرست می‌شوند تا حسابدار سند را اصلاح کند.
  *
  * v12: the opening voucher of a foreign treasury account is corrected from the account («نرخ روز آغاز» in its edit form,
- * `applyOpeningRate`), not from the voucher. It leaves the list once the rows without a rate of that account's opening
- * vouchers come to zero, on its day or altogether, counting for an approved voucher only the approved ones: a waiting
- * correction is not in the books. A correction moves rows out of rate 1, so it is never listed itself.
+ * `applyOpeningRate`), not from the voucher. It leaves the list once what its correction day (`openingHoldings`) holds at
+ * rate 1 in the approved vouchers comes to zero: a waiting correction is not in the books. A correction moves rows out of
+ * rate 1, so it is never listed itself.
  */
 
 export interface VoucherWithoutForeignRate {
@@ -30,54 +32,65 @@ export interface VoucherWithoutForeignRate {
   correctionWaits: boolean;
 }
 
+/** The opening vouchers of treasury accounts still at rate 1 in the books, each with whether a waiting correction covers it */
+async function openingVouchersAtRateOne(bankIds: number[]): Promise<Map<number, { bankTitle: string | null; correctionWaits: boolean }>> {
+  const listed = new Map<number, { bankTitle: string | null; correctionWaits: boolean }>();
+  if (bankIds.length === 0) return listed;
+  const banks = await orm.select({ id: bankAccounts.id, title: bankAccounts.title, currency: bankAccounts.currency, isDeleted: bankAccounts.isDeleted })
+    .from(bankAccounts).where(inArray(bankAccounts.id, bankIds));
+  const holdings = await openingHoldings(orm, banks);
+  for (const bank of banks) {
+    const opening = holdings.get(bank.id);
+    if (!opening) continue;
+    const bankTitle = bank.isDeleted === 1 ? null : bank.title;
+    const waiting = opening.vouchers.filter(v => v.voucher.status === 'draft' && isRateCorrection(v.voucher, v.own)).map(v => v.voucher.date);
+    for (const { voucher, own } of opening.vouchers) {
+      if (isRateCorrection(voucher, own) || !own.some(r => reportedRate(r).equals(1))) continue;
+      if (voucher.status === 'draft') {
+        listed.set(voucher.id, { bankTitle, correctionWaits: false });
+        continue;
+      }
+      const day = opening.dayOf(voucher.date);
+      const atRateOne = opening.held.get(day)?.get('1');
+      if (!atRateOne || atRateOne.isZero()) continue;
+      // the correction of a closed year's day waits on the day it was written
+      const correctionWaits = waiting.some(date => date === day || (day !== voucher.date && date > voucher.date));
+      listed.set(voucher.id, { bankTitle, correctionWaits });
+    }
+  }
+  return listed;
+}
+
 export async function findVouchersWithoutForeignRate(): Promise<VoucherWithoutForeignRate[]> {
   const res = await orm.execute(sql`
-    WITH rated AS (
-      SELECT v.id, v.voucher_number, v.date, v.status, v.reference_module, v.voucher_type, COALESCE(v.description, '') AS description,
-             vi.row_order, vi.detailed_type, vi.detailed_id, COALESCE(vi.debit, 0) - COALESCE(vi.credit, 0) AS net,
-             UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) AS cur
-        FROM journal_vouchers v
-        JOIN journal_voucher_items vi ON vi.voucher_id = v.id AND vi.is_deleted = 0
-       WHERE v.is_deleted = 0
-         AND UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) <> 'IRR'
-         AND COALESCE(vi.exchange_rate, 0) IN (0, 1)
-    ), opening AS (
-      SELECT detailed_id AS bank_id, SUM(net) AS all_net, SUM(net) FILTER (WHERE status <> 'draft') AS approved_net
-        FROM rated WHERE reference_module = 'treasury_opening' AND detailed_type = 'bank_account' GROUP BY detailed_id
-    ), opening_day AS (
-      SELECT detailed_id AS bank_id, date, SUM(net) AS approved_net
-        FROM rated WHERE reference_module = 'treasury_opening' AND detailed_type = 'bank_account' AND status <> 'draft' GROUP BY detailed_id, date
-    ), listed AS (
-      SELECT r.id, r.voucher_number, r.date, r.status, r.description,
-             ARRAY_AGG(r.row_order ORDER BY r.row_order) AS row_orders,
-             ARRAY_AGG(DISTINCT r.cur) AS currencies,
-             MAX(r.detailed_id) FILTER (WHERE r.reference_module = 'treasury_opening' AND r.detailed_type = 'bank_account') AS bank_id
-        FROM rated r
-       WHERE NOT (r.reference_module = 'treasury_opening' AND r.voucher_type = 'adjustment' AND EXISTS (
-               SELECT 1 FROM journal_voucher_items c WHERE c.voucher_id = r.id AND c.is_deleted = 0 AND c.exchange_rate > 1))
-       GROUP BY r.id, r.voucher_number, r.date, r.status, r.description
-    )
-    SELECT l.*, b.title AS bank_title, (l.bank_id IS NOT NULL AND l.status <> 'draft' AND COALESCE(o.all_net, 0) = 0) AS correction_waits
-      FROM listed l
-      LEFT JOIN opening o ON o.bank_id = l.bank_id
-      LEFT JOIN opening_day d ON d.bank_id = l.bank_id AND d.date = l.date
-      LEFT JOIN bank_accounts b ON b.id = l.bank_id AND COALESCE(b.is_deleted, 0) = 0
-     WHERE l.bank_id IS NULL
-        OR (l.status = 'draft' AND COALESCE(o.all_net, 0) <> 0)
-        OR (l.status <> 'draft' AND COALESCE(o.approved_net, 0) <> 0 AND COALESCE(d.approved_net, 0) <> 0)
-     ORDER BY l.date, l.voucher_number
-     LIMIT 200`);
-  return (res.rows as Array<Record<string, unknown>>).map(r => ({
-    id: Number(r.id),
-    voucherNumber: Number(r.voucher_number),
-    date: String(r.date ?? '').slice(0, 10),
-    status: String(r.status ?? ''),
-    description: String(r.description ?? ''),
-    rows: (Array.isArray(r.row_orders) ? r.row_orders : []).map(Number),
-    currencies: (Array.isArray(r.currencies) ? r.currencies : []).map(String),
-    openingBank: r.bank_id === null || r.bank_id === undefined ? null : { title: typeof r.bank_title === 'string' ? r.bank_title : null },
-    correctionWaits: r.correction_waits === true,
-  }));
+    SELECT v.id, v.voucher_number, v.date, v.status, COALESCE(v.description, '') AS description,
+           ARRAY_AGG(vi.row_order ORDER BY vi.row_order) AS row_orders,
+           ARRAY_AGG(DISTINCT UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR'))) AS currencies,
+           MAX(vi.detailed_id) FILTER (WHERE v.reference_module = 'treasury_opening' AND vi.detailed_type = 'bank_account') AS bank_id
+      FROM journal_vouchers v
+      JOIN journal_voucher_items vi ON vi.voucher_id = v.id AND vi.is_deleted = 0
+     WHERE v.is_deleted = 0
+       AND UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) <> 'IRR'
+       AND COALESCE(vi.exchange_rate, 0) IN (0, 1)
+     GROUP BY v.id, v.voucher_number, v.date, v.status, v.description
+     ORDER BY v.date, v.voucher_number`);
+  const rows = res.rows as Array<Record<string, unknown>>;
+  const bankIdOf = (r: Record<string, unknown>) => (r.bank_id === null || r.bank_id === undefined ? null : Number(r.bank_id));
+  const opening = await openingVouchersAtRateOne([...new Set(rows.map(bankIdOf).filter((id): id is number => id !== null))]);
+  return rows.filter(r => bankIdOf(r) === null || opening.has(Number(r.id))).slice(0, 200).map(r => {
+    const held = opening.get(Number(r.id));
+    return {
+      id: Number(r.id),
+      voucherNumber: Number(r.voucher_number),
+      date: String(r.date ?? '').slice(0, 10),
+      status: String(r.status ?? ''),
+      description: String(r.description ?? ''),
+      rows: (Array.isArray(r.row_orders) ? r.row_orders : []).map(Number),
+      currencies: (Array.isArray(r.currencies) ? r.currencies : []).map(String),
+      openingBank: held ? { title: held.bankTitle } : null,
+      correctionWaits: held?.correctionWaits ?? false,
+    };
+  });
 }
 
 function adviceOf(entry: VoucherWithoutForeignRate): string {

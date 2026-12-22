@@ -1,6 +1,8 @@
 import { ValidationError } from '../../../errors/customErrors.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../../lib/financialDecimal.js';
+import { voucherRowCurrency } from '../../../lib/accounting/voucherCurrencyBalance.js';
 import { isForeignTreasuryCurrency, OPENING_RATE_REQUIRED_MESSAGE } from '../../../lib/treasury/openingRate.js';
+import { netOf, reportedRate, type OpeningVoucherRow } from '../../../lib/treasury/openingHoldings.js';
 
 /**
  * v12: the opening rate of a foreign treasury account («نرخ روز آغاز», `bank_accounts.opening_exchange_rate`, rials for one
@@ -57,4 +59,34 @@ export function openingRows(input: {
       debit: debitBank ? zero : value, credit: debitBank ? value : zero, currency, exchangeRate: rate, description: input.capitalDescription,
     },
   ];
+}
+
+/**
+ * The rows of a draft opening voucher at a new rate, with their accounts, details and descriptions as they are: a row in the
+ * account's currency takes the rate, and rows typed in rials opposite it (an older draft) share its new rial value in the
+ * proportions they had.
+ */
+export function rowsAtRate(rows: OpeningVoucherRow[], currency: string | null, rate: FinancialDecimal) {
+  const inAccountCurrency = (r: OpeningVoucherRow) => voucherRowCurrency(r.currency) === voucherRowCurrency(currency);
+  const rialRows = rows.filter(r => voucherRowCurrency(r.currency) === 'IRR');
+  const rialOf = (r: OpeningVoucherRow) => netOf([r]).multiply(inAccountCurrency(r) ? rate : reportedRate(r)).round(0);
+  const opposite = rows.filter(r => !rialRows.includes(r)).reduce((sum, r) => sum.subtract(rialOf(r)), fin(0));
+  const before = netOf(rialRows);
+  const shares = new Map<number, FinancialDecimal>();
+  let left = opposite;
+  // rial rows that cancel each other hold nothing of the account's value and stay as they are
+  for (const r of before.isZero() ? [] : rialRows) {
+    const share = r === rialRows[rialRows.length - 1] ? left : netOf([r]).multiply(opposite).divide(before, 0);
+    shares.set(r.id, share);
+    left = left.subtract(share);
+  }
+  return rows.flatMap(r => {
+    const share = shares.get(r.id);
+    if (share?.isZero()) return [];
+    return [{
+      accountId: r.accountId, detailedType: r.detailedType ?? undefined, detailedId: r.detailedId, detailedName: r.detailedName ?? undefined,
+      debit: share ? (share.isPositive() ? share : fin(0)) : r.debit, credit: share ? (share.isPositive() ? fin(0) : share.abs()) : r.credit,
+      currency: r.currency ?? undefined, exchangeRate: inAccountCurrency(r) ? rate : r.exchangeRate, description: r.description ?? undefined,
+    }];
+  });
 }

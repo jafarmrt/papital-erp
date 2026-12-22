@@ -13,7 +13,7 @@ import { fin, type DecimalValue } from '../../../lib/financialDecimal.js';
 import { money } from '../../../lib/money.js';
 import { BANK_OPENING_DATE_LABEL, applyOpeningRate, assertNoPendingOpeningApproval, assertOpeningYearOpen, moveOpeningVoucherDate, voidBankOpeningVouchers } from './bankOpeningVoucher.js';
 import { openingRateToStore, openingRows, requireOpeningRate } from './bankOpeningRate.js';
-import { openingApprovedValues, referencesTreasuryAccount } from './bankOpeningStanding.js';
+import { openingApprovedValues, referencesTreasuryAccount } from '../../../lib/treasury/openingHoldings.js';
 import { resolveTreasuryWriteDate } from './treasuryDate.js';
 import { requireBankLedgerAccount } from './bankLinks.js';
 import { assertBankCurrencyChangeAllowed, assertBankLedgerChangeAllowed, assertBankTypeChangeKeepsPaidCheques, assertPettyCashCurrency, requireTreasuryCurrency } from './bankAccountCurrency.js';

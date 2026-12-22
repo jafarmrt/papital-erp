@@ -91,7 +91,7 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
       if (rows.length !== 1 || rows[0].rate !== RATE || rows[0].rial !== 1000 * RATE) problems.push(`bank row ${JSON.stringify(rows)}, expected 1,000 dollars at ${RATE}`);
       const capital = await openingRows(usdId, 'other');
       if (capital.length !== 1 || capital[0].rate !== RATE || capital[0].rial !== -1000 * RATE || capital[0].accountId !== acc['4001']) problems.push(`capital row ${JSON.stringify(capital)}`);
-      const listed = (await admin.get('/api/accounting/bank-accounts')).body as Array<{ id: number; openingExchangeRate?: number | null; openingApproved?: { amount: number; rial: number } | null; syncStatus?: string }>;
+      const listed = (await admin.get('/api/accounting/bank-accounts')).body as Array<{ id: number; openingExchangeRate?: number | null; openingApproved?: { amount: number; rial: number; rates?: number[] } | null; syncStatus?: string }>;
       const row = listed.find(b => b.id === usdId);
       if (row?.openingExchangeRate !== RATE || (row?.openingApproved ?? null) !== null) problems.push(`the list shows rate ${String(row?.openingExchangeRate)} and approved ${JSON.stringify(row?.openingApproved)}`);
 
@@ -185,10 +185,10 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
       if (fixed.status !== 200 || foreignOf(fixedRows) !== 1000 || rialOf(fixedRows) !== 950_000_000) problems.push(`correcting an approved rate left ${foreignOf(fixedRows)} dollars worth ${rialOf(fixedRows)}: ${brief(fixed)}`);
 
       // 5) the bank card and the ledger still agree in dollars, and clearing the rate of an account with a balance is refused
-      const listed = (await admin.get('/api/accounting/bank-accounts')).body as Array<{ id: number; ledgerBalance?: number; currentBalance?: number; syncStatus?: string; openingApproved?: { amount: number; rial: number } | null }>;
+      const listed = (await admin.get('/api/accounting/bank-accounts')).body as Array<{ id: number; ledgerBalance?: number; currentBalance?: number; syncStatus?: string; openingApproved?: { amount: number; rial: number; rates?: number[] } | null }>;
       const card = listed.find(b => b.id === bank);
       if (card?.ledgerBalance !== 1000 || card?.currentBalance !== 1000 || card?.syncStatus !== 'synced') problems.push(`the bank card shows ${JSON.stringify(card)}`);
-      if (card?.openingApproved?.amount !== 1000 || card.openingApproved.rial !== 1000 * RATE) problems.push(`the approved part is ${JSON.stringify(card?.openingApproved)}, expected 1,000 dollars worth ${1000 * RATE}`);
+      if (card?.openingApproved?.amount !== 1000 || card.openingApproved.rial !== 1000 * RATE || JSON.stringify(card.openingApproved.rates) !== JSON.stringify([RATE])) problems.push(`the approved part is ${JSON.stringify(card?.openingApproved)}, expected 1,000 dollars worth ${1000 * RATE}`);
       const cleared = await admin.put(`/api/accounting/bank-accounts/${bank}`, { openingExchangeRate: null });
       if (cleared.status !== 422 || cleared.body?.code !== 'BANK_OPENING_RATE_REQUIRED') problems.push(`clearing the rate returned ${brief(cleared)}`);
 
@@ -212,7 +212,7 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
   if (shouldRun(oldId, 'treasury', 'bank', 'opening', 'currency', 'health')) {
     await runCase(results, oldId, 'v12: a new opening rate finds the vouchers of older accounts as they are: a draft split into rows, a corrected voucher, a balance that moved on two days, a changed currency, a deleted account', async () => inFiscalSandbox(async () => {
       const problems: string[] = [];
-      const acc = await accountIdsByCode('1004', '4001');
+      const acc = await accountIdsByCode('1003', '1004', '4001');
       const admin = await sandboxAdminClient();
       const today = await businessTodayIsoDate();
       const make = async (title: string, extra: object = {}) => {
@@ -236,13 +236,15 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
       const splitRows = await openingRows(split);
       if (setSplit.status !== 200 || splitRows.length !== 2 || splitRows.some(r => r.voucherId !== splitVoucher) || rialOf(splitRows) !== 1000 * RATE) problems.push(`the split draft became ${JSON.stringify(splitRows)}`);
 
-      // an older draft whose capital side was typed in rials: both sides follow the new rate
+      // an older draft whose capital side was typed in rials, for two partners: each keeps its account, name and share of the new value
       const mixed = await make('Mixed draft');
       const mixedVoucher = await makeOldStyle(mixed, 'draft');
-      await VoucherService.updateJournalVoucher(mixedVoucher, { items: [openingRow(mixed, 1000, RATE), { ...capitalRow(1000 * RATE, 1), currency: 'IRR' }] });
+      await VoucherService.updateJournalVoucher(mixedVoucher, { items: [openingRow(mixed, 1000, RATE), { ...capitalRow(600_000_000, 1), currency: 'IRR', detailedName: 'Partner A' }, { ...capitalRow(300_000_000, 1), accountId: acc['1003'], currency: 'IRR', detailedName: 'Partner B' }] });
       const setMixed = await put(mixed, { openingExchangeRate: 950_000 });
-      const mixedRows = [...await openingRows(mixed), ...await openingRows(mixed, 'other')];
-      if (setMixed.status !== 200 || mixedRows.length !== 2 || mixedRows.some(r => r.voucherId !== mixedVoucher || Math.abs(r.rial) !== 950_000_000)) problems.push(`the mixed draft became ${JSON.stringify(mixedRows)}: ${brief(setMixed)}`);
+      const mixedRows = await orm.select().from(journalVoucherItems).where(and(eq(journalVoucherItems.voucherId, mixedVoucher), eq(journalVoucherItems.isDeleted, 0))).orderBy(asc(journalVoucherItems.rowOrder));
+      const mixedView = mixedRows.map(r => [Number(r.accountId), r.detailedName, r.currency, fin(r.exchangeRate ?? 0).toNumber(), fin(r.debit).subtract(fin(r.credit)).toNumber()]);
+      const expectedMixed = [[acc['1004'], '', 'USD', 950_000, 1000], [acc['4001'], 'Partner A', 'IRR', 1, -633_333_333], [acc['1003'], 'Partner B', 'IRR', 1, -316_666_667]];
+      if (setMixed.status !== 200 || JSON.stringify(mixedView) !== JSON.stringify(expectedMixed)) problems.push(`the mixed draft became ${JSON.stringify(mixedView)}: ${brief(setMixed)}`);
 
       // 2) an opening voucher replaced by a correction voucher: the replacement holds the balance, in the preview and in the books
       const corrected = await make('Corrected voucher');
@@ -321,7 +323,7 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
   if (shouldRun(closedId, 'treasury', 'bank', 'opening', 'currency', 'concurrency')) {
     await runCase(results, closedId, 'v12: the correction of an opening voucher in a closed year is dated today, a permanent voucher keeps its rows, parallel rates leave one correction, and an account that waited for its approval asks for its rate', async () => inFiscalSandbox(async () => {
       const problems: string[] = [];
-      const acc = await accountIdsByCode('1004');
+      const acc = await accountIdsByCode('1004', '4001');
       const admin = await sandboxAdminClient();
       const today = await businessTodayIsoDate();
       const make = async (title: string, extra: object = {}) => {
@@ -383,10 +385,21 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
       };
       const waitingOf = async () => [...new Set((await openingRows(later)).filter(r => r.status === 'draft').map(r => r.voucherId))];
       await put(later, { openingExchangeRate: RATE });
+      const laterVouchers = new Set((await openingRows(later)).map(r => r.voucherId));
+      // a raise at rate 1 on a later open day keeps its own voucher on the list, not the corrected closed year or its correction
       await orm.update(journalVouchers).set({ status: 'approved', date: firstDay }).where(inArray(journalVouchers.id, await waitingOf()));
+      const raise = await VoucherService.createJournalVoucher({
+        date: '2026-12-10', voucherType: 'adjustment', status: 'approved', description: 'raise at rate 1', referenceModule: 'treasury_opening', referenceId: later, currency: 'USD',
+        items: [
+          { accountId: acc['1004'], detailedType: 'bank_account', detailedId: later, debit: 5, credit: 0, currency: 'USD', exchangeRate: 1 },
+          { accountId: acc['4001'], detailedType: 'other', debit: 0, credit: 5, currency: 'USD', exchangeRate: 1 },
+        ],
+      });
+      if (!(await rateHealthVoucherIds()).includes(raise.id)) problems.push('the health check does not list a later raise at rate 1');
+      if ((await rateHealthVoucherIds()).some(id => laterVouchers.has(id))) problems.push('the health check lists a closed-year voucher, or its correction, after that correction is approved');
       const second = await put(later, { openingExchangeRate: 950_000 });
       const waitingNow = await waitingOf();
-      if (second.status !== 200 || waitingNow.length !== 1 || await rialOn(firstDay) !== 950_000_000 || await rialOn(today) !== 950_000_000) problems.push(`a second rate after a closed year wrote ${waitingNow.length} corrections: ${await rialOn(firstDay)} rials on ${firstDay}, ${await rialOn(today)} today`);
+      if (second.status !== 200 || waitingNow.length !== 2 || await rialOn(firstDay) !== 950_000_000 || await rialOn(today) !== 1005 * 950_000) problems.push(`a second rate after a closed year wrote ${waitingNow.length} corrections: ${await rialOn(firstDay)} rials on ${firstDay}, ${await rialOn(today)} today`);
 
       assertNoProblems(problems);
       return 'Parallel rates left one correction at the stored rate; a permanent voucher kept its rows; the approval asked for the rate; the closed year was corrected today, twice, and an earlier correction on its own day.';

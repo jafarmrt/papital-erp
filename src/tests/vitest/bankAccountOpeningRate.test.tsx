@@ -62,6 +62,13 @@ describe('opening rate of a foreign account', () => {
     expect(screen.getByTestId('opening-rate-correction').textContent).toContain('برای هر روز');
   });
 
+  it('a zeroed dollar account that becomes a euro account announces no correction of its dollar vouchers', () => {
+    renderForm(dollarBank({ initialBalance: 0, openingDateLocked: true, openingExchangeRate: 900000, openingApproved: { amount: 0, rial: 0, rates: [900000] } }));
+    fireEvent.change(screen.getByLabelText(SHOWN.currency), { target: { value: 'EUR' } });
+    fireEvent.change(screen.getByLabelText(SHOWN.rate), { target: { value: '1000000' } });
+    expect(screen.queryByTestId('opening-rate-correction')).toBeNull();
+  });
+
   it('a new currency sends its rate even when the number is the old one', async () => {
     const { onSave, submit, sent } = renderForm(dollarBank({ openingExchangeRate: 900000 }));
     fireEvent.change(screen.getByLabelText(SHOWN.currency), { target: { value: 'EUR' } });
