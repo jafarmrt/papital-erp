@@ -12,12 +12,13 @@ import { MediaAssetService, type MediaActor } from '../services/media/mediaAsset
 import { mediaTooLarge } from '../services/media/mediaStorage.js';
 import { MediaProductService } from '../services/media/mediaProducts.service.js';
 import { planMediaZip, writeMediaZip } from '../services/media/mediaZip.js';
+import type { MediaUseRights } from '../services/media/mediaUsesReader.js';
 import { MediaSectionService } from '../services/media/mediaSections.service.js';
 import { MediaArrangeService } from '../services/media/mediaArrange.service.js';
 import { changeCollectionMembers, collectionNamesInUse } from '../services/media/collectionMembers.service.js';
 import { businessTodayIsoDate } from '../lib/businessClock.js';
 import {
-  collectionMembersSchema, mediaAssetOrderSchema, mediaFileSchema, mediaItemImageSchema, mediaListSchema, mediaPosterSchema,
+  collectionMembersSchema, mediaAssetOrderSchema, mediaDeleteSchema, mediaFileSchema, mediaItemImageSchema, mediaListSchema, mediaPosterSchema,
   mediaProductInfoSchema, mediaProductListSchema, mediaProductParamsSchema, mediaReplaceSchema, mediaSectionCreateSchema,
   mediaSectionOrderSchema, mediaSectionUpdateSchema, mediaTagsSchema, mediaUpdateSchema, mediaUploadSchema, mediaZipSchema,
 } from './media.schemas.js';
@@ -36,6 +37,8 @@ export const MEDIA_MANAGE_PERMISSION = 'media.manage';
 export const MEDIA_PRODUCT_INFO_PERMISSIONS = [MEDIA_MANAGE_PERMISSION, 'products.edit'] as const;
 /** v10.1.71: the item's picture is the product's featured image in the whole app, so only the item form's key changes it */
 export const MEDIA_ITEM_IMAGE_PERMISSION = 'products.edit';
+/** v12 (package 6): the keys that open the site's screens, where a draft's name can be read */
+const MEDIA_SITE_VIEW_PERMISSIONS = ['site_content.view', 'site_content.manage', 'storefront.view', 'storefront.manage'] as const;
 
 async function actorOf(req: Request): Promise<MediaActor> {
   return {
@@ -44,6 +47,11 @@ async function actorOf(req: Request): Promise<MediaActor> {
     username: req.user?.username ?? '',
     canManage: await can(req.user, MEDIA_MANAGE_PERMISSION),
   };
+}
+
+/** v12 (package 6): `?confirmUse=1` says the user was told where the site uses the file; drafts are named only to who may open them */
+async function useRightsOf(req: Request): Promise<MediaUseRights> {
+  return { seesSite: await can(req.user, ...MEDIA_SITE_VIEW_PERMISSIONS), confirmUse: req.query.confirmUse === '1' };
 }
 
 /** A declared length above the limit is refused before the body is read */
@@ -145,7 +153,7 @@ router.put('/media/assets/:id/content', authenticateToken, requirePermission(MED
   assertDeclaredLength(req, MEDIA_MAX_BYTES);
   const result = await MediaArrangeService.replaceContent(Number(req.params.id), {
     body: req, fileName: fileNameOf(req), declaredType: String(req.headers['content-type'] ?? ''),
-  }, await actorOf(req));
+  }, await actorOf(req), await useRightsOf(req));
   res.json({ success: true, data: result.asset, warnings: result.warnings });
 }));
 
@@ -169,8 +177,13 @@ router.put('/media/assets/:id', authenticateToken, requirePermission(MEDIA_UPLOA
   res.json({ success: true, data });
 }));
 
-router.delete('/media/assets/:id', authenticateToken, requirePermission(MEDIA_UPLOAD_PERMISSION, MEDIA_MANAGE_PERMISSION), validate(paramsIdSchema), asyncHandler(async (req: Request, res: Response) => {
-  await MediaAssetService.remove(Number(req.params.id), await actorOf(req));
+/** Where the site uses the file, asked before it is deleted or replaced */
+router.get('/media/assets/:id/uses', authenticateToken, requirePermission(MEDIA_UPLOAD_PERMISSION, MEDIA_MANAGE_PERMISSION), validate(paramsIdSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ data: await MediaAssetService.usesOf(Number(req.params.id), (await useRightsOf(req)).seesSite) });
+}));
+
+router.delete('/media/assets/:id', authenticateToken, requirePermission(MEDIA_UPLOAD_PERMISSION, MEDIA_MANAGE_PERMISSION), validate(mediaDeleteSchema), asyncHandler(async (req: Request, res: Response) => {
+  await MediaAssetService.remove(Number(req.params.id), await actorOf(req), await useRightsOf(req));
   res.json({ success: true });
 }));
 

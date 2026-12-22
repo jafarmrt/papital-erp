@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState, type ChangeEvent } from 'react';
 import toast from 'react-hot-toast';
 import { confirmAction } from '../ConfirmDialogHost';
-import { mediaErrorMessage, type MediaAssetView } from '../../lib/media/mediaApi';
+import { getMediaUses, mediaErrorMessage, type MediaAssetView } from '../../lib/media/mediaApi';
+import { mediaChangeText } from '../../lib/media/mediaUses';
 import { MEDIA_WARNING_TEXT } from '../../lib/media/mediaRules';
 import {
   copyMediaAssetToItemImage, movedIds, reorderMediaAssets, type MediaItemImageAnswer,
@@ -104,7 +105,17 @@ export function useMediaGalleryActions({ ordered, sectionId, itemId, onListRepla
       return;
     }
     await run(target.id, async () => {
-      const answer = await replaceMediaFileContent(target.id, file, check.type);
+      const uses = await getMediaUses(target.id);
+      if (uses.length > 0) {
+        const ok = await confirmAction({
+          title: 'جایگزینی فایل',
+          message: `فایل «${target.title || target.originalName}» با «${file.name}» جایگزین شود؟ ${mediaChangeText(uses, 'replace')}`,
+          confirmText: 'جایگزین شود',
+          cancelText: 'انصراف',
+        });
+        if (!ok) return;
+      }
+      const answer = await replaceMediaFileContent(target.id, file, check.type, uses.length > 0);
       let asset = answer.data;
       if (asset.kind === 'video') {
         try {

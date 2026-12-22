@@ -74,15 +74,13 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   } : found;
   // a collection or a category that holds nothing is not a page; a filter that empties a real one is only an empty list
   if ((collection || ownCategory) && result.total === 0 && !(collection && category) && !q && !anyFilter(filters) && page === 1) {
-    // collections in bulk 12-2: a collection renamed in the ERP leaves its old address in «نشانی‌های سایت قبلی», so an old
-    // link (Instagram, a search engine) goes to the new collection (301) instead of this 404
-    if (collection) {
-      const moved = await legacyRedirect(request);
-      if (moved) {
-        // a collection can be renamed back to a name it left (see the page route): asked again each time, never kept
-        moved.headers.set('Cache-Control', 'no-cache');
-        throw moved;
-      }
+    // collections in bulk 12-2, and v12 package 6 for a category: a name changed in the ERP leaves its old address in
+    // «نشانی‌های سایت قبلی», so an old link (Instagram, a search engine) goes to the new one (301) instead of this 404
+    const moved = await legacyRedirect(request);
+    if (moved) {
+      // a name can be changed back to one it left (see the page route): asked again each time, never kept
+      moved.headers.set('Cache-Control', 'no-cache');
+      throw moved;
     }
     throw new Response('پیدا نشد', { status: 404 });
   }

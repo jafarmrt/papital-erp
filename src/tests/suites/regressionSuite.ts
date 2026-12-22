@@ -10885,6 +10885,12 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
 
   const { runStorefrontSearchV12Tests } = await import('../regression/storefrontSearchV12Tests.js');
   results.push(...await runStorefrontSearchV12Tests(shouldRun));
+  // full review fixes, package 6 piece 3: a category rename takes its sales, menu links and site address along
+  const { runCategoryRenameSiteV12Tests } = await import('../regression/categoryRenameSiteV12Tests.js');
+  results.push(...await runCategoryRenameSiteV12Tests(shouldRun));
+  // piece 4: the media library says where the site uses a file before it is deleted or replaced
+  const { runMediaUsesV12Tests } = await import('../regression/mediaUsesV12Tests.js');
+  results.push(...await runMediaUsesV12Tests(shouldRun));
   // Package 7 PR C (v9.0.396+): the raw material request queue
   const { runPendingMaterialTests } = await import('../regression/pendingMaterialTests.js');
   results.push(...await runPendingMaterialTests(shouldRun));

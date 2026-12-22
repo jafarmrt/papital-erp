@@ -23,6 +23,7 @@ import {
   useDeleteWarehouseMutation,
   WarehouseItem
 } from './queries/useSettingsQueries';
+import { confirmCategoryRename } from '../components/settings/categoryRenameConfirm';
 import { settingsKeys } from '../lib/queryKeys';
 import { WC_CATALOG_KEY, WC_ORDERS_KEY } from './queries/useWooCatalogQueries';
 import { readPricingStrategies, serializePricingStrategies } from '../lib/items/pricingStrategies';
@@ -349,6 +350,10 @@ export function useSettings() {
 
   const handleCatSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // v12 (package 6): a new name changes the site too, so the user is asked first with what it changes
+    const edited = categoriesData.find(c => c.id === editingCatId);
+    const newName = catForm.name.trim();
+    if (edited && newName && newName !== edited.name && !(await confirmCategoryRename(edited.id, newName))) return;
     if (!(await mutationSucceeded(saveCategoryMutation.mutateAsync({
       id: editingCatId,
       data: catForm

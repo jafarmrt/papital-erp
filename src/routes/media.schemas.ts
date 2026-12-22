@@ -135,9 +135,17 @@ export const mediaAssetOrderSchema = z.object({
   }).strict(),
 });
 
+/** v12 (package 6): the user was told where the site uses the file and went on */
+const confirmUseQuery = z.object({ confirmUse: z.literal('1').optional() }).strict();
+
 export const mediaReplaceSchema = z.object({
   params: z.object({ id: numericIdString }).passthrough(),
-  query: z.object({}).strict(),
+  query: confirmUseQuery,
+});
+
+export const mediaDeleteSchema = z.object({
+  params: z.object({ id: numericIdString }).passthrough(),
+  query: confirmUseQuery,
 });
 
 export const mediaItemImageSchema = z.object({
