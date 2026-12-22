@@ -1,5 +1,6 @@
 import request from 'supertest';
-import { CustomerService } from '../../services/customer.service.js';
+import { orm } from '../../db/drizzle.js';
+import { importCustomerRows } from '../../services/customers/customerImport.js';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { makeDailyLogTestCtx } from './dailyLogAccessTests.js';
 
@@ -59,8 +60,8 @@ export async function runDailyLogCustomerSweepTests(shouldRun: ShouldRun): Promi
   const rowId = 'reg_customer_import_error_names_excel_row_obs_r2_25';
   if (shouldRun(rowId, 'obs-r2-25', 'customer', 'import', 'excel')) {
     await runCase(results, rowId, 'v10.1.51: a customer import error names the Excel row, header included (OBS-R2-25)', async () => {
-      const plain = await CustomerService.bulkImport([{ name: '' }], true);
-      const sent = await CustomerService.bulkImport([{ name: '', sheetRow: 7 }], true);
+      const plain = await importCustomerRows([{ name: '' }], { updateIfExists: true }, orm);
+      const sent = await importCustomerRows([{ name: '', sheetRow: 7 }], { updateIfExists: true }, orm);
       assertNoProblems([
         ...(plain.errors[0]?.row === 2 ? [] : [`the first data row is reported as row ${plain.errors[0]?.row}, expected Excel row 2`]),
         ...(sent.errors[0]?.row === 7 ? [] : [`a row sent with its sheet row 7 is reported as row ${sent.errors[0]?.row}`]),

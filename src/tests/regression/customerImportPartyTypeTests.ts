@@ -33,9 +33,9 @@ export async function runCustomerImportPartyTypeTests(shouldRun: (id: string, ..
     const res = await request(app).post('/api/customers/bulk-import').set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send({
       updateIfExists: true,
       rows: [
-        { name: supplier.name, city: 'اصفهان' },
-        { name: both.name, city: 'شیراز', partyType: '' },
-        { name: switched.name, partyType: 'مشتری' },
+        { name: supplier.name, version: supplier.version, city: 'اصفهان' },
+        { name: both.name, version: both.version, city: 'شیراز', partyType: '' },
+        { name: switched.name, version: switched.version, partyType: 'مشتری' },
         { name: fresh.plain },
         { name: fresh.hamza, partyType: 'تأمین‌کننده' },
         { name: fresh.dual, partyType: 'هر دو (مشتری و تامین‌کننده)' },
