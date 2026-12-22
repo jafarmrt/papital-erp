@@ -97,10 +97,12 @@ function factsCte(scope: AgingScope): SQL {
  * the voided voucher stayed open, so voiding a recent invoice showed an old debt as a new one.
  *
  * `aging_chain` walks a reversal (`REV-V…`, `VOID-REPOST-V…`, `RE-REV-V…`, the rule of `voucherSourceKinds`) to the
- * voucher it started from. A unit is one party's rows of such a voucher and its reversals, or of one cheque's vouchers
- * (`source_cheque_id`). The rows of a unit that sum to zero go: all of them when the unit is undone, only the reversals
- * when a reversal was itself reversed. Every other unit stays whole (a cheque in hand, a legacy reversal of another
- * amount), and so does an ordinary voucher with both sides on the party: that one is a settlement, oldest debt first.
+ * voucher it started from. Then, for each party:
+ * 1. `aging_live`: a reversed voucher goes with its reversal; when the reversal was itself reversed, only the two
+ *    reversals go. A legacy reversal of another amount cancels nothing and stays, with its original.
+ * 2. `aging_kept`: of what is left, the vouchers of one cheque go once they sum to zero (received and given back).
+ * Only rows that sum to zero go, so the buckets still sum to the balance. An ordinary voucher with both sides on the
+ * party stays: it is a settlement, oldest debt first.
  */
 function keptCte(): SQL {
   return sql`aging_chain AS (
@@ -118,29 +120,38 @@ function keptCte(): SQL {
        AND o.reference_id IS NOT NULL
   ),
   aging_root AS (
-    SELECT DISTINCT ON (c.vid) c.vid, c.cur_id AS root_id FROM aging_chain c ORDER BY c.vid, c.depth DESC
+    SELECT DISTINCT ON (c.vid) c.vid, c.cur_id AS root_id, c.depth FROM aging_chain c ORDER BY c.vid, c.depth DESC
   ),
-  aging_unit AS (
-    SELECT d.g_key, d.day, d.vno, d.ro, d.rid, d.amt,
-           (r.root_id IS NOT NULL) AS is_reversal,
-           o.source_cheque_id AS cheque_id,
-           CASE WHEN o.source_cheque_id IS NULL THEN COALESCE(r.root_id, d.vid) END AS root_id
-      FROM aging_dated d
-      LEFT JOIN aging_root r ON r.vid = d.vid
-      LEFT JOIN journal_vouchers o ON o.id = COALESCE(r.root_id, d.vid)
-  ),
-  aging_kept AS (
-    SELECT u.g_key, u.day, u.vno, u.ro, u.rid, u.amt
+  aging_live AS (
+    SELECT u.g_key, u.day, u.vno, u.ro, u.rid, u.amt, u.root_id
       FROM (
         SELECT w.*,
-               SUM(w.amt) OVER unit AS net,
-               COALESCE(SUM(w.amt) FILTER (WHERE w.is_reversal) OVER unit, 0) AS reversed,
-               BOOL_OR(w.is_reversal) OVER unit AS has_reversal
-          FROM aging_unit w
-        WINDOW unit AS (PARTITION BY w.g_key, w.cheque_id, w.root_id)
+               SUM(w.amt) OVER chain AS net,
+               SUM(w.amt) FILTER (WHERE w.depth > 0) OVER chain AS reversed,
+               MAX(w.depth) OVER chain AS reversals
+          FROM (
+            SELECT d.*, COALESCE(r.root_id, d.vid) AS root_id, COALESCE(r.depth, 0) AS depth
+              FROM aging_dated d
+              LEFT JOIN aging_root r ON r.vid = d.vid
+          ) w
+        WINDOW chain AS (PARTITION BY w.g_key, w.root_id)
       ) u
-     WHERE NOT (u.net = 0 AND (u.has_reversal OR u.cheque_id IS NOT NULL))
-       AND NOT (u.is_reversal AND u.reversed = 0)
+     WHERE NOT (u.reversals % 2 = 1 AND u.net = 0)
+       AND NOT (u.depth > 0 AND u.reversals % 2 = 0 AND u.reversed = 0)
+  ),
+  aging_cheque_vouchers AS (
+    SELECT q.voucher_id, MIN(q.id) AS cheque_id FROM cheques q WHERE q.voucher_id IS NOT NULL GROUP BY q.voucher_id
+  ),
+  aging_kept AS (
+    SELECT x.g_key, x.day, x.vno, x.ro, x.rid, x.amt
+      FROM (
+        SELECT l.*, COALESCE(o.source_cheque_id, q.cheque_id) AS cheque_id,
+               SUM(l.amt) OVER (PARTITION BY l.g_key, COALESCE(o.source_cheque_id, q.cheque_id)) AS cheque_net
+          FROM aging_live l
+          LEFT JOIN journal_vouchers o ON o.id = l.root_id
+          LEFT JOIN aging_cheque_vouchers q ON q.voucher_id = l.root_id
+      ) x
+     WHERE x.cheque_id IS NULL OR x.cheque_net <> 0
   )`;
 }
 
