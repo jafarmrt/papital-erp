@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, lte } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { bankAccounts, journalVoucherItems, journalVouchers } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
@@ -74,7 +74,42 @@ export async function runBankOpeningRateClosedYearTests(shouldRun: ShouldRun): P
       if (rialOf(own) !== 1000 * RATE || rialOf(await openingRows(closed)) !== 1050 * RATE) problems.push(`the reopened day holds ${rialOf(own)} rials, the account ${rialOf(await openingRows(closed))}`);
       if ((await rateHealthVoucherIds()).length > 0) problems.push('the list is not empty after the reopened year is corrected');
 
-      // 3) an old dollar account zeroed on a later day (rate 1 between) and made a euro account; one zeroed on its first day is not listed
+      // 3) the correction waits since yesterday: the stored rate saved again keeps it, and the form announces no other one
+      const waits = await make('Waits since yesterday', '2026-01-12');
+      await makeOldStyle(waits, 'approved');
+      const partial = await make('Partly approved', '2026-01-12');
+      const partialOpening = await makeOldStyle(partial, 'approved');
+      await FiscalYearService.executeFiscalYearClosing({ year: 1404, createOpeningVoucher: true, username: 'reg' });
+      await put(waits, { openingExchangeRate: RATE });
+      const written = await drafts(waits);
+      await change(written, { date: '2026-12-07' });
+      const told = ((await admin.get('/api/accounting/bank-accounts')).body as Array<{ id: number; openingApproved?: { atStoredRate: boolean } | null }>).find(b => b.id === waits);
+      await put(waits, { openingExchangeRate: RATE });
+      if (told?.openingApproved?.atStoredRate !== true || JSON.stringify(await drafts(waits)) !== JSON.stringify(written)) problems.push(`a day later the form is told ${JSON.stringify(told?.openingApproved)} and ${JSON.stringify(written)} became ${JSON.stringify(await drafts(waits))}`);
+      await change(written, { status: 'approved' });
+
+      // 4) two old raises after a closed year; only the later one's correction is approved before the rate changes again
+      const raised: number[] = [];
+      for (const [amount, date] of [[50, '2026-08-01'], [30, '2026-10-01']] as const) {
+        raised.push((await VoucherService.createJournalVoucher({
+          date, voucherType: 'adjustment', status: 'approved', description: 'raise at rate 1', referenceModule: 'treasury_opening', referenceId: partial, currency: 'USD',
+          items: [
+            { accountId: acc['1004'], detailedType: 'bank_account', detailedId: partial, debit: amount, credit: 0, currency: 'USD', exchangeRate: 1 },
+            { accountId: acc['4001'], detailedType: 'other', debit: 0, credit: amount, currency: 'USD', exchangeRate: 1 },
+          ],
+        })).id);
+      }
+      await put(partial, { openingExchangeRate: 90_000 });
+      const dated = await orm.select({ id: journalVouchers.id, date: journalVouchers.date }).from(journalVouchers).where(inArray(journalVouchers.id, await drafts(partial)));
+      await change(dated.filter(v => v.date === '2026-10-01').map(v => v.id), { status: 'approved' });
+      await put(partial, { openingExchangeRate: RATE });
+      await change(await drafts(partial), { status: 'approved' });
+      const early = await orm.select({ id: journalVouchers.id }).from(journalVouchers).where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), eq(journalVouchers.referenceId, partial), lte(journalVouchers.date, '2026-09-01')));
+      const onFirst = (await openingRows(partial)).filter(r => early.some(v => v.id === r.voucherId));
+      if (rialOf(onFirst) !== 1050 * RATE || rialOf(await openingRows(partial)) !== 1080 * RATE) problems.push(`the partly approved account is worth ${rialOf(onFirst)} rials on 2026-09-01 and ${rialOf(await openingRows(partial))} today`);
+      if ((await rateHealthVoucherIds()).some(id => id === partialOpening || raised.includes(id))) problems.push('the partly approved account is still listed after every approval');
+
+      // 5) an old dollar account zeroed on a later day (rate 1 between) and made a euro account; one zeroed on its first day is not listed
       const former = await make('Former dollars', '2026-11-01');
       const same = await make('Zeroed at once', '2026-11-01');
       const formerIds: number[] = [];

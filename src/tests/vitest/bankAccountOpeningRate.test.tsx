@@ -58,7 +58,7 @@ describe('opening rate of a foreign account', () => {
 
   it('the stored rate of a reopened year is announced and sent again, also when the average is right', async () => {
     const { onSave, submit, sent } = renderForm(dollarBank({ openingDateLocked: true, openingExchangeRate: 900000, openingApproved: { amount: 1000, rial: 900_000_000, rates: [1, 900000], atStoredRate: false } }));
-    expect(screen.getByTestId('opening-rate-correction').textContent).toContain('سند اصلاحی');
+    expect(screen.getByTestId('opening-rate-correction').textContent).toContain('ارزش امروز');
     submit();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(sent().openingExchangeRate).toBe(900000);

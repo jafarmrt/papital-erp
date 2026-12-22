@@ -147,10 +147,11 @@ export const isAtRate = ({ vouchers, heldWithDrafts }: OpeningHoldings, rate: Fi
 
 /**
  * What the opening balance of each account is made of, for applying a rate, for the preview of one and for the health list.
- * A day is corrected on itself. A day of a closed fiscal year is corrected on the next open day with an approved correction,
- * so what one correction moved is read where it moved it; without one, on the next open day the opening balance moved (a
- * change that still waits too, since the correction must not land after it), else today. `lock` holds the vouchers and
- * their fiscal years until the transaction ends.
+ * A day is corrected on itself. A day of a closed fiscal year is corrected on the next open day the opening balance moved: a
+ * change that still waits counts (the correction must not land after it), and so does an approved correction (what it moved
+ * is read where it moved it); without one, today. A waiting correction is no such day for the next rate, which replaces it;
+ * for what the vouchers hold together it stands on the day it was written, also when that day has passed. `lock` holds the
+ * vouchers and their fiscal years until the transaction ends.
  */
 export async function openingHoldings(
   db: DbExecutor,
@@ -178,19 +179,20 @@ export async function openingHoldings(
     currencies.delete(voucherRowCurrency(bank.currency));
     const issued = vouchers.filter(v => v.voucher.status !== 'draft');
     const closedDays = new Set<string>();
-    const corrected: string[] = [];
-    const moved: string[] = [];
+    const openDays: string[] = [];
+    const waitingDays: string[] = [];
     for (const { voucher, own } of vouchers) {
       if (await isClosed(voucher.date)) closedDays.add(voucher.date);
-      else if (!isRateCorrection(voucher, own)) moved.push(voucher.date);
-      else if (voucher.status !== 'draft') corrected.push(voucher.date);
+      else (voucher.status === 'draft' && isRateCorrection(voucher, own) ? waitingDays : openDays).push(voucher.date);
     }
-    corrected.sort();
-    moved.sort();
-    const dayOf = (date: string) => (closedDays.has(date) ? corrected.find(day => day > date) ?? moved.find(day => day > date) ?? today : date);
+    const correctedOn = (days: string[]) => {
+      const sorted = [...days].sort();
+      return (date: string) => (closedDays.has(date) ? sorted.find(day => day > date) ?? today : date);
+    };
+    const dayOf = correctedOn(openDays);
     holdings.set(bank.id, {
       vouchers, formerCurrencies: [...currencies], dayOf,
-      held: amountsByDay(issued, dayOf), heldWithDrafts: amountsByDay(vouchers, dayOf),
+      held: amountsByDay(issued, dayOf), heldWithDrafts: amountsByDay(vouchers, correctedOn([...openDays, ...waitingDays])),
     });
   }
   return holdings;
