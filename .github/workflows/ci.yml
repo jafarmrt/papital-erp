@@ -461,6 +461,50 @@ jobs:
           sudo test -f /var/lib/papital-erp/nightly-verify.lock
           if sudo test -e /var/backups/erp/.nightly-verify-tmp; then echo "::error::root worked in the backup folder of papital"; exit 1; fi
 
+      - name: The Monthly Backup Keeps The Daily One As The Service User
+        run: |
+          sudo -u papital -H bash scripts/backup-monthly.sh
+          sudo -u papital sh -c 'ls -l /var/backups/erp/monthly && test "$(ls /var/backups/erp/monthly/erp_*.dump.gz | wc -l)" = 1'
+          grep -E '^[0-9]+ [0-9]+ \* \* \* papital bash /opt/papital-erp/scripts/backup-monthly.sh' /etc/cron.d/papital-erp
+
+      - name: An Earlier Root Install Moves To The Service User And Back
+        # package 10: the layout before v11.4 (root, no limits), then scripts/move-service-user.sh with real systemd: the
+        # check changes nothing, a start that fails as the new user puts root back by itself, --rollback does it by hand
+        run: |
+          unit=/etc/systemd/system/papital-erp.service
+          runs_as() { ps -o user= -p "$(systemctl show -p MainPID --value papital-erp)" | tr -d ' '; }
+          layout() { sudo stat -c '%n %U %G %a' .env logs public/uploads media-library /var/backups/erp; sudo cat /etc/cron.d/papital-erp; runs_as; systemctl show -p MainPID -p DropInPaths papital-erp; }
+          sudo systemctl stop papital-erp
+          sudo sed -i -E '/^(User|Group|UMask|NoNewPrivileges|PrivateTmp|Protect[A-Za-z]+|RestrictSUIDSGID|LockPersonality)=/d' "$unit"
+          sudo chown -R root:root logs public/uploads media-library /var/backups/erp
+          sudo chown root:root .env && sudo chmod 600 .env
+          sudo bash scripts/install-ops-cron.sh root
+          sudo systemctl daemon-reload && sudo systemctl start papital-erp
+          bash scripts/verify-startup.sh 3000 180
+          test "$(runs_as)" = root
+          layout > "$RUNNER_TEMP/before"
+          sudo bash scripts/move-service-user.sh
+          layout | diff "$RUNNER_TEMP/before" -
+          # a unit that starts only as root
+          sudo mkdir -p "$unit.d"
+          printf '[Service]\nExecStartPre=/bin/sh -c "test $$(id -u) = 0"\n' | sudo tee "$unit.d/only-root.conf" >/dev/null
+          sudo systemctl daemon-reload
+          if sudo STARTUP_TIMEOUT=30 bash scripts/move-service-user.sh --apply; then echo "::error::a failed start was reported as done"; exit 1; fi
+          sudo rm "$unit.d/only-root.conf" && sudo systemctl daemon-reload
+          test "$(runs_as)" = root
+          layout | grep -v '^MainPID=' > "$RUNNER_TEMP/after"; grep -v '^MainPID=' "$RUNNER_TEMP/before" | diff - "$RUNNER_TEMP/after"
+          sudo bash scripts/move-service-user.sh --apply
+          test "$(runs_as)" = papital
+          test "$(sudo stat -c '%a %U %G' .env)" = "640 root papital"
+          systemctl show -p NoNewPrivileges --value papital-erp | grep -qx yes
+          systemctl show -p ProtectSystem --value papital-erp | grep -qx full
+          sudo bash scripts/move-service-user.sh --rollback
+          test "$(runs_as)" = root
+          layout | grep -v '^MainPID=' | diff "$RUNNER_TEMP/after" -
+          sudo bash scripts/move-service-user.sh --apply
+          test "$(runs_as)" = papital
+          curl -fsS http://localhost:3000/health/ready
+
       - name: App Port Answers On Every Address By Default
         run: |
           ss -ltnH 'sport = :3000'
