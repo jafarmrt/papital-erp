@@ -21,7 +21,7 @@ afterEach(cleanup);
 
 describe('treasury health banner (TD-1125)', () => {
   it('prints counts in Persian digits and names a draft voucher as a cause', () => {
-    const { container } = render(<TreasuryHealthBanner totalLedgerBalance={0} totalTreasuryBalance={5} totalDiscrepancy={5}
+    const { container } = render(<TreasuryHealthBanner totals={[{ currency: 'IRR', ledger: 0, treasury: 5, discrepancy: 5 }]}
       syncedAccountsCount={2} discrepantAccountsCount={3} totalAccountsCount={5} appCurrency="IRR" />);
     const text = container.textContent ?? '';
     expect(text).toContain('۳ حساب');

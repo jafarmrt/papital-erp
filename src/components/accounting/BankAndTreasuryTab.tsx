@@ -355,9 +355,7 @@ export function BankAndTreasuryTab({
 
       {/* Real-time Health and Discrepancy Overview Banner */}
       <TreasuryHealthBanner
-        totalLedgerBalance={summary.totalLedgerBalance}
-        totalTreasuryBalance={summary.totalTreasuryBalance}
-        totalDiscrepancy={summary.totalDiscrepancy}
+        totals={summary.totals}
         syncedAccountsCount={summary.syncedAccountsCount}
         discrepantAccountsCount={summary.discrepantAccountsCount}
         pendingApprovalAccountsCount={summary.pendingApprovalAccountsCount}

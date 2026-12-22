@@ -47,7 +47,7 @@ describe('the draft vouchers of a party card', () => {
 
 describe('the treasury health banner before any account', () => {
   it('claims no match with no account', () => {
-    render(<TreasuryHealthBanner totalLedgerBalance={0} totalTreasuryBalance={0} totalDiscrepancy={0}
+    render(<TreasuryHealthBanner totals={[]}
       syncedAccountsCount={0} discrepantAccountsCount={0} pendingApprovalAccountsCount={0} totalAccountsCount={0} appCurrency="IRR" />);
     expect(screen.getByTestId('treasury-health-empty').textContent).toContain('هنوز حساب بانکی یا صندوقی تعریف نشده است');
     expect(document.body.textContent).not.toContain(FULL_MATCH);

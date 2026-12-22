@@ -3,11 +3,11 @@ import { ShieldCheck, AlertTriangle } from 'lucide-react';
 import { rialDisplayOf } from '../../../lib/rialDisplay';
 import { formatPersianNumber } from '../../../utils';
 import { BANK_PENDING_APPROVAL_LABEL } from '../../../lib/treasury/bankSyncStatus';
+import type { BankCurrencyTotals } from '../../../lib/treasury/bankTotals';
 
 interface TreasuryHealthBannerProps {
-  totalLedgerBalance: number;
-  totalTreasuryBalance: number;
-  totalDiscrepancy: number;
+  /** v12: one total per currency; amounts of two currencies are never added up */
+  totals: BankCurrencyTotals[];
   syncedAccountsCount: number;
   discrepantAccountsCount: number;
   /** v10.1.66: accounts that differ only by a draft voucher (`pending_approval`) */
@@ -17,9 +17,7 @@ interface TreasuryHealthBannerProps {
 }
 
 export const TreasuryHealthBanner: React.FC<TreasuryHealthBannerProps> = React.memo(({
-  totalLedgerBalance,
-  totalTreasuryBalance,
-  totalDiscrepancy,
+  totals,
   syncedAccountsCount,
   discrepantAccountsCount,
   pendingApprovalAccountsCount = 0,
@@ -29,6 +27,9 @@ export const TreasuryHealthBanner: React.FC<TreasuryHealthBannerProps> = React.m
   const isHealthy = discrepantAccountsCount === 0;
   const waitsForApproval = isHealthy && pendingApprovalAccountsCount > 0;
   const rial = rialDisplayOf(appCurrency);
+  const differing = totals.filter(t => t.discrepancy > 0);
+  const lines = (list: BankCurrencyTotals[], of: 'ledger' | 'treasury' | 'discrepancy') =>
+    list.map(t => <span key={t.currency} className="block">{rial.money(t[of], t.currency)}</span>);
 
   // v11 phase 6.1t (U1): with no account there is nothing to compare; before, the banner claimed a full match of 0 of 0
   if (totalAccountsCount === 0) {
@@ -63,10 +64,10 @@ export const TreasuryHealthBanner: React.FC<TreasuryHealthBannerProps> = React.m
             <div className="flex items-center gap-2">
               <h4 className="text-sm font-bold text-slate-900 dark:text-white">
                 {!isHealthy
-                  ? `هشدار مغایرت ریالی: ${formatPersianNumber(discrepantAccountsCount)} حساب نیازمند بررسی و تطبیق`
+                  ? `هشدار مغایرت: ${formatPersianNumber(discrepantAccountsCount)} حساب نیازمند بررسی و تطبیق`
                   : waitsForApproval
                     ? `بی‌مغایرت؛ ${formatPersianNumber(pendingApprovalAccountsCount)} حساب ${BANK_PENDING_APPROVAL_LABEL}`
-                    : 'وضعیت سلامت ریالی: انطباق ۱۰۰٪ کامل خزانه‌داری با دفاتر حسابداری'}
+                    : 'وضعیت سلامت خزانه: انطباق ۱۰۰٪ کامل خزانه‌داری با دفاتر حسابداری'}
               </h4>
               <span
                 className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
@@ -91,20 +92,16 @@ export const TreasuryHealthBanner: React.FC<TreasuryHealthBannerProps> = React.m
         <div className="flex flex-wrap items-center gap-4 text-xs font-mono">
           <div className="bg-white/80 dark:bg-slate-800/80 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
             <span className="text-slate-500 block text-[11px]">مجموع مانده دفاتر حسابداری:</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200">
-              {rial.amount(totalLedgerBalance)}
-            </span>
+            <span className="font-bold text-slate-800 dark:text-slate-200" data-testid="treasury-ledger-totals">{lines(totals, 'ledger')}</span>
           </div>
           <div className="bg-white/80 dark:bg-slate-800/80 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
             <span className="text-slate-500 block text-[11px]">مجموع گردش خزانه‌داری:</span>
-            <span className="font-bold text-slate-800 dark:text-slate-200">
-              {rial.amount(totalTreasuryBalance)}
-            </span>
+            <span className="font-bold text-slate-800 dark:text-slate-200" data-testid="treasury-balance-totals">{lines(totals, 'treasury')}</span>
           </div>
-          {totalDiscrepancy > 0 && (
+          {differing.length > 0 && (
             <div className="bg-rose-100/80 dark:bg-rose-900/40 px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">
               <span className="block text-[11px]">میزان مغایرت کل:</span>
-              <span className="font-bold">{rial.amount(totalDiscrepancy)}</span>
+              <span className="font-bold" data-testid="treasury-discrepancy-totals">{lines(differing, 'discrepancy')}</span>
             </div>
           )}
         </div>

@@ -69,6 +69,19 @@ export function openPartyBalance(rows: readonly PartyForeignRow[]): PartyForeign
   return open;
 }
 
+/**
+ * The rials that settled balances left on the party (above zero: a debit nobody owes): every row at its own rate, less the
+ * open balance. It comes from a settlement before v12, or from a receipt voided after a later one had gone on account; no
+ * later move takes it off. Null when a row has no rate, since its rials say nothing until the rate is corrected.
+ */
+export function settledBalanceLeftover(rows: readonly PartyForeignRow[]): FinancialDecimal | null {
+  const live = withoutReversedPairs(rows);
+  if (!live.every(r => hasRate(r.exchangeRate))) return null;
+  return live
+    .reduce((sum, r) => sum.add(fin(r.debit).subtract(fin(r.credit)).multiply(fin(r.exchangeRate ?? 1)).round(0)), fin(0))
+    .subtract(openPartyBalance(rows).rial);
+}
+
 export interface PartyMove {
   /** a debit raises what the party owes (an invoice, a payment to them); a credit lowers it */
   side: 'debit' | 'credit';

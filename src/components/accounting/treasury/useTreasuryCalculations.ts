@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { bankTotalsByCurrency } from '../../../lib/treasury/bankTotals';
 import type { BankAccount } from '../../../types';
 
 interface UseTreasuryCalculationsParams {
@@ -14,18 +15,16 @@ export function useTreasuryCalculations({ bankAccounts }: UseTreasuryCalculation
 
   // Dynamic reconciliation & balance health summary memoization
   const summary = useMemo(() => {
-    const totalLedger = safeBankAccounts.reduce((sum, b) => sum + (Number(b.ledgerBalance ?? b.currentBalance) || 0), 0);
-    const totalTreasury = safeBankAccounts.reduce((sum, b) => sum + (Number(b.treasuryBalance ?? b.currentBalance) || 0), 0);
-    const discrepancy = safeBankAccounts.reduce((sum, b) => sum + (Number(b.discrepancy) || 0), 0);
+    const totals = bankTotalsByCurrency(safeBankAccounts.map(b => ({
+      currency: b.currency, ledgerBalance: b.ledgerBalance ?? b.currentBalance, treasuryBalance: b.treasuryBalance ?? b.currentBalance, discrepancy: b.discrepancy,
+    })));
     const syncedCount = safeBankAccounts.filter(b => b.syncStatus === 'synced').length;
     const discrepantCount = safeBankAccounts.filter(b => b.syncStatus === 'discrepant').length;
     // v10.1.66: an account whose only difference is a draft voucher is counted on its own, never as «همگام» or «مغایرت»
     const pendingApprovalCount = safeBankAccounts.filter(b => b.syncStatus === 'pending_approval').length;
 
     return {
-      totalLedgerBalance: totalLedger,
-      totalTreasuryBalance: totalTreasury,
-      totalDiscrepancy: discrepancy,
+      totals,
       syncedAccountsCount: syncedCount,
       discrepantAccountsCount: discrepantCount,
       pendingApprovalAccountsCount: pendingApprovalCount,

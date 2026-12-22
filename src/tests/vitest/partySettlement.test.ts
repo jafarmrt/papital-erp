@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openPartyBalance, planOwnMove, planPartyMove, type PartyForeignRow, type PartyMove } from '../../lib/accounting/partySettlement';
+import { openPartyBalance, planOwnMove, planPartyMove, settledBalanceLeftover, type PartyForeignRow, type PartyMove } from '../../lib/accounting/partySettlement';
 import { fin } from '../../lib/financialDecimal';
 
 // v12: the exchange difference of a customer's or supplier's foreign balance (src/lib/accounting/partySettlement.ts)
@@ -20,6 +20,28 @@ const plan = (rows: PartyForeignRow[], move: PartyMove) => {
   const result = planPartyMove(openPartyBalance(rows), move);
   return { parts: result.parts.map(p => [p.amount.toNumber(), p.exchangeRate.toNumber()]), exchange: result.exchange.toNumber() };
 };
+
+describe('the rials a settled balance left', () => {
+  const left = (rows: PartyForeignRow[]) => settledBalanceLeftover(rows)?.toNumber() ?? null;
+
+  it('are what the rows are worth beyond the open balance', () => {
+    expect(left([row(100, 500), row(-100, 600)])).toBe(-10_000);
+    expect(left([row(100, 500), row(-100, 600), row(40, 700)])).toBe(-10_000);
+    expect(left([row(-100, 500), row(100, 600), row(100, 300), row(-100, 250)])).toBe(15_000);
+  });
+
+  it('are nothing for an open balance, one settled at its own rials, or one whose row has no rate', () => {
+    expect(left([])).toBe(0);
+    expect(left([row(100, 500), row(100, 600), row(-50, 550)])).toBe(0);
+    expect(left([row(100, 500), row(100, 600), row(-200, 550)])).toBe(0);
+    expect(left([row(100, 1), row(-100, 600)])).toBeNull();
+  });
+
+  it('do not count a voucher and its reversal', () => {
+    const receipt = row(-100, 600);
+    expect(left([row(100, 500), receipt, row(100, 600, { referenceId: receipt.voucherId, referenceNumber: `REV-V${receipt.voucherNumber}` })])).toBe(0);
+  });
+});
 
 describe('the open balance', () => {
   it('adds each row at its own rate', () => {
