@@ -10502,6 +10502,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // بسته ۹ (v9.0.9، TD-421): نوع خالی در درون‌ریزی اکسل طرف حساب‌ها
   const { runCustomerImportPartyTypeTests } = await import('../regression/customerImportPartyTypeTests.js');
   results.push(...await runCustomerImportPartyTypeTests(shouldRun));
+  // full review fixes, package 5: which party a row of the party Excel file is
+  const { runCustomerImportMatchV12Tests } = await import('../regression/customerImportMatchV12Tests.js');
+  results.push(...await runCustomerImportMatchV12Tests(shouldRun));
   // بسته ۹ (v9.0.10، TD-431): رد حذف طرف حساب دارای مانده یا کار باز
   const { runCustomerDeleteGuardTests } = await import('../regression/customerDeleteGuardTests.js');
   results.push(...await runCustomerDeleteGuardTests(shouldRun));

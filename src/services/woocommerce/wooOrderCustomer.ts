@@ -2,8 +2,7 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { customers } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
-import { formatPersianPhone } from '../../utils/cardValidation.js';
-import { findActiveCustomerByName, findActiveCustomerByPhone, isCustomerNameUniqueViolation } from '../customers/customerIdentity.js';
+import { findActiveCustomerByName, findActiveCustomerByPhone, isCustomerNameUniqueViolation, namesakeCustomerName } from '../customers/customerIdentity.js';
 import { phoneMatchKey } from './phoneMatchKey.js';
 
 /**
@@ -34,10 +33,7 @@ export interface WooOrderCustomer {
   note: string;
 }
 
-/** نام متمایز خریدار هم‌نام: «نام (تلفن با ارقام فارسی)» */
-export function namesakeCustomerName(name: string, phone: string): string {
-  return `${name.trim()} (${formatPersianPhone(phone) || phone.trim()})`;
-}
+export { namesakeCustomerName };
 
 async function findOrderCustomer(tx: DbExecutor, buyer: WooOrderBuyer): Promise<WooOrderCustomer | null> {
   const row = phoneMatchKey(buyer.buyerPhone)

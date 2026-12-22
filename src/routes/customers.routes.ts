@@ -12,9 +12,10 @@ import { accountCardPageQuery } from './accounting/reports.schemas.js';
 import type { ValidatedQuery } from './accounting/accounting.schemas.js';
 import { customerBulkImportSchema } from './importRows.schemas.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { BadRequestError, NotFoundError } from '../errors/customErrors.js';
+import { NotFoundError } from '../errors/customErrors.js';
 import { parsePagination, parsePickListLimit } from '../lib/pagination.js';
 import { CustomerService } from '../services/customer.service.js';
+import { importCustomerRows } from '../services/customers/customerImport.js';
 import { getCustomerAccountCard } from '../services/customers/customerAccountCard.js';
 import { getCustomerSalesDocuments } from '../services/customers/customerDocuments.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
@@ -316,43 +317,8 @@ router.get('/customers/:id', authorizePermission(...READ_PERMISSIONS.customers),
 
 // POST /api/customers/bulk-import - Bulk import and update counterparties from Excel
 router.post('/customers/bulk-import', authorizePermission('customers.manage'), validate(customerBulkImportSchema), asyncHandler(async (req, res) => {
-  const { rows = [], updateIfExists = true } = req.body;
-
-  if (!Array.isArray(rows) || rows.length === 0) {
-    throw new BadRequestError('لیست طرفین حساب جهت ثبت ارسال نشده است.');
-  }
-
-  const result = await CustomerService.bulkImport(rows, updateIfExists);
-
-  for (const c of result.createdRecords) {
-    await logActivity({
-      req,
-      action: 'CREATE',
-      entity: c.partyType === 'supplier' ? 'تامین‌کننده' : 'طرف حساب',
-      entityId: c.id,
-      description: `ثبت دسته‌ای طرف حساب جدید "${c.name}" از طریق فایل اکسل`,
-      details: { id: c.id, name: c.name, partyType: c.partyType, phone: c.phone }
-    });
-  }
-
-  for (const u of result.updatedRecords) {
-    await logActivity({
-      req,
-      action: 'UPDATE',
-      entity: u.partyType === 'supplier' ? 'تامین‌کننده' : 'طرف حساب',
-      entityId: u.id,
-      description: `به‌روزرسانی دسته‌ای طرف حساب "${u.name}" از طریق فایل اکسل`,
-      details: { after: u.updatedData }
-    });
-  }
-
-  res.json({
-    success: true,
-    createdCount: result.createdCount,
-    updatedCount: result.updatedCount,
-    totalProcessed: result.totalProcessed,
-    errors: result.errors
-  });
+  const { rows, updateIfExists = true } = req.body;
+  res.json(await importCustomerRows(rows, { updateIfExists, req }, orm));
 }));
 
 router.post('/customers', authorizePermission('customers.manage'), validate(createCustomerValidation), asyncHandler(async (req, res) => {

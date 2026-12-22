@@ -276,7 +276,7 @@ async function cancelMoneyCase(h: Harness, wrong: string[]): Promise<string> {
     const undo = await shop.erp.post(`/api/accounting/treasury/${Number(refund?.treasuryTransactionId)}/void`, { reason: 'test: the wrong account' });
     if (undo.status !== 200) wrong.push(`setup: voiding the payment: ${brief(undo)}`);
     const again = await detailOf(shop, order);
-    if (again.refund?.status !== 'open' || again.refund?.treasuryNumber !== payout?.transactionNumber || again.actions.refund !== true || (await buyerView(shop, order)).refund?.returned !== false || (await followUps(shop)).get(order.id) !== 'refund') {
+    if (again.refund?.status !== 'open' || again.refund?.treasuryNumber !== payout?.transactionNumber || again.actions.refund !== true || ((await buyerView(shop, order)).refund as Body | null)?.returned !== false || (await followUps(shop)).get(order.id) !== 'refund') {
       wrong.push(`a refund whose payment was voided: ${JSON.stringify([again.refund, again.actions])}`);
     }
     const anew = await act(shop, order, 'refund-paid', { reference: `B${tag}5` });
