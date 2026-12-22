@@ -5,7 +5,6 @@ import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
 import { FinancialHealthService } from '../../services/accounting/financialHealth.service.js';
-import { FiscalYearService } from '../../services/accounting/fiscalYear.service.js';
 import { BankAccountService } from '../../services/accounting/treasury/bankAccount.service.js';
 import { VoucherService } from '../../services/accounting/voucher.service.js';
 import { VoucherSyncService } from '../../services/accounting/voucherSync.service.js';
