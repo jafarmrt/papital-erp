@@ -10,9 +10,9 @@ import { isoToJalaliDate, toStorageDate } from '../../../utils/calendarDate.js';
  * report without an end date is the balance on the account's card.
  *
  * - A voided row counts on its own day and its reversal takes the amount off the same side on the day of the void: a voided
- *   receipt is less received, not a payment, and the report of an earlier period stays as it was.
+ *   receipt is less received, not a payment, and the report of an earlier period stays as it was. An old reversal that was
+ *   itself voided (possible before v9.0.67) follows the first row of its chain.
  * - A cleared cheque counts on the day it cleared (the last «passed» step of its history, else its due date).
- *   An old reversal that was itself voided (possible before v9.0.67) follows the first row of its chain.
  * - The two sides of a transfer between own accounts (`transferSideIds`: one payment and one receipt of one voucher), and
  *   their reversals, are transfers, neither received nor paid. A transfer without a voucher has no link between its sides.
  * - Every currency has its own totals, and an inactive account is in the rows and the months alike.
@@ -34,7 +34,7 @@ const clearedOn = sql`COALESCE(
 
 /**
  * every move of the accounts' money: its account, day, side (`receipt` | `payment`), signed amount and whether it is a
- * transfer. `treasury_rows` marks the two sides of a transfer in one pass; `reversal_roots` leads a reversal to the row its
+ * transfer. `treasury_rows` marks the two sides of a transfer in one pass; `reversal_chain` leads a reversal to the row its
  * chain started from, whose side it takes from or gives back to.
  */
 const movesCte = sql`treasury_rows AS (
@@ -128,6 +128,7 @@ export async function buildCashFlowReport(params: { startDate?: string; endDate?
                COALESCE(SUM(x.amount) FILTER (WHERE x.in_period AND NOT x.transfer AND x.side = 'receipt'), 0)::text AS receipts,
                COALESCE(SUM(x.amount) FILTER (WHERE x.in_period AND NOT x.transfer AND x.side = 'payment'), 0)::text AS payments,
                COALESCE(SUM(x.change) FILTER (WHERE x.in_period AND x.transfer), 0)::text AS transfers,
+               COUNT(*) FILTER (WHERE x.in_period)::int AS moves,
                COUNT(*) FILTER (WHERE x.in_period AND x.standing)::int AS standing
           FROM dated x
          GROUP BY GROUPING SETS ((x.bank_id), (x.currency, x.money_day))`),
@@ -151,7 +152,8 @@ export async function buildCashFlowReport(params: { startDate?: string; endDate?
     };
     const active = Number(bank.is_active ?? 1) === 1;
     const startsLater = Boolean(end) && String(bank.started_on ?? '') > String(end);
-    if (isEmpty(amounts) && (!active || startsLater)) continue;
+    // an account that has nothing to show is left out: closed, or not open yet, with no balance and no move in the period
+    if (isEmpty(amounts) && Number(row?.moves ?? 0) === 0 && (!active || startsLater)) continue;
     const currency = String(bank.currency);
     const group = byCurrency.get(currency)
       ?? { totals: { opening: fin(0), started: fin(0), receipts: fin(0), payments: fin(0), transfers: fin(0) }, accounts: [] };

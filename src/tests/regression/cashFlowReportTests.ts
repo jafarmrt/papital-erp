@@ -88,7 +88,10 @@ async function cashFlowCase(h: Harness, wrong: string[]): Promise<string> {
   const voidedTransfer = await TreasuryTransactionService.createTreasuryTransfer({ amount: 50_000, fromBankAccountId: a, toBankAccountId: b, date: d(3), username: 'v12' });
   await move(usd, 'receipt', 7, d(5), { currency: 'USD', exchangeRate: 600_000 });
   await move(off, 'receipt', 90_000, d(5));
-  await h.q('UPDATE bank_accounts SET is_active = 0 WHERE id = $1', [off]);
+  const quiet = await account('quiet', 'bank', 0, d(60));
+  const givenBack = await move(quiet, 'receipt', 30_000, d(5));
+  await TreasuryTransactionService.voidTreasuryTransaction(givenBack, { reason: 'v12 test', username: 'v12' });
+  await h.q('UPDATE bank_accounts SET is_active = 0 WHERE id = ANY($1::int[])', [[off, quiet]]);
   const cheque = async (type: 'received' | 'paid', amount: number, clearedOn: string) => {
     const row = await ChequeLifecycleService.createCheque({
       type, chequeNumber: `CF${type}-${h.tag}`, bankName: 'ملی', issueDate: d(12), dueDate: d(6), amount, bankAccountId: a, ...party,
@@ -122,6 +125,8 @@ async function cashFlowCase(h: Harness, wrong: string[]): Promise<string> {
   expectAccount('A in the period', month, a, { opening: 3_000_000, started: 0, receipts: 600_000, payments: 450_000, transfers: -250_000, closing: 2_900_000 });
   expectAccount('B in the period', month, b, { opening: 0, started: 500_000, receipts: 0, payments: 0, transfers: 250_000, closing: 750_000 });
   expectAccount('the inactive account', month, off, { opening: 0, receipts: 90_000, closing: 90_000 });
+  expectAccount('the inactive account whose money was given back', month, quiet, { opening: 0, receipts: 0, payments: 0, closing: 0 });
+  if (accountOf(await report(`?startDate=${d(9)}&endDate=${d(8)}`), quiet)) wrong.push('an inactive account with no money and no move is listed');
   if (accountOf(month, off)?.active !== false) wrong.push('the inactive account is not marked');
 
   // 3) an earlier period keeps the receipt that was voided later; a day before the account started has none of its money

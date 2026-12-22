@@ -82,7 +82,7 @@ export const CashFlowModal: React.FC<CashFlowModalProps> = ({
             disabled={isLoading}
             className="px-3 py-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition cursor-pointer disabled:opacity-50 mr-auto"
           >
-            {isLoading ? 'در حال دریافت...' : 'اعمال فیلتر'}
+            {isLoading ? 'در حال دریافت...' : 'نمایش گزارش'}
           </button>
         </div>
 
@@ -104,7 +104,7 @@ export const CashFlowModal: React.FC<CashFlowModalProps> = ({
             )}
           </div>
         ) : (
-          <div className="py-8 text-center text-xs text-slate-500">گزارش خوانده نشد؛ «اعمال فیلتر» را دوباره بزنید.</div>
+          <div className="py-8 text-center text-xs text-slate-500">گزارش خوانده نشد؛ «نمایش گزارش» را دوباره بزنید.</div>
         )}
 
         <div className="flex justify-end mt-4 pt-3 border-t border-slate-200 dark:border-slate-700">
