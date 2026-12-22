@@ -49,8 +49,11 @@ export function CashFlowCurrencySection({ group, titled }: { group: CashFlowCurr
   return (
     <section aria-label={`جریان نقدینگی ${formatCurrencyLabel(currency)}`} className="space-y-4">
       {titled && <h4 className="text-sm font-black text-slate-800 dark:text-slate-100">{formatCurrencyLabel(currency)}</h4>}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <SumCard label="مانده اول دوره" icon={<Landmark size={14} />} tone={plain}>{money(totals.opening)}</SumCard>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <SumCard label="مانده اول دوره" icon={<Landmark size={14} />} tone={plain}>
+          {money(totals.opening)}
+          {!isZero(totals.started) && <div className="mt-1 text-[11px] font-normal font-sans">به‌علاوه موجودی آغاز حساب‌های تازه: {money(totals.started)}</div>}
+        </SumCard>
         <SumCard label="ورودی نقدینگی" icon={<ArrowDownLeft size={14} />} tone="bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300">{money(totals.receipts)}</SumCard>
         <SumCard label="خروجی نقدینگی" icon={<ArrowUpRight size={14} />} tone="bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300">{money(totals.payments)}</SumCard>
         <SumCard label="جریان خالص نقد" icon={<Scale size={14} />} tone={netTone}>{money(totals.net)}</SumCard>

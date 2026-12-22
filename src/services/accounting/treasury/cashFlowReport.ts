@@ -12,6 +12,7 @@ import { isoToJalaliDate, toStorageDate } from '../../../utils/calendarDate.js';
  * - A voided row counts on its own day and its reversal takes the amount off the same side on the day of the void: a voided
  *   receipt is less received, not a payment, and the report of an earlier period stays as it was.
  * - A cleared cheque counts on the day it cleared (the last «passed» step of its history, else its due date).
+ *   An old reversal that was itself voided (possible before v9.0.67) follows the first row of its chain.
  * - The two sides of a transfer between own accounts (`transferSideIds`: one payment and one receipt of one voucher), and
  *   their reversals, are transfers, neither received nor paid. A transfer without a voucher has no link between its sides.
  * - Every currency has its own totals, and an inactive account is in the rows and the months alike.
@@ -31,29 +32,43 @@ const clearedOn = sql`COALESCE(
     ORDER BY h.n DESC LIMIT 1),
   q.due_date)`;
 
-/** every move of the accounts' money: its account, day, side (`receipt` | `payment`), signed amount and whether it is a transfer */
-const movesCte = sql`transfer_vouchers AS (
-    SELECT t.voucher_id
+/**
+ * every move of the accounts' money: its account, day, side (`receipt` | `payment`), signed amount and whether it is a
+ * transfer. `treasury_rows` marks the two sides of a transfer in one pass; `reversal_roots` leads a reversal to the row its
+ * chain started from, whose side it takes from or gives back to.
+ */
+const movesCte = sql`treasury_rows AS (
+    SELECT t.id, t.bank_account_id, t.date, t.type, t.amount, t.method, t.status, t.reversal_of_id, t.is_deleted,
+           t.method = 'bank_transfer' AND t.voucher_id IS NOT NULL AND t.reversal_of_id IS NULL
+             AND COUNT(*) FILTER (WHERE t.type = 'payment' AND t.method = 'bank_transfer' AND t.reversal_of_id IS NULL AND t.is_deleted = 0) OVER same_voucher = 1
+             AND COUNT(*) FILTER (WHERE t.type = 'receipt' AND t.method = 'bank_transfer' AND t.reversal_of_id IS NULL AND t.is_deleted = 0) OVER same_voucher = 1 AS transfer
       FROM treasury_transactions t
-     WHERE t.is_deleted = 0 AND t.method = 'bank_transfer' AND t.voucher_id IS NOT NULL AND t.reversal_of_id IS NULL
-     GROUP BY t.voucher_id
-    HAVING COUNT(*) FILTER (WHERE t.type = 'payment') = 1 AND COUNT(*) FILTER (WHERE t.type = 'receipt') = 1
+    WINDOW same_voucher AS (PARTITION BY t.voucher_id)
+  ),
+  reversal_chain AS (
+    SELECT t.id, t.reversal_of_id AS root_id FROM treasury_transactions t WHERE t.is_deleted = 0 AND t.reversal_of_id IS NOT NULL
+    UNION
+    SELECT c.id, o.reversal_of_id FROM reversal_chain c JOIN treasury_transactions o ON o.id = c.root_id WHERE o.reversal_of_id IS NOT NULL
   ),
   moves AS (
-    SELECT t.bank_account_id AS account_id, ${isoDay(sql`t.date`)} AS day,
-           CASE WHEN (t.type = 'receipt') = (t.reversal_of_id IS NULL) THEN 'receipt' ELSE 'payment' END AS side,
-           CASE WHEN t.reversal_of_id IS NULL THEN t.amount ELSE -t.amount END AS amount,
-           COALESCE(o.method, t.method) = 'bank_transfer'
-             AND EXISTS (SELECT 1 FROM transfer_vouchers x WHERE x.voucher_id = CASE WHEN t.reversal_of_id IS NULL THEN t.voucher_id ELSE o.voucher_id END) AS transfer,
-           t.reversal_of_id IS NULL AND t.status IS DISTINCT FROM 'voided' AS standing
-      FROM treasury_transactions t
-      LEFT JOIN treasury_transactions o ON o.id = t.reversal_of_id
-     WHERE t.is_deleted = 0 AND t.method <> 'cheque'
+    SELECT t.bank_account_id AS account_id, ${isoDay(sql`t.date`)} AS day, t.type AS side, t.amount, t.transfer, t.status IS DISTINCT FROM 'voided' AS standing
+      FROM treasury_rows t
+     WHERE t.is_deleted = 0 AND t.method <> 'cheque' AND t.reversal_of_id IS NULL
+    UNION ALL
+    SELECT t.bank_account_id, ${isoDay(sql`t.date`)}, x.side, CASE WHEN t.type = x.side THEN t.amount ELSE -t.amount END, COALESCE(r.transfer, FALSE), FALSE
+      FROM reversal_chain c
+      LEFT JOIN treasury_rows r ON r.id = c.root_id
+      JOIN treasury_transactions t ON t.id = c.id
+     CROSS JOIN LATERAL (SELECT COALESCE(r.type, CASE WHEN t.type = 'receipt' THEN 'payment' ELSE 'receipt' END) AS side) x
+     WHERE t.method <> 'cheque' AND r.reversal_of_id IS NULL
     UNION ALL
     SELECT q.bank_account_id, ${isoDay(clearedOn)}, CASE WHEN q.type = 'received' THEN 'receipt' ELSE 'payment' END, q.amount, FALSE, TRUE
       FROM cheques q
      WHERE q.is_deleted = 0 AND q.status = 'passed'
   )`;
+
+/** the account's currency code, upper case, IRR when empty; null without an account */
+const bankCurrency = sql`CASE WHEN b.id IS NOT NULL THEN COALESCE(NULLIF(UPPER(TRIM(b.currency)), ''), 'IRR') END`;
 
 interface Totals { opening: FinancialDecimal; started: FinancialDecimal; receipts: FinancialDecimal; payments: FinancialDecimal; transfers: FinancialDecimal }
 
@@ -76,7 +91,7 @@ function firstBalance(bank: Row, start: string | null, end: string | null): Pick
 function monthsOf(days: Row[]): CashFlowMonth[] {
   const byMonth = new Map<string, { receipts: FinancialDecimal; payments: FinancialDecimal }>();
   for (const row of days) {
-    const day = String(row.day ?? '');
+    const day = String(row.money_day ?? '');
     const month = isoToJalaliDate(day).slice(0, 7) || day.slice(0, 7);
     const sums = byMonth.get(month) ?? { receipts: fin(0), payments: fin(0) };
     byMonth.set(month, { receipts: sums.receipts.add(fin(String(row.receipts))), payments: sums.payments.add(fin(String(row.payments))) });
@@ -92,38 +107,37 @@ export async function buildCashFlowReport(params: { startDate?: string; endDate?
   const beforePeriod = start ? sql`m.day < ${start}` : sql`FALSE`;
   const inPeriod = sql`${start ? sql`m.day >= ${start}` : sql`TRUE`} AND ${end ? sql`m.day <= ${end}` : sql`TRUE`}`;
 
-  const { banks, sums, days, loose } = await orm.transaction(async (tx) => {
+  const { banks, sums } = await orm.transaction(async (tx) => {
     const read = async (query: SQL): Promise<Row[]> => ((await tx.execute(query)) as unknown as { rows: Row[] }).rows;
     return {
       banks: await read(sql`
-        SELECT b.id, b.title, b.type, COALESCE(NULLIF(UPPER(TRIM(b.currency)), ''), 'IRR') AS currency, b.is_active, b.initial_balance::text AS initial_balance,
+        SELECT b.id, b.title, b.type, ${bankCurrency} AS currency, b.is_active, b.initial_balance::text AS initial_balance,
                ${isoDay(sql`NULLIF(b.opening_date, '')`)} AS started_on
           FROM bank_accounts b WHERE b.is_deleted = 0 ORDER BY b.id`),
+      // one pass over the moves: a row per account, and a row per currency and day of the period for the months
       sums: await read(sql`
-        WITH ${movesCte}
-        SELECT m.account_id,
-               COALESCE(SUM(CASE WHEN m.side = 'receipt' THEN m.amount ELSE -m.amount END) FILTER (WHERE ${beforePeriod}), 0)::text AS before,
-               COALESCE(SUM(m.amount) FILTER (WHERE ${inPeriod} AND NOT m.transfer AND m.side = 'receipt'), 0)::text AS receipts,
-               COALESCE(SUM(m.amount) FILTER (WHERE ${inPeriod} AND NOT m.transfer AND m.side = 'payment'), 0)::text AS payments,
-               COALESCE(SUM(CASE WHEN m.side = 'receipt' THEN m.amount ELSE -m.amount END) FILTER (WHERE ${inPeriod} AND m.transfer), 0)::text AS transfers
-          FROM moves m GROUP BY m.account_id`),
-      days: await read(sql`
-        WITH ${movesCte}
-        SELECT COALESCE(NULLIF(UPPER(TRIM(b.currency)), ''), 'IRR') AS currency, m.day,
-               COALESCE(SUM(m.amount) FILTER (WHERE m.side = 'receipt'), 0)::text AS receipts,
-               COALESCE(SUM(m.amount) FILTER (WHERE m.side = 'payment'), 0)::text AS payments
-          FROM moves m JOIN bank_accounts b ON b.id = m.account_id AND b.is_deleted = 0
-         WHERE ${inPeriod} AND NOT m.transfer
-         GROUP BY 1, 2`),
-      loose: await read(sql`
-        WITH ${movesCte}
-        SELECT COUNT(*)::int AS n
-          FROM moves m LEFT JOIN bank_accounts b ON b.id = m.account_id AND b.is_deleted = 0
-         WHERE ${inPeriod} AND m.standing AND b.id IS NULL`),
+        WITH RECURSIVE ${movesCte},
+        dated AS (
+          SELECT m.*, b.id AS bank_id, ${bankCurrency} AS currency, ${beforePeriod} AS before_period, ${inPeriod} AS in_period,
+                 CASE WHEN m.side = 'receipt' THEN m.amount ELSE -m.amount END AS change,
+                 CASE WHEN ${inPeriod} AND NOT m.transfer THEN m.day END AS money_day
+            FROM moves m LEFT JOIN bank_accounts b ON b.id = m.account_id AND b.is_deleted = 0
+        )
+        SELECT GROUPING(x.bank_id) AS by_day, x.bank_id, x.currency, x.money_day,
+               COALESCE(SUM(x.change) FILTER (WHERE x.before_period), 0)::text AS before,
+               COALESCE(SUM(x.amount) FILTER (WHERE x.in_period AND NOT x.transfer AND x.side = 'receipt'), 0)::text AS receipts,
+               COALESCE(SUM(x.amount) FILTER (WHERE x.in_period AND NOT x.transfer AND x.side = 'payment'), 0)::text AS payments,
+               COALESCE(SUM(x.change) FILTER (WHERE x.in_period AND x.transfer), 0)::text AS transfers,
+               COUNT(*) FILTER (WHERE x.in_period AND x.standing)::int AS standing
+          FROM dated x
+         GROUP BY GROUPING SETS ((x.bank_id), (x.currency, x.money_day))`),
     };
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 
-  const sumsOf = new Map(sums.map(row => [Number(row.account_id), row]));
+  const accountSums = sums.filter(row => Number(row.by_day) === 0);
+  const sumsOf = new Map(accountSums.filter(row => row.bank_id !== null).map(row => [Number(row.bank_id), row]));
+  const withoutAccount = Number(accountSums.find(row => row.bank_id === null)?.standing ?? 0);
+  const days = sums.filter(row => Number(row.by_day) === 1 && row.currency !== null && row.money_day !== null);
   const byCurrency = new Map<string, { totals: Totals; accounts: CashFlowAccountRow[] }>();
   for (const bank of banks) {
     const row = sumsOf.get(Number(bank.id));
@@ -161,5 +175,5 @@ export async function buildCashFlowReport(params: { startDate?: string; endDate?
       accounts: group.accounts,
       months: monthsOf(days.filter(d => d.currency === currency)),
     }));
-  return { period: { startDate: start, endDate: end }, currencies, withoutAccount: Number(loose[0]?.n ?? 0) };
+  return { period: { startDate: start, endDate: end }, currencies, withoutAccount };
 }

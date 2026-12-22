@@ -53,6 +53,8 @@ describe('cash flow window', () => {
     for (const [label, amount] of [['مانده اول دوره', '۳٬۰۰۰٬۰۰۰'], ['ورودی نقدینگی', '۶۰۰٬۰۰۰'], ['خروجی نقدینگی', '۴۵۰٬۰۰۰'], ['جریان خالص نقد', '۱۵۰٬۰۰۰'], ['مانده پایان دوره', '۳٬۶۵۰٬۰۰۰']]) {
       expect(within(rial).getByText(label).parentElement?.textContent).toContain(amount);
     }
+    // the first balance of an account that started in the period: without it the cards would not add up
+    expect(within(rial).getByText('مانده اول دوره').parentElement?.textContent).toContain('۵۰۰٬۰۰۰');
     const bank = within(rial).getByText('بانک الف').closest('tr') as HTMLElement;
     expect(bank.textContent).toContain('۲٬۹۰۰٬۰۰۰');
     expect(within(rial).getByText('صندوق ب').closest('tr')?.textContent).toMatch(/صندوق، غیرفعال.*۵۰۰٬۰۰۰.*۷۵۰٬۰۰۰/);
@@ -65,17 +67,19 @@ describe('cash flow window', () => {
     expect(within(dollars).queryByText('انتقال بین حساب‌ها')).toBeNull();
     expect(within(dollars).queryByText('موجودی آغاز حساب')).toBeNull();
     expect(within(dollars).queryByText('جمع')).toBeNull();
+    expect(within(dollars).queryByText(/حساب‌های تازه/)).toBeNull();
     expect(screen.getByText(/^۲ دریافت، پرداخت یا چک قدیمی/)).toBeTruthy();
   });
 
   it('says when there is no account and when the read failed', async () => {
     fetchJson.mockResolvedValueOnce({ period: { startDate: null, endDate: null }, currencies: [], withoutAccount: 0 } satisfies CashFlowReport);
     const { unmount } = renderWindow();
-    expect(await screen.findByText('هنوز هیچ حساب بانک یا صندوقی ثبت نشده است.')).toBeTruthy();
+    expect(await screen.findByText('تا پایان این بازه هیچ حساب بانک یا صندوقی باز نبوده است.')).toBeTruthy();
     unmount();
 
     fetchJson.mockRejectedValueOnce(new Error(''));
     renderWindow();
     await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith('دریافت گزارش جریان نقدینگی انجام نشد'));
+    expect(screen.getByText(/^گزارش خوانده نشد/)).toBeTruthy();
   });
 });

@@ -134,6 +134,11 @@ async function cashFlowCase(h: Harness, wrong: string[]): Promise<string> {
   expectAccount('A on the day of the void', voidDay, a, { opening: 3_250_000, receipts: -400_000, payments: 0, transfers: 50_000, closing: 2_900_000 });
   expectAccount('B on the day of the void', voidDay, b, { opening: 800_000, transfers: -50_000, closing: 750_000 });
 
+  // a cheque counts on the day it cleared, not on its due date
+  const cleared = await report(`?startDate=${d(2)}&endDate=${d(2)}`);
+  expectAccount('A on the day the received cheque cleared', cleared, a, { receipts: 600_000, payments: 0 });
+  expectAccount('A on the due day of the cheques', await report(`?startDate=${d(6)}&endDate=${d(6)}`), a, { receipts: 0, payments: 0 });
+
   // 5) currencies apart, and in each the totals are the sum of its accounts and of its months
   if (month.currencies[0]?.currency !== 'IRR') wrong.push(`first currency: ${month.currencies[0]?.currency}`);
   const dollars = month.currencies.find(c => c.currency === 'USD');
@@ -155,6 +160,18 @@ async function cashFlowCase(h: Harness, wrong: string[]): Promise<string> {
   const jalali = await report(`?startDate=${encodeURIComponent(isoToJalaliDate(d(18)))}&endDate=${encodeURIComponent(isoToJalaliDate(today))}`);
   if (JSON.stringify(jalali) !== JSON.stringify(month)) wrong.push('a Jalali range answers another report');
   if (month.withoutAccount < 1) wrong.push(`rows without an account: ${month.withoutAccount}`);
+  // 7) an old reversal that was itself voided gives the money back to the side it was taken from
+  const revive = async (of: number, type: 'receipt' | 'payment', amount: number, bankAccountId: number) => h.q(
+    `INSERT INTO treasury_transactions (transaction_number, type, date, method, amount, currency, bank_account_id, party_name, reversal_of_id)
+     SELECT $1, $2, $3, 'bank_transfer', $4, 'IRR', $5, 'ERP-TEST-MARKER cash flow', r.id FROM treasury_transactions r WHERE r.reversal_of_id = $6`,
+    [`CF-REV-${of}-${h.tag}`, type, today, amount, bankAccountId, of]);
+  await revive(voidedReceipt, 'receipt', 400_000, a);
+  await revive(Number(voidedTransfer.payment.id), 'payment', 50_000, a);
+  await revive(Number(voidedTransfer.receipt.id), 'receipt', 50_000, b);
+  const revived = await report(`?startDate=${today}&endDate=${today}`);
+  expectAccount('A after the revived rows', revived, a, { opening: 3_250_000, receipts: 0, payments: 0, transfers: 0, closing: 3_250_000 });
+  expectAccount('B after the revived rows', revived, b, { opening: 800_000, transfers: 0, closing: 800_000 });
+
   await h.q('UPDATE treasury_transactions SET is_deleted = 1 WHERE transaction_number = ANY($1::text[])', [[`CF-CHQ-${h.tag}`, `CF-LOOSE-${h.tag}`]]);
   const without = await report(`?startDate=${d(18)}&endDate=${today}`);
   if (without.withoutAccount !== month.withoutAccount - 1) wrong.push(`rows without an account after deleting one: ${without.withoutAccount}`);

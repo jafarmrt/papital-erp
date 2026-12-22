@@ -13,7 +13,7 @@ export interface CashFlowAmounts {
   receipts: string;
   /** money that went out, a voided payment taken off on the day it was voided */
   payments: string;
-  /** moves between the business's own accounts: in less out (zero over all the accounts of a currency) */
+  /** moves between the business's own accounts: in less out (zero over a currency, but for an old transfer voided on one side) */
   transfers: string;
   /** opening + started + receipts − payments + transfers: the account card's balance when the period runs to today */
   closing: string;
@@ -57,5 +57,5 @@ export const CASH_FLOW_ACCOUNT_TYPES: Readonly<Record<string, string>> = {
   bank: 'بانک',
   cash: 'صندوق',
   pos: 'کارتخوان',
-  petty_cash: 'تنخواه',
+  petty_cash: 'تنخواه‌گردان',
 };

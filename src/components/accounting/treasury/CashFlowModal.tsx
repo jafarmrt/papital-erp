@@ -38,6 +38,7 @@ export const CashFlowModal: React.FC<CashFlowModalProps> = ({
   }, [isOpen]);
 
   if (!isOpen) return null;
+  const currencies = Array.isArray(report?.currencies) ? report.currencies : [];
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -92,10 +93,10 @@ export const CashFlowModal: React.FC<CashFlowModalProps> = ({
             <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">
               ورودی و خروجی، پولی است که در این بازه به حساب‌ها رسیده یا از آن‌ها رفته است؛ چک در روز وصول شمرده می‌شود و ردیف باطل‌شده در روز ابطال از همان ستون کم می‌شود. اگر «تا تاریخ» خالی باشد، مانده پایان همان مانده حساب در صفحه خزانه است.
             </p>
-            {report.currencies.map(group => (
-              <CashFlowCurrencySection key={group.currency} group={group} titled={report.currencies.length > 1} />
+            {currencies.map(group => (
+              <CashFlowCurrencySection key={group.currency} group={group} titled={currencies.length > 1} />
             ))}
-            {report.currencies.length === 0 && <div className="py-8 text-center text-xs text-slate-500">هنوز هیچ حساب بانک یا صندوقی ثبت نشده است.</div>}
+            {currencies.length === 0 && <div className="py-8 text-center text-xs text-slate-500">تا پایان این بازه هیچ حساب بانک یا صندوقی باز نبوده است.</div>}
             {report.withoutAccount > 0 && (
               <p className="text-xs text-amber-700 dark:text-amber-300">
                 {formatPersianNumber(report.withoutAccount)} دریافت، پرداخت یا چک قدیمیِ این بازه به هیچ حسابی وصل نیست و در این گزارش نیامده است.
@@ -103,7 +104,7 @@ export const CashFlowModal: React.FC<CashFlowModalProps> = ({
             )}
           </div>
         ) : (
-          <div className="py-8 text-center text-xs text-slate-500">اطلاعاتی برای نمایش وجود ندارد.</div>
+          <div className="py-8 text-center text-xs text-slate-500">گزارش خوانده نشد؛ «اعمال فیلتر» را دوباره بزنید.</div>
         )}
 
         <div className="flex justify-end mt-4 pt-3 border-t border-slate-200 dark:border-slate-700">
