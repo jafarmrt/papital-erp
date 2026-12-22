@@ -11,7 +11,7 @@ import { brief, world } from './receiptsOnInvoicesV11Tests.js';
  * The exchange difference with amounts that do not round: documents with VAT, a discount or two kinds of stock after an
  * advance, a return that closes the balance, large amounts and two currencies of one customer. Every row of a voucher is
  * rounded to the rial by itself, so the exchange row has to be read from the voucher's own rows; each voucher here balances
- * to the rial.
+ * to the rial, also one that settles nothing (a rial off, its fiscal year could not be closed).
  */
 
 type Party = { id: number; name: string };
@@ -55,21 +55,14 @@ async function currencyWorld(admin: Awaited<ReturnType<typeof sandboxAdminClient
   return { ...w, acc, money, document, balance };
 }
 
-/** the live vouchers that have an exchange row, and how far each is from balance in rials (each row at its own rate) */
-async function exchangeVouchers(accounts: number[]): Promise<Array<{ number: number; off: number; exchange: number; rows: number }>> {
-  const all = await orm.select({ number: journalVouchers.voucherNumber, accountId: journalVoucherItems.accountId, debit: journalVoucherItems.debit, credit: journalVoucherItems.credit, currency: journalVoucherItems.currency, rate: journalVoucherItems.exchangeRate })
+/** the live vouchers that are out of balance in rials, each row at its own rate, rounded by itself */
+async function outOfBalance(): Promise<string[]> {
+  const all = await orm.select({ number: journalVouchers.voucherNumber, debit: journalVoucherItems.debit, credit: journalVoucherItems.credit, currency: journalVoucherItems.currency, rate: journalVoucherItems.exchangeRate })
     .from(journalVoucherItems).innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
     .where(and(eq(journalVouchers.isDeleted, 0), eq(journalVoucherItems.isDeleted, 0))).orderBy(asc(journalVouchers.id));
-  const vouchers = new Map<number, { number: number; off: number; exchange: number; rows: number }>();
-  for (const r of all) {
-    const v = vouchers.get(r.number) ?? { number: r.number, off: 0, exchange: 0, rows: 0 };
-    const rial = fin(r.debit).subtract(fin(r.credit)).multiply(r.currency === 'IRR' ? 1 : fin(r.rate ?? 1)).round(0).toNumber();
-    v.off += rial;
-    v.rows += 1;
-    if (accounts.includes(r.accountId)) v.exchange -= rial;
-    vouchers.set(r.number, v);
-  }
-  return [...vouchers.values()].filter(v => v.exchange !== 0);
+  const off = new Map<number, number>();
+  for (const r of all) off.set(r.number, (off.get(r.number) ?? 0) + fin(r.debit).subtract(fin(r.credit)).multiply(r.currency === 'IRR' ? 1 : fin(r.rate ?? 1)).round(0).toNumber());
+  return [...off].filter(([, rials]) => rials !== 0).map(([number, rials]) => `voucher ${number} is ${rials} rials out of balance`);
 }
 
 export async function runSettlementExchangeRoundingTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
@@ -108,8 +101,6 @@ export async function runSettlementExchangeRoundingTests(shouldRun: ShouldRun): 
         const left = await w.balance(back, '1201');
         if (left.amount !== 0 || left.rial !== 0) problems.push(`after a return of ${price} with VAT the customer has ${JSON.stringify(left)}`);
       }
-      const off = (await exchangeVouchers([w.acc['5201'], w.acc['7008']])).filter(v => v.off !== 0);
-      if (off.length > 0) problems.push(`vouchers with an exchange row are out of balance: ${JSON.stringify(off)}`);
 
       // an advance at the invoice's own rate: no exchange row, whatever the VAT rounds to
       for (const price of PRICES) {
@@ -119,6 +110,18 @@ export async function runSettlementExchangeRoundingTests(shouldRun: ShouldRun): 
         const same = await w.balance(customer, '1201');
         if (same.exchange !== 0) problems.push(`an invoice of ${price} at the advance's own rate has an exchange difference of ${same.exchange}`);
       }
+
+      // nothing to settle: a customer without an advance, a buyer the app does not know, and an amount above 10,000 units
+      const discounted = (price: number) => [{ itemId: w.item.id, quantity: 1, unit_price: price, discount: 1.27 }];
+      for (const price of [...PRICES, 45_678.91, 98_765.43]) {
+        const customer = await createTestCustomer();
+        const sold = stored(`an invoice of ${price} without an advance`, await w.document('invoice', customer, discounted(price), { vatPercent: 10 }));
+        const { exchange } = await w.balance(customer, '1201');
+        if (Math.abs(exchange) > 3 || (price < 10_000 && exchange !== 0)) problems.push(`an invoice of ${price} without an advance has an exchange row of ${exchange}`);
+        stored('its return', await w.document('return', customer, [{ itemId: w.item.id, quantity: 1, unit_price: fin(price).subtract(1.27).toNumber() }], { returnOfDocumentId: sold }));
+        stored(`an invoice of ${price} to an unknown buyer`, await w.document('invoice', customer, discounted(price), { vatPercent: 10, partyId: undefined, buyer_name: `Walk-in ${price}` }));
+      }
+      problems.push(...await outOfBalance());
       assertNoProblems(problems);
       return `${PRICES.length} amounts, each with a discount, VAT, two kinds of stock and a return: every voucher is stored and balances to the rial.`;
     }));
@@ -164,8 +167,7 @@ export async function runSettlementExchangeRoundingTests(shouldRun: ShouldRun): 
       const closed = await w.balance(both, '1201', 'EUR');
       if (JSON.stringify(closed) !== JSON.stringify({ amount: 0, rial: 0, exchange: 1_000_000 })) problems.push(`the euros end at ${JSON.stringify(closed)}`);
 
-      const off = (await exchangeVouchers([w.acc['5201'], w.acc['7008']])).filter(v => v.off !== 0);
-      if (off.length > 0) problems.push(`vouchers with an exchange row are out of balance: ${JSON.stringify(off)}`);
+      problems.push(...await outOfBalance());
       assertNoProblems(problems);
       return `A large balance ends ${rest.rial} rials from zero, a part return keeps the sale's rate, and two currencies stay apart.`;
     }));

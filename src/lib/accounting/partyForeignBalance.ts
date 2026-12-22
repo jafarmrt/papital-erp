@@ -65,7 +65,7 @@ export interface ExchangeAccounts {
 
 export interface ExchangeDetail {
   detailedType: 'customer' | 'supplier' | 'personnel';
-  detailedId: number;
+  detailedId: number | null;
   detailedName: string;
 }
 

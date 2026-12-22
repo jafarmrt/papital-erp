@@ -24,7 +24,7 @@ import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
 import { salesReturnKardexUnitCosts } from '../documents/salesReturnCost.js';
 import { documentVoucherPartyId } from '../documents/documentParty.js';
 import { runningAccountVoucherSide } from './runningAccountVoucher.js';
-import { withExchangeDifference } from './documentExchangeDifference.js';
+import { withExchangeDifference, type DocumentVoucherParty } from './documentExchangeDifference.js';
 import { kardexInCostByItem } from './productionReceiptCost.js';
 import { projectProductionCreditRows } from './productionWipCredit.js';
 import { documentOutflowCost } from './outflowVoucherCost.js';
@@ -406,7 +406,8 @@ export class VoucherSyncService {
     }
     // v12: an invoice that uses up the customer's advance settles it at the advance's own rate, with the exchange difference
     const voucherRows = await withExchangeDifference(executor, voucherItems, {
-      accountId: customerAcc.id, detailedType: 'customer', partyId: matchedCustomerId, voucherId: existingVoucher?.id, of: `فاکتور فروش شماره ${doc.refNumber}`,
+      accountId: runningSide?.account.id ?? customerAcc.id, detailedType: runningSide ? 'personnel' : 'customer', partyId: runningSide ? null : matchedCustomerId,
+      voucherId: existingVoucher?.id, of: `فاکتور فروش شماره ${doc.refNumber}`,
     });
     let resultVoucher: JournalVoucher | null = null;
     if (existingVoucher) {
@@ -843,6 +844,7 @@ export class VoucherSyncService {
 
     let voucherType: JournalVoucher['voucherType'] = 'general';
     let voucherDescription = '';
+    let returnParty: Pick<DocumentVoucherParty, 'accountId' | 'detailedType' | 'partyId'> | null = null;
     const voucherItems: {
       accountId: number;
       detailedType?: 'none' | 'customer' | 'supplier' | 'personnel' | 'project' | 'bank_account' | 'other';
@@ -1086,6 +1088,9 @@ export class VoucherSyncService {
           .from(documents).where(eq(documents.id, doc.returnOfDocumentId))
         : [];
       const returnRunningSide = returnedInvoice ? await runningAccountVoucherSide(executor, returnedInvoice) : null;
+      returnParty = returnRunningSide
+        ? { accountId: returnRunningSide.account.id, detailedType: 'personnel', partyId: null }
+        : { accountId: customerAcc.id, detailedType: 'customer', partyId: matchedCustomerId };
       if (customerReturnCredit.isPositive() && returnRunningSide) {
         voucherItems.push({
           accountId: returnRunningSide.account.id,
@@ -1185,9 +1190,8 @@ export class VoucherSyncService {
       return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
     }
     // v12: a sales return credits the customer at the sale's rate; one that closes the balance leaves no rials behind
-    const voucherRows = doc.type === 'return' && customerAcc ? await withExchangeDifference(executor, voucherItems, {
-      accountId: customerAcc.id, detailedType: 'customer', partyId: await documentVoucherPartyId(executor, doc), voucherId: existingVoucher?.id, keepsRate: true,
-      of: `برگشت از فروش شماره ${doc.refNumber}`,
+    const voucherRows = returnParty ? await withExchangeDifference(executor, voucherItems, {
+      ...returnParty, voucherId: existingVoucher?.id, keepsRate: true, of: `برگشت از فروش شماره ${doc.refNumber}`,
     }) : voucherItems;
     const voucherCurrency = doc.type === 'return' ? (doc.currency || 'IRR') : 'IRR';
     let resultVoucher: JournalVoucher | null = null;

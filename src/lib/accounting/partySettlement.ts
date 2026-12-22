@@ -97,8 +97,6 @@ export interface PartyMovePlan {
   parts: PartyMovePart[];
   /** rials of exchange gain (above zero) or loss (below zero) */
   exchange: FinancialDecimal;
-  /** false when nothing of the balance is settled: the move is one row at its own rate and has no exchange difference */
-  settles: boolean;
 }
 
 /**
@@ -110,7 +108,7 @@ export const ROUNDING_RIALS = 3;
 const part = (amount: FinancialDecimal, exchangeRate: FinancialDecimal): PartyMovePart =>
   ({ amount, exchangeRate, rial: amount.multiply(exchangeRate).round(0) });
 
-/** The rows of the move that settle the balance, and how much of its rials is left open after them; null when it settles nothing */
+/** The party's rows of a move that settles the balance, and whether it closes it; null when it settles nothing */
 function settlingParts(open: PartyForeignBalance, move: PartyMove): { parts: PartyMovePart[]; closes: boolean } | null {
   const amount = fin(move.amount).round(4);
   const rate = fin(move.rate).round(4);
@@ -130,21 +128,27 @@ function settlingParts(open: PartyForeignBalance, move: PartyMove): { parts: Par
 const rialOf = (parts: readonly PartyMovePart[]) => parts.reduce((sum, p) => sum.add(p.rial), fin(0));
 
 /**
- * The party's rows of a move in a foreign currency and the exchange difference they leave. A difference of rounding alone
- * stays in the party's open balance (its last row takes it), so a move at the balance's own rate has no exchange row; a move
- * that closes the balance leaves no such place, and its odd rial is on the exchange row.
+ * The party's rows of a move in a foreign currency and the exchange difference they leave; a move that settles nothing is
+ * one row at its own rate and has none. A difference of rounding alone stays in the party's open balance (its last row
+ * takes it in its rate), so a move at the balance's own rate has no exchange row. What has no such place is on the exchange
+ * row: the odd rial of a move that closes the balance, or of an amount above 10,000 units.
  */
 export function planPartyMove(open: PartyForeignBalance, move: PartyMove): PartyMovePlan {
   const settling = settlingParts(open, move);
-  if (!settling) return { parts: [part(fin(move.amount).round(4), fin(move.rate).round(4))], exchange: fin(0), settles: false };
+  const parts = settling?.parts ?? [part(fin(move.amount).round(4), fin(move.rate).round(4))];
   const oppositeRial = (move.oppositeRial === undefined ? fin(move.amount).multiply(move.rate) : fin(move.oppositeRial)).round(0);
-  const { parts } = settling;
   const beyond = rialOf(parts).subtract(oppositeRial);
-  if (!settling.closes && !beyond.isZero() && !beyond.abs().greaterThan(ROUNDING_RIALS)) {
+  const rounding = !beyond.abs().greaterThan(ROUNDING_RIALS);
+  if (rounding && !beyond.isZero() && !settling?.closes) {
     const last = parts[parts.length - 1];
     const target = last.rial.subtract(beyond);
     const rounded = target.isPositive() ? part(last.amount, rateForRial(last.amount, target, last.exchangeRate)) : last;
-    if (rounded.rial.equals(target)) return { parts: [...parts.slice(0, -1), rounded], exchange: fin(0), settles: true };
+    if (rounded.rial.equals(target)) return { parts: [...parts.slice(0, -1), rounded], exchange: fin(0) };
   }
-  return { parts, exchange: move.side === 'credit' ? beyond.negate() : beyond, settles: true };
+  // rows that do not agree although nothing is settled are not a matter of exchange: the voucher's own check judges them
+  if (!settling && !rounding) return { parts, exchange: fin(0) };
+  return { parts, exchange: move.side === 'credit' ? oppositeRial.subtract(rialOf(parts)) : beyond };
 }
+
+/** A move that meets no balance: a document on a running account, or of a buyer or supplier the app does not know */
+export const planOwnMove = (move: PartyMove): PartyMovePlan => planPartyMove({ foreign: fin(0), rial: fin(0), rated: true }, move);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openPartyBalance, planPartyMove, type PartyForeignRow, type PartyMove } from '../../lib/accounting/partySettlement';
+import { openPartyBalance, planOwnMove, planPartyMove, type PartyForeignRow, type PartyMove } from '../../lib/accounting/partySettlement';
 import { fin } from '../../lib/financialDecimal';
 
 // v12: the exchange difference of a customer's or supplier's foreign balance (src/lib/accounting/partySettlement.ts)
@@ -113,10 +113,13 @@ describe('the rows of a move', () => {
     expect([closing.exchange.toNumber(), closing.parts[0].rial.toNumber()]).toEqual([-1, opposite(50, 0)]);
   });
 
-  it('says whether it settles anything', () => {
-    const settles = (rows: PartyForeignRow[], move: PartyMove) => planPartyMove(openPartyBalance(rows), move).settles;
-    expect(settles([row(100, 500)], { side: 'credit', amount: 10, rate: 600 })).toBe(true);
-    expect(settles([row(100, 500)], { side: 'debit', amount: 10, rate: 600 })).toBe(false);
-    expect(settles([row(100, 500), row(100, 600)], { side: 'credit', amount: 10, rate: 600, keepsRate: true })).toBe(false);
+  it('takes the rounding of a document that settles nothing in its own row, and hides no other difference', () => {
+    const own = (amount: number, off: number) => planOwnMove({ side: 'debit', amount, rate: 612_345, oppositeRial: Math.round(amount * 612_345) + off });
+    for (const off of [-2, 1, 3]) expect([own(21.97, off).parts[0].rial.toNumber(), own(21.97, off).exchange.toNumber()]).toEqual([Math.round(21.97 * 612_345) + off, 0]);
+    // no rate of four decimals hits every rial of 40,000 units, so the odd rial is a row of its own
+    const large = own(40_000, 1);
+    expect(large.parts[0].rial.toNumber() - large.exchange.toNumber()).toBe(40_000 * 612_345 + 1);
+    // 4 rials are no rounding: the voucher's own check judges its rows
+    expect([own(21.97, 4).parts[0].exchangeRate.toNumber(), own(21.97, 4).exchange.toNumber()]).toEqual([612_345, 0]);
   });
 });
