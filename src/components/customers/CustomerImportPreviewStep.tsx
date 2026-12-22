@@ -119,7 +119,7 @@ export function CustomerImportPreviewStep({ rows, onDecide, onDecideAll }: {
       {counts.ask > 0 && (
         <div role="status" className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-2">
           <p>
-            نام یا شماره {formatPersianNumber(counts.ask)} ردیف با یک طرف حساب دیگر یکی است. بگویید همان است یا نه؛ ردیفی که تصمیمی ندارد ثبت نمی‌شود.
+            {formatPersianNumber(counts.ask)} ردیف شاید همان طرف حسابی باشد که از پیش هست. برای هر کدام بگویید همان است یا نه؛ ردیفی که تصمیمی ندارد ثبت نمی‌شود.
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => onDecideAll('same')} className="px-2.5 py-1 bg-white border border-amber-300 rounded-lg font-bold cursor-pointer">همه همان طرف حساب‌اند</button>

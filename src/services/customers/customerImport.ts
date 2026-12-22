@@ -1,10 +1,13 @@
 import type { Request } from 'express';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { customers } from '../../db/schema.js';
+import { ADVISORY_LOCK_KEYS } from '../../lib/advisoryLock.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
-import { PARTY_IMPORT_DECISIONS, planPartyRow, type PartyImportDecision, type PartyImportPlan, type PartyImportRow } from '../../lib/customers/partyImportPlan.js';
+import {
+  changedSincePreview, PARTY_IMPORT_DECISIONS, planPartyRow, type PartyImportDecision, type PartyImportPlan, type PartyImportRow,
+} from '../../lib/customers/partyImportPlan.js';
 import { PartyIndex } from '../../lib/customers/partyMatch.js';
 import { parsePartyTypeCell } from '../../lib/customers/partyTypeCell.js';
 import { nextVersion } from '../../lib/occHelper.js';
@@ -17,6 +20,9 @@ type IndexedCustomer = CustomerRow & { sheetRow?: number };
 /** One row of the party Excel file as the browser sends it: plain cells, checked here (TD-979) */
 export type CustomerImportInput = Record<string, unknown>;
 
+/** the row waits for the user's answer; or what it would write is no longer what its preview showed */
+type PartyRowRefusalCode = 'PARTY_DECISION_NEEDED' | 'PARTY_PREVIEW_STALE';
+
 export interface CustomerImportResult {
   success: boolean;
   createdCount: number;
@@ -24,7 +30,7 @@ export interface CustomerImportResult {
   /** rows of existing parties that change nothing: not written, so their version stays */
   unchangedCount: number;
   totalProcessed: number;
-  errors: Array<{ row: number; name?: string; message: string; code?: 'PARTY_DECISION_NEEDED' }>;
+  errors: Array<{ row: number; name?: string; message: string; code?: PartyRowRefusalCode }>;
 }
 
 /**
@@ -34,6 +40,12 @@ export interface CustomerImportResult {
 export function customerImportRowNumber(row: { sheetRow?: unknown }, index: number): number {
   const sheetRow = Number(row.sheetRow);
   return Number.isInteger(sheetRow) && sheetRow >= 2 ? sheetRow : index + 2;
+}
+
+function readSeen(input: unknown): PartyImportRow['seen'] {
+  if (input === undefined || input === null) return input;
+  const { partyId, version } = input as { partyId?: unknown; version?: unknown };
+  return { partyId: Number(partyId), version: Number(version) };
 }
 
 function readRow(input: CustomerImportInput): PartyImportRow {
@@ -53,6 +65,7 @@ function readRow(input: CustomerImportInput): PartyImportRow {
     shaba: cell(input.shaba || bank.shaba), cardNumber: cell(input.cardNumber || bank.cardNumber),
     website: cell(input.website), email: cell(input.email), instagram: cell(input.instagram),
     decision, decisionPartyId: decision ? Number(input.decisionPartyId) : undefined,
+    seen: readSeen(input.seen),
   };
 }
 
@@ -65,8 +78,6 @@ async function createParty(tx: DbExecutor, plan: CreatePlan, req: Request | unde
   const { values } = plan;
   const [created] = await tx.insert(customers).values({
     ...values,
-    contacts: values.contactName || values.phone
-      ? [{ id: '1', name: values.contactName, role: 'رابط اصلی', phone: values.phone, isPrimary: true }] : [],
     createdAt: systemNowUtcIso(),
     isDeleted: 0,
     version: 1,
@@ -79,7 +90,7 @@ async function createParty(tx: DbExecutor, plan: CreatePlan, req: Request | unde
   return created;
 }
 
-/** The party at its new values, or null when someone edited it since the import read it */
+/** The party at its new values, or null when the row it was planned on is no longer there */
 async function updateParty(tx: DbExecutor, plan: UpdatePlan, req: Request | undefined): Promise<CustomerRow | null> {
   const { party, values } = plan;
   const [saved] = await tx.update(customers).set({ ...values, version: nextVersion(party.version) })
@@ -94,40 +105,98 @@ async function updateParty(tx: DbExecutor, plan: UpdatePlan, req: Request | unde
   return saved;
 }
 
+interface LiveStamp { count: number; ids: number; versions: number }
+
+/** How many live parties there are and the sums of their ids and versions: it differs once one is made, edited or removed */
+async function liveStamp(tx: DbExecutor): Promise<LiveStamp> {
+  const [row] = await tx.select({
+    count: sql`count(*)`.mapWith(Number), ids: sql`coalesce(sum(${customers.id}), 0)`.mapWith(Number),
+    versions: sql`coalesce(sum(${customers.version}), 0)`.mapWith(Number),
+  }).from(customers).where(eq(customers.isDeleted, 0));
+  return row;
+}
+
 /**
- * Party Excel import: every row runs the plan the preview window showed (`planPartyRow`), and is written with its audit
- * row in one transaction of its own, so a refused row leaves nothing and the others are kept.
+ * The live parties the rows are judged against, with the ones the file already wrote marked by their row. They are read
+ * again when someone made or changed a party while the file was running, so a name or a number taken meanwhile is seen.
+ */
+class LiveParties {
+  index = new PartyIndex<IndexedCustomer>([]);
+  private stamp: LiveStamp = { count: -1, ids: 0, versions: 0 };
+  private readonly rowOf = new Map<number, number>();
+
+  /** Under the import's own lock, so two files running together are judged one row at a time */
+  async refresh(tx: DbExecutor): Promise<void> {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_KEYS.PARTY_EXCEL_IMPORT}::bigint)`);
+    // the stamp comes first: a change between the two reads leaves it old, and the next row reads the parties again
+    const now = await liveStamp(tx);
+    if (now.count === this.stamp.count && now.ids === this.stamp.ids && now.versions === this.stamp.versions) return;
+    const rows = await tx.select().from(customers).where(eq(customers.isDeleted, 0)).orderBy(asc(customers.id));
+    this.index = new PartyIndex(rows.map(row => ({ ...row, sheetRow: this.rowOf.get(row.id) })));
+    this.stamp = now;
+  }
+
+  /** The file's own row wrote (or found unchanged) this party; the stamp moves by exactly that, so other changes still show */
+  took(party: CustomerRow, sheetRow: number, before?: CustomerRow): void {
+    const { count, ids, versions } = this.stamp;
+    this.stamp = before
+      ? { count, ids, versions: versions + Number(party.version) - Number(before.version) }
+      : { count: count + 1, ids: ids + party.id, versions: versions + Number(party.version) };
+    this.rowOf.set(party.id, sheetRow);
+    this.index.set({ ...party, sheetRow });
+  }
+}
+
+type RowOutcome =
+  | { kind: 'refused'; message: string; code?: PartyRowRefusalCode }
+  | { kind: 'created'; party: CustomerRow }
+  | { kind: 'updated' | 'unchanged'; party: CustomerRow; before: CustomerRow };
+
+const STALE = {
+  kind: 'refused', code: 'PARTY_PREVIEW_STALE',
+  message: 'این طرف حساب پس از پیش‌نمایش عوض شده یا تازه ساخته شده است؛ فایل را دوباره بارگذاری کنید و پیش‌نمایش تازه را ببینید.',
+} as const;
+
+async function importRow(tx: DbExecutor, live: LiveParties, row: PartyImportRow, options: { updateIfExists: boolean; req?: Request }): Promise<RowOutcome> {
+  await live.refresh(tx);
+  const plan = planPartyRow(live.index, row, options.updateIfExists);
+  if (plan.action === 'error') return { kind: 'refused', message: plan.message };
+  if (plan.action === 'ask') {
+    return {
+      kind: 'refused', code: 'PARTY_DECISION_NEEDED',
+      message: `${plan.message} این ردیف ثبت نشد؛ فایل را دوباره بارگذاری کنید و در پیش‌نمایش بگویید همان طرف حساب است یا طرف حساب دیگری.`,
+    };
+  }
+  if (plan.action === 'update' && plan.changes.length === 0) return { kind: 'unchanged', party: plan.party, before: plan.party };
+  if (changedSincePreview(plan, row)) return STALE;
+  if (plan.action === 'create') return { kind: 'created', party: await createParty(tx, plan, options.req) };
+  const saved = await updateParty(tx, plan, options.req);
+  return saved ? { kind: 'updated', party: saved, before: plan.party } : STALE;
+}
+
+/**
+ * Party Excel import: every row runs the plan the preview window showed (`planPartyRow`) on the parties as they are now,
+ * and is written with its audit row in one transaction of its own, so a refused row leaves nothing and the others are
+ * kept. A row whose plan is no longer the one the user saw is refused, never written.
  */
 export async function importCustomerRows(
   rows: readonly CustomerImportInput[], options: { updateIfExists: boolean; req?: Request }, db: DbExecutor,
 ): Promise<CustomerImportResult> {
-  const live = await db.select().from(customers).where(eq(customers.isDeleted, 0)).orderBy(asc(customers.id));
-  const index = new PartyIndex<IndexedCustomer>(live);
+  const live = new LiveParties();
   const result: CustomerImportResult = { success: true, createdCount: 0, updatedCount: 0, unchangedCount: 0, totalProcessed: rows.length, errors: [] };
 
   for (const [i, input] of rows.entries()) {
     const sheetRow = customerImportRowNumber(input, i);
     const row = readRow(input);
-    const refuse = (message: string, code?: 'PARTY_DECISION_NEEDED') =>
+    const refuse = (message: string, code?: PartyRowRefusalCode) =>
       result.errors.push({ row: sheetRow, ...(row.name ? { name: row.name } : {}), message, ...(code ? { code } : {}) });
-    const plan = planPartyRow(index, row, options.updateIfExists);
-
-    if (plan.action === 'error') { refuse(plan.message); continue; }
-    if (plan.action === 'ask') {
-      refuse(`${plan.message} این ردیف ثبت نشد؛ در پیش‌نمایش بگویید همان طرف حساب است یا طرف حساب دیگری.`, 'PARTY_DECISION_NEEDED');
-      continue;
-    }
-    if (plan.action === 'update' && plan.changes.length === 0) {
-      index.set({ ...plan.party, sheetRow });
-      result.unchangedCount++;
-      continue;
-    }
     try {
-      const saved = await db.transaction(tx => (plan.action === 'create' ? createParty(tx, plan, options.req) : updateParty(tx, plan, options.req)));
-      if (!saved) { refuse(`طرف حساب «${row.name}» هم‌زمان ویرایش شد؛ این ردیف اعمال نشد.`); continue; }
-      index.set({ ...saved, sheetRow });
-      if (plan.action === 'create') result.createdCount++;
-      else result.updatedCount++;
+      const outcome = await db.transaction(tx => importRow(tx, live, row, options));
+      if (outcome.kind === 'refused') { refuse(outcome.message, outcome.code); continue; }
+      live.took(outcome.party, sheetRow, outcome.kind === 'created' ? undefined : outcome.before);
+      if (outcome.kind === 'created') result.createdCount++;
+      else if (outcome.kind === 'updated') result.updatedCount++;
+      else result.unchangedCount++;
     } catch (err: unknown) {
       if (isCustomerNameUniqueViolation(err)) { refuse(CUSTOMER_NAME_TAKEN_MESSAGE); continue; }
       // the rows before it are already kept, so one row's failure is that row's error and never the answer of the whole file

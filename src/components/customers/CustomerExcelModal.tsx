@@ -1,12 +1,12 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { X, Upload, Download, FileSpreadsheet, CheckCircle2, Loader2, ArrowRight, Check } from 'lucide-react';
+import { X, Upload, Download, FileSpreadsheet, CheckCircle2, Loader2, ArrowRight, Check, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { fetchJson } from '../../api';
 import { errorMessageOf, formatPersianNumber } from '../../utils';
 import { Customer } from '../../types';
 import type { PartyImportDecision, PlannedParty } from '../../lib/customers/partyImportPlan';
 import {
-  isWritingRow, planPartySheet, readPartySheet, type PartyRowDecisions, type PartySheetRow, type PlannedSheetRow,
+  isWritingRow, partyImportPayload, planPartySheet, readPartySheet, type PartyRowDecisions, type PartySheetRow, type PlannedSheetRow,
 } from '../../lib/customers/partyExcelRows';
 import { DialogLayer } from '../common/DialogLayer';
 import { downloadSheet, loadXlsx } from '../../lib/excel/downloadSheet';
@@ -34,6 +34,13 @@ interface PartyImportAnswer {
   unchangedCount?: number;
   totalProcessed: number;
   errors: Array<{ row: number; name?: string; message: string }>;
+}
+
+/** Rows that reached the server and what became of them, in one line */
+function resultTitle(answer: PartyImportAnswer): string {
+  const saved = answer.createdCount + answer.updatedCount;
+  if (!answer.errors?.length) return 'همه ردیف‌های فرستاده‌شده ثبت شد';
+  return saved === 0 ? 'هیچ ردیفی ثبت نشد' : `${formatPersianNumber(saved)} ردیف ثبت شد و ${formatPersianNumber(answer.errors.length)} ردیف ثبت نشد`;
 }
 
 export function CustomerExcelModal({
@@ -253,12 +260,13 @@ export function CustomerExcelModal({
     try {
       const res = await fetchJson('/customers/bulk-import', {
         method: 'POST',
-        body: JSON.stringify({ rows: writing.map(({ sheetRow, row }) => ({ sheetRow, ...row })), updateIfExists })
+        body: JSON.stringify({ rows: partyImportPayload(writing), updateIfExists })
       });
 
       setImportResult(res);
       setStep('result');
-      toast.success('عملیات بارگذاری و همگام‌سازی اکسل طرفین حساب انجام شد.');
+      if (res.errors?.length) toast.error(`${formatPersianNumber(res.errors.length)} ردیف ثبت نشد؛ دلیل هر کدام در همین پنجره است.`);
+      else toast.success('عملیات بارگذاری و همگام‌سازی اکسل طرفین حساب انجام شد.');
       onSuccess();
     } catch (err: unknown) {
       console.error(err);
@@ -333,7 +341,7 @@ export function CustomerExcelModal({
                     <div>
                       <h4 className="text-xs font-bold text-slate-800">دانلود خروجی کامل طرفین حساب</h4>
                       <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                        دریافت کل اطلاعات ثبت‌شده در سیستم با تمام جزئیات مالی، آدرس و مشخصات تماس
+                        دریافت کل اطلاعات ثبت‌شده در سامانه با تمام جزئیات مالی، آدرس و مشخصات تماس
                       </p>
                     </div>
                   </div>
@@ -398,7 +406,7 @@ export function CustomerExcelModal({
                 />
                 <label htmlFor="updateIfExistsCheckbox" className="text-xs text-slate-700 leading-relaxed cursor-pointer select-none">
                   <span className="font-bold text-blue-900 block mb-0.5">طرف حساب‌های موجود هم به‌روز شوند</span>
-                  با این تیک، خانه‌های پر فایل جای اطلاعات کنونی همان طرف حساب می‌نشیند و خانه خالی چیزی را عوض نمی‌کند. اگر فقط نام یا فقط شماره یکی باشد، در پیش‌نمایش از شما پرسیده می‌شود. بی این تیک، فقط طرف حساب‌های تازه ثبت می‌شوند.
+                  با این تیک، خانه‌های پر فایل جای اطلاعات کنونی همان طرف حساب می‌نشیند و خانه خالی چیزی را عوض نمی‌کند. اگر شماره یکی باشد و نام نه، یا نام یکی باشد و شماره فرق کند، در پیش‌نمایش از شما پرسیده می‌شود. بی این تیک، فقط طرف حساب‌های تازه ثبت می‌شوند.
                 </label>
               </div>
             </div>
@@ -412,12 +420,11 @@ export function CustomerExcelModal({
           {/* STEP 3: RESULT SUMMARY */}
           {step === 'result' && importResult && (
             <div className="py-8 text-center space-y-5">
-              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                <CheckCircle2 size={36} />
+              <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto ${importResult.errors?.length ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-600'}`}>
+                {importResult.errors?.length ? <AlertCircle size={36} /> : <CheckCircle2 size={36} />}
               </div>
               <div>
-                <h4 className="text-lg font-bold text-slate-800">پردازش فایل اکسل با موفقیت پایان یافت</h4>
-                <p className="text-xs text-slate-500 mt-1">اطلاعات طرفین حساب همگام‌سازی گردید</p>
+                <h4 className="text-lg font-bold text-slate-800">{resultTitle(importResult)}</h4>
               </div>
 
               <div className="grid grid-cols-3 gap-3 max-w-md mx-auto pt-2">

@@ -1,7 +1,7 @@
 import { bankNumberCell, phoneCellText } from './customerExcelCells.js';
 import { excelRowVersion } from './customerVersion.js';
 import { partyAfterPlan, planPartyRow, type PartyImportDecision, type PartyImportPlan, type PartyImportRow, type PlannedParty } from './partyImportPlan.js';
-import { PartyIndex } from './partyMatch.js';
+import { PartyIndex, type PartyQuestion } from './partyMatch.js';
 import { parsePartyTypeCell } from './partyTypeCell.js';
 
 /** Full review fixes, package 5: reading the party Excel sheet and planning its rows, apart from the window */
@@ -94,8 +94,15 @@ export function planPartySheet(
 export const isWritingRow = (row: PlannedSheetRow): boolean =>
   row.plan.action === 'create' || (row.plan.action === 'update' && row.plan.changes.length > 0);
 
-/** What an answer means for a row that matched by phone alone or by name with another phone */
-export function partyDecisionLabel(by: 'phone' | 'name', decision: PartyImportDecision): string {
+/** The rows as the server takes them, each with what its preview showed: the party it updates at that version, or a new one */
+export function partyImportPayload(rows: readonly PlannedSheetRow[]) {
+  return rows.filter(isWritingRow).map(({ sheetRow, row, plan }) => ({
+    sheetRow, ...row, seen: plan.action === 'update' ? { partyId: plan.party.id, version: Number(plan.party.version) } : null,
+  }));
+}
+
+/** What an answer means for a row that matched by phone alone, by name with another phone, or by a name spelled almost the same */
+export function partyDecisionLabel(by: PartyQuestion, decision: PartyImportDecision): string {
   if (decision === 'separate') return 'طرف حساب دیگری است';
   if (by === 'name') return 'همان است و شماره‌اش عوض شود';
   return decision === 'same' ? 'همان است و نامش بماند' : 'همان است و نامش عوض شود';

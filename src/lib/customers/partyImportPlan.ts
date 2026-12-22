@@ -1,7 +1,8 @@
 import { formatPersianNumber, toPersianDigits } from '../../utils/persianNumber.js';
 import { contactChannelErrors, normalizeContactChannels, type ContactChannelsInput } from './contactChannels.js';
 import { phoneMatchKey } from '../search/phoneKey.js';
-import { namesakeCustomerName, type PartyIdentity, type PartyIndex } from './partyMatch.js';
+import { customerNameKey, namesakeCustomerName, partyPhoneKeys, phoneNumbersOf, type PartyIdentity, type PartyIndex, type PartyQuestion } from './partyMatch.js';
+import { partyContactsAfter, type PartyContact } from './partyContacts.js';
 import type { PartyType } from './partyTypeCell.js';
 
 /**
@@ -46,6 +47,8 @@ export interface PartyImportRow {
   decision?: PartyImportDecision;
   /** the party the user saw when deciding; a decision about another party is not used */
   decisionPartyId?: number;
+  /** what the preview said the row writes: this party at this version, or a new one (null); absent when no preview sent it */
+  seen?: { partyId: number; version: number } | null;
 }
 
 /** A live party as the plan reads it; `sheetRow` marks one that an earlier row of the file created or changed */
@@ -101,12 +104,13 @@ export interface PartyImportValues {
   instagram: string;
   partyType: string;
   bankInfo: Record<string, unknown>;
+  contacts: PartyContact[];
 }
 
 export type PartyImportPlan<P> =
-  | { action: 'create'; values: PartyImportValues; note?: string }
+  | { action: 'create'; by: 'new' | 'decision'; values: PartyImportValues; note?: string }
   | { action: 'update'; party: P; by: 'id' | 'name' | 'decision'; values: PartyImportValues; changes: PartyImportChange[] }
-  | { action: 'ask'; by: 'phone' | 'name'; party: P; choices: PartyImportDecision[]; message: string }
+  | { action: 'ask'; by: PartyQuestion; party: P; choices: PartyImportDecision[]; message: string }
   | { action: 'error'; message: string };
 
 const text = (value: unknown): string => String(value ?? '').trim();
@@ -119,20 +123,23 @@ function updatedValues(party: PlannedParty, row: PartyImportRow, name: string): 
   const values = Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key]) || (party[key] ?? '')]));
   const bank = Object.fromEntries(BANK_FIELDS.flatMap(([key]) => (text(row[key]) ? [[key, text(row[key])]] : [])));
   return {
-    ...values as Omit<PartyImportValues, 'partyType' | 'bankInfo'>,
+    ...values as Omit<PartyImportValues, 'partyType' | 'bankInfo' | 'contacts'>,
     partyType: row.partyType ?? party.partyType ?? 'customer',
     bankInfo: { ...((party.bankInfo as Record<string, unknown> | null) ?? {}), ...bank },
+    contacts: partyContactsAfter(party, { contactName: values.contactName, phone: values.phone }),
   };
 }
 
 function newValues(row: PartyImportRow, over: { name: string; phone: string; notes: string }): PartyImportValues {
   const channels = normalizeContactChannels(filledChannels(row));
   const cells = { ...row, website: '', email: '', instagram: '', ...channels, ...over };
+  const contact = { name: text(row.contactName), phone: over.phone };
   return {
-    ...Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key])])) as Omit<PartyImportValues, 'partyType' | 'bankInfo'>,
+    ...Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key])])) as Omit<PartyImportValues, 'partyType' | 'bankInfo' | 'contacts'>,
     country: text(row.country) || 'ایران',
     partyType: row.partyType ?? 'customer',
     bankInfo: Object.fromEntries(BANK_FIELDS.map(([key]) => [key, text(row[key])])),
+    contacts: contact.name || contact.phone ? [{ id: '1', name: contact.name, role: 'رابط اصلی', phone: contact.phone, isPrimary: true }] : [],
   };
 }
 
@@ -153,7 +160,7 @@ function changesOf(party: PlannedParty, values: PartyImportValues): PartyImportC
 }
 
 /** Why the row may not write this party, or null */
-function updateRefusal<P extends PlannedParty>(index: PartyIndex<P>, party: P, row: PartyImportRow, byId: boolean): string | null {
+function updateRefusal<P extends PlannedParty>(index: PartyIndex<P>, party: P, row: PartyImportRow, byId: boolean, values: PartyImportValues): string | null {
   const fileVersion = text(row.version) === '' ? undefined : Number(row.version);
   if (byId && fileVersion === undefined) {
     return `ردیف شناسه ${formatPersianNumber(party.id)} ستون «نسخه» ندارد؛ از فهرست خروجی تازه بگیرید و دوباره بارگذاری کنید.`;
@@ -165,13 +172,15 @@ function updateRefusal<P extends PlannedParty>(index: PartyIndex<P>, party: P, r
     // v12 colleague sales (delta review of #508): as on the party form (PARTY_RUNNING_ACCOUNT_SUPPLIER)
     return `طرف حساب «${party.name}» به یک همکار یا شریک وصل است و تأمین‌کننده نمی‌شود؛ نخست پیوندش را در کارت طرف حساب بردارید.`;
   }
-  if (!byId) return null;
-  // A row with an id may change the name and the phone, never to those of another party (TD-419, TD-420)
-  const nameOwner = index.byName(row.name);
-  if (nameOwner && nameOwner.id !== party.id) return `نام «${row.name}» برای طرف حساب دیگری ثبت شده است.`;
-  const phoneOwner = index.byPhone(row.phone);
-  if (phoneOwner && phoneOwner.id !== party.id && phoneMatchKey(party.phone) !== phoneMatchKey(row.phone)) {
-    return `شماره «${toPersianDigits(row.phone)}» برای طرف حساب «${phoneOwner.name}» ثبت شده است.`;
+  // A row may give the party a new name or a new number, never those of another party (TD-419, TD-420). What it had stays
+  // its own, so older data with two parties of one name or one number can still be corrected from a file.
+  if (customerNameKey(values.name) !== customerNameKey(party.name) && index.byName(values.name).some(p => p.id !== party.id)) {
+    return `نام «${values.name}» برای طرف حساب دیگری ثبت شده است.`;
+  }
+  const own = partyPhoneKeys({ phone: party.phone });
+  for (const number of phoneNumbersOf(values.phone)) {
+    const owner = [...partyPhoneKeys({ phone: number })].some(key => own.has(key)) ? undefined : index.byPhone(number).find(p => p.id !== party.id);
+    if (owner) return `شماره «${toPersianDigits(number)}» برای طرف حساب «${owner.name}» ثبت شده است.`;
   }
   return null;
 }
@@ -185,46 +194,57 @@ function planUpdate<P extends PlannedParty>(
   if (!updateIfExists) {
     return { action: 'error', message: `طرف حساب «${party.name}» از قبل در سامانه وجود دارد و گزینه به‌روزرسانی غیرفعال بود.` };
   }
-  const refusal = updateRefusal(index, party, row, by === 'id');
-  if (refusal) return { action: 'error', message: refusal };
   const values = updatedValues(party, row, name);
+  const refusal = updateRefusal(index, party, row, by === 'id', values);
+  if (refusal) return { action: 'error', message: refusal };
   return { action: 'update', party, by, values, changes: changesOf(party, values) };
 }
 
 /** The user said the row is another party than the one its name or phone points to */
-function planSeparate<P extends PlannedParty>(index: PartyIndex<P>, party: P, row: PartyImportRow, by: 'phone' | 'name'): PartyImportPlan<P> {
-  if (by === 'phone') {
-    // TD-419: two live parties never hold one phone, so the shared number stays with its party and is kept in the notes
-    const note = `تلفن مشترک با «${party.name}»: ${toPersianDigits(row.phone)}`;
-    return {
-      action: 'create', note: `تلفن برای «${party.name}» می‌ماند و در یادداشت این طرف حساب نوشته می‌شود.`,
-      values: newValues(row, { name: row.name, phone: '', notes: [row.notes, note].filter(Boolean).join('\n') }),
-    };
+function planSeparate<P extends PlannedParty>(index: PartyIndex<P>, row: PartyImportRow, by: PartyQuestion): PartyImportPlan<P> {
+  if (by === 'name') {
+    const name = namesakeCustomerName(row.name, row.phone);
+    if (index.byName(name).length) return { action: 'error', message: `نام «${name}» هم ثبت شده است؛ نام این ردیف را در فایل متمایز کنید.` };
+    return { action: 'create', by: 'decision', note: `چون نام تکراری است، با نام «${name}» ثبت می‌شود.`, values: newValues(row, { name, phone: row.phone, notes: row.notes }) };
   }
-  const name = namesakeCustomerName(row.name, row.phone);
-  if (index.byName(name)) return { action: 'error', message: `نام «${name}» هم ثبت شده است؛ نام این ردیف را در فایل متمایز کنید.` };
-  return { action: 'create', note: `چون نام تکراری است، با نام «${name}» ثبت می‌شود.`, values: newValues(row, { name, phone: row.phone, notes: row.notes }) };
+  // TD-419: two live parties never hold one phone, so a shared number stays with its party and is kept in the notes
+  const numbers = phoneNumbersOf(row.phone).map(number => ({ number, owner: index.byPhone(number)[0] }));
+  const shared = numbers.filter(({ owner }) => owner !== undefined);
+  if (shared.length === 0) return { action: 'create', by: 'decision', values: newValues(row, { name: row.name, phone: row.phone, notes: row.notes }) };
+  const lines = shared.map(({ number, owner }) => `تلفن مشترک با «${owner.name}»: ${toPersianDigits(number)}`);
+  const owners = [...new Set(shared.map(({ owner }) => `«${owner.name}»`))].join(' و ');
+  return {
+    action: 'create', by: 'decision', note: `تلفن مشترک برای ${owners} می‌ماند و در یادداشت این طرف حساب نوشته می‌شود.`,
+    values: newValues(row, {
+      name: row.name, phone: numbers.filter(({ owner }) => owner === undefined).map(({ number }) => number).join(', '),
+      notes: [row.notes, ...lines].filter(Boolean).join('\n'),
+    }),
+  };
+}
+
+function questionMessage(party: PlannedParty, row: PartyImportRow, by: PartyQuestion): string {
+  const where = party.sheetRow === undefined ? '' : ` (${inFile(party)})`;
+  if (by === 'phone') return `شماره «${toPersianDigits(row.phone)}» برای طرف حساب «${party.name}»${where} است، ولی نام این ردیف فرق دارد.`;
+  if (by === 'spelling') return `نام این ردیف فقط در نگارش (فاصله یا حرف‌های عربی) با طرف حساب «${party.name}»${where} فرق دارد.`;
+  return `طرف حساب «${party.name}»${where} با شماره دیگری هست؛ شماره این ردیف «${toPersianDigits(row.phone)}» است.`;
 }
 
 function planDecision<P extends PlannedParty>(
-  index: PartyIndex<P>, party: P, row: PartyImportRow, by: 'phone' | 'name', updateIfExists: boolean,
+  index: PartyIndex<P>, party: P, row: PartyImportRow, by: PartyQuestion, updateIfExists: boolean,
 ): PartyImportPlan<P> {
   const mayUpdate = updateIfExists && party.sheetRow === undefined;
-  const choices: PartyImportDecision[] = [...(mayUpdate ? (by === 'phone' ? ['same', 'rename'] as const : ['same'] as const) : []), 'separate'];
-  const where = party.sheetRow === undefined ? '' : ` (${inFile(party)})`;
-  const message = by === 'phone'
-    ? `شماره «${toPersianDigits(row.phone)}» برای طرف حساب «${party.name}»${where} است، ولی نام این ردیف فرق دارد.`
-    : `طرف حساب «${party.name}»${where} با شماره دیگری هست؛ شماره این ردیف «${toPersianDigits(row.phone)}» است.`;
+  const choices: PartyImportDecision[] = [...(mayUpdate ? (by === 'name' ? ['same'] as const : ['same', 'rename'] as const) : []), 'separate'];
   const { decision } = row;
-  if (!decision || !choices.includes(decision) || (decision !== 'separate' && row.decisionPartyId !== party.id)) {
-    return { action: 'ask', by, party, choices, message };
-  }
-  if (decision === 'separate') return planSeparate(index, party, row, by);
-  return planUpdate(index, party, row, 'decision', decision === 'rename' || by === 'name' ? row.name : party.name, updateIfExists);
+  // the preview numbers a party that the file is still to make by its row, below zero
+  const aboutThis = row.decisionPartyId === party.id || (party.sheetRow !== undefined && row.decisionPartyId === -party.sheetRow);
+  if (!decision || !choices.includes(decision) || !aboutThis) return { action: 'ask', by, party, choices, message: questionMessage(party, row, by) };
+  if (decision === 'separate') return planSeparate(index, row, by);
+  return planUpdate(index, party, row, 'decision', decision === 'rename' ? row.name : party.name, updateIfExists);
 }
 
 export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input: PartyImportRow, updateIfExists: boolean): PartyImportPlan<P> {
-  const row = { ...input, name: text(input.name), phone: text(input.phone) };
+  // a phone cell without a digit («-») is an empty cell
+  const row = { ...input, name: text(input.name), phone: phoneMatchKey(input.phone) ? text(input.phone) : '', notes: text(input.notes) };
   if (!row.name) return { action: 'error', message: 'نام طرف حساب مشخص نشده است.' };
   // v10.1.15 (N-02 بخش ۱): راه ارتباط نادرست کل ردیف را رد می‌کند؛ خانه خالی یعنی «بی تغییر»
   const channelErrors = Object.values(contactChannelErrors(filledChannels(row)));
@@ -238,11 +258,27 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
 
   const match = index.match(row);
   if (match.kind === 'conflict') {
-    return { action: 'error', message: `نام این ردیف برای طرف حساب «${match.nameParty.name}» و شماره «${toPersianDigits(row.phone)}» برای «${match.phoneParty.name}» است؛ ردیف را در فایل درست کنید.` };
+    return { action: 'error', message: `نام این ردیف برای طرف حساب «${match.nameParty.name}» و شماره «${toPersianDigits(row.phone)}» برای «${match.phoneParty.name}» است. اگر ردیف همان «${match.nameParty.name}» است، خانه شماره را خالی کنید؛ وگرنه نام یا شماره را درست کنید.` };
   }
-  if (match.kind === 'same') return planUpdate(index, match.party, row, 'name', row.name, updateIfExists);
+  if (match.kind === 'ambiguous') {
+    return { action: 'error', message: `${formatPersianNumber(match.parties.length)} طرف حساب با نام «${row.name}» هست (شناسه ${match.parties.filter(p => p.id > 0).map(p => formatPersianNumber(p.id)).join('، ')})؛ از فهرست خروجی بگیرید و همان فایل را که شناسه دارد ویرایش کنید.` };
+  }
+  // a row without an id is found by its name, so the name itself changes only by the user's decision
+  if (match.kind === 'same') return planUpdate(index, match.party, row, 'name', match.party.name, updateIfExists);
   if (match.kind === 'ask') return planDecision(index, match.party, row, match.by, updateIfExists);
-  return { action: 'create', values: newValues(row, { name: row.name, phone: row.phone, notes: text(row.notes) }) };
+  return { action: 'create', by: 'new', values: newValues(row, { name: row.name, phone: row.phone, notes: row.notes }) };
+}
+
+/**
+ * The row would now write something else than its preview showed: another party, a party edited since, or a new party
+ * where the preview showed an existing one (or the other way round). An update always needs a version, the preview's or
+ * the file's own (AGENTS.md, optimistic version on every edit).
+ */
+export function changedSincePreview<P extends PlannedParty>(plan: PartyImportPlan<P>, row: PartyImportRow): boolean {
+  if (plan.action === 'create') return Boolean(row.seen) || (row.decision !== undefined && plan.by !== 'decision');
+  if (plan.action !== 'update') return false;
+  if (row.seen === undefined) return text(row.version) === '';
+  return row.seen === null || row.seen.partyId !== plan.party.id || row.seen.version !== plan.party.version;
 }
 
 /** The party as it stands after the row, for the rows below it (`id` below zero before the server gives one) */

@@ -61,6 +61,8 @@ describe('party Excel window', () => {
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0].rows.map(r => [r.sheetRow, r.name])).toEqual([[3, 'رم'], [4, 'تازه']]);
     expect(posted[0].rows[0].country).toBe('');
+    // each row carries what its preview showed
+    expect(posted[0].rows.map(r => r.seen)).toEqual([{ partyId: 5, version: 1 }, null]);
     // the result names the row that was not written
     expect((await screen.findByTestId('customer-import-left-out')).textContent).toMatch(LEFT_OUT);
   });
@@ -76,7 +78,7 @@ describe('party Excel window', () => {
     fireEvent.change(decisionOf(2), { target: { value: 'rename' } });
     fireEvent.click(screen.getByRole('button', { name: CONFIRM }));
     await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0].rows[0]).toMatchObject({ sheetRow: 2, name: 'علی کریمی', decision: 'rename', decisionPartyId: 4 });
+    expect(posted[0].rows[0]).toMatchObject({ sheetRow: 2, name: 'علی کریمی', decision: 'rename', decisionPartyId: 4, seen: { partyId: 4, version: 3 } });
   });
 
   it('lists every error of the server and opens again on its first step after closing (OBS-R2-25)', async () => {

@@ -19,6 +19,10 @@ describe('scrubExportRow (TD-1251)', () => {
     });
   });
 
+  it('masks a list and an object under such a key as well', () => {
+    expect(scrubExportRow({ tokens: ['a', 'b'], secret: { value: 'c', days: 3 } })).toEqual({ tokens: ['********', '********'], secret: { value: '********', days: 3 } });
+  });
+
   it('leaves numbers, flags and ordinary text unchanged', () => {
     const row = { tokenVersion: 3, mustResetPassword: 0, name: 'قانون', notes: 'secret meeting', hasSecret: true };
     expect(scrubExportRow(row)).toEqual(row);
