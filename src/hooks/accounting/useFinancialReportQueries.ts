@@ -8,7 +8,7 @@ import type {
   IncomeStatementReport,
   TrialBalanceReport,
 } from '../../types';
-import { reportFromResponse, useOnDemandReport, type OnDemandReportSpec } from './useOnDemandReport';
+import { reportFromResponse, reportWithDrafts, useOnDemandReport, type OnDemandReportSpec } from './useOnDemandReport';
 import { JOURNAL_BOOK_PAGE_SIZE, type JournalBookReport } from '../../lib/accounting/journalBook';
 import { setAccountCardPage } from '../../lib/accounting/accountCard';
 
@@ -49,7 +49,7 @@ export const TRIAL_BALANCE_REPORT: OnDemandReportSpec<TrialBalanceParams, TrialB
     params.append('level', p.level);
     return `/accounting/reports/trial-balance?${closingFlag(dateRange(params, p), p).toString()}`;
   },
-  parse: reportFromResponse<TrialBalanceReport>,
+  parse: reportWithDrafts<TrialBalanceReport>,
   errorText: 'خطا در دریافت تراز آزمایشی',
 };
 
@@ -57,7 +57,7 @@ export const INCOME_STATEMENT_REPORT: OnDemandReportSpec<IncomeStatementParams, 
   key: (p) => R('income-statement', p),
   idleKey: R('income-statement', { idle: true }),
   url: (p) => `/accounting/reports/income-statement?${closingFlag(dateRange(new URLSearchParams(), p), p).toString()}`,
-  parse: reportFromResponse<IncomeStatementReport>,
+  parse: reportWithDrafts<IncomeStatementReport>,
   errorText: 'خطا در دریافت صورت سود و زیان',
 };
 
@@ -69,7 +69,7 @@ export const BALANCE_SHEET_REPORT: OnDemandReportSpec<BalanceSheetParams, Balanc
     if (p.asOfDate) params.append('asOfDate', p.asOfDate);
     return `/accounting/reports/balance-sheet?${closingFlag(params, p).toString()}`;
   },
-  parse: reportFromResponse<BalanceSheetReport>,
+  parse: reportWithDrafts<BalanceSheetReport>,
   errorText: 'خطا در دریافت ترازنامه',
 };
 
@@ -115,7 +115,7 @@ const FINANCIAL_RATIOS_REPORT: OnDemandReportSpec<RatiosParams, FinancialRatiosR
     if (p.currency && p.currency !== 'all') params.append('currency', p.currency);
     return `/accounting/reports/financial-ratios?${closingFlag(params, p).toString()}`;
   },
-  parse: reportFromResponse<FinancialRatiosReport>,
+  parse: reportWithDrafts<FinancialRatiosReport>,
   errorText: 'خطا در محاسبه نسبت‌های مالی',
 };
 

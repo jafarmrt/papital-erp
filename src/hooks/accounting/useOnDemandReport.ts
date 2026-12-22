@@ -3,6 +3,7 @@ import { hashKey, skipToken, useQuery, useQueryClient, type QueryKey } from '@ta
 import { toast } from 'react-hot-toast';
 import { fetchJson } from '../../api';
 import { errorMessageOf } from '../../utils';
+import type { UncountedDrafts } from '../../lib/accounting/uncountedDrafts';
 import { ACCOUNTING_REPORT_QUERY_OPTIONS } from './accountingQueryConfig';
 
 /**
@@ -42,6 +43,14 @@ export function reportFromResponse<T>(res: unknown): T | null {
     return (res as { report: T }).report;
   }
   return (res ?? null) as T | null;
+}
+
+/** v12: the report with the drafts it leaves out, which the server sends beside it; a list of rows becomes `{ rows, drafts }` */
+export function reportWithDrafts<T extends { drafts?: UncountedDrafts }>(res: unknown): T | null {
+  const report = reportFromResponse<T | unknown[]>(res);
+  if (!report || typeof report !== 'object') return null;
+  const { drafts } = res as { drafts?: UncountedDrafts };
+  return (Array.isArray(report) ? { rows: report, drafts } : { ...report, drafts }) as T;
 }
 
 async function loadReport<P, T>(spec: OnDemandReportSpec<P, T>, params: P, signal: AbortSignal): Promise<T> {

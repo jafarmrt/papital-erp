@@ -31,6 +31,15 @@ export function voucherItemCurrencyCondition(currency?: string | null): SQL | un
   return isAllCurrenciesView(currency) ? undefined : sql`${voucherItemCurrencySql} = ${String(currency).toUpperCase()}`;
 }
 
+/**
+ * v12: a voucher with a live row in this currency: the vouchers the report of one currency would count. The drafts notice
+ * and the voucher list filter by the same condition; no condition in the view of all currencies.
+ */
+export function voucherHasCurrencyCondition(currency?: string | null): SQL | undefined {
+  const ofCurrency = voucherItemCurrencyCondition(currency);
+  return ofCurrency && sql`EXISTS (SELECT 1 FROM ${journalVoucherItems}
+    WHERE ${journalVoucherItems.voucherId} = ${journalVouchers.id} AND ${journalVoucherItems.isDeleted} = 0 AND ${ofCurrency})`;
+}
 
 /** v10.0.251 (TD-966): the voucher statuses a report counts, as the trial balance does: approved and permanent, never drafts */
 export const reportedVoucherStatusSql = sql`${journalVouchers.status} IN ('approved', 'permanent')`;

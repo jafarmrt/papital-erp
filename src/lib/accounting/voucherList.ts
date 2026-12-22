@@ -1,4 +1,8 @@
 import type { JournalVoucher } from '../../types/accounting.types';
+import type { UncountedDrafts } from './uncountedDrafts';
+import { isVoucherTypeCode } from './voucherTypes';
+import { VOUCHER_CURRENCIES } from './voucherFormCurrency';
+import { toStorageDate } from '../../utils/calendarDate';
 
 /**
  * v9.0.115 (TD-565، B03-23): قرارداد مشترک سرور و مرورگر برای فهرست اسناد حسابداری.
@@ -32,6 +36,8 @@ export interface VoucherListFilters {
   /** تاریخ ISO یا خالی */
   startDate: string;
   endDate: string;
+  /** v12: `all` or a currency: the vouchers with a row in it */
+  currency: string;
 }
 
 export const VOUCHER_PAGE_SIZE = 20;
@@ -48,9 +54,46 @@ export function voucherListParams(filters: VoucherListFilters, page: number, lim
   if (filters.search.trim()) params.set('search', filters.search.trim());
   if (filters.startDate) params.set('startDate', filters.startDate);
   if (filters.endDate) params.set('endDate', filters.endDate);
+  if (filters.currency && filters.currency !== 'all') params.set('currency', filters.currency);
   params.set('page', String(page));
   params.set('limit', String(limit));
   return params;
+}
+
+export const EMPTY_VOUCHER_FILTERS: VoucherListFilters = { status: 'all', voucherType: 'all', search: '', startDate: '', endDate: '', currency: 'all' };
+
+/** v12: the page address of the voucher list with these filters on; `voucherFiltersFromAddress` reads it back */
+export function voucherListAddress(filters: Partial<VoucherListFilters>): string {
+  const params = new URLSearchParams();
+  for (const key of ['status', 'voucherType', 'search', 'startDate', 'endDate', 'currency'] as const) {
+    const value = filters[key];
+    if (value && value !== 'all') params.set(key, value);
+  }
+  const query = params.toString();
+  return query ? `/accounting/vouchers?${query}` : '/accounting/vouchers';
+}
+
+/** v12: the list of the drafts a notice counted; the notice of one currency has its `onlyCurrency` */
+export function draftVouchersAddress(drafts: Pick<UncountedDrafts, 'startDate' | 'endDate' | 'onlyCurrency'>): string {
+  return voucherListAddress({ status: 'draft', startDate: drafts.startDate, endDate: drafts.endDate, currency: drafts.onlyCurrency });
+}
+
+const VOUCHER_STATUSES: readonly string[] = ['draft', 'approved', 'permanent'];
+const isoDayOrEmpty = (value: string | null): string => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) && toStorageDate(value) === value ? value : '');
+
+/** v12: the filters the list opens with; a value the list does not know is left out */
+export function voucherFiltersFromAddress(params: URLSearchParams): VoucherListFilters {
+  const status = params.get('status') ?? '';
+  const voucherType = params.get('voucherType') ?? '';
+  const currency = params.get('currency') ?? '';
+  return {
+    status: VOUCHER_STATUSES.includes(status) ? status : 'all',
+    voucherType: isVoucherTypeCode(voucherType) ? voucherType : 'all',
+    search: params.get('search') ?? '',
+    startDate: isoDayOrEmpty(params.get('startDate')),
+    endDate: isoDayOrEmpty(params.get('endDate')),
+    currency: VOUCHER_CURRENCIES.some(known => known === currency) ? currency : 'all',
+  };
 }
 
 /** پاسخ سرور به شکل صفحه (پاسخ ناقص صفحه خالی است، نه خطا) */
