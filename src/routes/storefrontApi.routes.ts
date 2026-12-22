@@ -1,12 +1,11 @@
 import net from 'net';
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { takenCountLimiter } from '../middleware/takenCount.js';
 import { validate } from '../middleware/validate.js';
-import { NotFoundError, UnauthorizedError } from '../errors/customErrors.js';
-import { isStorefrontApiKey, isStorefrontEnabled } from '../services/storefront/storefrontSettings.service.js';
+import { NotFoundError } from '../errors/customErrors.js';
 import { CATALOG_PAGE_MAX, CATALOG_SORTS, catalogFacets, catalogPage, productBySlug, publicSettings, storefrontMediaFile } from '../services/storefront/storefrontCatalog.service.js';
 import { STOREFRONT_QUERY_TEXT_MAX, STOREFRONT_SLUG_MAX } from '../lib/storefront/storefrontRules.js';
 import { CATALOG_PRICE_PATTERN } from '../lib/storefront/storefrontCatalogFilters.js';
@@ -18,6 +17,7 @@ import { placeOrder, quoteShipping } from '../services/storefront/storefrontOrde
 import { buyerOrder, sendReceipt } from '../services/storefront/storefrontOrderBuyer.service.js';
 import { orderAccessByPhone } from '../services/storefront/storefrontOrderTrack.service.js';
 import { EMAIL_ADDRESS_MAX, EMAIL_PROOF_MAX } from '../lib/storefront/storefrontEmailRules.js';
+import { storefrontApiGuard } from './storefrontApiGuard.js';
 import { storefrontEmailRoutes } from './storefrontApiEmail.routes.js';
 import { storefrontWishlistRoutes } from './storefrontApiWishlist.routes.js';
 import { storefrontStockAlertRoutes } from './storefrontApiStockAlerts.routes.js';
@@ -62,28 +62,7 @@ import { PHONE_PROOF_MAX } from '../lib/storefront/storefrontSmsRules.js';
  * 404, key or not. The answers name no cost, no other price list, no warehouse, no customer and no accounting data.
  */
 const router = Router();
-export const STOREFRONT_API_REQUESTS_PER_MINUTE = 1200;
-
-const limiter = rateLimit({
-  windowMs: 60_000,
-  max: STOREFRONT_API_REQUESTS_PER_MINUTE,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => `storefront:${ipKeyGenerator(req.ip || req.socket?.remoteAddress || '127.0.0.1')}`,
-  validate: { xForwardedForHeader: false, keyGeneratorIpFallback: false },
-});
-
-const requireStorefrontKey = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  // off by default (shared repository rule: a new storefront feature merges switched off): every route is the same 404
-  if (!(await isStorefrontEnabled())) throw new NotFoundError('پیدا نشد');
-  const header = String(req.headers.authorization ?? '');
-  const presented = header.startsWith('Bearer ') ? header.slice('Bearer '.length).trim() : '';
-  if (!(await isStorefrontApiKey(presented))) throw new UnauthorizedError('کلید برنامه سایت پذیرفته نشد.');
-  res.setHeader('Cache-Control', 'no-store');
-  next();
-});
-
-router.use(limiter, requireStorefrontKey);
+router.use(storefrontApiGuard);
 
 /**
  * v11 phase 8.2a: the writes (a quote, an order, a receipt) have a tighter limit of their own, per buyer: the app's server

@@ -32,7 +32,7 @@ import { errorHandler } from '../../middleware/logger';
 
 function app() {
   const server = express();
-  server.use(express.json({ verify: (req, _res, buf) => { (req as unknown as { rawBody: Buffer }).rawBody = buf; } }));
+  server.use(express.raw({ type: () => true })); // as `requestBodyReader` keeps the webhook's body
   server.use('/api/woocommerce', wooRouter);
   server.use(errorHandler);
   return server;

@@ -252,6 +252,22 @@ export async function resolveLiveSession(payload: AuthUserPayload, info: Session
   }
 }
 
+/** The live session of a request: its token from the HttpOnly cookie, else from the Authorization header, then the live check */
+export async function requestSession(req: Request): Promise<LiveSessionResult> {
+  const cookieToken = req.cookies?.[AUTH_COOKIE_NAME] || req.cookies?.['token'];
+  const token = cookieToken || req.headers['authorization']?.split(' ')[1];
+  if (!token) return { ok: false, status: 401, error: 'توکن احراز هویت یافت نشد' };
+  const secret = getJwtSecret();
+  let payload: AuthUserPayload;
+  try {
+    payload = jwt.verify(token, secret, JWT_VERIFY_OPTIONS) as AuthUserPayload;
+  } catch {
+    return { ok: false, status: 401, error: 'توکن نامعتبر است یا منقضی شده' };
+  }
+  // V9-2.2 & Phase 5.3 (A-2): اعتبارسنجی زنده وضعیت کاربر با لایه کش سبک TTL (30s) جهت پیشگیری از N+1 در هر درخواست
+  return resolveLiveSession(payload, { userAgent: String(req.headers['user-agent'] ?? ''), ipAddress: req.ip || req.socket?.remoteAddress || '' });
+}
+
 export const authenticateToken = (req: Request, res: Response, next: NextFunction) => {
   const normalizedPath = req.path.replace(/\/+$/, '');
   const originalPath = (req.originalUrl || '').split('?')[0].replace(/\/+$/, '');
@@ -265,26 +281,9 @@ export const authenticateToken = (req: Request, res: Response, next: NextFunctio
     return next();
   }
 
-  // Extract JWT token from HttpOnly cookie first, with Authorization header as fallback
-  const cookieToken = req.cookies?.[AUTH_COOKIE_NAME] || req.cookies?.['token'];
-  const authHeader = req.headers['authorization'];
-  const headerToken = authHeader && authHeader.split(' ')[1];
-  const token = cookieToken || headerToken;
-
-  if (!token) {
-    return res.status(401).json({ error: 'توکن احراز هویت یافت نشد' });
-  }
-
-  const jwtSecret = getJwtSecret();
-  // v7.0.66 (TD-229): callback هم‌زمان؛ رد Promise بدنه به next می‌رود نه unhandledRejection
-  jwt.verify(token, jwtSecret, JWT_VERIFY_OPTIONS, (err: any, decoded: any) => { (async () => {
-    if (err || !decoded) {
-      return res.status(401).json({ error: 'توکن نامعتبر است یا منقضی شده' });
-    }
-    const payload = decoded as AuthUserPayload;
-
-    // V9-2.2 & Phase 5.3 (A-2): اعتبارسنجی زنده وضعیت کاربر با لایه کش سبک TTL (30s) جهت پیشگیری از N+1 در هر درخواست
-    const live = await resolveLiveSession(payload, { userAgent: String(req.headers['user-agent'] ?? ''), ipAddress: req.ip || req.socket?.remoteAddress || '' });
+  // v7.0.66 (TD-229): رد Promise بدنه به next می‌رود نه unhandledRejection
+  (async () => {
+    const live = await requestSession(req);
     if (!live.ok) {
       return res.status(live.status).json({ error: live.error });
     }
@@ -304,7 +303,7 @@ export const authenticateToken = (req: Request, res: Response, next: NextFunctio
       if (!isBackgroundPoll(req.headers[BACKGROUND_POLL_HEADER.toLowerCase()])) recordPresence(req.user.id);
     }
     next();
-  })().catch(next); });
+  })().catch(next);
 };
 
 /** نشانه میدل‌ور احراز هویت برای جدول «مسیر ← مجوز» (`src/lib/routeGuardTable.ts`؛ کلید رشته‌ای، مانند `GUARD_ENTRIES`). */

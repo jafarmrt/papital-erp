@@ -1422,6 +1422,8 @@ export async function runSecurityTests(filter?: string): Promise<TestCaseResult[
   // بسته ۲ (از v9.0.75، TD-524 به بعد): کاربران، دسترسی و سجل
   const { runAccessPackageTwoTests } = await import('../security/accessPackageTwoTests.js');
   results.push(...await runAccessPackageTwoTests(shouldRunAccess));
+  const { runRequestBodyTests } = await import('../security/requestBodyTests.js');
+  results.push(...await runRequestBodyTests(shouldRunAccess));
   // 10.2 package 8 (D-07, TD-1295): one session row per device, closing one device
   const { runDeviceSessionTests } = await import('../security/deviceSessionTests.js');
   results.push(...await runDeviceSessionTests(shouldRunAccess));
