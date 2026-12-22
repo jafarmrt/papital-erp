@@ -103,13 +103,7 @@ export function PieceworkPayslipModal({
                 onClick={() => {
                   // V10-4.4: پرداخت فقط از مودال خزانه‌ای
                   // v9.0.322 (TD-814): پرداخت‌شده و وضعیت هم می‌رود تا فرم همان مانده فیش را بگیرد، نه کل خالص
-                  setPaymentTarget({
-                    id: viewingPayroll.id,
-                    payrollNumber: viewingPayroll.payrollNumber,
-                    netPayable: viewingPayroll.netPayable,
-                    paidAmount: viewingPayroll.paidAmount,
-                    status: viewingPayroll.status
-                  });
+                  setPaymentTarget(viewingPayroll);
                 }}
                 disabled={!!payRefusal || writesWait}
                 title={payRefusal}
