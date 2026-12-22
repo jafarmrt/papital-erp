@@ -419,7 +419,14 @@
       "idx": 59,
       "version": "7",
       "when": 1800213100000,
-      "tag": "0059_security_notice_category",
+      "tag": "0059_rial_settlement_of_foreign_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1800223100000,
+      "tag": "0060_security_notice_category",
       "breakpoints": true
     }
   ]

@@ -3,6 +3,7 @@ import { orm } from '../../db/drizzle.js';
 import { cheques, customers, settlementAllocations, treasuryTransactions } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
+import { settlingSide } from '../../lib/treasury/foreignSettlement.js';
 import { SETTLEABLE_DOCUMENT_STATUSES, type OpenSettlementDocument } from '../../lib/treasury/settlementAllocation.js';
 import { DocumentQueryService } from './documentQuery.service.js';
 import type { FormattedDocument } from './types.js';
@@ -17,7 +18,8 @@ import { openSiteOrderDocumentIds } from '../accounting/treasury/siteOrderSettle
  * locks when the parts are written.
  *
  * With a source (the window of a recorded receipt or cheque) the party, side and currency are the source's own, and a
- * document it already settles stays in the list with that amount (`allocatedHere`), also when its remaining is zero.
+ * document it already settles stays in the list with that amount (`allocatedHere`), also when its remaining is zero. A rial
+ * row that settles a foreign balance lists the documents of that currency (`settlingSide`).
  */
 
 export const RECEIPT_SETTLED_TYPES = ['invoice', 'proforma'];
@@ -38,7 +40,8 @@ async function sourceQuery(source: { treasuryId: number } | { chequeId: number }
     const [row] = await orm.select().from(treasuryTransactions)
       .where(and(eq(treasuryTransactions.id, source.treasuryId), eq(treasuryTransactions.isDeleted, 0)));
     if (!row) throw new NotFoundError('تراکنش خزانه یافت نشد');
-    if (row.documentId) here.set(row.documentId, fin(row.amount).toNumber());
+    const side = settlingSide(row);
+    if (row.documentId) here.set(row.documentId, fin(side.amount).toNumber());
     const parts = await orm.select({ documentId: settlementAllocations.documentId, amount: settlementAllocations.amount })
       .from(settlementAllocations)
       .where(and(eq(settlementAllocations.treasuryTransactionId, row.id), eq(settlementAllocations.isDeleted, 0)));
@@ -46,7 +49,7 @@ async function sourceQuery(source: { treasuryId: number } | { chequeId: number }
     return {
       query: {
         direction: row.type === 'payment' ? 'payment' : 'receipt',
-        partyType: row.partyType || 'other', partyId: row.partyId ?? null, partyName: row.partyName, currency: row.currency || 'IRR',
+        partyType: row.partyType || 'other', partyId: row.partyId ?? null, partyName: row.partyName, currency: side.currency,
       },
       here,
     };

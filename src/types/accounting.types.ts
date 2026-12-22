@@ -202,14 +202,17 @@ export interface BankReconciliationReport {
   /** v10.1.63 (OBS-PR-11) */
   pendingApprovalCount?: number;
   unlinkedCount: number;
+  /** v12: the rial accounts only; the other currencies are in `totalsByCurrency` */
   totalCashAndBankLedger: number;
   totalCashAndBankTreasury: number;
   totalDiscrepancy: number;
+  totalsByCurrency?: { currency: string; ledger: number; treasury: number; discrepancy: number }[];
   accounts: {
     id: number;
     code: string;
     title: string;
     type: BankAccountType;
+    currency?: string;
     accountCode?: string;
     accountName?: string;
     initialBalance: number;
@@ -292,6 +295,10 @@ export interface TreasuryTransaction {
   currency?: string | null;
   exchangeRate?: number | null;
   exchange_rate?: number | null;
+  /** v12: a rial row that settles a foreign balance: the currency, the rials per unit and the units (`foreignSettlement.ts`) */
+  settlementCurrency?: string | null;
+  settlementRate?: number | null;
+  settlementAmount?: number | null;
   bankAccountId?: number | null;
   bank_account_id?: number | null;
   bankAccountTitle?: string | null;

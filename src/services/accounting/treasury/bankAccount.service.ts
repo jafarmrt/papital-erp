@@ -17,6 +17,7 @@ import { openingApprovedValues, referencesTreasuryAccount } from '../../../lib/t
 import { resolveTreasuryWriteDate } from './treasuryDate.js';
 import { requireBankLedgerAccount } from './bankLinks.js';
 import { assertBankCurrencyChangeAllowed, assertBankLedgerChangeAllowed, assertBankTypeChangeKeepsPaidCheques, assertPettyCashCurrency, requireTreasuryCurrency } from './bankAccountCurrency.js';
+import { bankTotalsByCurrency, type BankCurrencyTotals } from '../../../lib/treasury/bankTotals.js';
 import { normalizeTreasuryCurrency } from '../../../lib/treasury/treasuryCurrency.js';
 import { assignTreasuryAccountCode, peekNextTreasuryAccountCode, type TreasuryAccountType } from './bankAccountCode.js';
 import { auditBankAccountChange, auditBankBalanceSync, type TreasuryAuditActor } from './treasuryAudit.js';
@@ -29,9 +30,11 @@ export interface BankReconciliationReport {
   /** v10.1.63 (OBS-PR-11): accounts whose difference is only draft vouchers waiting for approval */
   pendingApprovalCount: number;
   unlinkedCount: number;
+  /** the rial accounts only; the other currencies are in `totalsByCurrency` */
   totalCashAndBankLedger: number;
   totalCashAndBankTreasury: number;
   totalDiscrepancy: number;
+  totalsByCurrency: BankCurrencyTotals[];
   accounts: BankAccount[];
 }
 
@@ -316,15 +319,8 @@ export class BankAccountService {
     let discrepantCount = 0;
     let pendingApprovalCount = 0;
     let unlinkedCount = 0;
-    let totalCashAndBankLedger = fin(0);
-    let totalCashAndBankTreasury = fin(0);
-    let totalDiscrepancy = fin(0);
 
     for (const bank of computed) {
-      totalCashAndBankLedger = totalCashAndBankLedger.add(bank.ledgerBalance);
-      totalCashAndBankTreasury = totalCashAndBankTreasury.add(bank.treasuryBalance);
-      totalDiscrepancy = totalDiscrepancy.add(bank.discrepancy);
-
       if (bank.syncStatus === 'synced') syncedCount++;
       else if (bank.syncStatus === 'discrepant') discrepantCount++;
       else if (bank.syncStatus === 'pending_approval') pendingApprovalCount++;
@@ -332,19 +328,24 @@ export class BankAccountService {
     }
 
     const banks = computed.map(c => this.toBankAccountDto(c));
+    // v12: the three totals are of the rial accounts; every currency has its own in `totalsByCurrency`
+    const totalsByCurrency = bankTotalsByCurrency(computed.map(c => ({ ...c, currency: c.row.currency })));
+    const rial = totalsByCurrency.find(t => t.currency === 'IRR');
     return {
       syncedCount,
       discrepantCount,
       pendingApprovalCount,
       unlinkedCount,
-      totalCashAndBankLedger: totalCashAndBankLedger.toNumber(),
-      totalCashAndBankTreasury: totalCashAndBankTreasury.toNumber(),
-      totalDiscrepancy: totalDiscrepancy.toNumber(),
+      totalCashAndBankLedger: rial?.ledger ?? 0,
+      totalCashAndBankTreasury: rial?.treasury ?? 0,
+      totalDiscrepancy: rial?.discrepancy ?? 0,
+      totalsByCurrency,
       accounts: banks.map(b => ({
         id: b.id,
         code: b.code,
         title: b.title,
         type: b.type,
+        currency: String(normalizeTreasuryCurrency(b.currency) ?? 'IRR'),
         accountCode: b.accountCode,
         accountName: b.accountName,
         initialBalance: b.initialBalance || 0,

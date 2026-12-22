@@ -12,6 +12,7 @@ import { DomainEventType } from '../../events/domainEvents.js';
 import { OutboxService } from '../../events/outboxService.js';
 import { isHighValueAmount, treasuryHighValueThreshold, treasuryRowIsHighValue } from './treasuryHighValue.js';
 import { FiscalPeriodService } from '../fiscalPeriod.service.js';
+import type { ForeignSettlement } from './foreignSettlement.js';
 
 /**
  * v10.2.2 (OBS-R2-52، بسته ۴ برنامه ۱۰.۲): راه یگانه ثبت و ابطال یک ردیف خزانه. دریافت و پرداخت فرم خزانه، پرداخت فیش
@@ -152,6 +153,8 @@ export interface TreasuryRowPosting {
   amount: DecimalValue;
   currency: string;
   exchangeRate: DecimalValue;
+  /** v12: the foreign balance a rial row settles; its reversal has none, since a reversal settles nothing */
+  settlement?: ForeignSettlement | null;
   partyType: string;
   partyId: number | null;
   partyName: string;
@@ -205,6 +208,9 @@ export async function postTreasuryRow(tx: DbExecutor, bank: LockedTreasuryBank, 
     amount: money(amount),
     currency: posting.currency,
     exchangeRate: money(posting.exchangeRate),
+    settlementCurrency: posting.settlement?.currency ?? null,
+    settlementRate: posting.settlement ? money(posting.settlement.rate) : null,
+    settlementAmount: posting.settlement ? money(posting.settlement.amount) : null,
     bankAccountId: bank.id,
     partyType: posting.partyType,
     partyId: posting.partyId,
