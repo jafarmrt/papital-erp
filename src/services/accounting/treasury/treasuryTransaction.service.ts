@@ -675,7 +675,7 @@ export class TreasuryTransactionService {
     /** v8.0.118 (TD-409): کاربر مجوز «ثبت خزانه و چک بدون سند حسابداری» را دارد */
     allowNoVoucher?: boolean;
     /** v8.0.20 (TD-274): نرخ تسعیر انتقال ارزی (ریال برای هر واحد) */
-    exchangeRate?: number;
+    exchangeRate?: number | string;
     /** v10.0.262 (TD-934): ممیزی انتقال با `tx` همین انتقال */
     audit?: TreasuryAuditActor;
   }, executor?: DbExecutor): Promise<{ payment: TreasuryTransaction; receipt: TreasuryTransaction; voucherId: number | null }> {

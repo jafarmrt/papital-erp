@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { warehouses } from '../../db/schema.js';
 import { ITEM_WAC_COLUMN, priceExportCells, priceListMatcher } from '../../lib/items/excelPriceColumns.js';
-import { ITEM_REORDER_POINT_COLUMN } from '../../lib/items/itemExcelColumns.js';
+import { ITEM_REORDER_POINT_COLUMN, warehouseStockColumn } from '../../lib/items/itemExcelColumns.js';
 import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import { ItemPricingService } from './itemPricing.service.js';
 
@@ -29,7 +29,7 @@ export async function buildItemExcelTemplate(): Promise<{ rows: Array<Record<str
     'واحد': 'عدد',
     'موجودی کل': SAMPLE_STOCK_PER_WAREHOUSE * activeWarehouses.length,
   };
-  for (const w of activeWarehouses) row[`موجودی انبار ${w.name}`] = SAMPLE_STOCK_PER_WAREHOUSE;
+  for (const w of activeWarehouses) row[warehouseStockColumn(w, activeWarehouses)] = SAMPLE_STOCK_PER_WAREHOUSE;
   row[ITEM_REORDER_POINT_COLUMN] = 20;
   row[ITEM_WAC_COLUMN] = 1500000;
   row['تصویر'] = '';

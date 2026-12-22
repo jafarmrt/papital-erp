@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 704
+تعداد مسیرها: 705
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -381,6 +381,7 @@
 | POST | `/api/piecework/tasks/clear-all` | piecework.manage_tasks |
 | POST | `/api/piecework/tasks/clear-defaults` | piecework.manage_tasks |
 | POST | `/api/piecework/tasks/import-excel` | piecework.manage_tasks |
+| POST | `/api/piecework/tasks/import-excel/preview` | piecework.manage_tasks |
 | POST | `/api/procurement/consolidate` | procurement.manage |
 | GET | `/api/procurement/inbox/summary` | procurement.view \| projects.view |
 | GET | `/api/procurement/orders` | procurement.view \| projects.view |

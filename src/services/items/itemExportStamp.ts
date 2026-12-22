@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { fin } from '../../lib/financialDecimal.js';
 import { getStrategyCanonicalKey } from '../../utils.js';
 import { ITEM_EXPORT_STAMP_COLUMN } from '../../lib/items/itemExcelColumns.js';
+import { parsePriceAmount, priceCurrencyOf } from '../../lib/items/priceInput.js';
 
 /**
  * v12 full review, package 5: the mark an item export leaves on each row, and how the import reads it back.
@@ -33,7 +34,8 @@ const hashOf = (text: string): string => createHash('sha256').update(text).diges
 
 /** One text for one value, whether it comes from the item or from a cell of the file */
 export function itemFieldText(key: ItemFieldKey, value: unknown): string {
-  if (value === null || value === undefined) return '';
+  // the export writes 0 for a missing one of these
+  if (value === null || value === undefined) return key === 'reorderPoint' || key === 'weightedAverageCost' ? '0' : '';
   if (Array.isArray(value)) return value.map(v => String(v).trim()).filter(Boolean).join('، ');
   if (NUMBER_FIELDS.has(key)) return String(value).trim() === '' ? '' : fin(String(value)).round(4).toString();
   return String(value).replace(/\r\n?/g, '\n').trim();
@@ -47,14 +49,25 @@ export interface PricedRow {
   currency: string | null;
 }
 
-export const priceText = (price: string, currency: string | null | undefined): string => `${fin(price).round(4).toString()}|${currency || 'IRR'}`;
-
-/** The active prices of one list (`rows`) as one text: normally one row; empty without a price */
-export function activePriceText(rows: readonly PricedRow[]): string {
-  return rows.map(r => priceText(r.price.toString(), r.currency)).sort().join(';');
+/** One text for one price; a price or currency the app does not accept (an old row) keeps its own text */
+export function priceText(price: unknown, currency: string | null | undefined): string {
+  const amount = parsePriceAmount(typeof price === 'number' ? price : String(price));
+  const code = priceCurrencyOf(currency || 'IRR') ?? String(currency).trim();
+  return `${amount === null ? String(price).trim() : fin(amount).round(4).toString()}|${code}`;
 }
 
-/** The active prices of an item by the canonical key of their list */
+/** The price the export shows for one list: the newest active row (older data has lists with several), or nothing */
+export function shownPrice<P extends PricedRow>(rows: readonly P[]): P | undefined {
+  const newest = rows.at(-1);
+  return newest && fin(newest.price.toString()).isPositive() ? newest : undefined;
+}
+
+export function shownPriceText(rows: readonly PricedRow[]): string {
+  const shown = shownPrice(rows);
+  return shown ? priceText(shown.price.toString(), shown.currency) : NO_PRICE;
+}
+
+/** The active prices of an item, in the order of their ids, by the canonical key of their list */
 export function pricesByList<P extends PricedRow>(rows: readonly P[]): Map<string, P[]> {
   const byList = new Map<string, P[]>();
   for (const row of rows) {
@@ -66,44 +79,52 @@ export function pricesByList<P extends PricedRow>(rows: readonly P[]): Map<strin
 }
 
 export interface ItemExportState {
-  item: { id: number } & Partial<Record<ItemFieldKey, unknown>>;
+  item: { id: number; code: string } & Partial<Record<ItemFieldKey, unknown>>;
   /** the «موجودی کل» the row shows */
   total: number;
-  /** quantity of every warehouse column of the row, by warehouse code */
-  stock: Record<string, number>;
+  /** every warehouse column of the row */
+  stock: ReadonlyArray<{ code: string; column: string; quantity: number }>;
   prices: readonly PricedRow[];
 }
 
-/** `v1|<item id>|<time>|<field hashes>|<total hash><warehouse hash><quantity hash>…|<list hash><price hash>…` */
+/**
+ * `v1|<item id>|<time>|<code hash><field hashes>|<total hash>…|…`; then for each warehouse column the hashes of its code, its
+ * header and its quantity, and for each price list the hashes of its name and its price
+ */
 export function itemExportStamp(state: ItemExportState, exportedAt: string): string {
-  const fields = ITEM_FIELD_KEYS.map(key => hashOf(itemFieldText(key, state.item[key]))).join('');
-  const stock = Object.entries(state.stock).map(([code, quantity]) => hashOf(code) + hashOf(quantityText(quantity))).join('');
-  const prices = [...pricesByList(state.prices)].map(([key, rows]) => hashOf(key) + hashOf(activePriceText(rows))).join('');
+  const fields = hashOf(state.item.code.trim()) + ITEM_FIELD_KEYS.map(key => hashOf(itemFieldText(key, state.item[key]))).join('');
+  const stock = state.stock.map(s => hashOf(s.code) + hashOf(s.column) + hashOf(quantityText(s.quantity))).join('');
+  const prices = [...pricesByList(state.prices)].map(([key, rows]) => hashOf(key) + hashOf(shownPriceText(rows))).join('');
   return [VERSION, state.item.id, exportedAt, fields, hashOf(quantityText(state.total)) + stock, prices].join('|');
 }
 
-/** What an exported row held; each reader answers the hash of one value */
+/** A stock column of the file as it was exported, whatever its warehouse is called now */
+export interface ExportedStockColumn {
+  isOf(warehouseCode: string): boolean;
+  holds(quantity: number): boolean;
+}
+
+/** What an exported row held; `field`, `total`, `stock` and `price` answer the hash of one value */
 export interface ItemExportBase {
   itemId: number;
   exportedAt: string;
+  hasCode(code: string): boolean;
   field(key: ItemFieldKey): string;
   total: string;
   /** a warehouse the file does not know held nothing when it was taken */
   stock(warehouseCode: string): string;
+  knowsWarehouse(warehouseCode: string): boolean;
+  stockColumn(header: string): ExportedStockColumn | null;
   /** a price list the file does not know had no price when it was taken */
   price(listTitle: string): string;
 }
 
-const PAIR = HASH_LENGTH * 2;
 const STAMP_PATTERN = new RegExp(
-  `^${VERSION}\\|(\\d+)\\|([^|]+)\\|([0-9a-f]{${ITEM_FIELD_KEYS.length * HASH_LENGTH}})\\|([0-9a-f]{${HASH_LENGTH}})((?:[0-9a-f]{${PAIR}})*)\\|((?:[0-9a-f]{${PAIR}})*)$`,
+  `^${VERSION}\\|(\\d+)\\|([^|]+)\\|([0-9a-f]{${(ITEM_FIELD_KEYS.length + 1) * HASH_LENGTH}})`
+  + `\\|([0-9a-f]{${HASH_LENGTH}})((?:[0-9a-f]{${HASH_LENGTH * 3}})*)\\|((?:[0-9a-f]{${HASH_LENGTH * 2}})*)$`,
 );
 
-function hashPairs(text: string): Map<string, string> {
-  const pairs = new Map<string, string>();
-  for (let i = 0; i < text.length; i += PAIR) pairs.set(text.slice(i, i + HASH_LENGTH), text.slice(i + HASH_LENGTH, i + PAIR));
-  return pairs;
-}
+const hashesOf = (text: string): string[] => text.match(new RegExp(`.{${HASH_LENGTH}}`, 'g')) ?? [];
 
 /** The mark of a row: `null` without one, `broken` when the cell was changed by hand */
 export function readItemExportStamp(row: Record<string, unknown>): ItemExportBase | null | 'broken' {
@@ -111,19 +132,26 @@ export function readItemExportStamp(row: Record<string, unknown>): ItemExportBas
   if (!text) return null;
   const parts = STAMP_PATTERN.exec(text);
   if (!parts) return 'broken';
-  const [, itemId, exportedAt, fields, total, stock, prices] = parts;
-  const stockOf = hashPairs(stock);
-  const priceOf = hashPairs(prices);
+  const [, itemId, exportedAt, fieldText, total, stockText, priceHashes] = parts;
+  const [code, ...fields] = hashesOf(fieldText);
+  const stockHashes = hashesOf(stockText);
+  const stock = stockHashes.flatMap((warehouse, i) => (i % 3 === 0 ? [{ warehouse, column: stockHashes[i + 1], quantity: stockHashes[i + 2] }] : []));
+  const prices = hashesOf(priceHashes);
+  const priceOf = new Map(prices.flatMap((list, i) => (i % 2 === 0 ? [[list, prices[i + 1]] as const] : [])));
+  const ofWarehouse = (warehouseCode: string) => stock.find(s => s.warehouse === hashOf(warehouseCode));
   return {
     itemId: Number(itemId),
     exportedAt,
-    field: (key) => {
-      const at = ITEM_FIELD_KEYS.indexOf(key) * HASH_LENGTH;
-      return fields.slice(at, at + HASH_LENGTH);
-    },
+    hasCode: value => hashOf(value.trim()) === code,
+    field: key => fields[ITEM_FIELD_KEYS.indexOf(key)],
     total,
-    stock: (code) => stockOf.get(hashOf(code)) ?? hashOf(NO_STOCK),
-    price: (title) => priceOf.get(hashOf(getStrategyCanonicalKey(title))) ?? hashOf(NO_PRICE),
+    stock: warehouseCode => ofWarehouse(warehouseCode)?.quantity ?? hashOf(NO_STOCK),
+    knowsWarehouse: warehouseCode => ofWarehouse(warehouseCode) !== undefined,
+    stockColumn: (header) => {
+      const found = stock.find(s => s.column === hashOf(header));
+      return found ? { isOf: warehouseCode => found.warehouse === hashOf(warehouseCode), holds: quantity => found.quantity === hashOf(quantityText(quantity)) } : null;
+    },
+    price: title => priceOf.get(hashOf(getStrategyCanonicalKey(title))) ?? hashOf(NO_PRICE),
   };
 }
 

@@ -2,6 +2,7 @@ import request from 'supertest';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
+import { money } from '../../lib/money.js';
 import { categories, documents, itemPrices, items, warehouses } from '../../db/schema.js';
 import { withTestMarker } from '../fixtures/testMarker.js';
 import { importItemFile } from '../fixtures/itemImport.js';
@@ -24,6 +25,8 @@ export async function runItemExcelStaleFileTests(shouldRun: ShouldRun): Promise<
     ['reg_item_excel_preview_v12', 'the preview writes nothing, says from what to what, and the import saves only what it showed', previewCase],
     ['reg_item_excel_row_identity_v12', 'a row of a deleted item, of another item, with a broken mark or twice in the file is refused', rowIdentityCase],
     ['reg_item_excel_unknown_category_v12', 'an unknown category refuses the row and names the nearest one', unknownCategoryCase],
+    ['reg_item_excel_warehouse_columns_v12', 'a count reaches its warehouse after a rename, beside a later warehouse and between two of one name; a column of no warehouse is refused', warehouseColumnsCase],
+    ['reg_item_excel_older_records_v12', 'an untouched row of older data changes nothing, and an item deleted after a change of its code is not made again', olderRecordsCase],
     ['reg_item_excel_reserved_stock_v12', 'a stock decrease below the reservations names them before it is saved', reservedStockCase],
   ];
   const results: TestCaseResult[] = [];
@@ -297,6 +300,78 @@ async function unknownCategoryCase(ctx: Ctx): Promise<string> {
   }
   if (wrong.length > 0) throw new Error(wrong.join('; '));
   return 'the slip was refused with the right name; an unchanged old category is no error';
+}
+
+async function warehouseColumnsCase(ctx: Ctx): Promise<string> {
+  const wrong: string[] = [];
+  const main = await mainWarehouse();
+  const renamed = await createTestWarehouse();
+  const made = [renamed];
+  try {
+    const item = await newItem(ctx);
+    await move(item, 'in', 4, renamed.code);
+    const row = await exportedRow(ctx, item);
+    const oldColumn = `موجودی انبار ${renamed.name}`;
+    await orm.update(warehouses).set({ name: withTestMarker(`نام تازه ${renamed.code}`) }).where(eq(warehouses.id, renamed.id));
+    // opened after the export: its 3 units are not in the file, so the total of the file does not count them
+    const later = await createTestWarehouse();
+    made.push(later);
+    await move(item, 'in', 3, later.code);
+    const counted = await importItemFile(ctx.post, { rows: [{ ...row, [oldColumn]: 6, 'موجودی کل': 16 }] });
+    const afterCount = await state(item.id);
+    const expected = [`${main.code}:10`, `${renamed.code}:6`, `${later.code}:3`].sort().join(',');
+    if (errorsOf(counted) || afterCount.stock !== expected) wrong.push(`a count in the column of the old name: «${errorsOf(counted)}», stock ${afterCount.stock}, expected ${expected}`);
+
+    const own = await importItemFile(ctx.post, { rows: [{ 'کد کالا': item.code, 'نام محصول': item.name, 'رنگ': 'مسی', [oldColumn]: 9 }] });
+    if (!errorsOf(own).includes(oldColumn) || (await state(item.id)).stock !== expected || (await state(item.id)).color === 'مسی') wrong.push(`a column of no warehouse: «${errorsOf(own)}»`);
+
+    // two warehouses of one name: each has its own column
+    const twin = await createTestWarehouse({ name: later.name });
+    made.push(twin);
+    const twinRow = await exportedRow(ctx, item);
+    const columnOf = (code: string) => Object.keys(twinRow).find(h => h.includes(`(${code})`)) ?? '';
+    const twins = await importItemFile(ctx.post, { rows: [{ ...twinRow, [columnOf(later.code)]: 1, [columnOf(twin.code)]: 2, 'موجودی کل': 19 }] });
+    const afterTwins = await state(item.id);
+    const split = [`${main.code}:10`, `${renamed.code}:6`, `${later.code}:1`, `${twin.code}:2`].sort().join(',');
+    if (errorsOf(twins) || afterTwins.stock !== split) wrong.push(`two warehouses of one name: «${errorsOf(twins)}», stock ${afterTwins.stock}, expected ${split}`);
+  } finally {
+    await orm.update(warehouses).set({ isActive: 0 }).where(inArray(warehouses.id, made.map(w => w.id)));
+  }
+  if (wrong.length > 0) throw new Error(wrong.join('; '));
+  return 'each count reached its own warehouse; the column of no warehouse was refused by name';
+}
+
+async function olderRecordsCase(ctx: Ctx): Promise<string> {
+  const wrong: string[] = [];
+  const old = await newItem(ctx);
+  await orm.update(items).set({ reorderPoint: null }).where(eq(items.id, old.id));
+  await orm.insert(itemPrices).values([
+    { itemId: old.id, title: 'عمده', price: money(1000000), currency: 'IRR' },
+    { itemId: old.id, title: 'عمده', price: money(1300000), currency: 'IRR' },
+    { itemId: old.id, title: 'همکار', price: money(12), currency: 'usd' },
+  ]);
+  const row = await exportedRow(ctx, old);
+  const [untouched] = await previewOf(ctx, [row]);
+  if (untouched.action !== 'none' || untouched.errors.length > 0) wrong.push(`the untouched row of older data: ${JSON.stringify(untouched)}`);
+
+  // the number of the sheet names the row, and a negative reorder point or weight is no value
+  for (const column of [ITEM_REORDER_POINT_COLUMN, 'وزن']) {
+    const res = await ctx.post('/api/items/unified-import/preview', { rows: [{ ...row, [column]: -3 }], rowNumbers: [5] });
+    const [shown] = res.body.rows as ItemImportPreviewRow[];
+    if (shown.row !== 5 || shown.action !== 'refused' || !shown.errors.join().includes(column)) wrong.push(`a negative «${column}»: ${JSON.stringify(shown)}`);
+  }
+  const short = await ctx.post('/api/items/unified-import/preview', { rows: [row, row], rowNumbers: [5] });
+  if (short.status !== 400) wrong.push(`row numbers of another file answered ${short.status}`);
+
+  const gone = await newItem(ctx);
+  const goneRow = await exportedRow(ctx, gone);
+  await orm.update(items).set({ code: nextCode(), isDeleted: 1 }).where(eq(items.id, gone.id));
+  const res = await importItemFile(ctx.post, { rows: [goneRow] });
+  const live = await orm.select({ id: items.id }).from(items).where(and(eq(items.code, gone.code), eq(items.isDeleted, 0)));
+  ctx.itemIds.push(...live.map(i => i.id));
+  if (!errorsOf(res).includes('حذف شده') || live.length > 0) wrong.push(`an item deleted after a change of its code: «${errorsOf(res)}», ${live.length} live`);
+  if (wrong.length > 0) throw new Error(wrong.join('; '));
+  return 'nothing to change in the untouched row; negative cells and the deleted item were refused';
 }
 
 async function reservedStockCase(ctx: Ctx): Promise<string> {

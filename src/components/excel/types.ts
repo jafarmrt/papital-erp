@@ -8,6 +8,8 @@ export interface UnifiedExcelModalProps {
 
 export interface PreviewRow {
   index: number; // 0-based
+  /** the row's number in the sheet, empty rows counted (the header is row 1) */
+  sheetRow: number;
   raw: Record<string, unknown>;
   code: string;
   name: string;

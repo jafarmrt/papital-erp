@@ -10,7 +10,7 @@ import { exportCompleteExcel, downloadExcelTemplate } from './excelExportHelpers
 import { importFailureMessage } from './importFailureMessage';
 import { searchMatches } from '../../lib/search/searchText';
 import { itemImportPreviewCounts } from '../../lib/items/itemImportPreview';
-import { importFileRows, isBlockedRow, previewRowProblems, useItemImportPreview } from './useItemImportPreview';
+import { importFileBody, isBlockedRow, previewRowProblems, useItemImportPreview } from './useItemImportPreview';
 
 export function useUnifiedExcelImport({
   typeFilter = '',
@@ -40,7 +40,7 @@ export function useUnifiedExcelImport({
   const metadataAbortRef = useRef<AbortController | null>(null);
 
   const { preview, previewError, retryPreview } = useItemImportPreview(previewRows, typeFilter, applyStock, step === 'preview');
-  const serverRows = useMemo(() => new Map((preview?.rows ?? []).map(r => [r.row - 2, r])), [preview]);
+  const serverRows = useMemo(() => new Map((preview?.rows ?? []).map((r, i) => [i, r])), [preview]);
 
   const filteredPreviewRows = useMemo(() => previewRows.filter((r) => {
     if (!searchMatches(searchQuery, r.name, r.code, r.category)) return false;
@@ -131,6 +131,8 @@ export function useUnifiedExcelImport({
 
           const parsedList: ParsedExcelItem[] = rawRows.map((row, idx) => ({
             index: idx,
+            // the library leaves out empty rows and keeps each row's place in the sheet (0-based) here
+            sheetRow: Number((row as { __rowNum__?: number }).__rowNum__ ?? idx + 1) + 1,
             raw: row,
             code: String(row['کد کالا'] || row['کد'] || row['code'] || row['Code'] || '').trim(),
             name: String(row['نام محصول'] || row['نام کالا'] || row['نام'] || row['name'] || row['Name'] || '').trim(),
@@ -184,7 +186,7 @@ export function useUnifiedExcelImport({
       const res = await fetchJson('/items/unified-import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows: importFileRows(previewRows), typeFilter, applyStock, previewed: preview.rows.map(r => r.fingerprint) })
+        body: JSON.stringify({ ...importFileBody(previewRows), typeFilter, applyStock, previewed: preview.rows.map(r => r.fingerprint) })
       });
 
       if (res && res.success) {

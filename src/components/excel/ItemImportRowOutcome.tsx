@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, CheckCircle2, Info, Loader2 } from 'lucide-react';
+import { ImportChangeLine } from '../common/ImportChangeLine';
 import { itemImportValueText, type ItemImportChange, type ItemImportPreviewRow } from '../../lib/items/itemImportPreview';
 
 const ACTION_LABELS: Record<ItemImportPreviewRow['action'], { text: string; className: string }> = {
@@ -9,20 +10,10 @@ const ACTION_LABELS: Record<ItemImportPreviewRow['action'], { text: string; clas
   refused: { text: 'ثبت نمی‌شود', className: 'bg-red-50 text-red-800 border-red-200' },
 };
 
-/** «موجودی انبار اصلی: از ۷ به ۱۰»؛ مقدار کالای تازه «از» ندارد */
-function ChangeLine({ change }: { change: ItemImportChange }) {
-  const to = itemImportValueText(change.to, change.numeric);
-  const from = change.from ? itemImportValueText(change.from, change.numeric) : null;
-  return (
-    <li className={`text-xs leading-relaxed ${change.kind === 'stock' ? 'text-amber-900 font-bold' : 'text-slate-700'}`}>
-      <span className="text-slate-500">{change.label}: </span>
-      {from !== null && <>از <bdi className="line-through decoration-slate-400" title={from}>{shorten(from)}</bdi> به </>}
-      <bdi className="font-bold" title={to}>{shorten(to)}</bdi>
-    </li>
-  );
-}
-
-const shorten = (text: string) => (text.length > 60 ? `${text.slice(0, 60)}…` : text);
+const ChangeLine = ({ change }: { change: ItemImportChange }) => (
+  <ImportChangeLine label={change.label} from={change.from && itemImportValueText(change.from, change.numeric)} to={itemImportValueText(change.to, change.numeric)}
+    className={change.kind === 'stock' ? 'text-amber-900 font-bold' : undefined} />
+);
 
 interface ItemImportRowOutcomeProps {
   /** what the server says the row would do; undefined while it is being asked */

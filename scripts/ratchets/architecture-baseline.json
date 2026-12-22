@@ -46,7 +46,7 @@
     "src/services/pendingMaterials.service.ts": 1,
     "src/services/personnel/personnelCode.ts": 3,
     "src/services/personnel/personnelUserLink.ts": 3,
-    "src/services/piecework.service.ts": 5,
+    "src/services/piecework.service.ts": 4,
     "src/services/piecework/payrollRead.service.ts": 1,
     "src/services/piecework/personnelRate.ts": 2,
     "src/services/piecework/taskCode.ts": 2,

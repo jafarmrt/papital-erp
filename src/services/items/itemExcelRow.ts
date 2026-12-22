@@ -6,15 +6,15 @@ import { DocumentService } from '../document.service.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { money, type Money } from '../../lib/money.js';
 import { ITEM_WAC_COLUMN, WAC_COLUMNS, extractRowPriceColumns, unknownPriceColumnMessage } from '../../lib/items/excelPriceColumns.js';
-import { REORDER_POINT_COLUMNS } from '../../lib/items/itemExcelColumns.js';
+import { REORDER_POINT_COLUMNS, TOTAL_STOCK_COLUMNS, warehouseStockColumns, warehouseStockLabel } from '../../lib/items/itemExcelColumns.js';
 import { DECIMAL_INPUT_MAX_WHOLE_DIGITS, DECIMAL_PATTERN, decimalTextScaleIssue } from '../../lib/numericInput.js';
 import { parsePriceAmount, priceAmountFits, priceCurrencyOf } from '../../lib/items/priceInput.js';
-import { ITEM_EXCEL_TYPE_LABELS, newItemTypeOf, parseItemTypeCell, parseNumberCell } from '../../lib/items/itemExcelCells.js';
+import { ITEM_EXCEL_TYPE_LABELS, newItemTypeOf, parseItemTypeCell, parseNumberCell, stockColumnsOf } from '../../lib/items/itemExcelCells.js';
 import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import { productCardValues, type ProductCardValues } from '../media/productCardWrite.js';
 import { errorMessageOf } from '../../utils.js';
 import {
-  activePriceText, cellDecision, priceText, pricesByList, quantityText, type CellDecision, type ItemExportBase,
+  cellDecision, priceText, pricesByList, quantityText, shownPriceText, type CellDecision, type ItemExportBase,
 } from './itemExportStamp.js';
 export { codeFormatError } from '../../lib/items/itemCodeFormat.js';
 
@@ -71,8 +71,8 @@ function textCell(row: Row, headers: string[]): string | undefined {
  * عدد سلول؛ سلول خالی `undefined` (بی‌تغییر). v10.0.2 (TD-1011): ارقام فارسی و جداکننده هزارگان خوانده می‌شوند و متنی
  * که عدد نیست در `errors` می‌رود (خطای ردیف)؛ پیش‌تر بی‌صدا `undefined` می‌شد.
  */
-function numberCell(row: Row, headers: readonly string[], errors: string[]): number | undefined {
-  const parsed = parseNumberCell(row, headers);
+function numberCell(row: Row, headers: readonly string[], errors: string[], options?: { nonNegative: boolean }): number | undefined {
+  const parsed = parseNumberCell(row, headers, options);
   if (parsed.error) errors.push(parsed.error);
   return parsed.value;
 }
@@ -103,12 +103,12 @@ export function readRowFields(row: Row): RowFields {
     itemType: type.value,
     category: textCell(row, ['دسته‌بندی', 'دسته', 'category']),
     unit: textCell(row, ['واحد', 'واحد اندازه‌گیری', 'unit']),
-    reorderPoint: numberCell(row, REORDER_POINT_COLUMNS, errors),
+    reorderPoint: numberCell(row, REORDER_POINT_COLUMNS, errors, { nonNegative: true }),
     weightedAverageCost: numberCell(row, WAC_COLUMNS, errors) ?? 0,
     image: textCell(row, ['تصویر', 'آدرس عکس', 'image']),
     color: textCell(row, ['رنگ', 'color']),
     size: textCell(row, ['سایز', 'size']),
-    weight: numberCell(row, ['وزن', 'weight'], errors),
+    weight: numberCell(row, ['وزن', 'weight'], errors, { nonNegative: true }),
     material: textCell(row, ['جنس', 'material']),
     card: readRowProductCard(row, errors),
   };
@@ -130,20 +130,38 @@ export interface RowStock {
   total?: number;
   /** v10.0.2 (TD-1011): سلول موجودی‌ای که عدد نیست؛ آن‌گاه ردیف ثبت نمی‌شود */
   cellError?: string;
+  /** v12 full review, package 5: filled stock columns that name no warehouse; their count would be lost without a word */
+  unknownColumns: string[];
 }
 
 /** v12 full review, package 5: a stock column keeps four decimals, so the preview shows the quantity the Kardex will hold */
 const roundQuantity = (quantity: number) => fin(quantity).round(4).toNumber();
 
-export function readRowStock(row: Row, whs: Warehouse[]): RowStock {
+/**
+ * v12 full review, package 5: with the export mark a column belongs to the warehouse it was exported for, also when that
+ * warehouse has another name now.
+ */
+export function readRowStock(row: Row, whs: Warehouse[], base: ItemExportBase | null = null): RowStock {
   const byWarehouse: Record<string, number> = {};
   const errors: string[] = [];
+  const known = new Set(TOTAL_STOCK_COLUMNS);
   for (const w of whs) {
-    const v = numberCell(row, [`موجودی انبار ${w.name}`, `موجودی ${w.name}`, w.name, `stock_${w.code}`], errors);
+    const headers = warehouseStockColumns(w, whs).filter(h => base?.stockColumn(h)?.isOf(w.code) ?? true);
+    for (const header of headers) known.add(header);
+    const v = numberCell(row, headers, errors);
     if (v !== undefined) byWarehouse[w.code] = roundQuantity(v);
   }
-  const total = numberCell(row, ['موجودی کل', 'موجودی فعلی', 'موجودی'], errors);
-  return { byWarehouse, total: total === undefined ? undefined : roundQuantity(total), cellError: errors[0] };
+  const unknownColumns: string[] = [];
+  for (const header of stockColumnsOf(row).filter(h => !known.has(h))) {
+    const v = numberCell(row, [header], errors);
+    if (v === undefined) continue;
+    const exported = base?.stockColumn(header) ?? null;
+    const w = exported && whs.find(x => exported.isOf(x.code));
+    if (w) byWarehouse[w.code] ??= roundQuantity(v);
+    else if (v !== 0 && !exported?.holds(v)) unknownColumns.push(header);
+  }
+  const total = numberCell(row, TOTAL_STOCK_COLUMNS, errors);
+  return { byWarehouse, total: total === undefined ? undefined : roundQuantity(total), cellError: errors[0], unknownColumns };
 }
 
 /** اختلاف موجودی هر انبار که ورود باید ثبت کند */
@@ -218,9 +236,15 @@ export function planStockChanges(
   defaultWhCode: string,
   base: ItemExportBase | null = null,
 ): StockPlan | { error: string } {
+  if (stock.unknownColumns.length > 0) {
+    return {
+      error: `ستون ${stock.unknownColumns.map(c => `«${c}»`).join('، ')} نام هیچ انباری در سامانه نیست و شمارش آن جایی ثبت نمی‌شود. `
+        + 'نام انبار را در سرستون درست کنید یا ستون را خالی بگذارید. ردیف ثبت نشد.',
+    };
+  }
   const plan: StockPlan = { changes: [], kept: [], conflicts: [] };
   const targets: Record<string, number> = { ...existing.byCode };
-  const nameOf = (code: string) => whs.find(w => w.code === code)?.name ?? code;
+  const labelOf = (code: string) => warehouseStockLabel(whs.find(w => w.code === code) ?? { code, name: code }, whs);
   const note = (decision: CellDecision, label: string) => {
     if (decision === 'kept') plan.kept.push(label);
     if (decision === 'conflict') plan.conflicts.push(label);
@@ -232,12 +256,14 @@ export function planStockChanges(
     let edited = totalDecision === 'set' || totalDecision === 'conflict';
     for (const [code, qty] of byWarehouse) {
       const decision = cellDecision(quantityText(qty), quantityText(existing.byCode[code]), base?.stock(code) ?? null);
-      note(decision, `موجودی انبار ${nameOf(code)}`);
+      note(decision, labelOf(code));
       if (decision === 'set') targets[code] = qty;
       if (decision === 'set' || decision === 'conflict') edited = true;
     }
-    const fileSum = Object.values({ ...existing.byCode, ...stock.byWarehouse }).reduce((a, b) => a + b, 0);
-    if (edited && stock.total !== undefined && !sameQty(fileSum, stock.total)) {
+    // a warehouse opened after the export is not in the file's total; a real conflict is told as one, not as a wrong sum
+    const others = Object.entries(existing.byCode).filter(([code]) => stock.byWarehouse[code] === undefined && (base?.knowsWarehouse(code) ?? true));
+    const fileSum = [...others, ...byWarehouse].reduce((sum, [, qty]) => sum + qty, 0);
+    if (edited && plan.conflicts.length === 0 && stock.total !== undefined && !sameQty(fileSum, stock.total)) {
       return { error: `«موجودی کل» (${stock.total}) با جمع موجودی انبارها (${quantityText(fileSum)}) برابر نیست. ردیف ثبت نشد.` };
     }
   } else if (stock.total !== undefined) {
@@ -284,14 +310,19 @@ export async function applyStockChange(tx: DbExecutor, ctx: MovementContext, cha
   return movement.transactionId;
 }
 
-export type RowPrice = { price: string; currency: string };
+export interface RowPrice {
+  price: string;
+  currency: string;
+  /** the cell as `priceText` writes it, to compare with the app and the export mark */
+  text: string;
+}
 
 /**
  * قیمت‌های ردیف، یا null وقتی ردیف رد می‌شود. v9.0.176 (TD-657 بخش قیمت، ت۹ الف): هر قیمت پرشده عددی بزرگ‌تر از صفر با
  * ارزی از فهرست AGENTS §6 است (ارقام فارسی خوانده می‌شوند)؛ وگرنه کل ردیف پیش از هر نوشتن رد می‌شود. پیش‌تر قیمت صفر
  * ذخیره، «abc» یا «۲٬۵۰۰٬۰۰۰» بی‌صدا نادیده و ارز «XYZ» پذیرفته می‌شد.
  */
-export function readRowPrices(row: Row, strategies: string[], push: (message: string) => void): Map<string, RowPrice> | null {
+export function readRowPrices(row: Row, strategies: string[], push: (message: string) => void, base: ItemExportBase | null = null): Map<string, RowPrice> | null {
   // v9.0.152 (TD-647، ت۱ الف): فقط فهرست‌های قیمت تنظیم‌شده قیمت‌اند؛ ستون دیگرِ «قیمت …» خطای ردیف می‌گیرد و
   // نادیده گرفته می‌شود (پیش‌تر «قیمت میانگین خرید (WAC)» فایل خروجی فهرست قیمت فروش می‌شد)
   const extracted = new Map<string, RowPrice>();
@@ -301,7 +332,10 @@ export function readRowPrices(row: Row, strategies: string[], push: (message: st
   for (const cell of priceColumns.prices) {
     const amount = parsePriceAmount(cell.value);
     const currency = priceCurrencyOf(cell.currency);
-    if (amount === null) invalid.push(`قیمت «${cell.title}» باید عددی بزرگ‌تر از صفر باشد (مقدار فایل: «${String(cell.value)}»)`);
+    const text = priceText(cell.value, cell.currency);
+    // v12 full review, package 5: an old price the app would not take today (in toman) refuses nothing while the user leaves it
+    if (base && cellDecision(text, '', base.price(cell.title)) === 'kept') extracted.set(cell.title, { price: amount ?? '0', currency: currency ?? 'IRR', text });
+    else if (amount === null) invalid.push(`قیمت «${cell.title}» باید عددی بزرگ‌تر از صفر باشد (مقدار فایل: «${String(cell.value)}»)`);
     // v11 phase 6.1a (reviews of #403): the price column is numeric(18,4); a fifth decimal was rounded and a 15th whole
     // digit overflowed, with no row error
     else if (!priceAmountFits(amount)) {
@@ -311,7 +345,7 @@ export function readRowPrices(row: Row, strategies: string[], push: (message: st
         : Number(amount) < 0.0001 ? 'قیمتِ کمتر از ۰٫۰۰۰۱ ثبت نمی‌شود' : 'عدد یا نتیجهٔ فرمول را در اکسل تا ۴ رقم اعشار گرد کنید';
       invalid.push(`قیمت «${cell.title}» حداکثر ۱۴ رقم پیش از ممیز و ۴ رقم پس از ممیز می‌پذیرد؛ ${advice} (مقدار فایل: «${String(cell.value)}»)`);
     } else if (currency === null) invalid.push(`ارز «${cell.currency}» برای قیمت «${cell.title}» پشتیبانی نمی‌شود؛ یکی از IRR، USD، EUR، AED یا GBP را بنویسید`);
-    else extracted.set(cell.title, { price: amount, currency });
+    else extracted.set(cell.title, { price: amount, currency, text });
   }
   if (invalid.length > 0) {
     push(`${invalid.join('؛ ')}. این ردیف ثبت نشد.`);
@@ -347,7 +381,7 @@ export function planRowPrices(active: readonly ActivePrice[], prices: Map<string
   for (const [listTitle, price] of prices) {
     const title = normalizeStrategyTitle(listTitle);
     const replaces = lists.get(getStrategyCanonicalKey(title)) ?? [];
-    const decision = cellDecision(priceText(price.price, price.currency), activePriceText(replaces), base?.price(title) ?? null);
+    const decision = cellDecision(price.text, shownPriceText(replaces), base?.price(title) ?? null);
     if (decision === 'set') plan.changes.push({ title, price, replaces });
     if (decision === 'kept') plan.kept.push(`قیمت ${title}`);
     if (decision === 'conflict') plan.conflicts.push(`قیمت ${title}`);

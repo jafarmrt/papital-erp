@@ -15,3 +15,29 @@ export const REORDER_POINT_COLUMNS: readonly string[] = [
  */
 export const ITEM_EXPORT_TIME_COLUMN = 'زمان خروجی';
 export const ITEM_EXPORT_STAMP_COLUMN = 'نشان خروجی (تغییر ندهید)';
+
+/** The columns of an item's stock in all warehouses */
+export const TOTAL_STOCK_COLUMNS: readonly string[] = ['موجودی کل', 'موجودی فعلی', 'موجودی'];
+
+type NamedWarehouse = { code: string; name: string };
+
+/** Nothing keeps two warehouses from sharing a name; then the code tells their columns apart */
+function warehouseTitle(warehouse: NamedWarehouse, all: readonly NamedWarehouse[]): string {
+  const name = warehouse.name.trim() || warehouse.code;
+  return all.some(w => w.code !== warehouse.code && w.name.trim() === name) ? `${name} (${warehouse.code})` : name;
+}
+
+/** The stock column of a warehouse in the export and the template */
+export const warehouseStockColumn = (warehouse: NamedWarehouse, all: readonly NamedWarehouse[]): string => `موجودی انبار ${warehouseTitle(warehouse, all)}`;
+
+/** The same in a message: most warehouse names already begin with «انبار» */
+export function warehouseStockLabel(warehouse: NamedWarehouse, all: readonly NamedWarehouse[]): string {
+  const title = warehouseTitle(warehouse, all);
+  return title.startsWith('انبار') ? `موجودی ${title}` : `موجودی انبار ${title}`;
+}
+
+/** Every column header that gives the stock of a warehouse; a bare name only while no other warehouse has it */
+export function warehouseStockColumns(warehouse: NamedWarehouse, all: readonly NamedWarehouse[]): string[] {
+  const title = warehouseTitle(warehouse, all);
+  return [warehouseStockColumn(warehouse, all), `موجودی ${title}`, title, `stock_${warehouse.code}`];
+}

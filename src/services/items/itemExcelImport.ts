@@ -47,6 +47,8 @@ export interface ItemImportOptions {
   applyStock?: boolean;
   /** the fingerprint the preview showed for each row, in row order; a row that would now do something else is refused */
   previewed?: readonly string[];
+  /** the number of each row in the sheet; without it the rows follow the header one by one */
+  rowNumbers?: readonly number[];
 }
 
 /** What the plan reads outside the item package */
@@ -150,9 +152,9 @@ export async function previewItemsFromExcel(
   rows: Row[],
   typeFilter: string | undefined,
   perms: ItemImportPermissions,
-  options: Pick<ItemImportOptions, 'applyStock'> = {},
+  options: Pick<ItemImportOptions, 'applyStock' | 'rowNumbers'> = {},
 ): Promise<ItemImportPreview> {
-  return previewOfPlans(await planItemFile(orm, rows, { typeFilter, perms, applyStock: options.applyStock === true, lock: false }, READS));
+  return previewOfPlans(await planItemFile(orm, rows, { typeFilter, perms, applyStock: options.applyStock === true, rowNumbers: options.rowNumbers, lock: false }, READS));
 }
 
 /**
@@ -175,7 +177,7 @@ export async function importItemsFromExcel(
   await idempotentTransaction(async (tx) => {
     // v9.0.188 (TD-615): a large import may take longer than the 1-minute statement limit of a request
     await extendStatementTimeout(tx);
-    const plans = await planItemFile(tx, rows, { typeFilter, perms, applyStock: options.applyStock === true, lock: true }, READS);
+    const plans = await planItemFile(tx, rows, { typeFilter, perms, applyStock: options.applyStock === true, rowNumbers: options.rowNumbers, lock: true }, READS);
     const ctx: ImportContext = { tx, actor, state, today: await businessTodayIsoDate() };
     for (const [i, plan] of plans.entries()) {
       const push = (message: string) => state.errors.push({ row: plan.rowNum, name: plan.name, code: plan.code, message });

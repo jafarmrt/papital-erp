@@ -20,7 +20,7 @@ import { openProjectsProducingItem } from './itemProjectProducts.js';
 import { startsWithLikePattern } from '../../lib/sqlLike.js';
 import { money } from '../../lib/money.js';
 import { ITEM_WAC_COLUMN, priceExportCells } from '../../lib/items/excelPriceColumns.js';
-import { ITEM_EXPORT_STAMP_COLUMN, ITEM_EXPORT_TIME_COLUMN, ITEM_REORDER_POINT_COLUMN } from '../../lib/items/itemExcelColumns.js';
+import { ITEM_EXPORT_STAMP_COLUMN, ITEM_EXPORT_TIME_COLUMN, ITEM_REORDER_POINT_COLUMN, warehouseStockColumn } from '../../lib/items/itemExcelColumns.js';
 import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import type { ItemImportPermissions } from '../../lib/items/itemImportPermissions.js';
 import { importItemsFromExcel, type ItemImportActor, type ItemImportOptions, type ItemImportResult } from './itemExcelImport.js';
@@ -365,7 +365,7 @@ export class ItemCatalogService {
     const fetchedItems = await orm.select().from(items).where(and(...conditions)).orderBy(desc(items.id));
     // v7.0.48 (TD-214): موجودی هر انبار از جدول نرمال
     const exportStockMap = await ItemWarehouseStockService.getStocksForItems(orm, fetchedItems.map(i => i.id));
-    const allPrices = await orm.select().from(itemPrices).where(eq(itemPrices.isDeleted, 0));
+    const allPrices = await orm.select().from(itemPrices).where(eq(itemPrices.isDeleted, 0)).orderBy(asc(itemPrices.id));
 
     const priceMap = new Map<number, Map<string, { price: number; currency: string }>>();
     const normalizedToRawMap = new Map<string, string>();
@@ -414,7 +414,7 @@ export class ItemCatalogService {
 
       const st = exportStockMap.get(it.id)?.byCode ?? {};
       for (const w of whs) {
-        row[`موجودی انبار ${w.name}`] = Number(st[w.code] || 0);
+        row[warehouseStockColumn(w, whs)] = Number(st[w.code] || 0);
       }
 
       row[ITEM_REORDER_POINT_COLUMN] = Number(it.reorderPoint || 0);
@@ -441,7 +441,7 @@ export class ItemCatalogService {
       row[ITEM_EXPORT_STAMP_COLUMN] = itemExportStamp({
         item: it,
         total: Number(it.currentStock || 0),
-        stock: Object.fromEntries(whs.map(w => [w.code, Number(st[w.code] || 0)])),
+        stock: whs.map(w => ({ code: w.code, column: warehouseStockColumn(w, whs), quantity: Number(st[w.code] || 0) })),
         prices: pricesOfItem.get(it.id) ?? [],
       }, exportedAt);
 

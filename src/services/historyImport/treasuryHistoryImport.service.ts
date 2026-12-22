@@ -328,6 +328,25 @@ async function partnerRateOf(tx: DbExecutor, row: TreasuryImportRow): Promise<{ 
   return (await bankCurrencyOf(tx, row.bankAccountId)) === 'IRR' ? { partnerEuroRate: rate } : { exchangeRate: rate };
 }
 
+/**
+ * v12 full review, package 5: any other row on a foreign account needs the rate of its own day. Without one the row took the
+ * rate saved in the settings, today's, and since the exchange difference is posted by itself (#603) an old receipt or payment
+ * would have posted a gain or loss that never happened.
+ */
+async function accountRateOf(tx: DbExecutor, row: TreasuryImportRow): Promise<{ exchangeRate?: string }> {
+  const currency = await bankCurrencyOf(tx, row.bankAccountId);
+  if (currency === 'IRR') return {};
+  const rate = historyImportAmount(row.rate);
+  if (!rate) {
+    throw new ValidationError(
+      `حساب این ردیف ارزی است (${currency}) و نرخ همان روز را می‌خواهد: در ستون «نرخ تسعیر» همین ردیف، ریال برای هر واحد را بنویسید (بزرگ‌تر از صفر، حداکثر چهار رقم اعشار).`,
+      { rowNo: row.rowNo },
+      'HISTORY_IMPORT_FOREIGN_RATE',
+    );
+  }
+  return { exchangeRate: rate };
+}
+
 async function bankCurrencyOf(tx: DbExecutor, bankAccountId: number): Promise<string> {
   const [bank] = await tx.select({ currency: bankAccounts.currency }).from(bankAccounts).where(eq(bankAccounts.id, bankAccountId));
   return String(bank?.currency || 'IRR').trim().toUpperCase();
@@ -357,6 +376,7 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
       toBankAccountId: row.toBankAccountId,
       trackingNumber: (row.invoiceRef ?? '').trim(),
       description,
+      ...await accountRateOf(tx, row),
       ...actor,
     }, tx);
     return { created: [res.payment.transactionNumber, res.receipt.transactionNumber].filter(Boolean) as string[] };
@@ -394,7 +414,7 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
     purpose: row.purpose ?? undefined,
     contraAccountId: row.contraAccountId ?? null,
     // v12 colleague sales part B2: a partner row's rate is the bank's for a euro account, else the euro rate of its rials
-    ...(row.purpose === 'partner_account' ? await partnerRateOf(tx, row) : {}),
+    ...(row.purpose === 'partner_account' ? await partnerRateOf(tx, row) : await accountRateOf(tx, row)),
     // tool 5: a cost centre mapped to a project only applies to an expense line; a loan, an advance or an owner's
     // movement under the same cost centre takes no project
     projectId: row.projectId && row.contraAccountId && await isExpenseAccount(tx, row.contraAccountId) ? row.projectId : null,

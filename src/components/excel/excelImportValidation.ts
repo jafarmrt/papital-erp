@@ -2,11 +2,12 @@ import { Category, Item } from '../../types';
 import { PreviewRow } from './types';
 import { ITEM_EXCEL_TYPE_LABELS, newItemStockWithoutCost, newItemTypeOf, parseItemTypeCell, parseNumberCell, stockColumnsOf, type ItemExcelType } from '../../lib/items/itemExcelCells';
 import { ITEM_WAC_COLUMN, WAC_COLUMNS } from '../../lib/items/excelPriceColumns';
-import { REORDER_POINT_COLUMNS } from '../../lib/items/itemExcelColumns';
+import { ITEM_EXPORT_STAMP_COLUMN, REORDER_POINT_COLUMNS } from '../../lib/items/itemExcelColumns';
 import { PRODUCT_CODE_FORMAT_HINT, PRODUCT_CODE_PATTERN, RAW_MATERIAL_CODE_FORMAT_HINT, RAW_MATERIAL_CODE_PATTERN } from '../../lib/items/itemCodeFormat';
 
 export interface ParsedExcelItem {
   index: number;
+  sheetRow: number;
   raw: Record<string, unknown>;
   code: string;
   name: string;
@@ -16,8 +17,11 @@ export interface ParsedExcelItem {
 
 /** v10.0.2 (TD-1011): سلول‌های عددی که سرور رد می‌کند؛ ستون‌های موجودی از سرستون خوانده می‌شوند */
 function numberCellErrors(raw: Record<string, unknown>): Array<string | undefined> {
-  const groups: Array<readonly string[]> = [WAC_COLUMNS, REORDER_POINT_COLUMNS, ['وزن', 'weight'], ...stockColumnsOf(raw).map(h => [h])];
-  return groups.map(headers => parseNumberCell(raw, headers).error);
+  const groups: Array<readonly string[]> = [WAC_COLUMNS, ...stockColumnsOf(raw).map(h => [h])];
+  return [
+    ...groups.map(headers => parseNumberCell(raw, headers).error),
+    ...[REORDER_POINT_COLUMNS, ['وزن', 'weight']].map(headers => parseNumberCell(raw, headers, { nonNegative: true }).error),
+  ];
 }
 
 /**
@@ -32,6 +36,12 @@ function typeChangeIssue(item: Item | undefined, newType: ItemExcelType | undefi
     return { error: `نوع کالای «${item.name}» از «${from}» به «${to}» عوض نمی‌شود، چون موجودی دارد. ستون «نوع کالا» را خالی بگذارید یا «${from}» بنویسید.` };
   }
   return { warning: `نوع کالا از «${from}» به «${to}» عوض می‌شود؛ اگر این کالا گردش انبار داشته باشد، ثبت این ردیف رد می‌شود.` };
+}
+
+/** The item an exported row was taken from, or null for a row without the export mark */
+function markedItemId(raw: Record<string, unknown> | undefined): number | null {
+  const found = /^v\d+\|(\d+)\|/.exec(String(raw?.[ITEM_EXPORT_STAMP_COLUMN] ?? ''));
+  return found ? Number(found[1]) : null;
 }
 
 function cleanCodeIsNew(code: string, dbCodes: Set<string>): boolean {
@@ -132,7 +142,9 @@ export function validateExcelRows(
 
     // 3. Duplicate Name in Database with different code
     const dbMatch = dbNameMap.get(cleanName.toLowerCase());
-    if (dbMatch && dbMatch.code !== cleanCode) {
+    // v12 full review, package 5: a file taken before a change of the item's code still names the same item; the server finds
+    // it by its earlier code
+    if (dbMatch && dbMatch.code !== cleanCode && markedItemId(r.raw) !== Number(dbMatch.id)) {
       isDuplicateInDb = true;
       issues.push(`کالایی با نام «${cleanName}» قبلاً با کد «${dbMatch.code}» در سامانه ثبت شده است.`);
     }

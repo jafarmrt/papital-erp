@@ -39,6 +39,8 @@ export interface ItemImportPlanOptions {
   applyStock: boolean;
   /** the import locks the items and prices it is about to change; a preview only reads */
   lock: boolean;
+  /** the number of each row in the sheet, when the sheet has empty rows between them */
+  rowNumbers?: readonly number[];
 }
 
 export interface ItemStock {
@@ -92,8 +94,6 @@ interface PlanContext {
   stocks: Map<number, ItemStock>;
   prices: Map<number, ActivePrice[]>;
   categoryNames: string[];
-  /** codes of deleted items by id, for the marks of rows whose item is gone */
-  deletedCodes: Map<number, string>;
 }
 
 const quoted = (names: readonly string[]) => names.map(n => `«${n}»`).join('، ');
@@ -262,7 +262,8 @@ function planNewItem(ctx: PlanContext, start: ItemRowPlan, base: ItemExportBase 
   const { perms, typeFilter } = ctx.options;
   const { code, name, fields, stock } = input;
   const plan: ItemRowPlan = { ...start, errors: [...start.errors] };
-  if (base && ctx.deletedCodes.get(base.itemId)?.toUpperCase() === code.toUpperCase()) {
+  // the row still has the code it was exported with, and no live item has or had that code; a new item has a code of its own
+  if (base?.hasCode(code)) {
     return refuse(plan, `کالای «${code}» پس از گرفتن این فایل حذف شده است و از فایل دوباره ساخته نمی‌شود. ردیف ثبت نشد؛ ردیف را از فایل بردارید.`);
   }
   const type = newItemType(fields, typeFilter);
@@ -332,19 +333,19 @@ async function planRow(ctx: PlanContext, row: Row, rowNum: number, sameItemRows:
     const rows = sameItemRows.map(n => formatPersianNumber(n, 0)).join(' و ');
     return refuse(plan, `کالای «${code}» در ردیف‌های ${rows} فایل آمده است؛ هر کالا یک ردیف دارد. هیچ‌کدام ثبت نشد؛ یکی را نگه دارید.`);
   }
-  const fields = readRowFields(row);
-  const stock = readRowStock(row, ctx.whs);
-  const cellError = fields.cellError ?? (ctx.options.applyStock ? stock.cellError : undefined);
-  if (cellError) return refuse(plan, cellError);
   const base = readItemExportStamp(row);
   if (base === 'broken' || (base && found.item && base.itemId !== found.item.id)) {
     return refuse(plan, base === 'broken'
       ? 'ستون «نشان خروجی» این ردیف دست خورده است و خوانده نمی‌شود. ردیف ثبت نشد؛ خروجی تازه بگیرید.'
       : 'ستون «نشان خروجی» این ردیف از کالای دیگری است. ردیف ثبت نشد؛ خانهٔ «نشان خروجی» را در این ردیف خالی کنید یا خروجی تازه بگیرید.');
   }
+  const fields = readRowFields(row);
+  const stock = readRowStock(row, ctx.whs, base);
+  const cellError = fields.cellError ?? (ctx.options.applyStock ? stock.cellError : undefined);
+  if (cellError) return refuse(plan, cellError);
   // v9.0.176 (TD-657): قیمت نامعتبر یا ارز ناشناخته کل ردیف را پیش از هر نوشتن رد می‌کند
   const priceErrors: string[] = [];
-  const rowPrices = readRowPrices(row, ctx.strategies, message => priceErrors.push(message));
+  const rowPrices = readRowPrices(row, ctx.strategies, message => priceErrors.push(message), found.item ? base : null);
   plan.errors.push(...priceErrors);
   if (!rowPrices) return { ...plan, action: 'refused' };
   const input: RowInput = { row, code, name, fields, stock, rowPrices };
@@ -360,24 +361,14 @@ async function readPrices(tx: DbExecutor, itemIds: number[], lock: boolean): Pro
   return byItem;
 }
 
-async function readDeletedCodes(tx: DbExecutor, rows: readonly Row[], index: ImportItemIndex): Promise<Map<number, string>> {
-  const ids = rows.flatMap((row) => {
-    const base = readItemExportStamp(row);
-    return base && base !== 'broken' && !index.findByCode(rowCodeAndName(row).code).item ? [base.itemId] : [];
-  });
-  if (ids.length === 0) return new Map();
-  const deleted = await tx.select({ id: items.id, code: items.code }).from(items).where(and(inArray(items.id, ids), eq(items.isDeleted, 1)));
-  return new Map(deleted.map(d => [d.id, d.code]));
-}
-
 /** The rows of each item of the file: an existing item by its id, a new one by its code */
-function rowsByItem(rows: readonly Row[], index: ImportItemIndex): Array<number[]> {
+function rowsByItem(rows: readonly Row[], index: ImportItemIndex, rowNumber: (i: number) => number): Array<number[]> {
   const byItem = new Map<string, number[]>();
   const keys = rows.map((row, i) => {
     const { code } = rowCodeAndName(row);
     const item = code ? index.findByCode(code).item : null;
     const key = item ? `id:${item.id}` : code ? `code:${code.toUpperCase()}` : `row:${i}`;
-    byItem.set(key, [...(byItem.get(key) ?? []), i + 2]);
+    byItem.set(key, [...(byItem.get(key) ?? []), rowNumber(i)]);
     return key;
   });
   return keys.map(key => byItem.get(key) ?? []);
@@ -402,7 +393,8 @@ export async function planItemFile(tx: DbExecutor, rows: Row[], options: ItemImp
   const whs = await tx.select().from(warehouses).orderBy(asc(warehouses.id));
   const keys = rows.map(rowCodeAndName);
   const index = await ImportItemIndex.load(tx, keys.map(k => k.code), keys.map(k => k.name), { lock: options.lock });
-  const sameItem = rowsByItem(rows, index);
+  const rowNumber = (i: number) => options.rowNumbers?.[i] ?? i + 2;
+  const sameItem = rowsByItem(rows, index, rowNumber);
   const itemIds = index.itemIds();
   const ctx: PlanContext = {
     tx,
@@ -416,10 +408,9 @@ export async function planItemFile(tx: DbExecutor, rows: Row[], options: ItemImp
     stocks: await reads.stocks(tx, itemIds),
     prices: await readPrices(tx, itemIds, options.lock),
     categoryNames: (await tx.select({ name: categories.name }).from(categories).where(eq(categories.isDeleted, 0)).orderBy(asc(categories.id))).map(c => c.name),
-    deletedCodes: await readDeletedCodes(tx, rows, index),
   };
   const plans: ItemRowPlan[] = [];
-  for (let i = 0; i < rows.length; i++) plans.push(await planRow(ctx, rows[i], i + 2, sameItem[i]));
+  for (let i = 0; i < rows.length; i++) plans.push(await planRow(ctx, rows[i], rowNumber(i), sameItem[i]));
   await noteBrokenReservations(ctx, plans);
   return plans;
 }

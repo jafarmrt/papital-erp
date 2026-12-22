@@ -79,11 +79,11 @@ export const ExcelPreviewStep: React.FC<ExcelPreviewStepProps> = ({
               const nameTaken = r.isDuplicateInBatch || r.isDuplicateInDb;
               return (
                 <tr key={r.index} className={`hover:bg-slate-50 transition-colors align-top ${problems.length > 0 ? 'bg-red-50/40' : ''}`}>
-                  <td className="p-2.5 text-center text-slate-500">{formatPersianNumber(r.index + 2)}</td>
+                  <td className="p-2.5 text-center text-slate-500">{formatPersianNumber(r.sheetRow)}</td>
                   <td className="p-2">
                     <input
                       type="text"
-                      aria-label={`نام ردیف ${formatPersianNumber(r.index + 2)}`}
+                      aria-label={`نام ردیف ${formatPersianNumber(r.sheetRow)}`}
                       value={r.name}
                       onChange={e => onCellEdit(r.index, 'name', e.target.value)}
                       className={`${CELL_INPUT} ${nameTaken ? 'border-red-400 bg-red-100/50 text-red-900 focus:ring-2 focus:ring-red-500' : PLAIN_INPUT}`}
@@ -94,7 +94,7 @@ export const ExcelPreviewStep: React.FC<ExcelPreviewStepProps> = ({
                     <input
                       type="text"
                       dir="ltr"
-                      aria-label={`کد ردیف ${formatPersianNumber(r.index + 2)}`}
+                      aria-label={`کد ردیف ${formatPersianNumber(r.sheetRow)}`}
                       value={r.code}
                       onChange={e => onCellEdit(r.index, 'code', e.target.value)}
                       className={`${CELL_INPUT} font-mono ${r.hasPrefixMismatch ? 'border-amber-400 bg-amber-100/50 text-amber-900 focus:ring-2 focus:ring-amber-500' : PLAIN_INPUT}`}

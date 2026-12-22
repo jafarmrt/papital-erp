@@ -7564,7 +7564,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         logIds.push(...badIds);
         violations.push('work log date 31 Mehr was accepted');
       } catch { /* انتظار: 422 */ }
-      await PieceworkService.recordTaskRateHistory({ taskId: task.id, newRate: 1000, changeType: 'create', username: 'ERP-TEST-MARKER' });
+      await PieceworkService.recordTaskRateHistory({ taskId: task.id, newRate: 1000, changeType: 'create', username: 'ERP-TEST-MARKER' }, orm);
       const [rate] = await orm.select({ d: pieceworkTaskRateHistory.effectiveDate }).from(pieceworkTaskRateHistory).where(eq(pieceworkTaskRateHistory.taskId, task.id)).orderBy(sql`id DESC`).limit(1);
       if (rate?.d !== await businessTodayIsoDate()) violations.push(`rate effective date: ${rate?.d} (expected today as ISO)`);
       const { PieceworkReadService } = await import('../../services/piecework/pieceworkRead.service.js');
@@ -10685,6 +10685,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runItemExcelImportTests(shouldRun));
 
   // Full review fixes, package 5: an item Excel file taken earlier does not undo what the app did since
+  const { runPieceworkTaskImportTests } = await import('../regression/pieceworkTaskImportTests.js');
+  results.push(...await runPieceworkTaskImportTests(shouldRun));
   const { runItemExcelStaleFileTests } = await import('../regression/itemExcelStaleFileTests.js');
   results.push(...await runItemExcelStaleFileTests(shouldRun));
   const { runItemIntegrityTests } = await import('../regression/itemIntegrityTests.js');

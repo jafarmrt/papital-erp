@@ -31,10 +31,19 @@ export const personnelBulkImportSchema = z.object({
   }),
 });
 
+const pieceworkTaskFile = {
+  rows: importRows(importRow, 'عنوان کار'),
+  mode: z.enum(['upsert', 'replace', 'append']).optional(),
+};
+export const pieceworkTaskImportPreviewSchema = z.object({ body: z.object(pieceworkTaskFile) });
 export const pieceworkTaskImportSchema = z.object({
   body: z.object({
-    rows: importRows(importRow, 'عنوان کار'),
-    mode: z.enum(['upsert', 'replace', 'append']).optional(),
+    ...pieceworkTaskFile,
+    /**
+     * v12 full review, package 5: the preview the user confirmed. A window opened before the update sends none, and it still
+     * sends 0 for an empty rate cell, so it is refused
+     */
+    previewed: z.string({ message: 'پیش از ثبت باید پیش‌نمایش همین فایل دیده شود؛ صفحه را تازه کنید و فایل را دوباره بیاورید.' }).min(1),
   }),
 });
 

@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { fetchJson } from '../../api';
-import { errorMessageOf } from '../../utils';
+import { previewFailure } from '../../lib/excel/previewFailure';
 import type { ItemImportPreview, ItemImportPreviewRow } from '../../lib/items/itemImportPreview';
 import type { PreviewRow } from './types';
 
 /** the rows as the server reads them, with the code, name and category the user corrected in the preview */
-export function importFileRows(rows: readonly PreviewRow[]): Array<Record<string, unknown>> {
-  return rows.map(r => ({ ...r.raw, 'کد کالا': r.code, 'نام محصول': r.name, 'دسته‌بندی': r.category }));
+export function importFileBody(rows: readonly PreviewRow[]) {
+  return {
+    rows: rows.map(r => ({ ...r.raw, 'کد کالا': r.code, 'نام محصول': r.name, 'دسته‌بندی': r.category })),
+    rowNumbers: rows.map(r => r.sheetRow),
+  };
 }
 
 /** a code or name the window itself refuses; its message stands in place of the server's words for the same fault */
@@ -50,11 +53,11 @@ export function useItemImportPreview(rows: PreviewRow[], typeFilter: string, app
       fetchJson('/items/unified-import/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows: importFileRows(rows), typeFilter, applyStock }),
+        body: JSON.stringify({ ...importFileBody(rows), typeFilter, applyStock }),
         signal,
       }).then(
         (preview: ItemImportPreview) => { if (!signal.aborted) setAnswer({ rows, applyStock, preview }); },
-        (err: unknown) => { if (!signal.aborted) setAnswer({ rows, applyStock, error: errorMessageOf(err) || 'پاسخی از سامانه نرسید.' }); },
+        (err: unknown) => { if (!signal.aborted) setAnswer({ rows, applyStock, error: previewFailure(err) }); },
       );
     }, TYPING_PAUSE_MS);
     return () => {

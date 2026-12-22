@@ -5,6 +5,7 @@ import { fin } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
 import { PieceworkService } from '../../services/piecework.service.js';
 import { payrollVersion } from '../fixtures/payrollVersion.js';
+import { importTaskFile } from '../fixtures/taskImport.js';
 import { newTask, newWorker } from '../invariants/payrollScenarios.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient } from './fiscalClosingTests.js';
@@ -96,7 +97,7 @@ export async function runPieceworkEntryTests(shouldRun: ShouldRun): Promise<Test
 
       // 4) the Excel import: rows with a text or negative rate are not written and come back in `errors`
       const [negTitle, textTitle, okTitle] = [tag('TD-813 xl neg '), tag('TD-813 xl text '), tag('TD-813 xl ok ')];
-      const imp = await admin.post('/api/piecework/tasks/import-excel', {
+      const imp = await importTaskFile(admin, {
         rows: [{ title: negTitle, defaultRate: '-1000' }, { title: textTitle, 'نرخ پایه': 'abc' }, { title: okTitle, defaultRate: '5000' }],
       });
       const errors = Array.isArray(imp.body?.errors) ? imp.body.errors as Array<{ row: number }> : [];
