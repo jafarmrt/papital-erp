@@ -107,53 +107,51 @@ export async function buildCashFlowReport(params: { startDate?: string; endDate?
   const beforePeriod = start ? sql`m.day < ${start}` : sql`FALSE`;
   const inPeriod = sql`${start ? sql`m.day >= ${start}` : sql`TRUE`} AND ${end ? sql`m.day <= ${end}` : sql`TRUE`}`;
 
-  const { banks, sums } = await orm.transaction(async (tx) => {
-    const read = async (query: SQL): Promise<Row[]> => ((await tx.execute(query)) as unknown as { rows: Row[] }).rows;
-    return {
-      banks: await read(sql`
-        SELECT b.id, b.title, b.type, ${bankCurrency} AS currency, b.is_active, b.initial_balance::text AS initial_balance,
-               ${isoDay(sql`NULLIF(b.opening_date, '')`)} AS started_on
-          FROM bank_accounts b WHERE b.is_deleted = 0 ORDER BY b.id`),
-      // one pass over the moves: a row per account, and a row per currency and day of the period for the months
-      sums: await read(sql`
-        WITH RECURSIVE ${movesCte},
-        dated AS (
-          SELECT m.*, b.id AS bank_id, ${bankCurrency} AS currency, ${beforePeriod} AS before_period, ${inPeriod} AS in_period,
-                 CASE WHEN m.side = 'receipt' THEN m.amount ELSE -m.amount END AS change,
-                 CASE WHEN ${inPeriod} AND NOT m.transfer THEN m.day END AS money_day
-            FROM moves m LEFT JOIN bank_accounts b ON b.id = m.account_id AND b.is_deleted = 0
-        )
-        SELECT GROUPING(x.bank_id) AS by_day, x.bank_id, x.currency, x.money_day,
-               COALESCE(SUM(x.change) FILTER (WHERE x.before_period), 0)::text AS before,
-               COALESCE(SUM(x.amount) FILTER (WHERE x.in_period AND NOT x.transfer AND x.side = 'receipt'), 0)::text AS receipts,
-               COALESCE(SUM(x.amount) FILTER (WHERE x.in_period AND NOT x.transfer AND x.side = 'payment'), 0)::text AS payments,
-               COALESCE(SUM(x.change) FILTER (WHERE x.in_period AND x.transfer), 0)::text AS transfers,
-               COUNT(*) FILTER (WHERE x.in_period)::int AS moves,
-               COUNT(*) FILTER (WHERE x.in_period AND x.standing)::int AS standing
-          FROM dated x
-         GROUP BY GROUPING SETS ((x.bank_id), (x.currency, x.money_day))`),
-    };
-  }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  // one statement, so the accounts and their moves are of one moment; one pass over the moves gives a row per account, and a
+  // row per currency and day of the period for the months
+  const { rows } = (await orm.execute(sql`
+    WITH RECURSIVE ${movesCte},
+    dated AS (
+      SELECT m.*, b.id AS bank_id, ${bankCurrency} AS currency, ${beforePeriod} AS before_period, ${inPeriod} AS in_period,
+             CASE WHEN m.side = 'receipt' THEN m.amount ELSE -m.amount END AS change,
+             CASE WHEN ${inPeriod} AND NOT m.transfer THEN m.day END AS money_day
+        FROM moves m LEFT JOIN bank_accounts b ON b.id = m.account_id AND b.is_deleted = 0
+    ),
+    sums AS (
+      SELECT GROUPING(x.bank_id) AS by_day, x.bank_id, x.currency AS day_currency, x.money_day,
+             COALESCE(SUM(x.change) FILTER (WHERE x.before_period), 0)::text AS before,
+             COALESCE(SUM(x.amount) FILTER (WHERE x.in_period AND NOT x.transfer AND x.side = 'receipt'), 0)::text AS receipts,
+             COALESCE(SUM(x.amount) FILTER (WHERE x.in_period AND NOT x.transfer AND x.side = 'payment'), 0)::text AS payments,
+             COALESCE(SUM(x.change) FILTER (WHERE x.in_period AND x.transfer), 0)::text AS transfers,
+             COUNT(*) FILTER (WHERE x.in_period)::int AS moves,
+             COUNT(*) FILTER (WHERE x.in_period AND x.standing)::int AS standing
+        FROM dated x
+       GROUP BY GROUPING SETS ((x.bank_id), (x.currency, x.money_day))
+    ),
+    banks AS (
+      SELECT b.id, b.title, b.type, ${bankCurrency} AS currency, b.is_active, b.initial_balance::text AS initial_balance,
+             ${isoDay(sql`NULLIF(b.opening_date, '')`)} AS started_on
+        FROM bank_accounts b WHERE b.is_deleted = 0
+    )
+    SELECT s.*, k.* FROM sums s FULL JOIN banks k ON k.id = s.bank_id ORDER BY k.id`)) as unknown as { rows: Row[] };
 
-  const accountSums = sums.filter(row => Number(row.by_day) === 0);
-  const sumsOf = new Map(accountSums.filter(row => row.bank_id !== null).map(row => [Number(row.bank_id), row]));
-  const withoutAccount = Number(accountSums.find(row => row.bank_id === null)?.standing ?? 0);
-  const days = sums.filter(row => Number(row.by_day) === 1 && row.currency !== null && row.money_day !== null);
+  const banks = rows.filter(row => row.id !== null);
+  const withoutAccount = Number(rows.find(row => row.by_day === 0 && row.bank_id === null)?.standing ?? 0);
+  const days = rows.filter(row => row.by_day === 1 && row.day_currency !== null && row.money_day !== null);
   const byCurrency = new Map<string, { totals: Totals; accounts: CashFlowAccountRow[] }>();
   for (const bank of banks) {
-    const row = sumsOf.get(Number(bank.id));
     const first = firstBalance(bank, start, end);
     const amounts: Totals = {
-      opening: first.opening.add(fin(String(row?.before ?? '0'))),
+      opening: first.opening.add(fin(String(bank.before ?? '0'))),
       started: first.started,
-      receipts: fin(String(row?.receipts ?? '0')),
-      payments: fin(String(row?.payments ?? '0')),
-      transfers: fin(String(row?.transfers ?? '0')),
+      receipts: fin(String(bank.receipts ?? '0')),
+      payments: fin(String(bank.payments ?? '0')),
+      transfers: fin(String(bank.transfers ?? '0')),
     };
     const active = Number(bank.is_active ?? 1) === 1;
     const startsLater = Boolean(end) && String(bank.started_on ?? '') > String(end);
     // an account that has nothing to show is left out: closed, or not open yet, with no balance and no move in the period
-    if (isEmpty(amounts) && Number(row?.moves ?? 0) === 0 && (!active || startsLater)) continue;
+    if (isEmpty(amounts) && Number(bank.moves ?? 0) === 0 && (!active || startsLater)) continue;
     const currency = String(bank.currency);
     const group = byCurrency.get(currency)
       ?? { totals: { opening: fin(0), started: fin(0), receipts: fin(0), payments: fin(0), transfers: fin(0) }, accounts: [] };
@@ -175,7 +173,7 @@ export async function buildCashFlowReport(params: { startDate?: string; endDate?
       currency,
       totals: { ...amountsOf(group.totals), net: text(group.totals.receipts.subtract(group.totals.payments)) },
       accounts: group.accounts,
-      months: monthsOf(days.filter(d => d.currency === currency)),
+      months: monthsOf(days.filter(d => d.day_currency === currency)),
     }));
   return { period: { startDate: start, endDate: end }, currencies, withoutAccount };
 }
