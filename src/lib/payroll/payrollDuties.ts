@@ -66,6 +66,15 @@ export function payrollDutyRefusal(payroll: PayrollDutyFacts, viewer: PayrollDut
   const code = isIssuer ? PAYROLL_ISSUER_CANNOT_PAY : PAYROLL_EDITOR_CANNOT_PAY;
   const did = isIssuer ? 'این فیش را خودتان صادر' : 'مبلغ این فیش را خودتان تغییر';
   if (isDraft) return { code, message: `${did} ${isIssuer ? 'کرده‌اید' : 'داده‌اید'}؛ پس از تأیید کاربر دیگری می‌توانید آن را بپردازید.` };
+  // once something is paid, the payslip no longer returns to draft: what is left is the rest of the payment and its void
+  if (payroll.status !== 'approved') {
+    return {
+      code,
+      message: approverId === viewer.id
+        ? `${isIssuer ? 'این فیش را خودتان صادر و تأیید کرده‌اید' : 'مبلغ این فیش را خودتان تغییر داده و آن را تأیید کرده‌اید'}؛ پرداخت آن و ابطال پرداختش با کاربر دیگری است.`
+        : 'تأییدکنندهٔ این فیش ثبت نشده است (پیش از این نسخه تأیید شده)؛ پرداخت آن و ابطال پرداختش با کاربر دیگری است.',
+    };
+  }
   return {
     code,
     message: approverId === viewer.id

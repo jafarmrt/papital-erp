@@ -48,13 +48,13 @@ export function PayrollStatusCell({ payroll, paidAmount, remainingAmount, onAppr
           جزئی: {rial.amount(paidAmount)}
         </span>
         {canPay && (
+          // v12: without the duty the window still opens, with the payments and the reason and no payment form
           <button
             onClick={onOpenPayment}
-            disabled={!!payRefusal}
-            className="px-2 py-0.5 bg-amber-600 hover:bg-emerald-600 text-white rounded-md text-[10px] font-bold cursor-pointer transition-all shadow-xs disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-2 py-0.5 bg-amber-600 hover:bg-emerald-600 text-white rounded-md text-[10px] font-bold cursor-pointer transition-all shadow-xs"
             title={payRefusal ?? `مانده: ${rial.amount(remainingAmount)} — ثبت قسط بعدی`}
           >
-            پرداخت مانده
+            {payRefusal ? 'سابقهٔ پرداخت' : 'پرداخت مانده'}
           </button>
         )}
       </div>

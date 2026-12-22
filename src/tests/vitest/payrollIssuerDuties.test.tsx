@@ -130,4 +130,23 @@ describe('the last amounts editor and the person a payslip pays do not approve i
     expect(voidButton.disabled).toBe(true);
     expect(voidButton.title).toContain('فیش حقوق خودتان');
   });
+
+  it('on a partly paid payslip the viewer without the duty opens the payments, with no payment form', async () => {
+    viewer.current = { id: 9, isAdmin: false };
+    renderWithQuery(<PieceworkPayrollsTab payrollsList={[{ ...payslip(4, 'partially_paid', 4, 6), paidAmount: 400000, personnelUserId: 9 }]} onOpenPayrollModal={noop}
+      onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop} />);
+    expect(screen.queryByText('پرداخت مانده')).toBeNull();
+    button('سابقهٔ پرداخت').click();
+    expect(await screen.findByText(/فیش حقوق خودتان/)).toBeTruthy();
+    expect(screen.queryByText('ثبت تسویه کامل')).toBeNull();
+  });
+
+  it('the reason on a payslip with a payment speaks of the payment and its void, not of a return to draft', () => {
+    const facts: PayrollDutyFacts = { createdById: 9, approvedById: null, status: 'approved' };
+    expect(refusalOf(facts, { id: 9, isAdmin: false }, 'pay')).toContain('به پیش‌نویس برگرداند');
+    for (const status of ['partially_paid', 'paid']) {
+      expect(refusalOf({ ...facts, status }, { id: 9, isAdmin: false }, 'pay')).toContain('ابطال پرداختش');
+      expect(refusalOf({ ...facts, status, approvedById: 9 }, { id: 9, isAdmin: false }, 'pay')).toContain('ابطال پرداختش');
+    }
+  });
 });
