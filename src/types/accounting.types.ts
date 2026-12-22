@@ -184,8 +184,11 @@ export interface BankAccount {
   openingDateLocked?: boolean;
   /** v12: «نرخ روز آغاز» of a foreign account, rials per unit; null for a rial account or when it is not recorded */
   openingExchangeRate?: number | null;
-  /** v12: what the approved vouchers of a foreign account's opening balance hold, foreign amount, rial value and rates; null without one */
-  openingApproved?: { amount: number; rial: number; rates: number[] } | null;
+  /**
+   * v12: what the approved vouchers of a foreign account's opening balance hold, foreign amount, rial value and rates, and
+   * whether they are at the stored rate once the waiting vouchers are approved; null without one
+   */
+  openingApproved?: { amount: number; rial: number; rates: number[]; atStoredRate: boolean } | null;
   createdAt?: string | null;
   isDeleted?: number | null;
   is_deleted?: number | null;

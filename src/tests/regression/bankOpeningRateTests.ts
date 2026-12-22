@@ -19,12 +19,12 @@ import { accountIdsByCode, assertNoProblems, inFiscalSandbox, runCase, sandboxAd
  * opening voucher stored the row at rate 1, so 1,000 dollars were 1,000 rials in every rial report.
  */
 
-const RATE = 900_000;
+export const RATE = 900_000;
 
 interface BankRow { voucherId: number; status: string; type: string; net: number; rate: number; rial: number; currency: string; accountId: number }
 
 /** the live ledger rows of the opening vouchers of a bank, oldest voucher first */
-async function openingRows(bankId: number, detailedType: 'bank_account' | 'other' = 'bank_account'): Promise<BankRow[]> {
+export async function openingRows(bankId: number, detailedType: 'bank_account' | 'other' = 'bank_account'): Promise<BankRow[]> {
   const vouchers = await orm.select({ id: journalVouchers.id, status: journalVouchers.status, type: journalVouchers.voucherType }).from(journalVouchers)
     .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), eq(journalVouchers.referenceId, bankId), eq(journalVouchers.isDeleted, 0)));
   if (vouchers.length === 0) return [];
@@ -41,18 +41,18 @@ async function openingRows(bankId: number, detailedType: 'bank_account' | 'other
   });
 }
 
-const rialOf = (rows: BankRow[]) => rows.reduce((s, r) => s + r.rial, 0);
-const foreignOf = (rows: BankRow[]) => rows.reduce((s, r) => s + r.net, 0);
-const brief = (res: { status: number; body: unknown }) => `${res.status} ${JSON.stringify(res.body ?? null).slice(0, 220)}`;
+export const rialOf = (rows: BankRow[]) => rows.reduce((s, r) => s + r.rial, 0);
+export const foreignOf = (rows: BankRow[]) => rows.reduce((s, r) => s + r.net, 0);
+export const brief = (res: { status: number; body: unknown }) => `${res.status} ${JSON.stringify(res.body ?? null).slice(0, 220)}`;
 
-async function rateHealthItems(): Promise<Array<{ voucherId: number; details: string }>> {
+export async function rateHealthItems(): Promise<Array<{ voucherId: number; details: string }>> {
   const report = await FinancialHealthService.runHealthCheck();
   return (report.tests.find(t => t.id === 'voucher_foreign_rows_without_rate')?.items ?? []).map(i => ({ voucherId: Number(i.linkId), details: String(i.details ?? '') }));
 }
-const rateHealthVoucherIds = async (): Promise<number[]> => (await rateHealthItems()).map(i => i.voucherId);
+export const rateHealthVoucherIds = async (): Promise<number[]> => (await rateHealthItems()).map(i => i.voucherId);
 
 /** An opening voucher as v12.6.3 stored it: the dollar rows at rate 1, no rate on the account */
-async function makeOldStyle(bankId: number, status: 'draft' | 'approved' | 'permanent'): Promise<number> {
+export async function makeOldStyle(bankId: number, status: 'draft' | 'approved' | 'permanent'): Promise<number> {
   const [voucher] = await orm.select({ id: journalVouchers.id }).from(journalVouchers)
     .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), eq(journalVouchers.referenceId, bankId), eq(journalVouchers.isDeleted, 0)));
   await orm.update(journalVoucherItems).set({ exchangeRate: money(1) }).where(eq(journalVoucherItems.voucherId, voucher.id));
@@ -316,93 +316,6 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
 
       assertNoProblems(problems);
       return 'Split draft re-rated in place, a corrected voucher moved to the new rate and undone with the account, two days corrected each on its day, dollar vouchers untouched by a euro rate, and a deleted account named as deleted.';
-    }));
-  }
-
-  const closedId = 'reg_bank_opening_rate_closed_year_and_race_v12';
-  if (shouldRun(closedId, 'treasury', 'bank', 'opening', 'currency', 'concurrency')) {
-    await runCase(results, closedId, 'v12: the correction of an opening voucher in a closed year is dated today, a permanent voucher keeps its rows, parallel rates leave one correction, and an account that waited for its approval asks for its rate', async () => inFiscalSandbox(async () => {
-      const problems: string[] = [];
-      const acc = await accountIdsByCode('1004', '4001');
-      const admin = await sandboxAdminClient();
-      const today = await businessTodayIsoDate();
-      const make = async (title: string, extra: object = {}) => {
-        const res = await admin.post('/api/accounting/bank-accounts', { title, type: 'bank', currency: 'USD', accountId: acc['1004'], initialBalance: 1000, openingExchangeRate: RATE, ...extra });
-        if (res.status !== 201) throw new Error(`creating ${title} returned ${brief(res)}`);
-        return Number(res.body.id);
-      };
-      const put = (id: number, body: object) => admin.put(`/api/accounting/bank-accounts/${id}`, body);
-      const datesOf = async (ids: number[]) => (await orm.select({ date: journalVouchers.date }).from(journalVouchers).where(inArray(journalVouchers.id, ids))).map(v => v.date);
-
-      // 1) four rates at once on an approved voucher: every request answers, one correction stands and matches the stored rate
-      const race = await make('Race');
-      const raceVoucher = await makeOldStyle(race, 'approved');
-      const answers = await Promise.all([800_000, 850_000, RATE, 950_000].map(openingExchangeRate => put(race, { openingExchangeRate })));
-      const raceRows = await openingRows(race);
-      const [{ rate: stored }] = await orm.select({ rate: bankAccounts.openingExchangeRate }).from(bankAccounts).where(eq(bankAccounts.id, race));
-      if (answers.some(a => a.status !== 200)) problems.push(`parallel rates returned ${answers.map(brief).join(' | ')}`);
-      if (new Set(raceRows.filter(r => r.voucherId !== raceVoucher).map(r => r.voucherId)).size !== 1 || foreignOf(raceRows) !== 1000 || rialOf(raceRows) !== fin(stored ?? 0).multiply(1000).toNumber()) problems.push(`after parallel rates ${JSON.stringify(raceRows)}, stored ${String(stored)}`);
-
-      // 2) a permanent voucher and a new balance in one request
-      const permanent = await make('Permanent');
-      const permanentVoucher = await makeOldStyle(permanent, 'permanent');
-      const lowered = await put(permanent, { initialBalance: 700, openingExchangeRate: RATE });
-      const permanentRows = await openingRows(permanent);
-      if (lowered.status !== 200 || foreignOf(permanentRows) !== 700 || rialOf(permanentRows) !== 700 * RATE) problems.push(`the permanent account holds ${foreignOf(permanentRows)} dollars worth ${rialOf(permanentRows)}: ${brief(lowered)}`);
-      if (permanentRows.filter(r => r.voucherId === permanentVoucher).some(r => r.rate !== 1 || r.net !== 1000)) problems.push('the permanent voucher was changed');
-
-      // 3) an account that waited for its approval since before the rate field: the approval asks for the rate, then goes on
-      const [waiting] = await orm.insert(bankAccounts).values({ code: 'WAIT-1', title: 'Waiting', type: 'bank', currency: 'USD', initialBalance: money(50), currentBalance: money(50), accountId: acc['1004'], isActive: 1 }).returning();
-      const issue = () => orm.transaction(tx => BankAccountService.issueTreasuryOpeningVoucher(waiting.id, { tx })).then(() => 'issued', (err: { code?: string; message: string }) => err.code ?? err.message);
-      const refused = await issue();
-      if (refused !== 'BANK_OPENING_RATE_REQUIRED') problems.push(`issuing without a rate: ${refused}`);
-      if ((await put(waiting.id, { openingExchangeRate: RATE })).status !== 200) problems.push('the rate of a waiting account was refused');
-      const issued = await issue();
-      if (issued !== 'issued' || rialOf(await openingRows(waiting.id)) !== 50 * RATE) problems.push(`issuing with the rate: ${issued}, ${rialOf(await openingRows(waiting.id))} rials`);
-
-      // 4) an opening voucher of a closed year: the correction is dated today, and a further rate still finds one balance
-      await orm.update(journalVouchers).set({ status: 'approved' }).where(and(eq(journalVouchers.status, 'draft'), eq(journalVouchers.isDeleted, 0)));
-      const closed = await make('Closed year', { openingDate: '2025-06-01' });
-      const closedVoucher = await makeOldStyle(closed, 'approved');
-      const later = await make('Closed year, corrected earlier', { openingDate: '2026-01-10' });
-      await makeOldStyle(later, 'approved');
-      await FiscalYearService.executeFiscalYearClosing({ year: 1404, createOpeningVoucher: true, username: 'reg' });
-      for (const rate of [RATE, 950_000]) {
-        const set = await put(closed, { openingExchangeRate: rate });
-        const rows = await openingRows(closed);
-        const corrections = [...new Set(rows.filter(r => r.voucherId !== closedVoucher).map(r => r.voucherId))];
-        if (set.status !== 200 || foreignOf(rows) !== 1000 || rialOf(rows) !== 1000 * rate) problems.push(`closed year at ${rate}: ${foreignOf(rows)} dollars worth ${rialOf(rows)}: ${brief(set)}`);
-        if ((await datesOf(corrections)).some(d => d !== today)) problems.push(`the correction of a closed year is dated ${JSON.stringify(await datesOf(corrections))}`);
-        await orm.update(journalVouchers).set({ status: 'approved' }).where(inArray(journalVouchers.id, corrections));
-      }
-
-      // 5) the first correction of a closed year sits on an earlier day: a further rate corrects it there, so that day keeps its value
-      const firstDay = '2026-12-01';
-      const rialOn = async (date: string) => {
-        const rows = await openingRows(later);
-        const dates = await orm.select({ id: journalVouchers.id, date: journalVouchers.date }).from(journalVouchers).where(inArray(journalVouchers.id, rows.map(r => r.voucherId)));
-        return rialOf(rows.filter(r => (dates.find(v => v.id === r.voucherId)?.date ?? '') <= date));
-      };
-      const waitingOf = async () => [...new Set((await openingRows(later)).filter(r => r.status === 'draft').map(r => r.voucherId))];
-      await put(later, { openingExchangeRate: RATE });
-      const laterVouchers = new Set((await openingRows(later)).map(r => r.voucherId));
-      // a raise at rate 1 on a later open day keeps its own voucher on the list, not the corrected closed year or its correction
-      await orm.update(journalVouchers).set({ status: 'approved', date: firstDay }).where(inArray(journalVouchers.id, await waitingOf()));
-      const raise = await VoucherService.createJournalVoucher({
-        date: '2026-12-10', voucherType: 'adjustment', status: 'approved', description: 'raise at rate 1', referenceModule: 'treasury_opening', referenceId: later, currency: 'USD',
-        items: [
-          { accountId: acc['1004'], detailedType: 'bank_account', detailedId: later, debit: 5, credit: 0, currency: 'USD', exchangeRate: 1 },
-          { accountId: acc['4001'], detailedType: 'other', debit: 0, credit: 5, currency: 'USD', exchangeRate: 1 },
-        ],
-      });
-      if (!(await rateHealthVoucherIds()).includes(raise.id)) problems.push('the health check does not list a later raise at rate 1');
-      if ((await rateHealthVoucherIds()).some(id => laterVouchers.has(id))) problems.push('the health check lists a closed-year voucher, or its correction, after that correction is approved');
-      const second = await put(later, { openingExchangeRate: 950_000 });
-      const waitingNow = await waitingOf();
-      if (second.status !== 200 || waitingNow.length !== 2 || await rialOn(firstDay) !== 950_000_000 || await rialOn(today) !== 1005 * 950_000) problems.push(`a second rate after a closed year wrote ${waitingNow.length} corrections: ${await rialOn(firstDay)} rials on ${firstDay}, ${await rialOn(today)} today`);
-
-      assertNoProblems(problems);
-      return 'Parallel rates left one correction at the stored rate; a permanent voucher kept its rows; the approval asked for the rate; the closed year was corrected today, twice, and an earlier correction on its own day.';
     }));
   }
 

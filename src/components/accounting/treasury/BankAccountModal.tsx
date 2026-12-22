@@ -9,7 +9,7 @@ import { sameTreasuryCurrency, TREASURY_CURRENCIES } from '../../../lib/treasury
 import { DialogLayer } from '../../common/DialogLayer';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { getTodayIsoDate } from '../../../utils/dateUtils';
-import { isForeignTreasuryCurrency, isOpeningRate, OPENING_RATE_REQUIRED_MESSAGE } from '../../../lib/treasury/openingRate';
+import { isForeignTreasuryCurrency, isOpeningRate, OPENING_RATE_REQUIRED_MESSAGE, openingToCorrect } from '../../../lib/treasury/openingRate';
 import { OpeningRateField } from './OpeningRateField';
 import { PETTY_CASH_CURRENCY, PETTY_CASH_RIAL_ONLY_MESSAGE } from '../../../lib/treasury/pettyCash';
 import { defaultTreasuryLedger, defaultTreasuryLedgerCode, TREASURY_LEDGER_REQUIRED_MESSAGE } from '../../../lib/treasury/treasuryLedgerDefault';
@@ -171,7 +171,8 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
       const { openingDate, openingExchangeRate, ...rest } = formData;
       const sendsOpeningDate = !editingBank || openingDate !== (editingBank.openingDate || '');
       const currencyChanged = !sameTreasuryCurrency(formData.currency, editingBank?.currency);
-      const sendsRate = isForeignTreasuryCurrency(formData.currency) && (!editingBank || rateChanged || currencyChanged);
+      const sendsRate = isForeignTreasuryCurrency(formData.currency)
+        && (!editingBank || rateChanged || currencyChanged || Boolean(openingToCorrect(editingBank, formData.currency, openingExchangeRate)));
       const payload = { ...rest, ...(sendsOpeningDate ? { openingDate } : {}), ...(sendsRate ? { openingExchangeRate: openingExchangeRate || null } : {}) };
       await onSave(serverAssignsCode ? { ...payload, code: '' } : payload, editingBank?.id);
       onClose();

@@ -7,7 +7,7 @@ import { isoToJalaliDate } from '../../../utils/calendarDate.js';
 import { toPersianDigits } from '../../../utils/persianNumber.js';
 import { VoucherService } from '../voucher.service.js';
 import { openingRows, rowsAtRate, type OpeningBank } from './bankOpeningRate.js';
-import { isRateCorrection, openingHoldings, referencesTreasuryAccount, standingOpeningVouchers } from '../../../lib/treasury/openingHoldings.js';
+import { isAtRate, isRateCorrection, misratedDays, openingHoldings, referencesTreasuryAccount, standingOpeningVouchers } from '../../../lib/treasury/openingHoldings.js';
 
 /**
  * v9.0.70 (TD-503): حذف حساب خزانه اسناد مانده اول دوره‌اش را در همان تراکنش بی‌اثر می‌کند: پیش‌نویس حذف نرم، تأییدشده
@@ -132,7 +132,8 @@ export async function assertOpeningYearOpen(tx: DbExecutor, bank: { title: strin
  * account's opening balance moved, so a report of any past day is right too; the rial value changes and the foreign balance
  * does not. An adjustment waits for the accountant's approval like every voucher; a further change of the rate replaces it
  * while it waits. Rows of another currency (before a change of the account's currency) are left alone. The caller has locked
- * the account row FOR UPDATE and stores the rate; an account without a voucher yet only stores it.
+ * the account row FOR UPDATE and stores the rate; an account without a voucher yet only stores it. The stored rate sent again
+ * corrects what a reopened fiscal year holds at another rate, and writes nothing when nothing does.
  */
 export async function applyOpeningRate(
   tx: DbExecutor,
@@ -143,7 +144,8 @@ export async function applyOpeningRate(
   user: { userId?: number; username?: string },
 ): Promise<void> {
   const holdings = (await openingHoldings(tx, [bank], { lock: true })).get(bank.id);
-  if (!holdings) return;
+  // saved again with nothing to correct: a waiting correction keeps its number
+  if (!holdings || isAtRate(holdings, rate)) return;
   for (const { voucher: draft, own } of holdings.vouchers.filter(v => v.voucher.status === 'draft')) {
     if (isRateCorrection(draft, own)) {
       await VoucherService.voidSourceVoucher({ voucherId: draft.id, reason: 'تغییر نرخ روز آغاز حساب', ...user, externalTx: tx });
@@ -152,18 +154,15 @@ export async function applyOpeningRate(
     }
   }
 
-  const corrections = [...holdings.held]
-    .map(([day, rates]) => ({ day, misrated: [...rates].filter(([key, amount]) => !amount.isZero() && !fin(key).equals(rate)) }))
-    .filter(c => c.misrated.length > 0)
-    .sort((a, b) => a.day.localeCompare(b.day));
+  const corrections = misratedDays(holdings.held, rate);
   if (corrections.length === 0 || !bank.accountId) return;
 
   const capitalId = await capitalAccountId();
   const ledgerBank = { ...bank, accountId: bank.accountId };
   for (const { day, misrated } of corrections) {
-    const total = misrated.reduce((sum, [, amount]) => sum.add(amount), fin(0));
+    const total = misrated.reduce((sum, r) => sum.add(r.amount), fin(0));
     const moves = [
-      ...misrated.map(([key, amount]) => ({ amount: amount.negate(), rate: fin(key), what: `خروج با نرخ ${fin(key).toDisplayString()}` })),
+      ...misrated.map(r => ({ amount: r.amount.negate(), rate: r.rate, what: `خروج با نرخ ${r.rate.toDisplayString()}` })),
       ...(total.isZero() ? [] : [{ amount: total, rate, what: `ثبت با نرخ ${rate.toDisplayString()}` }]),
     ];
     await VoucherService.createJournalVoucher({

@@ -4,7 +4,7 @@ import { bankAccounts } from '../../db/schema.js';
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import type { HealthCheckTestResult } from '../../types.js';
-import { isRateCorrection, openingHoldings, reportedRate } from '../../lib/treasury/openingHoldings.js';
+import { isRateCorrection, openingHoldings, reportedRate, type OpeningHoldings } from '../../lib/treasury/openingHoldings.js';
 
 /**
  * v9.0.190 (TD-551، B03-09، تصمیم ت۷ الف): سند فعالی که ردیف غیرریالی بی نرخ واقعی دارد (نرخ خالی، صفر یا ۱).
@@ -14,7 +14,8 @@ import { isRateCorrection, openingHoldings, reportedRate } from '../../lib/treas
  * v12: the opening voucher of a foreign treasury account is corrected from the account («نرخ روز آغاز» in its edit form,
  * `applyOpeningRate`), not from the voucher. It leaves the list once what its correction day (`openingHoldings`) holds at
  * rate 1 in the approved vouchers comes to zero: a waiting correction is not in the books. A correction moves rows out of
- * rate 1, so it is never listed itself.
+ * rate 1, so it is never listed itself. A voucher in a currency the account no longer has is corrected like any other
+ * voucher, with «سند اصلاحی»: the account's rate is of its new currency.
  */
 
 export interface VoucherWithoutForeignRate {
@@ -32,9 +33,25 @@ export interface VoucherWithoutForeignRate {
   correctionWaits: boolean;
 }
 
-/** The opening vouchers of treasury accounts still at rate 1 in the books, each with whether a waiting correction covers it */
-async function openingVouchersAtRateOne(bankIds: number[]): Promise<Map<number, { bankTitle: string | null; correctionWaits: boolean }>> {
-  const listed = new Map<number, { bankTitle: string | null; correctionWaits: boolean }>();
+interface ListedOpening { bankTitle: string | null; correctionWaits: boolean }
+
+/** The vouchers of one opening balance still at rate 1 in the books, each with whether a waiting correction covers it */
+function atRateOne(opening: OpeningHoldings): Array<{ id: number; correctionWaits: boolean }> {
+  const waiting = opening.vouchers.filter(v => v.voucher.status === 'draft' && isRateCorrection(v.voucher, v.own)).map(v => v.voucher.date);
+  return opening.vouchers.flatMap(({ voucher, own }) => {
+    if (isRateCorrection(voucher, own) || !own.some(r => reportedRate(r).equals(1))) return [];
+    if (voucher.status === 'draft') return [{ id: voucher.id, correctionWaits: false }];
+    const day = opening.dayOf(voucher.date);
+    const amount = opening.held.get(day)?.get('1');
+    if (!amount || amount.isZero()) return [];
+    // the correction of a closed year's day waits on the day it was written
+    return [{ id: voucher.id, correctionWaits: waiting.some(date => date === day || (day !== voucher.date && date > voucher.date)) }];
+  });
+}
+
+/** The opening vouchers of treasury accounts still at rate 1 in the books; null for one that the account's rate does not correct */
+async function openingVouchersAtRateOne(bankIds: number[]): Promise<Map<number, ListedOpening | null>> {
+  const listed = new Map<number, ListedOpening | null>();
   if (bankIds.length === 0) return listed;
   const banks = await orm.select({ id: bankAccounts.id, title: bankAccounts.title, currency: bankAccounts.currency, isDeleted: bankAccounts.isDeleted })
     .from(bankAccounts).where(inArray(bankAccounts.id, bankIds));
@@ -42,21 +59,11 @@ async function openingVouchersAtRateOne(bankIds: number[]): Promise<Map<number, 
   for (const bank of banks) {
     const opening = holdings.get(bank.id);
     if (!opening) continue;
-    const bankTitle = bank.isDeleted === 1 ? null : bank.title;
-    const waiting = opening.vouchers.filter(v => v.voucher.status === 'draft' && isRateCorrection(v.voucher, v.own)).map(v => v.voucher.date);
-    for (const { voucher, own } of opening.vouchers) {
-      if (isRateCorrection(voucher, own) || !own.some(r => reportedRate(r).equals(1))) continue;
-      if (voucher.status === 'draft') {
-        listed.set(voucher.id, { bankTitle, correctionWaits: false });
-        continue;
-      }
-      const day = opening.dayOf(voucher.date);
-      const atRateOne = opening.held.get(day)?.get('1');
-      if (!atRateOne || atRateOne.isZero()) continue;
-      // the correction of a closed year's day waits on the day it was written
-      const correctionWaits = waiting.some(date => date === day || (day !== voucher.date && date > voucher.date));
-      listed.set(voucher.id, { bankTitle, correctionWaits });
+    for (const currency of opening.formerCurrencies) {
+      const former = (await openingHoldings(orm, [{ id: bank.id, currency }])).get(bank.id);
+      for (const { id } of former ? atRateOne(former) : []) listed.set(id, null);
     }
+    for (const { id, correctionWaits } of atRateOne(opening)) listed.set(id, { bankTitle: bank.isDeleted === 1 ? null : bank.title, correctionWaits });
   }
   return listed;
 }
@@ -98,7 +105,7 @@ function adviceOf(entry: VoucherWithoutForeignRate): string {
   if (entry.openingBank.title === null) return ' حساب خزانهٔ این سند حذف شده است؛ ارزش ریالی آن را با سند دستی اصلاح کنید.';
   return entry.correctionWaits
     ? ' سند اصلاح نرخ این حساب پیش‌نویس است؛ با تأیید آن این سند از فهرست می‌رود.'
-    : ` نرخ روز آغاز حساب «${entry.openingBank.title}» را در ویرایش همان حساب خزانه وارد کنید.`;
+    : ` نرخ روز آغاز حساب «${entry.openingBank.title}» را در ویرایش همان حساب خزانه وارد و ذخیره کنید.`;
 }
 
 export function buildForeignRateHealthTest(entries: VoucherWithoutForeignRate[]): HealthCheckTestResult {

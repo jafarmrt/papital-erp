@@ -11155,6 +11155,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: the opening rate of a foreign treasury account, and no automatic voucher with a foreign row without a rate
   const { runBankOpeningRateTests } = await import('../regression/bankOpeningRateTests.js');
   results.push(...await runBankOpeningRateTests(shouldRun));
+  const { runBankOpeningRateClosedYearTests } = await import('../regression/bankOpeningRateClosedYearTests.js');
+  results.push(...await runBankOpeningRateClosedYearTests(shouldRun));
   // 10.3 package 5: cheque event privacy, masked old event rows, ended session purge, treasury threshold audit
   const { runEventLoginPrivacyTests } = await import('../regression/eventLoginPrivacyTests.js');
   results.push(...await runEventLoginPrivacyTests(shouldRun));

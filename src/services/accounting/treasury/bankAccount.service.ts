@@ -255,7 +255,7 @@ export class BankAccountService {
       openingVoucherIssued,
       openingDateLocked,
       openingExchangeRate: b.openingExchangeRate?.toNumber() ?? null,
-      openingApproved: openingApproved ? { amount: openingApproved.amount.toNumber(), rial: openingApproved.rial.toNumber(), rates: openingApproved.rates.map(r => r.toNumber()) } : null,
+      openingApproved: openingApproved ? { amount: openingApproved.amount.toNumber(), rial: openingApproved.rial.toNumber(), rates: openingApproved.rates.map(r => r.toNumber()), atStoredRate: openingApproved.atStoredRate } : null,
       initialBalance: initBal.toNumber(),
       currentBalance: currentBalance.toNumber(),
       ledgerBalance: ledgerBalance.toNumber(),
@@ -647,7 +647,7 @@ export class BankAccountService {
         : [existing];
 
       // v12: the vouchers of the balance held so far take the new rate before a change of the balance is posted at it
-      if (rateChanges && nextRate) {
+      if (nextRate && (rateChanges || data.openingExchangeRate !== undefined)) {
         await applyOpeningRate(tx, updated, nextRate, async () => {
           const capital = await AccountMappingService.getOpeningCapitalAccount(tx);
           if (!capital) throw new ValidationError('حساب «سرمایه اولیه» (4001) برای اصلاح نرخ سند افتتاحیه یافت نشد؛ از تنظیمات حسابداری پیکربندی کنید.');

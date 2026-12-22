@@ -3,8 +3,7 @@ import { DecimalInput } from '../../common/DecimalInput';
 import { RialEquivalent } from '../../common/RialEquivalent';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { fin } from '../../../lib/financialDecimal';
-import { isForeignTreasuryCurrency, isOpeningRate } from '../../../lib/treasury/openingRate';
-import { sameTreasuryCurrency } from '../../../lib/treasury/treasuryCurrency';
+import { isForeignTreasuryCurrency, isOpeningRate, openingToCorrect } from '../../../lib/treasury/openingRate';
 import { formatCurrencyLabel } from '../../../utils';
 import type { BankAccount } from '../../../types';
 
@@ -30,13 +29,8 @@ export function OpeningRateField({ currency, initialBalance, value, onChange, er
 
   const hasRate = isOpeningRate(value);
   const nextValue = hasRate ? fin(initialBalance || 0).multiply(value).round(0) : null;
-  // a new rate moves what the approved vouchers hold; the same rate, or one still waiting as a draft, writes nothing new
-  // (vouchers in the currency the account had before stay as they are)
-  const approved = hasRate && value !== (editingBank?.openingExchangeRate || 0) && sameTreasuryCurrency(currency, editingBank?.currency)
-    ? editingBank?.openingApproved ?? null : null;
+  const approved = openingToCorrect(editingBank, currency, value);
   const corrected = approved ? fin(approved.amount).multiply(value).round(0) : null;
-  const corrects = approved !== null && corrected !== null
-    && (!corrected.equals(approved.rial) || (approved.amount === 0 && approved.rates.some(rate => rate !== value)));
 
   return (
     <div>
@@ -60,7 +54,7 @@ export function OpeningRateField({ currency, initialBalance, value, onChange, er
           ? <>موجودی اولیه با این نرخ {rial.amount(nextValue.toNumber())} می‌ارزد و سند آن با همین نرخ ثبت می‌شود.</>
           : 'موجودی اولیهٔ حساب ارزی با نرخ روز آغاز به ریال ثبت می‌شود.'}
       </p>
-      {corrects && approved && corrected && (
+      {approved && corrected && (
         <p data-testid="opening-rate-correction" className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-1 leading-5">
           سند افتتاحیهٔ این حساب تأیید شده و ارزش آن در دفتر {rial.amount(approved.rial)} است. با ذخیره، سند اصلاحی پیش‌نویس ساخته می‌شود (برای هر روزی که موجودی اولیه تغییر کرده، یک سند) و پس از تأیید حسابدار این ارزش {rial.amount(corrected.toNumber())} می‌شود؛ موجودی ارزی تغییر نمی‌کند.
         </p>
