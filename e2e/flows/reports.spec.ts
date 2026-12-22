@@ -56,7 +56,7 @@ const OWED = {
 const OPEN = {
   receivables: 2_805_000, // A 3,740,000 + B 1,000,000 − return 935,000 − received 1,000,000; of it 305,000 is the cheque
   cheque: 305_000,
-  waiting: 695_000, // the draft voucher of B 1,000,000 less that of the cheque
+  waiting: 1_000_000, // the draft voucher of B; that of the cheque only moves the debt from the invoice to the cheque
   payables: 3_600_000,
 };
 const CASH = { in: 1_050_000, out: 550_000, net: 500_000 };
