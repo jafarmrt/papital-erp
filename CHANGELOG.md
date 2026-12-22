@@ -24,6 +24,7 @@ under «### Unreleased», then one section per released version.
 
 ### Unreleased
 - Currency package, piece 1 (docs/roadmap/V12_FULL_REVIEW_FIX_START_PLAN.md §3, #595, migration 0056): a foreign treasury account has «نرخ روز آغاز» beside its opening balance, and the opening voucher and every later change of that balance are posted in rials at this rate. An account saved without a rate gets it in its edit form: a draft opening voucher takes it in place, an approved one gets a draft adjustment voucher on its own day whose amount the form shows before saving, and the health check says where to enter it; nothing old changes by itself. A voucher the app writes itself refuses a foreign row without a rate, and remittance and waste vouchers are in rials like their cost.
+- Reports piece 1: in «سن مطالبات و بدهی‌ها» and the dashboard's aged receivables a voided document, receipt or payment no longer settles an old debt, and the debt of a cheque that bounced and went back keeps its own age. The balance, the draft share and the «oldest first» rule are unchanged. No migration.
 - Dev tooling: jsdom 26.1 → 31.3 (the browser stand-in of the Vitest tests, a devDependency; parse5 7.3 → 8.1.1, GHSA-wp8c-jm64-5g84, stopped the CI audit gate). Nothing of it is in the server or browser bundle, so no server step. Start plan of the improvements after the full review: docs/roadmap/V12_FULL_REVIEW_FIX_START_PLAN.md.
 
 ### v12.6.3 — پنهان کردن و ترتیب کالکشن‌ها
