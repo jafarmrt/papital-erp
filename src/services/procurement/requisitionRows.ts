@@ -90,6 +90,19 @@ export async function buildRequisitionRows(
   return { rows, total };
 }
 
+/**
+ * What the rows of a requisition ask for: goods, unit, quantity, estimate, supplier and note, in the order of the rows. Two
+ * equal texts are one request, whatever the row ids and the name or code of a catalog item are now.
+ */
+export function requisitionRowsContent(rows: unknown): string {
+  const list = Array.isArray(rows) ? rows as Array<Partial<PurchaseRequisitionItemRow>> : [];
+  return JSON.stringify(list.map(row => [
+    Number(row.itemId) || null, ...(row.itemId ? [] : [row.itemName, row.itemCode, row.category].map(text => String(text ?? '').trim())), String(row.unit ?? '').trim(),
+    fin(row.requestedQty ?? 0).toString(), fin(row.unitPriceEstimate ?? 0).toString(),
+    row.targetSupplierId ?? null, String(row.targetSupplierName ?? '').trim(), String(row.notes ?? '').trim(),
+  ]));
+}
+
 /** v9.0.314 (TD-688): پروژه درخواست باید باشد و حذف نشده باشد؛ کد و نام از خود پروژه */
 export async function resolveRequisitionProject(
   tx: DbExecutor,

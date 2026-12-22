@@ -6,11 +6,13 @@ import { eq, desc, asc, and, sql, inArray, gte, lte } from 'drizzle-orm';
 import type { JournalVoucher, JournalVoucherItem, FinancialAttachment } from '../../types.js';
 import { VOUCHER_PAGE_MAX, VOUCHER_PAGE_SIZE, type JournalVoucherPage, type VoucherStatusCounts } from '../../lib/accounting/voucherList.js';
 import { updateRequestContext } from '../../lib/requestContext.js';
+import { logActivity } from '../../lib/auditLogger.js';
 import { fin, type DecimalValue } from '../../lib/financialDecimal.js';
 import { money, moneyOr } from '../../lib/money.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
-import { NotFoundError, ValidationError, UnbalancedVoucherError, BusinessLogicError, ConflictError } from '../../errors/customErrors.js';
+import { NotFoundError, ValidationError, UnbalancedVoucherError, BusinessLogicError, ConflictError, ForbiddenError } from '../../errors/customErrors.js';
+import { voucherAuditSnapshot } from './accountingAudit.js';
 import { FiscalPeriodService } from './fiscalPeriod.service.js';
 import { AttachmentStorageService } from '../attachments/attachmentStorage.service.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
@@ -47,6 +49,14 @@ async function terminateVoucherWorkflows(tx: DbExecutor, voucherId: number, comm
   for (const entityType of ['journal_voucher', 'voucher']) {
     await terminateEntityWorkflows(tx, { entityType, entityId: voucherId, actionKey: 'terminate', actionTitle: 'بستن فرایند با حذف سند حسابداری', comment, userId, userName });
   }
+}
+
+/** v12: a draft reversal takes effect when it is approved, so the voucher it reverses leaves its workflow then (as at an approved reversal) */
+async function closeReversedVoucherWorkflow(
+  tx: DbExecutor, reversal: { status: string | null; referenceId: number | null; referenceNumber: string | null }, userId?: number, userName?: string,
+): Promise<void> {
+  if (reversal.status !== 'draft' || !reversal.referenceId || !isReversalReference(reversal.referenceNumber)) return;
+  await terminateVoucherWorkflows(tx, reversal.referenceId, 'برگشت سند حسابداری', userId, userName);
 }
 
 export class VoucherService {
@@ -186,7 +196,8 @@ export class VoucherService {
       ...v,
       inWorkflow: inWorkflow.has(v.id),
       sourceKind: sourceKinds.get(v.id) ?? null,
-      reversedByVoucherNumber: reversals.get(v.id) ?? null,
+      reversedByVoucherNumber: reversals.get(v.id)?.voucherNumber ?? null,
+      reversalPending: reversals.get(v.id)?.pending ?? false,
       createdByName: (v.createdById && makerNames.get(v.createdById)) || null,
       voucher_number: v.voucherNumber,
       manual_voucher_number: v.manualVoucherNumber || '',
@@ -236,7 +247,7 @@ export class VoucherService {
     .where(and(eq(journalVoucherItems.voucherId, id), eq(journalVoucherItems.isDeleted, 0)))
     .orderBy(asc(journalVoucherItems.rowOrder));
     const sourceKind = (await voucherSourceKinds(executor, [id])).get(id) ?? null; // v9.0.294 (TD-552، ت۸)
-    const reversedByVoucherNumber = (await voucherActiveReversals(executor, [v])).get(id) ?? null; // v10.0.x (TD-1239)
+    const reversal = (await voucherActiveReversals(executor, [v])).get(id); // v10.0.x (TD-1239)
     const makerNames = await voucherMakerNames(executor, [v.createdById]); // TD-1230
     const inWorkflow = (await vouchersInOpenWorkflow(executor, [id])).has(id); // v10.1.11 (TD-1263)
 
@@ -244,7 +255,8 @@ export class VoucherService {
       ...v,
       inWorkflow,
       sourceKind,
-      reversedByVoucherNumber,
+      reversedByVoucherNumber: reversal?.voucherNumber ?? null,
+      reversalPending: reversal?.pending ?? false,
       createdByName: (v.createdById && makerNames.get(v.createdById)) || null,
       attachments: (Array.isArray(v.attachments) ? v.attachments : []) as FinancialAttachment[],
       description: v.description || '',
@@ -439,6 +451,9 @@ export class VoucherService {
       if (!existing) throw new NotFoundError('سند حسابداری یافت نشد');
       // v9.0.294 (TD-552، ت۸): سند منشأدار از صفحه اسناد ویرایش نمی‌شود؛ صدور دوباره سند پیش‌نویس از منشأ (VoucherSync) آزاد است
       if (data.manualEntry) await assertVoucherWithoutSource(tx, existing, 'ویرایش نمی‌شود');
+      if (data.manualEntry && existing.status === 'draft' && isReversalReference(existing.referenceNumber)) {
+        throw new ConflictError(`سند شماره «${existing.voucherNumber}» برگشت سند دیگری است و ویرایش نمی‌شود؛ اگر نادرست است حذفش کنید و برگشت را دوباره بزنید.`, undefined, 'VOUCHER_REVERSAL_LOCKED');
+      }
       // v9.0.295 (TD-555): نسخه کهنه ۴۰۹ OCC_CONFLICT؛ پیش‌تر ذخیره دوم دو حسابدار ذخیره اول را بی‌صدا پاک می‌کرد
       if (data.expectedVersion !== undefined) {
         checkOccVersion(existing, { entityType: 'journal_voucher', entityId: id, expectedVersion: data.expectedVersion });
@@ -532,7 +547,11 @@ export class VoucherService {
   static async deleteJournalVoucher(
     id: number,
     /** v11 phase 6.1b (M3): `accounting.control_adjustment`, checked by the route */
-    options: { mayAdjustControl?: boolean } = {},
+    options: {
+      mayAdjustControl?: boolean;
+      /** v12 (full review fixes, package 2): `accounting.vouchers_approve`, checked by the route; false refuses the draft of a correction */
+      mayApprove?: boolean;
+    } = {},
   ): Promise<{ success: boolean }> {
     return await idempotentTransaction(async (tx) => {
       const [existing] = await tx.select().from(journalVouchers).where(and(eq(journalVouchers.id, id), eq(journalVouchers.isDeleted, 0))).for('update');
@@ -544,6 +563,13 @@ export class VoucherService {
       }
       if (existing.status === 'approved') {
         throw new BusinessLogicError('اسناد تاییدشده حسابداری به دلیل اثرگذاری در دفاتر و گزارش‌ها قابل حذف مستقیم نیستند. برای حذف، ابتدا سند را به وضعیت «پیش‌نویس» برگردانید یا در صورت نیاز از «صدور سند برگشتی (ابطال سند)» استفاده کنید.');
+      }
+      // v12: without its replacement a correction is a plain reversal of an approved voucher, so it needs the approval key too
+      if (options.mayApprove === false && existing.referenceNumber?.startsWith('CORR-V')) {
+        throw new ForbiddenError(
+          `سند شماره «${existing.voucherNumber}» جایگزین سندی است که برگشت خورده است؛ حذف آن، آن سند را بی جایگزین می‌گذارد و با دارندهٔ «تأیید و قطعی کردن سند حسابداری» است.`,
+          { voucherId: existing.id }, 'VOUCHER_CORRECTION_DELETE_NEEDS_APPROVER',
+        );
       }
       // v11 phase 6.1b (M3): after the state rules, so a voucher that may not be deleted at all says why
       await assertMayChangeControlVoucher(tx, id, options.mayAdjustControl === true);
@@ -577,7 +603,7 @@ export class VoucherService {
     allowYearEndClosing?: boolean;
   }): Promise<{ action: 'deleted' | 'reversed'; reversalVoucherId: number | null }> {
     const tx = params.externalTx;
-    const [existing] = await tx.select({ id: journalVouchers.id, status: journalVouchers.status, date: journalVouchers.date })
+    const [existing] = await tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, status: journalVouchers.status, date: journalVouchers.date })
       .from(journalVouchers)
       .where(and(eq(journalVouchers.id, params.voucherId), eq(journalVouchers.isDeleted, 0)))
       .for('update');
@@ -590,6 +616,26 @@ export class VoucherService {
         .where(and(eq(journalVoucherItems.voucherId, existing.id), eq(journalVoucherItems.isDeleted, 0)));
       await terminateVoucherWorkflows(tx, existing.id, 'ابطال سند منشأ', params.userId, params.username);
       return { action: 'deleted', reversalVoucherId: null };
+    }
+
+    // v12: a manual reversal that still waits for approval gives way to the void of the source, which reverses the voucher now
+    const waiting = await this.findActiveReversal(tx, existing, { lock: true });
+    if (waiting?.status === 'draft') {
+      const before = voucherAuditSnapshot(await this.getJournalVoucherById(waiting.id, tx));
+      await tx.update(journalVouchers).set({ isDeleted: 1 }).where(eq(journalVouchers.id, waiting.id));
+      await tx.update(journalVoucherItems).set({ isDeleted: 1 })
+        .where(and(eq(journalVoucherItems.voucherId, waiting.id), eq(journalVoucherItems.isDeleted, 0)));
+      await terminateVoucherWorkflows(tx, waiting.id, 'ابطال سند منشأ', params.userId, params.username);
+      await logActivity({
+        tx,
+        userId: params.userId,
+        username: params.username || 'system',
+        action: 'DELETE',
+        entity: 'journal_voucher',
+        entityId: String(waiting.id),
+        description: `حذف سند برگشتی پیش‌نویس شماره ${waiting.voucherNumber} با ابطال منشأ سند شماره ${existing.voucherNumber}`,
+        details: { before },
+      });
     }
 
     const reversal = await this.reverseVoucher({
@@ -609,15 +655,17 @@ export class VoucherService {
    * v8.0.68 (TD-321): سند برگشتِ فعالِ یک سند — ابطال (REV-V) یا ابطال برای بازثبت (VOID-REPOST-V). هر سند فقط یک بار
    * برگشت می‌خورد؛ پیش‌تر هر مسیر فقط پیشوند خودش را می‌سنجید و «ابطال و بازثبت» پس از ابطال یا اصلاح (و برعکس) سند را دو
    * بار برمی‌گرداند. فراخواننده سند مبدأ را پیش‌تر در همان تراکنش FOR UPDATE قفل کرده است.
+   * v12: `lock` locks the reversal too, for the caller that removes a draft one which may be on its way to approval
    */
-  private static async findActiveReversal(tx: DbExecutor, original: { id: number; voucherNumber: string | number }): Promise<{ voucherNumber: string | number } | undefined> {
-    const [reversal] = await tx.select({ voucherNumber: journalVouchers.voucherNumber }).from(journalVouchers)
+  private static async findActiveReversal(tx: DbExecutor, original: { id: number; voucherNumber: string | number }, options: { lock?: boolean } = {}): Promise<{ id: number; voucherNumber: string | number; status: string | null } | undefined> {
+    const query = tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, status: journalVouchers.status }).from(journalVouchers)
       .where(and(
         eq(journalVouchers.referenceId, original.id),
         inArray(journalVouchers.referenceNumber, [`REV-V${original.voucherNumber}`, `VOID-REPOST-V${original.voucherNumber}`]),
         eq(journalVouchers.isDeleted, 0)
       ))
       .limit(1);
+    const [reversal] = options.lock ? await query.for('update') : await query;
     return reversal;
   }
 
@@ -628,6 +676,7 @@ export class VoucherService {
   private static async assertNoActiveReversal(tx: DbExecutor, voucher: { id: number; voucherNumber: string | number }, action: string): Promise<void> {
     const reversal = await this.findActiveReversal(tx, voucher);
     if (reversal) {
+      if (reversal.status === 'draft') throw new BusinessLogicError(`سند شماره «${voucher.voucherNumber}» ${action}، چون سند برگشتی پیش‌نویس آن به شماره «${reversal.voucherNumber}» منتظر تأیید است. برای انصراف از برگشت، نخست همان سند برگشتی را حذف کنید.`);
       throw new BusinessLogicError(`سند شماره «${voucher.voucherNumber}» سند برگشت فعال به شماره «${reversal.voucherNumber}» دارد و ${action}. برای بی‌اثر کردن دوباره، سند برگشت را بررسی کنید.`);
     }
   }
@@ -665,6 +714,12 @@ export class VoucherService {
       manualEntry?: boolean;
       /** v11 phase 6.1b (M3): `accounting.control_adjustment`, checked by the route; read only with `manualEntry` */
       mayAdjustControl?: boolean;
+      /**
+       * v12 (full review fixes, package 2): `accounting.vouchers_approve`, checked by the route; read only with
+       * `manualEntry`. Without it the reversal is a draft that another user approves, and the original stays in the books
+       * until then.
+       */
+      mayApprove?: boolean;
     }
   ): Promise<JournalVoucher> {
 
@@ -703,8 +758,9 @@ export class VoucherService {
         .for('update');
 
       if (existingReversals.length > 0) {
-        throw new ConflictError(
-          `برای سند شماره «${original.voucherNumber}» قبلاً سند معکوس به شماره «${existingReversals[0].voucherNumber}» صادر گردیده است و امکان ابطال مجدد وجود ندارد.`
+        throw new ConflictError(existingReversals[0].status === 'draft'
+          ? `سند برگشتی سند شماره «${original.voucherNumber}» با شماره «${existingReversals[0].voucherNumber}» پیش‌نویس و منتظر تأیید است؛ همان را تأیید یا حذف کنید.`
+          : `برای سند شماره «${original.voucherNumber}» قبلاً سند معکوس به شماره «${existingReversals[0].voucherNumber}» صادر گردیده است و امکان ابطال مجدد وجود ندارد.`
         );
       }
       const otherReversal = isReversalOfReversal ? undefined : await this.findActiveReversal(tx, original);
@@ -732,6 +788,7 @@ export class VoucherService {
       await this.checkFiscalPeriodOpen(reversalDate, tx);
       if (params.manualEntry) await assertManualVoucherDate(tx, reversalDate, 'تاریخ سند برگشت');
 
+      const isDraft = params.manualEntry === true && params.mayApprove !== true;
       const nextNumber = await this.getNextVoucherNumber(tx);
       const reasonText = params.reason?.trim() ? ` (علت: ${params.reason.trim()})` : '';
       const desc = isReversalOfReversal
@@ -745,7 +802,8 @@ export class VoucherService {
         // v9.0.160 (TD-559): برگشت سند بستن سال (بازگشایی) نوع و پیوند همان سال را می‌گیرد تا گزارش‌ها جفت را با هم بشمارند
         voucherType: original.sourceFiscalYear != null ? original.voucherType : 'adjustment',
         sourceFiscalYear: original.sourceFiscalYear ?? null,
-        status: 'approved',
+        status: isDraft ? 'draft' : 'approved',
+        approvedById: params.manualEntry && !isDraft ? params.userId || null : null,
         totalDebit: money(original.totalCredit),
         totalCredit: money(original.totalDebit),
         description: desc,
@@ -772,8 +830,10 @@ export class VoucherService {
         description: `برگشت ردیف ${item.rowOrder || idx + 1}: ${item.description || original.description}`,
       })));
 
-      // v10.1.11 (TD-1263): the reversed voucher leaves its workflow, so the page no longer shows it «در گردش کار»
-      await terminateVoucherWorkflows(tx, original.id, 'برگشت سند حسابداری', params.userId, params.username);
+      // v10.1.11 (TD-1263): the reversed voucher leaves its workflow, so the page no longer shows it «در گردش کار»; a draft
+      // reversal enters the voucher workflow like every manual draft, and the original leaves its own when it is approved
+      if (isDraft) await maybeStartEntityWorkflow({ entityType: 'journal_voucher', entityId: voucher.id, userId: params.userId, userName: params.username, tx });
+      else await terminateVoucherWorkflows(tx, original.id, 'برگشت سند حسابداری', params.userId, params.username);
 
       return voucher.id;
     };
@@ -859,8 +919,9 @@ export class VoucherService {
       // C-03 & P0-06: گارد عدم وجود سند معکوس فعال قبلی (از v8.0.68 هر نوع برگشت، زیر قفل سند مبدأ)
       const existingReversal = await this.findActiveReversal(tx, original);
       if (existingReversal) {
-        throw new ConflictError(
-          `برای سند شماره «${original.voucherNumber}» قبلاً سند معکوس اصلاحی به شماره «${existingReversal.voucherNumber}» صادر گردیده است.`
+        throw new ConflictError(existingReversal.status === 'draft'
+          ? `سند برگشتی سند شماره «${original.voucherNumber}» با شماره «${existingReversal.voucherNumber}» پیش‌نویس و منتظر تأیید است؛ برای اصلاح، نخست همان پیش‌نویس را حذف کنید.`
+          : `برای سند شماره «${original.voucherNumber}» قبلاً سند معکوس اصلاحی به شماره «${existingReversal.voucherNumber}» صادر گردیده است.`
         );
       }
       // v11 phase 6.1b (M3): after the state rules, so a voucher that may not be corrected at all says why
@@ -967,6 +1028,7 @@ export class VoucherService {
         status: 'permanent',
         approvedById: userId || null,
       }).where(eq(journalVouchers.id, id));
+      await closeReversedVoucherWorkflow(tx, existing, userId, username);
     });
 
     return this.getJournalVoucherById(id);
@@ -1004,6 +1066,7 @@ export class VoucherService {
           status: 'permanent',
           approvedById: userId || null,
         }).where(eq(journalVouchers.id, id));
+        await closeReversedVoucherWorkflow(tx, existing, userId, username);
         finalized.push(id);
       }
     });
@@ -1037,6 +1100,7 @@ export class VoucherService {
             status: 'approved',
             approvedById: userId || null,
           }).where(eq(journalVouchers.id, id));
+          await closeReversedVoucherWorkflow(tx, existing, userId, username);
           count++;
         }
       }
@@ -1095,6 +1159,7 @@ export class VoucherService {
       status,
       approvedById: status === 'draft' ? null : (userId || existing.approvedById || null)
     }).where(eq(journalVouchers.id, id));
+    if (status !== 'draft') await closeReversedVoucherWorkflow(tx, existing, userId);
   }
 }
 

@@ -103,6 +103,15 @@ export const workflowActionSchema = z.object({
   })
 });
 
+export const approveOrderPriceSchema = z.object({
+  params: z.object({
+    id: z.string().regex(/^\d+$/, 'شناسه نامعتبر است')
+  }),
+  body: z.object({
+    version: z.number({ error: 'نسخهٔ سفارش را بفرستید' }).int().positive(),
+  }).strict(),
+});
+
 export const convertToOrdersSchema = z.object({
   params: z.object({
     id: z.string().regex(/^\d+$/, 'شناسه نامعتبر است')

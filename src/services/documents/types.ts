@@ -112,6 +112,8 @@ export interface UpdateDocumentInput {
   /** v7.0.63 (TD-198): نرخ تسعیر سند غیرریالی */
   exchangeRate?: number | string | null;
   exchange_rate?: number | string | null;
+  /** The signed-in user of the edit (set by the route, never from the body): who set a procurement order's new price */
+  actorId?: number;
   /** v10.0.238 (TD-913): دلیل سفارش بیش از درخواست، برای ویرایش سفارش تدارکات */
   overOrderReason?: string;
   /** v9.0.323 (TD-776): پرونده فروش سند (`null` یا رشته خالی: قطع پیوند)؛ درون تراکنش ویرایش و زیر قفل پرونده */
@@ -144,6 +146,8 @@ export interface FormattedDocumentItem {
 
 export interface FormattedDocument {
   id: number;
+  /** Read in the procurement desk only */
+  orderPriceApproval?: undefined;
   refNumber: string;
   ref_number: string;
   type: string;

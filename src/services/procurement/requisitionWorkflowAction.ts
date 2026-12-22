@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { purchaseRequisitions } from '../../db/schema.js';
 import { registerWorkflowTransitionAction, workflowEntityNumericId, type WorkflowActionTarget, type WorkflowTransitionEvent } from '../workflow/workflowTransitionActions.js';
@@ -76,6 +76,13 @@ export function registerRequisitionWorkflowAction(): void {
     },
     run: applyRequisitionTransition,
     requiredPermissions: receivePermissionsOfStep,
+    contentEditors: async (db, entityIds) => {
+      const ids = entityIds.map(workflowEntityNumericId).filter((id): id is number => id !== undefined);
+      if (ids.length === 0) return new Map();
+      const rows = await db.select({ id: purchaseRequisitions.id, editor: purchaseRequisitions.contentEditedById }).from(purchaseRequisitions)
+        .where(and(inArray(purchaseRequisitions.id, ids), isNotNull(purchaseRequisitions.contentEditedById)));
+      return new Map(rows.map(row => [String(row.id), Number(row.editor)]));
+    },
     // v9.0.33 (TD-443): درخواست هست و حذف نشده است
     entityExists: async (tx, entityId) => {
       const id = workflowEntityNumericId(entityId);

@@ -9,6 +9,7 @@ vi.mock('../../api', () => ({
   isAbortError: (err: unknown) => (err as { name?: string } | null)?.name === 'AbortError',
 }));
 
+import { VoucherReversalModal } from '../../components/accounting/VoucherReversalModal';
 import { voucherConfirmTexts, voucherLockNote, voucherRowActions } from '../../lib/accounting/voucherRowActions';
 import { VoucherRowMenu } from '../../components/accounting/vouchers/VoucherRowMenu';
 import { AutomationStatusView } from '../../components/accounting/reports/AutomationStatusView';
@@ -50,6 +51,27 @@ describe('voucher row menu follows the server rules (TD-568, B03-26)', () => {
     expect(voucherLockNote({ status: 'approved', reversedByVoucherNumber: '57' })).toContain('سند شماره ۵۷ برگشت خورده است');
     expect(voucherLockNote({ status: 'approved', referenceNumber: 'REV-V31' })).toContain('سند برگشت است');
     expect(voucherLockNote({ status: 'approved' })).toBeNull();
+  });
+
+  it('a draft reversal is only deleted, and the voucher it reverses says that it waits (v12)', () => {
+    expect(voucherRowActions({ status: 'draft', referenceNumber: 'REV-V31' })).toEqual(['delete', 'workflow']);
+    expect(voucherLockNote({ status: 'draft', referenceNumber: 'REV-V31' })).toContain('حذفش کنید');
+    const waiting = { status: 'approved', reversedByVoucherNumber: '57', reversalPending: true };
+    expect(voucherRowActions(waiting)).toEqual(['workflow']);
+    expect(voucherLockNote(waiting)).toContain('۵۷ پیش‌نویس است و پس از تأیید اثر می‌کند');
+    // the draft that replaces a corrected voucher is deleted by an approver
+    expect(voucherRowActions({ status: 'draft', referenceNumber: 'CORR-V31' }, { canApprove: false })).toEqual(['edit', 'workflow']);
+    expect(voucherRowActions({ status: 'draft', referenceNumber: 'CORR-V31' }, { canApprove: true })).toEqual(['edit', 'delete', 'workflow']);
+  });
+
+  it('the reversal window tells a user without the approve key that the reversal waits (v12)', () => {
+    const view = (canApprove?: boolean) => renderWithClient(<VoucherReversalModal isOpen onClose={vi.fn()} voucher={voucher({})} onConfirm={vi.fn()} canApprove={canApprove} />);
+    view(false);
+    expect(screen.getByRole('note').textContent).toContain('تا تأیید کاربر دیگر سر جایش می‌ماند');
+    expect(screen.getByText('ثبت پیش‌نویس سند برگشتی')).toBeTruthy();
+    cleanup();
+    view();
+    expect(screen.queryByRole('note')).toBeNull();
   });
 
   it('locks the vouchers of a source or of a fiscal-year closing and says why', () => {

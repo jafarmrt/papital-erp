@@ -55,8 +55,8 @@ export function requisitionActionsWithoutInstance(status: string, canApprove: bo
   return initiatorCannotApprove ? [buttonOf('reject_request')] : [buttonOf('approve_request'), buttonOf('reject_request')];
 }
 
-/** v11 phase 6.3a (U10): why the split and order buttons are off for the requisition's initiator */
-export const INITIATOR_CANNOT_APPROVE = 'ثبت این درخواست با شما بوده؛ پیش از صدور سفارش خرید، کس دیگری با حق تأیید باید آن را تأیید کند.';
+/** v11 phase 6.3a (U10): why the split and order buttons are off for the requisition's initiator or last editor */
+export const INITIATOR_CANNOT_APPROVE = 'ثبت یا آخرین ویرایش این درخواست با شما بوده؛ پیش از صدور سفارش خرید، کس دیگری با حق تأیید باید آن را تأیید کند.';
 /**
  * v11 phase 6.3b: the short line under the off button of each row of the list; the whole sentence stays in the button's
  * description and tooltip. A requester with many open requisitions read the long sentence on every row.
