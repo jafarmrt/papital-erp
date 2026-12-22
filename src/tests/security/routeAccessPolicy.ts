@@ -40,9 +40,10 @@ export const LOGIN_ONLY_ROUTES = new Set([
   'GET /api/auth/me', 'GET /api/me', 'GET /api/auth/csrf', 'GET /api/csrf',
   // 10.2 package 8 (D-07): the user's own signed-in devices
   'GET /api/auth/sessions', 'DELETE /api/auth/sessions/:id', 'POST /api/auth/sessions/close-others',
+  // the user's own second sign-in step; the password is asked again where it changes
+  'GET /api/auth/second-step', 'POST /api/auth/second-step/start', 'POST /api/auth/second-step/confirm', 'POST /api/auth/second-step/turn-off',
   'GET /api/users/my-permissions', 'GET /api/users/profile', 'PUT /api/users/profile', 'GET /api/users/list-simple',
-  'GET /api/system/business-date', 'GET /api/settings', 'GET /api/global-search',
-  'GET /api/categories', 'GET /api/warehouses',
+  'GET /api/system/business-date', 'GET /api/settings', 'GET /api/global-search', 'GET /api/categories', 'GET /api/warehouses',
   'GET /api/notifications', 'GET /api/notifications/unread-count', 'PUT /api/notifications/:id/read',
   'PUT /api/notifications/read-all', 'DELETE /api/notifications/:id',
   // v10.2 package 9: the group dashboard (birthdays, greetings, presence, whats-new and the user's own switches)

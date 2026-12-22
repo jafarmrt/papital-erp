@@ -164,6 +164,7 @@ G  scripts/check-version-sync.ts
 
 # ───────── ۲ احراز هویت، دسترسی و audit log ─────────
 2  src/routes/auth.routes.ts
+2  src/routes/secondStep.routes.ts
 2  src/routes/users.routes.ts
 2  src/routes/sessions.routes.ts
 2  src/middleware/**

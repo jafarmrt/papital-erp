@@ -10,6 +10,7 @@ import {
 import ConfirmModal from '../components/ConfirmModal';
 import { UsersTab } from '../components/users/UsersTab';
 import { UserSessionsPanel } from '../components/users/UserSessionsPanel';
+import { ManagedSecondStep } from '../components/users/ManagedSecondStep';
 import { Modal } from '../components/common/Modal';
 import { RolesTab } from '../components/users/RolesTab';
 import { UserFormModal } from '../components/users/UserFormModal';
@@ -68,7 +69,9 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
 
   // 10.2 package 8 (D-07): another user's signed-in devices
   const [sessionsUser, setSessionsUser] = React.useState<User | null>(null);
-  const [sessionsBusy, setSessionsBusy] = React.useState(false);
+  const [devicesBusy, setDevicesBusy] = React.useState(false);
+  const [secondStepBusy, setSecondStepBusy] = React.useState(false);
+  const sessionsBusy = devicesBusy || secondStepBusy;
 
   // Role Modal State
   const [showRoleModal, setShowRoleModal] = React.useState(false);
@@ -291,11 +294,14 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
         onClose={() => { if (!sessionsBusy) setSessionsUser(null); }}
         closeOnEscape={!sessionsBusy}
         closeOnBackdropClick={!sessionsBusy}
-        title={`دستگاه‌های واردشدهٔ ${sessionsUser?.full_name || sessionsUser?.username || ''}`}
+        title={`دستگاه‌ها و ورود دومرحله‌ای ${sessionsUser?.full_name || sessionsUser?.username || ''}`}
         size="md"
       >
         {sessionsUser && (
-          <UserSessionsPanel userId={sessionsUser.id} userName={sessionsUser.full_name || sessionsUser.username} onBusyChange={setSessionsBusy} />
+          <div className="space-y-5">
+            <UserSessionsPanel userId={sessionsUser.id} userName={sessionsUser.full_name || sessionsUser.username} onBusyChange={setDevicesBusy} />
+            <ManagedSecondStep userId={sessionsUser.id} userName={sessionsUser.full_name || sessionsUser.username} onBusyChange={setSecondStepBusy} />
+          </div>
         )}
       </Modal>
 

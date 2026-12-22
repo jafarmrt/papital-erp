@@ -212,7 +212,8 @@ export async function closeSessionOnLogout(claims: SessionTokenClaims & { tokenV
   return { sessionId: row?.id ?? null, ...names };
 }
 
-async function lockManagedUser(tx: DbExecutor, req: Request, targetUserId: number) {
+/** The account of another user, locked, for a holder of `users.manage` under the account rules of TD-299 / TD-520 */
+export async function lockManagedUser(tx: DbExecutor, req: Request, targetUserId: number) {
   // «no key update», as in `closeUserAccount`: a row that only refers to this account (a notice to an admin) is not held up
   const [target] = await tx.select().from(users).where(eq(users.id, targetUserId)).for('no key update');
   if (!target) throw new NotFoundError('کاربر یافت نشد');
@@ -227,14 +228,17 @@ async function lockManagedUser(tx: DbExecutor, req: Request, targetUserId: numbe
  * lacks (TD-299 / TD-520). The reader's own list marks the current device.
  */
 export async function listManagedUserSessions(req: Request, targetUserId: number): Promise<UserSessionView[]> {
+  await assertManagedAccountReadable(req, targetUserId);
+  return listUserSessions(targetUserId, Number(req.user?.id) === targetUserId ? currentSessionId(req) : null);
+}
+
+/** What the users page shows of how an account signs in: one's own, else under the account rules of `lockManagedUser` */
+export async function assertManagedAccountReadable(req: Request, targetUserId: number): Promise<void> {
   const [target] = await orm.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, targetUserId)).limit(1);
   if (!target) throw new NotFoundError('کاربر یافت نشد');
-  const own = Number(req.user?.id) === targetUserId;
-  if (!own) {
-    if (!isSystemAdminRole(req.user?.role) && isSystemAdminRole(target.role)) throw new ForbiddenError(ONLY_ADMIN_CLOSES_ADMIN_SESSIONS);
-    await assertManageableAccount(orm, await grantorPermissions(req.user?.role, orm), target.role ?? '');
-  }
-  return listUserSessions(targetUserId, own ? currentSessionId(req) : null);
+  if (Number(req.user?.id) === targetUserId) return;
+  if (!isSystemAdminRole(req.user?.role) && isSystemAdminRole(target.role)) throw new ForbiddenError(ONLY_ADMIN_CLOSES_ADMIN_SESSIONS);
+  await assertManageableAccount(orm, await grantorPermissions(req.user?.role, orm), target.role ?? '');
 }
 
 /** a holder of `users.manage` closes one device of another user (a worker's lost phone) */
