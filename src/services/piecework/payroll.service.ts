@@ -468,10 +468,10 @@ export class PieceworkPayrollService {
         );
       }
 
-      const linkedVouchers = await lockVoidablePayrollVouchers(tx, pay);
-
       // v10.0.222 (TD-1089): سهم عیدی پرداخت‌شده در فیش عیدی آزاد نمی‌شود
       await assertEidiShareNotSettled(tx, pay);
+      const linkedVouchers = await lockVoidablePayrollVouchers(tx, pay);
+
       // تأییدشده یا قطعی: سند معکوس؛ پیش‌نویس: حذف نرم با کنترل سال مالی باز — v8.0.2 (TD-251) همان قاعده مشترک همه ابطال‌ها
       for (const linkedVoucher of linkedVouchers) {
         await VoucherService.voidSourceVoucher({
