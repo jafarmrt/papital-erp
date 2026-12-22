@@ -1,9 +1,9 @@
+import type { Request } from 'express';
 import request from 'supertest';
 import { and, eq, gt, inArray, like, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { accounts, appSettings, bankAccounts, integrationDeliveryJobs, notifications, roles, userMessengerLinks, users } from '../../db/schema.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
-import { knownDeviceAccounts, knownDeviceToken } from '../../services/auth/knownDevice.js';
 import { clearTokenVersionGraceForTests } from '../../services/auth/tokenVersionGrace.js';
 import { TestCaseResult } from '../types.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
@@ -77,6 +77,8 @@ async function siteMoneyCase(h: Harness, wrong: string[]): Promise<void> {
     const money = { cardNumber: '6037991234567893', cardHolder: 'گالری آزمون', bankName: 'ملی', iban: 'IR050170000000123456789012', treasuryAccountId: bankId };
     const first = await put({ ...money, ordersEnabled: false }, cashier);
     if (first.status !== 200) throw new Error(`the treasury and site keys together could not save the card: ${codeOf(first)}`);
+    const [{ details: logged }] = await h.q(`SELECT details::text AS details FROM activity_logs WHERE entity_id = 'settings' AND action = 'SETTING_CHANGE' ORDER BY id DESC LIMIT 1`);
+    if ([money.cardNumber, money.iban].some(number => String(logged).includes(number)) || !String(logged).includes(money.cardNumber.slice(-4))) wrong.push(`the activity log row: ${String(logged).slice(0, 400)}`);
     const bank = first.body.data.treasuryAccounts.find((a: { id: number }) => a.id === bankId)?.bankCode;
     if (bank !== '012') wrong.push(`the bank of the receiving account is read as «${bank}»`);
     const told = await bell();
@@ -172,16 +174,13 @@ async function accountEventsCase(h: Harness, wrong: string[]): Promise<void> {
     await expectBell('another admin in the same browser', [NEW_DEVICE]);
     await login(owner.username, both.device);
     await expectBell('the first admin again in the shared browser', []);
-    const [ids, expiry, signature] = at.device.replace('known_device=', '').split('.');
-    const halfYear = 181 * 24 * 60 * 60 * 1000;
-    if (knownDeviceAccounts(knownDeviceToken([{ id: owner.id, tokenVersion: 0 }], Date.now()), Date.now()).length !== 1) wrong.push('a fresh device token was not read');
-    for (const [what, cookie] of Object.entries({
-      'a token past its date': `known_device=${knownDeviceToken([{ id: owner.id, tokenVersion: 0 }], Date.now() - halfYear)}`,
-      'a changed signature': `known_device=${ids}.${expiry}.${signature.startsWith('A') ? 'B' : 'A'}${signature.slice(1)}`,
-      'a changed account': `known_device=${ids}-${second.id}_0.${expiry}.${signature}`,
-      'a later expiry': `known_device=${ids}.${Number(expiry) + 1}.${signature}`,
+    const key = at.device.replace('known_device=', '');
+    for (const [what, value] of Object.entries({
+      'a changed session key': `${key.startsWith('a') ? 'b' : 'a'}${key.slice(1)}`,
+      'the browser of the other admin': both.device.replace('known_device=', '').split('.')[0],
+      'a value of another shape': `${'9'.repeat(4000)}.x.' OR 1=1`,
     })) {
-      await login(owner.username, cookie);
+      await login(owner.username, `known_device=${encodeURIComponent(value)}`);
       await expectBell(what, [NEW_DEVICE]);
     }
     const me = await request(h.app as never).get('/api/auth/me').set('Cookie', at.device);
@@ -195,22 +194,27 @@ async function accountEventsCase(h: Harness, wrong: string[]): Promise<void> {
     if ((await login(clerk.username)).device) wrong.push('a user who is not an admin got the device cookie');
     await expectBell('the sign-in of another user', []);
 
-    // signing the other devices out makes them new again, the one that did it stays known
-    const here = await login(owner.username, at.device);
-    await expectBell('the device before the others are closed', []);
-    const renewed = await request(h.app as never).post('/api/auth/sessions/close-others')
-      .set('Cookie', `${here.session}; ${here.device}`).set('x-csrf-token', csrfOf(here.session)).send({});
-    if (renewed.status !== 200) throw new Error(`close-others: ${renewed.status}`);
+    // «خروج» leaves the browser known; one device closed from the profile, or signed out with the others, is new again
+    const desk = await login(owner.username, at.device);
+    await expectBell('the browser before it signs out', []);
+    const asDesk = { cookie: desk.session, csrfToken: csrfOf(desk.session) };
+    if ((await h.post('/api/auth/logout', {}, asDesk)).status !== 200) throw new Error('logout failed');
+    const lost = await login(owner.username, desk.device);
+    await expectBell('the browser after it signed out', []);
+    const main = await login(owner.username);
+    await expectBell('the second browser', [NEW_DEVICE]);
+    const asMain = { cookie: main.session, csrfToken: csrfOf(main.session) };
+    const [lostRow] = await h.q('SELECT id FROM user_sessions WHERE sid = $1', [lost.device.replace('known_device=', '').split('.')[0]]);
+    const closed = await h.del(`/api/auth/sessions/${lostRow.id}`, asMain);
+    if (closed.status !== 200) throw new Error(`closing one device: ${closed.status}`);
+    const found = await login(owner.username, lost.device);
+    await expectBell('a device that was closed from the profile', [NEW_DEVICE]);
+    if ((await h.post('/api/auth/sessions/close-others', {}, asMain)).status !== 200) throw new Error('close-others failed');
     clearTokenVersionGraceForTests();
-    const known = cookiesOf(renewed).device;
-    await login(owner.username, known);
+    await login(owner.username, main.device);
     await expectBell('the device that closed the others', []);
-    await login(owner.username, here.device);
-    await expectBell('a device that was signed out', [NEW_DEVICE]);
-    const bare = await login(owner.username, known);
-    const unknown = await request(h.app as never).post('/api/auth/sessions/close-others').set('Cookie', bare.session).set('x-csrf-token', csrfOf(bare.session)).send({});
-    if (unknown.status !== 200 || cookiesOf(unknown).device) wrong.push('a session without the device cookie was given one');
-    clearTokenVersionGraceForTests();
+    await login(owner.username, found.device);
+    await expectBell('a device that was signed out with the others', [NEW_DEVICE]);
 
     // a notice that cannot be written stops neither the sign-in nor the lock, and the browser stays new
     await orm.update(users).set({ isDeleted: 1 }).where(eq(users.id, second.id));
@@ -284,6 +288,45 @@ async function accountEventsCase(h: Harness, wrong: string[]): Promise<void> {
   }
 }
 
+/**
+ * The notices are written while the changed account or role is locked, and they refer to every admin. Pairs of saves that lock the
+ * same rows in the other order run together; without one order of locks nearly every round ends in a deadlock (409).
+ */
+async function noticeLockCase(h: Harness, wrong: string[]): Promise<void> {
+  const { createTestRole, createTestUser } = await import('../fixtures/factories.js');
+  const { updateUser } = await import('../../services/users/userAccount.service.js');
+  const { updateRole } = await import('../../services/users/roleAdmin.service.js');
+  const { closeAllUserSessionsByAdmin } = await import('../../services/auth/userSessions.service.js');
+  const prefix = `noticelock_${h.tag}`;
+  const role = await createTestRole({ code: `${prefix}_role`, permissions: ['customers.view'] });
+  try {
+    const first = await createTestUser({ username: `${prefix}_first`, role: 'admin' });
+    const second = await createTestUser({ username: `${prefix}_second`, role: 'admin' });
+    const by = (id: number, username: string) => ({ user: { id, username, role: 'admin' }, headers: {}, ip: '10.9.8.7' }) as unknown as Request;
+    const other = await createTestUser({ username: `${prefix}_third`, role: 'admin' });
+    const third = by(other.id, other.username);
+    const together = async (what: string, start: (round: number) => Array<Promise<unknown>>) => {
+      const failures: string[] = [];
+      for (let round = 0; round < 5; round += 1) {
+        await orm.update(users).set({ role: 'admin' }).where(eq(users.id, second.id));
+        for (const done of await Promise.allSettled(start(round))) if (done.status === 'rejected') failures.push(String((done.reason as Error).message));
+      }
+      if (failures.length > 0) wrong.push(`${what}: ${failures.length} of 10 saves failed (${failures[0]})`);
+    };
+    await together('an admin closes the devices of another while losing the role', () => [
+      closeAllUserSessionsByAdmin(by(second.id, second.username), first.id),
+      updateUser(third, second.id, { full_name: 'دوم', role: role.code }),
+    ]);
+    await together('a role is edited while an admin is moved to it', round => [
+      updateRole(third, role.id, { name: 'نقش آزمون', permissions: round % 2 ? ['customers.view'] : ['customers.view', 'customers.manage'] }),
+      updateUser(third, second.id, { full_name: 'دوم', role: role.code }),
+    ]);
+  } finally {
+    await deleteAccounts(prefix);
+    await deleteTestRoles(inArray(roles.code, [role.code]));
+  }
+}
+
 export async function runSecurityNoticeTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   const results: TestCaseResult[] = [];
   if (shouldRun('sec_site_money_destination', 'security', 'storefront', 'settings', 'full-review')) {
@@ -297,8 +340,15 @@ export async function runSecurityNoticeTests(shouldRun: ShouldRun): Promise<Test
     await runCase(results, {
       id: 'sec_account_event_notices',
       name: 'The system admins are told of an admin\'s sign-in from a new browser, a locked account, a changed role and a new admin account',
-      details: 'the signed device cookie silences the notice only for its own accounts and opens nothing by itself; a changed cookie, one past its date and one of a device that was signed out count as new; a notice that fails stops neither the sign-in nor the lock; a deleted admin is not told; a role edit leaves out the admin who made it, a new admin account does not; the lock is told once, on the failure that starts it, and never for an unknown username; the messenger gets the fixed sentence and a link',
+      details: 'the device cookie silences the notice only for the account whose session it names and opens nothing by itself; a changed cookie and a device that was closed or signed out with the others count as new, a device that signed out by itself or closed the others does not; a notice that fails stops neither the sign-in nor the lock; a deleted admin is not told; a role edit leaves out the admin who made it, a new admin account does not; the lock is told once, on the failure that starts it, and never for an unknown username; the messenger gets the fixed sentence and a link',
     }, accountEventsCase);
+  }
+  if (shouldRun('sec_admin_notice_lock_order', 'security', 'users', 'notification', 'concurrency', 'full-review')) {
+    await runCase(results, {
+      id: 'sec_admin_notice_lock_order',
+      name: 'A notice to the system admins does not deadlock with another save of an admin\'s account or of a role',
+      details: 'closing the devices of one admin by a second while the second loses the role, and editing a role while an admin is moved to it: five rounds each at the same time, every save succeeds',
+    }, noticeLockCase);
   }
   return results;
 }

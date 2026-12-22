@@ -114,10 +114,14 @@ const GENERIC_DEFAULT_SENTENCE = 'اعلان تازه‌ای در برنامه �
  */
 const GENERIC_LINK_SECTIONS: readonly string[] = ['/daily-logs', '/crm', '/approval-inbox', '/workshop', '/my-payslips', '/settings', '/site-orders', '/site-buyers', '/site-settings', '/site-messages', '/site-reviews', '/activity-logs'];
 
+/** fixed links of the notices to the system admins: the tab of the site settings that the notice is about, and nothing else in them */
+const FIXED_LINKS: readonly string[] = ['/site-settings?section=settings', '/site-settings?section=key'];
+
 export function messengerLinkPath(category: NotificationCategory, path: string | null | undefined): string {
   const target = String(path ?? '').trim();
   if (OWN_LINK_CATEGORIES.has(category)) return target;
   if (category === 'event_rule') return '/';
+  if (FIXED_LINKS.includes(target)) return target;
   const section = target.split(/[?#]/)[0];
   return GENERIC_LINK_SECTIONS.includes(section) ? section : '/';
 }

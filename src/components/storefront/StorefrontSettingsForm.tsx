@@ -48,6 +48,7 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
   const cardProblem = cardNumberError(form.cardNumber);
   const ibanProblem = ibanError(form.iban);
   const whatsappProblem = whatsappNumberError(form.whatsappNumber);
+  const lockedNote = canManage && !mayMoveMoney ? `${id}-locked` : undefined;
   const accountClosed = form.treasuryAccountId !== 0 && !view.treasuryAccounts.some(a => a.id === form.treasuryAccountId);
   const accountWarning = accountClosed && form.ordersEnabled ? STOREFRONT_ACCOUNT_CLOSED_MESSAGE : siteBankWarning(form, view.treasuryAccounts);
   const effective = view.warehouses.find(w => w.code === view.effectiveWarehouseCode);
@@ -74,8 +75,8 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
         <section aria-label="پرداخت کارت به کارت" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
           <h3 className="text-sm font-black text-slate-800">پرداخت کارت به کارت</h3>
           <p className={hint}>این‌ها پس از ثبت سفارش به خریدار نشان داده می‌شوند. تا وقتی کارت یا شبا خالی است، سایت سفارش پرداختی نمی‌گیرد.</p>
-          {canManage && !mayMoveMoney && <p id={`${id}-locked`} className={moneyNote}>{MONEY_LOCKED_NOTE}</p>}
-          <fieldset disabled={!mayMoveMoney} aria-label="مشخصات کارت و شبا" className="grid gap-3 md:grid-cols-2">
+          {lockedNote && <p id={lockedNote} className={moneyNote}>{MONEY_LOCKED_NOTE}</p>}
+          <fieldset disabled={!mayMoveMoney} aria-label="مشخصات کارت و شبا" aria-describedby={lockedNote} className="grid gap-3 md:grid-cols-2">
             <div>
               <label htmlFor={`${id}-card`} className={label}>شماره کارت</label>
               <input id={`${id}-card`} dir="ltr" inputMode="numeric" autoComplete="off" className={field} value={form.cardNumber} onChange={e => set('cardNumber', e.target.value)} />
@@ -108,7 +109,7 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label htmlFor={`${id}-treasury`} className={label}>حساب دریافت کارت‌به‌کارت</label>
-              <select id={`${id}-treasury`} disabled={!mayMoveMoney} aria-describedby={canManage && !mayMoveMoney ? `${id}-locked` : undefined} className={field} value={form.treasuryAccountId} onChange={e => set('treasuryAccountId', Number(e.target.value) || 0)}>
+              <select id={`${id}-treasury`} disabled={!mayMoveMoney} aria-describedby={lockedNote} className={field} value={form.treasuryAccountId} onChange={e => set('treasuryAccountId', Number(e.target.value) || 0)}>
                 <option value={0}>انتخاب نشده</option>
                 {accountClosed && <option value={form.treasuryAccountId}>حساب پیشین (دیگر قابل استفاده نیست)</option>}
                 {view.treasuryAccounts.map(a => <option key={a.id} value={a.id}>{a.bankName ? `${a.title} (${a.bankName})` : a.title}</option>)}

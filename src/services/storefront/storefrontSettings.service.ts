@@ -5,6 +5,7 @@ import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { appSettings, bankAccounts } from '../../db/schema.js';
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
+import { sanitizeAuditValue } from '../../lib/audit/auditSanitizer.js';
 import { OptimisticLockError } from '../../lib/occHelper.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
@@ -254,7 +255,7 @@ export async function saveStorefrontSettings(req: Request, input: StorefrontSett
     for (const field of fields) {
       const after = values[field];
       if (String(before[field]) === String(after)) continue;
-      changes[field] = { before: before[field], after };
+      changes[field] = { before: sanitizeAuditValue(field, before[field]), after: sanitizeAuditValue(field, after) };
       await writeValue(tx, KEYS[field], typeof after === 'boolean' ? (after ? '1' : '0') : String(after));
     }
     if (Object.keys(changes).length === 0) return;

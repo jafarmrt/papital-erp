@@ -55,7 +55,9 @@ describe('the bank of the site card against the receiving account', () => {
     expect(bankCodeOfAccount({})).toBe('');
     // every bank of the table is known by its own name, long or short; «توسعه» and «توسعه صادرات» stay apart
     for (const [code, bank] of Object.entries(SHEBA_BANKS_CODE)) {
-      for (const bankName of [bank.shortName, bank.name, `بانک ${bank.shortName}`, `${bank.name} شعبه شهر ری`]) expect(bankCodeOfAccount({ bankName }), bankName).toBe(code);
+      // «توسعه» alone can be short for two other banks
+      const short = code === '051' ? ['موسسه توسعه'] : [bank.shortName, `بانک ${bank.shortName}`];
+      for (const bankName of [...short, bank.name, `${bank.name} شعبه شهر ری`]) expect(bankCodeOfAccount({ bankName }), bankName).toBe(code);
     }
   });
 
@@ -67,9 +69,10 @@ describe('the bank of the site card against the receiving account', () => {
     expect(read('توسعه و تعاون')).toBe('022');
     expect(read('بانک ایران و ونزوئلا')).toBe('095');
     expect(read('مؤسسه اعتباری ملل')).toBe('075');
+    expect(read('موسسه اعتباری کوثر')).toBe('073');
     expect(read('ملت شعبه مرکزی')).toBe('012');
     // not sure is not said
-    for (const name of ['شهر کرد صادرات', 'شعبه شهر ری', 'حساب دی', 'بانک', '']) expect(read(name), name).toBe('');
+    for (const name of ['شهر کرد صادرات', 'شعبه شهر ری', 'حساب دی', 'بانک توسعه', 'بانک', '']) expect(read(name), name).toBe('');
   });
 
   it('warns only when both banks are known and differ', () => {

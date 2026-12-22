@@ -10,11 +10,15 @@ import type { StorefrontSettingsInput, StorefrontTreasuryAccount } from './store
 const MERGED_INTO: Readonly<Record<string, string>> = { '052': '015', '062': '017', '063': '015', '065': '015', '073': '015', '079': '015' };
 const sameBank = (a: string, b: string) => (MERGED_INTO[a] ?? a) === (MERGED_INTO[b] ?? b);
 
-/** the words of a name in one spelling; the «و» of «ایران و ونزوئلا» is left out, since it is often not typed */
-const words = (text: string) => text.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ؤ/g, 'و').split(/[^\p{L}\p{N}]+/u).filter(word => word && word !== 'و');
+/** words often left out of a typed bank name: «ایران و ونزوئلا», «موسسه اعتباری کوثر», «بانک مشترک ایران و ونزوئلا» */
+const LEFT_OUT = new Set(['و', 'اعتباری', 'مشترک']);
+/** the words of a name in one spelling */
+const words = (text: string) => text.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ؤ/g, 'و').split(/[^\p{L}\p{N}]+/u).filter(word => word && !LEFT_OUT.has(word));
+/** «بانک توسعه» can be short for two other banks (صادرات, تعاون), so this one is known only as «موسسه توسعه» */
+const FULL_NAME_ONLY = new Set(['051']);
 const BANK_WORDS = new Set(['بانک', 'موسسه']);
 const BANK_NAMES = Object.entries(SHEBA_BANKS_CODE)
-  .flatMap(([code, bank]) => [bank.name, bank.shortName].map(name => ({ code, words: words(name) })))
+  .flatMap(([code, bank]) => (FULL_NAME_ONLY.has(code) ? [bank.name] : [bank.name, bank.shortName]).map(name => ({ code, words: words(name) })))
   .sort((a, b) => b.words.length - a.words.length);
 
 /**
