@@ -24,6 +24,7 @@ import toast from 'react-hot-toast';
 import { useFinancialRatiosReport, useJournalBookReport } from '../../hooks/accounting/useFinancialReportQueries';
 
 import { TrialBalanceView } from './reports/TrialBalanceView';
+import { UncountedDraftsNotice } from './reports/UncountedDraftsNotice';
 import { JournalBookView } from './reports/JournalBookView';
 import { IncomeStatementView } from './reports/IncomeStatementView';
 import { BalanceSheetView } from './reports/BalanceSheetView';
@@ -166,6 +167,13 @@ export function FinancialReportsTab({
   const fetchFinancialRatios = (currency?: string, date = ratiosAsOfDate, withClosing = includeClosing) => {
     void ratios.fetchFinancialRatios(date, currency, withClosing);
   };
+
+  // v12: the drafts the open report leaves out, as its own answer says
+  const shownDrafts = activeSubTab === 'trial_balance' ? trialBalance?.drafts
+    : activeSubTab === 'income_statement' ? incomeStatement?.drafts
+    : activeSubTab === 'balance_sheet' ? balanceSheet?.drafts
+    : activeSubTab === 'ratios' ? ratiosData?.drafts
+    : null;
 
   const showsClosingToggle = activeSubTab === 'trial_balance' || activeSubTab === 'income_statement'
     || activeSubTab === 'balance_sheet' || activeSubTab === 'ratios';
@@ -378,6 +386,8 @@ export function FinancialReportsTab({
           <span>بازرس سلامت مالی و ممیزی دفاتر</span>
         </button>
       </div>
+
+      <UncountedDraftsNotice drafts={shownDrafts} missingFrom="در این گزارش" />
 
       {/* 1. TRIAL BALANCE TAB */}
       {activeSubTab === 'trial_balance' && (

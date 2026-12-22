@@ -3,6 +3,8 @@ import { formatPersianPrice, formatPersianNumber, formatPersianDate, toPersianDi
 import type { FinancialSummaryStats, JournalVoucher, Cheque } from '../../types';
 import { voucherMakerName } from '../../lib/accounting/voucherListViewer';
 import { CashBankTotals } from './CashBankTotals';
+import { DashboardSecondaryStats } from './DashboardSecondaryStats';
+import { UncountedDraftsNotice } from './reports/UncountedDraftsNotice';
 
 interface AccountingDashboardProps {
   stats: FinancialSummaryStats | null;
@@ -92,6 +94,9 @@ export function AccountingDashboard({
         </div>
       </div>
 
+      {/* cash and cheques come from the treasury and do not wait for a voucher; the other cards do */}
+      <UncountedDraftsNotice drafts={stats?.drafts} missingFrom="در مطالبات، بدهی‌ها، درآمد و سود این صفحه" />
+
       {/* Main KPI Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Cash & Banks */}
@@ -176,44 +181,7 @@ export function AccountingDashboard({
         </div>
       </div>
 
-      {/* Secondary Stats Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between">
-          <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">چک‌های در جریان وصول</div>
-            <div className="text-base font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-              {formatPersianPrice(stats?.totalChequesInCollection || 0)}
-            </div>
-          </div>
-          <div className="p-2.5 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400">
-            <CreditCard className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between">
-          <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">مجموع درآمدهای شناسایی شده</div>
-            <div className="text-base font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-              {formatPersianPrice(stats?.totalRevenues || 0)}
-            </div>
-          </div>
-          <div className="p-2.5 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400">
-            <TrendingUp className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between">
-          <div>
-            <div className="text-xs text-slate-500 dark:text-slate-400">کل اسناد ثبت‌شده در سامانه</div>
-            <div className="text-base font-bold text-slate-800 dark:text-slate-200 mt-0.5">
-              {formatPersianNumber(stats?.totalVouchersCount || 0)} سند مالی
-            </div>
-          </div>
-          <div className="p-2.5 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400">
-            <FileText className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
+      <DashboardSecondaryStats stats={stats} />
 
       {/* Two Columns: Recent Vouchers & Cheques Due */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

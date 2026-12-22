@@ -8,6 +8,7 @@ import {
   AccountMappingService,
   FinancialHealthService
 } from './accounting/index.js';
+import { readUncountedDrafts } from './accounting/uncountedDrafts.js';
 
 export {
   ChartOfAccountsService,
@@ -79,6 +80,7 @@ export class AccountingService {
   static deleteCheque = TreasuryService.deleteCheque.bind(TreasuryService);
 
   // ================= Financial & Accounting Reports =================
+  static readUncountedDrafts = readUncountedDrafts;
   static getTrialBalance = AccountingReportService.getTrialBalance.bind(AccountingReportService);
   static getDetailedAccountCard = AccountingReportService.getDetailedAccountCard.bind(AccountingReportService);
   static getDetailedPartyLedger = AccountingReportService.getDetailedPartyLedger.bind(AccountingReportService);
