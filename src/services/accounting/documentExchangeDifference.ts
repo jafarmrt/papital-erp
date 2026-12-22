@@ -1,5 +1,6 @@
 import type { DbExecutor } from '../../db/drizzle.js';
 import { exchangeDifferenceRow, planPartyForeignMove } from '../../lib/accounting/partyForeignBalance.js';
+import { voucherRowCurrency } from '../../lib/accounting/voucherCurrencyBalance.js';
 import { fin, type DecimalValue } from '../../lib/financialDecimal.js';
 import { AccountMappingService } from './accountMapping.service.js';
 
@@ -21,6 +22,9 @@ interface PartyVoucherRow {
   description?: string;
 }
 
+const rialOfRow = (row: PartyVoucherRow, amount: DecimalValue) =>
+  (voucherRowCurrency(row.currency) === 'IRR' ? fin(amount) : fin(amount).multiply(row.exchangeRate ?? 1)).round(0);
+
 export async function withExchangeDifference<Row extends PartyVoucherRow>(tx: DbExecutor, rows: Row[], party: {
   accountId: number;
   detailedType: 'customer' | 'supplier';
@@ -38,9 +42,13 @@ export async function withExchangeDifference<Row extends PartyVoucherRow>(tx: Db
   if (!row || currency === 'IRR' || !fin(row.exchangeRate ?? 0).isPositive()) return rows;
 
   const debit = fin(row.debit).isPositive();
+  // the sales, VAT, discount, stock and cost rows of the voucher, each worth its amount at its own rate, rounded by itself
+  const others = rows.filter((_, i) => i !== index).reduce((sum, r) => sum.add(rialOfRow(r, r.debit)).subtract(rialOfRow(r, r.credit)), fin(0));
   const plan = await planPartyForeignMove(tx, { accountId: party.accountId, partyId: party.partyId, currency }, {
     side: debit ? 'debit' : 'credit', amount: debit ? row.debit : row.credit, rate: row.exchangeRate ?? 0, keepsRate: party.keepsRate,
+    oppositeRial: debit ? others.negate() : others,
   }, party.voucherId);
+  if (!plan.settles) return rows;
   const partyRows = plan.parts.map(p => ({ ...row, debit: debit ? p.amount : 0, credit: debit ? 0 : p.amount, exchangeRate: p.exchangeRate }));
   const result: Array<Row | PartyVoucherRow> = [...rows.slice(0, index), ...partyRows, ...rows.slice(index + 1)];
   if (!plan.exchange.isZero()) {

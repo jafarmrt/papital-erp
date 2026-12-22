@@ -76,7 +76,10 @@ export interface PartyMove {
   amount: DecimalValue;
   /** rials per unit, of the move itself */
   rate: DecimalValue;
-  /** the rials of the voucher's opposite rows; the amount at the move's own rate when left out */
+  /**
+   * the rials of the voucher's opposite rows, each at its own rate, credit side for a debit and debit side for a credit; the
+   * amount at the move's own rate when left out. A document has several (sales, VAT, discount), each rounded by itself.
+   */
   oppositeRial?: DecimalValue;
   /** a sales return takes back a sale at the sale's own rate, unless it closes the balance or would leave rials of the wrong sign */
   keepsRate?: boolean;
@@ -94,32 +97,54 @@ export interface PartyMovePlan {
   parts: PartyMovePart[];
   /** rials of exchange gain (above zero) or loss (below zero) */
   exchange: FinancialDecimal;
+  /** false when nothing of the balance is settled: the move is one row at its own rate and has no exchange difference */
+  settles: boolean;
 }
+
+/**
+ * A difference of a few rials is rounding, not an exchange difference: every row of a voucher is rounded to the rial by
+ * itself, so a document of six rows can be three rials off its party's row at the very same rate.
+ */
+export const ROUNDING_RIALS = 3;
 
 const part = (amount: FinancialDecimal, exchangeRate: FinancialDecimal): PartyMovePart =>
   ({ amount, exchangeRate, rial: amount.multiply(exchangeRate).round(0) });
 
-function moveParts(open: PartyForeignBalance, move: PartyMove): PartyMovePart[] {
+/** The rows of the move that settle the balance, and how much of its rials is left open after them; null when it settles nothing */
+function settlingParts(open: PartyForeignBalance, move: PartyMove): { parts: PartyMovePart[]; closes: boolean } | null {
   const amount = fin(move.amount).round(4);
   const rate = fin(move.rate).round(4);
-  const own = [part(amount, rate)];
   // the balance as this move sees it: above zero when the move settles it
   const foreign = move.side === 'credit' ? open.foreign : open.foreign.negate();
   const rial = move.side === 'credit' ? open.rial : open.rial.negate();
   // rials that do not follow the foreign amount give no average to settle at (rows entered before v12, or without a rate)
-  if (isSettled(foreign) || !foreign.isPositive() || !rial.isPositive() || !open.rated) return own;
+  if (isSettled(foreign) || !foreign.isPositive() || !rial.isPositive() || !open.rated) return null;
   const average = rial.divide(foreign);
   const rest = amount.subtract(foreign);
-  if (isSettled(rest)) return [part(amount, rateForRial(amount, rial, average))];
-  if (rest.isPositive()) return [part(foreign, rateForRial(foreign, rial, average)), part(rest, rate)];
-  if (move.keepsRate && rial.subtract(own[0].rial).isPositive()) return own;
-  return [part(amount, rateForRial(amount, amount.multiply(average).round(0), average))];
+  if (isSettled(rest)) return { parts: [part(amount, rateForRial(amount, rial, average))], closes: true };
+  if (rest.isPositive()) return { parts: [part(foreign, rateForRial(foreign, rial, average)), part(rest, rate)], closes: false };
+  if (move.keepsRate && rial.subtract(part(amount, rate).rial).isPositive()) return null;
+  return { parts: [part(amount, rateForRial(amount, amount.multiply(average).round(0), average))], closes: false };
 }
 
-/** The party's rows of a move in a foreign currency and the exchange difference they leave */
+const rialOf = (parts: readonly PartyMovePart[]) => parts.reduce((sum, p) => sum.add(p.rial), fin(0));
+
+/**
+ * The party's rows of a move in a foreign currency and the exchange difference they leave. A difference of rounding alone
+ * stays in the party's open balance (its last row takes it), so a move at the balance's own rate has no exchange row; a move
+ * that closes the balance leaves no such place, and its odd rial is on the exchange row.
+ */
 export function planPartyMove(open: PartyForeignBalance, move: PartyMove): PartyMovePlan {
-  const parts = moveParts(open, move);
-  const partyRial = parts.reduce((sum, p) => sum.add(p.rial), fin(0));
+  const settling = settlingParts(open, move);
+  if (!settling) return { parts: [part(fin(move.amount).round(4), fin(move.rate).round(4))], exchange: fin(0), settles: false };
   const oppositeRial = (move.oppositeRial === undefined ? fin(move.amount).multiply(move.rate) : fin(move.oppositeRial)).round(0);
-  return { parts, exchange: move.side === 'credit' ? oppositeRial.subtract(partyRial) : partyRial.subtract(oppositeRial) };
+  const { parts } = settling;
+  const beyond = rialOf(parts).subtract(oppositeRial);
+  if (!settling.closes && !beyond.isZero() && !beyond.abs().greaterThan(ROUNDING_RIALS)) {
+    const last = parts[parts.length - 1];
+    const target = last.rial.subtract(beyond);
+    const rounded = target.isPositive() ? part(last.amount, rateForRial(last.amount, target, last.exchangeRate)) : last;
+    if (rounded.rial.equals(target)) return { parts: [...parts.slice(0, -1), rounded], exchange: fin(0), settles: true };
+  }
+  return { parts, exchange: move.side === 'credit' ? beyond.negate() : beyond, settles: true };
 }

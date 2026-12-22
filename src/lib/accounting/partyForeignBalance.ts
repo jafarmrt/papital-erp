@@ -4,7 +4,7 @@ import { journalVoucherItems, journalVouchers } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { ROW_ADVISORY_LOCK_NAMESPACES } from '../advisoryLock.js';
 import { fin, type FinancialDecimal } from '../financialDecimal.js';
-import { openPartyBalance, planPartyMove, type PartyForeignBalance, type PartyMove, type PartyMovePlan } from './partySettlement.js';
+import { openPartyBalance, planPartyMove, ROUNDING_RIALS, type PartyForeignBalance, type PartyMove, type PartyMovePlan } from './partySettlement.js';
 
 /**
  * v12: the open foreign balance of a customer or supplier in the ledger, and the plan of a move of it (`partySettlement.ts`).
@@ -78,9 +78,13 @@ export interface ExchangeRow extends ExchangeDetail {
   description: string;
 }
 
-/** The rial row of the exchange difference: a gain credits «سود تسعیر ارز», a loss debits «زیان تسعیر ارز» (both mapped) */
+/**
+ * The rial row of the exchange difference: a gain credits «سود تسعیر ارز», a loss debits «زیان تسعیر ارز» (both mapped). A few
+ * rials that a closed balance leaves at its own rate are named as rounding.
+ */
 export function exchangeDifferenceRow(exchange: FinancialDecimal, accounts: ExchangeAccounts, detail: ExchangeDetail, of: string): ExchangeRow {
   const gain = exchange.isPositive();
+  const what = exchange.abs().greaterThan(ROUNDING_RIALS) ? `${gain ? 'سود' : 'زیان'} تسعیر` : 'گرد کردن ریالی';
   const account = gain ? accounts.gain : accounts.loss;
   if (!account) {
     throw new ValidationError(
@@ -91,6 +95,6 @@ export function exchangeDifferenceRow(exchange: FinancialDecimal, accounts: Exch
   return {
     accountId: account.id, ...detail,
     debit: gain ? fin(0) : exchange.abs(), credit: gain ? exchange : fin(0), currency: 'IRR', exchangeRate: fin(1),
-    description: `${gain ? 'سود' : 'زیان'} تسعیر ${of}`,
+    description: `${what} ${of}`,
   };
 }

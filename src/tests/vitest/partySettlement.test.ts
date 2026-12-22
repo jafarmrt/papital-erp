@@ -88,4 +88,35 @@ describe('the rows of a move', () => {
     expect(plan([...rows, row(-100, 550)], { side: 'credit', amount: 100, rate: 600, keepsRate: true })).toEqual({ parts: [[100, 550]], exchange: 5000 });
     expect(plan([row(100, 100), row(100, 900), row(-90, 500)], { side: 'credit', amount: 100, rate: 900, keepsRate: true })).toEqual({ parts: [[100, 500]], exchange: 40_000 });
   });
+
+  it('reads the voucher\'s opposite rows as they are rounded, so its rials balance', () => {
+    // an advance of 5 at 500,000; an invoice of 47.21 at 612,345 with a discount of 1.27: 48.48 of sales, 1.27 of discount
+    const sales = Math.round(48.48 * 612_345) - Math.round(1.27 * 612_345);
+    const result = planPartyMove(openPartyBalance([row(-5, 500_000)]), { side: 'debit', amount: 47.21, rate: 612_345, oppositeRial: sales });
+    const party = result.parts.reduce((sum, p) => sum + p.rial.toNumber(), 0);
+    expect(party - result.exchange.toNumber()).toBe(sales);
+    expect(result.exchange.toNumber()).toBe(5 * 500_000 + Math.round(42.21 * 612_345) - sales);
+  });
+
+  it('keeps a difference of rounding in the open balance and never makes an exchange row of it', () => {
+    const opposite = (amount: number, off: number) => Math.round(amount * 612_345) + off;
+    for (const off of [-3, -1, 1, 3]) {
+      const part = planPartyMove(openPartyBalance([row(-50, 612_345)]), { side: 'debit', amount: 20, rate: 612_345, oppositeRial: opposite(20, off) });
+      expect([part.exchange.toNumber(), part.parts[0].rial.toNumber()]).toEqual([0, opposite(20, off)]);
+      const beyond = planPartyMove(openPartyBalance([row(-50, 612_345)]), { side: 'debit', amount: 60, rate: 612_345, oppositeRial: opposite(60, off) });
+      expect([beyond.exchange.toNumber(), beyond.parts.length, beyond.parts[0].rial.toNumber()]).toEqual([0, 2, opposite(50, 0)]);
+      expect(beyond.parts[0].rial.add(beyond.parts[1].rial).toNumber()).toBe(opposite(60, off));
+    }
+    // more than rounding is a difference, and a move that closes the balance leaves exactly its rials
+    expect(plan([row(-50, 612_345)], { side: 'debit', amount: 20, rate: 612_345, oppositeRial: opposite(20, 4) }).exchange).toBe(-4);
+    const closing = planPartyMove(openPartyBalance([row(-50, 612_345)]), { side: 'debit', amount: 50, rate: 612_345, oppositeRial: opposite(50, 1) });
+    expect([closing.exchange.toNumber(), closing.parts[0].rial.toNumber()]).toEqual([-1, opposite(50, 0)]);
+  });
+
+  it('says whether it settles anything', () => {
+    const settles = (rows: PartyForeignRow[], move: PartyMove) => planPartyMove(openPartyBalance(rows), move).settles;
+    expect(settles([row(100, 500)], { side: 'credit', amount: 10, rate: 600 })).toBe(true);
+    expect(settles([row(100, 500)], { side: 'debit', amount: 10, rate: 600 })).toBe(false);
+    expect(settles([row(100, 500), row(100, 600)], { side: 'credit', amount: 10, rate: 600, keepsRate: true })).toBe(false);
+  });
 });
