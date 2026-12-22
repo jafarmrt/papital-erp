@@ -1,5 +1,6 @@
 import { orm } from '../../db/drizzle.js';
 import { ValidationError } from '../../errors/customErrors.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { fin } from '../../lib/financialDecimal.js';
 import {
   AGING_BUCKETS, agingBucketPercents,
@@ -98,6 +99,7 @@ async function readTotals(scope: AgingScope): Promise<AgingTotals> {
   return {
     ...amountsOf(row, scope),
     partyCount: Number(row.party_count ?? 0),
+    chequesInDocuments: scope.chequesApply ? str(row.cheques_in_documents) : null,
     draftAdded: scope.approvedOnly ? null : str(row.draft_added),
     draftDeducted: scope.approvedOnly ? null : str(row.draft_deducted),
   };
@@ -153,5 +155,6 @@ export async function agingReport(params: AgingReportParams): Promise<AgingRepor
     bucketPercents: agingBucketPercents(totals.buckets),
     account: { code: account.code, name: account.name },
     chequesApply: scope.chequesApply,
+    isToday: params.asOf === await businessTodayIsoDate(),
   };
 }

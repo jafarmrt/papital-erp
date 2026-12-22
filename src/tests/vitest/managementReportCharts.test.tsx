@@ -216,7 +216,7 @@ const summary = (over: Partial<DashboardSummary> = {}): DashboardSummary => ({
   },
   receivables: {
     kind: 'receivable', total: '40000000', openDocuments: '40000000', over90: '7000000', pendingCheques: '0', bouncedCheques: '0',
-    advance: '0', draftAdded: '0', draftDeducted: '0',
+    advance: '0', chequesInDocuments: '0', draftAdded: '0', draftDeducted: '0',
   },
   ...over,
 });

@@ -16,8 +16,9 @@ import { voucherItemCurrencyCondition, voucherItemReportAmountSql } from './vouc
  * sum of the parties on the other side is taken here from the same vouchers the trial balance counts; the balance sheet
  * moves it to its own row (`getBalanceSheet`). No voucher changes and both sides of the sheet grow by the same amount.
  *
- * A party is the one of the aging report: the customer or supplier of the row, for an old row without an id the party of
- * that exact name, and any other row by its own name.
+ * A party is the one of the aging report: the customer or supplier of the row, and for an old row without an id the party of
+ * that exact name. The rows that name no customer or supplier are nobody's prepayment: they are one group of the account,
+ * as the closing of a year sums them up under the account's name. An account outside the mapped one is not split.
  */
 export interface PartyAdvances {
   /** the code of the subsidiary account whose row the amount leaves; null when the mapped account has no such row */
@@ -55,17 +56,17 @@ async function advancesOf(accountId: number | undefined, side: 'credit' | 'debit
   );
   const { rows } = await orm.execute(sql`
     WITH stated AS (
-      SELECT CASE WHEN ${isParty} THEN ${journalVoucherItems.detailedId} END AS party_id, ${isParty} AS is_party,
-             btrim(COALESCE(${journalVoucherItems.detailedName}, '')) AS name, SUM(${amount}) AS balance
+      SELECT CASE WHEN ${isParty} THEN ${journalVoucherItems.detailedId} END AS party_id,
+             CASE WHEN ${isParty} THEN btrim(COALESCE(${journalVoucherItems.detailedName}, '')) ELSE '' END AS name, SUM(${amount}) AS balance
         FROM ${journalVoucherItems} JOIN ${journalVouchers} ON ${journalVouchers.id} = ${journalVoucherItems.voucherId}
        WHERE ${counted}
-       GROUP BY 1, 2, 3
+       GROUP BY 1, 2
     ), of_party AS (
       SELECT SUM(s.balance) AS balance
         FROM stated s
         LEFT JOIN LATERAL (
           SELECT c.id FROM ${customers} c
-           WHERE s.is_party AND s.party_id IS NULL AND s.name <> '' AND btrim(c.name) = s.name
+           WHERE s.party_id IS NULL AND s.name <> '' AND btrim(c.name) = s.name
            ORDER BY c.is_deleted, c.id LIMIT 1
         ) legacy ON true
        GROUP BY COALESCE('p' || COALESCE(s.party_id, legacy.id), 'n' || s.name)

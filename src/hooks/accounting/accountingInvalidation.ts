@@ -14,9 +14,15 @@ function invalidateKeys(queryClient: QueryClient, keys: QueryKey[]): Promise<voi
   return Promise.all(keys.map(queryKey => queryClient.invalidateQueries({ queryKey }))).then(() => undefined);
 }
 
-/** ایجاد/ویرایش/حذف حساب و همگام‌سازی کدینگ استاندارد: فهرست و درخت حساب‌ها، خلاصه داشبورد مالی و گزارش‌ها */
+/**
+ * ایجاد/ویرایش/حذف حساب، نگاشت حساب‌ها و همگام‌سازی کدینگ استاندارد: فهرست و درخت حساب‌ها، خلاصه داشبورد مالی و گزارش‌ها —
+ * reports (v12): مطالبات و بدهی‌ها از حساب نگاشت‌شده و زیرحساب‌هایش خوانده می‌شوند
+ */
 export function invalidateAfterAccountChange(queryClient: QueryClient): Promise<void> {
-  return invalidateKeys(queryClient, [A.accounts(), A.summary(), A.reports()]);
+  return Promise.all([
+    invalidateKeys(queryClient, [A.accounts(), A.summary(), A.reports()]),
+    invalidateDomains(queryClient, ['reports']),
+  ]).then(() => undefined);
 }
 
 /**

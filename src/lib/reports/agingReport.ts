@@ -111,9 +111,11 @@ export interface AgingRow extends AgingAmounts {
 
 export interface AgingTotals extends AgingAmounts {
   partyCount: number;
+  /** v12: the part of the pending and bounced cheques whose debt is in the ages as well (`chequesCte`); null without cheques */
+  chequesInDocuments: string | null;
   /**
-   * v12: what the draft vouchers add to the aged balances and what they take from them, party by party (`draft` is the sum of
-   * both sides and of the prepayments); null with «فقط تأییدشده»
+   * v12: what the draft vouchers add to what the parties owe (ages and cheques) and what they take from it, party by party
+   * (`draft` is the sum of both sides and of the prepayments); null with «فقط تأییدشده»
    */
   draftAdded: string | null;
   draftDeducted: string | null;
@@ -136,6 +138,8 @@ export interface AgingReport {
   account: { code: string; name: string };
   /** ستون‌های چک (چک‌ها فقط ریالی‌اند، TD-275) */
   chequesApply: boolean;
+  /** v12: the cheques are read as they stand today, so only the report of today adds them to the open documents */
+  isToday: boolean;
 }
 
 /** پیش‌فرض زبانه، همان پیش‌فرض کارساز: مطالبات تا امروز، همه ارزها به ریال، با پیش‌نویس، بیشترین مانده نخست */

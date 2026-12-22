@@ -2,8 +2,9 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { createHarness, type Harness, type ShouldRun } from '../security/workflowTestHarness.js';
 import { brief, fixture } from './documentEntryTests.js';
 import { cashLedger, daysBefore, expectAmounts, expectEqual, ledgerAccounts, report, voucher, type Line } from './agingTestKit.js';
+import { inFiscalSandbox, runCase } from './fiscalClosingTests.js';
 import { agingVoidedCase } from './agingVoidTests.js';
-import { balanceSheetAdvancesCase, openBalanceCase } from './openBalanceTests.js';
+import { balanceSheetAdvancesCase, balanceSheetAdvancesClosingCase, openBalanceCase } from './openBalanceTests.js';
 import type { AgingReport, AgingRow } from '../../lib/reports/agingReport.js';
 
 /**
@@ -54,6 +55,11 @@ export async function runAgingReportTests(shouldRun: ShouldRun): Promise<TestCas
     } finally {
       await h?.cleanup();
     }
+  }
+  const closingId = 'reg_balance_sheet_party_advances_year_end_closing_v12';
+  if (shouldRun(closingId, 'v12', 'reports', 'balance_sheet', 'fiscal', 'closing', 'mapping', 'accounting')) {
+    await runCase(results, closingId, 'v12: the prepayments of the balance sheet stand apart in a closed year and the next one, are nothing with the closing vouchers, and take the row above a mapped account of the last level',
+      () => inFiscalSandbox(balanceSheetAdvancesClosingCase));
   }
   return results;
 }

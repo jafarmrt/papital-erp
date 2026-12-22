@@ -35,8 +35,9 @@ export function AgingSummary({ report, money }: { report: AgingReport; money: Re
   const overdue = agingOverdue(totals.buckets);
   const overduePercent = aged.isZero() ? null : Math.round(overdue / aged.toNumber() * 1000) / 10;
   const isReceivable = report.kind === 'receivable';
-  // v12: the number of both dashboards; without the drafts, or in one foreign currency, the cheques have nothing to stand beside
-  const open = report.chequesApply && !report.approvedOnly ? openBalanceOf(report.kind, totals) : null;
+  // v12: the number of both dashboards; not without the drafts, in one foreign currency, or on another day than today, whose
+  // cheques are not known
+  const open = report.isToday && report.chequesApply && !report.approvedOnly ? openBalanceOf(report.kind, totals) : null;
   const hasDraft = totals.draft !== null && !fin(totals.draft).isZero();
   return (
     <div className="space-y-3">

@@ -38,6 +38,9 @@ export function OpenBalanceLines({ balance, amount }: OpenBalanceLinesProps) {
           {has(balance.pendingCheques) && `، ${words.cheques}: ${amount(balance.pendingCheques)}`}
         </span>
       )}
+      {has(balance.chequesInDocuments) && (
+        <span className="block">{amount(balance.chequesInDocuments)} از این چک‌ها در {words.documents} هم هست و یک بار حساب شده است</span>
+      )}
       {waiting.length > 0 && <span className="block text-amber-700 dark:text-amber-300">{waiting.join('، ')}</span>}
       {has(balance.advance) && <span className="block">بدون {amount(balance.advance)} {words.advance}</span>}
     </span>

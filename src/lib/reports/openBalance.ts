@@ -8,6 +8,9 @@ import { managementReportPath } from './managementReportTabs.js';
  *
  *   total = what is open on the parties' accounts + the cheques that have not cleared + the received cheques that bounced
  *
+ * A debt counts once: a cheque whose own voucher did not take the debt off the account, or took it back there when the
+ * cheque bounced, is `chequesInDocuments`, and the document alone counts.
+ *
  * A party on the other side of its account (a customer who paid ahead) does not lower the debt of the others: it is
  * `advance`, beside the total. Draft vouchers count, because the cheques and the documents behind them are already there;
  * `draftAdded` and `draftDeducted` say how much of the total still waits for approval, up and down.
@@ -23,11 +26,13 @@ export interface OpenBalance {
   pendingCheques: string;
   /** received cheques that bounced and were not given back; a paid one goes back to the supplier's account by itself */
   bouncedCheques: string;
+  /** the part of these cheques whose debt is in the open documents as well; the total has it once */
+  chequesInDocuments: string;
   /** what customers paid ahead, or what we paid suppliers ahead; not in the total */
   advance: string;
-  /** what the vouchers that wait for approval add to the open documents … */
+  /** what the vouchers that wait for approval add to the total … */
   draftAdded: string;
-  /** … and what they take from them, party by party */
+  /** … and what they take from it, party by party */
   draftDeducted: string;
 }
 
@@ -36,13 +41,15 @@ export function openBalanceOf(kind: AgingKind, totals: AgingTotals): OpenBalance
   const openDocuments = sumOf(AGING_BUCKETS.map(b => b.key));
   const pending = fin(totals.pendingCheques ?? 0);
   const bounced = fin(totals.bouncedCheques ?? 0);
+  const inDocuments = fin(totals.chequesInDocuments ?? 0);
   return {
     kind,
-    total: openDocuments.add(pending).add(bounced).round(4).toString(),
+    total: openDocuments.add(pending).add(bounced).subtract(inDocuments).round(4).toString(),
     openDocuments: openDocuments.round(4).toString(),
     over90: sumOf(AGING_OVERDUE_BUCKETS).round(4).toString(),
     pendingCheques: pending.toString(),
     bouncedCheques: bounced.toString(),
+    chequesInDocuments: inDocuments.toString(),
     advance: totals.advance,
     draftAdded: totals.draftAdded ?? '0',
     draftDeducted: totals.draftDeducted ?? '0',

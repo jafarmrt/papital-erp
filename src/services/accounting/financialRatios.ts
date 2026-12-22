@@ -174,7 +174,8 @@ export async function buildFinancialRatios(
     ...financialRatiosOf({
       totalCurrentAssets: balanceSheet.totalCurrentAssets,
       totalNonCurrentAssets: balanceSheet.totalNonCurrentAssets,
-      quickAssets: fin(balanceSheet.totalCurrentAssets).subtract(amounts.currentInventory).toNumber(),
+      // a prepayment to a supplier comes back as goods, not as money, so it leaves the quick assets with the stock
+      quickAssets: fin(balanceSheet.totalCurrentAssets).subtract(amounts.currentInventory).subtract(balanceSheet.supplierAdvances).toNumber(),
       totalCurrentLiabilities: balanceSheet.totalCurrentLiabilities,
       totalEquity: fin(balanceSheet.totalEquity).add(balanceSheet.netProfitPeriod).toNumber(),
       totalRevenue: income?.totalRevenue ?? 0,

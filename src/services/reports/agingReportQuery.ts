@@ -155,23 +155,49 @@ function keptCte(): SQL {
   )`;
 }
 
-/** v12: a cheque registered by name alone belongs to the party of that name, by the rule of the voucher rows (`factsCte`) */
+/**
+ * v12: a cheque registered by name alone belongs to the party of that name, by the rule of the voucher rows (`factsCte`).
+ *
+ * `counted` is the part of the cheques that stands in place of a document in the open balance (`openBalance.ts`): what the
+ * cheque's own vouchers took off the account of the report, so a debt never counts twice. A cheque saved without a voucher,
+ * one whose voucher was reversed, and a bounced one whose voucher took the debt back to that account count nothing, because
+ * the document is open again or still; a cheque of an account outside the report counts whole. `counted_approved` is the
+ * same without the drafts.
+ */
 function chequesCte(scope: AgingScope): SQL {
   if (!scope.chequesApply) {
-    return sql`aging_cheques AS (SELECT NULL::text AS g_key, NULL::int AS party_id, NULL::text AS detail_name, 0::numeric AS pending, 0::numeric AS bounced WHERE false)`;
+    return sql`aging_cheques AS (
+    SELECT NULL::text AS g_key, NULL::int AS party_id, NULL::text AS detail_name, 0::numeric AS pending, 0::numeric AS bounced, 0::numeric AS counted, 0::numeric AS counted_approved WHERE false
+  )`;
   }
+  const takenPart = (taken: SQL) => sql`CASE WHEN c.party_account_id IS NOT NULL AND NOT ${accountSubtreeCondition(sql`c.party_account_id`, scope.accountId)} THEN c.amount
+                    ELSE LEAST(GREATEST(COALESCE(${taken}, 0), 0), c.amount) END`;
   const statuses = scope.kind === 'receivable'
     ? [...AGING_PENDING_CHEQUE_STATUSES, 'bounced']
     : [...AGING_PENDING_CHEQUE_STATUSES];
-  return sql`aging_cheques AS (
+  return sql`aging_cheque_taken AS (
+    SELECT COALESCE(o.source_cheque_id, v.cheque_id) AS cheque_id, SUM(-d.amt) AS taken, SUM(-d.amt) FILTER (WHERE NOT d.is_draft) AS taken_approved
+      FROM aging_dated d
+      LEFT JOIN aging_root r ON r.vid = d.vid
+      JOIN journal_vouchers o ON o.id = COALESCE(r.root_id, d.vid)
+      LEFT JOIN aging_cheque_vouchers v ON v.voucher_id = o.id
+     WHERE COALESCE(o.source_cheque_id, v.cheque_id) IS NOT NULL
+     GROUP BY 1
+  ),
+  aging_cheques AS (
     SELECT q.g_key, MIN(q.party_id) AS party_id, MIN(q.detail_name) AS detail_name,
            COALESCE(SUM(q.amount) FILTER (WHERE q.status IN (${sql.join(AGING_PENDING_CHEQUE_STATUSES.map(s => sql`${s}`), sql`, `)})), 0) AS pending,
-           COALESCE(SUM(q.amount) FILTER (WHERE q.status = 'bounced'), 0) AS bounced
+           COALESCE(SUM(q.amount) FILTER (WHERE q.status = 'bounced'), 0) AS bounced,
+           SUM(q.counted) AS counted,
+           SUM(q.counted_approved) AS counted_approved
       FROM (
         SELECT c.amount, c.status, COALESCE(c.party_id, legacy.id) AS party_id, btrim(c.party_name) AS detail_name,
+               ${takenPart(sql`t.taken`)} AS counted,
+               ${takenPart(sql`t.taken_approved`)} AS counted_approved,
                CASE WHEN COALESCE(c.party_id, legacy.id) IS NOT NULL THEN 'p' || COALESCE(c.party_id, legacy.id) ELSE 'n' || btrim(c.party_name) END AS g_key
           FROM cheques c
           LEFT JOIN aging_legacy legacy ON c.party_id IS NULL AND legacy.name = btrim(c.party_name)
+          LEFT JOIN aging_cheque_taken t ON t.cheque_id = c.id
          WHERE c.is_deleted = 0
            AND c.type = ${chequeTypeOf(scope.kind)}
            AND COALESCE(NULLIF(c.party_type, ''), 'customer') IN ${PARTY_TYPES}
@@ -237,7 +263,8 @@ export function agingRowsCte(scope: AgingScope): SQL {
            GREATEST(-COALESCE(g.balance, 0), 0) AS advance,
            COALESCE(g.draft, 0) AS draft,
            COALESCE(c.pending, 0) AS pending,
-           COALESCE(c.bounced, 0) AS bounced
+           COALESCE(c.bounced, 0) AS bounced,
+           COALESCE(c.counted, 0) AS counted
       FROM aging_groups g
       FULL OUTER JOIN aging_cheques c ON c.g_key = g.g_key
       LEFT JOIN aging_buckets b ON b.g_key = COALESCE(g.g_key, c.g_key)
@@ -263,14 +290,18 @@ export function agingPageSql(scope: AgingScope, sort: AgingSort, limit: number, 
 }
 
 /**
- * جمع همه ردیف‌ها. v12: `draft_added` and `draft_deducted` compare each party's aged balance with the one it would have
- * without its draft rows, from `aging_groups`: a party whose draft receipt settled its invoice has no row any more.
+ * جمع همه ردیف‌ها. v12: `draft_added` and `draft_deducted` compare what each party owes, documents and cheques, with what it
+ * would owe without its draft rows, from `aging_groups`: a party whose draft receipt settled its invoice has no row any more.
  */
 export function agingTotalsSql(scope: AgingScope): SQL {
-  const partyFilter = scope.partyId ? sql`WHERE g.g_key = ${`p${scope.partyId}`}` : sql``;
+  const partyFilter = scope.partyId ? sql`WHERE COALESCE(g.g_key, c.g_key) = ${`p${scope.partyId}`}` : sql``;
   return sql`${agingRowsCte(scope)},
   aging_draft_moves AS (
-    SELECT GREATEST(g.balance, 0) - GREATEST(g.balance - g.draft, 0) AS moved FROM aging_groups g ${partyFilter}
+    SELECT GREATEST(COALESCE(g.balance, 0), 0) + COALESCE(c.counted, 0)
+           - GREATEST(COALESCE(g.balance, 0) - COALESCE(g.draft, 0), 0) - COALESCE(c.counted_approved, 0) AS moved
+      FROM aging_groups g
+      FULL OUTER JOIN aging_cheques c ON c.g_key = g.g_key
+      ${partyFilter}
   )
     SELECT COUNT(*) AS party_count,
            (SELECT COALESCE(SUM(m.moved) FILTER (WHERE m.moved > 0), 0)::text FROM aging_draft_moves m) AS draft_added,
@@ -284,7 +315,8 @@ export function agingTotalsSql(scope: AgingScope): SQL {
            COALESCE(SUM(r.advance), 0)::text AS advance,
            COALESCE(SUM(r.draft), 0)::text AS draft,
            COALESCE(SUM(r.pending), 0)::text AS pending,
-           COALESCE(SUM(r.bounced), 0)::text AS bounced
+           COALESCE(SUM(r.bounced), 0)::text AS bounced,
+           COALESCE(SUM(r.pending + r.bounced - r.counted), 0)::text AS cheques_in_documents
       FROM aging_rows r`;
 }
 
