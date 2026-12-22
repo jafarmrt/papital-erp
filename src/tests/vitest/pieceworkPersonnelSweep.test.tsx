@@ -5,6 +5,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import * as xlsx from 'xlsx';
+import { NEW_PERSONNEL_SALARY } from '../../lib/payroll/salaryTermRows';
 import type { PersonnelFormData } from '../../hooks/usePersonnel';
 import type { Personnel } from '../../types';
 
@@ -173,6 +174,7 @@ function personnelPageHook(): Record<string, unknown> {
     selectedPersonnel: PERSON, isSaving: false, formData: {}, setFormData: vi.fn(), loadData: vi.fn(), handleOpenAddModal: vi.fn(),
     handleOpenEditModal: vi.fn(), handleSave: vi.fn(), handleDelete: vi.fn(), handleViewDetail: vi.fn(),
     stats: { total: 1, active: 1, terminated: 0, onLeave: 0, usersCount: 0 },
+    payslipSalaryDifferences: [], dismissPayslipSalaryDifferences: vi.fn(),
   };
 }
 
@@ -208,7 +210,7 @@ describe('personnel page buttons and form (OBS-R2-55)', () => {
   });
 
   it('a stored salary model none keeps its value and is shown with a Persian label', () => {
-    const formData = new Proxy({ salaryType: 'none' } as Record<string, unknown>, {
+    const formData = new Proxy({ salaryTerms: NEW_PERSONNEL_SALARY } as Record<string, unknown>, {
       get: (target, key) => (typeof key === 'string' && !(key in target) ? '' : target[key as string]),
     }) as unknown as PersonnelFormData;
     renderWithQuery(<PersonnelFormModal isOpen onClose={vi.fn()} onSubmit={vi.fn()} editingId={7} formData={formData}
@@ -223,7 +225,7 @@ describe('personnel page buttons and form (OBS-R2-55)', () => {
   it('a refused save stays in the form and does not leave its rejection unhandled', () => {
     const hook = read('hooks/usePersonnel.ts');
     const save = hook.slice(hook.indexOf('saveMutation.mutateAsync'), hook.indexOf('setShowFormModal(false);\n    resetForm();'));
-    expect(save).toMatch(/\.then\(\s*\(\)\s*=>\s*true,\s*\(\)\s*=>\s*false\s*\)/);
+    expect(save).toMatch(/\.then\([^\n]*,\s*\(\)\s*=>\s*null\s*\);\n\s*if \(!saved\) return;/);
     expect(hook).not.toMatch(/\n\s*await saveMutation\.mutateAsync\(/);
   });
 });

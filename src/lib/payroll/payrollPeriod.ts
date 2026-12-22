@@ -55,6 +55,16 @@ export function fixedSalaryPeriodStart(startIso: string, endIso: string, service
   return serviceStartIso > startIso ? serviceStartIso : startIso;
 }
 
+export interface ServiceDates { startDate?: string | null; endDate?: string | null; employmentStatus?: string | null }
+
+/** The service of a personnel in ISO days; null = open on that side */
+export interface ServiceBounds { startIso: string | null; endIso: string | null }
+
+export function serviceBoundsOf(person: ServiceDates): ServiceBounds {
+  const end = serviceEndOf(person);
+  return { startIso: serviceStartOf(person), endIso: end.kind === 'ended' ? end.endIso : null };
+}
+
 export interface PayrollPrepayment { isPrepayment?: boolean | null; prepaymentReason?: string | null }
 
 /**

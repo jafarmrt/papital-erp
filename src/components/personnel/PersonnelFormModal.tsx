@@ -13,14 +13,12 @@ import { User } from '../../types';
 import { PersonnelFormData } from '../../hooks/usePersonnel';
 import { getIranianBankFromCard, getIranianBankFromSheba, isoToJalaliDate } from '../../utils';
 import { NationalIdInput, IranianPhoneInput, BankCardInput, ShebaInput } from '../common';
+import { PersonnelSalaryTerms } from './PersonnelSalaryTerms';
 import { PersonnelStatutoryFlags } from './PersonnelStatutoryFlags';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { NobitexPasswordInput } from './NobitexPasswordFields';
-import { DecimalInput } from '../common/DecimalInput';
-import { SALARY_TYPES, SALARY_TYPE_LABELS, salaryTypeOf } from '../../lib/personnel/salaryType';
 import { DialogLayer } from '../common/DialogLayer';
 import { PERSONNEL_LIST_STATE_TEXT, type PersonnelListState } from '../../lib/personnel/personnelList';
-import { RialEquivalent } from '../common/RialEquivalent';
 import { personnelUserPickerRule } from '../../lib/personnel/personnelUserLinks';
 
 interface PersonnelFormModalProps {
@@ -307,48 +305,7 @@ export function PersonnelFormModal({
                 )}
               </div>
 
-              {/* V10-4.4 / V1.3.1: مدل حقوق — گزینه‌های متمایز با توضیح صریح تفاوت‌ها */}
-              <div>
-                <label htmlFor={`${fieldId}-piecework`} className="block text-xs font-bold text-slate-700 mb-1">مدل حقوق</label>
-                <select
-                  id={`${fieldId}-piecework`}
-                  value={salaryTypeOf(formData.salaryType)}
-                  onChange={(e) => setFormData((prev) => ({ ...prev, salaryType: e.target.value }))}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-blue-500"
-                >
-                  {/* OBS-R2-55: «تعیین‌نشده» is offered only while it is the stored value */}
-                  {SALARY_TYPES.filter(t => t !== 'none' || salaryTypeOf(formData.salaryType) === 'none').map(t => (
-                    <option key={t} value={t}>{SALARY_TYPE_LABELS[t]}</option>
-                  ))}
-                </select>
-                <p className="text-[10px] text-slate-500 mt-1 leading-5">
-                  {formData.salaryType === 'monthly_fixed'
-                    ? 'این شخص فقط حقوق ماهانه ثابت می‌گیرد؛ فیش او صرفاً بابت حقوق پایه صادر می‌شود و ردیف کارکرد کارمزدی ندارد.'
-                    : formData.salaryType === 'mixed'
-                      ? 'فیش این شخص = حقوق ماهانه ثابت + جمع کارکرد کارمزدی همان دوره (دو ردیف جدا در فیش).'
-                      : 'فیش این شخص فقط بر اساس نرخ عناوین کاری و مقدار کارکرد ثبت‌شده محاسبه می‌شود؛ حقوق پایه ثابت ندارد.'}
-                </p>
-              </div>
-
-              {(formData.salaryType === 'monthly_fixed' || formData.salaryType === 'mixed') && (
-                <div>
-                  <label htmlFor={`${fieldId}-monthly-salary`} className="block text-xs font-bold text-slate-700 mb-1">مبلغ حقوق ماهانه (ریال)</label>
-                  <DecimalInput
-                    id={`${fieldId}-monthly-salary`}
-                    min="0"
-                    step="any"
-                    placeholder="مثال: ۳۰٬۰۰۰٬۰۰۰"
-                    value={formData.monthlySalary}
-                    onValueChange={(v) => setFormData((prev) => ({ ...prev, monthlySalary: v }))}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono text-left outline-none focus:border-blue-500"
-                    dir="ltr"
-                  />
-                  <RialEquivalent value={formData.monthlySalary} />
-                  {formData.salaryType === 'mixed' && (
-                    <p className="text-[10px] text-slate-500 mt-1">در فیش‌های ترکیبی، سهم ثابت به کارکرد کارمزدی دوره اضافه می‌شود.</p>
-                  )}
-                </div>
-              )}
+              <PersonnelSalaryTerms rows={formData.salaryTerms} onChange={(salaryTerms) => setFormData((prev) => ({ ...prev, salaryTerms }))} />
 
               <div>
                 <label htmlFor={`${fieldId}-referral-source`} className="block text-xs font-bold text-slate-700 mb-1">نحوه آشنایی با پاپیتال</label>
@@ -375,12 +332,14 @@ export function PersonnelFormModal({
                 <p className="mt-1 text-[10px] text-slate-500">حقوق ثابت از این روز داده می‌شود؛ خالی یعنی از آغاز دوره هر فیش.</p>
               </div>
 
-              <PersonnelStatutoryFlags
-                insurance={formData.isInsuranceCovered}
-                tax={formData.isTaxCovered}
-                eidi={formData.isEidiCovered}
-                onChange={(flags) => setFormData((prev) => ({ ...prev, ...flags }))}
-              />
+              {formData.salaryTerms !== null && (
+                <PersonnelStatutoryFlags
+                  insurance={formData.isInsuranceCovered}
+                  tax={formData.isTaxCovered}
+                  eidi={formData.isEidiCovered}
+                  onChange={(flags) => setFormData((prev) => ({ ...prev, ...flags }))}
+                />
+              )}
 
               <div>
                 <label htmlFor={`${fieldId}-end-date`} className="block text-xs font-bold text-slate-700 mb-1">تاریخ پایان کار با پاپیتال</label>
