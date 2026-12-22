@@ -2,6 +2,7 @@ import { ArrowUpRight, ArrowDownLeft, Wallet, Building2, CreditCard, FileText, T
 import { formatPersianPrice, formatPersianNumber, formatPersianDate, toPersianDigits } from '../../utils';
 import type { FinancialSummaryStats, JournalVoucher, Cheque } from '../../types';
 import { voucherMakerName } from '../../lib/accounting/voucherListViewer';
+import { voucherShownTotal } from '../../lib/accounting/voucherPrintAmounts';
 import { CashBankTotals } from './CashBankTotals';
 
 interface AccountingDashboardProps {
@@ -46,6 +47,9 @@ export function AccountingDashboard({
   const isNetProfitPositive = (stats?.netProfit || 0) >= 0;
   const safeRecentVouchers = Array.isArray(recentVouchers) ? recentVouchers : [];
   const safeUpcomingCheques = Array.isArray(upcomingCheques) ? upcomingCheques : [];
+
+  // a rial total keeps the unit of this screen; a foreign one names its currency
+  const shownVoucherTotal = (voucher: JournalVoucher) => { const total = voucherShownTotal(voucher); return formatPersianPrice(total.amount, total.currency === 'IRR' ? undefined : total.currency); };
 
   return (
     <div className="space-y-6">
@@ -257,7 +261,7 @@ export function AccountingDashboard({
                     </div>
                   </div>
                   <div className="text-left font-bold text-xs text-slate-900 dark:text-white">
-                    {formatPersianPrice(v.totalDebit)}
+                    {shownVoucherTotal(v)}
                   </div>
                 </div>
               ))}

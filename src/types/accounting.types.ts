@@ -291,6 +291,10 @@ export interface TreasuryTransaction {
   currency?: string | null;
   exchangeRate?: number | null;
   exchange_rate?: number | null;
+  /** v12: a rial row that settles a foreign balance: the currency, the rials per unit and the units (`foreignSettlement.ts`) */
+  settlementCurrency?: string | null;
+  settlementRate?: number | null;
+  settlementAmount?: number | null;
   bankAccountId?: number | null;
   bank_account_id?: number | null;
   bankAccountTitle?: string | null;

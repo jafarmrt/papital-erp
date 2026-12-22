@@ -30,6 +30,11 @@ import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { accountCurrencyOf, defaultSettlementAccountId, settlementAccountsFor, halfRemainingAmount } from '../../lib/invoices/settlementAccounts';
 import { settlementDefaultDescription } from '../../lib/invoices/settlementDescription';
 import { DialogLayer } from '../common/DialogLayer';
+import { SettlementRateField } from './SettlementRateField';
+import { SettlementMoneyChoice } from './SettlementMoneyChoice';
+import { rialAfterRate, rialSettlementUnits, settleAllWithRial } from '../../lib/invoices/rialSettlementForm';
+import { rialForSettlement } from '../../lib/treasury/foreignSettlement';
+import { isForeignTreasuryCurrency } from '../../lib/treasury/openingRate';
 import { useShownRial } from '../../contexts/RialDisplayContext';
 import { PAYMENT_METHOD_LABELS, treasuryMethodLabel } from '../../lib/treasury/treasuryExport';
 import { useBankAccountOptionsQuery } from '../../hooks/accounting/useTreasuryQueries';
@@ -98,6 +103,9 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   const defaultAccountPending = useRef(false);
   const [selectedAccountId, setSelectedAccountId] = useState<number | ''>('');
   const [amountStr, setAmountStr] = useState<string>('');
+  const [exchangeRate, setExchangeRate] = useState<string>('');
+  // v12: rials paid for a foreign document, at an agreed rate
+  const [paysRial, setPaysRial] = useState<boolean>(false);
   const [date, setDate] = useState<string>(getTodayJalaliDate());
   // v8.0.26 (TD-278، تصمیم مالک محصول): تسویه با چک از «مدیریت چک‌های صیادی» ثبت می‌شود، نه از این فرم
   const [method, setMethod] = useState<'pos' | 'bank_transfer' | 'cash'>('pos');
@@ -117,6 +125,8 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
     const remain = Math.max(0, doc.remainingAmount !== undefined ? doc.remainingAmount : (totalAmt - paidAmt));
     
     setAmountStr(remain > 0 ? String(remain) : '');
+    setExchangeRate('');
+    setPaysRial(false);
     setDate(getTodayJalaliDate());
     setTrackingNumber('');
     
@@ -133,8 +143,8 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
     if (!doc || !accounts || !defaultAccountPending.current) return;
     defaultAccountPending.current = false;
     // v9.0.345 (TD-802): پیش‌فرض از حساب‌های هم‌ارز فاکتور (بانک یا کارت‌خوان مقدم)
-    setSelectedAccountId(defaultSettlementAccountId(accounts, doc.currency || 'IRR'));
-  }, [doc, accounts]);
+    setSelectedAccountId(defaultSettlementAccountId(accounts, paysRial ? 'IRR' : doc.currency || 'IRR'));
+  }, [doc, accounts, paysRial]);
 
   // each failed read of this opening says so once; a closed window and an earlier opening's error stay quiet
   const accountsFailedAt = accountsRead.failedAt;
@@ -151,18 +161,39 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   const paidAmount = Number(doc.paidAmount ?? 0);
   const remainingAmount = Math.max(0, doc.remainingAmount !== undefined ? doc.remainingAmount : (totalAmount - paidAmount));
   const currency = doc.currency || 'IRR';
-  const usableAccounts = settlementAccountsFor(bankAccounts, currency);
+  const isForeign = isForeignTreasuryCurrency(currency);
+  // the money that moves: the document's own currency, or rials
+  const moneyCurrency = paysRial ? 'IRR' : currency;
+  const usableAccounts = settlementAccountsFor(bankAccounts, moneyCurrency);
   const isPurchase = ['receipt', 'production_receipt', 'purchase'].includes(doc.type || '');
   const docRef = doc.refNumber || doc.ref_number || '';
   const partyName = doc.buyerName || doc.buyer_name || (isPurchase ? 'تامین‌کننده' : 'مشتری');
 
   const parsedAmount = Number(toEnglishDigits(amountStr).replace(/,/g, '')) || 0;
+  const rialUnits = paysRial ? rialSettlementUnits(parsedAmount, exchangeRate, remainingAmount) : null;
+  const settledUnits = rialUnits ? rialUnits.units : parsedAmount;
+
+  const handleMoneyChange = (rial: boolean) => {
+    if (rial === paysRial) return;
+    setPaysRial(rial);
+    setSelectedAccountId(defaultSettlementAccountId(bankAccounts, rial ? 'IRR' : currency));
+    setAmountStr(rial ? rialAfterRate('', '', exchangeRate, remainingAmount) : (remainingAmount > 0 ? String(remainingAmount) : ''));
+  };
+  const handleRateChange = (rate: string) => {
+    if (paysRial) setAmountStr(rialAfterRate(amountStr, exchangeRate, rate, remainingAmount));
+    setExchangeRate(rate);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (parsedAmount <= 0) {
       toast.error('لطفاً مبلغ تسویه را به درستی وارد کنید.');
+      return;
+    }
+
+    if (isForeign && !(Number(exchangeRate) > 1)) {
+      toast.error(paysRial ? 'لطفاً نرخ توافقی (ریال برای هر واحد ارز) را وارد کنید.' : 'لطفاً نرخ روز ارز (ریال برای هر واحد) را وارد کنید.');
       return;
     }
 
@@ -183,16 +214,20 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
         date: date.trim(),
         method,
         amount: parsedAmount,
-        currency,
+        currency: moneyCurrency,
+        exchangeRate: isForeign && !paysRial ? exchangeRate : undefined,
         bankAccountId: Number(selectedAccountId),
         partyType: isPurchase ? 'supplier' : 'customer',
         // v9.0.459 (TD-907): شناسه طرف حساب سند تا ردیف سند حسابداری با تغییر نام طرف حساب از کارت او بیرون نیفتد
         partyId: doc.partyId ?? undefined,
         partyName: partyName.trim() || (isPurchase ? 'تامین‌کننده' : 'مشتری'),
         trackingNumber: trackingNumber.trim() || undefined,
-        documentId: doc.id,
+        // rials are put on a foreign document in its currency, and what is beyond its remaining stays on account
+        ...(rialUnits
+          ? { settlementCurrency: currency, settlementRate: exchangeRate, allocations: rialUnits.onDocument > 0 ? [{ documentId: doc.id, amount: rialUnits.onDocument }] : [] }
+          : { documentId: doc.id }),
         description: description.trim() || undefined,
-        createVoucher: canSkipVoucher ? createVoucher : true,
+        createVoucher: canSkipVoucher && !paysRial ? createVoucher : true,
       };
 
       await fetchJson('/accounting/treasury', {
@@ -203,8 +238,8 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
       // the toast repeats the amount just typed in the rial field, so it stays in rial (U3)
       toast.success(
         isPurchase 
-          ? `پرداخت به مبلغ ${formatPersianPrice(parsedAmount, currency)} با موفقیت ثبت شد.`
-          : `تسویه و دریافت وجه به مبلغ ${formatPersianPrice(parsedAmount, currency)} با موفقیت ثبت گردید.`
+          ? `پرداخت به مبلغ ${formatPersianPrice(parsedAmount, moneyCurrency)} با موفقیت ثبت شد.`
+          : `تسویه و دریافت وجه به مبلغ ${formatPersianPrice(parsedAmount, moneyCurrency)} با موفقیت ثبت گردید.`
       );
       onSuccess();
       onClose();
@@ -216,11 +251,19 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   };
 
   const handleSetFullRemaining = () => {
-    setAmountStr(String(remainingAmount));
+    if (!paysRial) { setAmountStr(String(remainingAmount)); return; }
+    const all = settleAllWithRial(parsedAmount, exchangeRate, remainingAmount);
+    if (!all) { toast.error('نخست نرخ توافقی یا مبلغ ریالی را وارد کنید.'); return; }
+    setAmountStr(all.rial);
+    setExchangeRate(all.rate);
   };
 
   const handleSetHalfRemaining = () => {
-    setAmountStr(halfRemainingAmount(remainingAmount, currency));
+    const half = halfRemainingAmount(remainingAmount, currency);
+    if (!paysRial) { setAmountStr(half); return; }
+    const rial = rialForSettlement(half, exchangeRate);
+    if (!rial.isPositive()) { toast.error('نخست نرخ توافقی را وارد کنید.'); return; }
+    setAmountStr(rial.toString());
   };
 
   return (
@@ -291,12 +334,16 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
             </div>
           </div>
 
+          {isForeign && (
+            <SettlementMoneyChoice currency={currency} paysRial={paysRial} onChange={handleMoneyChange} isPurchase={isPurchase} hasParty={Boolean(doc.partyId)} />
+          )}
+
           {/* Amount Field with Quick Buttons */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                 <Banknote size={15} className="text-emerald-600" />
-                <span>مبلغ پرداختی این نوبت ({formatCurrencyLabel(currency)})</span>
+                <span>مبلغ پرداختی این نوبت ({formatCurrencyLabel(moneyCurrency)})</span>
                 <span className="text-rose-500">*</span>
               </label>
 
@@ -324,7 +371,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
 
             <FinancialAmountInput
               value={amountStr}
-              currency={currency}
+              currency={moneyCurrency}
               onChange={(val) => setAmountStr(val > 0 ? String(val) : '')}
               placeholder="مبلغ را وارد کنید..."
               required
@@ -332,13 +379,20 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
               showTomanEquivalent={true}
             />
             
-            {parsedAmount > remainingAmount && remainingAmount > 0 && (
+            {rialUnits && rialUnits.units > 0 && (
+              <p data-testid="rial-settlement-units" className="text-[11px] text-slate-600 mt-1">
+                این مبلغ با نرخ توافقی معادل <strong>{formatPersianPrice(rialUnits.units, currency, 4)}</strong> است و همین مقدار از حساب ارزی طرف کم می‌شود.
+              </p>
+            )}
+            {settledUnits > remainingAmount && remainingAmount > 0 && (
               <p className="text-[11px] text-amber-600 mt-1 flex items-center gap-1">
                 <AlertCircle size={12} />
                 <span>توجه: مبلغ وارد شده بیش از مانده فاکتور است و مابه‌التفاوت به عنوان بستانکاری طرف‌حساب منظور می‌گردد.</span>
               </p>
             )}
           </div>
+
+          {isForeign && <SettlementRateField currency={currency} value={exchangeRate} onChange={handleRateChange} isPurchase={isPurchase} agreed={paysRial} />}
 
           {/* Payment Method Selector */}
           <div>
@@ -411,7 +465,8 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
               )}
               {!isLoadingAccounts && usableAccounts.length === 0 && (
                 <p className="text-[11px] text-rose-600 mt-1.5">
-                  حساب بانکی یا صندوقی با ارز {formatCurrencyLabel(currency)} تعریف نشده است؛ نخست در خزانه حسابی با این ارز بسازید.
+                  حساب بانکی یا صندوقی با ارز {formatCurrencyLabel(moneyCurrency)} تعریف نشده است؛ نخست در خزانه حسابی با این ارز بسازید
+                  {isForeign && !paysRial ? ' یا اگر پول آن ریالی جابه‌جا شده است، «ریال» را انتخاب کنید' : ''}.
                 </p>
               )}
             </div>
@@ -465,7 +520,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
           </div>
 
           {/* Auto Journal Voucher Option */}
-          {canSkipVoucher && (
+          {canSkipVoucher && !paysRial && (
           <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ShieldCheck size={18} className="text-emerald-600" />

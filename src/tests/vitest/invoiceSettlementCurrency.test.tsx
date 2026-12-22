@@ -49,10 +49,28 @@ describe('settlement account by invoice currency (TD-802)', () => {
     expect(texts.some(t => t.includes('بانک ملت ریالی'))).toBe(false);
     expect(texts.filter(t => t.includes('دلار'))).toHaveLength(2);
 
+    // v12: the day's rate is asked for, never taken from the invoice without a word
+    fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
+    expect(toastError).toHaveBeenCalledWith('لطفاً نرخ روز ارز (ریال برای هر واحد) را وارد کنید.');
+    expect(fetchJson).not.toHaveBeenCalledWith('/accounting/treasury', expect.anything());
+    fireEvent.change(screen.getByLabelText(/نرخ روز دریافت/), { target: { value: '۶۰۰۰۰۰' } });
+    expect(screen.getByText(/به سود یا زیان تسعیر ارز می‌رود/)).toBeTruthy();
+
     fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
     await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/accounting/treasury', expect.anything()));
     const body = JSON.parse(String((fetchJson.mock.calls.find(([u]) => u === '/accounting/treasury') as [string, { body: string }])[1].body));
-    expect(body).toMatchObject({ currency: 'USD', bankAccountId: 3 });
+    expect(body).toMatchObject({ currency: 'USD', bankAccountId: 3, exchangeRate: '600000' });
+  });
+
+  it('a rial invoice asks for no rate and sends none', async () => {
+    fetchJson.mockImplementation((url: string) => Promise.resolve(url === '/accounting/bank-accounts/options' ? accounts : { success: true }));
+    renderModal({ ...usdInvoice, currency: 'IRR' });
+    await screen.findByDisplayValue(/بانک ملت ریالی/);
+    expect(screen.queryByLabelText(/نرخ روز دریافت/)).toBeNull();
+    fireEvent.click(screen.getByText('تایید و ثبت تسویه'));
+    await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/accounting/treasury', expect.anything()));
+    const body = JSON.parse(String((fetchJson.mock.calls.find(([u]) => u === '/accounting/treasury') as [string, { body: string }])[1].body));
+    expect(body.exchangeRate).toBeUndefined();
   });
 
   it('an invoice in a currency with no account selects nothing and says so', async () => {

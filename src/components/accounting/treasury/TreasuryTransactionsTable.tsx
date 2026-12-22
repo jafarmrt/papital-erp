@@ -24,6 +24,7 @@ import type { BankAccount, TreasuryTransaction, FinancialAttachment } from '../.
 import { personnelPurposeLabel } from '../../../lib/treasury/partyPurpose';
 import { canRelinkTreasuryRow } from '../../../lib/treasury/treasuryRelink';
 import { canAllocateTreasuryRow } from '../../../lib/treasury/settlementAllocation';
+import { settlesForeignBalance, settlingSide } from '../../../lib/treasury/foreignSettlement';
 
 interface TreasuryTransactionsTableProps {
   transactions: TreasuryTransaction[];
@@ -347,9 +348,14 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
                       <span className={isReceipt ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
                         {isReceipt ? '+' : '-'}{isRialCurrency(tx.currency) ? rial.number(tx.amount) : formatPersianPrice(tx.amount, String(tx.currency).trim())}
                       </span>
+                      {settlesForeignBalance(tx) && (
+                        <div className="font-sans text-[11px] text-slate-500 mt-0.5">
+                          معادل {formatPersianPrice(tx.settlementAmount, String(tx.settlementCurrency), 4)} با نرخ {rial.money(tx.settlementRate, 'IRR')}
+                        </div>
+                      )}
                       {!isVoided && (tx.allocatedAmount ?? 0) > 0 && (
                         <div className="font-sans text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
-                          روی فاکتورها: {rial.money(tx.allocatedAmount, tx.currency)}
+                          روی فاکتورها: {rial.money(tx.allocatedAmount, settlingSide(tx).currency)}
                         </div>
                       )}
                     </td>
@@ -412,7 +418,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
                           ) : null}
                           {/* a row with parts is changed from «نشاندن روی فاکتورها»; the server refuses the move (409) */}
                           {onRelinkDocument && !((tx.allocatedAmount ?? 0) > 0) && canRelinkTreasuryRow({
-                            type: tx.type, partyType: tx.partyType ?? tx.party_type, status: tx.status,
+                            type: tx.type, partyType: tx.partyType ?? tx.party_type, status: tx.status, settlementCurrency: tx.settlementCurrency,
                             reversalOfId: tx.reversalOfId ?? tx.reversal_of_id, payrollId: tx.payrollId ?? tx.payroll_id,
                           }) ? (
                             <button

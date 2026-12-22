@@ -1,5 +1,5 @@
 import type { TreasuryTransaction } from '../../types/accounting.types';
-import { formatPersianDate } from '../../utils';
+import { formatPersianDate, formatPersianPrice } from '../../utils';
 
 /**
  * v9.0.106 (TD-515، B04-19): برچسب فارسی روش و نوع طرف تراکنش خزانه، یکی برای جدول و خروجی اکسل. پیش‌تر اکسل
@@ -50,6 +50,8 @@ export function treasuryExportRows(rows: TreasuryTransaction[]): Record<string, 
     'روش پرداخت': treasuryMethodLabel(tx.method),
     'شماره پیگیری': tx.trackingNumber || '—',
     'مبلغ': tx.amount,
+    // v12: rial money on a foreign balance: the units and the agreed rate
+    'تسویهٔ حساب ارزی': tx.settlementCurrency ? `${formatPersianPrice(tx.settlementAmount, tx.settlementCurrency, 4)} با نرخ ${formatPersianPrice(tx.settlementRate, 'IRR', 4)}` : '—',
     'شماره سند': tx.voucherId || '—',
     'توضیحات': tx.description || '—',
   }));

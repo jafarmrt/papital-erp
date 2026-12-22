@@ -1,6 +1,6 @@
 import { fin } from '../financialDecimal.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import { canRelinkTreasuryRow } from './treasuryRelink.js';
+import { settlesDocuments } from './treasuryRelink.js';
 
 /**
  * v11 phase 6.1t (M11 / U2, decision ت۵۲-۵): a receipt or payment of the treasury form, or a cheque, settles one or
@@ -162,7 +162,7 @@ export function allocationTotal(parts: ReadonlyArray<Pick<SettlementAllocationIn
  * treasury form (not a payslip or reversal; the rule of the move to another document), and a cheque received from a
  * customer or paid to a supplier that has not come back. The server checks the same rule under its locks.
  */
-export const canAllocateTreasuryRow = canRelinkTreasuryRow;
+export const canAllocateTreasuryRow = settlesDocuments;
 
 export function canAllocateCheque(cheque: { type?: string | null; partyType?: string | null; status?: string | null }): boolean {
   if ((LAPSED_CHEQUE_STATUSES as readonly string[]).includes(String(cheque.status ?? ''))) return false;

@@ -50,6 +50,9 @@ function selectTransactions() {
     amount: treasuryTransactions.amount,
     currency: treasuryTransactions.currency,
     exchangeRate: treasuryTransactions.exchangeRate,
+    settlementCurrency: treasuryTransactions.settlementCurrency,
+    settlementRate: treasuryTransactions.settlementRate,
+    settlementAmount: treasuryTransactions.settlementAmount,
     bankAccountId: treasuryTransactions.bankAccountId,
     bankAccountTitle: bankAccounts.title,
     partyType: treasuryTransactions.partyType,
@@ -96,6 +99,8 @@ function toTreasuryTransactionDto(t: TransactionRow): TreasuryTransaction {
     ...t,
     amount: t.amount.toNumber(), // قرارداد API: مبلغ عدد (P2-6)
     exchangeRate: t.exchangeRate?.toNumber() ?? null,
+    settlementRate: t.settlementRate?.toNumber() ?? null,
+    settlementAmount: t.settlementAmount?.toNumber() ?? null,
     pettyCashLineCount: Number(t.pettyCashLineCount) || 0,
     allocatedAmount: fin(t.allocatedAmount ?? 0).toNumber(),
     type: t.type as 'receipt' | 'payment',
