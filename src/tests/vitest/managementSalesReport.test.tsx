@@ -215,7 +215,7 @@ describe('management reports page (D-03)', () => {
     viewerPermissions = ['reports.sales'];
     routeFetch(sampleReport({
       ledgerUnavailable: null,
-      ledger: { reportNet: '2700000', approved: '2000000', draft: '700000', ledgerTotal: '2700000', difference: '0', accounts: [{ code: '5001', name: 'فروش' }] },
+      ledger: { reportNet: '2700000', approved: '2000000', draft: '700000', ledgerTotal: '2700000', difference: '0', accounts: [{ code: '5001', name: 'فروش' }], voided: { rows: [], rowCount: 0, difference: '0' }, unexplained: '0', tolerance: 1 },
     }));
     renderPage();
     expect(await screen.findAllByText('گردنبند ستاره')).toBeTruthy();

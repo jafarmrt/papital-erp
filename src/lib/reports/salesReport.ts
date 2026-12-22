@@ -3,6 +3,7 @@ import { toPersianDigits } from '../../utils/persianNumber.js';
 import {
   REPORT_COMPARE_LABELS, REPORT_PERIOD_UNIT_LABELS, presetRange, type ReportCompareMode, type ReportPeriodUnit, type ReportRange,
 } from './reportPeriods.js';
+import type { LedgerCheckUnavailable, ReportLedgerCheck } from './ledgerCheck.js';
 import { rangeMeta, reportFileName, type ReportCell, type ReportSheet } from './reportExport.js';
 
 /**
@@ -117,21 +118,6 @@ export interface SalesTopEntry {
   netAfterReturns: string;
 }
 
-export interface SalesLedgerCheck {
-  /** فروش خالص پس از برگشت همین گزارش */
-  reportNet: string;
-  /** درآمد فروش منهای تخفیف و برگشت در دفتر کل، سندهای تأییدشده و دائم */
-  approved: string;
-  /** همان، سندهای پیش‌نویس */
-  draft: string;
-  ledgerTotal: string;
-  /** گزارش منهای دفتر */
-  difference: string;
-  accounts: Array<{ code: string; name: string }>;
-}
-
-export type SalesLedgerUnavailable = 'no_access' | 'filtered';
-
 export interface SalesReport {
   range: ReportRange;
   currency: string;
@@ -146,8 +132,8 @@ export interface SalesReport {
   comparison: { mode: ReportCompareMode; range: ReportRange; totals: SalesTotals; changePercent: number | null } | null;
   topItems: SalesTopEntry[];
   topCustomers: SalesTopEntry[];
-  ledger: SalesLedgerCheck | null;
-  ledgerUnavailable: SalesLedgerUnavailable | null;
+  ledger: ReportLedgerCheck | null;
+  ledgerUnavailable: LedgerCheckUnavailable | null;
   costVisible: boolean;
   /** سند ارزی بی نرخ تبدیل: در نمای همه ارزها کنار ماند؛ در نمای یک ارز بهایش در سود نیامد */
   unconvertedDocuments: number;
@@ -213,7 +199,7 @@ export function salesCurrencyLabel(currency: string): string {
 }
 
 /** واحد ستون‌های مبلغ اکسل: ریال در نمای همه ارزها، وگرنه همان ارز */
-function amountUnit(currency: string): string {
+export function salesAmountUnit(currency: string): string {
   return currency === 'all' ? 'ریال' : formatCurrencyLabel(currency);
 }
 
@@ -225,7 +211,7 @@ function groupTitle(group: SalesGroup): string {
 
 /** برگه اصلی خروجی اکسل گزارش فروش، با همان ستون‌های جدول صفحه */
 export function salesReportSheet(report: SalesReport, filterMeta: Array<[string, string]> = []): ReportSheet {
-  const unit = amountUnit(report.currency);
+  const unit = salesAmountUnit(report.currency);
   const withQuantity = report.rows.some(r => r.quantity !== null) || report.totals.quantity !== null;
   const withPrevious = report.comparison !== null;
   const columns = [
@@ -278,7 +264,7 @@ export function salesReportSheet(report: SalesReport, filterMeta: Array<[string,
 
 /** برگه‌های ده کالای پرفروش و ده مشتری بزرگ */
 export function salesTopSheets(report: SalesReport): ReportSheet[] {
-  const unit = amountUnit(report.currency);
+  const unit = salesAmountUnit(report.currency);
   const sheet = (name: string, entries: SalesTopEntry[], withQuantity: boolean): ReportSheet => ({
     name,
     title: name,

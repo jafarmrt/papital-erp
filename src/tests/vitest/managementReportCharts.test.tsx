@@ -147,6 +147,7 @@ function samplePurchaseReport(over: Partial<PurchaseReport> = {}): PurchaseRepor
     currency: 'all', groupBy: 'supplier', thenBy: null, period: 'month',
     rows: [{ ...amounts(), group: { key: 'p4', label: 'تأمین‌کننده نمونه', code: null, unit: null }, then: null, previousNet: null, changePercent: null }],
     total: 1, page: 1, limit: 50, totals: amounts(), comparison: null,
+    ledger: null, ledgerUnavailable: 'no_access',
     topSuppliers: [{ key: 'p4', label: 'تأمین‌کننده نمونه', code: null, unit: null, quantity: null, net: '5480000' }],
     topItems: [{ key: '9', label: 'مهره کریستالی', code: 'R-9', unit: 'عدد', quantity: '30', net: '5080000' }],
     unconvertedDocuments: 0,

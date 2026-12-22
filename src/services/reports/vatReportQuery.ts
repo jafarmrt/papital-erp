@@ -5,6 +5,7 @@ import type { ReportRange } from '../../lib/reports/reportPeriods.js';
 import type { VatListFilter } from '../../lib/reports/vatReport.js';
 import { accountSubtreeCondition } from '../accounting/accountSubtree.js';
 import { voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
+import { voucherChainCte } from './voucherChain.js';
 
 /**
  * v10.1.14 (D-03، طرح گزارش‌های مدیریتی §۴): بخش‌های SQL «مالیات بر ارزش افزوده».
@@ -105,9 +106,8 @@ export function vatDocumentsSql(range: ReportRange, list: VatListFilter, limit: 
 }
 
 /**
- * ردیف‌های حساب مالیات و منبع هر سند حسابداری؛ سند برگشت (`REV-V…`، `VOID-REPOST-V…`، `RE-REV-V…`) منبع و سند فروش سند
- * اصلی‌اش را دارد، همان قاعده `voucherSourceKinds`، تا برگشت سند حسابداری فاکتوری باطل‌شده کنار همان فاکتور بیاید.
- * بازگشتی است، پس پرسش آن با `WITH RECURSIVE` آغاز می‌شود.
+ * ردیف‌های حساب مالیات و منبع هر سند حسابداری؛ سند برگشت منبع و سند فروش سند اصلی‌اش را دارد (`voucherChainCte`)، تا
+ * برگشت سند حسابداری فاکتوری باطل‌شده کنار همان فاکتور بیاید. پرسش آن با `WITH RECURSIVE` آغاز می‌شود.
  */
 function vatLedgerRowsCte(accountId: number): SQL {
   const credit = voucherItemReportAmountSql(journalVoucherItems.credit, 'all');
@@ -130,16 +130,7 @@ function vatLedgerRowsCte(accountId: number): SQL {
        AND journal_vouchers.source_fiscal_year IS NULL
        AND ${accountSubtreeCondition(journalVoucherItems.accountId, accountId)}
   ),
-  vat_chain AS (
-    SELECT v.id AS voucher_id, v.id AS cur_id, v.reference_number, v.reference_id, 0 AS depth
-      FROM journal_vouchers v
-     WHERE v.id IN (SELECT DISTINCT r.voucher_id FROM vat_rows r)
-    UNION ALL
-    SELECT c.voucher_id, o.id, o.reference_number, o.reference_id, c.depth + 1
-      FROM vat_chain c
-      JOIN journal_vouchers o ON o.id = c.reference_id
-     WHERE c.depth < 5 AND c.reference_number ~ '^(REV-V|VOID-REPOST-V|RE-REV-V)'
-  ),
+  ${voucherChainCte(sql`vat_chain`, sql`SELECT DISTINCT r.voucher_id FROM vat_rows r`)},
   vat_origin AS (
     SELECT DISTINCT ON (c.voucher_id) c.voucher_id,
            x.source_document_id AS doc_id,

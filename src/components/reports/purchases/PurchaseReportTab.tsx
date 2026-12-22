@@ -8,9 +8,10 @@ import { PurchaseReportTable } from './PurchaseReportTable';
 import { PurchaseSummary, PurchaseTopLists } from './PurchaseSummary';
 import { fetchPurchaseReportExport, usePurchaseReport } from '../../../hooks/reports/usePurchaseReport';
 import { useReportMoney } from '../../../hooks/reports/useReportMoney';
+import { voidedLedgerSheets } from '../../../lib/reports/ledgerCheck';
 import { downloadReportWorkbook } from '../../../lib/reports/reportWorkbook';
 import {
-  defaultPurchaseParams, purchaseFilterMeta, purchaseReportFileName, purchaseReportSheet, purchaseTopSheets,
+  defaultPurchaseParams, purchaseAmountUnit, purchaseFilterMeta, purchaseReportFileName, purchaseReportSheet, purchaseTopSheets,
   type PurchaseFilterLabels, type PurchaseReportParams,
 } from '../../../lib/reports/purchaseReport';
 import { getTodayIsoDate } from '../../../utils';
@@ -36,7 +37,7 @@ export function PurchaseReportTab() {
   const filterMeta = purchaseFilterMeta(params, labels);
   const exportExcel = async () => {
     const full = await fetchPurchaseReportExport(params);
-    await downloadReportWorkbook([purchaseReportSheet(full, filterMeta), ...purchaseTopSheets(full)], purchaseReportFileName(full.range));
+    await downloadReportWorkbook([purchaseReportSheet(full, filterMeta), ...purchaseTopSheets(full), ...voidedLedgerSheets(full.range, purchaseAmountUnit(full.currency), full.ledger)], purchaseReportFileName(full.range));
   };
 
   const printMeta = report ? purchaseReportSheet(report, filterMeta).meta : [];

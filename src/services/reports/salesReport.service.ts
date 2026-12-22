@@ -12,7 +12,7 @@ import {
   AMOUNT_COLUMNS, DIMENSION_SQL, NET_AFTER_SUM, NET_QUANTITY_SUM, documentLevelSql, salesFactsCte, unconvertedDocsSql,
   type SalesScope,
 } from './salesReportQuery.js';
-import { salesLedgerCheck } from './salesLedgerCheck.js';
+import { salesLedgerCheck } from './reportLedgerCheck.js';
 
 /**
  * v10.1.8 (D-03، طرح گزارش‌های مدیریتی §۲، تصمیم‌های ت۲ تا ت۶): «گزارش فروش». جمع‌ها، صفحه‌بندی، مقایسه و فهرست‌های برتر
@@ -24,6 +24,8 @@ export interface SalesReportAccess {
   cost: boolean;
   /** خواننده گزارش‌های دفتر (سطر هم‌خوانی با دفتر کل) */
   ledger: boolean;
+  /** سندهای باطل‌شده در سطر هم‌خوانی */
+  voidedLimit: number;
 }
 
 type Row = Record<string, unknown>;
@@ -212,7 +214,9 @@ export async function salesReport(params: SalesReportParams, access: SalesReport
   const filtered = Boolean(params.partyId || params.itemId || params.projectId || params.channel)
     || (params.category !== undefined && params.category !== null);
   const ledgerUnavailable = !access.ledger ? 'no_access' : filtered ? 'filtered' : null;
-  const ledger = ledgerUnavailable ? null : await salesLedgerCheck(range, params.currency, totals.netAfterReturns);
+  const ledger = ledgerUnavailable ? null : await salesLedgerCheck({
+    range, currency: params.currency, reportNet: totals.netAfterReturns, voidedLimit: access.voidedLimit,
+  });
 
   return {
     range,
