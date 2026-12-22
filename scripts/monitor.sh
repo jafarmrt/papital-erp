@@ -12,6 +12,9 @@
 #   media    v11 (O7): the copy of the media library (scripts/backup-media-offsite.sh, its report MEDIA_OFFSITE_REPORT,
 #            default APP_DIR/logs/media-offsite.json), only when MEDIA_RCLONE_REMOTE is set: the last night failed, the
 #            last complete copy is older than MONITOR_BACKUP_MAX_AGE_HOURS, or no copy after that long of monitoring
+#   monthly  package 10: the report of the monthly backup (scripts/backup-monthly.sh, BACKUP_MONTHLY_REPORT, default
+#            APP_DIR/logs/backup-monthly.json): the last run failed, or its last good run is older than
+#            MONITOR_BACKUP_MAX_AGE_HOURS; without a report nothing is checked (a server that has not run it yet)
 #   nightly  v10.3.24 (TD-1350): the report of the nightly backup check (NIGHTLY_VERIFY_REPORT, default
 #            APP_DIR/logs/nightly-verify.json, written by scripts/nightly-verify.sh): a night that could not be checked
 #            or found something worse than the last healthy night, or a report older than 36 hours, the same verdict as
@@ -75,6 +78,8 @@ OFFSITE_REMOTE="$(setting BACKUP_RCLONE_REMOTE)"
 MEDIA_REMOTE="$(setting MEDIA_RCLONE_REMOTE)"
 MEDIA_REPORT="$(setting MEDIA_OFFSITE_REPORT "$APP_DIR/logs/media-offsite.json")"
 case "$MEDIA_REPORT" in /*) ;; *) MEDIA_REPORT="$APP_DIR/$MEDIA_REPORT" ;; esac
+MONTHLY_REPORT="$(setting BACKUP_MONTHLY_REPORT "$APP_DIR/logs/backup-monthly.json")"
+case "$MONTHLY_REPORT" in /*) ;; *) MONTHLY_REPORT="$APP_DIR/$MONTHLY_REPORT" ;; esac
 STATE_DIR="$(setting MONITOR_STATE_DIR "$APP_DIR/logs/monitor-state")"
 BOT_TOKEN="$(setting ALERT_BOT_TOKEN)"
 BOT_CHAT="$(setting ALERT_CHAT_ID)"
@@ -247,6 +252,22 @@ if [ -n "$MEDIA_REMOTE" ]; then
     record media fail media_missing
   else
     record media ok media_ok
+  fi
+fi
+
+# --- monthly backup (package 10) ---
+# one JSON line written by backup-monthly.sh every night, also on the nights with nothing to keep
+if [ -f "$MONTHLY_REPORT" ]; then
+  MONTHLY_STATE="$(sed -n 's/.*"state":"\([a-z]*\)".*/\1/p' "$MONTHLY_REPORT" 2>/dev/null | head -1)"
+  MONTHLY_LAST_OK="$(sed -n 's/.*"lastOkAt":\([0-9]*\).*/\1/p' "$MONTHLY_REPORT" 2>/dev/null | head -1)"
+  if [ "$MONTHLY_STATE" = "failed" ]; then
+    record monthly fail monthly_failed
+  elif [ "$MONTHLY_STATE" != "ok" ] || ! whole_number "${MONTHLY_LAST_OK:-}"; then
+    record monthly fail monthly_unreadable
+  elif [ $((NOW - MONTHLY_LAST_OK)) -gt $((MAX_AGE_HOURS * 3600)) ]; then
+    record monthly fail monthly_stale $(( (NOW - MONTHLY_LAST_OK) / 3600 ))
+  else
+    record monthly ok monthly_ok
   fi
 fi
 
