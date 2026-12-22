@@ -5,6 +5,7 @@ import { orm } from '../../db/drizzle.js';
 import { users } from '../../db/schema.js';
 import { logger } from '../../middleware/logger.js';
 import { AppError } from '../../errors/customErrors.js';
+import { notifyAdmins } from '../notifications/securityNotices.js';
 import { LOGIN_STATE_UNREADABLE_MESSAGE, passwordChangeLockoutMessage, usernameLockoutMessage } from '../../lib/auth/loginLockout.js';
 
 /**
@@ -180,6 +181,15 @@ export async function checkAccountLockout(username: string, ip: string): Promise
   return until > Date.now() ? { isLocked: true, remainingMinutes: remainingMinutes(until) } : { isLocked: false };
 }
 
+/** After the lock is stored: a notice that cannot be written leaves the lock in place */
+async function tellAdminsOfLock(): Promise<void> {
+  try {
+    await orm.transaction(tx => notifyAdmins(tx, 'account_locked'));
+  } catch (err) {
+    logger.error(`[Account Lockout Notice Error] ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 export async function recordFailedAttempt(username: string, ip: string): Promise<{ locked: boolean; remainingAttempts: number; remainingMinutes?: number }> {
   const pair = bumpMemoryCounter(pairFailures, pairKey(username, ip), LOCKOUT_THRESHOLD);
   try {
@@ -204,6 +214,8 @@ export async function recordFailedAttempt(username: string, ip: string): Promise
 
     if (account.lockMinutes > 0 && account.id !== null) {
       logger.warn(`[Account Lockout] User ${username} (ID ${account.id}) locked for ${account.lockMinutes} minute(s) after ${account.count} failed attempts from any address`);
+      // once for a run of failures: each further one renews the lock and would ring the bell again
+      if (account.count === ACCOUNT_LOCKOUT_THRESHOLD) await tellAdminsOfLock();
     } else if (pair.lockMinutes > 0) {
       logger.warn(`[Login Lockout] ${username} from ${ip} locked for ${pair.lockMinutes} minute(s) after ${pair.count} failed attempts`);
     }

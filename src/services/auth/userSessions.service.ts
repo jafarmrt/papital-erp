@@ -53,14 +53,14 @@ function signToken(user: SessionUser, sid: string, csrfToken: string, lifetime: 
 /** a fresh login (or setup): a new session row, its token in the cookie */
 export async function issueSessionCookie(
   req: Request, res: Response, user: SessionUser, lifetimeSeconds?: number,
-): Promise<{ token: string; csrfToken: string }> {
+): Promise<{ token: string; csrfToken: string; sid: string }> {
   const lifetime = lifetimeSeconds ?? await sessionLifetimeOfRole(user.role);
   const sid = newSessionId();
   const csrfToken = generateCsrfToken();
   await insertSession(orm, { userId: user.id, sid, tokenVersion: user.tokenVersion || 0, lifetimeSeconds: lifetime, ...requestInfo(req) });
   const token = signToken(user, sid, csrfToken, lifetime);
   res.cookie(AUTH_COOKIE_NAME, token, getAuthCookieOptions(req, lifetime));
-  return { token, csrfToken };
+  return { token, csrfToken, sid };
 }
 
 /**
@@ -204,7 +204,7 @@ export async function closeSessionOnLogout(claims: SessionTokenClaims & { tokenV
     target: userSessions.sid,
     set: {
       revokedAt: sql`COALESCE(${userSessions.revokedAt}, now())`,
-      revokeReason: sql`COALESCE(${userSessions.revokeReason}, 'logout')`,
+      revokeReason: sql`COALESCE(NULLIF(${userSessions.revokeReason}, ''), 'logout')`,
     },
     setWhere: eq(userSessions.userId, Number(claims.id)),
   }).returning({ id: userSessions.id });
@@ -213,7 +213,8 @@ export async function closeSessionOnLogout(claims: SessionTokenClaims & { tokenV
 }
 
 async function lockManagedUser(tx: DbExecutor, req: Request, targetUserId: number) {
-  const [target] = await tx.select().from(users).where(eq(users.id, targetUserId)).for('update');
+  // «no key update», as in `closeUserAccount`: a row that only refers to this account (a notice to an admin) is not held up
+  const [target] = await tx.select().from(users).where(eq(users.id, targetUserId)).for('no key update');
   if (!target) throw new NotFoundError('کاربر یافت نشد');
   if (!isSystemAdminRole(req.user?.role) && isSystemAdminRole(target.role)) throw new ForbiddenError(ONLY_ADMIN_CLOSES_ADMIN_SESSIONS);
   await assertManageableAccount(tx, await grantorPermissions(req.user?.role, tx), target.role ?? '');

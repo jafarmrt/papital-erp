@@ -85,6 +85,9 @@ describe('messenger text of a notification', () => {
     expect(messengerLinkPath('event_rule', '/accounting/vouchers?amount=1500000')).toBe('/');
     expect(messengerLinkPath('crm_followup', '/payroll?id=3')).toBe('/');
     expect(messengerLinkPath('workflow_sla', '/approval-inbox')).toBe('/approval-inbox');
+    // a fixed link keeps its tab; the same page with anything else in it does not
+    expect(messengerLinkPath('settings_change', '/site-settings?section=key')).toBe('/site-settings?section=key');
+    expect(messengerLinkPath('settings_change', '/site-settings?section=key&id=4')).toBe('/site-settings');
     expect(messengerLinkPath('workshop', '/workshop?row=3%3A1%3A2%3A9')).toBe('/workshop');
     expect(messengerLinkPath('payslip', '/my-payslips')).toBe('/my-payslips');
     expect(messengerLinkPath('workflow_task', '/approval-inbox')).toBe('/approval-inbox');

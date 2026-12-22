@@ -11,7 +11,7 @@ import { confirmAction } from '../ConfirmDialogHost';
  * v11 phase 8.1: the key the site app reads the Storefront API with. The server keeps only its fingerprint, so a new key
  * is shown once here, to be put into the site app's settings; making a new one stops the old one at once.
  */
-export function StorefrontApiKeyCard({ view, canManage }: { view: StorefrontSettingsView; canManage: boolean }) {
+export function StorefrontApiKeyCard({ view, canMake }: { view: StorefrontSettingsView; canMake: boolean }) {
   const rotate = useRotateStorefrontKeyMutation();
   const [shown, setShown] = useState('');
 
@@ -68,11 +68,13 @@ export function StorefrontApiKeyCard({ view, canManage }: { view: StorefrontSett
           </div>
         </div>
       )}
-      {canManage && (
+      {canMake ? (
         <button type="button" disabled={rotate.isPending} onClick={() => { void make(); }} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
           <KeyRound className="w-4 h-4" />
           {view.apiKey.configured ? 'ساخت کلید تازه' : 'ساخت کلید'}
         </button>
+      ) : (
+        <p className="text-xs leading-6 text-slate-500">کلید تازه را کسی می‌سازد که مجوز «ساخت کلید برنامه سایت» دارد.</p>
       )}
     </section>
   );

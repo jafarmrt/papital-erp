@@ -436,7 +436,7 @@
 | GET | `/api/social/whats-new` | login-only |
 | POST | `/api/social/whats-new/dismiss` | login-only |
 | GET | `/api/stats` | reports.view \| warehouse.view |
-| POST | `/api/storefront/api-key` | storefront.manage |
+| POST | `/api/storefront/api-key` | storefront.key |
 | PUT | `/api/storefront/brand/:kind` | storefront.manage |
 | GET | `/api/storefront/buyer-groups` | storefront.view |
 | POST | `/api/storefront/buyer-groups` | storefront.manage |
