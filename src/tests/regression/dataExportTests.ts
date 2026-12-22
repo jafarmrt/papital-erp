@@ -148,6 +148,11 @@ async function runDataExportCoverageTest(shouldRun: (id: string, ...extra: strin
     }
     const opening = ndjsonRows(entries.get('item_opening_voucher_items.ndjson')).filter(r => Number(r.voucherId) === voucher.id);
     if (opening.length !== 3) wrong.push(`opening rows of the voucher with batches of 2: ${opening.length} (expected 3)`);
+    // full review fixes, package 5: a money value is a plain number in the file, in every table of the export
+    if (opening.some(r => r.amount !== 1000)) wrong.push(`opening amounts exported as ${JSON.stringify(opening.map(r => r.amount))} (expected 1000)`);
+    for (const [file, body] of entries) {
+      if (file.endsWith('.ndjson') && /"d":\[\d/.test(body.toString('utf8'))) wrong.push(`${file} holds the inner fields of a decimal`);
+    }
     if (!ndjsonRows(entries.get('task_categories.ndjson')).some(r => r.name === `td624 ${tag}`)) wrong.push('task category missing');
     if (!ndjsonRows(entries.get('fiscal_periods.ndjson')).some(r => Number(r.fiscalYear) === 1391)) wrong.push('fiscal period 1391 missing');
     if (!manifest.excludedTables?.webhook_subscriptions) wrong.push('manifest does not list the left-out tables');
