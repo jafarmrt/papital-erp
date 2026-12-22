@@ -1,4 +1,5 @@
 import type { VoucherSourceKind } from '../lib/accounting/voucherSource';
+import type { UncountedDrafts } from '../lib/accounting/uncountedDrafts';
 import type { BankSyncStatus } from '../lib/treasury/bankSyncStatus';
 export type AccountLevel = 'group' | 'general' | 'subsidiary' | 'detailed';
 export type AccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense' | 'cost_of_sales';
@@ -383,20 +384,8 @@ export interface TrialBalanceRow {
 }
 
 export interface TrialBalanceReport {
-  columns: 2 | 4 | 6 | 8;
-  fromDate?: string;
-  toDate?: string;
   rows: TrialBalanceRow[];
-  totalDebitTurnover: number;
-  totalCreditTurnover: number;
-  totalDebitBalance: number;
-  totalCreditBalance: number;
-  isBalanced?: boolean;
-  difference?: number;
-  sumDebit?: number;
-  sumCredit?: number;
-  sumClosingDebit?: number;
-  sumClosingCredit?: number;
+  drafts?: UncountedDrafts;
 }
 
 // v9.0.114 (TD-563، B03-21): صورت سود و زیان و ترازنامه قرارداد مشترک سرور و مرورگر دارند
@@ -479,7 +468,10 @@ export interface FinancialSummaryStats {
   totalCostOfSales: number;
   totalExpenses: number;
   netProfit: number;
+  /** every voucher, the drafts too; the money above counts no draft */
   totalVouchersCount: number;
+  /** v12: the drafts the money of this page leaves out */
+  drafts?: UncountedDrafts;
 }
 
 export interface CurrencyFinancialSummary {
@@ -491,6 +483,7 @@ export interface CurrencyFinancialSummary {
 }
 
 export interface FinancialRatiosReport {
+  drafts?: UncountedDrafts;
   asOfDate?: string;
   currency?: string;
   // Liquidity

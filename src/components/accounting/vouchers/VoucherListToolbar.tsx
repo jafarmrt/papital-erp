@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Clock, FileCheck, Lock, Search } from 'lucide-react';
-import { formatPersianNumber } from '../../../utils';
+import { formatCurrencyLabel, formatPersianNumber } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import type { VoucherListFilters, VoucherStatusCounts } from '../../../lib/accounting/voucherList';
+import { VOUCHER_CURRENCIES } from '../../../lib/accounting/voucherFormCurrency';
 import { VOUCHER_TYPES, VOUCHER_TYPE_LABELS, isVoucherTypeCode, type VoucherTypeCode } from '../../../lib/accounting/voucherTypes';
 
 /**
@@ -128,6 +129,16 @@ export function VoucherListToolbar({ filters, statusCounts, onChange }: VoucherL
           className="px-3 py-2 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-white"
         >
           {VOUCHER_TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+
+        <select
+          value={filters.currency}
+          onChange={e => onChange({ currency: e.target.value })}
+          aria-label="ارز ردیف‌های سند"
+          className="px-3 py-2 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-white"
+        >
+          <option value="all">همه ارزها</option>
+          {VOUCHER_CURRENCIES.map(currency => <option key={currency} value={currency}>{formatCurrencyLabel(currency)}</option>)}
         </select>
 
         <div className="flex items-center gap-1.5 flex-wrap">

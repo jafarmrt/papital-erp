@@ -14,7 +14,7 @@ import { VoucherAttachmentThumbnails } from './VoucherAttachmentThumbnails';
 import { VoucherListPager, VoucherListToolbar, voucherTypeBadge } from './vouchers/VoucherListToolbar';
 import { useVoucherPageQuery } from '../../hooks/accounting/useVoucherQueries';
 import { useDebounce } from '../../hooks/useDebounce';
-import { EMPTY_VOUCHER_STATUS_COUNTS, VOUCHER_PAGE_SIZE, type VoucherListFilters } from '../../lib/accounting/voucherList';
+import { EMPTY_VOUCHER_FILTERS, EMPTY_VOUCHER_STATUS_COUNTS, VOUCHER_PAGE_SIZE, type VoucherListFilters } from '../../lib/accounting/voucherList';
 import { voucherTypeLabel } from '../../lib/accounting/voucherTypes';
 import { voucherConfirmTexts, type VoucherRowAction } from '../../lib/accounting/voucherRowActions';
 import { VoucherRowMenu } from './vouchers/VoucherRowMenu';
@@ -42,6 +42,8 @@ interface JournalVouchersTabProps {
   onSetVoucherStatus?: (voucherId: number, status: 'draft' | 'approved' | 'permanent', reason?: string) => Promise<any>;
   onBatchFinalizeVouchers?: (ids: number[]) => Promise<any>;
   onBatchApproveVouchers?: (ids: number[]) => Promise<any>;
+  /** v12: the filters of the page address, set when the list opens */
+  initialFilters?: VoucherListFilters;
 }
 
 export function JournalVouchersTab({
@@ -60,12 +62,13 @@ export function JournalVouchersTab({
   onSetVoucherStatus,
   onBatchFinalizeVouchers,
   onBatchApproveVouchers,
+  initialFilters = EMPTY_VOUCHER_FILTERS,
 }: JournalVouchersTabProps) {
   const rial = useRialDisplay();
   const viewer = useViewerIdentity();
   // v9.0.115 (TD-565): صفحه، جست‌وجو، نوع، وضعیت و تاریخ به سرور می‌روند و شمارنده‌ها و `total` از سرورند؛
   // پیش‌تر صفحه فقط ۲۰ سند آخر را داشت و همه صافی‌ها و شمارنده‌ها روی همان ۲۰ کار می‌کردند
-  const [filters, setFilters] = useState<VoucherListFilters>({ status: 'all', voucherType: 'all', search: '', startDate: '', endDate: '' });
+  const [filters, setFilters] = useState<VoucherListFilters>(initialFilters);
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebounce(filters.search, 350);
   const serverFilters = useMemo(() => ({ ...filters, search: debouncedSearch }), [filters, debouncedSearch]);
