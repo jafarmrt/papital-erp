@@ -28,7 +28,7 @@ describe('financial ratios without data show no score (TD-575)', () => {
     const report = {
       currentRatio: 1.8, quickRatio: 1.1, cashRatio: 0.4, netWorkingCapital: 5_000_000, debtRatio: 42,
       status: { liquidity: 'good', solvency: 'excellent', profitability: 'warning', efficiency: 'good', overallScore: 62 },
-      currencyBreakdowns: [],
+      currencyBalances: [],
     } as unknown as FinancialRatiosReport;
     render(<FinancialRatiosView ratiosData={report} onFetchFinancialRatios={() => {}} />);
     expect(banner().textContent).toContain('۶۲');

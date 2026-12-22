@@ -197,7 +197,7 @@ export const pieceworkPayrolls = pgTable('piecework_payrolls', {
   incomeTax: moneyNumeric('income_tax').notNull().default(sql`0`),
   statutoryOverrideReason: text('statutory_override_reason').notNull().default(''),
   isStatutorySplit: integer('is_statutory_split').notNull().default(1),
-  // v12 (migration 0059): what the calculation gave at the issue or the last draft edit; empty on an older payslip
+  // v12 (migration 0061): what the calculation gave at the issue or the last draft edit; empty on an older payslip
   statutoryCalculated: jsonb('statutory_calculated').$type<StatutoryCalculated>(),
   // v10.0.222 (TD-1089، طرح حقوق §۳.۸، ت۱۴ تا ت۱۶ الف): فیش عادی سهم عیدی خود را نگه می‌دارد (سال = سال جلالی پایان دوره)؛
   // «فیش عیدی» (is_eidi) عیدی یک سال را می‌پردازد و eidi_from_accrual بخشی است که از «عیدی پرداختنی» انباشته برداشته می‌شود

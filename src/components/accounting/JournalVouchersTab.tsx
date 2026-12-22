@@ -20,6 +20,7 @@ import { voucherConfirmTexts, type VoucherRowAction } from '../../lib/accounting
 import { VoucherRowMenu } from './vouchers/VoucherRowMenu';
 import { VoucherPrimaryActionCell } from './vouchers/VoucherPrimaryActionCell';
 import { voucherSourceLabel } from '../../lib/accounting/voucherSource';
+import { voucherShownTotal } from '../../lib/accounting/voucherPrintAmounts';
 import { isViewerVoucherMaker, voucherMakerName, voucherReferenceText } from '../../lib/accounting/voucherListViewer';
 import { useHasPermission, useViewerIdentity } from '../../contexts/AuthContext';
 import { RecordAttachmentsButton } from '../attachments/RecordAttachmentsButton';
@@ -65,6 +66,7 @@ export function JournalVouchersTab({
   initialFilters = EMPTY_VOUCHER_FILTERS,
 }: JournalVouchersTabProps) {
   const rial = useRialDisplay();
+  const shownTotal = (voucher: JournalVoucher) => { const total = voucherShownTotal(voucher); return rial.money(total.amount, total.currency); };
   const viewer = useViewerIdentity();
   // v9.0.115 (TD-565): صفحه، جست‌وجو، نوع، وضعیت و تاریخ به سرور می‌روند و شمارنده‌ها و `total` از سرورند؛
   // پیش‌تر صفحه فقط ۲۰ سند آخر را داشت و همه صافی‌ها و شمارنده‌ها روی همان ۲۰ کار می‌کردند
@@ -466,7 +468,7 @@ export function JournalVouchersTab({
                         </td>
 
                         <td className="py-3 px-4 text-left font-mono font-black text-slate-900 dark:text-white" data-label="مبلغ کل">
-                          {rial.money(voucher.totalDebit, voucher.currency)}
+                          {shownTotal(voucher)}
                         </td>
 
                         <td className="py-3 px-3 text-center text-slate-500 dark:text-slate-400" data-phone="hide">

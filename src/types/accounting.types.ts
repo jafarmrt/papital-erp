@@ -202,14 +202,17 @@ export interface BankReconciliationReport {
   /** v10.1.63 (OBS-PR-11) */
   pendingApprovalCount?: number;
   unlinkedCount: number;
+  /** v12: the rial accounts only; the other currencies are in `totalsByCurrency` */
   totalCashAndBankLedger: number;
   totalCashAndBankTreasury: number;
   totalDiscrepancy: number;
+  totalsByCurrency?: { currency: string; ledger: number; treasury: number; discrepancy: number }[];
   accounts: {
     id: number;
     code: string;
     title: string;
     type: BankAccountType;
+    currency?: string;
     accountCode?: string;
     accountName?: string;
     initialBalance: number;
@@ -292,6 +295,10 @@ export interface TreasuryTransaction {
   currency?: string | null;
   exchangeRate?: number | null;
   exchange_rate?: number | null;
+  /** v12: a rial row that settles a foreign balance: the currency, the rials per unit and the units (`foreignSettlement.ts`) */
+  settlementCurrency?: string | null;
+  settlementRate?: number | null;
+  settlementAmount?: number | null;
   bankAccountId?: number | null;
   bank_account_id?: number | null;
   bankAccountTitle?: string | null;
@@ -474,62 +481,8 @@ export interface FinancialSummaryStats {
   drafts?: UncountedDrafts;
 }
 
-export interface CurrencyFinancialSummary {
-  currency: string;
-  totalDebit: number;
-  totalCredit: number;
-  netBalance: number;
-  vouchersCount: number;
-}
-
-export interface FinancialRatiosReport {
-  drafts?: UncountedDrafts;
-  asOfDate?: string;
-  currency?: string;
-  // Liquidity
-  currentRatio: number;
-  quickRatio: number;
-  cashRatio: number;
-  netWorkingCapital: number;
-  // Solvency & Leverage
-  debtRatio: number;
-  debtToEquityRatio: number;
-  equityRatio: number;
-  // Profitability
-  grossMargin: number;
-  operatingMargin: number;
-  netProfitMargin: number;
-  returnOnAssets: number;
-  returnOnEquity: number;
-  // Activity & Turnover
-  assetTurnover: number;
-  receivablesTurnover: number;
-  inventoryTurnover: number;
-  inventoryTurnoverDays?: number;
-  // Key Financial Totals
-  totalAssets: number;
-  totalCurrentAssets: number;
-  totalNonCurrentAssets?: number;
-  totalCurrentLiabilities: number;
-  totalLiabilities: number;
-  totalEquity: number;
-  totalRevenue: number;
-  grossProfit?: number;
-  operatingProfit?: number;
-  netProfit: number;
-  cashAndBankBalance: number;
-  inventoryBalance: number;
-  receivablesBalance: number;
-  // Health Assessment Matrix
-  status: {
-    liquidity: 'excellent' | 'good' | 'warning' | 'danger';
-    solvency: 'excellent' | 'good' | 'warning' | 'danger';
-    profitability: 'excellent' | 'good' | 'warning' | 'danger';
-    efficiency: 'excellent' | 'good' | 'warning' | 'danger';
-    overallScore: number;
-  };
-  currencyBreakdowns?: CurrencyFinancialSummary[];
-}
+// v12: the ratios have one contract shared by the server and the screen
+export type { FinancialRatiosReport } from '../lib/accounting/financialRatios';
 
 export interface FiscalClosingAccountRow {
   accountId: number;

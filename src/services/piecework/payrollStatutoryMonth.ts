@@ -41,7 +41,7 @@ type StatutoryPayslipRow = Record<Exclude<keyof typeof statutoryPayslipColumns, 
 
 /**
  * A part changed with a reason counts with its calculated amount. One that was never calculated (no coverage or no rates then,
- * or a payslip from before migration 0059) counts with the amount the payslip holds.
+ * or a payslip from before migration 0061) counts with the amount the payslip holds.
  */
 export function statutoryPayslipOf(row: StatutoryPayslipRow): StatutoryPayslip {
   const { calculated } = row;

@@ -2,9 +2,9 @@ import type { Request } from 'express';
 import bcrypt from 'bcryptjs';
 import { and, eq, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { users, roles, userMessengerLinks } from '../../db/schema.js';
+import { users, roles } from '../../db/schema.js';
 import { logActivity, computeAuditDiff } from '../../lib/auditLogger.js';
-import { NotFoundError, ForbiddenError, BadRequestError, ValidationError, ConflictError } from '../../errors/customErrors.js';
+import { NotFoundError, BadRequestError, ValidationError, ConflictError } from '../../errors/customErrors.js';
 import { invalidateUserAuthCache } from '../../middleware/auth.js';
 import { isDataUrl, uploadBase64ToStorage } from '../../lib/storage.js';
 import { AVATAR_INVALID_MESSAGE, isStoredAvatarPath } from '../../lib/users/profileFields.js';
@@ -14,7 +14,9 @@ import { USERNAME_OF_DELETED_USER, deletedUsernameMessage } from '../../lib/user
 import { USERNAME_FORMAT_INVALID, usernameFormatError, usernameKey } from '../../lib/users/usernameRules.js';
 import { allowPreviousTokenVersion, refuseTokenGrace } from '../auth/tokenVersionGrace.js';
 import { passwordChangeLockMinutes, passwordChangeLockedError, recordPasswordChangeFailure, resetPasswordChangeFailures, verifyPasswordConstantWork } from '../auth/loginSecurity.service.js';
-import { lockSystemAdminSet, assertAnotherActiveAdmin, SYSTEM_ADMIN_ROLE } from './lastAdminGuard.js';
+import { lockSystemAdminSet, assertAnotherActiveAdmin, assertMayTouchAdminAccounts, SYSTEM_ADMIN_ROLE } from './lastAdminGuard.js';
+import { notifyAdmins } from '../notifications/securityNotices.js';
+import { closeUserAccount } from './userAccountClose.js';
 import { assertAssignableRole, assertManageableAccount, assertNotOwnAccountRole, grantorPermissions } from './grantBoundary.js';
 
 type Tx = Parameters<Parameters<typeof orm.transaction>[0]>[0];
@@ -25,19 +27,6 @@ const USER_NOT_FOUND = 'کاربر یافت نشد';
 const ROLE_INVALID = 'نقش انتخاب‌شده در سامانه معتبر نیست';
 const USERNAME_TAKEN = 'نام کاربری تکراری است';
 const USERNAME_HELD_BY_LIVE_USER = 'USERNAME_HELD_BY_LIVE_USER';
-
-/**
- * حوزه H (TD-299): نقش admin از همه گاردها می‌گذرد؛ پس دادن یا گرفتن آن، و تغییر رمز یا حذف حساب یک مدیر سیستم،
- * فقط کار مدیر سیستم است. دارنده users.manage بدون این قاعده می‌توانست خود یا کاربر تازه‌ای را admin کند
- * یا رمز مدیر را عوض کند و با آن وارد شود.
- */
-const ONLY_ADMIN_MANAGES_ADMINS = 'فقط مدیر سیستم می‌تواند نقش «مدیر سیستم» را بدهد یا بگیرد، یا حساب یک مدیر سیستم را تغییر دهد یا حذف کند';
-
-function assertMayTouchAdminAccounts(actorRole: string | undefined, targetRoles: Array<string | null | undefined>): void {
-  if (actorRole !== SYSTEM_ADMIN_ROLE && targetRoles.some(r => r === SYSTEM_ADMIN_ROLE)) {
-    throw new ForbiddenError(ONLY_ADMIN_MANAGES_ADMINS);
-  }
-}
 
 async function assertRoleDefined(db: Tx | typeof orm, role: string): Promise<void> {
   if (role === SYSTEM_ADMIN_ROLE) return;
@@ -204,6 +193,7 @@ export async function createUser(req: Request, input: UserCreateInput): Promise<
           mustResetPassword: true,
         }
       });
+      if (role === SYSTEM_ADMIN_ROLE) await notifyAdmins(tx, 'admin_account');
       return { id: info.id, username: tUsername, full_name: tFullName, role };
     });
   } catch (err) {
@@ -282,6 +272,8 @@ export async function updateUser(req: Request, targetUserId: number, input: User
           ...(passwordChanged ? { mustResetPassword: updateData.mustResetPassword === 1 } : {})
         }
       });
+      if (roleChanged && role === SYSTEM_ADMIN_ROLE) await notifyAdmins(tx, 'admin_account');
+      else if (roleChanged) await notifyAdmins(tx, 'user_role', { exceptUserId: req.user?.id });
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw new BadRequestError('اطلاعات یکتا با حساب کاربری دیگری تداخل دارد');
@@ -356,6 +348,7 @@ export async function restoreUser(req: Request, targetUserId: number, input: { p
         mustResetPassword: true,
       }
     });
+    if (role === SYSTEM_ADMIN_ROLE) await notifyAdmins(tx, 'admin_account');
     return { id: targetUserId, username: target.username, full_name: name, role };
   }).catch((err: unknown) => {
     if (isUniqueViolation(err, USERNAME_KEY_INDEX)) throw new ConflictError(USERNAME_TAKEN_DURING_RESTORE, undefined, USERNAME_HELD_BY_LIVE_USER);
@@ -366,50 +359,6 @@ export async function restoreUser(req: Request, targetUserId: number, input: { p
 }
 
 export async function deleteUser(req: Request, targetUserId: number): Promise<void> {
-  // V9-2.2: ممنوعیت حذف حساب خودی
-  if (req.user?.id && Number(req.user.id) === targetUserId) {
-    throw new ConflictError('حذف حساب کاربری خودی مجاز نیست.');
-  }
-
-  await orm.transaction(async (tx) => {
-    // v9.0.75 (TD-524): همان قفل مجموعه مدیران ویرایش، پیش از قفل ردیف
-    await lockSystemAdminSet(tx);
-    const [delUser] = await tx.select().from(users).where(eq(users.id, targetUserId)).for('update');
-    if (!delUser || delUser.isDeleted === 1) throw new NotFoundError(USER_NOT_FOUND);
-    assertMayTouchAdminAccounts(req.user?.role, [delUser.role]);
-    // v9.0.129 (TD-520، ت۳): حسابی که نقشش مجوزی بیش از حذف‌کننده دارد حذف نمی‌شود
-    await assertManageableAccount(tx, await grantorPermissions(req.user?.role, tx), delUser.role ?? '');
-    // ممنوعیت حذف آخرین مدیر فعال سیستم (قفل‌شدن سامانه)
-    if (delUser.role === SYSTEM_ADMIN_ROLE) {
-      await assertAnotherActiveAdmin(tx, targetUserId, 'delete');
-    }
-
-    // Soft-Delete + ابطال فوری تمام نشست‌های فعال (افزایش tokenVersion)
-    await tx.update(users).set({
-      isDeleted: 1,
-      tokenVersion: (delUser.tokenVersion || 0) + 1
-    }).where(eq(users.id, targetUserId));
-    // v10.1.41: a deleted user's Bale and Telegram links close with the account, so no notice reaches their chat
-    const closedMessengerLinks = await tx.update(userMessengerLinks)
-      .set({ isActive: 0, unlinkedAt: sql`now()`, unlinkReason: 'user_deleted' })
-      .where(and(eq(userMessengerLinks.userId, targetUserId), eq(userMessengerLinks.isActive, 1)))
-      .returning({ id: userMessengerLinks.id });
-
-    await logActivity({
-      req,
-      tx,
-      action: 'DELETE',
-      entity: USER_ENTITY,
-      entityId: targetUserId,
-      description: `حذف کاربر "${delUser.fullName || delUser.username}" (نام کاربری: ${delUser.username}، نقش: ${delUser.role ?? ''})`,
-      details: {
-        before: { id: targetUserId, username: delUser.username, fullName: delUser.fullName, role: delUser.role ?? '' },
-        softDeleted: true,
-        sessionsRevoked: true,
-        closedMessengerLinkIds: closedMessengerLinks.map(l => l.id),
-        deletedAt: new Date().toISOString()
-      }
-    });
-  });
+  await orm.transaction(tx => closeUserAccount(tx, req, targetUserId));
   invalidateUserAuthCache(targetUserId);
 }

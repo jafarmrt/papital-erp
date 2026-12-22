@@ -9,6 +9,7 @@ import { assertWithinDocumentRemaining, lockSettlementDocument } from './documen
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { assertSettleableDocumentStatus, hasLiveSourceAllocations } from './settlementAllocationWrite.js';
 import { assertSettlementOutsideClosedYears } from './settlementClosedYear.js';
+import { settlesForeignBalance } from '../../../lib/treasury/foreignSettlement.js';
 
 /**
  * v9.0.272 (TD-779، تصمیم ت۴ «الف» بسته ۸): دریافت یا پرداخت ثبت‌شده خزانه از سندش جدا («علی‌الحساب») یا به سند فعال
@@ -51,6 +52,13 @@ export async function relinkTreasuryDocument(params: {
     const [before] = await tx.select().from(treasuryTransactions)
       .where(and(eq(treasuryTransactions.id, params.id), eq(treasuryTransactions.isDeleted, 0)));
     if (!before) throw new NotFoundError('تراکنش خزانه یافت نشد');
+    // v12: rial money on a foreign balance is put on documents in their currency, so never with its whole rial amount
+    if (settlesForeignBalance(before)) {
+      throw new ConflictError(
+        `تراکنش «${before.transactionNumber}» ریالی است و حساب ارزی را تسویه کرده؛ سهم فاکتورها را از «نشاندن روی فاکتورها» همان ردیف تعیین کنید.`,
+        undefined, 'TREASURY_ROW_NOT_RELINKABLE',
+      );
+    }
 
     if (params.documentId !== null) {
       // v10.0.59 (TD-938): سند پیش از قفل `FOR SHARE` همان سند و جمع تسویه‌اش قفل می‌شود

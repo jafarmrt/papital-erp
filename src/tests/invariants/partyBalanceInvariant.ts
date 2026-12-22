@@ -15,21 +15,24 @@ import { irrAmountSql, rows } from './ledgerRows.js';
  *   − completed treasury receipts from the customer + treasury payments to the customer (original rows with a voucher;
  *     a voided row and its reversal cancel out)
  *   − received cheques of the customer + those returned to the customer after a bounce (TD-273)
- *   + paid cheques to the customer − those that bounced (TD-272).
+ *   + paid cheques to the customer − those that bounced (TD-272)
+ *   + the exchange gains − the exchange losses of the customer's settled foreign balances (v12: mapped 5201 and 7008 under
+ *     the customer's own id; the ledger side counts them, so what the two rates differ by is not a debt).
  * Entries recorded without a voucher (TD-409) are left out on both sides.
  */
 export async function checkPartyBalances(partyIds: number[] | undefined): Promise<InvariantViolation[]> {
   if (!partyIds || partyIds.length === 0) return [];
   const receivable = await AccountMappingService.getTradeReceivablesAccount();
   if (!receivable) return [];
+  const exchange = [await AccountMappingService.getFxGainAccount(), await AccountMappingService.getFxLossAccount()].flatMap(a => (a ? [a.id] : []));
   const balances = await rows<{ id: number; name: string; ledger: string; ledger_rows: string; documents: string; treasury: string; cheques: string }>(
     `SELECT c.id, c.name,
             COALESCE((SELECT SUM(${irrAmountSql('i.debit')} - ${irrAmountSql('i.credit')})
                         FROM journal_voucher_items i JOIN journal_vouchers v ON v.id = i.voucher_id
-                       WHERE v.is_deleted = 0 AND i.is_deleted = 0 AND i.account_id = $2
+                       WHERE v.is_deleted = 0 AND i.is_deleted = 0 AND (i.account_id = $2 OR (i.account_id = ANY($3::int[]) AND i.detailed_type = 'customer'))
                          AND i.detailed_type IN ('customer', 'supplier') AND i.detailed_id = c.id), 0)::text AS ledger,
             (SELECT COUNT(*) FROM journal_voucher_items i JOIN journal_vouchers v ON v.id = i.voucher_id
-              WHERE v.is_deleted = 0 AND i.is_deleted = 0 AND i.account_id = $2
+              WHERE v.is_deleted = 0 AND i.is_deleted = 0 AND (i.account_id = $2 OR (i.account_id = ANY($3::int[]) AND i.detailed_type = 'customer'))
                 AND i.detailed_type IN ('customer', 'supplier') AND i.detailed_id = c.id)::text AS ledger_rows,
             COALESCE((SELECT SUM(
                         (CASE WHEN d.type = 'return' THEN -1 ELSE 1 END)
@@ -61,7 +64,7 @@ export async function checkPartyBalances(partyIds: number[] | undefined): Promis
        FROM customers c
       WHERE c.id = ANY($1::int[])
       ORDER BY c.id`,
-    [partyIds, receivable.id]
+    [partyIds, receivable.id, exchange]
   );
   const violations: InvariantViolation[] = [];
   for (const b of balances) {

@@ -692,25 +692,20 @@ export async function runIntegrationTests(): Promise<TestCaseResult[]> {
   // 10. Multi-Currency Financials & Ratios (Subphase 9.3)
   const t10Start = Date.now();
   try {
-    // 1. Verify Financial Ratios calculation with currency breakdown
+    // 1. Verify Financial Ratios calculation with the balances of each currency (v12: a ratio without a divisor is null)
     const ratios = await AccountingService.getFinancialRatios({});
+    const isRatio = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value));
     if (
-      typeof ratios.currentRatio !== 'number' ||
-      typeof ratios.quickRatio !== 'number' ||
-      typeof ratios.debtRatio !== 'number' ||
+      !isRatio(ratios.currentRatio) ||
+      !isRatio(ratios.quickRatio) ||
+      !isRatio(ratios.debtRatio) ||
       !ratios.status ||
-      !Array.isArray(ratios.currencyBreakdowns)
+      !Array.isArray(ratios.currencyBalances)
     ) {
-      throw new Error('Financial ratios and currency breakdown returned an invalid structure');
+      throw new Error('Financial ratios and currency balances returned an invalid structure');
     }
 
-    // 2. Verify Multi-Currency Portfolio Summary
-    const multiCur = await AccountingService.getMultiCurrencySummary();
-    if (!Array.isArray(multiCur.currencies) || typeof multiCur.totalCurrenciesCount !== 'number') {
-      throw new Error('The currency position report returned an invalid structure');
-    }
-
-    // 3. Verify Trial Balance with Currency filter
+    // 2. Verify Trial Balance with Currency filter
     const trialIrr = await AccountingService.getTrialBalance({ level: 'general', currency: 'IRR' });
     if (!Array.isArray(trialIrr)) {
       throw new Error('The trial balance with a currency filter was not returned');
@@ -724,7 +719,7 @@ export async function runIntegrationTests(): Promise<TestCaseResult[]> {
       executionType: 'real_database',
       passed: true,
       durationMs: Date.now() - t10Start,
-      details: `Financial ratios (current ${ratios.currentRatio}, debt ${ratios.debtRatio}%) and the multi-currency portfolio (${multiCur.totalCurrenciesCount} active currencies) were computed.`
+      details: `Financial ratios (current ${ratios.currentRatio}, debt ${ratios.debtRatio}%) and the balances of ${ratios.currencyBalances.length} currencies were computed.`
     }));
   } catch (err: any) {
     results.push(makeTestCase({

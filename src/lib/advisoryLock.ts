@@ -87,6 +87,11 @@ export const ROW_ADVISORY_LOCK_NAMESPACES = {
    * messenger's place in `MESSENGERS` + 1), so one pass at a time per bot and a slow bot never holds up the other
    */
   MESSENGER_BOT_UPDATES: 91090,
+  /**
+   * v12: the foreign balance of one customer or supplier in the ledger; transaction lock keyed by
+   * hashtext(account:party:currency), so two moves entered at once never settle the same balance twice
+   */
+  PARTY_FOREIGN_BALANCE: 91120,
 } as const;
 
 export type AdvisoryLockOutcome<T> = { acquired: true; result: T } | { acquired: false };

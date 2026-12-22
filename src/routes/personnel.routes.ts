@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { eq, and, desc } from 'drizzle-orm';
 import { orm } from '../db/drizzle.js';
 import { personnel, users } from '../db/schema.js';
-import { authenticateToken } from '../middleware/auth.js';
+import { authenticateToken, invalidateUserAuthCache } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { authorizePermission, userHasRoleOrPermission } from '../middleware/authorize.js';
 import { logActivity } from '../lib/auditLogger.js';
@@ -33,6 +33,9 @@ import {
   assertPersonnelUserLinkChange, guardPersonnelUserLink, parsePersonnelUserId, recordPersonnelUserLinkChange, resolvePersonnelUserLink,
 } from '../services/personnel/personnelUserLink.js';
 import { PERSONNEL_USER_LINK_PERMISSION } from '../lib/personnel/personnelUserLinks.js';
+import {
+  assertMayCloseLeaverAccount, assertMayCloseLinkedAccount, assertSameLinkedAccount, closeDeletedFileAccount, closeLeaverAccount,
+} from '../services/personnel/personnelAccountClose.js';
 import { personnelReadScope, scopePersonnelRow, withoutNobitexPassword } from '../services/personnel/personnelFieldScope.js';
 import { PERSONNEL_DETAIL_COLUMNS, countPersonnelRows, listPersonnelRows, personnelListStats } from '../services/personnel/personnelList.js';
 import { parsePagination, parsePickListLimit } from '../lib/pagination.js';
@@ -140,6 +143,8 @@ const updatePersonnelSchema = z.object({
   body: personnelBodySchema.extend({
     version: z.coerce.number({ message: 'نسخه رکورد پرسنل ارسال نشده است؛ صفحه را بازخوانی کنید و دوباره ویرایش کنید.' })
       .int('نسخه رکورد باید عدد صحیح باشد').positive('نسخه رکورد باید مثبت باشد'),
+    // the linked sign-in account closes with the end of employment (`personnelAccountClose.ts`)
+    closeUserAccount: z.boolean().optional(),
   }),
   params: z.object({
     id: numericIdString
@@ -668,8 +673,12 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
     // v9.0.24 (TD-435): پیوند تازه یا عوض‌شده کاربر زیر قفل ردیف کاربر سنجیده می‌شود؛ پیوند فعلی دست نمی‌خورد
     const codeChanged = personnelCodeKey(personnelCode) !== personnelCodeKey(existing.personnelCode);
     const nextNationalId = requirePersonnelNationalId(nationalId, existing.nationalId);
+    const closeAccount = req.body.closeUserAccount === true;
+    if (closeAccount) await assertMayCloseLeaverAccount(req, employmentStatus);
     const nationalIdChanged = personnelNationalIdKey(nextNationalId) !== personnelNationalIdKey(existing.nationalId);
-    const salaryDifferences = await guardPersonnelNationalId(nextNationalId, () => guardPersonnelCode(personnelCode ?? '', () => guardPersonnelUserLink(() => orm.transaction(async (tx) => {
+    const { closedAccount, salaryDifferences } = await guardPersonnelNationalId(nextNationalId, () => guardPersonnelCode(personnelCode ?? '', () => guardPersonnelUserLink(() => orm.transaction(async (tx) => {
+      const closed = closeAccount
+        ? await closeLeaverAccount(tx, req, existing.userId ?? null, { personnelId: id, personnelName: computedFullName, event: 'employment_ended' }) : null;
       if (codeChanged) await assertPersonnelCodeAvailable(personnelCode ?? '', tx, id);
       if (nationalIdChanged) await assertPersonnelNationalIdAvailable(nextNationalId, tx, id);
       const linkedUserId = requestedUserId === existing.userId ? requestedUserId : await resolvePersonnelUserLink(tx, requestedUserId, id);
@@ -729,10 +738,11 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
         tx
       });
       await recordPersonnelUserLinkChange(tx, { req, personnelId: id, fullName: computedFullName, before: existing.userId ?? null, after: linkedUserId });
-      return salaryChanged ? payslipSalaryDifferences(tx, updated, salaryTerms) : [];
+      return { closedAccount: closed, salaryDifferences: salaryChanged ? await payslipSalaryDifferences(tx, updated, salaryTerms) : [] };
     }))));
+    if (closedAccount) invalidateUserAuthCache(closedAccount.id);
 
-    res.json({ status: 'ok', message: 'اطلاعات پرسنل با موفقیت ویرایش شد', payslipSalaryDifferences: salaryDifferences });
+    res.json({ status: 'ok', message: 'اطلاعات پرسنل با موفقیت ویرایش شد', closedAccount: closedAccount?.username ?? null, payslipSalaryDifferences: salaryDifferences });
   } catch (err) {
     logger.error({ message: 'Error updating personnel', error: err });
     throw err;
@@ -740,18 +750,26 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
 }));
 
 // DELETE /api/personnel/:id - Soft delete
-router.delete('/personnel/:id', authorizePermission('personnel.manage'), validate(paramsIdSchema), asyncHandler(async (req, res) => {
+// `closeUserAccount` is the id of the account the user agreed to close with the file (`personnelAccountClose.ts`)
+const deletePersonnelSchema = paramsIdSchema.extend({ query: z.object({ closeUserAccount: z.string().regex(/^[1-9]\d{0,8}$/, 'شناسه حساب کاربری نامعتبر است').optional() }) });
+
+router.delete('/personnel/:id', authorizePermission('personnel.manage'), validate(deletePersonnelSchema), asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
+  const closeAccountId = req.query.closeUserAccount === undefined ? null : Number(req.query.closeUserAccount);
+  if (closeAccountId !== null) await assertMayCloseLinkedAccount(req);
 
   // v9.0.29 (TD-441، تصمیم D4 الف): زیر قفل ردیف پرسنل، فیش تسویه‌نشده، کارکرد بی فیش، مانده حساب دائم یا سند پیش‌نویس
   // حذف را با ۴۰۹ و دلیل فارسی رد می‌کند؛ راه جایگزین «قطع همکاری» است
-  const deleted = await orm.transaction(async (tx) => {
+  const closed = await orm.transaction(async (tx) => {
+    const account = closeAccountId === null ? null : await closeDeletedFileAccount(tx, req, id, closeAccountId);
     const [existing] = await tx
       .select()
       .from(personnel)
       .where(and(eq(personnel.id, id), eq(personnel.isDeleted, 0)))
       .for('update');
-    if (!existing) return null;
+    // thrown here, so an account closed above comes back with the refused delete
+    if (!existing) throw new NotFoundError('اطلاعات پرسنل مورد نظر یافت نشد');
+    if (closeAccountId !== null) assertSameLinkedAccount(existing.userId, closeAccountId);
 
     await assertPersonnelDeletable(existing, tx);
 
@@ -768,13 +786,11 @@ router.delete('/personnel/:id', authorizePermission('personnel.manage'), validat
       req,
       tx
     });
-    return existing;
+    return account;
   });
+  if (closed) invalidateUserAuthCache(closed.id);
 
-  if (!deleted) {
-    throw new NotFoundError('اطلاعات پرسنل مورد نظر یافت نشد');
-  }
-  res.json({ status: 'ok', message: 'اطلاعات پرسنل با موفقیت حذف شد' });
+  res.json({ status: 'ok', message: 'اطلاعات پرسنل با موفقیت حذف شد', closedAccount: closed?.username ?? null });
 }));
 
 // Asynchronous background remediation: Ensure existing records have leading zeros for phone and nationalId

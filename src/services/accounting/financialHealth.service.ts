@@ -21,6 +21,7 @@ import {
 import { buildUnknownPriceTitleHealthTest, findUnknownPriceTitles } from '../items/itemPriceTitles.js';
 import { buildForeignRateHealthTest, findVouchersWithoutForeignRate } from './voucherForeignRateHealth.js';
 import { payrollHealthTests } from '../piecework/payrollHealth.js';
+import { buildPartyForeignLeftoverHealthTest, findPartyForeignLeftovers } from './partyForeignLeftoverHealth.js';
 import { buildPersonnelRateHealthTest, findDuplicatePersonnelRates, hasPersonnelRateUniqueIndex } from '../piecework/personnelRate.js';
 import { buildItemIdentityHealthTest, findDuplicateItemIdentities, hasItemIdentityIndexes } from '../items/itemIdentity.js';
 import { buildDuplicateActivePriceHealthTest, buildInvalidActivePriceHealthTest, findDuplicateActivePrices, findInvalidActivePrices } from '../items/itemPriceIntegrity.js';
@@ -61,6 +62,7 @@ import { buildChequePrivateFieldRuleHealthTest, findChequePrivateFieldRules } fr
 import { buildDueReminderHealthTest, findDuplicateDueReminders, hasDueReminderUniqueIndex } from '../notifications/notificationReminderHealth.js';
 import { buildPersonnelCodeHealthTest, buildPersonnelNationalIdHealthTest, findDuplicatePersonnelCodes, findDuplicatePersonnelNationalIds, hasPersonnelCodeUniqueIndex, hasPersonnelNationalIdUniqueIndex } from '../personnel/personnelCode.js';
 import { buildSyntheticUsersHealthTest, findActiveSyntheticUsers } from '../users/syntheticUserHealth.js';
+import { buildLeaverAccountsHealthTest, findOpenLeaverAccounts } from '../users/leaverAccountsHealth.js';
 import { buildUsernameUniquenessHealthTest, findCaseDuplicateUsernames, hasUsernameKeyUniqueIndex } from '../users/usernameUniqueness.js';
 import { buildSecretsAtRestHealthTest, countSecretsAtRest } from '../system/secretsAtRestHealth.js';
 import { buildPersonnelUserLinkHealthTest, findDuplicatePersonnelUserLinks, hasPersonnelUserUniqueIndex } from '../personnel/personnelUserLink.js';
@@ -1028,6 +1030,11 @@ export class FinancialHealthService {
     overallScore += syntheticUsersTest.scoreImpact;
     tests.push(syntheticUsersTest);
 
+    // full review, package 1: accounts still open after the person's employment ended
+    const leaverAccountsTest = buildLeaverAccountsHealthTest(await findOpenLeaverAccounts(orm));
+    overallScore += leaverAccountsTest.scoreImpact;
+    tests.push(leaverAccountsTest);
+
     // v10.1.44 (OBS-PR-09): رمز ساده‌مانده و گذرواژه غیر bcrypt، تا دو فرمان یک‌باره پس از ارتقا اجرا شوند
     const secretsAtRestTest = buildSecretsAtRestHealthTest(await countSecretsAtRest());
     overallScore += secretsAtRestTest.scoreImpact;
@@ -1056,6 +1063,9 @@ export class FinancialHealthService {
     // آزمون ۲۵: v9.0.160 (TD-559) اسناد دستی با نوع اختتامیه که بستن سال صادر نکرده (فقط فهرست، بی بازنویسی)
     tests.push(buildManualClosingTypeHealthTest(await findManualClosingTypeVouchers()));
     tests.push(buildForeignRateHealthTest(await findVouchersWithoutForeignRate())); // v9.0.190 (TD-551)
+    const partyForeignLeftoverTest = buildPartyForeignLeftoverHealthTest(await findPartyForeignLeftovers(orm)); // v12, list only
+    overallScore += partyForeignLeftoverTest.scoreImpact;
+    tests.push(partyForeignLeftoverTest);
 
     // آزمون ۲۶: v9.0.161 (TD-543) سال مالی بسته‌شده پیش از پایانش (فقط فهرست؛ آخرین سال بسته با بازگشایی باز می‌شود)
     tests.push(buildEarlyClosedYearsHealthTest(await findEarlyClosedYears()));

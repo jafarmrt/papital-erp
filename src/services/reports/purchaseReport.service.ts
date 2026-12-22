@@ -12,12 +12,20 @@ import {
   PURCHASE_AMOUNT_COLUMNS, PURCHASE_DIMENSION_SQL, PURCHASE_NET_SUM, purchaseFactsCte, unconvertedPurchaseDocsSql,
   type PurchaseScope,
 } from './purchaseReportQuery.js';
+import { purchaseLedgerCheck } from './reportLedgerCheck.js';
 
 /**
  * v10.1.15 (D-03 بخش ۴، تصمیم ت۱۵): «گزارش خرید» به تفکیک تأمین‌کننده، کالا، دسته و دوره، با همان موتور گزارش فروش:
  * جمع‌ها، صفحه‌بندی، مقایسه و فهرست‌های برتر در پایگاه‌داده است و هیچ ردیف سندی به مرورگر نمی‌رود. قاعده شمردن در
  * `purchaseReportQuery.ts` است.
  */
+
+export interface PurchaseReportAccess {
+  /** خواننده گزارش‌های دفتر (سطر هم‌خوانی با دفتر کل) */
+  ledger: boolean;
+  /** سندهای باطل‌شده در سطر هم‌خوانی */
+  voidedLimit: number;
+}
 
 type Row = Record<string, unknown>;
 
@@ -118,7 +126,7 @@ async function topEntries(scope: PurchaseScope, dimension: 'supplier' | 'item'):
   }));
 }
 
-export async function purchaseReport(params: PurchaseReportParams): Promise<PurchaseReport> {
+export async function purchaseReport(params: PurchaseReportParams, access: PurchaseReportAccess): Promise<PurchaseReport> {
   if (params.from > params.to) {
     throw new ValidationError('آغاز بازه گزارش پس از پایان آن است.', undefined, 'REPORT_RANGE_INVALID');
   }
@@ -174,6 +182,12 @@ export async function purchaseReport(params: PurchaseReportParams): Promise<Purc
     orm.execute(unconvertedPurchaseDocsSql(scope)),
   ]);
 
+  const filtered = Boolean(params.partyId || params.itemId) || (params.category !== undefined && params.category !== null);
+  const ledgerUnavailable = !access.ledger ? 'no_access' : filtered ? 'filtered' : null;
+  const ledger = ledgerUnavailable ? null : await purchaseLedgerCheck({
+    range, currency: params.currency, reportNet: totals.net, voidedLimit: access.voidedLimit,
+  });
+
   return {
     range,
     currency: params.currency,
@@ -188,6 +202,8 @@ export async function purchaseReport(params: PurchaseReportParams): Promise<Purc
     comparison,
     topSuppliers,
     topItems,
+    ledger,
+    ledgerUnavailable,
     unconvertedDocuments: Number((unconverted.rows as Row[])[0]?.n ?? 0),
   };
 }

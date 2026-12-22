@@ -418,8 +418,22 @@
     {
       "idx": 59,
       "version": "7",
-      "when": 1800203160000,
-      "tag": "0059_payslip_statutory_calculated",
+      "when": 1800213100000,
+      "tag": "0059_rial_settlement_of_foreign_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1800223100000,
+      "tag": "0060_security_notice_category",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1800233100000,
+      "tag": "0061_payslip_statutory_calculated",
       "breakpoints": true
     }
   ]

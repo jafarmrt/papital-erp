@@ -80,19 +80,18 @@ describe('accounting report digits, currency names and today (TD-580)', () => {
     expect(cells.some(t => /#\d/.test(t ?? ''))).toBe(false);
   });
 
-  it('the ratios name each currency and count vouchers in Persian digits', () => {
+  it('the ratios name each currency and show its balances in Persian digits', () => {
     const report = {
       currentRatio: 1, quickRatio: 1, cashRatio: 1, netWorkingCapital: 0, debtRatio: 0, debtToEquityRatio: 0, equityRatio: 1,
       grossProfitMargin: 0, netProfitMargin: 0, returnOnAssets: 0, returnOnEquity: 0, assetTurnover: 0, receivablesTurnover: 0,
       inventoryTurnover: 0, inventoryTurnoverDays: 0, healthScore: 80,
-      currencyBreakdowns: [{ currency: 'USD', vouchersCount: 12, totalDebit: 3_000, totalCredit: 1_000, netBalance: 2_000 }],
+      currencyBalances: [{ currency: 'USD', cash: '1500', receivables: '700', payables: '200', net: '2000' }],
     } as unknown as FinancialRatiosReport;
     const { container } = render(<FinancialRatiosView ratiosData={report} onFetchFinancialRatios={() => {}} />);
     const text = container.textContent ?? '';
     for (const name of ['ریال', 'دلار', 'یورو', 'درهم', 'پوند']) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     expect(text).not.toMatch(/\b(?:IRR|USD|EUR|AED|GBP)\b/);
-    expect(text).toContain('۱۲ سند');
-    expect(text).toContain('۲٬۰۰۰ دلار');
+    for (const amount of ['۱٬۵۰۰', '۷۰۰', '۲۰۰', '۲٬۰۰۰']) expect(text).toContain(amount);
   });
 
   it('no accounting report takes today from the browser clock', () => {

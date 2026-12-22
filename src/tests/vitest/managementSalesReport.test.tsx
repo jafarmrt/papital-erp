@@ -215,7 +215,7 @@ describe('management reports page (D-03)', () => {
     viewerPermissions = ['reports.sales'];
     routeFetch(sampleReport({
       ledgerUnavailable: null,
-      ledger: { reportNet: '2700000', approved: '2000000', draft: '700000', ledgerTotal: '2700000', difference: '0', accounts: [{ code: '5001', name: 'فروش' }] },
+      ledger: { reportNet: '2700000', approved: '2000000', draft: '700000', ledgerTotal: '2700000', difference: '0', accounts: [{ code: '5001', name: 'فروش' }], voided: { rows: [], rowCount: 0, difference: '0' }, unexplained: '0', tolerance: 1 },
     }));
     renderPage();
     expect(await screen.findAllByText('گردنبند ستاره')).toBeTruthy();
@@ -236,6 +236,25 @@ describe('management reports page (D-03)', () => {
     const [sheets, fileName] = downloadReportWorkbook.mock.calls[0] as [Array<{ name: string }>, string];
     expect(sheets.map(s => s.name)).toEqual(['گزارش فروش', 'ده کالای پرفروش', 'ده مشتری بزرگ']);
     expect(fileName).toBe('گزارش-فروش-۱۴۰۵-۰۸.xlsx');
+  });
+
+  it('lists and exports the voided invoices behind a difference with the ledger', async () => {
+    viewerPermissions = ['reports.sales'];
+    routeFetch(sampleReport({
+      ledgerUnavailable: null,
+      unconvertedDocuments: 1,
+      ledger: {
+        reportNet: '2700000', approved: '2700090', draft: '0', ledgerTotal: '2700090', difference: '-90', accounts: [], unexplained: '-40', tolerance: 1,
+        voided: { rows: [{ id: 9, type: 'invoice', refNumber: 'N-9', party: null, date: '2026-10-25', voidedOn: '2026-12-01', ledger: '50', vouchers: [] }], rowCount: 1, difference: '-50' },
+      },
+    }));
+    renderPage();
+    expect((await screen.findByTestId('ledger-check-voided')).textContent).toContain('فاکتور فروش N-۹');
+    expect(screen.getByText(/حساب فروش در نگاشت حساب‌ها عوض شده است\. سند ارزی بی نرخ هم در گزارش نیست/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /خروجی اکسل/ }));
+    await waitFor(() => expect(downloadReportWorkbook).toHaveBeenCalledTimes(1));
+    const [sheets] = downloadReportWorkbook.mock.calls[0] as [Array<{ name: string }>, string];
+    expect(sheets.map(s => s.name)).toContain('سندهای باطل‌شده');
   });
 
   it('reloads from page one when a condition changes', async () => {

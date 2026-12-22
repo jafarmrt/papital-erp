@@ -62,3 +62,14 @@ export function voucherPrintAmounts(items: readonly CurrencyBalanceRow[] | null 
     rowsWithoutRate: balance.rowsWithoutRate,
   };
 }
+
+/**
+ * v12: the total a list or a window shows for a voucher. The stored header total adds the rows' own amounts, so in a voucher
+ * of more than one currency or rate it mixes dollars with rials (a receipt with an exchange difference showed 50,001,000
+ * dollars); such a voucher shows its rial total, the one it balances on and prints.
+ */
+export function voucherShownTotal(voucher: { totalDebit?: unknown; currency?: unknown; items?: readonly CurrencyBalanceRow[] | null }): { amount: number; currency: string } {
+  const balance = computeVoucherCurrencyBalance(voucher.items, voucher.currency);
+  if (balance.inRial) return { amount: balance.totalDebit, currency: 'IRR' };
+  return { amount: amount(voucher.totalDebit), currency: voucherRowCurrency(undefined, voucher.currency) };
+}

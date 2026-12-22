@@ -4,6 +4,7 @@ import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import { REPORT_COMPARE_LABELS, rangeLabel } from '../../../lib/reports/reportPeriods';
 import type { PurchaseReport, PurchaseTopEntry } from '../../../lib/reports/purchaseReport';
 import { formatPersianNumber, formatPersianCode } from '../../../utils';
+import { LedgerCheckPanel } from '../LedgerCheckPanel';
 import { percentText } from '../sales/SalesSummary';
 
 /**
@@ -46,6 +47,17 @@ export function PurchaseSummary({ report, money }: { report: PurchaseReport; mon
         می‌آید و برنامه سند برگشت از خرید ندارد.
         {comparison && ` ${REPORT_COMPARE_LABELS[comparison.mode]}: ${rangeLabel(comparison.range)}`}
       </p>
+      <LedgerCheckPanel
+        ledger={report.ledger}
+        unavailable={report.ledgerUnavailable}
+        hasUnconverted={report.currency === 'all' && report.unconvertedDocuments > 0}
+        money={money}
+        texts={{
+          matched: 'خرید این گزارش با سندهای حسابداری خرید در دفتر کل برابر است.',
+          otherReasons: 'سند حسابداری یک خرید هنوز صادر نشده، یا مبلغ یا تاریخ سند حسابداری با سند خرید یکی نیست.',
+          filtered: 'هم‌خوانی با دفتر کل فقط بی پالایه تأمین‌کننده، کالا و دسته سنجیده می‌شود.',
+        }}
+      />
       {report.unconvertedDocuments > 0 && (
         <p className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 rounded-xl px-4 py-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />

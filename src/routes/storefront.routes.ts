@@ -10,6 +10,7 @@ import { OPEN_ORDERS_PER_PHONE_MAX } from '../lib/storefront/storefrontOrderRule
 import {
   BRAND_IMAGE_KINDS, LOW_STOCK_THRESHOLD_MAX, RESERVATION_HOURS_MAX, SHIPPING_PRICING, SHIPPING_RATES_MAX, STOCK_DISPLAYS, type BrandImageKind,
 } from '../lib/storefront/storefrontRules.js';
+import { STOREFRONT_KEY_PERMISSION } from '../lib/storefront/storefrontContracts.js';
 import { saveStorefrontBrandImage } from '../services/storefront/storefrontBrand.service.js';
 import {
   readStorefrontSettings, rotateStorefrontApiKey, saveStorefrontSettings,
@@ -40,7 +41,8 @@ import {
 
 /**
  * v11 phase 8.1 (package 18): the ERP side of the storefront (`/api/storefront`), the «فروشگاه سایت» settings tab. `storefront.view` reads,
- * `storefront.manage` writes; every write is checked again in its service (lengths, card and IBAN checks, price lists,
+ * `storefront.manage` writes (the site's key: `storefront.key`; the card, Sheba and receiving account: the treasury key too, in the
+ * service); every write is checked again in its service (lengths, card and IBAN checks, price lists,
  * the publish rule) and carries the version the form was opened with.
  */
 const router = Router();
@@ -179,7 +181,7 @@ router.put('/settings', requirePermission(STOREFRONT_MANAGE_PERMISSION), validat
 }));
 
 // the new key is answered once; the form shows it to be copied into the site app's settings
-router.post('/api-key', requirePermission(STOREFRONT_MANAGE_PERMISSION), idempotency({ scope: 'storefront_key' }), validate(emptyBodySchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/api-key', requirePermission(STOREFRONT_KEY_PERMISSION), idempotency({ scope: 'storefront_key' }), validate(emptyBodySchema), asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json({ success: true, data: await rotateStorefrontApiKey(req) });
 }));
 

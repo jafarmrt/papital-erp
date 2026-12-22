@@ -37,6 +37,8 @@ interface PersonnelFormModalProps {
   canLinkUser?: boolean;
   /** v11 phase 6.2 (X6): the account the stored person is linked to ('' for none or a new person) */
   storedUserId?: string;
+  /** the question about the linked sign-in account, under the end of employment (`PersonnelAccountCloseField`) */
+  accountClose?: React.ReactNode;
   isSaving: boolean;
 }
 
@@ -52,6 +54,7 @@ export function PersonnelFormModal({
   linkedUsersState = 'ready',
   canLinkUser = false,
   storedUserId = '',
+  accountClose,
   isSaving
 }: PersonnelFormModalProps) {
   const fieldId = useId();
@@ -364,6 +367,8 @@ export function PersonnelFormModal({
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-blue-500"
               />
             </div>
+
+            {accountClose}
           </div>
 
           <hr className="border-slate-100" />

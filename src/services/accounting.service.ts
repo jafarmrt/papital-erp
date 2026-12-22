@@ -93,7 +93,6 @@ export class AccountingService {
   static getProjectDetailReport = AccountingReportService.getProjectDetailReport.bind(AccountingReportService);
   static getIncomeStatement = AccountingReportService.getIncomeStatement.bind(AccountingReportService);
   static getBalanceSheet = AccountingReportService.getBalanceSheet.bind(AccountingReportService);
-  static getMultiCurrencySummary = AccountingReportService.getMultiCurrencySummary.bind(AccountingReportService);
   static getFinancialOverviewStats = AccountingReportService.getFinancialOverviewStats.bind(AccountingReportService);
 
   // ================= Voucher Auto-Sync Engine =================

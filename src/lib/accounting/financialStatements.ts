@@ -15,6 +15,7 @@ export interface StatementRow {
 
 export interface IncomeStatementReport {
   revenues: StatementRow[];
+  /** the sales alone */
   totalRevenue: number;
   costOfSales: StatementRow[];
   totalCostOfSales: number;
@@ -22,6 +23,9 @@ export interface IncomeStatementReport {
   operatingExpenses: StatementRow[];
   totalOperatingExpenses: number;
   operatingProfit: number;
+  /** v12: income that is not of sales, and the exchange loss below zero; after the operating profit */
+  otherIncome: StatementRow[];
+  totalOtherIncome: number;
   netProfit: number;
   /** v12: the drafts of the period the statement leaves out */
   drafts?: UncountedDrafts;
@@ -44,10 +48,10 @@ export interface BalanceSheetReport {
   drafts?: UncountedDrafts;
 }
 
-/** حاشیه سود خالص به درصد (سود خالص ÷ درآمد × ۱۰۰)؛ بی درآمد `null` */
+/** حاشیه سود خالص به درصد (سود خالص ÷ درآمد فروش × ۱۰۰)؛ بی فروش، یا وقتی برگشت از فروش بیشتر است، `null` */
 export function netProfitMarginPercent(report: Pick<IncomeStatementReport, 'netProfit' | 'totalRevenue'> | null | undefined): number | null {
   const revenue = Number(report?.totalRevenue ?? 0);
-  if (!Number.isFinite(revenue) || revenue === 0) return null;
+  if (!Number.isFinite(revenue) || revenue <= 0) return null;
   return (Number(report?.netProfit ?? 0) / revenue) * 100;
 }
 

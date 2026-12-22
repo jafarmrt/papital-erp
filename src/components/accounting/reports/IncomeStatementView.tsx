@@ -13,6 +13,44 @@ interface IncomeStatementViewProps {
   onApplyIncomeFilter: () => void;
 }
 
+const GREEN = 'text-emerald-600 dark:text-emerald-400';
+const RED = 'text-rose-600 dark:text-rose-400';
+
+// v9.0.114 (TD-563): همان کلیدهای پاسخ سرور (`totalRevenue`، `operatingExpenses`)، نه `totalRevenues` و `expenses`
+function StatementSection({ title, hint, total, rows, totalClassName }: { title: string; hint?: string; total: number | undefined; rows: unknown; totalClassName: string }) {
+  const safeRows = statementRows(rows);
+  return (
+    <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
+      <div className="bg-slate-100 dark:bg-slate-700 px-4 py-2.5 font-bold flex justify-between">
+        <span>{title}</span>
+        <span className={`font-mono ${totalClassName}`}>{formatPersianPrice(total || 0)}</span>
+      </div>
+      <div className="p-3 space-y-1.5">
+        {hint && <p className="text-slate-500 dark:text-slate-400">{hint}</p>}
+        {safeRows.length === 0 ? (
+          <div className="text-slate-400 py-1">ثبتی یافت نشد</div>
+        ) : (
+          safeRows.map((r, i) => (
+            <div key={i} className="flex justify-between py-1 border-b border-slate-50 dark:border-slate-750">
+              <span>{formatPersianCode(r.code)} - {r.name}</span>
+              <span className="font-mono font-semibold">{formatPersianPrice(r.amount)}</span>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ProfitBar({ label, amount }: { label: string; amount: number | undefined }) {
+  return (
+    <div className="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/40 p-3 rounded-xl flex justify-between font-bold text-indigo-900 dark:text-indigo-200">
+      <span>{label}</span>
+      <span className="font-mono text-sm">{formatPersianPrice(amount || 0)}</span>
+    </div>
+  );
+}
+
 export function IncomeStatementView({
   incomeStatement,
   startDate,
@@ -20,10 +58,7 @@ export function IncomeStatementView({
   onPeriodChange,
   onApplyIncomeFilter
 }: IncomeStatementViewProps) {
-  // v9.0.114 (TD-563): همان کلیدهای پاسخ سرور (`totalRevenue`، `operatingExpenses`)، نه `totalRevenues` و `expenses`
-  const safeRevenues = statementRows(incomeStatement?.revenues);
-  const safeCostOfSales = statementRows(incomeStatement?.costOfSales);
-  const safeExpenses = statementRows(incomeStatement?.operatingExpenses);
+  const otherIncome = incomeStatement?.totalOtherIncome ?? 0;
   const margin = netProfitMarginPercent(incomeStatement);
 
   return (
@@ -33,7 +68,7 @@ export function IncomeStatementView({
           <TrendingUp className="w-5 h-5 text-emerald-600" />
           <div>
             <h4 className="font-bold text-slate-900 dark:text-white text-sm">صورت سود و زیان دوره‌ای</h4>
-            <p className="text-xs text-slate-500">گزارش درآمدهای عملیاتی، بهای تمام شده، سود ناخالص و سود خالص دوره</p>
+            <p className="text-xs text-slate-500">درآمد فروش، بهای تمام شده، سود ناخالص، سود عملیاتی و سود خالص دوره</p>
             <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">{periodCaption(startDate, endDate)}</p>
           </div>
         </div>
@@ -68,71 +103,19 @@ export function IncomeStatementView({
 
         {/* Income Statement Sections */}
         <div className="space-y-4 text-xs">
-          {/* 1. Revenues */}
-          <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-            <div className="bg-slate-100 dark:bg-slate-700 px-4 py-2.5 font-bold flex justify-between">
-              <span>درآمدهای عملیاتی و فروش (الف)</span>
-              <span className="font-mono text-emerald-600 dark:text-emerald-400">{formatPersianPrice(incomeStatement?.totalRevenue || 0)}</span>
-            </div>
-            <div className="p-3 space-y-1.5">
-              {safeRevenues.length === 0 ? (
-                <div className="text-slate-400 py-1">ثبتی یافت نشد</div>
-              ) : (
-                safeRevenues.map((r, i) => (
-                  <div key={i} className="flex justify-between py-1 border-b border-slate-50 dark:border-slate-750">
-                    <span>{formatPersianCode(r.code)} - {r.name}</span>
-                    <span className="font-mono font-semibold">{formatPersianPrice(r.amount)}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* 2. Cost of Sales */}
-          <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-            <div className="bg-slate-100 dark:bg-slate-700 px-4 py-2.5 font-bold flex justify-between">
-              <span>بهای تمام شده کالای فروش رفته (ب)</span>
-              <span className="font-mono text-rose-600 dark:text-rose-400">{formatPersianPrice(incomeStatement?.totalCostOfSales || 0)}</span>
-            </div>
-            <div className="p-3 space-y-1.5">
-              {safeCostOfSales.length === 0 ? (
-                <div className="text-slate-400 py-1">ثبتی یافت نشد</div>
-              ) : (
-                safeCostOfSales.map((r, i) => (
-                  <div key={i} className="flex justify-between py-1 border-b border-slate-50 dark:border-slate-750">
-                    <span>{formatPersianCode(r.code)} - {r.name}</span>
-                    <span className="font-mono font-semibold">{formatPersianPrice(r.amount)}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Gross Profit Bar */}
-          <div className="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/40 p-3 rounded-xl flex justify-between font-bold text-indigo-900 dark:text-indigo-200">
-            <span>سود ناخالص (الف - ب)</span>
-            <span className="font-mono text-sm">{formatPersianPrice(incomeStatement?.grossProfit || 0)}</span>
-          </div>
-
-          {/* 3. Operating Expenses */}
-          <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-            <div className="bg-slate-100 dark:bg-slate-700 px-4 py-2.5 font-bold flex justify-between">
-              <span>هزینه‌های عمومی، اداری و تشکیلاتی (ج)</span>
-              <span className="font-mono text-rose-600 dark:text-rose-400">{formatPersianPrice(incomeStatement?.totalOperatingExpenses || 0)}</span>
-            </div>
-            <div className="p-3 space-y-1.5">
-              {safeExpenses.length === 0 ? (
-                <div className="text-slate-400 py-1">ثبتی یافت نشد</div>
-              ) : (
-                safeExpenses.map((r, i) => (
-                  <div key={i} className="flex justify-between py-1 border-b border-slate-50 dark:border-slate-750">
-                    <span>{formatPersianCode(r.code)} - {r.name}</span>
-                    <span className="font-mono font-semibold">{formatPersianPrice(r.amount)}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+          <StatementSection title="درآمد فروش و خدمات (الف)" total={incomeStatement?.totalRevenue} rows={incomeStatement?.revenues} totalClassName={GREEN} />
+          <StatementSection title="بهای تمام شده کالای فروش رفته (ب)" total={incomeStatement?.totalCostOfSales} rows={incomeStatement?.costOfSales} totalClassName={RED} />
+          <ProfitBar label="سود ناخالص (الف - ب)" amount={incomeStatement?.grossProfit} />
+          <StatementSection title="هزینه‌های عمومی، اداری و تشکیلاتی (ج)" total={incomeStatement?.totalOperatingExpenses} rows={incomeStatement?.operatingExpenses} totalClassName={RED} />
+          <ProfitBar label="سود عملیاتی (سود ناخالص - ج)" amount={incomeStatement?.operatingProfit} />
+          <StatementSection
+            title="سایر درآمدها و هزینه‌ها (د)"
+            hint="درآمدی که از فروش نیست (حساب کل ۵۲)، مانند سود سپرده و سود تسعیر ارز؛ زیان تسعیر ارز با عدد منفی می‌آید."
+            total={otherIncome}
+            rows={incomeStatement?.otherIncome}
+            totalClassName={otherIncome < 0 ? RED : GREEN}
+          />
+          <ProfitBar label="سود خالص (سود عملیاتی + د)" amount={incomeStatement?.netProfit} />
         </div>
       </div>
     </div>
