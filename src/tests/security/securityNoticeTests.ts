@@ -3,6 +3,8 @@ import { and, eq, gt, inArray, like, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { accounts, appSettings, bankAccounts, integrationDeliveryJobs, notifications, roles, userMessengerLinks, users } from '../../db/schema.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
+import { knownDeviceAccounts, knownDeviceToken } from '../../services/auth/knownDevice.js';
+import { clearTokenVersionGraceForTests } from '../../services/auth/tokenVersionGrace.js';
 import { TestCaseResult } from '../types.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
 import { runCase, type Harness, type ShouldRun } from './workflowTestHarness.js';
@@ -35,6 +37,13 @@ async function deleteAccounts(prefix: string): Promise<void> {
   await orm.delete(userMessengerLinks).where(inArray(userMessengerLinks.userId, mine));
   await orm.delete(users).where(like(users.username, `${prefix}%`));
 }
+
+/** the two cookies of a sign-in or a renewed session, as a browser sends them back */
+function cookiesOf(res: request.Response): { device: string; session: string } {
+  const set = ((res.headers['set-cookie'] ?? []) as unknown as string[]).map(c => c.split(';')[0]);
+  return { device: set.find(c => c.startsWith('known_device=')) ?? '', session: set.find(c => c.startsWith('auth_token=')) ?? '' };
+}
+const csrfOf = (session: string) => JSON.parse(Buffer.from(session.replace('auth_token=', '').split('.')[1], 'base64url').toString()).csrfToken as string;
 
 const codeOf = (res: request.Response) => `${res.status} ${String(res.body?.code ?? '')}`.trim();
 
@@ -87,6 +96,8 @@ async function siteMoneyCase(h: Harness, wrong: string[]): Promise<void> {
     await orm.update(bankAccounts).set({ isActive: 0 }).where(eq(bankAccounts.id, bankId));
     const closed = await put({ lowStockThreshold: Number(form.lowStockThreshold) === 4 ? 5 : 4 }, manager);
     if (closed.status !== 200) wrong.push(`with a closed receiving account the rest was not saved: ${codeOf(closed)}`);
+    const open = await put({ ordersEnabled: true }, manager);
+    if (codeOf(open) !== '422 STOREFRONT_TREASURY_ACCOUNT_CLOSED') wrong.push(`orders on with a closed receiving account: ${codeOf(open)}`);
     const cleared = await put({ treasuryAccountId: 0 }, cashier);
     if (cleared.status !== 200) wrong.push(`the receiving account could not be cleared: ${codeOf(cleared)}`);
     const again = await put({ treasuryAccountId: bankId }, cashier);
@@ -108,6 +119,17 @@ async function siteMoneyCase(h: Harness, wrong: string[]): Promise<void> {
     const own = await put({ cardHolder: 'صاحب تازه' }, self);
     const ownTold = await bell();
     if (own.status !== 200 || ownTold.join() !== SITE_MONEY) wrong.push(`the admin's own change: ${codeOf(own)}, bell [${ownTold.join(' | ')}]`);
+    const ownKey = await h.post('/api/storefront/api-key', {}, self);
+    const ownKeyTold = await bell();
+    if (ownKey.status !== 201 || ownKeyTold.join() !== SITE_KEY) wrong.push(`the admin's own new key: ${codeOf(ownKey)}, bell [${ownKeyTold.join(' | ')}]`);
+
+    // the previous token of a device that has just closed the others moves neither the money nor the key
+    if ((await h.post('/api/auth/sessions/close-others', {}, self)).status !== 200) throw new Error('close-others failed');
+    const late = [await put({ cardHolder: 'صاحب دیگر' }, self), await h.post('/api/storefront/api-key', {}, self)];
+    if (late.some(res => codeOf(res) !== '409 TOKEN_GRACE_REFUSED')) wrong.push(`with the previous token: ${late.map(codeOf).join(', ')}`);
+    if ((await put({ reservationHours: 14 }, self)).status !== 200) wrong.push('the previous token could not save the rest');
+    if ((await bell()).length > 0) wrong.push('a refused request of the previous token rang the bell');
+    clearTokenVersionGraceForTests();
   } finally {
     await orm.delete(appSettings).where(like(appSettings.key, 'sf\\_%'));
     if (saved.length > 0) await orm.insert(appSettings).values(saved);
@@ -137,8 +159,7 @@ async function accountEventsCase(h: Harness, wrong: string[]): Promise<void> {
     const login = async (username: string, cookie = '') => {
       const res = await request(h.app as never).post('/api/login').set('Cookie', cookie).send({ username, password: TEST_PASSWORD });
       if (res.status !== 200) throw new Error(`login of ${username}: ${res.status}`);
-      const set = (res.headers['set-cookie'] as unknown as string[]).map(c => c.split(';')[0]);
-      return { device: set.find(c => c.startsWith('known_device=')) ?? '', session: set.find(c => c.startsWith('auth_token=')) ?? '' };
+      return cookiesOf(res);
     };
 
     // 1) an admin's sign-in from a browser that has not signed in to that account
@@ -152,9 +173,12 @@ async function accountEventsCase(h: Harness, wrong: string[]): Promise<void> {
     await login(owner.username, both.device);
     await expectBell('the first admin again in the shared browser', []);
     const [ids, expiry, signature] = at.device.replace('known_device=', '').split('.');
+    const halfYear = 181 * 24 * 60 * 60 * 1000;
+    if (knownDeviceAccounts(knownDeviceToken([{ id: owner.id, tokenVersion: 0 }], Date.now()), Date.now()).length !== 1) wrong.push('a fresh device token was not read');
     for (const [what, cookie] of Object.entries({
+      'a token past its date': `known_device=${knownDeviceToken([{ id: owner.id, tokenVersion: 0 }], Date.now() - halfYear)}`,
       'a changed signature': `known_device=${ids}.${expiry}.${signature.startsWith('A') ? 'B' : 'A'}${signature.slice(1)}`,
-      'a changed account': `known_device=${ids}-${second.id}.${expiry}.${signature}`,
+      'a changed account': `known_device=${ids}-${second.id}_0.${expiry}.${signature}`,
       'a later expiry': `known_device=${ids}.${Number(expiry) + 1}.${signature}`,
     })) {
       await login(owner.username, cookie);
@@ -171,6 +195,42 @@ async function accountEventsCase(h: Harness, wrong: string[]): Promise<void> {
     if ((await login(clerk.username)).device) wrong.push('a user who is not an admin got the device cookie');
     await expectBell('the sign-in of another user', []);
 
+    // signing the other devices out makes them new again, the one that did it stays known
+    const here = await login(owner.username, at.device);
+    await expectBell('the device before the others are closed', []);
+    const renewed = await request(h.app as never).post('/api/auth/sessions/close-others')
+      .set('Cookie', `${here.session}; ${here.device}`).set('x-csrf-token', csrfOf(here.session)).send({});
+    if (renewed.status !== 200) throw new Error(`close-others: ${renewed.status}`);
+    clearTokenVersionGraceForTests();
+    const known = cookiesOf(renewed).device;
+    await login(owner.username, known);
+    await expectBell('the device that closed the others', []);
+    await login(owner.username, here.device);
+    await expectBell('a device that was signed out', [NEW_DEVICE]);
+    const bare = await login(owner.username, known);
+    const unknown = await request(h.app as never).post('/api/auth/sessions/close-others').set('Cookie', bare.session).set('x-csrf-token', csrfOf(bare.session)).send({});
+    if (unknown.status !== 200 || cookiesOf(unknown).device) wrong.push('a session without the device cookie was given one');
+    clearTokenVersionGraceForTests();
+
+    // a notice that cannot be written stops neither the sign-in nor the lock, and the browser stays new
+    await orm.update(users).set({ isDeleted: 1 }).where(eq(users.id, second.id));
+    await bell();
+    await secondBell();
+    await h.q(`ALTER TABLE notifications ADD CONSTRAINT chk_notice_test CHECK (title NOT IN ('${NEW_DEVICE}', '${LOCKED}')) NOT VALID`);
+    try {
+      if ((await login(owner.username)).device) wrong.push('the browser was remembered although its notice was not written');
+      await orm.update(users).set({ failedLoginCount: ACCOUNT_LOCKOUT_THRESHOLD - 1, lastFailedLoginAt: new Date().toISOString() }).where(eq(users.id, clerk.id));
+      if (!(await recordFailedAttempt(clerk.username, '10.9.8.9')).locked) wrong.push('the account was not locked without its notice');
+      if ((await h.q('SELECT locked_until FROM users WHERE id = $1', [clerk.id]))[0].locked_until === null) wrong.push('the lock was not stored without its notice');
+    } finally {
+      await h.q('ALTER TABLE notifications DROP CONSTRAINT chk_notice_test');
+      await orm.update(users).set({ failedLoginCount: 0, lockedUntil: null, lastFailedLoginAt: null }).where(eq(users.id, clerk.id));
+    }
+    const back = await login(owner.username);
+    await expectBell('the next sign-in of that browser', [NEW_DEVICE]);
+    await expectBell('a deleted admin', [], secondBell);
+    await orm.update(users).set({ isDeleted: 0 }).where(eq(users.id, second.id));
+
     // 2) roles: the admin who did it is left out, except when an account becomes an admin
     await secondBell();
     const edit = await h.put(`/api/users/${clerk.id}`, { full_name: 'کارمند', role: otherRole.code });
@@ -183,9 +243,7 @@ async function accountEventsCase(h: Harness, wrong: string[]): Promise<void> {
     await expectBell('a permission added to a role', [ROLE_PERMISSIONS]);
     await permissions(['customers.view', 'customers.manage']);
     await expectBell('a role saved as it was', []);
-    const ownerSession = await login(owner.username, at.device);
-    const csrf = JSON.parse(Buffer.from(ownerSession.session.replace('auth_token=', '').split('.')[1], 'base64url').toString()).csrfToken as string;
-    const asOwner = { cookie: ownerSession.session, csrfToken: csrf };
+    const asOwner = { cookie: back.session, csrfToken: csrfOf(back.session) };
     await secondBell();
     await h.put(`/api/users/${clerk.id}`, { full_name: 'کارمند', role: clerkRole.code }, asOwner);
     await expectBell('the owner\'s own role edit', []);
@@ -239,7 +297,7 @@ export async function runSecurityNoticeTests(shouldRun: ShouldRun): Promise<Test
     await runCase(results, {
       id: 'sec_account_event_notices',
       name: 'The system admins are told of an admin\'s sign-in from a new browser, a locked account, a changed role and a new admin account',
-      details: 'the signed device cookie silences the notice only for its own accounts and opens nothing by itself; a changed cookie counts as new; a role edit leaves out the admin who made it, a new admin account does not; the lock is told once, on the failure that starts it, and never for an unknown username; the messenger gets the fixed sentence and a link',
+      details: 'the signed device cookie silences the notice only for its own accounts and opens nothing by itself; a changed cookie, one past its date and one of a device that was signed out count as new; a notice that fails stops neither the sign-in nor the lock; a deleted admin is not told; a role edit leaves out the admin who made it, a new admin account does not; the lock is told once, on the failure that starts it, and never for an unknown username; the messenger gets the fixed sentence and a link',
     }, accountEventsCase);
   }
   return results;

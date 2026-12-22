@@ -645,6 +645,13 @@ export default function ActivityLogsPage() {
                               </div>
                             )}
 
+                            {selectedLog.details.newDevice === true && (
+                              <div className="bg-white p-3 rounded-lg border border-amber-200 bg-amber-50/30">
+                                <span className="text-amber-600 block mb-0.5 text-2xs">مرورگر یا دستگاه:</span>
+                                <span className="font-bold text-amber-800">تازه؛ پیش‌تر با آن وارد این حساب نشده بود</span>
+                              </div>
+                            )}
+
                             {selectedLog.details.remainingAttempts !== undefined && (
                               <div className="bg-white p-3 rounded-lg border border-amber-200 bg-amber-50/30">
                                 <span className="text-amber-600 block mb-0.5 text-2xs">فرصت‌های باقیمانده ورود:</span>

@@ -19,7 +19,7 @@ import {
 } from '../../lib/storefront/storefrontRules.js';
 import { OPEN_ORDERS_PER_PHONE_DEFAULT, OPEN_ORDERS_PER_PHONE_MAX } from '../../lib/storefront/storefrontOrderRules.js';
 import {
-  STOREFRONT_MONEY_FIELDS, STOREFRONT_MONEY_PERMISSION, STOREFRONT_SETTING_KEYS as KEYS,
+  STOREFRONT_ACCOUNT_CLOSED_MESSAGE, STOREFRONT_MONEY_FIELDS, STOREFRONT_MONEY_PERMISSION, STOREFRONT_SETTING_KEYS as KEYS,
   type StorefrontSettingValues, type StorefrontSettingsInput, type StorefrontSettingsView, type StorefrontTreasuryAccount,
 } from '../../lib/storefront/storefrontContracts.js';
 import { activeWarehouses, storefrontWarehouseCode } from './storefrontStock.js';
@@ -193,6 +193,7 @@ function checkedInput(input: StorefrontSettingValues, priceLists: string[], ware
   // while orders are off, a stored account that has since been closed does not stop a save: who may not change it could save nothing
   const keptAccount = input.ordersEnabled !== true && input.treasuryAccountId === storedTreasuryId;
   if (input.treasuryAccountId !== 0 && !keptAccount && !treasuryIds.includes(input.treasuryAccountId)) {
+    if (input.treasuryAccountId === storedTreasuryId) throw new ValidationError(STOREFRONT_ACCOUNT_CLOSED_MESSAGE, undefined, 'STOREFRONT_TREASURY_ACCOUNT_CLOSED');
     throw new ValidationError('حساب دریافت کارت‌به‌کارت باید یک حساب بانکی ریالیِ فعال با سرفصل حسابداری باشد.', undefined, 'STOREFRONT_TREASURY_ACCOUNT_INVALID');
   }
   if (!Number.isInteger(input.openOrdersPerPhone) || input.openOrdersPerPhone < 1 || input.openOrdersPerPhone > OPEN_ORDERS_PER_PHONE_MAX) {

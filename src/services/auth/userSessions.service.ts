@@ -15,6 +15,7 @@ import { assertManageableAccount, grantorPermissions } from '../users/grantBound
 import {
   insertSession, invalidateSessionCache, newSessionId, sessionIdOfClaims, type SessionTokenClaims,
 } from './sessionStore.js';
+import { keepDeviceKnown } from './knownDevice.js';
 import { allowPreviousTokenVersion, refuseTokenGrace } from './tokenVersionGrace.js';
 
 /**
@@ -71,6 +72,7 @@ export async function renewSessionCookie(
   req: Request, res: Response, user: SessionUser, csrfToken: string = req.user?.csrfToken || generateCsrfToken(),
 ): Promise<{ token: string; csrfToken: string }> {
   refuseTokenGrace(req);
+  keepDeviceKnown(req, res, user);
   const lifetime = await sessionLifetimeOfRole(user.role);
   const sid = currentSessionId(req);
   if (!sid) return issueSessionCookie(req, res, user, lifetime);

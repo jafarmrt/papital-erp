@@ -54,7 +54,22 @@ describe('the bank of the site card against the receiving account', () => {
     expect(bankCodeOfAccount({ bankName: 'ملت', cardNumber: MELLI_CARD })).toBe('017');
     expect(bankCodeOfAccount({})).toBe('');
     // every bank of the table is known by its own name, long or short; «توسعه» and «توسعه صادرات» stay apart
-    for (const [code, bank] of Object.entries(SHEBA_BANKS_CODE)) expect(bankCodeOfAccount({ bankName: `بانک ${bank.shortName}` }), bank.shortName).toBe(code);
+    for (const [code, bank] of Object.entries(SHEBA_BANKS_CODE)) {
+      for (const bankName of [bank.shortName, bank.name, `بانک ${bank.shortName}`, `${bank.name} شعبه شهر ری`]) expect(bankCodeOfAccount({ bankName }), bankName).toBe(code);
+    }
+  });
+
+  it('a bank name that is also an ordinary word counts only when it is said to be the bank', () => {
+    const read = (bankName: string) => bankCodeOfAccount({ bankName });
+    expect(read('شعبه شهر ری بانک ملت')).toBe('012');
+    expect(read('شعبه توسعه بانک صادرات')).toBe('019');
+    expect(read('شهر کرد - بانک صادرات')).toBe('019');
+    expect(read('توسعه و تعاون')).toBe('022');
+    expect(read('بانک ایران و ونزوئلا')).toBe('095');
+    expect(read('مؤسسه اعتباری ملل')).toBe('075');
+    expect(read('ملت شعبه مرکزی')).toBe('012');
+    // not sure is not said
+    for (const name of ['شهر کرد صادرات', 'شعبه شهر ری', 'حساب دی', 'بانک', '']) expect(read(name), name).toBe('');
   });
 
   it('warns only when both banks are known and differ', () => {
@@ -76,6 +91,9 @@ describe('the bank of the site card against the receiving account', () => {
     expect(siteBankWarning({ cardNumber: '6273810000000000', iban: '', treasuryAccountId: 1 }, sepah)).toBeNull();
     expect(siteBankWarning({ cardNumber: '', iban: 'IR000630000000000000000001', treasuryAccountId: 1 }, sepah)).toBeNull();
     expect(siteBankWarning({ cardNumber: '6362140000000000', iban: '', treasuryAccountId: 2 }, ACCOUNTS)).toBeNull();
+    expect(siteBankWarning({ cardNumber: '6395990000000000', iban: 'IR000520000000000000000001', treasuryAccountId: 1 }, sepah)).toBeNull();
+    // a code this version of the form does not know says nothing
+    expect(siteBankWarning({ cardNumber: MELLI_CARD, iban: '', treasuryAccountId: 1 }, [{ ...sepah[0], bankCode: '999' }])).toBeNull();
   });
 });
 
@@ -83,7 +101,7 @@ describe('the site settings by permission', () => {
   it('a holder of the treasury key sees the warning as soon as the account is chosen, and may save', async () => {
     permissions.current = ['storefront.view', 'storefront.manage', 'accounting.treasury'];
     await open('settings', view());
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('');
     fireEvent.change(screen.getByLabelText('حساب دریافت کارت‌به‌کارت'), { target: { value: '1' } });
     expect(screen.getByRole('status').textContent).toContain('ولی این حساب از «بانک ملت»');
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره تنظیمات' }));
@@ -97,9 +115,13 @@ describe('the site settings by permission', () => {
     await open('settings', view({ treasuryAccountId: 9 }));
     for (const label of ['شماره کارت', 'شماره شبا', 'نام صاحب حساب', 'نام بانک', 'حساب دریافت کارت‌به‌کارت']) expect(isLocked(label)).toBe(true);
     for (const label of ['مهلت پرداخت و رزرو (ساعت)', 'شماره واتس‌اپ فروشگاه', 'سایت سفارش می‌گیرد']) expect(isLocked(label)).toBe(false);
-    expect(screen.getByText(/مجوز «عملیات خزانه‌داری»/)).toBeTruthy();
+    expect(document.getElementById(screen.getByLabelText('حساب دریافت کارت‌به‌کارت').getAttribute('aria-describedby') ?? '')?.textContent).toContain('مجوز «عملیات خزانه‌داری»');
     // an account that was closed since is named, not shown as «انتخاب نشده»
     expect((screen.getByLabelText('حساب دریافت کارت‌به‌کارت') as HTMLSelectElement).selectedOptions[0].textContent).toBe('حساب پیشین (دیگر قابل استفاده نیست)');
+    // with orders on it stops the save, so the form says what is left to do
+    expect(screen.getByRole('status').textContent).toBe('');
+    fireEvent.click(screen.getByLabelText('سایت سفارش می‌گیرد'));
+    expect(screen.getByRole('status').textContent).toContain('حساب دیگری انتخاب نکند');
   });
 
   it('the key of the site is made only by its own permission, which no role template gives', async () => {

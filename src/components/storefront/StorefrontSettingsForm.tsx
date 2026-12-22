@@ -6,7 +6,7 @@ import { RialEquivalent } from '../common/RialEquivalent';
 import { useSaveStorefrontSettingsMutation } from '../../hooks/queries/useStorefrontQueries';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { useHasPermission } from '../../contexts/AuthContext';
-import { STOREFRONT_MONEY_PERMISSION, type StorefrontSettingsInput, type StorefrontSettingsView } from '../../lib/storefront/storefrontContracts';
+import { STOREFRONT_ACCOUNT_CLOSED_MESSAGE, STOREFRONT_MONEY_PERMISSION, type StorefrontSettingsInput, type StorefrontSettingsView } from '../../lib/storefront/storefrontContracts';
 import { siteBankWarning } from '../../lib/storefront/siteBankWarning';
 import {
   APPROVAL_HOURS_DEFAULT, LOW_STOCK_THRESHOLD_MAX, RESERVATION_HOURS_MAX, STOCK_DISPLAYS, STOCK_DISPLAY_TITLES, approvalReminderHours, cardNumberError, ibanError, whatsappNumberError, type StockDisplay,
@@ -48,8 +48,8 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
   const cardProblem = cardNumberError(form.cardNumber);
   const ibanProblem = ibanError(form.iban);
   const whatsappProblem = whatsappNumberError(form.whatsappNumber);
-  const bankWarning = siteBankWarning(form, view.treasuryAccounts);
   const accountClosed = form.treasuryAccountId !== 0 && !view.treasuryAccounts.some(a => a.id === form.treasuryAccountId);
+  const accountWarning = accountClosed && form.ordersEnabled ? STOREFRONT_ACCOUNT_CLOSED_MESSAGE : siteBankWarning(form, view.treasuryAccounts);
   const effective = view.warehouses.find(w => w.code === view.effectiveWarehouseCode);
 
   const submit = () => {
@@ -74,7 +74,7 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
         <section aria-label="پرداخت کارت به کارت" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
           <h3 className="text-sm font-black text-slate-800">پرداخت کارت به کارت</h3>
           <p className={hint}>این‌ها پس از ثبت سفارش به خریدار نشان داده می‌شوند. تا وقتی کارت یا شبا خالی است، سایت سفارش پرداختی نمی‌گیرد.</p>
-          {canManage && !mayMoveMoney && <p className={moneyNote}>{MONEY_LOCKED_NOTE}</p>}
+          {canManage && !mayMoveMoney && <p id={`${id}-locked`} className={moneyNote}>{MONEY_LOCKED_NOTE}</p>}
           <fieldset disabled={!mayMoveMoney} aria-label="مشخصات کارت و شبا" className="grid gap-3 md:grid-cols-2">
             <div>
               <label htmlFor={`${id}-card`} className={label}>شماره کارت</label>
@@ -108,13 +108,16 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label htmlFor={`${id}-treasury`} className={label}>حساب دریافت کارت‌به‌کارت</label>
-              <select id={`${id}-treasury`} disabled={!mayMoveMoney} className={field} value={form.treasuryAccountId} onChange={e => set('treasuryAccountId', Number(e.target.value) || 0)}>
+              <select id={`${id}-treasury`} disabled={!mayMoveMoney} aria-describedby={canManage && !mayMoveMoney ? `${id}-locked` : undefined} className={field} value={form.treasuryAccountId} onChange={e => set('treasuryAccountId', Number(e.target.value) || 0)}>
                 <option value={0}>انتخاب نشده</option>
                 {accountClosed && <option value={form.treasuryAccountId}>حساب پیشین (دیگر قابل استفاده نیست)</option>}
                 {view.treasuryAccounts.map(a => <option key={a.id} value={a.id}>{a.bankName ? `${a.title} (${a.bankName})` : a.title}</option>)}
               </select>
               <p className={hint}>حساب خزانه‌ای که کارت یا شبای بالا به آن وصل است. با تأیید هر پرداخت، دریافت در همین حساب ثبت می‌شود.</p>
-              {bankWarning && <p role="status" className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-800">{bankWarning}</p>}
+              {/* always on the page: a screen reader reads a status only when its text changes, not when it appears with its text */}
+              <div role="status" aria-label="هشدار حساب دریافت">
+                {accountWarning && <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-800">{accountWarning}</p>}
+              </div>
             </div>
             <div>
               <label htmlFor={`${id}-open`} className={label}>سقف سفارش پرداخت‌نشدهٔ هر شماره همراه</label>

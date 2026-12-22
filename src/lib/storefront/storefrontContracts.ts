@@ -76,6 +76,8 @@ export type StorefrontSettingValues = StorefrontSettingsInput & { approvalHours:
  */
 export const STOREFRONT_MONEY_FIELDS = ['cardNumber', 'cardHolder', 'bankName', 'iban', 'treasuryAccountId'] as const satisfies ReadonlyArray<keyof StorefrontSettingsInput>;
 export const STOREFRONT_MONEY_PERMISSION = 'accounting.treasury';
+/** Orders are on and the receiving account was closed since: the save is refused, and the form says so before it is sent */
+export const STOREFRONT_ACCOUNT_CLOSED_MESSAGE = 'حسابی که پول سفارش‌های سایت در آن ثبت می‌شد دیگر قابل استفاده نیست. تا کسی با مجوز «عملیات خزانه‌داری» حساب دیگری انتخاب نکند، این تنظیمات فقط با خاموش کردن «سایت سفارش می‌گیرد» ذخیره می‌شود.';
 /** Making the key of the site app stops the site until the new one is on its server, so it has a permission of its own */
 export const STOREFRONT_KEY_PERMISSION = 'storefront.key';
 

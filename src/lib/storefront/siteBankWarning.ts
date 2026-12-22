@@ -7,20 +7,30 @@ import type { StorefrontSettingsInput, StorefrontTreasuryAccount } from './store
  */
 
 /** banks that were merged into another: their old cards and Shebas still work, on an account of the bank that took them over */
-const MERGED_INTO: Readonly<Record<string, string>> = { '062': '017', '063': '015', '065': '015', '073': '015', '079': '015' };
+const MERGED_INTO: Readonly<Record<string, string>> = { '052': '015', '062': '017', '063': '015', '065': '015', '073': '015', '079': '015' };
 const sameBank = (a: string, b: string) => (MERGED_INTO[a] ?? a) === (MERGED_INTO[b] ?? b);
 
-const words = (text: string) => text.replace(/ي/g, 'ی').replace(/ك/g, 'ک').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-const BANK_NAMES = Object.entries(SHEBA_BANKS_CODE).map(([code, bank]) => ({ code, words: words(bank.shortName) }));
+/** the words of a name in one spelling; the «و» of «ایران و ونزوئلا» is left out, since it is often not typed */
+const words = (text: string) => text.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ؤ/g, 'و').split(/[^\p{L}\p{N}]+/u).filter(word => word && word !== 'و');
+const BANK_WORDS = new Set(['بانک', 'موسسه']);
+const BANK_NAMES = Object.entries(SHEBA_BANKS_CODE)
+  .flatMap(([code, bank]) => [bank.name, bank.shortName].map(name => ({ code, words: words(name) })))
+  .sort((a, b) => b.words.length - a.words.length);
 
-/** The bank named first in a typed bank name («بانک ملت شعبه شهر ری» is Mellat); of two that start together, the longer name */
+/**
+ * The bank of a typed bank name. Many bank names are ordinary words too («شهر», «توسعه», «تجارت»), so the one said to be a bank
+ * counts: «شعبه شهر ری بانک ملت» is Mellat. Without «بانک» a name counts only when the text starts with it and names no other.
+ */
 function bankCodeNamed(text: string): string {
   const typed = words(text);
-  for (let at = 0; at < typed.length; at++) {
-    const [found] = BANK_NAMES.filter(b => b.words.every((word, i) => typed[at + i] === word)).sort((a, b) => b.words.length - a.words.length);
-    if (found) return found.code;
+  const named: Array<{ code: string; at: number; asBank: boolean }> = [];
+  for (let at = 0; at < typed.length;) {
+    const bank = BANK_NAMES.find(b => b.words.every((word, i) => typed[at + i] === word));
+    if (bank) named.push({ code: bank.code, at, asBank: BANK_WORDS.has(typed[at - 1]) || bank.words.some(word => BANK_WORDS.has(word)) });
+    at += bank?.words.length ?? 1;
   }
-  return '';
+  const said = named.find(n => n.asBank) ?? (named.length === 1 && named[0].at === 0 ? named[0] : undefined);
+  return said?.code ?? '';
 }
 
 /** The three-digit bank code of a treasury account: from its own Sheba, else its card, else the bank name typed for it; '' = not recognised */
@@ -32,7 +42,8 @@ export function siteBankWarning(
   form: Pick<StorefrontSettingsInput, 'cardNumber' | 'iban' | 'treasuryAccountId'>, accounts: readonly StorefrontTreasuryAccount[],
 ): string | null {
   const accountBank = accounts.find(a => a.id === form.treasuryAccountId)?.bankCode;
-  if (!accountBank) return null;
+  const accountBankName = accountBank ? SHEBA_BANKS_CODE[accountBank]?.name : undefined;
+  if (!accountBank || !accountBankName) return null;
   const card = getIranianBankFromCard(form.cardNumber);
   const sheba = getIranianBankFromSheba(form.iban);
   const cardDiffers = card !== null && !sameBank(card.code, accountBank);
@@ -40,5 +51,5 @@ export function siteBankWarning(
   if (!cardDiffers && !shebaDiffers) return null;
   const paidTo = cardDiffers && shebaDiffers && sameBank(card.code, sheba.code) ? `کارت و شبای سایت از «${card.name}» است`
     : [cardDiffers ? `کارت سایت از «${card.name}» است` : '', shebaDiffers ? `شبای سایت از «${sheba.name}» است` : ''].filter(Boolean).join(' و ');
-  return `${paidTo}، ولی این حساب از «${SHEBA_BANKS_CODE[accountBank].name}». پول خریدار به همان کارت یا شبا می‌رود و دریافتش در این حساب ثبت می‌شود. اگر این تفاوت عمدی نیست، کارت، شبا یا حساب را درست کنید.`;
+  return `${paidTo}، ولی این حساب از «${accountBankName}». پول خریدار به همان کارت یا شبا می‌رود و دریافتش در این حساب ثبت می‌شود. اگر این تفاوت عمدی نیست، کارت، شبا یا حساب را درست کنید.`;
 }
