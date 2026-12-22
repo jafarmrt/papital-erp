@@ -345,7 +345,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
               <div>
                 <label htmlFor={`${fieldId}-exchange-rate`} className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   <span>نرخ تسعیر {selectedBank?.currency} (ریال برای هر واحد) *</span>
-                  <HelpBadge text="تراکنش حساب ارزی بدون نرخ تسعیر ثبت نمی‌شود؛ سند حسابداری با همین نرخ به ریال تسعیر می‌شود." />
+                  <HelpBadge text="تراکنش حساب ارزی بدون نرخ تسعیر ثبت نمی‌شود؛ سند حسابداری با همین نرخ به ریال تسعیر می‌شود و اگر با نرخ ماندهٔ مشتری یا تأمین‌کننده فرق داشته باشد، تفاوت به سود یا زیان تسعیر ارز می‌رود." />
                 </label>
                 <DecimalInput
                   id={`${fieldId}-exchange-rate`}
