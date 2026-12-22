@@ -326,7 +326,8 @@ fi
 
 TARGET_DB="${2:-$DB_NAME}"
 OLD_DB="${TARGET_DB}_before_restore_${TIMESTAMP}"
-OTHERS="$(psql "$(url_for_db "$TARGET_DB")" -X -tA -c "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()" 2>/dev/null || echo 0)"
+# only client sessions count: PostgreSQL's own workers (autovacuum starts by itself on a database just restored) stop for the rename
+OTHERS="$(psql "$(url_for_db "$TARGET_DB")" -X -tA -c "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = 'client backend'" 2>/dev/null || echo 0)"
 [ "$OTHERS" = "0" ] || fail "$OTHERS other session(s) are connected to $TARGET_DB — stop the service first (systemctl stop papital-erp); nothing was changed"
 TARGET_EXISTS="$(admin_sql "SELECT 1 FROM pg_database WHERE datname = '$TARGET_DB'")" || fail "cannot read the database list"
 if [ "$TARGET_EXISTS" = "1" ]; then
