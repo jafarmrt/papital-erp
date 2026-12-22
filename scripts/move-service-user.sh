@@ -359,7 +359,7 @@ APP_DIR="$APP_DIR" CRON_FILE="$CRON_FILE" bash scripts/install-ops-cron.sh "$NEW
 bad="$(running_jobs | tr '\n' ' ')"
 [ -z "$bad" ] || die "${bad% } started just now; run this again when it has finished"
 # a monitor run root started a moment ago finishes first, or it would leave root's files behind
-for _ in $(seq 1 30); do pgrep -f "^([^ ]*/)?bash $APP_DIR/scripts/monitor\.sh( |\$)" >/dev/null 2>&1 || break; sleep 2; done
+for _ in $(seq 1 30); do pgrep -f "^([^ ]*/)?bash ($APP_DIR|$GIVEN_DIR)/scripts/monitor\.sh( |\$)" >/dev/null 2>&1 || break; sleep 2; done
 
 log "[4/5] Stopping the service, handing over the folders, starting it as $NEW_USER"
 STOPPED_AT="$(date +%s)"

@@ -180,6 +180,18 @@ describe('backup_monthly: the first good backup of each Jalali month is kept', (
     };
     fs.mkdirSync(path.join(s.app, 'scripts'));
     fs.writeFileSync(path.join(s.app, 'scripts/backup.sh'), '');
+    if (process.getuid?.() === 0) {
+      // what root's jobs left in the folders of that user goes to it; a folder of another user is left alone
+      const uid = Number(spawnSync('id', ['-u', 'daemon'], { encoding: 'utf8' }).stdout);
+      fs.writeFileSync(path.join(s.app, '.env'), `BACKUP_DIR=${s.backups}\n`);
+      const marker = path.join(s.backups, '.last_daily_ok');
+      fs.writeFileSync(marker, 'x');
+      install('daemon');
+      expect(fs.statSync(marker).uid).toBe(0);
+      fs.chownSync(s.backups, uid, uid);
+      install('daemon');
+      expect(fs.statSync(marker).uid).toBe(uid);
+    }
     expect(install('daemon')).toMatch(/^30 2 \* \* \* daemon bash /m);
     expect(install('')).toMatch(/^30 2 \* \* \* root bash /m);
   });
