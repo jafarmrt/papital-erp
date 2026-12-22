@@ -40,7 +40,7 @@ describe('the financial ratios page', () => {
     expect(card('دوره گردش کالا و انبار').textContent).toContain('۹۰ روز دوره');
   });
 
-  it('shows «—» and no badge for a ratio without a value', () => {
+  it('shows a dash and no badge for a ratio without a value', () => {
     view(report({ totalRevenue: 0, totalCostOfSales: 0, netProfit: 0, grossProfit: 0, operatingProfit: 0 }));
     const margin = card('حاشیه سود خالص');
     expect(margin.textContent).toContain('—');
@@ -71,7 +71,7 @@ describe('the financial ratios page', () => {
     expect(screen.getByText('تا این تاریخ مبلغی نیست')).toBeTruthy();
   });
 
-  it('«همراه اسناد اختتامیه» asks again for the chosen currency', async () => {
+  it('the closing vouchers switch asks again for the chosen currency', async () => {
     fetchJson.mockResolvedValue({ report: report({}, { currency: 'EUR' }) });
     const nothing = vi.fn(async () => {});
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
