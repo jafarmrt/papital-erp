@@ -43,6 +43,7 @@ const ACTION_BADGE_STYLES: Record<string, { className: string; icon: typeof Hist
   DELETE: { className: 'bg-rose-50 text-rose-700 border-rose-200', icon: Trash2 },
   LOGIN: { className: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: KeyRound },
   LOGIN_FAILED: { className: 'bg-rose-50 text-rose-700 border-rose-300', icon: AlertCircle },
+  LOGIN_CODE_ASKED: { className: 'bg-amber-50 text-amber-700 border-amber-200', icon: KeyRound },
   LOGOUT: { className: 'bg-slate-100 text-slate-700 border-slate-300', icon: LogOut },
   SETTING_CHANGE: { className: 'bg-purple-50 text-purple-700 border-purple-200', icon: SettingsIcon },
   PURGE: { className: 'bg-orange-50 text-orange-700 border-orange-300', icon: Trash2 },

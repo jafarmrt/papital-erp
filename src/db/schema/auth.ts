@@ -1,5 +1,5 @@
 import { sql, type AnyColumn, type SQL } from 'drizzle-orm';
-import { pgTable, text, serial, integer, jsonb, timestamp, index, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { check, pgTable, text, serial, integer, jsonb, timestamp, index, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
@@ -105,4 +105,19 @@ export const userSessions = pgTable('user_sessions', {
 }, (table) => ({
   uq_user_sessions_sid: uniqueIndex('uq_user_sessions_sid').on(table.sid),
   idx_user_sessions_user_id: index('idx_user_sessions_user_id').on(table.userId, table.id),
+}));
+
+/**
+ * The second sign-in step of a user (full review, package 1; `src/services/auth/secondStep.service.ts`): no row or an empty
+ * `enabledAt` = off, the way every account starts. `secret` is the key of the authenticator app, encrypted with
+ * `ERP_SECRETS_KEY`; a key without `enabledAt` waits for its first right code. `lastUsedStep` keeps a code from being used twice.
+ */
+export const userSecondSteps = pgTable('user_second_steps', {
+  userId: integer('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  secret: text('secret').notNull().default(''),
+  enabledAt: timestamp('enabled_at', { withTimezone: true, mode: 'string' }),
+  lastUsedStep: integer('last_used_step').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+}, (table) => ({
+  chk_user_second_steps_secret: check('chk_user_second_steps_secret', sql`${table.enabledAt} IS NULL OR ${table.secret} <> ''`),
 }));

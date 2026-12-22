@@ -12,6 +12,7 @@ import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { PERMISSION_CATALOG, PERMISSION_KEYS, isSystemAdminRole } from '../lib/permissions/permissionCatalog.js';
 import { createRole, deleteRole, updateRole } from '../services/users/roleAdmin.service.js';
 import { createUser, deleteUser, restoreUser, updateOwnProfile, updateUser } from '../services/users/userAccount.service.js';
+import { readManagedSecondStep, turnOffManagedSecondStep } from '../services/auth/secondStep.service.js';
 import { closeAllUserSessionsByAdmin, closeUserSessionByAdmin, listManagedUserSessions, renewSessionCookie } from '../services/auth/userSessions.service.js';
 import { refuseTokenGraceOnWrites } from '../services/auth/tokenVersionGrace.js';
 import { workflowsRequiringRole } from '../services/workflow/transitionRoles.js';
@@ -266,6 +267,15 @@ router.delete('/users/:id/sessions/:sessionId', authorizePermission('users.manag
 
 router.post('/users/:id/sessions/close-all', authorizePermission('users.manage'), validate(userParamsSchema.extend({ body: z.object({}).strict() })), asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await closeAllUserSessionsByAdmin(req, Number(req.params.id))) });
+}));
+
+// the second sign-in step of another user: whether it is on, and turning it off for a lost phone (`secondStep.service.ts`)
+router.get('/users/:id/second-step', authorizePermission('users.manage'), validate(userParamsSchema), asyncHandler(async (req, res) => {
+  res.json(await readManagedSecondStep(req, Number(req.params.id)));
+}));
+
+router.post('/users/:id/second-step/turn-off', authorizePermission('users.manage'), validate(userParamsSchema.extend({ body: z.object({}).strict() })), asyncHandler(async (req, res) => {
+  res.json(await turnOffManagedSecondStep(req, Number(req.params.id)));
 }));
 
 export default router;

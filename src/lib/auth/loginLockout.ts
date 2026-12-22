@@ -25,6 +25,11 @@ export function passwordChangeLockoutMessage(minutes: number): string {
   return `تغییر رمز به دلیل واردکردن پیاپی رمز فعلی نادرست موقتاً بسته است؛ ${persianDigits(minutes)} دقیقه دیگر دوباره تلاش کنید.`;
 }
 
+/** Full review, package 1: turning the second sign-in step on or off, after wrong passwords or wrong codes in a row */
+export function secondStepLockoutMessage(minutes: number): string {
+  return `به دلیل رمز یا کد نادرست پیاپی، تغییر ورود دومرحله‌ای موقتاً بسته است؛ ${persianDigits(minutes)} دقیقه دیگر دوباره تلاش کنید.`;
+}
+
 /** دقیقه‌های باقی‌مانده تا پایان پنجره، دست‌کم ۱ */
 export function minutesUntil(resetTime: Date | number | undefined, now: number = Date.now()): number {
   const at = resetTime instanceof Date ? resetTime.getTime() : Number(resetTime);

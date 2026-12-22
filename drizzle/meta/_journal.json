@@ -428,6 +428,13 @@
       "when": 1800223100000,
       "tag": "0060_security_notice_category",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1800233100000,
+      "tag": "0061_user_second_steps",
+      "breakpoints": true
     }
   ]
 }

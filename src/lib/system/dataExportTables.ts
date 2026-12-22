@@ -164,6 +164,7 @@ export const DATA_EXPORT_EXCLUDED_TABLES: Readonly<Record<string, string>> = {
   storefront_sms_codes: 'کدهای موقت ورود پیامکی سایت',
   storefront_email_codes: 'کدهای موقت تأیید ایمیل سایت',
   user_sessions: 'نشست‌های ورود دستگاه‌ها، نشانی IP و شناسه نشست را دارد',
+  user_second_steps: 'کلید رمزشدهٔ برنامهٔ کدساز برای ورود دومرحله‌ای همکاران',
   storefront_buyer_sessions: 'نشست‌های ورود خریداران سایت که با ورود دوباره ساخته می‌شوند',
   storefront_password_tokens: 'پیوندهای یک‌بارمصرف و کوتاه‌عمر تعیین رمز خریداران سایت',
   user_notification_preferences: 'انتخاب‌های شخصی همکاران برای اعلان در پیام‌رسان',
