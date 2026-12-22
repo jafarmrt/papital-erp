@@ -23,6 +23,7 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+- Reports piece 1: in «سن مطالبات و بدهی‌ها» and the dashboard's aged receivables a voided document, receipt or payment no longer settles an old debt, and the debt of a cheque that bounced and went back keeps its own age. The balance, the draft share and the «oldest first» rule are unchanged. No migration.
 - Dev tooling: jsdom 26.1 → 31.3 (the browser stand-in of the Vitest tests, a devDependency; parse5 7.3 → 8.1.1, GHSA-wp8c-jm64-5g84, stopped the CI audit gate). Nothing of it is in the server or browser bundle, so no server step. Start plan of the improvements after the full review: docs/roadmap/V12_FULL_REVIEW_FIX_START_PLAN.md.
 
 ### v12.6.3 — پنهان کردن و ترتیب کالکشن‌ها
