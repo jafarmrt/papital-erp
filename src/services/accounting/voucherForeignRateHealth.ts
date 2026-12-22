@@ -23,8 +23,8 @@ export interface VoucherWithoutForeignRate {
   /** شماره ردیف‌های بی نرخ در سند */
   rows: number[];
   currencies: string[];
-  /** v12: the treasury account whose opening balance the voucher holds, or null for any other voucher */
-  openingBank: string | null;
+  /** v12: the treasury account whose opening balance the voucher holds (title null once the account is deleted), or null for any other voucher */
+  openingBank: { title: string | null } | null;
   /** v12: a draft correction of that account's rate waits for its approval */
   correctionWaits: boolean;
 }
@@ -54,7 +54,7 @@ export async function findVouchersWithoutForeignRate(): Promise<VoucherWithoutFo
     SELECT l.*, b.title AS bank_title, (l.bank_id IS NOT NULL AND l.status <> 'draft' AND COALESCE(o.all_net, 0) = 0) AS correction_waits
       FROM listed l
       LEFT JOIN opening o ON o.bank_id = l.bank_id
-      LEFT JOIN bank_accounts b ON b.id = l.bank_id
+      LEFT JOIN bank_accounts b ON b.id = l.bank_id AND COALESCE(b.is_deleted, 0) = 0
      WHERE l.bank_id IS NULL
         OR COALESCE(CASE WHEN l.status = 'draft' THEN o.all_net ELSE o.approved_net END, 0) <> 0
      ORDER BY l.date, l.voucher_number
@@ -67,16 +67,17 @@ export async function findVouchersWithoutForeignRate(): Promise<VoucherWithoutFo
     description: String(r.description ?? ''),
     rows: (Array.isArray(r.row_orders) ? r.row_orders : []).map(Number),
     currencies: (Array.isArray(r.currencies) ? r.currencies : []).map(String),
-    openingBank: r.bank_id === null || r.bank_id === undefined ? null : String(r.bank_title ?? ''),
+    openingBank: r.bank_id === null || r.bank_id === undefined ? null : { title: typeof r.bank_title === 'string' ? r.bank_title : null },
     correctionWaits: r.correction_waits === true,
   }));
 }
 
 function adviceOf(entry: VoucherWithoutForeignRate): string {
   if (entry.openingBank === null) return '';
+  if (entry.openingBank.title === null) return ' حساب خزانهٔ این سند حذف شده است؛ ارزش ریالی آن را با سند دستی اصلاح کنید.';
   return entry.correctionWaits
     ? ' سند اصلاح نرخ این حساب پیش‌نویس است؛ با تأیید آن این سند از فهرست می‌رود.'
-    : ` نرخ روز آغاز حساب «${entry.openingBank}» را در ویرایش همان حساب خزانه وارد کنید.`;
+    : ` نرخ روز آغاز حساب «${entry.openingBank.title}» را در ویرایش همان حساب خزانه وارد کنید.`;
 }
 
 export function buildForeignRateHealthTest(entries: VoucherWithoutForeignRate[]): HealthCheckTestResult {

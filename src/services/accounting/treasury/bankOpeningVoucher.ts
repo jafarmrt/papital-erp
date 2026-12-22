@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../../db/drizzle.js';
-import { journalVoucherItems, journalVouchers, workflowInstances } from '../../../db/schema.js';
+import { journalVouchers, workflowInstances } from '../../../db/schema.js';
 import { BusinessLogicError, ConflictError, ValidationError } from '../../../errors/customErrors.js';
 import { businessTodayIsoDate } from '../../../lib/businessClock.js';
 import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
@@ -8,57 +8,7 @@ import { isoToJalaliDate } from '../../../utils/calendarDate.js';
 import { toPersianDigits } from '../../../utils/persianNumber.js';
 import { VoucherService } from '../voucher.service.js';
 import { openingRows, type OpeningBank } from './bankOpeningRate.js';
-
-interface OpeningVoucher {
-  id: number;
-  voucherNumber: number;
-  status: string | null;
-  date: string;
-  rows: Array<typeof journalVoucherItems.$inferSelect>;
-}
-
-const isBankRow = (row: { detailedType: string | null; detailedId: number | null }, bankId: number): boolean =>
-  row.detailedType === 'bank_account' && Number(row.detailedId) === bankId;
-
-/**
- * v9.0.70 (TD-503، B04-07، تصمیم مالک محصول ت۹ الف): اسناد افتتاحیه و اصلاح مانده اول دوره یک حساب خزانه که هنوز اثر
- * دارند — `treasury_opening` با شناسه حساب و ردیف تفصیلی همان حساب (سند برگشت `REV-V…` همین ماژول را دارد ولی شناسه
- * مرجعش شناسه سند است، نه حساب). سند برگشت‌خورده شمرده نمی‌شود.
- *
- * v12: found by the account's id and its row, whatever the account's code is now, with their live rows, locked. Before, the
- * voucher's reference had to equal the account's current code, so an account whose code was edited kept its opening voucher
- * in the ledger after it was deleted.
- */
-async function standingOpeningVouchers(tx: DbExecutor, bankId: number): Promise<OpeningVoucher[]> {
-  const vouchers = await tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, status: journalVouchers.status, date: journalVouchers.date })
-    .from(journalVouchers)
-    .where(and(
-      eq(journalVouchers.isDeleted, 0),
-      eq(journalVouchers.referenceModule, 'treasury_opening'),
-      eq(journalVouchers.referenceId, bankId),
-      inArray(journalVouchers.voucherType, ['opening', 'adjustment']),
-      sql`COALESCE(${journalVouchers.referenceNumber}, '') !~ '^(REV-V|VOID-REPOST-V|RE-REV-V|CORR-V)'`,
-      sql`EXISTS (SELECT 1 FROM journal_voucher_items i WHERE i.voucher_id = ${journalVouchers.id} AND i.is_deleted = 0
-                   AND i.detailed_type = 'bank_account' AND i.detailed_id = ${bankId})`,
-    ))
-    .orderBy(asc(journalVouchers.id))
-    .for('update');
-  const standing: OpeningVoucher[] = [];
-  for (const v of vouchers) {
-    const [reversal] = await tx.select({ id: journalVouchers.id }).from(journalVouchers)
-      .where(and(
-        eq(journalVouchers.referenceId, v.id),
-        inArray(journalVouchers.referenceNumber, [`REV-V${v.voucherNumber}`, `VOID-REPOST-V${v.voucherNumber}`]),
-        eq(journalVouchers.isDeleted, 0),
-      ));
-    if (reversal) continue;
-    const rows = await tx.select().from(journalVoucherItems)
-      .where(and(eq(journalVoucherItems.voucherId, v.id), eq(journalVoucherItems.isDeleted, 0)))
-      .orderBy(asc(journalVoucherItems.rowOrder));
-    standing.push({ ...v, rows });
-  }
-  return standing;
-}
+import { openingRowsOf, referencesTreasuryAccount, reportedRate, standingOpeningVouchers, type OpeningVoucher } from './bankOpeningStanding.js';
 
 /**
  * v9.0.70 (TD-503): حذف حساب خزانه اسناد مانده اول دوره‌اش را در همان تراکنش بی‌اثر می‌کند: پیش‌نویس حذف نرم، تأییدشده
@@ -70,7 +20,7 @@ export async function voidBankOpeningVouchers(
   bank: { id: number; title: string },
   user?: { userId?: number; username?: string },
 ): Promise<void> {
-  const standing = await standingOpeningVouchers(tx, bank.id);
+  const standing = (await standingOpeningVouchers(tx, [bank.id], { lock: true })).get(bank.id) ?? [];
   const permanent = standing.filter(v => v.status === 'permanent').map(v => String(v.voucherNumber));
   if (permanent.length > 0) {
     throw new ConflictError(
@@ -124,6 +74,7 @@ export async function openingVoucherOf(tx: DbExecutor, bankId: number): Promise<
       eq(journalVouchers.referenceModule, 'treasury_opening'),
       eq(journalVouchers.referenceId, bankId),
       eq(journalVouchers.voucherType, 'opening'),
+      referencesTreasuryAccount,
       eq(journalVouchers.isDeleted, 0),
     ))
     .orderBy(journalVouchers.id)
@@ -175,9 +126,12 @@ export async function assertOpeningYearOpen(tx: DbExecutor, bank: { title: strin
   }
 }
 
-/** A rate correction moves the account at two rates (more than one row of it); an opening or a balance change has one row */
-const isRateCorrection = (voucher: OpeningVoucher, bankId: number): boolean =>
-  voucher.rows.filter(r => isBankRow(r, bankId)).length > 1;
+/**
+ * A rate correction is the adjustment `applyOpeningRate` writes: it moves the account at two rates or more. An opening voucher
+ * or a change of the balance has one rate, also when it was split into several rows of the account.
+ */
+const isRateCorrection = (voucher: OpeningVoucher, rows: OpeningVoucher['rows']): boolean =>
+  voucher.voucherType === 'adjustment' && new Set(rows.map(r => reportedRate(r).toString())).size > 1;
 
 /** The day of a correction: the day of the voucher it corrects, or today once that day is in a closed fiscal year */
 async function correctionDate(tx: DbExecutor, date: string): Promise<string> {
@@ -193,10 +147,11 @@ async function correctionDate(tx: DbExecutor, date: string): Promise<string> {
 /**
  * v12: a new opening rate in the account's edit form, applied to the vouchers of the opening balance. A draft voucher takes
  * the rate in place. An approved or permanent one is never changed: what it holds at another rate is moved to the new rate
- * by one draft adjustment voucher (out at the old rate, in at the new one, against the opening capital), so the rial value
- * changes and the foreign balance does not. That adjustment waits for the accountant's approval like every voucher; a
- * further change of the rate replaces it while it waits. The caller has locked the account row FOR UPDATE and stores the
- * rate; an account without a voucher yet only stores it.
+ * by a draft adjustment voucher (out at the old rate, in at the new one, against the opening capital), one for each day the
+ * account's opening balance moved, so a report of any past day is right too; the rial value changes and the foreign balance
+ * does not. An adjustment waits for the accountant's approval like every voucher; a further change of the rate replaces it
+ * while it waits. Rows of another currency (before a change of the account's currency) are left alone. The caller has locked
+ * the account row FOR UPDATE and stores the rate; an account without a voucher yet only stores it.
  */
 export async function applyOpeningRate(
   tx: DbExecutor,
@@ -206,10 +161,12 @@ export async function applyOpeningRate(
   capitalAccountId: () => Promise<number>,
   user: { userId?: number; username?: string },
 ): Promise<void> {
-  const vouchers = await standingOpeningVouchers(tx, bank.id);
-  const issued = vouchers.filter(v => v.status !== 'draft');
-  for (const draft of vouchers.filter(v => v.status === 'draft')) {
-    if (isRateCorrection(draft, bank.id)) {
+  const vouchers = ((await standingOpeningVouchers(tx, [bank.id], { lock: true })).get(bank.id) ?? [])
+    .map(voucher => ({ voucher, own: openingRowsOf(voucher, bank) }))
+    .filter(v => v.own.length > 0);
+
+  for (const { voucher: draft, own } of vouchers.filter(v => v.voucher.status === 'draft')) {
+    if (isRateCorrection(draft, own)) {
       await VoucherService.voidSourceVoucher({ voucherId: draft.id, reason: 'تغییر نرخ روز آغاز حساب', ...user, externalTx: tx });
       continue;
     }
@@ -221,37 +178,48 @@ export async function applyOpeningRate(
     }, tx);
   }
 
-  // what the approved vouchers hold at each rate; an empty or zero rate counts as 1, as the rial reports read it
-  const held = new Map<string, FinancialDecimal>();
-  for (const row of issued.flatMap(v => v.rows).filter(r => isBankRow(r, bank.id))) {
-    const stored = fin(row.exchangeRate ?? 0);
-    const key = (stored.isPositive() ? stored : fin(1)).toString();
-    held.set(key, (held.get(key) ?? fin(0)).add(fin(row.debit)).subtract(fin(row.credit)));
+  // what the approved vouchers hold on each day at each rate; the days of a closed year are corrected today
+  const held = new Map<string, Map<string, FinancialDecimal>>();
+  const days = new Map<string, string>();
+  for (const { voucher, own } of vouchers.filter(v => v.voucher.status !== 'draft')) {
+    const day = days.get(voucher.date) ?? await correctionDate(tx, voucher.date);
+    days.set(voucher.date, day);
+    const rates = held.get(day) ?? new Map<string, FinancialDecimal>();
+    held.set(day, rates);
+    for (const row of own) {
+      const key = reportedRate(row).toString();
+      rates.set(key, (rates.get(key) ?? fin(0)).add(fin(row.debit)).subtract(fin(row.credit)));
+    }
   }
-  const misrated = [...held].filter(([key, amount]) => !amount.isZero() && !fin(key).equals(rate));
-  if (misrated.length === 0 || !bank.accountId) return;
+  const corrections = [...held]
+    .map(([day, rates]) => ({ day, misrated: [...rates].filter(([key, amount]) => !amount.isZero() && !fin(key).equals(rate)) }))
+    .filter(c => c.misrated.length > 0)
+    .sort((a, b) => a.day.localeCompare(b.day));
+  if (corrections.length === 0 || !bank.accountId) return;
 
   const capitalId = await capitalAccountId();
-  const total = misrated.reduce((sum, [, amount]) => sum.add(amount), fin(0));
-  const moves = [
-    ...misrated.map(([key, amount]) => ({ amount: amount.negate(), rate: fin(key), what: `خروج با نرخ ${fin(key).toDisplayString()}` })),
-    ...(total.isZero() ? [] : [{ amount: total, rate, what: `ثبت با نرخ ${rate.toDisplayString()}` }]),
-  ];
   const ledgerBank = { ...bank, accountId: bank.accountId };
-  await VoucherService.createJournalVoucher({
-    date: await correctionDate(tx, issued[0].date),
-    voucherType: 'adjustment',
-    status: 'draft',
-    description: `اصلاح نرخ روز آغاز ${bank.title}`,
-    referenceModule: 'treasury_opening',
-    referenceId: bank.id,
-    referenceNumber: bank.code ?? undefined,
-    currency: (bank.currency || 'IRR').toUpperCase(),
-    ...user,
-    items: moves.flatMap(m => openingRows({
-      bank: ledgerBank, capitalAccountId: capitalId, amount: m.amount, rate: m.rate,
-      bankDescription: `اصلاح نرخ موجودی اولیه ${bank.title}: ${m.what}`,
-      capitalDescription: `اصلاح نرخ سهم سرمایه ${bank.title}: ${m.what}`,
-    })),
-  }, tx);
+  for (const { day, misrated } of corrections) {
+    const total = misrated.reduce((sum, [, amount]) => sum.add(amount), fin(0));
+    const moves = [
+      ...misrated.map(([key, amount]) => ({ amount: amount.negate(), rate: fin(key), what: `خروج با نرخ ${fin(key).toDisplayString()}` })),
+      ...(total.isZero() ? [] : [{ amount: total, rate, what: `ثبت با نرخ ${rate.toDisplayString()}` }]),
+    ];
+    await VoucherService.createJournalVoucher({
+      date: day,
+      voucherType: 'adjustment',
+      status: 'draft',
+      description: `اصلاح نرخ روز آغاز ${bank.title}`,
+      referenceModule: 'treasury_opening',
+      referenceId: bank.id,
+      referenceNumber: bank.code ?? undefined,
+      currency: (bank.currency || 'IRR').toUpperCase(),
+      ...user,
+      items: moves.flatMap(m => openingRows({
+        bank: ledgerBank, capitalAccountId: capitalId, amount: m.amount, rate: m.rate,
+        bankDescription: `اصلاح نرخ موجودی اولیه ${bank.title}: ${m.what}`,
+        capitalDescription: `اصلاح نرخ سهم سرمایه ${bank.title}: ${m.what}`,
+      })),
+    }, tx);
+  }
 }

@@ -13,7 +13,7 @@ afterEach(cleanup);
  * v12: the account form asks a foreign account for «نرخ روز آغاز» with its opening balance and shows before saving what a
  * new rate does to an approved opening voucher. Red on v12.6.3: the form had no such field and sent no rate.
  */
-const SHOWN = { rate: /نرخ روز آغاز/, currency: 'ارز حساب', title: 'مثال: حساب جاری ملت - کارگاه' } as const;
+const SHOWN = { rate: /نرخ روز آغاز/, balance: /موجودی اولیه/, currency: 'ارز حساب', title: 'مثال: حساب جاری ملت - کارگاه' } as const;
 const LEDGER = { id: 11, code: '1004', name: 'بانک‌های ارزی', isActive: 1 } as unknown as Account;
 
 const dollarBank = (overrides: Partial<BankAccount>): BankAccount => ({
@@ -71,6 +71,18 @@ describe('opening rate of a foreign account', () => {
     submit();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(sent()).not.toHaveProperty('openingExchangeRate');
+  });
+
+  it('lowering an older balance to zero asks for the rate at the field, linked to its message', async () => {
+    const { onSave, submit } = renderForm(dollarBank({ openingVoucherIssued: true, openingDateLocked: true, openingExchangeRate: null, openingApproved: { amount: 1000, rial: 1000 } }));
+    fireEvent.change(screen.getByLabelText(SHOWN.balance), { target: { value: '0' } });
+    submit();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(OPENING_RATE_REQUIRED_MESSAGE);
+    const field = screen.getByLabelText(SHOWN.rate);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(field.getAttribute('aria-describedby')).toContain(alert.id);
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it('a stored rate is not cleared while the account has a balance', async () => {

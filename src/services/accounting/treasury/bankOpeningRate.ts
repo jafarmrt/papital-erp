@@ -1,6 +1,3 @@
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
-import type { DbExecutor } from '../../../db/drizzle.js';
-import { journalVoucherItems, journalVouchers } from '../../../db/schema.js';
 import { ValidationError } from '../../../errors/customErrors.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { isForeignTreasuryCurrency, OPENING_RATE_REQUIRED_MESSAGE } from '../../../lib/treasury/openingRate.js';
@@ -60,28 +57,4 @@ export function openingRows(input: {
       debit: debitBank ? zero : value, credit: debitBank ? value : zero, currency, exchangeRate: rate, description: input.capitalDescription,
     },
   ];
-}
-
-/**
- * What the approved vouchers of each foreign account's opening balance hold: the foreign amount, and its rial value as the
- * rial reports read it. A new rate corrects exactly this part by an adjustment voucher; a draft takes the rate in place.
- */
-export async function openingApprovedValues(db: DbExecutor, bankIds: number[]): Promise<Map<number, { amount: FinancialDecimal; rial: FinancialDecimal }>> {
-  const values = new Map<number, { amount: FinancialDecimal; rial: FinancialDecimal }>();
-  if (bankIds.length === 0) return values;
-  const rows = await db.select({
-    bankId: journalVoucherItems.detailedId,
-    amount: sql<string>`COALESCE(SUM(${journalVoucherItems.debit} - ${journalVoucherItems.credit}), 0)::text`,
-    rial: sql<string>`COALESCE(SUM(ROUND((${journalVoucherItems.debit} - ${journalVoucherItems.credit}) * COALESCE(NULLIF(${journalVoucherItems.exchangeRate}, 0), 1), 0)), 0)::text`,
-  })
-    .from(journalVoucherItems)
-    .innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
-    .where(and(
-      eq(journalVouchers.isDeleted, 0), eq(journalVoucherItems.isDeleted, 0),
-      eq(journalVouchers.referenceModule, 'treasury_opening'), ne(journalVouchers.status, 'draft'),
-      eq(journalVoucherItems.detailedType, 'bank_account'), inArray(journalVoucherItems.detailedId, bankIds),
-    ))
-    .groupBy(journalVoucherItems.detailedId);
-  for (const r of rows) values.set(Number(r.bankId), { amount: fin(r.amount), rial: fin(r.rial) });
-  return values;
 }

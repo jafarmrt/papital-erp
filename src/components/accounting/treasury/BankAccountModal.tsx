@@ -147,19 +147,20 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
 
   if (!isOpen) return null;
 
+  const balanceIsNew = !editingBank || Number(formData.initialBalance) !== Number(editingBank.initialBalance || 0);
+  const rateChanged = formData.openingExchangeRate !== (editingBank?.openingExchangeRate || 0);
+  // v12: a foreign balance needs the rate of the start date, also to lower it to zero; an older account can still be renamed without one
+  const rateRequired = isForeignTreasuryCurrency(formData.currency)
+    && (Number(formData.initialBalance) !== 0 ? balanceIsNew || rateChanged : Boolean(editingBank) && balanceIsNew);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // only a new balance needs the ledger: an older account with a balance and no ledger can still be renamed (as the server allows)
-    const balanceIsNew = !editingBank || Number(formData.initialBalance) !== Number(editingBank.initialBalance || 0);
     if (balanceIsNew && Number(formData.initialBalance) !== 0 && !formData.accountId) {
       setLedgerError(TREASURY_LEDGER_REQUIRED_MESSAGE);
       return;
     }
-    // v12: a foreign balance needs the rate of the start date; an older account without one can still be renamed
-    const storedRate = editingBank?.openingExchangeRate || 0;
-    const rateChanged = formData.openingExchangeRate !== storedRate;
-    if (isForeignTreasuryCurrency(formData.currency) && !isOpeningRate(formData.openingExchangeRate)
-      && Number(formData.initialBalance) !== 0 && (balanceIsNew || rateChanged)) {
+    if (rateRequired && !isOpeningRate(formData.openingExchangeRate)) {
       setRateError(OPENING_RATE_REQUIRED_MESSAGE);
       return;
     }
@@ -445,6 +446,7 @@ export const BankAccountModal: React.FC<BankAccountModalProps> = ({
             value={formData.openingExchangeRate}
             onChange={rate => { setFormData(prev => ({ ...prev, openingExchangeRate: rate })); setRateError(''); }}
             error={rateError}
+            required={rateRequired}
             editingBank={editingBank}
           />
 

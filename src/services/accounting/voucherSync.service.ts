@@ -1171,11 +1171,16 @@ export class VoucherSyncService {
         eq(journalVouchers.isDeleted, 0)
       ));
 
+    const voucherCurrency = doc.type === 'return' ? (doc.currency || 'IRR') : 'IRR';
     let resultVoucher: JournalVoucher | null = null;
     if (existingVoucher) {
       // P1-02 (H-01): اسناد تاییدشده و قطعی حواله/مرجوعی هرگز نباید با سنک مجدد بازنویسی شوند
       if (existingVoucher.status === 'permanent' || existingVoucher.status === 'approved') {
         return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
+      }
+      // v12: a draft written before its rows were rial keeps no foreign header over them
+      if ((existingVoucher.currency || 'IRR') !== voucherCurrency) {
+        await executor.update(journalVouchers).set({ currency: voucherCurrency }).where(eq(journalVouchers.id, existingVoucher.id));
       }
       resultVoucher = await VoucherService.updateJournalVoucher(existingVoucher.id, {
         date: docDate,
@@ -1193,7 +1198,7 @@ export class VoucherSyncService {
         referenceId: docId,
         referenceNumber: doc.refNumber,
         sourceDocumentId: docId,
-        currency: doc.type === 'return' ? (doc.currency || 'IRR') : 'IRR',
+        currency: voucherCurrency,
         userId: options?.userId,
         username: options?.username,
         items: voucherItems

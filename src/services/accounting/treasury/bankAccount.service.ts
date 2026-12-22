@@ -12,8 +12,8 @@ import type { JournalVoucher } from '../../../types.js';
 import { fin, type DecimalValue } from '../../../lib/financialDecimal.js';
 import { money } from '../../../lib/money.js';
 import { BANK_OPENING_DATE_LABEL, applyOpeningRate, assertNoPendingOpeningApproval, assertOpeningYearOpen, moveOpeningVoucherDate, voidBankOpeningVouchers } from './bankOpeningVoucher.js';
-import { openingApprovedValues, openingRateToStore, openingRows, requireOpeningRate } from './bankOpeningRate.js';
-import { isForeignTreasuryCurrency } from '../../../lib/treasury/openingRate.js';
+import { openingRateToStore, openingRows, requireOpeningRate } from './bankOpeningRate.js';
+import { openingApprovedValues, referencesTreasuryAccount } from './bankOpeningStanding.js';
 import { resolveTreasuryWriteDate } from './treasuryDate.js';
 import { requireBankLedgerAccount } from './bankLinks.js';
 import { assertBankCurrencyChangeAllowed, assertBankLedgerChangeAllowed, assertBankTypeChangeKeepsPaidCheques, assertPettyCashCurrency, requireTreasuryCurrency } from './bankAccountCurrency.js';
@@ -148,6 +148,7 @@ export class BankAccountService {
     .from(journalVouchers)
     .where(and(
       eq(journalVouchers.referenceModule, 'treasury_opening'),
+      referencesTreasuryAccount,
       eq(journalVouchers.isDeleted, 0),
       // v8.0.74 (TD-340): سند افتتاحیه پیش‌نویس در مانده دفتری نیامده است، پس مانده اول دوره هنوز باید افزوده شود
       or(eq(journalVouchers.status, 'approved'), eq(journalVouchers.status, 'permanent'))
@@ -157,7 +158,7 @@ export class BankAccountService {
     }
     const draftOpeningBanks = new Set<number>();
     const draftOpenings = await db.select({ referenceId: journalVouchers.referenceId }).from(journalVouchers)
-      .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), eq(journalVouchers.isDeleted, 0), eq(journalVouchers.status, 'draft')));
+      .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), referencesTreasuryAccount, eq(journalVouchers.isDeleted, 0), eq(journalVouchers.status, 'draft')));
     for (const ov of draftOpenings) {
       if (ov.referenceId) draftOpeningBanks.add(Number(ov.referenceId));
     }
@@ -166,7 +167,7 @@ export class BankAccountService {
     const issuedOpeningBanks = new Set<number>();
     const lockedOpeningDateBanks = new Set<number>();
     for (const ov of await db.select({ referenceId: journalVouchers.referenceId, status: journalVouchers.status }).from(journalVouchers)
-      .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), eq(journalVouchers.voucherType, 'opening'), eq(journalVouchers.isDeleted, 0)))
+      .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), referencesTreasuryAccount, eq(journalVouchers.voucherType, 'opening'), eq(journalVouchers.isDeleted, 0)))
       .orderBy(journalVouchers.id)) {
       const bankId = Number(ov.referenceId);
       if (issuedOpeningBanks.has(bankId)) continue;
@@ -175,7 +176,7 @@ export class BankAccountService {
     }
 
     // v12: what the approved vouchers of a foreign account's opening balance hold, for the preview of a new rate
-    const approvedValues = await openingApprovedValues(db, rawList.filter(b => isForeignTreasuryCurrency(b.currency)).map(b => b.id));
+    const approvedValues = await openingApprovedValues(db, rawList);
 
     return rawList.map(b => {
       const initBal = fin(b.initialBalance);
@@ -507,6 +508,7 @@ export class BankAccountService {
       .where(and(
         eq(journalVouchers.referenceModule, 'treasury_opening'),
         eq(journalVouchers.referenceId, bankId),
+        referencesTreasuryAccount,
         eq(journalVouchers.isDeleted, 0)
       ));
     if (existing) return VoucherService.getJournalVoucherById(existing.id, params.tx);
@@ -674,6 +676,7 @@ export class BankAccountService {
               .where(and(
                 eq(journalVouchers.referenceModule, 'treasury_opening'),
                 eq(journalVouchers.referenceId, id),
+                referencesTreasuryAccount,
                 eq(journalVouchers.isDeleted, 0)
               ));
             if (openingVoucher) {

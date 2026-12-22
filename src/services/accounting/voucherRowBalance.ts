@@ -15,7 +15,8 @@ import { UnbalancedVoucherError, ValidationError } from '../../errors/customErro
  * - سند دستی (ثبت و ویرایش از مسیر اسناد، سند اصلاحی): ارز ردیف بی ارز، ارز سند است؛ هر ردیف غیرریالی نرخ مثبت
  *   لازم دارد (۴۲۲ `VOUCHER_ROW_RATE_REQUIRED`، هرگز نرخ ۱)؛ سند تک‌ارزی با چند نرخ هم به ریال سنجیده می‌شود.
  *   پیش‌تر «۱۰۰ دلار بی نرخ / ۱۰۰ ریال» پذیرفته و دلار با نرخ ۱ ذخیره می‌شد.
- * - v12: a voucher the app writes itself follows the same rule for the rate of its foreign rows (`automaticRowRate`).
+ * - v12: a voucher the app writes itself needs a positive rate too on a row that names a foreign currency (`automaticRowRate`);
+ *   a row without a currency is a rial row there.
  */
 
 export interface VoucherRowAmounts {
