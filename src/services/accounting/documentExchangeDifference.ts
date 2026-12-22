@@ -1,6 +1,6 @@
 import type { DbExecutor } from '../../db/drizzle.js';
 import { exchangeDifferenceRow, planPartyForeignMove } from '../../lib/accounting/partyForeignBalance.js';
-import { planOwnMove } from '../../lib/accounting/partySettlement.js';
+import { planOwnMove, ROUNDING_RIALS } from '../../lib/accounting/partySettlement.js';
 import { isForeignRate } from '../../lib/accounting/rateForRial.js';
 import { voucherRowCurrency } from '../../lib/accounting/voucherCurrencyBalance.js';
 import { fin, type DecimalValue } from '../../lib/financialDecimal.js';
@@ -62,6 +62,8 @@ export async function withExchangeDifference<Row extends PartyVoucherRow>(tx: Db
   const plan = party.partyId ? await planPartyForeignMove(tx, { accountId: party.accountId, partyId: party.partyId, currency }, {
     side: debit ? 'debit' : 'credit', amount, rate, keepsRate: party.keepsRate, oppositeRial,
   }, party.voucherId) : planOwnMove({ side: debit ? 'debit' : 'credit', amount, rate, oppositeRial });
+  // rows that do not agree although nothing is settled are not a matter of exchange: the voucher's own check judges them
+  if (!plan.settles && plan.exchange.abs().greaterThan(ROUNDING_RIALS)) return rows;
   const partyRows = plan.parts.map(p => ({ ...row, debit: debit ? p.amount : 0, credit: debit ? 0 : p.amount, exchangeRate: p.exchangeRate }));
   const result: Array<Row | PartyVoucherRow> = [...rows.slice(0, index), ...partyRows, ...rows.slice(index + 1)];
   if (!plan.exchange.isZero()) {

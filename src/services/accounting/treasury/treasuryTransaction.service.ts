@@ -9,6 +9,7 @@ import { needsChosenContraAccount, normalizePartyPurpose, requireChoosableContra
 import { isColleagueAccountMove, isPartnerAccountMove, isSalarySettlementPayment, SALARY_SETTLEMENT_VIA_PAYSLIP_MESSAGE } from '../../../lib/treasury/partyPurpose.js';
 import { partnerMoveRows } from './partnerAccountMove.js';
 import { partyForeignMoveRows } from './partyForeignMove.js';
+import { assertRialSettlementRow, readForeignSettlement } from './foreignSettlement.js';
 import { assertWithinDocumentRemaining, lockSettlementDocument } from './documentRemaining.js';
 import { assertAdvanceVoidKeepsBalance, isAdvancePayment, lockAdvancePersonnel } from './advanceVoidGuard.js';
 import { assertPersonnelPartyId, assertTreasuryDocumentLink, documentPartyOfTreasuryLink, resolveTreasuryPartyName } from './treasuryLinks.js';
@@ -27,6 +28,7 @@ import { assertAllocatableParty, assertSettleableDocumentStatus, insertAllocatio
 import type { SettlementAllocationInput } from '../../../lib/treasury/settlementAllocation.js';
 import { resolveTreasuryWriteDate } from './treasuryDate.js';
 import { normalizeTreasuryCurrency, sameTreasuryCurrency } from '../../../lib/treasury/treasuryCurrency.js';
+import { isSettlementCurrency } from '../../../lib/treasury/foreignSettlement.js';
 import { reconcileTreasuryRows, type ReconcileParams, type ReconcileResult } from './bankReconciliation.js';
 import type { TreasuryVoucherPreview } from '../../../lib/treasury/treasuryVoucherPreview.js';
 import { listTreasuryTransactions, pageTreasuryTransactions, type TreasuryListFilters, type TreasuryTransactionPage } from './treasuryTransactionList.js';
@@ -163,6 +165,7 @@ export class TreasuryTransactionService {
     partyId?: number | null;
     partyName?: string;
     contraAccountId?: number | null;
+    settlementCurrency?: string | null;
   }): Promise<TreasuryVoucherPreview> {
     const amount = Number(data.amount) || 0;
     const warnings: string[] = [];
@@ -210,6 +213,8 @@ export class TreasuryTransactionService {
     // v12: so are the rows of a customer's or supplier's foreign balance
     if ((data.partyType === 'customer' || data.partyType === 'supplier') && !sameTreasuryCurrency(data.currency || bank.currency, 'IRR')) {
       warnings.push('اگر نرخ این دریافت یا پرداخت با نرخ میانگین ماندهٔ ارزی طرف حساب فرق داشته باشد، سند هنگام ثبت ردیف سود یا زیان تسعیر هم می‌گیرد؛ این پیش‌نمایش آن ردیف را نشان نمی‌دهد.');
+    } else if (isSettlementCurrency(data.settlementCurrency) && (data.partyType === 'customer' || data.partyType === 'supplier')) {
+      warnings.push('ردیف طرف حساب در سند به ارز انتخاب‌شده ثبت می‌شود و اگر نرخ توافقی با نرخ میانگین ماندهٔ ارزی او فرق داشته باشد، ردیف سود یا زیان تسعیر هم می‌گیرد؛ این پیش‌نمایش فقط مبلغ ریالی را نشان می‌دهد.');
     }
 
     let treasuryAccount: Account | null = null;
@@ -290,10 +295,14 @@ export class TreasuryTransactionService {
     projectId?: number | null;
     /** v12 colleague sales part B2: rials per euro of a rial «حساب جاری شریک» row (its euros = amount / rate) */
     partnerEuroRate?: number | string | null;
+    /** v12: the foreign currency a rial row settles for a customer or supplier, and the agreed rials per unit */
+    settlementCurrency?: string | null;
+    settlementRate?: number | string | null;
   }, executor?: DbExecutor): Promise<TreasuryTransaction> {
     const amount = exactTreasuryAmount(data.amount, 'مبلغ تراکنش');
     if (amount <= 0) throw new ValidationError('مبلغ تراکنش باید بزرگتر از صفر باشد');
-    const parts = normalizeAllocations(data.allocations, amount);
+    const settlement = readForeignSettlement({ ...data, amount, partyType: data.partyType || 'other' });
+    const parts = normalizeAllocations(data.allocations, settlement ? settlement.amount.toString() : amount);
     if (parts.length > 0 && data.documentId) {
       throw new ValidationError('دریافت یا پرداخت یا به یک سند وصل می‌شود یا روی چند سند می‌نشیند، نه هر دو.', undefined, 'SETTLEMENT_ALLOCATION_WITH_DOCUMENT');
     }
@@ -347,6 +356,7 @@ export class TreasuryTransactionService {
       const partyId = data.partyId || documentParty?.id || null;
       const partyName = documentParty?.name ?? data.partyName;
       const txCurrency = data.currency || bank.currency || 'IRR';
+      assertRialSettlementRow(settlement, txCurrency);
       // v9.0.83 (TD-501، B04-05): شناسه طرف حساب در جدول همان نوع، و سند پیوسته فعال، هم‌سو و با همان طرف حساب؛
       // v9.0.460 (TD-908): و با همان ارز ردیف، مانند «وصل دوباره»
       assertPersonnelPartyId(partyType, partyId);
@@ -364,7 +374,7 @@ export class TreasuryTransactionService {
       if (parts.length > 0) {
         assertAllocatableParty(data.type, partyType);
         await lockAndCheckAllocationTargets(txEngine, {
-          direction: data.type, partyType, partyId, partyName: partyCurrentName ?? partyName, currency: txCurrency,
+          direction: data.type, partyType, partyId, partyName: partyCurrentName ?? partyName, currency: settlement?.currency ?? txCurrency,
         }, parts);
       }
 
@@ -432,11 +442,12 @@ export class TreasuryTransactionService {
           loss: await AccountMappingService.getFxLossAccount(txEngine),
         })).rows
         : null;
-      // v12: a foreign receipt or payment of a customer or supplier settles their balance at its average rate, with the exchange row
-      const partyMoveRows = contraAccountId !== null && partyId && (partyType === 'customer' || partyType === 'supplier') && txCurrency.toUpperCase() !== 'IRR'
+      // v12: a foreign receipt or payment of a customer or supplier, or rial money on their foreign balance, settles that
+      // balance at its average rate, with the exchange row
+      const partyMoveRows = contraAccountId !== null && partyId && (partyType === 'customer' || partyType === 'supplier') && (settlement || txCurrency.toUpperCase() !== 'IRR')
         ? await partyForeignMoveRows(txEngine, {
           type: data.type, partyType, partyId: Number(partyId), partyName: partyName.trim(), accountId: contraAccountId,
-          amount: fin(amount), currency: txCurrency, rate: fin(txExchangeRate), bankRow: treasuryRow(Number(bank.accountId)), description: descText,
+          amount: fin(amount), currency: txCurrency, rate: fin(txExchangeRate), settlement, bankRow: treasuryRow(Number(bank.accountId)), description: descText,
         }, {
           gain: await AccountMappingService.getFxGainAccount(txEngine),
           loss: await AccountMappingService.getFxLossAccount(txEngine),
@@ -450,6 +461,7 @@ export class TreasuryTransactionService {
         amount,
         currency: txCurrency,
         exchangeRate: txExchangeRate,
+        settlement,
         partyType,
         partyId,
         partyName: partyName.trim(),
@@ -839,6 +851,8 @@ function treasuryRowDto(row: TreasuryRow, bank: TreasuryBank): TreasuryTransacti
     ...row,
     amount: row.amount.toNumber(),
     exchangeRate: row.exchangeRate?.toNumber() ?? null,
+    settlementRate: row.settlementRate?.toNumber() ?? null,
+    settlementAmount: row.settlementAmount?.toNumber() ?? null,
     type: row.type as 'receipt' | 'payment',
     method: row.method as TreasuryTransaction['method'],
     partyType: row.partyType as TreasuryTransaction['partyType'],

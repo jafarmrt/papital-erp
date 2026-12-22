@@ -119,7 +119,7 @@ describe('the rows of a move', () => {
     // no rate of four decimals hits every rial of 40,000 units, so the odd rial is a row of its own
     const large = own(40_000, 1);
     expect(large.parts[0].rial.toNumber() - large.exchange.toNumber()).toBe(40_000 * 612_345 + 1);
-    // 4 rials are no rounding: the voucher's own check judges its rows
-    expect([own(21.97, 4).parts[0].exchangeRate.toNumber(), own(21.97, 4).exchange.toNumber()]).toEqual([612_345, 0]);
+    // 4 rials are no rounding: the plan names them, and a document that settles nothing leaves its rows to the voucher's own check
+    expect([own(21.97, 4).parts[0].exchangeRate.toNumber(), own(21.97, 4).exchange.toNumber(), own(21.97, 4).settles]).toEqual([612_345, -4, false]);
   });
 });

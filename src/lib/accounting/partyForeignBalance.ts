@@ -80,11 +80,12 @@ export interface ExchangeRow extends ExchangeDetail {
 
 /**
  * The rial row of the exchange difference: a gain credits «سود تسعیر ارز», a loss debits «زیان تسعیر ارز» (both mapped). A few
- * rials that a closed balance leaves at its own rate are named as rounding.
+ * rials that a closed balance leaves at its own rate are named as rounding, and so is whatever a move that settles nothing
+ * leaves (`settles` false: a large amount on account whose rials no 4-decimal rate hits).
  */
-export function exchangeDifferenceRow(exchange: FinancialDecimal, accounts: ExchangeAccounts, detail: ExchangeDetail, of: string): ExchangeRow {
+export function exchangeDifferenceRow(exchange: FinancialDecimal, accounts: ExchangeAccounts, detail: ExchangeDetail, of: string, settles = true): ExchangeRow {
   const gain = exchange.isPositive();
-  const what = exchange.abs().greaterThan(ROUNDING_RIALS) ? `${gain ? 'سود' : 'زیان'} تسعیر` : 'گرد کردن ریالی';
+  const what = settles && exchange.abs().greaterThan(ROUNDING_RIALS) ? `${gain ? 'سود' : 'زیان'} تسعیر` : 'گرد کردن ریالی';
   const account = gain ? accounts.gain : accounts.loss;
   if (!account) {
     throw new ValidationError(

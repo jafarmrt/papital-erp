@@ -13,6 +13,7 @@ import { VOUCHER_PAGE_MAX } from '../../lib/accounting/voucherList.js';
 import { PERSONNEL_PURPOSES } from '../../lib/treasury/partyPurpose.js';
 import { CHEQUE_STATUSES } from '../../lib/treasury/chequeTransitions.js';
 import { settlementParts } from './settlementAllocation.schemas.js';
+import { openingRate, optionalPositiveRate, positiveTreasuryAmount, settlementCurrency, treasuryCurrency } from './treasuryFields.schemas.js';
 import { isReservedVoucherReference, MANUAL_CLOSING_TYPE_MESSAGE, RESERVED_REFERENCE_MESSAGE } from '../../lib/accounting/manualVoucherRules.js';
 import { ACCOUNT_CODE_FORMAT_MESSAGE, ACCOUNT_CODE_PATTERN } from '../../lib/accounting/accountCode.js';
 import { CONTROL_REASON_MAX } from '../../lib/accounting/controlAccounts.js';
@@ -246,24 +247,7 @@ export const setVoucherStatusSchema = z.object({
 // ==========================================
 // BANK ACCOUNTS & TREASURY
 // ==========================================
-/**
- * v9.0.101 (TD-514، B04-18): مبلغ، مانده اول دوره و نرخ تسعیر خزانه و چک با `decimalInput` (رقم فارسی، «٫» و جداکننده
- * هزارگان پذیرفته؛ متن ← پیام فارسی)، نه `z.coerce.number()` که «۲۵۰۰۰۰۰» و «2,500,000» را با پیام انگلیسی NaN رد می‌کرد.
- * ارز از فهرست `TREASURY_CURRENCIES` (کد کوچک بزرگ می‌شود؛ خالی و «ریال» ← IRR).
- */
-const positiveTreasuryAmount = (label: string, positiveMessage: string) => decimalInput(label)
-  .refine(v => v !== undefined, `${label} الزامی است`)
-  .refine(v => v === undefined || Number(v) > 0, positiveMessage);
-const optionalPositiveRate = decimalInput('نرخ تسعیر').optional()
-  .refine(v => v === undefined || Number(v) > 0, 'نرخ تسعیر باید بزرگتر از صفر باشد');
-// v12: «نرخ روز آغاز» of a foreign account; the service says when it is missing (422 `BANK_OPENING_RATE_REQUIRED`), null clears it
-const openingRate = decimalInput('نرخ روز آغاز').nullable().optional()
-  .refine(v => v === undefined || v === null || Number(v) >= 0, 'نرخ روز آغاز نمی‌تواند منفی باشد');
-const treasuryCurrency = z.preprocess(
-  normalizeTreasuryCurrency,
-  z.enum(TREASURY_CURRENCIES, { message: 'ارز پشتیبانی نمی‌شود؛ یکی از ریال، دلار، یورو، درهم یا پوند را انتخاب کنید' }),
-);
-
+// the amount, rate and currency fields are in `treasuryFields.schemas.ts`
 export const createBankAccountSchema = z.object({
   body: z.object({
     code: z.string().optional(),
@@ -365,6 +349,9 @@ export const createTreasuryTxSchema = z.object({
     projectId: z.coerce.number().int().positive().max(2147483647).nullable().optional(),
     // v12 colleague sales part B2: rials per euro of a rial «حساب جاری شریک» row
     partnerEuroRate: optionalPositiveRate,
+    // v12: rial money on a foreign balance of a customer or supplier
+    settlementCurrency,
+    settlementRate: optionalPositiveRate,
   })
 });
 
@@ -380,6 +367,7 @@ export const previewTreasurySchema = z.object({
     partyId: z.coerce.number().int().positive().nullable().optional(),
     partyName: z.string().optional(),
     contraAccountId: z.coerce.number().int().positive().nullable().optional(),
+    settlementCurrency,
   })
 });
 

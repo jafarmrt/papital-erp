@@ -97,6 +97,8 @@ export interface PartyMovePlan {
   parts: PartyMovePart[];
   /** rials of exchange gain (above zero) or loss (below zero) */
   exchange: FinancialDecimal;
+  /** whether the move takes anything off an open balance; else it opens or raises one */
+  settles: boolean;
 }
 
 /**
@@ -129,7 +131,8 @@ const rialOf = (parts: readonly PartyMovePart[]) => parts.reduce((sum, p) => sum
 
 /**
  * The party's rows of a move in a foreign currency and the exchange difference they leave; a move that settles nothing is
- * one row at its own rate and has none. A difference of rounding alone stays in the party's open balance (its last row
+ * one row at its own rate, and what it leaves is no more than rounding or a disagreement of the voucher's own rows
+ * (`settles` tells them apart). A difference of rounding alone stays in the party's open balance (its last row
  * takes it in its rate), so a move at the balance's own rate has no exchange row. What has no such place is on the exchange
  * row: the odd rial of a move that closes the balance, or of an amount above 10,000 units.
  */
@@ -143,11 +146,9 @@ export function planPartyMove(open: PartyForeignBalance, move: PartyMove): Party
     const last = parts[parts.length - 1];
     const target = last.rial.subtract(beyond);
     const rounded = target.isPositive() ? part(last.amount, rateForRial(last.amount, target, last.exchangeRate)) : last;
-    if (rounded.rial.equals(target)) return { parts: [...parts.slice(0, -1), rounded], exchange: fin(0) };
+    if (rounded.rial.equals(target)) return { parts: [...parts.slice(0, -1), rounded], exchange: fin(0), settles: settling !== null };
   }
-  // rows that do not agree although nothing is settled are not a matter of exchange: the voucher's own check judges them
-  if (!settling && !rounding) return { parts, exchange: fin(0) };
-  return { parts, exchange: move.side === 'credit' ? oppositeRial.subtract(rialOf(parts)) : beyond };
+  return { parts, exchange: move.side === 'credit' ? oppositeRial.subtract(rialOf(parts)) : beyond, settles: settling !== null };
 }
 
 /** A move that meets no balance: a document on a running account, or of a buyer or supplier the app does not know */

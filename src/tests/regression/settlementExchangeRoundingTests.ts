@@ -18,7 +18,7 @@ type Party = { id: number; name: string };
 const RATE = 612_345;
 const PRICES = [10.33, 12.47, 15.89, 21.13, 33.33, 47.21, 58.99, 64.07];
 
-async function currencyWorld(admin: Awaited<ReturnType<typeof sandboxAdminClient>>) {
+export async function currencyWorld(admin: Awaited<ReturnType<typeof sandboxAdminClient>>) {
   const w = await world(admin);
   const acc = await accountIdsByCode('1004', '1201', '3001', '5201', '7008');
   const bankOf = new Map<string, number>();
@@ -56,7 +56,7 @@ async function currencyWorld(admin: Awaited<ReturnType<typeof sandboxAdminClient
 }
 
 /** the live vouchers that are out of balance in rials, each row at its own rate, rounded by itself */
-async function outOfBalance(): Promise<string[]> {
+export async function outOfBalance(): Promise<string[]> {
   const all = await orm.select({ number: journalVouchers.voucherNumber, debit: journalVoucherItems.debit, credit: journalVoucherItems.credit, currency: journalVoucherItems.currency, rate: journalVoucherItems.exchangeRate })
     .from(journalVoucherItems).innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
     .where(and(eq(journalVouchers.isDeleted, 0), eq(journalVoucherItems.isDeleted, 0))).orderBy(asc(journalVouchers.id));
