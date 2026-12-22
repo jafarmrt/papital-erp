@@ -8,7 +8,7 @@ import { fetchJson } from '../api';
 import { compressTo300KB } from '../utils/imageCompression';
 import toast from 'react-hot-toast';
 import { errorMessageOf } from '../utils';
-import { PASSWORD_LENGTH_HINT, passwordLengthError } from '../lib/auth/passwordPolicy';
+import { PASSWORD_LENGTH_HINT, newPasswordError } from '../lib/auth/passwordPolicy';
 import { mustChangePassword } from '../lib/auth/passwordReset';
 import { FULL_NAME_MAX_LENGTH, isProfileImageType, PROFILE_IMAGE_ACCEPT, PROFILE_IMAGE_HINT, PROFILE_IMAGE_TYPE_MESSAGE } from '../lib/users/profileFields';
 import { DialogLayer } from './common/DialogLayer';
@@ -148,8 +148,8 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
       return;
     }
 
-    // v9.0.217 (TD-532): همان کمینه مشترک سرور (۸ نویسه)، نه ۴
-    const passwordError = passwordLengthError(newPassword);
+    // v9.0.217 (TD-532): the server's own rule
+    const passwordError = newPasswordError(newPassword, user.username);
     if (passwordError) {
       toast.error(passwordError);
       return;

@@ -1,10 +1,12 @@
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { TestCaseResult } from '../types.js';
 import { runCase, type ShouldRun } from './workflowTestHarness.js';
 import { TEST_PASSWORD } from '../fixtures/factories.js';
 import { loginTestUserWithSession } from '../fixtures/httpTestHelper.js';
 import { clearTokenVersionGraceForTests } from '../../services/auth/tokenVersionGrace.js';
-import { PASSWORD_TOO_SHORT_MESSAGE } from '../../lib/auth/passwordPolicy.js';
+import { PASSWORD_COMMON_MESSAGE, PASSWORD_HOLDS_USERNAME_MESSAGE, PASSWORD_TOO_SHORT_MESSAGE, PASSWORD_TOO_SIMPLE } from '../../lib/auth/passwordPolicy.js';
+import { TEST_SETUP_TOKEN, setupTokenOf } from '../../services/auth/setupToken.js';
 import { PASSWORD_RESET_REQUIRED } from '../../lib/auth/passwordReset.js';
 import { SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog.js';
 import { addressLockoutMessage, usernameLockoutMessage } from '../../lib/auth/loginLockout.js';
@@ -27,7 +29,7 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
       details: 'B02-17: creating, editing and restoring a user took 6 characters while the profile and setup took 8; now a 7-character password is refused with one Persian message by POST /users, PUT /users/:id, POST /users/:id/restore and PUT /users/profile, and 8 characters pass',
     }, async (h, wrong) => {
       const seven = 'abc1234';
-      const eight = 'abcd1234';
+      const eight = 'kav3h-42';
       const member = await h.sessionWith(['documents.view']);
       const username = `td532_${h.tag}`;
       let id = 0;
@@ -54,6 +56,61 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
         refused('PUT /users/profile', await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: seven }, member));
       } finally {
         await h.q('DELETE FROM users WHERE username IN ($1, $2)', [username, `${username}_short`]).catch(() => undefined);
+      }
+    });
+  }
+
+  if (shouldRun('sec_password_not_simple', 'security', 'password', 'package2')) {
+    await runCase(results, {
+      id: 'sec_password_not_simple',
+      name: 'A new password is not a common one and does not hold the username; one in use still signs in and is told so',
+      details: 'POST /users, PUT /users/:id, POST /users/:id/restore, PUT /users/profile and POST /setup answer 422 PASSWORD_TOO_SIMPLE for a common password and for one with the username in it (any letter case), and nothing is saved; a user whose stored password is simple signs in, with passwordTooSimple in the answer and not in the audit log; another user has no such field',
+    }, async (h, wrong) => {
+      const member = await h.sessionWith(['documents.view']);
+      const username = `simple_${h.tag}`;
+      const good = 'kaveh-river-88';
+      type Answer = { status: number; body?: { message?: unknown; error?: unknown; code?: unknown } };
+      const refused = async (label: string, send: (password: string) => Promise<Answer>, name: string) => {
+        for (const [password, message] of [['12345678', PASSWORD_COMMON_MESSAGE], [`x-${name.toUpperCase()}-9k`, PASSWORD_HOLDS_USERNAME_MESSAGE]]) {
+          const res = await send(password);
+          if (res.status !== 422 || res.body?.code !== PASSWORD_TOO_SIMPLE || messageOf(res) !== message) {
+            wrong.push(`${label} with «${password}» returned ${res.status} ${String(res.body?.code ?? '')} «${messageOf(res)}»`);
+          }
+        }
+      };
+      const stored = async (id: number) => String((await h.q('SELECT password FROM users WHERE id = $1', [id]))[0]?.password);
+      const signIn = (name: string, password: string) => request(h.app as never).post('/api/login').send({ username: name, password });
+      try {
+        await refused('POST /users', password => h.post('/api/users', { username, password, full_name: 'simple', role: member.role }), username);
+        if ((await h.q('SELECT id FROM users WHERE username = $1', [username])).length) wrong.push('a refused user was saved');
+        const created = await h.post('/api/users', { username, password: good, full_name: 'simple', role: member.role });
+        if (created.status !== 200) throw new Error(`creating the user returned ${created.status}`);
+        const id = Number(created.body?.id);
+
+        const before = await stored(id);
+        await refused('PUT /users/:id', password => h.put(`/api/users/${id}`, { password, full_name: 'simple', role: member.role }), username);
+        if ((await h.put(`/api/users/${id}`, { password: '', full_name: 'simple 2', role: member.role })).status !== 200) wrong.push('an edit without a password was refused');
+        if (await stored(id) !== before) wrong.push('a refused edit changed the stored password');
+
+        const [own] = await h.q('SELECT username FROM users WHERE id = $1', [member.userId]);
+        await refused('PUT /users/profile', new_password => h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password }, member), String(own?.username));
+
+        if ((await h.del(`/api/users/${id}`)).status !== 200) throw new Error('deleting the user failed');
+        await refused('POST /users/:id/restore', password => h.post(`/api/users/${id}/restore`, { role: member.role, password }), username);
+        if ((await h.post(`/api/users/${id}/restore`, { role: member.role, password: good })).status !== 200) wrong.push('restoring with a good password was refused');
+
+        const setupToken = setupTokenOf(process.env.ERP_SETUP_TOKEN, 'test') ?? TEST_SETUP_TOKEN;
+        await refused('POST /setup', password => request(h.app as never).post('/api/setup').set('x-setup-token', setupToken)
+          .send({ username, password, fullName: 'simple', companyName: 'simple' }), username);
+
+        if ((await signIn(username, good)).body?.passwordTooSimple !== undefined) wrong.push('a good password was called simple at sign-in');
+        await h.q('UPDATE users SET password = $1 WHERE id = $2', [await bcrypt.hash('12345678', 4), id]);
+        const simple = await signIn(username, '12345678');
+        if (simple.status !== 200 || simple.body?.passwordTooSimple !== true) wrong.push(`signing in with a simple stored password returned ${simple.status} ${JSON.stringify(simple.body?.passwordTooSimple)}`);
+        const [audit] = await h.q(`SELECT details::text AS details, description FROM activity_logs WHERE username = $1 AND action = 'LOGIN' ORDER BY id DESC LIMIT 1`, [username]);
+        if (/simple"|TooSimple|ساده/i.test(`${String(audit?.details)}${String(audit?.description)}`)) wrong.push('the audit log says the password is simple');
+      } finally {
+        await h.q('DELETE FROM users WHERE username = $1', [username]).catch(() => undefined);
       }
     });
   }

@@ -36,7 +36,7 @@ export async function runInitialSetupTests(shouldRun: ShouldRun): Promise<TestCa
       FOR EACH ROW EXECUTE FUNCTION "${s}".td960_refuse_logo()`);
 
     const token = (process.env.ERP_SETUP_TOKEN || 'papital_erp_setup_token_2026').trim();
-    const body = { username: 'td960_owner', password: 'abcd12345678', fullName: 'مدیر آزمون', companyName: 'کارگاه آزمون' };
+    const body = { username: 'td960_owner', password: 'Kaveh-river-88', fullName: 'مدیر آزمون', companyName: 'کارگاه آزمون' };
     const wrong: string[] = [];
     const failed = await request(app).post('/api/setup').set('x-setup-token', token).send(body);
     if (failed.status < 400) wrong.push(`setup with a refused setting answered ${failed.status}`);

@@ -28,7 +28,7 @@ function fillAccount() {
   const inputs = Array.from(document.querySelectorAll('input')) as HTMLInputElement[];
   fireEvent.change(inputs[0], { target: { value: 'علی رضایی' } });
   fireEvent.change(inputs[1], { target: { value: 'ali' } });
-  fireEvent.change(document.querySelector('input[type="password"]') as HTMLInputElement, { target: { value: 'Passw0rd-123' } });
+  fireEvent.change(document.querySelector('input[type="password"]') as HTMLInputElement, { target: { value: 'Tempor4ry!' } });
 }
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });

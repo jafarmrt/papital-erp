@@ -89,7 +89,7 @@ export default function ForgotPasswordPage({ loaderData, actionData }: Route.Com
           <input type="hidden" name="contact" value={answer.contact} />
           {answer.error ? <FormError message={answer.error} /> : <FormNote>{`کد ${sentBy} `}<span dir="ltr">{shownContact(answer.contact)}</span>{' فرستاده شد.'}</FormNote>}
           <CodeField byEmail={answer.contact.includes('@')} />
-          <Field label="رمز تازه" name="password" type="password" autoComplete="new-password" dir="ltr" maxLength={200} hint="دست‌کم هشت نویسه، و نه خود شمارهٔ همراه." />
+          <Field label="رمز تازه" name="password" type="password" autoComplete="new-password" dir="ltr" maxLength={200} hint="دست‌کم هشت نویسه؛ نه شمارهٔ همراه و نه رمز رایجی مثل ۱۲۳۴۵۶۷۸." />
           <SubmitButton intent="reset" busy={busy}>گذاشتن رمز تازه</SubmitButton>
           <SubmitButton intent="send-code" busy={busy} secondary>کد نرسید؟ دوباره بفرست</SubmitButton>
         </Form>
