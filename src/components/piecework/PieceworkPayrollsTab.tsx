@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Plus, Printer, Trash2, BookOpen, RefreshCw, Wallet, Info, Pencil, FileSpreadsheet, Gift } from 'lucide-react';
-import { PieceworkPayroll } from '../../types';
+import type { PieceworkPayroll, UpdatePayrollStatus } from '../../types';
 import { formatPersianDate, formatPersianCode } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
+import { useViewerIdentity } from '../../contexts/AuthContext';
+import { payrollDutyRefusal } from '../../lib/payroll/payrollDuties';
 import { fetchJson } from '../../api';
 import { PayrollPaymentModal } from './PayrollPaymentModal';
 import { PayrollStatusCell, StatusChip } from './PayrollStatusCell';
@@ -18,7 +20,7 @@ interface PieceworkPayrollsTabProps {
   payrollsList: PieceworkPayroll[];
   onOpenPayrollModal: () => void;
   onViewPayslip: (id: number) => void;
-  onUpdateStatus: (id: number, status: 'draft' | 'approved' | 'paid', expectedNetPayable?: number | string) => void;
+  onUpdateStatus: UpdatePayrollStatus;
   onDeletePayroll: (id: number) => void;
   onReload?: () => void;
   /** پس از صدور سند فیش: فهرست فیش‌ها و حافظه سندهای حسابداری دوباره خوانده می‌شوند (OBS-R2-104؛ پیش‌تر کل صفحه بارگذاری دوباره می‌شد) */
@@ -41,6 +43,7 @@ export function PieceworkPayrollsTab({
   const curLbl = rial.label;
   // v9.0.320 (TD-805): صدور، تأیید، سند و ابطال فیش با «محاسبه و صدور فیش حقوقی»؛ پرداخت با «پرداخت و ابطال پرداخت فیش»
   const { canIssuePayroll } = usePieceworkPermissions();
+  const viewer = useViewerIdentity();
   const [syncingId, setSyncingId] = useState<number | null>(null);
   // V10-4.4: پرداخت فقط از مودال خزانه‌ای
   const [paymentTarget, setPaymentTarget] = useState<PieceworkPayroll | null>(null);
@@ -184,7 +187,7 @@ export function PieceworkPayrollsTab({
                           payroll={payroll}
                           paidAmount={paidAmount}
                           remainingAmount={remainingAmount}
-                          onApprove={() => onUpdateStatus(payroll.id, 'approved', payroll.netPayable)}
+                          onApprove={() => onUpdateStatus(payroll, 'approved')}
                           onOpenPayment={() => setPaymentTarget(payroll)}
                         />
                       </td>
@@ -279,6 +282,7 @@ export function PieceworkPayrollsTab({
           paidAmount: paymentTarget.paidAmount,
           status: paymentTarget.status
         } : null}
+        dutyRefusal={paymentTarget ? payrollDutyRefusal(paymentTarget, viewer, 'pay')?.message : undefined}
         onClose={() => setPaymentTarget(null)}
         onPaid={() => onReload?.()}
       />

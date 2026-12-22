@@ -59,7 +59,7 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
       const res = await fetchJson(`/piecework/payrolls/${payroll.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, bonuses, deductions, deductionsDescription: deductions > 0 ? description.trim() : '', advanceDeduction: advance, runningAccountDeduction: running, ...statutoryPayloadOf(statutory) }),
+        body: JSON.stringify({ version: payroll.version, title, bonuses, deductions, deductionsDescription: deductions > 0 ? description.trim() : '', advanceDeduction: advance, runningAccountDeduction: running, ...statutoryPayloadOf(statutory) }),
       }) as { statutoryWarning?: string | null };
       toast.success(`فیش ${formatPersianCode(payroll.payrollNumber)} ویرایش شد و سند پیش‌نویس آن دوباره ساخته شد.`);
       if (res?.statutoryWarning) toast(res.statutoryWarning, { icon: '⚠️' });
@@ -67,6 +67,8 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
       onClose();
     } catch (err) {
       toast.error(errorMessageOf(err) || 'خطا در ویرایش فیش پیش‌نویس');
+      // v12: the payslip changed since the form was opened: the list is read again, so opening it once more shows the current one
+      if ((err as { code?: unknown } | null)?.code === 'OCC_CONFLICT') onSaved();
     } finally {
       setIsSaving(false);
     }

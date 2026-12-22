@@ -4,6 +4,7 @@ import { orm } from '../../db/drizzle.js';
 import { pieceworkLogs, pieceworkPayrolls, pieceworkPersonnelRates, pieceworkTasks, taskCategories } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { fundedBank, newTask, newWorker } from '../invariants/payrollScenarios.js';
 import { runCase, type Harness, type ShouldRun } from './workflowTestHarness.js';
 import { workLogVersion } from '../fixtures/workLogVersion.js';
@@ -88,9 +89,9 @@ export async function runPieceworkPermissionTests(shouldRun: ShouldRun): Promise
           { personnelId: worker, startDate: '2026-04-01', endDate: '2026-04-30' }, 'payroll', ['personnel', 'pay', 'log']);
         const payrollId = Number(issued.body?.id);
         if (!(payrollId > 0)) return;
-        await only('approve payroll', 'put', `/api/piecework/payrolls/${payrollId}/status`, { status: 'approved' }, 'approve', ['personnel', 'pay', 'payroll']);
-        await only('payroll back to draft', 'put', `/api/piecework/payrolls/${payrollId}/status`, { status: 'draft' }, 'approve', ['personnel', 'pay', 'payroll']);
-        await only('approve payroll again', 'put', `/api/piecework/payrolls/${payrollId}/status`, { status: 'approved' }, 'approve', ['personnel', 'pay', 'payroll']);
+        await only('approve payroll', 'put', `/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'approved' }, 'approve', ['personnel', 'pay', 'payroll']);
+        await only('payroll back to draft', 'put', `/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'draft' }, 'approve', ['personnel', 'pay', 'payroll']);
+        await only('approve payroll again', 'put', `/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'approved' }, 'approve', ['personnel', 'pay', 'payroll']);
         const sync = await h.post(`/api/piecework/payrolls/${payrollId}/sync-voucher`, {}, sessions.personnel);
         if (sync.status !== 403) wrong.push(`payroll voucher sync: personnel got ${sync.status}, not 403`);
 
