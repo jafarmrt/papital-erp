@@ -85,18 +85,25 @@ server {
     listen 80;
     server_name ${DOMAIN};
 
-    client_max_body_size 64m;   # uploads (product images, excel imports)
+    client_max_body_size 15m;   # the largest saved record: one 10 MB attachment (14 MB body)
+
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade \$http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host \$host;
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+    proxy_read_timeout 120s;
 
     location / {
         proxy_pass http://127.0.0.1:${APP_PORT};
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-        proxy_read_timeout 120s;
+    }
+
+    # photos and films of the media library, up to 50 MB each
+    location /api/media/assets {
+        client_max_body_size 64m;
+        proxy_pass http://127.0.0.1:${APP_PORT};
     }
 }
 NGINX

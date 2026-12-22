@@ -48,6 +48,7 @@ import pendingMaterialsRoutes from './routes/pendingMaterials.routes.js';
 import mediaRoutes from './routes/media.routes.js';
 import storefrontRoutes from './routes/storefront.routes.js';
 import storefrontApiRoutes from './routes/storefrontApi.routes.js';
+import { storefrontApiGuard } from './routes/storefrontApiGuard.js';
 import storefrontSmsRoutes from './routes/storefrontSms.routes.js';
 import storefrontEmailRoutes from './routes/storefrontEmail.routes.js';
 import storefrontCampaignRoutes from './routes/storefrontCampaigns.routes.js';
@@ -74,6 +75,7 @@ import attachmentsRoutes from './routes/attachments.routes.js';
 import reportsRoutes from './routes/reports.routes.js';
 import { authenticateToken, getJwtSecret, csrfProtection, shouldExposeTokenInBody } from './middleware/auth.js';
 import { sessionEndpointOriginGuard } from './middleware/sessionOrigin.js';
+import { requestBodyReader } from './middleware/requestBody.js';
 import { startupGate, isStarting, isStartupComplete } from './middleware/startupGate.js';
 import { orm } from './db/drizzle.js';
 import { sql } from 'drizzle-orm';
@@ -196,24 +198,6 @@ export async function createApp(): Promise<express.Express> {
   }));
   app.use(cookieParser());
   app.use(requestContextMiddleware);
-  // v9.0.255 (TD-641, decision ت۴): the save routes of records with attachments take 14 MB, every other route 5 MB
-  const jsonBody = (limit: string) => express.json({
-    limit,
-    verify: (req: any, _res, buf) => {
-      req.rawBody = buf;
-    }
-  });
-  const defaultJson = jsonBody(DEFAULT_BODY_LIMIT);
-  const attachmentJson = jsonBody(ATTACHMENT_BODY_LIMIT);
-  app.use((req, res, next) => (acceptsAttachmentBody(req.method, req.originalUrl) ? attachmentJson : defaultJson)(req, res, next));
-  app.use(express.urlencoded({
-    extended: true,
-    limit: DEFAULT_BODY_LIMIT,
-    verify: (req: any, _res, buf) => {
-      if (!req.rawBody) req.rawBody = buf;
-    }
-  }));
-  app.use(emptyBodyDefault);
   app.use(morganMiddleware);
   app.use(metricsMiddleware);
   // v9.0.164 (TD-584, decision ت۲): /api answers 503 SYSTEM_STARTING until migrations and seed finish
@@ -283,6 +267,11 @@ export async function createApp(): Promise<express.Express> {
   // v9.0.77 (TD-528): ورود، خروج و راه‌اندازی فقط از مبدأ خود سامانه (این سه از CSRF معاف‌اند)
   app.use('/api', sessionEndpointOriginGuard);
   app.use('/api', csrfProtection);
+  // the body is read after the limits above, and one over 64 KB only for the senders of docs/rules/security.md «Request Bodies by Session»
+  app.use(requestBodyReader({
+    siteAppGuard: storefrontApiGuard, standardLimit: DEFAULT_BODY_LIMIT, attachmentLimit: ATTACHMENT_BODY_LIMIT, takesAttachments: acceptsAttachmentBody,
+  }));
+  app.use(emptyBodyDefault);
   app.post(['/api/login', '/api/auth/login'], loginLimiter);
 
   // Prometheus Metrics Endpoint (V9-2.2 & V4 Subphase 2.3 / S-3: محافظت قطعی با METRICS_TOKEN یا احراز هویت ادمین)

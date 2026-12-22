@@ -1,6 +1,7 @@
 import { fetchThroughStartup } from './lib/systemStarting';
 import { holdReplayedSubmissionKey, inFlightRetryDelayMs, isInFlightResponse, releaseSubmissionKey, settlesSubmissionKey, submissionKeyFor } from './lib/submissionKey';
 import { PASSWORD_RESET_REQUIRED } from './lib/auth/passwordReset';
+import { BODY_TOO_LARGE_MESSAGE } from './lib/attachments/attachmentBodyLimit';
 import { SUBMISSION_REPLAYED_EVENT, idempotentReplayMessage, isIdempotentReplay } from './lib/idempotentReplay';
 
 export const API_URL = '/api';
@@ -269,6 +270,8 @@ export async function fetchJson<T = any>(endpoint: string, options?: FetchJsonOp
         throw (parseErr?.name === 'AbortError' ? parseErr : abortErr);
       }
       settleKey(res.status);
+      // a proxy in front of the server refuses a very large request with its own page, not with the API's JSON
+      if (res.status === 413) throw new ApiError(BODY_TOO_LARGE_MESSAGE, 'PAYLOAD_TOO_LARGE', 413);
       throw new ProtocolError(
         `پاسخ خطای سرور با قالب معتبر JSON دریافت نشد (وضعیت ${res.status}): ${parseErr?.message || 'خطای شیوه ارتباط'}`,
         res.status

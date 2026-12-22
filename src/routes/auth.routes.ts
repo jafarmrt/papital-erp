@@ -31,9 +31,9 @@ import { roleDisplayName } from '../lib/users/roleDisplayName.js';
 import { normalizeRialDisplayUnit } from '../lib/rialDisplay.js';
 import {
   SETUP_USERNAME_MIN_LENGTH, SETUP_USERNAME_TOO_SHORT_MESSAGE, SETUP_COMPANY_NAME_REQUIRED_MESSAGE,
-  SETUP_TOKEN_NOT_CONFIGURED_MESSAGE, SETUP_DEFAULT_PASSWORD_MESSAGE, SETUP_STATE_UNREADABLE_MESSAGE,
+  SETUP_DEFAULT_PASSWORD_MESSAGE, SETUP_STATE_UNREADABLE_MESSAGE,
 } from '../lib/auth/setupRules.js';
-import { setupTokenOf } from '../services/auth/setupToken.js';
+import { assertSetupToken } from '../services/auth/setupToken.js';
 
 const router = Router();
 
@@ -123,20 +123,9 @@ const setupSchema = z.object({
 router.post('/setup', validate(setupSchema), asyncHandler(async (req, res) => {
   // 1. Enforce setup token (SEC-012 / S-4; v11 phase 6.2, X18: in every environment but test)
   const isProduction = process.env.NODE_ENV === 'production';
-  const effectiveSetupToken = setupTokenOf(process.env.ERP_SETUP_TOKEN, process.env.NODE_ENV);
-  if (!effectiveSetupToken) {
-    logger.error(`[Setup] ERP_SETUP_TOKEN is missing, built-in or shorter than 16 characters; setup refused (IP: ${req.ip})`);
-    throw new UnauthorizedError(SETUP_TOKEN_NOT_CONFIGURED_MESSAGE);
-  }
-
   const headerToken = (req.headers['x-setup-token'] as string || '').trim();
   const bodyToken = (req.body?.setupToken as string || '').trim();
-  const providedToken = headerToken || bodyToken;
-
-  if (!providedToken || !safeCompareTokens(providedToken, effectiveSetupToken)) {
-    logger.warn(`[Setup] Unauthorized setup attempt with invalid or missing token from IP: ${req.ip}`);
-    throw new UnauthorizedError('رمز راه‌اندازی نادرست است');
-  }
+  assertSetupToken(headerToken || bodyToken, req.ip);
 
   const { username, password, fullName, companyName, warehouseName, phone, address, logo, currency } = req.body;
   if (isProduction && (password === 'admin123456' || password.length < MIN_PASSWORD_LENGTH)) {

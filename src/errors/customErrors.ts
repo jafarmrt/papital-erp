@@ -157,8 +157,9 @@ const CONSTRAINT_FIELD_ERRORS: Record<string, { pgCode: string; message: string;
 };
 
 /** v9.0.312 (TD-594): خطاهای `body-parser` (کلید: `err.type`) با پیام فارسی، وضعیت و کد پایدار */
+export const INVALID_JSON_BODY = { message: 'بدنه درخواست JSON معتبر نیست؛ داده را بررسی و دوباره ارسال کنید.', statusCode: 400, code: 'INVALID_JSON_BODY' };
 const BODY_PARSER_ERRORS: Record<string, { message: string; statusCode: number; code: string }> = {
-  'entity.parse.failed': { message: 'بدنه درخواست JSON معتبر نیست؛ داده را بررسی و دوباره ارسال کنید.', statusCode: 400, code: 'INVALID_JSON_BODY' },
+  'entity.parse.failed': INVALID_JSON_BODY,
   'parameters.too.many': { message: 'شمار پارامترهای درخواست بیش از حد مجاز است.', statusCode: 413, code: 'PAYLOAD_TOO_LARGE' },
   'encoding.unsupported': { message: 'کدگذاری بدنه درخواست پشتیبانی نمی‌شود.', statusCode: 415, code: 'UNSUPPORTED_BODY_ENCODING' },
   'charset.unsupported': { message: 'نویسه‌گان بدنه درخواست پشتیبانی نمی‌شود.', statusCode: 415, code: 'UNSUPPORTED_BODY_ENCODING' },
