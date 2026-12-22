@@ -17,7 +17,7 @@ import { money } from '../../lib/money.js';
 import { workLogFreeOfLivePayroll } from './workLogPayrollLink.js';
 import { auditPayrollDeleted, auditPayrollIssued, auditPayrollUpdated } from './pieceworkAudit.js';
 import { payrollStatusLabel } from '../../lib/payroll/payrollStatusLabels.js';
-import { assertPayrollDutyNotByIssuer } from './payrollDuties.js';
+import { assertPayrollDuty, assertPayrollVersion } from './payrollDuties.js';
 import { onPayslipApproved, onPayslipDeleted } from './payrollEvents.js';
 import { resolvePayrollStatutory, statutoryAuditInfo, statutoryPayrollColumns, type StatutoryEntryInput } from './payrollStatutory.js';
 import { isEidiCovered } from '../../lib/payroll/eidi.js';
@@ -76,6 +76,8 @@ export interface UpdatePayrollStatusInput {
   notes?: string;
   /** v11: the net the approver saw; an approval of a payslip whose net is now another is refused */
   expectedNetPayable?: number | string;
+  /** v12 (migration 0056): the version of the payslip the user saw, required by the route; a stale one is 409 `OCC_CONFLICT` */
+  version?: number;
   userId?: number;
   username: string;
   req?: unknown;
@@ -350,21 +352,23 @@ export class PieceworkPayrollService {
       await lockPayrollPersonnel(tx, id);
       const [pay] = await tx.select().from(pieceworkPayrolls).where(and(eq(pieceworkPayrolls.id, id), eq(pieceworkPayrolls.isDeleted, 0))).for('update');
       if (!pay) throw new NotFoundError('فیش حقوقی یافت نشد', undefined, 'PAYROLL_NOT_FOUND');
+      assertPayrollVersion(pay, input.version);
       if (targetStatus === 'draft' && pay.status !== 'draft') await assertEidiShareNotSettled(tx, pay);
       // v8.0.28 (TD-281): وضعیت فیشی که پرداخت دارد دستی عوض نمی‌شود (برگرداندنش به «approved» حذف آن را با پرداخت باقی‌مانده ممکن می‌کرد)
       if (targetStatus && (['paid', 'partially_paid'].includes(pay.status || '') || fin(pay.paidAmount ?? 0).isPositive())) {
         throw new ConflictError(`فیش ${pay.payrollNumber} پرداخت ثبت‌شده دارد؛ وضعیت آن فقط از مسیر پرداخت تغییر می‌کند.`);
       }
-      // v10.0.193 (TD-1084، طرح حقوق ت۲ و ت۳ الف): صادرکننده فیش آن را تأیید نمی‌کند؛ مدیر سیستم مستثناست
+      // v10.0.193 (TD-1084، طرح حقوق ت۲ و ت۳ الف): صادرکننده فیش آن را تأیید نمی‌کند؛ مدیر سیستم مستثناست. v12: آخرین
+      // ویرایشگر مبلغ و خود پرسنل هم نه
       if (targetStatus === 'approved' && pay.status === 'draft') {
-        await assertPayrollDutyNotByIssuer(tx, pay, currentUserId, 'approve');
+        await assertPayrollDuty(tx, pay, currentUserId, 'approve');
         // v11: the issuer may pay what another user approved, so the approval is of the net that user saw
         if (input.expectedNetPayable !== undefined && !fin(input.expectedNetPayable).equals(fin(pay.netPayable ?? 0))) {
           throw new ConflictError(`خالص فیش ${pay.payrollNumber} پس از باز کردن آن عوض شده است؛ فیش را دوباره باز کنید و ببینید، سپس تأیید کنید.`, undefined, 'PAYROLL_CHANGED_SINCE_VIEWED');
         }
       }
 
-      const updates: Partial<typeof pieceworkPayrolls.$inferInsert> = {};
+      const updates: Partial<typeof pieceworkPayrolls.$inferInsert> = { version: pay.version + 1 };
       if (targetStatus) updates.status = targetStatus;
       // v11: who approved it, read by the issuer's pay rule; back to draft forgets it
       if (targetStatus === 'approved' && pay.status === 'draft') updates.approvedById = currentUserId ?? null;

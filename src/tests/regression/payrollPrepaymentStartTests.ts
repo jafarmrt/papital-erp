@@ -5,6 +5,7 @@ import { fin } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
 import { jalaliMonthDays } from '../../lib/payroll/fixedSalaryProration.js';
 import { isoToJalaliDate, toStorageDate } from '../../utils/calendarDate.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, newTask, newWorker, payrollCount } from '../invariants/payrollScenarios.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient, sandboxClientWith } from './fiscalClosingTests.js';
@@ -137,7 +138,7 @@ export async function runPayrollPrepaymentStartTests(shouldRun: ShouldRun): Prom
       const liveVouchers = () => q('SELECT id FROM journal_vouchers WHERE source_payroll_id = $1 AND is_deleted = 0', [payrollId]);
       const [firstVoucher] = await liveVouchers();
 
-      const edited = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { bonuses: '200000', deductions: 100_000, deductionsDescription: 'TD-1242 loan' });
+      const edited = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { version: await payrollVersion(payrollId), bonuses: '200000', deductions: 100_000, deductionsDescription: 'TD-1242 loan' });
       if (edited.status !== 200 || !fin(String(field(edited, 'netPayable'))).equals(1_100_000)) problems.push(`editing the draft answered ${brief(edited)}, expected 200 with net 1,100,000`);
       const vouchers = await liveVouchers();
       if (vouchers.length !== 1 || vouchers[0]?.id === firstVoucher?.id) problems.push(`after the edit the payslip has vouchers ${JSON.stringify(vouchers)}, expected one new voucher in place of ${String(firstVoucher?.id)}`);
@@ -148,20 +149,20 @@ export async function runPayrollPrepaymentStartTests(shouldRun: ShouldRun): Prom
       const [audit] = await q("SELECT description FROM activity_logs WHERE entity_id = $1 AND action = 'UPDATE' ORDER BY id DESC LIMIT 1", [String(payrollId)]);
       if (!String(audit?.description ?? '').includes('ویرایش فیش پیش‌نویس')) problems.push(`the edit audit row reads «${String(audit?.description)}»`);
 
-      const noDescription = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { deductions: 50_000, deductionsDescription: ' ' });
+      const noDescription = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { version: await payrollVersion(payrollId), deductions: 50_000, deductionsDescription: ' ' });
       if (noDescription.status !== 422 || codeOf(noDescription) !== 'PAYROLL_DEDUCTIONS_DESCRIPTION_REQUIRED') problems.push(`deductions without a description answered ${brief(noDescription)}, expected 422`);
-      const unknownField = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { netPayable: 1 });
+      const unknownField = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { version: await payrollVersion(payrollId), netPayable: 1 });
       if (unknownField.status !== 400) problems.push(`an edit of the net itself answered ${brief(unknownField)}, expected 400`);
-      const byApprover = await approver.put(`/api/piecework/payrolls/${payrollId}`, { bonuses: 1 });
+      const byApprover = await approver.put(`/api/piecework/payrolls/${payrollId}`, { version: await payrollVersion(payrollId), bonuses: 1 });
       if (byApprover.status !== 403) problems.push(`an edit with the approve key alone answered ${brief(byApprover)}, expected 403`);
 
-      const approved = await approver.put(`/api/piecework/payrolls/${payrollId}/status`, { status: 'approved' });
+      const approved = await approver.put(`/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'approved' });
       if (approved.status !== 200) problems.push(`setup: approving answered ${brief(approved)}`);
-      const afterApproval = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { bonuses: 0 });
+      const afterApproval = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { version: await payrollVersion(payrollId), bonuses: 0 });
       if (afterApproval.status !== 409 || codeOf(afterApproval) !== 'PAYROLL_NOT_DRAFT') problems.push(`editing the approved payslip answered ${brief(afterApproval)}, expected 409 PAYROLL_NOT_DRAFT`);
-      await approver.put(`/api/piecework/payrolls/${payrollId}/status`, { status: 'draft' });
+      await approver.put(`/api/piecework/payrolls/${payrollId}/status`, { version: await payrollVersion(payrollId), status: 'draft' });
       await q("UPDATE journal_vouchers SET status = 'approved' WHERE source_payroll_id = $1 AND is_deleted = 0", [payrollId]);
-      const approvedVoucher = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { bonuses: 0 });
+      const approvedVoucher = await issuer.put(`/api/piecework/payrolls/${payrollId}`, { version: await payrollVersion(payrollId), bonuses: 0 });
       if (approvedVoucher.status !== 409 || codeOf(approvedVoucher) !== 'PAYROLL_VOUCHER_NOT_DRAFT') problems.push(`editing a draft payslip with an approved voucher answered ${brief(approvedVoucher)}, expected 409 PAYROLL_VOUCHER_NOT_DRAFT`);
       const [kept] = await q('SELECT total_bonuses::text AS b FROM piecework_payrolls WHERE id = $1', [payrollId]);
       if (!fin(String(kept?.b)).equals(200_000)) problems.push(`a refused edit changed the bonuses to ${String(kept?.b)}`);

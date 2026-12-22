@@ -5,7 +5,7 @@ import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
 import { useViewerIdentity } from '../../contexts/AuthContext';
 import { isPayablePayrollStatus } from '../../lib/payroll/payrollPayable';
 import { payrollStatusLabel } from '../../lib/payroll/payrollStatusLabels';
-import { payrollIssuerDutyRefusal } from '../../lib/payroll/payrollDuties';
+import { payrollDutyRefusal } from '../../lib/payroll/payrollDuties';
 
 interface PayrollStatusCellProps {
   payroll: PieceworkPayroll;
@@ -18,14 +18,14 @@ interface PayrollStatusCellProps {
 /**
  * The payment-state cell of one payslip row. v10.0.193 (TD-1083 / TD-1084): a draft is approved with «تأیید فیش حقوق»,
  * and the issuer of a payslip sees approve disabled with the reason (the server refuses it too); v11: once another user
- * approved it, the issuer pays it.
+ * approved it, the issuer pays it. v12: the same for the last user who changed its amounts; nobody approves or pays their own.
  */
 export function PayrollStatusCell({ payroll, paidAmount, remainingAmount, onApprove, onOpenPayment }: PayrollStatusCellProps) {
   const rial = useRialDisplay();
   const { canApprovePayroll, canPay } = usePieceworkPermissions();
   const viewer = useViewerIdentity();
-  const approveRefusal = payrollIssuerDutyRefusal(payroll, viewer, 'approve');
-  const payRefusal = payrollIssuerDutyRefusal(payroll, viewer, 'pay');
+  const approveRefusal = payrollDutyRefusal(payroll, viewer, 'approve')?.message;
+  const payRefusal = payrollDutyRefusal(payroll, viewer, 'pay')?.message;
 
   if (payroll.status === 'paid') {
     // v8.0.31 (TD-283): فیش تسویه‌شده هم پنجره پرداخت را باز می‌کند (سابقه و ابطال پرداخت)
@@ -48,13 +48,13 @@ export function PayrollStatusCell({ payroll, paidAmount, remainingAmount, onAppr
           جزئی: {rial.amount(paidAmount)}
         </span>
         {canPay && (
+          // v12: without the duty the window still opens, with the payments and the reason and no payment form
           <button
             onClick={onOpenPayment}
-            disabled={!!payRefusal}
-            className="px-2 py-0.5 bg-amber-600 hover:bg-emerald-600 text-white rounded-md text-[10px] font-bold cursor-pointer transition-all shadow-xs disabled:opacity-40 disabled:cursor-not-allowed"
+            className="px-2 py-0.5 bg-amber-600 hover:bg-emerald-600 text-white rounded-md text-[10px] font-bold cursor-pointer transition-all shadow-xs"
             title={payRefusal ?? `مانده: ${rial.amount(remainingAmount)} — ثبت قسط بعدی`}
           >
-            پرداخت مانده
+            {payRefusal ? 'سابقهٔ پرداخت' : 'پرداخت مانده'}
           </button>
         )}
       </div>

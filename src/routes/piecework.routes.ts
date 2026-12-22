@@ -205,8 +205,13 @@ const generatePieceworkPayrollSchema = z.object({
 
 // v9.0.269 (TD-816): تاریخ، روش و شماره پیگیری پرداخت فقط از «ثبت پرداخت» (register-payment) نوشته می‌شود
 const PAYMENT_FIELDS_OF_PAYROLL = ['paymentDate', 'paymentMethod', 'paymentReference'] as const;
+// v12 (migration 0056, AGENTS.md §2.7): the version of the payslip an edit, an approval or a return to draft was made from
+const PAYROLL_VERSION_REQUIRED = 'نسخهٔ فیش فرستاده نشده است؛ صفحه را دوباره بارگذاری کنید.';
+const payrollVersion = z.coerce.number({ message: PAYROLL_VERSION_REQUIRED }).int().min(1, PAYROLL_VERSION_REQUIRED).max(2147483647);
+
 const updatePieceworkPayrollStatusSchema = z.object({
   body: z.object({
+    version: payrollVersion,
     status: z.string().optional(),
     notes: z.string().optional(),
     // v11: the net the approver saw (an approval of a payslip changed since is refused)
@@ -754,7 +759,7 @@ router.post(['/piecework/payrolls', '/piecework/payrolls/generate'], requirePerm
 router.put('/piecework/payrolls/:id/status', requirePermission(PIECEWORK_PAYROLL_PERMISSION, PIECEWORK_PAYROLL_APPROVE_PERMISSION), idempotency({ scope: 'piecework' }), validate(updatePieceworkPayrollStatusSchema), asyncHandler(async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { status, notes, expectedNetPayable } = req.body;
+    const { status, notes, expectedNetPayable, version } = req.body;
     const changesStatus = status !== undefined && String(status).trim() !== '';
     if (changesStatus && !(await can(req.user, PIECEWORK_PAYROLL_APPROVE_PERMISSION))) {
       throw new ForbiddenError('تأیید فیش یا بازگرداندن آن به پیش‌نویس مجوز «تأیید فیش حقوق» را می‌خواهد.', undefined, 'PAYROLL_APPROVE_PERMISSION_REQUIRED');
@@ -770,6 +775,7 @@ router.put('/piecework/payrolls/:id/status', requirePermission(PIECEWORK_PAYROLL
       status,
       notes,
       expectedNetPayable,
+      version,
       userId: currentUserId,
       username: currentUsername,
       req
@@ -792,6 +798,7 @@ router.put('/piecework/payrolls/:id/status', requirePermission(PIECEWORK_PAYROLL
 const editDraftPayrollSchema = z.object({
   params: paramsIdSchema.shape.params,
   body: z.object({
+    version: payrollVersion,
     title: z.string().max(300, 'عنوان فیش حداکثر ۳۰۰ نویسه است').optional(),
     bonuses: nonNegativeAmount('پاداش').optional(),
     deductions: nonNegativeAmount('کسورات').optional(),
