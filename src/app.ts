@@ -20,6 +20,7 @@ import { validateCorsOrigin } from './lib/corsValidator.js';
 import authRoutes from './routes/auth.routes.js';
 import usersRoutes from './routes/users.routes.js';
 import sessionsRoutes from './routes/sessions.routes.js';
+import secondStepRoutes from './routes/secondStep.routes.js';
 import systemRoutes from './routes/system.routes.js';
 import itemsRoutes from './routes/items.routes.js';
 import customersRoutes from './routes/customers.routes.js';
@@ -81,7 +82,7 @@ import { orm } from './db/drizzle.js';
 import { sql } from 'drizzle-orm';
 import { BUILD_INFO } from './lib/version.js';
 import { bootDegradedSteps } from './services/system/bootSequence.js';
-import { LOGIN_ADDRESS_MAX_FAILURES, markPasswordNotChecked, passwordWasNotChecked } from './services/auth/loginSecurity.service.js';
+import { LOGIN_ADDRESS_MAX_FAILURES, isLoginFailure, markPasswordNotChecked } from './services/auth/loginSecurity.service.js';
 import { resolveTrustProxySetting } from './lib/trustProxy.js';
 import { addressLockoutMessage, minutesUntil } from './lib/auth/loginLockout.js';
 
@@ -245,7 +246,7 @@ export async function createApp(): Promise<express.Express> {
     skipSuccessfulRequests: true,
     // v11 phase 6.2 (X15): an answer that checked no password (this limiter's own, or a lock that refused the login before
     // the password check) is not a new failure; a wrong password that starts or renews a lock still counts
-    requestWasSuccessful: (_req, res) => res.statusCode < 400 || passwordWasNotChecked(res),
+    requestWasSuccessful: (_req, res) => !isLoginFailure(res),
     // TST-005 Hardening (بازطراحی v7.0.23): کلید محدودیت، آدرس واقعی کلاینت (req.ip) است که Express فقط
     // از پراکسی‌های قابل‌اعتماد TRUST_PROXY استخراج می‌کند؛ X-Forwarded-For جعلی از کلاینت مستقیم اثری ندارد.
     keyGenerator: (req: any) => {
@@ -391,6 +392,7 @@ export async function createApp(): Promise<express.Express> {
   app.use('/api', authRoutes);
   app.use('/api', usersRoutes);
   app.use('/api', sessionsRoutes);
+  app.use('/api', secondStepRoutes);
   app.use('/api', systemRoutes);
   app.use('/api', itemsRoutes);
   app.use('/api', customerTagsRoutes);

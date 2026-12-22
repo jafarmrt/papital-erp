@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 705
+تعداد مسیرها: 712
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -108,6 +108,10 @@
 | POST | `/api/auth/login` | public |
 | POST | `/api/auth/logout` | public |
 | GET | `/api/auth/me` | login-only |
+| GET | `/api/auth/second-step` | login-only |
+| POST | `/api/auth/second-step/confirm` | login-only |
+| POST | `/api/auth/second-step/start` | login-only |
+| POST | `/api/auth/second-step/turn-off` | login-only |
 | GET | `/api/auth/sessions` | login-only |
 | DELETE | `/api/auth/sessions/:id` | login-only |
 | POST | `/api/auth/sessions/close-others` | login-only |
@@ -385,6 +389,7 @@
 | POST | `/api/procurement/consolidate` | procurement.manage |
 | GET | `/api/procurement/inbox/summary` | procurement.view \| projects.view |
 | GET | `/api/procurement/orders` | procurement.view \| projects.view |
+| POST | `/api/procurement/orders/:id/approve-price` | procurement.approve |
 | POST | `/api/procurement/orders/:id/deliver` | procurement.order \| procurement.manage |
 | GET | `/api/procurement/requisitions` | procurement.view \| projects.view |
 | POST | `/api/procurement/requisitions` | procurement.create \| projects.edit |
@@ -645,6 +650,8 @@
 | DELETE | `/api/users/:id` | users.manage |
 | PUT | `/api/users/:id` | users.manage |
 | POST | `/api/users/:id/restore` | users.manage |
+| GET | `/api/users/:id/second-step` | users.manage |
+| POST | `/api/users/:id/second-step/turn-off` | users.manage |
 | GET | `/api/users/:id/sessions` | users.manage |
 | DELETE | `/api/users/:id/sessions/:sessionId` | users.manage |
 | POST | `/api/users/:id/sessions/close-all` | users.manage |

@@ -10493,6 +10493,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // بسته ۹ (v9.0.9، TD-421): نوع خالی در درون‌ریزی اکسل طرف حساب‌ها
   const { runCustomerImportPartyTypeTests } = await import('../regression/customerImportPartyTypeTests.js');
   results.push(...await runCustomerImportPartyTypeTests(shouldRun));
+  // full review fixes, package 5: which party a row of the party Excel file is
+  const { runCustomerImportMatchV12Tests } = await import('../regression/customerImportMatchV12Tests.js');
+  results.push(...await runCustomerImportMatchV12Tests(shouldRun));
   // بسته ۹ (v9.0.10، TD-431): رد حذف طرف حساب دارای مانده یا کار باز
   const { runCustomerDeleteGuardTests } = await import('../regression/customerDeleteGuardTests.js');
   results.push(...await runCustomerDeleteGuardTests(shouldRun));
@@ -10580,6 +10583,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v10.1.45 closing sweep: accounting server observations of package 3 (OBS-R1-42, OBS-R1-43, OBS-R1-48)
   const { runAccountingSweepTests } = await import('../regression/accountingSweepTests.js');
   results.push(...await runAccountingSweepTests(shouldRun));
+  const { runFinancialRatiosTests } = await import('../regression/financialRatiosTests.js');
+  results.push(...await runFinancialRatiosTests(shouldRun));
+  const { runIncomeStatementTests } = await import('../regression/incomeStatementTests.js');
+  results.push(...await runIncomeStatementTests(shouldRun));
   const { runClosingPartyDetailTests } = await import('../regression/closingPartyDetailTests.js');
   results.push(...await runClosingPartyDetailTests(shouldRun));
   const { runFiscalYearOrderTests } = await import('../regression/fiscalYearOrderTests.js');
@@ -10744,6 +10751,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Series 10.1 D-03 PR4 (v10.1.15): the purchase report, the sales charts and the dashboard sales widget
   const { runPurchaseReportTests } = await import('../regression/purchaseReportTests.js');
   results.push(...await runPurchaseReportTests(shouldRun));
+  const { runLedgerCheckVoidedTests } = await import('../regression/ledgerCheckVoidedTests.js');
+  results.push(...await runLedgerCheckVoidedTests(shouldRun));
   const { runSalesEventsTests } = await import('../regression/salesEventsTests.js');
   results.push(...await runSalesEventsTests(shouldRun));
   // Package 8 PR D (v9.0.323+): lead link of a document edit, stock count lines, production receipts, return lookup, numbers
@@ -10785,6 +10794,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runProcurementRequisitionTests(shouldRun));
   const { runProcurementOrderSyncTests } = await import('../regression/procurementOrderSyncTests.js');
   results.push(...await runProcurementOrderSyncTests(shouldRun));
+  const { runOrderPriceApprovalTests } = await import('../regression/orderPriceApprovalTests.js');
+  results.push(...await runOrderPriceApprovalTests(shouldRun));
 
   // Package 15 PR a (v9.0.332+): WooCommerce
   const { runWooNamesakeCustomerTests } = await import('../regression/wooNamesakeCustomerTests.js');
@@ -10999,6 +11010,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // TD-1239: a reversed voucher names its reversal; a reversal voucher stays out of draft
   const { runVoucherReversalLockTests } = await import('../regression/voucherReversalLockTests.js');
   results.push(...await runVoucherReversalLockTests(shouldRun));
+  const { runVoucherReversalApprovalTests } = await import('../regression/voucherReversalApprovalTests.js');
+  results.push(...await runVoucherReversalApprovalTests(shouldRun));
   // TD-1241: a voided document's reversal names its type in Persian
   const { runDocumentVoidReasonTests } = await import('../regression/documentVoidReasonTests.js');
   results.push(...await runDocumentVoidReasonTests(shouldRun));
@@ -11012,6 +11025,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPayrollPrepaymentStartTests(shouldRun));
   const { runPayrollStatutoryTests } = await import('../regression/payrollStatutoryTests.js');
   results.push(...await runPayrollStatutoryTests(shouldRun));
+  const { runStatutoryMonthTotalTests } = await import('../regression/statutoryMonthTotalTests.js');
+  results.push(...await runStatutoryMonthTotalTests(shouldRun));
   const { runStatutoryRemittanceTests } = await import('../regression/statutoryRemittanceTests.js');
   results.push(...await runStatutoryRemittanceTests(shouldRun));
   // v10.1.38 (messenger plan part 1): staff bots and each user's link to them
@@ -11027,6 +11042,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPayrollVoucherDateTests(shouldRun));
   const { runPurchaseWorkflowGuardTests } = await import('../regression/purchaseWorkflowGuardTests.js');
   results.push(...await runPurchaseWorkflowGuardTests(shouldRun));
+  const { runRequisitionEditorTests } = await import('../regression/requisitionEditorTests.js');
+  results.push(...await runRequisitionEditorTests(shouldRun));
   // Lane L1 guide findings (v10.0.123+): move a treasury row to another document
   const { runTreasuryRelinkOptionsTests } = await import('../regression/treasuryRelinkOptionsTests.js');
   results.push(...await runTreasuryRelinkOptionsTests(shouldRun));

@@ -1,5 +1,6 @@
 import type { VoucherSourceKind } from '../lib/accounting/voucherSource';
 import type { UncountedDrafts } from '../lib/accounting/uncountedDrafts';
+import type { OpenBalance } from '../lib/reports/openBalance';
 import type { BankSyncStatus } from '../lib/treasury/bankSyncStatus';
 export type AccountLevel = 'group' | 'general' | 'subsidiary' | 'detailed';
 export type AccountType = 'asset' | 'liability' | 'equity' | 'revenue' | 'expense' | 'cost_of_sales';
@@ -104,6 +105,8 @@ export interface JournalVoucher {
   sourceKind?: VoucherSourceKind | null;
   /** v10.0.x (TD-1239): شماره سند برگشت فعال این سند (ابطال یا ابطال برای بازثبت)؛ null وقتی برگشت نخورده است */
   reversedByVoucherNumber?: string | null;
+  /** v12: that reversal is still a draft, so this voucher stays in the books until it is approved */
+  reversalPending?: boolean;
   /** v10.1.11 (TD-1263): the voucher's workflow is running; its status moves only through the workflow steps */
   inWorkflow?: boolean;
   /** v11 phase 6.1b (M3): why this manual voucher posts on a control account; empty for every other voucher */
@@ -466,8 +469,9 @@ export interface FinancialSummaryStats {
   totalCashAndBank: number;
   /** v10.0.251 (TD-967): every treasury balance summed in its own currency, rials first */
   cashAndBankByCurrency?: Array<{ currency: string; amount: number }>;
-  totalReceivables: number;
-  totalPayables: number;
+  /** v12: the one definition of the main dashboard and the aging report (`openBalance.ts`); null while the account is not mapped */
+  receivables: OpenBalance | null;
+  payables: OpenBalance | null;
   totalChequesInCollection: number;
   totalChequesReceived: number;
   totalChequesPaid: number;
@@ -475,68 +479,17 @@ export interface FinancialSummaryStats {
   totalCostOfSales: number;
   totalExpenses: number;
   netProfit: number;
-  /** every voucher, the drafts too; the money above counts no draft */
+  /** every voucher, the drafts too; the income and the profit above count no draft */
   totalVouchersCount: number;
-  /** v12: the drafts the money of this page leaves out */
+  /** v12: the drafts the income and the profit leave out */
   drafts?: UncountedDrafts;
 }
 
-export interface CurrencyFinancialSummary {
-  currency: string;
-  totalDebit: number;
-  totalCredit: number;
-  netBalance: number;
-  vouchersCount: number;
-}
+/** the part of the summary the accounting service reads; the route adds the open balances and the drafts */
+export type FinancialLedgerStats = Omit<FinancialSummaryStats, 'receivables' | 'payables' | 'drafts'>;
 
-export interface FinancialRatiosReport {
-  drafts?: UncountedDrafts;
-  asOfDate?: string;
-  currency?: string;
-  // Liquidity
-  currentRatio: number;
-  quickRatio: number;
-  cashRatio: number;
-  netWorkingCapital: number;
-  // Solvency & Leverage
-  debtRatio: number;
-  debtToEquityRatio: number;
-  equityRatio: number;
-  // Profitability
-  grossMargin: number;
-  operatingMargin: number;
-  netProfitMargin: number;
-  returnOnAssets: number;
-  returnOnEquity: number;
-  // Activity & Turnover
-  assetTurnover: number;
-  receivablesTurnover: number;
-  inventoryTurnover: number;
-  inventoryTurnoverDays?: number;
-  // Key Financial Totals
-  totalAssets: number;
-  totalCurrentAssets: number;
-  totalNonCurrentAssets?: number;
-  totalCurrentLiabilities: number;
-  totalLiabilities: number;
-  totalEquity: number;
-  totalRevenue: number;
-  grossProfit?: number;
-  operatingProfit?: number;
-  netProfit: number;
-  cashAndBankBalance: number;
-  inventoryBalance: number;
-  receivablesBalance: number;
-  // Health Assessment Matrix
-  status: {
-    liquidity: 'excellent' | 'good' | 'warning' | 'danger';
-    solvency: 'excellent' | 'good' | 'warning' | 'danger';
-    profitability: 'excellent' | 'good' | 'warning' | 'danger';
-    efficiency: 'excellent' | 'good' | 'warning' | 'danger';
-    overallScore: number;
-  };
-  currencyBreakdowns?: CurrencyFinancialSummary[];
-}
+// v12: the ratios have one contract shared by the server and the screen
+export type { FinancialRatiosReport } from '../lib/accounting/financialRatios';
 
 export interface FiscalClosingAccountRow {
   accountId: number;

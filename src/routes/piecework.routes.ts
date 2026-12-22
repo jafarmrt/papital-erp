@@ -804,8 +804,11 @@ const editDraftPayrollSchema = z.object({
     deductionsDescription: z.string().max(500, 'شرح سایر کسورات حداکثر ۵۰۰ نویسه است').optional(),
     advanceDeduction: nonNegativeAmount('کسر مساعده').optional(),
     runningAccountDeduction: nonNegativeAmount('کسر از حساب جاری همکار').optional(),
-    // v10.0.210 (TD-1087): کسورات قانونی فیش پیش‌نویس با همان قاعده صدور
+    // v10.0.210 (TD-1087): کسورات قانونی فیش پیش‌نویس با همان قاعده صدور؛ v12: null مبلغ تغییرکرده را به محاسبه برمی‌گرداند
     ...statutoryFields,
+    employeeInsurance: statutoryFields.employeeInsurance.nullable(),
+    employerInsurance: statutoryFields.employerInsurance.nullable(),
+    incomeTax: statutoryFields.incomeTax.nullable(),
   }).strict(),
 });
 

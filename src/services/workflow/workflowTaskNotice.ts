@@ -8,6 +8,7 @@ import { getEntityContext } from './workflowDslParser.js';
 import { WorkflowDelegationService } from './workflowDelegationService.js';
 import { snapshotTransitionsOf } from './workflowSnapshot.js';
 import { workflowTaskRecipients, type WorkflowTaskRow } from './workflowTaskRecipients.js';
+import { workflowContentEditors } from './workflowTransitionActions.js';
 
 /**
  * v10.1.42 (messenger notifications plan part 3, §2.4): when a step's tasks are created, everyone who will see one of
@@ -36,6 +37,7 @@ export async function notifyWorkflowTasksArrived(
   if (!instance) return 0;
   const now = options.now ?? new Date();
   const transitions = snapshotTransitionsOf(instance.snapshotDsl) ?? [];
+  const editorOf = await workflowContentEditors(tx, [instance]);
   const recipients = new Set<number>();
   for (const task of tasks) {
     let users = await workflowTaskRecipients(tx, task, instance.workflowCode ?? '', instance.snapshotDsl, now);
@@ -50,8 +52,9 @@ export async function notifyWorkflowTasksArrived(
       // keep only the starter and their deputies already resolved above: live users holding the step's role or
       // permission, so a deleted starter, or one without the step's permission, is not notified (part 3 review)
       users = users.filter((id) => allowed.has(id));
-    } else if (transition && Number(transition.isInitiatorExcluded) === 1 && starter) {
-      users = users.filter((id) => id !== starter);
+    } else if (transition && Number(transition.isInitiatorExcluded) === 1) {
+      const editor = editorOf(instance);
+      users = users.filter((id) => id !== starter && id !== editor);
     }
     for (const id of users) recipients.add(id);
   }

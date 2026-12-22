@@ -16,14 +16,22 @@ const HEADER_MAP_KEY_PATTERN = /^(custom[_-]?)?headers$/i;
 
 type Json = unknown;
 
+function hasOwnJsonForm(value: Json): value is { toJSON: () => Json } {
+  return !!value && typeof value === 'object' && typeof (value as { toJSON?: unknown }).toJSON === 'function';
+}
+
 function scrubValue(key: string | null, value: Json): Json {
   if (key !== null && HEADER_MAP_KEY_PATTERN.test(key) && value && typeof value === 'object' && !Array.isArray(value)) {
     return maskHeaderValues(value);
   }
   if (key !== null && EXPORT_SECRET_KEY_PATTERN.test(key) && typeof value === 'string') return maskSecretValue(value);
-  if (Array.isArray(value)) return value.map(v => scrubValue(null, v));
+  // a list or an object under such a key is covered as well as a plain text
+  if (Array.isArray(value)) return value.map(v => scrubValue(key, v));
+  // full review fixes, package 5: a value with its own JSON form (`Money` writes a number, `Date` its ISO text) is taken in
+  // that form; rebuilt from its own fields it reached the file as decimal internals (`{"value":{"s":1,"e":6,"d":[…]}}`)
+  if (hasOwnJsonForm(value)) return scrubValue(key, value.toJSON());
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, Json>).map(([k, v]) => [k, scrubValue(k, v)]));
+    return Object.fromEntries(Object.entries(value as Record<string, Json>).map(([k, v]) => [k, scrubValue(key !== null && EXPORT_SECRET_KEY_PATTERN.test(key) ? key : k, v)]));
   }
   return value;
 }

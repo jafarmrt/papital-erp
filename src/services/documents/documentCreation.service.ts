@@ -18,7 +18,7 @@ import { sortIdsForLocking } from '../../lib/lockOrder.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { DocumentRefNumberService } from './documentRefNumber.service.js';
 import { assertManualRefAllowed } from './documentRecordRule.js';
-import { editLinkedOrder, lockLinkedRequisition } from './linkedOrderHooks.js';
+import { editLinkedOrder, lockLinkedRequisition, recordLinkedOrderPrice } from './linkedOrderHooks.js';
 import { isAutoRefNumber } from '../../lib/documents/documentRefRules.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
 import { DocumentStockEngine } from './documentStockEngine.service.js';
@@ -26,7 +26,7 @@ import { resolveDocumentVat, parseVatInput } from './documentVat.js';
 import { resolveServiceCharge } from './documentServiceCharge.js';
 import { assertLineDiscountsWithinAmount } from './lineDiscount.js';
 import { resolveDocumentExchangeRate, stockUnitPriceInIrr } from './documentExchangeRate.js';
-import { netLineUnitPrice } from './purchaseLineCost.js';
+import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
 import { assertIncomingLinesHaveCost } from './incomingLineCost.js';
 import { assertStandaloneProductionReceipt } from './standaloneProductionReceipt.js';
 import { assertReturnWithinSold, parseReturnOfDocumentId, resolveSalesReturnUnitCosts } from './salesReturnCost.js';
@@ -337,7 +337,14 @@ export class DocumentCreationService {
       if (leadLock) {
         await applyDocumentLeadLink(tx, { id, refNumber: nextRefNumber, isProforma: leadDocIsProforma }, leadLock, user || existingDoc.user || 'سیستم');
       }
-      return { before, after: await documentAuditSnapshot(tx, id) };
+      const after = await documentAuditSnapshot(tx, id);
+      if (existingDoc.procurementRequisitionId !== null && after) {
+        await recordLinkedOrderPrice(tx, {
+          documentId: id, refNumber: after.refNumber, requisitionId: existingDoc.procurementRequisitionId, approval: existingDoc.orderPriceApproval,
+          before, after, actorId: body.actorId ?? null,
+        });
+      }
+      return { before, after };
     };
     return externalTx ? execute(externalTx) : idempotentTransaction(execute);
   }

@@ -562,7 +562,7 @@ router.put('/documents/:id', authorizePermission('documents.edit'), idempotency(
   // v9.0.337 (TD-785): ویرایش و ردیف ممیزی‌اش در یک تراکنش، با سند پیش (زیر قفل ردیف) و پس از ویرایش از پایگاه‌داده؛
   // پیش‌تر پس از commit و بی «پیش از»، با نام و یادداشت بدنه درخواست
   const stockWarnings = await idempotentTransaction(async (tx) => {
-    const change = await DocumentService.updateDocument(docId, { ...req.body, user: sessionUserLabel(req.user) }, tx);
+    const change = await DocumentService.updateDocument(docId, { ...req.body, user: sessionUserLabel(req.user), actorId: req.user?.id }, tx);
     await logActivity({
       req,
       tx,

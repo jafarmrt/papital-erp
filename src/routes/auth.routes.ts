@@ -20,6 +20,7 @@ import {
   verifyPasswordConstantWork,
   loginLockedError,
   markPasswordNotChecked,
+  markSecondStepAsked,
   GENERIC_LOGIN_FAILURE_MESSAGE
 } from '../services/auth/loginSecurity.service.js';
 import { notSyntheticTestUsername, isSyntheticTestUsername, SYNTHETIC_USERNAME_REFUSED } from '../lib/syntheticUsers.js';
@@ -35,6 +36,8 @@ import {
 } from '../lib/auth/setupRules.js';
 import { assertSetupToken } from '../services/auth/setupToken.js';
 import { readKnownDevice, rememberDevice, type DeviceAccount } from '../services/auth/knownDevice.js';
+import { checkAfterPassword } from '../services/auth/afterPassword.js';
+import { SECOND_STEP_REQUIRED, SECOND_STEP_REQUIRED_MESSAGE, SECOND_STEP_UNREADABLE, SECOND_STEP_WRONG, SECOND_STEP_WRONG_MESSAGE } from '../lib/auth/secondStep.js';
 import { notifyAdmins } from '../services/notifications/securityNotices.js';
 import { isSystemAdminRole } from '../lib/permissions/permissionCatalog.js';
 
@@ -48,6 +51,8 @@ const loginSchema = z.object({
   body: z.object({
     username: z.string().min(1, 'نام کاربری الزامی است'),
     password: z.string().min(1, 'رمز عبور الزامی است'),
+    // the second step, for an account that has turned it on
+    code: z.string().max(20).optional(),
   })
 });
 
@@ -191,8 +196,41 @@ async function adminSignedIn(req: Request, res: Response, admin: DeviceAccount, 
   }
 }
 
+interface SignInUser { id: number; username: string; fullName: string | null }
+
+/** a sign-in while its username is locked: one audit row and the 429 with the minutes left */
+async function refuseLockedSignIn(req: Request, username: string, minutes: number): Promise<never> {
+  logger.warn(`[Login Rejected] Account ${username} is locked for ${minutes} more minute(s)`);
+  await logActivity({
+    username,
+    action: 'LOGIN_FAILED',
+    entity: 'احراز هویت',
+    description: `تلاش ناموفق برای ورود با نام کاربری مسدود موقت «${username}» (${minutes} دقیقه باقی‌مانده)`,
+    ipAddress: extractClientIp(req),
+    details: { reason: 'حساب به‌طور موقت مسدود است', remainingMinutes: minutes, status: 'account_locked', method: 'نام کاربری و رمز عبور', userAgent: (req.headers['user-agent'] as string) || '' },
+    req
+  });
+  throw loginLockedError(minutes);
+}
+
+/** a right password that got no further than the second step: a row of its own, since nothing else is left of it */
+async function noteRightPassword(req: Request, user: SignInUser, status: 'second_step_asked' | 'second_step_unreadable', outcome: string): Promise<void> {
+  await orm.transaction(tx => logActivity({
+    req, tx, userId: user.id, username: user.username, userFullName: user.fullName || user.username,
+    action: 'LOGIN_CODE_ASKED', entity: 'احراز هویت', entityId: user.id,
+    description: `رمز حساب ${user.fullName || user.username} درست وارد شد و ${outcome}`,
+    ipAddress: extractClientIp(req), details: { status, userAgent: (req.headers['user-agent'] as string) || '' },
+  }));
+}
+
+async function askForCode(req: Request, res: Response, user: SignInUser): Promise<never> {
+  await noteRightPassword(req, user, 'second_step_asked', 'کد دوم خواسته شد');
+  markSecondStepAsked(res);
+  throw new AppError(SECOND_STEP_REQUIRED_MESSAGE, 401, SECOND_STEP_REQUIRED);
+}
+
 router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async (req, res) => {
-  const { username, password } = req.body;
+  const { username, password, code } = req.body;
   const tUsername = (username || '').trim();
   const clientIp = extractClientIp(req);
   const userAgent = (req.headers['user-agent'] as string) || '';
@@ -206,18 +244,7 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
   if (lockout.isLocked) {
     // v11 phase 6.2 (X15): refused before any password check, so the address limiter does not count it
     markPasswordNotChecked(res);
-    const minutes = lockout.remainingMinutes || 1;
-    logger.warn(`[Login Rejected] Account ${tUsername} is locked for ${minutes} more minute(s)`);
-    await logActivity({
-      username: tUsername,
-      action: 'LOGIN_FAILED',
-      entity: 'احراز هویت',
-      description: `تلاش ناموفق برای ورود با نام کاربری مسدود موقت «${tUsername}» (${minutes} دقیقه باقی‌مانده)`,
-      ipAddress: clientIp,
-      details: { reason: 'حساب به‌طور موقت مسدود است', remainingMinutes: minutes, status: 'account_locked', method: 'نام کاربری و رمز عبور', userAgent },
-      req
-    });
-    throw loginLockedError(minutes);
+    await refuseLockedSignIn(req, tUsername, lockout.remainingMinutes || 1);
   }
 
   const [user] = await orm.select().from(users).where(eq(users.username, tUsername)).limit(1);
@@ -226,7 +253,19 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
   // 2. Same bcrypt work for existing, deleted and unknown usernames (no timing oracle)
   const isMatch = await verifyPasswordConstantWork(password, activeUser?.password);
 
-  if (activeUser && isMatch) {
+  // 3. After a right password: the lock once more, and the code of an account that has turned the second step on
+  const after = activeUser && isMatch
+    ? await checkAfterPassword(activeUser.id, { username: tUsername, ip: clientIp, code }).catch(async (err: unknown) => {
+      if (err instanceof AppError && err.code === SECOND_STEP_UNREADABLE) await noteRightPassword(req, activeUser, 'second_step_unreadable', 'کد دوم روی سرور سنجیده نشد');
+      throw err;
+    })
+    : null;
+  if (after?.result === 'locked') await refuseLockedSignIn(req, tUsername, after.minutes);
+  if (activeUser && after?.result === 'code_asked') await askForCode(req, res, activeUser);
+  const wrongCode = after?.result === 'code_wrong' ? after.failure : null;
+  const method = wrongCode || (after?.result === 'passed' && after.secondStep) ? 'نام کاربری، رمز عبور و کد دوم' : 'نام کاربری و رمز عبور';
+
+  if (activeUser && after?.result === 'passed') {
     await resetFailedAttempts(activeUser.id, { username: tUsername, ip: clientIp });
 
     // v10.1.37 (N-01, TD-1283): seven days for a role holding workshop.long_session, else 24 hours.
@@ -246,7 +285,7 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
       entityId: activeUser.id,
       description: `ورود موفق کاربر ${activeUser.fullName || activeUser.username} به سامانه`,
       ipAddress: clientIp,
-      details: { role: activeUser.role, roleName: roleDisplayName(activeUser.role, roleRow?.name), method: 'نام کاربری و رمز عبور', status: 'success', userAgent, ...(newAdminDevice ? { newDevice: true } : {}) },
+      details: { role: activeUser.role, roleName: roleDisplayName(activeUser.role, roleRow?.name), method, status: 'success', userAgent, ...(newAdminDevice ? { newDevice: true } : {}) },
       req
     });
 
@@ -261,11 +300,11 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
     });
   }
 
-  // 3. Failure: deleted accounts do not count towards a lock; existing and unknown usernames do
+  // 4. Failure: deleted accounts do not count towards a lock; existing and unknown usernames do
   const failStatus = user && user.isDeleted === 1
     ? { locked: false, remainingAttempts: 0, remainingMinutes: undefined }
-    : await recordFailedAttempt(tUsername, clientIp);
-  const internalReason = !user ? 'user_not_found' : user.isDeleted === 1 ? 'user_deleted' : (failStatus.locked ? 'account_locked_now' : 'wrong_password');
+    : wrongCode ?? await recordFailedAttempt(tUsername, clientIp);
+  const internalReason = !user ? 'user_not_found' : user.isDeleted === 1 ? 'user_deleted' : failStatus.locked ? 'account_locked_now' : wrongCode ? 'wrong_second_step' : 'wrong_password';
 
   await logActivity({
     userId: user?.id,
@@ -280,7 +319,7 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
       status: internalReason,
       isLocked: failStatus.locked,
       remainingMinutes: failStatus.remainingMinutes,
-      method: 'نام کاربری و رمز عبور',
+      method,
       userAgent
     },
     req
@@ -290,6 +329,7 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
     const minutes = failStatus.remainingMinutes || 1;
     throw loginLockedError(minutes);
   }
+  if (wrongCode) throw new AppError(SECOND_STEP_WRONG_MESSAGE, 401, SECOND_STEP_WRONG);
   throw new UnauthorizedError(GENERIC_LOGIN_FAILURE_MESSAGE);
 }));
 

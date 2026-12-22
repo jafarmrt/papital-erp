@@ -2,6 +2,7 @@ import React from 'react';
 import { Role, User } from '../../types';
 import { Plus, Trash2, Edit2, Users, Check, ShieldCheck, Layers } from 'lucide-react';
 import { isSystemAdminRole, withRequiredPermissions } from '../../lib/permissions/permissionCatalog';
+import { dutyPairsOfRole } from '../../lib/permissions/dutyPairs';
 import { ROLE_TEMPLATES, type RoleTemplate } from '../../lib/permissions/roleTemplates';
 import { roleWithinGrant, type GrantorPermissions } from '../../lib/permissions/grantBoundary';
 import { formatPersianNumber, formatPersianCode } from '../../utils';
@@ -118,6 +119,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
           // v9.0.135 (TD-885، ت۹ الف): فقط «مدیر سیستم» ثابت است؛ هر نقش دیگر ویرایش و حذف می‌شود
           const isSys = isSystemAdminRole(r.code);
           const userCountWithRole = users.filter((u) => u.role === r.code).length;
+          const dutyPairs = dutyPairsOfRole(r);
 
           return (
             <div
@@ -145,6 +147,14 @@ export const RolesTab: React.FC<RolesTabProps> = ({
                 <p className="text-xs text-slate-600 line-clamp-2 min-h-[32px]">
                   {r.description || 'بدون توضیحات'}
                 </p>
+                {dutyPairs.length > 0 && (
+                  <details className="mt-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-[11px] text-amber-900">
+                    <summary className="cursor-pointer font-medium">هر دو سر {formatPersianNumber(dutyPairs.length)} کار با این نقش است</summary>
+                    <ul className="list-disc pr-4 mt-1.5 space-y-1">
+                      {dutyPairs.map((pair) => <li key={pair.id}>{pair.text}</li>)}
+                    </ul>
+                  </details>
+                )}
               </div>
 
               <div className="space-y-3 pt-3 border-t">

@@ -182,7 +182,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                           },
                           ...(onShowSessions && canManageAccount(u)
                             ? [{
-                                label: 'دستگاه‌های واردشده',
+                                label: 'دستگاه‌ها و ورود دومرحله‌ای',
                                 icon: MonitorSmartphone,
                                 onClick: () => onShowSessions(u),
                               }]

@@ -1,11 +1,12 @@
-import { useState } from 'react';
 import type React from 'react';
-import { Activity, Coins, TrendingUp, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, BarChart2, Wallet, ArrowUpRight, ArrowDownRight, type LucideIcon } from 'lucide-react';
-import { formatPersianPrice, formatPersianNumber, formatCurrencyLabel } from '../../../utils';
+import { Activity, Layers, TrendingUp, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, BarChart2, Wallet, type LucideIcon } from 'lucide-react';
+import { formatPersianDate, formatPersianNumber, formatCurrencyLabel } from '../../../utils';
 import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
 import type { FinancialRatiosReport } from '../../../types';
 import { PillBadge, type PillBadgeVariant, type PillBadgeVariants } from '../../common/PillBadge';
 import { AsOfDateField, asOfCaption } from './ReportDateFields';
+import { CurrencyBalancesSection } from './CurrencyBalancesSection';
+import { Money } from '../../Money';
 
 // v7.0.86 (TD-108): نشان وضعیت نسبت‌های مالی؛ وضعیت نامشخص «بحرانی» نمایش داده می‌شود
 const RATIO_BADGE_BASE = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border';
@@ -41,6 +42,7 @@ interface RatioSectionSpec {
 
 const BIG = 'text-2xl font-black font-mono';
 const NEUTRAL = 'text-slate-900 dark:text-white';
+const AMOUNT = `text-lg font-bold font-mono ${NEUTRAL}`;
 const INDIGO = 'text-indigo-600 dark:text-indigo-400';
 const EMERALD = 'text-emerald-600 dark:text-emerald-400';
 
@@ -48,19 +50,21 @@ const EMERALD = 'text-emerald-600 dark:text-emerald-400';
 const NO_VALUE = '—';
 
 function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[] {
-  const num = (v: number | undefined) => (r ? formatPersianNumber(v ?? 0) : NO_VALUE);
-  const pct = (v: number | undefined) => (r ? `${formatPersianNumber(v ?? 0)}٪` : NO_VALUE);
-  const price = (v: number | undefined) => (r ? formatPersianPrice(v ?? 0) : NO_VALUE);
-  const withSuffix = (value: number | undefined, suffix: string) => (r
-    ? <>{formatPersianNumber(value ?? 0)} <span className="text-xs font-normal text-slate-400">{suffix}</span></>
+  // a ratio without a divisor has no value (`financialRatiosOf`)
+  const num = (v: number | null | undefined) => (typeof v === 'number' ? formatPersianNumber(v) : NO_VALUE);
+  const pct = (v: number | null | undefined) => (typeof v === 'number' ? `${formatPersianNumber(v)}٪` : NO_VALUE);
+  const price = (v: number | null | undefined) => (typeof v === 'number' ? <Money amount={v} currency={r?.currency ?? 'IRR'} /> : NO_VALUE);
+  const withSuffix = (value: number | null | undefined, suffix: string) => (typeof value === 'number'
+    ? <>{formatPersianNumber(value)} <span className="text-xs font-normal text-slate-400">{suffix}</span></>
     : NO_VALUE);
+  const days = r && r.periodDays > 0 ? `${formatPersianNumber(r.periodDays)} روز دوره` : 'دوره';
   return [
     {
       title: '۱. نسبت‌های نقدینگی', icon: Wallet, iconClassName: 'text-indigo-600', gridClassName: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
       cards: [
         { label: 'نسبت جاری', value: num(r?.currentRatio), valueClassName: `${BIG} ${NEUTRAL}`, hint: 'دارایی جاری ÷ بدهی جاری (معیار: > ۱.۵)', statusKey: 'liquidity' },
-        { label: 'نسبت آنی (سریع)', value: num(r?.quickRatio), valueClassName: `${BIG} ${INDIGO}`, hint: '(دارایی جاری - کالا) ÷ بدهی جاری (معیار: > ۱.۰)' },
-        { label: 'نسبت نقدی', value: num(r?.cashRatio), valueClassName: `${BIG} ${EMERALD}`, hint: 'موجودی نقد و بانک ÷ بدهی جاری' },
+        { label: 'نسبت آنی (سریع)', value: num(r?.quickRatio), valueClassName: `${BIG} ${INDIGO}`, hint: '(دارایی جاری - کالا - پیش‌پرداخت) ÷ بدهی جاری (معیار: > ۱.۰)' },
+        { label: 'نسبت نقدی', value: num(r?.cashRatio), valueClassName: `${BIG} ${EMERALD}`, hint: 'موجودی نقد و بانک (بی چک‌ها) ÷ بدهی جاری' },
         { label: 'سرمایه در گردش خالص', value: price(r?.netWorkingCapital), valueClassName: `text-xl font-bold font-mono ${NEUTRAL}`, hint: 'دارایی جاری منهای بدهی جاری' },
       ],
     },
@@ -85,18 +89,33 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
     {
       title: '۴. نسبت‌های کارایی و گردش دارایی‌ها', icon: BarChart2, iconClassName: 'text-blue-600', gridClassName: 'grid-cols-1 sm:grid-cols-3',
       cards: [
-        { label: 'گردش کل دارایی‌ها', value: withSuffix(r?.assetTurnover, 'مرتبه'), valueClassName: `${BIG} ${NEUTRAL}`, hint: 'درآمد فروش ÷ میانگین کل دارایی‌ها', statusKey: 'efficiency' },
-        { label: 'گردش حساب‌های دریافتنی', value: withSuffix(r?.receivablesTurnover, 'مرتبه'), valueClassName: `${BIG} text-blue-600 dark:text-blue-400`, hint: 'درآمد فروش ÷ مطالبات و دریافتنی‌ها' },
-        { label: 'دوره گردش کالا و انبار', value: withSuffix(r?.inventoryTurnoverDays, 'روز'), valueClassName: `${BIG} ${INDIGO}`, hint: 'مدت زمان متوسط تبدیل کالا به فروش' },
+        { label: 'گردش کل دارایی‌ها', value: withSuffix(r?.assetTurnover, 'مرتبه'), valueClassName: `${BIG} ${NEUTRAL}`, hint: `درآمد فروش ${days} ÷ کل دارایی‌ها (نشان: با آهنگ یک سال)`, statusKey: 'efficiency' },
+        { label: 'گردش حساب‌های دریافتنی', value: withSuffix(r?.receivablesTurnover, 'مرتبه'), valueClassName: `${BIG} text-blue-600 dark:text-blue-400`, hint: `درآمد فروش ${days} ÷ (مانده بدهکار مشتریان + چک‌های دریافتی)` },
+        { label: 'دوره گردش کالا و انبار', value: withSuffix(r?.inventoryTurnoverDays, 'روز'), valueClassName: `${BIG} ${INDIGO}`, hint: `موجودی کالا با آهنگ فروش ${days} چند روز می‌ماند` },
+      ],
+    },
+    {
+      title: '۵. مبلغ‌هایی که نسبت‌ها از آن‌ها ساخته شده', icon: Layers, iconClassName: 'text-slate-500', gridClassName: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
+      cards: [
+        { label: 'نقد و بانک', value: price(r?.cashAndBankBalance), valueClassName: AMOUNT, hint: 'صندوق‌ها و حساب‌های بانکی، بی چک‌ها' },
+        { label: 'چک‌های دریافتی', value: price(r?.chequesReceivableBalance), valueClassName: AMOUNT, hint: 'نزد صندوق، در جریان وصول و برگشتی' },
+        { label: 'مانده بدهکار مشتریان', value: price(r?.receivablesBalance), valueClassName: AMOUNT, hint: 'همهٔ حساب‌های مشتریان، بی چک‌ها؛ پیش‌دریافت‌ها جزو بدهی‌هاست' },
+        { label: 'موجودی کالا', value: price(r?.inventoryBalance), valueClassName: AMOUNT, hint: 'مواد اولیه، در جریان ساخت، نیمه‌ساخته و ساخته‌شده' },
       ],
     },
   ];
 }
 
-function RatioCard({ card, status, hasData }: { card: RatioCardSpec; status?: string; hasData: boolean }) {
+/** why there is no score: nothing asked yet, or every total is zero (in the chosen currency) */
+function noScoreText(r: FinancialRatiosReport | null): string {
+  if (!r) return 'هنوز محاسبه نشده است';
+  return `جمع دارایی، بدهی، سرمایه و درآمد${r.currency ? ` به ${formatCurrencyLabel(r.currency)}` : ''} تا این تاریخ صفر است`;
+}
+
+function RatioCard({ card, status }: { card: RatioCardSpec; status?: string | null }) {
   return (
     <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs space-y-2">
-      {card.statusKey && hasData ? (
+      {card.statusKey && status ? (
         <div className="flex justify-between items-center">
           <span className="text-xs font-semibold text-slate-500">{card.label}</span>
           <PillBadge variants={RATIO_STATUS_BADGES} value={status} fallback={RATIO_STATUS_DANGER} />
@@ -114,6 +133,8 @@ interface FinancialRatiosViewProps {
   ratiosData: FinancialRatiosReport | null;
   /** ارز (خالی = همه ارزها) و تاریخ نسبت‌ها (ISO، خالی = تا امروز) */
   onFetchFinancialRatios: (currency?: string, asOfDate?: string) => void;
+  /** the currency last asked for, held by the reports page; empty = all */
+  currency?: string;
   /** v9.0.116 (TD-566): تاریخ نسبت‌ها در سرآیند همین صفحه */
   asOfDate?: string;
   onAsOfDateChange?: (iso: string) => void;
@@ -124,15 +145,15 @@ interface FinancialRatiosViewProps {
 export function FinancialRatiosView({
   ratiosData,
   onFetchFinancialRatios,
+  currency,
   asOfDate = '',
   onAsOfDateChange,
   loading = false,
 }: FinancialRatiosViewProps) {
-  const [selectedCurrency, setSelectedCurrency] = useState<string>('all');
+  const selectedCurrency = currency ?? 'all';
   const currencyParam = (cur: string) => (cur === 'all' ? undefined : cur);
 
   const handleCurrencyChange = (cur: string) => {
-    setSelectedCurrency(cur);
     onFetchFinancialRatios(currencyParam(cur), asOfDate);
   };
 
@@ -158,7 +179,10 @@ export function FinancialRatiosView({
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               تحلیل نقدینگی، اهرم مالی، سودآوری، کارایی و وضعیت تفکیکی ارزها
             </p>
-            <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-400 mt-0.5">{asOfCaption(asOfDate)}</p>
+            <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-400 mt-0.5">
+              {asOfCaption(asOfDate)}
+              {ratiosData?.periodStart && `؛ درآمد و هزینه از ${formatPersianDate(ratiosData.periodStart)} تا ${formatPersianDate(ratiosData.periodEnd)}`}
+            </p>
           </div>
         </div>
 
@@ -171,6 +195,7 @@ export function FinancialRatiosView({
               <button
                 key={cur}
                 onClick={() => handleCurrencyChange(cur)}
+                aria-pressed={selectedCurrency === cur}
                 className={`px-2.5 py-1 text-xs font-bold rounded-lg transition ${
                   selectedCurrency === cur
                     ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
@@ -204,10 +229,10 @@ export function FinancialRatiosView({
               {formatPersianNumber(overallScore)} <span className="text-sm font-normal text-indigo-200">از ۱۰۰</span>
             </h3>
           ) : (
-            <h3 className="text-base font-bold text-indigo-100">{loading ? 'در حال محاسبه…' : 'هنوز محاسبه نشده است'}</h3>
+            <h3 className="text-base font-bold text-indigo-100">{loading ? 'در حال محاسبه…' : noScoreText(ratiosData)}</h3>
           )}
           <p className="text-xs text-indigo-200/80 max-w-xl leading-relaxed">
-            شاخص کلی بر اساس وزن‌دهی نسبت‌های جاری، پوشش بدهی، کارایی دارایی‌ها و حاشیه سود عملیاتی محاسبه شده است.
+            امتیاز از نسبت جاری، نسبت آنی، نسبت بدهی و حاشیه سود خالص ساخته می‌شود.
           </p>
         </div>
 
@@ -216,7 +241,7 @@ export function FinancialRatiosView({
           {STATUS_TILES.map(([label, key]) => (
             <div key={key} className="bg-white/10 backdrop-blur-xs p-3 rounded-xl text-center space-y-1">
               <span className="text-[11px] text-indigo-200 block">{label}</span>
-              {ratiosData
+              {ratiosData?.status?.[key]
                 ? <PillBadge variants={RATIO_STATUS_BADGES} value={ratiosData.status?.[key]} fallback={RATIO_STATUS_DANGER} />
                 : <span className="text-xs text-indigo-200">{NO_VALUE}</span>}
             </div>
@@ -232,71 +257,13 @@ export function FinancialRatiosView({
           </div>
           <div className={`grid gap-4 ${section.gridClassName}`}>
             {section.cards.map((card) => (
-              <RatioCard key={card.label} card={card} hasData={!!ratiosData} status={card.statusKey ? ratiosData?.status?.[card.statusKey] : undefined} />
+              <RatioCard key={card.label} card={card} status={card.statusKey ? ratiosData?.status?.[card.statusKey] : undefined} />
             ))}
           </div>
         </div>
       ))}
 
-      {/* 5. MULTI-CURRENCY PORTFOLIO SUMMARY */}
-      <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm overflow-hidden space-y-4 p-5">
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-700/60 pb-3">
-          <div className="flex items-center gap-2">
-            <Coins className="w-5 h-5 text-indigo-600" />
-            <h5 className="font-bold text-slate-900 dark:text-white text-sm">۵. وضعیت جامع تفکیک ارزی و پرتفوی ارزهای خارجی</h5>
-          </div>
-          <span className="text-xs font-semibold text-slate-500">
-            تعداد ارزهای فعال: {formatPersianNumber(ratiosData?.currencyBreakdowns?.length || 0)}
-          </span>
-        </div>
-
-        {ratiosData?.currencyBreakdowns && ratiosData.currencyBreakdowns.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {ratiosData.currencyBreakdowns.map((cur) => (
-              <div 
-                key={cur.currency} 
-                className="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-200/70 dark:border-slate-700/60 space-y-3"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-1 bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-mono font-black text-xs rounded-lg">
-                      {formatCurrencyLabel(cur.currency)}
-                    </span>
-                    <span className="text-xs text-slate-500 font-semibold">
-                      {formatPersianNumber(cur.vouchersCount)} سند
-                    </span>
-                  </div>
-                  <div className={`text-xs font-bold flex items-center gap-1 ${
-                    cur.netBalance >= 0 ? 'text-emerald-600' : 'text-rose-600'
-                  }`}>
-                    {cur.netBalance >= 0 ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
-                    <span>{cur.netBalance >= 0 ? 'مانده بدهکار' : 'مانده بستانکار'}</span>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 pt-1 border-t border-slate-200/50 dark:border-slate-700/40 text-xs">
-                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
-                    <span>مجموع بدهکار:</span>
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">{formatPersianPrice(cur.totalDebit, cur.currency)}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-600 dark:text-slate-300">
-                    <span>مجموع بستانکار:</span>
-                    <span className="font-mono font-bold text-slate-900 dark:text-white">{formatPersianPrice(cur.totalCredit, cur.currency)}</span>
-                  </div>
-                  <div className="flex justify-between text-slate-900 dark:text-white font-bold pt-1 border-t border-dashed border-slate-200 dark:border-slate-700">
-                    <span>مانده خالص:</span>
-                    <span className="font-mono">{formatPersianPrice(Math.abs(cur.netBalance), cur.currency)}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-6 text-slate-400 text-xs">
-            اطلاعات اسناد ارزی برای بازه انتخابی یافت نشد.
-          </div>
-        )}
-      </div>
+      <CurrencyBalancesSection balances={ratiosData?.currencyBalances ?? []} />
     </div>
   );
 }

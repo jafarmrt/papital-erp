@@ -22,7 +22,7 @@ import { WorkflowRuleEngine, getEntityContext } from './workflowDslParser';
 import { WorkflowQuorumService } from './workflowQuorumService';
 import { WorkflowDelegationService, type ActingDelegation } from './workflowDelegationService.js';
 import { ROW_ADVISORY_LOCK_NAMESPACES } from '../../lib/advisoryLock.js';
-import { lockWorkflowEntity, runWorkflowTransitionAction, workflowActionPermissions, workflowEntityExists } from './workflowTransitionActions.js';
+import { lockWorkflowEntity, runWorkflowTransitionAction, workflowActionPermissions, workflowContentEditors, workflowEntityExists } from './workflowTransitionActions.js';
 import { buildDefinitionSnapshot, isUsableSnapshot, publishedVersionOf, snapshotTransitionsOf } from './workflowSnapshot.js';
 import { describeUnmetWorkflowRule, describeWorkflowRule } from '../../lib/workflowRuleText.js';
 import { workflowEntityTypeLabel } from '../../lib/workflow/workflowEntityLabels.js';
@@ -180,9 +180,12 @@ export class WorkflowTransitionExecutor {
     // v8.0.102 (TD-392): انتقالی که آغازکننده را کنار می‌گذارد به آغازکننده پیشنهاد نمی‌شود
     // v10.0.120 (TD-1220): انتقال «فقط آغازکننده» فقط به آغازکننده پیشنهاد می‌شود
     if (filtered.some(t => Number(t.isInitiatorExcluded) === 1 || Number(t.isInitiatorOnly) === 1)) {
-      const [inst] = await txExecutor.select({ startedBy: workflowInstances.startedBy }).from(workflowInstances).where(eq(workflowInstances.id, instanceId));
+      const [inst] = await txExecutor.select({ startedBy: workflowInstances.startedBy, entityType: workflowInstances.entityType, entityId: workflowInstances.entityId })
+        .from(workflowInstances).where(eq(workflowInstances.id, instanceId));
       const signer = { userId, actorId: userId, role: userRole };
+      const editorId = inst ? (await workflowContentEditors(txExecutor, [inst]))(inst) : null;
       filtered = filtered.filter(t => !WorkflowTransitionExecutor.initiatorExcluded(t, inst?.startedBy, signer)
+        && !WorkflowTransitionExecutor.initiatorExcluded(t, editorId, signer)
         && !WorkflowTransitionExecutor.initiatorOnlyRefused(t, inst?.startedBy, signer));
     }
 
@@ -238,6 +241,7 @@ export class WorkflowTransitionExecutor {
   /**
    * v8.0.102 (TD-392، تصمیم مالک محصول «گزینه در هر گام»): انتقالی که تیک «آغازکننده تأیید نکند» دارد برای آغازکننده
    * فرایند بسته است: نه به نام خودش، نه به‌عنوان جانشین کسی و نه از راه جانشینش. ادمین همیشه مجاز است.
+   * The same rule is asked with the last content editor of the record in place of the initiator (`workflowContentEditors`).
    */
   static initiatorExcluded(
     transition: Pick<WorkflowTransitionSnapshot, 'isInitiatorExcluded'>,
@@ -299,16 +303,21 @@ export class WorkflowTransitionExecutor {
 
   /**
    * v8.0.96 (TD-376، تصمیم مالک محصول «همه اعضای نقش»): اعضای فعال نقش لازم گام AND_ALL (کاربران حذف‌نشده با همان کد
-   * نقش). گام بی‌نقش undefined می‌گیرد و همان K طراح را می‌خواهد.
+   * نقش). گام بی‌نقش undefined می‌گیرد و همان K طراح را می‌خواهد. v12: a member the step leaves out (the initiator or the last
+   * content editor) is not asked for, since their signature is refused; before, such a step could never finish.
    */
-  static async andAllMemberIds(transition: Pick<WorkflowTransitionSnapshot, 'approvalRuleType' | 'requiredRole'>, txExecutor: DbClient = orm): Promise<number[] | undefined> {
+  static async andAllMemberIds(
+    transition: Pick<WorkflowTransitionSnapshot, 'approvalRuleType' | 'requiredRole' | 'isInitiatorExcluded'>,
+    txExecutor: DbClient = orm,
+    excluded: ReadonlyArray<number | null | undefined> = [],
+  ): Promise<number[] | undefined> {
     if (WorkflowQuorumService.normalizeRuleType(transition.approvalRuleType ?? undefined) !== 'AND_ALL') return undefined;
     const role = (transition.requiredRole || '').trim().toLowerCase();
     if (!role || role === '*' || role === 'all') return undefined;
     const members = await txExecutor.select({ id: users.id }).from(users)
       .where(and(sql`COALESCE(${users.isDeleted}, 0) = 0`, sql`lower(${users.role}) = ${role}`))
       .orderBy(users.id);
-    return members.map(m => m.id);
+    return members.map(m => m.id).filter(id => !excluded.some(user => WorkflowTransitionExecutor.initiatorExcluded(transition, user, { userId: id, actorId: id, role })));
   }
 
   /**
@@ -688,6 +697,14 @@ export class WorkflowTransitionExecutor {
       })) {
         throw new ForbiddenError(`آغازکننده فرایند گام «${transition.title}» را برای سند خودش اجرا نمی‌کند.`, undefined, 'WF_INITIATOR_EXCLUDED');
       }
+      const editorId = Number(transition.isInitiatorExcluded) === 1 ? (await workflowContentEditors(tx, [instance]))(instance) : null;
+      if (editorId !== null) {
+        if (WorkflowTransitionExecutor.initiatorExcluded(transition, editorId, {
+          userId: actingFor ? actingFor.fromUserId : params.userId, actorId: params.userId, role: params.userRole,
+        })) {
+          throw new ForbiddenError(`آخرین ویرایش این مورد با شما بوده است؛ گام «${transition.title}» را کس دیگری اجرا می‌کند.`, undefined, 'WF_EDITOR_EXCLUDED');
+        }
+      }
       if (WorkflowTransitionExecutor.initiatorOnlyRefused(transition, instance.startedBy, {
         userId: actingFor ? actingFor.fromUserId : params.userId, actorId: params.userId, role: params.userRole,
       })) {
@@ -735,7 +752,7 @@ export class WorkflowTransitionExecutor {
       const quorumEval = WorkflowQuorumService.evaluateAndAddSignature({
         approvalRuleType: transition.approvalRuleType as 'SINGLE' | 'AND_ALL' | 'OR_ANY' | 'K_OF_N' | undefined,
         kValue: transition.kValue ?? undefined,
-        memberIds: await WorkflowTransitionExecutor.andAllMemberIds(transition, tx),
+        memberIds: await WorkflowTransitionExecutor.andAllMemberIds(transition, tx, [instance.startedBy, editorId]),
         existingSignatures,
         userId: actingFor ? actingFor.fromUserId : (params.userId || 0),
         userName: actingFor ? `${actingFor.fromName} (جانشین: ${params.userName || params.userId})` : params.userName,
@@ -745,8 +762,9 @@ export class WorkflowTransitionExecutor {
         comment: params.comment
       });
 
-      // If user has already signed for this transition
-      if (quorumEval.alreadySigned) {
+      // If user has already signed for this transition; v12: when nobody else is waited for (a member of an «all members» step
+      // left the list after the others signed), signing again moves the step instead of leaving it stuck
+      if (quorumEval.alreadySigned && !quorumEval.quorumMet) {
         return {
           instanceId: instance.id,
           transition,

@@ -155,26 +155,58 @@ function keptCte(): SQL {
   )`;
 }
 
+/**
+ * v12: a cheque registered by name alone belongs to the party of that name, by the rule of the voucher rows (`factsCte`).
+ *
+ * `counted` is the part of the cheques that the open balance (`openBalance.ts`) adds to the open documents: what the cheque's
+ * own vouchers took off the account of the report, so a debt never counts twice. A cheque whose voucher was reversed, and a
+ * bounced one whose voucher took the debt back to that account, count nothing, because the account has the debt again. A
+ * cheque saved without a voucher counts whole: it is of an opening balance, or its voucher was posted by hand (the health
+ * check lists it); so does one of an account outside the report. `counted_approved` is the same without the drafts.
+ */
 function chequesCte(scope: AgingScope): SQL {
   if (!scope.chequesApply) {
-    return sql`aging_cheques AS (SELECT NULL::text AS g_key, NULL::int AS party_id, 0::numeric AS pending, 0::numeric AS bounced WHERE false)`;
+    return sql`aging_cheques AS (
+    SELECT NULL::text AS g_key, NULL::int AS party_id, NULL::text AS detail_name, 0::numeric AS pending, 0::numeric AS bounced, 0::numeric AS counted, 0::numeric AS counted_approved WHERE false
+  )`;
   }
+  const takenPart = (taken: SQL) => sql`CASE WHEN c.voucher_id IS NULL AND ${taken} IS NULL THEN c.amount
+                    WHEN c.party_account_id IS NOT NULL AND NOT ${accountSubtreeCondition(sql`c.party_account_id`, scope.accountId)} THEN c.amount
+                    ELSE LEAST(GREATEST(COALESCE(${taken}, 0), 0), c.amount) END`;
   const statuses = scope.kind === 'receivable'
     ? [...AGING_PENDING_CHEQUE_STATUSES, 'bounced']
     : [...AGING_PENDING_CHEQUE_STATUSES];
-  return sql`aging_cheques AS (
-    SELECT 'p' || q.party_id AS g_key, q.party_id,
+  return sql`aging_cheque_taken AS (
+    SELECT COALESCE(o.source_cheque_id, v.cheque_id) AS cheque_id, SUM(-d.amt) AS taken, SUM(-d.amt) FILTER (WHERE NOT d.is_draft) AS taken_approved
+      FROM aging_dated d
+      LEFT JOIN aging_root r ON r.vid = d.vid
+      JOIN journal_vouchers o ON o.id = COALESCE(r.root_id, d.vid)
+      LEFT JOIN aging_cheque_vouchers v ON v.voucher_id = o.id
+     WHERE COALESCE(o.source_cheque_id, v.cheque_id) IS NOT NULL
+     GROUP BY 1
+  ),
+  aging_cheques AS (
+    SELECT q.g_key, MIN(q.party_id) AS party_id, MIN(q.detail_name) AS detail_name,
            COALESCE(SUM(q.amount) FILTER (WHERE q.status IN (${sql.join(AGING_PENDING_CHEQUE_STATUSES.map(s => sql`${s}`), sql`, `)})), 0) AS pending,
-           COALESCE(SUM(q.amount) FILTER (WHERE q.status = 'bounced'), 0) AS bounced
-      FROM cheques q
-     WHERE q.is_deleted = 0
-       AND q.type = ${chequeTypeOf(scope.kind)}
-       AND q.party_type IN ${PARTY_TYPES}
-       AND q.party_id IS NOT NULL
-       AND UPPER(COALESCE(NULLIF(q.currency, ''), 'IRR')) = 'IRR'
-       AND q.status IN (${sql.join(statuses.map(s => sql`${s}`), sql`, `)})
-       AND ${isoDay(sql`q.issue_date`)} <= ${scope.asOf}
-     GROUP BY q.party_id
+           COALESCE(SUM(q.amount) FILTER (WHERE q.status = 'bounced'), 0) AS bounced,
+           SUM(q.counted) AS counted,
+           SUM(q.counted_approved) AS counted_approved
+      FROM (
+        SELECT c.amount, c.status, COALESCE(c.party_id, legacy.id) AS party_id, btrim(c.party_name) AS detail_name,
+               ${takenPart(sql`t.taken`)} AS counted,
+               ${takenPart(sql`t.taken_approved`)} AS counted_approved,
+               CASE WHEN COALESCE(c.party_id, legacy.id) IS NOT NULL THEN 'p' || COALESCE(c.party_id, legacy.id) ELSE 'n' || btrim(c.party_name) END AS g_key
+          FROM cheques c
+          LEFT JOIN aging_legacy legacy ON c.party_id IS NULL AND legacy.name = btrim(c.party_name)
+          LEFT JOIN aging_cheque_taken t ON t.cheque_id = c.id
+         WHERE c.is_deleted = 0
+           AND c.type = ${chequeTypeOf(scope.kind)}
+           AND COALESCE(NULLIF(c.party_type, ''), 'customer') IN ${PARTY_TYPES}
+           AND UPPER(COALESCE(NULLIF(c.currency, ''), 'IRR')) = 'IRR'
+           AND c.status IN (${sql.join(statuses.map(s => sql`${s}`), sql`, `)})
+           AND ${isoDay(sql`c.issue_date`)} <= ${scope.asOf}
+      ) q
+     GROUP BY q.g_key
   )`;
 }
 
@@ -222,7 +254,7 @@ export function agingRowsCte(scope: AgingScope): SQL {
   aging_rows AS (
     SELECT COALESCE(g.g_key, c.g_key) AS g_key,
            COALESCE(g.party_id, c.party_id) AS party_id,
-           g.detail_name,
+           COALESCE(g.detail_name, c.detail_name) AS detail_name,
            COALESCE(g.balance, 0) AS balance,
            COALESCE(b.up_to_30, 0) AS up_to_30,
            COALESCE(b.up_to_60, 0) AS up_to_60,
@@ -232,7 +264,8 @@ export function agingRowsCte(scope: AgingScope): SQL {
            GREATEST(-COALESCE(g.balance, 0), 0) AS advance,
            COALESCE(g.draft, 0) AS draft,
            COALESCE(c.pending, 0) AS pending,
-           COALESCE(c.bounced, 0) AS bounced
+           COALESCE(c.bounced, 0) AS bounced,
+           COALESCE(c.counted, 0) AS counted
       FROM aging_groups g
       FULL OUTER JOIN aging_cheques c ON c.g_key = g.g_key
       LEFT JOIN aging_buckets b ON b.g_key = COALESCE(g.g_key, c.g_key)
@@ -257,10 +290,23 @@ export function agingPageSql(scope: AgingScope, sort: AgingSort, limit: number, 
      LIMIT ${limit} OFFSET ${offset}`;
 }
 
-/** جمع همه ردیف‌ها */
+/**
+ * جمع همه ردیف‌ها. v12: `draft_added` and `draft_deducted` compare what each party owes, documents and cheques, with what it
+ * would owe without its draft rows, from `aging_groups`: a party whose draft receipt settled its invoice has no row any more.
+ */
 export function agingTotalsSql(scope: AgingScope): SQL {
-  return sql`${agingRowsCte(scope)}
+  const partyFilter = scope.partyId ? sql`WHERE COALESCE(g.g_key, c.g_key) = ${`p${scope.partyId}`}` : sql``;
+  return sql`${agingRowsCte(scope)},
+  aging_draft_moves AS (
+    SELECT GREATEST(COALESCE(g.balance, 0), 0) + COALESCE(c.counted, 0)
+           - GREATEST(COALESCE(g.balance, 0) - COALESCE(g.draft, 0), 0) - COALESCE(c.counted_approved, 0) AS moved
+      FROM aging_groups g
+      FULL OUTER JOIN aging_cheques c ON c.g_key = g.g_key
+      ${partyFilter}
+  )
     SELECT COUNT(*) AS party_count,
+           (SELECT COALESCE(SUM(m.moved) FILTER (WHERE m.moved > 0), 0)::text FROM aging_draft_moves m) AS draft_added,
+           (SELECT COALESCE(-SUM(m.moved) FILTER (WHERE m.moved < 0), 0)::text FROM aging_draft_moves m) AS draft_deducted,
            COALESCE(SUM(r.balance), 0)::text AS balance,
            COALESCE(SUM(r.up_to_30), 0)::text AS up_to_30,
            COALESCE(SUM(r.up_to_60), 0)::text AS up_to_60,
@@ -270,7 +316,8 @@ export function agingTotalsSql(scope: AgingScope): SQL {
            COALESCE(SUM(r.advance), 0)::text AS advance,
            COALESCE(SUM(r.draft), 0)::text AS draft,
            COALESCE(SUM(r.pending), 0)::text AS pending,
-           COALESCE(SUM(r.bounced), 0)::text AS bounced
+           COALESCE(SUM(r.bounced), 0)::text AS bounced,
+           COALESCE(SUM(r.pending + r.bounced - r.counted), 0)::text AS cheques_in_documents
       FROM aging_rows r`;
 }
 

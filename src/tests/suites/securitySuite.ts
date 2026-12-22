@@ -1410,6 +1410,9 @@ export async function runSecurityTests(filter?: string): Promise<TestCaseResult[
   // full review, package 1: the site's money destination and the notices to the system admins
   const { runSecurityNoticeTests } = await import('../security/securityNoticeTests.js');
   results.push(...await runSecurityNoticeTests(shouldRunAccess));
+  // full review, package 1: the optional second sign-in step and the server command for a locked-out admin
+  const { runSecondStepTests } = await import('../security/secondStepTests.js');
+  results.push(...await runSecondStepTests(shouldRunAccess));
   // v11 phase 6.2 (security, X5 to X20)
   const { runSecurityHardeningV11Tests } = await import('../security/securityHardeningV11Tests.js');
   results.push(...await runSecurityHardeningV11Tests(shouldRunAccess));

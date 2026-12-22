@@ -159,17 +159,22 @@ export class AccountMappingService {
    * V1.7.0: مفاهیم «غیرفعال‌شده» همیشه به کدینگ پیش‌فرض برمی‌گردند (bypass سفارشی‌سازی)
    */
   static async resolveAccount(concept: keyof ConceptualAccountMappingConfig, tx?: DbExecutor): Promise<Account | null> {
+    return (await this.resolveAccounts([concept], tx))[0];
+  }
+
+  /** v12: the accounts of several concepts, in their order, with one read of the mappings and the chart */
+  static async resolveAccounts(concepts: ReadonlyArray<keyof ConceptualAccountMappingConfig>, tx?: DbExecutor): Promise<Array<Account | null>> {
     const mappings = await this.getMappings(tx);
     const disabled = await this.getDisabledMappings(tx);
-    const targetCode = disabled.includes(String(concept))
-      ? DEFAULT_ACCOUNT_MAPPINGS[concept]
-      : (mappings[concept] || DEFAULT_ACCOUNT_MAPPINGS[concept]);
-
     // v9.0.199 (TD-550، B03-08): فقط حساب معین یا تفصیلی؛ کد نگاشت‌شده‌ای که نیست یا گروه و کل است به کد پیش‌فرض
     // مفهوم می‌رود و هرگز به حساب کل (دو رقم اول کد) نمی‌افتد. پیش‌تر کد ناموجود «۱۴۹۹» سند رسید را روی حساب کل ۱۴ می‌برد
     const allAccs = await ChartOfAccountsService.getAllAccounts(tx);
     const usable = (code: string) => allAccs.find(a => a.code === code && (POSTING_ACCOUNT_LEVELS as readonly string[]).includes(a.level));
-    return usable(targetCode) ?? (targetCode !== DEFAULT_ACCOUNT_MAPPINGS[concept] ? usable(DEFAULT_ACCOUNT_MAPPINGS[concept]) : undefined) ?? null;
+    return concepts.map(concept => {
+      const standardCode = DEFAULT_ACCOUNT_MAPPINGS[concept];
+      const targetCode = disabled.includes(String(concept)) ? standardCode : (mappings[concept] || standardCode);
+      return usable(targetCode) ?? (targetCode !== standardCode ? usable(standardCode) : undefined) ?? null;
+    });
   }
 
   /**

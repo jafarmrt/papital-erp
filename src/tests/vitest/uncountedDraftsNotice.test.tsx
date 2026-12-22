@@ -151,7 +151,7 @@ describe('every report shows its own drafts', () => {
   });
 
   it('the ratios tab shows the drafts of its own answer', async () => {
-    fetchJson.mockResolvedValue({ report: { status: { liquidity: 'good', solvency: 'good', profitability: 'good', efficiency: 'good' } }, drafts: drafts({ count: 4 }) });
+    fetchJson.mockResolvedValue({ report: { status: { liquidity: 'good', solvency: 'good', profitability: 'good', efficiency: 'good' }, currencyBalances: [] }, drafts: drafts({ count: 4 }) });
     const nothing = vi.fn(async () => {});
     show(<FinancialReportsTab accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false}
       onFetchTrialBalance={nothing} onFetchIncomeStatement={nothing} onFetchBalanceSheet={nothing} onFetchLedger={nothing} onLedgerPageChange={nothing} />);
@@ -167,7 +167,7 @@ describe('every report shows its own drafts', () => {
       onTabChange={noop} onOpenNewVoucher={noop} onOpenNewTreasury={noop} onOpenNewCheque={noop}
       canRecordVoucher canRecordTreasury canRecordCheque canOpenReports
     />);
-    expect(notice()!.textContent).toContain('در مطالبات، بدهی‌ها، درآمد و سود این صفحه نیامده است.');
+    expect(notice()!.textContent).toContain('در درآمد و سود این صفحه نیامده است.');
     expect(screen.getByText(/۱۲ سند مالی/).textContent).toContain('(۷ پیش‌نویس)');
   });
 });

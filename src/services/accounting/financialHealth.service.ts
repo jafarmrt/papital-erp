@@ -20,8 +20,8 @@ import {
 } from './fiscalClosingHealth.js';
 import { buildUnknownPriceTitleHealthTest, findUnknownPriceTitles } from '../items/itemPriceTitles.js';
 import { buildForeignRateHealthTest, findVouchersWithoutForeignRate } from './voucherForeignRateHealth.js';
+import { payrollHealthTests } from '../piecework/payrollHealth.js';
 import { buildPartyForeignLeftoverHealthTest, findPartyForeignLeftovers } from './partyForeignLeftoverHealth.js';
-import { buildPayrollVoucherHealthTest, findPayrollVoucherMismatches } from '../piecework/payrollVoucherHealth.js';
 import { buildPersonnelRateHealthTest, findDuplicatePersonnelRates, hasPersonnelRateUniqueIndex } from '../piecework/personnelRate.js';
 import { buildItemIdentityHealthTest, findDuplicateItemIdentities, hasItemIdentityIndexes } from '../items/itemIdentity.js';
 import { buildDuplicateActivePriceHealthTest, buildInvalidActivePriceHealthTest, findDuplicateActivePrices, findInvalidActivePrices } from '../items/itemPriceIntegrity.js';
@@ -331,7 +331,7 @@ export class FinancialHealthService {
           AND v.source_document_id IS NULL
           AND NOT EXISTS (
             SELECT 1 FROM journal_vouchers r
-            WHERE r.reference_id = v.id AND r.reference_number = 'REV-V' || v.voucher_number AND r.is_deleted = 0
+            WHERE r.reference_id = v.id AND r.reference_number = 'REV-V' || v.voucher_number AND r.is_deleted = 0 AND r.status <> 'draft'
           )
         ORDER BY v.id DESC
         LIMIT 50;
@@ -1102,8 +1102,9 @@ export class FinancialHealthService {
     const categoryIntegrityTest = buildCategoryIntegrityHealthTest(await findCategoryIntegrityIssues(), await hasCategoryNameUniqueIndex());
     overallScore += categoryIntegrityTest.scoreImpact;
     tests.push(categoryIntegrityTest);
-    // آزمون ۳۷: v9.0.266 (TD-804) فیش حقوقی با پاداش یا کسورات منفی، بی سند یا ناهمخوان با سند (فقط فهرست، بی بازنویسی)
-    tests.push(buildPayrollVoucherHealthTest(await findPayrollVoucherMismatches()));
+    // آزمون ۳۷: v9.0.266 (TD-804) فیش حقوقی با پاداش یا کسورات منفی، بی سند یا ناهمخوان با سند (فقط فهرست، بی بازنویسی)؛
+    // v12: و ماه‌هایی که فیش‌هایشان روز مشترک یا بیمه و مالیات ناهمخوان با جمع ماه دارند
+    tests.push(...await payrollHealthTests());
     // آزمون ۳۸: v9.0.284 (TD-809) بیش از یک نرخ اختصاصی فعال برای یک پرسنل و عنوان کار (مهاجرت 0076؛ فقط فهرست)
     const [duplicatePersonnelRates, personnelRateIndexPresent] = await Promise.all([findDuplicatePersonnelRates(), hasPersonnelRateUniqueIndex()]);
     const personnelRateTest = buildPersonnelRateHealthTest(duplicatePersonnelRates, personnelRateIndexPresent);

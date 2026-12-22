@@ -77,15 +77,7 @@ describe('OBS-R2-25 customer Excel window', () => {
     expect(source('src/pages/CustomersPage.tsx')).not.toContain('existingCustomers=');
   });
 
-  it('numbers rows by their Excel row, sends it, lists every error and resets on close', () => {
-    const modal = source('src/components/customers/CustomerExcelModal.tsx');
-    expect(modal).toContain('index: idx + 2');
-    expect(modal).toContain('sheetRow: r.index');
-    expect(modal).not.toContain('errors.slice(0, 5)');
-    expect(modal).toMatch(/max-h-48 overflow-y-auto/);
-    expect(modal).toMatch(/const handleClose = \(\) => \{[\s\S]*?setStep\('upload'\);[\s\S]*?setImportResult\(null\);[\s\S]*?onClose\(\);/);
-    expect(modal).not.toMatch(/onClick=\{onClose\}|DialogLayer onClose=\{onClose\}/);
-  });
+  // the row numbers, the error list and the reset are driven through the window in customerExcelImportWindow.test.tsx
 });
 
 describe('OBS-R2-26 customer form and sales file', () => {

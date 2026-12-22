@@ -1,8 +1,11 @@
-import { and, eq, sql } from 'drizzle-orm';
-import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { roles, users } from '../../db/schema.js';
+import { and, eq } from 'drizzle-orm';
+import { orm } from '../../db/drizzle.js';
+import { users } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
-import { permissionDefinition, SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog.js';
+import { permissionDefinition } from '../../lib/permissions/permissionCatalog.js';
+import { permissionHolderUserIdsWith } from '../auth/permissionHolders.js';
+
+export { permissionHolderUserIdsWith };
 
 /**
  * v9.0.127 (TD-883، مدل مجوز §۴.۲): گیرنده اعلان «دارندگان یک مجوز» است، با همان قاعده `can`: مدیر سیستم و هر کاربر
@@ -11,16 +14,6 @@ import { permissionDefinition, SYSTEM_ADMIN_ROLE } from '../../lib/permissions/p
  */
 export async function permissionHolderUserIds(permission: string): Promise<number[]> {
   return permissionHolderUserIdsWith(orm, permission);
-}
-
-/** v11 phase 6.4 (C3): the same holders read in the caller's transaction (the «معامله موفق» notice of a finalize) */
-export async function permissionHolderUserIdsWith(executor: DbExecutor, permission: string): Promise<number[]> {
-  if (!permissionDefinition(permission)) throw new Error(`Unknown permission key for notification recipients: ${permission}`);
-  const rows = await executor.select({ id: users.id }).from(users)
-    .leftJoin(roles, eq(roles.code, users.role))
-    .where(and(eq(users.isDeleted, 0), sql`(${users.role} = ${SYSTEM_ADMIN_ROLE} OR coalesce(${roles.permissions}, '[]'::jsonb) ? ${permission})`))
-    .orderBy(users.id);
-  return rows.map(r => r.id);
 }
 
 /** کاربران حذف‌نشده یک نقش که مدیر در تنظیم قاعده برگزیده است (داده، نه کد) */

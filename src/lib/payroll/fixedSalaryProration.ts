@@ -165,7 +165,8 @@ function salaryOfDays(terms: SalaryTerm[], days: string[], monthDays: number): F
   return sum.divide(monthDays, 10).round(0);
 }
 
-function daysOfMonth(month: string): string[] {
+/** The ISO days of the Jalali month `YYYY/MM` */
+export function daysOfMonth(month: string): string[] {
   const { from, to } = jalaliMonthRange(month);
   return Array.from({ length: daysApart(from, to) + 1 }, (_, index) => utcToIso(isoToUtc(from) + index * DAY_MS));
 }
@@ -245,6 +246,32 @@ export function salaryMonthDifferences(
     const difference = paid.subtract(owed);
     return difference.abs().greaterThan(1) ? [{ month, payslips: entry.payslips, difference: difference.toString() }] : [];
   });
+}
+
+/**
+ * The months in which a day two payslips cover was paid by both, so that together they pay more fixed salary than the days
+ * earn. Since v12 a payslip records only its new days, so a shared day paid once is not named here.
+ */
+export function overpaidSharedMonths(
+  terms: SalaryTerm[],
+  payslips: Array<PayrollFixedSalarySource & { payrollNumber: string }>,
+  service: ServiceBounds,
+): SalaryMonthDifference[] {
+  const paidTwice = (month: string): boolean => {
+    const grants = payslips.flatMap(payslip => issuedGrantsOf(payslip, service)).filter(grant => grant.month === month);
+    const calendar = daysOfMonth(month);
+    const paidDays = payslips.reduce((sum, payslip) => sum + paidDaysOf(payslip, month), 0);
+    return paidDays > countedDays(calendar, grants, calendar[0], calendar[calendar.length - 1]).size;
+  };
+  return salaryMonthDifferences(terms, payslips, service).filter(({ month, difference }) => fin(difference).isPositive() && paidTwice(month));
+}
+
+/** How many days of a month a payslip paid; an older one kept its days also when it paid nothing for them, or no breakdown at all */
+function paidDaysOf(payslip: PayrollFixedSalarySource, month: string): number {
+  const months = Array.isArray(payslip.fixedSalaryMonths) ? payslip.fixedSalaryMonths : [];
+  if (months.length > 0) return months.filter(share => share.month === month && fin(share.amount).isPositive()).reduce((sum, share) => sum + (Number(share.days) || 0), 0);
+  const starts = isoToJalaliDate(payslip.startDate ?? '').slice(0, 7) === month;
+  return starts && fin(payslip.totalFixedAmount ?? 0).isPositive() ? jalaliMonthDays(month) : 0;
 }
 
 /** The months of a payslip issued while its days had no fixed salary, each with nothing paid */
