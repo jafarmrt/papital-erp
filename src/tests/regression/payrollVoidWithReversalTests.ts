@@ -187,6 +187,16 @@ export async function runPayrollVoidWithReversalTests(shouldRun: ShouldRun): Pro
       await q('UPDATE journal_vouchers SET is_deleted = 1 WHERE id = $1', [orphan.voucherId]);
       await voidedClean('a reversal of a deleted voucher', orphan);
 
+      const unlinked = await setup('unlinked', false);
+      await reverseInService(unlinked.reversalId);
+      await q('UPDATE journal_vouchers SET is_deleted = 1 WHERE id = $1', [unlinked.reversalId]);
+      await voidedClean('the deleted reversal of a voucher, itself reversed', unlinked);
+      // of two reversals the approved one counts, not the draft
+      const preferred = await setup('preferred', false);
+      await q("UPDATE journal_vouchers SET status = 'draft' WHERE id = $1", [preferred.reversalId]);
+      await copyOf(preferred.voucherId, 'VOID-REPOST-V');
+      await voidedClean('a draft and an approved reversal', preferred, 0);
+
       // a reversal on another person's detail: the void would leave an amount behind on both, so nothing changes
       const uneven = await setup('uneven', false);
       await reverseInService(uneven.reversalId);

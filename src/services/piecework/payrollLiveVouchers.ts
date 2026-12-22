@@ -71,7 +71,7 @@ async function voucherTree(tx: DbExecutor, roots: VoucherRow[]): Promise<Voucher
   return roots.map(v => nodes.get(v.id) as VoucherNode);
 }
 
-const isLive = (voucher: VoucherRow): boolean => !voucher.isDeleted;
+const isLive = (voucher: VoucherRow): boolean => voucher.isDeleted === 0;
 const childrenOf = (node: VoucherNode): VoucherNode[] => [...node.reversals, ...node.corrections];
 const withDescendants = (node: VoucherNode): VoucherNode[] => [node, ...childrenOf(node).flatMap(withDescendants)];
 
@@ -131,13 +131,13 @@ async function assertPayrollVouchersCleared(tx: DbExecutor, payroll: PayrollRef,
   const [left] = await tx.select({ accountId: journalVoucherItems.accountId }).from(journalVoucherItems)
     .innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
     .where(and(ofPayslip, eq(journalVoucherItems.isDeleted, 0)))
-    .groupBy(journalVoucherItems.accountId, sql`COALESCE(${journalVoucherItems.detailedType}, 'none')`, sql`COALESCE(${journalVoucherItems.detailedId}, 0)`)
+    .groupBy(journalVoucherItems.accountId, sql`COALESCE(NULLIF(${journalVoucherItems.detailedType}, ''), 'none')`, sql`COALESCE(${journalVoucherItems.detailedId}, 0)`)
     .having(sql`SUM(${journalVoucherItems.debit} - ${journalVoucherItems.credit}) <> 0`)
     .limit(1);
   if (!left) return;
   const vouchers = [...before].sort((a, b) => a.voucherNumber - b.voucherNumber);
   throw new ConflictError(
-    `جمع سندهای فیش ${payroll.payrollNumber} با ابطال آن صفر نمی‌شود، چون مبلغ یکی از سندهای برگشتی با سند اصلی نمی‌خواند؛ فیش باطل نشد. این سندها را در «اسناد حسابداری» با حسابدار بررسی کنید: ${vouchers.map(v => toPersianDigits(v.voucherNumber)).join('، ')}`,
+    `جمع سندهای فیش ${payroll.payrollNumber} با ابطال آن صفر نمی‌شود، چون مبلغ، حساب یا شخص یکی از سندهای برگشتی با سند اصلی نمی‌خواند؛ فیش باطل نشد. شمارهٔ این سندها را به پشتیبانی برنامه بدهید: ${vouchers.map(v => toPersianDigits(v.voucherNumber)).join('، ')}`,
     { voucherIds: vouchers.map(v => v.id) },
     'PAYROLL_VOUCHERS_NOT_CLEARED',
   );
