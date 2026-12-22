@@ -74,7 +74,7 @@ describe('ledger check line', () => {
     const check = ledger({ difference: '-500', unexplained: '-500' });
     expect(show(check)).not.toContain('سند ارزی بی نرخ');
     cleanup();
-    expect(render(<LedgerCheckPanel ledger={check} unavailable={null} money={money} texts={texts} hasUnconverted />).container.textContent).toContain('سند ارزی بی نرخ');
+    expect(render(<LedgerCheckPanel ledger={check} unavailable={null} money={money} texts={texts} hasUnconverted />).container.textContent).toContain('ممکن است در دفتر کل ردیف داشته باشد');
   });
 
   it('says how many voided documents are left out of the page', () => {
@@ -93,6 +93,7 @@ describe('ledger check line', () => {
     expect(voidedLedgerSheets(range, 'ریال', ledger())).toEqual([]);
     const [sheet] = voidedLedgerSheets(range, 'ریال', voidedLedger());
     expect(sheet.rows).toEqual([['فاکتور فروش INV-۱۲', 3000, 'مشتری نمونه', '۱۴۰۵/۰۸/۱۹', '۱۴۰۵/۰۹/۲۹', '۴۱']]);
+    expect(sheet.title).toBe('سندهای باطل‌شده در دفتر کل این بازه');
     expect(sheet.columns).toEqual(['سند', 'در دفتر کل این بازه (ریال)', 'طرف حساب', 'تاریخ سند', 'روز ابطال', 'سند حسابداری']);
   });
 });

@@ -250,7 +250,7 @@ describe('management reports page (D-03)', () => {
     }));
     renderPage();
     expect((await screen.findByTestId('ledger-check-voided')).textContent).toContain('فاکتور فروش N-۹');
-    expect(screen.getByText(/سند ارزی بی نرخ هم در گزارش نیست/)).toBeTruthy();
+    expect(screen.getByText(/حساب فروش در نگاشت حساب‌ها عوض شده است\. سند ارزی بی نرخ هم در گزارش نیست/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /خروجی اکسل/ }));
     await waitFor(() => expect(downloadReportWorkbook).toHaveBeenCalledTimes(1));
     const [sheets] = downloadReportWorkbook.mock.calls[0] as [Array<{ name: string }>, string];
