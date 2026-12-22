@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useEffectEvent } from 'react';
-import { TrendingUp, X, ArrowDownLeft, ArrowUpRight, Scale } from 'lucide-react';
+import { TrendingUp, X } from 'lucide-react';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
-import { formatPersianPrice } from '../../../utils';
+import { formatPersianNumber } from '../../../utils';
 import { useCashFlowReport } from '../../../hooks/accounting/useTreasuryQueries';
 import { DialogLayer } from '../../common/DialogLayer';
+import { CashFlowCurrencySection } from './CashFlowCurrencySection';
 
 interface CashFlowModalProps {
   isOpen: boolean;
@@ -37,11 +38,12 @@ export const CashFlowModal: React.FC<CashFlowModalProps> = ({
   }, [isOpen]);
 
   if (!isOpen) return null;
+  const currencies = Array.isArray(report?.currencies) ? report.currencies : [];
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <DialogLayer onClose={onClose} />
-      <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-2xl w-full p-6 border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
+      <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-5xl w-full p-6 border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-indigo-600" />
@@ -80,84 +82,29 @@ export const CashFlowModal: React.FC<CashFlowModalProps> = ({
             disabled={isLoading}
             className="px-3 py-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition cursor-pointer disabled:opacity-50 mr-auto"
           >
-            {isLoading ? 'در حال دریافت...' : 'اعمال فیلتر'}
+            {isLoading ? 'در حال دریافت...' : 'نمایش گزارش'}
           </button>
         </div>
 
         {isLoading ? (
           <div className="py-12 text-center text-xs text-slate-500">در حال محاسبه و تجمیع داده‌های جریان نقد...</div>
         ) : report ? (
-          <div className="space-y-4">
-            {/* KPI Cards */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl text-center">
-                <div className="flex items-center justify-center gap-1 text-emerald-600 dark:text-emerald-400 text-xs font-bold mb-1">
-                  <ArrowDownLeft size={14} />
-                  ورودی نقدینگی
-                </div>
-                <div className="font-bold font-mono text-emerald-700 dark:text-emerald-300 text-sm">
-                  {formatPersianPrice(report.summary?.totalInflow || 0)}
-                </div>
-              </div>
-
-              <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-center">
-                <div className="flex items-center justify-center gap-1 text-rose-600 dark:text-rose-400 text-xs font-bold mb-1">
-                  <ArrowUpRight size={14} />
-                  خروجی نقدینگی
-                </div>
-                <div className="font-bold font-mono text-rose-700 dark:text-rose-300 text-sm">
-                  {formatPersianPrice(report.summary?.totalOutflow || 0)}
-                </div>
-              </div>
-
-              <div className={`p-3 border rounded-xl text-center ${
-                (report.summary?.netCashFlow || 0) >= 0
-                  ? 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                  : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300'
-              }`}>
-                <div className="flex items-center justify-center gap-1 text-xs font-bold mb-1">
-                  <Scale size={14} />
-                  جریان خالص نقد
-                </div>
-                <div className="font-bold font-mono text-sm">
-                  {formatPersianPrice(report.summary?.netCashFlow || 0)}
-                </div>
-              </div>
-            </div>
-
-            {/* Monthly Trend Table */}
-            {Array.isArray(report.monthly) && report.monthly.length > 0 && (
-              <div>
-                <h4 className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-2">روند ماهانه جریان نقد</h4>
-                <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
-                  <table className="w-full text-xs text-right">
-                    <thead className="bg-slate-50 dark:bg-slate-700/60 font-bold text-slate-600 dark:text-slate-300">
-                      <tr>
-                        <th className="p-2.5">ماه</th>
-                        <th className="p-2.5 text-emerald-600">ورودی</th>
-                        <th className="p-2.5 text-rose-600">خروجی</th>
-                        <th className="p-2.5">جریان خالص</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                      {report.monthly.map((m, idx) => (
-                        <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-700/40">
-                          <td className="p-2.5 font-bold font-mono">{m.month}</td>
-                          <td className="p-2.5 font-mono text-emerald-600">+{formatPersianPrice(m.inflow)}</td>
-                          <td className="p-2.5 font-mono text-rose-600">-{formatPersianPrice(m.outflow)}</td>
-                          <td className={`p-2.5 font-mono font-bold ${m.net >= 0 ? 'text-blue-600' : 'text-amber-600'}`}>
-                            {formatPersianPrice(m.net)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+          <div className="space-y-6">
+            <p className="text-xs leading-6 text-slate-500 dark:text-slate-400">
+              ورودی و خروجی، پولی است که در این بازه به حساب‌ها رسیده یا از آن‌ها رفته است؛ چک در روز وصول شمرده می‌شود و ردیف باطل‌شده در روز ابطال از همان ستون کم می‌شود. اگر «تا تاریخ» خالی باشد، مانده پایان همان مانده حساب در صفحه خزانه است.
+            </p>
+            {currencies.map(group => (
+              <CashFlowCurrencySection key={group.currency} group={group} titled={currencies.length > 1} />
+            ))}
+            {currencies.length === 0 && <div className="py-8 text-center text-xs text-slate-500">تا پایان این بازه هیچ حساب بانک یا صندوقی باز نبوده است.</div>}
+            {report.withoutAccount > 0 && (
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                {formatPersianNumber(report.withoutAccount)} دریافت، پرداخت یا چک قدیمیِ این بازه به هیچ حسابی وصل نیست و در این گزارش نیامده است.
+              </p>
             )}
           </div>
         ) : (
-          <div className="py-8 text-center text-xs text-slate-500">اطلاعاتی برای نمایش وجود ندارد.</div>
+          <div className="py-8 text-center text-xs text-slate-500">گزارش خوانده نشد؛ «نمایش گزارش» را دوباره بزنید.</div>
         )}
 
         <div className="flex justify-end mt-4 pt-3 border-t border-slate-200 dark:border-slate-700">
