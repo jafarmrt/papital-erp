@@ -204,7 +204,7 @@ export async function closeSessionOnLogout(claims: SessionTokenClaims & { tokenV
     target: userSessions.sid,
     set: {
       revokedAt: sql`COALESCE(${userSessions.revokedAt}, now())`,
-      revokeReason: sql`COALESCE(${userSessions.revokeReason}, 'logout')`,
+      revokeReason: sql`COALESCE(NULLIF(${userSessions.revokeReason}, ''), 'logout')`,
     },
     setWhere: eq(userSessions.userId, Number(claims.id)),
   }).returning({ id: userSessions.id });

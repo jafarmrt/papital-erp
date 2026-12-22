@@ -213,8 +213,18 @@ async function accountEventsCase(h: Harness, wrong: string[]): Promise<void> {
     clearTokenVersionGraceForTests();
     await login(owner.username, main.device);
     await expectBell('the device that closed the others', []);
-    await login(owner.username, found.device);
+    const again = await login(owner.username, found.device);
     await expectBell('a device that was signed out with the others', [NEW_DEVICE]);
+    // a new password closes no session row; it raises the account's version, which the device that did it takes too
+    const mine = await login(owner.username, main.device);
+    const changed = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'Zarrin-kooh-57' }, { cookie: mine.session, csrfToken: csrfOf(mine.session) });
+    if (changed.status !== 200) throw new Error(`a new password: ${changed.status} ${JSON.stringify(changed.body)}`);
+    clearTokenVersionGraceForTests();
+    await h.q('UPDATE users SET password = (SELECT password FROM users WHERE id = $1) WHERE id = $2', [second.id, owner.id]);
+    await login(owner.username, mine.device);
+    await expectBell('the device that changed the password', []);
+    await login(owner.username, again.device);
+    await expectBell('a device from before the new password', [NEW_DEVICE]);
 
     // a notice that cannot be written stops neither the sign-in nor the lock, and the browser stays new
     await orm.update(users).set({ isDeleted: 1 }).where(eq(users.id, second.id));
@@ -290,7 +300,7 @@ async function accountEventsCase(h: Harness, wrong: string[]): Promise<void> {
 
 /**
  * The notices are written while the changed account or role is locked, and they refer to every admin. Pairs of saves that lock the
- * same rows in the other order run together; without one order of locks nearly every round ends in a deadlock (409).
+ * same rows in the other order run together; without one order of locks many rounds end in a deadlock (409).
  */
 async function noticeLockCase(h: Harness, wrong: string[]): Promise<void> {
   const { createTestRole, createTestUser } = await import('../fixtures/factories.js');
