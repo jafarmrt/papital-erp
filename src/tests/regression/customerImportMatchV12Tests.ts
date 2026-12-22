@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, like, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, customers } from '../../db/schema.js';
+import { CustomerService } from '../../services/customer.service.js';
 import { phoneMatchKey } from '../../lib/search/phoneKey.js';
 import { partyImportPayload, planPartySheet, type PartySheetRow } from '../../lib/customers/partyExcelRows.js';
 import type { PartyImportDecision, PartyImportRow, PlannedParty } from '../../lib/customers/partyImportPlan.js';
@@ -245,18 +246,48 @@ export async function runCustomerImportMatchV12Tests(shouldRun: ShouldRun): Prom
 
   await run('reg_party_import_together_v12', 'v12 party Excel: two files running at once, or a party made while a file runs, never give one phone to two parties', async ({ tag, send, problems }) => {
     const p = phone(7);
-    const file = (word: string) => [...Array.from({ length: 12 }, (_v, i) => ({ name: `${word}${i} ${tag}` })), { name: `${word} ${tag}`, phone: p }];
-    const answers = await Promise.all([send(file('left')), send(file('right'))]);
-    const holders = (await live(tag)).filter(r => r.phone === p);
-    if (holders.length !== 1 || answers.reduce((n, x) => n + (x.body?.createdCount ?? 0), 0) !== 25) problems.push(`two files left ${holders.length} parties with one phone: ${answers.map(summary).join(' ; ')}`);
+    // a save that holds the lock and has not committed yet: the row waits for it, then sees its number
+    let commit = () => {};
+    const held = new Promise<void>(resolve => { commit = resolve; });
+    let inserted = () => {};
+    const started = new Promise<void>(resolve => { inserted = resolve; });
+    const form = orm.transaction(async tx => {
+      await CustomerService.createCustomer({ name: `form ${tag}`, phone: p }, tx);
+      inserted();
+      await held;
+    });
+    await started;
+    const waiting = send([{ name: `file ${tag}`, phone: p }]);
+    setTimeout(commit, 150);
+    const [answer] = await Promise.all([waiting, form]);
+    if (answer.body?.createdCount !== 0 || answer.body?.errors?.[0]?.code !== 'PARTY_DECISION_NEEDED') problems.push(`a row beside a form save with its number: ${summary(answer)}`);
 
     const q = phone(8);
-    const running = send([...Array.from({ length: 40 }, (_v, i) => ({ name: `slow${i} ${tag}` })), { name: `late ${tag}`, phone: q }]);
+    const known = await createTestCustomer({ name: `known ${tag}`, phone: phone(6), version: 1 });
+    const running = send([
+      { name: `known ${tag}`, city: 'قم', seen: { partyId: known.id, version: known.version } },
+      ...Array.from({ length: 40 }, (_v, i) => ({ name: `slow${i} ${tag}` })), { name: `late ${tag}`, phone: q }, { name: `known ${tag}`, city: 'یزد' },
+    ]);
     while (!(await live(tag)).some(r => r.name === `slow0 ${tag}`)) await new Promise(resolve => setTimeout(resolve, 5));
-    await createTestCustomer({ name: `form ${tag}`, phone: q });
+    await createTestCustomer({ name: `other form ${tag}`, phone: q });
     const slow = await running;
-    if (slow.body?.createdCount !== 40 || slow.body?.errors?.[0]?.code !== 'PARTY_DECISION_NEEDED') problems.push(`a party made while the file ran: ${summary(slow)}`);
-    return 'one party has the phone, and the other row waits for a decision';
+    // the parties were read again in between: the taken number asks, and the party the file already wrote is still known
+    if (slow.body?.createdCount !== 40 || slow.body?.updatedCount !== 1 || slow.body?.errors?.[0]?.code !== 'PARTY_DECISION_NEEDED' || slow.body.errors[1]?.code !== undefined || slow.body.errors.length !== 2) {
+      problems.push(`a party made while the file ran: ${summary(slow)}`);
+    }
+    return 'one party has the phone, and the row waits for a decision';
+  });
+
+  await run('reg_party_form_contacts_lead_v12', 'v12 party form: an edit that sends only the contact people renews the contact name and the phone field the phone checks and the Excel file read; a number no contact person had stays', async ({ tag, problems }) => {
+    const [a, b, c] = [phone(1), phone(2), phone(3)];
+    const made = await CustomerService.createCustomer({ name: `form ${tag}`, contacts: [{ id: '1', name: 'Ali', role: 'مدیر', phone: a, isPrimary: true }] });
+    const { current } = await CustomerService.updateCustomer(made.id, { version: made.version, contacts: [{ id: '1', name: 'Reza', role: 'مدیر', phone: b, isPrimary: true }] });
+    if (current.phone !== b || current.contactName !== 'Reza (مدیر)') problems.push(`after the edit the fields are «${current.contactName}», ${current.phone}`);
+    const unseen = await createTestCustomer({ name: `unseen ${tag}`, phone: c });
+    await orm.update(customers).set({ contacts: [{ id: '1', name: 'Sara', phone: a, isPrimary: true }] }).where(eq(customers.id, unseen.id));
+    const { current: kept } = await CustomerService.updateCustomer(unseen.id, { version: unseen.version, contacts: [{ id: '1', name: 'Sara', phone: a, isPrimary: true }] });
+    if (kept.phone !== `${c}, ${a}`) problems.push(`a number that was only in the field: ${kept.phone}`);
+    return 'the fields follow the contact people';
   });
 
   return results;

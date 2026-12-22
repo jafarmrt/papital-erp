@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { customers } from '../../db/schema.js';
 import { ADVISORY_LOCK_KEYS } from '../../lib/advisoryLock.js';
@@ -125,15 +125,29 @@ class LiveParties {
   private stamp: LiveStamp = { count: -1, ids: 0, versions: 0 };
   private readonly rowOf = new Map<number, number>();
 
-  /** Under the import's own lock, so two files running together are judged one row at a time */
+  /** Under the lock the party form takes too, so two files, or a file and a form, never give one number to two parties */
   async refresh(tx: DbExecutor): Promise<void> {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_KEYS.PARTY_EXCEL_IMPORT}::bigint)`);
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_KEYS.PARTY_PHONE_AND_NAME}::bigint)`);
     // the stamp comes first: a change between the two reads leaves it old, and the next row reads the parties again
     const now = await liveStamp(tx);
     if (now.count === this.stamp.count && now.ids === this.stamp.ids && now.versions === this.stamp.versions) return;
-    const rows = await tx.select().from(customers).where(eq(customers.isDeleted, 0)).orderBy(asc(customers.id));
-    this.index = new PartyIndex(rows.map(row => ({ ...row, sheetRow: this.rowOf.get(row.id) })));
+    if (this.stamp.count < 0) {
+      this.index = new PartyIndex<IndexedCustomer>(await tx.select().from(customers).where(eq(customers.isDeleted, 0)).orderBy(asc(customers.id)));
+    } else {
+      await this.readChanged(tx);
+    }
     this.stamp = now;
+  }
+
+  /** Only the parties that differ, so two files running together do not read every party again at each other's rows */
+  private async readChanged(tx: DbExecutor): Promise<void> {
+    const versions = new Map((await tx.select({ id: customers.id, version: customers.version }).from(customers).where(eq(customers.isDeleted, 0)))
+      .map(party => [party.id, party.version]));
+    for (const party of this.index.all()) if (!versions.has(party.id)) this.index.remove(party.id);
+    const changed = [...versions].filter(([id, version]) => this.index.byId(id)?.version !== version).map(([id]) => id);
+    if (changed.length === 0) return;
+    const rows = await tx.select().from(customers).where(and(inArray(customers.id, changed), eq(customers.isDeleted, 0))).orderBy(asc(customers.id));
+    for (const row of rows) this.index.set({ ...row, sheetRow: this.rowOf.get(row.id) });
   }
 
   /** The file's own row wrote (or found unchanged) this party; the stamp moves by exactly that, so other changes still show */

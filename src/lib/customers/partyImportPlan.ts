@@ -1,8 +1,8 @@
 import { formatPersianNumber, toPersianDigits } from '../../utils/persianNumber.js';
 import { contactChannelErrors, normalizeContactChannels, type ContactChannelsInput } from './contactChannels.js';
 import { phoneMatchKey } from '../search/phoneKey.js';
-import { customerNameKey, namesakeCustomerName, partyPhoneKeys, phoneNumbersOf, type PartyIdentity, type PartyIndex, type PartyQuestion } from './partyMatch.js';
-import { partyContactsAfter, type PartyContact } from './partyContacts.js';
+import { customerNameKey, namesakeCustomerName, numberKey, partyPhoneKeys, phoneNumbersOf, type PartyIdentity, type PartyIndex, type PartyQuestion } from './partyMatch.js';
+import { newPartyContacts, partyContactsAfter, phoneAfterRow, type PartyContact } from './partyContacts.js';
 import type { PartyType } from './partyTypeCell.js';
 
 /**
@@ -116,10 +116,26 @@ export type PartyImportPlan<P> =
 const text = (value: unknown): string => String(value ?? '').trim();
 const inFile = (party: PlannedParty): string => `ردیف ${formatPersianNumber(party.sheetRow ?? 0)} همین فایل`;
 
+/** The line `separate` writes in the notes for a number that stays with another party (TD-419) */
+const SHARED_NUMBER_NOTE = 'تلفن مشترک با ';
+const sharedNumberLines = (party: PlannedParty): string[] => text(party.notes).split('\n').filter(line => line.startsWith(SHARED_NUMBER_NOTE));
+
+/**
+ * The row's phone cell without the numbers that this party's own notes leave with another party, so the file that made it
+ * with `separate` finds it again.
+ */
+function withoutSharedNumbers<P extends PlannedParty>(index: PartyIndex<P>, party: P, phone: string): string {
+  const shared = new Set(sharedNumberLines(party).map(line => numberKey(line.slice(line.lastIndexOf(':') + 1))));
+  if (shared.size === 0) return phone;
+  return phoneNumbersOf(phone).filter(number => !shared.has(numberKey(number)) || !index.byPhone(number).some(p => p.id !== party.id)).join(', ');
+}
+
 /** The party's values after the row: a filled cell replaces, an empty one keeps */
-function updatedValues(party: PlannedParty, row: PartyImportRow, name: string): PartyImportValues {
+function updatedValues(party: PlannedParty, row: PartyImportRow, name: string, byId: boolean): PartyImportValues {
   const channels = normalizeContactChannels(filledChannels(row));
-  const cells = { ...row, ...channels, name };
+  // a file without ids cannot know the lines about shared numbers, so its notes keep them
+  const kept = byId || !row.notes ? [] : sharedNumberLines(party).filter(line => !row.notes.includes(line));
+  const cells = { ...row, ...channels, name, phone: phoneAfterRow(party, row.phone), notes: [row.notes, ...kept].join('\n') };
   const values = Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key]) || (party[key] ?? '')]));
   const bank = Object.fromEntries(BANK_FIELDS.flatMap(([key]) => (text(row[key]) ? [[key, text(row[key])]] : [])));
   return {
@@ -133,13 +149,12 @@ function updatedValues(party: PlannedParty, row: PartyImportRow, name: string): 
 function newValues(row: PartyImportRow, over: { name: string; phone: string; notes: string }): PartyImportValues {
   const channels = normalizeContactChannels(filledChannels(row));
   const cells = { ...row, website: '', email: '', instagram: '', ...channels, ...over };
-  const contact = { name: text(row.contactName), phone: over.phone };
   return {
     ...Object.fromEntries(TEXT_FIELDS.map(([key]) => [key, text(cells[key])])) as Omit<PartyImportValues, 'partyType' | 'bankInfo' | 'contacts'>,
     country: text(row.country) || 'ایران',
     partyType: row.partyType ?? 'customer',
     bankInfo: Object.fromEntries(BANK_FIELDS.map(([key]) => [key, text(row[key])])),
-    contacts: contact.name || contact.phone ? [{ id: '1', name: contact.name, role: 'رابط اصلی', phone: contact.phone, isPrimary: true }] : [],
+    contacts: newPartyContacts(text(row.contactName), over.phone),
   };
 }
 
@@ -179,7 +194,7 @@ function updateRefusal<P extends PlannedParty>(index: PartyIndex<P>, party: P, r
   }
   const own = partyPhoneKeys({ phone: party.phone });
   for (const number of phoneNumbersOf(values.phone)) {
-    const owner = [...partyPhoneKeys({ phone: number })].some(key => own.has(key)) ? undefined : index.byPhone(number).find(p => p.id !== party.id);
+    const owner = own.has(numberKey(number)) ? undefined : index.byPhone(number).find(p => p.id !== party.id);
     if (owner) return `شماره «${toPersianDigits(number)}» برای طرف حساب «${owner.name}» ثبت شده است.`;
   }
   return null;
@@ -194,7 +209,7 @@ function planUpdate<P extends PlannedParty>(
   if (!updateIfExists) {
     return { action: 'error', message: `طرف حساب «${party.name}» از قبل در سامانه وجود دارد و گزینه به‌روزرسانی غیرفعال بود.` };
   }
-  const values = updatedValues(party, row, name);
+  const values = updatedValues(party, row, name, by === 'id');
   const refusal = updateRefusal(index, party, row, by === 'id', values);
   if (refusal) return { action: 'error', message: refusal };
   return { action: 'update', party, by, values, changes: changesOf(party, values) };
@@ -211,7 +226,7 @@ function planSeparate<P extends PlannedParty>(index: PartyIndex<P>, row: PartyIm
   const numbers = phoneNumbersOf(row.phone).map(number => ({ number, owner: index.byPhone(number)[0] }));
   const shared = numbers.filter(({ owner }) => owner !== undefined);
   if (shared.length === 0) return { action: 'create', by: 'decision', values: newValues(row, { name: row.name, phone: row.phone, notes: row.notes }) };
-  const lines = shared.map(({ number, owner }) => `تلفن مشترک با «${owner.name}»: ${toPersianDigits(number)}`);
+  const lines = shared.map(({ number, owner }) => `${SHARED_NUMBER_NOTE}«${owner.name}»: ${toPersianDigits(number)}`);
   const owners = [...new Set(shared.map(({ owner }) => `«${owner.name}»`))].join(' و ');
   return {
     action: 'create', by: 'decision', note: `تلفن مشترک برای ${owners} می‌ماند و در یادداشت این طرف حساب نوشته می‌شود.`,
@@ -224,8 +239,13 @@ function planSeparate<P extends PlannedParty>(index: PartyIndex<P>, row: PartyIm
 
 function questionMessage(party: PlannedParty, row: PartyImportRow, by: PartyQuestion): string {
   const where = party.sheetRow === undefined ? '' : ` (${inFile(party)})`;
-  if (by === 'phone') return `شماره «${toPersianDigits(row.phone)}» برای طرف حساب «${party.name}»${where} است، ولی نام این ردیف فرق دارد.`;
-  if (by === 'spelling') return `نام این ردیف فقط در نگارش (فاصله یا حرف‌های عربی) با طرف حساب «${party.name}»${where} فرق دارد.`;
+  const theirs = partyPhoneKeys(party);
+  const shared = phoneNumbersOf(row.phone).find(number => theirs.has(numberKey(number)));
+  if (by === 'phone') return `شماره «${toPersianDigits(shared ?? row.phone)}» برای طرف حساب «${party.name}»${where} است، ولی نام این ردیف فرق دارد.`;
+  if (by === 'spelling') {
+    const otherNumber = row.phone && theirs.size > 0 ? ` شماره این ردیف «${toPersianDigits(row.phone)}» و شماره آن طرف حساب «${toPersianDigits(text(party.phone))}» است.` : '';
+    return `نام این ردیف با طرف حساب «${party.name}»${where} فقط در نگارش (فاصله یا حرف‌های عربی) فرق دارد.${otherNumber}`;
+  }
   return `طرف حساب «${party.name}»${where} با شماره دیگری هست؛ شماره این ردیف «${toPersianDigits(row.phone)}» است.`;
 }
 
@@ -256,6 +276,8 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
     return { action: 'error', message: `طرف حساب شناسه ${formatPersianNumber(row.id)} دیگر در فهرست نیست؛ اگر باید دوباره ساخته شود، خانه‌های «شناسه» و «نسخه» این ردیف را خالی کنید.` };
   }
 
+  const [namesake, ...others] = index.byName(row.name);
+  if (namesake && others.length === 0) row.phone = withoutSharedNumbers(index, namesake, row.phone);
   const match = index.match(row);
   if (match.kind === 'conflict') {
     return { action: 'error', message: `نام این ردیف برای طرف حساب «${match.nameParty.name}» و شماره «${toPersianDigits(row.phone)}» برای «${match.phoneParty.name}» است. اگر ردیف همان «${match.nameParty.name}» است، خانه شماره را خالی کنید؛ وگرنه نام یا شماره را درست کنید.` };

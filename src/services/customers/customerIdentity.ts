@@ -1,6 +1,7 @@
 import { and, asc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { customers } from '../../db/schema.js';
+import { ADVISORY_LOCK_KEYS } from '../../lib/advisoryLock.js';
 import { BadRequestError } from '../../errors/customErrors.js';
 import { customerNameKey, namesakeCustomerName } from '../../lib/customers/partyMatch.js';
 import { phoneMatchKey, phoneMatchKeySql } from '../woocommerce/phoneMatchKey.js';
@@ -33,7 +34,10 @@ export async function findActiveCustomerByPhone(phone: string | null | undefined
   return row;
 }
 
+/** Under a transaction lock, so the check holds until the caller's own write is committed */
 export async function assertCustomerPhoneAvailable(phone: string | null | undefined, db: DbExecutor = orm, excludeId?: number): Promise<void> {
+  if (!phoneMatchKey(phone)) return;
+  await db.execute(sql`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_KEYS.PARTY_PHONE_AND_NAME}::bigint)`);
   const taken = await findActiveCustomerByPhone(phone, db, excludeId);
   if (taken) throw new BadRequestError(`طرف حساب «${taken.name}» با همین شماره تلفن قبلاً ثبت شده است.`);
 }

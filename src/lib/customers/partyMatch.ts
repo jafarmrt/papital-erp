@@ -43,14 +43,41 @@ export function namesakeCustomerName(name: string, phone: string): string {
   return `${name.trim()} (${formatPersianPhone(number) || number.trim()})`;
 }
 
-/** A part of a phone field with fewer digits than this is an extension, not a number of its own */
+/** A part of a phone field with fewer digits than this is a prefix or an extension, not a number of its own */
 const OWN_NUMBER_MIN_DIGITS = 7;
+const digitsIn = (text: string): number => phoneMatchKey(text).length;
+/** Weaker signs than a comma, strongest first: each one also stands inside one number («021-7777 7777», «0912/1111111») */
+const WEAK_SEPARATORS = [/\//, /\|/, /\s+و\s+/, /\s+[-–—]\s+/, /[-–—]/, /\s+/];
+/** «02177777777/12», «02177777777 داخلی 12»: the number before its extension */
+const EXTENSION = /^([^/]*?)\s*(?:\/|,|داخلی|ext\.?)\s*[\d۰-۹٠-٩]{1,6}\s*$/i;
 
-/** The numbers a phone field holds, as written («0912…, 021…»: the party form joins the numbers of its contact people) */
+/** Splits at a weaker sign only when every part is a full number */
+function splitWeak(text: string, separators: readonly RegExp[] = WEAK_SEPARATORS): string[] {
+  const [separator, ...rest] = separators;
+  if (!separator) return [text];
+  const parts = text.split(separator).map(part => part.trim()).filter(Boolean);
+  if (parts.length > 1 && parts.every(part => digitsIn(part) >= OWN_NUMBER_MIN_DIGITS)) return parts.flatMap(part => splitWeak(part, separators));
+  return splitWeak(text, rest);
+}
+
+/**
+ * The numbers a phone field holds, as written: the party form joins the numbers of its contact people («0912…, 021…»), and
+ * a file may write them with «/», «-», «و» or a space. A short part is the prefix or the extension of its neighbour.
+ */
 export function phoneNumbersOf(phone: string | null | undefined): string[] {
-  const parts = String(phone ?? '').split(/[,،;؛/\n]+/).map(part => part.trim()).filter(Boolean);
-  const numbers = parts.filter(part => phoneMatchKey(part).length >= OWN_NUMBER_MIN_DIGITS);
-  return numbers.length ? numbers : parts.slice(0, 1).filter(part => phoneMatchKey(part) !== '');
+  const numbers: string[] = [];
+  for (const part of String(phone ?? '').split(/[,،;؛\n]+/).map(text => text.trim()).filter(Boolean)) {
+    const last = numbers.at(-1);
+    if (last !== undefined && Math.min(digitsIn(part), digitsIn(last)) < OWN_NUMBER_MIN_DIGITS) numbers[numbers.length - 1] = `${last}, ${part}`;
+    else numbers.push(...splitWeak(part));
+  }
+  return numbers.filter(number => digitsIn(number) > 0);
+}
+
+/** The match key of one number, without its extension */
+export function numberKey(number: string): string {
+  const main = EXTENSION.exec(number)?.[1] ?? '';
+  return phoneMatchKey(digitsIn(main) > OWN_NUMBER_MIN_DIGITS ? main : number);
 }
 
 /**
@@ -59,8 +86,8 @@ export function phoneNumbersOf(phone: string | null | undefined): string[] {
  */
 export function partyPhoneKeys(party: Pick<PartyIdentity, 'phone' | 'contacts'>): Set<string> {
   const contacts = Array.isArray(party.contacts) ? party.contacts as Array<{ phone?: unknown } | null> : [];
-  const numbers = [party.phone, ...contacts.map(c => c?.phone)].flatMap(field => [...phoneNumbersOf(String(field ?? '')), field]);
-  return new Set(numbers.map(phoneMatchKey).filter(Boolean));
+  const fields = [party.phone, ...contacts.map(c => c?.phone)].map(field => String(field ?? ''));
+  return new Set(fields.flatMap(field => [...phoneNumbersOf(field).map(numberKey), phoneMatchKey(field)]).filter(Boolean));
 }
 
 /** Two sets of numbers disagree when both have one and none is common */
@@ -125,15 +152,30 @@ export class PartyIndex<P extends PartyIdentity> {
     return [...ids].flatMap(id => this.ids.get(id) ?? []);
   }
 
-  set(party: P): void {
-    const before = this.ids.get(party.id);
-    for (const [map, key] of before ? this.keysOf(before) : []) {
+  private dropKeys(party: P): void {
+    for (const [map, key] of this.keysOf(party)) {
       const rest = (map.get(key) ?? []).filter(id => id !== party.id);
       if (rest.length) map.set(key, rest);
       else map.delete(key);
     }
+  }
+
+  set(party: P): void {
+    const before = this.ids.get(party.id);
+    if (before) this.dropKeys(before);
     this.ids.set(party.id, party);
     for (const [map, key] of this.keysOf(party)) if (key) map.set(key, [...(map.get(key) ?? []), party.id].sort(fileOrder));
+  }
+
+  remove(id: number): void {
+    const party = this.ids.get(id);
+    if (!party) return;
+    this.dropKeys(party);
+    this.ids.delete(id);
+  }
+
+  all(): P[] {
+    return [...this.ids.values()];
   }
 
   byId(id: number): P | undefined {

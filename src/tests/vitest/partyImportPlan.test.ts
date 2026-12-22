@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { matchParty, namesakeCustomerName, PartyIndex } from '../../lib/customers/partyMatch';
-import { partyContactsAfter } from '../../lib/customers/partyContacts';
+import { matchParty, namesakeCustomerName, numberKey, PartyIndex, phoneNumbersOf } from '../../lib/customers/partyMatch';
+import { newPartyContacts, partyContactsAfter, phoneAfterRow } from '../../lib/customers/partyContacts';
 import { changedSincePreview, planPartyRow, type PartyImportRow, type PlannedParty } from '../../lib/customers/partyImportPlan';
 import { isWritingRow, partyImportPayload, planPartySheet, readPartySheet } from '../../lib/customers/partyExcelRows';
 
@@ -130,7 +130,7 @@ describe('the party Excel preview', () => {
     const [spelled, dash, taken] = plan([{ [NAME]: 'Reza', 'شهر': 'قم' }, { [NAME]: 'Shop', [PHONE]: '-', 'شهر': 'قم' }, { [NAME]: 'Ali', [PHONE]: '0922' }], parties);
     expect(spelled.plan).toMatchObject({ action: 'update', values: { name: 'reza' }, changes: [{ label: 'شهر' }] });
     expect(dash.plan).toMatchObject({ values: { phone: '0922' } });
-    expect(taken.plan.action).toBe('error');
+    expect(taken.plan).toMatchObject({ values: { phone: '0933' }, changes: [] });
   });
 
   it('two live parties of one name are corrected by id, each keeping its name', () => {
@@ -152,21 +152,80 @@ describe('the party Excel preview', () => {
   });
 });
 
-describe('the contact people after a file changed the contact name or the phone', () => {
-  const people = [{ id: '1', name: 'Ali', role: 'مدیر', phone: '09121111111', isPrimary: true }, { id: '2', name: 'Sara', role: '', phone: '02122222222', isPrimary: false }];
-  const before = { contactName: 'Ali (مدیر)', phone: '09121111111, 02122222222', contacts: people };
-  const after = (now: { contactName?: string; phone?: string }) => partyContactsAfter(before, { contactName: before.contactName, phone: before.phone, ...now }).map(c => [c.name, c.phone]);
+describe('the numbers of one phone field', () => {
+  it('splits at a comma, and at a slash, a dash, «و» or a space only between full numbers', () => {
+    const two = ['02188880001', '09121110095'];
+    for (const sign of [', ', '، ', '؛', '\n', ' / ', '/', ' - ', '-', ' و ', ' | ', ' ']) expect(phoneNumbersOf(two.join(sign))).toEqual(two);
+    for (const one of ['021/77777777', '0912/1111111', '0912-111-1111', '021 - 77777777', '+98 912 111 1111', '0912/111/1111', '۰۹۱۲ ۱۱۱ ۱۱۱۱']) expect(phoneNumbersOf(one)).toEqual([one]);
+    expect(phoneNumbersOf('021-77777777 / 0912-1111111')).toEqual(['021-77777777', '0912-1111111']);
+    expect(phoneNumbersOf('021، 77777777')).toEqual(['021, 77777777']);
+    expect(phoneNumbersOf('-')).toEqual([]);
+  });
 
-  it('the person who had the old value gets the new one, the others stay', () => {
+  it('the key of a number leaves its extension out and keeps its prefix', () => {
+    for (const written of ['02177777777/12', '02177777777 داخلی ۱۲', '02177777777, 12', '021/77777777']) expect(numberKey(written)).toBe('2177777777');
+    expect(numberKey('0912/1111111')).toBe('9121111111');
+    expect(numberKey('0912')).toBe('0912');
+  });
+});
+
+describe('the phone field and the contact people after a row', () => {
+  const people = [{ id: '1', name: 'Ali', role: 'مدیر', phone: '09121111111', isPrimary: true, email: 'a@b.ir' }, { id: 'excel-2', name: 'Sara', role: '', phone: '02122222222', isPrimary: false }];
+  const before = { contactName: 'Ali (مدیر)', phone: '09121111111, 02122222222', contacts: people };
+  const after = (now: { contactName?: string; phone?: string }, party = before) => partyContactsAfter(party, { contactName: party.contactName, phone: party.phone, ...now }).map(c => [c.name, c.phone]);
+
+  it('a cell with only some of the numbers changes nothing; new and replaced numbers are taken', () => {
+    expect(phoneAfterRow(before, '09121111111')).toBe(before.phone);
+    expect(phoneAfterRow(before, '')).toBe(before.phone);
+    expect(phoneAfterRow({ phone: '9121111111' }, '09121111111')).toBe('09121111111');
+    expect(phoneAfterRow(before, '09121111111, 09123333333')).toBe('09121111111, 09123333333');
+    const [row] = plan([{ [NAME]: 'Two', [PHONE]: '09121111111', 'شهر': 'قم' }], [party(1, 'Two', before.phone, { contacts: people })]);
+    expect(row.plan).toMatchObject({ changes: [{ label: 'شهر' }], values: { phone: before.phone, contacts: people } });
+  });
+
+  it('the person who had the old value gets the new one, and nobody loses a number', () => {
     expect(after({ phone: '09123333333, 02122222222' })).toEqual([['Ali', '09123333333'], ['Sara', '02122222222']]);
     expect(after({ contactName: 'Reza (مدیر)' })).toEqual([['Reza', '09121111111'], ['Sara', '02122222222']]);
-    expect(after({ phone: '09121111111, 02122222222, 09124444444' })).toEqual([['Ali', '09121111111'], ['Sara', '02122222222'], ['', '09124444444']]);
-    expect(after({ phone: '09123333333' })).toEqual([['Ali', '09123333333'], ['Sara', '']]);
+    expect(after({ phone: '09123333333' })).toEqual([['Ali', '09123333333'], ['Sara', '02122222222']]);
+    expect(after({ phone: `${before.phone}, 09124444444` })).toEqual([['Ali', '09121111111'], ['Sara', '02122222222'], ['', '09124444444']]);
     expect(after({})).toEqual([['Ali', '09121111111'], ['Sara', '02122222222']]);
   });
 
-  it('a party without contact people keeps none, and the stored people are not touched', () => {
+  it('one of several numbers on one line is replaced in its place', () => {
+    const one = { contactName: 'Ali', phone: '09121111111، 02122222222', contacts: [{ id: '1', name: 'Ali', role: '', phone: '09121111111، 02122222222', isPrimary: true }] };
+    expect(after({ phone: '09121111111, 02133333333' }, one as typeof before)).toEqual([['Ali', '09121111111, 02133333333']]);
+  });
+
+  it('what no contact person had goes to one new line with an id of its own', () => {
+    const moved = { ...before, contactName: 'Old', phone: '09125555555' };
+    const lines = partyContactsAfter(moved, { contactName: 'Hasan', phone: '09126666666' });
+    expect(lines.map(c => [c.name, c.phone])).toEqual([['Ali', '09121111111'], ['Sara', '02122222222'], ['Hasan', '09126666666']]);
+    expect(new Set(lines.map(c => c.id)).size).toBe(3);
+  });
+
+  it('a new party gets one line per number, a party without contact people keeps none, and the stored people are not touched', () => {
+    expect(newPartyContacts('Ali', '09121111111، 02122222222').map(c => [c.name, c.phone, c.isPrimary])).toEqual([['Ali', '09121111111', true], ['', '02122222222', false]]);
+    expect(newPartyContacts('', '')).toEqual([]);
     expect(partyContactsAfter({ contactName: 'A', phone: '0911', contacts: [] }, { contactName: 'B', phone: '0922' })).toEqual([]);
     expect(people[0].phone).toBe('09121111111');
+  });
+});
+
+describe('a file that comes back after «another party»', () => {
+  const PERSON = [{ [NAME]: 'Person', [PHONE]: '09121111111', 'یادداشت': 'VIP' }];
+  const shop = party(4, 'Shop', '09121111111');
+  it('finds the party again without its shared number, keeps the line about it, and asks nothing', () => {
+    const [made] = plan(PERSON, [shop], { 2: { decision: 'separate', partyId: 4 } });
+    const saved = party(9, 'Person', '', made.plan.action === 'create' ? made.plan.values : {});
+    expect(plan(PERSON, [shop, saved])[0].plan).toMatchObject({ action: 'update', party: { id: 9 }, changes: [] });
+    expect(plan([{ ...PERSON[0], 'شهر': 'قم' }], [shop, saved])[0].plan).toMatchObject({ changes: [{ label: 'شهر' }] });
+    // once the other party gives the number up, it is this row's own
+    expect(plan(PERSON, [party(4, 'Shop', ''), saved])[0].plan).toMatchObject({ values: { phone: '09121111111' } });
+  });
+
+  it('a name in another spelling with another number says both', () => {
+    const [row] = plan([{ [NAME]: 'علي كريمي', [PHONE]: '09350000000' }], [party(1, 'علی کریمی', '09121111111')]);
+    expect(row.plan).toMatchObject({ action: 'ask', by: 'spelling' });
+    expect(row.plan.action === 'ask' && row.plan.message).toContain('۰۹۱۲۱۱۱۱۱۱۱');
   });
 });

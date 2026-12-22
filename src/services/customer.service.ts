@@ -6,6 +6,7 @@ import { systemNowUtcIso } from '../lib/businessClock.js';
 import { checkOccVersion, nextVersion, OptimisticLockError } from '../lib/occHelper.js';
 import { NotFoundError, ValidationError } from '../errors/customErrors.js';
 import { contactChannelErrors, emailError, normalizeContactChannels, normalizeEmail, type ContactChannelsInput } from '../lib/customers/contactChannels.js';
+import { numberKey, partyPhoneKeys, phoneNumbersOf } from '../lib/customers/partyMatch.js';
 import { phoneMatchKey } from './woocommerce/phoneMatchKey.js';
 import {
   assertCustomerNameAvailable, assertCustomerPhoneAvailable, customerNameKey, guardCustomerName,
@@ -70,6 +71,16 @@ export function resolveContactChannels(input: ContactChannelsInput, contacts: Co
   return { channels: normalizeContactChannels(input), contacts: cleanContacts };
 }
 
+/** The contact name and the phone field as the contact people give them: the primary person, and every number once */
+function fieldsOfContacts(active: ContactPerson[]): { contactName: string; phone: string } {
+  const primary = active.find((c) => c.isPrimary) || active[0];
+  const name = primary?.name?.trim() ?? '';
+  return {
+    contactName: name && primary?.role ? `${name} (${primary.role})` : name,
+    phone: Array.from(new Set(active.map((c) => c.phone).filter(Boolean))).join(', '),
+  };
+}
+
 /**
  * v8.0.122 (TD-403): ویرایش همیشه نسخه رکوردی را که از آن ساخته شده همراه دارد (version یا expectedVersion).
  * v10.0.33 (TD-975): هر فیلدی که در بدنه نیست مقدار کنونی‌اش را نگه می‌دارد.
@@ -112,14 +123,9 @@ export class CustomerService {
     // Auto-derive contactName and phone from contacts if available
     const activeContacts = (contacts as ContactPerson[]).filter((c) => c.name?.trim() || c.phone?.trim() || c.email?.trim());
     if (activeContacts.length > 0) {
-      const primary = activeContacts.find((c) => c.isPrimary) || activeContacts[0];
-      if (!contactName) {
-        contactName = primary.role ? `${primary.name} (${primary.role})` : (primary.name || '');
-      }
-      if (!phone) {
-        const allPhones = activeContacts.map((c) => c.phone).filter(Boolean);
-        phone = Array.from(new Set(allPhones)).join(', ');
-      }
+      const derived = fieldsOfContacts(activeContacts);
+      contactName ||= derived.contactName;
+      phone ||= derived.phone;
     }
 
     // v9.0.8 (TD-420): نام با کلید ایندکس یکتای uq_customers_name_active؛ نقض ایندکس در رقابت همان پیام را می‌دهد
@@ -199,17 +205,21 @@ export class CustomerService {
     // v10.1.15 (N-02 بخش ۱): راه ارتباط نفرستاده مقدار کنونی را نگه می‌دارد (قاعده TD-975)
     const resolved = resolveContactChannels({ website: data.website, email: data.email, instagram: data.instagram }, data.contacts);
     const contacts = resolved.contacts ?? ((prevCust.contacts as ContactPerson[] | null) ?? []);
+    // full review fixes, package 5: the form sends only the contact people, so the two fields that the phone checks, the site
+    // orders and the Excel files read follow them; they kept a replaced number for good. A number of the field that no
+    // contact person had (an earlier Excel import) was not on the form, so it stays.
+    if (data.contacts !== undefined && data.contactName === undefined) contactName = '';
+    if (data.contacts !== undefined && data.phone === undefined) {
+      const onForm = partyPhoneKeys({ phone: '', contacts: prevCust.contacts });
+      const unseen = onForm.size === 0 ? [] : phoneNumbersOf(prevCust.phone).filter(number => !onForm.has(numberKey(number)));
+      phone = [...unseen, fieldsOfContacts(contacts).phone].filter(Boolean).join(', ');
+    }
 
     const activeContacts = (contacts as ContactPerson[]).filter((c) => c.name?.trim() || c.phone?.trim() || c.email?.trim());
     if (activeContacts.length > 0) {
-      const primary = activeContacts.find((c) => c.isPrimary) || activeContacts[0];
-      if (!contactName) {
-        contactName = primary.role ? `${primary.name} (${primary.role})` : (primary.name || '');
-      }
-      if (!phone) {
-        const allPhones = activeContacts.map((c) => c.phone).filter(Boolean);
-        phone = Array.from(new Set(allPhones)).join(', ');
-      }
+      const derived = fieldsOfContacts(activeContacts);
+      contactName ||= derived.contactName;
+      phone ||= derived.phone;
     }
 
     // v9.0.8 (TD-420): فقط نام تازه سنجیده می‌شود (هم‌نام‌های قدیمی ویرایش را نمی‌بندند)
