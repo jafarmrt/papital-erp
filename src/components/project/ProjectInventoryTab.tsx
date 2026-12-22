@@ -12,7 +12,7 @@ import { UnitConversionModal } from './UnitConversionModal';
 import { toPersianDigits } from '../../utils';
 import { useProjectPermissions } from '../../hooks/useProjectPermissions';
 import { storedShortagesNowFree } from '../../lib/projects/materialAvailability';
-import { buildSectionPurchaseList, sectionPurchaseRows } from './projectInventoryUtils';
+import { buildSectionPurchaseList, sectionPurchaseRows } from './projectPurchaseList';
 import { ProjectIssuedMaterialsList } from './ProjectIssuedMaterialsList';
 import { InventoryHeaderCard } from './inventory/InventoryHeaderCard';
 import { InventoryMainTabs, PurchaseListBanner, type InventoryMainTab } from './inventory/InventoryMainTabs';
