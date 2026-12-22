@@ -1,6 +1,7 @@
 import { BankAccountService } from './treasury/bankAccount.service.js';
 import { TreasuryTransactionService } from './treasury/treasuryTransaction.service.js';
 import { ChequeLifecycleService } from './treasury/chequeLifecycle.service.js';
+import { buildCashFlowReport } from './treasury/cashFlowReport.js';
 
 /**
  * زیرسرویس خزانه (AGENTS.md §11): حساب‌های بانکی و صندوق‌ها، تراکنش‌های خزانه و چرخه چک صیادی.
@@ -32,4 +33,7 @@ export class TreasuryService {
   static createCheque = ChequeLifecycleService.createCheque.bind(ChequeLifecycleService);
   static updateChequeStatus = ChequeLifecycleService.updateChequeStatus.bind(ChequeLifecycleService);
   static deleteCheque = ChequeLifecycleService.deleteCheque.bind(ChequeLifecycleService);
+
+  // 4. Cash flow report
+  static getCashFlowReport = buildCashFlowReport;
 }
