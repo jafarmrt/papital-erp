@@ -4,7 +4,7 @@ import { LISTED_PASSWORDS, LISTED_WORDS, words } from './commonPasswordList.js';
 /**
  * Passwords in everyday use, refused for a new password of a staff member (`passwordPolicy.ts`) or a site buyer
  * (`storefrontBuyerRules.ts`). Nothing is asked from another service. Refused are: the top of the published lists
- * (`commonPasswordList.ts`) and the words below, each with only digits and signs around it; keyboard, alphabet and
+ * (`commonPasswordList.ts`) and the words below, each with only digits and signs around or signs inside it; keyboard, alphabet and
  * number runs, one after another or one letter of each in turn, with at most two more characters; a short piece typed
  * again and again; a date in eight digits; a mobile number; and nothing but spaces. A list never holds every weak password: the lock after
  * wrong passwords stays the guard behind it.
