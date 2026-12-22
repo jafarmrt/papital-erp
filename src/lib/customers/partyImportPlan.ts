@@ -273,15 +273,16 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
   if (channelErrors.length) return { action: 'error', message: channelErrors.join(' ') };
 
   const party = row.id === undefined ? undefined : index.byId(row.id);
-  const unreadable = row.phone === text(party?.phone) ? null : unreadableNumber(row.phone);
+  const [namesake, ...others] = index.byName(row.name);
+  const only = others.length === 0 ? namesake : undefined;
+  const unreadable = row.phone === text((party ?? only)?.phone) ? null : unreadableNumber(row.phone);
   if (unreadable) return { action: 'error', message: `شماره «${toPersianDigits(unreadable)}» بیش از یک شماره است؛ شماره‌ها را با ویرگول از هم جدا کنید.` };
   if (party) return planUpdate(index, party, row, 'id', row.name, updateIfExists);
   if (row.id !== undefined && text(row.version) !== '') {
     return { action: 'error', message: `طرف حساب شناسه ${formatPersianNumber(row.id)} دیگر در فهرست نیست؛ اگر باید دوباره ساخته شود، خانه‌های «شناسه» و «نسخه» این ردیف را خالی کنید.` };
   }
 
-  const [namesake, ...others] = index.byName(row.name);
-  if (namesake && others.length === 0) row.phone = withoutSharedNumbers(index, namesake, row.phone);
+  if (only) row.phone = withoutSharedNumbers(index, only, row.phone);
   const match = index.match(row);
   if (match.kind === 'conflict') {
     return { action: 'error', message: `نام این ردیف برای طرف حساب «${match.nameParty.name}» و شماره «${toPersianDigits(row.phone)}» برای «${match.phoneParty.name}» است. اگر ردیف همان «${match.nameParty.name}» است، خانه شماره را خالی کنید؛ وگرنه نام یا شماره را درست کنید.` };

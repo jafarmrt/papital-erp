@@ -1,4 +1,4 @@
-import { numberKey, partyPhoneKeys, phoneNumbersOf } from './partyMatch.js';
+import { numberKey, partyPhoneKeys, phoneNumbersOf, unreadableNumber } from './partyMatch.js';
 
 /** One contact person of a party (`customers.contacts`) */
 export interface PartyContact {
@@ -60,17 +60,26 @@ export function partyContactsAfter(
   }
 
   if (text(now.phone) && text(now.phone) !== text(party.phone)) {
-    const [before, after, held] = [keysOf(party.phone), keysOf(now.phone), partyPhoneKeys({ contacts: people })];
-    const rewrite = (key: string, number: string) => {
-      const person = inOrder.find(c => keysOf(c.phone).includes(key));
-      if (person) person.phone = phoneNumbersOf(person.phone).map(old => (numberKey(old) === key ? number : old)).join(', ');
+    const [was, is] = [phoneNumbersOf(party.phone), phoneNumbersOf(now.phone)];
+    const rewrite = (old: string, number: string) => {
+      const person = inOrder.find(c => phoneNumbersOf(c.phone).includes(old)) ?? inOrder.find(c => keysOf(c.phone).includes(numberKey(old)));
+      if (person) person.phone = phoneNumbersOf(person.phone).map(n => (n === old || (!is.includes(n) && numberKey(n) === numberKey(old)) ? number : n)).join(', ');
       return person !== undefined;
     };
-    // the same number in another writing (its extension) reaches its person too
-    for (const number of phoneNumbersOf(now.phone)) if (held.has(numberKey(number))) rewrite(numberKey(number), number);
-    const added = phoneNumbersOf(now.phone).filter(number => !held.has(numberKey(number)));
-    for (const gone of before.filter(key => !after.includes(key))) if (added.length && rewrite(gone, added[0])) added.shift();
-    const free = named && !text(named.phone) ? named : inOrder.find(c => c.isPrimary && !text(c.phone));
+    // several numbers written together on one line are given out again, one by one
+    const garbled = unreadableNumber(text(party.phone));
+    const apart = garbled === null ? undefined : inOrder.find(c => phoneNumbersOf(c.phone).includes(garbled));
+    if (apart) apart.phone = '';
+    // the same number in another writing (its extension) reaches the person who had the old writing
+    const rewritten = was.filter(number => !is.includes(number) && number !== garbled);
+    for (const number of is.filter(n => !was.includes(n))) {
+      const i = rewritten.findIndex(old => numberKey(old) === numberKey(number));
+      if (i >= 0) rewrite(rewritten.splice(i, 1)[0], number);
+    }
+    const held = partyPhoneKeys({ contacts: people });
+    const added = is.filter(number => !held.has(numberKey(number)));
+    for (const gone of rewritten) if (added.length && rewrite(gone, added[0])) added.shift();
+    const free = apart ?? (named && !text(named.phone) ? named : inOrder.find(c => c.isPrimary && !text(c.phone)));
     if (free && !line.name && added.length) free.phone = added.shift();
     line.phone = added.join(', ');
   }

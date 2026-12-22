@@ -1,5 +1,6 @@
 import { formatPersianPhone } from '../../utils/cardValidation.js';
-import { latinDigits, phoneMatchKey } from '../search/phoneKey.js';
+import { toLatinDigits } from '../numericInput.js';
+import { phoneMatchKey } from '../search/phoneKey.js';
 import { compactSearchText } from '../search/searchText.js';
 
 /**
@@ -48,8 +49,20 @@ const OWN_NUMBER_MIN_DIGITS = 7;
 const digitsIn = (text: string): number => phoneMatchKey(text).length;
 /** Weaker signs than a comma, strongest first: each one also stands inside one number («021-7777 7777», «0912/1111111») */
 const WEAK_SEPARATORS = [/\//, /\|/, /\s+و\s+/, /\s+[-–—]\s+/, /[-–—]/, /\s+/];
-/** «02177777777/12», «02177777777 داخلی 12»: the number before its extension */
-const EXTENSION = /^([^/]*?)\s*(?:\/|,|داخلی|ext\.?)\s*[\d۰-۹٠-٩]{1,6}\s*$/i;
+/** «02177777777/12», «02177777777 (داخلی: 12)»: the number before its extension */
+const EXTENSION = /^([^/]*?)\s*(?:\/|,|\(?\s*(?:داخلی|ext\.?)\s*:?)\s*\d{1,6}(?:\s*و\s*\d{1,6})*\s*\)?\s*$/i;
+/** «+98 21 77777777 - 12»: a spaced dash is an extension only after a number that is whole with its area code */
+const DASH_EXTENSION = /^(.*\d.*?)\s+[-–—]\s+\d{1,6}\s*$/;
+const ownDigits = (text: string): string => text.replace(/\D/g, '').replace(/^0*(?:98)?/, '');
+
+/** A number without its extension, in Latin digits */
+function mainNumber(number: string): string {
+  const text = toLatinDigits(number);
+  const main = EXTENSION.exec(text)?.[1] ?? '';
+  if (digitsIn(main) > OWN_NUMBER_MIN_DIGITS) return main;
+  const beforeDash = DASH_EXTENSION.exec(text)?.[1] ?? '';
+  return ownDigits(beforeDash).length >= 10 ? beforeDash : text;
+}
 
 /** Splits at a weaker sign only when every part is a full number */
 function splitWeak(text: string, separators: readonly RegExp[] = WEAK_SEPARATORS): string[] {
@@ -76,8 +89,7 @@ export function phoneNumbersOf(phone: string | null | undefined): string[] {
 
 /** The match key of one number, without its extension */
 export function numberKey(number: string): string {
-  const main = EXTENSION.exec(number)?.[1] ?? '';
-  return phoneMatchKey(digitsIn(main) > OWN_NUMBER_MIN_DIGITS ? main : number);
+  return phoneMatchKey(mainNumber(number));
 }
 
 /** The longest international number has 15 digits; more is several numbers written together, which nothing tells apart */
@@ -85,10 +97,7 @@ const NUMBER_MAX_DIGITS = 15;
 
 /** The part of a phone field that cannot be read as one number, or null */
 export function unreadableNumber(phone: string): string | null {
-  return phoneNumbersOf(phone).find(number => {
-    const main = EXTENSION.exec(number)?.[1] ?? number;
-    return latinDigits(main).replace(/\D/g, '').replace(/^0+/, '').length > NUMBER_MAX_DIGITS;
-  }) ?? null;
+  return phoneNumbersOf(phone).find(number => mainNumber(number).replace(/\D/g, '').replace(/^0+/, '').length > NUMBER_MAX_DIGITS) ?? null;
 }
 
 /**

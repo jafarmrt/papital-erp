@@ -164,7 +164,8 @@ describe('the numbers of one phone field', () => {
 
   it('the key of a number leaves its extension out and keeps its prefix', () => {
     for (const written of ['02177777777/12', '02177777777 داخلی ۱۲', '02177777777, 12', '021/77777777']) expect(numberKey(written)).toBe('2177777777');
-    expect(numberKey('0912/1111111')).toBe('9121111111');
+    for (const written of ['+98 21 77777777 - 1234', '021 77777777 (داخلی: ۱۲)', '02177777777 داخلی 101 و 102']) expect(numberKey(written)).toBe('2177777777');
+    for (const written of ['0912/1111111', '0912 111 - 1111', '0098-912-111-1111', '0912 - 111 - 1111']) expect(numberKey(written)).toBe('9121111111');
     expect(numberKey('0912')).toBe('0912');
   });
 });
@@ -191,13 +192,25 @@ describe('the phone field and the contact people after a row', () => {
   it('several numbers written together are an error, and an unchanged stored cell is not', () => {
     const together = '0912 111 1111 0935 222 2222';
     for (const cell of [together, 'تلفن: 02177777777 همراه: 09121111111', '021 77777777 88888888']) expect(plan([{ [NAME]: 'X', [PHONE]: cell }], [])[0].plan.action).toBe('error');
-    for (const cell of ['0098 912 111 1111', '+49 30 12345678 ext 123', '(021) 77777777 داخلی ۱۲']) expect(plan([{ [NAME]: 'X', [PHONE]: cell }], [])[0].plan.action).toBe('create');
+    for (const cell of ['0098 912 111 1111', '+49 30 12345678 ext 123', '(021) 77777777 داخلی ۱۲', '+98 21 77777777 - 1234', '+982177777777 (داخلی 1234)', '+98 21 77777777 داخلی: 1234', '02177777777 داخلی 101 و 102']) expect(plan([{ [NAME]: 'X', [PHONE]: cell }], [])[0].plan.action).toBe('create');
     expect(plan([{ 'شناسه': 1, 'نسخه': 1, [NAME]: 'X', [PHONE]: together, 'شهر': 'قم' }], [party(1, 'X', together)])[0].plan).toMatchObject({ changes: [{ label: 'شهر' }] });
+    expect(plan([{ [NAME]: 'X', [PHONE]: together, 'شهر': 'قم' }], [party(1, 'X', together)])[0].plan).toMatchObject({ changes: [{ label: 'شهر' }] });
   });
 
   it('a changed extension reaches the person who has the number', () => {
     const desk = { ...before, phone: '02144444444 داخلی 5', contacts: [{ ...people[0], phone: '02144444444 داخلی 5' }] };
     expect(after({ phone: '02144444444 داخلی 6' }, desk)).toEqual([['Ali', '02144444444 داخلی 6']]);
+    // two people on one line each keep their own extension
+    const [five, six] = ['02144444444 داخلی 5', '02144444444 داخلی 6'];
+    const line = { ...before, phone: `${five}، ${six}`, contacts: [{ ...people[0], phone: five }, { ...people[1], phone: six }] };
+    expect(after({ phone: `${five}, ${six}, 09123333333` }, line)).toEqual([['Ali', five], ['Sara', six], ['', '09123333333']]);
+    expect(after({ phone: `${five}, 02144444444 داخلی 7` }, line)).toEqual([['Ali', five], ['Sara', '02144444444 داخلی 7']]);
+  });
+
+  it('numbers written together and then apart stay with their person', () => {
+    const together = '0912 111 1111 0935 222 2222';
+    const one = { ...before, phone: together, contacts: [{ ...people[0], phone: together }] };
+    expect(after({ phone: '0912 111 1111, 0935 222 2222' }, one)).toEqual([['Ali', '0912 111 1111'], ['', '0935 222 2222']]);
   });
 
   it('the person who had the old value gets the new one, and nobody loses a number', () => {

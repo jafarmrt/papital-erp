@@ -1,12 +1,4 @@
-const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
-const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
-
-/** Persian and Arabic digits as Latin ones; every other character stays */
-export function latinDigits(text: string): string {
-  return text
-    .replace(/[۰-۹]/g, d => String(PERSIAN_DIGITS.indexOf(d)))
-    .replace(/[٠-٩]/g, d => String(ARABIC_DIGITS.indexOf(d)));
-}
+import { toLatinDigits } from '../numericInput.js';
 
 /**
  * v8.0.40 (TD-296): کلید تطبیق تلفن مشتری. ارقام فارسی و عربی لاتین می‌شوند، هر نویسه غیررقمی حذف می‌شود و از شماره‌های
@@ -16,6 +8,6 @@ export function latinDigits(text: string): string {
  * Its own file, without the database library, so the browser reads the same key (party Excel preview).
  */
 export function phoneMatchKey(phone: unknown): string {
-  const digits = latinDigits(String(phone ?? '')).replace(/\D/g, '');
+  const digits = toLatinDigits(String(phone ?? '')).replace(/\D/g, '');
   return digits.length >= 10 ? digits.slice(-10) : digits;
 }
