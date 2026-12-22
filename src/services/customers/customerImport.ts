@@ -69,8 +69,6 @@ function readRow(input: CustomerImportInput): PartyImportRow {
   };
 }
 
-const auditEntity = (partyType: string | null): string => (partyType === 'supplier' ? 'تامین‌کننده' : 'طرف حساب');
-
 type CreatePlan = Extract<PartyImportPlan<IndexedCustomer>, { action: 'create' }>;
 type UpdatePlan = Extract<PartyImportPlan<IndexedCustomer>, { action: 'update' }>;
 
@@ -83,7 +81,7 @@ async function createParty(tx: DbExecutor, plan: CreatePlan, req: Request | unde
     version: 1,
   }).returning();
   await logActivity({
-    tx, req, action: 'CREATE', entity: auditEntity(created.partyType), entityId: created.id,
+    tx, req, action: 'CREATE', entity: created.partyType === 'supplier' ? 'تامین‌کننده' : 'طرف حساب', entityId: created.id,
     description: `ثبت دسته‌ای طرف حساب جدید "${created.name}" از طریق فایل اکسل`,
     details: { after: { id: created.id, ...values } },
   });
@@ -98,7 +96,7 @@ async function updateParty(tx: DbExecutor, plan: UpdatePlan, req: Request | unde
   if (!saved) return null;
   const before = Object.fromEntries(Object.keys(values).map(key => [key, party[key as keyof CustomerRow]]));
   await logActivity({
-    tx, req, action: 'UPDATE', entity: auditEntity(saved.partyType), entityId: saved.id,
+    tx, req, action: 'UPDATE', entity: saved.partyType === 'supplier' ? 'تامین‌کننده' : 'طرف حساب', entityId: saved.id,
     description: `به‌روزرسانی دسته‌ای طرف حساب "${saved.name}" از طریق فایل اکسل`,
     details: { before, after: values, matchedBy: plan.by },
   });
