@@ -1,11 +1,10 @@
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { accounts, journalVouchers, journalVoucherItems, cheques, bankAccounts, treasuryTransactions, customers, personnel } from '../../db/schema.js';
+import { accounts, journalVouchers, journalVoucherItems, cheques, customers, personnel } from '../../db/schema.js';
 import { eq, asc, and, or, sql, gte, lte, lt, SQL } from 'drizzle-orm';
 import { ChartOfAccountsService } from './chartOfAccounts.service.js';
 import { TreasuryService } from './treasury.service.js';
 import { normalizeDateToIso } from '../../lib/businessClock.js';
 import { fin, FinancialMath, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
-import { toStorageDate, isoToJalaliDate } from '../../utils/calendarDate.js';
 import type { 
   TrialBalanceRow, 
   FinancialSummaryStats, 
@@ -1362,108 +1361,6 @@ export class AccountingReportService {
       netProfit: totalRevenues.subtract(totalCostOfSales).subtract(totalExpenses).toNumber(),
       totalVouchersCount: Number(vCount?.count) || 0,
     };
-  }
-
-  /**
-   * V1.6.0 — گزارش جریان نقدی خزانه
-   * بر مبنای تراکنش‌های واقعی خزانه (نه صرفاً اسناد): برای هر حساب
-   * مانده ابتدای دوره، جمع دریافت‌ها/پرداخت‌ها و مانده پایان دوره + روند ماهانه.
-   */
-  static async getCashFlowReport(params: {
-    startDate?: string;
-    endDate?: string;
-  }): Promise<{
-    period: { startDate: string; endDate: string };
-    rows: Array<{
-      accountId: number;
-      title: string;
-      type: string;
-      currency: string;
-      opening: number;
-      receipts: number;
-      payments: number;
-      closing: number;
-    }>;
-    months: Array<{ month: string; receipts: number; payments: number; net: number }>;
-    totals: { opening: number; receipts: number; payments: number; closing: number };
-  }> {
-    const banks = await orm.select().from(bankAccounts)
-      .where(and(eq(bankAccounts.isDeleted, 0), eq(bankAccounts.isActive, 1)))
-      .orderBy(asc(bankAccounts.id));
-
-    const txs = await orm.select({
-      bankAccountId: treasuryTransactions.bankAccountId,
-      type: treasuryTransactions.type,
-      amount: treasuryTransactions.amount,
-      date: treasuryTransactions.date,
-      status: treasuryTransactions.status,
-    })
-    .from(treasuryTransactions)
-    .where(eq(treasuryTransactions.isDeleted, 0))
-    .orderBy(asc(treasuryTransactions.date), asc(treasuryTransactions.id));
-
-    // v7.0.136 (TD-232): تاریخ تراکنش خزانه ISO است؛ بازه شمسی ورودی ISO می‌شود (پیش‌تر «1405/07/30» با «2026-…» متنی
-    // مقایسه می‌شد و با «تا تاریخ» هیچ تراکنشی در دوره نمی‌افتاد)
-    const start = toStorageDate(params.startDate) || '';
-    const end = toStorageDate(params.endDate) || '9999-12-31';
-
-    // v7.0.71 (P2-6 بخش ۳): جمع‌ها با Decimal
-    const rows = banks.map(b => {
-      let opening = fin(b.initialBalance);
-      let receipts = fin(0);
-      let payments = fin(0);
-      for (const t of txs) {
-        if (Number(t.bankAccountId) !== b.id || t.status === 'voided') continue;
-        const inPeriod = (!start || String(t.date).slice(0, 10) >= start) && (String(t.date).slice(0, 10) <= end);
-        if (inPeriod) {
-          if (t.type === 'receipt') receipts = receipts.add(t.amount); else payments = payments.add(t.amount);
-        } else if (!start || String(t.date).slice(0, 10) < start) {
-          opening = t.type === 'receipt' ? opening.add(t.amount) : opening.subtract(t.amount);
-        }
-      }
-      return {
-        accountId: b.id,
-        title: b.title,
-        type: b.type,
-        currency: b.currency || 'IRR',
-        opening: opening.round(4).toNumber(),
-        receipts: receipts.round(4).toNumber(),
-        payments: payments.round(4).toNumber(),
-        closing: opening.add(receipts).subtract(payments).round(4).toNumber(),
-      };
-    });
-
-    // روند ماهانه بر مبنای همه حساب‌ها در بازه
-    const monthMap = new Map<string, { receipts: FinancialDecimal; payments: FinancialDecimal }>();
-    for (const t of txs) {
-      if (t.status === 'voided') continue;
-      const d = String(t.date).slice(0, 10);
-      if (start && d < start) continue;
-      if (d > end) continue;
-      // ماه شمسی (مثلاً «1405/07»)؛ پیش‌تر ماه میلادی بود
-      const monthKey = isoToJalaliDate(d).slice(0, 7) || d.slice(0, 7);
-      const agg = monthMap.get(monthKey) || { receipts: fin(0), payments: fin(0) };
-      if (t.type === 'receipt') agg.receipts = agg.receipts.add(t.amount);
-      else agg.payments = agg.payments.add(t.amount);
-      monthMap.set(monthKey, agg);
-    }
-    const months = Array.from(monthMap.entries())
-      .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([month, v]) => ({
-        month,
-        receipts: v.receipts.round(4).toNumber(),
-        payments: v.payments.round(4).toNumber(),
-        net: v.receipts.subtract(v.payments).round(4).toNumber(),
-      }));
-
-    const totals = {
-      opening: FinancialMath.sum(rows.map(r => r.opening)).toNumber(),
-      receipts: FinancialMath.sum(rows.map(r => r.receipts)).toNumber(),
-      payments: FinancialMath.sum(rows.map(r => r.payments)).toNumber(),
-      closing: FinancialMath.sum(rows.map(r => r.closing)).toNumber(),
-    };
-
-    return { period: { startDate: start, endDate: end }, rows, months, totals };
   }
 
   /**
