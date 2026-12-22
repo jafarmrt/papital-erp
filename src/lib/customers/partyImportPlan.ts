@@ -1,7 +1,7 @@
 import { formatPersianNumber, toPersianDigits } from '../../utils/persianNumber.js';
 import { contactChannelErrors, normalizeContactChannels, type ContactChannelsInput } from './contactChannels.js';
 import { phoneMatchKey } from '../search/phoneKey.js';
-import { customerNameKey, namesakeCustomerName, numberKey, partyPhoneKeys, phoneNumbersOf, type PartyIdentity, type PartyIndex, type PartyQuestion } from './partyMatch.js';
+import { customerNameKey, namesakeCustomerName, numberKey, partyPhoneKeys, phoneNumbersOf, unreadableNumber, type PartyIdentity, type PartyIndex, type PartyQuestion } from './partyMatch.js';
 import { newPartyContacts, partyContactsAfter, phoneAfterRow, type PartyContact } from './partyContacts.js';
 import type { PartyType } from './partyTypeCell.js';
 
@@ -127,7 +127,9 @@ const sharedNumberLines = (party: PlannedParty): string[] => text(party.notes).s
 function withoutSharedNumbers<P extends PlannedParty>(index: PartyIndex<P>, party: P, phone: string): string {
   const shared = new Set(sharedNumberLines(party).map(line => numberKey(line.slice(line.lastIndexOf(':') + 1))));
   if (shared.size === 0) return phone;
-  return phoneNumbersOf(phone).filter(number => !shared.has(numberKey(number)) || !index.byPhone(number).some(p => p.id !== party.id)).join(', ');
+  const numbers = phoneNumbersOf(phone);
+  const own = numbers.filter(number => !shared.has(numberKey(number)) || !index.byPhone(number).some(p => p.id !== party.id));
+  return own.length === numbers.length ? phone : own.join(', ');
 }
 
 /** The party's values after the row: a filled cell replaces, an empty one keeps */
@@ -271,6 +273,8 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
   if (channelErrors.length) return { action: 'error', message: channelErrors.join(' ') };
 
   const party = row.id === undefined ? undefined : index.byId(row.id);
+  const unreadable = row.phone === text(party?.phone) ? null : unreadableNumber(row.phone);
+  if (unreadable) return { action: 'error', message: `شماره «${toPersianDigits(unreadable)}» بیش از یک شماره است؛ شماره‌ها را با ویرگول از هم جدا کنید.` };
   if (party) return planUpdate(index, party, row, 'id', row.name, updateIfExists);
   if (row.id !== undefined && text(row.version) !== '') {
     return { action: 'error', message: `طرف حساب شناسه ${formatPersianNumber(row.id)} دیگر در فهرست نیست؛ اگر باید دوباره ساخته شود، خانه‌های «شناسه» و «نسخه» این ردیف را خالی کنید.` };

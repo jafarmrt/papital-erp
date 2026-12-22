@@ -1,5 +1,5 @@
 import { formatPersianPhone } from '../../utils/cardValidation.js';
-import { phoneMatchKey } from '../search/phoneKey.js';
+import { latinDigits, phoneMatchKey } from '../search/phoneKey.js';
 import { compactSearchText } from '../search/searchText.js';
 
 /**
@@ -78,6 +78,17 @@ export function phoneNumbersOf(phone: string | null | undefined): string[] {
 export function numberKey(number: string): string {
   const main = EXTENSION.exec(number)?.[1] ?? '';
   return phoneMatchKey(digitsIn(main) > OWN_NUMBER_MIN_DIGITS ? main : number);
+}
+
+/** The longest international number has 15 digits; more is several numbers written together, which nothing tells apart */
+const NUMBER_MAX_DIGITS = 15;
+
+/** The part of a phone field that cannot be read as one number, or null */
+export function unreadableNumber(phone: string): string | null {
+  return phoneNumbersOf(phone).find(number => {
+    const main = EXTENSION.exec(number)?.[1] ?? number;
+    return latinDigits(main).replace(/\D/g, '').replace(/^0+/, '').length > NUMBER_MAX_DIGITS;
+  }) ?? null;
 }
 
 /**

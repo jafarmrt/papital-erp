@@ -130,7 +130,7 @@ describe('the party Excel preview', () => {
     const [spelled, dash, taken] = plan([{ [NAME]: 'Reza', 'شهر': 'قم' }, { [NAME]: 'Shop', [PHONE]: '-', 'شهر': 'قم' }, { [NAME]: 'Ali', [PHONE]: '0922' }], parties);
     expect(spelled.plan).toMatchObject({ action: 'update', values: { name: 'reza' }, changes: [{ label: 'شهر' }] });
     expect(dash.plan).toMatchObject({ values: { phone: '0922' } });
-    expect(taken.plan).toMatchObject({ values: { phone: '0933' }, changes: [] });
+    expect(taken.plan.action).toBe('error');
   });
 
   it('two live parties of one name are corrected by id, each keeping its name', () => {
@@ -181,6 +181,23 @@ describe('the phone field and the contact people after a row', () => {
     expect(phoneAfterRow(before, '09121111111, 09123333333')).toBe('09121111111, 09123333333');
     const [row] = plan([{ [NAME]: 'Two', [PHONE]: '09121111111', 'شهر': 'قم' }], [party(1, 'Two', before.phone, { contacts: people })]);
     expect(row.plan).toMatchObject({ changes: [{ label: 'شهر' }], values: { phone: before.phone, contacts: people } });
+  });
+
+  it('a field that kept a replaced number takes the one the contact person has', () => {
+    const stale = { phone: '09120000000', contacts: [{ id: '1', name: 'Ali', phone: '09121111111', isPrimary: true }] };
+    expect(phoneAfterRow(stale, '09121111111')).toBe('09121111111');
+  });
+
+  it('several numbers written together are an error, and an unchanged stored cell is not', () => {
+    const together = '0912 111 1111 0935 222 2222';
+    for (const cell of [together, 'تلفن: 02177777777 همراه: 09121111111', '021 77777777 88888888']) expect(plan([{ [NAME]: 'X', [PHONE]: cell }], [])[0].plan.action).toBe('error');
+    for (const cell of ['0098 912 111 1111', '+49 30 12345678 ext 123', '(021) 77777777 داخلی ۱۲']) expect(plan([{ [NAME]: 'X', [PHONE]: cell }], [])[0].plan.action).toBe('create');
+    expect(plan([{ 'شناسه': 1, 'نسخه': 1, [NAME]: 'X', [PHONE]: together, 'شهر': 'قم' }], [party(1, 'X', together)])[0].plan).toMatchObject({ changes: [{ label: 'شهر' }] });
+  });
+
+  it('a changed extension reaches the person who has the number', () => {
+    const desk = { ...before, phone: '02144444444 داخلی 5', contacts: [{ ...people[0], phone: '02144444444 داخلی 5' }] };
+    expect(after({ phone: '02144444444 داخلی 6' }, desk)).toEqual([['Ali', '02144444444 داخلی 6']]);
   });
 
   it('the person who had the old value gets the new one, and nobody loses a number', () => {

@@ -18,21 +18,20 @@ export function newPartyContacts(contactName: string, phone: string): PartyConta
   const [first = '', ...others] = phoneNumbersOf(phone);
   if (!contactName && !first) return [];
   return [
-    { id: '1', name: contactName, role: 'رابط اصلی', phone: first, isPrimary: true },
+    { id: '1', name: contactName, role: contactName ? 'رابط اصلی' : '', phone: first, isPrimary: true },
     ...others.map((number, i) => ({ id: String(i + 2), name: '', role: '', phone: number, isPrimary: false })),
   ];
 }
 
 /**
- * The phone field after a row: a file adds or replaces numbers and never drops one. A cell with only some of the numbers
- * the party has says nothing new, so the field stays; the same numbers in another writing are taken as the file has them.
+ * The phone field after a row. A cell with fewer numbers than the field, all of them the party's own, says nothing new: a
+ * file with one number per party never drops the others. Any other filled cell is taken as the file has it.
  */
 export function phoneAfterRow(party: { phone?: string | null; contacts?: unknown }, cell: string): string {
-  const [stored, file] = [keysOf(party.phone), keysOf(cell)];
-  if (file.length === 0) return text(party.phone);
+  const file = keysOf(cell);
   const known = partyPhoneKeys(party);
-  const sameNumbers = file.length === stored.length && file.every(key => stored.includes(key));
-  return file.every(key => known.has(key)) && !sameNumbers ? text(party.phone) : text(cell);
+  const nothingNew = file.length < keysOf(party.phone).length && file.every(key => known.has(key));
+  return file.length === 0 || nothingNew ? text(party.phone) : text(cell);
 }
 
 /**
@@ -62,11 +61,15 @@ export function partyContactsAfter(
 
   if (text(now.phone) && text(now.phone) !== text(party.phone)) {
     const [before, after, held] = [keysOf(party.phone), keysOf(now.phone), partyPhoneKeys({ contacts: people })];
+    const rewrite = (key: string, number: string) => {
+      const person = inOrder.find(c => keysOf(c.phone).includes(key));
+      if (person) person.phone = phoneNumbersOf(person.phone).map(old => (numberKey(old) === key ? number : old)).join(', ');
+      return person !== undefined;
+    };
+    // the same number in another writing (its extension) reaches its person too
+    for (const number of phoneNumbersOf(now.phone)) if (held.has(numberKey(number))) rewrite(numberKey(number), number);
     const added = phoneNumbersOf(now.phone).filter(number => !held.has(numberKey(number)));
-    for (const gone of before.filter(key => !after.includes(key))) {
-      const person = inOrder.find(c => keysOf(c.phone).includes(gone));
-      if (person && added.length) person.phone = phoneNumbersOf(person.phone).map(number => (numberKey(number) === gone ? added.shift() ?? number : number)).join(', ');
-    }
+    for (const gone of before.filter(key => !after.includes(key))) if (added.length && rewrite(gone, added[0])) added.shift();
     const free = named && !text(named.phone) ? named : inOrder.find(c => c.isPrimary && !text(c.phone));
     if (free && !line.name && added.length) free.phone = added.shift();
     line.phone = added.join(', ');

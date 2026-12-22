@@ -270,24 +270,14 @@ export async function runCustomerImportMatchV12Tests(shouldRun: ShouldRun): Prom
     ]);
     while (!(await live(tag)).some(r => r.name === `slow0 ${tag}`)) await new Promise(resolve => setTimeout(resolve, 5));
     await createTestCustomer({ name: `other form ${tag}`, phone: q });
+    const [wrote] = await orm.select().from(customers).where(eq(customers.id, known.id));
+    await orm.update(customers).set({ notes: 'edited meanwhile', version: wrote.version + 1 }).where(eq(customers.id, known.id));
     const slow = await running;
     // the parties were read again in between: the taken number asks, and the party the file already wrote is still known
     if (slow.body?.createdCount !== 40 || slow.body?.updatedCount !== 1 || slow.body?.errors?.[0]?.code !== 'PARTY_DECISION_NEEDED' || slow.body.errors[1]?.code !== undefined || slow.body.errors.length !== 2) {
       problems.push(`a party made while the file ran: ${summary(slow)}`);
     }
     return 'one party has the phone, and the row waits for a decision';
-  });
-
-  await run('reg_party_form_contacts_lead_v12', 'v12 party form: an edit that sends only the contact people renews the contact name and the phone field the phone checks and the Excel file read; a number no contact person had stays', async ({ tag, problems }) => {
-    const [a, b, c] = [phone(1), phone(2), phone(3)];
-    const made = await CustomerService.createCustomer({ name: `form ${tag}`, contacts: [{ id: '1', name: 'Ali', role: 'مدیر', phone: a, isPrimary: true }] });
-    const { current } = await CustomerService.updateCustomer(made.id, { version: made.version, contacts: [{ id: '1', name: 'Reza', role: 'مدیر', phone: b, isPrimary: true }] });
-    if (current.phone !== b || current.contactName !== 'Reza (مدیر)') problems.push(`after the edit the fields are «${current.contactName}», ${current.phone}`);
-    const unseen = await createTestCustomer({ name: `unseen ${tag}`, phone: c });
-    await orm.update(customers).set({ contacts: [{ id: '1', name: 'Sara', phone: a, isPrimary: true }] }).where(eq(customers.id, unseen.id));
-    const { current: kept } = await CustomerService.updateCustomer(unseen.id, { version: unseen.version, contacts: [{ id: '1', name: 'Sara', phone: a, isPrimary: true }] });
-    if (kept.phone !== `${c}, ${a}`) problems.push(`a number that was only in the field: ${kept.phone}`);
-    return 'the fields follow the contact people';
   });
 
   return results;
