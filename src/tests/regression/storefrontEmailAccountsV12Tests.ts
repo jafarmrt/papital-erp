@@ -289,7 +289,11 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
     const sessionB = String(madeB.body.data?.sessionToken ?? '');
 
     // 5) a forgotten password by email: the new one signs in, the old one and every old session stop
-    const reset = await site().post('/api/storefront/v1/auth/reset-password', { email: mailA, emailProof: await emailProofFor(mailA), password: `${PASSWORD}-new` });
+    // a common password is refused with its field and leaves the proof unused: the same proof takes a good one
+    const resetProof = await emailProofFor(mailA);
+    const common = await site().post('/api/storefront/v1/auth/reset-password', { email: mailA, emailProof: resetProof, password: '12345678' });
+    if (common.status !== 422 || common.body.details?.field !== 'password') wrong.push(`a reset with a common password: ${common.status} ${JSON.stringify(common.body)}`);
+    const reset = await site().post('/api/storefront/v1/auth/reset-password', { email: mailA, emailProof: resetProof, password: `${PASSWORD}-new` });
     if (reset.status !== 200 || !reset.body.data?.sessionToken) wrong.push(`reset by email: ${reset.status} ${JSON.stringify(reset.body)}`);
     const oldPass = await site().post('/api/storefront/v1/auth/login', { email: mailA, password: PASSWORD });
     const newPass = await site().post('/api/storefront/v1/auth/login', { email: mailA, password: `${PASSWORD}-new` });
@@ -299,7 +303,10 @@ export async function runStorefrontEmailAccountsV12Tests(shouldRun: (id: string,
 
     // 6) a forgotten password by SMS for an account with a phone
     await ageCodes(phoneB);
-    const resetSms = await site().post('/api/storefront/v1/auth/reset-password', { phone: phoneB, phoneProof: await proofFor(phoneB), password: `${PASSWORD}-sms` });
+    const proofSms = await proofFor(phoneB);
+    const commonSms = await site().post('/api/storefront/v1/auth/reset-password', { phone: phoneB, phoneProof: proofSms, password: phoneB });
+    if (commonSms.status !== 422 || commonSms.body.details?.field !== 'password') wrong.push(`a reset with the account's own phone: ${commonSms.status} ${JSON.stringify(commonSms.body)}`);
+    const resetSms = await site().post('/api/storefront/v1/auth/reset-password', { phone: phoneB, phoneProof: proofSms, password: `${PASSWORD}-sms` });
     if (resetSms.status !== 200) wrong.push(`reset by SMS: ${resetSms.status} ${JSON.stringify(resetSms.body)}`);
     const smsPass = await site().post('/api/storefront/v1/auth/login', { phone: phoneB, password: `${PASSWORD}-sms` });
     if (smsPass.status !== 200) wrong.push(`the password set by SMS: ${smsPass.status}`);

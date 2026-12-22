@@ -11,9 +11,9 @@ describe('storefront buyer rules', () => {
     expect(passwordError('aaaaaaaaaa', '09121234567')).toMatch(/تکراری/);
     expect(passwordError('09121234567', '09121234567')).toMatch(/شمارهٔ همراه/);
     expect(passwordError('۹۱۲۱۲۳۴۵۶۷', '09121234567')).toMatch(/شمارهٔ همراه/);
-    for (const common of ['12345678', '۱۲۳۴۵۶۷۸', 'Password1', 'رمزعبور۱۲۳']) expect(passwordError(common, '09121234567')).toMatch(/رایج/);
-    expect(passwordError('گالری-پاپیتال-۱۴۰۵', '')).toBeNull();
-    expect(passwordError('گالری-پاپیتال-۱۴۰۵', '09121234567')).toBeNull();
+    for (const common of ['12345678', '۱۲۳۴۵۶۷۸', 'Password1', 'رمزعبور۱۲۳', 'گالری-پاپیتال-۱۴۰۵']) expect(passwordError(common, '09121234567')).toMatch(/رایج/);
+    expect(passwordError('انار-دریا-۱۴۰۵', '')).toBeNull();
+    expect(passwordError('انار-دریا-۱۴۰۵', '09121234567')).toBeNull();
   });
 
   it('reads optional ids with any digits', () => {

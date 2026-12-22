@@ -20,6 +20,12 @@ const IRANIAN_NAMES = words(`
   neda negar niloofar niloufar parvin pegah roya samaneh setareh shabnam shima shirin simin somayeh sepideh tahereh yasaman zeinab
   zeynab azadeh atefeh bahar bahareh hanieh hoda marzieh masoumeh mohaddeseh`);
 
+/** The same in Persian letters */
+const PERSIAN_NAMES = words(`
+  علی علیرضا محمد محمدرضا حسین حسن رضا امیر مهدی سعید احمد اکبر اصغر عباس محمود مصطفی مرتضی مجتبی مسعود حمید مجید میلاد فرهاد امید آرش جواد
+  ابوالفضل فاطمه زهرا مریم سارا سحر پریسا مهسا نازنین نرگس الهام لیلا سمیرا زینب معصومه مینا نسرین ندا نگار`);
+const GIVEN_NAMES = [...IRANIAN_NAMES, ...PERSIAN_NAMES];
+
 /** Common even with digits and signs around them, with a space inside, or typed twice */
 const COMMON_WORDS = new Set([
   ...LISTED_WORDS,
@@ -36,7 +42,7 @@ const COMMON_WORDS = new Set([
     iran irani tehran persian persia perspolis persepolis esteghlal shiraz esfahan isfahan mashhad tabriz salam khoda allah yaali
     yahossein yahosein yazahra yamahdi eshgh eshghe eshgham asheghetam dooset doosetdaram azizam khodaya parvardegar`),
   // given names in Iran; two of them together are one word too (`isCommonWord`)
-  ...IRANIAN_NAMES,
+  ...GIVEN_NAMES,
   ...words(`
     hosseini hoseini mohammadi mohamadi ahmadi rezaei rezaee karimi moradi jafari akbari rahimi hashemi mousavi`),
   // this shop
@@ -45,12 +51,12 @@ const COMMON_WORDS = new Set([
   // Persian letters
   ...words(`
     رمز رمزعبور رمزمن پسورد گذرواژه مدیر ادمین کاربر سلام ایران تهران خدا الله یاعلی یاحسین عشق عشقم عزیزم دوستتدارم پرسپولیس استقلال
-    علی علیرضا محمد محمدرضا حسین حسن رضا امیر مهدی سعید فاطمه زهرا مریم سارا پاپیتال گالری گالریپاپیتال فروشگاه جواهر`),
+    پاپیتال گالری گالریپاپیتال فروشگاه جواهر`),
 ]);
 
 /** Runs a hand types without thinking; each also counts backwards */
 const RUNS = [
-  '01234567890123456789', '1357924680', '13579111315', '24681012141618', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', 'qwertz', 'azerty',
+  '01234567890123456789', '1357924680', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', 'qwertz', 'azerty',
   '1qaz', '2wsx', '3edc', '4rfv', '5tgb', '6yhn', '7ujm', 'qazwsxedcrfvtgbyhnujm', '147', '258', '369', '159', '357',
   'ضصثقفغعهخحجچ', 'شسیبلاتنمکگ', 'ظطزرذدپو', 'ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی',
 ];
@@ -58,8 +64,8 @@ const ALL_RUNS = [...RUNS, ...RUNS.map(run => [...run].reverse().join(''))];
 const MIN_PIECE = 3;
 /** a longer password is not looked at */
 const SHAPE_MAX = 64;
-/** a shape is looked for in the letters and digits alone when at least this many are left */
-const BARE_MIN = 4;
+/** a shape is looked for in the letters and digits alone when at least this many are left, so signs still make a short password strong */
+const BARE_MIN = 8;
 /** no common word, even typed twice, is longer */
 const WORD_MAX = 32;
 
@@ -74,7 +80,8 @@ export function foldPassword(text: string): string {
   return toLatinDigits(String(text ?? '')).replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200b-\u200f\u2060\ufeff]/g, '').trim().toLowerCase();
 }
 
-const isRepeatedPiece = (text: string): boolean => /^(.{1,4})\1+$/su.test(text) || /^(.{1,4})\1{2,}.{0,3}$/su.test(text);
+/** a short piece again and again, or every letter typed twice: `abababab`, `aliali12`, `aabb1122` */
+const isRepeatedPiece = (text: string): boolean => /^(.{1,4})\1+$/su.test(text) || /^(.{1,4})\1{2,}.{0,3}$/su.test(text) || /^(?:(.)\1){3,}$/su.test(text);
 
 const isRun = (text: string): boolean => ALL_RUNS.some(run => run.includes(text)) || /^(.)\1+$/su.test(text);
 
@@ -89,15 +96,17 @@ function isMadeOfRuns(text: string): boolean {
   return reachable[text.length];
 }
 
-/** runs with at most two more characters at the ends: `qwerty12`, `x12345678` */
-const isRunsWithEnds = (text: string): boolean => [[0, 0], [0, 1], [1, 0], [0, 2], [1, 1], [2, 0]]
-  .some(([before, after]) => isMadeOfRuns(text.slice(before, text.length - after)));
-
 /** one letter of each of two runs in turn: `1q2w3e4r`, `a1b2c3d4`, `11223344` */
 function isTwoRunsInTurn(text: string): boolean {
   const letters = [...text];
   return letters.length >= 2 * MIN_PIECE && [0, 1].every(turn => isRun(letters.filter((_, at) => at % 2 === turn).join('')));
 }
+
+/** runs with at most two more characters at the ends: `qwerty12`, `x12345678`, `Aa112233` */
+const isRunsWithEnds = (text: string): boolean => [[0, 0], [0, 1], [1, 0], [0, 2], [1, 1], [2, 0]].some(([before, after]) => {
+  const middle = text.slice(before, text.length - after);
+  return isMadeOfRuns(middle) || isTwoRunsInTurn(middle);
+});
 
 /** a day in eight digits, in either order and either calendar: `13650512`, `12051365`, `19900101` */
 const DATE = /^(?:(?:13|14|19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])|(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]))(?:13|14|19|20)\d\d)$/;
@@ -105,23 +114,24 @@ const DATE = /^(?:(?:13|14|19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?
 /** a mobile number of Iran, with or without its country code */
 const MOBILE = /^(?:0|98|0098)?9\d{9}$/;
 
-const hasCommonShape = (text: string): boolean => isRepeatedPiece(text) || isRunsWithEnds(text) || isTwoRunsInTurn(text) || DATE.test(text) || MOBILE.test(text);
+const hasCommonShape = (text: string): boolean => isRepeatedPiece(text) || isRunsWithEnds(text) || DATE.test(text) || MOBILE.test(text);
 
 /** the shapes in the text as typed, in its letters and digits alone, and with the signs of the number row read as digits */
 function isCommonShape(text: string): boolean {
   const bare = (typed: string) => typed.replace(/[^\p{L}\p{N}]/gu, '');
   const unshifted = bare([...text].map(ch => SHIFTED_DIGITS[ch] ?? ch).join(''));
-  return [text, bare(text), unshifted].some(form => form.length >= BARE_MIN && hasCommonShape(form));
+  return hasCommonShape(text) || [bare(text), unshifted].some(form => form.length >= BARE_MIN && hasCommonShape(form));
 }
 
-/** `mohammadali`, `amir.reza` */
-const isTwoNames = (text: string): boolean => IRANIAN_NAMES.some(name => text.startsWith(name) && IRANIAN_NAMES.includes(text.slice(name.length)));
+/** `mohammadali`, `amir.reza`, `محمدعلی` */
+const isTwoNames = (text: string): boolean => GIVEN_NAMES.some(name => text.startsWith(name) && GIVEN_NAMES.includes(text.slice(name.length)));
 
 const isCommonWord = (text: string): boolean => {
   if (text.length > WORD_MAX) return false;
   const typed = text.replace(/[\s._-]+/g, '');
   const read = [...typed].map(ch => LOOKALIKES[ch] ?? ch).join('');
-  return [typed, read].some(form => COMMON_WORDS.has(form.replace(/^(.+?)\1+$/su, '$1')) || COMMON_WORDS.has(form) || isTwoNames(form));
+  const bare = text.replace(/[^\p{L}\p{N}]+/gu, '');
+  return [typed, read, bare].some(form => COMMON_WORDS.has(form.replace(/^(.+?)\1+$/su, '$1')) || COMMON_WORDS.has(form) || isTwoNames(form));
 };
 
 /** `P@ssw0rd!2024`, `@dmin123`: a common word with only digits and signs around it, some of which may stand for a letter */

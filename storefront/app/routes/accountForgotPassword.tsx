@@ -15,7 +15,8 @@ import { AccountShell, AccountsClosed, CodeField, ContactField, Field, FormError
  * or an email, whichever the ERP can send now), and writes the code with the new password in one form; the ERP sets it,
  * ends every other session and signs the buyer in. No account for that phone or email is said only to the one who
  * proved it. With neither way on, the page sends the buyer to the shop. A password the ERP does not take leaves the proof
- * unused, so it waits in an httpOnly cookie and the buyer writes another password with no new code.
+ * unused, as does an ERP that is busy or away, so it waits in an httpOnly cookie and the buyer sends the password again
+ * with no new code.
  */
 type Step = 'contact' | 'code' | 'password';
 
@@ -57,7 +58,8 @@ export async function action({ request }: Route.ActionArgs) {
       ...proofFields(contact, verified.proof), password: String(form.get('password') ?? '').slice(0, 200),
     });
     const headers = new Headers();
-    if (!answer.data && answer.field === 'password') {
+    // the proof is still unused when the ERP refused the password, was busy (429) or could not be reached
+    if (!answer.data && (answer.field === 'password' || answer.status === 429 || answer.status >= 500)) {
       headers.append('Set-Cookie', keptProofCookie(PROOF_COOKIE, PROOF_COOKIE_PATH, contact, verified.proof));
       return data({ step: 'password', contact: contact.value, error: answer.error, field: answer.field } satisfies ActionAnswer, { headers });
     }
@@ -71,7 +73,7 @@ export async function action({ request }: Route.ActionArgs) {
 
 const INTRO: Partial<Record<Step, string>> = {
   code: 'کدی را که برایتان فرستاده شد و رمز تازه را بنویسید.',
-  password: 'کد شما تأیید شد؛ رمز دیگری بنویسید.',
+  password: 'کد شما تأیید شد؛ رمز تازه را بنویسید.',
 };
 
 export default function ForgotPasswordPage({ loaderData, actionData }: Route.ComponentProps) {

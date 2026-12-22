@@ -293,6 +293,8 @@ async function auth(req, res, route) {
     if (!account) return refuse(404, 'STOREFRONT_ACCOUNT_NOT_FOUND', 'حسابی با این نشانی نیست؛ حساب تازه بسازید.');
     // as the ERP: a refused password names its field and leaves the proof unused
     if (String(body.password ?? '').length < 8) return send(res, 422, { error: 'رمز دست‌کم ۸ نویسه است.', code: 'STOREFRONT_ACCOUNT_FIELD_INVALID', details: { field: 'password' } });
+    // the password «mock-busy» answers as an ERP that asks to wait
+    if (body.password === 'mock-busy') return refuse(429, 'RATE_LIMITED', 'درخواست‌ها زیاد بود؛ کمی صبر کنید.');
     account.password = String(body.password);
     for (const [token, owner] of sessions) if (owner === accountKey(account)) sessions.delete(token);
     return send(res, 200, { data: session(account) });
