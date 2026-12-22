@@ -467,62 +467,8 @@ export interface FinancialSummaryStats {
   drafts?: UncountedDrafts;
 }
 
-export interface CurrencyFinancialSummary {
-  currency: string;
-  totalDebit: number;
-  totalCredit: number;
-  netBalance: number;
-  vouchersCount: number;
-}
-
-export interface FinancialRatiosReport {
-  drafts?: UncountedDrafts;
-  asOfDate?: string;
-  currency?: string;
-  // Liquidity
-  currentRatio: number;
-  quickRatio: number;
-  cashRatio: number;
-  netWorkingCapital: number;
-  // Solvency & Leverage
-  debtRatio: number;
-  debtToEquityRatio: number;
-  equityRatio: number;
-  // Profitability
-  grossMargin: number;
-  operatingMargin: number;
-  netProfitMargin: number;
-  returnOnAssets: number;
-  returnOnEquity: number;
-  // Activity & Turnover
-  assetTurnover: number;
-  receivablesTurnover: number;
-  inventoryTurnover: number;
-  inventoryTurnoverDays?: number;
-  // Key Financial Totals
-  totalAssets: number;
-  totalCurrentAssets: number;
-  totalNonCurrentAssets?: number;
-  totalCurrentLiabilities: number;
-  totalLiabilities: number;
-  totalEquity: number;
-  totalRevenue: number;
-  grossProfit?: number;
-  operatingProfit?: number;
-  netProfit: number;
-  cashAndBankBalance: number;
-  inventoryBalance: number;
-  receivablesBalance: number;
-  // Health Assessment Matrix
-  status: {
-    liquidity: 'excellent' | 'good' | 'warning' | 'danger';
-    solvency: 'excellent' | 'good' | 'warning' | 'danger';
-    profitability: 'excellent' | 'good' | 'warning' | 'danger';
-    efficiency: 'excellent' | 'good' | 'warning' | 'danger';
-    overallScore: number;
-  };
-  currencyBreakdowns?: CurrencyFinancialSummary[];
-}
+// v12: the ratios have one contract shared by the server and the screen
+export type { FinancialRatiosReport } from '../lib/accounting/financialRatios';
 
 export interface FiscalClosingAccountRow {
   accountId: number;

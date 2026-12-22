@@ -13,20 +13,21 @@ const SHOWN_THREE = '۳';
 
 // v7.0.140: کد مشترک استخراج‌شده (حذف تکرار) همان خروجی و رفتار قبلی را دارد
 describe('FinancialRatiosView (data-driven cards)', () => {
-  it('renders the four sections with every ratio, its value and the status badges', () => {
+  it('renders the sections with every ratio, its value, the amounts behind them and the status badges', () => {
     const report = {
       currentRatio: 1.8, quickRatio: 1.1, cashRatio: 0.4, netWorkingCapital: 5000000,
       debtRatio: 42, debtToEquityRatio: 70, equityRatio: 58,
       grossMargin: 35, operatingMargin: 20, netProfitMargin: 12, returnOnAssets: 9, returnOnEquity: 15,
       assetTurnover: 2, receivablesTurnover: 6, inventoryTurnover: 4, inventoryTurnoverDays: 90,
       status: { liquidity: 'excellent', solvency: 'good', profitability: 'warning', efficiency: 'unknown', overallScore: 80 },
-      currencyBreakdowns: [],
+      cashAndBankBalance: 1000, chequesReceivableBalance: 200, receivablesBalance: 300, inventoryBalance: 400, periodDays: 90,
+      currencyBalances: [],
     } as unknown as FinancialRatiosReport;
     const { container } = render(<FinancialRatiosView ratiosData={report} onFetchFinancialRatios={() => {}} />);
-    for (const title of ['۱. نسبت‌های نقدینگی', '۲. نسبت‌های اهرمی و ساختار سرمایه', '۳. نسبت‌های سودآوری و بازدهی', '۴. نسبت‌های کارایی و گردش دارایی‌ها']) {
+    for (const title of ['۱. نسبت‌های نقدینگی', '۲. نسبت‌های اهرمی و ساختار سرمایه', '۳. نسبت‌های سودآوری و بازدهی', '۴. نسبت‌های کارایی و گردش دارایی‌ها', '۵. مبلغ‌هایی که نسبت‌ها از آن‌ها ساخته شده', '۶. مانده هر ارز']) {
       expect(screen.getByText(title)).toBeTruthy();
     }
-    expect(container.querySelectorAll('.shadow-xs.space-y-2').length).toBe(15);
+    expect(container.querySelectorAll('.shadow-xs.space-y-2').length).toBe(19);
     expect(screen.getByText('نسبت جاری')).toBeTruthy();
     expect(screen.getByText('دارایی جاری ÷ بدهی جاری (معیار: > ۱.۵)')).toBeTruthy();
     expect(screen.getByText('کل بدهی‌ها به کل دارایی‌ها (معیار: < ۵۰٪)')).toBeTruthy();

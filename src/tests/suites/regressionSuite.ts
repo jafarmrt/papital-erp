@@ -10580,6 +10580,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v10.1.45 closing sweep: accounting server observations of package 3 (OBS-R1-42, OBS-R1-43, OBS-R1-48)
   const { runAccountingSweepTests } = await import('../regression/accountingSweepTests.js');
   results.push(...await runAccountingSweepTests(shouldRun));
+  const { runFinancialRatiosTests } = await import('../regression/financialRatiosTests.js');
+  results.push(...await runFinancialRatiosTests(shouldRun));
   const { runClosingPartyDetailTests } = await import('../regression/closingPartyDetailTests.js');
   results.push(...await runClosingPartyDetailTests(shouldRun));
   const { runFiscalYearOrderTests } = await import('../regression/fiscalYearOrderTests.js');

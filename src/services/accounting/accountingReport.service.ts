@@ -8,8 +8,6 @@ import { fin, FinancialMath, type DecimalValue, type FinancialDecimal } from '..
 import type { 
   TrialBalanceRow, 
   FinancialSummaryStats, 
-  FinancialRatiosReport, 
-  CurrencyFinancialSummary, 
   Account,
   DetailedPartyLedgerResult,
   DetailedPartyLedgerItem,
@@ -22,6 +20,8 @@ import type { BalanceSheetReport, IncomeStatementReport, StatementRow } from '..
 import { accountSubtreeCondition } from './accountSubtree.js';
 import { foreignOrigin, permanentAccountCondition, readPartyTemporaryRows } from './partyTemporaryRows.js';
 import { readPartyDraftRows } from './partyDraftRows.js';
+import { buildFinancialRatios } from './financialRatios.js';
+import type { FinancialRatiosReport } from '../../lib/accounting/financialRatios.js';
 import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosingVouchers.js';
 import { ACCOUNT_CARD_MAX_PAGE_SIZE, ACCOUNT_CARD_PAGE_SIZE, accountCardHasFilter, type AccountCardReport } from '../../lib/accounting/accountCard.js';
 import { JOURNAL_BOOK_MAX_PAGE_SIZE, JOURNAL_BOOK_PAGE_SIZE, type JournalBookReport, type JournalBookRow } from '../../lib/accounting/journalBook.js';
@@ -456,156 +456,14 @@ export class AccountingReportService {
   }
 
   /**
-   * v7.0.71 (P2-6 / TD-210 بخش ۳): گردش بدهکار و بستانکار هر ارز با SUM دقیق PostgreSQL (اسناد تأییدشده/دائم،
-   * ردیف‌های حذف‌نشده)؛ خروجی عدد.
-   */
-  private static async currencyTurnovers(extraConditions: Array<SQL | undefined>): Promise<CurrencyFinancialSummary[]> {
-    const currencyExpr = sql<string>`COALESCE(NULLIF(${journalVoucherItems.currency}, ''), NULLIF(${journalVouchers.currency}, ''), 'IRR')`;
-    const rows = await orm.select({
-      currency: currencyExpr,
-      totalDebit: sql<string>`COALESCE(SUM(${journalVoucherItems.debit}), 0)::text`,
-      totalCredit: sql<string>`COALESCE(SUM(${journalVoucherItems.credit}), 0)::text`,
-      vouchersCount: sql<number>`COUNT(DISTINCT ${journalVouchers.id})::int`,
-    })
-    .from(journalVoucherItems)
-    .innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
-    .where(and(
-      eq(journalVouchers.isDeleted, 0),
-      eq(journalVoucherItems.isDeleted, 0),
-      or(eq(journalVouchers.status, 'approved'), eq(journalVouchers.status, 'permanent')),
-      ...extraConditions
-    ))
-    .groupBy(currencyExpr);
-
-    return rows.map(r => ({
-      currency: r.currency,
-      totalDebit: fin(r.totalDebit).toNumber(),
-      totalCredit: fin(r.totalCredit).toNumber(),
-      netBalance: fin(r.totalDebit).subtract(r.totalCredit).toNumber(),
-      vouchersCount: Number(r.vouchersCount),
-    }));
-  }
-
-  /**
    * Financial Ratios & Health Indicators (نسبت‌های مالی استاندارد، شاخص‌های سلامت مالی و تفکیک ارزی)
    */
   static async getFinancialRatios(params: { asOfDate?: string; currency?: string; includeClosing?: boolean }): Promise<FinancialRatiosReport> {
-    const bs = await this.getBalanceSheet({ date: params.asOfDate, currency: params.currency, includeClosing: params.includeClosing });
-    const is = await this.getIncomeStatement({ endDate: params.asOfDate, currency: params.currency, includeClosing: params.includeClosing });
-
-    const totalCurrentAssets = bs.totalCurrentAssets || 0;
-    const totalNonCurrentAssets = bs.totalNonCurrentAssets || 0;
-    const totalCurrentLiabilities = bs.totalCurrentLiabilities || 0;
-    const totalAssets = (bs.totalAssets && bs.totalAssets > 0) ? bs.totalAssets : 1;
-    const totalLiabilities = totalCurrentLiabilities;
-    // v10.1.46 (OBS-R1-53): sums and differences of amounts with FinancialMath, never JS + / -
-    const totalEquity = FinancialMath.add(bs.totalEquity, bs.netProfitPeriod) || 1;
-    const totalRevenue = is.totalRevenue || 0;
-    const grossProfit = is.grossProfit || 0;
-    const operatingProfit = is.operatingProfit || 0;
-    const netProfit = is.netProfit || 0;
-
-    // Estimate Cash & Bank from Code 10 / 11
-    const cashItems = bs.currentAssets.filter(a => a.code.startsWith('10') || a.code.startsWith('11'));
-    const cashAndBankBalance = FinancialMath.sum(cashItems.map(a => a.amount)).toNumber();
-
-    // Inventory estimate from code 14
-    const inventoryItem = bs.currentAssets.find(a => a.code.startsWith('14'));
-    const inventoryBalance = inventoryItem ? inventoryItem.amount : 0;
-
-    // Receivables estimate from code 12
-    const receivablesItem = bs.currentAssets.find(a => a.code.startsWith('12'));
-    const receivablesBalance = receivablesItem ? receivablesItem.amount : 0;
-
-    // Liquidity Ratios
-    const currentRatio = totalCurrentLiabilities > 0 ? (totalCurrentAssets / totalCurrentLiabilities) : (totalCurrentAssets > 0 ? 99 : 0);
-    const quickRatio = totalCurrentLiabilities > 0 ? (FinancialMath.subtract(totalCurrentAssets, inventoryBalance) / totalCurrentLiabilities) : 0;
-    const cashRatio = totalCurrentLiabilities > 0 ? (cashAndBankBalance / totalCurrentLiabilities) : 0;
-    const netWorkingCapital = FinancialMath.subtract(totalCurrentAssets, totalCurrentLiabilities);
-
-    // Solvency & Leverage Ratios
-    const debtRatio = totalAssets > 0 ? (totalLiabilities / totalAssets) * 100 : 0;
-    const debtToEquityRatio = totalEquity > 0 ? (totalLiabilities / totalEquity) * 100 : 0;
-    const equityRatio = totalAssets > 0 ? (totalEquity / totalAssets) * 100 : 0;
-
-    // Profitability Ratios
-    const safeRevenue = totalRevenue > 0 ? totalRevenue : 1;
-    const grossMargin = totalRevenue > 0 ? (grossProfit / safeRevenue) * 100 : 0;
-    const operatingMargin = totalRevenue > 0 ? (operatingProfit / safeRevenue) * 100 : 0;
-    const netProfitMargin = totalRevenue > 0 ? (netProfit / safeRevenue) * 100 : 0;
-    const returnOnAssets = totalAssets > 0 ? (netProfit / totalAssets) * 100 : 0;
-    const returnOnEquity = totalEquity > 0 ? (netProfit / totalEquity) * 100 : 0;
-
-    // Activity & Turnover Ratios
-    const assetTurnover = totalAssets > 0 ? Number((totalRevenue / totalAssets).toFixed(2)) : 0;
-    const safeReceivables = receivablesBalance > 0 ? receivablesBalance : 1;
-    const receivablesTurnover = totalRevenue > 0 ? Number((totalRevenue / safeReceivables).toFixed(2)) : 0;
-    const safeInventory = inventoryBalance > 0 ? inventoryBalance : 1;
-    const inventoryTurnover = is.totalCostOfSales > 0 ? Number((is.totalCostOfSales / safeInventory).toFixed(2)) : 0;
-    const inventoryTurnoverDays = inventoryTurnover > 0 ? Math.round(365 / inventoryTurnover) : 0;
-
-    // Currency Breakdowns across all active vouchers (v7.0.71: جمع در SQL)
-    const currencyBreakdowns = await AccountingReportService.currencyTurnovers([]);
-
-    // Calculate Overall Health Score (0-100)
-    let score = 50;
-    if (currentRatio >= 1.5) score += 15;
-    else if (currentRatio >= 1.0) score += 5;
-    else score -= 15;
-
-    if (quickRatio >= 1.0) score += 10;
-    else if (quickRatio < 0.7) score -= 10;
-
-    if (debtRatio <= 50) score += 15;
-    else if (debtRatio > 70) score -= 15;
-
-    if (netProfitMargin >= 15) score += 15;
-    else if (netProfitMargin >= 5) score += 5;
-    else if (netProfitMargin < 0) score -= 20;
-
-    score = Math.max(0, Math.min(100, score));
-
-    return {
-      asOfDate: params.asOfDate,
-      currency: params.currency,
-      currentRatio: Number(currentRatio.toFixed(2)),
-      quickRatio: Number(quickRatio.toFixed(2)),
-      cashRatio: Number(cashRatio.toFixed(2)),
-      netWorkingCapital,
-      debtRatio: Number(debtRatio.toFixed(1)),
-      debtToEquityRatio: Number(debtToEquityRatio.toFixed(1)),
-      equityRatio: Number(equityRatio.toFixed(1)),
-      grossMargin: Number(grossMargin.toFixed(1)),
-      operatingMargin: Number(operatingMargin.toFixed(1)),
-      netProfitMargin: Number(netProfitMargin.toFixed(1)),
-      returnOnAssets: Number(returnOnAssets.toFixed(1)),
-      returnOnEquity: Number(returnOnEquity.toFixed(1)),
-      assetTurnover,
-      receivablesTurnover,
-      inventoryTurnover,
-      inventoryTurnoverDays,
-      totalAssets,
-      totalCurrentAssets,
-      totalNonCurrentAssets,
-      totalCurrentLiabilities,
-      totalLiabilities,
-      totalEquity,
-      totalRevenue,
-      grossProfit,
-      operatingProfit,
-      netProfit,
-      cashAndBankBalance,
-      inventoryBalance,
-      receivablesBalance,
-      status: {
-        liquidity: currentRatio >= 2.0 ? 'excellent' : currentRatio >= 1.2 ? 'good' : currentRatio >= 1.0 ? 'warning' : 'danger',
-        solvency: debtRatio <= 40 ? 'excellent' : debtRatio <= 65 ? 'good' : 'warning',
-        profitability: netProfitMargin >= 20 ? 'excellent' : netProfitMargin >= 8 ? 'good' : netProfitMargin >= 0 ? 'warning' : 'danger',
-        efficiency: assetTurnover >= 1.5 ? 'excellent' : assetTurnover >= 0.8 ? 'good' : 'warning',
-        overallScore: score,
-      },
-      currencyBreakdowns,
-    };
+    const [balanceSheet, income] = await Promise.all([
+      this.getBalanceSheet({ date: params.asOfDate, currency: params.currency, includeClosing: params.includeClosing }),
+      this.getIncomeStatement({ endDate: params.asOfDate, currency: params.currency, includeClosing: params.includeClosing }),
+    ]);
+    return buildFinancialRatios(params, balanceSheet, income);
   }
 
   /**
@@ -1273,32 +1131,6 @@ export class AccountingReportService {
       totalEquity: totalEquity.toNumber(),
       netProfitPeriod: netProfitPeriod.toNumber(),
       totalLiabilitiesAndEquity: totalLiabilitiesAndEquity.toNumber(),
-    };
-  }
-
-  /**
-   * Multi-Currency Portfolio Summary (گزارش جامع وضعیت ارزی و پرتفوی ارزهای خارجی)
-   */
-  static async getMultiCurrencySummary(params?: { startDate?: string; endDate?: string }): Promise<{
-    currencies: CurrencyFinancialSummary[];
-    totalCurrenciesCount: number;
-    activeCurrencies: string[];
-  }> {
-    const dateConditions: SQL[] = [];
-    if (params?.startDate) {
-      dateConditions.push(gte(journalVouchers.date, params.startDate));
-    }
-    if (params?.endDate) {
-      dateConditions.push(lte(journalVouchers.date, params.endDate));
-    }
-
-    // v7.0.71: ردیف‌های حذف‌شده سند (journal_voucher_items.is_deleted) هم دیگر شمرده نمی‌شوند
-    const currencies = await AccountingReportService.currencyTurnovers(dateConditions);
-
-    return {
-      currencies,
-      totalCurrenciesCount: currencies.length,
-      activeCurrencies: currencies.map(c => c.currency),
     };
   }
 
