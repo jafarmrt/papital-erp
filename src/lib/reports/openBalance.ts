@@ -8,8 +8,8 @@ import { managementReportPath } from './managementReportTabs.js';
  *
  *   total = what is open on the parties' accounts + the cheques that have not cleared + the received cheques that bounced
  *
- * A debt counts once: a cheque whose own voucher did not take the debt off the account, or took it back there when the
- * cheque bounced, is `chequesInDocuments`, and the document alone counts.
+ * A debt counts once: a cheque whose own voucher took the debt back to the party's account, when it bounced or when the
+ * voucher was reversed, is `chequesInDocuments`, and the account alone counts.
  *
  * A party on the other side of its account (a customer who paid ahead) does not lower the debt of the others: it is
  * `advance`, beside the total. Draft vouchers count, because the cheques and the documents behind them are already there;
@@ -26,7 +26,7 @@ export interface OpenBalance {
   pendingCheques: string;
   /** received cheques that bounced and were not given back; a paid one goes back to the supplier's account by itself */
   bouncedCheques: string;
-  /** the part of these cheques whose debt is in the open documents as well; the total has it once */
+  /** the part of these cheques whose debt is back on the party's account; the total has it once */
   chequesInDocuments: string;
   /** what customers paid ahead, or what we paid suppliers ahead; not in the total */
   advance: string;

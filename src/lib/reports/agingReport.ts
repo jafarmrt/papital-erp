@@ -111,7 +111,7 @@ export interface AgingRow extends AgingAmounts {
 
 export interface AgingTotals extends AgingAmounts {
   partyCount: number;
-  /** v12: the part of the pending and bounced cheques whose debt is in the ages as well (`chequesCte`); null without cheques */
+  /** v12: the part of the pending and bounced cheques whose debt went back to the party's account (`chequesCte`); null without cheques */
   chequesInDocuments: string | null;
   /**
    * v12: what the draft vouchers add to what the parties owe (ages and cheques) and what they take from it, party by party

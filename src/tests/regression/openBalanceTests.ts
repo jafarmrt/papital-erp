@@ -18,8 +18,8 @@ import { daysBefore, expectEqual, ledgerAccounts, report, voucher } from './agin
 
 type Amounts = Record<Exclude<keyof OpenBalance, 'kind'>, number>;
 interface Party { type: string; id: number | null; name: string }
-/** the vouchers a cheque saved with itself, or the account of its party when it has none of this report */
-interface ChequeLinks { vouchers?: number[]; partyAccountId?: number }
+/** the voucher a cheque was saved with (its `voucher_id`), those of its later steps, and the account of its party */
+interface ChequeLinks { receipt?: number; later?: number[]; partyAccountId?: number }
 
 const NOTHING: Amounts = { total: 0, openDocuments: 0, over90: 0, pendingCheques: 0, bouncedCheques: 0, chequesInDocuments: 0, advance: 0, draftAdded: 0, draftDeducted: 0 };
 
@@ -47,11 +47,11 @@ async function readBalances(h: Harness) {
 
 async function cheque(h: Harness, type: 'received' | 'paid', party: Omit<Party, 'type'> & { type: string | null }, date: string, amount: number, status: string, links: ChequeLinks = {}): Promise<void> {
   const [row] = await h.q(
-    `INSERT INTO cheques (type, cheque_number, bank_name, issue_date, due_date, amount, party_type, party_id, party_name, status, party_account_id, description)
-     VALUES ($1, $2, 'ملت', $3, $3, $4, $5, $6, $7, $8, $9, 'ERP-TEST-MARKER open balance') RETURNING id`,
-    [type, `OB-${h.tag}-${Math.floor(Math.random() * 1e6)}`, date, amount, party.type, party.id, party.name, status, links.partyAccountId ?? null],
+    `INSERT INTO cheques (type, cheque_number, bank_name, issue_date, due_date, amount, party_type, party_id, party_name, status, party_account_id, voucher_id, description)
+     VALUES ($1, $2, 'ملت', $3, $3, $4, $5, $6, $7, $8, $9, $10, 'ERP-TEST-MARKER open balance') RETURNING id`,
+    [type, `OB-${h.tag}-${Math.floor(Math.random() * 1e6)}`, date, amount, party.type, party.id, party.name, status, links.partyAccountId ?? null, links.receipt ?? null],
   );
-  await h.q('UPDATE journal_vouchers SET source_cheque_id = $1 WHERE id = ANY($2::int[])', [row.id, links.vouchers ?? []]);
+  await h.q('UPDATE journal_vouchers SET source_cheque_id = $1 WHERE id = ANY($2::int[])', [row.id, [...(links.receipt ? [links.receipt] : []), ...(links.later ?? [])]]);
 }
 
 interface OnceTools {
@@ -71,25 +71,31 @@ async function onceCase(h: Harness, wrong: string[], { debit, credit, party, d, 
   };
   await check('bounced back to the account', async (p) => {
     await debit(p, 33, 40);
-    await cheque(h, 'received', p, d(30), 33, 'bounced', { vouchers: [await credit(p, 33, 30), await debit(p, 33, 5)] });
+    await cheque(h, 'received', p, d(30), 33, 'bounced', { receipt: await credit(p, 33, 30), later: [await debit(p, 33, 5)] });
   }, { total: 33, openDocuments: 33, bouncedCheques: 33, chequesInDocuments: 33 });
-  await check('saved without a voucher', async (p) => {
-    await debit(p, 21, 40);
-    await cheque(h, 'received', p, d(30), 21, 'received');
-  }, { total: 21, openDocuments: 21, pendingCheques: 21, chequesInDocuments: 21 });
+  // a cheque is saved without a voucher for an opening balance, or when its voucher is posted by hand, so no document is open for it
+  await check('saved without a voucher', async p => cheque(h, 'received', p, d(30), 21, 'received'), { total: 21, pendingCheques: 21 });
+  await check('its receipt posted by hand', async (p) => {
+    await debit(p, 23, 40);
+    await credit(p, 23, 30);
+    await cheque(h, 'received', p, d(30), 23, 'received');
+  }, { total: 23, pendingCheques: 23 });
+  await check('saved without a voucher and bounced back to the account', async (p) => {
+    await cheque(h, 'received', p, d(30), 6, 'bounced', { later: [await debit(p, 6, 5)] });
+  }, { total: 6, openDocuments: 6, bouncedCheques: 6, chequesInDocuments: 6 });
   await check('its voucher waits for approval', async (p) => {
     await debit(p, 12, 40);
-    await cheque(h, 'received', p, d(3), 12, 'received', { vouchers: [await credit(p, 12, 3, 'draft')] });
+    await cheque(h, 'received', p, d(3), 12, 'received', { receipt: await credit(p, 12, 3, 'draft') });
   }, { total: 12, pendingCheques: 12 });
   await check('its voucher was reversed', async (p) => {
     await debit(p, 8, 40);
     const receipt = await credit(p, 8, 30);
-    await cheque(h, 'received', p, d(30), 8, 'received', { vouchers: [receipt] });
+    await cheque(h, 'received', p, d(30), 8, 'received', { receipt });
     const reversal = await debit(p, 8, 2);
     await h.q(`UPDATE journal_vouchers SET reference_number = 'REV-V' || $1::int, reference_id = $1::int WHERE id = $2`, [receipt, reversal]);
   }, { total: 8, openDocuments: 8, pendingCheques: 8, chequesInDocuments: 8 });
   await check('taken before any invoice', async (p) => {
-    await cheque(h, 'received', p, d(3), 9, 'received', { vouchers: [await credit(p, 9, 3)] });
+    await cheque(h, 'received', p, d(3), 9, 'received', { receipt: await credit(p, 9, 3) });
   }, { total: 9, pendingCheques: 9, advance: 9 });
   await check('of an account outside this report', async (p) => {
     await cheque(h, 'received', p, d(3), 5, 'received', { partyAccountId: otherAccount });
@@ -120,13 +126,13 @@ export async function openBalanceCase(h: Harness, wrong: string[]): Promise<stri
   await debit(await party('draft invoice'), 50, 5, 'draft');
   const inHand = await party('cheque in hand');
   await debit(inHand, 40, 20);
-  await cheque(h, 'received', inHand, d(10), 40, 'in_collection', { vouchers: [await credit(inHand, 40, 10)] });
+  await cheque(h, 'received', inHand, d(10), 40, 'in_collection', { receipt: await credit(inHand, 40, 10) });
   const bounced = await party('bounced cheque');
   await debit(bounced, 60, 40);
-  await cheque(h, 'received', bounced, d(30), 60, 'bounced', { vouchers: [await credit(bounced, 60, 30)] });
+  await cheque(h, 'received', bounced, d(30), 60, 'bounced', { receipt: await credit(bounced, 60, 30) });
   const byName = await party('by name');
   await debit(byName, 7, 20);
-  await cheque(h, 'received', { ...byName, type: null, id: null }, d(10), 7, 'received', { vouchers: [await credit({ ...byName, id: null }, 7, 10)] });
+  await cheque(h, 'received', { ...byName, type: null, id: null }, d(10), 7, 'received', { receipt: await credit({ ...byName, id: null }, 7, 10) });
   await credit(await party('prepaid'), 300, 3);
   const draftReceipt = await party('draft receipt');
   await debit(draftReceipt, 70, 15);
@@ -143,7 +149,7 @@ export async function openBalanceCase(h: Harness, wrong: string[]): Promise<stri
   await debit(await party('prepaid supplier', 'supplier'), 15, 4);
   const byCheque = await party('paid by cheque', 'supplier');
   await credit(byCheque, 20, 8);
-  await cheque(h, 'paid', byCheque, d(6), 20, 'in_treasury', { vouchers: [await debit(byCheque, 20, 6)] });
+  await cheque(h, 'paid', byCheque, d(6), 20, 'in_treasury', { receipt: await debit(byCheque, 20, 6) });
 
   const end = await readBalances(h);
   expectGrown(wrong, 'receivables', grown(start.receivables, end.receivables), {
@@ -260,6 +266,11 @@ export async function balanceSheetAdvancesCase(h: Harness, wrong: string[]): Pro
   for (const [key, amount] of [['receivablesBalance', 100], ['totalCurrentAssets', 120], ['quickAssets', 100]] as const) {
     expectEqual(wrong, `ratios ${key}`, fin(endRatios[key]).subtract(startRatios[key]).toNumber(), amount);
   }
+  // nor is one posted to the chart's own account of prepayments
+  const [prepaid] = await h.q(`SELECT id FROM accounts WHERE code = '1302' AND is_deleted = 0`);
+  await voucher(h, day, 'approved', [{ account: Number(prepaid.id), debit: 7 }, { account: acc.counter, credit: 7 }]);
+  const withPrepaid = await ratios();
+  expectEqual(wrong, 'ratios with account 1302', `${fin(withPrepaid.totalCurrentAssets).subtract(endRatios.totalCurrentAssets).toNumber()} current, ${fin(withPrepaid.quickAssets).subtract(endRatios.quickAssets).toNumber()} quick`, '7 current, 0 quick');
   return 'Two customers and a supplier on the other side of their accounts stood in rows of their own, both sides of the sheet grew alike, a draft and a row by name made no prepayment, and the day before did not change.';
 }
 

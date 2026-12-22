@@ -158,11 +158,11 @@ function keptCte(): SQL {
 /**
  * v12: a cheque registered by name alone belongs to the party of that name, by the rule of the voucher rows (`factsCte`).
  *
- * `counted` is the part of the cheques that stands in place of a document in the open balance (`openBalance.ts`): what the
- * cheque's own vouchers took off the account of the report, so a debt never counts twice. A cheque saved without a voucher,
- * one whose voucher was reversed, and a bounced one whose voucher took the debt back to that account count nothing, because
- * the document is open again or still; a cheque of an account outside the report counts whole. `counted_approved` is the
- * same without the drafts.
+ * `counted` is the part of the cheques that the open balance (`openBalance.ts`) adds to the open documents: what the cheque's
+ * own vouchers took off the account of the report, so a debt never counts twice. A cheque whose voucher was reversed, and a
+ * bounced one whose voucher took the debt back to that account, count nothing, because the account has the debt again. A
+ * cheque saved without a voucher counts whole: it is of an opening balance, or its voucher was posted by hand (the health
+ * check lists it); so does one of an account outside the report. `counted_approved` is the same without the drafts.
  */
 function chequesCte(scope: AgingScope): SQL {
   if (!scope.chequesApply) {
@@ -170,7 +170,8 @@ function chequesCte(scope: AgingScope): SQL {
     SELECT NULL::text AS g_key, NULL::int AS party_id, NULL::text AS detail_name, 0::numeric AS pending, 0::numeric AS bounced, 0::numeric AS counted, 0::numeric AS counted_approved WHERE false
   )`;
   }
-  const takenPart = (taken: SQL) => sql`CASE WHEN c.party_account_id IS NOT NULL AND NOT ${accountSubtreeCondition(sql`c.party_account_id`, scope.accountId)} THEN c.amount
+  const takenPart = (taken: SQL) => sql`CASE WHEN c.voucher_id IS NULL AND t.cheque_id IS NULL THEN c.amount
+                    WHEN c.party_account_id IS NOT NULL AND NOT ${accountSubtreeCondition(sql`c.party_account_id`, scope.accountId)} THEN c.amount
                     ELSE LEAST(GREATEST(COALESCE(${taken}, 0), 0), c.amount) END`;
   const statuses = scope.kind === 'receivable'
     ? [...AGING_PENDING_CHEQUE_STATUSES, 'bounced']

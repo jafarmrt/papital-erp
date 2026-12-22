@@ -3,9 +3,9 @@ import { fin } from '../../../lib/financialDecimal';
 import type { AgingKind } from '../../../lib/reports/agingReport';
 import type { OpenBalance } from '../../../lib/reports/openBalance';
 
-const WORDS: Record<AgingKind, { documents: string; cheques: string; advance: string }> = {
-  receivable: { documents: 'فاکتورهای باز', cheques: 'چک‌های وصول‌نشده', advance: 'پیش‌دریافت از مشتریان' },
-  payable: { documents: 'خریدهای باز', cheques: 'چک‌های ما که هنوز وصول نشده', advance: 'پیش‌پرداخت به تأمین‌کنندگان' },
+const WORDS: Record<AgingKind, { documents: string; cheques: string; advance: string; account: string }> = {
+  receivable: { documents: 'فاکتورهای باز', cheques: 'چک‌های وصول‌نشده', advance: 'پیش‌دریافت از مشتریان', account: 'حساب مشتری' },
+  payable: { documents: 'خریدهای باز', cheques: 'چک‌های ما که هنوز وصول نشده', advance: 'پیش‌پرداخت به تأمین‌کنندگان', account: 'حساب تأمین‌کننده' },
 };
 
 interface OpenBalanceLinesProps {
@@ -39,7 +39,7 @@ export function OpenBalanceLines({ balance, amount }: OpenBalanceLinesProps) {
         </span>
       )}
       {has(balance.chequesInDocuments) && (
-        <span className="block">{amount(balance.chequesInDocuments)} از این چک‌ها در {words.documents} هم هست و یک بار حساب شده است</span>
+        <span className="block">{amount(balance.chequesInDocuments)} از این چک‌ها به {words.account} برگشته و دوباره جمع نشده است</span>
       )}
       {waiting.length > 0 && <span className="block text-amber-700 dark:text-amber-300">{waiting.join('، ')}</span>}
       {has(balance.advance) && <span className="block">بدون {amount(balance.advance)} {words.advance}</span>}

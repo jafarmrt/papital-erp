@@ -15,7 +15,8 @@ import { voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemReport
 /**
  * v12: the amounts behind «نسبت‌ها و سلامت مالی» (`financialRatiosOf` makes the ratios of them).
  *
- * - A kind of accounts below is a standard general account of the chart with everything under it, and the mapped accounts
+ * - A kind of accounts below is a standard account of the chart (a general one, for the prepayments to suppliers a
+ *   subsidiary one) with everything under it, and the mapped accounts
  *   (`AccountMappingService.resolveAccount`) with everything under them, wherever they stand. The closer one decides: a
  *   cheque account mapped to an account under the customers' group is a cheque account and its neighbours stay customers.
  *   So the amounts are summed by account, at the level the vouchers name it, not from the rows of the balance sheet.
@@ -23,15 +24,16 @@ import { voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemReport
  * - The income figures are of the days since the last closed year (`readRatioPeriod`), so the days of stock use those days.
  */
 
-type AccountKind = 'cash' | 'cheques' | 'receivables' | 'inventory' | 'payables';
+type AccountKind = 'cash' | 'cheques' | 'receivables' | 'inventory' | 'prepayments' | 'payables';
 
 /** of two kinds mapped to one account the first here takes it */
-const KINDS: ReadonlyArray<{ kind: AccountKind; generalCodes: readonly string[]; mapped: readonly AccountMappingKey[] }> = [
-  { kind: 'cash', generalCodes: ['10'], mapped: [] },
-  { kind: 'receivables', generalCodes: ['12'], mapped: ['tradeReceivablesAccountCode'] },
-  { kind: 'cheques', generalCodes: ['11'], mapped: ['chequeReceivableAccountCode', 'chequeInCollectionAccountCode', 'chequeProtestAccountCode'] },
-  { kind: 'inventory', generalCodes: ['14'], mapped: ['inventoryRawMaterialsCode', 'workInProgressCode', 'inventoryFinishedGoodsCode'] },
-  { kind: 'payables', generalCodes: ['30', '31'], mapped: ['tradePayablesAccountCode', 'chequePayableAccountCode'] },
+const KINDS: ReadonlyArray<{ kind: AccountKind; codes: readonly string[]; mapped: readonly AccountMappingKey[] }> = [
+  { kind: 'cash', codes: ['10'], mapped: [] },
+  { kind: 'receivables', codes: ['12'], mapped: ['tradeReceivablesAccountCode'] },
+  { kind: 'cheques', codes: ['11'], mapped: ['chequeReceivableAccountCode', 'chequeInCollectionAccountCode', 'chequeProtestAccountCode'] },
+  { kind: 'inventory', codes: ['14'], mapped: ['inventoryRawMaterialsCode', 'workInProgressCode', 'inventoryFinishedGoodsCode'] },
+  { kind: 'prepayments', codes: ['1302'], mapped: [] },
+  { kind: 'payables', codes: ['30', '31'], mapped: ['tradePayablesAccountCode', 'chequePayableAccountCode'] },
 ];
 
 interface AccountPlace {
@@ -42,7 +44,7 @@ interface AccountPlace {
 
 /** the place of every account of the chart that has a kind, by id */
 async function accountPlaces(): Promise<Map<number, AccountPlace>> {
-  const standard = new Map(KINDS.flatMap(({ kind, generalCodes }) => generalCodes.map(code => [code, kind] as const)));
+  const standard = new Map(KINDS.flatMap(({ kind, codes }) => codes.map(code => [code, kind] as const)));
   const concepts = KINDS.flatMap(({ kind, mapped }) => mapped.map(key => ({ kind, key })));
   const [chart, mappedAccounts] = await Promise.all([
     ChartOfAccountsService.getAllAccounts(), AccountMappingService.resolveAccounts(concepts.map(({ key }) => key)),
@@ -58,7 +60,7 @@ async function accountPlaces(): Promise<Map<number, AccountPlace>> {
     const line: typeof chart = [];
     for (let above: typeof account | undefined = account; above && !line.includes(above); above = above.parentId ? accountOf.get(above.parentId) : undefined) line.push(above);
     const top = line[line.length - 1];
-    const own = line.map(a => mapped.get(a.id) ?? (a.level === 'general' ? standard.get(a.code) : undefined)).find(kind => kind !== undefined);
+    const own = line.map(a => mapped.get(a.id) ?? (a.level === 'general' || a.level === 'subsidiary' ? standard.get(a.code) : undefined)).find(kind => kind !== undefined);
     // an account without a parent belongs to the general account its code begins with
     const kind = own ?? (line.every(a => a.level !== 'general' && a.level !== 'group') ? standard.get(top.code.slice(0, 2)) : undefined);
     const row = line.find(a => a.level === 'subsidiary');
@@ -85,7 +87,8 @@ async function readAssetAmounts(places: Map<number, AccountPlace>, params: { asO
     cheques: sumOf(place => place.kind === 'cheques'),
     receivables: sumOf(place => place.kind === 'receivables'),
     inventory: sumOf(place => place.kind === 'inventory'),
-    currentInventory: sumOf(place => place.kind === 'inventory' && place.isCurrentAsset),
+    // current assets that turn into money late or not at all
+    slow: sumOf(place => (place.kind === 'inventory' || place.kind === 'prepayments') && place.isCurrentAsset),
   };
 }
 
@@ -107,7 +110,7 @@ async function readCurrencyBalances(places: Map<number, AccountPlace>, asOfDate:
   const totals = new Map<string, { cash: string[]; receivables: string[]; payables: string[] }>();
   for (const row of rows) {
     const kind = places.get(Number(row.accountId))?.kind;
-    if (!kind || kind === 'inventory') continue;
+    if (!kind || kind === 'inventory' || kind === 'prepayments') continue;
     const of = totals.get(row.currency) ?? { cash: [], receivables: [], payables: [] };
     of[kind === 'cheques' ? 'receivables' : kind].push(row.balance);
     totals.set(row.currency, of);
@@ -174,8 +177,9 @@ export async function buildFinancialRatios(
     ...financialRatiosOf({
       totalCurrentAssets: balanceSheet.totalCurrentAssets,
       totalNonCurrentAssets: balanceSheet.totalNonCurrentAssets,
-      // a prepayment to a supplier comes back as goods, not as money, so it leaves the quick assets with the stock
-      quickAssets: fin(balanceSheet.totalCurrentAssets).subtract(amounts.currentInventory).subtract(balanceSheet.supplierAdvances).toNumber(),
+      // a prepayment to a supplier comes back as goods, not as money, so it leaves the quick assets with the stock, also the
+      // one that stands on the debtor side of the payables account
+      quickAssets: fin(balanceSheet.totalCurrentAssets).subtract(amounts.slow).subtract(balanceSheet.supplierAdvances).toNumber(),
       totalCurrentLiabilities: balanceSheet.totalCurrentLiabilities,
       totalEquity: fin(balanceSheet.totalEquity).add(balanceSheet.netProfitPeriod).toNumber(),
       totalRevenue: income?.totalRevenue ?? 0,

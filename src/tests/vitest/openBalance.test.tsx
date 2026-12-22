@@ -62,7 +62,7 @@ describe('the open balance', () => {
     const open = openBalanceOf('receivable', totals());
     const lines = [
       'چک برگشتی: ۶۰٬۰۰۰ ریال', 'فاکتورهای باز: ۱۶۰٬۰۰۰ ریال، چک‌های وصول‌نشده: ۴۰٬۰۰۰ ریال',
-      '۱۵٬۰۰۰ ریال از این چک‌ها در فاکتورهای باز هم هست و یک بار حساب شده است',
+      '۱۵٬۰۰۰ ریال از این چک‌ها به حساب مشتری برگشته و دوباره جمع نشده است',
       'شامل ۵۰٬۰۰۰ ریال در انتظار تأیید، پس از کسر ۷۰٬۰۰۰ ریال در انتظار تأیید', 'بدون ۳۰٬۰۰۰ ریال پیش‌دریافت از مشتریان',
     ];
     fetchJson.mockImplementation((url: string) => Promise.resolve(String(url).startsWith('/reports/aging') ? report() : { sales: null, receivables: open }));
