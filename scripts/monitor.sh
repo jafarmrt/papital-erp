@@ -14,7 +14,8 @@
 #            last complete copy is older than MONITOR_BACKUP_MAX_AGE_HOURS, or no copy after that long of monitoring
 #   monthly  package 10: the report of the monthly backup (scripts/backup-monthly.sh, BACKUP_MONTHLY_REPORT, default
 #            APP_DIR/logs/backup-monthly.json): the last run failed, or its last good run is older than
-#            MONITOR_BACKUP_MAX_AGE_HOURS; without a report nothing is checked (a server that has not run it yet)
+#            MONITOR_BACKUP_MAX_AGE_HOURS; no report at all is a problem only when the cron file runs backup-monthly.sh
+#            and 36 hours have passed since the monitor first saw that
 #   nightly  v10.3.24 (TD-1350): the report of the nightly backup check (NIGHTLY_VERIFY_REPORT, default
 #            APP_DIR/logs/nightly-verify.json, written by scripts/nightly-verify.sh): a night that could not be checked
 #            or found something worse than the last healthy night, or a report older than 36 hours, the same verdict as
@@ -269,6 +270,12 @@ if [ -f "$MONTHLY_REPORT" ]; then
   else
     record monthly ok monthly_ok
   fi
+  rm -f "$STATE_DIR/monthly_awaited"
+elif [ -f "$CRON_FILE_VALUE" ] && grep -v '^[[:space:]]*#' "$CRON_FILE_VALUE" 2>/dev/null | grep -q 'backup-monthly\.sh'; then
+  # scheduled: its first night has until 36 hours after the monitor first saw the job (the job is newer than the monitor)
+  [ -s "$STATE_DIR/monthly_awaited" ] || echo "$NOW" > "$STATE_DIR/monthly_awaited"
+  AWAITED="$(cat "$STATE_DIR/monthly_awaited" 2>/dev/null || true)"
+  if whole_number "${AWAITED:-}" && [ $((NOW - AWAITED)) -gt $((36 * 3600)) ]; then record monthly fail monthly_missing; fi
 fi
 
 # --- event queue (only while the app answers; a down app is already the app alert) ---
