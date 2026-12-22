@@ -6,6 +6,7 @@ import { eq, and, like } from 'drizzle-orm';
 import { createApp } from '../../app.js';
 import { TEST_PASSWORD, TEST_PASSWORD_HASH } from './factories.js';
 import { invalidateUserAuthCache } from '../../middleware/auth.js';
+import { resetStorefrontApiLimitForTests } from '../../routes/storefrontApiGuard.js';
 
 export type TestApp = any;
 
@@ -13,12 +14,13 @@ let cachedApp: TestApp | null = null;
 
 /**
  * Builds (once per process) the real Express application for supertest flows.
- * No port binding happens — supertest manages ephemeral listeners.
+ * No port binding happens — supertest manages ephemeral listeners. Each test that asks for it counts its own site requests.
  */
 export async function getTestApp(): Promise<TestApp> {
   if (!cachedApp) {
     cachedApp = await createApp();
   }
+  await resetStorefrontApiLimitForTests();
   return cachedApp;
 }
 
