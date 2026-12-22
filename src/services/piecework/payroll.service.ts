@@ -5,7 +5,6 @@ import { pieceworkLogs, pieceworkPayrolls, personnel } from '../../db/schema.js'
 import { AppError, NotFoundError, BadRequestError, ConflictError, ValidationError, PrivateRefusalError } from '../../errors/customErrors.js';
 import { isoToJalaliDate, toStorageDate } from '../../utils.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
-import { VoucherService } from '../accounting/voucher.service.js';
 import { VoucherSyncService } from '../accounting/voucherSync.service.js';
 import { computeFixedSalaryShares, describeFixedSalaryShares, priorFixedGrantsOf, type FixedSalaryMonthShare } from '../../lib/payroll/fixedSalaryProration.js';
 import { fixedSalaryPeriodEnd, fixedSalaryPeriodStart, payrollPrepaymentError, serviceEndOf, serviceStartOf } from '../../lib/payroll/payrollPeriod.js';
@@ -17,7 +16,7 @@ import { workLogFreeOfLivePayroll } from './workLogPayrollLink.js';
 import { auditPayrollDeleted, auditPayrollIssued, auditPayrollUpdated } from './pieceworkAudit.js';
 import { payrollStatusLabel } from '../../lib/payroll/payrollStatusLabels.js';
 import { assertPayrollDuty, assertPayrollVersion } from './payrollDuties.js';
-import { assertPayrollVoucherStillDraft, lockVoidablePayrollVouchers } from './payrollLiveVouchers.js';
+import { assertPayrollVoucherStillDraft, voidPayrollVouchers } from './payrollLiveVouchers.js';
 import { onPayslipApproved, onPayslipDeleted } from './payrollEvents.js';
 import { resolvePayrollStatutory, statutoryAuditInfo, statutoryPayrollColumns, type StatutoryEntryInput } from './payrollStatutory.js';
 import { isEidiCovered } from '../../lib/payroll/eidi.js';
@@ -470,19 +469,7 @@ export class PieceworkPayrollService {
 
       // v10.0.222 (TD-1089): سهم عیدی پرداخت‌شده در فیش عیدی آزاد نمی‌شود
       await assertEidiShareNotSettled(tx, pay);
-      const linkedVouchers = await lockVoidablePayrollVouchers(tx, pay);
-
-      // تأییدشده یا قطعی: سند معکوس؛ پیش‌نویس: حذف نرم با کنترل سال مالی باز — v8.0.2 (TD-251) همان قاعده مشترک همه ابطال‌ها
-      for (const linkedVoucher of linkedVouchers) {
-        await VoucherService.voidSourceVoucher({
-          voucherId: linkedVoucher.id,
-          reason: `${reason} #${pay.payrollNumber || payrollId}`,
-          userId: operatorId ?? undefined,
-          username: operatorName,
-          externalTx: tx,
-          allowReversalOfReversal: true
-        });
-      }
+      const voidedVoucherIds = await voidPayrollVouchers(tx, pay, { reason: `${reason} #${pay.payrollNumber || payrollId}`, userId: operatorId ?? undefined, username: operatorName });
 
       // Unlink logs back to pending
       const freedLogs = await tx
@@ -501,7 +488,7 @@ export class PieceworkPayrollService {
       // v9.0.285 (TD-810): عکس فیش، دلیل، سندهای باطل‌شده و کارکردهای آزادشده در همان تراکنش
       await auditPayrollDeleted(tx, pay, {
         reason,
-        voidedVoucherIds: linkedVouchers.map(v => v.id),
+        voidedVoucherIds,
         freedLogIds: freedLogs.map(l => l.id),
       }, { req: options?.req, userId: operatorId ?? undefined, username: operatorName });
       // v10.1.66 (ت۴۰): a payslip past draft told its subscribers so; its delete is told too, in this transaction

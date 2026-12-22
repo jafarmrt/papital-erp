@@ -80,10 +80,15 @@ export async function runPayrollVoidWithReversalTests(shouldRun: ShouldRun): Pro
 
   const reversedId = 'reg_payroll_void_with_voucher_already_reversed_v12';
   if (shouldRun(reversedId, 'v12', 'payroll', 'voucher', 'correction', 'reversal')) {
-    await runCase(results, reversedId, 'v12: a payslip whose voucher was already reversed from the voucher page is voided without a second reversal; while a correction voucher (or the correction of a correction) stands in its place the void is refused (409 PAYROLL_VOUCHER_CORRECTED) until it is deleted or reversed there; a voucher brought back by a reversed reversal leaves the books with the void', async () => inFiscalSandbox(async () => {
+    await runCase(results, reversedId, 'v12: a payslip whose voucher was already reversed from the voucher page is voided without a second reversal; while a correction voucher (or the correction of a correction) stands in its place the void is refused (409 PAYROLL_VOUCHER_CORRECTED) until it is deleted or reversed there; a voucher brought back by a reversed reversal leaves the books with the void; a void that would leave an amount behind changes nothing (409)', async () => inFiscalSandbox(async () => {
       const problems: string[] = [];
       const admin = await sandboxAdminClient();
       const task = await newTask();
+
+      /** Every account and detail of the approved and permanent vouchers, zeros left out */
+      const books = async () => JSON.stringify(await q("SELECT i.account_id AS a, i.detailed_type AS t, i.detailed_id AS d, SUM(i.debit - i.credit)::text AS n FROM journal_voucher_items i JOIN journal_vouchers v ON v.id = i.voucher_id WHERE v.is_deleted = 0 AND v.status <> 'draft' AND i.is_deleted = 0 GROUP BY 1, 2, 3 HAVING SUM(i.debit - i.credit) <> 0 ORDER BY 1, 2, 3"));
+      const before = await books();
+      const reverseInService = async (voucherId: number) => Number((await VoucherService.reverseVoucher({ voucherId, reason: 'v12 test', username: 'inv', allowReversalOfReversal: true })).id);
 
       /** An approved payslip with the voucher reversed and, when asked, an approved correction in its place, as the voucher page wrote them before v9.0.294 */
       const setup = async (name: string, corrected: boolean) => {
@@ -93,32 +98,33 @@ export async function runPayrollVoidWithReversalTests(shouldRun: ShouldRun): Pro
         await admin.put(`/api/piecework/payrolls/${id}/status`, { version: await payrollVersion(id), status: 'approved' });
         await q("UPDATE journal_vouchers SET status = 'approved' WHERE source_payroll_id = $1", [id]);
         const [voucher] = await q('SELECT id, voucher_number AS "number" FROM journal_vouchers WHERE source_payroll_id = $1', [id]);
-        const reversal = await VoucherService.reverseVoucher({ voucherId: Number(voucher.id), reason: 'v12 test', username: 'inv' });
-        let correctionId = 0;
-        if (corrected) {
-          const correction = await VoucherService.createJournalVoucher({
-            date: '2026-04-30', voucherType: 'general', status: 'approved', description: 'v12 correction', currency: 'IRR', username: 'inv',
-            referenceModule: 'payroll', referenceId: Number(voucher.id), referenceNumber: `CORR-V${voucher.number}`, items: await itemsOf(Number(voucher.id)),
-          });
-          correctionId = Number(correction?.id);
-        }
-        return { name, worker, id, voucherId: Number(voucher.id), reversalId: Number(reversal.id), correctionId };
+        const reversalId = await reverseInService(Number(voucher.id));
+        return { id, voucherId: Number(voucher.id), reversalId, correctionId: corrected ? await copyOf(Number(voucher.id), 'CORR-V') : 0 };
+      };
+      /** An approved voucher with the rows of `voucherId` that refers to it, as the correction or a second reversal of older versions did */
+      const copyOf = async (voucherId: number, prefix: string) => {
+        const [source] = await q('SELECT voucher_number AS "number" FROM journal_vouchers WHERE id = $1', [voucherId]);
+        const items = (await itemsOf(voucherId)).map(i => (prefix === 'CORR-V' ? i : { ...i, debit: i.credit, credit: i.debit }));
+        return Number((await VoucherService.createJournalVoucher({
+          date: '2026-04-30', voucherType: 'general', status: 'approved', description: 'v12 test', currency: 'IRR', username: 'inv',
+          referenceModule: 'payroll', referenceId: voucherId, referenceNumber: `${prefix}${source.number}`, items,
+        }))?.id);
       };
       const itemsOf = async (voucherId: number) => (await q('SELECT account_id AS "accountId", detailed_type AS "detailedType", detailed_id AS "detailedId", debit::text AS debit, credit::text AS credit FROM journal_voucher_items WHERE voucher_id = $1 AND is_deleted = 0 ORDER BY row_order', [voucherId]))
         .map(i => ({ accountId: Number(i.accountId), detailedType: String(i.detailedType ?? 'none'), detailedId: i.detailedId == null ? null : Number(i.detailedId), debit: String(i.debit), credit: String(i.credit), description: 'v12' }));
       const reversalsOf = async (voucherId: number) => Number((await q("SELECT count(*)::int AS n FROM journal_vouchers r JOIN journal_vouchers v ON v.id = r.reference_id AND r.reference_number = 'REV-V' || v.voucher_number WHERE v.id = $1 AND r.is_deleted = 0", [voucherId]))[0]?.n);
-      const refusedNaming = async (label: string, slip: { id: number }, voucherId: number) => {
+      const refusedNaming = async (label: string, slip: { id: number }, voucherId: number, code = 'PAYROLL_VOUCHER_CORRECTED') => {
         const res = await admin.del(`/api/piecework/payrolls/${slip.id}`);
         const named = Number((res.body as { details?: { voucherId?: unknown } } | undefined)?.details?.voucherId);
-        if (res.status !== 409 || codeOf(res) !== 'PAYROLL_VOUCHER_CORRECTED' || named !== voucherId) problems.push(`${label}: the void answered ${brief(res)}, expected 409 PAYROLL_VOUCHER_CORRECTED naming voucher ${voucherId}`);
+        if (res.status !== 409 || codeOf(res) !== code || named !== voucherId) problems.push(`${label}: the void answered ${brief(res)}, expected 409 ${code} naming voucher ${voucherId}`);
       };
-      const voidedClean = async (label: string, slip: { id: number; worker: number; voucherId: number }, reversals = 1) => {
+      const voidedClean = async (label: string, slip: { id: number; voucherId: number }, reversals = 1) => {
         const res = await admin.del(`/api/piecework/payrolls/${slip.id}`);
         if (res.status !== 200) problems.push(`${label}: the void answered ${brief(res)}, expected 200`);
         const count = await reversalsOf(slip.voucherId);
         if (count !== reversals) problems.push(`${label}: the payslip voucher has ${count} reversals, expected ${reversals}`);
-        const owed = await personNet('3201', slip.worker);
-        if (!fin(owed).isZero()) problems.push(`${label}: after the void the wages payable of the worker are ${owed}, expected 0`);
+        const after = await books();
+        if (after !== before) problems.push(`${label}: after the void the books are ${after.slice(0, 300)}, expected ${before} as before the payslip`);
       };
 
       // reversed only: no way back to draft, and the void leaves the books as they are
@@ -146,12 +152,38 @@ export async function runPayrollVoidWithReversalTests(shouldRun: ShouldRun): Pro
 
       // the reversal itself was reversed: the voucher counts again, and the void takes it out
       const restored = await setup('restored', false);
-      await VoucherService.reverseVoucher({ voucherId: restored.reversalId, reason: 'v12 test', username: 'inv', allowReversalOfReversal: true });
-      if (fin(await personNet('3201', restored.worker)).isZero()) throw new Error('setup: the restored voucher does not count');
-      await voidedClean('restored', restored);
+      const restoring = await reverseInService(restored.reversalId);
+      if (await books() === before) throw new Error('setup: the restored voucher does not count');
+      // ... and so it does when that restoring voucher was corrected in turn: its correction is named
+      await reverseInService(restoring);
+      const inPlace = await copyOf(restoring, 'CORR-V');
+      await refusedNaming('a correction of the restoring voucher', restored, inPlace);
+      await admin.post(`/api/accounting/vouchers/${inPlace}/reverse`, { reason: 'v12 undo the correction' });
+      await voidedClean('the correction of the restoring voucher reversed', restored);
+      const broughtBack = await setup('brought back', false);
+      await reverseInService(broughtBack.reversalId);
+      await voidedClean('restored', broughtBack);
+      const correctionBack = await setup('correction brought back', true);
+      await reverseInService(await reverseInService(correctionBack.correctionId));
+      await voidedClean('a correction reversed and brought back', correctionBack);
+
+      // a reversal that waits as a draft does not count yet: it is named, and once approved the void goes on
+      const waiting = await setup('waiting', false);
+      await q("UPDATE journal_vouchers SET status = 'draft' WHERE id = $1", [waiting.reversalId]);
+      await refusedNaming('a draft reversal', waiting, waiting.reversalId, 'PAYROLL_VOUCHER_WAITING');
+      const approved = await admin.post('/api/accounting/vouchers/batch-approve', { ids: [waiting.reversalId] });
+      if (approved.status !== 200) problems.push(`approving the draft reversal answered ${brief(approved)}, expected 200`);
+      await voidedClean('the draft reversal approved', waiting);
+
+      // reversed twice (before v8.0.68): the void would leave an amount behind, so nothing changes
+      const twice = await setup('twice', false);
+      await copyOf(twice.voucherId, 'VOID-REPOST-V');
+      const refused = await admin.del(`/api/piecework/payrolls/${twice.id}`);
+      const [kept] = await q('SELECT is_deleted AS "deleted" FROM piecework_payrolls WHERE id = $1', [twice.id]);
+      if (refused.status !== 409 || codeOf(refused) !== 'PAYROLL_VOUCHERS_NOT_CLEARED' || Number(kept?.deleted) !== 0) problems.push(`reversed twice: the void answered ${brief(refused)} and left deleted=${kept?.deleted}, expected 409 PAYROLL_VOUCHERS_NOT_CLEARED and nothing changed`);
 
       assertNoProblems(problems);
-      return 'A reversed voucher kept its one reversal and did not go back to draft; an approved correction and the draft correction of a correction were named with 409, and once deleted or reversed on the voucher page the void answered 200; a restored voucher left the books; wages payable 0 each time.';
+      return 'A reversed voucher kept its one reversal and did not go back to draft; an approved correction and the draft correction of a correction were named with 409, and once deleted or reversed on the voucher page the void answered 200; a restored voucher left the books; a draft reversal was named and, once approved, the void went on; a voucher reversed twice was refused with nothing changed; the books were as before the payslip each time.';
     }));
   }
 
