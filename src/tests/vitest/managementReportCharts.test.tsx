@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { toStorageDate } from '../../utils/calendarDate';
 import {
-  OTHER_CATEGORIES_LABEL, agingChartBars, categoryShareBars, receivablesOf, sparklinePoints, trendPeriodFor,
+  OTHER_CATEGORIES_LABEL, agingChartBars, categoryShareBars, sparklinePoints, trendPeriodFor,
   type DashboardSummary,
 } from '../../lib/reports/reportCharts';
 import { purchaseReportFileName, purchaseReportSheet, type PurchaseAmounts, type PurchaseReport } from '../../lib/reports/purchaseReport';
@@ -86,10 +86,9 @@ describe('report chart data (D-03)', () => {
     expect(categoryShareBars(rows.slice(0, 2), '0').map(b => b.percent)).toEqual([null, null]);
   });
 
-  it('gives the five aging bars their share and sums the receivables over 90 days', () => {
+  it('gives the five aging bars their share', () => {
     const buckets = { upTo30: '500', upTo60: '200', upTo90: '100', upTo180: '150', over180: '50' };
     expect(agingChartBars(buckets).map(b => `${b.key}:${b.percent}`)).toEqual(['upTo30:50', 'upTo60:20', 'upTo90:10', 'upTo180:15', 'over180:5']);
-    expect(receivablesOf(buckets)).toEqual({ total: '1000', over90: '200' });
   });
 
   it('draws the dashboard trend right to left, the first month on the right', () => {
@@ -215,7 +214,10 @@ const summary = (over: Partial<DashboardSummary> = {}): DashboardSummary => ({
     trend: ['۰۳', '۰۴', '۰۵', '۰۶', '۰۷', '۰۸'].map((m, i) => ({ key: `1405/${i + 3}`, label: `ماه ${m}`, value: String((i + 1) * 1_000_000) })),
     unconvertedDocuments: 1,
   },
-  receivables: { asOf: iso('1405/08/14'), total: '40000000', over90: '7000000', partyCount: 4 },
+  receivables: {
+    kind: 'receivable', total: '40000000', openDocuments: '40000000', over90: '7000000', pendingCheques: '0', bouncedCheques: '0',
+    advance: '0', draftAdded: '0', draftDeducted: '0',
+  },
   ...over,
 });
 
@@ -228,7 +230,7 @@ describe('dashboard sales widget (D-03)', () => {
     expect(screen.getByText('+۲۰٪ نسبت به همان روزهای ماه قبل')).toBeTruthy();
     expect(screen.getByRole('img').getAttribute('aria-label')).toContain('ماه ۰۳');
     expect(screen.getByText('مطالبات از مشتریان')).toBeTruthy();
-    expect(screen.getByText('بالای ۹۰ روز: ۷٬۰۰۰٬۰۰۰ ریال')).toBeTruthy();
+    expect(screen.getByText('فاکتورهای بالای ۹۰ روز: ۷٬۰۰۰٬۰۰۰ ریال')).toBeTruthy();
     expect(screen.getByText(/۱ سند ارزی این ماه نرخ تبدیل ندارد/)).toBeTruthy();
     expect(fetchJson.mock.calls.map(([u]) => String(u))).toEqual(['/reports/dashboard-summary']);
   });

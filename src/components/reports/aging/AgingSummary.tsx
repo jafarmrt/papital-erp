@@ -1,12 +1,15 @@
 import { AlertTriangle, BookOpen } from 'lucide-react';
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import { fin } from '../../../lib/financialDecimal';
-import { AGING_ADVANCE_LABELS, AGING_BUCKETS, agingOverdue, type AgingReport } from '../../../lib/reports/agingReport';
+import { AGING_ADVANCE_LABELS, AGING_BUCKETS, AGING_KIND_LABELS, agingOverdue, type AgingReport } from '../../../lib/reports/agingReport';
+import { openBalanceOf } from '../../../lib/reports/openBalance';
 import { formatPersianNumber, toPersianDigits } from '../../../utils';
+import { OpenBalanceLines } from './OpenBalanceLines';
 
 /**
  * v10.1.10 (D-03، طرح گزارش‌های مدیریتی §۳): کارت‌های جمع «سن مطالبات و بدهی‌ها»: جمع مانده سن‌دار، بالای ۹۰ روز،
  * پیش‌دریافت یا پیش‌پرداخت و مانده خالص حساب دفتر کل؛ نوار سهم هر بازه؛ سهم سندهای پیش‌نویس و چک‌های وصول‌نشده.
+ * v12: بالای همه، همان عدد دو پیشخوان (`openBalance.ts`): مانده باز با چک‌ها.
  */
 
 export function agingPercentText(value: number | null | undefined): string {
@@ -32,9 +35,20 @@ export function AgingSummary({ report, money }: { report: AgingReport; money: Re
   const overdue = agingOverdue(totals.buckets);
   const overduePercent = aged.isZero() ? null : Math.round(overdue / aged.toNumber() * 1000) / 10;
   const isReceivable = report.kind === 'receivable';
+  // v12: the number of both dashboards; without the drafts, or in one foreign currency, the cheques have nothing to stand beside
+  const open = report.chequesApply && !report.approvedOnly ? openBalanceOf(report.kind, totals) : null;
   const hasDraft = totals.draft !== null && !fin(totals.draft).isZero();
   return (
     <div className="space-y-3">
+      {open && (
+        <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
+          <div>
+            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">{AGING_KIND_LABELS[report.kind]}، با چک‌ها</p>
+            <p className="mt-1 text-xl font-black font-mono text-slate-900 dark:text-white">{money.format(open.total)}{unit}</p>
+          </div>
+          <OpenBalanceLines balance={open} amount={value => money.format(value) + unit} />
+        </div>
+      )}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card
           title={isReceivable ? 'جمع مطالبات سن‌دار' : 'جمع بدهی‌های سن‌دار'}

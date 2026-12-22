@@ -40,6 +40,8 @@ const balanceSheet: BalanceSheetReport = {
   totalEquity: 300_000_000,
   netProfitPeriod: 80_000_000,
   totalLiabilitiesAndEquity: 500_000_000,
+  customerAdvances: 0,
+  supplierAdvances: 0,
 };
 
 describe('financial statements read the server keys (TD-563)', () => {
@@ -85,6 +87,20 @@ describe('financial statements read the server keys (TD-563)', () => {
     const box = screen.getByText('سایر درآمدها و هزینه‌ها (د)').closest('div.border') as HTMLElement;
     expect(within(box).getByText('ثبتی یافت نشد')).toBeTruthy();
     expect(within(box).getByText('۰')).toBeTruthy();
+  });
+
+  it('balance sheet: says that prepayments stand on the other side only when there are some', () => {
+    const show = (over: Partial<BalanceSheetReport>) => render(
+      <BalanceSheetView balanceSheet={{ ...balanceSheet, ...over }} asOfDate="" onAsOfDateChange={() => {}} onApplyBalanceSheetFilter={() => {}} />);
+    show({});
+    expect(screen.queryByRole('note')).toBeNull();
+    cleanup();
+    show({ customerAdvances: 30, currentLiabilities: [...balanceSheet.currentLiabilities, { code: '1201', name: 'پیش‌دریافت از مشتریان', amount: 30 }] });
+    expect(screen.getByText('۱۲۰۱ - پیش‌دریافت از مشتریان')).toBeTruthy();
+    expect(screen.getByRole('note').textContent).toContain('در تراز آزمایشی این مبلغ‌ها در مانده همان حساب');
+    cleanup();
+    show({ supplierAdvances: 20 });
+    expect(screen.getByRole('note')).toBeTruthy();
   });
 
   it('balance sheet: asset, liability and equity rows and the period profit add up to both totals', () => {

@@ -90,7 +90,7 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
       title: '۴. نسبت‌های کارایی و گردش دارایی‌ها', icon: BarChart2, iconClassName: 'text-blue-600', gridClassName: 'grid-cols-1 sm:grid-cols-3',
       cards: [
         { label: 'گردش کل دارایی‌ها', value: withSuffix(r?.assetTurnover, 'مرتبه'), valueClassName: `${BIG} ${NEUTRAL}`, hint: `درآمد فروش ${days} ÷ کل دارایی‌ها (نشان: با آهنگ یک سال)`, statusKey: 'efficiency' },
-        { label: 'گردش حساب‌های دریافتنی', value: withSuffix(r?.receivablesTurnover, 'مرتبه'), valueClassName: `${BIG} text-blue-600 dark:text-blue-400`, hint: `درآمد فروش ${days} ÷ (طلب از مشتریان + چک‌های دریافتی)` },
+        { label: 'گردش حساب‌های دریافتنی', value: withSuffix(r?.receivablesTurnover, 'مرتبه'), valueClassName: `${BIG} text-blue-600 dark:text-blue-400`, hint: `درآمد فروش ${days} ÷ (مانده حساب مشتریان + چک‌های دریافتی)` },
         { label: 'دوره گردش کالا و انبار', value: withSuffix(r?.inventoryTurnoverDays, 'روز'), valueClassName: `${BIG} ${INDIGO}`, hint: `موجودی کالا با آهنگ فروش ${days} چند روز می‌ماند` },
       ],
     },
@@ -99,7 +99,7 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
       cards: [
         { label: 'نقد و بانک', value: price(r?.cashAndBankBalance), valueClassName: AMOUNT, hint: 'صندوق‌ها و حساب‌های بانکی، بی چک‌ها' },
         { label: 'چک‌های دریافتی', value: price(r?.chequesReceivableBalance), valueClassName: AMOUNT, hint: 'نزد صندوق، در جریان وصول و برگشتی' },
-        { label: 'طلب از مشتریان', value: price(r?.receivablesBalance), valueClassName: AMOUNT, hint: 'همهٔ حساب‌های مشتریان؛ دریافتیِ پیش از فاکتور از آن کم شده است' },
+        { label: 'مانده حساب مشتریان', value: price(r?.receivablesBalance), valueClassName: AMOUNT, hint: 'همهٔ حساب‌های مشتریان، بی چک‌ها؛ پیش‌دریافت‌ها جزو بدهی‌هاست' },
         { label: 'موجودی کالا', value: price(r?.inventoryBalance), valueClassName: AMOUNT, hint: 'مواد اولیه، در جریان ساخت، نیمه‌ساخته و ساخته‌شده' },
       ],
     },

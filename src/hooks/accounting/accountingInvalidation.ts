@@ -24,11 +24,12 @@ export function invalidateAfterAccountChange(queryClient: QueryClient): Promise<
  * فهرست و جزئیات اسناد، خلاصه، مانده حساب‌ها و همه گزارش‌ها —
  * documents: سند حسابداری فاکتور/رسید در جزئیات و فهرست اسناد —
  * piecework: سند و وضعیت لیست‌های حقوق (لیست حقوق شماره و وضعیت سند خود را نشان می‌دهد)
+ * reports (v12): گزارش‌های مدیریتی و ابزارک پیشخوان، تا «مطالبات از مشتریان» همان عدد پیشخوان حسابداری بماند
  */
 export function invalidateAfterVoucherChange(queryClient: QueryClient): Promise<void> {
   return Promise.all([
     invalidateKeys(queryClient, [A.vouchers(), [...A.all, 'voucher-detail'], A.summary(), A.accounts(), A.reports()]),
-    invalidateDomains(queryClient, ['documents', 'piecework']),
+    invalidateDomains(queryClient, ['documents', 'piecework', 'reports']),
   ]).then(() => undefined);
 }
 

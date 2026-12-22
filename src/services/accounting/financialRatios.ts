@@ -1,4 +1,4 @@
-import { and, eq, gt, lte, not, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { fiscalPeriods, journalVoucherItems, journalVouchers } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
@@ -9,8 +9,8 @@ import type { BalanceSheetReport, IncomeStatementReport } from '../../lib/accoun
 import { jalaliYearBounds, toStorageDate } from '../../utils/calendarDate.js';
 import { AccountMappingService } from './accountMapping.service.js';
 import { ChartOfAccountsService } from './chartOfAccounts.service.js';
-import { reportedVoucherStatusSql, voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemReportAmountSql } from './voucherItemAmount.js';
-import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosingVouchers.js';
+import { countedVouchers } from './countedVouchers.js';
+import { voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemReportAmountSql } from './voucherItemAmount.js';
 
 /**
  * v12: the amounts behind «نسبت‌ها و سلامت مالی» (`financialRatiosOf` makes the ratios of them).
@@ -65,17 +65,6 @@ async function accountPlaces(): Promise<Map<number, AccountPlace>> {
     if (kind) places.set(account.id, { kind, isCurrentAsset: row?.accountType === 'asset' && row.code.startsWith('1') });
   }
   return places;
-}
-
-/** the vouchers a balance «up to» a day counts, as the trial balance does */
-function countedVouchers(asOfDate: string | undefined, includeClosing: boolean | undefined): SQL | undefined {
-  const cutoff = yearEndClosingCutoff(includeClosing, asOfDate);
-  return and(
-    eq(journalVouchers.isDeleted, 0),
-    reportedVoucherStatusSql,
-    asOfDate ? lte(journalVouchers.date, asOfDate) : undefined,
-    cutoff ? not(sql`(${yearEndClosingVoucherSql} AND ${journalVouchers.date} >= ${cutoff})`) : undefined,
-  );
 }
 
 /** debit less credit of every account of a kind up to the day, in the view of the report, by the rules of the trial balance */
@@ -195,7 +184,8 @@ export async function buildFinancialRatios(
       netProfit: income?.netProfit ?? 0,
       cashAndBankBalance: amounts.cash.toNumber(),
       chequesReceivableBalance: amounts.cheques.toNumber(),
-      receivablesBalance: amounts.receivables.toNumber(),
+      // what customers paid ahead is a debt of ours and stands with the liabilities (`getBalanceSheet`)
+      receivablesBalance: amounts.receivables.add(balanceSheet.customerAdvances).toNumber(),
       inventoryBalance: amounts.inventory.toNumber(),
     }, period.days),
     currencyBalances,

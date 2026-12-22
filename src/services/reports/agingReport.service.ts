@@ -3,9 +3,10 @@ import { ValidationError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
 import {
   AGING_BUCKETS, agingBucketPercents,
-  type AgingAmounts, type AgingBuckets, type AgingLastSettlement, type AgingParty, type AgingReport, type AgingReportParams,
+  type AgingAmounts, type AgingBuckets, type AgingKind, type AgingLastSettlement, type AgingParty, type AgingReport, type AgingReportParams,
   type AgingRow, type AgingTotals,
 } from '../../lib/reports/agingReport.js';
+import { openBalanceOf, type OpenBalance } from '../../lib/reports/openBalance.js';
 import { AccountMappingService } from '../accounting/accountMapping.service.js';
 import { agingPageSql, agingTotalsSql, lastSettlementSql, type AgingScope } from './agingReportQuery.js';
 
@@ -53,10 +54,12 @@ function partyOf(r: Row): AgingParty {
   return { id: null, name: '', kind: 'none', deleted: false };
 }
 
-async function reportAccount(kind: AgingReportParams['kind']) {
-  const account = kind === 'receivable'
-    ? await AccountMappingService.getTradeReceivablesAccount()
-    : await AccountMappingService.getTradePayablesAccount();
+const accountOf = (kind: AgingKind) => (kind === 'receivable'
+  ? AccountMappingService.getTradeReceivablesAccount()
+  : AccountMappingService.getTradePayablesAccount());
+
+async function reportAccount(kind: AgingKind) {
+  const account = await accountOf(kind);
   if (!account) {
     const concept = kind === 'receivable' ? 'حساب‌های دریافتنی تجاری' : 'حساب‌های پرداختنی تجاری';
     throw new ValidationError(`حساب «${concept}» در نگاشت حساب‌ها پیدا نشد؛ نخست آن را در تنظیمات حسابداری تعیین کنید.`, undefined, 'AGING_ACCOUNT_MISSING');
@@ -77,18 +80,42 @@ async function lastSettlements(scope: AgingScope, rows: Row[]): Promise<Map<numb
   return out;
 }
 
+type ScopeParams = Pick<AgingReportParams, 'kind' | 'asOf' | 'currency' | 'approvedOnly' | 'partyId'>;
+
+const scopeOf = (params: ScopeParams, accountId: number): AgingScope => ({
+  kind: params.kind,
+  accountId,
+  asOf: params.asOf,
+  currency: params.currency,
+  approvedOnly: params.approvedOnly,
+  partyId: params.partyId ?? null,
+  // چک فقط ریالی است (TD-275): در نمای یک ارز خارجی ستون چک معنا ندارد
+  chequesApply: params.currency === 'all' || params.currency === 'IRR',
+});
+
+async function readTotals(scope: AgingScope): Promise<AgingTotals> {
+  const row = ((await orm.execute(agingTotalsSql(scope))).rows as Row[])[0] ?? {};
+  return {
+    ...amountsOf(row, scope),
+    partyCount: Number(row.party_count ?? 0),
+    draftAdded: scope.approvedOnly ? null : str(row.draft_added),
+    draftDeducted: scope.approvedOnly ? null : str(row.draft_deducted),
+  };
+}
+
+/**
+ * v12: what customers owe us, or what we owe suppliers, on that day, for the dashboards (`openBalance.ts` has the
+ * definition); null while the account is not chosen in the account mapping.
+ */
+export async function openBalance(kind: AgingKind, asOf: string): Promise<OpenBalance | null> {
+  const account = await accountOf(kind);
+  if (!account) return null;
+  return openBalanceOf(kind, await readTotals(scopeOf({ kind, asOf, currency: 'all', approvedOnly: false }, account.id)));
+}
+
 export async function agingReport(params: AgingReportParams): Promise<AgingReport> {
   const account = await reportAccount(params.kind);
-  const scope: AgingScope = {
-    kind: params.kind,
-    accountId: account.id,
-    asOf: params.asOf,
-    currency: params.currency,
-    approvedOnly: params.approvedOnly,
-    partyId: params.partyId ?? null,
-    // چک فقط ریالی است (TD-275): در نمای یک ارز خارجی ستون چک معنا ندارد
-    chequesApply: params.currency === 'all' || params.currency === 'IRR',
-  };
+  const scope = scopeOf(params, account.id);
   const offset = (params.page - 1) * params.limit;
 
   const pageRes = await orm.execute(agingPageSql(scope, params.sort, params.limit, offset));
@@ -110,8 +137,7 @@ export async function agingReport(params: AgingReportParams): Promise<AgingRepor
     };
   });
 
-  const totalsRow = ((await orm.execute(agingTotalsSql(scope))).rows as Row[])[0] ?? {};
-  const totals: AgingTotals = { ...amountsOf(totalsRow, scope), partyCount: Number(totalsRow.party_count ?? 0) };
+  const totals = await readTotals(scope);
 
   return {
     kind: params.kind,

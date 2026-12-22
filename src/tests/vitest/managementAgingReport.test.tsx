@@ -64,7 +64,7 @@ function row(over: Partial<AgingRow> = {}): AgingRow {
 }
 
 function sampleReport(over: Partial<AgingReport> = {}): AgingReport {
-  const totals = { ...amounts(), partyCount: 2 };
+  const totals = { ...amounts(), partyCount: 2, draftAdded: '300000', draftDeducted: '0' };
   return {
     kind: 'receivable',
     asOf: AS_OF,

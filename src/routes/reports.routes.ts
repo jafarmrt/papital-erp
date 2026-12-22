@@ -24,9 +24,9 @@ import {
 import {
   PURCHASE_DIMENSIONS, PURCHASE_REPORT_DEFAULT_LIMIT, PURCHASE_REPORT_EXPORT_LIMIT, PURCHASE_REPORT_MAX_LIMIT,
 } from '../lib/reports/purchaseReport.js';
-import { agingReport } from '../services/reports/agingReport.service.js';
+import { agingReport, openBalance } from '../services/reports/agingReport.service.js';
 import { purchaseReport } from '../services/reports/purchaseReport.service.js';
-import { dashboardReceivablesSummary, dashboardSalesSummary, salesChartSeries } from '../services/reports/salesCharts.service.js';
+import { dashboardSalesSummary, salesChartSeries } from '../services/reports/salesCharts.service.js';
 import { salesReport } from '../services/reports/salesReport.service.js';
 import { vatReport } from '../services/reports/vatReport.service.js';
 
@@ -238,7 +238,7 @@ router.get('/reports/dashboard-summary', requirePermission(...DASHBOARD_SALES_WI
   const today = await businessTodayIsoDate();
   const [sales, receivables] = await Promise.all([
     can(req.user, SALES_REPORT_PERMISSION).then(ok => (ok ? dashboardSalesSummary(today) : null)),
-    can(req.user, AGING_REPORT_PERMISSION).then(ok => (ok ? dashboardReceivablesSummary(today) : null)),
+    can(req.user, AGING_REPORT_PERMISSION).then(ok => (ok ? openBalance('receivable', today) : null)),
   ]);
   res.json({ sales, receivables });
 }));

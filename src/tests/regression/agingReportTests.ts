@@ -3,6 +3,7 @@ import { createHarness, type Harness, type ShouldRun } from '../security/workflo
 import { brief, fixture } from './documentEntryTests.js';
 import { cashLedger, daysBefore, expectAmounts, expectEqual, ledgerAccounts, report, voucher, type Line } from './agingTestKit.js';
 import { agingVoidedCase } from './agingVoidTests.js';
+import { balanceSheetAdvancesCase, openBalanceCase } from './openBalanceTests.js';
 import type { AgingReport, AgingRow } from '../../lib/reports/agingReport.js';
 
 /**
@@ -25,6 +26,12 @@ export async function runAgingReportTests(shouldRun: ShouldRun): Promise<TestCas
     ['reg_aging_void_and_returned_cheque_v12',
       'v12: in the aging report a voucher and its reversal cancel out, and the debt a returned cheque had settled keeps its own age; the balance, the draft share and an earlier report date stay as they were',
       ['v12', 'reports', 'aging', 'void', 'reversal', 'cheque', 'treasury'], agingVoidedCase],
+    ['reg_open_balance_one_definition_v12',
+      'v12: receivables and payables are one number on the main dashboard, the accounting dashboard and the aging report: open documents and uncleared or bounced cheques, not lowered by a prepayment, with the share of drafts and the prepayments told apart',
+      ['v12', 'reports', 'aging', 'dashboard', 'receivable', 'payable', 'cheque', 'draft'], openBalanceCase],
+    ['reg_balance_sheet_party_advances_v12',
+      'v12: the balance sheet shows what customers paid ahead among the liabilities and what we paid suppliers ahead among the assets, not inside the balances of the others, and both sides still agree',
+      ['v12', 'reports', 'balance_sheet', 'receivable', 'payable', 'accounting', 'currency'], balanceSheetAdvancesCase],
     ['reg_aging_report_access_d03',
       'v10.1.10: GET /reports/aging needs accounting.reports and refuses an unknown or invalid query (D-03)',
       ['d03', 'reports', 'aging', 'permission'], agingAccessCase],
