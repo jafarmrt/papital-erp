@@ -23,6 +23,7 @@ under «### Unreleased», then one section per released version.
 ## Version 12.x Series (Active — see `src/data/changelogs/12.ts`)
 
 ### Unreleased
+- Reports piece 2: «گزارش جریان نقدینگی» on the treasury page shows, per currency, the opening balance, money in, money out, net and closing balance of the period, a row for each account and the Jalali months. The closing balance equals the balance on the account's card: cleared cheques count on their day, a voided row is taken off its own side on the day of the void and transfers between own accounts are apart. The answer of `GET /accounting/reports/cash-flow` has a new shape (`src/lib/treasury/cashFlowReport.ts`). No migration.
 - Dev tooling: jsdom 26.1 → 31.3 (the browser stand-in of the Vitest tests, a devDependency; parse5 7.3 → 8.1.1, GHSA-wp8c-jm64-5g84, stopped the CI audit gate). Nothing of it is in the server or browser bundle, so no server step. Start plan of the improvements after the full review: docs/roadmap/V12_FULL_REVIEW_FIX_START_PLAN.md.
 
 ### v12.6.3 — پنهان کردن و ترتیب کالکشن‌ها

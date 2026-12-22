@@ -1,0 +1,165 @@
+import { sql, type SQL } from 'drizzle-orm';
+import { orm } from '../../../db/drizzle.js';
+import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
+import type { CashFlowAccountRow, CashFlowCurrency, CashFlowMonth, CashFlowReport } from '../../../lib/treasury/cashFlowReport.js';
+import { isoToJalaliDate, toStorageDate } from '../../../utils/calendarDate.js';
+
+/**
+ * v12: «گزارش جریان نقدینگی» reads exactly what the balance of a treasury account is made of (`computeBankBalances`): the
+ * first balance, every treasury row but the old rows of method «cheque», and the cleared cheques. So the closing balance of a
+ * report without an end date is the balance on the account's card.
+ *
+ * - A voided row counts on its own day and its reversal takes the amount off the same side on the day of the void: a voided
+ *   receipt is less received, not a payment, and the report of an earlier period stays as it was.
+ * - A cleared cheque counts on the day it cleared (the last «passed» step of its history, else its due date).
+ * - The two sides of a transfer between own accounts (`transferSideIds`: one payment and one receipt of one voucher), and
+ *   their reversals, are transfers, neither received nor paid. A transfer without a voucher has no link between its sides.
+ * - Every currency has its own totals, and an inactive account is in the rows and the months alike.
+ */
+
+type Row = Record<string, unknown>;
+
+/** an ISO day as it is; only another text goes through `erp_text_date_to_iso`, a PL/pgSQL call per row (`agingReportQuery`) */
+const isoDay = (column: SQL): SQL => sql`(CASE WHEN ${column} ~ '^(19|20|21)[0-9]{2}-[0-9]{2}-[0-9]{2}$' THEN ${column}
+  ELSE COALESCE(erp_text_date_to_iso(${column}), ${column}) END)`;
+
+/** the day a cheque cleared: `clearingDate` of the bank reconciliation, in SQL */
+const clearedOn = sql`COALESCE(
+  (SELECT h.step->>'date'
+     FROM jsonb_array_elements(CASE WHEN jsonb_typeof(q.status_history) = 'array' THEN q.status_history ELSE '[]'::jsonb END) WITH ORDINALITY AS h(step, n)
+    WHERE h.step->>'status' = 'passed' AND COALESCE(h.step->>'date', '') <> ''
+    ORDER BY h.n DESC LIMIT 1),
+  q.due_date)`;
+
+/** every move of the accounts' money: its account, day, side (`receipt` | `payment`), signed amount and whether it is a transfer */
+const movesCte = sql`transfer_vouchers AS (
+    SELECT t.voucher_id
+      FROM treasury_transactions t
+     WHERE t.is_deleted = 0 AND t.method = 'bank_transfer' AND t.voucher_id IS NOT NULL AND t.reversal_of_id IS NULL
+     GROUP BY t.voucher_id
+    HAVING COUNT(*) FILTER (WHERE t.type = 'payment') = 1 AND COUNT(*) FILTER (WHERE t.type = 'receipt') = 1
+  ),
+  moves AS (
+    SELECT t.bank_account_id AS account_id, ${isoDay(sql`t.date`)} AS day,
+           CASE WHEN (t.type = 'receipt') = (t.reversal_of_id IS NULL) THEN 'receipt' ELSE 'payment' END AS side,
+           CASE WHEN t.reversal_of_id IS NULL THEN t.amount ELSE -t.amount END AS amount,
+           COALESCE(o.method, t.method) = 'bank_transfer'
+             AND EXISTS (SELECT 1 FROM transfer_vouchers x WHERE x.voucher_id = CASE WHEN t.reversal_of_id IS NULL THEN t.voucher_id ELSE o.voucher_id END) AS transfer,
+           t.reversal_of_id IS NULL AND t.status IS DISTINCT FROM 'voided' AS standing
+      FROM treasury_transactions t
+      LEFT JOIN treasury_transactions o ON o.id = t.reversal_of_id
+     WHERE t.is_deleted = 0 AND t.method <> 'cheque'
+    UNION ALL
+    SELECT q.bank_account_id, ${isoDay(clearedOn)}, CASE WHEN q.type = 'received' THEN 'receipt' ELSE 'payment' END, q.amount, FALSE, TRUE
+      FROM cheques q
+     WHERE q.is_deleted = 0 AND q.status = 'passed'
+  )`;
+
+interface Totals { opening: FinancialDecimal; started: FinancialDecimal; receipts: FinancialDecimal; payments: FinancialDecimal; transfers: FinancialDecimal }
+
+const text = (value: FinancialDecimal): string => value.round(4).toString();
+const closingOf = (t: Totals): FinancialDecimal => t.opening.add(t.started).add(t.receipts).subtract(t.payments).add(t.transfers);
+const amountsOf = (t: Totals) => ({
+  opening: text(t.opening), started: text(t.started), receipts: text(t.receipts), payments: text(t.payments), transfers: text(t.transfers), closing: text(closingOf(t)),
+});
+const isEmpty = (t: Totals): boolean => [t.opening, t.started, t.receipts, t.payments, t.transfers].every(v => v.isZero());
+
+/** the first balance of an account belongs before the period, inside it, or (an account not started yet) nowhere */
+function firstBalance(bank: Row, start: string | null, end: string | null): Pick<Totals, 'opening' | 'started'> {
+  const amount = fin(String(bank.initial_balance ?? '0'));
+  const startedOn = String(bank.started_on ?? '');
+  if (startedOn && end && startedOn > end) return { opening: fin(0), started: fin(0) };
+  if (startedOn && start && startedOn > start) return { opening: fin(0), started: amount };
+  return { opening: amount, started: fin(0) };
+}
+
+function monthsOf(days: Row[]): CashFlowMonth[] {
+  const byMonth = new Map<string, { receipts: FinancialDecimal; payments: FinancialDecimal }>();
+  for (const row of days) {
+    const day = String(row.day ?? '');
+    const month = isoToJalaliDate(day).slice(0, 7) || day.slice(0, 7);
+    const sums = byMonth.get(month) ?? { receipts: fin(0), payments: fin(0) };
+    byMonth.set(month, { receipts: sums.receipts.add(fin(String(row.receipts))), payments: sums.payments.add(fin(String(row.payments))) });
+  }
+  return [...byMonth.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, s]) => ({ month, receipts: text(s.receipts), payments: text(s.payments), net: text(s.receipts.subtract(s.payments)) }));
+}
+
+export async function buildCashFlowReport(params: { startDate?: string; endDate?: string }): Promise<CashFlowReport> {
+  const start = toStorageDate(params.startDate) || null;
+  const end = toStorageDate(params.endDate) || null;
+  const beforePeriod = start ? sql`m.day < ${start}` : sql`FALSE`;
+  const inPeriod = sql`${start ? sql`m.day >= ${start}` : sql`TRUE`} AND ${end ? sql`m.day <= ${end}` : sql`TRUE`}`;
+
+  const { banks, sums, days, loose } = await orm.transaction(async (tx) => {
+    const read = async (query: SQL): Promise<Row[]> => ((await tx.execute(query)) as unknown as { rows: Row[] }).rows;
+    return {
+      banks: await read(sql`
+        SELECT b.id, b.title, b.type, COALESCE(NULLIF(UPPER(TRIM(b.currency)), ''), 'IRR') AS currency, b.is_active, b.initial_balance::text AS initial_balance,
+               ${isoDay(sql`NULLIF(b.opening_date, '')`)} AS started_on
+          FROM bank_accounts b WHERE b.is_deleted = 0 ORDER BY b.id`),
+      sums: await read(sql`
+        WITH ${movesCte}
+        SELECT m.account_id,
+               COALESCE(SUM(CASE WHEN m.side = 'receipt' THEN m.amount ELSE -m.amount END) FILTER (WHERE ${beforePeriod}), 0)::text AS before,
+               COALESCE(SUM(m.amount) FILTER (WHERE ${inPeriod} AND NOT m.transfer AND m.side = 'receipt'), 0)::text AS receipts,
+               COALESCE(SUM(m.amount) FILTER (WHERE ${inPeriod} AND NOT m.transfer AND m.side = 'payment'), 0)::text AS payments,
+               COALESCE(SUM(CASE WHEN m.side = 'receipt' THEN m.amount ELSE -m.amount END) FILTER (WHERE ${inPeriod} AND m.transfer), 0)::text AS transfers
+          FROM moves m GROUP BY m.account_id`),
+      days: await read(sql`
+        WITH ${movesCte}
+        SELECT COALESCE(NULLIF(UPPER(TRIM(b.currency)), ''), 'IRR') AS currency, m.day,
+               COALESCE(SUM(m.amount) FILTER (WHERE m.side = 'receipt'), 0)::text AS receipts,
+               COALESCE(SUM(m.amount) FILTER (WHERE m.side = 'payment'), 0)::text AS payments
+          FROM moves m JOIN bank_accounts b ON b.id = m.account_id AND b.is_deleted = 0
+         WHERE ${inPeriod} AND NOT m.transfer
+         GROUP BY 1, 2`),
+      loose: await read(sql`
+        WITH ${movesCte}
+        SELECT COUNT(*)::int AS n
+          FROM moves m LEFT JOIN bank_accounts b ON b.id = m.account_id AND b.is_deleted = 0
+         WHERE ${inPeriod} AND m.standing AND b.id IS NULL`),
+    };
+  }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+
+  const sumsOf = new Map(sums.map(row => [Number(row.account_id), row]));
+  const byCurrency = new Map<string, { totals: Totals; accounts: CashFlowAccountRow[] }>();
+  for (const bank of banks) {
+    const row = sumsOf.get(Number(bank.id));
+    const first = firstBalance(bank, start, end);
+    const amounts: Totals = {
+      opening: first.opening.add(fin(String(row?.before ?? '0'))),
+      started: first.started,
+      receipts: fin(String(row?.receipts ?? '0')),
+      payments: fin(String(row?.payments ?? '0')),
+      transfers: fin(String(row?.transfers ?? '0')),
+    };
+    const active = Number(bank.is_active ?? 1) === 1;
+    const startsLater = Boolean(end) && String(bank.started_on ?? '') > String(end);
+    if (isEmpty(amounts) && (!active || startsLater)) continue;
+    const currency = String(bank.currency);
+    const group = byCurrency.get(currency)
+      ?? { totals: { opening: fin(0), started: fin(0), receipts: fin(0), payments: fin(0), transfers: fin(0) }, accounts: [] };
+    group.accounts.push({ accountId: Number(bank.id), title: String(bank.title), type: String(bank.type), active, ...amountsOf(amounts) });
+    group.totals = {
+      opening: group.totals.opening.add(amounts.opening),
+      started: group.totals.started.add(amounts.started),
+      receipts: group.totals.receipts.add(amounts.receipts),
+      payments: group.totals.payments.add(amounts.payments),
+      transfers: group.totals.transfers.add(amounts.transfers),
+    };
+    byCurrency.set(currency, group);
+  }
+
+  const rank = (currency: string) => (currency === 'IRR' ? '' : currency);
+  const currencies: CashFlowCurrency[] = [...byCurrency.entries()]
+    .sort(([a], [b]) => rank(a).localeCompare(rank(b)))
+    .map(([currency, group]) => ({
+      currency,
+      totals: { ...amountsOf(group.totals), net: text(group.totals.receipts.subtract(group.totals.payments)) },
+      accounts: group.accounts,
+      months: monthsOf(days.filter(d => d.currency === currency)),
+    }));
+  return { period: { startDate: start, endDate: end }, currencies, withoutAccount: Number(loose[0]?.n ?? 0) };
+}
