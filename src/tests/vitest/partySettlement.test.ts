@@ -52,6 +52,11 @@ describe('the rials settled balances left', () => {
     expect(left([...unrated, row(10, 500), row(-10, 600)])).toEqual([-1_000, 10, 600, 500, 1_000]);
   });
 
+  it('of a single cent have no second rate, so no voucher', () => {
+    expect(settledBalanceCorrection(settledPartyBalances([row(-0.01, 600_000)]))).toBeNull();
+    expect(settledBalanceCorrection(settledPartyBalances([row(0.01, 600_000)]))).toBeNull();
+  });
+
   it('do not count a voucher and its reversal', () => {
     const receipt = row(-100, 600);
     expect(left([row(100, 500), receipt, row(100, 600, { referenceId: receipt.voucherId, referenceNumber: `REV-V${receipt.voucherNumber}` })])).toEqual([0]);

@@ -132,7 +132,7 @@ export const settledPartyBalances = (rows: readonly PartyForeignRow[]): SettledB
 /**
  * The manual voucher that takes them off: the settled units once on each side of the party, at two rates, and the
  * difference on the exchange gain or loss account. The party's foreign amount does not move, and neither does its rial
- * account. Null when nothing is left.
+ * account. Null when nothing is left, or when only a cent stood on one side, which gives no second rate.
  */
 export function settledBalanceCorrection(settled: SettledBalances): { units: FinancialDecimal; highRate: FinancialDecimal; lowRate: FinancialDecimal; rial: FinancialDecimal } | null {
   const { units, low } = settled;
@@ -140,6 +140,7 @@ export function settledBalanceCorrection(settled: SettledBalances): { units: Fin
   const rateAt = (rial: FinancialDecimal) => rateForRial(units, rial, rial.divide(units));
   const highRate = rateAt(low.add(settled.rial.abs()));
   const lowRate = rateAt(low);
+  if (!lowRate.greaterThan(1)) return null;
   return { units, highRate, lowRate, rial: units.multiply(highRate).round(0).subtract(units.multiply(lowRate).round(0)) };
 }
 
