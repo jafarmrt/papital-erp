@@ -8,7 +8,7 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { authorizePermission, can } from '../middleware/authorize.js';
 import { logger } from '../middleware/logger.js';
-import { WooOrderSyncService } from '../services/woocommerce/wooOrderSync.service.js';
+import { WooOrderSyncService, type WcOrderPayload } from '../services/woocommerce/wooOrderSync.service.js';
 import { makeWcRequest, requireWcConnection, wcRequest } from '../services/woocommerce/wcClient.js';
 import { getWcCatalogReport, refreshWcCatalog } from '../services/woocommerce/wcCatalog.service.js';
 import { pushAllStocks, pushItemStock } from '../services/woocommerce/wcStockPush.service.js';
@@ -23,7 +23,7 @@ import { catalogRefreshMessage, trackingEnabledNote } from '../lib/woocommerce/w
 import { formatPersianNumber } from '../utils/persianNumber.js';
 import { z } from 'zod';
 import { validate } from '../middleware/validate.js';
-import { AppError, ForbiddenError, NotFoundError, ValidationError } from '../errors/customErrors.js';
+import { AppError, ForbiddenError, INVALID_JSON_BODY, NotFoundError, ValidationError } from '../errors/customErrors.js';
 import { resolveWcTestCredentials } from '../lib/woocommerce/wcConnectionTest.js';
 import { readWcConnectionSettings } from '../services/woocommerce/wcConnectionSettings.js';
 import { openSettingSecret } from '../services/settings/settingSecrets.js';
@@ -31,6 +31,8 @@ import { withUtcTimestampKeys } from '../lib/serverTimestamp.js';
 import { WOO_ORDER_LOG_TIMESTAMP_KEYS } from '../services/events/eventTimestamps.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { wooWebhookAnswer, wooWebhookErrorAnswer } from '../lib/woocommerce/wooWebhookAnswer.js';
+import { wooWebhookBytes, wooWebhookFields } from '../lib/woocommerce/wooWebhookBody.js';
+import { PUBLIC_BODY_BYTES } from '../lib/requestBodyPlan.js';
 
 const router = Router();
 
@@ -86,7 +88,7 @@ const testConnectionSchema = z.object({
 // ==========================================
 // UNAUTHENTICATED WEBHOOK ENDPOINT (GET/POST/HEAD)
 // ==========================================
-const WEBHOOK_REFUSAL_CODES = new Set(['WC_WEBHOOK_SIGNATURE_MISSING', 'WC_WEBHOOK_SIGNATURE_INVALID', 'WC_WEBHOOK_SECRET_NOT_SET']);
+const WEBHOOK_REFUSAL_CODES = new Set(['WC_WEBHOOK_SIGNATURE_MISSING', 'WC_WEBHOOK_SIGNATURE_INVALID', 'WC_WEBHOOK_SECRET_NOT_SET', INVALID_JSON_BODY.code]);
 
 const handleWebhookPingOrPayload = async (req: Request, res: Response) => {
   try {
@@ -104,13 +106,14 @@ const handleWebhookPingOrPayload = async (req: Request, res: Response) => {
     // v9.0.361 (TD-898): stored encrypted; a secret that cannot be decrypted fails the request (answered 200 below), never unsigned
     const webhookSecret = openSettingSecret('wc_webhook_secret', secretRow[0]?.value).trim();
 
+    let payload: Record<string, unknown>;
     if (webhookSecret) {
       const signatureHeader = (req.headers['x-wc-webhook-signature'] || '').toString().trim();
       if (!signatureHeader) {
         throw new AppError('امضای امنیتی وب‌هوک ووکامرس (X-WC-Webhook-Signature) در هدر درخواست ارسال نشده است.', 401, 'WC_WEBHOOK_SIGNATURE_MISSING');
       }
 
-      const rawBuffer = (req as { rawBody?: Buffer }).rawBody || Buffer.from(JSON.stringify(req.body || {}));
+      const rawBuffer = wooWebhookBytes(req);
       const hmac = crypto.createHmac('sha256', webhookSecret);
       hmac.update(rawBuffer);
       const computedSignature = hmac.digest('base64');
@@ -128,19 +131,19 @@ const handleWebhookPingOrPayload = async (req: Request, res: Response) => {
       if (!isMatch) {
         throw new AppError('امضای محرمانه وب‌هوک ووکامرس نامعتبر است (HMAC SHA-256 Mismatch).', 401, 'WC_WEBHOOK_SIGNATURE_INVALID');
       }
+      payload = wooWebhookFields(req);
     } else {
       // V9-P0 (Fail-Closed): اگر کلید امضا تنظیم نشده باشد، پردازش سفارش‌های واقعی ممنوع است
       // تا جلوگیری از صدور فاکتور جعلی و کسر غیرواقعی موجودی انبار. تست‌های ping همچنان مجاز می‌مانند.
-      const earlyPayload = req.body || {};
+      payload = wooWebhookFields(req, PUBLIC_BODY_BYTES);
       const earlyTopic = String(req.headers['x-wc-webhook-topic'] || '');
-      const isPingLike = String(earlyTopic).includes('ping') || earlyPayload.webhook_id || earlyPayload.ping;
-      const isRealOrder = !isPingLike && (earlyPayload.id || earlyPayload.number);
+      const isPingLike = String(earlyTopic).includes('ping') || payload.webhook_id || payload.ping;
+      const isRealOrder = !isPingLike && (payload.id || payload.number);
       if (isRealOrder) {
         throw new AppError('کلید امضای امنیتی وب‌هوک ووکامرس (wc_webhook_secret) در تنظیمات سامانه تعیین نشده است. جهت جلوگیری از درخواست‌های جعلی، پردازش سفارش تا تنظیم این کلید از مسیر «تنظیمات ← ووکامرس» غیرفعال است.', 403, 'WC_WEBHOOK_SECRET_NOT_SET');
       }
     }
 
-    const payload = req.body || {};
     const topicHeader = req.headers['x-wc-webhook-topic'] || '';
 
     // 3. Handle WooCommerce Webhook ping test request
@@ -162,7 +165,7 @@ const handleWebhookPingOrPayload = async (req: Request, res: Response) => {
 
     // v7.0.30 (TD-190 / audit P1-2): سیاست وضعیت سفارش (فاکتور / ابطال / بررسی / انتظار پرداخت) در سرویس اعمال می‌شود
     // v8.0.126 (TD-407): موضوع order.deleted (سطل زباله یا حذف دائم) بی وضعیت می‌رسد و «نیازمند بررسی» می‌شود
-    const result = await WooOrderSyncService.handleOrder(payload, String(topicHeader));
+    const result = await WooOrderSyncService.handleOrder(payload as WcOrderPayload, String(topicHeader));
     // v10.2.0: a failure goes to the shop with the general message only; the order log keeps its details
     return res.status(200).json(wooWebhookAnswer(result));
   } catch (error) {

@@ -31,6 +31,7 @@ G  scripts/check-version-sync.ts
 18 src/services/storefront/**
 18 src/routes/storefront.routes.ts
 18 src/routes/storefrontApi.routes.ts
+18 src/routes/storefrontApiGuard.ts
 18 src/routes/storefrontApiCollections.routes.ts
 18 src/routes/storefrontApiVideos.routes.ts
 18 src/routes/storefrontApiEmail.routes.ts
@@ -115,6 +116,7 @@ G  scripts/check-version-sync.ts
 1  src/middleware/logger.ts
 1  src/middleware/metrics.ts
 1  src/middleware/metricsAuth.ts
+1  src/lib/requestBodyPlan.ts
 
 # ───────── ۱ زیرساخت داده، bootstrap، استقرار و ابزار ─────────
 1  src/db/**

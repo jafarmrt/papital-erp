@@ -32,19 +32,21 @@ function legacyPayrollVoucherShape(): SQL {
   ) as SQL;
 }
 
-/** اسناد فعال یک فیش: سند پیوندشده یا سند قدیمی بدون پیوند با الگوی دقیق VoucherSync. */
-export function payrollVouchersWhere(payrollId: number, payrollNumber: string): SQL {
-  return and(
-    eq(journalVouchers.isDeleted, 0),
-    or(
-      eq(journalVouchers.sourcePayrollId, payrollId),
-      and(
-        legacyPayrollVoucherShape(),
-        eq(journalVouchers.referenceId, payrollId),
-        eq(journalVouchers.referenceNumber, payrollNumber.trim()),
-      ),
+/** سندهای یک فیش، حذف‌شده‌ها هم: سند پیوندشده یا سند قدیمی بدون پیوند با الگوی دقیق VoucherSync. */
+export function payrollVoucherLinkWhere(payrollId: number, payrollNumber: string): SQL {
+  return or(
+    eq(journalVouchers.sourcePayrollId, payrollId),
+    and(
+      legacyPayrollVoucherShape(),
+      eq(journalVouchers.referenceId, payrollId),
+      eq(journalVouchers.referenceNumber, payrollNumber.trim()),
     ),
   ) as SQL;
+}
+
+/** اسناد فعال یک فیش */
+export function payrollVouchersWhere(payrollId: number, payrollNumber: string): SQL {
+  return and(eq(journalVouchers.isDeleted, 0), payrollVoucherLinkWhere(payrollId, payrollNumber)) as SQL;
 }
 
 /**

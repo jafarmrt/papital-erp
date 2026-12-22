@@ -1,10 +1,12 @@
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { TestCaseResult } from '../types.js';
 import { runCase, type ShouldRun } from './workflowTestHarness.js';
 import { TEST_PASSWORD } from '../fixtures/factories.js';
 import { loginTestUserWithSession } from '../fixtures/httpTestHelper.js';
 import { clearTokenVersionGraceForTests } from '../../services/auth/tokenVersionGrace.js';
-import { PASSWORD_TOO_SHORT_MESSAGE } from '../../lib/auth/passwordPolicy.js';
+import { PASSWORD_COMMON_MESSAGE, PASSWORD_HOLDS_USERNAME_MESSAGE, PASSWORD_TOO_SHORT_MESSAGE, PASSWORD_TOO_SIMPLE } from '../../lib/auth/passwordPolicy.js';
+import { TEST_SETUP_TOKEN, setupTokenOf } from '../../services/auth/setupToken.js';
 import { PASSWORD_RESET_REQUIRED } from '../../lib/auth/passwordReset.js';
 import { SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog.js';
 import { addressLockoutMessage, usernameLockoutMessage } from '../../lib/auth/loginLockout.js';
@@ -27,7 +29,7 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
       details: 'B02-17: creating, editing and restoring a user took 6 characters while the profile and setup took 8; now a 7-character password is refused with one Persian message by POST /users, PUT /users/:id, POST /users/:id/restore and PUT /users/profile, and 8 characters pass',
     }, async (h, wrong) => {
       const seven = 'abc1234';
-      const eight = 'abcd1234';
+      const eight = 'gol7-b9x';
       const member = await h.sessionWith(['documents.view']);
       const username = `td532_${h.tag}`;
       let id = 0;
@@ -58,6 +60,62 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
     });
   }
 
+  if (shouldRun('sec_password_not_simple', 'security', 'password', 'package2')) {
+    await runCase(results, {
+      id: 'sec_password_not_simple',
+      name: 'A new password is not a common one and does not hold the username; one in use still signs in and is told so',
+      details: 'POST /users, PUT /users/:id, POST /users/:id/restore, PUT /users/profile and POST /setup answer 422 PASSWORD_TOO_SIMPLE for a common password and for one with the username in it (any letter case), and nothing is saved; a user whose stored password is simple signs in, with passwordTooSimple in the answer and not in the audit log; another user has no such field',
+    }, async (h, wrong) => {
+      const member = await h.sessionWith(['documents.view']);
+      const username = `simple_${h.tag}`;
+      const good = 'kaveh-river-88';
+      type Answer = { status: number; body?: { message?: unknown; error?: unknown; code?: unknown } };
+      const refused = async (label: string, send: (password: string) => Promise<Answer>, name: string) => {
+        for (const [password, message] of [['12345678', PASSWORD_COMMON_MESSAGE], [`x-${name.toUpperCase()}-9k`, PASSWORD_HOLDS_USERNAME_MESSAGE]]) {
+          const res = await send(password);
+          if (res.status !== 422 || res.body?.code !== PASSWORD_TOO_SIMPLE || messageOf(res) !== message) {
+            wrong.push(`${label} with «${password}» returned ${res.status} ${String(res.body?.code ?? '')} «${messageOf(res)}»`);
+          }
+        }
+      };
+      const stored = async (id: number) => String((await h.q('SELECT password FROM users WHERE id = $1', [id]))[0]?.password);
+      const signIn = (name: string, password: string) => request(h.app as never).post('/api/login').send({ username: name, password });
+      try {
+        await refused('POST /users', password => h.post('/api/users', { username, password, full_name: 'simple', role: member.role }), username);
+        if ((await h.q('SELECT id FROM users WHERE username = $1', [username])).length) wrong.push('a refused user was saved');
+        const created = await h.post('/api/users', { username, password: good, full_name: 'simple', role: member.role });
+        if (created.status !== 200) throw new Error(`creating the user returned ${created.status}`);
+        const id = Number(created.body?.id);
+
+        const before = await stored(id);
+        await refused('PUT /users/:id', password => h.put(`/api/users/${id}`, { password, full_name: 'simple', role: member.role }), username);
+        if ((await h.put(`/api/users/${id}`, { password: '', full_name: 'simple 2', role: member.role })).status !== 200) wrong.push('an edit without a password was refused');
+        if (await stored(id) !== before) wrong.push('a refused edit changed the stored password');
+
+        const [own] = await h.q('SELECT username FROM users WHERE id = $1', [member.userId]);
+        await refused('PUT /users/profile', new_password => h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password }, member), String(own?.username));
+
+        if ((await h.del(`/api/users/${id}`)).status !== 200) throw new Error('deleting the user failed');
+        await refused('POST /users/:id/restore', password => h.post(`/api/users/${id}/restore`, { role: member.role, password }), username);
+        if ((await h.post(`/api/users/${id}/restore`, { role: member.role, password: good })).status !== 200) wrong.push('restoring with a good password was refused');
+
+        const setupToken = setupTokenOf(process.env.ERP_SETUP_TOKEN, 'test') ?? TEST_SETUP_TOKEN;
+        await refused('POST /setup', password => request(h.app as never).post('/api/setup').set('x-setup-token', setupToken)
+          .send({ username, password, fullName: 'simple', companyName: 'simple' }), username);
+
+        if ((await signIn(username, good)).body?.passwordTooSimple !== undefined) wrong.push('a good password was called simple at sign-in');
+        await h.q('UPDATE users SET password = $1 WHERE id = $2', [await bcrypt.hash('12345678', 4), id]);
+        const simple = await signIn(username, '12345678');
+        if (simple.status !== 200 || simple.body?.passwordTooSimple !== true) wrong.push(`signing in with a simple stored password returned ${simple.status} ${JSON.stringify(simple.body?.passwordTooSimple)}`);
+        const [audit] = await h.q(`SELECT details::text AS details, description FROM activity_logs WHERE username = $1 AND action = 'LOGIN' ORDER BY id DESC LIMIT 1`, [username]);
+        if (!audit) wrong.push('the sign-in left no audit row');
+        if (/simple"|TooSimple|ساده/i.test(`${String(audit?.details)}${String(audit?.description)}`)) wrong.push('the audit log says the password is simple');
+      } finally {
+        await h.q('DELETE FROM users WHERE username = $1', [username]).catch(() => undefined);
+      }
+    });
+  }
+
   if (shouldRun('sec_own_password_change_keeps_session_td_531', 'security', 'td531', 'password', 'package2')) {
     await runCase(results, {
       id: 'sec_own_password_change_keeps_session_td_531',
@@ -68,7 +126,7 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
       const [row] = await h.q('SELECT username FROM users WHERE id = $1', [member.userId]);
       const other = await loginTestUserWithSession(h.app as Parameters<typeof loginTestUserWithSession>[0], String(row?.username));
 
-      const changed = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-passw0rd' }, member);
+      const changed = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-river-88' }, member);
       if (changed.status !== 200) throw new Error(`changing the password returned ${changed.status}`);
       const setCookie = changed.headers['set-cookie'] as unknown as string[] | string | undefined;
       const raw = Array.isArray(setCookie) ? setCookie.find(c => c.startsWith('auth_token=')) : setCookie;
@@ -117,7 +175,7 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
           if (res.status !== 200) wrong.push(`GET ${url} with a temporary password returned ${res.status}, not 200`);
         }
 
-        const changed = await h.put('/api/users/profile', { current_password: temporary, new_password: 'N3w-passw0rd' }, session);
+        const changed = await h.put('/api/users/profile', { current_password: temporary, new_password: 'N3w-river-88' }, session);
         if (changed.status !== 200) throw new Error(`changing the temporary password returned ${changed.status}`);
         if (await flagOf(id) !== 0) wrong.push('changing the password left it temporary');
         const setCookie = changed.headers['set-cookie'] as unknown as string[] | string | undefined;
@@ -204,18 +262,18 @@ export async function runAccessPackageTwoPasswordTests(shouldRun: ShouldRun): Pr
       try {
         const statuses: number[] = [];
         for (let i = 0; i < 5; i++) {
-          statuses.push((await h.put('/api/users/profile', { current_password: `wrong-${i}-pass`, new_password: 'N3w-passw0rd' }, member)).status);
+          statuses.push((await h.put('/api/users/profile', { current_password: `wrong-${i}-pass`, new_password: 'N3w-river-88' }, member)).status);
         }
         if (statuses.slice(0, 4).some(s => s !== 400)) wrong.push(`the first four wrong current passwords returned ${statuses.slice(0, 4).join(', ')}, not 400`);
         if (statuses[4] !== 429) wrong.push(`the fifth wrong current password returned ${statuses[4]}, not 429`);
-        const right = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-passw0rd' }, member);
+        const right = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-river-88' }, member);
         const details = (right.body as { code?: unknown; details?: { locked?: unknown; remainingMinutes?: unknown } } | undefined);
         if (right.status !== 429 || details?.code !== 'PASSWORD_CHANGE_LOCKED') {
           wrong.push(`the right current password while locked returned ${right.status} ${String(details?.code ?? '')}, not 429 PASSWORD_CHANGE_LOCKED`);
         } else if (details?.details?.locked !== true || Number(details?.details?.remainingMinutes) < 1) {
           wrong.push('the lock answer does not carry locked and remainingMinutes');
         }
-        const otherChange = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-passw0rd' }, other);
+        const otherChange = await h.put('/api/users/profile', { current_password: TEST_PASSWORD, new_password: 'N3w-river-88' }, other);
         if (otherChange.status !== 200) wrong.push(`another user's password change returned ${otherChange.status}`);
       } finally {
         resetPhantomLockouts();

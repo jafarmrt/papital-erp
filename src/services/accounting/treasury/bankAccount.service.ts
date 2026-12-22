@@ -9,9 +9,11 @@ import { AccountMappingService } from '../accountMapping.service.js';
 import { VoucherService } from '../voucher.service.js';
 import { businessTodayIsoDate } from '../../../lib/businessClock.js';
 import type { JournalVoucher } from '../../../types.js';
-import { fin } from '../../../lib/financialDecimal.js';
+import { fin, type DecimalValue } from '../../../lib/financialDecimal.js';
 import { money } from '../../../lib/money.js';
-import { BANK_OPENING_DATE_LABEL, assertNoPendingOpeningApproval, assertOpeningYearOpen, moveOpeningVoucherDate, voidBankOpeningVouchers } from './bankOpeningVoucher.js';
+import { BANK_OPENING_DATE_LABEL, applyOpeningRate, assertNoPendingOpeningApproval, assertOpeningYearOpen, moveOpeningVoucherDate, voidBankOpeningVouchers } from './bankOpeningVoucher.js';
+import { openingRateToStore, openingRows, requireOpeningRate } from './bankOpeningRate.js';
+import { openingApprovedValues, referencesTreasuryAccount } from '../../../lib/treasury/openingHoldings.js';
 import { resolveTreasuryWriteDate } from './treasuryDate.js';
 import { requireBankLedgerAccount } from './bankLinks.js';
 import { assertBankCurrencyChangeAllowed, assertBankLedgerChangeAllowed, assertBankTypeChangeKeepsPaidCheques, assertPettyCashCurrency, requireTreasuryCurrency } from './bankAccountCurrency.js';
@@ -61,6 +63,7 @@ export class BankAccountService {
       isActive: bankAccounts.isActive,
       notes: bankAccounts.notes,
       openingDate: bankAccounts.openingDate,
+      openingExchangeRate: bankAccounts.openingExchangeRate,
       createdAt: bankAccounts.createdAt,
     })
     .from(bankAccounts)
@@ -145,6 +148,7 @@ export class BankAccountService {
     .from(journalVouchers)
     .where(and(
       eq(journalVouchers.referenceModule, 'treasury_opening'),
+      referencesTreasuryAccount,
       eq(journalVouchers.isDeleted, 0),
       // v8.0.74 (TD-340): سند افتتاحیه پیش‌نویس در مانده دفتری نیامده است، پس مانده اول دوره هنوز باید افزوده شود
       or(eq(journalVouchers.status, 'approved'), eq(journalVouchers.status, 'permanent'))
@@ -154,7 +158,7 @@ export class BankAccountService {
     }
     const draftOpeningBanks = new Set<number>();
     const draftOpenings = await db.select({ referenceId: journalVouchers.referenceId }).from(journalVouchers)
-      .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), eq(journalVouchers.isDeleted, 0), eq(journalVouchers.status, 'draft')));
+      .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), referencesTreasuryAccount, eq(journalVouchers.isDeleted, 0), eq(journalVouchers.status, 'draft')));
     for (const ov of draftOpenings) {
       if (ov.referenceId) draftOpeningBanks.add(Number(ov.referenceId));
     }
@@ -163,13 +167,16 @@ export class BankAccountService {
     const issuedOpeningBanks = new Set<number>();
     const lockedOpeningDateBanks = new Set<number>();
     for (const ov of await db.select({ referenceId: journalVouchers.referenceId, status: journalVouchers.status }).from(journalVouchers)
-      .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), eq(journalVouchers.voucherType, 'opening'), eq(journalVouchers.isDeleted, 0)))
+      .where(and(eq(journalVouchers.referenceModule, 'treasury_opening'), referencesTreasuryAccount, eq(journalVouchers.voucherType, 'opening'), eq(journalVouchers.isDeleted, 0)))
       .orderBy(journalVouchers.id)) {
       const bankId = Number(ov.referenceId);
       if (issuedOpeningBanks.has(bankId)) continue;
       issuedOpeningBanks.add(bankId);
       if (ov.status !== 'draft') lockedOpeningDateBanks.add(bankId);
     }
+
+    // v12: what the approved vouchers of a foreign account's opening balance hold, for the preview of a new rate
+    const approvedValues = await openingApprovedValues(db, rawList);
 
     return rawList.map(b => {
       const initBal = fin(b.initialBalance);
@@ -229,7 +236,7 @@ export class BankAccountService {
         syncStatus = waitsForDrafts ? 'pending_approval' : 'discrepant';
       }
 
-      return { row: b, initBal, currentBalance, ledgerBalance, treasuryBalance, totalDebit, totalCredit, discrepancy, syncStatus, openingVoucherIssued: issuedOpeningBanks.has(b.id), openingDateLocked: lockedOpeningDateBanks.has(b.id) };
+      return { row: b, initBal, currentBalance, ledgerBalance, treasuryBalance, totalDebit, totalCredit, discrepancy, syncStatus, openingVoucherIssued: issuedOpeningBanks.has(b.id), openingDateLocked: lockedOpeningDateBanks.has(b.id), openingApproved: approvedValues.get(b.id) ?? null };
     });
   }
 
@@ -239,7 +246,7 @@ export class BankAccountService {
 
   // قرارداد API: مبالغ در پاسخ عدد هستند (P2-6)
   private static toBankAccountDto(
-    { row: b, initBal, currentBalance, ledgerBalance, treasuryBalance, totalDebit, totalCredit, discrepancy, syncStatus, openingVoucherIssued, openingDateLocked }: Awaited<ReturnType<typeof BankAccountService.computeBankBalances>>[number]
+    { row: b, initBal, currentBalance, ledgerBalance, treasuryBalance, totalDebit, totalCredit, discrepancy, syncStatus, openingVoucherIssued, openingDateLocked, openingApproved }: Awaited<ReturnType<typeof BankAccountService.computeBankBalances>>[number]
   ): BankAccount {
     return ({
       ...b,
@@ -247,6 +254,8 @@ export class BankAccountService {
       openingDate: b.openingDate || '',
       openingVoucherIssued,
       openingDateLocked,
+      openingExchangeRate: b.openingExchangeRate?.toNumber() ?? null,
+      openingApproved: openingApproved ? { amount: openingApproved.amount.toNumber(), rial: openingApproved.rial.toNumber(), rates: openingApproved.rates.map(r => r.toNumber()), atStoredRate: openingApproved.atStoredRate } : null,
       initialBalance: initBal.toNumber(),
       currentBalance: currentBalance.toNumber(),
       ledgerBalance: ledgerBalance.toNumber(),
@@ -374,6 +383,8 @@ export class BankAccountService {
     notes?: string;
     /** 10.3 package 4 (OBS-R1-65, decision ت۴۷ item 2): «تاریخ آغاز حساب»; empty is the business today, a later day 422 */
     openingDate?: string;
+    /** v12: «نرخ روز آغاز», rials per unit of a foreign account; required with a foreign opening balance, dropped in rials */
+    openingExchangeRate?: DecimalValue | null;
     userId?: number;
     username?: string;
     strict?: boolean;
@@ -392,6 +403,10 @@ export class BankAccountService {
     if (!initialBal.isZero() && !data.accountId && isStrict) {
       throw new ValidationError('برای ثبت حساب بانکی یا صندوق با موجودی اولیه غیرصفر، انتخاب سرفصل معین حسابداری الزامی است.');
     }
+
+    const openingExchangeRate = openingRateToStore(currency, data.openingExchangeRate);
+    // v12: also when a workflow issues the voucher later, so the approval never waits for a rate
+    if (!initialBal.isZero()) requireOpeningRate({ title: data.title.trim(), currency, openingExchangeRate });
 
     const run = async (tx: DbExecutor) => {
       // v8.0.78 (TD-325): کد از شمارنده اتمی پیشوند، یا کد دستی یکتا زیر قفل همان شمارنده
@@ -415,6 +430,7 @@ export class BankAccountService {
         isActive: 1,
         notes: data.notes?.trim() || '',
         openingDate,
+        openingExchangeRate: openingExchangeRate ? money(openingExchangeRate) : null,
       }).returning();
 
       // V2.0.0: سند افتتاحیه موجودی اولیه — DR معین بانک / CR سرمایه اولیه (4001)
@@ -492,6 +508,7 @@ export class BankAccountService {
       .where(and(
         eq(journalVouchers.referenceModule, 'treasury_opening'),
         eq(journalVouchers.referenceId, bankId),
+        referencesTreasuryAccount,
         eq(journalVouchers.isDeleted, 0)
       ));
     if (existing) return VoucherService.getJournalVoucherById(existing.id, params.tx);
@@ -501,8 +518,8 @@ export class BankAccountService {
       throw new ValidationError('حساب «سرمایه اولیه» (4001) برای صدور سند افتتاحیه یافت نشد — از تنظیمات ← تنظیمات حسابداری پیکربندی کنید.');
     }
 
-    const amount = initialBal.abs();
-    const isDebitBank = initialBal.isPositive(); // موجودی مثبت = بدهکار بانک
+    // v12: an account that waited for its approval since before the rate field gets it in the edit form, then the approval
+    const rate = requireOpeningRate(bank);
     // 10.3 package 4 (OBS-R1-65, decision ت۴۷ item 2): the account's start date; an account defined before it has none
     // and its first opening voucher is dated the business today, as before
     const openingDate = bank.openingDate || await businessTodayIsoDate();
@@ -519,27 +536,11 @@ export class BankAccountService {
       currency: bank.currency || 'IRR',
       userId: params.userId,
       username: params.username,
-      items: [
-        {
-          accountId: bank.accountId,
-          detailedType: 'bank_account',
-          detailedId: bank.id,
-          detailedName: bank.title,
-          debit: isDebitBank ? amount : 0,
-          credit: isDebitBank ? 0 : amount,
-          currency: bank.currency || 'IRR',
-          description: `موجودی اولیه ${bank.title}`
-        },
-        {
-          accountId: capitalAcc.id,
-          detailedType: 'other',
-          detailedName: 'سرمایه اولیه',
-          debit: isDebitBank ? 0 : amount,
-          credit: isDebitBank ? amount : 0,
-          currency: bank.currency || 'IRR',
-          description: `ثبت موجودی اولیه ${bank.title} در سرمایه`
-        }
-      ]
+      items: openingRows({
+        bank: { ...bank, accountId: bank.accountId }, capitalAccountId: capitalAcc.id, amount: initialBal, rate,
+        bankDescription: `موجودی اولیه ${bank.title}`,
+        capitalDescription: `ثبت موجودی اولیه ${bank.title} در سرمایه`,
+      }),
     }, params.tx);
 
     if (!created && isStrict) {
@@ -565,6 +566,8 @@ export class BankAccountService {
     notes: string;
     /** 10.3 package 4 (OBS-R1-65): a new «تاریخ آغاز حساب»; empty or absent keeps the stored one */
     openingDate: string;
+    /** v12: a new «نرخ روز آغاز» of a foreign account; absent keeps the stored one */
+    openingExchangeRate: DecimalValue | null;
     userId?: number;
     username?: string;
     strict?: boolean;
@@ -605,6 +608,18 @@ export class BankAccountService {
       const ledgerChanges = data.accountId !== undefined && (data.accountId || null) !== (existing.accountId || null);
       if (ledgerChanges) await assertBankLedgerChangeAllowed(tx, existing, data.accountId || null);
       const ledgerAccountId = ledgerChanges ? await requireBankLedgerAccount(tx, data.accountId) : undefined;
+      // v12: the opening rate; a new currency drops the rate of the old one, and a foreign balance is never without one
+      const nextCurrency = newCurrency || existing.currency;
+      const nextRate = data.openingExchangeRate !== undefined
+        ? openingRateToStore(nextCurrency, data.openingExchangeRate)
+        : currencyChanges ? null : openingRateToStore(nextCurrency, existing.openingExchangeRate);
+      const storedRate = existing.openingExchangeRate ?? null;
+      const rateChanges = nextRate === null || storedRate === null ? nextRate !== storedRate : !nextRate.equals(storedRate);
+      const nextInitial = data.initialBalance === undefined ? fin(existing.initialBalance) : fin(data.initialBalance).round(4);
+      const balanceChanges = !nextInitial.equals(fin(existing.initialBalance));
+      if (balanceChanges || (rateChanges && !nextInitial.isZero())) {
+        requireOpeningRate({ title: existing.title, currency: nextCurrency, openingExchangeRate: nextRate });
+      }
       const newCode = data.code?.trim();
       if (newCode && newCode.toLowerCase() !== String(existing.code || '').trim().toLowerCase()) {
         await assignTreasuryAccountCode(tx, (data.type || existing.type) as TreasuryAccountType, newCode, id);
@@ -624,11 +639,21 @@ export class BankAccountService {
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
         ...(data.notes !== undefined ? { notes: data.notes.trim() } : {}),
         ...(openingDateChanges ? { openingDate: requestedOpeningDate } : {}),
+        ...(rateChanges ? { openingExchangeRate: nextRate ? money(nextRate) : null } : {}),
       };
       // فقط مانده اول دوره: ردیف بی‌تغییر فیلد دیگر (update خالی در drizzle خطاست)
       const [updated] = Object.keys(fields).length > 0
         ? await tx.update(bankAccounts).set(fields).where(eq(bankAccounts.id, id)).returning()
         : [existing];
+
+      // v12: the vouchers of the balance held so far take the new rate before a change of the balance is posted at it
+      if (nextRate && (rateChanges || data.openingExchangeRate !== undefined)) {
+        await applyOpeningRate(tx, updated, nextRate, async () => {
+          const capital = await AccountMappingService.getOpeningCapitalAccount(tx);
+          if (!capital) throw new ValidationError('حساب «سرمایه اولیه» (4001) برای اصلاح نرخ سند افتتاحیه یافت نشد؛ از تنظیمات حسابداری پیکربندی کنید.');
+          return capital.id;
+        }, { userId: data.userId, username: data.username });
+      }
 
       // V2.0.0: تغییر موجودی اولیه → سند اصلاحی مابه‌التفاوت (فقط برای حساب‌های کدینگ‌شده)
       if (data.initialBalance !== undefined) {
@@ -651,6 +676,7 @@ export class BankAccountService {
               .where(and(
                 eq(journalVouchers.referenceModule, 'treasury_opening'),
                 eq(journalVouchers.referenceId, id),
+                referencesTreasuryAccount,
                 eq(journalVouchers.isDeleted, 0)
               ));
             if (openingVoucher) {
@@ -659,7 +685,6 @@ export class BankAccountService {
               if (!capitalAcc) {
                 throw new ValidationError('حساب «سرمایه اولیه» (4001) برای اصلاح سند افتتاحیه یافت نشد — از تنظیمات حسابداری پیکربندی کنید.');
               }
-              const amount = delta.abs();
               const isIncrease = delta.isPositive();
               const adjVoucher = await VoucherService.createJournalVoucher({
                 date: await businessTodayIsoDate(),
@@ -672,27 +697,11 @@ export class BankAccountService {
                 currency: updated.currency || 'IRR',
                 userId: data.userId,
                 username: data.username,
-                items: [
-                  {
-                    accountId: updated.accountId!,
-                    detailedType: 'bank_account',
-                    detailedId: id,
-                    detailedName: updated.title,
-                    debit: isIncrease ? amount : 0,
-                    credit: isIncrease ? 0 : amount,
-                    currency: updated.currency || 'IRR',
-                    description: `اصلاح موجودی اولیه ${updated.title}`
-                  },
-                  {
-                    accountId: capitalAcc.id,
-                    detailedType: 'other',
-                    detailedName: 'سرمایه اولیه',
-                    debit: isIncrease ? 0 : amount,
-                    credit: isIncrease ? amount : 0,
-                    currency: updated.currency || 'IRR',
-                    description: `اصلاح سهم سرمایه بابت موجودی اولیه ${updated.title}`
-                  }
-                ]
+                items: openingRows({
+                  bank: { ...updated, accountId: updated.accountId }, capitalAccountId: capitalAcc.id, amount: delta, rate: requireOpeningRate(updated),
+                  bankDescription: `اصلاح موجودی اولیه ${updated.title}`,
+                  capitalDescription: `اصلاح سهم سرمایه بابت موجودی اولیه ${updated.title}`,
+                }),
               }, tx);
 
               if (!adjVoucher && isStrict) {

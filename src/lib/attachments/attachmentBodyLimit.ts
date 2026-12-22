@@ -3,7 +3,8 @@
  *
  * A file may be at most 10 MiB (`MAX_ATTACHMENT_FILE_MB`, the attachment service and the upload box), and the save
  * routes of the records that carry attachments accept a JSON body of 14 MB (`ATTACHMENT_BODY_LIMIT`), enough for one
- * 10 MiB file as a data URL; every other route keeps 5 MB. A larger body is refused with a Persian 413.
+ * 10 MiB file as a data URL; every other route keeps 5 MB. A larger body is refused with a Persian 413. Both are for a
+ * signed-in user: without a session only 64 KB is read (`bodyReadPlan` in `src/lib/requestBodyPlan.ts`).
  */
 export const MAX_ATTACHMENT_FILE_MB = 10;
 export const DEFAULT_BODY_LIMIT = '5mb';

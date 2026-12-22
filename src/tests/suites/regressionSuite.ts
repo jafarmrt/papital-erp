@@ -10998,6 +10998,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runDocumentVoidReasonTests(shouldRun));
   const { runPayrollApprovalDutiesTests } = await import('../regression/payrollApprovalDutiesTests.js');
   results.push(...await runPayrollApprovalDutiesTests(shouldRun));
+  const { runPayrollVoidWithReversalTests } = await import('../regression/payrollVoidWithReversalTests.js');
+  results.push(...await runPayrollVoidWithReversalTests(shouldRun));
   const { runPayrollPrepaymentStartTests } = await import('../regression/payrollPrepaymentStartTests.js');
   results.push(...await runPayrollPrepaymentStartTests(shouldRun));
   const { runPayrollStatutoryTests } = await import('../regression/payrollStatutoryTests.js');
@@ -11163,6 +11165,11 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runBankOpeningDateTests(shouldRun));
   const { runBankOpeningApprovalRaceTests } = await import('../regression/bankOpeningApprovalRaceTests.js');
   results.push(...await runBankOpeningApprovalRaceTests(shouldRun));
+  // v12: the opening rate of a foreign treasury account, and no automatic voucher with a foreign row without a rate
+  const { runBankOpeningRateTests } = await import('../regression/bankOpeningRateTests.js');
+  results.push(...await runBankOpeningRateTests(shouldRun));
+  const { runBankOpeningRateClosedYearTests } = await import('../regression/bankOpeningRateClosedYearTests.js');
+  results.push(...await runBankOpeningRateClosedYearTests(shouldRun));
   // 10.3 package 5: cheque event privacy, masked old event rows, ended session purge, treasury threshold audit
   const { runEventLoginPrivacyTests } = await import('../regression/eventLoginPrivacyTests.js');
   results.push(...await runEventLoginPrivacyTests(shouldRun));
