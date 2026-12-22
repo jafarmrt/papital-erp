@@ -85,7 +85,7 @@ export interface FinancialRatiosReport extends RatioAmounts {
     solvency: RatioStatus | null;
     profitability: RatioStatus | null;
     efficiency: RatioStatus | null;
-    /** 0 to 100; null when no counted voucher gives any amount */
+    /** 0 to 100; null when every total of the report is zero */
     overallScore: number | null;
   };
   currencyBalances: CurrencyBalances[];

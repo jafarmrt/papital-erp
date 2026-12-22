@@ -261,7 +261,10 @@ export async function runFinancialRatiosTests(shouldRun: ShouldRun): Promise<Tes
       const [stockGroup, material] = await Promise.all(['14', '1401'].map(async code => (await ChartOfAccountsService.getAllAccounts()).find(a => a.code === code)!.id));
       const reserve = await add('1409', 'subsidiary', stockGroup, 'liability');
       await post(material, reserve, 50);
-      problems.push(...differences('reserve', await read('asOfDate=2016-05-01'), { totalCurrentAssets: 1_006, quickAssets: 682, inventoryBalance: 274 }));
+      // stock on an account of the last level without a parent has no row in the balance sheet, so nothing is taken off for it
+      const withoutParent = (await ChartOfAccountsService.createAccount({ code: '140999', name: 'V12 ratios 140999', level: 'detailed', parentId: null, accountType: 'asset', nature: 'debit' })).id;
+      await post(withoutParent, acc['4001'], 9);
+      problems.push(...differences('reserve', await read('asOfDate=2016-05-01'), { totalCurrentAssets: 1_006, quickAssets: 682, inventoryBalance: 283 }));
       // one account for the customers and their cheques: it is an account of the customers
       await AccountMappingService.saveMappings({ chequeReceivableAccountCode: '130502' });
       problems.push(...differences('one account for two', await read('asOfDate=2016-05-01'), { cashAndBankBalance: 500, chequesReceivableBalance: 30, receivablesBalance: 140 }));
