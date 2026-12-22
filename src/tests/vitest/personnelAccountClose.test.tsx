@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { usePersonnel } from '../../hooks/usePersonnel';
+import { ConfirmDialogHost } from '../../components/ConfirmDialogHost';
 import { PersonnelAccountCloseField } from '../../components/personnel/PersonnelAccountCloseField';
 import {
-  ACCOUNT_CLOSE_FUTURE_HINT, ACCOUNT_CLOSE_HINT, accountCloseOffer, closesAccount, deleteAccountQuestion,
+  ACCOUNT_CLOSE_FUTURE_HINT, ACCOUNT_CLOSE_HINT, ACCOUNT_CLOSE_OWN_MESSAGE, ACCOUNT_NOT_READ_NOTE, ACCOUNT_STAYS_OPEN_NOTE, accountCloseOffer,
+  closesAccount, linkedAccountOffer, type AccountViewer,
 } from '../../lib/personnel/personnelAccountClose';
 import { employmentIsOver } from '../../lib/personnel/employmentEnd';
 import type { Personnel } from '../../types';
@@ -15,15 +17,14 @@ const fetchJson = vi.fn();
 vi.mock('../../api', () => ({ fetchJson: (...args: unknown[]) => fetchJson(...args), isAbortError: () => false }));
 const toastFn = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ toast: toastFn, default: toastFn }));
-const confirmAction = vi.hoisted(() => vi.fn());
-vi.mock('../../components/ConfirmDialogHost', () => ({ confirmAction }));
 
 const ENDED = 'قطع همکاری';
 const TODAY = '2026-12-22';
 const users = [{ id: 7, username: 'maryam', full_name: 'مریم' }, { id: 1, username: 'boss', full_name: 'مدیر' }];
 const working = { employmentStatus: 'فعال', userId: 7 };
-const ask = (over: Partial<Parameters<typeof accountCloseOffer>[0]> = {}) =>
-  accountCloseOffer({ form: { employmentStatus: ENDED, endDate: '' }, stored: working, users, mayClose: true, ownUserId: 1, todayIso: TODAY, ...over });
+type Stored = Parameters<typeof accountCloseOffer>[1];
+const ask = ({ form = { employmentStatus: ENDED, endDate: '' }, stored = working, ...viewer }: { form?: object; stored?: Stored } & Partial<AccountViewer> = {}) =>
+  accountCloseOffer(form, stored, { users, mayClose: true, ownUserId: 1, ...viewer }, TODAY);
 
 describe('the question about the account of a person who leaves', () => {
   it('says when the employment is over', () => {
@@ -48,8 +49,8 @@ describe('the question about the account of a person who leaves', () => {
   });
 
   it('only informs a user who may not close accounts, or one looking at the own account', () => {
-    expect(ask({ mayClose: false }).kind).toBe('note');
-    expect(ask({ ownUserId: 7 }).kind).toBe('note');
+    expect(ask({ mayClose: false })).toEqual({ kind: 'note', text: ACCOUNT_STAYS_OPEN_NOTE });
+    expect(ask({ ownUserId: 7 })).toEqual({ kind: 'note', text: ACCOUNT_CLOSE_OWN_MESSAGE });
     expect(closesAccount(ask({ mayClose: false }), true)).toBe(false);
   });
 
@@ -59,12 +60,10 @@ describe('the question about the account of a person who leaves', () => {
     expect(closesAccount(ask({ stored: { employmentStatus: ENDED, userId: 7 } }), true)).toBe(true);
   });
 
-  it('has a second question for deleting the file, only for a live account the user may close', () => {
-    const viewer = { users, mayClose: true, ownUserId: 1 };
-    expect(deleteAccountQuestion({ userId: 7 }, viewer)?.message).toContain('«maryam»');
-    expect(deleteAccountQuestion({ userId: 7 }, { ...viewer, mayClose: false })).toBeNull();
-    expect(deleteAccountQuestion({ userId: 1 }, viewer)).toBeNull();
-    expect(deleteAccountQuestion({ userId: null }, viewer)).toBeNull();
+  it('says that the account was not read, instead of nothing, while the user list is missing', () => {
+    expect(ask({ users: null })).toEqual({ kind: 'note', text: ACCOUNT_NOT_READ_NOTE });
+    expect(ask({ users: null, stored: { employmentStatus: 'فعال', userId: null } }).kind).toBe('none');
+    expect(linkedAccountOffer({ userId: 7 }, { users: null, mayClose: true })).toEqual({ kind: 'note', text: ACCOUNT_NOT_READ_NOTE });
   });
 });
 
@@ -109,7 +108,7 @@ describe('saving and deleting with the answer', () => {
       return Promise.resolve(url === '/personnel' ? [person] : { data: [person], total: 1, page: 1, limit: 15 });
     });
   });
-  afterEach(() => { cleanup(); fetchJson.mockReset(); confirmAction.mockReset(); toastFn.success.mockReset(); });
+  afterEach(() => { cleanup(); fetchJson.mockReset(); toastFn.success.mockReset(); });
 
   it('sends the close with the end of employment unless the user unticks it', async () => {
     const result = await open();
@@ -138,15 +137,59 @@ describe('saving and deleting with the answer', () => {
     expect(writes()).toHaveLength(2);
   });
 
-  it('asks about the account when a file is deleted, and deletes the file alone when the account stays open', async () => {
-    const result = await open();
-    confirmAction.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
-    await act(async () => { await result.current.handleDelete(person); });
-    confirmAction.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    await act(async () => { await result.current.handleDelete(person); });
-    confirmAction.mockResolvedValueOnce(false);
-    await act(async () => { await result.current.handleDelete(person); });
-    expect(confirmAction).toHaveBeenCalledTimes(5);
-    expect(writes().map(w => w[0])).toEqual(['/personnel/5?closeUserAccount=true', '/personnel/5']);
+  it('says in the form that a failed user list leaves the account as it is, and sends no close', async () => {
+    const answer = fetchJson.getMockImplementation() as (url: string, init?: object) => Promise<unknown>;
+    fetchJson.mockImplementation((url: string, init?: object) => (url === '/users' ? Promise.reject(new Error('offline')) : answer(url, init)));
+    const { result } = renderHook(() => usePersonnel({ mayCloseAccounts: true, ownUserId: 1 }), { wrapper });
+    await waitFor(() => expect(result.current.usersFailed).toBe(true));
+    expect(result.current.usersReady).toBe(false);
+    act(() => result.current.handleOpenEditModal(person));
+    await waitFor(() => expect(result.current.editingId).toBe(5));
+    act(() => result.current.setFormData(prev => ({ ...prev, employmentStatus: ENDED })));
+    expect(result.current.accountOffer).toEqual({ kind: 'note', text: ACCOUNT_NOT_READ_NOTE });
+    await save(result);
+    expect(JSON.parse(String(writes()[0]?.[2]))).not.toHaveProperty('closeUserAccount');
+  });
+
+  describe('the delete window', () => {
+    const remove = async (result: Awaited<ReturnType<typeof open>>, answer: () => void) => {
+      let done: Promise<void> | undefined;
+      act(() => { done = result.current.handleDelete(person); });
+      await screen.findByRole('dialog');
+      answer();
+      await act(async () => { await done; });
+    };
+    const deletes = () => writes().filter(w => w[1] === 'DELETE').map(w => w[0]);
+    const confirm = () => fireEvent.click(screen.getByRole('button', { name: 'بله، مطمئنم' }));
+
+    it('has the account in the same window, ticked, and sends the id of the account that was asked', async () => {
+      render(<ConfirmDialogHost />);
+      const result = await open();
+      await remove(result, () => {
+        expect((screen.getByRole('checkbox', { name: /maryam/ }) as HTMLInputElement).checked).toBe(true);
+        confirm();
+      });
+      expect(deletes()).toEqual(['/personnel/5?closeUserAccount=7']);
+    });
+
+    it('deletes the file alone when the tick is taken off, and nothing at all on Esc', async () => {
+      render(<ConfirmDialogHost />);
+      const result = await open();
+      await remove(result, () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }); });
+      expect(deletes()).toEqual([]);
+      await remove(result, () => { fireEvent.click(screen.getByRole('checkbox')); confirm(); });
+      expect(deletes()).toEqual(['/personnel/5']);
+    });
+
+    it('only says who may close the account to a user without the permission', async () => {
+      render(<ConfirmDialogHost />);
+      const result = await open({ mayCloseAccounts: false, ownUserId: 1 });
+      await remove(result, () => {
+        expect(screen.queryByRole('checkbox')).toBeNull();
+        expect(screen.getByRole('dialog').textContent).toContain(ACCOUNT_STAYS_OPEN_NOTE);
+        confirm();
+      });
+      expect(deletes()).toEqual(['/personnel/5']);
+    });
   });
 });

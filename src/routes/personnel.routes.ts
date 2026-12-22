@@ -31,11 +31,12 @@ import {
   assertPersonnelUserLinkChange, guardPersonnelUserLink, parsePersonnelUserId, recordPersonnelUserLinkChange, resolvePersonnelUserLink,
 } from '../services/personnel/personnelUserLink.js';
 import { PERSONNEL_USER_LINK_PERMISSION } from '../lib/personnel/personnelUserLinks.js';
-import { assertMayCloseLeaverAccount, closeLeaverAccount } from '../services/personnel/personnelAccountClose.js';
+import {
+  assertMayCloseLeaverAccount, assertMayCloseLinkedAccount, assertSameLinkedAccount, closeDeletedFileAccount, closeLeaverAccount,
+} from '../services/personnel/personnelAccountClose.js';
 import { personnelReadScope, scopePersonnelRow, withoutNobitexPassword } from '../services/personnel/personnelFieldScope.js';
 import { PERSONNEL_DETAIL_COLUMNS, countPersonnelRows, listPersonnelRows, personnelListStats } from '../services/personnel/personnelList.js';
 import { parsePagination, parsePickListLimit } from '../lib/pagination.js';
-import { TERMINATED_EMPLOYMENT_STATUS } from '../lib/personnel/employmentEnd.js';
 import { SALARY_TYPE_LABELS, salaryTypeOf } from '../lib/personnel/salaryType.js';
 import { PERSONNEL_PICK_REQUEST_LIMIT } from '../lib/personnel/personnelList.js';
 
@@ -732,27 +733,26 @@ router.put('/personnel/:id', authorizePermission('personnel.manage'), validate(u
 }));
 
 // DELETE /api/personnel/:id - Soft delete
-const deletePersonnelSchema = paramsIdSchema.extend({ query: z.object({ closeUserAccount: z.enum(['true', 'false']).optional() }) });
+// `closeUserAccount` is the id of the account the user agreed to close with the file (`personnelAccountClose.ts`)
+const deletePersonnelSchema = paramsIdSchema.extend({ query: z.object({ closeUserAccount: z.string().regex(/^[1-9]\d{0,8}$/, 'شناسه حساب کاربری نامعتبر است').optional() }) });
 
 router.delete('/personnel/:id', authorizePermission('personnel.manage'), validate(deletePersonnelSchema), asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
-  const closeAccount = req.query.closeUserAccount === 'true';
-  if (closeAccount) await assertMayCloseLeaverAccount(req, TERMINATED_EMPLOYMENT_STATUS);
+  const closeAccountId = req.query.closeUserAccount === undefined ? null : Number(req.query.closeUserAccount);
+  if (closeAccountId !== null) await assertMayCloseLinkedAccount(req);
 
   // v9.0.29 (TD-441، تصمیم D4 الف): زیر قفل ردیف پرسنل، فیش تسویه‌نشده، کارکرد بی فیش، مانده حساب دائم یا سند پیش‌نویس
   // حذف را با ۴۰۹ و دلیل فارسی رد می‌کند؛ راه جایگزین «قطع همکاری» است
-  const deleted = await orm.transaction(async (tx) => {
-    const [linked] = closeAccount
-      ? await tx.select({ userId: personnel.userId, fullName: personnel.fullName }).from(personnel).where(and(eq(personnel.id, id), eq(personnel.isDeleted, 0))) : [];
-    const closed = linked
-      ? await closeLeaverAccount(tx, req, linked.userId, { personnelId: id, personnelName: linked.fullName ?? '', event: 'personnel_deleted' }) : null;
+  const closed = await orm.transaction(async (tx) => {
+    const account = closeAccountId === null ? null : await closeDeletedFileAccount(tx, req, id, closeAccountId);
     const [existing] = await tx
       .select()
       .from(personnel)
       .where(and(eq(personnel.id, id), eq(personnel.isDeleted, 0)))
       .for('update');
-    if (!existing) return null;
-    if (linked && linked.userId !== existing.userId) throw new ConflictError('حساب کاربری این پرسنل هم‌زمان عوض شد؛ صفحه را تازه کنید و دوباره حذف کنید.');
+    // thrown here, so an account closed above comes back with the refused delete
+    if (!existing) throw new NotFoundError('اطلاعات پرسنل مورد نظر یافت نشد');
+    if (closeAccountId !== null) assertSameLinkedAccount(existing.userId, closeAccountId);
 
     await assertPersonnelDeletable(existing, tx);
 
@@ -769,14 +769,11 @@ router.delete('/personnel/:id', authorizePermission('personnel.manage'), validat
       req,
       tx
     });
-    return { closed };
+    return account;
   });
+  if (closed) invalidateUserAuthCache(closed.id);
 
-  if (!deleted) {
-    throw new NotFoundError('اطلاعات پرسنل مورد نظر یافت نشد');
-  }
-  if (deleted.closed) invalidateUserAuthCache(deleted.closed.id);
-  res.json({ status: 'ok', message: 'اطلاعات پرسنل با موفقیت حذف شد', closedAccount: deleted.closed?.username ?? null });
+  res.json({ status: 'ok', message: 'اطلاعات پرسنل با موفقیت حذف شد', closedAccount: closed?.username ?? null });
 }));
 
 // Asynchronous background remediation: Ensure existing records have leading zeros for phone and nationalId

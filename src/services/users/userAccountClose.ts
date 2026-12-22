@@ -21,7 +21,9 @@ export async function closeUserAccount(tx: DbTransaction, req: Request, targetUs
   if (req.user?.id && Number(req.user.id) === targetUserId) throw new ConflictError('حذف حساب کاربری خودی مجاز نیست.');
   // v9.0.75 (TD-524): همان قفل مجموعه مدیران ویرایش، پیش از قفل ردیف
   await lockSystemAdminSet(tx);
-  const [user] = await tx.select().from(users).where(eq(users.id, targetUserId)).for('update');
+  // «no key update»: excludes every other save of the account, yet lets a row that only refers to it (a notice, an audit
+  // row) be written meanwhile, so a save of the person that waits behind this one never deadlocks with it
+  const [user] = await tx.select().from(users).where(eq(users.id, targetUserId)).for('no key update');
   if (!user || user.isDeleted === 1) throw new NotFoundError('کاربر یافت نشد');
   assertMayTouchAdminAccounts(req.user?.role, [user.role]);
   // v9.0.129 (TD-520، ت۳): حسابی که نقشش مجوزی بیش از حذف‌کننده دارد حذف نمی‌شود

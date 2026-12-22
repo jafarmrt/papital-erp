@@ -1,6 +1,9 @@
-import { inArray, like } from 'drizzle-orm';
+import { eq, inArray, like } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { notifications, personnel, roles, users } from '../../db/schema.js';
+import { notifications, personnel, pieceworkPayrolls, roles, users } from '../../db/schema.js';
+import { money } from '../../lib/money.js';
+import { ACCOUNT_CLOSE_UNTICK } from '../../lib/personnel/personnelAccountClose.js';
+import { SYSTEM_ADMIN_ROLE, lockSystemAdminSet } from '../../services/users/lastAdminGuard.js';
 import { TestCaseResult } from '../types.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
 import { personnelVersion } from '../fixtures/personnelVersion.js';
@@ -36,6 +39,15 @@ function peopleOf(h: Harness): People {
   };
 }
 
+/** until a request waits for the advisory lock of the admin set, at most five seconds */
+async function waitForLockWaiter(h: Harness): Promise<void> {
+  for (let i = 0; i < 100; i += 1) {
+    if ((await h.q(`SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)).length > 0) return;
+    await new Promise(resolve => { setTimeout(resolve, 50); });
+  }
+  throw new Error('no request came to wait for the lock');
+}
+
 async function deleteTestAccounts(prefix: string): Promise<void> {
   const mine = like(users.username, `${prefix}%`);
   await orm.delete(notifications).where(inArray(notifications.userId, orm.select({ id: users.id }).from(users).where(mine)));
@@ -49,7 +61,7 @@ export async function runLeaverAccountTests(shouldRun: ShouldRun): Promise<TestC
     await runCase(results, {
       id: 'sec_leaver_account_close',
       name: 'Ending a person\'s employment, or deleting the file, closes the linked sign-in account when asked, under the rules of the users page',
-      details: 'closeUserAccount on PUT and DELETE /personnel/:id closes the account in the same transaction and its open session stops at once; without the flag the account stays; without users.manage it is 403 PERSONNEL_ACCOUNT_CLOSE_FORBIDDEN, for another status 422, for one\'s own account 409, for a stronger account 403 GRANT_BEYOND_OWN_PERMISSIONS, and a refused close saves nothing; a closed or missing account is no error',
+      details: 'closeUserAccount on PUT (true) and DELETE (the account id) /personnel/:id closes the account in the same transaction and its open session stops at once, also on a route that trusts the account cache; without the flag the account stays; without users.manage it is 403 PERSONNEL_ACCOUNT_CLOSE_FORBIDDEN, for another status 422, for one\'s own account 409, for a stronger account or a system admin 403; a stale version, a wrong date, an open balance or a changed link refuses the close with the save; a closed or missing account is no error',
     }, async (h, wrong) => {
       const { createTestRole, createTestUser } = await import('../fixtures/factories.js');
       const { loginTestUserWithSession } = await import('../fixtures/httpTestHelper.js');
@@ -62,20 +74,28 @@ export async function runLeaverAccountTests(shouldRun: ShouldRun): Promise<TestC
         const manager = await h.sessionWith(['personnel.manage', 'personnel.view', 'users.manage', 'customers.view']);
         let n = 0;
         const account = (role: string) => createTestUser({ username: `${prefix}_${n += 1}`, role });
+        // a route behind the account cache: only the dropped cache ends the session at once there
+        const cached = (s: Session) => h.get('/api/users/list-simple', s);
+        const stillSignedIn = async (s: Session, who: string) => {
+          const res = await cached(s);
+          if (res.status !== 200) throw new Error(`the session of ${who} returned ${res.status} before the close`);
+        };
+        const signedOut = async (s: Session, who: string) => {
+          const res = await cached(s);
+          if (res.status !== 401) wrong.push(`the open session of ${who} returned ${res.status} after the close, not 401`);
+        };
 
         // 1) the end of employment closes the account and its session
         const first = await account(weak.code);
         const session = await loginTestUserWithSession(h.app as never, first.username);
-        const before = await h.get('/api/auth/me', session);
-        if (before.status !== 200) throw new Error(`the employee's own session returned ${before.status} before the end of employment`);
+        await stillSignedIn(session, 'the first employee');
         const p1 = await people.add('یک', first.id);
         const kept = await people.end(p1, { employmentStatus: ENDED }, manager);
         if (kept.status !== 200 || !(await people.isOpen(first.id))) wrong.push(`ending the employment without the flag returned ${kept.status} or closed the account`);
         const closed = await people.end(p1, { employmentStatus: ENDED, closeUserAccount: true }, manager);
         if (closed.status !== 200 || closed.body.closedAccount !== first.username) wrong.push(`closing with the end of employment returned ${closed.status} ${JSON.stringify(closed.body).slice(0, 160)}`);
         if (await people.isOpen(first.id)) wrong.push('the account stayed open after the asked close');
-        const after = await h.get('/api/auth/me', session);
-        if (after.status !== 401) wrong.push(`the employee's open session returned ${after.status} after the close, not 401`);
+        await signedOut(session, 'the first employee');
         const [audit] = await h.q(`SELECT details FROM activity_logs WHERE entity = 'کاربران سیستم' AND entity_id = $1 ORDER BY id DESC LIMIT 1`, [String(first.id)]);
         const details = typeof audit?.details === 'string' ? JSON.parse(audit.details) : audit?.details;
         if (details?.closedWith?.personnelId !== p1) wrong.push(`the audit row does not name the person: ${JSON.stringify(details ?? null).slice(0, 200)}`);
@@ -96,21 +116,59 @@ export async function runLeaverAccountTests(shouldRun: ShouldRun): Promise<TestC
         const strongUser = await account(strong.code);
         const p3 = await people.add('سه', strongUser.id);
         const beyond = await people.end(p3, { employmentStatus: ENDED, closeUserAccount: true }, manager);
-        if (beyond.status !== 403 || codeOf(beyond) !== 'GRANT_BEYOND_OWN_PERMISSIONS') wrong.push(`closing a stronger account returned ${beyond.status} ${codeOf(beyond)}`);
+        if (beyond.status !== 403 || codeOf(beyond) !== 'GRANT_BEYOND_OWN_PERMISSIONS' || !JSON.stringify(beyond.body).includes(ACCOUNT_CLOSE_UNTICK)) wrong.push(`closing a stronger account returned ${beyond.status} ${codeOf(beyond)}`);
         if (await people.statusOf(p3) !== 'فعال' || !(await people.isOpen(strongUser.id))) wrong.push('a refused close of a stronger account was half saved');
         const p4 = await people.add('خود', manager.userId);
         const own = await people.end(p4, { employmentStatus: ENDED, closeUserAccount: true }, manager);
         if (own.status !== 409 || !(await people.isOpen(manager.userId))) wrong.push(`closing one's own account returned ${own.status}, not 409`);
 
-        // 3) deleting the file
-        const hrDelete = await h.del(`/api/personnel/${p2}?closeUserAccount=true`, hr);
+        const admin = await account(SYSTEM_ADMIN_ROLE);
+        const p6 = await people.add('شش', admin.id);
+        const adminByEdit = await people.end(p6, { employmentStatus: ENDED, closeUserAccount: true }, manager);
+        const adminByDelete = await h.del(`/api/personnel/${p6}?closeUserAccount=${admin.id}`, manager);
+        if (adminByEdit.status !== 403 || adminByDelete.status !== 403 || !(await people.isOpen(admin.id))) wrong.push(`closing an admin's account returned ${adminByEdit.status} and ${adminByDelete.status}, not 403`);
+        const stale = await people.end(p2, { version: 999, employmentStatus: ENDED, closeUserAccount: true }, manager);
+        const badDate = await people.end(p2, { employmentStatus: ENDED, endDate: '1405/13/45', closeUserAccount: true }, manager);
+        if (stale.status !== 409 || badDate.status !== 422 || !(await people.isOpen(second.id))) wrong.push(`a stale version returned ${stale.status} and a wrong date ${badDate.status}, or the account closed with the refused save`);
+
+        // 3) the link is taken off in the same save: the account that was linked closes
+        const fourth = await account(weak.code);
+        const p7 = await people.add('هفت', fourth.id);
+        const unlinked = await people.end(p7, { employmentStatus: ENDED, userId: null, closeUserAccount: true }, manager);
+        if (unlinked.status !== 200 || unlinked.body.closedAccount !== fourth.username || await people.isOpen(fourth.id)) wrong.push(`unlinking and closing in one save returned ${unlinked.status} ${String(unlinked.body.closedAccount)}`);
+
+        // 4) deleting the file
+        const close = `/api/personnel/${p2}?closeUserAccount=${second.id}`;
+        const secondSession = await loginTestUserWithSession(h.app as never, second.username);
+        await stillSignedIn(secondSession, 'the second employee');
+        const hrDelete = await h.del(close, hr);
         if (hrDelete.status !== 403) wrong.push(`deleting with the close without users.manage returned ${hrDelete.status}, not 403`);
-        const deleted = await h.del(`/api/personnel/${p2}?closeUserAccount=true`, manager);
+        const other = await h.del(`/api/personnel/${p2}?closeUserAccount=${strongUser.id}`, manager);
+        if (other.status !== 409 || codeOf(other) !== 'PERSONNEL_ACCOUNT_CHANGED') wrong.push(`deleting with another account's id returned ${other.status} ${codeOf(other)}`);
+        const [log] = await orm.insert(pieceworkPayrolls).values({ payrollNumber: `LV-${h.tag}`, personnelId: p2, startDate: '2026-09-23', endDate: '2026-10-22', title: 'فیش باز', netPayable: money(1000), status: 'draft' }).returning({ id: pieceworkPayrolls.id });
+        const open = await h.del(close, manager);
+        await orm.delete(pieceworkPayrolls).where(eq(pieceworkPayrolls.id, log.id));
+        if (open.status !== 409 || !JSON.stringify(open.body).includes('PERSONNEL_HAS_OPEN_ITEMS') || !(await people.isOpen(second.id))) wrong.push(`deleting a file with an open payslip returned ${open.status} ${codeOf(open)} or closed the account`);
+        const deleted = await h.del(close, manager);
+        await signedOut(secondSession, 'the second employee');
         if (deleted.status !== 200 || deleted.body.closedAccount !== second.username || await people.isOpen(second.id)) wrong.push(`deleting the file with the close returned ${deleted.status} ${JSON.stringify(deleted.body).slice(0, 160)}`);
         const third = await account(weak.code);
         const p5 = await people.add('پنج', third.id);
         const plain = await h.del(`/api/personnel/${p5}`, hr);
         if (plain.status !== 200 || !(await people.isOpen(third.id))) wrong.push(`deleting the file alone returned ${plain.status} or closed the account`);
+
+        // 5) the file is deleted by someone else while this delete waits behind the account locks: nothing closes
+        const fifth = await account(weak.code);
+        const p8 = await people.add('هشت', fifth.id);
+        let late: Promise<{ status: number }> | undefined;
+        await orm.transaction(async tx => {
+          await lockSystemAdminSet(tx);
+          late = h.del(`/api/personnel/${p8}?closeUserAccount=${fifth.id}`, manager).then(r => ({ status: r.status }));
+          await waitForLockWaiter(h);
+          await tx.update(personnel).set({ isDeleted: 1 }).where(eq(personnel.id, p8));
+        });
+        const lateAnswer = await late;
+        if (lateAnswer?.status !== 404 || !(await people.isOpen(fifth.id))) wrong.push(`a delete that lost the race returned ${lateAnswer?.status} or closed the account`);
       } finally {
         await people.cleanup();
         await deleteTestAccounts(prefix);

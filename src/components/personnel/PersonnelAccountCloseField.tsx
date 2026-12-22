@@ -7,7 +7,7 @@ interface PersonnelAccountCloseFieldProps {
   onChange: (close: boolean) => void;
 }
 
-/** «حساب ورود … هم بسته شود»: shown in the personnel form while the status is «قطع همکاری» and the person has a live account */
+/** «حساب کاربری … هم بسته شود»: shown in the personnel form while the status is «قطع همکاری» and the person has a live account */
 export function PersonnelAccountCloseField({ offer, checked, onChange }: PersonnelAccountCloseFieldProps) {
   const hintId = useId();
   if (offer.kind === 'none') return null;

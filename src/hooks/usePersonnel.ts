@@ -1,5 +1,5 @@
 import { useState, FormEvent, useEffect } from 'react';
-import { confirmAction } from '../components/ConfirmDialogHost';
+import { confirmAction, confirmWithTick } from '../components/ConfirmDialogHost';
 import { Personnel } from '../types';
 import { toast as hotToast } from 'react-hot-toast';
 import { fetchJson } from '../api';
@@ -7,7 +7,7 @@ import { errorMessageOf } from '../utils/formatters';
 import { validateIranianNationalId, validateIranianPhoneNumber, normalizeNationalId, normalizePhoneNumber } from '../utils';
 import { useDebounce } from './useDebounce';
 import { EMPTY_PERSONNEL_STATS } from '../lib/personnel/personnelList';
-import { accountCloseOffer, closesAccount, deleteAccountQuestion } from '../lib/personnel/personnelAccountClose';
+import { accountCloseOffer, closesAccount, linkedAccountOffer } from '../lib/personnel/personnelAccountClose';
 import { getTodayIsoDate } from '../utils/dateUtils';
 import {
   usePersonnelListQuery,
@@ -99,7 +99,7 @@ const INITIAL_FORM_DATA: PersonnelFormData = {
  * OBS-R2-57 (TD-1321): the table reads one page from the server (search, status and page in SQL, the cards from the same
  * answer); every personnel is read only while a window that needs them is open: the form (users linked to another
  * personnel) or the Excel window (`fullListOpen`). `mayCloseAccounts` and `ownUserId` are for the question about the linked
- * sign-in account when the employment ends (`personnelAccountClose.ts`).
+ * user account when the employment ends (`personnelAccountClose.ts`).
  */
 export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts?: boolean; ownUserId?: number | null } = {}) {
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -129,6 +129,7 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
   // a failed background read keeps a list that already arrived usable
   const fullListFailed = fullListQuery.isError && fullListQuery.data === undefined;
   const usersReady = usersQuery.data !== undefined;
+  const usersFailed = usersQuery.isError && usersQuery.data === undefined;
 
   const saveMutation = useSavePersonnelMutation();
   const deleteMutation = useDeletePersonnelMutation();
@@ -152,8 +153,8 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     setCloseAccountTick(null);
   };
 
-  const viewer = { users: usersList, mayClose: Boolean(options.mayCloseAccounts), ownUserId: options.ownUserId };
-  const accountOffer = accountCloseOffer({ ...viewer, form: formData, stored: storedPerson, todayIso: getTodayIsoDate() });
+  const viewer = { users: usersQuery.data ?? null, mayClose: Boolean(options.mayCloseAccounts), ownUserId: options.ownUserId };
+  const accountOffer = accountCloseOffer(formData, storedPerson, viewer, getTodayIsoDate());
   const closeAccount = closesAccount(accountOffer, closeAccountTick);
 
   const handleOpenAddModal = () => {
@@ -272,11 +273,16 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
   };
 
   const handleDelete = async (p: Personnel) => {
-    if (await confirmAction({ title: 'حذف پرسنل', message: `آیا از حذف اطلاعات پرسنل «${p.fullName}» اطمینان دارید؟` })) {
+    // the linked account is asked in the same window, so closing the window stops the delete too
+    const offer = linkedAccountOffer(p, viewer);
+    const sure = `آیا از حذف اطلاعات پرسنل «${p.fullName}» اطمینان دارید؟`;
+    const question = { title: 'حذف پرسنل', message: offer.kind === 'note' ? [sure, offer.text].join(' ') : sure };
+    const answer = offer.kind === 'ask'
+      ? await confirmWithTick({ ...question, tick: { label: offer.label, hint: offer.hint, checked: offer.closeByDefault } })
+      : (await confirmAction(question) ? { ticked: false } : null);
+    if (answer) {
       // v9.0.29 (TD-441): حذف ردشده (۴۰۹ با دلیل) را پیام خطای mutation نشان می‌دهد؛ پنجره جزئیات باز می‌ماند
-      const question = deleteAccountQuestion(p, viewer);
-      const closeUserAccount = question !== null && await confirmAction(question);
-      const removed = await deleteMutation.mutateAsync({ id: p.id, closeUserAccount }).then(() => true, () => false);
+      const removed = await deleteMutation.mutateAsync({ id: p.id, closeUserAccount: offer.kind === 'ask' && answer.ticked ? offer.accountId : null }).then(() => true, () => false);
       if (removed && selectedPersonnel?.id === p.id) {
         setShowDetailModal(false);
         setSelectedPersonnel(null);
@@ -323,6 +329,7 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     fullListReady,
     fullListFailed,
     usersReady,
+    usersFailed,
     isLoading: pageQuery.isLoading,
     searchQuery,
     setSearchQuery,

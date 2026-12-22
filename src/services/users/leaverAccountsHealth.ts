@@ -4,16 +4,16 @@ import { personnel, users } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { TERMINATED_EMPLOYMENT_STATUS, employmentIsOver } from '../../lib/personnel/employmentEnd.js';
 import type { HealthCheckTestResult } from '../../types/accounting.types.js';
-import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 
-export interface LeaverAccountRow { id: number; username: string; fullName: string | null; personnelName: string | null; endDate: string | null }
+export interface LeaverAccountRow { id: number; username: string; fullName: string | null; personnelName: string | null }
 
 const MAX_LISTED = 200;
 
 /**
  * Live accounts of people whose employment is over (full review, package 1; `employmentIsOver`), deleted files included; an
- * account that also belongs to a person still working is left out. Read only: closing one is the user's decision.
+ * account that also belongs to a person still working is left out. The end date is not shown: readers of this page may not
+ * hold the personnel file's keys. Read only: closing one is the user's decision.
  */
 export async function findOpenLeaverAccounts(db: DbExecutor): Promise<LeaverAccountRow[]> {
   const today = await businessTodayIsoDate();
@@ -29,7 +29,7 @@ export async function findOpenLeaverAccounts(db: DbExecutor): Promise<LeaverAcco
   const working = new Set(rows.filter(r => r.fileDeleted === 0 && !employmentIsOver(r, today)).map(r => r.id));
   const left = rows.filter(r => !working.has(r.id) && employmentIsOver(r, today));
   // one line for each account: its last file
-  return [...new Map(left.map(({ id, username, fullName, personnelName, endDate }) => [id, { id, username, fullName, personnelName, endDate }])).values()];
+  return [...new Map(left.map(({ id, username, fullName, personnelName }) => [id, { id, username, fullName, personnelName }])).values()];
 }
 
 export function buildLeaverAccountsHealthTest(rows: LeaverAccountRow[]): HealthCheckTestResult {
@@ -37,20 +37,19 @@ export function buildLeaverAccountsHealthTest(rows: LeaverAccountRow[]): HealthC
   return {
     id: 'leaver_open_accounts',
     category: 'system',
-    title: 'حساب ورود باز پس از پایان همکاری',
+    title: 'حساب کاربری باز پس از پایان همکاری',
     description: 'پرسنلی که وضعیتش «قطع همکاری» است و تاریخ پایان کارش رسیده، ولی حساب کاربری وصل به او هنوز باز است و می‌تواند وارد شود',
     status: count > 0 ? 'warning' : 'healthy',
     scoreImpact: -Math.min(5, count),
     count,
     message: count > 0
-      ? `همکاری ${toPersianDigits(count)} نفر پایان یافته و حساب ورودشان باز است. اگر دیگر نباید وارد شوند، در فرم همان پرسنل «حساب ورود … هم بسته شود» را تیک بزنید و ذخیره کنید، یا حساب را از بخش کاربران حذف کنید.`
-      : 'هیچ کسی پس از پایان همکاری حساب ورود باز ندارد.',
+      ? `همکاری ${toPersianDigits(count)} نفر پایان یافته و حساب کاربری‌شان باز است. اگر دیگر نباید وارد شوند، در فرم همان پرسنل «حساب کاربری … هم بسته شود» را تیک بزنید و ذخیره کنید، یا حساب را از بخش کاربران حذف کنید.`
+      : 'هیچ کسی پس از پایان همکاری حساب کاربری باز ندارد.',
     items: rows.slice(0, MAX_LISTED).map(r => ({
       id: r.id,
       code: r.username,
       title: r.personnelName || r.fullName || r.username,
       subtitle: `نام کاربری: ${r.username}`,
-      details: r.endDate ? `پایان همکاری: ${toPersianDigits(isoToJalaliDate(r.endDate))}` : 'پایان همکاری: بی تاریخ',
     })),
     metrics: { openLeaverAccounts: count },
   };

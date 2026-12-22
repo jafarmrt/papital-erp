@@ -54,21 +54,18 @@ export function usePersonnelPageQuery(params: PersonnelPageParams) {
 export function useUsersListQuery() {
   return useQuery<User[]>({
     queryKey: ['users', 'list'],
+    // full review, package 1: a failed read is a failed query, never an empty list that reads as «no account»
     queryFn: async () => {
-      try {
-        const res = await fetchJson('/users');
-        return Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
-      } catch (e) {
-        return [];
-      }
+      const res = await fetchJson('/users');
+      return Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
     },
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   });
 }
 
-/** «حساب ورود … بسته شد» after the save or the delete that also closed the linked account */
-const closedAccountText = (res: { closedAccount?: string | null } | null | undefined) => (res?.closedAccount ? `؛ حساب ورود «${res.closedAccount}» هم بسته شد` : '');
+/** «حساب کاربری … بسته شد» after the save or the delete that also closed the linked account */
+const closedAccountText = (res: { closedAccount?: string | null } | null | undefined) => (res?.closedAccount ? `؛ حساب کاربری «${res.closedAccount}» هم بسته شد` : '');
 
 /**
  * Hook to create or update personnel
@@ -105,8 +102,8 @@ export function useDeletePersonnelMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, closeUserAccount }: { id: number; closeUserAccount?: boolean }) => {
-      return fetchJson(`/personnel/${id}${closeUserAccount ? '?closeUserAccount=true' : ''}`, { method: 'DELETE' });
+    mutationFn: async ({ id, closeUserAccount }: { id: number; closeUserAccount?: number | null }) => {
+      return fetchJson(`/personnel/${id}${closeUserAccount ? `?closeUserAccount=${closeUserAccount}` : ''}`, { method: 'DELETE' });
     },
     onSuccess: (res) => {
       if (res?.closedAccount) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.users.all });
