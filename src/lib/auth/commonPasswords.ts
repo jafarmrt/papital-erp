@@ -26,7 +26,7 @@ const PERSIAN_NAMES = words(`
   ابوالفضل فاطمه زهرا مریم سارا سحر پریسا مهسا نازنین نرگس الهام لیلا سمیرا زینب معصومه مینا نسرین ندا نگار`);
 const GIVEN_NAMES = [...IRANIAN_NAMES, ...PERSIAN_NAMES];
 
-/** Common even with digits and signs around them, with a space inside, or typed twice */
+/** Common even with digits and signs around them, with spaces or signs inside, or typed twice */
 const COMMON_WORDS = new Set([
   ...LISTED_WORDS,
   ...words(`
@@ -56,7 +56,7 @@ const COMMON_WORDS = new Set([
 
 /** Runs a hand types without thinking; each also counts backwards */
 const RUNS = [
-  '01234567890123456789', '1357924680', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', 'qwertz', 'azerty',
+  '01234567890123456789', '1357924680', '24681012141618', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm', 'qwertz', 'azerty',
   '1qaz', '2wsx', '3edc', '4rfv', '5tgb', '6yhn', '7ujm', 'qazwsxedcrfvtgbyhnujm', '147', '258', '369', '159', '357',
   'ضصثقفغعهخحجچ', 'شسیبلاتنمکگ', 'ظطزرذدپو', 'ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی',
 ];
@@ -64,8 +64,8 @@ const ALL_RUNS = [...RUNS, ...RUNS.map(run => [...run].reverse().join(''))];
 const MIN_PIECE = 3;
 /** a longer password is not looked at */
 const SHAPE_MAX = 64;
-/** a shape is looked for in the letters and digits alone when at least this many are left, so signs still make a short password strong */
-const BARE_MIN = 8;
+/** a shape is looked for in the letters and digits alone when at least this many are left: `Aa@12345` is common, `K9;xyz;#` is not */
+const BARE_MIN = 7;
 /** no common word, even typed twice, is longer */
 const WORD_MAX = 32;
 

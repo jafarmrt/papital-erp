@@ -58,7 +58,8 @@ export async function action({ request }: Route.ActionArgs) {
       ...proofFields(contact, verified.proof), password: String(form.get('password') ?? '').slice(0, 200),
     });
     const headers = new Headers();
-    // the proof is still unused when the ERP refused the password, was busy (429) or could not be reached
+    // the proof is still good when the ERP refused the password or was busy (429), and as a rule when it could not be
+    // reached; when it was used after all, the next try is told so and starts again
     if (!answer.data && (answer.field === 'password' || answer.status === 429 || answer.status >= 500)) {
       headers.append('Set-Cookie', keptProofCookie(PROOF_COOKIE, PROOF_COOKIE_PATH, contact, verified.proof));
       return data({ step: 'password', contact: contact.value, error: answer.error, field: answer.field } satisfies ActionAnswer, { headers });

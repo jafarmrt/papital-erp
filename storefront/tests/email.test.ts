@@ -111,6 +111,9 @@ describe('email accounts and orders', () => {
     const busy = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, password: 'mock-busy' }, proof);
     expect(busy.html).toContain('کمی صبر کنید');
     expect(cookieValue(busy.cookies, 'sf_reset_proof')).toBe(proof);
+    const down = await post('/account/forgot-password', { intent: 'reset', contact: EMAIL, password: 'mock-down' }, proof);
+    expect(cookieValue(down.cookies, 'sf_reset_proof')).toBe(proof);
+    expect(down.html).toContain('name="password"');
     // the proof is of one contact only
     const other = await post('/account/forgot-password', { intent: 'reset', contact: 'someone.else@example.com', password: 'رمز-تازهٔ-1405' }, proof);
     expect(other.html).toContain('name="code"');

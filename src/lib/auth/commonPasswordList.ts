@@ -82,7 +82,7 @@ export const LISTED_WORDS = words(`
   xbox yagjecc yamaha yankee yankees yellow yfdbufnjh yosemite yourmom yuantuo zachary zeppelin zerocool zxcvbn zxcvbnm zzzzzz`);
 
 export const LISTED_PASSWORDS = new Set(words(`
-  11235813 1123581321 12369874 123698745 135792468 14789632 147896325 18436572 1g2w3e4r 1v7upjw3nt 1x2zkg8w 24681012 2468101214
+  11235813 1123581321 12369874 123698745 135792468 14789632 147896325 18436572 1g2w3e4r 1v7upjw3nt 1x2zkg8w
   31415926 3d8cubaj2e 3odi15ngxb 3rjs1la7qe 4815162342 8j4ye3uz 9-11-1961 a838hfid fqrg7cs493 g9l2d1fzpy ig4abox4 iw14fi9j j38ifubn
   love4ever n0=acc3ss n8zgt5p0shw= ncc1701a ncc1701d ncc1701e nwo4life p3rat54797 pe#5gz29ptzmse qti7zxh18u sojdlg123aljg sz9kqcctwy
   tnk0mk16vx uqa9ebw445 w5txn36alfw x4ivyga51f zag12wsx`));
