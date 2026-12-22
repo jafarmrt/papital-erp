@@ -22,6 +22,7 @@ export interface RatioAmounts {
   totalCurrentLiabilities: number;
   /** the equity accounts and the profit of the period not closed to them yet */
   totalEquity: number;
+  /** the sales; income that is not of sales is in the net profit only */
   totalRevenue: number;
   totalCostOfSales: number;
   grossProfit: number;
@@ -149,7 +150,7 @@ export function financialRatiosOf(a: RatioAmounts, periodDays: number): Financia
   const hasAssets = fin(totalAssets).isPositive();
   const covered = !owes && hasAssets && !fin(a.totalCurrentAssets).isNegative();
   const isLoss = fin(a.netProfit).isNegative();
-  const hasAmounts = [a.totalCurrentAssets, a.totalNonCurrentAssets, totalLiabilities, a.totalEquity, a.totalRevenue, a.totalCostOfSales, a.netProfit]
+  const hasAmounts = [a.totalCurrentAssets, a.totalNonCurrentAssets, totalLiabilities, a.totalEquity, a.totalRevenue, a.totalCostOfSales, a.operatingProfit, a.netProfit]
     .some(amount => !fin(amount).isZero());
 
   const currentRatio = (decimals: number) => ratio(a.totalCurrentAssets, totalLiabilities, decimals);

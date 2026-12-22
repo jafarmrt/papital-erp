@@ -15,6 +15,7 @@ export interface StatementRow {
 
 export interface IncomeStatementReport {
   revenues: StatementRow[];
+  /** the sales alone */
   totalRevenue: number;
   costOfSales: StatementRow[];
   totalCostOfSales: number;
@@ -22,6 +23,9 @@ export interface IncomeStatementReport {
   operatingExpenses: StatementRow[];
   totalOperatingExpenses: number;
   operatingProfit: number;
+  /** v12: income that is not of sales, and the exchange loss below zero; after the operating profit */
+  otherIncome: StatementRow[];
+  totalOtherIncome: number;
   netProfit: number;
   /** v12: the drafts of the period the statement leaves out */
   drafts?: UncountedDrafts;

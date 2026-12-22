@@ -21,6 +21,7 @@ import { accountSubtreeCondition } from './accountSubtree.js';
 import { foreignOrigin, permanentAccountCondition, readPartyTemporaryRows } from './partyTemporaryRows.js';
 import { readPartyDraftRows } from './partyDraftRows.js';
 import { buildFinancialRatios, readRatioPeriod } from './financialRatios.js';
+import { buildIncomeStatement } from './incomeStatement.js';
 import type { FinancialRatiosReport } from '../../lib/accounting/financialRatios.js';
 import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosingVouchers.js';
 import { ACCOUNT_CARD_MAX_PAGE_SIZE, ACCOUNT_CARD_PAGE_SIZE, accountCardHasFilter, type AccountCardReport } from '../../lib/accounting/accountCard.js';
@@ -1024,52 +1025,7 @@ export class AccountingReportService {
   static async getIncomeStatement(params: { startDate?: string; endDate?: string; currency?: string; includeClosing?: boolean }, tx?: DbExecutor): Promise<IncomeStatementReport> {
     // v9.0.159 (TD-545): گردش حساب‌های موقت در دوره بی اسناد بستن سالِ درون دوره؛ بی آغاز دوره، از روز پایان
     const trial = await this.getTrialBalance({ level: 'subsidiary', ...params, closingFromStart: true }, tx);
-
-    const revenues: StatementRow[] = [];
-    const costOfSales: StatementRow[] = [];
-    const operatingExpenses: StatementRow[] = [];
-
-    // v7.0.71 (P2-6 بخش ۳): جمع‌ها با Decimal
-    let totalRevenue = fin(0);
-    let totalCostOfSales = fin(0);
-    let totalOperatingExpenses = fin(0);
-
-    for (const r of trial) {
-      if (r.accountType === 'revenue') {
-        const netAmt = fin(r.creditTurnover).subtract(r.debitTurnover);
-        if (!netAmt.isZero()) {
-          revenues.push({ code: r.code, name: r.name, amount: netAmt.toNumber() });
-          totalRevenue = totalRevenue.add(netAmt);
-        }
-      } else if (r.accountType === 'cost_of_sales') {
-        const netAmt = fin(r.debitTurnover).subtract(r.creditTurnover);
-        if (!netAmt.isZero()) {
-          costOfSales.push({ code: r.code, name: r.name, amount: netAmt.toNumber() });
-          totalCostOfSales = totalCostOfSales.add(netAmt);
-        }
-      } else if (r.accountType === 'expense') {
-        const netAmt = fin(r.debitTurnover).subtract(r.creditTurnover);
-        if (!netAmt.isZero()) {
-          operatingExpenses.push({ code: r.code, name: r.name, amount: netAmt.toNumber() });
-          totalOperatingExpenses = totalOperatingExpenses.add(netAmt);
-        }
-      }
-    }
-
-    const grossProfit = totalRevenue.subtract(totalCostOfSales);
-    const operatingProfit = grossProfit.subtract(totalOperatingExpenses);
-
-    return {
-      revenues,
-      totalRevenue: totalRevenue.toNumber(),
-      costOfSales,
-      totalCostOfSales: totalCostOfSales.toNumber(),
-      grossProfit: grossProfit.toNumber(),
-      operatingExpenses,
-      totalOperatingExpenses: totalOperatingExpenses.toNumber(),
-      operatingProfit: operatingProfit.toNumber(),
-      netProfit: operatingProfit.toNumber(),
-    };
+    return buildIncomeStatement(trial, tx);
   }
 
   /**

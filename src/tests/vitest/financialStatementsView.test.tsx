@@ -12,7 +12,7 @@ import type { BalanceSheetReport, IncomeStatementReport } from '../../lib/accoun
 
 afterEach(cleanup);
 
-// درآمد ۱٬۰۰۰٬۰۰۰٬۰۰۰، بهای فروش ۶۰۰٬۰۰۰٬۰۰۰، هزینه اداری ۱۵۰٬۰۰۰٬۰۰۰ ← سود ناخالص ۴۰۰ و سود خالص ۲۵۰ میلیون، حاشیه ۲۵٪
+// درآمد ۱٬۰۰۰، بهای فروش ۶۰۰، هزینه اداری ۱۵۰ ← سود ناخالص ۴۰۰ و سود عملیاتی ۲۵۰؛ سود تسعیر ۹۰ و زیان تسعیر ۳۰ ← سود خالص ۳۱۰ میلیون، حاشیه ۳۱٪
 const incomeStatement: IncomeStatementReport = {
   revenues: [{ code: '5001', name: 'فروش کالا', amount: 1_000_000_000 }],
   totalRevenue: 1_000_000_000,
@@ -22,7 +22,9 @@ const incomeStatement: IncomeStatementReport = {
   operatingExpenses: [{ code: '6101', name: 'هزینه حقوق اداری', amount: 150_000_000 }],
   totalOperatingExpenses: 150_000_000,
   operatingProfit: 250_000_000,
-  netProfit: 250_000_000,
+  otherIncome: [{ code: '5201', name: 'سود تسعیر ارز', amount: 90_000_000 }, { code: '7008', name: 'زیان تسعیر ارز', amount: -30_000_000 }],
+  totalOtherIncome: 60_000_000,
+  netProfit: 310_000_000,
 };
 
 // صندوق ۳۰۰ (جاری) + ماشین‌آلات ۲۰۰ (غیرجاری) = ۵۰۰؛ پرداختنی ۱۲۰ + سرمایه ۳۰۰ + سود دوره ۸۰ = ۵۰۰ میلیون
@@ -41,16 +43,30 @@ const balanceSheet: BalanceSheetReport = {
 };
 
 describe('financial statements read the server keys (TD-563)', () => {
-  it('income statement: revenue total, a 25% net margin in Persian digits and the expense rows', () => {
+  it('income statement: revenue total, a 31% net margin in Persian digits and the expense rows', () => {
     render(<IncomeStatementView incomeStatement={incomeStatement} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
-    const revenueHeader = screen.getByText('درآمدهای عملیاتی و فروش (الف)').parentElement!;
+    const revenueHeader = screen.getByText('درآمد فروش و خدمات (الف)').parentElement!;
     expect(revenueHeader.textContent).toContain('۱٬۰۰۰٬۰۰۰٬۰۰۰');
-    expect(screen.getByText('حاشیه سود خالص:').parentElement!.textContent).toContain('۲۵٪');
+    expect(screen.getByText('حاشیه سود خالص:').parentElement!.textContent).toContain('۳۱٪');
     const expenseBox = screen.getByText('هزینه‌های عمومی، اداری و تشکیلاتی (ج)').closest('div.border') as HTMLElement;
     expect(within(expenseBox).getByText('۶۱۰۱ - هزینه حقوق اداری')).toBeTruthy();
     expect(within(expenseBox).queryByText('ثبتی یافت نشد')).toBeNull();
     const costBox = screen.getByText('بهای تمام شده کالای فروش رفته (ب)').parentElement!;
     expect(costBox.textContent).toContain('۶۰۰٬۰۰۰٬۰۰۰');
+  });
+
+  it('income statement: other income and the exchange loss stand after the operating profit, not in the gross profit', () => {
+    const { container } = render(<IncomeStatementView incomeStatement={incomeStatement} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
+    const amountOf = (label: string) => screen.getByText(label).parentElement!.textContent;
+    expect(amountOf('سود ناخالص (الف - ب)')).toContain('۴۰۰٬۰۰۰٬۰۰۰');
+    expect(amountOf('سود عملیاتی (سود ناخالص - ج)')).toContain('۲۵۰٬۰۰۰٬۰۰۰');
+    expect(amountOf('سایر درآمدها و هزینه‌ها (د)')).toContain('۶۰٬۰۰۰٬۰۰۰');
+    expect(amountOf('سود خالص (سود عملیاتی + د)')).toContain('۳۱۰٬۰۰۰٬۰۰۰');
+    const otherBox = screen.getByText('سایر درآمدها و هزینه‌ها (د)').closest('div.border') as HTMLElement;
+    expect(within(otherBox).getByText('۵۲۰۱ - سود تسعیر ارز')).toBeTruthy();
+    expect(within(otherBox).getByText('۷۰۰۸ - زیان تسعیر ارز').parentElement!.textContent).toMatch(/[-−]\s*۳۰٬۰۰۰٬۰۰۰|۳۰٬۰۰۰٬۰۰۰[-−]/);
+    const order = ['سود ناخالص (الف - ب)', 'سود عملیاتی (سود ناخالص - ج)', 'سایر درآمدها و هزینه‌ها (د)'].map(label => container.textContent!.indexOf(label));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
   it('income statement without revenue shows no margin instead of 0%', () => {

@@ -10582,6 +10582,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runAccountingSweepTests(shouldRun));
   const { runFinancialRatiosTests } = await import('../regression/financialRatiosTests.js');
   results.push(...await runFinancialRatiosTests(shouldRun));
+  const { runIncomeStatementTests } = await import('../regression/incomeStatementTests.js');
+  results.push(...await runIncomeStatementTests(shouldRun));
   const { runClosingPartyDetailTests } = await import('../regression/closingPartyDetailTests.js');
   results.push(...await runClosingPartyDetailTests(shouldRun));
   const { runFiscalYearOrderTests } = await import('../regression/fiscalYearOrderTests.js');

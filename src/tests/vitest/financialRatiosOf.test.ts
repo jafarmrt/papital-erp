@@ -87,6 +87,12 @@ describe('financialRatiosOf', () => {
     expect(rentOnly.status).toMatchObject({ profitability: 'danger', overallScore: 70 });
   });
 
+  it('expenses that other income pays exactly are still amounts of the period', () => {
+    const none = { totalCurrentAssets: 0, totalNonCurrentAssets: 0, quickAssets: 0, totalCurrentLiabilities: 0, totalEquity: 0, totalRevenue: 0, totalCostOfSales: 0, grossProfit: 0, netProfit: 0 };
+    expect(financialRatiosOf({ ...COMPANY, ...none, operatingProfit: -50 }, 10).status.overallScore).toBe(50);
+    expect(financialRatiosOf({ ...COMPANY, ...none, operatingProfit: 0 }, 10).status.overallScore).toBeNull();
+  });
+
   it.each<[string, Partial<RatioAmounts>, Partial<ReturnType<typeof financialRatiosOf>['status']>]>([
     // liabilities are 1,000 and assets 2,500 unless the case says otherwise; the best parts add up to 105, shown as 100
     ['current ratio 2', { totalCurrentAssets: 2_000 }, { liquidity: 'excellent', overallScore: 100 }],
