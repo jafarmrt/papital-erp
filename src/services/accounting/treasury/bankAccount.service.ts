@@ -255,7 +255,7 @@ export class BankAccountService {
       openingVoucherIssued,
       openingDateLocked,
       openingExchangeRate: b.openingExchangeRate?.toNumber() ?? null,
-      openingApproved: openingApproved ? { amount: openingApproved.amount.toNumber(), rial: openingApproved.rial.toNumber() } : null,
+      openingApproved: openingApproved ? { amount: openingApproved.amount.toNumber(), rial: openingApproved.rial.toNumber(), rates: openingApproved.rates.map(r => r.toNumber()) } : null,
       initialBalance: initBal.toNumber(),
       currentBalance: currentBalance.toNumber(),
       ledgerBalance: ledgerBalance.toNumber(),

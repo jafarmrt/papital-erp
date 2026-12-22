@@ -13,6 +13,7 @@ export interface OpeningVoucher {
   voucherType: string | null;
   status: string | null;
   date: string;
+  description: string;
   rows: OpeningVoucherRow[];
 }
 
@@ -39,7 +40,7 @@ export async function standingOpeningVouchers(db: DbExecutor, bankIds: number[],
   if (bankIds.length === 0) return standing;
   const query = db.select({
     id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, voucherType: journalVouchers.voucherType, status: journalVouchers.status,
-    date: journalVouchers.date, referenceId: journalVouchers.referenceId, referenceNumber: journalVouchers.referenceNumber,
+    date: journalVouchers.date, description: journalVouchers.description, referenceId: journalVouchers.referenceId, referenceNumber: journalVouchers.referenceNumber,
   })
     .from(journalVouchers)
     .where(and(
@@ -76,10 +77,21 @@ export const isBankRow = (row: { detailedType: string | null; detailedId: number
 export const openingRowsOf = (voucher: OpeningVoucher, bank: { id: number; currency: string | null }): OpeningVoucherRow[] =>
   voucher.rows.filter(r => isBankRow(r, bank.id) && voucherRowCurrency(r.currency) === voucherRowCurrency(bank.currency));
 
+/** Debit less credit of a set of rows: what they add to the account */
+export const netOf = (rows: Array<Pick<OpeningVoucherRow, 'debit' | 'credit'>>): FinancialDecimal =>
+  rows.reduce((sum, r) => sum.add(fin(r.debit)).subtract(fin(r.credit)), fin(0));
+
 /** The rate a rial report reads a stored row at: an empty or zero rate counts as 1 (TD-260) */
 export function reportedRate(row: { exchangeRate: OpeningVoucherRow['exchangeRate'] }): FinancialDecimal {
   const stored = fin(row.exchangeRate ?? 0);
   return stored.isPositive() ? stored : fin(1);
+}
+
+export interface OpeningApproved {
+  amount: FinancialDecimal;
+  rial: FinancialDecimal;
+  /** the rates at which it moved on some day: a zero balance that moved at another rate is corrected day by day too */
+  rates: FinancialDecimal[];
 }
 
 /**
@@ -89,21 +101,25 @@ export function reportedRate(row: { exchangeRate: OpeningVoucherRow['exchangeRat
 export async function openingApprovedValues(
   db: DbExecutor,
   banks: Array<{ id: number; currency: string | null }>,
-): Promise<Map<number, { amount: FinancialDecimal; rial: FinancialDecimal }>> {
+): Promise<Map<number, OpeningApproved>> {
   const foreign = banks.filter(b => isForeignTreasuryCurrency(b.currency));
   const standing = await standingOpeningVouchers(db, foreign.map(b => b.id));
-  const values = new Map<number, { amount: FinancialDecimal; rial: FinancialDecimal }>();
+  const values = new Map<number, OpeningApproved>();
   for (const bank of foreign) {
-    const rows = (standing.get(bank.id) ?? []).filter(v => v.status !== 'draft').flatMap(v => openingRowsOf(v, bank));
+    const rows = (standing.get(bank.id) ?? []).filter(v => v.status !== 'draft')
+      .flatMap(v => openingRowsOf(v, bank).map(row => ({ day: v.date, row, rate: reportedRate(row) })));
     if (rows.length === 0) continue;
-    let amount = fin(0);
-    let rial = fin(0);
-    for (const row of rows) {
-      const net = fin(row.debit).subtract(fin(row.credit));
-      amount = amount.add(net);
-      rial = rial.add(net.multiply(reportedRate(row)).round(0));
+    const moves = new Map<string, { rate: FinancialDecimal; net: FinancialDecimal }>();
+    for (const { day, row, rate } of rows) {
+      const key = `${day} ${rate.toString()}`;
+      moves.set(key, { rate, net: (moves.get(key)?.net ?? fin(0)).add(netOf([row])) });
     }
-    values.set(bank.id, { amount, rial });
+    const rates = new Map([...moves.values()].filter(m => !m.net.isZero()).map(m => [m.rate.toString(), m.rate]));
+    values.set(bank.id, {
+      amount: netOf(rows.map(r => r.row)),
+      rial: rows.reduce((sum, r) => sum.add(netOf([r.row]).multiply(r.rate).round(0)), fin(0)),
+      rates: [...rates.values()],
+    });
   }
   return values;
 }

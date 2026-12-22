@@ -3,12 +3,13 @@ import type { DbExecutor } from '../../../db/drizzle.js';
 import { journalVouchers, workflowInstances } from '../../../db/schema.js';
 import { BusinessLogicError, ConflictError, ValidationError } from '../../../errors/customErrors.js';
 import { businessTodayIsoDate } from '../../../lib/businessClock.js';
+import { voucherRowCurrency } from '../../../lib/accounting/voucherCurrencyBalance.js';
 import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { isoToJalaliDate } from '../../../utils/calendarDate.js';
 import { toPersianDigits } from '../../../utils/persianNumber.js';
 import { VoucherService } from '../voucher.service.js';
 import { openingRows, type OpeningBank } from './bankOpeningRate.js';
-import { openingRowsOf, referencesTreasuryAccount, reportedRate, standingOpeningVouchers, type OpeningVoucher } from './bankOpeningStanding.js';
+import { netOf, openingRowsOf, referencesTreasuryAccount, reportedRate, standingOpeningVouchers, type OpeningVoucher } from './bankOpeningStanding.js';
 
 /**
  * v9.0.70 (TD-503): حذف حساب خزانه اسناد مانده اول دوره‌اش را در همان تراکنش بی‌اثر می‌کند: پیش‌نویس حذف نرم، تأییدشده
@@ -133,15 +134,23 @@ export async function assertOpeningYearOpen(tx: DbExecutor, bank: { title: strin
 const isRateCorrection = (voucher: OpeningVoucher, rows: OpeningVoucher['rows']): boolean =>
   voucher.voucherType === 'adjustment' && new Set(rows.map(r => reportedRate(r).toString())).size > 1;
 
-/** The day of a correction: the day of the voucher it corrects, or today once that day is in a closed fiscal year */
-async function correctionDate(tx: DbExecutor, date: string): Promise<string> {
-  try {
-    await VoucherService.checkFiscalPeriodOpen(date, tx);
-    return date;
-  } catch (err) {
-    if (!(err instanceof BusinessLogicError)) throw err;
-    return businessTodayIsoDate();
+/**
+ * The day each day of the opening balance is corrected on: itself, or, once it is in a closed fiscal year, the next open day
+ * on which the opening balance moved (an earlier correction sits there), else today.
+ */
+async function correctionDays(tx: DbExecutor, dates: string[]): Promise<(date: string) => string> {
+  const open = new Set<string>();
+  for (const date of new Set(dates)) {
+    try {
+      await VoucherService.checkFiscalPeriodOpen(date, tx);
+      open.add(date);
+    } catch (err) {
+      if (!(err instanceof BusinessLogicError)) throw err;
+    }
   }
+  const openDays = [...open].sort();
+  const today = await businessTodayIsoDate();
+  return date => (open.has(date) ? date : openDays.find(day => day > date) ?? today);
 }
 
 /**
@@ -170,20 +179,27 @@ export async function applyOpeningRate(
       await VoucherService.voidSourceVoucher({ voucherId: draft.id, reason: 'تغییر نرخ روز آغاز حساب', ...user, externalTx: tx });
       continue;
     }
+    const inOneCurrency = draft.rows.every(r => voucherRowCurrency(r.currency) === voucherRowCurrency(bank.currency));
     await VoucherService.updateJournalVoucher(draft.id, {
-      items: draft.rows.map(r => ({
-        accountId: r.accountId, detailedType: r.detailedType ?? undefined, detailedId: r.detailedId, detailedName: r.detailedName ?? undefined,
-        debit: r.debit, credit: r.credit, currency: r.currency ?? undefined, exchangeRate: rate, description: r.description ?? undefined,
-      })),
+      items: inOneCurrency || !bank.accountId
+        ? draft.rows.map(r => ({
+          accountId: r.accountId, detailedType: r.detailedType ?? undefined, detailedId: r.detailedId, detailedName: r.detailedName ?? undefined,
+          debit: r.debit, credit: r.credit, currency: r.currency ?? undefined, exchangeRate: rate, description: r.description ?? undefined,
+        }))
+        // an older draft whose capital side was typed in rials: that side follows the new rate too
+        : openingRows({
+          bank: { ...bank, accountId: bank.accountId }, capitalAccountId: await capitalAccountId(), amount: netOf(own), rate,
+          bankDescription: own[0].description || draft.description, capitalDescription: draft.description,
+        }),
     }, tx);
   }
 
-  // what the approved vouchers hold on each day at each rate; the days of a closed year are corrected today
+  // what the approved vouchers hold on each day at each rate
+  const issued = vouchers.filter(v => v.voucher.status !== 'draft');
+  const dayOf = await correctionDays(tx, issued.map(v => v.voucher.date));
   const held = new Map<string, Map<string, FinancialDecimal>>();
-  const days = new Map<string, string>();
-  for (const { voucher, own } of vouchers.filter(v => v.voucher.status !== 'draft')) {
-    const day = days.get(voucher.date) ?? await correctionDate(tx, voucher.date);
-    days.set(voucher.date, day);
+  for (const { voucher, own } of issued) {
+    const day = dayOf(voucher.date);
     const rates = held.get(day) ?? new Map<string, FinancialDecimal>();
     held.set(day, rates);
     for (const row of own) {

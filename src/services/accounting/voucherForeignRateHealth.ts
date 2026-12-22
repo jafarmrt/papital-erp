@@ -11,7 +11,8 @@ import type { HealthCheckTestResult } from '../../types.js';
  *
  * v12: the opening voucher of a foreign treasury account is corrected from the account («نرخ روز آغاز» in its edit form,
  * `applyOpeningRate`), not from the voucher. It leaves the list once the rows without a rate of that account's opening
- * vouchers come to zero, counting for an approved voucher only the approved ones: a waiting correction is not in the books.
+ * vouchers come to zero, on its day or altogether, counting for an approved voucher only the approved ones: a waiting
+ * correction is not in the books. A correction moves rows out of rate 1, so it is never listed itself.
  */
 
 export interface VoucherWithoutForeignRate {
@@ -32,7 +33,7 @@ export interface VoucherWithoutForeignRate {
 export async function findVouchersWithoutForeignRate(): Promise<VoucherWithoutForeignRate[]> {
   const res = await orm.execute(sql`
     WITH rated AS (
-      SELECT v.id, v.voucher_number, v.date, v.status, v.reference_module, COALESCE(v.description, '') AS description,
+      SELECT v.id, v.voucher_number, v.date, v.status, v.reference_module, v.voucher_type, COALESCE(v.description, '') AS description,
              vi.row_order, vi.detailed_type, vi.detailed_id, COALESCE(vi.debit, 0) - COALESCE(vi.credit, 0) AS net,
              UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) AS cur
         FROM journal_vouchers v
@@ -43,20 +44,27 @@ export async function findVouchersWithoutForeignRate(): Promise<VoucherWithoutFo
     ), opening AS (
       SELECT detailed_id AS bank_id, SUM(net) AS all_net, SUM(net) FILTER (WHERE status <> 'draft') AS approved_net
         FROM rated WHERE reference_module = 'treasury_opening' AND detailed_type = 'bank_account' GROUP BY detailed_id
+    ), opening_day AS (
+      SELECT detailed_id AS bank_id, date, SUM(net) AS approved_net
+        FROM rated WHERE reference_module = 'treasury_opening' AND detailed_type = 'bank_account' AND status <> 'draft' GROUP BY detailed_id, date
     ), listed AS (
       SELECT r.id, r.voucher_number, r.date, r.status, r.description,
              ARRAY_AGG(r.row_order ORDER BY r.row_order) AS row_orders,
              ARRAY_AGG(DISTINCT r.cur) AS currencies,
              MAX(r.detailed_id) FILTER (WHERE r.reference_module = 'treasury_opening' AND r.detailed_type = 'bank_account') AS bank_id
         FROM rated r
+       WHERE NOT (r.reference_module = 'treasury_opening' AND r.voucher_type = 'adjustment' AND EXISTS (
+               SELECT 1 FROM journal_voucher_items c WHERE c.voucher_id = r.id AND c.is_deleted = 0 AND c.exchange_rate > 1))
        GROUP BY r.id, r.voucher_number, r.date, r.status, r.description
     )
     SELECT l.*, b.title AS bank_title, (l.bank_id IS NOT NULL AND l.status <> 'draft' AND COALESCE(o.all_net, 0) = 0) AS correction_waits
       FROM listed l
       LEFT JOIN opening o ON o.bank_id = l.bank_id
+      LEFT JOIN opening_day d ON d.bank_id = l.bank_id AND d.date = l.date
       LEFT JOIN bank_accounts b ON b.id = l.bank_id AND COALESCE(b.is_deleted, 0) = 0
      WHERE l.bank_id IS NULL
-        OR COALESCE(CASE WHEN l.status = 'draft' THEN o.all_net ELSE o.approved_net END, 0) <> 0
+        OR (l.status = 'draft' AND COALESCE(o.all_net, 0) <> 0)
+        OR (l.status <> 'draft' AND COALESCE(o.approved_net, 0) <> 0 AND COALESCE(d.approved_net, 0) <> 0)
      ORDER BY l.date, l.voucher_number
      LIMIT 200`);
   return (res.rows as Array<Record<string, unknown>>).map(r => ({

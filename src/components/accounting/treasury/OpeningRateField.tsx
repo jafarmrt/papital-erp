@@ -31,7 +31,9 @@ export function OpeningRateField({ currency, initialBalance, value, onChange, er
   const nextValue = hasRate ? fin(initialBalance || 0).multiply(value).round(0) : null;
   // a new rate moves what the approved vouchers hold; the same rate, or one still waiting as a draft, writes nothing new
   const approved = hasRate && value !== (editingBank?.openingExchangeRate || 0) ? editingBank?.openingApproved ?? null : null;
-  const difference = approved ? fin(approved.amount).multiply(value).round(0).subtract(approved.rial) : null;
+  const corrected = approved ? fin(approved.amount).multiply(value).round(0) : null;
+  const corrects = approved !== null && corrected !== null
+    && (!corrected.equals(approved.rial) || (approved.amount === 0 && approved.rates.some(rate => rate !== value)));
 
   return (
     <div>
@@ -55,9 +57,9 @@ export function OpeningRateField({ currency, initialBalance, value, onChange, er
           ? <>موجودی اولیه با این نرخ {rial.amount(nextValue.toNumber())} می‌ارزد و سند آن با همین نرخ ثبت می‌شود.</>
           : 'موجودی اولیهٔ حساب ارزی با نرخ روز آغاز به ریال ثبت می‌شود.'}
       </p>
-      {approved && difference && !difference.isZero() && (
+      {corrects && approved && corrected && (
         <p data-testid="opening-rate-correction" className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-1 leading-5">
-          سند افتتاحیهٔ این حساب تأیید شده و ارزش آن در دفتر {rial.amount(approved.rial)} است. با ذخیره، سند اصلاحی پیش‌نویس به مبلغ {rial.amount(difference.abs().toNumber())} ساخته می‌شود و پس از تأیید حسابدار در گزارش‌ها می‌آید؛ موجودی ارزی تغییر نمی‌کند.
+          سند افتتاحیهٔ این حساب تأیید شده و ارزش آن در دفتر {rial.amount(approved.rial)} است. با ذخیره، سند اصلاحی پیش‌نویس ساخته می‌شود (برای هر روزی که موجودی اولیه تغییر کرده، یک سند) و پس از تأیید حسابدار این ارزش {rial.amount(corrected.toNumber())} می‌شود؛ موجودی ارزی تغییر نمی‌کند.
         </p>
       )}
     </div>

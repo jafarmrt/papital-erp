@@ -37,10 +37,10 @@ describe('opening rate of a foreign account', () => {
   });
 
   it('a new rate on an approved opening voucher is previewed as a draft correction and sent', async () => {
-    const { onSave, submit, sent } = renderForm(dollarBank({ openingVoucherIssued: true, openingDateLocked: true, openingExchangeRate: null, openingApproved: { amount: 1000, rial: 1000 } }));
+    const { onSave, submit, sent } = renderForm(dollarBank({ openingVoucherIssued: true, openingDateLocked: true, openingExchangeRate: null, openingApproved: { amount: 1000, rial: 1000, rates: [1] } }));
     expect(screen.queryByTestId('opening-rate-correction')).toBeNull();
     fireEvent.change(screen.getByLabelText(SHOWN.rate), { target: { value: '900000' } });
-    expect(screen.getByTestId('opening-rate-correction').textContent).toContain('۸۹۹٬۹۹۹٬۰۰۰');
+    expect(screen.getByTestId('opening-rate-correction').textContent).toContain('۹۰۰٬۰۰۰٬۰۰۰');
     submit();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(sent().openingExchangeRate).toBe(900000);
@@ -48,12 +48,18 @@ describe('opening rate of a foreign account', () => {
 
   it('the preview counts the approved part only, and nothing while the rate is the stored one', () => {
     // 1,000 dollars approved at 900,000; the stored 950,000 waits as a draft correction, and 500 more dollars wait too
-    renderForm(dollarBank({ initialBalance: 1500, openingDateLocked: true, openingExchangeRate: 950000, openingApproved: { amount: 1000, rial: 900_000_000 } }));
+    renderForm(dollarBank({ initialBalance: 1500, openingDateLocked: true, openingExchangeRate: 950000, openingApproved: { amount: 1000, rial: 900_000_000, rates: [900000] } }));
     expect(screen.queryByTestId('opening-rate-correction')).toBeNull();
     fireEvent.change(screen.getByLabelText(SHOWN.rate), { target: { value: '960000' } });
-    expect(screen.getByTestId('opening-rate-correction').textContent).toContain('۶۰٬۰۰۰٬۰۰۰');
+    expect(screen.getByTestId('opening-rate-correction').textContent).toContain('۹۶۰٬۰۰۰٬۰۰۰');
     fireEvent.change(screen.getByLabelText(SHOWN.rate), { target: { value: '900000' } });
     expect(screen.queryByTestId('opening-rate-correction')).toBeNull();
+  });
+
+  it('a balance of zero that moved at another rate is corrected day by day, and the form says so', () => {
+    renderForm(dollarBank({ initialBalance: 0, openingDateLocked: true, openingExchangeRate: null, openingApproved: { amount: 0, rial: 0, rates: [1] } }));
+    fireEvent.change(screen.getByLabelText(SHOWN.rate), { target: { value: '900000' } });
+    expect(screen.getByTestId('opening-rate-correction').textContent).toContain('برای هر روز');
   });
 
   it('a new currency sends its rate even when the number is the old one', async () => {
@@ -66,7 +72,7 @@ describe('opening rate of a foreign account', () => {
   });
 
   it('an older account without a rate can be renamed, but its balance does not change without one', async () => {
-    const { onSave, submit, sent } = renderForm(dollarBank({ openingVoucherIssued: true, openingDateLocked: true, openingExchangeRate: null, openingApproved: { amount: 1000, rial: 1000 } }));
+    const { onSave, submit, sent } = renderForm(dollarBank({ openingVoucherIssued: true, openingDateLocked: true, openingExchangeRate: null, openingApproved: { amount: 1000, rial: 1000, rates: [1] } }));
     fireEvent.change(screen.getByPlaceholderText(SHOWN.title), { target: { value: 'Dollar bank renamed' } });
     submit();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -74,7 +80,7 @@ describe('opening rate of a foreign account', () => {
   });
 
   it('lowering an older balance to zero asks for the rate at the field, linked to its message', async () => {
-    const { onSave, submit } = renderForm(dollarBank({ openingVoucherIssued: true, openingDateLocked: true, openingExchangeRate: null, openingApproved: { amount: 1000, rial: 1000 } }));
+    const { onSave, submit } = renderForm(dollarBank({ openingVoucherIssued: true, openingDateLocked: true, openingExchangeRate: null, openingApproved: { amount: 1000, rial: 1000, rates: [1] } }));
     fireEvent.change(screen.getByLabelText(SHOWN.balance), { target: { value: '0' } });
     submit();
     const alert = await screen.findByRole('alert');
@@ -86,7 +92,7 @@ describe('opening rate of a foreign account', () => {
   });
 
   it('a stored rate is not cleared while the account has a balance', async () => {
-    const { onSave, submit } = renderForm(dollarBank({ openingExchangeRate: 900000, openingApproved: { amount: 1000, rial: 900_000_000 } }));
+    const { onSave, submit } = renderForm(dollarBank({ openingExchangeRate: 900000, openingApproved: { amount: 1000, rial: 900_000_000, rates: [900000] } }));
     fireEvent.change(screen.getByLabelText(SHOWN.rate), { target: { value: '' } });
     submit();
     expect((await screen.findByRole('alert')).textContent).toBe(OPENING_RATE_REQUIRED_MESSAGE);

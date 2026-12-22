@@ -236,6 +236,14 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
       const splitRows = await openingRows(split);
       if (setSplit.status !== 200 || splitRows.length !== 2 || splitRows.some(r => r.voucherId !== splitVoucher) || rialOf(splitRows) !== 1000 * RATE) problems.push(`the split draft became ${JSON.stringify(splitRows)}`);
 
+      // an older draft whose capital side was typed in rials: both sides follow the new rate
+      const mixed = await make('Mixed draft');
+      const mixedVoucher = await makeOldStyle(mixed, 'draft');
+      await VoucherService.updateJournalVoucher(mixedVoucher, { items: [openingRow(mixed, 1000, RATE), { ...capitalRow(1000 * RATE, 1), currency: 'IRR' }] });
+      const setMixed = await put(mixed, { openingExchangeRate: 950_000 });
+      const mixedRows = [...await openingRows(mixed), ...await openingRows(mixed, 'other')];
+      if (setMixed.status !== 200 || mixedRows.length !== 2 || mixedRows.some(r => r.voucherId !== mixedVoucher || Math.abs(r.rial) !== 950_000_000)) problems.push(`the mixed draft became ${JSON.stringify(mixedRows)}: ${brief(setMixed)}`);
+
       // 2) an opening voucher replaced by a correction voucher: the replacement holds the balance, in the preview and in the books
       const corrected = await make('Corrected voucher');
       const original = await makeOldStyle(corrected, 'approved');
@@ -276,7 +284,12 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
       const upTo = (rows: Awaited<ReturnType<typeof bankRial>>, date: string) => sum(rows.filter(r => r.date <= date), 'rial');
       const datedRows = await bankRial(dated);
       if (setDated.status !== 200 || upTo(datedRows, '2026-10-01') !== 1000 * RATE || upTo(datedRows, today) !== 1500 * RATE) problems.push(`two days: ${upTo(datedRows, '2026-10-01')} rials on 2026-10-01 and ${upTo(datedRows, today)} today, expected ${1000 * RATE} and ${1500 * RATE}`);
-      for (const id of new Set(datedRows.filter(r => r.status === 'draft').map(r => r.id))) await approve(id);
+      const corrections = [...new Set(datedRows.filter(r => r.status === 'draft').map(r => r.id))];
+      await approve(corrections[0]);
+      const partly = (await rateHealthVoucherIds()).map(id => datedRows.find(r => r.id === id)?.date);
+      if (partly.length !== 1 || partly[0] !== today) problems.push(`with the first day corrected the health check lists vouchers of ${JSON.stringify(partly)}, expected the second day's only`);
+      for (const id of corrections.slice(1)) await approve(id);
+      if ((await rateHealthVoucherIds()).some(id => datedRows.some(r => r.id === id))) problems.push('the health check still lists a corrected account');
       const again = await put(dated, { openingExchangeRate: RATE });
       if (again.status !== 200 || (await bankRial(dated)).length !== datedRows.length) problems.push('the same rate after the approval wrote rows');
 
@@ -349,6 +362,8 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
       await orm.update(journalVouchers).set({ status: 'approved' }).where(and(eq(journalVouchers.status, 'draft'), eq(journalVouchers.isDeleted, 0)));
       const closed = await make('Closed year', { openingDate: '2025-06-01' });
       const closedVoucher = await makeOldStyle(closed, 'approved');
+      const later = await make('Closed year, corrected earlier', { openingDate: '2026-01-10' });
+      await makeOldStyle(later, 'approved');
       await FiscalYearService.executeFiscalYearClosing({ year: 1404, createOpeningVoucher: true, username: 'reg' });
       for (const rate of [RATE, 950_000]) {
         const set = await put(closed, { openingExchangeRate: rate });
@@ -359,8 +374,22 @@ export async function runBankOpeningRateTests(shouldRun: ShouldRun): Promise<Tes
         await orm.update(journalVouchers).set({ status: 'approved' }).where(inArray(journalVouchers.id, corrections));
       }
 
+      // 5) the first correction of a closed year sits on an earlier day: a further rate corrects it there, so that day keeps its value
+      const firstDay = '2026-12-01';
+      const rialOn = async (date: string) => {
+        const rows = await openingRows(later);
+        const dates = await orm.select({ id: journalVouchers.id, date: journalVouchers.date }).from(journalVouchers).where(inArray(journalVouchers.id, rows.map(r => r.voucherId)));
+        return rialOf(rows.filter(r => (dates.find(v => v.id === r.voucherId)?.date ?? '') <= date));
+      };
+      const waitingOf = async () => [...new Set((await openingRows(later)).filter(r => r.status === 'draft').map(r => r.voucherId))];
+      await put(later, { openingExchangeRate: RATE });
+      await orm.update(journalVouchers).set({ status: 'approved', date: firstDay }).where(inArray(journalVouchers.id, await waitingOf()));
+      const second = await put(later, { openingExchangeRate: 950_000 });
+      const waitingNow = await waitingOf();
+      if (second.status !== 200 || waitingNow.length !== 1 || await rialOn(firstDay) !== 950_000_000 || await rialOn(today) !== 950_000_000) problems.push(`a second rate after a closed year wrote ${waitingNow.length} corrections: ${await rialOn(firstDay)} rials on ${firstDay}, ${await rialOn(today)} today`);
+
       assertNoProblems(problems);
-      return 'Parallel rates left one correction at the stored rate; a permanent voucher kept its rows; the approval asked for the rate; the closed year was corrected today, twice.';
+      return 'Parallel rates left one correction at the stored rate; a permanent voucher kept its rows; the approval asked for the rate; the closed year was corrected today, twice, and an earlier correction on its own day.';
     }));
   }
 
