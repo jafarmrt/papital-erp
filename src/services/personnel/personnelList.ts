@@ -7,6 +7,7 @@ import { TERMINATED_EMPLOYMENT_STATUS } from '../../lib/payroll/payrollPeriod.js
 import { containsLikePattern } from '../../lib/sqlLike.js';
 import type { PersonnelReadScope } from './personnelFieldScope.js';
 import type { PersonnelListStats } from '../../lib/personnel/personnelList.js';
+import type { LinkedAccountState } from '../../lib/personnel/personnelAccountClose.js';
 
 // v7.0.140: ستون‌های فهرست و جزئیات پرسنل یکی است (پیش‌تر دو بار تکرار شده بود)
 export const PERSONNEL_DETAIL_COLUMNS = {
@@ -18,6 +19,11 @@ export const PERSONNEL_DETAIL_COLUMNS = {
   userId: personnel.userId,
   username: users.username,
   userFullName: users.fullName,
+  // full review, package 1: what the form and the delete window may ask about the linked account (`personnelAccountClose.ts`);
+  // `shared`: another live file, from before the one-file rule of TD-435, has the same account
+  accountState: sql<LinkedAccountState | null>`CASE WHEN ${users.id} IS NULL THEN NULL WHEN ${users.isDeleted} = 1 THEN 'closed'
+    WHEN EXISTS (SELECT 1 FROM personnel AS other WHERE other.user_id = ${users.id} AND other.is_deleted = 0 AND other.id <> ${personnel.id}) THEN 'shared'
+    ELSE 'open' END`,
   gender: personnel.gender,
   birthDate: personnel.birthDate,
   nationality: personnel.nationality,

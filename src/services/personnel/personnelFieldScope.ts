@@ -6,7 +6,7 @@ import { READ_PERMISSIONS } from '../../lib/recordReadPermissions.js';
  * - فهرست انتخاب (همه دارندگان `READ_PERMISSIONS.personnel`: پروژه، ارتباط با مشتری، حسابداری، انبار، کارمزدی):
  *   فقط شناسه، نام، کد پرسنلی، عنوان شغلی، وضعیت همکاری و شناسه کاربر متصل (برای یافتن پرسنل کاربر جاری).
  * - پرونده کامل (کد ملی، تلفن، تولد، نشانی، بانک، یادداشت …): فقط `personnel.view` / `personnel.manage`.
- * - حقوق (`salaryType`، `monthlySalary`): فقط دامنه مبالغ فیش (`READ_PERMISSIONS.payrolls`، AGENTS §5).
+ * - حقوق (`salaryType`، `monthlySalary`، `salaryTerms`): فقط دامنه مبالغ فیش (`READ_PERMISSIONS.payrolls`، AGENTS §5).
  * - رمز نوبیتکس هرگز در فهرست نمی‌آید؛ فقط در `GET /personnel/:id` و فقط برای کاربر مجاز داده حساس.
  * پیش‌تر هر خواننده فهرست انتخاب، از جمله نقش «کاربر تماشاگر»، حقوق و اطلاعات شخصی همه پرسنل را می‌گرفت.
  */
@@ -14,7 +14,7 @@ export const PERSONNEL_DOSSIER_PERMISSIONS = ['personnel.view', 'personnel.manag
 
 export const PERSONNEL_PICK_KEYS = ['id', 'firstName', 'lastName', 'fullName', 'personnelCode', 'jobTitle', 'employmentStatus', 'userId', 'version'] as const;
 // v10.0.210 (TD-1087): مشمول بیمه و مالیات هم از دامنه مبالغ فیش است (فرم صدور فیش آن را می‌خواند)
-export const PERSONNEL_SALARY_KEYS = ['salaryType', 'monthlySalary', 'isInsuranceCovered', 'isTaxCovered', 'isEidiCovered'] as const;
+export const PERSONNEL_SALARY_KEYS = ['salaryType', 'monthlySalary', 'salaryTerms', 'isInsuranceCovered', 'isTaxCovered', 'isEidiCovered'] as const;
 
 export interface PersonnelReadScope {
   dossier: boolean;

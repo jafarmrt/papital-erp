@@ -13,6 +13,7 @@ import { downloadSheet } from '../../lib/excel/downloadSheet';
 import { toast } from 'react-hot-toast';
 import { confirmAction } from '../ConfirmDialogHost';
 import { errorMessageOf, getTodayJalaliDate } from '../../utils';
+import { settlingSide } from '../../lib/treasury/foreignSettlement';
 import { treasuryExportFileName, treasuryExportRows } from '../../lib/treasury/treasuryExport';
 import { useAppCurrency } from '../../hooks/useAppCurrency';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -354,9 +355,7 @@ export function BankAndTreasuryTab({
 
       {/* Real-time Health and Discrepancy Overview Banner */}
       <TreasuryHealthBanner
-        totalLedgerBalance={summary.totalLedgerBalance}
-        totalTreasuryBalance={summary.totalTreasuryBalance}
-        totalDiscrepancy={summary.totalDiscrepancy}
+        totals={summary.totals}
         syncedAccountsCount={summary.syncedAccountsCount}
         discrepantAccountsCount={summary.discrepantAccountsCount}
         pendingApprovalAccountsCount={summary.pendingApprovalAccountsCount}
@@ -408,7 +407,7 @@ export function BankAndTreasuryTab({
         onDetachDocument={(tx) => { void handleDetachDocument(tx); }}
         onRelinkDocument={setRelinkTarget}
         onAllocateDocuments={canSettleOnDocuments ? tx => setSettlementTarget({
-          kind: 'treasury', id: tx.id, number: tx.transactionNumber, amount: Number(tx.amount) || 0, currency: tx.currency || 'IRR',
+          kind: 'treasury', id: tx.id, number: tx.transactionNumber, amount: Number(settlingSide(tx).amount) || 0, currency: settlingSide(tx).currency,
           partyLabel: tx.type === 'payment' ? 'تامین‌کننده' : 'مشتری', partyName: tx.partyName,
         }) : undefined}
         onViewPettyCashLines={setPettyLinesTarget}

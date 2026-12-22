@@ -75,6 +75,17 @@ afterEach(() => {
 });
 
 describe('piecework_one_data_layer_td_1361', () => {
+  it('the hint of the issue form takes the salary of the days of the payslip, not the salary of today (v12)', async () => {
+    const salaryTerms = [{ effectiveFrom: '', salaryType: 'monthly_fixed', monthlySalary: '300' }, { effectiveFrom: '2026-10-23', salaryType: 'piecework', monthlySalary: '0' }];
+    answer(url => (url === '/personnel' ? Promise.resolve([{ id: 5, fullName: 'رضا', salaryType: 'piecework', monthlySalary: '0', salaryTerms }]) : undefined));
+    render(<Page client={newClient()} />);
+    await waitFor(() => expect(hook.loading).toBe(false));
+    act(() => { hook.setPayrollPersonnelId(5); hook.setPayrollStartDate('1405/07/01'); hook.setPayrollEndDate('1405/07/30'); });
+    await waitFor(() => expect(hook.payrollFixedRemainingHint).toContain('1405/07: 30 از 30 روز'));
+    act(() => { hook.setPayrollStartDate('1405/08/01'); hook.setPayrollEndDate('1405/08/30'); });
+    await waitFor(() => expect(hook.payrollFixedRemainingHint).toBeNull());
+  });
+
   it('saving a work log reads the piecework lists again, not the personnel and project lists', async () => {
     answer();
     render(<Page client={newClient()} />);

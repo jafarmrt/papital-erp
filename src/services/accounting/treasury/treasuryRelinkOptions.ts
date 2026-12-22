@@ -6,6 +6,7 @@ import { PAYMENT_DOCUMENT_TYPES, RECEIPT_DOCUMENT_TYPES, resolveTreasuryPartyNam
 import type { TreasuryRelinkOption } from '../../../lib/treasury/treasuryRelink.js';
 import { SETTLEABLE_DOCUMENT_STATUSES } from '../../../lib/treasury/settlementAllocation.js';
 import { notOpenSiteOrderDocument } from './siteOrderSettlement.js';
+import { settlesForeignBalance } from '../../../lib/treasury/foreignSettlement.js';
 
 /**
  * v10.0.123 (TD-1122): سندهایی که یک دریافت یا پرداخت ثبت‌شده به آن‌ها منتقل می‌شود، با همان قاعده
@@ -21,7 +22,7 @@ export async function listTreasuryRelinkOptions(id: number): Promise<TreasuryRel
   if (!row) throw new NotFoundError('تراکنش خزانه یافت نشد');
   const isReceipt = row.type === 'receipt';
   if (row.type !== 'receipt' && row.type !== 'payment') return [];
-  if (row.status !== 'completed' || row.reversalOfId !== null || row.payrollId) return [];
+  if (row.status !== 'completed' || row.reversalOfId !== null || row.payrollId || settlesForeignBalance(row)) return [];
   if (row.partyType !== (isReceipt ? 'customer' : 'supplier')) return [];
 
   const name = ((await resolveTreasuryPartyName(orm, row.partyType, row.partyId)) ?? row.partyName ?? '').trim();

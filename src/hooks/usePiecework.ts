@@ -28,8 +28,9 @@ import {
 import { toast as hotToast } from 'react-hot-toast';
 import { hasMisplacedGroupSeparator } from '../lib/numericInput';
 import { parseQuantityOrTime, formatPersianPrice, formatPersianCode, errorMessageOf, toStorageDate, getTodayIsoDate } from '../utils';
-import { computeFixedSalaryShares, priorFixedGrantsOf } from '../lib/payroll/fixedSalaryProration';
-import { fixedSalaryPeriodEnd, fixedSalaryPeriodStart, payrollPrepaymentError, serviceEndOf, serviceStartOf } from '../lib/payroll/payrollPeriod';
+import { FIXED_SALARY_REMAINDER_LABEL, computeFixedSalaryShares, priorFixedGrantsOf } from '../lib/payroll/fixedSalaryProration';
+import { fixedSalaryOf, hasFixedSalaryBetween, salaryTermsOf } from '../lib/payroll/salaryTerms';
+import { fixedSalaryPeriodEnd, fixedSalaryPeriodStart, payrollPrepaymentError, serviceBoundsOf, serviceEndOf, serviceStartOf } from '../lib/payroll/payrollPeriod';
 import { refreshSuggestedRates, submittedRate, suggestedRate } from '../lib/payroll/workLogRate';
 import { EMPTY_STATUTORY_ENTRY, statutoryPayloadOf, type PayrollStatutoryEntry } from '../lib/payroll/statutoryForm';
 import { withRowKey, withRowKeys, type KeyedRow } from '../lib/rowKey';
@@ -577,16 +578,16 @@ export function usePiecework() {
 
   // V10-4.4: آیا پرسنل انتخاب‌شده برای صدور فیش به سهم حقوق ثابت نیازمند ردیف کارکرد نیست؟
   const selectedPayrollPerson = (personnelList as any[]).find((p: any) => String(p.id) === String(payrollPersonnelId));
-  const payrollFixedIncluded =
-    selectedPayrollPerson != null &&
-    ['monthly_fixed', 'mixed'].includes(String(selectedPayrollPerson.salaryType || 'none'));
+  const payrollFixedIncluded = selectedPayrollPerson != null && salaryTermsOf(selectedPayrollPerson).some(term => fixedSalaryOf(term).isPositive());
 
   // v8.0.30 (TD-284): سهم حقوق ثابت هر ماه شمسیِ بازه، ماه ناقص به نسبت روزها، پس از کسر فیش‌های پیشین — همان قاعده سرور
   const payrollFixedShares = useMemo(() => {
     if (!payrollFixedIncluded || !selectedPayrollPerson) return null;
     const startIso = toStorageDate(payrollStartDate);
     const endIso = toStorageDate(payrollEndDate);
-    if (!startIso || !endIso || Number(selectedPayrollPerson.monthlySalary || 0) <= 0) return null;
+    // v12: هر روز دوره با حقوق همان روز — همان قاعده سرور
+    const terms = salaryTermsOf(selectedPayrollPerson);
+    if (!startIso || !endIso || !hasFixedSalaryBetween(terms, startIso, endIso)) return null;
     // v9.0.268 (TD-808): حقوق ثابت فقط تا پایان همکاری — همان قاعده سرور
     const fixedEnd = fixedSalaryPeriodEnd(startIso, endIso, serviceEndOf(selectedPayrollPerson));
     if (fixedEnd === null) return null;
@@ -594,7 +595,8 @@ export function usePiecework() {
     const fixedStart = fixedSalaryPeriodStart(startIso, fixedEnd, serviceStartOf(selectedPayrollPerson));
     if (fixedStart === null) return null;
     const personPayrolls = (Array.isArray(payrollsList) ? payrollsList : []).filter(pr => Number(pr.personnelId) === Number(payrollPersonnelId));
-    return computeFixedSalaryShares(selectedPayrollPerson.monthlySalary, fixedStart, fixedEnd, personPayrolls.flatMap(priorFixedGrantsOf));
+    const service = serviceBoundsOf(selectedPayrollPerson);
+    return computeFixedSalaryShares(terms, fixedStart, fixedEnd, personPayrolls.flatMap(pr => priorFixedGrantsOf(pr, service)));
   }, [payrollFixedIncluded, selectedPayrollPerson, payrollsList, payrollPersonnelId, payrollStartDate, payrollEndDate]);
 
   const payrollFixedRemainingHint = useMemo<string | null>(() => {
@@ -602,7 +604,7 @@ export function usePiecework() {
     if (!payrollFixedShares.total.isPositive()) {
       return 'هشدار: سهم حقوق ثابت این بازه قبلاً در فیش(های) دیگر محاسبه شده است — در این فیش مبلغ ثابتی اضافه نمی‌شود و فقط کارکرد کارمزدی پرداخت خواهد شد.';
     }
-    const parts = payrollFixedShares.months.map(m => `${m.month}: ${m.days} از ${m.monthDays} روز (${formatPersianPrice(Number(m.amount))})`);
+    const parts = payrollFixedShares.months.map(m => `${m.month}: ${m.days === 0 ? FIXED_SALARY_REMAINDER_LABEL : `${m.days} از ${m.monthDays} روز`} (${formatPersianPrice(Number(m.amount))})`);
     return `سهم حقوق ثابت این فیش ${formatPersianPrice(payrollFixedShares.total.toNumber())} است — ${parts.join('، ')}.`;
   }, [payrollFixedShares]);
 

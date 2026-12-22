@@ -9878,7 +9878,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         }).returning({ id: bankAccounts.id });
         createdBankIds.push(b.id);
       }
-      type ReconAccount = { id: number; ledgerBalance: number; treasuryBalance: number; discrepancy: number };
+      type ReconAccount = { id: number; currency: string; ledgerBalance: number; treasuryBalance: number; discrepancy: number };
       type ReconReport = { totalCashAndBankLedger: number; totalCashAndBankTreasury: number; totalDiscrepancy: number; unlinkedCount: number; accounts: ReconAccount[] };
       const candidates: Array<[string, string]> = [['0.1', '0.2'], ['1234567890123.45', '0.1'], ['0.7', '0.1'], ['0.3', '0.6'], ['1.1', '2.2'], ['987654321.17', '0.03']];
       let recon: ReconReport | null = null;
@@ -9890,11 +9890,11 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         const res = await get('/api/accounting/banks/reconciliation-report');
         reconStatus = res.status;
         recon = (res.body as { report?: ReconReport })?.report ?? null;
-        const accs = recon?.accounts ?? [];
+        const accs = (recon?.accounts ?? []).filter(x => x.currency === 'IRR'); // v12: the totals are of the rial accounts
         const jsSum = accs.reduce((s, x) => s + (x.ledgerBalance || 0), 0);
         if (jsSum !== FinancialMath.sum(accs.map(x => x.ledgerBalance)).toNumber()) { meaningful = true; break; }
       }
-      const accs = recon?.accounts ?? [];
+      const accs = (recon?.accounts ?? []).filter(x => x.currency === 'IRR');
       check(reconStatus === 200 && createdBankIds.every(id => accs.some(x => x.id === id)), `the bank reconciliation report must return the test accounts (status ${reconStatus})`);
       check(meaningful, 'none of the candidate amounts produced a JavaScript decimal sum error; the test is not meaningful');
       for (const key of ['ledgerBalance', 'treasuryBalance', 'discrepancy'] as const) {
@@ -11006,6 +11006,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPayrollApprovalDutiesTests(shouldRun));
   const { runPayrollVoidWithReversalTests } = await import('../regression/payrollVoidWithReversalTests.js');
   results.push(...await runPayrollVoidWithReversalTests(shouldRun));
+  const { runSalaryByDateTests } = await import('../regression/salaryByDateTests.js');
+  results.push(...await runSalaryByDateTests(shouldRun));
   const { runPayrollPrepaymentStartTests } = await import('../regression/payrollPrepaymentStartTests.js');
   results.push(...await runPayrollPrepaymentStartTests(shouldRun));
   const { runPayrollStatutoryTests } = await import('../regression/payrollStatutoryTests.js');
@@ -11176,6 +11178,14 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runBankOpeningRateTests(shouldRun));
   const { runBankOpeningRateClosedYearTests } = await import('../regression/bankOpeningRateClosedYearTests.js');
   results.push(...await runBankOpeningRateClosedYearTests(shouldRun));
+  const { runSettlementExchangeDifferenceTests } = await import('../regression/settlementExchangeDifferenceTests.js');
+  results.push(...await runSettlementExchangeDifferenceTests(shouldRun));
+  const { runSettlementExchangeRoundingTests } = await import('../regression/settlementExchangeRoundingTests.js');
+  results.push(...await runSettlementExchangeRoundingTests(shouldRun));
+  const { runRialSettlementTests } = await import('../regression/rialSettlementTests.js');
+  results.push(...await runRialSettlementTests(shouldRun));
+  const { runPartyForeignLeftoverTests } = await import('../regression/partyForeignLeftoverTests.js');
+  results.push(...await runPartyForeignLeftoverTests(shouldRun));
   // 10.3 package 5: cheque event privacy, masked old event rows, ended session purge, treasury threshold audit
   const { runEventLoginPrivacyTests } = await import('../regression/eventLoginPrivacyTests.js');
   results.push(...await runEventLoginPrivacyTests(shouldRun));

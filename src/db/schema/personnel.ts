@@ -71,6 +71,27 @@ export const personnel = pgTable('personnel', {
 }));
 registerColumnRef('personnel.id', () => personnel.id);
 
+/**
+ * v12 (full review fixes, package 2): the salaries of a personnel by their start day (`SalaryTerm` in
+ * src/lib/payroll/salaryTerms.ts). A personnel has rows here only once a second salary was entered: then every salary, the
+ * first one with `effective_from` '' (from the start of the cooperation), and the last one is also `personnel.salary_type` and
+ * `personnel.monthly_salary`. Written only by `writeSalaryTerms` with the version of the personnel.
+ */
+export const personnelSalaryTerms = pgTable('personnel_salary_terms', {
+  id: serial('id').primaryKey(),
+  personnelId: integer('personnel_id').notNull().references(() => personnel.id),
+  effectiveFrom: text('effective_from').notNull().default(''),
+  salaryType: text('salary_type').notNull().default('none'),
+  monthlySalary: moneyNumeric('monthly_salary').notNull().default(sql`0`),
+  createdById: integer('created_by_id').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  isDeleted: integer('is_deleted').notNull().default(0),
+}, (table) => ({
+  uq_personnel_salary_terms_active: uniqueIndex('uq_personnel_salary_terms_active').on(table.personnelId, table.effectiveFrom).where(sql`${table.isDeleted} = 0`),
+  idx_personnel_salary_terms_personnel_id: index('idx_personnel_salary_terms_personnel_id').on(table.personnelId),
+  idx_personnel_salary_terms_created_by_id: index('idx_personnel_salary_terms_created_by_id').on(table.createdById).where(sql`${table.createdById} IS NOT NULL`),
+}));
+
 export const taskCategories = pgTable('task_categories', {
   id: serial('id').primaryKey(),
   name: text('name').notNull().unique(),

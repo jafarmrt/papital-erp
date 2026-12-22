@@ -18,6 +18,7 @@ import { assertWithinDocumentRemaining, lockSettlementDocument } from './documen
 import { assertTreasuryDocumentLink, resolveTreasuryPartyName } from './treasuryLinks.js';
 import { exactTreasuryAmount } from './treasuryAmount.js';
 import { assertNoOpenSiteOrderSettlement } from './siteOrderSettlement.js';
+import { settlingSide } from '../../../lib/treasury/foreignSettlement.js';
 
 /**
  * v11 phase 6.1t (M11 / U2, decision ت۵۲-۵): a receipt or payment of the treasury form, or a cheque, settles one or more
@@ -31,6 +32,8 @@ import { assertNoOpenSiteOrderSettlement } from './siteOrderSettlement.js';
  * - Each part is above zero, one per document, at most the document's remaining amount (`assertWithinDocumentRemaining`,
  *   the document locked `FOR NO KEY UPDATE` first, in id order), and all parts together at most the source's amount; the
  *   rest stays on account.
+ * - A rial receipt or payment that settles a foreign balance (v12, `settlingSide`) is put on documents of that currency, in
+ *   that currency: its parts together are at most the units its rials came to.
  * - Writing a new set replaces the old one (old rows keep `is_deleted = 1`); a treasury row linked to one document
  *   directly leaves that link in the same transaction. An empty set puts the whole amount on account.
  * - Lock order: a treasury source locks its documents (60) and then its row (80); a cheque source its cheque (20) and
@@ -214,7 +217,7 @@ async function readSourceAllocationsIn(tx: DbExecutor, source: { treasuryId: num
     const views = live
       ? await sourceAllocationViews(tx, { kind: 'treasury', id: row.id, number: row.transactionNumber, date: String(row.date).slice(0, 10), status: row.method })
       : [];
-    return { ...sourceSummary('treasury', row.id, row.amount, views, row.documentId ?? null), directDocumentId: row.documentId ?? null };
+    return { ...sourceSummary('treasury', row.id, settlingSide(row).amount, views, row.documentId ?? null), directDocumentId: row.documentId ?? null };
   }
   const [cheque] = await tx.select().from(cheques).where(and(eq(cheques.id, source.chequeId), eq(cheques.isDeleted, 0)));
   if (!cheque) throw new NotFoundError('چک یافت نشد');
@@ -279,7 +282,7 @@ async function replaceTreasuryAllocations(
   const [peek] = await tx.select().from(treasuryTransactions)
     .where(and(eq(treasuryTransactions.id, id), eq(treasuryTransactions.isDeleted, 0)));
   if (!peek) throw new NotFoundError('تراکنش خزانه یافت نشد');
-  const parts = normalizeAllocations(params.allocations, peek.amount.toString());
+  const parts = normalizeAllocations(params.allocations, fin(settlingSide(peek).amount).toString());
   // the documents first (level 60), then the row (level 80); a void of the row waits here or is seen below
   for (const part of parts) await lockSettlementDocument(tx, part.documentId);
   const [row] = await tx.select().from(treasuryTransactions)
@@ -292,11 +295,13 @@ async function replaceTreasuryAllocations(
   const direction: AllocationDirection = row.type === 'payment' ? 'payment' : 'receipt';
   if (row.type !== 'receipt' && row.type !== 'payment') throw notAllocatable(`تراکنش «${row.transactionNumber}» دریافت یا پرداخت نیست.`);
   assertAllocatableParty(direction, row.partyType || 'other');
+  // the row's own currency and amount, or the foreign units a rial row settles
+  const side = settlingSide(row);
 
   const before = await sourceAllocationViews(tx, { kind: 'treasury', id: row.id, number: row.transactionNumber, date: String(row.date).slice(0, 10), status: row.method });
   const previousDocumentId = row.documentId ?? null;
   // v11 phase 7.2 (F2): what a row dated in a closed year settles does not change
-  const beforeParts = previousDocumentId !== null ? [...before, { documentId: previousDocumentId, amount: row.amount }] : before;
+  const beforeParts = previousDocumentId !== null ? [...before, { documentId: previousDocumentId, amount: side.amount }] : before;
   const changedTreasuryDocuments = changedSettlementDocuments(beforeParts, parts);
   if (changedTreasuryDocuments.length > 0) {
     await assertSettlementOutsideClosedYears(tx, { sourceDate: String(row.date), action: `نشاندن تراکنش «${row.transactionNumber}» روی سندها` });
@@ -310,14 +315,14 @@ async function replaceTreasuryAllocations(
   }
   const partyName = (await resolveTreasuryPartyName(tx, row.partyType || 'other', row.partyId)) ?? row.partyName;
   await lockAndCheckAllocationTargets(tx, {
-    direction, partyType: row.partyType || 'other', partyId: row.partyId ?? null, partyName, currency: row.currency || 'IRR',
-  }, parts, keptAmounts(before, { documentId: previousDocumentId, amount: row.amount }));
+    direction, partyType: row.partyType || 'other', partyId: row.partyId ?? null, partyName, currency: side.currency,
+  }, parts, keptAmounts(before, { documentId: previousDocumentId, amount: side.amount }));
   await insertAllocations(tx, { treasuryTransactionId: row.id }, parts, params.userId);
 
   const after = await sourceAllocationViews(tx, { kind: 'treasury', id: row.id, number: row.transactionNumber, date: String(row.date).slice(0, 10), status: row.method });
   const refs = await documentRefs(tx, [...after.map(a => a.documentId), ...(previousDocumentId ? [previousDocumentId] : [])]);
   const beforeText = previousDocumentId !== null
-    ? `«${refs.get(previousDocumentId) ?? previousDocumentId}» ${formatPersianNumber(fin(row.amount).toNumber(), 4)}`
+    ? `«${refs.get(previousDocumentId) ?? previousDocumentId}» ${formatPersianNumber(fin(side.amount).toNumber(), 4)}`
     : partsText(before, refs);
   await logActivity({
     tx,
@@ -332,7 +337,7 @@ async function replaceTreasuryAllocations(
       after: { documentId: null, allocations: after.map(a => ({ documentId: a.documentId, amount: a.amount })) },
     },
   });
-  return sourceSummary('treasury', row.id, row.amount, after, null);
+  return sourceSummary('treasury', row.id, side.amount, after, null);
 }
 
 async function replaceChequeAllocations(

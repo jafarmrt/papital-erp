@@ -1,6 +1,6 @@
 import { jalaliMonthLabel } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import type { FixedSalaryMonthShare } from './fixedSalaryProration.js';
+import { FIXED_SALARY_REMAINDER_LABEL, type FixedSalaryMonthShare } from './fixedSalaryProration.js';
 
 /**
  * v9.0.328 (TD-815، B12P-12): ردیف‌های حقوق ثابت فیش چاپی، به تفکیک ماه شمسی. پیش‌تر هر حقوق ثابت یک ردیف «۱ دوره ماهانه»
@@ -10,7 +10,7 @@ import type { FixedSalaryMonthShare } from './fixedSalaryProration.js';
 export interface PayslipFixedSalaryRow {
   /** ماه شمسی («مهر ۱۴۰۵») یا، در فیش قدیمی، تهی تا بازه خود فیش نشان داده شود */
   month: string;
-  /** «۱۵ روز از ۳۰ روز» یا «۱ ماه کامل» */
+  /** «۱۵ روز از ۳۰ روز»، «۱ ماه کامل» یا «مانده یا تفاوت حقوق ماه» */
   share: string;
   amount: number;
 }
@@ -29,7 +29,8 @@ export function payslipFixedSalaryRows(payroll: PayslipFixedSalarySource): Paysl
     .filter(m => Number(m.amount) > 0)
     .map(m => ({
       month: jalaliMonthLabel(m.month),
-      share: `${toPersianDigits(String(m.days))} روز از ${toPersianDigits(String(m.monthDays))} روز`,
+      // v12: روزهای این ماه در فیش پیشین آمده و این فیش فقط مانده یا تفاوت حقوق همان روزها را می‌دهد
+      share: m.days === 0 ? FIXED_SALARY_REMAINDER_LABEL : `${toPersianDigits(String(m.days))} روز از ${toPersianDigits(String(m.monthDays))} روز`,
       amount: Number(m.amount),
     }));
 }

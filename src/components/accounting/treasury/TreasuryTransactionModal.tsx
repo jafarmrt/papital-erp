@@ -26,6 +26,8 @@ import { RialEquivalent } from '../../common/RialEquivalent';
 import { DialogLayer } from '../../common/DialogLayer';
 import { SettlementAllocationField, useCanSettleOnDocuments, type SettlementFieldState } from './SettlementAllocationField';
 import { PAYMENT_METHOD_LABELS } from '../../../lib/treasury/treasuryExport';
+import { ForeignSettlementFields } from './ForeignSettlementFields';
+import { foreignSettlementAmount } from '../../../lib/treasury/foreignSettlement';
 
 interface TreasuryTransactionModalProps {
   isOpen: boolean;
@@ -73,6 +75,9 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
     exchangeRate: 0,
     // v12 colleague sales part B2: rials per euro of a rial «حساب جاری شریک» row
     partnerEuroRate: 0,
+    // v12: the foreign balance of a customer or supplier a rial row settles, at the agreed rials per unit
+    settlementCurrency: '',
+    settlementRate: 0,
     trackingNumber: '',
     description: '',
     createVoucher: true,
@@ -115,10 +120,19 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
         trackingNumber: '',
         description: '',
         projectId: null,
+        settlementCurrency: '',
+        settlementRate: 0,
         attachments: [],
       }));
     }
   }, [isOpen, type]);
+
+  const chosenBank = (Array.isArray(bankAccounts) ? bankAccounts : []).find(b => b.id === formData.bankAccountId);
+  const recordsVoucher = canSkipVoucher ? formData.createVoucher : true;
+  // rials of a rial account that go to or come from a chosen customer or supplier may settle a foreign balance
+  const maySettleForeign = Boolean(chosenBank && formData.partyId) && recordsVoucher && (chosenBank?.currency || 'IRR').toUpperCase() === 'IRR'
+    && (formData.partyType === 'customer' || formData.partyType === 'supplier');
+  const settlesForeign = maySettleForeign && formData.settlementCurrency !== '';
 
   // Live Double-Entry Voucher Preview with debounce and AbortController
   useEffect(() => {
@@ -147,6 +161,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
               partyName: formData.partyName,
               purpose: formData.partyType === 'personnel' ? (formData.purpose || undefined) : undefined,
               contraAccountId: needsChosenContraAccount(formData.partyType, formData.purpose) ? formData.contraAccountId : null,
+              settlementCurrency: settlesForeign ? formData.settlementCurrency : undefined,
             }),
             signal: controller.signal,
           }
@@ -178,6 +193,8 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
     formData.partyName,
     formData.purpose,
     formData.contraAccountId,
+    formData.settlementCurrency,
+    settlesForeign,
   ]);
 
   if (!isOpen) return null;
@@ -207,6 +224,8 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
         exchangeRate: bankCurrency !== 'IRR' && formData.exchangeRate > 0 ? formData.exchangeRate : undefined,
         partnerEuroRate: formData.partyType === 'personnel' && formData.purpose === 'partner_account' && bankCurrency === 'IRR' && formData.partnerEuroRate > 0
           ? formData.partnerEuroRate : undefined,
+        settlementCurrency: settlesForeign ? formData.settlementCurrency : undefined,
+        settlementRate: settlesForeign && formData.settlementRate > 0 ? formData.settlementRate : undefined,
         createVoucher: canSkipVoucher ? formData.createVoucher : true,
         allocations: settlementQuery ? settlement.parts : undefined,
       });
@@ -243,8 +262,10 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
   const inputCurrency = isForeignBank ? String(selectedBank?.currency).toUpperCase() : 'IRR';
   // a receipt from a chosen customer or a payment to a chosen supplier may settle its open documents
   const settlementQuery = canSettleOnDocuments && formData.partyId && (isReceipt ? formData.partyType === 'customer' : formData.partyType === 'supplier')
-    ? { direction: formData.type, partyType: formData.partyType, partyId: formData.partyId, partyName: formData.partyName, currency: inputCurrency }
+    ? { direction: formData.type, partyType: formData.partyType, partyId: formData.partyId, partyName: formData.partyName, currency: settlesForeign ? formData.settlementCurrency : inputCurrency }
     : null;
+  // what the documents take: the amount itself, or the foreign units the rials come to
+  const settlementAmount = settlesForeign ? foreignSettlementAmount(formData.amount || 0, formData.settlementRate).toNumber() : formData.amount;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 backdrop-blur-xs">
@@ -345,7 +366,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
               <div>
                 <label htmlFor={`${fieldId}-exchange-rate`} className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">
                   <span>نرخ تسعیر {selectedBank?.currency} (ریال برای هر واحد) *</span>
-                  <HelpBadge text="تراکنش حساب ارزی بدون نرخ تسعیر ثبت نمی‌شود؛ سند حسابداری با همین نرخ به ریال تسعیر می‌شود." />
+                  <HelpBadge text="تراکنش حساب ارزی بدون نرخ تسعیر ثبت نمی‌شود؛ سند حسابداری با همین نرخ به ریال تسعیر می‌شود و اگر با نرخ ماندهٔ مشتری یا تأمین‌کننده فرق داشته باشد، تفاوت به سود یا زیان تسعیر ارز می‌رود." />
                 </label>
                 <DecimalInput
                   id={`${fieldId}-exchange-rate`}
@@ -515,12 +536,22 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
               </div>
             </div>
 
+            {maySettleForeign && (
+              <ForeignSettlementFields
+                currency={formData.settlementCurrency}
+                rate={formData.settlementRate}
+                amount={formData.amount}
+                isCustomer={formData.partyType === 'customer'}
+                onChange={patch => setFormData(prev => ({ ...prev, ...patch }))}
+              />
+            )}
+
             {settlementQuery && (
               <SettlementAllocationField
                 key={`${settlementQuery.direction}-${settlementQuery.partyId}-${settlementQuery.currency}`}
                 query={settlementQuery}
-                amount={formData.amount}
-                currency={inputCurrency}
+                amount={settlementAmount}
+                currency={settlementQuery.currency}
                 appCurrency={appCurrency}
                 partyLabel={isReceipt ? 'مشتری' : 'تامین‌کننده'}
                 onChange={setSettlement}

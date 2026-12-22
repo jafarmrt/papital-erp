@@ -212,6 +212,7 @@ export async function cleanupAllTestFixtures(): Promise<void> {
     await orm.execute(sql`DELETE FROM settlement_allocations WHERE running_account_personnel_id IN (${markerPersonnel})`);
     await orm.execute(sql`UPDATE documents SET running_account = '', running_account_personnel_id = NULL WHERE running_account_personnel_id IN (${markerPersonnel})`);
     await orm.execute(sql`UPDATE customers SET running_account = '', personnel_id = NULL WHERE personnel_id IN (${markerPersonnel})`);
+    await orm.execute(sql`DELETE FROM personnel_salary_terms WHERE personnel_id IN (${markerPersonnel})`);
     await orm.execute(sql`DELETE FROM personnel WHERE full_name ILIKE ${MARKER_PAT}`);
   } catch (err: any) {
     logger.warn(`[TestDbHelper] Error cleaning piecework fixtures: ${err.message}`);

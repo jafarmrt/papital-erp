@@ -6,9 +6,11 @@ import { fin, type DecimalValue } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
 import { daysInclusive, eidiFromAccrual, isEidiCovered, suggestEidiPayslip, EIDI_OVERRIDE_REASON_MAX, type EidiPayslipSuggestion } from '../../lib/payroll/eidi.js';
 import { serviceEndOf, serviceStartOf } from '../../lib/payroll/payrollPeriod.js';
+import { lastFixedSalaryBetween } from '../../lib/payroll/salaryTerms.js';
 import { isoToJalaliDate, jalaliYearBounds } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { VoucherSyncService } from '../accounting/voucherSync.service.js';
+import { salaryTermsOfPersonnel } from '../personnel/personnelSalaryTerms.js';
 import { auditPayrollIssued } from './pieceworkAudit.js';
 import { eidiPersonnel, eidiRatesOf, eidiRatesOfYear, eidiYearTotals, type EidiYearTotals } from './payrollEidi.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
@@ -72,7 +74,8 @@ async function previewWith(db: DbExecutor, person: PersonnelRow, year: number): 
     accruedApproved: totals.accruedApproved,
     issuedFromAccrual: totals.issuedFromAccrual,
     issuedTotal: totals.issuedTotal,
-    monthlySalary: person.monthlySalary ?? 0,
+    // v12: the last fixed salary of the year (or of the service), not the salary of today
+    monthlySalary: lastFixedSalaryBetween(await salaryTermsOfPersonnel(db, person), period.startIso, period.endIso),
     workedDays: period.workedDays,
     yearDays: period.yearDays,
     covered: eidiCovered,
