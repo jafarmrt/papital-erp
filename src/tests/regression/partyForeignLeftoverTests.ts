@@ -8,6 +8,8 @@ import { brief } from './receiptsOnInvoicesV11Tests.js';
 import { currencyWorld } from './settlementExchangeRoundingTests.js';
 
 type Party = { id: number; name: string };
+/** a listed row: the party, the currency and parts of its text */
+type Wanted = [Party, string, string[]];
 const MILLION = 1_000_000;
 
 /**
@@ -31,17 +33,17 @@ export async function runPartyForeignLeftoverTests(shouldRun: ShouldRun): Promis
         if (test.count !== (test.items ?? []).length || test.status !== (test.count > 0 ? 'warning' : 'healthy')) problems.push(`count ${test.count}, status ${test.status}, ${(test.items ?? []).length} rows`);
         return test;
       };
-      const expectListed = async (step: string, wanted: Array<[Party, string, string[]]>, message: string[] = []) => {
+      const expectListed = async (step: string, wanted: Wanted[], message: string[] = []) => {
         const test = await check();
         const left = [...(test.items ?? [])];
         for (const [party, currency, parts] of wanted) {
           const at = left.findIndex(i => i.title === party.name && String(i.subtitle).includes(currency));
           if (at < 0) { problems.push(`${step}: ${party.name} is not listed in ${currency}`); continue; }
           const text = String(left.splice(at, 1)[0].details);
-          for (const x of parts.filter(part => !text.includes(part))) problems.push(`${step}: «${x}» is not in «${text}»`);
+          for (const x of parts.filter(part => !text.includes(part))) problems.push(`${step}: "${x}" is not in "${text}"`);
         }
         if (left.length > 0) problems.push(`${step}: also listed ${left.map(i => `${i.title} ${i.details}`).join(' / ')}`);
-        for (const x of message.filter(part => !test.message.includes(part))) problems.push(`${step}: «${x}» is not in «${test.message}»`);
+        for (const x of message.filter(part => !test.message.includes(part))) problems.push(`${step}: "${x}" is not in "${test.message}"`);
       };
       const foreign = (docType: 'invoice' | 'receipt', party: Party, price: number, exchangeRate: number, currency = 'USD') => w.doc(docType, party, price, 'final', { currency, exchangeRate });
       /** a settlement as v12.6.3 stored it: the party's row at the money's own rate and no exchange row */
@@ -112,7 +114,7 @@ export async function runPartyForeignLeftoverTests(shouldRun: ShouldRun): Promis
       await orm.update(customers).set({ isDeleted: 1 }).where(eq(customers.id, gone.id));
 
       const before = await orm.select({ n: count() }).from(journalVouchers);
-      await expectListed('leftovers', [
+      const leftovers: Wanted[] = [
         [customer, 'USD', ['۱۰٬۰۰۰٬۰۰۰ ریال بستانکار مانده', '۱۲۰۱', '۱۰۰ دلار بدهکار با نرخ ۶۰۰٬۰۰۰؛', '۱۰۰ دلار بستانکار با نرخ ۵۰۰٬۰۰۰؛', '۵۲۰۱', '۱۰٬۰۰۰٬۰۰۰ ریال بستانکار.']],
         [customer, 'EUR', ['۵۰۰٬۰۰۰ ریال بدهکار مانده', '۱۰ یورو بدهکار با نرخ ۷۵۰٬۰۰۰؛', '۱۰ یورو بستانکار با نرخ ۸۰۰٬۰۰۰؛', '۷۰۰۸', '۵۰۰٬۰۰۰ ریال بدهکار.']],
         [dear, 'USD', ['۶٬۰۰۰٬۰۰۰ ریال بدهکار مانده', '۳۰۰۱', '۲۰۰ دلار بدهکار با نرخ ۵۰۰٬۰۰۰؛', '۲۰۰ دلار بستانکار با نرخ ۵۳۰٬۰۰۰؛', '۷۰۰۸']],
@@ -121,7 +123,9 @@ export async function runPartyForeignLeftoverTests(shouldRun: ShouldRun): Promis
         [mixed, 'USD', ['۱۰٬۰۰۰٬۰۰۰ ریال بدهکار مانده', '۱۰۰ دلار بستانکار با نرخ ۶۰۰٬۰۰۰؛', 'ردیف سوم را به جای حساب تسعیر روی «۱۲۰۱']],
         [evenly, 'USD', ['۱٬۰۰۰٬۰۰۰ ریال بستانکار مانده']],
         [evenly, 'EUR', ['۱٬۰۰۰٬۰۰۰ ریال بدهکار مانده']],
-      ], ['۱ حساب ارزی که ردیف بی نرخ دارد', '۱ حساب ارزی از طرف حساب‌های حذف‌شده']);
+      ];
+      const counted = ['۱ حساب ارزی که ردیف بی نرخ دارد', '۱ حساب ارزی از طرف حساب‌های حذف‌شده'];
+      await expectListed('leftovers', leftovers, counted);
       const after = await orm.select({ n: count() }).from(journalVouchers);
       if (after[0].n !== before[0].n) problems.push('the health check wrote a voucher');
 
@@ -146,7 +150,8 @@ export async function runPartyForeignLeftoverTests(shouldRun: ShouldRun): Promis
       await correct(mixed, '1201', 100, 500_000, 600_000, 'USD', true);
       await correct(evenly, '1201', 10, 600_000, 500_000);
       await correct(evenly, '1201', 10, 700_000, 800_000, 'EUR');
-      await expectListed('a part corrected', [[customer, 'USD', ['۶٬۰۰۰٬۰۰۰ ریال بستانکار مانده', '۱۰۰ دلار بدهکار با نرخ ۵۶۰٬۰۰۰؛', '۱۰۰ دلار بستانکار با نرخ ۵۰۰٬۰۰۰؛']]]);
+      const rest: Wanted[] = [[customer, 'USD', ['۶٬۰۰۰٬۰۰۰ ریال بستانکار مانده', '۱۰۰ دلار بدهکار با نرخ ۵۶۰٬۰۰۰؛', '۱۰۰ دلار بستانکار با نرخ ۵۰۰٬۰۰۰؛']]];
+      await expectListed('a part corrected', rest);
       await correct(customer, '1201', 100, 560_000, 500_000);
       await expectListed('after the vouchers', []);
 
