@@ -30,6 +30,8 @@ import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { accountCurrencyOf, defaultSettlementAccountId, settlementAccountsFor, halfRemainingAmount } from '../../lib/invoices/settlementAccounts';
 import { settlementDefaultDescription } from '../../lib/invoices/settlementDescription';
 import { DialogLayer } from '../common/DialogLayer';
+import { SettlementRateField } from './SettlementRateField';
+import { isForeignTreasuryCurrency } from '../../lib/treasury/openingRate';
 import { useShownRial } from '../../contexts/RialDisplayContext';
 import { PAYMENT_METHOD_LABELS, treasuryMethodLabel } from '../../lib/treasury/treasuryExport';
 import { useBankAccountOptionsQuery } from '../../hooks/accounting/useTreasuryQueries';
@@ -98,6 +100,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   const defaultAccountPending = useRef(false);
   const [selectedAccountId, setSelectedAccountId] = useState<number | ''>('');
   const [amountStr, setAmountStr] = useState<string>('');
+  const [exchangeRate, setExchangeRate] = useState<string>('');
   const [date, setDate] = useState<string>(getTodayJalaliDate());
   // v8.0.26 (TD-278، تصمیم مالک محصول): تسویه با چک از «مدیریت چک‌های صیادی» ثبت می‌شود، نه از این فرم
   const [method, setMethod] = useState<'pos' | 'bank_transfer' | 'cash'>('pos');
@@ -117,6 +120,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
     const remain = Math.max(0, doc.remainingAmount !== undefined ? doc.remainingAmount : (totalAmt - paidAmt));
     
     setAmountStr(remain > 0 ? String(remain) : '');
+    setExchangeRate('');
     setDate(getTodayJalaliDate());
     setTrackingNumber('');
     
@@ -151,6 +155,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   const paidAmount = Number(doc.paidAmount ?? 0);
   const remainingAmount = Math.max(0, doc.remainingAmount !== undefined ? doc.remainingAmount : (totalAmount - paidAmount));
   const currency = doc.currency || 'IRR';
+  const isForeign = isForeignTreasuryCurrency(currency);
   const usableAccounts = settlementAccountsFor(bankAccounts, currency);
   const isPurchase = ['receipt', 'production_receipt', 'purchase'].includes(doc.type || '');
   const docRef = doc.refNumber || doc.ref_number || '';
@@ -163,6 +168,11 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
 
     if (parsedAmount <= 0) {
       toast.error('لطفاً مبلغ تسویه را به درستی وارد کنید.');
+      return;
+    }
+
+    if (isForeign && !(Number(exchangeRate) > 1)) {
+      toast.error('لطفاً نرخ روز ارز (ریال برای هر واحد) را وارد کنید.');
       return;
     }
 
@@ -184,6 +194,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
         method,
         amount: parsedAmount,
         currency,
+        exchangeRate: isForeign ? exchangeRate : undefined,
         bankAccountId: Number(selectedAccountId),
         partyType: isPurchase ? 'supplier' : 'customer',
         // v9.0.459 (TD-907): شناسه طرف حساب سند تا ردیف سند حسابداری با تغییر نام طرف حساب از کارت او بیرون نیفتد
@@ -339,6 +350,8 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
               </p>
             )}
           </div>
+
+          {isForeign && <SettlementRateField currency={currency} value={exchangeRate} onChange={setExchangeRate} isPurchase={isPurchase} />}
 
           {/* Payment Method Selector */}
           <div>

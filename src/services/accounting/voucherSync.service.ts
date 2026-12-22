@@ -24,6 +24,7 @@ import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
 import { salesReturnKardexUnitCosts } from '../documents/salesReturnCost.js';
 import { documentVoucherPartyId } from '../documents/documentParty.js';
 import { runningAccountVoucherSide } from './runningAccountVoucher.js';
+import { withExchangeDifference, type DocumentVoucherParty } from './documentExchangeDifference.js';
 import { kardexInCostByItem } from './productionReceiptCost.js';
 import { projectProductionCreditRows } from './productionWipCredit.js';
 import { documentOutflowCost } from './outflowVoucherCost.js';
@@ -399,17 +400,22 @@ export class VoucherSyncService {
         eq(journalVouchers.isDeleted, 0)
       ));
 
+    // P1-02 (H-01): اسناد تاییدشده و قطعی هرگز نباید با بهای تمام‌شده روز بازنویسی شوند
+    if (existingVoucher?.status === 'permanent' || existingVoucher?.status === 'approved') {
+      return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
+    }
+    // v12: an invoice that uses up the customer's advance settles it at the advance's own rate, with the exchange difference
+    const voucherRows = await withExchangeDifference(executor, voucherItems, {
+      accountId: runningSide?.account.id ?? customerAcc.id, detailedType: runningSide ? 'personnel' : 'customer', partyId: runningSide ? null : matchedCustomerId,
+      voucherId: existingVoucher?.id, of: `فاکتور فروش شماره ${doc.refNumber}`,
+    });
     let resultVoucher: JournalVoucher | null = null;
     if (existingVoucher) {
-      // P1-02 (H-01): اسناد تاییدشده و قطعی هرگز نباید با بهای تمام‌شده روز بازنویسی شوند
-      if (existingVoucher.status === 'permanent' || existingVoucher.status === 'approved') {
-        return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
-      }
       resultVoucher = await VoucherService.updateJournalVoucher(existingVoucher.id, {
         date: docDate,
         voucherType: 'sales',
         description: `ثبت فاکتور فروش شماره ${doc.refNumber} به نام ${doc.buyerName || 'مشتری'}${totalDiscountNum.isPositive() ? ' (همراه با تخفیف)' : ''}${vatAmount.isPositive() ? ' (شامل ارزش‌افزوده)' : ''}`,
-        items: voucherItems,
+        items: voucherRows,
       }, tx);
     } else {
       resultVoucher = await VoucherService.createJournalVoucher({
@@ -424,7 +430,7 @@ export class VoucherSyncService {
         currency: doc.currency || 'IRR',
         userId: options?.userId,
         username: options?.username,
-        items: voucherItems
+        items: voucherRows,
       }, tx);
     }
 
@@ -723,17 +729,21 @@ export class VoucherSyncService {
         eq(journalVouchers.isDeleted, 0)
       ));
 
+    // P1-02 (H-01): اسناد تاییدشده و قطعی خرید هرگز نباید با سنک مجدد بازنویسی شوند
+    if (existingVoucher?.status === 'permanent' || existingVoucher?.status === 'approved') {
+      return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
+    }
+    // v12: a purchase that uses up an advance to the supplier settles it at the advance's own rate, with the exchange difference
+    const voucherRows = supplierAcc ? await withExchangeDifference(executor, voucherItems, {
+      accountId: supplierAcc.id, detailedType: 'supplier', partyId: matchedSupplierId, voucherId: existingVoucher?.id, of: `فاکتور خرید / رسید شماره ${doc.refNumber}`,
+    }) : voucherItems;
     let resultVoucher: JournalVoucher | null = null;
     if (existingVoucher) {
-      // P1-02 (H-01): اسناد تاییدشده و قطعی خرید هرگز نباید با سنک مجدد بازنویسی شوند
-      if (existingVoucher.status === 'permanent' || existingVoucher.status === 'approved') {
-        return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
-      }
       resultVoucher = await VoucherService.updateJournalVoucher(existingVoucher.id, {
         date: docDate,
         voucherType,
         description: voucherDesc,
-        items: voucherItems,
+        items: voucherRows,
       }, tx);
     } else {
       resultVoucher = await VoucherService.createJournalVoucher({
@@ -748,7 +758,7 @@ export class VoucherSyncService {
         currency: doc.currency || 'IRR',
         userId: options?.userId,
         username: options?.username,
-        items: voucherItems
+        items: voucherRows,
       }, tx);
     }
 
@@ -834,6 +844,7 @@ export class VoucherSyncService {
 
     let voucherType: JournalVoucher['voucherType'] = 'general';
     let voucherDescription = '';
+    let returnParty: Pick<DocumentVoucherParty, 'accountId' | 'detailedType' | 'partyId'> | null = null;
     const voucherItems: {
       accountId: number;
       detailedType?: 'none' | 'customer' | 'supplier' | 'personnel' | 'project' | 'bank_account' | 'other';
@@ -1077,6 +1088,9 @@ export class VoucherSyncService {
           .from(documents).where(eq(documents.id, doc.returnOfDocumentId))
         : [];
       const returnRunningSide = returnedInvoice ? await runningAccountVoucherSide(executor, returnedInvoice) : null;
+      returnParty = returnRunningSide
+        ? { accountId: returnRunningSide.account.id, detailedType: 'personnel', partyId: null }
+        : { accountId: customerAcc.id, detailedType: 'customer', partyId: matchedCustomerId };
       if (customerReturnCredit.isPositive() && returnRunningSide) {
         voucherItems.push({
           accountId: returnRunningSide.account.id,
@@ -1171,13 +1185,17 @@ export class VoucherSyncService {
         eq(journalVouchers.isDeleted, 0)
       ));
 
+    // P1-02 (H-01): اسناد تاییدشده و قطعی حواله/مرجوعی هرگز نباید با سنک مجدد بازنویسی شوند
+    if (existingVoucher?.status === 'permanent' || existingVoucher?.status === 'approved') {
+      return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
+    }
+    // v12: a sales return credits the customer at the sale's rate; one that closes the balance leaves no rials behind
+    const voucherRows = returnParty ? await withExchangeDifference(executor, voucherItems, {
+      ...returnParty, voucherId: existingVoucher?.id, keepsRate: true, of: `برگشت از فروش شماره ${doc.refNumber}`,
+    }) : voucherItems;
     const voucherCurrency = doc.type === 'return' ? (doc.currency || 'IRR') : 'IRR';
     let resultVoucher: JournalVoucher | null = null;
     if (existingVoucher) {
-      // P1-02 (H-01): اسناد تاییدشده و قطعی حواله/مرجوعی هرگز نباید با سنک مجدد بازنویسی شوند
-      if (existingVoucher.status === 'permanent' || existingVoucher.status === 'approved') {
-        return VoucherService.getJournalVoucherById(existingVoucher.id, tx);
-      }
       // v12: a draft written before its rows were rial keeps no foreign header over them
       if ((existingVoucher.currency || 'IRR') !== voucherCurrency) {
         await executor.update(journalVouchers).set({ currency: voucherCurrency }).where(eq(journalVouchers.id, existingVoucher.id));
@@ -1186,7 +1204,7 @@ export class VoucherSyncService {
         date: docDate,
         voucherType,
         description: voucherDescription,
-        items: voucherItems,
+        items: voucherRows,
       }, tx);
     } else {
       resultVoucher = await VoucherService.createJournalVoucher({
@@ -1201,7 +1219,7 @@ export class VoucherSyncService {
         currency: voucherCurrency,
         userId: options?.userId,
         username: options?.username,
-        items: voucherItems
+        items: voucherRows,
       }, tx);
     }
 

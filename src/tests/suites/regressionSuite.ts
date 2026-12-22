@@ -11172,6 +11172,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runBankOpeningRateTests(shouldRun));
   const { runBankOpeningRateClosedYearTests } = await import('../regression/bankOpeningRateClosedYearTests.js');
   results.push(...await runBankOpeningRateClosedYearTests(shouldRun));
+  const { runSettlementExchangeDifferenceTests } = await import('../regression/settlementExchangeDifferenceTests.js');
+  results.push(...await runSettlementExchangeDifferenceTests(shouldRun));
+  const { runSettlementExchangeRoundingTests } = await import('../regression/settlementExchangeRoundingTests.js');
+  results.push(...await runSettlementExchangeRoundingTests(shouldRun));
   // 10.3 package 5: cheque event privacy, masked old event rows, ended session purge, treasury threshold audit
   const { runEventLoginPrivacyTests } = await import('../regression/eventLoginPrivacyTests.js');
   results.push(...await runEventLoginPrivacyTests(shouldRun));

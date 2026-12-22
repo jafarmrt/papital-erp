@@ -57,7 +57,7 @@ export function OpeningRateField({ currency, initialBalance, value, onChange, er
       {approved && corrected && (
         <p data-testid="opening-rate-correction" className="text-[11px] font-bold text-amber-700 dark:text-amber-300 mt-1 leading-5">
           {corrected.equals(approved.rial)
-            ? <>سند افتتاحیهٔ این حساب تأیید شده است. با ذخیره، برای هر روزی که ارزش موجودی اولیه با نرخ دیگری در دفتر مانده یک سند اصلاحی پیش‌نویس ساخته می‌شود؛ ارزش امروز ({rial.amount(approved.rial)}) و موجودی ارزی تغییر نمی‌کند.</>
+            ? <>سند افتتاحیهٔ این حساب تأیید شده است. با ذخیره، برای هر روزی که ارزش موجودی اولیه با نرخ دیگری در دفتر مانده یک سند اصلاحی پیش‌نویس ساخته می‌شود که پس از تأیید حسابدار اثر می‌کند؛ ارزش امروز آن در دفتر ({rial.amount(approved.rial)}) و موجودی ارزی تغییر نمی‌کند.</>
             : <>سند افتتاحیهٔ این حساب تأیید شده و ارزش آن در دفتر {rial.amount(approved.rial)} است. با ذخیره، سند اصلاحی پیش‌نویس ساخته می‌شود (برای هر روزی که موجودی اولیه تغییر کرده، یک سند) و پس از تأیید حسابدار این ارزش {rial.amount(corrected.toNumber())} می‌شود؛ موجودی ارزی تغییر نمی‌کند.</>}
         </p>
       )}

@@ -4,6 +4,7 @@ import { journalVoucherItems, journalVouchers } from '../../../db/schema.js';
 import { ValidationError } from '../../../errors/customErrors.js';
 import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { PARTNER_ACCOUNT_CURRENCY } from '../../../lib/accounting/runningAccount.js';
+import { exchangeDifferenceRow, type ExchangeAccounts } from '../../../lib/accounting/partyForeignBalance.js';
 
 /**
  * v12 colleague sales part B2 (docs/roadmap/V12_COLLEAGUE_SALES_START_PLAN.md, owner's decisions of 7 Azar 1405): a
@@ -21,10 +22,8 @@ import { PARTNER_ACCOUNT_CURRENCY } from '../../../lib/accounting/runningAccount
  * The caller passes the mapped accounts, so this treasury file imports no other core package (package boundary).
  */
 
-export interface PartnerMoveAccounts {
+export interface PartnerMoveAccounts extends ExchangeAccounts {
   partner: { id: number } | null;
-  gain: { id: number } | null;
-  loss: { id: number } | null;
 }
 
 export interface PartnerOpenBalance {
@@ -153,14 +152,8 @@ export async function partnerMoveRows(tx: DbExecutor, input: PartnerMoveInput, a
     ? [{ ...bankRow, debit: input.amount, credit: fin(0) }, { ...partnerRow, debit: fin(0), credit: euros }]
     : [{ ...partnerRow, debit: euros, credit: fin(0) }, { ...bankRow, debit: fin(0), credit: input.amount }];
   if (!exchange.isZero()) {
-    const gain = exchange.isPositive();
-    const fxAccount = gain ? accounts.gain : accounts.loss;
-    if (!fxAccount) throw unreadable(gain ? 'سود تسعیر ارز' : 'زیان تسعیر ارز');
-    rows.push({
-      accountId: fxAccount.id, detailedType: 'personnel', detailedId: input.personnelId, detailedName: input.partnerName,
-      debit: gain ? fin(0) : exchange.abs(), credit: gain ? exchange : fin(0), currency: 'IRR', exchangeRate: fin(1),
-      description: `${gain ? 'سود' : 'زیان'} تسعیر ${input.type === 'receipt' ? 'دریافت' : 'پرداخت'} یورویی حساب جاری شریک ${input.partnerName}`,
-    });
+    rows.push(exchangeDifferenceRow(exchange, accounts, { detailedType: 'personnel', detailedId: input.personnelId, detailedName: input.partnerName },
+      `${input.type === 'receipt' ? 'دریافت' : 'پرداخت'} یورویی حساب جاری شریک ${input.partnerName}`));
   }
   return { rows, euros, exchange };
 }
