@@ -398,7 +398,14 @@
       "idx": 56,
       "version": "7",
       "when": 1800183100000,
-      "tag": "0056_bank_opening_exchange_rate",
+      "tag": "0056_payslip_version_and_amounts_editor",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1800193100000,
+      "tag": "0057_bank_opening_exchange_rate",
       "breakpoints": true
     }
   ]

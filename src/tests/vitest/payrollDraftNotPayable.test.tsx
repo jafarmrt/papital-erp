@@ -22,7 +22,7 @@ afterEach(cleanup);
 const noop = () => undefined;
 const payslip = (id: number, status: PieceworkPayroll['status']): PieceworkPayroll => ({
   id, payrollNumber: `PAY-${id}`, personnelId: 5, personnelName: 'کارگر', startDate: '2026-08-23', endDate: '2026-09-22', title: 'فیش',
-  totalPieceworkAmount: 1000000, totalBonuses: 0, totalDeductions: 0, netPayable: 1000000, paidAmount: 0, status,
+  totalPieceworkAmount: 1000000, totalBonuses: 0, totalDeductions: 0, netPayable: 1000000, paidAmount: 0, status, version: 3,
 });
 
 // v9.0.269 (TD-816): a draft payslip offers approval, never a payment
@@ -33,7 +33,7 @@ describe('a draft payslip is not payable (TD-816)', () => {
       onUpdateStatus={onUpdateStatus} onDeletePayroll={noop} />);
     expect(screen.getAllByText('ثبت پرداخت')).toHaveLength(1);
     fireEvent.click(screen.getByText('تأیید فیش'));
-    expect(onUpdateStatus).toHaveBeenCalledWith(1, 'approved', 1000000);
+    expect(onUpdateStatus).toHaveBeenCalledWith(expect.objectContaining({ id: 1, version: 3, netPayable: 1000000 }), 'approved');
   });
 
   it('offers no payment on a draft payslip and one on an approved payslip', () => {
@@ -41,7 +41,7 @@ describe('a draft payslip is not payable (TD-816)', () => {
     const { unmount } = renderWithQuery(<PieceworkPayslipModal viewingPayroll={payslip(3, 'draft')} onClose={noop} onUpdateStatus={onUpdateStatus} onDeletePayroll={noop} />);
     expect(screen.queryByText('ثبت پرداخت (از خزانه)')).toBeNull();
     fireEvent.click(screen.getByText('تأیید فیش'));
-    expect(onUpdateStatus).toHaveBeenCalledWith(3, 'approved', 1000000);
+    expect(onUpdateStatus).toHaveBeenCalledWith(expect.objectContaining({ id: 3, version: 3, netPayable: 1000000 }), 'approved');
     unmount();
     renderWithQuery(<PieceworkPayslipModal viewingPayroll={payslip(4, 'approved')} onClose={noop} onUpdateStatus={onUpdateStatus} onDeletePayroll={noop} />);
     expect(screen.getByText('ثبت پرداخت (از خزانه)')).toBeTruthy();

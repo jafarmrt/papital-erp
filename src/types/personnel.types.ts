@@ -112,6 +112,9 @@ export interface PieceworkLog {
   version?: number;
 }
 
+/** v12: an approval or a return to draft goes with the payslip the user saw (its version, and the net of an approval) */
+export type UpdatePayrollStatus = (seen: Pick<PieceworkPayroll, 'id' | 'version' | 'netPayable'>, status: 'draft' | 'approved') => void;
+
 export interface PieceworkPayroll {
   id: number;
   payrollNumber: string;
@@ -168,6 +171,12 @@ export interface PieceworkPayroll {
   createdById?: number | null;
   /** v11: کاربری که فیش را تأیید کرد؛ فیش تأییدشده پیش از v11 آن را ندارد */
   approvedById?: number | null;
+  /** v12: کاربری که آخرین بار مبلغ فیش پیش‌نویس را عوض کرد؛ او هم آن را تأیید نمی‌کند */
+  amountsEditedById?: number | null;
+  /** v12: کاربر پیوندخورده به پرسنل فیش؛ او فیش خودش را تأیید و پرداخت نمی‌کند */
+  personnelUserId?: number | null;
+  /** v12: نسخهٔ فیش که ویرایش، تأیید و بازگشت به پیش‌نویس پس می‌فرستند */
+  version?: number;
   isPrepayment?: number | null;
   prepaymentReason?: string | null;
   voucherId?: number | null;

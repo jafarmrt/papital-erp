@@ -185,6 +185,10 @@ export const pieceworkPayrolls = pgTable('piecework_payrolls', {
   createdById: integer('created_by_id').references(() => users.id),
   // v11 (migration 0012): the user who moved the payslip out of draft; empty on a payslip approved before it was kept
   approvedById: integer('approved_by_id').references(() => users.id),
+  // v12 (migration 0056): the user whose draft edit last changed an amount; they do not approve it (`payrollDuties.ts`)
+  amountsEditedById: integer('amounts_edited_by_id').references(() => users.id),
+  // v12 (migration 0056, AGENTS.md §2.7): sent back by an edit, an approval and a return to draft; stale is 409 OCC_CONFLICT
+  version: integer('version').notNull().default(1),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   isDeleted: integer('is_deleted').default(0),
 }, (table) => ({
@@ -195,6 +199,7 @@ export const pieceworkPayrolls = pgTable('piecework_payrolls', {
   // v9.0.449 (TD-614): an index leading with each foreign key column (migration 0094)
   idx_piecework_payrolls_created_by_id: index('idx_piecework_payrolls_created_by_id').on(table.createdById).where(sql`${table.createdById} IS NOT NULL`),
   idx_piecework_payrolls_approved_by_id: index('idx_piecework_payrolls_approved_by_id').on(table.approvedById).where(sql`${table.approvedById} IS NOT NULL`),
+  idx_piecework_payrolls_amounts_edited_by_id: index('idx_piecework_payrolls_amounts_edited_by_id').on(table.amountsEditedById).where(sql`${table.amountsEditedById} IS NOT NULL`),
   idx_ppay_eidi_year: index('idx_ppay_eidi_year').on(table.personnelId, table.eidiYear).where(sql`${table.eidiYear} IS NOT NULL`),
 }));
 registerColumnRef('pieceworkPayrolls.id', () => pieceworkPayrolls.id);

@@ -1,5 +1,5 @@
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { assertPayrollDutyNotByIssuer } from '../piecework/payrollDuties.js';
+import { assertPayrollDuty } from '../piecework/payrollDuties.js';
 import { auditPayrollPaymentRegistered } from '../piecework/pieceworkAudit.js';
 import {
   pieceworkPayrolls,
@@ -173,8 +173,9 @@ export class PayrollPaymentService {
       if (!isPayablePayrollStatus(payroll.status)) {
         throw new ConflictError(`وضعیت فعلی فیش (${payroll.status}) اجازه ثبت پرداخت ندارد.`);
       }
-      // v10.0.193 (TD-1084): صادرکننده فیش پیش‌نویس را پرداخت نمی‌کند؛ v11: پس از تأیید کاربر دیگری می‌پردازد
-      await assertPayrollDutyNotByIssuer(tx, payroll, input.userId, 'pay');
+      // v10.0.193 (TD-1084): صادرکننده فیش پیش‌نویس را پرداخت نمی‌کند؛ v11: پس از تأیید کاربر دیگری می‌پردازد؛ v12: ویرایشگر
+      // مبلغ هم همین قاعده را دارد و هیچ‌کس فیش خودش را نمی‌پردازد
+      await assertPayrollDuty(tx, payroll, input.userId, 'pay');
 
       // v9.0.266 (TD-804): فیش بی سند حسابداری زنده پرداخت نمی‌شود. پیش‌تر پرداخت آن ۳۲۰۱ را بدهکار و بانک را بستانکار
       // می‌کرد بی آنکه هزینه یا بدهی حقوقی در دفتر باشد. فیش قدیمی بی سند ابتدا با «همگام‌سازی سند» سند می‌گیرد.
@@ -336,7 +337,8 @@ export class PayrollPaymentService {
         status: nextStatus,
         paymentDate: payIso,
         paymentMethod: input.method || 'bank_transfer',
-        paymentReference: input.paymentReference?.trim() || payroll.paymentReference
+        paymentReference: input.paymentReference?.trim() || payroll.paymentReference,
+        version: payroll.version + 1,
       }).where(eq(pieceworkPayrolls.id, payroll.id));
 
       // ۱۱. فقط در صورت تسویه کامل، لاگ‌های پرکیسی علامت paid می‌گیرند
@@ -352,7 +354,8 @@ export class PayrollPaymentService {
         status: nextStatus,
         paymentDate: payIso,
         paymentMethod: input.method || 'bank_transfer',
-        paymentReference: input.paymentReference?.trim() || payroll.paymentReference
+        paymentReference: input.paymentReference?.trim() || payroll.paymentReference,
+        version: payroll.version + 1,
       };
 
       // v10.0.259 (TD-950): ممیزی پرداخت در همین تراکنش، با کاربر و IP و مبلغ؛ پیش‌تر مسیر پس از commit و بی مبلغ می‌نوشت

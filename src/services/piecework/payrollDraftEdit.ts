@@ -11,12 +11,19 @@ import { payrollVouchersWhere } from '../accounting/payrollVoucherLink.js';
 import { VoucherService } from '../accounting/voucher.service.js';
 import { VoucherSyncService } from '../accounting/voucherSync.service.js';
 import { auditPayrollUpdated } from './pieceworkAudit.js';
+import { assertPayrollVersion } from './payrollDuties.js';
 import { resolvePayrollStatutory, statutoryAuditInfo, statutoryPayrollColumns } from './payrollStatutory.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 
 type AmountInput = number | string;
 
+/** The amount columns a draft edit can change; a change of any makes its user the payslip's last amounts editor */
+const EDITED_AMOUNTS = ['totalBonuses', 'totalDeductions', 'advanceDeduction', 'runningAccountDeduction',
+  'employeeInsurance', 'employerInsurance', 'incomeTax', 'netPayable'] as const;
+
 export interface EditDraftPayrollInput {
+  /** v12 (migration 0056): the version of the payslip the form was opened from; a stale one is 409 `OCC_CONFLICT` */
+  version: number;
   title?: string;
   bonuses?: AmountInput;
   deductions?: AmountInput;
@@ -51,6 +58,7 @@ export async function editDraftPayroll(id: number, input: EditDraftPayrollInput)
     const [before] = await tx.select().from(pieceworkPayrolls)
       .where(and(eq(pieceworkPayrolls.id, id), eq(pieceworkPayrolls.isDeleted, 0))).for('update');
     if (!before) throw new NotFoundError('فیش حقوقی یافت نشد');
+    assertPayrollVersion(before, input.version);
     // v10.0.222 (TD-1089): فیش عیدی ویرایش نمی‌شود؛ باطل و دوباره صادر می‌شود
     if (before.isEidi === 1) {
       throw new ConflictError(`فیش ${before.payrollNumber} فیش عیدی است و ویرایش نمی‌شود؛ آن را باطل و دوباره صادر کنید.`, undefined, 'PAYROLL_EIDI_NOT_EDITABLE');
@@ -115,15 +123,22 @@ export async function editDraftPayroll(id: number, input: EditDraftPayrollInput)
     }
 
     const title = input.title !== undefined && String(input.title).trim() ? String(input.title).trim() : before.title;
-    const [after] = await tx.update(pieceworkPayrolls).set({
-      title,
+    const amounts = {
       totalBonuses: money(bonuses.round(4)),
       totalDeductions: money(deductions.round(4)),
-      deductionsDescription: description,
       advanceDeduction: money(advance.round(4)),
       runningAccountDeduction: money(running.round(4)),
       ...statutoryPayrollColumns(statutory),
       netPayable: money(net),
+    };
+    // v12: who last changed an amount, read by the duty rule; an edit of the words alone leaves it as it was
+    const changesAmounts = EDITED_AMOUNTS.some(key => !fin(amounts[key]).equals(fin(before[key] ?? 0)));
+    const [after] = await tx.update(pieceworkPayrolls).set({
+      title,
+      deductionsDescription: description,
+      ...amounts,
+      amountsEditedById: changesAmounts ? input.userId ?? null : before.amountsEditedById,
+      version: before.version + 1,
     }).where(eq(pieceworkPayrolls.id, id)).returning();
 
     for (const v of vouchers) {

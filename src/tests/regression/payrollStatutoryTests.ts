@@ -3,6 +3,7 @@ import { orm } from '../../db/drizzle.js';
 import { personnel } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { FinancialHealthService } from '../../services/accounting/financialHealth.service.js';
+import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, newTask, newWorker, personNet } from '../invariants/payrollScenarios.js';
 import { checkPayrollInvariants } from '../invariants/payrollInvariants.js';
 import { TestCaseResult } from '../types.js';
@@ -159,7 +160,7 @@ export async function runPayrollStatutoryTests(shouldRun: ShouldRun): Promise<Te
       if (issued.status !== 201 || !payrollId) throw new Error(`setup: payslip ${brief(issued)}`);
 
       // bonus 10,000,000 → gross 30,000,000: employee 2,100,000, employer 6,900,000, tax (27,900,000 − 10,000,000) × 10 % = 1,790,000
-      const edited = await admin.put(`/api/piecework/payrolls/${payrollId}`, { bonuses: 10_000_000 });
+      const edited = await admin.put(`/api/piecework/payrolls/${payrollId}`, { version: await payrollVersion(payrollId), bonuses: 10_000_000 });
       const row = await payslip(payrollId);
       if (edited.status !== 200 || !fin(String(row.ee)).equals(2_100_000) || !fin(String(row.er)).equals(6_900_000) || !fin(String(row.tax)).equals(1_790_000)) {
         problems.push(`the edit answered ${brief(edited)} and stored ${String(row.ee)} / ${String(row.er)} / ${String(row.tax)}`);
@@ -187,7 +188,7 @@ export async function runPayrollStatutoryTests(shouldRun: ShouldRun): Promise<Te
       await addLog(approvedWorker, task, LOG_DATE, 20_000_000);
       const issued = await admin.post('/api/piecework/payrolls/generate', { personnelId: approvedWorker, ...MONTH });
       const approvedId = Number(field(issued, 'id'));
-      const approve = await admin.put(`/api/piecework/payrolls/${approvedId}/status`, { status: 'approved' });
+      const approve = await admin.put(`/api/piecework/payrolls/${approvedId}/status`, { version: await payrollVersion(approvedId), status: 'approved' });
       if (approve.status !== 200) throw new Error(`setup: approve ${brief(approve)}`);
       const draftWorker = await coveredWorker('TD-1088 draft');
       await addLog(draftWorker, task, LOG_DATE, 5_000_000);
@@ -228,7 +229,7 @@ export async function runPayrollStatutoryTests(shouldRun: ShouldRun): Promise<Te
         const issued = await admin.post('/api/piecework/payrolls/generate', { personnelId: worker, ...MONTH, ...extra });
         const id = Number(field(issued, 'id'));
         if (issued.status !== 201 || !id) throw new Error(`setup: payslip ${brief(issued)}`);
-        const approve = await admin.put(`/api/piecework/payrolls/${id}/status`, { status: 'approved' });
+        const approve = await admin.put(`/api/piecework/payrolls/${id}/status`, { version: await payrollVersion(id), status: 'approved' });
         if (approve.status !== 200) throw new Error(`setup: approve ${brief(approve)}`);
         return id;
       };
