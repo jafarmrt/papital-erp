@@ -150,13 +150,13 @@ describe('cancelling an order', () => {
   });
 
   it('asks for the reason too when the money of a receipt with a warning arrived', async () => {
-    show(order({ receipts: [receipt([{ kind: 'before_order' }])] }, { confirm: false, reject: true, cancel: true }));
+    show(order({ receipts: [receipt([{ kind: 'before_order' }])] }, { confirm: true, reject: true, cancel: true }));
     fireEvent.click(await button('لغو سفارش'));
     fireEvent.click(screen.getByLabelText('نه، نرسیده؛ رسید رد شود'));
     expect((await button('بله، لغو شود')).disabled).toBe(false);
     fireEvent.click(screen.getByLabelText('بله، رسیده و باید به خریدار برگردد'));
     expect((await button('بله، لغو شود')).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('دلیل پذیرفتن رسیدی که هشدار دارد'), { target: { value: 'واریز دیده شد' } });
+    fireEvent.change(screen.getByLabelText('رسید هشدار دارد؛ چرا پولش پذیرفته می‌شود؟'), { target: { value: 'واریز دیده شد' } });
     fireEvent.click(await button('بله، لغو شود'));
     expect(await sentTo('cancel')).toEqual({ moneyArrived: true, note: 'واریز دیده شد', version: 4 });
   });

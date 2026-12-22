@@ -21,6 +21,7 @@ import { actorOf, lockOrderItems, lockedOrder, moveOrder, orderById, type OrderA
 import { acceptReceipts, orderParty, postReceipts, siteTreasuryAccount } from './storefrontOrderMoney.js';
 import { adminOrderView, endedByItself, paymentMethodOf, type OrderRecord } from './storefrontOrderView.js';
 import { takingReason } from './storefrontReceiptWarnings.js';
+import { owesRefund } from './storefrontRefunds.js';
 import { receiptImageFile } from './storefrontReceiptImage.js';
 import { rialText } from './storefrontShipping.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
@@ -55,14 +56,13 @@ export interface AdminOrderQuery {
 }
 
 const hasPendingReceipt = sql<boolean>`EXISTS (SELECT 1 FROM storefront_payment_receipts r WHERE r.order_id = ${qualifiedColumn(storefrontOrders.id)} AND r.status = 'pending')`;
-const hasOpenRefund = sql<boolean>`EXISTS (SELECT 1 FROM storefront_order_refunds f WHERE f.order_id = ${qualifiedColumn(storefrontOrders.id)} AND f.status = 'open')`;
 
 export async function listOrders(query: AdminOrderQuery): Promise<AdminOrderPage> {
   const page = Math.max(1, query.page);
   const limit = Math.min(ADMIN_ORDER_PAGE_MAX, Math.max(1, query.limit));
   const conditions: SQL[] = [];
   if (query.status === 'open') conditions.push(inArray(storefrontOrders.status, [...OPEN_ORDER_STATUSES]));
-  else if (query.status === 'follow_up') conditions.push(eq(storefrontOrders.status, 'cancelled'), sql`(${hasPendingReceipt} OR ${hasOpenRefund})`);
+  else if (query.status === 'follow_up') conditions.push(eq(storefrontOrders.status, 'cancelled'), sql`(${hasPendingReceipt} OR ${owesRefund})`);
   else if (query.status) conditions.push(eq(storefrontOrders.status, query.status));
   const q = query.q.trim();
   if (q) {
@@ -80,7 +80,7 @@ export async function listOrders(query: AdminOrderQuery): Promise<AdminOrderPage
     recipientName: storefrontOrders.recipientName, phone: storefrontOrders.phone, city: storefrontOrders.city, status: storefrontOrders.status,
     payableAmount: storefrontOrders.payableAmount, reserveUntil: storefrontOrders.reserveUntil,
     paymentMethod: storefrontOrders.paymentMethod,
-    hasPendingReceipt, hasOpenRefund,
+    hasPendingReceipt, owesRefund,
   }).from(storefrontOrders).where(where)
     .orderBy(desc(storefrontOrders.createdAt), desc(storefrontOrders.id))
     .limit(limit).offset((page - 1) * limit);
@@ -92,7 +92,7 @@ export async function listOrders(query: AdminOrderQuery): Promise<AdminOrderPage
         payableAmount: rialText(r.payableAmount), hasPendingReceipt: Boolean(r.hasPendingReceipt),
         payBefore: status === 'awaiting_payment' || status === 'awaiting_approval' ? r.reserveUntil : null,
         paymentMethod: paymentMethodOf(r),
-        followUp: status !== 'cancelled' ? null : r.hasOpenRefund ? 'refund' as const : r.hasPendingReceipt ? 'late_payment' as const : null,
+        followUp: status !== 'cancelled' ? null : r.owesRefund ? 'refund' as const : r.hasPendingReceipt ? 'late_payment' as const : null,
       };
     }),
     total, page, limit,

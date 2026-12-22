@@ -272,6 +272,16 @@ async function cancelMoneyCase(h: Harness, wrong: string[]): Promise<string> {
     if (JSON.stringify(buyer.refund) !== JSON.stringify({ amount: PAYABLE, returned: true })) wrong.push(`the buyer after the refund: ${JSON.stringify(buyer.refund)}`);
     if ((await followUps(shop)).has(order.id)) wrong.push('a paid refund stays in the follow-up list');
 
+    // the payment voided in the treasury paid nothing back: the money is owed again, on the list and to the buyer, and paid anew
+    const undo = await shop.erp.post(`/api/accounting/treasury/${Number(refund?.treasuryTransactionId)}/void`, { reason: 'test: the wrong account' });
+    if (undo.status !== 200) wrong.push(`setup: voiding the payment: ${brief(undo)}`);
+    const again = await detailOf(shop, order);
+    if (again.refund?.status !== 'open' || again.refund?.treasuryNumber !== payout?.transactionNumber || again.actions.refund !== true || (await buyerView(shop, order)).refund?.returned !== false || (await followUps(shop)).get(order.id) !== 'refund') {
+      wrong.push(`a refund whose payment was voided: ${JSON.stringify([again.refund, again.actions])}`);
+    }
+    const anew = await act(shop, order, 'refund-paid', { reference: `B${tag}5` });
+    if (anew.status !== 200 || anew.body.data?.refund?.status !== 'paid' || anew.body.data?.refund?.treasuryNumber === payout?.transactionNumber || (await followUps(shop)).has(order.id)) wrong.push(`paying it back anew: ${brief(anew)}`);
+
     // 4) «no» rejects the receipt as before, and leaves no money and no refund
     const fake = await place(slug);
     await send(shop, fake, receiptOf(`C${tag}3`));
@@ -292,7 +302,7 @@ async function cancelMoneyCase(h: Harness, wrong: string[]): Promise<string> {
     if (closed.status !== 200 || closed.body.data?.refund?.status !== 'closed' || closed.body.data?.refund?.note !== 'برای سفارش بعدی ماند' || closed.body.data?.actions?.refund !== false) wrong.push(`closing a refund: ${brief(closed)}`);
     if ((await buyerView(shop, kept)).refund !== null) wrong.push('a refund closed without paying is still shown to the buyer');
     const [{ audits }] = (await orm.execute(sql`SELECT count(*)::int AS audits FROM activity_logs WHERE entity = 'سفارش سایت' AND entity_id = ${String(order.id)} AND description LIKE '%برگشت%'`)).rows as Array<{ audits: number }>;
-    if (audits !== 1) wrong.push(`the audit rows of the paid refund: ${audits}`);
+    if (audits !== 2) wrong.push(`the audit rows of the paid refund: ${audits}`);
   } finally {
     await shop.close();
   }

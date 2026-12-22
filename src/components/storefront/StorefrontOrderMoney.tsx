@@ -42,11 +42,11 @@ export function ReceiptWarnings({ warnings }: { warnings: readonly ReceiptWarnin
   );
 }
 
-export function ReasonField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function ReasonField({ value, onChange, label = 'دلیل پذیرفتن رسیدی که هشدار دارد' }: { value: string; onChange: (value: string) => void; label?: string }) {
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="block text-xs font-bold">دلیل پذیرفتن رسیدی که هشدار دارد</label>
+      <label htmlFor={id} className="block text-xs font-bold">{label}</label>
       <textarea id={id} rows={2} maxLength={REVIEW_NOTE_MAX} value={value} onChange={e => onChange(e.target.value)} className={`${field} mt-1 text-slate-800`}
         placeholder="مثلاً: دو واریز جدا در صورتحساب بانک دیده شد" />
     </div>
@@ -108,7 +108,7 @@ export function RefundBox({ refund, canAct, busy, run }: { refund: AdminRefund; 
         <span>{rial.number(refund.amount)} <span className="text-xs">{rial.label}</span></span>
       </h4>
       {refund.status === 'open' && (
-        <p>پول این سفارش در خزانه روی حساب خریدار است و باید به او برگردد. یادآوری: {formatPersianDateTime(refund.dueAt)}. ثبت: {refund.createdBy}.</p>
+        <p>پول این سفارش در خزانه روی حساب خریدار است و باید به او برگردد. یادآوری: {formatPersianDateTime(refund.dueAt)}. ثبت: {refund.createdBy}.{refund.treasuryNumber && <> پرداخت پیشین آن (<span dir="ltr">{formatPersianCode(refund.treasuryNumber)}</span>) در خزانه باطل شده است.</>}</p>
       )}
       {refund.status === 'paid' && (
         <p>با پرداخت خزانهٔ <span dir="ltr">{formatPersianCode(refund.treasuryNumber)}</span> · {refund.closedBy}{refund.closedAt && ` · ${formatPersianDateTime(refund.closedAt)}`}</p>
@@ -161,7 +161,8 @@ export function CancelOrder({ order, busy, run, onClose }: { order: AdminOrderDe
           <label className="flex min-h-11 items-center gap-2"><input type="radio" name="money-arrived" checked={arrived === true} onChange={() => setArrived(true)} />بله، رسیده و باید به خریدار برگردد</label>
         </fieldset>
       )}
-      {reasonNeeded && <ReasonField value={note} onChange={setNote} />}
+      {/* its own words: the confirm box may be asking for its reason on the same screen */}
+      {reasonNeeded && <ReasonField value={note} onChange={setNote} label="رسید هشدار دارد؛ چرا پولش پذیرفته می‌شود؟" />}
       <p className="text-xs font-bold">پیش‌فاکتور باطل و کالاها آزاد می‌شوند. لغو شود؟</p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" disabled={busy || !ready} onClick={cancel} className={`${button} bg-rose-600 text-white`}>بله، لغو شود</button>

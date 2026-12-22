@@ -49,7 +49,7 @@ export function StorefrontOrderDetail({ id, canManage, onClose }: { id: number; 
       badge={data && <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${ORDER_STATUS_TONES[data.status]}`}>{data.statusTitle}</span>}
       subtitle={data && formatPersianDateTime(data.createdAt)}
       containerClassName="max-h-[94dvh]"
-      footer={data && canManage ? <OrderSteps order={data} busy={act.isPending} run={run} /> : undefined}>
+      footer={data && canManage && hasStep(data) ? <OrderSteps order={data} busy={act.isPending} run={run} /> : undefined}>
       {order.isLoading && <p className="text-sm text-slate-500">در حال خواندن…</p>}
       {order.isError && <p className="text-sm text-rose-700">{errorMessageOf(order.error)}</p>}
       {data && <OrderBody order={data} canManage={canManage} busy={act.isPending} run={run} />}
@@ -255,11 +255,12 @@ function ReceiptCard({ receipt, orderId, canReview, busy, run }: { receipt: Admi
   );
 }
 
+const hasStep = ({ actions }: AdminOrderDetail): boolean => actions.fulfil !== null || actions.cancel || actions.approveOnAccount;
+
 function OrderSteps({ order, busy, run }: { order: AdminOrderDetail; busy: boolean; run: Run }) {
   const [tracking, setTracking] = useState(order.trackingCode);
   const [cancelling, setCancelling] = useState(false);
   const next = order.actions.fulfil;
-  if (!next && !order.actions.cancel && !order.actions.approveOnAccount) return null;
   return (
     <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-end sm:justify-end">
       {order.actions.approveOnAccount && !cancelling && (

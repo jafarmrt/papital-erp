@@ -75,7 +75,8 @@ describe('a cancelled order and its money', () => {
     const order = await guestOrder();
     await move(order, 'status=cancelled&reason=unanswered&late=1');
     const sent = await send(order, { amount: '900000000' });
-    expect(sent.html).toContain('رسید شما رسید و فروشگاه آن را بررسی می‌کند.');
+    expect(sent.html).toContain('رسید شما رسید.');
+    expect(ended(sent.html)).toContain('بررسی می‌شود');
     expect(sent.html).not.toContain('سفارش آماده و فرستاده می‌شود');
     expect(sent.html).not.toContain('id="receipt"');
   });

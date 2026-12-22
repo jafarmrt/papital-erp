@@ -1,20 +1,21 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import {
-  documentItems, documents, items, storefrontBuyerAccounts, storefrontDiscountCodes, storefrontBuyerGroups, storefrontOrderRefunds, storefrontOrders,
-  storefrontPaymentReceipts, storefrontProducts, treasuryTransactions,
+  documentItems, documents, items, storefrontBuyerAccounts, storefrontDiscountCodes, storefrontBuyerGroups, storefrontOrders,
+  storefrontPaymentReceipts, storefrontProducts,
 } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import {
   CANCEL_REASON_TITLES, NEXT_FULFILMENT, ORDER_STATUS_TITLES, PAYMENT_METHOD_TITLES, RECEIPTS_PENDING_MAX, RECEIPTS_PER_ORDER_MAX,
   RECEIPT_STATUS_TITLES, RECEIPT_TRANSFER_KIND_TITLES, isCancelReason, isOrderStatus, isPaymentMethod, isReceiptStatus, isReceiptTransferKind, tomanText, type CancelReason, type OrderStatus, type PaymentMethod, type ReceiptStatus,
 } from '../../lib/storefront/storefrontOrderRules.js';
-import { LATE_CANCEL_REASONS, REFUND_STATUS_TITLES, isRefundStatus } from '../../lib/storefront/storefrontOrderFollowUp.js';
+import { LATE_CANCEL_REASONS, REFUND_STATUS_TITLES } from '../../lib/storefront/storefrontOrderFollowUp.js';
 import type { AdminOrderDetail, AdminReceipt, AdminRefund, BuyerOrder, BuyerOrderLine } from '../../lib/storefront/storefrontOrderContracts.js';
 import type { StorefrontSettingValues } from '../../lib/storefront/storefrontContracts.js';
 import { rialText } from './storefrontShipping.service.js';
 import { receiptIdsWithImage } from './storefrontReceiptImage.js';
 import { receiptWarnings } from './storefrontReceiptWarnings.js';
+import { refundOfOrder } from './storefrontRefunds.js';
 import { appliedDiscount } from './storefrontDiscountApply.js';
 import type { AppliedDiscount } from '../../lib/storefront/storefrontDiscountContracts.js';
 
@@ -58,12 +59,6 @@ const cancelReasonOf = (order: OrderRecord): CancelReason | null => (isCancelRea
 export const endedByItself = (order: Pick<OrderRecord, 'status' | 'cancelReason' | 'paymentMethod'>): boolean =>
   order.status === 'cancelled' && paymentMethodOf(order) === 'card' && LATE_CANCEL_REASONS.includes(order.cancelReason as CancelReason);
 
-type RefundRecord = typeof storefrontOrderRefunds.$inferSelect;
-async function refundOf(executor: DbExecutor, orderId: number): Promise<RefundRecord | null> {
-  const [refund] = await executor.select().from(storefrontOrderRefunds).where(eq(storefrontOrderRefunds.orderId, orderId));
-  return refund ?? null;
-}
-
 /**
  * v12: whether an ended order still takes a receipt: for `lateReceiptDays` after it ended (0 = never), until its money is
  * taken to go back
@@ -71,7 +66,7 @@ async function refundOf(executor: DbExecutor, orderId: number): Promise<RefundRe
 export async function takesLateReceipt(executor: DbExecutor, order: OrderRecord, lateReceiptDays: number): Promise<boolean> {
   if (!endedByItself(order) || lateReceiptDays <= 0 || order.cancelledAt === null) return false;
   const [{ open }] = (await executor.execute(sql`SELECT (${order.cancelledAt}::timestamptz + make_interval(days => ${lateReceiptDays}) > now()) AS open`)).rows as Array<{ open: boolean }>;
-  return open && await refundOf(executor, order.id) === null;
+  return open && await refundOfOrder(executor, order.id) === null;
 }
 
 /** v11 phase 8.2c: the code the order used (its title as it is now) and the amount taken off its lines */
@@ -148,7 +143,7 @@ export async function buyerOrderView(executor: DbExecutor, order: OrderRecord, s
   const base = await common(executor, order);
   const receipts = await receiptsOf(executor, order.id);
   const late = await takesLateReceipt(executor, order, settings.lateReceiptDays);
-  const refund = order.status === 'cancelled' ? await refundOf(executor, order.id) : null;
+  const refund = order.status === 'cancelled' ? await refundOfOrder(executor, order.id) : null;
   const { waiting, sums } = pendingSum(order, receipts, late);
   // an on-account order is never «awaiting_payment» or «payment_submitted», so it never shows the card; the card shows
   // while a receipt may be sent: before any waits, and while the waiting ones leave part of the amount unpaid
@@ -160,22 +155,19 @@ export async function buyerOrderView(executor: DbExecutor, order: OrderRecord, s
     // v12: an ended order takes a late receipt but shows no card: nothing more should be paid for it
     canSendReceipt: (awaiting || (late && waiting < RECEIPTS_PENDING_MAX)) && sums.remainingAmount !== '0' && receipts.length < RECEIPTS_PER_ORDER_MAX,
     // one closed without paying it back (settled another way) is between the shop and the buyer, not on the page
-    refund: refund && refund.status !== 'closed' ? { amount: rialText(refund.amount), returned: refund.status === 'paid' } : null,
+    refund: refund && refund.status !== 'closed' ? { amount: rialText(refund.row.amount), returned: refund.status === 'paid' } : null,
     ...sums,
     receipts: receipts.map(buyerReceipt),
   };
 }
 
 async function adminRefund(executor: DbExecutor, orderId: number): Promise<AdminRefund | null> {
-  const [row] = await executor.select({ refund: storefrontOrderRefunds, treasuryNumber: treasuryTransactions.transactionNumber }).from(storefrontOrderRefunds)
-    .leftJoin(treasuryTransactions, eq(treasuryTransactions.id, storefrontOrderRefunds.treasuryTransactionId))
-    .where(eq(storefrontOrderRefunds.orderId, orderId));
-  if (!row) return null;
-  const { refund } = row;
-  const refundStatus = isRefundStatus(refund.status) ? refund.status : 'open';
+  const refund = await refundOfOrder(executor, orderId);
+  if (!refund) return null;
+  const { row, status: refundStatus, treasuryNumber } = refund;
   return {
-    amount: rialText(refund.amount), status: refundStatus, statusTitle: REFUND_STATUS_TITLES[refundStatus], dueAt: refund.dueAt, note: refund.note,
-    createdBy: refund.createdBy, createdAt: refund.createdAt, closedBy: refund.closedBy, closedAt: refund.closedAt, treasuryNumber: row.treasuryNumber ?? '',
+    amount: rialText(row.amount), status: refundStatus, statusTitle: REFUND_STATUS_TITLES[refundStatus], dueAt: row.dueAt, note: row.note,
+    createdBy: row.createdBy, createdAt: row.createdAt, closedBy: row.closedBy, closedAt: row.closedAt, treasuryNumber,
   };
 }
 

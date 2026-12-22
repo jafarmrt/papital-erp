@@ -20,6 +20,7 @@ import { actorOf, lockedOrder, moveOrder, type OrderActor } from './storefrontOr
 import { acceptReceipts, acceptedMoney, orderParty, postReceipts, siteTreasuryAccount, type ReceiptRow } from './storefrontOrderMoney.js';
 import { adminOrderView, endedByItself, type OrderRecord } from './storefrontOrderView.js';
 import { takingReason } from './storefrontReceiptWarnings.js';
+import { refundOfOrder } from './storefrontRefunds.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 import { rialText } from './storefrontShipping.service.js';
 import { storefrontSellable, storefrontWarehouseCode } from './storefrontStock.js';
@@ -51,7 +52,7 @@ async function latePayment(tx: DbTransaction, order: OrderRecord): Promise<Recei
 
 /**
  * The waiting receipts' money, which the colleague says arrived, booked on the buyer with no document, and one open refund
- * for its sum. Called with the order's items locked and before its document is, the order a confirm locks in too.
+ * for its sum. A caller that voids the order's document too locks its items first and voids it after, as a confirm does.
  */
 export async function oweBack(
   tx: DbTransaction, req: Request, actor: OrderActor, settings: StorefrontSettingValues, order: OrderRecord, receipts: readonly ReceiptRow[], note: string | undefined,
@@ -153,9 +154,9 @@ export async function reviveOrder(req: Request, id: number, input: { version: nu
 }
 
 async function openRefund(tx: DbTransaction, order: OrderRecord) {
-  const [refund] = await tx.select().from(storefrontOrderRefunds).where(eq(storefrontOrderRefunds.orderId, order.id)).for('update');
-  if (!refund || refund.status !== 'open') throw new ConflictError('برای این سفارش برگشت پول بازی نمانده است.', undefined, 'STOREFRONT_REFUND_NOT_OPEN');
-  return refund;
+  const refund = await refundOfOrder(tx, order.id, true);
+  if (refund?.status !== 'open') throw new ConflictError('برای این سفارش برگشت پول بازی نمانده است.', undefined, 'STOREFRONT_REFUND_NOT_OPEN');
+  return refund.row;
 }
 
 export async function payRefund(req: Request, id: number, input: { reference: string; version: number }): Promise<AdminOrderDetail> {
@@ -197,7 +198,7 @@ export async function closeRefund(req: Request, id: number, input: { note: strin
   return orm.transaction(async (tx) => {
     const order = await lockedOrder(tx, id, input.version);
     const refund = await openRefund(tx, order);
-    await tx.update(storefrontOrderRefunds).set({ status: 'closed', note, closedBy: actor.username, closedAt: systemNowUtcIso() }).where(eq(storefrontOrderRefunds.id, refund.id));
+    await tx.update(storefrontOrderRefunds).set({ status: 'closed', treasuryTransactionId: null, note, closedBy: actor.username, closedAt: systemNowUtcIso() }).where(eq(storefrontOrderRefunds.id, refund.id));
     const updated = await moveOrder(tx, order, actor.username, {});
     await logActivity({
       req, tx, action: 'UPDATE', entity: 'سفارش سایت', entityId: order.id,

@@ -244,7 +244,7 @@ export interface AdminRefund {
   createdAt: string;
   closedBy: string;
   closedAt: string | null;
-  /** the treasury payment it was paid back with */
+  /** the treasury payment it was paid back with; on an open one, a payment that was voided in the treasury since */
   treasuryNumber: string;
 }
 
