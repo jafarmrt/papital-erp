@@ -1,42 +1,13 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../../db/drizzle.js';
 import { journalVouchers, workflowInstances } from '../../../db/schema.js';
 import { BusinessLogicError, ConflictError, ValidationError } from '../../../errors/customErrors.js';
+import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { isoToJalaliDate } from '../../../utils/calendarDate.js';
 import { toPersianDigits } from '../../../utils/persianNumber.js';
 import { VoucherService } from '../voucher.service.js';
-
-/**
- * v9.0.70 (TD-503، B04-07، تصمیم مالک محصول ت۹ الف): اسناد افتتاحیه و اصلاح مانده اول دوره یک حساب خزانه که هنوز اثر
- * دارند — `treasury_opening` با شماره عطف همان کد حساب و ردیف تفصیلی همان حساب (سند برگشت `REV-V…` همین ماژول را
- * دارد ولی شناسه مرجعش شناسه سند است، نه حساب). سند برگشت‌خورده شمرده نمی‌شود.
- */
-async function standingOpeningVouchers(tx: DbExecutor, bank: { id: number; code: string | null }) {
-  const vouchers = await tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, status: journalVouchers.status })
-    .from(journalVouchers)
-    .where(and(
-      eq(journalVouchers.isDeleted, 0),
-      eq(journalVouchers.referenceModule, 'treasury_opening'),
-      eq(journalVouchers.referenceId, bank.id),
-      inArray(journalVouchers.voucherType, ['opening', 'adjustment']),
-      sql`${journalVouchers.referenceNumber} = ${String(bank.code ?? '')}::text`,
-      sql`EXISTS (SELECT 1 FROM journal_voucher_items i WHERE i.voucher_id = ${journalVouchers.id} AND i.is_deleted = 0
-                   AND i.detailed_type = 'bank_account' AND i.detailed_id = ${bank.id})`,
-    ))
-    .orderBy(journalVouchers.id)
-    .for('update');
-  const standing: typeof vouchers = [];
-  for (const v of vouchers) {
-    const [reversal] = await tx.select({ id: journalVouchers.id }).from(journalVouchers)
-      .where(and(
-        eq(journalVouchers.referenceId, v.id),
-        inArray(journalVouchers.referenceNumber, [`REV-V${v.voucherNumber}`, `VOID-REPOST-V${v.voucherNumber}`]),
-        eq(journalVouchers.isDeleted, 0),
-      ));
-    if (!reversal) standing.push(v);
-  }
-  return standing;
-}
+import { openingRows, rowsAtRate, type OpeningBank } from './bankOpeningRate.js';
+import { isAtRate, isRateCorrection, misratedDays, openingHoldings, referencesTreasuryAccount, standingOpeningVouchers } from '../../../lib/treasury/openingHoldings.js';
 
 /**
  * v9.0.70 (TD-503): حذف حساب خزانه اسناد مانده اول دوره‌اش را در همان تراکنش بی‌اثر می‌کند: پیش‌نویس حذف نرم، تأییدشده
@@ -45,10 +16,10 @@ async function standingOpeningVouchers(tx: DbExecutor, bank: { id: number; code:
  */
 export async function voidBankOpeningVouchers(
   tx: DbExecutor,
-  bank: { id: number; code: string | null; title: string },
+  bank: { id: number; title: string },
   user?: { userId?: number; username?: string },
 ): Promise<void> {
-  const standing = await standingOpeningVouchers(tx, bank);
+  const standing = (await standingOpeningVouchers(tx, [bank.id], { lock: true })).get(bank.id) ?? [];
   const permanent = standing.filter(v => v.status === 'permanent').map(v => String(v.voucherNumber));
   if (permanent.length > 0) {
     throw new ConflictError(
@@ -102,6 +73,7 @@ export async function openingVoucherOf(tx: DbExecutor, bankId: number): Promise<
       eq(journalVouchers.referenceModule, 'treasury_opening'),
       eq(journalVouchers.referenceId, bankId),
       eq(journalVouchers.voucherType, 'opening'),
+      referencesTreasuryAccount,
       eq(journalVouchers.isDeleted, 0),
     ))
     .orderBy(journalVouchers.id)
@@ -150,5 +122,64 @@ export async function assertOpeningYearOpen(tx: DbExecutor, bank: { title: strin
       { date },
       'BANK_OPENING_DATE_YEAR_CLOSED',
     );
+  }
+}
+
+/**
+ * v12: a new opening rate in the account's edit form, applied to the vouchers of the opening balance. A draft voucher takes
+ * the rate in place. An approved or permanent one is never changed: what it holds at another rate is moved to the new rate
+ * by a draft adjustment voucher (out at the old rate, in at the new one, against the opening capital), one for each day the
+ * account's opening balance moved, so a report of any past day is right too; the rial value changes and the foreign balance
+ * does not. An adjustment waits for the accountant's approval like every voucher; a further change of the rate replaces it
+ * while it waits. Rows of another currency (before a change of the account's currency) are left alone. The caller has locked
+ * the account row FOR UPDATE and stores the rate; an account without a voucher yet only stores it. The stored rate sent again
+ * corrects what a reopened fiscal year holds at another rate, and writes nothing when nothing does.
+ */
+export async function applyOpeningRate(
+  tx: DbExecutor,
+  bank: OpeningBank,
+  rate: FinancialDecimal,
+  /** the mapped opening capital account, read only when an adjustment is written */
+  capitalAccountId: () => Promise<number>,
+  user: { userId?: number; username?: string },
+): Promise<void> {
+  const holdings = (await openingHoldings(tx, [bank], { lock: true })).get(bank.id);
+  // saved again with nothing to correct: a waiting correction keeps its number
+  if (!holdings || isAtRate(holdings, rate)) return;
+  for (const { voucher: draft, own } of holdings.vouchers.filter(v => v.voucher.status === 'draft')) {
+    if (isRateCorrection(draft, own)) {
+      await VoucherService.voidSourceVoucher({ voucherId: draft.id, reason: 'تغییر نرخ روز آغاز حساب', ...user, externalTx: tx });
+    } else {
+      await VoucherService.updateJournalVoucher(draft.id, { items: rowsAtRate(draft.rows, bank.currency, rate) }, tx);
+    }
+  }
+
+  const corrections = misratedDays(holdings.held, rate);
+  if (corrections.length === 0 || !bank.accountId) return;
+
+  const capitalId = await capitalAccountId();
+  const ledgerBank = { ...bank, accountId: bank.accountId };
+  for (const { day, misrated } of corrections) {
+    const total = misrated.reduce((sum, r) => sum.add(r.amount), fin(0));
+    const moves = [
+      ...misrated.map(r => ({ amount: r.amount.negate(), rate: r.rate, what: `خروج با نرخ ${r.rate.toDisplayString()}` })),
+      ...(total.isZero() ? [] : [{ amount: total, rate, what: `ثبت با نرخ ${rate.toDisplayString()}` }]),
+    ];
+    await VoucherService.createJournalVoucher({
+      date: day,
+      voucherType: 'adjustment',
+      status: 'draft',
+      description: `اصلاح نرخ روز آغاز ${bank.title}`,
+      referenceModule: 'treasury_opening',
+      referenceId: bank.id,
+      referenceNumber: bank.code ?? undefined,
+      currency: (bank.currency || 'IRR').toUpperCase(),
+      ...user,
+      items: moves.flatMap(m => openingRows({
+        bank: ledgerBank, capitalAccountId: capitalId, amount: m.amount, rate: m.rate,
+        bankDescription: `اصلاح نرخ موجودی اولیه ${bank.title}: ${m.what}`,
+        capitalDescription: `اصلاح نرخ سهم سرمایه ${bank.title}: ${m.what}`,
+      })),
+    }, tx);
   }
 }

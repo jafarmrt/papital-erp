@@ -63,7 +63,8 @@ export function rateForRial(amount: DecimalValue, targetRial: DecimalValue, docR
   const hits = (rate: FinancialDecimal) => foreign.multiply(rate).round(0).equals(target);
   for (let k = 0; k <= MAX_RATE_STEPS; k++) {
     const up = base.add(RATE_STEP.multiply(k));
-    if (hits(up)) return up;
+    // a part under half a rial is worth 0 rials: the smallest rate, never 0 (a foreign voucher row needs a positive rate)
+    if (up.isPositive() && hits(up)) return up;
     const down = base.subtract(RATE_STEP.multiply(k));
     if (down.isPositive() && hits(down)) return down;
   }
