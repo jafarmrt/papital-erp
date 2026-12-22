@@ -8,6 +8,7 @@ import { assertNoVoucherAllowed } from './noVoucherTreasury.js';
 import { needsChosenContraAccount, normalizePartyPurpose, requireChoosableContraAccount } from './partyContraAccount.js';
 import { isColleagueAccountMove, isPartnerAccountMove, isSalarySettlementPayment, SALARY_SETTLEMENT_VIA_PAYSLIP_MESSAGE } from '../../../lib/treasury/partyPurpose.js';
 import { partnerMoveRows } from './partnerAccountMove.js';
+import { partyForeignMoveRows } from './partyForeignMove.js';
 import { assertWithinDocumentRemaining, lockSettlementDocument } from './documentRemaining.js';
 import { assertAdvanceVoidKeepsBalance, isAdvancePayment, lockAdvancePersonnel } from './advanceVoidGuard.js';
 import { assertPersonnelPartyId, assertTreasuryDocumentLink, documentPartyOfTreasuryLink, resolveTreasuryPartyName } from './treasuryLinks.js';
@@ -205,6 +206,10 @@ export class TreasuryTransactionService {
     // partner's open balance of that day, so this preview shows the plain two rows only
     if (isPartnerAccountMove(data.partyType, data.purpose)) {
       warnings.push('سند «حساب جاری شریک» هنگام ثبت به یورو و با نرخ میانگین ماندهٔ شریک ساخته می‌شود و اگر نرخ‌ها فرق داشته باشند، ردیف سود یا زیان تسعیر هم دارد؛ این پیش‌نمایش آن ردیف‌ها را نشان نمی‌دهد.');
+    }
+    // v12: so are the rows of a customer's or supplier's foreign balance
+    if ((data.partyType === 'customer' || data.partyType === 'supplier') && !sameTreasuryCurrency(data.currency || bank.currency, 'IRR')) {
+      warnings.push('اگر نرخ این دریافت یا پرداخت با نرخ میانگین ماندهٔ ارزی طرف حساب فرق داشته باشد، سند هنگام ثبت ردیف سود یا زیان تسعیر هم می‌گیرد؛ این پیش‌نمایش آن ردیف را نشان نمی‌دهد.');
     }
 
     let treasuryAccount: Account | null = null;
@@ -427,6 +432,16 @@ export class TreasuryTransactionService {
           loss: await AccountMappingService.getFxLossAccount(txEngine),
         })).rows
         : null;
+      // v12: a foreign receipt or payment of a customer or supplier settles their balance at its average rate, with the exchange row
+      const partyMoveRows = contraAccountId !== null && partyId && (partyType === 'customer' || partyType === 'supplier') && txCurrency.toUpperCase() !== 'IRR'
+        ? await partyForeignMoveRows(txEngine, {
+          type: data.type, partyType, partyId: Number(partyId), partyName: partyName.trim(), accountId: contraAccountId,
+          amount: fin(amount), currency: txCurrency, rate: fin(txExchangeRate), bankRow: treasuryRow(Number(bank.accountId)), description: descText,
+        }, {
+          gain: await AccountMappingService.getFxGainAccount(txEngine),
+          loss: await AccountMappingService.getFxLossAccount(txEngine),
+        })
+        : null;
       // OBS-R2-52: مانده، شماره، سند، ردیف و رویداد از راه یگانه خزانه
       const { row: tx } = await postTreasuryRow(txEngine, bank, {
         type: data.type,
@@ -453,7 +468,7 @@ export class TreasuryTransactionService {
           currency: txCurrency,
           userId: data.userId,
           username: data.username,
-          items: partnerRows ?? [
+          items: partnerRows ?? partyMoveRows ?? [
             {
               ...(data.type === 'receipt' ? treasuryRow(Number(bank.accountId)) : partyRow(contraAccountId)),
               debit: amount,

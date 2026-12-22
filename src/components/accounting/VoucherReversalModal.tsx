@@ -5,6 +5,7 @@ import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { Modal } from '../common/Modal';
 import type { JournalVoucher } from '../../types';
 import { JalaliDateInput } from '../common/JalaliDateInput';
+import { voucherShownTotal } from '../../lib/accounting/voucherPrintAmounts';
 import toast from 'react-hot-toast';
 
 interface VoucherReversalModalProps {
@@ -55,6 +56,7 @@ export function VoucherReversalModal({
   };
 
   const safeItems = Array.isArray(voucher.items) ? voucher.items : [];
+  const total = voucherShownTotal(voucher);
 
   return (
     <Modal
@@ -101,7 +103,7 @@ export function VoucherReversalModal({
                 مبلغ کل مورد برگشت
               </label>
               <div className="w-full px-3 py-2 text-xs bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-mono font-bold text-slate-800 dark:text-slate-200">
-                {rial.money(voucher.totalDebit, voucher.currency)}
+                {rial.money(total.amount, total.currency)}
               </div>
             </div>
           </div>
