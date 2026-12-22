@@ -263,7 +263,7 @@ export const treasuryTransactions = pgTable('treasury_transactions', {
   amount: moneyNumeric('amount').notNull(),
   currency: text('currency').default('IRR'),
   exchangeRate: moneyNumeric('exchange_rate').default(sql`1`),
-  // v12 (migration 0058): a rial row that settles a foreign balance: its currency, rials per unit, and the units (all or none)
+  // v12 (migration 0059): a rial row that settles a foreign balance: its currency, rials per unit, and the units (all or none)
   settlementCurrency: text('settlement_currency'),
   settlementRate: moneyNumeric('settlement_rate'),
   settlementAmount: moneyNumeric('settlement_amount'),

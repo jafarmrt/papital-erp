@@ -10729,6 +10729,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: the cash flow report of the treasury page
   const { runCashFlowReportTests } = await import('../regression/cashFlowReportTests.js');
   results.push(...await runCashFlowReportTests(shouldRun));
+  // v12: every accounting report says how many drafts it leaves out
+  const { runDraftVouchersNoticeTests } = await import('../regression/draftVouchersNoticeTests.js');
+  results.push(...await runDraftVouchersNoticeTests(shouldRun));
   // Series 10.1 D-03 PR3 (v10.1.14): the VAT tab
   const { runVatReportTests } = await import('../regression/vatReportTests.js');
   results.push(...await runVatReportTests(shouldRun));
@@ -10997,6 +11000,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPayrollApprovalDutiesTests(shouldRun));
   const { runPayrollVoidWithReversalTests } = await import('../regression/payrollVoidWithReversalTests.js');
   results.push(...await runPayrollVoidWithReversalTests(shouldRun));
+  const { runSalaryByDateTests } = await import('../regression/salaryByDateTests.js');
+  results.push(...await runSalaryByDateTests(shouldRun));
   const { runPayrollPrepaymentStartTests } = await import('../regression/payrollPrepaymentStartTests.js');
   results.push(...await runPayrollPrepaymentStartTests(shouldRun));
   const { runPayrollStatutoryTests } = await import('../regression/payrollStatutoryTests.js');

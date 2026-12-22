@@ -27,6 +27,7 @@ import { assertManualApprovedCreateAllowed, assertNotApprovedByMaker, makerAppro
 import { checkOccVersion } from '../../lib/occHelper.js';
 import { voucherMakerNames } from './voucherMakerNames.js';
 import type { BatchFinalizeResult } from '../../lib/accounting/voucherBatch.js';
+import { voucherHasCurrencyCondition } from './voucherItemAmount.js';
 import { assertVoucherNotInWorkflow, voucherInWorkflowMessage, vouchersInOpenWorkflow } from './voucherWorkflowLock.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 export { VOUCHER_BALANCE_TOLERANCE };
@@ -83,6 +84,7 @@ export class VoucherService {
     voucherType?: string;
     startDate?: string;
     endDate?: string;
+    currency?: string;
   }): Promise<JournalVoucherPage> {
     const page = Math.max(1, Number(params.page) || 1);
     const limit = Math.max(1, Math.min(VOUCHER_PAGE_MAX, Number(params.limit) || VOUCHER_PAGE_SIZE));
@@ -101,6 +103,8 @@ export class VoucherService {
     if (params.endDate) {
       conditions.push(lte(journalVouchers.date, params.endDate));
     }
+    const ofCurrency = voucherHasCurrencyCondition(params.currency);
+    if (ofCurrency) conditions.push(ofCurrency);
     // v11 phase 6.3p (U8): one search rule (`foldedContains`)
     const searched = foldedContains([
       journalVouchers.description, journalVouchers.manualVoucherNumber, journalVouchers.referenceNumber, sql`CAST(${journalVouchers.voucherNumber} AS TEXT)`,

@@ -2,7 +2,7 @@ import request from 'supertest';
 import { inArray } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { personnel, roles, users } from '../../db/schema.js';
+import { personnel, personnelSalaryTerms, roles, users } from '../../db/schema.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
 
 /**
@@ -15,7 +15,7 @@ type Row = Record<string, unknown>;
 
 /** کلیدهایی که خواننده فهرست انتخاب نباید ببیند */
 const DOSSIER_KEYS = ['nationalId', 'phone', 'birthDate', 'address', 'notes', 'cardNumber', 'shebaNumber', 'accountNumber', 'nobitexUsername', 'terminationReason'];
-const SALARY_KEYS = ['monthlySalary', 'salaryType'];
+const SALARY_KEYS = ['monthlySalary', 'salaryType', 'salaryTerms'];
 
 export async function runPersonnelFieldScopeTests(shouldRun: (id: string, ...extra: string[]) => boolean): Promise<TestCaseResult[]> {
   const results: TestCaseResult[] = [];
@@ -39,7 +39,9 @@ export async function runPersonnelFieldScopeTests(shouldRun: (id: string, ...ext
 
     const created = await request(app).post('/api/personnel').set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send({
       firstName: 'زهرا', lastName: `آزمون ${tag}`, personnelCode: `FS-${tag}`, jobTitle: 'زرگر', employmentStatus: 'فعال',
-      salaryType: 'monthly_fixed', monthlySalary: 45000000, nationalId: '0012345679', phone: '09121234567', birthDate: '1991-08-03',
+      // v12: a salary with an earlier one before it
+      salaryTerms: [{ effectiveFrom: '', salaryType: 'monthly_fixed', monthlySalary: 40000000 }, { effectiveFrom: '1405/04/01', salaryType: 'monthly_fixed', monthlySalary: 45000000 }],
+      nationalId: '0012345679', phone: '09121234567', birthDate: '1991-08-03',
       address: 'تهران، خیابان آزمون، پلاک ۱', notes: 'یادداشت محرمانه مدیر', cardNumber: '6037991234567890',
       shebaNumber: 'IR120120000000001234567890', nobitexUsername: 'zahra_test', nobitexPassword: 'Secret#434',
     });
@@ -105,7 +107,7 @@ export async function runPersonnelFieldScopeTests(shouldRun: (id: string, ...ext
     {
       const { listed, detail } = await read(await sessionWith(['piecework.view', 'piecework.payroll']));
       for (const [where, row] of [['فهرست', listed], ['جزئیات', detail]] as const) {
-        if (Number(row?.monthlySalary) !== 45000000 || row?.salaryType !== 'monthly_fixed') wrong.push(`piecework.payroll in ${where}: the salary did not appear`);
+        if (Number(row?.monthlySalary) !== 45000000 || row?.salaryType !== 'monthly_fixed' || (row.salaryTerms as unknown[] | undefined)?.length !== 2) wrong.push(`piecework.payroll in ${where}: the salary did not appear`);
         const keys = leaked(row, [...DOSSIER_KEYS, 'nobitexPassword']);
         if (keys.length > 0) wrong.push(`piecework.payroll در ${where}: ${keys.join('، ')}`);
       }
@@ -131,6 +133,7 @@ export async function runPersonnelFieldScopeTests(shouldRun: (id: string, ...ext
     }));
   } finally {
     if (previousKey === undefined) delete process.env.ERP_SECRETS_KEY; else process.env.ERP_SECRETS_KEY = previousKey;
+    if (personnelIds.length > 0) await orm.delete(personnelSalaryTerms).where(inArray(personnelSalaryTerms.personnelId, personnelIds)).catch(() => undefined);
     if (personnelIds.length > 0) await orm.delete(personnel).where(inArray(personnel.id, personnelIds)).catch(() => undefined);
     if (userIds.length > 0) await orm.delete(users).where(inArray(users.id, userIds)).catch(() => undefined);
     if (roleIds.length > 0) await deleteTestRoles(inArray(roles.id, roleIds)).catch(() => undefined);

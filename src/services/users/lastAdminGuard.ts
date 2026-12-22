@@ -2,7 +2,7 @@ import { and, eq, ne, sql } from 'drizzle-orm';
 import type { DbTransaction } from '../../db/drizzle.js';
 import { users } from '../../db/schema.js';
 import { ADVISORY_LOCK_KEYS } from '../../lib/advisoryLock.js';
-import { ConflictError } from '../../errors/customErrors.js';
+import { ConflictError, ForbiddenError } from '../../errors/customErrors.js';
 import { SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog.js';
 
 export { SYSTEM_ADMIN_ROLE };
@@ -27,4 +27,17 @@ export async function assertAnotherActiveAdmin(tx: DbTransaction, userId: number
   throw new ConflictError(action === 'delete'
     ? 'آخرین مدیر سامانه قابل حذف نیست؛ ابتدا باید مدیر دیگری تعریف شود.'
     : 'نقش آخرین مدیر سامانه را نمی‌توان تغییر داد؛ ابتدا مدیر سامانه دیگری تعریف کنید.', { code: 'LAST_SYSTEM_ADMIN' });
+}
+
+/**
+ * حوزه H (TD-299): نقش admin از همه گاردها می‌گذرد؛ پس دادن یا گرفتن آن، و تغییر رمز یا حذف حساب یک مدیر سیستم،
+ * فقط کار مدیر سیستم است. دارنده users.manage بدون این قاعده می‌توانست خود یا کاربر تازه‌ای را admin کند
+ * یا رمز مدیر را عوض کند و با آن وارد شود.
+ */
+const ONLY_ADMIN_MANAGES_ADMINS = 'فقط مدیر سیستم می‌تواند نقش «مدیر سیستم» را بدهد یا بگیرد، یا حساب یک مدیر سیستم را تغییر دهد یا حذف کند';
+
+export function assertMayTouchAdminAccounts(actorRole: string | undefined, targetRoles: Array<string | null | undefined>): void {
+  if (actorRole !== SYSTEM_ADMIN_ROLE && targetRoles.some(r => r === SYSTEM_ADMIN_ROLE)) {
+    throw new ForbiddenError(ONLY_ADMIN_MANAGES_ADMINS);
+  }
 }

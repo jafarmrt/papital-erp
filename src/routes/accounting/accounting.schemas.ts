@@ -87,6 +87,7 @@ export const vouchersQuerySchema = z.object({
     voucherType: z.enum(['general', 'opening', 'closing', 'sales', 'purchase', 'treasury', 'payroll', 'adjustment', 'settlement', 'all']).optional(),
     startDate: storageDateParam,
     endDate: storageDateParam,
+    currency: z.enum([...TREASURY_CURRENCIES, 'all']).optional(),
     referenceModule: z.enum(['manual', 'invoice', 'payroll', 'cheque', 'treasury', 'inventory', 'all']).optional(),
     referenceId: z.coerce.number().int().positive().optional(),
   }).optional()

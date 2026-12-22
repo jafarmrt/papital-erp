@@ -1404,6 +1404,9 @@ export async function runSecurityTests(filter?: string): Promise<TestCaseResult[
   // بسته ۱۲، بخش پرسنل (v9.0.24، TD-435): هر کاربر حداکثر به یک پرسنل فعال
   const { runPersonnelUserLinkTests } = await import('../security/personnelUserLinkTests.js');
   results.push(...await runPersonnelUserLinkTests(shouldRunAccess));
+  // full review, package 1: the account of a person whose employment ends
+  const { runLeaverAccountTests } = await import('../security/leaverAccountTests.js');
+  results.push(...await runLeaverAccountTests(shouldRunAccess));
   // v11 phase 6.2 (security, X5 to X20)
   const { runSecurityHardeningV11Tests } = await import('../security/securityHardeningV11Tests.js');
   results.push(...await runSecurityHardeningV11Tests(shouldRunAccess));

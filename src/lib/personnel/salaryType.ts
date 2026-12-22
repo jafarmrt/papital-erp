@@ -13,6 +13,14 @@ export const SALARY_TYPE_LABELS: Record<SalaryType, string> = {
   mixed: 'ترکیبی — حقوق ثابت + کارمزد عناوین کاری',
 };
 
+/** The same models in the activity log, beside a date and an amount */
+export const SALARY_TYPE_SHORT_LABELS: Record<SalaryType, string> = {
+  none: 'تعیین‌نشده',
+  piecework: 'کارمزدی',
+  monthly_fixed: 'حقوق ثابت ماهانه',
+  mixed: 'ترکیبی',
+};
+
 /** A stored value outside the list (empty included) is read as `none`, as the server stores it */
 export function salaryTypeOf(value: unknown): SalaryType {
   return (SALARY_TYPES as readonly string[]).includes(String(value)) ? (String(value) as SalaryType) : 'none';
