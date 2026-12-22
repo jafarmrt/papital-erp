@@ -205,7 +205,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
               payrollId={payroll.id}
               payments={previousPayments}
               loading={loadingPayments}
-              initiallyOpen={showHistory}
+              initiallyOpen={showHistory || !!dutyRefusal}
               canVoid={canPay}
               voidRefusal={dutyRefusal}
               onVoided={() => { onPaid?.(); onClose(); }}

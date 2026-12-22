@@ -138,6 +138,7 @@ describe('the last amounts editor and the person a payslip pays do not approve i
     expect(screen.queryByText('پرداخت مانده')).toBeNull();
     button('سابقهٔ پرداخت').click();
     expect(await screen.findByText(/فیش حقوق خودتان/)).toBeTruthy();
+    expect(await screen.findByText('Test bank')).toBeTruthy(); // the payments are listed without a further click
     expect(screen.queryByText('ثبت تسویه کامل')).toBeNull();
   });
 
