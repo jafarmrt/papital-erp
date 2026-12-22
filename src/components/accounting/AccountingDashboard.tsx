@@ -49,10 +49,7 @@ export function AccountingDashboard({
   const safeUpcomingCheques = Array.isArray(upcomingCheques) ? upcomingCheques : [];
 
   // a rial total keeps the unit of this screen; a foreign one names its currency
-  const shownVoucherTotal = (voucher: JournalVoucher) => {
-    const total = voucherShownTotal(voucher);
-    return formatPersianPrice(total.amount, total.currency === 'IRR' ? undefined : total.currency);
-  };
+  const shownVoucherTotal = (voucher: JournalVoucher) => { const total = voucherShownTotal(voucher); return formatPersianPrice(total.amount, total.currency === 'IRR' ? undefined : total.currency); };
 
   return (
     <div className="space-y-6">
