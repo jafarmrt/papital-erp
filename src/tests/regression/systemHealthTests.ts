@@ -272,7 +272,7 @@ async function runServerWordingTest(shouldRun: ShouldRun): Promise<TestCaseResul
     }
 
     const token = (process.env.ERP_SETUP_TOKEN || 'papital_erp_setup_token_2026').trim();
-    const setupBody = { username: 'td622_owner', password: 'abcd12345678', fullName: 'مدیر آزمون' };
+    const setupBody = { username: 'td622_owner', password: 'Kaveh-river-88', fullName: 'مدیر آزمون' };
     const noCompany = await request(app).post('/api/setup').set('x-setup-token', token).send(setupBody);
     const noCompanyText = JSON.stringify(noCompany.body);
     const { SETUP_COMPANY_NAME_REQUIRED_MESSAGE } = await import('../../lib/auth/setupRules.js');

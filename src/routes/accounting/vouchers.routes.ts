@@ -35,7 +35,7 @@ const router = Router();
 // ==========================================
 
 router.get('/accounting/vouchers', authorizePermission(...RECORD_READ_PERMISSIONS.journal_voucher), validate(vouchersQuerySchema), asyncHandler(async (req, res) => {
-  const { page, limit, search, status, voucherType, startDate, endDate } = (req.query as ValidatedQuery<typeof vouchersQuerySchema>) || {};
+  const { page, limit, search, status, voucherType, startDate, endDate, currency } = (req.query as ValidatedQuery<typeof vouchersQuerySchema>) || {};
   const result = await AccountingService.getJournalVouchers({
     page: page ? Number(page) : undefined,
     limit: limit ? Number(limit) : undefined,
@@ -44,6 +44,7 @@ router.get('/accounting/vouchers', authorizePermission(...RECORD_READ_PERMISSION
     voucherType: voucherType as string,
     startDate: startDate as string,
     endDate: endDate as string,
+    currency,
   });
   res.json(result);
 }));

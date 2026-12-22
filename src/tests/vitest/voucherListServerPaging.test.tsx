@@ -46,7 +46,7 @@ function serveVoucherPages() {
 describe('voucher list is paged and filtered on the server (TD-565)', () => {
   it('asks for one page with status, voucherType, search and ISO dates and returns the server total and counts', async () => {
     fetchJson.mockResolvedValue({ data: [voucher(21)], total: 45, page: 2, limit: 20, statusCounts: counts });
-    const filters = { status: 'draft', voucherType: 'sales', search: ' 12 ', startDate: '2026-03-21', endDate: '' };
+    const filters = { status: 'draft', voucherType: 'sales', search: ' 12 ', startDate: '2026-03-21', endDate: '', currency: 'all' };
     const { result } = renderHook(() => useVoucherPageQuery(filters, 2, 20), { wrapper });
     await waitFor(() => expect(result.current.data?.total).toBe(45));
     expect(String(fetchJson.mock.calls[0][0]).startsWith('/accounting/vouchers?')).toBe(true);

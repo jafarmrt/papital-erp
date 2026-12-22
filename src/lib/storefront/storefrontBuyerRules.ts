@@ -1,3 +1,4 @@
+import { isCommonPassword } from '../auth/commonPasswords.js';
 import { digitsOnly } from './storefrontRules.js';
 
 /**
@@ -68,6 +69,7 @@ export function passwordError(password: string, phone: string): string | null {
   if (/^(.)\1+$/u.test(password)) return 'رمز نباید از یک نویسهٔ تکراری باشد.';
   const digits = digitsOnly(password);
   if (phone && /^\d+$/.test(digits) && digits.includes(phone.slice(1))) return 'رمز نباید شمارهٔ همراه باشد.';
+  if (isCommonPassword(password)) return 'این رمز رایج است و زود حدس زده می‌شود؛ رمز دیگری بگذارید.';
   return null;
 }
 

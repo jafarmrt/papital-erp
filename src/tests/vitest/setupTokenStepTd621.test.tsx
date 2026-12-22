@@ -22,7 +22,7 @@ const tokenInput = () => screen.getAllByRole('textbox')[0] as HTMLInputElement;
 const fill = (placeholder: string, value: string, index = 0) => {
   fireEvent.change(screen.getAllByPlaceholderText(placeholder)[index], { target: { value } });
 };
-const fillStep1 = (token: string, password = 'abcd12345678') => {
+const fillStep1 = (token: string, password = 'Kaveh-river-88') => {
   fireEvent.change(tokenInput(), { target: { value: token } });
   fill('مثال: علی رضایی', 'مدیر آزمون');
   fill('••••••••', password, 0);
