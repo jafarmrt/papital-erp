@@ -10,6 +10,7 @@ import { isCatalogPermission, isSystemAdminRole, missingRequiredPermissions, wit
 import { assertGrantWithinOwn, assertNotOwnRole, assertRemovalWithinOwn, grantorPermissions } from './grantBoundary.js';
 import { WORKSHOP_LONG_SESSION_PERMISSION } from '../../lib/permissions/workshopPermissions.js';
 import { invalidateUserAuthCache } from '../../middleware/auth.js';
+import { notifyAdmins } from '../notifications/securityNotices.js';
 
 export type RoleRow = typeof roles.$inferSelect;
 
@@ -146,6 +147,7 @@ export async function updateRole(req: Request, roleId: number, input: RoleUpdate
         ...(longSessionTouched ? { sessionsEndedUserIds } : {}),
       },
     });
+    if (addedPermissions.length > 0 || removedPermissions.length > 0) await notifyAdmins(tx, 'role_permissions', { exceptUserId: req.user?.id });
     return { code: targetRole.code, sessionsEndedUserIds };
   });
   invalidateRoleCache(updated.code);

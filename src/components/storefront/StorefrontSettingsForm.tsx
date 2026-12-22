@@ -5,7 +5,9 @@ import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
 import { useSaveStorefrontSettingsMutation } from '../../hooks/queries/useStorefrontQueries';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
-import type { StorefrontSettingsInput, StorefrontSettingsView } from '../../lib/storefront/storefrontContracts';
+import { useHasPermission } from '../../contexts/AuthContext';
+import { STOREFRONT_MONEY_PERMISSION, type StorefrontSettingsInput, type StorefrontSettingsView } from '../../lib/storefront/storefrontContracts';
+import { siteBankWarning } from '../../lib/storefront/siteBankWarning';
 import {
   APPROVAL_HOURS_DEFAULT, LOW_STOCK_THRESHOLD_MAX, RESERVATION_HOURS_MAX, STOCK_DISPLAYS, STOCK_DISPLAY_TITLES, approvalReminderHours, cardNumberError, ibanError, whatsappNumberError, type StockDisplay,
 } from '../../lib/storefront/storefrontRules';
@@ -21,6 +23,8 @@ import { errorMessageOf } from '../../utils';
 const field = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm';
 const label = 'block text-xs font-bold text-slate-700 mb-1';
 const hint = 'mt-1 text-xs leading-6 text-slate-500';
+const moneyNote = 'rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-6 text-slate-600';
+const MONEY_LOCKED_NOTE = 'کارت، شبا و حساب دریافت پول سایت را کسی عوض می‌کند که مجوز «عملیات خزانه‌داری» هم دارد. بقیهٔ تنظیمات را می‌توانید ذخیره کنید.';
 
 const formOf = (view: StorefrontSettingsView): StorefrontSettingsInput => ({
   cardNumber: view.cardNumber, cardHolder: view.cardHolder, bankName: view.bankName, iban: view.iban,
@@ -36,6 +40,7 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
   const id = useId();
   const rial = useRialDisplay();
   const save = useSaveStorefrontSettingsMutation();
+  const mayMoveMoney = useHasPermission(STOREFRONT_MONEY_PERMISSION);
   const [form, setForm] = useState<StorefrontSettingsInput>(() => formOf(view));
   useEffect(() => { setForm(formOf(view)); }, [view]);
   const set = <K extends keyof StorefrontSettingsInput>(key: K, value: StorefrontSettingsInput[K]) => setForm(f => ({ ...f, [key]: value }));
@@ -43,6 +48,8 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
   const cardProblem = cardNumberError(form.cardNumber);
   const ibanProblem = ibanError(form.iban);
   const whatsappProblem = whatsappNumberError(form.whatsappNumber);
+  const bankWarning = siteBankWarning(form, view.treasuryAccounts);
+  const accountClosed = form.treasuryAccountId !== 0 && !view.treasuryAccounts.some(a => a.id === form.treasuryAccountId);
   const effective = view.warehouses.find(w => w.code === view.effectiveWarehouseCode);
 
   const submit = () => {
@@ -67,7 +74,8 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
         <section aria-label="پرداخت کارت به کارت" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
           <h3 className="text-sm font-black text-slate-800">پرداخت کارت به کارت</h3>
           <p className={hint}>این‌ها پس از ثبت سفارش به خریدار نشان داده می‌شوند. تا وقتی کارت یا شبا خالی است، سایت سفارش پرداختی نمی‌گیرد.</p>
-          <div className="grid gap-3 md:grid-cols-2">
+          {canManage && !mayMoveMoney && <p className={moneyNote}>{MONEY_LOCKED_NOTE}</p>}
+          <fieldset disabled={!mayMoveMoney} aria-label="مشخصات کارت و شبا" className="grid gap-3 md:grid-cols-2">
             <div>
               <label htmlFor={`${id}-card`} className={label}>شماره کارت</label>
               <input id={`${id}-card`} dir="ltr" inputMode="numeric" autoComplete="off" className={field} value={form.cardNumber} onChange={e => set('cardNumber', e.target.value)} />
@@ -86,7 +94,7 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
               <label htmlFor={`${id}-bank`} className={label}>نام بانک</label>
               <input id={`${id}-bank`} className={field} value={form.bankName} onChange={e => set('bankName', e.target.value)} />
             </div>
-          </div>
+          </fieldset>
         </section>
 
         <section aria-label="ثبت سفارش" className={`rounded-2xl border p-5 space-y-3 ${form.ordersEnabled ? 'border-emerald-200 bg-emerald-50/50' : 'border-slate-200 bg-white'}`}>
@@ -100,11 +108,13 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
           <div className="grid gap-3 md:grid-cols-2">
             <div>
               <label htmlFor={`${id}-treasury`} className={label}>حساب دریافت کارت‌به‌کارت</label>
-              <select id={`${id}-treasury`} className={field} value={form.treasuryAccountId} onChange={e => set('treasuryAccountId', Number(e.target.value) || 0)}>
+              <select id={`${id}-treasury`} disabled={!mayMoveMoney} className={field} value={form.treasuryAccountId} onChange={e => set('treasuryAccountId', Number(e.target.value) || 0)}>
                 <option value={0}>انتخاب نشده</option>
+                {accountClosed && <option value={form.treasuryAccountId}>حساب پیشین (دیگر قابل استفاده نیست)</option>}
                 {view.treasuryAccounts.map(a => <option key={a.id} value={a.id}>{a.bankName ? `${a.title} (${a.bankName})` : a.title}</option>)}
               </select>
               <p className={hint}>حساب خزانه‌ای که کارت یا شبای بالا به آن وصل است. با تأیید هر پرداخت، دریافت در همین حساب ثبت می‌شود.</p>
+              {bankWarning && <p role="status" className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-800">{bankWarning}</p>}
             </div>
             <div>
               <label htmlFor={`${id}-open`} className={label}>سقف سفارش پرداخت‌نشدهٔ هر شماره همراه</label>

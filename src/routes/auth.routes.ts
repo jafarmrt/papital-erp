@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { eq } from 'drizzle-orm';
 import { orm } from '../db/drizzle.js';
@@ -34,6 +34,9 @@ import {
   SETUP_DEFAULT_PASSWORD_MESSAGE, SETUP_STATE_UNREADABLE_MESSAGE,
 } from '../lib/auth/setupRules.js';
 import { assertSetupToken } from '../services/auth/setupToken.js';
+import { isKnownDevice, rememberDevice } from '../services/auth/knownDevice.js';
+import { notifyAdmins } from '../services/notifications/securityNotices.js';
+import { isSystemAdminRole } from '../lib/permissions/permissionCatalog.js';
 
 const router = Router();
 
@@ -161,6 +164,7 @@ router.post('/setup', validate(setupSchema), asyncHandler(async (req, res) => {
 
   // 10.2 package 8 (D-07): the first admin's device gets its session row like any login
   const { token, csrfToken } = await issueSessionCookie(req, res, user);
+  rememberDevice(req, res, user.id);
 
   // V3.0.6 (BUG-08) / v7.0.27 (TD-185): توکن فقط در کوکی HttpOnly؛ فیلد token تنها با EXPOSE_TOKEN_IN_BODY=true
   res.json({
@@ -170,6 +174,21 @@ router.post('/setup', validate(setupSchema), asyncHandler(async (req, res) => {
     csrfToken
   });
 }));
+
+/**
+ * An admin's sign-in: from a browser that has not signed in to this account before, the admins are told, the account's own
+ * holder too. The answer never waits on a failed notice; the browser is remembered only once the notice is written.
+ */
+async function adminSignedIn(req: Request, res: Response, userId: number): Promise<boolean> {
+  const isNew = !isKnownDevice(req, userId);
+  try {
+    if (isNew) await orm.transaction(tx => notifyAdmins(tx, 'admin_new_device'));
+    rememberDevice(req, res, userId);
+  } catch (err) {
+    logger.error(`[New Admin Device Notice Error] ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return isNew;
+}
 
 router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async (req, res) => {
   const { username, password } = req.body;
@@ -213,6 +232,7 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
     // 10.2 package 8 (D-07): each login is one device's session row, which the token names (`sid`)
     const lifetime = await sessionLifetimeOfRole(activeUser.role);
     const { token, csrfToken } = await issueSessionCookie(req, res, activeUser, lifetime);
+    const newAdminDevice = isSystemAdminRole(activeUser.role) && await adminSignedIn(req, res, activeUser.id);
 
     // v9.0.224 (TD-540): سجل ورود نام نقش را هم نگه می‌دارد تا جزئیات رویداد کد نقش نشان ندهد
     const [roleRow] = await orm.select({ name: roles.name }).from(roles).where(eq(roles.code, activeUser.role ?? '')).limit(1);
@@ -225,7 +245,7 @@ router.post(['/login', '/auth/login'], validate(loginSchema), asyncHandler(async
       entityId: activeUser.id,
       description: `ورود موفق کاربر ${activeUser.fullName || activeUser.username} به سامانه`,
       ipAddress: clientIp,
-      details: { role: activeUser.role, roleName: roleDisplayName(activeUser.role, roleRow?.name), method: 'نام کاربری و رمز عبور', status: 'success', userAgent },
+      details: { role: activeUser.role, roleName: roleDisplayName(activeUser.role, roleRow?.name), method: 'نام کاربری و رمز عبور', status: 'success', userAgent, ...(newAdminDevice ? { newDevice: true } : {}) },
       req
     });
 

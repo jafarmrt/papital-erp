@@ -70,6 +70,18 @@ export interface StorefrontSettingsInput {
 /** The settings as the server reads them: every value present */
 export type StorefrontSettingValues = StorefrontSettingsInput & { approvalHours: number };
 
+/**
+ * Where the money of the site goes: changing any of these needs the treasury key besides `storefront.manage`, and the system
+ * admins are told. A save that leaves them as they are needs neither.
+ */
+export const STOREFRONT_MONEY_FIELDS = ['cardNumber', 'cardHolder', 'bankName', 'iban', 'treasuryAccountId'] as const satisfies ReadonlyArray<keyof StorefrontSettingsInput>;
+export const STOREFRONT_MONEY_PERMISSION = 'accounting.treasury';
+/** Making the key of the site app stops the site until the new one is on its server, so it has a permission of its own */
+export const STOREFRONT_KEY_PERMISSION = 'storefront.key';
+
+/** `bankCode`: the bank read from the account's own Sheba, card or bank name ('' = not recognised), for `siteBankWarning` */
+export interface StorefrontTreasuryAccount { id: number; title: string; bankName: string; bankCode: string }
+
 export interface StorefrontSettingsView extends StorefrontSettingsInput {
   approvalHours: number;
   /** the configured price lists the two price list fields choose from */
@@ -77,7 +89,7 @@ export interface StorefrontSettingsView extends StorefrontSettingsInput {
   /** the active warehouses the warehouse field chooses from */
   warehouses: Array<{ code: string; name: string }>;
   /** the active rial bank accounts with a ledger account the treasury account field chooses from */
-  treasuryAccounts: Array<{ id: number; title: string; bankName: string }>;
+  treasuryAccounts: StorefrontTreasuryAccount[];
   /** the warehouse the site sells from now (the setting, or the shop warehouse it falls back to) */
   effectiveWarehouseCode: string;
   apiKey: { configured: boolean; hint: string; createdAt: string | null };

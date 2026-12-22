@@ -3,19 +3,24 @@ import type { Request } from 'express';
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { appSettings, bankAccounts } from '../../db/schema.js';
-import { ValidationError } from '../../errors/customErrors.js';
+import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { OptimisticLockError } from '../../lib/occHelper.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { ItemPricingService } from '../items/itemPricing.service.js';
+import { can } from '../../middleware/authorize.js';
+import { refuseTokenGrace } from '../auth/tokenVersionGrace.js';
+import { notifyAdmins } from '../notifications/securityNotices.js';
+import { bankCodeOfAccount } from '../../lib/storefront/siteBankWarning.js';
 import {
   APPROVAL_HOURS_DEFAULT, LOW_STOCK_THRESHOLD_DEFAULT, LOW_STOCK_THRESHOLD_MAX, RESERVATION_HOURS_DEFAULT, RESERVATION_HOURS_MAX, cardNumberError, digitsOnly,
   ibanError, isStockDisplay, normalizeIban, normalizeWhatsappNumber, rialAmountText, whatsappNumberError,
 } from '../../lib/storefront/storefrontRules.js';
 import { OPEN_ORDERS_PER_PHONE_DEFAULT, OPEN_ORDERS_PER_PHONE_MAX } from '../../lib/storefront/storefrontOrderRules.js';
 import {
-  STOREFRONT_SETTING_KEYS as KEYS, type StorefrontSettingValues, type StorefrontSettingsInput, type StorefrontSettingsView,
+  STOREFRONT_MONEY_FIELDS, STOREFRONT_MONEY_PERMISSION, STOREFRONT_SETTING_KEYS as KEYS,
+  type StorefrontSettingValues, type StorefrontSettingsInput, type StorefrontSettingsView, type StorefrontTreasuryAccount,
 } from '../../lib/storefront/storefrontContracts.js';
 import { activeWarehouses, storefrontWarehouseCode } from './storefrontStock.js';
 import { readStorefrontBrand } from './storefrontBrand.service.js';
@@ -27,8 +32,10 @@ import { forgetOnSale } from './storefrontOnSaleCache.js';
  * which warehouse the site sells (start plan decisions 4 and 5), and the hash of the key the
  * storefront app calls the Storefront API with. One save writes the whole group under the lock of its version row, with
  * one audit row in the same transaction; a stale version is 409 (`AGENTS.md` §2.7). The general settings form never
- * writes these keys (it refuses unknown keys).
+ * writes these keys (it refuses unknown keys). Where the money goes (`STOREFRONT_MONEY_FIELDS`) needs the treasury key besides
+ * `storefront.manage`, and a change of it or a new key is told to the system admins (`securityNotices.ts`).
  */
+const MONEY_FORBIDDEN_MESSAGE = 'شماره کارت، شبا، صاحب حساب، نام بانک و حساب دریافت پول سایت را فقط کسی عوض می‌کند که مجوز «عملیات خزانه‌داری» هم دارد. این بخش را همان‌طور که بود بگذارید تا بقیهٔ تنظیمات ذخیره شود.';
 const HOLDER_MAX = 100;
 const BANK_MAX = 60;
 const API_KEY_BYTES = 32;
@@ -77,12 +84,15 @@ function treasuryAccountIdOf(stored: string | undefined): number {
  * v11 phase 8.2a: the treasury accounts a site payment may be received into: live and active bank accounts in rials with a
  * ledger account (a receipt without one is refused by the treasury anyway)
  */
-export async function storefrontTreasuryAccounts(executor: DbExecutor): Promise<Array<{ id: number; title: string; bankName: string }>> {
-  const rows = await executor.select({ id: bankAccounts.id, title: bankAccounts.title, bankName: bankAccounts.bankName, currency: bankAccounts.currency })
+export async function storefrontTreasuryAccounts(executor: DbExecutor): Promise<StorefrontTreasuryAccount[]> {
+  const rows = await executor.select({
+    id: bankAccounts.id, title: bankAccounts.title, bankName: bankAccounts.bankName, currency: bankAccounts.currency,
+    shebaNumber: bankAccounts.shebaNumber, cardNumber: bankAccounts.cardNumber,
+  })
     .from(bankAccounts)
     .where(and(eq(bankAccounts.isDeleted, 0), eq(bankAccounts.isActive, 1), eq(bankAccounts.type, 'bank'), isNotNull(bankAccounts.accountId)))
     .orderBy(asc(bankAccounts.code), asc(bankAccounts.id));
-  return rows.filter(r => (r.currency || 'IRR').toUpperCase() === 'IRR').map(r => ({ id: r.id, title: r.title, bankName: r.bankName ?? '' }));
+  return rows.filter(r => (r.currency || 'IRR').toUpperCase() === 'IRR').map(r => ({ id: r.id, title: r.title, bankName: r.bankName ?? '', bankCode: bankCodeOfAccount(r) }));
 }
 
 function inputOf(stored: Stored): StorefrontSettingValues {
@@ -133,7 +143,7 @@ export async function storefrontSettingValues(executor: DbExecutor): Promise<Sto
   return inputOf(await readStored(executor, GROUP_KEYS));
 }
 
-function checkedInput(input: StorefrontSettingValues, priceLists: string[], warehouseCodes: string[], treasuryIds: number[]): Omit<StorefrontSettingValues, 'version'> {
+function checkedInput(input: StorefrontSettingValues, priceLists: string[], warehouseCodes: string[], treasuryIds: number[], storedTreasuryId: number): Omit<StorefrontSettingValues, 'version'> {
   const cardError = cardNumberError(input.cardNumber);
   if (cardError) throw new ValidationError(cardError, undefined, 'STOREFRONT_CARD_INVALID');
   const shebaError = ibanError(input.iban);
@@ -180,7 +190,9 @@ function checkedInput(input: StorefrontSettingValues, priceLists: string[], ware
   if (input.whatsappEnabled === true && !whatsappNumber) {
     throw new ValidationError('برای روشن کردن دکمهٔ واتس‌اپ، شماره واتس‌اپ فروشگاه را بنویسید.', undefined, 'STOREFRONT_WHATSAPP_REQUIRED');
   }
-  if (input.treasuryAccountId !== 0 && !treasuryIds.includes(input.treasuryAccountId)) {
+  // while orders are off, a stored account that has since been closed does not stop a save: who may not change it could save nothing
+  const keptAccount = input.ordersEnabled !== true && input.treasuryAccountId === storedTreasuryId;
+  if (input.treasuryAccountId !== 0 && !keptAccount && !treasuryIds.includes(input.treasuryAccountId)) {
     throw new ValidationError('حساب دریافت کارت‌به‌کارت باید یک حساب بانکی ریالیِ فعال با سرفصل حسابداری باشد.', undefined, 'STOREFRONT_TREASURY_ACCOUNT_INVALID');
   }
   if (!Number.isInteger(input.openOrdersPerPhone) || input.openOrdersPerPhone < 1 || input.openOrdersPerPhone > OPEN_ORDERS_PER_PHONE_MAX) {
@@ -223,13 +235,19 @@ async function writeValue(tx: DbExecutor, key: string, value: string): Promise<v
 }
 
 export async function saveStorefrontSettings(req: Request, input: StorefrontSettingsInput): Promise<StorefrontSettingsView> {
+  const mayMoveMoney = await can(req.user, STOREFRONT_MONEY_PERMISSION);
   await orm.transaction(async (tx) => {
     const current = await lockVersion(tx, input.version);
     const warehouseCodes = (await activeWarehouses(tx)).map(w => w.code);
     const treasuryIds = (await storefrontTreasuryAccounts(tx)).map(a => a.id);
     const before = inputOf(await readStored(tx, GROUP_KEYS));
     // v12 phase 8b: a form without the approval wait keeps the stored one
-    const values = checkedInput({ ...input, approvalHours: input.approvalHours ?? before.approvalHours }, await ItemPricingService.getPricingStrategies(tx), warehouseCodes, treasuryIds);
+    const values = checkedInput({ ...input, approvalHours: input.approvalHours ?? before.approvalHours }, await ItemPricingService.getPricingStrategies(tx), warehouseCodes, treasuryIds, before.treasuryAccountId);
+    const moneyMoves = STOREFRONT_MONEY_FIELDS.some(field => String(before[field]) !== String(values[field]));
+    if (moneyMoves) {
+      refuseTokenGrace(req);
+      if (!mayMoveMoney) throw new ForbiddenError(MONEY_FORBIDDEN_MESSAGE, undefined, 'STOREFRONT_MONEY_FORBIDDEN');
+    }
     const changes: Record<string, { before: unknown; after: unknown }> = {};
     const fields = Object.keys(values) as Array<keyof typeof values>;
     for (const field of fields) {
@@ -245,6 +263,7 @@ export async function saveStorefrontSettings(req: Request, input: StorefrontSett
       req, tx, action: 'SETTING_CHANGE', entity: 'فروشگاه سایت', entityId: 'settings',
       description: 'تنظیمات فروشگاه سایت ذخیره شد', details: { before: beforeValues, after: values, changes },
     });
+    if (moneyMoves) await notifyAdmins(tx, 'site_money');
   });
   invalidateSettingsCache();
   // v12 phase 7: the site's kept list of items depends on these settings (the price list, the switch)
@@ -259,6 +278,7 @@ const sha256 = (text: string) => crypto.createHash('sha256').update(text, 'utf8'
  * keeps its SHA-256 and its last four letters.
  */
 export async function rotateStorefrontApiKey(req: Request): Promise<{ apiKey: string; hint: string; createdAt: string }> {
+  refuseTokenGrace(req);
   const apiKey = `sf_${crypto.randomBytes(API_KEY_BYTES).toString('base64url')}`;
   const hint = apiKey.slice(-4);
   const createdAt = systemNowUtcIso();
@@ -272,6 +292,7 @@ export async function rotateStorefrontApiKey(req: Request): Promise<{ apiKey: st
       description: row?.value ? 'کلید برنامه سایت عوض شد؛ کلید پیشین دیگر کار نمی‌کند' : 'کلید برنامه سایت ساخته شد',
       details: { after: { hint, createdAt } },
     });
+    await notifyAdmins(tx, 'site_key');
   });
   invalidateSettingsCache();
   return { apiKey, hint, createdAt };

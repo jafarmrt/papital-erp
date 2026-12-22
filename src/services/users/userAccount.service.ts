@@ -15,6 +15,7 @@ import { USERNAME_FORMAT_INVALID, usernameFormatError, usernameKey } from '../..
 import { allowPreviousTokenVersion, refuseTokenGrace } from '../auth/tokenVersionGrace.js';
 import { passwordChangeLockMinutes, passwordChangeLockedError, recordPasswordChangeFailure, resetPasswordChangeFailures, verifyPasswordConstantWork } from '../auth/loginSecurity.service.js';
 import { lockSystemAdminSet, assertAnotherActiveAdmin, assertMayTouchAdminAccounts, SYSTEM_ADMIN_ROLE } from './lastAdminGuard.js';
+import { notifyAdmins } from '../notifications/securityNotices.js';
 import { closeUserAccount } from './userAccountClose.js';
 import { assertAssignableRole, assertManageableAccount, assertNotOwnAccountRole, grantorPermissions } from './grantBoundary.js';
 
@@ -192,6 +193,7 @@ export async function createUser(req: Request, input: UserCreateInput): Promise<
           mustResetPassword: true,
         }
       });
+      if (role === SYSTEM_ADMIN_ROLE) await notifyAdmins(tx, 'admin_account');
       return { id: info.id, username: tUsername, full_name: tFullName, role };
     });
   } catch (err) {
@@ -270,6 +272,8 @@ export async function updateUser(req: Request, targetUserId: number, input: User
           ...(passwordChanged ? { mustResetPassword: updateData.mustResetPassword === 1 } : {})
         }
       });
+      if (roleChanged && role === SYSTEM_ADMIN_ROLE) await notifyAdmins(tx, 'admin_account');
+      else if (roleChanged) await notifyAdmins(tx, 'user_role', { exceptUserId: req.user?.id });
     });
   } catch (err) {
     if (isUniqueViolation(err)) throw new BadRequestError('اطلاعات یکتا با حساب کاربری دیگری تداخل دارد');
@@ -344,6 +348,7 @@ export async function restoreUser(req: Request, targetUserId: number, input: { p
         mustResetPassword: true,
       }
     });
+    if (role === SYSTEM_ADMIN_ROLE) await notifyAdmins(tx, 'admin_account');
     return { id: targetUserId, username: target.username, full_name: name, role };
   }).catch((err: unknown) => {
     if (isUniqueViolation(err, USERNAME_KEY_INDEX)) throw new ConflictError(USERNAME_TAKEN_DURING_RESTORE, undefined, USERNAME_HELD_BY_LIVE_USER);
