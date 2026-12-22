@@ -1,8 +1,7 @@
 import { fin } from '../financialDecimal.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import {
-  AGING_BUCKETS, AGING_OVERDUE_BUCKETS, type AgingBuckets,
-} from './agingReport.js';
+import { AGING_BUCKETS, type AgingBuckets } from './agingReport.js';
+import type { OpenBalance } from './openBalance.js';
 import { periodBuckets, type ReportPeriodUnit, type ReportRange } from './reportPeriods.js';
 import type { SalesChannel } from './salesReport.js';
 
@@ -15,7 +14,7 @@ import type { SalesChannel } from './salesReport.js';
  * - سهم دسته‌ها: `SALES_CHART_CATEGORY_COUNT` دسته بزرگ و «سایر دسته‌ها»، با درصد از جمع وقتی جمع مثبت است.
  * - سن مطالبات: پنج بازه سن از جمع همان زبانه، بی درخواست تازه.
  * - ابزارک پیشخوان (`GET /reports/dashboard-summary`): فروش این ماه تا امروز در برابر همان روزهای ماه قبل، روند شش ماه،
- *   و جمع مطالبات و بخش بالای ۹۰ روز؛ هر بخش فقط برای دارنده کلید خودش.
+ *   و مطالبات از مشتریان با چک‌ها (`openBalance.ts`)؛ هر بخش فقط برای دارنده کلید خودش.
  */
 
 export const SALES_TREND_MAX_BARS = 24;
@@ -105,27 +104,11 @@ export interface DashboardSalesSummary {
   unconvertedDocuments: number;
 }
 
-export interface DashboardReceivablesSummary {
-  asOf: string;
-  /** جمع مانده‌های سن‌دار مطالبات */
-  total: string;
-  /** بخش بالای ۹۰ روز */
-  over90: string;
-  partyCount: number;
-}
-
 export interface DashboardSummary {
   /** فقط برای `reports.sales` */
   sales: DashboardSalesSummary | null;
-  /** فقط برای `accounting.reports` */
-  receivables: DashboardReceivablesSummary | null;
-}
-
-/** جمع مطالبات سن‌دار و بخش بالای ۹۰ روز از بازه‌های سن */
-export function receivablesOf(buckets: AgingBuckets): { total: string; over90: string } {
-  const total = AGING_BUCKETS.reduce((acc, b) => acc.add(buckets[b.key] ?? '0'), fin(0)).round(4).toString();
-  const over90 = AGING_OVERDUE_BUCKETS.reduce((acc, key) => acc.add(buckets[key] ?? '0'), fin(0)).round(4).toString();
-  return { total, over90 };
+  /** فقط برای `accounting.reports`؛ v12: همان عدد پیشخوان حسابداری و گزارش سن */
+  receivables: OpenBalance | null;
 }
 
 /**

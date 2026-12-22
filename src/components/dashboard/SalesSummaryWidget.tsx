@@ -1,14 +1,18 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Loader2, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { OpenBalanceLines } from '../reports/aging/OpenBalanceLines';
 import { useDashboardSummary } from '../../hooks/reports/useReportCharts';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
+import { AGING_KIND_LABELS } from '../../lib/reports/agingReport';
 import { managementReportPath } from '../../lib/reports/managementReportTabs';
+import { openBalancePath } from '../../lib/reports/openBalance';
 import { sparklinePoints, type DashboardSalesSummary } from '../../lib/reports/reportCharts';
 import { formatPersianNumber } from '../../utils';
 
 /**
  * v10.1.15 (D-03 بخش ۴، طرح گزارش‌های مدیریتی §۵، ت۱۴): ابزارک «فروش» پیشخوان. فروش این ماه تا امروز در برابر همان روزهای
- * ماه قبل با خط روند شش ماه (SVG ساده، بی کتابخانه نمودار)، و جمع مطالبات با بخش بالای ۹۰ روز. هر بخش فقط برای دارنده
+ * ماه قبل با خط روند شش ماه (SVG ساده، بی کتابخانه نمودار)، و مطالبات از مشتریان (v12: همان عدد گزارش سن و پیشخوان
+ * حسابداری، با چک‌ها، `OpenBalanceLines`) با بخش بالای ۹۰ روز فاکتورها. هر بخش فقط برای دارنده
  * کلید خودش از کارساز می‌آید (`reports.sales` و `accounting.reports`)؛ همه ارزها به ریال در واحد نمایش مبالغ.
  */
 
@@ -72,13 +76,14 @@ export function SalesSummaryWidget() {
           {data.receivables && (
             <button
               type="button"
-              onClick={() => void navigate(managementReportPath('aging'))}
+              onClick={() => void navigate(openBalancePath('receivable'))}
               className="w-full flex items-center justify-between gap-3 text-right rounded-2xl p-3 bg-slate-50 dark:bg-slate-900/40 hover:bg-slate-100 dark:hover:bg-slate-900/60 cursor-pointer"
             >
               <span className="min-w-0">
-                <span className="flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400"><Wallet className="w-3.5 h-3.5" aria-hidden />مطالبات از مشتریان</span>
+                <span className="flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400"><Wallet className="w-3.5 h-3.5" aria-hidden />{AGING_KIND_LABELS.receivable}</span>
                 <span className="block text-base font-black font-mono text-slate-900 dark:text-white">{amount(data.receivables.total)}</span>
-                <span className="block text-[11px] text-rose-700 dark:text-rose-300">بالای ۹۰ روز: {amount(data.receivables.over90)}</span>
+                <OpenBalanceLines balance={data.receivables} amount={amount} />
+                <span className="block text-[11px] text-rose-700 dark:text-rose-300">فاکتورهای بالای ۹۰ روز: {amount(data.receivables.over90)}</span>
               </span>
               <ArrowLeft className="w-4 h-4 text-slate-500 shrink-0" aria-hidden />
             </button>

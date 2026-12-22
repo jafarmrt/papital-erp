@@ -23,6 +23,9 @@ import { toEnglishDigits, toPersianDigits } from '../../src/utils/persianNumber'
  * approved vouchers of that day (A, its return and C, whose reversal is on the day of the void) and say that one draft is
  * left out. The balance sheet and the ratios add up everything until that day: the first is read as the difference with
  * the day before, and the ratios stay the same when the days before are this same day again (a second local run).
+ *
+ * Both dashboards are of today and of every party: a cheque of 305,000 comes from the customer today, and what they showed
+ * before the day was registered is taken from what they show now.
  */
 const COST = 400_000;
 const LINES = {
@@ -32,7 +35,7 @@ const LINES = {
   B: { quantity: 1, unit_price: 1_000_000 },
   C: { quantity: 1, unit_price: 500_000 },
 } as const;
-const MONEY = { fromCustomer: 1_000_000, interest: 50_000, toSupplier: 400_000, rent: 150_000 } as const;
+const MONEY = { fromCustomer: 1_000_000, interest: 50_000, toSupplier: 400_000, rent: 150_000, chequeToday: 305_000 } as const;
 
 const SALES = {
   net: 4_400_000, // A 3,400,000 + B 1,000,000
@@ -48,6 +51,13 @@ const OWED = {
   customer: 3_305_000, // A 3,740,000 + B 1,000,000 + C 500,000 − return 935,000 − received 1,000,000
   draft: 1_000_000,
   supplier: 3_600_000,
+};
+/** on the dashboards, today: the voided C is gone, and the cheque moved from the invoices to the cheques */
+const OPEN = {
+  receivables: 2_805_000, // A 3,740,000 + B 1,000,000 − return 935,000 − received 1,000,000; of it 305,000 is the cheque
+  cheque: 305_000,
+  waiting: 1_000_000, // the draft voucher of B; that of the cheque only moves the debt from the invoice to the cheque
+  payables: 3_600_000,
 };
 const CASH = { in: 1_050_000, out: 550_000, net: 500_000 };
 /** debit and credit of the day by account */
@@ -82,10 +92,12 @@ const TEXT = {
   apply: { income: 'به‌روزرسانی', balance: 'به‌روزرسانی ترازنامه', cashFlow: 'نمایش گزارش' },
   subsidiaryLevel: 'سطح ۳: معین',
   cashFlowButton: 'گزارش جریان نقدینگی',
+  receivables: 'مطالبات از مشتریان',
   payables: 'بدهی به تأمین‌کنندگان',
 } as const;
 
-interface Day { iso: string; jalali: string; customer: string; supplier: string; bank: string; voided: string }
+interface OpenBalances { receivables: number; cheques: number; waiting: number; payables: number }
+interface Day { iso: string; jalali: string; customer: string; supplier: string; bank: string; voided: string; before: OpenBalances }
 
 let kit: AdminApi;
 let day: Day;
@@ -100,8 +112,17 @@ async function freeDay(): Promise<{ iso: string; jalali: string }> {
   return { iso, jalali: isoToJalaliDate(iso) };
 }
 
+/** what the dashboards show before the day is registered */
+async function openBalancesNow(api: AdminApi): Promise<OpenBalances> {
+  const { receivables, payables } = (await api.get('/api/accounting/summary')).stats as Record<'receivables' | 'payables', Record<string, string>>;
+  return {
+    receivables: Number(receivables.total), cheques: Number(receivables.pendingCheques), waiting: Number(receivables.draftAdded), payables: Number(payables.total),
+  };
+}
+
 async function prepare(api: AdminApi): Promise<Day> {
   const suffix = uniqueSuffix();
+  const before = await openBalancesNow(api);
   const { iso, jalali } = await freeDay();
   const customerName = `مشتری گزارش آزمون ${suffix}`;
   const customer = dataOf(await api.send('post', '/api/customers', {
@@ -145,7 +166,11 @@ async function prepare(api: AdminApi): Promise<Day> {
   await api.send('post', '/api/accounting/vouchers/batch-approve', { ids: vouchers.map(v => v.id) });
   await api.send('delete', `/api/documents/${voidedId}`);
   const [voided] = await db<{ ref: string }>('SELECT ref_number AS ref FROM documents WHERE id = $1', [voidedId]);
-  return { iso, jalali, customer: customerName, supplier: supplier.name, bank: bankTitle, voided: voided.ref };
+  const [{ today }] = await db<{ today: string }>("SELECT to_char(now() AT TIME ZONE 'Asia/Tehran', 'YYYY-MM-DD') AS today");
+  await api.send('post', '/api/accounting/cheques', {
+    type: 'received', chequeNumber: `RP-${suffix}`, bankName: 'بانک آزمون', issueDate: today, dueDate: shiftDay(today, 30), amount: MONEY.chequeToday, currency: 'IRR', ...payer,
+  });
+  return { iso, jalali, customer: customerName, supplier: supplier.name, bank: bankTitle, voided: voided.ref, before };
 }
 
 /** The number in a text of the page: Persian digits, separators and a unit are left aside. The trial balance writes zero as «-»; «—» is a missing value and never a number */
@@ -254,6 +279,26 @@ test('the aging report shows what the customer owes and what is owed to the supp
   await expectCells(page.locator('tbody tr', { hasText: day.customer }), 1, [OWED.customer, OWED.customer, 0, 0, 0, 0, 0, OWED.draft], 'the customer');
   await page.getByRole('button', { name: TEXT.payables, exact: true }).click();
   await expectCells(page.locator('tbody tr', { hasText: day.supplier }), 1, [OWED.supplier, OWED.supplier, 0, 0, 0, 0, 0, 0], 'the supplier');
+});
+
+test('both dashboards show what customers owe and what is owed to suppliers as one number', async ({ page }) => {
+  await signIn(page);
+  const { before } = day;
+  const main = page.getByLabel('فروش و مطالبات');
+  await expectNumber(main.getByText(TEXT.receivables, { exact: true }).locator('xpath=following-sibling::*[1]'), before.receivables + OPEN.receivables, 'receivables on the main dashboard');
+  const cheques = main.getByText(/چک‌های وصول‌نشده:/).last();
+  await expect(cheques).toBeVisible();
+  expect(numberIn((await cheques.innerText()).split('وصول‌نشده:')[1]), 'cheques on the main dashboard').toBe(before.cheques + OPEN.cheque);
+  await expectNumber(main.getByText(/در انتظار تأیید/).last(), before.waiting + OPEN.waiting, 'waiting for approval on the main dashboard');
+
+  await page.goto('/accounting/dashboard');
+  const card = (title: string) => page.getByText(title, { exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded-2xl")][1]');
+  await expectNumber(card(TEXT.receivables).locator('.text-xl'), before.receivables + OPEN.receivables, 'receivables on the accounting dashboard');
+  await expectNumber(card(TEXT.payables).locator('.text-xl'), before.payables + OPEN.payables, 'payables on the accounting dashboard');
+  // the card leads to the report where the same number stands by party
+  await card(TEXT.payables).click();
+  await expectNumber(page.getByText(`${TEXT.payables}، با چک‌ها`, { exact: true }).locator('xpath=following-sibling::*[1]'), before.payables + OPEN.payables, 'payables on the aging report');
+  await expect(page.locator('tbody tr', { hasText: day.supplier })).toBeVisible();
 });
 
 test('the cash flow report shows the money in and out of the bank account', async ({ page }) => {

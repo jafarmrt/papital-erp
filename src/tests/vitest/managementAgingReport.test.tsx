@@ -64,7 +64,7 @@ function row(over: Partial<AgingRow> = {}): AgingRow {
 }
 
 function sampleReport(over: Partial<AgingReport> = {}): AgingReport {
-  const totals = { ...amounts(), partyCount: 2 };
+  const totals = { ...amounts(), partyCount: 2, chequesInDocuments: '0', draftAdded: '300000', draftDeducted: '0' };
   return {
     kind: 'receivable',
     asOf: AS_OF,
@@ -79,6 +79,7 @@ function sampleReport(over: Partial<AgingReport> = {}): AgingReport {
     bucketPercents: agingBucketPercents(totals.buckets),
     account: { code: '1201', name: 'حساب‌های دریافتنی تجاری' },
     chequesApply: true,
+    isToday: true,
     ...over,
   };
 }
