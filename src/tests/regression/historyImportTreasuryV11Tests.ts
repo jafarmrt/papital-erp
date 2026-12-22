@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { accounts, appSettings, bankAccounts, pieceworkPayrolls } from '../../db/schema.js';
+import { accounts, appSettings, bankAccounts, historyImportRefs, pieceworkPayrolls } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { BankAccountService } from '../../services/accounting/treasury/bankAccount.service.js';
 import { VoucherService } from '../../services/accounting/voucher.service.js';
@@ -291,6 +291,10 @@ export async function runHistoryImportTreasuryV11Tests(shouldRun: ShouldRun): Pr
       const settling = await post(admin, [{ rowNo: 7, sheet: SHEET, date: '1405-02-10', kind: 'receipt', bankAccountId: euro, amount: '40', rate: '1800000', partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true }], true);
       const [rialParts, euroParts] = [(await w.state(rialInvoice)).parts, (await w.state(euroInvoice)).parts];
       if (!settling.committed || rialParts.length !== 0 || euroParts.length !== 1 || rowOf(settling, 7)?.settled?.[0]?.amount !== 40) problems.push(`a euro receipt of a customer with an open rial invoice: ${JSON.stringify(settling.rows)}, parts ${JSON.stringify([rialParts, euroParts])}`);
+      // naming the rial invoice is refused, instead of settling another one
+      await orm.insert(historyImportRefs).values({ kind: 'sales_invoice', excelRef: '61', documentId: rialInvoice });
+      const named = await post(admin, [{ rowNo: 9, sheet: SHEET, date: '1405-02-12', kind: 'receipt', bankAccountId: euro, amount: '10', rate: '1800000', partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true, invoiceRef: '61' }], false);
+      if (rowOf(named, 9)?.status !== 'error' || !rowOf(named, 9)?.message?.includes('ارز فاکتور «61»')) problems.push(`a euro receipt that names the rial invoice: ${JSON.stringify(named.rows)}`);
       // the cell of a rial row is sent as written and never read
       const remark = await post(admin, [{ ...file()[3], rowNo: 8, date: '1405-02-11', rate: 'یادداشت '.repeat(20) }], false);
       if (rowOf(remark, 8)?.status !== 'ok') problems.push(`a remark in the rate cell of a rial row: ${JSON.stringify(remark.rows)}`);

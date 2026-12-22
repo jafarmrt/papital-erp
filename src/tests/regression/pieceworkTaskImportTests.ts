@@ -117,18 +117,22 @@ async function sharedCodeCase(): Promise<string> {
   if (res.status !== 200 || fin((await taskOf(first.id)).defaultRate ?? 0).toNumber() !== 41000 || said(await taskOf(second.id)) !== said(second)) problems.push(`the replacement: ${res.status} ${JSON.stringify(res.body)}, ${said(await taskOf(first.id))}, ${said(await taskOf(second.id))}`);
 
   // the sheet's own numbers stand in the messages, and a written code no task has never changes the task of the same title
-  const title = tag('one title');
+  const [title, uncoded] = [tag('one title'), tag('uncoded')];
   const file = {
     rows: [
       { 'کد کار': first.code, 'نرخ پایه': 1 }, { 'کد کار': codeTag(), 'عنوان کار': plain.title, 'نرخ پایه': 2 },
-      { 'کد کار': codeTag(), 'عنوان کار': title }, { 'کد کار': codeTag(), 'عنوان کار': title }, { 'عنوان کار': title, 'نرخ پایه': 3 },
+      // two tasks of one title with their own codes, as an export of them writes
+      { 'کد کار': codeTag(), 'عنوان کار': title }, { 'کد کار': codeTag(), 'عنوان کار': title },
+      { 'عنوان کار': uncoded }, { 'عنوان کار': uncoded, 'نرخ پایه': 3 }, { 'کد کار': codeTag(), 'عنوان کار': uncoded },
     ],
-    rowNumbers: [3, 5, 8, 9, 12],
+    rowNumbers: [3, 5, 8, 9, 12, 13, 14],
   };
   const asked = await admin.post(`${TASK_IMPORT_URL}/preview`, file);
   const read = asked.body as TaskImportPreview;
-  if (read.rows?.map(r => `${r.row} ${r.action}`).join() !== '3 refused,5 refused,8 create,9 refused,12 update') problems.push(`the rows read ${JSON.stringify(read)}`);
-  else if (!read.rows[1].error?.includes(plain.code) || !read.rows[4].notes.join().includes('۸')) problems.push(`the messages read ${JSON.stringify(read.rows)}`);
+  if (read.rows?.map(r => `${r.row} ${r.action}`).join() !== '3 refused,5 refused,8 create,9 create,12 create,13 update,14 refused') problems.push(`the rows read ${JSON.stringify(read)}`);
+  else if (!read.rows[1].error?.includes(plain.code) || !read.rows[5].notes.join().includes('۱۲') || !read.rows[6].error?.includes('۱۲ و ۱۳')) problems.push(`the messages read ${JSON.stringify(read.rows)}`);
+  const beside = await preview([exported(plain), { 'کد کار': codeTag(), 'عنوان کار': plain.title }]);
+  if (beside.rows.map(r => r.action).join() !== 'none,create') problems.push(`a new code beside a task the file names by its own: ${JSON.stringify(beside.rows)}`);
   const other = await admin.post(`${TASK_IMPORT_URL}/preview`, { ...file, rowNumbers: [3] });
   if (other.status !== 400) problems.push(`row numbers of another file answered ${other.status}`);
   assertNoProblems(problems);

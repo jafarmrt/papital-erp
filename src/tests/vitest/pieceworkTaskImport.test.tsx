@@ -57,7 +57,7 @@ describe('the piecework task Excel window (v12 full review, package 5)', () => {
   it('shows from what to what, names the removed tasks of a replacement and confirms with the preview it showed', async () => {
     fetchJson.mockResolvedValueOnce(previewOf())
       .mockResolvedValueOnce(previewOf({ removed: [{ id: 9, code: 'PW-9', title: 'بسته‌بندی', personalRates: 2 }], fingerprint: 'f2' }))
-      .mockResolvedValueOnce({ message: 'فایل ثبت شد', createdCount: 0, updatedCount: 1, removedCount: 1, errors: [] });
+      .mockResolvedValueOnce({ message: 'فایل ثبت شد', createdCount: 0, updatedCount: 1, removedCount: 1, errors: [{ row: 4, title: '', message: 'عنوان خالی' }] });
     const onSuccess = await openWindow();
     expect(screen.getAllByRole('listitem').map(li => li.textContent)).toEqual(['نرخ پایه: از ۳۵٬۰۰۰ ریال به ۴۰٬۰۰۰ ریال']);
     expect(screen.getByText('یادداشت نرخ شخصی')).toBeTruthy();
@@ -69,6 +69,7 @@ describe('the piecework task Excel window (v12 full review, package 5)', () => {
     expect(screen.getByText(/نرخ شخصی ۲ همکار/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /تأیید و ثبت ۲ تغییر/ }));
     await screen.findByText('فایل ثبت شد');
+    expect(screen.getByText('ردیف ۴: عنوان خالی')).toBeTruthy();
     expect(bodyOf(1)).toMatchObject({ mode: 'replace', rowNumbers: [2, 4] });
     expect(bodyOf(2)).toMatchObject({ mode: 'replace', previewed: 'f2', rowNumbers: [2, 4] });
     expect(onSuccess).toHaveBeenCalledTimes(1);

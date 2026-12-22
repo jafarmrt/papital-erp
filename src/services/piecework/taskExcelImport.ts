@@ -79,7 +79,12 @@ class TaskIndex {
   private readonly byCode = new Map<string, PlannedTask[]>();
   private readonly byTitle = new Map<string, PlannedTask[]>();
 
-  constructor(rows: readonly TaskRow[], personalRates: ReadonlyMap<number, number>) {
+  constructor(
+    rows: readonly TaskRow[],
+    personalRates: ReadonlyMap<number, number>,
+    /** every code written in the file (`pieceworkTaskCodeKey`) */
+    readonly fileCodes: ReadonlySet<string>,
+  ) {
     for (const t of rows) {
       this.add({
         id: t.id,
@@ -166,10 +171,12 @@ function planNewTask(row: number, cells: TaskImportCells, rate: string | undefin
   };
 }
 
-/** A written code no task has is another task to the user; before, such a row changed the task that only shared its title */
+/** A written code no task has is another task to the user; before, such a row changed the task that only shared its title. A
+ * task the file names by its own code is certainly another one, so two tasks of one title come back from their export */
 function titleTakenMessage(code: string, sameTitle: readonly PlannedTask[]): string {
   const holders = sameTitle.map(t => (t.code ? `کد «${t.code}»` : t.id === null ? `ردیف ${t.rows.map(n => formatPersianNumber(n)).join(' و ')} همین فایل` : 'بی کد')).join('، ');
-  return `کد «${code}» ثبت نشده است، ولی کاری با همین عنوان هست (${holders}). اگر همان کار است، خانهٔ کد را خالی بگذارید؛ اگر کار دیگری است، عنوان دیگری بنویسید`;
+  const same = sameTitle.every(t => t.code) ? 'کد خودش را بنویسید' : 'خانهٔ کد را خالی بگذارید';
+  return `کد «${code}» ثبت نشده است، ولی کاری با همین عنوان هست (${holders}). اگر همان کار است، ${same}؛ اگر کار دیگری است، عنوان دیگری بنویسید`;
 }
 
 function planRow(row: number, cells: TaskImportCells, mode: TaskImportMode, index: TaskIndex): PlannedRow {
@@ -187,10 +194,13 @@ function planRow(row: number, cells: TaskImportCells, mode: TaskImportMode, inde
   if (owners.length > 1) {
     const ofTitle = owners.filter(t => titleKey(t.values.title) === titleKey(cells.title));
     if (ofTitle.length === 1) return planExistingTask(row, cells, rate.value, ofTitle[0], index);
-    return refused(row, cells, `${formatPersianNumber(owners.length)} کار با کد «${cells.code}» ثبت شده است و این ردیف معلوم نمی‌کند کدام است؛ اول کد یکی از آن‌ها را در فهرست کارها عوض کنید`);
+    return refused(row, cells, `${formatPersianNumber(owners.length)} کار با کد «${cells.code}» ثبت شده است و این ردیف معلوم نمی‌کند کدام است؛ اول کد یکی از آن‌ها را در فهرست کارها عوض کنید و خروجی تازه بگیرید`);
   }
   const named = owners.length === 1 ? owners : index.ofTitle(cells.title);
-  if (cells.code && owners.length === 0 && named.length > 0) return refused(row, cells, titleTakenMessage(cells.code, named));
+  if (cells.code && owners.length === 0) {
+    const unnamed = named.filter(t => !t.code || !index.fileCodes.has(pieceworkTaskCodeKey(t.code)));
+    return unnamed.length > 0 ? refused(row, cells, titleTakenMessage(cells.code, unnamed)) : planNewTask(row, cells, rate.value, index);
+  }
   if (named.length > 1) {
     return refused(row, cells, `${formatPersianNumber(named.length)} کار با این عنوان ثبت شده است؛ کد کار را هم بنویسید تا معلوم شود کدام است`);
   }
@@ -205,10 +215,11 @@ function planRow(row: number, cells: TaskImportCells, mode: TaskImportMode, inde
  */
 export async function planTaskImport(tx: DbExecutor, file: TaskImportFile, lock: boolean): Promise<TaskImportPlan> {
   const { rows, mode = 'upsert', rowNumbers } = file;
-  const index = new TaskIndex(await liveTasks(tx, lock), await personalRateCounts(tx));
+  const cellsOf = rows.map(readTaskImportCells);
+  const fileCodes = new Set(cellsOf.filter(c => c.code).map(c => pieceworkTaskCodeKey(c.code)));
+  const index = new TaskIndex(await liveTasks(tx, lock), await personalRateCounts(tx), fileCodes);
   const planned: PlannedRow[] = [];
-  rows.forEach((row, i) => {
-    const cells = readTaskImportCells(row);
+  cellsOf.forEach((cells, i) => {
     if (!cells.isEmpty) planned.push(planRow(rowNumbers?.[i] ?? i + 1, cells, mode, index));
   });
   if (planned.length === 0) throw new BadRequestError('فایل اکسل ردیفی برای ثبت ندارد.');
