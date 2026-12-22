@@ -130,6 +130,17 @@ describe('obs_r1_16_setup_domain: setup-domain.sh', () => {
     expect(read('setup-domain.sh')).not.toMatch(/^rm -f \/etc\/nginx\/sites-enabled\/default$/m);
   });
 
+  it('takes 15 MB on every address and 64 MB only on the media library uploads', () => {
+    const site = block('setup-domain.sh', 'cat > "$NGINX_SITE" <<NGINX', 'ln -sf "$NGINX_SITE"');
+    const [general, media] = site.split('location /api/media/assets {');
+    expect(general).toMatch(/^ {4}client_max_body_size 15m;/m);
+    expect(general).not.toContain('64m');
+    expect(media).toMatch(/^ {8}client_max_body_size 64m;/m);
+    // both locations inherit the proxy headers of the server block: one that set its own would lose the rest
+    expect(site.match(/^ {8}proxy_set_header/gm)).toBeNull();
+    expect(site.match(/^ {4}proxy_set_header/gm)).toHaveLength(6);
+  });
+
   it('binds the app to 127.0.0.1 once, keeping a value already in .env', () => {
     const d = scratch();
     const newline = block('setup-domain.sh', '# v10.2.28 (#344 review L3)', 'if grep -q \'^ALLOWED_ORIGINS=\'');
