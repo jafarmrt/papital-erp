@@ -11,6 +11,7 @@ import { siteBankWarning } from '../../lib/storefront/siteBankWarning';
 import {
   APPROVAL_HOURS_DEFAULT, LOW_STOCK_THRESHOLD_MAX, RESERVATION_HOURS_MAX, STOCK_DISPLAYS, STOCK_DISPLAY_TITLES, approvalReminderHours, cardNumberError, ibanError, whatsappNumberError, type StockDisplay,
 } from '../../lib/storefront/storefrontRules';
+import { FOLLOW_UP_DAYS_DEFAULT, FOLLOW_UP_DAYS_MAX, FOLLOW_UP_DAY_FIELDS, FOLLOW_UP_DAY_RULES, type FollowUpDayField } from '../../lib/storefront/storefrontOrderFollowUp';
 import { OPEN_ORDERS_PER_PHONE_MAX } from '../../lib/storefront/storefrontOrderRules';
 import { formatPersianNumber } from '../../utils/persianNumber';
 import { errorMessageOf } from '../../utils';
@@ -26,6 +27,17 @@ const hint = 'mt-1 text-xs leading-6 text-slate-500';
 const moneyNote = 'rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-6 text-slate-600';
 const MONEY_LOCKED_NOTE = 'کارت، شبا و حساب دریافت پول سایت را کسی عوض می‌کند که مجوز «عملیات خزانه‌داری» هم دارد. بقیهٔ تنظیمات را می‌توانید ذخیره کنید.';
 
+const FOLLOW_UP_HINTS: Readonly<Record<FollowUpDayField, (days: string, off: boolean) => string>> = {
+  lateReceiptDays: (days, off) => (off
+    ? '۰ یعنی پس از پایان مهلت پرداخت، رسیدی پذیرفته نمی‌شود.'
+    : `تا ${days} روز پس از لغو خودکار سفارش، خریدار هنوز می‌تواند رسید پولی را که داده بفرستد. سفارش لغوشده می‌ماند تا همکاران تصمیم بگیرند.`),
+  receiptReminderDays: days => `اگر رسید خریدار ${days} روز بررسی نشود، زنگولهٔ رسیدگی‌کنندگان سفارش‌های سایت به صدا درمی‌آید.`,
+  receiptEndDays: (days, off) => (off
+    ? '۰ یعنی سفارشی که رسید دارد هرگز خودبه‌خود لغو نمی‌شود و کالایش نگه داشته می‌ماند.'
+    : `${days} روز پس از همان یادآوری، سفارشی که رسیدش هنوز بررسی نشده لغو و کالایش آزاد می‌شود. رسید و پول آن در «پیگیری پول» می‌ماند.`),
+  refundDays: days => `${days} روز پس از ثبت پولی که باید به خریدار برگردد، اگر هنوز برنگشته باشد زنگوله یادآوری می‌کند.`,
+};
+
 const formOf = (view: StorefrontSettingsView): StorefrontSettingsInput => ({
   cardNumber: view.cardNumber, cardHolder: view.cardHolder, bankName: view.bankName, iban: view.iban,
   freeShippingThreshold: view.freeShippingThreshold, reservationHours: view.reservationHours,
@@ -33,7 +45,8 @@ const formOf = (view: StorefrontSettingsView): StorefrontSettingsInput => ({
   lowStockThreshold: view.lowStockThreshold, stockDisplay: view.stockDisplay, warehouseCode: view.warehouseCode,
   whatsappNumber: view.whatsappNumber, whatsappEnabled: view.whatsappEnabled, enabled: view.enabled,
   ordersEnabled: view.ordersEnabled, treasuryAccountId: view.treasuryAccountId, openOrdersPerPhone: view.openOrdersPerPhone,
-  approvalHours: view.approvalHours, version: view.version,
+  approvalHours: view.approvalHours, lateReceiptDays: view.lateReceiptDays, receiptReminderDays: view.receiptReminderDays,
+  receiptEndDays: view.receiptEndDays, refundDays: view.refundDays, version: view.version,
 });
 
 export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSettingsView; canManage: boolean }) {
@@ -155,6 +168,25 @@ export function StorefrontSettingsForm({ view, canManage }: { view: StorefrontSe
                 سفارش خریدار عمده که «به حساب» است تا این مدت منتظر تأیید همکاران می‌ماند و بعد لغو می‌شود. {formatPersianNumber(approvalReminderHours(form.approvalHours ?? APPROVAL_HOURS_DEFAULT))} ساعت پیش از پایان، زنگولهٔ رسیدگی‌کنندگان سفارش‌های سایت به صدا درمی‌آید.
               </p>
             </div>
+          </div>
+        </section>
+
+        {/* v12: the four waiting periods of a site order's money (docs/rules/treasury.md) */}
+        <section aria-label="پیگیری رسید و برگشت پول" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+          <h3 className="text-sm font-black text-slate-800">پیگیری رسید و برگشت پول</h3>
+          <div className="grid gap-3 md:grid-cols-2">
+            {FOLLOW_UP_DAY_FIELDS.map((name) => {
+              const { min, title } = FOLLOW_UP_DAY_RULES[name];
+              const days = form[name] ?? FOLLOW_UP_DAYS_DEFAULT;
+              return (
+                <div key={name}>
+                  <label htmlFor={`${id}-${name}`} className={label}>{title} (روز)</label>
+                  <DecimalInput id={`${id}-${name}`} className={field} grouped={false} value={days} min={min} max={FOLLOW_UP_DAYS_MAX} step={1}
+                    onValueChange={v => set(name, Number(v) || 0)} />
+                  <p className={hint}>{FOLLOW_UP_HINTS[name](formatPersianNumber(days), days === 0)}</p>
+                </div>
+              );
+            })}
           </div>
         </section>
 

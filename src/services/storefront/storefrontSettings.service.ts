@@ -19,6 +19,7 @@ import {
   ibanError, isStockDisplay, normalizeIban, normalizeWhatsappNumber, rialAmountText, whatsappNumberError,
 } from '../../lib/storefront/storefrontRules.js';
 import { OPEN_ORDERS_PER_PHONE_DEFAULT, OPEN_ORDERS_PER_PHONE_MAX } from '../../lib/storefront/storefrontOrderRules.js';
+import { FOLLOW_UP_DAYS_DEFAULT, FOLLOW_UP_DAY_FIELDS, followUpDaysError, type FollowUpDayField } from '../../lib/storefront/storefrontOrderFollowUp.js';
 import {
   STOREFRONT_ACCOUNT_CLOSED_MESSAGE, STOREFRONT_MONEY_FIELDS, STOREFRONT_MONEY_PERMISSION, STOREFRONT_SETTING_KEYS as KEYS,
   type StorefrontSettingValues, type StorefrontSettingsInput, type StorefrontSettingsView, type StorefrontTreasuryAccount,
@@ -51,7 +52,7 @@ async function readStored(executor: DbExecutor, keys: readonly string[]): Promis
 const GROUP_KEYS = [
   KEYS.cardNumber, KEYS.cardHolder, KEYS.bankName, KEYS.iban, KEYS.freeShippingThreshold, KEYS.reservationHours,
   KEYS.retailPriceList, KEYS.wholesalePriceList, KEYS.lowStockThreshold, KEYS.stockDisplay, KEYS.warehouseCode, KEYS.whatsappNumber, KEYS.whatsappEnabled,
-  KEYS.enabled, KEYS.ordersEnabled, KEYS.treasuryAccountId, KEYS.openOrdersPerPhone, KEYS.approvalHours, KEYS.version, KEYS.apiKeyHint, KEYS.apiKeyCreatedAt, KEYS.apiKeySha256,
+  KEYS.enabled, KEYS.ordersEnabled, KEYS.treasuryAccountId, KEYS.openOrdersPerPhone, KEYS.approvalHours, ...FOLLOW_UP_DAY_FIELDS.map(field => KEYS[field]), KEYS.version, KEYS.apiKeyHint, KEYS.apiKeyCreatedAt, KEYS.apiKeySha256,
 ] as const;
 
 function reservationHoursOf(stored: string | undefined): number {
@@ -64,6 +65,12 @@ function approvalHoursOf(stored: string | undefined): number {
   const hours = Number(stored);
   return Number.isInteger(hours) && hours >= 1 && hours <= RESERVATION_HOURS_MAX ? hours : APPROVAL_HOURS_DEFAULT;
 }
+
+/** v12: the four waiting periods of a site order's follow-up, in days */
+const followUpDaysOf = (stored: Stored): Record<FollowUpDayField, number> => Object.fromEntries(FOLLOW_UP_DAY_FIELDS.map((field) => {
+  const text = stored[KEYS[field]] ?? '';
+  return [field, text !== '' && followUpDaysError(field, Number(text)) === null ? Number(text) : FOLLOW_UP_DAYS_DEFAULT];
+})) as Record<FollowUpDayField, number>;
 
 function lowStockThresholdOf(stored: string | undefined): number {
   if (stored === undefined || stored === '') return LOW_STOCK_THRESHOLD_DEFAULT;
@@ -116,6 +123,7 @@ function inputOf(stored: Stored): StorefrontSettingValues {
     treasuryAccountId: treasuryAccountIdOf(stored[KEYS.treasuryAccountId]),
     openOrdersPerPhone: openOrdersPerPhoneOf(stored[KEYS.openOrdersPerPhone]),
     approvalHours: approvalHoursOf(stored[KEYS.approvalHours]),
+    ...followUpDaysOf(stored),
     version: Number(stored[KEYS.version]) || 0,
   };
 }
@@ -203,6 +211,10 @@ function checkedInput(input: StorefrontSettingValues, priceLists: string[], ware
   if (!Number.isInteger(input.approvalHours) || input.approvalHours < 1 || input.approvalHours > RESERVATION_HOURS_MAX) {
     throw new ValidationError(`مهلت تأیید سفارش «به حساب» باید ۱ تا ${RESERVATION_HOURS_MAX.toLocaleString('fa-IR')} ساعت باشد.`, undefined, 'STOREFRONT_APPROVAL_HOURS_INVALID');
   }
+  for (const field of FOLLOW_UP_DAY_FIELDS) {
+    const problem = followUpDaysError(field, input[field]);
+    if (problem) throw new ValidationError(problem, { field }, 'STOREFRONT_FOLLOW_UP_DAYS_INVALID');
+  }
   const ordersEnabled = input.ordersEnabled === true;
   if (ordersEnabled && (!cardNumber && !iban)) {
     throw new ValidationError('برای روشن کردن ثبت سفارش، کارت یا شبای دریافت پول لازم است.', undefined, 'STOREFRONT_ORDERS_NEED_PAYMENT');
@@ -218,6 +230,7 @@ function checkedInput(input: StorefrontSettingValues, priceLists: string[], ware
     lowStockThreshold: input.lowStockThreshold, stockDisplay: input.stockDisplay, warehouseCode,
     whatsappNumber, whatsappEnabled: input.whatsappEnabled === true, enabled: input.enabled === true,
     ordersEnabled, treasuryAccountId: input.treasuryAccountId, openOrdersPerPhone: input.openOrdersPerPhone, approvalHours: input.approvalHours,
+    lateReceiptDays: input.lateReceiptDays, receiptReminderDays: input.receiptReminderDays, receiptEndDays: input.receiptEndDays, refundDays: input.refundDays,
   };
 }
 
@@ -243,8 +256,12 @@ export async function saveStorefrontSettings(req: Request, input: StorefrontSett
     const warehouseCodes = (await activeWarehouses(tx)).map(w => w.code);
     const treasuryIds = (await storefrontTreasuryAccounts(tx)).map(a => a.id);
     const before = inputOf(await readStored(tx, GROUP_KEYS));
-    // v12 phase 8b: a form without the approval wait keeps the stored one
-    const values = checkedInput({ ...input, approvalHours: input.approvalHours ?? before.approvalHours }, await ItemPricingService.getPricingStrategies(tx), warehouseCodes, treasuryIds, before.treasuryAccountId);
+    // v12 phase 8b: a form without the approval wait keeps the stored one (v12: and without the follow-up periods, theirs)
+    const values = checkedInput({
+      ...input, approvalHours: input.approvalHours ?? before.approvalHours, lateReceiptDays: input.lateReceiptDays ?? before.lateReceiptDays,
+      receiptReminderDays: input.receiptReminderDays ?? before.receiptReminderDays, receiptEndDays: input.receiptEndDays ?? before.receiptEndDays,
+      refundDays: input.refundDays ?? before.refundDays,
+    }, await ItemPricingService.getPricingStrategies(tx), warehouseCodes, treasuryIds, before.treasuryAccountId);
     const moneyMoves = STOREFRONT_MONEY_FIELDS.some(field => String(before[field]) !== String(values[field]));
     if (moneyMoves) {
       refuseTokenGrace(req);

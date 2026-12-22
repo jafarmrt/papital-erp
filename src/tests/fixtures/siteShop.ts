@@ -2,7 +2,7 @@ import request from 'supertest';
 import { and, eq, inArray, like } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import {
-  accounts, appSettings, bankAccounts, itemPrices, items, storefrontOrders, storefrontPaymentReceipts, storefrontProducts, storefrontShippingMethods,
+  accounts, appSettings, bankAccounts, itemPrices, items, storefrontOrderRefunds, storefrontOrders, storefrontPaymentReceipts, storefrontProducts, storefrontShippingMethods,
 } from '../../db/schema.js';
 import { invalidateSettingsCache } from '../../lib/memoryCache.js';
 import { money } from '../../lib/money.js';
@@ -39,6 +39,7 @@ export async function openSiteShop(tag: string, options: { warehouseCode: string
       const orders = await orm.select({ id: storefrontOrders.id }).from(storefrontOrders).where(like(storefrontOrders.requestKey, `rk-${tag}-%`));
       const orderIds = orders.map(o => o.id);
       if (orderIds.length > 0) {
+        await orm.delete(storefrontOrderRefunds).where(inArray(storefrontOrderRefunds.orderId, orderIds)).catch(() => undefined);
         await orm.delete(storefrontPaymentReceipts).where(inArray(storefrontPaymentReceipts.orderId, orderIds)).catch(() => undefined);
         await orm.delete(storefrontOrders).where(inArray(storefrontOrders.id, orderIds)).catch(() => undefined);
       }

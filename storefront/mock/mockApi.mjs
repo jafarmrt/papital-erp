@@ -356,7 +356,9 @@ const keepAddress = (phone, to, recipientPhone) => {
 let nextNumber = 100001;
 let nextLead = 501;
 const keyOf = number => `ok_mock${number}`.padEnd(46, 'x');
-const STATUS_TITLES = { awaiting_payment: 'در انتظار پرداخت', payment_submitted: 'در انتظار تأیید پرداخت', awaiting_approval: 'در انتظار تأیید فروشگاه', delivered: 'تحویل‌شده' };
+const STATUS_TITLES = { awaiting_payment: 'در انتظار پرداخت', payment_submitted: 'در انتظار تأیید پرداخت', awaiting_approval: 'در انتظار تأیید فروشگاه', delivered: 'تحویل‌شده', cancelled: 'لغوشده' };
+// v12: the site's words of an order that ended by itself (the ERP's titles)
+const CANCEL_TITLES = { staff: 'لغو به دست فروشگاه', expired: 'مهلت پرداخت گذشت', unanswered: 'رسید پرداخت در مهلت بررسی نشد' };
 const priced = lines => {
   const out = [];
   for (const l of Array.isArray(lines) ? lines : []) {
@@ -400,14 +402,17 @@ const orderView = o => {
   const left = BigInt(o.payableAmount) - pendingAmount;
   const remaining = left > 0n ? left : 0n;
   const waiting = o.status === 'awaiting_payment' || (o.status === 'payment_submitted' && remaining > 0n && pending.length < 3);
+  // v12: an order that ended by itself still takes a receipt (`late`), and names no card; `refund` is its money going back
+  const late = o.status === 'cancelled' && o.late === true && !o.refund && pending.length < 3;
   return {
     number: o.number, status: o.status, statusTitle: STATUS_TITLES[o.status], createdAt: o.createdAt, payBefore: o.status === 'awaiting_payment' ? new Date(Date.parse(o.createdAt) + 24 * 3600e3).toISOString() : null,
     recipient: { ...o.recipient, phone: o.recipientPhone || o.recipient.phone }, orderedBy: { name: o.buyerName || o.recipient.name, phone: o.recipient.phone },
     gift: o.gift ? { message: o.giftMessage ?? '' } : null, note: o.note, shipping: o.shipping,
     lines: o.lines.map(({ listAmount: _list, saleEndsOn: _ends, ...line }) => line), itemsAmount: o.itemsAmount, saleAmount: o.saleAmount ?? '0', payableAmount: o.payableAmount,
-    payableToman: (BigInt(o.payableAmount) / 10n).toString(), payment: waiting ? settings.payment : null, canSendReceipt: waiting && remaining > 0n,
+    payableToman: (BigInt(o.payableAmount) / 10n).toString(), payment: waiting ? settings.payment : null, canSendReceipt: (waiting || late) && remaining > 0n,
+    ...(o.oldErp ? {} : { refund: o.refund ?? null }),
     pendingAmount: pendingAmount.toString(), remainingAmount: remaining.toString(), remainingToman: (remaining / 10n).toString(), receipts: o.receipts,
-    trackingCode: '', cancelReason: null, cancelReasonTitle: '', paymentMethod: 'card', paymentMethodTitle: 'کارت‌به‌کارت', wholesale: false,
+    trackingCode: '', cancelReason: o.cancelReason ?? null, cancelReasonTitle: o.cancelReason ? CANCEL_TITLES[o.cancelReason] : '', paymentMethod: 'card', paymentMethodTitle: 'کارت‌به‌کارت', wholesale: false,
     discount: o.discount ?? null,
   };
 };
@@ -484,7 +489,7 @@ async function ordering(req, res, route) {
     const sheba = body.transferKind === 'sheba';
     if (!sheba && !/^\d{4}$/.test(latin(body.cardLast4))) return send(res, 422, { error: 'چهار رقم آخر کارتی را که با آن پرداخت کردید بنویسید.', code: 'STOREFRONT_RECEIPT_FIELD_INVALID', details: { field: 'cardLast4' } });
     if (!/^[A-Za-z0-9]{4,40}$/.test(String(body.reference ?? ''))) return send(res, 422, { error: 'شمارهٔ پیگیری یا ارجاع واریز را درست بنویسید (۴ تا ۴۰ رقم یا حرف لاتین).', code: 'STOREFRONT_RECEIPT_FIELD_INVALID', details: { field: 'reference' } });
-    order.status = 'payment_submitted';
+    if (order.status !== 'cancelled') order.status = 'payment_submitted';
     order.receipts.push({
       reference: body.reference, paidAt: body.paidAt, transferKind: sheba ? 'sheba' : 'card', transferKindTitle: sheba ? 'پایا یا ساتنا (شبا)' : 'کارت‌به‌کارت',
       cardLast4: sheba ? '' : latin(body.cardLast4), amount: body.amount, status: 'pending', statusTitle: 'در انتظار بررسی', rejectReason: '', createdAt: new Date().toISOString(),
@@ -601,10 +606,19 @@ createServer(async (req, res) => {
     pagesMode = url.searchParams.get('mode') ?? 'ok';
     return send(res, 200, { pages: pagesMode });
   }
-  // site review fix 2: `/__mock/order-status?number=…&status=delivered` moves an order on, as the ERP would
+  // site review fix 2: `/__mock/order-status?number=…&status=delivered` moves an order on, as the ERP would;
+  // v12: `status=cancelled&reason=expired|unanswered|staff&late=1` ends it, still taking a late receipt; `refund=owed|returned`
+  // is its money going back; `old=1` answers as an older ERP does (no `refund` at all)
   if (url.pathname === '/__mock/order-status') {
     const found = orders.get(url.searchParams.get('number') ?? '');
-    if (found) found.status = String(url.searchParams.get('status'));
+    if (found) {
+      const refund = url.searchParams.get('refund');
+      Object.assign(found, {
+        status: String(url.searchParams.get('status')), cancelReason: url.searchParams.get('reason'), late: url.searchParams.get('late') === '1', oldErp: url.searchParams.get('old') === '1',
+        refund: refund ? { amount: found.payableAmount, returned: refund === 'returned' } : null,
+      });
+      if (refund) for (const r of found.receipts) Object.assign(r, { status: 'accepted', statusTitle: 'تأییدشده' });
+    }
     return send(res, found ? 200 : 404, { status: found?.status ?? '' });
   }
   if (url.pathname === '/__mock/ordering') {

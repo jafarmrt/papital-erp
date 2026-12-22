@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom';
 import { Phone, ShoppingBag } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Modal } from '../common/Modal';
-import {
-  useStorefrontOrderActionMutation, useStorefrontOrderQuery, type StorefrontOrderAction,
-} from '../../hooks/queries/useStorefrontQueries';
+import { useStorefrontOrderActionMutation, useStorefrontOrderQuery } from '../../hooks/queries/useStorefrontQueries';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import type { AdminOrderDetail, AdminReceipt } from '../../lib/storefront/storefrontOrderContracts';
 import { RECEIPTS_PENDING_MAX, RECEIPTS_PER_ORDER_MAX, REJECT_REASON_MAX, TRACKING_CODE_MAX } from '../../lib/storefront/storefrontOrderRules';
 import { ORDER_STATUS_TONES, RECEIPT_STATUS_TONES } from './storefrontOrderTones';
+import { ORDER_BUTTON as button, ORDER_FIELD as field, type RunOrderAction as Run } from './storefrontOrderForm';
+import { CancelOrder, LatePayment, ReasonField, ReceiptWarnings, RefundBox, needsReason, waitingReceipts } from './StorefrontOrderMoney';
 import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber';
 import { formatPersianDateTime } from '../../utils/dateUtils';
 import { errorMessageOf } from '../../utils';
@@ -30,15 +30,12 @@ const discounted = (line: { unitPrice: string; quantity: number; lineAmount: str
 const saleIncluded = (itemsAmount: string, saleAmount: string): string =>
   (/^\d+$/.test(itemsAmount) && /^\d+$/.test(saleAmount) ? (BigInt(itemsAmount) + BigInt(saleAmount)).toString() : itemsAmount);
 
-const button = 'min-h-11 rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-50';
-const field = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-base sm:text-sm';
-
 export function StorefrontOrderDetail({ id, canManage, onClose }: { id: number; canManage: boolean; onClose: () => void }) {
   const order = useStorefrontOrderQuery(id);
   const act = useStorefrontOrderActionMutation(id);
   const data = order.data;
 
-  const run = (action: StorefrontOrderAction, done: string, after?: () => void) => {
+  const run: Run = (action, done, after) => {
     if (!data) return;
     act.mutate({ action, version: data.version }, {
       onSuccess: () => { toast.success(done); after?.(); },
@@ -60,14 +57,15 @@ export function StorefrontOrderDetail({ id, canManage, onClose }: { id: number; 
   );
 }
 
-type Run = (action: StorefrontOrderAction, done: string, after?: () => void) => void;
-
 function OrderBody({ order, canManage, busy, run }: { order: AdminOrderDetail; canManage: boolean; busy: boolean; run: Run }) {
   const rial = useRialDisplay();
   return (
     <div className="space-y-4 text-sm">
       {order.payBefore && <p className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">کالاها تا {formatPersianDateTime(order.payBefore)} برای این سفارش نگه داشته شده‌اند.</p>}
       {order.cancelReasonTitle && <p className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-700">{order.cancelReasonTitle}</p>}
+      {/* v12: money out of step with the order: a payment after it ended, or the money owed back */}
+      {canManage && order.actions.latePayment && <LatePayment order={order} busy={busy} run={run} />}
+      {order.refund && <RefundBox refund={order.refund} canAct={canManage && order.actions.refund} busy={busy} run={run} />}
       <BuyerBox order={order} />
 
       {/* v12 phase 8c (site review 2.5): the buyer, whom the customer is, when someone else receives the order */}
@@ -184,8 +182,11 @@ function BuyerBox({ order }: { order: AdminOrderDetail }) {
  */
 function PendingSum({ order, canManage, busy, run }: { order: AdminOrderDetail; canManage: boolean; busy: boolean; run: Run }) {
   const rial = useRialDisplay();
-  const waiting = order.receipts.filter(r => r.status === 'pending');
-  if (waiting.length === 0) return null;
+  const [note, setNote] = useState('');
+  const waiting = waitingReceipts(order);
+  // v12: an ended order's waiting receipts are a late payment, with its own box
+  if (waiting.length === 0 || order.status === 'cancelled') return null;
+  const reasonNeeded = needsReason(order);
   const over = BigInt(order.pendingAmount) > BigInt(order.payableAmount);
   // the buyer may send no more: three wait already, or the order has had all the receipts it takes
   const capped = waiting.length >= RECEIPTS_PENDING_MAX || order.receipts.length >= RECEIPTS_PER_ORDER_MAX;
@@ -201,8 +202,10 @@ function PendingSum({ order, canManage, busy, run }: { order: AdminOrderDetail; 
         <p>خریدار هنوز {rial.number(order.remainingAmount)} {rial.label} دیگر باید بفرستد (تا سه رسید با هم جمع می‌شوند). تا جمع رسیدها به مبلغ سفارش نرسد پرداخت تأیید نمی‌شود؛ رسید نادرست را رد کنید.</p>
       ))}
       {over && <p>جمع رسیدها از مبلغ قابل پرداخت بیشتر است؛ رسید نادرست را رد کنید یا با خریدار هماهنگ کنید.</p>}
+      {canManage && order.actions.confirm && reasonNeeded && <ReasonField value={note} onChange={setNote} />}
       {canManage && order.actions.confirm && (
-        <button type="button" disabled={busy} onClick={() => run({ kind: 'confirm', receiptIds: waiting.map(r => r.id) }, 'پرداخت تأیید شد و فاکتور قطعی شد.')}
+        <button type="button" disabled={busy || (reasonNeeded && !note.trim())}
+          onClick={() => run({ kind: 'confirm', receiptIds: waiting.map(r => r.id), ...(reasonNeeded ? { note } : {}) }, 'پرداخت تأیید شد و فاکتور قطعی شد.')}
           className={`${button} w-full bg-emerald-600 text-white`}>
           {waiting.length > 1 ? `تأیید پرداخت (${formatPersianNumber(waiting.length)} رسید)` : 'تأیید پرداخت'}
         </button>
@@ -231,8 +234,10 @@ function ReceiptCard({ receipt, orderId, canReview, busy, run }: { receipt: Admi
             className="max-h-64 w-full rounded-lg border border-slate-100 object-contain" />
         </a>
       )}
+      <ReceiptWarnings warnings={receipt.warnings} />
       {receipt.rejectReason && <p className="text-xs text-rose-700">دلیل رد: {receipt.rejectReason}</p>}
       {receipt.reviewedBy && <p className="text-xs text-slate-500">بررسی: {receipt.reviewedBy}{receipt.reviewedAt && ` · ${formatPersianDateTime(receipt.reviewedAt)}`}</p>}
+      {receipt.reviewNote && <p className="text-xs text-slate-600">دلیل پذیرفتن با هشدار: {receipt.reviewNote}</p>}
       {canReview && !rejecting && (
         <button type="button" disabled={busy} onClick={() => setRejecting(true)} className={`${button} w-full border border-rose-300 text-rose-700`}>رد این رسید</button>
       )}
@@ -277,15 +282,7 @@ function OrderSteps({ order, busy, run }: { order: AdminOrderDetail; busy: boole
       {order.actions.cancel && !cancelling && (
         <button type="button" disabled={busy} onClick={() => setCancelling(true)} className={`${button} border border-rose-300 text-rose-700`}>لغو سفارش</button>
       )}
-      {order.actions.cancel && cancelling && (
-        <div className="flex w-full flex-col gap-2 rounded-xl bg-rose-50 p-3 sm:w-auto">
-          <p className="text-xs font-bold text-rose-800">پیش‌فاکتور باطل و کالاها آزاد می‌شوند. لغو شود؟</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" disabled={busy} onClick={() => run({ kind: 'cancel' }, 'سفارش لغو شد.', () => setCancelling(false))} className={`${button} bg-rose-600 text-white`}>بله، لغو شود</button>
-            <button type="button" disabled={busy} onClick={() => setCancelling(false)} className={`${button} border border-slate-300 text-slate-700`}>نه</button>
-          </div>
-        </div>
-      )}
+      {order.actions.cancel && cancelling && <CancelOrder order={order} busy={busy} run={run} onClose={() => setCancelling(false)} />}
     </div>
   );
 }

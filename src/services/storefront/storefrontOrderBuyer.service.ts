@@ -13,7 +13,7 @@ import {
 import type { BuyerOrder, ReceiptRequest } from '../../lib/storefront/storefrontOrderContracts.js';
 import { STOREFRONT_BOT_USER } from './storefrontCustomer.js';
 import { orderForKey } from './storefrontOrderPlace.service.js';
-import { buyerOrderView, type OrderRecord } from './storefrontOrderView.js';
+import { buyerOrderView, takesLateReceipt, type OrderRecord } from './storefrontOrderView.js';
 import { notifySiteOrder } from './storefrontOrderNotices.js';
 import { receiptImageOf, storeReceiptImage } from './storefrontReceiptImage.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
@@ -29,6 +29,10 @@ import { storefrontSettingValues } from './storefrontSettings.service.js';
  * the sum pass the payable amount is still taken (the colleague decides, as with a single wrong amount before), but once
  * the sum reaches it no more is taken, so a form sent twice does not add a second copy; nor is one with the reference of
  * a receipt still waiting.
+ *
+ * v12 (docs/rules/treasury.md «Site Orders: Late Payments, Refunds and Unanswered Receipts»): an order that ended by itself takes a
+ * receipt for `lateReceiptDays` more, since a card-to-card transfer is often sent or seen late. It stays cancelled and holds
+ * no stock; a colleague revives it or sends the money back.
  */
 const RECEIPT_PAST_DAYS = 30;
 const RECEIPT_FUTURE_SLACK_MS = 10 * 60_000;
@@ -81,10 +85,13 @@ export async function receiptFor(lockOrder: (tx: DbTransaction) => Promise<Order
   const image = receiptImageOf(input.image);
   return orm.transaction(async (tx) => {
     const order = await lockOrder(tx);
-    if (order.status !== 'awaiting_payment' && order.status !== 'payment_submitted') {
+    const late = await takesLateReceipt(tx, order, settings.lateReceiptDays);
+    if (order.status !== 'awaiting_payment' && order.status !== 'payment_submitted' && !late) {
       throw new ConflictError('برای این سفارش اکنون رسید پذیرفته نمی‌شود.', undefined, 'STOREFRONT_RECEIPT_NOT_EXPECTED');
     }
-    if (order.status === 'awaiting_payment') {
+    // v12: past its time but not ended by the sweep yet, it still holds its items, so a receipt keeps it going; with late
+    // receipts off it is refused, as an ended one is
+    if (order.status === 'awaiting_payment' && settings.lateReceiptDays <= 0) {
       const [{ due }] = (await tx.execute(sql`SELECT (${order.reserveUntil}::timestamptz <= now()) AS due`)).rows as Array<{ due: boolean }>;
       if (due) throw new ConflictError('مهلت پرداخت این سفارش گذشته است.', undefined, 'STOREFRONT_ORDER_EXPIRED');
     }
@@ -107,19 +114,22 @@ export async function receiptFor(lockOrder: (tx: DbTransaction) => Promise<Order
     if (twin) throw fieldError('reference', 'رسیدی با همین شمارهٔ پیگیری پیش‌تر فرستاده شده و در انتظار بررسی است.');
     const [created] = await tx.insert(storefrontPaymentReceipts).values({ orderId: order.id, ...receipt, amount: money(receipt.amount) }).returning({ id: storefrontPaymentReceipts.id });
     if (image) await storeReceiptImage(tx, created.id, image);
+    // v12: a late receipt does not bring its order back (its items may be sold): a colleague does. A new receipt starts the
+    // wait for the shop's answer again
+    const nextStatus = late ? order.status : 'payment_submitted';
     const [updated] = await tx.update(storefrontOrders).set({
-      status: 'payment_submitted', updatedAt: systemNowUtcIso(), updatedBy: STOREFRONT_BOT_USER, version: sql`${storefrontOrders.version} + 1`,
+      status: nextStatus, receiptRemindedAt: null, updatedAt: systemNowUtcIso(), updatedBy: STOREFRONT_BOT_USER, version: sql`${storefrontOrders.version} + 1`,
     }).where(eq(storefrontOrders.id, order.id)).returning();
     const left = remaining - BigInt(receipt.amount);
     await logActivity({
       tx, username: STOREFRONT_BOT_USER, action: 'CREATE', entity: 'سفارش سایت', entityId: order.id,
-      description: `رسید ${RECEIPT_TRANSFER_KIND_TITLES[receipt.transferKind]} سفارش سایت ${order.orderNumber} ثبت شد`,
+      description: `رسید ${late ? 'دیرهنگام ' : ''}${RECEIPT_TRANSFER_KIND_TITLES[receipt.transferKind]} سفارش سایت ${order.orderNumber} ثبت شد`,
       details: {
         receiptId: created.id, hasImage: Boolean(image), before: { status: order.status, pendingReceipts: sent.pending, pendingAmount: sent.pendingAmount },
-        after: { status: 'payment_submitted', amount: receipt.amount, transferKind: receipt.transferKind, cardLast4: receipt.cardLast4, remaining: (left > 0n ? left : 0n).toString() },
+        after: { status: nextStatus, amount: receipt.amount, transferKind: receipt.transferKind, cardLast4: receipt.cardLast4, remaining: (left > 0n ? left : 0n).toString() },
       },
     });
-    await notifySiteOrder(tx, 'receipt', updated);
+    await notifySiteOrder(tx, late ? 'late_receipt' : 'receipt', updated);
     return buyerOrderView(tx, updated, settings);
   });
 }

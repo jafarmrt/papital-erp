@@ -10891,6 +10891,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // piece 4: the media library says where the site uses a file before it is deleted or replaced
   const { runMediaUsesV12Tests } = await import('../regression/mediaUsesV12Tests.js');
   results.push(...await runMediaUsesV12Tests(shouldRun));
+  // piece 5: late payments, refunds, unanswered receipts and receipt warnings of the site's orders
+  const { runSiteOrderFollowUpV12Tests } = await import('../regression/siteOrderFollowUpV12Tests.js');
+  results.push(...await runSiteOrderFollowUpV12Tests(shouldRun));
   // Package 7 PR C (v9.0.396+): the raw material request queue
   const { runPendingMaterialTests } = await import('../regression/pendingMaterialTests.js');
   results.push(...await runPendingMaterialTests(shouldRun));
