@@ -2,6 +2,7 @@ import { and, asc, eq, ne, sql, type SQL } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { customers } from '../../db/schema.js';
 import { BadRequestError } from '../../errors/customErrors.js';
+import { customerNameKey, namesakeCustomerName } from '../../lib/customers/partyMatch.js';
 import { phoneMatchKey, phoneMatchKeySql } from '../woocommerce/phoneMatchKey.js';
 
 type CustomerRow = typeof customers.$inferSelect;
@@ -46,9 +47,7 @@ export async function assertCustomerPhoneAvailable(phone: string | null | undefi
 export const CUSTOMER_NAME_UNIQUE_INDEX = 'uq_customers_name_active';
 
 /** همان کلید ایندکس، برای مقایسه در حافظه */
-export function customerNameKey(name: string | null | undefined): string {
-  return String(name ?? '').trim().toLowerCase();
-}
+export { customerNameKey, namesakeCustomerName };
 
 export function customerNameKeyCondition(name: string): SQL {
   return sql`lower(btrim(${customers.name})) = lower(btrim(${String(name)}::text))`;

@@ -1,16 +1,16 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { X, Upload, Download, FileSpreadsheet, AlertCircle, CheckCircle2, Loader2, ArrowRight, Check, Search, RefreshCw, Building2, Truck } from 'lucide-react';
+import { X, Upload, Download, FileSpreadsheet, CheckCircle2, Loader2, ArrowRight, Check } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { fetchJson } from '../../api';
-import { formatPersianNumber } from '../../utils';
+import { errorMessageOf, formatPersianNumber } from '../../utils';
 import { Customer } from '../../types';
-import { excelRowVersion } from '../../lib/customers/customerVersion';
-import { parsePartyTypeCell, partyTypeCellLabel, type PartyType } from '../../lib/customers/partyTypeCell';
-import { bankNumberCell, phoneCellText } from '../../lib/customers/customerExcelCells';
-import { contactChannelErrors } from '../../lib/customers/contactChannels';
+import type { PartyImportDecision, PlannedParty } from '../../lib/customers/partyImportPlan';
+import {
+  isWritingRow, planPartySheet, readPartySheet, type PartyRowDecisions, type PartySheetRow, type PlannedSheetRow,
+} from '../../lib/customers/partyExcelRows';
 import { DialogLayer } from '../common/DialogLayer';
-import { loadXlsx } from '../../lib/excel/downloadSheet';
-import { searchMatches } from '../../lib/search/searchText';
+import { downloadSheet, loadXlsx } from '../../lib/excel/downloadSheet';
+import { CustomerImportPreviewStep } from './CustomerImportPreviewStep';
 
 interface CustomerExcelModalProps {
   isOpen: boolean;
@@ -28,34 +28,12 @@ export async function fetchAllCustomersForImport(): Promise<Customer[]> {
   return Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
 }
 
-interface CounterpartyPreviewRow {
-  index: number;
-  raw: Record<string, any>;
-  id?: number;
-  /** نسخه رکورد در فایل خروجی؛ سرور ردیف دارای شناسه را فقط با همین نسخه به‌روز می‌کند (TD-403) */
-  version?: number;
-  name: string;
-  contactName: string;
-  phone: string;
-  /** خالی یعنی نوع رکورد موجود عوض نمی‌شود و رکورد تازه «مشتری» است (TD-421) */
-  partyType?: PartyType;
-  partyTypeLabel: string;
-  supplierCategory: string;
-  province: string;
-  city: string;
-  address: string;
-  bankName: string;
-  accountNumber: string;
-  cardNumber: string;
-  shaba: string;
-  /** v10.1.15 (N-02 بخش ۱): خالی یعنی «بی تغییر» برای رکورد موجود */
-  website: string;
-  email: string;
-  instagram: string;
-  notes: string;
-  isExistingMatch: boolean;
-  matchType?: 'id' | 'name' | 'phone';
-  issues: string[];
+interface PartyImportAnswer {
+  createdCount: number;
+  updatedCount: number;
+  unchangedCount?: number;
+  totalProcessed: number;
+  errors: Array<{ row: number; name?: string; message: string }>;
 }
 
 export function CustomerExcelModal({
@@ -69,16 +47,14 @@ export function CustomerExcelModal({
   const [isImporting, setIsImporting] = useState(false);
   const [updateIfExists, setUpdateIfExists] = useState(true);
 
-  const [previewRows, setPreviewRows] = useState<CounterpartyPreviewRow[]>([]);
-  const [filterMode, setFilterMode] = useState<'all' | 'issues'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  // The file's rows and the live parties they were read against; every row's effect follows from them and the answers
+  const [sheet, setSheet] = useState<{ rows: PartySheetRow[]; parties: PlannedParty[] }>({ rows: [], parties: [] });
+  const [decisions, setDecisions] = useState<PartyRowDecisions>({});
+  const planned = useMemo(() => planPartySheet(sheet.rows, sheet.parties, updateIfExists, decisions), [sheet, updateIfExists, decisions]);
+  const writing = planned.filter(isWritingRow);
+  const leftOut = planned.filter(row => row.plan.action === 'ask' || row.plan.action === 'error');
 
-  const [importResult, setImportResult] = useState<{
-    createdCount: number;
-    updatedCount: number;
-    totalProcessed: number;
-    errors: Array<{ row: number; name?: string; message: string }>;
-  } | null>(null);
+  const [importResult, setImportResult] = useState<PartyImportAnswer | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -86,44 +62,12 @@ export function CustomerExcelModal({
   const handleClose = () => {
     if (isImporting) return;
     setStep('upload');
-    setPreviewRows([]);
-    setFilterMode('all');
-    setSearchQuery('');
+    setSheet({ rows: [], parties: [] });
+    setDecisions({});
     setImportResult(null);
     setUpdateIfExists(true);
     if (fileInputRef.current) fileInputRef.current.value = '';
     onClose();
-  };
-
-  // Normalization helper
-  const normalizeKey = (key: string): string => {
-    return key.replace(/[\s_\-–—:\(\)\[\]]/g, '').toLowerCase();
-  };
-
-  // Extract cell value matching alias list
-  const getField = (row: Record<string, any>, aliases: string[]): string => {
-    const rowKeys = Object.keys(row);
-    for (const alias of aliases) {
-      const normAlias = normalizeKey(alias);
-      for (const k of rowKeys) {
-        if (normalizeKey(k) === normAlias) {
-          const val = row[k];
-          return val !== undefined && val !== null ? String(val).trim() : '';
-        }
-      }
-    }
-    return '';
-  };
-
-  // The cell value as Excel stored it (number or text), for the phone and bank number cells (TD-974)
-  const getRawField = (row: Record<string, unknown>, aliases: string[]): unknown => {
-    const rowKeys = Object.keys(row);
-    for (const alias of aliases) {
-      const normAlias = normalizeKey(alias);
-      const key = rowKeys.find(k => normalizeKey(k) === normAlias);
-      if (key !== undefined) return row[key];
-    }
-    return undefined;
   };
 
   // Download complete export
@@ -139,10 +83,6 @@ export function CustomerExcelModal({
         return;
       }
 
-      // 10.3 package 6 (I-05): the xlsx library loads when a file is made or read, not with the page
-      const xlsx = await loadXlsx();
-      const ws = xlsx.utils.json_to_sheet(rows);
-      // Auto-fit column widths
       const colWidths = [
         { wch: 8 },  // شناسه
         { wch: 7 },  // نسخه
@@ -164,16 +104,12 @@ export function CustomerExcelModal({
         { wch: 18 }, // اینستاگرام
         { wch: 25 }, // یادداشت
       ];
-      ws['!cols'] = colWidths;
-
-      const wb = xlsx.utils.book_new();
-      xlsx.utils.book_append_sheet(wb, ws, 'طرفین_حساب');
       const filenameSuffix = filterType === 'supplier' ? 'تامین_کنندگان' : (filterType === 'customer' ? 'مشتریان' : 'جامع');
-      xlsx.writeFile(wb, `گزارش_${filenameSuffix}_طرفین_حساب.xlsx`);
+      await downloadSheet(rows, 'طرفین_حساب', `گزارش_${filenameSuffix}_طرفین_حساب.xlsx`, colWidths);
       toast.success('فایل اکسل طرفین حساب با موفقیت دانلود شد.');
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error('خطا در دریافت خروجی اکسل: ' + (err.message || 'خطای سرور'));
+      toast.error('خطا در دریافت خروجی اکسل: ' + (errorMessageOf(err) || 'خطای سرور'));
     } finally {
       setIsExporting(false);
     }
@@ -183,12 +119,12 @@ export function CustomerExcelModal({
   const handleDownloadTemplate = async () => {
     const sampleRows = [
       {
-        'شناسه': '',
         'نام طرف حساب': 'شرکت بازرگانی آریان نگین',
         'شخص رابط': 'مهندس محمدی',
         'شماره تماس': '09121112233',
         'نوع طرف حساب': 'مشتری',
         'دسته تامین': '',
+        'کشور': 'ایران',
         'استان': 'تهران',
         'شهر': 'تهران',
         'آدرس کامل': 'میدان ونک، خیابان ملاصدرا، پلاک ۴۲',
@@ -202,12 +138,12 @@ export function CustomerExcelModal({
         'یادداشت': 'خریدار عمده زیورآلات فانتزی'
       },
       {
-        'شناسه': '',
         'نام طرف حساب': 'تامین متریال البرز (سنگ و عقیق)',
         'شخص رابط': 'آقای شریفی',
         'شماره تماس': '09355556677',
         'نوع طرف حساب': 'تامین‌کننده',
         'دسته تامین': 'سنگ، مهره و عقیق',
+        'کشور': 'ایران',
         'استان': 'البرز',
         'شهر': 'کرج',
         'آدرس کامل': 'شهرک صنعتی بهارستان، بلوار تلاش، کوچه گلستان',
@@ -222,24 +158,16 @@ export function CustomerExcelModal({
       }
     ];
 
-    let xlsx: typeof import('xlsx');
     try {
-      xlsx = await loadXlsx();
+      await downloadSheet(sampleRows, 'الگوی_طرفین_حساب', 'الگوی_استاندارد_ورود_طرفین_حساب.xlsx', [
+        { wch: 28 }, { wch: 20 }, { wch: 16 }, { wch: 15 }, { wch: 20 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 35 },
+        { wch: 15 }, { wch: 18 }, { wch: 20 }, { wch: 26 }, { wch: 24 }, { wch: 26 }, { wch: 18 }, { wch: 28 },
+      ]);
     } catch (err) {
       console.error(err);
       toast.error('الگوی اکسل ساخته نشد؛ دوباره تلاش کنید.');
       return;
     }
-    const ws = xlsx.utils.json_to_sheet(sampleRows);
-    ws['!cols'] = [
-      { wch: 10 }, { wch: 28 }, { wch: 20 }, { wch: 16 }, { wch: 15 },
-      { wch: 20 }, { wch: 12 }, { wch: 14 }, { wch: 35 }, { wch: 15 },
-      { wch: 18 }, { wch: 20 }, { wch: 26 }, { wch: 24 }, { wch: 26 }, { wch: 18 }, { wch: 28 }
-    ];
-
-    const wb = xlsx.utils.book_new();
-    xlsx.utils.book_append_sheet(wb, ws, 'الگوی_طرفین_حساب');
-    xlsx.writeFile(wb, 'الگوی_استاندارد_ورود_طرفین_حساب.xlsx');
     toast.success('الگوی استاندارد اکسل دانلود شد.');
   };
 
@@ -255,123 +183,27 @@ export function CustomerExcelModal({
         const wb = xlsx.read(bstr, { type: 'binary' });
         const firstSheetName = wb.SheetNames[0];
         const ws = wb.Sheets[firstSheetName];
-        const rawRows = xlsx.utils.sheet_to_json<any>(ws);
+        const rawRows = xlsx.utils.sheet_to_json<Record<string, unknown>>(ws);
 
         if (!rawRows || rawRows.length === 0) {
           toast.error('فایل انتخاب‌شده خالی است یا سطری در آن یافت نشد.');
           return;
         }
 
-        // Build existing lookup maps
-        let existingCustomers: Customer[];
+        let parties: Customer[];
         try {
-          existingCustomers = await fetchAllCustomersForImport();
+          parties = await fetchAllCustomersForImport();
         } catch (loadErr) {
           console.error(loadErr);
           toast.error('فهرست طرفین حساب برای مقایسه با فایل خوانده نشد؛ دوباره تلاش کنید.');
           return;
         }
-        const existingNameMap = new Map<string, Customer>();
-        const existingPhoneMap = new Map<string, Customer>();
-        const existingIdMap = new Map<number, Customer>();
-
-        existingCustomers.forEach((c) => {
-          if (c.id) existingIdMap.set(c.id, c);
-          if (c.name) existingNameMap.set(c.name.trim().toLowerCase(), c);
-          if (c.phone) existingPhoneMap.set(c.phone.trim(), c);
-        });
-
-        const seenNamesInBatch = new Set<string>();
-
-        const parsed: CounterpartyPreviewRow[] = rawRows.map((row, idx) => {
-          const rawId = getField(row, ['شناسه', 'کد', 'id', 'شناسه شخص']);
-          const id = rawId && !isNaN(Number(rawId)) ? Number(rawId) : undefined;
-          const version = excelRowVersion(getField(row, ['نسخه', 'version']));
-          const name = getField(row, ['نام طرف حساب', 'نام', 'طرف حساب', 'نام مشتری', 'نام تامین کننده', 'نام شرکت', 'عنوان', 'name']);
-          const contactName = getField(row, ['شخص رابط', 'مدیر', 'نام رابط', 'رابط', 'contact', 'contactname']);
-          // v10.0.32 (TD-974): a numeric phone cell gets its leading zero back
-          const phone = phoneCellText(getRawField(row, ['شماره تماس', 'تلفن', 'موبایل', 'تلفن همراه', 'phone', 'mobile']));
-
-          const partyType = parsePartyTypeCell(getField(row, ['نوع طرف حساب', 'نوع', 'نقش', 'نوع شخص', 'partytype', 'type']));
-
-          const supplierCategory = getField(row, ['دسته تامین', 'دسته تامین متریال', 'دسته', 'رسته', 'suppliercategory']);
-          const province = getField(row, ['استان', 'province']);
-          const city = getField(row, ['شهر', 'city']);
-          const address = getField(row, ['آدرس کامل', 'آدرس', 'نشانی', 'address']);
-          const bankName = getField(row, ['نام بانک', 'بانک', 'bank', 'bankname']);
-          // v10.0.32 (TD-974): a bank number Excel stored as a number longer than 15 digits has lost digits: row error
-          const accountCell = bankNumberCell(getRawField(row, ['شماره حساب', 'حساب', 'accountnumber']), 'شماره حساب');
-          const cardCell = bankNumberCell(getRawField(row, ['شماره کارت', 'کارت', 'cardnumber']), 'شماره کارت');
-          const shabaCell = bankNumberCell(getRawField(row, ['شماره شبا', 'شبا', 'sheba', 'shaba']), 'شماره شبا');
-          const accountNumber = accountCell.text;
-          const cardNumber = cardCell.text;
-          const shaba = shabaCell.text;
-          const notes = getField(row, ['یادداشت', 'توضیحات', 'notes', 'description']);
-          const website = getField(row, ['وب‌سایت', 'وبسایت', 'سایت', 'website']);
-          const email = getField(row, ['ایمیل', 'پست الکترونیک', 'email']);
-          const instagram = getField(row, ['اینستاگرام', 'instagram']);
-
-          const issues: string[] = [accountCell, cardCell, shabaCell].flatMap(c => (c.issue ? [c.issue] : []));
-          // v10.1.15 (N-02 بخش ۱): همان قاعده کارساز؛ خانه خالی سنجیده نمی‌شود
-          issues.push(...Object.values(contactChannelErrors({
-            website: website || undefined, email: email || undefined, instagram: instagram || undefined,
-          })));
-          if (!name) {
-            issues.push('نام طرف حساب الزامی است و خالی مانده است.');
-          }
-
-          if (name && seenNamesInBatch.has(name.toLowerCase())) {
-            issues.push('نام طرف حساب در همین فایل تکرار شده است.');
-          }
-          if (name) seenNamesInBatch.add(name.toLowerCase());
-
-          let isExistingMatch = false;
-          let matchType: 'id' | 'name' | 'phone' | undefined;
-
-          if (id && existingIdMap.has(id)) {
-            isExistingMatch = true;
-            matchType = 'id';
-          } else if (name && existingNameMap.has(name.toLowerCase())) {
-            isExistingMatch = true;
-            matchType = 'name';
-          } else if (phone && existingPhoneMap.has(phone)) {
-            isExistingMatch = true;
-            matchType = 'phone';
-          }
-
-          return {
-            // v10.1.51 (OBS-R2-25): the Excel row number, header = row 1, the number the server names in its errors
-            index: idx + 2,
-            raw: row,
-            id,
-            version,
-            name,
-            contactName,
-            phone,
-            partyType,
-            partyTypeLabel: partyTypeCellLabel(partyType, isExistingMatch),
-            supplierCategory,
-            province,
-            city,
-            address,
-            bankName,
-            accountNumber,
-            cardNumber,
-            shaba,
-            website,
-            email,
-            instagram,
-            notes,
-            isExistingMatch,
-            matchType,
-            issues
-          };
-        });
-
-        setPreviewRows(parsed);
+        const rows = readPartySheet(rawRows);
+        setSheet({ rows, parties });
+        setDecisions({});
         setStep('preview');
-        toast.success(`${formatPersianNumber(parsed.length)} سطر با موفقیت از فایل اکسل استخراج شد.`);
-      } catch (err: any) {
+        toast.success(`${formatPersianNumber(rows.length)} سطر از فایل اکسل خوانده شد.`);
+      } catch (err: unknown) {
         console.error(err);
         toast.error('خطا در خواندن فایل اکسل. لطفاً از سالم بودن فایل مطمئن شوید.');
       }
@@ -397,82 +229,51 @@ export function CustomerExcelModal({
     }
   };
 
+  const handleDecide = (row: PlannedSheetRow, decision: PartyImportDecision | '') => {
+    const { question } = row;
+    if (!question) return;
+    setDecisions(({ [row.sheetRow]: _before, ...rest }) => (decision ? { ...rest, [row.sheetRow]: { decision, partyId: question.party.id } } : rest));
+  };
+
+  /** One answer for every row still waiting that offers it */
+  const handleDecideAll = (decision: PartyImportDecision) => {
+    const answers = planned.flatMap(row => (row.plan.action === 'ask' && row.plan.choices.includes(decision)
+      ? [[row.sheetRow, { decision, partyId: row.plan.party.id }] as const] : []));
+    setDecisions(before => ({ ...before, ...Object.fromEntries(answers) }));
+  };
+
   // Submit bulk import to API
   const handleConfirmImport = async () => {
-    const validRows = previewRows.filter((r) => r.issues.length === 0);
-    if (validRows.length === 0) {
+    if (writing.length === 0) {
       toast.error('هیچ سطر معتبری برای ثبت یا به‌روزرسانی وجود ندارد.');
       return;
     }
 
     setIsImporting(true);
     try {
-      const payloadRows = validRows.map((r) => ({
-        sheetRow: r.index,
-        id: r.id,
-        version: r.version,
-        name: r.name,
-        contactName: r.contactName,
-        phone: r.phone,
-        partyType: r.partyType,
-        supplierCategory: r.supplierCategory,
-        province: r.province,
-        city: r.city,
-        address: r.address,
-        notes: r.notes,
-        bankName: r.bankName,
-        accountNumber: r.accountNumber,
-        cardNumber: r.cardNumber,
-        shaba: r.shaba,
-        website: r.website,
-        email: r.email,
-        instagram: r.instagram,
-      }));
-
       const res = await fetchJson('/customers/bulk-import', {
         method: 'POST',
-        body: JSON.stringify({
-          rows: payloadRows,
-          updateIfExists
-        })
+        body: JSON.stringify({ rows: writing.map(({ sheetRow, row }) => ({ sheetRow, ...row })), updateIfExists })
       });
 
       setImportResult(res);
       setStep('result');
       toast.success('عملیات بارگذاری و همگام‌سازی اکسل طرفین حساب انجام شد.');
       onSuccess();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
-      toast.error('خطا در ثبت نهایی: ' + (err.message || 'خطای شبکه'));
+      toast.error('خطا در ثبت نهایی: ' + (errorMessageOf(err) || 'خطای شبکه'));
     } finally {
       setIsImporting(false);
     }
   };
-
-  // Filtered rows in preview
-  const filteredPreviewRows = useMemo(() => {
-    return previewRows.filter((r) => {
-      if (filterMode === 'issues' && r.issues.length === 0) {
-        return false;
-      }
-      return searchMatches(searchQuery, r.name, r.phone, r.contactName, r.city);
-    });
-  }, [previewRows, filterMode, searchQuery]);
-
-  const summaryStats = useMemo(() => {
-    const total = previewRows.length;
-    const withIssues = previewRows.filter((r) => r.issues.length > 0).length;
-    const toUpdate = previewRows.filter((r) => r.issues.length === 0 && r.isExistingMatch).length;
-    const toCreate = previewRows.filter((r) => r.issues.length === 0 && !r.isExistingMatch).length;
-    return { total, withIssues, toUpdate, toCreate };
-  }, [previewRows]);
 
   if (!isOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <DialogLayer onClose={handleClose} disabled={isImporting} />
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-right font-farsi">
+      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden text-right font-farsi">
         {/* Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
           <div className="flex items-center gap-3">
@@ -596,8 +397,8 @@ export function CustomerExcelModal({
                   className="mt-1 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
                 />
                 <label htmlFor="updateIfExistsCheckbox" className="text-xs text-slate-700 leading-relaxed cursor-pointer select-none">
-                  <span className="font-bold text-blue-900 block mb-0.5">به‌روزرسانی رکوردهای موجود در صورت تطابق شناسه، نام یا شماره تماس</span>
-                  در صورتی که تیک فعال باشد، اطلاعات طرف‌های حسابی که قبلاً در سیستم ثبت شده‌اند با مقادیر جدید اکسل به‌روزرسانی می‌شوند. در صورت غیرفعال بودن، رکوردهای تکراری نادیده گرفته خواهند شد.
+                  <span className="font-bold text-blue-900 block mb-0.5">طرف حساب‌های موجود هم به‌روز شوند</span>
+                  با این تیک، خانه‌های پر فایل جای اطلاعات کنونی همان طرف حساب می‌نشیند و خانه خالی چیزی را عوض نمی‌کند. اگر فقط نام یا فقط شماره یکی باشد، در پیش‌نمایش از شما پرسیده می‌شود. بی این تیک، فقط طرف حساب‌های تازه ثبت می‌شوند.
                 </label>
               </div>
             </div>
@@ -605,159 +406,7 @@ export function CustomerExcelModal({
 
           {/* STEP 2: PREVIEW & VALIDATION */}
           {step === 'preview' && (
-            <div className="space-y-4">
-              {/* Stats Summary Bar */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-center">
-                  <span className="text-[11px] text-slate-500 block mb-0.5">کل سطرهای فایل</span>
-                  <span className="text-base font-black text-slate-800">{formatPersianNumber(summaryStats.total)}</span>
-                </div>
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-center">
-                  <span className="text-[11px] text-emerald-700 block mb-0.5">آماده ثبت جدید</span>
-                  <span className="text-base font-black text-emerald-700">{formatPersianNumber(summaryStats.toCreate)}</span>
-                </div>
-                <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl text-center">
-                  <span className="text-[11px] text-sky-700 block mb-0.5">آماده به‌روزرسانی</span>
-                  <span className="text-base font-black text-sky-700">{formatPersianNumber(summaryStats.toUpdate)}</span>
-                </div>
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-center">
-                  <span className="text-[11px] text-rose-700 block mb-0.5">خطا یا نیازمند اصلاح</span>
-                  <span className="text-base font-black text-rose-700">{formatPersianNumber(summaryStats.withIssues)}</span>
-                </div>
-              </div>
-
-              {/* Filter and Search */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
-                <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setFilterMode('all')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      filterMode === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    همه سطرها ({formatPersianNumber(previewRows.length)})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFilterMode('issues')}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1 ${
-                      filterMode === 'issues' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    <span>موارد دارای هشدار</span>
-                    {summaryStats.withIssues > 0 && (
-                      <span className="w-5 h-5 rounded-full bg-rose-100 text-rose-700 text-[11px] flex items-center justify-center font-bold">
-                        {formatPersianNumber(summaryStats.withIssues)}
-                      </span>
-                    )}
-                  </button>
-                </div>
-
-                <div className="relative flex-1 sm:max-w-xs">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="جست‌وجو در سطرهای پیش‌نمایش..."
-                    className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-hidden"
-                  />
-                  <Search size={14} className="absolute left-2.5 top-2.5 text-slate-500" />
-                </div>
-              </div>
-
-              {/* Table of Rows */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs">
-                <div className="overflow-x-auto max-h-[360px]">
-                  <table className="w-full text-right border-collapse text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200 sticky top-0 z-10 text-slate-600 font-bold">
-                      <tr>
-                        <th className="py-2.5 px-3 w-12 text-center">ردیف</th>
-                        <th className="py-2.5 px-3">وضعیت عملیات</th>
-                        <th className="py-2.5 px-3">نام طرف حساب</th>
-                        <th className="py-2.5 px-3">نوع</th>
-                        <th className="py-2.5 px-3">شماره تماس</th>
-                        <th className="py-2.5 px-3">شخص رابط</th>
-                        <th className="py-2.5 px-3">شهر / استان</th>
-                        <th className="py-2.5 px-3">اعتبارسنجی</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredPreviewRows.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="py-8 text-center text-slate-500 text-xs">
-                            سطری مطابق فیلتر جاری یافت نشد.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredPreviewRows.map((r) => {
-                          const hasErrors = r.issues.length > 0;
-                          return (
-                            <tr key={`row-${r.index}`} className={`hover:bg-slate-50/80 transition-colors ${hasErrors ? 'bg-rose-50/30' : ''}`}>
-                              <td className="py-2 px-3 text-center text-slate-500 font-mono">
-                                {formatPersianNumber(r.index)}
-                              </td>
-                              <td className="py-2 px-3">
-                                {hasErrors ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[11px] font-bold">
-                                    <AlertCircle size={12} /> خطا
-                                  </span>
-                                ) : r.isExistingMatch ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 text-[11px] font-bold">
-                                    <RefreshCw size={11} /> به‌روزرسانی
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                                    <Check size={11} /> ثبت جدید
-                                  </span>
-                                )}
-                              </td>
-                              <td className="py-2 px-3 font-bold text-slate-800">
-                                {r.name || <span className="text-rose-500 font-normal">نامشخص</span>}
-                              </td>
-                              <td className="py-2 px-3 text-slate-600">
-                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] ${
-                                  r.partyType === 'supplier'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : r.partyType === 'both'
-                                    ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                                    : r.partyType === undefined && r.isExistingMatch
-                                    ? 'bg-slate-50 text-slate-600 border border-slate-200'
-                                    : 'bg-blue-50 text-blue-700 border border-blue-200'
-                                }`}>
-                                  {r.partyType === 'supplier' ? <Truck size={10} /> : <Building2 size={10} />}
-                                  {r.partyTypeLabel}
-                                </span>
-                              </td>
-                              <td className="py-2 px-3 text-slate-600 font-mono text-[11px] dir-ltr text-right">
-                                {r.phone || '—'}
-                              </td>
-                              <td className="py-2 px-3 text-slate-600">
-                                {r.contactName || '—'}
-                              </td>
-                              <td className="py-2 px-3 text-slate-600">
-                                {[r.province, r.city].filter(Boolean).join(' - ') || '—'}
-                              </td>
-                              <td className="py-2 px-3">
-                                {r.issues.length > 0 ? (
-                                  <span className="text-rose-600 text-[11px] leading-tight block">
-                                    {r.issues.join(' | ')}
-                                  </span>
-                                ) : (
-                                  <span className="text-emerald-600 text-[11px] flex items-center gap-1">
-                                    <CheckCircle2 size={12} /> معتبر
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            <CustomerImportPreviewStep rows={planned} onDecide={handleDecide} onDecideAll={handleDecideAll} />
           )}
 
           {/* STEP 3: RESULT SUMMARY */}
@@ -781,10 +430,16 @@ export function CustomerExcelModal({
                   <span className="text-lg font-black text-sky-800">{formatPersianNumber(importResult.updatedCount)}</span>
                 </div>
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                  <span className="text-xs text-slate-600 block mb-0.5">کل پردازش‌شده</span>
+                  <span className="text-xs text-slate-600 block mb-0.5">کل سطرهای فرستاده‌شده</span>
                   <span className="text-lg font-black text-slate-800">{formatPersianNumber(importResult.totalProcessed)}</span>
                 </div>
               </div>
+
+              {leftOut.length > 0 && (
+                <p data-testid="customer-import-left-out" className="max-w-md mx-auto p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
+                  {formatPersianNumber(leftOut.length)} ردیف فایل ثبت نشد، چون خطا داشت یا تصمیمی برایش گرفته نشد: ردیف {leftOut.map(row => formatPersianNumber(row.sheetRow)).join('، ')}
+                </p>
+              )}
 
               {importResult.errors && importResult.errors.length > 0 && (
                 <div className="text-right max-w-md mx-auto p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs">
@@ -831,7 +486,7 @@ export function CustomerExcelModal({
 
               <button
                 type="button"
-                disabled={isImporting || summaryStats.toCreate + summaryStats.toUpdate === 0}
+                disabled={isImporting || writing.length === 0}
                 onClick={handleConfirmImport}
                 className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-50"
               >
@@ -843,7 +498,7 @@ export function CustomerExcelModal({
                 ) : (
                   <>
                     <Check size={14} />
-                    <span>تایید و اعمال نهایی در سیستم ({formatPersianNumber(summaryStats.toCreate + summaryStats.toUpdate)} سطر)</span>
+                    <span>تایید و اعمال نهایی در سامانه ({formatPersianNumber(writing.length)} سطر)</span>
                   </>
                 )}
               </button>
