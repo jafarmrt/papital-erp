@@ -118,8 +118,16 @@ export async function runFinancialRatiosTests(shouldRun: ShouldRun): Promise<Tes
         // the last day of the closed year: with its closing vouchers no income is left, and no currency is emptied
         ...differences('closed day', await read(`asOfDate=${lastDay}`), { totalRevenue: 5_000_000, currencyBalances: [rials, euro] }),
         ...differences('closed day with closing', await read(`asOfDate=${lastDay}&includeClosing=true`), { totalRevenue: 0, periodStart: null, periodDays: 0, currencyBalances: [rials, euro] }),
+        ...differences('euros of the closed day with closing', await read(`asOfDate=${lastDay}&includeClosing=true&currency=EUR`), { totalRevenue: 0, periodStart: null }),
       ]);
-      return 'the euro sales of the closed year stay out of the new year';
+      // after a second closed year the period starts after the later one
+      const second = yearBounds(1396);
+      await FiscalYearService.executeFiscalYearClosing({ year: 1396, createOpeningVoucher: true, username: 'reg' });
+      await euros(second.nextFirstDay, 2);
+      assertNoProblems([
+        ...differences('third year', await read(`asOfDate=${second.nextFirstDay}&currency=EUR`), { periodStart: second.nextFirstDay, periodEnd: second.nextFirstDay, periodDays: 1, totalRevenue: 2 }),
+      ]);
+      return 'the euro sales of the closed years stay out of the new year';
     }));
   }
 
@@ -203,6 +211,55 @@ export async function runFinancialRatiosTests(shouldRun: ShouldRun): Promise<Tes
         ...differences('a day to come', await read(`asOfDate=${Number(today.slice(0, 4)) + 1}-01-01`), { currencyBalances: expected, periodDays: daysToToday }),
       ]);
       return 'EUR 130 in cash, 70 from customers, 30 to suppliers; a currency with nothing left is not listed';
+    }));
+  }
+
+  const detailedId = 'reg_financial_ratios_mapped_detailed_accounts_v12';
+  if (shouldRun(detailedId, 'v12', 'reports', 'ratio', 'financial', 'mapping', 'accounting')) {
+    await runCase(results, detailedId, 'v12: a mapped account of the last level counts apart from the account above it, a mapped account counts with those under it, and each mapping has its own amount', async () => inFiscalSandbox(async () => {
+      const acc = await accountIdsByCode('10', '13', '32', '1001', '1201', '4001', '3201');
+      const add = async (code: string, level: 'subsidiary' | 'detailed', parentId: number, accountType: 'asset' | 'liability' = 'asset') => (await ChartOfAccountsService.createAccount({
+        code, name: `V12 ratios ${code}`, level, parentId, accountType, nature: accountType === 'asset' ? 'debit' : 'credit',
+      })).id;
+      const mixed = await add('1305', 'subsidiary', acc['13']);
+      const materials = await add('130501', 'detailed', mixed);
+      const customers = await add('130502', 'detailed', mixed);
+      const others = await add('130503', 'detailed', mixed);
+      const boxes = await add('1009', 'subsidiary', acc['10']);
+      const chequesInBox = await add('100901', 'detailed', boxes);
+      const collection = await add('1306', 'subsidiary', acc['13']);
+      const inWork = await add('1307', 'subsidiary', acc['13']);
+      const finished = await add('1308', 'subsidiary', acc['13']);
+      // the first two digits of the code decide for an account without a parent only
+      const codeOfCash = await add('1019', 'subsidiary', acc['13']);
+      const ownCheques = await add('3210', 'subsidiary', acc['32'], 'liability');
+      const post = (debit: number, credit: number, amount: number) => postApproved('2016-04-10', debit, credit, amount, 'V12 ratios detailed');
+      await post(acc['1001'], acc['4001'], 100);
+      await post(acc['1201'], acc['4001'], 60);
+      await post(materials, acc['4001'], 250);
+      await post(customers, acc['4001'], 80);
+      await post(others, acc['4001'], 7);
+      await post(chequesInBox, acc['4001'], 400);
+      await post(inWork, acc['4001'], 11);
+      await post(finished, acc['4001'], 13);
+      await post(codeOfCash, acc['4001'], 5);
+      await post(acc['4001'], ownCheques, 200);
+      await AccountMappingService.saveMappings({
+        inventoryRawMaterialsCode: '130501', workInProgressCode: '1307', inventoryFinishedGoodsCode: '1308', tradeReceivablesAccountCode: '130502',
+        chequeReceivableAccountCode: '100901', chequeInCollectionAccountCode: '1306', chequePayableAccountCode: '3210',
+      });
+      // an account under a mapped one, added later
+      await post(await add('130601', 'detailed', collection), acc['4001'], 30);
+      const problems = differences('mapped detailed accounts', await read('asOfDate=2016-05-01'), {
+        cashAndBankBalance: 100, chequesReceivableBalance: 430, receivablesBalance: 140, inventoryBalance: 274,
+        totalCurrentAssets: 956, quickAssets: 682, cashRatio: 0.5, quickRatio: 3.41,
+        currencyBalances: [{ currency: 'IRR', cash: '100', receivables: '570', payables: '200', net: '470' }],
+      });
+      // one account for the customers and their cheques: it is an account of the customers
+      await AccountMappingService.saveMappings({ chequeReceivableAccountCode: '130502' });
+      problems.push(...differences('one account for two', await read('asOfDate=2016-05-01'), { cashAndBankBalance: 500, chequesReceivableBalance: 30, receivablesBalance: 140 }));
+      assertNoProblems(problems);
+      return 'stock 274, customers 140 and cheques 430 beside 100 of cash, whatever stands above them in the chart';
     }));
   }
 

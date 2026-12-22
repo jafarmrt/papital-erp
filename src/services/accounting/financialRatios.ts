@@ -5,11 +5,11 @@ import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { fin, FinancialMath } from '../../lib/financialDecimal.js';
 import type { AccountMappingKey } from '../../lib/accounting/accountMappingConcepts.js';
 import { financialRatiosOf, type CurrencyBalances, type FinancialRatiosReport } from '../../lib/accounting/financialRatios.js';
-import type { BalanceSheetReport, IncomeStatementReport, StatementRow } from '../../lib/accounting/financialStatements.js';
+import type { BalanceSheetReport, IncomeStatementReport } from '../../lib/accounting/financialStatements.js';
 import { jalaliYearBounds, toStorageDate } from '../../utils/calendarDate.js';
 import { AccountMappingService } from './accountMapping.service.js';
 import { ChartOfAccountsService } from './chartOfAccounts.service.js';
-import { reportedVoucherStatusSql, voucherItemCurrencySql } from './voucherItemAmount.js';
+import { reportedVoucherStatusSql, voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemReportAmountSql } from './voucherItemAmount.js';
 import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosingVouchers.js';
 
 /**
@@ -18,51 +18,52 @@ import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosing
  * - A kind of accounts below is a standard general account of the chart with everything under it, and the mapped accounts
  *   (`AccountMappingService.resolveAccount`) with everything under them, wherever they stand. The closer one decides: a
  *   cheque account mapped to an account under the customers' group is a cheque account and its neighbours stay customers.
+ *   So the amounts are summed by account, at the level the vouchers name it, not from the rows of the balance sheet.
  * - Received cheques are not cash until they clear; they stand with the receivables.
  * - The income figures are of the days since the last closed year (`readRatioPeriod`), so the days of stock use those days.
  */
 
 type AccountKind = 'cash' | 'cheques' | 'receivables' | 'inventory' | 'payables';
 
+/** of two kinds mapped to one account the first here takes it */
 const KINDS: ReadonlyArray<{ kind: AccountKind; generalCodes: readonly string[]; mapped: readonly AccountMappingKey[] }> = [
   { kind: 'cash', generalCodes: ['10'], mapped: [] },
+  { kind: 'receivables', generalCodes: ['12'], mapped: ['tradeReceivablesAccountCode'] },
   { kind: 'cheques', generalCodes: ['11'], mapped: ['chequeReceivableAccountCode', 'chequeInCollectionAccountCode', 'chequeProtestAccountCode'] },
   { kind: 'inventory', generalCodes: ['14'], mapped: ['inventoryRawMaterialsCode', 'workInProgressCode', 'inventoryFinishedGoodsCode'] },
-  { kind: 'receivables', generalCodes: ['12'], mapped: ['tradeReceivablesAccountCode'] },
   { kind: 'payables', generalCodes: ['30', '31'], mapped: ['tradePayablesAccountCode', 'chequePayableAccountCode'] },
 ];
 
-/** the kind of every account of the chart that has one, by id and by code */
-async function accountKinds(): Promise<{ byId: Map<number, AccountKind>; byCode: Map<string, AccountKind> }> {
+interface AccountPlace {
+  kind: AccountKind;
+  /** in the balance sheet's current assets: its subsidiary account has a code of group 1 (`getBalanceSheet`) */
+  isCurrentAsset: boolean;
+}
+
+/** the place of every account of the chart that has a kind, by id */
+async function accountPlaces(): Promise<Map<number, AccountPlace>> {
   const standard = new Map(KINDS.flatMap(({ kind, generalCodes }) => generalCodes.map(code => [code, kind] as const)));
+  const concepts = KINDS.flatMap(({ kind, mapped }) => mapped.map(key => ({ kind, key })));
+  const [chart, mappedAccounts] = await Promise.all([
+    ChartOfAccountsService.getAllAccounts(), AccountMappingService.resolveAccounts(concepts.map(({ key }) => key)),
+  ]);
   const mapped = new Map<number, AccountKind>();
-  const concepts = KINDS.flatMap(({ kind, mapped: keys }) => keys.map(key => ({ kind, key })));
-  const mappedAccounts = await Promise.all(concepts.map(({ key }) => AccountMappingService.resolveAccount(key)));
   mappedAccounts.forEach((account, i) => {
     if (account && !mapped.has(account.id)) mapped.set(account.id, concepts[i].kind);
   });
 
-  const chart = await ChartOfAccountsService.getAllAccounts();
   const accountOf = new Map(chart.map(account => [account.id, account]));
-  const byId = new Map<number, AccountKind>();
-  const byCode = new Map<string, AccountKind>();
+  const places = new Map<number, AccountPlace>();
   for (const account of chart) {
-    const climbed = new Set<number>();
-    let above: typeof account | undefined = account;
-    let kind: AccountKind | undefined;
-    while (above && !kind && !climbed.has(above.id)) {
-      climbed.add(above.id);
-      kind = mapped.get(above.id) ?? (above.level === 'general' ? standard.get(above.code) : undefined);
-      if (above.level === 'general') break;
-      // an account without a parent belongs to the general account its code begins with
-      if (!above.parentId) kind ??= standard.get(above.code.slice(0, 2));
-      above = above.parentId ? accountOf.get(above.parentId) : undefined;
-    }
-    if (!kind) continue;
-    byId.set(account.id, kind);
-    byCode.set(account.code, kind);
+    const line: typeof chart = [];
+    for (let above: typeof account | undefined = account; above && !line.includes(above); above = above.parentId ? accountOf.get(above.parentId) : undefined) line.push(above);
+    const top = line[line.length - 1];
+    const own = line.map(a => mapped.get(a.id) ?? (a.level === 'general' ? standard.get(a.code) : undefined)).find(kind => kind !== undefined);
+    // an account without a parent belongs to the general account its code begins with
+    const kind = own ?? (line.every(a => a.level !== 'general' && a.level !== 'group') ? standard.get(top.code.slice(0, 2)) : undefined);
+    if (kind) places.set(account.id, { kind, isCurrentAsset: (line.find(a => a.level === 'subsidiary') ?? account).code.startsWith('1') });
   }
-  return { byId, byCode };
+  return places;
 }
 
 /** the vouchers a balance «up to» a day counts, as the trial balance does */
@@ -76,11 +77,33 @@ function countedVouchers(asOfDate: string | undefined, includeClosing: boolean |
   );
 }
 
+/** debit less credit of every account of a kind up to the day, in the view of the report, by the rules of the trial balance */
+async function readAssetAmounts(places: Map<number, AccountPlace>, params: { asOfDate?: string; currency?: string; includeClosing?: boolean }) {
+  const rows = await orm.select({
+    accountId: journalVoucherItems.accountId,
+    balance: sql<string>`COALESCE(SUM(${voucherItemReportAmountSql(journalVoucherItems.debit, params.currency)} - ${voucherItemReportAmountSql(journalVoucherItems.credit, params.currency)}), 0)::text`,
+  })
+    .from(journalVoucherItems)
+    .innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
+    .where(and(eq(journalVoucherItems.isDeleted, 0), countedVouchers(params.asOfDate, params.includeClosing), voucherItemCurrencyCondition(params.currency)))
+    .groupBy(journalVoucherItems.accountId);
+  const sumOf = (belongs: (place: AccountPlace) => boolean) => FinancialMath.sum(rows
+    .filter(row => { const place = places.get(Number(row.accountId)); return place !== undefined && belongs(place); })
+    .map(row => row.balance));
+  return {
+    cash: sumOf(place => place.kind === 'cash'),
+    cheques: sumOf(place => place.kind === 'cheques'),
+    receivables: sumOf(place => place.kind === 'receivables'),
+    inventory: sumOf(place => place.kind === 'inventory'),
+    currentInventory: sumOf(place => place.kind === 'inventory' && place.isCurrentAsset),
+  };
+}
+
 /**
  * what each currency holds and owes up to the day; a currency with nothing left is not listed. The vouchers that close the
  * year of the day itself never count here: they are written in rials, so they would empty the rials and leave the euros.
  */
-async function readCurrencyBalances(byId: Map<number, AccountKind>, asOfDate: string | undefined): Promise<CurrencyBalances[]> {
+async function readCurrencyBalances(places: Map<number, AccountPlace>, asOfDate: string | undefined): Promise<CurrencyBalances[]> {
   const rows = await orm.select({
     currency: voucherItemCurrencySql,
     accountId: journalVoucherItems.accountId,
@@ -93,7 +116,7 @@ async function readCurrencyBalances(byId: Map<number, AccountKind>, asOfDate: st
 
   const totals = new Map<string, { cash: string[]; receivables: string[]; payables: string[] }>();
   for (const row of rows) {
-    const kind = byId.get(Number(row.accountId));
+    const kind = places.get(Number(row.accountId))?.kind;
     if (!kind || kind === 'inventory') continue;
     const of = totals.get(row.currency) ?? { cash: [], receivables: [], payables: [] };
     of[kind === 'cheques' ? 'receivables' : kind].push(row.balance);
@@ -144,24 +167,24 @@ export async function readRatioPeriod(params: { asOfDate?: string; includeClosin
 
 /** `income` is of `period`; null when no counted voucher is in it */
 export async function buildFinancialRatios(
-  params: { asOfDate?: string; currency?: string },
+  params: { asOfDate?: string; currency?: string; includeClosing?: boolean },
   period: RatioPeriod,
   balanceSheet: BalanceSheetReport,
   income: IncomeStatementReport | null,
 ): Promise<FinancialRatiosReport> {
-  const { byId, byCode } = await accountKinds();
-  const currencyBalances = await readCurrencyBalances(byId, toStorageDate(params.asOfDate) || undefined);
-  const sumOf = (kind: AccountKind, rows: StatementRow[]) => FinancialMath.sum(rows.filter(row => byCode.get(row.code) === kind).map(row => row.amount));
-  const allAssets = [...balanceSheet.currentAssets, ...balanceSheet.nonCurrentAssets];
+  const asOfDate = toStorageDate(params.asOfDate) || undefined;
+  const places = await accountPlaces();
+  const [amounts, currencyBalances] = await Promise.all([readAssetAmounts(places, { ...params, asOfDate }), readCurrencyBalances(places, asOfDate)]);
 
   return {
     asOfDate: params.asOfDate,
     currency: params.currency,
     periodStart: period.startDate,
+    periodEnd: period.endDate,
     ...financialRatiosOf({
       totalCurrentAssets: balanceSheet.totalCurrentAssets,
       totalNonCurrentAssets: balanceSheet.totalNonCurrentAssets,
-      quickAssets: fin(balanceSheet.totalCurrentAssets).subtract(sumOf('inventory', balanceSheet.currentAssets)).toNumber(),
+      quickAssets: fin(balanceSheet.totalCurrentAssets).subtract(amounts.currentInventory).toNumber(),
       totalCurrentLiabilities: balanceSheet.totalCurrentLiabilities,
       totalEquity: fin(balanceSheet.totalEquity).add(balanceSheet.netProfitPeriod).toNumber(),
       totalRevenue: income?.totalRevenue ?? 0,
@@ -169,10 +192,10 @@ export async function buildFinancialRatios(
       grossProfit: income?.grossProfit ?? 0,
       operatingProfit: income?.operatingProfit ?? 0,
       netProfit: income?.netProfit ?? 0,
-      cashAndBankBalance: sumOf('cash', allAssets).toNumber(),
-      chequesReceivableBalance: sumOf('cheques', allAssets).toNumber(),
-      receivablesBalance: sumOf('receivables', allAssets).toNumber(),
-      inventoryBalance: sumOf('inventory', allAssets).toNumber(),
+      cashAndBankBalance: amounts.cash.toNumber(),
+      chequesReceivableBalance: amounts.cheques.toNumber(),
+      receivablesBalance: amounts.receivables.toNumber(),
+      inventoryBalance: amounts.inventory.toNumber(),
     }, period.days),
     currencyBalances,
   };

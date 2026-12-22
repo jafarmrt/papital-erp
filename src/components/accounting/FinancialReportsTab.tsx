@@ -105,7 +105,7 @@ export function FinancialReportsTab({
   // v9.0.116 (TD-566): هر صورت تاریخ خودش را دارد (ISO)؛ ترازنامه و نسبت‌ها «تا تاریخ»، سود و زیان دوره خودش را
   const [balanceAsOfDate, setBalanceAsOfDate] = useState('');
   const [ratiosAsOfDate, setRatiosAsOfDate] = useState('');
-  /** v12: the currency last asked for, so «همراه اسناد اختتامیه» asks again for the same one */
+  /** v12: the chosen currency of the ratios, empty = all; the page, its tab button and «همراه اسناد اختتامیه» ask for the same one */
   const [ratiosCurrency, setRatiosCurrency] = useState<string>();
   const [incomePeriod, setIncomePeriod] = useState({ startDate: '', endDate: '' });
   // v9.0.159 (TD-545): «همراه اسناد اختتامیه» برای تراز آزمایشی، سود و زیان، ترازنامه و نسبت‌ها
@@ -340,7 +340,7 @@ export function FinancialReportsTab({
         </button>
 
         <button
-          onClick={() => { setActiveSubTab('ratios'); fetchFinancialRatios(); }}
+          onClick={() => { setActiveSubTab('ratios'); fetchFinancialRatios(ratiosCurrency); }}
           className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl transition whitespace-nowrap ${
             activeSubTab === 'ratios'
               ? 'bg-indigo-600 text-white shadow-sm'
@@ -479,6 +479,7 @@ export function FinancialReportsTab({
         <FinancialRatiosView
           ratiosData={ratiosData}
           onFetchFinancialRatios={fetchFinancialRatios}
+          currency={ratiosCurrency}
           asOfDate={ratiosAsOfDate}
           onAsOfDateChange={setRatiosAsOfDate}
           loading={ratiosLoading}

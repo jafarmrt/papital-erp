@@ -62,6 +62,22 @@ describe('financialRatiosOf', () => {
     expect(breakEven.status).toEqual({ liquidity: null, solvency: null, profitability: 'warning', efficiency: null, overallScore: 50 });
   });
 
+  it('overdrawn current assets are not well covered, though nothing is owed', () => {
+    const overdrawn = financialRatiosOf({ ...NOTHING, totalCurrentAssets: -500, quickAssets: -500, totalNonCurrentAssets: 900, totalEquity: 400 }, 30);
+    expect(overdrawn.status).toMatchObject({ liquidity: null, overallScore: 65 });
+  });
+
+  it('the smallest loss is a loss in the score too', () => {
+    const tiny = financialRatiosOf({ ...COMPANY, totalRevenue: 2_900_000_000_000, netProfit: -1 }, 90);
+    expect(tiny.status).toMatchObject({ profitability: 'danger', overallScore: 70 });
+  });
+
+  it('reads the efficiency from the exact turnover of a year', () => {
+    const of = (totalRevenue: number) => financialRatiosOf({ ...COMPANY, totalRevenue }, 365).status.efficiency;
+    // 2,500 of assets
+    expect([of(3_750), of(3_749), of(2_000), of(1_999)]).toEqual(['excellent', 'good', 'good', 'warning']);
+  });
+
   it('a loss without sales is a loss', () => {
     const rentOnly = financialRatiosOf({ ...COMPANY, totalRevenue: 0, totalCostOfSales: 0, grossProfit: 0, operatingProfit: -900, netProfit: -900 }, 10);
     expect(rentOnly.netProfitMargin).toBeNull();

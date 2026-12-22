@@ -1,9 +1,7 @@
-import { useState } from 'react';
 import type React from 'react';
 import { Activity, Layers, TrendingUp, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, BarChart2, Wallet, type LucideIcon } from 'lucide-react';
 import { formatPersianDate, formatPersianNumber, formatCurrencyLabel } from '../../../utils';
 import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
-import type { CurrencyBalances } from '../../../lib/accounting/financialRatios';
 import type { FinancialRatiosReport } from '../../../types';
 import { PillBadge, type PillBadgeVariant, type PillBadgeVariants } from '../../common/PillBadge';
 import { AsOfDateField, asOfCaption } from './ReportDateFields';
@@ -108,11 +106,10 @@ function buildRatioSections(r: FinancialRatiosReport | null): RatioSectionSpec[]
   ];
 }
 
-/** why there is no score: nothing asked yet, no counted voucher, or no amount (in the chosen currency) */
-function noScoreText(r: FinancialRatiosReport | null, balances: CurrencyBalances[]): string {
+/** why there is no score: nothing asked yet, or no counted voucher gives an amount (in the chosen currency) */
+function noScoreText(r: FinancialRatiosReport | null): string {
   if (!r) return 'هنوز محاسبه نشده است';
-  if (!r.periodStart && balances.length === 0) return 'سند تأییدشده‌ای تا این تاریخ نیست';
-  return r.currency ? `تا این تاریخ مبلغی به ${formatCurrencyLabel(r.currency)} نیست` : 'تا این تاریخ مبلغی نیست';
+  return `سندهای تأییدشده تا این تاریخ مبلغی${r.currency ? ` به ${formatCurrencyLabel(r.currency)}` : ''} ندارند`;
 }
 
 function RatioCard({ card, status }: { card: RatioCardSpec; status?: string | null }) {
@@ -136,6 +133,8 @@ interface FinancialRatiosViewProps {
   ratiosData: FinancialRatiosReport | null;
   /** ارز (خالی = همه ارزها) و تاریخ نسبت‌ها (ISO، خالی = تا امروز) */
   onFetchFinancialRatios: (currency?: string, asOfDate?: string) => void;
+  /** the currency last asked for, held by the reports page; empty = all */
+  currency?: string;
   /** v9.0.116 (TD-566): تاریخ نسبت‌ها در سرآیند همین صفحه */
   asOfDate?: string;
   onAsOfDateChange?: (iso: string) => void;
@@ -146,15 +145,15 @@ interface FinancialRatiosViewProps {
 export function FinancialRatiosView({
   ratiosData,
   onFetchFinancialRatios,
+  currency,
   asOfDate = '',
   onAsOfDateChange,
   loading = false,
 }: FinancialRatiosViewProps) {
-  const [selectedCurrency, setSelectedCurrency] = useState<string>('all');
+  const selectedCurrency = currency ?? 'all';
   const currencyParam = (cur: string) => (cur === 'all' ? undefined : cur);
 
   const handleCurrencyChange = (cur: string) => {
-    setSelectedCurrency(cur);
     onFetchFinancialRatios(currencyParam(cur), asOfDate);
   };
 
@@ -165,7 +164,6 @@ export function FinancialRatiosView({
 
   // v9.0.119 (TD-575): امتیاز فقط از پاسخ سرور؛ پیش‌تر بی داده یا پس از خطا «۷۵ از ۱۰۰» نشان داده می‌شد
   const overallScore = ratiosData?.status?.overallScore;
-  const currencyBalances = ratiosData?.currencyBalances ?? [];
   const hasScore = typeof overallScore === 'number' && Number.isFinite(overallScore);
 
   return (
@@ -183,7 +181,7 @@ export function FinancialRatiosView({
             </p>
             <p className="text-xs font-semibold text-indigo-700 dark:text-indigo-400 mt-0.5">
               {asOfCaption(asOfDate)}
-              {ratiosData?.periodStart && `؛ درآمد و هزینه از ${formatPersianDate(ratiosData.periodStart)}`}
+              {ratiosData?.periodStart && `؛ درآمد و هزینه از ${formatPersianDate(ratiosData.periodStart)} تا ${formatPersianDate(ratiosData.periodEnd)}`}
             </p>
           </div>
         </div>
@@ -197,6 +195,7 @@ export function FinancialRatiosView({
               <button
                 key={cur}
                 onClick={() => handleCurrencyChange(cur)}
+                aria-pressed={selectedCurrency === cur}
                 className={`px-2.5 py-1 text-xs font-bold rounded-lg transition ${
                   selectedCurrency === cur
                     ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-xs'
@@ -230,7 +229,7 @@ export function FinancialRatiosView({
               {formatPersianNumber(overallScore)} <span className="text-sm font-normal text-indigo-200">از ۱۰۰</span>
             </h3>
           ) : (
-            <h3 className="text-base font-bold text-indigo-100">{loading ? 'در حال محاسبه…' : noScoreText(ratiosData, currencyBalances)}</h3>
+            <h3 className="text-base font-bold text-indigo-100">{loading ? 'در حال محاسبه…' : noScoreText(ratiosData)}</h3>
           )}
           <p className="text-xs text-indigo-200/80 max-w-xl leading-relaxed">
             امتیاز از نسبت جاری، نسبت آنی، نسبت بدهی و حاشیه سود خالص ساخته می‌شود.
@@ -264,7 +263,7 @@ export function FinancialRatiosView({
         </div>
       ))}
 
-      <CurrencyBalancesSection balances={currencyBalances} />
+      <CurrencyBalancesSection balances={ratiosData?.currencyBalances ?? []} />
     </div>
   );
 }

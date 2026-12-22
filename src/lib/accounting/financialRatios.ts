@@ -53,8 +53,10 @@ export interface FinancialRatiosReport extends RatioAmounts {
   drafts?: UncountedDrafts;
   asOfDate?: string;
   currency?: string;
-  /** the days the income figures are of: from the first counted voucher after the last closed year to the day of the report, at most today */
+  /** the first day the income figures are of: the first counted voucher after the last closed year; null without one */
   periodStart: string | null;
+  /** their last day: the day of the report, at most today */
+  periodEnd: string;
   periodDays: number;
   totalAssets: number;
   totalLiabilities: number;
@@ -89,7 +91,7 @@ export interface FinancialRatiosReport extends RatioAmounts {
   currencyBalances: CurrencyBalances[];
 }
 
-export type FinancialRatios = Omit<FinancialRatiosReport, 'drafts' | 'asOfDate' | 'currency' | 'periodStart' | 'currencyBalances'>;
+export type FinancialRatios = Omit<FinancialRatiosReport, 'drafts' | 'asOfDate' | 'currency' | 'periodStart' | 'periodEnd' | 'currencyBalances'>;
 
 /** amount ÷ divisor × times; nothing when the divisor is zero or less */
 function ratio(amount: DecimalValue, divisor: DecimalValue, decimals: number, times = 1): number | null {
@@ -112,13 +114,13 @@ interface ScoreParts {
   debt: number | null;
   margin: number | null;
   owes: boolean;
-  hasAssets: boolean;
+  /** owes nothing, has assets and no overdrawn current ones */
+  covered: boolean;
   isLoss: boolean;
 }
 
 /** starts at 50; a part that has no value adds nothing, no debt counts as well covered, and a loss without sales as a loss */
-function scoreOf({ current, quick, debt, margin, owes, hasAssets, isLoss }: ScoreParts): number {
-  const covered = !owes && hasAssets;
+function scoreOf({ current, quick, debt, margin, owes, covered, isLoss }: ScoreParts): number {
   let score = 50;
   if (covered || (current !== null && current >= 1.5)) score += 15;
   else if (current !== null) score += current >= 1 ? 5 : -15;
@@ -130,10 +132,9 @@ function scoreOf({ current, quick, debt, margin, owes, hasAssets, isLoss }: Scor
   else if (debt <= 50) score += 15;
   else if (debt > 70) score -= 15;
 
-  if (margin === null) score -= isLoss ? 20 : 0;
-  else if (margin >= 15) score += 15;
-  else if (margin >= 5) score += 5;
-  else if (margin < 0) score -= 20;
+  if (isLoss) score -= 20;
+  else if (margin !== null && margin >= 15) score += 15;
+  else if (margin !== null && margin >= 5) score += 5;
 
   return Math.max(0, Math.min(100, score));
 }
@@ -145,6 +146,7 @@ export function financialRatiosOf(a: RatioAmounts, periodDays: number): Financia
   const totalLiabilities = a.totalCurrentLiabilities;
   const owes = fin(totalLiabilities).isPositive();
   const hasAssets = fin(totalAssets).isPositive();
+  const covered = !owes && hasAssets && !fin(a.totalCurrentAssets).isNegative();
   const isLoss = fin(a.netProfit).isNegative();
   const hasAmounts = [a.totalCurrentAssets, a.totalNonCurrentAssets, totalLiabilities, a.totalEquity, a.totalRevenue, a.totalCostOfSales, a.netProfit]
     .some(amount => !fin(amount).isZero());
@@ -179,13 +181,13 @@ export function financialRatiosOf(a: RatioAmounts, periodDays: number): Financia
     // the days the stock of the end of the period lasts at the pace of the period
     inventoryTurnoverDays: periodDays > 0 && fin(a.inventoryBalance).isPositive() ? ratio(a.inventoryBalance, a.totalCostOfSales, 0, periodDays) : null,
     status: {
-      liquidity: !owes ? (hasAssets ? 'excellent' : null)
+      liquidity: !owes ? (covered ? 'excellent' : null)
         : levelOf(currentRatio(EXACT), [['excellent', v => v >= 2], ['good', v => v >= 1.2], ['warning', v => v >= 1]], 'danger'),
       solvency: owes && !hasAssets ? 'danger' : levelOf(debtRatio(EXACT), [['excellent', v => v <= 40], ['good', v => v <= 65]], 'warning'),
       profitability: isLoss ? 'danger' : levelOf(netProfitMargin(EXACT), [['excellent', v => v >= 20], ['good', v => v >= 8]], 'warning'),
       efficiency: levelOf(yearlyTurnover, [['excellent', v => v >= 1.5], ['good', v => v >= 0.8]], 'warning'),
       overallScore: hasAmounts
-        ? scoreOf({ current: currentRatio(EXACT), quick: quickRatio(EXACT), debt: debtRatio(EXACT), margin: netProfitMargin(EXACT), owes, hasAssets, isLoss })
+        ? scoreOf({ current: currentRatio(EXACT), quick: quickRatio(EXACT), debt: debtRatio(EXACT), margin: netProfitMargin(EXACT), owes, covered, isLoss })
         : null,
     },
   };

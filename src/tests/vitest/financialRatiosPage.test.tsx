@@ -22,7 +22,7 @@ const AMOUNTS: RatioAmounts = {
   cashAndBankBalance: 401, chequesReceivableBalance: 152, receivablesBalance: 453, inventoryBalance: 604, quickAssets: 1_396,
 };
 const report = (amounts: Partial<RatioAmounts> = {}, extra: Partial<FinancialRatiosReport> = {}): FinancialRatiosReport => ({
-  ...financialRatiosOf({ ...AMOUNTS, ...amounts }, 90), periodStart: '2026-03-21', currencyBalances: [], ...extra,
+  ...financialRatiosOf({ ...AMOUNTS, ...amounts }, 90), periodStart: '2026-03-21', periodEnd: '2026-06-18', currencyBalances: [], ...extra,
 });
 const NOTHING = Object.fromEntries(Object.keys(AMOUNTS).map(key => [key, 0])) as unknown as RatioAmounts;
 const view = (data: FinancialRatiosReport) => render(<FinancialRatiosView ratiosData={data} onFetchFinancialRatios={() => {}} />);
@@ -36,7 +36,7 @@ describe('the financial ratios page', () => {
       expect(card(label).textContent, label).toContain(amount);
       expect(card(label).textContent, label).toContain('یورو');
     }
-    expect(screen.getByText(/درآمد و هزینه از ۱۴۰۵\/۰۱\/۰۱/)).toBeTruthy();
+    expect(screen.getByText(/درآمد و هزینه از ۱۴۰۵\/۰۱\/۰۱ تا ۱۴۰۵\/۰۳\/۲۸/)).toBeTruthy();
     expect(card('دوره گردش کالا و انبار').textContent).toContain('۹۰ روز دوره');
   });
 
@@ -62,26 +62,30 @@ describe('the financial ratios page', () => {
 
   it('says why there is no score', () => {
     view(report(NOTHING, { periodStart: null }));
-    expect(screen.getByText('سند تأییدشده‌ای تا این تاریخ نیست')).toBeTruthy();
+    expect(screen.getByText('سندهای تأییدشده تا این تاریخ مبلغی ندارند')).toBeTruthy();
     cleanup();
     view(report(NOTHING, { currency: 'GBP' }));
-    expect(screen.getByText('تا این تاریخ مبلغی به پوند نیست')).toBeTruthy();
-    cleanup();
-    view(report(NOTHING));
-    expect(screen.getByText('تا این تاریخ مبلغی نیست')).toBeTruthy();
+    expect(screen.getByText('سندهای تأییدشده تا این تاریخ مبلغی به پوند ندارند')).toBeTruthy();
   });
 
-  it('the closing vouchers switch asks again for the chosen currency', async () => {
+  it('the tab button and the closing vouchers switch ask again for the chosen currency', async () => {
     fetchJson.mockResolvedValue({ report: report({}, { currency: 'EUR' }) });
     const nothing = vi.fn(async () => {});
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
       <FinancialReportsTab accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false}
         onFetchTrialBalance={nothing} onFetchIncomeStatement={nothing} onFetchBalanceSheet={nothing} onFetchLedger={nothing} onLedgerPageChange={nothing} />
     </MemoryRouter></QueryClientProvider>);
-    const asked = () => new URL(String(fetchJson.mock.calls[fetchJson.mock.calls.length - 1][0]), 'http://erp').searchParams.toString();
+    const asked = () => new URL(String(fetchJson.mock.calls.at(-1)?.[0] ?? '/'), 'http://erp').searchParams.toString();
     fireEvent.click(screen.getByText('نسبت‌ها و سلامت مالی'));
     fireEvent.click(await screen.findByRole('button', { name: 'یورو' }));
     await waitFor(() => expect(asked()).toBe('currency=EUR'));
+    // another tab and back: the same currency is chosen, asked for and shown
+    fireEvent.click(screen.getByText('ترازنامه اساسی'));
+    fetchJson.mockClear();
+    fireEvent.click(screen.getByText('نسبت‌ها و سلامت مالی'));
+    await waitFor(() => expect(asked()).toBe('currency=EUR'));
+    expect((await screen.findByRole('button', { name: 'یورو' })).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'همه ارزها' }).getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(screen.getByLabelText('همراه اسناد اختتامیه'));
     await waitFor(() => expect(asked()).toBe('currency=EUR&includeClosing=true'));
   });
