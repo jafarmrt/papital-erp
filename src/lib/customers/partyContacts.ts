@@ -1,4 +1,4 @@
-import { numberKey, partyPhoneKeys, phoneNumbersOf, unreadableNumber } from './partyMatch.js';
+import { numberIdentity, numberKey, partyPhoneKeys, phoneNumbersOf, unreadableNumber } from './partyMatch.js';
 
 /** One contact person of a party (`customers.contacts`) */
 export interface PartyContact {
@@ -11,7 +11,6 @@ export interface PartyContact {
 }
 
 const text = (value: unknown): string => String(value ?? '').trim();
-const keysOf = (field: string | null | undefined): string[] => phoneNumbersOf(field).map(numberKey);
 
 /** The contact people of a party made from a file: the first number is the contact person's, each other one has a line */
 export function newPartyContacts(contactName: string, phone: string): PartyContact[] {
@@ -28,10 +27,53 @@ export function newPartyContacts(contactName: string, phone: string): PartyConta
  * file with one number per party never drops the others. Any other filled cell is taken as the file has it.
  */
 export function phoneAfterRow(party: { phone?: string | null; contacts?: unknown }, cell: string): string {
-  const file = keysOf(cell);
-  const known = partyPhoneKeys(party);
-  const nothingNew = file.length < keysOf(party.phone).length && file.every(key => known.has(key));
+  const file = phoneNumbersOf(cell);
+  const contacts = Array.isArray(party.contacts) ? party.contacts as Array<PartyContact | null> : [];
+  const known = new Set([party.phone, ...contacts.map(c => c?.phone)].flatMap(field => phoneNumbersOf(field)).map(numberIdentity));
+  // a number without its extension says nothing new either
+  const lines = partyPhoneKeys(party);
+  const isKnown = (number: string) => known.has(numberIdentity(number)) || (numberIdentity(number).endsWith('#') && lines.has(numberKey(number)));
+  const nothingNew = file.length < phoneNumbersOf(party.phone).length && file.every(isKnown);
   return file.length === 0 || nothingNew ? text(party.phone) : text(cell);
+}
+
+/** Which number of the field before each new number takes the place of; the rest of `added` is new */
+function replacements(gone: string[], added: string[], holderOf: (number: string) => PartyContact | undefined): Array<[string, string]> {
+  const pairs: Array<[string, string]> = [];
+  // the same line with another extension, when only one is gone and one is new
+  for (const old of gone) {
+    const key = numberKey(old);
+    const same = (numbers: string[]) => numbers.filter(n => numberKey(n) === key);
+    if (same(gone).length === 1 && same(added).length === 1) pairs.push([old, same(added)[0]]);
+  }
+  const open = gone.filter(old => !pairs.some(([paired]) => paired === old));
+  const free = added.filter(number => !pairs.some(([, paired]) => paired === number));
+  // the others go by their order in the field: by place when as many are new as are gone, else among those a person has
+  const samePlaces = open.length === free.length;
+  open.filter(old => holderOf(old)).slice(0, free.length).forEach((old, i) => pairs.push([old, free[samePlaces ? open.indexOf(old) : i]]));
+  return pairs;
+}
+
+/**
+ * The contact people after the phone field changed: a replaced number is replaced at the person who had it, and the
+ * numbers that belong to nobody are returned. A number that only left the field stays with its person.
+ */
+function applyPhones(people: PartyContact[], before: string, now: string): string[] {
+  const [was, is] = [phoneNumbersOf(before), phoneNumbersOf(now)];
+  const identities = (numbers: string[]) => new Set(numbers.map(numberIdentity));
+  const holderOf = (number: string) => people.find(c => identities(phoneNumbersOf(c.phone)).has(numberIdentity(number)));
+  const [wasIds, isIds] = [identities(was), identities(is)];
+  const gone = was.filter(number => !isIds.has(numberIdentity(number)));
+  const added = is.filter((number, i) => !wasIds.has(numberIdentity(number)) && is.findIndex(n => numberIdentity(n) === numberIdentity(number)) === i);
+  const put = (old: string, numbers: string[]) => {
+    const person = holderOf(old);
+    if (person) person.phone = phoneNumbersOf(person.phone).flatMap(n => (numberIdentity(n) === numberIdentity(old) ? numbers : [n])).join(', ');
+  };
+  // several numbers written together at one person are written apart at the same person
+  const garbled = unreadableNumber(before);
+  if (garbled !== null && holderOf(garbled) && added.length && gone.some(old => numberIdentity(old) === numberIdentity(garbled))) put(garbled, added.filter(n => !holderOf(n)));
+  else for (const [old, number] of replacements(gone, added.filter(n => !holderOf(n)), holderOf)) put(old, [number]);
+  return is.filter(number => !holderOf(number));
 }
 
 /**
@@ -60,28 +102,10 @@ export function partyContactsAfter(
   }
 
   if (text(now.phone) && text(now.phone) !== text(party.phone)) {
-    const [was, is] = [phoneNumbersOf(party.phone), phoneNumbersOf(now.phone)];
-    const rewrite = (old: string, number: string) => {
-      const person = inOrder.find(c => phoneNumbersOf(c.phone).includes(old)) ?? inOrder.find(c => keysOf(c.phone).includes(numberKey(old)));
-      if (person) person.phone = phoneNumbersOf(person.phone).map(n => (n === old || (!is.includes(n) && numberKey(n) === numberKey(old)) ? number : n)).join(', ');
-      return person !== undefined;
-    };
-    // several numbers written together on one line are given out again, one by one
-    const garbled = unreadableNumber(text(party.phone));
-    const apart = garbled === null ? undefined : inOrder.find(c => phoneNumbersOf(c.phone).includes(garbled));
-    if (apart) apart.phone = '';
-    // the same number in another writing (its extension) reaches the person who had the old writing
-    const rewritten = was.filter(number => !is.includes(number) && number !== garbled);
-    for (const number of is.filter(n => !was.includes(n))) {
-      const i = rewritten.findIndex(old => numberKey(old) === numberKey(number));
-      if (i >= 0) rewrite(rewritten.splice(i, 1)[0], number);
-    }
-    const held = partyPhoneKeys({ contacts: people });
-    const added = is.filter(number => !held.has(numberKey(number)));
-    for (const gone of rewritten) if (added.length && rewrite(gone, added[0])) added.shift();
-    const free = apart ?? (named && !text(named.phone) ? named : inOrder.find(c => c.isPrimary && !text(c.phone)));
-    if (free && !line.name && added.length) free.phone = added.shift();
-    line.phone = added.join(', ');
+    const nobodys = applyPhones(inOrder, text(party.phone), text(now.phone));
+    const free = named && !text(named.phone) ? named : inOrder.find(c => c.isPrimary && !text(c.phone));
+    if (free && !line.name && nobodys.length) free.phone = nobodys.shift();
+    line.phone = nobodys.join(', ');
   }
 
   if (!line.name && !line.phone) return people;

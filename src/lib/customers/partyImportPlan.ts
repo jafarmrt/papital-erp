@@ -1,4 +1,5 @@
 import { formatPersianNumber, toPersianDigits } from '../../utils/persianNumber.js';
+import { toLatinDigits } from '../numericInput.js';
 import { contactChannelErrors, normalizeContactChannels, type ContactChannelsInput } from './contactChannels.js';
 import { phoneMatchKey } from '../search/phoneKey.js';
 import { customerNameKey, namesakeCustomerName, numberKey, partyPhoneKeys, phoneNumbersOf, unreadableNumber, type PartyIdentity, type PartyIndex, type PartyQuestion } from './partyMatch.js';
@@ -275,7 +276,7 @@ export function planPartyRow<P extends PlannedParty>(index: PartyIndex<P>, input
   const party = row.id === undefined ? undefined : index.byId(row.id);
   const [namesake, ...others] = index.byName(row.name);
   const only = others.length === 0 ? namesake : undefined;
-  const unreadable = row.phone === text((party ?? only)?.phone) ? null : unreadableNumber(row.phone);
+  const unreadable = toLatinDigits(row.phone) === toLatinDigits(text((party ?? only)?.phone)) ? null : unreadableNumber(row.phone);
   if (unreadable) return { action: 'error', message: `شماره «${toPersianDigits(unreadable)}» بیش از یک شماره است؛ شماره‌ها را با ویرگول از هم جدا کنید.` };
   if (party) return planUpdate(index, party, row, 'id', row.name, updateIfExists);
   if (row.id !== undefined && text(row.version) !== '') {
