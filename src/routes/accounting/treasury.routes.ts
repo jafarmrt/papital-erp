@@ -145,12 +145,14 @@ router.delete('/accounting/bank-accounts/:id', authorizePermission('accounting.t
 // Treasury Transactions (دریافت و پرداخت)
 
 router.get('/accounting/treasury', authorizePermission(...RECORD_READ_PERMISSIONS.treasury_transaction), validate(treasuryQuerySchema), asyncHandler(async (req, res) => {
-  const { type, bankAccountId, startDate, endDate, method, q, page, limit } = (req.query as ValidatedQuery<typeof treasuryQuerySchema>) || {};
+  const { type, bankAccountId, startDate, endDate, matchedFrom, matchedTo, method, q, page, limit } = (req.query as ValidatedQuery<typeof treasuryQuerySchema>) || {};
   const filters = {
     type,
     bankAccountId: bankAccountId ? Number(bankAccountId) : undefined,
     startDate: startDate as string,
     endDate: endDate as string,
+    matchedFrom: matchedFrom as string,
+    matchedTo: matchedTo as string,
     method,
     q,
   };

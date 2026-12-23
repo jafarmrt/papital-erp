@@ -101,12 +101,9 @@ export async function fetchTreasuryTransactions(filters: TreasuryListFilters): P
  * it read every row of the account as soon as it opened. Without a range (no date in the statement could be read) every
  * row of the account is read, as before.
  */
-export function bankReconcileCandidatesQuery(bankAccountId: number, range: { startDate: string; endDate: string } | null) {
+export function bankReconcileCandidatesQuery(bankAccountId: number, range: { startDate: string; endDate: string; matchedFrom: string; matchedTo: string } | null) {
   const params = new URLSearchParams({ bankAccountId: String(bankAccountId) });
-  if (range) {
-    params.set('startDate', range.startDate);
-    params.set('endDate', range.endDate);
-  }
+  for (const [name, day] of Object.entries(range ?? {})) params.set(name, day);
   return queryOptions<TreasuryTransaction[]>({
     queryKey: [...QUERY_KEYS.accounting.treasuryTransactions(), 'bank', bankAccountId, range],
     queryFn: ({ signal }) => fetchAccountingList<TreasuryTransaction>(`/accounting/treasury?${params.toString()}`, signal, 'bank treasury transactions'),

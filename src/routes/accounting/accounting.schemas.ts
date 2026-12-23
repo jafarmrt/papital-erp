@@ -316,6 +316,9 @@ export const treasuryQuerySchema = z.object({
     bankAccountId: z.coerce.number().int().positive().optional(),
     startDate: storageDateParam,
     endDate: storageDateParam,
+    // v12: with the two days above, the rows matched with a statement line of these days too
+    matchedFrom: storageDateParam,
+    matchedTo: storageDateParam,
     // v9.0.102 (TD-509): فیلترهای جدول صفحه خزانه در سرور؛ با page یا limit پاسخ یک صفحه است
     method: z.enum(['cash', 'bank_transfer', 'pos', 'cheque', 'all']).optional(),
     q: z.string().max(200).optional(),

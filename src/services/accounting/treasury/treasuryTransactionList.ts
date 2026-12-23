@@ -1,6 +1,6 @@
 import { orm } from '../../../db/drizzle.js';
 import { accounts, bankAccounts, treasuryTransactions, users } from '../../../db/schema.js';
-import { and, desc, eq, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import { fin } from '../../../lib/financialDecimal.js';
 import { foldedContains } from '../../../lib/search/searchSql.js';
 import type { TreasuryTransaction } from '../../../types.js';
@@ -12,6 +12,9 @@ export interface TreasuryListFilters {
   bankAccountId?: number;
   startDate?: string;
   endDate?: string;
+  /** v12: beside the rows of `startDate` to `endDate`, those matched with a bank statement's line of these days, whatever their own day */
+  matchedFrom?: string;
+  matchedTo?: string;
   method?: string;
   /** جستجو در نام طرف حساب، شماره رسید، شماره پیگیری و توضیحات */
   q?: string;
@@ -28,8 +31,16 @@ function listConditions(filters: TreasuryListFilters): SQL[] {
   const conditions: SQL[] = [eq(treasuryTransactions.isDeleted, 0)];
   if (filters.type && filters.type !== 'all') conditions.push(eq(treasuryTransactions.type, filters.type));
   if (filters.bankAccountId) conditions.push(eq(treasuryTransactions.bankAccountId, filters.bankAccountId));
-  if (filters.startDate) conditions.push(gte(treasuryTransactions.date, filters.startDate));
-  if (filters.endDate) conditions.push(lte(treasuryTransactions.date, filters.endDate));
+  const days = and(
+    filters.startDate ? gte(treasuryTransactions.date, filters.startDate) : undefined,
+    filters.endDate ? lte(treasuryTransactions.date, filters.endDate) : undefined,
+  );
+  if (days) {
+    // the recorded line of a statement begins with its day (`statementLineKey`)
+    const matched = filters.matchedFrom && filters.matchedTo
+      ? and(eq(treasuryTransactions.reconciled, 1), sql`left(${treasuryTransactions.reconciledBatch}, 10) BETWEEN ${filters.matchedFrom} AND ${filters.matchedTo}`) : undefined;
+    conditions.push(or(days, matched) ?? days);
+  }
   if (filters.method && filters.method !== 'all') conditions.push(eq(treasuryTransactions.method, filters.method));
   const q = filters.q?.trim();
   // v11 phase 6.3p (U8): one search rule (`foldedContains`)

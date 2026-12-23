@@ -1,6 +1,7 @@
 import {
   DEPOSIT_WORDS, WITHDRAWAL_WORDS, dayReader, digitsOf, isBlank, numberOf, plainText, sideOf, someWord, statementDay, wordsOf,
 } from './bankStatementCells';
+import { settleSideColumn } from './bankStatementSides';
 
 /**
  * v12 (full review fixes, package 7): reading the Excel file of a bank statement. Every bank writes its own table, so
@@ -105,6 +106,9 @@ const SCORES: Record<StatementColumn, (words: string[], before: string[], after:
 
 type Body = StatementTable['body'];
 const filledCells = (body: Body, column: number): unknown[] => body.slice(0, SAMPLE_ROWS).map(r => r.cells[column]).filter(v => !isBlank(v));
+/** the numbers of a tracking or cheque column; most rows of a statement have no cheque, so «0» and «-» are no numbers and the first ones may stand far down */
+const numberCells = (body: Body, column: number): string[] => body.map(r => digitsOf(r.cells[column])).filter(d => d !== '');
+const holdsNumbers = (kind: StatementColumn) => kind === 'tracking' || kind === 'cheque';
 
 /** a column whose cells do not hold what its header promises is not taken */
 function cellsFit(filled: unknown[], kind: StatementColumn): boolean {
@@ -116,8 +120,8 @@ function cellsFit(filled: unknown[], kind: StatementColumn): boolean {
   }
   if (kind === 'direction' || kind === 'balanceSide') return half(v => sideOf(v) !== null);
   // a number that comes again and again is the code of something, not the number of one transaction
-  if (kind === 'tracking' || kind === 'cheque') {
-    const different = new Set(filled.map(digitsOf)).size;
+  if (holdsNumbers(kind)) {
+    const different = new Set(filled).size;
     return filled.length === 1 || (different > 1 && different * 3 >= filled.length);
   }
   return kind === 'description' || half(v => numberOf(v) !== null);
@@ -132,9 +136,11 @@ function columnsOf(headers: string[], body: Body): StatementColumns {
     let best = 0;
     words.forEach((w, i) => {
       const named = SCORES[kind](w, words[i - 1] ?? [], words[i + 1] ?? []);
-      if (named === 0 || taken.has(i) || !cellsFit(cells[i], kind)) return;
+      if (named === 0 || taken.has(i)) return;
+      const held = holdsNumbers(kind) ? numberCells(body, i) : cells[i];
+      if (!cellsFit(held, kind)) return;
       // an empty «تاریخ» does not win over a filled «تاریخ مؤثر»; an empty «واریز» is a statement without deposits
-      const score = named + (cells[i].length > 0 && !['deposit', 'withdrawal'].includes(kind) ? 10 : 0);
+      const score = named + (held.length > 0 && !['deposit', 'withdrawal'].includes(kind) ? 10 : 0);
       if (score <= best) return;
       best = score;
       columns[kind] = i;
@@ -197,7 +203,7 @@ function tableAt(sheet: number, { name, lines }: StatementSheet, header: number,
   if (!headers) return null;
   const start = header + (joined ? 2 : 1);
   const body = lines.slice(start).map((cells, i) => ({ line: start + i + 1, cells: Array.from(cells) })).filter(r => r.cells.some(c => !isBlank(c)));
-  const columns = columnsOf(headers, body);
+  const columns = settleSideColumn(columnsOf(headers, body), body);
   const titles = lines.slice(0, header).flatMap(textCells);
   return {
     sheet, header, sheetName: name, headers, body, columns, headerFound: columns.date !== undefined && readsMoney(columns),

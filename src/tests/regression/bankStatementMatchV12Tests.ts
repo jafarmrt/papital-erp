@@ -148,6 +148,14 @@ async function rowsThatAreNoMoney(w: World): Promise<string> {
   const twice = await h.post('/api/accounting/treasury/reconcile', { bankAccountId: bank, txIds: [second], batch: 'v12-file', reconciled: true, lines: [{ kind: 'treasury', id: second, line: key }] });
   check('the same statement line for another row', [twice.status, codeOf(twice), (await w.row(second)).reconciled], [409, 'BANK_LINE_ALREADY_MATCHED', 0]);
   check('the void of that row', [200, 201].includes((await w.voidRow(second)).status), true);
+  // a row recorded with a line of the statement's days is read with them, whatever its own day
+  const inDays = async (range: string) => {
+    const res = await h.get(`/api/accounting/treasury?bankAccountId=${bank}&startDate=${d(3)}&endDate=${d(1)}${range}`);
+    return (Array.isArray(res.body) ? res.body as Row[] : []).map(r => Number(r.id));
+  };
+  check('the rows of later days', await inDays(''), []);
+  check('with the rows matched on the days of the statement', await inDays(`&matchedFrom=${d(5)}&matchedTo=${d(5)}`), [live]);
+  check('and of other days', await inDays(`&matchedFrom=${d(4)}&matchedTo=${d(2)}`), []);
 
   // the balance beside the closing balance of the statement
   const at = async (day: string) => {

@@ -83,8 +83,11 @@ const DAY_MS = 86_400_000;
 /** a transfer between banks may show a day or two later in the statement */
 const MATCH_MAX_DAYS = 2;
 
-/** the treasury days to read for a statement, or null when no row has a date that can be read */
-export function statementCandidateRange(rows: Pick<StatementRow, 'date'>[]): { startDate: string; endDate: string } | null {
+/**
+ * The treasury days to read for a statement, or null when no row has a date that can be read. A row recorded with a line of
+ * the statement's own days (`matchedFrom` to `matchedTo`) is read whatever its own day, so its line never looks new.
+ */
+export function statementCandidateRange(rows: Pick<StatementRow, 'date'>[]): { startDate: string; endDate: string; matchedFrom: string; matchedTo: string } | null {
   const times = rows
     .map(row => normalizeDateToIso(row.date))
     .map(iso => (iso ? Date.parse(`${iso}T00:00:00Z`) : Number.NaN))
@@ -96,6 +99,8 @@ export function statementCandidateRange(rows: Pick<StatementRow, 'date'>[]): { s
   return {
     startDate: day(first - BANK_STATEMENT_DATE_MARGIN_DAYS * DAY_MS),
     endDate: day(last + BANK_STATEMENT_DATE_MARGIN_DAYS * DAY_MS),
+    matchedFrom: day(first),
+    matchedTo: day(last),
   };
 }
 

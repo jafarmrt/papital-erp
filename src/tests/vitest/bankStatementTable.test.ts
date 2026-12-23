@@ -240,6 +240,55 @@ describe('the table of a bank statement', () => {
     expect(readStatementRows(tableOf([['تاریخ', 'نوع تراکنش', 'مبلغ'], ['1405/06/15', 'واریز', '100'], ['1405/06/16', 'پرداخت سود سپرده', '50']])).skipped).toMatchObject([{ line: 3, reason: 'no_direction' }]);
   });
 
+  it('takes the rarer sign of a column for a return, whatever a footer or the first rows hold', () => {
+    const headers = ['تاریخ', 'شرح', 'برداشت', 'واریز'];
+    const rows = [['1405/06/15', '', '-100', ''], ['1405/06/16', '', '-200', ''], ['1405/06/16', '', '', '500'], ['1405/06/17', 'برگشت خرید', '200', '']];
+    const withFooter = readStatementRows(tableOf([headers, ...rows, ['جمع', '', '300', '500']]));
+    expect([withFooter.rows.map(r => [r.type, r.amount]), withFooter.skipped.map(s => s.reason)]).toEqual([[['payment', 100], ['payment', 200], ['receipt', 500], ['receipt', 200]], ['both_sides']]);
+    // the only withdrawal of a file is one that the bank gave back, which its balance says
+    const alone = readStatementRows(tableOf([[...headers, 'مانده'], ['1405/06/15', '', '', '600', '600'], ['1405/06/16', 'برگشت کارمزد', '-1', '', '601']]));
+    expect([alone.rows.map(r => r.amount), alone.skipped.map(s => s.reason)]).toEqual([[600], ['side_conflict']]);
+  });
+
+  it('reads one amount column by its signs only when the balance does not go against them', () => {
+    const headers = ['تاریخ', 'شرح', 'مبلغ', 'مانده'];
+    const unsigned = readStatementRows(tableOf([headers, ['1405/06/15', '', '500', '1500'], ['1405/06/16', '', '100', '1400'], ['1405/06/17', '', '50', '1350'], ['1405/06/18', 'برگشت', '-50', '1400']]));
+    expect([unsigned.rows.map(r => [r.type, r.amount]), unsigned.skipped.map(s => [s.line, s.reason])]).toEqual([[['payment', 100], ['payment', 50], ['receipt', 50]], [[2, 'no_direction']]]);
+    const signed = readStatementRows(tableOf([headers, ['1405/06/15', '', '500', '1500'], ['1405/06/16', '', '-100', '1400'], ['1405/06/17', '', '50', '1350'], ['جمع', '', '-100', '']]));
+    expect([signed.rows.map(r => [r.type, r.amount]), signed.skipped.map(s => [s.line, s.reason])]).toEqual([[['receipt', 500], ['payment', 100]], [[4, 'side_conflict'], [5, 'no_date']]]);
+  });
+
+  it('asks the balances whether the side beside them is theirs or the row\'s', () => {
+    const rows = [['100', '900', 'بد'], ['50', '850', 'بد'], ['70', '920', 'بس'], ['20', '900', 'بد'], ['30', '870', 'بد'], ['10', '880', 'بس']];
+    const ofTheRow = tableOf([['تاریخ', 'مبلغ', 'مانده', 'بد/بس'], ...rows.map((r, i) => [`1405/06/${15 + i}`, ...r])]);
+    expect([ofTheRow.columns.direction, ofTheRow.columns.balanceSide]).toEqual([3, undefined]);
+    const reading = readStatementRows(ofTheRow);
+    expect([reading.rows.map(r => [r.type, r.amount]), reading.rows.at(-1)?.balance, reading.skipped]).toEqual([
+      [['payment', 100], ['payment', 50], ['receipt', 70], ['payment', 20], ['payment', 30], ['receipt', 10]], 880, [],
+    ]);
+  });
+
+  it('does not guess the side from a balance that lost its sign on the way through zero', () => {
+    const rows: [string, string, string, string][] = [['1405/06/15', 'واریز', '100', '300'], ['1405/06/16', 'برداشت', '500', '200'], ['1405/06/17', 'برداشت', '50', '250'], ['1405/06/18', 'واریز', '100', '150'], ['1405/06/19', 'واریز', '400', '250']];
+    const named = readStatementRows(tableOf([['تاریخ', 'نوع', 'مبلغ', 'مانده'], ...rows]));
+    expect([named.rows.map(r => r.type), named.skipped]).toEqual([['receipt', 'payment', 'payment', 'receipt', 'receipt'], []]);
+    const unnamed = readStatementRows(tableOf([['تاریخ', 'مبلغ', 'مانده'], ...rows.map(([day, , amount, balance]) => [day, amount, balance])]));
+    expect([unnamed.rows, unnamed.sideUnknown, unnamed.skipped.map(s => s.reason)]).toEqual([[], false, Array(5).fill('no_direction')]);
+  });
+
+  it('measures the first row from the opening balance', () => {
+    const table = tableOf([['تاریخ', 'شرح', 'مبلغ', 'مانده'], ['1405/06/14', 'مانده از قبل', '', '1000'], ['1405/06/15', '', '300', '700'], ['1405/06/16', '', '100', '800']]);
+    const reading = readStatementRows(table);
+    expect([reading.rows.map(r => [r.type, r.amount]), reading.skipped.map(s => s.reason)]).toEqual([[['payment', 300], ['receipt', 100]], ['no_amount']]);
+  });
+
+  it('keeps the tracking or cheque column whose rows mostly have no number', () => {
+    const rows = Array.from({ length: 80 }, (_, i) => ['1405/06/15', '10', i > 64 && i % 5 === 0 ? String(500_100 + i) : i % 2 ? '0' : '-', String(9_000 + i), i === 70 ? '77120' : '0']);
+    const table = tableOf([['تاریخ', 'واریز', 'شماره پیگیری', 'شماره سند', 'شماره چک'], ...rows]);
+    expect(table.columns).toMatchObject({ tracking: 2, cheque: 4 });
+    expect(readStatementRows(table).rows[70]).toMatchObject({ tracking: '500170', chequeNumber: '77120' });
+  });
+
   it('reads the balance after a row, not the one before it', () => {
     expect(tableOf([['تاریخ', 'واریز', 'مانده قبل', 'مانده بعد'], ['1405/06/15', '10', '0', '10']]).columns.balance).toBe(3);
   });
