@@ -128,7 +128,12 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
       if (res && res.user) {
         toast.success('نمایه ذخیره شد');
         onUserUpdate(res.user);
-        onClose();
+        // a password typed on the other tab is not saved by this button
+        if (currentPassword || newPassword || confirmPassword) {
+          setOpenedName(fullName);
+          setIsNewAvatarSelected(false);
+          setActiveTab('password');
+        } else onClose();
       } else {
         toast.error(res?.error || 'ذخیره نمایه انجام نشد؛ دوباره تلاش کنید.');
       }
@@ -182,7 +187,9 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
         setNewPassword('');
         setConfirmPassword('');
         if (res.user) onUserUpdate(res.user);
-        onClose();
+        // a name or picture changed on the other tab is not saved by this button
+        if (!requiresPasswordReset && (isNewAvatarSelected || fullName.trim() !== openedName.trim())) setActiveTab('profile');
+        else onClose();
       } else {
         toast.error(res?.error || 'خطا در تغییر رمز عبور');
       }

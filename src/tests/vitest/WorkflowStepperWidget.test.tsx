@@ -2,6 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { WorkflowStepperWidget } from '../../components/workflow/WorkflowStepperWidget';
+import { ConfirmDialogHost } from '../../components/ConfirmDialogHost';
+import { InvoiceWorkflowModal } from '../../components/invoices/list/InvoiceWorkflowModal';
+import { UNSAVED_FORM_STAY, UNSAVED_FORM_TITLE } from '../../hooks/useAskBeforeClose';
+import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { formatPersianPrice } from '../../utils';
 
 const fetchJson = vi.fn();
@@ -37,6 +41,42 @@ function renderWidget() {
     </QueryClientProvider>,
   );
 }
+
+describe('the note of a decision in a window (full review, package 9)', () => {
+  it('asks before Esc throws it away; not after the action was taken back or sent', async () => {
+    fetchJson.mockResolvedValue(instanceResponse);
+    const setWorkflowDoc = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <InvoiceWorkflowModal workflowDoc={{ id: 9, ref_number: '12', type: 'proforma', status: 'pending' } as unknown as InvoiceListDocument} setWorkflowDoc={setWorkflowDoc} loadData={() => undefined} />
+        <ConfirmDialogHost />
+      </QueryClientProvider>,
+    );
+    const typeNote = async () => {
+      fireEvent.click(await screen.findByText('تایید مالی نهایی'));
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'مبلغ بررسی شد' } });
+    };
+    const escape = () => fireEvent.keyDown(window, { key: 'Escape' });
+
+    await typeNote();
+    escape();
+    fireEvent.click(await screen.findByText(UNSAVED_FORM_STAY));
+    await waitFor(() => expect(screen.queryByText(UNSAVED_FORM_TITLE)).toBeNull());
+    expect(setWorkflowDoc).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getAllByText('انصراف')[0]);
+    escape();
+    expect(setWorkflowDoc).toHaveBeenCalledTimes(1);
+
+    await typeNote();
+    fireEvent.click(screen.getByRole('button', { name: /تأیید و ثبت|ثبت|تأیید نهایی/ }));
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    escape();
+    expect(setWorkflowDoc).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(UNSAVED_FORM_TITLE)).toBeNull();
+  });
+});
 
 describe('WorkflowStepperWidget (TD-085)', () => {
   it('shows the running workflow with its steps and current action instead of the start button', async () => {

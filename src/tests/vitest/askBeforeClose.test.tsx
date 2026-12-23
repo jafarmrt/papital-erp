@@ -253,9 +253,17 @@ describe('every window with a form', () => {
     const silent = [...files('src/components'), ...files('src/pages')].map(file => file.split(path.sep).join('/')).filter(file => {
       const source = fs.readFileSync(file, 'utf8');
       const isWindow = /<DialogLayer\b|<Modal\b/.test(source);
-      return isWindow && /<form\b|<textarea\b|<WorkflowStepperWidget\b/.test(source) && !/\buse(AskBeforeClose|CloseOfForm)\(/.test(source);
+      return isWindow && /<form\b|<textarea\b|<WorkflowStepperWidget\b/.test(source) && !/\buse(AskBeforeClose|AskBeforeLosing|CloseOfForm)\(/.test(source);
     });
     expect(silent.sort(), 'close through useAskBeforeClose (src/hooks/useAskBeforeClose.ts)').toEqual(Object.keys(NO_QUESTION).sort());
+  });
+
+  it('a window around the workflow steps hears of the note typed in them', () => {
+    const deaf = [...files('src/components'), ...files('src/pages')].filter(file => {
+      const source = fs.readFileSync(file, 'utf8');
+      return [...source.matchAll(/<WorkflowStepperWidget\b[\s\S]*?\/>/g)].some(([tag]) => !tag.includes('onNoteChange='));
+    });
+    expect(deaf).toEqual([]);
   });
 
   it('no exit of such a window goes round the question', () => {
@@ -263,6 +271,8 @@ describe('every window with a form', () => {
     const around = [...files('src/components'), ...files('src/pages')].flatMap(file => {
       const text = fs.readFileSync(file, 'utf8');
       const asked = [...text.matchAll(/\buse(?:AskBeforeClose|CloseOfForm)\((\w+|\(\) => \w+\([^()]*\))[,)]/g)].map(([, owner]) => owner);
+      // a window that asks by itself before several exits closes through a function of its own
+      if (/\buseAskBeforeLosing\(/.test(text) && /<(?:DialogLayer|Modal)\b[^>]*?\bonClose=\{onClose\}|onClick=\{(?:\(\) => )?onClose\b/.test(text)) return [`${file}: onClose`];
       return asked.filter(owner => {
         const raw = `\\{(?:${escaped(owner)}|\\(\\) => (?:void )?${escaped(owner)}\\(\\))\\}`;
         // a child form gets the raw function for after its save, so only buttons and the window itself count

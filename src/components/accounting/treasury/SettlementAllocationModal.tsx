@@ -53,9 +53,9 @@ export const SettlementAllocationModal: React.FC<{
   }, [targetKey, docs, options.isLoading, options.isError, loadedFor]);
 
   const closeNow = () => { setLoadedFor(null); onClose(); };
-  const close = useAskBeforeClose(closeNow, { mode, manual }, { open: target !== null });
-  if (!target) return null;
   const ready = loadedFor === targetKey;
+  const close = useAskBeforeClose(closeNow, ready ? { mode, manual } : null, { open: target !== null });
+  if (!target) return null;
   const parts = settlementPartsFor(mode, docs, target.amount, manual);
   const problem = settlementPartsProblem(parts, target.amount, docs);
 
