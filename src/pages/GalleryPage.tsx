@@ -103,7 +103,7 @@ export default function GalleryPage({ user }: { user: User }) {
             className="w-48 py-1.5 px-3 rounded border text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
           >
             <option value="">همه دسته‌بندی‌ها</option>
-            {categories.filter(c => c.type === tab).length === 0 && <option disabled>دسته بندی یافت نشد</option>}
+            {categories.filter(c => c.type === tab).length === 0 && <option disabled>{categoriesRead.data ? 'دسته‌بندی یافت نشد' : categoriesRead.error ? 'دسته‌بندی‌ها خوانده نشد' : 'در حال خواندن دسته‌بندی‌ها…'}</option>}
             {categories.filter(c => c.type === tab).map((c, idx) => (
               <option key={`cat-gal-${c.id || idx}-${idx}`} value={c.name}>{c.name}</option>
             ))}

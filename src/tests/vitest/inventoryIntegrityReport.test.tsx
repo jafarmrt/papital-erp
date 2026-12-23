@@ -4,6 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { InventoryIntegrityReport, ItemIntegrityAuditResult } from '../../types';
 import { filterIntegrityItems, integrityExcelRows } from '../../lib/inventoryAudit/integrityReport';
 import { Inventory3WayIntegrityTab } from '../../components/inventory/Inventory3WayIntegrityTab';
+import { READ_OK } from './helpers/readStates';
 
 // Package 6 integrity report (TD-485 / B06-06): the tab reads the server's response shape ({ summary, audits, warehouses }
 // with scalarCurrentStock, whStocksSum, kardexNetBalance, recordedWac, computedWac). On v9.0.88 it read report.items and
@@ -59,7 +60,7 @@ describe('inventory integrity report (TD-485)', () => {
   it('renders the rows with stock, ledger balance and status from the server fields', () => {
     const items = filterIntegrityItems(REPORT, '', false);
     render(
-      <Inventory3WayIntegrityTab
+      <Inventory3WayIntegrityTab read={READ_OK}
         integrityReport={REPORT} integrityLoading={false} integritySearch="" setIntegritySearch={() => undefined}
         integrityDiscrepancyOnly={false} setIntegrityDiscrepancyOnly={() => undefined} filteredIntegrityItems={items}
         loadIntegrityReport={() => undefined} onOpenRebuildModal={() => undefined} onExportExcel={() => undefined}

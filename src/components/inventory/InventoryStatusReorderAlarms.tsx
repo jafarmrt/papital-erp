@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowLeft, ShoppingCart } from 'lucide-react';
 import { formatPersianNumber, formatPersianCode } from '../../utils';
 import type { InventoryStatusAlarm } from '../../lib/reorderAlerts/inventoryStatusAlarms';
+import { knownCount } from '../../lib/readState';
 
 /**
  * v10.0.71 (TD-1158): the reorder alarm card and banner of the «وضعیت انبار» page. They show the reorder page's own list
@@ -12,7 +13,7 @@ interface AlarmProps {
   onOpen: () => void;
 }
 
-export function ReorderAlarmCard({ alarms, onOpen }: AlarmProps) {
+export function ReorderAlarmCard({ alarms, known, onOpen }: AlarmProps & { known: boolean }) {
   const active = alarms.length > 0;
   return (
     <div className={`bg-white p-5 border rounded-2xl shadow-xs flex flex-col justify-between transition-colors ${active ? 'border-r-4 border-r-rose-500 bg-rose-50/20' : ''}`}>
@@ -23,7 +24,7 @@ export function ReorderAlarmCard({ alarms, onOpen }: AlarmProps) {
         </p>
         <div className="flex items-end justify-between mt-2">
           <span className={`text-2xl font-black ${active ? 'text-rose-600' : 'text-slate-800'}`}>
-            {formatPersianNumber(alarms.length)} <span className="text-xs font-sans text-slate-500">قلم</span>
+            {knownCount({ known }, alarms.length)} <span className="text-xs font-sans text-slate-500">قلم</span>
           </span>
           {active && (
             <span className="text-[10px] bg-rose-100 text-rose-700 font-bold px-2.5 py-1 rounded-full flex items-center gap-1 animate-pulse">

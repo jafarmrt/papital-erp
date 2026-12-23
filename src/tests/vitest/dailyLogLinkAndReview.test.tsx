@@ -10,6 +10,7 @@ import { DailyLogsMentionsWidget } from '../../components/dashboard/DailyLogsMen
 import { useDashboardDailyLogs } from '../../hooks/useDashboardDailyLogs';
 import { useDailyLogFocus, DAILY_LOG_NOT_FOUND_MESSAGE } from '../../hooks/useDailyLogFocus';
 import type { DailyWorkLog, User } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 const fetchJson = vi.fn();
 vi.mock('../../api', () => ({
@@ -106,7 +107,7 @@ describe('daily log link (TD-645)', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>
-          <Route path="/" element={<DailyLogsMentionsWidget user={me} logs={[log]} />} />
+          <Route path="/" element={<DailyLogsMentionsWidget read={READ_OK} user={me} logs={[log]} />} />
           <Route path="/daily-logs" element={<Where />} />
         </Routes>
       </MemoryRouter>,

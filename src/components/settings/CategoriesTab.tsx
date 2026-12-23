@@ -5,9 +5,13 @@ import { Category, type CategoryForm } from '../../types';
 import { cn } from '../../utils';
 import { useHasPermission } from '../../contexts/AuthContext';
 import { DialogLayer } from '../common/DialogLayer';
+import { ListState } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface CategoriesTabProps {
   categories: Category[];
+  /** the read behind the list */
+  read: ReadState;
   onOpenCreateModal: () => void;
   onOpenEditModal: (cat: Category) => void;
   onDeleteCategory: (id: number) => void;
@@ -16,6 +20,7 @@ interface CategoriesTabProps {
 
 export function CategoriesTab({
   categories,
+  read,
   onOpenCreateModal,
   onOpenEditModal,
   onDeleteCategory,
@@ -55,13 +60,15 @@ export function CategoriesTab({
 
       <div className="flex-1 overflow-auto">
         {categories.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 space-y-3">
-            <FolderTree size={40} className="mx-auto text-slate-300" />
-            <p className="font-bold text-sm">هیچ دسته‌بندی ثبت نشده است.</p>
-            <p className="text-xs text-slate-400">
-              با کلیک روی دکمه «دسته‌بندی جدید» می‌توانید دسته‌بندی‌های جدید ایجاد کنید.
-            </p>
-          </div>
+          <ListState read={read} failedTitle="فهرست دسته‌بندی‌ها از سرور خوانده نشد" empty={(
+            <div className="p-12 text-center text-slate-500 space-y-3">
+              <FolderTree size={40} className="mx-auto text-slate-300" />
+              <p className="font-bold text-sm">هیچ دسته‌بندی ثبت نشده است.</p>
+              <p className="text-xs text-slate-400">
+                با کلیک روی دکمه «دسته‌بندی جدید» می‌توانید دسته‌بندی‌های جدید ایجاد کنید.
+              </p>
+            </div>
+          )} />
         ) : (
           <table className="w-full text-sm text-right">
             <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-xs">

@@ -122,6 +122,17 @@ describe('personnel page list (OBS-R2-57)', () => {
     expect(result.current.fullListReady).toBe(true);
   });
 
+  it('opening the form reads a users list that failed again (full review, package 9)', async () => {
+    let failing = true;
+    fetchJson.mockImplementation((url: string) => (url.startsWith('/users') && failing ? Promise.reject(new Error('offline')) : answer(url)));
+    const { result } = renderHook(() => usePersonnel(), { wrapper });
+    await waitFor(() => expect(result.current.usersFailed).toBe(true));
+    failing = false;
+    act(() => result.current.handleOpenAddModal());
+    await waitFor(() => expect(result.current.usersReady).toBe(true));
+    expect(result.current.usersFailed).toBe(false);
+  });
+
   it('the Excel window reads no file until the existing personnel arrived', () => {
     render(<PersonnelExcelModal isOpen onClose={() => {}} onSuccess={() => {}} existingPersonnel={[]} existingState="loading" />);
     expect((document.getElementById('personnel-excel-file-input') as HTMLInputElement).disabled).toBe(true);

@@ -10,6 +10,8 @@ import { CRMFollowupsPanel } from './CRMFollowupsPanel';
 import { ActivityRowActions } from './ActivityRowActions';
 import { activityResultLabel } from '../../lib/crm/crmScreenText';
 import { activityTypeLabel } from '../../lib/crm/activityTypes';
+import { ListStateRow } from '../common/ListState';
+import { knownCount } from '../../lib/readState';
 
 interface CRMFollowupsViewProps {
   activeTab: 'activities' | 'followups';
@@ -74,7 +76,7 @@ export function CRMFollowupsView({
             <PhoneCall size={18} className="text-blue-600" />
             <div>
               <h3 className="font-black text-xs text-slate-800">
-                دفترچه تمام تماس‌ها و اقدامات ({formatPersianNumber(book.total)} مورد)
+                دفترچه تمام تماس‌ها و اقدامات ({knownCount(book.read, book.total)} مورد)
               </h3>
               <p className="text-[11px] text-slate-500">
                 فهرست تمام تماس‌های تلفنی، جلسات، پیام‌های واتس‌اپ، ایمیل‌ها و یادداشت‌های ثبت شده
@@ -133,7 +135,7 @@ export function CRMFollowupsView({
           </div>
         </div>
 
-        {book.error && (
+        {book.error && paginatedActivities.length > 0 && (
           <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-center justify-between gap-2" role="alert">
             <span>{book.error}</span>
             <button type="button" onClick={book.refetch} className="px-3 py-1 bg-white border border-rose-200 rounded-lg font-bold cursor-pointer">تلاش دوباره</button>
@@ -158,15 +160,13 @@ export function CRMFollowupsView({
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-800">
               {paginatedActivities.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
-                    {book.loading
-                      ? 'در حال دریافت اقدام‌ها…'
-                      : actSearch || actTypeFilter !== 'all'
-                        ? 'هیچ اقدامی با این شرط‌ها یا عبارت جست‌وجو یافت نشد.'
-                        : 'هنوز هیچ تماسی یا اقدامی ثبت نشده است.'}
-                  </td>
-                </tr>
+                <ListStateRow colSpan={9} read={book.read} failedTitle="فهرست اقدام‌ها از سرور خوانده نشد" empty={(
+                  <div className="p-8 text-center text-slate-400">
+                    {actSearch || actTypeFilter !== 'all'
+                      ? 'هیچ اقدامی با این شرط‌ها یا عبارت جست‌وجو یافت نشد.'
+                      : 'هنوز هیچ تماسی یا اقدامی ثبت نشده است.'}
+                  </div>
+                )} />
               ) : (
                 paginatedActivities.map((act, index) => {
                   const badge = getActivityTypeBadge(act.type);

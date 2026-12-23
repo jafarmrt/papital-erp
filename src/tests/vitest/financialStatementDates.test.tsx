@@ -18,6 +18,7 @@ vi.mock('../../components/common/JalaliDateInput', () => ({
 }));
 
 import { FinancialReportsTab } from '../../components/accounting/FinancialReportsTab';
+import { REPORT_READS_OK } from './helpers/readStates';
 
 afterEach(() => { cleanup(); fetchJson.mockReset(); });
 
@@ -31,7 +32,7 @@ function renderTab() {
     onFetchTrialBalance: vi.fn(async () => {}), onFetchIncomeStatement: vi.fn(async () => {}),
     onFetchBalanceSheet: vi.fn(async () => {}), onFetchLedger: vi.fn(async () => {}), onLedgerPageChange: vi.fn(async () => {}),
   };
-  render(withClient(<FinancialReportsTab accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false} {...props} />));
+  render(withClient(<FinancialReportsTab reads={REPORT_READS_OK} accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false} {...props} />));
   return props;
 }
 

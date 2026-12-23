@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, Filter, Briefcase, PhoneCall, Clock, Building2, TrendingUp, Loader2 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { CRMLead, Customer } from '../types';
-import { errorMessageOf, formatPersianNumber } from '../utils';
+import { errorMessageOf } from '../utils';
 import { useCRMData, STAGES } from '../hooks/useCRMData';
 import { CRMStatsCards } from '../components/crm/CRMStatsCards';
 import { CRMKanbanPipeline } from '../components/crm/CRMKanbanPipeline';
@@ -18,6 +18,7 @@ import { DOSSIER_PARTY_MISSING_TEXT } from '../lib/crm/crmDeepLink';
 import { useDossierPartyFinder } from '../hooks/crm/useDossierParty';
 import { PICK_LIST_URLS } from '../lib/permissions/pickLists';
 import { pickListServerSearchUrl } from '../lib/permissions/pickListCap';
+import { knownCount } from '../lib/readState';
 import { boardCapNotice } from '../lib/crm/crmListPages';
 import { leadProformaState } from '../lib/crm/leadProformaState';
 import { leadPartyDifferences, leadPartyName, type LeadPartyDecision } from '../lib/customers/leadParty';
@@ -164,6 +165,7 @@ export default function CRMPage({ user }: { user: any }) {
       {/* Header & Stats Cards */}
       <CRMStatsCards
         stats={crm.stats}
+        known={crm.statsKnown}
         onOpenLeadModal={() => crm.openLeadModal()}
       />
 
@@ -233,7 +235,7 @@ export default function CRMPage({ user }: { user: any }) {
             >
               <Clock size={15} />
               {/* v9.0.14 (TD-428): شمار پیگیری‌های باز از سرور، بی بازه تاریخ اقدام */}
-              پیگیری‌های من ({formatPersianNumber(crm.stats.openFollowupsCount ?? 0)})
+              پیگیری‌های من ({knownCount({ known: crm.statsKnown }, crm.stats.openFollowupsCount ?? 0)})
             </button>
 
             <button
@@ -345,7 +347,7 @@ export default function CRMPage({ user }: { user: any }) {
         {crm.activeTab === 'kanban' && boardCapNotice(crm.leads.length) && (
           <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">{boardCapNotice(crm.leads.length)}</p>
         )}
-        {crm.activeTab === 'kanban' && (
+        {crm.activeTab === 'kanban' && crm.boardKnown && (
           <CRMKanbanPipeline
             leads={crm.leads}
             onOpenLeadDrawer={crm.openLeadDrawer}

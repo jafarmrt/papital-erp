@@ -8,6 +8,8 @@ import { PHONE_SHEET_OVERLAY, PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout
 import { DialogLayer } from '../common/DialogLayer';
 import { useItemCodeHistoryQuery, type ItemCodeHistoryRow } from '../../hooks/queries/useStockWindowQueries';
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
+import { ReadNotice } from '../common/ListState';
+import { readStateOf } from '../../lib/readState';
 
 const NO_HISTORY: ItemCodeHistoryRow[] = [];
 
@@ -30,7 +32,9 @@ export function ItemCodeChangeModal({ item, onClose, onChanged }: ItemCodeChange
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // 10.3 (ARCH review finding 3): the earlier codes come from the shared cache under the item's key
-  const history = useOpeningRead(useItemCodeHistoryQuery(item.id), true).data ?? NO_HISTORY;
+  const historyQuery = useItemCodeHistoryQuery(item.id);
+  const opened = useOpeningRead(historyQuery, true);
+  const history = opened.data ?? NO_HISTORY;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -94,6 +98,7 @@ export function ItemCodeChangeModal({ item, onClose, onChanged }: ItemCodeChange
             کد کالا همان کد کالا در ووکامرس (سایت قدیم) است. {SITE_CODE_NOTE} سفارشی که با کد قدیم برسد، کالا را پیدا می‌کند.
           </p>
           {error && <p className="text-rose-700 font-bold" role="alert">{error}</p>}
+          <ReadNotice read={{ ...readStateOf(historyQuery), error: opened.error }} title="کدهای قبلی این کالا خوانده نشد" />
           {history.length > 0 && (
             <div>
               <span className="block text-slate-600 font-bold mb-1">کدهای قبلی</span>

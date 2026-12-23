@@ -48,10 +48,11 @@ vi.mock('../../components/historyImport/workLogImportWorkbook', () => ({
 }));
 
 import { PieceworkLogsTab } from '../../components/piecework/PieceworkLogsTab';
+import { READ_OK } from './helpers/readStates';
 
 const noop = () => undefined;
 const renderLogs = () => renderWithQuery(
-  <PieceworkLogsTab
+  <PieceworkLogsTab read={READ_OK}
     logsList={[]} loading={false} searchQuery="" onSearchChange={noop} selectedPersonnelFilter="all" onPersonnelFilterChange={noop}
     selectedProjectFilter="all" onProjectFilterChange={noop} statusFilter="all" onStatusFilterChange={noop} startDateFilter="" onStartDateChange={noop}
     endDateFilter="" onEndDateChange={noop} personnelSelectOptions={[]} projectSelectOptions={[]} onOpenAddModal={noop} onEditLog={noop} onDeleteLog={noop}

@@ -4,6 +4,7 @@ import { PhysicalAuditSheetTab } from '../../components/inventory/PhysicalAuditS
 import { auditCountError, summarizeAudit, type AuditSheetItem } from '../../lib/inventoryAudit/auditSheet';
 import { OFFLINE_SUBMIT_TITLE, PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout';
 import { PHONE_WIDTH_QUERY } from '../../lib/pwa/usePhoneWidth';
+import { READ_OK } from './helpers/readStates';
 
 // v10.0.19 (D-11, plan MOBILE_WORKSHOP_PLAN.md section 3.2): the stock count on a phone. One item per card below 768 px,
 // the count field opens the decimal keypad and takes Persian digits (a number input dropped them), a Persian count is
@@ -27,7 +28,7 @@ function renderTab(physical: string, onSubmit = vi.fn()) {
   const item = sheetItem(physical);
   const audited = physical.trim() === '' ? {} : { [item.id]: item };
   render(
-    <PhysicalAuditSheetTab
+    <PhysicalAuditSheetTab read={READ_OK}
       selectedLocation="A"
       locationLabel="انبار اصلی"
       warehouses={[{ id: 1, code: 'A', name: 'انبار اصلی' } as never]}

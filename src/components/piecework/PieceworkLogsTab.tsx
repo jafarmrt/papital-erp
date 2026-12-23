@@ -8,10 +8,14 @@ import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
 import { PieceworkLogsPagination, type PieceworkLogsPaginationState } from './PieceworkLogsPagination';
 import { WorkLogImportModal } from '../historyImport/WorkLogImportModal';
+import { ListStateRow } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface PieceworkLogsTabProps {
   logsList: PieceworkLog[];
   loading: boolean;
+  /** the read behind the list */
+  read: ReadState;
   /** v9.0.330 (TD-811): یک صفحه از کارکردهای فیلترشده در سرور */
   pagination?: PieceworkLogsPaginationState;
   searchQuery: string;
@@ -36,6 +40,7 @@ interface PieceworkLogsTabProps {
 export function PieceworkLogsTab({
   logsList,
   loading,
+  read,
   pagination,
   searchQuery,
   onSearchChange,
@@ -201,11 +206,7 @@ export function PieceworkLogsTab({
                   </td>
                 </tr>
               ) : logsList.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="p-8 text-center text-slate-400">
-                    هیچ ردیف کارکردی با این فیلترها یافت نشد.
-                  </td>
-                </tr>
+                <ListStateRow colSpan={9} read={read} failedTitle="کارکردها از سرور خوانده نشد" empty="هیچ ردیف کارکردی با این فیلترها یافت نشد." />
               ) : (
                 logsList.map((log) => {
                   const isPending = log.status === 'pending';
@@ -279,7 +280,7 @@ export function PieceworkLogsTab({
             </tbody>
           </table>
         </div>
-        {pagination && <PieceworkLogsPagination state={pagination} loading={loading} />}
+        {pagination && read.known && <PieceworkLogsPagination state={pagination} loading={loading} />}
       </div>
       {canImportLogs && <WorkLogImportModal isOpen={importOpen} onClose={() => setImportOpen(false)} />}
     </div>

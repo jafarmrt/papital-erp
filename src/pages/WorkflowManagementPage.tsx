@@ -7,9 +7,11 @@ import { WorkflowDelegationTab } from '../components/workflow/WorkflowDelegation
 import { WorkflowVersionHistoryModal } from '../components/workflow/WorkflowVersionHistoryModal';
 import { WorkflowDefinitionList } from '../components/workflow/WorkflowDefinitionList';
 import { WorkflowCreateModal } from '../components/workflow/WorkflowCreateModal';
+import { readStateOf } from '../lib/readState';
 
 export const WorkflowManagementPage: React.FC = () => {
-  const { data: definitions, isLoading, refetch } = useWorkflowDefinitionsQuery();
+  const definitionsQuery = useWorkflowDefinitionsQuery();
+  const { data: definitions, isLoading, refetch } = definitionsQuery;
 
   const [activeTab, setActiveTab] = useState<'list' | 'designer' | 'sla' | 'delegations'>('list');
   const [selectedDefinitionId, setSelectedDefinitionId] = useState<number | null>(null);
@@ -91,6 +93,7 @@ export const WorkflowManagementPage: React.FC = () => {
         <WorkflowDefinitionList
           definitions={definitions || []}
           isLoading={isLoading}
+          read={readStateOf(definitionsQuery)}
           onCreate={() => setIsCreateModalOpen(true)}
           onEdit={handleEditDefinition}
           onHistory={setHistoryDefinition}

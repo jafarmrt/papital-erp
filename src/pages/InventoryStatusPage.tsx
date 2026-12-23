@@ -176,7 +176,7 @@ export default function InventoryStatusPage() {
             </div>
 
             {/* KPI 2: Reorder alerts (TD-1158: the reorder page's list, only for its readers) */}
-            {showAlarms && <ReorderAlarmCard alarms={alarms} onOpen={openReorderPage} />}
+            {showAlarms && <ReorderAlarmCard alarms={alarms} known={reorder.known} onOpen={openReorderPage} />}
 
             {/* KPI 3: Products & Materials */}
             <div className="bg-white p-5 border rounded-2xl shadow-xs flex flex-col justify-between hover:border-indigo-300 transition-colors">

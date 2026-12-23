@@ -9,6 +9,8 @@ import {
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { formatPersianPrice, formatPersianNumber, formatPersianDate, formatPersianCode } from '../../../utils';
 import type { TrialBalanceRow } from '../../../types';
+import { ListStateRow } from '../../common/ListState';
+import { knownCount, type ReadState } from '../../../lib/readState';
 
 interface TrialBalanceViewProps {
   trialLevel: 'all' | 'group' | 'general' | 'subsidiary' | 'detailed';
@@ -17,6 +19,7 @@ interface TrialBalanceViewProps {
   endDate: string;
   tableSearch: string;
   loading: boolean;
+  read: ReadState;
   filteredTrialRows: TrialBalanceRow[];
   trialTotals: {
     initialDebit: number;
@@ -48,6 +51,7 @@ export function TrialBalanceView({
   endDate,
   tableSearch,
   loading,
+  read,
   filteredTrialRows,
   trialTotals,
   onApplyTrialFilter,
@@ -209,7 +213,7 @@ export function TrialBalanceView({
         {/* Trial Balance Status Indicator */}
         <div className="flex items-center justify-between pt-1">
           <div className="flex items-center gap-2 text-xs">
-            {trialTotals.isBalanced ? (
+            {!read.known ? null : trialTotals.isBalanced ? (
               <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-bold bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800/40">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 تراز آزمایشی کاملاً متوازن است (مجموع بدهکار = مجموع بستانکار)
@@ -222,7 +226,7 @@ export function TrialBalanceView({
             )}
           </div>
           <span className="text-xs text-slate-400">
-            تعداد ردیف‌های نمایشی: {formatPersianNumber(filteredTrialRows.length)} ردیف
+            تعداد ردیف‌های نمایشی: {knownCount(read, filteredTrialRows.length)} ردیف
           </span>
         </div>
       </div>
@@ -290,11 +294,11 @@ export function TrialBalanceView({
 
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
               {filteredTrialRows.length === 0 ? (
-                <tr>
-                  <td colSpan={12} className="text-center py-12 text-slate-400">
-                    {loading ? 'در حال محاسبه تراز آزمایشی...' : 'اطلاعاتی برای نمایش یافت نشد'}
-                  </td>
-                </tr>
+                <ListStateRow colSpan={12} read={read} failedTitle="تراز آزمایشی از سرور خوانده نشد" empty={(
+                  <div className="text-center py-12 text-slate-400">
+                    اطلاعاتی برای نمایش یافت نشد
+                  </div>
+                )} />
               ) : (
                 filteredTrialRows.map((r, idx) => {
                   const isGroup = r.level === 'group';

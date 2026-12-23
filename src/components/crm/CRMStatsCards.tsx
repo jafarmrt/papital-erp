@@ -1,14 +1,16 @@
 import { Target, Plus, Briefcase, TrendingUp, CheckCircle2, Clock } from 'lucide-react';
-import { formatPersianNumber } from '../../utils';
+import { UNKNOWN_NUMBER, knownCount } from '../../lib/readState';
 import type { CrmStats } from '../../lib/crm/leadCurrencyTotals';
 import { CurrencyTotalsLines } from './CurrencyTotals';
 
 interface CRMStatsCardsProps {
   stats: Partial<CrmStats>;
+  /** false until the server answered: a number that was not read is «—», never zero */
+  known: boolean;
   onOpenLeadModal: () => void;
 }
 
-export function CRMStatsCards({ stats, onOpenLeadModal }: CRMStatsCardsProps) {
+export function CRMStatsCards({ stats, known, onOpenLeadModal }: CRMStatsCardsProps) {
   // v9.0.11 (TD-422): ارزش قیف به تفکیک ارز؛ مبلغ ارزی هرگز با ریال جمع نمی‌شود
   const pipeline = Array.isArray(stats?.pipelineByCurrency) ? stats.pipelineByCurrency : [];
   return (
@@ -47,7 +49,7 @@ export function CRMStatsCards({ stats, onOpenLeadModal }: CRMStatsCardsProps) {
           </div>
           <div>
             <p className="text-[11px] text-slate-400">فرصت‌های فعال</p>
-            <p className="text-lg font-black text-white">{formatPersianNumber(stats?.activeLeadsCount || 0)} مورد</p>
+            <p className="text-lg font-black text-white">{knownCount({ known }, stats?.activeLeadsCount || 0)} مورد</p>
           </div>
         </div>
 
@@ -57,7 +59,9 @@ export function CRMStatsCards({ stats, onOpenLeadModal }: CRMStatsCardsProps) {
           </div>
           <div>
             <p className="text-[11px] text-slate-400">ارزش کل قیف فروش</p>
-            <CurrencyTotalsLines totals={pipeline} className="text-lg font-black text-amber-300" labelClassName="text-[10px] text-slate-400 font-normal" />
+            {known
+              ? <CurrencyTotalsLines totals={pipeline} className="text-lg font-black text-amber-300" labelClassName="text-[10px] text-slate-400 font-normal" />
+              : <p className="text-lg font-black text-amber-300">{UNKNOWN_NUMBER}</p>}
           </div>
         </div>
 
@@ -67,7 +71,7 @@ export function CRMStatsCards({ stats, onOpenLeadModal }: CRMStatsCardsProps) {
           </div>
           <div>
             <p className="text-[11px] text-slate-400">معاملات بسته شده (موفق)</p>
-            <p className="text-lg font-black text-emerald-400">{formatPersianNumber(stats?.wonLeadsCount || 0)} مورد</p>
+            <p className="text-lg font-black text-emerald-400">{knownCount({ known }, stats?.wonLeadsCount || 0)} مورد</p>
           </div>
         </div>
 
@@ -77,7 +81,7 @@ export function CRMStatsCards({ stats, onOpenLeadModal }: CRMStatsCardsProps) {
           </div>
           <div>
             <p className="text-[11px] text-slate-400">پیگیری‌های امروز/معوقه</p>
-            <p className="text-lg font-black text-rose-300">{formatPersianNumber(stats?.pendingFollowupsCount || 0)} کار</p>
+            <p className="text-lg font-black text-rose-300">{knownCount({ known }, stats?.pendingFollowupsCount || 0)} کار</p>
           </div>
         </div>
       </div>

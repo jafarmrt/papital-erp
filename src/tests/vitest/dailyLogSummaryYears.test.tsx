@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { DailyLogSummaryView } from '../../components/daily-logs/DailyLogSummaryView';
 import { summaryYearOptions } from '../../lib/dailyLogs/summaryYears';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -12,7 +13,7 @@ describe('daily log summary years (TD-632)', () => {
     vi.setSystemTime(new Date('2027-03-25T08:00:00Z')); // 5 Farvardin 1406
     const noop = () => {};
     const { container } = render(
-      <DailyLogSummaryView summaryMode="monthly" setSummaryMode={noop} summaryDateFilter="1406/01/05" setSummaryDateFilter={noop}
+      <DailyLogSummaryView read={READ_OK} summaryMode="monthly" setSummaryMode={noop} summaryDateFilter="1406/01/05" setSummaryDateFilter={noop}
         summaryYear="1406" setSummaryYear={noop} summaryMonth="01" setSummaryMonth={noop} summarySelectedUserId="0"
         setSummarySelectedUserId={noop} summaryReportData={null} summaryLoading={false} systemUsers={[]}
         selectedUserLogsModal={null} setSelectedUserLogsModal={noop} onExportCSV={noop} onPrint={noop} />

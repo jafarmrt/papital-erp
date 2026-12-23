@@ -1,10 +1,11 @@
 import { Clock, Building2, Laptop, AtSign, Printer, Plus } from 'lucide-react';
-import { formatPersianNumber } from '../../utils';
+import { knownCount, type ReadState } from '../../lib/readState';
 import { User } from '../../types';
 
 interface DailyLogStatsCardsProps {
   user: User;
   stats: any;
+  read: ReadState;
   onPrint: () => void;
   /** TD-1156: given only to holders of daily_logs.create; without it the create button is not shown */
   onOpenCreateModal?: () => void;
@@ -13,6 +14,7 @@ interface DailyLogStatsCardsProps {
 export function DailyLogStatsCards({
   user,
   stats,
+  read,
   onPrint,
   onOpenCreateModal
 }: DailyLogStatsCardsProps) {
@@ -61,7 +63,7 @@ export function DailyLogStatsCards({
           <div>
             <p className="text-[11px] font-bold text-slate-400">کارکرد امروز من</p>
             <p className="text-base font-black text-slate-800">
-              {formatPersianNumber(stats.today_hours)} <span className="text-[11px] font-normal text-slate-500">ساعت</span>
+              {knownCount(read, stats.today_hours)} <span className="text-[11px] font-normal text-slate-500">ساعت</span>
             </p>
           </div>
         </div>
@@ -73,7 +75,7 @@ export function DailyLogStatsCards({
           <div>
             <p className="text-[11px] font-bold text-slate-400">گزارش‌های حضوری</p>
             <p className="text-base font-black text-slate-800">
-              {formatPersianNumber(stats.onsite_count)} <span className="text-[11px] font-normal text-slate-500">مورد</span>
+              {knownCount(read, stats.onsite_count)} <span className="text-[11px] font-normal text-slate-500">مورد</span>
             </p>
           </div>
         </div>
@@ -85,7 +87,7 @@ export function DailyLogStatsCards({
           <div>
             <p className="text-[11px] font-bold text-slate-400">گزارش‌های دورکاری</p>
             <p className="text-base font-black text-slate-800">
-              {formatPersianNumber(stats.remote_count)} <span className="text-[11px] font-normal text-slate-500">مورد</span>
+              {knownCount(read, stats.remote_count)} <span className="text-[11px] font-normal text-slate-500">مورد</span>
             </p>
           </div>
         </div>
@@ -97,7 +99,7 @@ export function DailyLogStatsCards({
           <div>
             <p className="text-[11px] font-bold text-slate-400">اشاره‌های من</p>
             <p className="text-base font-black text-slate-800">
-              {formatPersianNumber(stats.my_mentions_count)} <span className="text-[11px] font-normal text-slate-500">مورد</span>
+              {knownCount(read, stats.my_mentions_count)} <span className="text-[11px] font-normal text-slate-500">مورد</span>
             </p>
           </div>
         </div>

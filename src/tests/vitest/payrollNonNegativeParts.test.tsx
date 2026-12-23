@@ -1,3 +1,4 @@
+import { READ_OK } from './helpers/readStates';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { renderWithQuery } from './helpers/queryWrapper';
@@ -22,7 +23,7 @@ function renderModal() {
       payrollPersonnelId={5} setPayrollPersonnelId={noop} payrollStartDate="1405/01/01" setPayrollStartDate={noop}
       payrollEndDate="1405/01/31" setPayrollEndDate={noop} payrollBonuses={0} setPayrollBonuses={setters.bonuses}
       payrollDeductions={0} setPayrollDeductions={setters.deductions} payrollNotes="" setPayrollNotes={noop}
-      payrollPreviewLogs={[]} allowNoLogs advanceDeduction={0} setAdvanceDeduction={setters.advance}
+      payrollPreviewLogs={[]} payrollPreviewRead={READ_OK} allowNoLogs advanceDeduction={0} setAdvanceDeduction={setters.advance}
     />
   );
   return setters;

@@ -1,14 +1,15 @@
 import { Users } from 'lucide-react';
 import type { PresenceColleague } from '../../../lib/social/presence';
 import { PRESENCE_LABELS } from '../../../lib/social/presence';
-import { formatPersianNumber } from '../../../utils';
 import { ColleagueAvatar } from './ColleagueAvatar';
+import { ListState } from '../../common/ListState';
+import { knownCount, type ReadState } from '../../../lib/readState';
 
 /**
  * v10.2 package 9: colleagues who are online now (a request in the last five minutes) or came in today; never the
  * page they are on. A colleague who turned presence off is not listed.
  */
-export function OnlineColleaguesCard({ colleagues, loading }: { colleagues: PresenceColleague[]; loading: boolean }) {
+export function OnlineColleaguesCard({ colleagues, loading, read }: { colleagues: PresenceColleague[]; loading: boolean; read: ReadState }) {
   const online = colleagues.filter(c => c.status === 'online').length;
   return (
     <section className="bg-white rounded-3xl border border-slate-200 shadow-xs p-5" aria-labelledby="online-colleagues-title">
@@ -18,13 +19,13 @@ export function OnlineColleaguesCard({ colleagues, loading }: { colleagues: Pres
         </span>
         <div>
           <h2 id="online-colleagues-title" className="text-sm font-extrabold text-slate-800">همکاران امروز</h2>
-          <p className="text-[11px] text-slate-500">{formatPersianNumber(online)} نفر برخط</p>
+          <p className="text-[11px] text-slate-500">{knownCount(read, online)} نفر برخط</p>
         </div>
       </header>
       {loading && colleagues.length === 0 ? (
         <p className="text-xs text-slate-500">در حال بارگذاری…</p>
       ) : colleagues.length === 0 ? (
-        <p className="text-xs text-slate-500">هنوز همکار دیگری امروز نیامده است.</p>
+        <ListState read={read} failedTitle="فهرست همکاران امروز از سرور خوانده نشد" empty={<p className="text-xs text-slate-500">هنوز همکار دیگری امروز نیامده است.</p>} />
       ) : (
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {colleagues.map(c => (

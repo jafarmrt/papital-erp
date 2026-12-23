@@ -1,10 +1,14 @@
 import React from 'react';
 import { Plus } from 'lucide-react';
 import { BankAccountCard, type PettyCashAction } from './BankAccountCard';
+import { ListState } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 import type { BankAccount } from '../../../types';
 
 interface BankAccountGridProps {
   bankAccounts: BankAccount[];
+  /** the read behind the cards; a failed one is said above by the page */
+  read: ReadState;
   appCurrency: string;
   copiedId: string | null;
   onCopy: (text: string, id: string) => void;
@@ -17,6 +21,7 @@ interface BankAccountGridProps {
 
 export const BankAccountGrid: React.FC<BankAccountGridProps> = React.memo(({
   bankAccounts,
+  read,
   appCurrency,
   copiedId,
   onCopy,
@@ -41,6 +46,8 @@ export const BankAccountGrid: React.FC<BankAccountGridProps> = React.memo(({
           onPettyCash={onPettyCash}
         />
       ))}
+
+      {bankAccounts.length === 0 && read.loading && <ListState read={read} empty={null} className="min-h-[180px]" />}
 
       {/* Add New Bank Account Card Trigger */}
       <button

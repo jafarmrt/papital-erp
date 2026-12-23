@@ -6,9 +6,13 @@ import { dutyPairsOfRole } from '../../lib/permissions/dutyPairs';
 import { ROLE_TEMPLATES, type RoleTemplate } from '../../lib/permissions/roleTemplates';
 import { roleWithinGrant, type GrantorPermissions } from '../../lib/permissions/grantBoundary';
 import { formatPersianNumber, formatPersianCode } from '../../utils';
+import { ListState } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface RolesTabProps {
   rolesList: Role[];
+  /** the read behind the list */
+  read: ReadState;
   users: User[];
   totalCatalogPermsCount: number;
   onAddRole: () => void;
@@ -25,6 +29,7 @@ interface RolesTabProps {
 
 export const RolesTab: React.FC<RolesTabProps> = ({
   rolesList,
+  read,
   users,
   totalCatalogPermsCount,
   onAddRole,
@@ -96,23 +101,25 @@ export const RolesTab: React.FC<RolesTabProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {(!Array.isArray(rolesList) || rolesList.length === 0) && (
-          <div className="col-span-full bg-white border border-dashed border-slate-300 rounded-xl p-12 text-center flex flex-col items-center gap-3">
-            <div className="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
-              <ShieldCheck size={26} />
+          <ListState read={read} className="col-span-full" failedTitle="فهرست نقش‌ها از سرور خوانده نشد" empty={(
+            <div className="col-span-full bg-white border border-dashed border-slate-300 rounded-xl p-12 text-center flex flex-col items-center gap-3">
+              <div className="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
+                <ShieldCheck size={26} />
+              </div>
+              <h4 className="font-bold text-sm text-slate-700">هنوز نقشی تعریف نشده است</h4>
+              <p className="text-xs text-slate-500 max-w-xs">
+                برای کنترل دقیق دسترسی کاربران، اولین نقش سفارشی خود را با انتخاب کلیدهای مجاز ایجاد کنید.
+              </p>
+              {canManage && (
+              <button
+                onClick={onAddRole}
+                className="mt-1 px-4 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Plus size={15} /> تعریف اولین نقش
+              </button>
+              )}
             </div>
-            <h4 className="font-bold text-sm text-slate-700">هنوز نقشی تعریف نشده است</h4>
-            <p className="text-xs text-slate-500 max-w-xs">
-              برای کنترل دقیق دسترسی کاربران، اولین نقش سفارشی خود را با انتخاب کلیدهای مجاز ایجاد کنید.
-            </p>
-            {canManage && (
-            <button
-              onClick={onAddRole}
-              className="mt-1 px-4 py-2 text-xs font-bold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-colors flex items-center gap-1.5 shadow-sm cursor-pointer"
-            >
-              <Plus size={15} /> تعریف اولین نقش
-            </button>
-            )}
-          </div>
+          )} />
         )}
         {rolesList.map((r) => {
           const permCount = Array.isArray(r.permissions) ? r.permissions.length : 0;

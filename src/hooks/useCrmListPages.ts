@@ -13,10 +13,12 @@ import {
   type ActivityPageQuery,
   type LeadPage,
 } from '../lib/crm/crmListPages';
+import { readStateOf, type ReadState } from '../lib/readState';
 
 interface PageState {
   loading: boolean;
   error: string | null;
+  read: ReadState;
   refetch: () => void;
 }
 
@@ -43,6 +45,7 @@ export function useCrmLeadPage(filters: URLSearchParams, page: number, limit: nu
     ...(result.data ?? empty),
     loading: result.isFetching,
     error: result.isError ? errorText(result.error, 'فهرست پرونده‌های فروش دریافت نشد.') : null,
+    read: readStateOf(result),
     refetch: () => void result.refetch(),
   };
 }
@@ -62,6 +65,7 @@ export function useCrmActivityPage(query: ActivityPageQuery, enabled = true): Ac
     ...(result.data ?? empty),
     loading: result.isFetching,
     error: result.isError ? errorText(result.error, 'فهرست اقدام‌ها دریافت نشد.') : null,
+    read: readStateOf(result),
     refetch: () => void result.refetch(),
   };
 }

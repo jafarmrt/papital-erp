@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAccountingReports } from '../../hooks/useAccountingReports';
+import { REPORT_READS_OK } from './helpers/readStates';
 
 // P3-8 (v7.0.104): پاسخ کندِ درخواست قدیمی یک گزارش نباید روی گزارش تازه بنشیند
 // (از نسخه React Query صفحه حسابداری: پارامترها بخشی از کلید کش‌اند)
@@ -104,7 +105,7 @@ describe('report views pass an abortable signal (P3-8)', () => {
     const { MemoryRouter } = await import('react-router-dom');
     const { wrapper: Wrapper } = withClient();
     const view = render(
-      <Wrapper><MemoryRouter><FinancialReportsTab accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null}
+      <Wrapper><MemoryRouter><FinancialReportsTab reads={REPORT_READS_OK} accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null}
         loading={false} onFetchTrialBalance={noop} onFetchIncomeStatement={noop} onFetchBalanceSheet={noop} onFetchLedger={noop} onLedgerPageChange={noop} /></MemoryRouter></Wrapper>
     );
     fireEvent.click(screen.getByText('دفتر روزنامه رسمی'));

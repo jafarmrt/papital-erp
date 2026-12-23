@@ -3,10 +3,14 @@ import { formatPersianNumber, formatPersianCode } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import type { InventoryIntegrityReport, ItemIntegrityAuditResult } from '../../types';
 import { integrityStatusLabel, integrityVariance, isIntegrityItemSynchronized } from '../../lib/inventoryAudit/integrityReport';
+import { ListStateRow } from '../common/ListState';
+import { knownCount, UNKNOWN_NUMBER, type ReadState } from '../../lib/readState';
 
 interface Inventory3WayIntegrityTabProps {
   integrityReport: InventoryIntegrityReport | null;
   integrityLoading: boolean;
+  /** the read behind the list */
+  read: ReadState;
   integritySearch: string;
   setIntegritySearch: (val: string) => void;
   integrityDiscrepancyOnly: boolean;
@@ -22,6 +26,7 @@ interface Inventory3WayIntegrityTabProps {
 export function Inventory3WayIntegrityTab({
   integrityReport,
   integrityLoading,
+  read,
   integritySearch,
   setIntegritySearch,
   integrityDiscrepancyOnly,
@@ -46,7 +51,7 @@ export function Inventory3WayIntegrityTab({
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-2xl font-black text-slate-900 font-mono">
-              {formatPersianNumber(integrityReport?.summary?.healthScorePercentage ?? 100)}٪
+              {read.known ? `${formatPersianNumber(integrityReport?.summary?.healthScorePercentage ?? 100)}٪` : UNKNOWN_NUMBER}
             </span>
             <span className="text-xs text-slate-500 font-medium">انطباق ریاضی</span>
           </div>
@@ -59,7 +64,7 @@ export function Inventory3WayIntegrityTab({
                     ? 'bg-amber-500' 
                     : 'bg-rose-500'
               }`}
-              style={{ width: `${integrityReport?.summary?.healthScorePercentage ?? 100}%` }}
+              style={{ width: `${read.known ? integrityReport?.summary?.healthScorePercentage ?? 100 : 0}%` }}
             />
           </div>
         </div>
@@ -72,10 +77,10 @@ export function Inventory3WayIntegrityTab({
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-2xl font-black text-slate-900 font-mono">
-              {formatPersianNumber(integrityReport?.summary?.totalItems || 0)}
+              {knownCount(read, integrityReport?.summary?.totalItems || 0)}
             </span>
             <span className="text-xs text-emerald-600 font-bold">
-              {formatPersianNumber(integrityReport?.summary?.synchronizedItems || 0)} منطبق
+              {knownCount(read, integrityReport?.summary?.synchronizedItems || 0)} منطبق
             </span>
           </div>
           <p className="text-[11px] text-slate-400 mt-1">تطبیق داده شده در ۳ لایه</p>
@@ -89,7 +94,7 @@ export function Inventory3WayIntegrityTab({
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className={`text-2xl font-black font-mono ${(integrityReport?.summary?.discrepancyItems ?? 0) > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
-              {formatPersianNumber(integrityReport?.summary?.discrepancyItems || 0)}
+              {knownCount(read, integrityReport?.summary?.discrepancyItems || 0)}
             </span>
             <span className="text-xs text-slate-500">قلم کالا</span>
           </div>
@@ -104,7 +109,7 @@ export function Inventory3WayIntegrityTab({
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className={`text-2xl font-black font-mono ${(integrityReport?.summary?.negativeStockItems ?? 0) > 0 ? 'text-rose-600' : 'text-slate-800'}`}>
-              {formatPersianNumber(integrityReport?.summary?.negativeStockItems || 0)}
+              {knownCount(read, integrityReport?.summary?.negativeStockItems || 0)}
             </span>
             <span className="text-xs text-slate-500">قلم بحرانی</span>
           </div>
@@ -119,7 +124,7 @@ export function Inventory3WayIntegrityTab({
           </div>
           <div className="mt-3">
             <div className="text-lg font-black text-slate-900 font-mono truncate">
-              {rial.number(integrityReport?.summary?.totalInventoryValuationStored || 0)}
+              {read.known ? rial.number(integrityReport?.summary?.totalInventoryValuationStored || 0) : UNKNOWN_NUMBER}
             </div>
             <div className="text-[11px] text-slate-400 mt-0.5">{`${curLbl} (بر پایه میانگین موزون بها)`}</div>
           </div>
@@ -134,7 +139,7 @@ export function Inventory3WayIntegrityTab({
             <span className="text-sm">توزیع موجودی در انبارها و انطباق با کاردکس</span>
           </div>
           <span className="text-slate-400 text-xs">
-            تعداد انبارهای فعال: {formatPersianNumber(integrityReport?.warehouses?.length || 0)}
+            تعداد انبارهای فعال: {knownCount(read, integrityReport?.warehouses?.length || 0)}
           </span>
         </div>
 
@@ -260,8 +265,8 @@ export function Inventory3WayIntegrityTab({
                   </td>
                 </tr>
               ) : filteredIntegrityItems.length === 0 ? (
-                <tr>
-                  <td colSpan={11} className="py-12 text-center">
+                <ListStateRow colSpan={11} read={read} failedTitle="بررسی تطبیق موجودی از سرور خوانده نشد" empty={(
+                  <div className="py-12 text-center">
                     {integrityDiscrepancyOnly && (integrityReport?.summary?.discrepancyItems || 0) === 0 ? (
                       <div className="flex flex-col items-center justify-center gap-2 text-emerald-700">
                         <CheckCircle2 size={36} className="text-emerald-600" />
@@ -273,8 +278,8 @@ export function Inventory3WayIntegrityTab({
                     ) : (
                       <span className="text-slate-400 font-medium">هیچ کالایی با پالایش انتخابی یافت نشد.</span>
                     )}
-                  </td>
-                </tr>
+                  </div>
+                )} />
               ) : (
                 filteredIntegrityItems.map((item, idx) => {
                   const synchronized = isIntegrityItemSynchronized(item);

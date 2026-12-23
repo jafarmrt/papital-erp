@@ -2,11 +2,13 @@ import React from 'react';
 import { Factory, RefreshCw, MinusCircle, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { formatPersianNumber } from '../../../utils';
 import { useAutomationStatusQuery } from '../../../hooks/accounting/useAccountingAuditQueries';
+import { ListStateRow } from '../../common/ListState';
+import { readStateOf } from '../../../lib/readState';
 
 // V10-6.1: پنل وضعیت صدور خودکار اسناد حسابداری به تفکیک نوع سند. v9.0.297 (TD-560): فقط اسناد نهایی، انبارگردانی
 // خودکار و انتقال بی اثر مالی؛ هشدار فقط برای نوعی که سند نهایی بی سند حسابداری دارد
 export const AutomationStatusView: React.FC = () => {
-  // React Query: با بسته شدن زیرتب درخواست لغو می‌شود؛ خطا مثل قبل پیام جداگانه ندارد
+  // React Query: با بسته شدن زیرتب درخواست لغو می‌شود؛ خطا در جای جدول گفته می‌شود
   const automationQuery = useAutomationStatusQuery();
   const report = automationQuery.data?.report ?? [];
   const summary = automationQuery.data?.summary ?? null;
@@ -80,7 +82,7 @@ export const AutomationStatusView: React.FC = () => {
             {loading ? (
               <tr><td colSpan={6} className="p-8 text-center text-slate-400 animate-pulse">در حال محاسبه...</td></tr>
             ) : report.length === 0 ? (
-              <tr><td colSpan={6} className="p-8 text-center text-slate-400">داده‌ای یافت نشد.</td></tr>
+              <ListStateRow colSpan={6} read={readStateOf(automationQuery)} failedTitle="این گزارش از سرور خوانده نشد" empty="داده‌ای یافت نشد." />
             ) : (
               report.map(r => (
                 <tr key={r.docType} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/40">

@@ -3,9 +3,12 @@ import { formatPersianNumber, formatPersianPrice, formatPersianCode } from '../.
 import type { IncomeStatementReport } from '../../../types';
 import { netProfitMarginPercent, statementRows } from '../../../lib/accounting/financialStatements';
 import { PeriodFields, periodCaption } from './ReportDateFields';
+import { ReadGate } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 
 interface IncomeStatementViewProps {
   incomeStatement: IncomeStatementReport | null;
+  read: ReadState;
   /** v9.0.116 (TD-566): دوره خود صورت سود و زیان (ISO)، نه تاریخ‌های تراز آزمایشی */
   startDate: string;
   endDate: string;
@@ -53,6 +56,7 @@ function ProfitBar({ label, amount }: { label: string; amount: number | undefine
 
 export function IncomeStatementView({
   incomeStatement,
+  read,
   startDate,
   endDate,
   onPeriodChange,
@@ -84,6 +88,7 @@ export function IncomeStatementView({
         </div>
       </div>
 
+      <ReadGate read={read} failedTitle="این گزارش از سرور خوانده نشد" className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-6 shadow-sm space-y-6">
         {/* Net Profit Big Banner */}
         <div className="flex flex-col md:flex-row items-center justify-between p-5 bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-950/40 dark:to-teal-950/40 rounded-xl border border-emerald-200 dark:border-emerald-800/50">
@@ -118,6 +123,7 @@ export function IncomeStatementView({
           <ProfitBar label="سود خالص (سود عملیاتی + د)" amount={incomeStatement?.netProfit} />
         </div>
       </div>
+      </ReadGate>
     </div>
   );
 }

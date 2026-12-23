@@ -8,6 +8,7 @@ import { errorMessageOf, getTodayJalaliDate } from '../utils';
 import {
   WORK_LOG_PAGE_SIZE, jalaliMonthRange, workLogListQuery, type WorkLogPage, type WorkLogSummary
 } from '../lib/piecework/workLogList';
+import { readStateOf, type ReadState } from '../lib/readState';
 
 /**
  * v9.0.330 (TD-811، B12P-08): فهرست کارکرد صفحه کارمزدی از سرور، یک صفحه با فیلترهای SQL، و کارت‌ها و «هزینه پروژه‌ها»
@@ -61,7 +62,7 @@ export function usePieceworkLogList() {
   useEffect(() => {
     if (listQuery.error) hotToast.error(errorMessageOf(listQuery.error) || 'خطا در دریافت کارکردها');
   }, [listQuery.error]);
-  const logPage = listQuery.isError ? EMPTY_PAGE : (listQuery.data ?? EMPTY_PAGE);
+  const logPage = listQuery.data ?? EMPTY_PAGE;
   const loading = listQuery.isPending || listQuery.isPlaceholderData;
 
   const summaryQuery = useQuery<WorkLogSummary>({
@@ -72,7 +73,7 @@ export function usePieceworkLogList() {
     },
     refetchOnMount: 'always',
   });
-  const summary = summaryQuery.isError ? EMPTY_SUMMARY : (summaryQuery.data ?? EMPTY_SUMMARY);
+  const summary = summaryQuery.data ?? EMPTY_SUMMARY;
 
   /** هر فیلتر تازه فهرست را از صفحه نخست نشان می‌دهد */
   const resettingPage = <T,>(set: (value: T) => void) => (value: T) => {
@@ -88,6 +89,8 @@ export function usePieceworkLogList() {
     logsPageCount: Math.max(1, Math.ceil(logPage.total / (logPage.limit || WORK_LOG_PAGE_SIZE))),
     setLogsPage: setPage,
     logsLoading: loading,
+    logsRead: readStateOf(listQuery),
+    logSummaryRead: readStateOf(summaryQuery),
     logSummary: summary,
     selectedPersonnelFilter: personnelFilter,
     setSelectedPersonnelFilter: resettingPage(setPersonnelFilter),
@@ -108,7 +111,7 @@ export function usePieceworkLogList() {
  * v9.0.330 (TD-811): پیش‌نمایش صدور فیش، کارکردهای تسویه‌نشده همان پرسنل و بازه از سرور (پیش‌تر از فهرست کامل
  * کارکردهای مرورگر فیلتر می‌شد).
  */
-export function usePayrollPreviewLogs(open: boolean, personnelId: number | '', startDate: string, endDate: string): PieceworkLog[] {
+export function usePayrollPreviewLogs(open: boolean, personnelId: number | '', startDate: string, endDate: string): { logs: PieceworkLog[]; read: ReadState } {
   const enabled = open && Boolean(personnelId) && Boolean(startDate) && Boolean(endDate);
   const query = workLogListQuery({ personnelId, status: 'pending', startDate, endDate });
   const preview = useQuery<PieceworkLog[]>({
@@ -121,5 +124,5 @@ export function usePayrollPreviewLogs(open: boolean, personnelId: number | '', s
     // the payslip form always reads the pending logs again when it asks for them
     staleTime: 0,
   });
-  return enabled && !preview.isError ? (preview.data ?? NO_LOGS) : NO_LOGS;
+  return { logs: enabled ? (preview.data ?? NO_LOGS) : NO_LOGS, read: readStateOf(preview) };
 }

@@ -17,6 +17,7 @@ import { MyBirthdayBanner } from '../../components/dashboard/social/MyBirthdayBa
 import { OnlineColleaguesCard } from '../../components/dashboard/social/OnlineColleaguesCard';
 import { SocialPreferencesPanel } from '../../components/dashboard/social/SocialPreferencesPanel';
 import { useTaskStatsQuery } from '../../hooks/queries/useWorkflowQueries';
+import { READ_OK } from './helpers/readStates';
 
 vi.mock('../../api', () => ({ fetchJson: vi.fn() }));
 const fetchMock = vi.mocked(fetchJson);
@@ -69,7 +70,7 @@ describe('group dashboard birthdays (v10.2 package 9)', () => {
   });
 
   it('shows the card with day and month only and counts the reactions', () => {
-    render(wrap(<ColleagueBirthdaysCard birthdays={[today, soon]} loading={false} />));
+    render(wrap(<ColleagueBirthdaysCard read={READ_OK} birthdays={[today, soon]} loading={false} />));
     expect(screen.getByText('مریم احمدی')).toBeTruthy();
     expect(screen.getByText('۲۶ مهر')).toBeTruthy();
     expect(screen.getByText('۷ روز دیگر')).toBeTruthy();
@@ -86,7 +87,7 @@ describe('group dashboard birthdays (v10.2 package 9)', () => {
       birthdays: [{ ...today, greetings: [...today.greetings, { id: 9, senderUserId: 1, senderName: 'من', senderAvatarUrl: '', reaction: 'party', message: '', mine: true }] }],
     };
     fetchMock.mockResolvedValue(answer);
-    render(wrap(<ColleagueBirthdaysCard birthdays={[today]} loading={false} />));
+    render(wrap(<ColleagueBirthdaysCard read={READ_OK} birthdays={[today]} loading={false} />));
     fireEvent.click(screen.getByRole('button', { name: 'جشن' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/social/birthdays/7/greeting', {
       method: 'PUT', body: JSON.stringify({ reaction: 'party', message: '' }),
@@ -123,7 +124,7 @@ describe('group dashboard presence (v10.2 package 9)', () => {
   });
 
   it('shows the colleague and the status label, never a page', () => {
-    render(wrap(<OnlineColleaguesCard colleagues={[
+    render(wrap(<OnlineColleaguesCard read={READ_OK} colleagues={[
       { userId: 2, name: 'رضا', avatarUrl: '', status: 'online' },
       { userId: 3, name: 'سارا', avatarUrl: '', status: 'today' },
     ]} loading={false} />));

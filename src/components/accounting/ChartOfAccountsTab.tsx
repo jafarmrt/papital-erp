@@ -10,11 +10,14 @@ import { AccountActiveToggle, InactiveAccountBadge } from './AccountActiveToggle
 import { useIsSystemAdmin } from '../../contexts/AuthContext';
 import { DialogLayer } from '../common/DialogLayer';
 import { normalizeSearchText } from '../../lib/search/searchText';
+import { ListState, ListStateRow } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface ChartOfAccountsTabProps {
   accounts: Account[];
   treeAccounts: Account[];
   loading: boolean;
+  reads: { accounts: ReadState; tree: ReadState };
   onRefresh: () => void;
   onCreateAccount: (data: any) => Promise<void>;
   onUpdateAccount: (id: number, data: any) => Promise<void>;
@@ -26,6 +29,7 @@ export function ChartOfAccountsTab({
   accounts,
   treeAccounts,
   loading,
+  reads,
   onRefresh,
   onCreateAccount,
   onUpdateAccount,
@@ -424,7 +428,7 @@ export function ChartOfAccountsTab({
       {viewMode === 'tree' && !searchQuery.trim() && selectedLevel === 'all' && selectedType === 'all' ? (
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-5 shadow-sm space-y-2">
           {safeTreeAccounts.length === 0 ? (
-            <div className="text-center py-12 text-slate-400">حسابی یافت نشد</div>
+            <ListState read={reads.tree} failedTitle="سرفصل حساب‌ها از سرور خوانده نشد" empty={<div className="text-center py-12 text-slate-400">حسابی یافت نشد</div>} />
           ) : (
             safeTreeAccounts.map(rootNode => renderTreeNode(rootNode))
           )}
@@ -449,9 +453,7 @@ export function ChartOfAccountsTab({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60 text-xs">
                 {filteredAccounts.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="text-center py-8 text-slate-400">موردی با این مشخصات یافت نشد</td>
-                  </tr>
+                  <ListStateRow colSpan={9} read={reads.accounts} failedTitle="سرفصل حساب‌ها از سرور خوانده نشد" empty="موردی با این مشخصات یافت نشد" />
                 ) : (
                   filteredAccounts.map(acc => (
                     <tr key={acc.id} className="hover:bg-slate-50 dark:hover:bg-slate-700/30 transition">

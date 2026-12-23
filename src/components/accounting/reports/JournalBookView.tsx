@@ -1,6 +1,8 @@
 import { BookOpen } from 'lucide-react';
 import { formatPersianPrice, formatPersianNumber, formatPersianDate, formatCurrencyLabel, toPersianDigits, formatPersianCode } from '../../../utils';
 import { journalBookPageCount, type JournalBookReport } from '../../../lib/accounting/journalBook';
+import { ListStateRow } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 
 /** v9.0.190 (TD-551): ردیف ارزی در نمای همه ارزها به ریال می‌آید و مبلغ خودش با نرخ زیر آن دیده می‌شود */
 function OriginalAmount({ amount, currency, rate }: { amount?: number; currency?: string; rate?: number }) {
@@ -14,6 +16,7 @@ function OriginalAmount({ amount, currency, rate }: { amount?: number; currency?
 
 interface JournalBookViewProps {
   journalLoading: boolean;
+  read: ReadState;
   journalBookData: JournalBookReport | null;
   onFetchJournalBook: () => void;
   /** v9.0.227 (TD-561): رفتن به صفحه دیگر همان بازه */
@@ -56,6 +59,7 @@ function JournalBookPager({ report, loading, onPageChange }: { report: JournalBo
 
 export function JournalBookView({
   journalLoading,
+  read,
   journalBookData,
   onFetchJournalBook,
   onPageChange,
@@ -109,9 +113,7 @@ export function JournalBookView({
                   <td colSpan={9} className="text-center py-12 text-slate-400">در حال بارگذاری دفتر روزنامه...</td>
                 </tr>
               ) : !journalBookData?.items || journalBookData.items.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="text-center py-12 text-slate-400">سندی در این بازه ثبت نشده است</td>
-                </tr>
+                <ListStateRow colSpan={9} read={read} failedTitle="دفتر روزنامه از سرور خوانده نشد" empty="سندی در این بازه ثبت نشده است" />
               ) : (
                 journalBookData.items.map((item) => (
                   <tr key={`${item.voucherId}-${item.rowNumber}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-750">

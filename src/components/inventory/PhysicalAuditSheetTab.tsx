@@ -7,6 +7,8 @@ import { useOnlineStatus } from '../../lib/pwa/useOnlineStatus';
 import { usePhoneWidth } from '../../lib/pwa/usePhoneWidth';
 import { auditCountError } from '../../lib/inventoryAudit/auditSheet';
 import { AuditCountInput, AuditSheetCardList, AuditSubmitButton, AuditVariance } from './AuditSheetCards';
+import { ListStateRow } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface AuditItemInput {
   id: number;
@@ -21,6 +23,8 @@ interface AuditItemInput {
 interface PhysicalAuditSheetTabProps {
   /** کد انبار شمارش (TD-480) */
   selectedLocation: string;
+  /** the read behind the list */
+  read: ReadState;
   /** نام انبار شمارش */
   locationLabel: string;
   warehouses: WarehouseItem[];
@@ -46,6 +50,7 @@ interface PhysicalAuditSheetTabProps {
 
 export function PhysicalAuditSheetTab({
   selectedLocation,
+  read,
   locationLabel,
   warehouses,
   warehousesFailed,
@@ -178,7 +183,7 @@ export function PhysicalAuditSheetTab({
       </div>
 
       {/* v10.0.19 (D-11): روی گوشی هر کالا یک کارت، از ۷۶۸ پیکسل جدول */}
-      {phone && <AuditSheetCardList items={filteredItems} onChange={handlePhysicalChange} />}
+      {phone && <AuditSheetCardList read={read} items={filteredItems} onChange={handlePhysicalChange} />}
       {phone && auditedCount > 0 && <AuditSubmitButton {...submitProps} className="w-full" />}
 
       {/* Items Table */}
@@ -202,11 +207,7 @@ export function PhysicalAuditSheetTab({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredItems.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400 font-medium">
-                    هیچ کالایی برای شمارش فیزیکی یافت نشد.
-                  </td>
-                </tr>
+                <ListStateRow colSpan={7} read={read} failedTitle="کالاهای شمارش از سرور خوانده نشد" empty="هیچ کالایی برای شمارش فیزیکی یافت نشد." />
               ) : (
                 filteredItems.map((item, idx) => (
                   <tr key={item.id} className="hover:bg-slate-50 transition-colors">

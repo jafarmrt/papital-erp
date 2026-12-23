@@ -15,6 +15,8 @@ import { canOpenPage, isSystemAdminViewer, pageAccessRule } from '../lib/permiss
 import { permissionTitles } from '../lib/permissions/grantBoundary';
 import { voucherFiltersFromAddress } from '../lib/accounting/voucherList';
 import { chequeFiltersFromAddress } from '../lib/treasury/chequeList';
+import { ReadNotice } from '../components/common/ListState';
+import { readsTogether } from '../lib/readState';
 
 // v4.0.30: تفکیک chunk تب‌های سنگین حسابداری — هر تب هنگام کلیک بارگذاری می‌شود
 const ChartOfAccountsTab = lazy(() => import('../components/accounting/ChartOfAccountsTab').then(m => ({ default: m.ChartOfAccountsTab })));
@@ -58,6 +60,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
     loading,
     isSyncingBanks,
     stats,
+    reads,
     accounts,
     treeAccounts,
     vouchers,
@@ -207,6 +210,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
           {currentTab === 'dashboard' && (
             <AccountingDashboard
               stats={stats}
+              reads={reads}
               recentVouchers={vouchers}
               upcomingCheques={cheques}
               onTabChange={handleTabChange}
@@ -228,6 +232,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
               accounts={accounts}
               treeAccounts={treeAccounts}
               loading={loading}
+              reads={reads}
               onRefresh={refreshAll}
               onCreateAccount={handleCreateAccount}
               onUpdateAccount={handleUpdateAccount}
@@ -266,6 +271,10 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
             />
           )}
 
+          {(currentTab === 'explorer' || currentTab === 'treasury') && (
+            <ReadNotice read={readsTogether(reads.accounts, reads.bankAccounts)} title="فهرست حساب‌ها از سرور خوانده نشد" className="mb-4" />
+          )}
+
           {currentTab === 'explorer' && (
             <AccountExplorerTab
               accounts={accounts}
@@ -280,6 +289,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
           {currentTab === 'treasury' && (
             <BankAndTreasuryTab
               bankAccounts={bankAccounts}
+              bankAccountsRead={reads.bankAccounts}
               customers={customers}
               personnelList={personnelList}
               accounts={accounts}
@@ -321,6 +331,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
               balanceSheet={balanceSheet}
               ledgerReport={ledgerReport}
               loading={loading}
+              reads={reads}
               onFetchTrialBalance={fetchTrialBalance}
               onFetchIncomeStatement={fetchIncomeStatement}
               onFetchBalanceSheet={fetchBalanceSheet}

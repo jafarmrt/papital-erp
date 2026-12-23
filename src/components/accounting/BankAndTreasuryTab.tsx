@@ -54,9 +54,11 @@ import type {
   FinancialAttachment 
 } from '../../types';
 import { copyToClipboard } from '../../utils/clipboard';
+import { readStateOf, type ReadState } from '../../lib/readState';
 
 export interface BankAndTreasuryTabProps {
   bankAccounts: BankAccount[];
+  bankAccountsRead: ReadState;
   customers: Customer[];
   personnelList: Personnel[];
   accounts: Account[];
@@ -75,6 +77,7 @@ export interface BankAndTreasuryTabProps {
 
 export function BankAndTreasuryTab({
   bankAccounts,
+  bankAccountsRead,
   customers,
   personnelList,
   accounts,
@@ -357,18 +360,21 @@ export function BankAndTreasuryTab({
       </div>
 
       {/* Real-time Health and Discrepancy Overview Banner */}
-      <TreasuryHealthBanner
-        totals={summary.totals}
-        syncedAccountsCount={summary.syncedAccountsCount}
-        discrepantAccountsCount={summary.discrepantAccountsCount}
-        pendingApprovalAccountsCount={summary.pendingApprovalAccountsCount}
-        totalAccountsCount={summary.totalAccountsCount}
-        appCurrency={appCurrency}
-      />
+      {bankAccountsRead.known && (
+        <TreasuryHealthBanner
+          totals={summary.totals}
+          syncedAccountsCount={summary.syncedAccountsCount}
+          discrepantAccountsCount={summary.discrepantAccountsCount}
+          pendingApprovalAccountsCount={summary.pendingApprovalAccountsCount}
+          totalAccountsCount={summary.totalAccountsCount}
+          appCurrency={appCurrency}
+        />
+      )}
 
       {/* Bank & Cash Accounts Grid */}
       <BankAccountGrid
         bankAccounts={safeBankAccounts}
+        read={bankAccountsRead}
         appCurrency={appCurrency}
         copiedId={copiedId}
         onCopy={handleCopy}
@@ -383,6 +389,7 @@ export function BankAndTreasuryTab({
       <TreasuryTransactionsTable
         transactions={pageTransactions}
         totalFilteredCount={totalFilteredCount}
+        read={readStateOf(transactionPageQuery)}
         bankAccounts={safeBankAccounts}
         runningBalanceMap={runningBalanceMap}
         appCurrency={appCurrency}

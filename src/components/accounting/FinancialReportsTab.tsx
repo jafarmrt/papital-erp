@@ -39,6 +39,7 @@ import { trialBalanceTotals } from './reports/trialBalanceTotals';
 import { normalizeSearchText } from '../../lib/search/searchText';
 import { accountCardPageCount } from '../../lib/accounting/accountCard';
 import { usePrintSnapshot } from '../../hooks/usePrintSnapshot';
+import type { ReadState } from '../../lib/readState';
 
 interface FinancialReportsTabProps {
   accounts: Account[];
@@ -47,6 +48,8 @@ interface FinancialReportsTabProps {
   balanceSheet: BalanceSheetReport | null;
   ledgerReport: AccountLedgerReport | null;
   loading: boolean;
+  /** the read of each report run here */
+  reads: { trial: ReadState; income: ReadState; balance: ReadState; ledger: ReadState };
   onFetchTrialBalance: (level?: string, startDate?: string, endDate?: string, includeClosing?: boolean) => Promise<void>;
   onFetchIncomeStatement: (startDate?: string, endDate?: string, includeClosing?: boolean) => Promise<void>;
   onFetchBalanceSheet: (asOfDate?: string, includeClosing?: boolean) => Promise<void>;
@@ -70,6 +73,7 @@ export function FinancialReportsTab({
   balanceSheet,
   ledgerReport,
   loading,
+  reads,
   onFetchTrialBalance,
   onFetchIncomeStatement,
   onFetchBalanceSheet,
@@ -120,8 +124,8 @@ export function FinancialReportsTab({
   // قدیمی جای نتیجه تازه را نمی‌گیرد و درخواست با بسته شدن تب لغو می‌شود (P3-8)
   const journalBook = useJournalBookReport();
   const ratios = useFinancialRatiosReport();
-  const { journalBookData, journalLoading } = journalBook;
-  const { ratiosData, ratiosLoading } = ratios;
+  const { journalBookData, journalLoading, journalRead } = journalBook;
+  const { ratiosData, ratiosLoading, ratiosRead } = ratios;
 
   // Initial fetch of the trial balance, once when the tab opens; the filter controls fetch again after that
   // (10.3, ARCH review finding 4: an effect event, so a new fetch function from the page never fetches over the chosen filters)
@@ -405,6 +409,7 @@ export function FinancialReportsTab({
           endDate={endDate}
           tableSearch={tableSearch}
           loading={loading}
+          read={reads.trial}
           filteredTrialRows={filteredTrialRows}
           trialTotals={trialTotals}
           onApplyTrialFilter={handleApplyTrialFilter}
@@ -431,6 +436,7 @@ export function FinancialReportsTab({
       {activeSubTab === 'journal_book' && (
         <JournalBookView
           journalLoading={journalLoading}
+          read={journalRead}
           journalBookData={journalBookData}
           onFetchJournalBook={fetchJournalBook}
           onPageChange={(page) => { void journalBook.goToJournalPage(page); }}
@@ -440,6 +446,7 @@ export function FinancialReportsTab({
       {/* 3. INCOME STATEMENT TAB */}
       {activeSubTab === 'income_statement' && (
         <IncomeStatementView
+          read={reads.income}
           incomeStatement={incomeStatement}
           startDate={incomePeriod.startDate}
           endDate={incomePeriod.endDate}
@@ -451,6 +458,7 @@ export function FinancialReportsTab({
       {/* 4. BALANCE SHEET TAB */}
       {activeSubTab === 'balance_sheet' && (
         <BalanceSheetView
+          read={reads.balance}
           balanceSheet={balanceSheet}
           asOfDate={balanceAsOfDate}
           onAsOfDateChange={handleBalanceAsOfDateChange}
@@ -463,6 +471,7 @@ export function FinancialReportsTab({
         <LedgerView
           accounts={accounts}
           ledgerReport={ledgerPrint.data ?? ledgerReport}
+          read={reads.ledger}
           selectedLedgerAccountId={selectedLedgerAccountId}
           setSelectedLedgerAccountId={setSelectedLedgerAccountId}
           onApplyLedgerFilter={handleApplyLedgerFilter}
@@ -477,6 +486,7 @@ export function FinancialReportsTab({
       {/* 6. FINANCIAL RATIOS TAB */}
       {activeSubTab === 'ratios' && (
         <FinancialRatiosView
+          read={ratiosRead}
           ratiosData={ratiosData}
           onFetchFinancialRatios={fetchFinancialRatios}
           currency={ratiosCurrency}

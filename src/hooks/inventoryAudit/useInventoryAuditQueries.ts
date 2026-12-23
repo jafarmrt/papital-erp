@@ -9,6 +9,7 @@ import type { InventoryIntegrityReport } from '../../types';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { cappedPickListUrl, takePickList } from '../../lib/permissions/pickListCap';
 import { DOCUMENT_LIST_PAGE_SIZE, documentListPage, typedDocumentListUrl } from '../../lib/documents/documentListPage';
+import { readStateOf } from '../../lib/readState';
 
 /**
  * صفحه انبارگردانی: خواندنی‌های صفحه با React Query (FE-005) به‌جای fetchJson/useState دستی.
@@ -171,16 +172,20 @@ export function useInventoryAuditQueries(activeTab: InventoryAuditTab, selectedL
   return {
     integrityReport: integrityQuery.data ?? null,
     integrityLoading: integrityQuery.isFetching,
+    integrityRead: readStateOf(integrityQuery),
     refreshIntegrity,
     rebuildItems: rebuildItemsQuery.data ?? NO_ITEMS,
     nextRef: nextRefQuery.data ?? DEFAULT_NEXT_REF,
     auditItems: auditItemsQuery.data ?? NO_ROWS,
+    auditItemsRead: readStateOf(auditItemsQuery),
     refreshAuditItems,
     auditDocs: auditDocsList.rows,
     auditDocsLoading: auditDocsQuery.isFetching,
+    auditDocsRead: readStateOf(auditDocsQuery),
     auditDocsPager: listPager(auditDocsPage, auditDocsList.total, auditDocsList.totalPages, setAuditDocsPage),
     transfers: transfersList.rows,
     transfersLoading: transfersQuery.isFetching,
+    transfersRead: readStateOf(transfersQuery),
     transfersPager: listPager(transfersPage, transfersList.total, transfersList.totalPages, setTransfersPage),
   };
 }

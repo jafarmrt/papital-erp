@@ -9,6 +9,7 @@ import {
   useAccountsTreeQuery,
   type AccountPayload,
 } from '../../hooks/accounting/useAccountsQueries';
+import { readStateOf } from '../../lib/readState';
 
 const NO_ACCOUNTS: Account[] = [];
 
@@ -69,6 +70,7 @@ export function ChartOfAccountsSettingsTab() {
         accounts={accounts}
         treeAccounts={treeAccounts}
         loading={loading}
+        reads={{ accounts: readStateOf(accountsQuery), tree: readStateOf(treeQuery) }}
         onRefresh={loadData}
         onCreateAccount={handleCreateAccount}
         onUpdateAccount={handleUpdateAccount}

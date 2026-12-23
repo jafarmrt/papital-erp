@@ -3,6 +3,8 @@ import { ChevronRight, ChevronLeft, Cloud, Edit2, Archive, Lock, CheckCircle2, H
 import { cn, formatPersianNumber, formatPersianPrice, parseMultiValue, formatMultiValue, formatPersianCode } from '../../utils';
 import { SafeImage } from '../SafeImage';
 import { ActionMenu } from '../ActionMenu';
+import { ListStateRow } from '../common/ListState';
+import { knownCount, type ReadState } from '../../lib/readState';
 
 export { parseMultiValue, formatMultiValue };
 
@@ -12,6 +14,7 @@ interface ItemsTableProps {
   sortConfig: { key: string; direction: 'asc' | 'desc' } | null;
   requestSort: (key: string) => void;
   loading: boolean;
+  read: ReadState;
   onViewImage: (url: string) => void;
   /** v9.0.209 (O14): هر کار فقط وقتی داده می‌شود که کاربر مجوز همان مسیر سرور را دارد (ویرایش، حذف، همگام‌سازی) */
   onEditItem?: (item: Item) => void;
@@ -32,6 +35,7 @@ export function ItemsTable({
   sortConfig,
   requestSort,
   loading,
+  read,
   onViewImage,
   onEditItem,
   onArchiveItem,
@@ -251,9 +255,7 @@ export function ItemsTable({
               );
             })}
             {!loading && sortedItems.length === 0 && (
-              <tr>
-                <td colSpan={hasActions ? 11 : 10} className="p-12 text-center text-slate-500 font-medium">هیچ کالایی برای نمایش یافت نشد.</td>
-              </tr>
+              <ListStateRow colSpan={hasActions ? 11 : 10} read={read} failedTitle="فهرست کالاها از سرور خوانده نشد" empty="هیچ کالایی برای نمایش یافت نشد." />
             )}
           </tbody>
         </table>
@@ -261,7 +263,7 @@ export function ItemsTable({
       
       <div className="p-3.5 bg-slate-50/80 border-t border-slate-200 flex items-center justify-between mt-auto">
         <span className="text-xs text-slate-500 font-medium">
-          نمایش {formatPersianNumber(sortedItems.length)} مورد {totalItems > 0 ? `از کل ${formatPersianNumber(totalItems)} مورد` : ''}
+          نمایش {knownCount(read, sortedItems.length)} مورد {totalItems > 0 ? `از کل ${formatPersianNumber(totalItems)} مورد` : ''}
         </span>
         {totalPages > 1 && (
           <div className="flex items-center gap-1.5">

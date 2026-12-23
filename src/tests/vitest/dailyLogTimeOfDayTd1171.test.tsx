@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { DailyLogsList } from '../../components/daily-logs/DailyLogsList';
 import { TimeOfDayInput } from '../../components/daily-logs/TimeOfDayInput';
 import type { DailyWorkLog, User } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 // TD-1171: a daily log's work times are 24-hour times in Persian digits («۰۸:۳۰»), in the form and in the list; the
 // browser's time input showed «08:30 AM» and the list printed the stored Latin text.
@@ -31,7 +32,7 @@ describe('daily log time of day (TD-1171)', () => {
 
   it('the list prints the times in Persian digits', () => {
     const log = { id: 1, userId: 3, date: '2026-10-09', start_time: '08:30', end_time: '17:00', title: 'برچسب', content: 'متن', work_mode: 'onsite' } as unknown as DailyWorkLog;
-    render(<DailyLogsList logs={[log]} loading={false} page={1} total={1} setPage={() => undefined} limit={20} user={user} systemUsers={[]}
+    render(<DailyLogsList read={READ_OK} logs={[log]} loading={false} page={1} total={1} setPage={() => undefined} limit={20} user={user} systemUsers={[]}
       onOpenEditModal={() => undefined} onDeleteLog={() => undefined} onOpenReviewModal={() => undefined} />);
     expect(screen.getByText(/۰۸:۳۰ الی ۱۷:۰۰/)).toBeTruthy();
     expect(screen.queryByText(/08:30/)).toBeNull();

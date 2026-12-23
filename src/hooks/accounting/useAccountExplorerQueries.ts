@@ -3,6 +3,7 @@ import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { ACCOUNTING_REPORT_QUERY_OPTIONS } from './accountingQueryConfig';
 import { ACCOUNT_CARD_PAGE_SIZE, accountCardHasFilter, accountCardRows, setAccountCardPage, type AccountCardReport, type AccountCardRow } from '../../lib/accounting/accountCard';
+import { readStateOf } from '../../lib/readState';
 
 /**
  * تب «مرور حساب‌ها»: گردش حساب/تفصیلی انتخاب‌شده (GET /accounting/reports/ledger) با React Query.
@@ -78,6 +79,7 @@ export function useExplorerLedgerQuery(params: ExplorerLedgerParams, page = 1) {
 
   return {
     ledger: (hasFilter ? query.data : null) ?? EMPTY_LEDGER,
+    read: readStateOf(query),
     loading: hasFilter && query.isFetching,
     hasFilter,
   };

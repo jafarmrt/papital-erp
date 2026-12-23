@@ -5,6 +5,7 @@ import { MaterialAttributeFields, MaterialNumberField, MaterialUnitSelect } from
 import { FreeStockCell, MaterialNameCell, MaterialStatusCell, NotesCell } from '../../components/project/inventoryRowCells';
 import type { MaterialRowState } from '../../lib/projects/materialAvailability';
 import type { FinancialRatiosReport } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 
@@ -23,7 +24,7 @@ describe('FinancialRatiosView (data-driven cards)', () => {
       cashAndBankBalance: 1000, chequesReceivableBalance: 200, receivablesBalance: 300, inventoryBalance: 400, periodDays: 90,
       currencyBalances: [],
     } as unknown as FinancialRatiosReport;
-    const { container } = render(<FinancialRatiosView ratiosData={report} onFetchFinancialRatios={() => {}} />);
+    const { container } = render(<FinancialRatiosView read={READ_OK} ratiosData={report} onFetchFinancialRatios={() => {}} />);
     for (const title of ['۱. نسبت‌های نقدینگی', '۲. نسبت‌های اهرمی و ساختار سرمایه', '۳. نسبت‌های سودآوری و بازدهی', '۴. نسبت‌های کارایی و گردش دارایی‌ها', '۵. مبلغ‌هایی که نسبت‌ها از آن‌ها ساخته شده', '۶. مانده هر ارز']) {
       expect(screen.getByText(title)).toBeTruthy();
     }

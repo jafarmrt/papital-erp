@@ -18,6 +18,7 @@ vi.mock('../../components/common/JalaliDateInput', () => ({
 
 import { FinancialReportsTab } from '../../components/accounting/FinancialReportsTab';
 import { BALANCE_SHEET_REPORT, INCOME_STATEMENT_REPORT, TRIAL_BALANCE_REPORT } from '../../hooks/accounting/useFinancialReportQueries';
+import { REPORT_READS_OK } from './helpers/readStates';
 
 afterEach(() => { cleanup(); fetchJson.mockReset(); });
 
@@ -27,7 +28,7 @@ function renderTab() {
     onFetchBalanceSheet: vi.fn(async () => {}), onFetchLedger: vi.fn(async () => {}), onLedgerPageChange: vi.fn(async () => {}),
   };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const ui: ReactNode = <FinancialReportsTab accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false} {...props} />;
+  const ui: ReactNode = <FinancialReportsTab reads={REPORT_READS_OK} accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false} {...props} />;
   render(<QueryClientProvider client={qc}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
   return props;
 }

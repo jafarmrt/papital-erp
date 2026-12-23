@@ -5,9 +5,13 @@ import { Warehouse } from '../../hooks/useSettings';
 import { InactiveWarehousesPanel } from './InactiveWarehousesPanel';
 import { DialogLayer } from '../common/DialogLayer';
 import { formatPersianCode } from '../../utils';
+import { ListState } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface WarehousesTabProps {
   warehouses: Warehouse[];
+  /** the read behind the list */
+  read: ReadState;
   onOpenCreateModal: () => void;
   onOpenEditModal: (wh: Warehouse) => void;
   onDeleteWarehouse: (id: number) => void;
@@ -17,6 +21,7 @@ interface WarehousesTabProps {
 
 export function WarehousesTab({
   warehouses,
+  read,
   onOpenCreateModal,
   onOpenEditModal,
   onDeleteWarehouse,
@@ -36,20 +41,22 @@ export function WarehousesTab({
 
       <div className="flex-1 overflow-auto">
         {warehouses.length === 0 ? (
-          <div className="p-8 text-center bg-slate-50 border border-dashed border-slate-300 rounded-xl my-4 mx-4">
-            <Building2 className="w-12 h-12 text-slate-400 mx-auto mb-2" />
-            <p className="text-sm font-bold text-slate-700">هیچ انباری در سامانه تعریف نشده است</p>
-            <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-              شما می‌توانید بر اساس نیاز کارگاه، فروشگاه یا شرکت خود، یک یا چند انبار (مثلاً انبار مواد اولیه، انبار مرکزی، گاوصندوق، ویترین و ...) تعریف کنید.
-            </p>
-            <button
-              onClick={onOpenCreateModal}
-              className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus size={14} />
-              تعریف اولین انبار
-            </button>
-          </div>
+          <ListState read={read} failedTitle="فهرست انبارها از سرور خوانده نشد" empty={(
+            <div className="p-8 text-center bg-slate-50 border border-dashed border-slate-300 rounded-xl my-4 mx-4">
+              <Building2 className="w-12 h-12 text-slate-400 mx-auto mb-2" />
+              <p className="text-sm font-bold text-slate-700">هیچ انباری در سامانه تعریف نشده است</p>
+              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                شما می‌توانید بر اساس نیاز کارگاه، فروشگاه یا شرکت خود، یک یا چند انبار (مثلاً انبار مواد اولیه، انبار مرکزی، گاوصندوق، ویترین و ...) تعریف کنید.
+              </p>
+              <button
+                onClick={onOpenCreateModal}
+                className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus size={14} />
+                تعریف اولین انبار
+              </button>
+            </div>
+          )} />
         ) : (
           <table className="w-full text-sm text-right">
             <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 text-xs">
