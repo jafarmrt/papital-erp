@@ -26,7 +26,7 @@ const sale = (documentId: number, quantity: number, net: number, more: Partial<S
 });
 function row(facts: Partial<ProjectProfitFacts>): ProjectProfitRow {
   return projectProfitRows({
-    projects: [project()], issues: [], movements: [], sales: [], vouchers: [], wages: new Map(), items: new Map([[RING, { code: 'R', name: 'انگشتر', unit: 'عدد' }]]), unratedInvoices: new Map(), ...facts,
+    projects: [project()], issues: [], movements: [], voidedReceipts: [], sales: [], vouchers: [], wages: new Map(), items: new Map([[RING, { code: 'R', name: 'انگشتر', unit: 'عدد' }]]), unratedInvoices: new Map(), ...facts,
   })[0];
 }
 const pair = (value: { withoutWages: string; withWages: string } | null) => value && [Number(value.withoutWages), Number(value.withWages)];
@@ -193,6 +193,19 @@ describe('cost, sales and profit of a project', () => {
     expect(unit([{ ...material, corrections: [] }])).toEqual([50, 950]);
   });
 
+  it('counts of a corrected issue only the part that was no goods of the project itself', () => {
+    // ten rings took all the stone; five of them and five bought ones were allocated, and half of the bought ones went into the pearls
+    const stone = issue(1_000);
+    const rings = receipt(1, 10, 1_000, { documentId: 201 });
+    const bought = kardex('in', 1, 5, { documentKind: 'receipt' });
+    const back = kardex('out', 2, 10, { allocationProjectId: P });
+    const pearls = receipt(3, 10, 250, { documentId: 202, itemId: 11, receiptPricing: { at: 3, tookAll: false } });
+    const used = { ...issue(2_000, { itemId: RING, movementId: back.id, quantity: 10 }), corrections: [{ at: 4, amount: fin(1_000) }] };
+    const planned = project({ status: 'completed', products: [{ item_id: RING, quantity: 10 }, { item_id: 11, quantity: 10 }] });
+    const result = row({ projects: [planned], issues: [stone, used], movements: [rings, bought, back, pearls] });
+    expect(result.products.map(p => [Number(p.delivered), Number(p.sentBack), pair(p.unitCost)?.[0]])).toEqual([[5, 5, 200], [10, 0, 100]]);
+  });
+
   it('counts a manual voucher on the work in progress once', () => {
     const voucher = (expenses: number, workInProgress: number) => {
       const own = { voucherId: --nextVoucher };
@@ -284,6 +297,8 @@ describe('cost, sales and profit of a project', () => {
     expect(figuresOf([received, corrected(-500), byHand(500), byHand(-500)])[0]).toEqual([0, 0, 0, 1_000]);
     const later = { day: '2026-05-11' };
     expect(figuresOf([corrected(500), byHand(-500), { ...received, ...later }, corrected(-500, later), { ...byHand(500), ...later }, { ...byHand(-500), ...later }])[0]).toEqual([0, 0, 0, 1_500]);
+    // one voucher clears both of a receipt and a correction, so the next correction finds nothing of the first
+    expect(figuresOf([entry(P, -8_000, { accountId: VARIANCE, source: 'receipt' }), corrected(3_000), byHand(5_000), corrected(-3_000, later), { ...byHand(3_000), ...later }])[0]).toEqual([0, 0, 0, 8_000]);
     // a cost moved to another project between the two counts for both
     const moved = [entry(P, -5_000, { accountId: VARIANCE, voucherId: 1 }), entry(Q, 5_000, { accountId: VARIANCE, voucherId: 1 })];
     const both = (amount: number) => { const voucherId = --nextVoucher; return [P, Q].map(id => entry(id, amount, { accountId: VARIANCE, source: 'correction', voucherId })); };

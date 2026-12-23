@@ -62,6 +62,17 @@ export interface ReceiptPricing {
   tookAll: boolean;
 }
 
+/** a row of a voided production receipt: until its void it held a part of the work in progress */
+export interface VoidedReceipt {
+  id: number;
+  projectId: number;
+  documentId: number;
+  value: FinancialDecimal;
+  receiptPricing: ReceiptPricing | null;
+  /** the Kardex row that took it back */
+  voidedById: number;
+}
+
 /** a live Kardex row of an item some project delivered */
 export interface ItemMovement {
   id: number;
@@ -125,6 +136,7 @@ export interface ProjectProfitFacts {
   projects: ProfitProject[];
   issues: ProjectIssue[];
   movements: ItemMovement[];
+  voidedReceipts: VoidedReceipt[];
   sales: SalesLine[];
   vouchers: ProjectVoucherRow[];
   wages: Map<number, ProjectWages>;
@@ -199,6 +211,8 @@ async function readIssues(projectIds: number[]): Promise<ProjectIssue[]> {
   ];
 }
 
+const receiptPricingOf = (row: Record<string, unknown>): ReceiptPricing | null => (row.priced_at === null ? null : { at: num(row.priced_at), tookAll: row.cost_rule === 'complete' });
+
 /** the whole Kardex of every item these projects delivered: other projects and purchases of the item too, as they share its stock */
 async function readMovements(projectId: number | null): Promise<ItemMovement[]> {
   const res = await orm.execute(sql`
@@ -232,9 +246,28 @@ async function readMovements(projectId: number | null): Promise<ItemMovement[]> 
     documentKind: row.document_kind === null ? null : String(row.document_kind),
     documentProjectId: idOrNull(row.project_id),
     returnOfDocumentId: idOrNull(row.return_of_document_id),
-    receiptPricing: row.priced_at === null ? null : { at: num(row.priced_at), tookAll: row.cost_rule === 'complete' },
+    receiptPricing: receiptPricingOf(row),
     allocationProjectId: idOrNull(row.allocation_project_id),
     allocationReleased: row.allocation_released === true,
+  }));
+}
+
+async function readVoidedReceipts(projectId: number | null): Promise<VoidedReceipt[]> {
+  const res = await orm.execute(sql`
+    SELECT t.id, d.project_id, t.document_id, COALESCE(t.total_price, 0)::text AS value, ${microseconds(sql`p.created_at`)} AS priced_at, p.cost_rule, MIN(v.id) AS voided_by_id
+      FROM documents d
+      JOIN transactions t ON t.document_id = d.id AND t.type = 'in' AND t.is_deleted = 1
+      JOIN transactions v ON v.document_id = d.id AND v.reversal_of_id = t.id
+      LEFT JOIN production_receipt_costs p ON p.document_id = d.id
+     WHERE d.type = 'production_receipt' AND d.is_deleted = 1 AND ${projectId === null ? sql`d.project_id IS NOT NULL` : sql`d.project_id = ${projectId}`}
+     GROUP BY t.id, d.project_id, p.created_at, p.cost_rule`);
+  return (res.rows as Array<Record<string, unknown>>).map(row => ({
+    id: num(row.id),
+    projectId: num(row.project_id),
+    documentId: num(row.document_id),
+    value: fin(String(row.value ?? '0')),
+    receiptPricing: receiptPricingOf(row),
+    voidedById: num(row.voided_by_id),
   }));
 }
 
@@ -368,14 +401,14 @@ async function readItems(itemIds: number[]): Promise<Map<number, ProfitItem>> {
 export async function readProjectProfitFacts(projectId: number | null, productIdsOf: (project: ProfitProject) => number[]): Promise<ProjectProfitFacts> {
   const projects = await readProjects(projectId);
   if (projects.length === 0) {
-    return { projects, issues: [], movements: [], sales: [], vouchers: [], wages: new Map(), items: new Map(), unratedInvoices: new Map() };
+    return { projects, issues: [], movements: [], voidedReceipts: [], sales: [], vouchers: [], wages: new Map(), items: new Map(), unratedInvoices: new Map() };
   }
   const ids = projects.map(project => project.id);
   const movements = await readMovements(projectId);
   const movedIds = [...new Set(movements.map(row => row.itemId))];
   const itemIds = [...new Set([...movedIds, ...projects.flatMap(productIdsOf)])];
-  const [issues, sales, vouchers, wages, itemRows, unratedInvoices] = await Promise.all([
-    readIssues(ids), readSales(projectId, movedIds), readVouchers(ids), readWages(ids), readItems(itemIds), readUnratedInvoices(ids),
+  const [issues, sales, vouchers, wages, itemRows, unratedInvoices, voidedReceipts] = await Promise.all([
+    readIssues(ids), readSales(projectId, movedIds), readVouchers(ids), readWages(ids), readItems(itemIds), readUnratedInvoices(ids), readVoidedReceipts(projectId),
   ]);
-  return { projects, issues, movements, sales, vouchers, wages, items: itemRows, unratedInvoices };
+  return { projects, issues, movements, voidedReceipts, sales, vouchers, wages, items: itemRows, unratedInvoices };
 }

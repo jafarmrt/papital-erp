@@ -102,21 +102,41 @@ async function sharesCase(h: Harness, wrong: string[]): Promise<string> {
     };
     return { material, price };
   };
+  type Later = (projectId: number, ring: number, ringReceipt: number) => Promise<void>;
   /** ten of each of two products from ten of the material, its price corrected after the first was delivered */
-  const twoProducts = async (typed: number, right: number, first: number, second: number, withReason = false) => {
+  const twoProducts = async (typed: number, right: number, first: number, second: number, { firstReason, secondReason, later }: { firstReason?: string; secondReason?: string; later?: Later } = {}) => {
     const { material, price } = await bought(typed);
     const [ring, pearl] = [await f.item(0, 0), await f.item(0, 0)];
     const id = await project(h, f, [[ring, 10], [pearl, 10]]);
     await allocate(h, f, id, material, 10);
-    await delivered(h, f, id, [{ itemId: ring, quantity: 10, unitPrice: first }]);
+    const ringReceipt = await delivered(h, f, id, [{ itemId: ring, quantity: 10, unitPrice: first }], firstReason);
     await price(right);
-    await delivered(h, f, id, [{ itemId: pearl, quantity: 10, unitPrice: second }], withReason ? 'آزمون' : undefined);
+    await delivered(h, f, id, [{ itemId: pearl, quantity: 10, unitPrice: second }], secondReason);
+    await later?.(id, ring, ringReceipt);
     await recorded(h, f, 'invoice', ring, 10, right, { projectId: id });
     const row = await profitOf(h, id);
     return [Number(row.cost.withoutWages), row.products.map(product => pair(product.unitCost)?.[0]), pair(row.profit)?.[0]];
   };
-  expectSame(wrong, 'a price typed ten times too high', await twoProducts(100_000, 10_000, 50_000, 5_000, true), [100_000, [5_000, 5_000], 50_000]);
-  expectSame(wrong, 'a price typed ten times too low', await twoProducts(10_000, 100_000, 5_000, 50_000), [1_000_000, [50_000, 50_000], 500_000]);
+  const reason = 'آزمون';
+  const equalShares = [1_000_000, [50_000, 50_000], 500_000];
+  const tooHigh = await twoProducts(100_000, 10_000, 50_000, 5_000, { secondReason: reason });
+  expectSame(wrong, 'a price typed ten times too high', tooHigh, [100_000, [5_000, 5_000], 50_000]);
+  expectSame(wrong, 'a price typed ten times too low', await twoProducts(10_000, 100_000, 5_000, 50_000), equalShares);
+  const atRealCost = await twoProducts(10_000, 100_000, 50_000, 50_000, { firstReason: reason, secondReason: reason });
+  expectSame(wrong, 'a price typed too low while the products were typed at their real cost', atRealCost, equalShares);
+  const again = await twoProducts(10_000, 100_000, 5_000, 50_000, { later: async (id, ring, ringReceipt) => {
+    const undo = await h.del(`/api/documents/${ringReceipt}`);
+    if (undo.status !== 200) throw new Error(`setup: the void of the first delivery answered ${brief(undo)}`);
+    await delivered(h, f, id, [{ itemId: ring, quantity: 10 }]);
+  } });
+  expectSame(wrong, 'the first delivery voided and recorded again', again, equalShares);
+  const extra = await twoProducts(10_000, 100_000, 5_000, 50_000, { later: async (id, ring) => {
+    const other = await bought(50_000);
+    await allocate(h, f, id, other.material, 1);
+    const res = await h.post(`/api/projects/${id}/add-to-inventory`, { itemsToAdd: [{ itemId: ring, quantity: 1, location: f.wh }], overDeliveryReason: reason });
+    if (res.status !== 200) throw new Error(`setup: the extra delivery answered ${brief(res)}`);
+  } });
+  expectSame(wrong, 'one more ring from other material after the plan was complete', extra, [1_050_000, [50_000, 50_000], 500_000]);
   expectSame(wrong, 'a price typed right from the start', await twoProducts(10_000, 10_000.5, 5_000, 5_000), [100_005, [5_000.25, 5_000.25], 50_002.5]);
 
   const { material, price } = await bought(10_000);

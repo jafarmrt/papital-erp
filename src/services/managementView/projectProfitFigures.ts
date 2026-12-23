@@ -4,7 +4,7 @@ import type { ProjectProfitGap, ProjectProfitProduct, ProjectProfitRow, WagePair
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
 import { takesProjectLink } from '../../lib/transactions/documentProject.js';
 import { plannedProjectProducts } from '../projects/projectDeliveryCap.js';
-import type { ItemMovement, ProfitProject, ProjectIssue, ProjectProfitFacts, ProjectVoucherRow, SalesLine } from './projectProfitFacts.js';
+import type { ItemMovement, ProfitProject, ProjectIssue, ProjectProfitFacts, ProjectVoucherRow, SalesLine, VoidedReceipt } from './projectProfitFacts.js';
 import { receiptValues } from './projectReceiptValues.js';
 import { addTo, lesser, matchProjectStock, type ProjectStockMatch, type StockMovement, type StockUse } from './projectStockMatching.js';
 
@@ -274,6 +274,7 @@ interface ProfitBooks {
   matchesOf: Map<number, Map<number, ProjectStockMatch>>;
   /** the rows of the production receipts of each project */
   receiptsOf: Map<number, ItemMovement[]>;
+  voidedOf: Map<number, VoidedReceipt[]>;
 }
 
 type Matches = Map<number, ProjectStockMatch>;
@@ -303,7 +304,7 @@ function projectGoods(books: ProfitBooks, project: ProfitProject, matches: Match
   const planned = plannedProjectProducts(project);
   const rows = books.receiptsOf.get(project.id) ?? [];
   const receipts = groupBy(rows, row => row.itemId);
-  const values = receiptValues(rows, costs.issues.filter(issue => !issue.waste));
+  const values = receiptValues(rows, books.voidedOf.get(project.id) ?? [], costs.issues.filter(issue => !issue.waste));
   const goods = [...new Set([...planned.keys(), ...matches.keys()])].map(itemId => {
     const received = receipts.get(itemId) ?? [];
     const delivered = matches.get(itemId)?.delivered ?? fin(0);
@@ -434,6 +435,7 @@ export function projectProfitRows(facts: ProjectProfitFacts): ProjectProfitRow[]
     voucherCostOf: voucherCosts(facts.vouchers),
     matchesOf: new Map([...groupBy(facts.movements, row => row.itemId)].map(([itemId, rows]) => [itemId, matchProjectStock(stockMovementsOf(rows, sales))])),
     receiptsOf: groupBy(facts.movements.filter(row => row.type === 'in' && row.documentKind === 'production_receipt'), row => row.documentProjectId),
+    voidedOf: groupBy(facts.voidedReceipts, row => row.projectId),
   };
   return facts.projects.map(project => projectRow(books, project));
 }
