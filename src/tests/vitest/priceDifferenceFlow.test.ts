@@ -193,7 +193,7 @@ describe('what a voided receipt leaves behind', () => {
     return replayKardexWac(ledger(row('in', found, 0), ...ins, ...outs), 7).wac.toNumber();
   };
 
-  it('is nothing for goods without a cost, however the stored average was rounded', () => {
+  it('is nothing for goods without a cost, a few rials of rounding above or below zero', () => {
     // 11 at 5,455.0909 are a rial less than the receipt; with bulk goods each step rounds the average again
     expect(left(5, [6, 10_001])).toBe(7);
     expect(left(20_000, [19_161, 75_472], [18_725, 6575])).toBe(7);
