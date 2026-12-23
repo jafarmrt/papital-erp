@@ -428,6 +428,7 @@
 | DELETE | `/api/record-attachments/:entityType/:id/:attachmentId` | documents.edit \| documents.create \| documents.finalize \| warehouse.in \| warehouse.out \| warehouse.transfer \| warehouse.production_receipt \| accounting.treasury \| accounting.cheques \| accounting.vouchers |
 | GET | `/api/reports/aging` | accounting.reports |
 | GET | `/api/reports/dashboard-summary` | reports.sales \| accounting.reports |
+| GET | `/api/reports/inventory-value` | reports.inventory_value |
 | GET | `/api/reports/purchases` | reports.purchases |
 | GET | `/api/reports/sales` | reports.sales |
 | GET | `/api/reports/sales/charts` | reports.sales |

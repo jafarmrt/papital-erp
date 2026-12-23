@@ -95,5 +95,18 @@ describe('ledger check line', () => {
     expect(sheet.rows).toEqual([['فاکتور فروش INV-۱۲', 3000, 'مشتری نمونه', '۱۴۰۵/۰۸/۱۹', '۱۴۰۵/۰۹/۲۹', '۴۱']]);
     expect(sheet.title).toBe('سندهای باطل‌شده در دفتر کل این بازه');
     expect(sheet.columns).toEqual(['سند', 'در دفتر کل این بازه (ریال)', 'طرف حساب', 'تاریخ سند', 'روز ابطال', 'سند حسابداری']);
+    // a report of one day (the stock value) says the day, not a range
+    const [ofDay] = voidedLedgerSheets({ asOf: '2026-11-21' }, 'ریال', voidedLedger());
+    expect(ofDay.title).toBe('سندهای باطل‌شده در دفتر کل تا این روز');
+    expect(ofDay.meta).toEqual([['تاریخ گزارش', '۱۴۰۵/۰۸/۳۰']]);
+    expect(ofDay.columns[1]).toBe('در دفتر کل تا این روز (ریال)');
+  });
+
+  it('speaks of the day, not of a range, in a report of one day', () => {
+    const text = render(<LedgerCheckPanel ledger={voidedLedger()} unavailable={null} money={money} texts={texts} ofDay />).container.textContent ?? '';
+    expect(text).toContain('دفتر کل آن را تا روز ابطال نگه می‌دارد');
+    expect(text).toContain('در دفتر کل تا این روز');
+    expect(text).not.toContain('این بازه');
+    expect(text).not.toContain('در ماهی دیگر');
   });
 });

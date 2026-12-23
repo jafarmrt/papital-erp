@@ -7,14 +7,17 @@ import { EXPORT_FAILED_MESSAGE } from '../../lib/inventoryAudit/exportFileNames'
 /**
  * v10.1.8 (D-03، طرح گزارش‌های مدیریتی §۵): دکمه‌های مشترک «خروجی اکسل» و «چاپ» زبانه‌های گزارش‌های مدیریتی. ساخت فایل
  * با زبانه است؛ این‌جا فقط دکمه در حین ساخت بسته می‌ماند و خطا به کاربر گفته می‌شود. چاپ همان صفحه است با سربرگ چاپی.
+ * v12: a tab that prints more than its page gives its own `onPrint` (the stock value list, every row).
  */
 
 interface ReportActionsProps {
   onExport: () => Promise<void>;
+  onPrint?: () => void;
   disabled?: boolean;
+  printing?: boolean;
 }
 
-export function ReportActions({ onExport, disabled }: ReportActionsProps) {
+export function ReportActions({ onExport, onPrint, disabled, printing = false }: ReportActionsProps) {
   const [exporting, setExporting] = useState(false);
   const runExport = async () => {
     if (exporting) return;
@@ -41,11 +44,11 @@ export function ReportActions({ onExport, disabled }: ReportActionsProps) {
       </button>
       <button
         type="button"
-        onClick={() => window.print()}
-        disabled={disabled}
+        onClick={() => (onPrint ? onPrint() : window.print())}
+        disabled={disabled || printing}
         className={`${button} bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50`}
       >
-        <Printer className="w-4 h-4" />
+        {printing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />}
         چاپ
       </button>
     </div>
