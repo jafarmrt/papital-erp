@@ -11,6 +11,7 @@ import { useShownRial } from '../../../contexts/RialDisplayContext';
 export function InvoiceDetailsTotals({ selectedDocDetails }: { selectedDocDetails: InvoiceListDocument }) {
   const vatAmount = Number(selectedDocDetails.vatAmount || 0);
   const serviceChargeAmount = Number(selectedDocDetails.serviceChargeAmount || 0);
+  const correctedAmount = Number(selectedDocDetails.correctedAmount || 0);
   const amounts = docAmountFormatOf(selectedDocDetails.currency, useShownRial());
   return (
     <div className="bg-slate-900 text-white rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -39,6 +40,14 @@ export function InvoiceDetailsTotals({ selectedDocDetails }: { selectedDocDetail
             {amounts.number((selectedDocDetails.items || []).reduce(addLineDiscount, 0))}
           </span>
         </div>
+        {correctedAmount !== 0 && (
+          <div className="text-right">
+            <span className="text-[11px] text-slate-300 block">اصلاح بهای خرید:</span>
+            <span className="font-mono text-emerald-300 font-bold" dir="ltr">
+              {amounts.number(correctedAmount)}
+            </span>
+          </div>
+        )}
         {serviceChargeAmount > 0 && (
           <div className="text-right">
             <span className="text-[11px] text-slate-300 block">هزینه ارسال و خدمات:</span>

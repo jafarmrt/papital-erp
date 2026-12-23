@@ -43,6 +43,15 @@ describe('stock and cost of an item on a day', () => {
     expect(on('2026-05-10', rows)).toMatchObject({ places: [['MAIN', '5']], cost: '300', from: ['purchase', '2026-04-01'] });
   });
 
+  it('takes a purchase price correction into the cost from its own day on, and for no movement', () => {
+    const correction = { ...row('in', '2026-06-01', 0, 0, { documentType: 'price_correction' }), type: 'value' as const, totalPrice: -300 };
+    const rows = [row('in', '2026-04-01', 10, 100), row('out', '2026-05-01', 4, 100), correction, row('in', '2026-06-10', 6, 90)];
+    expect(on('2026-05-31', rows)).toMatchObject({ places: [['MAIN', '6']], cost: '100', from: ['purchase', '2026-04-01'] });
+    // (6 x 100 - 300) / 6
+    expect(on('2026-06-01', rows)).toEqual({ places: [['MAIN', '6']], cost: '50', from: ['price_correction', '2026-06-01'], lastOut: '2026-05-01', firstIn: '2026-04-01' });
+    expect(on('2026-06-10', rows)).toMatchObject({ places: [['MAIN', '12']], cost: '70', from: ['purchase', '2026-06-10'] });
+  });
+
   it('takes a voided sale for no movement out', () => {
     const sale = row('out', '2026-04-20', 4, 100);
     const rows = [row('in', '2026-04-01', 10, 100), row('out', '2026-04-05', 1, 100), sale, ...undo(sale, '2026-04-25')];

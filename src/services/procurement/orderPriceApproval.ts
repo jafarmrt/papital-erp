@@ -153,6 +153,26 @@ export async function assertOrderPriceApproved(tx: DbExecutor, input: {
   );
 }
 
+/**
+ * v12: a price corrected after the goods entered stock (the supplier's real invoice). Above the limit it needs a second user as
+ * the order itself did: the one who corrects it holds the approve permission and had no part in the price of the order. The
+ * system admin may always.
+ */
+export async function assertCorrectedPrice(tx: DbExecutor, input: {
+  refNumber: string | null; documentId: number; requisitionId: number; approval: OrderPriceApproval | null; prices: PricedOrder; actorId: number | null;
+}): Promise<void> {
+  const above = pendingOrderPrices(orderPriceOverruns(await requisitionRowsOf(tx, input.requisitionId), orderUnitPrices(input.prices) ?? []), input.approval);
+  if (above.length === 0) return;
+  const [actor] = input.actorId === null ? [] : await tx.select({ role: users.role }).from(users).where(eq(users.id, input.actorId));
+  if (actor && isSystemAdminRole(actor.role)) return;
+  const holds = input.actorId !== null && (await permissionHolderUserIdsWith(tx, ORDER_PRICE_APPROVE_PERMISSION)).includes(input.actorId);
+  if (holds && pricesOthersSet(above, input.approval, input.actorId).length === above.length) return;
+  throw new AppError(
+    `قیمت تازه از برآورد تأییدشدهٔ درخواست خرید خیلی بالاتر است (${describeOrderPrices(above)}). این اصلاح را کاربری ثبت کند که مجوز «${permissionDefinition(ORDER_PRICE_APPROVE_PERMISSION)?.title ?? ORDER_PRICE_APPROVE_PERMISSION}» دارد و قیمت سفارش «${toPersianDigits(input.refNumber ?? input.documentId)}» را خودش نگذاشته است.`,
+    403, 'PURCHASE_CORRECTION_ABOVE_ESTIMATE',
+  );
+}
+
 /** «تأیید قیمت» of the order list: the prices of the order as the approver saw them (`version`) */
 export async function approveOrderPrice(documentId: number, version: number, user: RequisitionActor): Promise<{ success: boolean; message: string }> {
   return idempotentTransaction(async (tx) => {

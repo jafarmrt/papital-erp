@@ -51,6 +51,8 @@ export interface InvoiceListDocument {
   /** v7.0.103 (TD-191): هزینه ارسال و کارمزد فاکتور (سفارش ووکامرس) */
   serviceChargeAmount?: number;
   payableAmount?: number;
+  /** v12: what the corrections of the purchase price added to `payableAmount` */
+  correctedAmount?: number;
   paidAmount?: number;
   remainingAmount?: number;
   settlementStatus?: string;

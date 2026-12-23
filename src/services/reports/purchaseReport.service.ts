@@ -39,8 +39,9 @@ function amountsOf(r: Row, withQuantity: boolean): PurchaseAmounts {
     quantity: withQuantity ? quantity.round(4).toString() : null,
     gross: str(r.gross),
     discount: str(r.discount),
+    correction: str(r.correction),
     net: net.round(4).toString(),
-    averageUnitPrice: withQuantity && !quantity.isZero() ? net.divide(quantity).round(4).toString() : null,
+    averageUnitPrice: withQuantity && !quantity.isZero() ? fin(String(r.price_net ?? '0')).divide(quantity).round(4).toString() : null,
   };
 }
 

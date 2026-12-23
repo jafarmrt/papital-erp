@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import { EXPORT_FAILED_MESSAGE, TRANSACTIONS_EXPORT_FILE } from '../../lib/inventoryAudit/exportFileNames';
 import { formatPersianDate } from '../../utils';
 import { kardexDocumentTypeLabel } from '../../lib/documents/documentTypeTitles';
+import { kardexMoveTitle } from '../../lib/transactions/kardexMove';
 import type { Transaction } from '../../types';
 
 /**
@@ -38,7 +39,7 @@ async function exportTransactions(filters: TransactionsExportFilters): Promise<v
   await downloadSheet(fullData.map(t => ({
     'تاریخ': formatPersianDate(t.date),
     'کاربر': t.user || '-',
-    'نوع تراکنش': t.type === 'in' ? 'ورود به انبار' : 'خروج از انبار',
+    'نوع تراکنش': kardexMoveTitle(t.type),
     'نام کالا': t.item_name,
     'کد کالا': t.item_code,
     'نوع کالا': t.item_type === 'product' ? 'محصول' : 'ماده اولیه',

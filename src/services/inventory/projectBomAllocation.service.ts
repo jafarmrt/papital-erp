@@ -28,6 +28,8 @@ import { RECIPIENT_INVALID, RECIPIENT_INVALID_MESSAGE, RECIPIENT_TERMINATED_STAT
 import { toAllocationRecord, type ProjectBomAllocationRecord } from './bomAllocationRecord.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 import { assertProjectWipStaysCovered } from '../accounting/projectDeliveredMaterials.js';
+import { postPriceShareReturn } from '../accounting/priceShareVoucher.js';
+import { correctedShareOf, correctedSharesPerUnit, withCorrectedShare } from './priceCorrectionShares.js';
 export { toAllocationRecord, type ProjectBomAllocationRecord };
 export interface BomAllocationItemInput {
   itemId: number;
@@ -447,7 +449,10 @@ export class ProjectBomAllocationService {
         ? await txEngine.select({ type: transactions.type, unitPrice: transactions.unitPrice }).from(transactions).where(eq(transactions.id, alloc.sourceTransactionId))
         : [];
       const stockLeftWarehouse = source?.type !== 'in';
-      const returnUnitCost = source?.type === 'out' ? fin(source.unitPrice ?? 0) : fin(item?.weightedAverageCost ?? 0);
+      // v12: with what a corrected purchase price added to that cost since
+      const share = source?.type === 'out' && alloc.sourceTransactionId
+        ? (await correctedSharesPerUnit(txEngine, [alloc.sourceTransactionId])).get(alloc.sourceTransactionId) : undefined;
+      const returnUnitCost = source?.type === 'out' ? withCorrectedShare(source.unitPrice, share) : fin(item?.weightedAverageCost ?? 0);
 
       if (item && stockLeftWarehouse) {
         // v8.0.34 (TD-286): سند تخصیص با قاعده مشترک ابطال باطل می‌شود (پیش‌نویس حذف نرم، تأییدشده معکوس به همان مبلغ)
@@ -464,6 +469,9 @@ export class ProjectBomAllocationService {
           targetLoc: loc,
           notes: `${reason} (تخصیص شماره ${alloc.id})`,
         });
+        await postPriceShareReturn(txEngine, {
+          sourceId: alloc.id, refNumber: `تخصیص ${alloc.id}`, date: await businessTodayIsoDate(), userId: opts?.userId, username: operatorName,
+        }, share ? [{ itemType: item.type, use: share.use, amount: correctedShareOf(qty, share) }] : []);
       }
 
       // v11 phase 6.1ث (decision ت۵۲-۳): the release takes out of the project's 1402 only what its receipts left there

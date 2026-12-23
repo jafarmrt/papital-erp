@@ -6,7 +6,7 @@
  * `VOUCHER_HAS_SOURCE` است؛ اثر آن فقط با ابطال منشأ (و ثبت دوباره آن) تغییر می‌کند. پیش‌تر این کارها پذیرفته می‌شد و
  * دفتر از موجودی و سند منشأ جدا می‌افتاد (ناوردایی‌های I3 و I4).
  */
-export const VOUCHER_SOURCE_KINDS = ['document', 'treasury', 'cheque', 'payroll', 'bom_allocation', 'treasury_opening', 'colleague_expense'] as const;
+export const VOUCHER_SOURCE_KINDS = ['document', 'treasury', 'cheque', 'payroll', 'bom_allocation', 'treasury_opening', 'colleague_expense', 'purchase_correction'] as const;
 export type VoucherSourceKind = typeof VOUCHER_SOURCE_KINDS[number];
 
 export const VOUCHER_SOURCE_LABELS: Record<VoucherSourceKind, string> = {
@@ -19,6 +19,8 @@ export const VOUCHER_SOURCE_LABELS: Record<VoucherSourceKind, string> = {
   treasury_opening: 'مانده اول دوره حساب خزانه',
   // v11 (the 1405 replay, tool 4): an expense a colleague paid from their own pocket
   colleague_expense: 'هزینهٔ پرداختی همکار',
+  // v12: a purchase price corrected after the receipt; it is changed by the next correction and never voided
+  purchase_correction: 'اصلاح بهای خرید',
 };
 
 /** پیشوند شماره مرجع سندهای برگشت (ابطال، ابطال برای بازثبت، برگشتِ برگشت خزانه) */
@@ -35,10 +37,12 @@ export function voucherSourceLabel(kind?: string | null): string | null {
 
 /**
  * v11 phase 3.1 (M2): what changes the effect of a voucher of this source, else null. An opening balance is changed in the
- * treasury account's own form (an adjustment voucher), never voided; every other source is voided and recorded again.
+ * treasury account's own form (an adjustment voucher) and a corrected purchase price by the next correction, never voided;
+ * every other source is voided and recorded again.
  */
 export function voucherSourceHint(kind?: string | null): string | null {
   const label = voucherSourceLabel(kind);
   if (!label) return null;
-  return kind === 'treasury_opening' ? 'مانده اول دوره را در ویرایش همان حساب خزانه عوض کنید' : `${label} را ابطال کنید`;
+  if (kind === 'treasury_opening') return 'مانده اول دوره را در ویرایش همان حساب خزانه عوض کنید';
+  return kind === 'purchase_correction' ? 'در صفحهٔ همان سند خرید یک «اصلاح بهای خرید» دیگر ثبت کنید' : `${label} را ابطال کنید`;
 }

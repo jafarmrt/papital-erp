@@ -8,7 +8,7 @@ import { fin } from '../../lib/financialDecimal.js';
 import { rebuildOrderRows, type RequisitionItemWithReceipt } from './requisitionReceipt.js';
 import { requisitionOrderDocuments } from './requisitionReceiveAction.js';
 import { describeOverOrders, findOverOrders } from './requisitionOrder.js';
-import { assertOrderPriceApproved, recordOrderPrice } from './orderPriceApproval.js';
+import { assertCorrectedPrice, assertOrderPriceApproved, recordOrderPrice } from './orderPriceApproval.js';
 
 type Line = { itemId: number | null; quantity: string | number | null; documentId?: number };
 /** همان شکل `LinkedOrderLine` / `LinkedOrderEdit` بسته اسناد (تدارکات آن را import نمی‌کند؛ ریشه ترکیب این دو را وصل می‌کند) */
@@ -145,4 +145,5 @@ export const procurementOrderHooks = {
   voidOrder,
   recordOrderPrice,
   assertOrderPriceApproved,
+  assertCorrectedPrice,
 };

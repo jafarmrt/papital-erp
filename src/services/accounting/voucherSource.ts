@@ -47,6 +47,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
              WHEN EXISTS (SELECT 1 FROM treasury_transactions t WHERE t.voucher_id = x.id) THEN 'treasury'
              WHEN ${TREASURY_OPENING_SQL} THEN 'treasury_opening'
              WHEN EXISTS (SELECT 1 FROM colleague_expenses e WHERE e.voucher_id = x.id) THEN 'colleague_expense'
+             WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id) THEN 'purchase_correction'
            END AS kind
       FROM chain c
       JOIN journal_vouchers x ON x.id = c.cur_id
@@ -56,6 +57,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
         OR EXISTS (SELECT 1 FROM treasury_transactions t WHERE t.voucher_id = x.id)
         OR ${TREASURY_OPENING_SQL}
         OR EXISTS (SELECT 1 FROM colleague_expenses e WHERE e.voucher_id = x.id)
+        OR EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id)
      ORDER BY c.voucher_id, c.depth`);
   for (const row of res.rows as Array<{ voucher_id: number | string; kind: string | null }>) {
     if (row.kind && (VOUCHER_SOURCE_KINDS as readonly string[]).includes(row.kind)) kinds.set(Number(row.voucher_id), row.kind as VoucherSourceKind);
@@ -81,7 +83,7 @@ export async function assertVoucherWithoutSource(
   const label = VOUCHER_SOURCE_LABELS[kind];
   const number = toPersianDigits(String(voucher.voucherNumber));
   const reversal = /^(REV-V|VOID-REPOST-V|RE-REV-V)/.test(voucher.referenceNumber ?? '');
-  const change = kind === 'treasury_opening' ? voucherSourceHint(kind) : `${label} را ابطال و در صورت نیاز دوباره ثبت کنید`;
+  const change = kind === 'treasury_opening' || kind === 'purchase_correction' ? voucherSourceHint(kind) : `${label} را ابطال و در صورت نیاز دوباره ثبت کنید`;
   const message = reversal
     ? `سند شماره «${number}» برگشت سندی است که ${label} صادر کرده و از اسناد حسابداری ${action}؛ اثر ${label} فقط از خود آن تغییر می‌کند.`
     : `سند شماره «${number}» را ${label} صادر کرده است و از اسناد حسابداری ${action}؛ برای تغییر آن، ${change}.`;

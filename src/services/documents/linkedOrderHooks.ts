@@ -41,6 +41,8 @@ export interface LinkedOrderHooks {
   recordOrderPrice(tx: DbExecutor, edit: LinkedOrderPriceFacts & { before: LinkedOrderPrices | null; after: LinkedOrderPrices; actorId: number | null }): Promise<unknown>;
   /** Before the finalize: 409 `ORDER_PRICE_NOT_APPROVED` while such a price waits */
   assertOrderPriceApproved(tx: DbExecutor, order: LinkedOrderPriceFacts & { order: LinkedOrderPrices }): Promise<void>;
+  /** A price corrected after the receipt: above the limit only by a user who may approve it and had no part in the price of the order */
+  assertCorrectedPrice(tx: DbExecutor, correction: LinkedOrderPriceFacts & { prices: LinkedOrderPrices; actorId: number | null }): Promise<void>;
 }
 
 let hooks: LinkedOrderHooks | null = null;
@@ -87,4 +89,13 @@ export async function recordLinkedOrderPrice(tx: DbExecutor, edit: Parameters<Li
 
 export async function assertLinkedOrderPriceApproved(tx: DbExecutor, order: Parameters<LinkedOrderHooks['assertOrderPriceApproved']>[1]): Promise<void> {
   await hooks?.assertOrderPriceApproved(tx, order);
+}
+
+/** v12: the corrected prices of a received order (`purchaseCorrection.service.ts`); a receipt without a requisition has no estimate */
+export async function assertLinkedOrderCorrectedPrice(
+  tx: DbExecutor,
+  correction: Omit<LinkedOrderPriceFacts, 'requisitionId'> & { requisitionId: number | null; prices: LinkedOrderPrices; actorId: number | null },
+): Promise<void> {
+  if (!hooks || correction.requisitionId === null) return;
+  await hooks.assertCorrectedPrice(tx, { ...correction, requisitionId: correction.requisitionId });
 }

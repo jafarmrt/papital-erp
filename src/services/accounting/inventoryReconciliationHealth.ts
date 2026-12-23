@@ -35,8 +35,8 @@ const ONE_RIAL = '1';
 /**
  * The most rounding can explain between the warehouse value (stock × WAC) and the ledger, beyond the one rial of
  * `INVENTORY_RECONCILIATION_TOLERANCE`:
- * - the WAC is stored with 4 decimals, so each time it is averaged again (an incoming row other than a transfer, or the
- *   reversal of a row) the stock on hand after it is valued up to half a unit of the 4th decimal off what the ledger got,
+ * - the WAC is stored with 4 decimals, so each time it is averaged again (an incoming row other than a transfer, a value
+ *   row, or the reversal of a row) the stock on hand after it is valued up to half a unit of the 4th decimal off what the ledger got,
  *   and later issues credit inventory at that rounded WAC, so the difference stays. The WAC is averaged in posting order,
  *   so the stock on hand is summed in id order over every live Kardex row plus the voided rows that have a live reversal
  *   (they were on hand until voided); each Kardex amount is rounded to 4 decimals too, and so is the rial unit price of
@@ -77,7 +77,7 @@ export async function inventoryRoundingAllowance({ asOf, includeDrafts = false }
     ), wac AS (
       SELECT ${HALF_UNIT_4DP}::numeric * (
                COALESCE(SUM(GREATEST(on_hand_after, 0) + CASE WHEN type = 'in' THEN quantity ELSE 0 END) FILTER (
-                 WHERE document_type <> 'transfer' AND (type = 'in' OR reversal_of_id IS NOT NULL)), 0)
+                 WHERE document_type <> 'transfer' AND (type IN ('in', 'value') OR reversal_of_id IS NOT NULL)), 0)
                + 2 * COUNT(*)) AS allowance
         FROM running
     ), rial AS (

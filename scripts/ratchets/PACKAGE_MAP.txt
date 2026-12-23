@@ -282,6 +282,7 @@ G  scripts/check-version-sync.ts
 
 # ───────── ۸ فروش و اسناد ─────────
 8  src/routes/documents.routes.ts
+8  src/routes/purchaseCorrections.*.ts
 8  src/services/document.service.ts
 8  src/services/documents/**
 8  src/pages/CreateInvoicePage.tsx

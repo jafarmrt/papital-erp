@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { PeriodBucket, ReportRange } from '../../lib/reports/reportPeriods.js';
+import { correctedShareSum } from '../accounting/priceShareSum.js';
 import type { SalesDimension, SalesReportFilters } from '../../lib/reports/salesReport.js';
 
 /**
@@ -14,6 +15,8 @@ import type { SalesDimension, SalesReportFilters } from '../../lib/reports/sales
  *   سندهای همان ارز با مبلغ خودشان، و بهای ریالی کاردکس را با نرخ سند به آن ارز می‌برد.
  * - بها: جمع `total_price` ردیف‌های خروج (برای برگشت، ورود) فعال و غیرمعکوس همان سند و کالا؛ بی ردیف کاردکس، مقدار × میانگین
  *   موزون بهای جاری (همان پشتیبان سند حسابداری فروش).
+ * - v12: a purchase price corrected after the sale adds its share to the cost of the invoice (`correctedShareSum`). The share
+ *   of goods returned before the correction stands on the return, and the invoice counts it with them.
  */
 
 export interface SalesScope extends SalesReportFilters {
@@ -106,13 +109,23 @@ export function salesFactsCte(scope: SalesScope): SQL {
      GROUP BY di.document_id, di.item_id
   ),
   sales_kardex AS (
-    SELECT t.document_id, t.item_id, SUM(t.total_price) AS cost
-      FROM transactions t
-      JOIN sales_docs sd ON sd.id = t.document_id
-     WHERE t.is_deleted = 0
-       AND t.reversal_of_id IS NULL
-       AND t.type = CASE WHEN sd.kind = 'return' THEN 'in' ELSE 'out' END
-     GROUP BY t.document_id, t.item_id
+    SELECT own.document_id, own.item_id, own.cost + COALESCE(returned.share, 0) AS cost
+      FROM (
+        SELECT t.document_id, t.item_id, SUM(t.total_price + ${correctedShareSum(sql`t.id`)}) AS cost
+          FROM transactions t
+          JOIN sales_docs sd ON sd.id = t.document_id
+         WHERE t.is_deleted = 0
+           AND t.reversal_of_id IS NULL
+           AND t.type = CASE WHEN sd.kind = 'return' THEN 'in' ELSE 'out' END
+         GROUP BY t.document_id, t.item_id
+      ) own
+      LEFT JOIN (
+        SELECT r.return_of_document_id AS document_id, t.item_id, SUM(s.amount) AS share
+          FROM purchase_correction_shares s
+          JOIN transactions t ON t.id = s.transaction_id AND t.type = 'in'
+          JOIN documents r ON r.id = t.document_id AND r.type = 'return' AND r.return_of_document_id IS NOT NULL
+         GROUP BY r.return_of_document_id, t.item_id
+      ) returned ON returned.document_id = own.document_id AND returned.item_id = own.item_id
   ),
   ${bucketsCte(scope.buckets)},
   sales_facts AS (

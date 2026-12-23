@@ -7,6 +7,7 @@ import type { LedgerCheckVoucher, ReportLedgerCheck, VoidedLedgerDocument } from
 import type { ReportRange } from '../../lib/reports/reportPeriods.js';
 import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
 import { AccountMappingService } from '../accounting/accountMapping.service.js';
+import { PURCHASE_CORRECTION_MODULE } from '../accounting/priceShareVoucher.js';
 import { voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemRateSql, voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
 import { yearEndClosingVoucherSql } from '../accounting/yearEndClosingVouchers.js';
 import { voucherChainCte } from './voucherChain.js';
@@ -40,11 +41,36 @@ export interface LedgerRows {
   side: 'credit' | 'debit';
   /** only the vouchers of documents of these types, and their reversals */
   ofDocumentTypes?: readonly string[];
+  /** v12: with the vouchers of corrected purchase prices, by what they add to the supplier's account */
+  withPriceCorrections?: boolean;
 }
 
 type Row = Record<string, unknown>;
 
 const str = (value: unknown): string => fin(String(value ?? '0')).round(4).toString();
+
+/**
+ * v12: a corrected purchase price moves the stock, the cost of what was sold, a project and more, so its voucher is read by
+ * the one row the report counts: what it adds to the supplier's account. No void takes it back (`voucherSourceHint`).
+ */
+function correctionRowsSql(range: LedgerCheckRequest['range'], currency: string): SQL {
+  return sql`
+    SELECT ${journalVouchers.id}, ${journalVouchers.voucherNumber}, ${journalVouchers.status}, ${journalVouchers.date}, NULL::text, NULL::text, ${accounts.accountType}, ${voucherItemCurrencySql},
+           CASE WHEN ${voucherItemCurrencySql} = 'IRR' THEN 0 ELSE 0.5 + 0.00005 * ${voucherItemRateSql} END,
+           (${voucherItemReportAmountSql(journalVoucherItems.credit, currency)} - ${voucherItemReportAmountSql(journalVoucherItems.debit, currency)}),
+           NULL::int, false
+      FROM ${journalVoucherItems}
+      JOIN ${journalVouchers} ON ${journalVouchers.id} = ${journalVoucherItems.voucherId}
+      JOIN ${accounts} ON ${accounts.id} = ${journalVoucherItems.accountId}
+     WHERE ${and(
+    eq(journalVoucherItems.isDeleted, 0),
+    eq(journalVouchers.isDeleted, 0),
+    eq(journalVouchers.referenceModule, PURCHASE_CORRECTION_MODULE),
+    eq(accounts.accountType, 'liability'),
+    range.from === null ? sql`${journalVouchers.date} <= ${range.to}` : sql`${journalVouchers.date} >= ${range.from} AND ${journalVouchers.date} <= ${range.to}`,
+    voucherItemCurrencyCondition(currency),
+  )}`;
+}
 
 /** voucher rows of the range with the document behind each voucher (`ledger_rows`) */
 function ledgerRowsCte({ range, currency }: LedgerCheckRequest, rows: LedgerRows): SQL {
@@ -86,6 +112,7 @@ function ledgerRowsCte({ range, currency }: LedgerCheckRequest, rows: LedgerRows
      ${types ? sql`WHERE d.type IN (${sql.join(types.map(t => sql`${t}`), sql`, `)})
        -- a rial income row of a foreign document is its exchange difference; its donated goods are in the document's own currency
        AND NOT (r.account_type = 'revenue' AND r.row_currency = 'IRR' AND UPPER(COALESCE(NULLIF(d.currency, ''), 'IRR')) <> 'IRR')` : sql``}
+    ${rows.withPriceCorrections ? sql`UNION ALL ${correctionRowsSql(range, currency)}` : sql``}
   )`;
 }
 
@@ -129,7 +156,7 @@ export async function ledgerCheck(request: LedgerCheckRequest, rows: LedgerRows)
       SELECT COALESCE(SUM(l.amount) FILTER (WHERE l.status <> 'draft'), 0)::text AS approved,
              COALESCE(SUM(l.amount) FILTER (WHERE l.status = 'draft'), 0)::text AS draft,
              COALESCE(SUM(l.rounding), 0)::float8 AS rounding,
-             COALESCE(jsonb_agg(DISTINCT jsonb_build_object('code', l.account_code, 'name', l.account_name)), '[]'::jsonb) AS accounts
+             COALESCE(jsonb_agg(DISTINCT jsonb_build_object('code', l.account_code, 'name', l.account_name)) FILTER (WHERE l.account_code IS NOT NULL), '[]'::jsonb) AS accounts
         FROM ${rows.ofDocumentTypes ? sql`ledger_rows` : sql`voucher_rows`} l`),
     voidedDocuments(request, rows),
   ]);
@@ -172,8 +199,8 @@ export async function salesLedgerCheck(request: LedgerCheckRequest): Promise<Rep
  * v12: what the vouchers of the purchase documents put in the stock accounts, less the donated goods (their income row), which
  * the report counts at no price. The stock accounts also move with sales and production, so only the vouchers of receipts and
  * purchases count. The rows are taken by the type of their account, because an old voucher keeps the account that was mapped
- * then.
+ * then. v12: a price corrected later counts with its own voucher on its own day (`correctionRowsSql`).
  */
 export async function purchaseLedgerCheck(request: LedgerCheckRequest): Promise<ReportLedgerCheck> {
-  return ledgerCheck(request, { onAccounts: inArray(accounts.accountType, ['asset', 'revenue']), side: 'debit', ofDocumentTypes: PURCHASE_TYPES });
+  return ledgerCheck(request, { onAccounts: inArray(accounts.accountType, ['asset', 'revenue']), side: 'debit', ofDocumentTypes: PURCHASE_TYPES, withPriceCorrections: true });
 }

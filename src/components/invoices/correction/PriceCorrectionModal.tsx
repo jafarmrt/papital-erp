@@ -1,0 +1,140 @@
+import { useId, useRef, useState } from 'react';
+import { BadgePercent } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { useShownRial } from '../../../contexts/RialDisplayContext';
+import { usePriceCorrection } from '../../../hooks/invoices/usePriceCorrection';
+import {
+  backToIssued, changedLines, correctionInput, draftOfSheet, earliestCorrectionDay, overpaidAfter, recordBlock, type CorrectionDraft,
+} from '../../../lib/documents/priceCorrectionForm';
+import type { PurchaseCorrectionPreview, PurchaseCorrectionSheet } from '../../../lib/documents/purchaseCorrection';
+import { docAmountFormatOf, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
+import { errorMessageOf, formatPersianCode, formatPersianDate, getTodayIsoDate } from '../../../utils';
+import { ErrorStateView } from '../../common/ErrorStateView';
+import { JalaliDateInput } from '../../common/JalaliDateInput';
+import { Modal } from '../../common/Modal';
+import { PriceCorrectionHistory } from './PriceCorrectionHistory';
+import { PriceCorrectionLines } from './PriceCorrectionLines';
+import { PriceCorrectionPreview } from './PriceCorrectionPreview';
+
+interface PriceCorrectionModalProps {
+  document: InvoiceListDocument;
+  onClose: () => void;
+  onRecorded: () => void;
+}
+
+/**
+ * v12 (full review fixes, package 7): «اصلاح بهای خرید» of a receipt whose goods are already in stock. The user writes the
+ * right prices, sees what they change, and records them; the receipt itself stays as it was issued.
+ */
+export function PriceCorrectionModal({ document: doc, onClose, onRecorded }: PriceCorrectionModalProps) {
+  const correction = usePriceCorrection(doc.id);
+  const busy = correction.record.isPending;
+  return (
+    <Modal isOpen onClose={() => { if (!busy) onClose(); }} closeDisabled={busy} closeOnBackdropClick={false} size="2xl" layerClassName="z-[60]" icon={<BadgePercent size={20} />}
+      title={`اصلاح بهای خرید سند ${formatPersianCode(doc.ref_number)}`}>
+      {correction.sheet.data
+        ? <CorrectionForm key={correction.sheet.data.version} doc={doc} sheet={correction.sheet.data} correction={correction} onClose={onClose} onRecorded={onRecorded} />
+        : correction.sheet.isError
+          ? <ErrorStateView compact title="ردیف‌های سند خوانده نشد" description={errorMessageOf(correction.sheet.error) || undefined} onRetry={async () => { await correction.sheet.refetch(); }} />
+          : <p className="py-10 text-center text-xs text-slate-500">در حال خواندن ردیف‌های سند...</p>}
+    </Modal>
+  );
+}
+
+interface CorrectionFormProps {
+  doc: InvoiceListDocument;
+  sheet: PurchaseCorrectionSheet;
+  correction: ReturnType<typeof usePriceCorrection>;
+  onClose: () => void;
+  onRecorded: () => void;
+}
+
+function CorrectionForm({ doc, sheet, correction, onClose, onRecorded }: CorrectionFormProps) {
+  const fieldId = useId();
+  const rial = useShownRial();
+  const amounts = docAmountFormatOf(sheet.currency, rial);
+  const [draft, setDraft] = useState<CorrectionDraft>(() => draftOfSheet(sheet, getTodayIsoDate()));
+  const [preview, setPreview] = useState<PurchaseCorrectionPreview | null>(null);
+  const [error, setError] = useState('');
+  const sending = useRef(false);
+  const changed = changedLines(sheet, draft);
+  const earliest = earliestCorrectionDay(sheet, changed);
+  const busy = correction.record.isPending || correction.preview.isPending;
+
+  /** another price or day asks for the preview again; the reason does not */
+  const change = (next: CorrectionDraft) => { setDraft(next); setPreview(null); setError(''); };
+
+  const send = async (work: () => Promise<void>) => {
+    if (sending.current) return;
+    sending.current = true;
+    setError('');
+    try {
+      await work();
+    } catch (err) {
+      setPreview(null);
+      setError(errorMessageOf(err) || 'اصلاح قیمت انجام نشد.');
+    } finally {
+      sending.current = false;
+    }
+  };
+  const showPreview = () => send(async () => {
+    if (changed.length === 0) setError('هنوز هیچ قیمتی عوض نشده است.');
+    else setPreview(await correction.preview.mutateAsync(correctionInput(sheet, draft)));
+  });
+  const record = () => send(async () => {
+    const block = recordBlock(draft, changed);
+    if (block) { setError(block); return; }
+    await correction.record.mutateAsync(correctionInput(sheet, draft));
+    toast.success('قیمت خرید اصلاح شد');
+    onRecorded();
+  });
+
+  return (
+    <div className="space-y-4">
+      <p className="text-xs leading-6 text-slate-600">
+        قیمت درست را بنویسید. خود سند عوض نمی‌شود؛ اختلاف قیمت در تاریخ اصلاح به حساب تأمین‌کننده، ارزش انبار و بهای کالایی که رفته می‌نشیند.
+      </p>
+      <PriceCorrectionLines sheet={sheet} lines={draft.lines} amounts={amounts} disabled={busy}
+        onChange={(id, part) => change({ ...draft, lines: draft.lines.map(l => (l.documentItemId === id ? { ...l, ...part } : l)) })} />
+      {sheet.corrections.length > 0 && (
+        <button type="button" disabled={busy} onClick={() => change(backToIssued(sheet, draft))}
+          className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer disabled:opacity-50">برگرداندن قیمت‌ها به قیمت خود رسید</button>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div>
+          <label htmlFor={`${fieldId}-date`} className="block text-xs font-bold text-slate-700 mb-1">تاریخ اصلاح</label>
+          <JalaliDateInput id={`${fieldId}-date`} value={draft.date} disabled={busy} onChange={date => change({ ...draft, date })}
+            className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50" />
+          {earliest && <p className="mt-1 text-[11px] text-slate-500">از {formatPersianDate(earliest)} به بعد، چون کالا تا آن روز گردش داشته است.</p>}
+        </div>
+        <div className="sm:col-span-2">
+          <label htmlFor={`${fieldId}-reason`} className="block text-xs font-bold text-slate-700 mb-1">دلیل اصلاح <span className="text-rose-500">*</span></label>
+          <input id={`${fieldId}-reason`} value={draft.reason} maxLength={500} disabled={busy} placeholder="مثال: یک صفر اضافه زده شده بود"
+            onChange={e => { setDraft({ ...draft, reason: e.target.value }); setError(''); }}
+            className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50 focus:outline-none focus:border-indigo-400" />
+        </div>
+      </div>
+
+      {preview && <PriceCorrectionPreview preview={preview} partyName={sheet.partyName} overpaid={overpaidAfter(doc, preview.amount)} amounts={amounts} rial={rial} />}
+      {error && <p role="alert" className="text-xs font-bold leading-6 text-rose-600">{error}</p>}
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={onClose} disabled={busy}
+          className="px-4 py-2 text-xs font-bold border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer disabled:opacity-50">انصراف</button>
+        {preview ? (
+          <button type="button" onClick={() => void record()} disabled={busy}
+            className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-50">
+            {correction.record.isPending ? 'در حال ثبت...' : 'ثبت اصلاح'}
+          </button>
+        ) : (
+          <button type="button" onClick={() => void showPreview()} disabled={busy}
+            className="px-4 py-2 text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white rounded-xl cursor-pointer disabled:opacity-50">
+            {correction.preview.isPending ? 'در حال محاسبه...' : 'نشان بده چه می‌شود'}
+          </button>
+        )}
+      </div>
+      <PriceCorrectionHistory corrections={sheet.corrections} amounts={amounts} />
+    </div>
+  );
+}

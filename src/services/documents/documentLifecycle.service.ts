@@ -17,6 +17,8 @@ import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { VoucherSyncService } from '../accounting/voucherSync.service.js';
 import { VoucherService } from '../accounting/voucher.service.js';
 import { postVoidResidueVoucher, type VoidResidueLine } from '../accounting/voidResidueVoucher.js';
+import { postPriceShareReturn, type PriceShareReturn } from '../accounting/priceShareVoucher.js';
+import { correctedShareOf, correctedSharesPerUnit, withCorrectedShare } from '../inventory/priceCorrectionShares.js';
 import { resolveWarehouseCode } from '../inventory/warehouseResolver.js';
 import { LockHierarchyLevel, sortIdsForLocking, withOrderedLocks } from '../../lib/lockOrder.js';
 import { logger } from '../../middleware/logger.js';
@@ -25,7 +27,7 @@ import { DocumentStockEngine } from './documentStockEngine.service.js';
 import { money } from '../../lib/money.js';
 import { releaseReservationsForDocument, restoreReservationsForDocument } from './projectReservationRelease.js';
 import { assertVoidKeepsStockHistory } from '../inventory/voidStockHistory.js';
-import { assertVoidHasNoReturns, assertVoidHasNoTreasuryRows, recordVoidEvents } from './voidDependents.js';
+import { assertVoidHasNoPriceCorrection, assertVoidHasNoReturns, assertVoidHasNoTreasuryRows, recordVoidEvents } from './voidDependents.js';
 import { assertPayableCoversSettlement, documentIsSettled } from './settledDocumentEdit.js';
 import { stampDocumentRunningAccount, syncRunningAccountAfterFinalize } from './documentRunningAccount.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
@@ -366,6 +368,7 @@ export class DocumentLifecycleService {
       await assertVoidOutsideClosedYears(tx, { id: doc.id, refNumber: doc.refNumber, type: doc.type });
       // v9.0.271 (TD-773، ت۴ الف): فاکتوری که برگشت ابطال‌نشده دارد باطل نمی‌شود (۴۰۹ با فهرست برگشت‌ها)
       await assertVoidHasNoReturns(tx, { id: doc.id, refNumber: doc.refNumber });
+      await assertVoidHasNoPriceCorrection(tx, { id: doc.id, refNumber: doc.refNumber });
       // v9.0.272 (TD-779، ت۴ الف): و نه سندی که دریافت یا پرداخت زنده خزانه دارد (۴۰۹ با فهرست آن‌ها)
       await assertVoidHasNoTreasuryRows(tx, { id: doc.id, refNumber: doc.refNumber });
       // v9.0.337 (TD-785): سند و ردیف‌هایش پیش از ابطال برای تنها ردیف ممیزی ابطال
@@ -404,6 +407,8 @@ export class DocumentLifecycleService {
       await assertTransferVoidKeepsReservations(tx, originalTxs.filter(t => t.documentType === 'transfer' && t.type === 'in' && !t.reversalOfId));
 
       await tx.update(transactions).set({ isDeleted: 1 }).where(eq(transactions.documentId, doc.id));
+      // v12: goods whose purchase price was corrected since they moved come back (or leave again) at the corrected cost
+      const priceShares = await correctedSharesPerUnit(tx, originalTxs.map(t => t.id));
 
       // v9.0.110 (TD-482): a reversal of a row without a warehouse names the warehouse its stock comes back to (the
       // default one, as in step 4), never the ledger alias 'default' that a warehouse code could also be
@@ -416,8 +421,8 @@ export class DocumentLifecycleService {
             documentId: doc.id,
             type: orig.type === 'in' ? 'out' : 'in',
             quantity: origQty,
-            unitPrice: money(orig.unitPrice),
-            totalPrice: money(orig.totalPrice),
+            unitPrice: money(withCorrectedShare(orig.unitPrice, priceShares.get(orig.id))),
+            totalPrice: money(fin(orig.totalPrice ?? 0).add(correctedShareOf(origQty, priceShares.get(orig.id)))),
             date: nowIso,
             documentType: orig.documentType || doc.type,
             documentRef: `REV-${orig.documentRef || doc.refNumber || id}`,
@@ -437,6 +442,7 @@ export class DocumentLifecycleService {
         const defaultWh = await resolveWarehouseCode(tx, '');
         // v10.0.84 (TD-1147): what each reversal leaves in the inventory accounts with no stock behind it
         const residues: VoidResidueLine[] = [];
+        const returnedShares: PriceShareReturn[] = [];
 
         // C-01 & F3: موجودی انبار منحصراً بر اساس گردش واقعی تراکنش‌های ثبت‌شده (originalTxs) معکوس می‌شود؛
         // در اسناد انبارگردانی فقط انحراف (variance) ثبت شده بود و نباید کل physical_stock برگشت داده شود.
@@ -445,15 +451,18 @@ export class DocumentLifecycleService {
             const origQty = Number(orig.quantity) || 0;
             if (origQty > 0) {
               const targetLoc = (orig.location || '').trim() || defaultWh;
-              residues.push(await DocumentStockEngine.applyStockReversal(tx, {
+              const share = priceShares.get(orig.id);
+              const reversed = await DocumentStockEngine.applyStockReversal(tx, {
                 itemId: orig.itemId,
                 quantity: origQty,
                 originalDirection: orig.type as 'in' | 'out',
-                unitPrice: orig.unitPrice ?? 0,
+                unitPrice: withCorrectedShare(orig.unitPrice, share).toString(),
                 location: targetLoc,
                 // v9.0.80 (TD-489): حواله انتقال بین انبارها فقط مقدار را جابه‌جا کرده بود؛ ابطالش هم WAC را تغییر نمی‌دهد
                 quantityOnly: orig.documentType === 'transfer', ...reversalEvent,
-              }));
+              });
+              residues.push(reversed);
+              if (share) returnedShares.push({ itemType: reversed.itemType, use: share.use, amount: correctedShareOf(origQty, share).multiply(orig.type === 'in' ? -1 : 1) });
             }
           }
         } else if (doc.type !== 'audit') {
@@ -516,6 +525,7 @@ export class DocumentLifecycleService {
             externalTx: tx,
           });
         }
+        await postPriceShareReturn(tx, { sourceId: id, refNumber: doc.refNumber || String(id), date: await businessTodayIsoDate(), username: deletedByUser }, returnedShares);
         // v10.0.84 (TD-1147, ت۱۵ الف): the value left behind goes to «کسری و اضافات انبار» as a draft voucher
         await postVoidResidueVoucher({
           documentId: id, refNumber: doc.refNumber || String(id), date: await businessTodayIsoDate(), username: deletedByUser,

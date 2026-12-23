@@ -249,5 +249,13 @@ async function healthListCase(h: Harness, wrong: string[]): Promise<string> {
   await h.q(`UPDATE documents SET status = 'draft' WHERE id = $1`, [docId]);
   if ((await list()).count !== before.count) wrong.push('a draft is listed');
   await h.q(`UPDATE documents SET status = 'final' WHERE id = $1`, [docId]);
+  // the price correction says that the goods of the first line were really free: the line leaves the list, nothing is booked
+  const sheet = (await h.get(`/api/documents/${docId}/price-corrections`)).body as { version: number; lines: Array<{ documentItemId: number; quantity: number }> };
+  const free = sheet.lines.find(l => l.quantity === 2);
+  const said = await h.post(`/api/documents/${docId}/price-corrections`, {
+    version: sheet.version, reason: 'the supplier sent it free', lines: [{ documentItemId: free?.documentItemId, unitPrice: 0, discount: 0, donated: true }],
+  });
+  answered(wrong, 'marking a listed line free', said, 201);
+  if ((await list()).count !== before.count + 1) wrong.push('a line said to be free by a correction is still listed');
   return 'Two unsaid free lines of a final receipt are listed; donated lines, priced lines and drafts are not.';
 }

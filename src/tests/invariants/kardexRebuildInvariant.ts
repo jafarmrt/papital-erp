@@ -18,6 +18,7 @@ interface KardexAllRow extends Record<string, unknown> {
   document_ref: string | null;
   reversal_of_id: number | null;
   is_deleted: number;
+  total_price: string;
   location: string | null;
   day: string;
 }
@@ -56,7 +57,7 @@ export async function checkKardexRebuildWac(scope: InvariantScope): Promise<Inva
     [scope.itemIds]
   );
   const all = await rows<KardexAllRow>(
-    `SELECT id, item_id, type, quantity::text AS quantity, COALESCE(unit_price, 0)::text AS unit_price,
+    `SELECT id, item_id, type, quantity::text AS quantity, COALESCE(unit_price, 0)::text AS unit_price, COALESCE(total_price, 0)::text AS total_price,
             document_type, document_ref, reversal_of_id, COALESCE(is_deleted, 0) AS is_deleted, location,
             to_char(date, 'YYYY-MM-DD') AS day
        FROM transactions WHERE item_id = ANY($1::int[]) ORDER BY id`,
@@ -81,7 +82,7 @@ export async function checkKardexRebuildWac(scope: InvariantScope): Promise<Inva
   const violations: InvariantViolation[] = [];
   for (const it of live) {
     const replay = replayKardexWac((rowsByItem.get(it.id) ?? []).map(t => ({
-      id: t.id, type: t.type, quantity: t.quantity, unitPrice: t.unit_price, documentType: t.document_type,
+      id: t.id, type: t.type, quantity: t.quantity, unitPrice: t.unit_price, totalPrice: t.total_price, documentType: t.document_type,
       documentRef: t.document_ref, reversalOfId: t.reversal_of_id, isDeleted: t.is_deleted,
     })), it.wac);
     const liveWac = fin(it.wac);

@@ -1,6 +1,6 @@
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { InventoryCostKind, InventoryLastCost } from '../../lib/reports/inventoryValueReport.js';
-import { KARDEX_WAC_TOLERANCE, createKardexReplayer, replayKardexWac, type KardexReplayRow } from './kardexReplay.js';
+import { KARDEX_VALUE_TYPE, KARDEX_WAC_TOLERANCE, createKardexReplayer, replayKardexWac, type KardexReplayRow } from './kardexReplay.js';
 import type { LedgerWarehouseRef } from './warehouseResolver.js';
 
 /**
@@ -16,6 +16,8 @@ import type { LedgerWarehouseRef } from './warehouseResolver.js';
  *   first cost after the day has none on that day, as the ledger has none for it.
  * - The cost comes from the last movement that brought one. Surplus stock of a count is taken in at the cost the item has, so
  *   a count is named only when it brought another one, or when no movement before it is known as the source.
+ * - A purchase price corrected later counts from the day of the correction (`value` row). It moves no goods, so an item
+ *   that stood still before it still does.
  */
 export interface KardexDayRow extends KardexReplayRow {
   itemId: number;
@@ -82,6 +84,10 @@ export function stockDayValue(
     const costBefore = unitCost;
     const step = replayer.apply(row);
     if (step) unitCost = step.wac;
+    if (row.type === KARDEX_VALUE_TYPE) {
+      if (!unitCost.equals(costBefore)) lastCost = { kind: 'price_correction', date: row.day, ref: row.documentRef };
+      continue;
+    }
     // a voided row and its reversal cancel out and are no movement
     if (row.isDeleted === 1 || original?.isDeleted === 1) continue;
 

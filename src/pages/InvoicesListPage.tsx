@@ -58,6 +58,7 @@ export default function InvoicesListPage() {
           setSettlementDoc={actions.setSettlementDoc}
           printFromDetails={actions.printFromDetails}
           loadData={loadData}
+          reload={() => { void actions.handleOpenDetails(selectedDocDetails); }}
           canSettle={actions.access.settle}
         />
       )}
