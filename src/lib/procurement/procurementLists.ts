@@ -37,6 +37,17 @@ export function requisitionStatusesOf(filter: string | undefined): readonly stri
   return statuses.length > 0 ? statuses : null;
 }
 
+/** Package 8: the procurement desk's address with a status filter on; `requisitionStatusFromAddress` reads it back */
+export function requisitionListAddress(status: RequisitionStatusFilter): string {
+  return status === 'all' ? '/procurement' : `/procurement?status=${status}`;
+}
+
+/** The status filter the desk opens with; one that has no tab there is «all» */
+export function requisitionStatusFromAddress(params: URLSearchParams): RequisitionStatusFilter {
+  const status = params.get('status');
+  return REQUISITION_DESK_STATUS_TABS.find(tab => tab.id === status)?.id ?? 'all';
+}
+
 /** زبانه‌های وضعیت میز تدارکات */
 export const REQUISITION_DESK_STATUS_TABS: ReadonlyArray<{ id: RequisitionStatusFilter; label: string }> = [
   { id: 'all', label: 'همه درخواست‌ها' },

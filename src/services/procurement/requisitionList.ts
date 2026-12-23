@@ -75,6 +75,12 @@ export async function requisitionDtos(db: DbExecutor, rows: Array<typeof purchas
   }));
 }
 
+/** How many requisitions `listRequisitions` holds with this filter */
+export async function countRequisitions(filter: GetRequisitionsFilter, db: DbExecutor): Promise<number> {
+  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(purchaseRequisitions).where(requisitionListConditions(filter));
+  return Number(row?.count ?? 0);
+}
+
 /**
  * v9.0.353 (TD-697، B10-10): فهرست درخواست‌های خرید با فیلتر وضعیت گروهی، جست‌وجو در کالاهای درخواست و شمار سفارش‌های
  * هر درخواست، همه در SQL؛ سقف صفحه همان `PROCUREMENT_LIST_MAX_LIMIT` Zod است و پاسخ صفحه و سقف به‌کاررفته را برمی‌گرداند.
@@ -85,12 +91,12 @@ export async function listRequisitions(
 ): Promise<{ data: PurchaseRequisition[]; total: number; page: number; limit: number }> {
   const { page, limit } = procurementListPage(filter.page, filter.limit);
   const where = requisitionListConditions(filter);
-  const [countRes] = await db.select({ count: sql<number>`count(*)::int` }).from(purchaseRequisitions).where(where);
+  const total = await countRequisitions(filter, db);
   const rows = await db.select()
     .from(purchaseRequisitions)
     .where(where)
     .orderBy(desc(purchaseRequisitions.id))
     .limit(limit)
     .offset((page - 1) * limit);
-  return { data: await requisitionDtos(db, rows), total: Number(countRes?.count ?? 0), page, limit };
+  return { data: await requisitionDtos(db, rows), total, page, limit };
 }

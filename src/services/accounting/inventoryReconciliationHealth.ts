@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { DOCUMENT_STOCK_DIRECTIONS } from '../../lib/documents/documentDirection.js';
 import { fin } from '../../lib/financialDecimal.js';
@@ -53,18 +53,22 @@ const ONE_RIAL = '1';
  * Other rial vouchers keep the 4-decimal Kardex amount.
  * The voided rows are read by id from the reversals (UNION ALL, not OR EXISTS): `reversal_of_id` has no index, and on a
  * few hundred thousand Kardex rows the OR form scanned the table once per voided row.
+ *
+ * v12: `asOf` bounds it to the rows up to that day and `includeDrafts` counts the foreign rows of draft vouchers too, for
+ * the stock value report, which compares a past day with the approved and the draft vouchers together.
  */
-export async function inventoryRoundingAllowance(): Promise<string> {
+export async function inventoryRoundingAllowance({ asOf, includeDrafts = false }: { asOf?: string; includeDrafts?: boolean } = {}): Promise<string> {
   const wip = await AccountMappingService.getWorkInProgressAccount();
+  const until = (column: SQL) => (asOf ? sql`AND ${column} < (${asOf}::date + 1)` : sql``);
   const res = await orm.execute(sql`
     WITH history AS (
       SELECT t.id, t.item_id, t.type, t.quantity, t.reversal_of_id, COALESCE(t.document_type, '') AS document_type
         FROM transactions t
-       WHERE t.is_deleted = 0
+       WHERE t.is_deleted = 0 ${until(sql`t.date`)}
       UNION ALL
       SELECT t.id, t.item_id, t.type, t.quantity, t.reversal_of_id, COALESCE(t.document_type, '') AS document_type
         FROM transactions t
-       WHERE t.is_deleted = 1
+       WHERE t.is_deleted = 1 ${until(sql`t.date`)}
          AND t.id IN (SELECT r.reversal_of_id FROM transactions r WHERE r.is_deleted = 0 AND r.reversal_of_id IS NOT NULL)
     ), running AS (
       SELECT h.*, SUM(CASE WHEN h.type IN ('in', 'transfer_in') THEN h.quantity ELSE -h.quantity END)
@@ -81,18 +85,19 @@ export async function inventoryRoundingAllowance(): Promise<string> {
         FROM journal_voucher_items vi
         JOIN journal_vouchers v ON v.id = vi.voucher_id AND v.is_deleted = 0
         JOIN accounts a ON a.id = vi.account_id AND a.is_deleted = 0
-       WHERE vi.is_deleted = 0 AND v.status IN ('approved', 'permanent')
+       WHERE vi.is_deleted = 0 AND v.status IN (${includeDrafts ? sql`'draft', ` : sql``}'approved', 'permanent')
+         ${asOf ? sql`AND v.date <= ${asOf}` : sql``}
          AND UPPER(COALESCE(NULLIF(vi.currency, ''), NULLIF(v.currency, ''), 'IRR')) <> 'IRR'
          AND a.code LIKE '14%' AND vi.account_id <> ${wip?.id ?? 0}
     ), residue AS (
       SELECT ${HALF_RIAL}::numeric * COUNT(*) AS allowance
         FROM transactions r
         JOIN transactions o ON o.id = r.reversal_of_id
-       WHERE r.is_deleted = 0 AND o.type = 'in' AND COALESCE(o.document_type, '') <> 'transfer'
+       WHERE r.is_deleted = 0 AND o.type = 'in' AND COALESCE(o.document_type, '') <> 'transfer' ${until(sql`r.date`)}
     ), legacy AS (
       SELECT 2 * ${HALF_RIAL}::numeric * COUNT(*) AS allowance
         FROM documents d
-       WHERE d.is_deleted = 1 AND d.status = 'final' AND d.type IN (${INCOMING_TYPES})
+       WHERE d.is_deleted = 1 AND d.status = 'final' AND d.type IN (${INCOMING_TYPES}) ${until(sql`d.date`)}
          AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.document_id = d.id AND t.is_deleted = 0)
     )
     SELECT ((SELECT allowance FROM wac) + (SELECT allowance FROM rial) + (SELECT allowance FROM residue)

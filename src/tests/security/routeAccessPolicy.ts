@@ -52,7 +52,7 @@ export const LOGIN_ONLY_ROUTES = new Set([
   'GET /api/social/birthdays', 'PUT /api/social/birthdays/:personnelId/greeting', 'DELETE /api/social/birthdays/:personnelId/greeting',
   'GET /api/social/presence', 'GET /api/social/preferences', 'PUT /api/social/preferences', 'GET /api/social/whats-new', 'POST /api/social/whats-new/dismiss',
   'POST /api/drafts', 'GET /api/drafts/:entityType', 'GET /api/drafts', 'DELETE /api/drafts/:entityType', 'DELETE /api/drafts/id/:id',
-  'GET /api/attachments/:id', 'GET /api/piecework/payrolls/mine',
+  'GET /api/attachments/:id', 'GET /api/piecework/payrolls/mine', 'GET /api/dashboard/my-work',
   // v10.1.38 (messenger plan part 1): the user's own messenger links
   'GET /api/messenger/links/mine', 'POST /api/messenger/links/:messenger/code', 'POST /api/messenger/links/:messenger/test', 'DELETE /api/messenger/links/:messenger',
   // v10.1.41 (messenger plan part 2): the user's own «در پیام‌رسان هم بفرست» choices

@@ -59,6 +59,7 @@ export const QUERY_KEYS = {
     all: ['stats'] as const,
     general: () => ['stats', 'general'] as const,
     bi: () => ['stats', 'bi'] as const,
+    myWork: () => ['stats', 'my-work'] as const,
   },
 
   // Categories
@@ -281,6 +282,8 @@ export const QUERY_KEYS = {
     // v10.1.15 (D-03 بخش ۴): نمودارهای فروش، گزارش خرید و ابزارک فروش پیشخوان
     salesCharts: (params: Record<string, unknown> | object) => ['reports', 'sales-charts', params] as const,
     purchases: (params: Record<string, unknown> | object) => ['reports', 'purchases', params] as const,
+    // v12: the stock value of a day
+    inventoryValue: (params: Record<string, unknown> | object) => ['reports', 'inventory-value', params] as const,
     dashboardSummary: ['reports', 'dashboard-summary'] as const,
   },
 

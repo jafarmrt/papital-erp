@@ -25,14 +25,15 @@ const SALES_RETURN_ACCOUNT_CODE = '5101';
 const PURCHASE_TYPES = ['receipt', 'purchase'];
 
 export interface LedgerCheckRequest {
-  range: ReportRange;
+  /** without a start: the balance at the end of the last day, from the beginning of the books */
+  range: ReportRange | { from: null; to: string };
   currency: string;
   /** the figure of the report */
   reportNet: string;
   voidedLimit: number;
 }
 
-interface LedgerRows {
+export interface LedgerRows {
   /** the accounts of the vouchers that hold the figure */
   onAccounts: SQL;
   /** the side the report counts as plus */
@@ -62,8 +63,9 @@ function ledgerRowsCte({ range, currency }: LedgerCheckRequest, rows: LedgerRows
     eq(journalVoucherItems.isDeleted, 0),
     eq(journalVouchers.isDeleted, 0),
     inArray(journalVouchers.status, ['draft', 'approved', 'permanent']),
-    sql`${journalVouchers.date} >= ${range.from} AND ${journalVouchers.date} <= ${range.to}`,
-    sql`NOT ${yearEndClosingVoucherSql}`,
+    range.from === null ? sql`${journalVouchers.date} <= ${range.to}` : sql`${journalVouchers.date} >= ${range.from} AND ${journalVouchers.date} <= ${range.to}`,
+    // a balance keeps the closing vouchers of earlier years, which the opening voucher after them brings back (`yearEndClosingCutoff`)
+    range.from === null ? sql`NOT (${yearEndClosingVoucherSql} AND ${journalVouchers.date} >= ${range.to})` : sql`NOT ${yearEndClosingVoucherSql}`,
     voucherItemCurrencyCondition(currency),
     rows.onAccounts,
   )}
@@ -121,14 +123,14 @@ async function voidedDocuments(request: LedgerCheckRequest, rows: LedgerRows): P
   };
 }
 
-async function ledgerCheck(request: LedgerCheckRequest, rows: LedgerRows): Promise<ReportLedgerCheck> {
+export async function ledgerCheck(request: LedgerCheckRequest, rows: LedgerRows): Promise<ReportLedgerCheck> {
   const [summary, voided] = await Promise.all([
     orm.execute(sql`WITH RECURSIVE ${ledgerRowsCte(request, rows)}
       SELECT COALESCE(SUM(l.amount) FILTER (WHERE l.status <> 'draft'), 0)::text AS approved,
              COALESCE(SUM(l.amount) FILTER (WHERE l.status = 'draft'), 0)::text AS draft,
              COALESCE(SUM(l.rounding), 0)::float8 AS rounding,
              COALESCE(jsonb_agg(DISTINCT jsonb_build_object('code', l.account_code, 'name', l.account_name)), '[]'::jsonb) AS accounts
-        FROM ledger_rows l`),
+        FROM ${rows.ofDocumentTypes ? sql`ledger_rows` : sql`voucher_rows`} l`),
     voidedDocuments(request, rows),
   ]);
   const row = (summary.rows as Row[])[0] ?? {};

@@ -10679,6 +10679,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runTransferCodeLifecycleTests(shouldRun));
   const { runRecordVersionTests } = await import('../regression/recordVersionTests.js');
   results.push(...await runRecordVersionTests(shouldRun));
+  const { runMyWorkTests } = await import('../regression/myWorkTests.js');
+  results.push(...await runMyWorkTests(shouldRun));
   // Package 6 (v9.0.96, TD-496): the warehouse chart counts items with stock, not quantities of different units
   const { runWarehouseItemCountTests } = await import('../regression/warehouseItemCountTests.js');
   results.push(...await runWarehouseItemCountTests(shouldRun));
@@ -10771,6 +10773,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPurchaseReportTests(shouldRun));
   const { runLedgerCheckVoidedTests } = await import('../regression/ledgerCheckVoidedTests.js');
   results.push(...await runLedgerCheckVoidedTests(shouldRun));
+  // v12: the stock value of a day beside the ledger
+  const { runInventoryValueReportTests } = await import('../regression/inventoryValueReportTests.js');
+  results.push(...await runInventoryValueReportTests(shouldRun));
   const { runSalesEventsTests } = await import('../regression/salesEventsTests.js');
   results.push(...await runSalesEventsTests(shouldRun));
   // Package 8 PR D (v9.0.323+): lead link of a document edit, stock count lines, production receipts, return lookup, numbers

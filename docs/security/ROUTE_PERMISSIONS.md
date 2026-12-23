@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 719
+تعداد مسیرها: 721
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -169,6 +169,7 @@
 | GET | `/api/daily-logs/stats` | daily_logs.view |
 | GET | `/api/daily-logs/summary-report` | daily_logs.manage_all |
 | GET | `/api/dashboard-bi-stats` | reports.view \| warehouse.view |
+| GET | `/api/dashboard/my-work` | login-only |
 | GET | `/api/documents` | documents.view \| documents.create \| documents.edit \| audit.view |
 | POST | `/api/documents` | documents.create \| documents.finalize \| warehouse.in \| warehouse.out \| audit.apply \| warehouse.production_receipt |
 | DELETE | `/api/documents/:id` | documents.delete \| documents.void_stock |
@@ -426,6 +427,7 @@
 | DELETE | `/api/record-attachments/:entityType/:id/:attachmentId` | documents.edit \| documents.create \| documents.finalize \| warehouse.in \| warehouse.out \| warehouse.transfer \| warehouse.production_receipt \| accounting.treasury \| accounting.cheques \| accounting.vouchers |
 | GET | `/api/reports/aging` | accounting.reports |
 | GET | `/api/reports/dashboard-summary` | reports.sales \| accounting.reports |
+| GET | `/api/reports/inventory-value` | reports.inventory_value |
 | GET | `/api/reports/purchases` | reports.purchases |
 | GET | `/api/reports/sales` | reports.sales |
 | GET | `/api/reports/sales/charts` | reports.sales |
