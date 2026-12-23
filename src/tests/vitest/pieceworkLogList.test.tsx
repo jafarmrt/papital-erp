@@ -103,6 +103,20 @@ describe('piecework work log list is paged on the server (TD-811)', () => {
     expect(preview.get('page')).toBeNull();
   });
 
+  it('pending logs that were not read are said so, not taken as «no work» (full review, package 9)', async () => {
+    render(<HookProbe />);
+    await waitFor(() => expect(hook.logsTotal).toBe(250));
+    logsFail = true;
+    act(() => {
+      hook.setIsPayrollModalOpen(true);
+      hook.setPayrollPersonnelId(5);
+      hook.setPayrollStartDate('1405/06/01');
+      hook.setPayrollEndDate('1405/06/31');
+    });
+    await waitFor(() => expect(hook.payrollPreviewRead.error).toBeTruthy());
+    expect(hook.payrollPreviewRead.known).toBe(false);
+  });
+
   it('the pagination bar shows the count and sum of every match and moves between pages', () => {
     const onPageChange = vi.fn();
     render(<PieceworkLogsPagination state={{ page: 1, pageCount: 3, total: 250, totalAmount: 5000, onPageChange }} loading={false} />);

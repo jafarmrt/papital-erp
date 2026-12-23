@@ -95,12 +95,12 @@ export function DailyLogsMentionsWidget({
           </div>
 
           {/* Progress Bar */}
-          <div className="w-full bg-blue-200/60 h-1.5 rounded-full mt-2 overflow-hidden">
+          {stats && <div className="w-full bg-blue-200/60 h-1.5 rounded-full mt-2 overflow-hidden">
             <div
               className="bg-blue-600 h-full rounded-full transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
             />
-          </div>
+          </div>}
         </div>
 
         {canCreate && (

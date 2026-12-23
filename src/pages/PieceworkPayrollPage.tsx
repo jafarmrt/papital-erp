@@ -141,6 +141,7 @@ export function PieceworkPayrollPage() {
     handleSaveCustomRate,
     handleOpenPayrollModal,
     payrollPreviewLogs,
+    payrollPreviewRead,
     handleGeneratePayroll,
     isSavingPayroll,
     handleViewPayslip,
@@ -340,6 +341,7 @@ export function PieceworkPayrollPage() {
         payrollNotes={payrollNotes}
         setPayrollNotes={setPayrollNotes}
         payrollPreviewLogs={payrollPreviewLogs}
+        payrollPreviewRead={payrollPreviewRead}
         allowNoLogs={payrollFixedIncluded}
         fixedRemainingHint={payrollFixedRemainingHint}
         advanceDeduction={payrollAdvanceDeduction}

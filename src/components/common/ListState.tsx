@@ -65,7 +65,8 @@ function EmptyText({ empty, className }: { empty: ReactNode; className: string }
 
 /**
  * What stands in place of the rows of a list that has none (full review, package 9): loading, a failed read with «تلاش
- * دوباره», or the empty text; the one place that decides between them. Shown under the list's own test for no rows:
+ * دوباره», or the empty text (after a refresh that failed the earlier answer's empty text stays, with the failure above
+ * it); the one place that decides between them. Shown under the list's own test for no rows:
  * `rows.length === 0 && <ListState read={readStateOf(query)} empty="…" />`. In a table use `ListStateRow`.
  * Guard: `scripts/empty-list-states.ts`, Vitest `listStateGuard.test.ts`.
  */
@@ -74,7 +75,7 @@ export function ListState({ read, empty, failedTitle = READ_FAILED_TITLE, loadin
     // an earlier answer is on hand (an empty day, a search with no match): it stays, with the failure said above it
     return (
       <>
-        <ReadNotice read={read} title={REFRESH_FAILED_TITLE} className="m-2 text-start" />
+        <ReadNotice read={read} title={REFRESH_FAILED_TITLE} className={`m-2 text-start ${className}`} />
         <EmptyText empty={empty} className={className} />
       </>
     );

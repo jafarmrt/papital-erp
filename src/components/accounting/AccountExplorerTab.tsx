@@ -16,7 +16,7 @@ import { DialogLayer } from '../common/DialogLayer';
 import { personnelServerSearchUrl } from '../../lib/personnel/personnelList';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { pickListServerSearchUrl } from '../../lib/permissions/pickListCap';
-import { ListStateRow } from '../common/ListState';
+import { ListStateRow, ReadNotice, REFRESH_FAILED_TITLE } from '../common/ListState';
 import { knownCount, UNKNOWN_NUMBER } from '../../lib/readState';
 
 interface AccountExplorerTabProps {
@@ -601,7 +601,7 @@ export function AccountExplorerTab({
         </div>
       )}
 
-      {/* Summary KPI Cards for Active Selection: «—» until the ledger is read; a failed read is said in the table below */}
+      {/* Summary KPI Cards for Active Selection: «—» until the ledger is read; a failed read is said below */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-2xs space-y-1">
           <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-medium">
@@ -665,6 +665,7 @@ export function AccountExplorerTab({
           )}
         </div>
 
+        {transactions.length > 0 && <ReadNotice read={ledgerRead} title={REFRESH_FAILED_TITLE} className="m-3" />}
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right">
             <thead className="bg-slate-100/80 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-700">

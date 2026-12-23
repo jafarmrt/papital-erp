@@ -3,7 +3,7 @@ import { FolderKanban, RefreshCw } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../../utils';
 import { useRialDisplay } from '../../../hooks/useAppCurrency';
 import { useProjectDetailQuery, useProjectSummaryQuery } from '../../../hooks/accounting/usePartyProjectReportQueries';
-import { ListStateRow } from '../../common/ListState';
+import { ListStateRow, ReadNotice, REFRESH_FAILED_TITLE } from '../../common/ListState';
 import { readStateOf } from '../../../lib/readState';
 
 // V10-6.1: گزارش حسابداری per-project — خلاصه گردش + ریز با تراز جاری (فیلتر پروژه)
@@ -15,6 +15,8 @@ export const ProjectReportView: React.FC = () => {
   // React Query: پروژه انتخاب‌شده بخشی از کلید است؛ پاسخ دیررس پروژه قبلی جای ریز پروژه تازه را نمی‌گیرد
   const summaryQuery = useProjectSummaryQuery();
   const detailQuery = useProjectDetailQuery(selectedProjectId === '' ? null : Number(selectedProjectId));
+  const summaryRead = readStateOf(summaryQuery);
+  const detailRead = readStateOf(detailQuery);
   const summary = summaryQuery.data ?? [];
   const loading = summaryQuery.isFetching;
   const detail = selectedProjectId === '' ? [] : (detailQuery.data ?? []);
@@ -65,6 +67,7 @@ export const ProjectReportView: React.FC = () => {
 
       {/* Summary Table */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 overflow-hidden">
+        {summary.length > 0 && <ReadNotice read={summaryRead} title={REFRESH_FAILED_TITLE} className="m-3" />}
         <table className="w-full text-right border-collapse text-xs">
           <thead>
             <tr className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-black">
@@ -81,7 +84,7 @@ export const ProjectReportView: React.FC = () => {
             {loading ? (
               <tr><td colSpan={7} className="p-8 text-center text-slate-400 animate-pulse">در حال محاسبه...</td></tr>
             ) : summary.length === 0 ? (
-              <ListStateRow colSpan={7} read={readStateOf(summaryQuery)} failedTitle="این گزارش از سرور خوانده نشد" empty="هنوز ردیفی با تفصیلی پروژه در اسناد حسابداری ثبت نشده است." />
+              <ListStateRow colSpan={7} read={summaryRead} failedTitle="این گزارش از سرور خوانده نشد" empty="هنوز ردیفی با تفصیلی پروژه در اسناد حسابداری ثبت نشده است." />
             ) : (
               summary.map(s => (
                 <tr
@@ -115,6 +118,7 @@ export const ProjectReportView: React.FC = () => {
               ریز گردش پروژه: {selectedSummary?.projectTitle || '-'} {selectedSummary?.projectCode ? `(${formatPersianCode(selectedSummary.projectCode)})` : ''}
             </h5>
           </div>
+          {detail.length > 0 && <ReadNotice read={detailRead} title={REFRESH_FAILED_TITLE} className="m-3" />}
           <table className="w-full text-right border-collapse text-xs">
             <thead>
               <tr className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-black">
@@ -132,7 +136,7 @@ export const ProjectReportView: React.FC = () => {
               {detailLoading ? (
                 <tr><td colSpan={8} className="p-8 text-center text-slate-400 animate-pulse">در حال دریافت ریز گردش...</td></tr>
               ) : detail.length === 0 ? (
-                <ListStateRow colSpan={8} read={readStateOf(detailQuery)} failedTitle="گردش این پروژه از سرور خوانده نشد" empty="گردشی برای این پروژه یافت نشد." />
+                <ListStateRow colSpan={8} read={detailRead} failedTitle="گردش این پروژه از سرور خوانده نشد" empty="گردشی برای این پروژه یافت نشد." />
               ) : (
                 detail.map((d, idx) => (
                   <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/40">

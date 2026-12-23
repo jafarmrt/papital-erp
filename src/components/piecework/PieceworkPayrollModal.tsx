@@ -1,8 +1,10 @@
 import { FormEvent, ReactNode, useId } from 'react';
+import { ReadNotice } from '../common/ListState';
+import { UNKNOWN_NUMBER, knownCount, type ReadState } from '../../lib/readState';
 import { X, FileText, Landmark, AlertCircle } from 'lucide-react';
 import { PieceworkLog } from '../../types';
 import { SearchableSelect } from '../SearchableSelect';
-import { formatPersianNumber, formatCurrencyLabel, formatPersianPrice, isoToJalaliDate } from '../../utils';
+import { formatCurrencyLabel, formatPersianPrice, isoToJalaliDate } from '../../utils';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { useAdvanceBalanceQuery } from '../../hooks/queries/usePayrollWindowQueries';
@@ -34,6 +36,8 @@ interface PieceworkPayrollModalProps {
   payrollNotes: string;
   setPayrollNotes: (val: string) => void;
   payrollPreviewLogs: PieceworkLog[];
+  /** the read behind them: work that was not read is not «no work» */
+  payrollPreviewRead: ReadState;
   // V10-4.4: پرسنل حقوق ثابت/ترکیبی بدون کارکرد هم فیش می‌گیرد
   allowNoLogs?: boolean;
   // V1.9.0: کسر از مساعده/وام پرسنلی
@@ -74,6 +78,7 @@ export function PieceworkPayrollModal({
   payrollNotes,
   setPayrollNotes,
   payrollPreviewLogs,
+  payrollPreviewRead,
   allowNoLogs = false,
   fixedRemainingHint = null,
   advanceDeduction = 0,
@@ -156,14 +161,15 @@ export function PieceworkPayrollModal({
           {/* Preview Logs Box */}
           {payrollPersonnelId && payrollStartDate && payrollEndDate && (
             <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
+              <ReadNotice read={payrollPreviewRead} title="کارکردهای این بازه از سرور خوانده نشد" />
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-slate-700">تعداد کارهای معوق پیدا شده:</span>
-                <span className="font-mono text-emerald-700">{formatPersianNumber(payrollPreviewLogs.length)} ردیف</span>
+                <span className="font-mono text-emerald-700">{knownCount(payrollPreviewRead, payrollPreviewLogs.length)} ردیف</span>
               </div>
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-slate-700">مجموع کارکرد:</span>
                 <span className="font-mono text-blue-700">
-                  {rial.amount(payrollPreviewLogs.reduce((sum, l) => sum + (l.totalAmount || 0), 0))}
+                  {payrollPreviewRead.known ? rial.amount(payrollPreviewLogs.reduce((sum, l) => sum + (l.totalAmount || 0), 0)) : UNKNOWN_NUMBER}
                 </span>
               </div>
               {fixedRemainingHint && (
@@ -268,7 +274,7 @@ export function PieceworkPayrollModal({
             <button
               type="submit"
               // V10-4.4: برای پرسنل حقوق ثابت/ترکیبی، خالی بودن لیست کارکرد مانع صدور نیست
-              disabled={(payrollPreviewLogs.length === 0 && !allowNoLogs) || advanceExceedsBalance || runningExceedsDebt
+              disabled={(payrollPreviewLogs.length === 0 && !allowNoLogs) || Boolean(payrollPreviewRead.error) || advanceExceedsBalance || runningExceedsDebt
                 || prepaymentNeedsReason(prepayment) || (!!prepayment?.isPrepayment && !allowNoLogs)
                 || deductionsNeedDescription(payrollDeductions, payrollDeductionsDescription) || isSaving}
               className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-md shadow-emerald-600/20 flex items-center gap-1.5"

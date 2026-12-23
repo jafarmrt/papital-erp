@@ -21,7 +21,7 @@ const STATE_COMPONENTS = new Set(['ListState', 'ListStateRow', 'ReadGate']);
 const PERSIAN = /[\u0600-\u06FF]/;
 const COUNT_NAME = /(^|\.)(length|size|total|count)$|(Total|Count)$/;
 /** a count of faults: «no error» is not an empty list */
-const FAULT_COUNT = /(error|warning|problem|mismatch|discrepan\w*)s?(Total|Count|\.length)$/i;
+const FAULT_COUNT = /(error|warning|problem)s?(Total|Count|\.length)$/i;
 
 export interface EmptyListText {
   file: string;

@@ -577,7 +577,7 @@ export function usePiecework() {
   };
 
   // Preview pending logs for payroll issuance (v9.0.330، TD-811: از سرور)
-  const payrollPreviewLogs = usePayrollPreviewLogs(isPayrollModalOpen, payrollPersonnelId, payrollStartDate, payrollEndDate);
+  const { logs: payrollPreviewLogs, read: payrollPreviewRead } = usePayrollPreviewLogs(isPayrollModalOpen, payrollPersonnelId, payrollStartDate, payrollEndDate);
 
   // V10-4.4: آیا پرسنل انتخاب‌شده برای صدور فیش به سهم حقوق ثابت نیازمند ردیف کارکرد نیست؟
   const selectedPayrollPerson = (personnelList as any[]).find((p: any) => String(p.id) === String(payrollPersonnelId));
@@ -856,6 +856,7 @@ export function usePiecework() {
     handleSaveCustomRate,
     handleOpenPayrollModal,
     payrollPreviewLogs,
+    payrollPreviewRead,
     handleGeneratePayroll,
     isSavingPayroll,
     handleViewPayslip,

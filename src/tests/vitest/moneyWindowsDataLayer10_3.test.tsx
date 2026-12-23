@@ -1,3 +1,4 @@
+import { READ_OK } from './helpers/readStates';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ownReads } from './helpers/ownReads';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -84,7 +85,7 @@ describe('payroll windows refresh while open (10.3)', () => {
         payrollPersonnelId={5} setPayrollPersonnelId={noop} payrollStartDate="1405/01/01" setPayrollStartDate={noop}
         payrollEndDate="1405/01/31" setPayrollEndDate={noop} payrollBonuses={0} setPayrollBonuses={noop}
         payrollDeductions={0} setPayrollDeductions={noop} payrollNotes="" setPayrollNotes={noop}
-        payrollPreviewLogs={[]} allowNoLogs advanceDeduction={200_000} setAdvanceDeduction={noop}
+        payrollPreviewLogs={[]} payrollPreviewRead={READ_OK} allowNoLogs advanceDeduction={200_000} setAdvanceDeduction={noop}
       />,
     ));
     await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/piecework/personnel/5/advance-balance'));
