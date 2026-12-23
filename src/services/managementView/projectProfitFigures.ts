@@ -5,7 +5,7 @@ import { consumesProjectReservation } from '../../lib/transactions/projectIssueT
 import { takesProjectLink } from '../../lib/transactions/documentProject.js';
 import { plannedProjectProducts } from '../projects/projectDeliveryCap.js';
 import type { ItemMovement, ProfitProject, ProjectIssue, ProjectProfitFacts, ProjectVoucherRow, SalesLine } from './projectProfitFacts.js';
-import { lesser, matchProjectStock, type ProjectStockMatch, type StockMovement, type StockUse } from './projectStockMatching.js';
+import { addTo, lesser, matchProjectStock, type ProjectStockMatch, type StockMovement, type StockUse } from './projectStockMatching.js';
 
 /**
  * v12: the figures of «سود پروژه‌ها» from what the books hold (`projectProfitFacts.ts`), without a query of its own.
@@ -83,34 +83,36 @@ function kindOfUse(row: ItemMovement, sales: Map<string, NetSale>): StockUse {
     : { kind: 'outflow', documentId: row.documentId, projectId: takesProjectLink(kind) ? row.documentProjectId : null };
 }
 
-/** the Kardex rows of one item as the matching reads them: transfers and released allocations aside, a return off its sale */
+/** the Kardex rows of one item as the matching reads them: transfers and released allocations aside, the rows of one sale as one */
 export function stockMovementsOf(rows: readonly ItemMovement[], sales: Map<string, NetSale>): StockMovement[] {
   const moved = rows.filter(row => row.quantity.isPositive() && !isTransfer(row) && !row.allocationReleased && row.documentType !== RELEASE_ROW
     && (row.type === 'in' || row.type === 'out'));
-  const soldRows = new Map<number, StockMovement[]>();
+  /** by document, with what did not come back of it yet */
+  const sold = new Map<number, { movement: StockMovement; open: FinancialDecimal }>();
   const movements: StockMovement[] = [];
-  const returns: ItemMovement[] = [];
-  for (const row of moved) {
-    if (row.type === 'in' && row.documentKind === 'return' && row.returnOfDocumentId !== null) {
-      returns.push(row);
+  const isReturn = (row: ItemMovement) => row.type === 'in' && row.documentKind === 'return' && row.returnOfDocumentId !== null;
+  for (const row of moved.filter(one => !isReturn(one))) {
+    const documentId = row.type === 'out' && takesProjectLink(row.documentKind ?? '') ? row.documentId : null;
+    const sale = documentId === null ? undefined : sold.get(documentId);
+    if (sale) {
+      sale.movement.quantity = sale.movement.quantity.add(row.quantity);
+      sale.open = sale.open.add(row.quantity);
       continue;
     }
     const movement: StockMovement = { id: row.id, day: row.day, quantity: row.quantity, use: kindOfUse(row, sales) };
     movements.push(movement);
-    if (row.type === 'out' && row.documentId !== null && takesProjectLink(row.documentKind)) {
-      soldRows.set(row.documentId, [...(soldRows.get(row.documentId) ?? []), movement]);
-    }
+    if (documentId !== null) sold.set(documentId, { movement, open: row.quantity });
   }
-  for (const row of returns) {
-    let back = row.quantity;
-    for (const movement of soldRows.get(row.returnOfDocumentId ?? 0) ?? []) {
-      const taken = lesser(movement.quantity, back);
-      movement.quantity = movement.quantity.subtract(taken);
-      back = back.subtract(taken);
+  for (const row of moved.filter(isReturn)) {
+    const sale = sold.get(row.returnOfDocumentId ?? 0);
+    const back = sale ? lesser(sale.open, row.quantity) : fin(0);
+    if (sale && back.isPositive()) {
+      sale.open = sale.open.subtract(back);
+      movements.push({ id: row.id, day: row.day > sale.movement.day ? row.day : sale.movement.day, quantity: back, use: { kind: 'return', of: sale.movement.id } });
     }
-    if (back.isPositive()) movements.push({ id: row.id, day: row.day, quantity: back, use: { kind: 'arrival' } });
+    if (row.quantity.greaterThan(back)) movements.push({ id: row.id, day: row.day, quantity: row.quantity.subtract(back), use: { kind: 'arrival' } });
   }
-  return movements.filter(movement => movement.quantity.isPositive());
+  return movements;
 }
 
 function groupBy<T>(rows: readonly T[], keyOf: (row: T) => number | null): Map<number, T[]> {
@@ -141,41 +143,64 @@ const positive = (value: FinancialDecimal): FinancialDecimal => (value.isPositiv
 
 /**
  * A production receipt at a cost other than the real one leaves the difference on an account of the project. That is no cost
- * of it, and neither is the manual voucher that clears the difference again: what the same voucher takes from another account
- * of the project, or puts on one, only moves the difference, the rest is named, and only what goes beyond the difference
- * counts. A voucher from before the day of the receipt clears nothing.
+ * of it, and neither is the manual voucher that clears the difference again, from the day of the receipt on:
+ *
+ * - against another account of the same project it only moves the difference (a debit there is cleared in turn),
+ * - against another project it moves a cost between the two, and counts for both,
+ * - the rest is named, and only what goes beyond the difference counts.
  */
 function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: ProjectVoucherRow[]; cleared: Map<number, FinancialDecimal> } {
   const keyOf = (row: ProjectVoucherRow, above: boolean) => `${row.projectId}|${row.accountId}|${above ? 'above' : 'below'}`;
   /** what receipts left above and below zero, each apart, as each is cleared by a voucher of its own */
   const left = new Map<string, FinancialDecimal>();
+  const addLeft = (key: string, amount: FinancialDecimal) => addTo(left, key, amount);
   const cleared = new Map<number, FinancialDecimal>();
-  const counted = rows.filter(row => row.source !== 'receipt').map(row => ({ ...row }));
-  const manual = counted.filter(row => row.source === 'manual');
-  const besideIt = groupBy(manual, row => row.voucherId);
-  /** brings the amount nearer to zero */
-  const lessen = (row: ProjectVoucherRow, by: FinancialDecimal) => { row.amount = row.amount.isPositive() ? row.amount.subtract(by) : row.amount.add(by); };
-  const inOrder = [...rows.filter(row => row.source === 'receipt'), ...manual.filter(row => !row.onWorkInProgress)];
-  for (const row of inOrder.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
-    const above = row.amount.isPositive();
-    if (row.source === 'receipt') {
-      left.set(keyOf(row, above), (left.get(keyOf(row, above)) ?? fin(0)).add(row.amount.abs()));
+
+  const vouchers = [...groupBy(rows.map(row => ({ ...row })), row => row.voucherId).values()];
+  const isOf = (source: ProjectVoucherRow['source']) => (voucher: ProjectVoucherRow[]) => voucher[0].source === source;
+  const inOrder = [...vouchers.filter(isOf('receipt')), ...vouchers.filter(isOf('manual'))].sort((a, b) => (a[0].day < b[0].day ? -1 : a[0].day > b[0].day ? 1 : 0));
+  for (const voucher of inOrder) {
+    if (isOf('receipt')(voucher)) {
+      for (const row of voucher) addLeft(keyOf(row, row.amount.isPositive()), row.amount.abs());
       continue;
     }
-    const difference = left.get(keyOf(row, !above)) ?? fin(0);
-    let off = lesser(row.amount.abs(), difference);
-    if (!off.isPositive()) continue;
-    left.set(keyOf(row, !above), difference.subtract(off));
-    lessen(row, off);
-    for (const other of besideIt.get(row.voucherId) ?? []) {
-      if (other.projectId !== row.projectId || other.amount.isZero() || other.amount.isPositive() === above) continue;
-      const moved = lesser(other.amount.abs(), off);
-      lessen(other, moved);
-      off = off.subtract(moved);
+    /** what each row can still stand against on the other side of the voucher, and what is to be taken off it */
+    const open = new Map(voucher.map(row => [row, row.amount.abs()]));
+    const off = new Map(voucher.map(row => [row, fin(0)]));
+    const clearing = voucher.filter(row => !row.onWorkInProgress).map(row => {
+      const key = keyOf(row, !row.amount.isPositive());
+      const clears = lesser(row.amount.abs(), left.get(key) ?? fin(0));
+      addLeft(key, clears.negate());
+      addTo(open, row, clears.negate());
+      return { row, clears };
+    }).filter(({ clears }) => clears.isPositive());
+    const against = (row: ProjectVoucherRow, wanted: FinancialDecimal, sameProject: boolean, onMatch?: (other: ProjectVoucherRow, amount: FinancialDecimal) => void) => {
+      let rest = wanted;
+      for (const other of voucher) {
+        if ((other.projectId === row.projectId) !== sameProject || other.amount.isPositive() === row.amount.isPositive()) continue;
+        const matched = lesser(open.get(other) ?? fin(0), rest);
+        addTo(open, other, matched.negate());
+        rest = rest.subtract(matched);
+        onMatch?.(other, matched);
+      }
+      return rest;
+    };
+    const beyond = clearing.map(({ row, clears }) => {
+      const rest = against(row, clears, true, (other, amount) => {
+        addTo(off, other, amount);
+        if (other.amount.isPositive() && !other.onWorkInProgress) addLeft(keyOf(other, true), amount);
+      });
+      addTo(off, row, clears.subtract(rest));
+      return { row, rest };
+    });
+    for (const { row, rest } of beyond) {
+      const named = against(row, rest, false);
+      addTo(off, row, named);
+      addTo(cleared, row.projectId, named);
     }
-    cleared.set(row.projectId, (cleared.get(row.projectId) ?? fin(0)).add(off));
+    for (const row of voucher) row.amount = row.amount.isPositive() ? row.amount.subtract(off.get(row) ?? fin(0)) : row.amount.add(off.get(row) ?? fin(0));
   }
-  return { rows: counted, cleared };
+  return { rows: vouchers.filter(voucher => !isOf('receipt')(voucher)).flat(), cleared };
 }
 
 /**
@@ -359,7 +384,7 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
       issuesWithoutCost: costs.issues.filter(issue => issue.quantity.isPositive() && !issue.cost.isPositive()).length,
       wageLogs: facts.wages.get(project.id)?.count ?? 0,
       unratedInvoices: [...facts.unratedInvoices].filter(([documentId, invoice]) => invoice.projectId === project.id
-        || (invoice.projectId === null && [...matches.values()].some(match => match.otherDocuments.has(documentId)))).map(([, invoice]) => invoice.refNumber),
+        || (invoice.projectId === null && [...matches.values()].some(match => match.otherDocuments.get(documentId)?.isPositive()))).map(([, invoice]) => invoice.refNumber),
       withdrawnByHand: str(costs.withdrawn),
       clearedDifference: str(costs.cleared),
     },

@@ -42,9 +42,11 @@ describe('where the goods of a project went', () => {
   });
 
   it('gives an invoice of the project its own goods first, also when others were sold before it or older stock stood there', () => {
-    const rows = [bought(1, 4), made(2, 10), sold(3, 12, 101), sold(4, 9, 102, P)];
-    // 9 of the 10 are of invoice 102, so 101 took the 4 bought and the last one; 7 of it left before anything else came in
+    const rows = [bought(1, 4), made(2, 10), sold(3, 5, 101), sold(4, 9, 102, P)];
+    // 9 of the 10 are of invoice 102, so 101 took the 4 bought and the last one
     expect(matchOf(rows)).toEqual({ delivered: 10, linked: { 102: 9 }, estimated: { 101: 1 }, wasted: 0, otherOut: 0, inStock: 0 });
+    // when its goods had run out before others came in, what the invoice sold is of the others
+    expect(matchOf([made(1, 10), sold(2, 10, 101), bought(3, 10), sold(4, 10, 102, P)])).toMatchObject({ linked: {}, estimated: { 101: 10 }, inStock: 0 });
     // what the project's invoice sold beyond its own goods is of the older stock, here of another project
     expect(matchOf([made(1, 5, Q), made(2, 3), sold(3, 6, 103, P)], Q)).toMatchObject({ otherOut: 3, inStock: 2 });
   });
@@ -103,8 +105,10 @@ describe('where the goods of a project went', () => {
     expect(matchOf(batches(issued(5, 2, 'waste')))).toMatchObject({ estimated: { 101: 10 }, wasted: 2, inStock: 3 });
     expect(matchOf(batches(issued(5, 5)))).toMatchObject({ delivered: 10, estimated: { 101: 10 }, inStock: 0 });
     for (const last of [sold(5, 5, 102, P), issued(5, 2, 'waste'), issued(5, 5)]) expect(matchOf(batches(last), Q)).toMatchObject({ estimated: {}, inStock: 10 });
+    // three more than that are of the other project, as the first ten were gone before its ten came in
+    expect(matchOf(batches(sold(5, 8, 102, P)))).toMatchObject({ linked: { 102: 5 }, estimated: { 101: 10 }, inStock: 0 });
+    expect(matchOf(batches(sold(5, 8, 102, P)), Q)).toMatchObject({ estimated: {}, otherOut: 3, inStock: 7 });
     // an invoice that needs more takes back only the rest from the last sale before it
-    expect(matchOf(batches(sold(5, 8, 102, P)))).toMatchObject({ linked: { 102: 8 }, estimated: { 101: 7 }, inStock: 0 });
     expect(matchOf([made(1, 6), bought(1, 9), sold(2, 3, 101), sold(3, 3, 102), sold(4, 4, 103, P)])).toMatchObject({ linked: { 103: 4 }, estimated: { 101: 2 }, inStock: 0 });
     // of its own goods that stand there it takes the oldest, so the next sale is of the goods that came in after them
     expect(matchOf([made(1, 5), bought(2, 5), made(3, 5), sold(4, 5, 101, P), sold(5, 5, 102)])).toMatchObject({ linked: { 101: 5 }, estimated: {}, inStock: 5 });
@@ -118,6 +122,13 @@ describe('where the goods of a project went', () => {
     // also after its own were sold as the oldest, and although they were older than the materials
     expect(matchOf([made(1, 5), bought(2, 10), sold(3, 5, 101), issued(4, 10, 'allocation'), made(5, 10)])).toMatchObject({ delivered: 15, estimated: { 101: 5 }, inStock: 10 });
     expect(matchOf([made(1, 5), bought(2, 5), issued(3, 5, 'allocation')])).toMatchObject({ delivered: 5, otherOut: 0, inStock: 5 });
+    // each half sold when it was ready: the sale leaves the bought ones for the second half
+    expect(matchOf([bought(1, 10), issued(2, 5, 'allocation'), made(3, 5), sold(3, 5, 101), issued(4, 5, 'allocation'), made(5, 5), sold(5, 5, 102)])).toEqual({
+      delivered: 10, linked: {}, estimated: { 101: 5, 102: 5 }, wasted: 0, otherOut: 0, inStock: 0,
+    });
+    // a material of a project that makes something else is the oldest stock, and goods of another project come before its own
+    expect(matchOf([bought(1, 5), made(2, 10), sold(3, 5, 101), issued(4, 8, 'allocation', Q)])).toMatchObject({ estimated: {}, otherOut: 8, inStock: 2 });
+    expect(matchOf([made(1, 5), made(2, 5, Q), issued(3, 7, 'allocation')])).toMatchObject({ delivered: 3, inStock: 3 });
     // eight are taken where three others stand: five of its own went back
     const rework = issued(3, 8, 'allocation');
     const rows = [bought(1, 3), made(2, 10), rework];
@@ -131,7 +142,38 @@ describe('where the goods of a project went', () => {
     expect(matchOf(rows([sold(4, 10, 101, Q)]))).toMatchObject({ delivered: 10, otherOut: 2, inStock: 8 });
   });
 
+  it('gives what names a project no goods that its other rows have, or that had run out', () => {
+    // ten of the twenty were sold before ten were bought, and the invoice has the other ten: the remittance took the bought ones
+    const story = (last: StockMovement) => [made(1, 10), sold(2, 10, 101), made(3, 10), bought(3, 10), sold(4, 10, 102, P), last];
+    expect(matchOf(story(issued(5, 10)))).toEqual({ delivered: 20, linked: { 102: 10 }, estimated: { 101: 10 }, wasted: 0, otherOut: 0, inStock: 0 });
+    expect(matchOf(story(issued(5, 10, 'waste')))).toMatchObject({ estimated: { 101: 10 }, wasted: 0 });
+    expect(matchOf([made(1, 10), sold(2, 10, 101), made(3, 10, Q), issued(4, 5, 'waste')])).toMatchObject({ estimated: { 101: 10 }, wasted: 0 });
+    // the second remittance finds what the first and the sale left of the ten: three
+    expect(matchOf([made(1, 10), bought(1, 5), sold(2, 8, 101), issued(3, 4), bought(4, 10), issued(5, 4)])).toMatchObject({ delivered: 3, estimated: { 101: 3 }, inStock: 0 });
+  });
+
+  it('puts what a customer returns back in stock from its day on', () => {
+    const ten = sold(2, 10, 101);
+    const back = (day: number, quantity: number, of: StockMovement) => move(day, quantity, { kind: 'return', of: of.id });
+    // the four bought and issued before the return can't be the project's own
+    const remittance = issued(4, 4);
+    expect(matchOf([made(1, 10), ten, bought(3, 4), remittance, back(5, 4, ten)])).toEqual({ delivered: 10, linked: {}, estimated: { 101: 6 }, wasted: 0, otherOut: 0, inStock: 4 });
+    // a sale in between is of the four bought too, and one after it of the oldest again
+    expect(matchOf([made(1, 10), ten, bought(3, 4), sold(4, 4, 102), back(5, 4, ten)])).toMatchObject({ estimated: { 101: 6 }, inStock: 4 });
+    expect(matchOf([made(1, 10), ten, bought(3, 4), back(4, 4, ten), sold(5, 5, 102)])).toMatchObject({ estimated: { 101: 6, 102: 4 }, inStock: 0 });
+    // an invoice of the project gives back first what it took of others, and its own can go back to the project then
+    const own = sold(2, 8, 103, P);
+    expect(matchOf([made(1, 5), bought(1, 5), own, back(3, 4, own)])).toMatchObject({ linked: { 103: 4 }, inStock: 1 });
+    expect(matchOf([made(1, 5), bought(1, 5), own, back(3, 4, own), issued(4, 1, 'waste')])).toMatchObject({ linked: { 103: 4 }, wasted: 1, inStock: 0 });
+    expect(matchOf([made(1, 5), bought(1, 5), own, back(3, 4, own), sold(4, 4, 104), issued(5, 1)])).toMatchObject({ delivered: 4, linked: { 103: 4 }, estimated: {}, inStock: 0 });
+    // of a sale that waited, what never left comes back first
+    const early = sold(1, 5, 105);
+    expect(matchOf([early, back(2, 3, early), made(3, 10)])).toMatchObject({ estimated: { 105: 2 }, inStock: 8 });
+  });
+
   it('counts the goods of several projects that can still be there together', () => {
+    const third = [made(1, 10), made(1, 10, Q), sold(2, 15, 101), made(3, 10, 3), issued(4, 5), issued(5, 5, 'remittance', Q)];
+    expect([P, Q, 3].map(id => Number(matchProjectStock(third).get(id)?.sentBack))).toEqual([5, 0, 0]);
     const rows = [made(1, 10), made(1, 10, Q), sold(2, 15, 101), bought(3, 10), issued(4, 5), issued(5, 5, 'remittance', Q)];
     const back = [P, Q].map(id => Number(matchProjectStock(rows).get(id)?.sentBack));
     // five of the twenty were left when ten were bought
@@ -142,7 +184,7 @@ describe('where the goods of a project went', () => {
     const unrated = (day: number, quantity: number, projectId: number) => move(day, quantity, { kind: 'outflow', documentId: 106, projectId });
     const rows = [bought(1, 5), made(2, 10), unrated(3, 5, P), sold(4, 5, 101)];
     expect(matchOf(rows)).toEqual({ delivered: 10, linked: {}, estimated: {}, wasted: 0, otherOut: 5, inStock: 5 });
-    expect([...matchProjectStock(rows).get(P)?.otherDocuments ?? []]).toEqual([106]);
+    expect(list(matchProjectStock(rows).get(P)?.otherDocuments ?? new Map())).toEqual({ 106: 5 });
     // it waits for goods delivered later, and the rest of an invoice after such a delivery takes the oldest of the others
     expect(matchOf([unrated(1, 3, P), made(2, 10)])).toMatchObject({ otherOut: 3, inStock: 7 });
     expect(matchOf([made(1, 5, Q), sold(2, 6, 101, P), made(3, 4), made(4, 1, Q)], Q)).toMatchObject({ otherOut: 2, inStock: 4 });
@@ -158,6 +200,8 @@ describe('where the goods of a project went', () => {
         return [made(day, quantity, projectId), bought(day, quantity), sold(day, quantity, 100 + next(4)), sold(day, quantity, 200 + next(2), projectId),
           issued(day, quantity, (['allocation', 'remittance', 'waste'] as const)[next(3)], projectId), wasted(day, quantity), gone(day, quantity)][next(7)];
       });
+      const sale = rows.find(r => r.use.kind === 'sale');
+      if (sale) rows.push(move(6, Math.min(Number(sale.quantity), (1 + next(8)) / 2), { kind: 'return', of: sale.id }));
       for (const [projectId, match] of matchProjectStock(rows)) {
         matchOf(rows, projectId);
         const cameIn = rows.filter(r => r.use.kind === 'delivery' && r.use.projectId === projectId).reduce((sum, r) => sum + Number(r.quantity), 0);
@@ -313,6 +357,8 @@ describe('cost, sales and profit of a project', () => {
     const wholly = row({ ...more, movements: [receipt(1, 4, 4_000), own], issues: [issue(0, { waste: true, itemId: RING, movementId: own.id, quantity: 3 })] });
     expect([wholly.notes.issues, wholly.notes.issuesWithoutCost]).toEqual([0, 0]);
     expect(projectProfitWarnings(wholly).join(' ')).toContain('هیچ ماده‌ای');
+    const sentBack = row({ ...more, movements: [receipt(1, 4, 4_000), kardex('out', 2, 4, { documentKind: 'remittance', documentId: 111, documentProjectId: P })] });
+    expect([sentBack.gap, projectProfitWarnings(sentBack).join(' ').includes('هیچ ماده‌ای')]).toEqual(['nothing_delivered', true]);
     // a project cancelled before any work has no cost to miss, and none to share
     const empty = row({ projects: [project({ status: 'cancelled' })] });
     expect([projectProfitWarnings(empty), empty.inStockCost]).toEqual([[], null]);
@@ -385,8 +431,25 @@ describe('cost, sales and profit of a project', () => {
     expect(figuresOf([left(-4_000), entry(P, 4_000, own), beside(-4_000, { onWorkInProgress: true })])[0]).toEqual([0, 0, 0, 0]);
     // a part of it moves and the rest leaves the project; an expense in the same voucher stays one
     expect(figuresOf([left(-4_000), entry(P, 4_000, own), beside(-1_000), beside(500, { accountId: 7002 })])[0]).toEqual([500, 0, 0, 3_000]);
-    // the clearing of one project's difference by the work in progress of another charges nothing
-    expect(figuresOf([entry(Q, -3_000, { accountId: VARIANCE, source: 'receipt' }), entry(Q, 3_000, own), beside(-3_000, { onWorkInProgress: true })])).toEqual([[0, 0, 3_000, 0], [0, 0, 0, 3_000]]);
+    // moved to another expense and cleared there: no saving; an expense there later is one
+    const later = { accountId: 6003, voucherId: 2 };
+    expect(figuresOf([left(3_000), entry(P, -3_000, own), beside(3_000, { accountId: 6003 }), entry(P, -3_000, later)])[0]).toEqual([0, 0, 0, 3_000]);
+    expect(figuresOf([entry(P, 4_000), left(-4_000), entry(P, 4_000, own), beside(-4_000), entry(P, 500, { voucherId: 2 })])[0]).toEqual([4_500, 0, 0, 0]);
+  });
+
+  it('counts a difference that moves to another project for both, so all of them together stay the same', () => {
+    const [own, others] = [{ accountId: VARIANCE, voucherId: 1 }, { voucherId: 1 }];
+    const left = (projectId: number, amount: number) => entry(projectId, amount, { accountId: VARIANCE, source: 'receipt' });
+    // 3,000 of the real cost of the first was a cost of the second
+    expect(figuresOf([left(P, 3_000), entry(P, -3_000, own), entry(Q, 3_000, others)])).toEqual([[-3_000, 0, 0, 0], [3_000, 0, 0, 0]]);
+    expect(figuresOf([left(P, 3_000), entry(P, -3_000, own), entry(Q, 3_000, { ...others, onWorkInProgress: true })])).toEqual([[-3_000, 0, 0, 0], [0, 3_000, 0, 0]]);
+    // the typed cost of the second held 3,000 that left the work in progress of the first
+    const typed = [left(Q, -3_000), entry(Q, 3_000, own), entry(P, -3_000, { ...others, onWorkInProgress: true })];
+    expect(figuresOf(typed)).toEqual([[0, -3_000, 0, 0], [3_000, 0, 0, 0]]);
+    // its own row stands against its own difference first: nothing moves between the two
+    expect(figuresOf([left(P, -3_000), entry(P, 3_000, own), ...typed]).map(values => values.slice(0, 2))).toEqual([[0, 0], [0, 0]]);
+    // two differences against each other are both cleared
+    expect(figuresOf([left(P, -3_000), left(Q, 3_000), entry(P, 3_000, own), entry(Q, -3_000, own)])).toEqual([[0, 0, 0, 3_000], [0, 0, 0, 3_000]]);
   });
 
   it('clears each difference by a voucher of its day or later, and those above and below zero apart', () => {
@@ -394,6 +457,8 @@ describe('cost, sales and profit of a project', () => {
     const byHand = (amount: number, day: string) => entry(P, amount, { accountId: VARIANCE, day });
     expect(figuresOf([left(-4_000, '2026-05-01'), left(1_000, '2026-05-02'), byHand(4_000, '2026-05-03')])[0]).toEqual([0, 0, 0, 4_000]);
     expect(figuresOf([byHand(800, '2026-04-30'), left(-1_000, '2026-05-01'), byHand(1_000, '2026-05-01')])[0]).toEqual([800, 0, 0, 1_000]);
+    expect(figuresOf([byHand(800, '2026-04-30'), left(-1_000, '2026-05-01')])[0]).toEqual([800, 0, 0, 0]);
+    expect(figuresOf([left(-600, '2026-05-01'), left(-400, '2026-05-02'), byHand(1_000, '2026-05-03')])[0]).toEqual([0, 0, 0, 1_000]);
   });
 });
 

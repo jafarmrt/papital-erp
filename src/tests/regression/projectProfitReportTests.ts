@@ -266,7 +266,8 @@ async function batchesCase(h: Harness, wrong: string[]): Promise<string> {
   expectSame(wrong, 'the project beside it', await figures(second), [10, 0, 0, 0, 10, 0, null]);
 
   // ten rings bought at 1,000 and finished in two halves
-  const bare = await f.item(10, 1_000);
+  const bare = await f.item(0, 0);
+  await recorded(h, f, 'receipt', bare, 10, 1_000);
   const finishing = await project(h, f, [[bare, 10]]);
   for (let half = 0; half < 2; half += 1) {
     await allocate(h, f, finishing, bare, 5);
@@ -284,7 +285,7 @@ async function clearedCase(h: Harness, wrong: string[]): Promise<string> {
   const [found] = await h.q(`SELECT id FROM accounts WHERE code = '6005' AND is_deleted = 0`);
   const variance = Number(found?.id);
   const material = await f.item(100, 1_000);
-  /** ten rings of 10,000 of material, delivered at a cost `more` above it */
+  /** ten rings of 10,000 of material, delivered at a cost `more` above it, or below it */
   const typed = async (more: number) => {
     const ring = await f.item(0, 0);
     const projectId = await project(h, f, [[ring, 10]]);
@@ -313,6 +314,14 @@ async function clearedCase(h: Harness, wrong: string[]): Promise<string> {
   ]);
   expectSame(wrong, 'the difference cleared by the work in progress of the project', await costs(second), [0, 0, 14_000, 0, 0]);
   expectSame(wrong, 'the other project of the voucher', await costs(third), [0, 0, 10_000, 0, 3_000]);
+  // the typed cost of the fourth held 3,000 of the material of the first
+  const fourth = await typed(3_000);
+  await voucher(h, f, [{ accountId: variance, amount: 3_000, projectId: fourth }, { accountId: wip, amount: -3_000, projectId: first }]);
+  expectSame(wrong, 'material moved to the project whose typed cost held it', [await costs(first), await costs(fourth)], [[4_000, -3_000, 11_000, 0, 0], [3_000, 0, 13_000, 0, 0]]);
+  // one typed too high and one too low, cleared against each other: known only from the receipts of both
+  const [high, low] = [await typed(3_000), await typed(-3_000)];
+  await voucher(h, f, [{ accountId: variance, amount: 3_000, projectId: high }, { accountId: variance, amount: -3_000, projectId: low }]);
+  expectSame(wrong, 'two differences cleared against each other', [await costs(high), await costs(low)], [[0, 0, 10_000, 0, 3_000], [0, 0, 10_000, 0, 3_000]]);
   return 'a typed cost 4,000 above the real one is cleared against an expense or the work in progress of the project without a change of its 14,000 of cost, also in a voucher of two projects';
 }
 
