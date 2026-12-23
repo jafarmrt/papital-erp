@@ -90,12 +90,16 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
   const [draggingNodeKey, setDraggingNodeKey] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const canvasRef = useRef<HTMLDivElement>(null);
-  const dirty = useEditedRecordDirty(reads === 0 ? null : `${definitionId}:${reads}`, {
+  const edited = useEditedRecordDirty(reads === 0 ? null : `${definitionId}:${reads}`, {
     nodes: nodes.map(n => ({ ...n, id: undefined, positionX: undefined, positionY: undefined })), edges, defTitle, defEntityType, defDescription,
   });
-  /** the design on the screen, for a save to know whether that is what it sent */
+  // a change made while a save was on its way: the server then holds another design than the screen, until the next save
+  const [changedDuringSave, setChangedDuringSave] = useState(false);
+  const dirty = edited || changedDuringSave;
+  /** the design on the screen, for a save to know whether that is what it sent; the ids are the server's */
+  const design = [nodes.map(n => ({ ...n, id: undefined })), edges, defTitle, defEntityType, defDescription];
   const onScreen = useRef<readonly unknown[]>([]);
-  useEffect(() => { onScreen.current = [nodes, edges, defTitle, defEntityType, defDescription]; });
+  useEffect(() => { onScreen.current = design; });
   useUnsavedChangesGuard(dirty);
 
   // New Transition Modal
@@ -270,14 +274,12 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
       transitions: edges
     };
 
-    const sent = [nodes, edges, defTitle, defEntityType, defDescription];
     saveMutation.mutate(payload, {
       onSuccess: () => {
-        // what was typed while the save was on its way is still unsaved
-        if (sameFormValues(onScreen.current, sent)) {
-          unsavedDesign.current = false;
-          setReads(count => count + 1);
-        }
+        const changed = !sameFormValues(onScreen.current, design);
+        unsavedDesign.current = changed;
+        setChangedDuringSave(changed);
+        if (!changed) setReads(count => count + 1);
         void refetch();
       }
     });

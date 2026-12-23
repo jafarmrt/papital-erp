@@ -110,30 +110,103 @@ describe('windows with their fields in a child', () => {
     expect(screen.queryByText(UNSAVED_CHANGES_STAY)).toBeNull();
   });
 
-  it('what is typed in the designer while a save is on its way stays, and is still asked about', async () => {
-    const definition = { id: 7, code: 'DOC', title: 'تأیید سند', entityType: 'document', version: 1, isActive: 1, status: 'PUBLISHED' };
-    const states = [
-      { id: 1, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', color: 'gray', stepOrder: 1 },
-      { id: 2, stateKey: 'done', title: 'تمام', stateType: 'terminal', color: 'emerald', stepOrder: 2 },
-    ];
-    const transitions = [{ id: 5, fromStateId: 1, toStateId: 2, actionKey: 'approve', title: 'تأیید', approvalRuleType: 'SINGLE' }];
-    let answer: (value: unknown) => void = () => undefined;
-    let stored = definition;
-    fetchJson.mockImplementation((url: string, init?: { method?: string }) => {
-      if (init?.method === 'POST') return new Promise(resolve => { answer = resolve; });
-      if (url === '/workflow/definitions') return Promise.resolve([stored]);
-      return Promise.resolve(url.startsWith('/workflow/definitions/7') ? { definition: stored, states, transitions } : []);
+  describe('a change made in the designer while a save is on its way', () => {
+    let answers: ((value: unknown) => void)[] = [];
+    let read = 0;
+    let stored = 'تأیید سند';
+    let holdReads = false;
+    let releaseReads: (() => void)[] = [];
+
+    const openDesigner = async () => {
+      answers = []; read = 0; stored = 'تأیید سند'; holdReads = false; releaseReads = [];
+      const definition = () => ({ id: 7, code: 'DOC', title: stored, entityType: 'document', version: 1, isActive: 1, status: 'PUBLISHED' });
+      // as the server does, every save gives the steps new ids
+      const detail = () => {
+        const base = answers.length * 10 + (read += 1) * 100;
+        return {
+          definition: definition(),
+          states: [
+            { id: base + 1, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', color: 'gray', stepOrder: 1 },
+            { id: base + 2, stateKey: 'done', title: 'تمام', stateType: 'terminal', color: 'emerald', stepOrder: 2 },
+          ],
+          transitions: [{ id: 5, fromStateId: base + 1, toStateId: base + 2, actionKey: 'approve', title: 'تأیید', approvalRuleType: 'SINGLE' }],
+        };
+      };
+      fetchJson.mockImplementation((url: string, init?: { method?: string; body?: string }) => {
+        if (init?.method === 'POST') {
+          return new Promise(resolve => { answers.push(resolve); });
+        }
+        if (url === '/workflow/definitions') return Promise.resolve([definition()]);
+        if (!url.startsWith('/workflow/definitions/7')) return Promise.resolve([]);
+        if (!holdReads) return Promise.resolve(detail());
+        return new Promise(resolve => { releaseReads.push(() => resolve(detail())); });
+      });
+      renderWithQuery(<MemoryRouter><WorkflowManagementPage /><ConfirmDialogHost /></MemoryRouter>);
+      fireEvent.click(await screen.findByRole('button', { name: /ویرایش|طراحی/ }));
+      return screen.findByDisplayValue('تأیید سند');
+    };
+    const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } });
+    const settle = () => act(async () => { await new Promise(resolve => { setTimeout(resolve, 30); }); });
+    const save = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: /ذخیره/ })); });
+    const saved = async (index: number, title: string) => {
+      stored = title;
+      await act(async () => { answers[index]({ id: 7 }); });
+      await settle();
+    };
+    const leave = () => fireEvent.click(screen.getByLabelText('بازگشت'));
+    const asksBeforeLeaving = async () => {
+      leave();
+      const stay = await screen.findByText(UNSAVED_CHANGES_STAY);
+      await act(async () => { fireEvent.click(stay); });
+    };
+
+    it('stays on the screen and is asked about', async () => {
+      const title = await openDesigner();
+      type(title, 'تأیید فروش');
+      await save();
+      type(title, 'تأیید فروش و خرید');
+      await saved(0, 'تأیید فروش');
+      expect(screen.getByDisplayValue('تأیید فروش و خرید')).toBeTruthy();
+      await asksBeforeLeaving();
     });
-    renderWithQuery(<MemoryRouter><WorkflowManagementPage /><ConfirmDialogHost /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: /ویرایش|طراحی/ }));
-    const title = await screen.findByDisplayValue('تأیید سند');
-    fireEvent.change(title, { target: { value: 'تأیید فروش' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /ذخیره/ })); });
-    fireEvent.change(title, { target: { value: 'تأیید فروش و خرید' } });
-    stored = { ...definition, title: 'تأیید فروش' };
-    await act(async () => { answer({ id: 7 }); await new Promise(resolve => { setTimeout(resolve, 30); }); });
-    expect(screen.getByDisplayValue('تأیید فروش و خرید')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('بازگشت'));
-    expect(await screen.findByText(UNSAVED_CHANGES_STAY)).toBeTruthy();
+
+    it('is asked about too when it takes the saved change back', async () => {
+      const title = await openDesigner();
+      type(title, 'تأیید فروش');
+      await save();
+      type(title, 'تأیید سند');
+      await saved(0, 'تأیید فروش');
+      expect(screen.getByDisplayValue('تأیید سند')).toBeTruthy();
+      await asksBeforeLeaving();
+    });
+
+    it('is asked about when the first text is typed back after the save', async () => {
+      const title = await openDesigner();
+      type(title, 'تأیید فروش');
+      await save();
+      type(title, 'تأیید فروش و خرید');
+      await saved(0, 'تأیید فروش');
+      type(title, 'تأیید سند');
+      await settle();
+      await asksBeforeLeaving();
+    });
+
+    it('is saved by a second save, also when the new ids of the first one arrive during it', async () => {
+      const title = await openDesigner();
+      type(title, 'تأیید فروش');
+      await save();
+      type(title, 'تأیید فروش و خرید');
+      holdReads = true;
+      await saved(0, 'تأیید فروش');
+      await save();
+      holdReads = false;
+      await act(async () => { releaseReads.forEach(release => release()); });
+      await settle();
+      await saved(1, 'تأیید فروش و خرید');
+      leave();
+      await settle();
+      expect(screen.queryByText(UNSAVED_CHANGES_STAY)).toBeNull();
+      expect(screen.queryByDisplayValue('تأیید فروش و خرید')).toBeNull();
+    });
   });
 });
