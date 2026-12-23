@@ -55,7 +55,7 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
       { key: 'warehouse.in', title: 'ثبت ورود کالا (رسید)', description: 'افزایش موجودی و ثبت رسیدهای ورودی', requires: ['warehouse.view'] },
       // v10.1.6 (N-06، TD-1262، تصمیم ت۲۶): ورود محصول ساخته‌شده بی پروژه با سند حسابداری در برابر هزینه؛ پیش‌فرض به هیچ نقشی داده نمی‌شود
       { key: 'warehouse.production_receipt', title: 'ثبت تولید بدون پروژه', description: 'ورود محصول ساخته‌شده بی پروژه به انبار از صفحه «ورود و خروج انبار»، با سند حسابداری در برابر «مصرف مواد بی پروژه»', requires: ['warehouse.in'] },
-      { key: 'warehouse.out', title: 'ثبت خروج کالا (حواله)', description: 'کاهش موجودی و ثبت حواله‌های خروجی', requires: ['warehouse.view'] },
+      { key: 'warehouse.out', title: 'ثبت خروج کالا (حواله)', description: 'کاهش موجودی، ثبت حواله‌های خروجی و برگشت کالا به تأمین‌کننده', requires: ['warehouse.view'] },
       { key: 'warehouse.transfer', title: 'جابجایی بین انبارها', description: 'انتقال کالا از یک انبار به انبار دیگر', requires: ['warehouse.view'] },
       // v11 history import (1405 replay, tool 2): posting a month of past warehouse movements from Excel at once; given to no role by default
       { key: 'warehouse.history_import', title: 'ورود سابقهٔ گردش انبار از اکسل', description: 'ثبت یک‌جای موجودی اولیه، رسیدهای خرید و تولید، حواله‌های مصرف، ضایعات و انتقال‌های گذشته از پروندهٔ اکسل، به ترتیب روز و پس از پیش‌نمایش؛ سندهای حسابداری پیش‌نویس می‌مانند', requires: ['warehouse.in', 'warehouse.out'] },
@@ -76,7 +76,7 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
       { key: 'documents.edit', title: 'ویرایش فاکتورها', description: 'اصلاح اقلام و مشخصات فاکتورهای صادرشده', requires: ['documents.view'] },
       { key: 'documents.delete', title: 'حذف فاکتور', description: 'ابطال فاکتور فروش و خرید، پیش‌فاکتور و برگشت از فروش، با برگشت خودکار موجودی کالاها', requires: ['documents.view'] },
       // v11 phase 6.1j (S7، کارت ت۵۶-۷): به هر نقشی که «حذف فاکتور» داشت داده شد تا دسترسی کسی کم نشود
-      { key: 'documents.void_stock', title: 'باطل کردن سند انبار', description: 'ابطال رسید، رسید تولید، حواله، ضایعات، حواله انتقال و انبارگردانی، با برگشت گردش کالا و سند حسابداری آن', requires: ['documents.view'] },
+      { key: 'documents.void_stock', title: 'باطل کردن سند انبار', description: 'ابطال رسید، رسید تولید، حواله، ضایعات، برگشت از خرید، حواله انتقال و انبارگردانی، با برگشت گردش کالا و سند حسابداری آن', requires: ['documents.view'] },
     ]
   },
   {

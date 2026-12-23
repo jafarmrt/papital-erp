@@ -48,7 +48,7 @@ import { assertOutflowWithinSellable } from './documentSellableGate.js';
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
 import { assertDocumentNotInReview } from './documentReviewLock.js';
 import { assertNoOpenSiteOrder } from './siteOrderLock.js';
-import { assertReturnPartyOfInvoice, hasPricedLine, linkKnownDocumentParty, parseDocumentPartyId, resolveDocumentParty, returnInvoicePartyId } from './documentParty.js';
+import { assertReturnPartyOfInvoice, documentVoucherPartyId, hasPricedLine, linkKnownDocumentParty, parseDocumentPartyId, resolveDocumentParty, returnInvoicePartyId } from './documentParty.js';
 import { documentAuditSnapshot, logDocumentCreated, type DocumentAuditActor, type DocumentAuditChange } from './documentAudit.js';
 import { assertLiveRecipient, documentRecipientInput } from './documentRecipient.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
@@ -807,7 +807,7 @@ export class DocumentCreationService {
         } else if (['remittance', 'waste', 'return'].includes(docType)) {
           await VoucherSyncService.syncWarehouseDocumentVoucher(docId, { username: user, strict: isStrict }, tx);
         } else if (docType === PURCHASE_RETURN_TYPE) {
-          await syncPurchaseReturnVoucher(docId, { userId: actor.userId, username: user }, tx);
+          await syncPurchaseReturnVoucher(docId, await documentVoucherPartyId(tx, party), { userId: actor.userId, username: user }, tx);
         } else if (docType === 'audit') {
           // v8.0.3 (TD-255): کسری/اضافی انبارگردانی با بهای کاردکس به «کسری و اضافات انبار» (سند پیش‌نویس)
           await syncStockAdjustmentVoucher({

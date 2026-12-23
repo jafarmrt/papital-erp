@@ -5,7 +5,6 @@ import { getDisplayTimezone } from '../../lib/businessClock.js';
 import { fin } from '../../lib/financialDecimal.js';
 import type { LedgerCheckVoucher, ReportLedgerCheck, VoidedLedgerDocument } from '../../lib/reports/ledgerCheck.js';
 import type { ReportRange } from '../../lib/reports/reportPeriods.js';
-import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
 import { AccountMappingService } from '../accounting/accountMapping.service.js';
 import { PURCHASE_CORRECTION_MODULE } from '../accounting/priceShareVoucher.js';
@@ -25,7 +24,7 @@ import { voucherChainCte } from './voucherChain.js';
  */
 
 const SALES_RETURN_ACCOUNT_CODE = '5101';
-const PURCHASE_TYPES = ['receipt', 'purchase', PURCHASE_RETURN_TYPE];
+const PURCHASE_TYPES = ['receipt', 'purchase', 'purchase_return'];
 
 export interface LedgerCheckRequest {
   /** without a start: the balance at the end of the last day, from the beginning of the books */
@@ -217,6 +216,6 @@ export async function salesLedgerCheck(request: LedgerCheckRequest): Promise<Rep
  */
 export async function purchaseLedgerCheck(request: LedgerCheckRequest): Promise<ReportLedgerCheck> {
   return ledgerCheck(request, {
-    onAccounts: inArray(accounts.accountType, ['asset', 'revenue']), side: 'debit', ofDocumentTypes: PURCHASE_TYPES, bySupplierRow: [PURCHASE_RETURN_TYPE], withPriceCorrections: true, countsLockedVoids: true,
+    onAccounts: inArray(accounts.accountType, ['asset', 'revenue']), side: 'debit', ofDocumentTypes: PURCHASE_TYPES, bySupplierRow: ['purchase_return'], withPriceCorrections: true, countsLockedVoids: true,
   });
 }

@@ -1,7 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { PeriodBucket, ReportRange } from '../../lib/reports/reportPeriods.js';
 import type { PurchaseDimension, PurchaseReportFilters } from '../../lib/reports/purchaseReport.js';
-import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { countedDocumentsCte, countedLine, standsOnItsDay } from './countedDocuments.js';
 
 /**
@@ -36,12 +35,12 @@ const inRange = (date: SQL, range: ReportRange): SQL => sql`(${date} >= ${range.
 /** سندهای بازه با پالایه تأمین‌کننده، پیش از پالایه ارز */
 function baseDocsCte(scope: PurchaseScope): SQL {
   const where = scope.partyId ? sql`WHERE b.party_id = ${scope.partyId}` : sql``;
-  return sql`${countedDocumentsCte(scope.range, ['receipt', 'purchase', PURCHASE_RETURN_TYPE])},
+  return sql`${countedDocumentsCte(scope.range, ['receipt', 'purchase', 'purchase_return'])},
   purchase_base AS (
     SELECT b.* FROM (
-      SELECT d.id, cd.day, cd.voided, cd.later, (d.type = ${PURCHASE_RETURN_TYPE}) AS returned,
-             CASE WHEN d.type = ${PURCHASE_RETURN_TYPE} THEN -cd.sign ELSE cd.sign END AS sign,
-             CASE WHEN d.type <> ${PURCHASE_RETURN_TYPE} AND ${inRange(sql`d.date`, scope.range)} THEN d.date::date END AS receipt_day,
+      SELECT d.id, cd.day, cd.voided, cd.later, (d.type = 'purchase_return') AS returned,
+             CASE WHEN d.type = 'purchase_return' THEN -cd.sign ELSE cd.sign END AS sign,
+             CASE WHEN d.type <> 'purchase_return' AND ${inRange(sql`d.date`, scope.range)} THEN d.date::date END AS receipt_day,
              COALESCE(d.party_id, (
                SELECT c.id FROM customers c
                 WHERE c.is_deleted = 0 AND c.name = btrim(COALESCE(d.buyer_name, ''))

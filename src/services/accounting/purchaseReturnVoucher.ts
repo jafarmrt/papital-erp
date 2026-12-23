@@ -3,10 +3,7 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, items, journalVouchers } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
-import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
-import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
 import type { Account, JournalVoucher } from '../../types.js';
-import { documentVoucherPartyId } from '../documents/documentParty.js';
 import { AccountMappingService } from './accountMapping.service.js';
 import { withExchangeDifference } from './documentExchangeDifference.js';
 import { documentOutflowCost } from './outflowVoucherCost.js';
@@ -39,14 +36,16 @@ const rialRow = (accountId: number, credit: FinancialDecimal, name: string, desc
   debit: credit.isNegative() ? credit.negate() : 0, credit: credit.isPositive() ? credit : 0,
 });
 
-async function rowsOf(tx: DbExecutor, doc: typeof documents.$inferSelect): Promise<VoucherLine[]> {
+const currencyOf = (doc: { currency: string | null }): string => String(doc.currency ?? '').trim().toUpperCase() || 'IRR';
+
+async function rowsOf(tx: DbExecutor, doc: typeof documents.$inferSelect, supplierId: number | null): Promise<VoucherLine[]> {
   const lines = await tx.select({
     itemId: documentItems.itemId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice, discount: documentItems.discount,
     itemType: items.type, weightedAverageCost: items.weightedAverageCost,
   }).from(documentItems)
     .innerJoin(items, eq(items.id, documentItems.itemId))
     .where(and(eq(documentItems.documentId, doc.id), eq(documentItems.isDeleted, 0)));
-  const currency = normalizeCurrency(doc.currency);
+  const currency = currencyOf(doc);
   const exchangeRate = currency === 'IRR' ? fin(1) : fin(doc.exchangeRate ?? 0);
   const amount = lines.reduce((sum, line) => sum.add(fin(line.quantity).multiply(line.unitPrice).subtract(line.discount ?? 0)), fin(0)).round(4);
   const supplierRial = currency === 'IRR' ? amount : amount.multiply(exchangeRate).round(0);
@@ -64,7 +63,7 @@ async function rowsOf(tx: DbExecutor, doc: typeof documents.$inferSelect): Promi
   if (amount.isPositive()) {
     const payables = await account(AccountMappingService.getTradePayablesAccount(tx), 'حساب‌های پرداختنی تجاری');
     const supplier: VoucherLine = {
-      accountId: payables.id, detailedType: 'supplier', detailedId: await documentVoucherPartyId(tx, doc) ?? undefined, detailedName: doc.buyerName || 'تأمین‌کننده',
+      accountId: payables.id, detailedType: 'supplier', detailedId: supplierId ?? undefined, detailedName: doc.buyerName || 'تأمین‌کننده',
       debit: amount, credit: 0, currency, exchangeRate, description: `کاهش بدهی به تأمین‌کننده بابت ${what}`,
     };
     rows.push(supplier);
@@ -77,17 +76,19 @@ async function rowsOf(tx: DbExecutor, doc: typeof documents.$inferSelect): Promi
   return rows;
 }
 
-/** Writes the draft voucher of a final return, or writes it again while it is a draft */
-export async function syncPurchaseReturnVoucher(documentId: number, actor: { userId?: number; username?: string }, tx: DbExecutor): Promise<JournalVoucher | null> {
+/** Writes the draft voucher of a final return, or writes it again while it is a draft; `supplierId` is the document's party */
+export async function syncPurchaseReturnVoucher(
+  documentId: number, supplierId: number | null, actor: { userId?: number; username?: string }, tx: DbExecutor,
+): Promise<JournalVoucher | null> {
   const [doc] = await tx.select().from(documents).where(and(eq(documents.id, documentId), eq(documents.isDeleted, 0)));
-  if (!doc || doc.type !== PURCHASE_RETURN_TYPE || doc.status !== 'final') {
+  if (!doc || doc.type !== 'purchase_return' || doc.status !== 'final') {
     throw new ValidationError(`سند با شناسه ${documentId} برگشت از خرید قطعی نیست یا ابطال شده است.`);
   }
   const [existing] = await tx.select({ id: journalVouchers.id, status: journalVouchers.status }).from(journalVouchers)
     .where(and(eq(journalVouchers.sourceDocumentId, documentId), eq(journalVouchers.isDeleted, 0)));
   if (existing && existing.status !== 'draft') return VoucherService.getJournalVoucherById(existing.id, tx);
 
-  const rows = await rowsOf(tx, doc);
+  const rows = await rowsOf(tx, doc, supplierId);
   if (rows.length === 0) return null;
   const [supplier] = rows;
   const voucherItems = supplier.detailedType !== 'supplier' ? rows : await withExchangeDifference(tx, rows, {
@@ -101,6 +102,6 @@ export async function syncPurchaseReturnVoucher(documentId: number, actor: { use
   if (existing) return VoucherService.updateJournalVoucher(existing.id, voucher, tx);
   return VoucherService.createJournalVoucher({
     ...voucher, status: 'draft', referenceModule: 'invoice', referenceId: documentId, referenceNumber: doc.refNumber, sourceDocumentId: documentId,
-    currency: normalizeCurrency(doc.currency), userId: actor.userId, username: actor.username,
+    currency: currencyOf(doc), userId: actor.userId, username: actor.username,
   }, tx);
 }

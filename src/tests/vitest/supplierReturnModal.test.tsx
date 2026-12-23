@@ -114,14 +114,15 @@ describe('the window of goods that go back to the supplier', () => {
   });
 
   it('keeps what was typed when the server refuses', async () => {
+    const REFUSAL = 'موجودی کافی نیست.';
     fetchJson.mockImplementation(async (url, options) => {
-      if (options?.method === 'POST') throw new Error('موجودی کافی نیست.');
+      if (options?.method === 'POST') throw new Error(REFUSAL);
       return url.endsWith('/purchase-return') ? sheet : [];
     });
     const dialog = await openWindow();
     typeQuantity('3');
     send(dialog);
-    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toContain('موجودی کافی نیست.'));
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toContain(REFUSAL));
     expect((document.getElementById('return-quantity-1') as HTMLInputElement).value).toBe('۳');
     expect(reload).not.toHaveBeenCalled();
   });
