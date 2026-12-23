@@ -14,7 +14,7 @@ import { createLedgerLocationResolver } from '../inventory/warehouseResolver.js'
 import { fetchSettlementRows, settledAmount } from './documentSettlement.js';
 import type { SettlementRow } from './documentSettlement.js';
 import { fetchReturnCredits } from './documentReturnCredit.js';
-import { fetchPriceCorrections } from './documentPriceCorrections.js';
+import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js';
 import { allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { documentPartyCondition } from './documentParty.js';
 import { rejectedWorkflowDocumentIds } from './rejectedDraftDocuments.js';

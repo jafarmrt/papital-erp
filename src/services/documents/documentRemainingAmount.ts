@@ -6,7 +6,7 @@ import { documentEventAmounts } from './documentEventAmount.js';
 import { settledAmount } from './documentSettlement.js';
 import { allocatedAmountOf } from './documentAllocations.js';
 import { fetchReturnCredits } from './documentReturnCredit.js';
-import { fetchPriceCorrections } from './documentPriceCorrections.js';
+import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js';
 
 /** Purchase documents are settled by payments, every other linked document by receipts (`PAYMENT_DOCUMENT_TYPES` of treasury links). */
 const PURCHASE_SETTLED_TYPES: readonly string[] = ['purchase', 'receipt'];

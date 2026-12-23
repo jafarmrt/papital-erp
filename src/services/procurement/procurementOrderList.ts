@@ -9,7 +9,7 @@ import { isSystemAdminRole } from '../../lib/permissions/permissionCatalog.js';
 import { approvedEstimates, orderPriceOverruns, pendingOrderPrices, priceApprovalItem } from '../../lib/procurement/orderPriceLimit.js';
 import type { ProcurementOrder, ProcurementOrderPriceApproval, PurchaseRequisitionItemRow } from '../../types.js';
 import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
-import { fetchPriceCorrections } from '../documents/documentPriceCorrections.js';
+import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js';
 import { orderUnitPrices } from './orderPriceApproval.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 
