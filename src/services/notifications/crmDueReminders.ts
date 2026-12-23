@@ -1,10 +1,9 @@
-import { and, eq, like, or, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { crmActivities, notifications, users } from '../../db/schema.js';
 import { createNotifications } from './notificationCreator.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
-import { containsLikePattern } from '../../lib/sqlLike.js';
 import { crmDueReminderLink } from '../../lib/crm/crmDeepLink.js';
 import { dueFollowupCondition, ownFollowupCondition } from '../crm/crmFollowups.js';
 import { runThrottledReminderScan } from '../../lib/workshop/reminderThrottle.js';
@@ -49,18 +48,18 @@ export async function generateCrmDueReminders(userId: number): Promise<void> {
   for (const act of due) {
     const dueDate = toPersianDigits(isoToJalaliDate(act.nextFollowUpDate));
     const notifLink = crmDueReminderLink(act.id, act.nextFollowUpDate);
-    const [existing] = await orm
-      .select({ id: notifications.id })
+    const sent = await orm
+      .select({ link: notifications.link, message: notifications.message })
       .from(notifications)
       .where(and(
         eq(notifications.userId, userId),
-        // a reminder written before the date was in the link names it in its text
-        or(eq(notifications.link, notifLink), and(eq(notifications.link, `/crm?activityId=${act.id}`), like(notifications.message, containsLikePattern(`(تاریخ: ${dueDate})`)))),
+        inArray(notifications.link, [notifLink, `/crm?activityId=${act.id}`]),
         // v7.0.132: اعلان «تسک جدید» همین پیوند را دارد و پیش‌تر جلوی یادآوری سررسید را می‌گرفت
         // v9.0.434 (TD-717): یادآوری کنارگذاشته (dismissed_at) هم شمرده می‌شود، پس دوباره ساخته نمی‌شود
         eq(notifications.type, 'crm_due_task'),
       ));
-    if (existing) continue;
+    // a reminder written before the date was in the link names it in its text
+    if (sent.some(row => row.link === notifLink || row.message.endsWith(`(تاریخ: ${dueDate})`))) continue;
     // v9.0.434 (TD-717): uq_notifications_due_reminder makes a concurrent second insert a no-op (and sends nothing)
     await orm.transaction(tx => createNotifications(tx, [{
       userId,
