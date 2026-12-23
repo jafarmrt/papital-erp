@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { CodeText } from '../../components/common/CodeText';
 import { codeInText, withCodesInText } from '../../utils';
+import { activityLogSearchTerm } from '../../services/system/activityLogQuery.service';
 import { normalizeSearchText, searchMatches } from '../../lib/search/searchText';
 
 /** Full review, package 9: a code reads from its start to its end, on one line, wherever it stands in a Persian sentence. */
@@ -43,6 +44,8 @@ describe('a stored sentence', () => {
     }
     expect(withCodesInText('کالای A-12.')).toBe('کالای \u2066A-12\u2069.');
     expect(withCodesInText('در 1405/10/02 ساعت 12:30')).toBe('در 1405/10/02 ساعت 12:30');
+    // copied from the page into the search of the log, it finds its row
+    expect(activityLogSearchTerm(withCodesInText('کالای 1405-N-060-01'))).toBe('کالای 1405-N-060-01');
     expect(withCodesInText('ورود کاربر')).toBe('ورود کاربر');
     expect(withCodesInText(null)).toBe('');
   });
@@ -57,14 +60,14 @@ const EDITED_LABEL = /AccountSearchSelect\.tsx$/;
 describe('every code in an element', () => {
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
     const full = path.join(dir, entry.name);
-    return entry.isDirectory() ? files(full) : entry.name.endsWith('.tsx') ? [full.split(path.sep).join('/')] : [];
+    return entry.isDirectory() ? files(full) : /\.tsx?$/.test(entry.name) ? [full.split(path.sep).join('/')] : [];
   });
 
   it('goes through CodeText, not a bare formatPersianCode or the raw value', () => {
     const bare: string[] = [];
-    for (const file of [...files('src/components'), ...files('src/pages')].filter(name => !name.endsWith('/CodeText.tsx'))) {
+    for (const file of ['src/components', 'src/pages', 'src/hooks', 'src/lib'].flatMap(files).filter(name => !name.endsWith('/CodeText.tsx'))) {
       const source = fs.readFileSync(file, 'utf8');
-      const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
       const visit = (node: ts.Node) => {
         if (ts.isJsxExpression(node) && node.expression && !ts.isJsxAttribute(node.parent)) {
           const text = node.expression.getText();

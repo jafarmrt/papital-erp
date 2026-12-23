@@ -94,6 +94,15 @@ describe('printing the financial reports', () => {
     vi.mocked(fetchJson).mockImplementation(() => Promise.resolve([]));
   });
 
+  it('a journal of several pages says which rows are on the paper', async () => {
+    vi.mocked(fetchJson).mockImplementation(async (url: string) => (String(url).includes('journal-book')
+      ? { report: { items: [], totalDebit: 0, totalCredit: 0, reportCurrency: 'IRR', vouchersCount: 0, isBalanced: true, total: 1000, page: 1, limit: 200 } } : []));
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'دفتر روزنامه رسمی' }));
+    await waitFor(() => expect(heading().textContent).toMatch(/ردیف‌ها:۱ تا ۲۰۰ از ۱[,٬]۰۰۰/));
+    vi.mocked(fetchJson).mockImplementation(() => Promise.resolve([]));
+  });
+
   it('every other report of the page has a heading of its own', () => {
     open();
     for (const [button, title] of [['دفتر روزنامه رسمی', 'دفتر روزنامه'], ['صورت سود و زیان', 'صورت سود و زیان'], ['ترازنامه اساسی', 'ترازنامه'], ['دفاتر کل و معین', 'دفتر حساب']]) {

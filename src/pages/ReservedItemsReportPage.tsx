@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, getTodayJalaliDate } from '../utils';
 import { CodeText } from '../components/common/CodeText';
+import { ReportPrintHeader } from '../components/reports/ReportPrintHeader';
 import { downloadSheet } from '../lib/excel/downloadSheet';
 import { useRialDisplay } from '../hooks/useAppCurrency';
 import { toast } from 'react-hot-toast';
@@ -27,6 +28,12 @@ import { ReservationSourceLink } from '../components/reservedItems/ReservationSo
 import { useReservedItemsReportQuery } from '../hooks/queries/useStockWindowQueries';
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
 import { normalizeSearchText } from '../lib/search/searchText';
+
+const SOURCE_LABELS = {
+  all: 'تمام منابع (پیش‌فاکتور + پروژه)',
+  proforma: 'فقط رزروهای پیش‌فاکتور فروش',
+  project: 'فقط رزروهای کنترل پروژه',
+} as const;
 
 export default function ReservedItemsReportPage() {
   const rial = useRialDisplay();
@@ -148,8 +155,18 @@ export default function ReservedItemsReportPage() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
+      <ReportPrintHeader
+        wide
+        title="گزارش اقلام رزروی انبار"
+        meta={[
+          ['بخش', activeTab === 'items' ? 'خلاصه به تفکیک کالا' : 'دفتر ریز پرونده‌های رزرو'],
+          ['منبع رزرو', SOURCE_LABELS[sourceFilter]],
+          ...(categoryFilter !== 'all' ? [['دسته‌بندی', categoryFilter] as [string, string]] : []),
+          ...(searchQuery.trim() ? [['فقط ردیف‌های', `«${searchQuery.trim()}»`] as [string, string]] : []),
+        ]}
+      />
       {/* Header Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm print:shadow-none print:border-none print:p-0">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm print:hidden">
         <div className="flex items-center gap-3.5">
           <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200 shadow-sm shrink-0">
             <Lock size={26} />
@@ -322,9 +339,7 @@ export default function ReservedItemsReportPage() {
             onChange={(e) => setSourceFilter(e.target.value as any)}
             className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
           >
-            <option value="all">تمام منابع (پیش‌فاکتور + پروژه)</option>
-            <option value="proforma">فقط رزروهای پیش‌فاکتور فروش</option>
-            <option value="project">فقط رزروهای کنترل پروژه</option>
+            {Object.entries(SOURCE_LABELS).map(([source, label]) => <option key={source} value={source}>{label}</option>)}
           </select>
 
           {/* Category Filter */}

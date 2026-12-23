@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 // v10.0.x (TD-1240): ردیف «مانده ابتدای دوره» کاوشگر حساب سند ندارد — نه شماره «۰»، نه کد «[]»، نه دکمه سند ۰
 const loadVoucherDetail = vi.fn(async () => null);
@@ -26,6 +26,7 @@ vi.mock('../../hooks/accounting/useAccountExplorerQueries', () => ({
   }),
 }));
 
+import type { Customer } from '../../types';
 import { shown } from './helpers/shownText';
 import { AccountExplorerTab } from '../../components/accounting/AccountExplorerTab';
 
@@ -42,5 +43,19 @@ describe('account explorer opening row (TD-1240)', () => {
     const voucherRow = screen.getByText('فروش نقدی').closest('tr') as HTMLTableRowElement;
     expect(within(voucherRow).getByTitle('مشاهده کامل سند حسابداری')).toBeTruthy();
     expect(within(voucherRow).getByText(shown('[۱۰۰۱]'))).toBeTruthy();
+  });
+
+  // full review, package 9: the filters stay off the paper, so its heading says whose card it is
+  it('the printed heading names the chosen party, whatever its rows say, and the typed name apart from it', () => {
+    render(<AccountExplorerTab accounts={[]} customers={[{ id: 7, name: 'گالری نمونه', partyType: 'customer' }] as Customer[]} personnelList={[]} bankAccounts={[]} />);
+    const heading = () => screen.getByTestId('report-print-header').textContent;
+    fireEvent.click(screen.getByText('کارت حساب تفصیلی شناور (اشخاص / بانک)'));
+    fireEvent.change(screen.getByDisplayValue('همه انواع تفصیلی‌ها'), { target: { value: 'customer' } });
+    expect(heading()).toContain('مشتریان و خریداران');
+    fireEvent.click(screen.getByText('جست‌وجو یا انتخاب مشتری...'));
+    fireEvent.click(screen.getByRole('option', { name: /گالری نمونه/ }));
+    fireEvent.change(screen.getByPlaceholderText('جست‌وجوی نام تفصیلی...'), { target: { value: 'نقره' } });
+    expect(heading()).toContain('طرف حساب / تفصیلی:گالری نمونه');
+    expect(heading()).toContain('نام تفصیلی شامل:«نقره»');
   });
 });

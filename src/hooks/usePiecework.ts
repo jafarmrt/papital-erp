@@ -246,7 +246,7 @@ export function usePiecework() {
     const safePersonnel = Array.isArray(personnelList) ? personnelList : [];
     return safePersonnel.map(p => ({
       value: String(p.id),
-      label: `${p.fullName || 'بی‌نام'} (${p.jobTitle || 'بدون سمت'} - کد: ${p.personnelCode || '---'})`
+      label: `${p.fullName || 'بی‌نام'} (${p.jobTitle || 'بدون سمت'} - کد: ${codeInText(p.personnelCode) || '---'})`
     }));
   }, [personnelList]);
 

@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 const fetchJson = vi.fn();
 vi.mock('../../api', () => ({ fetchJson: (...args: unknown[]) => fetchJson(...args) }));
+vi.mock('../../hooks/useCompanyName', () => ({ useCompanyName: () => '' }));
 vi.mock('../../hooks/useAppCurrency', async () => {
   const { rialDisplayOf } = await vi.importActual<typeof import('../../lib/rialDisplay')>('../../lib/rialDisplay');
   return { useAppCurrency: () => 'IRR', useRialDisplay: () => rialDisplayOf('IRR') };

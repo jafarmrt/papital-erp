@@ -25,10 +25,11 @@ export interface ActivityLogFilters {
 /**
  * TD-1324 review: the search text without NUL, which a text column cannot hold (PostgreSQL refused the query with a 500),
  * and without the unit separator that joins the four columns of the search expression, so a typed separator never matches
- * the end of one column and the start of the next. A search left empty is no search, like #338's outbox search.
+ * the end of one column and the start of the next, and without the direction marks a text copied from the page brings along
+ * (`withCodesInText`). A search left empty is no search, like #338's outbox search.
  */
 export function activityLogSearchTerm(search: unknown): string {
-  return withoutNul(String(search ?? '')).replace(/\x1f/g, '');
+  return withoutNul(String(search ?? '')).replace(/[\x1f\u2066\u2069]/g, '');
 }
 
 /**

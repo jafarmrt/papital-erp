@@ -21,6 +21,8 @@ interface TrialBalanceViewProps {
   endDate: string;
   /** the period of the rows on screen */
   period: ReportPeriod;
+  /** the level of the rows on screen */
+  shownLevel: keyof typeof TRIAL_LEVEL_LABELS;
   tableSearch: string;
   loading: boolean;
   read: ReadState;
@@ -54,6 +56,7 @@ export function TrialBalanceView({
   startDate,
   endDate,
   period,
+  shownLevel,
   tableSearch,
   loading,
   read,
@@ -243,7 +246,7 @@ export function TrialBalanceView({
             تراز آزمایشی {formatPersianNumber(trialCols)} ستونی حساب‌ها
           </h4>
           <p className="text-xs text-slate-500 mt-0.5">
-            سطح گزارش: {TRIAL_LEVEL_LABELS[trialLevel]}
+            سطح گزارش: {TRIAL_LEVEL_LABELS[shownLevel]}
             {period.startDate && ` | از تاریخ: ${formatPersianDate(period.startDate)}`}
             {period.endDate && ` | تا تاریخ: ${formatPersianDate(period.endDate)}`}
           </p>

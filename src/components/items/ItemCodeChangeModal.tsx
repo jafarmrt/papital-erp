@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import { Item } from '../../types';
 import { fetchJson } from '../../api';
-import { errorMessageOf, formatPersianDateTime } from '../../utils';
+import { codeInText, errorMessageOf, formatPersianDateTime } from '../../utils';
 import { CodeText } from '../common/CodeText';
 import { ITEM_CODE_CHANGE_REASON_MAX, itemCodeChangeError } from '../../lib/items/itemCodeChange';
 import { PHONE_SHEET_OVERLAY, PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout';
@@ -53,7 +53,7 @@ export function ItemCodeChangeModal({ item, onClose, onChanged }: ItemCodeChange
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: code.trim(), reason: reason.trim(), version: item.version }),
       });
-      toast.success(`کد کالا به ${code.trim()} تغییر کرد. ${SITE_CODE_NOTE}`, { duration: 8000 });
+      toast.success(`کد کالا به ${codeInText(code)} تغییر کرد. ${SITE_CODE_NOTE}`, { duration: 8000 });
       onChanged();
       onClose();
     } catch (err) {

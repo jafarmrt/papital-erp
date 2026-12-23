@@ -126,6 +126,8 @@ export function FinancialReportsTab({
   /** the period of the rows on screen, for the headings; the date fields may have changed since */
   const periodOf = (read?: { startDate?: string; endDate?: string } | null) => ({ startDate: read?.startDate ?? '', endDate: read?.endDate ?? '' });
 
+  const shownTrialLevel = (shownReports?.trial?.level as typeof trialLevel | undefined) ?? trialLevel;
+
   // Expand / Collapse state for tree view
   const [, setExpandedNodes] = useState<Record<string, boolean>>({});
 
@@ -133,8 +135,8 @@ export function FinancialReportsTab({
   // قدیمی جای نتیجه تازه را نمی‌گیرد و درخواست با بسته شدن تب لغو می‌شود (P3-8)
   const journalBook = useJournalBookReport();
   const ratios = useFinancialRatiosReport();
-  const { journalBookData, journalLoading, journalRead } = journalBook;
-  const { ratiosData, ratiosLoading, ratiosRead } = ratios;
+  const { journalBookData, journalLoading, journalRead, journalShown } = journalBook;
+  const { ratiosData, ratiosLoading, ratiosRead, ratiosShown } = ratios;
 
   // Initial fetch of the trial balance, once when the tab opens; the filter controls fetch again after that
   // (10.3, ARCH review finding 4: an effect event, so a new fetch function from the page never fetches over the chosen filters)
@@ -403,12 +405,12 @@ export function FinancialReportsTab({
         </button>
       </div>
 
-      {activeSubTab === 'trial_balance' && <TrialBalancePrintHeader columns={trialCols} level={trialLevel} period={periodOf(shownReports?.trial)} includeClosing={Boolean(shownReports?.trial?.includeClosing)} search={tableSearch} />}
-      {activeSubTab === 'journal_book' && <PeriodPrintHeader wide title="دفتر روزنامه" period={{ startDate, endDate }} />}
+      {activeSubTab === 'trial_balance' && <TrialBalancePrintHeader columns={trialCols} level={shownTrialLevel} period={periodOf(shownReports?.trial)} includeClosing={Boolean(shownReports?.trial?.includeClosing)} search={tableSearch} />}
+      {activeSubTab === 'journal_book' && <PeriodPrintHeader wide title="دفتر روزنامه" period={periodOf(journalShown)} page={journalBookData} />}
       {activeSubTab === 'income_statement' && <PeriodPrintHeader title="صورت سود و زیان" period={periodOf(shownReports?.income)} includeClosing={Boolean(shownReports?.income?.includeClosing)} />}
       {activeSubTab === 'balance_sheet' && <AsOfPrintHeader title="ترازنامه" asOfDate={shownReports?.balance?.asOfDate ?? ''} includeClosing={Boolean(shownReports?.balance?.includeClosing)} />}
       {activeSubTab === 'ledger' && <PeriodPrintHeader wide title="دفتر حساب" period={periodOf(shownReports?.ledger)} />}
-      {activeSubTab === 'ratios' && <AsOfPrintHeader title="نسبت‌ها و سلامت مالی" asOfDate={ratiosData?.drafts ? ratiosData.drafts.endDate : ratiosAsOfDate} currency={ratiosCurrency} includeClosing={includeClosing} />}
+      {activeSubTab === 'ratios' && <AsOfPrintHeader title="نسبت‌ها و سلامت مالی" asOfDate={ratiosData?.drafts ? ratiosData.drafts.endDate : ratiosShown?.asOfDate ?? ''} currency={ratiosShown?.currency} includeClosing={Boolean(ratiosShown?.includeClosing)} />}
       {activeSubTab === 'project' && <ReportPrintHeader title="گزارش حسابداری پروژه‌ها" meta={[]} />}
       {activeSubTab === 'audit' && <ReportPrintHeader title="بازرس سلامت مالی و ممیزی دفاتر" meta={[]} />}
       {activeSubTab === 'automation' && <ReportPrintHeader title="وضعیت صدور خودکار اسناد" meta={[]} />}
@@ -427,6 +429,7 @@ export function FinancialReportsTab({
           startDate={startDate}
           endDate={endDate}
           period={periodOf(shownReports?.trial)}
+          shownLevel={shownTrialLevel}
           tableSearch={tableSearch}
           loading={loading}
           read={reads.trial}

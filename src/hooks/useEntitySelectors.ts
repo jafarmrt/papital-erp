@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { QUERY_KEYS } from '../lib/queryKeys';
 import { useQuery } from '@tanstack/react-query';
+import { codeInText } from '../utils/persianNumber';
 import { fetchJson } from '../api';
 import type { Customer } from '../types';
 import { PICK_LIST_URLS } from '../lib/permissions/pickLists';
@@ -58,7 +59,7 @@ export function useCustomerSelectOptions(config: CustomerSelectOptionsConfig = {
       .map((c) => {
         const custCode = (c as any).code || String(c.id);
         const val = valueField === 'name' ? c.name : (valueField === 'code' ? custCode : c.id);
-        const codePart = (c as any).code ? ` (${(c as any).code})` : '';
+        const codePart = (c as any).code ? ` (${codeInText((c as any).code)})` : '';
         const phonePart = c.phone ? ` - ${c.phone}` : '';
         return {
           value: val,

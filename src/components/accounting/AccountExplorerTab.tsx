@@ -70,6 +70,16 @@ export function AccountExplorerTab({
   const [selectedFilterAccountId, setSelectedFilterAccountId] = useState<string>('');
   const [detailedSearchName, setDetailedSearchName] = useState<string>('');
 
+  // the chosen party by name, for the printed heading: a period without a movement has no row that names it
+  const [pickedEntityName, setPickedEntityName] = useState('');
+  const pickEntity = (id: string, raw?: { name?: string; fullName?: string }) => {
+    const listed = detailedType === 'personnel' ? personnelList.find(p => String(p.id) === id)?.fullName
+      : detailedType === 'bank_account' ? bankAccounts.find(b => String(b.id) === id)?.title
+      : customers.find(c => String(c.id) === id)?.name;
+    setSelectedDetailedEntityId(id);
+    setPickedEntityName(id ? listed ?? raw?.name ?? raw?.fullName ?? '' : '');
+  };
+
   // Segregated customers vs suppliers
   const supplierEntities = useMemo(() => {
     return customers.filter(c => c.partyType === 'supplier' || c.partyType === 'both' || c.party_type === 'supplier' || c.party_type === 'both');
@@ -187,7 +197,7 @@ export function AccountExplorerTab({
     ? selectedSubsidiaryObj ?? selectedGeneralObj ?? selectedGroupObj
     : safeAccounts.find(a => a.id === Number(selectedFilterAccountId));
 
-  const shownParty = detailedSearchName || (ledgerParams.detailedId ? transactions.find(t => !t.isOpening)?.detailedName : '');
+  const shownParty = ledgerParams.detailedId ? pickedEntityName || transactions.find(t => !t.isOpening)?.detailedName : '';
 
   // Reset drilldown
   const handleResetBreadcrumbs = () => {
@@ -251,6 +261,7 @@ export function AccountExplorerTab({
           ['حساب', shownAccount ? `${codeInText(shownAccount.code)} ${shownAccount.name}` : 'همه'],
           ...(shownParty ? [['طرف حساب / تفصیلی', shownParty] as [string, string]]
             : ledgerParams.detailedType ? [['نوع تفصیلی', DETAILED_TYPE_LABELS[ledgerParams.detailedType] ?? ledgerParams.detailedType] as [string, string]] : []),
+          ...(ledgerParams.detailedName ? [['نام تفصیلی شامل', `«${ledgerParams.detailedName}»`] as [string, string]] : []),
           ['دوره', periodText({ startDate, endDate })],
           ['مبلغ‌ها', curLbl],
         ]}
@@ -322,7 +333,7 @@ export function AccountExplorerTab({
               {detailedType === 'customer' && (
                 <SearchableSelect
                   value={selectedDetailedEntityId}
-                  onChange={(val) => setSelectedDetailedEntityId(val)}
+                  onChange={pickEntity}
                   className="w-64"
                   placeholder="جست‌وجو یا انتخاب مشتری..."
                   options={((customerEntities.length > 0 ? customerEntities : customers)).map(explorerCustomerOption)}
@@ -335,7 +346,7 @@ export function AccountExplorerTab({
               {detailedType === 'supplier' && (
                 <SearchableSelect
                   value={selectedDetailedEntityId}
-                  onChange={(val) => setSelectedDetailedEntityId(val)}
+                  onChange={pickEntity}
                   className="w-64"
                   placeholder="جست‌وجو یا انتخاب تامین‌کننده..."
                   options={((supplierEntities.length > 0 ? supplierEntities : customers)).map(explorerSupplierOption)}
@@ -348,7 +359,7 @@ export function AccountExplorerTab({
               {detailedType === 'personnel' && (
                 <SearchableSelect
                   value={selectedDetailedEntityId}
-                  onChange={(val) => setSelectedDetailedEntityId(val)}
+                  onChange={pickEntity}
                   className="w-64"
                   placeholder="جست‌وجو یا انتخاب پرسنل..."
                   options={(Array.isArray(personnelList) ? personnelList : []).map(explorerPersonnelOption)}
@@ -361,7 +372,7 @@ export function AccountExplorerTab({
               {detailedType === 'bank_account' && (
                 <SearchableSelect
                   value={selectedDetailedEntityId}
-                  onChange={(val) => setSelectedDetailedEntityId(val)}
+                  onChange={pickEntity}
                   className="w-64"
                   placeholder="جست‌وجو یا انتخاب حساب بانکی..."
                   options={(Array.isArray(bankAccounts) ? bankAccounts : []).map((b) => ({
@@ -449,7 +460,8 @@ export function AccountExplorerTab({
 
             <button
               onClick={() => { void handlePrint(); }}
-              disabled={ledgerPrint.loading}
+              // while another selection is read, the rows of the earlier one are still on screen
+              disabled={ledgerPrint.loading || isLoadingTransactions}
               className="px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition flex items-center gap-1.5 cursor-pointer"
             >
               <Printer size={14} />

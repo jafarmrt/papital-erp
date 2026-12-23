@@ -131,7 +131,7 @@ export function useJournalBookReport() {
   const goToJournalPage = useCallback(async (page: number) => {
     await run({ ...(lastParams ?? {}), page });
   }, [run, lastParams]);
-  return { journalRead: report.read, journalBookData: report.data, journalLoading: report.loading, fetchJournalBook, goToJournalPage };
+  return { journalRead: report.read, journalBookData: report.data, journalLoading: report.loading, journalShown: report.shownParams, fetchJournalBook, goToJournalPage };
 }
 
 /** نسبت‌ها و سلامت مالی (تب گزارش‌ها) */
@@ -145,5 +145,5 @@ export function useFinancialRatiosReport() {
       includeClosing: includeClosing || undefined,
     });
   }, [run]);
-  return { ratiosRead: report.read, ratiosData: report.data, ratiosLoading: report.loading, fetchFinancialRatios };
+  return { ratiosRead: report.read, ratiosData: report.data, ratiosLoading: report.loading, ratiosShown: report.shownParams, fetchFinancialRatios };
 }

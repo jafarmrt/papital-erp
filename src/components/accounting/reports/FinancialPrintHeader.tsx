@@ -45,8 +45,20 @@ export function TrialBalancePrintHeader({ columns, level, period, includeClosing
   );
 }
 
-export function PeriodPrintHeader({ title, period, includeClosing = false, wide }: { title: string; period: ReportPeriod; includeClosing?: boolean; wide?: boolean }) {
-  return <ReportPrintHeader title={title} wide={wide} meta={[['دوره', periodText(period)], ...unit(), ...closing(includeClosing)]} />;
+interface PeriodPrintHeaderProps {
+  title: string;
+  period: ReportPeriod;
+  includeClosing?: boolean;
+  wide?: boolean;
+  /** a report that prints the page on screen says which rows of how many these are */
+  page?: { page: number; limit: number; total: number } | null;
+}
+
+export function PeriodPrintHeader({ title, period, includeClosing = false, wide, page }: PeriodPrintHeaderProps) {
+  const rows: Meta = page && page.total > page.limit
+    ? [['ردیف‌ها', `${formatPersianNumber((page.page - 1) * page.limit + 1)} تا ${formatPersianNumber(Math.min(page.page * page.limit, page.total))} از ${formatPersianNumber(page.total)}؛ جمع‌ها از همه ردیف‌هاست`]]
+    : [];
+  return <ReportPrintHeader title={title} wide={wide} meta={[['دوره', periodText(period)], ...rows, ...unit(), ...closing(includeClosing)]} />;
 }
 
 export function AsOfPrintHeader({ title, asOfDate, includeClosing, currency }: { title: string; asOfDate: string; includeClosing: boolean; currency?: string }) {

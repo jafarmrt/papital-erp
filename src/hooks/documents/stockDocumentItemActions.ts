@@ -16,7 +16,7 @@ import type { StockDocumentForm } from './useStockDocumentForm';
  */
 export function reservationSourceLabel(r: GlobalReservation): string {
   const kind = r.sourceType === 'proforma' ? 'پیش‌فاکتور' : 'پروژه';
-  return `${kind} «${r.projectCode || r.projectTitle}» (${formatPersianNumber(r.reservedQty)} ${r.unit})`;
+  return `${kind} «${codeInText(r.projectCode) || r.projectTitle}» (${formatPersianNumber(r.reservedQty)} ${r.unit})`;
 }
 
 export function createStockDocumentItemActions(form: StockDocumentForm, itemsList: Item[]) {
