@@ -89,7 +89,7 @@ type RefusedInstance = { entityType: string; entityId: string; startedBy: number
 
 /** Who last changed the content, for the kinds of record that keep it (a requisition and a voucher) */
 async function lastEditorOf(tx: DbTransaction, instance: RefusedInstance): Promise<number | null> {
-  const voucherId = instance.entityType === 'journal_voucher' ? workflowEntityNumericId(instance.entityId) : undefined;
+  const voucherId = ['journal_voucher', 'voucher'].includes(instance.entityType) ? workflowEntityNumericId(instance.entityId) : undefined;
   if (!voucherId) return (await workflowContentEditors(tx, [instance]))(instance);
   const [voucher] = await tx.select({ editor: journalVouchers.updatedById }).from(journalVouchers).where(eq(journalVouchers.id, voucherId));
   return voucher?.editor ?? null;
