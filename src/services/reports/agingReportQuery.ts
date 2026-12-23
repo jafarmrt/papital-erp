@@ -101,14 +101,15 @@ function factsCte(scope: AgingScope): SQL {
  * the voided voucher stayed open, so voiding a recent invoice showed an old debt as a new one.
  *
  * `aging_chain` walks a reversal (`REV-V…`, `VOID-REPOST-V…`, `RE-REV-V…`, the rule of `voucherSourceKinds`) to the
- * voucher it started from. Then, for each party:
+ * voucher it started from, and a purchase cost taken back (`cancels_id`) to the voucher of the cost. Then, for each party:
  * 1. `aging_live`: a reversed voucher goes with its reversal; when the reversal was itself reversed, only the two
  *    reversals go. A legacy reversal of another amount cancels nothing and stays, with its original.
  * 2. `aging_kept`: of what is left, the vouchers of one cheque go once they sum to zero (received and given back).
  * 3. A corrected purchase price belongs to its receipt: the two are one row on the day of the receipt, so what was added is
  *    as old as the receipt and a price put right again leaves nothing. A receipt that owed nothing by itself (goods recorded
  *    without a price) has no row of its own, so its day is read from the document. Only what goes below zero is a
- *    settlement of the oldest debt.
+ *    settlement of the oldest debt. A cost beside the price (`kind` `cost`, such as freight) is a debt of its own to its own
+ *    party, of its own day.
  * Only rows that sum to zero go, so the buckets still sum to the balance. An ordinary voucher with both sides on the
  * party stays: it is a settlement, oldest debt first.
  */
@@ -119,6 +120,12 @@ function keptCte(): SQL {
      WHERE v.id IN (SELECT d.vid FROM aging_dated d)
        AND v.reference_number ~ '^(REV-V|VOID-REPOST-V|RE-REV-V)'
        AND v.reference_id IS NOT NULL
+    UNION ALL
+    SELECT back.voucher_id, cost.voucher_id, 1
+      FROM purchase_corrections back
+      JOIN purchase_corrections cost ON cost.id = back.cancels_id
+     WHERE back.voucher_id IN (SELECT d.vid FROM aging_dated d)
+       AND cost.voucher_id IS NOT NULL
     UNION ALL
     SELECT c.vid, o.reference_id, c.depth + 1
       FROM aging_chain c
@@ -152,14 +159,14 @@ function keptCte(): SQL {
   ),
   aging_entries AS (
     SELECT x.g_key, x.day, x.vno, x.ro, x.rid, x.amt, x.document_id, x.is_correction,
-           x.document_id IN (SELECT p.document_id FROM purchase_corrections p) AND (x.is_correction OR x.amt > 0) AS is_corrected
+           x.document_id IN (SELECT p.document_id FROM purchase_corrections p WHERE p.kind = 'price') AND (x.is_correction OR x.amt > 0) AS is_corrected
       FROM (
         SELECT l.*, COALESCE(o.source_document_id, pc.document_id) AS document_id, pc.id IS NOT NULL AS is_correction, COALESCE(o.source_cheque_id, q.cheque_id) AS cheque_id,
                SUM(l.amt) OVER (PARTITION BY l.g_key, COALESCE(o.source_cheque_id, q.cheque_id)) AS cheque_net
           FROM aging_live l
           LEFT JOIN journal_vouchers o ON o.id = l.root_id
           LEFT JOIN aging_cheque_vouchers q ON q.voucher_id = l.root_id
-          LEFT JOIN purchase_corrections pc ON pc.voucher_id = l.root_id
+          LEFT JOIN purchase_corrections pc ON pc.voucher_id = l.root_id AND pc.kind = 'price'
       ) x
      WHERE x.cheque_id IS NULL OR x.cheque_net <> 0
   ),

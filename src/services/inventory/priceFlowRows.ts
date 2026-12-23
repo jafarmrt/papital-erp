@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { documentItems, documents, projectBomAllocations, purchaseCorrectionLines, transactions } from '../../db/schema.js';
+import { documentItems, documents, projectBomAllocations, purchaseCorrectionLines, purchaseCorrections, transactions } from '../../db/schema.js';
 import type { PriceShareUse } from '../../lib/accounting/priceShare.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_TYPES } from '../../lib/transactions/correctedRowTypes.js';
 import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
+import { countLineOfRow } from './countLines.js';
 import type { PriceFlowRow } from './priceDifferenceFlow.js';
 
 /**
@@ -21,7 +23,7 @@ const RELEASED = 'آزادسازی تخصیص BOM';
 /** The release names its allocation at the end of its note */
 const RELEASED_ALLOCATION = /\(تخصیص شماره (\d+)\)\s*$/;
 
-interface FlowSource extends Omit<PriceFlowRow, 'use' | 'bringsBack'> {
+interface FlowSource extends Omit<PriceFlowRow, 'use' | 'bringsBack' | 'forGood'> {
   notes: string | null;
   documentId: number | null;
   /** the type of the row's own document; a row that has none keeps its `documentType` */
@@ -29,6 +31,9 @@ interface FlowSource extends Omit<PriceFlowRow, 'use' | 'bringsBack'> {
   projectId: number | null;
   returnOf: number | null;
 }
+
+/** A row that goods entered the stock with */
+type EnteredRow = Pick<FlowSource, 'id' | 'type' | 'quantity' | 'documentId' | 'ownType' | 'reversalOfId'> & { itemId: number; location: string | null };
 
 interface AllocationRow { id: number; projectId: number; sourceTransactionId: number | null }
 
@@ -45,12 +50,12 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
     }
   }
 
-  const useOf = (row: FlowSource): Pick<PriceFlowRow, 'use' | 'bringsBack'> => {
+  const useOf = (row: FlowSource): Pick<PriceFlowRow, 'use' | 'bringsBack' | 'forGood'> => {
     if (row.documentType === ALLOCATED) return { use: projectUse(allocationOf.get(row.id)?.projectId) };
     if (row.documentType === RELEASED) {
       const allocation = allocationById.get(Number(RELEASED_ALLOCATION.exec(row.notes ?? '')?.[1]));
       const source = allocation?.sourceTransactionId;
-      return { use: projectUse(allocation?.projectId), bringsBack: source ? [source] : 'average' };
+      return { use: projectUse(allocation?.projectId), bringsBack: source ? [source] : 'average', forGood: true };
     }
     switch (row.ownType ?? row.documentType) {
       // a final proforma is a sale too, as in `VoucherSync`
@@ -76,36 +81,52 @@ export function lineCostInRials(net: FinancialDecimal, currency: string | null, 
 }
 
 /**
- * The cost of each receipt line of the item that was corrected or has no price, by its Kardex row; the lines of one item
- * entered in the order of the document. A void deletes the lines with the document and an edit of a draft replaces them, so
- * the newest lines are read, deleted or not.
+ * The cost of each receipt line of the item that was corrected, took a cost beside its price or has no price, by its Kardex
+ * row; the lines of one item entered in the order of the document. A void deletes the lines with the document and an edit of a
+ * draft replaces them, so the newest lines are read, deleted or not. Goods a stock count found without a cost have the one
+ * they were given since; with none, or with a price set back to zero, they follow the average cost of their day.
  */
-async function receiptCosts(tx: DbExecutor, itemId: number, rows: ReadonlyArray<{ id: number; type: string; quantity: number; documentId: number | null; ownType: string | null; reversalOfId: number | null }>): Promise<Map<number, FinancialDecimal | null>> {
-  const entered = new Map<number, Array<{ id: number; quantity: number }>>();
+async function receiptCosts(tx: DbExecutor, itemId: number, rows: readonly EnteredRow[]): Promise<Map<number, FinancialDecimal | null>> {
+  const entered = new Map<number, EnteredRow[]>();
   for (const row of rows) {
-    if (row.type !== 'in' || row.documentId === null || row.reversalOfId !== null || !['receipt', 'purchase'].includes(row.ownType ?? '')) continue;
+    if (row.type !== 'in' || row.documentId === null || row.reversalOfId !== null || !PRICE_CORRECTION_TYPES.includes(row.ownType ?? '')) continue;
     entered.set(row.documentId, [...(entered.get(row.documentId) ?? []), row]);
   }
   if (entered.size === 0) return new Map();
   const lines = await tx.select({
-    id: documentItems.id, documentId: documentItems.documentId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice, discount: documentItems.discount,
+    id: documentItems.id, itemId: documentItems.itemId, location: documentItems.location, documentId: documentItems.documentId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice, discount: documentItems.discount,
     currency: documents.currency, exchangeRate: documents.exchangeRate,
   }).from(documentItems)
     .innerJoin(documents, eq(documents.id, documentItems.documentId))
     .where(and(eq(documentItems.itemId, itemId), inArray(documentItems.documentId, [...entered.keys()])))
     .orderBy(asc(documentItems.id));
-  const corrections = await tx.select({ documentItemId: purchaseCorrectionLines.documentItemId, unitPrice: purchaseCorrectionLines.newUnitPrice, discount: purchaseCorrectionLines.newDiscount })
-    .from(purchaseCorrectionLines).where(eq(purchaseCorrectionLines.itemId, itemId)).orderBy(asc(purchaseCorrectionLines.id));
-  const lastPrice = new Map(corrections.map(c => [c.documentItemId, c]));
+  const corrections = await tx.select({
+    kind: purchaseCorrections.kind, documentItemId: purchaseCorrectionLines.documentItemId, goods: purchaseCorrectionLines.goodsRial,
+    unitPrice: purchaseCorrectionLines.newUnitPrice, discount: purchaseCorrectionLines.newDiscount,
+  }).from(purchaseCorrectionLines)
+    .innerJoin(purchaseCorrections, eq(purchaseCorrections.id, purchaseCorrectionLines.correctionId))
+    .where(eq(purchaseCorrectionLines.itemId, itemId)).orderBy(asc(purchaseCorrectionLines.id));
+  const lastPrice = new Map(corrections.filter(c => c.kind === 'price').map(c => [c.documentItemId, c]));
+  const besidePrice = new Map<number, FinancialDecimal>();
+  for (const { kind, documentItemId, goods } of corrections) if (kind === 'cost') besidePrice.set(documentItemId, (besidePrice.get(documentItemId) ?? fin(0)).add(goods));
   const costs = new Map<number, FinancialDecimal | null>();
   for (const [documentId, ownRows] of entered) {
+    if (ownRows[0].ownType === COUNT_DOCUMENT_TYPE) {
+      for (const row of ownRows) {
+        const given = lastPrice.get(countLineOfRow(row, lines.filter(l => l.documentId === documentId))?.id ?? 0);
+        const cost = given ? fin(row.quantity).multiply(given.unitPrice).subtract(given.discount).round(4) : fin(0);
+        if (cost.isPositive()) costs.set(row.id, cost);
+      }
+      continue;
+    }
     const own = lines.filter(l => l.documentId === documentId).slice(-ownRows.length);
     if (own.length !== ownRows.length || own.some((line, place) => !fin(line.quantity).equals(ownRows[place].quantity))) continue;
     own.forEach((line, place) => {
       const { unitPrice, discount } = lastPrice.get(line.id) ?? line;
       const cost = lineCostInRials(fin(line.quantity).multiply(unitPrice).subtract(discount ?? 0).round(4), line.currency, line.exchangeRate);
+      const beside = besidePrice.get(line.id);
       // an uncorrected line keeps the cost of its own Kardex row
-      if (cost === null || lastPrice.has(line.id)) costs.set(ownRows[place].id, cost);
+      if (cost === null || beside || lastPrice.has(line.id)) costs.set(ownRows[place].id, cost?.add(beside ?? 0) ?? null);
     });
   }
   return costs;
@@ -115,7 +136,7 @@ export async function loadPriceFlowRows(tx: DbExecutor, itemId: number): Promise
   const rows = await tx.select({
     id: transactions.id, type: transactions.type, quantity: transactions.quantity, unitPrice: transactions.unitPrice, totalPrice: transactions.totalPrice,
     documentType: transactions.documentType, documentRef: transactions.documentRef, reversalOfId: transactions.reversalOfId, isDeleted: transactions.isDeleted,
-    notes: transactions.notes, documentId: transactions.documentId, ownType: documents.type, projectId: documents.projectId, returnOf: documents.returnOfDocumentId,
+    itemId: transactions.itemId, location: transactions.location, notes: transactions.notes, documentId: transactions.documentId, ownType: documents.type, projectId: documents.projectId, returnOf: documents.returnOfDocumentId,
   }).from(transactions)
     .leftJoin(documents, eq(documents.id, transactions.documentId))
     .where(eq(transactions.itemId, itemId))

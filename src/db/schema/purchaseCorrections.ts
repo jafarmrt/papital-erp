@@ -1,29 +1,39 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, numeric, pgTable, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, check, index, integer, numeric, pgTable, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { users } from './auth';
 import { baseRelations } from './baseRelations';
 import { journalVouchers } from './accounting';
 import { documentItems, documents } from './documents';
 import { transactions } from './inventory';
 import { moneyNumeric } from './moneyColumn';
+import type { PurchaseCorrectionKind, PurchaseCostBasis } from '../../lib/documents/purchaseCost';
 
 /**
  * v12 (migration 0069): the price of a receipt or purchase corrected after its goods entered the stock, also when a part of
  * them already left. The document keeps the price it was issued with; the correction is a record of its own, with its own day,
  * voucher and Kardex rows (`purchaseCorrection.service.ts`). It is never changed or deleted: a wrong one is put right by the
  * next one. The price of a line now is that of its last correction.
+ *
+ * v12 (migration 0070): `kind` 'cost' is what the purchase costs beside its price, such as freight: owed to its own party in its
+ * own currency and spread over the lines by `basis` (`purchaseCost.service.ts`). It leaves the price of the lines as it is, so
+ * whatever reads prices or what the supplier is owed takes `kind` 'price' only. `cancels_id` names the cost it takes back.
  */
 export const purchaseCorrections = pgTable('purchase_corrections', {
   id: serial('id').primaryKey(),
   documentId: integer('document_id').notNull().references(() => documents.id),
+  kind: text('kind').$type<PurchaseCorrectionKind>().notNull().default('price'),
+  /** what a cost was for; empty on a price correction */
+  title: text('title').notNull().default(''),
+  basis: text('basis').$type<PurchaseCostBasis>(),
+  cancelsId: integer('cancels_id').references((): AnyPgColumn => purchaseCorrections.id),
   date: text('date').notNull(),
   reason: text('reason').notNull(),
-  /** the supplier of the document and its currency and rate, as they were on the correction */
+  /** the supplier of the document and its currency and rate, as they were on the correction; the cost's own party on a cost */
   partyId: integer('party_id').references(baseRelations.customersId),
   partyName: text('party_name').notNull().default(''),
   currency: text('currency').notNull().default('IRR'),
   exchangeRate: moneyNumeric('exchange_rate').notNull().default(sql`1`),
-  /** what the supplier is owed more (or less, with a minus), in the currency of the document */
+  /** what the party is owed more (or less, with a minus), in `currency` */
   amount: moneyNumeric('amount').notNull(),
   /** the change of the goods' cost in rials, and the part of it that belongs to the goods still in stock */
   goodsRial: moneyNumeric('goods_rial').notNull(),
@@ -34,6 +44,9 @@ export const purchaseCorrections = pgTable('purchase_corrections', {
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
 }, (table) => ({
   chk_reason: check('chk_purchase_corrections_reason', sql`btrim(${table.reason}) <> ''`),
+  chk_kind: check('chk_purchase_corrections_kind', sql`(${table.kind} = 'price' AND ${table.title} = '' AND ${table.basis} IS NULL AND ${table.cancelsId} IS NULL)
+    OR (${table.kind} = 'cost' AND btrim(${table.title}) <> '' AND ${table.basis} IS NOT NULL AND ${table.basis} IN ('value', 'quantity') AND ${table.partyId} IS NOT NULL)`),
+  uq_cancels: uniqueIndex('uq_purchase_corrections_cancels').on(table.cancelsId).where(sql`${table.cancelsId} IS NOT NULL`),
   idx_document: index('idx_purchase_corrections_document').on(table.documentId, table.id),
   idx_date: index('idx_purchase_corrections_date').on(table.date),
   uq_voucher: uniqueIndex('uq_purchase_corrections_voucher').on(table.voucherId).where(sql`${table.voucherId} IS NOT NULL`),

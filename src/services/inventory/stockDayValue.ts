@@ -1,5 +1,6 @@
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { InventoryCostKind, InventoryLastCost } from '../../lib/reports/inventoryValueReport.js';
+import { PURCHASE_COST_KARDEX_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { KARDEX_VALUE_TYPE, KARDEX_WAC_TOLERANCE, createKardexReplayer, replayKardexWac, type KardexReplayRow } from './kardexReplay.js';
 import type { LedgerWarehouseRef } from './warehouseResolver.js';
 
@@ -89,7 +90,7 @@ export function stockDayValue(
     const step = replayer.apply(row);
     if (step) unitCost = step.wac;
     if (row.type === KARDEX_VALUE_TYPE) {
-      if (!unitCost.equals(costBefore) && !row.voidedDay) lastCost = { kind: 'price_correction', date: row.day, ref: row.documentRef };
+      if (!unitCost.equals(costBefore) && !row.voidedDay) lastCost = { kind: row.documentType === PURCHASE_COST_KARDEX_TYPE ? 'purchase_cost' : 'price_correction', date: row.day, ref: row.documentRef };
       continue;
     }
     // a voided row and its reversal cancel out and are no movement

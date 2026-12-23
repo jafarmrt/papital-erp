@@ -76,6 +76,13 @@ describe('where the difference of a corrected purchase price belongs', () => {
     expect(split(ledger(row('in', 10, 100), row('out', 10, 100), row('in', 4, 100, { bringsBack: 'average' })), 1, 1000)).toEqual({ stock: 400, balance: 4, sale: 600 });
   });
 
+  it('takes the value from goods that came in at the average cost when nothing stands behind that any more', () => {
+    // 5 found and priced at 80,000, then 5 at that average: without the price of the first ones none of them has a cost
+    const rows = ledger(row('in', 5, 0, { use: 'count', bringsBack: 'average', cost: fin(400_000) }), row('value', 0, 0, { totalPrice: 400_000 }), row('in', 5, 80_000, { use: 'donated', bringsBack: 'average' }));
+    const { stock, used, worthless } = splitPriceDifference(rows, { rowId: 1, before: fin(400_000), after: null, difference: -400_000 });
+    expect([stock.toNumber(), used.get('donated')?.toNumber(), worthless]).toEqual([-800_000, 400_000, true]);
+  });
+
   it('says how far the average cost of a sold-out item moves', () => {
     const moved = (...rows: Omit<PriceFlowRow, 'id'>[]) => plan(ledger(...rows), 1, 1000).average.toNumber();
     expect(moved(row('in', 10, 100), row('out', 10, 100))).toBe(100);
@@ -157,6 +164,47 @@ describe('where the difference of a corrected purchase price belongs', () => {
     const shares = (all: PriceFlowRow[], difference: number) => plan(all, 1, difference).rows.map(r => r.share.toNumber());
     expect(shares(rows, 100)).toEqual([14, 14, 14, 14, 14]);
     expect(shares(ledger(row('in', 3, 10), row('out', 1, 10), row('out', 1, 10), row('out', 1, 10)), 100)).toEqual([34, 33, 33]);
+  });
+
+  it('leaves the goods of a project that all came back worth nothing there, whatever the rounding leaves', () => {
+    const use: PriceShareUse = 'project:1';
+    // three units allocated and released, then allocated again one by one: 2,000 is 666.67 for each
+    const released = ledger(row('in', 3, 100), row('out', 3, 100, { use }), row('in', 3, 100, { use, bringsBack: [2] }), ...[1, 2, 3].map(() => row('out', 1, 100, { use })));
+    const ofRow = (all: PriceFlowRow[], difference: number, id: number) => plan(all, 1, difference).rows.filter(r => r.rowId === id).map(r => r.share.toNumber()).join();
+    expect([2, 3, 4, 5, 6].map(id => ofRow(released, 2000, id))).toEqual(['2000', '2000', '666', '667', '667']);
+    // released in three parts: the parts are worth the whole
+    const inParts = ledger(row('in', 3, 100), row('out', 3, 100, { use }), ...[1, 2, 3].map(() => row('in', 1, 100, { use, bringsBack: [2] })));
+    expect([2, 3, 4, 5].map(id => ofRow(inParts, 200, id))).toEqual(['200', '67', '66', '67']);
+    // the sevenths of half a rial add up to a hair less than half
+    const sevenths = ledger(row('in', 7, 100), row('out', 7, 100, { use }), ...Array.from({ length: 7 }, () => row('in', 1, 100, { use, bringsBack: [2] })));
+    const all = plan(sevenths, 1, 10.5).rows;
+    expect([all.filter(r => !r.incoming), all.filter(r => r.incoming)].map(rows => rows.reduce((sum, r) => sum + r.share.toNumber(), 0))).toEqual([11, 11]);
+    // less than a unit in stock and all of it back: the part of a rial stays with the stock
+    const little = plan(ledger(row('in', 0.7, 1_000_000), row('out', 0.7, 1_000_000, { use }), row('in', 0.7, 1_000_000, { use, bringsBack: [2] })), 1, 0.7);
+    expect([little.stock.toNumber(), ...little.rows.map(r => r.share.toNumber())]).toEqual([0.7, 1, 1]);
+  });
+});
+
+describe('what a voided receipt leaves behind', () => {
+  /** goods found without a cost, receipts beside them, and each receipt voided from the last on; 7 stands for «no cost» */
+  const left = (found: number, ...receipts: Array<[number, number]>) => {
+    const ins = receipts.map(([quantity, unitPrice]) => row('in', quantity, unitPrice, { isDeleted: 1 }));
+    const outs = receipts.map(([quantity, unitPrice], i) => row('out', quantity, unitPrice, { reversalOfId: i + 2 })).reverse();
+    return replayKardexWac(ledger(row('in', found, 0), ...ins, ...outs), 7).wac.toNumber();
+  };
+
+  it('is nothing for goods without a cost, a few rials of rounding above or below zero', () => {
+    // 11 at 5,455.0909 are a rial less than the receipt; with bulk goods each step rounds the average again
+    expect(left(5, [6, 10_001])).toBe(7);
+    expect(left(20_000, [19_161, 75_472], [18_725, 6575])).toBe(7);
+    expect(left(50_000, [19_677, 3057], [35_743, 29_335])).toBe(7);
+  });
+
+  it('keeps the cost of goods that have one, and the average rather than a value below zero', () => {
+    const cheap = ledger(row('in', 1000, 1), row('in', 6, 10_001, { isDeleted: 1 }), row('out', 6, 10_001, { reversalOfId: 2 }));
+    expect(replayKardexWac(cheap, 7).wac.toNumber()).toBeCloseTo(1, 3);
+    // 11 at 525 less the 10,000 of the receipt
+    expect(replayKardexWac(ledger(row('in', 10, 1000, { isDeleted: 1 }), row('in', 10, 50), row('out', 9, 525), row('out', 10, 1000, { reversalOfId: 1 })), 7).wac.toNumber()).toBe(525);
   });
 });
 

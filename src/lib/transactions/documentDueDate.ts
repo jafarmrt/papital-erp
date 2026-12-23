@@ -43,8 +43,12 @@ export function isOverdue(doc: DueDocument, todayIso: string): boolean {
     && fin(doc.remainingAmount ?? 0).greaterThan(SETTLED_WITHIN);
 }
 
-/** Whether a chosen due day is a day; the field keeps what was typed as it is while it is none */
-export const isDueDay = (dueDate: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(dueDate);
+/** Whether a chosen due day is a day of the calendar; the field keeps what was typed as it is while it is none («1405-12-30» is no ISO day of ours) */
+export function isDueDay(dueDate: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || dueDate < '1900') return false;
+  const at = new Date(`${dueDate}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(dueDate);
+}
 
 export const UNREADABLE_DUE_DAY = 'مهلت پرداخت را کامل و به شکل ۱۴۰۵/۱۱/۰۵ بنویسید یا از تقویم انتخاب کنید.';
 

@@ -63,7 +63,7 @@ describe('the rules of the payment due day', () => {
     expect(['invoice', 'proforma', 'receipt', 'purchase', 'return', 'remittance', 'production_receipt', undefined].map(takesDueDate)).toEqual([true, true, true, true, false, false, false, false]);
     expect([dueDateError('', TODAY), dueDateError(TODAY, `${TODAY} 10:00:00`), dueDateError('2026-12-24', TODAY)]).toEqual([null, null, null]);
     expect(dueDateError('2026-12-22', TODAY)).toBe(EARLY_TEXT);
-    expect(['1405/11', '14051105', '2027-1-1'].map(text => dueDateError(text, TODAY))).toEqual([UNREADABLE_TEXT, UNREADABLE_TEXT, UNREADABLE_TEXT]);
+    for (const text of ['1405/11', '14051105', '2027-1-1', '2027-02-30', '2027-13-45', '1405-12-30']) expect([text, dueDateError(text, TODAY)]).toEqual([text, UNREADABLE_TEXT]);
     expect(dueDateError('1405/11', null)).toBe(UNREADABLE_TEXT);
     expect([daysBetween('2026-12-20', TODAY), daysBetween(TODAY, '2027-01-01')]).toEqual([3, 9]);
   });
@@ -167,32 +167,32 @@ describe('the due day of a recorded document', () => {
     // a part of a day, a day without its marks, another order, and days the calendar does not have (1405 has no 30 Esfand)
     for (const typed of ['1405/11', '14051105', '05/11/1405', '1405/13/45', '1405/12/30', '۱۴۰۵/۱۱/']) {
       typeDay(typed);
-      expect([typed, screen.getByRole('status').textContent]).toEqual([typed, `«${toPersianDigits(typed)}» خوانده نشد. ${UNREADABLE_TEXT}`]);
+      expect([typed, screen.getByRole('alert').textContent]).toEqual([typed, `«${toPersianDigits(typed)}» خوانده نشد. ${UNREADABLE_TEXT}`]);
       fireEvent.click(button('ذخیره'));
       expect(fetchJson).not.toHaveBeenCalled();
       expect(screen.getByLabelText<HTMLInputElement>('مهلت پرداخت:').value).not.toBe('');
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
     }
-    expect(screen.queryByRole('alert')).toBeNull();
     // the mouse goes from the open calendar straight to the button: the press is answered by the same message
     typeDay('1405/11/05');
     const open = screen.getByLabelText('مهلت پرداخت:');
     fireEvent.focus(open);
     fireEvent.click(open);
     fireEvent.change(open, { target: { value: '1405/1' } });
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(button('ذخیره'));
-    expect(screen.getByRole('status').textContent).toContain('«۱۴۰۵/۱» خوانده نشد');
+    expect(screen.getByRole('alert').textContent).toContain('«۱۴۰۵/۱» خوانده نشد');
     expect(fetchJson).not.toHaveBeenCalled();
     typeDay('۱۴۰۵/۱۱/۵');
-    expect([screen.queryByRole('status'), button('ذخیره').disabled]).toEqual([null, false]);
+    expect([screen.queryByRole('alert'), button('ذخیره').disabled]).toEqual([null, false]);
     // an emptied field and the button take the day off; the button empties a text that is no day too
     typeDay('');
-    expect([screen.queryByRole('status'), button('ذخیره').disabled]).toEqual([null, false]);
+    expect([screen.queryByRole('alert'), button('ذخیره').disabled]).toEqual([null, false]);
     typeDay('1405/11');
     button('پاک کردن مهلت پرداخت').focus();
     fireEvent.click(button('پاک کردن مهلت پرداخت'));
     const field = screen.getByLabelText<HTMLInputElement>('مهلت پرداخت:');
-    expect([field.value, screen.queryByRole('status'), button('ذخیره').disabled]).toEqual(['', null, false]);
+    expect([field.value, screen.queryByRole('alert'), button('ذخیره').disabled]).toEqual(['', null, false]);
     expect(document.activeElement?.contains(field)).toBe(true);
     expect(document.activeElement).not.toBe(document.body);
     fetchJson.mockResolvedValue({ success: true, dueDate: null, version: 4 });
@@ -235,16 +235,18 @@ describe('the due day of a recorded document', () => {
     expect(button('ثبت مهلت پرداخت').disabled).toBe(true);
   });
 
-  it('waits for the choice before the price of a purchase is corrected, which gives the document a new version too', () => {
+  it('waits for the choice before the price of a purchase is corrected or a cost of it is recorded, which gives the document a new version too', () => {
     permissions = ['documents.edit', PURCHASE_CORRECTION_PERMISSION];
     fetchJson.mockResolvedValue({ data: [] });
     renderWithQuery(<InvoiceDetailsModal selectedDocDetails={{ ...invoice, type: 'receipt' }} setSelectedDocDetails={() => undefined} setSettlementDoc={() => undefined}
       printFromDetails={() => undefined} loadData={() => undefined} reload={() => undefined} canSettle={false} />);
-    expect(button('اصلاح بهای خرید').disabled).toBe(false);
+    fireEvent.click(button('کارهای بیشتر این خرید'));
+    const waiting = () => ['اصلاح بهای خرید', 'هزینه‌های خرید'].map(name => button(name).disabled);
+    expect(waiting()).toEqual([false, false]);
     fireEvent.click(button('ثبت مهلت پرداخت'));
-    expect(button('اصلاح بهای خرید').disabled).toBe(true);
+    expect(waiting()).toEqual([true, true]);
     fireEvent.click(button('انصراف'));
-    expect(button('اصلاح بهای خرید').disabled).toBe(false);
+    expect(waiting()).toEqual([false, false]);
   });
 
   it('waits for the whole document, which would else take the place of what was just saved', () => {

@@ -24,6 +24,7 @@ async function stocked(wh: string, type: 'product' | 'raw_material', quantity: n
  * 2 x 150,000.25 of raw materials, cost of sales 600,030.5) posts a voucher that balances in rials under the report rule
  * (TD-260: each foreign row at its own rate, rounded to the rial), so the year that holds it closes. Before, each cost row's
  * 4-decimal amount and rate made the cost of sales one rial short and the closing was refused.
+ * v12: a EUR purchase of fractional quantities in the same year balances the same way.
  */
 export async function checkForeignSaleBalancesInRials(wh: string): Promise<string[]> {
   const problems: string[] = [];
@@ -35,12 +36,26 @@ export async function checkForeignSaleBalancesInRials(wh: string): Promise<strin
     docType: 'invoice', inOut: 'out', status: 'final', date: '1999-07-01', user: 'inv', partyId: customer.id, currency: 'USD', exchangeRate: 600000,
     items: [{ itemId: product, quantity: 3, unitPrice: 0.65, location: wh }, { itemId: raw, quantity: 2, unitPrice: 0.5, location: wh }],
   });
-  const gap = (await pool.query<{ gap: string | null }>(
-    `SELECT SUM(${irrAmountSql('i.debit')} - ${irrAmountSql('i.credit')})::text AS gap
-       FROM journal_voucher_items i JOIN journal_vouchers v ON v.id = i.voucher_id
-      WHERE v.source_document_id = $1 AND v.is_deleted = 0 AND i.is_deleted = 0`, [invoiceId])).rows[0]?.gap;
-  if (gap === null || gap === undefined) problems.push('the USD invoice has no voucher');
-  else if (Number(gap) !== 0) problems.push(`the USD sales voucher is off by ${gap} rials under the report rule (expected 0)`);
+  // v12: 12 x 8.29 and 6.875 x 6.17 euros are 141.89875 euros, half a unit of the fourth decimal more than a row can hold
+  const receiptId = await DocumentService.createDocument({
+    docType: 'receipt', inOut: 'in', status: 'final', date: '1999-07-02', user: 'inv', buyerName: await testSupplier('ERP-TEST-MARKER foreign supplier'),
+    currency: 'EUR', exchangeRate: 612345.67,
+    items: [{ itemId: raw, quantity: 12, unitPrice: 8.29, location: wh }, { itemId: raw, quantity: 6.875, unitPrice: 6.17, location: wh }],
+  });
+  // above 10,000 units no 4-decimal rate hits every rial, so the rest has a row of its own
+  const largeId = await DocumentService.createDocument({
+    docType: 'receipt', inOut: 'in', status: 'final', date: '1999-07-02', user: 'inv', buyerName: await testSupplier('ERP-TEST-MARKER foreign supplier'),
+    currency: 'EUR', exchangeRate: 850000.1234,
+    items: [{ itemId: raw, quantity: 1234.5678, unitPrice: 123.4567, location: wh }, { itemId: product, quantity: 2345.6789, unitPrice: 80.4321, location: wh }],
+  });
+  for (const [name, documentId] of [['USD sales', invoiceId], ['EUR purchase', receiptId], ['large EUR purchase', largeId]] as const) {
+    const gap = (await pool.query<{ gap: string | null }>(
+      `SELECT SUM(${irrAmountSql('i.debit')} - ${irrAmountSql('i.credit')})::text AS gap
+         FROM journal_voucher_items i JOIN journal_vouchers v ON v.id = i.voucher_id
+        WHERE v.source_document_id = $1 AND v.is_deleted = 0 AND i.is_deleted = 0`, [documentId])).rows[0]?.gap;
+    if (gap === null || gap === undefined) problems.push(`the ${name} document has no voucher`);
+    else if (Number(gap) !== 0) problems.push(`the ${name} voucher is off by ${gap} rials under the report rule (expected 0)`);
+  }
 
   const drafts = await pool.query<{ id: number }>(`SELECT id FROM journal_vouchers WHERE id > $1 AND is_deleted = 0 AND status = 'draft'`, [voucherMark]);
   await VoucherService.approveJournalVouchers(drafts.rows.map(r => r.id), undefined, 'inv');
@@ -56,6 +71,6 @@ export async function checkForeignSaleBalancesInRials(wh: string): Promise<strin
 }
 
 export const FOREIGN_ROUNDING_CHECKS: Array<[string, string, (wh: string) => Promise<string[]>, string]> = [
-  ['inv_td_1030_foreign_sale_rial_balance', 'v10.0.12: a USD sale with fractional rial costs posts a voucher balanced in rials and its year closes (TD-1030)',
-    checkForeignSaleBalancesInRials, 'USD sales voucher balanced to the rial and its year closed'],
+  ['inv_td_1030_foreign_sale_rial_balance', 'v10.0.12: a USD sale with fractional rial costs, and EUR purchases of fractional quantities, post vouchers balanced in rials and their year closes (TD-1030)',
+    checkForeignSaleBalancesInRials, 'USD sales and two EUR purchase vouchers balanced to the rial and their year closed'],
 ];

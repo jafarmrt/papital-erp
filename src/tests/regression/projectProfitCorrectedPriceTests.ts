@@ -4,13 +4,14 @@ import { brief, fixture } from './documentEntryTests.js';
 import { allocate, delivered, project } from './productionRealCostTests.js';
 import { accountIds, expectSame, pair, profitOf, recorded, voucher } from './projectProfitReportTests.js';
 import { accountCodes, correct, setup } from './purchaseCorrectionV12Tests.js';
+import { costSetup } from './purchaseCostV12Tests.js';
 import { runReservationCases } from './stockReservationTests.js';
 
 /** v12: the cost of a project after the purchase price of its materials was corrected: once, whatever account took the difference */
 export async function runProjectProfitCorrectedPriceTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   return runReservationCases(shouldRun, [
     ['reg_project_profit_corrected_price_v12',
-      'v12: a purchase price corrected after its goods went to projects changes their materials, waste and sold goods once, whether the project is open or closed, and goods that came back leave nothing behind',
+      'v12: a purchase price corrected, or freight recorded, after the goods went to projects changes their materials, waste and sold goods once, whether the project is open or closed, and goods that came back leave nothing behind',
       ['reports', 'projects', 'purchase_correction', 'package11', 'v12'], correctedCase],
     ['reg_project_profit_corrected_between_receipts_v12',
       'v12: a purchase price corrected between the deliveries of two products is named on the project, whose whole cost is at the new price, and a correction that is put right leaves no difference for a later expense to clear',
@@ -84,7 +85,17 @@ async function correctedCase(h: Harness, wrong: string[]): Promise<string> {
   await price(4_000);
   await every('after the price went down', 4_000);
   expectSame(wrong, 'both differences of the project without work in progress on the variance account', await onVariance(emptied), -6_000);
-  return 'materials of 10,000 corrected to 12,000 and to 4,000 a unit count once in the cost and the profit of open, completed and emptied projects';
+
+  // freight of the receipt is a cost of the same goods: 2,000 for each of the 40
+  const { add, cancel, sheet } = await costSetup(h, wrong);
+  const freight = await add(receipt, { amount: 80_000 });
+  if (freight.status >= 300) throw new Error(`setup: the freight answered ${brief(freight)}`);
+  await every('with the freight of its materials', 6_000);
+  expectSame(wrong, 'the freight of the project without work in progress on the variance account', await onVariance(emptied), -4_000);
+  const back = await cancel(receipt, (await sheet(receipt)).costs[0].id);
+  if (back.status >= 300) throw new Error(`setup: taking the freight back answered ${brief(back)}`);
+  await every('after the freight was taken back', 4_000);
+  return 'materials of 10,000 corrected to 12,000 and to 4,000 a unit, and their freight, count once in the cost and the profit of open, completed and emptied projects';
 }
 
 async function betweenCase(h: Harness, wrong: string[]): Promise<string> {

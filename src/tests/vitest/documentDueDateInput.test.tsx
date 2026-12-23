@@ -32,14 +32,14 @@ describe('DocumentDueDateInput', () => {
     const type = (value: string) => {
       field().focus();
       fireEvent.change(field(), { target: { value } });
-      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
     };
     const goTo = (label: string) => {
       const next = screen.getByLabelText(label);
       fireEvent.mouseDown(next);
       next.focus();
       // the message would move a button away under the mouse
-      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
       fireEvent.click(next);
       expect(document.activeElement).toBe(next);
     };
@@ -47,7 +47,7 @@ describe('DocumentDueDateInput', () => {
     goTo('توضیح');
     await waitFor(() => expect(field().value).toBe(''));
     expect(document.activeElement).toBe(screen.getByLabelText('توضیح'));
-    expect([screen.getByRole('status').textContent?.includes('«۱۴۰۵/۱۳/۴۵»'), onChange.mock.calls.flat()]).toEqual([true, ['1405/13/45']]);
+    expect([screen.getByRole('alert').textContent?.includes('«۱۴۰۵/۱۳/۴۵»'), onChange.mock.calls.flat()]).toEqual([true, ['1405/13/45']]);
     // the same day in Arabic digits stays on the screen
     for (const value of ['1405/11/05', '١٤٠٥/١١/٠٥']) {
       type(value);
@@ -59,9 +59,9 @@ describe('DocumentDueDateInput', () => {
     fireEvent.change(field(), { target: { value: '1405/11' } });
     expect(field().value).not.toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'فرم تازه' }));
-    expect([field().value, screen.queryByRole('status')]).toEqual(['', null]);
+    expect([field().value, screen.queryByRole('alert')]).toEqual(['', null]);
     fireEvent.change(field(), { target: { value: '1405/11' } });
     fireEvent.click(screen.getByRole('button', { name: 'سند دیگر' }));
-    expect([toEnglishDigits(field().value), screen.queryByRole('status')]).toEqual(['1405/11/05', null]);
+    expect([toEnglishDigits(field().value), screen.queryByRole('alert')]).toEqual(['1405/11/05', null]);
   });
 });

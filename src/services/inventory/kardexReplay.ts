@@ -23,6 +23,10 @@ import { fin, FinancialMath, type DecimalValue, type FinancialDecimal } from '..
  * کالای دارای WAC همان WAC را در کاردکس دارد (TD-256)، پس WAC پیش از نخستین گردش دیگر لازم نیست. WAC کنونی فقط وقتی
  * نتیجه است که بازپخش به WAC مثبتی نرسد (کالای بی‌ردیف قیمت‌دار، TD-136).
  *
+ * v12: goods that left before anyone gave the item a cost come back without one (`averageWithGoodsBack`): their row and its
+ * voucher are worth nothing, so they lower the average and the stock keeps the value the ledger has. Goods that a voided
+ * receipt leaves behind with no more than a rial or two of rounding have no cost either (`valueLeftBehind`).
+ *
  * v12: a row of type `value` moves no goods. Its `total_price` (rials, signed) is added to the value of the stock at that
  * point: the stock's share of a purchase price that was corrected after the receipt (`purchaseCorrection.service.ts`). When
  * less than one unit is in stock its `unit_price` is the average cost from there on: a share in whole rials says too little
@@ -52,6 +56,22 @@ export interface KardexReplayResult {
   firstNegativeRowId: number | null;
   /** کمترین مانده کل در طول بازپخش */
   minimumBalance: FinancialDecimal;
+}
+
+/** The average cost once the goods of a voided outgoing row are back at what that row cost; for the engine and the replay */
+export function averageWithGoodsBack(stock: DecimalValue, average: DecimalValue, quantity: DecimalValue, unitCost: DecimalValue): FinancialDecimal {
+  if (fin(unitCost).isPositive()) return FinancialMath.calculateWAC(stock, average, quantity, unitCost);
+  return fin(stock).isPositive() ? fin(stock).multiply(average).divide(fin(stock).add(quantity)).round(4) : fin(0);
+}
+
+/**
+ * The value of the goods in stock once a voided receipt is out at what it cost; for the engine and the replay. Costs are stored
+ * to 4 decimals, again at each receipt and void, and corrections in whole rials, so goods without a cost can seem worth a
+ * rial or two, or less than nothing.
+ */
+export function valueLeftBehind(stock: DecimalValue, average: DecimalValue, quantity: DecimalValue, unitCost: DecimalValue): FinancialDecimal {
+  const value = fin(stock).multiply(average).subtract(fin(quantity).multiply(unitCost));
+  return value.abs().lessThan(fin(stock).add(quantity).multiply('0.0005').add(2)) ? fin(0) : value;
 }
 
 const isInType = (type: string) => type === 'in' || type === 'transfer_in';
@@ -119,14 +139,14 @@ export function createKardexReplayer(allRows: KardexReplayRow[], startWac: Decim
       // ابطال سند: همان فرمول DocumentStockEngine.applyStockReversal
       const newBalance = balance.subtract(qty);
       if (newBalance.isPositive()) {
-        const remainingValue = balance.multiply(wac).subtract(qty.multiply(unitPrice));
+        const remainingValue = valueLeftBehind(balance, wac, qty, unitPrice);
         averageKept = remainingValue.isNegative();
         if (!averageKept) wac = remainingValue.divide(newBalance).round(4);
       }
       balance = newBalance;
     } else if (move === 'voidedOut' || move === 'in') {
       // v8.0.11 (TD-254): برگشتِ خروج با بهای همان خروج و بازمحاسبه WAC (applyStockReversal)
-      wac = FinancialMath.calculateWAC(balance, wac, qty, unitPrice);
+      wac = (move === 'in' ? FinancialMath.calculateWAC : averageWithGoodsBack)(balance, wac, qty, unitPrice);
       balance = balance.add(qty);
     } else {
       balance = isInType(row.type) ? balance.add(qty) : balance.subtract(qty);

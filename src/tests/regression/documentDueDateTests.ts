@@ -26,7 +26,7 @@ export async function runDocumentDueDateTests(shouldRun: ShouldRun): Promise<Tes
       'v12: the aging report adds up what is left of the documents past their due day on the report day, beside ages that stay as they were',
       ['documents', 'due_date', 'reports', 'aging', 'package11', 'v12'], agingPastDueCase],
     ['reg_aging_corrected_price_v12',
-      'v12: in the aging report a corrected purchase price moves what its own purchase owes, up, back, down and before a void, and settles no other debt of the supplier',
+      'v12: in the aging report a corrected purchase price moves what its own purchase owes, up, back, down and before a void, and settles no other debt of the supplier; neither does a freight cost taken back',
       ['documents', 'due_date', 'purchase_correction', 'reports', 'aging', 'package11', 'v12'], agingCorrectedPriceCase],
   ]);
 }
@@ -280,6 +280,18 @@ async function agingCorrectedPriceCase(h: Harness, wrong: string[]): Promise<str
   await four.expectOwed('the price came later', { balance: 80_000, upTo60: 30_000, upTo90: 50_000, pastDue: 50_000 });
   await pay(four);
   await four.expectOwed('and was paid', { balance: 30_000, upTo60: 30_000, pastDue: 0 });
+  // freight owed to the supplier too is a debt of its own day beside the corrected price, and leaves whole when it is taken back
+  const five = await supplier('with freight');
+  await five.buy(20_000, 55, null);
+  const carried = await five.buy(10_000, 40, d(3));
+  const costs = `/api/documents/${carried}/purchase-costs`;
+  const freight = await h.post(costs, { version: await docVersion(h, carried), title: 'freight', partyId: five.party.id, basis: 'value', currency: 'IRR', amount: 5_000, date: f.today });
+  if (freight.status !== 201) throw new Error(`setup: the freight answered ${brief(freight)}`);
+  await correctPrice(h, carried, 12_000);
+  await five.expectOwed('beside a corrected price', { balance: 37_000, upTo30: 5_000, upTo60: 32_000, pastDue: 12_000 });
+  const back = await h.post(`${costs}/${(freight.body as { costId: number }).costId}/cancel`, { version: await docVersion(h, carried), reason: 'entered twice', date: f.today });
+  if (back.status !== 201) throw new Error(`setup: taking the freight back answered ${brief(back)}`);
+  await five.expectOwed('and taken back', { balance: 32_000, upTo60: 32_000, pastDue: 12_000 });
   return 'a corrected price moves what its own purchase owes, in the ages and in what is past due';
 }
 

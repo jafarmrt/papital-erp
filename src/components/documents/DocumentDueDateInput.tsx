@@ -65,7 +65,7 @@ export function DocumentDueDateInput({ id, value, onChange, className, disabled 
           </button>
         )}
       </div>
-      {unreadable && !typing && <p role="status" className="mt-1 text-[11px] text-rose-700 font-medium">«<bdi>{toPersianDigits(value)}</bdi>» خوانده نشد. {UNREADABLE_DUE_DAY}</p>}
+      {unreadable && !typing && <p role="alert" className="mt-1 text-[11px] text-rose-700 font-medium">«<bdi>{toPersianDigits(value)}</bdi>» خوانده نشد. {UNREADABLE_DUE_DAY}</p>}
     </div>
   );
 }

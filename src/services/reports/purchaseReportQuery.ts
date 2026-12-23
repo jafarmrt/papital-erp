@@ -65,9 +65,9 @@ function viewDocsCte(currency: string): SQL {
   )`;
 }
 
-/** v12: the corrected prices of the range, one row per line, in the currency of the view */
+/** v12: the corrected prices of the range, one row per line, in the currency of the view; not the costs beside them (freight), which no supplier of goods billed */
 function correctionsCte(scope: PurchaseScope): SQL {
-  const filters: SQL[] = [sql`pc.date >= ${scope.range.from}`, sql`pc.date <= ${scope.range.to}`];
+  const filters: SQL[] = [sql`pc.kind = 'price'`, sql`pc.date >= ${scope.range.from}`, sql`pc.date <= ${scope.range.to}`];
   if (scope.partyId) filters.push(sql`pc.party_id = ${scope.partyId}`);
   if (scope.currency !== 'all') filters.push(sql`pc.currency = ${scope.currency}`);
   const factor = scope.currency === 'all' ? sql`CASE WHEN pc.currency = 'IRR' THEN 1::numeric ELSE pc.exchange_rate END` : sql`1::numeric`;
