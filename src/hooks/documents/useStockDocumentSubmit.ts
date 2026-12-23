@@ -74,7 +74,7 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
         if (d.quantity > maxAllowedForExit) {
           const otherProjTitles = matchingReservations
             .filter(r => String(r.projectId) !== String(selectedProjectId))
-            .map(r => `«${r.projectCode || r.projectTitle}»`)
+            .map(r => `«${codeInText(r.projectCode) || r.projectTitle}»`)
             .join('، ');
 
           toast.error(`خطا در کالا «${d.item.name}»: مقدار درخواستی (${formatPersianNumber(d.quantity)}) بیش از حد مجاز خروج (${formatPersianNumber(maxAllowedForExit)}) است. (${reservedQuantityText(reservedForOtherProjects, reservedElsewhere)} ${d.item.unit} برای ${otherProjTitles} رزرو است)`);

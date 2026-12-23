@@ -409,8 +409,8 @@ export function FinancialReportsTab({
       {activeSubTab === 'journal_book' && <PeriodPrintHeader wide title="دفتر روزنامه" period={periodOf(journalShown)} page={journalBookData} />}
       {activeSubTab === 'income_statement' && <PeriodPrintHeader title="صورت سود و زیان" period={periodOf(shownReports?.income)} includeClosing={Boolean(shownReports?.income?.includeClosing)} />}
       {activeSubTab === 'balance_sheet' && <AsOfPrintHeader title="ترازنامه" asOfDate={shownReports?.balance?.asOfDate ?? ''} includeClosing={Boolean(shownReports?.balance?.includeClosing)} />}
-      {activeSubTab === 'ledger' && <PeriodPrintHeader wide title="دفتر حساب" period={periodOf(shownReports?.ledger)} />}
-      {activeSubTab === 'ratios' && <AsOfPrintHeader title="نسبت‌ها و سلامت مالی" asOfDate={ratiosData?.drafts ? ratiosData.drafts.endDate : ratiosShown?.asOfDate ?? ''} currency={ratiosShown?.currency} includeClosing={Boolean(ratiosShown?.includeClosing)} />}
+      {activeSubTab === 'ledger' && <PeriodPrintHeader wide title="دفتر حساب" account={accounts.find(a => a.id === shownReports?.ledger?.accountId)} period={periodOf(shownReports?.ledger)} />}
+      {activeSubTab === 'ratios' && <AsOfPrintHeader title="نسبت‌ها و سلامت مالی" asOfDate={ratiosData?.drafts ? ratiosData.drafts.endDate : ratiosShown?.asOfDate ?? ''} currency={ratiosShown?.currency ?? ''} includeClosing={Boolean(ratiosShown?.includeClosing)} />}
       {activeSubTab === 'project' && <ReportPrintHeader title="گزارش حسابداری پروژه‌ها" meta={[]} />}
       {activeSubTab === 'audit' && <ReportPrintHeader title="بازرس سلامت مالی و ممیزی دفاتر" meta={[]} />}
       {activeSubTab === 'automation' && <ReportPrintHeader title="وضعیت صدور خودکار اسناد" meta={[]} />}
@@ -495,6 +495,7 @@ export function FinancialReportsTab({
           accounts={accounts}
           ledgerReport={ledgerPrint.data ?? ledgerReport}
           read={reads.ledger}
+          shownAccountId={shownReports?.ledger?.accountId}
           selectedLedgerAccountId={selectedLedgerAccountId}
           setSelectedLedgerAccountId={setSelectedLedgerAccountId}
           onApplyLedgerFilter={handleApplyLedgerFilter}

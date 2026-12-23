@@ -23,7 +23,7 @@ const accounts = [
 ] as unknown as Account[];
 
 function renderLedger(selected: number) {
-  return render(<LedgerView read={READ_OK} accounts={accounts} ledgerReport={card} selectedLedgerAccountId={selected} setSelectedLedgerAccountId={() => {}}
+  return render(<LedgerView read={READ_OK} accounts={accounts} ledgerReport={card} shownAccountId={selected} selectedLedgerAccountId="" setSelectedLedgerAccountId={() => {}}
     onApplyLedgerFilter={() => {}} onFetchLedger={() => {}} onPageChange={() => {}} startDate="2026-03-21" endDate="" />);
 }
 

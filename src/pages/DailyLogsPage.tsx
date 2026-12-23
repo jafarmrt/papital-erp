@@ -2,9 +2,9 @@ import { useEffect } from 'react';
 import { Search, X, Calendar as CalendarIcon, BarChart3 } from 'lucide-react';
 
 import { User } from '../types';
-import { formatPersianNumber, isoToJalaliDate } from '../utils';
+import { isoToJalaliDate } from '../utils';
 import { JalaliDateInput } from '../components/common/JalaliDateInput';
-import { ReportPrintHeader } from '../components/reports/ReportPrintHeader';
+import { DailyLogPrintHeader } from '../components/daily-logs/DailyLogPrintHeader';
 import { useHasPermission } from '../contexts/AuthContext';
 import { useDailyLogs } from '../hooks/useDailyLogs';
 import { DailyLogStatsCards } from '../components/daily-logs/DailyLogStatsCards';
@@ -37,10 +37,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-12 font-farsi text-right">
-      <ReportPrintHeader
-        title="گزارش کارکرد و فعالیت‌های روزانه"
-        meta={[['کاربر / همکار', user.full_name || user.username], ['تعداد گزارش‌ها', `${formatPersianNumber(dl.total)} مورد`]]}
-      />
+      <DailyLogPrintHeader dl={dl} />
 
       {/* Header & Stats Cards */}
       <DailyLogStatsCards

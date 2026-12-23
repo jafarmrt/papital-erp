@@ -25,18 +25,21 @@ import { FinancialReportsTab } from '../../components/accounting/FinancialReport
 import { useAccountingReports } from '../../hooks/useAccountingReports';
 import { TRIAL_BALANCE_REPORT } from '../../hooks/accounting/useFinancialReportQueries';
 import { useOnDemandReport } from '../../hooks/accounting/useOnDemandReport';
-import { formatPersianDate } from '../../utils';
+import type { Account } from '../../types';
+import { codeInText, formatPersianDate } from '../../utils';
 import { REPORT_READS_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 const nothing = vi.fn(async () => {});
 const heading = () => screen.getByTestId('report-print-header');
 
+const ACCOUNTS = [{ id: 11, code: '1101', name: 'صندوق', level: 'subsidiary' }] as Account[];
+
 function Reports() {
   const reports = useAccountingReports();
   return (
     <FinancialReportsTab
-      reads={REPORT_READS_OK} shownReports={reports.shownReports} accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false}
+      reads={REPORT_READS_OK} shownReports={reports.shownReports} accounts={ACCOUNTS} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false}
       onFetchTrialBalance={reports.fetchTrialBalance} onFetchIncomeStatement={nothing} onFetchBalanceSheet={nothing} onFetchLedger={reports.fetchLedger} onLedgerPageChange={nothing}
     />
   );
@@ -101,6 +104,24 @@ describe('printing the financial reports', () => {
     fireEvent.click(screen.getByRole('button', { name: 'دفتر روزنامه رسمی' }));
     await waitFor(() => expect(heading().textContent).toMatch(/ردیف‌ها:۱ تا ۲۰۰ از ۱[,٬]۰۰۰/));
     vi.mocked(fetchJson).mockImplementation(() => Promise.resolve([]));
+  });
+
+  it('the account card names the account its rows were read for, also after the picker was emptied', async () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'دفاتر کل و معین' }));
+    const picker = screen.getByText('-- انتخاب حساب از لیست --').closest('select')!;
+    fireEvent.change(picker, { target: { value: '11' } });
+    await waitFor(() => expect(heading().textContent).toContain(`حساب:${codeInText('1101')} صندوق`));
+    fireEvent.change(picker, { target: { value: '' } });
+    expect(heading().textContent).toContain('صندوق');
+    expect(screen.getByRole('heading', { level: 4 }).textContent).toContain('صندوق');
+  });
+
+  it('the ratios name their currency and no unit, since each amount carries its own', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: /نسبت‌ها/ }));
+    expect(heading().textContent).toContain('ارز:همه ارزها');
+    expect(heading().textContent).not.toContain('مبلغ‌ها');
   });
 
   it('every other report of the page has a heading of its own', () => {

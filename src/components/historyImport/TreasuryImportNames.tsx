@@ -90,7 +90,7 @@ export function TreasuryImportNames({ names, mapping, lists, onChange }: Props) 
     const project = projects.find(p => `project:${p.id}` === value);
     if (!value) delete costCentres[name];
     else if (value === 'none') costCentres[name] = { kind: 'none' };
-    else if (project) costCentres[name] = { kind: 'project', projectId: project.id, name: projectLabel(project) };
+    else if (project) costCentres[name] = { kind: 'project', projectId: project.id, name: `${project.projectCode || project.project_code} - ${project.title}` };
     onChange({ ...mapping, costCentres });
   };
 
