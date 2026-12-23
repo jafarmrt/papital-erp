@@ -4,8 +4,9 @@ import { useHasPermission } from '../../../contexts/AuthContext';
 import { useDocumentDueDate } from '../../../hooks/documents/useDocumentDueDate';
 import { useDocumentDetailChange, type DocumentDetailRowProps } from '../../../hooks/invoices/useDocumentDetailChange';
 import { DUE_DATE_LABEL, dueDateError, takesDueDate } from '../../../lib/transactions/documentDueDate';
+import { formatPersianDate } from '../../../utils';
 import { DocumentDueDateInput } from '../../documents/DocumentDueDateInput';
-import { DocumentDueDay } from '../../documents/DocumentDueDay';
+import { OverdueBadge } from '../../documents/DocumentDueDay';
 import { DETAIL_ROW_BUTTON, DETAIL_ROW_CLASS, DetailRowActions } from './DetailRowActions';
 
 /**
@@ -50,7 +51,9 @@ function DueDayRow({ canEdit, ...props }: DocumentDetailRowProps & { canEdit: bo
         </>
       ) : (
         <>
-          {doc.dueDate ? <DocumentDueDay doc={doc} /> : <span><strong className="text-slate-700">{DUE_DATE_LABEL}:</strong> ندارد</span>}
+          <span className="font-bold text-slate-700">{DUE_DATE_LABEL}:</span>
+          <span>{doc.dueDate ? <span className="font-mono" dir="ltr">{formatPersianDate(doc.dueDate)}</span> : 'ندارد'}</span>
+          <OverdueBadge doc={doc} />
           {canEdit && (
             <button type="button" onClick={() => setChosen({ day: current, version: doc.version })} disabled={locked} className={DETAIL_ROW_BUTTON}>
               {current ? 'تغییر مهلت پرداخت' : 'ثبت مهلت پرداخت'}
