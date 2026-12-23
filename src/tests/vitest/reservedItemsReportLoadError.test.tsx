@@ -31,11 +31,11 @@ describe('reserved items report shows a load error instead of zeros (TD-821)', (
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('گزارش اقلام رزروی ساخته نشد');
-    expect(screen.queryByText('گزارش اقلام رزروی انبار')).toBeNull();
+    expect(screen.queryByText('گزارش اقلام رزروی انبار', { selector: 'h1.text-xl' })).toBeNull();
 
     fetchJson.mockResolvedValueOnce(emptyReport);
     fireEvent.click(screen.getByText('تلاش مجدد'));
-    await waitFor(() => expect(screen.getByText('گزارش اقلام رزروی انبار')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('گزارش اقلام رزروی انبار', { selector: 'h1.text-xl' })).toBeTruthy());
     expect(screen.queryByRole('alert')).toBeNull();
     expect(fetchJson).toHaveBeenCalledTimes(2);
   });
