@@ -22,7 +22,7 @@ const CATEGORIES = [
   { name: 'گردنبند', type: 'product', prefix: 'N', defaultUnit: 'عدد' },
 ] as unknown as Category[];
 const EARRINGS = { id: 5, version: 3, type: 'product', name: 'گوشواره', code: '1405-E-101-01', unit: 'جفت', category: 'گوشواره آویز', current_stock: 7 } as unknown as Item;
-const ASKED = { from: 'جفت', to: 'عدد', stock: 7, openDocuments: ['1405-12'], openRequisitions: ['PR-1405-0003'] };
+const ASKED = { from: 'جفت', to: 'عدد', stock: 7, openDocuments: ['1405-12'], openRequisitions: ['PR-1405-0003'], openProjects: ['PRJ-7'] };
 const refusal = () => Object.assign(new Error('unit'), { code: 'ITEM_UNIT_CHANGE_UNCONFIRMED', details: ASKED });
 
 const open = (item: Item | null = EARRINGS) => render(<ItemFormModal isOpen onClose={vi.fn()} editingItem={item} allCategories={CATEGORIES} type="product" />, { wrapper: QueryWrapper });
@@ -51,7 +51,7 @@ describe('unit of an item in use', () => {
     submit();
     const tick = await screen.findByRole<HTMLInputElement>('checkbox', { name: /فقط نام واحد اشتباه ثبت شده بود/ });
     expect(saves()[0]).not.toHaveProperty('confirm_unit_change');
-    expect(screen.getByRole('alert').textContent).toMatch(/۷ جفت می‌شود ۷ عدد.*۱۴۰۵-۱۲.*PR-۱۴۰۵-۰۰۰۳/);
+    expect(screen.getByRole('alert').textContent).toMatch(/۷ جفت می‌شود ۷ عدد.*۱۴۰۵-۱۲.*PR-۱۴۰۵-۰۰۰۳.*PRJ-۷/);
     expect(tick.checked).toBe(false);
     fireEvent.click(tick);
     // another unit typed after the tick is another question

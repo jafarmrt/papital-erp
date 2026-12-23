@@ -19,3 +19,14 @@ export async function openProjectsProducingItem(tx: DbExecutor, itemId: number):
      ORDER BY p.project_code`);
   return ((res.rows ?? []) as Array<{ project_code: string }>).map(r => String(r.project_code));
 }
+
+/** v12 (04:M1): the codes of the open projects that have the item, by its code, among the materials of their inventory control */
+export async function openProjectsUsingMaterial(tx: DbExecutor, itemCode: string): Promise<string[]> {
+  const res = await tx.execute(sql`
+    SELECT p.project_code FROM production_projects p
+     WHERE COALESCE(p.is_deleted, 0) = 0
+       AND COALESCE(p.status, 'planned') NOT IN ('completed', 'cancelled')
+       AND jsonb_path_exists(COALESCE(p.inventory_control, '{}'::jsonb), '$.**.itemCode ? (@ == $code)', jsonb_build_object('code', ${itemCode}::text))
+     ORDER BY p.project_code`);
+  return ((res.rows ?? []) as Array<{ project_code: string }>).map(r => String(r.project_code));
+}

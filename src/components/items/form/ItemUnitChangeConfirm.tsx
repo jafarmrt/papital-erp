@@ -20,6 +20,7 @@ export function ItemUnitChangeConfirm({ change, confirmed, onConfirm }: ItemUnit
       {change.openRequisitions.length > 0 && (
         <p>درخواست‌های خرید باز: {toPersianDigits(change.openRequisitions.join('، '))}؛ پس از این تغییر باید با واحد تازه از نو ثبت شوند.</p>
       )}
+      {change.openProjects.length > 0 && <p>پروژه‌های باز: {toPersianDigits(change.openProjects.join('، '))}؛ مقدار و واحد این کالا را در آن‌ها بازبینی کنید.</p>}
       <label className="flex items-start gap-2 font-bold cursor-pointer">
         <input type="checkbox" checked={confirmed} onChange={e => onConfirm(e.target.checked)} className="mt-0.5 w-3.5 h-3.5 cursor-pointer" />
         فقط نام واحد اشتباه ثبت شده بود و همین مقدارها به «{change.to}» درست‌اند.

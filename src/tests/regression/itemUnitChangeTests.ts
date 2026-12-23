@@ -91,6 +91,39 @@ async function unitChangeCase(h: Harness, wrong: string[]): Promise<void> {
   if (sale.status >= 300) wrong.push(`setup: the outflow answered ${sale.status} ${JSON.stringify(sale.body).slice(0, 200)}`);
   await refused('movements without stock', soldOut.id, 'جفت', { stock: 0 });
 
+  // a blank unit is no unit, so it can't be the way around the question
+  const blank = await edit(pair.id, ' ');
+  if (blank.status !== 400) wrong.push(`a blank unit answered ${blank.status}`);
+  // a line taken out of a draft is no use; the product of an open project is one, and its material is named only
+  const removed = await newItem(0, 'گرم');
+  const other = await newItem(0, 'گرم');
+  const lines = (id: number) => [{ itemId: id, quantity: 5, unit_price: 100 }];
+  const draftOf = async (id: number) => {
+    const res = await h.post('/api/documents', { docType: 'receipt', status: 'draft', refNumber: 'auto', inOut: 'in', date: f.jalaliDate, location: f.wh, buyer_name: await testSupplier(`supplier ${h.tag}`), items: lines(id) });
+    return Number((res.body as Row)?.docId ?? 0);
+  };
+  const emptied = await draftOf(removed.id);
+  const [{ version }] = await h.q(`SELECT version FROM documents WHERE id = $1`, [emptied]);
+  const changedDraft = await h.put(`/api/documents/${emptied}`, { version: Number(version), items: lines(other.id) });
+  if (changedDraft.status !== 200) wrong.push(`setup: the draft edit answered ${changedDraft.status}`);
+  await accepted('item taken out of a draft', removed.id, 'کیلوگرم');
+  const planned = await newItem(0, 'جفت');
+  const material = await newItem(0, 'گرم');
+  const project = await h.post('/api/projects', { title: `unit ${h.tag}`, quantity: 100, unit: 'جفت', products: [{ id: 'p1', item_id: planned.id, item_name: planned.name, quantity: 100, unit: 'جفت' }] });
+  const projectId = Number(((project.body as Row).data as Row | undefined)?.id ?? (project.body as Row).id ?? 0);
+  await h.q(`UPDATE production_projects SET inventory_control = $2::jsonb WHERE id = $1`, [projectId, JSON.stringify({ sections: [{ id: 's', checkType: 'global', globalItems: [{ itemId: 'm1', itemCode: material.code, name: material.name, unit: 'گرم', requiredQty: 5 }] }] })]);
+  const [projectRow] = await h.q(`SELECT project_code FROM production_projects WHERE id = $1`, [projectId]);
+  await refused('product of an open project', planned.id, 'عدد', { stock: 0, openProjects: [projectRow?.project_code] });
+  await accepted('material of an open project', material.id, 'kg');
+  // an old requisition row may hold text where a number belongs, or no remaining quantity
+  const old = await newItem(0, 'عدد');
+  const oldReq = await approvedRequisition(h, f, [formRow(old, 5, 0)]);
+  const setRow = (fields: Row) => h.q(`UPDATE purchase_requisitions SET items = jsonb_build_array((items->0) - 'remainingQty' || $2::jsonb) WHERE id = $1`, [oldReq.id, JSON.stringify(fields)]);
+  await setRow({ requestedQty: 5, orderedQty: 2 });
+  await refused('old requisition row, partly ordered', old.id, 'جفت', { stock: 0 });
+  await setRow({ requestedQty: '', orderedQty: 5 });
+  await accepted('old requisition row with an empty quantity', old.id, 'جفت');
+
   // Excel: the row is refused with the way out; an empty or equal cell changes nothing and is accepted
   const inFile = await newItem(5, 'گرم');
   const fileOf = (unit: string, colour: string) => importItemFile((url, body) => h.post(url, body as Row) as never, { applyStock: false, rows: [{ 'کد کالا': inFile.code, 'نام کالا': inFile.name, 'واحد': unit, 'رنگ': colour }] });

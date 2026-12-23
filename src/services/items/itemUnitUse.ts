@@ -1,9 +1,11 @@
-import { and, eq, ne, or, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { documentItems, documents } from '../../db/schema.js';
+import { documentItems, documents, purchaseRequisitions } from '../../db/schema.js';
 import { AppError } from '../../errors/customErrors.js';
 import { ITEM_UNIT_CHANGE_UNCONFIRMED, unitChangeMeaning, type ItemUnitChange } from '../../lib/items/itemUnitChange.js';
+import { requisitionRowRemaining } from '../../lib/procurement/requisitionFields.js';
 import { sameUnit } from '../../lib/units/standardUnits.js';
+import { openProjectsProducingItem, openProjectsUsingMaterial } from './itemProjectProducts.js';
 
 /**
  * v11 phase 6.1j (N4): a fully voided document leaves no movement: its rows are deleted and their reversals, which only
@@ -17,6 +19,8 @@ export async function itemHasMovements(tx: DbExecutor, itemId: number): Promise<
      LIMIT 1`);
   return (found.rows ?? []).length > 0;
 }
+
+type RequisitionRow = Parameters<typeof requisitionRowRemaining>[0] & { itemId?: unknown };
 
 interface UnitItem {
   id: number;
@@ -35,23 +39,23 @@ export async function itemUnitChange(tx: DbExecutor, item: UnitItem, to: string 
   if (!from || !to?.trim() || sameUnit(from, to)) return null;
   const openDocuments = await tx.selectDistinct({ id: documents.id, refNumber: documents.refNumber }).from(documents)
     .innerJoin(documentItems, eq(documentItems.documentId, documents.id))
-    .where(and(eq(documentItems.itemId, item.id), eq(documents.isDeleted, 0), or(isNull(documents.status), ne(documents.status, 'final'))))
+    .where(and(eq(documentItems.itemId, item.id), eq(documentItems.isDeleted, 0), eq(documents.isDeleted, 0), or(isNull(documents.status), ne(documents.status, 'final'))))
     .orderBy(documents.id);
-  // rows that still ask for something: a closed row and a row ordered in full need no unit any more
-  const requisitions = (await tx.execute(sql`
-    SELECT r.code FROM purchase_requisitions r
-     WHERE r.is_deleted = 0 AND r.status NOT IN ('rejected', 'cancelled', 'consolidated')
-       AND EXISTS (
-         SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.items) = 'array' THEN r.items ELSE '[]'::jsonb END) AS row
-          WHERE row->>'itemId' = ${String(item.id)}
-            AND COALESCE(row->>'closed', 'false') <> 'true'
-            AND COALESCE(NULLIF(row->>'remainingQty', ''), row->>'requestedQty', '0')::numeric > 0)
-     ORDER BY r.id`)).rows as Array<{ code: string }>;
+  // the rows that still ask for something, by the remaining quantity the app shows; an old row may hold any text there
+  const requisitions = (await tx.select({ code: purchaseRequisitions.code, rows: purchaseRequisitions.items }).from(purchaseRequisitions)
+    .where(and(
+      eq(purchaseRequisitions.isDeleted, 0), notInArray(purchaseRequisitions.status, ['rejected', 'cancelled', 'consolidated']),
+      sql`jsonb_path_exists(${purchaseRequisitions.items}, '$[*].itemId ? (@ == $id || @ == $text)', jsonb_build_object('id', ${item.id}::int, 'text', ${String(item.id)}::text))`,
+    )).orderBy(purchaseRequisitions.id))
+    .filter(r => (Array.isArray(r.rows) ? r.rows as RequisitionRow[] : []).some(row => Number(row.itemId) === item.id && requisitionRowRemaining(row) > 0));
+  const producing = await openProjectsProducingItem(tx, item.id);
   const change: ItemUnitChange = {
     from, to: to.trim(), stock,
     openDocuments: openDocuments.map(doc => doc.refNumber ?? String(doc.id)), openRequisitions: requisitions.map(r => r.code),
+    // a material row carries its own unit, so it asks for a conversion by itself and is only named here
+    openProjects: [...new Set([...producing, ...await openProjectsUsingMaterial(tx, item.code)])],
   };
-  const used = stock !== 0 || openDocuments.length > 0 || requisitions.length > 0 || await itemHasMovements(tx, item.id);
+  const used = stock !== 0 || openDocuments.length > 0 || requisitions.length > 0 || producing.length > 0 || await itemHasMovements(tx, item.id);
   return used ? change : null;
 }
 
