@@ -4,6 +4,7 @@ import { crmActivities, notifications, users } from '../../db/schema.js';
 import { createNotifications } from './notificationCreator.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
+import { containsLikePattern } from '../../lib/sqlLike.js';
 import { crmDueReminderLink } from '../../lib/crm/crmDeepLink.js';
 import { dueFollowupCondition, ownFollowupCondition } from '../crm/crmFollowups.js';
 import { runThrottledReminderScan } from '../../lib/workshop/reminderThrottle.js';
@@ -54,7 +55,7 @@ export async function generateCrmDueReminders(userId: number): Promise<void> {
       .where(and(
         eq(notifications.userId, userId),
         // a reminder written before the date was in the link names it in its text
-        or(eq(notifications.link, notifLink), and(eq(notifications.link, `/crm?activityId=${act.id}`), like(notifications.message, `%(تاریخ: ${dueDate})`))),
+        or(eq(notifications.link, notifLink), and(eq(notifications.link, `/crm?activityId=${act.id}`), like(notifications.message, containsLikePattern(`(تاریخ: ${dueDate})`)))),
         // v7.0.132: اعلان «تسک جدید» همین پیوند را دارد و پیش‌تر جلوی یادآوری سررسید را می‌گرفت
         // v9.0.434 (TD-717): یادآوری کنارگذاشته (dismissed_at) هم شمرده می‌شود، پس دوباره ساخته نمی‌شود
         eq(notifications.type, 'crm_due_task'),
