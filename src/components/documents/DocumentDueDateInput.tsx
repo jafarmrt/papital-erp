@@ -28,7 +28,10 @@ export function DocumentDueDateInput({ id, value, onChange, className, disabled 
     setSaid(value);
     setFields(fields + 1);
   }
-  /** the message waits until the text is finished: the focus leaves the field, or its calendar closes */
+  /**
+   * The message waits until the text is finished: Tab leaves the field, or a click elsewhere closes its calendar. Not on the
+   * loss of the focus, which comes when the mouse goes down: the message would move the button that is being pressed.
+   */
   const [typing, setTyping] = useState(false);
   const unreadable = value !== '' && !isDueDay(value);
   const day = unreadable ? '' : value;
@@ -52,7 +55,7 @@ export function DocumentDueDateInput({ id, value, onChange, className, disabled 
     if (fieldRef.current?.querySelector('input')?.value !== toPersianDigits(isoToJalaliDate(day))) renew();
   };
   return (
-    <div ref={fieldRef} tabIndex={-1} className="outline-none" onBlur={() => setTyping(false)}>
+    <div ref={fieldRef} tabIndex={-1} className="outline-none" onKeyDown={event => { if (event.key === 'Tab') setTyping(false); }}>
       <div className="flex items-center gap-1.5">
         <JalaliDateInput key={fields} id={id} value={day} onChange={say} onUnreadable={say} onClose={closed} optional className={className} placeholder="بی مهلت" disabled={disabled} />
         {value && !disabled && (

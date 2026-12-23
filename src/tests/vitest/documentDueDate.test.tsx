@@ -122,7 +122,7 @@ function DetailsHost({ doc }: { doc: InvoiceListDocument }) {
 const typeDay = (jalali: string) => {
   const field = screen.getByLabelText('مهلت پرداخت:');
   fireEvent.change(field, { target: { value: jalali } });
-  fireEvent.blur(field);
+  fireEvent.keyDown(field, { key: 'Tab' });
 };
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 

@@ -105,9 +105,9 @@ function factsCte(scope: AgingScope): SQL {
  * 1. `aging_live`: a reversed voucher goes with its reversal; when the reversal was itself reversed, only the two
  *    reversals go. A legacy reversal of another amount cancels nothing and stays, with its original.
  * 2. `aging_kept`: of what is left, the vouchers of one cheque go once they sum to zero (received and given back).
- * 3. A corrected purchase price belongs to its receipt: what it added is owed with it, and what it took off lowers what that
- *    receipt left (the newest row first), so a price put right again leaves nothing. Only what goes beyond the receipt is
- *    a settlement of the oldest debt.
+ * 3. A corrected purchase price belongs to its receipt: the two are one row on the day of the receipt, so what was added is
+ *    as old as the receipt and a price put right again leaves nothing. Only what goes below zero is a settlement of the
+ *    oldest debt.
  * Only rows that sum to zero go, so the buckets still sum to the balance. An ordinary voucher with both sides on the
  * party stays: it is a settlement, oldest debt first.
  */
@@ -165,16 +165,10 @@ function keptCte(): SQL {
   aging_kept AS (
     SELECT e.g_key, e.day, e.vno, e.ro, e.rid, e.amt, e.document_id FROM aging_entries e WHERE e.is_corrected IS NOT TRUE
     UNION ALL
-    SELECT x.g_key, x.day, x.vno, x.ro, x.rid, x.amt - SIGN(x.amt) * LEAST(ABS(x.amt), GREATEST(LEAST(x.owed, x.taken_off) - x.newer, 0)), x.document_id
-      FROM (
-        SELECT e.*,
-               COALESCE(SUM(e.amt) FILTER (WHERE e.amt > 0) OVER doc, 0) AS owed,
-               COALESCE(SUM(-e.amt) FILTER (WHERE e.amt < 0) OVER doc, 0) AS taken_off,
-               SUM(ABS(e.amt)) OVER (PARTITION BY e.g_key, e.document_id, e.amt > 0 ORDER BY e.day DESC, e.vno DESC, e.ro DESC, e.rid DESC ROWS UNBOUNDED PRECEDING) - ABS(e.amt) AS newer
-          FROM aging_entries e
-         WHERE e.is_corrected
-        WINDOW doc AS (PARTITION BY e.g_key, e.document_id)
-      ) x
+    (SELECT DISTINCT ON (e.g_key, e.document_id) e.g_key, e.day, e.vno, e.ro, e.rid, SUM(e.amt) OVER (PARTITION BY e.g_key, e.document_id) AS amt, e.document_id
+       FROM aging_entries e
+      WHERE e.is_corrected
+      ORDER BY e.g_key, e.document_id, e.is_correction, e.day, e.vno, e.ro, e.rid)
   )`;
 }
 

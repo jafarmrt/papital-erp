@@ -38,6 +38,8 @@ describe('DocumentDueDateInput', () => {
       const next = screen.getByLabelText(label);
       fireEvent.mouseDown(next);
       next.focus();
+      // the message would move a button away under the mouse
+      expect(screen.queryByRole('status')).toBeNull();
       fireEvent.click(next);
       expect(document.activeElement).toBe(next);
     };

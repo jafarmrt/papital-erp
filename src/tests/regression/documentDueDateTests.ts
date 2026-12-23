@@ -224,31 +224,31 @@ async function overdueListCase(h: Harness, wrong: string[]): Promise<string> {
 }
 
 async function agingCorrectedPriceCase(h: Harness, wrong: string[]): Promise<string> {
-  const f = await fixture(h);
+  const { f, bank, customer, receipt } = await salesWorld(h);
   const { createTestCustomer } = await import('../fixtures/factories.js');
   const d = (days: number) => daysBefore(f.today, days);
   const supplier = async (label: string) => {
     const party = await createTestCustomer({ name: `due day supplier ${label} ${h.tag}`, partyType: 'supplier' } as never);
     const buy = async (price: number, days: number, dueDate: string | null) =>
       created(h, f.doc('receipt', 'final', [{ itemId: await f.item(0), quantity: 1, unit_price: price, location: f.wh }], { partyId: party.id, buyer_name: party.name, date: d(days), dueDate }));
-    const expectOwed = async (step: string, expected: { balance: number; upTo30?: number; upTo60?: number; pastDue: number }) => {
+    const expectOwed = async (step: string, expected: { balance: number; upTo30?: number; upTo60?: number; upTo90?: number; pastDue: number }) => {
       const { pastDue, ...rest } = expected;
       const row = (await report(h, `kind=payable&partyId=${party.id}`)).rows[0];
       expectAmounts(wrong, `${label}: ${step}`, row, rest);
       expectEqual(wrong, `${label}: ${step}, past due`, row?.pastDue, pastDue);
     };
-    return { buy, expectOwed };
+    return { party, buy, expectOwed };
   };
-  // an older purchase without a due day, and one past its day whose price goes up, back and further down
+  // a purchase without a due day, and an older one past its day whose price goes up, back and further down
   const one = await supplier('put right');
   await one.buy(20_000, 40, null);
-  const late = await one.buy(10_000, 20, d(3));
+  const late = await one.buy(10_000, 70, d(3));
   await correctPrice(h, late, 15_000, d(6));
-  await one.expectOwed('the price went up', { balance: 35_000, upTo30: 15_000, upTo60: 20_000, pastDue: 15_000 });
+  await one.expectOwed('the price went up', { balance: 35_000, upTo60: 20_000, upTo90: 15_000, pastDue: 15_000 });
   await correctPrice(h, late, 10_000, d(4));
-  await one.expectOwed('and back', { balance: 30_000, upTo30: 10_000, upTo60: 20_000, pastDue: 10_000 });
+  await one.expectOwed('and back', { balance: 30_000, upTo60: 20_000, upTo90: 10_000, pastDue: 10_000 });
   await correctPrice(h, late, 4_000, d(2));
-  await one.expectOwed('and down', { balance: 24_000, upTo30: 4_000, upTo60: 20_000, pastDue: 4_000 });
+  await one.expectOwed('and down', { balance: 24_000, upTo60: 20_000, upTo90: 4_000, pastDue: 4_000 });
   await correctPrice(h, late, 10_000, d(1));
   const voided = await h.del(`/api/documents/${late}`);
   if (voided.status !== 200) throw new Error(`setup: the void answered ${brief(voided)}`);
@@ -258,6 +258,17 @@ async function agingCorrectedPriceCase(h: Harness, wrong: string[]): Promise<str
   await two.buy(90_000, 40, d(10));
   await correctPrice(h, await two.buy(100_000, 20, daysAfter(f.today, 10)), 10_000);
   await two.expectOwed('the newer one cheaper', { balance: 100_000, upTo30: 10_000, upTo60: 90_000, pastDue: 90_000 });
+  // what was added is as old as its purchase, so the money for the whole of it leaves nothing past its day
+  const three = await supplier('added and paid');
+  const old = await three.buy(40_000, 100, d(70));
+  await three.buy(30_000, 10, null);
+  await correctPrice(h, old, 50_000);
+  await receipt(await customer('who pays first'), 50_000, d(1));
+  const paid = await h.post('/api/accounting/treasury', {
+    type: 'payment', method: 'bank_transfer', amount: 50_000, bankAccountId: bank.id, date: f.today, partyType: 'supplier', partyId: three.party.id, partyName: three.party.name, documentId: old,
+  });
+  if (paid.status !== 201) throw new Error(`setup: a payment answered ${brief(paid)}`);
+  await three.expectOwed('the whole corrected price paid', { balance: 30_000, upTo30: 30_000, pastDue: 0 });
   return 'a corrected price moves what its own purchase owes, in the ages and in what is past due';
 }
 
