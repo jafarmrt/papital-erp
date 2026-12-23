@@ -185,6 +185,29 @@ describe('where the difference of a corrected purchase price belongs', () => {
   });
 });
 
+describe('what a voided receipt leaves behind', () => {
+  /** goods found without a cost, receipts beside them, and each receipt voided from the last on; 7 stands for «no cost» */
+  const left = (found: number, ...receipts: Array<[number, number]>) => {
+    const ins = receipts.map(([quantity, unitPrice]) => row('in', quantity, unitPrice, { isDeleted: 1 }));
+    const outs = receipts.map(([quantity, unitPrice], i) => row('out', quantity, unitPrice, { reversalOfId: i + 2 })).reverse();
+    return replayKardexWac(ledger(row('in', found, 0), ...ins, ...outs), 7).wac.toNumber();
+  };
+
+  it('is nothing for goods without a cost, however the stored average was rounded', () => {
+    // 11 at 5,455.0909 are a rial less than the receipt; with bulk goods each step rounds the average again
+    expect(left(5, [6, 10_001])).toBe(7);
+    expect(left(20_000, [19_161, 75_472], [18_725, 6575])).toBe(7);
+    expect(left(50_000, [19_677, 3057], [35_743, 29_335])).toBe(7);
+  });
+
+  it('keeps the cost of goods that have one, and the average rather than a value below zero', () => {
+    const cheap = ledger(row('in', 1000, 1), row('in', 6, 10_001, { isDeleted: 1 }), row('out', 6, 10_001, { reversalOfId: 2 }));
+    expect(replayKardexWac(cheap, 7).wac.toNumber()).toBeCloseTo(1, 3);
+    // 11 at 525 less the 10,000 of the receipt
+    expect(replayKardexWac(ledger(row('in', 10, 1000, { isDeleted: 1 }), row('in', 10, 50), row('out', 9, 525), row('out', 10, 1000, { reversalOfId: 1 })), 7).wac.toNumber()).toBe(525);
+  });
+});
+
 describe('a value row of the Kardex', () => {
   it('changes the value of the stock and none of its quantity', () => {
     const rows = ledger(row('in', 10, 1_000_000), row('out', 2, 1_000_000), row('value', 0, 0, { totalPrice: 72_000_000 }), row('in', 8, 2_000_000));

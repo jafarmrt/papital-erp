@@ -66,11 +66,12 @@ export function averageWithGoodsBack(stock: DecimalValue, average: DecimalValue,
 
 /**
  * The value of the goods in stock once a voided receipt is out at what it cost; for the engine and the replay. Costs are stored
- * to 4 decimals and corrections in whole rials, so goods without a cost can seem worth a rial or two, or less than nothing.
+ * to 4 decimals, again at each receipt and void, and corrections in whole rials, so goods without a cost can seem worth a
+ * rial or two, or less than nothing.
  */
 export function valueLeftBehind(stock: DecimalValue, average: DecimalValue, quantity: DecimalValue, unitCost: DecimalValue): FinancialDecimal {
   const value = fin(stock).multiply(average).subtract(fin(quantity).multiply(unitCost));
-  return value.abs().lessThan(fin(stock).add(quantity).multiply('0.00005').add(2)) ? fin(0) : value;
+  return value.abs().lessThan(fin(stock).add(quantity).multiply('0.0005').add(2)) ? fin(0) : value;
 }
 
 const isInType = (type: string) => type === 'in' || type === 'transfer_in';

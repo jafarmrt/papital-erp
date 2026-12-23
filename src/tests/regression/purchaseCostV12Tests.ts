@@ -37,7 +37,7 @@ export async function runPurchaseCostTests(shouldRun: ShouldRun): Promise<TestCa
 const M = 1_000_000;
 const codeOf = (res: { body?: unknown }) => (res.body as { code?: string })?.code;
 
-async function costSetup(h: Harness, wrong: string[]) {
+export async function costSetup(h: Harness, wrong: string[]) {
   const base = await flowSetup(h, wrong);
   const { testSupplier } = await import('../fixtures/factories.js');
   const carrierName = await testSupplier(`P7 carrier ${h.tag}`);
