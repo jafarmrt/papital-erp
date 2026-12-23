@@ -1,6 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { items } from '../../db/schema.js';
+import { documentItems, items } from '../../db/schema.js';
 import { fin, type DecimalValue } from '../../lib/financialDecimal.js';
 import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
 import { ValidationError } from '../../errors/customErrors.js';
@@ -96,4 +96,22 @@ export async function assertIncomingLinesHaveCost(tx: DbExecutor, docType: strin
     detailsOf(withoutCost),
     'INCOMING_LINE_WITHOUT_COST'
   );
+}
+
+type FinalizedLine = Pick<typeof documentItems.$inferSelect, 'id' | 'itemId' | 'quantity' | 'unitPrice' | 'discount' | 'donated'>;
+
+/**
+ * The incoming lines of a draft that is being finalized: the goods the user confirms as donated now are marked on their lines,
+ * in the caller's transaction, and then every line needs its cost.
+ */
+export async function acceptIncomingLines<T extends FinalizedLine>(
+  tx: DbExecutor, document: { type: string; refNumber: string | null }, lines: readonly T[],
+  unitCostIrrOf: (line: T) => DecimalValue, donatedItemIds: readonly number[] = [],
+): Promise<void> {
+  const donatedNow = new Set(linesAwaitingDonatedConfirmation(document.type, lines.map(line => ({ ...line, unitPrice: line.unitPrice ?? 0 })))
+    .filter(line => donatedItemIds.includes(line.itemId)).map(line => line.id));
+  if (donatedNow.size > 0) await tx.update(documentItems).set({ donated: 1 }).where(inArray(documentItems.id, [...donatedNow]));
+  await assertIncomingLinesHaveCost(tx, document.type, lines.map(line => ({
+    itemId: line.itemId, unitCostIrr: unitCostIrrOf(line), donated: line.donated === 1 || donatedNow.has(line.id),
+  })), document.refNumber);
 }

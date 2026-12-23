@@ -664,7 +664,8 @@ export class DocumentCreationService {
             stockDirection === 'in' ? netLineUnitPrice(price, Number(item.quantity), item.discount || 0) : price, docCurrency, docExchangeRate);
         };
         // v9.0.453 (TD-906 / TD-916، تصمیم ت۲ الف): کالای بی میانگین موزون بها با بهای صفر وارد انبار نمی‌شود
-        if (docStatus === 'final' && stockDirection === 'in') {
+        // v12: a purchase order too, though it is a draft: its delivery would stop at a rule the order could have asked about
+        if (stockDirection === 'in' && (docStatus === 'final' || body.costBeforeFinal)) {
           await assertIncomingLinesHaveCost(tx, docType, lines.map(item => ({ itemId: item.itemId, unitCostIrr: stockUnitPriceOf(item), donated: item.donated })));
         }
         assertDonatedLinesAreFree(docType, lines.map(item => ({ ...item, unitPrice: linePriceOf(item) })));

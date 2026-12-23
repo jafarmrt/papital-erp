@@ -47,6 +47,8 @@ export interface CreateDocumentInput {
   refNumber?: string;
   date?: string;
   items: DocumentLineItemInput[];
+  /** v12: a purchase order: its lines need a cost, or «donated», already as a draft (service path only) */
+  costBeforeFinal?: boolean;
   /** v9.0.323 (TD-776): پرونده فروش سند، از route پس از سنجش و قفل پرونده (پیش‌تر route آن را جدا روی سند می‌نوشت) */
   crmLeadId?: number | string | null;
   /** v9.0.336 (TD-778): طرف حساب سند فروش و خرید (شناسه `customers`)؛ نام خریدار فقط برای نمایش */

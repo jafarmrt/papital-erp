@@ -45,11 +45,11 @@ export async function runPurchaseQuantityPriceTests(shouldRun: ShouldRun): Promi
 const text = (res: Answer) => `${res.status} ${JSON.stringify(res.body).slice(0, 260)}`;
 
 /** The answer is the refusal `code`, and its message holds each of `parts` */
-function expectRefused(wrong: string[], step: string, res: Answer, code: string, parts: string[] = []): void {
+function refused(wrong: string[], step: string, res: Answer, code: string, parts: string[] = []): void {
   if (res.status !== 422 || res.body?.code !== code) wrong.push(`${step}: expected 422 ${code}, got ${text(res)}`);
   for (const part of parts.filter(p => !String(res.body?.message ?? res.body?.error ?? '').includes(p))) wrong.push(`${step}: "${part}" is not in ${text(res)}`);
 }
-function expectStatus(wrong: string[], step: string, res: Answer, status: number): void {
+function answered(wrong: string[], step: string, res: Answer, status: number): void {
   if (res.status !== status) wrong.push(`${step}: expected ${status}, got ${text(res)}`);
 }
 
@@ -66,26 +66,26 @@ async function unitCase(h: Harness, wrong: string[]): Promise<string> {
   const body = (...items: Array<Record<string, unknown>>) => ({ title: `units ${h.tag}`, priority: 'normal', items });
   const count = async () => Number((await h.q(`SELECT count(*)::int AS n FROM purchase_requisitions WHERE title = $1`, [`units ${h.tag}`]))[0].n);
 
-  expectRefused(wrong, 'create in grams', await f.create(body(row(40, 'گرم'))), 'PURCHASE_UNIT_MISMATCH', [clay.name, '۰٫۰۴ کیلوگرم']);
-  expectRefused(wrong, 'create in an unrelated unit', await f.create(body(row(3, 'بسته'))), 'PURCHASE_UNIT_MISMATCH', ['بسته', 'کیلوگرم']);
+  refused(wrong, 'create in grams', await f.create(body(row(40, 'گرم'))), 'PURCHASE_UNIT_MISMATCH', [clay.name, '۰٫۰۴ کیلوگرم']);
+  refused(wrong, 'create in an unrelated unit', await f.create(body(row(3, 'بسته'))), 'PURCHASE_UNIT_MISMATCH', ['بسته', 'کیلوگرم']);
   if (await count() !== 0) wrong.push('a refused requisition was stored');
 
   // the Arabic spelling and no unit are the item's own unit; a name outside the item list keeps its own
   const mixed = await f.create(body(row(0.04, 'كيلوگرم'), row(2, undefined), { itemName: `free ${h.tag}`, unit: 'ریسه', requestedQty: 3 }));
-  expectStatus(wrong, 'create in the item unit', mixed, 201);
+  answered(wrong, 'create in the item unit', mixed, 201);
   const stored = (await h.q(`SELECT items FROM purchase_requisitions WHERE id = $1`, [mixed.id]))[0]?.items as Array<{ unit: string; requestedQty: number }>;
   if (JSON.stringify(stored?.map(r => [r.unit, r.requestedQty])) !== JSON.stringify([['کیلوگرم', 0.04], ['کیلوگرم', 2], ['ریسه', 3]])) wrong.push(`stored rows ${JSON.stringify(stored)}`);
 
   const edited = await h.put(`/api/procurement/requisitions/${mixed.id}`, { items: [row(40, 'گرم')] });
-  expectRefused(wrong, 'edit into grams', edited, 'PURCHASE_UNIT_MISMATCH');
+  refused(wrong, 'edit into grams', edited, 'PURCHASE_UNIT_MISMATCH');
 
   const approved = await approvedRequisition(h, f, [row(0.04, 'کیلوگرم')]);
   const convert = async (line: Record<string, unknown>) => h.post(`/api/procurement/requisitions/${approved.id}/convert-to-orders`, await orderBody(h, f, [{ itemId: clay.id, unitPrice: 1000, ...line }]));
-  expectRefused(wrong, 'order in grams', await convert({ quantity: 40, unit: 'گرم' }), 'PURCHASE_UNIT_MISMATCH', ['۰٫۰۴ کیلوگرم']);
+  refused(wrong, 'order in grams', await convert({ quantity: 40, unit: 'گرم' }), 'PURCHASE_UNIT_MISMATCH', ['۰٫۰۴ کیلوگرم']);
   const ordered = await convert({ quantity: 0.04, unit: 'کیلوگرم' });
-  expectStatus(wrong, 'order in kilograms', ordered, 200);
+  answered(wrong, 'order in kilograms', ordered, 200);
   const docId = Number((ordered.body?.data as { createdDocuments?: Row[] } | undefined)?.createdDocuments?.[0]?.id);
-  expectStatus(wrong, 'deliver', await f.deliver(docId), 200);
+  answered(wrong, 'deliver', await f.deliver(docId), 200);
   if (await f.stock(clay.id) !== 0.04) wrong.push(`stock after the delivery ${await f.stock(clay.id)}, expected 0.04`);
 
   // two requisitions of one item, one written before the unit rule in another unit: the merge never adds grams to kilograms
@@ -93,10 +93,10 @@ async function unitCase(h: Harness, wrong: string[]): Promise<string> {
   const b = await f.create(body(row(500, 'کیلوگرم')));
   await h.q(`UPDATE purchase_requisitions SET items = jsonb_set(items::jsonb, '{0,unit}', '"گرم"') WHERE id = $1`, [b.id]);
   const merged = await h.post('/api/procurement/consolidate', { requisitionIds: [a.id, b.id], title: `merged ${h.tag}` });
-  expectRefused(wrong, 'consolidate with an old row in grams', merged, 'PURCHASE_UNIT_MISMATCH', ['۵۰۰ گرم = ۰٫۵ کیلوگرم']);
+  refused(wrong, 'consolidate with an old row in grams', merged, 'PURCHASE_UNIT_MISMATCH', ['۵۰۰ گرم = ۰٫۵ کیلوگرم']);
   if (Number((await h.q(`SELECT count(*)::int AS n FROM purchase_requisitions WHERE title = $1`, [`merged ${h.tag}`]))[0].n) !== 0) wrong.push('the refused merge was stored');
-  expectStatus(wrong, 'write the old row in kilograms', await h.put(`/api/procurement/requisitions/${b.id}`, { items: [row(0.5, 'کیلوگرم')] }), 200);
-  expectStatus(wrong, 'consolidate after the edit', await h.post('/api/procurement/consolidate', { requisitionIds: [a.id, b.id], title: `merged ${h.tag}` }), 201);
+  answered(wrong, 'write the old row in kilograms', await h.put(`/api/procurement/requisitions/${b.id}`, { items: [row(0.5, 'کیلوگرم')] }), 200);
+  answered(wrong, 'consolidate after the edit', await h.post('/api/procurement/consolidate', { requisitionIds: [a.id, b.id], title: `merged ${h.tag}` }), 201);
   const mergedRows = (await h.q(`SELECT items FROM purchase_requisitions WHERE title = $1`, [`merged ${h.tag}`]))[0]?.items as Array<{ unit: string; requestedQty: number }> | undefined;
   if (JSON.stringify(mergedRows?.map(r => [r.unit, r.requestedQty])) !== JSON.stringify([['کیلوگرم', 1.5]])) wrong.push(`merged rows ${JSON.stringify(mergedRows)}`);
   return 'Another unit is refused on create, edit and order with the converted quantity; 0.04 kg arrives as 0.04 kg; a merge never adds grams to kilograms.';
@@ -130,15 +130,15 @@ async function donatedCase(h: Harness, wrong: string[]): Promise<string> {
 
   // direct receipt
   const free = { itemId: bead.id, quantity: 2, unit_price: 0 };
-  expectRefused(wrong, 'free receipt line', await directReceipt(h, f, [free]), 'ZERO_PRICE_NOT_DONATED', [bead.name, 'کالای اهدایی']);
-  expectRefused(wrong, 'a line whose discount takes the whole price', await directReceipt(h, f, [{ ...free, unit_price: 50, discount: 100 }]), 'ZERO_PRICE_NOT_DONATED');
-  expectRefused(wrong, 'donated line with a price', await directReceipt(h, f, [{ ...free, unit_price: 5, donated: true }]), 'DONATED_LINE_HAS_PRICE');
-  expectRefused(wrong, 'donated line with a price in a draft', await directReceipt(h, f, [{ ...free, unit_price: 5, donated: true }], { status: 'draft' }), 'DONATED_LINE_HAS_PRICE');
-  expectRefused(wrong, 'donated line of an item without a cost', await directReceipt(h, f, [{ itemId: uncosted.id, quantity: 1, unit_price: 0, donated: true }]), 'INCOMING_LINE_WITHOUT_COST');
-  expectRefused(wrong, 'donated line of an outflow', await directReceipt(h, f, [{ ...free, donated: true }], { docType: 'remittance', inOut: 'out' }), 'DONATED_LINE_DOCUMENT_TYPE');
+  refused(wrong, 'free receipt line', await directReceipt(h, f, [free]), 'ZERO_PRICE_NOT_DONATED', [bead.name, 'کالای اهدایی']);
+  refused(wrong, 'a line whose discount takes the whole price', await directReceipt(h, f, [{ ...free, unit_price: 50, discount: 100 }]), 'ZERO_PRICE_NOT_DONATED');
+  refused(wrong, 'donated line with a price', await directReceipt(h, f, [{ ...free, unit_price: 5, donated: true }]), 'DONATED_LINE_HAS_PRICE');
+  refused(wrong, 'donated line with a price in a draft', await directReceipt(h, f, [{ ...free, unit_price: 5, donated: true }], { status: 'draft' }), 'DONATED_LINE_HAS_PRICE');
+  refused(wrong, 'donated line of an item without a cost', await directReceipt(h, f, [{ itemId: uncosted.id, quantity: 1, unit_price: 0, donated: true }]), 'INCOMING_LINE_WITHOUT_COST');
+  refused(wrong, 'donated line of an outflow', await directReceipt(h, f, [{ ...free, donated: true }], { docType: 'remittance', inOut: 'out' }), 'DONATED_LINE_DOCUMENT_TYPE');
   if (await f.stock(bead.id) !== 10) wrong.push(`a refused document moved the stock to ${await f.stock(bead.id)}`);
   const accepted = await directReceipt(h, f, [{ ...free, donated: true }, { itemId: bead.id, quantity: 1, unit_price: 700 }]);
-  expectStatus(wrong, 'donated receipt', accepted, 200);
+  answered(wrong, 'donated receipt', accepted, 200);
   const direct = docIdOf(accepted);
   if (String(await donatedOf(h, direct)) !== '1,0') wrong.push(`donated marks of the receipt ${String(await donatedOf(h, direct))}`);
   if (await donatedIncome(h, direct) !== 1400) wrong.push(`donated income ${await donatedIncome(h, direct)}, expected 1400`);
@@ -149,13 +149,13 @@ async function donatedCase(h: Harness, wrong: string[]): Promise<string> {
   const draft = docIdOf(await directReceipt(h, f, [{ ...free, donated: true }], { status: 'draft' }));
   const version = async () => Number((await h.q(`SELECT version FROM documents WHERE id = $1`, [draft]))[0]?.version);
   const edit = async (line: Record<string, unknown>) => h.put(`/api/documents/${draft}`, { version: await version(), items: [{ itemId: bead.id, quantity: 3, ...line }] });
-  expectStatus(wrong, 'edit the draft', await edit({ unit_price: 0 }), 200);
+  answered(wrong, 'edit the draft', await edit({ unit_price: 0 }), 200);
   if (String(await donatedOf(h, draft)) !== '1') wrong.push('an edit that says nothing dropped the donated mark');
-  expectStatus(wrong, 'price the draft', await edit({ unit_price: 9 }), 200);
+  answered(wrong, 'price the draft', await edit({ unit_price: 9 }), 200);
   if (String(await donatedOf(h, draft)) !== '0') wrong.push('a priced line kept the donated mark');
-  expectStatus(wrong, 'unprice the draft', await edit({ unit_price: 0 }), 200);
-  expectRefused(wrong, 'finalize the unsaid draft', await h.put(`/api/documents/${draft}/finalize`, {}), 'ZERO_PRICE_NOT_DONATED');
-  expectStatus(wrong, 'finalize with the confirmation', await h.put(`/api/documents/${draft}/finalize`, { donatedItemIds: [bead.id] }), 200);
+  answered(wrong, 'unprice the draft', await edit({ unit_price: 0 }), 200);
+  refused(wrong, 'finalize the unsaid draft', await h.put(`/api/documents/${draft}/finalize`, {}), 'ZERO_PRICE_NOT_DONATED');
+  answered(wrong, 'finalize with the confirmation', await h.put(`/api/documents/${draft}/finalize`, { donatedItemIds: [bead.id] }), 200);
   if (String(await donatedOf(h, draft)) !== '1') wrong.push('the confirmation while finalizing was not stored');
 
   // purchase order
@@ -165,12 +165,12 @@ async function donatedCase(h: Harness, wrong: string[]): Promise<string> {
     return { reqId: req.id, res, docId: Number((res.body?.data as { createdDocuments?: Row[] } | undefined)?.createdDocuments?.[0]?.id ?? 0) };
   };
   const unsaid = await issue({});
-  expectRefused(wrong, 'order without a price', unsaid.res, 'ZERO_PRICE_NOT_DONATED', [bead.name]);
+  refused(wrong, 'order without a price', unsaid.res, 'ZERO_PRICE_NOT_DONATED', [bead.name]);
   if (Number((await h.q(`SELECT count(*)::int AS n FROM documents WHERE procurement_requisition_id = $1`, [unsaid.reqId]))[0].n) !== 0) wrong.push('the refused order was stored');
-  expectRefused(wrong, 'donated order of an item without a cost', (await issue({ donated: true }, uncosted)).res, 'INCOMING_LINE_WITHOUT_COST');
+  refused(wrong, 'donated order of an item without a cost', (await issue({ donated: true }, uncosted)).res, 'INCOMING_LINE_WITHOUT_COST');
   const said = await issue({ donated: true });
-  expectStatus(wrong, 'donated order', said.res, 200);
-  expectStatus(wrong, 'deliver the donated order', await f.deliver(said.docId), 200);
+  answered(wrong, 'donated order', said.res, 200);
+  answered(wrong, 'deliver the donated order', await f.deliver(said.docId), 200);
   if (await donatedIncome(h, said.docId) !== 2800) wrong.push(`donated income of the order ${await donatedIncome(h, said.docId)}, expected 2800`);
 
   // an order issued before v12: the question is asked at delivery
@@ -183,17 +183,17 @@ async function donatedCase(h: Harness, wrong: string[]): Promise<string> {
   const listed = (await h.get(`/api/procurement/orders?requisitionId=${older.reqId}`)).body as { data?: Array<{ items: Array<{ donated?: boolean; unitPrice: number }> }> };
   if (listed.data?.[0]?.items[0]?.donated !== false) wrong.push(`the order list reads ${JSON.stringify(listed.data?.[0]?.items[0])}`);
   const before = await f.stock(bead.id);
-  expectRefused(wrong, 'deliver an older order', await f.deliver(older.docId), 'ZERO_PRICE_NOT_DONATED', [bead.name]);
-  expectRefused(wrong, 'receive action on an older order', await f.action(older.reqId, 'receive_items').then(r => ({ status: r.status, body: r })), 'ZERO_PRICE_NOT_DONATED');
-  expectRefused(wrong, 'confirm another item', await h.post(`/api/procurement/orders/${older.docId}/deliver`, { donatedItemIds: [uncosted.id] }), 'ZERO_PRICE_NOT_DONATED');
+  refused(wrong, 'deliver an older order', await f.deliver(older.docId), 'ZERO_PRICE_NOT_DONATED', [bead.name]);
+  refused(wrong, 'receive action on an older order', await f.action(older.reqId, 'receive_items').then(r => ({ status: r.status, body: r })), 'ZERO_PRICE_NOT_DONATED');
+  refused(wrong, 'confirm another item', await h.post(`/api/procurement/orders/${older.docId}/deliver`, { donatedItemIds: [uncosted.id] }), 'ZERO_PRICE_NOT_DONATED');
   if (await f.docStatus(older.docId) !== 'draft' || await f.stock(bead.id) !== before) wrong.push('a refused delivery changed the order or the stock');
-  expectStatus(wrong, 'deliver with the confirmation', await h.post(`/api/procurement/orders/${older.docId}/deliver`, { donatedItemIds: [bead.id] }), 200);
+  answered(wrong, 'deliver with the confirmation', await h.post(`/api/procurement/orders/${older.docId}/deliver`, { donatedItemIds: [bead.id] }), 200);
   if (await f.stock(bead.id) !== before + 4 || String(await donatedOf(h, older.docId)) !== '1') wrong.push(`after the confirmed delivery: stock ${await f.stock(bead.id)}, marks ${String(await donatedOf(h, older.docId))}`);
   const [log] = await h.q(`SELECT details FROM activity_logs WHERE entity_id = $1 AND details->>'operation' = 'DELIVER_PROCUREMENT_ORDER' ORDER BY id DESC LIMIT 1`, [String(older.docId)]);
   if (!JSON.stringify(log?.details ?? {}).includes('"donated":true')) wrong.push(`the audit row does not say donated: ${JSON.stringify(log?.details).slice(0, 300)}`);
   // a priced line is not marked by a confirmation that names its item
   const priced = await issue({ unitPrice: 800 });
-  expectStatus(wrong, 'deliver a priced order', await h.post(`/api/procurement/orders/${priced.docId}/deliver`, { donatedItemIds: [bead.id] }), 200);
+  answered(wrong, 'deliver a priced order', await h.post(`/api/procurement/orders/${priced.docId}/deliver`, { donatedItemIds: [bead.id] }), 200);
   if (String(await donatedOf(h, priced.docId)) !== '0') wrong.push('a priced line was marked donated');
   return 'A zero price without «donated» is refused on every path and moves nothing; said or confirmed, the goods enter at their average cost with the donated goods income.';
 }

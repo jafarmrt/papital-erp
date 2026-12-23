@@ -211,7 +211,7 @@ export async function checkFreeGoodsVoucherAtWac(wh: string): Promise<string[]> 
   const other = await createTestItem({ type: 'raw_material', stocks: {}, weightedAverageCost: 0 });
   const imported = await createTestItem({ type: 'product', stocks: {}, weightedAverageCost: 0 });
   const scope: InvariantScope = { ...mark, itemIds: [material.id, other.id, imported.id] };
-  type Line = { itemId: number; quantity: number; unitPrice: number; discount?: number };
+  type Line = { itemId: number; quantity: number; unitPrice: number; discount?: number; donated?: boolean };
   const supplier = await testSupplier('تامین‌کننده آزمون کالای اهدایی');
   const receipt = (docType: 'receipt' | 'purchase', lines: Line[], date: string, extra: Record<string, unknown> = {}) =>
     DocumentService.createDocument({
@@ -221,7 +221,7 @@ export async function checkFreeGoodsVoucherAtWac(wh: string): Promise<string[]> 
 
   // رسید ۱۰ × ۱۰۰٬۰۰۰، سپس رسید ۵ عدد رایگان ← بدهکار موجودی و بستانکار ۵۲۰۴ هر دو ۵۰۰٬۰۰۰؛ بدون سطر تأمین‌کننده
   await receipt('receipt', [{ itemId: material.id, quantity: 10, unitPrice: 100000 }], '2026-08-01');
-  const free = await receipt('receipt', [{ itemId: material.id, quantity: 5, unitPrice: 0 }], '2026-08-02');
+  const free = await receipt('receipt', [{ itemId: material.id, quantity: 5, unitPrice: 0, donated: true }], '2026-08-02');
   const freeLines = await voucherLines(free);
   if (!fin(creditOn(freeLines, '5204')).equals(500000) || freeLines.some(l => l.code === '3001')) {
     problems.push(`free goods receipt: credit on 5204 ${creditOn(freeLines, '5204')} and lines ${freeLines.map(l => l.code).join(',')}, expected 500,000 with no supplier line`);
@@ -232,8 +232,8 @@ export async function checkFreeGoodsVoucherAtWac(wh: string): Promise<string[]> 
   // خرید با ردیف بها‌دار (۴ × ۵۰٬۰۰۰ از کالای دیگر)، ردیف رایگان (۲ عدد) و ردیف با تخفیف کامل (۱ × ۱۰۰٬۰۰۰ − ۱۰۰٬۰۰۰)
   const mixed = await receipt('purchase', [
     { itemId: other.id, quantity: 4, unitPrice: 50000 },
-    { itemId: material.id, quantity: 2, unitPrice: 0 },
-    { itemId: material.id, quantity: 1, unitPrice: 100000, discount: 100000 },
+    { itemId: material.id, quantity: 2, unitPrice: 0, donated: true },
+    { itemId: material.id, quantity: 1, unitPrice: 100000, discount: 100000, donated: true },
   ], '2026-08-03');
   const mixedLines = await voucherLines(mixed);
   if (!fin(creditOn(mixedLines, '3001')).equals(200000) || !fin(creditOn(mixedLines, '5204')).equals(300000)) {
@@ -244,7 +244,7 @@ export async function checkFreeGoodsVoucherAtWac(wh: string): Promise<string[]> 
   // رسید ارزی: ۲ × ۵۰۰ دلار (نرخ ۶۰۰٬۰۰۰، WAC ۳۰۰٬۰۰۰٬۰۰۰ ریال)، سپس ۱ عدد رایگان ← ۵۰۰ دلار بستانکار ۵۲۰۴
   const usd = { currency: 'USD', exchangeRate: 600000 };
   await receipt('receipt', [{ itemId: imported.id, quantity: 2, unitPrice: 500 }], '2026-08-04', usd);
-  const usdFree = await receipt('receipt', [{ itemId: imported.id, quantity: 1, unitPrice: 0 }], '2026-08-05', usd);
+  const usdFree = await receipt('receipt', [{ itemId: imported.id, quantity: 1, unitPrice: 0, donated: true }], '2026-08-05', usd);
   const usdLine = (await voucherLines(usdFree)).find(l => l.code === '5204');
   if (!usdLine || usdLine.currency !== 'USD' || !fin(usdLine.credit).equals(500) || !fin(usdLine.rate).equals(600000)) {
     problems.push(`foreign-currency free goods receipt: 5204 line ${JSON.stringify(usdLine ?? null)}, expected 500 USD at rate 600,000`);

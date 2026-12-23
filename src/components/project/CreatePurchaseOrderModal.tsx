@@ -21,7 +21,7 @@ import { SearchableSelect } from '../SearchableSelect';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
 import { DonatedLineTick } from '../common/DonatedLineTick';
-import { unsaidFreeLineError } from '../../lib/documents/donatedLines';
+import { unsaidFreeLineError } from '../../lib/transactions/donatedLines';
 
 interface CreatePurchaseOrderModalProps {
   isOpen: boolean;

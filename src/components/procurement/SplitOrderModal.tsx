@@ -19,7 +19,7 @@ import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
 import { RialEquivalent } from '../common/RialEquivalent';
 import { DonatedLineTick } from '../common/DonatedLineTick';
-import { donatedField, unsaidFreeLineError } from '../../lib/documents/donatedLines';
+import { donatedField, unsaidFreeLineError } from '../../lib/transactions/donatedLines';
 
 interface SplitOrderModalProps {
   isOpen: boolean;

@@ -5,7 +5,7 @@ import { toast } from 'react-hot-toast';
 import { PurchaseRequisition, ProcurementOrder } from '../../types';
 import { fetchJson } from '../../api';
 import { formatPersianNumber, getErrorMessage, formatPersianCode } from '../../utils';
-import { deliverRequest } from '../../lib/documents/donatedLines';
+import { deliverRequest } from '../../lib/transactions/donatedLines';
 import { RequisitionDetailModal } from './RequisitionDetailModal';
 import { SplitOrderModal } from './SplitOrderModal';
 import { CreateRequisitionModal } from './CreateRequisitionModal';

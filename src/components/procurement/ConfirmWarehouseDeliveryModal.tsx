@@ -4,7 +4,7 @@ import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../..
 import { REQUISITION_QTY_SCALE, sumAmounts } from '../../lib/procurement/procurementNumbers';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { DialogLayer } from '../common/DialogLayer';
-import { unsaidFreeLinesOf } from '../../lib/documents/donatedLines';
+import { unsaidFreeLinesOf } from '../../lib/transactions/donatedLines';
 
 /**
  * v9.0.351 (TD-701، B10-14): سفارش همان شکلی است که `GET /procurement/orders` برمی‌گرداند و تأمین‌کننده از `supplierName`

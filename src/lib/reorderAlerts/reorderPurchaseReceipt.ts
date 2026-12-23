@@ -1,4 +1,4 @@
-import { donatedField } from '../documents/donatedLines';
+import { donatedField } from '../transactions/donatedLines';
 
 /**
  * v8.0.110 (TD-387): بدنه «صدور مستقیم سند» از هشدار نقطه سفارش، مطابق `documentCreateSchema` (POST /documents). پیش‌تر

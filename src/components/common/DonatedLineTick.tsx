@@ -1,4 +1,4 @@
-import { isFreeLine, type DonatedFormLine } from '../../lib/documents/donatedLines';
+import { isFreeLine, type DonatedFormLine } from '../../lib/transactions/donatedLines';
 
 interface DonatedLineTickProps {
   line: DonatedFormLine;

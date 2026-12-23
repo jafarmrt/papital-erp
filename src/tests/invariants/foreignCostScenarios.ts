@@ -53,7 +53,7 @@ export async function checkForeignCostRowsExactInIrr(wh: string): Promise<string
   const product = await createTestItem({ type: 'product', stocks: {}, weightedAverageCost: 0 });
   const material = await createTestItem({ type: 'raw_material', stocks: {}, weightedAverageCost: 0 });
   const scope: InvariantScope = { ...mark, itemIds: [product.id, material.id] };
-  type Line = { itemId: number; quantity: number; unitPrice: number };
+  type Line = { itemId: number; quantity: number; unitPrice: number; donated?: boolean };
   const party = await testSupplier('طرف‌حساب آزمون ارزی', 'both');
   const doc = (fields: Record<string, unknown>, lines: Line[], date: string) => DocumentService.createDocument({
     status: 'final', date, user: 'inv', buyerName: party, ...fields, items: lines.map(l => ({ ...l, location: wh })),
@@ -71,14 +71,14 @@ export async function checkForeignCostRowsExactInIrr(wh: string): Promise<string
 
   // رسید دلاری کالای رایگان (WAC ۱۰۰٬۰۰۰) ← موجودی و درآمد کالای اهدایی دقیقاً ۱۰۰٬۰۰۰ ریال
   await doc({ docType: 'receipt', inOut: 'in' }, [{ itemId: material.id, quantity: 2, unitPrice: 100000 }], '2026-09-01');
-  const free = await doc({ docType: 'receipt', inOut: 'in', ...USD }, [{ itemId: material.id, quantity: 1, unitPrice: 0 }], '2026-09-02');
+  const free = await doc({ docType: 'receipt', inOut: 'in', ...USD }, [{ itemId: material.id, quantity: 1, unitPrice: 0, donated: true }], '2026-09-02');
   await expectIrr(problems, 'free goods on a dollar receipt', free, { '1401': 100000, '5204': -100000 });
 
   // خرید دلاری ترکیبی با نرخ ۷۰۰٬۰۰۰: ۱ × ۰٫۵ دلار (۳۵۰٬۰۰۰ ریال، WAC ← ۱۶۲٬۵۰۰) و ۱ عدد رایگان (به WAC ۱۶۲٬۵۰۰ =
   // ۰٫۲۳۲۱ دلار؛ با نرخ سند ۱۶۲٬۴۷۰ ریال می‌شد)
   const mixed = await doc({ docType: 'purchase', inOut: 'in', currency: 'USD', exchangeRate: 700000 }, [
     { itemId: material.id, quantity: 1, unitPrice: 0.5 },
-    { itemId: material.id, quantity: 1, unitPrice: 0 },
+    { itemId: material.id, quantity: 1, unitPrice: 0, donated: true },
   ], '2026-09-03');
   await expectIrr(problems, 'mixed dollar purchase', mixed, { '1401': 512500, '3001': -350000, '5204': -162500 });
 

@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { orm, type DbExecutor } from '../../db/drizzle.js';
+import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, items } from '../../db/schema.js';
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { documentTypeTitle } from '../../lib/documents/documentTypeTitles.js';
@@ -31,7 +31,7 @@ const LISTED_LINES = 200;
 /** Zero after the line's own discount, as the stock entry reads it (`netLineUnitPrice`) */
 const FREE_LINE = sql`COALESCE(${documentItems.unitPrice}, 0) * ${documentItems.quantity} - COALESCE(${documentItems.discount}, 0) <= 0`;
 
-export async function findZeroPriceReceiptLines(db: DbExecutor = orm): Promise<{ count: number; listed: ZeroPriceReceiptLine[] }> {
+export async function findZeroPriceReceiptLines(db: DbExecutor): Promise<{ count: number; listed: ZeroPriceReceiptLine[] }> {
   const unsaid = and(
     eq(documents.isDeleted, 0), eq(documents.status, 'final'), inArray(documents.type, ['receipt', 'purchase']),
     eq(documentItems.isDeleted, 0), eq(documentItems.donated, 0), FREE_LINE,

@@ -34,7 +34,6 @@ import {
   type RequisitionActor, type WorkflowStateRef, type WorkflowTransitionRef,
 } from './procurement/requisitionApproval.js';
 import { assertOrderLinesInItemUnit } from './procurement/itemUnitCheck.js';
-import { assertIncomingLinesHaveCost } from './documents/incomingLineCost.js';
 import { buildRequisitionRows, requisitionRowsContent, resolveRequisitionProject, type RequisitionRowFields } from './procurement/requisitionRows.js';
 import { listProcurementOrders, procurementOrderCounts, type ProcurementOrderListParams } from './procurement/procurementOrderList.js';
 import { listRequisitions, requisitionDtos, toRequisitionDto, type GetRequisitionsFilter } from './procurement/requisitionList.js';
@@ -663,11 +662,7 @@ export class ProcurementService {
         comment: 'تأیید هنگام صدور سفارش خرید',
         snapshotData: { id: req.id, code: req.code, totalAmount: Number(req.totalEstimatedAmount || 0), priority: req.priority, status: req.status },
       });
-      const orderLines = orderGroups.flatMap(g => g.items || []);
-      await assertOrderLinesInItemUnit(tx, orderLines);
-      // v12: an order is a receipt to come: a line without a price is issued only as donated goods, and never for an item without
-      // a cost, so the delivery does not stop at a rule the order could have asked about
-      await assertIncomingLinesHaveCost(tx, 'receipt', orderLines.map(i => ({ itemId: i.itemId, unitCostIrr: i.unitPrice || 0, donated: i.donated })));
+      await assertOrderLinesInItemUnit(tx, orderGroups.flatMap(g => g.items || []));
       const updatedItems = (Array.isArray(req.items) ? req.items : []).map(it => ({ ...it }));
       // v11 phase 7.2 (TD-1391): rows closed before this conversion take no new quantity (read once, before any change)
       const closedRows = new Set(updatedItems.filter(row => isClosedRequisitionRow(row)));
@@ -723,6 +718,7 @@ export class ProcurementService {
           currency: 'IRR',
           user: username,
           items: docLines,
+          costBeforeFinal: true,
           externalTx: tx
         });
 

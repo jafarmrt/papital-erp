@@ -5,7 +5,7 @@ import { toast } from 'react-hot-toast';
 import { PurchaseRequisition, ProcurementOrder } from '../../types';
 import { fetchJson } from '../../api';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
-import { deliverRequest } from '../../lib/documents/donatedLines';
+import { deliverRequest } from '../../lib/transactions/donatedLines';
 import { ConfirmWarehouseDeliveryModal } from './ConfirmWarehouseDeliveryModal';
 import { PillBadge } from '../common/PillBadge';
 import { useProcurementAccess } from '../../hooks/procurement/useProcurementAccess';

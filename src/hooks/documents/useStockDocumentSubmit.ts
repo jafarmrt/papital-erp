@@ -10,7 +10,7 @@ import { refNumberToSend } from '../../lib/documents/documentRefRules';
 import { selectedPartyId } from '../../lib/documents/partySelection';
 import { STOCK_VOUCHER_DRAFT_NOTE } from '../../lib/documents/stockInLabels';
 import { DONATED_GOODS_DOCUMENT_TYPES, receiptZeroPriceCheck } from '../../lib/documents/receiptZeroPrice';
-import { donatedField } from '../../lib/documents/donatedLines';
+import { donatedField } from '../../lib/transactions/donatedLines';
 import { isRecipientCandidate } from '../../lib/workshop/recipient';
 import { confirmAction } from '../../components/ConfirmDialogHost';
 import type { StockDocumentForm } from './useStockDocumentForm';

@@ -6,7 +6,7 @@
  * تدارکات موجودی را بالا می‌برد.
  */
 
-import { donatedField } from '../documents/donatedLines';
+import { donatedField } from '../transactions/donatedLines';
 
 /**
  * گاردهای سرور این مسیر، هر گروه «یکی کافی است»: ثبت درخواست خرید، صدور سفارش، و تأیید درخواست (سفارش فقط از درخواست
