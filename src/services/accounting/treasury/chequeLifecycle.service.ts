@@ -29,9 +29,8 @@ import { auditChequeCreated } from './treasuryAudit.js';
 import { assertAllocatableParty, insertAllocations, lockAndCheckAllocationTargets, normalizeAllocations, sourceAllocationViews } from './settlementAllocationWrite.js';
 import { assertSettlementOutsideClosedYears } from './settlementClosedYear.js';
 import { LAPSED_CHEQUE_STATUSES, type SettlementAllocationInput } from '../../../lib/treasury/settlementAllocation.js';
-import { domainEventBus } from '../../events/domainEventBus.js';
-import { DomainEventType, type ChequeEventPayload } from '../../events/domainEvents.js';
-import { OutboxService } from '../../events/outboxService.js';
+import { saveChequeStatusEvent } from './chequeEvent.js';
+import { undoChequeClearing, type UndoChequeClearingInput } from './chequeClearingUndo.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { foldedContains } from '../../../lib/search/searchSql.js';
 
@@ -140,6 +139,7 @@ export class ChequeLifecycleService {
       bankAccountTitle: bankAccounts.title,
       bankAccountType: bankAccounts.type,
       voucherId: cheques.voucherId,
+      version: cheques.version,
       description: cheques.description,
       statusHistory: cheques.statusHistory,
       attachments: cheques.attachments,
@@ -807,7 +807,9 @@ export class ChequeLifecycleService {
         date: voucherIsoDate,
         status: data.status,
         user: data.username || 'سیستم',
-        notes: effectiveNotes || `تغییر وضعیت به «${chequeStatusLabel(data.status)}»`
+        notes: effectiveNotes || `تغییر وضعیت به «${chequeStatusLabel(data.status)}»`,
+        // v12: the account before the clearing, which «لغو وصول» gives back
+        ...(data.status === 'passed' ? { previousBankAccountId: existing.bankAccountId ?? null } : {}),
       });
 
       const [updated] = await txEngine.update(cheques).set({
@@ -819,31 +821,12 @@ export class ChequeLifecycleService {
           : data.status === 'in_collection' && data.bankAccountId !== undefined ? { bankAccountId: nextBankId } : {}),
         ...(transfereeName ? { payeeName: transfereeName } : {}),
         statusHistory: history,
+        version: sql`${cheques.version} + 1`,
       }).where(eq(cheques.id, id)).returning();
 
       const issuedVoucherIds = (await activeChequeVoucherIds(txEngine, id)).filter(v => !vouchersBefore.has(v));
       await auditChequeStatusChange(txEngine, data.audit, existing, updated, issuedVoucherIds);
-      // OBS-R2-13 (ت۴۰ بند ۱۱): قانون‌ها و وب‌هوک‌ها تغییر وضعیت چک را از صف رویداد در همین تراکنش می‌شنوند؛
-      // بی مبلغ و نام طرف حساب (۱۰.۳ بستهٔ ۵، ت۴۷ بند ۳)
-      await OutboxService.saveToOutbox(txEngine, domainEventBus.createEvent<ChequeEventPayload>(
-        DomainEventType.CHEQUE_STATUS_CHANGED, 'Cheque', String(updated.id), {
-          chequeId: updated.id,
-          chequeNumber: updated.chequeNumber,
-          sayadNumber: updated.sayadNumber || '',
-          chequeType: updated.type === 'paid' ? 'paid' : 'received',
-          previousStatus: existing.status || '',
-          newStatus: data.status,
-          newStatusLabel: chequeStatusLabel(data.status),
-          currency: updated.currency || 'IRR',
-          dueDate: updated.dueDate,
-          actionDate: voucherIsoDate,
-          bankAccountId: updated.bankAccountId ?? null,
-          partyType: updated.partyType || 'customer',
-          partyId: updated.partyId ?? null,
-          voucherIds: issuedVoucherIds,
-        },
-        { userId: data.userId, userName: data.username },
-      ));
+      await saveChequeStatusEvent(txEngine, existing, updated, { actionDate: voucherIsoDate, voucherIds: issuedVoucherIds }, data);
 
       return {
         ...updated,
@@ -854,6 +837,11 @@ export class ChequeLifecycleService {
         statusHistory: history,
       } as Cheque;
     });
+  }
+
+  /** v12 (full review fixes, package 7): «لغو وصول» of a cheque marked cleared by mistake (`chequeClearingUndo.ts`) */
+  static async undoClearing(id: number, input: UndoChequeClearingInput): Promise<Cheque> {
+    return undoChequeClearing(id, input, params => VoucherService.voidSourceVoucher(params));
   }
 
   static async deleteCheque(id: number, user?: { userId?: number; username?: string; audit?: ChequeAuditActor }): Promise<{ success: boolean }> {

@@ -13,6 +13,8 @@ import { isoToJalaliDate, toStorageDate } from '../../../utils/calendarDate.js';
  *   receipt is less received, not a payment, and the report of an earlier period stays as it was. An old reversal that was
  *   itself voided (possible before v9.0.67) follows the first row of its chain.
  * - A cleared cheque counts on the day it cleared (the last «passed» step of its history, else its due date).
+ * - A clearing that was taken back («لغو وصول», `chequeClearingUndo.ts`) counts on its own day and leaves the same side on the
+ *   day of the undo, as a voided row does; a cheque that was then deleted still leaves both, as its vouchers do.
  * - The two sides of a transfer between own accounts (`transferSideIds`: one payment and one receipt of one voucher), and
  *   their reversals, are transfers, neither received nor paid. A transfer without a voucher has no link between its sides.
  * - Every currency has its own totals, and an inactive account is in the rows and the months alike.
@@ -65,6 +67,12 @@ const movesCte = sql`treasury_rows AS (
     SELECT q.bank_account_id, ${isoDay(clearedOn)}, CASE WHEN q.type = 'received' THEN 'receipt' ELSE 'payment' END, q.amount, FALSE, TRUE
       FROM cheques q
      WHERE q.is_deleted = 0 AND q.status = 'passed'
+    UNION ALL
+    SELECT (h.step->'undone'->>'bankAccountId')::int, ${isoDay(sql`x.day`)}, CASE WHEN q.type = 'received' THEN 'receipt' ELSE 'payment' END, x.amount, FALSE, FALSE
+      FROM (SELECT type, amount, status_history FROM cheques WHERE status_history @> '[{"undone":{}}]'::jsonb) q
+     CROSS JOIN LATERAL jsonb_array_elements(q.status_history) AS h(step)
+     CROSS JOIN LATERAL (VALUES (h.step->'undone'->>'date', q.amount), (h.step->>'date', -q.amount)) AS x(day, amount)
+     WHERE h.step->'undone' IS NOT NULL
   )`;
 
 /** the account's currency code, upper case, IRR when empty; null without an account */
