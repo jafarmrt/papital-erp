@@ -44,8 +44,14 @@ export interface ProjectIssue {
   waste: boolean;
   quantity: FinancialDecimal;
   cost: FinancialDecimal;
-  /** when a purchase price in it was corrected, in microseconds */
-  correctedAt: number[];
+  /** what each correction of a purchase price added to it, which `cost` holds already */
+  corrections: IssueCorrection[];
+}
+
+export interface IssueCorrection {
+  /** when it was recorded, in microseconds */
+  at: number;
+  amount: FinancialDecimal;
 }
 
 /** a live Kardex row of an item some project delivered */
@@ -149,13 +155,13 @@ const microseconds = (column: SQL | AnyPgColumn): SQL => sql`(EXTRACT(EPOCH FROM
  * cost and what the corrections of purchase prices after it added, as the materials list of the project counts it.
  */
 async function readIssues(projectIds: number[]): Promise<ProjectIssue[]> {
-  const correctedAt = sql<number[]>`(SELECT COALESCE(json_agg(${microseconds(sql`c.created_at`)}), '[]')
+  const corrections = sql<Array<{ at: number; amount: string }> | null>`(SELECT json_agg(json_build_object('at', ${microseconds(sql`c.created_at`)}, 'amount', s.amount::text))
     FROM purchase_correction_shares s JOIN purchase_correction_lines l ON l.id = s.line_id JOIN purchase_corrections c ON c.id = l.correction_id
    WHERE s.transaction_id = ${transactions.id})`;
   const [allocations, moved] = await Promise.all([
     orm.select({
       projectId: projectBomAllocations.projectId, itemId: projectBomAllocations.itemId, quantity: sql<string>`${projectBomAllocations.quantity}::text`,
-      movementId: transactions.id, cost: sql<string>`COALESCE(${transactions.unitPrice} * ${transactions.quantity} + ${correctedShareSum(transactions.id)}, 0)::text`, correctedAt,
+      movementId: transactions.id, cost: sql<string>`COALESCE(${transactions.unitPrice} * ${transactions.quantity} + ${correctedShareSum(transactions.id)}, 0)::text`, corrections,
     })
       .from(projectBomAllocations)
       .leftJoin(transactions, and(eq(transactions.id, projectBomAllocations.sourceTransactionId), eq(transactions.type, 'out')))
@@ -165,7 +171,7 @@ async function readIssues(projectIds: number[]): Promise<ProjectIssue[]> {
       )),
     orm.select({
       projectId: documents.projectId, itemId: transactions.itemId, quantity: sql<string>`${transactions.quantity}::text`,
-      movementId: transactions.id, cost: sql<string>`(COALESCE(${transactions.totalPrice}, 0) + ${correctedShareSum(transactions.id)})::text`, correctedAt, type: documents.type,
+      movementId: transactions.id, cost: sql<string>`(COALESCE(${transactions.totalPrice}, 0) + ${correctedShareSum(transactions.id)})::text`, corrections, type: documents.type,
     })
       .from(transactions)
       .innerJoin(documents, eq(documents.id, transactions.documentId))
@@ -175,9 +181,12 @@ async function readIssues(projectIds: number[]): Promise<ProjectIssue[]> {
         eq(transactions.type, 'out'), eq(transactions.isDeleted, 0), isNull(transactions.reversalOfId),
       )),
   ]);
+  const amountsOf = (row: { quantity: string; cost: string; corrections: Array<{ at: number; amount: string }> | null }) => ({
+    quantity: fin(row.quantity), cost: fin(row.cost), corrections: (row.corrections ?? []).map(({ at, amount }) => ({ at, amount: fin(amount) })),
+  });
   return [
-    ...allocations.map(row => ({ ...row, waste: false, quantity: fin(row.quantity), cost: fin(row.cost) })),
-    ...moved.map(({ type, ...row }) => ({ ...row, projectId: num(row.projectId), waste: type === 'waste', quantity: fin(row.quantity), cost: fin(row.cost) })),
+    ...allocations.map(row => ({ ...row, waste: false, ...amountsOf(row) })),
+    ...moved.map(({ type, ...row }) => ({ ...row, projectId: num(row.projectId), waste: type === 'waste', ...amountsOf(row) })),
   ];
 }
 

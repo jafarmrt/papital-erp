@@ -135,7 +135,7 @@ async function figuresCase(h: Harness, wrong: string[]): Promise<string> {
   expectSame(wrong, 'one ring', [pair(product.unitCost), Number(product.sales), pair(product.profit)], [[680, 1_080], 12_400, [8_320, 5_920]]);
   // the five rings and the material of the foreign invoice, at its Kardex cost of 1,000
   expectSame(wrong, 'profit', [row.gap, pair(row.soldCost), pair(row.wastedCost), pair(row.inStockCost), pair(row.profit)], [null, [4_400, 6_400], [680, 1_080], [2_040, 3_240], [12_320, 9_920]]);
-  expectSame(wrong, 'notes', row.notes, { issues: 3, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0', clearedDifference: '0', correctedBetweenReceipts: false });
+  expectSame(wrong, 'notes', row.notes, { issues: 3, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0', clearedDifference: '0', correctedUnevenly: false });
 
   const inList = (await listed(h, `search=${encodeURIComponent(row.projectCode)}`)).rows.find(r => r.projectId === projectId);
   expectSame(wrong, 'the row of the list', inList, row);

@@ -31,14 +31,14 @@ function row(facts: Partial<ProjectProfitFacts>): ProjectProfitRow {
 }
 const pair = (value: { withoutWages: string; withWages: string } | null) => value && [Number(value.withoutWages), Number(value.withWages)];
 const issue = (cost: number, more: { waste?: boolean; itemId?: number; movementId?: number; quantity?: number } = {}) => ({
-  projectId: P, movementId: ++nextId, itemId: STONE, waste: false, quantity: fin(1), cost: fin(cost), correctedAt: [], ...more, ...(more.quantity ? { quantity: fin(more.quantity) } : {}),
+  projectId: P, movementId: ++nextId, itemId: STONE, waste: false, quantity: fin(1), cost: fin(cost), corrections: [], ...more, ...(more.quantity ? { quantity: fin(more.quantity) } : {}),
 } as ProjectProfitFacts['issues'][number]);
 const EXPENSE = 7001;
 const VARIANCE = 6005;
-let nextVoucher = 0;
+let nextVoucher = 1_000;
 /** one row of a voucher of its own that names a project on an expense account, or on its work in progress */
 const entry = (projectId: number, amount: number, more: Partial<ProjectVoucherRow> = {}): ProjectVoucherRow => ({
-  projectId, voucherId: --nextVoucher, day: '2026-05-10', accountId: more.onWorkInProgress ? 1402 : EXPENSE, source: 'manual', onWorkInProgress: false, amount: fin(amount), ...more,
+  projectId, voucherId: ++nextVoucher, day: '2026-05-10', accountId: more.onWorkInProgress ? 1402 : EXPENSE, source: 'manual', onWorkInProgress: false, amount: fin(amount), ...more,
 });
 const costs = { issues: [issue(4_000), issue(200, { waste: true })], vouchers: [entry(P, 800, { source: 'automatic' })], wages: new Map([[P, { total: fin(5_000), count: 3 }]]) };
 
@@ -179,27 +179,33 @@ describe('cost, sales and profit of a project', () => {
     expect(unit([receipt(1, 6, 600), receipt(1, 4, 200, pearl), kardex('out', 2, 3, { documentKind: 'remittance', documentId: 111, documentProjectId: P })])).toEqual([200, 100]);
   });
 
-  it('says when a purchase price was corrected between the receipts of several products', () => {
+  it('says when corrected purchase prices reached the receipts of its products unevenly', () => {
     const pearl = { itemId: 11 };
     const planned = project({ status: 'completed', products: [{ item_id: RING, quantity: 10 }, { item_id: 11, quantity: 10 }] });
-    const early = { ...issue(1_000), correctedAt: [25] };
-    const [rings, pearls] = [receipt(1, 10, 500, { pricedAt: 20 }), receipt(2, 10, 900, { ...pearl, pricedAt: 30 })];
-    const late = { ...issue(1_000), correctedAt: [40] };
-    const said = (issues: ProjectProfitFacts['issues'], movements: ItemMovement[] = [rings, pearls], one = planned) => row({ projects: [one], issues, movements }).notes.correctedBetweenReceipts;
-    expect(said([early])).toBe(true);
-    // before both, after both, or of no material the project took before them
-    expect(said([{ ...early, correctedAt: [10, 35] }])).toBe(false);
-    expect(said([late])).toBe(false);
-    expect(said([{ ...early, waste: true }])).toBe(false);
-    // after both, of a material that only the second could hold
-    const last = receipt(3, 10, 900, { ...pearl, pricedAt: 30 });
-    expect(said([early, late], [rings, last])).toBe(true);
-    expect(said([late], [rings, last])).toBe(true);
+    const corrected = (...corrections: Array<[at: number, amount: number]>) => ({ ...issue(1_200), corrections: corrections.map(([at, amount]) => ({ at, amount: fin(amount) })) });
+    const [gold, gems] = [{ ...corrected(), movementId: 1 }, { ...corrected(), movementId: 3 }];
+    const [rings, pearls] = [receipt(1, 10, 500, { id: 2, pricedAt: 20 }), receipt(2, 10, 900, { ...pearl, id: 4, pricedAt: 40 })];
+    const said = (issues: ProjectProfitFacts['issues'], movements: ItemMovement[] = [rings, pearls], one = planned) => row({ projects: [one], issues, movements }).notes.correctedUnevenly;
+    const between = { ...gold, ...corrected([30, 200]), movementId: 1 };
+    expect(said([between])).toBe(true);
+    expect(said([{ ...between, corrections: [{ at: 30, amount: fin(-600) }] }])).toBe(true);
+    // before both, after both, put right again before the second, of a rial, or of waste
+    expect(said([{ ...between, corrections: [{ at: 10, amount: fin(200) }] }])).toBe(false);
+    expect(said([{ ...between, corrections: [{ at: 50, amount: fin(200) }] }])).toBe(false);
+    expect(said([{ ...between, corrections: [{ at: 30, amount: fin(200) }, { at: 31, amount: fin(-200) }] }])).toBe(false);
+    expect(said([{ ...between, corrections: [{ at: 30, amount: fin(1) }] }])).toBe(false);
+    expect(said([gold, { ...between, waste: true }])).toBe(false);
+    // after both, but one of them holds a material the other does not
+    expect([[gold, { ...between, ...gems, corrections: [{ at: 50, amount: fin(600) }] }], [{ ...between, corrections: [{ at: 50, amount: fin(600) }] }, gems]].map(issues => said(issues))).toEqual([true, true]);
     // a receipt from before its pricing was recorded is from before the correction too
-    expect(said([early], [{ ...rings, pricedAt: null }, pearls])).toBe(true);
+    expect(said([{ ...between, corrections: [{ at: 10, amount: fin(200) }] }], [{ ...rings, pricedAt: null }, pearls])).toBe(true);
+    // both products came in two equal parts, before and after
+    const halves = (rest: Partial<ItemMovement>, first: number) => [receipt(1, first, 300, { ...rest, id: 5, pricedAt: 20 }), receipt(2, 10 - first, 300, { ...rest, id: 6, pricedAt: 40 })];
+    expect(said([between], [...halves({}, 5), ...halves(pearl, 5)])).toBe(false);
+    expect(said([between], [...halves({}, 5), ...halves(pearl, 6)])).toBe(true);
     // one product carries the whole cost, and a running project shows no cost of a unit
-    expect(said([early], [rings, receipt(2, 10, 900, { pricedAt: 30 })])).toBe(false);
-    expect(said([early], [rings, receipt(2, 9, 900, { ...pearl, pricedAt: 30 })], { ...planned, status: 'in_progress' })).toBe(false);
+    expect(said([between], [rings, receipt(2, 10, 900, { id: 4, pricedAt: 40 })])).toBe(false);
+    expect(said([between], [rings, { ...pearls, quantity: fin(9) }], { ...planned, status: 'in_progress' })).toBe(false);
   });
 
   it('counts a manual voucher on the work in progress once', () => {
@@ -286,22 +292,26 @@ describe('cost, sales and profit of a project', () => {
     expect(figuresOf([corrected(8_000), byHand(-8_000)])[0]).toEqual([0, 0, 0, 8_000]);
     expect(figuresOf([corrected(8_000), corrected(-8_000), byHand(5_000)])[0]).toEqual([5_000, 0, 0, 0]);
     expect(figuresOf([corrected(-8_000), corrected(8_000), byHand(-5_000)])[0]).toEqual([-5_000, 0, 0, 0]);
-    // half of it was put right: 5,000 are left to clear, and nothing more
-    expect(figuresOf([corrected(8_000), corrected(-3_000), byHand(-5_000), byHand(3_000)])[0]).toEqual([3_000, 0, 0, 5_000]);
-    // cleared before the next one, which leaves its own difference; what a receipt left is not of the corrections
-    expect(figuresOf([corrected(8_000), byHand(-8_000), corrected(-6_000), byHand(6_000), byHand(100)])[0]).toEqual([100, 0, 0, 14_000]);
-    expect(figuresOf([received, corrected(-400), byHand(400), byHand(-500)])[0]).toEqual([0, 0, 0, 900]);
-    const later = { day: '2026-05-11' };
-    expect(figuresOf([corrected(500), byHand(-500), { ...received, ...later }, corrected(-400, later), { ...byHand(400), ...later }, { ...byHand(-500), ...later }])[0]).toEqual([0, 0, 0, 1_400]);
     expect(figuresOf([corrected(8_000), corrected(-8_000), byHand(-5_000)])[0]).toEqual([-5_000, 0, 0, 0]);
-    expect(figuresOf([corrected(8_000), corrected(-3_000), byHand(-5_000), byHand(-1_000)])[0]).toEqual([-1_000, 0, 0, 5_000]);
-    // products typed at their real cost before the price was corrected up to it: the account holds nothing to clear
-    expect(figuresOf([entry(P, -9_000, { accountId: VARIANCE, source: 'receipt' }), corrected(9_000), byHand(5_000)])[0]).toEqual([5_000, 0, 0, 0]);
-    // one voucher clears both of a receipt and a correction, so the next correction finds nothing of the first
-    expect(figuresOf([entry(P, -8_000, { accountId: VARIANCE, source: 'receipt' }), corrected(3_000), byHand(5_000), corrected(-3_000, later), { ...byHand(3_000), ...later }])[0]).toEqual([0, 0, 0, 8_000]);
+    // products typed at their real cost, and the price corrected up to it, in either order: the account holds nothing to clear
+    const before = corrected(-500, { day: '2026-05-09' });
+    expect([[received, corrected(-500)], [before, received]].map(rows => figuresOf([...rows, byHand(300)])[0])).toEqual([[300, 0, 0, 0], [300, 0, 0, 0]]);
+    // each cleared apart, or both by what they leave together
+    expect(figuresOf([corrected(8_000), corrected(-3_000), byHand(-8_000), byHand(3_000), byHand(100)])[0]).toEqual([100, 0, 0, 11_000]);
+    expect(figuresOf([corrected(8_000), corrected(-3_000), byHand(-5_000), byHand(100)])[0]).toEqual([100, 0, 0, 5_000]);
+    expect(figuresOf([corrected(8_000), byHand(-8_000), corrected(-6_000), byHand(6_000), byHand(100)])[0]).toEqual([100, 0, 0, 14_000]);
+    // cleared before a receipt of the same day left as much on the other side
+    expect(figuresOf([corrected(500), byHand(-500), entry(P, -500, { accountId: VARIANCE, source: 'receipt' })])[0]).toEqual([0, 0, 0, 500]);
+    // two receipts alone stay apart, each to be cleared by a voucher of its own
+    const receivedAs = (amount: number, more: Partial<ProjectVoucherRow> = {}) => entry(P, amount, { accountId: VARIANCE, source: 'receipt', ...more });
+    expect(figuresOf([received, receivedAs(-500), byHand(500)])[0]).toEqual([0, 0, 0, 500]);
+    // a receipt of a later day, or on another account, says nothing of this one
+    const laterOn = { day: '2026-05-11' };
+    const elsewhere = { accountId: EXPENSE };
+    expect([laterOn, elsewhere].map(more => figuresOf([corrected(500), corrected(-500), receivedAs(700, more), entry(P, 300, { accountId: VARIANCE, ...laterOn })])[0])).toEqual([[300, 0, 0, 0], [300, 0, 0, 0]]);
     // a cost moved to another project between the two counts for both
     const moved = [entry(P, -5_000, { accountId: VARIANCE, voucherId: 1 }), entry(Q, 5_000, { accountId: VARIANCE, voucherId: 1 })];
-    const both = (amount: number) => { const voucherId = --nextVoucher; return [P, Q].map(id => entry(id, amount, { accountId: VARIANCE, source: 'correction', voucherId })); };
+    const both = (amount: number) => { const voucherId = ++nextVoucher; return [P, Q].map(id => entry(id, amount, { accountId: VARIANCE, source: 'correction', voucherId })); };
     expect(figuresOf([...both(9_000), ...both(-9_000), ...moved])).toEqual([[-5_000, 0, 0, 0], [5_000, 0, 0, 0]]);
   });
 

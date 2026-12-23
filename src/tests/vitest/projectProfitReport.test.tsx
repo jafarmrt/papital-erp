@@ -51,7 +51,7 @@ const finished = (over: Partial<ProjectProfitRow> = {}): ProjectProfitRow => ({
     itemId: 1, code: 'R-1', name: 'انگشتر', unit: 'عدد', planned: '10', delivered: '10', sentBack: '0', soldLinked: '4', soldEstimated: '3', wasted: '0', wastedEstimated: '0', otherOut: '0', inStock: '3',
     sales: '17400000', unitCost: pair(680_000, 1_080_000), profit: pair(12_640_000, 9_840_000),
   }],
-  notes: { issues: 3, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0', clearedDifference: '0', correctedBetweenReceipts: false }, ...over,
+  notes: { issues: 3, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0', clearedDifference: '0', correctedUnevenly: false }, ...over,
 });
 
 const running = finished({
@@ -59,7 +59,7 @@ const running = finished({
   cost: { materials: '900000', waste: '0', expenses: '0', workInProgress: '0', wages: '100000', ...pair(900_000, 1_000_000) },
   sales: { linked: '0', otherGoods: '0', estimated: '0', total: '0' },
   soldCost: null, wastedCost: null, otherOutCost: null, inStockCost: null, profit: null, products: [],
-  notes: { issues: 1, issuesWithoutCost: 1, wageLogs: 1, unratedInvoices: [], withdrawnByHand: '0', clearedDifference: '0', correctedBetweenReceipts: false },
+  notes: { issues: 1, issuesWithoutCost: 1, wageLogs: 1, unratedInvoices: [], withdrawnByHand: '0', clearedDifference: '0', correctedUnevenly: false },
 });
 
 const report = (over: Partial<ProjectProfitReport> = {}): ProjectProfitReport => ({
@@ -272,14 +272,14 @@ describe('profit card of a project page (v12)', () => {
   it('shows where the cost stands before the first sale, without a profit', async () => {
     fetchJson.mockResolvedValue(finished({
       gap: 'nothing_sold', profit: null, soldCost: pair(0, 0), wastedCost: pair(680_000, 1_080_000), inStockCost: pair(6_120_000, 9_720_000),
-      notes: { ...finished().notes, clearedDifference: '4000', correctedBetweenReceipts: true },
+      notes: { ...finished().notes, clearedDifference: '4000', correctedUnevenly: true },
     }));
     render(card());
     const table = await screen.findByRole('table', { name: 'بهای محصول‌های پروژه' });
     expect(within(table).getAllByRole('row').slice(1).map(cellsOf)).toEqual([['محصولی که ضایع شد', '۶۸۰٬۰۰۰', '۱٬۰۸۰٬۰۰۰'], ['مانده در انبار، به بهای تمام‌شده', '۶٬۱۲۰٬۰۰۰', '۹٬۷۲۰٬۰۰۰']]);
     expect(screen.queryByText('سود یا زیان')).toBeNull();
     expect(screen.getByText(/۴٬۰۰۰ ریال از «اختلاف بهای تولید»/)).toBeTruthy();
-    expect(screen.getByText(/قیمت خرید مواد این پروژه پس از ورود بخشی از محصول‌ها به انبار اصلاح شده است/)).toBeTruthy();
+    expect(screen.getByText(/قیمت خرید مواد این پروژه پس از ورود همه یا بخشی از محصول‌ها به انبار اصلاح شده است/)).toBeTruthy();
   });
 
   it('marks the figures of a running project as so far, says why there is no profit, and warns', async () => {

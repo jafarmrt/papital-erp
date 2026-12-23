@@ -113,7 +113,7 @@ async function betweenCase(h: Harness, wrong: string[]): Promise<string> {
   await price(12_000);
   await allocated.second();
   await remitted.second();
-  const seen = async (id: number) => { const { cost, notes } = await profitOf(h, id); return [Number(cost.withoutWages), notes.correctedBetweenReceipts]; };
+  const seen = async (id: number) => { const { cost, notes } = await profitOf(h, id); return [Number(cost.withoutWages), notes.correctedUnevenly]; };
   expectSame(wrong, 'two products with the correction between them, from an allocation and from a remittance, and with it after both',
     [await seen(allocated.id), await seen(remitted.id), await seen(before.id)], [[120_000, true], [120_000, true], [120_000, false]]);
 

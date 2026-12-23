@@ -119,8 +119,8 @@ export interface ProjectProfitNotes {
   withdrawnByHand: string;
   /** cleared by manual vouchers of the difference between the typed and the real cost of the project's receipts; no cost */
   clearedDifference: string;
-  /** a purchase price was corrected between the receipts of several products, so their shares of the cost are at two prices; the cost itself is right */
-  correctedBetweenReceipts: boolean;
+  /** purchase prices corrected after some receipts leave the shares of its products at different prices; the cost of the project itself is right */
+  correctedUnevenly: boolean;
 }
 
 export interface ProjectProfitRow {
@@ -210,8 +210,8 @@ export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'fin
   if (!isZeroAmount(notes.clearedDifference)) {
     list.push(`با سند دستی ${amountText(notes.clearedDifference)} از «اختلاف بهای تولید» این پروژه بسته شده است. این مبلغ هزینهٔ پروژه حساب نشده است.`);
   }
-  if (notes.correctedBetweenReceipts) {
-    list.push('قیمت خرید مواد این پروژه پس از ورود بخشی از محصول‌ها به انبار اصلاح شده است. هزینهٔ کل پروژه با قیمت اصلاح‌شده است، ولی این هزینه به نسبت بهای ثبت‌شدهٔ هر ورود میان محصول‌ها تقسیم می‌شود، پس بهای هر واحد محصول‌ها شاید دقیق نباشد.');
+  if (notes.correctedUnevenly) {
+    list.push('قیمت خرید مواد این پروژه پس از ورود همه یا بخشی از محصول‌ها به انبار اصلاح شده است. هزینهٔ کل پروژه با قیمت اصلاح‌شده است، ولی به نسبت بهای ثبت‌شدهٔ هر ورود میان محصول‌ها تقسیم می‌شود، پس بهای هر واحد و سود شاید دقیق نباشد.');
   }
   return list;
 }
