@@ -1,0 +1,205 @@
+import { orm } from '../../db/drizzle.js';
+import { pieceworkLogs } from '../../db/schema.js';
+import { money } from '../../lib/money.js';
+import { ROLE_TEMPLATES } from '../../lib/permissions/roleTemplates.js';
+import type { ProjectProfitReport, ProjectProfitRow, WagePair } from '../../lib/reports/projectProfitReport.js';
+import { newWorker, newTask } from '../invariants/payrollScenarios.js';
+import type { TestCaseResult } from '../types.js';
+import type { Harness, ShouldRun } from '../security/workflowTestHarness.js';
+import { brief, fixture, type Fixture } from './documentEntryTests.js';
+import { allocate, delivered, project } from './productionRealCostTests.js';
+import { runReservationCases } from './stockReservationTests.js';
+
+/**
+ * v12 (full review fixes, package 11): «سود پروژه‌ها» (`GET /reports/project-profit` and `/reports/project-profit/:id`): the cost
+ * of a project with and without its piecework, where the goods it delivered went, its sales and its profit. The records are
+ * made through the real Express routes and every figure is worked out by hand.
+ */
+export async function runProjectProfitReportTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
+  return runReservationCases(shouldRun, [
+    ['reg_project_profit_figures_v12',
+      'v12: a project of 10 has its materials, waste, expense and piecework as cost, the invoices that name it and the oldest-first share of the others as sales, and its profit with and without wages',
+      ['reports', 'projects', 'package11', 'v12'], figuresCase],
+    ['reg_project_profit_vouchers_v12',
+      'v12: the vouchers that name a project count once in its cost: a reversed one, the closing of a year and an amount moved off its work in progress add nothing, and one put on it by hand does',
+      ['reports', 'projects', 'accounting', 'package11', 'v12'], vouchersCase],
+    ['reg_project_profit_list_and_access_v12',
+      'v12: the list of projects is searched, filtered, sorted and paged on the server with the totals of every row, and needs its own key, which no ready-made role holds',
+      ['reports', 'projects', 'permission', 'paging', 'package11', 'v12'], listCase],
+  ]);
+}
+
+const URL = '/api/reports/project-profit';
+const pair = (value: WagePair | null) => value && [Number(value.withoutWages), Number(value.withWages)];
+const expectSame = (wrong: string[], what: string, got: unknown, expected: unknown) => {
+  if (JSON.stringify(got) !== JSON.stringify(expected)) wrong.push(`${what}: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
+};
+
+async function profitOf(h: Harness, projectId: number): Promise<ProjectProfitRow> {
+  const res = await h.get(`${URL}/${projectId}`);
+  if (res.status !== 200) throw new Error(`the profit of the project answered ${brief(res)}`);
+  return res.body as ProjectProfitRow;
+}
+
+async function listed(h: Harness, query: string): Promise<ProjectProfitReport> {
+  const res = await h.get(`${URL}?${query}`);
+  if (res.status !== 200) throw new Error(`the list ${query} answered ${brief(res)}`);
+  return res.body as ProjectProfitReport;
+}
+
+async function recorded(h: Harness, f: Fixture, docType: string, itemId: number, quantity: number, unitPrice: number, extra: { discount?: number; [field: string]: unknown } = {}): Promise<number> {
+  const { discount, ...fields } = extra;
+  const res = await h.post('/api/documents', f.doc(docType, 'final', [{ itemId, quantity, unit_price: unitPrice, location: f.wh, ...(discount ? { discount } : {}) }], fields));
+  const id = Number((res.body as { docId?: unknown })?.docId);
+  if (res.status !== 200 || !Number.isInteger(id)) throw new Error(`setup: ${docType} of ${quantity} answered ${brief(res)}`);
+  return id;
+}
+
+async function logWages(projectId: number, day: string, amounts: number[]): Promise<void> {
+  const [personnelId, taskId] = [await newWorker('profit'), await newTask()];
+  await orm.insert(pieceworkLogs).values(amounts.map(amount => ({
+    personnelId, taskId, projectId, date: day, dateIso: day, quantity: 1, unitRate: money(amount), totalAmount: money(amount), status: 'pending',
+  })));
+}
+
+async function accountIds(h: Harness): Promise<{ expense: number; cash: number; wip: number }> {
+  const [expense] = await h.q(`SELECT id FROM accounts WHERE account_type = 'expense' AND level = 'subsidiary' AND is_deleted = 0 AND code LIKE '70%' ORDER BY code LIMIT 1`);
+  const [cash] = await h.q(`SELECT id FROM accounts WHERE code = '1001' AND is_deleted = 0`);
+  const [wip] = await h.q(`SELECT id FROM accounts WHERE code = '1402' AND is_deleted = 0`);
+  if (!expense || !cash || !wip) throw new Error('setup: an account of the chart is missing');
+  return { expense: Number(expense.id), cash: Number(cash.id), wip: Number(wip.id) };
+}
+
+/** a manual voucher; an amount below zero is a credit */
+async function voucher(h: Harness, f: Fixture, rows: Array<{ accountId: number; amount: number; projectId?: number }>, status: 'draft' | 'approved' = 'draft'): Promise<number> {
+  const res = await h.post('/api/accounting/vouchers', {
+    date: f.today, status, description: `profit ${h.tag}`, controlReason: 'آزمون سود پروژه',
+    items: rows.map(({ accountId, amount, projectId }) => ({
+      accountId, debit: Math.max(amount, 0), credit: Math.max(-amount, 0), ...(projectId ? { detailedType: 'project', detailedId: projectId } : {}),
+    })),
+  });
+  if (res.status !== 201) throw new Error(`setup: a manual voucher answered ${brief(res)}`);
+  return Number((res.body as { id?: unknown }).id);
+}
+
+async function figuresCase(h: Harness, wrong: string[]): Promise<string> {
+  const f = await fixture(h);
+  const material = await f.item(50, 1_000);
+  const ring = await f.item(0, 0);
+  const accounts = await accountIds(h);
+  // two older rings stand in stock before the project's ten
+  await recorded(h, f, 'receipt', ring, 2, 900);
+  const projectId = await project(h, f, [[ring, 10]]);
+  await allocate(h, f, projectId, material, 3);
+  const released = await allocate(h, f, projectId, material, 4);
+  const release = await h.post(`/api/inventory/allocations/${released}/release`, { reason: 'آزمون' });
+  if (release.status !== 200) throw new Error(`setup: the release answered ${brief(release)}`);
+  await recorded(h, f, 'remittance', material, 2, 0, { projectId });
+  await recorded(h, f, 'waste', material, 1, 0, { projectId });
+  await voucher(h, f, [{ accountId: accounts.expense, amount: 800, projectId }, { accountId: accounts.cash, amount: -800 }]);
+  await logWages(projectId, f.today, [2_500, 1_500]);
+
+  const before = await profitOf(h, projectId);
+  expectSame(wrong, 'before any delivery', [before.finished, before.gap, before.profit, pair(before.cost)], [false, 'unfinished', null, [6_800, 10_800]]);
+
+  await delivered(h, f, projectId, [{ itemId: ring, quantity: 10 }]);
+  const plain = await recorded(h, f, 'invoice', ring, 5, 2_000, { vatPercent: 10 });
+  await recorded(h, f, 'return', ring, 1, 2_000, { returnOfDocumentId: plain });
+  await recorded(h, f, 'invoice', ring, 3, 3_000, { discount: 600, projectId });
+  await recorded(h, f, 'invoice', material, 1, 5, { currency: 'USD', exchangeRate: 1_000, projectId });
+  const voided = await h.del(`/api/documents/${await recorded(h, f, 'invoice', ring, 2, 9_000, { projectId })}`);
+  if (voided.status !== 200) throw new Error(`setup: the void answered ${brief(voided)}`);
+  await recorded(h, f, 'waste', ring, 1, 0, { projectId });
+  await recorded(h, f, 'remittance', ring, 1, 0);
+
+  const row = await profitOf(h, projectId);
+  const { materials, waste, expenses, workInProgress, wages } = row.cost;
+  // 3 allocated and 2 on a remittance; the 4 released are not a cost, and neither is the project's own ring that went to waste
+  expectSame(wrong, 'cost', [materials, waste, expenses, workInProgress, wages, ...pair(row.cost) ?? []].map(Number), [5_000, 1_000, 800, 0, 4_000, 6_800, 10_800]);
+  // the invoice without a project sold 4 after its return: the 2 older rings and 2 of the project, for 2,000 each before VAT
+  expectSame(wrong, 'sales', [row.sales.linked, row.sales.otherGoods, row.sales.estimated, row.sales.total].map(Number), [13_400, 5_000, 4_000, 17_400]);
+  const [product] = row.products;
+  expectSame(wrong, 'where the rings went', [product.planned, product.delivered, product.soldLinked, product.soldEstimated, product.wasted, product.otherOut, product.inStock].map(Number), [10, 10, 3, 2, 1, 1, 3]);
+  expectSame(wrong, 'one ring', [pair(product.unitCost), Number(product.sales), pair(product.profit)], [[680, 1_080], 12_400, [8_320, 5_920]]);
+  // the five rings and the material of the foreign invoice, at its Kardex cost of 1,000
+  expectSame(wrong, 'profit', [row.gap, pair(row.soldCost), pair(row.wastedCost), pair(row.inStockCost), pair(row.profit)], [null, [4_400, 6_400], [680, 1_080], [2_040, 3_240], [12_320, 9_920]]);
+  expectSame(wrong, 'notes', row.notes, { issues: 4, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0' });
+
+  const inList = (await listed(h, `search=${encodeURIComponent(row.projectCode)}`)).rows.find(r => r.projectId === projectId);
+  expectSame(wrong, 'the row of the list', inList, row);
+  const sales = await h.get(`/api/reports/sales?from=${f.today}&to=${f.today}&projectId=${projectId}`);
+  expectSame(wrong, 'the sales report of the project', Number((sales.body as { totals?: { netAfterReturns?: string } }).totals?.netAfterReturns), 13_400);
+  return '6,800 of cost and 4,000 of piecework over 10 rings make 680 and 1,080 a ring; sales of 17,400 leave 12,320 without wages and 9,920 with them';
+}
+
+async function vouchersCase(h: Harness, wrong: string[]): Promise<string> {
+  const f = await fixture(h);
+  const { expense, cash, wip } = await accountIds(h);
+  const projectId = await project(h, f, [[await f.item(0, 0), 10]]);
+  const costs = async () => {
+    const { cost, notes } = await profitOf(h, projectId);
+    return [cost.expenses, cost.workInProgress, cost.withoutWages, notes.withdrawnByHand].map(Number);
+  };
+  await voucher(h, f, [{ accountId: expense, amount: 800, projectId }, { accountId: cash, amount: -800 }]);
+  expectSame(wrong, 'a draft expense', await costs(), [800, 0, 800, 0]);
+
+  const mistake = await voucher(h, f, [{ accountId: wip, amount: 500, projectId }, { accountId: cash, amount: -500 }], 'approved');
+  expectSame(wrong, 'put on the work in progress by hand', await costs(), [800, 500, 1_300, 0]);
+  const reversed = await h.post(`/api/accounting/vouchers/${mistake}/reverse`, { date: f.today, reason: 'آزمون برگشت', controlReason: 'آزمون برگشت' });
+  if (![200, 201].includes(reversed.status)) throw new Error(`setup: the reversal answered ${brief(reversed)}`);
+  expectSame(wrong, 'after its reversal', await costs(), [800, 0, 800, 0]);
+
+  await voucher(h, f, [{ accountId: expense, amount: 300, projectId }, { accountId: wip, amount: -300, projectId }]);
+  expectSame(wrong, 'moved from the work in progress to an expense', await costs(), [800, 0, 800, 0]);
+  await voucher(h, f, [{ accountId: cash, amount: 200 }, { accountId: wip, amount: -200, projectId }]);
+  expectSame(wrong, 'taken off the work in progress', await costs(), [800, 0, 800, 200]);
+
+  const closing = await voucher(h, f, [{ accountId: cash, amount: 800 }, { accountId: expense, amount: -800, projectId }]);
+  expectSame(wrong, 'a credit on the expense', await costs(), [0, 0, 0, 200]);
+  await h.q(`UPDATE journal_vouchers SET voucher_type = 'closing', source_fiscal_year = 1404 WHERE id = $1`, [closing]);
+  expectSame(wrong, 'the closing of a year', await costs(), [800, 0, 800, 200]);
+  return 'an expense of 800 stays 800 through a reversed voucher, a move off the work in progress and the closing of the year';
+}
+
+async function listCase(h: Harness, wrong: string[]): Promise<string> {
+  const f = await fixture(h);
+  const material = await f.item(100, 1_000);
+  const make = async (used: number, sold: number | null): Promise<number> => {
+    const ring = await f.item(0, 0);
+    const projectId = await project(h, f, [[ring, 2]]);
+    await allocate(h, f, projectId, material, used);
+    if (sold === null) return projectId;
+    await delivered(h, f, projectId, [{ itemId: ring, quantity: 2 }]);
+    if (sold > 0) await recorded(h, f, 'invoice', ring, 2, sold, { projectId });
+    return projectId;
+  };
+  const gain = await make(2, 4_000);
+  const loss = await make(6, 1_000);
+  const open = await make(8, null);
+  const unsold = await make(1, 0);
+  const gone = await make(1, null);
+  await h.q('UPDATE production_projects SET is_deleted = 1 WHERE id = $1', [gone]);
+
+  const mine = `search=${encodeURIComponent(h.tag)}`;
+  const ids = (report: ProjectProfitReport) => report.rows.map(row => row.projectId);
+  const all = await listed(h, mine);
+  expectSame(wrong, 'newest first, without the deleted one', ids(all), [unsold, open, loss, gain]);
+  expectSame(wrong, 'totals', [all.totals.projects, all.totals.withProfit, pair(all.totals.cost), Number(all.totals.sales), pair(all.totals.profit)], [4, 2, [17_000, 17_000], 10_000, [2_000, 2_000]]);
+  expectSame(wrong, 'by profit', ids(await listed(h, `${mine}&sort=profit`)), [gain, loss, unsold, open]);
+  expectSame(wrong, 'by cost', ids(await listed(h, `${mine}&sort=cost`)), [open, loss, gain, unsold]);
+  expectSame(wrong, 'finished', ids(await listed(h, `${mine}&state=finished`)), [unsold, loss, gain]);
+  expectSame(wrong, 'open', ids(await listed(h, `${mine}&state=open`)), [open]);
+  const page = await listed(h, `${mine}&limit=3&page=2`);
+  expectSame(wrong, 'second page', [ids(page), page.total, page.page, page.totals.projects], [[gain], 4, 2, 4]);
+  expectSame(wrong, 'a page past the end', ids(await listed(h, `${mine}&limit=3&page=9`)), [gain]);
+  expectSame(wrong, 'every row', ids(await listed(h, `${mine}&limit=1&page=3&export=true`)), ids(all));
+  expectSame(wrong, 'none found', [(await listed(h, 'search=NO-SUCH-PROJECT')).total], [0]);
+
+  const reader = await h.sessionWith(['reports.project_profit']);
+  const other = await h.sessionWith(['reports.view', 'reports.sales', 'reports.inventory_value', 'projects.view', 'piecework.view', 'accounting.reports', 'products.view_costs']);
+  const status = async (path: string, session = h.admin) => (await h.get(`${URL}${path}`, session)).status;
+  expectSame(wrong, 'access', [await status('', reader), await status(`/${gain}`, reader), await status('', other), await status(`/${gain}`, other)], [200, 200, 403, 403]);
+  expectSame(wrong, 'refused', [await status(`/${gone}`), await status('/2000000000'), await status('/x'), await status('?state=all'), await status('?sort=name'), await status('?projectId=1')], [404, 404, 400, 400, 400, 400]);
+  expectSame(wrong, 'ready-made roles that hold the key', ROLE_TEMPLATES.filter(role => role.permissions.includes('reports.project_profit')).map(role => role.code), []);
+  return 'four live projects of the test in every order and state; the key alone opens the list and one project, and no other key does';
+}

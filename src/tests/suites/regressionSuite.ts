@@ -10776,6 +10776,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: the stock value of a day beside the ledger
   const { runInventoryValueReportTests } = await import('../regression/inventoryValueReportTests.js');
   results.push(...await runInventoryValueReportTests(shouldRun));
+  // v12: cost, sales and profit of each project
+  const { runProjectProfitReportTests } = await import('../regression/projectProfitReportTests.js');
+  results.push(...await runProjectProfitReportTests(shouldRun));
   const { runSalesEventsTests } = await import('../regression/salesEventsTests.js');
   results.push(...await runSalesEventsTests(shouldRun));
   // Package 8 PR D (v9.0.323+): lead link of a document edit, stock count lines, production receipts, return lookup, numbers

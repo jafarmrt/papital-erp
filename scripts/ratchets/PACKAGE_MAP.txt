@@ -67,7 +67,7 @@ G  scripts/check-version-sync.ts
 18 src/hooks/queries/useStorefrontMenuQueries.ts
 18 src/hooks/queries/useStorefrontSaleQueries.ts
 # 19 v12 management view: reports that join the stock, the ledger and the documents of several packages. Read only, an edge
-# consumer that no other package imports (packageRank 3)
+# consumer that no other package imports (packageRank 4)
 19 src/services/managementView/**
 19 src/routes/managementView.routes.ts
 # 17 v11 history import (1405 replay from Excel): replays documents of several packages through their services

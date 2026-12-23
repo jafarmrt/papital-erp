@@ -1,0 +1,251 @@
+import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber.js';
+import { fin } from '../financialDecimal.js';
+import { projectStatusLabel } from '../projects/projectStatus.js';
+import { reportDayFileName, type ReportCell, type ReportSheet } from './reportExport.js';
+
+/**
+ * v12: the contract of «سود پروژه‌ها», shared by the server (`GET /reports/project-profit` and
+ * `GET /reports/project-profit/:id`), its tab of «گزارش‌های مدیریتی» and the card of a project's page.
+ *
+ * - Cost: the materials and waste issued to the project at their Kardex cost, the vouchers that name it on an expense account,
+ *   and the piecework logged with it. Fixed salaries, eidi and insurance are in no project's cost, and the piecework is a
+ *   total without names.
+ * - Sales: the invoices that name the project, whole, and an estimate for goods it made for stock: the oldest stock is taken
+ *   as sold first. Net of discounts, returns and VAT, foreign invoices at their own rate.
+ * - Every unit the project delivered carries the same share of its cost, so a profit is only worked out for a finished project
+ *   that delivered and sold something; before that the figures are «تا امروز».
+ */
+
+export const PROJECT_PROFIT_TITLE = 'سود پروژه‌ها';
+
+export const PROJECT_PROFIT_SORTS = ['newest', 'profit', 'cost'] as const;
+export type ProjectProfitSort = typeof PROJECT_PROFIT_SORTS[number];
+export const PROJECT_PROFIT_SORT_LABELS: Record<ProjectProfitSort, string> = {
+  newest: 'تازه‌ترین پروژه',
+  profit: 'بیشترین سود',
+  cost: 'بیشترین هزینه',
+};
+
+export const PROJECT_PROFIT_STATES = ['finished', 'open'] as const;
+export type ProjectProfitState = typeof PROJECT_PROFIT_STATES[number];
+export const PROJECT_PROFIT_STATE_LABELS: Record<ProjectProfitState, string> = {
+  finished: 'تمام‌شده',
+  open: 'ناتمام',
+};
+
+export const PROJECT_PROFIT_DEFAULT_LIMIT = 50;
+export const PROJECT_PROFIT_MAX_LIMIT = 200;
+export const PROJECT_PROFIT_SEARCH_MAX = 100;
+
+export interface ProjectProfitParams {
+  search: string;
+  state: ProjectProfitState | null;
+  sort: ProjectProfitSort;
+  page: number;
+  limit: number;
+}
+
+/** one amount without and with the piecework, in rials */
+export interface WagePair {
+  withoutWages: string;
+  withWages: string;
+}
+
+export interface ProjectProfitCost extends WagePair {
+  materials: string;
+  waste: string;
+  /** vouchers that name the project on an expense or cost-of-sales account */
+  expenses: string;
+  /** put on the project's work in progress by a manual voucher */
+  workInProgress: string;
+  wages: string;
+}
+
+export interface ProjectProfitSales {
+  /** the invoices that name the project, less their returns */
+  linked: string;
+  /** of `linked`, goods the project did not deliver itself */
+  otherGoods: string;
+  estimated: string;
+  total: string;
+}
+
+export interface ProjectProfitProduct {
+  itemId: number;
+  code: string;
+  name: string;
+  unit: string | null;
+  planned: string;
+  /** brought into stock, less what went back to the project for rework */
+  delivered: string;
+  soldLinked: string;
+  soldEstimated: string;
+  wasted: string;
+  /** left the stock without a sale of this project */
+  otherOut: string;
+  inStock: string;
+  sales: string;
+  /** none until the project is finished, as its cost is not whole */
+  unitCost: WagePair | null;
+  profit: WagePair | null;
+}
+
+/** why there is no profit */
+export type ProjectProfitGap = 'unfinished' | 'nothing_delivered' | 'nothing_sold';
+export const PROJECT_PROFIT_GAP_LABELS: Record<ProjectProfitGap, string> = {
+  unfinished: 'پروژه ناتمام است',
+  nothing_delivered: 'چیزی به انبار نرسیده',
+  nothing_sold: 'هنوز فروشی ندارد',
+};
+export const PROJECT_PROFIT_GAP_NOTES: Record<ProjectProfitGap, string> = {
+  unfinished: 'پروژه هنوز تمام نشده است، پس هزینه و فروش «تا امروز» است و سود حساب نمی‌شود.',
+  nothing_delivered: 'از این پروژه محصولی وارد انبار نشده است، پس بهای هر واحد و سود حساب نمی‌شود.',
+  nothing_sold: 'از محصول این پروژه هنوز چیزی فروخته نشده است، پس سودی حساب نمی‌شود.',
+};
+
+export interface ProjectProfitNotes {
+  /** rows of materials and waste issued to the project */
+  issues: number;
+  /** of those, the ones without a cost */
+  issuesWithoutCost: number;
+  wageLogs: number;
+  /** foreign invoices of the project without a rate, left out of its sales */
+  unratedInvoices: string[];
+  /** taken off the project's work in progress by manual vouchers without an expense of the project; the cost is not less by it */
+  withdrawnByHand: string;
+}
+
+export interface ProjectProfitRow {
+  projectId: number;
+  projectCode: string;
+  title: string;
+  customerName: string;
+  status: string;
+  finished: boolean;
+  cost: ProjectProfitCost;
+  sales: ProjectProfitSales;
+  /** the cost of what was sold; none without a profit, like the two after it */
+  soldCost: WagePair | null;
+  /** the cost of finished goods that went to waste, a loss of the project */
+  wastedCost: WagePair | null;
+  /** the cost of what still stands in stock */
+  inStockCost: WagePair | null;
+  profit: WagePair | null;
+  gap: ProjectProfitGap | null;
+  products: ProjectProfitProduct[];
+  notes: ProjectProfitNotes;
+}
+
+export interface ProjectProfitReport {
+  rows: ProjectProfitRow[];
+  total: number;
+  page: number;
+  limit: number;
+  totals: {
+    projects: number;
+    /** projects with a profit, which the profit below is the sum of */
+    withProfit: number;
+    cost: WagePair;
+    wages: string;
+    sales: string;
+    estimatedSales: string;
+    profit: WagePair;
+  };
+}
+
+export function defaultProjectProfitParams(): ProjectProfitParams {
+  return { search: '', state: null, sort: 'newest', page: 1, limit: PROJECT_PROFIT_DEFAULT_LIMIT };
+}
+
+/** the query of the report's address; an empty filter is not sent */
+export function projectProfitSearch(params: Partial<ProjectProfitParams> & { export?: boolean }): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    const text = typeof value === 'string' ? value.trim() : value;
+    if (text === undefined || text === null || text === '' || text === false) continue;
+    query.set(key, String(text));
+  }
+  return query.toString();
+}
+
+export const isZeroAmount = (value: string): boolean => Number(value) === 0;
+
+/** what a reader must know before trusting the figures of a project */
+export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'finished' | 'products' | 'gap'>): string[] {
+  const { notes } = row;
+  const list: string[] = [];
+  // a project counts as finished by its status too, so the units it still owes the stock are named
+  const missing = row.finished && row.gap !== 'nothing_delivered' ? row.products.filter(p => fin(p.delivered).lessThan(p.planned)) : [];
+  if (missing.length > 0) {
+    const names = missing.map(p => `${formatPersianNumber(fin(p.planned).subtract(p.delivered).toString(), 4)} ${p.unit ?? ''} «${p.name}»`.replace(/\s+/g, ' '));
+    list.push(`از برنامهٔ پروژه ${names.join('، ')} وارد انبار نشده و هزینه بر واحدهای واردشده تقسیم شده است. اگر بقیه هم وارد شود، بهای هر واحد و سود عوض می‌شود.`);
+  }
+  if (row.finished && notes.issues === 0) list.push('هیچ ماده‌ای از انبار به نام این پروژه بیرون نرفته است، پس هزینهٔ پروژه کمتر از واقع دیده می‌شود.');
+  if (notes.issuesWithoutCost > 0) list.push(`${formatPersianNumber(notes.issuesWithoutCost)} ردیف از مواد این پروژه بهایی ندارد و با مبلغ صفر شمرده شده است.`);
+  if (notes.unratedInvoices.length > 0) {
+    list.push(`فاکتور ارزی بی نرخ تبدیل در فروش این پروژه نیست: ${notes.unratedInvoices.map(formatPersianCode).join('، ')}.`);
+  }
+  if (!isZeroAmount(notes.withdrawnByHand)) {
+    list.push(`با سند دستی ${formatPersianNumber(notes.withdrawnByHand, 0)} ریال از «کالای در جریان ساخت» این پروژه برداشته شده است. این مبلغ از هزینهٔ پروژه کم نشده است.`);
+  }
+  return list;
+}
+
+/** the choices of the list, for the print and the Excel file */
+export function projectProfitMeta(params: Pick<ProjectProfitParams, 'search' | 'state'>): Array<[string, string]> {
+  return [
+    ['پروژه‌ها', params.state ? PROJECT_PROFIT_STATE_LABELS[params.state] : 'همه'],
+    ...(params.search.trim() ? [['جستجو', params.search.trim()] as [string, string]] : []),
+    ['مبلغ‌ها', 'ریال'],
+  ];
+}
+
+const amount = (value: string | null | undefined): ReportCell => (value === null || value === undefined ? '' : Number(value));
+
+/** the sheet of the projects, one row each, in rials */
+export function projectProfitSheet(report: ProjectProfitReport, params: Pick<ProjectProfitParams, 'search' | 'state'>): ReportSheet {
+  return {
+    name: PROJECT_PROFIT_TITLE,
+    title: PROJECT_PROFIT_TITLE,
+    meta: projectProfitMeta(params),
+    columns: [
+      'کد پروژه', 'پروژه', 'مشتری', 'وضعیت', 'مواد', 'ضایعات', 'هزینه‌های ثبت‌شده', 'ثبت دستی در جریان ساخت', 'هزینه بی دستمزد', 'کارمزد', 'هزینه با دستمزد',
+      'فروش فاکتورهای پروژه', 'فروش از انبار (برآورد)', 'جمع فروش', 'سود بی دستمزد', 'سود با دستمزد', 'توضیح',
+    ],
+    rows: report.rows.map((row): ReportCell[] => [
+      row.projectCode, row.title, row.customerName, projectStatusLabel(row.status),
+      amount(row.cost.materials), amount(row.cost.waste), amount(row.cost.expenses), amount(row.cost.workInProgress), amount(row.cost.withoutWages),
+      amount(row.cost.wages), amount(row.cost.withWages),
+      amount(row.sales.linked), amount(row.sales.estimated), amount(row.sales.total), amount(row.profit?.withoutWages), amount(row.profit?.withWages),
+      [...(row.gap ? [PROJECT_PROFIT_GAP_LABELS[row.gap]] : []), ...projectProfitWarnings(row)].join(' '),
+    ]),
+    totals: [
+      'جمع', '', '', '', '', '', '', '', amount(report.totals.cost.withoutWages), amount(report.totals.wages), amount(report.totals.cost.withWages),
+      '', amount(report.totals.estimatedSales), amount(report.totals.sales), amount(report.totals.profit.withoutWages), amount(report.totals.profit.withWages), '',
+    ],
+  };
+}
+
+/** the sheet of the products of each project, with what one unit cost and where the units went */
+export function projectProfitProductSheet(report: ProjectProfitReport, params: Pick<ProjectProfitParams, 'search' | 'state'>): ReportSheet {
+  return {
+    name: 'محصول‌ها',
+    title: 'محصول‌های هر پروژه',
+    meta: projectProfitMeta(params),
+    columns: [
+      'کد پروژه', 'پروژه', 'کد کالا', 'کالا', 'واحد', 'برنامه', 'واردشده به انبار', 'فروش با فاکتور پروژه', 'فروش از انبار (برآورد)', 'ضایعات', 'خروج دیگر', 'مانده در انبار',
+      'بهای هر واحد بی دستمزد', 'بهای هر واحد با دستمزد', 'مبلغ فروش', 'سود بی دستمزد', 'سود با دستمزد',
+    ],
+    rows: report.rows.flatMap(row => row.products.map((product): ReportCell[] => [
+      row.projectCode, row.title, product.code, product.name, product.unit ?? '',
+      ...[product.planned, product.delivered, product.soldLinked, product.soldEstimated, product.wasted, product.otherOut, product.inStock].map(amount),
+      amount(product.unitCost?.withoutWages), amount(product.unitCost?.withWages), amount(product.sales),
+      amount(product.profit?.withoutWages), amount(product.profit?.withWages),
+    ])),
+  };
+}
+
+/** «سود-پروژه‌ها-۱۴۰۵-۱۰-۰۲.xlsx» */
+export function projectProfitFileName(todayIso: string): string {
+  return reportDayFileName(PROJECT_PROFIT_TITLE, todayIso);
+}
