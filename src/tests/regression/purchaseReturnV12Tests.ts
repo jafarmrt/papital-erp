@@ -8,7 +8,7 @@ import { runReservationCases } from './stockReservationTests.js';
 
 /**
  * v12: goods of a receipt that go back to their supplier, through the real Express routes. The supplier's account goes back
- * by what they were bought for and the stock by what they cost when they came in; after every step the stock value equals the
+ * by what they were bought for, and the goods that stay keep their own cost; after every step the stock value equals the
  * ledger, the Kardex replay gives the same average and every voucher balances (`invariantProblems`).
  */
 export async function runPurchaseReturnTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
@@ -25,6 +25,9 @@ export async function runPurchaseReturnTests(shouldRun: ShouldRun): Promise<Test
     ['reg_purchase_return_costs_v12',
       'v12: freight the supplier does not give back, before or after the return, a corrected price, and goods whose cost the stock no longer holds: the rest goes to the stock difference account',
       ['purchase_return', 'purchase_cost', 'inventory'], costsCase],
+    ['reg_purchase_return_rounding_v12',
+      'v12: fractions of a rial in the cost of goods of a dollar receipt do not stop their return, and a large quantity that goes back leaves the few that stay at the average the Kardex replay gives',
+      ['purchase_return', 'currency', 'inventory'], roundingCase],
   ]);
 }
 
@@ -93,7 +96,7 @@ async function partialCase(h: Harness, wrong: string[]): Promise<string> {
 }
 
 async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
-  const { s, is, send, refused, giveBack, books, ok, add, carrierId, carrierName } = await returnSetup(h, wrong);
+  const { s, is, send, refused, giveBack, books, ok, undo, add, sheetOf, carrierId, carrierName } = await returnSetup(h, wrong);
   const [item, free, other] = [await s.item('product'), await s.item(), await s.item()];
   await s.post('receipt', [{ itemId: free, quantity: 5, unit_price: 1 * M }]);
   const receipt = await s.post('receipt', [{ itemId: item, quantity: 10, unit_price: 1 * M }, { itemId: free, quantity: 5, unit_price: 0, donated: true }]);
@@ -104,9 +107,23 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   await refused('more than came in', '422 PURCHASE_RETURN_TOO_MUCH', send(receipt, lines(11)));
   await refused('more than came in, in two lines', '422 PURCHASE_RETURN_TOO_MUCH', send(receipt, [...lines(6), ...lines(5)]));
   await refused('donated goods', '422 PURCHASE_RETURN_DONATED', send(receipt, lines(1, free)));
+  // a receipt of before the question «donated?», with goods whose price was not written
+  const setDonated = (donated: number) => h.q('UPDATE document_items SET donated = $3 WHERE document_id = $1 AND item_id = $2', [receipt, free, donated]);
+  await setDonated(0);
+  await refused('goods without a price', '422 PURCHASE_RETURN_NO_PRICE', send(receipt, lines(1, free)));
+  const unpricedOf = async () => (await sheetOf(receipt)).unpriced.map(g => [g.itemId, g.donated]);
+  is('the window about goods without a price', JSON.stringify(await unpricedOf()), JSON.stringify([[free, false]]));
+  await setDonated(1);
+  is('the window about donated goods', JSON.stringify(await unpricedOf()), JSON.stringify([[free, true]]));
   await refused('goods of another receipt', '422 PURCHASE_RETURN_NOT_ON_RECEIPT', send(receipt, lines(1, other)));
   await refused('another price', '422 PURCHASE_RETURN_TERMS', send(receipt, lines(1, item, { unit_price: 2 * M })));
   await refused('a discount', '422 PURCHASE_RETURN_TERMS', send(receipt, lines(1, item, { unit_price: 1 * M, discount: 5 })));
+  const dollars = await s.post('receipt', [{ itemId: item, quantity: 1, unit_price: 1 }], { currency: 'USD', exchangeRate: 1 * M });
+  await refused('another rate', '422 PURCHASE_RETURN_TERMS', send(dollars, lines(1), { currency: 'USD', exchangeRate: 2 * M }));
+  await h.q('UPDATE documents SET exchange_rate = NULL WHERE id = $1', [dollars]);
+  await refused('a dollar receipt without a rate', '422 PURCHASE_RETURN_NO_RATE', send(dollars, lines(1)));
+  await h.q('UPDATE documents SET exchange_rate = $2 WHERE id = $1', [dollars, 1 * M]);
+  await undo('voiding the dollar receipt', dollars);
   await refused('another currency', '422 PURCHASE_RETURN_TERMS', send(receipt, lines(1), { currency: 'USD', exchangeRate: 500_000 }));
   const yesterday = new Date(Date.parse(`${s.f.today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   await refused('a day before the receipt', '422 PURCHASE_RETURN_BEFORE_RECEIPT', send(receipt, lines(1), { date: yesterday }));
@@ -115,12 +132,19 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   await refused('an unknown receipt', '422 PURCHASE_RETURN_SOURCE', send(2_000_000_000, lines(1)));
   const short = await send(receipt, lines(5));
   is('goods that were sold', short.status, 400);
+  const promised = await s.post('invoice', [{ itemId: item, quantity: 1, unit_price: 3 * M }], { status: 'proforma' });
+  const reserved = await send(receipt, lines(2));
+  is('goods promised to a customer', [reserved.status, JSON.stringify(reserved.body).includes('INSUFFICIENT_STOCK')].join(' '), '400 true');
+  await ok('letting the promise go', h.del(`/api/documents/${promised}`));
   const [{ party }] = await h.q('SELECT party_id AS party FROM documents WHERE id = $1', [receipt]);
   await refused('another supplier', '422 RETURN_PARTY_MISMATCH', send(receipt, lines(1), { partyId: carrierId }));
   // a receipt of before the parties had numbers knows its supplier by name only
   await h.q('UPDATE documents SET party_id = NULL WHERE id = $1', [receipt]);
   await refused('another supplier of an old receipt', '422 RETURN_PARTY_MISMATCH', send(receipt, lines(1), { partyId: carrierId, buyerName: carrierName }));
-  await h.q('UPDATE documents SET party_id = $2 WHERE id = $1', [receipt, Number(party)]);
+  const [{ name }] = await h.q('SELECT buyer_name AS name FROM documents WHERE id = $1', [receipt]);
+  await h.q('UPDATE documents SET buyer_name = NULL WHERE id = $1', [receipt]);
+  await refused('a receipt without a supplier', '422 PURCHASE_RETURN_WITHOUT_SUPPLIER', send(receipt, lines(1)));
+  await h.q('UPDATE documents SET party_id = $2, buyer_name = $3 WHERE id = $1', [receipt, Number(party), name]);
   const stranger = await h.sessionWith(['warehouse.in', 'documents.view']);
   is('a session without the stock-out permission', (await send(receipt, lines(1), {}, stranger)).status, 403);
   await books('after the refusals', item, '2 x 1000000', [[PAYABLES, -20 * M]]);
@@ -130,7 +154,9 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   const { lines: sheetLines } = await s.sheet(receipt);
   await refused('correcting the price', '409 DOCUMENT_HAS_ACTIVE_RETURNS', correct(h, s, receipt, [{ documentItemId: sheetLines[0].documentItemId, unitPrice: 2 * M }]));
   await ok('freight after the return', add(receipt, { amount: 1000 }));
-  await ok('voiding the return', h.del(`/api/documents/${returned}`));
+  const recorder = await h.sessionWith(['warehouse.out', 'documents.view']);
+  is('voiding the return without the permission to void stock documents', (await h.del(`/api/documents/${returned}`, recorder)).status, 403);
+  await ok('voiding the return', h.del(`/api/documents/${returned}`, await h.sessionWith(['documents.void_stock', 'documents.view'])));
   await refused('voiding it twice', '404 NOT_FOUND', h.del(`/api/documents/${returned}`));
 
   const together = await Promise.all([send(receipt, lines(2)), send(receipt, lines(2)), send(receipt, lines(2))]);
@@ -201,16 +227,47 @@ async function costsCase(h: Harness, wrong: string[]): Promise<string> {
   await undo('voiding the return of the dear goods', back);
   await books('after voiding it', mixed, '10 x 1900000', [[codes.count, 0]]);
 
-  // cheap goods mostly sold at the average: the one unit that stays is a dear one, and what the sales did not take is on the difference
+  // cheap goods mostly sold at the average: the one unit that stays is a dear one (7,000,000, less what 4 decimals
+  // of the unit cost of 100 leave), and what the sales did not take is on the difference
   const sold = await s.item();
   const cheap = await s.post('receipt', [{ itemId: sold, quantity: 100, unit_price: 3 * M }]);
   await s.post('receipt', [{ itemId: sold, quantity: 100, unit_price: 7 * M }]);
   await s.post('remittance', [{ itemId: sold, quantity: 99, unit_price: 0 }]);
   const away = await giveBack('returning all of the cheap goods', cheap, [[sold, 50], [sold, 50]]);
-  await books('after the cheap goods went back', sold, `1 x ${7 * M}`, [[codes.count, 198 * M]]);
+  await books('after the cheap goods went back', sold, '1 x 6999999.9987', [[codes.count, 198 * M]]);
   await ok('freight of the cheap goods', add(cheap, { amount: 1 * M }));
-  await books('after a late freight of them', sold, `1 x ${7 * M}`, [[codes.count, 198.505 * M]]);
+  await books('after a late freight of them', sold, '1 x 6999999.9987', [[codes.count, 198.505 * M]]);
   await undo('voiding the return of the cheap goods', away);
   await books('after voiding that', sold, `101 x ${5.005 * M}`, [[codes.count, 0]]);
   return 'freight stays with the buyer: 400,000 of it is a loss of the stock when 4 of 10 go back';
+}
+
+async function roundingCase(h: Harness, wrong: string[]): Promise<string> {
+  const { s, codes, ok, books, undo, giveBack, add } = await returnSetup(h, wrong);
+  // freight that does not divide: units at 1,005,000.2 and 1,005,000.1 rials
+  const [raw, product] = [await s.item(), await s.item('product')];
+  const both = await s.post('receipt', [{ itemId: raw, quantity: 10, unit_price: 1 }, { itemId: product, quantity: 10, unit_price: 1 }], { currency: 'USD', exchangeRate: 1 * M });
+  await ok('the freight', add(both, { amount: 100_003 }));
+  for (const [ofRaw, ofProduct] of [[1, 3], [2, 3], [2, 1], [1, 1]]) {
+    const what = `${ofRaw} and ${ofProduct} of a dollar receipt`;
+    const back = await giveBack(`returning ${what}`, both, [[raw, ofRaw], [product, ofProduct]]);
+    await books(`after returning ${what}`, raw, `${10 - ofRaw} x 1005000.2`, [[codes.count, 5000 * (ofRaw + ofProduct)]]);
+    await undo(`voiding the return of ${what}`, back);
+  }
+  // one of the units sold before was half of this receipt, at half a rial
+  const mixed = await s.item('product');
+  await s.post('receipt', [{ itemId: mixed, quantity: 2, unit_price: 1_000_001 }]);
+  const dollars = await s.post('receipt', [{ itemId: mixed, quantity: 2, unit_price: 3 }], { currency: 'USD', exchangeRate: 1.25 * M });
+  await s.post('invoice', [{ itemId: mixed, quantity: 1, unit_price: 9 * M }]);
+  await giveBack('returning both dollar units', dollars, [[mixed, 2]]);
+  await books('after both dollar units went back', mixed, '1 x 1000001', []);
+
+  // 50,000 go back and one stays: the Kardex keeps 4 decimals of a unit cost, and the average follows what it keeps
+  const small = await s.item('product');
+  const cheap = await s.post('receipt', [{ itemId: small, quantity: 50_000, unit_price: 1237 }]);
+  await s.post('receipt', [{ itemId: small, quantity: 70_000, unit_price: 7653 }]);
+  await s.post('invoice', [{ itemId: small, quantity: 69_999, unit_price: 9000 }]);
+  await giveBack('returning all 50,000', cheap, [[small, 50_000]]);
+  wrong.push(...await s.problems('after 50,000 went back'));
+  return 'every return stands, and the engine and the replay agree';
 }

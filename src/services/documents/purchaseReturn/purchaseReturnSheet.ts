@@ -20,7 +20,7 @@ async function placesOf(db: DbExecutor, goods: readonly ReturnableGoods[]): Prom
 
 /** What can still go back to the supplier of a receipt, where it is and what went back before */
 export async function purchaseReturnSheet(receiptId: number): Promise<PurchaseReturnSheet> {
-  const { receipt, currency, exchangeRate, goods } = await readPurchaseReturnState(orm, receiptId);
+  const { receipt, currency, exchangeRate, goods, unpriced } = await readPurchaseReturnState(orm, receiptId);
   const own = [...goods.values()];
   const places = await placesOf(orm, own);
   return {
@@ -31,6 +31,7 @@ export async function purchaseReturnSheet(receiptId: number): Promise<PurchaseRe
       itemId: g.itemId, itemCode: g.itemCode, itemName: g.itemName, unit: g.unit,
       received: g.terms.quantity.toNumber(), returned: g.returned.toNumber(), unitPrice: g.terms.netUnitPrice.toNumber(), places: places.get(g.itemId) ?? [],
     })),
+    unpriced: [...unpriced.values()],
     returns: await purchaseReturnsOf(orm, receiptId),
   };
 }

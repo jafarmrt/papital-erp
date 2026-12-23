@@ -163,7 +163,9 @@ export class DocumentStockEngine {
     let newWAC = currentItemWac;
     if (inOut === 'out') {
       if (currentItemWac.isPositive() && costToSupplier !== undefined) {
-        const back = costBackToSupplier(oldTotalStock, currentItemWac, qty, supplierReturnUnitCost(oldTotalStock, currentItemWac, qty, costToSupplier));
+        // the average follows the unit cost that the Kardex keeps (4 decimals), so that a replay of the row gives the same one
+        const unitCost = supplierReturnUnitCost(oldTotalStock, currentItemWac, qty, costToSupplier).round(4);
+        const back = costBackToSupplier(oldTotalStock, currentItemWac, qty, unitCost);
         txUnitPrice = back.unitCost.round(4);
         newWAC = back.average.round(4);
       } else if (currentItemWac.isPositive()) {

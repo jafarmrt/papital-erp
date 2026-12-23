@@ -3,7 +3,7 @@ import type { DbExecutor } from '../../../db/drizzle.js';
 import { documentItems, documents } from '../../../db/schema.js';
 import { AppError, ConflictError, ValidationError } from '../../../errors/customErrors.js';
 import { PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection.js';
-import { PURCHASE_RETURN_TYPE, type PurchaseReturnRecord } from '../../../lib/documents/purchaseReturn.js';
+import { PURCHASE_RETURN_TYPE, unpricedGoodsText, type PurchaseReturnRecord, type UnpricedGoods } from '../../../lib/documents/purchaseReturn.js';
 import { invoiceReturnTerms, isInvoiceNetUnitPrice, type ReturnItemTerms } from '../../../lib/documents/returnUnitPrice.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { money, type Money } from '../../../lib/money.js';
@@ -22,7 +22,8 @@ import type { DocumentLineItemInput } from '../types.js';
  *
  * - The document always names its receipt and takes the supplier, currency, rate and net unit price from it, after the
  *   corrections of the price. So the supplier's account goes back by what these goods were bought for, whatever they are worth now.
- * - No more goes back than the receipt brought in at a price, less what went back before; donated goods never do.
+ * - No more goes back than the receipt brought in at a price, less what went back before; donated goods never do, and goods
+ *   whose price was not written get it first (`accounting.purchase_correction`).
  * - It is final from the start: goods, supplier and ledger change together, and a void takes all three back.
  */
 
@@ -45,8 +46,8 @@ export interface PurchaseReturnState {
   currency: string;
   exchangeRate: FinancialDecimal;
   goods: Map<number, ReturnableGoods>;
-  /** goods of the receipt without a price */
-  donated: Map<number, string>;
+  /** by item: goods of the receipt without a price, `donated` when they were said to be free */
+  unpriced: Map<number, UnpricedGoods>;
   earlier: EarlierReturnLine[];
 }
 
@@ -113,8 +114,11 @@ export async function readPurchaseReturnState(tx: DbExecutor, receiptId: number,
       unitCost: cost.divide(itemTerms.quantity).round(4), location: own[0].location,
     });
   }
-  const donated = new Map(lines.filter(line => !goods.has(line.itemId)).map(line => [line.itemId, line.itemName]));
-  return { receipt, currency, exchangeRate, goods, donated, earlier };
+  const unpriced = new Map<number, UnpricedGoods>();
+  for (const { itemId, itemName, donated } of lines.filter(line => !goods.has(line.itemId))) {
+    unpriced.set(itemId, { itemId, itemName, donated: donated && unpriced.get(itemId)?.donated !== false });
+  }
+  return { receipt, currency, exchangeRate, goods, unpriced, earlier };
 }
 
 export interface PurchaseReturnTerms<T> {
@@ -156,18 +160,16 @@ function assertReceiptTerms(state: PurchaseReturnState, input: { currency?: unkn
 
 /** The goods are of the receipt, and no more of them than what is still to go back */
 function assertWithinReceived(state: PurchaseReturnState, lines: readonly DocumentLineItemInput[]): void {
-  const { receipt, goods, donated } = state;
+  const { receipt, goods, unpriced } = state;
   const wanted = new Map<number, FinancialDecimal>();
   for (const line of lines) wanted.set(Number(line.itemId), (wanted.get(Number(line.itemId)) ?? fin(0)).add(fin(line.quantity || 0)));
   for (const [itemId, quantity] of wanted) {
     const own = goods.get(itemId);
     if (!own) {
-      throw new ValidationError(
-        donated.has(itemId)
-          ? `«${donated.get(itemId)}» در سند خرید «${receipt.refNumber}» قیمت ندارد (کالای اهدایی)، پس برگشت آن بدهی را کم نمی‌کند. خروج آن را با حواله ثبت کنید.`
-          : `کالای شمارهٔ ${toPersianDigits(itemId)} در سند خرید «${receipt.refNumber}» نیست.`,
-        { receiptId: receipt.id, itemId }, donated.has(itemId) ? 'PURCHASE_RETURN_DONATED' : 'PURCHASE_RETURN_NOT_ON_RECEIPT',
-      );
+      const free = unpriced.get(itemId);
+      const details = { receiptId: receipt.id, itemId };
+      if (free) throw new ValidationError(unpricedGoodsText(free), details, free.donated ? 'PURCHASE_RETURN_DONATED' : 'PURCHASE_RETURN_NO_PRICE');
+      throw new ValidationError(`کالای شمارهٔ ${toPersianDigits(itemId)} در سند خرید «${receipt.refNumber}» نیست.`, details, 'PURCHASE_RETURN_NOT_ON_RECEIPT');
     }
     const left = own.terms.quantity.subtract(own.returned);
     if (quantity.subtract(left).greaterThan(QUANTITY_TOLERANCE)) {

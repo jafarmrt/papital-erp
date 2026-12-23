@@ -21,6 +21,7 @@ const sheet: PurchaseReturnSheet = {
     { itemId: 2, itemCode: 'A-2', itemName: 'مهره', unit: 'عدد', received: 5, returned: 0, unitPrice: 200_000, places: [] },
     { itemId: 3, itemCode: 'A-3', itemName: 'بند', unit: 'متر', received: 4, returned: 4, unitPrice: 50_000, places: [{ code: 'main', name: 'انبار اصلی', quantity: 6 }] },
   ],
+  unpriced: [{ itemId: 4, itemName: 'سنگ هدیه', donated: true }],
   returns: [{ id: 21, refNumber: '3', date: '2026-11-03', amount: 2_200_000 }],
 };
 const doc = (more: Partial<InvoiceListDocument> = {}) => ({
@@ -37,12 +38,14 @@ const MENU = { name: 'کارهای بیشتر این خرید' };
 const OPEN = { name: 'برگشت به تأمین‌کننده' };
 const posts = () => fetchJson.mock.calls.filter(([, options]) => options?.method === 'POST').map(([url, options]) => ({ url, body: JSON.parse(options?.body ?? '{}') as Record<string, unknown> }));
 
-async function openWindow() {
+const DIALOG = /برگشت به تأمین‌کننده از سند/;
+
+async function openWindow(shown?: string) {
   show(doc());
   fireEvent.click(screen.getByRole('button', MENU));
   fireEvent.click(screen.getByRole('button', OPEN));
-  const dialog = await screen.findByRole('dialog', { name: /برگشت به تأمین‌کننده از سند/ });
-  await waitFor(() => expect(document.getElementById('return-quantity-1')).not.toBeNull());
+  const dialog = await screen.findByRole('dialog', { name: DIALOG });
+  await waitFor(() => (shown ? expect(dialog.textContent).toContain(shown) : expect(document.getElementById('return-quantity-1')).not.toBeNull()));
   return dialog;
 }
 const typeQuantity = (text: string) => fireEvent.change(document.getElementById('return-quantity-1') as HTMLInputElement, { target: { value: text } });
@@ -99,7 +102,8 @@ describe('the window of goods that go back to the supplier', () => {
     typeQuantity('3');
     expect(dialog.textContent).toContain('کم می‌شود.');
     expect(dialog.textContent).not.toContain('از حساب کلی این طرف');
-    expect(within(dialog).queryByRole('status')).toBeNull();
+    expect(within(dialog).getByRole('status').textContent).toBe('');
+    expect(dialog.textContent).toContain('«سنگ هدیه» اهدایی است و قیمت ندارد');
     fireEvent.click(within(dialog).getByRole('button', { name: 'همهٔ آنچه مانده برمی‌گردد' }));
     expect((document.getElementById('return-quantity-1') as HTMLInputElement).value).toBe('۵');
     expect(dialog.textContent).toContain('از حساب کلی این طرف کم می‌شود');
@@ -117,6 +121,37 @@ describe('the window of goods that go back to the supplier', () => {
     expect(post.url).toBe('/documents');
     expect(post.body).toMatchObject({ docType: 'purchase_return', status: 'final', refNumber: 'auto', returnOfDocumentId: 7, notes: 'رنگ اشتباه', items: [{ itemId: 1, quantity: '5', location: 'main' }] });
     expect(JSON.stringify(post.body)).not.toMatch(/price|currency|rate/i);
+  });
+
+  it('says why nothing can go back, without a form to send', async () => {
+    const goods = sheet.goods;
+    for (const [answer, texts] of [
+      [{ ...sheet, goods: goods.slice(1), unpriced: [] }, ['در هیچ انباری موجودی نیست', 'همهٔ این کالا برگشته است', 'برگشت‌های قبلی این خرید']],
+      [{ ...sheet, goods: [], returns: [], unpriced: [{ itemId: 4, itemName: 'سنگ', donated: true }] }, ['خروج آن را با حواله ثبت کنید']],
+      [{ ...sheet, goods: [], returns: [], unpriced: [{ itemId: 5, itemName: 'نخ', donated: false }] }, ['اول قیمت آن را با «اصلاح بهای خرید» بنویسید']],
+    ] as const) {
+      cleanup();
+      fetchJson.mockImplementation(async url => (url.endsWith('/purchase-return') ? answer : []));
+      const dialog = await openWindow('از این خرید چیزی برای برگشت به تأمین‌کننده نمانده است.');
+      for (const text of texts) expect(dialog.textContent).toContain(text);
+      expect(within(dialog).queryByRole('button', { name: 'ثبت برگشت' })).toBeNull();
+      expect(within(dialog).queryByLabelText('تاریخ برگشت')).toBeNull();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'بستن' }));
+      expect(screen.queryByRole('dialog', { name: DIALOG })).toBeNull();
+    }
+  });
+
+  it('says that the goods could not be read, and reads them again', async () => {
+    let failing = true;
+    fetchJson.mockImplementation(async url => {
+      if (url.endsWith('/purchase-return') && failing) throw new Error('offline');
+      return url.endsWith('/purchase-return') ? sheet : [];
+    });
+    const dialog = await openWindow('کالاهای سند خوانده نشد');
+    expect(within(dialog).queryByRole('button', { name: 'ثبت برگشت' })).toBeNull();
+    failing = false;
+    fireEvent.click(within(dialog).getByRole('button', { name: /دوباره/ }));
+    await waitFor(() => expect(document.getElementById('return-quantity-1')).not.toBeNull());
   });
 
   it('the settlement card of the receipt says what went back', () => {

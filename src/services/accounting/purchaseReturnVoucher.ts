@@ -50,9 +50,11 @@ async function rowsOf(tx: DbExecutor, doc: typeof documents.$inferSelect, suppli
   const amount = lines.reduce((sum, line) => sum.add(fin(line.quantity).multiply(line.unitPrice).subtract(line.discount ?? 0)), fin(0)).round(4);
   const supplierRial = currency === 'IRR' ? amount : amount.multiply(exchangeRate).round(0);
   const cost = await documentOutflowCost(tx, doc.id, lines);
-  let [raw, finished] = [cost.raw.round(4), cost.finished.round(4)];
+  // beside a foreign row every rial row is whole, as the supplier's rials are, so the voucher balances to the rial
+  const places = currency === 'IRR' ? 4 : 0;
+  let [raw, finished] = [cost.raw.round(places), cost.finished.round(places)];
   let difference = supplierRial.subtract(raw).subtract(finished);
-  if (difference.abs().lessThan(1)) { // what the 4 decimals of a unit cost leave is no difference of the stock
+  if (difference.abs().lessThanOrEqual(1)) { // what the 4 decimals of a unit cost leave is no difference of the stock
     if (raw.greaterThan(finished)) raw = raw.add(difference);
     else finished = finished.add(difference);
     difference = fin(0);

@@ -33,6 +33,9 @@ export function returnLineBlock(goods: PurchaseReturnGoods, line: ReturnLineDraf
   return wanted.greaterThan(heldAt(goods, line.location)) ? `در این انبار فقط ${text(heldAt(goods, line.location).toNumber())} ${goods.unit} موجود است.` : null;
 }
 
+/** Whether anything of the receipt can still go back: not returned yet, and in some warehouse */
+export const anythingToReturn = (sheet: PurchaseReturnSheet): boolean => sheet.goods.some(goods => leftToReturn(goods).isPositive() && goods.places.length > 0);
+
 const chosen = (draft: PurchaseReturnDraft) => draft.lines.filter(line => fin(line.quantity || 0).isPositive());
 
 /** What the goods were bought for, in the currency of the receipt */

@@ -3,13 +3,13 @@ import { Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { usePurchaseReturn } from '../../../hooks/invoices/usePurchaseReturn';
-import type { PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn';
-import { draftOfReturn, everythingBack, owedBySupplier, returnAmount, returnBlock, returnBody, whatStays, type PurchaseReturnDraft } from '../../../lib/documents/purchaseReturnForm';
+import { unpricedGoodsText, type PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn';
+import { anythingToReturn, draftOfReturn, everythingBack, owedBySupplier, returnAmount, returnBlock, returnBody, whatStays, type PurchaseReturnDraft } from '../../../lib/documents/purchaseReturnForm';
 import { docAmountFormatOf, type DocAmountFormat, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { readStateOf } from '../../../lib/readState';
 import { errorMessageOf, formatPersianCode, formatPersianDate, getTodayIsoDate } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
-import { ListState, ReadGate } from '../../common/ListState';
+import { ReadGate } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
 import { SupplierReturnLines } from './SupplierReturnLines';
 
@@ -33,11 +33,46 @@ export function SupplierReturnModal({ document: doc, onClose, onRecorded }: Supp
     <Modal isOpen onClose={() => { if (!record.isPending) onClose(); }} closeDisabled={record.isPending} closeOnBackdropClick={false} size="2xl" layerClassName="z-[60]" icon={<Undo2 size={20} />}
       title={`برگشت به تأمین‌کننده از سند ${formatPersianCode(doc.ref_number)}`}>
       <ReadGate read={read} failedTitle="کالاهای سند خوانده نشد">
-        {sheet.data && (sheet.data.goods.length > 0
+        {sheet.data && (anythingToReturn(sheet.data)
           ? <ReturnForm sheet={sheet.data} record={record} onClose={onClose} onRecorded={onRecorded} />
-          : <ListState read={read} empty="کالاهای این سند اهدایی‌اند و قیمت ندارند، پس برگشت آن‌ها بدهی را کم نمی‌کند. خروج آن‌ها را با حواله ثبت کنید." />)}
+          : <NothingToReturn sheet={sheet.data} onClose={onClose} />)}
       </ReadGate>
     </Modal>
+  );
+}
+
+const CLOSE = 'px-4 py-2 text-xs font-bold border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer disabled:opacity-50';
+
+/** A receipt with nothing left to give back: why, and what went back before */
+function NothingToReturn({ sheet, onClose }: { sheet: PurchaseReturnSheet; onClose: () => void }) {
+  const amounts = docAmountFormatOf(sheet.currency, useShownRial());
+  return (
+    <div className="space-y-4">
+      <p className="text-xs font-bold leading-6 text-slate-700">از این خرید چیزی برای برگشت به تأمین‌کننده نمانده است.</p>
+      {sheet.goods.length > 0 && <SupplierReturnLines sheet={sheet} lines={draftOfReturn(sheet, sheet.date).lines} amounts={amounts} disabled onChange={() => {}} />}
+      <UnpricedGoodsNote sheet={sheet} />
+      <EarlierReturns sheet={sheet} amounts={amounts} />
+      <div className="flex justify-end"><button type="button" onClick={onClose} className={CLOSE}>بستن</button></div>
+    </div>
+  );
+}
+
+function UnpricedGoodsNote({ sheet }: { sheet: PurchaseReturnSheet }) {
+  if (sheet.unpriced.length === 0) return null;
+  return <ul className="text-xs leading-6 text-slate-600">{sheet.unpriced.map(goods => <li key={goods.itemId}>{unpricedGoodsText(goods)}</li>)}</ul>;
+}
+
+function EarlierReturns({ sheet, amounts }: { sheet: PurchaseReturnSheet; amounts: DocAmountFormat }) {
+  if (sheet.returns.length === 0) return null;
+  return (
+    <section className="border-t border-slate-100 pt-3">
+      <h4 className="text-xs font-black text-slate-700 mb-1">برگشت‌های قبلی این خرید</h4>
+      <ul className="text-xs leading-6 text-slate-600">
+        {sheet.returns.map(r => (
+          <li key={r.id}>برگشت {formatPersianCode(r.refNumber)} در {formatPersianDate(r.date)}، {amounts.number(r.amount)} {amounts.label}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -90,7 +125,10 @@ function ReturnForm({ sheet, record, onClose, onRecorded }: ReturnFormProps) {
         onChange={(itemId, part) => change({ ...draft, lines: draft.lines.map(l => (l.itemId === itemId ? { ...l, ...part } : l)) })} />
       <button type="button" disabled={busy} onClick={takeEverything}
         className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer disabled:opacity-50">همهٔ آنچه مانده برمی‌گردد</button>
-      {stays.length > 0 && <ul role="status" className="text-xs leading-6 text-amber-900">{stays.map(line => <li key={line}>{line}</li>)}</ul>}
+      <div role="status">
+        {stays.length > 0 && <ul className="text-xs leading-6 text-amber-900">{stays.map(line => <li key={line}>{line}</li>)}</ul>}
+      </div>
+      <UnpricedGoodsNote sheet={sheet} />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
@@ -110,23 +148,13 @@ function ReturnForm({ sheet, record, onClose, onRecorded }: ReturnFormProps) {
       {error && <p role="alert" className="text-xs font-bold leading-6 text-rose-600">{error}</p>}
 
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={onClose} disabled={busy}
-          className="px-4 py-2 text-xs font-bold border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer disabled:opacity-50">انصراف</button>
+        <button type="button" onClick={onClose} disabled={busy} className={CLOSE}>انصراف</button>
         <button type="submit" disabled={busy}
           className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-50">
           {busy ? 'در حال ثبت...' : 'ثبت برگشت'}
         </button>
       </div>
-      {sheet.returns.length > 0 && (
-        <section className="border-t border-slate-100 pt-3">
-          <h4 className="text-xs font-black text-slate-700 mb-1">برگشت‌های قبلی این خرید</h4>
-          <ul className="text-xs leading-6 text-slate-600">
-            {sheet.returns.map(r => (
-              <li key={r.id}>برگشت {formatPersianCode(r.refNumber)} در {formatPersianDate(r.date)}، {amounts.number(r.amount)} {amounts.label}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <EarlierReturns sheet={sheet} amounts={amounts} />
     </form>
   );
 }

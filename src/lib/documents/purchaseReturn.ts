@@ -20,6 +20,14 @@ export interface PurchaseReturnGoods {
   places: Array<{ code: string; name: string; quantity: number }>;
 }
 
+/** Goods the receipt has no price for: said to be free (`donated`), or the price was not written */
+export interface UnpricedGoods { itemId: number; itemName: string; donated: boolean }
+
+/** Why these goods do not go back to the supplier, and what to do instead; for the window and the server */
+export const unpricedGoodsText = ({ itemName, donated }: Pick<UnpricedGoods, 'itemName' | 'donated'>): string => (donated
+  ? `«${itemName}» اهدایی است و قیمت ندارد، پس برگشت آن بدهی را کم نمی‌کند. خروج آن را با حواله ثبت کنید.`
+  : `«${itemName}» در این خرید قیمت ندارد، پس معلوم نیست برگشت آن چقدر از بدهی کم می‌کند. اول قیمت آن را با «اصلاح بهای خرید» بنویسید.`);
+
 export interface PurchaseReturnRecord { id: number; refNumber: string; date: string; amount: number }
 
 export interface PurchaseReturnSheet {
@@ -32,5 +40,6 @@ export interface PurchaseReturnSheet {
   /** what the receipt still owes; the part of a return above it is owed by the supplier */
   payable: number;
   goods: PurchaseReturnGoods[];
+  unpriced: UnpricedGoods[];
   returns: PurchaseReturnRecord[];
 }
