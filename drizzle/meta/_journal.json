@@ -470,6 +470,13 @@
       "when": 1800283100000,
       "tag": "0066_donated_document_lines",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1800293100000,
+      "tag": "0067_workflow_rejected_notice",
+      "breakpoints": true
     }
   ]
 }

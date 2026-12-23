@@ -1,5 +1,6 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, like, or } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
+import { crmDueReminderLink } from '../../lib/crm/crmDeepLink.js';
 import { orm } from '../../db/drizzle.js';
 import { crmActivities, crmLeads, notifications, personnel, users } from '../../db/schema.js';
 
@@ -57,7 +58,7 @@ export async function runCrmDueReminderTests(shouldRun: (id: string, ...extra: s
       const rows = await orm.select({ link: notifications.link }).from(notifications)
         .where(and(eq(notifications.userId, userId), eq(notifications.type, 'crm_due_task')));
       const ids = [legacyLongName, linkedToAli, linkedToAlireza, legacyExactPadded, legacyLogger];
-      return ids.filter(a => rows.some(r => r.link === `/crm?activityId=${a}`)).sort((x, y) => x - y);
+      return ids.filter(a => rows.some(r => r.link === crmDueReminderLink(a, yesterday))).sort((x, y) => x - y);
     };
     const expectedAli = [linkedToAli, legacyExactPadded, legacyLogger].sort((x, y) => x - y);
     const expectedAlireza = [legacyLongName, linkedToAlireza].sort((x, y) => x - y);
@@ -87,7 +88,7 @@ export async function runCrmDueReminderTests(shouldRun: (id: string, ...extra: s
   } finally {
     if (leadIds.length > 0) {
       const acts = await orm.select({ id: crmActivities.id }).from(crmActivities).where(inArray(crmActivities.leadId, leadIds)).catch(() => []);
-      if (acts.length > 0) await orm.delete(notifications).where(inArray(notifications.link, acts.map(a => `/crm?activityId=${a.id}`))).catch(() => undefined);
+      if (acts.length > 0) await orm.delete(notifications).where(or(...acts.map(a => like(notifications.link, `/crm?activityId=${a.id}%`)))).catch(() => undefined);
       await orm.delete(crmActivities).where(inArray(crmActivities.leadId, leadIds)).catch(() => undefined);
       await orm.update(crmLeads).set({ isDeleted: 1 }).where(inArray(crmLeads.id, leadIds)).catch(() => undefined);
     }

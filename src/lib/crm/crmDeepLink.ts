@@ -26,6 +26,14 @@ export function parseCrmDeepLink(search: string): CrmDeepLink | null {
   return leadId || activityId ? { leadId, activityId } : null;
 }
 
+/**
+ * Full review fixes, package 8: the link of a due follow-up's reminder. It names the due date too, and the unique index of the
+ * reminders reads the link, so each due date is reminded once: a follow-up moved to another day is reminded on that day.
+ */
+export function crmDueReminderLink(activityId: number, dueDate: string | null | undefined): string {
+  return `/crm?activityId=${activityId}&due=${encodeURIComponent(dueDate ?? '')}`;
+}
+
 export type ActivityTarget =
   | { kind: 'lead'; leadId: number }
   | { kind: 'party'; customerId: number }

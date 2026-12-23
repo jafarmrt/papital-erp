@@ -29,7 +29,8 @@ import { workflowEntityTypeLabel } from '../../lib/workflow/workflowEntityLabels
 import type { RuleExpression } from '../ruleEngine.service.js';
 import { isSystemAdminRole, permissionDefinition } from '../../lib/permissions/permissionCatalog.js';
 import { STOCK_BACKDATE_PERMISSION } from '../../lib/permissions/documentPermissions.js';
-import { closeWorkflowTaskNotices, notifyWorkflowTasksArrived } from './workflowTaskNotice.js';
+import { isCancelAction, isRefusalAction } from '../../lib/workflow/refusalAction.js';
+import { closeWorkflowTaskNotices, notifyWorkflowRejected, notifyWorkflowTasksArrived, workflowMakersToTell } from './workflowTaskNotice.js';
 import { effectivePermissionKey } from './removedPermissionKeys.js';
 import type { DbTransaction } from '../../db/drizzle.js';
 
@@ -324,25 +325,7 @@ export class WorkflowTransitionExecutor {
    * Helper to detect negative / rejection / cancellation transitions
    */
   static isNegativeTransition(actionKey?: string | null, title?: string | null): boolean {
-    const ak = (actionKey || '').toLowerCase().trim();
-    const t = (title || '').toLowerCase().trim();
-    return (
-      ak === 'reject' ||
-      ak === 'cancel' ||
-      ak === 'fail' ||
-      ak.startsWith('reject_') ||
-      ak.endsWith('_reject') ||
-      ak.startsWith('cancel_') ||
-      ak.endsWith('_cancel') ||
-      ak === 'qc_fail' ||
-      ak.includes('reject') ||
-      ak.includes('cancel') ||
-      t.includes('رد ') ||
-      t.startsWith('رد') ||
-      t.includes('لغو') ||
-      t.includes('مخالفت') ||
-      t.includes('عدم تایید')
-    );
+    return isRefusalAction(actionKey, title);
   }
 
   /**
@@ -354,7 +337,7 @@ export class WorkflowTransitionExecutor {
    */
   static async refreshPendingApprovals(
     instanceId: number, newStateId: number, workflowDefinitionId: number, txExecutor: DbClient = orm, snapshotDsl?: unknown,
-    notify?: { actorUserId?: number | null }
+    notify?: { actorUserId?: number | null; alreadyToldUserIds?: readonly number[] }
   ) {
     // 1. Delete previous pending approvals & cancel pending tasks for prior states
     await txExecutor.delete(workflowPendingApprovals).where(eq(workflowPendingApprovals.instanceId, instanceId));
@@ -417,7 +400,7 @@ export class WorkflowTransitionExecutor {
 
     // v10.1.42 (messenger plan part 3): whoever will see the new tasks in their inbox gets one notice, in this transaction
     if (notify && txExecutor !== orm) {
-      await notifyWorkflowTasksArrived(txExecutor as DbTransaction, instanceId, created, { actorUserId: notify.actorUserId });
+      await notifyWorkflowTasksArrived(txExecutor as DbTransaction, instanceId, created, notify);
     }
   }
 
@@ -846,8 +829,15 @@ export class WorkflowTransitionExecutor {
         })
         .where(eq(workflowInstances.id, instance.id));
 
+      // full review fixes, package 8: a refusal or a cancellation, also one that sends the record back a step, reaches its
+      // maker; that notice stands in for «کار تازه» of the step the record enters
+      const outcome = workflowEndOutcome(toState.stateKey, toState.stateType);
+      const isRefusal = outcome === 'rejected' || outcome === 'canceled'
+        || (outcome === null && WorkflowTransitionExecutor.isNegativeTransition(transition.actionKey, transition.title));
+      const makersToTell = isRefusal ? await workflowMakersToTell(tx as DbTransaction, instance, params.userId) : [];
+
       if (newStatus === 'IN_PROGRESS') {
-        await WorkflowTransitionExecutor.refreshPendingApprovals(instance.id, toState.id, instance.workflowDefinitionId, tx, instance.snapshotDsl, { actorUserId: params.userId });
+        await WorkflowTransitionExecutor.refreshPendingApprovals(instance.id, toState.id, instance.workflowDefinitionId, tx, instance.snapshotDsl, { actorUserId: params.userId, alreadyToldUserIds: makersToTell });
       } else {
         await tx.delete(workflowPendingApprovals).where(eq(workflowPendingApprovals.instanceId, instance.id));
         await tx.update(workflowTasks)
@@ -873,7 +863,6 @@ export class WorkflowTransitionExecutor {
       });
 
       const workflowCode = definition?.code || '';
-      const outcome = workflowEndOutcome(toState.stateKey, toState.stateType);
       const isCompleted = outcome === 'approved' || outcome === 'canceled';
       const isRejected = outcome === 'rejected';
       const transitionPayload = {
@@ -913,6 +902,11 @@ export class WorkflowTransitionExecutor {
         performedByName: params.userName,
         actingForUserId: actingFor?.fromUserId,
         allowBackdate,
+      });
+
+      // the record is named as it was before the domain action: a refused proforma is already a draft by now
+      await notifyWorkflowRejected(tx as DbTransaction, instance, makersToTell, {
+        actorUserId: params.userId, reason: params.comment, canceled: outcome === 'canceled' || isCancelAction(transition.actionKey), context: authoritativeContext,
       });
 
       await logActivity({

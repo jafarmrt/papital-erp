@@ -3,7 +3,7 @@ import { personnelVersion } from '../fixtures/personnelVersion.js';
 import { money } from '../../lib/money.js';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { eq, and, ne, sql, inArray } from 'drizzle-orm';
+import { eq, and, like, ne, sql, inArray } from 'drizzle-orm';
 import { categories, items, documents, documentItems, transactions, warehouses, journalVouchers, journalVoucherItems, accounts, documentRefCounters } from '../../db/schema.js';
 import { cleanTestTableData } from '../fixtures/dbTestHelper.js';
 import { normalizeDateToDbTimestamp, jalaliToIsoDate, getErrorMessage } from '../../utils.js';
@@ -7350,7 +7350,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
 
       // ۴) یادآوری: پیگیری آینده سررسید اعلام نمی‌شود؛ پیگیری گذشته اعلام می‌شود و تاریخ پیام شمسی است
       const link = `/crm?activityId=${created.body.id}`;
-      const dueNotifs = async () => orm.select().from(notifications).where(and(eq(notifications.link, link), eq(notifications.type, 'crm_due_task')));
+      const dueNotifs = async () => orm.select().from(notifications).where(and(like(notifications.link, `${link}&due=%`), eq(notifications.type, 'crm_due_task')));
       // v10.1.62 (OBS-R2-85): the bell scans follow-ups at most once an hour per user; each check here scans afresh
       const { forgetCrmReminderScan } = await import('../../services/notifications/crmDueReminders.js');
       forgetCrmReminderScan();
@@ -7389,7 +7389,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       }));
     } finally {
       if (activityIds.length > 0) {
-        await orm.execute(sql`DELETE FROM notifications WHERE link = ANY(${sql.param(activityIds.map(id => `/crm?activityId=${id}`))}::text[])`);
+        await orm.execute(sql`DELETE FROM notifications WHERE link LIKE ANY(${sql.param(activityIds.map(id => `/crm?activityId=${id}&%`))}::text[])`);
         await cleanTestTableData('crm_activities', 'id', activityIds);
       }
     }
