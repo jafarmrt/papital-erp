@@ -214,11 +214,12 @@ async function receiptsWithPurchaseRef(tx: DbExecutor, ids: number[]): Promise<S
 
 /** A receipt that names an invoice of its customer in another currency does not go to another invoice without a word */
 async function assertNamedInvoiceCurrency(tx: DbExecutor, row: TreasuryImportRow, invoiceId: number, currency: string): Promise<void> {
-  const [invoice] = await tx.select({ partyId: documents.partyId, currency: documents.currency }).from(documents).where(eq(documents.id, invoiceId));
+  const [invoice] = await tx.select({ partyId: documents.partyId, currency: documents.currency }).from(documents)
+    .where(and(eq(documents.id, invoiceId), eq(documents.isDeleted, 0)));
   const invoiceCurrency = (invoice?.currency ?? '').trim().toUpperCase() || 'IRR';
   if (invoice?.partyId !== row.partyId || invoiceCurrency === currency) return;
   throw new ValidationError(
-    `ارز فاکتور «${(row.invoiceRef ?? '').trim()}» ${formatCurrencyLabel(invoiceCurrency)} است و ارز حساب این ردیف ${formatCurrencyLabel(currency)}؛ شمارهٔ فاکتور یا حساب ردیف را درست کنید.`,
+    `ارز فاکتور «${(row.invoiceRef ?? '').trim()}» ${formatCurrencyLabel(invoiceCurrency)} است و ارز حساب این ردیف ${formatCurrencyLabel(currency)}؛ شمارهٔ فاکتور یا حساب ردیف را درست کنید. اگر هر دو درست است، شمارهٔ فاکتور را از ردیف بردارید تا مبلغ به فاکتورهای باز همان ارز برود.`,
     { rowNo: row.rowNo },
     'HISTORY_IMPORT_INVOICE_CURRENCY',
   );

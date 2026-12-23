@@ -3,6 +3,8 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { money } from '../../lib/money.js';
+import { planItemFile } from '../../services/items/itemImportPlan.js';
+import { ALL_ITEM_IMPORT_PERMISSIONS } from '../../lib/items/itemImportPermissions.js';
 import { categories, documents, itemPrices, items, warehouses } from '../../db/schema.js';
 import { withTestMarker } from '../fixtures/testMarker.js';
 import { importItemFile } from '../fixtures/itemImport.js';
@@ -295,6 +297,16 @@ async function unknownCategoryCase(ctx: Ctx): Promise<string> {
     const old = await newItem(ctx, { category: withTestMarker('دستهٔ برداشته‌شده') });
     const kept = await importItemFile(ctx.post, { rows: [{ ...await exportedRow(ctx, old), 'رنگ': 'مسی' }] });
     if (errorsOf(kept) || (await state(old.id)).color !== 'مسی') wrong.push(`an item of a removed category: «${errorsOf(kept)}»`);
+    // while an import works on its plan the category is not renamed under it; a preview holds nothing back
+    const reads = { stocks: async () => new Map(), reservations: async () => [] };
+    for (const lock of [true, false]) {
+      const held = await orm.transaction(async (tx) => {
+        await planItemFile(tx, [{ 'کد کالا': nextCode(), 'نام محصول': withTestMarker('قفل دسته'), 'دسته‌بندی': name }], { typeFilter: undefined, perms: ALL_ITEM_IMPORT_PERMISSIONS, applyStock: false, lock }, reads);
+        const free = await orm.transaction(other => other.select({ id: categories.id }).from(categories).where(eq(categories.id, category.id)).for('update', { skipLocked: true }));
+        return free.length === 0;
+      });
+      if (held !== lock) wrong.push(`the category is ${held ? '' : 'not '}held by ${lock ? 'an import' : 'a preview'}`);
+    }
   } finally {
     await orm.update(categories).set({ isDeleted: 1 }).where(eq(categories.id, category.id));
   }
@@ -407,9 +419,16 @@ async function reservedStockCase(ctx: Ctx): Promise<string> {
   const row = await exportedRow(ctx, item);
   const columnOf = (wh: { name: string }) => Object.keys(row).find(k => k.startsWith('موجودی انبار') && k.includes(wh.name))!;
   const split = async (inMain: number, inSecond: number) => (await previewOf(ctx, [{ ...row, [columnOf(main)]: inMain, [columnOf(second)]: inSecond, 'موجودی کل': inMain + inSecond }]))[0];
-  for (const [inMain, inSecond, breaks] of [[1, 10, true], [0, 20, true], [8, 10, false], [10, 0, false]] as const) {
+  for (const [inMain, inSecond, breaks] of [[1, 10, true], [0, 20, true], [8, 10, false], [7.9999, 10, true], [10, 0, false]] as const) {
     const told = await split(inMain, inSecond);
     if (told.action !== 'update' || told.notes.join().includes(document.refNumber) !== breaks) throw new Error(`${inMain} in the warehouse of the proforma and ${inSecond} in the other: ${JSON.stringify(told)}`);
   }
+
+  // decimals: 0.3 lowered to the reserved 0.1 is exactly enough
+  const thin = await newItem(ctx, { stocks: { '': 0.3 } });
+  const { document: small } = await createTestDocument({ type: 'invoice', status: 'proforma' }, [{ itemId: thin.id, quantity: 0.1, unitPrice: 1000 }]);
+  ctx.documentIds.push(small.id);
+  const [exact] = await previewOf(ctx, [{ 'کد کالا': thin.code, 'نام محصول': thin.name, 'موجودی کل': 0.1 }]);
+  if (exact.action !== 'update' || exact.notes.length > 0) throw new Error(`0.3 lowered to the reserved 0.1: ${JSON.stringify(exact)}`);
   return broken.notes.join(' ');
 }
