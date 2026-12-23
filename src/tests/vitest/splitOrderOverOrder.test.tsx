@@ -102,7 +102,7 @@ describe('split order quantities with decimals', () => {
 // v12: the item's unit was renamed after the approval; the form says so, takes the quantity in the new unit and sends that unit
 describe('split order of an item whose unit changed after the approval', () => {
   it('shows the unit the server names and sends it with the next submit', async () => {
-    fetchJson.mockRejectedValueOnce(Object.assign(new Error('واحد عوض شده'), { code: 'PURCHASE_UNIT_MISMATCH', details: { items: [{ itemId: 9, unit: 'عدد', itemUnit: 'بسته' }] } }));
+    fetchJson.mockRejectedValueOnce(Object.assign(new Error('unit changed'), { code: 'PURCHASE_UNIT_MISMATCH', details: { items: [{ itemId: 9, unit: 'عدد', itemUnit: 'بسته' }] } }));
     renderModal();
     fireEvent.change(screen.getByLabelText('تامین‌کننده'), { target: { value: 'تامین‌کننده الف' } });
     submit();
