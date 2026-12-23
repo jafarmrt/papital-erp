@@ -25,6 +25,9 @@ export async function runDocumentDueDateTests(shouldRun: ShouldRun): Promise<Tes
     ['reg_aging_past_due_v12',
       'v12: the aging report adds up what is left of the documents past their due day on the report day, beside ages that stay as they were',
       ['documents', 'due_date', 'reports', 'aging', 'package11', 'v12'], agingPastDueCase],
+    ['reg_aging_corrected_price_v12',
+      'v12: in the aging report a corrected purchase price moves what its own purchase owes, up, back, down and before a void, and settles no other debt of the supplier',
+      ['documents', 'due_date', 'purchase_correction', 'reports', 'aging', 'package11', 'v12'], agingCorrectedPriceCase],
   ]);
 }
 
@@ -164,6 +167,14 @@ async function salesWorld(h: Harness) {
   return { f, item, bank, customer, invoice, receipt };
 }
 
+/** corrects the price of the only line of a purchase, as «اصلاح بهای خرید» does */
+async function correctPrice(h: Harness, id: number, unitPrice: number, date?: string): Promise<void> {
+  const url = `/api/documents/${id}/price-corrections`;
+  const sheet = (await h.get(url)).body as { version: number; lines: Array<{ documentItemId: number }> };
+  const corrected = await h.post(url, { version: sheet.version, date, reason: 'the price of the supplier', lines: [{ documentItemId: sheet.lines[0].documentItemId, unitPrice, discount: 0 }] });
+  if (corrected.status !== 201) throw new Error(`setup: a price correction answered ${brief(corrected)}`);
+}
+
 /** a purchase past its due day, 10,000 of it paid, whose price is corrected afterwards */
 async function correctedPurchase(h: Harness, { f, bank }: Pick<Awaited<ReturnType<typeof salesWorld>>, 'f' | 'bank'>, price: number, right: number): Promise<number> {
   const id = await created(h, f.doc('receipt', 'final', [{ itemId: await f.item(0), quantity: 1, unit_price: price, location: f.wh }], { date: daysBefore(f.today, 20), dueDate: daysBefore(f.today, 3) }));
@@ -172,10 +183,7 @@ async function correctedPurchase(h: Harness, { f, bank }: Pick<Awaited<ReturnTyp
     type: 'payment', method: 'bank_transfer', amount: 10_000, bankAccountId: bank.id, date: daysBefore(f.today, 5), partyType: 'supplier', partyId: party.party_id, partyName: party.buyer_name, documentId: id,
   });
   if (paid.status !== 201) throw new Error(`setup: a payment answered ${brief(paid)}`);
-  const url = `/api/documents/${id}/price-corrections`;
-  const sheet = (await h.get(url)).body as { version: number; lines: Array<{ documentItemId: number }> };
-  const corrected = await h.post(url, { version: sheet.version, reason: 'the price of the supplier', lines: [{ documentItemId: sheet.lines[0].documentItemId, unitPrice: right, discount: 0 }] });
-  if (corrected.status !== 201) throw new Error(`setup: a price correction answered ${brief(corrected)}`);
+  await correctPrice(h, id, right);
   return id;
 }
 
@@ -213,6 +221,44 @@ async function overdueListCase(h: Harness, wrong: string[]): Promise<string> {
   const bad = await h.get('/api/documents?overdue=maybe');
   if (bad.status !== 400) wrong.push(`an unknown value answered ${brief(bad)}, expected 400`);
   return 'the list holds the unpaid and partly paid documents past their due day only';
+}
+
+async function agingCorrectedPriceCase(h: Harness, wrong: string[]): Promise<string> {
+  const f = await fixture(h);
+  const { createTestCustomer } = await import('../fixtures/factories.js');
+  const d = (days: number) => daysBefore(f.today, days);
+  const supplier = async (label: string) => {
+    const party = await createTestCustomer({ name: `due day supplier ${label} ${h.tag}`, partyType: 'supplier' } as never);
+    const buy = async (price: number, days: number, dueDate: string | null) =>
+      created(h, f.doc('receipt', 'final', [{ itemId: await f.item(0), quantity: 1, unit_price: price, location: f.wh }], { partyId: party.id, buyer_name: party.name, date: d(days), dueDate }));
+    const expectOwed = async (step: string, expected: { balance: number; upTo30?: number; upTo60?: number; pastDue: number }) => {
+      const { pastDue, ...rest } = expected;
+      const row = (await report(h, `kind=payable&partyId=${party.id}`)).rows[0];
+      expectAmounts(wrong, `${label}: ${step}`, row, rest);
+      expectEqual(wrong, `${label}: ${step}, past due`, row?.pastDue, pastDue);
+    };
+    return { buy, expectOwed };
+  };
+  // an older purchase without a due day, and one past its day whose price goes up, back and further down
+  const one = await supplier('put right');
+  await one.buy(20_000, 40, null);
+  const late = await one.buy(10_000, 20, d(3));
+  await correctPrice(h, late, 15_000, d(6));
+  await one.expectOwed('the price went up', { balance: 35_000, upTo30: 15_000, upTo60: 20_000, pastDue: 15_000 });
+  await correctPrice(h, late, 10_000, d(4));
+  await one.expectOwed('and back', { balance: 30_000, upTo30: 10_000, upTo60: 20_000, pastDue: 10_000 });
+  await correctPrice(h, late, 4_000, d(2));
+  await one.expectOwed('and down', { balance: 24_000, upTo30: 4_000, upTo60: 20_000, pastDue: 4_000 });
+  await correctPrice(h, late, 10_000, d(1));
+  const voided = await h.del(`/api/documents/${late}`);
+  if (voided.status !== 200) throw new Error(`setup: the void answered ${brief(voided)}`);
+  await one.expectOwed('and the purchase voided', { balance: 20_000, upTo60: 20_000, pastDue: 0 });
+  // what a correction takes off one purchase is no payment of another that is past its day
+  const two = await supplier('taken off');
+  await two.buy(90_000, 40, d(10));
+  await correctPrice(h, await two.buy(100_000, 20, daysAfter(f.today, 10)), 10_000);
+  await two.expectOwed('the newer one cheaper', { balance: 100_000, upTo30: 10_000, upTo60: 90_000, pastDue: 90_000 });
+  return 'a corrected price moves what its own purchase owes, in the ages and in what is past due';
 }
 
 async function agingPastDueCase(h: Harness, wrong: string[]): Promise<string> {

@@ -105,7 +105,9 @@ function factsCte(scope: AgingScope): SQL {
  * 1. `aging_live`: a reversed voucher goes with its reversal; when the reversal was itself reversed, only the two
  *    reversals go. A legacy reversal of another amount cancels nothing and stays, with its original.
  * 2. `aging_kept`: of what is left, the vouchers of one cheque go once they sum to zero (received and given back).
- * What a corrected purchase price added stands with its receipt (`aging_corrections`), so it is past due with it.
+ * 3. A corrected purchase price belongs to its receipt: what it added is owed with it, and what it took off lowers what that
+ *    receipt left (the newest row first), so a price put right again leaves nothing. Only what goes beyond the receipt is
+ *    a settlement of the oldest debt.
  * Only rows that sum to zero go, so the buckets still sum to the balance. An ordinary voucher with both sides on the
  * party stays: it is a settlement, oldest debt first.
  */
@@ -147,20 +149,32 @@ function keptCte(): SQL {
   aging_cheque_vouchers AS (
     SELECT q.voucher_id, MIN(q.id) AS cheque_id FROM cheques q WHERE q.voucher_id IS NOT NULL GROUP BY q.voucher_id
   ),
-  aging_corrections AS (
-    SELECT p.voucher_id, MIN(p.document_id) AS document_id FROM purchase_corrections p WHERE p.voucher_id IS NOT NULL GROUP BY p.voucher_id
-  ),
-  aging_kept AS (
-    SELECT x.g_key, x.day, x.vno, x.ro, x.rid, x.amt, x.document_id
+  aging_entries AS (
+    SELECT x.g_key, x.day, x.vno, x.ro, x.rid, x.amt, x.document_id, x.is_correction,
+           x.document_id IN (SELECT p.document_id FROM purchase_corrections p) AND (x.is_correction OR x.amt > 0) AS is_corrected
       FROM (
-        SELECT l.*, COALESCE(o.source_document_id, pc.document_id) AS document_id, COALESCE(o.source_cheque_id, q.cheque_id) AS cheque_id,
+        SELECT l.*, COALESCE(o.source_document_id, pc.document_id) AS document_id, pc.id IS NOT NULL AS is_correction, COALESCE(o.source_cheque_id, q.cheque_id) AS cheque_id,
                SUM(l.amt) OVER (PARTITION BY l.g_key, COALESCE(o.source_cheque_id, q.cheque_id)) AS cheque_net
           FROM aging_live l
           LEFT JOIN journal_vouchers o ON o.id = l.root_id
           LEFT JOIN aging_cheque_vouchers q ON q.voucher_id = l.root_id
-          LEFT JOIN aging_corrections pc ON pc.voucher_id = l.root_id
+          LEFT JOIN purchase_corrections pc ON pc.voucher_id = l.root_id
       ) x
      WHERE x.cheque_id IS NULL OR x.cheque_net <> 0
+  ),
+  aging_kept AS (
+    SELECT e.g_key, e.day, e.vno, e.ro, e.rid, e.amt, e.document_id FROM aging_entries e WHERE e.is_corrected IS NOT TRUE
+    UNION ALL
+    SELECT x.g_key, x.day, x.vno, x.ro, x.rid, x.amt - SIGN(x.amt) * LEAST(ABS(x.amt), GREATEST(LEAST(x.owed, x.taken_off) - x.newer, 0)), x.document_id
+      FROM (
+        SELECT e.*,
+               COALESCE(SUM(e.amt) FILTER (WHERE e.amt > 0) OVER doc, 0) AS owed,
+               COALESCE(SUM(-e.amt) FILTER (WHERE e.amt < 0) OVER doc, 0) AS taken_off,
+               SUM(ABS(e.amt)) OVER (PARTITION BY e.g_key, e.document_id, e.amt > 0 ORDER BY e.day DESC, e.vno DESC, e.ro DESC, e.rid DESC ROWS UNBOUNDED PRECEDING) - ABS(e.amt) AS newer
+          FROM aging_entries e
+         WHERE e.is_corrected
+        WINDOW doc AS (PARTITION BY e.g_key, e.document_id)
+      ) x
   )`;
 }
 

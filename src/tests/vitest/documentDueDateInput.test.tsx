@@ -17,6 +17,7 @@ describe('DocumentDueDateInput', () => {
         <>
           <label htmlFor="due">مهلت</label>
           <DocumentDueDateInput id="due" value={day} onChange={next => { onChange(next); setDay(next); }} className="" />
+          <input aria-label="توضیح" />
           <button type="button" onClick={() => setDay('')}>فرم تازه</button>
           <button type="button" onClick={() => setDay('2027-01-25')}>سند دیگر</button>
         </>
@@ -28,11 +29,30 @@ describe('DocumentDueDateInput', () => {
     await waitFor(() => expect(document.querySelector('.rmdp-calendar')).toBeTruthy());
     expect([onChange.mock.calls, field().value]).toEqual([[], '']);
     // the calendar closes: the text stands in the message, and the field is empty instead of holding the day it would roll on to
-    fireEvent.change(field(), { target: { value: '1405/13/45' } });
-    fireEvent.mouseDown(document.body);
-    fireEvent.click(document.body);
+    const type = (value: string) => {
+      field().focus();
+      fireEvent.change(field(), { target: { value } });
+      expect(screen.queryByRole('status')).toBeNull();
+    };
+    const goTo = (label: string) => {
+      const next = screen.getByLabelText(label);
+      fireEvent.mouseDown(next);
+      next.focus();
+      fireEvent.click(next);
+      expect(document.activeElement).toBe(next);
+    };
+    type('1405/13/45');
+    goTo('توضیح');
     await waitFor(() => expect(field().value).toBe(''));
+    expect(document.activeElement).toBe(screen.getByLabelText('توضیح'));
     expect([screen.getByRole('status').textContent?.includes('«۱۴۰۵/۱۳/۴۵»'), onChange.mock.calls.flat()]).toEqual([true, ['1405/13/45']]);
+    // the same day in Arabic digits stays on the screen
+    for (const value of ['1405/11/05', '١٤٠٥/١١/٠٥']) {
+      type(value);
+      goTo('توضیح');
+      await waitFor(() => expect(field().value).toBe('۱۴۰۵/۱۱/۰۵'));
+    }
+    expect(onChange).toHaveBeenLastCalledWith('2027-01-25');
     // a form that starts again empties the field too, and another document fills it
     fireEvent.change(field(), { target: { value: '1405/11' } });
     expect(field().value).not.toBe('');

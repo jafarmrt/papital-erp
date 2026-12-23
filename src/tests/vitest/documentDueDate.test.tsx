@@ -119,7 +119,11 @@ function DetailsHost({ doc }: { doc: InvoiceListDocument }) {
   const [shown, setShown] = useState(doc);
   return <InvoiceDetailsDueDay doc={shown} onChanged={change => setShown(current => ({ ...current, ...change }))} onSavingChange={() => undefined} locked={false} onEditingChange={() => undefined} />;
 }
-const typeDay = (jalali: string) => fireEvent.change(screen.getByLabelText('مهلت پرداخت:'), { target: { value: jalali } });
+const typeDay = (jalali: string) => {
+  const field = screen.getByLabelText('مهلت پرداخت:');
+  fireEvent.change(field, { target: { value: jalali } });
+  fireEvent.blur(field);
+};
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 
 describe('the due day of a recorded document', () => {

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { DUE_DATE_LABEL, isDueDay, UNREADABLE_DUE_DAY } from '../../lib/transactions/documentDueDate';
-import { toPersianDigits } from '../../utils/persianNumber';
+import { isoToJalaliDate, toPersianDigits } from '../../utils';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 
 interface DocumentDueDateInputProps {
@@ -28,24 +28,33 @@ export function DocumentDueDateInput({ id, value, onChange, className, disabled 
     setSaid(value);
     setFields(fields + 1);
   }
+  /** the message waits until the text is finished: the focus leaves the field, or its calendar closes */
+  const [typing, setTyping] = useState(false);
   const unreadable = value !== '' && !isDueDay(value);
-  const say = (day: string) => {
-    setSaid(day);
-    onChange(day);
+  const day = unreadable ? '' : value;
+  const say = (next: string) => {
+    setSaid(next);
+    setTyping(true);
+    onChange(next);
   };
-  const empty = () => {
+  const renew = () => {
     // the field that had the focus leaves; the next Tab goes into the new one
     if (fieldRef.current?.contains(document.activeElement)) fieldRef.current.focus();
     setFields(fields + 1);
   };
   const clear = () => {
     say('');
-    empty();
+    renew();
+  };
+  const closed = () => {
+    setTyping(false);
+    // from here on the field shows its day, not another writing of it («١٤٠٥/١١/٠٥») or a text that is none
+    if (fieldRef.current?.querySelector('input')?.value !== toPersianDigits(isoToJalaliDate(day))) renew();
   };
   return (
-    <div ref={fieldRef} tabIndex={-1} className="outline-none">
+    <div ref={fieldRef} tabIndex={-1} className="outline-none" onBlur={() => setTyping(false)}>
       <div className="flex items-center gap-1.5">
-        <JalaliDateInput key={fields} id={id} value={unreadable ? '' : value} onChange={say} onUnreadable={say} onClose={unreadable ? empty : undefined} optional className={className} placeholder="بی مهلت" disabled={disabled} />
+        <JalaliDateInput key={fields} id={id} value={day} onChange={say} onUnreadable={say} onClose={closed} optional className={className} placeholder="بی مهلت" disabled={disabled} />
         {value && !disabled && (
           <button type="button" onClick={clear} aria-label={`پاک کردن ${DUE_DATE_LABEL}`} title={`پاک کردن ${DUE_DATE_LABEL}`}
             className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer transition-colors">
@@ -53,7 +62,7 @@ export function DocumentDueDateInput({ id, value, onChange, className, disabled 
           </button>
         )}
       </div>
-      {unreadable && <p role="status" className="mt-1 text-[11px] text-rose-700 font-medium">«<bdi>{toPersianDigits(value)}</bdi>» خوانده نشد. {UNREADABLE_DUE_DAY}</p>}
+      {unreadable && !typing && <p role="status" className="mt-1 text-[11px] text-rose-700 font-medium">«<bdi>{toPersianDigits(value)}</bdi>» خوانده نشد. {UNREADABLE_DUE_DAY}</p>}
     </div>
   );
 }
