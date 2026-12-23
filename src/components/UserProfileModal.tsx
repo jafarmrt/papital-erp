@@ -70,7 +70,9 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
     if (isOpen) fillForm();
   }, [isOpen]);
 
-  const close = useAskBeforeClose(onClose, [fullName, avatarPreview, currentPassword, newPassword, confirmPassword], { open: isOpen && !requiresPasswordReset });
+  // a tab that was saved stays open when the other one has text, so what counts is what differs from the last save
+  const unsavedName = fullName.trim() !== openedName.trim() ? fullName : '';
+  const close = useAskBeforeClose(onClose, [unsavedName, isNewAvatarSelected, currentPassword, newPassword, confirmPassword], { open: isOpen && !requiresPasswordReset });
   if (!isOpen) return null;
 
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {

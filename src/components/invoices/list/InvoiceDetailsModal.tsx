@@ -14,7 +14,7 @@ import { InvoiceDetailsDueDay } from './InvoiceDetailsDueDay';
 import { InvoiceDetailsProject } from './InvoiceDetailsProject';
 import { ActionMenu } from '../../ActionMenu';
 import { DialogLayer } from '../../common/DialogLayer';
-import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
+import { useAskBeforeLosing } from '../../../hooks/useAskBeforeClose';
 import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
 import { PurchaseCostsModal } from '../correction/PurchaseCostsModal';
@@ -48,14 +48,16 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
   const [saving, setSaving] = useState(false);
   /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
   const [editing, setEditing] = useState<'project' | 'dueDay' | null>(null);
-  const editProject = useCallback((open: boolean) => setEditing(open ? 'project' : null), []);
-  const editDueDay = useCallback((open: boolean) => setEditing(open ? 'dueDay' : null), []);
+  const [rowUnsaved, setRowUnsaved] = useState(false);
+  const editProject = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'project' : null); setRowUnsaved(unsaved); }, []);
+  const editDueDay = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'dueDay' : null); setRowUnsaved(unsaved); }, []);
   const openedId = selectedDocDetails.id;
   const applyChange = useCallback((change: Partial<InvoiceListDocument>) => {
     setSelectedDocDetails(current => (current?.id === openedId ? { ...current, ...change } : current));
   }, [openedId, setSelectedDocDetails]);
   const rowProps = { doc: selectedDocDetails, onSavingChange: setSaving, onChanged: applyChange };
-  const close = useAskBeforeClose(() => setSelectedDocDetails(null), note);
+  const askFirst = useAskBeforeLosing({ note, rowUnsaved });
+  const close = () => askFirst(() => setSelectedDocDetails(null));
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
       <DialogLayer onClose={close} disabled={saving} />
@@ -96,7 +98,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
               ]} />
             )}
             <button disabled={saving}
-              onClick={() => printFromDetails(selectedDocDetails.id)}
+              onClick={() => askFirst(() => printFromDetails(selectedDocDetails.id))}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Printer size={15} />
