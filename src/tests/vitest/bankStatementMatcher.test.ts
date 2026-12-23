@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  amountTolerance, matchStatementWithTransactions, newMatchedIdsBySource, reconcileStatement, type ReconcileMatchedRow, type StatementRow, type TreasuryTxCandidate,
+  amountTolerance, matchStatementWithTransactions, newMatchedIdsBySource, newMatchedLines, reconcileStatement, type ReconcileMatchedRow, type StatementRow, type TreasuryTxCandidate,
 } from '../../components/accounting/reconciliation/bankStatementMatcher';
 import { compareBalances, missingInBank, statementClosing } from '../../components/accounting/reconciliation/bankStatementBalance';
 
@@ -52,9 +52,74 @@ describe('the automatic match of a statement', () => {
     expect(newMatchedIdsBySource(again)).toEqual({ txIds: [], chequeIds: [] });
   });
 
+  it('gives the same match whatever the order of the lines in the file', () => {
+    const lines = [line(1, 500, { date: '2026-09-06', key: 'a' }), line(2, 500, { date: '2026-09-08', key: 'b' }), line(3, 500, { date: '2026-09-07', key: 'c' })];
+    const all = [tx(9, 500, { date: '2026-09-07' }), tx(4, 500, { date: '2026-09-09' })];
+    const found = (list: StatementRow[]) => matchStatementWithTransactions(list, all).map(r => [r.key, r.matchedTxId]).sort();
+    expect(found(lines)).toEqual([['a', null], ['b', 4], ['c', 9]]);
+    for (const order of [[2, 1, 0], [1, 0, 2], [2, 0, 1]]) expect(found(order.map((at, i) => ({ ...lines[at], rowNo: i + 1 })))).toEqual(found(lines));
+    // one row between two lines a day away on each side
+    const between = [line(1, 500, { date: '2026-09-06', key: 'a' }), line(2, 500, { date: '2026-09-08', key: 'b' })];
+    const nearest = (list: StatementRow[]) => matchStatementWithTransactions(list, [tx(9, 500, { date: '2026-09-07' })]).find(r => r.matchedTxId)?.key;
+    expect([nearest(between), nearest([...between].reverse())]).toEqual(['a', 'a']);
+  });
+
+  it('says how many days apart a line and its row are, also when a number tells them', () => {
+    expect(matchStatementWithTransactions([line(1, 500, { tracking: '99991' })], [tx(7, 500, { trackingNumber: '99991', date: '2026-08-20' })])[0].dateDiffDays).toBe(17);
+  });
+
+  it('matches a file of many lines of one amount in good time', () => {
+    const lines = Array.from({ length: 1200 }, (_, i) => line(i + 1, 500, { key: String(i), date: `2026-09-${String(1 + (i % 28)).padStart(2, '0')}` }));
+    const all = Array.from({ length: 1200 }, (_, i) => tx(i + 1, 500, { date: `2026-09-${String(1 + (i % 28)).padStart(2, '0')}` }));
+    const start = performance.now();
+    expect(matchStatementWithTransactions(lines, all).every(r => r.matched.length === 1)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(10_000);
+  });
+
   it('tells amounts of a foreign account apart by their cents', () => {
     expect(matchStatementWithTransactions([line(1, 100.25)], [tx(1, 100.75)], amountTolerance(false))[0].matchedTxId).toBeNull();
     expect(matchStatementWithTransactions([line(1, 100.25)], [tx(1, 100.25)], amountTolerance(false))[0].matchedTxId).toBe(1);
+  });
+});
+
+describe('a statement read again after its match was recorded', () => {
+  const day = '2026-09-06';
+  const recorded = (id: number, amount: number, batch: string, more: Partial<TreasuryTxCandidate> = {}) => tx(id, amount, { reconciled: 1, reconciledBatch: batch, ...more });
+
+  it('knows an accepted suggestion, a line matched with several rows and one two days away', () => {
+    const lines = [
+      line(1, 500, { tracking: '55551', key: `${day} +500 55551/900` }), line(2, 700, { key: `${day} +700 /1600` }), line(3, 40, { key: `${day} +40 /1640` }),
+    ];
+    const rows = matchStatementWithTransactions(lines, [
+      recorded(1, 500, `${day} +500 55551/900`, { trackingNumber: '99991' }), tx(2, 500),
+      recorded(3, 300, `${day} +700 /1600`), recorded(4, 400, `${day} +700 /1600`), tx(5, 700),
+      recorded(6, 40, `${day} +40 /1640`, { date: '2026-09-08' }), tx(7, 40),
+    ]);
+    expect(pairs(rows)).toEqual([[1, [1], 'recorded'], [2, [3, 4], 'recorded'], [3, [6], 'recorded']]);
+    expect(newMatchedIdsBySource(rows)).toEqual({ txIds: [], chequeIds: [] });
+  });
+
+  it('knows the line from a file with other columns by its day, side and amount', () => {
+    const rows = matchStatementWithTransactions([line(1, 700, { key: `${day} +700 /` }), line(2, 700, { type: 'payment', key: `${day} -700 /` })], [
+      recorded(3, 300, `${day} +700 1/1600`), recorded(4, 400, `${day} +700 1/1600`), tx(5, 700),
+    ]);
+    expect(pairs(rows)).toEqual([[1, [3, 4], 'recorded'], [2, [], 'none']]);
+  });
+
+  it('never gives a row recorded with one line to another line of the same amount', () => {
+    const last = recorded(1, 500, '2026-09-05 +500 /900', { date: '2026-09-05' });
+    const next = [line(1, 500, { key: `${day} +500 /1400` })];
+    expect(pairs(matchStatementWithTransactions(next, [last]))).toEqual([[1, [], 'none']]);
+    expect(pairs(matchStatementWithTransactions(next, [last, tx(2, 500, { date: '2026-09-08' })]))).toEqual([[1, [2], 'amount_date']]);
+    // it was in the statement before this one, so it is not missing in the bank
+    const wide = matchStatementWithTransactions([...next, line(2, 1, { date: '2026-09-04', key: 'x' })], [last]);
+    expect(missingInBank(wide, [last]).map(t => t.id)).toEqual([1]);
+    expect(missingInBank(matchStatementWithTransactions(next, [last]), [{ ...last, date: day }])).toEqual([]);
+  });
+
+  it('sends the line of each new match', () => {
+    const rows = reconcileStatement([line(1, 500, { key: 'k1' }), line(2, 60, { key: 'k2' })], [tx(1, 300), tx(2, 200, { source: 'cheque' }), tx(3, 60)], new Map([[1, [tx(1, 300), tx(2, 200, { source: 'cheque' })]]]));
+    expect(newMatchedLines(rows)).toEqual([{ kind: 'treasury', id: 1, line: 'k1' }, { kind: 'cheque', id: 2, line: 'k1' }, { kind: 'treasury', id: 3, line: 'k2' }]);
   });
 });
 

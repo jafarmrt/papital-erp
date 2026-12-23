@@ -1,6 +1,7 @@
-import { hasMisplacedGroupSeparator } from '../../../lib/numericInput';
-import { isoToJalaliDate, toEnglishDigits } from '../../../utils';
-import { normalizeDateToIso, parseCleanAmount, type StatementRow } from './bankStatementMatcher';
+import {
+  DEPOSIT_WORDS, WITHDRAWAL_WORDS, balanceOf, digitsOf, isBlank, numberOf, plainText, sideOf, someWord, statementDay, wordsOf,
+} from './bankStatementCells';
+import { lineBase, type StatementRow } from './bankStatementMatcher';
 
 /**
  * v12 (full review fixes, package 7): reading the Excel file of a bank statement. Every bank writes its own table, so
@@ -19,8 +20,19 @@ export const STATEMENT_COLUMN_LABELS: Record<StatementColumn, string> = {
   tracking: 'شماره پیگیری', cheque: 'شماره چک', description: 'شرح', balance: 'مانده',
 };
 
+export interface StatementSheet {
+  name: string;
+  /** every line of the sheet from its first one, so a line's place is its number in Excel less one */
+  lines: unknown[][];
+}
+
 export interface StatementTable {
+  /** the place of the sheet in the file, and of the header row in the sheet */
+  sheet: number;
+  header: number;
   sheetName: string;
+  /** false: no row looks like a header, so the user picks it */
+  headerFound: boolean;
   headers: string[];
   /** the filled rows under the header, with their line number in the sheet */
   body: { line: number; cells: unknown[] }[];
@@ -50,109 +62,81 @@ export interface StatementReading {
 const HEADER_SEARCH_ROWS = 50;
 const SAMPLE_ROWS = 60;
 
-/** the words of a header or a cell, with one spelling of «ی» and «ک» and without punctuation, ZWNJ or vowel marks */
-export const wordsOf = (value: unknown): string[] => toEnglishDigits(String(value ?? '')).toLowerCase()
-  .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\u064b-\u0652]/g, '')
-  .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
-const DEPOSIT = new Set(['واریز', 'واریزی', 'بستانکار', 'بستانکاری', 'بس', 'ورودی', 'ورود', 'credit', 'deposit', 'deposits', 'credits', 'cr']);
-const WITHDRAWAL = new Set(['برداشت', 'برداشتی', 'بدهکار', 'بدهکاری', 'بد', 'خروجی', 'خروج', 'debit', 'withdrawal', 'withdrawals', 'debits', 'dr']);
-const AMOUNT = new Set(['مبلغ', 'amount', 'ارزش']);
-const BALANCE = new Set(['مانده', 'موجودی', 'balance']);
-/** words that say the column is about the deposit or the withdrawal, not its amount */
+const MONEY_WORDS = new Set(['مبلغ', 'گردش', 'amount', 'ارزش']);
+const BALANCE_WORDS = new Set(['مانده', 'موجودی', 'balance']);
+/** words that say the column is about a deposit or a withdrawal, not its amount */
 const NOT_MONEY = new Set([
-  'شناسه', 'شماره', 'کد', 'نام', 'کننده', 'تاریخ', 'زمان', 'ساعت', 'شرح', 'بابت', 'نوع', 'شعبه', 'صاحب', 'پیگیری', 'مرجع', 'کارمزد', 'توضیحات',
-  'id', 'name', 'date', 'time', 'type', 'no', 'number', 'ref', 'reference', 'code', 'description', 'fee', 'branch',
+  'شناسه', 'شماره', 'کد', 'نام', 'کننده', 'تاریخ', 'زمان', 'ساعت', 'شرح', 'بابت', 'نوع', 'شعبه', 'صاحب', 'پیگیری', 'مرجع', 'کارمزد', 'توضیحات', 'قابل', 'تعداد', 'گیرنده',
+  'فرستنده', 'id', 'name', 'date', 'time', 'type', 'no', 'number', 'ref', 'reference', 'code', 'description', 'fee', 'branch', 'count',
 ]);
+/** «واریز به» and «شبای واریز» hold an account, unless the header also says «مبلغ» */
+const PLACES = new Set(['به', 'از', 'حساب', 'سپرده', 'شبا', 'شبای', 'کارت', 'مبدا', 'مقصد', 'بانک', 'to', 'from', 'account', 'iban', 'card', 'bank']);
 
-const some = (words: string[], set: Set<string>) => words.some(w => set.has(w));
 const has = (words: string[], ...all: string[]) => all.every(w => words.includes(w));
+const any = (words: string[], ...some: string[]) => some.some(w => words.includes(w));
+
+/** how well a header names the amount of one side */
+function moneyScore(words: string[], own: ReadonlySet<string>, other: ReadonlySet<string>): number {
+  if (!someWord(words, own) || someWord(words, other) || someWord(words, NOT_MONEY) || someWord(words, BALANCE_WORDS)) return 0;
+  if (someWord(words, MONEY_WORDS)) return 4;
+  return someWord(words, PLACES) ? 0 : words.length === 1 ? 3 : 2;
+}
 
 /** how well a header names a kind of column; 0 is not at all */
 const SCORES: Record<StatementColumn, (words: string[]) => number> = {
-  date: w => (has(w, 'تاریخ') || has(w, 'date') ? (w.length === 1 ? 4 : some(w, new Set(['سررسید', 'صدور', 'چک', 'due'])) ? 0 : 3) : w.length === 1 && (w[0] === 'زمان' || w[0] === 'time') ? 1 : 0),
-  deposit: w => (some(w, DEPOSIT) && !some(w, WITHDRAWAL) && !some(w, NOT_MONEY) && !some(w, BALANCE) ? (w.length === 1 ? 3 : 2) : 0),
-  withdrawal: w => (some(w, WITHDRAWAL) && !some(w, DEPOSIT) && !some(w, NOT_MONEY) && !some(w, BALANCE) ? (w.length === 1 ? 3 : 2) : 0),
-  amount: w => (some(w, NOT_MONEY) || some(w, BALANCE) ? 0
-    : some(w, AMOUNT) && !some(w, DEPOSIT) && !some(w, WITHDRAWAL) ? (w.length === 1 ? 4 : 3) : some(w, DEPOSIT) && some(w, WITHDRAWAL) ? 1 : 0),
-  direction: w => (some(w, DEPOSIT) && some(w, WITHDRAWAL) ? 3 : has(w, 'نوع') || has(w, 'type') || has(w, 'ماهیت') ? 2 : 0),
-  tracking: w => {
-    if (some(w, new Set(['تاریخ', 'نام', 'شرح', 'چک', 'مبلغ', 'date', 'name', 'cheque', 'check']))) return 0;
-    if (some(w, new Set(['پیگیری', 'رهگیری', 'tracking', 'trace', 'rrn']))) return 5;
-    if (some(w, new Set(['مرجع', 'ارجاع', 'reference', 'ref']))) return 4;
-    if (some(w, new Set(['شماره', 'شناسه', 'کد', 'id', 'no', 'number'])) && some(w, new Set(['تراکنش', 'سند', 'عملیات', 'transaction', 'document']))) return 3;
-    return has(w, 'شناسه') && some(w, new Set(['واریز', 'پرداخت'])) ? 2 : 0;
+  date: w => {
+    if (any(w, 'تاریخ', 'date')) return w.length === 1 ? 4 : any(w, 'سررسید', 'صدور', 'چک', 'due') ? 0 : 3;
+    return any(w, 'زمان', 'time', 'روز') ? 1 : 0;
   },
-  cheque: w => (some(w, new Set(['چک', 'cheque', 'check'])) && !some(w, new Set(['تاریخ', 'مبلغ', 'نام', 'بانک', 'سررسید', 'date', 'amount'])) ? 3 : 0),
-  description: w => (some(w, new Set(['شرح', 'description', 'details'])) ? 4 : some(w, new Set(['توضیحات', 'توضیح', 'جزئیات', 'جزییات', 'memo'])) ? 3 : has(w, 'بابت') ? 2 : 0),
-  balance: w => (some(w, BALANCE) && !some(w, NOT_MONEY) ? (w.length === 1 ? 3 : 2) : 0),
+  deposit: w => moneyScore(w, DEPOSIT_WORDS, WITHDRAWAL_WORDS),
+  withdrawal: w => moneyScore(w, WITHDRAWAL_WORDS, DEPOSIT_WORDS),
+  amount: w => {
+    if (someWord(w, NOT_MONEY) || someWord(w, BALANCE_WORDS)) return 0;
+    const [deposit, withdrawal] = [someWord(w, DEPOSIT_WORDS), someWord(w, WITHDRAWAL_WORDS)];
+    if (someWord(w, MONEY_WORDS)) return deposit !== withdrawal ? 0 : any(w, 'مبلغ', 'amount') ? 4 : 3;
+    return deposit && withdrawal ? 1 : 0;
+  },
+  direction: w => (someWord(w, DEPOSIT_WORDS) && someWord(w, WITHDRAWAL_WORDS) ? 3 : any(w, 'تشخیص', 'ماهیت') ? 3 : any(w, 'نوع', 'type', 'علامت') ? 2 : 0),
+  // «شناسه واریز» is the payer's own id, the same on many rows, so it is no tracking number
+  tracking: w => {
+    if (any(w, 'تاریخ', 'نام', 'شرح', 'چک', 'مبلغ', 'حساب', 'کارت', 'date', 'name', 'cheque', 'check')) return 0;
+    if (any(w, 'پیگیری', 'رهگیری', 'tracking', 'trace', 'rrn')) return 6;
+    if (any(w, 'مرجع', 'ارجاع', 'reference', 'ref')) return 5;
+    if (!any(w, 'تراکنش', 'سند', 'عملیات', 'transaction', 'document')) return 0;
+    return any(w, 'شماره', 'no', 'number') ? 4 : any(w, 'شناسه', 'id') ? 3 : any(w, 'کد', 'code') ? 2 : 0;
+  },
+  cheque: w => (any(w, 'چک', 'cheque', 'check') && !any(w, 'تاریخ', 'مبلغ', 'نام', 'بانک', 'سررسید', 'date', 'amount') ? 3 : 0),
+  description: w => (any(w, 'شرح', 'description', 'details') ? 4 : any(w, 'توضیحات', 'توضیح', 'جزئیات', 'جزییات', 'memo') ? 3 : has(w, 'بابت') ? 2 : 0),
+  balance: w => (someWord(w, BALANCE_WORDS) && !someWord(w, NOT_MONEY) ? (w.length === 1 ? 3 : 2) : 0),
 };
 
-const isBlank = (value: unknown) => value === null || value === undefined || String(value).trim() === '';
-
-/** the ISO day of a year, month and day of either calendar, or null when the calendar has no such day */
-function realDay(year: string, month: string, day: string): string | null {
-  const [m, d] = [month.padStart(2, '0'), day.padStart(2, '0')];
-  const iso = normalizeDateToIso(`${year}/${m}/${d}`);
-  if (!iso || Number.isNaN(Date.parse(iso))) return null;
-  const back = Number(year) < 1900 ? isoToJalaliDate(iso) : new Date(`${iso}T00:00:00Z`).toISOString().slice(0, 10).replace(/-/g, '/');
-  return back === `${year}/${m}/${d}` ? iso : null;
-}
-
-/** the day of a cell: an Excel day number, a Gregorian or Jalali text (with an hour, or the day first), or eight digits */
-export function statementDay(value: unknown): string | null {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
-  if (typeof value === 'number' && value > 20_000 && value < 80_000) return new Date(Math.floor(value - 25_569) * 86_400_000).toISOString().slice(0, 10);
-  const text = toEnglishDigits(String(value ?? '')).trim();
-  const whole = /(?<!\d)(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})(?!\d)/.exec(text);
-  if (whole) return realDay(whole[1], whole[2], whole[3]);
-  const dayFirst = /(?<!\d)(\d{1,2})[/\-.](\d{1,2})[/\-.](1[34]\d{2})(?!\d)/.exec(text);
-  if (dayFirst) return realDay(dayFirst[3], dayFirst[2], dayFirst[1]);
-  const digits = /(?<!\d)(\d{4})(\d{2})(\d{2})(?!\d)/.exec(text);
-  return digits ? realDay(digits[1], digits[2], digits[3]) : null;
-}
-
-/** null: the cell is filled but holds no number */
-function amountOf(value: unknown): number | null {
-  if (isBlank(value) || /^[-–—\s]*$/.test(String(value))) return 0;
-  if (typeof value === 'number') return Math.abs(value);
-  const text = toEnglishDigits(String(value));
-  if (!/\d/.test(text) || /\d[/:]\d/.test(text) || hasMisplacedGroupSeparator(text.replace(/[^\d,٬.-]/g, ''))) return null;
-  const amount = parseCleanAmount(value);
-  return amount === 0 && /[1-9]/.test(text) ? null : amount;
-}
-
-const isNegative = (value: unknown) => (typeof value === 'number' ? value < 0 : /^\s*\(.*\)\s*$|-\s*\d|\d\s*-\s*$/.test(toEnglishDigits(String(value ?? '')).replace(/−/g, '-')));
-
-function sideOf(value: unknown): 'receipt' | 'payment' | null {
-  const words = wordsOf(value);
-  const [deposit, withdrawal] = [some(words, DEPOSIT), some(words, WITHDRAWAL)];
-  return deposit === withdrawal ? null : deposit ? 'receipt' : 'payment';
-}
-
-/** the share of the filled cells of a column that pass a test, or null for an empty column */
-function share(body: StatementTable['body'], column: number, test: (value: unknown) => boolean): number | null {
-  const filled = body.slice(0, SAMPLE_ROWS).map(r => r.cells[column]).filter(v => !isBlank(v));
-  return filled.length === 0 ? null : filled.filter(test).length / filled.length;
-}
+type Body = StatementTable['body'];
+const filledCells = (body: Body, column: number): unknown[] => body.slice(0, SAMPLE_ROWS).map(r => r.cells[column]).filter(v => !isBlank(v));
 
 /** a column whose cells do not hold what its header promises is not taken */
-function cellsFit(body: StatementTable['body'], column: number, kind: StatementColumn): boolean {
-  const part = kind === 'date' ? share(body, column, v => statementDay(v) !== null)
-    : kind === 'deposit' || kind === 'withdrawal' || kind === 'amount' || kind === 'balance' ? share(body, column, v => amountOf(v) !== null)
-      : kind === 'direction' ? share(body, column, v => sideOf(v) !== null) : 1;
-  return part === null || part >= 0.5;
+function cellsFit(filled: unknown[], kind: StatementColumn): boolean {
+  if (filled.length === 0) return true;
+  const half = (test: (value: unknown) => boolean) => filled.filter(test).length * 2 >= filled.length;
+  if (kind === 'date') return half(v => statementDay(v) !== null);
+  if (kind === 'direction') return half(v => sideOf(v) !== null);
+  // a number that is the same on every row is the code of a kind of transaction, not the number of one
+  if (kind === 'tracking' || kind === 'cheque') return filled.length === 1 || new Set(filled.map(digitsOf)).size > 1;
+  return kind === 'description' || half(v => numberOf(v) !== null);
 }
 
-function columnsOf(headers: string[], body: StatementTable['body'] | null): StatementColumns {
+function columnsOf(headers: string[], body: Body): StatementColumns {
   const words = headers.map(wordsOf);
+  const cells = headers.map((_, i) => filledCells(body, i));
   const columns: StatementColumns = {};
   const taken = new Set<number>();
   for (const kind of STATEMENT_COLUMNS) {
     let best = 0;
     words.forEach((w, i) => {
-      const score = SCORES[kind](w);
-      if (score <= best || taken.has(i) || (body && !cellsFit(body, i, kind))) return;
+      const named = SCORES[kind](w);
+      if (named === 0 || taken.has(i) || !cellsFit(cells[i], kind)) return;
+      // an empty «تاریخ» does not win over a filled «تاریخ مؤثر»; an empty «واریز» is a statement without deposits
+      const score = named + (cells[i].length > 0 && !['deposit', 'withdrawal'].includes(kind) ? 10 : 0);
+      if (score <= best) return;
       best = score;
       columns[kind] = i;
     });
@@ -178,33 +162,94 @@ function bankNameOf(sheetName: string, titles: string[]): string | undefined {
   return found.length === 1 ? found[0][2] : undefined;
 }
 
-/** the table of one sheet, or null when no row of its first lines looks like a header */
-export function statementTableOf(sheetName: string, lines: readonly (readonly unknown[])[]): StatementTable | null {
-  let header = -1;
-  let best = 0;
-  lines.slice(0, HEADER_SEARCH_ROWS).forEach((cells, i) => {
-    const found = columnsOf(Array.from(cells, c => String(c ?? '')), null);
-    const count = Object.keys(found).length;
-    if (found.date !== undefined && readsMoney(found) && count > best) { best = count; header = i; }
+const textCells = (cells: readonly unknown[]): string[] => Array.from(cells, c => String(c ?? '').trim());
+
+/** the second row of a two-row header («گردش» over «بدهکار» and «بستانکار») under its first row, or null when it is data */
+function joinedHeader(first: string[], second: readonly unknown[]): string[] | null {
+  const under = textCells(second);
+  if (under.every(c => c === '') || under.some(c => c !== '' && (statementDay(c) !== null || /\d/.test(plainText(c))))) return null;
+  let parent = '';
+  return Array.from({ length: Math.max(first.length, under.length) }, (_, i) => {
+    const own = first[i] ?? '';
+    if (own) parent = own;
+    // a cell merged over several columns is filled only in its first one; «تاریخ» or «شرح» beside a blank cell is not such a cell
+    const over = own || (someWord(wordsOf(parent), NOT_MONEY) ? '' : parent);
+    return under[i] ? `${over} ${under[i]}`.trim() : own;
   });
-  if (header < 0) return null;
-  const headers = Array.from(lines[header], c => String(c ?? '').trim());
-  const body = lines.slice(header + 1).map((cells, i) => ({ line: header + i + 2, cells: Array.from(cells) })).filter(r => r.cells.some(c => !isBlank(c)));
-  return { sheetName, headers, body, columns: columnsOf(headers, body), bankName: bankNameOf(sheetName, lines.slice(0, header).flatMap(l => Array.from(l, c => String(c ?? '')))) };
 }
 
-/** the first sheet of the file that holds a statement's table */
-export async function readStatementTable(buffer: ArrayBuffer): Promise<StatementTable> {
-  const xlsx = await import('xlsx');
-  // `raw` keeps the texts of a CSV file as written (a long tracking number, a day), `codepage` reads its Persian
-  const book = xlsx.read(buffer, { type: 'array', raw: true, codepage: 65001 });
-  const sheets = book.SheetNames.map(name => ({ name, lines: xlsx.utils.sheet_to_json<unknown[]>(book.Sheets[name], { header: 1, defval: '', blankrows: true }) }));
-  if (sheets.every(s => s.lines.every(l => l.every(isBlank)))) throw new Error('این فایل خالی است.');
-  for (const sheet of sheets) {
-    const table = statementTableOf(sheet.name, sheet.lines);
-    if (table) return table;
+function tableAt(sheet: number, { name, lines }: StatementSheet, header: number, joined: boolean): StatementTable | null {
+  const first = textCells(lines[header] ?? []);
+  const headers = joined ? joinedHeader(first, lines[header + 1] ?? []) : first;
+  if (!headers) return null;
+  const start = header + (joined ? 2 : 1);
+  const body = lines.slice(start).map((cells, i) => ({ line: start + i + 1, cells: Array.from(cells) })).filter(r => r.cells.some(c => !isBlank(c)));
+  const columns = columnsOf(headers, body);
+  return {
+    sheet, header, sheetName: name, headers, body, columns, headerFound: columns.date !== undefined && readsMoney(columns),
+    bankName: bankNameOf(name, lines.slice(0, header).flatMap(textCells)),
+  };
+}
+
+/** the table of a sheet whose header the user picked: one row, or two when the second one says more */
+export function statementTableAt(sheets: StatementSheet[], sheet: number, header: number): StatementTable {
+  const [one, two] = [tableAt(sheet, sheets[sheet], header, false), tableAt(sheet, sheets[sheet], header, true)];
+  const kinds = (t: StatementTable | null) => (t ? Object.keys(t.columns).length : 0);
+  return (kinds(two) > kinds(one) ? two : one) as StatementTable;
+}
+
+/** the table of a sheet, its header looked for in the first lines; without one the fullest of them stands in for it */
+export function findStatementTable(sheets: StatementSheet[], sheet: number): StatementTable {
+  const { lines } = sheets[sheet];
+  let best: StatementTable | null = null;
+  const places = lines.slice(0, HEADER_SEARCH_ROWS).map((_, i) => i).filter(i => textCells(lines[i]).filter(c => c !== '').length > 1);
+  for (const header of places) {
+    const table = statementTableAt(sheets, sheet, header);
+    if (table.headerFound && (!best || Object.keys(table.columns).length > Object.keys(best.columns).length)) best = table;
   }
-  throw new Error('سطر عنوان ستون‌ها در این فایل پیدا نشد. جدول باید ستون «تاریخ» و ستون «واریز» و «برداشت» (یا «مبلغ») داشته باشد.');
+  if (best) return best;
+  const width = (i: number) => textCells(lines[i]).filter(c => c !== '').length;
+  return statementTableAt(sheets, sheet, places.length > 0 ? places.reduce((a, b) => (width(b) > width(a) ? b : a)) : 0);
+}
+
+const EXCEL_FILE = [[0x50, 0x4b], [0xd0, 0xcf]];
+
+/** the text of a CSV or HTML file, in the encoding it is written in (Windows-1256 is what older bank systems write) */
+function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1256').decode(bytes);
+  }
+}
+
+/** the filled sheets of a bank's file */
+export async function readStatementFile(buffer: ArrayBuffer): Promise<StatementSheet[]> {
+  const xlsx = await import('xlsx');
+  const bytes = new Uint8Array(buffer);
+  // `raw` keeps the texts of a CSV file as written (a long tracking number, a day)
+  const book = EXCEL_FILE.some(([a, b]) => bytes[0] === a && bytes[1] === b)
+    ? xlsx.read(bytes, { type: 'array', cellNF: true }) : xlsx.read(decodeText(bytes), { type: 'string', raw: true });
+  const date1904 = Boolean(book.Workbook?.WBProps?.date1904);
+  const sheets = book.SheetNames.map(name => {
+    const sheet = book.Sheets[name];
+    for (const [address, cell] of Object.entries(sheet) as [string, { t?: string; z?: string | number; v?: unknown; w?: string }][]) {
+      if (address.startsWith('!') || cell.t !== 'n' || !cell.z || !xlsx.SSF.is_date(String(cell.z))) continue;
+      const day = xlsx.SSF.parse_date_code(Number(cell.v), { date1904 }) as { y: number; m: number; d: number } | null;
+      if (day && day.y >= 2000) Object.assign(cell, { t: 's', z: undefined, w: undefined, v: `${day.y}-${String(day.m).padStart(2, '0')}-${String(day.d).padStart(2, '0')}` });
+    }
+    return { name, lines: xlsx.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '', blankrows: true, range: 0 }) };
+  }).filter(s => s.lines.some(l => l.some(c => !isBlank(c))));
+  if (sheets.length === 0) throw new Error('این فایل خالی است.');
+  return sheets;
+}
+
+/** the first sheet that holds a statement's table, or the first sheet for the user to pick the header row in */
+export function firstStatementTable(sheets: StatementSheet[]): StatementTable {
+  const tables = sheets.map((_, i) => findStatementTable(sheets, i));
+  return tables.find(t => t.headerFound) ?? tables[0];
 }
 
 /** the rows of the statement by the chosen columns; every filled row is either in `rows` or in `skipped` */
@@ -212,38 +257,45 @@ export function readStatementRows(table: StatementTable, columns: StatementColum
   const rows: StatementRow[] = [];
   const skipped: SkippedRow[] = [];
   const cell = (cells: unknown[], kind: StatementColumn): unknown => { const i = columns[kind]; return i === undefined ? '' : cells[i]; };
-  const anyNegative = table.body.some(r => isNegative(cell(r.cells, 'amount')));
-  const twoColumns = columns.deposit !== undefined || columns.withdrawal !== undefined;
-  let bySideless = 0;
+  const anyNegative = table.body.some(r => (numberOf(cell(r.cells, 'amount')) ?? 0) < 0);
+  const sided = columns.deposit !== undefined || columns.withdrawal !== undefined || columns.direction !== undefined || anyNegative;
+  const seen = new Map<string, number>();
+  let sideless = false;
 
   for (const { line, cells } of table.body) {
     const leave = (reason: SkipReason) => skipped.push({ line, reason, text: cells.filter(c => !isBlank(c)).map(c => String(c).trim()).join(' · ').slice(0, 160) });
-    const [deposit, withdrawal, single] = [amountOf(cell(cells, 'deposit')), amountOf(cell(cells, 'withdrawal')), amountOf(cell(cells, 'amount'))];
+    const [deposit, withdrawal, single] = [numberOf(cell(cells, 'deposit')), numberOf(cell(cells, 'withdrawal')), numberOf(cell(cells, 'amount'))];
     if (deposit === null || withdrawal === null || (single === null && !deposit && !withdrawal)) { leave('bad_amount'); continue; }
-    if (deposit > 0 && withdrawal > 0) { leave('both_sides'); continue; }
-    let amount = deposit || withdrawal;
-    let type: StatementRow['type'] | null = deposit > 0 ? 'receipt' : 'payment';
-    if (amount === 0 && single) {
-      amount = single;
+    if (deposit !== 0 && withdrawal !== 0) { leave('both_sides'); continue; }
+    // a negative deposit is a deposit the bank took back
+    let signed: number = deposit - withdrawal;
+    let type: StatementRow['type'] | null = signed > 0 ? 'receipt' : 'payment';
+    if (signed === 0 && single) {
+      signed = single;
       const said = sideOf(cell(cells, 'direction'));
-      type = isNegative(cell(cells, 'amount')) ? 'payment' : said ?? (columns.direction !== undefined ? null : 'receipt');
-      if (columns.direction === undefined && !anyNegative) bySideless += 1;
+      type = single < 0 ? 'payment' : said ?? (columns.direction !== undefined ? null : 'receipt');
+      sideless ||= !sided;
     }
-    if (amount === 0) { leave('no_amount'); continue; }
+    if (signed === 0) { leave('no_amount'); continue; }
     const day = statementDay(cell(cells, 'date'));
     if (!day) { leave('no_date'); continue; }
     if (type === null) { leave('no_direction'); continue; }
-    const balance = cell(cells, 'balance');
-    const balanceValue = amountOf(balance);
-    rows.push({
-      rowNo: rows.length + 1, line, date: day, amount, type,
+    const row: StatementRow = {
+      rowNo: rows.length + 1, line, date: day, amount: Math.abs(signed), type,
       description: String(cell(cells, 'description') ?? '').trim(),
       tracking: digitsOf(cell(cells, 'tracking')),
       chequeNumber: digitsOf(cell(cells, 'cheque')),
-      balance: isBlank(balance) || balanceValue === null ? undefined : isNegative(balance) ? -balanceValue : balanceValue,
-    });
+      balance: balanceOf(cell(cells, 'balance')),
+    };
+    rows.push({ ...row, key: keyOf(row, seen) });
   }
-  return { rows, skipped, sideUnknown: !twoColumns && bySideless > 0 };
+  return { rows, skipped, sideUnknown: sideless };
 }
 
-const digitsOf = (value: unknown) => toEnglishDigits(String(value ?? '')).replace(/\D/g, '');
+/** see `StatementRow.key`; the second of two lines that are alike to the last digit has its own number */
+function keyOf(row: StatementRow, seen: Map<string, number>): string {
+  const key = `${lineBase(row)} ${[(row.tracking || row.chequeNumber || '').slice(0, 60), row.balance].map(v => v ?? '').join('/')}`;
+  const count = (seen.get(key) ?? 0) + 1;
+  seen.set(key, count);
+  return count === 1 ? key : `${key}#${count}`;
+}

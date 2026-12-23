@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { formatPersianDate, formatPersianNumber } from '../../../utils';
 import { fin } from '../../../lib/financialDecimal';
 import { searchMatches } from '../../../lib/search/searchText';
+import { amountMatches } from './bankStatementCells';
 import { calculateDateDiffDays, candidateKey, type ReconcileMatchedRow, type TreasuryTxCandidate } from './bankStatementMatcher';
 import { pickedSum } from './bankStatementBalance';
 
@@ -28,11 +29,11 @@ export function ManualMatchPanel({ row, free, tolerance, money, onPick, onClose 
   const options = useMemo(() => {
     const far = (t: TreasuryTxCandidate) => (Math.abs(Number(t.amount) - row.amount) < tolerance ? 0 : 1);
     return free
-      .filter(t => searchMatches(search, t.transactionNumber, t.partyName, t.trackingNumber, String(t.amount)))
+      .filter(t => amountMatches(search, t.amount, money(t.amount)) || searchMatches(search, t.transactionNumber, t.partyName, t.trackingNumber))
       .map(t => ({ t, far: far(t), days: calculateDateDiffDays(row.date, t.date) }))
-      .sort((a, b) => a.far - b.far || a.days - b.days || a.t.id - b.t.id)
+      .sort((a, b) => Number(Boolean(a.t.reconciled)) - Number(Boolean(b.t.reconciled)) || a.far - b.far || a.days - b.days || a.t.id - b.t.id)
       .map(o => o.t);
-  }, [free, row, search, tolerance]);
+  }, [free, row, search, tolerance, money]);
   const sum = pickedSum(picked);
   const rest = fin(row.amount).subtract(sum);
   const fits = picked.length > 0 && Math.abs(rest.toNumber()) < tolerance;
@@ -61,12 +62,12 @@ export function ManualMatchPanel({ row, free, tolerance, money, onPick, onClose 
         {options.length === 0 && <li className="p-3 text-slate-500">تراکنش آزادی در روزهای این صورت‌حساب پیدا نشد.</li>}
         {options.slice(0, LISTED_ROWS).map(t => (
           <li key={candidateKey(t)}>
-            <label className="p-2 flex items-center gap-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-750">
-              <input type="checkbox" checked={isPicked(t)} onChange={() => toggle(t)} />
+            <label className={`p-2 flex items-center gap-2.5 ${t.reconciled ? 'opacity-70' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-750'}`}>
+              <input type="checkbox" checked={isPicked(t)} disabled={Boolean(t.reconciled)} onChange={() => toggle(t)} />
               <span className="flex-1">
                 <bdi className="font-bold">{t.transactionNumber}</bdi>، {formatPersianDate(t.date)}{t.partyName ? `، ${t.partyName}` : ''}
                 {t.trackingNumber ? <span className="text-slate-500">، پیگیری <bdi>{t.trackingNumber}</bdi></span> : null}
-                {t.reconciled ? <span className="text-slate-500">، پیش‌تر تطبیق داده شده</span> : null}
+                {t.reconciled ? <span className="text-slate-500">، پیش‌تر تطبیق داده شده؛ اول در فهرست تراکنش‌ها تطبیقش را بردارید</span> : null}
               </span>
               <span className="font-bold whitespace-nowrap">{money(t.amount)}</span>
             </label>

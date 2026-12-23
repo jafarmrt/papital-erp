@@ -7,10 +7,14 @@ import {
   type ReconcileMatchedRow, type TreasuryTxCandidate,
 } from './bankStatementMatcher';
 import { missingInBank } from './bankStatementBalance';
-import { readStatementRows, readStatementTable, type StatementColumns, type StatementReading, type StatementTable } from './bankStatementTable';
+import {
+  findStatementTable, firstStatementTable, readStatementFile, readStatementRows, statementTableAt,
+  type StatementColumns, type StatementReading, type StatementSheet, type StatementTable,
+} from './bankStatementTable';
 
 interface LoadedStatement {
   fileName: string;
+  sheets: StatementSheet[];
   table: StatementTable;
   columns: StatementColumns;
   reading: StatementReading;
@@ -39,19 +43,19 @@ export function useBankStatement(bankAccountId: number | null, currency: string 
     return [
       ...rows.filter(t => t.bankAccountId === accountId).map((t): TreasuryTxCandidate => ({
         id: t.id, transactionNumber: t.transactionNumber, date: t.date, type: t.type, amount: t.amount, partyName: t.partyName, trackingNumber: t.trackingNumber,
-        reconciled: t.reconciled, status: t.status, reversalOfId: t.reversalOfId, method: t.method,
+        reconciled: t.reconciled, reconciledBatch: t.reconciledBatch, status: t.status, reversalOfId: t.reversalOfId, method: t.method,
       })),
       ...cheques.map((c): TreasuryTxCandidate => ({
         id: c.id, source: 'cheque', transactionNumber: `چک ${c.chequeNumber}`, chequeNumber: c.chequeNumber, date: c.date, type: c.type,
-        amount: c.amount, partyName: c.partyName, reconciled: c.reconciled,
+        amount: c.amount, partyName: c.partyName, reconciled: c.reconciled, reconciledBatch: c.reconciledBatch,
       })),
     ];
   };
 
-  const load = async (fileName: string, table: StatementTable, columns: StatementColumns): Promise<LoadedStatement> => {
+  const load = async (fileName: string, sheets: StatementSheet[], table: StatementTable, columns: StatementColumns = table.columns): Promise<LoadedStatement> => {
     if (bankAccountId === null) throw new Error('لطفاً ابتدا حساب بانکی مورد نظر را انتخاب کنید.');
     const reading = readStatementRows(table, columns);
-    const next = { fileName, table, columns, reading, candidates: await loadCandidates(bankAccountId, reading) };
+    const next = { fileName, sheets, table, columns, reading, candidates: await loadCandidates(bankAccountId, reading) };
     setLoaded(next);
     setChoices(new Map());
     return next;
@@ -68,10 +72,14 @@ export function useBankStatement(bankAccountId: number | null, currency: string 
     rows: matching.rows,
     missing: matching.missing,
     readFile: async (file: File) => {
-      const table = await readStatementTable(await file.arrayBuffer());
-      return load(file.name, table, table.columns);
+      const sheets = await readStatementFile(await file.arrayBuffer());
+      return load(file.name, sheets, firstStatementTable(sheets));
     },
-    changeColumns: (columns: StatementColumns) => (loaded ? load(loaded.fileName, loaded.table, columns) : Promise.resolve(null)),
+    changeColumns: async (columns: StatementColumns) => { if (loaded) await load(loaded.fileName, loaded.sheets, loaded.table, columns); },
+    /** another sheet of the file, or another row as the one with the headers */
+    changeTable: async (sheet: number, header?: number) => {
+      if (loaded) await load(loaded.fileName, loaded.sheets, header === undefined ? findStatementTable(loaded.sheets, sheet) : statementTableAt(loaded.sheets, sheet, header));
+    },
     clear: () => { setLoaded(null); setChoices(new Map()); },
     choose: (rowNo: number, picked: TreasuryTxCandidate[]) => setChoices(prev => {
       const keys = new Set(picked.map(candidateKey));
@@ -79,10 +87,12 @@ export function useBankStatement(bankAccountId: number | null, currency: string 
       const next = new Map([...prev].map(([line, list]): [number, TreasuryTxCandidate[]] => [line, list.filter(t => !keys.has(candidateKey(t)))]));
       return next.set(rowNo, picked);
     }),
-    /** what was recorded on the server, on the rows of the window */
-    markReconciled: (changed: TreasuryTxCandidate[], reconciled: boolean) => {
-      const keys = new Set(changed.map(candidateKey));
-      const mark = (t: TreasuryTxCandidate) => (keys.has(candidateKey(t)) ? { ...t, reconciled: reconciled ? 1 : 0 } : t);
+    /** what was recorded on the server or taken off there, on the rows of the window: the statement line of each row, or null */
+    markReconciled: (lineOf: ReadonlyMap<string, string | null>) => {
+      const mark = (t: TreasuryTxCandidate) => {
+        const line = lineOf.get(candidateKey(t));
+        return line === undefined ? t : { ...t, reconciled: line === null ? 0 : 1, reconciledBatch: line ?? '' };
+      };
       setLoaded(prev => prev && { ...prev, candidates: prev.candidates.map(mark) });
       setChoices(prev => new Map([...prev].map(([line, list]): [number, TreasuryTxCandidate[]] => [line, list.map(mark)])));
     },

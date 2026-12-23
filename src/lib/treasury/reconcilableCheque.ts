@@ -12,6 +12,18 @@ export interface ReconcilableCheque {
   date: string;
   partyName: string;
   reconciled: number;
+  /** v12: see `BankMatchLine` */
+  reconciledBatch: string;
+}
+
+/**
+ * v12 (full review fixes, package 7): the line of the bank's statement a match is recorded with, kept in `reconciled_batch`:
+ * its day, side, amount, number and balance. The same line in a later file is known by it.
+ */
+export interface BankMatchLine {
+  kind: 'treasury' | 'cheque';
+  id: number;
+  line: string;
 }
 
 /** v12: the account's balance in the program at the end of a day (`GET /accounting/treasury/reconcile-balance`) */

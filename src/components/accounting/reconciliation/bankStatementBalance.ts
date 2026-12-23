@@ -1,5 +1,5 @@
 import { fin, type FinancialDecimal } from '../../../lib/financialDecimal';
-import { candidateKey, normalizeDateToIso, standsForMoney, type ReconcileMatchedRow, type StatementRow, type TreasuryTxCandidate } from './bankStatementMatcher';
+import { candidateKey, normalizeDateToIso, recordedLine, standsForMoney, type ReconcileMatchedRow, type StatementRow, type TreasuryTxCandidate } from './bankStatementMatcher';
 
 /**
  * v12 (full review fixes, package 7): the other half of a reconciliation. The rows of the program that the bank does not
@@ -17,15 +17,18 @@ export function statementPeriod(rows: Pick<StatementRow, 'date'>[]): StatementPe
   return days.length === 0 ? null : { first: days[0], last: days[days.length - 1] };
 }
 
-/** the rows of the program on the statement's days that no line stands for and that no statement had */
+/**
+ * The rows of the program on the statement's days that no line stands for. A row recorded with a line of another statement is
+ * not one of them; one recorded with a line of these very days that the file does not hold is, and its `reconciled` says so.
+ */
 export function missingInBank(rows: ReconcileMatchedRow[], candidates: TreasuryTxCandidate[]): TreasuryTxCandidate[] {
   const period = statementPeriod(rows);
   if (!period) return [];
   const used = new Set(rows.flatMap(r => r.matched).map(candidateKey));
-  return candidates.filter(t => {
-    const day = normalizeDateToIso(t.date);
-    return standsForMoney(t) && !t.reconciled && !used.has(candidateKey(t)) && day !== null && day >= period.first && day <= period.last;
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const inside = (day: string | null) => day !== null && day >= period.first && day <= period.last;
+  return candidates.filter(t => standsForMoney(t) && !used.has(candidateKey(t)) && inside(normalizeDateToIso(t.date))
+    && (!t.reconciled || inside(recordedLine(t)?.day ?? null)))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
 }
 
 export interface StatementClosing {

@@ -92,8 +92,8 @@ async function voidOfMatchedRow(w: World): Promise<string> {
   const [reversal] = await h.q('SELECT id, reconciled FROM treasury_transactions WHERE reversal_of_id = $1', [id]);
   check('the reversal is not matched', reversal?.reconciled, 0);
   const [audit] = await h.q(`SELECT details FROM activity_logs WHERE action = 'UPDATE' AND entity_id = $1 AND details->>'reversalTxId' = $2`, [String(id), String(reversal?.id)]);
-  const metadata = audit?.details as { before?: Row; after?: Row } | undefined;
-  check('the audit row', [metadata?.before?.reconciled, metadata?.before?.reconciledBatch, metadata?.after?.reconciled], [1, 'v12-file', 0]);
+  const releasedIn = (details: unknown) => ((details as { releasedMatches?: Row[] } | undefined)?.releasedMatches ?? []).map(m => [Number(m.id), m.reconciledBatch, Boolean(m.reconciledAt)]);
+  check('the audit row', releasedIn(audit?.details), [[id, 'v12-file', true]]);
 
   // a row that is not matched is voided as before, and the flag asks for nothing then
   const plain = await w.receipt(bank, 50_000, d(4));
@@ -110,6 +110,8 @@ async function voidOfMatchedRow(w: World): Promise<string> {
   const half = await w.voidRow(from);
   check('the void of the paying side', [half.status, codeOf(half), await w.balance(bank), await w.balance(other)], [409, 'TREASURY_ROW_MATCHED', 800_000, 200_000]);
   check('the confirmed void of the transfer', [200, 201].includes((await w.voidRow(from, { confirmMatched: true })).status), true);
+  const [transferAudit] = await h.q(`SELECT details FROM activity_logs WHERE action = 'UPDATE' AND entity = 'treasury_transaction' AND entity_id = $1`, [String(from)]);
+  check('the match of the other side in the audit', releasedIn(transferAudit?.details), [[to, 'v12-file', true]]);
   check('both sides after it', [(await w.row(from)).status, (await w.row(to)).status, (await w.row(to)).reconciled, await w.balance(bank), await w.balance(other)], ['voided', 'voided', 0, 1_000_000, 0]);
   return 'a matched receipt and a transfer matched on one side are voided only when confirmed';
 }
@@ -133,6 +135,15 @@ async function rowsThatAreNoMoney(w: World): Promise<string> {
   const off = await w.match(bank, [id, Number(reversal.id)], false);
   check('taking an old match off', [off.status, (await w.row(id)).reconciled, (await w.row(Number(reversal.id))).reconciled], [200, 0, 0]);
 
+  // the statement line is recorded with each row, and the lists the window reads hold it
+  const key = `${d(5)} +70000 55551/1370000`;
+  const kept = await h.post('/api/accounting/treasury/reconcile', { bankAccountId: bank, txIds: [live], batch: 'v12-file', reconciled: true, lines: [{ kind: 'treasury', id: live, line: key }, { kind: 'cheque', id: live, line: 'another' }] });
+  const listed = await h.get(`/api/accounting/treasury?bankAccountId=${bank}`);
+  const listedRows = (Array.isArray(listed.body) ? listed.body : (listed.body as { data?: Row[] })?.data ?? []) as Row[];
+  check('the recorded line', [kept.status, (await w.row(live)).reconciled_batch, listedRows.find(r => Number(r.id) === live)?.reconciledBatch], [200, key, key]);
+  const again = await w.match(bank, [live]);
+  check('a second match of the same row', [again.status >= 400, (await w.row(live)).reconciled_batch], [true, key]);
+
   // the balance beside the closing balance of the statement
   const at = async (day: string) => {
     const res = await h.get(`/api/accounting/treasury/reconcile-balance?bankAccountId=${bank}&asOf=${day}`);
@@ -141,6 +152,7 @@ async function rowsThatAreNoMoney(w: World): Promise<string> {
   check('the balance before the rows', await at(d(6)), [200, 1_000_000]);
   check('the balance on the day of the rows', await at(d(5)), [200, 1_370_000]);
   check('the balance today is the card', await at(w.today), [200, await w.balance(bank)]);
+  check('of an account that does not exist', (await h.get(`/api/accounting/treasury/reconcile-balance?bankAccountId=999999999&asOf=${w.today}`)).status, 404);
   check('without a day', (await h.get(`/api/accounting/treasury/reconcile-balance?bankAccountId=${bank}`)).status, 400);
   const outsider = await h.sessionWith(['accounting.view']);
   check('without the key', (await h.get(`/api/accounting/treasury/reconcile-balance?bankAccountId=${bank}&asOf=${w.today}`, outsider)).status, 403);
@@ -186,8 +198,10 @@ async function payslipPayment(): Promise<string> {
     const asked = await admin.post(url, { reason: 'v12 matched' });
     const done = await admin.post(url, { reason: 'v12 matched', confirmMatched: true });
     const [row] = await q('SELECT status, reconciled FROM treasury_transactions WHERE id = $1', [transactionId]);
-    const got = [asked.status, codeOf(asked), done.status, row?.status, Number(row?.reconciled)];
-    const expected = [409, 'TREASURY_ROW_MATCHED', 200, 'voided', 0];
+    const [audit] = await q(`SELECT details FROM activity_logs WHERE action = 'DELETE' AND entity_id = $1 AND details->>'transactionId' = $2`, [String(id), String(transactionId)]);
+    const released = (audit?.details as { releasedMatches?: { id: number; reconciledBatch: string }[] } | undefined)?.releasedMatches?.map(m => [m.id, m.reconciledBatch]);
+    const got = [asked.status, codeOf(asked), done.status, row?.status, Number(row?.reconciled), released];
+    const expected = [409, 'TREASURY_ROW_MATCHED', 200, 'voided', 0, [[transactionId, 'v12-file']]];
     if (JSON.stringify(got) !== JSON.stringify(expected)) throw new Error(`the void of a matched payslip payment: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
     return 'a matched payslip payment is voided only when confirmed';
   });
@@ -202,9 +216,9 @@ export async function runBankStatementMatchTests(shouldRun: ShouldRun): Promise<
   }
   const rows = 'reg_bank_statement_match_rows_v12';
   if (shouldRun(rows, ...tags, 'permission')) {
-    await runCase(results, rows, 'v12: a voided row and its reversal are not matched with a statement, an old match on them is taken off, and the balance beside the statement is the one of that day', inWorld(rowsThatAreNoMoney));
+    await runCase(results, rows, 'v12: a voided row and its reversal are not matched with a statement, an old match on them is taken off, the statement line is recorded with a match, and the balance beside the statement is the one of that day', inWorld(rowsThatAreNoMoney));
   }
   const payslip = 'reg_payroll_payment_void_matched_v12';
-  if (shouldRun(payslip, ...tags, 'payroll')) await runCase(results, payslip, 'v12: a payslip payment matched with the bank statement is voided only when the match is confirmed', payslipPayment);
+  if (shouldRun(payslip, ...tags, 'payroll')) await runCase(results, payslip, 'v12: a payslip payment matched with the bank statement is voided only when the match is confirmed, and the audit holds the match', payslipPayment);
   return results;
 }

@@ -32,7 +32,6 @@ import {
   createTreasuryTxSchema,
   previewTreasurySchema,
   transferSchema,
-  reconcileSchema,
   reconcileChequesQuerySchema,
   voidTreasuryTxSchema,
   relinkTreasuryDocumentSchema,
@@ -44,7 +43,7 @@ import {
   updateChequeStatusSchema,
   nextBankCodeQuerySchema,
 } from './accounting.schemas.js';
-import { reconcileBalanceQuerySchema } from './bankStatement.schemas.js';
+import { reconcileBalanceQuerySchema, reconcileSchema } from './bankStatement.schemas.js';
 import { undoChequeClearingSchema } from './chequeClearingUndo.schemas.js';
 import { colleagueExpenseListSchema, colleagueExpenseSchema, colleagueExpenseVoidSchema, pettyCashExpenseSchema, pettyCashLinesSchema } from './pettyCash.schemas.js';
 import { createColleagueExpense, listColleagueExpenses, voidColleagueExpense } from '../../services/accounting/treasury/colleagueExpense.service.js';
@@ -284,13 +283,14 @@ router.get('/accounting/treasury/reconcile-balance', authorizePermission('accoun
 }));
 
 router.post('/accounting/treasury/reconcile', authorizePermission('accounting.treasury'), idempotency({ scope: 'accounting' }), validate(reconcileSchema), asyncHandler(async (req, res) => {
-  const { bankAccountId, txIds, chequeIds, batch, reconciled } = req.body;
+  const { bankAccountId, txIds, chequeIds, batch, lines, reconciled } = req.body;
   // v9.0.103 (TD-511): ممیزی فقط ردیف‌های تغییرکرده، درون همان تراکنش
   const result = await AccountingService.reconcileTransactions({
     bankAccountId,
     txIds,
     chequeIds,
     batch: batch || `stmt-${Date.now()}`,
+    lines,
     reconciled,
     req,
     userFullName: req.user?.fullName,

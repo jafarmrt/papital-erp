@@ -9,7 +9,7 @@ import { invalidateAfterReconciliation, invalidateAfterTreasuryChange } from './
 import { useOnDemandReport, type OnDemandReportSpec } from './useOnDemandReport';
 import type { TreasuryRelinkOption } from '../../lib/treasury/treasuryRelink';
 import type { CashFlowReport } from '../../lib/treasury/cashFlowReport';
-import type { BankBookBalance, ReconcilableCheque } from '../../lib/treasury/reconcilableCheque';
+import type { BankBookBalance, BankMatchLine, ReconcilableCheque } from '../../lib/treasury/reconcilableCheque';
 import type { StatutoryRemittanceKind, StatutoryRemittanceOptions } from '../../lib/treasury/statutoryRemittance';
 
 /**
@@ -171,6 +171,8 @@ export interface ReconcileVariables {
   chequeIds?: number[];
   batch: string;
   reconciled: boolean;
+  /** v12: the statement line of each new match */
+  lines?: BankMatchLine[];
 }
 
 // v8.0.74 (TD-340، تصمیم مالک محصول): مانده از تراکنش‌ها ساخته می‌شود و اختلاف با دفتر کل فقط گزارش می‌شود
@@ -228,9 +230,9 @@ export function useTreasuryMutations() {
 
   // V1.6.0: ثبت گروهی آشتی‌سنجی بانکی
   const reconcileTransactions = useMutation<unknown, unknown, ReconcileVariables>({
-    mutationFn: ({ bankAccountId, txIds, chequeIds, batch, reconciled }) => fetchJson('/accounting/treasury/reconcile', {
+    mutationFn: ({ bankAccountId, txIds, chequeIds, batch, reconciled, lines }) => fetchJson('/accounting/treasury/reconcile', {
       method: 'POST',
-      body: JSON.stringify({ bankAccountId, txIds, chequeIds: chequeIds ?? [], batch, reconciled }),
+      body: JSON.stringify({ bankAccountId, txIds, chequeIds: chequeIds ?? [], batch, reconciled, lines }),
     }),
     onSuccess: () => { void invalidateAfterReconciliation(queryClient); },
     onError: silentMutationError,

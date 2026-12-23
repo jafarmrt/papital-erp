@@ -13,6 +13,7 @@ import { downloadSheet } from '../../lib/excel/downloadSheet';
 import { toast } from 'react-hot-toast';
 import { confirmAction } from '../ConfirmDialogHost';
 import { errorMessageOf, getTodayJalaliDate } from '../../utils';
+import type { BankMatchLine } from '../../lib/treasury/reconcilableCheque';
 import { settlingSide } from '../../lib/treasury/foreignSettlement';
 import { treasuryExportFileName, treasuryExportRows } from '../../lib/treasury/treasuryExport';
 import { useAppCurrency } from '../../hooks/useAppCurrency';
@@ -69,7 +70,7 @@ export interface BankAndTreasuryTabProps {
   onCreateTreasuryTransaction: (data: any) => Promise<void>;
   onVoidTreasuryTransaction: (id: number, reason: string, confirmMatched?: boolean) => Promise<void>;
   onCreateTreasuryTransfer: (data: any) => Promise<void>;
-  onReconcileTransactions?: (bankAccountId: number, txIds: number[], batch: string, reconciled: boolean, chequeIds?: number[]) => Promise<void>;
+  onReconcileTransactions?: (bankAccountId: number, txIds: number[], batch: string, reconciled: boolean, chequeIds?: number[], lines?: BankMatchLine[]) => Promise<void>;
 }
 
 export function BankAndTreasuryTab({

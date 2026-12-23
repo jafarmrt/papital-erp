@@ -630,7 +630,7 @@ export class TreasuryTransactionService {
         if (side.id === original.id) originalReversal = treasuryRowDto(reversalRow, bank);
       }
       const reversal = originalReversal as TreasuryTransaction;
-      await auditTreasuryTransactionVoided(txEngine, params.audit, original, { id: reversal.id, transactionNumber: reversal.transactionNumber, voucherId: reversal.voucherId ?? null }, reason);
+      await auditTreasuryTransactionVoided(txEngine, params.audit, { voided: original, partner }, { id: reversal.id, transactionNumber: reversal.transactionNumber, voucherId: reversal.voucherId ?? null }, reason);
       return reversal;
     });
   }

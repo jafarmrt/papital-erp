@@ -1,9 +1,9 @@
 import { orm } from '../../../db/drizzle.js';
-import { cheques, treasuryTransactions } from '../../../db/schema.js';
+import { bankAccounts, cheques, treasuryTransactions } from '../../../db/schema.js';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import type { BankBookBalance, ReconcilableCheque } from '../../../lib/treasury/reconcilableCheque.js';
+import type { BankBookBalance, BankMatchLine, ReconcilableCheque } from '../../../lib/treasury/reconcilableCheque.js';
 import type { Request } from 'express';
-import { BusinessLogicError, ValidationError } from '../../../errors/customErrors.js';
+import { BusinessLogicError, NotFoundError, ValidationError } from '../../../errors/customErrors.js';
 import { logActivity } from '../../../lib/auditLogger.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { buildCashFlowReport } from './cashFlowReport.js';
@@ -14,6 +14,8 @@ export interface ReconcileParams {
   /** v10.0.254 (TD-971): چک‌های وصول‌شده همین حساب */
   chequeIds?: number[];
   batch: string;
+  /** v12: the statement line of a row, recorded in place of `batch` */
+  lines?: BankMatchLine[];
   reconciled: boolean;
   req?: Request;
   userFullName?: string;
@@ -69,6 +71,7 @@ export async function listReconcilableCheques(bankAccountId: number): Promise<Re
     statusHistory: cheques.statusHistory,
     partyName: cheques.partyName,
     reconciled: cheques.reconciled,
+    reconciledBatch: cheques.reconciledBatch,
   }).from(cheques)
     .where(and(eq(cheques.bankAccountId, bankAccountId), eq(cheques.status, 'passed'), eq(cheques.isDeleted, 0)))
     .orderBy(asc(cheques.id));
@@ -80,6 +83,7 @@ export async function listReconcilableCheques(bankAccountId: number): Promise<Re
     date: clearingDate(r.statusHistory, r.dueDate),
     partyName: r.partyName || '',
     reconciled: r.reconciled ?? 0,
+    reconciledBatch: r.reconciledBatch ?? '',
   }));
 }
 
@@ -88,6 +92,8 @@ export async function listReconcilableCheques(bankAccountId: number): Promise<Re
  * compares with the closing balance of the bank's statement; the closing balance of the cash flow report
  */
 export async function bankBookBalance(bankAccountId: number, asOf: string): Promise<BankBookBalance> {
+  const [account] = await orm.select({ id: bankAccounts.id }).from(bankAccounts).where(and(eq(bankAccounts.id, bankAccountId), eq(bankAccounts.isDeleted, 0)));
+  if (!account) throw new NotFoundError('حساب بانکی پیدا نشد');
   const report = await buildCashFlowReport({ endDate: asOf });
   const row = report.currencies.flatMap(c => c.accounts).find(a => a.accountId === bankAccountId);
   return { bankAccountId, asOf, balance: row?.closing ?? '0' };
@@ -151,7 +157,7 @@ export async function reconcileTreasuryRows(params: ReconcileParams): Promise<Re
       const alreadyReconciledRow = [...rows, ...chequeRows].find(r => r.reconciled === 1);
       if (alreadyReconciledRow) {
         throw new BusinessLogicError(
-          `تراکنش شماره «${alreadyReconciledRow.transactionNumber}» قبلاً در دسته «${alreadyReconciledRow.reconciledBatch || 'نامشخص'}» تطبیق داده شده است و امکان تطبیق مجدد ندارد.`
+          `«${alreadyReconciledRow.transactionNumber}» پیش‌تر با صورت‌حساب بانک تطبیق داده شده است. برای تطبیق دوباره، اول تطبیق ثبت‌شده‌اش را بردارید.`
         );
       }
     }
@@ -159,19 +165,21 @@ export async function reconcileTreasuryRows(params: ReconcileParams): Promise<Re
     const changed = rows.filter(r => (r.reconciled === 1) !== params.reconciled);
     const changedCheques = chequeRows.filter(r => (r.reconciled === 1) !== params.reconciled);
     const reconciledAt = params.reconciled ? new Date().toISOString() : '';
-    const batch = params.reconciled ? (params.batch || '') : '';
-    const state = { reconciled: params.reconciled ? 1 : 0, reconciledAt, reconciledBatch: batch };
+    const lineOf = new Map((params.lines ?? []).map(l => [`${l.kind}:${l.id}`, l.line]));
+    const stateOf = (kind: BankMatchLine['kind'], id: number) => ({
+      reconciled: params.reconciled ? 1 : 0, reconciledAt, reconciledBatch: params.reconciled ? lineOf.get(`${kind}:${id}`) ?? (params.batch || '') : '',
+    });
     for (const row of changed) {
-      await tx.update(treasuryTransactions).set(state).where(eq(treasuryTransactions.id, row.id));
+      await tx.update(treasuryTransactions).set(stateOf('treasury', row.id)).where(eq(treasuryTransactions.id, row.id));
     }
     for (const row of changedCheques) {
-      await tx.update(cheques).set(state).where(eq(cheques.id, row.id));
+      await tx.update(cheques).set(stateOf('cheque', row.id)).where(eq(cheques.id, row.id));
     }
 
     const changedCount = changed.length + changedCheques.length;
     if (changedCount > 0) {
-      const snapshot = (list: typeof chequeRows, after: boolean) => list.map(r => after
-        ? { id: r.id, transactionNumber: r.transactionNumber, ...state }
+      const snapshot = (kind: BankMatchLine['kind'], list: typeof chequeRows, after: boolean) => list.map(r => after
+        ? { id: r.id, transactionNumber: r.transactionNumber, ...stateOf(kind, r.id) }
         : { id: r.id, transactionNumber: r.transactionNumber, reconciled: r.reconciled ?? 0, reconciledAt: r.reconciledAt, reconciledBatch: r.reconciledBatch });
       await logActivity({
         tx,
@@ -187,10 +195,10 @@ export async function reconcileTreasuryRows(params: ReconcileParams): Promise<Re
           reconciled: params.reconciled,
           changedIds: changed.map(r => r.id),
           changedChequeIds: changedCheques.map(r => r.id),
-          before: snapshot(changed, false),
-          after: snapshot(changed, true),
-          chequesBefore: snapshot(changedCheques, false),
-          chequesAfter: snapshot(changedCheques, true),
+          before: snapshot('treasury', changed, false),
+          after: snapshot('treasury', changed, true),
+          chequesBefore: snapshot('cheque', changedCheques, false),
+          chequesAfter: snapshot('cheque', changedCheques, true),
         },
       });
     }

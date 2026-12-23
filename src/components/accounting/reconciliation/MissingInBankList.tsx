@@ -19,7 +19,10 @@ export function MissingInBankList({ missing, money }: { missing: TreasuryTxCandi
           <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
             {missing.map(t => (
               <tr key={candidateKey(t)}>
-                <td className="p-2.5 font-bold"><bdi>{t.transactionNumber}</bdi></td>
+                <td className="p-2.5">
+                  <bdi className="font-bold">{t.transactionNumber}</bdi>
+                  {t.reconciled ? <span className="block text-[11px] text-amber-700 dark:text-amber-300">پیش‌تر تطبیق داده شده، ولی ردیفش در این فایل نیست</span> : null}
+                </td>
                 <td className="p-2.5">{t.type === 'receipt' ? 'دریافت' : 'پرداخت'}</td>
                 <td className="p-2.5 whitespace-nowrap">{formatPersianDate(t.date)}</td>
                 <td className="p-2.5">{t.partyName || '—'}</td>

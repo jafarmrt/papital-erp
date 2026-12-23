@@ -18,6 +18,11 @@ vi.mock('../../hooks/useAppCurrency', async () => {
   return { useAppCurrency: () => 'IRR', useRialDisplay: () => rialDisplayOf('IRR') };
 });
 const confirmAction = vi.fn(async (_options: { title: string; message: string }) => true);
+const toastError = vi.fn();
+vi.mock('react-hot-toast', () => {
+  const toast = { error: (text: string) => toastError(text), success: () => undefined };
+  return { default: toast, toast };
+});
 vi.mock('../../components/ConfirmDialogHost', () => ({ confirmAction: (options: { title: string; message: string }) => confirmAction(options) }));
 
 import { ApiError } from '../../api';
@@ -77,7 +82,7 @@ describe('the bank reconciliation window', () => {
 
   it('matches one line with several rows by hand only when their sum is its amount, and records them', async () => {
     await readFile();
-    fireEvent.click(lineOf(3).getByRole('button', { name: 'انتخاب دستی' }));
+    fireEvent.click(lineOf(3).getByRole('button', { name: /^انتخاب دستی/ }));
     const panel = within(screen.getByRole('region', { name: 'انتخاب دستی تراکنش' }));
     const accept = panel.getByRole<HTMLButtonElement>('button', { name: 'همین است' });
     fireEvent.click(panel.getByRole('checkbox', { name: /TR-2/ }));
@@ -87,7 +92,10 @@ describe('the bank reconciliation window', () => {
     fireEvent.click(accept);
     expect(lineOf(3).getByText('TR-2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /ثبت تطبیق ۳ تراکنش/ }));
-    await waitFor(() => expect(onReconcile).toHaveBeenCalledWith(4, [1, 2, 3], expect.stringMatching(/^reconcile-/), true, []));
+    await waitFor(() => expect(onReconcile).toHaveBeenCalledWith(4, [1, 2, 3], expect.stringMatching(/^reconcile-/), true, [], [
+      { kind: 'treasury', id: 1, line: '2026-09-06 +1000000 99991/4000000' },
+      { kind: 'treasury', id: 2, line: '2026-09-06 +500000 /4500000' }, { kind: 'treasury', id: 3, line: '2026-09-06 +500000 /4500000' },
+    ]));
     await waitFor(() => expect(screen.queryByRole('button', { name: /ثبت تطبیق/ })).toBeNull());
     expect(lineOf(3).getByText(/پیش‌تر ثبت شده/)).toBeTruthy();
   });
@@ -95,10 +103,10 @@ describe('the bank reconciliation window', () => {
   it('takes a recorded match off on the server and a new one only in the window', async () => {
     answers['/accounting/treasury?'] = [row(1, 1_000_000, { trackingNumber: '99991', reconciled: 1 }), row(5, 500_000)];
     await readFile();
-    fireEvent.click(lineOf(3).getByRole('button', { name: 'برداشتن تطبیق' }));
+    fireEvent.click(lineOf(3).getByRole('button', { name: /^برداشتن تطبیق/ }));
     expect(lineOf(3).getByText('در برنامه نیست')).toBeTruthy();
     expect(onReconcile).not.toHaveBeenCalled();
-    fireEvent.click(lineOf(2).getByRole('button', { name: 'برداشتن تطبیق' }));
+    fireEvent.click(lineOf(2).getByRole('button', { name: /^برداشتن تطبیق/ }));
     await waitFor(() => expect(onReconcile).toHaveBeenCalledWith(4, [1], '', false, []));
     await waitFor(() => expect(lineOf(2).getByText('در برنامه نیست')).toBeTruthy());
     expect(confirmAction).toHaveBeenCalledTimes(1);
@@ -113,12 +121,46 @@ describe('the bank reconciliation window', () => {
   });
 
   it('says why a file cannot be read', async () => {
-    answers['/accounting/treasury?'] = new ApiError('سرور پاسخ نداد');
+    answers['/accounting/treasury?'] = new ApiError('the server did not answer');
     show(<BankReconciliationModal isOpen onClose={() => undefined} bankAccounts={[account]} initialBankAccountId={4} />);
     fireEvent.change(screen.getByLabelText('فایل صورت‌حساب بانک'), { target: { files: [new File([FILE], 'mellat.csv')] } });
     await waitFor(() => expect(fetchJson).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /فایل اکسل یا CSV/ }).disabled).toBe(false));
+    expect(toastError).toHaveBeenCalledWith('the server did not answer');
     expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('offers no other row over a recorded match before that match is taken off', async () => {
+    answers['/accounting/treasury?'] = [row(1, 1_000_000, { trackingNumber: '99991', reconciled: 1 }), row(5, 500_000)];
+    await readFile();
+    expect(lineOf(2).queryByRole('button', { name: /^انتخاب دستی/ })).toBeNull();
+    fireEvent.click(lineOf(1).getByRole('button', { name: 'انتخاب دستی، ردیف ۱' }));
+    expect(screen.getByRole('region', { name: 'انتخاب دستی تراکنش' })).toBeTruthy();
+  });
+
+  it('finds a line by its amount as it is written on the screen', async () => {
+    await readFile();
+    for (const text of ['۵۰۰٬۰۰۰', '500,000', '500000']) {
+      fireEvent.change(screen.getByLabelText('جست‌وجو در ردیف‌ها'), { target: { value: text } });
+      expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
+      expect(lineOf(1).getByText('تسویه کارتخوان')).toBeTruthy();
+    }
+  });
+
+  it('lets the user pick the header row and the columns when it finds none', async () => {
+    show(<BankReconciliationModal isOpen onClose={() => undefined} bankAccounts={[account]} initialBankAccountId={4} />);
+    const file = ['گزارش,بانک,,', 'روز ثبت,متن,آمد,رفت', '1405/06/15,حواله,1000000,', '1405/06/15,حواله,,7000'].join('\n');
+    fireEvent.change(screen.getByLabelText('فایل صورت‌حساب بانک'), { target: { files: [new File([file], 'other.csv')] } });
+    await screen.findByText(/سطر عنوان ستون‌ها در این برگه پیدا نشد/);
+    const pick = async (label: string, value: string) => {
+      fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+      await waitFor(() => expect(screen.getByLabelText<HTMLSelectElement>(label).disabled).toBe(false));
+    };
+    await pick('سطر عنوان ستون‌ها', '1');
+    await pick('تاریخ', '0');
+    await pick('مبلغ واریز', '2');
+    await pick('مبلغ برداشت', '3');
+    expect(within(await screen.findByRole('table')).getAllByRole('row')).toHaveLength(3);
   });
 });
 

@@ -1,4 +1,5 @@
-import { toEnglishDigits, jalaliToIsoDate, parseCleanNumber } from '../../../utils';
+import { toEnglishDigits, jalaliToIsoDate } from '../../../utils';
+import type { BankMatchLine } from '../../../lib/treasury/reconcilableCheque';
 
 export interface StatementRow {
   rowNo: number;
@@ -13,9 +14,15 @@ export interface StatementRow {
   balance?: number;
   /** v12: the line of the row in the sheet */
   line?: number;
+  /**
+   * v12: what tells this line from every other one of the account: its day, side, amount, number and balance (`lineBase`).
+   * It is recorded with the match, so the same line in any later file is known again, whatever its place there.
+   */
+  key?: string;
 }
 
-export type MatchQuality = 'tracking' | 'amount_date' | 'manual' | 'none';
+/** `recorded`: the line is the one the match was recorded with */
+export type MatchQuality = 'recorded' | 'tracking' | 'amount_date' | 'manual' | 'none';
 
 export interface ReconcileMatchedRow extends StatementRow {
   /** v12: the rows of the program this line stands for; the fields below are those of the first */
@@ -50,28 +57,12 @@ export interface TreasuryTxCandidate {
   /** v12: set on the row that voids another one */
   reversalOfId?: number | null;
   reconciled?: number | boolean | null;
+  /** v12: the statement line it was matched with (`StatementRow.key`), or the name of the group it was matched in before v12 */
+  reconciledBatch?: string | null;
   status?: string | null;
   isDeleted?: number | null;
   /** v12: an old row of method «cheque» is not in the account's balance; its cheque is */
   method?: string | null;
-}
-
-/**
- * پاکسازی مقادیر عددی مبلغ و تبدیل به عدد خالص مثبت
- */
-export function parseCleanAmount(raw: unknown): number {
-  if (raw === null || raw === undefined || raw === '') return 0;
-  if (typeof raw === 'number') return Math.abs(raw);
-  
-  let str = toEnglishDigits(String(raw)).trim();
-  // مدیریت اعداد داخل پرانتز در حسابداری (100,000) به معنای منفی
-  if (str.startsWith('(') && str.endsWith(')')) {
-    str = str.slice(1, -1);
-  }
-  // حذف جداکننده‌ها و کاراکترهای غیرعددی (بجز اعشار)
-  str = str.replace(/,/g, '').replace(/[^\d.-]/g, '');
-  const n = parseCleanNumber(str, 0);
-  return Math.abs(n);
 }
 
 /**
@@ -176,6 +167,15 @@ export const standsForMoney = (t: TreasuryTxCandidate) => t.status !== 'voided' 
 /** two amounts closer than this are one: a rial for a rial account, less than a cent for a foreign one */
 export const amountTolerance = (rialAccount: boolean) => (rialAccount ? 1 : 0.005);
 
+/** the first part of a line's key: its day, side and amount */
+export const lineBase = (row: Pick<StatementRow, 'date' | 'type' | 'amount'>) => `${row.date} ${row.type === 'receipt' ? '+' : '-'}${row.amount}`;
+
+/** the statement line a row was matched with, as its key and that key's day, side and amount; null for a match from before v12 */
+export function recordedLine(t: TreasuryTxCandidate): { key: string; base: string; day: string } | null {
+  const found = isMatched(t) ? /^((\d{4}-\d{2}-\d{2}) [+-][\d.]+) /.exec(t.reconciledBatch ?? '') : null;
+  return found ? { key: found.input, base: found[1], day: found[2] } : null;
+}
+
 /** the digits of a number without its leading zeros, or empty when it is too short to tell two payments apart */
 function trackingDigits(value: string | null | undefined): string {
   const digits = toEnglishDigits(value || '').replace(/\D/g, '');
@@ -183,25 +183,32 @@ function trackingDigits(value: string | null | undefined): string {
   return digits.length >= TRACKING_MIN_DIGITS && bare ? bare : '';
 }
 
+/** the long numbers of a line's text: many banks write the cheque or the tracking number only there */
+const numbersInText = (text: string) => (toEnglishDigits(text).match(/\d{5,}/g) ?? []).map(trackingDigits);
+
+const dayNumber = (day: string): number => {
+  const iso = normalizeDateToIso(day);
+  return iso ? Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS) : Number.NaN;
+};
+const daysApart = (a: number, b: number) => (Number.isNaN(a) || Number.isNaN(b) ? 999 : Math.abs(a - b));
+
+interface Line { row: StatementRow; day: number; key: string; tracking: string; cheque: string; inText: string[] }
+interface Candidate { t: TreasuryTxCandidate; day: number; key: string; own: string; recorded: ReturnType<typeof recordedLine> }
+
 /**
  * What the numbers of a line and of a row of the program say: the same payment, two different ones, or nothing. A cheque
  * is known by its own number, which banks write in the column of the cheque or of the tracking number.
  */
-function numbersSay(row: StatementRow, t: TreasuryTxCandidate): 'same' | 'other' | 'nothing' {
+function numbersSay(line: Line, { t, own }: Candidate): 'same' | 'other' | 'nothing' {
   const isCheque = t.source === 'cheque';
-  const own = trackingDigits(isCheque ? t.chequeNumber : t.trackingNumber);
   if (!own) return 'nothing';
-  const line = trackingDigits(row.tracking);
-  const cheque = trackingDigits(row.chequeNumber);
-  if (own === line || (isCheque && own === cheque) || numbersInText(row.description).includes(own)) return 'same';
-  return (isCheque ? cheque : line) ? 'other' : 'nothing';
+  if (own === line.tracking || (isCheque && own === line.cheque) || line.inText.includes(own)) return 'same';
+  return (isCheque ? line.cheque : line.tracking) ? 'other' : 'nothing';
 }
 
-/** the long numbers of a line's text: many banks write the cheque or the tracking number only there */
-const numbersInText = (text: string) => (toEnglishDigits(text).match(/\d{5,}/g) ?? []).map(trackingDigits);
-
-function matchedRow(row: StatementRow, matched: TreasuryTxCandidate[], quality: MatchQuality, days?: number): ReconcileMatchedRow {
+function matchedRow(row: StatementRow, matched: TreasuryTxCandidate[], quality: MatchQuality): ReconcileMatchedRow {
   const [first] = matched;
+  const days = matched.length === 1 ? daysApart(dayNumber(row.date), dayNumber(first.date)) : 999;
   return {
     ...row,
     matched,
@@ -212,52 +219,83 @@ function matchedRow(row: StatementRow, matched: TreasuryTxCandidate[], quality: 
     matchedTxParty: first.partyName || 'طرف‌حساب مشخص‌نشده',
     matchQuality: quality,
     alreadyReconciled: matched.every(isMatched),
-    dateDiffDays: quality === 'amount_date' ? days : undefined,
+    dateDiffDays: days < 999 ? days : undefined,
   };
 }
 
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** every line beside every row of its side and amount, the nearest days first; the place of a line in the file decides nothing */
+function pairsOf(lines: Line[], candidates: Candidate[], tolerance: number) {
+  const bucket = (type: string, amount: number) => `${type}:${amount}`;
+  const byAmount = new Map<string, Candidate[]>();
+  for (const c of candidates) {
+    const at = bucket(c.t.type, Math.floor(Number(c.t.amount)));
+    byAmount.set(at, [...(byAmount.get(at) ?? []), c]);
+  }
+  return lines.flatMap(line => [-1, 0, 1].flatMap(step => byAmount.get(bucket(line.row.type, Math.floor(line.row.amount) + step)) ?? [])
+    .filter(c => Math.abs(Number(c.t.amount) - line.row.amount) < tolerance)
+    .map(c => ({ line, c, says: numbersSay(line, c), days: daysApart(line.day, c.day) })))
+    // of two rows as near as each other the one already matched keeps its line, so the same file read twice records nothing new
+    .sort((a, b) => a.days - b.days || Number(isMatched(b.c.t)) - Number(isMatched(a.c.t)) || a.line.day - b.line.day || a.c.day - b.c.day
+      || byText(a.line.key, b.line.key) || a.line.row.rowNo - b.line.row.rowNo || a.c.t.id - b.c.t.id || byText(a.c.key, b.c.key));
+}
+
 /**
- * The automatic match of a statement (v12, full review fixes, package 7). The whole file is matched in two rounds, never
- * line by line: first every line whose tracking or cheque number and amount are those of a row, then what is left by
- * amount and nearest day (at most two days apart), never with a row whose own number says that it is another payment;
- * such a row is only suggested, and the user decides.
+ * The automatic match of a statement (v12, full review fixes, package 7). The whole file is matched in rounds, never line by
+ * line: first the lines that a match was recorded with, then every line whose tracking or cheque number and amount are those
+ * of a row, then what is left by amount and nearest day (at most two days apart), never with a row whose own number says
+ * that it is another payment; such a row is only suggested, and the user decides. A row recorded with one line is never
+ * given to another line in silence.
  */
 export function matchStatementWithTransactions(
   statementRows: StatementRow[],
   transactions: TreasuryTxCandidate[],
   tolerance = amountTolerance(true),
 ): ReconcileMatchedRow[] {
-  const candidates = transactions.filter(standsForMoney);
-  const pairs = statementRows.flatMap((row, line) => candidates
-    .filter(t => t.type === row.type && Math.abs(Number(t.amount) - row.amount) < tolerance)
-    .map(t => ({ line, t, key: candidateKey(t), says: numbersSay(row, t), days: calculateDateDiffDays(row.date, t.date) })));
-  // of two rows as near as each other the one already matched keeps its line, so the same file read twice records nothing new
-  const nearestFirst = pairs.sort((a, b) => a.days - b.days || Number(isMatched(b.t)) - Number(isMatched(a.t)) || a.line - b.line || a.t.id - b.t.id);
-
-  const chosen = new Map<number, { t: TreasuryTxCandidate; quality: MatchQuality; days: number }>();
+  const lines = statementRows.map((row): Line => ({
+    row, day: dayNumber(row.date), key: row.key ?? '', tracking: trackingDigits(row.tracking), cheque: trackingDigits(row.chequeNumber), inText: numbersInText(row.description),
+  }));
+  const candidates = transactions.filter(standsForMoney).map((t): Candidate => ({
+    t, day: dayNumber(t.date), key: candidateKey(t), own: trackingDigits(t.source === 'cheque' ? t.chequeNumber : t.trackingNumber), recorded: recordedLine(t),
+  }));
+  const chosen = new Map<Line, { matched: TreasuryTxCandidate[]; quality: MatchQuality }>();
   const used = new Set<string>();
-  const take = (quality: MatchQuality, fits: (p: (typeof pairs)[number]) => boolean) => {
-    for (const p of nearestFirst) {
-      if (chosen.has(p.line) || used.has(p.key) || !fits(p)) continue;
-      chosen.set(p.line, { t: p.t, quality, days: p.days });
-      used.add(p.key);
-    }
+  const give = (line: Line, list: Candidate[], quality: MatchQuality) => {
+    chosen.set(line, { matched: list.map(c => c.t), quality });
+    list.forEach(c => used.add(c.key));
   };
-  take('tracking', p => p.says === 'same');
-  take('amount_date', p => p.says === 'nothing' && p.days <= MATCH_MAX_DAYS);
 
-  const left = new Map<number, TreasuryTxCandidate>();
-  for (const p of nearestFirst) {
-    if (!left.has(p.line) && p.days <= MATCH_MAX_DAYS && !used.has(p.key) && !isMatched(p.t)) left.set(p.line, p.t);
+  const recorded = new Map<string, Candidate[]>();
+  for (const c of candidates) if (c.recorded) recorded.set(c.recorded.key, [...(recorded.get(c.recorded.key) ?? []), c]);
+  for (const line of lines) {
+    const list = line.key ? recorded.get(line.key) : undefined;
+    if (!list) continue;
+    give(line, list, 'recorded');
+    recorded.delete(line.key);
   }
 
-  return statementRows.map((row, line) => {
+  const nearestFirst = pairsOf(lines, candidates, tolerance);
+  const take = (quality: MatchQuality, fits: (p: (typeof nearestFirst)[number]) => boolean) => {
+    for (const p of nearestFirst) if (!chosen.has(p.line) && !used.has(p.c.key) && fits(p)) give(p.line, [p.c], quality);
+  };
+  take('tracking', p => p.says === 'same');
+  // the same line from a file with other columns (no balance, another number) has another key but the same day, side and amount
+  for (const [key, list] of [...recorded].sort((a, b) => byText(a[0], b[0]))) {
+    const line = list.some(c => used.has(c.key)) ? undefined : lines.filter(l => !chosen.has(l) && l.key && lineBase(l.row) === list[0].recorded?.base).sort((a, b) => byText(a.key, b.key))[0];
+    if (line) { give(line, list, 'recorded'); recorded.delete(key); }
+  }
+  take('amount_date', p => p.says === 'nothing' && p.days <= MATCH_MAX_DAYS && !p.c.recorded);
+
+  const left = new Map<Line, TreasuryTxCandidate>();
+  for (const p of nearestFirst) {
+    if (!left.has(p.line) && p.days <= MATCH_MAX_DAYS && !used.has(p.c.key) && !isMatched(p.c.t)) left.set(p.line, p.c.t);
+  }
+
+  return lines.map(line => {
     const match = chosen.get(line);
-    if (!match) {
-      const near = left.get(line);
-      return { ...row, matched: [], matchedTxId: null, matchQuality: 'none', alreadyReconciled: false, suggestion: near };
-    }
-    return matchedRow(row, [match.t], match.quality, match.days);
+    if (match) return matchedRow(line.row, match.matched, match.quality);
+    return { ...line.row, matched: [], matchedTxId: null, matchQuality: 'none', alreadyReconciled: false, suggestion: left.get(line) };
   });
 }
 
@@ -285,11 +323,13 @@ export function reconcileStatement(
   });
 }
 
+const newMatches = (rows: ReconcileMatchedRow[]) => rows.filter(r => !r.alreadyReconciled).flatMap(r => r.matched.filter(t => !isMatched(t)).map(t => ({ t, line: r.key ?? '' })));
+
 /** v10.0.254 (TD-971): شناسه‌های ردیف‌های تازه تطبیق‌یافته، جدا برای تراکنش خزانه و چک */
-export function newMatchedIdsBySource(rows: ReconcileMatchedRow[]): { txIds: number[]; chequeIds: number[] } {
-  const fresh = rows.filter(r => !r.alreadyReconciled).flatMap(r => r.matched).filter(t => !isMatched(t));
-  return idsBySource(fresh);
-}
+export const newMatchedIdsBySource = (rows: ReconcileMatchedRow[]): { txIds: number[]; chequeIds: number[] } => idsBySource(newMatches(rows).map(m => m.t));
+
+/** v12: the statement line behind each new match, which is recorded with it */
+export const newMatchedLines = (rows: ReconcileMatchedRow[]): BankMatchLine[] => newMatches(rows).filter(m => m.line).map(({ t, line }) => ({ kind: t.source ?? 'treasury', id: t.id, line }));
 
 export function idsBySource(list: TreasuryTxCandidate[]): { txIds: number[]; chequeIds: number[] } {
   return {

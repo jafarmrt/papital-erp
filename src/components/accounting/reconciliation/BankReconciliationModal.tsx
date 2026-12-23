@@ -5,10 +5,12 @@ import type { BankAccount } from '../../../types';
 import { errorMessageOf, formatPersianNumber } from '../../../utils';
 import { isRialCurrency } from '../../../lib/rialDisplay';
 import { searchMatches } from '../../../lib/search/searchText';
+import type { BankMatchLine } from '../../../lib/treasury/reconcilableCheque';
 import { useRialDisplay } from '../../../hooks/useAppCurrency';
 import { confirmAction } from '../../ConfirmDialogHost';
 import { Modal } from '../../common/Modal';
-import { amountTolerance, candidateKey, idsBySource, newMatchedIdsBySource, standsForMoney, type ReconcileMatchedRow } from './bankStatementMatcher';
+import { amountMatches } from './bankStatementCells';
+import { amountTolerance, candidateKey, idsBySource, newMatchedIdsBySource, newMatchedLines, standsForMoney, type ReconcileMatchedRow } from './bankStatementMatcher';
 import type { StatementColumns } from './bankStatementTable';
 import { useBankStatement } from './useBankStatement';
 import { ManualMatchPanel } from './ManualMatchPanel';
@@ -23,7 +25,7 @@ interface BankReconciliationModalProps {
   onClose: () => void;
   bankAccounts: BankAccount[];
   initialBankAccountId?: number | string;
-  onReconcileTransactions?: (bankAccountId: number, txIds: number[], batch: string, reconciled: boolean, chequeIds?: number[]) => Promise<void>;
+  onReconcileTransactions?: (bankAccountId: number, txIds: number[], batch: string, reconciled: boolean, chequeIds?: number[], lines?: BankMatchLine[]) => Promise<void>;
 }
 
 type Segment = 'all' | 'matched' | 'onlyBank' | 'onlyProgram';
@@ -53,10 +55,10 @@ export function BankReconciliationModal({ isOpen, onClose, bankAccounts, initial
     const used = new Set(rows.flatMap(r => r.matched).map(candidateKey));
     return (loaded?.candidates ?? []).filter(t => standsForMoney(t) && !used.has(candidateKey(t)));
   }, [loaded, rows]);
-  const shown = useMemo(() => rows
+  const shown = rows
     .filter(r => segment === 'all' || (segment === 'matched') === (r.matched.length > 0))
-    .filter(r => searchMatches(search, r.description, r.tracking, r.chequeNumber, String(r.amount), ...r.matched.flatMap(t => [t.transactionNumber, t.partyName]))), [rows, segment, search]);
-  const shownMissing = useMemo(() => missing.filter(t => searchMatches(search, t.transactionNumber, t.partyName, t.trackingNumber, String(t.amount))), [missing, search]);
+    .filter(r => amountMatches(search, r.amount, money(r.amount)) || searchMatches(search, r.description, r.tracking, r.chequeNumber, ...r.matched.flatMap(t => [t.transactionNumber, t.partyName])));
+  const shownMissing = missing.filter(t => amountMatches(search, t.amount, money(t.amount)) || searchMatches(search, t.transactionNumber, t.partyName, t.trackingNumber));
 
   // a line whose match changed elsewhere, or a statement read again, closes the panel of the manual match
   useEffect(() => { setPickingFor(null); }, [loaded?.reading]);
@@ -76,10 +78,11 @@ export function BankReconciliationModal({ isOpen, onClose, bankAccounts, initial
 
   const readFile = (file: File) => run('reading', async () => {
     const next = await statement.readFile(file);
-    if (next.reading.rows.length === 0) toast.error('هیچ ردیفی از این فایل خوانده نشد. ستون‌ها را در همین پنجره ببینید و درست کنید.');
+    if (next.reading.rows.length === 0) toast.error('هیچ ردیفی از این فایل خوانده نشد. سطر عنوان و ستون‌ها را در همین پنجره ببینید و درست کنید.');
   }, 'خطا در خواندن فایل صورت‌حساب');
 
-  const changeColumns = (columns: StatementColumns) => run('reading', async () => { await statement.changeColumns(columns); }, 'خطا در خواندن دوبارهٔ فایل');
+  const changeColumns = (columns: StatementColumns) => run('reading', () => statement.changeColumns(columns), 'خطا در خواندن دوبارهٔ فایل');
+  const changeTable = (sheet: number, header?: number) => run('reading', () => statement.changeTable(sheet, header), 'خطا در خواندن دوبارهٔ فایل');
 
   const save = async () => {
     if (!onReconcileTransactions || accountId === null) return;
@@ -89,8 +92,9 @@ export function BankReconciliationModal({ isOpen, onClose, bankAccounts, initial
     });
     if (!ok) return;
     await run('saving', async () => {
-      await onReconcileTransactions(accountId, fresh.txIds, `reconcile-${Date.now()}`, true, fresh.chequeIds);
-      statement.markReconciled(rows.flatMap(r => r.matched), true);
+      const lines = newMatchedLines(rows);
+      await onReconcileTransactions(accountId, fresh.txIds, `reconcile-${Date.now()}`, true, fresh.chequeIds, lines);
+      statement.markReconciled(new Map(lines.map(l => [`${l.kind}:${l.id}`, l.line])));
       toast.success(`تطبیق ${formatPersianNumber(freshCount)} تراکنش ثبت شد.`);
     }, 'خطا در ثبت تطبیق');
   };
@@ -106,7 +110,7 @@ export function BankReconciliationModal({ isOpen, onClose, bankAccounts, initial
     await run('saving', async () => {
       const { txIds, chequeIds } = idsBySource(recorded);
       await onReconcileTransactions(accountId, txIds, '', false, chequeIds);
-      statement.markReconciled(recorded, false);
+      statement.markReconciled(new Map(recorded.map(t => [candidateKey(t), null])));
       statement.choose(row.rowNo, []);
       toast.success('تطبیق برداشته شد.');
     }, 'خطا در برداشتن تطبیق');
@@ -174,11 +178,13 @@ export function BankReconciliationModal({ isOpen, onClose, bankAccounts, initial
       {loaded && (
         <StatementReadingPanel
           key={loaded.fileName}
+          sheets={loaded.sheets}
           table={loaded.table}
           columns={loaded.columns}
           reading={loaded.reading}
           busy={busy !== null}
           onColumnsChange={columns => { void changeColumns(columns); }}
+          onTableChange={(sheet, header) => { void changeTable(sheet, header); }}
         />
       )}
 
