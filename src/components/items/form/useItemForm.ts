@@ -70,6 +70,8 @@ export function useItemForm({
   const [unitChange, setUnitChange] = useState<ItemUnitChange | null>(null);
   const [unitConfirmed, setUnitConfirmed] = useState(false);
   // V10-2.1: رزرو اتمیک شماره سری (POST consume) — با ویرایش دستی سری، رزرو باطل می‌شود
+  // the serial arrives late but is the user's work: it is used up on the server, so closing the window asks
+  const [reservesAsked, setReservesAsked] = useState(0);
   const [productSerialReserved, setProductSerialReserved] = useState(false);
   const [rawSerialReserved, setRawSerialReserved] = useState(false);
 
@@ -198,8 +200,10 @@ export function useItemForm({
 
   /** V10-2.1: تخصیص اتمیک شماره سری بعدی محصول (POST consume) */
   const handleReserveProductCode = async () => {
+    setReservesAsked(count => count + 1);
     const parts = await reserveNextProductCode(productYear, productCatPrefix, productTransferCode);
     if (!parts) {
+      setReservesAsked(count => count - 1);
       toast.error('خطا در دریافت شماره سری بعدی از سرور');
       return;
     }
@@ -214,8 +218,10 @@ export function useItemForm({
 
   /** V10-2.1: تخصیص اتمیک شماره سری بعدی ماده اولیه (POST consume) */
   const handleReserveRawCode = async () => {
+    setReservesAsked(count => count + 1);
     const parts = await reserveNextRawCode(rawPrefix);
     if (!parts) {
+      setReservesAsked(count => count - 1);
       toast.error('خطا در دریافت شماره سری بعدی از سرور');
       return;
     }
@@ -336,6 +342,7 @@ export function useItemForm({
     handleReserveProductCode,
     handleReserveRawCode,
     productSerialReserved,
+    reservesAsked,
     rawSerialReserved,
     handleImageChange,
     parseMultiValue,

@@ -10,6 +10,7 @@ import {
   settlementPartsFor, settlementPartsProblem, type SettlementAllocationInput, type SettlementMode,
 } from '../../../lib/treasury/settlementAllocation';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import { SettlementAllocationList } from './SettlementAllocationField';
 
 /** The recorded receipt, payment or cheque the window changes */
@@ -51,12 +52,13 @@ export const SettlementAllocationModal: React.FC<{
     setLoadedFor(targetKey);
   }, [targetKey, docs, options.isLoading, options.isError, loadedFor]);
 
+  const closeNow = () => { setLoadedFor(null); onClose(); };
+  const close = useAskBeforeClose(closeNow, { mode, manual }, { open: target !== null });
   if (!target) return null;
   const ready = loadedFor === targetKey;
   const parts = settlementPartsFor(mode, docs, target.amount, manual);
   const problem = settlementPartsProblem(parts, target.amount, docs);
 
-  const close = () => { setLoadedFor(null); onClose(); };
   const save = async () => {
     if (problem) {
       toast.error(problem);
@@ -65,7 +67,7 @@ export const SettlementAllocationModal: React.FC<{
     try {
       await replace.mutateAsync({ source: { kind: target.kind, id: target.id }, allocations: parts });
       toast.success(parts.length > 0 ? 'سهم فاکتورها ذخیره شد.' : 'همه مبلغ علی‌الحساب شد.');
-      close();
+      closeNow();
     } catch (err) {
       toast.error(errorMessageOf(err) || 'سهم فاکتورها ذخیره نشد.');
     }

@@ -12,6 +12,7 @@ import { PASSWORD_HINT, newPasswordError } from '../lib/auth/passwordPolicy';
 import { mustChangePassword } from '../lib/auth/passwordReset';
 import { FULL_NAME_MAX_LENGTH, isProfileImageType, PROFILE_IMAGE_ACCEPT, PROFILE_IMAGE_HINT, PROFILE_IMAGE_TYPE_MESSAGE } from '../lib/users/profileFields';
 import { DialogLayer } from './common/DialogLayer';
+import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 import { MessengerLinksPanel } from './messenger/MessengerLinksPanel';
 import { SocialPreferencesPanel } from './dashboard/social/SocialPreferencesPanel';
 import { UserSessionsPanel } from './users/UserSessionsPanel';
@@ -69,6 +70,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
     if (isOpen) fillForm();
   }, [isOpen]);
 
+  const close = useAskBeforeClose(onClose, [fullName, avatarPreview, currentPassword, newPassword, confirmPassword], { open: isOpen && !requiresPasswordReset });
   if (!isOpen) return null;
 
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -193,7 +195,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-      <DialogLayer onClose={onClose} disabled={saving || socialSaving || sessionsBusy} />
+      <DialogLayer onClose={close} disabled={saving || socialSaving || sessionsBusy} />
       <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
         {/* Modal Header */}
         <div className="bg-slate-900 text-white p-6 relative">
@@ -209,7 +211,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
             </div>
             {!requiresPasswordReset && (
               <button
-                onClick={onClose}
+                onClick={close}
                 aria-label="بستن"
                 className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-colors"
               >
@@ -402,7 +404,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={close}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
                 >
                   انصراف
@@ -519,7 +521,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                 ) : (
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={close}
                     className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
                   >
                     انصراف

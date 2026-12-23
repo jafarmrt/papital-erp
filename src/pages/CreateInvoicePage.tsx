@@ -16,6 +16,8 @@ import { InvoiceTotalsPanel } from '../components/invoices/create/InvoiceTotalsP
 import { InvoiceSubmitBar } from '../components/invoices/create/InvoiceSubmitBar';
 import { INVOICE_FIELD, INVOICE_LABEL } from '../components/invoices/create/invoiceFormStyles';
 import { useServerDraft } from '../hooks/useServerDraft';
+import { useEditedRecordDirty } from '../hooks/useEditedRecordDirty';
+import { confirmLeaveUnsaved, useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { isEmptyInvoiceDraft } from '../lib/invoices/invoiceForm';
 import { useInvoiceReferenceData, useItemPricesQuery } from '../hooks/invoices/useInvoiceReferenceData';
 import { recordedSalesType } from '../lib/documents/recordedSalesType';
@@ -160,10 +162,16 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     }
   });
 
+  // full review, package 9: an edited proforma has no draft on the server, so leaving it unsaved asks first
+  const editDirty = useEditedRecordDirty(editingDocId === null ? null : `${editingDocId}:${editingVersion ?? ''}`,
+    { ...currentInvoiceData, date, selectedCustomerId, selectedItem, quantity, unitPrice, discount });
+  useUnsavedChangesGuard(editDirty);
+
   const saveMutation = useInvoiceSave({ loadDocument, discardDraft });
   const isSaving = saveMutation.isPending;
 
   const handleEditProforma = async (p: InvoiceListDocument) => {
+    if (editDirty && !(await confirmLeaveUnsaved())) return;
     try {
       const doc = await loadDocument(p.id);
       if (!doc) return;
@@ -245,7 +253,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     setDiscount(0);
   };
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = async () => {
+    if (editDirty && !(await confirmLeaveUnsaved())) return;
     resetForm();
     refetchNextRef();
     toast('ویرایش پیش‌فاکتور لغو شد.');

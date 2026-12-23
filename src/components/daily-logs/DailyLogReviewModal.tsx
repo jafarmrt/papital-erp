@@ -3,6 +3,7 @@ import { MessageSquare, X, Send } from 'lucide-react';
 import { DailyWorkLog } from '../../types';
 import { DAILY_LOG_MANAGER_NOTES_MAX } from '../../lib/dailyLogs/dailyLogLimits';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 interface DailyLogReviewModalProps {
   reviewModalLog: DailyWorkLog | null;
@@ -26,6 +27,7 @@ export function DailyLogReviewModal({
   onSaveReview,
 }: DailyLogReviewModalProps) {
   const fieldId = useId();
+  const close = useAskBeforeClose(onClose, reviewNotes, { open: reviewModalLog !== null });
   if (!reviewModalLog) return null;
   // v11 phase 6.1a (review 5 of #403): the stored review stays in sight while the notes differ from it, so a manager
   // whose draft was kept after another manager's review reads that review before replacing it
@@ -33,7 +35,7 @@ export function DailyLogReviewModal({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 font-farsi text-right">
-      <DialogLayer onClose={onClose} />
+      <DialogLayer onClose={close} />
       <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden text-right max-h-[85vh] flex flex-col">
         <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -41,7 +43,7 @@ export function DailyLogReviewModal({
             <h3 className="font-bold text-sm">ثبت بازخورد مدیریتی</h3>
           </div>
           <button aria-label="بستن"
-            onClick={onClose}
+            onClick={close}
             className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -80,7 +82,7 @@ export function DailyLogReviewModal({
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
             >
               انصراف

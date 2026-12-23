@@ -7,6 +7,8 @@ interface ConfirmOptions {
   message: string;
   confirmText?: string;
   cancelText?: string;
+  /** aborting it takes the question back, as if the user had cancelled */
+  signal?: AbortSignal;
 }
 
 /** a second choice of the same action, answered in the same window */
@@ -28,6 +30,12 @@ function ask(request: PendingRequest): void {
   }
   pendingResolver = request;
   if (notifyListeners) notifyListeners(pendingResolver);
+  request.signal?.addEventListener('abort', () => {
+    if (pendingResolver !== request) return;
+    pendingResolver = null;
+    if (notifyListeners) notifyListeners(null);
+    request.resolve(false);
+  }, { once: true });
 }
 
 export function confirmAction(opts: ConfirmOptions): Promise<boolean> {

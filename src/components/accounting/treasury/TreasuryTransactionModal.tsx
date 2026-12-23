@@ -24,6 +24,7 @@ import type { BankAccount, Customer, Personnel, FinancialAttachment } from '../.
 import { DecimalInput } from '../../common/DecimalInput';
 import { RialEquivalent } from '../../common/RialEquivalent';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import { SettlementAllocationField, useCanSettleOnDocuments, type SettlementFieldState } from './SettlementAllocationField';
 import { PAYMENT_METHOD_LABELS } from '../../../lib/treasury/treasuryExport';
 import { ForeignSettlementFields } from './ForeignSettlementFields';
@@ -197,6 +198,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
     settlesForeign,
   ]);
 
+  const close = useAskBeforeClose(onClose, formData, { open: isOpen });
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -269,7 +271,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 backdrop-blur-xs">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-xl w-full border border-slate-200 dark:border-slate-700 max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 shrink-0">
@@ -296,7 +298,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
           </div>
           <button aria-label="بستن"
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="p-1.5 rounded-lg text-slate-500 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition cursor-pointer"
           >
             <X size={18} />
@@ -653,7 +655,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
           <div className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 shrink-0">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
             >
               انصراف

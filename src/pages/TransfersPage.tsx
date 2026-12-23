@@ -16,6 +16,7 @@ import { useTransfersQuery, useSaveTransferMutation, useDeleteTransferMutation, 
 import { TRANSFER_CODE_PAGE_SIZE } from '../lib/transfers/transferCodeList';
 import { useTransferDesignAccess } from '../hooks/inventoryAudit/useStockActionAccess';
 import { DialogLayer } from '../components/common/DialogLayer';
+import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 import { ListState } from '../components/common/ListState';
 import { knownCount, readStateOf } from '../lib/readState';
 
@@ -196,6 +197,7 @@ export default function TransfersPage({ user }: { user?: User }) {
     }
   };
 
+  const closeEditForm = useAskBeforeClose(() => setIsEditModalOpen(false), [editCode, editTitle, editNotes, editImage], { open: isEditModalOpen });
   return (
     <div className="space-y-6 pb-12">
       {/* Top Banner */}
@@ -646,7 +648,7 @@ export default function TransfersPage({ user }: { user?: User }) {
       {/* Edit & Detail Modal */}
       {isEditModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4">
-          <DialogLayer onClose={() => setIsEditModalOpen(false)} disabled={isSaving} />
+          <DialogLayer onClose={closeEditForm} disabled={isSaving} />
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in zoom-in duration-200">
             {/* Modal Header */}
             <div className="px-5 py-3.5 bg-slate-900 text-white flex justify-between items-center shrink-0">
@@ -660,7 +662,7 @@ export default function TransfersPage({ user }: { user?: User }) {
               </div>
               <button aria-label="بستن"
                 type="button"
-                onClick={() => setIsEditModalOpen(false)}
+                onClick={closeEditForm}
                 className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <X size={18} />
@@ -868,7 +870,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setIsEditModalOpen(false)}
+                    onClick={closeEditForm}
                     className="px-4 py-1.5 border border-slate-300 rounded-xl text-slate-600 hover:bg-slate-100 text-xs font-bold transition-colors cursor-pointer"
                   >
                     انصراف

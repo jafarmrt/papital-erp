@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { CRM_LOST_REASONS, CRM_LOST_REASON_LABELS, CRM_LOST_REASON_NOTE_MAX, lostReasonError } from '../../lib/crm/leadFields';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 interface LostReasonFieldsProps {
   reason: string;
@@ -58,16 +59,17 @@ export function LostReasonDialog({ leadTitle, onCancel, onConfirm }: LostReasonD
       setSaving(false);
     }
   };
+  const close = useAskBeforeClose(onCancel, value);
   return (
     <div className="fixed inset-0 z-[90] bg-slate-900/60 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="دلیل از دست رفتن">
-      <DialogLayer onClose={onCancel} disabled={saving} />
+      <DialogLayer onClose={close} disabled={saving} />
       <form onSubmit={submit} className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-xl p-5 space-y-3 max-h-[90vh] overflow-y-auto">
         <h3 className="font-black text-sm text-slate-900">پرونده «{leadTitle}» از دست رفت؟</h3>
         <p className="text-[11px] text-slate-500">دلیل را انتخاب کنید؛ گزارش قیف دلیل‌ها را می‌شمارد.</p>
         <LostReasonFields reason={value.reason} note={value.note} onChange={setValue} />
         {error && <p className="text-[11px] text-rose-600" role="alert">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onCancel} disabled={saving} className="min-h-[44px] px-4 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">انصراف</button>
+          <button type="button" onClick={close} disabled={saving} className="min-h-[44px] px-4 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">انصراف</button>
           <button type="submit" disabled={!value.reason || !!error || saving} className="min-h-[44px] px-4 rounded-xl bg-rose-600 text-white text-xs font-bold disabled:opacity-50 cursor-pointer">
             {saving ? 'در حال ثبت…' : 'ثبت «از دست رفته»'}
           </button>

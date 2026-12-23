@@ -8,6 +8,7 @@ import { HelpBadge } from '../../common/HelpBadge';
 import { fetchJson } from '../../../api';
 import type { BankAccount } from '../../../types';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 
 /** خطای فرم انتقال وجه، که زیر فرم نشان داده می‌شود (نه پنجره alert مرورگر) */
 export function transferFormError(form: { fromBankAccountId: number | null; toBankAccountId: number | null; amount: number }): string {
@@ -84,6 +85,7 @@ export const TreasuryTransferModal: React.FC<TreasuryTransferModalProps> = ({
     }
   }, [isOpen, presetFrom, presetTo]);
 
+  const close = useAskBeforeClose(onClose, formData, { open: isOpen });
   if (!isOpen) return null;
 
   const updateForm = (change: (prev: typeof formData) => typeof formData) => {
@@ -113,7 +115,7 @@ export const TreasuryTransferModal: React.FC<TreasuryTransferModalProps> = ({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
@@ -121,7 +123,7 @@ export const TreasuryTransferModal: React.FC<TreasuryTransferModalProps> = ({
             انتقال وجه بین حساب‌ها و صندوق‌ها
           </h3>
           <button aria-label="بستن"
-            onClick={onClose}
+            onClick={close}
             className="text-slate-500 hover:text-slate-600 dark:hover:text-slate-200"
           >
             <X size={18} />
@@ -231,7 +233,7 @@ export const TreasuryTransferModal: React.FC<TreasuryTransferModalProps> = ({
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 text-xs font-bold border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
             >
               انصراف

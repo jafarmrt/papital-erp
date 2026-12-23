@@ -8,6 +8,7 @@ import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { toast } from 'react-hot-toast';
 import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import type { PieceworkTask } from '../../types';
 import { usePieceworkCategoriesQuery, usePieceworkTasksQuery, type PieceworkCategory as TaskCategory } from '../../hooks/queries/usePieceworkQueries';
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
@@ -170,6 +171,8 @@ export function TaskTitlesSettingsTab() {
     return true;
   });
 
+  const closeTaskForm = useAskBeforeClose(() => setIsTaskModalOpen(false), taskForm, { open: isTaskModalOpen });
+  const closeCategoryForm = useAskBeforeClose(() => setIsCatModalOpen(false), { catName, catDesc }, { open: isCatModalOpen });
   return (
     <div className="space-y-6 max-w-6xl mx-auto font-farsi text-right">
       {/* HEADER & CATEGORIES MANAGEMENT CARD */}
@@ -381,14 +384,14 @@ export function TaskTitlesSettingsTab() {
       {/* TASK MODAL */}
       {isTaskModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <DialogLayer onClose={() => setIsTaskModalOpen(false)} />
+          <DialogLayer onClose={closeTaskForm} />
           <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 max-h-[85vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4 p-6 pb-3">
               <h3 className="font-bold text-slate-800 text-base">
                 {editingTask ? 'ویرایش عنوان کاری' : 'افزودن عنوان کاری جدید'}
               </h3>
               <button aria-label="بستن"
-                onClick={() => setIsTaskModalOpen(false)}
+                onClick={closeTaskForm}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
               >
                 <X size={18} />
@@ -495,7 +498,7 @@ export function TaskTitlesSettingsTab() {
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setIsTaskModalOpen(false)}
+                  onClick={closeTaskForm}
                   className="px-4 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl font-bold transition-colors cursor-pointer"
                 >
                   انصراف
@@ -516,14 +519,14 @@ export function TaskTitlesSettingsTab() {
       {/* CATEGORY MODAL */}
       {isCatModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <DialogLayer onClose={() => setIsCatModalOpen(false)} />
+          <DialogLayer onClose={closeCategoryForm} />
           <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 max-h-[85vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4 p-6 pb-3">
               <h3 className="font-bold text-slate-800 text-base">
                 {editingCat ? 'ویرایش دسته‌بندی کاری' : 'تعریف دسته‌بندی کاری جدید'}
               </h3>
               <button aria-label="بستن"
-                onClick={() => setIsCatModalOpen(false)}
+                onClick={closeCategoryForm}
                 className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
               >
                 <X size={18} />
@@ -560,7 +563,7 @@ export function TaskTitlesSettingsTab() {
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setIsCatModalOpen(false)}
+                  onClick={closeCategoryForm}
                   className="px-4 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl font-bold transition-colors cursor-pointer"
                 >
                   انصراف

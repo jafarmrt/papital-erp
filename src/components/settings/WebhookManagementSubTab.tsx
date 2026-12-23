@@ -11,6 +11,7 @@ import { WebhookSecretRevealPanel, type RevealedWebhookSecret } from './WebhookS
 import { WEBHOOK_RETRY_LIMIT_MAX, WEBHOOK_RETRY_LIMIT_MIN, WEBHOOK_TIMEOUT_DEFAULT_MS, WEBHOOK_TIMEOUT_MAX_MS, WEBHOOK_TIMEOUT_MIN_MS, webhookFormLimits } from '../../lib/events/webhookTimeout';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import {
   WEBHOOKS_KEY, useWebhookDeliveriesQuery, useWebhookStatsQuery, useWebhookSubscriptionsQuery, type WebhookDeliveryLog, type WebhookSubscription,
 } from '../../hooks/queries/useEventAdminQueries';
@@ -286,6 +287,7 @@ export function WebhookManagementSubTab() {
     setFormData({ ...formData, eventPatterns: current });
   };
 
+  const closeForm = useAskBeforeClose(() => setIsModalOpen(false), formData, { open: isModalOpen });
   return (
     <div className="space-y-6" id="webhook-management-tab">
       {/* Toast */}
@@ -633,7 +635,7 @@ export function WebhookManagementSubTab() {
       {/* Modal: Create/Edit Subscription */}
       {isModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <DialogLayer onClose={() => setIsModalOpen(false)} disabled={isSaving} />
+          <DialogLayer onClose={closeForm} disabled={isSaving} />
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-2xl w-full shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
@@ -645,7 +647,7 @@ export function WebhookManagementSubTab() {
                   پیکربندی نشانی مقصد، رویدادهای اشتراک و کلید امضا
                 </p>
               </div>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+              <button onClick={closeForm} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                 ✕
               </button>
             </div>
@@ -799,7 +801,7 @@ export function WebhookManagementSubTab() {
               <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={closeForm}
                   className="px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl"
                 >
                   انصراف

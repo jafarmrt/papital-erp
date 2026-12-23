@@ -26,6 +26,7 @@ import { useHasPermission, useViewerIdentity } from '../../contexts/AuthContext'
 import { RecordAttachmentsButton } from '../attachments/RecordAttachmentsButton';
 import { RecordAttachmentsWindow } from '../attachments/RecordAttachmentsWindow';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { ListStateRow } from '../common/ListState';
 import { readStateOf } from '../../lib/readState';
 
@@ -103,6 +104,8 @@ export function JournalVouchersTab({
   const [reversalTargetVoucher, setReversalTargetVoucher] = useState<JournalVoucher | null>(null);
   const [correctionTargetVoucher, setCorrectionTargetVoucher] = useState<JournalVoucher | null>(null);
   const [workflowTargetVoucher, setWorkflowTargetVoucher] = useState<JournalVoucher | null>(null);
+  const [workflowNote, setWorkflowNote] = useState('');
+  const closeWorkflow = useAskBeforeClose(() => setWorkflowTargetVoucher(null), workflowNote, { open: workflowTargetVoucher !== null });
   const [viewingAttachments, setViewingAttachments] = useState<{ title: string; attachments: FinancialAttachment[] } | null>(null);
   // v11 «افزودن پیوست»: the files window of a voucher, for the holder of the voucher key
   const canWriteVouchers = useHasPermission('accounting.vouchers');
@@ -664,9 +667,9 @@ export function JournalVouchersTab({
       {workflowTargetVoucher && (
         <div role="dialog" aria-modal="true" 
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in"
-          onClick={() => setWorkflowTargetVoucher(null)}
+          onClick={closeWorkflow}
         >
-          <DialogLayer onClose={() => setWorkflowTargetVoucher(null)} />
+          <DialogLayer onClose={closeWorkflow} />
           <div 
             className="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden animate-in zoom-in-95"
             onClick={(e) => e.stopPropagation()}
@@ -688,7 +691,7 @@ export function JournalVouchersTab({
               </div>
               <button aria-label="بستن"
                 type="button"
-                onClick={() => setWorkflowTargetVoucher(null)}
+                onClick={closeWorkflow}
                 className="p-1.5 text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -698,6 +701,7 @@ export function JournalVouchersTab({
             {/* Stepper Widget Body */}
             <div className="p-5 max-h-[75vh] overflow-y-auto">
               <WorkflowStepperWidget
+                onNoteChange={setWorkflowNote}
                 entityType="journal_voucher"
                 entityId={workflowTargetVoucher.id}
                 title="مراحل تأیید و گذار سند در کارگاه"

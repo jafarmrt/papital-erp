@@ -10,6 +10,7 @@ import { useOnlineStatus } from '../../lib/pwa/useOnlineStatus';
 import { EIDI_METHOD_LABELS, EIDI_NOT_COVERED_NOTE, EIDI_OVERRIDE_REASON_MAX, type EidiPayslipSuggestion } from '../../lib/payroll/eidi';
 import { SearchableSelect } from '../SearchableSelect';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { DecimalInput, refuseInvalidDecimalInputs } from '../common/DecimalInput';
 import { RIAL_INPUT_UNIT, RialEquivalent } from '../common/RialEquivalent';
 import { idempotentReplayMessage, isIdempotentReplay } from '../../lib/idempotentReplay';
@@ -85,13 +86,14 @@ export function PayrollEidiModal({ personnelSelectOptions, onClose, onIssued }: 
 
   const years = [thisYear - 1, thisYear];
   const s = preview?.suggestion;
+  const close = useAskBeforeClose(onClose, { personnelId, year, amount, reason });
   return (
     <div role="dialog" aria-modal="true" data-decimal-scope="" className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <DialogLayer onClose={onClose} disabled={saving} />
+      <DialogLayer onClose={close} disabled={saving} />
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
         <div className="p-5 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
           <h2 className="text-sm font-black text-slate-900 flex items-center gap-2"><Gift className="w-4 h-4 text-emerald-600" /> صدور فیش عیدی</h2>
-          <button type="button" onClick={onClose} aria-label="بستن" className="p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={close} aria-label="بستن" className="p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         <div className="p-5 space-y-3 overflow-y-auto text-xs">
           <SearchableSelect options={personnelSelectOptions} value={personnelId} onChange={(v) => setPersonnelId(v ? String(v) : '')}
@@ -122,7 +124,7 @@ export function PayrollEidiModal({ personnelSelectOptions, onClose, onIssued }: 
           )}
         </div>
         <div className="p-4 border-t border-slate-200 flex justify-end gap-2 shrink-0">
-          <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-100 rounded-xl font-bold text-xs cursor-pointer">انصراف</button>
+          <button type="button" onClick={close} className="px-4 py-2 bg-slate-100 rounded-xl font-bold text-xs cursor-pointer">انصراف</button>
           <button type="button" onClick={(e) => void submit(e.currentTarget)} disabled={blocked} className="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs disabled:opacity-50 cursor-pointer">
             {saving ? 'در حال صدور...' : 'صدور فیش عیدی'}
           </button>

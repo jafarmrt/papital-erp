@@ -3,6 +3,7 @@ import { formatPersianNumber, formatPersianCode } from '../../utils';
 import type { ReorderItem } from '../../lib/reorderAlerts/reorderItems';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 interface ReorderPointEditModalProps {
   item: ReorderItem;
@@ -22,9 +23,10 @@ export function ReorderPointEditModal({ item, saving, onCancel, onSave }: Reorde
     onSave(newReorderPoint);
   };
 
+  const close = useAskBeforeClose(onCancel, newReorderPoint);
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <DialogLayer onClose={onCancel} disabled={saving} />
+      <DialogLayer onClose={close} disabled={saving} />
       <div className="bg-white rounded-2xl max-w-md w-full shadow-xl space-y-4 max-h-[85vh] overflow-y-auto p-6">
         <h3 className="font-bold text-slate-800 text-base">ویرایش نقطه سفارش کالا</h3>
         <p className="text-xs text-slate-500">
@@ -52,7 +54,7 @@ export function ReorderPointEditModal({ item, saving, onCancel, onSave }: Reorde
           <div className="flex justify-end gap-2 pt-2 border-t">
             <button
               type="button"
-              onClick={onCancel}
+              onClick={close}
               className="px-4 py-2 border rounded-xl text-xs font-semibold hover:bg-slate-50 cursor-pointer"
               disabled={saving}
             >

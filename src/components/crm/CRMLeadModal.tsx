@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
 import { Briefcase, Trash2, Users, Plus } from 'lucide-react';
 import { CRMLead } from '../../types';
 import { SearchableSelect } from '../SearchableSelect';
@@ -9,6 +9,7 @@ import { IranianPhoneInput } from '../common';
 import { DecimalInput } from '../common/DecimalInput';
 import { LostReasonFields } from './LostReasonFields';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { usePersonnelPickName } from '../../hooks/usePersonnelPickName';
 import { personnelSellerOption, personnelServerSearchUrl } from '../../lib/personnel/personnelList';
 import { RialEquivalent } from '../common/RialEquivalent';
@@ -31,7 +32,8 @@ interface CRMLeadModalProps {
   isSavingLead: boolean;
   onSaveLead: (e: React.FormEvent) => void;
   /** v9.0.148 (TD-893): فقط برای دارنده `crm.delete`؛ بی آن دکمه حذف نیست */
-  onDeleteLead?: (leadId: number) => void;
+  /** true once the file is deleted; until then the window stays with what is typed in it */
+  onDeleteLead?: (leadId: number) => Promise<boolean>;
   customersList: any[];
   // V10-4.1: منبع فروشنده مسئول = پرسنل فعال
   personnelList: any[];
@@ -61,11 +63,21 @@ export function CRMLeadModal({
   const assignedMissing = isLeadModalOpen && assignedId !== null && !personnelList.some((p: { id: number }) => p.id === assignedId);
   const fetchedSeller = usePersonnelPickName(assignedId, assignedMissing && !storedSeller);
   const assignedFallbackLabel = assignedMissing ? (storedSeller || fetchedSeller || undefined) : undefined;
+  const close = useAskBeforeClose(onCloseLeadModal, leadForm, { open: isLeadModalOpen });
+  const [deleting, setDeleting] = useState(false);
+  const busy = isSavingLead || deleting;
+  const deleteLead = async (leadId: number) => {
+    if (!onDeleteLead || busy) return;
+    setDeleting(true);
+    const deleted = await onDeleteLead(leadId);
+    setDeleting(false);
+    if (deleted) onCloseLeadModal();
+  };
   if (!isLeadModalOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <DialogLayer onClose={onCloseLeadModal} disabled={isSavingLead} />
+      <DialogLayer onClose={close} disabled={busy} />
       <div className="bg-white rounded-2xl max-w-2xl w-full shadow-xl border border-slate-200 max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
         <div className="p-5 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
           <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
@@ -73,8 +85,8 @@ export function CRMLeadModal({
             {editingLead ? 'ویرایش پرونده فروش' : 'ایجاد پرونده فروش جدید'}
           </h3>
           <button
-            onClick={onCloseLeadModal}
-            disabled={isSavingLead}
+            onClick={close}
+            disabled={busy}
             className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             ✕
@@ -376,10 +388,8 @@ export function CRMLeadModal({
             {editingLead && onDeleteLead ? (
               <button
                 type="button"
-                onClick={() => {
-                  onDeleteLead(editingLead.id);
-                  onCloseLeadModal();
-                }}
+                disabled={busy}
+                onClick={() => void deleteLead(editingLead.id)}
                 className="px-3.5 py-2 bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 size={15} />
@@ -390,15 +400,15 @@ export function CRMLeadModal({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={onCloseLeadModal}
-                disabled={isSavingLead}
+                onClick={close}
+                disabled={busy}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 انصراف
               </button>
               <button
                 type="submit"
-                disabled={isSavingLead}
+                disabled={busy}
                 className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-600/30 disabled:opacity-50 cursor-pointer"
               >
                 {isSavingLead ? 'در حال ذخیره...' : editingLead ? 'به‌روزرسانی پرونده' : 'ذخیره فرصت فروش'}

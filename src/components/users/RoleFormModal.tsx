@@ -21,6 +21,7 @@ import { canGrantPermission, keepBeyondGrant, type GrantorPermissions } from '..
 import { heldDutyPairs } from '../../lib/permissions/dutyPairs';
 import type { RoleDraft } from '../../lib/permissions/roleTemplates';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { searchMatches } from '../../lib/search/searchText';
 import { isRecordConflict } from '../../lib/recordVersion';
 
@@ -122,6 +123,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
   // package 2 of the full review: a note while the ticks hold both ends of a job; saving stays free
   const dutyPairs = useMemo(() => (isFixedAdmin ? [] : heldDutyPairs(roleForm.permissions)), [isFixedAdmin, roleForm.permissions]);
 
+  const close = useAskBeforeClose(onClose, roleForm, { open: isOpen });
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -205,7 +207,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div className="px-6 py-4 border-b flex justify-between items-center bg-slate-50">
           <div className="flex items-center gap-2">
@@ -218,7 +220,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="text-slate-400 hover:text-slate-600 text-xl"
           >
             &times;
@@ -456,7 +458,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={close}
                 className="px-4 py-2 border rounded-lg text-xs font-medium hover:bg-white transition-colors"
               >
                 انصراف

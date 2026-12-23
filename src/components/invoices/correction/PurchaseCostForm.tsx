@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import toast from 'react-hot-toast';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { useSupplierPartyOptions } from '../../../hooks/useEntitySelectors';
@@ -19,17 +20,21 @@ interface PurchaseCostFormProps {
   costs: ReturnType<typeof usePurchaseCosts>;
   busy: boolean;
   onClose: () => void;
+  closeRef: RefObject<(() => void) | null>;
+  /** typed in the list under the form, unsaved like the form itself */
+  cancelReason: string;
 }
 
 const LABEL = 'block text-xs font-bold text-slate-700 mb-1';
 const FIELD = 'w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50 focus:outline-none focus:border-indigo-400';
 
 /** One more cost of the purchase: what for, to whom, how much; shown before it is recorded */
-export function PurchaseCostForm({ sheet, costs, busy: recording, onClose }: PurchaseCostFormProps) {
+export function PurchaseCostForm({ sheet, costs, busy: recording, onClose, closeRef, cancelReason }: PurchaseCostFormProps) {
   const fieldId = useId();
   const rial = useShownRial();
   const parties = useSupplierPartyOptions();
   const [draft, setDraft] = useState<CostDraft>(() => emptyCostDraft(getTodayIsoDate()));
+  const close = useAskBeforeClose(onClose, { draft, cancelReason }, { closeRef });
   const [shown, setShown] = useState<{ version: number; preview: PurchaseCostPreview } | null>(null);
   const [error, setError] = useState('');
   const sending = useRef(false);
@@ -112,7 +117,7 @@ export function PurchaseCostForm({ sheet, costs, busy: recording, onClose }: Pur
       {preview && <PriceCorrectionPreview preview={preview} title="این هزینه چه چیزی را عوض می‌کند" partyName={draft.partyName} overpaid={0} amounts={docAmountFormatOf(preview.currency, rial)} rial={rial} />}
       {error && <p role="alert" className="text-xs font-bold leading-6 text-rose-600">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={onClose} disabled={busy}
+        <button type="button" onClick={close} disabled={busy}
           className="px-4 py-2 text-xs font-bold border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer disabled:opacity-50">بستن</button>
         {preview ? (
           // not the button that asked for the preview: a second press of the same key would record before it is read

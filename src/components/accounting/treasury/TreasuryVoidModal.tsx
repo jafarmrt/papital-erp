@@ -4,6 +4,7 @@ import { formatPersianPrice } from '../../../utils';
 import { ApiError } from '../../../api';
 import type { TreasuryTransaction } from '../../../types';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 
 interface TreasuryVoidModalProps {
   target: TreasuryTransaction | null;
@@ -35,6 +36,7 @@ export const TreasuryVoidModal: React.FC<TreasuryVoidModalProps> = ({
     setConfirmMatched(false);
   }, [target?.id]);
 
+  const close = useAskBeforeClose(() => { setVoidReason(''); setReasonError(''); onClose(); }, voidReason, { open: target !== null });
   if (!target) return null;
 
   const handleConfirm = async () => {
@@ -57,7 +59,7 @@ export const TreasuryVoidModal: React.FC<TreasuryVoidModalProps> = ({
 
   return (
     <div role="dialog" aria-modal="true" className={`fixed inset-0 ${zIndexClassName} flex items-center justify-center bg-black/50 p-4`}>
-      <DialogLayer onClose={() => { setVoidReason(''); setReasonError(''); onClose(); }} disabled={isVoiding} />
+      <DialogLayer onClose={close} disabled={isVoiding} />
       <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700">
         <h3 className="font-bold text-rose-700 dark:text-rose-300 text-base mb-1 flex items-center gap-2">
           <AlertTriangle size={18} />
@@ -100,7 +102,7 @@ export const TreasuryVoidModal: React.FC<TreasuryVoidModalProps> = ({
         <div className="flex justify-end gap-2 mt-4">
           <button
             type="button"
-            onClick={() => { setVoidReason(''); setReasonError(''); onClose(); }}
+            onClick={close}
             disabled={isVoiding}
             className="px-4 py-2 text-xs font-bold border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50"
           >

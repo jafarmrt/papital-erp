@@ -189,6 +189,12 @@ export function useStockDocumentForm(currentUser: User, refData: StockDocumentRe
     setExchangeRate(0);
     setReturnVatPercent('');
     setDueDate('');
+    // full review, package 9: the page asks before the switch, so nothing of the other direction is carried over
+    setNotes('');
+    setAttachments([]);
+    setReturnInvoiceRef('');
+    setReturnInvoiceId(null);
+    setReturnInvoiceCandidates([]);
   }, [actionType]);
 
   // v10.1.6 (N-06، TD-1262): رسید تولید بی پروژه فقط محصول نهایی، ریالی و بی طرف حساب است؛ با رفتن به آن یا از آن،

@@ -10,6 +10,7 @@ import { formatPersianDate } from '../../utils';
 import { useAuth } from '../../contexts/AuthContext';
 import { DelegationForm } from './DelegationForm';
 import { DialogLayer } from '../common/DialogLayer';
+import { useCloseOfForm } from '../../hooks/useAskBeforeClose';
 import { searchMatches } from '../../lib/search/searchText';
 import { knownCount, readStateOf } from '../../lib/readState';
 import { ListState } from '../common/ListState';
@@ -30,6 +31,7 @@ export function WorkflowDelegationTab() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'scheduled' | 'expired' | 'revoked'>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const { closeRef, close: closeForm } = useCloseOfForm(() => setIsModalOpen(false));
 
   // Filtering
   const filteredDelegations = delegations.filter((item: any) => {
@@ -256,7 +258,7 @@ export function WorkflowDelegationTab() {
       {/* Modal for Creating Delegation */}
       {isModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <DialogLayer onClose={() => setIsModalOpen(false)} />
+          <DialogLayer onClose={closeForm} />
           <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-lg w-full shadow-xl border border-gray-200 dark:border-gray-700 space-y-5 animate-in fade-in zoom-in-95 max-h-[85vh] overflow-y-auto p-6">
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-gray-700 pb-3">
               <h3 className="font-bold text-base text-gray-900 dark:text-white flex items-center gap-2">
@@ -264,7 +266,7 @@ export function WorkflowDelegationTab() {
                 <span>ثبت تفویض اختیار جدید</span>
               </h3>
               <button
-                onClick={() => setIsModalOpen(false)}
+                onClick={closeForm}
                 aria-label="بستن"
                 className="text-gray-400 hover:text-gray-600 text-lg leading-none"
               >
@@ -272,7 +274,7 @@ export function WorkflowDelegationTab() {
               </button>
             </div>
 
-            <DelegationForm currentUserId={user?.id} onDone={() => setIsModalOpen(false)} onCancel={() => setIsModalOpen(false)} />
+            <DelegationForm currentUserId={user?.id} closeRef={closeRef} onDone={() => setIsModalOpen(false)} onCancel={() => setIsModalOpen(false)} />
           </div>
         </div>
       )}

@@ -5,6 +5,7 @@ import { WorkflowStepperWidget } from '../../workflow/WorkflowStepperWidget';
 import type { InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { openProformaBadge, openProformasPageCount } from '../../../lib/invoices/openProformas';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 
 /**
  * صفحه صدور فاکتور: جدول «پیش فاکتورهای باز» و پنجره گردش‌کار پیش‌فاکتور — منتقل‌شده بدون تغییر از CreateInvoicePage.
@@ -23,6 +24,8 @@ interface OpenProformasPanelProps {
 
 export function OpenProformasPanel({ proformas, total, page, onPageChange, editingDocId, onPrint, onEdit, onWorkflowStateChange }: OpenProformasPanelProps) {
   const [workflowModalDoc, setWorkflowModalDoc] = useState<InvoiceListDocument | null>(null);
+  const [note, setNote] = useState('');
+  const closeWorkflow = useAskBeforeClose(() => setWorkflowModalDoc(null), note, { open: workflowModalDoc !== null });
   const pageCount = openProformasPageCount(total);
 
   return (
@@ -91,7 +94,7 @@ export function OpenProformasPanel({ proformas, total, page, onPageChange, editi
       {/* Workflow Stepper Action Modal */}
       {workflowModalDoc && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <DialogLayer onClose={() => setWorkflowModalDoc(null)} />
+          <DialogLayer onClose={closeWorkflow} />
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 my-auto">
             <div className="bg-slate-900 text-white p-4 shrink-0 flex items-center justify-between border-b border-slate-800">
               <div className="flex items-center gap-2">
@@ -102,7 +105,7 @@ export function OpenProformasPanel({ proformas, total, page, onPageChange, editi
               </div>
               <button aria-label="بستن"
                 type="button"
-                onClick={() => setWorkflowModalDoc(null)}
+                onClick={closeWorkflow}
                 className="p-1 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -116,6 +119,7 @@ export function OpenProformasPanel({ proformas, total, page, onPageChange, editi
               </div>
 
               <WorkflowStepperWidget
+                onNoteChange={setNote}
                 entityType="document"
                 entityId={workflowModalDoc.id}
                 title="اقدام‌های گردش کار"
@@ -125,7 +129,7 @@ export function OpenProformasPanel({ proformas, total, page, onPageChange, editi
             <div className="p-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
               <button
                 type="button"
-                onClick={() => setWorkflowModalDoc(null)}
+                onClick={closeWorkflow}
                 className="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl text-xs transition-colors cursor-pointer"
               >
                 بستن پنجره

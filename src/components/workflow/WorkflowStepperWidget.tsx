@@ -1,4 +1,4 @@
-import React, { useState, useId } from 'react';
+import React, { useEffect, useState, useId } from 'react';
 import { useWorkflowInstanceQuery, useExecuteTransitionMutation, WorkflowTransition } from '../../hooks/queries';
 import { 
   CheckCircle2, 
@@ -32,13 +32,16 @@ interface WorkflowStepperWidgetProps {
   entityId: string | number;
   title?: string;
   onStateChange?: () => void;
+  /** the note being typed for a decision, for the window's question before it closes */
+  onNoteChange?: (note: string) => void;
 }
 
 export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
   entityType,
   entityId,
   title = 'گردش کار و تأییدها',
-  onStateChange
+  onStateChange,
+  onNoteChange
 }) => {
   const fieldId = useId();
   const { data: wfData, isLoading, error: readError } = useWorkflowInstanceQuery(entityType, entityId);
@@ -46,6 +49,7 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
 
   const [selectedTransition, setSelectedTransition] = useState<WorkflowTransition | null>(null);
   const [comment, setComment] = useState('');
+  useEffect(() => { onNoteChange?.(comment); }, [comment, onNoteChange]);
   const [showHistory, setShowHistory] = useState(false);
 
   if (isLoading) {

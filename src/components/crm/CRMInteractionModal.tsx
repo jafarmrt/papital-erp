@@ -6,6 +6,7 @@ import { getTodayJalaliDate, isoToJalaliDate, formatPersianDate, formatPersianCo
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { MentionTextarea } from '../MentionTextarea';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { personnelSellerOption, personnelServerSearchUrl } from '../../lib/personnel/personnelList';
 import { FOLLOWUP_ASSIGNEE_NO_USER_TAG, FOLLOWUP_ASSIGNEE_NO_USER_TEXT, personnelHasNoUser } from '../../lib/crm/crmScreenText';
 
@@ -81,12 +82,14 @@ export function CRMInteractionModal({
   // Only a follow-up (a next follow-up date) is scoped to its responsible; a plain logged call needs no warning
   const assigneeHasNoUser = assignedId !== null && Boolean(activityForm?.nextFollowUpDate)
     && (listedAssignee ? personnelHasNoUser(listedAssignee) : pickedAssignee?.id === assignedId && pickedAssignee.noUser);
+  const closeActivity = useAskBeforeClose(onCloseActivityModal, [activityForm, selectedLeadForActivity?.id], { open: isActivityModalOpen });
+  const closeResult = useAskBeforeClose(onCloseFollowupResultModal, followupResultForm, { open: isFollowupResultModalOpen });
   return (
     <>
       {/* Modal 1: Log Activity / Call */}
       {isActivityModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-[80] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <DialogLayer onClose={onCloseActivityModal} disabled={isSavingActivity} />
+          <DialogLayer onClose={closeActivity} disabled={isSavingActivity} />
           <div className="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
               <h3 className="font-black text-base text-slate-900 flex items-center gap-2">
@@ -94,7 +97,7 @@ export function CRMInteractionModal({
                 {isEditingActivity ? 'ویرایش اقدام' : 'ثبت تماس / اقدام انجام‌شده'}
               </h3>
               <button
-                onClick={onCloseActivityModal}
+                onClick={closeActivity}
                 disabled={isSavingActivity}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
@@ -325,7 +328,7 @@ export function CRMInteractionModal({
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3 shrink-0">
                 <button
                   type="button"
-                  onClick={onCloseActivityModal}
+                  onClick={closeActivity}
                   disabled={isSavingActivity}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
@@ -347,7 +350,7 @@ export function CRMInteractionModal({
       {/* Modal 2: Followup Result Modal */}
       {isFollowupResultModalOpen && selectedFollowupAct && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-[90] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <DialogLayer onClose={onCloseFollowupResultModal} disabled={isSubmittingFollowupResult} />
+          <DialogLayer onClose={closeResult} disabled={isSubmittingFollowupResult} />
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-black text-sm text-slate-900 flex items-center gap-2">
@@ -356,7 +359,7 @@ export function CRMInteractionModal({
               </h3>
               <button
                 type="button"
-                onClick={onCloseFollowupResultModal}
+                onClick={closeResult}
                 disabled={isSubmittingFollowupResult}
                 className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -410,7 +413,7 @@ export function CRMInteractionModal({
               <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={onCloseFollowupResultModal}
+                  onClick={closeResult}
                   disabled={isSubmittingFollowupResult}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >

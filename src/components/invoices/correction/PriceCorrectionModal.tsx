@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import { BadgePercent } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
@@ -12,6 +12,7 @@ import { errorMessageOf, formatPersianCode, formatPersianDate, getTodayIsoDate }
 import { ErrorStateView } from '../../common/ErrorStateView';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { Modal } from '../../common/Modal';
+import { useAskBeforeClose, useCloseOfForm } from '../../../hooks/useAskBeforeClose';
 import { PriceCorrectionHistory } from './PriceCorrectionHistory';
 import { PriceCorrectionLines } from './PriceCorrectionLines';
 import { PriceCorrectionPreview } from './PriceCorrectionPreview';
@@ -32,11 +33,12 @@ interface PriceCorrectionModalProps {
 export function PriceCorrectionModal({ document: doc, isCount = false, onClose, onRecorded }: PriceCorrectionModalProps) {
   const correction = usePriceCorrection(doc.id);
   const busy = correction.record.isPending;
+  const { closeRef, close } = useCloseOfForm(onClose);
   return (
-    <Modal isOpen onClose={() => { if (!busy) onClose(); }} closeDisabled={busy} closeOnBackdropClick={false} size="2xl" layerClassName="z-[60]" icon={<BadgePercent size={20} />}
+    <Modal isOpen onClose={() => { if (!busy) close(); }} closeDisabled={busy} closeOnBackdropClick={false} size="2xl" layerClassName="z-[60]" icon={<BadgePercent size={20} />}
       title={`${isCount ? 'بهای کالای پیداشده در شمارش' : 'اصلاح بهای خرید سند'} ${formatPersianCode(doc.ref_number)}`}>
       {correction.sheet.data
-        ? <CorrectionForm key={correction.sheet.data.version} doc={doc} sheet={correction.sheet.data} correction={correction} onClose={onClose} onRecorded={onRecorded} />
+        ? <CorrectionForm key={correction.sheet.data.version} doc={doc} sheet={correction.sheet.data} correction={correction} onClose={onClose} closeRef={closeRef} onRecorded={onRecorded} />
         : correction.sheet.isError
           ? <ErrorStateView compact title="ردیف‌های سند خوانده نشد" description={errorMessageOf(correction.sheet.error) || undefined} onRetry={async () => { await correction.sheet.refetch(); }} />
           : <p className="py-10 text-center text-xs text-slate-500">در حال خواندن ردیف‌های سند...</p>}
@@ -48,15 +50,17 @@ interface CorrectionFormProps {
   doc: PriceCorrectionModalProps['document'];
   sheet: PurchaseCorrectionSheet;
   correction: ReturnType<typeof usePriceCorrection>;
+  closeRef: RefObject<(() => void) | null>;
   onClose: () => void;
   onRecorded: () => void;
 }
 
-function CorrectionForm({ doc, sheet, correction, onClose, onRecorded }: CorrectionFormProps) {
+function CorrectionForm({ doc, sheet, correction, onClose, closeRef, onRecorded }: CorrectionFormProps) {
   const fieldId = useId();
   const rial = useShownRial();
   const amounts = docAmountFormatOf(sheet.currency, rial);
   const [draft, setDraft] = useState<CorrectionDraft>(() => draftOfSheet(sheet, getTodayIsoDate()));
+  const close = useAskBeforeClose(onClose, draft, { closeRef });
   const [preview, setPreview] = useState<PurchaseCorrectionPreview | null>(null);
   const [error, setError] = useState('');
   const sending = useRef(false);
@@ -129,7 +133,7 @@ function CorrectionForm({ doc, sheet, correction, onClose, onRecorded }: Correct
       {error && <p role="alert" className="text-xs font-bold leading-6 text-rose-600">{error}</p>}
 
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={onClose} disabled={busy}
+        <button type="button" onClick={close} disabled={busy}
           className="px-4 py-2 text-xs font-bold border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer disabled:opacity-50">انصراف</button>
         {preview ? (
           <button key="record" type="submit" disabled={busy}

@@ -17,6 +17,7 @@ import { invalidateAfterProcurementChange, useProcurementListQuery, useRequisiti
 import { REQUISITION_PRIORITY_DETAIL_BADGES, REQUISITION_PRIORITY_DETAIL_FALLBACK, REQUISITION_STATUS_BADGES, REQUISITION_STATUS_FALLBACK } from './requisitionBadges';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeLosing } from '../../hooks/useAskBeforeClose';
 
 interface RequisitionDetailModalProps {
   isOpen: boolean;
@@ -55,6 +56,10 @@ export function RequisitionDetailModal({
   const linkedOrders = ordersPage.rows;
   const isLoadingOrders = ordersPage.isLoading;
 
+  // «صدور سفارش خرید» goes on to another window, so it asks like closing does
+  const askFirst = useAskBeforeLosing(comment, isOpen);
+  const close = () => askFirst(onClose);
+  const openSplitOrder = () => { if (requisition) askFirst(() => onOpenSplitOrder(requisition)); };
   if (!isOpen) return null;
 
   const handleOpenDeliverSingleModal = (order: ProcurementOrder) => {
@@ -151,7 +156,7 @@ export function RequisitionDetailModal({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-farsi">
-      <DialogLayer onClose={onClose} />
+      <DialogLayer onClose={close} />
       <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 animate-fadeIn">
         {/* Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 rounded-t-2xl">
@@ -172,7 +177,7 @@ export function RequisitionDetailModal({
           </div>
           <button aria-label="بستن"
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -391,7 +396,7 @@ export function RequisitionDetailModal({
                 </div>
                 {canOrderThis && <button
                   type="button"
-                  onClick={() => onOpenSplitOrder(requisition)}
+                  onClick={openSplitOrder}
                   {...splitButtonState}
                   className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-lg flex items-center gap-1.5 cursor-pointer shrink-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-amber-500"
                 >
@@ -526,7 +531,7 @@ export function RequisitionDetailModal({
 
               {isPendingStage && canOrderThis && <button
                 type="button"
-                onClick={() => onOpenSplitOrder(requisition)}
+                onClick={openSplitOrder}
                 {...splitButtonState}
                 className="px-3.5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-amber-500"
               >
@@ -553,7 +558,7 @@ export function RequisitionDetailModal({
 
                   {canOrderThis && <button
                     type="button"
-                    onClick={() => onOpenSplitOrder(requisition)}
+                    onClick={openSplitOrder}
                     {...splitButtonState}
                     className="px-3.5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-amber-500"
                   >
@@ -601,7 +606,7 @@ export function RequisitionDetailModal({
           </span>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl transition-colors cursor-pointer"
           >
             بستن

@@ -36,7 +36,7 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
     notes, docItems, selectedProjectId, selectedProjectObj, attachments, getItemReservationSummary, selectedSupplierObj,
     setIsSaving, setDocItems, fetchNextRef, changeReturnInvoiceRef, setBuyerName, receiverPersonnelId, setReceiverPersonnelId, selectedPersonnelObj,
     setSelectedSupplierObj, setNotes, setUnitPrice, setQuantity, setSelectedProjectId,
-    setSelectedProjectObj, setAttachments, setCurrency, setExchangeRate, dueDate, setDueDate,
+    setSelectedProjectObj, setAttachments, setCurrency, setExchangeRate, dueDate, setDueDate, setSelectedItem, setSelectedItemObj,
   } = form;
 
   // v9.0.341 (TD-796، یافته B08-27): همان فهرست‌هایی که ثبت فاکتور باطل می‌کند (اسناد، کاردکس، سند حسابداری، کالاها، پیشخوان،
@@ -188,6 +188,8 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
       setSelectedSupplierObj(null);
       setNotes('');
       setDueDate('');
+      setSelectedItem('');
+      setSelectedItemObj(null);
       setUnitPrice('');
       setQuantity('');
       setSelectedProjectId('');

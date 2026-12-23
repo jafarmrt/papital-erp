@@ -10,6 +10,7 @@ import { FieldError, RequisitionItemRowEditor, type NewRequisitionRow } from './
 import { RequisitionHeaderFields } from './RequisitionHeaderFields';
 import { lineAmount, sumAmounts } from '../../lib/procurement/procurementNumbers';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { RialEquivalent } from '../common/RialEquivalent';
 import { refuseInvalidDecimalInputs } from '../common/DecimalInput';
 
@@ -46,6 +47,7 @@ export function CreateRequisitionModal({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const hasErrors = Object.keys(fieldErrors).length > 0;
 
+  const close = useAskBeforeClose(onClose, { title, priority, requiredDate, notes, items }, { open: isOpen });
   if (!isOpen) return null;
 
   const clearError = (key: string) => {
@@ -132,7 +134,7 @@ export function CreateRequisitionModal({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-farsi">
-      <DialogLayer onClose={onClose} disabled={isSubmitting} />
+      <DialogLayer onClose={close} disabled={isSubmitting} />
       <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 animate-fadeIn">
         {/* Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 rounded-t-2xl">
@@ -147,7 +149,7 @@ export function CreateRequisitionModal({
           </div>
           <button aria-label="بستن"
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -233,7 +235,7 @@ export function CreateRequisitionModal({
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
             >
               انصراف

@@ -11,6 +11,7 @@ import { TimeOfDayInput } from './TimeOfDayInput';
 import { DAILY_LOG_CONTENT_MAX, DAILY_LOG_TAG_MAX, DAILY_LOG_TITLE_MAX } from '../../lib/dailyLogs/dailyLogLimits';
 import { type DailyLogVisibility, visibilityNotifiesMentions } from '../../lib/dailyLogs/dailyLogVisibility';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 interface DailyLogModalProps {
   isModalOpen: boolean;
@@ -82,6 +83,7 @@ export function DailyLogModal({
   onSaveLog
 }: DailyLogModalProps) {
   const fieldId = useId();
+  const close = useAskBeforeClose(onClose, [formDate, formStartTime, formEndTime, formWorkMode, formTitle, formContent, formProjectId, formVisibility, formMentions, formTags, tagInput], { open: isModalOpen });
   if (!isModalOpen) return null;
   // v11: an end typed as «۲» after a morning start is stored as ۱۴:۰۰ as it is typed (`afternoonEndTime`), and its
   // reading under the box says so; a stored end the user does not type is never reread
@@ -90,7 +92,7 @@ export function DailyLogModal({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 overflow-y-auto font-farsi text-right">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden text-right my-auto">
         {/* Modal Header */}
         <div className="px-4 py-3 bg-slate-900 text-white flex items-center justify-between">
@@ -101,7 +103,7 @@ export function DailyLogModal({
             </h2>
           </div>
           <button aria-label="بستن"
-            onClick={onClose}
+            onClick={close}
             className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -338,7 +340,7 @@ export function DailyLogModal({
           <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer"
             >
               انصراف

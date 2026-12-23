@@ -11,6 +11,7 @@ import { ALL_EVENTS_LABEL, ALL_EVENTS_PATTERN, eventTypeLabel, isSubscribableEve
 import { checkRuleConditionValue } from '../../lib/events/ruleConditionValue';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 export interface RuleCondition {
   field: string;
@@ -99,6 +100,7 @@ export function RuleEditorModal({ isOpen, onClose, onSave, initialRule }: RuleEd
     setTestResult(null);
   }, [initialRule, isOpen]);
 
+  const close = useAskBeforeClose(onClose, formData, { open: isOpen });
   if (!isOpen) return null;
 
   // v7.0.90 (TD-085 بند ۳): فیلدهای رویداد انتخاب‌شده برای شرط‌ها و متغیرهای متن پیام
@@ -219,7 +221,7 @@ export function RuleEditorModal({ isOpen, onClose, onSave, initialRule }: RuleEd
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden text-right">
         
         {/* Header */}
@@ -239,7 +241,7 @@ export function RuleEditorModal({ isOpen, onClose, onSave, initialRule }: RuleEd
           </div>
           <button aria-label="بستن" 
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -676,7 +678,7 @@ export function RuleEditorModal({ isOpen, onClose, onSave, initialRule }: RuleEd
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={close}
                 className="px-4 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl text-xs font-medium transition-colors"
               >
                 انصراف
