@@ -156,6 +156,9 @@ async function rowsThatAreNoMoney(w: World): Promise<string> {
   check('the rows of later days', await inDays(''), []);
   check('with the rows matched on the days of the statement', await inDays(`&matchedFrom=${d(5)}&matchedTo=${d(5)}`), [live]);
   check('and of other days', await inDays(`&matchedFrom=${d(4)}&matchedTo=${d(2)}`), []);
+  const paged = await h.get(`/api/accounting/treasury?bankAccountId=${bank}&startDate=${d(3)}&endDate=${d(1)}&matchedFrom=${d(5)}&matchedTo=${d(5)}&page=1&limit=10`);
+  const page = paged.body as { data?: Row[]; total?: number };
+  check('a page of them and its count', [(page.data ?? []).map(r => Number(r.id)), page.total], [[live], 1]);
 
   // the balance beside the closing balance of the statement
   const at = async (day: string) => {

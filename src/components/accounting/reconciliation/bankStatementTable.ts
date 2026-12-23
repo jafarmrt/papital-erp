@@ -37,6 +37,8 @@ export interface StatementTable {
   /** the filled rows under the header, with their line number in the sheet */
   body: { line: number; cells: unknown[] }[];
   columns: StatementColumns;
+  /** another reading of the columns that the file supports as well (`settleSideColumn`) */
+  doubt?: StatementColumns;
   /** the amounts are in tomans, by a header, a title row or the cells themselves */
   inToman: boolean;
   bankName?: string;
@@ -203,10 +205,11 @@ function tableAt(sheet: number, { name, lines }: StatementSheet, header: number,
   if (!headers) return null;
   const start = header + (joined ? 2 : 1);
   const body = lines.slice(start).map((cells, i) => ({ line: start + i + 1, cells: Array.from(cells) })).filter(r => r.cells.some(c => !isBlank(c)));
-  const columns = settleSideColumn(columnsOf(headers, body), body);
+  const found = columnsOf(headers, body);
+  const { columns, doubt } = settleSideColumn(found, body, someWord(wordsOf(headers[found.balanceSide ?? -1]), BALANCE_WORDS));
   const titles = lines.slice(0, header).flatMap(textCells);
   return {
-    sheet, header, sheetName: name, headers, body, columns, headerFound: columns.date !== undefined && readsMoney(columns),
+    sheet, header, sheetName: name, headers, body, columns, doubt, headerFound: columns.date !== undefined && readsMoney(columns),
     inToman: saysToman(titles, headers, body, columns), bankName: bankNameOf(name, titles),
   };
 }
