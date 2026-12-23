@@ -52,6 +52,15 @@ describe('stock and cost of an item on a day', () => {
     expect(on('2026-06-10', rows)).toMatchObject({ places: [['MAIN', '12']], cost: '70', from: ['purchase', '2026-06-10'] });
   });
 
+  it('takes the corrections of a document that was voided later in with its void, and never names them', () => {
+    const correction = (day: string, totalPrice: number): KardexDayRow => ({ ...row('in', day, 0, 0, { documentType: 'price_correction', voidedDay: '2026-06-20' }), type: 'value', totalPrice });
+    const dear = row('in', '2026-04-03', 5, 1000);
+    const rows = [row('in', '2026-04-01', 5, 100), dear, correction('2026-05-01', -4500), correction('2026-06-01', 4500), ...undo(dear, '2026-06-20')];
+    for (const day of ['2026-04-30', '2026-05-10', '2026-06-10', '2026-06-20']) {
+      expect(on(day, rows)).toMatchObject({ places: [['MAIN', '5']], cost: '100', from: ['purchase', '2026-04-01'] });
+    }
+  });
+
   it('takes a voided sale for no movement out', () => {
     const sale = row('out', '2026-04-20', 4, 100);
     const rows = [row('in', '2026-04-01', 10, 100), row('out', '2026-04-05', 1, 100), sale, ...undo(sale, '2026-04-25')];

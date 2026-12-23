@@ -160,6 +160,7 @@ export async function listProcurementOrders(
       locationName: warehouseNameOf(docLines[0]?.location || ''),
       totalAmount: totalAmount.add(priceCorrection).toNumber(),
       ...(priceCorrection.isZero() ? {} : { priceCorrection: priceCorrection.toNumber() }),
+      ...(normalizeCurrency(doc.currency) === 'IRR' ? {} : { currency: normalizeCurrency(doc.currency) }),
       itemsCount: orderItems.length,
       items: orderItems,
       user: doc.user || 'کارشناس تدارکات',

@@ -2,7 +2,8 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, projectBomAllocations, purchaseCorrectionLines, transactions } from '../../db/schema.js';
 import type { PriceShareUse } from '../../lib/accounting/priceShare.js';
-import { fin } from '../../lib/financialDecimal.js';
+import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
 import type { PriceFlowRow } from './priceDifferenceFlow.js';
 
 /**
@@ -27,8 +28,6 @@ interface FlowSource extends Omit<PriceFlowRow, 'use' | 'bringsBack'> {
   ownType: string | null;
   projectId: number | null;
   returnOf: number | null;
-  /** a receipt line without a price, also after its corrections: it came in at the average cost against the donated goods' income */
-  unpriced?: boolean;
 }
 
 interface AllocationRow { id: number; projectId: number; sourceTransactionId: number | null }
@@ -54,50 +53,62 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
       return { use: projectUse(allocation?.projectId), bringsBack: source ? [source] : 'average' };
     }
     switch (row.ownType ?? row.documentType) {
-      case 'invoice': return { use: 'sale' };
+      // a final proforma is a sale too, as in `VoucherSync`
+      case 'invoice': case 'proforma': return { use: 'sale' };
       case 'return': return { use: 'sale', bringsBack: row.returnOf === null ? 'average' : invoiceRows.get(row.returnOf) ?? 'average' };
       case 'remittance': return { use: projectUse(row.projectId) };
       case 'waste': return { use: 'waste' };
-      case 'receipt': case 'purchase': return row.unpriced ? { use: 'donated', bringsBack: 'average' } : { use: 'count' };
+      case 'receipt': case 'purchase': return row.cost === null ? { use: 'donated', bringsBack: 'average' } : { use: 'count' };
       case 'audit': return { use: 'count', bringsBack: 'average' };
       default: return { use: 'count' };
     }
   };
   return rows.map(row => ({
     id: row.id, type: row.type, quantity: row.quantity, unitPrice: row.unitPrice, totalPrice: row.totalPrice, documentType: row.documentType,
-    documentRef: row.documentRef, reversalOfId: row.reversalOfId, isDeleted: row.isDeleted, ...useOf(row),
+    documentRef: row.documentRef, reversalOfId: row.reversalOfId, isDeleted: row.isDeleted, cost: row.cost, ...useOf(row),
   }));
 }
 
+/** The cost of a receipt line in rials, as its voucher takes it; `null` for a line without a price */
+export function lineCostInRials(net: FinancialDecimal, currency: string | null, exchangeRate: DecimalValue | null): FinancialDecimal | null {
+  if (!net.isPositive()) return null;
+  return normalizeCurrency(currency) === 'IRR' ? net : net.multiply(exchangeRate ?? 0).round(0);
+}
+
 /**
- * The incoming rows of the item whose receipt line has no price now; the lines of one item entered in the order of the
- * document. A void deletes the lines with the document and an edit of a draft replaces them, so the newest lines are read,
- * deleted or not.
+ * The cost of each receipt line of the item that was corrected or has no price, by its Kardex row; the lines of one item
+ * entered in the order of the document. A void deletes the lines with the document and an edit of a draft replaces them, so
+ * the newest lines are read, deleted or not.
  */
-async function unpricedRows(tx: DbExecutor, itemId: number, rows: ReadonlyArray<{ id: number; type: string; quantity: number; documentId: number | null; ownType: string | null; reversalOfId: number | null }>): Promise<Set<number>> {
+async function receiptCosts(tx: DbExecutor, itemId: number, rows: ReadonlyArray<{ id: number; type: string; quantity: number; documentId: number | null; ownType: string | null; reversalOfId: number | null }>): Promise<Map<number, FinancialDecimal | null>> {
   const entered = new Map<number, Array<{ id: number; quantity: number }>>();
   for (const row of rows) {
     if (row.type !== 'in' || row.documentId === null || row.reversalOfId !== null || !['receipt', 'purchase'].includes(row.ownType ?? '')) continue;
     entered.set(row.documentId, [...(entered.get(row.documentId) ?? []), row]);
   }
-  if (entered.size === 0) return new Set();
-  const lines = await tx.select({ id: documentItems.id, documentId: documentItems.documentId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice, discount: documentItems.discount })
-    .from(documentItems)
+  if (entered.size === 0) return new Map();
+  const lines = await tx.select({
+    id: documentItems.id, documentId: documentItems.documentId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice, discount: documentItems.discount,
+    currency: documents.currency, exchangeRate: documents.exchangeRate,
+  }).from(documentItems)
+    .innerJoin(documents, eq(documents.id, documentItems.documentId))
     .where(and(eq(documentItems.itemId, itemId), inArray(documentItems.documentId, [...entered.keys()])))
     .orderBy(asc(documentItems.id));
   const corrections = await tx.select({ documentItemId: purchaseCorrectionLines.documentItemId, unitPrice: purchaseCorrectionLines.newUnitPrice, discount: purchaseCorrectionLines.newDiscount })
     .from(purchaseCorrectionLines).where(eq(purchaseCorrectionLines.itemId, itemId)).orderBy(asc(purchaseCorrectionLines.id));
   const lastPrice = new Map(corrections.map(c => [c.documentItemId, c]));
-  const unpriced = new Set<number>();
+  const costs = new Map<number, FinancialDecimal | null>();
   for (const [documentId, ownRows] of entered) {
     const own = lines.filter(l => l.documentId === documentId).slice(-ownRows.length);
     if (own.length !== ownRows.length || own.some((line, place) => !fin(line.quantity).equals(ownRows[place].quantity))) continue;
     own.forEach((line, place) => {
       const { unitPrice, discount } = lastPrice.get(line.id) ?? line;
-      if (!fin(line.quantity).multiply(unitPrice).subtract(discount ?? 0).isPositive()) unpriced.add(ownRows[place].id);
+      const cost = lineCostInRials(fin(line.quantity).multiply(unitPrice).subtract(discount ?? 0).round(4), line.currency, line.exchangeRate);
+      // an uncorrected line keeps the cost of its own Kardex row
+      if (cost === null || lastPrice.has(line.id)) costs.set(ownRows[place].id, cost);
     });
   }
-  return unpriced;
+  return costs;
 }
 
 export async function loadPriceFlowRows(tx: DbExecutor, itemId: number): Promise<PriceFlowRow[]> {
@@ -111,6 +122,6 @@ export async function loadPriceFlowRows(tx: DbExecutor, itemId: number): Promise
     .orderBy(asc(transactions.id));
   const allocations = await tx.select({ id: projectBomAllocations.id, projectId: projectBomAllocations.projectId, sourceTransactionId: projectBomAllocations.sourceTransactionId })
     .from(projectBomAllocations).where(eq(projectBomAllocations.itemId, itemId));
-  const unpriced = await unpricedRows(tx, itemId, rows);
-  return withPriceUses(rows.map(row => ({ ...row, unpriced: unpriced.has(row.id) })), allocations);
+  const costs = await receiptCosts(tx, itemId, rows);
+  return withPriceUses(rows.map(row => ({ ...row, cost: costs.get(row.id) })), allocations);
 }

@@ -75,7 +75,22 @@ async function returnedGoodsCase(h: Harness, wrong: string[]): Promise<string> {
   await undo('voiding the second return', rest);
   await undo('voiding the invoice', invoice);
   await books('after voiding everything', item, '10 x 1000000', [[codes.sale, 0]]);
-  return 'returned, returned again, undone: every step at 1,000,000 a unit';
+
+  // 5 of the dear goods sold, returned and sold again: undoing the return would take more than the one unit left was worth
+  const drained = await s.item('product');
+  const dear = await s.post('receipt', [{ itemId: drained, quantity: 10, unit_price: 10 * M }]);
+  const sold = await s.post('invoice', [{ itemId: drained, quantity: 5, unit_price: 3 * M }]);
+  await s.post('receipt', [{ itemId: drained, quantity: 10, unit_price: 1 * M }]);
+  const back = await s.post('return', [{ itemId: drained, quantity: 5, unit_price: 3 * M }], { returnOfDocumentId: sold });
+  await s.post('invoice', [{ itemId: drained, quantity: 14, unit_price: 3 * M }]);
+  const [cost, difference] = [await s.balance(codes.sale) - 77 * M, await s.balance(codes.count)];
+  await undo('voiding the return of the dear goods', back);
+  const [costThen, differenceThen] = [await s.balance(codes.sale), await s.balance(codes.count)];
+  for (const [unitPrice, stock, sale, count] of [[1 * M, '1 x 1000000', cost + 19 * M, difference], [10 * M, '1 x 5500000', costThen, differenceThen], [1 * M, '1 x 1000000', cost + 19 * M, difference]] as const) {
+    await price(`correcting the dear goods to ${unitPrice}`, dear, unitPrice);
+    await books(`with the dear goods at ${unitPrice}`, drained, stock, [[codes.sale, sale], [codes.count, count]]);
+  }
+  return 'returned, returned again, undone: every step at 1,000,000 a unit, there and back';
 }
 
 async function averageGoodsCase(h: Harness, wrong: string[]): Promise<string> {
@@ -145,7 +160,7 @@ async function orderCase(h: Harness, wrong: string[]): Promise<string> {
   const supplier = await testSupplier(`correction ${h.tag}`);
   const correctionKeys = ['accounting.view', 'accounting.purchase_correction', 'documents.view'];
   const buyer = await h.sessionWith(['procurement.view', 'procurement.order', 'procurement.approve', 'warehouse.view', 'warehouse.in', 'documents.edit', 'documents.finalize', ...correctionKeys]);
-  const approver = await h.sessionWith(['procurement.view', 'procurement.approve', ...correctionKeys]);
+  const approver = await h.sessionWith(['procurement.view', 'procurement.approve', 'documents.edit', ...correctionKeys]);
   const item = await f.item();
   const requisition = await approvedRequisition(h, f, [formRow(item, 1, 1000)]);
   const ordered = await h.post(`/api/procurement/requisitions/${requisition.id}/convert-to-orders`, {
@@ -153,6 +168,9 @@ async function orderCase(h: Harness, wrong: string[]): Promise<string> {
   }, buyer);
   const order = Number((ordered.body as { data?: { createdDocuments?: Array<{ id: number }> } }).data?.createdDocuments?.[0]?.id);
   if (!order) throw new Error(`setup: the order answered ${brief(ordered)}`);
+  // another user who changes the note of the order has no part in its price
+  const edited = await h.put(`/api/documents/${order}`, { notes: 'waits at the door', version: Number((await h.q(`SELECT version FROM documents WHERE id = $1`, [order]))[0].version) }, approver);
+  if (edited.status >= 300) throw new Error(`setup: the edit of the note answered ${brief(edited)}`);
   const delivered = await f.deliver(order, buyer);
   if (delivered.status >= 300) throw new Error(`setup: the delivery answered ${brief(delivered)}`);
   const at = async (unitPrice: number, session: typeof buyer) => {

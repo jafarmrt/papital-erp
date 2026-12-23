@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { replayKardexWac } from '../../services/inventory/kardexReplay';
 import type { PriceShareUse } from '../../lib/accounting/priceShare';
+import { fin } from '../../lib/financialDecimal';
 import { splitPriceDifference, type PriceFlowRow } from '../../services/inventory/priceDifferenceFlow';
 
 /** a Kardex row; its place in the list is its order */
@@ -8,8 +9,14 @@ const row = (type: string, quantity: number, unitPrice: number, more: Partial<Pr
   type, quantity, unitPrice, documentType: null, documentRef: null, reversalOfId: null, isDeleted: 0, use: 'sale', ...more,
 });
 const ledger = (...rows: Omit<PriceFlowRow, 'id'>[]): PriceFlowRow[] => rows.map((r, i) => ({ ...r, id: i + 1 }));
+/** the receipt row costs `difference` more than it was recorded with */
+const plan = (rows: PriceFlowRow[], receipt: number, difference: number) => {
+  const own = rows.find(r => r.id === receipt);
+  const before = fin(own?.quantity ?? 0).multiply(own?.unitPrice ?? 0);
+  return splitPriceDifference(rows, { rowId: receipt, before, after: before.add(difference), difference });
+};
 const split = (rows: PriceFlowRow[], receipt: number, difference: number) => {
-  const { stock, used, balance } = splitPriceDifference(rows, receipt, difference);
+  const { stock, used, balance } = plan(rows, receipt, difference);
   const parts = Object.fromEntries([...used].map(([use, share]): [PriceShareUse, number] => [use, share.toNumber()]));
   expect([...used.values()].reduce((sum, share) => sum + share.toNumber(), stock.toNumber())).toBe(difference);
   return { stock: stock.toNumber(), balance: balance.toNumber(), ...parts };
@@ -45,7 +52,7 @@ describe('where the difference of a corrected purchase price belongs', () => {
     expect(split(undone, 1, 1000)).toEqual({ stock: 500, balance: 5, sale: 500 });
     const atAverage = ledger(row('in', 10, 100), row('out', 5, 100), row('in', 5, 100, { bringsBack: 'average', isDeleted: 1 }), row('out', 5, 100, { reversalOfId: 3 }));
     expect(split(atAverage, 1, 1000)).toEqual({ stock: 500, balance: 5, sale: 500 });
-    const rows = splitPriceDifference(ledger(row('in', 10, 100), row('out', 5, 100), row('in', 2, 100, { bringsBack: [2] }), row('out', 1, 100, { use: 'waste' })), 1, 1000).rows;
+    const rows = plan(ledger(row('in', 10, 100), row('out', 5, 100), row('in', 2, 100, { bringsBack: [2] }), row('out', 1, 100, { use: 'waste' })), 1, 1000).rows;
     expect(rows.map(r => [r.rowId, r.incoming, r.use, r.quantity.toNumber(), r.share.toNumber()]))
       .toEqual([[2, false, 'sale', 5, 500], [4, false, 'waste', 1, 100], [3, true, 'sale', 2, 200]]);
   });
@@ -69,11 +76,31 @@ describe('where the difference of a corrected purchase price belongs', () => {
     expect(split(ledger(row('in', 10, 100), row('out', 10, 100), row('in', 4, 100, { bringsBack: 'average' })), 1, 1000)).toEqual({ stock: 400, balance: 4, sale: 600 });
   });
 
-  it('says what one unit of a sold-out item carried', () => {
-    const carried = (...rows: Omit<PriceFlowRow, 'id'>[]) => splitPriceDifference(ledger(...rows), 1, 1000).perUnit.toNumber();
-    expect(carried(row('in', 10, 100), row('out', 10, 100))).toBe(100);
-    expect(carried(row('in', 10, 100), row('in', 10, 300), row('out', 20, 200))).toBe(50);
-    expect(carried(row('in', 10, 100), row('out', 10, 100), row('in', 5, 700), row('out', 5, 700))).toBe(0);
+  it('says how far the average cost of a sold-out item moves', () => {
+    const moved = (...rows: Omit<PriceFlowRow, 'id'>[]) => plan(ledger(...rows), 1, 1000).average.toNumber();
+    expect(moved(row('in', 10, 100), row('out', 10, 100))).toBe(100);
+    expect(moved(row('in', 10, 100), row('in', 10, 300), row('out', 20, 200))).toBe(50);
+    expect(moved(row('in', 10, 100), row('out', 10, 100), row('in', 5, 700), row('out', 5, 700))).toBe(0);
+  });
+
+  it('goes back the same way with the next correction, also where a void left the stock no negative value', () => {
+    // 4 received for too much, sold, returned and sold again; the undone return would have taken more than the stock was worth
+    const rows = ledger(
+      row('in', 4, 10_000), row('out', 3, 10_000), row('in', 9, 1000), row('in', 3, 10_000, { bringsBack: [2], isDeleted: 1 }), row('out', 9, 3769.2308), row('out', 3, 10_000, { reversalOfId: 4 }),
+    );
+    expect(split(rows, 1, -36_000)).toEqual({ stock: -2769, balance: 1, sale: -51_923, count: 18_692 });
+    const first = splitPriceDifference(rows, { rowId: 1, before: fin(40_000), after: fin(4000), difference: -36_000 });
+    expect(first.average.toNumber()).toBeCloseTo(1000 - 3769.2308, 3);
+    const corrected = [...rows.map(r => (r.id === 1 ? { ...r, cost: fin(4000) } : r)), { ...row('value', 0, 0, { totalPrice: -2769 }), id: 7 }];
+    const back = splitPriceDifference(corrected, { rowId: 1, before: fin(4000), after: fin(40_000), difference: 36_000 });
+    expect([back.stock.toNumber(), back.used.get('sale')?.toNumber(), back.used.get('count')?.toNumber()]).toEqual([2769, 51_923, -18_692]);
+  });
+
+  it('adds no value for goods that once entered without one', () => {
+    // 5 at 100, then 5 that came in at no cost: the average stayed and the books never got their value
+    const rows = ledger(row('in', 5, 100), row('in', 5, 0));
+    const { stock, used, average } = splitPriceDifference(rows, { rowId: 2, before: null, after: fin(1500), difference: 1500 });
+    expect([stock.toNumber(), used.get('count')?.toNumber(), average.toNumber()]).toEqual([1000, 500, 100]);
   });
 
   it('gives the share of goods that nobody took to the stock differences', () => {
@@ -88,9 +115,9 @@ describe('where the difference of a corrected purchase price belongs', () => {
     const rows = ledger(row('in', 7, 10), ...uses.map(use => row('out', 1, 10, { use })));
     expect(split(rows, 1, 100).stock).toBe(30);
     expect(split(rows, 1, 1)).toMatchObject({ balance: 2 });
-    expect(split(rows, 1, -100).stock).toBe(-30);
+    expect(split(rows, 1, -60).stock).toBe(-15);
     // every row takes whole rials, and what the rounding leaves stays with the stock or goes to the largest row
-    const shares = (all: PriceFlowRow[], difference: number) => splitPriceDifference(all, 1, difference).rows.map(r => r.share.toNumber());
+    const shares = (all: PriceFlowRow[], difference: number) => plan(all, 1, difference).rows.map(r => r.share.toNumber());
     expect(shares(rows, 100)).toEqual([14, 14, 14, 14, 14]);
     expect(shares(ledger(row('in', 3, 10), row('out', 1, 10), row('out', 1, 10), row('out', 1, 10)), 100)).toEqual([34, 33, 33]);
   });

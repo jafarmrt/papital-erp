@@ -17,7 +17,8 @@ import type { LedgerWarehouseRef } from './warehouseResolver.js';
  * - The cost comes from the last movement that brought one. Surplus stock of a count is taken in at the cost the item has, so
  *   a count is named only when it brought another one, or when no movement before it is known as the source.
  * - A purchase price corrected later counts from the day of the correction (`value` row). It moves no goods, so an item
- *   that stood still before it still does.
+ *   that stood still before it still does. The corrections of a document that was voided later go in with it and its
+ *   reversal, on the day of the void, and are never named as the source of the cost.
  */
 export interface KardexDayRow extends KardexReplayRow {
   itemId: number;
@@ -27,6 +28,8 @@ export interface KardexDayRow extends KardexReplayRow {
   isOpening: boolean;
   /** a receipt or purchase whose line has no price (donated goods): it came in at the cost the item had */
   isFree: boolean;
+  /** ISO day the document of a price correction (`value` row) was voided, if it was */
+  voidedDay?: string | null;
 }
 
 export interface StockDayValue {
@@ -81,11 +84,12 @@ export function stockDayValue(
       // a voided row goes in with its reversal
       if ((voidedOn.get(row.id) ?? '') > asOf) continue;
     } else if (original?.isDeleted === 1 && original.day > asOf) continue;
+    if (row.voidedDay && row.voidedDay > asOf) continue;
     const costBefore = unitCost;
     const step = replayer.apply(row);
     if (step) unitCost = step.wac;
     if (row.type === KARDEX_VALUE_TYPE) {
-      if (!unitCost.equals(costBefore)) lastCost = { kind: 'price_correction', date: row.day, ref: row.documentRef };
+      if (!unitCost.equals(costBefore) && !row.voidedDay) lastCost = { kind: 'price_correction', date: row.day, ref: row.documentRef };
       continue;
     }
     // a voided row and its reversal cancel out and are no movement

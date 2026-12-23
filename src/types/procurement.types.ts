@@ -132,6 +132,8 @@ export interface ProcurementOrder {
   totalAmount: number;
   /** v12: what the corrections after the receipt added to (or took from) the prices of the order, in its currency */
   priceCorrection?: number;
+  /** of an order in another currency than rial */
+  currency?: string;
   itemsCount: number;
   items: ProcurementOrderItem[];
   user?: string;

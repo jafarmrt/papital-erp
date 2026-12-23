@@ -9,7 +9,7 @@ const row = (id: number, type: string, quantity: number, unitPrice: number, more
 });
 const line = (id: number, received: number, quantity: number, unitPrice: number, more: Partial<CorrectionLineState> = {}): CorrectionLineState => ({
   id, itemId: 1, itemName: 'bead', itemCode: 'B-1', itemType: 'product', unit: 'piece', quantity: fin(quantity),
-  issued: { unitPrice: fin(unitPrice), discount: fin(0) }, now: { unitPrice: fin(unitPrice), discount: fin(0) }, donated: false, bookedGoods: fin(0),
+  issued: { unitPrice: fin(unitPrice), discount: fin(0) }, now: { unitPrice: fin(unitPrice), discount: fin(0) }, donated: false,
   received: { id: received, total: fin(quantity * unitPrice) }, ...more,
 });
 const plan = (lines: CorrectionLineState[], prices: Array<[number, number]>, flow: PriceFlowRow[], stock: number, average: number) => {
@@ -20,15 +20,21 @@ const plan = (lines: CorrectionLineState[], prices: Array<[number, number]>, flo
 };
 
 describe('the plan of a purchase price correction', () => {
-  it('leaves the stock at the corrected cost when goods that came and went left less value than the difference', () => {
+  it('ends where the right price from the start does, also after goods that came and went, and goes back with the next correction', () => {
     // 8 sold, 4 received at the wrong price, the 8 returned, 3 sold, and the return undone: one unit is left
     const flow = [
       row(1, 'in', 8, 1000), row(2, 'out', 8, 1000), row(3, 'in', 4, 1000), row(4, 'in', 8, 1000, { bringsBack: [2], isDeleted: 1 }),
       row(5, 'out', 3, 1000), row(6, 'out', 8, 1000, { reversalOfId: 4 }),
     ];
-    expect(plan([line(11, 3, 4, 1000)], [[11, 100]], flow, 1, 1000)).toMatchObject({ stock: -900, average: 100, uses: { sale: -900, count: -1800 } });
-    // a price that leaves the goods without a cost is still refused
-    expect(() => plan([line(11, 3, 4, 1000)], [[11, 0.0001]], flow, 1, 1000)).toThrow(/صفر یا منفی/);
+    expect(plan([line(11, 3, 4, 1000)], [[11, 100]], flow, 1, 1000)).toMatchObject({ stock: -300, average: 700, uses: { sale: -900, count: -2400 } });
+    const corrected = [...flow.map(r => (r.id === 3 ? { ...r, cost: fin(400) } : r)), row(7, 'value', 0, 0, { totalPrice: -300 })];
+    const now = { unitPrice: fin(100), discount: fin(0) };
+    expect(plan([line(11, 3, 4, 1000, { now })], [[11, 1000]], corrected, 1, 700)).toMatchObject({ stock: 300, average: 1000, uses: { sale: 900, count: 2400 } });
+  });
+
+  it('refuses an average cost that would not stay positive', () => {
+    // the average on the card is far from the one the movements made
+    expect(() => plan([line(11, 1, 10, 1000)], [[11, 100]], [row(1, 'in', 10, 1000)], 10, 500)).toThrow(/صفر یا منفی/);
   });
 
   it('gives a sold out item the corrected average, for the next goods that come in at the average cost', () => {

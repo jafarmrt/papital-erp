@@ -64,7 +64,15 @@ async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]
            CASE WHEN t.document_type IN ('receipt', 'purchase') THEN COALESCE((
              SELECT bool_and(COALESCE(l.unit_price, 0) * l.quantity - COALESCE(l.discount, 0) <= 0)
                FROM document_items l
-              WHERE l.document_id = t.document_id AND l.item_id = t.item_id AND l.is_deleted = 0), false) ELSE false END AS is_free
+              WHERE l.document_id = t.document_id AND l.item_id = t.item_id AND l.is_deleted = 0), false) ELSE false END AS is_free,
+           CASE WHEN t.type = 'value' THEN (
+             SELECT to_char(MIN(v.date), 'YYYY-MM-DD')
+               FROM purchase_correction_lines cl
+               JOIN purchase_corrections pc ON pc.id = cl.correction_id
+               JOIN documents d ON d.id = pc.document_id AND d.is_deleted = 1
+               JOIN transactions o ON o.document_id = d.id
+               JOIN transactions v ON v.reversal_of_id = o.id AND v.is_deleted = 0
+              WHERE cl.transaction_id = t.id) END AS voided_day
       FROM transactions t
      WHERE t.item_id IN (${sql.join(itemIds.map(id => sql`${id}`), sql`, `)})
      ORDER BY t.item_id, t.id`);
@@ -85,6 +93,7 @@ async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]
       location: r.location === null ? null : String(r.location),
       isOpening: r.is_opening === true,
       isFree: r.is_free === true,
+      voidedDay: r.voided_day ? String(r.voided_day) : null,
     };
     const list = byItem.get(row.itemId);
     if (list) list.push(row);

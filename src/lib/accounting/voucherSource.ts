@@ -40,12 +40,17 @@ export function voucherSourceLabel(kind?: string | null): string | null {
 /**
  * v11 phase 3.1 (M2): what changes the effect of a voucher of this source, else null. An opening balance is changed in the
  * treasury account's own form (an adjustment voucher) and a corrected purchase price by the next correction, never voided;
- * every other source is voided and recorded again.
+ * every other source is voided and recorded again. The voucher that settles the stock value is changed by nothing.
  */
 export function voucherSourceHint(kind?: string | null): string | null {
   const label = voucherSourceLabel(kind);
   if (!label) return null;
   if (kind === 'treasury_opening') return 'مانده اول دوره را در ویرایش همان حساب خزانه عوض کنید';
   if (kind === 'purchase_correction') return 'در صفحهٔ همان سند خرید یک «اصلاح بهای خرید» دیگر ثبت کنید';
-  return kind === 'stock_value' ? 'کار دیگری لازم نیست؛ این سند ارزش انبار و دفتر کل را برابر نگه می‌دارد و فقط تأیید می‌شود' : `${label} را ابطال کنید`;
+  return kind === 'stock_value' ? null : `${label} را ابطال کنید`;
+}
+
+/** The rest of «این سند را … صادر کرده است؛», for the voucher page and the refusal of the server */
+export function voucherSourceAdvice(kind: string, hint = voucherSourceHint(kind)): string {
+  return kind === 'stock_value' ? 'ارزش انبار و دفتر کل را برابر نگه می‌دارد، پس فقط تأیید می‌شود' : `برای تغییر آن، ${hint}`;
 }

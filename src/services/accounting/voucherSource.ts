@@ -3,7 +3,7 @@ import { journalVouchers } from '../../db/schema.js';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { ConflictError } from '../../errors/customErrors.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import { VOUCHER_SOURCE_KINDS, VOUCHER_SOURCE_LABELS, voucherSourceHint, type VoucherSourceKind } from '../../lib/accounting/voucherSource.js';
+import { VOUCHER_SOURCE_KINDS, VOUCHER_SOURCE_LABELS, voucherSourceAdvice, voucherSourceHint, type VoucherSourceKind } from '../../lib/accounting/voucherSource.js';
 
 /** v11 phase 3.1 (M2): a treasury account's opening voucher or opening-balance adjustment, as `bankAccount.service.ts` issues them */
 const TREASURY_OPENING_SQL = sql`(x.reference_module = 'treasury_opening' AND x.voucher_type IN ('opening', 'adjustment')
@@ -88,10 +88,10 @@ export async function assertVoucherWithoutSource(
   const label = VOUCHER_SOURCE_LABELS[kind];
   const number = toPersianDigits(String(voucher.voucherNumber));
   const reversal = /^(REV-V|VOID-REPOST-V|RE-REV-V)/.test(voucher.referenceNumber ?? '');
-  const change = ['treasury_opening', 'purchase_correction', 'stock_value'].includes(kind) ? voucherSourceHint(kind) : `${label} را ابطال و در صورت نیاز دوباره ثبت کنید`;
+  const change = kind === 'treasury_opening' || kind === 'purchase_correction' ? voucherSourceHint(kind) : `${label} را ابطال و در صورت نیاز دوباره ثبت کنید`;
   const message = reversal
     ? `سند شماره «${number}» برگشت سندی است که ${label} صادر کرده و از اسناد حسابداری ${action}؛ اثر ${label} فقط از خود آن تغییر می‌کند.`
-    : `سند شماره «${number}» را ${label} صادر کرده است و از اسناد حسابداری ${action}؛ برای تغییر آن، ${change}.`;
+    : `سند شماره «${number}» را ${label} صادر کرده است و از اسناد حسابداری ${action}؛ ${voucherSourceAdvice(kind, change)}.`;
   throw new ConflictError(message, { voucherId: voucher.id, sourceKind: kind }, 'VOUCHER_HAS_SOURCE');
 }
 

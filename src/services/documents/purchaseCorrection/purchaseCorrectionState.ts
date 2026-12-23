@@ -19,8 +19,6 @@ export interface CorrectionLineState {
   issued: { unitPrice: FinancialDecimal; discount: FinancialDecimal };
   now: { unitPrice: FinancialDecimal; discount: FinancialDecimal };
   donated: boolean;
-  /** what the corrections so far added to the cost of the goods, in rials */
-  bookedGoods: FinancialDecimal;
   /** the Kardex row the goods entered with, and its cost with the shares of other corrections; null when the Kardex does not show the line as the document has it */
   received: { id: number; total: FinancialDecimal } | null;
 }
@@ -75,7 +73,6 @@ export async function readCorrectionState(tx: DbExecutor, doc: CorrectionDocumen
       quantity: fin(row.quantity), issued,
       now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
       donated: last ? last.donated === 1 : row.donated === 1,
-      bookedGoods: own.reduce((sum, c) => sum.add(c.goodsRial), fin(0)),
       received: inRow && fin(inRow.quantity).equals(fin(row.quantity)) ? { id: inRow.id, total: fin(inRow.total ?? 0).add(shares.get(inRow.id)?.amount ?? 0) } : null,
     };
   });

@@ -4,10 +4,11 @@ import { KARDEX_WAC_TOLERANCE, createKardexReplayer, type KardexReplayRow } from
 
 /**
  * v12: where the difference of a purchase price belongs. When the price of a receipt is corrected later, a part of its goods
- * may have left the stock at the old average. This walk follows the difference through the item's Kardex in the order the
- * rows were recorded, the way the average cost itself moves: goods that leave take their share of it, goods that come back
- * bring theirs, goods that came in at the average cost take a share too, and what is left at the end belongs to the goods
- * still in stock.
+ * may have left the stock at the old average. The item's whole Kardex is played twice by the rules of the live engine, with
+ * every receipt at the cost its corrections gave it: once with the cost of the corrected line until now, once with the new
+ * one. What each row, the stock and the stock difference changed between the two is their share. So the books end where the
+ * right price from the start would have left them, also where the engine's rules are not proportional (a void never leaves the
+ * stock a negative value), and one more correction goes back exactly the same way.
  *
  * Example: 10 units received for 1,000,000 each instead of 10,000,000, then 2 sold. The difference is 90,000,000: 72,000,000
  * stays with the 8 units in stock and 18,000,000 goes to the cost of the 2 that were sold.
@@ -22,12 +23,14 @@ export interface PriceFlowRow extends KardexReplayRow {
    * goods found at a count, donated goods).
    */
   bringsBack?: readonly number[] | 'average';
+  /** Rials: what the corrections made the cost of a receipt line, or `null` for a line without a price; absent for a row that keeps its own cost */
+  cost?: FinancialDecimal | null;
 }
 
 /**
- * The share one Kardex row carried, for its whole quantity and in whole rials: out of the stock for an outgoing row, back
- * into it for an incoming one. The cost of the row's goods is the row's own cost and this. Goods of an outgoing row that
- * came back stand on the row they came back with, so an outgoing row keeps its whole share.
+ * The share one Kardex row carries, for its whole quantity: out of the stock for an outgoing row, back into it for an incoming
+ * one. The cost of the row's goods is the row's own cost and this. Goods of an outgoing row that came back stand on the row
+ * they came back with, so an outgoing row keeps its whole share.
  */
 export interface PriceFlowShare { rowId: number; incoming: boolean; use: PriceShareUse; quantity: FinancialDecimal; share: FinancialDecimal }
 
@@ -39,116 +42,144 @@ export interface PriceDifferenceSplit {
   /** What each use takes: its outgoing rows less its incoming ones; the parts and `stock` add up to the difference exactly */
   used: Map<PriceShareUse, FinancialDecimal>;
   rows: PriceFlowShare[];
-  /** What one unit of the last goods in stock carried: how far the average cost of an empty stock is from the right one */
-  perUnit: FinancialDecimal;
+  /** What the right average cost of the item moved by, also when no goods are in stock */
+  average: FinancialDecimal;
 }
 
-/** Working precision of the shares; only the result is rounded to the rial */
-const SHARE_SCALE = 12;
+/** The cost of one receipt line until now and from now on, in rials; `null`: without a price, at the average cost of its day */
+export interface CostChange {
+  rowId: number;
+  before: FinancialDecimal | null;
+  after: FinancialDecimal | null;
+  /** what the correction adds to the value of the goods: the total of the split */
+  difference: DecimalValue;
+}
+
+/** Working precision; only the result is rounded to the rial */
+const SCALE = 12;
 
 /** `left`: the goods of an outgoing row that did not come back yet */
-interface OutgoingShare { use: PriceShareUse; quantity: FinancialDecimal; share: FinancialDecimal; left: FinancialDecimal }
-interface IncomingShare { from: number | null; use: PriceShareUse; quantity: FinancialDecimal; share: FinancialDecimal }
+interface OutgoingCost { use: PriceShareUse; quantity: FinancialDecimal; cost: FinancialDecimal; left: FinancialDecimal }
+/** `from`: the outgoing row whose goods came back; none for goods at the average cost or at a cost of their own */
+interface IncomingCost { from: number | null; use: PriceShareUse; quantity: FinancialDecimal; cost: FinancialDecimal }
 
-export function splitPriceDifference(allRows: readonly PriceFlowRow[], receiptRowId: number, difference: DecimalValue): PriceDifferenceSplit {
-  const rows = [...allRows].sort((a, b) => a.id - b.id);
-  const replayer = createKardexReplayer(rows, 0);
-  const outgoing = new Map<number, OutgoingShare>();
-  /** What each incoming row brought back, and from which outgoing row (none for one at the average of its day) */
-  const brought = new Map<number, IncomingShare[]>();
-  let [balance, average] = [fin(0), fin(0)];
-  /** The part of the difference that is in the stock now, what one unit of it carries, and what no row took with it */
-  let [inStock, perUnit, lost] = [fin(0), fin(0), fin(0)];
+interface PlayedKardex {
+  balance: FinancialDecimal;
+  average: FinancialDecimal;
+  outgoing: Map<number, OutgoingCost>;
+  incoming: Map<number, IncomingCost[]>;
+}
 
-  const lose = (share: FinancialDecimal) => {
-    inStock = inStock.subtract(share);
-    lost = lost.add(share);
+const costOf = (parts: readonly IncomingCost[]) => parts.reduce((sum, part) => sum.add(part.cost), fin(0));
+
+/** The Kardex with each receipt at its right cost (`costs` before the row's own `cost`); corrections (`value` rows) are in those costs */
+function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, FinancialDecimal | null>): PlayedKardex {
+  const books = createKardexReplayer([...rows], 0);
+  const outgoing = new Map<number, OutgoingCost>();
+  const incoming = new Map<number, IncomingCost[]>();
+  let [balance, average, bookAverage] = [fin(0), fin(0), fin(0)];
+
+  const enter = (quantity: FinancialDecimal, cost: FinancialDecimal) => {
+    // goods without a cost leave the average as it is (`FinancialMath.calculateWAC`)
+    if (!cost.isPositive()) return;
+    average = balance.isPositive() ? balance.multiply(average).add(cost).divide(balance.add(quantity), SCALE) : cost.divide(quantity, SCALE);
   };
-  const shareOf = (quantity: FinancialDecimal, total: FinancialDecimal, amount: FinancialDecimal) => {
-    if (!total.isPositive()) return fin(0);
-    return quantity.lessThan(total) ? amount.multiply(quantity).divide(total, SHARE_SCALE) : amount;
+  const incomingOf = (row: PriceFlowRow, quantity: FinancialDecimal): IncomingCost[] => {
+    const cost = costs.has(row.id) ? costs.get(row.id) : row.cost;
+    if (cost) return [{ from: null, use: row.use, quantity, cost }];
+    const own = (amount: FinancialDecimal): IncomingCost => ({ from: null, use: cost === null ? 'donated' : row.use, quantity: amount, cost: amount.multiply(row.unitPrice ?? 0) });
+    if (cost === null || row.bringsBack === 'average') {
+      // a count or an import may also bring a cost of its own
+      const atAverage = average.isPositive() && fin(row.unitPrice ?? 0).subtract(bookAverage).abs().lessThanOrEqual(KARDEX_WAC_TOLERANCE);
+      return [atAverage ? { ...own(quantity), cost: quantity.multiply(average) } : own(quantity)];
+    }
+    let left = quantity;
+    const parts: IncomingCost[] = [];
+    for (const id of row.bringsBack ?? []) {
+      const source = outgoing.get(id);
+      if (!source || !left.isPositive() || !source.left.isPositive()) continue;
+      const taken = left.lessThan(source.left) ? left : source.left;
+      parts.push({ from: id, use: source.use, quantity: taken, cost: source.cost.multiply(taken).divide(source.quantity, SCALE) });
+      source.left = source.left.subtract(taken);
+      left = left.subtract(taken);
+    }
+    return left.isPositive() ? [...parts, own(left)] : parts;
   };
 
   for (const row of rows) {
-    const move = replayer.moveOf(row);
-    const step = replayer.apply(row);
+    const move = books.moveOf(row);
+    const step = books.apply(row);
     if (move === null || step === null) continue;
     const quantity = fin(row.quantity);
-    // No goods are left to carry the value: it went the way of a stock difference. A transfer empties the stock only for the
-    // moment between its two rows, so this waits for goods to arrive.
-    if (!balance.isPositive() && (move === 'in' || move === 'voidedOut')) lose(inStock);
-
     if (move === 'out') {
-      const share = shareOf(quantity, balance, inStock);
-      outgoing.set(row.id, { use: row.use, quantity, share, left: quantity });
-      inStock = inStock.subtract(share);
+      outgoing.set(row.id, { use: row.use, quantity, cost: quantity.multiply(average), left: quantity });
+    } else if (move === 'in') {
+      const parts = incomingOf(row, quantity);
+      incoming.set(row.id, parts);
+      enter(quantity, costOf(parts));
     } else if (move === 'voidedOut') {
-      const undone = row.reversalOfId === null ? undefined : outgoing.get(row.reversalOfId);
-      if (undone) {
-        inStock = inStock.add(undone.share);
-        outgoing.delete(row.reversalOfId as number);
-      }
+      const undone = outgoing.get(row.reversalOfId ?? 0);
+      enter(quantity, undone?.cost ?? quantity.multiply(row.unitPrice ?? 0));
+      outgoing.delete(row.reversalOfId ?? 0);
     } else if (move === 'voidedIn') {
-      const back = row.reversalOfId === null ? undefined : brought.get(row.reversalOfId);
-      // The undo of a return: its goods leave again with the share they had brought
-      for (const part of back ?? []) {
-        inStock = inStock.subtract(part.share);
+      const parts = incoming.get(row.reversalOfId ?? 0);
+      const value = balance.multiply(average).subtract(parts ? costOf(parts) : quantity.multiply(row.unitPrice ?? 0));
+      // as `createKardexReplayer`: goods left behind keep their average rather than a negative value
+      if (step.balance.isPositive() && !value.isNegative()) average = value.divide(step.balance, SCALE);
+      for (const part of parts ?? []) {
         const source = part.from === null ? undefined : outgoing.get(part.from);
         if (source) source.left = source.left.add(part.quantity);
       }
-      if (back) brought.delete(row.reversalOfId as number);
-      if (!step.balance.isPositive()) lose(inStock);
-      else if (step.averageKept) lose(shareOf(quantity, balance, inStock));
-    } else if (move === 'in' && row.id === receiptRowId) {
-      // Goods sold before they arrived (negative stock) are not in the stock after the receipt
-      const short = balance.isNegative() ? balance.multiply(-1) : fin(0);
-      inStock = inStock.add(difference);
-      lose(shareOf(short, quantity, fin(difference)));
-    } else if (move === 'in' && row.bringsBack === 'average') {
-      // a count or an import may also bring a cost of its own
-      if (fin(row.unitPrice ?? 0).subtract(average).abs().lessThanOrEqual(KARDEX_WAC_TOLERANCE) && !perUnit.isZero()) {
-        const share = balance.isPositive() ? inStock.multiply(quantity).divide(balance, SHARE_SCALE) : perUnit.multiply(quantity);
-        inStock = inStock.add(share);
-        brought.set(row.id, [{ from: null, use: row.use, quantity, share }]);
-      }
-    } else if (move === 'in' && row.bringsBack && row.bringsBack !== 'average') {
-      let left = quantity;
-      const parts: IncomingShare[] = [];
-      for (const id of row.bringsBack) {
-        const source = outgoing.get(id);
-        if (!source || !left.isPositive() || !source.left.isPositive()) continue;
-        const taken = left.lessThan(source.left) ? left : source.left;
-        const share = shareOf(taken, source.quantity, source.share);
-        inStock = inStock.add(share);
-        parts.push({ from: id, use: source.use, quantity: taken, share });
-        source.left = source.left.subtract(taken);
-        left = left.subtract(taken);
-      }
-      brought.set(row.id, parts);
+      incoming.delete(row.reversalOfId ?? 0);
     }
-    [balance, average] = [step.balance, step.wac];
-    if (balance.isPositive()) perUnit = inStock.divide(balance, SHARE_SCALE);
+    [balance, bookAverage] = [step.balance, step.wac];
   }
-  if (!balance.isPositive()) lose(inStock);
-  const shares: PriceFlowShare[] = [
-    ...[...outgoing].map(([rowId, { use, quantity, share }]) => ({ rowId, incoming: false, use, quantity, share })),
-    ...[...brought].flatMap(([rowId, parts]) => parts.map(({ use, quantity, share }) => ({ rowId, incoming: true, use, quantity, share }))),
-  ].filter(row => row.quantity.isPositive() && !row.share.isZero());
-  return { balance, perUnit, ...wholeRials(fin(difference), inStock, lost, shares) };
+  return { balance, average, outgoing, incoming };
+}
+
+export function splitPriceDifference(allRows: readonly PriceFlowRow[], change: CostChange, corrected: ReadonlyMap<number, FinancialDecimal | null> = new Map()): PriceDifferenceSplit {
+  const rows = [...allRows].sort((a, b) => a.id - b.id);
+  const before = playKardex(rows, new Map(corrected).set(change.rowId, change.before));
+  const after = playKardex(rows, new Map(corrected).set(change.rowId, change.after));
+  const difference = fin(change.difference);
+  const shares: PriceFlowShare[] = [];
+  // the two plays move the same goods, so their rows and parts are the same
+  for (const [rowId, row] of after.outgoing) {
+    shares.push({ rowId, incoming: false, use: row.use, quantity: row.quantity, share: row.cost.subtract(before.outgoing.get(rowId)?.cost ?? 0) });
+  }
+  let entered = fin(0);
+  for (const [rowId, parts] of after.incoming) {
+    const own = parts.map(({ use, quantity, cost }, place) => ({ rowId, incoming: true, use, quantity, share: cost.subtract(before.incoming.get(rowId)?.[place]?.cost ?? 0) }));
+    for (const share of own) entered = entered.add(share.share);
+    if (rowId !== change.rowId) shares.push(...own);
+  }
+  // a line that has no price any more: its row stands at what the donated goods' income was credited with, less or plus this
+  if (change.after === null && change.before !== null) {
+    const parts = after.incoming.get(change.rowId) ?? [];
+    shares.push(...parts.map(({ use, quantity, cost }) => ({ rowId: change.rowId, incoming: true, use, quantity, share: cost.subtract(difference).subtract(change.before ?? 0) })));
+  }
+  const { balance } = after;
+  const inStock = balance.isPositive() ? balance.multiply(after.average.subtract(before.average)) : fin(0);
+  // what entered and is neither on a row nor in the stock went the way of a stock difference
+  let lost = entered.subtract(inStock);
+  for (const { incoming, share } of shares) if (!incoming) lost = lost.subtract(share);
+  return { balance, average: after.average.subtract(before.average), ...wholeRials(difference, balance.isPositive() ? inStock : null, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
 }
 
 /**
  * Every row in whole rials, so that goods that come back bring exactly what was posted for them. What the rounding leaves
- * stays with the goods in stock, or goes to the largest row when the stock has no part of the difference.
+ * stays with the goods in stock, or goes to the largest row when the stock has no part of the difference (`inStock` null: no
+ * goods are left).
  */
-function wholeRials(difference: FinancialDecimal, inStock: FinancialDecimal, lost: FinancialDecimal, shares: readonly PriceFlowShare[]) {
+function wholeRials(difference: FinancialDecimal, inStock: FinancialDecimal | null, lost: FinancialDecimal, shares: readonly PriceFlowShare[]) {
   const rows = shares.map(row => ({ ...row, share: row.share.round(0) }));
-  const lostRial = lost.round(0);
+  let lostRial = lost.round(0);
   let rest = difference.subtract(lostRial);
   for (const row of rows) rest = row.incoming ? rest.add(row.share) : rest.subtract(row.share);
-  const stock = inStock.round(0).isZero() && rows.length > 0 ? fin(0) : rest;
+  const stock = inStock === null || (inStock.round(0).isZero() && rows.length > 0) ? fin(0) : rest;
   rest = rest.subtract(stock);
-  if (!rest.isZero()) {
+  if (rows.length === 0) lostRial = lostRial.add(rest);
+  else if (!rest.isZero()) {
     const largest = rows.reduce((a, b) => (b.share.abs().greaterThan(a.share.abs()) ? b : a));
     largest.share = largest.incoming ? largest.share.subtract(rest) : largest.share.add(rest);
   }
