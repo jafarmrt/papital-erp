@@ -135,3 +135,38 @@ export function treasuryHighValueThresholdError(raw: unknown): string | null {
 export function resolveTreasuryHighValueThreshold(stored: unknown): number {
   return readTreasuryHighValueThreshold(stored) ?? TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT;
 }
+
+/**
+ * Full review fixes, package 11: how many days before its due day an open cheque is reminded («یادآوری سررسید چک»), a whole
+ * number of days from 0 (only on the due day) to 30.
+ */
+export const CHEQUE_REMINDER_DAYS_KEY = 'cheque_reminder_days';
+export const CHEQUE_REMINDER_DAYS_DEFAULT = 3;
+export const CHEQUE_REMINDER_DAYS_MAX = 30;
+
+export function readChequeReminderDays(raw: unknown): number | null {
+  const text = normalizeGroupedDecimalString(String(raw ?? '')).trim();
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  return n <= CHEQUE_REMINDER_DAYS_MAX ? n : null;
+}
+
+export function chequeReminderDaysError(raw: unknown): string | null {
+  return readChequeReminderDays(raw) === null
+    ? `«یادآوری سررسید چک» باید عدد صحیحی از ${persianDigits(0)} تا ${persianDigits(CHEQUE_REMINDER_DAYS_MAX)} روز باشد.`
+    : null;
+}
+
+/** the stored number of days, or the default when it is missing or not valid */
+export function resolveChequeReminderDays(stored: unknown): number {
+  return readChequeReminderDays(stored) ?? CHEQUE_REMINDER_DAYS_DEFAULT;
+}
+
+/**
+ * The value is this setting's default. The form sends it while none is stored, and it is not written then, so a later
+ * default still reaches this install (`useSettings`, `SystemSettingsService`).
+ */
+export function isDefaultSettingValue(key: string, value: unknown): boolean {
+  if (key === TREASURY_HIGH_VALUE_THRESHOLD_KEY) return readTreasuryHighValueThreshold(value) === TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT;
+  return key === CHEQUE_REMINDER_DAYS_KEY && readChequeReminderDays(value) === CHEQUE_REMINDER_DAYS_DEFAULT;
+}

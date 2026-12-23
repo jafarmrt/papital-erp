@@ -6,7 +6,10 @@ import { invalidatePreset } from '../lib/queryInvalidation';
 import { mutationSucceeded } from '../lib/settings/mutationSucceeded';
 import { toast } from 'react-hot-toast';
 import { normalizeRialDisplayUnit } from '../lib/rialDisplay';
-import { TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT, TREASURY_HIGH_VALUE_THRESHOLD_KEY, movementDaysError, priceListNamesError, readTreasuryHighValueThreshold, treasuryHighValueThresholdError } from '../lib/settings/settingValues';
+import {
+  CHEQUE_REMINDER_DAYS_DEFAULT, CHEQUE_REMINDER_DAYS_KEY, TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT, TREASURY_HIGH_VALUE_THRESHOLD_KEY,
+  chequeReminderDaysError, isDefaultSettingValue, movementDaysError, priceListNamesError, treasuryHighValueThresholdError,
+} from '../lib/settings/settingValues';
 import { wcTestConnectionBody } from '../lib/woocommerce/wcConnectionTest';
 import { stockSyncOutcome } from '../lib/woocommerce/stockSyncOutcome';
 import { FACTORY_RESET_CONFIRM_WORD, isFactoryResetConfirmed } from '../lib/system/factoryReset';
@@ -55,6 +58,7 @@ export function useSettings() {
   const [slowMovingDays, setSlowMovingDays] = useState('90');
   const [deadStockDays, setDeadStockDays] = useState('180');
   const [treasuryHighValueThreshold, setTreasuryHighValueThreshold] = useState(String(TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT));
+  const [chequeReminderDays, setChequeReminderDays] = useState(String(CHEQUE_REMINDER_DAYS_DEFAULT));
   const [pricingStrategies, setPricingStrategies] = useState<string[]>(['فروشگاه', 'مصرف‌کننده', 'عمده']);
   const [workflowPresets, setWorkflowPresets] = useState<WorkflowPreset[]>(DEFAULT_WORKFLOW_PRESETS);
   const [inventoryControlSections, setInventoryControlSections] = useState<InventoryControlPresetSection[]>(DEFAULT_INVENTORY_CONTROL_SECTIONS);
@@ -127,6 +131,7 @@ export function useSettings() {
       setInvoiceStartNum: track('invoice_start_number', setInvoiceStartNum), setFastMovingDays: track('fast_moving_days', setFastMovingDays),
       setSlowMovingDays: track('slow_moving_days', setSlowMovingDays), setDeadStockDays: track('dead_stock_days', setDeadStockDays),
       setTreasuryHighValueThreshold: track(TREASURY_HIGH_VALUE_THRESHOLD_KEY, setTreasuryHighValueThreshold),
+      setChequeReminderDays: track(CHEQUE_REMINDER_DAYS_KEY, setChequeReminderDays),
       setPricingStrategies: track('pricing_strategies', setPricingStrategies), setWorkflowPresets: track('project_workflow_presets', setWorkflowPresets),
       setInventoryControlSections: track('inventory_control_preset_sections', setInventoryControlSections), setCompanyName: track('company_name', setCompanyName),
       setCompanyPhone: track('company_phone', setCompanyPhone), setCompanyAddress: track('company_address', setCompanyAddress),
@@ -151,6 +156,8 @@ export function useSettings() {
     const deadDaysSetting = untouchedSetting(data, dirtyKeys, 'dead_stock_days'); if (deadDaysSetting) setDeadStockDays(deadDaysSetting.value);
 
     const highValueSetting = untouchedSetting(data, dirtyKeys, TREASURY_HIGH_VALUE_THRESHOLD_KEY); if (highValueSetting) setTreasuryHighValueThreshold(highValueSetting.value);
+
+    const chequeDaysSetting = untouchedSetting(data, dirtyKeys, CHEQUE_REMINDER_DAYS_KEY); if (chequeDaysSetting) setChequeReminderDays(chequeDaysSetting.value);
 
     const strategies = untouchedSetting(data, dirtyKeys, 'pricing_strategies');
     // v10.0.201 (OBS-R1-71): آرایه JSON (مقدار کهنه با کاما هم خوانده می‌شود)
@@ -308,6 +315,7 @@ export function useSettings() {
         { key: 'slow_moving_days', value: slowMovingDays },
         { key: 'dead_stock_days', value: deadStockDays },
         { key: TREASURY_HIGH_VALUE_THRESHOLD_KEY, value: treasuryHighValueThreshold },
+        { key: CHEQUE_REMINDER_DAYS_KEY, value: chequeReminderDays },
         { key: 'pricing_strategies', value: serializePricingStrategies(pricingStrategies) },
         { key: 'company_name', value: companyName },
         { key: 'company_phone', value: companyPhone },
@@ -330,12 +338,12 @@ export function useSettings() {
     if (daysError) return void toast.error(daysError);
     // 10.2 package 8 (TD-1297): «آستانه تراکنش کلان خزانه» with the server's rule
     const thresholdError = treasuryHighValueThresholdError(treasuryHighValueThreshold); if (thresholdError) return void toast.error(thresholdError);
+    const chequeDaysError = chequeReminderDaysError(chequeReminderDays); if (chequeDaysError) return void toast.error(chequeDaysError);
     // v10.0.95 (TD-1192): نام فهرست قیمت بی ویرگول لاتین و یکتا، با همان قاعده کارساز
     const priceListError = priceListNamesError(pricingStrategies, { allowLatinComma: true });
     if (priceListError) return void toast.error(priceListError);
-    // 10.3 package 5: the default threshold is not written while none is stored, so a later default still reaches this install
-    const unsetDefault = (item: { key: string; value: string }) => item.key === TREASURY_HIGH_VALUE_THRESHOLD_KEY
-      && !serverValues.has(item.key) && readTreasuryHighValueThreshold(item.value) === TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT;
+    // 10.3 package 5: a default (threshold, cheque reminder) is not written while none is stored, so a later one still reaches this install
+    const unsetDefault = (item: { key: string; value: string }) => !serverValues.has(item.key) && isDefaultSettingValue(item.key, item.value);
     const changedSettings = candidateSettings.filter(
       (item) => item.value !== MASKED_SETTING_VALUE && !unsetDefault(item)
         && (!serverValues.has(item.key) || serverValues.get(item.key) !== item.value)
@@ -420,7 +428,7 @@ export function useSettings() {
   return {
     categories: categoriesData,
     appSettings: settingsData,
-    invoiceStartNum, fastMovingDays, slowMovingDays, deadStockDays, treasuryHighValueThreshold, pricingStrategies, workflowPresets,
+    invoiceStartNum, fastMovingDays, slowMovingDays, deadStockDays, treasuryHighValueThreshold, chequeReminderDays, pricingStrategies, workflowPresets,
     inventoryControlSections, companyName, companyPhone, companyAddress, companyLogo, currency, displayTimezone,
     wcStoreUrl, wcConsumerKey, wcConsumerSecret, wcWebhookSecret, wcShopWarehouse,
     ...edit,

@@ -17,6 +17,7 @@ import { registerDomainEventHandlers } from './src/services/events/domainEventHa
 import { OutboxService } from './src/services/events/outboxService.js';
 import { IntegrationDeliveryService } from './src/services/events/integrationDelivery.service.js';
 import { WorkflowSlaReminderService } from './src/services/workflow/workflowSlaReminderService.js';
+import { ChequeDueReminderWorker } from './src/services/notifications/chequeDueReminders.js';
 import { MessengerUpdatePoller } from './src/services/messenger/messengerUpdatePoller.js';
 import { FormDraftService } from './src/services/drafts/formDraft.service.js';
 import { OperationalPurgeService } from './src/services/events/operationalPurge.service.js';
@@ -92,6 +93,8 @@ async function startServer() {
     IntegrationDeliveryService.startWorker(5000);
     // v7.0.101 (TD-085): one reminder per overdue approval task to its assignee
     WorkflowSlaReminderService.start(60_000);
+    // full review fixes, package 11: a cheque's due day is reminded a few days before and on the day
+    ChequeDueReminderWorker.start();
     // v9.0.306 (TD-676): daily soft cleanup of expired form drafts
     FormDraftService.startCleanup();
     // OBS-R2-10: daily purge of expired idempotency keys and completed outbox events older than 90 days; 10.2 package 6:
@@ -171,6 +174,7 @@ async function startServer() {
       OutboxService.stopOutboxWorker();
       IntegrationDeliveryService.stopWorker();
       WorkflowSlaReminderService.stop();
+      ChequeDueReminderWorker.stop();
       FormDraftService.stopCleanup();
       OperationalPurgeService.stop();
       WcShopSyncWorker.stop();
