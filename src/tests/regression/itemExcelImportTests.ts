@@ -110,11 +110,11 @@ async function priceRowCount(itemId: number): Promise<number> {
   return (await orm.select({ id: itemPrices.id }).from(itemPrices).where(eq(itemPrices.itemId, itemId))).length;
 }
 
-async function itemState(itemId: number): Promise<{ unit: string; stock: number; prices: string }> {
-  const [it] = await orm.select({ unit: items.unit, stock: items.currentStock }).from(items).where(eq(items.id, itemId));
+async function itemState(itemId: number): Promise<{ stock: number; prices: string }> {
+  const [it] = await orm.select({ stock: items.currentStock }).from(items).where(eq(items.id, itemId));
   const prices = await orm.select({ title: itemPrices.title, price: itemPrices.price }).from(itemPrices)
     .where(and(eq(itemPrices.itemId, itemId), eq(itemPrices.isDeleted, 0)));
-  return { unit: it.unit, stock: Number(it.stock), prices: prices.map(p => `${p.title}:${Number(p.price)}`).sort().join(',') };
+  return { stock: Number(it.stock), prices: prices.map(p => `${p.title}:${Number(p.price)}`).sort().join(',') };
 }
 
 function errorText(res: request.Response): string {
@@ -133,16 +133,17 @@ async function importPermissionsCase(ctx: Ctx): Promise<string> {
   const seed = await ctx.post('/api/items/prices/batch-update', { updates: [{ itemId: it.id, title: 'عمده', price: 2000000 }] });
   if (seed.status !== 200) throw new Error(`seed prices ${seed.status}`);
 
-  // a) products.edit only: the unit changes, the price and the stock do not, both are reported; a new item is refused
+  // a) products.edit only: the reorder point changes, the price and the stock do not, both are reported; a new item is refused
   const editor = await ctx.as(['products.view', 'products.edit']);
   const newCode = `1404-N-${ctx.serial()}-04`;
   const res = await importItemFile(editor, { rows: [
-    { 'کد کالا': it.code, 'نام محصول': it.name, 'واحد': 'جفت', 'قیمت عمده': 1, 'موجودی کل': 2 },
+    { 'کد کالا': it.code, 'نام محصول': it.name, 'حد نقطه سفارش (آلارم کسری)': 6, 'قیمت عمده': 1, 'موجودی کل': 2 },
     { 'کد کالا': newCode, 'نام محصول': withTestMarker('کالای تازه td648'), 'موجودی کل': 3 },
   ] });
   const afterEditor = await itemState(it.id);
   if (res.status !== 200) wrong.push(`editor import ${res.status}`);
-  if (afterEditor.unit !== 'جفت') wrong.push(`unit ${afterEditor.unit}`);
+  const [edited] = await orm.select({ reorderPoint: items.reorderPoint }).from(items).where(eq(items.id, it.id));
+  if (Number(edited.reorderPoint) !== 6) wrong.push(`reorder point ${edited.reorderPoint}`);
   if (afterEditor.prices !== 'عمده:2000000') wrong.push(`editor changed prices to ${afterEditor.prices}`);
   if (afterEditor.stock !== 10) wrong.push(`editor changed stock to ${afterEditor.stock}`);
   const text = errorText(res);
@@ -203,9 +204,9 @@ async function partialRowCase(ctx: Ctx): Promise<string> {
     if (!(await activeTitles(it.id)).includes('عمده')) wrong.push(`no price for ${it.code}`);
   }
   // an explicit type column and an explicit cell still change the item
-  await importItemFile(ctx.post, { rows: [{ 'کد کالا': product.code, 'نام محصول': product.name, 'واحد': 'عدد', 'حد نقطه سفارش (آلارم کسری)': 0 }] });
-  const [p2] = await orm.select({ unit: items.unit, reorderPoint: items.reorderPoint }).from(items).where(eq(items.id, product.id));
-  if (p2.unit !== 'عدد' || Number(p2.reorderPoint) !== 0) wrong.push(`explicit cells not applied ${JSON.stringify(p2)}`);
+  await importItemFile(ctx.post, { rows: [{ 'کد کالا': product.code, 'نام محصول': product.name, 'رنگ': 'نقره‌ای', 'حد نقطه سفارش (آلارم کسری)': 0 }] });
+  const [p2] = await orm.select({ color: items.color, reorderPoint: items.reorderPoint }).from(items).where(eq(items.id, product.id));
+  if (p2.color !== 'نقره‌ای' || Number(p2.reorderPoint) !== 0) wrong.push(`explicit cells not applied ${JSON.stringify(p2)}`);
   if (wrong.length > 0) throw new Error(wrong.join('; '));
   return 'a partial file kept unit, reorder point, type and colour; prices were set; explicit cells still apply';
 }
@@ -293,7 +294,7 @@ async function importAuditCase(ctx: Ctx): Promise<string> {
   const [{ maxId }] = await orm.select({ maxId: sql<number>`coalesce(max(${activityLogs.id}), 0)::int` }).from(activityLogs);
   const newCode = `1404-R-${ctx.serial()}-09`;
   const res = await importItemFile(ctx.post, { rows: [
-    { 'کد کالا': it.code, 'نام محصول': it.name, 'واحد': 'جفت', 'موجودی کل': 2, 'قیمت عمده': 450000 },
+    { 'کد کالا': it.code, 'نام محصول': it.name, 'رنگ': 'آبی', 'موجودی کل': 2, 'قیمت عمده': 450000 },
     { 'کد کالا': newCode, 'نام محصول': withTestMarker('انگشتر تازه td655'), 'موجودی کل': 3, 'میانگین موزون بها': 100000 },
   ] });
   if (errorText(res)) wrong.push(`import errors ${errorText(res)}`);
@@ -303,7 +304,7 @@ async function importAuditCase(ctx: Ctx): Promise<string> {
   type Details = { before?: Row; after?: Row; changes?: Record<string, { before: unknown; after: unknown }>; createdCount?: number };
   const update = logs.find(l => l.entity === 'کالا' && l.action === 'UPDATE' && l.entityId === String(it.id));
   const changes = (update?.details as Details | undefined)?.changes ?? {};
-  const expected: Record<string, [unknown, unknown]> = { unit: ['عدد', 'جفت'], [`موجودی ${main}`]: [5, 2], 'قیمت عمده': [undefined, '450000 IRR'] };
+  const expected: Record<string, [unknown, unknown]> = { color: [undefined, 'آبی'], [`موجودی ${main}`]: [5, 2], 'قیمت عمده': [undefined, '450000 IRR'] };
   for (const [key, [b, a]] of Object.entries(expected)) {
     const c = changes[key];
     if (!c || (c.before ?? undefined) !== b || !String(c.after).startsWith(String(a).split(' ')[0])) wrong.push(`change ${key}: ${JSON.stringify(c)}`);
@@ -313,7 +314,7 @@ async function importAuditCase(ctx: Ctx): Promise<string> {
   const summary = logs.filter(l => l.action === 'IMPORT');
   if (summary.length !== 1 || (summary[0].details as Details).createdCount !== 1) wrong.push(`summary rows ${JSON.stringify(summary.map(l => [l.entity, l.details]))}`);
   if (wrong.length > 0) throw new Error(wrong.join('; '));
-  return 'one UPDATE row with unit, stock and price changes, one CREATE row and one summary row';
+  return 'one UPDATE row with colour, stock and price changes, one CREATE row and one summary row';
 }
 
 /** TD-662 / B05-16: on v9.0.152 each import of the same file soft-deleted and re-inserted every price (history 2 → 6). */
