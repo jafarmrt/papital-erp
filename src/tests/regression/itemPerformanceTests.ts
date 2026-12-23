@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { importItemFile } from '../fixtures/itemImport.js';
 import pg from 'pg';
 import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
@@ -76,8 +77,8 @@ async function listAndImportCase(itemIds: number[], documentIds: number[]): Prom
       return (clientQuery as (...a: unknown[]) => unknown).apply(this, args);
     } as typeof clientQuery;
     try {
-      const res = await request(app).post('/api/items/unified-import').set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken)
-        .send({ rows: codes.map((code, i) => ({ 'کد کالا': code, 'نام کالا': `کالای اکسل افتتاحیه ${code}`, 'نوع کالا': 'ماده اولیه', 'موجودی کل': i + 2, 'میانگین موزون بها': 10000 * (i + 1), 'قیمت عمده': 5000 })) });
+      const post = (url: string, body: unknown) => request(app).post(url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body as object);
+      const res = await importItemFile(post, { rows: codes.map((code, i) => ({ 'کد کالا': code, 'نام کالا': `کالای اکسل افتتاحیه ${code}`, 'نوع کالا': 'ماده اولیه', 'موجودی کل': i + 2, 'میانگین موزون بها': 10000 * (i + 1), 'قیمت عمده': 5000 })) });
       const created = await orm.select({ id: items.id, code: items.code }).from(items).where(and(inArray(items.code, codes), eq(items.isDeleted, 0)));
       itemIds.push(...created.map(r => r.id));
       if (res.status !== 200 || created.length !== codes.length) throw new Error(`import answered ${res.status} ${JSON.stringify(res.body?.errors ?? res.body)} and created ${created.length} items`);

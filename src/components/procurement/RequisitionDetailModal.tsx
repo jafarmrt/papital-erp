@@ -5,12 +5,13 @@ import { toast } from 'react-hot-toast';
 import { PurchaseRequisition, ProcurementOrder } from '../../types';
 import { fetchJson } from '../../api';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
+import { deliverRequest } from '../../lib/transactions/donatedLines';
 import { ConfirmWarehouseDeliveryModal } from './ConfirmWarehouseDeliveryModal';
 import { PillBadge } from '../common/PillBadge';
 import { useProcurementAccess } from '../../hooks/procurement/useProcurementAccess';
 import { canOrderRequisition, requisitionRowRemaining } from '../../lib/procurement/requisitionFields';
 import { INITIATOR_CANNOT_APPROVE, bulkDeliveryPlan, linkedDocumentLabel, requisitionActionButtons, requisitionActionsWithoutInstance, requisitionStage } from '../../lib/procurement/requisitionActions';
-import { lineAmount, sumAmounts } from '../../lib/procurement/procurementNumbers';
+import { lineAmount, REQUISITION_QTY_SCALE, sumAmounts } from '../../lib/procurement/procurementNumbers';
 import { PROCUREMENT_LIST_MAX_LIMIT } from '../../lib/procurement/procurementLists';
 import { invalidateAfterProcurementChange, useProcurementListQuery, useRequisitionQuery, useRequisitionWorkflowActionsQuery } from '../../hooks/queries/useProcurementQueries';
 import { REQUISITION_PRIORITY_DETAIL_BADGES, REQUISITION_PRIORITY_DETAIL_FALLBACK, REQUISITION_STATUS_BADGES, REQUISITION_STATUS_FALLBACK } from './requisitionBadges';
@@ -72,23 +73,21 @@ export function RequisitionDetailModal({
     setBulkDeliveryOrders(plan.orders);
   };
 
-  const handleConfirmDelivery = async () => {
+  const handleConfirmDelivery = async (donatedItemIds: (orderId: number) => number[]) => {
     setIsSubmittingDelivery(true);
     // سفارش‌هایی که پیش از خطای یکی از آن‌ها تحویل شدند هم موجودی و اسناد را عوض کرده‌اند
     let delivered = 0;
     try {
       if (bulkDeliveryOrders && bulkDeliveryOrders.length > 0) {
         for (const ord of bulkDeliveryOrders) {
-          await fetchJson(`/api/procurement/orders/${ord.id}/deliver`, { method: 'POST' });
+          await fetchJson(`/api/procurement/orders/${ord.id}/deliver`, deliverRequest(donatedItemIds(ord.id)));
           delivered += 1;
         }
         toast.success('کلیه سفارش‌های خرید با موفقیت به انبار تحویل گردید و موجودی کاردکس به‌روز شد.');
         setBulkDeliveryOrders(null);
         onClose();
       } else if (deliveryModalOrder) {
-        const res = await fetchJson<{ success: boolean; message: string }>(`/api/procurement/orders/${deliveryModalOrder.id}/deliver`, {
-          method: 'POST'
-        });
+        const res = await fetchJson<{ success: boolean; message: string }>(`/api/procurement/orders/${deliveryModalOrder.id}/deliver`, deliverRequest(donatedItemIds(deliveryModalOrder.id)));
         delivered += 1;
         toast.success(res.message || 'سفارش خرید با موفقیت به انبار تحویل و رسید قطعی صادر شد.');
         setDeliveryModalOrder(null);
@@ -321,11 +320,11 @@ export function RequisitionDetailModal({
                           <div className="text-[11px] text-slate-500 font-mono">{formatPersianCode(row.itemCode) || 'فاقد کد'}</div>
                         </td>
                         <td className="p-2.5 text-center font-bold text-slate-700">{row.unit}</td>
-                        <td className="p-2.5 text-center font-mono font-bold text-slate-900">{formatPersianNumber(reqQty)}</td>
-                        <td className="p-2.5 text-center font-mono font-bold text-emerald-700">{formatPersianNumber(ordQty)}</td>
+                        <td className="p-2.5 text-center font-mono font-bold text-slate-900">{formatPersianNumber(reqQty, REQUISITION_QTY_SCALE)}</td>
+                        <td className="p-2.5 text-center font-mono font-bold text-emerald-700">{formatPersianNumber(ordQty, REQUISITION_QTY_SCALE)}</td>
                         <td className="p-2.5 text-center font-mono font-bold text-amber-700">
                           {remQty > 0 ? (
-                            <span className="px-2 py-0.5 bg-amber-100 text-amber-950 rounded">{formatPersianNumber(remQty)}</span>
+                            <span className="px-2 py-0.5 bg-amber-100 text-amber-950 rounded">{formatPersianNumber(remQty, REQUISITION_QTY_SCALE)}</span>
                           ) : (
                             <span className="px-2 py-0.5 bg-emerald-100 text-emerald-950 rounded">تکمیل</span>
                           )}
@@ -435,7 +434,7 @@ export function RequisitionDetailModal({
                           اقلام:{' '}
                           {Array.isArray(order.items)
                             ? order.items
-                                .map(i => `${i.itemName} (${formatPersianNumber(i.quantity)} ${i.unit || ''})`)
+                                .map(i => `${i.itemName} (${formatPersianNumber(i.quantity, REQUISITION_QTY_SCALE)} ${i.unit || ''})`)
                                 .join('، ')
                             : '---'}
                         </div>

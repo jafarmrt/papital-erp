@@ -8,6 +8,7 @@ import { approvalReminderHours } from '../../lib/storefront/storefrontRules.js';
 import { STOREFRONT_BOT_USER } from './storefrontCustomer.js';
 import { cancelOpenOrder } from './storefrontOrderAdmin.service.js';
 import { notifySiteOrder } from './storefrontOrderNotices.js';
+import { endUnansweredReceiptsOnce, remindDueRefundsOnce, remindWaitingReceiptsOnce } from './storefrontOrderReminders.service.js';
 import { isStorefrontEnabled, storefrontSettingValues } from './storefrontSettings.service.js';
 
 /**
@@ -123,6 +124,11 @@ export class StorefrontOrderWorker {
           if (expired || failed) logger.info(`[Storefront] reservation sweep: ${expired} expired, ${failed} failed`);
           const reminded = await remindDueApprovalsOnce();
           if (reminded) logger.info(`[Storefront] approval reminders: ${reminded} sent`);
+          // v12: the ends before the reminders, so an order never gets both in one minute
+          const ended = await endUnansweredReceiptsOnce();
+          const waiting = await remindWaitingReceiptsOnce();
+          const refunds = await remindDueRefundsOnce();
+          if (ended || waiting || refunds) logger.info(`[Storefront] receipts: ${ended} orders ended, ${waiting} reminders; ${refunds} refund reminders`);
         })
         .catch(err => logger.warn({ message: '[Storefront] reservation sweep failed', error: err instanceof Error ? err.message : String(err) }))
         .finally(() => { this.running = false; });

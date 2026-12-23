@@ -16,7 +16,7 @@ const doc = {
 
 describe('approval window line stock (TD-1175)', () => {
   it('shows the source warehouse and a short sellable quantity in red', () => {
-    const lineStock = [{ itemId: 11, location: 'main', warehouseName: WAREHOUSE_NAME, requested: 8, locationStock: 5, reservedForOthers: 2, sellable: 3 }];
+    const lineStock = [{ itemId: 11, location: 'main', warehouseName: WAREHOUSE_NAME, requested: 8, locationStock: 5, reservedForOthers: 2, reservedElsewhere: 0, sellable: 3 }];
     render(<DocumentDetailsPreview docDetails={{ ...doc, lineStock }} isLoadingDoc={false} />);
     expect(screen.getByText(SOURCE_HEADER)).toBeTruthy();
     expect(screen.getByText(WAREHOUSE_NAME)).toBeTruthy();

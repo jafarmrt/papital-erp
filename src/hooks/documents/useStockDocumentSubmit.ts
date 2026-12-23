@@ -7,9 +7,11 @@ import { extractDateString, errorMessageOf, formatPersianCode, formatPersianNumb
 import { exchangeRateError } from '../../components/documents/ExchangeRateField';
 import { invalidatePreset } from '../../lib/queryInvalidation';
 import { refNumberToSend } from '../../lib/documents/documentRefRules';
+import { reservedQuantityText } from '../../lib/inventory/warehouseSellable';
 import { selectedPartyId } from '../../lib/documents/partySelection';
 import { STOCK_VOUCHER_DRAFT_NOTE } from '../../lib/documents/stockInLabels';
-import { receiptZeroPriceCheck } from '../../lib/documents/receiptZeroPrice';
+import { DONATED_GOODS_DOCUMENT_TYPES, receiptZeroPriceCheck } from '../../lib/documents/receiptZeroPrice';
+import { donatedField } from '../../lib/transactions/donatedLines';
 import { isRecipientCandidate } from '../../lib/workshop/recipient';
 import { confirmAction } from '../../components/ConfirmDialogHost';
 import type { StockDocumentForm } from './useStockDocumentForm';
@@ -67,14 +69,14 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
         return;
       }
       for (const d of docItems) {
-        const { reservedForOtherProjects, maxAllowedForExit, matchingReservations } = getItemReservationSummary(d.item);
+        const { reservedForOtherProjects, reservedElsewhere, maxAllowedForExit, matchingReservations } = getItemReservationSummary(d.item);
         if (d.quantity > maxAllowedForExit) {
           const otherProjTitles = matchingReservations
             .filter(r => String(r.projectId) !== String(selectedProjectId))
             .map(r => `«${r.projectCode || r.projectTitle}»`)
             .join('، ');
 
-          toast.error(`خطا در کالا «${d.item.name}»: مقدار درخواستی (${formatPersianNumber(d.quantity)}) بیش از حد مجاز خروج (${formatPersianNumber(maxAllowedForExit)}) است. (${formatPersianNumber(reservedForOtherProjects)} ${d.item.unit} برای ${otherProjTitles} رزرو است)`);
+          toast.error(`خطا در کالا «${d.item.name}»: مقدار درخواستی (${formatPersianNumber(d.quantity)}) بیش از حد مجاز خروج (${formatPersianNumber(maxAllowedForExit)}) است. (${reservedQuantityText(reservedForOtherProjects, reservedElsewhere)} ${d.item.unit} برای ${otherProjTitles} رزرو است)`);
           return;
         }
       }
@@ -143,7 +145,9 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
           items: docItems.map(d => ({
             itemId: d.item.id,
             quantity: d.quantity,
-            unit_price: d.unitPrice || 0
+            unit_price: d.unitPrice || 0,
+            // v12: said to the server too, which refuses a zero price without it; the user has just confirmed it above
+            ...donatedField({ unitPrice: d.unitPrice, donated: actionType === 'in' && DONATED_GOODS_DOCUMENT_TYPES.has(docType) }),
           }))
         })
       });

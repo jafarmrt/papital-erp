@@ -4,7 +4,8 @@ import { Archive } from 'lucide-react';
 import { confirmAction } from '../ConfirmDialogHost';
 import { formatPersianNumber } from '../../utils';
 import { MEDIA_SHOT_TYPES, MEDIA_SHOT_TYPE_LABELS } from '../../lib/media/mediaRules';
-import { deleteMediaAsset, downloadMediaZip, mediaErrorMessage, MEDIA_ZIP_MAX_ASSETS, type MediaAssetView } from '../../lib/media/mediaApi';
+import { mediaChangeText } from '../../lib/media/mediaUses';
+import { deleteMediaAsset, downloadMediaZip, getMediaUses, mediaErrorMessage, MEDIA_ZIP_MAX_ASSETS, type MediaAssetView } from '../../lib/media/mediaApi';
 import { canChangeAsset, isItemImageCandidate, type MediaViewerRights } from '../../lib/media/mediaAccess';
 import { MediaAssetTile } from './MediaAssetTile';
 import { MediaLightbox } from './MediaLightbox';
@@ -68,15 +69,16 @@ export function MediaGallery({ assets, rights, onChanged, onDeleted, sectionId, 
   };
 
   const remove = async (asset: MediaAssetView) => {
-    const ok = await confirmAction({
-      title: 'حذف فایل',
-      message: `فایل «${asset.title || asset.originalName}» حذف شود؟`,
-      confirmText: 'حذف',
-      cancelText: 'انصراف',
-    });
-    if (!ok) return;
     try {
-      await deleteMediaAsset(asset.id);
+      const uses = await getMediaUses(asset.id);
+      const ok = await confirmAction({
+        title: 'حذف فایل',
+        message: [`فایل «${asset.title || asset.originalName}» حذف شود؟`, mediaChangeText(uses, 'delete')].filter(Boolean).join(' '),
+        confirmText: uses.length > 0 ? 'با این حال حذف شود' : 'حذف',
+        cancelText: 'انصراف',
+      });
+      if (!ok) return;
+      await deleteMediaAsset(asset.id, uses.length > 0);
       toast.success('فایل حذف شد.');
       onDeleted(asset.id);
     } catch (err: unknown) {

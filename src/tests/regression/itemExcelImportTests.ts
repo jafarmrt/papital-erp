@@ -6,6 +6,7 @@ import { activityLogs, itemPrices, items, roles, users, warehouses } from '../..
 import { withTestMarker } from '../fixtures/testMarker.js';
 import { money } from '../../lib/money.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
+import { importItemFile } from '../fixtures/itemImport.js';
 
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
 type Row = Record<string, unknown>;
@@ -135,7 +136,7 @@ async function importPermissionsCase(ctx: Ctx): Promise<string> {
   // a) products.edit only: the unit changes, the price and the stock do not, both are reported; a new item is refused
   const editor = await ctx.as(['products.view', 'products.edit']);
   const newCode = `1404-N-${ctx.serial()}-04`;
-  const res = await editor('/api/items/unified-import', { rows: [
+  const res = await importItemFile(editor, { rows: [
     { 'کد کالا': it.code, 'نام محصول': it.name, 'واحد': 'جفت', 'قیمت عمده': 1, 'موجودی کل': 2 },
     { 'کد کالا': newCode, 'نام محصول': withTestMarker('کالای تازه td648'), 'موجودی کل': 3 },
   ] });
@@ -145,7 +146,7 @@ async function importPermissionsCase(ctx: Ctx): Promise<string> {
   if (afterEditor.prices !== 'عمده:2000000') wrong.push(`editor changed prices to ${afterEditor.prices}`);
   if (afterEditor.stock !== 10) wrong.push(`editor changed stock to ${afterEditor.stock}`);
   const text = errorText(res);
-  for (const label of ['ویرایش قیمت‌ها', 'ثبت خروج کالا', 'تعریف کالای جدید']) {
+  for (const label of ['ویرایش قیمت‌ها', 'اعمال و تسویه مغایرت', 'تعریف کالای جدید']) {
     if (!text.includes(label)) wrong.push(`no error naming «${label}»: ${text}`);
   }
   const created = await orm.select({ id: items.id }).from(items).where(and(eq(items.code, newCode), eq(items.isDeleted, 0)));
@@ -154,19 +155,24 @@ async function importPermissionsCase(ctx: Ctx): Promise<string> {
   // b) the unchanged export round trip raises no permission error for the same user
   const exp = await ctx.get('/api/items/unified-export?type=product');
   const row = (exp.body.rows as Row[]).find(r => r['کد کالا'] === it.code);
-  const roundTrip = await editor('/api/items/unified-import', { rows: [row] });
+  const roundTrip = await importItemFile(editor, { rows: [row!] });
   if (errorText(roundTrip)) wrong.push(`unchanged round trip errors: ${errorText(roundTrip)}`);
 
-  // c) edit_price + warehouse.in: a price and an increase go through, a decrease is refused
-  const keeper = await ctx.as(['products.view', 'products.edit', 'products.edit_price', 'warehouse.view', 'warehouse.in']);
-  const up = await keeper('/api/items/unified-import', { rows: [{ 'کد کالا': it.code, 'نام محصول': it.name, 'قیمت عمده': 2100000, 'موجودی کل': 12 }] });
-  const afterUp = await itemState(it.id);
-  if (errorText(up) || afterUp.prices !== 'عمده:2100000' || afterUp.stock !== 12) wrong.push(`keeper increase: ${afterUp.prices} stock ${afterUp.stock} ${errorText(up)}`);
-  const down = await keeper('/api/items/unified-import', { rows: [{ 'کد کالا': it.code, 'نام محصول': it.name, 'موجودی کل': 5 }] });
-  if ((await itemState(it.id)).stock !== 12 || !errorText(down).includes('ثبت خروج کالا')) wrong.push(`keeper decrease: stock ${(await itemState(it.id)).stock} ${errorText(down)}`);
+  // c) v12 full review, package 5: the stock of an existing item is a count, so it needs the permission of a count; the
+  //    warehouse permissions, which were enough before, change nothing
+  const keeper = await ctx.as(['products.view', 'products.edit', 'products.edit_price', 'warehouse.view', 'warehouse.in', 'warehouse.out']);
+  const row12 = { 'کد کالا': it.code, 'نام محصول': it.name, 'قیمت عمده': 2100000, 'موجودی کل': 12 };
+  const refused = await importItemFile(keeper, { rows: [row12] });
+  const afterRefused = await itemState(it.id);
+  if (afterRefused.prices !== 'عمده:2100000' || afterRefused.stock !== 10 || !errorText(refused).includes('اعمال و تسویه مغایرت')) wrong.push(`keeper: ${afterRefused.prices} stock ${afterRefused.stock} ${errorText(refused)}`);
+  const counter = await ctx.as(['products.view', 'products.edit', 'audit.view', 'audit.apply']);
+  for (const stock of [12, 5]) {
+    const counted = await importItemFile(counter, { rows: [{ ...row12, 'موجودی کل': stock }] });
+    if (errorText(counted) || (await itemState(it.id)).stock !== stock) wrong.push(`counter to ${stock}: stock ${(await itemState(it.id)).stock} ${errorText(counted)}`);
+  }
 
   if (wrong.length > 0) throw new Error(wrong.join('; '));
-  return 'price and stock columns follow products.edit_price / warehouse.in / warehouse.out; new items need products.create';
+  return 'price and stock columns follow products.edit_price / audit.apply; new items need products.create';
 }
 
 /**
@@ -180,7 +186,7 @@ async function partialRowCase(ctx: Ctx): Promise<string> {
   const raw = await createTestItem({ type: 'raw_material', code: `B-H-${ctx.serial()}`, name: withTestMarker('ماده اولیه ناقص td650'), category: 'زنجیر', unit: 'ریسه', reorderPoint: 40, stocks: { '': 50 } });
   const legacy = await createTestItem({ code: `N-${ctx.serial()}`, name: withTestMarker('کد قدیمی td650'), category: 'گردنبند', stocks: { '': 1 } });
   ctx.itemIds.push(product.id, raw.id, legacy.id);
-  const res = await ctx.post('/api/items/unified-import', { rows: [
+  const res = await importItemFile(ctx.post, { rows: [
     { 'کد کالا': product.code, 'نام محصول': product.name, 'قیمت عمده': 500000 },
     { 'کد کالا': raw.code, 'نام محصول': raw.name, 'قیمت عمده': 20000, 'واحد': '' },
     { 'کد کالا': legacy.code, 'نام محصول': legacy.name, 'قیمت عمده': 90000 },
@@ -197,7 +203,7 @@ async function partialRowCase(ctx: Ctx): Promise<string> {
     if (!(await activeTitles(it.id)).includes('عمده')) wrong.push(`no price for ${it.code}`);
   }
   // an explicit type column and an explicit cell still change the item
-  await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': product.code, 'نام محصول': product.name, 'واحد': 'عدد', 'حد نقطه سفارش (آلارم کسری)': 0 }] });
+  await importItemFile(ctx.post, { rows: [{ 'کد کالا': product.code, 'نام محصول': product.name, 'واحد': 'عدد', 'حد نقطه سفارش (آلارم کسری)': 0 }] });
   const [p2] = await orm.select({ unit: items.unit, reorderPoint: items.reorderPoint }).from(items).where(eq(items.id, product.id));
   if (p2.unit !== 'عدد' || Number(p2.reorderPoint) !== 0) wrong.push(`explicit cells not applied ${JSON.stringify(p2)}`);
   if (wrong.length > 0) throw new Error(wrong.join('; '));
@@ -215,7 +221,7 @@ async function codeOnlyMatchCase(ctx: Ctx): Promise<string> {
 
   // a) a new code with this item's name: refused as a duplicate name, nothing created, the code stays
   const newCode = `1404-N-${serial}-99`;
-  const dup = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': newCode, 'نام محصول': it.name, 'قیمت عمده': 700000 }] });
+  const dup = await importItemFile(ctx.post, { rows: [{ 'کد کالا': newCode, 'نام محصول': it.name, 'قیمت عمده': 700000 }] });
   if (!errorText(dup).includes('نام تکراری')) wrong.push(`duplicate name not reported: ${errorText(dup)}`);
   if ((await codeOf()).code !== it.code) wrong.push(`code changed to ${(await codeOf()).code}`);
   const created = await orm.select({ id: items.id }).from(items).where(and(eq(items.code, newCode), eq(items.isDeleted, 0)));
@@ -223,14 +229,14 @@ async function codeOnlyMatchCase(ctx: Ctx): Promise<string> {
   if ((await activeTitles(it.id)).length > 0) wrong.push('the refused row set a price');
 
   // b) the same code in other letter case finds the item and keeps its stored code
-  const lower = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': it.code.toLowerCase(), 'نام محصول': it.name, 'قیمت عمده': 710000 }] });
+  const lower = await importItemFile(ctx.post, { rows: [{ 'کد کالا': it.code.toLowerCase(), 'نام محصول': it.name, 'قیمت عمده': 710000 }] });
   if (errorText(lower) || (await codeOf()).code !== it.code || !(await activeTitles(it.id)).includes('عمده')) {
     wrong.push(`case-insensitive code: ${errorText(lower)} code ${(await codeOf()).code}`);
   }
 
   // c) the exact code with a new name renames the item and keeps the code
   const renamed = withTestMarker(`گردنبند نام تازه td651 ${serial}`);
-  await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': it.code, 'نام محصول': renamed }] });
+  await importItemFile(ctx.post, { rows: [{ 'کد کالا': it.code, 'نام محصول': renamed }] });
   const after = await codeOf();
   if (after.name !== renamed || after.code !== it.code) wrong.push(`rename ${JSON.stringify(after)}`);
   if (wrong.length > 0) throw new Error(wrong.join('; '));
@@ -256,7 +262,7 @@ async function totalStockCase(ctx: Ctx): Promise<string> {
   const split = await createTestItem({ code: `1404-B-${ctx.serial()}-06`, name: withTestMarker('دستبند دو انبار td649'), category: 'دستبند', weightedAverageCost: 300000, stocks: { [w2.code]: 10 } });
   const single = await createTestItem({ code: `1404-B-${ctx.serial()}-07`, name: withTestMarker('دستبند یک انبار td649'), category: 'دستبند', weightedAverageCost: 300000, stocks: { '': 4 } });
   ctx.itemIds.push(split.id, single.id);
-  const run = (row: Row) => ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': split.code, 'نام محصول': split.name, ...row }] });
+  const run = (row: Row) => importItemFile(ctx.post, { rows: [{ 'کد کالا': split.code, 'نام محصول': split.name, ...row }] });
 
   const same = await run({ 'موجودی کل': 10 });
   if (errorText(same) || JSON.stringify(await stockByWarehouse(split.id)) !== JSON.stringify({ [w2.code]: 10 })) wrong.push(`unchanged total: ${errorText(same)} ${JSON.stringify(await stockByWarehouse(split.id))}`);
@@ -267,7 +273,7 @@ async function totalStockCase(ctx: Ctx): Promise<string> {
   const perWarehouse = await run({ [`موجودی انبار ${w2.name}`]: 8 });
   if (errorText(perWarehouse) || JSON.stringify(await stockByWarehouse(split.id)) !== JSON.stringify({ [w2.code]: 8 })) wrong.push(`per-warehouse column: ${errorText(perWarehouse)} ${JSON.stringify(await stockByWarehouse(split.id))}`);
 
-  const singleRes = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': single.code, 'نام محصول': single.name, 'موجودی کل': 6 }] });
+  const singleRes = await importItemFile(ctx.post, { rows: [{ 'کد کالا': single.code, 'نام محصول': single.name, 'موجودی کل': 6 }] });
   if (errorText(singleRes) || (await stockByWarehouse(single.id))[main] !== 6) wrong.push(`default-only item: ${errorText(singleRes)} ${JSON.stringify(await stockByWarehouse(single.id))}`);
   if (wrong.length > 0) throw new Error(wrong.join('; '));
   return 'unchanged total kept; total alone refused for a second-warehouse item; mismatch refused; per-warehouse and default-only rows applied';
@@ -286,7 +292,7 @@ async function importAuditCase(ctx: Ctx): Promise<string> {
   ctx.itemIds.push(it.id);
   const [{ maxId }] = await orm.select({ maxId: sql<number>`coalesce(max(${activityLogs.id}), 0)::int` }).from(activityLogs);
   const newCode = `1404-R-${ctx.serial()}-09`;
-  const res = await ctx.post('/api/items/unified-import', { rows: [
+  const res = await importItemFile(ctx.post, { rows: [
     { 'کد کالا': it.code, 'نام محصول': it.name, 'واحد': 'جفت', 'موجودی کل': 2, 'قیمت عمده': 450000 },
     { 'کد کالا': newCode, 'نام محصول': withTestMarker('انگشتر تازه td655'), 'موجودی کل': 3, 'میانگین موزون بها': 100000 },
   ] });
@@ -322,12 +328,12 @@ async function unchangedPriceCase(ctx: Ctx): Promise<string> {
   const row = { 'کد کالا': it.code, 'نام محصول': it.name, 'قیمت عمده': 300000, 'قیمت فروشگاه': 420000, 'واحد ارز': 'IRR' };
   const counts: number[] = [];
   for (let i = 0; i < 2; i++) {
-    const imp = await ctx.post('/api/items/unified-import', { rows: [row] });
+    const imp = await importItemFile(ctx.post, { rows: [row] });
     if (imp.status !== 200) throw new Error(`import ${imp.status} ${JSON.stringify(imp.body)}`);
     counts.push(Number(imp.body.pricesCount));
   }
   const after = await priceRowCount(it.id);
-  const changed = await ctx.post('/api/items/unified-import', { rows: [{ ...row, 'قیمت عمده': 310000 }] });
+  const changed = await importItemFile(ctx.post, { rows: [{ ...row, 'قیمت عمده': 310000 }] });
   const afterChange = await priceRowCount(it.id);
   if (after !== before || counts.some(c => c !== 0) || changed.body.pricesCount !== 1 || afterChange !== before + 1) {
     throw new Error(`price rows ${before} → ${after} after two unchanged imports (pricesCount ${counts.join(',')}); a changed price → ${afterChange} (pricesCount ${changed.body.pricesCount})`);
@@ -351,7 +357,7 @@ async function priceListColumnsCase(ctx: Ctx): Promise<string> {
   const row = (exp.body.rows as Row[]).find(r => r['کد کالا'] === it.code);
   if (!row) throw new Error('item missing from the unified export');
   if (Object.keys(row).some(k => k.includes('WAC'))) wrong.push(`export header still says WAC: ${Object.keys(row).filter(k => k.includes('WAC')).join(', ')}`);
-  const imp = await ctx.post('/api/items/unified-import', { rows: [row], typeFilter: 'product' });
+  const imp = await importItemFile(ctx.post, { rows: [row], typeFilter: 'product' });
   if (imp.status !== 200) wrong.push(`round trip import ${imp.status}`);
   const titles = await activeTitles(it.id);
   if (JSON.stringify(titles) !== JSON.stringify(['عمده', 'فروشگاه'])) wrong.push(`active titles after the round trip ${JSON.stringify(titles)}`);
@@ -360,7 +366,7 @@ async function priceListColumnsCase(ctx: Ctx): Promise<string> {
   if (JSON.stringify(apiTitles) !== JSON.stringify(['عمده', 'فروشگاه'])) wrong.push(`GET /items/:id/prices titles ${JSON.stringify(apiTitles)}`);
 
   // b) an old export header and an unknown «قیمت …» column
-  const imp2 = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': it.code, 'نام محصول': it.name, 'قیمت میانگین خرید (WAC)': 1250000, 'قیمت ویژه همکار': 900000 }] });
+  const imp2 = await importItemFile(ctx.post, { rows: [{ 'کد کالا': it.code, 'نام محصول': it.name, 'قیمت میانگین خرید (WAC)': 1250000, 'قیمت ویژه همکار': 900000 }] });
   const unknownErr = (imp2.body.errors as Array<{ message: string }> | undefined)?.some(e => e.message.includes('قیمت ویژه همکار'));
   if (!unknownErr) wrong.push(`unknown price column not reported: ${JSON.stringify(imp2.body.errors)}`);
   const titles2 = await activeTitles(it.id);

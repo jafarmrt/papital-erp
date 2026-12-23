@@ -20,7 +20,7 @@ export const ExcelResultStep: React.FC<ExcelResultStepProps> = ({ importResult }
         {outcome.message}
       </div>
 
-      <div className="grid grid-cols-3 gap-4 text-center">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
         <div className="bg-emerald-100/60 border border-emerald-200 p-4 rounded-xl">
           <span className="text-xs text-emerald-800 font-bold block mb-1">کالاهای جدید</span>
           <span className="text-2xl font-black text-emerald-700">
@@ -31,6 +31,12 @@ export const ExcelResultStep: React.FC<ExcelResultStepProps> = ({ importResult }
           <span className="text-xs text-blue-800 font-bold block mb-1">کالاهای به‌روزرسانی‌شده</span>
           <span className="text-2xl font-black text-blue-700">
             {formatPersianNumber(importResult.updatedCount)}
+          </span>
+        </div>
+        <div className="bg-slate-100 border border-slate-200 p-4 rounded-xl">
+          <span className="text-xs text-slate-600 font-bold block mb-1">کالاهای بی‌تغییر</span>
+          <span className="text-2xl font-black text-slate-700">
+            {formatPersianNumber(importResult.unchangedCount ?? 0)}
           </span>
         </div>
         <div className="bg-purple-100/60 border border-purple-200 p-4 rounded-xl">

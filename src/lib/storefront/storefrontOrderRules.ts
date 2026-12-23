@@ -36,15 +36,19 @@ export type PaymentMethod = typeof PAYMENT_METHODS[number];
 export const PAYMENT_METHOD_TITLES: Readonly<Record<PaymentMethod, string>> = { card: 'کارت‌به‌کارت', on_account: 'به حساب' };
 export const isPaymentMethod = (value: unknown): value is PaymentMethod => PAYMENT_METHODS.includes(value as PaymentMethod);
 
-export const CANCEL_REASONS = ['expired', 'staff'] as const;
+/** v12: 'unanswered': its receipt stayed unanswered past the shop's own waiting period (`storefrontOrderFollowUp.ts`) */
+export const CANCEL_REASONS = ['expired', 'staff', 'unanswered'] as const;
 export type CancelReason = typeof CANCEL_REASONS[number];
 export const CANCEL_REASON_TITLES: Readonly<Record<CancelReason, string>> = {
   expired: 'مهلت پرداخت گذشت',
   staff: 'لغو به دست فروشگاه',
+  unanswered: 'رسید پرداخت در مهلت بررسی نشد',
 };
+export const isCancelReason = (value: unknown): value is CancelReason => CANCEL_REASONS.includes(value as CancelReason);
 
 export const RECEIPT_STATUSES = ['pending', 'accepted', 'rejected'] as const;
 export type ReceiptStatus = typeof RECEIPT_STATUSES[number];
+export const isReceiptStatus = (value: unknown): value is ReceiptStatus => RECEIPT_STATUSES.includes(value as ReceiptStatus);
 export const RECEIPT_STATUS_TITLES: Readonly<Record<ReceiptStatus, string>> = {
   pending: 'در انتظار بررسی',
   accepted: 'تأییدشده',

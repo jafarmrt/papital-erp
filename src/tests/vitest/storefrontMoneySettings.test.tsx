@@ -31,7 +31,7 @@ const ACCOUNTS = [account(1, 'بانک ملت شعبه شهر ری'), account(2,
 const view = (over: Partial<StorefrontSettingsView> = {}): StorefrontSettingsView => ({
   cardNumber: MELLI_CARD, cardHolder: 'گالری', bankName: 'ملی', iban: '', freeShippingThreshold: '', reservationHours: 24, retailPriceList: '', wholesalePriceList: '',
   lowStockThreshold: 2, stockDisplay: 'status', warehouseCode: '', whatsappNumber: '', whatsappEnabled: false, enabled: false, ordersEnabled: false, treasuryAccountId: 2,
-  openOrdersPerPhone: 3, approvalHours: 24, version: 7, priceLists: [], warehouses: [], treasuryAccounts: ACCOUNTS, effectiveWarehouseCode: '',
+  openOrdersPerPhone: 3, approvalHours: 24, lateReceiptDays: 2, receiptReminderDays: 2, receiptEndDays: 2, refundDays: 2, version: 7, priceLists: [], warehouses: [], treasuryAccounts: ACCOUNTS, effectiveWarehouseCode: '',
   apiKey: { configured: true, hint: 'abcd', createdAt: null }, brand: { logo: '', favicon: '', usesCompanyLogo: true, version: 0 }, ...over,
 });
 
@@ -138,5 +138,20 @@ describe('the site settings by permission', () => {
     expect(screen.getByRole('button', { name: 'ساخت کلید تازه' })).toBeTruthy();
     expect(permissionDefinition('storefront.key')?.requires).toEqual(['storefront.view']);
     expect(ROLE_TEMPLATES.filter(t => t.permissions.includes('storefront.key')).map(t => t.code)).toEqual([]);
+  });
+
+  // v12: the four waiting periods of a site order's money (docs/rules/treasury.md)
+  it('saves the waiting periods of receipts and refunds with the rest of the form', async () => {
+    permissions.current = ['storefront.view', 'storefront.manage'];
+    await open('settings', view({ receiptEndDays: 5 }));
+    const end = screen.getByLabelText('پایان سفارشی که رسیدش بی‌جواب مانده (روز)') as HTMLInputElement;
+    expect(end.value).toBe('۵');
+    fireEvent.change(end, { target: { value: '۰' } });
+    expect(screen.getByText(/هرگز خودبه‌خود لغو نمی‌شود/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('یادآوری برگشت پول (روز)'), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره تنظیمات' }));
+    await waitFor(() => expect(fetchJson).toHaveBeenCalledWith('/storefront/settings', expect.objectContaining({ method: 'PUT' })));
+    const sent = JSON.parse(String((fetchJson.mock.calls.find(c => (c[1] as { method?: string } | undefined)?.method === 'PUT')?.[1] as { body: string }).body));
+    expect(sent).toMatchObject({ lateReceiptDays: 2, receiptReminderDays: 2, receiptEndDays: 0, refundDays: 7 });
   });
 });

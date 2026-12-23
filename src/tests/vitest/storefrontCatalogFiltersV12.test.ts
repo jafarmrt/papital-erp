@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   catalogFilterCounts, filteredItems, needsAllStock, priceBounds, type CatalogFilterItem, type CatalogFilterQuery,
 } from '../../lib/storefront/storefrontCatalogFilters';
+import { searchTextsOf, searchWords } from '../../lib/storefront/storefrontSearch';
 
 /** v12 phase 12a (start plan V12_SITE_NEXT_START_PLAN.md §9.2): the filters of the site's product lists and their counts */
 
+const texts = (name: string) => searchTextsOf({ name, sku: '', category: '', shownCollections: [], color: '', material: '', description: '' });
 const item = (itemId: number, over: Partial<CatalogFilterItem> = {}): CatalogFilterItem => ({
-  itemId, category: 'گوشواره', collections: ['ایرانشهر'], retailPrice: '10000000', sale: null, color: '', material: '', searchText: '', ...over,
+  itemId, category: 'گوشواره', collections: ['ایرانشهر'], retailPrice: '10000000', sale: null, color: '', material: '', searchTexts: texts(''), ...over,
 });
-const none: CatalogFilterQuery = { collection: '', category: '', q: '', minPrice: '', maxPrice: '', inStock: false, onSale: false, color: '', material: '' };
+const none: CatalogFilterQuery = { collection: '', category: '', words: null, minPrice: '', maxPrice: '', inStock: false, onSale: false, color: '', material: '' };
 const list = [
   item(1, { retailPrice: '5000000', color: 'آبی', material: 'نقره', sale: { percent: 20 } }),
   item(2, { retailPrice: '12000000', color: 'سبز', material: 'نقره' }),
@@ -44,8 +46,8 @@ describe('the filters of a product list', () => {
   });
 
   it('a search reads the folded text it is given', () => {
-    const named = [item(1, { searchText: 'گوشواره ایرانشهر' }), item(2, { searchText: 'گردنبند یلدا' })];
-    expect(ids(filteredItems(named, { ...none, q: 'یلدا' }, inStock))).toEqual([2]);
+    const named = [item(1, { searchTexts: texts('گوشواره ایرانشهر') }), item(2, { searchTexts: texts('گردنبند یلدا') })];
+    expect(ids(filteredItems(named, { ...none, words: searchWords('یلدا') }, inStock))).toEqual([2]);
   });
 });
 
@@ -64,7 +66,7 @@ describe('the counts of the filter choices', () => {
 
   it('a price range does not narrow its own min and max, and an empty list has no range', () => {
     expect(catalogFilterCounts(list, { ...none, minPrice: '9000000' }, inStock).price).toEqual({ min: '5000000', max: '30000000' });
-    expect(catalogFilterCounts(list, { ...none, q: 'هیچ' }, inStock).price).toBeNull();
+    expect(catalogFilterCounts(list, { ...none, words: searchWords('هیچ') }, inStock).price).toBeNull();
   });
 
   it('a colour or material saved with spaces around it is one choice with the same, and its filter finds it', () => {

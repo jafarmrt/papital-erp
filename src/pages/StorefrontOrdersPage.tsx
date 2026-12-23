@@ -4,6 +4,7 @@ import { ShoppingBag, Search } from 'lucide-react';
 import { STOREFRONT_ORDERS_PAGE_SIZE, useStorefrontOrdersQuery, type StorefrontOrderFilter } from '../hooks/queries/useStorefrontQueries';
 import { useRialDisplay } from '../hooks/useAppCurrency';
 import { useHasPermission } from '../contexts/AuthContext';
+import { FOLLOW_UP_TITLES } from '../lib/storefront/storefrontOrderFollowUp';
 import { ORDER_STATUS_TITLES, PAYMENT_METHOD_TITLES } from '../lib/storefront/storefrontOrderRules';
 import { StorefrontOrderDetail } from '../components/storefront/StorefrontOrderDetail';
 import { ORDER_STATUS_TONES } from '../components/storefront/storefrontOrderTones';
@@ -14,10 +15,12 @@ import { errorMessageOf } from '../utils';
 /**
  * v11 phase 8.2a (docs/roadmap/V11_STOREFRONT_8_2_START_PLAN.md §5): the orders of the new site. Built for the phone
  * first: one card per order, a status bar that scrolls sideways, and the order opening as a full-screen sheet with its
- * receipts and the next step at the bottom within thumb reach. «باز» (the default) is what needs a colleague now.
+ * receipts and the next step at the bottom within thumb reach. «باز» (the default) is what needs a colleague now; v12:
+ * «پیگیری پول» is the cancelled orders whose money still does (a late payment or an owed refund).
  */
 const FILTERS: Array<{ value: StorefrontOrderFilter['status']; label: string }> = [
   { value: 'open', label: 'باز' },
+  { value: 'follow_up', label: 'پیگیری پول' },
   { value: 'payment_submitted', label: ORDER_STATUS_TITLES.payment_submitted },
   { value: 'awaiting_payment', label: ORDER_STATUS_TITLES.awaiting_payment },
   { value: 'paid', label: ORDER_STATUS_TITLES.paid },
@@ -91,7 +94,9 @@ export default function StorefrontOrdersPage() {
                 </div>
                 <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
                   <span>{formatPersianDateTime(row.createdAt)}</span>
-                  {row.hasPendingReceipt && <span className="font-bold text-amber-700">رسید در انتظار بررسی</span>}
+                  {/* v12: a cancelled order with money left to look at says which: a late payment or an owed refund */}
+                  {row.followUp && <span className="font-bold text-rose-700">{FOLLOW_UP_TITLES[row.followUp]}</span>}
+                  {row.hasPendingReceipt && !row.followUp && <span className="font-bold text-amber-700">رسید در انتظار بررسی</span>}
                   {row.paymentMethod === 'on_account' && <span className="font-bold text-indigo-700">{PAYMENT_METHOD_TITLES.on_account}</span>}
                 </div>
               </button>

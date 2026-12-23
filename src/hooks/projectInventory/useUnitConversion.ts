@@ -3,7 +3,8 @@ import toast from 'react-hot-toast';
 import type { ProjectInventoryControlItemResult } from '../../types';
 import { toPersianDigits } from '../../utils';
 import { directConversionRate } from '../../lib/projects/unitConversion';
-import { roundToOneDecimal } from '../../components/project/projectInventoryUtils';
+import { convertedByRate } from '../../lib/projects/materialQuantity';
+import { standardUnitRate } from '../../lib/units/standardUnits';
 
 /** the material row whose unit is converted, and what it asks */
 export interface ConversionTarget {
@@ -60,13 +61,10 @@ export function useUnitConversion({ updatePerItemFields, updateGlobalItemFields 
     convertedQty?: number
   ) => {
     setConversionTarget({ secIdx, prodId, itemId, gIdx, itemName, itemCode, originalQty, originalUnit, warehouseUnit });
-    setConversionForm({
-      targetUnit: convertedUnit || warehouseUnit || 'ریسه',
-      mode: 'rate',
-      rate: conversionRate || 1,
-      directConvertedQty: convertedQty || roundToOneDecimal(originalQty / (conversionRate || 1)),
-      notes: ''
-    });
+    const targetUnit = convertedUnit || warehouseUnit || 'ریسه';
+    // units with a fixed size bring their rate («گرم» in «کیلوگرم» is 1000), so nobody confirms the empty form's «1»
+    const rate = conversionRate || standardUnitRate(originalUnit, targetUnit) || 1;
+    setConversionForm({ targetUnit, mode: 'rate', rate, directConvertedQty: convertedQty || convertedByRate(originalQty, rate), notes: '' });
     setIsUnitConversionModalOpen(true);
   };
 
@@ -82,7 +80,7 @@ export function useUnitConversion({ updatePerItemFields, updateGlobalItemFields 
 
     if (mode === 'rate') {
       finalRate = Math.max(0.0001, rate);
-      finalConvertedQty = roundToOneDecimal(originalQty / finalRate);
+      finalConvertedQty = convertedByRate(originalQty, finalRate);
     } else {
       finalConvertedQty = directConvertedQty;
       // v9.0.372 (TD-820): the rate is not rounded; the server converts the requirement with it

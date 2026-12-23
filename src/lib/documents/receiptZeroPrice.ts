@@ -13,7 +13,7 @@ export interface ReceiptPricedLine {
 }
 
 /** انواع سند ورودی که ردیف بهای صفرشان کالای اهدایی است؛ برگشت از فروش به بهای فاکتور مرجع وارد می‌شود */
-const DONATED_GOODS_DOCUMENT_TYPES: ReadonlySet<string> = new Set(['receipt', 'purchase']);
+export const DONATED_GOODS_DOCUMENT_TYPES: ReadonlySet<string> = new Set(['receipt', 'purchase']);
 
 export interface ReceiptZeroPriceCheck {
   /** ردیفی که نباید ثبت شود */

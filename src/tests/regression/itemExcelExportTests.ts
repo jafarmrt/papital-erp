@@ -4,6 +4,7 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, itemPrices, items } from '../../db/schema.js';
 import { withTestMarker } from '../fixtures/testMarker.js';
+import { importItemFile } from '../fixtures/itemImport.js';
 
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
 type Row = Record<string, unknown>;
@@ -83,7 +84,7 @@ async function currencyRoundTripCase(ctx: Ctx): Promise<string> {
   if (row['ارز - قیمت عمده'] !== 'IRR' || row['ارز - قیمت فروشگاه'] !== 'USD') {
     wrong.push(`currency columns عمده=${String(row['ارز - قیمت عمده'])} فروشگاه=${String(row['ارز - قیمت فروشگاه'])}, row currency ${String(row['واحد ارز'])}`);
   }
-  const imp = await ctx.post('/api/items/unified-import', { rows: [row] });
+  const imp = await importItemFile(ctx.post, { rows: [row] });
   if (imp.status !== 200) throw new Error(`import ${imp.status} ${JSON.stringify(imp.body)}`);
   const after = await activePrices(it.id);
   if (after !== before) wrong.push(`prices ${before} became ${after} after the export round trip`);
@@ -115,7 +116,7 @@ async function templateCase(ctx: Ctx): Promise<string> {
   }
 
   const code = `1404-N-${ctx.serial()}-01`;
-  const imp = await ctx.post('/api/items/unified-import', { rows: [{ ...sample, 'کد کالا': code, 'نام محصول': withTestMarker(`گردنبند الگو td842 ${code}`) }] });
+  const imp = await importItemFile(ctx.post, { rows: [{ ...sample, 'کد کالا': code, 'نام محصول': withTestMarker(`گردنبند الگو td842 ${code}`) }] });
   const [created] = await orm.select({ id: items.id }).from(items).where(and(eq(items.code, code), eq(items.isDeleted, 0)));
   if (created) ctx.itemIds.push(created.id);
   const errors = Array.isArray(imp.body?.errors) ? imp.body.errors : [];

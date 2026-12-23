@@ -38,7 +38,10 @@ export interface TreasuryImportRow {
   partyName?: string;
   /** a colleague's receipt or payment: `advance` (مساعده), `colleague_account` (their running account) or `other` (with a counter account) */
   purpose?: 'advance' | 'colleague_account' | 'partner_account' | 'other' | null;
-  /** v12 colleague sales part B2: a partner row's euro rate (rials per euro), from the «نرخ تسعیر» column */
+  /**
+   * The «نرخ تسعیر» column: the rate of a foreign account on the row's day (rials per unit, required), or a partner row's euro
+   * rate (rials per euro)
+   */
   rate?: string | null;
   /** party «other», a colleague's `other`, and the expense account of a `colleague_expense` */
   contraAccountId?: number | null;

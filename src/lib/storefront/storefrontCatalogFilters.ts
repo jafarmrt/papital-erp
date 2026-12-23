@@ -1,4 +1,5 @@
 import type { StorefrontCatalogFilters, StorefrontFacet } from './storefrontContracts.js';
+import { searchRank, type SearchTexts } from './storefrontSearch.js';
 
 /**
  * v12 phase 12a (start plan V12_SITE_NEXT_START_PLAN.md §9.2): the filters of the site's product lists, apart from the
@@ -17,8 +18,8 @@ export const CATALOG_PRICE_PATTERN = /^\d{1,15}$/;
 export interface CatalogFilterQuery {
   collection: string;
   category: string;
-  /** the search box's text, already folded (`normalizeSearchText`) */
-  q: string;
+  /** the search box's words (`searchWords`); null = no search, and a search without a word finds nothing */
+  words: readonly string[] | null;
   /** whole rials, '' = no bound */
   minPrice: string;
   maxPrice: string;
@@ -37,8 +38,8 @@ export interface CatalogFilterItem {
   sale: unknown | null;
   color: string;
   material: string;
-  /** the text the search box reads, folded */
-  searchText: string;
+  /** the texts the search box reads (`searchTextsOf`); read only while there is a search */
+  searchTexts: SearchTexts;
 }
 
 /** The groups a count leaves out, one at a time */
@@ -55,7 +56,7 @@ export function priceBounds(minPrice: string, maxPrice: string): { min: bigint |
 }
 
 function matches(item: CatalogFilterItem, query: CatalogFilterQuery, inStock: (itemId: number) => boolean, skip: Group | null): boolean {
-  if (query.q && !item.searchText.includes(query.q)) return false;
+  if (query.words !== null && searchRank(item.searchTexts, query.words) === null) return false;
   if (skip !== 'collection' && query.collection && !item.collections.includes(query.collection)) return false;
   if (skip !== 'category' && query.category && item.category !== query.category) return false;
   // a colour or a material is read without the spaces around it (an import can keep «آبی »), as its choice is counted

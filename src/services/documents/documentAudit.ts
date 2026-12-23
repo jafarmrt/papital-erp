@@ -18,6 +18,8 @@ export interface DocumentAuditLine {
   unitPrice: string;
   discount: string;
   location: string;
+  /** v12: only on a line the user confirmed as donated goods */
+  donated?: true;
 }
 
 export interface DocumentAuditSnapshot {
@@ -76,7 +78,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
   if (!doc) return null;
   const lines = await db.select({
     itemId: documentItems.itemId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice,
-    discount: documentItems.discount, location: documentItems.location,
+    discount: documentItems.discount, location: documentItems.location, donated: documentItems.donated,
   }).from(documentItems)
     .where(and(eq(documentItems.documentId, docId), eq(documentItems.isDeleted, 0)))
     .orderBy(asc(documentItems.id));
@@ -109,6 +111,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
       unitPrice: text(line.unitPrice ?? 0),
       discount: text(line.discount ?? 0),
       location: text(line.location),
+      ...(line.donated === 1 ? { donated: true as const } : {}),
     })),
   };
 }

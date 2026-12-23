@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import type { MediaAssetView, MediaProductDetail } from '../../lib/media/mediaApi';
 import { MEDIA_TAG_TEXT } from '../../lib/media/mediaTags';
+import { mediaChangeText, type MediaUse } from '../../lib/media/mediaUses';
 import { orderAfterMove } from '../../components/media/useMediaGalleryActions';
 
 // v10.0.247 (N-05 PR 3): a product gallery shows the order buttons only to media.manage, «replace with a better version» by
@@ -34,12 +35,14 @@ vi.mock('react-hot-toast', () => {
   return { toast: t, default: t };
 });
 
+const { confirmAction } = await import('../../components/ConfirmDialogHost');
 const { default: MediaProductPage } = await import('../../pages/MediaProductPage');
 const { MEDIA_REPLACE_KIND_TEXT } = await import('../../lib/media/mediaUpload');
 
 const REPLACE_TEXT = 'جایگزینی با نسخه بهتر';
 const ITEM_IMAGE_TEXT = 'تصویر شاخص محصول شود';
 const EDIT_TEXT = 'ویرایش';
+const DELETE_TEXT = 'حذف';
 const SAVE_TEXT = 'ذخیره';
 const TAGS_LABEL = 'برچسب‌ها';
 const MOVE_LATER = 'جابه‌جایی به بعد';
@@ -71,8 +74,12 @@ function detail(): MediaProductDetail {
   };
 }
 
+let siteUses: MediaUse[] = [];
+
 function answer(url: string, init?: RequestInit): unknown {
   const method = init?.method ?? 'GET';
+  if (url === '/media/assets/1/uses') return { data: siteUses };
+  if (url.startsWith('/media/assets/1') && method === 'DELETE') return { success: true };
   if (url === '/media/products/7') return detail();
   if (url === '/media/assets/order') return { success: true, data: [asset(2, 'sara', { sortOrder: 1 }), asset(1, 'ali', { sortOrder: 2 })] };
   if (url === '/media/assets/1/item-image') return { success: true, data: { itemId: 7, image: '/i.jpg', thumbnail: '/t.jpg', version: 4 } };
@@ -102,6 +109,8 @@ afterEach(() => {
   replaceMediaFileContent.mockReset();
   precheckMediaFile.mockReset();
   vi.mocked(toast.error).mockClear();
+  vi.mocked(confirmAction).mockClear();
+  siteUses = [];
 });
 
 describe('media gallery manager actions by permission', () => {
@@ -156,6 +165,58 @@ describe('media gallery manager actions by permission', () => {
     fireEvent.change(input, { target: { files: [image] } });
     await waitFor(() => expect(replaceMediaFileContent).toHaveBeenCalledTimes(1));
     expect(replaceMediaFileContent.mock.calls[0].slice(0, 3)).toEqual([1, image, 'image/jpeg']);
+  });
+});
+
+// v12 (package 6): a file the site uses is deleted or replaced only after the user was told where it is
+describe('a file the site uses', () => {
+  const HOME: MediaUse = { kind: 'home', title: '', onSite: true };
+  const asked = () => vi.mocked(confirmAction).mock.calls.map(([options]) => options.message);
+  const deletes = () => fetchJson.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE').map(([url]) => url);
+  const pickReplacement = async () => {
+    const image = new File(['i'], 'better.jpg', { type: 'image/jpeg' });
+    precheckMediaFile.mockResolvedValue({ ok: true, type: 'image/jpeg', kind: 'image', warnings: [] });
+    replaceMediaFileContent.mockResolvedValue({ data: asset(1, 'ali', { version: 2 }), warnings: [] });
+    fireEvent.click(within(tile(1)).getByText(REPLACE_TEXT));
+    fireEvent.change(screen.getByTestId('media-replace-input'), { target: { files: [image] } });
+  };
+
+  it('is deleted with the confirm flag after its places are named', async () => {
+    siteUses = [HOME];
+    await renderAs(['media.view', 'media.manage'], 'boss');
+    fireEvent.click(within(tile(1)).getByText(DELETE_TEXT));
+    await waitFor(() => expect(deletes()).toEqual(['/media/assets/1?confirmUse=1']));
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0]).toContain(mediaChangeText([HOME], 'delete'));
+  });
+
+  it('stays when the user turns back', async () => {
+    siteUses = [HOME];
+    vi.mocked(confirmAction).mockResolvedValue(false);
+    await renderAs(['media.view', 'media.manage'], 'boss');
+    fireEvent.click(within(tile(1)).getByText(DELETE_TEXT));
+    await waitFor(() => expect(asked()).toHaveLength(1));
+    await pickReplacement();
+    await waitFor(() => expect(asked()).toHaveLength(2));
+    expect(asked()[1]).toContain(mediaChangeText([HOME], 'replace'));
+    await waitFor(() => expect(within(tile(1)).getByText(REPLACE_TEXT).closest('button')?.disabled).toBe(false));
+    expect(deletes()).toEqual([]);
+    expect(replaceMediaFileContent).not.toHaveBeenCalled();
+    vi.mocked(confirmAction).mockResolvedValue(true);
+  });
+
+  it('is replaced with the flag, and an unused file without a question', async () => {
+    siteUses = [HOME];
+    await renderAs(['media.view', 'media.manage'], 'boss');
+    await pickReplacement();
+    await waitFor(() => expect(replaceMediaFileContent).toHaveBeenCalledTimes(1));
+    expect(replaceMediaFileContent.mock.calls[0][3]).toBe(true);
+    siteUses = [];
+    vi.mocked(confirmAction).mockClear();
+    await pickReplacement();
+    await waitFor(() => expect(replaceMediaFileContent).toHaveBeenCalledTimes(2));
+    expect(replaceMediaFileContent.mock.calls[1][3]).toBe(false);
+    expect(confirmAction).not.toHaveBeenCalled();
   });
 });
 

@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import { PurchaseRequisition, ProcurementOrder } from '../../types';
 import { fetchJson } from '../../api';
 import { formatPersianNumber, getErrorMessage, formatPersianCode } from '../../utils';
+import { deliverRequest } from '../../lib/transactions/donatedLines';
 import { RequisitionDetailModal } from './RequisitionDetailModal';
 import { SplitOrderModal } from './SplitOrderModal';
 import { CreateRequisitionModal } from './CreateRequisitionModal';
@@ -97,16 +98,14 @@ export function ProcurementDesk() {
     }
   };
 
-  const handleConfirmDelivery = async () => {
+  const handleConfirmDelivery = async (donatedItemIds: (orderId: number) => number[]) => {
     if (!deliveryModalOrder) return;
     setIsSubmittingDelivery(true);
     setDeliveringOrderId(deliveryModalOrder.id);
     // v10.2.39 (#356 review): once the server has delivered, the screens are refreshed even if what follows fails, as in a bulk delivery
     let delivered = false;
     try {
-      const res = await fetchJson<{ success: boolean; message: string }>(`/api/procurement/orders/${deliveryModalOrder.id}/deliver`, {
-        method: 'POST'
-      });
+      const res = await fetchJson<{ success: boolean; message: string }>(`/api/procurement/orders/${deliveryModalOrder.id}/deliver`, deliverRequest(donatedItemIds(deliveryModalOrder.id)));
       delivered = true;
       toast.success(res.message || 'سفارش خرید با موفقیت به انبار تحویل و رسید قطعی صادر شد.');
       setDeliveryModalOrder(null);

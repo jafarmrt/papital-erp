@@ -27,7 +27,7 @@ const receipt = (id: number, amount: string, kind: 'card' | 'sheba', status: Adm
   id, reference: `REF${id}`, paidAt: '2026-11-30T08:00:00Z', transferKind: kind, transferKindTitle: kind === 'sheba' ? 'پایا یا ساتنا (شبا)' : 'کارت‌به‌کارت',
   cardLast4: kind === 'card' ? '1234' : '', amount, status, statusTitle: status === 'pending' ? 'در انتظار بررسی' : 'ردشده',
   rejectReason: status === 'rejected' ? 'مبلغ کم است' : '', createdAt: '2026-11-30T08:01:00Z', hasImage: false, reviewedBy: '', reviewedAt: null,
-  treasuryTransactionId: null,
+  treasuryTransactionId: null, warnings: [], reviewNote: '',
 });
 
 function order(receipts: AdminReceipt[], sums: { pending: string; remaining: string }, confirm: boolean): AdminOrderDetail {
@@ -39,7 +39,7 @@ function order(receipts: AdminReceipt[], sums: { pending: string; remaining: str
     payableToman: '1300000', pendingAmount: sums.pending, remainingAmount: sums.remaining, remainingToman: sums.remaining.slice(0, -1) || '0',
     trackingCode: '', cancelReason: null, cancelReasonTitle: '', paymentMethod: 'card', paymentMethodTitle: 'کارت‌به‌کارت', wholesale: false, discount: null,
     id: 7, version: 4, customerId: 3, documentId: 9, documentRef: 'PF-9', documentStatus: 'proforma', receipts, updatedBy: '', buyer: null, group: null,
-    actions: { confirm, reject: true, cancel: true, approveOnAccount: false, fulfil: null },
+    actions: { confirm, reject: true, cancel: true, approveOnAccount: false, fulfil: null, latePayment: false, refund: false }, refund: null,
   };
 }
 

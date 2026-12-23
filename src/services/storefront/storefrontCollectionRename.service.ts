@@ -2,7 +2,7 @@ import type { Request } from 'express';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import {
-  items, storefrontBuyerGroups, storefrontCampaigns, storefrontCollections, storefrontMenuItems, storefrontMenus, storefrontPages, storefrontSales,
+  items, storefrontBuyerGroups, storefrontCampaigns, storefrontCollections, storefrontMenuItems, storefrontPages, storefrontSales,
 } from '../../db/schema.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
@@ -11,7 +11,8 @@ import { nextVersion } from '../../lib/occHelper.js';
 import { forgetOnSale } from './storefrontOnSaleCache.js';
 import type { CollectionRenamePlan, CollectionRenameResult } from '../../lib/storefront/storefrontCollectionContracts.js';
 import { collectionNameOf, renameCollectionOnItems } from '../media/collectionMembers.service.js';
-import { collectionAddressKey, lockRedirects, redirectRenamedCollection } from './storefrontRedirects.service.js';
+import { lockMenuPlaces, renameMenuLinks } from './storefrontMenuLinkRename.js';
+import { lockRedirects, nameAddressKey, redirectRenamedName } from './storefrontRedirects.service.js';
 
 /**
  * Collections in bulk, piece 12-2 (owner's approval of 10 Azar 1405, V12_SITE_NEXT_START_PLAN.md §12.3): a collection
@@ -34,7 +35,6 @@ import { collectionAddressKey, lockRedirects, redirectRenamedCollection } from '
  * collection's last product leaves it.
  */
 const SITE_ENTITY = 'فروشگاه سایت';
-const MENU_ENTITY = 'منوی سایت';
 const COLLECTION_ENTITY = 'کالکشن سایت';
 const LISTED_MAX = 50;
 const actorOf = (req: Request) => String((req.user as { username?: string } | undefined)?.username ?? '');
@@ -107,7 +107,7 @@ async function planOf(executor: DbExecutor, from: string, to: string, caller: Re
     words: !hasWords(from) ? 'none' : hasWords(to) ? 'keep-both' : 'move',
     // piece 12-3: a rename keeps the collection's place on the site; a merge keeps the place of the collection it joins
     fromHidden: words.some(w => w.name === from && w.showOnSite === 0), toHidden: words.some(w => w.name === to && w.showOnSite === 0),
-    shopKeyNeeded, redirects: collectionAddressKey(from) !== null, shopKeyMissing: shopKeyNeeded && !caller.managesShop,
+    shopKeyNeeded, redirects: nameAddressKey('collection', from) !== null, shopKeyMissing: shopKeyNeeded && !caller.managesShop,
     pages: pageRows.filter(p => mentions(p.sections, from) || mentions(p.published, from)).slice(0, LISTED_MAX).map(p => ({ id: p.id, title: p.title, kind: p.kind })),
   };
 }
@@ -128,9 +128,7 @@ export async function renameCollection(req: Request, raw: { from: string; to: st
     const at = systemNowUtcIso();
     const said = (what: string) => `${what}: کالکشن «${from}» به «${to}» تغییر نام داد`;
     await lockRedirects(tx);
-    // a menu is saved whole under its place's version: every place is locked first (in order), so a save that adds a link
-    // to the old name either lands before this read or waits, and the version advances so an editor open on it is told
-    await tx.select({ location: storefrontMenus.location }).from(storefrontMenus).orderBy(asc(storefrontMenus.location)).for('update');
+    await lockMenuPlaces(tx);
     const campaigns = await tx.select().from(storefrontCampaigns)
       .where(and(eq(storefrontCampaigns.isDeleted, 0), eq(storefrontCampaigns.collection, from))).orderBy(asc(storefrontCampaigns.id)).for('update');
     const sales = await tx.select().from(storefrontSales)
@@ -165,16 +163,9 @@ export async function renameCollection(req: Request, raw: { from: string; to: st
       await logActivity({ req, tx, action: 'UPDATE', entity: SITE_ENTITY, entityId: `buyer-group-${group.id}`, description: said(`گروه خریداران «${group.title}»`), details: { before: { collections: before }, after: { collections: after } } });
     }
 
-    const links = await tx.select({ id: storefrontMenuItems.id, location: storefrontMenuItems.location }).from(storefrontMenuItems)
-      .where(and(eq(storefrontMenuItems.isDeleted, 0), eq(storefrontMenuItems.linkKind, 'collection'), eq(storefrontMenuItems.target, from)));
-    const places = [...new Set(links.map(l => l.location))].sort();
-    for (const location of places) {
-      const [menu] = await tx.select().from(storefrontMenus).where(eq(storefrontMenus.location, location));
-      const ids = links.filter(l => l.location === location).map(l => l.id);
-      await tx.update(storefrontMenuItems).set({ target: to, updatedBy: actor, updatedAt: at }).where(inArray(storefrontMenuItems.id, ids));
-      if (menu) await tx.update(storefrontMenus).set({ version: nextVersion(menu.version), updatedBy: actor, updatedAt: at }).where(eq(storefrontMenus.location, location));
-      await logActivity({ req, tx, action: 'UPDATE', entity: MENU_ENTITY, entityId: location, description: said(`${ids.length.toLocaleString('fa-IR')} پیوند منو`), details: { menuItemIds: ids, before: { target: from }, after: { target: to } } });
-    }
+    const places = await renameMenuLinks(req, tx, {
+      links: and(eq(storefrontMenuItems.linkKind, 'collection'), eq(storefrontMenuItems.target, from))!, from, to, said, at,
+    });
 
     const words = await tx.select().from(storefrontCollections).where(inArray(storefrontCollections.name, [from, to])).for('update');
     const oldWords = words.find(w => w.name === from);
@@ -191,7 +182,7 @@ export async function renameCollection(req: Request, raw: { from: string; to: st
         : { before: { name: from }, after: { name: to } } });
       wordsMoved = true;
     }
-    const redirected = await redirectRenamedCollection(req, tx, { from, to });
+    const redirected = await redirectRenamedName(req, tx, 'collection', { from, to });
     return {
       from, to, merged: plan.merging, products: products.length, sales: sales.length, campaigns: campaigns.length, groups: groups.length, menus: places,
       wordsMoved, wordsKeptApart: Boolean(oldWords && newWords), redirected,

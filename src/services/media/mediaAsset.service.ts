@@ -20,6 +20,8 @@ import {
   readImageFacts, receiveToTemp,
 } from './mediaStorage.js';
 import { normalizeMediaTags } from '../../lib/media/mediaTags.js';
+import type { MediaUse } from '../../lib/media/mediaUses.js';
+import { confirmedUses, mediaUsesOf, type MediaUseRights } from './mediaUsesReader.js';
 import { qualifiedColumn } from '../../db/qualifiedColumn.js';
 
 /**
@@ -337,15 +339,24 @@ export const MediaAssetService = {
   },
 
   /** Soft delete; the file stays on disk (another row may hold the same content, and the cleanup keeps it 30 days) */
-  async remove(id: number, actor: MediaActor): Promise<void> {
+  /** v12 (package 6): a file the site uses goes only when the user was told where it is (`MediaUseRights.confirmUse`) */
+  async remove(id: number, actor: MediaActor, rights: MediaUseRights): Promise<void> {
     await orm.transaction(async (tx) => {
       const before = await lockOwnAsset(tx, id, actor);
+      const uses = await confirmedUses(tx, id, rights);
       await tx.update(mediaAssets).set({ isDeleted: 1, deletedAt: sql`now()`, version: before.version + 1 }).where(eq(mediaAssets.id, id));
       await logActivity({
         tx, req: actor.req, userId: actor.userId, username: actor.username, action: 'DELETE', entity: MEDIA_AUDIT_ENTITY,
-        entityId: id, description: `حذف فایل «${before.originalName}» از کتابخانه`, details: { before: auditSnapshot(before) },
+        entityId: id, description: `حذف فایل «${before.originalName}» از کتابخانه${uses.length > 0 ? '؛ در سایت به کار رفته بود' : ''}`,
+        details: { before: auditSnapshot(before), ...(uses.length > 0 ? { uses } : {}) },
       });
     });
+  },
+
+  /** Where the site uses a file, as the caller may see it (asked before a delete or a replacement) */
+  async usesOf(id: number, seesSite: boolean): Promise<MediaUse[]> {
+    await liveAsset(id);
+    return mediaUsesOf(orm, id, seesSite);
   },
 
   /** Makes the light version and thumbnail of an image again (after a failure, or for files stored before) */

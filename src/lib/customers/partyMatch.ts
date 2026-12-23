@@ -66,7 +66,9 @@ function numberParts(number: string): { main: string; extension: string } {
   if (word > 0 && digitsIn(text.slice(0, word)) >= OWN_NUMBER_MIN_DIGITS && SHORT_NUMBERS.test(text.slice(word))) return cut(word);
   // a comma after a whole number stands inside no number («021-4444-4444, 12»), and more extensions may stand before it («…-101, 102»)
   const comma = [...text.matchAll(/,/g)].map(match => match.index).find(at => digitsIn(text.slice(0, at)) > OWN_NUMBER_MIN_DIGITS);
-  if (comma !== undefined && SHORT_NUMBERS.test(text.slice(comma))) {
+  const afterComma = comma === undefined ? '' : text.slice(comma);
+  // a word alone after the comma («021-44444444, دفتر») is a label, no part of the number
+  if (comma !== undefined && (SHORT_NUMBERS.test(afterComma) || !/\d/.test(afterComma))) {
     const before = numberParts(text.slice(0, comma));
     return { main: before.main, extension: [before.extension, cut(comma).extension].filter(Boolean).join(',') };
   }

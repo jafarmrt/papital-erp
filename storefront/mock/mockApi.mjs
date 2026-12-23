@@ -191,6 +191,9 @@ const noticeData = { bar: null, popup: null, ...(process.env.MOCK_NOTICES && !no
 let noticeReads = 0;
 
 const fold = s => String(s).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[‌\s]+/g, ' ');
+// v12 (package 6): the search by words, in short (the ERP's own rule is src/lib/storefront/storefrontSearch.ts)
+const wordsOf = s => fold(s).split(/[\s،؟!]+/).filter(Boolean);
+const searchTextOf = p => fold([p.name, p.sku, p.category, ...p.collections, p.color ?? '', p.material ?? '', p.description ?? ''].join('\n')).replace(/ /g, '');
 // v12 phase 10h: «قیمت پیش از تخفیف» and its «٪», as the ERP sends them (null for an item without one)
 // site design piece 7: `hover`, the item's second photo (the first of its photos that is not the cover), null with one photo
 const card = ({ slug, sku, name, category, collections, retailPrice, compareAtPrice = null, discountPercent = null, saleEndsOn = null, stock, cover, images = [] }) => ({
@@ -353,7 +356,9 @@ const keepAddress = (phone, to, recipientPhone) => {
 let nextNumber = 100001;
 let nextLead = 501;
 const keyOf = number => `ok_mock${number}`.padEnd(46, 'x');
-const STATUS_TITLES = { awaiting_payment: 'در انتظار پرداخت', payment_submitted: 'در انتظار تأیید پرداخت', awaiting_approval: 'در انتظار تأیید فروشگاه', delivered: 'تحویل‌شده' };
+const STATUS_TITLES = { awaiting_payment: 'در انتظار پرداخت', payment_submitted: 'در انتظار تأیید پرداخت', awaiting_approval: 'در انتظار تأیید فروشگاه', delivered: 'تحویل‌شده', cancelled: 'لغوشده' };
+// v12: the site's words of an order that ended by itself (the ERP's titles)
+const CANCEL_TITLES = { staff: 'لغو به دست فروشگاه', expired: 'مهلت پرداخت گذشت', unanswered: 'رسید پرداخت در مهلت بررسی نشد' };
 const priced = lines => {
   const out = [];
   for (const l of Array.isArray(lines) ? lines : []) {
@@ -397,14 +402,17 @@ const orderView = o => {
   const left = BigInt(o.payableAmount) - pendingAmount;
   const remaining = left > 0n ? left : 0n;
   const waiting = o.status === 'awaiting_payment' || (o.status === 'payment_submitted' && remaining > 0n && pending.length < 3);
+  // v12: an order that ended by itself still takes a receipt (`late`), and names no card; `refund` is its money going back
+  const late = o.status === 'cancelled' && o.late === true && !o.refund && pending.length < 3;
   return {
     number: o.number, status: o.status, statusTitle: STATUS_TITLES[o.status], createdAt: o.createdAt, payBefore: o.status === 'awaiting_payment' ? new Date(Date.parse(o.createdAt) + 24 * 3600e3).toISOString() : null,
     recipient: { ...o.recipient, phone: o.recipientPhone || o.recipient.phone }, orderedBy: { name: o.buyerName || o.recipient.name, phone: o.recipient.phone },
     gift: o.gift ? { message: o.giftMessage ?? '' } : null, note: o.note, shipping: o.shipping,
     lines: o.lines.map(({ listAmount: _list, saleEndsOn: _ends, ...line }) => line), itemsAmount: o.itemsAmount, saleAmount: o.saleAmount ?? '0', payableAmount: o.payableAmount,
-    payableToman: (BigInt(o.payableAmount) / 10n).toString(), payment: waiting ? settings.payment : null, canSendReceipt: waiting && remaining > 0n,
+    payableToman: (BigInt(o.payableAmount) / 10n).toString(), payment: waiting ? settings.payment : null, canSendReceipt: (waiting || late) && remaining > 0n,
+    ...(o.oldErp ? {} : { refund: o.refund ?? null }),
     pendingAmount: pendingAmount.toString(), remainingAmount: remaining.toString(), remainingToman: (remaining / 10n).toString(), receipts: o.receipts,
-    trackingCode: '', cancelReason: null, cancelReasonTitle: '', paymentMethod: 'card', paymentMethodTitle: 'کارت‌به‌کارت', wholesale: false,
+    trackingCode: '', cancelReason: o.cancelReason ?? null, cancelReasonTitle: o.cancelReason ? CANCEL_TITLES[o.cancelReason] : '', paymentMethod: 'card', paymentMethodTitle: 'کارت‌به‌کارت', wholesale: false,
     discount: o.discount ?? null,
   };
 };
@@ -481,7 +489,7 @@ async function ordering(req, res, route) {
     const sheba = body.transferKind === 'sheba';
     if (!sheba && !/^\d{4}$/.test(latin(body.cardLast4))) return send(res, 422, { error: 'چهار رقم آخر کارتی را که با آن پرداخت کردید بنویسید.', code: 'STOREFRONT_RECEIPT_FIELD_INVALID', details: { field: 'cardLast4' } });
     if (!/^[A-Za-z0-9]{4,40}$/.test(String(body.reference ?? ''))) return send(res, 422, { error: 'شمارهٔ پیگیری یا ارجاع واریز را درست بنویسید (۴ تا ۴۰ رقم یا حرف لاتین).', code: 'STOREFRONT_RECEIPT_FIELD_INVALID', details: { field: 'reference' } });
-    order.status = 'payment_submitted';
+    if (order.status !== 'cancelled') order.status = 'payment_submitted';
     order.receipts.push({
       reference: body.reference, paidAt: body.paidAt, transferKind: sheba ? 'sheba' : 'card', transferKindTitle: sheba ? 'پایا یا ساتنا (شبا)' : 'کارت‌به‌کارت',
       cardLast4: sheba ? '' : latin(body.cardLast4), amount: body.amount, status: 'pending', statusTitle: 'در انتظار بررسی', rejectReason: '', createdAt: new Date().toISOString(),
@@ -598,10 +606,19 @@ createServer(async (req, res) => {
     pagesMode = url.searchParams.get('mode') ?? 'ok';
     return send(res, 200, { pages: pagesMode });
   }
-  // site review fix 2: `/__mock/order-status?number=…&status=delivered` moves an order on, as the ERP would
+  // site review fix 2: `/__mock/order-status?number=…&status=delivered` moves an order on, as the ERP would;
+  // v12: `status=cancelled&reason=expired|unanswered|staff&late=1` ends it, still taking a late receipt; `refund=owed|returned`
+  // is its money going back; `old=1` answers as an older ERP does (no `refund` at all)
   if (url.pathname === '/__mock/order-status') {
     const found = orders.get(url.searchParams.get('number') ?? '');
-    if (found) found.status = String(url.searchParams.get('status'));
+    if (found) {
+      const refund = url.searchParams.get('refund');
+      Object.assign(found, {
+        status: String(url.searchParams.get('status')), cancelReason: url.searchParams.get('reason'), late: url.searchParams.get('late') === '1', oldErp: url.searchParams.get('old') === '1',
+        refund: refund ? { amount: found.payableAmount, returned: refund === 'returned' } : null,
+      });
+      if (refund) for (const r of found.receipts) Object.assign(r, { status: 'accepted', statusTitle: 'تأییدشده' });
+    }
     return send(res, found ? 200 : 404, { status: found?.status ?? '' });
   }
   if (url.pathname === '/__mock/ordering') {
@@ -1001,7 +1018,7 @@ createServer(async (req, res) => {
     return send(res, 200, { data: { collections: facet(products.flatMap(p => p.collections)), categories: facet(products.map(p => p.category)) } });
   }
   if (route === '/products') {
-    const q = fold(url.searchParams.get('q') ?? '');
+    const words = wordsOf(url.searchParams.get('q') ?? '');
     const collection = url.searchParams.get('collection') ?? '';
     const category = url.searchParams.get('category') ?? '';
     const sort = url.searchParams.get('sort') ?? 'default';
@@ -1024,7 +1041,7 @@ createServer(async (req, res) => {
     const inStockOf = p => p.stock?.status !== 'out';
     const passes = (p, skip) => (!collection || skip === 'collection' || p.collections.includes(collection))
       && (!category || skip === 'category' || p.category === category)
-      && (!q || fold(`${p.name} ${p.sku} ${p.collections.join(' ')}`).includes(q))
+      && (skip === 'search' || words.every(word => searchTextOf(p).includes(word)))
       && (!color || skip === 'color' || (p.color ?? '') === color)
       && (!material || skip === 'material' || (p.material ?? '') === material)
       && (p12('in_stock') !== '1' || skip === 'inStock' || inStockOf(p))
@@ -1037,6 +1054,8 @@ createServer(async (req, res) => {
     if (sort === 'price_desc') list = [...list].sort((a, b) => cmp(b.retailPrice, a.retailPrice) || a.itemId - b.itemId);
     // site design piece 7: as the ERP, «پیشنهاد ما» (no sort) puts the items out of stock after the rest, each part in its order
     if (!['newest', 'price_asc', 'price_desc'].includes(sort)) list = [...list.filter(inStockOf), ...list.filter(p => !inStockOf(p))];
+    const nearest = words.length && !list.length
+      ? products.filter(p => passes(p, 'search') && words.some(word => searchTextOf(p).includes(word))).slice(0, 8).map(card) : [];
     const under = skip => products.filter(p => passes(p, skip));
     const prices = under('price').map(p => BigInt(p.retailPrice));
     const filters = p12('facets') === '1' ? {
@@ -1045,7 +1064,7 @@ createServer(async (req, res) => {
       inStock: under('inStock').filter(inStockOf).length, onSale: under('onSale').filter(p => Boolean(p.saleEndsOn)).length,
       price: prices.length ? { min: prices.reduce((a, b) => (b < a ? b : a)).toString(), max: prices.reduce((a, b) => (b > a ? b : a)).toString() } : null,
     } : undefined;
-    return send(res, 200, { data: list.slice((page - 1) * limit, page * limit).map(card), total: list.length, page, limit, ...(filters ? { filters } : {}) });
+    return send(res, 200, { data: list.slice((page - 1) * limit, page * limit).map(card), total: list.length, page, limit, ...(filters ? { filters } : {}), ...(nearest.length ? { nearest } : {}) });
   }
   const slug = /^\/products\/([^/]+)$/.exec(route);
   if (slug) {

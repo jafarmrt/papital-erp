@@ -1,5 +1,6 @@
 import type { ProcurementOrder } from '../../types';
 import { formatPersianCode, formatPersianNumber } from '../../utils';
+import { REQUISITION_QTY_SCALE } from '../../lib/procurement/procurementNumbers';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 
 /** The goods of one order in the desk's order list, each with its approved estimate beside its price */
@@ -36,14 +37,14 @@ export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
                   )}
                 </td>
                 <td className="p-2 text-center font-mono font-bold text-slate-800">
-                  {formatPersianNumber(line.quantity)}
+                  {formatPersianNumber(line.quantity, REQUISITION_QTY_SCALE)}
                 </td>
                 <td className="p-2 text-center text-slate-600">{line.unit}</td>
                 <td className="p-2 text-center font-mono text-slate-500">
                   {line.estimate ? rial.number(line.estimate) : line.estimate === null ? 'بی برآورد' : '—'}
                 </td>
                 <td className="p-2 text-center font-mono text-slate-700">
-                  {rial.number(line.unitPrice)}
+                  {line.donated ? 'اهدایی' : rial.number(line.unitPrice)}
                 </td>
                 <td className="p-2 text-center font-mono font-black text-amber-800">
                   {rial.number(line.totalPrice)}

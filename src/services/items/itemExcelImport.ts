@@ -1,30 +1,22 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { orm, extendStatementTimeout, type DbExecutor } from '../../db/drizzle.js';
-import { items, warehouses } from '../../db/schema.js';
+import { items } from '../../db/schema.js';
+import { ConflictError } from '../../errors/customErrors.js';
 import { advanceItemCodeCounter } from './itemCodeCounter.js';
 import { guardItemIdentity } from './itemIdentity.js';
 import { itemAuditSnapshot, logItemImportChange, logItemImportSummary } from './itemExcelAudit.js';
-import { ItemPricingService } from './itemPricing.service.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
-import { getDefaultWarehouseCode } from '../inventory/warehouseResolver.js';
-import { ImportItemIndex } from './itemImportIndex.js';
 import { ItemOpeningService } from '../inventory/itemOpening.service.js';
-import { syncStockAdjustmentVoucher } from '../accounting/stockAdjustmentVoucher.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
-import { money } from '../../lib/money.js';
+import { syncStockAdjustmentVoucher } from '../accounting/stockAdjustmentVoucher.js';
 import { nextVersion } from '../../lib/occHelper.js';
-import { ITEM_IMPORT_DENIED_MESSAGES, ITEM_IMPORT_OPENING_DENIED_MESSAGE, type ItemImportPermissions } from '../../lib/items/itemImportPermissions.js';
-import {
-  EXCEL_DOCUMENT_REF, ITEM_FIELD_KEYS, applyStockChange, changedRowPrices, codeFormatError, deniedStockPermissions,
-  itemTypeChangeError, newItemType, planStockChanges, readRowFields, readRowPrices, readRowStock, saveRowPrices, sameFieldValue, stockWithoutCostError,
-  type ItemRow, type Row, type RowFields, type RowStock, type Warehouse,
-} from './itemExcelRow.js';
-import { withCodeCard } from '../media/productCardWrite.js';
+import type { ItemImportPermissions } from '../../lib/items/itemImportPermissions.js';
+import type { ItemImportPreview } from '../../lib/items/itemImportPreview.js';
+import { EXCEL_DOCUMENT_REF, applyStockChange, saveRowPrices, type ItemRow, type Row } from './itemExcelRow.js';
+import { planFingerprint, planItemFile, previewOfPlans, type ItemImportReads, type ItemInsert, type ItemRowPlan } from './itemImportPlan.js';
+import { ItemStockReservationService } from './itemStockReservation.service.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 import { maybeStartEntityWorkflow } from '../system/entityWorkflowPort.js';
-
-/** v8.0.5 (TD-264): اختلاف کمتر از ۱ ریال میان WAC فایل اکسل و WAC فعلی «همان مقدار» شمرده می‌شود (WAC فعلی می‌ماند) */
-export const EXCEL_WAC_TOLERANCE = 1;
 
 export interface ItemImportActor {
   id?: number;
@@ -43,14 +35,35 @@ export interface ItemImportRowError {
 export interface ItemImportResult {
   success: true;
   createdCount: number;
+  /** existing items the file changed; an item it left as it was is counted in `unchangedCount` */
   updatedCount: number;
+  unchangedCount: number;
   pricesCount: number;
   errors: ItemImportRowError[];
 }
 
+export interface ItemImportOptions {
+  /** the user's tick «موجودی کالاهای موجود هم با فایل عوض شود» */
+  applyStock?: boolean;
+  /** the fingerprint the preview showed for each row, in row order; a row that would now do something else is refused */
+  previewed?: readonly string[];
+  /** the number of each row in the sheet; without it the rows follow the header one by one */
+  rowNumbers?: readonly number[];
+}
+
+/** What the plan reads outside the item package */
+const READS: ItemImportReads = {
+  // v7.0.45 (audit P2-1): موجودی فعلی از جدول موجودی انبارها، نه کش JSONB
+  stocks: (tx, itemIds) => ItemWarehouseStockService.getStocksForItems(tx, itemIds),
+  reservations: async (tx, itemIds) => (await ItemStockReservationService.getReservedStockDetails(tx, true, { itemIds })).itemSummaries,
+};
+
+const CHANGED_AFTER_PREVIEW = 'این کالا پس از پیش‌نمایش در سامانه عوض شد و این ردیف دیگر همان کاری را نمی‌کند که دیدید. ردیف ثبت نشد؛ فایل را دوباره بیاورید و پیش‌نمایش تازه را ببینید.';
+
 interface ImportState {
   createdCount: number;
   updatedCount: number;
+  unchangedCount: number;
   pricesCount: number;
   errors: ItemImportRowError[];
   /** v8.0.3 (TD-262): ردیف‌های کاردکس اصلاح موجودی کالاهای موجود، برای یک سند «کسری و اضافات انبار» */
@@ -61,236 +74,60 @@ interface ImportState {
 
 interface ImportContext {
   tx: DbExecutor;
-  whs: Warehouse[];
-  defaultWhCode: string;
-  strategies: string[];
-  typeFilter: string | undefined;
   actor: ItemImportActor;
-  perms: ItemImportPermissions;
   state: ImportState;
-  /** v9.0.206 (TD-663): کالاهای کد و نام‌های فایل، یک‌بار خوانده و قفل‌شده */
-  index: ImportItemIndex;
+  /** V3.0.6 (Business Clock): تاریخ تراکنش‌های کاردکس از ساعت توافقی سامانه */
+  today: string;
 }
 
-function rowCodeAndName(row: Row) {
-  return {
-    rawCode: row['کد کالا'] || row['کد'] || row['code'] || row['Code'],
-    rawName: row['نام محصول'] || row['نام کالا'] || row['نام'] || row['name'] || row['Name'],
-  };
-}
-
-async function importRow(ctx: ImportContext, row: Row, rowNum: number): Promise<void> {
-  const { tx, state, perms } = ctx;
-  const { rawCode, rawName } = rowCodeAndName(row);
-  if (!rawCode && !rawName) {
-    state.errors.push({ row: rowNum, message: 'نام یا کد کالا در این ردیف نامشخص است.' });
+/** Carries out the plan of one row, with its audit row */
+async function applyRow(ctx: ImportContext, plan: ItemRowPlan): Promise<void> {
+  const { tx, state } = ctx;
+  if (plan.action === 'none') {
+    state.unchangedCount++;
     return;
   }
-  const code = String(rawCode || '').trim();
-  const name = String(rawName || '').trim();
-  const push = (message: string) => state.errors.push({ row: rowNum, name, code, message });
-  const fields = readRowFields(row);
-  const stock = readRowStock(row, ctx.whs);
-
-  if (!code) {
-    push('کد کالا نامعتبر است (خالی مانده است).');
-    return;
-  }
-  const cellError = fields.cellError ?? stock.cellError;
-  if (cellError) {
-    push(cellError);
-    return;
-  }
-  // v9.0.156 (TD-651، تصمیم ت۳ و ت۵ الف): کالا فقط با کد پیدا می‌شود و کد هرگز از اکسل عوض نمی‌شود؛ پیش‌تر ردیفی با کد تازه
-  // و نام کالای موجود آن کالا را با نام پیدا می‌کرد و کدش (SKU ووکامرس) را بی‌صدا عوض می‌کرد
-  const found = ctx.index.findByCode(code);
-  if (found.ambiguous.length > 0) {
-    push(`کد «${code}» با چند کالا (${found.ambiguous.join('، ')}) فقط در بزرگی و کوچکی حروف فرق دارد؛ کد دقیق را بنویسید.`);
-    return;
-  }
-  const matchedItem = found.item;
-  const formatError = matchedItem ? null : codeFormatError(code, newItemType(fields, ctx.typeFilter), fields.category ?? '');
-  if (formatError) {
-    push(formatError);
-    return;
-  }
-  if (!matchedItem && !name) {
-    // v9.0.170 (TD-653): نام کالا یکتاست، پس کالای تازه بی نام «کالای بدون نام» دوم نمی‌سازد
-    push('نام کالای تازه خالی است؛ این ردیف ثبت نشد.');
-    return;
-  }
-  if (name) {
-    // v9.0.170 (TD-653): همان کلید ایندکس یکتای نام (lower(btrim(name)))
-    const nameConflict = ctx.index.nameConflict(name, matchedItem?.id);
-    if (nameConflict) {
-      push(`خطای نام تکراری: محصولی با نام «${name}» قبلاً با کد «${nameConflict.code}» در سیستم ثبت شده است؛ این ردیف ثبت نشد.`);
-      return;
-    }
-  }
-  if (!matchedItem && !perms.createItems) {
-    push(ITEM_IMPORT_DENIED_MESSAGES.createItems);
-    return;
-  }
-
-  // v9.0.176 (TD-657): قیمت نامعتبر یا ارز ناشناخته کل ردیف را پیش از هر نوشتن رد می‌کند
-  const rowPrices = readRowPrices(row, ctx.strategies, push);
-  if (!rowPrices) return;
-
+  if (plan.action === 'refused') return;
   // v9.0.158 (TD-655): تصویر کالا پیش از تغییر، برای ردیف ممیزی همان کالا
-  const before = matchedItem ? await itemAuditSnapshot(tx, matchedItem.id) : null;
-  // V3.0.6 (Business Clock): تاریخ تراکنش‌های کاردکس از ساعت توافقی سامانه
-  const todayStr = await businessTodayIsoDate();
-  const currentUser = ctx.actor.username || 'مدیر سیستم';
-  const targetItemId = matchedItem
-    ? await updateExistingItem(ctx, matchedItem, { code, name, fields, stock, todayStr, currentUser, push })
-    : await createNewItem(ctx, { code, name, fields, stock, todayStr, currentUser, push });
-  if (targetItemId === null) return;
-
-  const changedPrices = await changedRowPrices(tx, targetItemId, rowPrices, !matchedItem);
-  if (changedPrices.length > 0 && !perms.editPrices) {
-    push(ITEM_IMPORT_DENIED_MESSAGES.editPrices);
-  } else {
-    state.pricesCount += await saveRowPrices(tx, targetItemId, changedPrices);
-  }
-  await logItemImportChange(tx, ctx.actor, targetItemId, rowNum, before, await itemAuditSnapshot(tx, targetItemId));
+  const before = plan.item ? await itemAuditSnapshot(tx, plan.item.id) : null;
+  let itemId: number;
+  if (plan.item) itemId = await updateExistingItem(ctx, plan, plan.item);
+  else if (plan.create) itemId = await createNewItem(ctx, plan, plan.create);
+  else return;
+  state.pricesCount += await saveRowPrices(tx, itemId, plan.prices);
+  await logItemImportChange(tx, ctx.actor, itemId, plan.rowNum, before, await itemAuditSnapshot(tx, itemId));
 }
 
-interface RowInput {
-  code: string;
-  name: string;
-  fields: RowFields;
-  stock: RowStock;
-  todayStr: string;
-  currentUser: string;
-  push: (message: string) => void;
+function movementOf(ctx: ImportContext, plan: ItemRowPlan, itemId: number) {
+  return { itemId, price: plan.wac, date: ctx.today, user: ctx.actor.username || 'مدیر سیستم' };
 }
 
-async function updateExistingItem(ctx: ImportContext, matchedItem: ItemRow, input: RowInput): Promise<number | null> {
-  const { tx, state, perms } = ctx;
-  const { name, fields, stock, push } = input;
-  const targetItemId = matchedItem.id;
-  // v7.0.45 (audit P2-1): موجودی فعلی از جدول موجودی انبارها، نه کش JSONB
-  const existingSnapshot = await ItemWarehouseStockService.getStockSnapshot(tx, targetItemId);
-  const currentWac = money(matchedItem.weightedAverageCost);
-  const fileWac = fields.weightedAverageCost > 0 ? money(fields.weightedAverageCost) : null;
-  // v8.0.5 (TD-264، تصمیم مالک محصول — گزینه الف): WAC کالای دارای موجودی از اکسل عوض نمی‌شود؛ WAC فقط با
-  // گردش ورود تغییر می‌کند. مقدار برابر WAC فعلی (اختلاف کمتر از EXCEL_WAC_TOLERANCE) نادیده گرفته می‌شود تا فایل
-  // خروجی بی‌خطا برگردد.
-  if (fileWac && existingSnapshot.total > 0 && !fileWac.subtract(currentWac).abs().lessThan(EXCEL_WAC_TOLERANCE)) {
-    push(
-      `میانگین موزون بهای کالای «${matchedItem.name}» (${matchedItem.code}) که ${existingSnapshot.total} موجودی دارد از اکسل تغییر نمی‌کند ` +
-      `(فعلی ${currentWac.toString()}، فایل ${fileWac.toString()}). میانگین موزون بها فقط با ورود کالا عوض می‌شود؛ این ردیف ثبت نشد. ` +
-      'ستون «میانگین موزون بها» را خالی بگذارید یا همان مقدار فعلی را بنویسید.',
-    );
-    return null;
-  }
-  const typeError = await itemTypeChangeError(tx, matchedItem, fields.itemType, existingSnapshot.total);
-  if (typeError) {
-    push(typeError);
-    return null;
-  }
-  const itemWac = fileWac && existingSnapshot.total <= 0 ? fileWac : currentWac;
-  // v9.0.157 (TD-649): موجودی پیش از هر نوشتن سنجیده می‌شود؛ ناسازگاری ستون‌های موجودی کل ردیف را رد می‌کند
-  const plan = planStockChanges(stock, existingSnapshot, ctx.whs, ctx.defaultWhCode);
-  if ('error' in plan) {
-    push(plan.error);
-    return null;
-  }
-  const noCost = stockWithoutCostError(matchedItem, plan.changes, itemWac);
-  if (noCost) {
-    push(noCost);
-    return null;
-  }
-
-  const updateSet = {
-    name: name || matchedItem.name,
-    // v9.0.155 (TD-650، ت۳ الف): ستونِ نبود یا سلول خالی یعنی «بی‌تغییر»؛ نوع از خود کالا، مگر ستون نوع صریح باشد
-    type: fields.itemType ?? matchedItem.type,
-    unit: fields.unit ?? matchedItem.unit,
-    category: fields.category ?? matchedItem.category,
-    reorderPoint: fields.reorderPoint ?? matchedItem.reorderPoint,
-    weightedAverageCost: itemWac,
-    color: fields.color ?? matchedItem.color,
-    size: fields.size ?? matchedItem.size,
-    weight: fields.weight ?? matchedItem.weight,
-    material: fields.material ?? matchedItem.material,
-    image: fields.image ?? matchedItem.image,
-    collections: fields.card.collections ?? matchedItem.collections,
-    designYear: fields.card.designYear !== undefined ? fields.card.designYear : matchedItem.designYear,
-    transferCode: fields.card.transferCode !== undefined ? fields.card.transferCode : matchedItem.transferCode,
-    productDescription: fields.card.productDescription !== undefined ? fields.card.productDescription : matchedItem.productDescription,
-    technicalNotes: fields.card.technicalNotes !== undefined ? fields.card.technicalNotes : matchedItem.technicalNotes,
-  };
-  const fieldsChange = ITEM_FIELD_KEYS.some(k => !sameFieldValue(matchedItem[k], updateSet[k]));
-  if (fieldsChange && !perms.editItems) {
-    push(ITEM_IMPORT_DENIED_MESSAGES.editItems);
-  } else if (fieldsChange) {
+async function updateExistingItem(ctx: ImportContext, plan: ItemRowPlan, item: ItemRow): Promise<number> {
+  const { tx, state } = ctx;
+  if (Object.keys(plan.fields).length > 0) {
     // v9.0.171 (TD-654): تغییر مشخصات از اکسل نسخه کالا را هم جلو می‌برد تا فرم بازِ کهنه آن را بازنویسی نکند
-    await guardItemIdentity(updateSet.name ?? matchedItem.name, () => tx.update(items)
-      .set({ ...updateSet, version: nextVersion(matchedItem.version) }).where(eq(items.id, targetItemId)));
-    ctx.index.remember({ ...matchedItem, ...updateSet, version: nextVersion(matchedItem.version) });
+    const written = await guardItemIdentity(plan.fields.name ?? item.name, () => tx.update(items)
+      .set({ ...plan.fields, version: nextVersion(item.version) })
+      .where(and(eq(items.id, item.id), eq(items.version, item.version))).returning({ id: items.id }));
+    if (written.length === 0) throw new ConflictError(`کالای «${item.name}» هنگام ورود فایل عوض شد؛ هیچ ردیفی ثبت نشد. دوباره بیازمایید.`);
   }
-
-  const changes = plan.changes;
-  const denied = deniedStockPermissions(changes, perms);
-  if (denied.length > 0) {
-    denied.forEach(k => push(ITEM_IMPORT_DENIED_MESSAGES[k]));
-  } else {
-    const movement = { itemId: targetItemId, price: itemWac, date: input.todayStr, user: input.currentUser };
-    for (const change of changes) {
-      state.adjustmentTransactionIds.push(await applyStockChange(tx, movement, change, {
-        in: 'افزایش موجودی از اکسل',
-        out: 'کاهش موجودی از اکسل (شمارش فیزیکی)',
-      }));
-    }
+  const movement = movementOf(ctx, plan, item.id);
+  for (const change of plan.stock) {
+    state.adjustmentTransactionIds.push(await applyStockChange(tx, movement, change, {
+      in: 'افزایش موجودی از اکسل',
+      out: 'کاهش موجودی از اکسل (شمارش فیزیکی)',
+    }));
   }
   state.updatedCount++;
-  return targetItemId;
+  return item.id;
 }
 
-async function createNewItem(ctx: ImportContext, input: RowInput): Promise<number | null> {
+async function createNewItem(ctx: ImportContext, plan: ItemRowPlan, values: ItemInsert): Promise<number> {
   const { tx, state } = ctx;
-  const { code, name, fields, stock } = input;
-  const plan = planStockChanges(stock, { byCode: {}, total: 0 }, ctx.whs, ctx.defaultWhCode);
-  if ('error' in plan) {
-    input.push(plan.error);
-    return null;
-  }
-  if (plan.changes.length > 0 && !ctx.perms.stockIn) {
-    input.push(ITEM_IMPORT_OPENING_DENIED_MESSAGE);
-    return null;
-  }
-  const itemWac = money(fields.weightedAverageCost);
-  const noCost = stockWithoutCostError({ name, code }, plan.changes, itemWac);
-  if (noCost) {
-    input.push(noCost);
-    return null;
-  }
-  const type = newItemType(fields, ctx.typeFilter);
-  const [newItem] = await guardItemIdentity(name, () => tx.insert(items).values({
-    ...withCodeCard(type, code, fields.card),
-    name,
-    code,
-    type,
-    unit: fields.unit || 'عدد',
-    category: fields.category ?? '',
-    reorderPoint: fields.reorderPoint ?? 0,
-    weightedAverageCost: itemWac,
-    color: fields.color || null,
-    size: fields.size || null,
-    weight: fields.weight ?? null,
-    material: fields.material || null,
-    image: fields.image || '',
-    currentStock: 0,
-    isDeleted: 0,
-  }).returning());
-  ctx.index.remember(newItem);
-  const targetItemId = newItem.id;
-  await advanceItemCodeCounter(tx, newItem.type, code);
-
-  const movement = { itemId: targetItemId, price: itemWac, date: input.todayStr, user: input.currentUser };
-  const opening = plan.changes;
-  for (const change of opening) {
+  const [newItem] = await guardItemIdentity(values.name, () => tx.insert(items).values(values).returning());
+  await advanceItemCodeCounter(tx, newItem.type, newItem.code);
+  const movement = movementOf(ctx, plan, newItem.id);
+  for (const change of plan.stock) {
     await applyStockChange(tx, movement, change, { in: 'موجودی اولیه از فایل اکسل', out: '' });
   }
   // v11 phase 7.2 (finding F3 of the v11 full test, card ت۶۲): a new item starts the «item» workflow as the item form does
@@ -298,43 +135,59 @@ async function createNewItem(ctx: ImportContext, input: RowInput): Promise<numbe
   // and a rejection takes its opening stock back. Before, the import skipped the workflow and issued the voucher at once.
   const workflow = await maybeStartEntityWorkflow({
     entityType: 'item',
-    entityId: String(targetItemId),
+    entityId: String(newItem.id),
     userId: ctx.actor.id,
     userName: ctx.actor.full_name || ctx.actor.username,
     tx,
   });
   // v8.0.3 (TD-262): کالای تازه با موجودی سند افتتاحیه می‌گیرد (ردیف‌های افتتاحیه کاردکس / سرمایه اولیه). v9.0.206
-  // (TD-663، ت۱۰ بند ۳): یک سند برای همه کالاهای تازه فایل، پس از آخرین ردیف؛ ردیف بعدی همین فایل برای همین کد کالای
-  // موجود است و اختلافش به سند اصلاح موجودی می‌رود، و ارزش سند فقط ردیف‌های افتتاحیه کاردکس را می‌شمارد
-  if (opening.length > 0 && !workflow) state.openingItemIds.push(targetItemId);
+  // (TD-663، ت۱۰ بند ۳): یک سند برای همه کالاهای تازه فایل، پس از آخرین ردیف
+  if (plan.stock.length > 0 && !workflow) state.openingItemIds.push(newItem.id);
   state.createdCount++;
-  return targetItemId;
+  return newItem.id;
+}
+
+/** v12 full review, package 5: what the file would do, computed with nothing written and nothing locked */
+export async function previewItemsFromExcel(
+  rows: Row[],
+  typeFilter: string | undefined,
+  perms: ItemImportPermissions,
+  options: Pick<ItemImportOptions, 'applyStock' | 'rowNumbers'> = {},
+): Promise<ItemImportPreview> {
+  return previewOfPlans(await planItemFile(orm, rows, { typeFilter, perms, applyStock: options.applyStock === true, rowNumbers: options.rowNumbers, lock: false }, READS));
 }
 
 /**
  * ورود یکپارچه اکسل کالا: مشخصات، موجودی هر انبار و قیمت فهرست‌ها، همه در یک تراکنش.
  * v9.0.154 (TD-648): `perms` در route با `can()` ساخته می‌شود؛ هر بخش فقط با مجوز خودش ثبت می‌شود.
+ * v12 full review, package 5: the file is planned under the item locks and the plan is carried out (`planItemFile`), so a row
+ * writes exactly what the preview showed or nothing.
  */
 export async function importItemsFromExcel(
   rows: Row[],
   typeFilter: string | undefined,
   actor: ItemImportActor,
   perms: ItemImportPermissions,
+  options: ItemImportOptions = {},
 ): Promise<ItemImportResult> {
-  const whs = await orm.select().from(warehouses).orderBy(asc(warehouses.id));
-  // v7.0.36 (P2-3): انبار پیش‌فرض قطعی (انبار فعال با کمترین شناسه)
-  const defaultWhCode = (await getDefaultWarehouseCode(orm)) ?? whs[0]?.code ?? 'main';
-  const strategies = await ItemPricingService.getPricingStrategies();
-  const state: ImportState = { createdCount: 0, updatedCount: 0, pricesCount: 0, errors: [], adjustmentTransactionIds: [], openingItemIds: [] };
+  const state: ImportState = {
+    createdCount: 0, updatedCount: 0, unchangedCount: 0, pricesCount: 0, errors: [], adjustmentTransactionIds: [], openingItemIds: [],
+  };
 
   await idempotentTransaction(async (tx) => {
     // v9.0.188 (TD-615): a large import may take longer than the 1-minute statement limit of a request
     await extendStatementTimeout(tx);
-    const keys = rows.map(rowCodeAndName);
-    const index = await ImportItemIndex.load(tx, keys.map(k => String(k.rawCode || '').trim()), keys.map(k => String(k.rawName || '').trim()));
-    const ctx: ImportContext = { tx, whs, defaultWhCode, strategies, typeFilter, actor, perms, state, index };
-    for (let i = 0; i < rows.length; i++) {
-      await importRow(ctx, rows[i], i + 2);
+    const plans = await planItemFile(tx, rows, { typeFilter, perms, applyStock: options.applyStock === true, rowNumbers: options.rowNumbers, lock: true }, READS);
+    const ctx: ImportContext = { tx, actor, state, today: await businessTodayIsoDate() };
+    for (const [i, plan] of plans.entries()) {
+      const push = (message: string) => state.errors.push({ row: plan.rowNum, name: plan.name, code: plan.code, message });
+      const writes = plan.action === 'create' || plan.action === 'update';
+      if (writes && options.previewed && options.previewed[i] !== planFingerprint(plan)) {
+        push(CHANGED_AFTER_PREVIEW);
+        continue;
+      }
+      plan.errors.forEach(push);
+      await applyRow(ctx, plan);
     }
     const openingVoucher = await ItemOpeningService.issueImportOpeningVoucher(tx, state.openingItemIds, {
       userId: actor.id,
@@ -344,7 +197,7 @@ export async function importItemsFromExcel(
     // انبار»، در همان تراکنش؛ پیش‌تر موجودی عوض می‌شد و دفتر کل از آن خبر نداشت
     await syncStockAdjustmentVoucher({
       transactionIds: state.adjustmentTransactionIds,
-      date: await businessTodayIsoDate(),
+      date: ctx.today,
       refNumber: EXCEL_DOCUMENT_REF,
       description: 'اصلاح موجودی کالا از درون‌ریزی اکسل',
       userId: actor.id,
@@ -354,8 +207,10 @@ export async function importItemsFromExcel(
       rows: rows.length,
       createdCount: state.createdCount,
       updatedCount: state.updatedCount,
+      unchangedCount: state.unchangedCount,
       pricesCount: state.pricesCount,
       errorCount: state.errors.length,
+      stockApplied: options.applyStock === true,
       stockAdjustmentMovements: state.adjustmentTransactionIds.length,
       openingVoucherId: openingVoucher?.id ?? null,
       openingItems: state.openingItemIds.length,
@@ -366,6 +221,7 @@ export async function importItemsFromExcel(
     success: true,
     createdCount: state.createdCount,
     updatedCount: state.updatedCount,
+    unchangedCount: state.unchangedCount,
     pricesCount: state.pricesCount,
     errors: state.errors,
   };

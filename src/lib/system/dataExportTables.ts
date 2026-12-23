@@ -46,6 +46,7 @@ export const DATA_EXPORT_TABLES: ReadonlyArray<{ table: string; group: DataExpor
   { table: 'history_import_purchase_refs', group: 'documents' },
   { table: 'storefront_orders', group: 'documents' },
   { table: 'storefront_payment_receipts', group: 'documents' },
+  { table: 'storefront_order_refunds', group: 'documents' },
   { table: 'storefront_sms_messages', group: 'documents' },
   { table: 'storefront_discount_redemptions', group: 'documents' },
   { table: 'customers', group: 'customers' },
