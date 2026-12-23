@@ -2,7 +2,8 @@ import { Search } from 'lucide-react';
 import { isoToJalaliDate } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import type { InvoiceListQueryState } from '../../../hooks/invoices/useInvoiceListQuery';
-import { SALES_PROFORMA_FILTER } from '../../../lib/invoices/invoiceListDocuments';
+import { OVERDUE_FILTER, SALES_PROFORMA_FILTER } from '../../../lib/invoices/invoiceListDocuments';
+import { OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
 
 /** TD-080 (بخش ۳): نوار فیلتر لیست اسناد (جستجو، نوع، وضعیت، بازه تاریخ، پاک کردن شرط‌های جستجو) */
 export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) {
@@ -50,6 +51,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
         <option value="all">همه وضعیت‌ها</option>
         <option value="final">نهایی شده (تایید انبار و مالی)</option>
         <option value="proforma">پیش‌فاکتور (در انتظار تایید)</option>
+        <option value={OVERDUE_FILTER}>{OVERDUE_LABEL} (با ماندهٔ تسویه‌نشده)</option>
       </select>
 
       {/* Date Pickers */}

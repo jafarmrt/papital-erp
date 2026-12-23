@@ -502,8 +502,15 @@
     {
       "idx": 71,
       "version": "7",
-      "when": 1800313300000,
-      "tag": "0071_accounting_lock",
+      "when": 1800323100000,
+      "tag": "0071_document_due_date",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1800323200000,
+      "tag": "0072_accounting_lock",
       "breakpoints": true
     }
   ]

@@ -27,6 +27,7 @@ afterEach(() => { cleanup(); fetchJson.mockReset(); });
 const totals = (over: Partial<AgingTotals> = {}): AgingTotals => ({
   balance: '130000',
   buckets: { upTo30: '50000', upTo60: '0', upTo90: '0', upTo180: '100000', over180: '10000' },
+  pastDue: '0',
   advance: '30000', draft: '20000', pendingCheques: '40000', bouncedCheques: '60000', partyCount: 6, chequesInDocuments: '15000', draftAdded: '50000', draftDeducted: '70000',
   ...over,
 });

@@ -1,10 +1,11 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { documents, treasuryTransactions } from '../../db/schema.js';
+import { documentItems, documents, treasuryTransactions } from '../../db/schema.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { documentEventAmounts } from './documentEventAmount.js';
-import { settledAmount } from './documentSettlement.js';
-import { allocatedAmountOf } from './documentAllocations.js';
+import { groupRowsBy } from '../../lib/groupRows.js';
+import { fetchSettlementRows, settledAmount } from './documentSettlement.js';
+import { allocatedAmountOf, allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { fetchReturnCredits } from './documentReturnCredit.js';
 import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js';
 
@@ -40,4 +41,32 @@ export async function readDocumentPayableAndSettled(
   const settled = settledAmount(rows, PURCHASE_SETTLED_TYPES.includes(doc.type)).add(await allocatedAmountOf(tx, documentId));
   const returned = (await fetchReturnCredits([documentId], tx)).get(documentId) ?? fin(0);
   return { refNumber: doc.refNumber, payable, settled, returned };
+}
+
+/**
+ * v12: what is still unpaid of each of these documents, in its own currency, by the rule of the document list (`documentAmounts`):
+ * lines, VAT, service charge and later corrections of its prices, less the money put on it and its final returns.
+ */
+export async function remainingOfDocuments(db: DbExecutor, documentIds: number[]): Promise<Map<number, FinancialDecimal>> {
+  const remaining = new Map<number, FinancialDecimal>();
+  if (documentIds.length === 0) return remaining;
+  const docs = await db.select({ id: documents.id, type: documents.type, vatAmount: documents.vatAmount, serviceChargeAmount: documents.serviceChargeAmount })
+    .from(documents).where(inArray(documents.id, documentIds));
+  const nets = await db.select({
+    documentId: documentItems.documentId,
+    net: sql<string>`COALESCE(SUM(${documentItems.quantity} * COALESCE(${documentItems.unitPrice}, 0) - COALESCE(${documentItems.discount}, 0)), 0)::text`,
+  }).from(documentItems)
+    .where(and(inArray(documentItems.documentId, documentIds), eq(documentItems.isDeleted, 0)))
+    .groupBy(documentItems.documentId);
+  const netOf = new Map(nets.map(n => [n.documentId, n.net]));
+  const settlements = groupRowsBy(await fetchSettlementRows(documentIds), t => t.documentId);
+  const allocated = allocatedAmounts(await fetchLiveAllocations(db, documentIds));
+  const returned = await fetchReturnCredits(documentIds, db);
+  const corrected = await fetchPriceCorrections(documentIds, db);
+  for (const doc of docs) {
+    const paid = settledAmount(settlements.get(doc.id) ?? [], PURCHASE_SETTLED_TYPES.includes(doc.type)).add(allocated.get(doc.id) ?? 0);
+    remaining.set(doc.id, fin(netOf.get(doc.id) ?? 0).add(doc.vatAmount ?? 0).add(doc.serviceChargeAmount ?? 0).add(corrected.get(doc.id) ?? 0)
+      .subtract(paid.isNegative() ? 0 : paid).subtract(returned.get(doc.id) ?? 0));
+  }
+  return remaining;
 }

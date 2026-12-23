@@ -59,6 +59,9 @@ const OWED = {
   customer: 3_305_000, // A 3,740,000 + B 1,000,000 + C 500,000 − return 935,000 − received 1,000,000
   draft: 1_000_000,
   supplier: 3_600_000,
+  // the purchase and A are to be paid the same day, so the day after all of the first and what is left of A are past due:
+  // A 3,740,000 − return 935,000 − received 1,000,000
+  customerPastDue: 1_805_000,
 };
 /** on the dashboards, today: the voided C is gone, and the cheque moved from the invoices to the cheques */
 const OPEN = {
@@ -195,8 +198,8 @@ async function prepare(api: AdminApi): Promise<Day> {
     docType, inOut: docType === 'invoice' ? 'out' : 'in', status: 'final', date: jalali, items: [{ itemId: item.id, ...line }], ...more,
   })).docId);
   const buyer = { partyId: customer.id, buyerName: customerName, refNumber: 'auto' };
-  await document('receipt', LINES.purchase, { partyId: supplier.id, buyerName: supplier.name, refNumber: `RP-REC-${suffix}` });
-  const soldId = await document('invoice', LINES.A, { ...buyer, vatPercent: 10 });
+  await document('receipt', LINES.purchase, { dueDate: iso, partyId: supplier.id, buyerName: supplier.name, refNumber: `RP-REC-${suffix}` });
+  const soldId = await document('invoice', LINES.A, { ...buyer, vatPercent: 10, dueDate: iso });
   await document('return', LINES.returned, { ...buyer, vatPercent: 10, returnOfDocumentId: soldId });
   const draftId = await document('invoice', LINES.B, buyer);
   const voidedId = await document('invoice', LINES.C, buyer);
@@ -365,11 +368,19 @@ test('the VAT report shows the VAT of the documents and of the ledger', async ({
 test('the aging report shows what the customer owes and what is owed to the supplier on that day', async ({ page }) => {
   await signIn(page);
   await page.goto('/management-reports/aging');
-  await pickDay(page.getByText('تاریخ گزارش:', { exact: true }).locator('xpath=..').locator('input'), day.jalali);
-  // balance, five ages, advance, drafts; the voided invoice was still owed on that day
-  await expectCells(page.locator('tbody tr', { hasText: day.customer }), 1, [OWED.customer, OWED.customer, 0, 0, 0, 0, 0, OWED.draft], 'the customer');
+  const reportDay = page.getByText('تاریخ گزارش:', { exact: true }).locator('xpath=..').locator('input');
+  const customer = page.locator('tbody tr', { hasText: day.customer });
+  const supplier = page.locator('tbody tr', { hasText: day.supplier });
+  await pickDay(reportDay, day.jalali);
+  // balance, five ages, past due, advance, drafts; the voided invoice was still owed on that day
+  await expectCells(customer, 1, [OWED.customer, OWED.customer, 0, 0, 0, 0, 0, 0, OWED.draft], 'the customer');
   await page.getByRole('button', { name: TEXT.payables, exact: true }).click();
-  await expectCells(page.locator('tbody tr', { hasText: day.supplier }), 1, [OWED.supplier, OWED.supplier, 0, 0, 0, 0, 0, 0], 'the supplier');
+  await expectCells(supplier, 1, [OWED.supplier, OWED.supplier, 0, 0, 0, 0, 0, 0, 0], 'the supplier');
+  // the due day itself is in time, the day after it is not
+  await pickDay(reportDay, isoToJalaliDate(shiftDay(day.iso, 1)));
+  await expectCells(supplier, 1, [OWED.supplier, OWED.supplier, 0, 0, 0, 0, OWED.supplier, 0, 0], 'the supplier a day later');
+  await page.getByRole('button', { name: TEXT.receivables, exact: true }).click();
+  await expectCells(customer, 1, [OWED.customer, OWED.customer, 0, 0, 0, 0, OWED.customerPastDue, 0, OWED.draft], 'the customer a day later');
 });
 
 test('both dashboards show what customers owe and what is owed to suppliers as one number', async ({ page }) => {

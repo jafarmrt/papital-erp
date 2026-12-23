@@ -6,10 +6,12 @@
  * (مثلاً ۰٫۱ + ۰٫۲ دلار دقیقاً ۰٫۳ می‌شود)؛ مقدار نامعتبر صفر حساب می‌شود.
  */
 import { fin } from '../financialDecimal';
+import { isOverdue } from '../transactions/documentDueDate';
 import { documentTypeTitle } from '../documents/documentTypeTitles';
 import { isRialCurrency, type RialDisplay } from '../rialDisplay';
 import { formatPersianPrice } from '../../utils/persianNumber';
 import { formatCurrencyLabel } from '../../utils/formatters';
+import { getTodayIsoDate } from '../../utils/dateUtils';
 import type { SettlementAllocationView } from '../treasury/settlementAllocation';
 
 /** یک ردیف کالا در سند (پاسخ GET /documents/:id یا لیست) */
@@ -42,6 +44,8 @@ export interface InvoiceListDocument {
   partyId?: number | null;
   buyer_phone?: string | null;
   buyer_city?: string | null;
+  /** v12: the ISO day the document is to be paid by */
+  dueDate?: string | null;
   /** v12: the production project of a sales document; its name comes with the document's own record only */
   projectId?: number | null;
   projectCode?: string | null;
@@ -142,6 +146,9 @@ export interface InvoiceListSummary {
   salesCount: number;
   purchaseTotals: Record<string, number>;
   purchaseCount: number;
+  /** v12: what is still unpaid of these sales and purchases after their payment due day («سررسید گذشته») */
+  overdueSales: Record<string, number>;
+  overduePurchases: Record<string, number>;
   proformaTotals: Record<string, number>;
   proformaCount: number;
   otherCount: number;
@@ -153,11 +160,13 @@ export interface InvoiceListSummary {
  * v9.0.343 (TD-798، یافته B08-29): جمع هر کارت مبلغ قابل پرداخت (`documentPayableOf`: خالص + مالیات + هزینه خدمات)
  * است، همان رقمی که ردیف هر سند نشان می‌دهد؛ پیش‌تر فقط خالص اقلام جمع می‌شد.
  */
-export function computeInvoiceListSummary(docs: InvoiceListDocument[]): InvoiceListSummary {
+export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso = getTodayIsoDate()): InvoiceListSummary {
   const salesTotals: Record<string, number> = {};
   let salesCount = 0;
   const purchaseTotals: Record<string, number> = {};
   let purchaseCount = 0;
+  const overdueSales: Record<string, number> = {};
+  const overduePurchases: Record<string, number> = {};
   const proformaTotals: Record<string, number> = {};
   let proformaCount = 0;
   let otherCount = 0;
@@ -169,6 +178,7 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[]): InvoiceL
   for (const d of docs) {
     const docAmount = documentPayableOf(d);
     const cur = String(d.currency || 'IRR');
+    const overdueAmount = isOverdue(d, todayIso) ? Number(d.remainingAmount) : 0;
 
     if (d.status === 'proforma' || d.type === 'proforma') {
       addTo(proformaTotals, cur, docAmount);
@@ -176,9 +186,11 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[]): InvoiceL
     } else if (d.type === 'invoice' && d.status !== 'draft') {
       // v7.0.95 (TD-235 بند ۳): پیش‌نویس جزو «فاکتور فروش نهایی» شمرده نمی‌شود
       addTo(salesTotals, cur, docAmount);
+      if (overdueAmount > 0) addTo(overdueSales, cur, overdueAmount);
       salesCount++;
     } else if (d.type === 'receipt' && d.status !== 'draft') {
       addTo(purchaseTotals, cur, docAmount);
+      if (overdueAmount > 0) addTo(overduePurchases, cur, overdueAmount);
       purchaseCount++;
     } else {
       otherCount++;
@@ -190,6 +202,8 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[]): InvoiceL
     salesCount,
     purchaseTotals,
     purchaseCount,
+    overdueSales,
+    overduePurchases,
     proformaTotals,
     proformaCount,
     otherCount
@@ -203,8 +217,12 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[]): InvoiceL
  */
 export const SALES_PROFORMA_FILTER = 'proforma';
 
-export function invoiceListTypeFilter(filterType: string, filterStatus: string): { type: string; types?: string; status: string } {
+/** v12: «سررسید گذشته» of the status filter is no status of a document: the server finds them (`?overdue=true`) */
+export const OVERDUE_FILTER = 'overdue';
+
+export function invoiceListTypeFilter(filterType: string, filterStatus: string): { type: string; types?: string; status: string; overdue?: boolean } {
   if (filterType === SALES_PROFORMA_FILTER) return { type: 'all', types: 'invoice,proforma', status: 'proforma' };
+  if (filterStatus === OVERDUE_FILTER) return { type: filterType, status: 'all', overdue: true };
   return { type: filterType, status: filterStatus };
 }
 

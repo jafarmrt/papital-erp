@@ -248,7 +248,8 @@ describe('useOpeningRead (10.3)', () => {
 
   it('ignores what was cached before the opening and keeps a list after a failed refresh, but not as current', async () => {
     const client = newClient();
-    client.setQueryData(KEY, 'cached earlier');
+    // a second before the opening, not in its own millisecond
+    client.setQueryData(KEY, 'cached earlier', { updatedAt: Date.now() - 1000 });
     answers = [() => Promise.resolve('read now'), () => Promise.reject(new Error('refresh failed')), () => Promise.resolve('read again')];
     const { result, rerender } = probe(client);
     expect(result.current).toEqual({ data: undefined, current: undefined, error: null, failedAt: 0 });
