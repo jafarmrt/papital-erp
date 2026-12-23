@@ -42,6 +42,10 @@ export function highlightedRowKey(search: string): string | null {
   return row ? row : null;
 }
 
+/** Package 8: `?show=to-report` lists only the cards still waiting for the worker's report («کار امروز من») */
+export const WORKSHOP_TO_REPORT_PATH = `${WORKSHOP_PAGE_PATH}?show=to-report`;
+export const showsOnlyToReport = (search: string): boolean => new URLSearchParams(search).get('show') === 'to-report';
+
 export const taskCardKey = (t: Pick<WorkshopTaskCard, 'projectId' | 'stageId' | 'productId' | 'rowId'>): string =>
   `${t.projectId}:${t.stageId}:${t.productId}:${t.rowId}`;
 

@@ -41,14 +41,20 @@ export interface LinkedPersonnel {
   fullName: string;
 }
 
-/** The live personnel linked to the user, else 422 «حساب شما به پرونده پرسنلی وصل نیست». */
-export async function requireLinkedPersonnel(executor: DbExecutor, userId: number, lock = false): Promise<LinkedPersonnel> {
+/** The live personnel linked to the user, else null. */
+export async function findLinkedPersonnel(executor: DbExecutor, userId: number, lock = false): Promise<LinkedPersonnel | null> {
   const query = executor.select({ id: personnel.id, fullName: personnel.fullName }).from(personnel)
     .where(and(eq(personnel.userId, userId), eq(personnel.isDeleted, 0)))
     .orderBy(asc(personnel.id)).limit(1);
   const [row] = lock ? await query.for('share') : await query;
-  if (!row) throw new ValidationError(WORKSHOP_ERRORS.personnelNotLinked.message, undefined, WORKSHOP_ERRORS.personnelNotLinked.code);
-  return { id: row.id, fullName: row.fullName };
+  return row ? { id: row.id, fullName: row.fullName } : null;
+}
+
+/** The live personnel linked to the user, else 422 «حساب شما به پرونده پرسنلی وصل نیست». */
+export async function requireLinkedPersonnel(executor: DbExecutor, userId: number, lock = false): Promise<LinkedPersonnel> {
+  const linked = await findLinkedPersonnel(executor, userId, lock);
+  if (!linked) throw new ValidationError(WORKSHOP_ERRORS.personnelNotLinked.message, undefined, WORKSHOP_ERRORS.personnelNotLinked.code);
+  return linked;
 }
 
 /** The managers of a project (user ids of live users). */

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, ClipboardList } from 'lucide-react';
 import { WorkshopReportSheet } from './WorkshopReportSheet';
 import type { MyWorkshopTasks, WorkshopTaskCard } from '../../lib/workshop/workshopContract';
 import { deadlineLabel, WORKSHOP_ERRORS } from '../../lib/workshop/workshopSchedule';
 import {
-  canReportTask, DEADLINE_TONE_CLASSES, deadlineTone, isPendingReport, orderTaskCards, reportStatusLabel, taskCardKey,
+  canReportTask, DEADLINE_TONE_CLASSES, deadlineTone, isPendingReport, orderTaskCards, reportStatusLabel, taskCardKey, WORKSHOP_PAGE_PATH,
 } from '../../lib/workshop/workshopView';
 import { PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
@@ -15,16 +16,24 @@ import { formatPersianNumber } from '../../utils/persianNumber';
  * v10.1.40 (N-01 part 3, plan §4.3 «کارهای من»): the worker's schedule rows by deadline, a reminder's row first, each with
  * its deadline colour and report state; below them the approved reports with their amount (decision ت۷ الف).
  */
-export function WorkshopTaskList({ data, highlighted }: { data: MyWorkshopTasks; highlighted: string | null }): React.ReactElement {
+export function WorkshopTaskList({ data, highlighted, onlyToReport = false }: { data: MyWorkshopTasks; highlighted: string | null; onlyToReport?: boolean }): React.ReactElement {
   const [open, setOpen] = useState<WorkshopTaskCard | null>(null);
   const rial = useRialDisplay();
-  const tasks = orderTaskCards(Array.isArray(data.tasks) ? data.tasks : [], highlighted);
+  const all = orderTaskCards(Array.isArray(data.tasks) ? data.tasks : [], highlighted);
+  // package 8: a link of «کار امروز من» brings only the cards that wait for the worker's report
+  const tasks = onlyToReport ? all.filter(canReportTask) : all;
   const approved = Array.isArray(data.approved) ? data.approved : [];
 
   return (
     <div className="space-y-5">
+      {onlyToReport && (
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          فقط کارهایی که باید گزارش پایانشان را ثبت کنید.{' '}
+          <Link to={WORKSHOP_PAGE_PATH} className="font-bold text-blue-700 underline">نمایش همه کارها</Link>
+        </p>
+      )}
       {tasks.length === 0 ? (
-        <p className="text-center text-sm text-gray-500 py-10">کار بازی به شما سپرده نشده است.</p>
+        <p className="text-center text-sm text-gray-500 py-10">{onlyToReport ? 'کاری بی گزارش نمانده است.' : 'کار بازی به شما سپرده نشده است.'}</p>
       ) : (
         <ul className="space-y-3">
           {tasks.map(task => {
