@@ -76,13 +76,13 @@ export function isPartyPerson(party: PartyRecord, name: string): boolean {
   return wanted !== '' && ([party.name, party.contactName].some(known => compactSearchText(known) === wanted) || peopleOf(party).some(person => isNamed(person, wanted)));
 }
 
-/** Whether a contact person of the party has this name and this phone: their own number, or one of the field that is nobody else's */
+/** Whether a contact person of the party has this name and this phone: their own number, or one of the field that no other named person has */
 export function isPartyPersonWithPhone(party: PartyRecord, name: string, phone: string): boolean {
   if (!isPartyPerson(party, name)) return false;
   const wanted = compactSearchText(name);
   const keysOf = (people: PartyPerson[]) => partyPhoneKeys({ contacts: people });
   const own = keysOf(peopleOf(party).filter(person => isNamed(person, wanted)));
-  const others = keysOf(peopleOf(party).filter(person => !isNamed(person, wanted)));
+  const others = keysOf(peopleOf(party).filter(person => text(person.name) && !isNamed(person, wanted)));
   const field = partyPhoneKeys({ phone: party.phone });
   return [...partyPhoneKeys({ phone })].some(key => own.has(key) || (field.has(key) && !others.has(key)));
 }

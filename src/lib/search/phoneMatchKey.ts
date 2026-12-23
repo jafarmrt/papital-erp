@@ -14,7 +14,7 @@ function phoneDigitsSql(text: AnyPgColumn): SQL<string> {
 
 /**
  * The digits of a party's phone field and of its contact people's phones, each field apart, in one read of the row: a
- * number found in it is only a candidate (the digits may span two neighbouring numbers).
+ * number found in it is only a candidate (the digits may span two neighbouring numbers). Only a control character inside a number hides it.
  */
 export function partyPhoneDigitsSql(phone: AnyPgColumn, contacts: AnyPgColumn): SQL<string> {
   const fields = sql`concat_ws(chr(31), ${phone}, jsonb_path_query_array(${contacts}, '$[*].phone')::text)`;

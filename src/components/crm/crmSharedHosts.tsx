@@ -96,7 +96,7 @@ export function CrmLeadModalHost({ crm }: { crm: CrmState }) {
       currentPersonnelId={crm.currentPersonnelId}
       currentLoggedInUser={crm.currentLoggedInUser}
     />
-    {crm.partyQuestion && <LeadPartyDialog {...crm.partyQuestion} />}
+    {crm.partyQuestion && <LeadPartyDialog key={crm.partyQuestion.id} {...crm.partyQuestion} />}
     </>
   );
 }

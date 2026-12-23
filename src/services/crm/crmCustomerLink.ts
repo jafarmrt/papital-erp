@@ -6,7 +6,7 @@ import { systemNowUtcIso } from '../../lib/businessClock.js';
 import {
   isPartyPersonWithPhone, LEAD_PARTY_QUESTION_CODE, leadPartyName, type LeadPartyCandidate, type LeadPartyDecision, type LeadPartyQuestion, type LeadPartyReason,
 } from '../../lib/customers/leadParty.js';
-import { partyNumbersOf, partyPhoneKeys, type PartyIndex } from '../../lib/customers/partyMatch.js';
+import { customerNameKey, namesakeCustomerName, partyNumbersOf, partyPhoneKeys, phoneNumbersOf, type PartyIndex } from '../../lib/customers/partyMatch.js';
 import { separateParty, sharedNumberKeys, withoutSharedNumbers } from '../../lib/customers/separateParty.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { logActivity } from '../../lib/auditLogger.js';
@@ -40,10 +40,10 @@ type CustomerRow = typeof customers.$inferSelect;
 const keep = 'طرف حساب تغییر نکرد.';
 
 function phoneDifference(customer: CustomerRow, leadPhone: string): string | null {
-  const current = (customer.phone ?? '').trim();
+  const current = partyNumbersOf(customer).join(', ');
   // v9.0.7 (TD-419): همان شماره با نگارش دیگر اختلاف نیست؛ هر شمارهٔ طرف حساب و افراد رابطش شمارهٔ خود اوست
   const known = new Set([...partyPhoneKeys(customer), ...sharedNumberKeys(customer)]);
-  if (!leadPhone || leadPhone === current || [...partyPhoneKeys({ phone: leadPhone })].some(key => known.has(key))) return null;
+  if (!leadPhone || [...partyPhoneKeys({ phone: leadPhone })].some(key => known.has(key))) return null;
   const theirs = current ? `تلفن طرف حساب ${toPersianDigits(current)} است` : 'طرف حساب تلفن ندارد';
   return `اختلاف با طرف حساب «${customer.name}»: تلفن پرونده ${toPersianDigits(leadPhone)} و ${theirs}. ${keep}`;
 }
@@ -68,8 +68,9 @@ export interface CrmLeadActor {
  * lead title. Before, «Call from website about doors» became a party, and a second lead with the same title and another
  * phone was linked to it.
  */
+const PHONE_ONLY_NAME = 'مشتری تلفن ';
 export function phoneOnlyPartyName(phone: string): string {
-  return `مشتری تلفن ${toPersianDigits(phone)}`;
+  return `${PHONE_ONLY_NAME}${toPersianDigits(phone)}`;
 }
 
 function candidatesOf(index: PartyIndex<CustomerRow>, who: { name: string; phone: string }): LeadPartyCandidate[] {
@@ -89,11 +90,13 @@ function candidatesOf(index: PartyIndex<CustomerRow>, who: { name: string; phone
  * phone, or the one party of a file that carries only a phone. Null when a person has to say, undefined when there is none.
  */
 function certainParty(index: PartyIndex<CustomerRow>, who: { name: string; phone: string }, input: { named: boolean; company: string; phone: string }): CustomerRow | null | undefined {
+  // the party that «a new customer» made for this very number before, though the number stayed with the party that had it
+  const keys = [...partyPhoneKeys({ phone: input.phone })];
+  const twinNames = new Set(phoneNumbersOf(input.phone).map(number => customerNameKey(namesakeCustomerName(who.name, number))));
+  const made = index.all().filter(party => (input.named ? twinNames.has(customerNameKey(party.name)) : party.name.startsWith(PHONE_ONLY_NAME))
+    && keys.some(key => sharedNumberKeys(party).has(key) || (!input.named && partyPhoneKeys(party).has(key))));
+  if (made.length === 1) return made[0];
   if (!input.named) {
-    // the party that «a new customer» made for this very number before, though the number stayed with another party
-    const keys = [...partyPhoneKeys({ phone: input.phone })];
-    const made = index.byName(who.name).filter(party => keys.some(key => partyPhoneKeys(party).has(key) || sharedNumberKeys(party).has(key)));
-    if (made.length === 1) return made[0];
     const all = index.byPhone(input.phone);
     return all.length > 1 ? null : all.at(0);
   }
@@ -149,18 +152,19 @@ export async function linkCustomerForLead(input: CrmLeadPartyInput, db: DbExecut
   const { decision } = input;
   if (!cName && !cCompany && !cPhone && !input.customerId) return { customerId: null, differences: [] };
 
+  // نام شرکت، اگر باشد، نام طرف حساب است و نام مخاطب رابط او؛ v11 phase 6.1b (C5): بی آن دو، نامی از تلفن، نه عنوان پرونده
+  const named = leadPartyName({ company: cCompany, customerName: cName });
+  const who = { name: named || (cPhone ? phoneOnlyPartyName(cPhone) : ''), phone: cPhone };
+
   const sawParty = (id: number) => decision?.choice === 'separate' && decision.seenPartyIds.includes(id);
   const explicitId = input.customerId ? Number(input.customerId) : 0;
-  // an answer that names another party takes the place of the linked one
-  const answeredOther = decision?.choice === 'same' && decision.partyId !== explicitId;
+  // an answer that names another party takes the place of the linked one, when the file says who it may be
+  const answeredOther = who.name !== '' && decision?.choice === 'same' && decision.partyId !== explicitId;
   if (explicitId > 0 && !sawParty(explicitId) && !answeredOther) {
     const [byId] = await db.select().from(customers).where(and(eq(customers.id, explicitId), eq(customers.isDeleted, 0))).limit(1);
     if (byId) return linkTo(byId, [nameDifference(byId, cCompany), phoneDifference(byId, cPhone)]);
   }
 
-  // نام شرکت، اگر باشد، نام طرف حساب است و نام مخاطب رابط او؛ v11 phase 6.1b (C5): بی آن دو، نامی از تلفن، نه عنوان پرونده
-  const named = leadPartyName({ company: cCompany, customerName: cName });
-  const who = { name: named || (cPhone ? phoneOnlyPartyName(cPhone) : ''), phone: cPhone };
   // a lead naming only a party that no longer exists makes no party (no name to give it)
   if (!who.name) return { customerId: null, differences: [] };
 

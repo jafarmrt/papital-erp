@@ -2,6 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { leadPartyQuestionOf, type LeadPartyDecision, type LeadPartyDifference, type LeadPartyQuestion } from '../../lib/customers/leadParty';
 
 export interface OpenLeadPartyQuestion {
+  /** the window's `key`: nothing chosen for one question carries over to the next */
+  id: number;
   question: LeadPartyQuestion;
   /** how a file already linked to a party differs from it; empty when the file is not linked yet */
   differences: LeadPartyDifference[];
@@ -15,13 +17,14 @@ export interface OpenLeadPartyQuestion {
 export function useLeadPartyQuestion() {
   const [partyQuestion, setPartyQuestion] = useState<OpenLeadPartyQuestion | null>(null);
 
+  const lastId = useRef(0);
   const openQuestion = useRef<((decision: LeadPartyDecision | null) => void) | null>(null);
 
   const askParty = useCallback((question: LeadPartyQuestion, differences: LeadPartyDifference[] = []) => new Promise<LeadPartyDecision | null>((resolve) => {
     // a question that another one takes the place of ends as closed, so its save does not wait forever
     openQuestion.current?.(null);
     openQuestion.current = resolve;
-    setPartyQuestion({ question, differences, onAnswer: (decision) => { openQuestion.current = null; setPartyQuestion(null); resolve(decision); } });
+    setPartyQuestion({ id: ++lastId.current, question, differences, onAnswer: (decision) => { openQuestion.current = null; setPartyQuestion(null); resolve(decision); } });
   }), []);
 
   /** the answer of `send`, or null when the seller closed the question without answering */

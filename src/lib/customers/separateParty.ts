@@ -2,7 +2,7 @@ import { toPersianDigits } from '../../utils/persianNumber.js';
 import { namesakeCustomerName, numberKey, phoneNumbersOf, type PartyIdentity, type PartyIndex } from './partyMatch.js';
 
 /** The line a new party's notes get for a number that stays with another party (TD-419) */
-const SHARED_NUMBER_NOTE = 'تلفن مشترک با ';
+export const SHARED_NUMBER_NOTE = 'تلفن مشترک با ';
 
 export const sharedNumberLines = (party: { notes?: string | null }): string[] =>
   String(party.notes ?? '').trim().split('\n').filter(line => line.startsWith(SHARED_NUMBER_NOTE));

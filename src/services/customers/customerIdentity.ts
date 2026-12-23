@@ -4,6 +4,7 @@ import { customers } from '../../db/schema.js';
 import { ADVISORY_LOCK_KEYS } from '../../lib/advisoryLock.js';
 import { BadRequestError } from '../../errors/customErrors.js';
 import { customerNameKey, namesakeCustomerName, numberKey, PartyIndex, partyPhoneKeys, phoneNumbersOf } from '../../lib/customers/partyMatch.js';
+import { SHARED_NUMBER_NOTE } from '../../lib/customers/separateParty.js';
 import { partyPhoneDigitsSql } from '../../lib/search/phoneMatchKey.js';
 import { compactFoldedSearchSql } from '../../lib/search/searchSql.js';
 import { compactSearchText } from '../../lib/search/searchText.js';
@@ -73,11 +74,14 @@ export async function assertPartyNumbersAvailable(party: PartyNumbers, db: DbExe
 /** The live parties a name or a phone may point to, as the one rule of `partyMatch.ts` reads them */
 export async function findPartyCandidates(who: { name: string; phone?: string | null }, db: DbExecutor): Promise<PartyIndex<CustomerRow>> {
   const spelling = compactSearchText(who.name);
+  const keys = partyPhoneKeys({ phone: who.phone });
   const conditions = [
     // the name of a namesake made separate too, so a new party that would take it is told so
     ...(customerNameKey(who.name) ? [who.name, ...phoneNumbersOf(who.phone).map(number => namesakeCustomerName(who.name, number))].map(customerNameKeyCondition) : []),
     spelling ? sql`${compactFoldedSearchSql(customers.name)} = ${spelling}` : undefined,
-    mayHoldNumber(partyPhoneKeys({ phone: who.phone })),
+    mayHoldNumber(keys),
+    // a party whose notes leave one of these numbers with its holder: the caller compares the number (`sharedNumberKeys`)
+    keys.size ? sql`${customers.notes} LIKE ${`%${SHARED_NUMBER_NOTE}%`}` : undefined,
   ];
   if (!conditions.some(Boolean)) return new PartyIndex<CustomerRow>([]);
   return new PartyIndex(await db.select().from(customers).where(and(eq(customers.isDeleted, 0), or(...conditions))).orderBy(asc(customers.id)));

@@ -131,8 +131,9 @@ const numbersWithoutPerson = (phone: string | null | undefined, people: readonly
 
 /**
  * Full review fixes, package 8: the contact lines the party form opens with. A number that only the phone field holds gets a
- * line of its own, and a contact name that only its field holds goes to the person without a name (the primary one first) or
- * to its own line, so the form shows all the party has and nothing is lost or kept unseen when it is saved.
+ * line of its own, and a contact name that only its field holds goes to the first line when no person has a name, so nothing
+ * the party has is lost or kept unseen when it is saved. When a person has a name, theirs is the current one: the form once
+ * saved the people without the field, so a different name there may be the one before a rename.
  */
 export function partyFormContacts(party: { contactName?: string | null; phone?: string | null; contacts?: unknown }): PartyContact[] {
   const saved = peopleOf(party.contacts);
@@ -142,10 +143,10 @@ export function partyFormContacts(party: { contactName?: string | null; phone?: 
   }
   const ids = new Set(saved.map(c => c.id));
   const contactName = text(party.contactName);
-  const isShown = contactName === '' || saved.some(c => [text(c.name), `${text(c.name)} (${text(c.role)})`.trim()].includes(contactName));
-  const nameless = isShown ? undefined : saved.find(c => c.isPrimary && !text(c.name)) ?? saved.find(c => !text(c.name));
-  const people = saved.map(c => (c === nameless ? { ...c, name: contactName } : c));
-  if (!isShown && !nameless) people.push({ id: ids.has('contact-name') ? 'contact-name-' : 'contact-name', name: contactName, phone: '', isPrimary: false });
+  // «(role)» alone is no name: the form once wrote it for a person who has only a role
+  const isFieldOnly = contactName !== '' && !saved.some(c => text(c.name) || contactName === `(${text(c.role)})`);
+  const first = saved.find(c => c.isPrimary) ?? saved[0];
+  const people = saved.map(c => (isFieldOnly && c === first ? { ...c, name: contactName } : c));
   return [...people, ...numbersWithoutPerson(party.phone, people).map((phone, i) => {
     let id = `phone-${i + 1}`;
     while (ids.has(id)) id = `${id}-`;

@@ -124,6 +124,11 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     expect(problems, 'the holder picked', [picked.status, picked.body.customerId], [201, holder.id]);
     const byId = await lead({ ...body, customerId: named.id });
     expect(problems, 'a party chosen from the list', [byId.status, byId.body.customerId], [201, named.id]);
+    // a new customer with the name of one party and the phone of another is found again by the two together
+    const both = await lead({ ...body, partyDecision: { choice: 'separate', seenPartyIds: [named.id, holder.id] } });
+    const bothAgain = await lead(body);
+    expect(problems, 'the separate party again', [both.status, bothAgain.status, bothAgain.body.customerId], [201, 201, both.body.customerId]);
+    if ([named.id, holder.id].includes(Number(both.body.customerId))) problems.push('no separate party was made');
     // the name a new party would get is taken by one that has another phone by now
     const renamed = await party({ name: 'renamed', phone: mobile(4) });
     await orm.update(customers).set({ name: namesakeCustomerName(named.name, mobile(3)) }).where(eq(customers.id, renamed.id));
@@ -147,7 +152,7 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     const phoneQuestion = await lead({ phone: mobile(2) });
     expect(problems, 'a phone of two parties', asked(phoneQuestion), [[gallery.id, 'phone'], [twin.id, 'phone']]);
     const made = await lead({ phone: mobile(2), partyDecision: { choice: 'separate', seenPartyIds: [gallery.id, twin.id] } });
-    const again = await lead({ phone: mobile(2) });
+    const again = await lead({ phone: `+98${mobile(2).slice(1)}` });
     expect(problems, 'the party of the phone alone again', [made.status, again.status, again.body.customerId], [201, 201, made.body.customerId]);
     return 'the first and the last number of the field both find the party';
   });

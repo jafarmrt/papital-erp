@@ -13,7 +13,7 @@ const phoneText = (phone: string): string => phoneNumbersOf(phone).map(number =>
  * Full review fixes, package 8: the seller says which party a sales file belongs to. Nothing is chosen beforehand, because
  * the invoice and its debt go to the party picked here.
  */
-export function LeadPartyDialog({ question, differences, onAnswer }: OpenLeadPartyQuestion) {
+export function LeadPartyDialog({ question, differences, onAnswer }: Omit<OpenLeadPartyQuestion, 'id'>) {
   const [choice, setChoice] = useState('');
   const titleId = useId();
   const { who, candidates } = question;

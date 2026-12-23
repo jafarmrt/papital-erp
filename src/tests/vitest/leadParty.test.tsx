@@ -45,6 +45,8 @@ describe('the people and numbers of a party', () => {
     expect(isPartyPersonWithPhone(office, 'علی', '02144444444')).toBe(true);
     expect(isPartyPersonWithPhone(office, 'علی', '09123333333')).toBe(false);
     expect(isPartyPersonWithPhone(office, 'رضا', '09121111111')).toBe(false);
+    // a line without a name is nobody else
+    expect(isPartyPersonWithPhone({ ...office, contacts: [office.contacts[0], { name: '', phone: '02144444444' }] }, 'علی', '02144444444')).toBe(true);
     expect(isPartyPersonWithPhone(office, 'مینا', '02144444444')).toBe(false);
   });
   it('every number is listed once, an extension kept alone is not a number', () => {
@@ -55,7 +57,9 @@ describe('the people and numbers of a party', () => {
 describe('the contact lines of the party form', () => {
   it('shows a contact name that only its field holds, and an extension kept as a phone is not a second number', () => {
     expect(partyFormContacts({ contactName: 'علی', contacts: [{ id: '1', name: '', phone: '09121111111', isPrimary: true }] }).map(c => c.name)).toEqual(['علی']);
-    expect(partyFormContacts({ contactName: 'علی', contacts: [{ id: '1', name: 'رضا', isPrimary: true }] }).map(c => c.name)).toEqual(['رضا', 'علی']);
+    expect(partyFormContacts({ contactName: 'علی', contacts: [{ id: '1', name: 'رضا', isPrimary: true }] }).map(c => c.name)).toEqual(['رضا']);
+    // the field may hold the name before a rename or another role: the people are the current ones
+    expect(partyFormContacts({ contactName: 'علی (خرید)', contacts: [{ id: '1', name: 'علی', role: 'مدیر', phone: '1234567' }, { id: '2', phone: '7654321' }] }).map(c => c.name)).toEqual(['علی', undefined]);
     expect(partyFormContacts({ contactName: '(خرید)', contacts: [{ id: '1', name: '', role: 'خرید' }] })).toHaveLength(1);
     const line = { phone: '02144444444, 12', contacts: [{ id: '1', name: 'الف', phone: '02144444444' }, { id: '2', name: 'ب', phone: '12' }] };
     expect(partyFormContacts(line)).toHaveLength(2);
@@ -84,7 +88,7 @@ describe('the question window', () => {
     return (
       <>
         <button onClick={() => { void sendWithPartyAnswer(send).then(onDone, onDone); }}>save</button>
-        {partyQuestion && <LeadPartyDialog {...partyQuestion} />}
+        {partyQuestion && <LeadPartyDialog key={partyQuestion.id} {...partyQuestion} />}
       </>
     );
   }
