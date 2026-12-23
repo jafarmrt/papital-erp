@@ -10,7 +10,7 @@ import {
   isIranProvince, isPaymentMethod, normalizeMobile, normalizePostalCode, retailLineOverCap, type CartLineInput, type PaymentMethod, payableWith,
 } from '../../lib/storefront/storefrontOrderRules.js';
 import type { PlaceOrderRequest, PlacedOrder, ShippingQuoteAnswer, ShippingQuoteRequest } from '../../lib/storefront/storefrontOrderContracts.js';
-import type { StorefrontSettingsInput } from '../../lib/storefront/storefrontContracts.js';
+import type { StorefrontSettingValues } from '../../lib/storefront/storefrontContracts.js';
 import { DocumentService } from '../document.service.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { STOREFRONT_BOT_USER, resolveSiteCustomer } from './storefrontCustomer.js';
@@ -177,7 +177,7 @@ function assertPaymentAllowed(buyer: OrderBuyer, method: PaymentMethod): void {
   }
 }
 
-async function settingsForOrders(executor: DbExecutor): Promise<StorefrontSettingsInput> {
+async function settingsForOrders(executor: DbExecutor): Promise<StorefrontSettingValues> {
   const settings = await storefrontSettingValues(executor);
   if (!settings.enabled || !settings.ordersEnabled) throw new NotFoundError('پیدا نشد');
   return settings;

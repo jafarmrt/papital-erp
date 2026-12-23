@@ -17,7 +17,7 @@ import {
   projectReservationReleases, inventoryReconciliationAnomalies, itemWarehouseStocks,
   integrationDeliveryJobs, eventActionRuleRetirements, webhookEventPatternRepairs, itemPriceTitleCleanup,
   dailyLogVisibilityRepairs, statutoryRemittanceLines, settlementAllocations, payrollStatutoryRates, payrollEidiRates, itemCodeHistory,
-  mediaAssets, mediaSections, storefrontProducts, storefrontShippingMethods, storefrontShippingRates, storefrontOrders, storefrontPaymentReceipts, storefrontRedirects, storefrontSmsCodes, storefrontEmailCodes, storefrontSmsMessages,
+  mediaAssets, mediaSections, storefrontProducts, storefrontShippingMethods, storefrontShippingRates, storefrontOrders, storefrontPaymentReceipts, storefrontOrderRefunds, storefrontRedirects, storefrontSmsCodes, storefrontEmailCodes, storefrontSmsMessages,
   storefrontBuyerGroups, storefrontBuyerAccounts, storefrontBuyerAddresses, storefrontWishlistItems, storefrontStockAlerts, storefrontReviews, storefrontBuyerSessions, storefrontPasswordTokens, storefrontDiscountCodes, storefrontDiscountRedemptions, storefrontCampaigns, storefrontMenuItems, storefrontPages, storefrontNews, storefrontCollections, storefrontForms, storefrontNotices, storefrontSales, storefrontMessages, storefrontContentAssets, messengerLinkCodes, userMessengerLinks, userNotificationPreferences, messengerBots, userSessions, userSecondSteps,
 } from '../../db/schema.js';
 
@@ -74,6 +74,7 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   // v11 phase 8.2a: site receipts reference treasury rows, site orders reference documents and customers
   { name: 'storefront_discount_redemptions', table: storefrontDiscountRedemptions },
   { name: 'storefront_payment_receipts', table: storefrontPaymentReceipts },
+  { name: 'storefront_order_refunds', table: storefrontOrderRefunds },
   { name: 'storefront_orders', table: storefrontOrders },
   { name: 'storefront_discount_codes', table: storefrontDiscountCodes },
   // v11 phase 8.2b: buyer sessions and set-password links before their accounts; accounts reference customers and groups

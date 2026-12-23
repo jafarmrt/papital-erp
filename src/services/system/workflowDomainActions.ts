@@ -10,6 +10,10 @@ import { registerPendingMaterialWorkflowAction } from '../inventory/pendingMater
 import { registerRequisitionWorkflowAction } from '../procurement/requisitionWorkflowAction.js';
 import { procurementOrderHooks } from '../procurement/requisitionOrderSync.js';
 import { registerLinkedOrderHooks } from '../documents/linkedOrderHooks.js';
+import { registerCategoryRenameHooks } from '../items/categoryRenameHooks.js';
+import { storefrontCategoryRenameHooks } from '../storefront/storefrontCategoryRename.service.js';
+import { registerMediaUsesReader } from '../media/mediaUsesReader.js';
+import { storefrontMediaUses } from '../storefront/storefrontMediaUses.js';
 import { registerLinkedLeadHooks } from '../documents/linkedLeadHooks.js';
 import { leadIdOfSalesDocument, lockLeadOfSalesDocument, markLeadWonByInvoice } from '../crm/crmLeadOutcome.js';
 import { permissionHolderUserIdsWith } from '../notifications/notificationRecipients.js';
@@ -49,4 +53,8 @@ export function registerWorkflowDomainActions(): void {
   registerEntityWorkflowPort({ maybeStart: params => WorkflowEngineService.maybeStartWorkflow(params), terminateOpen: terminateOpenWorkflows });
   // 10.2 package 12 (D6): a work log of a workshop schedule row syncs its project's progress (piecework may not import projects)
   registerScheduleProgressSync(syncProjectsAfterScheduleWork);
+  // v12 (package 6): a category's rename takes its sales, menu links and site address along (items may not import the storefront)
+  registerCategoryRenameHooks(storefrontCategoryRenameHooks);
+  // v12 (package 6): the media library says where the site uses a file before it is deleted or replaced
+  registerMediaUsesReader(storefrontMediaUses);
 }

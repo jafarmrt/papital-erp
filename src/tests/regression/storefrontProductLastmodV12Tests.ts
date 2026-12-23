@@ -132,9 +132,9 @@ export async function runStorefrontProductLastmodV12Tests(shouldRun: (id: string
     await stamp.image(ringVideo, day(7));
     await expectDay('after a video of the item changed', day(4));
     // an image removed from the library, through the library's own route, is a change of the page: the library times the
-    // removal itself (`deleted_at`), so the time is this moment
+    // removal itself (`deleted_at`), so the time is this moment; the product's page shows it, so the removal is confirmed
     const isNow = (at: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at) && Math.abs(Date.parse(at) - Date.now()) < 120_000;
-    const removal = await request(app).delete(`/api/media/assets/${ringRemoved}`).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken);
+    const removal = await request(app).delete(`/api/media/assets/${ringRemoved}?confirmUse=1`).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken);
     const removedAt = String((await fed()).ring?.updatedAt);
     if (removal.status !== 200 || !isNow(removedAt)) wrong.push(`after an image was removed: ${removal.status} «${removedAt}»`);
     await new Promise(resolve => setTimeout(resolve, 20));

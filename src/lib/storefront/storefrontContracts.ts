@@ -1,5 +1,6 @@
 import type { PublishBlocker, ShippingPricing, StockDisplay, StockStatus } from './storefrontRules.js';
 import type { StorefrontRating } from './storefrontReviewContracts.js';
+import type { FollowUpDayField } from './storefrontOrderFollowUp.js';
 
 /**
  * v11 phase 8.1: the answers of the storefront routes, one contract for the server, the ERP settings tab and the
@@ -33,6 +34,10 @@ export const STOREFRONT_SETTING_KEYS = {
   treasuryAccountId: 'sf_treasury_account',
   openOrdersPerPhone: 'sf_open_orders_per_phone',
   approvalHours: 'sf_approval_hours',
+  lateReceiptDays: 'sf_late_receipt_days',
+  receiptReminderDays: 'sf_receipt_reminder_days',
+  receiptEndDays: 'sf_receipt_end_days',
+  refundDays: 'sf_refund_days',
 } as const;
 
 export interface StorefrontSettingsInput {
@@ -64,11 +69,19 @@ export interface StorefrontSettingsInput {
   openOrdersPerPhone: number;
   /** v12 phase 8b (site review 2.7): the hours an «به حساب» order waits for a colleague's confirmation; absent keeps the stored */
   approvalHours?: number;
+  /** v12: how long after an order ended by itself its buyer may still send a receipt (days, 0 = not); absent keeps the stored */
+  lateReceiptDays?: number;
+  /** v12: the days a receipt waits before the colleagues are reminded of it; absent keeps the stored */
+  receiptReminderDays?: number;
+  /** v12: the days after that reminder at which the order ends and its items are free again (0 = never); absent keeps the stored */
+  receiptEndDays?: number;
+  /** v12: the days a refund stays open before the colleagues are reminded of it; absent keeps the stored */
+  refundDays?: number;
   version: number;
 }
 
 /** The settings as the server reads them: every value present */
-export type StorefrontSettingValues = StorefrontSettingsInput & { approvalHours: number };
+export type StorefrontSettingValues = StorefrontSettingsInput & { approvalHours: number } & Record<FollowUpDayField, number>;
 
 /**
  * Where the money of the site goes: changing any of these needs the treasury key besides `storefront.manage`, and the system
@@ -84,8 +97,7 @@ export const STOREFRONT_KEY_PERMISSION = 'storefront.key';
 /** `bankCode`: the bank read from the account's own Sheba, card or bank name ('' = not recognised), for `siteBankWarning` */
 export interface StorefrontTreasuryAccount { id: number; title: string; bankName: string; bankCode: string }
 
-export interface StorefrontSettingsView extends StorefrontSettingsInput {
-  approvalHours: number;
+export interface StorefrontSettingsView extends StorefrontSettingValues {
   /** the configured price lists the two price list fields choose from */
   priceLists: string[];
   /** the active warehouses the warehouse field chooses from */
@@ -285,6 +297,11 @@ export interface StorefrontCatalogPage {
   limit: number;
   /** v12 phase 12a: only when the read asks for it (`facets=1`): every choice of the list's filters and its count */
   filters?: StorefrontCatalogFilters;
+  /**
+   * v12 (package 6): only when a search finds nothing: the products under the list's other filters that hold some of its
+   * words (`searchNearness`), at most `NEAREST_PRODUCTS_MAX`; the same cards as `data`. An older ERP sends none.
+   */
+  nearest?: StorefrontProductCard[];
 }
 
 /**

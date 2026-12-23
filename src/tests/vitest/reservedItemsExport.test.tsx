@@ -34,9 +34,9 @@ const trickyName = 'زنجیر #12 "ریز"';
 const proforma = {
   id: 'proforma-1-7', sourceType: 'proforma' as const, sourceLabel: 'پیش‌فاکتور فروش', sourceId: 1, sourceRef: 'PF/1001',
   sourceTitle: 'پیش‌فاکتور PF/1001', buyerOrCustomer: '', itemId: 7, itemCode: 'P-7', itemName: trickyName,
-  category: 'سنگ', unit: 'عدد', reservedQty: 2, unitCost: 1000, totalCost: 2000, date: '2026-10-01',
+  category: 'سنگ', unit: 'عدد', reservedQty: 2, warehouseCode: 'main', unitCost: 1000, totalCost: 2000, date: '2026-10-01',
 };
-const project = { ...proforma, id: 'project-5-7', sourceType: 'project' as const, sourceLabel: 'کنترل پروژه', sourceId: 5, sourceRef: 'PRJ-5', sourceTitle: 'پروژه آزمایشی' };
+const project = { ...proforma, id: 'project-5-7', sourceType: 'project' as const, warehouseCode: null, sourceLabel: 'کنترل پروژه', sourceId: 5, sourceRef: 'PRJ-5', sourceTitle: 'پروژه آزمایشی' };
 const report = (cost: boolean): ReservedItemsFullReport => ({
   summaryMetrics: { totalReservedItemsCount: 1, totalReservedQty: 4, proformaReservationsCount: 1, projectReservationsCount: 1, ...(cost ? { totalReservedCost: 4000 } : {}) },
   itemSummaries: [{

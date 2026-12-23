@@ -1,20 +1,14 @@
 import React, { useState, useRef } from 'react';
-import { X, FileSpreadsheet, Upload, Download, CheckCircle2, AlertTriangle, Loader2, Check } from 'lucide-react';
-import { PieceworkTask } from '../../types';
-import { formatPersianNumber, formatPersianCode } from '../../utils';
-import { useRialDisplay } from '../../hooks/useAppCurrency';
-import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
-import {
-  downloadPieceworkTemplate,
-  exportPieceworkTasksToExcel,
-  parsePieceworkExcelFile,
-  ParsedPieceworkRow
-} from './pieceworkExcelUtils';
-import { fetchJson } from '../../api';
+import { X, FileSpreadsheet, Upload, Download, CheckCircle2, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { PieceworkTask } from '../../types';
+import { errorMessageOf, formatPersianNumber } from '../../utils';
+import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
+import { replaceNeedsWholeFile, taskImportCounts } from '../../lib/piecework/taskImport';
 import { DialogLayer } from '../common/DialogLayer';
-import { isIdempotentReplay } from '../../lib/idempotentReplay';
-import { searchMatches } from '../../lib/search/searchText';
+import { PieceworkImportPreviewStep } from './PieceworkImportPreviewStep';
+import { downloadPieceworkTemplate, exportPieceworkTasksToExcel, readPieceworkTaskFile } from './pieceworkExcelUtils';
+import { usePieceworkTaskImport } from './usePieceworkTaskImport';
 
 interface PieceworkExcelModalProps {
   isOpen: boolean;
@@ -29,147 +23,50 @@ export function PieceworkExcelModal({
   tasksList,
   onSuccess
 }: PieceworkExcelModalProps) {
-  const rial = useRialDisplay();
-  const curLbl = rial.label;
   const { canManageTasks } = usePieceworkPermissions();
-
-  const [step, setStep] = useState<'upload' | 'preview' | 'result'>('upload');
-  const [parsedRows, setParsedRows] = useState<ParsedPieceworkRow[]>([]);
-  const [fileName, setFileName] = useState<string>('');
-  const [importMode, setImportMode] = useState<'upsert' | 'replace'>('upsert');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const taskImport = usePieceworkTaskImport(onSuccess);
+  const { file, preview, mode, isSaving, result } = taskImport;
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
-  const [isImporting, setIsImporting] = useState<boolean>(false);
-  const [importResult, setImportResult] = useState<{
-    createdCount: number;
-    updatedCount: number;
-    message: string;
-    errors: Array<{ row: number; title: string; message: string }>;
-    /** v10.2.34 (#351 review L1): a repeat of an import that already ran; it has no counts */
-    replay?: boolean;
-  } | null>(null);
-
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
 
-  const validRows = parsedRows.filter(r => r.isValid);
-  const invalidRows = parsedRows.filter(r => !r.isValid);
-  const categoriesDetected = Array.from(new Set(validRows.map(r => r.category).filter(Boolean)));
+  const step = result ? 'result' : file ? 'preview' : 'upload';
+  const counts = taskImportCounts(preview);
+  const writing = counts.created + counts.updated + counts.removed;
+  const canSave = preview !== null && writing > 0 && !replaceNeedsWholeFile(mode, preview.rows);
 
-  const filteredPreviewRows = parsedRows.filter(r => searchMatches(searchQuery, r.title, r.code, r.category));
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const openFile = async (picked: File | undefined) => {
+    if (!picked) return;
     setIsProcessing(true);
-    setFileName(file.name);
     try {
-      const rows = await parsePieceworkExcelFile(file);
-      setParsedRows(rows);
-      setStep('preview');
-      toast.success(`${formatPersianNumber(rows.length)} ردیف با موفقیت از فایل اکسل استخراج شد.`);
-    } catch (err: any) {
-      toast.error(err?.message || 'خطا در خواندن فایل اکسل. لطفاً ساختار فایل را بررسی کنید.');
+      taskImport.open(await readPieceworkTaskFile(picked));
+    } catch (err) {
+      toast.error(errorMessageOf(err) || 'فایل اکسل خوانده نشد؛ ساختار آن را بررسی کنید.');
     } finally {
       setIsProcessing(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
-  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    const file = e.dataTransfer.files?.[0];
-    if (!file) return;
-
-    setIsProcessing(true);
-    setFileName(file.name);
-    try {
-      const rows = await parsePieceworkExcelFile(file);
-      setParsedRows(rows);
-      setStep('preview');
-      toast.success(`${formatPersianNumber(rows.length)} ردیف با موفقیت از فایل اکسل استخراج شد.`);
-    } catch (err: any) {
-      toast.error(err?.message || 'خطا در خواندن فایل اکسل.');
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  const handleConfirmImport = async () => {
-    if (validRows.length === 0) {
-      toast.error('هیچ ردیف معتبری برای بارگذاری وجود ندارد.');
-      return;
-    }
-
-    setIsImporting(true);
-    try {
-      const payload = {
-        rows: validRows.map(r => ({
-          code: r.code,
-          title: r.title,
-          category: r.category,
-          defaultRate: r.defaultRate,
-          unit: r.unit,
-          description: r.description
-        })),
-        mode: importMode
-      };
-
-      const res = await fetchJson<{
-        status: string;
-        message: string;
-        createdCount: number;
-        updatedCount: number;
-        errors?: Array<{ row: number; title: string; message: string }>;
-      }>('/piecework/tasks/import-excel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        acceptReplay: true,
-      });
-
-      setImportResult(isIdempotentReplay(res)
-        ? { createdCount: 0, updatedCount: 0, message: res.message, errors: [], replay: true }
-        : {
-          createdCount: res.createdCount,
-          updatedCount: res.updatedCount,
-          message: res.message,
-          errors: Array.isArray(res.errors) ? res.errors : []
-        });
-      setStep('result');
-      onSuccess();
-    } catch (err: any) {
-      toast.error(err?.message || 'خطا در ذخیره‌سازی داده‌های اکسل در دیتابیس.');
-    } finally {
-      setIsImporting(false);
-    }
-  };
-
-  const handleReset = () => {
-    setStep('upload');
-    setParsedRows([]);
-    setFileName('');
-    setImportResult(null);
-    setSearchQuery('');
+    void openFile(e.dataTransfer.files?.[0]);
   };
 
   const handleExportExisting = async () => {
     try {
       await exportPieceworkTasksToExcel(tasksList);
       toast.success('فایل اکسل عناوین کاری دانلود شد.');
-    } catch (err: any) {
-      toast.error('خطا در خروجی فایل اکسل: ' + err.message);
+    } catch (err) {
+      toast.error(`خطا در خروجی فایل اکسل: ${errorMessageOf(err)}`);
     }
   };
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-[90] flex items-center justify-center p-4">
-      <DialogLayer onClose={onClose} disabled={isImporting} />
+      <DialogLayer onClose={onClose} disabled={isSaving} />
       <div className="bg-white rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden flex flex-col max-h-[90vh] border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
@@ -182,8 +79,8 @@ export function PieceworkExcelModal({
               <h3 className="font-black text-base">مدیریت اکسل عناوین و نرخ‌های پایه کارها</h3>
               <p className="text-xs text-slate-300 font-medium mt-0.5">
                 {step === 'upload' && 'بارگذاری، دریافت فایل الگو یا استخراج اکسل عناوین کارمزدی'}
-                {step === 'preview' && `پیش‌نمایش داده‌های استخراج‌شده از «${fileName}»`}
-                {step === 'result' && 'نتیجه نهایی بارگذاری و ثبت در دیتابیس'}
+                {step === 'preview' && `پیش‌نمایش تغییرهای «${file?.name}»`}
+                {step === 'result' && 'نتیجهٔ ثبت فایل'}
               </p>
             </div>
           </div>
@@ -233,7 +130,7 @@ export function PieceworkExcelModal({
                       <span>استخراج خروجی اکسل از عناوین موجود</span>
                     </div>
                     <p className="text-xs text-emerald-700 leading-relaxed font-medium">
-                      دریافت تمام عناوین و نرخ‌های پایه‌ای که هم‌اکنون در سیستم ثبت شده‌اند در قالب یک فایل اکسل کامل ({formatPersianNumber(tasksList.length)} عنوان).
+                      دریافت تمام عناوین و نرخ‌های پایه‌ای که هم‌اکنون در سامانه ثبت شده‌اند در قالب یک فایل اکسل کامل ({formatPersianNumber(tasksList.length)} عنوان).
                     </p>
                   </div>
                   <button
@@ -259,7 +156,7 @@ export function PieceworkExcelModal({
                   <input
                     type="file"
                     ref={fileInputRef}
-                    onChange={handleFileChange}
+                    onChange={e => void openFile(e.target.files?.[0])}
                     accept=".xlsx,.xls,.csv"
                     className="hidden"
                   />
@@ -277,7 +174,7 @@ export function PieceworkExcelModal({
                       برای بارگذاری، فایل اکسل را اینجا بکشید یا کلیک کنید
                     </h4>
                     <p className="text-xs text-slate-500 font-medium mt-1">
-                      فرمت‌های مجاز: XLSX, XLS, CSV
+                      قالب‌های مجاز: XLSX, XLS, CSV
                     </p>
                   </div>
 
@@ -295,186 +192,22 @@ export function PieceworkExcelModal({
             </div>
           )}
 
-          {/* STEP 2: PREVIEW */}
-          {step === 'preview' && (
-            <div className="space-y-4">
-              
-              {/* Summary Badges & Mode Switch */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl">
-                  <div className="text-[11px] text-slate-500 font-bold">کل ردیف‌های فایل</div>
-                  <div className="text-base font-black text-slate-800 mt-0.5">
-                    {formatPersianNumber(parsedRows.length)} ردیف
-                  </div>
-                </div>
-
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl">
-                  <div className="text-[11px] text-emerald-700 font-bold">ردیف‌های معتبر جهت ثبت</div>
-                  <div className="text-base font-black text-emerald-800 mt-0.5">
-                    {formatPersianNumber(validRows.length)} عنوان
-                  </div>
-                </div>
-
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-2xl">
-                  <div className="text-[11px] text-blue-700 font-bold">دسته‌بندی‌های جدید</div>
-                  <div className="text-base font-black text-blue-800 mt-0.5">
-                    {formatPersianNumber(categoriesDetected.length)} گروه
-                  </div>
-                </div>
-              </div>
-
-              {invalidRows.length > 0 && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl flex items-center gap-2 text-xs font-bold text-amber-800">
-                  <AlertTriangle size={18} className="text-amber-600 shrink-0" />
-                  <span>
-                    توجه: {formatPersianNumber(invalidRows.length)} ردیف به دلیل خالی بودن عنوان نادیده گرفته خواهند شد.
-                  </span>
-                </div>
-              )}
-
-              {/* Import Mode Switch */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-                <label className="text-xs font-black text-slate-800 block">
-                  شیوه اعمال داده‌ها بر سیستم:
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setImportMode('upsert')}
-                    className={`p-3 rounded-xl border text-right transition-all flex items-start gap-3 cursor-pointer ${
-                      importMode === 'upsert'
-                        ? 'bg-white border-blue-500 ring-2 ring-blue-500/20 shadow-xs'
-                        : 'bg-white/60 border-slate-200 hover:bg-white text-slate-600'
-                    }`}
-                  >
-                    <div className={`p-1 rounded-full mt-0.5 ${importMode === 'upsert' ? 'bg-blue-600 text-white' : 'bg-slate-200 text-transparent'}`}>
-                      <Check size={12} />
-                    </div>
-                    <div>
-                      <div className="text-xs font-black text-slate-900">افزودن و به‌روزرسانی (پیشنهادی)</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        عناوین جدید اضافه شده و موارد هم‌کد/هم‌نام به‌روزرسانی می‌شوند.
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setImportMode('replace')}
-                    className={`p-3 rounded-xl border text-right transition-all flex items-start gap-3 cursor-pointer ${
-                      importMode === 'replace'
-                        ? 'bg-rose-50/50 border-rose-500 ring-2 ring-rose-500/20 shadow-xs'
-                        : 'bg-white/60 border-slate-200 hover:bg-white text-slate-600'
-                    }`}
-                  >
-                    <div className={`p-1 rounded-full mt-0.5 ${importMode === 'replace' ? 'bg-rose-600 text-white' : 'bg-slate-200 text-transparent'}`}>
-                      <Check size={12} />
-                    </div>
-                    <div>
-                      <div className="text-xs font-black text-rose-900">جایگزینی کامل (حذف قبلی‌ها)</div>
-                      <div className="text-[11px] text-rose-600 mt-0.5">
-                        تمام عناوین قبلی حذف شده و فقط اطلاعات این فایل اکسل ثبت می‌شود.
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              {/* Search in Preview */}
-              <div className="flex items-center justify-between gap-3">
-                <input
-                  type="text"
-                  placeholder="جست‌وجو در ردیف‌های پیش‌نمایش..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full sm:w-72 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-blue-500"
-                />
-                <span className="text-xs font-bold text-slate-500 shrink-0">
-                  نمایش {formatPersianNumber(filteredPreviewRows.length)} از {formatPersianNumber(parsedRows.length)}
-                </span>
-              </div>
-
-              {/* Table Preview */}
-              <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-64 overflow-y-auto">
-                <table className="w-full text-right text-xs border-collapse">
-                  <thead className="bg-slate-100 text-slate-700 font-black sticky top-0 border-b border-slate-200">
-                    <tr>
-                      <th className="p-2.5 w-12 text-center">#</th>
-                      <th className="p-2.5 w-24">کد</th>
-                      <th className="p-2.5">عنوان کاری</th>
-                      <th className="p-2.5">دسته‌بندی</th>
-                      <th className="p-2.5 text-center">واحد</th>
-                      <th className="p-2.5 text-left">{`نرخ پایه (${curLbl})`}</th>
-                      <th className="p-2.5">توضیحات</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-bold">
-                    {filteredPreviewRows.map((r) => (
-                      <tr
-                        key={r.index}
-                        className={r.isValid ? 'hover:bg-slate-50/70' : 'bg-rose-50/60 text-rose-700'}
-                      >
-                        <td className="p-2.5 text-center text-slate-400">{formatPersianNumber(r.index)}</td>
-                        <td className="p-2.5 font-mono text-slate-600">{formatPersianCode(r.code) || 'خودکار'}</td>
-                        <td className="p-2.5 text-slate-900">{r.title || '—'}</td>
-                        <td className="p-2.5">
-                          <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-lg text-[11px]">
-                            {r.category}
-                          </span>
-                        </td>
-                        <td className="p-2.5 text-center text-slate-600">{r.unit}</td>
-                        <td className="p-2.5 text-left font-mono text-blue-700">
-                          {rial.number(r.defaultRate)}
-                        </td>
-                        <td className="p-2.5 text-slate-500 text-[11px] truncate max-w-xs">{r.description || '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-            </div>
-          )}
+          {step === 'preview' && file && <PieceworkImportPreviewStep file={file} taskImport={taskImport} />}
 
           {/* STEP 3: RESULT */}
-          {step === 'result' && (
+          {result && (
             <div className="py-8 flex flex-col items-center justify-center text-center space-y-4">
-              <div className="p-4 bg-emerald-100 text-emerald-600 rounded-3xl animate-bounce">
+              <div className="p-4 bg-emerald-100 text-emerald-600 rounded-3xl">
                 <CheckCircle2 size={48} />
               </div>
-              <div>
-                <h4 className="text-lg font-black text-slate-900">
-                  بارگذاری داده‌ها با موفقیت انجام شد!
-                </h4>
-                <p className="text-xs text-slate-600 font-bold mt-1">
-                  {importResult?.message}
-                </p>
-              </div>
-
-              {!importResult?.replay && (
-              <div className="flex items-center gap-4 bg-slate-50 border border-slate-200 px-6 py-3 rounded-2xl">
-                <div className="text-center">
-                  <div className="text-xs text-slate-500 font-bold">عناوین جدید</div>
-                  <div className="text-base font-black text-emerald-600">
-                    +{formatPersianNumber(importResult?.createdCount || 0)}
-                  </div>
-                </div>
-                <div className="h-8 w-px bg-slate-200" />
-                <div className="text-center">
-                  <div className="text-xs text-slate-500 font-bold">عناوین به‌روزرسانی‌شده</div>
-                  <div className="text-base font-black text-blue-600">
-                    {formatPersianNumber(importResult?.updatedCount || 0)}
-                  </div>
-                </div>
-              </div>
-              )}
+              <p className="text-sm font-black text-slate-900">{result.message}</p>
 
               {/* v9.0.279 (TD-813): ردیف‌هایی که سرور ثبت نکرد، با دلیل */}
-              {importResult && importResult.errors.length > 0 && (
+              {result.errors.length > 0 && (
                 <ul className="w-full max-w-lg text-right text-xs bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 space-y-1">
-                  {importResult.errors.map(e => (
+                  {result.errors.map(e => (
                     <li key={e.row} className="text-rose-800 font-bold">
-                      {`ردیف ${formatPersianNumber(e.row)} (${e.title}): ${e.message}`}
+                      {`ردیف ${formatPersianNumber(e.row)}${e.title ? ` (${e.title})` : ''}: ${e.message}`}
                     </li>
                   ))}
                 </ul>
@@ -496,7 +229,7 @@ export function PieceworkExcelModal({
                 بستن
               </button>
               <div className="text-xs text-slate-500 font-bold">
-                تعداد کل عناوین فعلی در سیستم: {formatPersianNumber(tasksList.length)}
+                شمار عناوین فعلی در سامانه: {formatPersianNumber(tasksList.length)}
               </div>
             </>
           )}
@@ -505,8 +238,8 @@ export function PieceworkExcelModal({
             <>
               <button
                 type="button"
-                onClick={handleReset}
-                disabled={isImporting}
+                onClick={taskImport.reset}
+                disabled={isSaving}
                 className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
               >
                 انتخاب فایل دیگر
@@ -516,26 +249,26 @@ export function PieceworkExcelModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  disabled={isImporting}
+                  disabled={isSaving}
                   className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
                 >
                   انصراف
                 </button>
                 <button
                   type="button"
-                  onClick={handleConfirmImport}
-                  disabled={isImporting || validRows.length === 0}
+                  onClick={() => void taskImport.save()}
+                  disabled={isSaving || !canSave}
                   className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-xl text-xs font-black transition-all shadow-md flex items-center gap-2 cursor-pointer"
                 >
-                  {isImporting ? (
+                  {isSaving ? (
                     <>
                       <Loader2 size={16} className="animate-spin" />
-                      <span>در حال ثبت اطلاعات...</span>
+                      <span>در حال ثبت…</span>
                     </>
                   ) : (
                     <>
                       <CheckCircle2 size={16} />
-                      <span>تایید و ثبت {formatPersianNumber(validRows.length)} عنوان در سیستم</span>
+                      <span>تأیید و ثبت {formatPersianNumber(writing)} تغییر</span>
                     </>
                   )}
                 </button>
@@ -550,7 +283,7 @@ export function PieceworkExcelModal({
                 onClick={onClose}
                 className="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition-all shadow-md cursor-pointer"
               >
-                متوجه شدم و بازگشت به لیست
+                بازگشت به فهرست
               </button>
             </div>
           )}

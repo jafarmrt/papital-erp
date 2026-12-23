@@ -12,6 +12,7 @@ import { pageMeta } from '../lib/meta';
 import { Field, FormError, FormNote, SubmitButton } from '../components/AccountForm';
 import { ReceiptImageField } from '../components/ReceiptImageField';
 import { CopyButton } from '../components/CopyButton';
+import { EndedOrder } from '../components/EndedOrder';
 import { amountToCopy, amountUnit, cardToCopy, ibanToCopy } from '../lib/copyText';
 import { purchaseEvent, useSaleEvent } from '../components/SaleEvents';
 import { useRootData } from '../root';
@@ -28,6 +29,8 @@ import { productPath } from '../lib/brand';
  * - v12 phase 10 (launch pack part 6, site review 2.1): a card has a daily cap, so the buyer may pay in up to three
  *   transfers, card to card or by PAYA or SATNA to the Sheba number, and send a receipt for each; while the waiting ones
  *   leave part of the amount, the page shows what is left and takes the next one.
+ * - v12: an order that ended by itself takes the receipt of money already sent for some days more; a cancelled order's
+ *   page says what becomes of its money (`EndedOrder.tsx`).
  * - A signed-in buyer looking at a guest order with its key can add it to the account.
  */
 type Source = 'account' | 'key';
@@ -57,7 +60,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     placed,
     // v12 phase 10: the purchase's id for the statistics service, only on the page the checkout leads to
     purchaseId: placed ? purchaseIdOf(number) : '',
-    days: recentDays(7),
+    // v12: a late receipt may be of a transfer up to a month old, the oldest the ERP takes
+    days: recentDays(found.order.status === 'cancelled' ? 30 : 7),
     siteUrl: siteEnv().siteUrl,
   };
 }
@@ -127,7 +131,8 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   const answer = actionData as ActionAnswer | undefined;
   const busy = useNavigation().state === 'submitting';
   // v12 phase 12e: an order of the buyer's account that arrived offers «نظرتان دربارهٔ این قطعه» beside each item
-  const reviewForms = useRootData()?.reviewForms === true && order.status === 'delivered';
+  const root = useRootData();
+  const reviewForms = root?.reviewForms === true && order.status === 'delivered';
   const reviewable = reviewForms && source === 'account';
   // site review fix 2 (owner decision 3): a delivered order read by its key takes reviews once it is in an account
   const reviewHint = reviewForms && source === 'key' && answer?.done !== 'claim';
@@ -144,8 +149,10 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
   // launch pack part 6: part of the amount already has a receipt waiting; the form asks for what is left
   const partly = Boolean(order.pendingAmount) && order.pendingAmount !== '0' && Boolean(order.remainingAmount) && order.remainingAmount !== '0';
   // v12 phase 10: the Sheba choice only when the shop gave a Sheba number, and the only one when it gave no card
-  const sheba = Boolean(order.payment?.iban);
-  const cardless = sheba && !order.payment?.cardNumber;
+  // v12: an ended order names no card any more, so both ways the money may have gone are offered
+  const ended = order.status === 'cancelled';
+  const sheba = Boolean(order.payment?.iban) || (ended && order.canSendReceipt);
+  const cardless = sheba && !ended && !order.payment?.cardNumber;
   // v12 phase 10: «خرید», once for the order in this browser, when the checkout has just placed it
   const sale = placed && loaderData.purchaseId ? purchaseEvent(order, loaderData.purchaseId) : null;
   useSaleEvent(sale, sale ? `order:${order.number}` : '', true);
@@ -174,13 +181,15 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
         <div className="mt-6">
           <FormNote>
             {order.canSendReceipt
-              ? `رسید شما رسید. ${formatPrice(order.remainingAmount)} دیگر مانده است؛ پس از واریز آن، رسیدش را هم از همین صفحه بفرستید.`
-              : 'رسید شما رسید. پس از تأیید فروشگاه، سفارش آماده و فرستاده می‌شود.'}
+              ? ended ? 'رسید شما رسید. اگر واریز دیگری هم برای این سفارش داشته‌اید، رسید آن را هم بفرستید.'
+                : `رسید شما رسید. ${formatPrice(order.remainingAmount)} دیگر مانده است؛ پس از واریز آن، رسیدش را هم از همین صفحه بفرستید.`
+              : ended ? 'رسید شما رسید.' : 'رسید شما رسید. پس از تأیید فروشگاه، سفارش آماده و فرستاده می‌شود.'}
           </FormNote>
         </div>
       ) : null}
       {answer?.done === 'claim' ? <div className="mt-6"><FormNote>سفارش به حساب شما افزوده شد.</FormNote></div> : null}
       {order.status === 'awaiting_approval' ? <div className="mt-6"><FormNote>سفارش «به حساب» شما پس از تأیید فروشگاه آماده و فرستاده می‌شود.</FormNote></div> : null}
+      {ended ? <EndedOrder order={order} contact={root?.shop.contact} whatsapp={root?.whatsapp ?? ''} /> : null}
 
       {order.payment ? (
         <section className="mt-8 space-y-4 rounded-surface border border-brand/40 bg-card p-5" aria-labelledby="pay">
@@ -226,7 +235,7 @@ export default function OrderPage({ loaderData, actionData }: Route.ComponentPro
 
       {order.canSendReceipt ? (
         <section className="mt-8" aria-labelledby="receipt">
-          <h2 id="receipt" className="text-lg font-extrabold">{partly ? 'فرستادن رسید واریز بعدی' : 'فرستادن رسید'}</h2>
+          <h2 id="receipt" className="text-lg font-extrabold">{ended ? 'رسید پولی که واریز کرده‌اید' : partly ? 'فرستادن رسید واریز بعدی' : 'فرستادن رسید'}</h2>
           {/* a new form for each receipt sent, so the next one starts empty */}
           <Form key={order.receipts.length} method="post" encType="multipart/form-data" className="mt-4 space-y-5" replace preventScrollReset>
             <FormError message={answer?.error} answer={answer} />

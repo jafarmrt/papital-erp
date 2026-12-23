@@ -8,7 +8,7 @@ import { PayrollPaymentService } from '../services/accounting/payrollPayment.ser
 import { PayrollPaymentVoidService } from '../services/accounting/payrollPaymentVoid.service.js';
 import { PieceworkService, PieceworkReadService, PayrollReadService, PieceworkPayrollService } from '../services/piecework.service.js';
 import { z } from 'zod';
-import { pieceworkCategoryParamSchema, pieceworkTaskImportSchema } from './importRows.schemas.js';
+import { pieceworkCategoryParamSchema, pieceworkTaskImportPreviewSchema, pieceworkTaskImportSchema } from './importRows.schemas.js';
 import { validate, paramsIdSchema, numericIdString, decimalInput, storageDateParam } from '../middleware/validate.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { canAccessSensitivePayrollData, sanitizePayrollRecord } from '../lib/piiMasker.js';
@@ -16,6 +16,7 @@ import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { PIECEWORK_LOG_PERMISSION, PIECEWORK_PAY_PERMISSION, PIECEWORK_PAYROLL_APPROVE_PERMISSION, PIECEWORK_PAYROLL_PERMISSION, PIECEWORK_TASKS_PERMISSION } from '../lib/permissions/pieceworkPermissions.js';
 import { AppError, BadRequestError, ForbiddenError, NotFoundError } from '../errors/customErrors.js';
 import { fin } from '../lib/financialDecimal.js';
+import { toPersianDigits } from '../utils/persianNumber.js';
 import { parseWorkQuantity } from '../lib/piecework/workQuantity.js';
 import { WORK_LOG_PAGE_SIZE } from '../lib/piecework/workLogList.js';
 import { parsePagination } from '../lib/pagination.js';
@@ -320,31 +321,29 @@ router.post('/piecework/tasks', requirePermission(PIECEWORK_TASKS_PERMISSION), i
   }
 }));
 
+// POST /api/piecework/tasks/import-excel/preview: v12 full review, package 5: what the file would do («از … به …»); nothing is written
+router.post('/piecework/tasks/import-excel/preview', requirePermission(PIECEWORK_TASKS_PERMISSION), validate(pieceworkTaskImportPreviewSchema), asyncHandler(async (req, res) => {
+  res.json(await PieceworkService.previewTaskImport(req.body));
+}));
+
 // POST /api/piecework/tasks/import-excel - Bulk import piecework tasks
 router.post('/piecework/tasks/import-excel', requirePermission(PIECEWORK_TASKS_PERMISSION), idempotency({ scope: 'piecework' }), validate(pieceworkTaskImportSchema), asyncHandler(async (req, res) => {
   try {
-    const { rows, mode = 'upsert' } = req.body;
-    if (!Array.isArray(rows) || rows.length === 0) {
-      throw new BadRequestError('لیست ردیف‌های واردات اکسل خالی است');
-    }
-
+    const { rows, mode, rowNumbers, previewed } = req.body;
     const result = await PieceworkService.importTasksFromExcel({
       rows,
       mode,
+      rowNumbers,
+      previewed,
       userId: req.user?.id,
       username: req.user?.username
     }, undefined, { req });
 
     // v9.0.279 (TD-813): ردیف‌های ثبت‌نشده (نرخ متن یا منفی) با شماره ردیف و دلیل در `errors`
-    const skipped = result.errors.length > 0 ? ` ${result.errors.length} ردیف ثبت نشد.` : '';
-    res.json({
-      status: 'ok',
-      message: `عملیات واردات با موفقیت انجام شد: ${result.createdCount} عنوان جدید ایجاد و ${result.updatedCount} عنوان به‌روزرسانی شدند.${skipped}`,
-      createdCount: result.createdCount,
-      updatedCount: result.updatedCount,
-      totalProcessed: result.totalProcessed,
-      errors: result.errors
-    });
+    const counted: Array<[number, string]> = [[result.createdCount, 'عنوان تازه'], [result.updatedCount, 'عنوان ویرایش‌شده'], [result.removedCount, 'عنوان حذف‌شده']];
+    const done = counted.filter(([count]) => count > 0).map(([count, label]) => `${toPersianDigits(count)} ${label}`);
+    const skipped = result.errors.length > 0 ? ` ${toPersianDigits(result.errors.length)} ردیف ثبت نشد.` : '';
+    res.json({ status: 'ok', message: `${done.length > 0 ? `فایل ثبت شد: ${done.join('، ')}.` : 'فایل چیزی را عوض نکرد.'}${skipped}`, ...result });
   } catch (err) {
     logger.error({ message: 'Error importing piecework tasks from excel', error: err });
     throw err;

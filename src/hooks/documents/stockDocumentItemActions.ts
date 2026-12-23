@@ -2,6 +2,7 @@ import { toast } from 'react-hot-toast';
 import { formatPersianCode, formatPersianNumber } from '../../utils';
 import { Item } from '../../types';
 import type { DocItemRow } from '../../components/documents/DocItemsTable';
+import { reservedQuantityText } from '../../lib/inventory/warehouseSellable';
 import { reservationMatchesListItem, type GlobalReservation } from '../../lib/documents/stockReservations';
 import type { StockDocumentForm } from './useStockDocumentForm';
 
@@ -142,7 +143,7 @@ export function createStockDocumentItemActions(form: StockDocumentForm, itemsLis
     const itemPrice = Number(unitPrice || 0);
 
     if (actionType === 'out') {
-      const { reservedForOtherProjects, maxAllowedForExit, matchingReservations } = getItemReservationSummary(it);
+      const { reservedForOtherProjects, reservedElsewhere, maxAllowedForExit, matchingReservations } = getItemReservationSummary(it);
 
       const existingQtyInDoc = docItems.find(p => p.item.id === it.id)?.quantity || 0;
       const totalRequestedInDoc = existingQtyInDoc + reqQty;
@@ -155,7 +156,7 @@ export function createStockDocumentItemActions(form: StockDocumentForm, itemsLis
             .join('، ');
 
           toast.error(
-            `خطا: امکان خروج بیش از ${formatPersianNumber(maxAllowedForExit)} ${it.unit} وجود ندارد!\nتعداد ${formatPersianNumber(reservedForOtherProjects)} ${it.unit} برای سایر پروژه‌ها و پیش‌فاکتورها (${otherProjTitles}) رزرو شده است و قابل خروج نیست.`
+            `خطا: امکان خروج بیش از ${formatPersianNumber(maxAllowedForExit)} ${it.unit} وجود ندارد!\nتعداد ${reservedQuantityText(reservedForOtherProjects, reservedElsewhere)} ${it.unit} برای سایر پروژه‌ها و پیش‌فاکتورها (${otherProjTitles}) رزرو شده است و قابل خروج نیست.`
           );
         } else {
           toast.error(`موجودی کافی نیست! موجودی قابل خروج: ${formatPersianNumber(maxAllowedForExit)} ${it.unit}`);
@@ -187,7 +188,7 @@ export function createStockDocumentItemActions(form: StockDocumentForm, itemsLis
     const dItem = docItems[index];
 
     if (actionType === 'out') {
-      const { reservedForOtherProjects, maxAllowedForExit, matchingReservations } = getItemReservationSummary(dItem.item);
+      const { reservedForOtherProjects, reservedElsewhere, maxAllowedForExit, matchingReservations } = getItemReservationSummary(dItem.item);
 
       if (newQty > maxAllowedForExit) {
         if (reservedForOtherProjects > 0) {
@@ -197,7 +198,7 @@ export function createStockDocumentItemActions(form: StockDocumentForm, itemsLis
             .join('، ');
 
           toast.error(
-            `خطا: حداکثر سقف مجاز خروج این کالا ${formatPersianNumber(maxAllowedForExit)} ${dItem.item.unit} است. ${formatPersianNumber(reservedForOtherProjects)} ${dItem.item.unit} برای ${otherProjTitles} رزرو است.`
+            `خطا: حداکثر سقف مجاز خروج این کالا ${formatPersianNumber(maxAllowedForExit)} ${dItem.item.unit} است. ${reservedQuantityText(reservedForOtherProjects, reservedElsewhere)} ${dItem.item.unit} برای ${otherProjTitles} رزرو است.`
           );
         } else {
           toast.error(`حداکثر موجودی قابل خروج ${formatPersianNumber(maxAllowedForExit)} ${dItem.item.unit} است.`);
