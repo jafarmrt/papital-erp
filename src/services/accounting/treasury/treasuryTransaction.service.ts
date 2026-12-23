@@ -532,6 +532,8 @@ export class TreasuryTransactionService {
     username?: string;
     /** v10.0.262 (TD-934): ممیزی ابطال با `tx` همین ابطال */
     audit?: TreasuryAuditActor;
+    /** v12: see `reverseTreasuryRow` */
+    confirmMatched?: boolean;
   }): Promise<TreasuryTransaction> {
     const reason = (params.reason || '').trim();
     if (!reason) throw new ValidationError('دلیل ابطال الزامی است');
@@ -623,11 +625,12 @@ export class TreasuryTransactionService {
             accountName: bank.title,
           }),
           actor: { userId: params.userId, username: params.username },
+          confirmMatched: params.confirmMatched,
         });
         if (side.id === original.id) originalReversal = treasuryRowDto(reversalRow, bank);
       }
       const reversal = originalReversal as TreasuryTransaction;
-      await auditTreasuryTransactionVoided(txEngine, params.audit, original, { id: reversal.id, transactionNumber: reversal.transactionNumber, voucherId: reversal.voucherId ?? null }, reason);
+      await auditTreasuryTransactionVoided(txEngine, params.audit, { voided: original, partner }, { id: reversal.id, transactionNumber: reversal.transactionNumber, voucherId: reversal.voucherId ?? null }, reason);
       return reversal;
     });
   }

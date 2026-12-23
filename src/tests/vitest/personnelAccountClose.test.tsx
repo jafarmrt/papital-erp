@@ -9,6 +9,7 @@ import {
   ACCOUNT_CLOSE_FUTURE_HINT, ACCOUNT_CLOSE_HINT, ACCOUNT_CLOSE_OWN_MESSAGE, ACCOUNT_SHARED_NOTE, ACCOUNT_STAYS_OPEN_NOTE, accountCloseOffer,
   closesAccount, linkedAccountOffer, type AccountViewer,
 } from '../../lib/personnel/personnelAccountClose';
+import { openDialogEscapeCount } from '../../lib/a11y/dialogEscapeStack';
 import { employmentIsOver } from '../../lib/personnel/employmentEnd';
 import type { Personnel } from '../../types';
 
@@ -145,6 +146,8 @@ describe('saving and deleting with the answer', () => {
       let done: Promise<void> | undefined;
       act(() => { done = result.current.handleDelete(person); });
       await screen.findByRole('dialog');
+      // the window is on the page a moment before it listens to Esc; a key pressed in between is lost and `done` never ends
+      await waitFor(() => expect(openDialogEscapeCount()).toBe(1));
       answer();
       await act(async () => { await done; });
     };

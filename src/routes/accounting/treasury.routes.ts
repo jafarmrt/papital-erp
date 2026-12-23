@@ -14,7 +14,7 @@ import { relinkTreasuryDocument } from '../../services/accounting/treasury/treas
 import { listTreasuryRelinkOptions } from '../../services/accounting/treasury/treasuryRelinkOptions.js';
 import { readSourceAllocations, replaceSourceAllocations } from '../../services/accounting/treasury/settlementAllocationWrite.js';
 import { choosableContraAccounts } from '../../services/accounting/treasury/partyContraAccount.js';
-import { listReconcilableCheques } from '../../services/accounting/treasury/bankReconciliation.js';
+import { bankBookBalance, listReconcilableCheques } from '../../services/accounting/treasury/bankReconciliation.js';
 import { ChequeLifecycleService } from '../../services/accounting/treasury/chequeLifecycle.service.js';
 import { CHEQUE_UNDO_CLEARING_PERMISSION } from '../../lib/treasury/chequeClearingUndo.js';
 import { createPettyCashExpense, listPettyCashExpenseLines, pettyCashExpenseAccounts } from '../../services/accounting/treasury/pettyCashExpense.service.js';
@@ -32,7 +32,6 @@ import {
   createTreasuryTxSchema,
   previewTreasurySchema,
   transferSchema,
-  reconcileSchema,
   reconcileChequesQuerySchema,
   voidTreasuryTxSchema,
   relinkTreasuryDocumentSchema,
@@ -44,6 +43,7 @@ import {
   updateChequeStatusSchema,
   nextBankCodeQuerySchema,
 } from './accounting.schemas.js';
+import { reconcileBalanceQuerySchema, reconcileSchema } from './bankStatement.schemas.js';
 import { undoChequeClearingSchema } from './chequeClearingUndo.schemas.js';
 import { colleagueExpenseListSchema, colleagueExpenseSchema, colleagueExpenseVoidSchema, pettyCashExpenseSchema, pettyCashLinesSchema } from './pettyCash.schemas.js';
 import { createColleagueExpense, listColleagueExpenses, voidColleagueExpense } from '../../services/accounting/treasury/colleagueExpense.service.js';
@@ -145,12 +145,14 @@ router.delete('/accounting/bank-accounts/:id', authorizePermission('accounting.t
 // Treasury Transactions (دریافت و پرداخت)
 
 router.get('/accounting/treasury', authorizePermission(...RECORD_READ_PERMISSIONS.treasury_transaction), validate(treasuryQuerySchema), asyncHandler(async (req, res) => {
-  const { type, bankAccountId, startDate, endDate, method, q, page, limit } = (req.query as ValidatedQuery<typeof treasuryQuerySchema>) || {};
+  const { type, bankAccountId, startDate, endDate, matchedFrom, matchedTo, method, q, page, limit } = (req.query as ValidatedQuery<typeof treasuryQuerySchema>) || {};
   const filters = {
     type,
     bankAccountId: bankAccountId ? Number(bankAccountId) : undefined,
     startDate: startDate as string,
     endDate: endDate as string,
+    matchedFrom: matchedFrom as string,
+    matchedTo: matchedTo as string,
     method,
     q,
   };
@@ -276,14 +278,21 @@ router.get('/accounting/treasury/reconcile-cheques', authorizePermission('accoun
   res.json(await listReconcilableCheques(Number(req.query.bankAccountId)));
 }));
 
+// v12: the account's balance in the program on the last day of a statement, beside the closing balance of the bank
+router.get('/accounting/treasury/reconcile-balance', authorizePermission('accounting.treasury'), validate(reconcileBalanceQuerySchema), asyncHandler(async (req, res) => {
+  const { bankAccountId, asOf } = req.query as unknown as Required<ValidatedQuery<typeof reconcileBalanceQuerySchema>>;
+  res.json(await bankBookBalance(Number(bankAccountId), String(asOf)));
+}));
+
 router.post('/accounting/treasury/reconcile', authorizePermission('accounting.treasury'), idempotency({ scope: 'accounting' }), validate(reconcileSchema), asyncHandler(async (req, res) => {
-  const { bankAccountId, txIds, chequeIds, batch, reconciled } = req.body;
+  const { bankAccountId, txIds, chequeIds, batch, lines, reconciled } = req.body;
   // v9.0.103 (TD-511): ممیزی فقط ردیف‌های تغییرکرده، درون همان تراکنش
   const result = await AccountingService.reconcileTransactions({
     bankAccountId,
     txIds,
     chequeIds,
     batch: batch || `stmt-${Date.now()}`,
+    lines,
     reconciled,
     req,
     userFullName: req.user?.fullName,
@@ -295,6 +304,7 @@ router.post('/accounting/treasury/:id/void', authorizePermission('accounting.tre
   const id = Number(req.params.id);
   const reversal = await AccountingService.voidTreasuryTransaction(id, {
     reason: req.body.reason,
+    confirmMatched: req.body.confirmMatched,
     userId: req.user?.id,
     username: req.user?.fullName || req.user?.username,
     audit: { req, userFullName: req.user?.fullName },

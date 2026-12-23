@@ -29,8 +29,8 @@ import {
   transferSchema,
   createTreasuryTxSchema
 } from '../../routes/accounting.routes.js';
+import { normalizeDateToIso } from '../../components/accounting/reconciliation/bankStatementDays.js';
 import {
-  normalizeDateToIso,
   calculateDateDiffDays,
   matchStatementWithTransactions,
   StatementRow,
@@ -10762,6 +10762,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: a cheque marked cleared by mistake goes back to the step before
   const { runChequeClearingUndoTests } = await import('../regression/chequeClearingUndoV12Tests.js');
   results.push(...await runChequeClearingUndoTests(shouldRun));
+  // v12: the void of a row matched with the bank's statement, and what a statement is matched with
+  const { runBankStatementMatchTests } = await import('../regression/bankStatementMatchV12Tests.js');
+  results.push(...await runBankStatementMatchTests(shouldRun));
   // v12: every accounting report says how many drafts it leaves out
   const { runDraftVouchersNoticeTests } = await import('../regression/draftVouchersNoticeTests.js');
   results.push(...await runDraftVouchersNoticeTests(shouldRun));
