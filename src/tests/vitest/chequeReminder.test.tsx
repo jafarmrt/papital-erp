@@ -28,7 +28,7 @@ describe('the reminder of a cheque', () => {
   it('names the kind, the number and the day of the cheque', () => {
     expect(text('received', '2026-12-26')).toEqual({ title: 'سررسید چک نزدیک است', message: 'چک دریافتی شمارهٔ ۱۲۰۰۴۵، ۳ روز دیگر (۱۴۰۵/۱۰/۰۵) سررسید می‌شود.' });
     expect(text('received', '2026-12-24').message).toContain('، فردا (۱۴۰۵/۱۰/۰۳) سررسید می‌شود.');
-    expect(text('paid', today)).toEqual({ title: 'سررسید چک امروز است', message: 'چک پرداختی شمارهٔ ۱۲۰۰۴۵، امروز (۱۴۰۵/۱۰/۰۲) سررسید می‌شود. ماندهٔ حساب آن را بررسی کنید.' });
+    expect(text('paid', today)).toEqual({ title: 'سررسید چک امروز است', message: 'چک پرداختی شمارهٔ ۱۲۰۰۴۵، امروز (۱۴۰۵/۱۰/۰۲) سررسید می‌شود. حساب آن باید ماندهٔ کافی داشته باشد.' });
     expect(text('paid', '2026-12-21')).toEqual({ title: 'سررسید چک گذشته است', message: 'چک پرداختی شمارهٔ ۱۲۰۰۴۵، در ۱۴۰۵/۰۹/۳۰ سررسید شد و هنوز باز است.' });
   });
 
@@ -74,6 +74,7 @@ describe('the funds of an open paid cheque', () => {
   const rows = [
     { chequeId: 1, bankAccountTitle: 'بانک ملت', shortage: 0 },
     { chequeId: 2, bankAccountTitle: 'بانک ملت', shortage: 2_500_000 },
+    { chequeId: 3, bankAccountTitle: null, shortage: 0 },
   ];
   const paid = (id: number, status: ChequeStatus = 'in_treasury') => ({ id, type: 'paid' as const, status });
   const show = (node: ReactNode) => render(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
@@ -84,11 +85,12 @@ describe('the funds of an open paid cheque', () => {
     fetchJson.mockReset().mockResolvedValue({ success: true, data: rows });
   });
 
-  it('says that the balance is enough, what it lacks, or that the account is not known, in one request', async () => {
-    show(<>{[1, 2, 3].map(id => <div key={id} data-testid={`c${id}`}><ChequeFundsNote cheque={paid(id)} /></div>)}</>);
+  it('says that the balance is enough, what it lacks, or that the account is not known, and nothing of a cheque newer than the answer, in one request', async () => {
+    show(<>{[1, 2, 3, 4].map(id => <div key={id} data-testid={`c${id}`}><ChequeFundsNote cheque={paid(id)} /></div>)}</>);
     await waitFor(() => expect(screen.getByTestId('c1').textContent).toBe('ماندهٔ «بانک ملت» کافی است'));
     expect(screen.getByTestId('c2').textContent).toBe('«بانک ملت» تا این روز ۲٬۵۰۰٬۰۰۰ ریال کم دارد');
     expect(screen.getByTestId('c3').textContent).toBe('حساب بانکی این چک معلوم نیست');
+    expect(screen.getByTestId('c4').textContent).toBe('');
     expect(fetchJson).toHaveBeenCalledTimes(1);
     expect(fetchJson.mock.calls[0][0]).toBe('/accounting/cheques/funds');
   });

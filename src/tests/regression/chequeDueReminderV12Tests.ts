@@ -97,7 +97,7 @@ async function reminders({ h, check, wrong, cheque }: World): Promise<string> {
   for (const text of [...first.flatMap(r => [r.title, r.message, r.link]), payload.text].map(String)) {
     if (/[۰-۹0-9][٬,]?[۰-۹0-9]{3}[٬,]|7351973|۷۳۵۱۹۷۳|ریال|تومان/.test(text) || text.includes(PARTY)) wrong.push(`a text carries an amount or a name: ${text}`);
   }
-  const paidToday = `چک پرداختی شمارهٔ ${faDigits(await numberOf(h, first[1]))}، امروز (۱۴۰۹/۱۲/۱۹) سررسید می‌شود. ماندهٔ حساب آن را بررسی کنید.`;
+  const paidToday = `چک پرداختی شمارهٔ ${faDigits(await numberOf(h, first[1]))}، امروز (۱۴۰۹/۱۲/۱۹) سررسید می‌شود. حساب آن باید ماندهٔ کافی داشته باشد.`;
   check('the text of a paid cheque', first[1]?.message, paidToday);
 
   // a dismissed reminder does not come back; the next day brings only what is new
@@ -153,13 +153,15 @@ async function funds({ h, check, cheque }: World): Promise<string> {
     const exact = await paid('2031-03-09', 60, other);
     const outside = [
       await paid('2031-02-01', 500, main, { status: 'passed' }), await paid('2031-02-01', 500, main, { deleted: 1 }), await paid('2031-02-01', 500, main, { currency: 'EUR' }),
-      await cheque({ due: '2031-02-01', amount: 500, bank: main }), await paid('2031-03-01', 10), await paid('2031-03-01', 10, fund), await paid('2031-03-01', 10, euro),
+      await cheque({ due: '2031-02-01', amount: 500, bank: main }),
     ];
+    const unknown = [await paid('2031-03-01', 10), await paid('2031-03-01', 10, fund), await paid('2031-03-01', 10, euro)];
     const res = await h.get('/api/accounting/cheques/funds', await h.sessionWith(['accounting.view']));
     const rows = (res.body?.data ?? []) as ChequeFundsRow[];
     const shortage = (id: number) => rows.find(r => r.chequeId === id)?.shortage;
     check('what each cheque lacks', [a, b, c, last, exact].map(shortage), [0, 10.5, 10.5, 15.5, 0]);
-    check('cheques without a number', outside.map(shortage), outside.map(() => undefined));
+    check('cheques that need nothing', outside.map(shortage), outside.map(() => undefined));
+    check('cheques of no known account', unknown.map(id => rows.find(r => r.chequeId === id)), unknown.map(chequeId => ({ chequeId, bankAccountTitle: null, shortage: 0 })));
     check('the account of a cheque', rows.find(r => r.chequeId === a)?.bankAccountTitle, `funds main ${h.tag}`);
     check('a user who may not read balances', (await h.get('/api/accounting/cheques/funds', await h.sessionWith(['accounting.cheques']))).status, 403);
     return 'the balance is set against every open paid cheque of the account up to the due day';

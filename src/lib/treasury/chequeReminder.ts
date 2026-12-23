@@ -14,7 +14,7 @@ export const CHEQUE_REMINDER_DUE = 'cheque_due';
 export const CHEQUE_REMINDER_TYPES = [CHEQUE_REMINDER_DUE_SOON, CHEQUE_REMINDER_DUE] as const;
 export type ChequeReminderType = (typeof CHEQUE_REMINDER_TYPES)[number];
 
-/** Reminders go out from this hour of the business day, so no phone rings at night */
+/** The reminders of a new day go out from this hour of the business day, not at midnight */
 export const CHEQUE_REMINDER_FROM_HOUR = 8;
 /** A due day the server was off on is still reminded this many days later */
 export const CHEQUE_REMINDER_LATE_DAYS = 3;
@@ -53,7 +53,7 @@ export function chequeReminderNotice(cheque: { type: ChequeType; chequeNumber: s
   const subject = number ? `${kind} شمارهٔ ${number}` : `یک ${kind}`;
   const day = toPersianDigits(isoToJalaliDate(cheque.dueDate) || cheque.dueDate);
   const days = daysBetween(todayIso, cheque.dueDate);
-  const next = cheque.type === 'paid' ? ' ماندهٔ حساب آن را بررسی کنید.' : '';
+  const next = cheque.type === 'paid' ? ' حساب آن باید ماندهٔ کافی داشته باشد.' : '';
   if (days > 0) {
     const when = days === 1 ? 'فردا' : `${toPersianDigits(String(days))} روز دیگر`;
     return { title: 'سررسید چک نزدیک است', message: `${subject}، ${when} (${day}) سررسید می‌شود.${next}` };

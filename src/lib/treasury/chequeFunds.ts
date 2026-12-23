@@ -9,7 +9,8 @@ import { chequeMatchesStatusFilter, UNSETTLED_CHEQUES_FILTER } from './chequeLis
  */
 export interface ChequeFundsRow {
   chequeId: number;
-  bankAccountTitle: string;
+  /** null when the cheque names no bank or cash account in rials */
+  bankAccountTitle: string | null;
   /** rials missing for the cheques up to that day; 0 when the balance is enough */
   shortage: number;
 }

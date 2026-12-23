@@ -12,7 +12,7 @@ const rialCheque = sql`upper(btrim(COALESCE(${cheques.currency}, ''))) IN ('', '
 
 /**
  * Full review fixes, package 11: the open paid cheques and what their account lacks for them (`ChequeFundsRow`). A cheque
- * without a bank or cash account in rials has no row: it is not known where it will be cleared from.
+ * without a bank or cash account in rials has a row without an account: it is not known where it will be cleared from.
  */
 export async function listChequeFunds(): Promise<ChequeFundsRow[]> {
   const rows = await orm.select({
@@ -23,13 +23,11 @@ export async function listChequeFunds(): Promise<ChequeFundsRow[]> {
     // the window's default frame takes every cheque of the same due day with it
     left: sql<string>`(COALESCE(${bankAccounts.currentBalance}, 0) - SUM(${cheques.amount}) OVER (PARTITION BY ${cheques.bankAccountId} ORDER BY ${cheques.dueDate}))::text`,
   }).from(cheques)
-    .innerJoin(bankAccounts, and(eq(bankAccounts.id, cheques.bankAccountId), eq(bankAccounts.isDeleted, 0)))
+    .leftJoin(bankAccounts, and(eq(bankAccounts.id, cheques.bankAccountId), eq(bankAccounts.isDeleted, 0)))
     .where(and(eq(cheques.isDeleted, 0), eq(cheques.type, 'paid'), rialCheque, inArray(cheques.status, [...UNSETTLED_CHEQUE_STATUSES])))
     .orderBy(cheques.dueDate, cheques.id);
-  return rows
-    .filter(row => isChequeClearingAccountType(row.type) && isRialCurrency(row.currency))
-    .map(row => {
-      const left = fin(row.left);
-      return { chequeId: row.chequeId, bankAccountTitle: row.bankAccountTitle, shortage: left.lessThan(0) ? left.negate().toNumber() : 0 };
-    });
+  return rows.map(({ chequeId, bankAccountTitle, type, currency, left }) => {
+    if (bankAccountTitle === null || !isChequeClearingAccountType(type) || !isRialCurrency(currency)) return { chequeId, bankAccountTitle: null, shortage: 0 };
+    return { chequeId, bankAccountTitle, shortage: fin(left).lessThan(0) ? fin(left).negate().toNumber() : 0 };
+  });
 }

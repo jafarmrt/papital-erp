@@ -17,9 +17,10 @@ export function ChequeFundsNote({ cheque }: { cheque: Pick<Cheque, 'id' | 'type'
 function FundsOf({ chequeId }: { chequeId: number }) {
   const rial = useRialDisplay();
   const { data } = useChequeFunds();
-  if (!data) return null;
-  const row = data.find(r => r.chequeId === chequeId);
-  const [text, color] = !row ? ['حساب بانکی این چک معلوم نیست', 'text-slate-500 dark:text-slate-400']
+  const row = data?.find(r => r.chequeId === chequeId);
+  // nothing is said of a cheque that is newer than the figures at hand
+  if (!row) return null;
+  const [text, color] = row.bankAccountTitle === null ? ['حساب بانکی این چک معلوم نیست', 'text-slate-500 dark:text-slate-400']
     : row.shortage > 0 ? [`«${row.bankAccountTitle}» تا این روز ${rial.amount(row.shortage)} کم دارد`, 'text-rose-700 dark:text-rose-300']
       : [`ماندهٔ «${row.bankAccountTitle}» کافی است`, 'text-emerald-700 dark:text-emerald-300'];
   return <div className={`font-sans text-[10px] font-bold mt-0.5 ${color}`}>{text}</div>;
