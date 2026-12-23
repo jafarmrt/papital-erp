@@ -1,7 +1,8 @@
 import type { DocAmountFormat } from '../../../lib/invoices/invoiceListDocuments';
 import type { PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn';
 import { leftToReturn, returnLineBlock, type ReturnLineDraft } from '../../../lib/documents/purchaseReturnForm';
-import { formatPersianCode, formatPersianNumber } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
+import { formatPersianNumber } from '../../../utils';
 import { DecimalInput } from '../../common/DecimalInput';
 
 interface SupplierReturnLinesProps {
@@ -29,7 +30,7 @@ export function SupplierReturnLines({ sheet, lines, amounts, disabled, onChange 
           <li key={goods.itemId} className={`grid gap-3 p-3 text-xs sm:grid-cols-[1.4fr_1fr_1fr] ${own.quantity ? 'bg-amber-50/70' : ''}`}>
             <div className="leading-6">
               <span className="font-bold text-slate-800">{goods.itemName}</span>{' '}
-              <span className="text-[11px] text-slate-500" dir="ltr">{formatPersianCode(goods.itemCode)}</span>
+              <span className="text-[11px] text-slate-500"><CodeText value={goods.itemCode} /></span>
               <span className="block text-slate-600">
                 {quantity(goods.received)}، هر واحد {amounts.number(goods.unitPrice)} {amounts.label}
                 {goods.returned > 0 && `، ${quantity(goods.returned)} قبلاً برگشته`}

@@ -8,7 +8,7 @@ import type { PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn'
 import { anythingToReturn, draftOfReturn, everythingBack, owedBySupplier, returnAmount, returnBlock, returnBody, whatStays, type PurchaseReturnDraft } from '../../../lib/documents/purchaseReturnForm';
 import { docAmountFormatOf, type DocAmountFormat, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { readStateOf } from '../../../lib/readState';
-import { errorMessageOf, formatPersianCode, getTodayIsoDate } from '../../../utils';
+import { codeInText, errorMessageOf, getTodayIsoDate } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { ReadGate } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
@@ -34,7 +34,7 @@ export function SupplierReturnModal({ document: doc, onClose, onRecorded }: Supp
   const { closeRef, close } = useCloseOfForm(onClose);
   return (
     <Modal isOpen onClose={() => { if (!record.isPending) close(); }} closeDisabled={record.isPending} closeOnBackdropClick={false} size="2xl" layerClassName="z-[60]" icon={<Undo2 size={20} />}
-      title={`برگشت به تأمین‌کننده از سند ${formatPersianCode(doc.ref_number)}`}>
+      title={`برگشت به تأمین‌کننده از سند ${codeInText(doc.ref_number)}`}>
       <ReadGate read={read} failedTitle="کالاهای سند خوانده نشد">
         {sheet.data && (anythingToReturn(sheet.data)
           ? <ReturnForm sheet={sheet.data} record={record} onClose={onClose} closeRef={closeRef} onRecorded={onRecorded} />
@@ -78,7 +78,7 @@ function ReturnForm({ sheet, record, onClose, closeRef, onRecorded }: ReturnForm
     setError('');
     try {
       const { refNumber } = await record.mutateAsync(returnBody(sheet, draft));
-      toast.success(refNumber ? `برگشت از خرید با شمارهٔ ${formatPersianCode(refNumber)} ثبت شد` : 'برگشت از خرید ثبت شد');
+      toast.success(refNumber ? `برگشت از خرید با شمارهٔ ${codeInText(refNumber)} ثبت شد` : 'برگشت از خرید ثبت شد');
       onRecorded();
     } catch (err) {
       setError(errorMessageOf(err) || 'برگشت ثبت نشد.');

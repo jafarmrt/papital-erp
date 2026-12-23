@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo, useId } from 'react';
 import { confirmAction } from '../ConfirmDialogHost';
 import { CreditCard, Plus, Search, ArrowDownLeft, ArrowUpRight, Trash2, X, History, Download, ShieldCheck, Copy, Edit3, FileCheck2, Undo2, Unlink } from 'lucide-react';
 import { downloadSheet } from '../../lib/excel/downloadSheet';
-import { formatPersianPrice, formatPersianNumber, getTodayJalaliDate, getTodayIsoDate, formatPersianDate, errorMessageOf, toStorageDate, isoToJalaliDate, toPersianDigits, formatPersianCode } from '../../utils';
+import { formatPersianPrice, formatPersianNumber, getTodayJalaliDate, getTodayIsoDate, formatPersianDate, errorMessageOf, toStorageDate, isoToJalaliDate, toPersianDigits } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { SearchableSelect } from '../SearchableSelect';
 import { ActionMenu } from '../ActionMenu';
 import { useAppCurrency, useRialDisplay } from '../../hooks/useAppCurrency';
@@ -368,10 +369,10 @@ export function ChequesTab({
     const days = getDueDays(c.dueDate);
     if (days === null) return { label: '—', cls: 'text-slate-400' };
     const isOpen = !['passed', 'returned', 'spent'].includes(String(c.status));
-    if (days < 0) return { label: `${Math.abs(days)} روز گذشته`, cls: 'text-rose-700 bg-rose-50 border-rose-200' };
+    if (days < 0) return { label: `${formatPersianNumber(Math.abs(days))} روز گذشته`, cls: 'text-rose-700 bg-rose-50 border-rose-200' };
     if (days === 0) return { label: 'سررسید امروز', cls: 'text-amber-700 bg-amber-50 border-amber-200' };
-    if (days <= 3 && isOpen) return { label: `${days} روز مانده`, cls: 'text-amber-700 bg-amber-50 border-amber-200' };
-    return { label: `${days} روز مانده`, cls: 'text-slate-600 bg-slate-50 border-slate-200' };
+    if (days <= 3 && isOpen) return { label: `${formatPersianNumber(days)} روز مانده`, cls: 'text-amber-700 bg-amber-50 border-amber-200' };
+    return { label: `${formatPersianNumber(days)} روز مانده`, cls: 'text-slate-600 bg-slate-50 border-slate-200' };
   };
 
   // V1.5.0: خروجی اکسل چک‌ها
@@ -390,7 +391,7 @@ export function ChequesTab({
           'تاریخ صدور': isoToJalaliDate(c.issueDate) || c.issueDate,
           'سررسید': isoToJalaliDate(c.dueDate) || c.dueDate,
           'وضعیت': chequeStatusLabel(c.status),
-          'وضعیت سررسید': days === null ? '' : days < 0 ? `گذشته ${Math.abs(days)} روز` : `${days} روز مانده`,
+          'وضعیت سررسید': days === null ? '' : days < 0 ? `گذشته ${formatPersianNumber(Math.abs(days))} روز` : `${formatPersianNumber(days)} روز مانده`,
           'مبلغ': Number(c.amount) || 0,
           'ارز': c.currency || 'IRR',
           'حساب مقصد': c.bankAccountTitle || '',
@@ -485,7 +486,7 @@ export function ChequesTab({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
               {chqReconRows.map(r => (
                 <tr key={r.code}>
-                  <td className="p-2 font-mono font-bold">{formatPersianCode(r.code)}</td>
+                  <td className="p-2 font-mono font-bold"><CodeText value={r.code} /></td>
                   <td className="p-2 font-bold">{r.title}</td>
                   <td className="p-2 text-left font-mono">{rial.amount(r.ledgerBalance)}</td>
                   <td className="p-2 text-left font-mono">{rial.amount(r.expectedBalance)}</td>

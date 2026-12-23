@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ErrorStateView } from '../../common/ErrorStateView';
 import { ReportActions } from '../ReportActions';
+import { printedMeta } from '../ReportPickField';
 import { ReportPrintHeader } from '../ReportPrintHeader';
 import { PurchaseReportFilters } from './PurchaseReportFilters';
 import { PurchaseReportTable } from './PurchaseReportTable';
@@ -26,7 +27,7 @@ export function PurchaseReportTab() {
   const todayIso = useMemo(() => getTodayIsoDate(), []);
   const [params, setParams] = useState<PurchaseReportParams>(() => defaultPurchaseParams(todayIso));
   const [labels, setLabels] = useState<PurchaseFilterLabels>({});
-  const { data: report, error, isLoading, isFetching, refetch } = usePurchaseReport(params);
+  const { data: report, error, isLoading, isFetching, isPlaceholderData, refetch } = usePurchaseReport(params);
   const money = useReportMoney(report?.currency ?? params.currency);
 
   const change = (patch: Partial<PurchaseReportParams>, labelPatch?: Partial<PurchaseFilterLabels>) => {
@@ -50,11 +51,12 @@ export function PurchaseReportTab() {
         </div>
         <div className="flex items-center gap-2">
           {isFetching && !isLoading && <Loader2 className="w-4 h-4 animate-spin text-indigo-500" aria-label="در حال به‌روزرسانی" />}
-          <ReportActions onExport={exportExcel} disabled={!report} />
+          {/* until the answer of a changed filter comes, the rows are of the earlier one and the heading would not fit them */}
+          <ReportActions onExport={exportExcel} disabled={!report || isPlaceholderData} />
         </div>
       </div>
       <PurchaseReportFilters params={params} labels={labels} todayIso={todayIso} onChange={change} />
-      <ReportPrintHeader title="گزارش خرید" meta={printMeta} />
+      <ReportPrintHeader wide title="گزارش خرید" meta={printedMeta(printMeta)} />
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
           <Loader2 className="w-5 h-5 animate-spin" />

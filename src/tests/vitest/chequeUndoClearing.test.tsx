@@ -125,3 +125,14 @@ describe('undoing a clearing in the cheque book', () => {
     expect(screen.getByText('لغو وصول و بازگشت به «در جریان وصول (خوابانده به حساب)»')).toBeTruthy();
   });
 });
+
+describe('the due day badge of a cheque', () => {
+  it('counts the days in Persian digits', () => {
+    const today = Date.now();
+    const day = (shift: number) => new Date(today + shift * 86_400_000).toISOString().slice(0, 10);
+    renderTab([cheque(31, 'A-31', { status: 'received', dueDate: day(12) }), cheque(32, 'A-32', { status: 'received', dueDate: day(-12) })]);
+    const badges = screen.getAllByText(/روز (مانده|گذشته)/).map(e => e.textContent ?? '');
+    expect(badges.length).toBeGreaterThanOrEqual(2);
+    expect(badges.filter(text => /[0-9]/.test(text))).toEqual([]);
+  });
+});

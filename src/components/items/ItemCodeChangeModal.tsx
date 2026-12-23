@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import { Item } from '../../types';
 import { fetchJson } from '../../api';
-import { errorMessageOf, formatPersianDateTime, formatPersianCode } from '../../utils';
+import { codeInText, errorMessageOf, formatPersianDateTime } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { ITEM_CODE_CHANGE_REASON_MAX, itemCodeChangeError } from '../../lib/items/itemCodeChange';
 import { PHONE_SHEET_OVERLAY, PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout';
 import { DialogLayer } from '../common/DialogLayer';
@@ -52,7 +53,7 @@ export function ItemCodeChangeModal({ item, onClose, onChanged }: ItemCodeChange
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: code.trim(), reason: reason.trim(), version: item.version }),
       });
-      toast.success(`کد کالا به ${code.trim()} تغییر کرد. ${SITE_CODE_NOTE}`, { duration: 8000 });
+      toast.success(`کد کالا به ${codeInText(code)} تغییر کرد. ${SITE_CODE_NOTE}`, { duration: 8000 });
       onChanged();
       onClose();
     } catch (err) {
@@ -74,7 +75,7 @@ export function ItemCodeChangeModal({ item, onClose, onChanged }: ItemCodeChange
         <div className="p-4 space-y-3 overflow-y-auto flex-1 text-xs">
           <div>
             <span className="block text-slate-500 mb-1">کد فعلی</span>
-            <span className="font-mono font-bold text-slate-700" dir="ltr">{formatPersianCode(item.code)}</span>
+            <span className="font-mono font-bold text-slate-700" dir="ltr"><CodeText value={item.code} /></span>
           </div>
           <label className="block">
             <span className="block text-slate-600 font-bold mb-1">کد تازه</span>
@@ -107,7 +108,7 @@ export function ItemCodeChangeModal({ item, onClose, onChanged }: ItemCodeChange
               <ul className="space-y-1.5">
                 {history.map(h => (
                   <li key={`${h.createdAt}-${h.oldCode}`} className="border border-slate-200 rounded-lg p-2">
-                    <span className="font-mono" dir="ltr">{formatPersianCode(h.oldCode)} → {formatPersianCode(h.newCode)}</span>
+                    <span className="font-mono" dir="ltr"><CodeText value={h.oldCode} /> → <CodeText value={h.newCode} /></span>
                     <span className="block text-slate-500 mt-0.5">{formatPersianDateTime(h.createdAt)}{h.username ? ` · ${h.username}` : ''}</span>
                     <span className="block text-slate-600 mt-0.5">{h.reason}</span>
                   </li>

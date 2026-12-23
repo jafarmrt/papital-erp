@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ErrorStateView } from '../../common/ErrorStateView';
 import { ReportActions } from '../ReportActions';
+import { printedMeta } from '../ReportPickField';
 import { ReportPrintHeader } from '../ReportPrintHeader';
 import { SalesCharts } from './SalesCharts';
 import { SalesReportFilters } from './SalesReportFilters';
@@ -29,7 +30,7 @@ export function SalesReportTab() {
   const todayIso = useMemo(() => getTodayIsoDate(), []);
   const [params, setParams] = useState<SalesReportParams>(() => defaultSalesParams(todayIso));
   const [labels, setLabels] = useState<SalesFilterLabels>({});
-  const { data: report, error, isLoading, isFetching, refetch } = useSalesReport(params);
+  const { data: report, error, isLoading, isFetching, isPlaceholderData, refetch } = useSalesReport(params);
   const money = useReportMoney(report?.currency ?? params.currency);
 
   const change = (patch: Partial<SalesReportParams>, labelPatch?: Partial<SalesFilterLabels>) => {
@@ -53,11 +54,12 @@ export function SalesReportTab() {
         </div>
         <div className="flex items-center gap-2">
           {isFetching && !isLoading && <Loader2 className="w-4 h-4 animate-spin text-indigo-500" aria-label="در حال به‌روزرسانی" />}
-          <ReportActions onExport={exportExcel} disabled={!report} />
+          {/* until the answer of a changed filter comes, the rows are of the earlier one and the heading would not fit them */}
+          <ReportActions onExport={exportExcel} disabled={!report || isPlaceholderData} />
         </div>
       </div>
       <SalesReportFilters params={params} labels={labels} todayIso={todayIso} onChange={change} />
-      <ReportPrintHeader title="گزارش فروش" meta={printMeta} />
+      <ReportPrintHeader wide title="گزارش فروش" meta={printedMeta(printMeta)} />
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
           <Loader2 className="w-5 h-5 animate-spin" />

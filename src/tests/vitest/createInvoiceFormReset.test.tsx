@@ -9,6 +9,7 @@ import { INVOICE_STATUS_LABELS } from '../../components/invoices/create/InvoiceH
 import { INVOICE_BUYER_TEXT } from '../../components/invoices/create/InvoiceBuyerFields';
 import { INVOICE_LINE_TEXT } from '../../components/invoices/create/InvoiceLinePicker';
 import { formatPersianCode } from '../../utils';
+import { shown } from './helpers/shownText';
 
 /** Persian texts of the invoice form the test reads (v10.2.4: options without emoji) */
 const CENTRAL_WAREHOUSE = 'انبار مرکزی';
@@ -165,7 +166,7 @@ describe('CreateInvoicePage — cancelling an edit puts every field back to its 
     fireEvent.click(screen.getByText(INVOICE_BUYER_TEXT.placeholder));
     fireEvent.click(await screen.findByText(CASH_CUSTOMER_OPTION));
     fireEvent.click(screen.getByText(INVOICE_LINE_TEXT.itemPlaceholder));
-    fireEvent.click(await screen.findByText(/^P-۳ - گردنبند نقره/));
+    fireEvent.click(await screen.findByText(shown(/^P-۳ - گردنبند نقره/)));
     const inputOf = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
     fireEvent.change(inputOf('تعداد'), { target: { value: '2' } });
     fireEvent.change(inputOf('مبلغ واحد (ریال)'), { target: { value: '1000000' } });

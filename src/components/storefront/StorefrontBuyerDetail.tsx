@@ -7,6 +7,7 @@ import type { BuyerAccountDetail, PasswordLinkAnswer } from '../../lib/storefron
 import { setPasswordLinkOf } from '../../lib/storefront/storefrontBuyerRules';
 import { BuyerStatusChip } from './BuyerStatusChip';
 import { formatPersianCode } from '../../utils/persianNumber';
+import { CodeText } from '../common/CodeText';
 import { formatPersianDateTime } from '../../utils/dateUtils';
 import { errorMessageOf } from '../../utils';
 import { confirmAction } from '../ConfirmDialogHost';
@@ -78,7 +79,7 @@ function BuyerBody({ buyer, canManage, busy, run }: { buyer: BuyerAccountDetail;
         {buyer.companyName && <Row label="فروشگاه یا شرکت">{buyer.companyName}</Row>}
         {buyer.city && <Row label="شهر">{buyer.city}</Row>}
         {buyer.nationalId && <Row label="شناسهٔ ملی">{formatPersianCode(buyer.nationalId)}</Row>}
-        {buyer.economicCode && <Row label="کد اقتصادی">{formatPersianCode(buyer.economicCode)}</Row>}
+        {buyer.economicCode && <Row label="کد اقتصادی"><CodeText value={buyer.economicCode} /></Row>}
         {buyer.groupTitle && <Row label="گروه خریدار">{buyer.groupTitle}</Row>}
         {buyer.customerName && <Row label="طرف حساب">{buyer.customerName}</Row>}
         {buyer.appliedAt && <Row label="زمان درخواست">{formatPersianDateTime(buyer.appliedAt)}</Row>}

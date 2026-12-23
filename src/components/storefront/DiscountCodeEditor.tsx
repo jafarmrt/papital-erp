@@ -7,7 +7,7 @@ import { JalaliDateInput } from '../common/JalaliDateInput';
 import { useSaveDiscountCodeMutation } from '../../hooks/queries/useStorefrontDiscountQueries';
 import type { DiscountCodeInput, DiscountCodeRow, DiscountCodesView } from '../../lib/storefront/storefrontDiscountContracts';
 import { DISCOUNT_CODE_HINT, DISCOUNT_KINDS, DISCOUNT_KIND_TITLES, DISCOUNT_PERCENT_MAX, type DiscountKind } from '../../lib/storefront/storefrontDiscountRules';
-import { errorMessageOf, formatPersianCode } from '../../utils';
+import { errorMessageOf, codeInText, formatPersianCode } from '../../utils';
 
 /**
  * v11 phase 8.2c (start plan §6, decision 6): one discount code of the site. A percent (with an optional cap) or an amount
@@ -37,7 +37,7 @@ export function DiscountCodeEditor({ code, groups, onClose }: { code: DiscountCo
 
   const submit = () => {
     save.mutate({ id: code?.id ?? null, version: code?.version ?? 0, input: form }, {
-      onSuccess: (saved) => { toast.success(`کد «${formatPersianCode(saved.code)}» ذخیره شد.`); onClose(); },
+      onSuccess: (saved) => { toast.success(`کد «${codeInText(saved.code)}» ذخیره شد.`); onClose(); },
       onError: (err) => toast.error(errorMessageOf(err)),
     });
   };
@@ -46,7 +46,7 @@ export function DiscountCodeEditor({ code, groups, onClose }: { code: DiscountCo
     <form aria-label={code ? `ویرایش کد ${formatPersianCode(code.code)}` : 'کد تخفیف تازه'} className="space-y-4 rounded-2xl border border-violet-200 bg-violet-50/40 p-4 sm:p-5"
       onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-black text-slate-800">{code ? `ویرایش «${formatPersianCode(code.code)}»` : 'کد تخفیف تازه'}</h4>
+        <h4 className="text-sm font-black text-slate-800">{code ? `ویرایش «${codeInText(code.code)}»` : 'کد تخفیف تازه'}</h4>
         <button type="button" onClick={onClose} aria-label="بستن" className="rounded-lg p-2 text-slate-500 hover:bg-white"><X className="h-4 w-4" /></button>
       </div>
       <fieldset disabled={save.isPending} className="grid gap-3 md:grid-cols-2">

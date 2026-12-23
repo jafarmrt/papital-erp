@@ -1,5 +1,6 @@
 import type { ProcurementOrder } from '../../types';
 import { formatPersianCode, formatPersianNumber } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { REQUISITION_QTY_SCALE } from '../../lib/procurement/procurementNumbers';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 
@@ -33,7 +34,7 @@ export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
                 <td className="p-2 font-bold text-slate-900">
                   {line.itemName}
                   {line.itemCode && (
-                    <span className="text-[10px] text-slate-400 font-mono mr-1.5">({formatPersianCode(line.itemCode)})</span>
+                    <span className="text-[10px] text-slate-400 font-mono mr-1.5">(<CodeText value={line.itemCode} />)</span>
                   )}
                 </td>
                 <td className="p-2 text-center font-mono font-bold text-slate-800">

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef } from 'react';
 import { ADD_ROW_SHORTCUT_TITLE, isAddRowShortcut, windowOpenOverPage } from '../../../lib/addRowShortcut';
 import { Plus } from 'lucide-react';
 import type { Item, ItemPrice } from '../../../types';
-import { formatCurrencyLabel, formatPersianCode, formatPersianNumber, formatPersianPrice } from '../../../utils';
+import { formatCurrencyLabel, codeInText, formatPersianNumber, formatPersianPrice } from '../../../utils';
 import { SearchableSelect } from '../../SearchableSelect';
 import { DecimalInput, refuseInvalidDecimalInputs } from '../../common/DecimalInput';
 import { reservedQuantityText } from '../../../lib/inventory/warehouseSellable';
@@ -49,7 +49,7 @@ export function invoiceItemOptionLabel(it: Item, location: string, warehouses: W
   const stock = location
     ? `${whName}: ${formatPersianNumber(loc)} | رزرو: ${reservedQuantityText(reserved, reservedElsewhere)} | قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}`
     : `کل: ${formatPersianNumber(total)} | رزرو: ${formatPersianNumber(reserved)} | قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}`;
-  return `${formatPersianCode(it.code)} - ${it.name} (${stock})`;
+  return `${codeInText(it.code)} - ${it.name} (${stock})`;
 }
 
 const amountOf = (text: string): Amount => (text ? Number(text) : '');

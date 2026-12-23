@@ -2,7 +2,7 @@ import React, { useEffect, useState, useId } from 'react';
 import { Layers, Plus, Trash2, CheckCircle2 } from 'lucide-react';
 import { SearchableSelect } from '../SearchableSelect';
 import { Item } from '../../types';
-import { formatPersianNumber, toPersianDigits, formatPersianCode } from '../../utils';
+import { formatPersianNumber, toPersianDigits, codeInText } from '../../utils';
 import { ProductRow } from './types';
 import { DecimalInput } from '../common/DecimalInput';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
@@ -21,7 +21,7 @@ interface ProjectProductsFormProps {
 function projectItemOption(item: Item): { value: string; label: string } {
   return {
     value: String(item.id),
-    label: `${item.name} (کد: ${formatPersianCode(item.code)} | موجودی: ${formatPersianNumber(item.current_stock || 0)} ${item.unit || 'عدد'})`,
+    label: `${item.name} (کد: ${codeInText(item.code)} | موجودی: ${formatPersianNumber(item.current_stock || 0)} ${item.unit || 'عدد'})`,
   };
 }
 

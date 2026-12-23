@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ChevronDown, Check, X } from 'lucide-react';
 import { formatPersianCode } from '../../utils';
+import { CodeText } from '../common/CodeText';
 
 /** review of #406 (U21): the chosen account in the input, with its code in Persian digits like the list below it */
 const accountInputText = (account: { code: string; name: string }) => `${formatPersianCode(account.code)} - ${account.name}`;
@@ -229,7 +230,7 @@ export function AccountSearchSelect({
                   >
                     <div className="flex items-center gap-2 overflow-hidden">
                       <span className="font-mono font-bold text-xs text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded shrink-0">
-                        {formatPersianCode(acc.code)}
+                        <CodeText value={acc.code} />
                       </span>
                       <span className="truncate">{acc.name}</span>
                     </div>

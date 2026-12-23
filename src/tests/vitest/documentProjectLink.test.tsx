@@ -28,6 +28,7 @@ import { toast } from 'react-hot-toast';
 import { InvoiceDetailsModal } from '../../components/invoices/list/InvoiceDetailsModal';
 import { InvoiceDetailsProject } from '../../components/invoices/list/InvoiceDetailsProject';
 import { ProjectSalesDocuments } from '../../components/project/workspace/ProjectSalesDocuments';
+import { codeInText } from '../../utils';
 import { projectLabelOf, takesProjectLink } from '../../lib/transactions/documentProject';
 import { invoiceFormFromDocument, invoiceProjectOf, type InvoiceDocumentDetails } from '../../lib/invoices/invoiceForm';
 import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
@@ -47,15 +48,15 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); fetchJson.mockReset(); });
 
 describe('the project of a sales document', () => {
   it('is named by its title and code and belongs to invoices and proformas only', () => {
-    expect(projectLabelOf({ title: ' ست نامزدی ', projectCode: 'PRJ-4' })).toBe('ست نامزدی (PRJ-۴)');
-    expect(projectLabelOf({ title: '', projectCode: 'PRJ-4' })).toBe('PRJ-۴');
+    expect(projectLabelOf({ title: ' ست نامزدی ', projectCode: 'PRJ-4' })).toBe(`ست نامزدی (${codeInText('PRJ-۴')})`);
+    expect(projectLabelOf({ title: '', projectCode: 'PRJ-4' })).toBe(codeInText('PRJ-4'));
     expect(projectLabelOf({ title: 'ست نامزدی', projectCode: null })).toBe('ست نامزدی');
     expect(['invoice', 'proforma', 'remittance', 'receipt', 'return', undefined].map(takesProjectLink)).toEqual([true, true, false, false, false, false]);
   });
 
   it('opens on the form from the document, and a saved draft of before the field has none', () => {
     const doc = { id: 5, type: 'proforma', status: 'proforma', items: [], projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4' } as unknown as InvoiceDocumentDetails;
-    expect(invoiceFormFromDocument(doc, undefined).project).toEqual({ id: 4, label: 'ست نامزدی (PRJ-۴)' });
+    expect(invoiceFormFromDocument(doc, undefined).project).toEqual({ id: 4, label: `ست نامزدی (${codeInText('PRJ-۴')})` });
     expect(invoiceFormFromDocument({ ...doc, projectId: null }, undefined).project).toBeNull();
     expect(invoiceProjectOf(undefined)).toBeNull();
     expect(invoiceProjectOf({ id: 'x' })).toBeNull();
@@ -86,7 +87,7 @@ describe('the project row of the details window', () => {
     expect(cancelled.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(screen.getByRole('option', { name: /ست نامزدی/ }));
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
-    await waitFor(() => expect(screen.getByText('ست نامزدی (PRJ-۴)')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(`ست نامزدی (${codeInText('PRJ-۴')})`)).toBeTruthy());
     expect(sentTo('/documents/9/project')).toEqual([{ projectId: 4, version: 3 }]);
     fireEvent.click(screen.getByRole('button', { name: 'تغییر پروژه' }));
     fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
@@ -120,7 +121,7 @@ describe('the project row of the details window', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CONFLICT_TEXT));
     expect(sentTo('/documents/9/project')).toEqual([{ projectId: null, version: 3 }]);
-    await waitFor(() => expect(screen.getByText('سفارش کهنه (PRJ-۵)')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(`سفارش کهنه (${codeInText('PRJ-۵')})`)).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'ذخیره' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'تغییر پروژه' }));
     fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
@@ -167,7 +168,7 @@ describe('the project row of the details window', () => {
     permissions = ['documents.view'];
     const named = { ...invoice, projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4' };
     renderWithQuery(<InvoiceDetailsProject doc={named} onChanged={() => undefined} onSavingChange={() => undefined} locked={false} onEditingChange={() => undefined} />);
-    expect(screen.getByText('ست نامزدی (PRJ-۴)')).toBeTruthy();
+    expect(screen.getByText(`ست نامزدی (${codeInText('PRJ-۴')})`)).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     cleanup();
     renderWithQuery(<InvoiceDetailsProject doc={invoice} onChanged={() => undefined} onSavingChange={() => undefined} locked={false} onEditingChange={() => undefined} />);

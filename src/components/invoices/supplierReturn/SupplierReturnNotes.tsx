@@ -2,7 +2,8 @@ import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { NO_SUPPLIER_TEXT, unpricedGoodsText, type PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn';
 import { draftOfReturn } from '../../../lib/documents/purchaseReturnForm';
 import { docAmountFormatOf, type DocAmountFormat } from '../../../lib/invoices/invoiceListDocuments';
-import { formatPersianCode, formatPersianDate } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
+import { formatPersianDate } from '../../../utils';
 import { SupplierReturnLines } from './SupplierReturnLines';
 
 export const CLOSE_BUTTON = 'px-4 py-2 text-xs font-bold border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer disabled:opacity-50';
@@ -34,7 +35,7 @@ export function EarlierReturns({ sheet, amounts }: { sheet: PurchaseReturnSheet;
       <h4 className="text-xs font-black text-slate-700 mb-1">برگشت‌های قبلی این خرید</h4>
       <ul className="text-xs leading-6 text-slate-600">
         {sheet.returns.map(r => (
-          <li key={r.id}>برگشت {formatPersianCode(r.refNumber)} در {formatPersianDate(r.date)}، {amounts.number(r.amount)} {amounts.label}</li>
+          <li key={r.id}>برگشت <CodeText value={r.refNumber} /> در {formatPersianDate(r.date)}، {amounts.number(r.amount)} {amounts.label}</li>
         ))}
       </ul>
     </section>

@@ -1,6 +1,7 @@
 import { CheckSquare, Square, AlertCircle, DollarSign, RefreshCw, ArrowDownRight } from 'lucide-react';
 import type { Item, ProjectProductItem } from '../../../types';
-import { formatPersianNumber, toPersianDigits, formatPersianCode } from '../../../utils';
+import { formatPersianNumber, toPersianDigits } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { DecimalInput } from '../../common/DecimalInput';
 import { RialEquivalent } from '../../common/RialEquivalent';
 import type { ProjectDelivery } from './useProjectDelivery';
@@ -53,14 +54,14 @@ export function DeliveryProductRow({ product: p, index: idx, projectItemId, cata
             <p className="font-bold text-slate-900 text-xs">{p.item_name}</p>
             {p.customer_code && (
               <span className="text-[10px] font-mono text-amber-800 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200 font-bold" title="کد مشتری">
-                {p.customer_code}
+                <CodeText value={p.customer_code} />
               </span>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-slate-500">
             {hasCatalogLink ? (
               <span className="flex items-center gap-1">
-                کد انبار: <strong className="font-mono text-slate-700">{formatPersianCode(p.item_code) || formatPersianCode(catItem?.code)}</strong>
+                کد انبار: <strong className="font-mono text-slate-700"><CodeText value={p.item_code || catItem?.code} /></strong>
               </span>
             ) : (
               <span className="text-rose-600 font-medium flex items-center gap-1">

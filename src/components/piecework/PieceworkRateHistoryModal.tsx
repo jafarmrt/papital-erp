@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useEffectEvent, useMemo } from 'react';
 import { X, History, TrendingUp, TrendingDown, Clock, User, Search, FileSpreadsheet, RotateCcw, CheckCircle2, Trash2, Filter, RefreshCw } from 'lucide-react';
 import { PieceworkTask, PieceworkTaskRateHistory } from '../../types';
-import { formatPersianPrice, isoToJalaliDate, formatPersianDate, formatPersianNumber, errorMessageOf, formatPersianCode } from '../../utils';
+import { formatPersianPrice, isoToJalaliDate, formatPersianDate, formatPersianNumber, errorMessageOf } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { useTaskRateHistoryQuery } from '../../hooks/queries/usePayrollWindowQueries';
 import { toast as hotToast } from 'react-hot-toast';
 import { DialogLayer } from '../common/DialogLayer';
@@ -149,7 +150,7 @@ export const PieceworkRateHistoryModal: React.FC<PieceworkRateHistoryModalProps>
                       «{selectedTask.title}»
                     </span>
                     <span className="text-xs px-2 py-0.5 bg-gray-200/70 dark:bg-gray-700 rounded text-gray-600 dark:text-gray-300 font-mono">
-                      {formatPersianCode(selectedTask.code)}
+                      <CodeText value={selectedTask.code} />
                     </span>
                   </>
                 ) : (
@@ -269,7 +270,7 @@ export const PieceworkRateHistoryModal: React.FC<PieceworkRateHistoryModalProps>
                           <span>{item.taskTitle}</span>
                           {item.taskCode && (
                             <span className="text-xs px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-mono">
-                              {item.taskCode}
+                              <CodeText value={item.taskCode} />
                             </span>
                           )}
                         </div>

@@ -11,6 +11,7 @@ import { ORDER_STATUS_TONES, RECEIPT_STATUS_TONES } from './storefrontOrderTones
 import { ORDER_BUTTON as button, ORDER_FIELD as field, type RunOrderAction as Run } from './storefrontOrderForm';
 import { CancelOrder, LatePayment, ReasonField, ReceiptWarnings, RefundBox, needsReason, waitingReceipts } from './StorefrontOrderMoney';
 import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber';
+import { CodeText } from '../common/CodeText';
 import { formatPersianDateTime } from '../../utils/dateUtils';
 import { errorMessageOf } from '../../utils';
 
@@ -97,7 +98,7 @@ function OrderBody({ order, canManage, busy, run }: { order: AdminOrderDetail; c
           <Phone className="h-4 w-4" />{formatPersianCode(order.recipient.phone)}
         </a>
         <p className="text-slate-700">{order.recipient.province}، {order.recipient.city}، {order.recipient.address}</p>
-        <p className="text-xs text-slate-500">کد پستی <span dir="ltr">{formatPersianCode(order.recipient.postalCode)}</span></p>
+        <p className="text-xs text-slate-500">کد پستی <span dir="ltr"><CodeText value={order.recipient.postalCode} /></span></p>
         {order.note && <p className="rounded-xl bg-amber-50 p-2.5 text-xs text-amber-900">یادداشت خریدار: {order.note}</p>}
       </section>
 
@@ -109,7 +110,7 @@ function OrderBody({ order, canManage, busy, run }: { order: AdminOrderDetail; c
               <div className="min-w-0">
                 <p className="font-bold text-slate-800">{line.name}</p>
                 <p className="text-xs text-slate-500">
-                  <span dir="ltr">{formatPersianCode(line.sku)}</span> · {formatPersianNumber(line.quantity)} عدد × {rial.number(line.unitPrice)}
+                  <span dir="ltr"><CodeText value={line.sku} /></span> · {formatPersianNumber(line.quantity)} عدد × {rial.number(line.unitPrice)}
                   {/* v12 phase 11b: the line's amount is after its sale or its share of the code (the rows below say which) */}
                   {discounted(line) && ' · با تخفیف'}
                 </p>
@@ -125,7 +126,7 @@ function OrderBody({ order, canManage, busy, run }: { order: AdminOrderDetail; c
             <div className="flex justify-between"><dt className="text-slate-600">تخفیف حراج</dt><dd>− {rial.number(order.saleAmount)}</dd></div>
           )}
           {order.discount && (
-            <div className="flex justify-between gap-2"><dt className="text-slate-600">کد تخفیف <span dir="ltr">{formatPersianCode(order.discount.code)}</span></dt><dd>− {rial.number(order.discount.amount)}</dd></div>
+            <div className="flex justify-between gap-2"><dt className="text-slate-600">کد تخفیف <span dir="ltr"><CodeText value={order.discount.code} /></span></dt><dd>− {rial.number(order.discount.amount)}</dd></div>
           )}
           <div className="flex justify-between gap-2">
             <dt className="text-slate-600">{order.shipping.title}</dt>
@@ -136,7 +137,7 @@ function OrderBody({ order, canManage, busy, run }: { order: AdminOrderDetail; c
         <p className="text-xs text-slate-500">
           سند ERP: {order.documentRef ? <span dir="ltr">{formatPersianCode(order.documentRef)}</span> : `#${formatPersianNumber(order.documentId)}`}
           {order.documentStatus === 'voided' && ' (باطل‌شده)'}
-          {order.trackingCode && <> · کد رهگیری ارسال <span dir="ltr">{order.trackingCode}</span></>}
+          {order.trackingCode && <> · کد رهگیری ارسال <span dir="ltr"><CodeText value={order.trackingCode} /></span></>}
         </p>
       </section>
 

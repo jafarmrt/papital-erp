@@ -58,6 +58,8 @@ export function useAccountingReports() {
     incomeRead: income.read,
     balanceRead: balance.read,
     ledgerRead: ledger.read,
+    /** what each report on screen was read for (its period, level and closing vouchers), for its heading */
+    shownReports: { trial: trial.shownParams, income: income.shownParams, balance: balance.shownParams, ledger: ledger.shownParams },
     trialBalance: trial.data,
     incomeStatement: income.data,
     balanceSheet: balance.data,

@@ -261,6 +261,7 @@ export function useAccounting({ tab = 'dashboard', allowed = true }: UseAccounti
     cheques: chequesQuery.data ?? NO_CHEQUES,
     customers: customersQuery.data ?? NO_CUSTOMERS,
     personnelList: personnelQuery.data ?? NO_PERSONNEL,
+    shownReports: reports.shownReports,
     trialBalance: reports.trialBalance,
     incomeStatement: reports.incomeStatement,
     balanceSheet: reports.balanceSheet,

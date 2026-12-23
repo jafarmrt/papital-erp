@@ -5,7 +5,8 @@ import { isSystemAdminRole, withRequiredPermissions } from '../../lib/permission
 import { dutyPairsOfRole } from '../../lib/permissions/dutyPairs';
 import { ROLE_TEMPLATES, type RoleTemplate } from '../../lib/permissions/roleTemplates';
 import { roleWithinGrant, type GrantorPermissions } from '../../lib/permissions/grantBoundary';
-import { formatPersianNumber, formatPersianCode } from '../../utils';
+import { formatPersianNumber } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { ListState } from '../common/ListState';
 import type { ReadState } from '../../lib/readState';
 
@@ -149,7 +150,7 @@ export const RolesTab: React.FC<RolesTabProps> = ({
                   )}
                 </div>
                 <p className="text-xs text-slate-400 mb-2">
-                  کد نقش: <span className="font-mono" dir="ltr">{formatPersianCode(r.code)}</span>
+                  کد نقش: <span className="font-mono" dir="ltr"><CodeText value={r.code} /></span>
                 </p>
                 <p className="text-xs text-slate-600 line-clamp-2 min-h-[32px]">
                   {r.description || 'بدون توضیحات'}

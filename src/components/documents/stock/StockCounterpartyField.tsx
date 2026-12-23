@@ -1,4 +1,5 @@
 import { Users } from 'lucide-react';
+import { codeInText } from '../../../utils';
 import { Customer, Personnel } from '../../../types';
 import { SearchableSelect } from '../../SearchableSelect';
 import { personnelById, personnelDisplayName } from '../../../lib/documents/stockDocumentParties';
@@ -43,7 +44,7 @@ export function StockCounterpartyField({ form, personnelList, suppliersList }: S
         )}
         {actionType === 'out' && selectedPersonnelObj && (
           <span className="text-[10px] font-normal text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">
-            پرسنل کارگاه: {selectedPersonnelObj.jobTitle || 'عضو تیم'} {selectedPersonnelObj.personnelCode ? `| کد: ${selectedPersonnelObj.personnelCode}` : ''}
+            پرسنل کارگاه: {selectedPersonnelObj.jobTitle || 'عضو تیم'} {selectedPersonnelObj.personnelCode ? `| کد: ${codeInText(selectedPersonnelObj.personnelCode)}` : ''}
           </span>
         )}
       </label>
@@ -61,7 +62,7 @@ export function StockCounterpartyField({ form, personnelList, suppliersList }: S
             maxResults={100}
             options={personnelList.map((p) => {
               const name = personnelDisplayName(p);
-              const code = p.personnelCode ? `[کد: ${p.personnelCode}]` : '';
+              const code = p.personnelCode ? `[کد: ${codeInText(p.personnelCode)}]` : '';
               const title = p.jobTitle ? `- ${p.jobTitle}` : '';
               const status = p.employmentStatus && p.employmentStatus !== 'فعال' ? `(${p.employmentStatus})` : '';
               return {

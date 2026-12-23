@@ -1,6 +1,7 @@
 import { formatPersianNumber, formatPersianCode } from '../../../utils';
 import { addLineNet, addLineQuantity, docAmountFormatOf, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
+import { CodeText } from '../../common/CodeText';
 
 /** TD-080 (بخش ۳): جدول ریز اقلام سند در مودال جزئیات؛ v11 phase 6.3 (U3): amounts of a rial document in the display unit */
 export function InvoiceDetailsItemsTable({ selectedDocDetails }: { selectedDocDetails: InvoiceListDocument }) {
@@ -38,7 +39,7 @@ export function InvoiceDetailsItemsTable({ selectedDocDetails }: { selectedDocDe
               return (
                 <tr key={it.id || idx} className="hover:bg-slate-50">
                   <td className="p-2.5 text-center font-mono text-slate-500">{formatPersianNumber(idx + 1)}</td>
-                  <td className="p-2.5 font-mono text-[11px] text-slate-700" dir="ltr">{formatPersianNumber(it.code || '-')}</td>
+                  <td className="p-2.5 font-mono text-[11px] text-slate-700" dir="ltr"><CodeText value={it.code} fallback="-" /></td>
                   <td className="p-2.5 font-bold text-slate-800">{it.name || `کالای کد ${formatPersianCode(it.item_id)}`}</td>
                   <td className="p-2.5 text-center font-mono font-bold text-slate-800">{formatPersianNumber(qty)}</td>
                   <td className="p-2.5 text-center text-slate-600">{it.unit || 'عدد'}</td>

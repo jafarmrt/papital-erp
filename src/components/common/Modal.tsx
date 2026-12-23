@@ -120,7 +120,7 @@ export function Modal({
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   {typeof title === 'string' ? (
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white break-words sm:truncate">
                       {title}
                     </h3>
                   ) : (
@@ -129,7 +129,7 @@ export function Modal({
                   {badge}
                 </div>
                 {subtitle && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 break-words sm:truncate">
                     {subtitle}
                   </p>
                 )}

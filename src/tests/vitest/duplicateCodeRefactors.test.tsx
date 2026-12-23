@@ -6,6 +6,7 @@ import { FreeStockCell, MaterialNameCell, MaterialStatusCell, NotesCell } from '
 import type { MaterialRowState } from '../../lib/projects/materialAvailability';
 import type { FinancialRatiosReport } from '../../types';
 import { READ_OK } from './helpers/readStates';
+import { shown } from './helpers/shownText';
 
 afterEach(cleanup);
 
@@ -77,7 +78,7 @@ describe('inventory row cells', () => {
         <NotesCell value="" onChange={onNotes} />
       </tr></tbody></table>
     );
-    expect(screen.getByText('کد: RM-1')).toBeTruthy();
+    expect(screen.getByText(shown('کد: RM-۱'))).toBeTruthy();
     expect(screen.getByText('۰ برگ')).toBeTruthy();
     expect(screen.getByText(/کسری کل پروژه:/)).toBeTruthy();
     fireEvent.click(screen.getByTitle('اتصال این ردیف به کالای موجود در انبار'));

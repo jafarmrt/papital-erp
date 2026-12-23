@@ -1,6 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import type { Item } from '../../types';
-import { formatPersianCode, formatPersianNumber, formatPersianPrice } from '../../utils';
+import { codeInText, formatPersianNumber, formatPersianPrice } from '../../utils';
 import { SearchableSelect } from '../SearchableSelect';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { lineAmount, REQUISITION_QTY_SCALE } from '../../lib/procurement/procurementNumbers';
@@ -21,7 +21,7 @@ export interface NewRequisitionRow {
 }
 
 /** گزینه انتخابگر کالا: نام و کد کالای فهرست انتخاب (`GET /items/options`) */
-const itemOption = (item: Item) => ({ value: item.id, label: `${item.name}${item.code ? ` (${formatPersianCode(item.code)})` : ''}` });
+const itemOption = (item: Item) => ({ value: item.id, label: `${item.name}${item.code ? ` (${codeInText(item.code)})` : ''}` });
 
 /** v9.0.355 (TD-901، ت۵): پیام خطای هر فیلد زیر همان فیلد، نه فقط در اعلان */
 export function FieldError({ id, message }: { id: string; message?: string }) {

@@ -34,12 +34,15 @@ import { FinancialRatiosView } from './reports/FinancialRatiosView';
 import { AccountingAuditChecklistView } from './reports/AccountingAuditChecklistView';
 import { AutomationStatusView } from './reports/AutomationStatusView';
 import { ProjectReportView } from './reports/ProjectReportView';
+import { AsOfPrintHeader, PeriodPrintHeader, TrialBalancePrintHeader } from './reports/FinancialPrintHeader';
 import { IncludeClosingToggle } from './reports/IncludeClosingToggle';
+import { ReportPrintHeader } from '../reports/ReportPrintHeader';
 import { trialBalanceTotals } from './reports/trialBalanceTotals';
 import { normalizeSearchText } from '../../lib/search/searchText';
 import { accountCardPageCount } from '../../lib/accounting/accountCard';
 import { usePrintSnapshot } from '../../hooks/usePrintSnapshot';
 import type { ReadState } from '../../lib/readState';
+import type { useAccountingReports } from '../../hooks/useAccountingReports';
 
 interface FinancialReportsTabProps {
   accounts: Account[];
@@ -50,6 +53,8 @@ interface FinancialReportsTabProps {
   loading: boolean;
   /** the read of each report run here */
   reads: { trial: ReadState; income: ReadState; balance: ReadState; ledger: ReadState };
+  /** what each of them was read for */
+  shownReports?: ReturnType<typeof useAccountingReports>['shownReports'];
   onFetchTrialBalance: (level?: string, startDate?: string, endDate?: string, includeClosing?: boolean) => Promise<void>;
   onFetchIncomeStatement: (startDate?: string, endDate?: string, includeClosing?: boolean) => Promise<void>;
   onFetchBalanceSheet: (asOfDate?: string, includeClosing?: boolean) => Promise<void>;
@@ -74,6 +79,7 @@ export function FinancialReportsTab({
   ledgerReport,
   loading,
   reads,
+  shownReports,
   onFetchTrialBalance,
   onFetchIncomeStatement,
   onFetchBalanceSheet,
@@ -117,6 +123,11 @@ export function FinancialReportsTab({
   const [tableSearch, setTableSearch] = useState('');
   const [selectedLedgerAccountId, setSelectedLedgerAccountId] = useState<number | ''>('');
 
+  /** the period of the rows on screen, for the headings; the date fields may have changed since */
+  const periodOf = (read?: { startDate?: string; endDate?: string } | null) => ({ startDate: read?.startDate ?? '', endDate: read?.endDate ?? '' });
+
+  const shownTrialLevel = (shownReports?.trial?.level as typeof trialLevel | undefined) ?? trialLevel;
+
   // Expand / Collapse state for tree view
   const [, setExpandedNodes] = useState<Record<string, boolean>>({});
 
@@ -124,8 +135,8 @@ export function FinancialReportsTab({
   // قدیمی جای نتیجه تازه را نمی‌گیرد و درخواست با بسته شدن تب لغو می‌شود (P3-8)
   const journalBook = useJournalBookReport();
   const ratios = useFinancialRatiosReport();
-  const { journalBookData, journalLoading, journalRead } = journalBook;
-  const { ratiosData, ratiosLoading, ratiosRead } = ratios;
+  const { journalBookData, journalLoading, journalRead, journalShown } = journalBook;
+  const { ratiosData, ratiosLoading, ratiosRead, ratiosShown } = ratios;
 
   // Initial fetch of the trial balance, once when the tab opens; the filter controls fetch again after that
   // (10.3, ARCH review finding 4: an effect event, so a new fetch function from the page never fetches over the chosen filters)
@@ -229,7 +240,7 @@ export function FinancialReportsTab({
   }, [safeTrialRows, tableSearch]);
 
   // جمع ستون‌های تراز آزمایشی با FinancialDecimal (OBS-R1-53)، نه `Number` و `+=`
-  const trialTotals = useMemo(() => trialBalanceTotals(safeTrialRows, trialLevel), [safeTrialRows, trialLevel]);
+  const trialTotals = useMemo(() => trialBalanceTotals(safeTrialRows, shownTrialLevel), [safeTrialRows, shownTrialLevel]);
 
   // Navigate to Ledger for specific account
   const handleDrillDownToLedger = (accountId: number) => {
@@ -260,7 +271,8 @@ export function FinancialReportsTab({
           {showsClosingToggle && <IncludeClosingToggle checked={includeClosing} onChange={handleIncludeClosingChange} />}
           <button
             onClick={() => { void handlePrint(); }}
-            disabled={ledgerPrint.loading}
+            // the export of a card asks for the last account chosen, so it waits until that account is on screen
+            disabled={ledgerPrint.loading || (activeSubTab === 'ledger' && loading)}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition"
           >
             <Printer className="w-4 h-4" />
@@ -394,6 +406,16 @@ export function FinancialReportsTab({
         </button>
       </div>
 
+      {activeSubTab === 'trial_balance' && <TrialBalancePrintHeader columns={trialCols} level={shownTrialLevel} period={periodOf(shownReports?.trial)} includeClosing={Boolean(shownReports?.trial?.includeClosing)} search={tableSearch} />}
+      {activeSubTab === 'journal_book' && <PeriodPrintHeader wide title="دفتر روزنامه" period={periodOf(journalShown)} page={journalBookData} />}
+      {activeSubTab === 'income_statement' && <PeriodPrintHeader title="صورت سود و زیان" period={periodOf(shownReports?.income)} includeClosing={Boolean(shownReports?.income?.includeClosing)} />}
+      {activeSubTab === 'balance_sheet' && <AsOfPrintHeader title="ترازنامه" asOfDate={shownReports?.balance?.asOfDate ?? ''} includeClosing={Boolean(shownReports?.balance?.includeClosing)} />}
+      {activeSubTab === 'ledger' && <PeriodPrintHeader wide title="دفتر حساب" account={accounts.find(a => a.id === shownReports?.ledger?.accountId)} period={periodOf(shownReports?.ledger)} />}
+      {activeSubTab === 'ratios' && <AsOfPrintHeader title="نسبت‌ها و سلامت مالی" asOfDate={ratiosData?.drafts ? ratiosData.drafts.endDate : ratiosShown?.asOfDate ?? ''} currency={ratiosShown?.currency ?? ''} includeClosing={Boolean(ratiosShown?.includeClosing)} />}
+      {activeSubTab === 'project' && <ReportPrintHeader title="گزارش حسابداری پروژه‌ها" meta={[]} />}
+      {activeSubTab === 'audit' && <ReportPrintHeader title="بازرس سلامت مالی و ممیزی دفاتر" meta={[]} />}
+      {activeSubTab === 'automation' && <ReportPrintHeader title="وضعیت صدور خودکار اسناد" meta={[]} />}
+
       <UncountedDraftsNotice
         drafts={shownDrafts}
         missingFrom="در این گزارش"
@@ -407,6 +429,8 @@ export function FinancialReportsTab({
           trialCols={trialCols}
           startDate={startDate}
           endDate={endDate}
+          period={periodOf(shownReports?.trial)}
+          shownLevel={shownTrialLevel}
           tableSearch={tableSearch}
           loading={loading}
           read={reads.trial}
@@ -472,6 +496,7 @@ export function FinancialReportsTab({
           accounts={accounts}
           ledgerReport={ledgerPrint.data ?? ledgerReport}
           read={reads.ledger}
+          shownAccountId={shownReports?.ledger?.accountId}
           selectedLedgerAccountId={selectedLedgerAccountId}
           setSelectedLedgerAccountId={setSelectedLedgerAccountId}
           onApplyLedgerFilter={handleApplyLedgerFilter}

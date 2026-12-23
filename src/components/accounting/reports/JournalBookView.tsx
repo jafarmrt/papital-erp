@@ -1,5 +1,6 @@
 import { BookOpen } from 'lucide-react';
-import { formatPersianPrice, formatPersianNumber, formatPersianDate, formatCurrencyLabel, toPersianDigits, formatPersianCode } from '../../../utils';
+import { formatPersianPrice, formatPersianNumber, formatPersianDate, formatCurrencyLabel, toPersianDigits } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { journalBookPageCount, type JournalBookReport } from '../../../lib/accounting/journalBook';
 import { ListStateRow } from '../../common/ListState';
 import type { ReadState } from '../../../lib/readState';
@@ -127,7 +128,7 @@ export function JournalBookView({
                       {toPersianDigits(String(item.voucherNumber))}
                     </td>
                     <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono">
-                      {formatPersianCode(item.accountCode)}
+                      <CodeText value={item.accountCode} />
                     </td>
                     <td className="py-2 px-4 border-l border-slate-200 dark:border-slate-700">
                       <div className="font-semibold text-slate-800 dark:text-slate-200">{item.accountName}</div>

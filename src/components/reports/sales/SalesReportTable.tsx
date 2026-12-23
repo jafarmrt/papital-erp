@@ -2,8 +2,9 @@ import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import {
   SALES_DIMENSION_LABELS, salesHasVoids, type SalesAmounts, type SalesGroup, type SalesReport,
 } from '../../../lib/reports/salesReport';
+import { formatPersianNumber } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { LOCKED_VOID_LABEL } from '../../../lib/reports/lockedVoids';
-import { formatPersianNumber, formatPersianCode } from '../../../utils';
 import { ReportPager } from '../ReportPager';
 import { percentText } from './SalesSummary';
 
@@ -26,7 +27,7 @@ function GroupCell({ group }: { group: SalesGroup | null }) {
   return (
     <span className="font-bold font-sans">
       {group.label}
-      {group.code && <span className="mr-1 text-[11px] text-slate-500 font-mono">{formatPersianCode(group.code)}</span>}
+      {group.code && <span className="mr-1 text-[11px] text-slate-500 font-mono"><CodeText value={group.code} /></span>}
     </span>
   );
 }

@@ -56,20 +56,23 @@ afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe('party statement print header and reload (TD-572)', () => {
   it('changing the currency reloads and the balance is labelled with the currency of the data shown', async () => {
     renderView(<PartyLedgerReportView initialPartyId={7} />);
-    await screen.findByText('صورت‌حساب مالی طرف‌حساب');
+    await screen.findByRole('heading', { level: 2, name: 'صورت‌حساب مالی طرف‌حساب' });
     await waitFor(() => expect(balanceText()).toContain('۱۲٬۵۰۰٬۰۰۰ ریال'));
     expect(ledgerUrls()).toHaveLength(1);
+    // full review, package 9: rial rows alone and every row turned to rial are two different balances in one currency
+    expect(screen.getByTestId('report-print-header').textContent).toContain('ارز:همه ارزها');
 
     await act(async () => { fireEvent.change(screen.getByDisplayValue('همه ارزها'), { target: { value: 'USD' } }); });
     await waitFor(() => expect(ledgerUrls()).toHaveLength(2));
     expect(lastLedgerQuery().get('currency')).toBe('USD');
     await waitFor(() => expect(balanceText()).toContain('۳٬۰۰۰ دلار'));
     expect(balanceText()).not.toContain('۱۲٬۵۰۰٬۰۰۰');
+    expect(screen.getByTestId('report-print-header').textContent).toContain('ارز:فقط دلار');
   });
 
   it('«this year» and «this month» start on the first day of the Jalali year and month, reload, and the header shows the loaded range', async () => {
     renderView(<PartyLedgerReportView initialPartyId={7} />);
-    await screen.findByText('صورت‌حساب مالی طرف‌حساب');
+    await screen.findByRole('heading', { level: 2, name: 'صورت‌حساب مالی طرف‌حساب' });
     expect(rangeText()).toContain('ابتدای دوره الی امروز');
 
     await act(async () => { fireEvent.click(screen.getByText('سال جاری')); });
@@ -91,7 +94,7 @@ describe('party statement opened from the aging report (D-03)', () => {
       ? { data: [{ id: 7, name: 'پرسنل هفت', partyType: 'personnel' }, party] }
       : ledgerFor(url)));
     renderView(<PartyLedgerReportView initialPartyId={7} initialPartyType="supplier" />);
-    await screen.findByText('صورت‌حساب مالی طرف‌حساب');
+    await screen.findByRole('heading', { level: 2, name: 'صورت‌حساب مالی طرف‌حساب' });
     await waitFor(() => expect(ledgerUrls()).toHaveLength(1));
     expect(lastLedgerQuery().get('partyType')).toBe('customer');
     expect(lastLedgerQuery().get('partyName')).toBe('سارا احمدی');

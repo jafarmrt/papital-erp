@@ -16,6 +16,7 @@ import { useCompanyName } from '../../hooks/useCompanyName';
 import { useViewerIdentity } from '../../contexts/AuthContext';
 import { payrollDutyRefusal } from '../../lib/payroll/payrollDuties';
 import { DialogLayer } from '../common/DialogLayer';
+import { CodeText } from '../common/CodeText';
 
 type PaymentTarget = NonNullable<ComponentProps<typeof PayrollPaymentModal>['payroll']>;
 
@@ -174,7 +175,7 @@ export function PieceworkPayslipModal({
             </div>
             <div>
               <span className="text-slate-500 font-bold block">کد پرسنلی / عنوان شغلی:</span>
-              <span className="font-bold text-slate-800 mt-0.5 block">{viewingPayroll.personnelCode || '---'} ({viewingPayroll.jobTitle || 'نامشخص'})</span>
+              <span className="font-bold text-slate-800 mt-0.5 block"><CodeText value={viewingPayroll.personnelCode} fallback="---" /> ({viewingPayroll.jobTitle || 'نامشخص'})</span>
             </div>
             <div>
               <span className="text-slate-500 font-bold block">بانک / شماره کارت:</span>

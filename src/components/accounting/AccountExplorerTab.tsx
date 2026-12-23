@@ -1,13 +1,16 @@
 import { useState, useMemo } from 'react';
 import { Layers, ChevronLeft, Search, Printer, Download, Eye, ArrowUpRight, ArrowDownLeft, User, Users, FolderKanban, RotateCcw, FileText, X } from 'lucide-react';
 import { JalaliDateInput } from '../common/JalaliDateInput';
-import { formatPersianNumber, formatPersianDate, getTodayJalaliDate, formatPersianCode } from '../../utils';
+import { codeInText, formatPersianNumber, formatPersianDate, getTodayJalaliDate } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { accountExplorerFileName } from '../../lib/accounting/accountingExport';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { SearchableSelect } from '../SearchableSelect';
 import { fetchExplorerLedgerRows, useExplorerLedgerQuery, type ExplorerLedgerParams, type ExplorerLedgerRow } from '../../hooks/accounting/useAccountExplorerQueries';
 import { accountCardPageCount } from '../../lib/accounting/accountCard';
 import { ListPager } from '../common/ListPager';
+import { ReportPrintHeader } from '../reports/ReportPrintHeader';
+import { periodText } from './reports/FinancialPrintHeader';
 import { usePrintSnapshot } from '../../hooks/usePrintSnapshot';
 import { toast } from 'react-hot-toast';
 import { useVoucherDetailLoader } from '../../hooks/accounting/useVoucherQueries';
@@ -30,6 +33,12 @@ interface AccountExplorerTabProps {
 
 type VoucherItemRow = ExplorerLedgerRow;
 
+const DETAILED_TYPE_LABELS: Record<string, string> = {
+  customer: 'مشتریان و خریداران',
+  supplier: 'تامین‌کنندگان و فروشندگان مواد اولیه',
+  personnel: 'پرسنل و همکاران کارگاه',
+  bank_account: 'حساب‌های بانکی و صندوق‌ها',
+};
 const explorerPersonnelOption = (p: Personnel) => ({ value: String(p.id), label: `${p.fullName} (${p.jobTitle || 'پرسنل'})` });
 const explorerCustomerOption = (c: Customer) => ({ value: String(c.id), label: `${c.name} ${c.city ? `(${c.city})` : ''}` });
 const explorerSupplierOption = (c: Customer) => ({
@@ -60,6 +69,16 @@ export function AccountExplorerTab({
   const [selectedDetailedEntityId, setSelectedDetailedEntityId] = useState<string>('');
   const [selectedFilterAccountId, setSelectedFilterAccountId] = useState<string>('');
   const [detailedSearchName, setDetailedSearchName] = useState<string>('');
+
+  // the chosen party by name, for the printed heading: a period without a movement has no row that names it
+  const [pickedEntityName, setPickedEntityName] = useState('');
+  const pickEntity = (id: string, raw?: { name?: string; fullName?: string }) => {
+    const listed = detailedType === 'personnel' ? personnelList.find(p => String(p.id) === id)?.fullName
+      : detailedType === 'bank_account' ? bankAccounts.find(b => String(b.id) === id)?.title
+      : customers.find(c => String(c.id) === id)?.name;
+    setSelectedDetailedEntityId(id);
+    setPickedEntityName(id ? listed ?? raw?.name ?? raw?.fullName ?? '' : '');
+  };
 
   // Segregated customers vs suppliers
   const supplierEntities = useMemo(() => {
@@ -174,6 +193,12 @@ export function AccountExplorerTab({
   const selectedGeneralObj = useMemo(() => safeAccounts.find(a => a.id === selectedGeneralId), [safeAccounts, selectedGeneralId]);
   const selectedSubsidiaryObj = useMemo(() => safeAccounts.find(a => a.id === selectedSubsidiaryId), [safeAccounts, selectedSubsidiaryId]);
 
+  const shownAccount = activeMode === 'hierarchy'
+    ? selectedSubsidiaryObj ?? selectedGeneralObj ?? selectedGroupObj
+    : safeAccounts.find(a => a.id === Number(selectedFilterAccountId));
+
+  const shownParty = ledgerParams.detailedId ? pickedEntityName || transactions.find(t => !t.isOpening)?.detailedName : '';
+
   // Reset drilldown
   const handleResetBreadcrumbs = () => {
     setSelectedGroupId(null);
@@ -229,6 +254,18 @@ export function AccountExplorerTab({
 
   return (
     <div className="space-y-6 font-farsi text-right">
+      <ReportPrintHeader
+        wide
+        title="مرور حساب‌ها و گردش حساب"
+        meta={[
+          ['حساب', shownAccount ? `${codeInText(shownAccount.code)} ${shownAccount.name}` : 'همه'],
+          ...(shownParty ? [['طرف حساب / تفصیلی', shownParty] as [string, string]]
+            : ledgerParams.detailedType ? [['نوع تفصیلی', DETAILED_TYPE_LABELS[ledgerParams.detailedType] ?? ledgerParams.detailedType] as [string, string]] : []),
+          ...(ledgerParams.detailedName ? [['نام تفصیلی شامل', `«${ledgerParams.detailedName}»`] as [string, string]] : []),
+          ['دوره', periodText({ startDate, endDate })],
+          ['مبلغ‌ها', curLbl],
+        ]}
+      />
       {/* Top Header & View Modes Switcher */}
       <div className="bg-white dark:bg-slate-800 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm space-y-4 no-print">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -289,17 +326,14 @@ export function AccountExplorerTab({
                 className="px-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl text-slate-900 dark:text-white font-medium"
               >
                 <option value="all">همه انواع تفصیلی‌ها</option>
-                <option value="customer">مشتریان و خریداران</option>
-                <option value="supplier">تامین‌کنندگان و فروشندگان مواد اولیه</option>
-                <option value="personnel">پرسنل و همکاران کارگاه</option>
-                <option value="bank_account">حساب‌های بانکی و صندوق‌ها</option>
+                {Object.entries(DETAILED_TYPE_LABELS).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
               </select>
 
               {/* Specific Entity Select */}
               {detailedType === 'customer' && (
                 <SearchableSelect
                   value={selectedDetailedEntityId}
-                  onChange={(val) => setSelectedDetailedEntityId(val)}
+                  onChange={pickEntity}
                   className="w-64"
                   placeholder="جست‌وجو یا انتخاب مشتری..."
                   options={((customerEntities.length > 0 ? customerEntities : customers)).map(explorerCustomerOption)}
@@ -312,7 +346,7 @@ export function AccountExplorerTab({
               {detailedType === 'supplier' && (
                 <SearchableSelect
                   value={selectedDetailedEntityId}
-                  onChange={(val) => setSelectedDetailedEntityId(val)}
+                  onChange={pickEntity}
                   className="w-64"
                   placeholder="جست‌وجو یا انتخاب تامین‌کننده..."
                   options={((supplierEntities.length > 0 ? supplierEntities : customers)).map(explorerSupplierOption)}
@@ -325,7 +359,7 @@ export function AccountExplorerTab({
               {detailedType === 'personnel' && (
                 <SearchableSelect
                   value={selectedDetailedEntityId}
-                  onChange={(val) => setSelectedDetailedEntityId(val)}
+                  onChange={pickEntity}
                   className="w-64"
                   placeholder="جست‌وجو یا انتخاب پرسنل..."
                   options={(Array.isArray(personnelList) ? personnelList : []).map(explorerPersonnelOption)}
@@ -338,7 +372,7 @@ export function AccountExplorerTab({
               {detailedType === 'bank_account' && (
                 <SearchableSelect
                   value={selectedDetailedEntityId}
-                  onChange={(val) => setSelectedDetailedEntityId(val)}
+                  onChange={pickEntity}
                   className="w-64"
                   placeholder="جست‌وجو یا انتخاب حساب بانکی..."
                   options={(Array.isArray(bankAccounts) ? bankAccounts : []).map((b) => ({
@@ -358,7 +392,7 @@ export function AccountExplorerTab({
                 {safeAccounts
                   .filter(a => a.level === 'subsidiary' || a.level === 'general')
                   .map((a, idx) => (
-                    <option key={`acc-flt-${a.id || idx}-${idx}`} value={a.id}>{formatPersianCode(a.code)} - {a.name}</option>
+                    <option key={`acc-flt-${a.id || idx}-${idx}`} value={a.id}>{codeInText(a.code)} - {a.name}</option>
                   ))
                 }
               </select>
@@ -426,7 +460,8 @@ export function AccountExplorerTab({
 
             <button
               onClick={() => { void handlePrint(); }}
-              disabled={ledgerPrint.loading}
+              // while another selection is read, the rows of the earlier one are still on screen
+              disabled={ledgerPrint.loading || isLoadingTransactions}
               className="px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition flex items-center gap-1.5 cursor-pointer"
             >
               <Printer size={14} />
@@ -474,7 +509,7 @@ export function AccountExplorerTab({
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
               >
-                <span className="font-mono text-[11px] text-indigo-500">[{formatPersianCode(selectedGroupObj.code)}]</span>
+                <span className="font-mono text-[11px] text-indigo-500">[<CodeText value={selectedGroupObj.code} />]</span>
                 <span>{selectedGroupObj.name}</span>
               </button>
             </>
@@ -491,7 +526,7 @@ export function AccountExplorerTab({
                     : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                 }`}
               >
-                <span className="font-mono text-[11px] text-indigo-500">[{formatPersianCode(selectedGeneralObj.code)}]</span>
+                <span className="font-mono text-[11px] text-indigo-500">[<CodeText value={selectedGeneralObj.code} />]</span>
                 <span>{selectedGeneralObj.name}</span>
               </button>
             </>
@@ -501,7 +536,7 @@ export function AccountExplorerTab({
             <>
               <ChevronLeft size={14} className="text-slate-400" />
               <div className="font-bold bg-indigo-600 text-white px-2.5 py-1 rounded-lg flex items-center gap-1">
-                <span className="font-mono text-[11px]">[{formatPersianCode(selectedSubsidiaryObj.code)}]</span>
+                <span className="font-mono text-[11px]">[<CodeText value={selectedSubsidiaryObj.code} />]</span>
                 <span>{selectedSubsidiaryObj.name}</span>
               </div>
             </>
@@ -538,7 +573,7 @@ export function AccountExplorerTab({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md">
-                    کد {formatPersianCode(grp.code)}
+                    کد <CodeText value={grp.code} />
                   </span>
                   <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:-translate-x-1" />
                 </div>
@@ -561,7 +596,7 @@ export function AccountExplorerTab({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md">
-                    کد کل {formatPersianCode(gen.code)}
+                    کد کل <CodeText value={gen.code} />
                   </span>
                   <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 transition-transform group-hover:-translate-x-1" />
                 </div>
@@ -584,7 +619,7 @@ export function AccountExplorerTab({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md">
-                    کد معین {formatPersianCode(sub.code)}
+                    کد معین <CodeText value={sub.code} />
                   </span>
                   <ChevronLeft className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 transition-transform group-hover:-translate-x-1" />
                 </div>
@@ -705,7 +740,7 @@ export function AccountExplorerTab({
                       {formatPersianDate(item.date)}
                     </td>
                     <td className="py-3 px-3 font-medium">
-                      {item.accountCode && <span className="font-mono text-[11px] text-slate-500 ml-1">[{formatPersianCode(item.accountCode)}]</span>}
+                      {item.accountCode && <span className="font-mono text-[11px] text-slate-500 ml-1">[<CodeText value={item.accountCode} />]</span>}
                       <span>{item.accountName}</span>
                     </td>
                     <td className="py-3 px-3">
@@ -806,7 +841,7 @@ export function AccountExplorerTab({
                       <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-700/40">
                         <td className="p-2.5 text-center font-mono text-slate-400">{formatPersianNumber(idx + 1)}</td>
                         <td className="p-2.5 font-medium">
-                          <span className="font-mono text-[11px] text-indigo-600 ml-1">[{formatPersianCode(it.accountCode)}]</span>
+                          <span className="font-mono text-[11px] text-indigo-600 ml-1">[<CodeText value={it.accountCode} />]</span>
                           <span>{it.accountName}</span>
                         </td>
                         <td className="p-2.5">{it.detailedName || '-'}</td>

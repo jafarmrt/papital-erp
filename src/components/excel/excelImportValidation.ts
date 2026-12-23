@@ -1,4 +1,5 @@
 import { Category, Item } from '../../types';
+import { codeInText } from '../../utils';
 import { PreviewRow } from './types';
 import { ITEM_EXCEL_TYPE_LABELS, newItemStockWithoutCost, newItemTypeOf, parseItemTypeCell, parseNumberCell, stockColumnsOf, type ItemExcelType } from '../../lib/items/itemExcelCells';
 import { ITEM_WAC_COLUMN, WAC_COLUMNS } from '../../lib/items/excelPriceColumns';
@@ -135,7 +136,7 @@ export function validateExcelRows(
         const basePrefix = expectedPrefix.toLowerCase().replace(/-$/, '');
         if (!cleanCode.toLowerCase().includes(basePrefix)) {
           hasPrefixMismatch = true;
-          issues.push(`کد «${cleanCode}» شامل پیشوند دسته‌بندی «${expectedPrefix}» نیست.`);
+          issues.push(`کد «${codeInText(cleanCode)}» شامل پیشوند دسته‌بندی «${expectedPrefix}» نیست.`);
         }
       }
     }
@@ -150,7 +151,7 @@ export function validateExcelRows(
     const dbMatch = dbNameMap.get(cleanName.toLowerCase());
     if (dbMatch && dbMatch.code !== cleanCode && marked !== Number(dbMatch.id)) {
       isDuplicateInDb = true;
-      issues.push(`کالایی با نام «${cleanName}» قبلاً با کد «${dbMatch.code}» در سامانه ثبت شده است.`);
+      issues.push(`کالایی با نام «${cleanName}» قبلاً با کد «${codeInText(dbMatch.code)}» در سامانه ثبت شده است.`);
     }
 
     return {

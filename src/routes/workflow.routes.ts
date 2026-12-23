@@ -39,6 +39,9 @@ const myTasksQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(MY_TASKS_MAX_LIMIT).default(50),
     // v11 6.3p (U6): the reader's pending task on one instance, for a task notice's link
     instanceId: z.coerce.number().int().positive().optional(),
+    // full review, package 9: the inbox is filtered here, so its pages count what is shown
+    entityType: z.string().trim().max(60).optional(),
+    search: z.string().trim().max(200).optional(),
   }).passthrough(),
 });
 
@@ -72,6 +75,8 @@ router.get('/tasks/my-tasks', authorizePermission(...WORKFLOW_INBOX_PERMISSIONS)
     page: query.page,
     limit: query.limit,
     instanceId: query.instanceId,
+    entityType: query.entityType,
+    search: query.search,
   });
   res.json(result);
 }));

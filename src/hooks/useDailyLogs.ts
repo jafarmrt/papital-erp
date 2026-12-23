@@ -348,6 +348,8 @@ export function useDailyLogs(user: User) {
     activeTab,
     setActiveTab,
     searchQuery,
+    /** the search the rows on screen were read for */
+    listSearch: debouncedSearch,
     setSearchQuery,
     selectedWorkMode,
     setSelectedWorkMode,
@@ -365,6 +367,8 @@ export function useDailyLogs(user: User) {
     setSummarySelectedUserId,
     summaryReportData,
     summaryLoading,
+    /** the rows on screen are still of the earlier filters, so they can't go on paper under the new ones */
+    printWaits: onSummary ? summaryLoading : loading,
     selectedUserLogsModal,
     setSelectedUserLogsModal,
     isModalOpen,

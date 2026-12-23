@@ -4,7 +4,8 @@ import { API_URL } from '../../../api';
 import { useHasPermission } from '../../../contexts/AuthContext';
 import { PAGE_IMAGE_OPTIONS_PAGE_SIZE, usePageImageOptionsQuery } from '../../../hooks/queries/useStorefrontPageQueries';
 import { formatPersianNumber } from '../../../utils/persianNumber';
-import { errorMessageOf, formatPersianCode } from '../../../utils';
+import { errorMessageOf } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 
 /**
  * v12 phase 10b: an image of a page, chosen from the media library (any image with a light version). The thumbnails are
@@ -38,7 +39,7 @@ export function LibraryImageList({ value, onPick }: { value: number | null; onPi
             <button type="button" aria-pressed={value === o.id} onClick={() => onPick(o.id, o.title)}
               className={`block w-full overflow-hidden rounded-xl border text-start ${value === o.id ? 'border-sky-700 ring-2 ring-sky-700' : 'border-slate-200'}`}>
               <img src={libraryThumbUrl(o.id)} alt="" loading="lazy" className="aspect-square w-full bg-slate-100 object-cover" />
-              <span className="block truncate px-1.5 py-1 text-xs text-slate-600">{o.itemCode ? formatPersianCode(o.itemCode) : o.title || o.section}</span>
+              <span className="block truncate px-1.5 py-1 text-xs text-slate-600">{o.itemCode ? <CodeText value={o.itemCode} /> : o.title || o.section}</span>
             </button>
           </li>
         ))}

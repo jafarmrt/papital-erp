@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { RefreshCw, Package, CheckCircle2, Circle, Info, CheckSquare, Square } from 'lucide-react';
-import { toPersianDigits, formatPersianCode } from '../../utils';
+import { toPersianDigits } from '../../utils';
 import { useProjectPermissions } from '../../hooks/useProjectPermissions';
 import { useProductProgressTicks } from '../../hooks/useProductProgressTicks';
 import { cellWorkOf, splitStageColumns } from '../../lib/projects/progressTicks';
@@ -9,6 +9,7 @@ import { ProgressSummary } from './progress/ProgressSummary';
 import { StaleProgressNotice } from './progress/StaleProgressNotice';
 import { ProgressMatrixToolbar, type ProgressFilter } from './progress/ProgressMatrixToolbar';
 import { normalizeSearchText } from '../../lib/search/searchText';
+import { CodeText } from '../common/CodeText';
 
 // V3.1.5 — تب «پیشرفت به تفکیک کد کالا» (ماتریسی SKU × مرحله + فیلتر، انتخاب ردیف و عملیات دسته‌ای)
 // مدل: هر ردیف = یک SKU (کد کالا × کمیت)؛ وضعیت هر مرحله دودویی (تمام/ناتمام)؛
@@ -236,10 +237,10 @@ export default function ProjectProductProgressTab({ projectId, onUpdate, onDirty
                       </td>
                       <td className="p-2.5 font-mono font-bold text-amber-900 sticky right-0 bg-white/95 z-10 border-l border-slate-100">
                         <div className="flex items-center gap-1.5">
-                          <span>{formatPersianCode(p.item_code) || <span className="text-red-600 font-bold">بدون کد!</span>}</span>
+                          <span><CodeText value={p.item_code} fallback={<span className="text-red-600 font-bold">بدون کد!</span>} /></span>
                           {p.customer_code && (
                             <span className="text-[9px] font-mono text-slate-500 bg-slate-100 px-1 py-0.2 rounded border border-slate-200" title="کد مشتری">
-                              {p.customer_code}
+                              <CodeText value={p.customer_code} />
                             </span>
                           )}
                         </div>

@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react';
-import { formatCurrencyLabel, formatPersianCode, formatPersianNumber, formatPersianPrice } from '../../../utils';
+import { formatCurrencyLabel, formatPersianNumber, formatPersianPrice } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { printLineAmounts } from '../../../lib/invoices/invoicePrintTotals';
 import type { InvoiceDocItem } from '../../../lib/invoices/invoiceForm';
 import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
@@ -58,7 +59,7 @@ export function InvoiceLinesList({ lines, currency, amountDecimals, warehouses, 
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-bold text-sm text-slate-800 break-words">{d.item.name}</p>
-                  <p className="text-[11px] text-slate-500 font-mono" dir="ltr">{formatPersianCode(d.item.code)}</p>
+                  <p className="text-[11px] text-slate-500 font-mono" dir="ltr"><CodeText value={d.item.code} /></p>
                   {wh && <p className="text-[11px] text-slate-500">انبار: {wh}</p>}
                   <ShortageNote shortage={shortages?.[i]} unit={d.item.unit} />
                 </div>
@@ -105,7 +106,7 @@ export function InvoiceLinesList({ lines, currency, amountDecimals, warehouses, 
             const wh = lineWarehouseName(d, warehouses);
             return (
               <tr key={i} className="hover:bg-slate-50">
-                <td className="p-3 font-mono text-slate-500" dir="ltr">{formatPersianCode(d.item.code)}</td>
+                <td className="p-3 font-mono text-slate-500" dir="ltr"><CodeText value={d.item.code} /></td>
                 <td className="p-3 font-bold text-slate-800">
                   {d.item.name}
                   {wh && <span className="block text-[11px] font-normal text-slate-500">انبار: {wh}</span>}

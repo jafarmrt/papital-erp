@@ -3,7 +3,8 @@ import { Edit3, Trash2, Clock, Check, FileText, Search, Package, Copy, Building2
 import { CRMLead, CRMActivity, Item } from '../../types';
 import { getActivityTypeBadge } from './CRMFollowupsView';
 import { ActivityRowActions } from './ActivityRowActions';
-import { formatPersianNumber, formatPersianPhone, formatPersianDate, formatPersianCode } from '../../utils';
+import { formatPersianNumber, formatPersianPhone, formatPersianDate, formatPersianCode, codeInText } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { toast } from 'react-hot-toast';
 import { copyToClipboard } from '../../utils/clipboard';
@@ -400,7 +401,7 @@ export function CRMLeadDrawer({
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-mono font-bold">
-                              {formatPersianCode(item.code)}
+                              <CodeText value={item.code} />
                             </span>
                             <h5 className="font-bold text-xs text-slate-900">{item.name}</h5>
                           </div>
@@ -439,12 +440,12 @@ export function CRMLeadDrawer({
                       <div className="flex items-center justify-between pt-1 text-[10px] text-slate-500">
                         <span>
                           {/* v10.1.51 (OBS-R2-26): the item pick list carries no sale price, so the item code is shown, not «بدون قیمت» */}
-                          کد کالا: {formatPersianCode(item.code)}
+                          کد کالا: <CodeText value={item.code} />
                         </span>
                         <button
                           onClick={() => {
                             void copyToClipboard(`${item.code} - ${item.name}`).then(ok => {
-                              if (ok) toast.success(`کد و نام کالا کپی شد: ${formatPersianCode(item.code)}`);
+                              if (ok) toast.success(`کد و نام کالا کپی شد: ${codeInText(item.code)}`);
                               else toast.error('کپی در کلیپ‌بورد ممکن نشد');
                             });
                           }}

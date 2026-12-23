@@ -19,7 +19,7 @@ import { NO_VOUCHER_TREASURY_PERMISSION } from '../../lib/noVoucherPermission';
 import { toast } from 'react-hot-toast';
 import { 
   formatCurrencyLabel,
-  formatPersianCode,
+  codeInText, formatPersianCode,
   formatPersianDate,
   formatPersianPrice, 
   getTodayJalaliDate, 
@@ -460,7 +460,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
                   <option value="">انتخاب حساب / صندوق...</option>
                   {usableAccounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.title} {acc.bankName ? `(${acc.bankName})` : ''} - کد {toPersianDigits(acc.code)} - {formatCurrencyLabel(accountCurrencyOf(acc))}
+                      {acc.title} {acc.bankName ? `(${acc.bankName})` : ''} - کد {codeInText(acc.code)} - {formatCurrencyLabel(accountCurrencyOf(acc))}
                     </option>
                   ))}
                 </select>

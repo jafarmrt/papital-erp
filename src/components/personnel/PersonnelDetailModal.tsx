@@ -3,6 +3,7 @@ import { Personnel } from '../../types';
 import { NobitexPasswordValue } from './NobitexPasswordFields';
 import { formatPersianCode, formatPersianPhone, formatPersianNationalId, formatPersianDate } from '../../utils';
 import { DialogLayer } from '../common/DialogLayer';
+import { CodeText } from '../common/CodeText';
 
 interface PersonnelDetailModalProps {
   isOpen: boolean;
@@ -45,7 +46,7 @@ export function PersonnelDetailModal({
                 )}
               </div>
               <p className="text-xs text-slate-300 font-normal mt-0.5">
-                {personnel.jobTitle || 'عنوان شغلی تعریف نشده'} | کد پرسنلی: {personnel.personnelCode || '---'}
+                {personnel.jobTitle || 'عنوان شغلی تعریف نشده'} | کد پرسنلی: <CodeText value={personnel.personnelCode} fallback="---" />
               </p>
             </div>
           </div>

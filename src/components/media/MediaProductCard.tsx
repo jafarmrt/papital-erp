@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ImageOff, Image as ImageIcon, Film } from 'lucide-react';
-import { formatPersianCode, formatPersianNumber } from '../../utils';
+import { formatPersianNumber } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { mediaFileUrl, type MediaProductRow } from '../../lib/media/mediaApi';
 import { SafeImage } from '../SafeImage';
 
@@ -29,7 +30,7 @@ export function MediaProductCard({ row }: { row: MediaProductRow }) {
         )}
       </div>
       <div className="p-3 flex flex-col gap-1 flex-1">
-        <span className="text-[11px] font-mono text-slate-500">{formatPersianCode(row.code)}</span>
+        <span className="text-[11px] font-mono text-slate-500"><CodeText value={row.code} /></span>
         <span className="text-sm font-bold text-slate-800 line-clamp-2">{row.name}</span>
         {row.collections.length > 0 && (
           <span className="text-[11px] text-slate-500 truncate">{row.collections.join('، ')}</span>

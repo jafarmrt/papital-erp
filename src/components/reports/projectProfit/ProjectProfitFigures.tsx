@@ -5,7 +5,8 @@ import {
   PROJECT_PROFIT_GAP_NOTES, isZeroAmount, projectCostLines, projectProfitExplanations, projectProfitWarnings, projectSingleProduct,
   type ProjectProfitProduct, type ProjectProfitRow, type WagePair,
 } from '../../../lib/reports/projectProfitReport';
-import { formatPersianCode, formatPersianNumber } from '../../../utils';
+import { formatPersianNumber } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 
 /**
  * v12: the cost, sales and profit of one project, on its own page and under its row in «سود پروژه‌ها». Each table adds up from
@@ -120,7 +121,7 @@ function ProductRow({ product, money }: { product: ProjectProfitProduct; money: 
     <tr>
       <td className={`${CELL} min-w-[9rem] print:min-w-0`}>
         <span className="font-bold">{product.name}</span>
-        {product.code && <span className={`${SMALL} font-mono`}>{formatPersianCode(product.code)}</span>}
+        {product.code && <span className={`${SMALL} font-mono`}><CodeText value={product.code} /></span>}
       </td>
       <td className={NUMBER}>
         {number(product.delivered)}

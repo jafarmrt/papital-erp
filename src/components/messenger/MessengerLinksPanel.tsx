@@ -9,7 +9,8 @@ import {
   useIssueLinkCodeMutation, useMyMessengerLinksQuery, useRefreshMyMessengerLinks, useSendTestMessageMutation, useUnlinkMessengerMutation,
 } from '../../hooks/queries/useMessengerQueries';
 import { formatPersianDateTime } from '../../utils/dateUtils';
-import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber';
+import { formatPersianNumber } from '../../utils/persianNumber';
+import { CodeText } from '../common/CodeText';
 import { errorMessageOf } from '../../utils';
 import { MessengerPreferencesList } from './MessengerPreferencesList';
 
@@ -25,7 +26,7 @@ function LinkCodeBox({ issued }: { issued: LinkCodeIssued }) {
   return (
     <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-slate-700 space-y-2">
       <p className="font-bold">کد اتصال شما:</p>
-      <p className="text-2xl font-black text-slate-900 text-center" dir="ltr">{formatPersianCode(issued.code)}</p>
+      <p className="text-2xl font-black text-slate-900 text-center" dir="ltr"><CodeText value={issued.code} /></p>
       <ol className="list-decimal pr-5 space-y-1 leading-6">
         <li>ربات {label} پاپیتال را باز کنید{issued.botUsername ? <span dir="ltr"> (@{issued.botUsername})</span> : null}.</li>
         <li>دکمه «شروع» را بزنید. اگر کد خودکار فرستاده نشد، همین کد را برای ربات بفرستید.</li>

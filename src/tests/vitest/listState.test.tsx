@@ -103,7 +103,7 @@ describe('screens whose read failed', () => {
   const noop = () => undefined;
   const screens: Array<[string, ReactElement, string]> = [
     ['categories', <CategoriesTab categories={[]} read={readFailed()} onOpenCreateModal={noop} onOpenEditModal={noop} onDeleteCategory={noop} />, 'هیچ دسته‌بندی ثبت نشده است.'],
-    ['trial balance', <TrialBalanceView {...({ filteredTrialRows: [], loading: false, trialTotals: { isBalanced: true, diff: 0 } } as unknown as ComponentProps<typeof TrialBalanceView>)} read={readFailed()} />, 'کاملاً متوازن است'],
+    ['trial balance', <TrialBalanceView {...({ filteredTrialRows: [], loading: false, trialLevel: 'all', trialCols: '4', period: { startDate: '', endDate: '' }, trialTotals: { isBalanced: true, diff: 0 } } as unknown as ComponentProps<typeof TrialBalanceView>)} read={readFailed()} />, 'کاملاً متوازن است'],
     ['income statement', <IncomeStatementView incomeStatement={null} read={readFailed()} startDate="" endDate="" onPeriodChange={noop} onApplyIncomeFilter={noop} />, 'ثبتی یافت نشد'],
     ['piecework titles', <PieceworkTasksTab {...({ tasksList: [], categoriesList: [] } as unknown as ComponentProps<typeof PieceworkTasksTab>)} read={readFailed()} />, 'یافت نشد'],
     ['colleagues of today', <OnlineColleaguesCard colleagues={[]} loading={false} read={readFailed()} />, 'هنوز همکار دیگری امروز نیامده است.'],

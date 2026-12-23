@@ -28,7 +28,7 @@ afterEach(cleanup);
 describe('inbox requisition card (TD-1178)', () => {
   it('shows the requisition code, not its row id', () => {
     render(<MemoryRouter><ApprovalInboxPage /></MemoryRouter>);
-    expect(screen.getByText(/PR-1405-0006/)).toBeTruthy();
+    expect(screen.getByText('PR-۱۴۰۵-۰۰۰۶')).toBeTruthy();
     expect(screen.queryByText(new RegExp(ROW_ID_LABEL))).toBeNull();
   });
   it('shows a normal priority as normal, not medium', () => {

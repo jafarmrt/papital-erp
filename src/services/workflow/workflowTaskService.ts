@@ -12,11 +12,12 @@ import { lockWorkflowEntity, workflowContentEditors } from './workflowTransition
 import { WorkflowDelegationService, type ActingDelegation } from './workflowDelegationService.js';
 import { snapshotTransitionsOf } from './workflowSnapshot.js';
 import { isSystemAdminRole } from '../../lib/permissions/permissionCatalog.js';
-import { completedByUserCondition, completedTasksOf, inboxEntityFields } from './workflowInboxRows.js';
+import { completedByUserCondition, completedTasksOf, inboxEntityFields, instancesByRecordNumber } from './workflowInboxRows.js';
 import { NotFoundError, ConflictError, ValidationError, ForbiddenError } from '../../errors/customErrors.js';
 import { holdsWorkflowExecuteKey } from '../../lib/permissions/workflowPermissions.js';
 import { OPEN_WORKFLOW_INSTANCE_STATUSES } from './transitionRoles.js';
 import { effectivePermissionKey } from './removedPermissionKeys.js';
+import { searchMatches } from '../../lib/search/searchText.js';
 
 /** v9.0.34 (TD-444): کاربر کارتابل و مجوزهایی که موتور برای او و تفویض‌کنندگانش می‌خواند */
 interface TaskSigner {
@@ -66,6 +67,9 @@ export class WorkflowTaskService {
     limit?: number;
     /** v11 6.3p (U6): only the reader's task on this workflow instance (a task notice's link), whatever page it is on */
     instanceId?: number;
+    /** only tasks of this record type, and only those whose title, note or record number (the one on the card) holds the text */
+    entityType?: string;
+    search?: string;
   }) {
     const userId = params.userId;
     const userRole = (params.userRole || '').trim().toLowerCase();
@@ -73,11 +77,16 @@ export class WorkflowTaskService {
     const page = Math.max(1, Math.floor(Number(params.page) || 1));
     const limit = Math.min(MY_TASKS_MAX_LIMIT, Math.max(1, Math.floor(Number(params.limit) || 50)));
     const offset = (page - 1) * limit;
-    if (filter === 'completed') return completedTasksOf(userId, page, limit);
+    if (filter === 'completed') return completedTasksOf(userId, page, limit, params);
 
-    const matched = (await WorkflowTaskService.pendingTasksOf(userId, userRole, params.userPermissions))
+    const mine = (await WorkflowTaskService.pendingTasksOf(userId, userRole, params.userPermissions))
       .filter(m => filter === 'overdue' ? m.isOverdue : filter === 'delegated' ? !!m.delegationInfo : true)
-      .filter(m => !params.instanceId || m.instance.id === params.instanceId);
+      .filter(m => !params.instanceId || m.instance.id === params.instanceId)
+      .filter(m => !params.entityType || m.instance.entityType === params.entityType);
+    const byNumber = params.search ? await instancesByRecordNumber(mine.map(m => m.instance.id), params.search) : null;
+    const matched = byNumber
+      ? mine.filter(m => byNumber.has(m.instance.id) || searchMatches(params.search, m.task.title, m.task.description))
+      : mine;
     const total = matched.length;
     const pagedSlice = matched.slice(offset, offset + limit);
 

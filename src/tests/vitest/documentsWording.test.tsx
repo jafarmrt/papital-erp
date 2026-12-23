@@ -6,6 +6,7 @@ import { DocItemsTable } from '../../components/documents/DocItemsTable';
 import { reservationSourceLabel } from '../../hooks/documents/stockDocumentItemActions';
 import type { Item } from '../../types';
 import { STOCK_VOUCHER_DRAFT_NOTE } from '../../lib/documents/stockInLabels';
+import { codeInText } from '../../utils';
 
 // v9.0.346 (TD-803, finding B08-34): Persian text of the sales and stock document UI has no transliteration from the
 // review table, no English word, numbers inside messages in Persian digits, and the receipt summary says what the page does
@@ -79,8 +80,8 @@ describe('sales and stock document UI wording (TD-803)', () => {
   it('prints message quantities in Persian digits', () => {
     const found = lines.filter(l => RAW_NUMBER.test(l.code)).map(l => `${l.where}: ${l.code}`);
     expect(found).toEqual([]);
-    expect(reservationSourceLabel({ sourceType: 'project', projectCode: 'PRJ-7', projectTitle: 'پروژه آزمایشی', itemCode: 'NK-1', itemName: 'گردنبند', reservedQty: 4, unit: 'عدد' })).toBe('پروژه «PRJ-7» (۴ عدد)');
-    expect(reservationSourceLabel({ sourceType: 'proforma', projectCode: 'PF-12', projectTitle: '', itemCode: 'NK-1', itemName: 'گردنبند', reservedQty: 1.5, unit: 'متر' })).toBe('پیش‌فاکتور «PF-12» (۱٫۵ متر)');
+    expect(reservationSourceLabel({ sourceType: 'project', projectCode: 'PRJ-7', projectTitle: 'پروژه آزمایشی', itemCode: 'NK-1', itemName: 'گردنبند', reservedQty: 4, unit: 'عدد' })).toBe(`پروژه «${codeInText('PRJ-7')}» (۴ عدد)`);
+    expect(reservationSourceLabel({ sourceType: 'proforma', projectCode: 'PF-12', projectTitle: '', itemCode: 'NK-1', itemName: 'گردنبند', reservedQty: 1.5, unit: 'متر' })).toBe(`پیش‌فاکتور «${codeInText('PF-12')}» (۱٫۵ متر)`);
   });
 
   it('the receipt summary says stock changes on the final save and the voucher stays a draft', () => {

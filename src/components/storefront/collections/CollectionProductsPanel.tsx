@@ -9,6 +9,7 @@ import { PRODUCT_CARD_LIMITS } from '../../../lib/media/productCard';
 import type { CollectionProductRow } from '../../../lib/storefront/storefrontCollectionContracts';
 import { errorMessageOf } from '../../../utils';
 import { formatPersianCode, formatPersianNumber } from '../../../utils/persianNumber';
+import { CodeText } from '../../common/CodeText';
 import { SafeImage } from '../../SafeImage';
 
 /**
@@ -33,7 +34,7 @@ function ProductLine({ row, picked, onPick, disabled, note }: {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-xs font-bold text-slate-800">{row.name}</span>
-        <span className="block truncate text-xs text-slate-500">{formatPersianCode(row.code)}{row.category ? ` · ${row.category}` : ''}{note ? ` · ${note}` : ''}</span>
+        <span className="block truncate text-xs text-slate-500"><CodeText value={row.code} />{row.category ? ` · ${row.category}` : ''}{note ? ` · ${note}` : ''}</span>
       </span>
       <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${row.onSite ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
         {row.onSite ? 'روی سایت' : 'روی سایت نیست'}

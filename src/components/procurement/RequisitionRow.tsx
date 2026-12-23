@@ -1,6 +1,7 @@
 import { Building2, Check, Eye, ShoppingCart, Trash2 } from 'lucide-react';
 import type { PurchaseRequisition } from '../../types';
-import { formatPersianDate, formatPersianNumber, formatPersianCode } from '../../utils';
+import { formatPersianDate, formatPersianNumber } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { PillBadge } from '../common/PillBadge';
 import { REQUISITION_PRIORITY_BADGES, REQUISITION_PRIORITY_FALLBACK, REQUISITION_STATUS_BADGES, REQUISITION_STATUS_FALLBACK } from './requisitionBadges';
 import { canConsolidateRequisition, canDeleteRequisition, canOrderRequisition } from '../../lib/procurement/requisitionFields';
@@ -47,7 +48,7 @@ export function RequisitionRow({ req, access, isSelected, onToggleSelect, onView
 
       <td className="p-3" data-phone="title">
         <div className="flex items-center gap-2 mb-1">
-          <span className="font-mono font-black text-slate-900 text-sm">{formatPersianCode(req.code)}</span>
+          <span className="font-mono font-black text-slate-900 text-sm"><CodeText value={req.code} /></span>
           <PillBadge variants={REQUISITION_PRIORITY_BADGES} value={req.priority} fallback={REQUISITION_PRIORITY_FALLBACK} />
         </div>
         <span className="text-[11px] text-slate-400">ثبت: {req.requestedByName || 'نامشخص'}</span>
@@ -58,7 +59,7 @@ export function RequisitionRow({ req, access, isSelected, onToggleSelect, onView
         {req.projectName ? (
           <div className="flex items-center gap-1 text-[11px] text-blue-700">
             <Building2 className="w-3 h-3" />
-            <span>{req.projectName} ({formatPersianCode(req.projectCode) || ''})</span>
+            <span>{req.projectName} (<CodeText value={req.projectCode} fallback="" />)</span>
           </div>
         ) : (
           <span className="text-[11px] text-slate-400">خرید عمومی سازمان</span>

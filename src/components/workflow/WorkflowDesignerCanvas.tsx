@@ -16,7 +16,7 @@ import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { sameFormValues } from '../../lib/formValues';
 import { useEditedRecordDirty } from '../../hooks/useEditedRecordDirty';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
-import { formatPersianCode } from '../../utils';
+import { CodeText } from '../common/CodeText';
 
 interface WorkflowDesignerCanvasProps {
   definitionId: number;
@@ -323,7 +323,7 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
                 placeholder="عنوان گردش کار..."
               />
               <span className="text-xs bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 px-2.5 py-0.5 rounded-full font-mono">
-                کد: {formatPersianCode(def?.code)}
+                کد: <CodeText value={def?.code} />
               </span>
               <span className="text-xs bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 px-2 py-0.5 rounded">
                 نسخه {formatPersianNumber(def?.version || 1)}

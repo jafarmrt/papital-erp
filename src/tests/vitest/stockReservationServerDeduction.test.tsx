@@ -10,6 +10,7 @@ import type { DocItemRow } from '../../components/documents/DocItemsTable';
 import type { StockDocumentForm } from '../../hooks/documents/useStockDocumentForm';
 import type { StockDocumentReferenceData } from '../../hooks/documents/useStockDocumentReferenceData';
 import type { Item, User } from '../../types';
+import { codeInText } from '../../utils';
 
 // TD-233 (v7.0.102): رزرو پروژه حواله خروج در سرور کم می‌شود؛ فرم دیگر پروژه را جداگانه به‌روز نمی‌کند.
 const fetchJson = vi.fn();
@@ -91,7 +92,7 @@ describe('add all reserved items (TD-233)', () => {
   });
 
   it('names a proforma reservation as a proforma in the exit-limit message', () => {
-    expect(reservationSourceLabel(reservation({ sourceType: 'proforma', projectCode: 'PF-1', reservedQty: 1 }))).toBe('پیش‌فاکتور «PF-1» (۱ عدد)');
-    expect(reservationSourceLabel(reservation({ sourceType: 'project', projectCode: 'PRJ-8', reservedQty: 3 }))).toBe('پروژه «PRJ-8» (۳ عدد)');
+    expect(reservationSourceLabel(reservation({ sourceType: 'proforma', projectCode: 'PF-1', reservedQty: 1 }))).toBe(`پیش‌فاکتور «${codeInText('PF-1')}» (۱ عدد)`);
+    expect(reservationSourceLabel(reservation({ sourceType: 'project', projectCode: 'PRJ-8', reservedQty: 3 }))).toBe(`پروژه «${codeInText('PRJ-8')}» (۳ عدد)`);
   });
 });

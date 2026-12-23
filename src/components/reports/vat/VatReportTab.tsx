@@ -53,7 +53,7 @@ export function VatReportTab() {
       <div className="no-print">
         <ReportRangeFields range={{ from: params.from, to: params.to }} todayIso={todayIso} onChange={range => change(range)} />
       </div>
-      <ReportPrintHeader title={VAT_REPORT_TITLE} meta={report ? vatReportMeta(report) : []} />
+      <ReportPrintHeader wide title={VAT_REPORT_TITLE} meta={report ? vatReportMeta(report) : []} />
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
           <Loader2 className="w-5 h-5 animate-spin" />

@@ -4,7 +4,7 @@ import { fin } from '../../../lib/financialDecimal';
 import { AGING_ADVANCE_LABELS, AGING_BUCKETS, AGING_KIND_LABELS, AGING_PAST_DUE_LABEL, agingOverdue, type AgingReport } from '../../../lib/reports/agingReport';
 import { openBalanceOf } from '../../../lib/reports/openBalance';
 import { DUE_DATE_LABEL } from '../../../lib/transactions/documentDueDate';
-import { formatPersianNumber, toPersianDigits } from '../../../utils';
+import { formatPersianNumber, codeInText } from '../../../utils';
 import { OpenBalanceLines } from './OpenBalanceLines';
 
 /**
@@ -70,7 +70,7 @@ export function AgingSummary({ report, money }: { report: AgingReport; money: Re
           title="مانده خالص حساب"
           value={money.format(totals.balance) + unit}
           tone="text-slate-900 dark:text-white"
-          hint={`${report.account.name} (${toPersianDigits(report.account.code)})`}
+          hint={`${report.account.name} (${codeInText(report.account.code)})`}
         />
       </div>
       <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm space-y-2">

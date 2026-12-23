@@ -18,7 +18,8 @@ import {
   Users
 } from 'lucide-react';
 import { Personnel } from '../../types';
-import { formatPersianCode, formatPersianNumber, formatPersianPhone, formatPersianNationalId, normalizePhoneNumber } from '../../utils';
+import { codeInText, formatPersianNumber, formatPersianPhone, formatPersianNationalId, normalizePhoneNumber } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { ActionMenu } from '../ActionMenu';
 import toast from 'react-hot-toast';
 import { copyToClipboard } from '../../utils/clipboard';
@@ -221,7 +222,7 @@ export function PersonnelTable({
                   return (
                     <tr key={p.id} className="hover:bg-slate-50/80 transition-all text-slate-700 font-bold">
                       <td className="p-3 font-mono text-slate-900">
-                        {p.personnelCode ? formatPersianCode(p.personnelCode) : '---'}
+                        {p.personnelCode ? <CodeText value={p.personnelCode} /> : '---'}
                       </td>
                       <td className="p-3">
                         <div className="flex items-center gap-2">
@@ -321,7 +322,7 @@ export function PersonnelTable({
                               ...(p.personnelCode
                                 ? [
                                     {
-                                      label: `کپی کد پرسنلی (${p.personnelCode})`,
+                                      label: `کپی کد پرسنلی (${codeInText(p.personnelCode)})`,
                                       icon: Copy,
                                       onClick: () => {
                                         void copyToClipboard(p.personnelCode || '').then(ok => {

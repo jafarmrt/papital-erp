@@ -2,7 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import { fin } from '../../../lib/financialDecimal';
 import { INVENTORY_LAST_OUT_NOTE, INVENTORY_WORK_IN_PROGRESS_LABEL, type InventoryValueReport } from '../../../lib/reports/inventoryValueReport';
-import { formatPersianCode, formatPersianNumber } from '../../../utils';
+import { codeInText, formatPersianNumber } from '../../../utils';
 import { LedgerCheckPanel } from '../LedgerCheckPanel';
 
 /**
@@ -43,7 +43,7 @@ export function InventoryValueSummary({ report, money }: { report: InventoryValu
           <Card
             title={INVENTORY_WORK_IN_PROGRESS_LABEL}
             value={money.format(workInProgress.total) + unit}
-            hint={`بیرون از انبار و جدا از جمع؛ حساب ${workInProgress.account.name} (${formatPersianCode(workInProgress.account.code)})`}
+            hint={`بیرون از انبار و جدا از جمع؛ حساب ${workInProgress.account.name} (${codeInText(workInProgress.account.code)})`}
           />
         )}
       </div>

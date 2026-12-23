@@ -61,6 +61,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
     isSyncingBanks,
     stats,
     reads,
+    shownReports,
     accounts,
     treeAccounts,
     vouchers,
@@ -129,8 +130,8 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-5 sm:p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
+      {/* Page Header; package 9: a printed report has its own heading */}
+      <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-800 p-5 sm:p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-indigo-600/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
             <Calculator className="w-6 h-6" />
@@ -332,6 +333,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
               ledgerReport={ledgerReport}
               loading={loading}
               reads={reads}
+              shownReports={shownReports}
               onFetchTrialBalance={fetchTrialBalance}
               onFetchIncomeStatement={fetchIncomeStatement}
               onFetchBalanceSheet={fetchBalanceSheet}

@@ -3,6 +3,7 @@ import type { StockImportResult } from '../../lib/historyImport/stockHistoryImpo
 import type { ResolvedStockRow } from '../../lib/historyImport/stockSheet';
 import { rowKey } from '../../lib/historyImport/treasurySheet';
 import { formatPersianCode, formatPersianNumber } from '../../utils';
+import { CodeText } from '../common/CodeText';
 
 /**
  * v11 history import, tool 2: the rows of the file after the server's preview (or post): what each becomes and, for a
@@ -107,7 +108,7 @@ export function StockImportPreview({ resolved, result, accepted, warehouseTitle,
                   {r.status === 'ready' ? KIND_LABEL[r.row.kind] : r.parsed.typeText}
                   {r.status === 'ready' && r.row.invoiceRef && ` ${formatPersianCode(r.row.invoiceRef)} اکسل`}
                 </td>
-                <td className="p-2 whitespace-nowrap" dir="ltr">{formatPersianCode(r.status === 'ready' ? r.row.itemCode : r.parsed.code)}</td>
+                <td className="p-2 whitespace-nowrap" dir="ltr"><CodeText value={r.status === 'ready' ? r.row.itemCode : r.parsed.code} /></td>
                 <td className="p-2 font-bold whitespace-nowrap">{formatPersianCode(r.parsed.quantity)}</td>
                 <td className="p-2">
                   {r.status === 'ready' ? warehouseTitle(r.row.warehouse) : r.parsed.warehouseName}

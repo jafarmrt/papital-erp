@@ -12,6 +12,9 @@ import { PartyDraftRowsPanel } from './PartyDraftRowsPanel';
 import { searchMatches } from '../../../lib/search/searchText';
 import { ListState } from '../../common/ListState';
 import { readStateOf } from '../../../lib/readState';
+import { CodeText } from '../../common/CodeText';
+import { ReportPrintHeader } from '../../reports/ReportPrintHeader';
+import { periodText } from './FinancialPrintHeader';
 
 type PartyTypeFilter = 'all' | 'customer' | 'supplier' | 'personnel';
 type CurrencyFilter = 'all' | 'IRR' | 'USD' | 'EUR' | 'AED' | 'GBP';
@@ -61,6 +64,7 @@ export function PartyLedgerReportView({
   // Report data & loading
   const partyLedger = usePartyLedgerReport();
   const reportData = partyLedger.data;
+  const shownCurrency = partyLedger.shownParams?.currency;
   const loadingReport = partyLedger.loading;
 
   // Match initial party once the parties list is loaded (مثل قبل یک بار برای هر طرف‌حساب اولیه)
@@ -515,10 +519,14 @@ export function PartyLedgerReportView({
         </div>
       ) : (
         <div className="space-y-4">
-          {/* Printable Official Header */}
+          <ReportPrintHeader
+            wide
+            title="صورت‌حساب مالی طرف‌حساب"
+            meta={[['طرف حساب', currentPartyName ?? ''], ['دوره', periodText({ startDate: reportData.startDate ?? '', endDate: reportData.endDate ?? '' })], ['ارز', shownCurrency ? `فقط ${formatCurrencyLabel(shownCurrency)}` : 'همه ارزها'], ['مبلغ‌ها', formatCurrencyLabel(reportData.currency)]]}
+          />
+          {/* the heading of the statement on screen; on paper the shared one above takes its place */}
           <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm space-y-5">
-            {/* Top Company & Report Header */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-700 pb-4">
+            <div className="print:hidden flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-700 pb-4">
               <div>
                 <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 block mb-1">
                   سامانه مدیریت منابع سازمانی و حسابداری
@@ -562,7 +570,7 @@ export function PartyLedgerReportView({
               <div>
                 <span className="text-[11px] text-slate-400 block">شناسه / شهر:</span>
                 <span className="text-xs font-bold text-slate-700 dark:text-slate-300 mt-0.5 block">
-                  {formatPersianCode(reportData.party?.code) || reportData.party?.city || '—'}
+                  <CodeText value={reportData.party?.code} fallback={reportData.party?.city || '—'} />
                 </span>
               </div>
             </div>
@@ -708,8 +716,8 @@ export function PartyLedgerReportView({
                           <td className="py-2 px-4 border-l border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-slate-200">
                             {it.description}
                           </td>
-                          <td className="py-2 px-3 border-l border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 truncate">
-                            {it.accountCode ? `${formatPersianCode(it.accountCode)} - ${it.accountName}` : '—'}
+                          <td className="py-2 px-3 border-l border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                            {it.accountCode ? <><CodeText value={it.accountCode} /> - {it.accountName}</> : '—'}
                           </td>
                           <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-medium text-amber-700 dark:text-amber-400">
                             {it.debit > 0 ? formatPersianPrice(it.debit) : '—'}

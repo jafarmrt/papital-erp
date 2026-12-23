@@ -1,4 +1,5 @@
-import { formatPersianPrice, formatPersianNumber, formatPersianDate, formatPersianCode } from '../../../utils';
+import { codeInText, formatPersianPrice, formatPersianNumber, formatPersianDate, formatPersianCode } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import type { Account, AccountLedgerReport } from '../../../types';
 import { accountCardPageCount, accountCardRows } from '../../../lib/accounting/accountCard';
 import { ListPager } from '../../common/ListPager';
@@ -11,6 +12,8 @@ interface LedgerViewProps {
   accounts: Account[];
   ledgerReport: AccountLedgerReport | null;
   read: ReadState;
+  /** the account the rows on screen were read for; the picker may name another one by now */
+  shownAccountId?: number;
   selectedLedgerAccountId: number | '';
   setSelectedLedgerAccountId: (val: number | '') => void;
   onApplyLedgerFilter: () => void;
@@ -28,6 +31,7 @@ export function LedgerView({
   read,
   selectedLedgerAccountId,
   setSelectedLedgerAccountId,
+  shownAccountId,
   onApplyLedgerFilter,
   onFetchLedger,
   onPageChange,
@@ -40,8 +44,8 @@ export function LedgerView({
   const safeLedgerItems = accountCardRows(ledgerReport);
   const openingRows = safeLedgerItems.filter(item => item.isOpening).length;
   // نام حساب در پاسخ کارت نیست؛ از فهرست حساب‌ها، و گروه و کل با همه زیرحساب‌هایشان (TD-570)
-  const selectedAccount = safeAccounts.find(acc => acc.id === Number(selectedLedgerAccountId));
-  const rollsUp = selectedAccount?.level === 'group' || selectedAccount?.level === 'general';
+  const shownAccount = safeAccounts.find(acc => acc.id === shownAccountId);
+  const rollsUp = shownAccount?.level === 'group' || shownAccount?.level === 'general';
 
   return (
     <div className="space-y-4">
@@ -60,7 +64,7 @@ export function LedgerView({
             <option value="">-- انتخاب حساب از لیست --</option>
             {safeAccounts.map(acc => (
               <option key={acc.id} value={acc.id}>
-                {formatPersianCode(acc.code)} - {acc.name} ({LEVEL_LABELS[acc.level] ?? 'معین'})
+                {codeInText(acc.code)} - {acc.name} ({LEVEL_LABELS[acc.level] ?? 'معین'})
               </option>
             ))}
           </select>
@@ -77,8 +81,8 @@ export function LedgerView({
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-slate-700 text-center">
           <h4 className="text-base font-black text-slate-900 dark:text-white">
-            {selectedAccount
-              ? `دفتر حساب ${LEVEL_LABELS[selectedAccount.level] ?? ''} ${formatPersianCode(selectedAccount.code)} - ${selectedAccount.name}`
+            {shownAccount
+              ? `دفتر حساب ${LEVEL_LABELS[shownAccount.level] ?? ''} ${codeInText(shownAccount.code)} - ${shownAccount.name}`
               : 'دفتر حساب'}
           </h4>
           {rollsUp && <p className="text-xs text-slate-500 mt-1">با گردش همه زیرحساب‌ها</p>}
@@ -117,7 +121,7 @@ export function LedgerView({
                       <td className="py-2 px-4 border-l border-slate-200 dark:border-slate-700">
                         {item.description}
                         {rollsUp && !item.isOpening && item.accountCode && (
-                          <div className="text-[10px] text-slate-400 mt-0.5">{formatPersianCode(item.accountCode)} - {item.accountName}</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5"><CodeText value={item.accountCode} /> - {item.accountName}</div>
                         )}
                       </td>
                       <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 text-purple-600">

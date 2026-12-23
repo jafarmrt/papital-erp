@@ -2,7 +2,7 @@ import React, { useState, useRef, useMemo } from 'react';
 import { X, Upload, Download, FileSpreadsheet, AlertCircle, CheckCircle2, Loader2, Info, AlertTriangle, ArrowRight, Check, Users, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { fetchJson } from '../../api';
-import { formatPersianNumber, formatPersianPhone, formatPersianNationalId, normalizePhoneNumber, errorMessageOf } from '../../utils';
+import { codeInText, formatPersianNumber, formatPersianPhone, formatPersianNationalId, normalizePhoneNumber, errorMessageOf } from '../../utils';
 import { paddedNationalIdNotice, readImportedNationalId } from '../../lib/personnel/nationalIdCell';
 import { Personnel } from '../../types';
 import { PERSONNEL_IMPORT_DEFAULTS, parseEmploymentStatusCell, parseGenderCell, parseNationalityCell, personnelCellLabel, personnelHeaderKey, unreadPersonnelColumns, unreadPersonnelColumnsNotice } from '../../lib/personnel/personnelImportCells';
@@ -10,6 +10,7 @@ import { DialogLayer } from '../common/DialogLayer';
 import { PERSONNEL_LIST_STATE_TEXT, type PersonnelListState } from '../../lib/personnel/personnelList';
 import { downloadSheet, loadXlsx } from '../../lib/excel/downloadSheet';
 import { searchMatches } from '../../lib/search/searchText';
+import { CodeText } from '../common/CodeText';
 
 interface PersonnelExcelModalProps {
   isOpen: boolean;
@@ -277,7 +278,7 @@ export function PersonnelExcelModal({
           if (personnelCode) {
             if (batchCodes.has(personnelCode)) {
               isDuplicateInBatch = true;
-              errors.push(`کد پرسنلی «${personnelCode}» در همین فایل تکرار شده است.`);
+              errors.push(`کد پرسنلی «${codeInText(personnelCode)}» در همین فایل تکرار شده است.`);
             } else {
               batchCodes.add(personnelCode);
             }
@@ -285,7 +286,7 @@ export function PersonnelExcelModal({
 
           const isDuplicateInDb = !!personnelCode && existingCodes.has(personnelCode);
           if (isDuplicateInDb) {
-            issues.push(`کد پرسنلی «${personnelCode}» در سیستم موجود است (در صورت تایید، به‌روزرسانی می‌شود).`);
+            issues.push(`کد پرسنلی «${codeInText(personnelCode)}» در سیستم موجود است (در صورت تایید، به‌روزرسانی می‌شود).`);
           }
 
           parsed.push({
@@ -679,7 +680,7 @@ export function PersonnelExcelModal({
                         <tr key={row.index} className="hover:bg-slate-50 transition-colors">
                           <td className="p-3 font-bold text-slate-400">{formatPersianNumber(row.index + 1)}</td>
                           <td className="p-3 font-mono font-bold text-blue-700">
-                            {row.personnelCode || <span className="text-slate-300 font-normal">خودکار</span>}
+                            <CodeText value={row.personnelCode} fallback={<span className="text-slate-300 font-normal">خودکار</span>} />
                           </td>
                           <td className="p-3 font-black text-slate-900">{row.fullName || <span className="text-slate-300 font-normal">بی نام</span>}</td>
                           <td className="p-3 text-slate-600">{row.jobTitle || '---'}</td>

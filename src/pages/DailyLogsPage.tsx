@@ -2,8 +2,9 @@ import { useEffect } from 'react';
 import { Search, X, Calendar as CalendarIcon, BarChart3 } from 'lucide-react';
 
 import { User } from '../types';
-import { formatPersianNumber, getTodayJalaliDate, isoToJalaliDate } from '../utils';
+import { isoToJalaliDate } from '../utils';
 import { JalaliDateInput } from '../components/common/JalaliDateInput';
+import { DailyLogPrintHeader } from '../components/daily-logs/DailyLogPrintHeader';
 import { useHasPermission } from '../contexts/AuthContext';
 import { useDailyLogs } from '../hooks/useDailyLogs';
 import { DailyLogStatsCards } from '../components/daily-logs/DailyLogStatsCards';
@@ -36,20 +37,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-12 font-farsi text-right">
-      {/* Printable Report Header - Only visible when printing */}
-      <div className="hidden print:block mb-6 p-4 border-b-2 border-slate-900 text-right">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-black text-slate-900">گزارش کارکرد و فعالیت‌های روزانه</h1>
-            <p className="text-xs text-slate-600 mt-1">سامانه جامع ERP و مدیریت تولید کارگاهی</p>
-          </div>
-          <div className="text-left text-xs font-semibold text-slate-700">
-            <p>کاربر / همکار: {user.full_name || user.username}</p>
-            <p>تاریخ خروجی: {getTodayJalaliDate()}</p>
-            <p>تعداد گزارش‌ها: {formatPersianNumber(dl.total)} مورد</p>
-          </div>
-        </div>
-      </div>
+      <DailyLogPrintHeader dl={dl} />
 
       {/* Header & Stats Cards */}
       <DailyLogStatsCards
@@ -57,6 +45,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
         stats={dl.stats}
         read={dl.statsRead}
         onPrint={dl.handlePrintLogs}
+        printDisabled={dl.printWaits}
         onOpenCreateModal={canCreate ? dl.handleOpenCreateModal : undefined}
       />
 
@@ -188,6 +177,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
           setSelectedUserLogsModal={dl.setSelectedUserLogsModal}
           onExportCSV={dl.handleExportSummaryCSV}
           onPrint={dl.handlePrintLogs}
+          printDisabled={dl.printWaits}
         />
       ) : (
         <DailyLogsList

@@ -1,7 +1,8 @@
 import {
   BarChart2, Flame, RefreshCw, AlertCircle
 } from 'lucide-react';
-import { formatPersianNumber, jalaliMonthLabel, formatPersianCode } from '../../utils';
+import { formatPersianNumber, jalaliMonthLabel } from '../../utils';
+import { CodeText } from '../../components/common/CodeText';
 import { useDashboardBIStatsQuery } from '../../hooks/queries';
 import { ListState } from '../../components/common/ListState';
 import { readStateOf } from '../../lib/readState';
@@ -130,7 +131,7 @@ export default function MovementAnalysisSection() {
                     </span>
                     <div className="truncate">
                       <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
-                      <span className="text-[10px] text-slate-400 font-mono block">کد: {formatPersianCode(item.code)}</span>
+                      <span className="text-[10px] text-slate-400 font-mono block">کد: <CodeText value={item.code} /></span>
                     </div>
                   </div>
                   <div className="text-left shrink-0">
@@ -165,7 +166,7 @@ export default function MovementAnalysisSection() {
                     </span>
                     <div className="truncate">
                       <p className="text-xs font-bold text-slate-800 truncate">{item.name}</p>
-                      <span className="text-[10px] text-slate-400 font-mono block">کد: {formatPersianCode(item.code)}</span>
+                      <span className="text-[10px] text-slate-400 font-mono block">کد: <CodeText value={item.code} /></span>
                     </div>
                   </div>
                   <div className="text-left shrink-0">
@@ -200,7 +201,7 @@ export default function MovementAnalysisSection() {
                     </span>
                     <div className="truncate">
                       <p className="text-xs font-bold text-slate-700 truncate">{item.name}</p>
-                      <span className="text-[10px] text-slate-400 font-mono block">کد: {formatPersianCode(item.code)}</span>
+                      <span className="text-[10px] text-slate-400 font-mono block">کد: <CodeText value={item.code} /></span>
                     </div>
                   </div>
                   <div className="text-left shrink-0">

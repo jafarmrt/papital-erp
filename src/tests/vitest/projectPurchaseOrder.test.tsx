@@ -42,6 +42,7 @@ vi.mock('../../components/SearchableSelect', () => ({
 import { CreatePurchaseOrderModal } from '../../components/project/CreatePurchaseOrderModal';
 import { supplierPickOptions } from '../../lib/projects/projectPurchaseOrder';
 import { getTodayIsoDate } from '../../utils';
+import { codeInText } from '../../utils';
 
 const project = { id: 7, project_code: 'PRJ-7', title: 'گردنبند سفارشی' } as unknown as ProductionProject;
 const purchaseList = [
@@ -120,7 +121,7 @@ describe('direct purchase order from a project (TD-745)', () => {
     fireEvent.change(screen.getByLabelText('تأمین‌کننده'), { target: { value: '12' } });
     fireEvent.click(screen.getByText('صدور سفارش خرید پیش‌نویس'));
     await vi.waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
-    expect(toastError.mock.calls[0][0]).toContain('درخواست خرید PR-۱۴۰۵-۰۰۰۷ ثبت شد ولی سفارش صادر نشد');
+    expect(toastError.mock.calls[0][0]).toContain(`درخواست خرید ${codeInText('PR-1405-0007')} ثبت شد ولی سفارش صادر نشد`);
     expect(onOrderCreated).toHaveBeenCalledWith(expect.objectContaining({ id: 41 }), ['r1']);
   });
 

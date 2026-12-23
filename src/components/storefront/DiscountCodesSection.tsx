@@ -6,7 +6,8 @@ import { useRialDisplay } from '../../hooks/useAppCurrency';
 import type { DiscountCodeRow } from '../../lib/storefront/storefrontDiscountContracts';
 import { formatPersianNumber } from '../../utils/persianNumber';
 import { isoToJalaliDate } from '../../utils/calendarDate';
-import { errorMessageOf, formatPersianCode } from '../../utils';
+import { errorMessageOf, codeInText, formatPersianCode } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { confirmAction } from '../ConfirmDialogHost';
 import { DiscountCodeEditor } from './DiscountCodeEditor';
 
@@ -22,10 +23,10 @@ export function DiscountCodesSection({ canManage }: { canManage: boolean }) {
   const groupTitle = new Map((codes.data?.groups ?? []).map(g => [g.id, g.title]));
 
   const askRemove = async (c: DiscountCodeRow) => {
-    const ok = await confirmAction({ title: 'حذف کد تخفیف', message: `کد «${formatPersianCode(c.code)}» حذف شود؟ سفارش‌هایی که آن را به کار برده‌اند دست نمی‌خورند.`, confirmText: 'حذف' });
+    const ok = await confirmAction({ title: 'حذف کد تخفیف', message: `کد «${codeInText(c.code)}» حذف شود؟ سفارش‌هایی که آن را به کار برده‌اند دست نمی‌خورند.`, confirmText: 'حذف' });
     if (!ok) return;
     remove.mutate({ id: c.id, version: c.version }, {
-      onSuccess: () => toast.success(`کد «${formatPersianCode(c.code)}» حذف شد.`),
+      onSuccess: () => toast.success(`کد «${codeInText(c.code)}» حذف شد.`),
       onError: (err) => toast.error(errorMessageOf(err)),
     });
   };
@@ -74,7 +75,7 @@ export function DiscountCodesSection({ canManage }: { canManage: boolean }) {
           <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
             <div className="min-w-0 space-y-0.5">
               <p className="text-sm font-bold text-slate-800">
-                <span dir="ltr" className="font-mono">{formatPersianCode(c.code)}</span>
+                <span dir="ltr" className="font-mono"><CodeText value={c.code} /></span>
                 {c.title && <span className="ms-2 font-normal text-slate-600">{c.title}</span>}
                 <span className={`ms-2 rounded-full px-2 py-0.5 text-xs font-bold ${c.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
                   {c.isActive ? 'فعال' : 'خاموش'}

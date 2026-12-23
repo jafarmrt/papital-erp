@@ -16,7 +16,7 @@ import {
   Unlink,
   FileCheck2,
 } from 'lucide-react';
-import { formatPersianPrice, formatPersianDate, formatPersianNumber, formatPersianCode } from '../../../utils';
+import { codeInText, formatPersianPrice, formatPersianDate, formatPersianNumber, formatPersianCode } from '../../../utils';
 import { isRialCurrency, rialDisplayOf } from '../../../lib/rialDisplay';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { PAYMENT_METHOD_LABELS, treasuryMethodLabel, treasuryPartyTypeLabel, type PaymentMethodKey } from '../../../lib/treasury/treasuryExport';
@@ -176,7 +176,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
             <option value="all">همه حساب‌ها و صندوق‌ها</option>
             {bankAccounts.map(b => (
               <option key={b.id} value={b.id}>
-                {b.title} ({formatPersianCode(b.code)})
+                {b.title} ({codeInText(b.code)})
               </option>
             ))}
           </select>

@@ -39,7 +39,8 @@ export function currentStepIndex(steps: readonly ProjectStep[]): number {
 
 /**
  * v10.2.1 (10.2 package 2, review U4): where the project stands, from the material list to «ورود به انبار», in one row
- * at the top of its page. Each step says what is left and opens its tab. On a phone the row scrolls sideways.
+ * at the top of its page. Each step says what is left and opens its tab. On a phone the row scrolls sideways. A step is
+ * `relative` so its hidden state label scrolls with it; placed from the page, the labels made the whole page wider.
  */
 export function ProjectStepsBar({ steps, onOpenTab, inactiveNote }: ProjectStepsBarProps) {
   const current = inactiveNote ? -1 : currentStepIndex(steps);
@@ -53,7 +54,7 @@ export function ProjectStepsBar({ steps, onOpenTab, inactiveNote }: ProjectSteps
               type="button"
               onClick={() => onOpenTab(step.tab)}
               aria-current={index === current ? 'step' : undefined}
-              className="flex flex-col items-center gap-1 px-1 w-full text-center cursor-pointer rounded-xl hover:bg-slate-50 py-1"
+              className="relative flex flex-col items-center gap-1 px-1 w-full text-center cursor-pointer rounded-xl hover:bg-slate-50 py-1"
             >
               <span className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-bold ${CIRCLE[step.state]}`}>
                 {step.state === 'done' ? <Check className="w-4 h-4" aria-hidden="true" />

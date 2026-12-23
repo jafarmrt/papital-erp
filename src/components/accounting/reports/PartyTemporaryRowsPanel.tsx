@@ -1,3 +1,4 @@
+import { CodeText } from '../../common/CodeText';
 import React from 'react';
 import { formatPersianDate } from '../../../utils/dateUtils';
 import { toPersianDigits } from '../../../utils/persianNumber';
@@ -40,7 +41,7 @@ export const PartyTemporaryRowsPanel: React.FC<PartyTemporaryRowsPanelProps> = (
             <tr key={`${row.voucherId}-${i}`}>
               <td className="p-2 text-center">{formatPersianDate(row.date)}</td>
               <td className="p-2 text-center">{toPersianDigits(row.voucherNumber)}</td>
-              <td className="p-2">{toPersianDigits(row.accountCode)} — {row.accountName}</td>
+              <td className="p-2"><CodeText value={row.accountCode} /> — {row.accountName}</td>
               <td className="p-2">{row.description}</td>
               <td className="p-2 text-left">{row.debit > 0 ? formatAmount(row.debit) : '—'}</td>
               <td className="p-2 text-left">{row.credit > 0 ? formatAmount(row.credit) : '—'}</td>

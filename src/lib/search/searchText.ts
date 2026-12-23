@@ -19,9 +19,13 @@ export function withoutNul(value: string): string {
   return value.replace(NUL_CHARS, '');
 }
 
+// full review, package 9: a code inside a label or a message is wrapped in direction marks (`codeInText`), which nobody types
+// and a copied code may bring along
+const DIRECTION_MARKS = /[\u2066\u2069]/g;
+
 export function normalizeSearchText(value: unknown): string {
   if (value === null || value === undefined) return '';
-  return withoutNul(Array.from(String(value).toLowerCase(), ch => FOLD.get(ch) ?? ch).join('')).trim();
+  return withoutNul(Array.from(String(value).toLowerCase(), ch => FOLD.get(ch) ?? ch).join('')).replace(DIRECTION_MARKS, '').trim();
 }
 
 /**

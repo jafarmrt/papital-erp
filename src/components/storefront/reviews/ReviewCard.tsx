@@ -6,6 +6,7 @@ import { REVIEW_REPLY_MAX, REVIEW_STATUS_TITLES, type ReviewAdminRow, type Revie
 import { errorMessageOf } from '../../../utils';
 import { formatPersianDateTime } from '../../../utils/dateUtils';
 import { formatPersianCode, formatPersianNumber } from '../../../utils/persianNumber';
+import { CodeText } from '../../common/CodeText';
 
 /**
  * v12 phase 12e (docs/roadmap/V12_SITE_NEXT_START_PLAN.md §9.6): one buyer's review in «نظرهای خریداران»: the stars and
@@ -45,7 +46,7 @@ export function ReviewCard({ review, canManage }: { review: ReviewAdminRow; canM
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-black text-slate-800">
-            {review.productName} <span className="font-normal text-slate-500" dir="ltr">{formatPersianCode(review.sku)}</span>
+            {review.productName} <span className="font-normal text-slate-500" dir="ltr"><CodeText value={review.sku} /></span>
           </p>
           <ReviewStars stars={review.stars} />
         </div>

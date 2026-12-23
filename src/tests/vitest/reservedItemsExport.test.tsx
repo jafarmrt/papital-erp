@@ -8,6 +8,7 @@ import type { ReservedItemsFullReport } from '../../lib/inventory/reservedItemsR
 const fetchJson = vi.fn();
 const writeFile = vi.hoisted(() => vi.fn());
 vi.mock('../../api', () => ({ fetchJson: (...args: unknown[]) => fetchJson(...args) }));
+vi.mock('../../hooks/useCompanyName', () => ({ useCompanyName: () => '' }));
 vi.mock('xlsx', async () => {
   const actual = await vi.importActual<typeof import('xlsx')>('xlsx');
   return { ...actual, writeFile: (...args: unknown[]) => writeFile(...args) };

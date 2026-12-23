@@ -201,6 +201,19 @@ describe('receivables and payables aging tab (D-03)', () => {
     await waitFor(() => expect(agingUrls().some(u => u.includes('kind=payable') && u.includes('approvedOnly=true'))).toBe(true));
   });
 
+  // full review, package 9: the heading names the chosen party, so the paper waits for its rows
+  it('cannot be printed while the rows on screen are of the earlier filter', async () => {
+    viewerPermissions = ['accounting.reports'];
+    routeFetch(sampleReport());
+    renderPage();
+    await screen.findByRole('link', { name: 'خانم نمونه' });
+    const print = () => screen.getByRole('button', { name: 'چاپ' }) as HTMLButtonElement;
+    await waitFor(() => expect(print().disabled).toBe(false));
+    fetchJson.mockImplementation(() => new Promise(() => undefined));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'فقط سندهای تأییدشده' }));
+    await waitFor(() => expect(print().disabled).toBe(true));
+  });
+
   it('exports every row with the same conditions', async () => {
     viewerPermissions = ['accounting.reports'];
     routeFetch(sampleReport());

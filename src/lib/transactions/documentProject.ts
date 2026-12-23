@@ -1,4 +1,4 @@
-import { formatPersianCode } from '../../utils/persianNumber.js';
+import { codeInText } from '../../utils/persianNumber.js';
 
 /**
  * v12 (full review fixes, package 11): the production project of a sales document (`documents.project_id`). An invoice or
@@ -18,6 +18,6 @@ export const NO_PROJECT_FILTER = 'none';
 /** «عنوان (کد)», the name of a project on a form, a card and a pick list */
 export function projectLabelOf(project: { title?: string | null; projectCode?: string | null }): string {
   const title = project.title?.trim() ?? '';
-  const code = project.projectCode?.trim() ? formatPersianCode(project.projectCode.trim()) : '';
+  const code = project.projectCode?.trim() ? codeInText(project.projectCode.trim()) : '';
   return title && code ? `${title} (${code})` : title || code;
 }

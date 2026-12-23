@@ -1,5 +1,6 @@
 import InvoicePrintView from '../InvoicePrintView';
 import { PrintModal } from '../common/PrintModal';
+import { codeInText } from '../../utils';
 import type { ApprovalDocumentDetails } from './DocumentDetailsPreview';
 
 interface PrintDocModalProps {
@@ -21,7 +22,7 @@ export function PrintDocModal({ printDoc, onClose }: PrintDocModalProps) {
       isOpen={!!printDoc}
       onClose={onClose}
       title="نسخه چاپی پیش‌فاکتور / فاکتور"
-      subtitle={`شماره عطف / شناسه سند: ${refCode}`}
+      subtitle={`شماره عطف / شناسه سند: ${codeInText(refCode)}`}
       printButtonText="چاپ فاکتور"
       size="3xl"
       showSignatures={false}

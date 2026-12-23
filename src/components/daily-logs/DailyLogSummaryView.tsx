@@ -32,6 +32,7 @@ interface DailyLogSummaryViewProps {
   setSelectedUserLogsModal: (userModal: any) => void;
   onExportCSV: () => void;
   onPrint: () => void;
+  printDisabled?: boolean;
 }
 
 export function DailyLogSummaryView({
@@ -52,7 +53,8 @@ export function DailyLogSummaryView({
   selectedUserLogsModal,
   setSelectedUserLogsModal,
   onExportCSV,
-  onPrint
+  onPrint,
+  printDisabled = false,
 }: DailyLogSummaryViewProps) {
   const fieldId = useId();
   return (
@@ -97,7 +99,8 @@ export function DailyLogSummaryView({
             </button>
             <button
               onClick={onPrint}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+              disabled={printDisabled}
+              className="disabled:opacity-50 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               چاپ خروجی مدیریت

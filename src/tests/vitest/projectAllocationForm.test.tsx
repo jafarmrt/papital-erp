@@ -46,7 +46,7 @@ const openPicker = (field: HTMLElement) => {
   return screen.getAllByRole('option').map(li => li.textContent ?? '');
 };
 const chooseRow = (label: string) => {
-  const row = screen.getAllByRole('option').find(li => li.textContent === label);
+  const row = screen.getAllByRole('option').find(li => li.textContent?.replace(/[\u2066\u2069]/g, '') === label);
   if (!row) throw new Error(`no row ${label}`);
   fireEvent.click(row);
 };

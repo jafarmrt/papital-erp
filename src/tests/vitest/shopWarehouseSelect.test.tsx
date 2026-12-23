@@ -14,7 +14,7 @@ describe('online shop warehouse select (TD-293)', () => {
 
   it('offers the default warehouse and the active warehouses only', () => {
     render(<ShopWarehouseSelect value="" onChange={() => undefined} warehouses={warehouses} />);
-    const options = Array.from(screen.getByLabelText('انبار فروش اینترنتی').querySelectorAll('option')).map(o => o.textContent);
+    const options = Array.from(screen.getByLabelText('انبار فروش اینترنتی').querySelectorAll('option')).map(o => o.textContent?.replace(/[\u2066\u2069]/g, ''));
     expect(options).toEqual(['انبار پیش‌فرض سامانه', 'انبار مرکزی (WH۱)', 'انبار فروشگاه (SHOP)']);
   });
 

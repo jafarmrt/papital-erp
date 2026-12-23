@@ -7,7 +7,8 @@ import { fin } from '../../../lib/financialDecimal';
 import { canOpenPage } from '../../../lib/permissions/pageAccess';
 import { projectStatusLabel } from '../../../lib/projects/projectStatus';
 import { PROJECT_PROFIT_GAP_LABELS, isZeroAmount, projectProfitWarnings, type ProjectProfitReport, type ProjectProfitRow } from '../../../lib/reports/projectProfitReport';
-import { formatPersianCode, formatPersianNumber } from '../../../utils';
+import { formatPersianNumber } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { ReportPager } from '../ReportPager';
 import { ProjectProfitFigures } from './ProjectProfitFigures';
 
@@ -56,7 +57,7 @@ function ProjectRow({ row, money, opensProjects }: { row: ProjectProfitRow; mone
                 ? <Link to={`/projects/${row.projectId}`} className="font-bold text-indigo-700 dark:text-indigo-300 hover:underline">{row.title}</Link>
                 : <span className="font-bold">{row.title}</span>}
               <span className={SMALL}>
-                <span className="font-mono">{formatPersianCode(row.projectCode)}</span>
+                <span className="font-mono"><CodeText value={row.projectCode} /></span>
                 {row.customerName && `، ${row.customerName}`}
               </span>
               {/* the details do not print, so what a reader must know stands under the name on paper */}

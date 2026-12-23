@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { AlertCircle, Boxes } from 'lucide-react';
-import { errorMessageOf, formatPersianNumber, parseCleanNumber, formatPersianCode } from '../../../utils';
+import { errorMessageOf, formatPersianNumber, parseCleanNumber, codeInText } from '../../../utils';
 import { SearchableSelect } from '../../SearchableSelect';
 import { DecimalInput } from '../../common/DecimalInput';
 import { DialogLayer } from '../../common/DialogLayer';
@@ -18,7 +18,7 @@ import { pickListServerSearchUrl } from '../../../lib/permissions/pickListCap';
 function materialOption(item: AllocationItemOption): { value: number; label: string } {
   return {
     value: item.id,
-    label: `${item.name} (${formatPersianCode(item.code)}) - موجودی کل: ${formatPersianNumber(item.currentStock || item.current_stock || 0)} ${item.unit ?? ''}`,
+    label: `${item.name} (${codeInText(item.code)}) - موجودی کل: ${formatPersianNumber(item.currentStock || item.current_stock || 0)} ${item.unit ?? ''}`,
   };
 }
 
@@ -98,7 +98,7 @@ export function AllocateMaterialDialog({ list, onClose }: { list: BomAllocations
               id={`${fieldId}-selected-project-id`}
               value={selectedProjectId}
               onChange={(value) => setSelectedProjectId(value ? Number(value) : '')}
-              options={projectsList.map((p) => ({ value: p.id, label: `${formatPersianCode(p.projectCode)} - ${p.title}` }))}
+              options={projectsList.map((p) => ({ value: p.id, label: `${codeInText(p.projectCode)} - ${p.title}` }))}
               placeholder="انتخاب پروژه"
             />
           </div>
@@ -146,7 +146,7 @@ export function AllocateMaterialDialog({ list, onClose }: { list: BomAllocations
                 ) : (
                   warehousesList.map((w) => (
                     <option key={w.id} value={w.code}>
-                      {w.name} ({formatPersianCode(w.code)})
+                      {w.name} ({codeInText(w.code)})
                     </option>
                   ))
                 )}

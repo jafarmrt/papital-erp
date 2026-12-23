@@ -5,7 +5,7 @@ import { Warehouse } from '../../hooks/useSettings';
 import { InactiveWarehousesPanel } from './InactiveWarehousesPanel';
 import { DialogLayer } from '../common/DialogLayer';
 import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
-import { formatPersianCode } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { ListState } from '../common/ListState';
 import type { ReadState } from '../../lib/readState';
 
@@ -72,7 +72,7 @@ export function WarehousesTab({
                 <tr key={w.id} className="hover:bg-slate-50">
                   <td className="p-3 font-medium text-slate-800">{w.name}</td>
                   <td className="p-3 font-mono text-slate-500 text-left" dir="ltr">
-                    {formatPersianCode(w.code)}
+                    <CodeText value={w.code} />
                   </td>
                   <td className="p-3 text-center">
                     <div className="flex items-center justify-center gap-2">

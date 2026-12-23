@@ -203,6 +203,13 @@ describe('purchase report (D-03)', () => {
     const [sheets, fileName] = downloadReportWorkbook.mock.calls[0] as [Array<{ name: string }>, string];
     expect(sheets.map(s => s.name)).toEqual(['گزارش خرید', 'ده تأمین‌کننده بزرگ', 'ده کالای پرخرید', 'سندهای باطل‌شده']);
     expect(fileName).toBe('گزارش-خرید-۱۴۰۵-۰۸.xlsx');
+
+    // full review, package 9: no paper while the rows on screen are of the earlier filter
+    const print = () => screen.getByRole('button', { name: 'چاپ' }) as HTMLButtonElement;
+    await waitFor(() => expect(print().disabled).toBe(false));
+    fetchJson.mockImplementation(() => new Promise(() => undefined));
+    fireEvent.change(screen.getByLabelText('تفکیک'), { target: { value: 'item' } });
+    await waitFor(() => expect(print().disabled).toBe(true));
   });
 });
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FolderKanban, RefreshCw } from 'lucide-react';
-import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../../utils';
+import { formatPersianNumber, formatPersianDate, codeInText, formatPersianCode } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { useRialDisplay } from '../../../hooks/useAppCurrency';
 import { useProjectDetailQuery, useProjectSummaryQuery } from '../../../hooks/accounting/usePartyProjectReportQueries';
 import { ListStateRow, ReadNotice, REFRESH_FAILED_TITLE } from '../../common/ListState';
@@ -51,7 +52,7 @@ export const ProjectReportView: React.FC = () => {
             <option value="">-- انتخاب پروژه برای مشاهده ریز --</option>
             {summary.map(s => (
               <option key={s.projectId} value={s.projectId}>
-                {s.projectCode ? `${formatPersianCode(s.projectCode)} - ` : ''}{s.projectTitle}
+                {s.projectCode ? `${codeInText(s.projectCode)} - ` : ''}{s.projectTitle}
               </option>
             ))}
           </select>
@@ -92,7 +93,7 @@ export const ProjectReportView: React.FC = () => {
                   onClick={() => handleSelectProject(s.projectId)}
                   className={`hover:bg-slate-50/60 dark:hover:bg-slate-900/40 cursor-pointer ${selectedProjectId === s.projectId ? 'bg-indigo-50/60 dark:bg-indigo-950/30' : ''}`}
                 >
-                  <td className="p-3 font-mono text-slate-600 dark:text-slate-300">{formatPersianCode(s.projectCode) || '-'}</td>
+                  <td className="p-3 font-mono text-slate-600 dark:text-slate-300"><CodeText value={s.projectCode} fallback="-" /></td>
                   <td className="p-3 text-slate-800 dark:text-slate-200">{s.projectTitle}</td>
                   <td className="p-3 text-center font-mono text-slate-600 dark:text-slate-300">{formatPersianNumber(s.entriesCount)}</td>
                   <td className="p-3 text-center font-mono text-slate-700 dark:text-slate-300">{rial.number(s.totalDebit)}</td>
@@ -115,7 +116,7 @@ export const ProjectReportView: React.FC = () => {
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 overflow-hidden">
           <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-700">
             <h5 className="text-xs font-black text-slate-700 dark:text-slate-200">
-              ریز گردش پروژه: {selectedSummary?.projectTitle || '-'} {selectedSummary?.projectCode ? `(${formatPersianCode(selectedSummary.projectCode)})` : ''}
+              ریز گردش پروژه: {selectedSummary?.projectTitle || '-'} {selectedSummary?.projectCode ? `(${codeInText(selectedSummary.projectCode)})` : ''}
             </h5>
           </div>
           {detail.length > 0 && <ReadNotice read={detailRead} title={REFRESH_FAILED_TITLE} className="m-3" />}
@@ -142,7 +143,7 @@ export const ProjectReportView: React.FC = () => {
                   <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/40">
                     <td className="p-2.5 font-mono text-slate-700 dark:text-slate-300">{formatPersianCode(d.voucherNumber)}</td>
                     <td className="p-2.5 font-mono text-slate-600 dark:text-slate-400">{formatPersianDate(d.voucherDate)}</td>
-                    <td className="p-2.5 font-mono text-slate-600 dark:text-slate-400" dir="ltr">{formatPersianCode(d.accountCode) || '-'}</td>
+                    <td className="p-2.5 font-mono text-slate-600 dark:text-slate-400" dir="ltr"><CodeText value={d.accountCode} fallback="-" /></td>
                     <td className="p-2.5 text-slate-700 dark:text-slate-300">{d.accountName || '-'}</td>
                     <td className="p-2.5 text-slate-600 dark:text-slate-400 max-w-[200px] truncate" title={d.lineDescription || d.voucherDescription}>
                       {d.lineDescription || d.voucherDescription || '-'}

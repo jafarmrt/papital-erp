@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { crmLeads, notifications, roles, users } from '../../db/schema.js';
+import { crmLeads, documents, notifications, roles, users, workflowInstances } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { approvalInboxInstanceLink } from '../../lib/notifications/notificationNotices.js';
 import { getDefaultWarehouseCode } from '../../services/inventory/warehouseResolver.js';
@@ -172,11 +172,38 @@ export async function runWorkflowPurchaseV11Tests(shouldRun: ShouldRun): Promise
         problems.push(`user b's task on the third record reads ${JSON.stringify({ total: linked.total, instances: linkedRows.map(r => r.instanceId) })}, expected that one task`);
       }
 
+      // full review, package 9: the inbox is filtered by record type and by text before it is paged, so a page counts what is shown
+      const inboxOf = async (filters: { status?: 'completed'; entityType?: string; search?: string }) => {
+        const answer = await WorkflowTaskService.getMyTasks({ userId: userIds[0], userRole: role, userPermissions: ['workflow.approve'], page: 1, limit: 1, ...filters });
+        return { total: answer.total, rows: ((answer.data ?? []) as Array<{ instanceId: number }>).map(r => Number(r.instanceId)) };
+      };
+      const expectInbox = async (name: string, filters: Parameters<typeof inboxOf>[0], total: number, only?: number) => {
+        const got = await inboxOf(filters);
+        if (got.total !== total || (only !== undefined && got.rows[0] !== only)) problems.push(`${name} reads ${JSON.stringify(got)}, expected ${total}${only ? ` with record ${only}` : ''}`);
+      };
+      const texts = { number: '۳', missing: 'چیزی که نیست', arabic: 'تاييد مدير' };
+      await expectInbox('pending tasks of the type', { entityType }, 3);
+      await expectInbox('pending tasks of another type', { entityType: 'project' }, 0);
+      await expectInbox('pending tasks with a Persian number', { entityType, search: texts.number }, 1, third.id);
+      // a document task is found by the number its card shows, not by the document's id
+      const docId = 900_000_000 + Math.floor(Math.random() * 99_000_000);
+      const docNumber = `INV-63P-${suffix}`;
+      await orm.insert(documents).values({ id: docId, type: 'invoice', refNumber: docNumber, date: '2026-11-22', status: 'draft' });
+      const ofDocument = await WorkflowTransitionExecutor.startInstance({ workflowDefinitionId: defId, entityType, entityId: '4' });
+      await orm.update(workflowInstances).set({ entityType: 'document', entityId: String(docId) }).where(eq(workflowInstances.id, ofDocument.id));
+      await expectInbox('pending tasks with the document number', { search: docNumber.toLowerCase() }, 1, ofDocument.id);
+      await expectInbox('pending tasks with the document id', { search: String(docId) }, 0);
+      await expectInbox('pending tasks with a missing text', { entityType, search: texts.missing }, 0);
+
       // 2) user a acts on the first record: user b's notice of it is read; the second record's notices stay unread
       const state = await WorkflowTransitionExecutor.getInstanceByEntity(entityType, '1', userIds[0], role, []);
       const approve = ((state?.availableTransitions || []) as Array<{ id: number; actionKey: string }>).find(t => t.actionKey === 'approve');
       if (!approve) throw new Error('setup: user a has no approve action');
       await WorkflowTransitionExecutor.executeTransition({ instanceId: first.id, transitionId: approve.id, userId: userIds[0], userName: 'کاربر آزمون اعلان a', userRole: role, userPermissions: [] });
+      await expectInbox('done tasks of the type', { status: 'completed', entityType }, 1, first.id);
+      await expectInbox('done tasks of another type', { status: 'completed', entityType: 'project' }, 0);
+      await expectInbox('done tasks with the action name in Arabic letters', { status: 'completed', search: texts.arabic }, 1, first.id);
+      await expectInbox('done tasks with a missing text', { status: 'completed', search: texts.missing }, 0);
       const afterAct = await taskNotices();
       const unreadOf = (instanceId: number) => afterAct.filter(n => n.link === approvalInboxInstanceLink(instanceId) && n.isRead === 0).map(n => n.userId);
       if (unreadOf(first.id).length !== 0) problems.push(`after user a acted, the first record's notices are still unread for users ${JSON.stringify(unreadOf(first.id))}`);

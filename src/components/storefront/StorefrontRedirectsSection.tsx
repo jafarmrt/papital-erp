@@ -7,7 +7,7 @@ import {
 } from '../../hooks/queries/useStorefrontSeoQueries';
 import type { StorefrontRedirectImportResult, StorefrontRedirectRow } from '../../lib/storefront/storefrontSeoContracts';
 import { REDIRECT_SOURCE_TITLES, REDIRECT_TARGET_KIND_TITLES } from '../../lib/storefront/storefrontSeoRules';
-import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber';
+import { codeInText, formatPersianNumber } from '../../utils/persianNumber';
 import { errorMessageOf } from '../../utils';
 import { confirmAction } from '../ConfirmDialogHost';
 import { StorefrontRedirectEditor } from './StorefrontRedirectEditor';
@@ -22,7 +22,7 @@ const SOURCE_FILTERS: Array<{ value: StorefrontRedirectFilter['source']; label: 
 ];
 
 function targetText(row: StorefrontRedirectRow): string {
-  if (row.targetKind === 'product') return `${row.targetName} (${formatPersianCode(row.targetCode)})`;
+  if (row.targetKind === 'product') return `${row.targetName} (${codeInText(row.targetCode)})`;
   return row.target;
 }
 
