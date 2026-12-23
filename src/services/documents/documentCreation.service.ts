@@ -52,6 +52,7 @@ import { idempotentTransaction } from '../../middleware/idempotency.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { assertRecordVersion } from '../recordVersion.js';
 import { documentProjectInput, editedDocumentProject, lockLinkedProject } from './documentProjectLink.js';
+import { takesProjectLink } from '../../lib/transactions/documentProject.js';
 
 type DocumentLineRow = typeof documentItems.$inferInsert;
 
@@ -454,7 +455,8 @@ export class DocumentCreationService {
       // v11 phase 3.1 (M23): a draft or final document is never dated in a closed fiscal year (a draft there could be saved but
       // never finalized); a proforma is exempt, since it takes the finalize day (proformaInvoice.ts)
       if (docType !== 'proforma' && docStatus !== 'proforma') await FiscalPeriodService.assertOpen(normalizedDocDate, tx);
-      if (finalProjectId !== null) {
+      if (takesProjectLink(docType)) await lockLinkedProject(tx, finalProjectId);
+      else if (finalProjectId !== null) {
         const [projExists] = await tx
           .select({ id: productionProjects.id })
           .from(productionProjects)

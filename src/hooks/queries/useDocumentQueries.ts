@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
@@ -19,7 +19,8 @@ export interface DocumentFilters {
 }
 
 // v10.0.216 (OBS-R1-97): درخواست فهرست اسناد و داده‌های پایه صفحه اسناد انبار با ترک صفحه لغو می‌شود (`signal`)
-export function useDocumentsQuery(filters: DocumentFilters) {
+/** `keepPrevious`: the rows stay while the next page or search is read (a list inside another page) */
+export function useDocumentsQuery(filters: DocumentFilters, { keepPrevious = false }: { keepPrevious?: boolean } = {}) {
   return useQuery({
     queryKey: QUERY_KEYS.documents.list(filters),
     queryFn: async ({ signal }) => {
@@ -37,6 +38,7 @@ export function useDocumentsQuery(filters: DocumentFilters) {
       const res = await fetchJson(`/documents${params.toString() ? `?${params.toString()}` : ''}`, { signal });
       return res ?? null;
     },
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
     staleTime: 60 * 1000,
     gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,

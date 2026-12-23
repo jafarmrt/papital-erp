@@ -37,7 +37,7 @@ function SalesDocumentsCard({ project, canEdit }: ProjectSalesDocumentsProps & {
   const opensInvoices = useHasPermission('documents.view');
   const rial = useShownRial();
   const link = useDocumentProjectLink();
-  const list = useDocumentsQuery({ projectId: project.id, types: SALES_DOCUMENT_TYPES, page, limit: PAGE_SIZE });
+  const list = useDocumentsQuery({ projectId: project.id, types: SALES_DOCUMENT_TYPES, page, limit: PAGE_SIZE }, { keepPrevious: true });
   const answer = list.data as InvoiceListResponse | null | undefined;
   const docs = answer?.data ?? [];
   const total = answer?.total ?? 0;

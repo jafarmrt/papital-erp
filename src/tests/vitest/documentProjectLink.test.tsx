@@ -22,12 +22,17 @@ vi.mock('../../contexts/AuthContext', () => ({
   useHasAnyPermission: (keys: readonly string[]) => keys.some(key => permissions.includes(key)),
 }));
 
+vi.mock('../../components/workflow/WorkflowStepperWidget', () => ({ WorkflowStepperWidget: () => null }));
+
 import { toast } from 'react-hot-toast';
+import { InvoiceDetailsModal } from '../../components/invoices/list/InvoiceDetailsModal';
 import { InvoiceDetailsProject } from '../../components/invoices/list/InvoiceDetailsProject';
 import { ProjectSalesDocuments } from '../../components/project/workspace/ProjectSalesDocuments';
-import { projectLabelOf, takesProjectLink } from '../../lib/documents/documentProject';
+import { projectLabelOf, takesProjectLink } from '../../lib/transactions/documentProject';
 import { invoiceFormFromDocument, invoiceProjectOf, type InvoiceDocumentDetails } from '../../lib/invoices/invoiceForm';
 import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
+
+const CONFLICT_TEXT = 'سند تغییر کرده است';
 
 interface Init { method?: string; body?: string }
 const picks = [
@@ -50,8 +55,8 @@ describe('the project of a sales document', () => {
 
   it('opens on the form from the document, and a saved draft of before the field has none', () => {
     const doc = { id: 5, type: 'proforma', status: 'proforma', items: [], projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4' } as unknown as InvoiceDocumentDetails;
-    expect(invoiceFormFromDocument(doc).project).toEqual({ id: 4, label: 'ست نامزدی (PRJ-۴)' });
-    expect(invoiceFormFromDocument({ ...doc, projectId: null }).project).toBeNull();
+    expect(invoiceFormFromDocument(doc, undefined).project).toEqual({ id: 4, label: 'ست نامزدی (PRJ-۴)' });
+    expect(invoiceFormFromDocument({ ...doc, projectId: null }, undefined).project).toBeNull();
     expect(invoiceProjectOf(undefined)).toBeNull();
     expect(invoiceProjectOf({ id: 'x' })).toBeNull();
     expect(invoiceProjectOf({ id: 4, label: 'ست' })).toEqual({ id: 4, label: 'ست' });
@@ -60,7 +65,7 @@ describe('the project of a sales document', () => {
 
 function DetailsHost({ doc }: { doc: InvoiceListDocument }) {
   const [shown, setShown] = useState(doc);
-  return <InvoiceDetailsProject doc={shown} onReloaded={setShown} />;
+  return <InvoiceDetailsProject doc={shown} onReloaded={setShown} onSavingChange={() => undefined} />;
 }
 
 describe('the project row of the details window', () => {
@@ -86,31 +91,67 @@ describe('the project row of the details window', () => {
     expect(screen.getByRole('button', { name: 'تغییر پروژه' })).toBeTruthy();
   });
 
-  it('after a colleague\'s change it says so and reads the document again', async () => {
-    server({ projectId: 5, projectTitle: 'سفارش کهنه', projectCode: 'PRJ-5', version: 7 }, () => Promise.reject(Object.assign(new Error('سند تغییر کرده است'), { code: 'OCC_CONFLICT' })));
+  it('after a colleague\'s change it shows their project first, and only a new choice is sent over the new version', async () => {
+    const conflict = () => Promise.reject(Object.assign(new Error(CONFLICT_TEXT), { code: 'OCC_CONFLICT' }));
+    server({ projectId: 5, projectTitle: 'سفارش کهنه', projectCode: 'PRJ-5', version: 7 }, conflict);
     renderWithQuery(<DetailsHost doc={{ ...invoice, projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4' }} />);
     fireEvent.click(screen.getByRole('button', { name: 'تغییر پروژه' }));
     fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
     fireEvent.click(await screen.findByRole('option', { name: /بی پروژه/ }));
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('سند تغییر کرده است'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CONFLICT_TEXT));
     expect(sentTo('/documents/9/project')).toEqual([{ projectId: null, version: 3 }]);
-    fireEvent.click(screen.getByRole('button', { name: 'انصراف' }));
     await waitFor(() => expect(screen.getByText('سفارش کهنه (PRJ-۵)')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'ذخیره' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'تغییر پروژه' }));
+    fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
+    fireEvent.click(await screen.findByRole('option', { name: /بی پروژه/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(sentTo('/documents/9/project')).toEqual([{ projectId: null, version: 3 }, { projectId: null, version: 7 }]));
+  });
+
+  it('a list read again while the project is chosen does not change the version that is sent', async () => {
+    server({ projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4', version: 4 });
+    const row = (doc: InvoiceListDocument) => <InvoiceDetailsProject doc={doc} onReloaded={() => undefined} onSavingChange={() => undefined} />;
+    const { rerender } = renderWithQuery(row(invoice));
+    fireEvent.click(screen.getByRole('button', { name: 'انتخاب پروژه' }));
+    rerender(row({ ...invoice, version: 6 }));
+    fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
+    fireEvent.click(await screen.findByRole('option', { name: /ست نامزدی/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(sentTo('/documents/9/project')).toEqual([{ projectId: 4, version: 3 }]));
+  });
+
+  it('the details window does not close while the project is being saved', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    server({ projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4', version: 4 }, () => new Promise(resolve => { answer = resolve; }));
+    const close = vi.fn();
+    renderWithQuery(<InvoiceDetailsModal selectedDocDetails={invoice} setSelectedDocDetails={close} setSettlementDoc={() => undefined}
+      printFromDetails={() => undefined} loadData={() => undefined} canSettle={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'انتخاب پروژه' }));
+    fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
+    fireEvent.click(await screen.findByRole('option', { name: /ست نامزدی/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+    const closers = () => [screen.getByRole('button', { name: 'بستن' }), screen.getByRole('button', { name: 'بستن پنجره' })] as HTMLButtonElement[];
+    await waitFor(() => expect(closers().every(b => b.disabled)).toBe(true));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(close).not.toHaveBeenCalled();
+    answer({ success: true, projectId: 4, version: 4 });
+    await waitFor(() => expect(closers().every(b => !b.disabled)).toBe(true));
   });
 
   it('a reader sees the project without a button, and nothing on a document without one or a stock document', () => {
     permissions = ['documents.view'];
     const named = { ...invoice, projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4' };
-    renderWithQuery(<InvoiceDetailsProject doc={named} onReloaded={() => undefined} />);
+    renderWithQuery(<InvoiceDetailsProject doc={named} onReloaded={() => undefined} onSavingChange={() => undefined} />);
     expect(screen.getByText('ست نامزدی (PRJ-۴)')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     cleanup();
-    renderWithQuery(<InvoiceDetailsProject doc={invoice} onReloaded={() => undefined} />);
+    renderWithQuery(<InvoiceDetailsProject doc={invoice} onReloaded={() => undefined} onSavingChange={() => undefined} />);
     expect(screen.queryByText('پروژه:')).toBeNull();
     cleanup();
     permissions = ['documents.view', 'documents.edit'];
-    renderWithQuery(<InvoiceDetailsProject doc={{ ...named, type: 'remittance' }} onReloaded={() => undefined} />);
+    renderWithQuery(<InvoiceDetailsProject doc={{ ...named, type: 'remittance' }} onReloaded={() => undefined} onSavingChange={() => undefined} />);
     expect(screen.queryByText('پروژه:')).toBeNull();
   });
 });
@@ -155,6 +196,32 @@ describe('the sales documents on the project page', () => {
     const asked = fetchJson.mock.calls.map(([u]) => String(u)).find(u => u.includes('projectId=none'));
     expect(new URLSearchParams(asked?.split('?')[1]).get('search')).toBe('گالری');
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('an invoice put on the project is not offered again before the list is read, and the pager keeps its rows meanwhile', async () => {
+    const many = Array.from({ length: 8 }, (_, i): InvoiceListDocument => ({ ...free, id: 20 + i, ref_number: String(60 + i) }));
+    const waiting: Array<(value: unknown) => void> = [];
+    let hold = false;
+    fetchJson.mockImplementation((url: string, init?: Init) => {
+      if (init?.method === 'PUT') { hold = true; return Promise.resolve({ success: true }); }
+      const query = new URLSearchParams(url.split('?')[1]);
+      if (query.get('projectId') !== 'none') return Promise.resolve(page([]));
+      if (query.get('page') === '2' || hold) return new Promise(resolve => { waiting.push(resolve); });
+      return Promise.resolve({ data: many, total: 9, page: 1, totalPages: 2 });
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'وصل کردن فاکتور' }));
+    const dialog = await screen.findByRole('dialog');
+    const attach = () => within(dialog).getByRole('button', { name: 'وصل کردن پیش‌فاکتور ۶۰' }) as HTMLButtonElement;
+    await waitFor(() => expect(attach()).toBeTruthy());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'صفحه بعد' }));
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    expect(attach()).toBeTruthy();
+    expect(within(dialog).getByText(/از ۹ مورد/)).toBeTruthy();
+    waiting[0]({ data: [{ ...free, id: 40, ref_number: '70' }], total: 9, page: 2, totalPages: 2 });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'وصل کردن پیش‌فاکتور ۷۰' }));
+    await waitFor(() => expect(waiting).toHaveLength(2));
+    expect((within(dialog).getByRole('button', { name: 'وصل کردن پیش‌فاکتور ۷۰' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('a cancelled project offers no new invoice, a reader only reads and a user without documents asks nothing', async () => {

@@ -1,5 +1,5 @@
 import { SearchableSelect } from '../SearchableSelect';
-import { projectLabelOf } from '../../lib/documents/documentProject';
+import { projectLabelOf } from '../../lib/transactions/documentProject';
 import { PICK_LIST_URLS, type ProjectPick } from '../../lib/permissions/pickLists';
 
 interface DocumentProjectPickerProps {

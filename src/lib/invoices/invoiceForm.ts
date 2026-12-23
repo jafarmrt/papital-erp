@@ -1,6 +1,6 @@
 import type { Customer, Item } from '../../types';
 import { formatPersianDate } from '../../utils';
-import { projectLabelOf } from '../documents/documentProject';
+import { projectLabelOf } from '../transactions/documentProject';
 
 /**
  * صفحه صدور فاکتور («صدور فاکتور»): نوع‌ها و توابع خالص فرم — منتقل‌شده بدون تغییر رفتار از CreateInvoicePage

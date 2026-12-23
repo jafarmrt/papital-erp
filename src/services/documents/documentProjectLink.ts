@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documents, productionProjects } from '../../db/schema.js';
 import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
-import { takesProjectLink } from '../../lib/documents/documentProject.js';
+import { takesProjectLink } from '../../lib/transactions/documentProject.js';
 import { nextVersion } from '../../lib/occHelper.js';
 import { assertProjectNotCancelled } from '../accounting/projectCancelledGuard.js';
 import { assertRecordVersion } from '../recordVersion.js';
@@ -11,7 +11,7 @@ import { assertNoOpenSiteOrder } from './siteOrderLock.js';
 
 /**
  * v12 (full review fixes, package 11): the project of a sales document, chosen on the form or changed on a recorded one
- * (`src/lib/documents/documentProject.ts`). The project is locked before the document (production, then documents), shared,
+ * (`src/lib/transactions/documentProject.ts`). The project is locked before the document (production, then documents), shared,
  * so it is neither deleted nor cancelled under the link.
  */
 

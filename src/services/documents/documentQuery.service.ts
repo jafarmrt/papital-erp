@@ -16,7 +16,7 @@ import type { SettlementRow } from './documentSettlement.js';
 import { fetchReturnCredits } from './documentReturnCredit.js';
 import { allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { documentPartyCondition } from './documentParty.js';
-import { NO_PROJECT_FILTER } from '../../lib/documents/documentProject.js';
+import { NO_PROJECT_FILTER } from '../../lib/transactions/documentProject.js';
 import { rejectedWorkflowDocumentIds } from './rejectedDraftDocuments.js';
 import type { 
   GetDocumentsFilter, 

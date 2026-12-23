@@ -147,7 +147,7 @@ export function ProjectOverviewTab({ project, writeBase, rememberVersion, person
         </section>
       )}
 
-      {!editingSpecs && <ProjectSalesDocuments project={project} />}
+      {!editingSpecs && <ProjectSalesDocuments key={project.id} project={project} />}
 
       <section className={CARD} aria-labelledby={`project-${project.id}-stages`}>
         <div className="flex items-center justify-between flex-wrap gap-2">

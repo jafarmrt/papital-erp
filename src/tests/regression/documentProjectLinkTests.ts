@@ -23,8 +23,14 @@ export async function runDocumentProjectLinkTests(shouldRun: ShouldRun): Promise
     ['reg_document_project_on_form',
       'v12: a proforma keeps the project of its form, changes and drops it with an edit, is still edited after its project was cancelled, and its lines do not use the project\'s reservation',
       ['documents', 'projects', 'package11', 'v12'], formCase],
+    ['reg_document_project_delete',
+      'v12: the refusal to delete a project with only sales documents asks to take them off it, not to void them, the delete then passes, and a new proforma is not left on a project being deleted',
+      ['documents', 'projects', 'delete', 'package11', 'v12'], deleteCase],
   ]);
 }
+
+const DETACH = '«جدا کردن از پروژه»';
+const VOID_THEM = 'سندها را باطل کنید';
 
 let serial = 0;
 const unique = (label: string) => `${label}-${Date.now().toString().slice(-6)}-${++serial}`;
@@ -149,6 +155,40 @@ async function guardCase(h: Harness, wrong: string[]): Promise<string> {
   const off = await h.put(`/api/documents/${invoice}/project`, { projectId: null, version: await docVersion(h, invoice) });
   if (off.status !== 200 || await storedProject(h, invoice) !== null) wrong.push(`taking an invoice off a cancelled project answered ${brief(off)}, expected 200`);
   return 'a stock document, a cancelled or missing project, an open site order and a user without the permission are refused; an invoice still leaves a cancelled project';
+}
+
+/** Taking a sales document off is enough to delete its project, and the refusal says so instead of asking for a void */
+async function deleteCase(h: Harness, wrong: string[]): Promise<string> {
+  const f = await fixture(h);
+  const item = await f.item(10, 1_000);
+  const line = [{ itemId: item, quantity: 1, unit_price: 5_000, location: f.wh }];
+  const project = await newProject();
+  const invoice = await created(h, f.doc('invoice', 'final', line, { projectId: project }));
+  const refused = await h.del(`/api/projects/${project}`);
+  const text = JSON.stringify(refused.body);
+  if (refused.status !== 409 || codeOf(refused) !== 'PROJECT_HAS_LEDGER_ITEMS') wrong.push(`deleting a project with an invoice answered ${brief(refused)}, expected 409 PROJECT_HAS_LEDGER_ITEMS`);
+  if (!text.includes(DETACH) || text.includes(VOID_THEM)) wrong.push(`the refusal of a project with only an invoice reads ${text}`);
+
+  const stock = await newProject();
+  await created(h, f.doc('remittance', 'final', [{ ...line[0], unit_price: 0 }], { projectId: stock }));
+  const stockText = JSON.stringify((await h.del(`/api/projects/${stock}`)).body);
+  if (stockText.includes(DETACH) || !stockText.includes(VOID_THEM)) wrong.push(`the refusal of a project with only a remittance reads ${stockText}`);
+
+  const off = await h.put(`/api/documents/${invoice}/project`, { projectId: null, version: await docVersion(h, invoice) });
+  const deleted = await h.del(`/api/projects/${project}`);
+  if (off.status !== 200 || deleted.status !== 200) wrong.push(`after the unlink (${off.status}) the delete answered ${brief(deleted)}, expected 200`);
+
+  // a new proforma waits for a delete of its project that is under way, and is then refused
+  const going = await newProject();
+  let racing: ReturnType<Harness['post']> | null = null;
+  await orm.transaction(async (tx) => {
+    await tx.update(productionProjects).set({ isDeleted: 1 }).where(eq(productionProjects.id, going));
+    racing = Promise.resolve(h.post('/api/documents', f.doc('invoice', 'proforma', line, { projectId: going })));
+    await new Promise(resolve => setTimeout(resolve, 400));
+  });
+  const late = await racing!;
+  if (late.status !== 404) wrong.push(`a proforma of a project being deleted answered ${brief(late)}, expected 404`);
+  return 'a project with only sales documents is deleted once they are taken off it; a proforma is never left on a deleted project';
 }
 
 async function formCase(h: Harness, wrong: string[]): Promise<string> {

@@ -5,7 +5,7 @@ import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { useDocumentsQuery } from '../../../hooks/queries/useDocumentQueries';
 import { useDocumentProjectLink } from '../../../hooks/documents/useDocumentProjectLink';
 import { useDebounce } from '../../../hooks/useDebounce';
-import { NO_PROJECT_FILTER } from '../../../lib/documents/documentProject';
+import { NO_PROJECT_FILTER } from '../../../lib/transactions/documentProject';
 import { SALES_DOCUMENT_TYPES, salesDocumentAmount, salesDocumentName } from '../../../lib/invoices/projectSalesDocuments';
 import type { InvoiceListDocument, InvoiceListResponse } from '../../../lib/invoices/invoiceListDocuments';
 import { errorMessageOf, formatPersianDate } from '../../../utils';
@@ -30,7 +30,7 @@ export function AttachSalesDocumentDialog({ project, onClose }: AttachSalesDocum
   const page = paging.search === searched ? paging.page : 1;
   const rial = useShownRial();
   const link = useDocumentProjectLink();
-  const list = useDocumentsQuery({ projectId: NO_PROJECT_FILTER, types: SALES_DOCUMENT_TYPES, search: searched, page, limit: PAGE_SIZE });
+  const list = useDocumentsQuery({ projectId: NO_PROJECT_FILTER, types: SALES_DOCUMENT_TYPES, search: searched, page, limit: PAGE_SIZE }, { keepPrevious: true });
   const answer = list.data as InvoiceListResponse | null | undefined;
   const docs = answer?.data ?? [];
 

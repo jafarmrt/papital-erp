@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { FolderKanban } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { fetchJson } from '../../../api';
 import { useHasPermission } from '../../../contexts/AuthContext';
 import { useDocumentProjectLink } from '../../../hooks/documents/useDocumentProjectLink';
-import { projectLabelOf, takesProjectLink } from '../../../lib/documents/documentProject';
+import { projectLabelOf, takesProjectLink } from '../../../lib/transactions/documentProject';
 import type { InvoiceProject } from '../../../lib/invoices/invoiceForm';
 import type { InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { isRecordConflict } from '../../../lib/recordVersion';
@@ -15,6 +15,14 @@ interface InvoiceDetailsProjectProps {
   doc: InvoiceListDocument;
   /** the document read again after the change, for the open window */
   onReloaded: (doc: InvoiceListDocument) => void;
+  /** true from «ذخیره» until the document is read again; the window does not close meanwhile (AGENTS.md §6.4) */
+  onSavingChange: (saving: boolean) => void;
+}
+
+/** the project being chosen, with the version of the document the choice was opened over (docs/rules/data.md «Record Versions») */
+interface ProjectChoice {
+  project: InvoiceProject | null;
+  version: number | undefined;
 }
 
 const BUTTON = 'px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
@@ -23,36 +31,54 @@ const BUTTON = 'px-3 py-1.5 rounded-xl text-xs font-bold transition-colors curso
  * v12 (full review fixes, package 11): the production project of a recorded invoice or proforma. A holder of
  * `documents.edit` changes it here, also on a final invoice: no amount, stock or voucher moves.
  */
-export function InvoiceDetailsProject({ doc, onReloaded }: InvoiceDetailsProjectProps) {
+export function InvoiceDetailsProject(props: InvoiceDetailsProjectProps) {
+  const { doc } = props;
   const canEdit = useHasPermission('documents.edit');
   if (!takesProjectLink(doc.type) || (!canEdit && !doc.projectId)) return null;
-  return <ProjectRow doc={doc} onReloaded={onReloaded} canEdit={canEdit} />;
+  return <ProjectRow {...props} canEdit={canEdit} />;
 }
 
-function ProjectRow({ doc, onReloaded, canEdit }: InvoiceDetailsProjectProps & { canEdit: boolean }) {
+function ProjectRow({ doc, onReloaded, onSavingChange, canEdit }: InvoiceDetailsProjectProps & { canEdit: boolean }) {
   const link = useDocumentProjectLink();
-  const [chosen, setChosen] = useState<{ project: InvoiceProject | null } | null>(null);
+  const pickerId = useId();
+  const [chosen, setChosen] = useState<ProjectChoice | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    onSavingChange(saving);
+    return () => onSavingChange(false);
+  }, [saving, onSavingChange]);
   // the list row the window opens with has no project name; its own record brings it a moment later
   const named = doc.projectTitle !== undefined;
   const label = projectLabelOf({ title: doc.projectTitle, projectCode: doc.projectCode });
   const current: InvoiceProject | null = doc.projectId ? { id: doc.projectId, label } : null;
   const unchanged = (chosen?.project?.id ?? null) === (current?.id ?? null);
 
-  const reload = async () => onReloaded(await fetchJson<InvoiceListDocument>(`/documents/${doc.id}`));
+  const reload = async () => {
+    try {
+      onReloaded(await fetchJson<InvoiceListDocument>(`/documents/${doc.id}`));
+    } catch (err) {
+      toast.error(errorMessageOf(err) || 'سند دوباره خوانده نشد؛ پنجره را ببندید و باز کنید.');
+    }
+  };
 
-  const save = () => {
+  // the row goes back to reading after a success and after a colleague's change, so the project it now has is seen first
+  const save = async () => {
     if (!chosen) return;
-    link.mutate({ document: doc, projectId: chosen.project?.id ?? null }, {
-      onSuccess: () => {
-        toast.success(chosen.project ? 'این سند به پروژه وصل شد.' : 'این سند از پروژه جدا شد.');
+    setSaving(true);
+    try {
+      await link.mutateAsync({ document: { id: doc.id, version: chosen.version }, projectId: chosen.project?.id ?? null });
+      toast.success(chosen.project ? 'این سند به پروژه وصل شد.' : 'این سند از پروژه جدا شد.');
+      await reload();
+      setChosen(null);
+    } catch (err) {
+      toast.error(errorMessageOf(err) || 'پروژهٔ سند ذخیره نشد.');
+      if (isRecordConflict(err)) {
+        await reload();
         setChosen(null);
-        reload().catch(err => { toast.error(errorMessageOf(err) || 'سند دوباره خوانده نشد؛ پنجره را ببندید و باز کنید.'); });
-      },
-      onError: err => {
-        toast.error(errorMessageOf(err) || 'پروژهٔ سند ذخیره نشد.');
-        if (isRecordConflict(err)) reload().catch(() => undefined);
-      },
-    });
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -62,12 +88,12 @@ function ProjectRow({ doc, onReloaded, canEdit }: InvoiceDetailsProjectProps & {
       {chosen ? (
         <>
           <div className="w-full sm:w-80">
-            <DocumentProjectPicker ariaLabel="پروژهٔ این فروش" project={chosen.project} disabled={link.isPending} onChange={project => setChosen({ project })} />
+            <DocumentProjectPicker id={pickerId} ariaLabel="پروژهٔ این فروش" project={chosen.project} disabled={saving} onChange={project => setChosen({ ...chosen, project })} />
           </div>
-          <button type="button" onClick={save} disabled={link.isPending || unchanged} className={`${BUTTON} bg-blue-600 hover:bg-blue-700 text-white`}>
-            {link.isPending ? 'در حال ذخیره...' : 'ذخیره'}
+          <button type="button" onClick={() => void save()} disabled={saving || unchanged} className={`${BUTTON} bg-blue-600 hover:bg-blue-700 text-white`}>
+            {saving ? 'در حال ذخیره...' : 'ذخیره'}
           </button>
-          <button type="button" onClick={() => setChosen(null)} disabled={link.isPending} className={`${BUTTON} bg-white hover:bg-slate-100 border border-slate-200 text-slate-700`}>
+          <button type="button" onClick={() => setChosen(null)} disabled={saving} className={`${BUTTON} bg-white hover:bg-slate-100 border border-slate-200 text-slate-700`}>
             انصراف
           </button>
         </>
@@ -75,7 +101,7 @@ function ProjectRow({ doc, onReloaded, canEdit }: InvoiceDetailsProjectProps & {
         <>
           <span className="font-medium text-slate-900">{current ? (named ? label : '...') : 'ندارد'}</span>
           {canEdit && (
-            <button type="button" onClick={() => setChosen({ project: current })} disabled={!named}
+            <button type="button" onClick={() => setChosen({ project: current, version: doc.version })} disabled={!named}
               className={`${BUTTON} bg-white hover:bg-slate-100 border border-slate-200 text-slate-700`}>
               {current ? 'تغییر پروژه' : 'انتخاب پروژه'}
             </button>

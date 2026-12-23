@@ -1,5 +1,5 @@
 import { formatPersianCode } from '../../utils';
-import { PROJECT_LINK_DOCUMENT_TYPES } from '../documents/documentProject';
+import { PROJECT_LINK_DOCUMENT_TYPES } from '../transactions/documentProject';
 import type { RialDisplay } from '../rialDisplay';
 import { docAmountFormatOf, documentPayableOf, type InvoiceListDocument } from './invoiceListDocuments';
 
