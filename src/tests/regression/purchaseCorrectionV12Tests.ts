@@ -249,6 +249,11 @@ async function zeroPriceCase(h: Harness, wrong: string[]): Promise<string> {
   const inRials = await purchases(h, s.f, '&currency=EUR');
   is('ledger line in euro', Number(inRials.ledger?.unexplained), 0);
   wrong.push(...await s.problems('after the foreign correction'));
+  // the cost of a line is rounded by itself before and after, so what twenty of them change by is 14 rials off the supplier's row
+  const many = await s.post('receipt', Array.from({ length: 20 }, () => ({ itemId: foreign, quantity: 1, unit_price: 2.1 })), { currency: 'EUR', exchangeRate: 612_347 });
+  const all = await correct(h, s, many, (await s.sheet(many)).lines.map(l => ({ documentItemId: l.documentItemId, unitPrice: 2.2 })));
+  if (all.status >= 400) wrong.push(`twenty foreign lines corrected at once answered ${brief(all)}`);
+  wrong.push(...await s.problems('after the correction of twenty foreign lines'));
   return 'free line priced and marked donated, 4 at 30 EUR corrected to 25 EUR less 10';
 }
 

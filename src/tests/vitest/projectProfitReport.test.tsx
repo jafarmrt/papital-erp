@@ -279,7 +279,7 @@ describe('profit card of a project page (v12)', () => {
     expect(within(table).getAllByRole('row').slice(1).map(cellsOf)).toEqual([['محصولی که ضایع شد', '۶۸۰٬۰۰۰', '۱٬۰۸۰٬۰۰۰'], ['مانده در انبار، به بهای تمام‌شده', '۶٬۱۲۰٬۰۰۰', '۹٬۷۲۰٬۰۰۰']]);
     expect(screen.queryByText('سود یا زیان')).toBeNull();
     expect(screen.getByText(/۴٬۰۰۰ ریال از «اختلاف بهای تولید»/)).toBeTruthy();
-    expect(screen.getByText(/قیمت خرید مواد این پروژه پس از ورود همه یا بخشی از محصول‌ها به انبار اصلاح شده است/)).toBeTruthy();
+    expect(screen.getByText(/بهای خرید مواد این پروژه \(قیمت آن‌ها یا هزینه‌ای مثل کرایه\) پس از ورود همه یا بخشی از محصول‌ها به انبار عوض شده است/)).toBeTruthy();
   });
 
   it('marks the figures of a running project as so far, says why there is no profit, and warns', async () => {

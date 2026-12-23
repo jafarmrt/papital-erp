@@ -15,7 +15,8 @@ export const VOUCHER_REFERENCE_MODULE_LABELS: Readonly<Record<string, string>> =
   item_opening: 'افتتاحیه کالا',
   payroll: 'فیش حقوق',
   payroll_payment: 'پرداخت حقوق',
-  purchase_correction: 'اصلاح بهای خرید',
+  purchase_correction: 'اصلاح بها',
+  purchase_cost: 'هزینهٔ خرید',
 };
 
 export function voucherReferenceModuleLabel(referenceModule: string | null | undefined): string {

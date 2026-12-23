@@ -9,7 +9,7 @@ const line = (documentItemId: number, more: Partial<PurchaseCorrectionSheetLine>
   issuedUnitPrice: 1_000, issuedDiscount: 0, unitPrice: 1_000, discount: 0, donated: false, earliestDate: '2026-11-01', ...more,
 });
 const sheetOf = (...lines: PurchaseCorrectionSheetLine[]): PurchaseCorrectionSheet => ({
-  documentId: 5, refNumber: 'R-5', date: '2026-11-01', partyName: 'supplier', currency: 'IRR', exchangeRate: 1, version: 4, lines, corrections: [],
+  isCount: false, documentId: 5, refNumber: 'R-5', date: '2026-11-01', partyName: 'supplier', currency: 'IRR', exchangeRate: 1, version: 4, lines, corrections: [],
 });
 
 describe('the form of a purchase price correction', () => {

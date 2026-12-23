@@ -2,7 +2,7 @@ import type { DocAmountFormat } from '../../../lib/invoices/invoiceListDocuments
 import type { PurchaseCorrectionRecord } from '../../../lib/documents/purchaseCorrection';
 import { formatPersianDate, formatPersianNumber } from '../../../utils';
 
-const VOUCHER_STATUS: Record<string, string> = { draft: 'پیش‌نویس', approved: 'تأییدشده', permanent: 'قطعی' };
+export const VOUCHER_STATUS: Record<string, string> = { draft: 'پیش‌نویس', approved: 'تأییدشده', permanent: 'قطعی' };
 
 /** The corrections of the document so far, the newest first */
 export function PriceCorrectionHistory({ corrections, amounts }: { corrections: PurchaseCorrectionRecord[]; amounts: DocAmountFormat }) {

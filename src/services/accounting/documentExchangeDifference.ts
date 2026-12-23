@@ -29,6 +29,15 @@ const rialOfRow = (row: PartyVoucherRow, amount: DecimalValue) =>
 const netRial = (rows: readonly PartyVoucherRow[]) =>
   rows.reduce((sum, r) => sum.add(rialOfRow(r, r.debit)).subtract(rialOfRow(r, r.credit)), fin(0));
 
+/** Half a step of a stored rate: what a row's rate can miss its rials by, for each unit of its amount */
+const RATE_ROUNDING = fin('0.00005');
+/**
+ * The rials the rows of one voucher may be apart by rounding alone: a few, one for each amount that is the difference of two
+ * rounded ones, and in large foreign amounts what no 4-decimal rate can say.
+ */
+const roundingOf = (rows: readonly PartyVoucherRow[], roundedParts = 0) =>
+  rows.filter(r => voucherRowCurrency(r.currency) !== 'IRR').reduce((sum, r) => sum.add(fin(r.debit).add(r.credit).multiply(RATE_ROUNDING)), fin(ROUNDING_RIALS).add(roundedParts));
+
 export interface DocumentVoucherParty {
   /** the account of the document's other side: receivables, payables, or the running account a sale is on */
   accountId: number;
@@ -38,6 +47,8 @@ export interface DocumentVoucherParty {
   /** the draft voucher being written again: it and later vouchers are not part of the balance it met */
   voucherId?: number;
   keepsRate?: boolean;
+  /** how many of the amounts in the rial rows are what a cost rounded to the rial changed by (up to a rial off, each by itself) */
+  roundedParts?: number;
   /** what the exchange row names, such as «فاکتور فروش شماره ۱۲» */
   of: string;
 }
@@ -63,7 +74,7 @@ export async function withExchangeDifference<Row extends PartyVoucherRow>(tx: Db
     side: debit ? 'debit' : 'credit', amount, rate, keepsRate: party.keepsRate, oppositeRial,
   }, party.voucherId) : planOwnMove({ side: debit ? 'debit' : 'credit', amount, rate, oppositeRial });
   // rows that do not agree although nothing is settled are not a matter of exchange: the voucher's own check judges them
-  if (!plan.settles && plan.exchange.abs().greaterThan(ROUNDING_RIALS)) return rows;
+  if (!plan.settles && plan.exchange.abs().greaterThan(roundingOf(rows, party.roundedParts))) return rows;
   const partyRows = plan.parts.map(p => ({ ...row, debit: debit ? p.amount : 0, credit: debit ? 0 : p.amount, exchangeRate: p.exchangeRate }));
   const result: Array<Row | PartyVoucherRow> = [...rows.slice(0, index), ...partyRows, ...rows.slice(index + 1)];
   if (!plan.exchange.isZero()) {

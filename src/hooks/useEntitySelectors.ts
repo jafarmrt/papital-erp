@@ -5,7 +5,8 @@ import { fetchJson } from '../api';
 import type { Customer } from '../types';
 import { PICK_LIST_URLS } from '../lib/permissions/pickLists';
 import { cappedPickListUrl, pickListServerSearchUrl, takePickList } from '../lib/permissions/pickListCap';
-import { supplierNameOptions } from '../lib/documents/documentPartyKind';
+import { partyFitsDocument, supplierNameOptions } from '../lib/documents/documentPartyKind';
+import { supplierPartyOption } from '../lib/treasury/partyPickOption';
 
 export interface EntitySelectOption<T = string | number> {
   value: T;
@@ -75,6 +76,20 @@ export function useCustomerSelectOptions(config: CustomerSelectOptionsConfig = {
     isFetching,
     error,
     refetch,
+  };
+}
+
+/** v12: the parties that sell to us by their id, for a form that keeps the party and not its name (a purchase cost) */
+export function useSupplierPartyOptions() {
+  const { customers } = useCustomerSelectOptions();
+  const parties = useMemo(() => (Array.isArray(customers) ? customers : []), [customers]);
+  const options = useMemo(() => parties.filter(p => partyFitsDocument('receipt', p.partyType)).map(supplierPartyOption), [parties]);
+  return {
+    options,
+    serverSearchUrl: pickListServerSearchUrl(parties, `${PICK_LIST_URLS.customers}?partyType=supplier`),
+    optionOf: supplierPartyOption,
+    /** the name of the chosen party; a match of the server comes as `raw` */
+    nameOf: (id: string, raw?: Customer) => parties.find(p => String(p.id) === id)?.name ?? (raw && String(raw.id) === id ? raw.name : ''),
   };
 }
 

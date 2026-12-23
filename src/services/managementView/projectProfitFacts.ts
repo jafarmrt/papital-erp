@@ -9,7 +9,7 @@ import { PROJECT_LINK_DOCUMENT_TYPES } from '../../lib/transactions/documentProj
 import { PROJECT_ISSUE_DOCUMENT_TYPES } from '../../lib/transactions/projectIssueTypes.js';
 import { AccountMappingService } from '../accounting/accountMapping.service.js';
 import { correctedShareSum } from '../accounting/priceShareSum.js';
-import { PRICE_SHARE_REFERENCE_PREFIX, PURCHASE_CORRECTION_MODULE } from '../accounting/priceShareVoucher.js';
+import { PRICE_SHARE_REFERENCE_PREFIX, PURCHASE_CORRECTION_MODULE, PURCHASE_COST_MODULE } from '../accounting/priceShareVoucher.js';
 import { EXPENSE_ACCOUNT_TYPES } from '../accounting/treasury/expenseProject.js';
 import { voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
 import { LEDGER_ROW_FILTER } from '../inventory/stockMovementDate.js';
@@ -275,10 +275,10 @@ async function readUnratedInvoices(projectIds: number[]): Promise<Map<number, Un
  * until they are approved), of every voucher that names one of these projects, and of every other voucher of a project beside
  * them there, as what its receipts left decides what its row is; not those of closing and opening a year. What
  * the voucher of a production receipt writes beside the work in progress («اختلاف بهای تولید») is told by the receipt behind
- * the voucher, as the account may be mapped to another one later. The voucher of a corrected purchase price, and that of goods
- * which came back after it, are told by their module: the cost of the issues carries what they write. The work in progress
- * account is read from manual vouchers alone, as the issues and receipts behind its automatic ones are counted from the
- * warehouse. A voucher and the reversal of it are one.
+ * the voucher, as the account may be mapped to another one later. The voucher of a corrected purchase price or of a cost
+ * beside it, and that of goods which came back after it, are told by their module: the cost of the issues carries what they
+ * write. The work in progress account is read from manual vouchers alone, as the issues and receipts behind its automatic
+ * ones are counted from the warehouse. A voucher and the reversal of it are one.
  */
 async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> {
   const wip = await AccountMappingService.getWorkInProgressAccount();
@@ -312,7 +312,7 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> 
     roots AS (SELECT DISTINCT ON (voucher_id) voucher_id, cur_id AS root_id FROM chain ORDER BY voucher_id, depth DESC),
     behind AS (
       SELECT c.voucher_id, bool_or(COALESCE(d.type = 'production_receipt', false)) AS of_receipt,
-             bool_or(COALESCE(v.reference_module = ${PURCHASE_CORRECTION_MODULE}
+             bool_or(COALESCE(v.reference_module IN (${PURCHASE_CORRECTION_MODULE}, ${PURCHASE_COST_MODULE})
                OR (v.reference_module = 'inventory' AND v.reference_number LIKE ${`${PRICE_SHARE_REFERENCE_PREFIX}%`}), false)) AS of_correction
         FROM chain c
         JOIN journal_vouchers v ON v.id = c.cur_id

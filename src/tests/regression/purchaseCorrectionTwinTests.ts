@@ -1,27 +1,32 @@
 import type { TestCaseResult } from '../types.js';
 import type { Harness, ShouldRun } from '../security/workflowTestHarness.js';
 import { brief } from './documentEntryTests.js';
-import { correct, setup, type Q } from './purchaseCorrectionV12Tests.js';
+import type { PurchaseCostSheet } from '../../lib/documents/purchaseCost.js';
+import { accountCodes, correct, getOk, setup, type Q } from './purchaseCorrectionV12Tests.js';
 import { createProject, runReservationCases } from './stockReservationTests.js';
 
 /**
  * v12: random lives of an item, each played twice: once with receipts at a wrong price or none that are corrected on the way and
- * at the end, once with the right prices from the start. After the corrections, and after undoing every movement, both must have
+ * at the end, by another price or by a cost beside it, once with the right prices from the start. In some the first goods were
+ * found at a stock count and got their cost there, where the other item bought them. After the corrections, and after undoing every movement, both must have
  * the same average cost and the same balance on every account, but for a rial of rounding on each row. The seeds are fixed, so a
  * failure plays again.
  */
 export async function runPurchaseCorrectionTwinTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   return runReservationCases(shouldRun, [
     ['reg_purchase_correction_twins_v12',
-      'v12: an item with a corrected purchase price ends where the same item with the right price from the start does, through sales, returns, projects, waste, counts, donated goods and their undoing',
+      'v12: an item with a corrected purchase price ends where the same item with the right price from the start does, through costs beside the price, goods found at a count, sales, returns, projects, waste, counts, donated goods and their undoing',
       ['purchase_correction', 'inventory', 'documents', 'accounting'], twinsCase],
   ]);
 }
 
-const SEEDS = [5, 11, 27, 42];
+/** the lives of which the first goods were found */
+const FOUND_SEEDS = [19, 203];
+const SEEDS = [5, 11, 27, 42, 104, ...FOUND_SEEDS];
 const STEPS = 12;
 const RIALS = 30;
 type Side = 'typed' | 'right';
+const SIDES: Side[] = ['typed', 'right'];
 interface Movement { kind: string; ids: Record<Side, number>; quantity: number; live: boolean; invoice?: Movement; returned: number }
 
 /** mulberry32: a small seeded random source */
@@ -35,15 +40,21 @@ const randomOf = (seed: number) => () => {
 async function twinsCase(h: Harness, wrong: string[]): Promise<string> {
   let played = 0;
   for (const seed of SEEDS) {
-    const problem = await twinLife(h, randomOf(seed), () => { played += 1; });
+    const problem = await twinLife(h, randomOf(seed), FOUND_SEEDS.includes(seed), () => { played += 1; });
     if (problem) wrong.push(`seed ${seed}: ${problem}`);
   }
   return `${played} movements of ${SEEDS.length} pairs`;
 }
 
 /** plays one life on both items; the first difference with the movements before it, or null */
-async function twinLife(h: Harness, random: () => number, count: () => void): Promise<string | null> {
+async function twinLife(h: Harness, random: () => number, found: boolean, count: () => void): Promise<string | null> {
   const s = await setup(h);
+  const { testSupplier } = await import('../fixtures/factories.js');
+  const [carrier] = await h.q(`SELECT id FROM customers WHERE name = $1 AND is_deleted = 0`, [await testSupplier(`P7 carrier ${h.tag}`)]);
+  // what was bought on one side and found on the other is owed to a supplier here and a stock difference there
+  const { AccountMappingService } = await import('../../services/accounting/accountMapping.service.js');
+  const merged = found ? [(await accountCodes()).count, String((await AccountMappingService.getTradePayablesAccount())?.code)] : [];
+  const balanceOf = (side: Side, code: string) => accounts[side].get(code) ?? 0;
   const between = (from: number, to: number) => from + Math.floor(random() * (to - from + 1));
   const type = random() < 0.5 ? 'raw_material' : 'product';
   const item = { typed: await s.item(type), right: await s.item(type) };
@@ -76,8 +87,10 @@ async function twinLife(h: Harness, random: () => number, count: () => void): Pr
   };
   const difference = async (when: string): Promise<string | null> => {
     const problems = await s.problems(when);
-    for (const code of new Set([...accounts.typed.keys(), ...accounts.right.keys()])) {
-      const [typed, right] = [accounts.typed.get(code) ?? 0, accounts.right.get(code) ?? 0];
+    const codes = [...new Set([...accounts.typed.keys(), ...accounts.right.keys()])].filter(code => !merged.includes(code));
+    for (const group of [...codes.map(code => [code]), ...(merged.length > 0 ? [merged] : [])]) {
+      const [typed, right] = SIDES.map(side => group.reduce((sum, code) => sum + balanceOf(side, code), 0));
+      const code = group.join(' and ');
       if (Math.abs(typed - right) > RIALS) problems.push(`account ${code} is ${typed}, with the right price ${right}`);
     }
     const books = async (side: Side) => (await h.q(`SELECT current_stock::float8 AS stock, weighted_average_cost::float8 AS average FROM items WHERE id = $1`, [item[side]]))[0];
@@ -117,14 +130,47 @@ async function twinLife(h: Harness, random: () => number, count: () => void): Pr
     if (!receipt) throw new Error(`a receipt was refused (${log.join(', ')})`);
     mistyped.push({ id: Number(receipt.typed.docId), right });
   };
+  const correctionOf = async (what: string, attempt: () => Promise<{ status: number; body?: unknown }>) => {
+    log.push(what);
+    const res = await onAccountsOf('typed', attempt());
+    if (res.status >= 300) throw new Error(`the ${what} answered ${brief(res)} (${log.join(', ')})`);
+  };
+  /** the goods of a receipt come to cost `unitPrice` each: by another price, or by a cost beside it that is taken back when it is too much */
   const correctTo = async (receiptId: number, unitPrice: number) => {
     const [line] = (await s.sheet(receiptId)).lines;
-    if (line.unitPrice === unitPrice) return;
-    log.push(`correction of ${mistyped.findIndex(r => r.id === receiptId) + 1} to ${unitPrice}`);
-    const res = await onAccountsOf('typed', correct(h, s, receiptId, [{ documentItemId: line.documentItemId, unitPrice }]));
-    if (res.status >= 300) throw new Error(`the correction to ${unitPrice} answered ${brief(res)} (${log.join(', ')})`);
+    const place = mistyped.findIndex(r => r.id === receiptId) + 1;
+    const url = `/api/documents/${receiptId}/purchase-costs`;
+    const costSheet = async () => getOk<PurchaseCostSheet>(h, url);
+    const costs = found && place === 1 ? [] : (await costSheet()).costs.filter(c => !c.canceled);
+    let beside = costs.reduce((sum, c) => sum + c.goodsRial, 0) / line.quantity;
+    if (line.unitPrice + beside === unitPrice) return;
+    if (!(found && place === 1) && line.unitPrice > 0 && unitPrice > line.unitPrice + beside && unitPrice % 2 === 0) {
+      const { version } = await costSheet();
+      await correctionOf(`cost of ${place} up to ${unitPrice}`, () => h.post(url, {
+        version, title: 'freight', partyId: Number(carrier.id), basis: 'value', currency: 'IRR', amount: (unitPrice - line.unitPrice - beside) * line.quantity,
+      }));
+      return;
+    }
+    if (beside >= unitPrice) {
+      for (const cost of costs) {
+        const { version } = await costSheet();
+        await correctionOf(`end of a cost of ${place}`, () => h.post(`${url}/${cost.id}/cancel`, { version, reason: 'not of this receipt' }));
+      }
+      beside = 0;
+    }
+    if (line.unitPrice + beside === unitPrice) return;
+    await correctionOf(`correction of ${place} to ${unitPrice}`, () => correct(h, s, receiptId, [{ documentItemId: line.documentItemId, unitPrice: unitPrice - beside }]));
   };
-  await mistype(between(6, 12), rightPrice, wrongPrice());
+  const find = async (quantity: number, right: number, typed: number) => {
+    const goods = (side: Side) => (side === 'right'
+      ? s.f.doc('receipt', 'final', [{ itemId: item.right, quantity, location: s.f.wh, unit_price: right }])
+      : s.f.doc('audit', 'final', [{ itemId: item.typed, quantity, physical_stock: quantity, system_stock: 0, location: s.f.wh, unit_price: 0 }], { location: s.f.wh }));
+    const entered = await both(`${quantity} found and priced ${typed} instead of ${right}`, side => h.post('/api/documents', goods(side)));
+    if (!entered) throw new Error(`the found goods were refused (${log.join(', ')})`);
+    mistyped.push({ id: Number(entered.typed.docId), right });
+    await correctTo(mistyped[0].id, typed);
+  };
+  await (found ? find : mistype)(between(6, 12), rightPrice, wrongPrice());
 
   const step = async () => {
     const [row] = await h.q(`SELECT current_stock::float8 AS stock FROM items WHERE id = $1`, [item.right]);

@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { productionProjects } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
-import { priceShareTitle, projectOfUse, type PriceShareUse } from '../../lib/accounting/priceShare.js';
+import { PRICE_SHARE_TITLES, priceShareTitle, projectOfUse, type PriceShareUse } from '../../lib/accounting/priceShare.js';
+import type { PurchaseCorrectionKind } from '../../lib/documents/purchaseCost.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { Account, JournalVoucher } from '../../types.js';
 import { AccountMappingService } from './accountMapping.service.js';
@@ -12,12 +13,14 @@ import { CLOSED_PROJECT_STATUSES } from './projectWipHealth.js';
 import { VoucherService } from './voucher.service.js';
 
 /**
- * v12: the vouchers of a purchase price corrected after the goods entered the stock.
+ * v12: the vouchers of a purchase price corrected, or a cost beside it recorded, after the goods entered the stock.
  *
  * The correction itself (`purchase_correction`): the change of what the supplier is owed against the inventory account for the
  * goods still in stock, and against the account each outgoing row had taken its cost to for the goods that left (cost of
  * sales, the project's work in progress, consumption without a project, waste, stock difference). A line that was first taken
- * for donated goods gives its value back from «درآمد کالای اهدایی».
+ * for donated goods gives its value back from «درآمد کالای اهدایی». A cost beside the price (`purchase_cost`) is the same
+ * voucher with its own party in the place of the supplier, and the first cost of goods a stock count found stands against the
+ * stock difference, with nobody to owe it to.
  *
  * Goods that left before the correction and come back after it (the void of an invoice, a released allocation) bring their
  * share of it back: `postPriceShareReturn` moves it from the same account to the inventory.
@@ -26,6 +29,8 @@ type VoucherLine = Parameters<typeof VoucherService.createJournalVoucher>[0]['it
 type Detail = Pick<VoucherLine, 'detailedType' | 'detailedId' | 'detailedName'>;
 
 export const PURCHASE_CORRECTION_MODULE = 'purchase_correction';
+/** its own module: a cost is no part of what the purchase report counts, so its ledger line leaves it out */
+export const PURCHASE_COST_MODULE = 'purchase_cost';
 export const PRICE_SHARE_REFERENCE_PREFIX = 'PRICE-SHARE-';
 
 export interface StockPart { itemType: string | null; amount: FinancialDecimal }
@@ -119,13 +124,20 @@ async function rowsOfUses(tx: DbExecutor, uses: PriceShareUses, description: str
 
 export interface PurchaseCorrectionVoucherInput {
   correctionId: number;
+  kind: PurchaseCorrectionKind;
+  /** what the correction is, for the voucher and its rows */
+  title: string;
   refNumber: string;
   date: string;
-  reason: string;
-  /** what the supplier is owed more (or less, with a minus), in the currency of the document */
+  /** the title with the reason of the user */
+  description: string;
+  /** what the supplier, or the party of a cost, is owed more (or less, with a minus), in its currency */
   supplier: { partyId: number | null; name: string; amount: FinancialDecimal; currency: string; exchangeRate: DecimalValue };
   /** the change of the donated goods' income in rials */
   donated: FinancialDecimal;
+  /** what the goods a stock count found are worth more, in rials */
+  found: FinancialDecimal;
+  /** one for each corrected line, whose goods are rounded to the rial by themselves */
   stock: readonly StockPart[];
   uses: PriceShareUses;
   userId?: number;
@@ -134,32 +146,36 @@ export interface PurchaseCorrectionVoucherInput {
 
 /** The draft voucher of a correction; null when it moves no money (a line only marked as donated) */
 export async function issuePurchaseCorrectionVoucher(tx: DbExecutor, input: PurchaseCorrectionVoucherInput): Promise<JournalVoucher | null> {
-  const description = `اصلاح بهای خرید سند ${input.refNumber}`;
+  const description = input.title;
   const supplierDetail: Detail = { detailedType: 'supplier', detailedId: input.supplier.partyId, detailedName: input.supplier.name || 'تأمین‌کننده' };
   const rows = [...await stockRows(tx, input.stock, description), ...await rowsOfUses(tx, input.uses, description)];
   if (!input.donated.isZero()) {
     const donated = await account(AccountMappingService.getDonatedGoodsIncomeAccount(tx), 'درآمد کالای اهدایی');
     rows.push(rialRow(donated.id, input.donated.negate(), `${description}، کالای اهدایی`, supplierDetail));
   }
+  if (!input.found.isZero()) {
+    const count = await account(AccountMappingService.getInventoryCountDifferenceAccount(tx), PRICE_SHARE_TITLES.count);
+    rows.push(rialRow(count.id, input.found.negate(), `${description}، کالای پیداشده`, { detailedType: 'other', detailedName: PRICE_SHARE_TITLES.count }));
+  }
   const { amount } = input.supplier;
   const payables = amount.isZero() ? null : await account(AccountMappingService.getTradePayablesAccount(tx), 'حساب‌های پرداختنی تجاری');
   if (payables) {
     rows.push({
       accountId: payables.id, ...supplierDetail, currency: input.supplier.currency, exchangeRate: input.supplier.exchangeRate,
-      description: `${description}، ${amount.isPositive() ? 'افزایش' : 'کاهش'} طلب تأمین‌کننده`,
+      description: `${description}، ${amount.isPositive() ? 'افزایش' : 'کاهش'} طلب ${input.supplier.name || 'تأمین‌کننده'}`,
       debit: amount.isNegative() ? amount.negate() : 0, credit: amount.isPositive() ? amount : 0,
     });
   }
   if (rows.length === 0) return null;
   const items = payables ? await withExchangeDifference(tx, rows, {
-    accountId: payables.id, detailedType: 'supplier', partyId: input.supplier.partyId, of: description, keepsRate: amount.isNegative(),
+    accountId: payables.id, detailedType: 'supplier', partyId: input.supplier.partyId, of: description, keepsRate: amount.isNegative(), roundedParts: input.stock.length,
   }) : rows;
   return VoucherService.createJournalVoucher({
     date: input.date,
     voucherType: 'general',
     status: 'draft',
-    description: `${description}: ${input.reason}`,
-    referenceModule: PURCHASE_CORRECTION_MODULE,
+    description: input.description,
+    referenceModule: input.kind === 'cost' ? PURCHASE_COST_MODULE : PURCHASE_CORRECTION_MODULE,
     referenceId: input.correctionId,
     referenceNumber: input.refNumber,
     currency: input.supplier.currency,

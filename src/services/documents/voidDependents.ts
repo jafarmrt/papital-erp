@@ -2,6 +2,7 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, purchaseCorrectionLines, purchaseCorrections, treasuryTransactions } from '../../db/schema.js';
 import { ConflictError } from '../../errors/customErrors.js';
+import { COUNT_DOCUMENT_TYPE } from '../../lib/documents/purchaseCorrection.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
 import { domainEventBus } from '../events/domainEventBus.js';
@@ -59,18 +60,33 @@ export async function assertVoidHasNoReturns(tx: DbExecutor, doc: { id: number; 
 /**
  * v12: a receipt or purchase whose price is corrected now is not voided: its own voucher and Kardex rows hold the old price,
  * so the void would leave the correction behind in the supplier's account, the stock and the cost of what left. Corrected back
- * to the price it was issued with, it is voided as before.
+ * to the price it was issued with, it is voided as before. The same goes for a cost beside the price, until it is taken back,
+ * and for the cost that goods found at a stock count were given, until it is set back to zero.
  */
-export async function assertVoidHasNoPriceCorrection(tx: DbExecutor, doc: { id: number; refNumber: string | null }): Promise<void> {
+export async function assertVoidHasNoPriceCorrection(tx: DbExecutor, doc: { id: number; type: string; refNumber: string | null }): Promise<void> {
   const [net] = await tx.select({
-    amount: sql<string>`COALESCE(SUM(ABS(line.amount)), 0)::text`, goods: sql<string>`COALESCE(SUM(ABS(line.goods)), 0)::text`,
+    price: sql<string>`COALESCE(SUM(ABS(line.amount) + ABS(line.goods)) FILTER (WHERE line.kind = 'price'), 0)::text`,
+    cost: sql<string>`COALESCE(SUM(ABS(line.goods)) FILTER (WHERE line.kind = 'cost'), 0)::text`,
   }).from(tx.select({
+    kind: sql<string>`${purchaseCorrections.kind}`.as('kind'),
     amount: sql<string>`SUM(${purchaseCorrectionLines.amount})`.as('amount'), goods: sql<string>`SUM(${purchaseCorrectionLines.goodsRial})`.as('goods'),
   }).from(purchaseCorrectionLines)
     .innerJoin(purchaseCorrections, eq(purchaseCorrections.id, purchaseCorrectionLines.correctionId))
     .where(eq(purchaseCorrections.documentId, doc.id))
-    .groupBy(purchaseCorrectionLines.documentItemId).as('line'));
-  if (fin(net?.amount ?? 0).isZero() && fin(net?.goods ?? 0).isZero()) return;
+    .groupBy(purchaseCorrectionLines.documentItemId, purchaseCorrections.kind).as('line'));
+  if (!fin(net?.cost ?? 0).isZero()) {
+    throw new ConflictError(
+      `روی سند «${doc.refNumber || doc.id}» هزینهٔ خرید (مثل کرایه) ثبت شده است و باطل نمی‌شود. اول آن هزینه را در صفحهٔ همین سند، «هزینه‌های خرید»، لغو کنید.`,
+      { documentId: doc.id }, 'DOCUMENT_HAS_PURCHASE_COST',
+    );
+  }
+  if (fin(net?.price ?? 0).isZero()) return;
+  if (doc.type === COUNT_DOCUMENT_TYPE) {
+    throw new ConflictError(
+      `کالای پیداشدهٔ شمارش «${doc.refNumber || doc.id}» بها گرفته است و سند باطل نمی‌شود. اول در صفحهٔ همین شمارش، «بهای کالای پیداشده»، بها را صفر کنید و بعد سند را باطل کنید.`,
+      { documentId: doc.id }, 'DOCUMENT_HAS_PRICE_CORRECTION',
+    );
+  }
   throw new ConflictError(
     `قیمت سند «${doc.refNumber || doc.id}» بعد از ورود کالا اصلاح شده است و باطل نمی‌شود. اول در صفحهٔ همین سند، «اصلاح بهای خرید»، قیمت‌ها را به قیمت خود سند برگردانید.`,
     { documentId: doc.id }, 'DOCUMENT_HAS_PRICE_CORRECTION',

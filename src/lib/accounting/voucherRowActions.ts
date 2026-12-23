@@ -1,5 +1,5 @@
 import { toPersianDigits } from '../../utils/persianNumber';
-import { isReversalReference, voucherSourceAdvice, voucherSourceLabel } from './voucherSource';
+import { HINTED_SOURCE_KINDS, isReversalReference, voucherSourceAdvice, voucherSourceLabel, type VoucherSourceKind } from './voucherSource';
 
 /**
  * v9.0.298 (TD-568، B03-26): منوی ردیف سند حسابداری فقط کاری را پیشنهاد می‌دهد که سرور می‌پذیرد. پیش‌تر سند تأییدشده
@@ -80,6 +80,8 @@ export function voucherConfirmTexts(kind: VoucherConfirmKind, v: VoucherRowFacts
         title: 'قطعی‌سازی سند حسابداری',
         message: label && v.sourceKind === 'treasury_opening'
           ? `سند شماره ${number} دائم شود؟ سند دائم ویرایش، حذف و اصلاح نمی‌شود و حساب خزانهٔ آن دیگر حذف نمی‌شود؛ مانده اول دوره فقط با سند اصلاحی همان حساب عوض می‌شود.`
+          : label && v.sourceKind && (v.sourceKind === 'stock_value' || HINTED_SOURCE_KINDS.includes(v.sourceKind as VoucherSourceKind))
+          ? `سند شماره ${number} دائم شود؟ سند دائم ویرایش، حذف و اصلاح نمی‌شود؛ ${voucherSourceAdvice(v.sourceKind)}.`
           : label
           ? `سند شماره ${number} دائم شود؟ سند دائم ویرایش، حذف و اصلاح نمی‌شود و اثر آن فقط با ابطال ${label} برمی‌گردد.`
           : `سند شماره ${number} دائم شود؟ سند دائم ویرایش، حذف و اصلاح نمی‌شود و فقط با «صدور سند برگشتی (ابطال سند)» بی‌اثر می‌شود.`,

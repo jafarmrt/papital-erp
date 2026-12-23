@@ -111,6 +111,13 @@ describe('voucher row menu follows the server rules (TD-568, B03-26)', () => {
     expect(finalize.message).not.toContain('سند اصلاحی');
     expect(finalize.message).toContain('سند شماره ۱۲');
     expect(voucherConfirmTexts('finalize', { status: 'approved', voucherNumber: 12, sourceKind: 'payroll' }).message).toContain('ابطال فیش حقوق');
+    // v12: sources that are changed on their own page are never said to be voided
+    const ways = { purchase_correction: 'یک اصلاح بهای دیگر', purchase_cost: 'آن هزینه را لغو کنید', purchase_cost_cancel: 'هزینه را دوباره ثبت کنید', stock_value: 'فقط تأیید می‌شود' };
+    for (const [sourceKind, way] of Object.entries(ways)) {
+      const { message } = voucherConfirmTexts('finalize', { status: 'approved', voucherNumber: 12, sourceKind });
+      expect(message).toContain(way);
+      expect(message).not.toContain('ابطال');
+    }
     const approve = voucherConfirmTexts('approve', { status: 'draft', voucherNumber: 7 });
     expect(approve.confirmText).toBe('بله، تأیید شود');
     expect(approve.confirmText).not.toContain('ثبت قطعی');

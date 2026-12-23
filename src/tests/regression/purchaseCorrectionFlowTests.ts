@@ -34,7 +34,7 @@ export async function runPurchaseCorrectionFlowTests(shouldRun: ShouldRun): Prom
 const M = 1_000_000;
 
 /** a setup with the short steps these cases repeat */
-async function flowSetup(h: Harness, wrong: string[]) {
+export async function flowSetup(h: Harness, wrong: string[]) {
   const s = await setup(h);
   const is = expectThat(wrong);
   const codes = await accountCodes();
