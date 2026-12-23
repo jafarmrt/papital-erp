@@ -10951,6 +10951,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12 full review fixes, package 11: the project of a sales document
   const { runDocumentProjectLinkTests } = await import('../regression/documentProjectLinkTests.js');
   results.push(...await runDocumentProjectLinkTests(shouldRun));
+  const { runDocumentDueDateTests } = await import('../regression/documentDueDateTests.js');
+  results.push(...await runDocumentDueDateTests(shouldRun));
   // Series 10 phase 3 lane L3 (v10.0.63+): gaps of the project screens (TD-1140..TD-1144)
   const { runProjectScreenGapsTests } = await import('../regression/projectScreenGapsTests.js');
   results.push(...await runProjectScreenGapsTests(shouldRun));

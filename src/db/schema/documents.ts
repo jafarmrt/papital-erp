@@ -23,7 +23,7 @@ export const documents = pgTable('documents', {
   // v9.0.347 (TD-691، تصمیم ت۲ بسته ۱۰): درخواست خریدی که «تبدیل به سفارش» این سفارش را برایش صادر کرده است؛ فهرست،
   // خلاصه و تحویل سفارش‌های تدارکات فقط سندهای دارای این پیوند را می‌بینند (مهاجرت 0082)
   procurementRequisitionId: integer('procurement_requisition_id').references(baseRelations.purchaseRequisitionsId),
-  /** The ISO day the document is to be paid by; NULL when none was agreed (migration 0070, src/lib/transactions/documentDueDate.ts) */
+  /** The ISO day the document is to be paid by; NULL when none was agreed (src/lib/transactions/documentDueDate.ts) */
   dueDate: text('due_date'),
   user: text('user'),
   notes: text('notes'),
