@@ -29,7 +29,7 @@ const headerOptions = ({ lines }: StatementSheet) => lines.slice(0, LISTED_ROWS)
 export function StatementReadingPanel({ sheets, table, columns, reading, busy, onColumnsChange, onTableChange }: StatementReadingPanelProps) {
   const fieldId = useId();
   const incomplete = columns.date === undefined || !readsMoney(columns);
-  const [open, setOpen] = useState(incomplete || reading.sideUnknown || reading.rows.length === 0);
+  const [open, setOpen] = useState(incomplete || reading.sideUnknown || reading.againstBalance || reading.rows.length === 0);
   const { skipped } = reading;
   const reasons = [...new Set(skipped.map(s => s.reason))].map((reason): [SkipReason, number] => [reason, skipped.filter(s => s.reason === reason).length]);
 
@@ -104,6 +104,11 @@ export function StatementReadingPanel({ sheets, table, columns, reading, busy, o
       {reading.sideUnknown && (
         <p role="alert" className="mx-3 mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 leading-6">
           فایل یک ستون مبلغ دارد و معلوم نیست کدام ردیف برداشت است، پس همهٔ ردیف‌ها واریز خوانده شد. اگر برداشت هم دارد، ستون «{STATEMENT_COLUMN_LABELS.direction}» را انتخاب کنید.
+        </p>
+      )}
+      {reading.againstBalance && reading.rows.length > 0 && (
+        <p role="alert" className="mx-3 mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 leading-6">
+          ماندهٔ فایل خلاف واریز و برداشت ردیف‌ها تغییر می‌کند. ببینید ستون واریز و برداشت جابه‌جا انتخاب نشده باشد.
         </p>
       )}
 

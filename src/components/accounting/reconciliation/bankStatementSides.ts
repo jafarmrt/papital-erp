@@ -1,147 +1,186 @@
-import { balanceOf, dayReader, isVagueSide, numberOf, sideOf } from './bankStatementCells';
-import type { StatementColumns, StatementTable } from './bankStatementTable';
-
 /**
- * v12 (full review fixes, package 7): what the balance of a statement says about the side of its rows. A bank's file may
- * name the side in a word, in a sign or not at all; the balance after each row is the one witness that every file shares.
+ * v12 (full review fixes, package 7): on which side each row of a bank's file is. No two banks write it alike: a column of
+ * deposits and one of withdrawals, a word, a sign or a mix of them; a minus is a withdrawal in one file and a returned
+ * amount in the next; the balance stands after or before its row, with or without the side of zero it is on.
+ *
+ * So the file is read in every way that banks are known to write, and each way has a price for what it leaves unexplained: a
+ * word that the balance speaks against, a returned amount, an overdraft that nothing names. A row takes a side only when
+ * every way of reading it on the other side is clearly dearer; a row whose two sides cost about the same is left for the user.
  */
 export type Side = 'receipt' | 'payment';
 
-export const otherSide = (side: Side): Side => (side === 'receipt' ? 'payment' : 'receipt');
-
-/** a line in the order of the file: an amount of 0 is a line with a balance alone, NaN is one whose amount was not read */
-export interface BalanceStep {
-  amount: number;
+export interface SideRow {
+  /** the amount with the sign the file wrote; 0 for a line with a balance alone, NaN for an amount not read */
+  value: number;
+  /** the side its column or its word names clearly */
+  named: Side | null;
+  /** the name is that of a column of deposits or withdrawals, not of a word beside the amount */
+  inColumn: boolean;
   balance: number | undefined;
   day: string | null;
-  /** the side the file itself names clearly; it tells on which side of zero a balance without its sign stands */
-  vote: Side | null;
-  /** the vote comes from a column of deposits or withdrawals, not from a word or a sign */
-  inColumn?: boolean;
 }
 
-/** `torn`: the lines around it name sides that no reading of the balance can bring together */
-export type BalanceWitness = Side | 'torn' | null;
-
-export interface BalanceSides {
-  sides: BalanceWitness[];
-  /** the balance moves by the amounts of the rows, but what it says about their side is not known */
-  unclear: boolean;
+export interface SidesReading {
+  sides: (Side | null)[];
+  /** the rows that the balance and the file's own words or signs put on opposite sides */
+  conflicts: boolean[];
+  /** the balance changes by the amounts of the rows, whether or not it tells their sides */
+  moves: boolean;
+  /** the balances are written with their side of zero, and all of them go against the columns or words */
+  againstBalance: boolean;
+  /** the price of the cheapest way to read the file; compares two readings of the same table */
+  cost: number;
 }
 
-/** a line whose balance came from the line before it in time by exactly its amount, read as an account above zero */
-interface Move { at: number; side: Side }
-interface Moves { runs: Move[][]; crossed: boolean; proven: Move[] }
+/** how much dearer the other side has to be before a row is read */
+export const MARGIN = 2;
+/** a row on another side than the balance says, than its column says, or than its word, its sign or its being a return says */
+const [AGAINST_BALANCE, AGAINST_COLUMN, AGAINST_WORD] = [3, 6, 3];
+/** a returned amount: one with a minus, one without it where the side usually has it, and a side that has only returned ones */
+const [RETURNED, RETURNED_PLAIN, ONLY_RETURNED] = [1, 2, 1];
+/** deposits written with a minus; withdrawals written so are nothing special */
+const MINUS_DEPOSITS = 2;
+/** a word that names the kind of a transaction («واریز» for a transfer of any side) and not its side; dearer with each use of it in a file that has words for both sides */
+const [IDLE_WORD, IDLE_WORD_EACH] = [3, 0.5];
+/** a minus that means nothing beside a named side: dearer with each amount of that side */
+const [IDLE_MINUS, IDLE_MINUS_EACH] = [2, 0.5];
+/** a column of amounts whose sides are not its signs, dearer with the number and the share of its amounts that have a minus (up to a limit); the reverse where the words show that a minus is a return */
+const [IDLE_SIGNS, IDLE_SIGNS_EACH, IDLE_SIGNS_SHARE, IDLE_SIGNS_MOST, SIGNS_AGAINST_WORDS] = [2, 0.5, 5, 2, 2];
+/** an account that goes below zero without a sign, and a signed balance written the other way round */
+const [OVERDRAWN, REVERSED] = [2, 6];
+/** the balance stands before its row; the rows run against their days; a balance that does not follow from the one beside it */
+const [BALANCE_BEFORE, AGAINST_DAYS, UNEXPLAINED] = [2, 6, 2];
+/** the balances say nothing about the rows */
+const NO_BALANCE = 4;
 
+/** what one way of writing says of each row: 1 a deposit, -1 a withdrawal, 0 nothing; and the price of not believing it, 0 for an idle word */
+interface Notation { cost: number; says: Int8Array; weight: Float64Array }
+/** the lines of an unbroken chain of balances, each with the way it moves for an account above zero */
+interface Run { rows: number[]; moves: number[]; ways: (1 | -1)[] }
+interface Balances { cost: number; runs: Run[]; reversed: boolean }
+
+const signOf = (side: Side | null) => (side === 'receipt' ? 1 : side === 'payment' ? -1 : 0);
 const near = (a: number, b: number) => Math.abs(a - b) <= 0.005;
 
-/** the unbroken runs of moves of the lines in one order of time; an unsigned balance may go through zero on its way */
-function movesIn(steps: BalanceStep[], order: number[], signed: boolean): Moves {
-  const runs: Move[][] = [];
-  let [run, below, crossed]: [Move[] | null, boolean, boolean] = [null, false, false];
-  order.forEach((at, i) => {
-    const [from, to, amount] = [i > 0 ? steps[order[i - 1]].balance : undefined, steps[at].balance, steps[at].amount];
-    const straight = from !== undefined && to !== undefined && near(Math.abs(to - from), amount);
-    const crosses = !straight && !signed && from !== undefined && to !== undefined && from > 0 && to > 0 && near(from + to, amount);
-    if (from === undefined || to === undefined || (!straight && !crosses)) { run = null; below = false; return; }
-    if (!run) { run = []; runs.push(run); }
-    run.push({ at, side: (crosses ? below : to > from !== below) ? 'receipt' : 'payment' });
-    if (crosses) { below = !below; crossed = true; }
-  });
-  return { runs, crossed, proven: runs.flat().filter(m => steps[m.at].amount > 0) };
-}
+/** every way the words, columns and signs of the file may be meant */
+function notationsOf(rows: SideRow[], wordsNameSides: boolean): Notation[] {
+  const filled = rows.map((_, i) => i).filter(i => rows[i].value !== 0 && !Number.isNaN(rows[i].value));
+  const minus = (list: number[]) => list.filter(i => rows[i].value < 0).length;
+  const blank = (): Notation => ({ cost: 0, says: new Int8Array(rows.length), weight: new Float64Array(rows.length) });
+  const alone = filled.filter(i => !rows[i].inColumn);
+  const unnamed = alone.filter(i => rows[i].named === null);
+  const bothWords = new Set(alone.map(i => rows[i].named)).size > (unnamed.length > 0 ? 2 : 1);
+  let ways: { notation: Notation; minusIsPayment: boolean | null }[] = [{ notation: blank(), minusIsPayment: null }];
 
-/** whether the moves run with the days of the file (above zero) or against them (below) */
-const steersOf = (steps: BalanceStep[], { proven }: Moves, order: number[]): number => {
-  const place = new Map(order.map((at, i) => [at, i]));
-  return proven.reduce((sum, { at }) => {
-    const [before, day] = [steps[order[(place.get(at) ?? 0) - 1]]?.day, steps[at].day];
-    return sum + (!before || !day || before === day ? 0 : day > before ? 1 : -1);
-  }, 0);
-};
-
-/**
- * The moves in the order the amounts themselves show (the first line first or last), or null when they show none. Moves that
- * run against the days of the file belong to a balance that stands before each row, where a rise reads as a fall.
- */
-function movesOf(steps: BalanceStep[], signed: boolean): Moves | null {
-  const down = steps.map((_, i) => i);
-  const up = [...down].reverse();
-  const [first, last] = [movesIn(steps, down, signed), movesIn(steps, up, signed)];
-  let downward = first.proven.length > last.proven.length;
-  if (first.proven.length === last.proven.length) {
-    const days = steps.map(s => s.day).filter((d): d is string => d !== null);
-    if (days.length === 0 || days[0] === days[days.length - 1]) return null;
-    downward = days[0] < days[days.length - 1];
+  for (const inColumn of [true, false]) {
+    for (const side of [1, -1]) {
+      const group = filled.filter(i => rows[i].inColumn === inColumn && signOf(rows[i].named) === side);
+      if (group.length === 0) continue;
+      const mixed = minus(group) > 0 && minus(group) < group.length;
+      // the usual sign of the side, or 0 where the sign means nothing
+      const usualSigns = minus(group) === 0 ? [1] : mixed ? [1, -1, 0] : [1, -1];
+      const strong = inColumn ? AGAINST_COLUMN : AGAINST_WORD;
+      ways = ways.flatMap(({ notation, minusIsPayment }) => {
+        const read = usualSigns.map(usual => {
+          const returned = usual === 0 ? [] : group.filter(i => Math.sign(rows[i].value) !== usual);
+          const cost = notation.cost + (usual === 0 ? IDLE_MINUS + IDLE_MINUS_EACH * group.length : 0) + (usual < 0 && side > 0 ? MINUS_DEPOSITS : 0)
+            + returned.length * (usual > 0 ? RETURNED : RETURNED_PLAIN) + (returned.length === group.length ? ONLY_RETURNED : 0);
+          const next: Notation = { cost, says: notation.says.slice(), weight: notation.weight.slice() };
+          for (const i of group) { next.says[i] = side; next.weight[i] = strong; }
+          for (const i of returned) { next.says[i] = -side; next.weight[i] = AGAINST_WORD; }
+          return { notation: next, minusIsPayment: !inColumn && side < 0 && minus(group) > 0 && usual !== 0 ? usual < 0 : minusIsPayment };
+        });
+        if (inColumn || wordsNameSides) return read;
+        const idle: Notation = { cost: notation.cost + IDLE_WORD + (bothWords ? IDLE_WORD_EACH * group.length : 0), says: notation.says.slice(), weight: notation.weight };
+        for (const i of group) if (rows[i].value > 0) idle.says[i] = side;
+        return [...read, { notation: idle, minusIsPayment }];
+      });
+    }
   }
-  const moves = downward ? first : last;
-  if (steersOf(steps, moves, downward ? down : up) >= 0) return moves;
-  const turn = (m: Move): Move => ({ ...m, side: otherSide(m.side) });
-  return { ...moves, runs: moves.runs.map(run => run.map(turn)), proven: moves.proven.map(turn) };
-}
-
-const votesOf = (steps: BalanceStep[], run: Move[]) => {
-  const voted = run.filter(m => steps[m.at].amount > 0 && steps[m.at].vote !== null);
-  return { withIt: voted.filter(m => steps[m.at].vote === m.side), against: voted.filter(m => steps[m.at].vote !== m.side) };
-};
-
-/**
- * Whether an unsigned balance of a run stands below zero, so that a rise is a withdrawal. Only the lines whose side is named
- * can tell; an account is above zero until rows of both sides, or a column of its own, say otherwise.
- */
-function standsBelow(steps: BalanceStep[], run: Move[], crossed: boolean): boolean | 'torn' | null {
-  const { withIt, against } = votesOf(steps, run);
-  if (withIt.length + against.length === 0) return crossed ? null : false;
-  if (withIt.length >= 3 * against.length || (!crossed && withIt.length >= against.length)) return false;
-  const bothSides = new Set(against.map(m => m.side)).size === 2;
-  return against.length >= (crossed ? 3 : 10) * withIt.length && (crossed || bothSides || against.some(m => steps[m.at].inColumn)) ? true : 'torn';
-}
-
-/** The side of each line whose balance changes by exactly its amount. `signed`: the file writes which side of zero a balance is on. */
-export function sidesByBalance(steps: BalanceStep[], signed: boolean): BalanceSides {
-  const sides: BalanceWitness[] = steps.map(() => null);
-  const moves = movesOf(steps, signed);
-  if (!moves) return { sides, unclear: movesIn(steps, steps.map((_, i) => i), signed).proven.length > 0 };
-  for (const run of moves.runs) {
-    const below = signed ? false : standsBelow(steps, run, moves.crossed);
-    if (below === null) continue;
-    for (const { at, side } of run) if (steps[at].amount > 0) sides[at] = below === 'torn' ? 'torn' : below ? otherSide(side) : side;
-  }
-  return { sides, unclear: moves.proven.length > 0 && sides.every(s => s === null) };
-}
-
-/** the signs of a column of amounts are its sides, not returns among amounts without a sign: too many of them have a minus */
-export const signsAreSides = (minus: number, all: number) => minus * 3 >= all || (minus > 2 && minus * 10 >= all);
-
-/**
- * «بد» or «بس» beside the balance is the side of the balance in one bank's file and of the row in another's. Unless the header
- * names the balance, the balances tell: the reading that explains more of their moves is taken, against what the file says
- * elsewhere about the side of its rows. When nothing else says it and both explain as many, `doubt` holds the other reading,
- * and a row they do not agree on is not read.
- */
-export function settleSideColumn(columns: StatementColumns, body: StatementTable['body'], namesBalance: boolean): { columns: StatementColumns; doubt?: StatementColumns } {
-  const { amount, balance, balanceSide, direction, deposit, withdrawal, date } = columns;
-  if (balanceSide === undefined || balance === undefined || namesBalance) return { columns };
-  const at = (cells: unknown[], column: number | undefined) => (column === undefined ? 0 : numberOf(cells[column]) ?? Number.NaN);
-  const dayOf = dayReader(date === undefined ? [] : body.map(r => r.cells[date]));
-  const single = body.map(({ cells }) => at(cells, amount)).filter(n => n !== 0 && !Number.isNaN(n));
-  const minus = single.filter(n => n < 0).length;
-  const lines = body.map(({ cells }) => {
-    const [inDeposit, inWithdrawal, alone] = [at(cells, deposit), at(cells, withdrawal), at(cells, amount)];
-    const word = direction === undefined || alone < 0 || isVagueSide(cells[direction]) ? null : sideOf(cells[direction]);
-    const bySign = direction === undefined && minus > 0 && signsAreSides(minus, single.length) ? (alone < 0 ? 'payment' : 'receipt') : null;
-    const told: Side | null = inDeposit > 0 ? 'receipt' : inWithdrawal > 0 ? 'payment' : inDeposit || inWithdrawal ? null : word ?? bySign;
-    return { cells, amount: Math.abs(inDeposit || inWithdrawal || alone), told, beside: sideOf(cells[balanceSide]), day: date === undefined ? null : dayOf(cells[date]) };
+  if (unnamed.length === 0 || minus(alone) === 0) return ways.map(w => w.notation);
+  const returned = minus(unnamed);
+  const idleSigns = Math.min(IDLE_SIGNS_MOST, Math.max(IDLE_SIGNS_EACH * returned, IDLE_SIGNS_SHARE * returned / unnamed.length));
+  return ways.flatMap(({ notation, minusIsPayment }) => {
+    const signs: Notation = { cost: notation.cost + (minusIsPayment === false ? SIGNS_AGAINST_WORDS : 0), says: notation.says.slice(), weight: notation.weight.slice() };
+    for (const i of unnamed) { signs.says[i] = Math.sign(rows[i].value); signs.weight[i] = AGAINST_WORD; }
+    return [signs, { ...notation, cost: notation.cost + idleSigns + (minusIsPayment ?? returned > 0 ? IDLE_SIGNS : 0) }];
   });
-  const asBalance = lines.map((l): BalanceStep => ({ amount: l.amount, balance: balanceOf(l.cells[balance], l.cells[balanceSide]), day: l.day, vote: null }));
-  const asRow = lines.map((l): BalanceStep => ({ amount: l.amount, balance: balanceOf(l.cells[balance]), day: l.day, vote: l.told === null || l.told === l.beside ? l.beside : null }));
-  const ofTheBalance = (movesOf(asBalance, true)?.proven ?? []).filter(m => (lines[m.at].told ?? m.side) === m.side).length;
-  const ofTheRow = (movesOf(asRow, false)?.runs ?? []).reduce((sum, run) => {
-    const { withIt, against } = votesOf(asRow, run);
-    return sum + Math.max(withIt.length, against.length);
-  }, 0);
-  const { balanceSide: side, ...rest } = columns;
-  const read = deposit === undefined && withdrawal === undefined ? { ...rest, direction: side } : rest;
-  if (ofTheRow > ofTheBalance) return { columns: read };
-  return ofTheRow === ofTheBalance && direction === undefined && read.direction === side && minus === 0 ? { columns, doubt: read } : { columns };
+}
+
+/** every way the balances may stand beside the rows; the last one hears nothing from them */
+function balancesOf(rows: SideRow[], signed: boolean): Balances[] {
+  const pairs = rows.slice(1).map((_, i) => i).filter(i => rows[i].balance !== undefined && rows[i + 1].balance !== undefined);
+  if (pairs.length === 0) return [{ cost: 0, runs: [], reversed: false }];
+  const days = rows.map(r => r.day).filter((d): d is string => d !== null);
+  const later = days.slice(1).reduce((sum, day, i) => sum + Math.sign(day.localeCompare(days[i])), 0);
+  const found: Balances[] = [];
+  for (const [down, before] of [[true, false], [false, false], [true, true], [false, true]]) {
+    // the change between two lines belongs to the lower one or to the upper one of them
+    const lower = down !== before;
+    for (const overdrawn of [false, true]) {
+      let cost = (before ? BALANCE_BEFORE : 0) + ((down ? later < 0 : later > 0) ? AGAINST_DAYS : 0);
+      const runs: Run[] = [];
+      let [run, last, below]: [Run | null, number, number] = [null, -2, 1];
+      for (const i of pairs) {
+        const [at, from, to] = [lower ? i + 1 : i, rows[i].balance ?? 0, rows[i + 1].balance ?? 0];
+        const amount = Math.abs(rows[at].value);
+        const straight = near(Math.abs(to - from), amount);
+        const crosses = !straight && overdrawn && !signed && from > 0 && to > 0 && near(from + to, amount);
+        if (!straight && !crosses) { if (!Number.isNaN(amount)) cost += UNEXPLAINED; run = null; continue; }
+        if (!run || last !== i - 1) { run = { rows: [], moves: [], ways: !overdrawn ? [1] : signed ? [-1] : [1, -1] }; runs.push(run); below = 1; }
+        last = i;
+        const rises = (crosses ? -below : Math.sign(to - from) * below) * (down ? 1 : -1);
+        if (crosses) below = -below;
+        if (amount > 0) { run.rows.push(at); run.moves.push(rises); }
+      }
+      if (overdrawn) cost += signed ? REVERSED : OVERDRAWN;
+      found.push({ cost, runs, reversed: overdrawn && signed });
+    }
+  }
+  return [...found, { cost: NO_BALANCE + UNEXPLAINED * pairs.length, runs: [], reversed: false }];
+}
+
+/**
+ * The sides of the rows of a table. `signed`: the file writes on which side of zero each balance is. `wordsNameSides`: the
+ * words are «بد» and «بس», which name no kind of transaction, so they are not idle.
+ */
+export function readSides(rows: SideRow[], signed: boolean, wordsNameSides = false): SidesReading {
+  const balances = balancesOf(rows, signed);
+  // the price of the cheapest way in which a row is a withdrawal (0) or a deposit (1)
+  const prices = [0, 1].map(() => new Float64Array(rows.length).fill(Infinity));
+  let best = { cost: Infinity, conflicts: [] as number[], reversed: false };
+
+  for (const { cost: written, says, weight } of notationsOf(rows, wordsNameSides)) {
+    const price = (i: number, side: number, moved: number) => (says[i] !== 0 && says[i] !== side ? weight[i] : 0) + (moved !== 0 && moved !== side ? AGAINST_BALANCE : 0);
+    const least = (i: number, moved: number) => Math.min(price(i, -1, moved), price(i, 1, moved));
+    for (const { cost: placed, runs, reversed } of balances) {
+      const read = runs.map(run => {
+        const ways = run.ways.map(way => ({ way, cost: run.rows.reduce((sum, i, k) => sum + least(i, run.moves[k] * way), 0) }));
+        return { run, ways, least: Math.min(...ways.map(w => w.cost)) };
+      });
+      const total = written + placed + read.reduce((sum, r) => sum + r.least, 0);
+      const inRun = new Uint8Array(rows.length);
+      const note = (i: number, moved: number, rest: number) => [-1, 1].forEach((side, k) => { prices[k][i] = Math.min(prices[k][i], rest + price(i, side, moved)); });
+      for (const { run, ways, least: cheapest } of read) {
+        for (const { way, cost } of ways) run.rows.forEach((i, k) => { inRun[i] = 1; note(i, run.moves[k] * way, total - cheapest + cost - least(i, run.moves[k] * way)); });
+      }
+      rows.forEach((_, i) => { if (inRun[i] === 0) note(i, 0, total); });
+      if (total >= best.cost) continue;
+      const conflicts = read.flatMap(({ run, ways, least: cheapest }) => {
+        const way = ways.find(w => w.cost === cheapest)?.way ?? 1;
+        return run.rows.filter((i, k) => says[i] !== 0 && says[i] !== run.moves[k] * way);
+      });
+      best = { cost: total, conflicts, reversed };
+    }
+  }
+  const against = new Set(best.conflicts);
+  const cheaper = (i: number): Side | null => (prices[0][i] + MARGIN <= prices[1][i] ? 'payment' : prices[1][i] + MARGIN <= prices[0][i] ? 'receipt' : null);
+  return {
+    // a word that the balance speaks against is left to the user, however clear the balance is; only a column stands above it
+    sides: rows.map((row, i) => (against.has(i) && !row.inColumn ? null : cheaper(i))),
+    conflicts: rows.map((_, i) => against.has(i)),
+    moves: balances.some(b => b.runs.some(run => run.rows.length > 0)),
+    againstBalance: best.reversed,
+    cost: best.cost,
+  };
 }

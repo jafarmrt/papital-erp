@@ -35,9 +35,9 @@ export function sideOf(value: unknown): 'receipt' | 'payment' | null {
   return deposit === withdrawal ? null : deposit ? 'receipt' : 'payment';
 }
 
-const VAGUE = /واریزی? به (?!حساب( شما| مشتری)?$)/;
-/** «واریز به شخص»: the word alone does not tell whose account the money went to */
-export const isVagueSide = (value: unknown) => VAGUE.test(plainText(value));
+const VAGUE = /واریزی?\s+به\s+(?!حساب(\s+(شما|مشتری))?$)/;
+/** the side a cell names, without «واریز به شخص»: that word alone does not tell whose account the money went to */
+export const clearSideOf = (value: unknown) => (VAGUE.test(plainText(value)) ? null : sideOf(value));
 
 const NUMBER = /^(\d+(\.\d+)?|\d{1,3}(,\d{3})+(\.\d+)?|\d{1,3}(\.\d{3}){2,})$/;
 /** «1.500» is one and a half to one bank and fifteen hundred to another */

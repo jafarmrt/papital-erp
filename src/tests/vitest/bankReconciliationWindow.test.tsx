@@ -47,9 +47,9 @@ const FILE = [
   ',جمع,2500000,7000,,',
 ].join('\n');
 
-async function readFile(): Promise<void> {
+async function readFile(text = FILE): Promise<void> {
   show(<BankReconciliationModal isOpen onClose={() => undefined} bankAccounts={[account]} initialBankAccountId={4} onReconcileTransactions={onReconcile} />);
-  fireEvent.change(screen.getByLabelText('فایل صورت‌حساب بانک'), { target: { files: [new File([FILE], 'mellat.csv', { type: 'text/csv' })] } });
+  fireEvent.change(screen.getByLabelText('فایل صورت‌حساب بانک'), { target: { files: [new File([text], 'mellat.csv', { type: 'text/csv' })] } });
   await screen.findByRole('table');
 }
 const lineOf = (index: number) => within(within(screen.getByRole('table')).getAllByRole('row')[index]);
@@ -118,6 +118,14 @@ describe('the bank reconciliation window', () => {
     fireEvent.change(screen.getByLabelText('مبلغ برداشت'), { target: { value: '' } });
     await waitFor(() => expect(screen.getByText(/۲ ردیف فایل کنار گذاشته شد/)).toBeTruthy());
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(4);
+  });
+
+  it('says so when the balances of the file go against the columns of deposits and withdrawals', async () => {
+    await readFile(['تاریخ,بدهکار,بستانکار,مانده', '1405/06/15,500,,1500', '1405/06/16,,200,1300', '1405/06/17,,2300,-1000', '1405/06/18,50,,-950'].join('\n'));
+    expect(screen.getByText(/فایل خلاف واریز و برداشت ردیف‌ها تغییر می‌کند/)).toBeTruthy();
+    cleanup();
+    await readFile();
+    expect(screen.queryByText(/خلاف واریز و برداشت ردیف‌ها/)).toBeNull();
   });
 
   it('says why a file cannot be read', async () => {
