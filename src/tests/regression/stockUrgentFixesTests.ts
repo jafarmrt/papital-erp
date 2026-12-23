@@ -4,6 +4,7 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { items, journalVouchers, productionProjects, projectBomAllocations, transactions, warehouses } from '../../db/schema.js';
 import { normalizeError } from '../../errors/customErrors.js';
+import { importItemFile } from '../fixtures/itemImport.js';
 
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
 
@@ -120,7 +121,7 @@ const errorsText = (body: { errors?: Array<{ message?: string }> }) => (body.err
 async function excelTypeChangeCase(ctx: Ctx): Promise<string> {
   const stocked = await ctx.item('raw_material', 'T1', 10);
   const before = await itemRow(stocked.id);
-  const refused = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': stocked.code, 'نام محصول': stocked.name, 'نوع کالا': 'محصول نهایی' }] });
+  const refused = await importItemFile(ctx.post, { rows: [{ 'کد کالا': stocked.code, 'نام محصول': stocked.name, 'نوع کالا': 'محصول نهایی' }] });
   const afterRefused = await itemRow(stocked.id);
   if (refused.status !== 200 || afterRefused.type !== 'raw_material' || afterRefused.version !== before.version || !errorsText(refused.body).includes('نوع کالای')) {
     throw new Error(`type change of an item with 10 in stock: ${refused.status}, type ${afterRefused.type}, version ${before.version} → ${afterRefused.version}, errors «${errorsText(refused.body).slice(0, 200)}»`);
@@ -128,16 +129,16 @@ async function excelTypeChangeCase(ctx: Ctx): Promise<string> {
 
   // stock back to zero by the file itself: the Kardex rows stay, so the type still does not change
   const emptied = await ctx.item('raw_material', 'T2', 3);
-  const zero = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': emptied.code, 'نام محصول': emptied.name, 'موجودی کل': 0 }] });
+  const zero = await importItemFile(ctx.post, { rows: [{ 'کد کالا': emptied.code, 'نام محصول': emptied.name, 'موجودی کل': 0 }] });
   const zeroRow = await itemRow(emptied.id);
   if (zero.status !== 200 || Number(zeroRow.stock) !== 0) throw new Error(`Excel decrease to 0 answered ${zero.status}, stock ${zeroRow.stock}, errors «${errorsText(zero.body)}»`);
-  const historyOnly = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': emptied.code, 'نام محصول': emptied.name, 'نوع کالا': 'محصول نهایی' }] });
+  const historyOnly = await importItemFile(ctx.post, { rows: [{ 'کد کالا': emptied.code, 'نام محصول': emptied.name, 'نوع کالا': 'محصول نهایی' }] });
   if ((await itemRow(emptied.id)).type !== 'raw_material' || !errorsText(historyOnly.body).includes('نوع کالای')) {
     throw new Error(`type change of an item with Kardex rows and no stock was accepted (errors «${errorsText(historyOnly.body).slice(0, 200)}»)`);
   }
 
   // the same row cannot change the type and bring stock in either: the row is refused whole
-  const unchanged = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': stocked.code, 'نام محصول': stocked.name, 'نوع کالا': 'محصول نهایی', 'موجودی کل': 15 }] });
+  const unchanged = await importItemFile(ctx.post, { rows: [{ 'کد کالا': stocked.code, 'نام محصول': stocked.name, 'نوع کالا': 'محصول نهایی', 'موجودی کل': 15 }] });
   const afterBoth = await itemRow(stocked.id);
   if (afterBoth.type !== 'raw_material' || Number(afterBoth.stock) !== 10) {
     throw new Error(`a row with a type change and a stock increase wrote type ${afterBoth.type} and stock ${afterBoth.stock} (errors «${errorsText(unchanged.body).slice(0, 160)}»)`);
@@ -145,8 +146,8 @@ async function excelTypeChangeCase(ctx: Ctx): Promise<string> {
 
   // an item without stock and without a Kardex row still changes its type, and the same type is no change
   const fresh = await ctx.item('raw_material', 'T3', 0);
-  const changed = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': fresh.code, 'نام محصول': fresh.name, 'نوع کالا': 'محصول نهایی' }] });
-  const same = await ctx.post('/api/items/unified-import', { rows: [{ 'کد کالا': stocked.code, 'نام محصول': stocked.name, 'نوع کالا': 'ماده اولیه' }] });
+  const changed = await importItemFile(ctx.post, { rows: [{ 'کد کالا': fresh.code, 'نام محصول': fresh.name, 'نوع کالا': 'محصول نهایی' }] });
+  const same = await importItemFile(ctx.post, { rows: [{ 'کد کالا': stocked.code, 'نام محصول': stocked.name, 'نوع کالا': 'ماده اولیه' }] });
   if ((await itemRow(fresh.id)).type !== 'product' || errorsText(changed.body) !== '' || errorsText(same.body) !== '') {
     throw new Error(`fresh item type ${(await itemRow(fresh.id)).type}, errors «${errorsText(changed.body)}» / same type «${errorsText(same.body)}»`);
   }

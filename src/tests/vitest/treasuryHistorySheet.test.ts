@@ -100,6 +100,13 @@ describe('treasury history import sheets', () => {
     expect(resolveTreasuryRow(without, mapping)).toMatchObject({ status: 'unresolved', personnel: true });
   });
 
+  it('v12 package 5: every row carries its own rate to the server, which asks for it on a foreign account', () => {
+    const rated = { ...moves[6], rate: '1800000' };
+    expect(resolveTreasuryRow(rated, mapping)).toMatchObject({ status: 'ready', row: { partyType: 'customer', rate: '1800000' } });
+    expect(resolveTreasuryRow({ ...moves[2], rate: '1800000' }, mapping)).toMatchObject({ status: 'ready', row: { kind: 'transfer', rate: '1800000' } });
+    expect((resolveTreasuryRow(moves[6], mapping) as { row: { rate?: string } }).row.rate).toBeUndefined();
+  });
+
   it('holds a row back until its names are mapped, and lists those names once', () => {
     const empty = emptyTreasuryMapping();
     expect(resolveTreasuryRow(moves[0], empty).status).toBe('unresolved');

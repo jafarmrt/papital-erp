@@ -4,7 +4,7 @@ import { codeFormatError } from '../../lib/items/itemCodeFormat';
 import type { Category, Item } from '../../types';
 import { parseItemTypeCell, parseNumberCell } from '../../lib/items/itemExcelCells';
 
-const row = (code: string, name: string, type = '') => ({ index: 0, raw: type ? { 'نوع کالا': type } : {}, code, name, category: '', type });
+const row = (code: string, name: string, type = '') => ({ index: 0, sheetRow: 2, raw: type ? { 'نوع کالا': type } : {}, code, name, category: '', type });
 
 describe('item Excel preview code checks (TD-650)', () => {
   it('checks the code format only for new items, like the server', () => {

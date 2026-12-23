@@ -8,6 +8,7 @@ import { FiscalPeriodService } from '../../services/accounting/fiscalPeriod.serv
 import { getDefaultWarehouseCode } from '../../services/inventory/warehouseResolver.js';
 import { testSupplier, createTestItem, createTestWarehouse } from '../fixtures/factories.js';
 import { miscContraAccountId } from '../fixtures/treasuryParty.js';
+import { importTaskFile } from '../fixtures/taskImport.js';
 import { newTask, newWorker } from '../invariants/payrollScenarios.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, accountIdsByCode, assertNoProblems, inFiscalSandbox, runCase, sandboxAdminClient, sandboxClientWith } from './fiscalClosingTests.js';
@@ -265,7 +266,7 @@ export async function runMoneyUrgentFixesV11Tests(shouldRun: ShouldRun): Promise
       const logs = await count(sql`SELECT count(*)::int AS n FROM piecework_logs WHERE personnel_id = ${worker} AND is_deleted = 0`);
       if (logs !== 0) problems.push(`the refused work logs wrote ${logs} rows`);
       const rateTitle = `M4 rate ${tagOf()}`;
-      const imported = await api.post('/api/piecework/tasks/import-excel', { rows: [{ title: rateTitle, defaultRate: '12,5' }] });
+      const imported = await importTaskFile(api, { rows: [{ title: rateTitle, defaultRate: '12,5' }] });
       if (imported.status !== 200 || imported.body?.createdCount !== 0 || (imported.body?.errors ?? []).length !== 1) problems.push(`an Excel base rate of 12,5 answered ${brief(imported)}, expected the row in errors and nothing created`);
       assertNoProblems(problems);
       return 'work log quantities 12,5 and Persian 1,2: 400, no row; Excel base rate 12,5 refused; voucher rows 12,5 / 1,00,0 (Persian separator) / Persian 1,0 / 1,000,0, receipt 1,0, line quantity Persian 1,2 and price 12,5, transfer 1,2: 400, nothing written; Persian 1,000 stored 1000';
