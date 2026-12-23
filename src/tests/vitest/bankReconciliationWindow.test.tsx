@@ -128,7 +128,7 @@ describe('the bank reconciliation window', () => {
     expect(screen.queryByText(/خلاف واریز و برداشت ردیف‌ها/)).toBeNull();
   });
 
-  it('asks whose side a column of «بد» is and reads the file by the answer', async () => {
+  it('asks whose side an open side column is and reads the file by the answer', async () => {
     const debts = ['تاریخ,مبلغ,مانده,تشخیص', '1405/06/15,120,8880,بد', '1405/06/16,45,8835,بد', '1405/06/17,88,8747,بد'].join('\n');
     const answered = async (answer: string) => {
       show(<BankReconciliationModal isOpen onClose={() => undefined} bankAccounts={[account]} initialBankAccountId={4} onReconcileTransactions={onReconcile} />);

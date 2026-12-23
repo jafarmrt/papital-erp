@@ -55,7 +55,7 @@ describe('the side of a row of a bank statement', () => {
     expect(told([headers, ...onDays(sent.map(r => [r[0], r[1].replace('-', ''), r[2]]))])).toEqual([[900, -120, -45, -88], [[2, 'no_direction'], [3, 'side_conflict']]]);
   });
 
-  it('knows «بد» and «بس» away from the balance for the side of the account when the amounts or balances say so', () => {
+  it('knows bare sides away from the balance for the side of the account when the amounts or balances say so', () => {
     const rows = [['-500', 'بس', '8500'], ['-120', 'بس', '8380'], ['-45', 'بس', '8335'], ['-88', 'بس', '8247']];
     expect(told([['تاریخ', 'مبلغ', 'تشخیص', 'مانده'], ...onDays(rows)])).toEqual([[-500, -120, -45, -88], []]);
     expect(told([['تاریخ', 'مبلغ', 'تشخیص', 'مانده'], ...onDays(rows.map(r => [r[0].slice(1), r[1], r[2]]))])).toEqual([[-120, -45, -88], [[2, 'no_direction']]]);
@@ -78,7 +78,7 @@ describe('the side of a row of a bank statement', () => {
     expect(told([headers('تشخیص'), ...onDays(owed)])).toEqual([[-120, 45, -88, 200, -60], [[2, 'no_direction']]]);
   });
 
-  it('asks whose side a column right after the balance is when all of it says «بد»', () => {
+  it('asks whose side a column right after the balance is when all of it says debit', () => {
     const lines = [['تاریخ', 'مبلغ', 'مانده', 'بد/بس'], ...onDays([['120', '4880', 'بد'], ['45', '4835', 'بد'], ['88', '4747', 'بد']])];
     const table = findStatementTable([{ name: 'Sheet1', lines }], 0);
     const reading = readStatementRows(table);
@@ -101,6 +101,19 @@ describe('the side of a row of a bank statement', () => {
       expect(told(file)).toEqual([[-1200, -350, -90, -2100], []]);
       expect(balances(file)).toEqual([-9200, -9550, -9640, -11740]);
     }
+  });
+
+  it('reads the sides of a second column beside the side of the balance', () => {
+    const headers = ['تاریخ', 'نوع تراکنش', 'مبلغ', 'تشخیص', 'مانده'];
+    const listed = [['بدهکار', '1200', 'بس', '88000'], ['بدهکار', '1500', 'بس', '84100'], ['بستانکار', '2600', 'بس', '86700'], ['بدهکار', '1900', 'بس', '81050'], ['بدهکار', '3100', 'بس', '77000']];
+    expect(told([headers, ...onDays(listed)])).toEqual([[-1200, -1500, 2600, -1900, -3100], []]);
+    // «واریز پایا» is money sent here, as the balances show, so they tell the sides
+    let balance = 50000;
+    const sent = Array.from({ length: 12 }, (_, i) => {
+      balance += i % 4 === 3 ? 700 + i : -(400 + i);
+      return [i % 4 === 3 ? 'واریز' : 'واریز پایا', String(i % 4 === 3 ? 700 + i : 400 + i), 'بس', String(balance)];
+    });
+    expect(told([headers, ...onDays(sent)])[0]).toEqual(sent.slice(1).map((r, i) => ((i + 1) % 4 === 3 ? 1 : -1) * Number(r[1])));
   });
 
   it('knows an account in debt by two withdrawals among its rows, and asks when there is one', () => {

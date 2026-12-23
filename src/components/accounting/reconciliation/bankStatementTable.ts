@@ -1,5 +1,5 @@
 import {
-  DEPOSIT_WORDS, RIAL, TOMAN, WITHDRAWAL_WORDS, clearSideOf, dayReader, digitsOf, isBlank, namesSideAlone, numberOf, plainText, sideOf, someWord, statementDay, wordsOf,
+  DEPOSIT_WORDS, RIAL, TOMAN, WITHDRAWAL_WORDS, clearSideOf, dayReader, digitsOf, isBlank, numberOf, plainText, sideOf, someWord, statementDay, wordsOf,
 } from './bankStatementCells';
 import { settleSideColumn } from './bankStatementEntries';
 
@@ -156,13 +156,13 @@ function columnsOf(headers: string[], body: Body): StatementColumns {
   return columns;
 }
 
-/** a second column that may name the sides of the rows: «نوع» with «واریز» or «برداشت» on most of them, beside «تشخیص» */
+/** a second column that may name the sides of the rows: «نوع» with «واریز» or «بدهکار» on most of them, beside «تشخیص» */
 function wordsColumn(headers: string[], body: Body, columns: StatementColumns): number | undefined {
   const taken = new Set(Object.values(columns));
   const found = headers.map(wordsOf).findIndex((w, i, all) => {
     if (taken.has(i) || SCORES.direction(w, all[i - 1] ?? [], all[i + 1] ?? []) === 0) return false;
     const filled = filledCells(body, i);
-    return filled.length > 0 && filled.filter(v => clearSideOf(v) !== null && !namesSideAlone(v)).length * 2 >= filled.length;
+    return filled.length > 0 && filled.filter(v => clearSideOf(v) !== null).length * 2 >= filled.length;
   });
   return found < 0 ? undefined : found;
 }

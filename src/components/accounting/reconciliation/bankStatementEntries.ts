@@ -63,7 +63,8 @@ const mostlyOwed = (entries: StatementEntry[]) => {
  * «بد» or «بس» is the side of the balance in one bank's file and of the row in another's. Unless the header names the
  * balance, the table is read both ways and the way that leaves less unexplained is taken. When neither is clearly better the
  * column stays with the balance, and `other` tells the reader to take only the rows on which both ways agree. `words`: a
- * column of «واریز» and «برداشت» beside the one that was taken for the side of the row.
+ * second column that names sides, beside the one that was taken for the side of the row; the balances may show that it holds
+ * the names of kinds («واریز پایا» for money sent).
  */
 export function settleSideColumn(
   found: StatementColumns, body: StatementTable['body'], header: { namesBalance: boolean; bareDirection: boolean; words?: number },
@@ -76,12 +77,14 @@ export function settleSideColumn(
     && body.every(r => namesSideAlone(cellOf(found, r.cells, 'direction')));
   if (balanceSide === undefined && !mayBeOfBalance) return { columns: found, other: null };
   const side = balanceSide ?? direction;
-  const ofBalance: StatementColumns = mayBeOfBalance ? { ...rest, ...(header.words === undefined ? {} : { direction: header.words }), balanceSide: side } : found;
+  const readingOf = (chosen: StatementColumns) => entrySides(statementEntries(body, chosen), chosen);
+  const alone: StatementColumns = mayBeOfBalance ? { ...rest, balanceSide: side } : found;
+  const worded: StatementColumns = mayBeOfBalance && header.words !== undefined ? { ...alone, direction: header.words } : alone;
+  const ofBalance = readingOf(worded).cost < readingOf(alone).cost + MARGIN ? worded : alone;
   const inColumns = found.deposit !== undefined || found.withdrawal !== undefined;
   // a file that has its own column for the side of the row keeps it, unless that one names few of them
   const ownDirection = !mayBeOfBalance && direction !== undefined && !namesFew(entries);
   const ofRow: StatementColumns = inColumns || ownDirection ? { ...rest, ...(direction === undefined ? {} : { direction }) } : { ...rest, direction: side };
-  const readingOf = (chosen: StatementColumns) => entrySides(statementEntries(body, chosen), chosen);
   const [balanceReading, rowReading] = [readingOf(ofBalance), readingOf(ofRow)];
   const givesSide = ofRow.direction === side;
   // beside a row that already has its side, the column would have to say the same
