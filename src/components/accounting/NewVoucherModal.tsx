@@ -299,15 +299,18 @@ export function NewVoucherModal({
   // type, reference number and attachments on screen and Alt+R / Alt+C act on the rows on screen. Before, the listener kept
   // the functions of the render that last changed a row or the description, so a date changed last went out with its old value.
   const handleGlobalKeyDown = (e: KeyboardEvent) => {
-    // a key typed in a window opened over the form (the reason for a locked day) is not for the rows behind it
+    // the key's place too, so the Persian layout («س») saves as well
+    const isSaveKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 's' || e.code === 'KeyS');
+    // a key typed in a window opened over the form (the reason for a locked day) is not for the rows behind it; the calendar
+    // of the date field is a dialog inside the form
     const typedIn = e.target instanceof Element ? e.target.closest('[role="dialog"], [role="alertdialog"]') : null;
-    if (typedIn && !typedIn.contains(formRef.current)) {
+    if (typedIn && !typedIn.contains(formRef.current) && !formRef.current?.contains(typedIn)) {
       // the browser's own «save page» stays off there too
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault();
+      if (isSaveKey) e.preventDefault();
       return;
     }
     // Check if saving shortcut: Ctrl+S or Ctrl+Enter
-    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S' || e.key === 'Enter')) {
+    if (isSaveKey || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) {
       e.preventDefault();
       // v10.2.4 (TD-1291): میان‌بر هم مانند دکمه ثبت، فرمی را که کادر نادرست دارد نمی‌فرستد
       const form = formRef.current;

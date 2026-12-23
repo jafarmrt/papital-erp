@@ -186,7 +186,10 @@ export function JournalVouchersTab({
   const confirmBusy = useRef(false);
 
   // one at a time: a second Enter lands on the row's button while the first request runs
-  const openConfirm = (action: ConfirmAction) => { if (!confirmBusy.current) setConfirmAction(action); };
+  const openConfirm = (action: ConfirmAction) => {
+    if (confirmBusy.current) toast('کار سند پیشین هنوز تمام نشده است.');
+    else setConfirmAction(action);
+  };
 
   const executeConfirmAction = async () => {
     if (!confirmAction || confirmBusy.current) return;

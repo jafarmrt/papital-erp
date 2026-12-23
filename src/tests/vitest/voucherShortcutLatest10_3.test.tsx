@@ -159,4 +159,17 @@ describe('voucher shortcuts act on the form on screen (10.3)', () => {
     fireEvent.keyDown(screen.getByLabelText(SHOWN.referenceLabel), { key: 'n', altKey: true });
     expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(3);
   });
+
+  it('Ctrl+S saves from the calendar of the date field, a dialog inside the form, and on the Persian layout', async () => {
+    const saved = vi.fn(async () => undefined);
+    await openRestoredDraft(saved);
+    const calendar = document.createElement('div');
+    calendar.setAttribute('role', 'dialog');
+    const month = document.createElement('button');
+    calendar.append(month);
+    screen.getByLabelText(SHOWN.dateLabel).after(calendar);
+    await act(async () => { fireEvent.keyDown(month, { key: 'س', code: 'KeyS', ctrlKey: true }); });
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    calendar.remove();
+  });
 });
