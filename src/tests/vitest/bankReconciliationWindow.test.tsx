@@ -1,0 +1,161 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
+import type { BankAccount, TreasuryTransaction } from '../../types';
+
+const answers: Record<string, unknown> = {};
+const fetchJson = vi.fn(async (url: string, _init?: RequestInit) => {
+  const key = Object.keys(answers).find(k => url.startsWith(k));
+  if (!key) throw new Error(`no answer for ${url}`);
+  const answer = answers[key];
+  if (answer instanceof Error) throw answer;
+  return answer;
+});
+vi.mock('../../api', async () => ({ ...(await vi.importActual<typeof import('../../api')>('../../api')), fetchJson: (url: string, init?: RequestInit) => fetchJson(url, init) }));
+vi.mock('../../hooks/useAppCurrency', async () => {
+  const { rialDisplayOf } = await vi.importActual<typeof import('../../lib/rialDisplay')>('../../lib/rialDisplay');
+  return { useAppCurrency: () => 'IRR', useRialDisplay: () => rialDisplayOf('IRR') };
+});
+const confirmAction = vi.fn(async (_options: { title: string; message: string }) => true);
+vi.mock('../../components/ConfirmDialogHost', () => ({ confirmAction: (options: { title: string; message: string }) => confirmAction(options) }));
+
+import { ApiError } from '../../api';
+import { BankReconciliationModal } from '../../components/accounting/reconciliation/BankReconciliationModal';
+import { ReleaseBankMatchModal } from '../../components/accounting/treasury/ReleaseBankMatchModal';
+import { TreasuryVoidModal } from '../../components/accounting/treasury/TreasuryVoidModal';
+
+const show = (node: ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
+const row = (id: number, amount: number, more: Partial<TreasuryTransaction> = {}) => ({
+  id, amount, transactionNumber: `TR-${id}`, date: '2026-09-06', type: 'receipt', method: 'bank_transfer', bankAccountId: 4, partyName: `طرف ${id}`, status: 'completed', reconciled: 0, ...more,
+}) as unknown as TreasuryTransaction;
+const account = { id: 4, title: 'بانک ملت', currency: 'IRR', currentBalance: 9_000_000, type: 'bank' } as unknown as BankAccount;
+const onReconcile = vi.fn(async () => undefined);
+
+const FILE = [
+  'بانک ملت,,,,,',
+  'تاریخ,شرح,واریز,برداشت,شماره پیگیری,مانده',
+  '1405/06/15,حواله,1000000,,55551,3000000',
+  '1405/06/15,حواله,1000000,,99991,4000000',
+  '1405/06/15,تسویه کارتخوان,500000,,,4500000',
+  '1405/06/16,کارمزد,,7000,,4493000',
+  ',جمع,2500000,7000,,',
+].join('\n');
+
+async function readFile(): Promise<void> {
+  show(<BankReconciliationModal isOpen onClose={() => undefined} bankAccounts={[account]} initialBankAccountId={4} onReconcileTransactions={onReconcile} />);
+  fireEvent.change(screen.getByLabelText('فایل صورت‌حساب بانک'), { target: { files: [new File([FILE], 'mellat.csv', { type: 'text/csv' })] } });
+  await screen.findByRole('table');
+}
+const lineOf = (index: number) => within(within(screen.getByRole('table')).getAllByRole('row')[index]);
+
+beforeEach(() => {
+  Object.assign(answers, {
+    '/accounting/treasury?': [row(1, 1_000_000, { trackingNumber: '99991' }), row(2, 300_000), row(3, 200_000), row(4, 640_000)],
+    '/accounting/treasury/reconcile-cheques': [],
+    '/accounting/treasury/reconcile-balance': { bankAccountId: 4, asOf: '2026-09-07', balance: '4140000' },
+    '/accounting/treasury/reconcile': { ok: true },
+  });
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); for (const key of Object.keys(answers)) delete answers[key]; });
+
+describe('the bank reconciliation window', () => {
+  it('shows how the file was read, both sides of what is left and why the balances differ', async () => {
+    await readFile();
+    expect(screen.getByText(/۱ ردیف فایل کنار گذاشته شد/)).toBeTruthy();
+    expect(lineOf(1).getByText('در برنامه نیست')).toBeTruthy();
+    expect(lineOf(2).getByText('TR-1')).toBeTruthy();
+    const balance = await screen.findByRole('region', { name: 'مقایسهٔ مانده' });
+    await waitFor(() => expect(balance.textContent).toContain('اختلاف'));
+    // the bank 4,493,000 and the program 4,140,000: +1,493,000 only in the bank, 1,140,000 only in the program
+    for (const amount of ['۴٬۴۹۳٬۰۰۰', '۴٬۱۴۰٬۰۰۰', '۳۵۳٬۰۰۰', '۱٬۴۹۳٬۰۰۰', '۱٬۱۴۰٬۰۰۰']) expect(balance.textContent).toContain(amount);
+    expect(balance.textContent).not.toContain('بقیه، از پیش از این صورت‌حساب');
+    fireEvent.click(screen.getByRole('button', { name: /^در صورت‌حساب نیست/ }));
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(4);
+    expect(screen.getByText('TR-4')).toBeTruthy();
+  });
+
+  it('matches one line with several rows by hand only when their sum is its amount, and records them', async () => {
+    await readFile();
+    fireEvent.click(lineOf(3).getByRole('button', { name: 'انتخاب دستی' }));
+    const panel = within(screen.getByRole('region', { name: 'انتخاب دستی تراکنش' }));
+    const accept = panel.getByRole<HTMLButtonElement>('button', { name: 'همین است' });
+    fireEvent.click(panel.getByRole('checkbox', { name: /TR-2/ }));
+    expect(accept.disabled).toBe(true);
+    fireEvent.click(panel.getByRole('checkbox', { name: /TR-3/ }));
+    expect(accept.disabled).toBe(false);
+    fireEvent.click(accept);
+    expect(lineOf(3).getByText('TR-2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /ثبت تطبیق ۳ تراکنش/ }));
+    await waitFor(() => expect(onReconcile).toHaveBeenCalledWith(4, [1, 2, 3], expect.stringMatching(/^reconcile-/), true, []));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /ثبت تطبیق/ })).toBeNull());
+    expect(lineOf(3).getByText(/پیش‌تر ثبت شده/)).toBeTruthy();
+  });
+
+  it('takes a recorded match off on the server and a new one only in the window', async () => {
+    answers['/accounting/treasury?'] = [row(1, 1_000_000, { trackingNumber: '99991', reconciled: 1 }), row(5, 500_000)];
+    await readFile();
+    fireEvent.click(lineOf(3).getByRole('button', { name: 'برداشتن تطبیق' }));
+    expect(lineOf(3).getByText('در برنامه نیست')).toBeTruthy();
+    expect(onReconcile).not.toHaveBeenCalled();
+    fireEvent.click(lineOf(2).getByRole('button', { name: 'برداشتن تطبیق' }));
+    await waitFor(() => expect(onReconcile).toHaveBeenCalledWith(4, [1], '', false, []));
+    await waitFor(() => expect(lineOf(2).getByText('در برنامه نیست')).toBeTruthy());
+    expect(confirmAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the rows again when a column is changed', async () => {
+    await readFile();
+    fireEvent.click(screen.getByRole('button', { name: /ستون‌هایی که خوانده شد/ }));
+    fireEvent.change(screen.getByLabelText('مبلغ برداشت'), { target: { value: '' } });
+    await waitFor(() => expect(screen.getByText(/۲ ردیف فایل کنار گذاشته شد/)).toBeTruthy());
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(4);
+  });
+
+  it('says why a file cannot be read', async () => {
+    answers['/accounting/treasury?'] = new ApiError('سرور پاسخ نداد');
+    show(<BankReconciliationModal isOpen onClose={() => undefined} bankAccounts={[account]} initialBankAccountId={4} />);
+    fireEvent.change(screen.getByLabelText('فایل صورت‌حساب بانک'), { target: { files: [new File([FILE], 'mellat.csv')] } });
+    await waitFor(() => expect(fetchJson).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /فایل اکسل یا CSV/ }).disabled).toBe(false));
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+});
+
+describe('the void of a matched row', () => {
+  const press = () => screen.getByRole<HTMLButtonElement>('button', { name: 'ابطال با سند معکوس' });
+
+  it('asks the user to confirm it when the list says that the row is matched', async () => {
+    const onConfirm = vi.fn(async () => undefined);
+    render(<TreasuryVoidModal target={row(7, 1000, { reconciled: 1 })} onClose={() => undefined} onConfirm={onConfirm} />);
+    fireEvent.change(screen.getByLabelText(/دلیل ابطال/), { target: { value: 'مبلغ اشتباه' } });
+    expect(press().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(press());
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(7, 'مبلغ اشتباه', true));
+  });
+
+  it('asks as well when only the server knows it', async () => {
+    const onConfirm = vi.fn(async (_id: number, _reason: string, confirmMatched?: boolean) => {
+      if (!confirmMatched) throw new ApiError('matched', 'TREASURY_ROW_MATCHED', 409);
+    });
+    render(<TreasuryVoidModal target={row(7, 1000)} onClose={() => undefined} onConfirm={onConfirm} />);
+    fireEvent.change(screen.getByLabelText(/دلیل ابطال/), { target: { value: 'مبلغ اشتباه' } });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.click(press());
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fireEvent.click(press());
+    await waitFor(() => expect(onConfirm).toHaveBeenLastCalledWith(7, 'مبلغ اشتباه', true));
+  });
+});
+
+describe('taking the match of one row off', () => {
+  it('sends a cheque as a cheque and closes', async () => {
+    const onClose = vi.fn();
+    show(<ReleaseBankMatchModal row={{ kind: 'cheque', id: 12, bankAccountId: 4, label: 'چک ۱۲۳' }} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'برداشتن تطبیق' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const [url, init] = fetchJson.mock.calls[0];
+    expect([url, JSON.parse(String(init?.body))]).toEqual(['/accounting/treasury/reconcile', { bankAccountId: 4, txIds: [], chequeIds: [12], batch: '', reconciled: false }]);
+  });
+});

@@ -9,7 +9,7 @@ import { invalidateAfterReconciliation, invalidateAfterTreasuryChange } from './
 import { useOnDemandReport, type OnDemandReportSpec } from './useOnDemandReport';
 import type { TreasuryRelinkOption } from '../../lib/treasury/treasuryRelink';
 import type { CashFlowReport } from '../../lib/treasury/cashFlowReport';
-import type { ReconcilableCheque } from '../../lib/treasury/reconcilableCheque';
+import type { BankBookBalance, ReconcilableCheque } from '../../lib/treasury/reconcilableCheque';
 import type { StatutoryRemittanceKind, StatutoryRemittanceOptions } from '../../lib/treasury/statutoryRemittance';
 
 /**
@@ -124,6 +124,16 @@ export function useBankReconcileChequesQuery(bankAccountId: number | null) {
   });
 }
 
+/** v12: the account's balance in the program at the end of a day, beside the closing balance of the bank's statement */
+export function useBankBookBalanceQuery(bankAccountId: number | null, asOf: string | null) {
+  return useQuery<BankBookBalance>({
+    queryKey: [...QUERY_KEYS.accounting.treasury(), 'reconcile-balance', bankAccountId, asOf],
+    queryFn: ({ signal }) => fetchJson<BankBookBalance>(`/accounting/treasury/reconcile-balance?bankAccountId=${bankAccountId}&asOf=${asOf}`, { signal }),
+    ...ACCOUNTING_LIST_QUERY_OPTIONS,
+    enabled: bankAccountId !== null && asOf !== null,
+  });
+}
+
 /** v9.0.82 (TD-507): سرفصل‌های مجاز طرف مقابل «متفرقه» و «سایر» پرسنل؛ فقط وقتی فرم آن را لازم دارد خوانده می‌شود */
 export interface ContraAccountOption {
   id: number;
@@ -205,8 +215,8 @@ export function useTreasuryMutations() {
   });
 
   // V1.4.0: ابطال تراکنش خزانه با سند معکوس
-  const voidTransaction = useMutation<unknown, unknown, { id: number; reason: string }>({
-    mutationFn: ({ id, reason }) => fetchJson(`/accounting/treasury/${id}/void`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  const voidTransaction = useMutation<unknown, unknown, { id: number; reason: string; confirmMatched?: boolean }>({
+    mutationFn: ({ id, reason, confirmMatched }) => fetchJson(`/accounting/treasury/${id}/void`, { method: 'POST', body: JSON.stringify({ reason, confirmMatched }) }),
     ...common,
   });
 

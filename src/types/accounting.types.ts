@@ -291,6 +291,8 @@ export interface Cheque {
   allocatedAmount?: number;
   /** v12: sent back by «لغو وصول», so it never takes back another clearing than the one on the screen */
   version?: number;
+  /** v12: matched with the bank's statement */
+  reconciled?: number | null;
 }
 
 export interface TreasuryTransaction {

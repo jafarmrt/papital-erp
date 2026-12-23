@@ -1,11 +1,12 @@
 import { orm } from '../../../db/drizzle.js';
 import { cheques, treasuryTransactions } from '../../../db/schema.js';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import type { ReconcilableCheque } from '../../../lib/treasury/reconcilableCheque.js';
+import type { BankBookBalance, ReconcilableCheque } from '../../../lib/treasury/reconcilableCheque.js';
 import type { Request } from 'express';
 import { BusinessLogicError, ValidationError } from '../../../errors/customErrors.js';
 import { logActivity } from '../../../lib/auditLogger.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
+import { buildCashFlowReport } from './cashFlowReport.js';
 
 export interface ReconcileParams {
   bankAccountId: number;
@@ -27,18 +28,23 @@ export interface ReconcileResult {
 
 export type { ReconcilableCheque };
 
-/** چرا یک شناسه در تطبیق صورت‌حساب این حساب پذیرفته نیست؛ null یعنی پذیرفته است */
-function refusalReason(row: { bankAccountId: number | null; isDeleted: number | null; status: string | null } | undefined, bankAccountId: number): string | null {
+/**
+ * چرا یک شناسه در تطبیق صورت‌حساب این حساب پذیرفته نیست؛ null یعنی پذیرفته است. v12: neither a voided row nor its reversal
+ * is money of the bank, so neither is matched; a match that an older void left behind is taken off all the same.
+ */
+function refusalReason(row: { bankAccountId: number | null; isDeleted: number | null; status: string | null; reversalOfId: number | null } | undefined, params: ReconcileParams): string | null {
   if (!row || row.isDeleted === 1) return 'پیدا نشد';
-  if (row.bankAccountId !== bankAccountId) return 'متعلق به حساب دیگری است';
+  if (row.bankAccountId !== params.bankAccountId) return 'متعلق به حساب دیگری است';
+  if (!params.reconciled) return null;
   if (row.status === 'voided') return 'باطل شده است';
+  if (row.reversalOfId !== null) return 'ابطال تراکنش دیگری است';
   return null;
 }
 
-function chequeRefusalReason(row: { bankAccountId: number | null; isDeleted: number | null; status: string | null } | undefined, bankAccountId: number): string | null {
+function chequeRefusalReason(row: { bankAccountId: number | null; isDeleted: number | null; status: string | null } | undefined, params: ReconcileParams): string | null {
   if (!row || row.isDeleted === 1) return 'پیدا نشد';
-  if (row.bankAccountId !== bankAccountId) return 'متعلق به حساب دیگری است';
-  if (row.status !== 'passed') return 'وصول نشده است';
+  if (row.bankAccountId !== params.bankAccountId) return 'متعلق به حساب دیگری است';
+  if (params.reconciled && row.status !== 'passed') return 'وصول نشده است';
   return null;
 }
 
@@ -78,6 +84,16 @@ export async function listReconcilableCheques(bankAccountId: number): Promise<Re
 }
 
 /**
+ * v12 (full review fixes, package 7): the balance of the account in the program at the end of a day, which the window
+ * compares with the closing balance of the bank's statement; the closing balance of the cash flow report
+ */
+export async function bankBookBalance(bankAccountId: number, asOf: string): Promise<BankBookBalance> {
+  const report = await buildCashFlowReport({ endDate: asOf });
+  const row = report.currencies.flatMap(c => c.accounts).find(a => a.accountId === bankAccountId);
+  return { bankAccountId, asOf, balance: row?.closing ?? '0' };
+}
+
+/**
  * v9.0.103 (TD-511، B04-15): ثبت گروهی تطبیق صورت‌حساب بانک. شناسه‌ای که پیدا نشود، از حساب دیگری باشد یا باطل شده باشد
  * کل درخواست را با ۴۲۲ `TREASURY_RECONCILE_ROWS_INVALID` و فهرست شناسه‌ها رد می‌کند (پیش‌تر بی‌صدا کنار می‌رفت و ردیف
  * باطل‌شده تطبیق می‌خورد)؛ فقط ردیف‌هایی که وضعیتشان واقعاً عوض می‌شود نوشته و در ممیزی (با همین `tx`) ثبت می‌شوند؛
@@ -95,6 +111,7 @@ export async function reconcileTreasuryRows(params: ReconcileParams): Promise<Re
       bankAccountId: treasuryTransactions.bankAccountId,
       isDeleted: treasuryTransactions.isDeleted,
       status: treasuryTransactions.status,
+      reversalOfId: treasuryTransactions.reversalOfId,
       reconciled: treasuryTransactions.reconciled,
       reconciledAt: treasuryTransactions.reconciledAt,
       reconciledBatch: treasuryTransactions.reconciledBatch,
@@ -119,8 +136,8 @@ export async function reconcileTreasuryRows(params: ReconcileParams): Promise<Re
     const chequeById = new Map(chequeRows.map(r => [r.id, r]));
 
     const refused = [
-      ...ids.map(id => ({ id, kind: 'treasury' as const, transactionNumber: byId.get(id)?.transactionNumber ?? null, reason: refusalReason(byId.get(id), params.bankAccountId) })),
-      ...chequeIds.map(id => ({ id, kind: 'cheque' as const, transactionNumber: chequeById.get(id)?.transactionNumber ?? null, reason: chequeRefusalReason(chequeById.get(id), params.bankAccountId) })),
+      ...ids.map(id => ({ id, kind: 'treasury' as const, transactionNumber: byId.get(id)?.transactionNumber ?? null, reason: refusalReason(byId.get(id), params) })),
+      ...chequeIds.map(id => ({ id, kind: 'cheque' as const, transactionNumber: chequeById.get(id)?.transactionNumber ?? null, reason: chequeRefusalReason(chequeById.get(id), params) })),
     ].filter((r): r is { id: number; kind: 'treasury' | 'cheque'; transactionNumber: string | null; reason: string } => r.reason !== null);
     if (refused.length > 0) {
       const list = refused.map(r => r.kind === 'cheque'
@@ -153,7 +170,7 @@ export async function reconcileTreasuryRows(params: ReconcileParams): Promise<Re
 
     const changedCount = changed.length + changedCheques.length;
     if (changedCount > 0) {
-      const snapshot = (list: typeof rows, after: boolean) => list.map(r => after
+      const snapshot = (list: typeof chequeRows, after: boolean) => list.map(r => after
         ? { id: r.id, transactionNumber: r.transactionNumber, ...state }
         : { id: r.id, transactionNumber: r.transactionNumber, reconciled: r.reconciled ?? 0, reconciledAt: r.reconciledAt, reconciledBatch: r.reconciledBatch });
       await logActivity({

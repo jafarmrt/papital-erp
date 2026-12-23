@@ -13,3 +13,12 @@ export interface ReconcilableCheque {
   partyName: string;
   reconciled: number;
 }
+
+/** v12: the account's balance in the program at the end of a day (`GET /accounting/treasury/reconcile-balance`) */
+export interface BankBookBalance {
+  bankAccountId: number;
+  /** ISO day */
+  asOf: string;
+  /** exact decimal text in the account's currency */
+  balance: string;
+}

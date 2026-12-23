@@ -31,6 +31,7 @@ import { BankAccountModal } from './treasury/BankAccountModal';
 import { TreasuryTransactionModal } from './treasury/TreasuryTransactionModal';
 import { TreasuryTransferModal } from './treasury/TreasuryTransferModal';
 import { TreasuryVoidModal } from './treasury/TreasuryVoidModal';
+import { ReleaseBankMatchModal, type MatchedRow } from './treasury/ReleaseBankMatchModal';
 import { TreasuryRelinkModal } from './treasury/TreasuryRelinkModal';
 import { SettlementAllocationModal, type SettlementWindowTarget } from './treasury/SettlementAllocationModal';
 import { useCanSettleOnDocuments } from './treasury/SettlementAllocationField';
@@ -66,7 +67,7 @@ export interface BankAndTreasuryTabProps {
   onUpdateBankAccount: (id: number, data: any) => Promise<void>;
   onDeleteBankAccount: (id: number) => Promise<void>;
   onCreateTreasuryTransaction: (data: any) => Promise<void>;
-  onVoidTreasuryTransaction: (id: number, reason: string) => Promise<void>;
+  onVoidTreasuryTransaction: (id: number, reason: string, confirmMatched?: boolean) => Promise<void>;
   onCreateTreasuryTransfer: (data: any) => Promise<void>;
   onReconcileTransactions?: (bankAccountId: number, txIds: number[], batch: string, reconciled: boolean, chequeIds?: number[]) => Promise<void>;
 }
@@ -107,6 +108,7 @@ export function BankAndTreasuryTab({
   const [isCashFlowModalOpen, setIsCashFlowModalOpen] = useState(false);
   const [voidTarget, setVoidTarget] = useState<TreasuryTransaction | null>(null);
   const [reconciliationBankId, setReconciliationBankId] = useState<number | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<MatchedRow | null>(null);
   const [viewingAttachments, setViewingAttachments] = useState<{ title: string; attachments: FinancialAttachment[] } | null>(null);
   // v11 «افزودن پیوست»: the files window of a recorded row, for the holder of the treasury key
   const canWriteTreasury = useHasPermission('accounting.treasury');
@@ -209,9 +211,9 @@ export function BankAndTreasuryTab({
     }
   };
 
-  const handleConfirmVoid = async (id: number, reason: string) => {
+  const handleConfirmVoid = async (id: number, reason: string, confirmMatched?: boolean) => {
     try {
-      await onVoidTreasuryTransaction(id, reason);
+      await onVoidTreasuryTransaction(id, reason, confirmMatched);
       toast.success('تراکنش با سند معکوس ابطال شد');
       setVoidTarget(null);
     } catch (err: any) {
@@ -404,6 +406,7 @@ export function BankAndTreasuryTab({
         onViewAttachments={(info) => setViewingAttachments(info)}
         onOpenAttachments={canWriteTreasury ? (tx) => setAttachmentsOf({ id: tx.id, number: tx.transactionNumber }) : undefined}
         onVoidTransaction={(tx) => setVoidTarget(tx)}
+        onReleaseMatch={canWriteTreasury ? tx => setReleaseTarget({ kind: 'treasury', id: tx.id, bankAccountId: Number(tx.bankAccountId), label: `تراکنش «${tx.transactionNumber}»` }) : undefined}
         onDetachDocument={(tx) => { void handleDetachDocument(tx); }}
         onRelinkDocument={setRelinkTarget}
         onAllocateDocuments={canSettleOnDocuments ? tx => setSettlementTarget({
@@ -458,6 +461,8 @@ export function BankAndTreasuryTab({
         onClose={() => setVoidTarget(null)}
         onConfirm={handleConfirmVoid}
       />
+
+      {releaseTarget && <ReleaseBankMatchModal row={releaseTarget} onClose={() => setReleaseTarget(null)} />}
 
       {settlementTarget && (
         <SettlementAllocationModal target={settlementTarget} appCurrency={appCurrency} onClose={() => setSettlementTarget(null)} />

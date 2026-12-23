@@ -432,6 +432,7 @@ export const voidTreasuryTxSchema = z.object({
   }),
   body: z.object({
     reason: z.string().min(3, 'دلیل ابطال الزامی است و باید حداقل ۳ کاراکتر باشد'),
+    confirmMatched: z.boolean().optional(), // v12: the row is matched with the bank's statement and is voided all the same
   })
 });
 

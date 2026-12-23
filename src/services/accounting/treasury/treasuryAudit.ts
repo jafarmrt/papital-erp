@@ -32,7 +32,7 @@ export async function auditTreasuryTransactionCreated(
 export async function auditTreasuryTransactionVoided(
   tx: DbExecutor,
   actor: TreasuryAuditActor | undefined,
-  voided: { id: number; transactionNumber: string; status: string | null },
+  voided: { id: number; transactionNumber: string; status: string | null; reconciled: number | null; reconciledAt: string | null; reconciledBatch: string | null },
   reversal: { id: number; transactionNumber: string; voucherId: number | null },
   reason: string,
 ): Promise<void> {
@@ -49,8 +49,9 @@ export async function auditTreasuryTransactionVoided(
       reversalTxId: reversal.id,
       reversalVoucherId: reversal.voucherId,
       reason,
-      before: { status: voided.status },
-      after: { status: 'voided' },
+      // v12: the match with the bank's statement that the void took off
+      before: { status: voided.status, ...(voided.reconciled === 1 ? { reconciled: 1, reconciledAt: voided.reconciledAt, reconciledBatch: voided.reconciledBatch } : {}) },
+      after: { status: 'voided', ...(voided.reconciled === 1 ? { reconciled: 0 } : {}) },
     },
   });
 }

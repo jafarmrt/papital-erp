@@ -34,12 +34,12 @@ export function PayrollPaymentHistory({ payrollId, payments, loading, initiallyO
 
   if (payments.length === 0) return null;
 
-  const handleVoid = async (transactionId: number, reason: string) => {
+  const handleVoid = async (transactionId: number, reason: string, confirmMatched?: boolean) => {
     try {
       const res = await fetchJson<{ message?: string }>(`/piecework/payrolls/${payrollId}/payments/${transactionId}/void`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason })
+        body: JSON.stringify({ reason, confirmMatched })
       });
       toast.success(res?.message || 'پرداخت ابطال شد');
       onVoided();

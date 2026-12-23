@@ -192,8 +192,8 @@ export function useAccounting({ tab = 'dashboard', allowed = true }: UseAccounti
   };
 
   // V1.4.0: ابطال تراکنش خزانه با سند معکوس
-  const handleVoidTreasuryTransaction = async (id: number, reason: string) => {
-    await treasuryMutations.voidTransaction.mutateAsync({ id, reason });
+  const handleVoidTreasuryTransaction = async (id: number, reason: string, confirmMatched?: boolean) => {
+    await treasuryMutations.voidTransaction.mutateAsync({ id, reason, confirmMatched });
   };
 
   // V1.5.0: انتقال بین‌بانکی

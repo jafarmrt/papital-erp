@@ -19,6 +19,8 @@ export interface VoidPayrollPaymentInput {
   username?: string;
   /** v10.0.259 (TD-950): درخواست، برای کاربر و IP ردیف ممیزی */
   req?: unknown;
+  /** v12: see `reverseTreasuryRow` */
+  confirmMatched?: boolean;
 }
 
 export interface VoidPayrollPaymentResult {
@@ -104,6 +106,7 @@ export class PayrollPaymentVoidService {
           voided: { transactionId: payment.id, transactionNumber: payment.transactionNumber },
         }),
         actor: { userId: input.userId, username: input.username },
+        confirmMatched: input.confirmMatched,
       });
       const reversalNumber = reversal.transactionNumber;
 
