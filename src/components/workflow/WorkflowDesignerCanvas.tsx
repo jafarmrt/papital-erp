@@ -96,8 +96,12 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
   // a change made while a save was on its way: the server then holds another design than the screen, until the next save
   const [changedDuringSave, setChangedDuringSave] = useState(false);
   const dirty = edited || changedDuringSave;
-  /** the design on the screen, for a save to know whether that is what it sent; the ids are the server's */
-  const design = [nodes.map(n => ({ ...n, id: undefined })), edges, defTitle, defEntityType, defDescription];
+  /** the design on the screen, for a save to know whether that is what it sent; the server gives new ids and
+   *  rounds the places */
+  const design = [
+    nodes.map(n => ({ ...n, id: undefined, positionX: Math.round(n.positionX), positionY: Math.round(n.positionY) })),
+    edges.map(e => ({ ...e, id: undefined })), defTitle, defEntityType, defDescription,
+  ];
   const onScreen = useRef<readonly unknown[]>([]);
   useEffect(() => { onScreen.current = design; });
   useUnsavedChangesGuard(dirty);

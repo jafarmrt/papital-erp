@@ -129,7 +129,7 @@ describe('windows with their fields in a child', () => {
             { id: base + 1, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', color: 'gray', stepOrder: 1 },
             { id: base + 2, stateKey: 'done', title: 'تمام', stateType: 'terminal', color: 'emerald', stepOrder: 2 },
           ],
-          transitions: [{ id: 5, fromStateId: base + 1, toStateId: base + 2, actionKey: 'approve', title: 'تأیید', approvalRuleType: 'SINGLE' }],
+          transitions: [{ id: base + 5, fromStateId: base + 1, toStateId: base + 2, actionKey: 'approve', title: 'تأیید', approvalRuleType: 'SINGLE' }],
         };
       };
       fetchJson.mockImplementation((url: string, init?: { method?: string; body?: string }) => {
@@ -207,6 +207,23 @@ describe('windows with their fields in a child', () => {
       await settle();
       expect(screen.queryByText(UNSAVED_CHANGES_STAY)).toBeNull();
       expect(screen.queryByDisplayValue('تأیید فروش و خرید')).toBeNull();
+    });
+
+    it('an unchanged design saved twice in a row is left without a question', async () => {
+      const title = await openDesigner();
+      type(title, 'تأیید فروش');
+      await save();
+      holdReads = true;
+      await saved(0, 'تأیید فروش');
+      await save();
+      holdReads = false;
+      await act(async () => { releaseReads.forEach(release => release()); });
+      await settle();
+      await saved(1, 'تأیید فروش');
+      leave();
+      await settle();
+      expect(screen.queryByText(UNSAVED_CHANGES_STAY)).toBeNull();
+      expect(screen.queryByDisplayValue('تأیید فروش')).toBeNull();
     });
   });
 });
