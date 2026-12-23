@@ -24,6 +24,7 @@ import { CollectionIntro } from '../components/CollectionIntro';
 import { CollectionGridImage, CollectionHead, OtherCollections } from '../components/CollectionPage';
 import { drawnSections, PageSections } from '../components/PageSections';
 import { COLLECTION_GRID_IMAGE_AFTER } from '@erp/storefront/storefrontCollectionRules';
+import { CategoryLinks } from '../components/ProductSearch';
 import { ProductGrid } from '../components/ProductCard';
 import { Pagination } from '../components/Pagination';
 import { useRootData } from '../root';
@@ -68,19 +69,18 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const found = await catalog({ page, collection, category, q, sort, filters, facets: true }, ownRead ? visitor : '');
   // a group's buyer gets neither the retail price range nor the count of retail sales (`groupPriced` keeps the cards so)
   const result = buyer ? {
-    ...found, data: groupPricedList(found.data, buyer), ...(found.filters ? { filters: { ...found.filters, price: null, onSale: 0 } } : {}),
+    ...found, data: groupPricedList(found.data, buyer), ...(found.nearest ? { nearest: groupPricedList(found.nearest, buyer) } : {}),
+    ...(found.filters ? { filters: { ...found.filters, price: null, onSale: 0 } } : {}),
   } : found;
   // a collection or a category that holds nothing is not a page; a filter that empties a real one is only an empty list
   if ((collection || ownCategory) && result.total === 0 && !(collection && category) && !q && !anyFilter(filters) && page === 1) {
-    // collections in bulk 12-2: a collection renamed in the ERP leaves its old address in «نشانی‌های سایت قبلی», so an old
-    // link (Instagram, a search engine) goes to the new collection (301) instead of this 404
-    if (collection) {
-      const moved = await legacyRedirect(request);
-      if (moved) {
-        // a collection can be renamed back to a name it left (see the page route): asked again each time, never kept
-        moved.headers.set('Cache-Control', 'no-cache');
-        throw moved;
-      }
+    // collections in bulk 12-2, and v12 package 6 for a category: a name changed in the ERP leaves its old address in
+    // «نشانی‌های سایت قبلی», so an old link (Instagram, a search engine) goes to the new one (301) instead of this 404
+    const moved = await legacyRedirect(request);
+    if (moved) {
+      // a name can be changed back to one it left (see the page route): asked again each time, never kept
+      moved.headers.set('Cache-Control', 'no-cache');
+      throw moved;
     }
     throw new Response('پیدا نشد', { status: 404 });
   }
@@ -452,8 +452,21 @@ export default function Products({ loaderData }: Route.ComponentProps) {
               <Link to={on.length ? hrefWith(NO_FILTERS) : '/products'} className="mt-4 inline-flex min-h-11 items-center text-brand underline-offset-4 hover:underline">
                 {on.length ? 'پاک کردن فیلترها' : 'دیدن همهٔ محصولات'}
               </Link>
+              {q && !collection && !category && !on.length && (root?.categories ?? []).length ? (
+                <nav aria-label="دسته‌ها" className="mt-8">
+                  <p className="text-sm text-muted-foreground">یا از دسته‌ها ببینید</p>
+                  <CategoryLinks categories={root?.categories ?? []} className="mt-3 justify-center" />
+                </nav>
+              ) : null}
             </div>
           )}
+          {/* v12 (package 6): a search no product answers whole shows those that hold some of its words */}
+          {q && !result.data.length && result.nearest?.length ? (
+            <section aria-labelledby="nearest-products" className="mt-10">
+              <h2 id="nearest-products" className="mb-5 text-xl font-bold">نزدیک‌ترین محصول‌ها به این جست‌وجو</h2>
+              <ProductGrid products={result.nearest} eagerCount={0} />
+            </section>
+          ) : null}
           <Pagination page={page} pages={pages} hrefOf={hrefOf} />
         </div>
       </div>

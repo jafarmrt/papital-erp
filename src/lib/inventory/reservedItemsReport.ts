@@ -26,6 +26,8 @@ export interface ReservedItemDetail {
   category: string;
   unit: string;
   reservedQty: number;
+  /** v12 (AGENTS.md §4.6): the warehouse a sales proforma's line takes from; null for a project reservation, which names none */
+  warehouseCode: string | null;
   /** The item's weighted average cost in IRR */
   unitCost?: number;
   /** reservedQty × unitCost, in IRR */

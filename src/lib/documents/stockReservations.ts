@@ -1,5 +1,6 @@
 import type { Item } from '../../types';
 import { getSellableStock } from '../stockAvailability';
+import { reservedByWarehouse, reservedHereAndElsewhere, warehouseSellable } from '../inventory/warehouseSellable';
 import { reservingProjectRows } from '../projects/projectReservationState';
 
 /**
@@ -18,6 +19,8 @@ export interface GlobalReservation {
   itemCode: string;
   itemName: string;
   reservedQty: number;
+  /** انباری که ردیف پیش‌فاکتور فروش از آن برمی‌دارد؛ رزرو پروژه انبار ندارد */
+  warehouseCode?: string | null;
   unit: string;
   reservedAt?: string;
 }
@@ -33,6 +36,7 @@ export interface ReservedItemsEntry {
   itemCode?: string;
   itemName?: string;
   reservedQty?: number | string;
+  warehouseCode?: string | null;
   unit?: string;
   date?: string;
 }
@@ -91,6 +95,7 @@ export function buildGlobalReservations(
         itemCode: r.itemCode || '',
         itemName: r.itemName || '',
         reservedQty: Number(r.reservedQty || 0),
+        warehouseCode: r.warehouseCode ?? null,
         unit: r.unit || 'عدد',
         reservedAt: r.date
       });
@@ -153,6 +158,8 @@ export interface ItemReservationSummary {
   totalReservedQty: number;
   reservedForSelectedProject: number;
   reservedForOtherProjects: number;
+  /** بخشی از رزرو دیگران که از انبارهای دیگر برمی‌دارد (بی انبار انتخاب‌شده: صفر) */
+  reservedElsewhere: number;
   /** موجودی کالا در انبار انتخاب‌شده (بی انبار: موجودی کل) */
   locationStock: number;
   maxAllowedForExit: number;
@@ -161,8 +168,9 @@ export interface ItemReservationSummary {
 /**
  * معیارهای رزرو یک کالا برای پروژه انتخاب‌شده (getItemReservationSummary صفحه).
  *
- * v9.0.242 (TD-799، یافته B08-30): سقف خروج = min(موجودی انبار انتخاب‌شده، موجودی کل − رزرو دیگران)، همان قاعده
- * `computeSellable` سرور و `getSellableStock` فرم فاکتور. پیش‌تر فقط موجودی کل منهای رزرو بود: با انبار ۱ صفر و انبار ۲ ده عدد،
+ * v9.0.242 (TD-799، یافته B08-30): سقف خروج همان قاعده `computeSellable` سرور و `getSellableStock` فرم فاکتور است
+ * (`warehouseSellable`، AGENTS.md §4.6؛ v12: موجودی انبار انتخاب‌شده منهای رزروهایی که از همان انبار برمی‌دارند، و حداکثر
+ * موجودی کل منهای رزرو دیگران). پیش‌تر فقط موجودی کل منهای رزرو بود: با انبار ۱ صفر و انبار ۲ ده عدد،
  * حواله ۱۰ عددی از انبار ۱ در فرم پذیرفته و در سرور رد می‌شد.
  */
 export function itemReservationSummary(
@@ -183,13 +191,17 @@ export function itemReservationSummary(
 
   // Max allowed exit for this document selection
   const locationStock = getSellableStock(it, location).loc;
-  const maxAllowedForExit = Math.max(0, Math.min(locationStock, it.current_stock - reservedForOtherProjects));
+  const held = location ? reservedHereAndElsewhere(reservedByWarehouse(matchingReservations), location) : { here: 0, elsewhere: 0 };
+  const maxAllowedForExit = warehouseSellable({
+    locationStock, totalStock: it.current_stock, reservedHere: held.here, reservedTotal: reservedForOtherProjects,
+  });
 
   return {
     matchingReservations,
     totalReservedQty,
     reservedForSelectedProject,
     reservedForOtherProjects,
+    reservedElsewhere: held.elsewhere,
     locationStock,
     maxAllowedForExit
   };

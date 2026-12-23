@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 710
+تعداد مسیرها: 716
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -119,6 +119,7 @@
 | POST | `/api/categories` | products.create \| products.edit |
 | DELETE | `/api/categories/:id` | products.delete |
 | PUT | `/api/categories/:id` | products.edit |
+| GET | `/api/categories/:id/rename-plan` | products.edit |
 | POST | `/api/categories/reset-defaults` | admin |
 | GET | `/api/check-setup` | public |
 | GET | `/api/crm/activities` | crm.view \| customers.view \| customers.manage |
@@ -295,6 +296,7 @@
 | POST | `/api/media/assets/:id/item-image` | products.edit |
 | PUT | `/api/media/assets/:id/poster` | media.upload \| media.manage |
 | POST | `/api/media/assets/:id/rebuild-light` | media.manage |
+| GET | `/api/media/assets/:id/uses` | media.upload \| media.manage |
 | PUT | `/api/media/assets/order` | media.manage |
 | POST | `/api/media/collections/members` | media.manage \| products.edit |
 | GET | `/api/media/collections/names` | media.view \| products.view \| products.edit \| site_content.view |
@@ -509,7 +511,11 @@
 | POST | `/api/storefront/orders/:id/confirm` | site_orders.manage |
 | POST | `/api/storefront/orders/:id/fulfil` | site_orders.manage |
 | GET | `/api/storefront/orders/:id/receipts/:receiptId/image` | site_orders.view |
+| POST | `/api/storefront/orders/:id/refund-close` | site_orders.manage |
+| POST | `/api/storefront/orders/:id/refund-paid` | site_orders.manage |
 | POST | `/api/storefront/orders/:id/reject-receipt` | site_orders.manage |
+| POST | `/api/storefront/orders/:id/revive` | site_orders.manage |
+| POST | `/api/storefront/orders/:id/take-late-money` | site_orders.manage |
 | GET | `/api/storefront/pages/` | site_content.view |
 | POST | `/api/storefront/pages/` | site_content.manage |
 | DELETE | `/api/storefront/pages/:id` | site_content.manage |

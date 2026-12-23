@@ -143,7 +143,7 @@ export const STOREFRONT_ORDERS_PAGE_SIZE = 30;
 export interface StorefrontOrderFilter {
   page: number;
   q: string;
-  status: OrderStatus | 'open' | '';
+  status: OrderStatus | 'open' | 'follow_up' | '';
 }
 
 export function useStorefrontOrdersQuery(filter: StorefrontOrderFilter) {
@@ -170,9 +170,13 @@ export function useStorefrontOrderQuery(id: number | null) {
 }
 
 export type StorefrontOrderAction =
-  | { kind: 'confirm'; receiptIds: number[] }
+  | { kind: 'confirm'; receiptIds: number[]; note?: string }
   | { kind: 'reject-receipt'; receiptId: number; reason: string }
-  | { kind: 'cancel' }
+  | { kind: 'cancel'; moneyArrived?: boolean; note?: string }
+  | { kind: 'revive' }
+  | { kind: 'take-late-money'; note?: string }
+  | { kind: 'refund-paid'; reference: string }
+  | { kind: 'refund-close'; note: string }
   | { kind: 'approve-on-account' }
   | { kind: 'fulfil'; status: 'shipped' | 'delivered'; trackingCode: string };
 

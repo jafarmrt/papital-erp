@@ -114,6 +114,8 @@ export const storefrontOrders = pgTable('storefront_orders', {
   confirmedAt: timestamp('confirmed_at', { withTimezone: true, mode: 'string' }),
   /** v12 phase 8b (migration 0023): when the colleagues were reminded that an «به حساب» order's wait runs out; null = not yet */
   approvalRemindedAt: timestamp('approval_reminded_at', { withTimezone: true, mode: 'string' }),
+  /** v12 (migration 0065): when the colleagues were reminded of its waiting receipt (its end is counted from here); null = not yet */
+  receiptRemindedAt: timestamp('receipt_reminded_at', { withTimezone: true, mode: 'string' }),
   // v12 phase 8c (migration 0024, site review 2.5): the buyer apart from the recipient, and a gift with its card's message
   buyerName: text('buyer_name').notNull().default(''),
   recipientPhone: text('recipient_phone').notNull().default(''),
@@ -166,10 +168,39 @@ export const storefrontPaymentReceipts = pgTable('storefront_payment_receipts', 
   reviewedBy: text('reviewed_by').notNull().default(''),
   reviewedAt: timestamp('reviewed_at', { withTimezone: true, mode: 'string' }),
   treasuryTransactionId: integer('treasury_transaction_id').references(() => treasuryTransactions.id),
+  /** v12 (migration 0065): why a receipt with a warning (a repeated reference, a time before the order) was taken; '' = none */
+  reviewNote: text('review_note').notNull().default(''),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
 }, (table) => ({
   idx_storefront_payment_receipts_order_id: index('idx_storefront_payment_receipts_order_id').on(table.orderId, table.id),
+  idx_storefront_payment_receipts_reference: index('idx_storefront_payment_receipts_reference').on(table.reference),
+  idx_storefront_payment_receipts_pending: index('idx_storefront_payment_receipts_pending').on(table.orderId, table.createdAt).where(sql`${table.status} = 'pending'`),
   idx_storefront_payment_receipts_treasury_transaction_id: index('idx_storefront_payment_receipts_treasury_transaction_id')
+    .on(table.treasuryTransactionId).where(sql`${table.treasuryTransactionId} IS NOT NULL`),
+}));
+
+/**
+ * v12 (migration 0065): the money of a cancelled site order that arrived and goes back to its buyer. The receipts' money is
+ * in the treasury on the buyer's account (`storefront_payment_receipts.treasury_transaction_id`); this row is the work left:
+ * open until it is paid back (its treasury payment) or closed with a reason. An order has at most one; never deleted.
+ */
+export const storefrontOrderRefunds = pgTable('storefront_order_refunds', {
+  id: serial('id').primaryKey(),
+  orderId: integer('order_id').notNull().references(() => storefrontOrders.id),
+  amount: moneyNumeric('amount').notNull(),
+  status: text('status').notNull().default('open'),
+  dueAt: timestamp('due_at', { withTimezone: true, mode: 'string' }).notNull(),
+  remindedAt: timestamp('reminded_at', { withTimezone: true, mode: 'string' }),
+  treasuryTransactionId: integer('treasury_transaction_id').references(() => treasuryTransactions.id),
+  note: text('note').notNull().default(''),
+  createdBy: text('created_by').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+  closedBy: text('closed_by').notNull().default(''),
+  closedAt: timestamp('closed_at', { withTimezone: true, mode: 'string' }),
+}, (table) => ({
+  uq_storefront_order_refunds_order_id: uniqueIndex('uq_storefront_order_refunds_order_id').on(table.orderId),
+  idx_storefront_order_refunds_open_due: index('idx_storefront_order_refunds_open_due').on(table.dueAt).where(sql`${table.status} = 'open'`),
+  idx_storefront_order_refunds_treasury_transaction_id: index('idx_storefront_order_refunds_treasury_transaction_id')
     .on(table.treasuryTransactionId).where(sql`${table.treasuryTransactionId} IS NOT NULL`),
 }));
 

@@ -5,6 +5,7 @@ import type { Item, ItemPrice } from '../../../types';
 import { formatCurrencyLabel, formatPersianCode, formatPersianNumber, formatPersianPrice } from '../../../utils';
 import { SearchableSelect } from '../../SearchableSelect';
 import { DecimalInput, refuseInvalidDecimalInputs } from '../../common/DecimalInput';
+import { reservedQuantityText } from '../../../lib/inventory/warehouseSellable';
 import { getSellableStock } from '../../../lib/stockAvailability';
 import { itemPickWithReservedUrl } from '../../../lib/permissions/pickLists';
 import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
@@ -43,10 +44,10 @@ interface InvoiceLinePickerProps {
 
 /** برچسب کالا در فهرست انتخاب: کد، نام و موجودی قابل فروش انبار خروج */
 export function invoiceItemOptionLabel(it: Item, location: string, warehouses: WarehouseItem[]): string {
-  const { loc, total, reserved, sellable } = getSellableStock(it, location);
+  const { loc, total, reserved, reservedElsewhere, sellable } = getSellableStock(it, location);
   const whName = warehouses.find(w => w.code === location)?.name || location || 'انبار انتخابی';
   const stock = location
-    ? `${whName}: ${formatPersianNumber(loc)} | رزرو: ${formatPersianNumber(reserved)} | قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}`
+    ? `${whName}: ${formatPersianNumber(loc)} | رزرو: ${reservedQuantityText(reserved, reservedElsewhere)} | قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}`
     : `کل: ${formatPersianNumber(total)} | رزرو: ${formatPersianNumber(reserved)} | قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}`;
   return `${formatPersianCode(it.code)} - ${it.name} (${stock})`;
 }

@@ -6,7 +6,9 @@ import { DEFAULT_CATEGORIES } from '../../data/defaultCategories.js';
 import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { nextVersion } from '../../lib/occHelper.js';
+import type { CategoryRenamePlan, CategoryRenameResult } from '../../lib/items/categoryRename.js';
 import { lockStockItems } from '../inventory/stockItemLocks.js';
+import { categoryRenameHooks, type CategoryRenameCaller } from './categoryRenameHooks.js';
 import { assertCategoryNameAvailable, categoryNameKey, guardCategoryName, itemCategoryCondition } from './itemCategoryIdentity.js';
 
 /**
@@ -52,15 +54,22 @@ async function activeItemsOfCategory(tx: DbExecutor, name: string) {
     .where(and(itemCategoryCondition(name), eq(items.isDeleted, 0))).orderBy(asc(items.id));
 }
 
-/** کالاهای فعال دسته به نام تازه می‌روند: قفل به ترتیب شناسه (همان قفل گردش انبار)، سپس نوشتن با نسخه بعدی هر کالا */
-async function moveItemsToCategoryName(tx: DbExecutor, rows: Array<{ id: number; version: number }>, newName: string): Promise<void> {
-  await lockStockItems(tx, rows.map(r => r.id));
+/**
+ * کالاهای فعال دسته به نام تازه می‌روند: قفل به ترتیب شناسه (همان قفل گردش انبار)، سپس نوشتن با نسخه بعدی هر کالا.
+ * v12: نسخه‌ها پس از قفل خوانده می‌شوند، تا کالایی که پیش از قفل ویرایش شد با نام قدیم نماند
+ */
+async function moveItemsToCategoryName(tx: DbExecutor, oldName: string, newName: string): Promise<number[]> {
+  const found = await activeItemsOfCategory(tx, oldName);
+  if (found.length === 0) return [];
+  await lockStockItems(tx, found.map(r => r.id));
+  const rows = await activeItemsOfCategory(tx, oldName);
   const idsByVersion = new Map<number, number[]>();
   for (const r of rows) idsByVersion.set(r.version, [...(idsByVersion.get(r.version) ?? []), r.id]);
   for (const [version, ids] of idsByVersion) {
     await tx.update(items).set({ category: newName, version: nextVersion(version) })
       .where(and(inArray(items.id, ids), eq(items.version, version)));
   }
+  return rows.map(r => r.id);
 }
 
 export async function listActiveCategories(executor: DbExecutor = orm): Promise<CategoryRow[]> {
@@ -80,31 +89,56 @@ export async function createCategory(req: Request, input: CategoryInput): Promis
   }));
 }
 
-export async function updateCategory(req: Request, id: number, input: CategoryInput): Promise<void> {
-  await guardCategoryName(input.name, () => orm.transaction(async (tx) => {
+/** What renaming a category would change, the site included; a name another live category has is the save's own 409 */
+export async function categoryRenamePlan(id: number, name: string, caller: CategoryRenameCaller): Promise<CategoryRenamePlan> {
+  const [category] = await orm.select().from(categories).where(and(eq(categories.id, id), eq(categories.isDeleted, 0)));
+  if (!category) throw new NotFoundError('دسته بندی مورد نظر یافت نشد.');
+  const rename = { from: category.name, to: name };
+  if (rename.from !== rename.to) await assertCategoryNameAvailable(orm, name, id);
+  const moved = await activeItemsOfCategory(orm, category.name);
+  return { ...rename, items: moved.length, site: rename.from === rename.to ? null : await categoryRenameHooks()?.plan(orm, rename, caller) ?? null };
+}
+
+/**
+ * Saves a category. A new name moves its items and, through the storefront's hook, its sales, menu links and site address
+ * in the same transaction (v12, package 6); answers what the rename moved, or null when the name stayed.
+ */
+export async function updateCategory(req: Request, id: number, input: CategoryInput, caller: CategoryRenameCaller): Promise<CategoryRenameResult | null> {
+  const site = categoryRenameHooks();
+  const result = await guardCategoryName(input.name, () => orm.transaction(async (tx) => {
     const prev = await lockActiveCategory(tx, id);
     const next = { ...input, defaultUnit: input.defaultUnit || 'عدد' };
     const renamed = next.name !== prev.name;
     if (renamed) await assertCategoryNameAvailable(tx, next.name, id);
-    const itemRows = renamed || next.type !== prev.type ? await activeItemsOfCategory(tx, prev.name) : [];
-    if (next.type !== prev.type && itemRows.length > 0) {
-      throw new ValidationError(`نوع دسته‌بندی «${prev.name}» تغییر نمی‌کند، زیرا ${itemRows.length} کالای فعال در آن هست؛ کالاها را نخست به دسته دیگری ببرید.`, undefined, 'CATEGORY_TYPE_HAS_ITEMS');
+    const typed = next.type !== prev.type ? await activeItemsOfCategory(tx, prev.name) : [];
+    if (typed.length > 0) {
+      throw new ValidationError(`نوع دسته‌بندی «${prev.name}» تغییر نمی‌کند، زیرا ${typed.length} کالای فعال در آن هست؛ کالاها را نخست به دسته دیگری ببرید.`, undefined, 'CATEGORY_TYPE_HAS_ITEMS');
     }
     await tx.update(categories).set(next).where(eq(categories.id, id));
-    if (renamed && itemRows.length > 0) await moveItemsToCategoryName(tx, itemRows, next.name);
+    let itemIds: number[] = [];
+    let onSite: CategoryRenameResult['site'] = null;
+    if (renamed) {
+      const moveItems = async () => { itemIds = await moveItemsToCategoryName(tx, prev.name, next.name); };
+      if (site) onSite = await site.follow(req, tx, { from: prev.name, to: next.name }, caller, moveItems);
+      else await moveItems();
+    }
     const before = snapshot(prev);
     const after = snapshot(next);
     await logActivity({
       req, tx, action: 'UPDATE', entity: CATEGORY_AUDIT_ENTITY, entityId: id,
-      description: renamed && itemRows.length > 0
-        ? `ویرایش دسته‌بندی «${prev.name}» و انتقال ${itemRows.length} کالا به نام «${next.name}»`
+      description: itemIds.length > 0
+        ? `ویرایش دسته‌بندی «${prev.name}» و انتقال ${itemIds.length} کالا به نام «${next.name}»`
         : `ویرایش دسته‌بندی «${prev.name}»`,
       details: {
         before, after, changes: changedFields(before, after),
-        ...(renamed && itemRows.length > 0 ? { movedItems: { count: itemRows.length, itemIds: itemRows.map(r => r.id) } } : {}),
+        ...(itemIds.length > 0 ? { movedItems: { count: itemIds.length, itemIds } } : {}),
+        ...(onSite ? { site: onSite } : {}),
       },
     });
+    return renamed ? { movedItems: itemIds.length, site: onSite } : null;
   }));
+  if (result) site?.committed();
+  return result;
 }
 
 export async function deleteCategory(req: Request, id: number): Promise<void> {

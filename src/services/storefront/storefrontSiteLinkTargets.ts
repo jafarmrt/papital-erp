@@ -8,6 +8,7 @@ import { publicItemsOnSale } from './storefrontCatalog.service.js';
 import { campaignOpenNow } from './storefrontCampaigns.service.js';
 import { newsLinkTargets, newsListLive } from './storefrontNewsLinks.js';
 import { pageLinkTargets } from './storefrontPageLinks.js';
+import { renamedSince } from './storefrontRedirects.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
 import { wishlistOn } from './storefrontWishlistSwitch.js';
 
@@ -16,7 +17,7 @@ import { wishlistOn } from './storefrontWishlistSwitch.js';
  * unchanged so a slide's button and a banner are resolved by the same code as a menu item. The ERP builds every
  * address: a product's, a campaign page's, a page's and a news item's from their current slugs, so a link follows a
  * change of slug; a link whose target the site does not have now (a category or collection with no item on the site,
- * a product off the site, a campaign page outside its days, an unpublished page, the cart while no order is taken,
+ * neither under its name nor under the one it was renamed to, a product off the site, a campaign page outside its days, an unpublished page, the cart while no order is taken,
  * «علاقه‌مندی‌ها» while its switch is off)
  * leads nowhere.
  */
@@ -48,13 +49,21 @@ export async function siteLinkResolver(refs: readonly LinkRef[]): Promise<(ref: 
   const news = await newsLinkTargets(orm, ids(refs.map(r => r.newsId)));
   const newsList = refs.some(r => r.kind === 'page' && r.target === 'news') && await newsListLive(orm);
   // v12 phase 12c: «علاقه‌مندی‌ها» is an account page: only while the site takes orders and the switch is on
+  // v12 (package 6): a name a link holds that was renamed since follows its old address («نشانی‌های سایت قبلی»)
+  const lost = (kind: string, live: ReadonlySet<string>) => refs.filter(r => r.kind === kind && r.target && !live.has(r.target)).map(r => r.target);
+  const newCategory = await renamedSince(orm, 'category', lost('category', categories));
+  const newCollection = await renamedSince(orm, 'collection', lost('collection', collections));
+  const nameHref = (kind: 'category' | 'collection', target: string, live: ReadonlySet<string>, renamed: ReadonlyMap<string, string>) => {
+    const name = live.has(target) ? target : renamed.get(target);
+    return name !== undefined && live.has(name) ? menuRuleHref(kind, name) : null;
+  };
   const wishlist = ordering && refs.some(r => r.kind === 'page' && r.target === 'wishlist') && await wishlistOn(orm);
 
   return (ref) => {
     const kind = isMenuLinkKind(ref.kind) ? ref.kind : null;
     switch (kind) {
-      case 'category': return categories.has(ref.target) ? menuRuleHref(kind, ref.target) : null;
-      case 'collection': return collections.has(ref.target) ? menuRuleHref(kind, ref.target) : null;
+      case 'category': return nameHref(kind, ref.target, categories, newCategory);
+      case 'collection': return nameHref(kind, ref.target, collections, newCollection);
       case 'product': {
         const slug = ref.itemId !== null ? productSlugs.get(ref.itemId) : undefined;
         return slug ? `/p/${encodeURIComponent(slug)}` : null;

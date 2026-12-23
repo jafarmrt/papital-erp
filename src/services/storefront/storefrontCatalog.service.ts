@@ -3,7 +3,7 @@ import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { items, mediaAssets, storefrontProducts } from '../../db/schema.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import { mediaFilePath } from '../../lib/media/mediaPaths.js';
-import { normalizeSearchText } from '../../lib/search/searchText.js';
+import { searchNearness, searchRank, searchTextsOf, searchWords, type SearchTexts } from '../../lib/storefront/storefrontSearch.js';
 import { maxOrderQuantity, stockStatusOf, storefrontDesignKey } from '../../lib/storefront/storefrontRules.js';
 import type {
   StorefrontCatalogPage, StorefrontFacet, StorefrontImage, StorefrontProductCard, StorefrontProductDetail, StorefrontPublicSettings,
@@ -190,18 +190,31 @@ const compareRial = (a: string, b: string) => {
   return x < y ? -1 : x > y ? 1 : 0;
 };
 
-/** `inStock`: whether a buyer can take the item now (in stock or few left); site design piece 7 puts the rest last in «پیشنهاد ما» */
-function sorted(list: readonly OnSale[], sort: CatalogSort, inStock: (itemId: number) => boolean): readonly OnSale[] {
+/**
+ * `inStock`: whether a buyer can take the item now (in stock or few left); site design piece 7 puts the rest last in
+ * «پیشنهاد ما». `rankOf`: in a search, the items that answer it by their name come before the others (`searchRank`).
+ */
+function sorted<T extends OnSale>(list: readonly T[], sort: CatalogSort, inStock: (itemId: number) => boolean, rankOf: (item: T) => number): readonly T[] {
   // site review fix 4a: the last to come on the site first (the item's number only between two of the same moment)
   if (sort === 'newest') return [...list].sort((a, b) => (a.onSiteSince < b.onSiteSince ? 1 : a.onSiteSince > b.onSiteSince ? -1 : b.itemId - a.itemId));
   if (sort === 'price_asc') return [...list].sort((a, b) => compareRial(a.retailPrice, b.retailPrice) || (a.itemId - b.itemId));
   if (sort === 'price_desc') return [...list].sort((a, b) => compareRial(b.retailPrice, a.retailPrice) || (a.itemId - b.itemId));
   // the shop's order, the items out of stock after the rest, each part in that order
-  return [...list.filter(item => inStock(item.itemId)), ...list.filter(item => !inStock(item.itemId))];
+  const place = (item: T) => rankOf(item) * 2 + (inStock(item.itemId) ? 0 : 1);
+  return list.map(item => ({ item, at: place(item) })).sort((a, b) => a.at - b.at).map(row => row.item);
 }
 
-/** The search box's fold, the same as every list of the ERP (Arabic «ي/ك», digits, case) */
-const folded = (text: string) => normalizeSearchText(text);
+/** An item's search texts, made once for each kept list (`keptOnSale` gives the same rows for a few seconds) */
+const searchTextsMade = new WeakMap<OnSale, SearchTexts>();
+const NO_TEXTS = searchTextsOf({ name: '', sku: '', category: '', shownCollections: [], color: '', material: '', description: '' });
+function searchTexts(item: OnSale): SearchTexts {
+  const made = searchTextsMade.get(item) ?? searchTextsOf(item);
+  searchTextsMade.set(item, made);
+  return made;
+}
+
+/** v12 (package 6): at most this many «نزدیک‌ترین» products are answered for a search that finds nothing */
+export const NEAREST_PRODUCTS_MAX = 8;
 
 function stockOf(sellable: ReadonlyMap<number, number>, itemId: number, settings: StorefrontSettingsInput): StorefrontStock {
   const units = sellable.get(itemId) ?? 0;
@@ -236,33 +249,43 @@ async function allSellable(settings: StorefrontSettingsInput, onSale: readonly O
   return keptStock(`${settings.warehouseCode}|${ids.join(',')}`, () => storefrontSellable(orm, ids, settings.warehouseCode));
 }
 
+/** The items that hold some of the words of a search, the most first; between two alike, those in stock, then the shop's order */
+function nearestItems<T extends OnSale & CatalogFilterItem>(list: readonly T[], words: readonly string[], inStock: (itemId: number) => boolean): T[] {
+  return list.map(item => ({ item, near: searchNearness(item.searchTexts, words), out: inStock(item.itemId) ? 0 : 1 }))
+    .filter(row => row.near > 0).sort((a, b) => b.near - a.near || a.out - b.out).slice(0, NEAREST_PRODUCTS_MAX).map(row => row.item);
+}
+
 export async function catalogPage(query: CatalogQuery): Promise<StorefrontCatalogPage> {
   const page = Math.max(1, query.page);
   const limit = Math.min(CATALOG_PAGE_MAX, Math.max(1, query.limit));
   const settings = await storefrontSettingValues(orm);
   const onSale = await publicOnSale(settings);
   const filters = {
-    collection: query.collection, category: query.category, q: folded(query.q), minPrice: query.minPrice ?? '', maxPrice: query.maxPrice ?? '',
+    collection: query.collection, category: query.category, words: query.q.trim() ? searchWords(query.q) : null, minPrice: query.minPrice ?? '', maxPrice: query.maxPrice ?? '',
     inStock: query.inStock === true, onSale: query.onSale === true, color: query.color ?? '', material: query.material ?? '',
   };
   // site design piece 7: «پیشنهاد ما» reads every item's stock too, to put those out of stock last (kept with the list a few seconds)
   const byShop = query.sort !== 'newest' && query.sort !== 'price_asc' && query.sort !== 'price_desc';
-  const units = needsAllStock(filters, query.facets === true) || byShop ? await allSellable(settings, onSale) : new Map<number, number>();
+  const units = needsAllStock(filters, query.facets === true) || byShop || filters.words !== null ? await allSellable(settings, onSale) : new Map<number, number>();
   const inStock = (itemId: number) => stockStatusOf(units.get(itemId) ?? 0, settings.lowStockThreshold) !== 'out';
   // collections piece 12-3: the list, its filters and its search know only the collections shown on the site, so a hidden
   // one holds nothing here (its address is then the site's 404) and no search finds an item by its name
   const searchable: Array<OnSale & CatalogFilterItem> = onSale.map(item => ({
-    ...item, collections: item.shownCollections, searchText: filters.q ? folded(`${item.name} ${item.sku} ${item.shownCollections.join(' ')}`) : '',
+    ...item, collections: item.shownCollections, searchTexts: filters.words ? searchTexts(item) : NO_TEXTS,
   }));
   const matching = filteredItems(searchable, filters, inStock);
-  const pageItems = sorted(matching, query.sort, inStock).slice((page - 1) * limit, page * limit);
-  const ids = pageItems.map(i => i.itemId);
+  const words = filters.words ?? [];
+  const pageItems = sorted(matching, query.sort, inStock, item => searchRank(item.searchTexts, words) ?? 0).slice((page - 1) * limit, page * limit);
+  const nearest = words.length > 0 && matching.length === 0 ? nearestItems(filteredItems(searchable, { ...filters, words: null }, inStock), words, inStock) : [];
+  const ids = [...pageItems, ...nearest].map(i => i.itemId);
   const sellable = await storefrontSellable(orm, ids, settings.warehouseCode);
   const covers = await imagesOf(orm, ids, { forCards: true });
   const ratings = await ratingsOf(orm, ids);
+  const card = (item: OnSale) => cardOf(item, stockOf(sellable, item.itemId, settings), covers.get(item.itemId) ?? [], ratings);
   return {
-    data: pageItems.map(item => cardOf(item, stockOf(sellable, item.itemId, settings), covers.get(item.itemId) ?? [], ratings)),
+    data: pageItems.map(card),
     total: matching.length, page, limit,
+    ...(nearest.length > 0 ? { nearest: nearest.map(card) } : {}),
     ...(query.facets ? { filters: await placedFilterCounts(catalogFilterCounts(searchable, filters, inStock)) } : {}),
   };
 }
