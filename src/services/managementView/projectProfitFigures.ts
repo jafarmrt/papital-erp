@@ -151,7 +151,8 @@ const positive = (value: FinancialDecimal): FinancialDecimal => (value.isPositiv
  * - the rest is named, and only what goes beyond the difference counts.
  *
  * The voucher of a corrected purchase price leaves such a difference too. Once there is one, an account that comes to zero has
- * nothing left to clear: a price that was put right again would else leave two differences where the books hold none.
+ * nothing left to clear for whoever records a voucher after that: a price that was put right again would else leave two
+ * differences where the books hold none. A manual voucher recorded before the later of them still clears the other.
  */
 function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: ProjectVoucherRow[]; cleared: Map<number, FinancialDecimal> } {
   const keyOf = (row: ProjectVoucherRow, above: boolean) => `${row.projectId}|${row.accountId}|${above ? 'above' : 'below'}`;
@@ -159,18 +160,20 @@ function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: P
   const left = new Map<string, FinancialDecimal>();
   const addLeft = (key: string, amount: FinancialDecimal) => addTo(left, key, amount);
   const amountLeft = (key: string) => left.get(key) ?? fin(0);
-  /** one amount above and the same below zero: the account holds nothing of either */
-  const clearBoth = (row: ProjectVoucherRow) => {
-    const sides = [keyOf(row, true), keyOf(row, false)];
-    if (amountLeft(sides[0]).equals(amountLeft(sides[1]))) for (const side of sides) left.set(side, fin(0));
-  };
+  const accountOf = (row: ProjectVoucherRow) => `${row.projectId}|${row.accountId}`;
   /** the accounts of a project that a corrected price has touched */
   const corrected = new Set<string>();
-  const accountOf = (row: ProjectVoucherRow) => `${row.projectId}|${row.accountId}`;
-  const receipts = groupBy(rows.filter(row => row.source === 'receipt'), row => row.projectId);
-  /** a receipt of the same day recorded after it left its difference on the account too, which is not there yet */
-  const receiptFollows = (row: ProjectVoucherRow) => (receipts.get(row.projectId) ?? [])
-    .some(one => one.accountId === row.accountId && one.day === row.day && one.voucherId > row.voucherId);
+  /** by account, the voucher recorded last of those that left a difference there */
+  const newest = new Map<string, number>();
+  /** by account, the manual vouchers that are still to come in the order of the days */
+  const toCome = new Map<string, Set<number>>();
+  /** one amount above and the same below zero: the account holds nothing of either, unless one of them is cleared by a voucher that is to come */
+  const clearBoth = (row: ProjectVoucherRow) => {
+    const sides = [keyOf(row, true), keyOf(row, false)];
+    if (!amountLeft(sides[0]).equals(amountLeft(sides[1]))) return;
+    const last = newest.get(accountOf(row)) ?? 0;
+    if (![...(toCome.get(accountOf(row)) ?? [])].some(voucherId => voucherId < last)) for (const side of sides) left.set(side, fin(0));
+  };
   const cleared = new Map<number, FinancialDecimal>();
 
   const vouchers = [...groupBy(rows.map(row => ({ ...row })), row => row.voucherId).values()];
@@ -179,15 +182,21 @@ function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: P
   // on one day the receipts come first, as one may be recorded again after its difference was cleared; the others as they were recorded
   const inOrder = [...vouchers.filter(isOf('receipt')), ...vouchers.filter(voucher => isOf('correction')(voucher) || isOf('manual')(voucher))]
     .sort((a, b) => (a[0].day < b[0].day ? -1 : a[0].day > b[0].day ? 1 : 0));
+  for (const row of inOrder.flat()) {
+    if (row.source === 'manual') toCome.set(accountOf(row), (toCome.get(accountOf(row)) ?? new Set()).add(row.voucherId));
+  }
   for (const voucher of inOrder) {
     if (isDifference(voucher)) {
-      for (const row of voucher) {
+      for (const row of voucher.filter(one => !one.amount.isZero())) {
+        const account = accountOf(row);
         addLeft(keyOf(row, row.amount.isPositive()), row.amount.abs());
-        if (row.source === 'correction') corrected.add(accountOf(row));
-        if (corrected.has(accountOf(row)) && !receiptFollows(row)) clearBoth(row);
+        newest.set(account, Math.max(newest.get(account) ?? 0, row.voucherId));
+        if (row.source === 'correction') corrected.add(account);
+        if (corrected.has(account)) clearBoth(row);
       }
       continue;
     }
+    for (const row of voucher) toCome.get(accountOf(row))?.delete(row.voucherId);
     /** what each row can still stand against on the other side of the voucher, and what is to be taken off it */
     const open = new Map(voucher.map(row => [row, row.amount.abs()]));
     const off = new Map(voucher.map(row => [row, fin(0)]));
@@ -283,7 +292,11 @@ function projectCosts(books: ProfitBooks, projectId: number, matches: Matches) {
   const costs = issues.map(issue => {
     const own = issue.movementId === null ? undefined : matches.get(issue.itemId)?.ownIssues.get(issue.movementId);
     const quantity = own ? issue.quantity.subtract(own) : issue.quantity;
-    return { waste: issue.waste, quantity, ofMaterial: !own || quantity.isPositive(), cost: own ? issue.cost.subtract(part(issue.cost, own, issue.quantity)) : issue.cost };
+    const ofMaterial = (amount: FinancialDecimal) => (own ? amount.subtract(part(amount, own, issue.quantity)) : amount);
+    return {
+      movementId: issue.movementId ?? 0, waste: issue.waste, quantity, ofMaterial: !own || quantity.isPositive(), cost: ofMaterial(issue.cost),
+      corrections: issue.corrections.map(({ at, amount }) => ({ at, amount: ofMaterial(amount) })),
+    };
   });
   const materials = sum(costs.filter(issue => !issue.waste).map(issue => issue.cost));
   const waste = sum(costs.filter(issue => issue.waste).map(issue => issue.cost));
@@ -338,18 +351,26 @@ const EVEN_CORRECTION = 0.01;
  * Whether later corrections of purchase prices moved the receipts of one product further than those of another: by the part
  * of today's cost of the materials issued before each receipt that was known when it was recorded.
  */
-function correctedUnevenly(books: ProfitBooks, projectId: number): boolean {
-  const issues = (books.issuesOf.get(projectId) ?? []).filter(issue => !issue.waste);
-  if (issues.every(issue => issue.corrections.length === 0)) return false;
-  const knownPart = (receipt: ItemMovement) => {
-    const before = issues.filter(issue => (issue.movementId ?? 0) < receipt.id);
+function correctedUnevenly(issues: Costs['issues'], receipts: readonly ItemMovement[]): boolean {
+  const materials = issues.filter(issue => !issue.waste).sort((a, b) => a.movementId - b.movementId);
+  if (materials.every(issue => issue.corrections.length === 0) || new Set(receipts.map(row => row.itemId)).size < 2) return false;
+  /** of the materials issued before a receipt: their cost today, and what each correction added to it */
+  let today = fin(0);
+  const added = new Map<number, FinancialDecimal>();
+  let next = 0;
+  const known = [...receipts].sort((a, b) => a.id - b.id).map(receipt => {
+    for (; next < materials.length && materials[next].movementId < receipt.id; next += 1) {
+      today = today.add(materials[next].cost);
+      for (const { at, amount } of materials[next].corrections) addTo(added, at, amount);
+    }
     // a receipt from before its pricing was recorded is from before the first correction too
-    const since = sum(before.flatMap(issue => issue.corrections.filter(({ at }) => at > (receipt.pricedAt ?? 0)).map(({ amount }) => amount)));
-    const today = sum(before.map(issue => issue.cost));
-    return today.isPositive() ? today.subtract(since).divide(today, SHARE_SCALE) : fin(1);
-  };
-  const byProduct = [...groupBy(books.receiptsOf.get(projectId) ?? [], row => row.itemId).values()]
-    .map(rows => sum(rows.map(row => part(knownPart(row), row.quantity, sum(rows.map(one => one.quantity))))));
+    const since = sum([...added].filter(([at]) => at > (receipt.pricedAt ?? 0)).map(([, amount]) => amount));
+    return { itemId: receipt.itemId, quantity: receipt.quantity, part: today.isPositive() ? today.subtract(since).divide(today, SHARE_SCALE) : fin(1) };
+  });
+  const byProduct = [...groupBy(known, row => row.itemId).values()].map(rows => {
+    const quantity = sum(rows.map(row => row.quantity));
+    return sum(rows.map(row => part(row.part, row.quantity, quantity)));
+  });
   return byProduct.some(one => byProduct.some(other => one.subtract(other).greaterThan(EVEN_CORRECTION)));
 }
 
@@ -408,6 +429,8 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
   const inStockCost = pairOf(kind => sum(products.map(product => product.inStockCost[kind])));
   const withProfit = gap === null;
   const withCosts = finished && delivered.isPositive();
+  // a product that went back to the project whole carries nothing of its cost
+  const sharing = new Set(products.filter(product => product.delivered.isPositive()).map(product => product.itemId));
   return {
     projectId: project.id,
     projectCode: project.projectCode,
@@ -435,7 +458,7 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
         || (invoice.projectId === null && [...matches.values()].some(match => match.otherDocuments.get(documentId)?.isPositive()))).map(([, invoice]) => invoice.refNumber),
       withdrawnByHand: str(costs.withdrawn),
       clearedDifference: str(costs.cleared),
-      correctedUnevenly: withCosts && correctedUnevenly(books, project.id),
+      correctedUnevenly: withCosts && correctedUnevenly(costs.issues, (books.receiptsOf.get(project.id) ?? []).filter(row => sharing.has(row.itemId))),
     },
   };
 }

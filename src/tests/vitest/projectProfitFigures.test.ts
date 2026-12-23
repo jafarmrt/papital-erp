@@ -203,6 +203,14 @@ describe('cost, sales and profit of a project', () => {
     const halves = (rest: Partial<ItemMovement>, first: number) => [receipt(1, first, 300, { ...rest, id: 5, pricedAt: 20 }), receipt(2, 10 - first, 300, { ...rest, id: 6, pricedAt: 40 })];
     expect(said([between], [...halves({}, 5), ...halves(pearl, 5)])).toBe(false);
     expect(said([between], [...halves({}, 5), ...halves(pearl, 6)])).toBe(true);
+    // a half-made piece that went back whole carries no cost, and is no material that dilutes a correction
+    const remitted = (quantity: number, id: number) => kardex('out', 2, quantity, { ...pearl, id, documentKind: 'remittance', documentId: 111, documentProjectId: P });
+    const asMaterial = (quantity: number, movementId: number) => issue(2_000, { itemId: 11, movementId, quantity });
+    expect(said([between, asMaterial(10, 5)], [receipt(1, 10, 500, { ...pearl, id: 2, pricedAt: 20 }), remitted(10, 5), receipt(2, 10, 900, { id: 6, pricedAt: 40 })])).toBe(false);
+    // half of the pearls came in again before the rings, and the one material of both was corrected after all of it
+    const again = [receipt(1, 10, 500, { ...pearl, id: 2, pricedAt: 20 }), remitted(5, 5), receipt(2, 5, 500, { ...pearl, id: 6, pricedAt: 30 }), receipt(2, 10, 900, { id: 7, pricedAt: 40 })];
+    expect(said([{ ...between, corrections: [{ at: 50, amount: fin(200) }] }, asMaterial(5, 5)], again)).toBe(false);
+    expect(said([{ ...between, corrections: [{ at: 35, amount: fin(200) }] }, asMaterial(5, 5)], again)).toBe(true);
     // one product carries the whole cost, and a running project shows no cost of a unit
     expect(said([between], [rings, receipt(2, 10, 900, { id: 4, pricedAt: 40 })])).toBe(false);
     expect(said([between], [rings, { ...pearls, quantity: fin(9) }], { ...planned, status: 'in_progress' })).toBe(false);
@@ -310,9 +318,31 @@ describe('cost, sales and profit of a project', () => {
     const elsewhere = { accountId: EXPENSE };
     expect([laterOn, elsewhere].map(more => figuresOf([corrected(500), corrected(-500), receivedAs(700, more), entry(P, 300, { accountId: VARIANCE, ...laterOn })])[0])).toEqual([[300, 0, 0, 0], [300, 0, 0, 0]]);
     // a cost moved to another project between the two counts for both
-    const moved = [entry(P, -5_000, { accountId: VARIANCE, voucherId: 1 }), entry(Q, 5_000, { accountId: VARIANCE, voucherId: 1 })];
-    const both = (amount: number) => { const voucherId = ++nextVoucher; return [P, Q].map(id => entry(id, amount, { accountId: VARIANCE, source: 'correction', voucherId })); };
-    expect(figuresOf([...both(9_000), ...both(-9_000), ...moved])).toEqual([[-5_000, 0, 0, 0], [5_000, 0, 0, 0]]);
+    const both = (first: number, second: number, source: ProjectVoucherRow['source'] = 'correction') => {
+      const voucherId = ++nextVoucher;
+      return [entry(P, first, { accountId: VARIANCE, source, voucherId }), entry(Q, second, { accountId: VARIANCE, source, voucherId })];
+    };
+    expect(figuresOf([...both(9_000, 9_000), ...both(-9_000, -9_000), ...both(-5_000, 5_000, 'manual')])).toEqual([[-5_000, 0, 0, 0], [5_000, 0, 0, 0]]);
+  });
+
+  it('leaves a difference to the manual voucher that cleared it before a later one took the account to zero', () => {
+    const on = (source: ProjectVoucherRow['source'], amount: number, day: number) => entry(P, amount, { accountId: VARIANCE, source, day: `2026-05-${10 + day}` });
+    // the price corrected, cleared, and the receipt recorded again at the new price on the day it was cleared
+    expect(figuresOf([on('correction', 20_000, 1), on('manual', -20_000, 2), on('receipt', -20_000, 2)])[0]).toEqual([0, 0, 0, 20_000]);
+    // typed at the real cost and cleared, then the price corrected up to it on a day before
+    expect(figuresOf([on('receipt', 5_000, 2), on('manual', -5_000, 3), on('correction', -5_000, 1)])[0]).toEqual([0, 0, 0, 5_000]);
+    // corrected, cleared, and put right again on the day of the first; each of the two cleared, and an expense after both
+    const back = [on('correction', 20_000, 1), on('manual', -20_000, 2), on('correction', -20_000, 1)];
+    expect(figuresOf(back)[0]).toEqual([0, 0, 0, 20_000]);
+    expect(figuresOf([...back, on('manual', 20_000, 3), on('manual', 700, 4)])[0]).toEqual([700, 0, 0, 40_000]);
+    // in parts, with the last part recorded before the difference that takes the account to zero
+    const parts = [on('receipt', -300, 1), on('manual', 150, 2), on('manual', 150, 3), on('correction', -500, 1), on('manual', 250, 4), on('correction', 500, 2)];
+    expect(figuresOf(parts)[0]).toEqual([0, 0, 0, 550]);
+    // at zero for the expense that follows: by a receipt recorded after the correction of its day, or beside one that left nothing
+    expect(figuresOf([on('correction', -300, 1), on('receipt', 300, 1), on('manual', 70, 2)])[0]).toEqual([70, 0, 0, 0]);
+    expect(figuresOf([on('correction', 500, 1), on('correction', -500, 1), on('manual', 300, 2), on('receipt', 0, 1)])[0]).toEqual([300, 0, 0, 0]);
+    // a voucher that has cleared its difference keeps no later one open
+    expect(figuresOf([on('correction', 500, 1), on('manual', -500, 2), on('correction', 300, 3), on('correction', -300, 3), on('manual', 70, 4)])[0]).toEqual([70, 0, 0, 500]);
   });
 
   it('clears each difference by a voucher of its day or later, and those above and below zero apart', () => {
