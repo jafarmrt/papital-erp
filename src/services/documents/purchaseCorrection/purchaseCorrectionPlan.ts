@@ -31,8 +31,8 @@ export interface PlannedLine {
   average: FinancialDecimal;
   /** set by `planCorrection`: the average for the `value` row when less than one unit is in stock (`createKardexReplayer`); else null */
   averageOfFew: FinancialDecimal | null;
-  /** found goods without a price again, and nothing else gives the item a cost */
-  worthless: boolean;
+  /** found goods without a price again, and nothing else gives the item a cost: what each row without a cost still carries, else null */
+  emptied: readonly PriceFlowShare[] | null;
   /** the change of the donated goods' income */
   donatedIncome: FinancialDecimal;
 }
@@ -65,7 +65,13 @@ export interface CorrectionPlan {
 }
 
 /** The live stock and average cost of an item with its Kardex, read under its lock */
-export interface ItemBooks { stock: FinancialDecimal; average: FinancialDecimal; flow: readonly PriceFlowRow[] }
+export interface ItemBooks {
+  stock: FinancialDecimal;
+  average: FinancialDecimal;
+  flow: readonly PriceFlowRow[];
+  /** what the corrections so far added to the rows of the Kardex, by row */
+  shares?: ReadonlyMap<number, { amount: FinancialDecimal }>;
+}
 
 const refuse = (message: string, code: string) => new AppError(message, 422, code);
 const netOf = (line: CorrectionLineState, price: { unitPrice: FinancialDecimal; discount: FinancialDecimal }) =>
@@ -127,25 +133,42 @@ function planLine({ before, after, ...change }: CostChange, books: ItemBooks, pl
       { itemId: line.itemId }, 'PURCHASE_CORRECTION_STOCK_MISMATCH',
     );
   }
-  // goods come back at their own cost, so what left at no cost could not come back (a void, a return, a released allocation)
+  // goods without a cost are not sold or used, and a return or a release could not bring them back at one
   if (line.found && split?.leftWithoutCost) {
     throw new ConflictError(
-      `بخشی از «${line.itemName}» که در شمارش پیدا شد با همین بها فروخته یا مصرف شده است (حتی اگر بعد برگشته باشد)، پس بهایش صفر یا نزدیک صفر نمی‌شود. بهای درست را بنویسید، یا اول برگشت‌ها و خروج‌های آن را ابطال و تخصیص‌هایش به پروژه را آزاد کنید.`,
+      `بخشی از «${line.itemName}» که در شمارش پیدا شد با همین بها فروخته، مصرف یا ضایع شده است (حتی اگر بعد برگشته باشد)، پس بهایش صفر یا نزدیک صفر نمی‌شود. بهای درست را بنویسید، یا اول برگشت‌ها و خروج‌های آن را ابطال و تخصیص‌هایش به پروژه را آزاد کنید.`,
       { itemId: line.itemId }, 'PURCHASE_CORRECTION_COUNT_USED',
     );
   }
+  // with the shares this plan has put on the rows
+  const costNow = new Map(books.flow.map(row => [row.id, fin(row.totalPrice ?? 0).add(books.shares?.get(row.id)?.amount ?? 0).add(planned.shared.get(row.id) ?? 0)]));
+  const emptied = line.found && after === null && split?.worthless ? split.emptied.map(row => ({ ...row, share: costNow.get(row.rowId) ?? fin(0) })) : null;
   return {
     ...change, goods, donatedIncome, stock: split?.stock ?? fin(0), uses: split?.used ?? new Map(), shares: split?.rows ?? [],
-    average: split?.average ?? fin(0), averageOfFew: null, worthless: line.found && after === null && split?.worthless === true,
+    average: split?.average ?? fin(0), averageOfFew: null, emptied,
   };
 }
 
-/** Found goods that lose the cost they were given are again worth nothing: the rounding of the shares goes to the count's difference */
-function withoutValue(planned: PlannedLine, stockValue: FinancialDecimal): PlannedLine {
+/**
+ * Found goods that lose the cost they were given are again worth nothing to the last rial, in the stock and on every row that
+ * has no cost any more: what the rounding of the shares left goes to the count's difference.
+ */
+function withoutValue(planned: PlannedLine, emptied: readonly PriceFlowShare[], stockValue: FinancialDecimal): PlannedLine {
   const stock = stockValue.negate();
   const uses = new Map(planned.uses);
-  uses.set('count', (uses.get('count') ?? fin(0)).add(planned.stock).subtract(stock));
-  return { ...planned, stock, uses };
+  const add = (use: PriceShareUse, amount: FinancialDecimal) => uses.set(use, (uses.get(use) ?? fin(0)).add(amount));
+  add('count', planned.stock.subtract(stock));
+  const shares = [...planned.shares];
+  for (const row of emptied) {
+    if (row.share.isZero()) continue;
+    const place = shares.findIndex(s => s.rowId === row.rowId);
+    if (place < 0) shares.push({ ...row, share: row.share.negate() });
+    else shares[place] = { ...shares[place], share: shares[place].share.subtract(row.share) };
+    const debit = row.incoming ? row.share : row.share.negate();
+    add(row.use, debit);
+    add('count', debit.negate());
+  }
+  return { ...planned, stock, uses, shares: shares.filter(row => !row.share.isZero()) };
 }
 
 /** Each line is planned over what the lines before it left */
@@ -165,10 +188,11 @@ function planChanges(changes: readonly CostChange[], booksOf: ReadonlyMap<number
     const few = books.stock.lessThan(1);
     const averageWith = (stock: FinancialDecimal) => books.stock.multiply(item.averageAfter).add(stock).divide(books.stock).round(4);
     let average = few ? item.averageAfter.add(planned.average).round(4) : averageWith(planned.stock);
-    const withoutCost = planned.worthless && books.stock.isPositive() && average.abs().lessThan(1);
+    const withoutCost = planned.emptied !== null && books.stock.isPositive() && average.abs().lessThan(1);
     if (withoutCost) {
-      planned = withoutValue(planned, books.stock.multiply(item.averageAfter).round(4));
+      planned = withoutValue(planned, planned.emptied ?? [], books.stock.multiply(item.averageAfter).round(4));
       average = averageWith(planned.stock);
+      for (const row of planned.emptied ?? []) before.shared.set(row.rowId, (before.shared.get(row.rowId) ?? fin(0)).subtract(row.share));
     } else if (books.stock.isPositive() && !average.isPositive()) {
       throw refuse(`با این تغییر بهای میانگین «${line.itemName}» صفر یا منفی می‌شود و ثبت نمی‌شود. مبلغ را دوباره ببینید.`, 'PURCHASE_CORRECTION_AVERAGE_NOT_POSITIVE');
     }

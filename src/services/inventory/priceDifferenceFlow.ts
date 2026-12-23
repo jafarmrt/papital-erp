@@ -25,8 +25,6 @@ export interface PriceFlowRow extends KardexReplayRow {
   bringsBack?: readonly number[] | 'average';
   /** The goods stay for good: a released allocation is not taken back, as the void of a return does */
   forGood?: boolean;
-  /** The document that wrote the row */
-  documentId?: number | null;
   /** Rials: what the corrections made the cost of a receipt line, or `null` for a line without a price; absent for a row that keeps its own cost */
   cost?: FinancialDecimal | null;
 }
@@ -50,10 +48,11 @@ export interface PriceDifferenceSplit {
   average: FinancialDecimal;
   /** The right average cost of the item is next to none */
   worthless: boolean;
+  /** The rows whose goods have no cost any more, each with a share of zero */
+  emptied: PriceFlowShare[];
   /**
-   * Goods that left at a cost would have left at next to none, and may still come back (a void, a return, a release). Goods
-   * the document of the corrected line itself took out (a count that found some and missed others) are not meant: they come
-   * back only with the void of that document.
+   * Goods that were used at a cost would have been used at next to none, and may still come back (a void, a return, a
+   * release). Goods a count missed are not meant: a count needs no cost, and its void brings them back at what they left at.
    */
   leftWithoutCost: boolean;
 }
@@ -92,8 +91,9 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
   let [balance, average, bookAverage] = [fin(0), fin(0), fin(0)];
 
   const enter = (row: PriceFlowRow, quantity: FinancialDecimal, cost: FinancialDecimal) => {
-    // goods without a cost leave the average as it is (`FinancialMath.calculateWAC`), but not the ones that a correction took it from
-    if (!cost.isPositive() && !fin(row.unitPrice ?? 0).isPositive()) return;
+    // goods without a cost leave the average as it is (`FinancialMath.calculateWAC`), but not the ones that a correction took it
+    // from, nor the ones that come back from a voided row (`averageWithGoodsBack`)
+    if (!cost.isPositive() && !fin(row.unitPrice ?? 0).isPositive() && row.reversalOfId === null) return;
     average = balance.isPositive() ? balance.multiply(average).add(cost).divide(balance.add(quantity), SCALE) : cost.divide(quantity, SCALE);
   };
   const incomingOf = (row: PriceFlowRow, quantity: FinancialDecimal): IncomingCost[] => {
@@ -178,15 +178,17 @@ export function splitPriceDifference(allRows: readonly PriceFlowRow[], change: C
   // what entered and is neither on a row nor in the stock went the way of a stock difference
   let lost = entered.subtract(inStock);
   for (const { incoming, share } of shares) if (!incoming) lost = lost.subtract(share);
-  const documentOf = new Map(rows.map(row => [row.id, row.documentId ?? null]));
-  const own = documentOf.get(change.rowId) ?? null;
   const leftWithoutCost = [...after.outgoing].some(([rowId, row]) => {
     const earlier = before.outgoing.get(rowId);
-    const withTheLine = own !== null && documentOf.get(rowId) === own;
-    return !withTheLine && row.open.isPositive() && nextToNothing(row) && earlier !== undefined && !nextToNothing(earlier);
+    return row.use !== 'count' && row.open.isPositive() && nextToNothing(row) && earlier !== undefined && !nextToNothing(earlier);
   });
   const worthless = after.average.lessThan(NEXT_TO_NOTHING);
-  return { balance, average: after.average.subtract(before.average), worthless, leftWithoutCost, ...wholeRials(difference, balance, inStock, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
+  const emptied = [
+    ...[...after.outgoing].map(([rowId, { use, quantity, cost }]) => ({ rowId, incoming: false, use, quantity, cost })),
+    ...[...after.incoming].filter(([, parts]) => parts.length > 0).map(([rowId, parts]) => (
+      { rowId, incoming: true, use: parts[0].use, quantity: parts.reduce((sum, part) => sum.add(part.quantity), fin(0)), cost: costOf(parts) })),
+  ].filter(row => row.cost.round(4).isZero()).map(({ rowId, incoming, use, quantity }) => ({ rowId, incoming, use, quantity, share: fin(0) }));
+  return { balance, average: after.average.subtract(before.average), worthless, emptied, leftWithoutCost, ...wholeRials(difference, balance, inStock, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
 }
 
 /**

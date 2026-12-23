@@ -11,6 +11,7 @@ import { isoToJalaliDate } from '../../../utils/calendarDate.js';
 import { toPersianDigits } from '../../../utils/persianNumber.js';
 import { FiscalPeriodService } from '../../accounting/fiscalPeriod.service.js';
 import { ItemWarehouseStockService } from '../../inventory/itemWarehouseStock.service.js';
+import { correctedShares } from '../../inventory/priceCorrectionShares.js';
 import { loadPriceFlowRows } from '../../inventory/priceFlowRows.js';
 import { lockStockItems } from '../../inventory/stockItemLocks.js';
 import { lastStockMovementDay } from '../../inventory/stockMovementDate.js';
@@ -60,7 +61,8 @@ export async function booksOf(tx: DbExecutor, itemIds: readonly number[]): Promi
   const stocks = await ItemWarehouseStockService.getStocksForItems(tx, [...itemIds]);
   const costs = await tx.select({ id: items.id, average: items.weightedAverageCost }).from(items).where(inArray(items.id, [...itemIds]));
   for (const { id, average } of costs) {
-    books.set(id, { stock: fin(stocks.get(id)?.total ?? 0), average: fin(average), flow: await loadPriceFlowRows(tx, id) });
+    const flow = await loadPriceFlowRows(tx, id);
+    books.set(id, { stock: fin(stocks.get(id)?.total ?? 0), average: fin(average), flow, shares: await correctedShares(tx, flow.map(row => row.id)) });
   }
   return books;
 }
