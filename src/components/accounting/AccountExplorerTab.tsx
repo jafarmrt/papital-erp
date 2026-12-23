@@ -17,7 +17,7 @@ import { personnelServerSearchUrl } from '../../lib/personnel/personnelList';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { pickListServerSearchUrl } from '../../lib/permissions/pickListCap';
 import { ListStateRow } from '../common/ListState';
-import { knownCount } from '../../lib/readState';
+import { knownCount, UNKNOWN_NUMBER } from '../../lib/readState';
 
 interface AccountExplorerTabProps {
   accounts: Account[];
@@ -132,6 +132,7 @@ export function AccountExplorerTab({
   const [ledgerPage, setLedgerPage] = useState<{ key: string; page: number }>({ key: ledgerKey, page: 1 });
   const currentLedgerPage = ledgerPage.key === ledgerKey ? ledgerPage.page : 1;
   const { ledger, read: ledgerRead, loading: isLoadingTransactions, hasFilter: hasLedgerFilter } = useExplorerLedgerQuery(ledgerParams, currentLedgerPage);
+  const ledgerKnown = !hasLedgerFilter || ledgerRead.known;
   // the print holds every row of the selection (`handlePrint`); the screen shows its page
   const ledgerPrint = usePrintSnapshot<VoucherItemRow[]>(ledgerKey);
   const transactions: VoucherItemRow[] = ledgerPrint.data ?? ledger.items;
@@ -600,8 +601,7 @@ export function AccountExplorerTab({
         </div>
       )}
 
-      {/* Summary KPI Cards for Active Selection; a failed read is said in the table below, not shown as zero */}
-      {(ledgerRead.known || !ledgerRead.error) && (
+      {/* Summary KPI Cards for Active Selection: «—» until the ledger is read; a failed read is said in the table below */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-2xs space-y-1">
           <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-medium">
@@ -609,7 +609,7 @@ export function AccountExplorerTab({
             <span>جمع گردش بدهکار (دریافت‌ها)</span>
           </div>
           <div className="text-lg font-black text-slate-900 dark:text-white font-mono">
-            {rial.amount(summaryStats.totalDebit)}
+            {ledgerKnown ? rial.amount(summaryStats.totalDebit) : UNKNOWN_NUMBER}
           </div>
         </div>
 
@@ -619,7 +619,7 @@ export function AccountExplorerTab({
             <span>جمع گردش بستانکار (پرداخت‌ها)</span>
           </div>
           <div className="text-lg font-black text-slate-900 dark:text-white font-mono">
-            {rial.amount(summaryStats.totalCredit)}
+            {ledgerKnown ? rial.amount(summaryStats.totalCredit) : UNKNOWN_NUMBER}
           </div>
         </div>
 
@@ -633,7 +633,7 @@ export function AccountExplorerTab({
                 ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
                 : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
             }`}>
-              {summaryStats.finalBalance > 0 ? 'بدهکار' : summaryStats.finalBalance < 0 ? 'بستانکار' : 'تسویه'}
+              {!ledgerKnown ? UNKNOWN_NUMBER : summaryStats.finalBalance > 0 ? 'بدهکار' : summaryStats.finalBalance < 0 ? 'بستانکار' : 'تسویه'}
             </span>
           </div>
           <div className={`text-lg font-black font-mono ${
@@ -643,12 +643,10 @@ export function AccountExplorerTab({
               ? 'text-rose-600 dark:text-rose-400'
               : 'text-slate-900 dark:text-white'
           }`}>
-            {rial.amount(Math.abs(summaryStats.finalBalance))}
+            {ledgerKnown ? rial.amount(Math.abs(summaryStats.finalBalance)) : UNKNOWN_NUMBER}
           </div>
         </div>
       </div>
-
-      )}
 
       {/* Main Ledger & Transactions Table */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm overflow-hidden">

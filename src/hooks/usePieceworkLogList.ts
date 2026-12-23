@@ -62,7 +62,7 @@ export function usePieceworkLogList() {
   useEffect(() => {
     if (listQuery.error) hotToast.error(errorMessageOf(listQuery.error) || 'خطا در دریافت کارکردها');
   }, [listQuery.error]);
-  const logPage = listQuery.isError ? EMPTY_PAGE : (listQuery.data ?? EMPTY_PAGE);
+  const logPage = listQuery.data ?? EMPTY_PAGE;
   const loading = listQuery.isPending || listQuery.isPlaceholderData;
 
   const summaryQuery = useQuery<WorkLogSummary>({

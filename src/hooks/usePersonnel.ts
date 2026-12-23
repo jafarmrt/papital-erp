@@ -130,6 +130,10 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
   const fullListFailed = fullListQuery.isError && fullListQuery.data === undefined;
   const usersReady = usersQuery.data !== undefined;
   const usersFailed = usersQuery.isError && !usersReady;
+  // opening the form reads a failed users list again, as its note says
+  const readUsersAgain = useRef<() => unknown>(() => undefined);
+  readUsersAgain.current = () => (usersFailed ? usersQuery.refetch() : undefined);
+  useEffect(() => { if (showFormModal) void readUsersAgain.current(); }, [showFormModal]);
 
   const saveMutation = useSavePersonnelMutation();
   const deleteMutation = useDeletePersonnelMutation();

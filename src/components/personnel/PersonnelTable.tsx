@@ -23,7 +23,7 @@ import { ActionMenu } from '../ActionMenu';
 import toast from 'react-hot-toast';
 import { copyToClipboard } from '../../utils/clipboard';
 import { ListStateRow } from '../common/ListState';
-import type { ReadState } from '../../lib/readState';
+import { knownCount, type ReadState } from '../../lib/readState';
 
 interface PersonnelTableProps {
   personnelList: Personnel[];
@@ -154,7 +154,7 @@ export function PersonnelTable({
               </span>
             )}
             <span className="text-blue-600 font-bold">
-              ({formatPersianNumber(totalFilteredCount)} پرسنل از مجموع {formatPersianNumber(totalAllCount)})
+              ({knownCount(read, totalFilteredCount)} پرسنل از مجموع {knownCount(read, totalAllCount)})
             </span>
           </div>
 

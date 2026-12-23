@@ -5,12 +5,13 @@ import { toPersianDigits, formatPersianDate } from '../../utils';
 import { DailyWorkLog, User as UserModel } from '../../types';
 import { idList } from '../../lib/dailyLogs/dailyLogVisibility';
 import { searchMatches } from '../../lib/search/searchText';
-import type { ReadState } from '../../lib/readState';
+import { UNKNOWN_NUMBER, type ReadState } from '../../lib/readState';
 import { ListState } from '../common/ListState';
 
 interface DailyLogsMentionsWidgetProps {
   user: UserModel;
   logs: DailyWorkLog[];
+  /** left out while the numbers are not read */
   stats?: {
     today_hours?: number;
     my_mentions_count?: number;
@@ -89,7 +90,7 @@ export function DailyLogsMentionsWidget({
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
             <Clock size={14} className="text-blue-600" />
             <span>کارکرد ثبت‌شده امروز شما:</span>
-            <span className="text-blue-700 font-extrabold">{toPersianDigits(todayHours)} ساعت</span>
+            <span className="text-blue-700 font-extrabold">{stats ? toPersianDigits(todayHours) : UNKNOWN_NUMBER} ساعت</span>
             <span className="text-[11px] text-slate-500 font-normal">از ۸ ساعت استاندارد</span>
           </div>
 

@@ -42,6 +42,13 @@ describe('ListState', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('a refresh that failed keeps the empty text of the answer on hand, with the failure above it', () => {
+    render(<ListState read={{ ...readFailed(), known: true }} empty="جست‌وجو نتیجه‌ای نداشت" failedTitle="فهرست کالاها خوانده نشد" />);
+    expect(screen.getByText('جست‌وجو نتیجه‌ای نداشت')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('آخرین به‌روزرسانی از سرور خوانده نشد');
+    expect(screen.queryByText('فهرست کالاها خوانده نشد')).toBeNull();
+  });
+
   it('one press of the retry reads once and the button waits for the answer', async () => {
     let answer: () => void = () => undefined;
     const retry = vi.fn(() => new Promise<void>(resolve => { answer = resolve; }));

@@ -19,7 +19,9 @@ export function useDashboardCrm(enabled: boolean): {
   leads: CRMLead[];
   activities: CRMActivity[];
   loading: boolean;
+  /** the sales files and the activities as one, and the sales files alone */
   read: ReadState;
+  leadsRead: ReadState;
   refresh: () => void;
 } {
   const queryClient = useQueryClient();
@@ -54,6 +56,7 @@ export function useDashboardCrm(enabled: boolean): {
     activities: enabled ? activitiesQuery.data ?? [] : [],
     loading: enabled && (leadsQuery.isFetching || activitiesQuery.isFetching),
     read: readsTogether(readStateOf(leadsQuery), readStateOf(activitiesQuery)),
+    leadsRead: readStateOf(leadsQuery),
     refresh,
   };
 }

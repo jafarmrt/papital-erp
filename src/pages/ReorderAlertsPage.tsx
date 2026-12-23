@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { User } from '../types';
 import { AlertTriangle, RefreshCw, Printer } from 'lucide-react';
+import { ListState } from '../components/common/ListState';
 import { formatPersianNumber, errorMessageOf } from '../utils';
 import { useSearch } from '../SearchContext';
 import MovementAnalysisSection from './reorder/MovementAnalysisSection';
@@ -185,7 +186,8 @@ export default function ReorderAlertsPage(_props: { user: User }) {
       )}
 
       {/* an alarm list that was not read is not «no alarm»: the lists and their sums stay out until there is an answer */}
-      {(known || !error) && (
+      {!known && !error && <ListState read={{ loading: true, error: null, known: false, retry: reload }} empty={null} />}
+      {known && (
         <>
           {/* 1. Filters & Search Controls */}
           <ReorderFiltersBar

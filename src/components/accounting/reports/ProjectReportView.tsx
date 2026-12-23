@@ -17,7 +17,7 @@ export const ProjectReportView: React.FC = () => {
   const detailQuery = useProjectDetailQuery(selectedProjectId === '' ? null : Number(selectedProjectId));
   const summary = summaryQuery.data ?? [];
   const loading = summaryQuery.isFetching;
-  const detail = selectedProjectId === '' || detailQuery.isError ? [] : (detailQuery.data ?? []);
+  const detail = selectedProjectId === '' ? [] : (detailQuery.data ?? []);
   const detailLoading = detailQuery.isFetching;
 
   const loadSummary = () => { void summaryQuery.refetch(); };

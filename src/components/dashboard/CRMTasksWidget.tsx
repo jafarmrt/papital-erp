@@ -4,7 +4,7 @@ import { Target, Clock, CheckCircle2, ArrowLeft, Sparkles, Search, X } from 'luc
 import { toPersianDigits, formatPersianPrice, getTodayJalaliDate, isoToJalaliDate } from '../../utils';
 import { CRMLead, CRMActivity } from '../../types';
 import { searchMatches } from '../../lib/search/searchText';
-import type { ReadState } from '../../lib/readState';
+import { knownCount, type ReadState } from '../../lib/readState';
 import { ListState } from '../common/ListState';
 
 interface CRMTasksWidgetProps {
@@ -128,7 +128,7 @@ export function CRMTasksWidget({
           <Clock size={13} className={activeFilter === 'today_overdue' ? 'text-rose-500' : ''} />
           <span>امروز و معوق</span>
           <span className="text-[11px] px-1.5 py-0.2 bg-slate-200/80 rounded-full">
-            {toPersianDigits(dueTotal)}
+            {knownCount(followupsRead, dueTotal)}
           </span>
         </button>
 
@@ -146,7 +146,7 @@ export function CRMTasksWidget({
           <Target size={13} className={activeFilter === 'all_pending' ? 'text-blue-500' : ''} />
           <span>همه پیگیری‌ها</span>
           <span className="text-[11px] px-1.5 py-0.2 bg-slate-200/80 rounded-full">
-            {toPersianDigits(openTotal)}
+            {knownCount(followupsRead, openTotal)}
           </span>
         </button>
 
@@ -164,7 +164,7 @@ export function CRMTasksWidget({
           <Sparkles size={13} className={activeFilter === 'won_deals' ? 'text-emerald-500' : ''} />
           <span>معاملات موفق</span>
           <span className="text-[11px] px-1.5 py-0.2 bg-slate-200/80 rounded-full">
-            {toPersianDigits(wonLeads.length)}
+            {knownCount(leadsRead, wonLeads.length)}
           </span>
         </button>
       </div>

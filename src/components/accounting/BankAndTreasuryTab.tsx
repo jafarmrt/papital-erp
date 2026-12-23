@@ -374,6 +374,7 @@ export function BankAndTreasuryTab({
       {/* Bank & Cash Accounts Grid */}
       <BankAccountGrid
         bankAccounts={safeBankAccounts}
+        read={bankAccountsRead}
         appCurrency={appCurrency}
         copiedId={copiedId}
         onCopy={handleCopy}

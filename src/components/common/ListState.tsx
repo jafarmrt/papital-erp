@@ -5,6 +5,7 @@ import type { ReadState } from '../../lib/readState';
 
 /** a list the server did not answer for is said so, with a button that reads again; it is never «empty» */
 export const READ_FAILED_TITLE = 'اطلاعات این بخش از سرور خوانده نشد';
+export const REFRESH_FAILED_TITLE = 'آخرین به‌روزرسانی از سرور خوانده نشد';
 export const READ_FAILED_NOTE = 'پس خالی بودن این بخش به معنی ثبت نشدن اطلاعات نیست.';
 export const READ_AGAIN = 'تلاش دوباره';
 
@@ -57,6 +58,11 @@ export interface ListStateProps {
   className?: string;
 }
 
+function EmptyText({ empty, className }: { empty: ReactNode; className: string }) {
+  if (typeof empty !== 'string') return <>{empty}</>;
+  return <div className={`p-8 text-center text-xs text-slate-500 dark:text-slate-300 ${className}`}>{empty}</div>;
+}
+
 /**
  * What stands in place of the rows of a list that has none (full review, package 9): loading, a failed read with «تلاش
  * دوباره», or the empty text; the one place that decides between them. Shown under the list's own test for no rows:
@@ -64,6 +70,15 @@ export interface ListStateProps {
  * Guard: `scripts/empty-list-states.ts`, Vitest `listStateGuard.test.ts`.
  */
 export function ListState({ read, empty, failedTitle = READ_FAILED_TITLE, loading, className = '' }: ListStateProps) {
+  if (read !== 'local' && read.error && read.known) {
+    // an earlier answer is on hand (an empty day, a search with no match): it stays, with the failure said above it
+    return (
+      <>
+        <ReadNotice read={read} title={REFRESH_FAILED_TITLE} className="m-2 text-start" />
+        <EmptyText empty={empty} className={className} />
+      </>
+    );
+  }
   if (read !== 'local' && read.error) {
     return (
       <div role="alert" className={`flex flex-col items-center gap-2 p-8 text-center text-xs ${className}`}>
@@ -84,8 +99,7 @@ export function ListState({ read, empty, failedTitle = READ_FAILED_TITLE, loadin
       </div>
     );
   }
-  if (typeof empty !== 'string') return <>{empty}</>;
-  return <div className={`p-8 text-center text-xs text-slate-500 dark:text-slate-300 ${className}`}>{empty}</div>;
+  return <EmptyText empty={empty} className={className} />;
 }
 
 /** `ListState` as the only row of a table */

@@ -142,7 +142,7 @@ export function PersonnelPage() {
         setFormData={setFormData}
         usersList={usersList}
         linkedUsers={usersLinkedToOtherPersonnel(personnelList, editingId)}
-        linkedUsersState={fullListFailed || usersFailed ? 'failed' : (fullListReady && usersReady ? 'ready' : 'loading')}
+        linkedUsersState={fullListFailed ? 'failed' : usersFailed ? 'usersFailed' : (fullListReady && usersReady ? 'ready' : 'loading')}
         canLinkUser={canLinkUser}
         storedUserId={editingId === null ? '' : String([selectedPersonnel, ...paginatedPersonnel, ...personnelList].find(p => p?.id === editingId)?.userId ?? '')}
         accountClose={<PersonnelAccountCloseField offer={accountOffer} checked={closeAccount} onChange={setCloseAccount} />}

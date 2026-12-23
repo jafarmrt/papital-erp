@@ -20,6 +20,8 @@ export function useDashboardDailyLogs(enabled: boolean): {
   logs: DailyWorkLog[]; mentionedLogs: DailyWorkLog[]; stats: DailyLogStats; loading: boolean;
   /** the latest logs (the calendar), and the logs that mention the user */
   logsRead: ReadState; mentionedRead: ReadState;
+  /** false while the user's own numbers are not read */
+  statsKnown: boolean;
 } {
   const query = <T,>(name: string, url: string, read: (res: unknown) => T) => ({
     // v10.2 package 11 part 5b (TD-1360): under `daily-logs`, so a save on the daily log page refreshes the dashboard
@@ -36,6 +38,7 @@ export function useDashboardDailyLogs(enabled: boolean): {
     mentionedLogs: mentioned.data ?? [],
     logsRead: readStateOf(logs),
     mentionedRead: readStateOf(mentioned),
+    statsKnown: stats.data !== undefined,
     stats: stats.data ?? EMPTY_DAILY_LOG_STATS,
     loading: enabled && (logs.isLoading || mentioned.isLoading || stats.isLoading),
   };

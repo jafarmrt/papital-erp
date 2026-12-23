@@ -95,9 +95,10 @@ export function resetPersonnelPickNotice(): void {
 }
 
 /** TD-1321 (review): whether a window's list of every personnel has arrived, so its checks may run */
-export type PersonnelListState = 'loading' | 'ready' | 'failed';
+export type PersonnelListState = 'loading' | 'ready' | 'failed' | 'usersFailed';
 
 export const PERSONNEL_LIST_STATE_TEXT: Record<Exclude<PersonnelListState, 'ready'>, string> = {
   loading: 'در حال خواندن فهرست پرسنل…',
   failed: 'فهرست پرسنل خوانده نشد؛ پنجره را ببندید و دوباره باز کنید.',
+  usersFailed: 'فهرست کاربران خوانده نشد؛ پنجره را ببندید و دوباره باز کنید.',
 };

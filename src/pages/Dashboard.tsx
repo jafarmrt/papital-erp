@@ -32,6 +32,7 @@ export default function Dashboard() {
     logs: dailyLogs,
     mentionedLogs,
     stats: dailyStats,
+    statsKnown: dailyStatsKnown,
     loading: logsLoading,
     logsRead,
     mentionedRead,
@@ -48,6 +49,7 @@ export default function Dashboard() {
     activities,
     loading: crmLoading,
     read: crmRead,
+    leadsRead,
     refresh: fetchCRMData
   } = useDashboardCrm(hasCrmPermission);
 
@@ -169,7 +171,7 @@ export default function Dashboard() {
               openCount={openFollowups.openCount}
               loading={crmLoading}
               followupsRead={openFollowups.read}
-              leadsRead={crmRead}
+              leadsRead={leadsRead}
               onRefresh={fetchCRMData}
             />
           )}
@@ -179,7 +181,7 @@ export default function Dashboard() {
             <DailyLogsMentionsWidget
               user={user}
               logs={mentionedLogs}
-              stats={dailyStats}
+              stats={dailyStatsKnown ? dailyStats : undefined}
               loading={logsLoading}
               read={mentionedRead}
               canCreate={canCreateDailyLogs}

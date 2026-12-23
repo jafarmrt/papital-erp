@@ -96,7 +96,7 @@ export default function MovementAnalysisSection() {
               );
             })
           ) : (
-            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={(
+            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" className="w-full self-center" empty={(
               <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-xs">
                 داده‌ای برای نمایش نمودار گردش کالا ثبت نشده است.
               </div>

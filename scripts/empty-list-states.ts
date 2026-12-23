@@ -17,9 +17,11 @@ import ts from 'typescript';
 export const EMPTY_LIST_ROOTS = ['src/pages', 'src/components'];
 export const EMPTY_LIST_BASELINE = 'scripts/empty-list-states-baseline.json';
 
-const STATE_COMPONENTS = new Set(['ListState', 'ListStateRow']);
+const STATE_COMPONENTS = new Set(['ListState', 'ListStateRow', 'ReadGate']);
 const PERSIAN = /[\u0600-\u06FF]/;
 const COUNT_NAME = /(^|\.)(length|size|total|count)$|(Total|Count)$/;
+/** a count of faults: «no error» is not an empty list */
+const FAULT_COUNT = /(error|warning|problem|mismatch|discrepan\w*)s?(Total|Count|\.length)$/i;
 
 export interface EmptyListText {
   file: string;
@@ -40,7 +42,8 @@ function isCount(node: ts.Expression, sf: ts.SourceFile): boolean {
   if (ts.isBinaryExpression(inner) && (inner.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || inner.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
     return isCount(inner.left, sf);
   }
-  return COUNT_NAME.test(inner.getText(sf).replace(/[?!]/g, ''));
+  const name = inner.getText(sf).replace(/[?!]/g, '');
+  return COUNT_NAME.test(name) && !FAULT_COUNT.test(name);
 }
 
 /** 'empty' when the test is true for an empty list, 'filled' when it is false for one, else null */
@@ -61,6 +64,7 @@ function meaningOf(test: ts.Expression, sf: ts.SourceFile): 'empty' | 'filled' |
     }
     if (!isCount(node.left, sf)) return null;
     if (kind === ts.SyntaxKind.EqualsEqualsEqualsToken || kind === ts.SyntaxKind.EqualsEqualsToken) return isZero(node.right) ? 'empty' : null;
+    if (kind === ts.SyntaxKind.LessThanEqualsToken) return isZero(node.right) ? 'empty' : null;
     if (kind === ts.SyntaxKind.LessThanToken) return isOne(node.right) ? 'empty' : null;
     if (kind === ts.SyntaxKind.GreaterThanToken || kind === ts.SyntaxKind.ExclamationEqualsEqualsToken) return isZero(node.right) ? 'filled' : null;
     return null;
@@ -68,7 +72,14 @@ function meaningOf(test: ts.Expression, sf: ts.SourceFile): 'empty' | 'filled' |
   return isCount(node, sf) ? 'filled' : null;
 }
 
-/** the branch shows a Persian text in an element of its own, not through the shared state components */
+/** a text put straight into the page: `<p>{rows.length === 0 ? 'متن' : …}</p>`, not an attribute or an option of a call */
+function standsInPage(node: ts.Node): boolean {
+  const parent = node.parent;
+  if (ts.isParenthesizedExpression(parent) || ts.isConditionalExpression(parent) || ts.isBinaryExpression(parent)) return standsInPage(parent);
+  return ts.isJsxExpression(parent) && (ts.isJsxElement(parent.parent) || ts.isJsxFragment(parent.parent));
+}
+
+/** the branch shows a Persian text in the page, not through the shared state components */
 function showsBareText(branch: ts.Expression, sf: ts.SourceFile): boolean {
   let element = false;
   let text = false;
@@ -84,7 +95,7 @@ function showsBareText(branch: ts.Expression, sf: ts.SourceFile): boolean {
     ts.forEachChild(node, visit);
   };
   visit(branch);
-  return element && text;
+  return text && (element || standsInPage(branch));
 }
 
 export function emptyListTextsOfSource(source: string, file: string): EmptyListText[] {
@@ -147,7 +158,7 @@ if (process.argv[1]?.endsWith('empty-list-states.ts')) {
   const found = repositoryEmptyListTexts();
   if (process.argv.includes('--update')) {
     // the baseline only goes down
-    const grown = fs.existsSync(path.join(process.cwd(), EMPTY_LIST_BASELINE)) ? grownFiles(countsByFile(found), readEmptyListBaseline()) : [];
+    const grown = grownFiles(countsByFile(found), readEmptyListBaseline());
     if (grown.length > 0) {
       process.stderr.write(`Not updated, use ListState / ListStateRow in:\n${grown.join('\n')}\n`);
       process.exit(1);

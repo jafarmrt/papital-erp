@@ -97,10 +97,10 @@ export default function ActivityLogsPage() {
   };
   const logsQuery = useActivityLogsQuery({ page, limit, ...reportFilters });
 
-  const logsRead = readStateOf(logsQuery);
   const loadError = logsQuery.isError ? logsLoadErrorMessage(logsQuery.error) : null;
   const logs = loadError ? [] : (logsQuery.data?.logs ?? []);
   const totalCount = loadError ? 0 : (logsQuery.data?.total ?? 0);
+  const shownTotal = knownCount({ known: !loadError && readStateOf(logsQuery).known }, totalCount);
   const totalPages = loadError ? 1 : (logsQuery.data?.totalPages ?? 1);
   const loading = logsQuery.isLoading;
 
@@ -212,7 +212,7 @@ export default function ActivityLogsPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-slate-500">کل رویدادهای ثبت‌شده</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{knownCount(logsRead, totalCount)}</p>
+            <p className="text-2xl font-black text-slate-900 mt-1">{shownTotal}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
             <History className="w-5 h-5" />
@@ -467,7 +467,7 @@ export default function ActivityLogsPage() {
         {/* Pagination */}
         <div className="p-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs bg-slate-50/50">
           <span className="text-slate-500">
-            نمایش صفحه {formatPersianNumber(page)} از {formatPersianNumber(totalPages)} (مجموع {formatPersianNumber(totalCount)} رکورد ثبت‌شده)
+            نمایش صفحه {formatPersianNumber(page)} از {formatPersianNumber(totalPages)} (مجموع {shownTotal} رکورد ثبت‌شده)
           </span>
 
           <div className="flex items-center gap-1">
