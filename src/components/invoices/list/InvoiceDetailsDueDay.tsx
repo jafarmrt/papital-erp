@@ -28,9 +28,11 @@ function DueDayRow({ canEdit, ...props }: DocumentDetailRowProps & { canEdit: bo
   const { saving, run } = useDocumentDetailChange(props, chosen !== null);
   const current = doc.dueDate ?? '';
   const problem = chosen && chosen.day !== current ? dueDateError(chosen.day, doc.date) : null;
+  /** a text that is no day keeps the button on: pressing it closes the calendar, and the field says what it could not read */
+  const unreadable = chosen !== null && chosen.day !== '' && !isDueDay(chosen.day);
 
   const save = async () => {
-    if (!chosen) return;
+    if (!chosen || problem) return;
     const over = await run(async () => {
       const saved = await change.mutateAsync({ document: { id: doc.id, version: chosen.version }, dueDate: chosen.day || null });
       return { message: saved.dueDate ? 'مهلت پرداخت ثبت شد.' : 'مهلت پرداخت برداشته شد.', changed: { version: saved.version ?? undefined, dueDate: saved.dueDate } };
@@ -46,8 +48,8 @@ function DueDayRow({ canEdit, ...props }: DocumentDetailRowProps & { canEdit: bo
           <label htmlFor={inputId} className="font-bold text-slate-700">{DUE_DATE_LABEL}:</label>
           <DocumentDueDateInput id={inputId} value={chosen.day} disabled={saving} onChange={day => setChosen({ ...chosen, day })}
             className="p-1.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 outline-none w-32 bg-white text-center font-medium" />
-          <DetailRowActions saving={saving} disabled={chosen.day === current || problem !== null} onSave={() => void save()} onCancel={() => setChosen(null)} />
-          {problem && isDueDay(chosen.day) && <p role="alert" className="w-full text-rose-700 font-medium">{problem}</p>}
+          <DetailRowActions saving={saving} disabled={chosen.day === current || (problem !== null && !unreadable)} onSave={() => void save()} onCancel={() => setChosen(null)} />
+          {problem && !unreadable && <p role="alert" className="w-full text-rose-700 font-medium">{problem}</p>}
         </>
       ) : (
         <>

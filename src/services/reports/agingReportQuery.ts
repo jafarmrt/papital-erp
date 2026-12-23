@@ -106,8 +106,9 @@ function factsCte(scope: AgingScope): SQL {
  *    reversals go. A legacy reversal of another amount cancels nothing and stays, with its original.
  * 2. `aging_kept`: of what is left, the vouchers of one cheque go once they sum to zero (received and given back).
  * 3. A corrected purchase price belongs to its receipt: the two are one row on the day of the receipt, so what was added is
- *    as old as the receipt and a price put right again leaves nothing. Only what goes below zero is a settlement of the
- *    oldest debt.
+ *    as old as the receipt and a price put right again leaves nothing. A receipt that owed nothing by itself (goods recorded
+ *    without a price) has no row of its own, so its day is read from the document. Only what goes below zero is a
+ *    settlement of the oldest debt.
  * Only rows that sum to zero go, so the buckets still sum to the balance. An ordinary voucher with both sides on the
  * party stays: it is a settlement, oldest debt first.
  */
@@ -165,8 +166,11 @@ function keptCte(): SQL {
   aging_kept AS (
     SELECT e.g_key, e.day, e.vno, e.ro, e.rid, e.amt, e.document_id FROM aging_entries e WHERE e.is_corrected IS NOT TRUE
     UNION ALL
-    (SELECT DISTINCT ON (e.g_key, e.document_id) e.g_key, e.day, e.vno, e.ro, e.rid, SUM(e.amt) OVER (PARTITION BY e.g_key, e.document_id) AS amt, e.document_id
+    (SELECT DISTINCT ON (e.g_key, e.document_id) e.g_key,
+            CASE WHEN e.is_correction THEN LEAST(e.day, to_char(doc.date, 'YYYY-MM-DD')) ELSE e.day END AS day,
+            e.vno, e.ro, e.rid, SUM(e.amt) OVER (PARTITION BY e.g_key, e.document_id) AS amt, e.document_id
        FROM aging_entries e
+       LEFT JOIN documents doc ON doc.id = e.document_id
       WHERE e.is_corrected
       ORDER BY e.g_key, e.document_id, e.is_correction, e.day, e.vno, e.ro, e.rid)
   )`;

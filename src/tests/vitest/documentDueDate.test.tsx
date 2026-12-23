@@ -167,10 +167,22 @@ describe('the due day of a recorded document', () => {
     // a part of a day, a day without its marks, another order, and days the calendar does not have (1405 has no 30 Esfand)
     for (const typed of ['1405/11', '14051105', '05/11/1405', '1405/13/45', '1405/12/30', '۱۴۰۵/۱۱/']) {
       typeDay(typed);
-      expect([typed, screen.getByRole('status').textContent, button('ذخیره').disabled]).toEqual([typed, `«${toPersianDigits(typed)}» خوانده نشد. ${UNREADABLE_TEXT}`, true]);
+      expect([typed, screen.getByRole('status').textContent]).toEqual([typed, `«${toPersianDigits(typed)}» خوانده نشد. ${UNREADABLE_TEXT}`]);
+      fireEvent.click(button('ذخیره'));
+      expect(fetchJson).not.toHaveBeenCalled();
       expect(screen.getByLabelText<HTMLInputElement>('مهلت پرداخت:').value).not.toBe('');
     }
     expect(screen.queryByRole('alert')).toBeNull();
+    // the mouse goes from the open calendar straight to the button: the press is answered by the same message
+    typeDay('1405/11/05');
+    const open = screen.getByLabelText('مهلت پرداخت:');
+    fireEvent.focus(open);
+    fireEvent.click(open);
+    fireEvent.change(open, { target: { value: '1405/1' } });
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.click(button('ذخیره'));
+    expect(screen.getByRole('status').textContent).toContain('«۱۴۰۵/۱» خوانده نشد');
+    expect(fetchJson).not.toHaveBeenCalled();
     typeDay('۱۴۰۵/۱۱/۵');
     expect([screen.queryByRole('status'), button('ذخیره').disabled]).toEqual([null, false]);
     // an emptied field and the button take the day off; the button empties a text that is no day too

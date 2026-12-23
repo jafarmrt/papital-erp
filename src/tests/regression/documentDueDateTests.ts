@@ -230,7 +230,7 @@ async function agingCorrectedPriceCase(h: Harness, wrong: string[]): Promise<str
   const supplier = async (label: string) => {
     const party = await createTestCustomer({ name: `due day supplier ${label} ${h.tag}`, partyType: 'supplier' } as never);
     const buy = async (price: number, days: number, dueDate: string | null) =>
-      created(h, f.doc('receipt', 'final', [{ itemId: await f.item(0), quantity: 1, unit_price: price, location: f.wh }], { partyId: party.id, buyer_name: party.name, date: d(days), dueDate }));
+      created(h, f.doc('receipt', 'final', [{ itemId: await f.item(0), quantity: 1, unit_price: price, donated: price === 0, location: f.wh }], { partyId: party.id, buyer_name: party.name, date: d(days), dueDate }));
     const expectOwed = async (step: string, expected: { balance: number; upTo30?: number; upTo60?: number; upTo90?: number; pastDue: number }) => {
       const { pastDue, ...rest } = expected;
       const row = (await report(h, `kind=payable&partyId=${party.id}`)).rows[0];
@@ -263,12 +263,23 @@ async function agingCorrectedPriceCase(h: Harness, wrong: string[]): Promise<str
   const old = await three.buy(40_000, 100, d(70));
   await three.buy(30_000, 10, null);
   await correctPrice(h, old, 50_000);
-  await receipt(await customer('who pays first'), 50_000, d(1));
-  const paid = await h.post('/api/accounting/treasury', {
-    type: 'payment', method: 'bank_transfer', amount: 50_000, bankAccountId: bank.id, date: f.today, partyType: 'supplier', partyId: three.party.id, partyName: three.party.name, documentId: old,
-  });
-  if (paid.status !== 201) throw new Error(`setup: a payment answered ${brief(paid)}`);
+  await receipt(await customer('who pays first'), 100_000, d(1));
+  const pay = async ({ party }: typeof three, documentId?: number) => {
+    const paid = await h.post('/api/accounting/treasury', {
+      type: 'payment', method: 'bank_transfer', amount: 50_000, bankAccountId: bank.id, date: f.today, partyType: 'supplier', partyId: party.id, partyName: party.name, documentId,
+    });
+    if (paid.status !== 201) throw new Error(`setup: a payment answered ${brief(paid)}`);
+  };
+  await pay(three, old);
   await three.expectOwed('the whole corrected price paid', { balance: 30_000, upTo30: 30_000, pastDue: 0 });
+  // goods recorded without a price owe nothing until they get one, which is then as old as they are
+  const four = await supplier('priced later');
+  const unpriced = await four.buy(0, 80, d(50));
+  await four.buy(30_000, 40, null);
+  await correctPrice(h, unpriced, 50_000);
+  await four.expectOwed('the price came later', { balance: 80_000, upTo60: 30_000, upTo90: 50_000, pastDue: 50_000 });
+  await pay(four);
+  await four.expectOwed('and was paid', { balance: 30_000, upTo60: 30_000, pastDue: 0 });
   return 'a corrected price moves what its own purchase owes, in the ages and in what is past due';
 }
 
