@@ -128,7 +128,7 @@ function planLine({ before, after, ...change }: CostChange, books: ItemBooks, pl
   // goods come back at their own cost, so what left at no cost could not come back (a void, a return, a released allocation)
   if (line.found && split?.leftWithoutCost) {
     throw new ConflictError(
-      `بخشی از «${line.itemName}» که در شمارش پیدا شد از انبار رفته است و بهایش صفر نمی‌شود. بهای درست را بنویسید، یا اول خروج‌های آن را ابطال کنید.`,
+      `بخشی از «${line.itemName}» که در شمارش پیدا شد با همین بها از انبار رفته است، پس بهایش صفر یا نزدیک صفر نمی‌شود. بهای درست را بنویسید، یا اول برگشت‌ها و خروج‌های آن را ابطال کنید.`,
       { itemId: line.itemId }, 'PURCHASE_CORRECTION_COUNT_USED',
     );
   }

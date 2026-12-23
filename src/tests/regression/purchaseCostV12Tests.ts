@@ -104,7 +104,7 @@ async function freightCase(h: Harness, wrong: string[]): Promise<string> {
   await books('after taking the freight back', dear, `8 x ${3.1 * M}`, [[codes.sale, 6.2 * M]]);
   is('stock of the other line at the end', await itemNow(h, cheap), `5 x ${2 * M}`);
   is('owed to the carrier at the end', await owed(), 0);
-  is('costs in the list at the end', (await sheet(receipt)).costs.map(c => `${c.amount} ${c.canceled}`).join(), `${4 * M} true`);
+  is('costs in the list at the end', (await sheet(receipt)).costs.map(c => `${c.amount} ${c.canceled} ${c.canceledByName === c.createdByName} ${Number(c.cancelVoucherNumber) > Number(c.voucherNumber)}`).join(), `${4 * M} true true true`);
   await refused('taking it back again', '409 PURCHASE_COST_CANCELED', cancel(receipt, cost.id));
   const [taken] = await h.q(`SELECT voucher_id AS id FROM purchase_corrections WHERE cancels_id = $1`, [cost.id]);
   const kept = await h.del(`/api/accounting/vouchers/${taken?.id}`);
@@ -159,6 +159,10 @@ async function sharesCase(h: Harness, wrong: string[]): Promise<string> {
   await refused('marking a line with a cost as donated', '422 PURCHASE_CORRECTION_DONATED_WITH_COST', correct(h, s, mixed, [{ documentItemId: gift, unitPrice: 0, donated: true }]));
   const donated = await s.post('receipt', [{ itemId: free, quantity: 1, unit_price: 0, donated: true }]);
   await refused('a cost of donated goods alone', '422 PURCHASE_COST_NO_PRICED_LINE', add(donated, { amount: 10_000 }));
+  // the supplier's row keeps the rate of the document where the rials fit it
+  const plain = await s.post('receipt', [{ itemId: priced, quantity: 3, unit_price: 12.34 }], { currency: 'EUR', exchangeRate: 612_345.67 });
+  const [supplierRow] = await h.q(`SELECT i.exchange_rate::float8 AS rate FROM journal_voucher_items i JOIN journal_vouchers v ON v.id = i.voucher_id WHERE v.source_document_id = $1 AND i.is_deleted = 0 AND i.detailed_type = 'supplier'`, [plain]);
+  is('rate of the supplier', supplierRow?.rate, 612_345.67);
   const units = await s.post('receipt', [{ itemId: priced, quantity: 2, unit_price: 100_000 }, { itemId: length, quantity: 4, unit_price: 10_000 }]);
   await refused('by quantity over two units', '422 PURCHASE_COST_MIXED_UNITS', add(units, { amount: 10_000, basis: 'quantity' }));
   // a line worth less than half a rial takes no cost
@@ -249,11 +253,23 @@ async function foundGoodsCase(h: Harness, wrong: string[]): Promise<string> {
   await refused('zero for goods that were sold', '409 PURCHASE_CORRECTION_COUNT_USED', goneCost(0));
   await s.post('receipt', [{ itemId: gone, quantity: 5, unit_price: 100_000 }]);
   await refused('zero for sold goods with others in the stock', '409 PURCHASE_CORRECTION_COUNT_USED', goneCost(0));
+  // a sale and its return that both stand can be voided one after the other
+  const back = await s.post('return', [{ itemId: gone, quantity: 3, unit_price: 500_000 }], { returnOfDocumentId: all });
+  await refused('zero for sold goods that were returned', '409 PURCHASE_CORRECTION_COUNT_USED', goneCost(0));
+  await undo('voiding the return', back);
   await undo('voiding the sale of all', all);
   await ok('zero after they came back', goneCost(0));
   await books('after the second count went back to zero', gone, '8 x 62500', []);
   await undo('voiding the second count', second);
   await books('with the bought goods alone', gone, '5 x 100000', []);
+
+  // goods that were found and lost before anyone gave them a cost do not stand in the way of the ones found later
+  const lost = await s.item();
+  await count(3, 0, lost);
+  await count(0, 3, lost);
+  const third = await count(5, 0, lost);
+  await ok('the cost of goods found after others were lost', correct(h, s, third, [{ documentItemId: (await s.sheet(third)).lines[0]?.documentItemId, unitPrice: 80_000 }]));
+  await books('after their cost', lost, '5 x 80000', []);
 
   // goods that have an average came in at it, so their count has nothing to price
   const known = await s.item();

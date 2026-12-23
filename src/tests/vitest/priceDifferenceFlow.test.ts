@@ -168,6 +168,13 @@ describe('where the difference of a corrected purchase price belongs', () => {
     // released in three parts: the parts are worth the whole
     const inParts = ledger(row('in', 3, 100), row('out', 3, 100, { use }), ...[1, 2, 3].map(() => row('in', 1, 100, { use, bringsBack: [2] })));
     expect([2, 3, 4, 5].map(id => ofRow(inParts, 200, id))).toEqual(['200', '67', '66', '67']);
+    // the sevenths of half a rial add up to a hair less than half
+    const sevenths = ledger(row('in', 7, 100), row('out', 7, 100, { use }), ...Array.from({ length: 7 }, () => row('in', 1, 100, { use, bringsBack: [2] })));
+    const all = plan(sevenths, 1, 10.5).rows;
+    expect([all.filter(r => !r.incoming), all.filter(r => r.incoming)].map(rows => rows.reduce((sum, r) => sum + r.share.toNumber(), 0))).toEqual([11, 11]);
+    // less than a unit in stock and all of it back: the part of a rial stays with the stock
+    const little = plan(ledger(row('in', 0.7, 1_000_000), row('out', 0.7, 1_000_000, { use }), row('in', 0.7, 1_000_000, { use, bringsBack: [2] })), 1, 0.7);
+    expect([little.stock.toNumber(), ...little.rows.map(r => r.share.toNumber())]).toEqual([0.7, 1, 1]);
   });
 });
 

@@ -23,7 +23,7 @@ const RELEASED = 'آزادسازی تخصیص BOM';
 /** The release names its allocation at the end of its note */
 const RELEASED_ALLOCATION = /\(تخصیص شماره (\d+)\)\s*$/;
 
-interface FlowSource extends Omit<PriceFlowRow, 'use' | 'bringsBack'> {
+interface FlowSource extends Omit<PriceFlowRow, 'use' | 'bringsBack' | 'forGood'> {
   notes: string | null;
   documentId: number | null;
   /** the type of the row's own document; a row that has none keeps its `documentType` */
@@ -50,12 +50,12 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
     }
   }
 
-  const useOf = (row: FlowSource): Pick<PriceFlowRow, 'use' | 'bringsBack'> => {
+  const useOf = (row: FlowSource): Pick<PriceFlowRow, 'use' | 'bringsBack' | 'forGood'> => {
     if (row.documentType === ALLOCATED) return { use: projectUse(allocationOf.get(row.id)?.projectId) };
     if (row.documentType === RELEASED) {
       const allocation = allocationById.get(Number(RELEASED_ALLOCATION.exec(row.notes ?? '')?.[1]));
       const source = allocation?.sourceTransactionId;
-      return { use: projectUse(allocation?.projectId), bringsBack: source ? [source] : 'average' };
+      return { use: projectUse(allocation?.projectId), bringsBack: source ? [source] : 'average', forGood: true };
     }
     switch (row.ownType ?? row.documentType) {
       // a final proforma is a sale too, as in `VoucherSync`

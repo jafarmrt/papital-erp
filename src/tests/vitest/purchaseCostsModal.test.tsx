@@ -58,14 +58,19 @@ describe('the purchase costs window', () => {
     fireEvent.change(within(dialog).getByLabelText(/^مبلغ/), { target: { value: '4000000' } });
     fireEvent.click(within(dialog).getByRole('radio', { name: 'به نسبت مقدار ردیف‌ها' }));
     expect(posts()).toEqual([]);
+    const asked = within(dialog).getByRole('button', { name: 'نشان بده چه می‌شود' });
     await submit();
     const effect = await within(dialog).findByRole('region', { name: 'اثر این اصلاح' });
+    // the key that asked for the preview does not record it
+    expect(asked.isConnected).toBe(false);
     expect(effect.textContent).toContain('این هزینه چه چیزی را عوض می‌کند');
     expect(effect.textContent).toContain('طلب «باربری نمونه» ۴٬۰۰۰٬۰۰۰ ریال زیاد می‌شود');
     fireEvent.click(within(dialog).getByRole('button', { name: 'ثبت هزینه' }));
     await waitFor(() => expect(posts()).toHaveLength(2));
     expect(posts().map(p => p.url)).toEqual(['/documents/7/purchase-costs/preview', '/documents/7/purchase-costs']);
     expect(posts()[1].body).toMatchObject({ version: 3, title: 'کرایهٔ حمل', partyId: 31, amount: 4_000_000, currency: 'IRR', basis: 'quantity' });
+    // the next cost starts empty
+    await waitFor(() => expect((within(dialog).getByLabelText(/برای چه بوده است/) as HTMLInputElement).value).toBe(''));
   });
 
   it('takes a cost back with a reason', async () => {

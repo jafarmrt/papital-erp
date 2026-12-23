@@ -23,6 +23,8 @@ export interface PriceFlowRow extends KardexReplayRow {
    * goods found at a count, donated goods).
    */
   bringsBack?: readonly number[] | 'average';
+  /** The goods stay for good: a released allocation is not taken back, as the void of a return does */
+  forGood?: boolean;
   /** Rials: what the corrections made the cost of a receipt line, or `null` for a line without a price; absent for a row that keeps its own cost */
   cost?: FinancialDecimal | null;
 }
@@ -44,7 +46,7 @@ export interface PriceDifferenceSplit {
   rows: PriceFlowShare[];
   /** What the right average cost of the item moved by, whatever is in stock */
   average: FinancialDecimal;
-  /** Goods that are out of the stock now would have left without any cost */
+  /** Goods that left at a cost would have left at next to none, and may still come back (a void, a return, a release) */
   leftWithoutCost: boolean;
 }
 
@@ -60,8 +62,8 @@ export interface CostChange {
 /** Working precision; only the result is rounded to the rial */
 const SCALE = 12;
 
-/** `left`: the goods of an outgoing row that did not come back yet */
-interface OutgoingCost { use: PriceShareUse; quantity: FinancialDecimal; cost: FinancialDecimal; left: FinancialDecimal }
+/** `left`: the goods of an outgoing row that did not come back yet; `open`: the ones that did not come back for good */
+interface OutgoingCost { use: PriceShareUse; quantity: FinancialDecimal; cost: FinancialDecimal; left: FinancialDecimal; open: FinancialDecimal }
 /** `from`: the outgoing row whose goods came back; none for goods at the average cost or at a cost of their own */
 interface IncomingCost { from: number | null; use: PriceShareUse; quantity: FinancialDecimal; cost: FinancialDecimal }
 
@@ -103,6 +105,7 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
       const taken = left.lessThan(source.left) ? left : source.left;
       parts.push({ from: id, use: source.use, quantity: taken, cost: source.cost.multiply(taken).divide(source.quantity, SCALE) });
       source.left = source.left.subtract(taken);
+      if (row.forGood) source.open = source.open.subtract(taken);
       left = left.subtract(taken);
     }
     return left.isPositive() ? [...parts, own(left)] : parts;
@@ -114,7 +117,7 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
     if (move === null || step === null) continue;
     const quantity = fin(row.quantity);
     if (move === 'out') {
-      outgoing.set(row.id, { use: row.use, quantity, cost: quantity.multiply(average), left: quantity });
+      outgoing.set(row.id, { use: row.use, quantity, cost: quantity.multiply(average), left: quantity, open: quantity });
     } else if (move === 'in') {
       const parts = incomingOf(row, quantity);
       incoming.set(row.id, parts);
@@ -165,9 +168,18 @@ export function splitPriceDifference(allRows: readonly PriceFlowRow[], change: C
   // what entered and is neither on a row nor in the stock went the way of a stock difference
   let lost = entered.subtract(inStock);
   for (const { incoming, share } of shares) if (!incoming) lost = lost.subtract(share);
-  const leftWithoutCost = [...after.outgoing.values()].some(row => row.left.isPositive() && !row.cost.isPositive());
+  const leftWithoutCost = [...after.outgoing].some(([rowId, row]) => {
+    const earlier = before.outgoing.get(rowId);
+    return row.open.isPositive() && nextToNothing(row) && earlier !== undefined && !nextToNothing(earlier);
+  });
   return { balance, average: after.average.subtract(before.average), leftWithoutCost, ...wholeRials(difference, balance, inStock, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
 }
+
+/**
+ * The live engine brings goods without a cost back at the average of the goods in stock. A row is stored in whole rials and its
+ * unit cost to 4 decimals, so a cost of a rial or two, or of less than a hundredth of a rial for a unit, may read as none.
+ */
+const nextToNothing = ({ cost, quantity }: OutgoingCost) => cost.lessThan(2) || cost.lessThan(quantity.multiply('0.01'));
 
 /** A share before the rounding: the outgoing row an incoming one brings back, and whether goods of an outgoing row are still out */
 interface SplitShare extends PriceFlowShare { from: number | null; isOut: boolean }
@@ -195,7 +207,7 @@ function roundedShares(shares: readonly SplitShare[]): SplitShare[] {
  * Every row in whole rials, so that goods that come back bring exactly what was posted for them. What the rounding leaves stays
  * with the goods in stock while it is no more than a rial for each unit of them. Else (hardly any goods, very many rows, or a
  * stock without a part of the difference) the rows take it, a rial each from the largest on: the ones whose goods are still
- * out, so that a row and the ones that brought its goods back stay equal.
+ * out, so that a row and the ones that brought its goods back stay equal. With all of them back it stays with the stock.
  */
 function wholeRials(difference: FinancialDecimal, balance: FinancialDecimal, inStock: FinancialDecimal, lost: FinancialDecimal, shares: readonly SplitShare[]) {
   const rows = roundedShares(shares);
@@ -206,6 +218,7 @@ function wholeRials(difference: FinancialDecimal, balance: FinancialDecimal, inS
 
   if (balance.isPositive() && (rows.length === 0 || (!stock.isZero() && !balance.lessThan(1) && !rest.abs().greaterThan(balance)))) stock = stock.add(rest);
   else if (rows.length === 0) lostRial = lostRial.add(rest);
+  else if (balance.isPositive() && !rows.some(row => row.isOut)) stock = stock.add(rest);
   else {
     const add = (row: PriceFlowShare, amount: FinancialDecimal) => { row.share = row.incoming ? row.share.subtract(amount) : row.share.add(amount); };
     const open = rows.filter(row => row.isOut);

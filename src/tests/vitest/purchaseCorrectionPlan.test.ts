@@ -107,6 +107,22 @@ describe('the plan of the first cost of goods a stock count found', () => {
     expect(plan([found(900)], [[11, 0]], bought, 8, 962.5)).toMatchObject({ stock: -2700, average: 625, found: -2700, uses: {} });
   });
 
+  it('gives goods their cost beside others that left without one long ago', () => {
+    // 3 found and lost again before anyone gave them a cost, then 3 found
+    const flow = [row(1, 'in', 3, 0), row(2, 'out', 3, 0, { use: 'count' }), row(3, 'in', 3, 0)];
+    const later = line(11, 3, 3, 0, { found: true, received: { id: 3, total: fin(0) } });
+    expect(plan([later], [[11, 900]], flow, 3, 0)).toMatchObject({ stock: 2700, average: 900, found: 2700 });
+  });
+
+  it('refuses to make goods worthless that a return brought back, or next to it, but not ones a project released', () => {
+    const sold = [row(1, 'in', 3, 0, { cost: fin(2700) }), row(2, 'value', 0, 0, { totalPrice: 2700 }), row(3, 'out', 3, 900)];
+    // the return can be voided, then the sale: the goods would come back without a cost
+    const returned = [...sold, row(4, 'in', 3, 900, { bringsBack: [3] })];
+    for (const price of [0, 0.1]) expect(() => plan([found(900)], [[11, price]], returned, 3, 900)).toThrow(/از انبار رفته است/);
+    const released = [sold[0], sold[1], row(3, 'out', 3, 900, { use: 'project:1' }), row(4, 'in', 3, 900, { use: 'project:1', bringsBack: [3], forGood: true })];
+    expect(plan([found(900)], [[11, 0]], released, 3, 900)).toMatchObject({ stock: -2700, average: 0, uses: {} });
+  });
+
   it('refuses to call them donated', () => {
     const books = booksOf([row(1, 'in', 3, 0)], 3, 0);
     expect(() => planCorrection(stateOf([found(0)]), [{ documentItemId: 11, unitPrice: 0, discount: 0, donated: true }], books)).toThrow(/شمارش پیدا شده/);

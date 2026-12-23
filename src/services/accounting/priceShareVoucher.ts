@@ -137,6 +137,7 @@ export interface PurchaseCorrectionVoucherInput {
   donated: FinancialDecimal;
   /** what the goods a stock count found are worth more, in rials */
   found: FinancialDecimal;
+  /** one for each corrected line, whose goods are rounded to the rial by themselves */
   stock: readonly StockPart[];
   uses: PriceShareUses;
   userId?: number;
@@ -167,7 +168,7 @@ export async function issuePurchaseCorrectionVoucher(tx: DbExecutor, input: Purc
   }
   if (rows.length === 0) return null;
   const items = payables ? await withExchangeDifference(tx, rows, {
-    accountId: payables.id, detailedType: 'supplier', partyId: input.supplier.partyId, of: description, keepsRate: amount.isNegative(),
+    accountId: payables.id, detailedType: 'supplier', partyId: input.supplier.partyId, of: description, keepsRate: amount.isNegative(), roundedParts: input.stock.length,
   }) : rows;
   return VoucherService.createJournalVoucher({
     date: input.date,
