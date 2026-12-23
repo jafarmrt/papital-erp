@@ -27,6 +27,8 @@ interface ItemBasicFormProps {
   onReserveRawCode?: () => Promise<void>;
   productSerialReserved?: boolean;
   rawSerialReserved?: boolean;
+  /** under the unit and the reorder point, across both columns */
+  unitNotice?: React.ReactNode;
 }
 
 const segmentInputCls = 'flex-1 min-w-0 text-center border border-slate-300 rounded-lg py-1.5 font-mono text-xs font-bold bg-white focus:ring-1 focus:ring-blue-500 outline-none';
@@ -52,7 +54,8 @@ export const ItemBasicForm: React.FC<ItemBasicFormProps> = ({
   onReserveProductCode,
   onReserveRawCode,
   productSerialReserved = false,
-  rawSerialReserved = false
+  rawSerialReserved = false,
+  unitNotice
 }) => {
   const fieldId = useId();
   return (
@@ -282,6 +285,7 @@ export const ItemBasicForm: React.FC<ItemBasicFormProps> = ({
             placeholder="۱۰"
           />
         </div>
+        {unitNotice && <div className="col-span-2">{unitNotice}</div>}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { inArray, sql } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { items, itemPrices, warehouses } from '../../db/schema.js';
 import { normalizeStrategyTitle, getStrategyCanonicalKey } from '../../utils.js';
@@ -13,6 +13,7 @@ import { ITEM_EXCEL_TYPE_LABELS, newItemTypeOf, parseItemTypeCell, parseNumberCe
 import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import { productCardValues, type ProductCardValues } from '../media/productCardWrite.js';
 import { errorMessageOf } from '../../utils.js';
+import { itemHasMovements } from './itemUnitUse.js';
 import {
   cellDecision, itemFieldText, priceText, pricesByList, quantityText, shownPriceText, type CellDecision, type ItemExportBase, type ItemFieldKey,
 } from './itemExportStamp.js';
@@ -199,15 +200,7 @@ const ITEM_TYPE_LABELS: Record<ItemRow['type'], string> = ITEM_EXCEL_TYPE_LABELS
  */
 export async function itemTypeChangeError(tx: DbExecutor, item: ItemRow, newType: RowFields['itemType'], stockTotal: number): Promise<string | null> {
   if (!newType || newType === item.type) return null;
-  // v11 phase 6.1j (N4): a fully voided document leaves no movement: its rows are deleted and their reversals, which
-  // only close them, do not count (the ledger rule of LEDGER_ROW_FILTER, written here since items sit below inventory);
-  // before, a voided receipt kept the type locked for good
-  const hasHistory = stockTotal !== 0 || ((await tx.execute(sql`
-    SELECT 1 FROM transactions t
-     WHERE t.item_id = ${item.id} AND t.is_deleted = 0
-       AND NOT EXISTS (SELECT 1 FROM transactions o WHERE o.id = t.reversal_of_id AND o.is_deleted = 1)
-     LIMIT 1`)).rows ?? []).length > 0;
-  if (!hasHistory) return null;
+  if (stockTotal === 0 && !await itemHasMovements(tx, item.id)) return null;
   const current = ITEM_TYPE_LABELS[item.type] ?? item.type;
   return `نوع کالای «${item.name}» (${item.code}) از اکسل عوض نمی‌شود، چون این کالا موجودی یا گردش انبار دارد و گردش‌هایش در ` +
     `حساب موجودی «${current}» ثبت شده است؛ تغییر نوع، حساب‌های موجودی را از انبار جدا می‌کند. ` +
