@@ -176,7 +176,7 @@ export async function probeZeroPricePurchaseWithoutVoucher(wh: string): Promise<
   const supplier = await testSupplier('تامین‌کننده آزمون کالای رایگان');
   const receipt = (unitPrice: number, quantity: number, date: string) => DocumentService.createDocument({
     docType: 'receipt', inOut: 'in', status: 'final', date, user: 'inv', buyerName: supplier,
-    items: [{ itemId: item.id, quantity, unitPrice, location: wh }],
+    items: [{ itemId: item.id, quantity, unitPrice, location: wh, donated: unitPrice === 0 }],
   });
   await receipt(100000, 10, '2026-04-01');
   await receipt(0, 5, '2026-04-02');
