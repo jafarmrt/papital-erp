@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { Paperclip, Printer, ShoppingCart, FileText, X } from 'lucide-react';
 import { useHasAnyPermission } from '../../../contexts/AuthContext';
 import { RecordAttachmentsWindow } from '../../attachments/RecordAttachmentsWindow';
@@ -10,11 +10,12 @@ import { InvoiceDetailsInfoCards } from './InvoiceDetailsInfoCards';
 import { InvoiceDetailsItemsTable } from './InvoiceDetailsItemsTable';
 import { InvoiceDetailsTotals } from './InvoiceDetailsTotals';
 import { InvoiceDetailsSettlementCard } from './InvoiceDetailsSettlementCard';
+import { InvoiceDetailsProject } from './InvoiceDetailsProject';
 import { DialogLayer } from '../../common/DialogLayer';
 
 interface InvoiceDetailsModalProps {
   selectedDocDetails: InvoiceListDocument;
-  setSelectedDocDetails: (doc: InvoiceListDocument | null) => void;
+  setSelectedDocDetails: Dispatch<SetStateAction<InvoiceListDocument | null>>;
   setSettlementDoc: (doc: InvoiceListDocument | null) => void;
   printFromDetails: (docId: number) => void;
   loadData: () => void;
@@ -81,6 +82,8 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
+          <InvoiceDetailsProject key={selectedDocDetails.id} doc={selectedDocDetails}
+            onReloaded={next => setSelectedDocDetails(current => (current?.id === next.id ? next : current))} />
 
           {/* Workflow Stepper in Document Details: the widget draws its own card and nothing without a running
               workflow, so it has no frame here (v10.2.0: an empty frame was left where the start box was removed) */}

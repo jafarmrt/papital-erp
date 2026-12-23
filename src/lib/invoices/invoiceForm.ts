@@ -1,5 +1,6 @@
 import type { Customer, Item } from '../../types';
 import { formatPersianDate } from '../../utils';
+import { projectLabelOf } from '../documents/documentProject';
 
 /**
  * صفحه صدور فاکتور («صدور فاکتور»): نوع‌ها و توابع خالص فرم — منتقل‌شده بدون تغییر رفتار از CreateInvoicePage
@@ -61,6 +62,10 @@ export interface InvoiceDocumentDetails {
   crmLeadId?: number | null;
   /** v9.0.336 (TD-778): طرف حساب سند با شناسه */
   partyId?: number | null;
+  /** v12: the production project the sale is for */
+  projectId?: number | null;
+  projectCode?: string | null;
+  projectTitle?: string | null;
   /** v10.0.108 (TD-972): نسخه سند که ویرایش آن را می‌فرستد */
   version?: number | null;
   items?: InvoiceDocumentLine[];
@@ -100,6 +105,8 @@ export interface InvoiceSavePayload {
   currency: string;
   exchangeRate: number | null;
   crmLeadId: number | undefined;
+  /** v12: the production project the sale is for, null for none */
+  projectId: number | null;
   vatPercent: number;
   /** v10.0.108 (TD-972): ویرایش نسخه‌ای را می‌فرستد که فرم از آن ساخته شده است */
   version?: number;
@@ -167,6 +174,18 @@ export function finalStatusOptionNote(canFinalizeSales: boolean, isEditing: bool
   return '';
 }
 
+/** v12: the production project chosen on the form, with its name for the closed picker */
+export interface InvoiceProject {
+  id: number;
+  label: string;
+}
+
+/** The project of a saved form draft, or null when the draft has none (or was saved before the field) */
+export function invoiceProjectOf(raw: unknown): InvoiceProject | null {
+  const { id, label } = (raw ?? {}) as { id?: unknown; label?: unknown };
+  return Number.isInteger(Number(id)) && Number(id) > 0 ? { id: Number(id), label: typeof label === 'string' ? label : '' } : null;
+}
+
 /** مقادیر فرم برای ویرایش یک سند (پیش‌فاکتور) بارگذاری‌شده */
 export interface InvoiceFormValues extends BuyerFields {
   docType: string;
@@ -183,6 +202,7 @@ export interface InvoiceFormValues extends BuyerFields {
   crmLeadId: number | null;
   /** v9.0.336 (TD-778): طرف حساب ذخیره‌شده سند؛ انتخابگر خریدار با آن پر می‌شود، نه با تطبیق نام */
   partyId: number | null;
+  project: InvoiceProject | null;
   /** v10.0.108 (TD-972): نسخه سند بارشده؛ ویرایش بدون آن ۴۰۰ و با نسخه کهنه ۴۰۹ می‌گیرد */
   version: number | null;
   docItems: InvoiceDocItem[] | null;
@@ -206,6 +226,7 @@ export function invoiceFormFromDocument(doc: InvoiceDocumentDetails, fallbackRef
     serviceChargeAmount: Number(doc.serviceChargeAmount ?? doc.service_charge_amount ?? 0) || 0,
     crmLeadId: Number(doc.crmLeadId) > 0 ? Number(doc.crmLeadId) : null,
     partyId: Number(doc.partyId) > 0 ? Number(doc.partyId) : null,
+    project: invoiceProjectOf({ id: doc.projectId, label: projectLabelOf({ title: doc.projectTitle, projectCode: doc.projectCode }) }),
     version: Number(doc.version) > 0 ? Number(doc.version) : null,
     docItems: Array.isArray(doc.items)
       ? doc.items.map(it => ({

@@ -122,6 +122,8 @@ export interface UpdateDocumentInput {
   overOrderReason?: string;
   /** v9.0.323 (TD-776): پرونده فروش سند (`null` یا رشته خالی: قطع پیوند)؛ درون تراکنش ویرایش و زیر قفل پرونده */
   crmLeadId?: number | string | null;
+  /** v12: the project of a sales invoice or proforma (`null` or empty: none); not sent, the stored one stays */
+  projectId?: number | string | null;
   /** v9.0.336 (TD-778): طرف حساب (`null` یا رشته خالی: بی طرف حساب)؛ فرستاده نشود، با نام خریدار تازه دوباره یافته می‌شود */
   partyId?: number | string | null;
   expectedVersion?: number;
@@ -186,6 +188,9 @@ export interface FormattedDocument {
   isDeleted?: number | null;
   projectId?: number | null;
   project_id?: number | null;
+  /** v12: the name of the project, in the record of one document only */
+  projectCode?: string | null;
+  projectTitle?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
   deletedBy?: string | null;

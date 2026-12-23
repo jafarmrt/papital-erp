@@ -29,7 +29,7 @@ import { serviceChargeInputOf } from '../lib/invoices/serviceChargeInput';
 import { InvoiceServiceChargeField } from '../components/invoices/create/InvoiceServiceChargeField';
 import { currencyChangeError, lineDiscountError, pricesForCurrency } from '../lib/invoices/invoiceLine';
 import { amountDecimalsOf } from '../lib/invoices/invoiceListDocuments';
-import { addInvoiceLine, customerLocationLabel, EDIT_FINAL_REFUSED, finalStatusOptionNote, invoiceFormFromDocument, invoiceLineLocations, isSalesFormDocType, lineLocationOf, type InvoiceDocItem, type InvoiceDocumentDetails } from '../lib/invoices/invoiceForm';
+import { addInvoiceLine, customerLocationLabel, EDIT_FINAL_REFUSED, finalStatusOptionNote, invoiceFormFromDocument, invoiceLineLocations, invoiceProjectOf, isSalesFormDocType, lineLocationOf, type InvoiceDocItem, type InvoiceDocumentDetails, type InvoiceProject } from '../lib/invoices/invoiceForm';
 import { selectedPartyId } from '../lib/documents/partySelection';
 import type { InvoiceListDocument } from '../lib/invoices/invoiceListDocuments';
 import { exchangeRateError } from '../components/documents/ExchangeRateField';
@@ -73,6 +73,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const { buyerName, setBuyerName, buyerCity, setBuyerCity, buyerPhone, setBuyerPhone, buyerAddress, setBuyerAddress, selectedCustomerId, setSelectedCustomerId, handleCustomerSelect } = buyer;
   const [notes, setNotes] = useState('');
   const [crmLeadId, setCrmLeadId] = useState<number | null>(null);
+  const [project, setProject] = useState<InvoiceProject | null>(null);
   const [currency, setCurrency] = useState('IRR');
   const [exchangeRate, setExchangeRate] = useState(0);
 
@@ -117,6 +118,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     vatRate,
     serviceChargeText,
     docItems,
+    project,
     // v8.0.111 (TD-388): پیوند پرونده CRM با پیش‌نویس نگه داشته می‌شود
     crmLeadId
   };
@@ -147,6 +149,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       if (loaded.vatRate) setVatRate(loaded.vatRate);
       if (typeof loaded.serviceChargeText === 'string') setServiceChargeText(loaded.serviceChargeText);
       if (Number(loaded.crmLeadId) > 0) setCrmLeadId(Number(loaded.crmLeadId));
+      setProject(invoiceProjectOf(loaded.project));
       if (Array.isArray(loaded.docItems) && loaded.docItems.length > 0) {
         setDocItems(loaded.docItems);
       }
@@ -177,6 +180,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       buyer.setBuyer(form);
       // v9.0.336 (TD-778): انتخابگر خریدار از شناسه طرف حساب سند، نه تطبیق نام
       if (form.partyId) setSelectedCustomerId(String(form.partyId));
+      setProject(form.project);
       setNotes(form.notes);
       setCurrency(form.currency);
       setExchangeRate(form.exchangeRate);
@@ -221,6 +225,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
     setSelectedCustomerId('');
     setNotes('');
     setCrmLeadId(null);
+    setProject(null);
     setCurrency('IRR');
     setExchangeRate(0);
     setApplyVat(false);
@@ -415,6 +420,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       exchangeRate: currency !== 'IRR' ? exchangeRate : null,
       // v9.0.299 (TD-789): ویرایش پیش‌فاکتور پیوند پرونده فروش را دست نمی‌زند؛ فقط سند تازه با پرونده‌ای که از آن باز شده ثبت می‌شود
       crmLeadId: !editingDocId && crmLeadId ? Number(crmLeadId) : undefined,
+      projectId: project?.id ?? null,
       // v8.0.104 (TD-381): فقط درصد؛ مبلغ مالیات را سرور با همان قاعده جمع‌های فرم حساب می‌کند
       vatPercent: applyVat ? vatRate : 0,
       serviceChargeAmount: serviceCharge.amount,
@@ -491,7 +497,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
             status={status} onStatusChange={setStatus} finalDisabled={!canFinalizeSales || isEditing} finalOptionNote={finalOptionNote}
             currency={currency} onCurrencyChange={handleCurrencyChange} exchangeRate={exchangeRate} onExchangeRateChange={setExchangeRate}
             warehouses={warehouses} location={location} onLocationChange={handleLocationChange} multiWarehouseEdit={multiWarehouseEdit}
-            refNumber={refNumber} date={date} onDateChange={setDate}
+            refNumber={refNumber} date={date} onDateChange={setDate} project={project} onProjectChange={setProject}
           />
 
           <InvoiceBuyerFields

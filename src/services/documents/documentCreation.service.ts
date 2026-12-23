@@ -51,6 +51,7 @@ import { assertLiveRecipient, documentRecipientInput } from './documentRecipient
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { assertRecordVersion } from '../recordVersion.js';
+import { documentProjectInput, editedDocumentProject, lockLinkedProject } from './documentProjectLink.js';
 
 type DocumentLineRow = typeof documentItems.$inferInsert;
 
@@ -98,6 +99,7 @@ export class DocumentCreationService {
 
     const leadTarget = documentLeadLinkOf(body.crmLeadId);
     const requestedPartyId = parseDocumentPartyId(body.partyId);
+    const requestedProjectId = documentProjectInput(body.projectId);
 
     const execute = async (tx: DbExecutor): Promise<DocumentAuditChange> => {
       // v10.0.238 (TD-913): درخواست خرید سفارشی که سطرهایش ویرایش می‌شود پیش از ردیف سند قفل می‌شود (ترتیب تبدیل و تحویل)
@@ -112,6 +114,12 @@ export class DocumentCreationService {
         if (!stored) throw new NotFoundError('سند مورد نظر یافت نشد.');
         leadDocIsProforma = stored.type === 'proforma' || (status || stored.status) === 'proforma';
         leadLock = await lockLeadsForDocumentLink(tx, id, leadTarget, leadDocIsProforma);
+      }
+      // v12: a newly named project is locked and checked between the lead and the document; the one it already has is not
+      // checked again, so a proforma of a project cancelled since is still edited
+      if (requestedProjectId) {
+        const [stored] = await tx.select({ projectId: documents.projectId }).from(documents).where(eq(documents.id, id));
+        if (stored?.projectId !== requestedProjectId) await lockLinkedProject(tx, requestedProjectId);
       }
 
       // V6 Sub-phase 5.2 (TD-154): Read document under row lock (.for('update')) to prevent concurrent lost updates
@@ -132,6 +140,7 @@ export class DocumentCreationService {
       // v10.0.86 (TD-1138، ت۱۳): سندی که در گام بازبینی گردش کار است تا پایان بازبینی ویرایش نمی‌شود
       await assertDocumentNotInReview(tx, id);
       await assertNoOpenSiteOrder(tx, id);
+      const projectId = editedDocumentProject(existingDoc, requestedProjectId);
       const before = await documentAuditSnapshot(tx, id);
       // v11 phase 6.1t (review of M11): a document a receipt or cheque settles keeps its party, currency and cover
       const settled = await documentIsSettled(tx, id);
@@ -275,6 +284,7 @@ export class DocumentCreationService {
         date: newDocDate ?? existingDoc.date,
         user: user || existingDoc.user,
         notes: orderEdit?.note ? [nextNotes, orderEdit.note].filter(Boolean).join('\n') : nextNotes,
+        projectId,
         partyId: party.partyId,
         buyerName: party.buyerName,
         buyerCity: buyer_city !== undefined ? buyer_city : existingDoc.buyerCity,

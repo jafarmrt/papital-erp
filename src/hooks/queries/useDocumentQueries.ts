@@ -12,6 +12,8 @@ export interface DocumentFilters {
   search?: string;
   startDate?: string;
   endDate?: string;
+  /** v12: the documents of one project, or `NO_PROJECT_FILTER` for those that name none */
+  projectId?: number | string;
   page?: number;
   limit?: number;
 }
@@ -28,6 +30,7 @@ export function useDocumentsQuery(filters: DocumentFilters) {
       if (filters.search?.trim()) params.set('search', filters.search.trim());
       if (filters.startDate) params.set('startDate', filters.startDate);
       if (filters.endDate) params.set('endDate', filters.endDate);
+      if (filters.projectId) params.set('projectId', String(filters.projectId));
       if (filters.page) params.set('page', String(filters.page));
       if (filters.limit) params.set('limit', String(filters.limit));
 
