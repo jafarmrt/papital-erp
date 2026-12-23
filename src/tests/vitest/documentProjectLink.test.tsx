@@ -65,7 +65,7 @@ describe('the project of a sales document', () => {
 
 function DetailsHost({ doc }: { doc: InvoiceListDocument }) {
   const [shown, setShown] = useState(doc);
-  return <InvoiceDetailsProject doc={shown} onChanged={change => setShown(current => ({ ...current, ...change }))} onSavingChange={() => undefined} />;
+  return <InvoiceDetailsProject doc={shown} onChanged={change => setShown(current => ({ ...current, ...change }))} onSavingChange={() => undefined} locked={false} onEditingChange={() => undefined} />;
 }
 
 describe('the project row of the details window', () => {
@@ -131,7 +131,7 @@ describe('the project row of the details window', () => {
 
   it('a list read again while the project is chosen does not change the version that is sent', async () => {
     server({ projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4', version: 4 });
-    const row = (doc: InvoiceListDocument) => <InvoiceDetailsProject doc={doc} onChanged={() => undefined} onSavingChange={() => undefined} />;
+    const row = (doc: InvoiceListDocument) => <InvoiceDetailsProject doc={doc} onChanged={() => undefined} onSavingChange={() => undefined} locked={false} onEditingChange={() => undefined} />;
     const { rerender } = renderWithQuery(row(invoice));
     fireEvent.click(screen.getByRole('button', { name: 'انتخاب پروژه' }));
     rerender(row({ ...invoice, version: 6 }));
@@ -166,15 +166,15 @@ describe('the project row of the details window', () => {
   it('a reader sees the project without a button, and nothing on a document without one or a stock document', () => {
     permissions = ['documents.view'];
     const named = { ...invoice, projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4' };
-    renderWithQuery(<InvoiceDetailsProject doc={named} onChanged={() => undefined} onSavingChange={() => undefined} />);
+    renderWithQuery(<InvoiceDetailsProject doc={named} onChanged={() => undefined} onSavingChange={() => undefined} locked={false} onEditingChange={() => undefined} />);
     expect(screen.getByText('ست نامزدی (PRJ-۴)')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     cleanup();
-    renderWithQuery(<InvoiceDetailsProject doc={invoice} onChanged={() => undefined} onSavingChange={() => undefined} />);
+    renderWithQuery(<InvoiceDetailsProject doc={invoice} onChanged={() => undefined} onSavingChange={() => undefined} locked={false} onEditingChange={() => undefined} />);
     expect(screen.queryByText('پروژه:')).toBeNull();
     cleanup();
     permissions = ['documents.view', 'documents.edit'];
-    renderWithQuery(<InvoiceDetailsProject doc={{ ...named, type: 'remittance' }} onChanged={() => undefined} onSavingChange={() => undefined} />);
+    renderWithQuery(<InvoiceDetailsProject doc={{ ...named, type: 'remittance' }} onChanged={() => undefined} onSavingChange={() => undefined} locked={false} onEditingChange={() => undefined} />);
     expect(screen.queryByText('پروژه:')).toBeNull();
   });
 });

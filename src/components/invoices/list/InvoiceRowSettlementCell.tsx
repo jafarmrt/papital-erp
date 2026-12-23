@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
 import type { DocAmountFormat } from '../../../lib/invoices/invoiceListDocuments';
 
@@ -7,10 +8,12 @@ interface InvoiceRowSettlementCellProps {
   remainingAmt: number;
   /** the row's amount format (display unit for a rial document, v11 phase 6.3 U3) */
   amounts: DocAmountFormat;
+  /** v12: the payment due day under the state */
+  children?: ReactNode;
 }
 
 /** TD-080 (بخش ۳): ستون «وضعیت تسویه» یک ردیف لیست اسناد */
-export function InvoiceRowSettlementCell({ isCommercial, settlementStatus, remainingAmt, amounts }: InvoiceRowSettlementCellProps) {
+export function InvoiceRowSettlementCell({ isCommercial, settlementStatus, remainingAmt, amounts, children }: InvoiceRowSettlementCellProps) {
   return (
     <td className="p-3 whitespace-nowrap" data-label="وضعیت تسویه">
       {isCommercial ? (
@@ -45,6 +48,7 @@ export function InvoiceRowSettlementCell({ isCommercial, settlementStatus, remai
       ) : (
         <span className="text-slate-300 font-mono">-</span>
       )}
+      {children}
     </td>
   );
 }

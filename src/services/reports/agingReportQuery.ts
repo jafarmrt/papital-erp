@@ -20,6 +20,10 @@ import { voucherItemCurrencyCondition, voucherItemReportAmountSql } from '../acc
  * - برگشت، تسویه نیست (`aging_kept`): سند و سند برگشت آن، و ثبت و برگشت یا عودت یک چک، هر دو تا تاریخ گزارش، از حساب سن
  *   بیرون می‌مانند، تا بدهی‌ای که چک یا دریافتِ باطل‌شده بسته بود با سن خودش باز شود. مانده و سهم پیش‌نویس همه ردیف‌ها را
  *   دارند؛ ردیف‌هایی کنار می‌روند که جمعشان برای همان طرف حساب صفر است، پس جمع بازه‌ها همان مانده می‌ماند.
+ *
+ * v12 «سررسید گذشته» (`past_due`): of what is left of each row after the settling, the part of a document whose payment due day
+ * (`documents.due_date`, as it is now) is before the report day. The rows without a document or a due day are in no such part,
+ * and the ages do not change by it.
  */
 
 export interface AgingScope {
@@ -143,9 +147,9 @@ function keptCte(): SQL {
     SELECT q.voucher_id, MIN(q.id) AS cheque_id FROM cheques q WHERE q.voucher_id IS NOT NULL GROUP BY q.voucher_id
   ),
   aging_kept AS (
-    SELECT x.g_key, x.day, x.vno, x.ro, x.rid, x.amt
+    SELECT x.g_key, x.day, x.vno, x.ro, x.rid, x.amt, x.document_id
       FROM (
-        SELECT l.*, COALESCE(o.source_cheque_id, q.cheque_id) AS cheque_id,
+        SELECT l.*, o.source_document_id AS document_id, COALESCE(o.source_cheque_id, q.cheque_id) AS cheque_id,
                SUM(l.amt) OVER (PARTITION BY l.g_key, COALESCE(o.source_cheque_id, q.cheque_id)) AS cheque_net
           FROM aging_live l
           LEFT JOIN journal_vouchers o ON o.id = l.root_id
@@ -229,7 +233,7 @@ export function agingRowsCte(scope: AgingScope): SQL {
     SELECT k.g_key, SUM(-k.amt) AS settled FROM aging_kept k WHERE k.amt < 0 GROUP BY k.g_key
   ),
   aging_open AS (
-    SELECT k.g_key, k.day, k.amt,
+    SELECT k.g_key, k.day, k.amt, k.document_id,
            SUM(k.amt) OVER (PARTITION BY k.g_key ORDER BY k.day, k.vno, k.ro, k.rid ROWS UNBOUNDED PRECEDING) AS cum
       FROM aging_kept k
      WHERE k.amt > 0
@@ -240,13 +244,16 @@ export function agingRowsCte(scope: AgingScope): SQL {
            ${bucketSum(31, 60)} AS up_to_60,
            ${bucketSum(61, 90)} AS up_to_90,
            ${bucketSum(91, 180)} AS up_to_180,
-           ${bucketSum(181, null)} AS over_180
+           ${bucketSum(181, null)} AS over_180,
+           COALESCE(SUM(x.rem) FILTER (WHERE x.is_past_due), 0) AS past_due
       FROM (
         SELECT o.g_key,
                GREATEST(LEAST(o.cum - COALESCE(t.settled, 0), o.amt), 0) AS rem,
-               (${scope.asOf}::date - o.day::date) AS age
+               (${scope.asOf}::date - o.day::date) AS age,
+               COALESCE(doc.due_date < ${scope.asOf}, false) AS is_past_due
           FROM aging_open o
           LEFT JOIN aging_settled t ON t.g_key = o.g_key
+          LEFT JOIN documents doc ON doc.id = o.document_id
       ) x
      GROUP BY x.g_key
   ),
@@ -261,6 +268,7 @@ export function agingRowsCte(scope: AgingScope): SQL {
            COALESCE(b.up_to_90, 0) AS up_to_90,
            COALESCE(b.up_to_180, 0) AS up_to_180,
            COALESCE(b.over_180, 0) AS over_180,
+           COALESCE(b.past_due, 0) AS past_due,
            GREATEST(-COALESCE(g.balance, 0), 0) AS advance,
            COALESCE(g.draft, 0) AS draft,
            COALESCE(c.pending, 0) AS pending,
@@ -277,6 +285,7 @@ export function agingRowsCte(scope: AgingScope): SQL {
 const ORDER: Record<AgingSort, SQL> = {
   balance: sql`ORDER BY r.balance DESC, r.g_key ASC`,
   overdue: sql`ORDER BY (r.up_to_180 + r.over_180) DESC, r.balance DESC, r.g_key ASC`,
+  past_due: sql`ORDER BY r.past_due DESC, r.balance DESC, r.g_key ASC`,
   name: sql`ORDER BY COALESCE(btrim(p.name), r.detail_name, '') ASC, r.g_key ASC`,
 };
 
@@ -313,6 +322,7 @@ export function agingTotalsSql(scope: AgingScope): SQL {
            COALESCE(SUM(r.up_to_90), 0)::text AS up_to_90,
            COALESCE(SUM(r.up_to_180), 0)::text AS up_to_180,
            COALESCE(SUM(r.over_180), 0)::text AS over_180,
+           COALESCE(SUM(r.past_due), 0)::text AS past_due,
            COALESCE(SUM(r.advance), 0)::text AS advance,
            COALESCE(SUM(r.draft), 0)::text AS draft,
            COALESCE(SUM(r.pending), 0)::text AS pending,

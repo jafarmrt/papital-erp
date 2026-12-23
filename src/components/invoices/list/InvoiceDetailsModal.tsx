@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
 import { Paperclip, Printer, ShoppingCart, FileText, X } from 'lucide-react';
 import { useHasAnyPermission } from '../../../contexts/AuthContext';
 import { RecordAttachmentsWindow } from '../../attachments/RecordAttachmentsWindow';
@@ -10,6 +10,7 @@ import { InvoiceDetailsInfoCards } from './InvoiceDetailsInfoCards';
 import { InvoiceDetailsItemsTable } from './InvoiceDetailsItemsTable';
 import { InvoiceDetailsTotals } from './InvoiceDetailsTotals';
 import { InvoiceDetailsSettlementCard } from './InvoiceDetailsSettlementCard';
+import { InvoiceDetailsDueDay } from './InvoiceDetailsDueDay';
 import { InvoiceDetailsProject } from './InvoiceDetailsProject';
 import { DialogLayer } from '../../common/DialogLayer';
 
@@ -30,6 +31,15 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
   const canWriteAttachments = useHasAnyPermission(documentAttachmentWriters(selectedDocDetails.type ?? '', selectedDocDetails.status));
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
+  const [editing, setEditing] = useState<'project' | 'dueDay' | null>(null);
+  const editProject = useCallback((open: boolean) => setEditing(open ? 'project' : null), []);
+  const editDueDay = useCallback((open: boolean) => setEditing(open ? 'dueDay' : null), []);
+  const openedId = selectedDocDetails.id;
+  const applyChange = useCallback((change: Partial<InvoiceListDocument>) => {
+    setSelectedDocDetails(current => (current?.id === openedId ? { ...current, ...change } : current));
+  }, [openedId, setSelectedDocDetails]);
+  const rowProps = { doc: selectedDocDetails, onSavingChange: setSaving, onChanged: applyChange };
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
       <DialogLayer onClose={() => setSelectedDocDetails(null)} disabled={saving} />
@@ -83,8 +93,8 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
-          <InvoiceDetailsProject key={selectedDocDetails.id} doc={selectedDocDetails}
-            onSavingChange={setSaving} onChanged={change => setSelectedDocDetails(current => (current?.id === selectedDocDetails.id ? { ...current, ...change } : current))} />
+          <InvoiceDetailsProject key={`project-${openedId}`} {...rowProps} locked={editing === 'dueDay'} onEditingChange={editProject} />
+          <InvoiceDetailsDueDay key={`due-${openedId}`} {...rowProps} locked={editing === 'project'} onEditingChange={editDueDay} />
 
           {/* Workflow Stepper in Document Details: the widget draws its own card and nothing without a running
               workflow, so it has no frame here (v10.2.0: an empty frame was left where the start box was removed) */}

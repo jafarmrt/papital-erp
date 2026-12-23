@@ -33,6 +33,7 @@ function amountsOf(r: Row, scope: AgingScope): AgingAmounts {
   return {
     balance: str(r.balance),
     buckets: bucketsOf(r),
+    pastDue: str(r.past_due),
     advance: str(r.advance),
     draft: scope.approvedOnly ? null : str(r.draft),
     pendingCheques: scope.chequesApply ? str(r.pending) : null,
