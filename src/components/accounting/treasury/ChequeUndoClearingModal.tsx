@@ -54,7 +54,7 @@ export function ChequeUndoClearingModal({ cheque, onClose }: { cheque: Cheque; o
         </p>
         <ul className="mt-3 mb-4 list-disc pr-5 space-y-1 text-xs text-slate-600 dark:text-slate-300 leading-6">
           <li>
-            {cheque.type === 'paid' ? 'مبلغ به مانده' : 'مبلغ از مانده'} «{cheque.bankAccountTitle || '—'}» {cheque.type === 'paid' ? 'برمی‌گردد' : 'کم می‌شود'}: {rial.amount(Number(cheque.amount) || 0)}
+            {cheque.type === 'paid' ? 'مبلغ به مانده' : 'مبلغ از مانده'} «{cheque.bankAccountTitle || '—'}» {cheque.type === 'paid' ? 'برمی‌گردد' : 'کم می‌شود'}: {rial.money(Number(cheque.amount) || 0, cheque.currency)}
           </li>
           <li>سند حسابداری وصول، اگر هنوز پیش‌نویس است حذف می‌شود و اگر تأیید شده سند برگشتی به تاریخ امروز می‌گیرد.</li>
           {undo && <li>چک به «{chequeStatusLabel(undo.previous)}» برمی‌گردد و می‌توانید آن را با تاریخ و حساب درست دوباره وصول کنید.</li>}

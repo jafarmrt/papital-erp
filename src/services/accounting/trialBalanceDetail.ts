@@ -1,6 +1,6 @@
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { bankAccounts, cheques, customers, itemOpeningVoucherItems, items, personnel, productionProjects } from '../../db/schema.js';
+import { bankAccounts, cheques, customers, itemOpeningVoucherItems, items, journalVouchers, personnel, productionProjects } from '../../db/schema.js';
 import { voucherProjectLabel } from '../../lib/accounting/voucherDetailedTypes.js';
 
 /**
@@ -33,6 +33,13 @@ export interface StableRef {
   kind: 'cheque' | 'item';
   id: number;
 }
+
+/**
+ * The cheque of a voucher; v12: the reversal of a cheque's voucher belongs to that cheque too, so its row nets to what the
+ * cheque holds now («لغو وصول» of a cheque that lives on, or its delete)
+ */
+export const voucherChequeIdSql = sql<number | null>`COALESCE(${journalVouchers.sourceChequeId}, (SELECT o.source_cheque_id FROM journal_vouchers o
+  WHERE o.id = ${journalVouchers.referenceId} AND ${journalVouchers.referenceNumber} = 'REV-V' || o.voucher_number))`;
 
 export const ITEM_OPENING_ROW_PREFIX = 'موجودی اولیه ';
 

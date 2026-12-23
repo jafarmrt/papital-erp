@@ -28,7 +28,7 @@ import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosing
 import { ACCOUNT_CARD_MAX_PAGE_SIZE, ACCOUNT_CARD_PAGE_SIZE, accountCardHasFilter, type AccountCardReport } from '../../lib/accounting/accountCard.js';
 import { JOURNAL_BOOK_MAX_PAGE_SIZE, JOURNAL_BOOK_PAGE_SIZE, type JournalBookReport, type JournalBookRow } from '../../lib/accounting/journalBook.js';
 import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
-import { currentDetailNames, detailDisplayName, isManualReferenceModule, itemOfOpeningRow, openingVoucherItems, trialBalanceDetailKey, type DetailRef, type StableRef } from './trialBalanceDetail.js';
+import { currentDetailNames, detailDisplayName, isManualReferenceModule, itemOfOpeningRow, openingVoucherItems, trialBalanceDetailKey, voucherChequeIdSql, type DetailRef, type StableRef } from './trialBalanceDetail.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 
 /** ردیف گزارش خلاصه گردش پروژه (GET /accounting/reports/project-summary) */
@@ -113,7 +113,7 @@ export class AccountingReportService {
       detailedId: journalVoucherItems.detailedId,
       detailedName: journalVoucherItems.detailedName,
       referenceModule: journalVouchers.referenceModule,
-      sourceChequeId: journalVouchers.sourceChequeId,
+      sourceChequeId: voucherChequeIdSql,
       openingVoucherId: itemOpeningVoucherIdSql,
       debit: sql<string>`COALESCE(SUM(${journalVoucherItems.debit}), 0)::text`,
       credit: sql<string>`COALESCE(SUM(${journalVoucherItems.credit}), 0)::text`,
@@ -126,7 +126,7 @@ export class AccountingReportService {
     .groupBy(
       journalVouchers.date, yearEndClosingVoucherSql, itemCurrencyExpr, journalVoucherItems.accountId,
       journalVoucherItems.detailedType, journalVoucherItems.detailedId, journalVoucherItems.detailedName, journalVouchers.referenceModule,
-      journalVouchers.sourceChequeId, itemOpeningVoucherIdSql
+      voucherChequeIdSql, itemOpeningVoucherIdSql
     );
 
     interface TurnoverAccumulator {

@@ -107,7 +107,8 @@ export async function undoChequeClearing(id: number, input: UndoChequeClearingIn
         undefined, 'CHEQUE_CLEARING_NOT_FOUND',
       );
     }
-    const clearedOn = String(undo.clearing.date ?? '').slice(0, 10);
+    // a clearing without a day counts on the due date, as in the cash flow report
+    const clearedOn = String(undo.clearing.date || cheque.dueDate || '').slice(0, 10);
     if (await FiscalPeriodService.isClosedShared(clearedOn, tx)) {
       throw new ConflictError(
         `این چک در ${toPersianDigits(isoToJalaliDate(clearedOn) || clearedOn)} وصول شده و سال مالی ${toPersianDigits(FiscalPeriodService.yearOf(clearedOn))} بسته است، پس وصول آن لغو نمی‌شود.`,

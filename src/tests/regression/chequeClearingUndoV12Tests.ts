@@ -156,6 +156,12 @@ async function undoAndClearAgain(w: World): Promise<string> {
     return w.step(id, 'passed', { bankAccountId: right.id, actionDate: d(21) });
   })()), 'CHEQUE_STEP_BEFORE_PREVIOUS');
 
+  // the version of the first clearing does not take back the second one
+  check('the clearing after the refused day', (await w.step(id, 'passed', { bankAccountId: right.id, actionDate: d(5) })).status, 200);
+  const stale = await w.undo(id, { version: Number(before.version) });
+  check('an undo with the version of the first clearing', [stale.status, codeOf(stale), await w.balance(right.id)], [409, 'OCC_CONFLICT', 1_400_000]);
+  check('an undo with the version on the screen', (await w.undo(id)).status, 200);
+
   // 3) approved and permanent vouchers get a reversal dated today, and the cheque can be cleared again after each
   for (const status of ['approved', 'permanent'] as const) {
     check(`${status}: the clearing`, (await w.step(id, 'passed', { bankAccountId: right.id, actionDate: d(5) })).status, 200);
@@ -245,13 +251,16 @@ async function refusals(w: World): Promise<string> {
   // a history that does not say the step before
   await h.q(`UPDATE cheques SET status_history = '[]'::jsonb WHERE id = $1`, [id]);
   await same('a history without the clearing', () => w.undo(id), 409, 'CHEQUE_CLEARING_NOT_FOUND');
-  await h.q(`UPDATE cheques SET status_history = $2::jsonb WHERE id = $1`, [id, JSON.stringify(history)]);
+  // an old clearing without a day counts on the due date, before and after the undo
+  await h.q(`UPDATE cheques SET status_history = $2::jsonb WHERE id = $1`, [id, JSON.stringify(history.map(s => (s.status === 'passed' ? { ...s, date: '' } : s)))]);
 
   // two at once: one takes the clearing back, the other finds another version
   const holder = await h.sessionWith(['accounting.view', 'accounting.cheques', UNDO]);
   const version = Number((await w.row(id)).version);
   const both = await Promise.all([w.undo(id, { version, s: holder }), w.undo(id, { version, s: holder })]);
   check('two at once', both.map(r => r.status).sort(), [200, 409]);
+  const [last] = await h.q(`SELECT status_history->-1->'undone'->>'date' AS day FROM cheques WHERE id = $1`, [id]);
+  check('the day of a clearing without a day', last?.day, d(10));
   check('the balance after two at once', [await w.balance(bank.id), await w.ledger(bank.ledgerId)], [0, 0]);
   return 'every refusal left the cheque and the balance as they were';
 }
@@ -284,7 +293,18 @@ async function reports(w: World): Promise<string> {
   const earlier = await flow(bank.id, d(9), d(7));
   check('the days of the clearing', earlier, [400_000, 100_000, 1_300_000]);
   await VoucherService.approveJournalVouchers(vouchers, undefined, 'v12');
+  // the cheque's own row of the detailed trial balance holds its amount while it is open, and nothing once it is cleared
+  const [{ cheque_number: chequeNumber }] = await h.q('SELECT cheque_number FROM cheques WHERE id = $1', [id]);
+  const ownRow = async () => {
+    const res = await h.get('/api/accounting/reports/trial-balance?level=detailed');
+    if (res.status !== 200) throw new Error(`trial balance answered ${brief(res)}`);
+    return (res.body.report as Array<{ name: string; debitBalance: number; creditBalance: number }>)
+      .filter(r => r.name.includes(String(chequeNumber))).reduce((sum, r) => sum + r.debitBalance - r.creditBalance, 0);
+  };
+  check('the trial balance while cleared', await ownRow(), 0);
   check('the undo of both', [(await w.undo(id)).status, (await w.undo(paid)).status], [200, 200]);
+
+  check('the trial balance after the undo', await ownRow(), 400_000);
 
   // the report of the earlier days stays; the day of the undo takes each amount off its own side; the end is the card
   check('the days of the clearing after the undo', await flow(bank.id, d(9), d(7)), earlier);
@@ -297,8 +317,18 @@ async function reports(w: World): Promise<string> {
   // an account that held the money for a while is not deleted, and deleting the cheque leaves its report as it is
   check('delete the paid cheque', (await h.del(`/api/accounting/cheques/${paid}`)).status, 200);
   check('the earlier days after the delete', await flow(bank.id, d(9), d(7)), earlier);
-  const refused = await h.del(`/api/accounting/bank-accounts/${bank.id}`);
-  check('delete the account', refused.status, 422);
+  // (no first balance and no treasury row: only the clearing that was taken back moved it)
+  const held = await w.account('held for a while', 0);
+  const mistaken = await w.cheque('received', 70_000);
+  await w.step(mistaken, 'passed', { bankAccountId: held.id, actionDate: d(3) });
+  check('the undo out of that account', (await w.undo(mistaken)).status, 200);
+  const [card] = await h.q('SELECT title, type, account_id FROM bank_accounts WHERE id = $1', [held.id]);
+  const edit = { title: card.title, type: card.type, accountId: Number(card.account_id) };
+  const currency = await h.put(`/api/accounting/bank-accounts/${held.id}`, { ...edit, currency: 'USD' });
+  check('its currency', [currency.status, codeOf(currency)], [422, 'BANK_ACCOUNT_CURRENCY_LOCKED']);
+  const ledger = await h.put(`/api/accounting/bank-accounts/${held.id}`, { ...edit, accountId: other.ledgerId });
+  check('its ledger account', [ledger.status, codeOf(ledger)], [422, 'BANK_ACCOUNT_LEDGER_LOCKED']);
+  check('its delete', (await h.del(`/api/accounting/bank-accounts/${held.id}`)).status, 422);
   // the health check finds nothing in these cheques and accounts
   const { BankAccountService } = await import('../../services/accounting/treasury/bankAccount.service.js');
   const cards = (await BankAccountService.getBankReconciliationReport()).accounts.filter(b => b.id === bank.id || b.id === other.id);

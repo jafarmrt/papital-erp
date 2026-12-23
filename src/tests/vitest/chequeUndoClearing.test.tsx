@@ -75,7 +75,7 @@ function menuItem(chequeNumber: string, label: string): HTMLButtonElement | unde
   return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')).find(b => (b.textContent ?? '').trim() === label);
 }
 
-describe('«لغو وصول» in the cheque book', () => {
+describe('undoing a clearing in the cheque book', () => {
   beforeEach(() => { granted.clear(); granted.add(CHEQUE_UNDO_CLEARING_PERMISSION); undo.mockReset(); undo.mockResolvedValue({}); });
   afterEach(cleanup);
 
@@ -108,14 +108,14 @@ describe('«لغو وصول» in the cheque book', () => {
   });
 
   it('keeps the window and shows the reason of the server when it refuses, and a paid cheque gives the money back', async () => {
-    undo.mockRejectedValue(new Error('این چک با صورت‌حساب بانک تطبیق داده شده است'));
+    undo.mockRejectedValue(new Error('matched with the bank statement'));
     renderTab([cheque(3, '200003', { type: 'paid', statusHistory: [step('in_treasury', '2026-11-01'), CLEARED] })]);
     fireEvent.click(menuItem('200003', 'لغو وصول') as HTMLButtonElement);
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toContain('مبلغ به مانده «بانک ملت» برمی‌گردد');
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'اشتباه' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'لغو وصول' }));
-    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toContain('تطبیق داده شده است'));
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toContain('matched with the bank statement'));
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
