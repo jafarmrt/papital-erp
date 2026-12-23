@@ -4,12 +4,23 @@ function normalizedActionTitle(title?: string | null): string {
     .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ').trim();
 }
 
+const REFUSAL_WORD = /^(رد(ه|شده|شدن|کردن)?|لغو(شده|کردن)?|مخالفت)$/;
+const EITHER = 'یا';
+
 /**
- * «رد» at the start of a title, or before another word of it («برگشت و رد سند»). Always a word of its own, never the end of
- * «موارد» or the start of «ردیابی»; a title that ends in it («تأیید یا رد») offers a choice and is not a refusal.
+ * Whether a title names a refusal: «رد», «لغو» or «مخالفت» as a word of its own (never the end of «موارد» or the start of
+ * «ردیابی»), or «عدم تأیید». One side of a choice («تأیید یا رد درخواست»), what comes after a refusal («بازگشت پس از رد») and a
+ * reopening («بازگشایی سند رد شده») refuse nothing.
  */
-const REFUSES = /^[^\p{L}]*رد(ه|شده|شدن|کردن)?(?!\p{L})|[^\p{L}]رد[^\p{L}]* \p{L}/u;
-const DISAPPROVES = /(?<!یا )عدم تایید/;
+function titleRefuses(title: string): boolean {
+  const words = title.replace(/\//g, ` ${EITHER} `).split(/[^\p{L}]+/u).filter(Boolean);
+  if (words[0] === 'بازگشایی') return false;
+  return words.some((word, i) => {
+    const refuses = REFUSAL_WORD.test(word) || (word === 'عدم' && words[i + 1] === 'تایید');
+    if (!refuses || words[i - 1] === EITHER || words[i + 1] === EITHER) return false;
+    return !(words[i - 1] === 'از' && (words[i - 2] === 'پس' || words[i - 2] === 'بعد'));
+  });
+}
 
 /** Whether a workflow action calls the record off (`cancel_order`) rather than refuses it */
 export function isCancelAction(actionKey?: string | null): boolean {
@@ -22,7 +33,6 @@ export function isCancelAction(actionKey?: string | null): boolean {
  */
 export function isRefusalAction(actionKey?: string | null, title?: string | null): boolean {
   const key = (actionKey || '').toLowerCase().trim();
-  const t = normalizedActionTitle(title);
   return key.includes('reject') || key === 'fail' || key === 'qc_fail' || isCancelAction(key)
-    || REFUSES.test(t) || DISAPPROVES.test(t) || t.includes('لغو') || t.includes('مخالفت');
+    || titleRefuses(normalizedActionTitle(title));
 }

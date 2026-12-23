@@ -1,6 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { notifications, workflowInstances, workflowTasks } from '../../db/schema.js';
+import { journalVouchers, notifications, workflowInstances, workflowTasks } from '../../db/schema.js';
 import { approvalInboxInstanceLink } from '../../lib/notifications/notificationNotices.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { WorkflowDefinitionService } from '../../services/workflow/workflowDefinitionService.js';
@@ -235,13 +235,22 @@ export async function runMessengerNoticeTests(shouldRun: ShouldRun): Promise<Tes
         .where(and(eq(workflowInstances.entityType, 'journal_voucher'), eq(workflowInstances.entityId, String(idOf(made)))));
       const transitions = ((instance?.snapshotDsl as { transitions?: Array<{ id: number; actionKey: string }> } | null)?.transitions ?? []);
       const reject = transitions.find(t => t.actionKey === 'reject_voucher');
+      // a colleague who sees no voucher list changed the draft last
+      const editor = await sandboxClientWith(['accounting.view']);
+      await orm.update(journalVouchers).set({ updatedById: editor.userId }).where(eq(journalVouchers.id, idOf(made)));
       const refused = await checker.post('/api/workflow/transition', { instanceId: instance?.id, transitionId: reject?.id, comment: 'wrong account' });
       if (refused.status !== 200) throw new Error(`setup: ${brief(made)} ${brief(refused)}`);
       const bell = await orm.select({ title: notifications.title, message: notifications.message }).from(notifications).where(eq(notifications.userId, maker.userId));
       if (bell.length !== 1 || bell[0].title !== REFUSED_VOUCHER_TITLE || !String(bell[0].message).includes('wrong account')) {
         throw new Error(`the maker's bell: ${JSON.stringify(bell)}`);
       }
-      return 'the maker of the refused voucher got the refusal alone';
+      const links = await orm.select({ userId: notifications.userId, link: notifications.link }).from(notifications)
+        .where(and(eq(notifications.title, REFUSED_VOUCHER_TITLE), inArray(notifications.userId, [maker.userId, editor.userId])));
+      const linkOf = (id: number) => links.filter(row => row.userId === id).map(row => row.link).join(',');
+      if (!linkOf(maker.userId).startsWith('/accounting/vouchers?') || links.length !== 2 || linkOf(editor.userId) !== '') {
+        throw new Error(`the notices of the maker and the last editor: ${JSON.stringify(links)}`);
+      }
+      return 'the maker of the refused voucher got the refusal alone, and its last editor too';
     }));
   }
 
