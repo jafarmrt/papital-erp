@@ -153,6 +153,8 @@ describe('voucher shortcuts act on the form on screen (10.3)', () => {
     document.body.append(over);
     fireEvent.keyDown(reason, { key: 'n', altKey: true });
     expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(2);
+    // fireEvent answers false when the default was prevented
+    expect(fireEvent.keyDown(reason, { key: 's', ctrlKey: true })).toBe(false);
     over.remove();
     fireEvent.keyDown(screen.getByLabelText(SHOWN.referenceLabel), { key: 'n', altKey: true });
     expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(3);

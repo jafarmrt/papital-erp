@@ -86,6 +86,11 @@ describe('voucher list row as its viewer sees it (TD-1129, TD-1230, TD-1231)', (
     await act(async () => { fireEvent.click(confirm!); });
     expect(approve).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
+    // the focus is back on the row's button, so a second Enter presses it
+    fireEvent.click(screen.getByText(APPROVE_LABEL));
+    expect(screen.queryByRole('dialog')).toBeNull();
     await act(async () => { answer(); });
+    fireEvent.click(screen.getByText(APPROVE_LABEL));
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

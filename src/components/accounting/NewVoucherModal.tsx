@@ -301,7 +301,11 @@ export function NewVoucherModal({
   const handleGlobalKeyDown = (e: KeyboardEvent) => {
     // a key typed in a window opened over the form (the reason for a locked day) is not for the rows behind it
     const typedIn = e.target instanceof Element ? e.target.closest('[role="dialog"], [role="alertdialog"]') : null;
-    if (typedIn && !typedIn.contains(formRef.current)) return;
+    if (typedIn && !typedIn.contains(formRef.current)) {
+      // the browser's own «save page» stays off there too
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault();
+      return;
+    }
     // Check if saving shortcut: Ctrl+S or Ctrl+Enter
     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S' || e.key === 'Enter')) {
       e.preventDefault();

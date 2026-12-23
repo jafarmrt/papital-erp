@@ -185,6 +185,9 @@ export function JournalVouchersTab({
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
   const confirmBusy = useRef(false);
 
+  // one at a time: a second Enter lands on the row's button while the first request runs
+  const openConfirm = (action: ConfirmAction) => { if (!confirmBusy.current) setConfirmAction(action); };
+
   const executeConfirmAction = async () => {
     if (!confirmAction || confirmBusy.current) return;
     confirmBusy.current = true;
@@ -223,17 +226,17 @@ export function JournalVouchersTab({
       toast.error('اسناد تأییدشده قابل حذف مستقیم نیستند. لطفاً ابتدا سند را به پیش‌نویس برگردانید.');
       return;
     }
-    setConfirmAction({ kind: 'delete', voucher });
+    openConfirm({ kind: 'delete', voucher });
   };
 
   const handleFinalize = (voucher: JournalVoucher) => {
     if (voucher.status === 'permanent') return;
-    setConfirmAction({ kind: 'finalize', voucher });
+    openConfirm({ kind: 'finalize', voucher });
   };
 
   const handleApprove = (voucher: JournalVoucher) => {
     if (voucher.status === 'approved' || voucher.status === 'permanent') return;
-    setConfirmAction({ kind: 'approve', voucher });
+    openConfirm({ kind: 'approve', voucher });
   };
 
   const handleRevertToDraft = (voucher: JournalVoucher) => {
@@ -242,7 +245,7 @@ export function JournalVouchersTab({
       return;
     }
     setOpenMenuVoucherId(null);
-    setConfirmAction({ kind: 'revert_to_draft', voucher });
+    openConfirm({ kind: 'revert_to_draft', voucher });
   };
 
   // v9.0.298 (TD-568): کارهای منوی ردیف از voucherRowActions؛ همان قاعده سرور
