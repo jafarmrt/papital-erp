@@ -1,3 +1,5 @@
+import { DOCUMENT_TYPE_TITLES } from '../../lib/documents/documentTypeTitles.js';
+
 /**
  * v9.0.431 (TD-711، B15-09): دامنه هر نوع موجودیت «خط زمانی رویدادها». رویدادهای outbox و صف خطا با نوع تجمیعی که ناشر
  * می‌نویسد (`Document`، `Item`، `Treasury`، `Project`؛ و نوع موجودیت گردش کار با حروف کوچک، مانند `document`) و شناسه
@@ -12,10 +14,9 @@ export interface TimelineAggregateScope {
   auditEntities: readonly string[];
 }
 
-const DOCUMENT_AUDIT_ENTITIES = [
-  'document', 'اسناد انبار', 'اسناد انبار / پیش‌فاکتور', 'سند انبار', 'رسید خرید مواد و کالا', 'رسید تولید و تحویل محصول',
-  'فاکتور فروش', 'پیش‌فاکتور', 'سند مرجوعی', 'سند انبارگردانی', 'حواله انتقال', 'حواله خروج', 'سند ضایعات', 'حواله انتقال انبار',
-] as const;
+const DOCUMENT_AUDIT_ENTITIES: readonly string[] = [
+  'document', 'اسناد انبار', 'اسناد انبار / پیش‌فاکتور', 'سند انبار', 'حواله انتقال انبار', ...Object.values(DOCUMENT_TYPE_TITLES),
+];
 
 export const TIMELINE_AGGREGATE_SCOPES: Readonly<Record<string, TimelineAggregateScope>> = {
   document: { eventAggregateTypes: ['document'], auditEntities: DOCUMENT_AUDIT_ENTITIES },

@@ -6,9 +6,10 @@ import { usePurchaseReturn } from '../../../hooks/invoices/usePurchaseReturn';
 import type { PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn';
 import { draftOfReturn, everythingBack, owedBySupplier, returnAmount, returnBlock, returnBody, type PurchaseReturnDraft } from '../../../lib/documents/purchaseReturnForm';
 import { docAmountFormatOf, type DocAmountFormat, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
+import { readStateOf } from '../../../lib/readState';
 import { errorMessageOf, formatPersianCode, formatPersianDate, getTodayIsoDate } from '../../../utils';
-import { ErrorStateView } from '../../common/ErrorStateView';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
+import { ListState, ReadGate } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
 import { SupplierReturnLines } from './SupplierReturnLines';
 
@@ -27,14 +28,15 @@ interface SupplierReturnModalProps {
 export function SupplierReturnModal({ document: doc, onClose, onRecorded }: SupplierReturnModalProps) {
   const supplierReturn = usePurchaseReturn(doc.id);
   const { sheet, record } = supplierReturn;
+  const read = readStateOf(sheet);
   return (
     <Modal isOpen onClose={() => { if (!record.isPending) onClose(); }} closeDisabled={record.isPending} closeOnBackdropClick={false} size="2xl" layerClassName="z-[60]" icon={<Undo2 size={20} />}
       title={`برگشت به تأمین‌کننده از سند ${formatPersianCode(doc.ref_number)}`}>
-      {sheet.data
-        ? <ReturnForm sheet={sheet.data} record={record} onClose={onClose} onRecorded={onRecorded} />
-        : sheet.isError
-          ? <ErrorStateView compact title="کالاهای سند خوانده نشد" description={errorMessageOf(sheet.error) || undefined} onRetry={async () => { await sheet.refetch(); }} />
-          : <p className="py-10 text-center text-xs text-slate-500">در حال خواندن کالاهای سند...</p>}
+      <ReadGate read={read} failedTitle="کالاهای سند خوانده نشد">
+        {sheet.data && (sheet.data.goods.length > 0
+          ? <ReturnForm sheet={sheet.data} record={record} onClose={onClose} onRecorded={onRecorded} />
+          : <ListState read={read} empty="کالاهای این سند اهدایی‌اند و قیمت ندارند، پس برگشت آن‌ها بدهی را کم نمی‌کند. خروج آن‌ها را با حواله ثبت کنید." />)}
+      </ReadGate>
     </Modal>
   );
 }
@@ -73,9 +75,6 @@ function ReturnForm({ sheet, record, onClose, onRecorded }: ReturnFormProps) {
     }
   };
 
-  if (sheet.goods.length === 0) {
-    return <p className="py-6 text-center text-xs leading-6 text-slate-600">کالاهای این سند اهدایی‌اند و قیمت ندارند، پس برگشت آن‌ها بدهی را کم نمی‌کند. خروجشان را با حواله ثبت کنید.</p>;
-  }
   return (
     <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
       <p className="text-xs leading-6 text-slate-600">
