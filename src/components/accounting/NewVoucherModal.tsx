@@ -301,10 +301,10 @@ export function NewVoucherModal({
   const handleGlobalKeyDown = (e: KeyboardEvent) => {
     // the key's place too, so the Persian layout («س») saves as well
     const isSaveKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 's' || e.code === 'KeyS');
-    // a key typed in a window opened over the form (the reason for a locked day) is not for the rows behind it; the calendar
-    // of the date field is a dialog inside the form
-    const typedIn = e.target instanceof Element ? e.target.closest('[role="dialog"], [role="alertdialog"]') : null;
-    if (typedIn && !typedIn.contains(formRef.current) && !formRef.current?.contains(typedIn)) {
+    // a key typed in a window opened over the form (the reason for a locked day) is not for the rows behind it;
+    // the calendar of the date field is a dialog that is not modal
+    const typedIn = e.target instanceof Element ? e.target.closest('[aria-modal="true"]') : null;
+    if (typedIn && !typedIn.contains(formRef.current)) {
       // the browser's own «save page» stays off there too
       if (isSaveKey) e.preventDefault();
       return;

@@ -148,8 +148,13 @@ describe('voucher shortcuts act on the form on screen (10.3)', () => {
     await openRestoredDraft(async () => undefined);
     const over = document.createElement('div');
     over.setAttribute('role', 'dialog');
+    over.setAttribute('aria-modal', 'true');
     const reason = document.createElement('textarea');
     over.append(reason);
+    // the preview of an attachment opens inside the form, the reason for a locked day outside it
+    screen.getByLabelText(SHOWN.dateLabel).after(over);
+    fireEvent.keyDown(reason, { key: 'n', altKey: true });
+    expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(2);
     document.body.append(over);
     fireEvent.keyDown(reason, { key: 'n', altKey: true });
     expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(2);
