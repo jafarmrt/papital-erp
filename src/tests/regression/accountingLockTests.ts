@@ -18,7 +18,7 @@ const LOCKED_TO = '2026-05-21';
 const INSIDE = '2026-05-10';
 const AFTER = '2026-05-22';
 
-type Answer = { status: number; body: any };
+type Answer = { status: number; body: { code?: string } };
 
 const dayBefore = (iso: string): string => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 

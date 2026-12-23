@@ -54,7 +54,7 @@ describe('the lock date of the accounts', () => {
   });
 
   it('names the drafts that must be settled first', async () => {
-    put = () => { throw Object.assign(new Error('پیش‌نویس دارد'), { code: 'ACCOUNTING_LOCK_HAS_DRAFTS', details: { count: 22, drafts: [{ id: 4, voucherNumber: 118, date: '2026-05-10', description: 'اجاره' }] } }); };
+    put = () => { throw Object.assign(new Error('there are drafts'), { code: 'ACCOUNTING_LOCK_HAS_DRAFTS', details: { count: 22, drafts: [{ id: 4, voucherNumber: 118, date: '2026-05-10', description: 'اجاره' }] } }); };
     renderPanel();
     fireEvent.change(await day(), { target: { value: '2026-05-21' } });
     fireEvent.click(screen.getByRole('button', { name: 'قفل کردن تا این روز' }));
