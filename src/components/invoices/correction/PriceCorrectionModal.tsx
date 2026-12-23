@@ -17,21 +17,24 @@ import { PriceCorrectionLines } from './PriceCorrectionLines';
 import { PriceCorrectionPreview } from './PriceCorrectionPreview';
 
 interface PriceCorrectionModalProps {
-  document: InvoiceListDocument;
+  /** the receipt, or a stock count with goods it found without a cost */
+  document: Pick<InvoiceListDocument, 'id' | 'ref_number' | 'payableAmount' | 'paidAmount'>;
+  isCount?: boolean;
   onClose: () => void;
   onRecorded: () => void;
 }
 
 /**
  * v12 (full review fixes, package 7): «اصلاح بهای خرید» of a receipt whose goods are already in stock. The user writes the
- * right prices, sees what they change, and records them; the receipt itself stays as it was issued.
+ * right prices, sees what they change, and records them; the receipt itself stays as it was issued. The goods a stock count
+ * found without a cost get their first cost in the same window.
  */
-export function PriceCorrectionModal({ document: doc, onClose, onRecorded }: PriceCorrectionModalProps) {
+export function PriceCorrectionModal({ document: doc, isCount = false, onClose, onRecorded }: PriceCorrectionModalProps) {
   const correction = usePriceCorrection(doc.id);
   const busy = correction.record.isPending;
   return (
     <Modal isOpen onClose={() => { if (!busy) onClose(); }} closeDisabled={busy} closeOnBackdropClick={false} size="2xl" layerClassName="z-[60]" icon={<BadgePercent size={20} />}
-      title={`اصلاح بهای خرید سند ${formatPersianCode(doc.ref_number)}`}>
+      title={`${isCount ? 'بهای کالای پیداشده در شمارش' : 'اصلاح بهای خرید سند'} ${formatPersianCode(doc.ref_number)}`}>
       {correction.sheet.data
         ? <CorrectionForm key={correction.sheet.data.version} doc={doc} sheet={correction.sheet.data} correction={correction} onClose={onClose} onRecorded={onRecorded} />
         : correction.sheet.isError
@@ -42,7 +45,7 @@ export function PriceCorrectionModal({ document: doc, onClose, onRecorded }: Pri
 }
 
 interface CorrectionFormProps {
-  doc: InvoiceListDocument;
+  doc: PriceCorrectionModalProps['document'];
   sheet: PurchaseCorrectionSheet;
   correction: ReturnType<typeof usePriceCorrection>;
   onClose: () => void;
@@ -85,21 +88,26 @@ function CorrectionForm({ doc, sheet, correction, onClose, onRecorded }: Correct
     const block = recordBlock(draft, changed);
     if (block) { setError(block); return; }
     await correction.record.mutateAsync(correctionInput(sheet, draft));
-    toast.success('قیمت خرید اصلاح شد');
+    toast.success(sheet.isCount ? 'بهای کالا ثبت شد' : 'قیمت خرید اصلاح شد');
     onRecorded();
   });
 
+  if (sheet.lines.length === 0) {
+    return <p className="py-6 text-center text-xs leading-6 text-slate-600">کالاهایی که در این شمارش اضافه آمده‌اند بهای خودشان را داشته‌اند. این‌جا چیزی برای نوشتن نیست.</p>;
+  }
   // a form, so that a typed amount the field refuses stops the send and shows why
   return (
     <form className="space-y-4" onSubmit={e => { e.preventDefault(); void (preview ? record() : showPreview()); }}>
       <p className="text-xs leading-6 text-slate-600">
-        قیمت درست را بنویسید. خود سند عوض نمی‌شود؛ اختلاف قیمت در تاریخ اصلاح به حساب تأمین‌کننده، ارزش انبار و بهای کالایی که رفته می‌نشیند.
+        {sheet.isCount
+          ? 'این کالاها در شمارش پیدا شده‌اند و هنوز بها ندارند، پس فروش و خروجشان ثبت نمی‌شود. بهای هر واحد را، حتی تخمینی، بنویسید؛ بعداً هم عوض می‌شود.'
+          : 'قیمت درست را بنویسید. خود سند عوض نمی‌شود؛ اختلاف قیمت در تاریخ اصلاح به حساب تأمین‌کننده، ارزش انبار و بهای کالایی که رفته می‌نشیند.'}
       </p>
       <PriceCorrectionLines sheet={sheet} lines={draft.lines} amounts={amounts} disabled={busy}
         onChange={(id, part) => change({ ...draft, lines: draft.lines.map(l => (l.documentItemId === id ? { ...l, ...part } : l)) })} />
       {sheet.corrections.length > 0 && (
         <button type="button" disabled={busy} onClick={() => change(backToIssued(sheet, draft))}
-          className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer disabled:opacity-50">برگرداندن قیمت‌ها به قیمت خود رسید</button>
+          className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer disabled:opacity-50">{sheet.isCount ? 'صفر کردن بهای این کالاها' : 'برگرداندن قیمت‌ها به قیمت خود رسید'}</button>
       )}
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -111,7 +119,7 @@ function CorrectionForm({ doc, sheet, correction, onClose, onRecorded }: Correct
         </div>
         <div className="sm:col-span-2">
           <label htmlFor={`${fieldId}-reason`} className="block text-xs font-bold text-slate-700 mb-1">دلیل اصلاح <span className="text-rose-500">*</span></label>
-          <input id={`${fieldId}-reason`} value={draft.reason} maxLength={500} disabled={busy} placeholder="مثال: یک صفر اضافه زده شده بود"
+          <input id={`${fieldId}-reason`} value={draft.reason} maxLength={500} disabled={busy} placeholder={sheet.isCount ? 'مثال: برآورد از قیمت بازار' : 'مثال: یک صفر اضافه زده شده بود'}
             onChange={e => { setDraft({ ...draft, reason: e.target.value }); setError(''); }}
             className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50 focus:outline-none focus:border-indigo-400" />
         </div>

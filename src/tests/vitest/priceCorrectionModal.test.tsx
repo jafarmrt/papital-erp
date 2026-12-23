@@ -15,7 +15,7 @@ vi.mock('../../contexts/AuthContext', () => ({
 import { InvoiceDetailsModal } from '../../components/invoices/list/InvoiceDetailsModal';
 
 const sheet: PurchaseCorrectionSheet = {
-  documentId: 7, refNumber: 'R-7', date: '2026-11-01', partyName: 'بازرگانی نمونه', currency: 'IRR', exchangeRate: 1, version: 3,
+  isCount: false, documentId: 7, refNumber: 'R-7', date: '2026-11-01', partyName: 'بازرگانی نمونه', currency: 'IRR', exchangeRate: 1, version: 3,
   lines: [
     { documentItemId: 11, itemId: 1, itemCode: 'A-1', itemName: 'صدف', unit: 'عدد', quantity: 10, issuedUnitPrice: 1_000_000, issuedDiscount: 0, unitPrice: 1_000_000, discount: 0, donated: false, earliestDate: '2026-11-20' },
     { documentItemId: 12, itemId: 2, itemCode: 'A-2', itemName: 'مهره', unit: 'عدد', quantity: 5, issuedUnitPrice: 0, issuedDiscount: 0, unitPrice: 0, discount: 0, donated: false, earliestDate: '2026-11-01' },
@@ -23,7 +23,7 @@ const sheet: PurchaseCorrectionSheet = {
   corrections: [],
 };
 const preview: PurchaseCorrectionPreview = {
-  amount: -9_000_000, currency: 'IRR', goodsRial: -9_000_000, stockRial: -5_400_000, donatedRial: 0, used: [{ title: 'بهای کالای فروش‌رفته', amount: -3_600_000 }],
+  amount: -9_000_000, currency: 'IRR', goodsRial: -9_000_000, stockRial: -5_400_000, donatedRial: 0, foundRial: 0, used: [{ title: 'بهای کالای فروش‌رفته', amount: -3_600_000 }],
   items: [{ itemId: 1, itemName: 'صدف', unit: 'عدد', stockQuantity: 6, averageBefore: 1_000_000, averageAfter: 100_000 }],
 };
 const doc = (more: Partial<InvoiceListDocument> = {}) => ({

@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { BadgePercent, Paperclip, Printer, ShoppingCart, FileText, X } from 'lucide-react';
+import { BadgePercent, Paperclip, Printer, ShoppingCart, FileText, Truck, X } from 'lucide-react';
 import { useHasAnyPermission, useHasPermission } from '../../../contexts/AuthContext';
 import { RecordAttachmentsWindow } from '../../attachments/RecordAttachmentsWindow';
 import { documentAttachmentWriters } from '../../../lib/attachments/recordAttachments';
@@ -14,6 +14,7 @@ import { InvoiceDetailsProject } from './InvoiceDetailsProject';
 import { DialogLayer } from '../../common/DialogLayer';
 import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
+import { PurchaseCostsModal } from '../correction/PurchaseCostsModal';
 
 interface InvoiceDetailsModalProps {
   selectedDocDetails: InvoiceListDocument;
@@ -36,6 +37,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
   // v12: the price of a receipt whose goods are already in stock
   const mayCorrectPrice = useHasPermission(PURCHASE_CORRECTION_PERMISSION);
   const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [costsOpen, setCostsOpen] = useState(false);
   const correctable = mayCorrectPrice && selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
   const [saving, setSaving] = useState(false);
   return (
@@ -76,6 +78,13 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                 <BadgePercent size={15} />
                 <span>اصلاح بهای خرید</span>
+              </button>
+            )}
+            {correctable && (
+              <button type="button" disabled={saving} onClick={() => setCostsOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                <Truck size={15} />
+                <span>هزینه‌های خرید</span>
               </button>
             )}
             <button disabled={saving}
@@ -138,6 +147,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
         <PriceCorrectionModal document={selectedDocDetails} onClose={() => setCorrectionOpen(false)}
           onRecorded={() => { setCorrectionOpen(false); loadData(); reload(); }} />
       )}
+      {costsOpen && <PurchaseCostsModal document={selectedDocDetails} onClose={() => { setCostsOpen(false); reload(); }} />}
       {attachmentsOpen && (
         <RecordAttachmentsWindow entityType="document" entityId={selectedDocDetails.id} title={`پیوست‌های سند ${formatPersianCode(selectedDocDetails.ref_number)}`}
           canWrite={canWriteAttachments} onClose={() => setAttachmentsOpen(false)} />

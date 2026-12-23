@@ -7,11 +7,12 @@ import { lineCostInRials } from '../../inventory/priceFlowRows.js';
 import type { CorrectionLineState, CorrectionState } from './purchaseCorrectionState.js';
 
 /**
- * v12: what a correction of purchase prices changes, worked out before anything is written; the preview and the record use
- * the same plan. For each line: the new net against the one now is the supplier's part (in the document's currency), and the
- * cost of the goods moves from what the books hold now to the new one. A line without a price entered at the average cost of
- * its day against «درآمد کالای اهدایی»; that value (with its share of the corrections of other receipts) counts as its cost
- * until it gets a price.
+ * v12: what a correction of purchase prices, or a cost beside them, changes, worked out before anything is written; the
+ * preview and the record use the same plan. For each line: the new net against the one now is the supplier's part (in the
+ * document's currency), and the cost of the goods moves from what the books hold now to the new one. The cost of a line is its
+ * net and its part of the costs beside the price. A line without a price entered at the average cost of its day against
+ * «درآمد کالای اهدایی»; that value (with its share of the corrections of other receipts) counts as its cost until it gets a
+ * price. Goods a stock count found entered at zero, and go back to it.
  */
 export interface PlannedLine {
   line: CorrectionLineState;
@@ -33,6 +34,12 @@ export interface PlannedLine {
   donatedIncome: FinancialDecimal;
 }
 
+/** The new cost of a line in rials (`null`: without a price), before it is spread over the goods */
+interface CostChange extends Pick<PlannedLine, 'line' | 'unitPrice' | 'discount' | 'donated' | 'amount'> {
+  before: FinancialDecimal | null;
+  after: FinancialDecimal | null;
+}
+
 export interface PlannedItem {
   itemId: number;
   itemName: string;
@@ -50,6 +57,8 @@ export interface CorrectionPlan {
   stock: FinancialDecimal;
   uses: Map<PriceShareUse, FinancialDecimal>;
   donatedIncome: FinancialDecimal;
+  /** what the goods a stock count found are worth more */
+  found: FinancialDecimal;
 }
 
 /** The live stock and average cost of an item with its Kardex, read under its lock */
@@ -62,8 +71,17 @@ const netOf = (line: CorrectionLineState, price: { unitPrice: FinancialDecimal; 
 /** What the lines planned before this one left: the cost of their Kardex rows, and what they put on a row that came in at the average cost */
 interface PlannedBefore { costs: Map<number, FinancialDecimal | null>; shared: Map<number, FinancialDecimal> }
 
-function planLine(state: CorrectionState, line: CorrectionLineState, input: PurchaseCorrectionLineInput, books: ItemBooks, planned: PlannedBefore): PlannedLine | null {
+/** The cost of a line at a net amount, in rials, with its part of the costs beside the price */
+function costAt(state: CorrectionState, line: CorrectionLineState, net: FinancialDecimal): FinancialDecimal | null {
+  const cost = lineCostInRials(net, state.currency, state.exchangeRate);
+  if (cost === null) return line.found ? fin(0) : null;
+  return cost.add(line.costs);
+}
+
+/** The price the user gave a line, or null when it is the one it has now */
+function priceChange(state: CorrectionState, line: CorrectionLineState, input: PurchaseCorrectionLineInput): CostChange | null {
   const donated = input.donated === true;
+  if (donated && line.found) throw refuse(`«${line.itemName}» در شمارش پیدا شده است و کالای اهدایی نمی‌شود. بهای واحد آن را بنویسید.`, 'PURCHASE_CORRECTION_COUNT_DONATED');
   const [unitPrice, discount] = donated ? [fin(0), fin(0)] : [fin(input.unitPrice), fin(input.discount)];
   if (unitPrice.isNegative() || discount.isNegative()) throw refuse(`قیمت و تخفیف «${line.itemName}» منفی نمی‌شود.`, 'PURCHASE_CORRECTION_NEGATIVE');
   const [issuedNet, netNow, net] = [netOf(line, line.issued), netOf(line, line.now), netOf(line, { unitPrice, discount })];
@@ -71,19 +89,26 @@ function planLine(state: CorrectionState, line: CorrectionLineState, input: Purc
   if (donated && issuedNet.isPositive()) {
     throw refuse(`«${line.itemName}» با قیمت ثبت شده است و کالای اهدایی نمی‌شود. اگر قیمتش اشتباه است، قیمت درست را بنویسید.`, 'PURCHASE_CORRECTION_PRICED_LINE_DONATED');
   }
-  if (!donated && net.isZero() && !(netNow.isZero() && !line.donated)) {
+  if (!donated && !line.found && net.isZero() && !(netNow.isZero() && !line.donated)) {
     throw refuse(`قیمت «${line.itemName}» صفر است. اگر این کالا واقعاً رایگان بوده، «واقعاً رایگان بوده» را علامت بزنید.`, 'PURCHASE_CORRECTION_ZERO_PRICE');
   }
   if (net.equals(netNow) && donated === line.donated) return null;
+  if (donated && line.costs.isPositive()) {
+    throw refuse(`روی «${line.itemName}» هزینهٔ خرید (مثل کرایه) نشسته است و کالای اهدایی نمی‌شود. اول آن هزینه را در «هزینه‌های خرید» همین سند لغو کنید.`, 'PURCHASE_CORRECTION_DONATED_WITH_COST');
+  }
+  // goods found at a count are owed to nobody
+  return { line, unitPrice, discount, donated, amount: line.found ? fin(0) : net.subtract(netNow), before: costAt(state, line, netNow), after: costAt(state, line, net) };
+}
+
+function planLine({ before, after, ...change }: CostChange, books: ItemBooks, planned: PlannedBefore): PlannedLine {
+  const { line } = change;
   if (!line.received) {
     throw new ConflictError(
       `گردش انبار «${line.itemName}» با این سند نمی‌خواند و بهای آن از این‌جا اصلاح نمی‌شود. فهرست سلامت انبار را ببینید.`,
       { documentItemId: line.id }, 'PURCHASE_CORRECTION_KARDEX_MISMATCH',
     );
   }
-
   const rowId = line.received.id;
-  const [before, after] = [netNow, net].map(amount => lineCostInRials(amount, state.currency, state.exchangeRate));
   /** the value the goods of a line without a price are booked at */
   const unpriced = line.received.total.add(planned.shared.get(rowId) ?? 0).round(0);
   const goods = (after ?? unpriced).subtract(before ?? unpriced);
@@ -101,46 +126,77 @@ function planLine(state: CorrectionState, line: CorrectionLineState, input: Purc
     );
   }
   return {
-    line, unitPrice, discount, donated, amount: net.subtract(netNow), goods, donatedIncome, stock: split?.stock ?? fin(0), uses: split?.used ?? new Map(), shares: split?.rows ?? [],
+    ...change, goods, donatedIncome, stock: split?.stock ?? fin(0), uses: split?.used ?? new Map(), shares: split?.rows ?? [],
     average: split?.average ?? fin(0), averageOfFew: null,
   };
 }
 
-export function planCorrection(state: CorrectionState, inputs: readonly PurchaseCorrectionLineInput[], booksOf: ReadonlyMap<number, ItemBooks>): CorrectionPlan {
-  const plan: CorrectionPlan = { lines: [], items: [], amount: fin(0), goods: fin(0), stock: fin(0), uses: new Map(), donatedIncome: fin(0) };
-  const asked = inputs.map(input => {
-    const line = state.lines.find(l => l.id === input.documentItemId);
-    if (!line || inputs.filter(i => i.documentItemId === input.documentItemId).length > 1) {
-      throw refuse('ردیف‌های اصلاح با ردیف‌های سند نمی‌خواند. صفحه را تازه کنید.', 'PURCHASE_CORRECTION_LINE_UNKNOWN');
-    }
-    return { input, line };
-  });
-  // each line is planned over what the lines before it left
+/** Found goods that lose the cost they were given are again worth nothing: the rounding of the shares goes to the count's difference */
+function withoutValue(planned: PlannedLine, stockValue: FinancialDecimal): PlannedLine {
+  const stock = stockValue.negate();
+  const uses = new Map(planned.uses);
+  uses.set('count', (uses.get('count') ?? fin(0)).add(planned.stock).subtract(stock));
+  return { ...planned, stock, uses };
+}
+
+/** Each line is planned over what the lines before it left */
+function planChanges(changes: readonly CostChange[], booksOf: ReadonlyMap<number, ItemBooks>): CorrectionPlan {
+  const plan: CorrectionPlan = { lines: [], items: [], amount: fin(0), goods: fin(0), stock: fin(0), uses: new Map(), donatedIncome: fin(0), found: fin(0) };
   const before: PlannedBefore = { costs: new Map(), shared: new Map() };
-  for (const { input, line } of asked) {
+  for (const change of changes) {
+    const { line } = change;
     const books = booksOf.get(line.itemId);
     if (!books) continue;
-    const planned = planLine(state, line, input, books, before);
-    if (!planned) continue;
+    let planned = planLine(change, books, before);
     const known = plan.items.find(i => i.itemId === line.itemId);
     const item = known ?? { itemId: line.itemId, itemName: line.itemName, unit: line.unit, stockQuantity: books.stock, averageBefore: books.average, averageAfter: books.average };
     if (!known) plan.items.push(item);
+
+    // the step of a `value` row in `createKardexReplayer`
+    const few = books.stock.lessThan(1);
+    const averageWith = (stock: FinancialDecimal) => books.stock.multiply(item.averageAfter).add(stock).divide(books.stock).round(4);
+    let average = few ? item.averageAfter.add(planned.average).round(4) : averageWith(planned.stock);
+    const withoutCost = line.found && change.after?.isZero() === true && books.stock.isPositive() && average.abs().lessThan(1);
+    if (withoutCost) {
+      planned = withoutValue(planned, books.stock.multiply(item.averageAfter).round(4));
+      average = averageWith(planned.stock);
+    } else if (books.stock.isPositive() && !average.isPositive()) {
+      throw refuse(`با این قیمت بهای میانگین «${line.itemName}» صفر یا منفی می‌شود. قیمت و تخفیف را دوباره ببینید.`, 'PURCHASE_CORRECTION_AVERAGE_NOT_POSITIVE');
+    }
+    if (few && average.isPositive() && !average.equals(item.averageAfter)) planned.averageOfFew = average;
+    if (withoutCost || average.isPositive()) item.averageAfter = average;
+
     plan.lines.push(planned);
     plan.amount = plan.amount.add(planned.amount);
     plan.goods = plan.goods.add(planned.goods);
     plan.stock = plan.stock.add(planned.stock);
     plan.donatedIncome = plan.donatedIncome.add(planned.donatedIncome);
+    if (line.found) plan.found = plan.found.add(planned.goods);
     for (const [use, amount] of planned.uses) plan.uses.set(use, (plan.uses.get(use) ?? fin(0)).add(amount));
-
-    // the step of a `value` row in `createKardexReplayer`
-    const few = books.stock.lessThan(1);
-    const average = few ? item.averageAfter.add(planned.average).round(4) : books.stock.multiply(item.averageAfter).add(planned.stock).divide(books.stock).round(4);
-    if (books.stock.isPositive() && !average.isPositive()) {
-      throw refuse(`با این قیمت بهای میانگین «${line.itemName}» صفر یا منفی می‌شود. قیمت و تخفیف را دوباره ببینید.`, 'PURCHASE_CORRECTION_AVERAGE_NOT_POSITIVE');
-    }
-    if (few && average.isPositive() && !average.equals(item.averageAfter)) planned.averageOfFew = average;
-    if (average.isPositive()) item.averageAfter = average;
   }
+  return plan;
+}
+
+export function planCorrection(state: CorrectionState, inputs: readonly PurchaseCorrectionLineInput[], booksOf: ReadonlyMap<number, ItemBooks>): CorrectionPlan {
+  const changes = inputs.flatMap(input => {
+    const line = state.lines.find(l => l.id === input.documentItemId);
+    if (!line || inputs.filter(i => i.documentItemId === input.documentItemId).length > 1) {
+      throw refuse('ردیف‌های اصلاح با ردیف‌های سند نمی‌خواند. صفحه را تازه کنید.', 'PURCHASE_CORRECTION_LINE_UNKNOWN');
+    }
+    return priceChange(state, line, input) ?? [];
+  });
+  const plan = planChanges(changes, booksOf);
   if (plan.lines.length === 0) throw refuse('هیچ قیمتی عوض نشده است.', 'PURCHASE_CORRECTION_NOTHING_CHANGED');
   return plan;
+}
+
+/** The part of a cost each line takes (or gives back, with a minus), in rials; the price of the lines and the supplier stay as they are */
+export function planCostParts(state: CorrectionState, parts: ReadonlyMap<number, FinancialDecimal>, booksOf: ReadonlyMap<number, ItemBooks>): CorrectionPlan {
+  return planChanges(state.lines.flatMap(line => {
+    const part = parts.get(line.id);
+    if (!part || part.isZero()) return [];
+    const before = costAt(state, line, netOf(line, line.now));
+    if (before === null) throw refuse(`«${line.itemName}» قیمت ندارد و سهمی از هزینه نمی‌گیرد.`, 'PURCHASE_COST_NO_PRICED_LINE');
+    return { line, ...line.now, donated: line.donated, amount: fin(0), before, after: before.add(part) };
+  }), booksOf);
 }

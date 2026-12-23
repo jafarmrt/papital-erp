@@ -9,7 +9,7 @@ const row = (id: number, type: string, quantity: number, unitPrice: number, more
 });
 const line = (id: number, received: number, quantity: number, unitPrice: number, more: Partial<CorrectionLineState> = {}): CorrectionLineState => ({
   id, itemId: 1, itemName: 'bead', itemCode: 'B-1', itemType: 'product', unit: 'piece', quantity: fin(quantity),
-  issued: { unitPrice: fin(unitPrice), discount: fin(0) }, now: { unitPrice: fin(unitPrice), discount: fin(0) }, donated: false,
+  issued: { unitPrice: fin(unitPrice), discount: fin(0) }, now: { unitPrice: fin(unitPrice), discount: fin(0) }, donated: false, found: false, costs: fin(0),
   received: { id: received, total: fin(quantity * unitPrice) }, ...more,
 });
 const plan = (lines: CorrectionLineState[], prices: Array<[number, number]>, flow: PriceFlowRow[], stock: number, average: number) => {

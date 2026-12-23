@@ -50,6 +50,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
              WHEN EXISTS (SELECT 1 FROM treasury_transactions t WHERE t.voucher_id = x.id) THEN 'treasury'
              WHEN ${TREASURY_OPENING_SQL} THEN 'treasury_opening'
              WHEN EXISTS (SELECT 1 FROM colleague_expenses e WHERE e.voucher_id = x.id) THEN 'colleague_expense'
+             WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id AND p.kind = 'cost') THEN 'purchase_cost'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id) THEN 'purchase_correction'
              WHEN ${STOCK_VALUE_SQL} THEN 'stock_value'
            END AS kind
@@ -74,6 +75,9 @@ export async function voucherSourceKind(executor: DbExecutor, voucherId: number)
   return (await voucherSourceKinds(executor, [voucherId])).get(voucherId) ?? null;
 }
 
+/** Sources that are changed on their own page, not voided there and recorded again */
+const HINTED_KINDS: readonly VoucherSourceKind[] = ['treasury_opening', 'purchase_correction', 'purchase_cost'];
+
 /**
  * سند منشأدار از صفحه اسناد حسابداری فقط تأیید و قطعی می‌شود؛ `action` کار ردشده است («حذف نمی‌شود»، «ویرایش نمی‌شود»، …).
  * فراخواننده سند را پیش‌تر در همان تراکنش قفل کرده است.
@@ -88,7 +92,7 @@ export async function assertVoucherWithoutSource(
   const label = VOUCHER_SOURCE_LABELS[kind];
   const number = toPersianDigits(String(voucher.voucherNumber));
   const reversal = /^(REV-V|VOID-REPOST-V|RE-REV-V)/.test(voucher.referenceNumber ?? '');
-  const change = kind === 'treasury_opening' || kind === 'purchase_correction' ? voucherSourceHint(kind) : `${label} را ابطال و در صورت نیاز دوباره ثبت کنید`;
+  const change = HINTED_KINDS.includes(kind) ? voucherSourceHint(kind) : `${label} را ابطال و در صورت نیاز دوباره ثبت کنید`;
   const message = reversal
     ? `سند شماره «${number}» برگشت سندی است که ${label} صادر کرده و از اسناد حسابداری ${action}؛ اثر ${label} فقط از خود آن تغییر می‌کند.`
     : `سند شماره «${number}» را ${label} صادر کرده است و از اسناد حسابداری ${action}؛ ${voucherSourceAdvice(kind, change)}.`;
