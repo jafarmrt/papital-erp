@@ -41,13 +41,14 @@ export type WordKind = 'sides' | 'words' | 'kinds';
 /** how much dearer the other side has to be before a row is read */
 export const MARGIN = 2;
 /** a row on another side than the balance says, than its column says, or than its word, its sign or its being a return says */
-const [AGAINST_BALANCE, AGAINST_COLUMN, AGAINST_WORD] = [3.5, 6, 3];
-/** a returned amount: one with a minus, one without it where the side usually has it, and a side that has only returned ones */
-const [RETURNED, RETURNED_PLAIN, ONLY_RETURNED] = [1, 2, 1];
+export const AGAINST_WORD = 3;
+const [AGAINST_BALANCE, AGAINST_COLUMN] = [3.5, 6];
+/** a returned amount: one with a minus, one without it where the side usually has it, a side that has only returned ones, and a «بد» or «بس» of which more than a quarter are returned */
+const [RETURNED, RETURNED_PLAIN, ONLY_RETURNED, MANY_RETURNED] = [1, 2, 1, 3];
 /** deposits written with a minus; withdrawals written so are nothing special */
 const MINUS_DEPOSITS = 2;
-/** a word that names the kind of a transaction («واریز» for a transfer of any side) and not its side; dearer with each use of it in a file that has words for both sides; and a whole column of kinds */
-const [IDLE_WORD, IDLE_WORD_EACH, IDLE_KINDS] = [3, 0.5, 2];
+/** a word that names the kind of a transaction («واریز» for a transfer of any side) and not its side; dearer with each use of it in a file that has words for both sides; a whole column of kinds is as dear only when many of its words agree on one side of zero */
+const [IDLE_WORD, IDLE_WORD_EACH, IDLE_KINDS] = [3, 0.5, 1.5];
 /** a minus that means nothing beside a named side: dearer with each amount of that side */
 const [IDLE_MINUS, IDLE_MINUS_EACH] = [2, 0.5];
 /** a column of amounts whose sides are not its signs, dearer with the number and the share of its amounts that have a minus (up to a limit); the reverse where the words show that a minus is a return */
@@ -96,7 +97,8 @@ function notationsOf(rows: SideRow[], words: WordKind): Notation[] {
       const read = usualSigns.map((usual): Way => {
         const returned = usual === 0 ? [] : group.filter(i => Math.sign(rows[i].value) !== usual);
         const cost = notation.cost + (usual === 0 ? IDLE_MINUS + IDLE_MINUS_EACH * group.length : 0) + (usual < 0 && side > 0 ? MINUS_DEPOSITS : 0)
-          + returned.length * (usual > 0 ? RETURNED : RETURNED_PLAIN) + (returned.length === group.length ? ONLY_RETURNED : 0);
+          + returned.length * (usual > 0 ? RETURNED : RETURNED_PLAIN) + (returned.length === group.length ? ONLY_RETURNED : 0)
+          + (!inColumn && words === 'sides' && returned.length > 1 && returned.length * 4 > group.length ? MANY_RETURNED : 0);
         const next: Notation = { cost, says: notation.says.slice(), weight: notation.weight.slice() };
         for (const i of group) { next.says[i] = side; next.weight[i] = inColumn ? AGAINST_COLUMN : AGAINST_WORD; }
         for (const i of returned) { next.says[i] = -side; next.weight[i] = AGAINST_WORD; }
@@ -109,7 +111,10 @@ function notationsOf(rows: SideRow[], words: WordKind): Notation[] {
   const start: Way = { notation: { cost: 0, says: new Int8Array(rows.length), weight: new Float64Array(rows.length) }, idle: [], minusIsPayment: null };
   const byColumn = readSide(readSide([start], true, 1), true, -1);
   const byWord = readSide(readSide(byColumn, false, 1), false, -1);
-  const ways = words === 'kinds' && named.length > 0 ? [...byWord, ...byColumn.map(way => idleWay(way, named, IDLE_KINDS))] : byWord;
+  // the balances show whether such words agree with each other, so there it is dearer to believe none of them
+  const doubted = rows.some(r => r.balance !== undefined) ? IDLE_WORD_EACH * named.length : 0.5;
+  const idleKinds = IDLE_KINDS + (bothWords ? doubted : Math.min(IDLE_KINDS, doubted));
+  const ways = words === 'kinds' && named.length > 0 ? [...byWord, ...byColumn.map(way => idleWay(way, named, idleKinds))] : byWord;
 
   return ways.flatMap(({ notation, idle, minusIsPayment }) => {
     const open = [...unnamed, ...idle];

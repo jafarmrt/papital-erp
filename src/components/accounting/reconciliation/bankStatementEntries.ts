@@ -1,6 +1,6 @@
 import { balanceOf, clearSideOf, dayReader, isOpeningText, namesSideAlone, numberOf, sideOf } from './bankStatementCells';
 import type { SkipReason } from './bankStatementRows';
-import { MARGIN, near, readSides, type SideRow, type SidesReading } from './bankStatementSides';
+import { AGAINST_WORD, MARGIN, near, readSides, type SideRow, type SidesReading } from './bankStatementSides';
 import type { StatementColumn, StatementColumns, StatementTable } from './bankStatementTable';
 
 /** v12 (full review fixes, package 7): the filled rows of a bank's table by its chosen columns, before their sides are known. */
@@ -52,6 +52,13 @@ const namesFew = (entries: StatementEntry[]) => {
   return alone.filter(e => e.named !== null).length * 2 < alone.length;
 };
 
+/** «بد» for nearly every balance is an account that owes its bank all along; a list of withdrawals is more common, most of all when the column does not stand right after the balance */
+const [OWED_THROUGHOUT, OWED_BESIDE] = [6, 1.5];
+const mostlyOwed = (entries: StatementEntry[]) => {
+  const balances = entries.flatMap(e => (e.balance ? [e.balance] : []));
+  return balances.filter(b => b < 0).length * 2 > balances.length;
+};
+
 /**
  * «بد» or «بس» is the side of the balance in one bank's file and of the row in another's. Unless the header names the
  * balance, the table is read both ways and the way that leaves less unexplained is taken. When neither is clearly better the
@@ -79,7 +86,10 @@ export function settleSideColumn(
     const beside = clearSideOf(cellOf(ofBalance, e.cells, 'balanceSide'));
     return e.value > 0 && e.named !== null && beside !== null && beside !== e.named;
   }).length;
-  const [asBalance, asRow] = [priceOf(ofBalance), priceOf(ofRow) + MARGIN * opposed];
+  const owed = mostlyOwed(statementEntries(body, ofBalance));
+  const afterBalance = side === found.balance + 1;
+  const [asBalance, asRow] = [priceOf(ofBalance) + (!owed ? 0 : afterBalance ? OWED_BESIDE : OWED_THROUGHOUT), priceOf(ofRow) + MARGIN * opposed];
   if (asRow + MARGIN <= asBalance) return { columns: ofRow, other: null };
-  return { columns: ofBalance, other: asBalance + MARGIN >= asRow ? ofRow : null };
+  // away from the balance, one deposit whose balance goes against its «بس» is not enough to take the column for the balance's
+  return { columns: ofBalance, other: asBalance + (owed || afterBalance ? MARGIN : AGAINST_WORD) >= asRow ? ofRow : null };
 }

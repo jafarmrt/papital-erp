@@ -122,23 +122,25 @@ function shortDay(a: string, b: string, c: string, yearLast: boolean): string | 
 
 const SHORT = /(?<!\d)(\d{2})[/\-.](\d{1,2})[/\-.](\d{1,2})(?!\d)/;
 const FULL = /(?<!\d)(?:\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}|\d{1,2}[/\-.]\d{1,2}[/\-.]\d{4}|\d{2}[/\-.]\d{1,2}[/\-.]\d{1,2})(?!\d)/g;
+/** the order of the parts of a day, where its text alone does not tell: «05/06/15» with the year last, «06/16/2026» with the month first */
+interface DayOrder { yearLast?: boolean; monthFirst?: boolean }
 /** the footer of a statement («جمع از … تا …») may stand in the date column */
 const NOT_A_DAY = new Set(['جمع', 'مجموع', 'کل', 'مانده', 'از', 'تا', 'total', 'sum', 'from', 'to']);
 
 /**
  * The day of a cell: a Jalali or Gregorian text (the year or the day first, with an hour before or after it, the month as a
  * word), digits without separators (`14050615`, `050615`, with an hour after them) or the day number of Excel. A cell that
- * Excel itself holds as a date comes here as its ISO day (`readStatementFile`). `yearLast`: see `dayReader`.
+ * Excel itself holds as a date comes here as its ISO day (`readStatementFile`). `order`: see `dayReader`.
  */
-export function statementDay(value: unknown, yearLast = false): string | null {
+export function statementDay(value: unknown, order: DayOrder = {}): string | null {
   const text = plainText(value).replace(/آ/g, 'ا');
   if ((text.match(FULL) ?? []).length > 1 || someWord(wordsOf(text), NOT_A_DAY)) return null;
   const yearFirst = /(?<!\d)(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})(?!\d)/.exec(text);
   if (yearFirst) return realDay(yearFirst[1], yearFirst[2], yearFirst[3]);
   const dayFirst = /(?<!\d)(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})(?!\d)/.exec(text);
-  if (dayFirst) return realDay(dayFirst[3], dayFirst[2], dayFirst[1]);
+  if (dayFirst) return order.monthFirst ? realDay(dayFirst[3], dayFirst[1], dayFirst[2]) : realDay(dayFirst[3], dayFirst[2], dayFirst[1]);
   const short = SHORT.exec(text);
-  if (short) return shortDay(short[1], short[2], short[3], yearLast);
+  if (short) return shortDay(short[1], short[2], short[3], order.yearLast ?? false);
   const named = /(\d{1,2})\s*(\p{L}+?)\s*(?:ماه\s*)?(\d{4})/u.exec(text);
   if (named && MONTHS.includes(named[2])) return realDay(named[3], MONTHS.indexOf(named[2]) + 1, named[1]);
   const digits = /(?<!\d)(\d{4})(\d{2})(\d{2})(?:\d{4}|\d{6})?(?!\d)/.exec(text);
@@ -152,16 +154,17 @@ export function statementDay(value: unknown, yearLast = false): string | null {
   return serial >= '2000-01-01' && serial <= '2060-01-01' ? serial : null;
 }
 
-/** the reader of a whole column of days: days without their century are read in the one order that fits all of them best */
+/** the reader of a whole column of days: those whose order their own text does not tell are read in the one order that fits all of them best */
 export function dayReader(cells: unknown[]): (value: unknown) => string | null {
   const short = cells.filter(v => SHORT.test(plainText(v)));
-  const fit = (yearLast: boolean) => {
-    const days = short.map(v => statementDay(v, yearLast)).filter((d): d is string => d !== null).map(d => Date.parse(d));
+  const fit = (list: unknown[], order: DayOrder) => {
+    const days = list.map(v => statementDay(v, order)).filter((d): d is string => d !== null).map(d => Date.parse(d));
     return { read: days.length, spread: days.length > 0 ? days.reduce((a, b) => Math.max(a, b)) - days.reduce((a, b) => Math.min(a, b)) : 0 };
   };
-  const [first, last] = [fit(false), fit(true)];
+  const [first, last] = [fit(short, {}), fit(short, { yearLast: true })];
   const yearLast = last.read > first.read || (last.read === first.read && last.spread < first.spread);
-  return value => statementDay(value, yearLast);
+  const monthFirst = fit(cells, { yearLast, monthFirst: true }).read > fit(cells, { yearLast }).read;
+  return value => statementDay(value, { yearLast, monthFirst });
 }
 
 /** a search text that is a number finds an amount as it is stored and as it is shown («۱٬۰۰۰٬۰۰۰», in rials or in tomans) */

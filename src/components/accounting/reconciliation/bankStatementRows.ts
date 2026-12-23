@@ -29,6 +29,8 @@ export interface StatementReading {
   sideUnknown: boolean;
   /** the balances of the file go against its columns or words of deposit and withdrawal; the rows are read by those */
   againstBalance: boolean;
+  /** a column of «بد» and «بس» that may be the side of the row or of the balance, when rows were left aside for that */
+  sideColumn: number | null;
 }
 
 const rowText = (cells: unknown[]) => cells.filter(c => !isBlank(c)).map(c => String(c).trim()).join(' · ').slice(0, 160);
@@ -46,12 +48,13 @@ function readBy(table: StatementTable, columns: StatementColumns, others?: Map<n
   const sideless = read.length > 0 && !others && columns.direction === undefined && !moves && read.every(e => !e.inColumn && e.named === null && e.value > 0);
   const rows: StatementRow[] = [];
   const seen = new Map<string, number>();
+  let disputed = false;
   entries.forEach((entry, i) => {
     if (entry.refused) { leave(entry, entry.refused); return; }
     if (!entry.day) { leave(entry, 'no_date'); return; }
     const type = sideless ? 'receipt' : sides[i];
-    if (type === null) { leave(entry, conflicts[i] ? 'side_conflict' : 'no_direction'); return; }
-    if (others && others.get(entry.line) !== type) { leave(entry, 'no_direction'); return; }
+    if (type === null) { disputed ||= others?.has(entry.line) ?? false; leave(entry, conflicts[i] ? 'side_conflict' : 'no_direction'); return; }
+    if (others && others.get(entry.line) !== type) { disputed = true; leave(entry, 'no_direction'); return; }
     const row: StatementRow = {
       rowNo: rows.length + 1, line: entry.line, date: entry.day, amount: Math.abs(entry.value) * unit, type,
       description: String(cellOf(columns, entry.cells, 'description') ?? '').trim(),
@@ -65,7 +68,7 @@ function readBy(table: StatementTable, columns: StatementColumns, others?: Map<n
     seen.set(key, count);
     rows.push({ ...row, key: count === 1 ? key : `${key}#${count}` });
   });
-  return { rows, skipped, sideUnknown: sideless && rows.length > 0, againstBalance };
+  return { rows, skipped, sideUnknown: sideless && rows.length > 0, againstBalance, sideColumn: disputed ? columns.balanceSide ?? null : null };
 }
 
 /** the rows of the table by its columns; where the file supports two readings of its side column, a row is read when both agree */

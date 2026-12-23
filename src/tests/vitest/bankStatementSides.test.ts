@@ -20,7 +20,7 @@ describe('the side of a row of a bank statement', () => {
   it('never takes the side of an account for the name of a kind of transaction', () => {
     const rows = [['500', 'بد', '500'], ['300', 'بد', '800'], ['-100', 'بد', '700'], ['200', 'بد', '900'], ['400', 'بد', '1300'], ['-50', 'بد', '1250'], ['100', 'بد', '1350'], ['-70', 'بد', '1280']];
     expect(told([['تاریخ', 'مبلغ', 'بد/بس', 'مانده'], ...onDays(rows)])).toEqual([[-300, 100, -200, -400, 50, -100, 70], [[2, 'no_direction']]]);
-    expect(told([['تاریخ', 'مبلغ', 'بد/بس', 'مانده'], ...onDays([['400', 'بد', '400'], ['300', 'بد', '700'], ['250', 'بد', '950'], ['600', 'بد', '1550']])])).toEqual([[-300, -250, -600], [[2, 'no_direction']]]);
+    expect(told([['تاریخ', 'مبلغ', 'بد/بس', 'مانده'], ...onDays([['400', 'بد', '400'], ['300', 'بد', '700'], ['250', 'بد', '950'], ['600', 'بد', '1550']])])).toEqual([[-400, -300, -250, -600], []]);
   });
 
   it('reads a file with one word and several returned amounts', () => {
@@ -61,6 +61,41 @@ describe('the side of a row of a bank statement', () => {
     expect(told([['تاریخ', 'مبلغ', 'تشخیص', 'مانده'], ...onDays(rows.map(r => [r[0].slice(1), r[1], r[2]]))])).toEqual([[-120, -45, -88], [[2, 'no_direction']]]);
     // without a balance the word of every row may be the side of the row or of the account
     expect(told([['تاریخ', 'مبلغ', 'شعبه', 'تشخیص'], ...onDays(rows.map(r => [r[0], 'مرکزی', r[1]]))])[0]).toEqual([]);
+  });
+
+  it('reads a list of withdrawals alone, also one that the bank filtered', () => {
+    const headers = (side: string) => ['تاریخ', 'مبلغ', side, 'مانده'];
+    const rows = [['120,000', 'بد', '4,880,000'], ['45,000', 'بد', '4,835,000'], ['88,000', 'بد', '4,747,000']];
+    for (const side of ['تشخیص', 'بد/بس']) expect(told([headers(side), ...onDays(rows)])).toEqual([[-120_000, -45_000, -88_000], []]);
+    // the deposits between them are hidden, and one balance happens to have risen by the amount of its own row
+    const filtered = [['800,000', 'بد', '11,300,000'], ['300,000', 'بد', '11,600,000'], ['600,000', 'بد', '11,000,000'], ['700,000', 'بد', '10,300,000'], ['550,000', 'بد', '9,750,000']];
+    expect(told([headers('بد/بس'), ...onDays(filtered)])).toEqual([[-800_000, -600_000, -700_000, -550_000], [[3, 'side_conflict']]]);
+    // an account that owes its bank all along is known by the deposits among its rows
+    const owed = [['500', 'بد', '8500'], ['120', 'بد', '8620'], ['45', 'بد', '8575'], ['88', 'بد', '8663'], ['200', 'بد', '8463'], ['60', 'بد', '8523']];
+    expect(told([headers('تشخیص'), ...onDays(owed)])).toEqual([[-120, 45, -88, 200, -60], [[2, 'no_direction']]]);
+  });
+
+  it('asks whose side a column right after the balance is when all of it says «بد»', () => {
+    const lines = [['تاریخ', 'مبلغ', 'مانده', 'بد/بس'], ...onDays([['120', '4880', 'بد'], ['45', '4835', 'بد'], ['88', '4747', 'بد']])];
+    const table = findStatementTable([{ name: 'Sheet1', lines }], 0);
+    const reading = readStatementRows(table);
+    expect([reading.rows, reading.sideColumn]).toEqual([[], 3]);
+    // the user says that it is the side of the row
+    const chosen = readStatementRows(table, { ...table.columns, balanceSide: undefined, direction: 3 });
+    expect([chosen.rows.map(r => [r.type, r.amount]), chosen.sideColumn]).toEqual([[['payment', 120], ['payment', 45], ['payment', 88]], null]);
+  });
+
+  it('believes the kinds that name a side over an account below zero only when enough of them agree', () => {
+    const headers = ['تاریخ', 'مبلغ', 'نوع تراکنش', 'مانده'];
+    let balance = 5000;
+    const rows = Array.from({ length: 24 }, (_, i) => {
+      const kind = i % 4 === 0 ? 'برداشت' : i % 7 === 0 ? 'واریز' : 'خرید';
+      const amount = 100 + 7 * i;
+      balance += kind === 'واریز' ? -amount : amount;
+      return { cells: [`1405/06/${String(i + 1).padStart(2, '0')}`, String(amount), kind, String(balance)], side: kind === 'واریز' ? amount : -amount };
+    });
+    expect(told([headers, ...rows.map(r => r.cells)])).toEqual([rows.map(r => r.side), []]);
+    expect(told([headers, ...rows.slice(0, 8).map(r => r.cells)])[0]).toEqual([]);
   });
 
   it('leaves the misleading words of an account that is emptied every day aside', () => {

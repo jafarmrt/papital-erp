@@ -409,6 +409,13 @@ describe('the table of a bank statement', () => {
     expect(tableOf([['تاریخ', 'واریز', 'مانده قبل', 'مانده بعد'], ['1405/06/15', '10', '0', '10']]).columns.balance).toBe(3);
   });
 
+  it('reads days with the month first only when a day of the column fits no other order', () => {
+    const days = (cells: string[]) => cells.map(dayReader(cells));
+    expect(days(['06/05/2026', '06/06/2026', '06/16/2026', '07/02/2026'])).toEqual(['2026-06-05', '2026-06-06', '2026-06-16', '2026-07-02']);
+    expect(days(['05/06/2026', '06/06/2026'])).toEqual(['2026-06-05', '2026-06-06']);
+    expect(days(['01/02/1405', '01/03/1405', '15/04/1405'])).toEqual(['2026-04-21', '2026-05-22', '2026-07-06']);
+  });
+
   it('turns a file in tomans into rials', () => {
     const inHeader = tableOf([['تاریخ', 'مبلغ واریز (تومان)', 'مانده'], ['1405/06/15', '500', '900']]);
     expect(inHeader.inToman).toBe(true);
