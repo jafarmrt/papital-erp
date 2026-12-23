@@ -64,6 +64,8 @@ describe('stock and cost of an item on a day', () => {
     // donated goods come in at the cost the item had
     expect(on('2026-04-30', [row('in', '2026-04-01', 10, 100), row('in', '2026-04-12', 2, 100, { isFree: true })]))
       .toMatchObject({ places: [['MAIN', '12']], cost: '100', from: ['purchase', '2026-04-01'] });
+    // as the first stock of an item they come in at the cost typed on its card
+    expect(on('2026-04-30', [row('in', '2026-04-12', 4, 500, { isFree: true })], '500')).toMatchObject({ cost: '500', from: ['item_card', null] });
     // the only purchase is voided: the count at its cost is all that is left to name
     const gone = row('in', '2026-04-01', 10, 100);
     expect(on('2026-04-30', [gone, ...undo(gone, '2026-04-05'), row('in', '2026-04-10', 3, 100, { documentType: 'audit' })]))

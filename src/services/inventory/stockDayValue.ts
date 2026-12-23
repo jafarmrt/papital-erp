@@ -37,6 +37,8 @@ export interface StockDayValue {
   firstIn: string | null;
 }
 
+const ITEM_CARD: InventoryLastCost = { kind: 'item_card', date: null, ref: null };
+
 const isIn = (row: KardexDayRow) => row.type === 'in' || row.type === 'transfer_in';
 const isOut = (row: KardexDayRow) => row.type === 'out' || row.type === 'transfer_out';
 const isTransfer = (row: KardexDayRow) => row.documentType === 'transfer' || row.type.startsWith('transfer_');
@@ -96,13 +98,15 @@ export function stockDayValue(
     const kind = row.reversalOfId === null && fin(row.unitPrice ?? 0).isPositive() ? costKindOf(row) : null;
     const sameCost = fin(row.unitPrice ?? 0).subtract(costBefore).abs().lessThanOrEqual(KARDEX_WAC_TOLERANCE);
     if (kind && !(kind === 'count' && sameCost && lastCost)) lastCost = { kind, date: row.day, ref: row.documentRef };
+    // donated goods as the first stock came in at the cost typed on the card, unless a voided row had brought one before them
+    if (row.isFree && !lastCost && costBefore.isZero() && unitCost.isPositive() && !rows.some(r => r.isDeleted === 1 && r.id < row.id)) lastCost = ITEM_CARD;
   }
 
   if (!unitCost.isPositive()) {
     // the cost typed on the card stands only for an item that never got one from a movement
     const everCosted = replayKardexWac(rows, 0).wac.isPositive();
     unitCost = everCosted ? fin(0) : fin(item.wac ?? 0);
-    lastCost = unitCost.isPositive() ? { kind: 'item_card', date: null, ref: null } : null;
+    lastCost = unitCost.isPositive() ? ITEM_CARD : null;
   }
   return { places: [...places.values()].filter(place => !place.quantity.isZero()), unitCost, lastCost, lastOut, firstIn };
 }
