@@ -2,6 +2,7 @@ import { PackageOpen } from 'lucide-react';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { useProjectIssuedMaterials } from '../../hooks/useProjectMaterialReports';
 import { formatPersianCode, formatPersianDate, formatPersianNumber } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { ISSUED_MATERIAL_SOURCE_LABELS, ISSUED_MATERIAL_STATUS_LABELS } from '../../lib/projects/issuedMaterials';
 
 /**
@@ -60,7 +61,7 @@ export function ProjectIssuedMaterialsList({ projectId, reloadKey }: { projectId
                   </td>
                   <td className="p-2.5">
                     <span className="font-bold text-slate-900">{row.itemName}</span>
-                    {row.itemCode && <span className="block font-mono text-[10px] text-slate-500">کد: {formatPersianCode(row.itemCode)}</span>}
+                    {row.itemCode && <span className="block font-mono text-[10px] text-slate-500">کد: <CodeText value={row.itemCode} /></span>}
                   </td>
                   <td className="p-2.5 text-center font-mono font-bold whitespace-nowrap">{formatPersianNumber(row.quantity)} {row.unit}</td>
                   <td className="p-2.5 text-center whitespace-nowrap">{ISSUED_MATERIAL_STATUS_LABELS[row.status] ?? row.status}</td>

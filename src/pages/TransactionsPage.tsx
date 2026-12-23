@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Search, Download, ChevronRight, ChevronLeft, Eye } from 'lucide-react';
 import { useSearch } from '../SearchContext';
 import { formatPersianNumber, formatPersianCode, formatPersianDate, extractDateString, isoToJalaliDate } from '../utils';
+import { CodeText } from '../components/common/CodeText';
 import { JalaliDateInput } from '../components/common/JalaliDateInput';
 import { kardexDocumentTypeLabel } from '../lib/documents/documentTypeTitles';
 import { KardexMoveBadge, KardexMoveQuantity } from '../components/inventory/KardexMove';
@@ -167,7 +168,7 @@ export default function TransactionsPage() {
                   </td>
                   <td className="p-3">
                     <div className="font-bold text-slate-800">{t.item_name} <span className="text-xs text-slate-400 font-normal bg-slate-100 px-1.5 py-0.5 rounded">{t.item_type === 'product' ? 'محصول' : 'ماده اولیه'}</span></div>
-                    <div className="font-mono text-xs text-slate-500 mt-1">{formatPersianCode(t.item_code)}</div>
+                    <div className="font-mono text-xs text-slate-500 mt-1"><CodeText value={t.item_code} /></div>
                   </td>
                   <td className="p-3 font-bold">
                     <KardexMoveQuantity type={t.type} quantity={t.quantity} unit={t.item_unit} />

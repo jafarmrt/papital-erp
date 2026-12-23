@@ -31,6 +31,8 @@ export interface OnDemandReportSpec<P, T> {
 export interface OnDemandReport<P, T> {
   data: T | null;
   params: P | null;
+  /** the parameters of the report on screen; until the answer of a new run comes they are those of the earlier one */
+  shownParams: P | null;
   loading: boolean;
   /** the read of the last run, for `ListState` / `ReadGate`; its retry runs the same params again */
   read: ReadState;
@@ -81,6 +83,9 @@ export function useOnDemandReport<P, T>(spec: OnDemandReportSpec<P, T>): OnDeman
       previousQuery && hashKey(previousQuery.queryKey) === hashKey(spec.idleKey) ? undefined : previousData,
   });
 
+  const [answered, setAnswered] = useState<P | null>(null);
+  if (query.data !== undefined && !query.isPlaceholderData && answered !== params) setAnswered(params);
+
   const run = useCallback(async (next: P): Promise<T | undefined> => {
     setParams(next);
     try {
@@ -100,6 +105,7 @@ export function useOnDemandReport<P, T>(spec: OnDemandReportSpec<P, T>): OnDeman
   return {
     data: params === null ? null : (query.data ?? null),
     params,
+    shownParams: params !== null && query.isPlaceholderData ? answered : params,
     loading: query.isFetching,
     read: {
       loading: params !== null && query.isPending,

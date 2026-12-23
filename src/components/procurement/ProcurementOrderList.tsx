@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { PackageCheck, Clock, CheckCircle2, Building2, Search, Truck, FileText, Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { ProcurementOrder } from '../../types';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { ProcurementPager } from './ProcurementPager';
 import { sumAmounts } from '../../lib/procurement/procurementNumbers';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
@@ -182,7 +183,7 @@ export function ProcurementOrderList({
                               className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-mono font-bold rounded-md border border-blue-200 transition-colors cursor-pointer"
                               title="مشاهده درخواست خرید متناظر"
                             >
-                              {formatPersianCode(order.requisitionCode)}
+                              <CodeText value={order.requisitionCode} />
                             </button>
                           ) : (
                             <span className="text-slate-400 text-[11px]">مستقل</span>

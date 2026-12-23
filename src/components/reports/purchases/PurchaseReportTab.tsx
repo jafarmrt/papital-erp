@@ -54,7 +54,7 @@ export function PurchaseReportTab() {
         </div>
       </div>
       <PurchaseReportFilters params={params} labels={labels} todayIso={todayIso} onChange={change} />
-      <ReportPrintHeader title="گزارش خرید" meta={printMeta} />
+      <ReportPrintHeader wide title="گزارش خرید" meta={printMeta} />
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
           <Loader2 className="w-5 h-5 animate-spin" />

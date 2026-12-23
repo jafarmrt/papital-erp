@@ -4,7 +4,8 @@ import { X, FileText, CheckCircle2, AlertTriangle, ShoppingCart, UserCheck, Chec
 import { toast } from 'react-hot-toast';
 import { PurchaseRequisition, ProcurementOrder } from '../../types';
 import { fetchJson } from '../../api';
-import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
+import { formatPersianNumber, formatPersianDate, codeInText, formatPersianCode } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { deliverRequest } from '../../lib/transactions/donatedLines';
 import { ConfirmWarehouseDeliveryModal } from './ConfirmWarehouseDeliveryModal';
 import { PillBadge } from '../common/PillBadge';
@@ -167,7 +168,7 @@ export function RequisitionDetailModal({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-black text-slate-900 text-base">
-                  جزئیات درخواست خرید {formatPersianCode(requisition.code)}
+                  جزئیات درخواست خرید <CodeText value={requisition.code} />
                 </h3>
                 <PillBadge variants={REQUISITION_PRIORITY_DETAIL_BADGES} value={requisition.priority} fallback={REQUISITION_PRIORITY_DETAIL_FALLBACK} />
                 <PillBadge variants={REQUISITION_STATUS_BADGES} value={requisition.status} fallback={REQUISITION_STATUS_FALLBACK} />
@@ -264,7 +265,7 @@ export function RequisitionDetailModal({
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
               <span className="text-slate-500 block mb-1">پروژه متناظر:</span>
               <span className="font-bold text-slate-900">
-                {requisition.projectName ? `${requisition.projectName} (${formatPersianCode(requisition.projectCode) || ''})` : 'فاقد پروژه (عمومی)'}
+                {requisition.projectName ? `${requisition.projectName} (${codeInText(requisition.projectCode) || ''})` : 'فاقد پروژه (عمومی)'}
               </span>
             </div>
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
@@ -322,7 +323,7 @@ export function RequisitionDetailModal({
                         <td className="p-2.5 text-center font-mono text-slate-400">{formatPersianNumber(idx + 1)}</td>
                         <td className="p-2.5">
                           <div className="font-bold text-slate-900">{row.itemName}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">{formatPersianCode(row.itemCode) || 'فاقد کد'}</div>
+                          <div className="text-[11px] text-slate-500 font-mono"><CodeText value={row.itemCode} fallback="فاقد کد" /></div>
                         </td>
                         <td className="p-2.5 text-center font-bold text-slate-700">{row.unit}</td>
                         <td className="p-2.5 text-center font-mono font-bold text-slate-900">{formatPersianNumber(reqQty, REQUISITION_QTY_SCALE)}</td>
@@ -581,7 +582,7 @@ export function RequisitionDetailModal({
                 <div className="w-full p-3 bg-violet-50 border border-violet-200 rounded-xl text-xs text-violet-900 font-bold flex items-center gap-2">
                   <Layers className="w-4 h-4 text-violet-600 shrink-0" />
                   {requisition.consolidatedIntoCode
-                    ? `این درخواست در درخواست تجمیعی ${formatPersianCode(requisition.consolidatedIntoCode)} آمده و بسته است؛ کار را با همان درخواست ادامه دهید.`
+                    ? `این درخواست در درخواست تجمیعی ${codeInText(requisition.consolidatedIntoCode)} آمده و بسته است؛ کار را با همان درخواست ادامه دهید.`
                     : 'این درخواست در درخواست تجمیعی دیگری آمده و بسته است.'}
                 </div>
               )}

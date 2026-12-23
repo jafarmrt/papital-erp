@@ -5,7 +5,7 @@ import {
   type LedgerCheckUnavailable, type ReportLedgerCheck,
 } from '../../lib/reports/ledgerCheck';
 import { fin } from '../../lib/financialDecimal';
-import { formatPersianCode, formatPersianNumber } from '../../utils';
+import { codeInText, formatPersianNumber } from '../../utils';
 
 /**
  * v10.1.8 (D-03، طرح گزارش‌های مدیریتی §۲.۴): سطر هم‌خوانی گزارش فروش و گزارش خرید با دفتر کل. v12: سندهای باطل‌شده‌ای که
@@ -86,7 +86,7 @@ export function LedgerCheckPanel({ ledger, unavailable, money, texts, hasUnconve
   const matched = small(ledger.difference) && small(ledger.unexplained);
   const { voided } = ledger;
   const place = ofDay ? 'در دفتر کل تا این روز' : 'در دفتر کل این بازه';
-  const accounts = ledger.accounts.map(a => `${formatPersianCode(a.code)} ${a.name}`).join('، ');
+  const accounts = ledger.accounts.map(a => `${codeInText(a.code)} ${a.name}`).join('، ');
   return (
     <div className={`text-xs rounded-xl px-4 py-2 border ${matched
       ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'

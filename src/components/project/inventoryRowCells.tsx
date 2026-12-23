@@ -1,6 +1,7 @@
 import { Search, Tag } from 'lucide-react';
 import { formatPersianNumber } from '../../utils';
 import { rowNeedsAttention, type MaterialAvailabilityStatus, type MaterialRowState } from '../../lib/projects/materialAvailability';
+import { CodeText } from '../common/CodeText';
 
 /**
  * v7.0.140: سلول‌های مشترک ردیف ماده اولیه در کنترل موجودی پروژه — پیش‌تر در GlobalInventoryControlSection (اقلام
@@ -43,7 +44,7 @@ export function MaterialNameCell({ displayCategory, effectiveName, effectiveCode
           </div>
           {effectiveCode && (
             <div className="font-mono text-[10px] text-amber-900 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 inline-block">
-              کد: {effectiveCode}
+              کد: <CodeText value={effectiveCode} />
             </div>
           )}
         </div>

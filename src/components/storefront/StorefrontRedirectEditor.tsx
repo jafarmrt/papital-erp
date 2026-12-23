@@ -7,7 +7,8 @@ import type { StorefrontRedirectInput, StorefrontRedirectRow } from '../../lib/s
 import {
   REDIRECT_TARGET_KINDS, REDIRECT_TARGET_KIND_TITLES, legacyPathError, legacyPathKey, redirectTargetError, type RedirectTargetKind,
 } from '../../lib/storefront/storefrontSeoRules';
-import { formatPersianCode } from '../../utils/persianNumber';
+import { codeInText } from '../../utils/persianNumber';
+import { CodeText } from '../common/CodeText';
 import { errorMessageOf } from '../../utils';
 
 /**
@@ -27,7 +28,7 @@ export function StorefrontRedirectEditor({ row, onClose }: { row: StorefrontRedi
     ? { fromPath: row.fromPath, targetKind: row.targetKind, targetItemId: row.targetItemId, target: row.target, note: row.note, isActive: row.isActive }
     : blank));
   const [productSearch, setProductSearch] = useState('');
-  const [productLabel, setProductLabel] = useState(row?.targetKind === 'product' ? `${formatPersianCode(row.targetCode)} ${row.targetName}` : '');
+  const [productLabel, setProductLabel] = useState(row?.targetKind === 'product' ? `${codeInText(row.targetCode)} ${row.targetName}` : '');
   const products = useStorefrontProductsQuery({ page: 1, q: productSearch, published: 'all' });
   const set = <K extends keyof StorefrontRedirectInput>(key: K, value: StorefrontRedirectInput[K]) => setForm(f => ({ ...f, [key]: value }));
 
@@ -80,8 +81,8 @@ export function StorefrontRedirectEditor({ row, onClose }: { row: StorefrontRedi
                 {(products.data?.data ?? []).slice(0, 12).map(p => (
                   <li key={p.itemId}>
                     <button type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start hover:bg-slate-50"
-                      onClick={() => { set('targetItemId', p.itemId); setProductLabel(`${formatPersianCode(p.code)} ${p.name}`); setProductSearch(''); }}>
-                      <span>{p.name} <span dir="ltr" className="text-xs text-slate-500">{formatPersianCode(p.code)}</span></span>
+                      onClick={() => { set('targetItemId', p.itemId); setProductLabel(`${codeInText(p.code)} ${p.name}`); setProductSearch(''); }}>
+                      <span>{p.name} <span dir="ltr" className="text-xs text-slate-500"><CodeText value={p.code} /></span></span>
                       {!p.published && <span className="text-xs text-amber-700">منتشرنشده</span>}
                     </button>
                   </li>

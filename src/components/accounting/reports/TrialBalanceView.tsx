@@ -7,9 +7,11 @@ import {
   Layers 
 } from 'lucide-react';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
-import { formatPersianPrice, formatPersianNumber, formatPersianDate, formatPersianCode } from '../../../utils';
+import { formatPersianPrice, formatPersianNumber, formatPersianDate } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import type { TrialBalanceRow } from '../../../types';
 import { ListStateRow } from '../../common/ListState';
+import { TRIAL_LEVEL_LABELS, type ReportPeriod } from './FinancialPrintHeader';
 import { knownCount, type ReadState } from '../../../lib/readState';
 
 interface TrialBalanceViewProps {
@@ -17,6 +19,8 @@ interface TrialBalanceViewProps {
   trialCols: '2' | '4' | '6' | '8';
   startDate: string;
   endDate: string;
+  /** the period of the rows on screen */
+  period: ReportPeriod;
   tableSearch: string;
   loading: boolean;
   read: ReadState;
@@ -49,6 +53,7 @@ export function TrialBalanceView({
   trialCols,
   startDate,
   endDate,
+  period,
   tableSearch,
   loading,
   read,
@@ -233,14 +238,14 @@ export function TrialBalanceView({
 
       {/* Trial Balance Table */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm overflow-hidden print:border-none print:shadow-none">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-700 text-center">
+        <div className="p-4 border-b border-slate-200 dark:border-slate-700 text-center no-print">
           <h4 className="text-base font-black text-slate-900 dark:text-white">
             تراز آزمایشی {formatPersianNumber(trialCols)} ستونی حساب‌ها
           </h4>
           <p className="text-xs text-slate-500 mt-0.5">
-            سطح گزارش: {trialLevel === 'all' ? '۴ سطح درختی جامع' : trialLevel === 'group' ? 'سطح ۱: گروه' : trialLevel === 'general' ? 'سطح ۲: کل' : trialLevel === 'subsidiary' ? 'سطح ۳: معین' : 'سطح ۴: تفصیلی'}
-            {startDate && ` | از تاریخ: ${formatPersianDate(startDate)}`}
-            {endDate && ` | تا تاریخ: ${formatPersianDate(endDate)}`}
+            سطح گزارش: {TRIAL_LEVEL_LABELS[trialLevel]}
+            {period.startDate && ` | از تاریخ: ${formatPersianDate(period.startDate)}`}
+            {period.endDate && ` | تا تاریخ: ${formatPersianDate(period.endDate)}`}
           </p>
         </div>
 
@@ -325,7 +330,7 @@ export function TrialBalanceView({
                         {formatPersianNumber(idx + 1)}
                       </td>
                       <td className="py-2 px-3 text-center border-l border-slate-200 dark:border-slate-700 font-mono font-bold">
-                        {formatPersianCode(r.code)}
+                        <CodeText value={r.code} />
                       </td>
                       <td className="py-2 px-4 border-l border-slate-200 dark:border-slate-700">
                         <div className="flex items-center gap-1.5" style={{ paddingRight: `${isGroup ? 0 : isGeneral ? 12 : isSubsidiary ? 24 : 36}px` }}>

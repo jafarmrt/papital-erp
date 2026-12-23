@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { FileText, Plus, Printer, ChevronDown, ChevronRight, CheckCircle2, Clock, Lock, FileCheck, MoreVertical, CheckSquare, GitFork, X } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import type { JournalVoucher, Account, Customer, Personnel, FinancialAttachment } from '../../types';
 import { VoucherReversalModal } from './VoucherReversalModal';
@@ -552,7 +553,7 @@ export function JournalVouchersTab({
                                   {(Array.isArray(voucher.items) ? voucher.items : []).map((item, idx) => (
                                     <tr key={item.id || idx}>
                                       <td className="py-1.5 px-2 text-center text-slate-500">{formatPersianNumber(idx + 1)}</td>
-                                      <td className="py-1.5 px-2 text-center font-mono font-bold">{formatPersianCode(item.accountCode) || '-'}</td>
+                                      <td className="py-1.5 px-2 text-center font-mono font-bold"><CodeText value={item.accountCode} fallback="-" /></td>
                                       <td className="py-1.5 px-2 font-medium">
                                         {item.accountName}
                                         {item.detailedName && (

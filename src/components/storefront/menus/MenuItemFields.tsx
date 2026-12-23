@@ -4,7 +4,7 @@ import {
   MENU_ICONS, MENU_ICON_TITLES, MENU_LINK_KINDS, MENU_LINK_KIND_TITLES, MENU_SITE_PAGES, MENU_SITE_PAGE_KEYS,
   type MenuIcon, type MenuLinkKind, type MenuLocation,
 } from '../../../lib/storefront/storefrontMenuRules';
-import { formatPersianCode } from '../../../utils/persianNumber';
+import { codeInText } from '../../../utils/persianNumber';
 
 /** An item of the editor: the saved fields plus a key the list keeps while items move */
 export interface DraftItem {
@@ -98,7 +98,7 @@ export function TargetField({ item, options, onChange, id }: {
         <select id={id} className={field} value={item.itemId ?? ''} onChange={e => onChange({ itemId: e.target.value ? Number(e.target.value) : null })}>
           <option value="">برگزینید</option>
           {item.itemId !== null && !list.some(p => p.itemId === item.itemId) && <option value={item.itemId}>محصولی که اکنون روی سایت نیست</option>}
-          {list.map(p => <option key={p.itemId} value={p.itemId}>{`${p.name} (${formatPersianCode(p.sku)})`}</option>)}
+          {list.map(p => <option key={p.itemId} value={p.itemId}>{`${p.name} (${codeInText(p.sku)})`}</option>)}
         </select>
       );
     }

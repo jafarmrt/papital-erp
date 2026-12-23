@@ -1,5 +1,5 @@
 import { toast } from 'react-hot-toast';
-import { formatPersianCode, formatPersianNumber } from '../../utils';
+import { codeInText, formatPersianNumber } from '../../utils';
 import { Item } from '../../types';
 import type { DocItemRow } from '../../components/documents/DocItemsTable';
 import { reservedQuantityText } from '../../lib/inventory/warehouseSellable';
@@ -96,7 +96,7 @@ export function createStockDocumentItemActions(form: StockDocumentForm, itemsLis
     const matchedItem = itemsList.find(i => reservationMatchesListItem(rItem, i));
 
     if (!matchedItem) {
-      toast.error(`کالای «${rItem.itemName || formatPersianCode(rItem.itemCode)}» در انبار یافت نشد.`);
+      toast.error(`کالای «${rItem.itemName || codeInText(rItem.itemCode)}» در انبار یافت نشد.`);
       return;
     }
 

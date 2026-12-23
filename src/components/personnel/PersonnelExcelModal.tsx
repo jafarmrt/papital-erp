@@ -10,6 +10,7 @@ import { DialogLayer } from '../common/DialogLayer';
 import { PERSONNEL_LIST_STATE_TEXT, type PersonnelListState } from '../../lib/personnel/personnelList';
 import { downloadSheet, loadXlsx } from '../../lib/excel/downloadSheet';
 import { searchMatches } from '../../lib/search/searchText';
+import { CodeText } from '../common/CodeText';
 
 interface PersonnelExcelModalProps {
   isOpen: boolean;
@@ -679,7 +680,7 @@ export function PersonnelExcelModal({
                         <tr key={row.index} className="hover:bg-slate-50 transition-colors">
                           <td className="p-3 font-bold text-slate-400">{formatPersianNumber(row.index + 1)}</td>
                           <td className="p-3 font-mono font-bold text-blue-700">
-                            {row.personnelCode || <span className="text-slate-300 font-normal">خودکار</span>}
+                            <CodeText value={row.personnelCode} fallback={<span className="text-slate-300 font-normal">خودکار</span>} />
                           </td>
                           <td className="p-3 font-black text-slate-900">{row.fullName || <span className="text-slate-300 font-normal">بی نام</span>}</td>
                           <td className="p-3 text-slate-600">{row.jobTitle || '---'}</td>

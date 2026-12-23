@@ -4,6 +4,7 @@ import { toPersianDigits } from '../../../utils';
 import { DialogLayer } from '../../common/DialogLayer';
 import { personNameOf, type SchedulePerson } from './useScheduleReferenceData';
 import { searchMatches } from '../../../lib/search/searchText';
+import { CodeText } from '../../common/CodeText';
 
 interface SchedulePersonnelPickerProps {
   personnelList: SchedulePerson[];
@@ -90,7 +91,7 @@ export function SchedulePersonnelPicker({ personnelList, onPick, onClose }: Sche
                       <div className="font-bold text-slate-800 text-xs group-hover:text-amber-950 flex items-center gap-2">
                         <span>{fullName}</span>
                         <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.2 rounded">
-                          کد: {code}
+                          کد: <CodeText value={code} />
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2">

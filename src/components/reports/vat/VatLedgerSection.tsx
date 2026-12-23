@@ -5,7 +5,7 @@ import {
   type VatComparison, type VatLedger, type VatLedgerFigure, type VatReport,
 } from '../../../lib/reports/vatReport';
 import { fin } from '../../../lib/financialDecimal';
-import { formatPersianNumber, toPersianDigits } from '../../../utils';
+import { formatPersianNumber, codeInText } from '../../../utils';
 
 /**
  * v10.1.14 (D-03، طرح گزارش‌های مدیریتی §۴): بخش ۲ «مالیات بر ارزش افزوده»، از دفتر کل: مانده اول دوره، بستانکار و
@@ -142,7 +142,7 @@ export function VatLedgerSection({ report, money }: { report: VatReport; money: 
         بخش ۲: از دفتر کل
         {ledger && (
           <span className="mr-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-            {ledger.account.name} ({toPersianDigits(ledger.account.code)})
+            {ledger.account.name} ({codeInText(ledger.account.code)})
           </span>
         )}
       </h3>

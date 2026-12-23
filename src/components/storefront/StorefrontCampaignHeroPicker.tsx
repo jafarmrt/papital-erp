@@ -4,7 +4,8 @@ import { API_URL } from '../../api';
 import { useHasPermission } from '../../contexts/AuthContext';
 import { HERO_OPTIONS_PAGE_SIZE, useCampaignHeroOptionsQuery } from '../../hooks/queries/useStorefrontCampaignQueries';
 import { formatPersianNumber } from '../../utils/persianNumber';
-import { errorMessageOf, formatPersianCode } from '../../utils';
+import { errorMessageOf } from '../../utils';
+import { CodeText } from '../common/CodeText';
 
 /**
  * v11 phase 8.5b: the hero image of a campaign page, chosen from the media library (any image with a light version: a
@@ -61,7 +62,7 @@ export function StorefrontCampaignHeroPicker({ value, title, onChange }: {
                 <button type="button" aria-pressed={value === o.id} onClick={() => { onChange(o.id, o.title); setOpen(false); }}
                   className={`block w-full overflow-hidden rounded-xl border text-start ${value === o.id ? 'border-sky-700 ring-2 ring-sky-700' : 'border-slate-200'}`}>
                   <img src={thumbUrl(o.id)} alt="" loading="lazy" className="aspect-square w-full bg-slate-100 object-cover" />
-                  <span className="block truncate px-1.5 py-1 text-xs text-slate-600">{o.itemCode ? formatPersianCode(o.itemCode) : o.title || o.section}</span>
+                  <span className="block truncate px-1.5 py-1 text-xs text-slate-600">{o.itemCode ? <CodeText value={o.itemCode} /> : o.title || o.section}</span>
                 </button>
               </li>
             ))}

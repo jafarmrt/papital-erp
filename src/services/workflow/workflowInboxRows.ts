@@ -1,14 +1,34 @@
-import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { logger } from '../../middleware/logger.js';
-import { users, workflowHistoryLogs, workflowInstances, workflowStates } from '../../db/schema.js';
+import { bankAccounts, documents, items, journalVouchers, productionProjects, purchaseRequisitions, users, workflowHistoryLogs, workflowInstances, workflowStates } from '../../db/schema.js';
 import { getEntityContext } from './workflowDslParser.js';
 import { WorkflowTransitionExecutor, type WorkflowSnapshotDsl } from './workflowTransitionExecutor.js';
 import { isUsableSnapshot } from './workflowSnapshot.js';
+import { foldedContains } from '../../lib/search/searchSql.js';
 
 /** اقدام یا امضای خود کاربر روی یک گام (ردیف تاریخچه با انتقال؛ شروع و بستن فرایند انتقال ندارند) */
 export const completedByUserCondition = (userId: number) =>
   and(eq(workflowHistoryLogs.performedBy, userId), isNotNull(workflowHistoryLogs.transitionId));
+
+/** the record's own number, as its card shows it (`inboxEntityFields`); a record without one is known by its id */
+const recordId = sql`(case when ${workflowInstances.entityId} ~ '^[0-9]{1,9}$' then ${workflowInstances.entityId}::int end)`;
+const recordNumber = sql`coalesce(nullif(case
+  when ${workflowInstances.entityType} in ('document', 'doc', 'invoice', 'proforma') then (select ${documents.refNumber} from ${documents} where ${documents.id} = ${recordId})
+  when ${workflowInstances.entityType} = 'purchase_requisition' then (select ${purchaseRequisitions.code} from ${purchaseRequisitions} where ${purchaseRequisitions.id} = ${recordId})
+  when ${workflowInstances.entityType} = 'journal_voucher' then (select nullif(${journalVouchers.voucherNumber}, 0)::text from ${journalVouchers} where ${journalVouchers.id} = ${recordId})
+  when ${workflowInstances.entityType} = 'project' then (select ${productionProjects.projectCode} from ${productionProjects} where ${productionProjects.id} = ${recordId})
+  when ${workflowInstances.entityType} = 'bank_account' then (select ${bankAccounts.code} from ${bankAccounts} where ${bankAccounts.id} = ${recordId})
+  when ${workflowInstances.entityType} = 'item' then (select ${items.code} from ${items} where ${items.id} = ${recordId})
+end, ''), ${workflowInstances.entityId})`;
+
+/** of these instances, the ones whose record number holds the text */
+export async function instancesByRecordNumber(instanceIds: number[], search: string): Promise<Set<number>> {
+  if (instanceIds.length === 0) return new Set();
+  const rows = await orm.select({ id: workflowInstances.id }).from(workflowInstances)
+    .where(and(inArray(workflowInstances.id, instanceIds), foldedContains([recordNumber], search)));
+  return new Set(rows.map(r => r.id));
+}
 
 /** عنوان گام جاری فرایند از تصویر نسخه خودش؛ تصویر قدیمی بی شناسه: جدول جاری */
 async function currentStepTitleOf(instance: typeof workflowInstances.$inferSelect): Promise<string> {
@@ -61,7 +81,7 @@ export async function inboxEntityFields(
       createdAt: instance.createdAt,
       updatedAt: instance.updatedAt
     },
-    refNumber: context.refNumber || context.code || instance.entityId,
+    refNumber: context.refNumber || context.code || context.projectCode || context.voucherNumber || instance.entityId,
     buyerName: context.buyerName || '',
     // v10.0.149 (TD-1178): the entity's own priority (requisition, project) for the card badge
     ...(typeof context.priority === 'string' && context.priority ? { priority: context.priority } : {}),
@@ -74,9 +94,14 @@ export async function inboxEntityFields(
  * v9.0.41 (TD-448، ت۶ الف): «تکمیل‌شده» = اقدام‌ها و امضاهایی که خود کاربر روی گام‌ها انجام داده، از تاریخچه، جدیدترین
  * اول و صفحه‌بندی‌شده در پایگاه‌داده؛ شروع و بستن خودکار فرایند (بی اقدام) شمرده نمی‌شوند
  */
-export async function completedTasksOf(userId: number, page: number, limit: number) {
-  const condition = completedByUserCondition(userId);
-  const [count] = await orm.select({ n: sql<number>`count(*)::int` }).from(workflowHistoryLogs).where(condition);
+export async function completedTasksOf(userId: number, page: number, limit: number, filters: { entityType?: string; search?: string } = {}) {
+  const condition = and(
+    completedByUserCondition(userId),
+    filters.entityType ? eq(workflowInstances.entityType, filters.entityType) : undefined,
+    foldedContains([sql`coalesce(nullif(${workflowHistoryLogs.actionTitle}, ''), ${workflowHistoryLogs.actionKey})`, workflowHistoryLogs.comment, recordNumber], filters.search),
+  );
+  const [count] = await orm.select({ n: sql<number>`count(*)::int` }).from(workflowHistoryLogs)
+    .innerJoin(workflowInstances, eq(workflowHistoryLogs.instanceId, workflowInstances.id)).where(condition);
   const rows = await orm.select({ log: workflowHistoryLogs, instance: workflowInstances })
     .from(workflowHistoryLogs)
     .innerJoin(workflowInstances, eq(workflowHistoryLogs.instanceId, workflowInstances.id))

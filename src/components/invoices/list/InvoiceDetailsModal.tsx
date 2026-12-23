@@ -63,15 +63,15 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
       <DialogLayer onClose={close} disabled={saving} />
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/90">
-          <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-white font-bold shadow-xs ${
+        <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50/90">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-10 h-10 rounded-2xl shrink-0 flex items-center justify-center text-white font-bold shadow-xs ${
               selectedDocDetails.type === 'receipt' ? 'bg-emerald-600' : selectedDocDetails.type === 'invoice' ? 'bg-blue-600' : 'bg-slate-700'
             }`}>
               {selectedDocDetails.type === 'receipt' ? <ShoppingCart size={20} /> : <FileText size={20} />}
             </div>
             <div>
-              <h3 className="font-black text-slate-800 text-sm flex items-center gap-2">
+              <h3 className="font-black text-slate-800 text-sm flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span>
                   {detailsTitleOf(selectedDocDetails.type, selectedDocDetails.status)}
                 </span>
@@ -85,7 +85,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 ms-auto">
             <button type="button" onClick={() => setAttachmentsOpen(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer">
               <Paperclip size={15} />

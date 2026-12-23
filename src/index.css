@@ -204,6 +204,51 @@ pre code,
   }
 }
 
+/* Full review, package 9: a report prints on A4 with margins and page numbers; one with a wide table on landscape paper,
+   with smaller cells, so its last column stays on the page (`ReportPrintHeader`). The total row is printed once, at the end. */
+@page report {
+  size: A4 portrait;
+  margin: 12mm 10mm 15mm;
+  @bottom-center {
+    content: 'صفحهٔ ' counter(page, persian) ' از ' counter(pages, persian);
+    direction: rtl;
+    font-family: 'Vazirmatn', sans-serif;
+    font-size: 9pt;
+    color: #475569;
+  }
+}
+@page report-wide {
+  size: A4 landscape;
+  margin: 12mm 10mm 15mm;
+  @bottom-center {
+    content: 'صفحهٔ ' counter(page, persian) ' از ' counter(pages, persian);
+    direction: rtl;
+    font-family: 'Vazirmatn', sans-serif;
+    font-size: 9pt;
+    color: #475569;
+  }
+}
+@media print {
+  body:has(.print-report):not(.printing-doc) {
+    page: report;
+  }
+  body:has(.print-report-wide):not(.printing-doc) {
+    page: report-wide;
+  }
+  body:has(.print-report):not(.printing-doc) tfoot {
+    display: table-row-group;
+  }
+  body:has(.print-report):not(.printing-doc) tr {
+    break-inside: avoid;
+  }
+  body:has(.print-report-wide):not(.printing-doc) :is(th, td) {
+    width: auto !important;
+    padding: 3px 5px !important;
+    font-size: 9px !important;
+    white-space: normal !important;
+  }
+}
+
 
 /* v10.1.20 (TD-1271, vibefarsi forms rule): on an iPhone Safari zooms the page when a field under 16px gets focus.
    Only iOS devices match the @supports test; the phone width matches the app's md breakpoint (usePhoneWidth). */

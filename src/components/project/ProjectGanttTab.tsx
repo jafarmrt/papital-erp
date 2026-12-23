@@ -1,8 +1,9 @@
 import { useState, useMemo, useId } from 'react';
 import { Calendar, Clock, CheckCircle2, PlayCircle, Tag, BarChart3 } from 'lucide-react';
 import { ProductionProject, ProjectStage, ProjectProductItem } from '../../types';
-import { toPersianDigits, toStorageDate, formatPersianDate, getTodayIsoDate } from '../../utils';
+import { codeInText, toPersianDigits, toStorageDate, formatPersianDate, getTodayIsoDate } from '../../utils';
 import { PillBadge, type PillBadgeVariants } from '../common/PillBadge';
+import { CodeText } from '../common/CodeText';
 
 // v7.0.86 (TD-108): نشان وضعیت مرحله در گانت (بر پایه وضعیت و درصد پیشرفت)
 const STAGE_BADGE_BASE = 'px-2 py-0.5 rounded-md text-[10px] flex items-center gap-1 border';
@@ -319,7 +320,7 @@ export default function ProjectGanttTab({ project, onUpdate }: ProjectGanttTabPr
                 <option value="all">همه محصولات ({toPersianDigits(products.length)} قلم)</option>
                 {products.map(p => (
                   <option key={p.id} value={p.id}>
-                    {p.item_name} {p.customer_code ? `(${p.customer_code})` : ''}
+                    {p.item_name} {p.customer_code ? `(${codeInText(p.customer_code)})` : ''}
                   </option>
                 ))}
               </select>
@@ -519,7 +520,7 @@ export default function ProjectGanttTab({ project, onUpdate }: ProjectGanttTabPr
                           <span className="font-sans font-bold">{p.item_name}</span>
                           {p.customer_code && (
                             <span className="text-amber-800 bg-amber-100/70 px-1 py-0.2 rounded text-[9px]">
-                              {p.customer_code}
+                              <CodeText value={p.customer_code} />
                             </span>
                           )}
                           {isSkippedAssembly ? (

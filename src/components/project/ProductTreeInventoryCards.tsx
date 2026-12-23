@@ -6,7 +6,8 @@ import {
   Item 
 } from '../../types';
 import { findProjectItemMatch } from '../../lib/projects/projectItemMatch';
-import { formatPersianNumber, toPersianDigits, formatPersianCode } from '../../utils';
+import { formatPersianNumber, toPersianDigits } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { MaterialNameCell, FreeStockCell, MaterialStatusCell, NotesCell, type OpenUnitConversionModalHandler } from './inventoryRowCells';
 import { rowIsShort, type MaterialAvailabilityView } from '../../lib/projects/materialAvailability';
 import { perItemRowRequiredQty, productOrderQuantity } from '../../lib/projects/materialQuantity';
@@ -222,7 +223,7 @@ export function ProductTreeInventoryCards({
                               ? 'bg-slate-800 text-amber-300 border-slate-700' 
                               : 'bg-white text-slate-600 border-slate-200'
                           }`}>
-                            کد: {formatPersianCode(prod.item_code)}
+                            کد: <CodeText value={prod.item_code} />
                           </span>
                         )}
                         {prod.customer_code && (
@@ -231,7 +232,7 @@ export function ProductTreeInventoryCards({
                               ? 'bg-blue-900/60 text-blue-200 border-blue-700' 
                               : 'bg-blue-50 text-blue-700 border-blue-200'
                           }`}>
-                            کد مشتری: {prod.customer_code}
+                            کد مشتری: <CodeText value={prod.customer_code} />
                           </span>
                         )}
                         <span className={`font-mono text-xs font-bold px-2 py-0.5 rounded-lg border ${

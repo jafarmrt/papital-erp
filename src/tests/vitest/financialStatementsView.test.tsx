@@ -4,6 +4,7 @@ import { IncomeStatementView } from '../../components/accounting/reports/IncomeS
 import { BalanceSheetView } from '../../components/accounting/reports/BalanceSheetView';
 import type { BalanceSheetReport, IncomeStatementReport } from '../../lib/accounting/financialStatements';
 import { READ_OK } from './helpers/readStates';
+import { shown } from './helpers/shownText';
 
 /**
  * v9.0.114 (TD-563، B03-21): صورت سود و زیان و ترازنامه کلیدهای پاسخ سرور را می‌خوانند.
@@ -52,7 +53,7 @@ describe('financial statements read the server keys (TD-563)', () => {
     expect(revenueHeader.textContent).toContain('۱٬۰۰۰٬۰۰۰٬۰۰۰');
     expect(screen.getByText('حاشیه سود خالص:').parentElement!.textContent).toContain('۳۱٪');
     const expenseBox = screen.getByText('هزینه‌های عمومی، اداری و تشکیلاتی (ج)').closest('div.border') as HTMLElement;
-    expect(within(expenseBox).getByText('۶۱۰۱ - هزینه حقوق اداری')).toBeTruthy();
+    expect(within(expenseBox).getByText(shown('۶۱۰۱ - هزینه حقوق اداری'))).toBeTruthy();
     expect(within(expenseBox).queryByText('ثبتی یافت نشد')).toBeNull();
     const costBox = screen.getByText('بهای تمام شده کالای فروش رفته (ب)').parentElement!;
     expect(costBox.textContent).toContain('۶۰۰٬۰۰۰٬۰۰۰');
@@ -66,8 +67,8 @@ describe('financial statements read the server keys (TD-563)', () => {
     expect(amountOf('سایر درآمدها و هزینه‌ها (د)')).toContain('۶۰٬۰۰۰٬۰۰۰');
     expect(amountOf('سود خالص (سود عملیاتی + د)')).toContain('۳۱۰٬۰۰۰٬۰۰۰');
     const otherBox = screen.getByText('سایر درآمدها و هزینه‌ها (د)').closest('div.border') as HTMLElement;
-    expect(within(otherBox).getByText('۵۲۰۱ - سود تسعیر ارز')).toBeTruthy();
-    expect(within(otherBox).getByText('۷۰۰۸ - زیان تسعیر ارز').parentElement!.textContent).toMatch(/[-−]\s*۳۰٬۰۰۰٬۰۰۰|۳۰٬۰۰۰٬۰۰۰[-−]/);
+    expect(within(otherBox).getByText(shown('۵۲۰۱ - سود تسعیر ارز'))).toBeTruthy();
+    expect(within(otherBox).getByText(shown('۷۰۰۸ - زیان تسعیر ارز')).parentElement!.textContent).toMatch(/[-−]\s*۳۰٬۰۰۰٬۰۰۰|۳۰٬۰۰۰٬۰۰۰[-−]/);
     const order = ['سود ناخالص (الف - ب)', 'سود عملیاتی (سود ناخالص - ج)', 'سایر درآمدها و هزینه‌ها (د)'].map(label => container.textContent!.indexOf(label));
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
@@ -97,7 +98,7 @@ describe('financial statements read the server keys (TD-563)', () => {
     expect(screen.queryByRole('note')).toBeNull();
     cleanup();
     show({ customerAdvances: 30, currentLiabilities: [...balanceSheet.currentLiabilities, { code: '1201', name: 'پیش‌دریافت از مشتریان', amount: 30 }] });
-    expect(screen.getByText('۱۲۰۱ - پیش‌دریافت از مشتریان')).toBeTruthy();
+    expect(screen.getByText(shown('۱۲۰۱ - پیش‌دریافت از مشتریان'))).toBeTruthy();
     expect(screen.getByRole('note').textContent).toContain('در تراز آزمایشی این مبلغ‌ها در مانده همان حساب');
     cleanup();
     show({ supplierAdvances: 20 });

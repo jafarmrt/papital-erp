@@ -1,7 +1,8 @@
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import { fin } from '../../../lib/financialDecimal';
 import { inventoryCostText, inventoryLastOutText, type InventoryValueReport, type InventoryValueRow } from '../../../lib/reports/inventoryValueReport';
-import { formatPersianCode, formatPersianNumber } from '../../../utils';
+import { formatPersianNumber } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { ReportPager } from '../ReportPager';
 
 /**
@@ -27,7 +28,7 @@ function ItemCell({ row }: { row: InventoryValueRow }) {
       <span className="font-bold">{row.name}</span>
       {row.deleted && <span className="mr-1 text-[11px] text-rose-600 dark:text-rose-400">(حذف‌شده)</span>}
       <span className={SMALL}>
-        <span className="font-mono">{formatPersianCode(row.code)}</span>
+        <span className="font-mono"><CodeText value={row.code} /></span>
         {row.category && `، ${row.category}`}
       </span>
     </td>

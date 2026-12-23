@@ -4,7 +4,8 @@ import { ShoppingBag, Plus, Layers, RefreshCw, Trash2, FileText, Truck, PackageC
 import { toast } from 'react-hot-toast';
 import { PurchaseRequisition, ProcurementOrder } from '../../types';
 import { fetchJson } from '../../api';
-import { formatPersianNumber, getErrorMessage, formatPersianCode } from '../../utils';
+import { formatPersianNumber, getErrorMessage, codeInText } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { deliverRequest } from '../../lib/transactions/donatedLines';
 import { RequisitionDetailModal } from './RequisitionDetailModal';
 import { SplitOrderModal } from './SplitOrderModal';
@@ -153,7 +154,7 @@ export function ProcurementDesk({ initialStatus = 'all' }: { initialStatus?: Req
     setIsDeletingRequisition(true);
     try {
       await fetchJson(`/api/procurement/requisitions/${requisitionToDelete.id}`, { method: 'DELETE' });
-      toast.success(`درخواست خرید ${formatPersianCode(requisitionToDelete.code)} با موفقیت حذف شد.`);
+      toast.success(`درخواست خرید ${codeInText(requisitionToDelete.code)} با موفقیت حذف شد.`);
       setSelected(prev => prev.filter(r => r.id !== requisitionToDelete.id));
       setRequisitionToDelete(null);
       await loadData();
@@ -469,7 +470,7 @@ export function ProcurementDesk({ initialStatus = 'all' }: { initialStatus?: Req
               </div>
               <div>
                 <h4 className="font-black text-slate-900 text-sm">حذف درخواست خرید</h4>
-                <p className="text-xs text-slate-500 mt-0.5">شناسه: {formatPersianCode(requisitionToDelete.code)}</p>
+                <p className="text-xs text-slate-500 mt-0.5">شناسه: <CodeText value={requisitionToDelete.code} /></p>
               </div>
             </div>
 

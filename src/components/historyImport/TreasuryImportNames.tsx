@@ -3,7 +3,7 @@ import type { BankAccount, Customer, Personnel } from '../../types';
 import type { ContraAccountOption } from '../../hooks/accounting/useTreasuryQueries';
 import type { BankTarget, CostCentreTarget, ExpenseTarget, PartyTarget, TreasuryImportMapping } from '../../lib/historyImport/treasurySheet';
 import type { ProjectPick } from '../../lib/permissions/pickLists';
-import { formatPersianCode } from '../../utils';
+import { codeInText } from '../../utils';
 
 /**
  * v11 history import, tool 1: the names of the Excel file, each mapped once to something in the app. A select's value is
@@ -26,7 +26,7 @@ interface Props {
 }
 
 const partyTypeOf = (c: Customer) => c.partyType ?? c.party_type ?? 'customer';
-const accountLabel = (a: ContraAccountOption) => `${formatPersianCode(a.code)} — ${a.name}`;
+const accountLabel = (a: ContraAccountOption) => `${codeInText(a.code)} — ${a.name}`;
 const SELECT_CLASS = 'w-full rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs';
 
 const encodeBank = (t?: BankTarget) => (!t ? '' : t.kind === 'skip' ? 'skip' : t.kind === 'personnel' ? `personnel:${t.personnelId}` : `bank:${t.bankAccountId}`);
@@ -42,7 +42,7 @@ const encodeParty = (t?: PartyTarget) => {
 };
 const encodeExpense = (t?: ExpenseTarget) => (!t ? '' : t.kind === 'account' ? `account:${t.accountId}` : t.kind);
 const encodeCentre = (t?: CostCentreTarget) => (!t ? '' : t.kind === 'project' ? `project:${t.projectId}` : 'none');
-const projectLabel = (p: ProjectPick) => `${formatPersianCode(p.projectCode || p.project_code)} - ${p.title}`;
+const projectLabel = (p: ProjectPick) => `${codeInText(p.projectCode || p.project_code)} - ${p.title}`;
 
 export function TreasuryImportNames({ names, mapping, lists, onChange }: Props) {
   const banks = Array.isArray(lists.banks) ? lists.banks : [];

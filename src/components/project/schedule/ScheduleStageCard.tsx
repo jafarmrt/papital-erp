@@ -1,6 +1,7 @@
 import { Calendar, Plus, RefreshCw, Wrench, Tag, Sparkles, Coins } from 'lucide-react';
 import type { PieceworkTask, ProjectStage } from '../../../types';
 import { formatPersianCode, formatPersianNumber, toPersianDigits, toStorageDate } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { isAssemblyStage, type SchedulePlan } from './useSchedulePlan';
 import type { ScheduleLogging } from './useScheduleLogging';
@@ -74,7 +75,7 @@ export function ScheduleStageCard({ stage: stg, plan, logging, pieceworkTasksLis
             return (
               <div key={p.id} className="pt-2 text-slate-400 italic text-[11px] flex items-center gap-2">
                 <Tag className="w-3.5 h-3.5 text-slate-300" />
-                محصول <strong>{p.item_name}</strong> (کد: {p.customer_code || formatPersianCode(p.item_code)}) نیاز به مرحله مونتاژ ندارد (رد شده).
+                محصول <strong>{p.item_name}</strong> (کد: <CodeText value={p.customer_code || p.item_code} />) نیاز به مرحله مونتاژ ندارد (رد شده).
               </div>
             );
           }
@@ -88,7 +89,7 @@ export function ScheduleStageCard({ stage: stg, plan, logging, pieceworkTasksLis
                   <span className="font-bold text-slate-800 text-xs">{p.item_name}</span>
                   {p.customer_code && (
                     <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-mono text-[10px] font-bold">
-                      کد مشتری: {p.customer_code}
+                      کد مشتری: <CodeText value={p.customer_code} />
                     </span>
                   )}
                   <span className="text-[11px] text-slate-500 font-mono">

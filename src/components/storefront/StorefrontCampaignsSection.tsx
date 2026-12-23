@@ -7,7 +7,7 @@ import { CAMPAIGN_SOURCE_TITLES, CAMPAIGN_STATUS_TITLES, type CampaignStatus } f
 import { SALE_STATUS_TITLES } from '../../lib/storefront/storefrontSaleRules';
 import { formatPersianNumber } from '../../utils/persianNumber';
 import { isoToJalaliDate } from '../../utils/calendarDate';
-import { errorMessageOf, formatPersianCode } from '../../utils';
+import { errorMessageOf, codeInText } from '../../utils';
 import { confirmAction } from '../ConfirmDialogHost';
 import { StorefrontCampaignEditor } from './StorefrontCampaignEditor';
 
@@ -46,7 +46,7 @@ export function StorefrontCampaignsSection({ canManage }: { canManage: boolean }
     c.saleId !== null ? saleFact(c.saleId) : '',
     c.startsOn ? `از ${isoToJalaliDate(c.startsOn)}` : '',
     c.endsOn ? `تا ${isoToJalaliDate(c.endsOn)}` : '',
-    c.discountCode ? `کد ${formatPersianCode(c.discountCode)}` : '',
+    c.discountCode ? `کد ${codeInText(c.discountCode)}` : '',
     c.homeBanner ? 'روی صفحهٔ اصلی' : '',
   ].filter(Boolean).join('، ');
 

@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { formatPersianNumber, formatPersianCode } from '../../utils';
+import { codeInText, formatPersianNumber, formatPersianCode } from '../../utils';
 import { useShownRial } from '../../contexts/RialDisplayContext';
 import { docAmountFormatOf } from '../../lib/invoices/invoiceListDocuments';
 import { fin } from '../../lib/financialDecimal';
@@ -122,7 +122,7 @@ export function DocumentDetailsPreview({ docDetails, isLoadingDoc }: DocumentDet
                 return (
                   <tr key={idx} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
                     <td className="p-2 text-gray-400 font-mono">{formatPersianNumber(idx + 1)}</td>
-                    <td className="p-2 font-medium text-gray-900 dark:text-gray-100">{it.item_name || it.itemName || formatPersianCode(it.code) || 'کالا'}</td>
+                    <td className="p-2 font-medium text-gray-900 dark:text-gray-100">{it.item_name || it.itemName || codeInText(it.code) || 'کالا'}</td>
                     <td className="p-2 text-center font-mono font-bold text-indigo-600 dark:text-indigo-400">{formatPersianNumber(lineQty)} <span className="text-[10px] text-gray-400 font-normal">{it.unit || 'عدد'}</span></td>
                     {hasLineStock && <td className="p-2 text-gray-700 dark:text-gray-200">{stock?.warehouseName ?? '—'}</td>}
                     {hasLineStock && (

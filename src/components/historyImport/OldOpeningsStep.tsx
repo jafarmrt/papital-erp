@@ -4,6 +4,7 @@ import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import type { OldOpeningList, OldOpeningWithdrawResult } from '../../lib/historyImport/oldOpening';
 import { errorMessageOf, formatPersianCode, formatPersianNumber, isoToJalaliDate } from '../../utils';
+import { CodeText } from '../common/CodeText';
 
 /**
  * v11 history import, tool 8 (1405 replay): the first step of the stock import. The opening stock entered earlier through
@@ -75,7 +76,7 @@ export function OldOpeningsStep() {
               {withdrawable.map(i => (
                 <tr key={i.itemId}>
                   <td><input type="checkbox" aria-label={`برداشتن ${i.name}`} checked={chosen.has(i.itemId)} onChange={e => toggle(i.itemId, e.target.checked)} /></td>
-                  <td>{i.name} ({formatPersianCode(i.code)})</td>
+                  <td>{i.name} (<CodeText value={i.code} />)</td>
                   <td>{formatPersianNumber(Number(i.quantity))} {i.unit}</td>
                   <td>{formatPersianNumber(Number(i.value))}</td>
                   <td>{formatPersianCode(isoToJalaliDate(i.day))}</td>
@@ -90,7 +91,7 @@ export function OldOpeningsStep() {
         <details>
           <summary className="cursor-pointer">{formatPersianNumber(blocked.length)} کالا برداشته نمی‌شود</summary>
           <ul className="list-disc pr-4 text-[11px]">
-            {blocked.map(i => <li key={i.itemId}>{i.name} ({formatPersianCode(i.code)}): {i.reason}</li>)}
+            {blocked.map(i => <li key={i.itemId}>{i.name} (<CodeText value={i.code} />): {i.reason}</li>)}
           </ul>
         </details>
       )}

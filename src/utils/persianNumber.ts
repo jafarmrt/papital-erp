@@ -145,6 +145,17 @@ export function formatPersianCode(val: number | string | null | undefined): stri
   }
 }
 
+/** Full review, package 9: a code inside a sentence or an option label, kept in its own direction (`CodeText` in an element) */
+export function codeInText(val: number | string | null | undefined): string {
+  const code = formatPersianCode(val);
+  return code ? `\u2066${code}\u2069` : '';
+}
+
+/** a stored sentence (the activity log) with every code, file name and address in it kept in its own direction, as `codeInText` does */
+export function withCodesInText(text: string | null | undefined): string {
+  return String(text ?? '').replace(/\/?[A-Za-z0-9۰-۹]+(?:[-./_@:%\\]+[A-Za-z0-9۰-۹]+)*/g, run => (run.includes('-') ? `\u2066${run}\u2069` : run));
+}
+
 /**
  * Safely parse any number or string (including Persian/Arabic digits, thousand separators, or whitespace)
  * into a pure JavaScript number. Backed by Decimal to eliminate floating-point drift.

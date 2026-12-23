@@ -14,7 +14,8 @@ import {
   HandCoins,
   Clock,
 } from 'lucide-react';
-import { formatPersianPrice, formatCurrencyLabel, formatBankCard, formatIranianSheba, formatPersianCode } from '../../../utils';
+import { formatPersianPrice, formatCurrencyLabel, formatBankCard, formatIranianSheba } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { isRialCurrency, rialDisplayOf } from '../../../lib/rialDisplay';
 import { ActionMenu } from '../../ActionMenu';
 import type { BankAccount } from '../../../types';
@@ -91,7 +92,7 @@ export const BankAccountCard: React.FC<BankAccountCardProps> = React.memo(({
                   {bank.title}
                 </h4>
                 <span className="text-[11px] font-mono text-slate-500 bg-slate-100 dark:bg-slate-700/60 px-1.5 py-0.5 rounded">
-                  {formatPersianCode(bank.code)}
+                  <CodeText value={bank.code} />
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">

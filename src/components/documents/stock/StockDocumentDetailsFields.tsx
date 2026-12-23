@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { Lock, Building2, Calendar, UserCheck } from 'lucide-react';
 import { Customer, Personnel, User } from '../../../types';
-import { isoToJalaliDate, formatPersianCode } from '../../../utils';
+import { isoToJalaliDate, codeInText } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { DocumentDueDateInput } from '../DocumentDueDateInput';
 import { ExchangeRateField } from '../ExchangeRateField';
@@ -112,7 +112,7 @@ export function StockDocumentDetailsFields({ form, currentUser, warehouses, proj
               <option value="">— خروج عمومی (بدون تخصیص به پروژه) —</option>
               {projectsList.map((p, idx) => (
                 <option key={`proj-${p.id || idx}-${idx}`} value={p.id}>
-                  پروژه {formatPersianCode(p.project_code) || p.id} - {p.title}
+                  پروژه {codeInText(p.project_code) || p.id} - {p.title}
                 </option>
               ))}
             </select>

@@ -4,7 +4,8 @@ import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { replaceNeedsWholeFile, taskImportCounts, type TaskImportChange, type TaskImportField, type TaskImportPlanRow, type TaskImportRemoval } from '../../lib/piecework/taskImport';
 import type { RialDisplay } from '../../lib/rialDisplay';
 import { searchMatches } from '../../lib/search/searchText';
-import { formatPersianCode, formatPersianNumber } from '../../utils';
+import { formatPersianNumber } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { ImportChangeLine } from '../common/ImportChangeLine';
 import type { PieceworkTaskFile } from './pieceworkExcelUtils';
 import type { PieceworkImportMode, PieceworkTaskImport } from './usePieceworkTaskImport';
@@ -53,7 +54,7 @@ function RemovedTasks({ removed }: { removed: readonly TaskImportRemoval[] }) {
       <ul className="mt-2 space-y-1 max-h-40 overflow-y-auto">
         {removed.map(t => (
           <li key={t.id}>
-            <span className="font-bold">{t.title}</span> ({formatPersianCode(t.code)})
+            <span className="font-bold">{t.title}</span> (<CodeText value={t.code} />)
             {t.personalRates > 0 && <span className="font-bold">، با نرخ شخصی {formatPersianNumber(t.personalRates)} همکار</span>}
           </li>
         ))}
@@ -72,7 +73,7 @@ function PlanRow({ row, rial }: { row: TaskImportPlanRow; rial: RialDisplay }) {
   return (
     <tr className={row.action === 'refused' ? 'bg-rose-50/60' : 'hover:bg-slate-50/70'}>
       <td className="p-2.5 text-center text-slate-500 align-top">{formatPersianNumber(row.row)}</td>
-      <td className="p-2.5 text-slate-600 align-top">{row.code ? formatPersianCode(row.code) : row.action === 'create' && 'خودکار'}</td>
+      <td className="p-2.5 text-slate-600 align-top">{row.code ? <CodeText value={row.code} /> : row.action === 'create' && 'خودکار'}</td>
       <td className="p-2.5 text-slate-900 font-bold align-top">{row.title || 'بی عنوان'}</td>
       <td className="p-2.5 align-top space-y-1">
         <span className={`inline-block font-bold px-2 py-0.5 rounded-md border ${action.className}`}>{action.text}</span>

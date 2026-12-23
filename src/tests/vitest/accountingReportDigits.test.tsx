@@ -50,7 +50,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 describe('accounting report digits, currency names and today (TD-580)', () => {
   it('the party statement prints and exports the business day, and offers currencies by name', async () => {
     renderWithClient(<PartyLedgerReportView initialPartyId={7} />);
-    await screen.findByText('صورت‌حساب مالی طرف‌حساب');
+    await screen.findByRole('heading', { level: 2, name: 'صورت‌حساب مالی طرف‌حساب' });
     const issued = screen.getByText(/تاریخ صدور گزارش:/).textContent ?? '';
     expect(issued).toContain('۱۴۰۵/۰۷/۱۵');
 

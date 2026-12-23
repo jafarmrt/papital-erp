@@ -277,12 +277,13 @@ export const WORKFLOW_INBOX_POLL_MS = 60_000;
 /** OBS-R2-70: the server's largest inbox page (`MY_TASKS_MAX_LIMIT`) */
 export const WORKFLOW_INBOX_MAX_LIMIT = 100;
 
-export function useMyTasksQuery(status = 'pending', page = 1, limit = 50) {
+export function useMyTasksQuery(status = 'pending', page = 1, limit = 50, { entityType = '', search = '' }: { entityType?: string; search?: string } = {}) {
   const pageSize = Math.min(WORKFLOW_INBOX_MAX_LIMIT, Math.max(1, limit));
+  const filters = new URLSearchParams({ ...(entityType && { entityType }), ...(search && { search }) }).toString();
   return useQuery({
-    queryKey: ['workflow', 'tasks', 'my-tasks', status, page, pageSize],
+    queryKey: ['workflow', 'tasks', 'my-tasks', status, page, pageSize, ...(filters ? [filters] : [])],
     queryFn: async (context) => {
-      return fetchJson(`/workflow/tasks/my-tasks?status=${status}&page=${page}&limit=${pageSize}`, { headers: repeatPollHeaders(context) });
+      return fetchJson(`/workflow/tasks/my-tasks?status=${status}&page=${page}&limit=${pageSize}${filters && `&${filters}`}`, { headers: repeatPollHeaders(context) });
     },
     refetchInterval: WORKFLOW_INBOX_POLL_MS,
     refetchIntervalInBackground: false

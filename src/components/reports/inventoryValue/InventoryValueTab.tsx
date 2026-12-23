@@ -75,7 +75,7 @@ export function InventoryValueTab() {
         </div>
       </div>
       <InventoryValueFilters params={params} report={last?.report ?? null} todayIso={todayIso} onChange={change} />
-      <ReportPrintHeader title={INVENTORY_VALUE_TITLE} meta={report ? inventoryValueMeta(report, shownParams) : []} />
+      <ReportPrintHeader wide title={INVENTORY_VALUE_TITLE} meta={report ? inventoryValueMeta(report, shownParams) : []} />
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
           <Loader2 className="w-5 h-5 animate-spin" />

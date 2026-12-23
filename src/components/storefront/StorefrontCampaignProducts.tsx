@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { useStorefrontProductsQuery } from '../../hooks/queries/useStorefrontQueries';
 import { CAMPAIGN_PRODUCTS_MAX } from '../../lib/storefront/storefrontCampaignRules';
 import { formatPersianNumber } from '../../utils/persianNumber';
-import { formatPersianCode } from '../../utils';
+import { CodeText } from '../common/CodeText';
 
 /**
  * v11 phase 8.5b: the chosen items of a campaign page, in the order the page shows them. An item is found by its code or
@@ -43,7 +43,7 @@ export function StorefrontCampaignProducts({ chosen, onChange, max = CAMPAIGN_PR
             <li key={p.itemId}>
               <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-start hover:bg-slate-50"
                 onClick={() => { onChange([...chosen, { itemId: p.itemId, code: p.code, name: p.name }]); setQ(''); }}>
-                <span>{p.name} <bdi dir="ltr" className="text-xs text-slate-500">{formatPersianCode(p.code)}</bdi></span>
+                <span>{p.name} <bdi dir="ltr" className="text-xs text-slate-500"><CodeText value={p.code} /></bdi></span>
                 {!p.published && <span className="text-xs text-amber-700">منتشرنشده</span>}
               </button>
             </li>
@@ -56,7 +56,7 @@ export function StorefrontCampaignProducts({ chosen, onChange, max = CAMPAIGN_PR
           {chosen.map((c, i) => (
             <li key={c.itemId} className="flex items-center gap-1 px-2 py-1">
               <span className="min-w-0 flex-1 truncate text-sm text-slate-700">
-                {c.name || 'کالا'} <bdi dir="ltr" className="text-xs text-slate-500">{formatPersianCode(c.code)}</bdi>
+                {c.name || 'کالا'} <bdi dir="ltr" className="text-xs text-slate-500"><CodeText value={c.code} /></bdi>
                 {c.note && <span className="ms-2 text-xs text-amber-700">{c.note}</span>}
               </span>
               {ordered && (

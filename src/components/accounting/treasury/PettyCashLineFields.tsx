@@ -2,11 +2,10 @@ import React from 'react';
 import { Trash2 } from 'lucide-react';
 import { AccountSearchSelect } from '../AccountSearchSelect';
 import { DecimalInput } from '../../common/DecimalInput';
-import { formatPersianNumber } from '../../../utils';
+import { codeInText, formatPersianNumber } from '../../../utils';
 import type { PettyCashLineDraft } from '../../../lib/treasury/pettyCash';
 import type { Account } from '../../../types';
 import type { ProjectPick } from '../../../lib/permissions/pickLists';
-import { formatPersianCode } from '../../../utils/persianNumber';
 import { RialEquivalent } from '../../common/RialEquivalent';
 
 interface PettyCashLineFieldsProps {
@@ -103,7 +102,7 @@ export const PettyCashLineFields: React.FC<PettyCashLineFieldsProps> = ({
         className={fieldClass}
       >
         <option value="">بدون پروژه</option>
-        {projects.map(p => <option key={p.id} value={p.id}>{formatPersianCode(p.projectCode || p.project_code)} - {p.title}</option>)}
+        {projects.map(p => <option key={p.id} value={p.id}>{codeInText(p.projectCode || p.project_code)} - {p.title}</option>)}
       </select>
     )}
   </div>

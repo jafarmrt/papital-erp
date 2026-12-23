@@ -7,7 +7,8 @@ import {
 } from '../../../lib/storefront/storefrontPageRules';
 import { formatFileSize } from '../../../utils/formatters';
 import { formatPersianNumber } from '../../../utils/persianNumber';
-import { errorMessageOf, formatPersianCode } from '../../../utils';
+import { errorMessageOf } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { LibraryImageField, libraryThumbUrl } from './LibraryImageField';
 import type { AssetTitles } from './SectionFields';
 
@@ -49,7 +50,7 @@ function VideoList({ value, onPick }: { value: number | null; onPick: (id: numbe
               {o.hasThumb
                 ? <img src={libraryThumbUrl(o.id)} alt="" loading="lazy" className="aspect-video w-full bg-slate-100 object-cover" />
                 : <span className="flex aspect-video w-full items-center justify-center bg-slate-100 text-slate-400"><Film className="h-6 w-6" /></span>}
-              <span className="block truncate px-1.5 pt-1 text-xs text-slate-700">{o.itemCode ? formatPersianCode(o.itemCode) : o.title || o.section}</span>
+              <span className="block truncate px-1.5 pt-1 text-xs text-slate-700">{o.itemCode ? <CodeText value={o.itemCode} /> : o.title || o.section}</span>
               <span className="block truncate px-1.5 pb-1 text-xs text-slate-500">{[seconds(o.durationSeconds), formatFileSize(o.sizeBytes)].filter(Boolean).join('، ')}</span>
             </button>
           </li>

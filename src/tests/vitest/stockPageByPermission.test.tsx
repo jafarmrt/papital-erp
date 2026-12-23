@@ -8,6 +8,7 @@ import DocumentsPage from '../../pages/DocumentsPage';
 import { permissionToCreateDocument } from '../../services/documents/documentRecordRule';
 import { STOCK_PAGE_DOC_TYPES, stockPageAccess, stockPageRecordPermission } from '../../lib/documents/stockDocumentAccess';
 import type { User } from '../../types';
+import { shown } from './helpers/shownText';
 
 // v9.0.241 (TD-791، یافته B08-22، تصمیم ت۱ «الف» بسته ۸): صفحه «ورود و خروج به انبار» جهت، نوع سند و دکمه ثبت را با همان
 // مجوزی نشان می‌دهد که سرور برای ثبت قطعی آن نوع می‌سنجد، نه با کد نقش. پیش‌تر دکمه فقط برای کد `viewer` غیرفعال بود: مدیر
@@ -65,7 +66,7 @@ const typeValues = () => Array.from(typeSelect().options).map(o => o.value);
 const submitButton = () => screen.getByText(/ثبت نهایی و صدور/).closest('button') as HTMLButtonElement;
 
 async function addReservedItemToRemittance() {
-  await screen.findByText('پروژه PRJ-۷ - گردنبند سفارشی');
+  await screen.findByText(shown('پروژه PRJ-۷ - گردنبند سفارشی'));
   await screen.findByText('اقلام رزرو شده انبار (۱ کالا)');
   fireEvent.change(screen.getByDisplayValue('— خروج عمومی (بدون تخصیص به پروژه) —'), { target: { value: '7' } });
   fireEvent.click(await screen.findByText('+ افزودن'));

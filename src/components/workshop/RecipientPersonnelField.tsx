@@ -1,4 +1,5 @@
 import { SearchableSelect } from '../SearchableSelect';
+import { codeInText } from '../../utils';
 import { usePersonnelListQuery } from '../../hooks/queries/usePersonnelQueries';
 import { personnelDisplayName } from '../../lib/documents/stockDocumentParties';
 import { RECIPIENT_TERMINATED_STATUS } from '../../lib/workshop/recipient';
@@ -20,7 +21,7 @@ export function RecipientPersonnelField({ id, value, onChange, disabled }: Recip
     .filter(p => p.employmentStatus !== RECIPIENT_TERMINATED_STATUS)
     .map(p => ({
       value: String(p.id),
-      label: `${personnelDisplayName(p)}${p.personnelCode ? ` (کد ${p.personnelCode})` : ''}${p.jobTitle ? ` - ${p.jobTitle}` : ''}`,
+      label: `${personnelDisplayName(p)}${p.personnelCode ? ` (کد ${codeInText(p.personnelCode)})` : ''}${p.jobTitle ? ` - ${p.jobTitle}` : ''}`,
     }));
   return (
     <div>

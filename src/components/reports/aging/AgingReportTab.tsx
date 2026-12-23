@@ -60,7 +60,7 @@ export function AgingReportTab() {
         </div>
       </div>
       <AgingReportFilters params={params} partyLabel={partyLabel} onChange={change} />
-      <ReportPrintHeader title={title} meta={report ? agingReportMeta(report, filterParty) : []} />
+      <ReportPrintHeader wide title={title} meta={report ? agingReportMeta(report, filterParty) : []} />
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
           <Loader2 className="w-5 h-5 animate-spin" />

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { 
   useMyTasksQuery,
@@ -28,7 +28,10 @@ import {
   BookOpen,
   Landmark,
 } from 'lucide-react';
-import { formatPersianDate, formatPersianNumber } from '../utils';
+import { formatPersianDate } from '../utils';
+import { useDebounce } from '../hooks/useDebounce';
+import { CodeText } from '../components/common/CodeText';
+import { ListPager } from '../components/common/ListPager';
 import { useShownRial } from '../contexts/RialDisplayContext';
 import { useApprovalTaskEntity } from '../hooks/useApprovalTaskEntity';
 import { MyDelegationsButton } from '../components/workflow/MyDelegationsWindow';
@@ -39,7 +42,6 @@ import PrintDocModal from '../components/approval/PrintDocModal';
 import type { ApprovalDocumentDetails } from '../components/approval/DocumentDetailsPreview';
 import { PHONE_TAP_TARGET } from '../lib/pwa/phoneLayout';
 import { PillBadge, type PillBadgeVariant, type PillBadgeVariants } from '../components/common/PillBadge';
-import { searchMatches } from '../lib/search/searchText';
 import { ListState } from '../components/common/ListState';
 import { knownCount, readStateOf } from '../lib/readState';
 
@@ -123,15 +125,11 @@ const APPROVAL_PRIORITY_BADGES: PillBadgeVariants = {
 };
 const APPROVAL_PRIORITY_FALLBACK: PillBadgeVariant = { label: 'اولویت متوسط', className: `${APPROVAL_PRIORITY_BASE} bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border-amber-200 dark:border-amber-800` };
 
-/** The entity's own number (document number, requisition code); a bare numeric value gets Persian digits */
-function inboxEntityRef(refNumber: unknown, entityId: unknown): string {
-  const ref = String(refNumber ?? '').trim() || String(entityId ?? '').trim();
-  return /^\d+$/.test(ref) ? formatPersianNumber(Number(ref)) : ref;
-}
-
 function ApprovalPriorityBadge({ priority }: { priority?: string }) {
   return <PillBadge variants={APPROVAL_PRIORITY_BADGES} value={(priority || 'medium').toLowerCase()} fallback={APPROVAL_PRIORITY_FALLBACK} />;
 }
+
+const INBOX_PAGE_SIZE = 50;
 
 export function ApprovalInboxPage() {
   const [taskStatusFilter, setTaskStatusFilter] = useState<string>('pending');
@@ -146,7 +144,13 @@ export function ApprovalInboxPage() {
   const [printDoc, setPrintDoc] = useState<DocumentDetails | null>(null);
   const { docDetails, isLoadingDoc, requisitionDetails, isLoadingRequisition } = useApprovalTaskEntity(selectedTask);
 
-  const tasksQuery = useMyTasksQuery(taskStatusFilter);
+  // full review, package 9: the server filters and pages the inbox; another tab or search opens on its first page
+  const searchText = useDebounce(search.trim());
+  const shownList = `${taskStatusFilter}|${activeTab}|${searchText}`;
+  const [pageOf, setPageOf] = useState({ list: shownList, page: 1 });
+  if (pageOf.list !== shownList) setPageOf({ list: shownList, page: 1 });
+  const page = pageOf.list === shownList ? pageOf.page : 1;
+  const tasksQuery = useMyTasksQuery(taskStatusFilter, page, INBOX_PAGE_SIZE, { entityType: activeTab === 'all' ? '' : activeTab, search: searchText });
   const { data: myTasksData, isLoading: isTasksLoading, isFetching, refetch: refetchTasks } = tasksQuery;
   const tasksRead = readStateOf(tasksQuery);
   const statsQuery = useTaskStatsQuery();
@@ -157,30 +161,15 @@ export function ApprovalInboxPage() {
 
   const rawTasks = Array.isArray(myTasksData) ? myTasksData : (Array.isArray(myTasksData?.data) ? myTasksData.data : []);
   const myTasks: TaskItem[] = rawTasks;
+  const total = Number(myTasksData?.total) || 0;
+  const totalPages = Math.max(1, Math.ceil(total / INBOX_PAGE_SIZE));
+  // the last task of the last page was done: the page before it
+  if (!isFetching && tasksRead.known && page > totalPages) setPageOf({ list: shownList, page: totalPages });
 
   const handleRefreshAll = () => {
     void refetchTasks();
     void refetchStats();
   };
-
-  const filteredTasks = useMemo(() => {
-    const seenInstances = new Set<number | string>();
-    return myTasks.filter((t) => {
-      if (!t) return false;
-      const instId = t.instanceId || t.instance?.id;
-      if (instId && seenInstances.has(instId)) {
-        return false;
-      }
-      if (instId) seenInstances.add(instId);
-
-      const tEntityType = t.instance?.entityType || t.entityType || 'document';
-      const tEntityId = t.instance?.entityId || t.entityId || '';
-      if (activeTab !== 'all' && tEntityType !== activeTab) {
-        return false;
-      }
-      return searchMatches(search, t.title, t.description, tEntityId);
-    });
-  }, [myTasks, activeTab, search]);
 
   // TD-462 (یافته B14-20): هر بار باز یا بسته شدن کار، تصمیم و توضیح از نو آغاز می‌شوند؛ پیش‌تر «رد» و دلیلِ کاری
   // که انصراف خورده بود برای کار بعدی از پیش انتخاب‌شده می‌ماند و ثبت، کار دوم را با دلیل کار اول رد می‌کرد
@@ -422,14 +411,16 @@ export function ApprovalInboxPage() {
                 </div>
               ))}
             </div>
-          ) : filteredTasks.length === 0 ? (
+          ) : myTasks.length === 0 ? (
             <ListState read={tasksRead} failedTitle="کارهای کارتابل از سرور خوانده نشد" empty={(
               <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-12 text-center">
                 <div className="w-16 h-16 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-3">
                   <CheckCircle2 className="w-8 h-8" />
                 </div>
                 <h3 className="font-bold text-gray-900 dark:text-white text-base mb-1">
-                  {taskStatusFilter === 'completed'
+                  {searchText || activeTab !== 'all'
+                    ? 'کاری با این جست‌وجو یا این دسته پیدا نشد.'
+                    : taskStatusFilter === 'completed'
                     ? 'هیچ وظیفه تکمیل‌شده‌ای در کارتابل شما یافت نشد!'
                     : taskStatusFilter === 'overdue'
                     ? 'هیچ کار دارای تأخیری نیست.'
@@ -446,7 +437,7 @@ export function ApprovalInboxPage() {
             )} />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredTasks.map((t) => {
+              {myTasks.map((t) => {
                 const typeMeta = getEntityTypeLabel(t.instance?.entityType || 'document');
                 const TypeIcon = typeMeta.icon;
                 const overdue = t.isOverdue === true;
@@ -469,7 +460,7 @@ export function ApprovalInboxPage() {
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold ${typeMeta.color}`}>
                           <TypeIcon className="w-3.5 h-3.5" />
                           {/* v10.0.149 (TD-1178): the entity's own number from the row, never its database id */}
-                          <span>{typeMeta.label} {inboxEntityRef(t.refNumber, t.instance?.entityId)}</span>
+                          <span>{typeMeta.label} <CodeText value={t.refNumber || t.instance?.entityId} /></span>
                         </span>
 
                         <div className="flex items-center gap-1">
@@ -556,6 +547,9 @@ export function ApprovalInboxPage() {
               })}
             </div>
           )}
+          {tasksRead.known && <div className="mt-4">
+            <ListPager page={page} totalPages={totalPages} total={total} limit={INBOX_PAGE_SIZE} disabled={isFetching} onPage={next => setPageOf({ list: shownList, page: next })} />
+          </div>}
       </>
 
       {/* V9 Phase 5.2: مودال‌های مودولار استخراج‌شده */}

@@ -7,6 +7,7 @@ vi.mock('../../hooks/useAppCurrency', async () => {
   const { rialDisplayOf } = await import('../../lib/rialDisplay');
   return { useRialDisplay: () => rialDisplayOf('IRR') };
 });
+vi.mock('../../hooks/useCompanyName', () => ({ useCompanyName: () => '' }));
 vi.mock('../../hooks/accounting/useVoucherQueries', () => ({ useVoucherDetailLoader: () => loadVoucherDetail }));
 vi.mock('../../hooks/accounting/useAccountExplorerQueries', () => ({
   useExplorerLedgerQuery: () => ({
@@ -25,6 +26,7 @@ vi.mock('../../hooks/accounting/useAccountExplorerQueries', () => ({
   }),
 }));
 
+import { shown } from './helpers/shownText';
 import { AccountExplorerTab } from '../../components/accounting/AccountExplorerTab';
 
 afterEach(cleanup);
@@ -39,6 +41,6 @@ describe('account explorer opening row (TD-1240)', () => {
     expect(within(openingRow).queryByTitle('مشاهده کامل سند حسابداری')).toBeNull();
     const voucherRow = screen.getByText('فروش نقدی').closest('tr') as HTMLTableRowElement;
     expect(within(voucherRow).getByTitle('مشاهده کامل سند حسابداری')).toBeTruthy();
-    expect(within(voucherRow).getByText('[۱۰۰۱]')).toBeTruthy();
+    expect(within(voucherRow).getByText(shown('[۱۰۰۱]'))).toBeTruthy();
   });
 });

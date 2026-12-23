@@ -4,7 +4,7 @@ import { isCancelledError } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import { Item, User } from '../types';
 import { Package, Printer, ReceiptText, Sparkles } from 'lucide-react';
-import { formatPersianNumber, getTodayIsoDate, toStorageDate, formatPersianCode } from '../utils';
+import { formatPersianNumber, getTodayIsoDate, toStorageDate, formatPersianCode, codeInText } from '../utils';
 import InvoicePrintView from '../components/InvoicePrintView';
 import { OpenProformasPanel } from '../components/invoices/create/OpenProformasPanel';
 import { InvoiceFormSection } from '../components/invoices/create/InvoiceFormSection';
@@ -406,7 +406,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
         const { loc, reserved, reservedElsewhere, sellable } = getSellableStock(it, lineLocationOf(d, location));
 
         if (sellable < d.quantity) {
-          toast.error(`موجودی قابل فروش کالا «${it.name}» (${formatPersianCode(it.code)}) در «${whName}» کافی نیست! موجودی انبار: ${formatPersianNumber(loc)}، رزرو سایر مصارف: ${reservedQuantityText(reserved, reservedElsewhere)}، قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}، درخواستی: ${formatPersianNumber(d.quantity)} ${it.unit}`);
+          toast.error(`موجودی قابل فروش کالا «${it.name}» (${codeInText(it.code)}) در «${whName}» کافی نیست! موجودی انبار: ${formatPersianNumber(loc)}، رزرو سایر مصارف: ${reservedQuantityText(reserved, reservedElsewhere)}، قابل فروش: ${formatPersianNumber(sellable)} ${it.unit}، درخواستی: ${formatPersianNumber(d.quantity)} ${it.unit}`);
           return;
         }
       }

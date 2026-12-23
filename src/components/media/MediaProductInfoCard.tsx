@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pencil } from 'lucide-react';
 import { formatPersianCode, formatPersianNumber, toPersianDigits } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import type { MediaProductItem } from '../../lib/media/mediaApi';
 import { MediaProductInfoForm } from './MediaProductInfoForm';
 
@@ -28,7 +29,7 @@ export function MediaProductInfoCard({ item, canEdit, onSaved }: Props) {
     <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-4" aria-label="مشخصات محصول">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <span className="text-xs font-mono text-slate-500">{formatPersianCode(item.code)}</span>
+          <span className="text-xs font-mono text-slate-500"><CodeText value={item.code} /></span>
           <h1 className="text-lg font-black text-slate-800">{item.name}</h1>
         </div>
         {canEdit && !editing && (

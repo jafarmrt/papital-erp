@@ -1,4 +1,5 @@
 import { formatPersianPrice, formatPersianNumber, formatPersianCode, formatCurrencyLabel, formatPersianDate, financialAmountToPersianWords } from '../utils';
+import { CodeText } from './common/CodeText';
 import { usePublicSettingsQuery, useSettingsQuery } from '../hooks/queries/useSettingsQueries';
 import { useDocSignaturesQuery, type DocSignature } from '../hooks/queries/useDocumentQueries';
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
@@ -194,7 +195,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
             return (
               <tr key={item.id || idx} className="h-7 hover:bg-slate-50 break-inside-avoid">
                 <td className="border p-1 font-medium bg-slate-50">{formatPersianNumber(idx + 1)}</td>
-                <td className="border p-1 font-mono text-[11px]" dir="ltr">{formatPersianCode(item.code || '-')}</td>
+                <td className="border p-1 font-mono text-[11px]" dir="ltr"><CodeText value={item.code} fallback="-" /></td>
                 <td className="border p-1 font-bold text-right pr-3 text-slate-800">{item.name}</td>
                 <td className="border p-1 font-bold font-mono">{formatPersianNumber(itemQty)}</td>
                 <td className="border p-1 text-slate-600">{item.unit || 'عدد'}</td>

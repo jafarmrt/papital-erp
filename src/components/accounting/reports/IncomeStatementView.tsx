@@ -1,5 +1,6 @@
 import { TrendingUp } from 'lucide-react';
-import { formatPersianNumber, formatPersianPrice, formatPersianCode } from '../../../utils';
+import { formatPersianNumber, formatPersianPrice } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import type { IncomeStatementReport } from '../../../types';
 import { netProfitMarginPercent, statementRows } from '../../../lib/accounting/financialStatements';
 import { PeriodFields, periodCaption } from './ReportDateFields';
@@ -35,7 +36,7 @@ function StatementSection({ title, hint, total, rows, totalClassName }: { title:
         ) : (
           safeRows.map((r, i) => (
             <div key={i} className="flex justify-between py-1 border-b border-slate-50 dark:border-slate-750">
-              <span>{formatPersianCode(r.code)} - {r.name}</span>
+              <span><CodeText value={r.code} /> - {r.name}</span>
               <span className="font-mono font-semibold">{formatPersianPrice(r.amount)}</span>
             </div>
           ))

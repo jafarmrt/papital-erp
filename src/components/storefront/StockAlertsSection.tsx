@@ -7,6 +7,7 @@ import {
   STOCK_ALERTS_WAITING_MAX, type StockAlertStatus,
 } from '../../lib/storefront/storefrontStockAlertContracts';
 import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber';
+import { CodeText } from '../common/CodeText';
 import { formatPersianDateTime } from '../../utils/dateUtils';
 import { errorMessageOf } from '../../utils';
 
@@ -72,7 +73,7 @@ export function StockAlertsSection({ canManage }: { canManage: boolean }) {
           <ul className="divide-y divide-slate-100">
             {products.map(p => (
               <li key={p.itemId} className="flex items-center justify-between gap-2 py-2 text-xs">
-                <span className="font-bold text-slate-800">{p.name} <span className="font-normal text-slate-500" dir="ltr">{formatPersianCode(p.sku)}</span></span>
+                <span className="font-bold text-slate-800">{p.name} <span className="font-normal text-slate-500" dir="ltr"><CodeText value={p.sku} /></span></span>
                 <span className="rounded-full bg-violet-50 px-2 py-0.5 font-bold text-violet-700">{formatPersianNumber(p.waiting)} منتظر</span>
               </li>
             ))}
@@ -86,7 +87,7 @@ export function StockAlertsSection({ canManage }: { canManage: boolean }) {
             {messages.map(m => (
               <li key={m.id} className="flex flex-col gap-1 py-2 text-xs sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-0.5">
-                  <p className="font-bold text-slate-800">{m.name} <span className="font-normal text-slate-500" dir="ltr">{formatPersianCode(m.sku)}</span></p>
+                  <p className="font-bold text-slate-800">{m.name} <span className="font-normal text-slate-500" dir="ltr"><CodeText value={m.sku} /></span></p>
                   <p className="text-slate-500">
                     {m.channel === 'sms' ? 'پیامک' : 'ایمیل'} به <span dir="ltr">{m.channel === 'sms' ? formatPersianCode(m.to) : m.to}</span>
                     {m.notifiedAt ? ` · ${formatPersianDateTime(m.notifiedAt)}` : ''}

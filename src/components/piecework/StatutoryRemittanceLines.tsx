@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
-import { toPersianDigits } from '../../utils/persianNumber';
+import { codeInText } from '../../utils/persianNumber';
 import type { RialDisplay } from '../../lib/rialDisplay';
 import type { StatutoryRemittanceDraftLine } from '../../lib/treasury/statutoryRemittance';
 
@@ -36,7 +36,7 @@ export function StatutoryRemittanceLines({ lines, rial, disabled, onChange }: Pr
                 <label htmlFor={checkId} className="flex items-center gap-2 cursor-pointer">
                   <input id={checkId} type="checkbox" checked={line.include} disabled={disabled}
                     onChange={e => onChange(line.personnelId, { include: e.target.checked })} />
-                  <span>{line.fullName}{line.personnelCode ? ` (${toPersianDigits(line.personnelCode)})` : ''}</span>
+                  <span>{line.fullName}{line.personnelCode ? ` (${codeInText(line.personnelCode)})` : ''}</span>
                 </label>
               </td>
               <td className={`${cell} font-mono`}>{rial.amount(Number(line.monthAmount))}</td>

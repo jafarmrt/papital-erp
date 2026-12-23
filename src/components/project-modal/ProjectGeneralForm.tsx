@@ -3,7 +3,7 @@ import { Sparkles } from 'lucide-react';
 import { SearchableSelect } from '../SearchableSelect';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { Customer, FinancialAttachment } from '../../types';
-import { formatPersianCode } from '../../utils';
+import { codeInText } from '../../utils';
 import { FinancialAttachmentUploader } from '../accounting/FinancialAttachmentUploader';
 import { PROJECT_PRIORITIES, PROJECT_PRIORITY_LABELS } from '../../lib/projects/projectStatus';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
@@ -33,7 +33,7 @@ interface ProjectGeneralFormProps {
 }
 
 function projectCustomerOption(c: Customer): { value: string; label: string } {
-  return { value: String(c.id), label: `${c.name}${c.code ? ` (کد: ${formatPersianCode(c.code)})` : ''}${c.phone ? ` - ${c.phone}` : ''}` };
+  return { value: String(c.id), label: `${c.name}${c.code ? ` (کد: ${codeInText(c.code)})` : ''}${c.phone ? ` - ${c.phone}` : ''}` };
 }
 
 export const ProjectGeneralForm: React.FC<ProjectGeneralFormProps> = ({

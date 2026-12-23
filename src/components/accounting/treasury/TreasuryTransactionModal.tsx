@@ -5,7 +5,8 @@ import { SearchableSelect } from '../../SearchableSelect';
 import { FinancialAttachmentUploader } from '../FinancialAttachmentUploader';
 import { FinancialAmountInput } from '../../common/FinancialAmountInput';
 import { HelpBadge } from '../../common/HelpBadge';
-import { getTodayIsoDate, formatPersianCode } from '../../../utils';
+import { codeInText, getTodayIsoDate } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { rialDisplayOf } from '../../../lib/rialDisplay';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { fetchJson } from '../../../api';
@@ -496,7 +497,7 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                   className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-xl"
                 >
                   <option value="">بدون پروژه</option>
-                  {projects.map(p => <option key={p.id} value={p.id}>{formatPersianCode(p.projectCode || p.project_code)} - {p.title}</option>)}
+                  {projects.map(p => <option key={p.id} value={p.id}>{codeInText(p.projectCode || p.project_code)} - {p.title}</option>)}
                 </select>
                 <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">فقط وقتی حساب مقابل حساب هزینه یا بهای تمام‌شده است.</p>
               </div>
@@ -625,13 +626,13 @@ export const TreasuryTransactionModal: React.FC<TreasuryTransactionModalProps> =
                     <tbody className="font-mono">
                       <tr className="border-b border-indigo-100 dark:border-indigo-900/50">
                         <td className="py-1.5 font-sans font-bold text-slate-800 dark:text-slate-200">{voucherPreview.debit.detailedName}</td>
-                        <td className="py-1.5 text-slate-600 dark:text-slate-300">{formatPersianCode(voucherPreview.debit.accountCode)} — {voucherPreview.debit.accountName}</td>
+                        <td className="py-1.5 text-slate-600 dark:text-slate-300"><CodeText value={voucherPreview.debit.accountCode} /> — {voucherPreview.debit.accountName}</td>
                         <td className="py-1.5 text-left font-bold text-slate-900 dark:text-white">{rial.money(voucherPreview.debit.amount, selectedBank?.currency)}</td>
                         <td className="py-1.5 text-left text-slate-300">—</td>
                       </tr>
                       <tr>
                         <td className="py-1.5 font-sans font-bold text-slate-800 dark:text-slate-200">{voucherPreview.credit.detailedName}</td>
-                        <td className="py-1.5 text-slate-600 dark:text-slate-300">{formatPersianCode(voucherPreview.credit.accountCode)} — {voucherPreview.credit.accountName}</td>
+                        <td className="py-1.5 text-slate-600 dark:text-slate-300"><CodeText value={voucherPreview.credit.accountCode} /> — {voucherPreview.credit.accountName}</td>
                         <td className="py-1.5 text-left text-slate-300">—</td>
                         <td className="py-1.5 text-left font-bold text-slate-900 dark:text-white">{rial.money(voucherPreview.credit.amount, selectedBank?.currency)}</td>
                       </tr>

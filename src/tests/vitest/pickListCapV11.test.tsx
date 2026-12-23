@@ -9,6 +9,7 @@ import {
   PICK_LIST_IDS_MAX, PICK_LIST_IDS_PATTERN, PICK_LIST_LIMIT, cappedPickListUrl, isCutPickList, pickListIds,
   pickListIdsUrl, pickListServerSearchUrl, takePickList,
 } from '../../lib/permissions/pickListCap';
+import { shown } from './helpers/shownText';
 
 /**
  * v11 phase 6.1ch (C13): the party and item pick lists a form reads hold at most the cap (5,000 parties were 1.2 MB on
@@ -180,7 +181,7 @@ describe('the stock form\'s reserved items beyond the cut item list (C13)', () =
     const user = { id: 1, username: 'storekeeper', full_name: 'انباردار تست', role: 'staff' };
     render(<MemoryRouter><DocumentsPage user={user as never} /></MemoryRouter>, { wrapper: wrapperOf(newClient()) });
     fireEvent.click(screen.getByText('خروج از انبار (حواله مصرف)'));
-    await screen.findByText('پروژه PRJ-۷ - گردنبند سفارشی');
+    await screen.findByText(shown('پروژه PRJ-۷ - گردنبند سفارشی'));
     fireEvent.change(screen.getByDisplayValue('— خروج عمومی (بدون تخصیص به پروژه) —'), { target: { value: '7' } });
     await screen.findByText('+ افزودن');
     await waitFor(() => expect(requested).toContain('/items/options?ids=3'));

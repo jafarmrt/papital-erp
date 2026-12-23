@@ -20,6 +20,7 @@ vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() 
 vi.mock('../../components/project/ProjectInventoryTab', () => ({ default: () => null }));
 
 import ProjectInventoryPage from '../../pages/ProjectInventoryPage';
+import { codeInText } from '../../utils';
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -49,9 +50,9 @@ describe('package 11 entity pickers are searchable (TD-767)', () => {
   it('finds a project past the first rows by searching the project picker', async () => {
     render(<QueryWrapper><MemoryRouter initialEntries={['/project-inventory']}><ProjectInventoryPage /></MemoryRouter></QueryWrapper>);
     await waitFor(() => expect(fetchJson.mock.calls.some(([url]) => url === '/projects/1')).toBe(true));
-    fireEvent.click(screen.getByRole('button', { name: /PRJ-۱\]/ }));
+    fireEvent.click(screen.getByRole('button', { name: /PRJ-۱\u2069\]/ }));
     fireEvent.change(screen.getByPlaceholderText('جست‌وجو...'), { target: { value: 'PRJ-60' } });
-    const row = screen.getAllByRole('option').find(li => li.textContent?.includes('[PRJ-۶۰]'));
+    const row = screen.getAllByRole('option').find(li => li.textContent?.includes(`[${codeInText('PRJ-60')}]`));
     expect(row?.textContent).toContain('متوقف');
     fireEvent.click(row as HTMLElement);
     await waitFor(() => expect(fetchJson.mock.calls.some(([url]) => url === '/projects/60')).toBe(true));

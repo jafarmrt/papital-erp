@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { Scale, X } from 'lucide-react';
 import { COMMON_UNITS } from './projectInventoryUtils';
-import { toPersianDigits, formatPersianNumber, formatPersianCode } from '../../utils';
+import { toPersianDigits, formatPersianNumber, codeInText } from '../../utils';
 import { convertedByRate, MATERIAL_QTY_PLACES } from '../../lib/projects/materialQuantity';
 import { standardUnitRate } from '../../lib/units/standardUnits';
 import { DecimalInput } from '../common/DecimalInput';
@@ -73,7 +73,7 @@ export function UnitConversionModal({
         <form onSubmit={handleApplyUnitConversion} className="p-5 space-y-4 font-farsi text-xs">
           <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1">
             <p className="font-bold text-amber-950">
-              نام کالا: {conversionTarget.itemName} {conversionTarget.itemCode ? `(${formatPersianCode(conversionTarget.itemCode)})` : ''}
+              نام کالا: {conversionTarget.itemName} {conversionTarget.itemCode ? `(${codeInText(conversionTarget.itemCode)})` : ''}
             </p>
             <p className="text-amber-900">
               مقدار مورد نیاز پروژه: <strong className="font-mono text-sm">{toPersianDigits(conversionTarget.originalQty)} {conversionTarget.originalUnit}</strong>

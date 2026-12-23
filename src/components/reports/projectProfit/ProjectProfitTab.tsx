@@ -71,7 +71,7 @@ export function ProjectProfitTab() {
         </div>
       </div>
       <ProjectProfitFilters search={typed} params={params} onSearch={changeSearch} onChange={change} />
-      <ReportPrintHeader title={PROJECT_PROFIT_TITLE} meta={shown ? projectProfitMeta(shown.params) : []} />
+      <ReportPrintHeader wide title={PROJECT_PROFIT_TITLE} meta={shown ? projectProfitMeta(shown.params) : []} />
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
           <Loader2 className="w-5 h-5 animate-spin" />

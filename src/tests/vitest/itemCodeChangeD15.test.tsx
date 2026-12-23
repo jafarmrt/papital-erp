@@ -23,6 +23,7 @@ import { ITEM_PICK_WITH_RESERVED_URL, itemPickWithReservedUrl } from '../../lib/
 import { BULK_DELIVERY_NO_ORDERS } from '../../lib/procurement/requisitionActions';
 import type { Item } from '../../types';
 import { READ_OK } from './helpers/readStates';
+import { shown } from './helpers/shownText';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
@@ -64,7 +65,7 @@ describe('item code change window (D-15)', () => {
     const onChanged = vi.fn();
     renderWithQuery(<ItemCodeChangeModal item={item} onClose={() => undefined} onChanged={onChanged} />);
     // v11 phase 6.3a (U21): the history shows codes in Persian digits
-    expect(await screen.findByText('NE-۰۹۰ → NE-۱۰۰')).not.toBeNull();
+    expect(await screen.findByText(shown('NE-۰۹۰ → NE-۱۰۰'))).not.toBeNull();
     fireEvent.change(screen.getByRole('textbox', { name: 'کد تازه' }), { target: { value: ' NE-200 ' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'دلیل تغییر' }), { target: { value: 'کد تکراری' } });
     fireEvent.click(screen.getByRole('button', { name: 'تغییر کد' }));

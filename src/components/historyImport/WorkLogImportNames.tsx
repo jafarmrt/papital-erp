@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ProjectTarget, WorkLogImportMapping, WorkLogLookups } from '../../lib/historyImport/workLogSheet';
-import { formatPersianCode } from '../../utils';
+import { codeInText } from '../../utils';
 
 /**
  * v12 work-log import: the names of the sheet, each mapped once — colleague → personnel, «شرح فعالیت» → task title,
@@ -79,7 +79,7 @@ export function WorkLogImportNames({ names, mapping, lookups, onChange }: Props)
           <select aria-label={`پروژه برای ${name}`} className={SELECT_CLASS} value={encodeProject(mapping.projects[name])} onChange={e => setProject(name, e.target.value)}>
             <option value="">انتخاب کنید</option>
             <option value="none">بدون پروژه (عمومی و مشترک)</option>
-            {lookups.projects.map(p => <option key={p.id} value={p.id}>{p.projectCode ? `${formatPersianCode(p.projectCode)} - ` : ''}{p.title}</option>)}
+            {lookups.projects.map(p => <option key={p.id} value={p.id}>{p.projectCode ? `${codeInText(p.projectCode)} - ` : ''}{p.title}</option>)}
           </select>
         )}
       </Group>

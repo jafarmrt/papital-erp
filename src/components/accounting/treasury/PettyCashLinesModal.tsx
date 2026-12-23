@@ -3,6 +3,7 @@ import { Receipt } from 'lucide-react';
 import { Modal } from '../../common/Modal';
 import { rialDisplayOf } from '../../../lib/rialDisplay';
 import { errorMessageOf, formatPersianCode, formatPersianNumber } from '../../../utils';
+import { CodeText } from '../../common/CodeText';
 import { usePettyCashLinesQuery } from '../../../hooks/accounting/usePettyCashQueries';
 import type { TreasuryTransaction } from '../../../types';
 
@@ -50,7 +51,7 @@ export const PettyCashLinesModal: React.FC<PettyCashLinesModalProps> = ({ transa
               {lines.map(line => (
                 <tr key={line.lineNo}>
                   <td className="p-2">{formatPersianNumber(line.lineNo)}</td>
-                  <td className="p-2">{formatPersianCode(line.accountCode)} — {line.accountName}</td>
+                  <td className="p-2"><CodeText value={line.accountCode} /> — {line.accountName}</td>
                   <td className="p-2 font-bold">{rial.amount(line.amount)}</td>
                   <td className="p-2">{line.description || empty}</td>
                   <td className="p-2">{line.sellerName || empty}</td>

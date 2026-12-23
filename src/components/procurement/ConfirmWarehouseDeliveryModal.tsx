@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PackageCheck, Warehouse, FileText, CheckCircle2, X, Loader2, Building2 } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
+import { CodeText } from '../common/CodeText';
 import { REQUISITION_QTY_SCALE, sumAmounts } from '../../lib/procurement/procurementNumbers';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { DialogLayer } from '../common/DialogLayer';
@@ -164,7 +165,7 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
                   <div className="max-h-24 overflow-y-auto space-y-1 bg-white p-2 rounded-lg border border-slate-100 text-[11px]">
                     {order.items.map((it, i) => (
                       <div key={i} className="flex justify-between items-center text-slate-700">
-                        <span className="truncate max-w-[240px] font-medium">{it.itemName || formatPersianCode(it.itemCode)}</span>
+                        <span className="truncate max-w-[240px] font-medium">{it.itemName || <CodeText value={it.itemCode} />}</span>
                         <span className="font-mono font-bold text-emerald-700">
                           {formatPersianNumber(it.quantity, REQUISITION_QTY_SCALE)} {it.unit || 'عدد'}
                         </span>

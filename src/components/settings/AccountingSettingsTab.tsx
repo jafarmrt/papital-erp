@@ -16,6 +16,7 @@ import { invalidateAfterAccountChange } from '../../hooks/accounting/accountingI
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
 import { useSeededForm } from '../../hooks/useSeededForm';
 import { errorMessageOf } from '../../utils';
+import { CodeText } from '../common/CodeText';
 
 const NO_ACCOUNTS: Account[] = [];
 type MappingsForm = Pick<AccountingMappings, 'mappings' | 'disabled'>;
@@ -174,7 +175,7 @@ export function AccountingSettingsTab({ currentUser, canSeedDefaults = true }: {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-black text-slate-800 dark:text-white">{row.label}</span>
                         {!isDisabled && currentCode && (
-                          <span className="text-[10px] font-mono font-bold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/40 px-1.5 py-0.5 rounded">{currentCode}</span>
+                          <span className="text-[10px] font-mono font-bold text-blue-700 dark:text-blue-300 bg-blue-100 dark:bg-blue-900/40 px-1.5 py-0.5 rounded"><CodeText value={currentCode} /></span>
                         )}
                         {isDisabled && (
                           <span className="text-[10px] font-bold text-slate-500 bg-slate-200 dark:bg-slate-700 px-1.5 py-0.5 rounded">کدینگ پیش‌فرض</span>

@@ -27,7 +27,7 @@ import {
 } from '../types';
 import { toast as hotToast } from 'react-hot-toast';
 import { hasMisplacedGroupSeparator } from '../lib/numericInput';
-import { parseQuantityOrTime, formatPersianPrice, formatPersianCode, errorMessageOf, toStorageDate, getTodayIsoDate } from '../utils';
+import { parseQuantityOrTime, formatPersianPrice, codeInText, formatPersianCode, errorMessageOf, toStorageDate, getTodayIsoDate } from '../utils';
 import { FIXED_SALARY_REMAINDER_LABEL, computeFixedSalaryShares, priorFixedGrantsOf } from '../lib/payroll/fixedSalaryProration';
 import { fixedSalaryOf, hasFixedSalaryBetween, salaryTermsOf } from '../lib/payroll/salaryTerms';
 import { fixedSalaryPeriodEnd, fixedSalaryPeriodStart, payrollPrepaymentError, serviceBoundsOf, serviceEndOf, serviceStartOf } from '../lib/payroll/payrollPeriod';
@@ -256,7 +256,7 @@ export function usePiecework() {
       { value: '', label: '-- بدون پروژه کارگاهی --' },
       ...safeProjects.map(p => ({
         value: String(p.id),
-        label: `${p.title || p.name || 'پروژه'} ${p.project_code || p.projectCode ? `(${formatPersianCode(p.project_code || p.projectCode)})` : ''}`
+        label: `${p.title || p.name || 'پروژه'} ${p.project_code || p.projectCode ? `(${codeInText(p.project_code || p.projectCode)})` : ''}`
       }))
     ];
   }, [projectsList]);

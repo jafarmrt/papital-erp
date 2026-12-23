@@ -17,7 +17,7 @@ import { INVALIDATION_PRESETS, invalidateDomains } from '../../lib/queryInvalida
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
 import { errorMessageOf, getTodayIsoDate } from '../../utils';
 import { jalaliMonthLabel } from '../../utils/calendarDate';
-import { toPersianDigits } from '../../utils/persianNumber';
+import { codeInText } from '../../utils/persianNumber';
 import {
   STATUTORY_REMITTANCE_METHODS, STATUTORY_REMITTANCE_NOTHING, STATUTORY_REMITTANCE_TEXT, hasStatutoryUnassignedPayments,
   statutoryRemittanceDescription, statutoryRemittanceDraftLines, statutoryRemittanceFormError, statutoryRemittancePayload,
@@ -184,7 +184,7 @@ export function StatutoryRemittanceModal({ kind, jalaliYear, jalaliMonth, onClos
             <label htmlFor={`${id}-penalty-account`} className={labelClass}>سرفصل جریمه دیرکرد</label>
             <select id={`${id}-penalty-account`} value={penaltyAccountId} onChange={e => { setPenaltyAccountId(e.target.value); setFormError(''); }} className={field}>
               <option value="">انتخاب کنید</option>
-              {penaltyAccounts.map(a => <option key={a.id} value={a.id}>{`${toPersianDigits(a.code)} ${a.name}`}</option>)}
+              {penaltyAccounts.map(a => <option key={a.id} value={a.id}>{`${codeInText(a.code)} ${a.name}`}</option>)}
             </select>
           </div>
         </div>

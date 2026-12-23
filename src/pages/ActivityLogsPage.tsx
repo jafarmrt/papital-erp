@@ -7,7 +7,7 @@ import {
   Printer, FileSpreadsheet, Layers, ShieldCheck, DollarSign, Package, Laptop
 } from 'lucide-react';
 import { ActivityLog } from '../types';
-import { formatPersianNumber, formatPersianDateTime, extractDateString, errorMessageOf, formatPersianCode, isoToJalaliDate } from '../utils';
+import { formatPersianNumber, formatPersianDateTime, extractDateString, errorMessageOf, formatPersianCode, isoToJalaliDate, withCodesInText } from '../utils';
 import { JalaliDateInput } from '../components/common/JalaliDateInput';
 import { useSearch } from '../SearchContext';
 import toast from 'react-hot-toast';
@@ -441,7 +441,7 @@ export default function ActivityLogsPage() {
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-slate-800 leading-relaxed max-w-md">
-                      {log.description}
+                      {withCodesInText(log.description)}
                     </td>
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       <div className="flex flex-col items-center gap-1">
@@ -546,7 +546,7 @@ export default function ActivityLogsPage() {
               <div>
                 <span className="text-slate-500 font-bold block mb-1">شرح کامل رویداد:</span>
                 <p className="p-3 bg-blue-50/50 border border-blue-100 rounded-xl text-slate-800 leading-relaxed font-medium">
-                  {selectedLog.description}
+                  {withCodesInText(selectedLog.description)}
                 </p>
               </div>
 

@@ -34,12 +34,15 @@ import { FinancialRatiosView } from './reports/FinancialRatiosView';
 import { AccountingAuditChecklistView } from './reports/AccountingAuditChecklistView';
 import { AutomationStatusView } from './reports/AutomationStatusView';
 import { ProjectReportView } from './reports/ProjectReportView';
+import { AsOfPrintHeader, PeriodPrintHeader, TrialBalancePrintHeader } from './reports/FinancialPrintHeader';
 import { IncludeClosingToggle } from './reports/IncludeClosingToggle';
+import { ReportPrintHeader } from '../reports/ReportPrintHeader';
 import { trialBalanceTotals } from './reports/trialBalanceTotals';
 import { normalizeSearchText } from '../../lib/search/searchText';
 import { accountCardPageCount } from '../../lib/accounting/accountCard';
 import { usePrintSnapshot } from '../../hooks/usePrintSnapshot';
 import type { ReadState } from '../../lib/readState';
+import type { useAccountingReports } from '../../hooks/useAccountingReports';
 
 interface FinancialReportsTabProps {
   accounts: Account[];
@@ -50,6 +53,8 @@ interface FinancialReportsTabProps {
   loading: boolean;
   /** the read of each report run here */
   reads: { trial: ReadState; income: ReadState; balance: ReadState; ledger: ReadState };
+  /** what each of them was read for */
+  shownReports?: ReturnType<typeof useAccountingReports>['shownReports'];
   onFetchTrialBalance: (level?: string, startDate?: string, endDate?: string, includeClosing?: boolean) => Promise<void>;
   onFetchIncomeStatement: (startDate?: string, endDate?: string, includeClosing?: boolean) => Promise<void>;
   onFetchBalanceSheet: (asOfDate?: string, includeClosing?: boolean) => Promise<void>;
@@ -74,6 +79,7 @@ export function FinancialReportsTab({
   ledgerReport,
   loading,
   reads,
+  shownReports,
   onFetchTrialBalance,
   onFetchIncomeStatement,
   onFetchBalanceSheet,
@@ -116,6 +122,9 @@ export function FinancialReportsTab({
   const [includeClosing, setIncludeClosing] = useState(false);
   const [tableSearch, setTableSearch] = useState('');
   const [selectedLedgerAccountId, setSelectedLedgerAccountId] = useState<number | ''>('');
+
+  /** the period of the rows on screen, for the headings; the date fields may have changed since */
+  const periodOf = (read?: { startDate?: string; endDate?: string } | null) => ({ startDate: read?.startDate ?? '', endDate: read?.endDate ?? '' });
 
   // Expand / Collapse state for tree view
   const [, setExpandedNodes] = useState<Record<string, boolean>>({});
@@ -394,6 +403,16 @@ export function FinancialReportsTab({
         </button>
       </div>
 
+      {activeSubTab === 'trial_balance' && <TrialBalancePrintHeader columns={trialCols} level={trialLevel} period={periodOf(shownReports?.trial)} includeClosing={Boolean(shownReports?.trial?.includeClosing)} search={tableSearch} />}
+      {activeSubTab === 'journal_book' && <PeriodPrintHeader wide title="دفتر روزنامه" period={{ startDate, endDate }} />}
+      {activeSubTab === 'income_statement' && <PeriodPrintHeader title="صورت سود و زیان" period={periodOf(shownReports?.income)} includeClosing={Boolean(shownReports?.income?.includeClosing)} />}
+      {activeSubTab === 'balance_sheet' && <AsOfPrintHeader title="ترازنامه" asOfDate={shownReports?.balance?.asOfDate ?? ''} includeClosing={Boolean(shownReports?.balance?.includeClosing)} />}
+      {activeSubTab === 'ledger' && <PeriodPrintHeader wide title="دفتر حساب" period={periodOf(shownReports?.ledger)} />}
+      {activeSubTab === 'ratios' && <AsOfPrintHeader title="نسبت‌ها و سلامت مالی" asOfDate={ratiosData?.drafts ? ratiosData.drafts.endDate : ratiosAsOfDate} currency={ratiosCurrency} includeClosing={includeClosing} />}
+      {activeSubTab === 'project' && <ReportPrintHeader title="گزارش حسابداری پروژه‌ها" meta={[]} />}
+      {activeSubTab === 'audit' && <ReportPrintHeader title="بازرس سلامت مالی و ممیزی دفاتر" meta={[]} />}
+      {activeSubTab === 'automation' && <ReportPrintHeader title="وضعیت صدور خودکار اسناد" meta={[]} />}
+
       <UncountedDraftsNotice
         drafts={shownDrafts}
         missingFrom="در این گزارش"
@@ -407,6 +426,7 @@ export function FinancialReportsTab({
           trialCols={trialCols}
           startDate={startDate}
           endDate={endDate}
+          period={periodOf(shownReports?.trial)}
           tableSearch={tableSearch}
           loading={loading}
           read={reads.trial}
