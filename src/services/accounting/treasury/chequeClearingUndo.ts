@@ -8,7 +8,6 @@ import { fin } from '../../../lib/financialDecimal.js';
 import { LockHierarchyLevel, validateLockOrder } from '../../../lib/lockOrder.js';
 import { checkOccVersion } from '../../../lib/occHelper.js';
 import { CHEQUE_UNDO_REASON_MIN, clearingToUndo } from '../../../lib/treasury/chequeClearingUndo.js';
-import { normalizeCurrency } from '../../../lib/transactions/stockUnitPrice.js';
 import { chequeStatusLabel, isChequeClearingAccountType } from '../../../lib/treasury/chequeTransitions.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import type { Cheque, ChequeStatusHistory } from '../../../types/accounting.types.js';
@@ -18,7 +17,7 @@ import { FiscalPeriodService } from '../fiscalPeriod.service.js';
 import type { VoucherService } from '../voucher.service.js';
 import { auditChequeClearingUndone, type ChequeAuditActor } from './chequeAudit.js';
 import { saveChequeStatusEvent } from './chequeEvent.js';
-import { balanceText, lockTreasuryBanks, writeBankBalance, type LockedTreasuryBank } from './treasuryPosting.js';
+import { balanceText, currencyKey, lockTreasuryBanks, writeBankBalance, type LockedTreasuryBank } from './treasuryPosting.js';
 
 /**
  * v12 (full review fixes, package 7): «لغو وصول». A cheque that was marked cleared by mistake (the wrong cheque, the wrong
@@ -77,7 +76,7 @@ export interface UndoChequeClearingInput {
 function previousAccount(cheque: typeof cheques.$inferSelect, clearing: Partial<ChequeStatusHistory>, banks: LockedTreasuryBank[]): LockedTreasuryBank | null {
   const id = clearing.previousBankAccountId === undefined && cheque.type === 'received' ? cheque.bankAccountId : clearing.previousBankAccountId;
   const bank = banks.find(b => b.id === id);
-  return bank && normalizeCurrency(bank.currency) === normalizeCurrency(cheque.currency) ? bank : null;
+  return bank && currencyKey(bank.currency || 'IRR') === currencyKey(cheque.currency || 'IRR') ? bank : null;
 }
 
 /** `voidVoucher` is `VoucherService.voidSourceVoucher`, given by `ChequeLifecycleService`, the treasury side that knows the books */

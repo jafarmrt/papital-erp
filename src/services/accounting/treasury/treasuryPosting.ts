@@ -106,7 +106,7 @@ export async function nextTreasuryTransactionNumber(type: 'receipt' | 'payment',
   return `${type === 'receipt' ? 'REC' : 'PAY'}-${String(seqNum).padStart(6, '0')}`;
 }
 
-const currencyKey = (currency: string) => currency.trim().toUpperCase();
+export const currencyKey = (currency: string) => currency.trim().toUpperCase();
 
 /**
  * V1.4.0: ردیف هم‌ارز حساب است تا مانده‌ها معنادار بمانند؛ حساب بی ارز هر ارزی را می‌پذیرد. کد ارز بی‌توجه به بزرگی و
