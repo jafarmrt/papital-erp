@@ -55,7 +55,7 @@ export async function buildRequisitionRows(
   assertQuantitiesInItemUnit(input.flatMap(row => {
     const item = byId.get(Number(row.itemId));
     return item ? [{ itemId: item.id, itemName: item.name ?? '', unit: row.unit, quantity: Number(row.requestedQty) || 0, itemUnit: item.unit }] : [];
-  }), ' اگر واحد کالا تازه عوض شده است، کالا را در همان ردیف دوباره از فهرست انتخاب کنید.');
+  }), ' اگر واحد کالا تازه عوض شده است، درخواست آن کالا را با واحد تازه از نو ثبت کنید.');
 
   const stamp = Date.now();
   const usedIds = new Set<string>();

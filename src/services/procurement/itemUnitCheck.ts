@@ -59,7 +59,7 @@ export async function assertOrderLinesInItemUnit(
   if (changed.size > 0) {
     throw new AppError(
       `${[...changed.values()].map(({ item, unit }) => `واحد «${item.name}» پس از ثبت درخواست خرید ${requisition.code} از ${unit} به ${item.unit?.trim()} عوض شده است`).join('؛ ')}`
-      + '؛ مقدار و قیمت درخواست هنوز به واحد پیشین است. درخواست را رد و سپس بازگشایی کنید، کالا را در آن دوباره از فهرست انتخاب کنید، مقدار را به واحد تازه بنویسید و دوباره تأیید بگیرید. اگر بخشی از درخواست سفارش شده است، مانده را در درخواست تازه‌ای بخواهید.',
+      + '؛ مقدار و قیمت درخواست هنوز به واحد پیشین است. برای آنچه هنوز لازم است درخواست خرید تازه‌ای با واحد تازه ثبت کنید، و اگر از این درخواست چیزی سفارش نشده است آن را رد کنید.',
       422, REQUISITION_UNIT_CHANGED,
       { items: [...changed.values()].map(({ item, unit }) => ({ itemId: item.id, unit, itemUnit: item.unit?.trim() })) },
     );
