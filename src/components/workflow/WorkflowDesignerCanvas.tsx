@@ -13,6 +13,7 @@ import { WorkflowEntityTypeField } from './WorkflowEntityTypeField';
 import { designStepOrder, nextDesignStepOrder, renameDesignStateKey, workflowDesignErrors } from '../../lib/workflow/workflowDesignRules';
 import { DialogLayer } from '../common/DialogLayer';
 import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
+import { sameFormValues } from '../../lib/formValues';
 import { useEditedRecordDirty } from '../../hooks/useEditedRecordDirty';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import { formatPersianCode } from '../../utils';
@@ -92,6 +93,9 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
   const dirty = useEditedRecordDirty(reads === 0 ? null : `${definitionId}:${reads}`, {
     nodes: nodes.map(n => ({ ...n, id: undefined, positionX: undefined, positionY: undefined })), edges, defTitle, defEntityType, defDescription,
   });
+  /** the design on the screen, for a save to know whether that is what it sent */
+  const onScreen = useRef<readonly unknown[]>([]);
+  useEffect(() => { onScreen.current = [nodes, edges, defTitle, defEntityType, defDescription]; });
   useUnsavedChangesGuard(dirty);
 
   // New Transition Modal
@@ -266,10 +270,14 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
       transitions: edges
     };
 
+    const sent = [nodes, edges, defTitle, defEntityType, defDescription];
     saveMutation.mutate(payload, {
       onSuccess: () => {
-        unsavedDesign.current = false;
-        setReads(count => count + 1);
+        // what was typed while the save was on its way is still unsaved
+        if (sameFormValues(onScreen.current, sent)) {
+          unsavedDesign.current = false;
+          setReads(count => count + 1);
+        }
         void refetch();
       }
     });

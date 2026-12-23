@@ -109,4 +109,31 @@ describe('windows with their fields in a child', () => {
     await waitFor(() => expect(screen.queryByLabelText('بازگشت')).toBeNull());
     expect(screen.queryByText(UNSAVED_CHANGES_STAY)).toBeNull();
   });
+
+  it('what is typed in the designer while a save is on its way stays, and is still asked about', async () => {
+    const definition = { id: 7, code: 'DOC', title: 'تأیید سند', entityType: 'document', version: 1, isActive: 1, status: 'PUBLISHED' };
+    const states = [
+      { id: 1, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', color: 'gray', stepOrder: 1 },
+      { id: 2, stateKey: 'done', title: 'تمام', stateType: 'terminal', color: 'emerald', stepOrder: 2 },
+    ];
+    const transitions = [{ id: 5, fromStateId: 1, toStateId: 2, actionKey: 'approve', title: 'تأیید', approvalRuleType: 'SINGLE' }];
+    let answer: (value: unknown) => void = () => undefined;
+    let stored = definition;
+    fetchJson.mockImplementation((url: string, init?: { method?: string }) => {
+      if (init?.method === 'POST') return new Promise(resolve => { answer = resolve; });
+      if (url === '/workflow/definitions') return Promise.resolve([stored]);
+      return Promise.resolve(url.startsWith('/workflow/definitions/7') ? { definition: stored, states, transitions } : []);
+    });
+    renderWithQuery(<MemoryRouter><WorkflowManagementPage /><ConfirmDialogHost /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: /ویرایش|طراحی/ }));
+    const title = await screen.findByDisplayValue('تأیید سند');
+    fireEvent.change(title, { target: { value: 'تأیید فروش' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /ذخیره/ })); });
+    fireEvent.change(title, { target: { value: 'تأیید فروش و خرید' } });
+    stored = { ...definition, title: 'تأیید فروش' };
+    await act(async () => { answer({ id: 7 }); await new Promise(resolve => { setTimeout(resolve, 30); }); });
+    expect(screen.getByDisplayValue('تأیید فروش و خرید')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('بازگشت'));
+    expect(await screen.findByText(UNSAVED_CHANGES_STAY)).toBeTruthy();
+  });
 });
