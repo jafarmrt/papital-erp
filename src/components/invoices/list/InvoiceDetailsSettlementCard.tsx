@@ -15,6 +15,8 @@ interface InvoiceDetailsSettlementCardProps {
 export function InvoiceDetailsSettlementCard({ selectedDocDetails, setSettlementDoc, canSettle }: InvoiceDetailsSettlementCardProps) {
   const settlementView = detailsSettlementViewOf(selectedDocDetails.settlementStatus);
   const rial = useShownRial();
+  /** v12: what of a sale or purchase came or went back, so the numbers of the card add up */
+  const returned = Number(selectedDocDetails.returnedAmount) || 0;
   return (
     <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
       <div className="flex items-center gap-3">
@@ -28,8 +30,14 @@ export function InvoiceDetailsSettlementCard({ selectedDocDetails, setSettlement
               {settlementView.label}
             </span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-3">
+          <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>پرداخت‌شده: <strong className="text-emerald-700 font-mono">{rial.money(selectedDocDetails.paidAmount || 0, selectedDocDetails.currency)}</strong></span>
+            {returned > 0 && (
+              <>
+                <span>•</span>
+                <span>برگشتی: <strong className="text-slate-700 font-mono">{rial.money(returned, selectedDocDetails.currency)}</strong></span>
+              </>
+            )}
             <span>•</span>
             <span>مانده: <strong className="text-amber-700 font-mono">{rial.money(detailsRemainingOf(selectedDocDetails), selectedDocDetails.currency)}</strong></span>
           </div>

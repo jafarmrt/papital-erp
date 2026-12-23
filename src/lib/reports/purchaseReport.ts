@@ -11,8 +11,8 @@ import { rangeMeta, reportFileName, type ReportCell, type ReportSheet } from './
  * v10.1.15 (D-03 بخش ۴، طرح گزارش‌های مدیریتی §۵، تصمیم ت۱۵): قرارداد «گزارش خرید»، مشترک کارساز (`GET /reports/purchases`)
  * و زبانه «خرید» صفحه «گزارش‌های مدیریتی»، با همان موتور گزارش فروش.
  *
- * خرید: رسید و سند خرید قطعی و باطل‌نشده به تاریخ خود سند (رسید انبار، سند خرید و سفارش تحویل‌شده تدارکات). سند برگشت از
- * خرید در برنامه نیست. مبلغ هر سطر مقدار × بهای واحد منهای تخفیف سطر است (همان مبلغی که سند حسابداری خرید به بستانکار
+ * خرید: رسید و سند خرید قطعی و باطل‌نشده به تاریخ خود سند (رسید انبار، سند خرید و سفارش تحویل‌شده تدارکات). v12: «برگشت از
+ * خرید» به تاریخ خود سند و با بهای خرید همان رسید در ستون جدا می‌آید و از «خرید خالص» کم می‌شود. مبلغ هر سطر مقدار × بهای واحد منهای تخفیف سطر است (همان مبلغی که سند حسابداری خرید به بستانکار
  * تأمین‌کننده می‌زند)؛ کالای اهدایی (بهای صفر) فقط در مقدار می‌آید. نمای «همه ارزها» هر سند ارزی را با نرخ خود سند به ریال
  * می‌آورد و نمای یک ارز فقط سندهای همان ارز را با مبلغ خودشان. v12: a price corrected after the receipt («اصلاح بهای خرید») is part of
  * «خرید خالص» in the month of the correction, in a column of its own. مقدار و میانگین بهای خرید فقط وقتی کالا در تفکیک یا پالایه است.
@@ -72,6 +72,10 @@ export interface PurchaseGroup {
 
 export interface PurchaseAmounts {
   documentCount: number;
+  /** v12: goods that went back to the supplier, part of `net` */
+  returnCount: number;
+  returnQuantity: string | null;
+  returnAmount: string;
   /** فقط وقتی کالا در تفکیک یا پالایه است (جمع واحدهای گوناگون بی‌معناست) */
   quantity: string | null;
   gross: string;
@@ -187,6 +191,11 @@ export function purchaseHasCorrections(report: PurchaseReport): boolean {
   return [report.totals, ...report.rows].some(a => Number(a.correction) !== 0);
 }
 
+/** v12: the column «برگشت از خرید» only where goods went back to a supplier */
+export function purchaseHasReturns(report: Pick<PurchaseReport, 'totals' | 'rows'>): boolean {
+  return report.totals.returnCount > 0 || report.rows.some(r => r.returnCount > 0);
+}
+
 /** v12: and the column «ابطال سند ماه قفل‌شده» only where such a void is */
 export function purchaseHasVoids(report: Pick<PurchaseReport, 'totals' | 'rows'>): boolean {
   return report.totals.voidedCount > 0 || report.rows.some(r => r.voidedCount > 0);
@@ -204,15 +213,17 @@ export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[s
   const withQuantity = report.rows.some(r => r.quantity !== null) || report.totals.quantity !== null;
   const withPrevious = report.comparison !== null;
   const withCorrections = purchaseHasCorrections(report);
+  const withReturns = purchaseHasReturns(report);
   const withVoids = purchaseHasVoids(report);
   const columns = [
     PURCHASE_DIMENSION_LABELS[report.groupBy],
     ...(report.thenBy ? [PURCHASE_DIMENSION_LABELS[report.thenBy]] : []),
     'تعداد سند',
-    ...(withQuantity ? ['مقدار', ...(withVoids ? [`مقدار ${LOCKED_VOID_LABEL}`] : [])] : []),
+    ...(withQuantity ? ['مقدار', ...(withReturns ? ['مقدار برگشت'] : []), ...(withVoids ? [`مقدار ${LOCKED_VOID_LABEL}`] : [])] : []),
     `مبلغ ناخالص (${unit})`,
     `تخفیف (${unit})`,
     ...(withCorrections ? [`اصلاح بها (${unit})`] : []),
+    ...(withReturns ? [`برگشت از خرید (${unit})`] : []),
     ...(withVoids ? [`${LOCKED_VOID_LABEL} (${unit})`] : []),
     `خرید خالص (${unit})`,
     ...(withQuantity ? [`میانگین بهای خرید (${unit})`] : []),
@@ -220,8 +231,8 @@ export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[s
   ];
   const amountCells = (a: PurchaseAmounts): ReportCell[] => [
     a.documentCount,
-    ...(withQuantity ? [num(a.quantity), ...(withVoids ? [num(a.voidedQuantity)] : [])] : []),
-    num(a.gross), num(a.discount), ...(withCorrections ? [num(a.correction)] : []), ...(withVoids ? [num(a.voidedAmount)] : []), num(a.net),
+    ...(withQuantity ? [num(a.quantity), ...(withReturns ? [num(a.returnQuantity)] : []), ...(withVoids ? [num(a.voidedQuantity)] : [])] : []),
+    num(a.gross), num(a.discount), ...(withCorrections ? [num(a.correction)] : []), ...(withReturns ? [num(a.returnAmount)] : []), ...(withVoids ? [num(a.voidedAmount)] : []), num(a.net),
     ...(withQuantity ? [num(a.averageUnitPrice)] : []),
   ];
   const rows = report.rows.map(row => [

@@ -19,7 +19,7 @@ export interface DocumentIntegrityRule {
   violation: string;
 }
 
-const KNOWN_TYPES = "'receipt', 'purchase', 'production_receipt', 'return', 'invoice', 'proforma', 'remittance', 'waste', 'audit', 'transfer'";
+const KNOWN_TYPES = "'receipt', 'purchase', 'production_receipt', 'return', 'invoice', 'proforma', 'remittance', 'waste', 'audit', 'transfer', 'purchase_return'";
 
 export const DOCUMENT_INTEGRITY_RULES: readonly DocumentIntegrityRule[] = [
   { name: 'chk_documents_type', table: 'documents', constraint: true, label: 'سند با نوع ناشناخته',

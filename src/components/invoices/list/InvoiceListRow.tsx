@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { ArrowDownLeft, ArrowUpRight, CheckCircle2, AlertCircle, CreditCard, Package, RefreshCw, FileText, Factory } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CheckCircle2, AlertCircle, CreditCard, Package, RefreshCw, FileText, Factory, Undo2 } from 'lucide-react';
 import { formatPersianNumber, formatPersianCode, formatPersianDate } from '../../../utils';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import {
@@ -20,6 +20,7 @@ const TYPE_BADGE_ICONS: Record<InvoiceTypeBadgeKind, ReactElement> = {
   proforma: <FileText size={13} className="shrink-0 text-amber-600" />,
   remittance: <ArrowUpRight size={13} className="shrink-0 text-purple-600" />,
   return: <RefreshCw size={13} className="shrink-0 text-orange-600" />,
+  purchase_return: <Undo2 size={13} className="shrink-0 text-orange-600" />,
   waste: <AlertCircle size={13} className="shrink-0 text-rose-600" />,
   production_receipt: <Factory size={13} className="shrink-0 text-teal-600" />,
 };

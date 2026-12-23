@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { LEDGER_ROW_FILTER } from './stockMovementDate.js';
 
 /**
@@ -19,8 +20,8 @@ export function movementWindowStart(today: string, days: number): string {
 
 const fromDay = (day: string) => sql`${`${day} 00:00:00`}::timestamp`;
 
-/** ردیف دفتر کاردکسِ گردش واقعی کالا: فعال، نه معکوسِ ردیف ابطال‌شده، نه انتقال بین انبارها */
-const MOVEMENT_ROW = sql`${LEDGER_ROW_FILTER} AND COALESCE(t.document_type, '') <> 'transfer'`;
+/** ردیف دفتر کاردکسِ گردش واقعی کالا: فعال، نه معکوسِ ردیف ابطال‌شده، نه انتقال بین انبارها؛ v12: و نه برگشت به تأمین‌کننده که مصرف نیست */
+const MOVEMENT_ROW = sql`${LEDGER_ROW_FILTER} AND COALESCE(t.document_type, '') NOT IN ('transfer', ${PURCHASE_RETURN_TYPE})`;
 
 /** شمار سندهای (و ردیف‌های قدیمیِ بی سند) کاردکس در `days` روز اخیر */
 export async function recentDocumentCount(days = 7, today?: string): Promise<number> {

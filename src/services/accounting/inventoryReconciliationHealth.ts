@@ -51,7 +51,10 @@ const ONE_RIAL = '1';
  *   and one rial for each voided incoming document with no live Kardex rows (a legacy document, reversed from its lines
  *   with no reversal rows);
  * - a corrected purchase price with less than one unit in stock (v12, a `value` row with a `unit_price`) sets the WAC itself,
- *   while the ledger gets the stock's share in whole rials: half a rial for each such row.
+ *   while the ledger gets the stock's share in whole rials: half a rial for each such row;
+ * - goods that go back to their supplier (v12) average the stock again, as an incoming row does. Their voucher keeps a gap of up to
+ *   a rial between the price and the Kardex cost on the inventory account, beside a foreign row after rounding that cost to the
+ *   rial (`purchaseReturnVoucher.ts`): one and a half rials for each such row.
  * Other rial vouchers keep the 4-decimal Kardex amount.
  * The voided rows are read by id from the reversals (UNION ALL, not OR EXISTS): `reversal_of_id` has no index, and on a
  * few hundred thousand Kardex rows the OR form scanned the table once per voided row.
@@ -79,7 +82,7 @@ export async function inventoryRoundingAllowance({ asOf, includeDrafts = false }
     ), wac AS (
       SELECT ${HALF_UNIT_4DP}::numeric * (
                COALESCE(SUM(GREATEST(on_hand_after, 0) + CASE WHEN type = 'in' THEN quantity ELSE 0 END) FILTER (
-                 WHERE document_type <> 'transfer' AND (type IN ('in', 'value') OR reversal_of_id IS NOT NULL)), 0)
+                 WHERE document_type <> 'transfer' AND (type IN ('in', 'value') OR document_type = 'purchase_return' OR reversal_of_id IS NOT NULL)), 0)
                + 2 * COUNT(*)) AS allowance
         FROM running
     ), rial AS (
@@ -100,6 +103,10 @@ export async function inventoryRoundingAllowance({ asOf, includeDrafts = false }
       SELECT ${HALF_RIAL}::numeric * COUNT(*) AS allowance
         FROM transactions t
        WHERE t.is_deleted = 0 AND t.type = 'value' AND t.unit_price > 0 ${until(sql`t.date`)}
+    ), returned AS (
+      SELECT 3 * ${HALF_RIAL}::numeric * COUNT(*) AS allowance
+        FROM history
+       WHERE type = 'out' AND document_type = 'purchase_return'
     ), legacy AS (
       SELECT 2 * ${HALF_RIAL}::numeric * COUNT(*) AS allowance
         FROM documents d
@@ -107,7 +114,7 @@ export async function inventoryRoundingAllowance({ asOf, includeDrafts = false }
          AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.document_id = d.id AND t.is_deleted = 0)
     )
     SELECT ((SELECT allowance FROM wac) + (SELECT allowance FROM rial) + (SELECT allowance FROM residue)
-            + (SELECT allowance FROM corrected) + (SELECT allowance FROM legacy))::text AS allowance`);
+            + (SELECT allowance FROM corrected) + (SELECT allowance FROM returned) + (SELECT allowance FROM legacy))::text AS allowance`);
   const row = (res.rows?.[0] ?? {}) as { allowance?: string };
   return row.allowance ?? '0';
 }

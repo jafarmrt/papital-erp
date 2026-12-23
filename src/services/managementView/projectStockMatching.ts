@@ -29,6 +29,8 @@ export type StockUse =
   | { kind: 'waste' }
   /** with a project: its invoice that no report turns into rials, which takes the project's goods without a sale */
   | { kind: 'outflow'; documentId: number | null; projectId: number | null }
+  /** goods that went back to the supplier they were bought from, so no project's as long as the stock has others */
+  | { kind: 'supplier_return'; documentId: number | null }
   /** goods of an earlier sale or outflow (the id of its row) that a customer brought back, never more than it took */
   | { kind: 'return'; of: number };
 
@@ -176,6 +178,8 @@ function claimsOf(rows: readonly StockMovement[], broughtBack: BroughtBack): Cla
     } else if (use.kind === 'project_issue') {
       if (use.by !== 'allocation') claim(at, use.projectId);
       else if (amountIn(unclaimedOf, use.projectId).isPositive()) claim(at, null);
+    } else if (use.kind === 'supplier_return') {
+      claim(at, null);
     } else if (projectId !== null) {
       const claimed = claim(at, projectId);
       const invoice = { row, claimed, missing: quantity.subtract(claimed) };
@@ -218,6 +222,7 @@ function take(lots: readonly Lot[], wanted: FinancialDecimal, most: (lot: Lot) =
 
 /** the lots in the order a row takes them: from the oldest on, with those of its own project before the others, or behind them for an allocation */
 function inOrderOf(lots: readonly Lot[], { use }: StockMovement): readonly Lot[] {
+  if (use.kind === 'supplier_return') return [...lots.filter(lot => lot.owner === null), ...lots.filter(lot => lot.owner !== null)];
   const projectId = projectOf(use);
   if (projectId === null) return lots;
   const [own, others] = [lots.filter(lot => lot.owner === projectId), lots.filter(lot => lot.owner !== projectId)];
@@ -263,7 +268,7 @@ function matchInOrder(rows: readonly StockMovement[], claims: Claims): Matching 
       }
     } else {
       match.otherOut = match.otherOut.add(quantity);
-      if (use.kind === 'outflow' && use.documentId !== null) addTo(match.otherDocuments, use.documentId, quantity);
+      if ((use.kind === 'outflow' || use.kind === 'supplier_return') && use.documentId !== null) addTo(match.otherDocuments, use.documentId, quantity);
     }
   };
 

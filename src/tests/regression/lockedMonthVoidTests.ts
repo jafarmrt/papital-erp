@@ -19,7 +19,7 @@ import { getOk } from './purchaseCorrectionV12Tests.js';
  */
 const M = 1_000_000;
 
-async function lockedMonth(h: Harness, wrong: string[]) {
+export async function lockedMonth(h: Harness, wrong: string[]) {
   const kit = await flowSetup(h, wrong);
   const day = (n: number) => daysBefore(kit.s.f.today, n);
   const approveAll = async () => {
@@ -42,7 +42,7 @@ async function lockedMonth(h: Harness, wrong: string[]) {
   };
 }
 
-const ledgerLine = (l: ReportLedgerCheck | null) =>
+export const ledgerLine = (l: ReportLedgerCheck | null) =>
   l && [Number(l.difference), Number(l.unexplained), l.voided.rows.map(r => `${r.type} ${Number(r.ledger)}`).join()].join(' | ');
 
 async function salesCase(h: Harness, wrong: string[]): Promise<string> {
@@ -208,14 +208,11 @@ async function projectCase(h: Harness, wrong: string[]): Promise<string> {
   return 'the project counts only the invoice that stands';
 }
 
-export async function runLockedMonthVoidTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
+type LockedCase = [string, string, (h: Harness, wrong: string[]) => Promise<string>];
+
+/** each case in a fiscal sandbox with its own server and users */
+export async function runLockedCases(shouldRun: ShouldRun, cases: LockedCase[]): Promise<TestCaseResult[]> {
   const results: TestCaseResult[] = [];
-  const cases: Array<[string, string, (h: Harness, wrong: string[]) => Promise<string>]> = [
-    ['reg_locked_month_void_sales_v12', 'v12: an invoice and a return voided after their month was locked stay in its sales and VAT reports and are taken back on the day of the void, as in the ledger', salesCase],
-    ['reg_locked_month_void_purchases_v12', 'v12: a receipt voided after its month was locked stays in its purchase report, with its average price, and is taken back on the day of the void', purchaseCase],
-    ['reg_locked_month_void_left_out_v12', 'v12: a document whose voucher was still a draft leaves its locked day with it, and a voided remittance keeps the stock value of the day', leftOutCase],
-    ['reg_locked_month_void_project_v12', 'v12: the profit of a project counts neither an invoice voided after its month was locked nor its void', projectCase],
-  ];
   for (const [id, name, run] of cases) {
     if (!shouldRun(id, 'accounting', 'lock', 'reports', 'void', 'package7')) continue;
     await runCase(results, id, name, () => inFiscalSandbox(async () => {
@@ -231,4 +228,13 @@ export async function runLockedMonthVoidTests(shouldRun: ShouldRun): Promise<Tes
     }));
   }
   return results;
+}
+
+export async function runLockedMonthVoidTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
+  return runLockedCases(shouldRun, [
+    ['reg_locked_month_void_sales_v12', 'v12: an invoice and a return voided after their month was locked stay in its sales and VAT reports and are taken back on the day of the void, as in the ledger', salesCase],
+    ['reg_locked_month_void_purchases_v12', 'v12: a receipt voided after its month was locked stays in its purchase report, with its average price, and is taken back on the day of the void', purchaseCase],
+    ['reg_locked_month_void_left_out_v12', 'v12: a document whose voucher was still a draft leaves its locked day with it, and a voided remittance keeps the stock value of the day', leftOutCase],
+    ['reg_locked_month_void_project_v12', 'v12: the profit of a project counts neither an invoice voided after its month was locked nor its void', projectCase],
+  ]);
 }

@@ -12,6 +12,7 @@ import { documentEventAmounts } from './documentEventAmount.js';
 import { OutboxService } from '../events/outboxService.js';
 import { VoucherSyncService } from '../accounting/voucherSync.service.js';
 import { syncStockAdjustmentVoucher } from '../accounting/stockAdjustmentVoucher.js';
+import { syncPurchaseReturnVoucher } from '../accounting/purchaseReturnVoucher.js';
 import { createWarehouseResolver } from '../inventory/warehouseResolver.js';
 import { assertBookStocksUnchanged, assertStockCountLines } from '../inventory/stockCountSheet.js';
 import { sortIdsForLocking } from '../../lib/lockOrder.js';
@@ -32,6 +33,8 @@ import { assertStandaloneProductionReceipt } from './standaloneProductionReceipt
 import { assertReturnWithinSold, parseReturnOfDocumentId, resolveSalesReturnUnitCosts } from './salesReturnCost.js';
 import { enforceReturnInvoiceTerms } from './salesReturnPrice.js';
 import { resolveReturnVatFromInvoice } from './salesReturnVat.js';
+import { assertPurchaseReturnRecord, assertSupplierOfReceipt, purchaseReturnTerms } from './purchaseReturn/purchaseReturnTerms.js';
+import { PURCHASE_RETURN_TYPE } from '../../lib/documents/purchaseReturn.js';
 import { applyDocumentLeadLink, documentLeadLinkOf, lockLeadsForDocumentLink, type LockedDocumentLeads } from '../crm/leadProforma.js';
 import type { DbClient, CreateDocumentInput, UpdateDocumentInput } from './types.js';
 import { releaseReservationsForDocument, type ProjectReservationRelease } from './projectReservationRelease.js';
@@ -45,7 +48,7 @@ import { assertOutflowWithinSellable } from './documentSellableGate.js';
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
 import { assertDocumentNotInReview } from './documentReviewLock.js';
 import { assertNoOpenSiteOrder } from './siteOrderLock.js';
-import { assertReturnPartyOfInvoice, hasPricedLine, linkKnownDocumentParty, parseDocumentPartyId, resolveDocumentParty, returnInvoicePartyId } from './documentParty.js';
+import { assertReturnPartyOfInvoice, documentVoucherPartyId, hasPricedLine, linkKnownDocumentParty, parseDocumentPartyId, resolveDocumentParty, returnInvoicePartyId } from './documentParty.js';
 import { documentAuditSnapshot, logDocumentCreated, type DocumentAuditActor, type DocumentAuditChange } from './documentAudit.js';
 import { assertLiveRecipient, documentRecipientInput } from './documentRecipient.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
@@ -436,9 +439,10 @@ export class DocumentCreationService {
 
     // v7.0.81 (TD-230): پیوند برگشت از فروش به فاکتور فروش اصلی
     const returnOfDocumentId = parseReturnOfDocumentId(body.returnOfDocumentId ?? body.return_of_document_id);
-    if (returnOfDocumentId !== null && docType !== 'return') {
-      throw new ValidationError('فاکتور مرجع فقط برای سند برگشت از فروش قابل ثبت است.');
+    if (returnOfDocumentId !== null && docType !== 'return' && docType !== PURCHASE_RETURN_TYPE) {
+      throw new ValidationError('سند مرجع فقط برای برگشت از فروش و برگشت از خرید قابل ثبت است.');
     }
+    assertPurchaseReturnRecord(docType, docStatus, returnOfDocumentId);
 
     // v7.0.103 (TD-191) / v10.0.260 (TD-1136): هزینه ارسال و کارمزد فقط روی فاکتور فروش، نامنفی
     const serviceChargeAmount = resolveServiceCharge(docType, body.serviceChargeAmount);
@@ -489,17 +493,22 @@ export class DocumentCreationService {
       const finalNotes = notes || '';
       // v9.0.273 (TD-788، تصمیم ت۱۰ الف): برگشت با فاکتور مرجع ارز، نرخ و قیمت خالص هر واحد را از همان فاکتور می‌گیرد؛
       // مقدار دیگر در بدنه ۴۲۲. فاکتور نهایی دیگر عوض نمی‌شود و ابطالش با برگشت زنده رد می‌شود (TD-773)، پس خواندن بی قفل بس است
-      const returnTerms = returnOfDocumentId !== null
-        ? await enforceReturnInvoiceTerms(tx, returnOfDocumentId, { currency, rate: body, lines: docLines || [] })
+      // v12: goods that go back to their supplier take the terms of their receipt, which is locked here
+      const supplierReturn = docType === PURCHASE_RETURN_TYPE && returnOfDocumentId !== null
+        ? await purchaseReturnTerms(tx, returnOfDocumentId, { date: normalizedDocDate, currency, rate: body, location: docLocation, lines: docLines || [] })
         : null;
+      const soldInvoiceId = supplierReturn ? null : returnOfDocumentId;
+      const returnTerms = supplierReturn ?? (soldInvoiceId !== null
+        ? await enforceReturnInvoiceTerms(tx, soldInvoiceId, { currency, rate: body, lines: docLines || [] })
+        : null);
       const docCurrency = returnTerms?.currency ?? (currency || 'IRR');
       const lines = returnTerms?.lines ?? docLines;
       // v8.0.8 (TD-253): برگشت نهایی با فاکتور مرجع از مانده قابل برگشت همان فاکتور بیشتر نمی‌شود؛ از v9.0.274 (TD-774) پیش از
       // مالیات، چون قفل فاکتور برگشت‌های هم‌زمان را پشت سر هم می‌گذارد و مالیات هر برگشت از خالص برگشت‌های نهایی قبلی است
-      if (returnOfDocumentId !== null && docStatus === 'final') await assertReturnWithinSold(tx, returnOfDocumentId, lines);
+      if (soldInvoiceId !== null && docStatus === 'final') await assertReturnWithinSold(tx, soldInvoiceId, lines);
       // v9.0.274 (TD-774، تصمیم ت۵ الف): مالیات برگشتِ دارای فاکتور مرجع به نسبت از مالیات همان فاکتور
-      const docVat = returnOfDocumentId !== null
-        ? await resolveReturnVatFromInvoice(tx, { invoiceId: returnOfDocumentId, returnId: null, lines, input: body, currency: docCurrency })
+      const docVat = soldInvoiceId !== null
+        ? await resolveReturnVatFromInvoice(tx, { invoiceId: soldInvoiceId, returnId: null, lines, input: body, currency: docCurrency })
         : resolveDocumentVat({ docType, input: body, lines: lines || [], currency: docCurrency });
       const docExchangeRate = resolveDocumentExchangeRate({
         currency: docCurrency,
@@ -508,10 +517,10 @@ export class DocumentCreationService {
       // v9.0.336 (TD-778، تصمیم ت۶ الف): طرف حساب با شناسه؛ برگشت با فاکتور مرجع طرف حساب همان فاکتور را می‌گیرد
       const party = await resolveDocumentParty(tx, {
         docType,
-        partyId: requestedPartyId === undefined && returnOfDocumentId !== null
+        partyId: (supplierReturn || requestedPartyId === undefined) && returnOfDocumentId !== null
           ? await returnInvoicePartyId(tx, returnOfDocumentId)
           : requestedPartyId,
-        buyerName: finalBuyerName,
+        buyerName: supplierReturn ? supplierReturn.receipt.buyerName ?? '' : finalBuyerName,
       });
       if (returnOfDocumentId !== null && requestedPartyId !== undefined) {
         await assertReturnPartyOfInvoice(tx, returnOfDocumentId, party.partyId);
@@ -519,9 +528,10 @@ export class DocumentCreationService {
       // v11 phase 6.1b (C8, S16): a document registered as final follows the finalize rule (a known party or none)
       if (docStatus === 'final') {
         party.partyId = await linkKnownDocumentParty(tx, {
-          docType, partyId: party.partyId, buyerName: finalBuyerName, pricedLines: hasPricedLine((lines || []).map(l => ({ price: l.unit_price ?? l.unitPrice ?? l.price, quantity: l.quantity, discount: l.discount }))),
+          docType, partyId: party.partyId, buyerName: party.buyerName, pricedLines: hasPricedLine((lines || []).map(l => ({ price: l.unit_price ?? l.unitPrice ?? l.price, quantity: l.quantity, discount: l.discount }))),
         });
       }
+      if (supplierReturn) assertSupplierOfReceipt(supplierReturn.receipt, party.partyId, requestedPartyId);
       await assertLiveRecipient(tx, recipientPersonnelId);
 
       const [insertedDoc] = await tx.insert(documents).values({
@@ -714,6 +724,7 @@ export class DocumentCreationService {
               targetLoc,
               // v8.0.4 (TD-257): مجوز تاریخ گذشته فقط از actor (بررسی مجوز در مسیر)، هرگز از بدنه درخواست
               allowBackdate: actor.allowBackdate === true,
+              costToSupplier: supplierReturn?.costs.get(item),
             });
           }
 
@@ -796,6 +807,8 @@ export class DocumentCreationService {
           await VoucherSyncService.syncPurchaseInvoiceVoucher(docId, { username: user, strict: isStrict }, tx);
         } else if (['remittance', 'waste', 'return'].includes(docType)) {
           await VoucherSyncService.syncWarehouseDocumentVoucher(docId, { username: user, strict: isStrict }, tx);
+        } else if (docType === PURCHASE_RETURN_TYPE) {
+          await syncPurchaseReturnVoucher(docId, await documentVoucherPartyId(tx, party), { userId: actor.userId, username: user }, tx);
         } else if (docType === 'audit') {
           // v8.0.3 (TD-255): کسری/اضافی انبارگردانی با بهای کاردکس به «کسری و اضافات انبار» (سند پیش‌نویس)
           await syncStockAdjustmentVoucher({
