@@ -196,7 +196,8 @@ export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'fin
   if (names.length > 0) {
     list.push(`از برنامهٔ پروژه ${names.join('، ')} وارد انبار نشده و هزینه بر واحدهای واردشده تقسیم شده است. اگر بقیه هم وارد شود، بهای هر واحد و سود عوض می‌شود.`);
   }
-  if (row.finished && notes.issues === 0 && isZeroAmount(row.cost.workInProgress)) list.push('هیچ ماده‌ای از انبار به نام این پروژه بیرون نرفته است، پس هزینهٔ پروژه کمتر از واقع دیده می‌شود.');
+  const cameIn = row.products.some(product => fin(product.delivered).add(product.sentBack).isPositive());
+  if (row.finished && cameIn && notes.issues === 0 && isZeroAmount(row.cost.workInProgress)) list.push('هیچ ماده‌ای از انبار به نام این پروژه بیرون نرفته است، پس هزینهٔ پروژه کمتر از واقع دیده می‌شود.');
   if (notes.issuesWithoutCost > 0) list.push(`${formatPersianNumber(notes.issuesWithoutCost)} ردیف از مواد این پروژه بهایی ندارد و با مبلغ صفر شمرده شده است.`);
   if (notes.unratedInvoices.length > 0) {
     list.push(`فاکتور ارزی بی نرخ تبدیل در فروش این پروژه نیست: ${notes.unratedInvoices.map(formatPersianCode).join('، ')}.`);
@@ -321,12 +322,12 @@ export function projectProfitProductSheet(report: ProjectProfitReport, params: P
     title: 'محصول‌های هر پروژه',
     meta: [...projectProfitMeta(params), ['مبلغ‌ها', 'ریال']],
     columns: [
-      'کد پروژه', 'پروژه', 'کد کالا', 'کالا', 'واحد', 'برنامه', 'واردشده به انبار', 'فروش با فاکتور پروژه', 'فروش از انبار (برآورد)', 'ضایعات', 'از آن: برآورد', 'خروج دیگر', 'مانده در انبار',
+      'کد پروژه', 'پروژه', 'کد کالا', 'کالا', 'واحد', 'برنامه', 'واردشده به انبار، پس از کسر برگشت', 'برگشت به کارگاه', 'فروش با فاکتور پروژه', 'فروش از انبار (برآورد)', 'ضایعات', 'از آن: برآورد', 'خروج دیگر', 'مانده در انبار',
       'بهای هر واحد بی دستمزد', 'بهای هر واحد با دستمزد', 'مبلغ فروش', 'سود بی دستمزد', 'سود با دستمزد',
     ],
     rows: report.rows.flatMap(row => row.products.map((product): ReportCell[] => [
       row.projectCode, row.title, product.code, product.name, product.unit ?? '',
-      ...[product.planned, product.delivered, product.soldLinked, product.soldEstimated, product.wasted, product.wastedEstimated, product.otherOut, product.inStock].map(amount),
+      ...[product.planned, product.delivered, product.sentBack, product.soldLinked, product.soldEstimated, product.wasted, product.wastedEstimated, product.otherOut, product.inStock].map(amount),
       amount(product.unitCost?.withoutWages), amount(product.unitCost?.withWages), amount(product.sales),
       amount(product.profit?.withoutWages), amount(product.profit?.withWages),
     ])),

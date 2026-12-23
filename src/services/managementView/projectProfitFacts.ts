@@ -80,6 +80,8 @@ export interface ProjectVoucherRow {
   projectId: number;
   /** the voucher itself; a manual one may name two projects, when an amount moves from one to the other */
   voucherId: number;
+  /** ISO day */
+  day: string;
   accountId: number;
   /** `receipt`: what the voucher of a production receipt writes beside the work in progress, which is no cost */
   source: 'manual' | 'receipt' | 'automatic';
@@ -242,7 +244,8 @@ async function readUnratedInvoices(projectIds: number[]): Promise<Map<number, Un
 
 /**
  * The voucher rows that name a project on an expense or cost-of-sales account, drafts too (automatic vouchers stay drafts
- * until they are approved), of every voucher that names one of these projects; not those of closing and opening a year. What
+ * until they are approved), of every voucher that names one of these projects, and of every other voucher of a project beside
+ * them there, as what its receipts left decides what its row is; not those of closing and opening a year. What
  * the voucher of a production receipt writes beside the work in progress («اختلاف بهای تولید») is told by the receipt behind
  * the voucher, as the account may be mapped to another one later. The work in progress account is read from manual vouchers
  * alone, as the issues and receipts behind its automatic ones are counted from the warehouse. A voucher and the reversal of
@@ -253,13 +256,16 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> 
   const manual = sql`COALESCE(NULLIF(${journalVouchers.referenceModule}, ''), 'manual') = 'manual'`;
   const onWip = wip ? sql`${journalVoucherItems.accountId} = ${wip.id}` : sql`false`;
   const amount = sql`(${voucherItemReportAmountSql(journalVoucherItems.debit)} - ${voucherItemReportAmountSql(journalVoucherItems.credit)})`;
-  const named = orm.select({ id: journalVoucherItems.voucherId }).from(journalVoucherItems).where(and(
-    eq(journalVoucherItems.isDeleted, 0), eq(journalVoucherItems.detailedType, 'project'), inArray(journalVoucherItems.detailedId, projectIds),
-  ));
+  const ofProject = and(eq(journalVoucherItems.isDeleted, 0), eq(journalVoucherItems.detailedType, 'project'), isNotNull(journalVoucherItems.detailedId));
+  const vouchersNaming = (condition: SQL) => orm.select({ id: journalVoucherItems.voucherId }).from(journalVoucherItems).where(and(ofProject, condition));
+  const beside = await orm.selectDistinct({ id: journalVoucherItems.detailedId }).from(journalVoucherItems)
+    .where(and(ofProject, inArray(journalVoucherItems.voucherId, vouchersNaming(inArray(journalVoucherItems.detailedId, projectIds)))));
+  if (beside.length === 0) return [];
   const rows = orm.select({
     voucherId: sql<number>`${journalVouchers.id}`.as('voucher_id'),
     projectId: sql<number>`${journalVoucherItems.detailedId}`.as('project_id'),
     accountId: sql<number>`${journalVoucherItems.accountId}`.as('account_id'),
+    day: sql<string>`${journalVouchers.date}`.as('day'),
     manual: sql<boolean>`${manual}`.as('manual'),
     onWip: sql<boolean>`${onWip}`.as('on_wip'),
     amount: sql<string>`${amount}`.as('amount'),
@@ -268,8 +274,8 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> 
     .innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
     .innerJoin(accounts, eq(accounts.id, journalVoucherItems.accountId))
     .where(and(
-      eq(journalVoucherItems.isDeleted, 0), eq(journalVouchers.isDeleted, 0), isNull(journalVouchers.sourceFiscalYear),
-      eq(journalVoucherItems.detailedType, 'project'), isNotNull(journalVoucherItems.detailedId), inArray(journalVoucherItems.voucherId, named),
+      ofProject, eq(journalVouchers.isDeleted, 0), isNull(journalVouchers.sourceFiscalYear),
+      inArray(journalVoucherItems.voucherId, vouchersNaming(inArray(journalVoucherItems.detailedId, beside.map(row => num(row.id))))),
       sql`((${onWip} AND ${manual}) OR (NOT ${onWip} AND ${inArray(accounts.accountType, [...EXPENSE_ACCOUNT_TYPES])}))`,
     ));
   const res = await orm.execute(sql`WITH RECURSIVE project_rows AS (${rows}),
@@ -280,7 +286,7 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> 
         JOIN journal_vouchers v ON v.id = c.cur_id
         JOIN documents d ON d.id = v.source_document_id AND d.type = 'production_receipt')
     SELECT p.project_id, r.root_id, p.account_id, p.on_wip, bool_or(o.voucher_id IS NOT NULL) AS of_receipt, bool_and(p.manual) AS manual,
-           SUM(p.amount)::text AS amount
+           MIN(p.day) AS day, SUM(p.amount)::text AS amount
       FROM project_rows p
       JOIN roots r ON r.voucher_id = p.voucher_id
       LEFT JOIN of_receipts o ON o.voucher_id = p.voucher_id
@@ -289,6 +295,7 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> 
   return (res.rows as Array<Record<string, unknown>>).map(row => ({
     projectId: num(row.project_id),
     voucherId: num(row.root_id),
+    day: String(row.day ?? ''),
     accountId: num(row.account_id),
     source: row.of_receipt === true ? 'receipt' : row.manual === true ? 'manual' : 'automatic',
     onWorkInProgress: row.on_wip === true,

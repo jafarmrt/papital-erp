@@ -26,6 +26,12 @@ export async function runProjectProfitReportTests(shouldRun: ShouldRun): Promise
     ['reg_project_profit_typed_cost_and_waste_v12',
       'v12: a receipt at a cost other than the real one adds nothing to the cost of its project, whatever account its difference is on, and waste that names no project is an estimated loss while a remittance is only named',
       ['reports', 'projects', 'accounting', 'mapping', 'package11', 'v12'], typedCostCase],
+    ['reg_project_profit_batches_v12',
+      'v12: a project that delivers in two batches keeps the sale of the first one, and bought goods of the same item allocated in two halves are its materials and not its own products',
+      ['reports', 'projects', 'package11', 'v12'], batchesCase],
+    ['reg_project_profit_cleared_difference_v12',
+      'v12: clearing the cost difference of a receipt against another account of the project changes no cost, and a voucher that names two projects gives the same figures for one project and in the list',
+      ['reports', 'projects', 'accounting', 'package11', 'v12'], clearedCase],
     ['reg_project_profit_list_and_access_v12',
       'v12: the list of projects is searched, filtered, sorted and paged on the server with the totals of every row, and needs its own key, which no ready-made role holds',
       ['reports', 'projects', 'permission', 'paging', 'package11', 'v12'], listCase],
@@ -235,6 +241,79 @@ async function typedCostCase(h: Harness, wrong: string[]): Promise<string> {
   await voucher(h, f, [{ accountId: Number(variance?.id), amount: 200, projectId }, { accountId: cash, amount: -200 }]);
   expectSame(wrong, 'an expense registered by hand on 6005 beyond it', await onVariance(), [1_100, 11_100, 4_000]);
   return 'the 4,000 between the typed and the real cost is in no figure under any mapping, also when it is cleared by hand; 3 rings to waste cost 3,240 and one on a remittance 1,080';
+}
+
+async function batchesCase(h: Harness, wrong: string[]): Promise<string> {
+  const f = await fixture(h);
+  const material = await f.item(100, 1_000);
+  const figures = async (projectId: number) => {
+    const row = await profitOf(h, projectId);
+    const [{ delivered: cameIn, sentBack, soldLinked, soldEstimated, inStock }] = row.products;
+    return [cameIn, sentBack, soldLinked, soldEstimated, inStock, row.sales.total, row.profit?.withoutWages].map(value => (value === undefined ? null : Number(value)));
+  };
+  // 15 at 1,000: ten are sold at 2,000 before another project makes ten of the same ring, and the last five on an invoice of the project
+  const ring = await f.item(0, 0);
+  const projectId = await project(h, f, [[ring, 15]]);
+  await allocate(h, f, projectId, material, 15);
+  await delivered(h, f, projectId, [{ itemId: ring, quantity: 10 }]);
+  await recorded(h, f, 'invoice', ring, 10, 2_000);
+  const second = await project(h, f, [[ring, 10]]);
+  await allocate(h, f, second, material, 10);
+  await delivered(h, f, second, [{ itemId: ring, quantity: 10 }]);
+  await delivered(h, f, projectId, [{ itemId: ring, quantity: 5 }]);
+  await recorded(h, f, 'invoice', ring, 5, 3_000, { projectId });
+  expectSame(wrong, 'the project of two batches', await figures(projectId), [15, 0, 5, 10, 0, 35_000, 20_000]);
+  expectSame(wrong, 'the project beside it', await figures(second), [10, 0, 0, 0, 10, 0, null]);
+
+  // ten rings bought at 1,000 and finished in two halves
+  const bare = await f.item(10, 1_000);
+  const finishing = await project(h, f, [[bare, 10]]);
+  for (let half = 0; half < 2; half += 1) {
+    await allocate(h, f, finishing, bare, 5);
+    await delivered(h, f, finishing, [{ itemId: bare, quantity: 5 }]);
+  }
+  await recorded(h, f, 'invoice', bare, 10, 2_000, { projectId: finishing });
+  // the first half came in at 500, half of its material for ten, so the second one left at the average of 750: 5,000 and 3,750
+  expectSame(wrong, 'bought goods finished in two halves', await figures(finishing), [10, 0, 10, 0, 0, 20_000, 11_250]);
+  return 'of 15 rings in two batches 10 are sold from stock and 5 on the invoice of the project, for a profit of 20,000; ten bought rings finished in two halves are ten products, sold for 11,250 above their material';
+}
+
+async function clearedCase(h: Harness, wrong: string[]): Promise<string> {
+  const f = await fixture(h);
+  const { expense, cash, wip } = await accountIds(h);
+  const [found] = await h.q(`SELECT id FROM accounts WHERE code = '6005' AND is_deleted = 0`);
+  const variance = Number(found?.id);
+  const material = await f.item(100, 1_000);
+  /** ten rings of 10,000 of material, delivered at a cost `more` above it */
+  const typed = async (more: number) => {
+    const ring = await f.item(0, 0);
+    const projectId = await project(h, f, [[ring, 10]]);
+    await allocate(h, f, projectId, material, 10);
+    await delivered(h, f, projectId, [{ itemId: ring, quantity: 10, unitPrice: 1_000 + more / 10 }], 'آزمون بهای دیگر');
+    return projectId;
+  };
+  const costs = async (projectId: number) => {
+    const row = await profitOf(h, projectId);
+    const inList = (await listed(h, `search=${encodeURIComponent(row.projectCode)}`)).rows.find(r => r.projectId === projectId);
+    expectSame(wrong, `the row of project ${projectId} in the list`, inList, row);
+    return [row.cost.expenses, row.cost.workInProgress, row.cost.withoutWages, row.notes.withdrawnByHand, row.notes.clearedDifference].map(Number);
+  };
+  const first = await typed(4_000);
+  await voucher(h, f, [{ accountId: expense, amount: 4_000, projectId: first }, { accountId: cash, amount: -4_000 }]);
+  expectSame(wrong, 'an expense beside a typed cost', await costs(first), [4_000, 0, 14_000, 0, 0]);
+  await voucher(h, f, [{ accountId: variance, amount: 4_000, projectId: first }, { accountId: expense, amount: -4_000, projectId: first }]);
+  expectSame(wrong, 'the difference cleared by the account of the expense', await costs(first), [4_000, 0, 14_000, 0, 0]);
+
+  // one voucher at the end of the month for two projects, the first with 4,000 of material after its receipt
+  const [second, third] = [await typed(4_000), await typed(3_000)];
+  await allocate(h, f, second, material, 4);
+  await voucher(h, f, [
+    { accountId: variance, amount: 4_000, projectId: second }, { accountId: variance, amount: 3_000, projectId: third },
+    { accountId: wip, amount: -4_000, projectId: second }, { accountId: cash, amount: -3_000 },
+  ]);
+  expectSame(wrong, 'the difference cleared by the work in progress of the project', await costs(second), [0, 0, 14_000, 0, 0]);
+  expectSame(wrong, 'the other project of the voucher', await costs(third), [0, 0, 10_000, 0, 3_000]);
+  return 'a typed cost 4,000 above the real one is cleared against an expense or the work in progress of the project without a change of its 14,000 of cost, also in a voucher of two projects';
 }
 
 async function listCase(h: Harness, wrong: string[]): Promise<string> {

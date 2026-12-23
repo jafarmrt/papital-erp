@@ -72,9 +72,9 @@ function kindOfUse(row: ItemMovement, sales: Map<string, NetSale>): StockUse {
   if (row.type === 'in') {
     return kind === 'production_receipt' && row.documentProjectId !== null ? { kind: 'delivery', projectId: row.documentProjectId } : { kind: 'arrival' };
   }
-  if (row.allocationProjectId !== null) return { kind: 'project_issue', projectId: row.allocationProjectId, waste: false };
+  if (row.allocationProjectId !== null) return { kind: 'project_issue', projectId: row.allocationProjectId, by: 'allocation' };
   if (consumesProjectReservation(kind) && row.documentProjectId !== null) {
-    return { kind: 'project_issue', projectId: row.documentProjectId, waste: kind === 'waste' };
+    return { kind: 'project_issue', projectId: row.documentProjectId, by: kind === 'waste' ? 'waste' : 'remittance' };
   }
   if (kind === 'waste') return { kind: 'waste' };
   // a sale no report turns into rials (foreign, without a rate) leaves the stock without an amount
@@ -141,22 +141,40 @@ const positive = (value: FinancialDecimal): FinancialDecimal => (value.isPositiv
 
 /**
  * A production receipt at a cost other than the real one leaves the difference on an account of the project. That is no cost
- * of it, and neither is the manual voucher that clears the difference again: only what goes beyond it is.
+ * of it, and neither is the manual voucher that clears the difference again: what the same voucher takes from another account
+ * of the project, or puts on one, only moves the difference, the rest is named, and only what goes beyond the difference
+ * counts. A voucher from before the day of the receipt clears nothing.
  */
 function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: ProjectVoucherRow[]; cleared: Map<number, FinancialDecimal> } {
-  const keyOf = (row: ProjectVoucherRow) => `${row.projectId}|${row.accountId}`;
+  const keyOf = (row: ProjectVoucherRow, above: boolean) => `${row.projectId}|${row.accountId}|${above ? 'above' : 'below'}`;
+  /** what receipts left above and below zero, each apart, as each is cleared by a voucher of its own */
   const left = new Map<string, FinancialDecimal>();
-  for (const row of rows) if (row.source === 'receipt') left.set(keyOf(row), (left.get(keyOf(row)) ?? fin(0)).add(row.amount));
   const cleared = new Map<number, FinancialDecimal>();
-  const counted = rows.filter(row => row.source !== 'receipt').map(row => {
-    const difference = left.get(keyOf(row)) ?? fin(0);
-    if (row.source !== 'manual' || row.onWorkInProgress || row.amount.isZero() || difference.isZero() || row.amount.isPositive() === difference.isPositive()) return row;
-    const off = lesser(row.amount.abs(), difference.abs());
-    const signed = row.amount.isPositive() ? off : off.negate();
-    left.set(keyOf(row), difference.add(signed));
+  const counted = rows.filter(row => row.source !== 'receipt').map(row => ({ ...row }));
+  const manual = counted.filter(row => row.source === 'manual');
+  const besideIt = groupBy(manual, row => row.voucherId);
+  /** brings the amount nearer to zero */
+  const lessen = (row: ProjectVoucherRow, by: FinancialDecimal) => { row.amount = row.amount.isPositive() ? row.amount.subtract(by) : row.amount.add(by); };
+  const inOrder = [...rows.filter(row => row.source === 'receipt'), ...manual.filter(row => !row.onWorkInProgress)];
+  for (const row of inOrder.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
+    const above = row.amount.isPositive();
+    if (row.source === 'receipt') {
+      left.set(keyOf(row, above), (left.get(keyOf(row, above)) ?? fin(0)).add(row.amount.abs()));
+      continue;
+    }
+    const difference = left.get(keyOf(row, !above)) ?? fin(0);
+    let off = lesser(row.amount.abs(), difference);
+    if (!off.isPositive()) continue;
+    left.set(keyOf(row, !above), difference.subtract(off));
+    lessen(row, off);
+    for (const other of besideIt.get(row.voucherId) ?? []) {
+      if (other.projectId !== row.projectId || other.amount.isZero() || other.amount.isPositive() === above) continue;
+      const moved = lesser(other.amount.abs(), off);
+      lessen(other, moved);
+      off = off.subtract(moved);
+    }
     cleared.set(row.projectId, (cleared.get(row.projectId) ?? fin(0)).add(off));
-    return { ...row, amount: row.amount.subtract(signed) };
-  });
+  }
   return { rows: counted, cleared };
 }
 

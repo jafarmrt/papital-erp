@@ -130,7 +130,7 @@ describe('project profit: lines and Excel (v12)', () => {
     expect(sheet.meta).toEqual([['پروژه‌ها', 'همه'], ['مبلغ‌ها', 'ریال']]);
 
     const products = projectProfitProductSheet(report(), { search: 'انگشتر', state: 'finished' });
-    expect(products.rows).toEqual([['PRJ-7', 'انگشتر فیروزه', 'R-1', 'انگشتر', 'عدد', 10, 10, 4, 3, 0, 0, 0, 3, 680_000, 1_080_000, 17_400_000, 12_640_000, 9_840_000]]);
+    expect(products.rows).toEqual([['PRJ-7', 'انگشتر فیروزه', 'R-1', 'انگشتر', 'عدد', 10, 10, 0, 4, 3, 0, 0, 0, 3, 680_000, 1_080_000, 17_400_000, 12_640_000, 9_840_000]]);
     expect(products.columns).toHaveLength(products.rows[0].length);
     expect(products.meta).toEqual([['پروژه‌ها', 'تمام‌شده'], ['جست‌وجو', 'انگشتر'], ['مبلغ‌ها', 'ریال']]);
     expect(projectProfitFileName('2026-12-23')).toBe('سود-پروژه‌ها-۱۴۰۵-۱۰-۰۲.xlsx');
@@ -242,13 +242,15 @@ describe('profit card of a project page (v12)', () => {
   });
 
   it('shows the cost of one unit and the profit of a finished project', async () => {
-    fetchJson.mockResolvedValue(finished({ wastedCost: pair(680_000, 1_080_000) }));
+    const [ring] = finished().products;
+    fetchJson.mockResolvedValue(finished({ wastedCost: pair(680_000, 1_080_000), products: [{ ...ring, sentBack: '2' }] }));
     render(card());
     const cost = await screen.findByRole('table', { name: 'هزینهٔ پروژه' });
     expect(fetchJson.mock.calls.map(([url]) => url)).toEqual(['/reports/project-profit/7']);
     expect(within(cost).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['هزینه', 'جمع (ریال)', 'هر عدد (ریال)']);
     expect(cellsOf(within(cost).getAllByRole('row').at(-1)!)).toEqual(['بهای ۱۰ عدد، با دستمزد', '۱۰٬۸۰۰٬۰۰۰', '۱٬۰۸۰٬۰۰۰']);
     expect(screen.getByText('منهای بهای محصولی که ضایع شد')).toBeTruthy();
+    expect(screen.getByText('پس از کسر ۲ برگشت به کارگاه')).toBeTruthy();
     expect(screen.queryByText('تا امروز')).toBeNull();
   });
 

@@ -125,6 +125,7 @@ function ProductRow({ product, money }: { product: ProjectProfitProduct; money: 
       <td className={NUMBER}>
         {number(product.delivered)}
         <span className={`${SMALL} font-sans`}>از {number(product.planned)} {product.unit ?? ''}</span>
+        {!isZeroAmount(product.sentBack) && <span className={`${SMALL} font-sans`}>پس از کسر {number(product.sentBack)} برگشت به کارگاه</span>}
       </td>
       <td className={NUMBER}>
         {number(fin(product.soldLinked).add(product.soldEstimated).toString())}
