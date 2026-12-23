@@ -103,6 +103,14 @@ describe('final purchase list of a project: converted quantities', () => {
     const lacking = projectShortages(sections, PRODUCTS, [CLAY], view);
     expect(sections.map((sec, i) => buildSectionPurchaseList(sec, i, [CLAY], view, lacking).map(purchaseQtyOf))).toEqual([[{ qty: 0.4, unit: 'کیلوگرم' }], [{ qty: 0.4, unit: 'کیلوگرم' }]]);
   });
+
+  it('orders nothing for a section when the project does not lack the item, also in a unit without a known size', () => {
+    const beads = { id: 2, code: 'BD-1', name: 'مهره', unit: 'عدد', current_stock: 500 } as unknown as Item;
+    const sections = whole({ itemCode: 'BD-1', name: 'مهره', unit: 'ریسه', requiredQty: 2, status: 'available' });
+    const view = viewOf(sections, [beads], { stock: 500, freeForProject: 500 });
+    expect(buildConsolidatedPurchaseList(sections, PRODUCTS, [beads], [], view)).toEqual([]);
+    expect(buildSectionPurchaseList(sections[0], 0, [beads], view, projectShortages(sections, PRODUCTS, [beads], view))).toEqual([]);
+  });
 });
 
 const PROJECT = { id: 5, project_code: 'PRJ-5', title: 'سفارش' } as unknown as ProductionProject;
@@ -132,6 +140,12 @@ describe('order window of a project: the item unit', () => {
     expect(wrongRate.getByText(/۴۰ گرم برابر ۰٫۰۴ کیلوگرم است/)).toBeTruthy();
     cleanup();
     expect(openModal(listOf(whole(inKg(40))), [CLAY]).queryByText(/برابر/)).toBeNull();
+    cleanup();
+    // the order button of the section opens the same window with the same line
+    const sections = whole({ requiredQty: 40, convertedUnit: 'کیلوگرم', conversionRate: 1, convertedQty: 40 });
+    const view = viewOf(sections, [CLAY]);
+    const fromSection = openModal(buildSectionPurchaseList(sections[0], 0, [CLAY], view, projectShortages(sections, PRODUCTS, [CLAY], view)), [CLAY]);
+    expect(fromSection.getByText(/۴۰ گرم برابر ۰٫۰۴ کیلوگرم است/)).toBeTruthy();
   });
 
   it('asks for the quantity when the unit of the need has no known size', async () => {

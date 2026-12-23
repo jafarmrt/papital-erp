@@ -14,7 +14,6 @@ import { OrderPriceWarning } from './OrderPriceNotice';
 import { orderPriceOverruns } from '../../lib/procurement/orderPriceLimit';
 import { requisitionRowRemaining } from '../../lib/procurement/requisitionFields';
 import { overOrdersFromError } from '../../lib/procurement/overOrderError';
-import { itemUnitsFromError } from '../../lib/procurement/purchaseUnitError';
 import { lineAmount, REQUISITION_QTY_SCALE, sumAmounts } from '../../lib/procurement/procurementNumbers';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
@@ -109,9 +108,6 @@ export function SplitOrderModal({
     });
     return map;
   }, [requisitionItems]);
-
-  // v12: the unit the item has now, for an item whose unit was changed after the requisition; the server names it
-  const [newUnits, setNewUnits] = useState<Record<number, string>>({});
 
   // Packages state (lower section) - Starts with Package #1
   const [packages, setPackages] = useState<SplitPackage[]>(() => {
@@ -373,7 +369,7 @@ export function SplitOrderModal({
           unitPrice: Number(i.unitPrice || 0),
           ...donatedField(i),
           // the unit stored on the row, not the form's «عدد» for a row without one: the server compares it with the item's
-          unit: newUnits[i.itemId] ?? (requisitionItems.find(r => r.id === i.reqItemId)?.unit || undefined)
+          unit: requisitionItems.find(r => r.id === i.reqItemId)?.unit || undefined
         }))
       }));
 
@@ -403,8 +399,6 @@ export function SplitOrderModal({
     } catch (err: any) {
       // v10.0.252 (OBS-R2-37): سفارش بیش از مانده‌ای که فقط سرور دید، کادر دلیل را باز می‌کند
       setServerOverOrders(overOrdersFromError(err, id => requisitionItems.find(r => Number(r.itemId) === id)?.unit || 'عدد'));
-      const changed = itemUnitsFromError(err);
-      if (changed) setNewUnits(prev => ({ ...prev, ...changed }));
       toast.error(err.message || 'خطا در صدور سفارش‌های خرید');
     } finally {
       setIsSubmitting(false);
@@ -766,14 +760,7 @@ export function SplitOrderModal({
                                   <span className="font-bold text-slate-900 block">{it.itemName}</span>
                                   <span className="text-[11px] text-slate-400 font-mono">{formatPersianCode(it.itemCode)}</span>
                                 </td>
-                                <td className="p-2 text-center font-bold text-slate-600">
-                                  {newUnits[it.itemId] ?? it.unit}
-                                  {newUnits[it.itemId] && (
-                                    <p role="alert" className="mt-1 text-xs text-amber-900">
-                                      واحد این کالا اکنون «{newUnits[it.itemId]}» است و در درخواست «{it.unit}» بوده. مقدار و قیمت را به «{newUnits[it.itemId]}» بنویسید و دوباره ثبت کنید.
-                                    </p>
-                                  )}
-                                </td>
+                                <td className="p-2 text-center font-bold text-slate-600">{it.unit}</td>
                                 <td className="p-2 text-center">
                                   {/* v12 full review, package 5: the typed text stays until it is a number; before, «2.5» became 25 */}
                                   <DecimalInput

@@ -88,6 +88,22 @@ async function unitCase(h: Harness, wrong: string[]): Promise<string> {
   answered(wrong, 'deliver', await f.deliver(docId), 200);
   if (await f.stock(clay.id) !== 0.04) wrong.push(`stock after the delivery ${await f.stock(clay.id)}, expected 0.04`);
 
+  // the item's unit is changed after the approval: the quantity, the order limits and the approved price are all in the old
+  // unit, so nothing is ordered until the row is written again and approved
+  const moved = await f.item();
+  await h.q(`UPDATE items SET unit = 'گرم' WHERE id = $1`, [moved.id]);
+  const inGrams = await approvedRequisition(h, f, [{ ...formRow(moved, 1000, 500), unit: 'گرم' }]);
+  await h.q(`UPDATE items SET unit = 'کیلوگرم' WHERE id = $1`, [moved.id]);
+  const orderMoved = async (line: Record<string, unknown>) => h.post(`/api/procurement/requisitions/${inGrams.id}/convert-to-orders`, await orderBody(h, f, [{ itemId: moved.id, unitPrice: 500, ...line }]));
+  for (const line of [{ quantity: 1000, unit: 'گرم' }, { quantity: 1000, unit: 'کیلوگرم' }, { quantity: 1000 }, { quantity: 1, unit: 'کیلوگرم' }]) {
+    refused(wrong, `order ${JSON.stringify(line)} after the unit changed`, await orderMoved(line), 'REQUISITION_UNIT_CHANGED', [moved.name, 'گرم', 'کیلوگرم', 'بازگشایی']);
+  }
+  for (const action of ['cancel_order', 'reopen']) await f.action(inGrams.id, action);
+  const rewrite = (unit: string, qty: number) => h.put(`/api/procurement/requisitions/${inGrams.id}`, { items: [{ ...formRow(moved, qty, 500000), unit }] });
+  refused(wrong, 'edit that keeps the old unit', await rewrite('گرم', 1000), 'PURCHASE_UNIT_MISMATCH', ['۱ کیلوگرم', 'دوباره از فهرست']);
+  answered(wrong, 'edit in the new unit', await rewrite('کیلوگرم', 1), 200);
+  answered(wrong, 'order after the edit', await orderMoved({ quantity: 1, unit: 'کیلوگرم', unitPrice: 500000 }), 200);
+
   // two requisitions of one item, one written before the unit rule in another unit: the merge never adds grams to kilograms
   const a = await f.create(body(row(1, 'کیلوگرم')));
   const b = await f.create(body(row(500, 'کیلوگرم')));

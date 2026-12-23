@@ -662,7 +662,7 @@ export class ProcurementService {
         comment: 'تأیید هنگام صدور سفارش خرید',
         snapshotData: { id: req.id, code: req.code, totalAmount: Number(req.totalEstimatedAmount || 0), priority: req.priority, status: req.status },
       });
-      await assertOrderLinesInItemUnit(tx, orderGroups.flatMap(g => g.items || []));
+      await assertOrderLinesInItemUnit(tx, req, orderGroups.flatMap(g => g.items || []));
       const updatedItems = (Array.isArray(req.items) ? req.items : []).map(it => ({ ...it }));
       // v11 phase 7.2 (TD-1391): rows closed before this conversion take no new quantity (read once, before any change)
       const closedRows = new Set(updatedItems.filter(row => isClosedRequisitionRow(row)));

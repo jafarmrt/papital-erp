@@ -98,19 +98,3 @@ describe('split order quantities with decimals', () => {
     }
   });
 });
-
-// v12: the item's unit was renamed after the approval; the form says so, takes the quantity in the new unit and sends that unit
-describe('split order of an item whose unit changed after the approval', () => {
-  it('shows the unit the server names and sends it with the next submit', async () => {
-    fetchJson.mockRejectedValueOnce(Object.assign(new Error('unit changed'), { code: 'PURCHASE_UNIT_MISMATCH', details: { items: [{ itemId: 9, unit: 'عدد', itemUnit: 'بسته' }] } }));
-    renderModal();
-    fireEvent.change(screen.getByLabelText('تامین‌کننده'), { target: { value: 'تامین‌کننده الف' } });
-    submit();
-    await screen.findByText(/واحد این کالا اکنون «بسته» است/);
-    fireEvent.change(screen.getByLabelText('مقدار خرید سنگ فیروزه در بسته ۱'), { target: { value: '3' } });
-    submit();
-    await vi.waitFor(() => expect(fetchJson).toHaveBeenCalledTimes(2));
-    const body = JSON.parse(String((fetchJson.mock.calls[1][1] as { body: string }).body)) as { orderGroups: Array<{ items: unknown[] }> };
-    expect(body.orderGroups[0].items).toMatchObject([{ quantity: 3, unit: 'بسته' }]);
-  });
-});

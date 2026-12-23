@@ -81,7 +81,7 @@ export function assertDonatedLinesAreFree(docType: string, lines: readonly Donat
  * (`donated`). Before, only two forms of the app asked; a purchase order issued without a price entered the goods at zero
  * cost on delivery, with a donated-goods income and no payable to its supplier.
  */
-export async function assertIncomingLinesHaveCost(tx: DbExecutor, docType: string, lines: IncomingCostLine[], refNumber?: string | null): Promise<void> {
+export async function assertIncomingLinesHaveCost(tx: DbExecutor, docType: string, lines: IncomingCostLine[], purchaseOrder?: string | null): Promise<void> {
   if (!COSTED_INCOMING_TYPES.has(docType)) return;
   const zeroCostIds = [...new Set(lines
     .filter(line => !fin(line.unitCostIrr).isPositive())
@@ -103,8 +103,8 @@ export async function assertIncomingLinesHaveCost(tx: DbExecutor, docType: strin
     const unsaid = rows.filter(row => unsaidIds.has(row.id)).sort((a, b) => a.id - b.id);
     if (unsaid.length === 0) return;
     throw new ValidationError(
-      refNumber
-        ? `بهای ${namesOf(unsaid)} در سند «${refNumber}» صفر است. اگر رایگان دریافت شده است، سفارش را در «خرید و تدارکات» با «تایید و تحویل به انبار» تحویل بگیرید و آنجا «کالای اهدایی» را بزنید؛ وگرنه سفارش را ابطال و با قیمت خرید دوباره صادر کنید.`
+      purchaseOrder
+        ? `بهای ${namesOf(unsaid)} در سفارش «${purchaseOrder}» صفر است. اگر رایگان دریافت شده است، سفارش را در «خرید و تدارکات» با «تایید و تحویل به انبار» تحویل بگیرید و آنجا «کالای اهدایی» را بزنید؛ وگرنه سفارش را ابطال و با قیمت خرید دوباره صادر کنید.`
         : `بهای ${namesOf(unsaid)} صفر است. اگر رایگان دریافت شده است، گزینه «کالای اهدایی» را برای آن بزنید؛ وگرنه بهای خرید آن را وارد کنید.`,
       detailsOf(unsaid), 'ZERO_PRICE_NOT_DONATED',
     );
@@ -126,7 +126,7 @@ type FinalizedLine = Pick<typeof documentItems.$inferSelect, 'id' | 'itemId' | '
  * in the caller's transaction, and then every line needs its cost.
  */
 export async function acceptIncomingLines<T extends FinalizedLine>(
-  tx: DbExecutor, document: { type: string; refNumber: string | null }, lines: readonly T[],
+  tx: DbExecutor, document: { type: string; refNumber: string | null; procurementRequisitionId: number | null }, lines: readonly T[],
   unitCostIrrOf: (line: T) => DecimalValue, donatedItemIds: readonly number[] = [],
 ): Promise<void> {
   const donatedNow = new Set(linesAwaitingDonatedConfirmation(document.type, lines.map(line => ({ ...line, unitPrice: line.unitPrice ?? 0 })))
@@ -134,5 +134,5 @@ export async function acceptIncomingLines<T extends FinalizedLine>(
   if (donatedNow.size > 0) await tx.update(documentItems).set({ donated: 1 }).where(inArray(documentItems.id, [...donatedNow]));
   await assertIncomingLinesHaveCost(tx, document.type, lines.map(line => ({
     itemId: line.itemId, unitCostIrr: unitCostIrrOf(line), donated: line.donated === 1 || donatedNow.has(line.id),
-  })), document.refNumber);
+  })), document.procurementRequisitionId ? document.refNumber : null);
 }

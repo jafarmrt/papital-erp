@@ -220,7 +220,7 @@ export class DocumentLifecycleService {
           const stockUnitPriceOf = (item: (typeof docLines)[number]) => returnUnitCosts?.get(item.itemId) ?? stockUnitPriceInIrr(
             inOut === 'in' ? netLineUnitPrice(item.unitPrice ?? 0, Number(item.quantity), item.discount) : (item.unitPrice ?? 0), doc.currency, finalExchangeRate);
           // v9.0.453 (TD-906 / TD-916، تصمیم ت۲ الف): کالای بی میانگین موزون بها با بهای صفر نهایی نمی‌شود (تحویل سفارش تدارکات هم)
-          if (inOut === 'in') await acceptIncomingLines(tx, { type: targetType, refNumber: doc.refNumber }, docLines, stockUnitPriceOf, options?.donatedItemIds);
+          if (inOut === 'in') await acceptIncomingLines(tx, { ...doc, type: targetType }, docLines, stockUnitPriceOf, options?.donatedItemIds);
           for (const item of docLines) {
             const targetLoc = await resolveWarehouseCode(tx, item.location ? String(item.location).trim() : '');
 

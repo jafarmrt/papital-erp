@@ -211,7 +211,8 @@ export function projectShortages(
   sections: ProjectInventoryControlSectionData[], products: ProjectProductItem[], warehouseItems: Item[], availability: MaterialAvailabilityView
 ): ProjectShortages {
   const needs = sections.flatMap(sec => sectionNeeds(sec, products));
-  return new Map(groupNeeds(needs, warehouseItems, availability).map(g => [g.key, groupStock(g).left]));
+  return new Map(groupNeeds(needs, warehouseItems, availability).map(g => [g.key, groupStock(g)] as const)
+    .filter(([, stock]) => stock.short).map(([key, stock]) => [key, stock.left]));
 }
 
 /** «لیست نهایی خرید و تامین»: every short material of the project once per unit, then the rows added by hand */
@@ -276,6 +277,7 @@ export function buildSectionPurchaseList(
     const { row: first } = g.first;
     const add = (rows: GroupedRow[], need: number, qty: number, stock: number, issued: number | undefined) => {
       if (!(qty > 0)) return;
+      const quantities = quantityFields({ ...g, rows }, qty);
       lines.push({
         id: `sec${secIdx}_g${rows.map(r => r.gIdx).join('-')}_${g.key}`,
         itemCode: first.itemCode || g.match?.code || '',
@@ -284,6 +286,8 @@ export function buildSectionPurchaseList(
         procurementStatus: first.procurementStatus || 'pending',
         notes: first.notes,
         totalRequiredQty: need, unit: g.unit, warehouseStockQty: stock, issuedQty: issued, warehouseUnit: g.match?.unit || first.unit, toPurchaseQty: qty,
+        // the unit the rows are written in stays beside the item's own, as on the final list
+        ...(quantities.convertedUnit && quantities.toPurchaseQty > 0 ? quantities : {}),
       });
     };
     const short = g.rows.map(r => r.state).find((s): s is Extract<MaterialRowState, { kind: 'short' }> => s.kind === 'short');
