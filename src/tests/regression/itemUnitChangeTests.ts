@@ -123,6 +123,8 @@ async function unitChangeCase(h: Harness, wrong: string[]): Promise<void> {
   await refused('old requisition row, partly ordered', old.id, 'جفت', { stock: 0 });
   await setRow({ requestedQty: '', orderedQty: 5 });
   await accepted('old requisition row with an empty quantity', old.id, 'جفت');
+  // the later cases of the suite read every live requisition, and the app itself never writes an empty row
+  await h.q(`UPDATE purchase_requisitions SET is_deleted = 1 WHERE id = $1`, [oldReq.id]);
 
   // Excel: the row is refused with the way out; an empty or equal cell changes nothing and is accepted
   const inFile = await newItem(5, 'گرم');
