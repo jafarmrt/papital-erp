@@ -17,6 +17,8 @@ import { fetchReturnCredits } from './documentReturnCredit.js';
 import { allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { documentPartyCondition } from './documentParty.js';
 import { NO_PROJECT_FILTER } from '../../lib/transactions/documentProject.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { overdueDocumentIds } from './documentDueDate.js';
 import { rejectedWorkflowDocumentIds } from './rejectedDraftDocuments.js';
 import type { 
   GetDocumentsFilter, 
@@ -63,6 +65,7 @@ export class DocumentQueryService {
         conditions.push(eq(documents.projectId, projId));
       }
     }
+    if (filter.overdue) conditions.push(inArray(documents.id, await overdueDocumentIds(orm, await businessTodayIsoDate())));
     if (filter.startDate) {
       conditions.push(gte(documents.date, filter.startDate));
     }

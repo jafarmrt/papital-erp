@@ -62,6 +62,8 @@ export interface InvoiceDocumentDetails {
   crmLeadId?: number | null;
   /** v9.0.336 (TD-778): طرف حساب سند با شناسه */
   partyId?: number | null;
+  /** v12: the ISO day the buyer is to pay by */
+  dueDate?: string | null;
   /** v12: the production project the sale is for */
   projectId?: number | null;
   projectCode?: string | null;
@@ -105,6 +107,8 @@ export interface InvoiceSavePayload {
   currency: string;
   exchangeRate: number | null;
   crmLeadId: number | undefined;
+  /** v12: the ISO day the buyer is to pay by, null for none */
+  dueDate: string | null;
   /** v12: the production project the sale is for, null for none */
   projectId: number | null;
   vatPercent: number;
@@ -202,6 +206,8 @@ export interface InvoiceFormValues extends BuyerFields {
   crmLeadId: number | null;
   /** v9.0.336 (TD-778): طرف حساب ذخیره‌شده سند؛ انتخابگر خریدار با آن پر می‌شود، نه با تطبیق نام */
   partyId: number | null;
+  /** '' for none */
+  dueDate: string;
   project: InvoiceProject | null;
   /** v10.0.108 (TD-972): نسخه سند بارشده؛ ویرایش بدون آن ۴۰۰ و با نسخه کهنه ۴۰۹ می‌گیرد */
   version: number | null;
@@ -226,6 +232,7 @@ export function invoiceFormFromDocument(doc: InvoiceDocumentDetails, fallbackRef
     serviceChargeAmount: Number(doc.serviceChargeAmount ?? doc.service_charge_amount ?? 0) || 0,
     crmLeadId: Number(doc.crmLeadId) > 0 ? Number(doc.crmLeadId) : null,
     partyId: Number(doc.partyId) > 0 ? Number(doc.partyId) : null,
+    dueDate: doc.dueDate ?? '',
     project: invoiceProjectOf({ id: doc.projectId, label: projectLabelOf({ title: doc.projectTitle, projectCode: doc.projectCode }) }),
     version: Number(doc.version) > 0 ? Number(doc.version) : null,
     docItems: Array.isArray(doc.items)

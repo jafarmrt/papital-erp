@@ -23,6 +23,8 @@ export const documents = pgTable('documents', {
   // v9.0.347 (TD-691، تصمیم ت۲ بسته ۱۰): درخواست خریدی که «تبدیل به سفارش» این سفارش را برایش صادر کرده است؛ فهرست،
   // خلاصه و تحویل سفارش‌های تدارکات فقط سندهای دارای این پیوند را می‌بینند (مهاجرت 0082)
   procurementRequisitionId: integer('procurement_requisition_id').references(baseRelations.purchaseRequisitionsId),
+  /** The ISO day the document is to be paid by; NULL when none was agreed (migration 0070, src/lib/transactions/documentDueDate.ts) */
+  dueDate: text('due_date'),
   user: text('user'),
   notes: text('notes'),
   // v9.0.336 (TD-778، تصمیم ت۶ الف بسته ۸): طرف حساب سند فروش و خرید با شناسه (مهاجرت 0080)؛ نام خریدار فقط برای نمایش است
@@ -59,6 +61,8 @@ export const documents = pgTable('documents', {
   idx_date: index('docs_date').on(table.date),
   idx_buyer_name: index('idx_docs_buyer_name').on(table.buyerName),
   idx_docs_project: index('idx_docs_project').on(table.projectId),
+  chk_due_date: check('chk_documents_due_date_datefmt', sql`${table.dueDate} <> '' AND erp_date_text_ok(${table.dueDate}, 'iso'::text)`),
+  idx_docs_due_date: index('idx_docs_due_date').on(table.dueDate).where(sql`${table.dueDate} IS NOT NULL`),
   idx_docs_return_of_document: index('idx_docs_return_of_document').on(table.returnOfDocumentId),
   idx_docs_procurement_requisition: index('idx_docs_procurement_requisition').on(table.procurementRequisitionId).where(sql`procurement_requisition_id IS NOT NULL`),
   // v9.0.448 (TD-613): indexes of migrations 0015 and 0080, declared so the schema matches the database; the unique one is

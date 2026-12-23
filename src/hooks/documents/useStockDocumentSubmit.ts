@@ -3,12 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
 import { toast } from 'react-hot-toast';
 import { User } from '../../types';
-import { extractDateString, errorMessageOf, formatPersianCode, formatPersianNumber, getTodayJalaliDate } from '../../utils';
+import { extractDateString, errorMessageOf, formatPersianCode, formatPersianNumber, getTodayJalaliDate, toStorageDate } from '../../utils';
 import { exchangeRateError } from '../../components/documents/ExchangeRateField';
 import { invalidatePreset } from '../../lib/queryInvalidation';
 import { refNumberToSend } from '../../lib/documents/documentRefRules';
 import { reservedQuantityText } from '../../lib/inventory/warehouseSellable';
 import { selectedPartyId } from '../../lib/documents/partySelection';
+import { dueDateError, takesDueDate } from '../../lib/transactions/documentDueDate';
 import { STOCK_VOUCHER_DRAFT_NOTE } from '../../lib/documents/stockInLabels';
 import { DONATED_GOODS_DOCUMENT_TYPES, receiptZeroPriceCheck } from '../../lib/documents/receiptZeroPrice';
 import { donatedField } from '../../lib/transactions/donatedLines';
@@ -35,7 +36,7 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
     notes, docItems, selectedProjectId, selectedProjectObj, attachments, getItemReservationSummary, selectedSupplierObj,
     setIsSaving, setDocItems, fetchNextRef, changeReturnInvoiceRef, setBuyerName, receiverPersonnelId, setReceiverPersonnelId, selectedPersonnelObj,
     setSelectedSupplierObj, setNotes, setUnitPrice, setQuantity, setSelectedProjectId,
-    setSelectedProjectObj, setAttachments, setCurrency, setExchangeRate,
+    setSelectedProjectObj, setAttachments, setCurrency, setExchangeRate, dueDate, setDueDate,
   } = form;
 
   // v9.0.341 (TD-796، یافته B08-27): همان فهرست‌هایی که ثبت فاکتور باطل می‌کند (اسناد، کاردکس، سند حسابداری، کالاها، پیشخوان،
@@ -92,6 +93,13 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
       return;
     }
 
+    const documentDueDate = takesDueDate(docType) ? dueDate : '';
+    const dueProblem = dueDateError(documentDueDate, toStorageDate(date));
+    if (dueProblem) {
+      toast.error(dueProblem);
+      return;
+    }
+
     // v10.0.249 (TD-1133): ردیف بهای صفر رسید و خرید فقط با تأیید «کالای اهدایی» ثبت می‌شود
     if (actionType === 'in') {
       const zeroPrice = receiptZeroPriceCheck(docType, docItems.map(d => ({
@@ -131,6 +139,7 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
           partyId: actionType === 'in' && !production && returnInvoiceId === null ? selectedPartyId(selectedSupplierObj?.id) : undefined,
           buyer_name: production ? '' : buyerName,
           notes: finalNotes,
+          dueDate: documentDueDate || undefined,
           inOut: actionType,
           currency: docCurrency,
           exchangeRate: docCurrency !== 'IRR' ? exchangeRate : null,
@@ -178,6 +187,7 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
       setReceiverPersonnelId(null);
       setSelectedSupplierObj(null);
       setNotes('');
+      setDueDate('');
       setUnitPrice('');
       setQuantity('');
       setSelectedProjectId('');

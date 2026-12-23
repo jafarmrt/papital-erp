@@ -67,6 +67,8 @@ export function useStockDocumentForm(currentUser: User, refData: StockDocumentRe
   // v9.0.274 (TD-774، تصمیم ت۵ الف): درصد مالیات برگشت بی فاکتور مرجع از کاربر؛ برگشت با فاکتور مرجع آن را از فاکتور دارد
   const [returnVatPercent, setReturnVatPercent] = useState<number | ''>('');
   const [notes, setNotes] = useState('');
+  // v12: the ISO day the supplier is to be paid by, for a purchase receipt only
+  const [dueDate, setDueDate] = useState('');
 
   const [selectedItem, setSelectedItem] = useState('');
   const [selectedItemObj, setSelectedItemObj] = useState<Item | null>(null);
@@ -186,6 +188,7 @@ export function useStockDocumentForm(currentUser: User, refData: StockDocumentRe
     setCurrency('IRR');
     setExchangeRate(0);
     setReturnVatPercent('');
+    setDueDate('');
   }, [actionType]);
 
   // v10.1.6 (N-06، TD-1262): رسید تولید بی پروژه فقط محصول نهایی، ریالی و بی طرف حساب است؛ با رفتن به آن یا از آن،
@@ -261,6 +264,7 @@ export function useStockDocumentForm(currentUser: User, refData: StockDocumentRe
     returnTermsLocked,
     returnVatPercent, setReturnVatPercent,
     notes, setNotes,
+    dueDate, setDueDate,
     selectedItem, setSelectedItem,
     selectedItemObj, setSelectedItemObj,
     quantity, setQuantity,

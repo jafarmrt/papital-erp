@@ -29,6 +29,8 @@ export interface DocumentAuditSnapshot {
   refFiscalYear: number | null;
   status: string;
   date: string;
+  /** v12: the payment due day; left out when the document has none */
+  dueDate?: string;
   partyId: number | null;
   buyerName: string;
   buyerPhone: string;
@@ -89,6 +91,7 @@ export async function documentAuditSnapshot(db: DbExecutor, docId: number): Prom
     refFiscalYear: optionalId(doc.refFiscalYear),
     status: text(doc.status),
     date: text(doc.date),
+    ...(doc.dueDate ? { dueDate: doc.dueDate } : {}),
     partyId: optionalId(doc.partyId),
     buyerName: text(doc.buyerName),
     buyerPhone: text(doc.buyerPhone),

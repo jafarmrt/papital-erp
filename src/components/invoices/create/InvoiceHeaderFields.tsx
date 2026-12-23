@@ -4,7 +4,9 @@ import { formatCurrencyLabel } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
 import { ExchangeRateField } from '../../documents/ExchangeRateField';
+import { DocumentDueDateInput } from '../../documents/DocumentDueDateInput';
 import { DocumentProjectPicker } from '../../documents/DocumentProjectPicker';
+import { DUE_DATE_LABEL } from '../../../lib/transactions/documentDueDate';
 import type { InvoiceProject } from '../../../lib/invoices/invoiceForm';
 import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
 import { InvoiceFormSection } from './InvoiceFormSection';
@@ -33,19 +35,22 @@ interface InvoiceHeaderFieldsProps {
   refNumber: string;
   date: string;
   onDateChange: (iso: string) => void;
+  /** v12: the ISO day the buyer is to pay by, '' for none */
+  dueDate: string;
+  onDueDateChange: (iso: string) => void;
   project: InvoiceProject | null;
   onProjectChange: (project: InvoiceProject | null) => void;
 }
 
 /**
  * v10.2.4 (گزینه «ج»): بخش «مشخصات سند» فرم فاکتور و پیش‌فاکتور: وضعیت، ارز و نرخ، انبار خروج، شماره و تاریخ،
- * و از نسخهٔ ۱۲ پروژه‌ای که فروش از آن است (اختیاری).
+ * و از نسخهٔ ۱۲ مهلت پرداخت و پروژه‌ای که فروش از آن است (هر دو اختیاری).
  * روی گوشی یک ستون، روی رایانه سه ستون.
  */
 export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
   const id = useId();
   const { status, onStatusChange, finalDisabled, finalOptionNote, currency, onCurrencyChange, exchangeRate, onExchangeRateChange,
-    warehouses, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, project, onProjectChange } = props;
+    warehouses, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, dueDate, onDueDateChange, project, onProjectChange } = props;
   return (
     <InvoiceFormSection icon={FileText} title="مشخصات سند">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -97,6 +102,11 @@ export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
         <div>
           <label htmlFor={`${id}-date`} className={INVOICE_LABEL}>تاریخ</label>
           <JalaliDateInput id={`${id}-date`} value={date} onChange={onDateChange} className={INVOICE_FIELD} />
+        </div>
+        <div>
+          <label htmlFor={`${id}-due-date`} className={INVOICE_LABEL}>{DUE_DATE_LABEL} (اختیاری)</label>
+          <DocumentDueDateInput id={`${id}-due-date`} value={dueDate} onChange={onDueDateChange} className={INVOICE_FIELD} />
+          <p className="mt-1 text-[11px] text-slate-500">فاکتوری که تا این روز تسویه نشود، «سررسید گذشته» نشان داده می‌شود.</p>
         </div>
         <div>
           <label htmlFor={`${id}-project`} className={INVOICE_LABEL}>پروژه (اختیاری)</label>
