@@ -236,6 +236,7 @@ describe('form values', () => {
 
 /** windows with a `<form>` or a text box that hold nothing to lose, or save each line at once */
 const NO_QUESTION: Readonly<Record<string, string>> = {
+  'src/components/LockedPeriodDialogHost.tsx': 'the reason stays in the field for the next question',
   'src/components/crm/LeadPartyDialog.tsx': 'one choice between two buttons',
   'src/components/customers/CustomerTagsWindow.tsx': 'each tag is saved on its own row',
   'src/components/storefront/StorefrontBuyerDetail.tsx': 'pickers that save at once',
