@@ -1,9 +1,10 @@
-import { and, eq, type SQL } from 'drizzle-orm';
+import { and, eq, like, or, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { crmActivities, notifications, users } from '../../db/schema.js';
 import { createNotifications } from './notificationCreator.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { isoToJalaliDate, toPersianDigits } from '../../utils.js';
+import { crmDueReminderLink } from '../../lib/crm/crmDeepLink.js';
 import { dueFollowupCondition, ownFollowupCondition } from '../crm/crmFollowups.js';
 import { runThrottledReminderScan } from '../../lib/workshop/reminderThrottle.js';
 
@@ -46,13 +47,14 @@ export async function generateCrmDueReminders(userId: number): Promise<void> {
 
   for (const act of due) {
     const dueDate = toPersianDigits(isoToJalaliDate(act.nextFollowUpDate));
-    const notifLink = `/crm?activityId=${act.id}`;
+    const notifLink = crmDueReminderLink(act.id, act.nextFollowUpDate);
     const [existing] = await orm
       .select({ id: notifications.id })
       .from(notifications)
       .where(and(
         eq(notifications.userId, userId),
-        eq(notifications.link, notifLink),
+        // a reminder written before the date was in the link names it in its text
+        or(eq(notifications.link, notifLink), and(eq(notifications.link, `/crm?activityId=${act.id}`), like(notifications.message, `%(تاریخ: ${dueDate})`))),
         // v7.0.132: اعلان «تسک جدید» همین پیوند را دارد و پیش‌تر جلوی یادآوری سررسید را می‌گرفت
         // v9.0.434 (TD-717): یادآوری کنارگذاشته (dismissed_at) هم شمرده می‌شود، پس دوباره ساخته نمی‌شود
         eq(notifications.type, 'crm_due_task'),

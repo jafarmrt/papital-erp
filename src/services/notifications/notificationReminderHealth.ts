@@ -48,7 +48,7 @@ export function buildDueReminderHealthTest(duplicates: DuplicateDueReminderRow[]
     id: 'notification_reminder_uniqueness',
     category: 'system',
     title: 'یکتایی یادآوری سررسید پیگیری',
-    description: 'هر پیگیری سررسیدشده برای هر کاربر یک یادآوری در زنگ اعلان دارد و یادآوری کنارگذاشته برنمی‌گردد؛ پایگاه‌داده با ایندکس یکتا از یادآوری تکراری جلوگیری می‌کند',
+    description: 'هر موعد یک پیگیری برای هر کاربر یک یادآوری در زنگ اعلان دارد و یادآوری کنارگذاشته برنمی‌گردد؛ پایگاه‌داده با ایندکس یکتا از یادآوری تکراری جلوگیری می‌کند',
     status: count > 0 || !uniqueIndexPresent ? 'warning' : 'healthy',
     scoreImpact: 0,
     count,

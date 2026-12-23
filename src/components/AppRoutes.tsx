@@ -87,7 +87,7 @@ export interface AppRoutesProps {
 
 export function AppRoutes({ user, userPermissions, permissionsLoaded }: AppRoutesProps) {
   // OBS-R2-92: an error caught on one page is cleared when the user moves to another page
-  const { pathname, search } = useLocation();
+  const { pathname, search, key } = useLocation();
   // v12 phase 9a: the former settings tab «فروشگاه سایت» is the page /site-settings; its old address goes there for anyone
   if (pathname === '/settings' && new URLSearchParams(search).get('tab') === 'storefront') return <Navigate to="/site-settings" replace />;
   return (
@@ -176,8 +176,8 @@ export function AppRoutes({ user, userPermissions, permissionsLoaded }: AppRoute
         } />
         <Route path="/invoices" element={
           <ProtectedRoute page="/invoices" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}>
-            <InvoicesListPage />
-          </ProtectedRoute>
+            {/* a link into the list (`?search=1001`, a notice of the bell) opens it anew, also from the list itself */}
+            <InvoicesListPage key={key} /></ProtectedRoute>
         } />
         <Route path="/audit" element={
           <ProtectedRoute page="/audit" userPermissions={userPermissions} permissionsLoaded={permissionsLoaded} user={user}>

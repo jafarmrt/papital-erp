@@ -1,5 +1,7 @@
 import { isoToJalaliDate, jalaliMonthLabel } from '../../utils/calendarDate.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
+import { voucherListAddress } from '../accounting/voucherList.js';
+import { globalSearchTarget } from '../search/globalSearchTarget.js';
 
 /**
  * v10.1.42 (messenger notifications plan part 3, ت۲ / ت۳ الف): the text of the two new notices, shared by the server and
@@ -58,6 +60,50 @@ export function workflowTaskArrivedNotice(input: WorkflowTaskNoticeInput): Notic
     title: 'کار تازه در کارتابل',
     message: `کار «${task}»${subject ? ` برای ${subject}` : ''} در کارتابل شما منتظر است.`,
   };
+}
+
+export interface WorkflowRejectedNoticeInput {
+  entityLabel: string;
+  reference: string;
+  /** what the colleague wrote when refusing; shown in the bell only, the messenger sends a fixed sentence */
+  reason: string;
+  /** the workflow ended by a cancellation, not by a refusal */
+  canceled?: boolean;
+}
+
+const REASON_MAX = 300;
+
+/** «پیش‌فاکتور ۱۲۳ تأیید نشد. دلیل: …», to the maker of the record */
+export function workflowRejectedNotice(input: WorkflowRejectedNoticeInput): Notice {
+  const subject = [input.entityLabel.trim(), toPersianDigits(input.reference.trim())].filter(Boolean).join(' ');
+  const reason = input.reason.trim();
+  const shown = reason.length > REASON_MAX ? `${reason.slice(0, REASON_MAX)}…` : reason;
+  const verdict = input.canceled ? 'لغو شد' : 'تأیید نشد';
+  return {
+    title: `${input.entityLabel.trim()} شما ${verdict}`,
+    message: `${subject} ${verdict}. ${shown ? `دلیل: ${shown}` : 'دلیلی نوشته نشده است.'}`,
+  };
+}
+
+/** The page that shows a record, found there by its own number where the page can be searched from its address */
+export function workflowRecordLink(entityType: string, reference: string): string {
+  switch (entityType) {
+    case 'document':
+    case 'invoice':
+      return globalSearchTarget({ kind: 'document', refNumber: reference }).path;
+    case 'purchase_requisition':
+      return PROCUREMENT_LINK;
+    case 'journal_voucher':
+      return voucherListAddress({ search: reference });
+    case 'bank_account':
+      return '/accounting/treasury';
+    case 'item':
+      return '/products';
+    case 'pending_material':
+      return '/pending-materials';
+    default:
+      return APPROVAL_INBOX_LINK;
+  }
 }
 
 /** To the approvers, when an order is priced far above its requisition's estimate (`orderPriceLimit.ts`); it names no amount */
