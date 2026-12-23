@@ -167,23 +167,31 @@ export function splitPriceDifference(allRows: readonly PriceFlowRow[], change: C
 }
 
 /**
- * Every row in whole rials, so that goods that come back bring exactly what was posted for them. What the rounding leaves
- * stays with the goods in stock, or goes to the largest row when less than one unit is in stock or it has no part of the
- * difference.
+ * Every row in whole rials, so that goods that come back bring exactly what was posted for them. What the rounding leaves stays
+ * with the goods in stock while it is no more than a rial for each unit of them. Else (hardly any goods, very many rows, or a
+ * stock without a part of the difference) the rows take it, a rial each from the largest on.
  */
 function wholeRials(difference: FinancialDecimal, balance: FinancialDecimal, inStock: FinancialDecimal, lost: FinancialDecimal, shares: readonly PriceFlowShare[]) {
   const rows = shares.map(row => ({ ...row, share: row.share.round(0) }));
   let lostRial = lost.round(0);
-  let rest = difference.subtract(lostRial);
+  let stock = inStock.round(0).isZero() ? fin(0) : inStock.round(0);
+  let rest = difference.subtract(lostRial).subtract(stock);
   for (const row of rows) rest = row.incoming ? rest.add(row.share) : rest.subtract(row.share);
-  const own = inStock.round(0).isZero() ? fin(0) : inStock.round(0);
-  const stock = !balance.isPositive() || (rows.length > 0 && (own.isZero() || balance.lessThan(1))) ? own : rest;
-  rest = rest.subtract(stock);
-  if (rows.length === 0) lostRial = lostRial.add(rest);
-  else if (!rest.isZero()) {
-    const largest = rows.reduce((a, b) => (b.share.abs().greaterThan(a.share.abs()) ? b : a));
-    largest.share = largest.incoming ? largest.share.subtract(rest) : largest.share.add(rest);
+
+  if (balance.isPositive() && (rows.length === 0 || (!stock.isZero() && !balance.lessThan(1) && !rest.abs().greaterThan(balance)))) stock = stock.add(rest);
+  else if (rows.length === 0) lostRial = lostRial.add(rest);
+  else {
+    const add = (row: PriceFlowShare, amount: FinancialDecimal) => { row.share = row.incoming ? row.share.subtract(amount) : row.share.add(amount); };
+    const largest = [...rows].sort((a, b) => (a.share.abs().greaterThan(b.share.abs()) ? -1 : Number(b.share.abs().greaterThan(a.share.abs()))));
+    const rial = fin(rest.isNegative() ? -1 : 1);
+    for (const row of largest) {
+      if (rest.abs().lessThan(1)) break;
+      add(row, rial);
+      rest = rest.subtract(rial);
+    }
+    add(largest[0], rest);
   }
+
   const used = new Map<PriceShareUse, FinancialDecimal>(lostRial.isZero() ? [] : [['count', lostRial]]);
   for (const row of rows) used.set(row.use, (used.get(row.use) ?? fin(0)).add(row.incoming ? row.share.negate() : row.share));
   return { stock, used: new Map([...used].filter(([, amount]) => !amount.isZero())), rows: rows.filter(row => !row.share.isZero()) };

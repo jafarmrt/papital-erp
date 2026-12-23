@@ -83,7 +83,7 @@ async function auditPriceApproval(tx: DbTransaction, input: {
   });
 }
 
-/** Whether a write gave an item a price, a discount or a rate the order did not have; a line taken off or another quantity is no price */
+/** Whether a write gave an item a price (also none), a discount or a rate the order did not have; a line taken off or another quantity is no price */
 function givesPrices(before: PricedOrder | null, after: PricedOrder): boolean {
   const pricesOf = (order: PricedOrder | null) => new Set((order?.items ?? []).map(line => {
     const currency = normalizeCurrency(order?.currency);
@@ -200,10 +200,11 @@ export async function assertCorrectedPrice(tx: DbExecutor, input: {
   if (above.length === 0) return;
   const [actor] = input.actorId === null ? [] : await tx.select({ role: users.role, username: users.username, fullName: users.fullName }).from(users).where(eq(users.id, input.actorId));
   if (actor && isSystemAdminRole(actor.role)) return;
+  const named = (name: string | null | undefined) => Boolean(name) && [actor?.username, actor?.fullName].includes(name ?? '');
   const known = input.approval?.pricedByIds;
-  const name = known ? input.approval?.pricedByName : input.issuedBy;
-  const priced = actor !== undefined && (known?.some(id => id === input.actorId)
-    || (Boolean(name) && [actor.username, actor.fullName].includes(name ?? '') && above.some(o => !priceApprovalItem(input.approval, o.itemId))));
+  const priced = known
+    ? known.some(id => id === input.actorId) || named(input.approval?.pricedByName)
+    : named(input.issuedBy) && above.some(o => !priceApprovalItem(input.approval, o.itemId));
   const holds = input.actorId !== null && (await permissionHolderUserIdsWith(tx, ORDER_PRICE_APPROVE_PERMISSION)).includes(input.actorId);
   if (holds && !priced && pricesOthersSet(above, input.approval, input.actorId).length === above.length) return;
   throw new AppError(

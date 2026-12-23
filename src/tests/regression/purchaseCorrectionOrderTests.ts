@@ -48,7 +48,7 @@ async function orderCase(h: Harness, wrong: string[]): Promise<string> {
     const id = Number((res.body as { data?: { createdDocuments?: Array<{ id: number }> } }).data?.createdDocuments?.[0]?.id);
     const version = async () => Number((await h.q(`SELECT version FROM documents WHERE id = $1`, [id]))[0].version);
     return {
-      id, stone, clasp, requisitionId: requisition.id,
+      id, stone, clasp, version, requisitionId: requisition.id,
       edit: async (body: Q, session: Session, lines?: OrderLine[]) => must('the edit', h.put(`/api/documents/${id}`, {
         ...body, version: await version(),
         ...(lines ? { items: lines.map(l => ({ itemId: l.item, quantity: l.quantity, unit_price: l.price, discount: l.discount ?? 0, location: f.wh })) } : {}),
@@ -96,6 +96,13 @@ async function orderCase(h: Harness, wrong: string[]): Promise<string> {
   await older.edit({ notes: 'waits at the door' }, editor);
   await older.deliver();
   is('an order issued before its users were kept', await statuses(older), '403,200,200');
+
+  const raised = await newOrder();
+  await h.q(`UPDATE documents SET order_price_approval = NULL WHERE id = $1`, [raised.id]);
+  await raised.edit({}, editor, [{ item: raised.stone, quantity: 10, price: 1500 }, { item: raised.clasp, quantity: 5, price: 2000 }]);
+  await must('the approval of the price', h.post(`/api/procurement/orders/${raised.id}/approve-price`, { version: await raised.version() }, approver));
+  await raised.deliver();
+  is('an order another user raised above the limit, with an approval', await statuses(raised), '403,403,200');
 
   const sheet = (await h.get(`/api/documents/${plain.id}/price-corrections`, approver)).body as { version: number; lines: Array<{ documentItemId: number }> };
   const recorded = await h.post(`/api/documents/${plain.id}/price-corrections`, {

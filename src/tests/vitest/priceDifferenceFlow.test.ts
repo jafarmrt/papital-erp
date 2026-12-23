@@ -123,6 +123,16 @@ describe('where the difference of a corrected purchase price belongs', () => {
     expect([half.stock.toNumber(), half.rows.map(r => r.share.toNumber())]).toEqual([25, [26, 25, 25]]);
   });
 
+  it('keeps the average right after thousands of small movements', () => {
+    // every row rounds half a rial the same way: 1,500 rials that one unit in stock would not carry
+    const rows = ledger(row('in', 3001, 5000), ...Array.from({ length: 3000 }, () => row('out', 1, 5000)));
+    const difference = -3999.5 * 3001;
+    const { stock, rows: shares, balance } = plan(rows, 1, difference);
+    expect([balance.toNumber(), stock.toNumber()]).toEqual([1, -4000]);
+    expect(shares.reduce((sum, r) => sum + r.share.toNumber(), stock.toNumber())).toBe(difference);
+    expect(shares.filter(r => r.share.subtract(-3999.5).abs().greaterThan(1.5))).toEqual([]);
+  });
+
   it('adds no value for goods that once entered without one', () => {
     // 5 at 100, then 5 that came in at no cost: the average stayed and the books never got their value
     const rows = ledger(row('in', 5, 100), row('in', 5, 0));

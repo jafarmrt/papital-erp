@@ -154,6 +154,22 @@ async function freeLineCase(h: Harness, wrong: string[]): Promise<string> {
   await s.post('return', [{ itemId: few, quantity: 100, unit_price: 9000 }]);
   await books('after a return without an invoice', few, '100.0001 x 1000', []);
 
+  // half a unit of twelve goods: the ledger got whole rials, and the health check knows how far that is from the stock value
+  const halves: number[] = [];
+  for (let n = 0; n < 12; n++) halves.push(await s.item('product'));
+  const { inventoryRoundingAllowance } = await import('../../services/accounting/inventoryReconciliationHealth.js');
+  const many = await s.post('receipt', halves.map(id => ({ itemId: id, quantity: 10, unit_price: 5000 })));
+  await s.post('invoice', halves.map(id => ({ itemId: id, quantity: 9.5, unit_price: 9000 })));
+  const allowed = Number(await inventoryRoundingAllowance({ includeDrafts: true }));
+  const { lines } = await s.sheet(many);
+  await ok('correcting half units', correct(h, s, many, lines.map(l => ({ documentItemId: l.documentItemId, unitPrice: 5001 }))));
+  const [{ ledger, stock }] = await h.q(
+    `SELECT (SELECT SUM(stock_rial)::float8 FROM purchase_corrections WHERE document_id = $1) + 30000 AS ledger,
+            (SELECT SUM(current_stock * weighted_average_cost)::float8 FROM items WHERE id = ANY($2)) AS stock`, [many, halves]);
+  is('stock value of the half units', stock, 30_006);
+  const more = Number(await inventoryRoundingAllowance({ includeDrafts: true })) - allowed;
+  if (Math.abs(Number(ledger) - Number(stock)) > more) wrong.push(`the ledger has ${String(ledger)} for ${String(stock)} in stock, and the health check allows only ${more} more`);
+
   // more movements than one statement can write shares for
   const busy = await s.item('product');
   const large = await s.post('receipt', [{ itemId: busy, quantity: 20_000, unit_price: 5000 }]);
