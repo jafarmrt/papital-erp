@@ -1,5 +1,5 @@
 import { recordVersion } from './recordVersion.js';
-import { pgTable, text, serial, integer, jsonb, timestamp, index, uniqueIndex, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, text, serial, integer, jsonb, timestamp, index, uniqueIndex, primaryKey, check } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
 import { users } from './auth';
@@ -116,6 +116,24 @@ export const fiscalPeriods = pgTable('fiscal_periods', {
 }, (table) => ({
   // v9.0.449 (TD-614): an index leading with each foreign key column (migration 0094)
   idx_fiscal_periods_closing_voucher_id: index('idx_fiscal_periods_closing_voucher_id').on(table.closingVoucherId).where(sql`${table.closingVoucherId} IS NOT NULL`),
+}));
+
+/**
+ * v12 (migration 0071): the day up to which the accounts are locked, in one row (`id` 1); empty means nothing is locked. Every
+ * write into the books reads the row FOR SHARE (`assertOpen` in `fiscalPeriod.service.ts`), and moving the day takes it FOR
+ * UPDATE, so no voucher slips in while the books are being locked.
+ */
+export const accountingLock = pgTable('accounting_lock', {
+  id: integer('id').primaryKey().default(1),
+  lockDate: text('lock_date'),
+  reason: text('reason').notNull().default(''),
+  version: integer('version').notNull().default(1),
+  updatedById: integer('updated_by_id').references(() => users.id),
+  updatedByName: text('updated_by_name').notNull().default(''),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).notNull().defaultNow(),
+}, (table) => ({
+  chk_single: check('chk_accounting_lock_single', sql`${table.id} = 1`),
+  idx_updated_by: index('idx_accounting_lock_updated_by_id').on(table.updatedById).where(sql`${table.updatedById} IS NOT NULL`),
 }));
 
 /**

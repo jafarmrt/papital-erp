@@ -69,6 +69,8 @@ export const CRITICAL_AUDIT_ENTITIES = [
   'حسابداری:کدینگ_پیش‌فرض',
   'حسابداری:نگاشت_مفهومی_سرفصل‌ها',
   'سال مالی',
+  // v12: the lock date of the accounts, and what was recorded up to it with a reason
+  'تاریخ قفل حساب‌ها',
   // حقوق و پرسنل
   'پرسنل',
   'فیش حقوقی',

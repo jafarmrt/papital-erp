@@ -10795,6 +10795,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPurchaseCorrectionOrderTests(shouldRun));
   const { runPurchaseCorrectionTwinTests } = await import('../regression/purchaseCorrectionTwinTests.js');
   results.push(...await runPurchaseCorrectionTwinTests(shouldRun));
+  const { runAccountingLockTests } = await import('../regression/accountingLockTests.js');
+  results.push(...await runAccountingLockTests(shouldRun));
+  const { runAccountingLockFlowTests } = await import('../regression/accountingLockFlowTests.js');
+  results.push(...await runAccountingLockFlowTests(shouldRun));
   const { runSalesEventsTests } = await import('../regression/salesEventsTests.js');
   results.push(...await runSalesEventsTests(shouldRun));
   // Package 8 PR D (v9.0.323+): lead link of a document edit, stock count lines, production receipts, return lookup, numbers

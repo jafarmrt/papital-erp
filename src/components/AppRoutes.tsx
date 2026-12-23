@@ -5,6 +5,7 @@ import { PageLoader } from './PageLoader';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import TimezoneProvider from './providers/TimezoneProvider';
 import { ConfirmDialogHost } from './ConfirmDialogHost';
+import { LockedPeriodDialogHost } from './LockedPeriodDialogHost';
 import { ErrorBoundary } from './ErrorBoundary';
 import { reloadOnceForNewVersion } from '../lib/system/chunkReload';
 import { NotFoundPage } from './NotFoundPage';
@@ -96,6 +97,7 @@ export function AppRoutes({ user, userPermissions, permissionsLoaded }: AppRoute
       <TimezoneProvider>
       {/* V10-3.1: هاست تایید استاندارد — همه confirm های Promise-based از اینجا رندر می‌شوند */}
       <ConfirmDialogHost />
+      <LockedPeriodDialogHost />
       <ErrorBoundary resetKey={pathname}>
         <Routes>
           <Route path="/" element={<Dashboard />} />

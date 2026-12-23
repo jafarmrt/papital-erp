@@ -14,6 +14,7 @@ import { requireStorageDate } from '../../lib/storageDate.js';
 import { NotFoundError, ValidationError, UnbalancedVoucherError, BusinessLogicError, ConflictError, ForbiddenError } from '../../errors/customErrors.js';
 import { voucherAuditSnapshot } from './accountingAudit.js';
 import { FiscalPeriodService } from './fiscalPeriod.service.js';
+import { lockedPeriodRefusal } from './accountingLock.service.js';
 import { AttachmentStorageService } from '../attachments/attachmentStorage.service.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import { assertVoucherRowsBalanced, automaticRowRate, isVoucherBalancedForFinalize, resolveManualVoucherRows } from './voucherRowBalance.js';
@@ -74,9 +75,19 @@ export class VoucherService {
    * If closed, operations modifying or creating vouchers are prohibited.
    * v7.0.49 (audit P2-5): وضعیت از جدول fiscal_periods (نه LIKE روی شماره مرجع اسناد اختتامیه)؛ با tx ردیف سال
    * تا پایان تراکنش FOR SHARE قفل می‌شود تا بستن همزمان همان سال منتظر این سند بماند.
+   * v12: a day up to the lock date of the accounts is refused too, except for the vouchers of a year closing (`yearEnd`).
    */
-  static async checkFiscalPeriodOpen(date: string, tx?: DbExecutor): Promise<void> {
-    await FiscalPeriodService.assertOpen(date, tx);
+  static async checkFiscalPeriodOpen(date: string, tx?: DbExecutor, options: { yearEnd?: boolean } = {}): Promise<void> {
+    await FiscalPeriodService.assertOpen(date, tx, options);
+  }
+
+  /**
+   * v12: for a list of vouchers: the reason one of them stays as it is because its day is locked, or null. Its year is still
+   * asserted open, which holds the year row to the end of the transaction.
+   */
+  private static async lockedDayRefusal(date: string, tx: DbExecutor): Promise<string | null> {
+    await this.checkFiscalPeriodOpen(date, tx, { yearEnd: true });
+    return (await lockedPeriodRefusal(date, tx))?.message ?? null;
   }
 
   /**
@@ -343,7 +354,7 @@ export class VoucherService {
       // Check if fiscal year is closed
       // v7.0.49 (audit P2-5): اسناد اختتامیه هم بررسی می‌شوند؛ در فرایند بستن سال، سال تا پایان همان تراکنش باز
       // است و پس از بستن هیچ سندی (از جمله سند از نوع اختتامیه) وارد آن نمی‌شود
-      await this.checkFiscalPeriodOpen(voucherDate, tx);
+      await this.checkFiscalPeriodOpen(voucherDate, tx, { yearEnd: data.sourceFiscalYear != null });
       // v11 phase 6.1a (M9): a manual voucher is dated neither after today nor before the books' first fiscal year
       if (data.manualEntry) await assertManualVoucherDate(tx, voucherDate, 'تاریخ سند');
       // v9.0.198 (TD-549، B03-07): ردیف سند دستی فقط روی حساب فعال معین یا تفصیلیِ بی زیرحساب فعال
@@ -610,7 +621,7 @@ export class VoucherService {
     if (!existing) throw new NotFoundError(`سند حسابداری با شناسه ${params.voucherId} یافت نشد.`);
 
     if (existing.status === 'draft') {
-      await this.checkFiscalPeriodOpen(existing.date, tx);
+      await this.checkFiscalPeriodOpen(existing.date, tx, { yearEnd: params.allowYearEndClosing });
       await tx.update(journalVouchers).set({ isDeleted: 1 }).where(eq(journalVouchers.id, existing.id));
       await tx.update(journalVoucherItems).set({ isDeleted: 1 })
         .where(and(eq(journalVoucherItems.voucherId, existing.id), eq(journalVoucherItems.isDeleted, 0)));
@@ -785,7 +796,7 @@ export class VoucherService {
 
       const reversalDate = requireStorageDate(params.date, 'تاریخ سند برگشت') || (await businessTodayIsoDate());
 
-      await this.checkFiscalPeriodOpen(reversalDate, tx);
+      await this.checkFiscalPeriodOpen(reversalDate, tx, { yearEnd: params.allowYearEndClosing });
       if (params.manualEntry) await assertManualVoucherDate(tx, reversalDate, 'تاریخ سند برگشت');
 
       const isDraft = params.manualEntry === true && params.mayApprove !== true;
@@ -1060,7 +1071,8 @@ export class VoucherService {
         const makerRefusal = await makerApprovalRefusal(tx, existing, 'permanent', userId); // v10.0.27 (TD-965)
         if (makerRefusal) { refuse(makerRefusal); continue; }
         if (await this.isPeriodClosed(existing.date, tx)) { refuse('سال مالی سند بسته است'); continue; }
-        await this.checkFiscalPeriodOpen(existing.date, tx);
+        const locked = await this.lockedDayRefusal(existing.date, tx);
+        if (locked) { refuse(locked); continue; }
         if (!(await isVoucherBalancedForFinalize(tx, existing))) { refuse('سند تراز نیست'); continue; }
         await tx.update(journalVouchers).set({
           status: 'permanent',
@@ -1095,7 +1107,8 @@ export class VoucherService {
           // v10.0.27 (TD-965): ثبت‌کننده سند دستی آن را تأیید نمی‌کند؛ سند او کنار گذاشته و با دلیل گزارش می‌شود
           const makerRefusal = await makerApprovalRefusal(tx, existing, 'approved', userId);
           if (makerRefusal) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: makerRefusal }); continue; }
-          await this.checkFiscalPeriodOpen(existing.date, tx);
+          const locked = await this.lockedDayRefusal(existing.date, tx);
+          if (locked) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: locked }); continue; }
           await tx.update(journalVouchers).set({
             status: 'approved',
             approvedById: userId || null,

@@ -3,6 +3,7 @@ import { BACKGROUND_POLL_HEADER, isBackgroundPoll, recordPresence } from '../lib
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { AuthUserPayload } from '../types.js';
+import { LOCKED_PERIOD_HEADER, decodeLockedPeriodReason } from '../lib/accounting/accountingLock.js';
 import { updateRequestContext } from '../lib/requestContext.js';
 import { orm } from '../db/drizzle.js';
 import { users, roles } from '../db/schema.js';
@@ -297,7 +298,10 @@ export const authenticateToken = (req: Request, res: Response, next: NextFunctio
       req.csrfToken = req.user.csrfToken;
     }
     if (req.user?.id) {
-      updateRequestContext({ userId: req.user.id, username: req.user.username });
+      updateRequestContext({
+        userId: req.user.id, username: req.user.username, role: req.user.role,
+        lockedPeriodReason: decodeLockedPeriodReason(req.headers[LOCKED_PERIOD_HEADER.toLowerCase()]),
+      });
       // v10.2 package 9: the last request time only, in memory; never the page or the address. A background poll of the
       // browser (review N-5) is not the user's own request and does not count.
       if (!isBackgroundPoll(req.headers[BACKGROUND_POLL_HEADER.toLowerCase()])) recordPresence(req.user.id);

@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 732
+تعداد مسیرها: 734
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -45,6 +45,8 @@
 | GET | `/api/accounting/fiscal-closing/preview` | accounting.vouchers |
 | POST | `/api/accounting/fiscal-closing/reopen` | accounting.fiscal_reopen |
 | GET | `/api/accounting/fiscal-closing/years` | accounting.vouchers |
+| GET | `/api/accounting/lock` | accounting.view |
+| PUT | `/api/accounting/lock` | accounting.fiscal_close \| accounting.fiscal_reopen |
 | GET | `/api/accounting/mappings` | accounting.coa \| accounting.view |
 | POST | `/api/accounting/mappings` | accounting.coa |
 | POST | `/api/accounting/quick-fix/sync-all-vouchers` | accounting.vouchers |
