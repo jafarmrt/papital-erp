@@ -1,4 +1,5 @@
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { bankAccounts, cheques, customers, itemOpeningVoucherItems, items, journalVouchers, personnel, productionProjects } from '../../db/schema.js';
 import { voucherProjectLabel } from '../../lib/accounting/voucherDetailedTypes.js';
@@ -35,11 +36,16 @@ export interface StableRef {
 }
 
 /**
- * The cheque of a voucher; v12: the reversal of a cheque's voucher belongs to that cheque too, so its row nets to what the
- * cheque holds now («لغو وصول» of a cheque that lives on, or its delete)
+ * The cheque of a voucher; v12: the reversal of a cheque's voucher, and the correction an old one may have, belong to that
+ * cheque too, so its row nets to what the cheque holds now («لغو وصول» of a cheque that lives on, or its delete). A query
+ * that reads `voucherChequeIdSql` left-joins `chequeVoucherOrigin` on its primary key, so no row is counted twice.
  */
-export const voucherChequeIdSql = sql<number | null>`COALESCE(${journalVouchers.sourceChequeId}, (SELECT o.source_cheque_id FROM journal_vouchers o
-  WHERE o.id = ${journalVouchers.referenceId} AND ${journalVouchers.referenceNumber} = 'REV-V' || o.voucher_number))`;
+export const chequeVoucherOrigin = alias(journalVouchers, 'cheque_voucher_origin');
+export const isChequeVoucherOrigin = and(
+  eq(chequeVoucherOrigin.id, journalVouchers.referenceId),
+  sql`${journalVouchers.referenceNumber} IN ('REV-V' || ${chequeVoucherOrigin.voucherNumber}, 'CORR-V' || ${chequeVoucherOrigin.voucherNumber})`,
+);
+export const voucherChequeIdSql = sql<number | null>`COALESCE(${journalVouchers.sourceChequeId}, ${chequeVoucherOrigin.sourceChequeId})`;
 
 export const ITEM_OPENING_ROW_PREFIX = 'موجودی اولیه ';
 

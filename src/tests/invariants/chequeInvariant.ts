@@ -11,8 +11,8 @@ import { rows } from './ledgerRows.js';
  * - every step that posts (cleared, in collection, bounced, returned to the drawer, spent; `chequeLifecycle.service.ts`)
  *   has its own live voucher linked by `source_cheque_id` (TD-271), so a cheque registered with a voucher has exactly
  *   1 + (posting steps) live vouchers;
- * - v12: a clearing that was taken back («لغو وصول») leaves the chain with the step that took it back, which names it and
- *   gives back the status before it; its voucher is gone or has its reversal, so only the vouchers that stand are counted.
+ * - v12: a clearing that was taken back («لغو وصول») leaves the chain with the step that took it back, which names its
+ *   day (the due date when the clearing has none) and gives back the status before it; its voucher is gone or has its reversal, so only the vouchers that stand are counted.
  */
 
 const POSTING_STEPS: Record<'received' | 'paid', ReadonlySet<string>> = {
@@ -28,7 +28,7 @@ function badUndoSteps(history: HistoryStep[]): number {
     if (!isUndoStep(step as never)) return false;
     const before = standingChequeSteps(history.slice(0, i));
     const clearing = before[before.length - 1];
-    return clearing?.status !== 'passed' || clearing.date !== step.undone?.date || before[before.length - 2]?.status !== step.status;
+    return clearing?.status !== 'passed' || (clearing.date && clearing.date !== step.undone?.date) || before[before.length - 2]?.status !== step.status;
   }).length;
 }
 
