@@ -8,6 +8,7 @@ import { PICK_LIST_URLS } from '../lib/permissions/pickLists';
 import { refNumberToSend } from '../lib/documents/documentRefRules';
 import { DecimalInput } from './common/DecimalInput';
 import { DialogLayer } from './common/DialogLayer';
+import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 import { useWarehousesQuery, type WarehouseItem } from '../hooks/queries/useSettingsQueries';
 import { useNextDocumentRefQuery, usePickedItemStockQuery, type StockPickItem } from '../hooks/queries/useStockWindowQueries';
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
@@ -159,11 +160,12 @@ export default function WarehouseTransferModal({
     }
   };
 
+  const close = useAskBeforeClose(onClose, [pickedItem?.id, fromLocation, toLocation, quantity, date, refNumber, notes], { open: isOpen && !successMsg });
   if (!isOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in" style={{ direction: 'rtl' }}>
-      <DialogLayer onClose={onClose} disabled={submitting} />
+      <DialogLayer onClose={close} disabled={submitting} />
       <div className="w-full max-w-2xl bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden border border-slate-200">
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b bg-gradient-to-l from-slate-50 to-white">
@@ -181,7 +183,7 @@ export default function WarehouseTransferModal({
             </div>
           </div>
           <button aria-label="بستن" 
-            onClick={onClose}
+            onClick={close}
             className="p-2 hover:bg-slate-100 text-slate-400 hover:text-slate-700 rounded-xl transition-colors"
           >
             <X size={20} />
@@ -385,7 +387,7 @@ export default function WarehouseTransferModal({
           <div className="pt-4 border-t flex items-center justify-end gap-3">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               disabled={submitting}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium transition-colors"
             >

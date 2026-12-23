@@ -318,8 +318,9 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
     }
   };
 
-  const handleDeleteLead = async (leadId: number) => {
-    if (!(await confirmAction({ title: 'حذف پرونده فروش', message: 'آیا از حذف این پرونده فروش اطمینان دارید؟' }))) return;
+  /** true once the file is deleted; false when the user declined or the server refused */
+  const handleDeleteLead = async (leadId: number): Promise<boolean> => {
+    if (!(await confirmAction({ title: 'حذف پرونده فروش', message: 'آیا از حذف این پرونده فروش اطمینان دارید؟' }))) return false;
     try {
       await fetchJson(`/crm/leads/${leadId}`, { method: 'DELETE' });
       toast.success('فرصت فروش حذف شد');
@@ -327,9 +328,11 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
       // the deleted file's detail is dropped, not read again (the drawer may still watch it until it closes)
       queryClient.removeQueries({ queryKey: crmLeadDetailKey(leadId) });
       void loadAllData();
+      return true;
     } catch (err) {
       // v9.0.16 (TD-425): پیام سرور (پرونده دارای سند فعال، پرونده ناموجود)
       toast.error(errorMessageOf(err) || 'خطا در حذف فرصت فروش');
+      return false;
     }
   };
 

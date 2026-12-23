@@ -4,6 +4,7 @@ import { RotateCcw } from 'lucide-react';
 import { errorMessageOf, formatPersianNumber } from '../../../utils';
 import { warehouseLabel } from '../../../lib/inventory/warehouseLabel';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
 import type { BomAllocationRow } from './useBomAllocations';
 
@@ -33,9 +34,10 @@ export function AllocationReleaseDialog({ alloc, warehousesList, reason, onReaso
     }
   };
 
+  const close = useAskBeforeClose(onClose, reason);
   return (
     <div role="dialog" aria-modal="true" aria-label="تأیید آزادسازی و برگشت مواد به انبار" className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <DialogLayer onClose={onClose} disabled={releasing} />
+      <DialogLayer onClose={close} disabled={releasing} />
       <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl text-right animate-in fade-in zoom-in-95 duration-200 max-h-[85vh] overflow-y-auto p-6">
         <div className="flex items-center gap-2 text-rose-600 font-black border-b border-slate-100 pb-3">
           <RotateCcw size={20} />
@@ -61,7 +63,7 @@ export function AllocationReleaseDialog({ alloc, warehousesList, reason, onReaso
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs cursor-pointer transition-colors"
           >
             انصراف

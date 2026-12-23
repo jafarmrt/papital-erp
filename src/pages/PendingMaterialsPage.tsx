@@ -32,6 +32,7 @@ import { EMPTY_PENDING_MATERIAL_FORM, pendingMaterialFormOf, type PendingMateria
 import { useHasPermission } from '../contexts/AuthContext';
 import { materialCodeExample, materialUnitOptions, pendingMaterialCodeError, rawMaterialCategories } from '../lib/pendingMaterials/materialRequestRules';
 import { DialogLayer } from '../components/common/DialogLayer';
+import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 import { ListState } from '../components/common/ListState';
 import { knownCount, readStateOf } from '../lib/readState';
 
@@ -82,6 +83,8 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
   const rejectedCount = listPage?.statusCounts?.rejected ?? 0;
   const filteredItems = Array.isArray(listPage?.data) ? listPage.data : [];
 
+  const [workflowNote, setWorkflowNote] = useState('');
+
   // Open Approval Modal
   const handleOpenApproveModal = (item: PendingMaterial) => {
     setSelectedItem(item);
@@ -89,9 +92,17 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
     setIsApproveModalOpen(true);
   };
 
+  // full review, package 9: these buttons send the fields, not a note typed for a workflow decision
+  const mayDropNote = async () => workflowNote.trim() === '' || await confirmAction({
+    title: 'توضیح گردش کار فرستاده نشده',
+    message: 'توضیحی که برای اقدام گردش کار نوشته‌اید با این دکمه فرستاده نمی‌شود و با بسته شدن پنجره از دست می‌رود. ادامه می‌دهید؟',
+    confirmText: 'ادامه بی توضیح',
+    cancelText: 'برمی‌گردم',
+  });
+
   // Save edits without changing status
-  const handleSaveEditsOnly = () => {
-    if (!selectedItem) return;
+  const handleSaveEditsOnly = async () => {
+    if (!selectedItem || !(await mayDropNote())) return;
     updateMutation.mutate({ id: selectedItem.id, payload: approveForm }, {
       onSuccess: () => {
         setIsApproveModalOpen(false);
@@ -104,9 +115,9 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
   const approveCategory = categories.find(c => c.name === approveForm.category);
   const approveCodeError = pendingMaterialCodeError(approveForm.code, approveCategory);
 
-  const handleConfirmApproval = (e: React.FormEvent) => {
+  const handleConfirmApproval = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedItem || approveCodeError) return;
+    if (!selectedItem || approveCodeError || !(await mayDropNote())) return;
     
     approveMutation.mutate({ id: selectedItem.id, payload: approveForm }, {
       onSuccess: () => {
@@ -142,6 +153,8 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
     deleteMutation.mutate(id);
   };
 
+  const closeApproveForm = useAskBeforeClose(() => setIsApproveModalOpen(false), { approveForm, workflowNote }, { open: isApproveModalOpen });
+  const closeRejectForm = useAskBeforeClose(() => setIsRejectModalOpen(false), rejectionReason, { open: isRejectModalOpen });
   return (
     <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
       {/* Header Banner */}
@@ -481,7 +494,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
       {/* Approve / Review Modal */}
       {isApproveModalOpen && selectedItem && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <DialogLayer onClose={() => setIsApproveModalOpen(false)} disabled={isSubmitting} />
+          <DialogLayer onClose={closeApproveForm} disabled={isSubmitting} />
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn my-auto">
             <div className="bg-slate-900 text-white p-4 shrink-0 flex items-center justify-between border-b border-slate-800">
               <div className="flex items-center gap-2">
@@ -492,7 +505,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
               </div>
               <button aria-label="بستن"
                 type="button"
-                onClick={() => setIsApproveModalOpen(false)}
+                onClick={closeApproveForm}
                 className="p-1 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -502,6 +515,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
             <form onSubmit={handleConfirmApproval} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               {/* Workflow Engine Stepper Widget */}
               <WorkflowStepperWidget
+                onNoteChange={setWorkflowNote}
                 entityType="pending_material"
                 entityId={selectedItem.id}
                 title={`چرخه گردش کار ماده اولیه معلق شماره ${formatPersianCode(selectedItem.id)}`}
@@ -596,7 +610,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
               <div className="pt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setIsApproveModalOpen(false)}
+                  onClick={closeApproveForm}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
                 >
                   انصراف
@@ -633,7 +647,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
       {/* Reject Modal */}
       {isRejectModalOpen && selectedItem && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <DialogLayer onClose={() => setIsRejectModalOpen(false)} disabled={isSubmitting} />
+          <DialogLayer onClose={closeRejectForm} disabled={isSubmitting} />
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden animate-fadeIn">
             <div className="bg-rose-900 text-white p-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -642,7 +656,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
               </div>
               <button aria-label="بستن"
                 type="button"
-                onClick={() => setIsRejectModalOpen(false)}
+                onClick={closeRejectForm}
                 className="p-1 text-rose-300 hover:text-white rounded-lg transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -672,7 +686,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsRejectModalOpen(false)}
+                  onClick={closeRejectForm}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
                 >
                   انصراف

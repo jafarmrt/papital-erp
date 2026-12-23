@@ -7,6 +7,7 @@ import { CustomerRunningAccountField } from './CustomerRunningAccountField';
 import type { PartyRunningAccount } from '../../lib/accounting/runningAccount';
 import { CustomerChannelFields } from './CustomerChannelFields';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { CustomerTagPicker } from './CustomerTags';
 import { IranAddressFields } from './IranAddressFields';
 import type { CustomerTag } from '../../lib/customers/customerTags';
@@ -107,11 +108,12 @@ export function CustomerFormModal({
   tagOptions = []
 }: CustomerFormModalProps) {
   const fieldId = useId();
+  const close = useAskBeforeClose(onClose, [form, contacts], { open: isOpen });
   if (!isOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-[80] p-4">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[90vh] overflow-hidden border border-slate-200">
         <div className="px-6 py-4 border-b border-slate-200 flex justify-between items-center shrink-0 bg-slate-50/80">
           <div className="flex items-center gap-2.5">
@@ -127,7 +129,7 @@ export function CustomerFormModal({
           </div>
           <button aria-label="بستن" 
             type="button" 
-            onClick={onClose} 
+            onClick={close} 
             className="text-slate-500 hover:text-slate-600 rounded-lg p-1.5 hover:bg-slate-100 transition-colors"
           >
             <X size={18} />
@@ -478,7 +480,7 @@ export function CustomerFormModal({
 
           {/* Modal Footer Actions */}
           <div className="p-4 border-t border-slate-200 flex justify-end gap-2.5 bg-slate-50/80 shrink-0">
-            <button type="button" onClick={onClose} className="px-4 py-2 border border-slate-200 rounded-xl hover:bg-slate-100 bg-white text-xs font-bold text-slate-700 cursor-pointer">انصراف</button>
+            <button type="button" onClick={close} className="px-4 py-2 border border-slate-200 rounded-xl hover:bg-slate-100 bg-white text-xs font-bold text-slate-700 cursor-pointer">انصراف</button>
             <button type="submit" disabled={isSaving} className="px-5 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 font-bold text-xs shadow-xs disabled:opacity-50 cursor-pointer">
               {isSaving ? 'در حال ثبت...' : 'ثبت و ذخیره مشخصات'}
             </button>

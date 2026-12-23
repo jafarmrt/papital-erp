@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PurchaseReturnSheet } from '../../lib/documents/purchaseReturn';
+import { UNSAVED_FORM_CLOSE, UNSAVED_FORM_STAY } from '../../hooks/useAskBeforeClose';
 import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 
 const fetchJson = vi.hoisted(() => vi.fn<(url: string, options?: { method?: string; body?: string }) => Promise<unknown>>());
@@ -12,10 +13,11 @@ vi.mock('../../contexts/AuthContext', () => ({
   useHasPermission: (key: string) => granted.has(key),
 }));
 
+import { ConfirmDialogHost } from '../../components/ConfirmDialogHost';
 import { InvoiceDetailsModal } from '../../components/invoices/list/InvoiceDetailsModal';
 
 const sheet: PurchaseReturnSheet = {
-  documentId: 7, refNumber: 'R-7', date: '2026-11-01', partyName: 'بازرگانی نمونه', currency: 'IRR', exchangeRate: 1, payable: 3_000_000,
+  documentId: 7, refNumber: 'R-7', date: '2026-11-01', partyName: 'بازرگانی نمونه', currency: 'IRR', exchangeRate: 1, hasSupplier: true, payable: 3_000_000,
   goods: [
     { itemId: 1, itemCode: 'A-1', itemName: 'صدف', unit: 'عدد', received: 10, returned: 2, unitPrice: 1_000_000, places: [{ code: 'main', name: 'انبار اصلی', quantity: 5 }, { code: 'shop', name: 'فروشگاه', quantity: 9 }] },
     { itemId: 2, itemCode: 'A-2', itemName: 'مهره', unit: 'عدد', received: 5, returned: 0, unitPrice: 200_000, places: [] },
@@ -32,6 +34,7 @@ const reload = vi.fn();
 const show = (document: InvoiceListDocument) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <InvoiceDetailsModal selectedDocDetails={document} setSelectedDocDetails={() => {}} setSettlementDoc={() => {}} printFromDetails={() => {}} loadData={() => {}} reload={reload} canSettle={false} />
+    <ConfirmDialogHost />
   </QueryClientProvider>,
 );
 const MENU = { name: 'کارهای بیشتر این خرید' };
@@ -129,10 +132,11 @@ describe('the window of goods that go back to the supplier', () => {
       [{ ...sheet, goods: goods.slice(1), unpriced: [] }, ['در هیچ انباری موجودی نیست', 'همهٔ این کالا برگشته است', 'برگشت‌های قبلی این خرید']],
       [{ ...sheet, goods: [], returns: [], unpriced: [{ itemId: 4, itemName: 'سنگ', donated: true }] }, ['خروج آن را با حواله ثبت کنید']],
       [{ ...sheet, goods: [], returns: [], unpriced: [{ itemId: 5, itemName: 'نخ', donated: false }] }, ['اول قیمت آن را با «اصلاح بهای خرید» بنویسید']],
+      [{ ...sheet, hasSupplier: false, partyName: '', returns: [] }, ['خروج کالا را با حواله ثبت کنید']],
     ] as const) {
       cleanup();
       fetchJson.mockImplementation(async url => (url.endsWith('/purchase-return') ? answer : []));
-      const dialog = await openWindow('از این خرید چیزی برای برگشت به تأمین‌کننده نمانده است.');
+      const dialog = await openWindow(answer.hasSupplier ? 'از این خرید چیزی برای برگشت به تأمین‌کننده نمانده است.' : 'این خرید تأمین‌کننده ندارد');
       for (const text of texts) expect(dialog.textContent).toContain(text);
       expect(within(dialog).queryByRole('button', { name: 'ثبت برگشت' })).toBeNull();
       expect(within(dialog).queryByLabelText('تاریخ برگشت')).toBeNull();
@@ -160,6 +164,29 @@ describe('the window of goods that go back to the supplier', () => {
     cleanup();
     show(doc({ paidAmount: 0, returnedAmount: 0, remainingAmount: 11_200_000 }));
     expect(screen.queryByText('برگشتی:', { exact: false })).toBeNull();
+  });
+
+  it('asks before it closes over typed quantities, and closes at once when nothing was typed or after the record', async () => {
+    const shown = () => screen.queryByRole('dialog', { name: DIALOG });
+    const cancel = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'انصراف' }));
+    cancel(await openWindow());
+    expect(shown()).toBeNull();
+    cleanup();
+    const dialog = await openWindow();
+    typeQuantity('3');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: UNSAVED_FORM_STAY }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: UNSAVED_FORM_STAY })).toBeNull());
+    expect((document.getElementById('return-quantity-1') as HTMLInputElement).value).toBe('۳');
+    cancel(dialog);
+    fireEvent.click(await screen.findByRole('button', { name: UNSAVED_FORM_CLOSE }));
+    await waitFor(() => expect(shown()).toBeNull());
+    cleanup();
+    const again = await openWindow();
+    typeQuantity('3');
+    send(again);
+    await waitFor(() => expect(shown()).toBeNull());
+    expect(screen.queryByRole('button', { name: UNSAVED_FORM_STAY })).toBeNull();
   });
 
   it('keeps what was typed when the server refuses', async () => {

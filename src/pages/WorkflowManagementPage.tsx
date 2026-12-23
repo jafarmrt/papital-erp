@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { confirmLeaveIfDirty } from '../hooks/useUnsavedChangesGuard';
 import { Workflow, Clock, Layers, UserCheck } from 'lucide-react';
 import { useWorkflowDefinitionsQuery } from '../hooks/queries/useWorkflowQueries';
 import { WorkflowDesignerCanvas } from '../components/workflow/WorkflowDesignerCanvas';
@@ -14,6 +15,8 @@ export const WorkflowManagementPage: React.FC = () => {
   const { data: definitions, isLoading, refetch } = definitionsQuery;
 
   const [activeTab, setActiveTab] = useState<'list' | 'designer' | 'sla' | 'delegations'>('list');
+  // full review, package 9: another tab takes an unsaved design off the screen
+  const openTab = async (tab: 'list' | 'sla' | 'delegations') => { if (await confirmLeaveIfDirty()) setActiveTab(tab); };
   const [selectedDefinitionId, setSelectedDefinitionId] = useState<number | null>(null);
   const [historyDefinition, setHistoryDefinition] = useState<{ id: number; title: string } | null>(null);
 
@@ -52,7 +55,7 @@ export const WorkflowManagementPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-700/60 p-1 rounded-xl">
             <button
-              onClick={() => setActiveTab('list')}
+              onClick={() => void openTab('list')}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                 activeTab === 'list' 
                   ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs' 
@@ -63,7 +66,7 @@ export const WorkflowManagementPage: React.FC = () => {
               <span>الگوهای گردش کار</span>
             </button>
             <button
-              onClick={() => setActiveTab('sla')}
+              onClick={() => void openTab('sla')}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                 activeTab === 'sla' 
                   ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs' 
@@ -74,7 +77,7 @@ export const WorkflowManagementPage: React.FC = () => {
               <span>مهلت انجام</span>
             </button>
             <button
-              onClick={() => setActiveTab('delegations')}
+              onClick={() => void openTab('delegations')}
               className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                 activeTab === 'delegations' 
                   ? 'bg-white dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 shadow-xs' 
@@ -104,10 +107,7 @@ export const WorkflowManagementPage: React.FC = () => {
       {activeTab === 'designer' && selectedDefinitionId && (
         <WorkflowDesignerCanvas
           definitionId={selectedDefinitionId}
-          onBack={() => {
-            setActiveTab('list');
-            void refetch();
-          }}
+          onBack={() => void openTab('list').then(() => refetch())}
         />
       )}
 

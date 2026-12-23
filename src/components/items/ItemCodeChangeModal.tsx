@@ -6,6 +6,7 @@ import { errorMessageOf, formatPersianDateTime, formatPersianCode } from '../../
 import { ITEM_CODE_CHANGE_REASON_MAX, itemCodeChangeError } from '../../lib/items/itemCodeChange';
 import { PHONE_SHEET_OVERLAY, PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { useItemCodeHistoryQuery, type ItemCodeHistoryRow } from '../../hooks/queries/useStockWindowQueries';
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
 import { ReadNotice } from '../common/ListState';
@@ -61,9 +62,10 @@ export function ItemCodeChangeModal({ item, onClose, onChanged }: ItemCodeChange
     }
   };
 
+  const close = useAskBeforeClose(onClose, { code, reason });
   return (
     <div aria-modal="true" className={PHONE_SHEET_OVERLAY} role="dialog" aria-label="تغییر کد کالا">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <form onSubmit={submit} className="bg-white w-full sm:max-w-md sm:rounded-2xl shadow-2xl flex flex-col max-h-full sm:max-h-[90vh]">
         <div className="p-4 border-b border-slate-200 bg-slate-50 shrink-0">
           <h2 className="text-sm font-bold text-slate-800">تغییر کد کالا</h2>
@@ -115,7 +117,7 @@ export function ItemCodeChangeModal({ item, onClose, onChanged }: ItemCodeChange
           )}
         </div>
         <div className="p-4 border-t border-slate-200 flex justify-end gap-2 bg-slate-50 shrink-0">
-          <button type="button" onClick={onClose} className={`px-4 py-2 border border-slate-300 rounded-xl bg-white text-slate-700 text-xs font-bold ${PHONE_TAP_TARGET}`}>
+          <button type="button" onClick={close} className={`px-4 py-2 border border-slate-300 rounded-xl bg-white text-slate-700 text-xs font-bold ${PHONE_TAP_TARGET}`}>
             انصراف
           </button>
           <button type="submit" disabled={isSaving} className={`px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold disabled:opacity-50 text-xs ${PHONE_TAP_TARGET}`}>

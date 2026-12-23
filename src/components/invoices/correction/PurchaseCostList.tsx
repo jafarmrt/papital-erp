@@ -12,18 +12,20 @@ interface PurchaseCostListProps {
   sheet: PurchaseCostSheet;
   cancel: ReturnType<typeof usePurchaseCosts>['cancel'];
   busy: boolean;
+  /** the reason being typed; the window holds it, because it asks before throwing it away */
+  reason: string;
+  onReasonChange: (reason: string) => void;
 }
 
 /** The costs of the purchase so far, the newest first; a standing one can be taken back with a reason */
-export function PurchaseCostList({ sheet, cancel, busy }: PurchaseCostListProps) {
+export function PurchaseCostList({ sheet, cancel, busy, reason, onReasonChange }: PurchaseCostListProps) {
   const fieldId = useId();
   const rial = useShownRial();
   const [asked, setAsked] = useState<number | null>(null);
-  const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   if (sheet.costs.length === 0) return null;
 
-  const ask = (id: number | null) => { setAsked(id); setReason(''); setError(''); };
+  const ask = (id: number | null) => { setAsked(id); onReasonChange(''); setError(''); };
   const takeBack = async (cost: PurchaseCostRecord) => {
     if (reason.trim().length < COST_REASON_MIN) { setError('دلیل لغو را بنویسید (دست‌کم ۳ حرف).'); return; }
     setError('');
@@ -63,7 +65,7 @@ export function PurchaseCostList({ sheet, cancel, busy }: PurchaseCostListProps)
                 <div className="mt-2 space-y-2 border-t border-slate-200 pt-2">
                   <p>سهم این هزینه از بهای کالاها و طلب «{cost.partyName}» با تاریخ امروز برمی‌گردد. اگر مبلغش را پرداخته‌اید، طلب شما از او می‌شود.</p>
                   <label htmlFor={`${fieldId}-reason`} className="block font-bold text-slate-700">دلیل لغو <span className="text-rose-500">*</span></label>
-                  <input id={`${fieldId}-reason`} value={reason} maxLength={500} disabled={busy} onChange={e => { setReason(e.target.value); setError(''); }}
+                  <input id={`${fieldId}-reason`} value={reason} maxLength={500} disabled={busy} onChange={e => { onReasonChange(e.target.value); setError(''); }}
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl bg-white focus:outline-none focus:border-indigo-400" />
                   {error && <p role="alert" className="font-bold text-rose-600">{error}</p>}
                   <div className="flex justify-end gap-2">

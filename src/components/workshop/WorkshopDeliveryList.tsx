@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import toast from 'react-hot-toast';
 import { PackageCheck } from 'lucide-react';
 import { WorkshopSheet } from './WorkshopSheet';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { useWorkshopMutation, workshopRequests } from '../../hooks/queries/useWorkshopQueries';
 import type { MyWorkshopDeliveries, WorkshopDelivery } from '../../lib/workshop/workshopContract';
 import { DELIVERY_CONFIRMATION_LABELS, WORKSHOP_NOTE_MAX, type DeliveryConfirmationStatus } from '../../lib/workshop/workshopSchedule';
@@ -60,6 +61,7 @@ export function WorkshopDeliveryList({ data }: { data: MyWorkshopDeliveries }): 
 function DeliveryConfirmSheet({ delivery, onClose }: { delivery: WorkshopDelivery; onClose: () => void }): React.ReactElement {
   const [status, setStatus] = useState<DeliveryConfirmationStatus>('received');
   const [note, setNote] = useState('');
+  const close = useAskBeforeClose(onClose, { status, note });
   const ids = useId();
   const confirm = useWorkshopMutation(workshopRequests.confirmDelivery);
   const noteError = deliveryNoteError(status, note);
@@ -75,7 +77,7 @@ function DeliveryConfirmSheet({ delivery, onClose }: { delivery: WorkshopDeliver
   };
 
   return (
-    <WorkshopSheet title={`${deliveryKindLabel(delivery)} ${formatPersianCode(delivery.reference)}`} onClose={onClose}
+    <WorkshopSheet title={`${deliveryKindLabel(delivery)} ${formatPersianCode(delivery.reference)}`} onClose={close}
       saving={confirm.isPending} actions={[{ label: 'ثبت پاسخ', blockedBy: noteError, onClick: () => void send() }]}>
       <fieldset className="space-y-2">
         <legend className="text-sm font-bold text-gray-700 dark:text-gray-200 mb-1">کالاها را دریافت کردید؟</legend>

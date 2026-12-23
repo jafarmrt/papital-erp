@@ -18,7 +18,11 @@ const primary = 'w-full rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold te
  * «ورود دومرحله‌ای» of the profile (full review, package 1): off until the user turns it on with their password and the first
  * right code of an authenticator app. The key is shown as text and as a link that opens the app on the same phone.
  */
-export function SecondStepPanel({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }) {
+export function SecondStepPanel({ onBusyChange, onUnfinishedChange }: {
+  onBusyChange?: (busy: boolean) => void;
+  /** true while a typed password or code, or a key that is shown only once, would be lost with the panel */
+  onUnfinishedChange?: (unfinished: boolean) => void;
+}) {
   const id = useId();
   const isAdmin = isSystemAdminRole(useAuth().user?.role);
   const query = useSecondStepQuery(null);
@@ -30,6 +34,11 @@ export function SecondStepPanel({ onBusyChange }: { onBusyChange?: (busy: boolea
   const busy = start.isPending || confirm.isPending || turnOff.isPending;
   useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   useEffect(() => () => { onBusyChange?.(false); }, [onBusyChange]);
+  const unfinished = password !== '' || code !== '' || start.data !== undefined;
+  useEffect(() => {
+    onUnfinishedChange?.(unfinished);
+    return () => onUnfinishedChange?.(false);
+  }, [unfinished, onUnfinishedChange]);
 
   if (query.isError) return <p className="rounded-xl bg-red-50 text-red-700 p-3 text-xs">{errorMessageOf(query.error)}</p>;
   if (!query.data) return <p className="text-slate-500 text-xs">در حال بارگذاری…</p>;

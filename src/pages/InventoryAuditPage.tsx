@@ -26,6 +26,7 @@ import {
   useInventoryDocumentDetail,
   type InventoryAuditTab,
 } from '../hooks/inventoryAudit/useInventoryAuditQueries';
+import { useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 import { useAuditSheet } from '../hooks/inventoryAudit/useAuditSheet';
 import { invalidateAfterStockAdjustment } from '../hooks/inventoryAudit/useInventoryAuditSave';
 import { useTransferVoid } from '../hooks/inventoryAudit/useTransferVoid';
@@ -76,6 +77,8 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
     onLocationChange: setChosenLocation,
     reloadItems: data.refreshAuditItems,
   });
+  // full review, package 9: counts take hours to type, so leaving the page before they are recorded asks first
+  useUnsavedChangesGuard(Object.keys(sheet.auditedItemsMap).length > 0 || sheet.notes.trim() !== '');
   const auditDetail = useInventoryDocumentDetail(viewAuditId, 'خطا در دریافت جزئیات سند انبارگردانی', 'audit');
   const transferDetail = useInventoryDocumentDetail(viewTransferId, 'خطا در دریافت جزئیات حواله بین‌انباری', 'transfer');
 

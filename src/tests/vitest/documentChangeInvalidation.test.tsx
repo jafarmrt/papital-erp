@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, type QueryKey } from '@tanstack/react-query';
@@ -130,7 +131,7 @@ describe('lists refreshed after a document change (TD-796)', () => {
     const user: User = { id: 1, username: 'storekeeper', full_name: 'انباردار تست', role: 'staff' };
     render(
       <QueryClientProvider client={client}>
-        <DocumentsPage user={user} />
+        <MemoryRouter><DocumentsPage user={user} /></MemoryRouter>
       </QueryClientProvider>,
     );
     fireEvent.change(await screen.findByDisplayValue('رسید خرید مواد اولیه / کالا (فاکتور خرید)'), { target: { value: 'return' } });

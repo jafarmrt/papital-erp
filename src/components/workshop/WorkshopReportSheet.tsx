@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import toast from 'react-hot-toast';
 import { DecimalInput } from '../common/DecimalInput';
 import { WorkshopSheet, type WorkshopSheetAction } from './WorkshopSheet';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { useWorkshopMutation, workshopRequests } from '../../hooks/queries/useWorkshopQueries';
 import type { WorkshopTaskCard } from '../../lib/workshop/workshopContract';
 import { deadlineLabel, WORKSHOP_NOTE_MAX } from '../../lib/workshop/workshopSchedule';
@@ -26,6 +27,7 @@ export function WorkshopReportSheet({ task, onClose }: { task: WorkshopTaskCard;
   const withdraw = useWorkshopMutation(workshopRequests.withdrawReport);
   const saving = submit.isPending || edit.isPending || withdraw.isPending;
   const quantityError = workshopQuantityError(quantity, task.quantity);
+  const close = useAskBeforeClose(onClose, { quantity, notes });
 
   const run = async (send: () => Promise<unknown>, done: string) => {
     try {
@@ -52,7 +54,7 @@ export function WorkshopReportSheet({ task, onClose }: { task: WorkshopTaskCard;
       ];
 
   return (
-    <WorkshopSheet title={pending ? 'گزارش در انتظار تأیید' : 'گزارش پایان کار'} onClose={onClose} saving={saving} actions={actions}>
+    <WorkshopSheet title={pending ? 'گزارش در انتظار تأیید' : 'گزارش پایان کار'} onClose={close} saving={saving} actions={actions}>
       <dl className="grid grid-cols-2 gap-2 text-sm">
         <dt className="text-gray-500">پروژه</dt><dd className="font-bold text-gray-900 dark:text-white">{task.projectTitle}</dd>
         <dt className="text-gray-500">مرحله</dt><dd>{task.stageTitle}</dd>

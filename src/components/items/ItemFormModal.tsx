@@ -6,6 +6,7 @@ import { ItemSpecificationsForm } from './form/ItemSpecificationsForm';
 import { ItemProductCardForm } from './form/ItemProductCardForm';
 import { ItemUnitChangeConfirm } from './form/ItemUnitChangeConfirm';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 export function ItemFormModal(props: ItemFormModalProps) {
   const { isOpen, onClose, warehouses } = props;
@@ -36,6 +37,7 @@ export function ItemFormModal(props: ItemFormModalProps) {
     handleReserveProductCode,
     handleReserveRawCode,
     productSerialReserved,
+    reservesAsked,
     rawSerialReserved,
     handleImageChange,
     parseMultiValue,
@@ -43,11 +45,12 @@ export function ItemFormModal(props: ItemFormModalProps) {
     handleSubmit
   } = useItemForm(props);
 
+  const close = useAskBeforeClose(onClose, [form, productYear, productCatPrefix, productTransferCode, productDesignVar, rawPrefix, rawNum, unitConfirmed, reservesAsked], { open: isOpen });
   if (!isOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-[80] animate-in fade-in">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         
         {/* Header */}
@@ -57,7 +60,7 @@ export function ItemFormModal(props: ItemFormModalProps) {
           </h2>
           <button 
             type="button" 
-            onClick={onClose} 
+            onClick={close} 
             className="text-slate-400 hover:text-slate-600 font-bold text-lg w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-200 transition-colors cursor-pointer"
           >
             ×
@@ -115,7 +118,7 @@ export function ItemFormModal(props: ItemFormModalProps) {
           <div className="p-4 border-t border-slate-200 flex justify-end gap-2.5 bg-slate-50 shrink-0">
             <button 
               type="button" 
-              onClick={onClose} 
+              onClick={close} 
               className="px-4 py-2 border border-slate-300 rounded-xl hover:bg-slate-100 bg-white text-slate-700 text-xs font-bold transition-all cursor-pointer"
             >
               انصراف

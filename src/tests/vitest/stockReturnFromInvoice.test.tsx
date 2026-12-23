@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -80,7 +81,7 @@ describe('a sales return from the stock page (TD-788)', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <DocumentsPage user={user} />
+        <MemoryRouter><DocumentsPage user={user} /></MemoryRouter>
       </QueryClientProvider>,
     );
     await screen.findByDisplayValue('RECEIPT-1');
@@ -110,7 +111,7 @@ describe('the VAT of a sales return from the stock page (TD-774)', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <DocumentsPage user={user} />
+        <MemoryRouter><DocumentsPage user={user} /></MemoryRouter>
       </QueryClientProvider>,
     );
     await screen.findByDisplayValue('RECEIPT-1');

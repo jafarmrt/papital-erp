@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { X, GitBranch } from 'lucide-react';
 import { formatPersianCode } from '../../../utils';
 import { WorkflowStepperWidget } from '../../workflow/WorkflowStepperWidget';
 import { documentStatusLabelOf, workflowTypeLabelOf, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 
 interface InvoiceWorkflowModalProps {
   workflowDoc: InvoiceListDocument;
@@ -12,9 +14,11 @@ interface InvoiceWorkflowModalProps {
 
 /** TD-080 (بخش ۳): مودال سریع چرخه تاییدات و گردش‌کار یک سند */
 export function InvoiceWorkflowModal({ workflowDoc, setWorkflowDoc, loadData }: InvoiceWorkflowModalProps) {
+  const [note, setNote] = useState('');
+  const close = useAskBeforeClose(() => setWorkflowDoc(null), note);
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <DialogLayer onClose={() => setWorkflowDoc(null)} />
+      <DialogLayer onClose={close} />
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 my-auto">
         <div className="bg-slate-900 text-white p-4 shrink-0 flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2">
@@ -25,7 +29,7 @@ export function InvoiceWorkflowModal({ workflowDoc, setWorkflowDoc, loadData }: 
           </div>
           <button aria-label="بستن"
             type="button"
-            onClick={() => setWorkflowDoc(null)}
+            onClick={close}
             className="p-1 text-slate-300 hover:text-white rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -52,6 +56,7 @@ export function InvoiceWorkflowModal({ workflowDoc, setWorkflowDoc, loadData }: 
           </div>
 
           <WorkflowStepperWidget
+            onNoteChange={setNote}
             entityType="document"
             entityId={workflowDoc.id}
             title="اقدامات و گام‌های چرخه تایید"
@@ -63,7 +68,7 @@ export function InvoiceWorkflowModal({ workflowDoc, setWorkflowDoc, loadData }: 
         <div className="p-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
           <button
             type="button"
-            onClick={() => setWorkflowDoc(null)}
+            onClick={close}
             className="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl text-xs transition-colors cursor-pointer"
           >
             بستن

@@ -194,11 +194,7 @@ export function useProjectForm({
   };
 
   const handleStageTitleChange = (index: number, newTitle: string) => {
-    setStages(prev => {
-      const copy = [...prev];
-      copy[index].title = newTitle;
-      return copy;
-    });
+    setStages(prev => prev.map((stage, i) => (i === index ? { ...stage, title: newTitle } : stage)));
   };
 
   const handleMoveStage = (index: number, direction: 'up' | 'down') => {

@@ -28,6 +28,7 @@ import { pickListServerSearchUrl } from '../../lib/permissions/pickListCap';
 import { customerPartyOption, supplierPartyOption } from '../../lib/treasury/partyPickOption';
 import { PartyPurposeFields } from './treasury/PartyPurposeFields';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { SettlementAllocationField, useCanSettleOnDocuments, type SettlementFieldState } from './treasury/SettlementAllocationField';
 import { SettlementAllocationModal, type SettlementWindowTarget } from './treasury/SettlementAllocationModal';
 import { CHEQUE_UNDO_CLEARING_PERMISSION, chequeStepLabel } from '../../lib/treasury/chequeClearingUndo';
@@ -403,6 +404,8 @@ export function ChequesTab({
     }
   };
 
+  const closeNewCheque = useAskBeforeClose(() => setIsNewModalOpen(false), newFormData, { open: isNewModalOpen });
+  const closeStatus = useAskBeforeClose(() => setStatusModalCheque(null), { targetStatus, statusDescription, statusActionDate, targetBankAccountId, transfereePartyId }, { open: statusModalCheque !== null });
   return (
     <div className="space-y-6">
       {/* Header & Controls */}
@@ -768,7 +771,7 @@ export function ChequesTab({
       {/* New Cheque Modal */}
       {isNewModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 backdrop-blur-xs">
-          <DialogLayer onClose={() => setIsNewModalOpen(false)} disabled={isSaving} />
+          <DialogLayer onClose={closeNewCheque} disabled={isSaving} />
           <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-xl w-full border border-slate-200 dark:border-slate-700 max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 shrink-0">
@@ -787,7 +790,7 @@ export function ChequesTab({
               </div>
               <button aria-label="بستن"
                 type="button"
-                onClick={() => setIsNewModalOpen(false)}
+                onClick={closeNewCheque}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700 transition"
               >
                 <X size={18} />
@@ -1055,7 +1058,7 @@ export function ChequesTab({
               <div className="flex items-center justify-end gap-2 px-6 py-3.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/80 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIsNewModalOpen(false)}
+                  onClick={closeNewCheque}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
                 >
                   انصراف
@@ -1076,7 +1079,7 @@ export function ChequesTab({
       {/* Change Status Workflow Modal */}
       {statusModalCheque && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <DialogLayer onClose={() => setStatusModalCheque(null)} disabled={isSaving} />
+          <DialogLayer onClose={closeStatus} disabled={isSaving} />
           <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700 max-h-[90vh] overflow-y-auto">
             <h3 className="font-bold text-slate-900 dark:text-white text-base mb-1">
               تغییر وضعیت چک شماره {toPersianDigits(statusModalCheque.chequeNumber)}
@@ -1186,7 +1189,7 @@ export function ChequesTab({
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setStatusModalCheque(null)}
+                  onClick={closeStatus}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 rounded-xl"
                 >
                   انصراف

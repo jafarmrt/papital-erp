@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
 import { useBankAccountOptionsQuery, useContraAccountsQuery, useStatutoryRemittanceOptionsQuery } from '../../hooks/accounting/useTreasuryQueries';
 import { Modal } from '../common/Modal';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { DecimalInput, refuseInvalidDecimalInputs } from '../common/DecimalInput';
 import { StatutoryRemittanceLines } from './StatutoryRemittanceLines';
@@ -123,11 +124,12 @@ export function StatutoryRemittanceModal({ kind, jalaliYear, jalaliMonth, onClos
     }
   };
 
+  const close = useAskBeforeClose(onClose, { lines: options ? lines : null, bankAccountId, date, method, trackingNumber, description, penaltyAmount, penaltyAccountId, acknowledged });
   const footer = (
     <div className="flex flex-wrap items-center justify-between gap-2 w-full">
       <div className="text-[11px] text-slate-600 dark:text-slate-300">جمع پرداخت: <span className="font-bold">{rial.amount(total.toNumber())}</span></div>
       <div className="flex gap-2">
-        <button type="button" onClick={onClose} disabled={saving}
+        <button type="button" onClick={close} disabled={saving}
           className="px-4 py-2 text-xs font-bold border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50">انصراف</button>
         <button type="submit" form={`${id}-form`} disabled={saving || !online || !options || nothing || (unassigned && !acknowledged)}
           title={online ? undefined : OFFLINE_SUBMIT_TITLE}
@@ -139,7 +141,7 @@ export function StatutoryRemittanceModal({ kind, jalaliYear, jalaliMonth, onClos
   );
 
   return (
-    <Modal isOpen onClose={onClose} title={text.button} subtitle={`فهرست ${monthLabel}، حساب «${options?.accountName || text.account}»`}
+    <Modal isOpen onClose={close} title={text.button} subtitle={`فهرست ${monthLabel}، حساب «${options?.accountName || text.account}»`}
       icon={<Landmark className="w-5 h-5 text-emerald-600" />} size="2xl" footer={footer}
       closeOnEscape={!saving} closeOnBackdropClick={false} layerClassName="z-[60]">
       <form id={`${id}-form`} ref={formRef} onSubmit={submit} className="space-y-3" noValidate>

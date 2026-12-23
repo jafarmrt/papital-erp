@@ -30,6 +30,7 @@ import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { accountCurrencyOf, defaultSettlementAccountId, settlementAccountsFor, halfRemainingAmount } from '../../lib/invoices/settlementAccounts';
 import { settlementDefaultDescription } from '../../lib/invoices/settlementDescription';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { SettlementRateField } from './SettlementRateField';
 import { SettlementMoneyChoice } from './SettlementMoneyChoice';
 import { rialAfterRate, rialSettlementUnits, settleAllWithRial } from '../../lib/invoices/rialSettlementForm';
@@ -155,6 +156,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   // v11 phase 6.3 (U3): the figures of the invoice read in the display unit; the amount field stays in rial with its toman equivalent
   const shown = useShownRial();
 
+  const close = useAskBeforeClose(onClose, { selectedAccountId, amountStr, exchangeRate, paysRial, date, method, trackingNumber, description, createVoucher }, { open: isOpen });
   if (!isOpen || !doc) return null;
 
   const totalAmount = Number(doc.payableAmount ?? doc.totalAmount ?? doc.total_amount ?? 0);
@@ -268,7 +270,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <DialogLayer onClose={onClose} disabled={isSubmitting} />
+      <DialogLayer onClose={close} disabled={isSubmitting} />
       <div 
         className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
@@ -294,7 +296,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
             </div>
           </div>
           <button aria-label="بستن"
-            onClick={onClose}
+            onClick={close}
             disabled={isSubmitting}
             className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors"
           >
@@ -602,7 +604,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
         <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             disabled={isSubmitting}
             className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-200/60 rounded-xl transition-colors"
           >

@@ -54,7 +54,9 @@ async function rowsOf(tx: DbExecutor, doc: typeof documents.$inferSelect, suppli
   const places = currency === 'IRR' ? 4 : 0;
   let [raw, finished] = [cost.raw.round(places), cost.finished.round(places)];
   let difference = supplierRial.subtract(raw).subtract(finished);
-  if (difference.abs().lessThanOrEqual(1)) { // what the 4 decimals of a unit cost leave is no difference of the stock
+  // what the 4 decimals of a unit cost, or whole rials of two kinds of goods, leave is no difference of the stock
+  const rounding = currency === 'IRR' ? difference.abs().lessThan(1) : difference.abs().lessThanOrEqual(1);
+  if (rounding) {
     if (raw.greaterThan(finished)) raw = raw.add(difference);
     else finished = finished.add(difference);
     difference = fin(0);

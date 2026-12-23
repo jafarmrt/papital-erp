@@ -20,6 +20,7 @@ import { confirmAction } from '../ConfirmDialogHost';
 import { openRequisitionQuestion } from '../../lib/reorderAlerts/openRequisitionQuestion';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { RialEquivalent } from '../common/RialEquivalent';
 
 export type { ReorderModalItem } from '../../lib/reorderAlerts/reorderItems';
@@ -84,6 +85,7 @@ export function ReorderPurchaseModal({
   // v11 phase 6.1ch (C13): a party list cut at the cap also searches on the server
   const supplierSearchUrl = pickListServerSearchUrl(suppliers, `${PICK_LIST_URLS.customers}?partyType=supplier`);
 
+  const close = useAskBeforeClose(onClose, { items, orderTarget, title, priority, requiredDate, supplierName, targetWarehouse, donatedConfirmed, notes }, { open: isOpen });
   if (!isOpen) return null;
 
   const handleUpdateItemField = (id: number, field: 'orderQty' | 'unitPrice', value: number) => {
@@ -192,7 +194,7 @@ export function ReorderPurchaseModal({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-farsi">
-      <DialogLayer onClose={onClose} disabled={isSubmitting} />
+      <DialogLayer onClose={close} disabled={isSubmitting} />
       <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 animate-fadeIn">
         {/* Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 rounded-t-2xl">
@@ -214,7 +216,7 @@ export function ReorderPurchaseModal({
           </div>
           <button aria-label="بستن"
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -401,7 +403,7 @@ export function ReorderPurchaseModal({
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
             >
               انصراف

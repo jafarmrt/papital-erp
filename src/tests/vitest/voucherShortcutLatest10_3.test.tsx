@@ -143,4 +143,38 @@ describe('voucher shortcuts act on the form on screen (10.3)', () => {
     pressCtrlS();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
   });
+
+  it('a key typed in a window over the form leaves the rows behind it alone', async () => {
+    await openRestoredDraft(async () => undefined);
+    const over = document.createElement('div');
+    over.setAttribute('role', 'dialog');
+    over.setAttribute('aria-modal', 'true');
+    const reason = document.createElement('textarea');
+    over.append(reason);
+    // the preview of an attachment opens inside the form, the reason for a locked day outside it
+    screen.getByLabelText(SHOWN.dateLabel).after(over);
+    fireEvent.keyDown(reason, { key: 'n', altKey: true });
+    expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(2);
+    document.body.append(over);
+    fireEvent.keyDown(reason, { key: 'n', altKey: true });
+    expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(2);
+    // fireEvent answers false when the default was prevented
+    expect(fireEvent.keyDown(reason, { key: 's', ctrlKey: true })).toBe(false);
+    over.remove();
+    fireEvent.keyDown(screen.getByLabelText(SHOWN.referenceLabel), { key: 'n', altKey: true });
+    expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(3);
+  });
+
+  it('Ctrl+S saves from the calendar of the date field, a dialog inside the form, and on the Persian layout', async () => {
+    const saved = vi.fn(async () => undefined);
+    await openRestoredDraft(saved);
+    const calendar = document.createElement('div');
+    calendar.setAttribute('role', 'dialog');
+    const month = document.createElement('button');
+    calendar.append(month);
+    screen.getByLabelText(SHOWN.dateLabel).after(calendar);
+    await act(async () => { fireEvent.keyDown(month, { key: 'س', code: 'KeyS', ctrlKey: true }); });
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    calendar.remove();
+  });
 });

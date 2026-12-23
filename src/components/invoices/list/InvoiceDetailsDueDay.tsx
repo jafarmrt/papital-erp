@@ -25,8 +25,8 @@ function DueDayRow({ canEdit, ...props }: DocumentDetailRowProps & { canEdit: bo
   const inputId = useId();
   /** the day being chosen ('' for none), with the version of the document the choice was opened over (docs/rules/data.md «Record Versions») */
   const [chosen, setChosen] = useState<{ day: string; version: number | undefined } | null>(null);
-  const { saving, run } = useDocumentDetailChange(props, chosen !== null);
   const current = doc.dueDate ?? '';
+  const { saving, run } = useDocumentDetailChange(props, chosen !== null, chosen !== null && chosen.day !== current);
   const problem = chosen && chosen.day !== current ? dueDateError(chosen.day, doc.date) : null;
   /** a text that is no day keeps the button on: pressing it closes the calendar, and the field says what it could not read */
   const unreadable = chosen !== null && chosen.day !== '' && !isDueDay(chosen.day);

@@ -13,7 +13,8 @@ export interface DocumentDetailRowProps {
   onSavingChange: (saving: boolean) => void;
   /** another row of the window is being changed: a saved row gives the document a new version, so one is changed at a time */
   locked: boolean;
-  onEditingChange: (editing: boolean) => void;
+  /** `unsaved` once the choice differs from what is stored, for the window's question before it closes */
+  onEditingChange: (editing: boolean, unsaved: boolean) => void;
 }
 
 interface SavedDetail {
@@ -26,7 +27,7 @@ interface SavedDetail {
  * shows the answer itself (nothing else of the document changed: its version was the one read); after a colleague's change the
  * document is read again, so what it now has is seen before another choice. `run` says whether the choice is over.
  */
-export function useDocumentDetailChange({ doc, onChanged, onSavingChange, onEditingChange }: DocumentDetailRowProps, editing: boolean) {
+export function useDocumentDetailChange({ doc, onChanged, onSavingChange, onEditingChange }: DocumentDetailRowProps, editing: boolean, unsaved: boolean) {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     onSavingChange(saving);
@@ -34,9 +35,9 @@ export function useDocumentDetailChange({ doc, onChanged, onSavingChange, onEdit
   }, [saving, onSavingChange]);
   useEffect(() => {
     if (!editing) return undefined;
-    onEditingChange(true);
-    return () => onEditingChange(false);
-  }, [editing, onEditingChange]);
+    onEditingChange(true, unsaved);
+    return () => onEditingChange(false, false);
+  }, [editing, unsaved, onEditingChange]);
 
   const run = useCallback(async (save: () => Promise<SavedDetail>, failure: string): Promise<boolean> => {
     setSaving(true);

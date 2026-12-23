@@ -3,6 +3,7 @@ import { useProjectPickQuery } from '../../../hooks/queries/useProjectQueries';
 import { Plus, Receipt } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { Modal } from '../../common/Modal';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { refuseInvalidDecimalInputs } from '../../common/DecimalInput';
 import { FinancialAttachmentUploader } from '../FinancialAttachmentUploader';
@@ -62,6 +63,7 @@ export const PettyCashExpenseModal: React.FC<PettyCashExpenseModalProps> = ({ fu
     id: o.id, code: o.code, name: o.name, level: 'subsidiary', accountType: o.accountType as AccountType, nature: 'both',
   })), [accountsQuery.data]);
 
+  const close = useAskBeforeClose(onClose, { date, description, lines, attachments }, { open: isOpen });
   if (!fund) return null;
   const balance = Number(fund.currentBalance) || 0;
   const total = pettyCashLinesTotal(lines).toNumber();
@@ -97,7 +99,7 @@ export const PettyCashExpenseModal: React.FC<PettyCashExpenseModalProps> = ({ fu
         <div>مانده پس از ثبت: <span className={`font-bold ${balance - total < 0 ? 'text-rose-600' : ''}`}>{rial.amount(balance - total)}</span></div>
       </div>
       <div className="flex gap-2">
-        <button type="button" onClick={onClose} disabled={isSaving}
+        <button type="button" onClick={close} disabled={isSaving}
           className="px-4 py-2 text-xs font-bold border border-slate-200 dark:border-slate-600 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50">
           انصراف
         </button>
@@ -113,7 +115,7 @@ export const PettyCashExpenseModal: React.FC<PettyCashExpenseModalProps> = ({ fu
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={close}
       title="صورت‌هزینه تنخواه"
       subtitle={`${fund.title} — مانده: ${rial.amount(balance)}`}
       icon={<Receipt className="w-5 h-5 text-amber-600" />}

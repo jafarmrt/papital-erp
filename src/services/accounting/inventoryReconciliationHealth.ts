@@ -52,8 +52,9 @@ const ONE_RIAL = '1';
  *   with no reversal rows);
  * - a corrected purchase price with less than one unit in stock (v12, a `value` row with a `unit_price`) sets the WAC itself,
  *   while the ledger gets the stock's share in whole rials: half a rial for each such row;
- * - goods that go back to their supplier (v12) average the stock again, as an incoming row does, and their voucher leaves less than
- *   a rial between the price and the Kardex cost on the inventory account: one rial for each such row.
+ * - goods that go back to their supplier (v12) average the stock again, as an incoming row does. Their voucher keeps a gap of up to
+ *   a rial between the price and the Kardex cost on the inventory account, beside a foreign row after rounding that cost to the
+ *   rial (`purchaseReturnVoucher.ts`): one and a half rials for each such row.
  * Other rial vouchers keep the 4-decimal Kardex amount.
  * The voided rows are read by id from the reversals (UNION ALL, not OR EXISTS): `reversal_of_id` has no index, and on a
  * few hundred thousand Kardex rows the OR form scanned the table once per voided row.
@@ -103,7 +104,7 @@ export async function inventoryRoundingAllowance({ asOf, includeDrafts = false }
         FROM transactions t
        WHERE t.is_deleted = 0 AND t.type = 'value' AND t.unit_price > 0 ${until(sql`t.date`)}
     ), returned AS (
-      SELECT ${ONE_RIAL}::numeric * COUNT(*) AS allowance
+      SELECT 3 * ${HALF_RIAL}::numeric * COUNT(*) AS allowance
         FROM history
        WHERE type = 'out' AND document_type = 'purchase_return'
     ), legacy AS (

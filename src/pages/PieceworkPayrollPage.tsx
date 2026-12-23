@@ -350,7 +350,7 @@ export function PieceworkPayrollPage() {
         setRunningAccountDeduction={setPayrollRunningDeduction}
         prepayment={{ isPrepayment: payrollIsPrepayment, setIsPrepayment: setPayrollIsPrepayment, reason: payrollPrepaymentReason, setReason: setPayrollPrepaymentReason }}
         isSaving={isSavingPayroll}
-        statutoryFields={<PayrollStatutoryFields personnelId={payrollPersonnelId} startDate={toStorageDate(payrollStartDate) || ''} endDate={toStorageDate(payrollEndDate) || ''}
+        statutoryEntry={payrollStatutory} statutoryFields={<PayrollStatutoryFields personnelId={payrollPersonnelId} startDate={toStorageDate(payrollStartDate) || ''} endDate={toStorageDate(payrollEndDate) || ''}
           gross={payrollStatutoryGross} entry={payrollStatutory} onChange={setPayrollStatutory} />}
       />
 

@@ -5,8 +5,8 @@ import { ValidationError } from '../../errors/customErrors.js';
 import type { HealthCheckTestResult } from '../../types.js';
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { DOCUMENT_PARTY_SIDE_LABELS, documentPartySide, partyFitsDocument } from '../../lib/documents/documentPartyKind.js';
+import { NO_SUPPLIER_TEXT, PURCHASE_RETURN_TYPE } from '../../lib/documents/purchaseReturn.js';
 import type { DecimalValue } from '../../lib/financialDecimal.js';
-import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
 
 /**
@@ -150,7 +150,7 @@ export async function linkKnownDocumentParty(tx: DbExecutor, doc: {
     );
   }
   if (doc.docType === PURCHASE_RETURN_TYPE) {
-    throw new ValidationError('این خرید تأمین‌کننده ندارد، پس برگشت آن بدهی کسی را کم نمی‌کند. خروج کالا را با حواله ثبت کنید.', undefined, 'PURCHASE_RETURN_WITHOUT_SUPPLIER');
+    throw new ValidationError(NO_SUPPLIER_TEXT, undefined, 'PURCHASE_RETURN_WITHOUT_SUPPLIER');
   }
   if (side === 'supplier' && doc.pricedLines) {
     throw new ValidationError('رسید یا فاکتور خرید بی تأمین‌کننده نهایی نمی‌شود؛ تأمین‌کننده را از فهرست برگزینید.', undefined, 'DOCUMENT_SUPPLIER_REQUIRED');

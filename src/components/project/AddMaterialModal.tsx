@@ -10,6 +10,7 @@ import { MaterialNameField, MaterialUnitSelect, MaterialNumberField, MaterialAtt
 import { useHasPermission } from '../../contexts/AuthContext';
 import type { CustomMaterialForm } from '../../lib/pendingMaterials/customMaterialRequest';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 interface AddMaterialModalProps {
   isOpen: boolean;
@@ -53,11 +54,12 @@ export function AddMaterialModal({
   const fieldId = useId();
   // v9.0.398 (TD-826): a new material is only a request to the warehouse queue, offered by the key its route asks
   const canRequestMaterial = useHasPermission('pending_materials.create');
+  const close = useAskBeforeClose(onClose, customMaterialForm, { open: isOpen });
   if (!isOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto font-farsi">
-      <DialogLayer onClose={onClose} />
+      <DialogLayer onClose={close} />
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl overflow-hidden animate-fadeIn">
         {/* Modal Header */}
         <div className="bg-slate-900 text-white p-4 flex items-center justify-between">
@@ -69,7 +71,7 @@ export function AddMaterialModal({
           </div>
           <button aria-label="بستن"
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="p-1 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -250,7 +252,7 @@ export function AddMaterialModal({
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={close}
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition-colors cursor-pointer"
                 >
                   انصراف

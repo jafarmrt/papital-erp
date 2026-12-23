@@ -10,6 +10,7 @@ import { PASSWORD_HINT, newPasswordError } from '../../lib/auth/passwordPolicy';
 import { FULL_NAME_MAX_LENGTH } from '../../lib/users/profileFields';
 import { USERNAME_MAX_LENGTH, usernameFormatError } from '../../lib/users/usernameRules';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { isRecordConflict } from '../../lib/recordVersion';
 
 interface UserFormModalProps {
@@ -73,6 +74,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
     setDeletedMatch(null);
   }, [editingUser, isOpen]);
 
+  const close = useAskBeforeClose(onClose, userForm, { open: isOpen });
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -138,7 +140,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] flex flex-col">
         <div className="px-6 py-4 border-b flex justify-between items-center bg-slate-50">
           <h3 className="font-bold text-slate-800">
@@ -146,7 +148,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="text-slate-400 hover:text-slate-600 text-lg"
           >
             &times;
@@ -272,7 +274,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
           <div className="pt-4 border-t flex justify-end gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 border rounded-lg text-xs font-medium hover:bg-slate-50"
             >
               انصراف

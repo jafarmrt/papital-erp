@@ -143,6 +143,7 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   await refused('another supplier of an old receipt', '422 RETURN_PARTY_MISMATCH', send(receipt, lines(1), { partyId: carrierId, buyerName: carrierName }));
   const [{ name }] = await h.q('SELECT buyer_name AS name FROM documents WHERE id = $1', [receipt]);
   await h.q('UPDATE documents SET buyer_name = NULL WHERE id = $1', [receipt]);
+  is('the window of a receipt without a supplier', (await sheetOf(receipt)).hasSupplier, false);
   await refused('a receipt without a supplier', '422 PURCHASE_RETURN_WITHOUT_SUPPLIER', send(receipt, lines(1)));
   await h.q('UPDATE documents SET party_id = $2, buyer_name = $3 WHERE id = $1', [receipt, Number(party), name]);
   const stranger = await h.sessionWith(['warehouse.in', 'documents.view']);
@@ -243,7 +244,10 @@ async function costsCase(h: Harness, wrong: string[]): Promise<string> {
 }
 
 async function roundingCase(h: Harness, wrong: string[]): Promise<string> {
-  const { s, codes, ok, books, undo, giveBack, add } = await returnSetup(h, wrong);
+  const { s, is, codes, ok, books, undo, giveBack, add } = await returnSetup(h, wrong);
+  const countOf = async () => Number((await h.q(
+    `SELECT COALESCE(SUM(vi.debit - vi.credit), 0)::float8 AS n FROM journal_voucher_items vi JOIN journal_vouchers v ON v.id = vi.voucher_id JOIN accounts a ON a.id = vi.account_id
+      WHERE v.is_deleted = 0 AND vi.is_deleted = 0 AND a.code = $1`, [codes.count]))[0]?.n);
   // freight that does not divide: units at 1,005,000.2 and 1,005,000.1 rials
   const [raw, product] = [await s.item(), await s.item('product')];
   const both = await s.post('receipt', [{ itemId: raw, quantity: 10, unit_price: 1 }, { itemId: product, quantity: 10, unit_price: 1 }], { currency: 'USD', exchangeRate: 1 * M });
@@ -254,6 +258,21 @@ async function roundingCase(h: Harness, wrong: string[]): Promise<string> {
     await books(`after returning ${what}`, raw, `${10 - ofRaw} x 1005000.2`, [[codes.count, 5000 * (ofRaw + ofProduct)]]);
     await undo(`voiding the return of ${what}`, back);
   }
+  // two kinds at 1,000,000.5 rials: rounded to the rial each, they are a rial more than the supplier's, which is no difference of the stock
+  const kinds = [await s.item(), await s.item('product')];
+  const halves = await s.post('receipt', kinds.map(itemId => ({ itemId, quantity: 3, unit_price: 1 })), { currency: 'USD', exchangeRate: 1_000_000.5 });
+  const pair = await giveBack('returning one of each kind', halves, kinds.map((itemId): [number, number] => [itemId, 1]));
+  const rows = await h.q(
+    `SELECT a.code, (vi.debit - vi.credit)::float8 AS n FROM journal_voucher_items vi JOIN journal_vouchers v ON v.id = vi.voucher_id JOIN accounts a ON a.id = vi.account_id
+      WHERE v.source_document_id = $1 AND v.is_deleted = 0 AND vi.is_deleted = 0 AND a.code = $2`, [pair, codes.count]);
+  is('rows of the stock difference for a rounding of one rial', rows.length, 0);
+  // and in rials a cost of one rial beside the price is a difference
+  const cents = await s.item();
+  const rials = await s.post('receipt', [{ itemId: cents, quantity: 100, unit_price: 1000 }]);
+  await ok('10 rials of freight', add(rials, { amount: 10 }));
+  const before = await countOf();
+  await giveBack('returning 10 of them', rials, [[cents, 10]]);
+  is('the stock difference of one rial of freight', await countOf() - before, 1);
   // one of the units sold before was half of this receipt, at half a rial
   const mixed = await s.item('product');
   await s.post('receipt', [{ itemId: mixed, quantity: 2, unit_price: 1_000_001 }]);

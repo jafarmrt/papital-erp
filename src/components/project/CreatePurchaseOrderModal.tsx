@@ -20,6 +20,7 @@ import { purchaseQtyInUnit, purchaseQtyOf } from './projectPurchaseList';
 import { SearchableSelect } from '../SearchableSelect';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { DonatedLineTick } from '../common/DonatedLineTick';
 import { unsaidFreeLineError } from '../../lib/transactions/donatedLines';
 
@@ -135,6 +136,7 @@ export function CreatePurchaseOrderModal({
     setOrderRows(initialRows);
   }, [initialRows]);
 
+  const close = useAskBeforeClose(onClose, { orderMode, priority, orderDate, supplierId, targetWarehouse, notes, title, orderRows }, { open: isOpen });
   if (!isOpen) return null;
 
   const handleToggleSelect = (index: number) => {
@@ -265,7 +267,7 @@ export function CreatePurchaseOrderModal({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 font-farsi">
-      <DialogLayer onClose={onClose} disabled={isSubmitting} />
+      <DialogLayer onClose={close} disabled={isSubmitting} />
       <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 animate-fadeIn">
         {/* Modal Header */}
         <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 rounded-t-2xl">
@@ -287,7 +289,7 @@ export function CreatePurchaseOrderModal({
           </div>
           <button aria-label="بستن"
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -517,7 +519,7 @@ export function CreatePurchaseOrderModal({
           <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-xl font-bold text-xs transition-colors cursor-pointer"
             >
               انصراف

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const fetchJson = vi.fn();
@@ -23,7 +23,7 @@ const REFERENCE_TEXT = 'ارجاع: چک (CHQ-1)';
 const APPROVE_LABEL = 'تأیید سند';
 const WAITING_LABEL = 'در انتظار تأیید دیگری';
 
-function renderTab() {
+function renderTab(onApproveVoucher: () => Promise<void> = () => Promise.resolve()) {
   fetchJson.mockImplementation((url: string) => {
     if (!String(url).startsWith('/accounting/vouchers?')) return Promise.resolve({ instance: null });
     return Promise.resolve({
@@ -39,7 +39,7 @@ function renderTab() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <JournalVouchersTab onRefresh={noop} onOpenNewVoucher={noop} onEditVoucher={noop} onDeleteVoucher={() => Promise.resolve()}
-        onPrintVoucher={noop} onApproveVoucher={() => Promise.resolve()} />
+        onPrintVoucher={noop} onApproveVoucher={onApproveVoucher} />
     </QueryClientProvider>,
   );
 }
@@ -72,5 +72,25 @@ describe('voucher list row as its viewer sees it (TD-1129, TD-1230, TD-1231)', (
     renderTab();
     await screen.findByText('manual draft');
     expect(screen.getByText(APPROVE_LABEL)).toBeTruthy();
+  });
+
+  // full review, package 9: on a locked day the request itself asks for a reason in a window of its own
+  it('closes its question before the request is answered, so a question of the request is not covered', async () => {
+    viewer.current = { id: 8, isAdmin: false };
+    let answer: () => void = () => undefined;
+    const approve = vi.fn(() => new Promise<void>(resolve => { answer = resolve; }));
+    renderTab(approve);
+    fireEvent.click(await screen.findByText(APPROVE_LABEL));
+    const buttons = screen.getByRole('dialog').querySelectorAll('button');
+    const confirm = [...buttons].find(b => /تأیید/.test(b.textContent ?? ''));
+    await act(async () => { fireEvent.click(confirm!); });
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // the focus is back on the row's button, so a second Enter presses it
+    fireEvent.click(screen.getByText(APPROVE_LABEL));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => { answer(); });
+    fireEvent.click(screen.getByText(APPROVE_LABEL));
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

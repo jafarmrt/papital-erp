@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -93,7 +94,7 @@ describe('document number rules of the forms (TD-783)', () => {
     });
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <DocumentsPage user={user} />
+        <MemoryRouter><DocumentsPage user={user} /></MemoryRouter>
       </QueryClientProvider>,
     );
     const receiptRef = await screen.findByDisplayValue('RECEIPT-1') as HTMLInputElement;

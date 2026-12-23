@@ -21,6 +21,8 @@ import { createStockDocumentItemActions } from '../hooks/documents/stockDocument
 import { useStockPageAccess } from '../hooks/documents/useStockPageAccess';
 import { stockPageBlockedReason, stockPageNoAccessNotice, stockPageTypeOptions } from '../lib/documents/stockDocumentAccess';
 import { stockInLabels } from '../lib/documents/stockInLabels';
+import { hasStockDocumentWork } from '../lib/documents/stockDocumentWork';
+import { confirmLeaveUnsaved, useUnsavedChangesGuard } from '../hooks/useUnsavedChangesGuard';
 
 /**
  * فرم «ورود و خروج به انبار» (رسید و حواله). TD-080 (بخش ۳): فقط ترکیب بخش‌ها؛ لیست‌های مرجع،
@@ -51,6 +53,20 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
   const mayImportHistory = useHasPermission('warehouse.history_import');
   const canImportHistory = useHistoryImportOpen(mayImportHistory);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // full review, package 9: leaving a half filled receipt asks first, and so does the switch between «ورود» and «خروج»,
+  // which starts an empty form
+  const unsaved = hasStockDocumentWork(form);
+  useUnsavedChangesGuard(unsaved);
+  const switchDirection = async (next: 'in' | 'out') => {
+    if (next === actionType || (unsaved && !(await confirmLeaveUnsaved()))) return;
+    setActionType(next);
+  };
+  // the production receipt keeps no rows or party of another type, and gives none away
+  const switchDocType = async (next: string) => {
+    const empties = (next === 'production_receipt') !== (docType === 'production_receipt');
+    if (empties && (docItems.length > 0 || form.buyerName || form.selectedItem || form.currency !== 'IRR') && !(await confirmLeaveUnsaved())) return;
+    setDocType(next);
+  };
 
   return (
     <div className="space-y-6">
@@ -88,7 +104,7 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
         {/* Action Type Toggle Header */}
         <StockActionToggle
           actionType={actionType}
-          onChange={setActionType}
+          onChange={next => void switchDirection(next)}
           isEnabled={dir => access.directions.length === 0 || access.directions.includes(dir)}
         />
 
@@ -100,7 +116,7 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
 
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6">
           <StockDocumentDetailsFields
-            form={form}
+            form={{ ...form, setDocType: next => void switchDocType(typeof next === 'function' ? next(docType) : next) }}
             currentUser={currentUser}
             warehouses={warehouses}
             projectsList={projectsList}

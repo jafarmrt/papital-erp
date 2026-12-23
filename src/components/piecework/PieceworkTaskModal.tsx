@@ -6,6 +6,7 @@ import { formatCurrencyLabel } from '../../utils';
 import { usePieceworkCategoriesQuery } from '../../hooks/queries/usePieceworkQueries';
 import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 interface PieceworkTaskModalProps {
   isOpen: boolean;
@@ -55,18 +56,19 @@ export function PieceworkTaskModal({
     setTaskFormData(prev => (prev.category ? prev : { ...prev, category: firstCategory }));
   }, [isOpen, firstCategory, setTaskFormData]);
 
+  const close = useAskBeforeClose(onClose, taskFormData, { open: isOpen });
   if (!isOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200 max-h-[85vh] flex flex-col">
         <div className="p-5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
           <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
             <Award className="w-4 h-4 text-blue-600" />
             <span>{editingTask ? 'ویرایش عنوان کاری کارمزدی' : 'افزودن عنوان کاری کارمزدی جدید'}</span>
           </h2>
-          <button aria-label="بستن" onClick={onClose} className="p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer">
+          <button aria-label="بستن" onClick={close} className="p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -148,7 +150,7 @@ export function PieceworkTaskModal({
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               disabled={isSaving}
               className="px-4 py-2 bg-slate-100 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-200 cursor-pointer disabled:opacity-50"
             >

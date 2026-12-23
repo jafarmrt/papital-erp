@@ -1,17 +1,19 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type RefObject } from 'react';
 import { Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { usePurchaseReturn } from '../../../hooks/invoices/usePurchaseReturn';
-import { unpricedGoodsText, type PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn';
+import { useAskBeforeClose, useCloseOfForm } from '../../../hooks/useAskBeforeClose';
+import type { PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn';
 import { anythingToReturn, draftOfReturn, everythingBack, owedBySupplier, returnAmount, returnBlock, returnBody, whatStays, type PurchaseReturnDraft } from '../../../lib/documents/purchaseReturnForm';
 import { docAmountFormatOf, type DocAmountFormat, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { readStateOf } from '../../../lib/readState';
-import { errorMessageOf, formatPersianCode, formatPersianDate, getTodayIsoDate } from '../../../utils';
+import { errorMessageOf, formatPersianCode, getTodayIsoDate } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { ReadGate } from '../../common/ListState';
 import { Modal } from '../../common/Modal';
 import { SupplierReturnLines } from './SupplierReturnLines';
+import { CLOSE_BUTTON, EarlierReturns, NothingToReturn, UnpricedGoodsNote } from './SupplierReturnNotes';
 
 interface SupplierReturnModalProps {
   /** the receipt or purchase the goods came with */
@@ -29,50 +31,16 @@ export function SupplierReturnModal({ document: doc, onClose, onRecorded }: Supp
   const supplierReturn = usePurchaseReturn(doc.id);
   const { sheet, record } = supplierReturn;
   const read = readStateOf(sheet);
+  const { closeRef, close } = useCloseOfForm(onClose);
   return (
-    <Modal isOpen onClose={() => { if (!record.isPending) onClose(); }} closeDisabled={record.isPending} closeOnBackdropClick={false} size="2xl" layerClassName="z-[60]" icon={<Undo2 size={20} />}
+    <Modal isOpen onClose={() => { if (!record.isPending) close(); }} closeDisabled={record.isPending} closeOnBackdropClick={false} size="2xl" layerClassName="z-[60]" icon={<Undo2 size={20} />}
       title={`برگشت به تأمین‌کننده از سند ${formatPersianCode(doc.ref_number)}`}>
       <ReadGate read={read} failedTitle="کالاهای سند خوانده نشد">
         {sheet.data && (anythingToReturn(sheet.data)
-          ? <ReturnForm sheet={sheet.data} record={record} onClose={onClose} onRecorded={onRecorded} />
-          : <NothingToReturn sheet={sheet.data} onClose={onClose} />)}
+          ? <ReturnForm sheet={sheet.data} record={record} onClose={onClose} closeRef={closeRef} onRecorded={onRecorded} />
+          : <NothingToReturn sheet={sheet.data} close={close} />)}
       </ReadGate>
     </Modal>
-  );
-}
-
-const CLOSE = 'px-4 py-2 text-xs font-bold border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer disabled:opacity-50';
-
-/** A receipt with nothing left to give back: why, and what went back before */
-function NothingToReturn({ sheet, onClose }: { sheet: PurchaseReturnSheet; onClose: () => void }) {
-  const amounts = docAmountFormatOf(sheet.currency, useShownRial());
-  return (
-    <div className="space-y-4">
-      <p className="text-xs font-bold leading-6 text-slate-700">از این خرید چیزی برای برگشت به تأمین‌کننده نمانده است.</p>
-      {sheet.goods.length > 0 && <SupplierReturnLines sheet={sheet} lines={draftOfReturn(sheet, sheet.date).lines} amounts={amounts} disabled onChange={() => {}} />}
-      <UnpricedGoodsNote sheet={sheet} />
-      <EarlierReturns sheet={sheet} amounts={amounts} />
-      <div className="flex justify-end"><button type="button" onClick={onClose} className={CLOSE}>بستن</button></div>
-    </div>
-  );
-}
-
-function UnpricedGoodsNote({ sheet }: { sheet: PurchaseReturnSheet }) {
-  if (sheet.unpriced.length === 0) return null;
-  return <ul className="text-xs leading-6 text-slate-600">{sheet.unpriced.map(goods => <li key={goods.itemId}>{unpricedGoodsText(goods)}</li>)}</ul>;
-}
-
-function EarlierReturns({ sheet, amounts }: { sheet: PurchaseReturnSheet; amounts: DocAmountFormat }) {
-  if (sheet.returns.length === 0) return null;
-  return (
-    <section className="border-t border-slate-100 pt-3">
-      <h4 className="text-xs font-black text-slate-700 mb-1">برگشت‌های قبلی این خرید</h4>
-      <ul className="text-xs leading-6 text-slate-600">
-        {sheet.returns.map(r => (
-          <li key={r.id}>برگشت {formatPersianCode(r.refNumber)} در {formatPersianDate(r.date)}، {amounts.number(r.amount)} {amounts.label}</li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -80,13 +48,16 @@ interface ReturnFormProps {
   sheet: PurchaseReturnSheet;
   record: ReturnType<typeof usePurchaseReturn>['record'];
   onClose: () => void;
+  /** the window's own closing goes through the form, which asks before typed quantities are lost */
+  closeRef: RefObject<(() => void) | null>;
   onRecorded: () => void;
 }
 
-function ReturnForm({ sheet, record, onClose, onRecorded }: ReturnFormProps) {
+function ReturnForm({ sheet, record, onClose, closeRef, onRecorded }: ReturnFormProps) {
   const fieldId = useId();
   const amounts = docAmountFormatOf(sheet.currency, useShownRial());
   const [draft, setDraft] = useState<PurchaseReturnDraft>(() => draftOfReturn(sheet, getTodayIsoDate()));
+  const close = useAskBeforeClose(onClose, draft, { closeRef });
   const [error, setError] = useState('');
   const [stays, setStays] = useState<string[]>([]);
   const sending = useRef(false);
@@ -148,7 +119,7 @@ function ReturnForm({ sheet, record, onClose, onRecorded }: ReturnFormProps) {
       {error && <p role="alert" className="text-xs font-bold leading-6 text-rose-600">{error}</p>}
 
       <div className="flex flex-wrap justify-end gap-2">
-        <button type="button" onClick={onClose} disabled={busy} className={CLOSE}>انصراف</button>
+        <button type="button" onClick={close} disabled={busy} className={CLOSE_BUTTON}>انصراف</button>
         <button type="submit" disabled={busy}
           className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-50">
           {busy ? 'در حال ثبت...' : 'ثبت برگشت'}

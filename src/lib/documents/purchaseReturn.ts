@@ -28,6 +28,8 @@ export const unpricedGoodsText = ({ itemName, donated }: Pick<UnpricedGoods, 'it
   ? `«${itemName}» اهدایی است و قیمت ندارد، پس برگشت آن بدهی را کم نمی‌کند. خروج آن را با حواله ثبت کنید.`
   : `«${itemName}» در این خرید قیمت ندارد، پس معلوم نیست برگشت آن چقدر از بدهی کم می‌کند. اول قیمت آن را با «اصلاح بهای خرید» بنویسید.`);
 
+export const NO_SUPPLIER_TEXT = 'این خرید تأمین‌کننده ندارد، پس برگشت آن بدهی کسی را کم نمی‌کند. خروج کالا را با حواله ثبت کنید.';
+
 export interface PurchaseReturnRecord { id: number; refNumber: string; date: string; amount: number }
 
 export interface PurchaseReturnSheet {
@@ -37,6 +39,8 @@ export interface PurchaseReturnSheet {
   partyName: string;
   currency: string;
   exchangeRate: number;
+  /** false on an old receipt that names no supplier: nobody's debt goes down, so nothing goes back by this way */
+  hasSupplier: boolean;
   /** what the receipt still owes; the part of a return above it is owed by the supplier */
   payable: number;
   goods: PurchaseReturnGoods[];

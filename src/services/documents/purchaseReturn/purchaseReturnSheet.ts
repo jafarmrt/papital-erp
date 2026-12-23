@@ -25,7 +25,7 @@ export async function purchaseReturnSheet(receiptId: number): Promise<PurchaseRe
   const places = await placesOf(orm, own);
   return {
     documentId: receiptId, refNumber: receipt.refNumber, date: receipt.date.slice(0, 10), partyName: receipt.buyerName ?? '',
-    currency, exchangeRate: exchangeRate.toNumber(),
+    currency, exchangeRate: exchangeRate.toNumber(), hasSupplier: Boolean(receipt.partyId || receipt.buyerName?.trim()),
     payable: ((await remainingOfDocuments(orm, [receiptId])).get(receiptId) ?? fin(0)).toNumber(),
     goods: own.map(g => ({
       itemId: g.itemId, itemCode: g.itemCode, itemName: g.itemName, unit: g.unit,
