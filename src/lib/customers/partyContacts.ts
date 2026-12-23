@@ -120,3 +120,85 @@ export function partyContactsAfter(
   const id = Array.from({ length: people.length + 1 }, (_v, i) => `excel-${i + 1}`).find(candidate => !ids.has(candidate));
   return [...people, { id, name: line.name, role: '', phone: line.phone, isPrimary: false }];
 }
+
+const peopleOf = (contacts: unknown): PartyContact[] => (Array.isArray(contacts) ? contacts as Array<PartyContact | null> : []).flatMap(c => (c ? [c] : []));
+/** The numbers of a phone field that none of these people has */
+const numbersWithoutPerson = (phone: string | null | undefined, people: readonly PartyContact[]): string[] => {
+  // read apart and joined: an extension kept as a person's own phone is part of the number before it in the field
+  const held = new Set([...people.flatMap(c => phoneNumbersOf(c.phone)), ...phoneNumbersOf(people.map(c => text(c.phone)).join(', '))].map(numberIdentity));
+  return phoneNumbersOf(phone).filter(number => !held.has(numberIdentity(number)));
+};
+
+/**
+ * Full review fixes, package 8: the contact lines the party form opens with. A number that only the phone field holds gets a
+ * line of its own, and a contact name that only its field holds goes to the first line when no person has a name, so nothing
+ * the party has is lost or kept unseen when it is saved. When a person has a name, theirs is the current one: the form once
+ * saved the people without the field, so a different name there may be the one before a rename.
+ */
+export function partyFormContacts(party: { contactName?: string | null; phone?: string | null; contacts?: unknown }): PartyContact[] {
+  const saved = peopleOf(party.contacts);
+  if (saved.length === 0) {
+    const [first = '', ...others] = phoneNumbersOf(party.phone);
+    return [{ id: '1', name: text(party.contactName), phone: first, isPrimary: true }, ...others.map((phone, i) => ({ id: String(i + 2), phone, isPrimary: false }))];
+  }
+  const ids = new Set(saved.map(c => c.id));
+  const contactName = text(party.contactName);
+  // «(role)» alone is no name: the form once wrote it for a person who has only a role
+  const isFieldOnly = contactName !== '' && !saved.some(c => text(c.name) || contactName === `(${text(c.role)})`);
+  const first = saved.find(c => c.isPrimary) ?? saved[0];
+  const people = saved.map(c => (isFieldOnly && c === first ? { ...c, name: contactName } : c));
+  return [...people, ...numbersWithoutPerson(party.phone, people).map((phone, i) => {
+    let id = `phone-${i + 1}`;
+    while (ids.has(id)) id = `${id}-`;
+    return { id, phone, isPrimary: false };
+  })];
+}
+
+const CONTACT_NAME_MAX = 100;
+
+/**
+ * The contact name and the phone field that say what the contact people say: the primary person («name (role)») and every
+ * number once. A name the field already has in either form stays as written.
+ */
+export function partyFieldsOfContacts(contacts: unknown, currentName?: string | null): { contactName: string; phone: string } {
+  const people = peopleOf(contacts);
+  const primary = people.find(c => c.isPrimary && text(c.name)) ?? people.find(c => text(c.name));
+  const [name, role] = [text(primary?.name), text(primary?.role)];
+  const withRole = role ? `${name} (${role})` : name;
+  const spellings = [name, withRole];
+  const numbers = new Map<string, string>();
+  for (const number of people.flatMap(c => phoneNumbersOf(c.phone))) if (!numbers.has(numberIdentity(number))) numbers.set(numberIdentity(number), number);
+  return {
+    contactName: name && spellings.includes(text(currentName)) ? text(currentName) : withRole.length > CONTACT_NAME_MAX ? name : withRole,
+    phone: [...numbers.values()].join(', '),
+  };
+}
+
+/**
+ * The contact name and the phone field after an edit follow the contact people it sends: the duplicate check, the orders
+ * and the sales files read the fields, the list and the call links read the people. A number that only the field had is
+ * kept, because whoever sent the people alone never saw it. An edit without the people leaves them as they are (TD-975).
+ */
+export function partyContactFieldsAfter(
+  party: { contactName?: string | null; phone?: string | null; contacts?: unknown },
+  sent: { contactName?: string; phone?: string; contacts?: readonly PartyContact[] },
+): { contactName: string; phone: string; contacts: PartyContact[] } {
+  const now = { contactName: text(sent.contactName ?? party.contactName), phone: text(sent.phone ?? party.phone) };
+  if (sent.contacts === undefined) {
+    const people = peopleOf(party.contacts);
+    const fields = partyFieldsOfContacts(people, party.contactName);
+    // an emptied field reads the people again, who still have it
+    return { contactName: now.contactName || fields.contactName, phone: now.phone || fields.phone, contacts: people };
+  }
+
+  const contacts = [...sent.contacts];
+  const before = peopleOf(party.contacts);
+  const fields = partyFieldsOfContacts(contacts, party.contactName);
+  const unseen = numbersWithoutPerson(party.phone, [...before, ...contacts]);
+  const hadName = before.some(c => text(c.name));
+  return {
+    contactName: sent.contactName !== undefined ? now.contactName || fields.contactName : fields.contactName || (hadName ? '' : now.contactName),
+    phone: sent.phone !== undefined ? now.phone || fields.phone : [fields.phone, ...unseen].filter(Boolean).join(', ') || (before.length ? '' : now.phone),
+    contacts,
+  };
+}

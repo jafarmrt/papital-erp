@@ -6,9 +6,9 @@ import { systemNowUtcIso } from '../lib/businessClock.js';
 import { checkOccVersion, nextVersion, OptimisticLockError } from '../lib/occHelper.js';
 import { NotFoundError, ValidationError } from '../errors/customErrors.js';
 import { contactChannelErrors, emailError, normalizeContactChannels, normalizeEmail, type ContactChannelsInput } from '../lib/customers/contactChannels.js';
-import { phoneMatchKey } from './woocommerce/phoneMatchKey.js';
+import { partyContactFieldsAfter, partyFieldsOfContacts } from '../lib/customers/partyContacts.js';
 import {
-  assertCustomerNameAvailable, assertCustomerPhoneAvailable, customerNameKey, guardCustomerName,
+  assertCustomerNameAvailable, assertPartyNumbersAvailable, customerNameKey, guardCustomerName,
 } from './customers/customerIdentity.js';
 import { assertCustomerDeletable } from './customers/customerDeleteGuard.js';
 
@@ -96,8 +96,6 @@ export class CustomerService {
     executor: DbExecutor = orm
   ): Promise<typeof customers.$inferSelect> {
     const name = data.name.trim();
-    let contactName = data.contactName?.trim() || '';
-    let phone = data.phone?.trim() || '';
     const partyType = data.partyType || 'customer';
     const supplierCategory = data.supplierCategory?.trim() || '';
     const bankInfo = data.bankInfo || {};
@@ -111,22 +109,15 @@ export class CustomerService {
 
     // Auto-derive contactName and phone from contacts if available
     const activeContacts = (contacts as ContactPerson[]).filter((c) => c.name?.trim() || c.phone?.trim() || c.email?.trim());
-    if (activeContacts.length > 0) {
-      const primary = activeContacts.find((c) => c.isPrimary) || activeContacts[0];
-      if (!contactName) {
-        contactName = primary.role ? `${primary.name} (${primary.role})` : (primary.name || '');
-      }
-      if (!phone) {
-        const allPhones = activeContacts.map((c) => c.phone).filter(Boolean);
-        phone = Array.from(new Set(allPhones)).join(', ');
-      }
-    }
+    const ofContacts = partyFieldsOfContacts(activeContacts);
+    const contactName = data.contactName?.trim() || ofContacts.contactName;
+    const phone = data.phone?.trim() || ofContacts.phone;
 
     // v9.0.8 (TD-420): نام با کلید ایندکس یکتای uq_customers_name_active؛ نقض ایندکس در رقابت همان پیام را می‌دهد
     if (name) await assertCustomerNameAvailable(name, executor);
 
-    // v9.0.7 (TD-419): تلفن با کلید تطبیق (همان شماره با نگارش دیگر تکراری است)
-    await assertCustomerPhoneAvailable(phone, executor);
+    // v9.0.7 (TD-419): تلفن با کلید تطبیق (همان شماره با نگارش دیگر تکراری است)؛ هر شمارهٔ فیلد و افراد رابط سنجیده می‌شود
+    await assertPartyNumbersAvailable({ phone, contacts: activeContacts }, executor);
     // v12 colleague sales: the link to a colleague or partner and their running account
     const link = await resolvePartyRunningAccount(executor, data, null, { partyType });
 
@@ -183,8 +174,6 @@ export class CustomerService {
     // v10.0.33 (TD-975): فیلد نفرستاده مقدار کنونی را نگه می‌دارد (پیش‌تر پیش‌فرض‌های Zod آن را خالی می‌کردند)
     const keep = (sent: string | undefined, current: string | null): string => (sent === undefined ? (current ?? '') : sent.trim());
     const name = data.name === undefined ? prevCust.name : data.name.trim();
-    let contactName = keep(data.contactName, prevCust.contactName);
-    let phone = keep(data.phone, prevCust.phone);
     const partyType = data.partyType ?? ((prevCust.partyType as CreateCustomerInput['partyType']) || 'customer');
     const supplierCategory = keep(data.supplierCategory, prevCust.supplierCategory);
     // اطلاعات بانکی فرستاده‌شده روی مقدار کنونی ادغام می‌شود؛ کلید نفرستاده همان می‌ماند
@@ -198,25 +187,17 @@ export class CustomerService {
     const notes = keep(data.notes, prevCust.notes);
     // v10.1.15 (N-02 بخش ۱): راه ارتباط نفرستاده مقدار کنونی را نگه می‌دارد (قاعده TD-975)
     const resolved = resolveContactChannels({ website: data.website, email: data.email, instagram: data.instagram }, data.contacts);
-    const contacts = resolved.contacts ?? ((prevCust.contacts as ContactPerson[] | null) ?? []);
-
-    const activeContacts = (contacts as ContactPerson[]).filter((c) => c.name?.trim() || c.phone?.trim() || c.email?.trim());
-    if (activeContacts.length > 0) {
-      const primary = activeContacts.find((c) => c.isPrimary) || activeContacts[0];
-      if (!contactName) {
-        contactName = primary.role ? `${primary.name} (${primary.role})` : (primary.name || '');
-      }
-      if (!phone) {
-        const allPhones = activeContacts.map((c) => c.phone).filter(Boolean);
-        phone = Array.from(new Set(allPhones)).join(', ');
-      }
-    }
+    // Full review fixes, package 8: the contact name and the phone field follow the contact people
+    const { contactName, phone, contacts: activeContacts } = partyContactFieldsAfter(prevCust, {
+      contactName: data.contactName, phone: data.phone,
+      contacts: resolved.contacts?.filter((c) => c.name?.trim() || c.phone?.trim() || c.email?.trim()),
+    });
 
     // v9.0.8 (TD-420): فقط نام تازه سنجیده می‌شود (هم‌نام‌های قدیمی ویرایش را نمی‌بندند)
     if (name && customerNameKey(name) !== customerNameKey(prevCust.name)) await assertCustomerNameAvailable(name, executor, customerId);
 
     // v9.0.7 (TD-419): فقط شماره تازه سنجیده می‌شود؛ نگه داشتن شماره قبلی (با هر نگارشی) ویرایش را رد نمی‌کند
-    if (phoneMatchKey(phone) !== phoneMatchKey(prevCust.phone)) await assertCustomerPhoneAvailable(phone, executor, customerId);
+    await assertPartyNumbersAvailable({ phone, contacts: activeContacts }, executor, prevCust);
 
     // v12 colleague sales: invoices finalized after this follow the new link; issued ones keep their stamp
     const link = await resolvePartyRunningAccount(executor, data,

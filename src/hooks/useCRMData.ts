@@ -17,6 +17,7 @@ import { activityPayload } from '../lib/crm/activityPayload';
 import { useLeadDrawerActivities } from './useLeadDrawerActivities';
 import { activityEditForm, activityEditPayload } from '../lib/crm/activityEdit';
 import { lostReasonError } from '../lib/crm/leadFields';
+import { useLeadPartyQuestion } from './crm/useLeadPartyQuestion';
 import { WON_LEAD_MESSAGE, crmAssignablePersonnel } from '../lib/crm/crmScreenText';
 
 export const STAGES = [
@@ -117,6 +118,8 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
   const [lostPromptLeadId, setLostPromptLeadId] = useState<number | null>(null);
 
   const queryClient = useQueryClient();
+  // full review fixes, package 8: «the same party or a new one?», asked by a save of a sales file and by its proforma
+  const { partyQuestion, askParty, sendWithPartyAnswer } = useLeadPartyQuestion();
   // v10.2 package 7 (OBS-R2-31): typing in the search box waits for a pause before asking the server
   const debouncedSearch = useDebounce(searchTerm, 300);
   // the search conditions of the board and the server-paged table, with the search box's text after its pause
@@ -248,19 +251,13 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
         contacts: Array.isArray(leadForm.contacts) ? leadForm.contacts : []
       };
 
-      if (editingLead) {
-        await fetchJson(`/crm/leads/${editingLead.id}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload)
-        });
-        toast.success('پرونده فروش با موفقیت به‌روزرسانی شد');
-      } else {
-        await fetchJson('/crm/leads', {
-          method: 'POST',
-          body: JSON.stringify(payload)
-        });
-        toast.success('فرصت فروش جدید با موفقیت ایجاد شد');
-      }
+      const saved = await sendWithPartyAnswer((partyDecision) => fetchJson(editingLead ? `/crm/leads/${editingLead.id}` : '/crm/leads', {
+        method: editingLead ? 'PUT' : 'POST',
+        body: JSON.stringify({ ...payload, partyDecision })
+      }));
+      // the seller closed the question: the form stays open with what they wrote
+      if (!saved) return;
+      toast.success(editingLead ? 'پرونده فروش با موفقیت به‌روزرسانی شد' : 'فرصت فروش جدید با موفقیت ایجاد شد');
 
       if (leadForm.stage === 'won') {
         toast.success(WON_LEAD_MESSAGE, { duration: 6000 });
@@ -551,6 +548,9 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
     setFollowupResultForm,
     isSubmittingFollowupResult,
     handleConfirmFollowupResult,
+    partyQuestion,
+    askParty,
+    sendWithPartyAnswer,
     loadAllData
   };
 }
