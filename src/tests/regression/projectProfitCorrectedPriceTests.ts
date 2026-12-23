@@ -12,9 +12,9 @@ export async function runProjectProfitCorrectedPriceTests(shouldRun: ShouldRun):
     ['reg_project_profit_corrected_price_v12',
       'v12: a purchase price corrected after its goods went to projects changes their materials, waste and sold goods once, whether the project is open or closed, and goods that came back leave nothing behind',
       ['reports', 'projects', 'purchase_correction', 'package11', 'v12'], correctedCase],
-    ['reg_project_profit_corrected_price_shares_v12',
-      'v12: two equal products share the cost of their project equally when a purchase price was corrected between their deliveries, up or down, and a correction that is put right leaves no difference for a later expense to clear',
-      ['reports', 'projects', 'purchase_correction', 'package11', 'v12'], sharesCase],
+    ['reg_project_profit_corrected_between_receipts_v12',
+      'v12: a purchase price corrected between the deliveries of two products is named on the project, whose whole cost is at the new price, and a correction that is put right leaves no difference for a later expense to clear',
+      ['reports', 'projects', 'purchase_correction', 'package11', 'v12'], betweenCase],
   ]);
 }
 
@@ -87,67 +87,39 @@ async function correctedCase(h: Harness, wrong: string[]): Promise<string> {
   return 'materials of 10,000 corrected to 12,000 and to 4,000 a unit count once in the cost and the profit of open, completed and emptied projects';
 }
 
-async function sharesCase(h: Harness, wrong: string[]): Promise<string> {
+async function betweenCase(h: Harness, wrong: string[]): Promise<string> {
   const f = await fixture(h);
   const s = await setup(h);
   const codes = await accountCodes();
   const { cash } = await accountIds(h);
   const [{ id: variance }] = await h.q('SELECT id FROM accounts WHERE code = $1 AND is_deleted = 0', [codes.variance]);
-  const bought = async (unitPrice: number) => {
-    const material = await f.item(0, 0);
-    const receipt = await recorded(h, f, 'receipt', material, 10, unitPrice);
-    const price = async (corrected: number) => {
-      const res = await correct(h, s, receipt, [{ documentItemId: (await s.sheet(receipt)).lines[0].documentItemId, unitPrice: corrected }]);
-      if (res.status >= 300) throw new Error(`setup: the correction to ${corrected} answered ${brief(res)}`);
-    };
-    return { material, price };
+  const material = await f.item(0, 0);
+  const receipt = await recorded(h, f, 'receipt', material, 40, 10_000);
+  const price = async (unitPrice: number) => {
+    const res = await correct(h, s, receipt, [{ documentItemId: (await s.sheet(receipt)).lines[0].documentItemId, unitPrice }]);
+    if (res.status >= 300) throw new Error(`setup: the correction to ${unitPrice} answered ${brief(res)}`);
   };
-  type Later = (projectId: number, ring: number, ringReceipt: number) => Promise<void>;
-  /** ten of each of two products from ten of the material, its price corrected after the first was delivered */
-  const twoProducts = async (typed: number, right: number, first: number, second: number, { firstReason, secondReason, later }: { firstReason?: string; secondReason?: string; later?: Later } = {}) => {
-    const { material, price } = await bought(typed);
+  /** ten of each of two products from ten of the material; the second delivery completes the plan */
+  const twoProducts = async (issue: typeof allocate | null) => {
     const [ring, pearl] = [await f.item(0, 0), await f.item(0, 0)];
     const id = await project(h, f, [[ring, 10], [pearl, 10]]);
-    await allocate(h, f, id, material, 10);
-    const ringReceipt = await delivered(h, f, id, [{ itemId: ring, quantity: 10, unitPrice: first }], firstReason);
-    await price(right);
-    await delivered(h, f, id, [{ itemId: pearl, quantity: 10, unitPrice: second }], secondReason);
-    await later?.(id, ring, ringReceipt);
-    await recorded(h, f, 'invoice', ring, 10, right, { projectId: id });
-    const row = await profitOf(h, id);
-    return [Number(row.cost.withoutWages), row.products.map(product => pair(product.unitCost)?.[0]), pair(row.profit)?.[0]];
+    if (issue) await issue(h, f, id, material, 10);
+    else await recorded(h, f, 'remittance', material, 10, 0, { projectId: id });
+    await delivered(h, f, id, [{ itemId: ring, quantity: 10, unitPrice: 5_000 }]);
+    return { id, second: () => delivered(h, f, id, [{ itemId: pearl, quantity: 10, unitPrice: 5_000 }]) };
   };
-  const reason = 'آزمون';
-  const equalShares = [1_000_000, [50_000, 50_000], 500_000];
-  const tooHigh = await twoProducts(100_000, 10_000, 50_000, 5_000, { secondReason: reason });
-  expectSame(wrong, 'a price typed ten times too high', tooHigh, [100_000, [5_000, 5_000], 50_000]);
-  expectSame(wrong, 'a price typed ten times too low', await twoProducts(10_000, 100_000, 5_000, 50_000), equalShares);
-  const atRealCost = await twoProducts(10_000, 100_000, 50_000, 50_000, { firstReason: reason, secondReason: reason });
-  expectSame(wrong, 'a price typed too low while the products were typed at their real cost', atRealCost, equalShares);
-  const again = await twoProducts(10_000, 100_000, 5_000, 50_000, { later: async (id, ring, ringReceipt) => {
-    const undo = await h.del(`/api/documents/${ringReceipt}`);
-    if (undo.status !== 200) throw new Error(`setup: the void of the first delivery answered ${brief(undo)}`);
-    await delivered(h, f, id, [{ itemId: ring, quantity: 10 }]);
-  } });
-  expectSame(wrong, 'the first delivery voided and recorded again', again, equalShares);
-  const extra = await twoProducts(10_000, 100_000, 5_000, 50_000, { later: async (id, ring) => {
-    const other = await bought(50_000);
-    await allocate(h, f, id, other.material, 1);
-    const res = await h.post(`/api/projects/${id}/add-to-inventory`, { itemsToAdd: [{ itemId: ring, quantity: 1, location: f.wh }], overDeliveryReason: reason });
-    if (res.status !== 200) throw new Error(`setup: the extra delivery answered ${brief(res)}`);
-  } });
-  expectSame(wrong, 'one more ring from other material after the plan was complete', extra, [1_050_000, [50_000, 50_000], 500_000]);
-  expectSame(wrong, 'a price typed right from the start', await twoProducts(10_000, 10_000.5, 5_000, 5_000), [100_005, [5_000.25, 5_000.25], 50_002.5]);
-
-  const { material, price } = await bought(10_000);
-  const ring = await f.item(0, 0);
-  const done = await project(h, f, [[ring, 1]]);
-  await allocate(h, f, done, material, 4);
-  await delivered(h, f, done, [{ itemId: ring, quantity: 1 }]);
+  const [allocated, remitted, before] = [await twoProducts(allocate), await twoProducts(null), await twoProducts(allocate)];
+  await before.second();
   await price(12_000);
+  await allocated.second();
+  await remitted.second();
+  const seen = async (id: number) => { const { cost, notes } = await profitOf(h, id); return [Number(cost.withoutWages), notes.correctedBetweenReceipts]; };
+  expectSame(wrong, 'two products with the correction between them, from an allocation and from a remittance, and with it after both',
+    [await seen(allocated.id), await seen(remitted.id), await seen(before.id)], [[120_000, true], [120_000, true], [120_000, false]]);
+
   await price(10_000);
-  await voucher(h, f, [{ accountId: Number(variance), amount: 5_000, projectId: done }, { accountId: cash, amount: -5_000 }]);
-  const { cost, notes } = await profitOf(h, done);
-  expectSame(wrong, 'an expense on the variance account after the price was put right again', [cost.materials, cost.expenses, cost.withoutWages, notes.clearedDifference].map(Number), [40_000, 5_000, 45_000, 0]);
-  return 'the products share 100,000 and 1,000,000 equally whichever way the price was corrected between them, and an expense of 5,000 after a correction and its undo stays one';
+  await voucher(h, f, [{ accountId: Number(variance), amount: 5_000, projectId: before.id }, { accountId: cash, amount: -5_000 }]);
+  const { cost, notes } = await profitOf(h, before.id);
+  expectSame(wrong, 'an expense on the variance account after the price was put right again', [cost.materials, cost.expenses, cost.withoutWages, notes.clearedDifference].map(Number), [100_000, 5_000, 105_000, 0]);
+  return 'a price of 10,000 corrected to 12,000 between two deliveries is named and counts whole, and an expense of 5,000 after the correction is put right stays one';
 }

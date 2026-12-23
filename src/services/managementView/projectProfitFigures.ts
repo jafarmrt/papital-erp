@@ -4,8 +4,7 @@ import type { ProjectProfitGap, ProjectProfitProduct, ProjectProfitRow, WagePair
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
 import { takesProjectLink } from '../../lib/transactions/documentProject.js';
 import { plannedProjectProducts } from '../projects/projectDeliveryCap.js';
-import type { ItemMovement, ProfitProject, ProjectIssue, ProjectProfitFacts, ProjectVoucherRow, SalesLine, VoidedReceipt } from './projectProfitFacts.js';
-import { receiptValues } from './projectReceiptValues.js';
+import type { ItemMovement, ProfitProject, ProjectIssue, ProjectProfitFacts, ProjectVoucherRow, SalesLine } from './projectProfitFacts.js';
 import { addTo, lesser, matchProjectStock, type ProjectStockMatch, type StockMovement, type StockUse } from './projectStockMatching.js';
 
 /**
@@ -14,8 +13,9 @@ import { addTo, lesser, matchProjectStock, type ProjectStockMatch, type StockMov
  * - Where the goods of a project went is worked out per item over its whole Kardex (`matchProjectStock`).
  * - The project's own finished goods that go back to it are no material of it again: for rework they stop counting as
  *   delivered, and as waste they are a loss at what the project's unit cost.
- * - Products share the project's cost by the value their receipts brought into stock (`receiptValues`: at the purchase prices
- *   of today), else by quantity, and each unit delivered of a product carries the same cost.
+ * - Products share the project's cost by the value their receipts brought into stock, else by quantity, and each unit
+ *   delivered of a product carries the same cost. A purchase price corrected between two of them leaves these values at two
+ *   prices, and nothing tells which of the two a receipt was typed at, so that is named (`correctedBetweenReceipts`).
  * - An invoice of the project counts whole. What it sold beyond the project's own goods costs its Kardex cost.
  */
 
@@ -151,7 +151,8 @@ const positive = (value: FinancialDecimal): FinancialDecimal => (value.isPositiv
  * - the rest is named, and only what goes beyond the difference counts.
  *
  * The voucher of a corrected purchase price leaves such a difference too. A next correction first takes back what the ones
- * before it left on the other side of zero, or a price put right again would leave two differences where the books hold none.
+ * before it left on the other side of zero, and where one brings the account to zero nothing is left to clear: a price put
+ * right again would else leave two differences where the books hold none.
  */
 function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: ProjectVoucherRow[]; cleared: Map<number, FinancialDecimal> } {
   const keyOf = (row: ProjectVoucherRow, above: boolean) => `${row.projectId}|${row.accountId}|${above ? 'above' : 'below'}`;
@@ -164,6 +165,10 @@ function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: P
     addTo(left, key, amount);
     corrected.set(key, lesser(corrected.get(key) ?? fin(0), amountLeft(key)));
   };
+  /** one amount above and the same below zero: the account holds nothing of either */
+  const clearBoth = (above: string, below: string) => {
+    if (amountLeft(above).equals(amountLeft(below))) for (const side of [above, below]) addLeft(side, amountLeft(side).negate());
+  };
   const correct = (row: ProjectVoucherRow) => {
     const [own, other] = [keyOf(row, row.amount.isPositive()), keyOf(row, !row.amount.isPositive())];
     const takesBack = lesser(row.amount.abs(), corrected.get(other) ?? fin(0));
@@ -171,6 +176,7 @@ function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: P
       addTo(amounts, other, takesBack.negate());
       addTo(amounts, own, row.amount.abs().subtract(takesBack));
     }
+    clearBoth(own, other);
   };
   const cleared = new Map<number, FinancialDecimal>();
 
@@ -196,8 +202,7 @@ function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: P
       const clears = lesser(row.amount.abs(), amountLeft(key));
       addLeft(key, clears.negate());
       // one amount for two differences, one above and one below zero, clears both: the same rest of each stands against the other
-      const [above, below] = [keyOf(row, true), keyOf(row, false)];
-      if (clears.isPositive() && amountLeft(above).equals(amountLeft(below))) for (const side of [above, below]) addLeft(side, amountLeft(side).negate());
+      if (clears.isPositive()) clearBoth(keyOf(row, true), keyOf(row, false));
       addTo(open, row, clears.negate());
       return { row, clears };
     }).filter(({ clears }) => clears.isPositive());
@@ -274,7 +279,6 @@ interface ProfitBooks {
   matchesOf: Map<number, Map<number, ProjectStockMatch>>;
   /** the rows of the production receipts of each project */
   receiptsOf: Map<number, ItemMovement[]>;
-  voidedOf: Map<number, VoidedReceipt[]>;
 }
 
 type Matches = Map<number, ProjectStockMatch>;
@@ -285,11 +289,7 @@ function projectCosts(books: ProfitBooks, projectId: number, matches: Matches) {
   const costs = issues.map(issue => {
     const own = issue.movementId === null ? undefined : matches.get(issue.itemId)?.ownIssues.get(issue.movementId);
     const quantity = own ? issue.quantity.subtract(own) : issue.quantity;
-    const ofMaterial = (amount: FinancialDecimal) => (own ? amount.subtract(part(amount, own, issue.quantity)) : amount);
-    return {
-      movementId: issue.movementId, waste: issue.waste, quantity, ofMaterial: !own || quantity.isPositive(), cost: ofMaterial(issue.cost),
-      corrections: issue.corrections.map(({ at, amount }) => ({ at, amount: ofMaterial(amount) })),
-    };
+    return { waste: issue.waste, quantity, ofMaterial: !own || quantity.isPositive(), cost: own ? issue.cost.subtract(part(issue.cost, own, issue.quantity)) : issue.cost };
   });
   const materials = sum(costs.filter(issue => !issue.waste).map(issue => issue.cost));
   const waste = sum(costs.filter(issue => issue.waste).map(issue => issue.cost));
@@ -302,16 +302,14 @@ function projectCosts(books: ProfitBooks, projectId: number, matches: Matches) {
 /** the products of a project: what was planned, came into stock and went where, and the cost of one unit when it is known */
 function projectGoods(books: ProfitBooks, project: ProfitProject, matches: Matches, costs: Costs) {
   const planned = plannedProjectProducts(project);
-  const rows = books.receiptsOf.get(project.id) ?? [];
-  const receipts = groupBy(rows, row => row.itemId);
-  const values = receiptValues(rows, books.voidedOf.get(project.id) ?? [], costs.issues.filter(issue => !issue.waste));
+  const receipts = groupBy(books.receiptsOf.get(project.id) ?? [], row => row.itemId);
   const goods = [...new Set([...planned.keys(), ...matches.keys()])].map(itemId => {
     const received = receipts.get(itemId) ?? [];
     const delivered = matches.get(itemId)?.delivered ?? fin(0);
     return {
       itemId, delivered, plan: planned.get(itemId), match: matches.get(itemId),
       // what went back for rework takes its share of the value with it
-      value: part(sum(received.map(row => values.get(row.id) ?? row.value)), delivered, sum(received.map(row => row.quantity))),
+      value: part(sum(received.map(row => row.value)), delivered, sum(received.map(row => row.quantity))),
     };
   });
   const finished = ALLOCATION_CLOSED_PROJECT_STATUSES.includes(project.status)
@@ -337,6 +335,16 @@ function projectGoods(books: ProfitBooks, project: ProfitProject, matches: Match
     };
   });
   return { products, finished, delivered: totalDelivered };
+}
+
+/** a purchase price of the materials was corrected after some receipts of the project that took them, and other receipts are of another price */
+function correctedBetweenReceipts(books: ProfitBooks, projectId: number): boolean {
+  const receipts = books.receiptsOf.get(projectId) ?? [];
+  return (books.issuesOf.get(projectId) ?? []).some(issue => !issue.waste && issue.correctedAt.some(at => {
+    // a receipt from before its pricing was recorded is from before the first correction too
+    const atOldPrice = receipts.filter(row => (issue.movementId ?? 0) < row.id && (row.pricedAt ?? 0) < at).length;
+    return atOldPrice > 0 && atOldPrice < receipts.length;
+  }));
 }
 
 type Product = ReturnType<typeof projectGoods>['products'][number];
@@ -421,6 +429,7 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
         || (invoice.projectId === null && [...matches.values()].some(match => match.otherDocuments.get(documentId)?.isPositive()))).map(([, invoice]) => invoice.refNumber),
       withdrawnByHand: str(costs.withdrawn),
       clearedDifference: str(costs.cleared),
+      correctedBetweenReceipts: withCosts && products.filter(product => product.delivered.isPositive()).length > 1 && correctedBetweenReceipts(books, project.id),
     },
   };
 }
@@ -435,7 +444,6 @@ export function projectProfitRows(facts: ProjectProfitFacts): ProjectProfitRow[]
     voucherCostOf: voucherCosts(facts.vouchers),
     matchesOf: new Map([...groupBy(facts.movements, row => row.itemId)].map(([itemId, rows]) => [itemId, matchProjectStock(stockMovementsOf(rows, sales))])),
     receiptsOf: groupBy(facts.movements.filter(row => row.type === 'in' && row.documentKind === 'production_receipt'), row => row.documentProjectId),
-    voidedOf: groupBy(facts.voidedReceipts, row => row.projectId),
   };
   return facts.projects.map(project => projectRow(books, project));
 }

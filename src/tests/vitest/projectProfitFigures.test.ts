@@ -16,7 +16,7 @@ const project = (more: Partial<ProfitProject> = {}): ProfitProject => ({
 });
 const kardex = (type: 'in' | 'out', day: number, quantity: number, more: Partial<ItemMovement> = {}): ItemMovement => ({
   id: ++nextId, itemId: RING, day: `2026-05-${String(day).padStart(2, '0')}`, type, quantity: fin(quantity), value: fin(0), documentType: '', documentId: null, documentKind: null,
-  documentProjectId: null, returnOfDocumentId: null, receiptPricing: null, allocationProjectId: null, allocationReleased: false, ...more,
+  documentProjectId: null, returnOfDocumentId: null, pricedAt: null, allocationProjectId: null, allocationReleased: false, ...more,
 });
 const receipt = (day: number, quantity: number, value: number, more: Partial<ItemMovement> = {}) =>
   kardex('in', day, quantity, { documentKind: 'production_receipt', documentProjectId: P, value: fin(value), ...more });
@@ -26,12 +26,12 @@ const sale = (documentId: number, quantity: number, net: number, more: Partial<S
 });
 function row(facts: Partial<ProjectProfitFacts>): ProjectProfitRow {
   return projectProfitRows({
-    projects: [project()], issues: [], movements: [], voidedReceipts: [], sales: [], vouchers: [], wages: new Map(), items: new Map([[RING, { code: 'R', name: 'انگشتر', unit: 'عدد' }]]), unratedInvoices: new Map(), ...facts,
+    projects: [project()], issues: [], movements: [], sales: [], vouchers: [], wages: new Map(), items: new Map([[RING, { code: 'R', name: 'انگشتر', unit: 'عدد' }]]), unratedInvoices: new Map(), ...facts,
   })[0];
 }
 const pair = (value: { withoutWages: string; withWages: string } | null) => value && [Number(value.withoutWages), Number(value.withWages)];
 const issue = (cost: number, more: { waste?: boolean; itemId?: number; movementId?: number; quantity?: number } = {}) => ({
-  projectId: P, movementId: ++nextId, itemId: STONE, waste: false, quantity: fin(1), cost: fin(cost), corrections: [], ...more, ...(more.quantity ? { quantity: fin(more.quantity) } : {}),
+  projectId: P, movementId: ++nextId, itemId: STONE, waste: false, quantity: fin(1), cost: fin(cost), correctedAt: [], ...more, ...(more.quantity ? { quantity: fin(more.quantity) } : {}),
 } as ProjectProfitFacts['issues'][number]);
 const EXPENSE = 7001;
 const VARIANCE = 6005;
@@ -179,31 +179,27 @@ describe('cost, sales and profit of a project', () => {
     expect(unit([receipt(1, 6, 600), receipt(1, 4, 200, pearl), kardex('out', 2, 3, { documentKind: 'remittance', documentId: 111, documentProjectId: P })])).toEqual([200, 100]);
   });
 
-  it('shares the cost at the corrected purchase price of the materials, and the waste with it', () => {
-    const material = { ...issue(10_000), corrections: [{ at: 2, amount: fin(9_000) }] };
-    const wasted = issue(600, { waste: true });
+  it('says when a purchase price was corrected between the receipts of several products', () => {
+    const pearl = { itemId: 11 };
     const planned = project({ status: 'completed', products: [{ item_id: RING, quantity: 10 }, { item_id: 11, quantity: 10 }] });
-    // half of the material went into the rings at a tenth of its price; the pearls closed the work in progress with the rest
-    const receipts = [
-      receipt(1, 10, 500, { documentId: 201, receiptPricing: { at: 1, tookAll: false } }),
-      receipt(2, 10, 9_500, { documentId: 202, itemId: 11, receiptPricing: { at: 3, tookAll: true } }),
-    ];
-    const unit = (issues: ProjectProfitFacts['issues']) => row({ projects: [planned], issues, movements: receipts }).products.map(p => pair(p.unitCost)?.[0]);
-    expect(unit([material, wasted])).toEqual([530, 530]);
-    expect(unit([{ ...material, corrections: [] }])).toEqual([50, 950]);
-  });
-
-  it('counts of a corrected issue only the part that was no goods of the project itself', () => {
-    // ten rings took all the stone; five of them and five bought ones were allocated, and half of the bought ones went into the pearls
-    const stone = issue(1_000);
-    const rings = receipt(1, 10, 1_000, { documentId: 201 });
-    const bought = kardex('in', 1, 5, { documentKind: 'receipt' });
-    const back = kardex('out', 2, 10, { allocationProjectId: P });
-    const pearls = receipt(3, 10, 250, { documentId: 202, itemId: 11, receiptPricing: { at: 3, tookAll: false } });
-    const used = { ...issue(2_000, { itemId: RING, movementId: back.id, quantity: 10 }), corrections: [{ at: 4, amount: fin(1_000) }] };
-    const planned = project({ status: 'completed', products: [{ item_id: RING, quantity: 10 }, { item_id: 11, quantity: 10 }] });
-    const result = row({ projects: [planned], issues: [stone, used], movements: [rings, bought, back, pearls] });
-    expect(result.products.map(p => [Number(p.delivered), Number(p.sentBack), pair(p.unitCost)?.[0]])).toEqual([[5, 5, 200], [10, 0, 100]]);
+    const early = { ...issue(1_000), correctedAt: [25] };
+    const [rings, pearls] = [receipt(1, 10, 500, { pricedAt: 20 }), receipt(2, 10, 900, { ...pearl, pricedAt: 30 })];
+    const late = { ...issue(1_000), correctedAt: [40] };
+    const said = (issues: ProjectProfitFacts['issues'], movements: ItemMovement[] = [rings, pearls], one = planned) => row({ projects: [one], issues, movements }).notes.correctedBetweenReceipts;
+    expect(said([early])).toBe(true);
+    // before both, after both, or of no material the project took before them
+    expect(said([{ ...early, correctedAt: [10, 35] }])).toBe(false);
+    expect(said([late])).toBe(false);
+    expect(said([{ ...early, waste: true }])).toBe(false);
+    // after both, of a material that only the second could hold
+    const last = receipt(3, 10, 900, { ...pearl, pricedAt: 30 });
+    expect(said([early, late], [rings, last])).toBe(true);
+    expect(said([late], [rings, last])).toBe(true);
+    // a receipt from before its pricing was recorded is from before the correction too
+    expect(said([early], [{ ...rings, pricedAt: null }, pearls])).toBe(true);
+    // one product carries the whole cost, and a running project shows no cost of a unit
+    expect(said([early], [rings, receipt(2, 10, 900, { pricedAt: 30 })])).toBe(false);
+    expect(said([early], [rings, receipt(2, 9, 900, { ...pearl, pricedAt: 30 })], { ...planned, status: 'in_progress' })).toBe(false);
   });
 
   it('counts a manual voucher on the work in progress once', () => {
@@ -294,9 +290,13 @@ describe('cost, sales and profit of a project', () => {
     expect(figuresOf([corrected(8_000), corrected(-3_000), byHand(-5_000), byHand(3_000)])[0]).toEqual([3_000, 0, 0, 5_000]);
     // cleared before the next one, which leaves its own difference; what a receipt left is not of the corrections
     expect(figuresOf([corrected(8_000), byHand(-8_000), corrected(-6_000), byHand(6_000), byHand(100)])[0]).toEqual([100, 0, 0, 14_000]);
-    expect(figuresOf([received, corrected(-500), byHand(500), byHand(-500)])[0]).toEqual([0, 0, 0, 1_000]);
+    expect(figuresOf([received, corrected(-400), byHand(400), byHand(-500)])[0]).toEqual([0, 0, 0, 900]);
     const later = { day: '2026-05-11' };
-    expect(figuresOf([corrected(500), byHand(-500), { ...received, ...later }, corrected(-500, later), { ...byHand(500), ...later }, { ...byHand(-500), ...later }])[0]).toEqual([0, 0, 0, 1_500]);
+    expect(figuresOf([corrected(500), byHand(-500), { ...received, ...later }, corrected(-400, later), { ...byHand(400), ...later }, { ...byHand(-500), ...later }])[0]).toEqual([0, 0, 0, 1_400]);
+    expect(figuresOf([corrected(8_000), corrected(-8_000), byHand(-5_000)])[0]).toEqual([-5_000, 0, 0, 0]);
+    expect(figuresOf([corrected(8_000), corrected(-3_000), byHand(-5_000), byHand(-1_000)])[0]).toEqual([-1_000, 0, 0, 5_000]);
+    // products typed at their real cost before the price was corrected up to it: the account holds nothing to clear
+    expect(figuresOf([entry(P, -9_000, { accountId: VARIANCE, source: 'receipt' }), corrected(9_000), byHand(5_000)])[0]).toEqual([5_000, 0, 0, 0]);
     // one voucher clears both of a receipt and a correction, so the next correction finds nothing of the first
     expect(figuresOf([entry(P, -8_000, { accountId: VARIANCE, source: 'receipt' }), corrected(3_000), byHand(5_000), corrected(-3_000, later), { ...byHand(3_000), ...later }])[0]).toEqual([0, 0, 0, 8_000]);
     // a cost moved to another project between the two counts for both
