@@ -40,6 +40,8 @@ import type { ApprovalDocumentDetails } from '../components/approval/DocumentDet
 import { PHONE_TAP_TARGET } from '../lib/pwa/phoneLayout';
 import { PillBadge, type PillBadgeVariant, type PillBadgeVariants } from '../components/common/PillBadge';
 import { searchMatches } from '../lib/search/searchText';
+import { ListState } from '../components/common/ListState';
+import { knownCount, readStateOf } from '../lib/readState';
 
 type DocumentDetails = ApprovalDocumentDetails;
 
@@ -144,8 +146,12 @@ export function ApprovalInboxPage() {
   const [printDoc, setPrintDoc] = useState<DocumentDetails | null>(null);
   const { docDetails, isLoadingDoc, requisitionDetails, isLoadingRequisition } = useApprovalTaskEntity(selectedTask);
 
-  const { data: myTasksData, isLoading: isTasksLoading, isFetching, refetch: refetchTasks } = useMyTasksQuery(taskStatusFilter);
-  const { data: taskStats, refetch: refetchStats } = useTaskStatsQuery();
+  const tasksQuery = useMyTasksQuery(taskStatusFilter);
+  const { data: myTasksData, isLoading: isTasksLoading, isFetching, refetch: refetchTasks } = tasksQuery;
+  const tasksRead = readStateOf(tasksQuery);
+  const statsQuery = useTaskStatsQuery();
+  const { data: taskStats, refetch: refetchStats } = statsQuery;
+  const statsRead = readStateOf(statsQuery);
 
   const executeTaskMutation = useExecuteTaskMutation();
 
@@ -303,7 +309,7 @@ export function ApprovalInboxPage() {
         >
           <div>
             <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">وظایف معلق</span>
-            <span className="text-2xl font-black text-gray-900 dark:text-white">{formatPersianNumber(taskStats?.pendingCount ?? 0)}</span>
+            <span className="text-2xl font-black text-gray-900 dark:text-white">{knownCount(statsRead, taskStats?.pendingCount ?? 0)}</span>
           </div>
           <div className="p-2.5 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 rounded-xl">
             <CheckSquare className="w-5 h-5" />
@@ -321,7 +327,7 @@ export function ApprovalInboxPage() {
         >
           <div>
             <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">دارای تأخیر</span>
-            <span className="text-2xl font-black text-rose-600 dark:text-rose-400">{formatPersianNumber(taskStats?.overdueCount ?? 0)}</span>
+            <span className="text-2xl font-black text-rose-600 dark:text-rose-400">{knownCount(statsRead, taskStats?.overdueCount ?? 0)}</span>
           </div>
           <div className="p-2.5 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 rounded-xl">
             <AlertTriangle className="w-5 h-5" />
@@ -339,7 +345,7 @@ export function ApprovalInboxPage() {
         >
           <div>
             <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">دریافتی از تفویض</span>
-            <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">{formatPersianNumber(taskStats?.delegatedCount ?? 0)}</span>
+            <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">{knownCount(statsRead, taskStats?.delegatedCount ?? 0)}</span>
           </div>
           <div className="p-2.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded-xl">
             <UserCheck className="w-5 h-5" />
@@ -357,7 +363,7 @@ export function ApprovalInboxPage() {
         >
           <div>
             <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400 block">تکمیل‌شده</span>
-            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{formatPersianNumber(taskStats?.completedCount ?? 0)}</span>
+            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">{knownCount(statsRead, taskStats?.completedCount ?? 0)}</span>
           </div>
           <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 rounded-xl">
             <CheckCircle2 className="w-5 h-5" />
@@ -417,25 +423,27 @@ export function ApprovalInboxPage() {
               ))}
             </div>
           ) : filteredTasks.length === 0 ? (
-            <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-12 text-center">
-              <div className="w-16 h-16 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-3">
-                <CheckCircle2 className="w-8 h-8" />
+            <ListState read={tasksRead} failedTitle="کارهای کارتابل از سرور خوانده نشد" empty={(
+              <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-12 text-center">
+                <div className="w-16 h-16 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto mb-3">
+                  <CheckCircle2 className="w-8 h-8" />
+                </div>
+                <h3 className="font-bold text-gray-900 dark:text-white text-base mb-1">
+                  {taskStatusFilter === 'completed'
+                    ? 'هیچ وظیفه تکمیل‌شده‌ای در کارتابل شما یافت نشد!'
+                    : taskStatusFilter === 'overdue'
+                    ? 'هیچ کار دارای تأخیری نیست.'
+                    : taskStatusFilter === 'delegated'
+                    ? 'هیچ وظیفه تفویض‌شده‌ای یافت نشد!'
+                    : 'هیچ وظیفه معلقی در کارتابل شما یافت نشد!'}
+                </h3>
+                <p className="text-xs text-gray-500 dark:text-gray-400 max-w-md mx-auto">
+                  {taskStatusFilter === 'completed'
+                    ? 'کارهایی که انجام دهید این‌جا نشان داده می‌شوند.'
+                    : 'کاری برای تأیید شما در انتظار نیست.'}
+                </p>
               </div>
-              <h3 className="font-bold text-gray-900 dark:text-white text-base mb-1">
-                {taskStatusFilter === 'completed'
-                  ? 'هیچ وظیفه تکمیل‌شده‌ای در کارتابل شما یافت نشد!'
-                  : taskStatusFilter === 'overdue'
-                  ? 'هیچ کار دارای تأخیری نیست.'
-                  : taskStatusFilter === 'delegated'
-                  ? 'هیچ وظیفه تفویض‌شده‌ای یافت نشد!'
-                  : 'هیچ وظیفه معلقی در کارتابل شما یافت نشد!'}
-              </h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400 max-w-md mx-auto">
-                {taskStatusFilter === 'completed'
-                  ? 'کارهایی که انجام دهید این‌جا نشان داده می‌شوند.'
-                  : 'کاری برای تأیید شما در انتظار نیست.'}
-              </p>
-            </div>
+            )} />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredTasks.map((t) => {

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ChartOfAccountsTab } from '../../components/accounting/ChartOfAccountsTab';
 import { ACCOUNT_CODE_FORMAT_MESSAGE, isValidAccountCode, normalizeAccountCode } from '../../lib/accounting/accountCode';
+import { ACCOUNT_READS_OK } from './helpers/readStates';
 
 const { toastFn } = vi.hoisted(() => ({ toastFn: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock('react-hot-toast', () => ({ default: toastFn, toast: toastFn }));
@@ -20,7 +21,7 @@ const accounts = [
 const renderTab = () => {
   const onCreateAccount = vi.fn().mockResolvedValue(undefined);
   const onUpdateAccount = vi.fn().mockResolvedValue(undefined);
-  render(<ChartOfAccountsTab accounts={accounts as never} treeAccounts={[]} loading={false} onRefresh={() => {}}
+  render(<ChartOfAccountsTab reads={ACCOUNT_READS_OK} accounts={accounts as never} treeAccounts={[]} loading={false} onRefresh={() => {}}
     onCreateAccount={onCreateAccount} onUpdateAccount={onUpdateAccount} onDeleteAccount={vi.fn()} onSeedStandardAccounts={vi.fn()} />);
   return { onCreateAccount, onUpdateAccount };
 };

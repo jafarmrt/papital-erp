@@ -2,9 +2,13 @@ import { Eye } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
 import type { DocumentListPager as Pager } from '../../hooks/inventoryAudit/useInventoryAuditQueries';
 import { DocumentListPager } from './DocumentListPager';
+import { ListStateRow } from '../common/ListState';
+import { knownCount, type ReadState } from '../../lib/readState';
 
 interface PastAuditReportsTabProps {
   auditDocsLoading: boolean;
+  /** the read behind the list */
+  read: ReadState;
   auditDocs: any[];
   handleViewAudit: (docId: number) => void;
   /** v9.0.339 (TD-787): صفحه جاری سوابق (۵۰ سند در هر صفحه) */
@@ -13,6 +17,7 @@ interface PastAuditReportsTabProps {
 
 export function PastAuditReportsTab({
   auditDocsLoading,
+  read,
   auditDocs,
   handleViewAudit,
   pager
@@ -23,7 +28,7 @@ export function PastAuditReportsTab({
       <div className="p-4 border-b border-slate-100 flex items-center justify-between">
         <h3 className="font-bold text-slate-800 text-sm">سوابق و تاریخچه اسناد انبارگردانی صادرشده</h3>
         <span className="text-xs text-slate-500 font-mono">
-          تعداد اسناد: {formatPersianNumber(pager ? pager.total : auditDocs.length)}
+          تعداد اسناد: {knownCount(read, pager ? pager.total : auditDocs.length)}
         </span>
       </div>
 
@@ -48,11 +53,7 @@ export function PastAuditReportsTab({
                 </td>
               </tr>
             ) : auditDocs.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="py-12 text-center text-slate-400 font-medium">
-                  هیچ سند انبارگردانی ثبت نشده است.
-                </td>
-              </tr>
+              <ListStateRow colSpan={7} read={read} failedTitle="سندهای انبارگردانی از سرور خوانده نشد" empty="هیچ سند انبارگردانی ثبت نشده است." />
             ) : (
               auditDocs.map((doc, idx) => (
                 <tr key={doc.id} className="hover:bg-slate-50 transition-colors">

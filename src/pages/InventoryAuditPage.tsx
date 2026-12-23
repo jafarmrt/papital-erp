@@ -31,6 +31,7 @@ import { invalidateAfterStockAdjustment } from '../hooks/inventoryAudit/useInven
 import { useTransferVoid } from '../hooks/inventoryAudit/useTransferVoid';
 import { useInventoryAuditActionAccess } from '../hooks/inventoryAudit/useStockActionAccess';
 import { exportIntegrityExcel, filterIntegrityItems } from '../lib/inventoryAudit/integrityReport';
+import { readsTogether, readStateOf } from '../lib/readState';
 
 const NO_WAREHOUSES: WarehouseItem[] = [];
 
@@ -102,6 +103,7 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
         <Inventory3WayIntegrityTab
           integrityReport={data.integrityReport}
           integrityLoading={data.integrityLoading}
+          read={data.integrityRead}
           integritySearch={integritySearch}
           setIntegritySearch={setIntegritySearch}
           integrityDiscrepancyOnly={integrityDiscrepancyOnly}
@@ -124,6 +126,8 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
 
       {activeTab === 'new_audit' && (
         <PhysicalAuditSheetTab
+          // the sheet waits for the warehouses: without one there is nothing to count from
+          read={readsTogether(readStateOf(warehousesQuery), data.auditItemsRead)}
           selectedLocation={selectedLocation}
           locationLabel={locationLabel}
           warehouses={warehouses}
@@ -151,6 +155,7 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
       {activeTab === 'reports' && (
         <PastAuditReportsTab
           auditDocsLoading={data.auditDocsLoading}
+          read={data.auditDocsRead}
           auditDocs={data.auditDocs}
           handleViewAudit={setViewAuditId}
           pager={data.auditDocsPager}
@@ -160,6 +165,7 @@ export function InventoryAuditPage({ user }: InventoryAuditPageProps) {
       {activeTab === 'transfers' && (
         <WarehouseTransfersListTab
           transfersLoading={data.transfersLoading}
+          read={data.transfersRead}
           transfers={data.transfers}
           handleViewTransfer={setViewTransferId}
           onOpenTransferModal={access.canTransfer ? () => setShowTransferModal(true) : undefined}

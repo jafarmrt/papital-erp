@@ -5,16 +5,20 @@ import { toPersianDigits, formatPersianDate } from '../../utils';
 import { DailyWorkLog, User as UserModel } from '../../types';
 import { idList } from '../../lib/dailyLogs/dailyLogVisibility';
 import { searchMatches } from '../../lib/search/searchText';
+import { UNKNOWN_NUMBER, type ReadState } from '../../lib/readState';
+import { ListState } from '../common/ListState';
 
 interface DailyLogsMentionsWidgetProps {
   user: UserModel;
   logs: DailyWorkLog[];
+  /** left out while the numbers are not read */
   stats?: {
     today_hours?: number;
     my_mentions_count?: number;
     my_total_logs?: number;
   };
   loading?: boolean;
+  read: ReadState;
   /** v10.0.134 (TD-1223): فقط دارنده daily_logs.create دکمه «ثبت گزارش» را می‌بیند */
   canCreate?: boolean;
 }
@@ -24,6 +28,7 @@ export function DailyLogsMentionsWidget({
   logs = [],
   stats,
   loading = false,
+  read,
   canCreate = false
 }: DailyLogsMentionsWidgetProps) {
   const navigate = useNavigate();
@@ -85,17 +90,17 @@ export function DailyLogsMentionsWidget({
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
             <Clock size={14} className="text-blue-600" />
             <span>کارکرد ثبت‌شده امروز شما:</span>
-            <span className="text-blue-700 font-extrabold">{toPersianDigits(todayHours)} ساعت</span>
+            <span className="text-blue-700 font-extrabold">{stats ? toPersianDigits(todayHours) : UNKNOWN_NUMBER} ساعت</span>
             <span className="text-[11px] text-slate-500 font-normal">از ۸ ساعت استاندارد</span>
           </div>
 
           {/* Progress Bar */}
-          <div className="w-full bg-blue-200/60 h-1.5 rounded-full mt-2 overflow-hidden">
+          {stats && <div className="w-full bg-blue-200/60 h-1.5 rounded-full mt-2 overflow-hidden">
             <div
               className="bg-blue-600 h-full rounded-full transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
             />
-          </div>
+          </div>}
         </div>
 
         {canCreate && (
@@ -140,15 +145,17 @@ export function DailyLogsMentionsWidget({
             ))}
           </div>
         ) : mentionedLogs.length === 0 ? (
-          <div className="text-center py-7 px-4 bg-slate-50/70 border border-slate-100 rounded-2xl">
-            <div className="w-10 h-10 mx-auto rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mb-2">
-              <MessageSquare size={18} />
+          <ListState read={read} failedTitle="اشاره‌ها از سرور خوانده نشد" empty={(
+            <div className="text-center py-7 px-4 bg-slate-50/70 border border-slate-100 rounded-2xl">
+              <div className="w-10 h-10 mx-auto rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mb-2">
+                <MessageSquare size={18} />
+              </div>
+              <p className="text-xs font-bold text-slate-700">هیچ اشاره تازه‌ای ندارید</p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                وقتی همکاران در ثبت کارهای روزانه از نام کاربری شما استفاده کنند، اینجا نمایش داده می‌شود.
+              </p>
             </div>
-            <p className="text-xs font-bold text-slate-700">هیچ اشاره تازه‌ای ندارید</p>
-            <p className="text-[11px] text-slate-500 mt-1">
-              وقتی همکاران در ثبت کارهای روزانه از نام کاربری شما استفاده کنند، اینجا نمایش داده می‌شود.
-            </p>
-          </div>
+          )} />
         ) : displayedLogs.length === 0 && searchQuery ? (
           <div className="text-center py-6 text-slate-500 text-xs bg-slate-50 rounded-2xl">
             موردی مطابق با «{searchQuery}» در اشاره‌ها پیدا نشد.

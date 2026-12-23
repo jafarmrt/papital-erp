@@ -181,6 +181,7 @@ export default function SettingsPage({ currentUser, userPermissions }: SettingsP
         {activeTab === 'categories' && (
           <CategoriesTab
             categories={s.categories}
+            read={s.categoriesRead}
             onOpenCreateModal={() => {
               s.setEditingCatId(null);
               s.setCatForm({ name: '', prefix: '', type: 'raw_material', defaultUnit: 'عدد' });
@@ -205,6 +206,7 @@ export default function SettingsPage({ currentUser, userPermissions }: SettingsP
         {activeTab === 'warehouses' && (
           <WarehousesTab
             warehouses={s.warehouses}
+            read={s.warehousesRead}
             onOpenCreateModal={() => {
               s.setEditingWhId(null);
               s.setWhForm({ name: '', code: '' });

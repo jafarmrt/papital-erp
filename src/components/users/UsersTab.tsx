@@ -17,9 +17,13 @@ import { formatPersianNumber } from '../../utils';
 import { isSystemAdminRole, SYSTEM_ADMIN_ROLE } from '../../lib/permissions/permissionCatalog';
 import { roleWithinGrant, type GrantorPermissions } from '../../lib/permissions/grantBoundary';
 import { searchMatches } from '../../lib/search/searchText';
+import { ListStateRow } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface UsersTabProps {
   users: User[];
+  /** the read behind the list */
+  read: ReadState;
   rolesList: Role[];
   currentUser: User;
   onAddUser: () => void;
@@ -34,6 +38,7 @@ interface UsersTabProps {
 
 export const UsersTab: React.FC<UsersTabProps> = ({
   users,
+  read,
   rolesList,
   currentUser,
   onAddUser,
@@ -132,11 +137,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
           </thead>
           <tbody className="divide-y text-sm">
             {filteredUsers.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="text-center py-10 text-slate-400 text-xs">
-                  هیچ کاربری با مشخصات جست‌وجویافته یافت نشد.
-                </td>
-              </tr>
+              <ListStateRow colSpan={4} read={read} failedTitle="فهرست کاربران از سرور خوانده نشد" empty="هیچ کاربری با مشخصات جست‌وجویافته یافت نشد." />
             ) : (
               filteredUsers.map((u) => (
                 <tr key={u.id} className="hover:bg-blue-50/40 transition-colors">

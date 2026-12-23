@@ -8,6 +8,8 @@ import { KardexMoveBadge, KardexMoveQuantity } from '../components/inventory/Kar
 import RunningKardexModal from '../components/RunningKardexModal';
 import { useTransactionsQuery } from '../hooks/queries';
 import { useTransactionsExport } from '../hooks/transactions/useTransactionsExport';
+import { ListStateRow } from '../components/common/ListState';
+import { knownCount, readStateOf } from '../lib/readState';
 
 export default function TransactionsPage() {
   const { searchQuery: search, debouncedSearchQuery, setSearchQuery: setSearch, clearSearch } = useSearch();
@@ -42,6 +44,7 @@ export default function TransactionsPage() {
   const totalPages = txsQuery.data?.totalPages || 1;
   const totalItems = txsQuery.data?.total || 0;
   const loading = txsQuery.isFetching;
+  const txsRead = readStateOf(txsQuery);
 
   const exportMutation = useTransactionsExport();
   const handleExport = () => {
@@ -57,7 +60,7 @@ export default function TransactionsPage() {
           <div className="flex items-center gap-2">
             <h3 className="font-bold text-slate-800 flex items-center gap-2">📊 گزارش تراکنش‌ها و گردش کالا</h3>
             <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium">
-              {formatPersianNumber(totalItems)} تراکنش
+              {knownCount(txsRead, totalItems)} تراکنش
             </span>
           </div>
 
@@ -188,9 +191,7 @@ export default function TransactionsPage() {
                 </tr>
               ))}
               {!loading && safeTxs.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="p-12 text-center text-slate-400 text-sm">موردی با پالایش انتخابی یافت نشد.</td>
-                </tr>
+                <ListStateRow colSpan={7} read={txsRead} failedTitle="فهرست تراکنش‌ها از سرور خوانده نشد" empty="موردی با پالایش انتخابی یافت نشد." />
               )}
             </tbody>
           </table>
@@ -199,7 +200,7 @@ export default function TransactionsPage() {
         {/* Server-Side Pagination Bar */}
         <div className="p-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs bg-slate-50/70 rounded-b-xl">
           <span className="text-slate-500 font-medium">
-            نمایش {formatPersianNumber(safeTxs.length)} از مجموع {formatPersianNumber(totalItems)} تراکنش (صفحه {formatPersianNumber(page)} از {formatPersianNumber(totalPages)})
+            نمایش {formatPersianNumber(safeTxs.length)} از مجموع {knownCount(txsRead, totalItems)} تراکنش (صفحه {formatPersianNumber(page)} از {formatPersianNumber(totalPages)})
           </span>
           <div className="flex items-center gap-1.5">
             <button

@@ -22,6 +22,8 @@ import { formatPersianCode, formatPersianNumber, formatPersianPhone, formatPersi
 import { ActionMenu } from '../ActionMenu';
 import toast from 'react-hot-toast';
 import { copyToClipboard } from '../../utils/clipboard';
+import { ListStateRow } from '../common/ListState';
+import { knownCount, type ReadState } from '../../lib/readState';
 
 interface PersonnelTableProps {
   personnelList: Personnel[];
@@ -35,6 +37,8 @@ interface PersonnelTableProps {
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
   isLoading: boolean;
+  /** the read behind the list */
+  read: ReadState;
   searchQuery: string;
   onSearchChange: (val: string) => void;
   statusFilter: string;
@@ -59,6 +63,7 @@ export function PersonnelTable({
   onPageChange,
   onPageSizeChange,
   isLoading,
+  read,
   searchQuery,
   onSearchChange,
   statusFilter,
@@ -149,7 +154,7 @@ export function PersonnelTable({
               </span>
             )}
             <span className="text-blue-600 font-bold">
-              ({formatPersianNumber(totalFilteredCount)} پرسنل از مجموع {formatPersianNumber(totalAllCount)})
+              ({knownCount(read, totalFilteredCount)} پرسنل از مجموع {knownCount(read, totalAllCount)})
             </span>
           </div>
 
@@ -186,8 +191,8 @@ export function PersonnelTable({
                   </td>
                 </tr>
               ) : personnelList.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="p-10 text-center">
+                <ListStateRow colSpan={8} read={read} failedTitle="فهرست پرسنل از سرور خوانده نشد" empty={(
+                  <div className="p-10 text-center">
                     <div className="max-w-md mx-auto flex flex-col items-center justify-center gap-3">
                       <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center">
                         <Users size={24} />
@@ -208,8 +213,8 @@ export function PersonnelTable({
                         </button>
                       )}
                     </div>
-                  </td>
-                </tr>
+                  </div>
+                )} />
               ) : (
                 personnelList.map((p) => {
                   const isUser = !!p.userId;

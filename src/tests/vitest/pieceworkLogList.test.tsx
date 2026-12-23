@@ -2,14 +2,17 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { READ_OK } from './helpers/readStates';
 
 const requested: string[] = [];
+let logsFail = false;
 vi.mock('../../api', () => ({
   fetchJson: async (url: string) => {
     requested.push(url);
     if (url.startsWith('/piecework/logs/summary')) {
       return { totalAmount: 900, pendingAmount: 400, logCount: 3, projects: [{ projectId: 4, title: 'سفارش مهر', totalCost: 900, logCount: 3, personnelCount: 2 }] };
     }
+    if (url.startsWith('/piecework/logs') && logsFail) throw new Error('Bad Gateway');
     if (url.startsWith('/piecework/logs')) return { data: [], total: 250, page: 1, limit: 100, totalAmount: 5000 };
     return [];
   },
@@ -34,17 +37,20 @@ import { PieceworkProjectCostsTab } from '../../components/piecework/PieceworkPr
 afterEach(() => {
   cleanup();
   requested.length = 0;
+  logsFail = false;
 });
 
 let hook: ReturnType<typeof usePiecework>;
+let client: QueryClient;
 function Probe() {
   hook = usePiecework();
   return null;
 }
 // v10.2 package 11 part 5c (TD-1361): the page reads through React Query
 function HookProbe() {
-  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
-  return <QueryClientProvider client={client}><Probe /></QueryClientProvider>;
+  const [own] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  client = own;
+  return <QueryClientProvider client={own}><Probe /></QueryClientProvider>;
 }
 const logRequests = () => requested.filter(u => u.startsWith('/piecework/logs') && !u.startsWith('/piecework/logs/summary'));
 
@@ -73,6 +79,15 @@ describe('piecework work log list is paged on the server (TD-811)', () => {
     });
   });
 
+  it('a refresh that fails keeps the count and sum on hand instead of zeros (full review, package 9)', async () => {
+    render(<HookProbe />);
+    await waitFor(() => expect(hook.logsTotal).toBe(250));
+    logsFail = true;
+    await act(async () => { await client.refetchQueries(); });
+    await waitFor(() => expect(hook.logsRead.error).toBeTruthy());
+    expect([hook.logsTotal, hook.logsFilteredAmount]).toEqual([250, 5000]);
+  });
+
   it('the payslip preview asks the server for the pending logs of the person and period', async () => {
     render(<HookProbe />);
     act(() => {
@@ -88,6 +103,20 @@ describe('piecework work log list is paged on the server (TD-811)', () => {
     expect(preview.get('page')).toBeNull();
   });
 
+  it('pending logs that were not read are said so, not taken as «no work» (full review, package 9)', async () => {
+    render(<HookProbe />);
+    await waitFor(() => expect(hook.logsTotal).toBe(250));
+    logsFail = true;
+    act(() => {
+      hook.setIsPayrollModalOpen(true);
+      hook.setPayrollPersonnelId(5);
+      hook.setPayrollStartDate('1405/06/01');
+      hook.setPayrollEndDate('1405/06/31');
+    });
+    await waitFor(() => expect(hook.payrollPreviewRead.error).toBeTruthy());
+    expect(hook.payrollPreviewRead.known).toBe(false);
+  });
+
   it('the pagination bar shows the count and sum of every match and moves between pages', () => {
     const onPageChange = vi.fn();
     render(<PieceworkLogsPagination state={{ page: 1, pageCount: 3, total: 250, totalAmount: 5000, onPageChange }} loading={false} />);
@@ -98,7 +127,7 @@ describe('piecework work log list is paged on the server (TD-811)', () => {
   });
 
   it('project labor costs read the personnel count from the server summary', () => {
-    render(<PieceworkProjectCostsTab projectCostsSummary={[{ projectId: 4, title: 'سفارش مهر', totalCost: 900, logCount: 3, personnelCount: 2 }]} totalLoggedAmount={900} />);
+    render(<PieceworkProjectCostsTab read={READ_OK} projectCostsSummary={[{ projectId: 4, title: 'سفارش مهر', totalCost: 900, logCount: 3, personnelCount: 2 }]} totalLoggedAmount={900} />);
     expect(screen.getByText('۲ نفر')).toBeTruthy();
     expect(screen.queryByText(/Project Labor Cost/)).toBeNull();
   });

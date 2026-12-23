@@ -4,13 +4,14 @@ import { Item } from '../types';
 import { useHasPermission } from '../contexts/AuthContext';
 import { Search, Plus, FileSpreadsheet, CheckSquare, Package, Box, AlertTriangle, Layers, Tag } from 'lucide-react';
 import { useSearch } from '../SearchContext';
-import { cn, formatPersianNumber } from '../utils';
+import { cn } from '../utils';
 import { parseItemListSort, type ItemListSort } from '../lib/items/itemListSort';
 import ConfirmModal from '../components/ConfirmModal';
 import ImagePreviewModal from '../components/items/ImagePreviewModal';
 import ItemsTable from '../components/items/ItemsTable';
 import { ItemCodeChangeModal } from '../components/items/ItemCodeChangeModal';
 import ItemFormModal from '../components/items/ItemFormModal';
+import { knownCount, readStateOf } from '../lib/readState';
 
 const UnifiedExcelModal = lazy(() => import('../components/UnifiedExcelModal'));
 import {
@@ -57,9 +58,12 @@ export default function ItemsPage() {
   const [codeChangeItem, setCodeChangeItem] = useState<Item | null>(null);
 
   // React Query Hooks (V4 Phase 6.2 U-1: اتصال به debouncedSearchQuery برای حذف بار شبکه غیرضروری)
-  const { data: itemsResponse, isLoading: loading } = useItemsQuery(type, page, 50, debouncedSearchQuery, sortConfig);
+  const itemsQuery = useItemsQuery(type, page, 50, debouncedSearchQuery, sortConfig);
+  const itemsRead = readStateOf(itemsQuery);
+  const { data: itemsResponse, isLoading: loading } = itemsQuery;
   const refreshAfterItemChange = useItemChangeRefresh();
-  const { data: allCategories = [] } = useCategoriesQuery(type);
+  const categoriesQuery = useCategoriesQuery(type);
+  const allCategories = categoriesQuery.data ?? [];
   const { data: warehouses = [] } = useWarehousesQuery();
 
   const archiveMutation = useArchiveItemMutation();
@@ -193,7 +197,7 @@ export default function ItemsPage() {
             </div>
             <div>
               <p className="text-[11px] text-slate-400">کل اقلام ثبت‌شده</p>
-              <p className="text-lg font-black text-white">{formatPersianNumber(totalItems || items.length)} مورد</p>
+              <p className="text-lg font-black text-white">{knownCount(itemsRead, totalItems || items.length)} مورد</p>
             </div>
           </div>
 
@@ -203,7 +207,7 @@ export default function ItemsPage() {
             </div>
             <div>
               <p className="text-[11px] text-slate-400">دسته‌بندی‌های فعال</p>
-              <p className="text-lg font-black text-purple-300">{formatPersianNumber(allCategories.length)} دسته</p>
+              <p className="text-lg font-black text-purple-300">{knownCount(readStateOf(categoriesQuery), allCategories.length)} دسته</p>
             </div>
           </div>
 
@@ -213,7 +217,7 @@ export default function ItemsPage() {
             </div>
             <div>
               <p className="text-[11px] text-slate-400">اقلام زیر نقطه سفارش</p>
-              <p className="text-lg font-black text-amber-300">{formatPersianNumber(lowStockCount)} مورد</p>
+              <p className="text-lg font-black text-amber-300">{knownCount(itemsRead, lowStockCount)} مورد</p>
             </div>
           </div>
         </div>
@@ -234,7 +238,7 @@ export default function ItemsPage() {
           </div>
 
           <div className="text-xs font-bold text-slate-500 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
-            نمایش {formatPersianNumber(items.length)} از {formatPersianNumber(totalItems || items.length)} قلم
+            نمایش {knownCount(itemsRead, items.length)} از {knownCount(itemsRead, totalItems || items.length)} قلم
           </div>
         </div>
 
@@ -244,6 +248,7 @@ export default function ItemsPage() {
           sortConfig={sortConfig}
           requestSort={requestSort}
           loading={loading}
+          read={itemsRead}
           onViewImage={setViewImage}
           onEditItem={canEdit ? handleEdit : undefined}
           onArchiveItem={canDelete ? (itemId) => setConfirmState({ isOpen: true, itemId }) : undefined}

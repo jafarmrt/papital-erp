@@ -9,6 +9,8 @@ import { summaryYearOptions } from '../../lib/dailyLogs/summaryYears';
 import { workModeLabel } from '../../lib/dailyLogs/workMode';
 import { SimpleUserOption } from '../../hooks/useDailyLogs';
 import { DialogLayer } from '../common/DialogLayer';
+import { ListState } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface DailyLogSummaryViewProps {
   summaryMode: 'daily' | 'monthly';
@@ -23,6 +25,8 @@ interface DailyLogSummaryViewProps {
   setSummarySelectedUserId: (id: string) => void;
   summaryReportData: any;
   summaryLoading: boolean;
+  /** the read behind the report */
+  read: ReadState;
   systemUsers: SimpleUserOption[];
   selectedUserLogsModal: any;
   setSelectedUserLogsModal: (userModal: any) => void;
@@ -43,6 +47,7 @@ export function DailyLogSummaryView({
   setSummarySelectedUserId,
   summaryReportData,
   summaryLoading,
+  read,
   systemUsers,
   selectedUserLogsModal,
   setSelectedUserLogsModal,
@@ -177,8 +182,8 @@ export function DailyLogSummaryView({
           در حال دریافت و محاسبه گزارش تجمیعی مدیریت...
         </div>
       ) : !summaryReportData ? (
-        <div className="bg-white rounded-2xl p-10 text-center text-slate-400 text-xs">
-          اطلاعاتی جهت نمایش یافت نشد.
+        <div className="bg-white rounded-2xl">
+          <ListState read={read} failedTitle="گزارش تجمیعی از سرور خوانده نشد" empty="اطلاعاتی جهت نمایش یافت نشد." />
         </div>
       ) : (
         <div className="space-y-5">

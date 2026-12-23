@@ -15,6 +15,7 @@ import { toast } from 'react-hot-toast';
 import { getTodayJalaliDate, extractDateString, errorMessageOf, isoToJalaliDate } from '../utils';
 import { confirmAction } from '../components/ConfirmDialogHost';
 import { DAILY_LOG_TAGS_MAX } from '../lib/dailyLogs/dailyLogLimits';
+import { readStateOf } from '../lib/readState';
 
 export interface SimpleUserOption {
   id: number;
@@ -332,6 +333,9 @@ export function useDailyLogs(user: User) {
 
   return {
     logs,
+    logsRead: readStateOf(listQuery),
+    summaryRead: readStateOf(summaryQuery),
+    statsRead: readStateOf(statsQuery),
     total,
     stats,
     loadLogsAndStats,

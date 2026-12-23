@@ -54,6 +54,10 @@ export function useAccountingReports() {
 
   return {
     reportsLoading: trial.loading || income.loading || balance.loading || ledger.loading,
+    trialRead: trial.read,
+    incomeRead: income.read,
+    balanceRead: balance.read,
+    ledgerRead: ledger.read,
     trialBalance: trial.data,
     incomeStatement: income.data,
     balanceSheet: balance.data,

@@ -8,6 +8,7 @@ import * as xlsx from 'xlsx';
 import { NEW_PERSONNEL_SALARY } from '../../lib/payroll/salaryTermRows';
 import type { PersonnelFormData } from '../../hooks/usePersonnel';
 import type { Personnel } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 /**
  * Closing sweep, piecework and personnel observations of package 12 (OBS-R1-40, OBS-R2-51, OBS-R2-53, OBS-R2-55 and the
@@ -187,7 +188,7 @@ const rowMenuLabels = async (): Promise<string[]> => {
 
 describe('personnel page buttons and form (OBS-R2-55)', () => {
   it('a reader without personnel.manage sees no create, Excel, edit or delete button', async () => {
-    personnelHook = personnelPageHook();
+    personnelHook = { ...personnelPageHook(), listRead: READ_OK };
     granted.add('personnel.view');
     renderWithQuery(<PersonnelPage />);
     expect(screen.queryByText('ثبت پرسنل جدید')).toBeNull();
@@ -199,7 +200,7 @@ describe('personnel page buttons and form (OBS-R2-55)', () => {
   });
 
   it('a holder of personnel.manage sees them all', async () => {
-    personnelHook = personnelPageHook();
+    personnelHook = { ...personnelPageHook(), listRead: READ_OK };
     granted.add('personnel.manage');
     renderWithQuery(<PersonnelPage />);
     expect(screen.getByText('ثبت پرسنل جدید')).toBeTruthy();

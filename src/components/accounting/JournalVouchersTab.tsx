@@ -26,6 +26,8 @@ import { useHasPermission, useViewerIdentity } from '../../contexts/AuthContext'
 import { RecordAttachmentsButton } from '../attachments/RecordAttachmentsButton';
 import { RecordAttachmentsWindow } from '../attachments/RecordAttachmentsWindow';
 import { DialogLayer } from '../common/DialogLayer';
+import { ListStateRow } from '../common/ListState';
+import { readStateOf } from '../../lib/readState';
 
 interface JournalVouchersTabProps {
   accounts?: Account[];
@@ -78,7 +80,7 @@ export function JournalVouchersTab({
   const safeVouchers = useMemo(() => voucherPageQuery.data?.data ?? [], [voucherPageQuery.data]);
   const totalFiltered = voucherPageQuery.data?.total ?? 0;
   const statusCounts = voucherPageQuery.data?.statusCounts ?? EMPTY_VOUCHER_STATUS_COUNTS;
-  const loading = voucherPageQuery.isLoading;
+  const vouchersRead = readStateOf(voucherPageQuery);
   const changeFilters = (patch: Partial<VoucherListFilters>) => {
     setFilters(prev => ({ ...prev, ...patch }));
     setPage(1);
@@ -308,7 +310,7 @@ export function JournalVouchersTab({
         </div>
       </div>
 
-      <VoucherListToolbar filters={filters} statusCounts={statusCounts} onChange={changeFilters} />
+      <VoucherListToolbar filters={filters} statusCounts={vouchersRead.known ? statusCounts : null} onChange={changeFilters} />
 
       {/* Batch Operations Bar */}
       {selectedVoucherIds.length > 0 && (
@@ -381,11 +383,11 @@ export function JournalVouchersTab({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60 text-xs">
               {filteredVouchers.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="text-center py-10 text-slate-500">
-                    {loading ? 'در حال بارگذاری اسناد...' : 'سندی با این مشخصات یافت نشد'}
-                  </td>
-                </tr>
+                <ListStateRow colSpan={10} read={vouchersRead} failedTitle="فهرست اسناد حسابداری از سرور خوانده نشد" empty={(
+                  <div className="text-center py-10 text-slate-500">
+                    سندی با این مشخصات یافت نشد
+                  </div>
+                )} />
               ) : (
                 filteredVouchers.map(voucher => {
                   const isExpanded = !!expandedVoucherIds[voucher.id];

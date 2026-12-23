@@ -21,6 +21,7 @@ import { JournalBookView } from '../../components/accounting/reports/JournalBook
 import { FinancialRatiosView } from '../../components/accounting/reports/FinancialRatiosView';
 import type { FinancialRatiosReport } from '../../types';
 import type { JournalBookReport } from '../../lib/accounting/journalBook';
+import { READ_OK } from './helpers/readStates';
 
 // v9.0.288 (TD-580, B03-38): accounting reports showed Latin digits («#11», «2 سند»), raw currency codes («USD»,
 // «ریال (IRR)») and took today from the browser's UTC day (`new Date().toISOString()` /
@@ -74,7 +75,7 @@ describe('accounting report digits, currency names and today (TD-580)', () => {
       items: [{ rowNumber: 1, voucherId: 2, voucherNumber: 11, date: '2026-04-02', voucherType: 'sales', accountCode: '1201', accountName: 'دریافتنی تجاری', accountLevel: 'subsidiary', currency: 'IRR', description: 'فروش', debit: 5_000, credit: 0, runningBalance: 5_000 }],
       totalDebit: 5_000, totalCredit: 5_000, reportCurrency: 'IRR', vouchersCount: 1, isBalanced: true, total: 1, page: 1, limit: 200,
     } as unknown as JournalBookReport;
-    const { container } = render(<JournalBookView journalLoading={false} journalBookData={report} onFetchJournalBook={() => {}} onPageChange={() => {}} />);
+    const { container } = render(<JournalBookView read={READ_OK} journalLoading={false} journalBookData={report} onFetchJournalBook={() => {}} onPageChange={() => {}} />);
     const cells = Array.from(container.querySelectorAll('td')).map(td => td.textContent);
     expect(cells).toContain('۱۱');
     expect(cells.some(t => /#\d/.test(t ?? ''))).toBe(false);
@@ -87,7 +88,7 @@ describe('accounting report digits, currency names and today (TD-580)', () => {
       inventoryTurnover: 0, inventoryTurnoverDays: 0, healthScore: 80,
       currencyBalances: [{ currency: 'USD', cash: '1500', receivables: '700', payables: '200', net: '2000' }],
     } as unknown as FinancialRatiosReport;
-    const { container } = render(<FinancialRatiosView ratiosData={report} onFetchFinancialRatios={() => {}} />);
+    const { container } = render(<FinancialRatiosView read={READ_OK} ratiosData={report} onFetchFinancialRatios={() => {}} />);
     const text = container.textContent ?? '';
     for (const name of ['ریال', 'دلار', 'یورو', 'درهم', 'پوند']) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     expect(text).not.toMatch(/\b(?:IRR|USD|EUR|AED|GBP)\b/);

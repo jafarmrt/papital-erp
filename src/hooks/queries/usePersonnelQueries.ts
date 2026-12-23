@@ -55,12 +55,8 @@ export function useUsersListQuery() {
   return useQuery<User[]>({
     queryKey: ['users', 'list'],
     queryFn: async () => {
-      try {
-        const res = await fetchJson('/users');
-        return Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
-      } catch (e) {
-        return [];
-      }
+      const res = await fetchJson('/users');
+      return Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
     },
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,

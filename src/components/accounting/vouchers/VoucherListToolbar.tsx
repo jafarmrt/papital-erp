@@ -5,6 +5,7 @@ import { JalaliDateInput } from '../../common/JalaliDateInput';
 import type { VoucherListFilters, VoucherStatusCounts } from '../../../lib/accounting/voucherList';
 import { VOUCHER_CURRENCIES } from '../../../lib/accounting/voucherFormCurrency';
 import { VOUCHER_TYPES, VOUCHER_TYPE_LABELS, isVoucherTypeCode, type VoucherTypeCode } from '../../../lib/accounting/voucherTypes';
+import { UNKNOWN_NUMBER } from '../../../lib/readState';
 
 /**
  * v9.0.115 (TD-565): برگه‌های وضعیت و صافی‌های فهرست اسناد حسابداری (استخراج‌شده از JournalVouchersTab).
@@ -77,12 +78,13 @@ export function voucherTypeBadge(type: unknown): string {
 
 interface VoucherListToolbarProps {
   filters: VoucherListFilters;
-  statusCounts: VoucherStatusCounts;
+  /** null while the counts are not known (first read, or a failed one) */
+  statusCounts: VoucherStatusCounts | null;
   onChange: (patch: Partial<VoucherListFilters>) => void;
 }
 
 export function VoucherListToolbar({ filters, statusCounts, onChange }: VoucherListToolbarProps) {
-  const counts: Record<string, number> = {
+  const counts: Record<string, number> | null = statusCounts && {
     ...statusCounts,
     all: statusCounts.draft + statusCounts.approved + statusCounts.permanent,
   };
@@ -103,7 +105,7 @@ export function VoucherListToolbar({ filters, statusCounts, onChange }: VoucherL
               {tab.icon}
               <span>{tab.label}</span>
               <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${isActive ? tab.activeCount : tab.idleCount}`}>
-                {formatPersianNumber(counts[tab.key] ?? 0)}
+                {counts ? formatPersianNumber(counts[tab.key] ?? 0) : UNKNOWN_NUMBER}
               </span>
             </button>
           );

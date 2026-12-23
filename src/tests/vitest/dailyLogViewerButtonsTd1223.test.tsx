@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { DailyLogsMentionsWidget } from '../../components/dashboard/DailyLogsMentionsWidget';
 import { accessibleShortcutsFor } from '../../components/dashboard/CustomizableShortcuts';
 import type { User } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 
@@ -14,10 +15,10 @@ describe('daily log create entry points follow daily_logs.create (TD-1223)', () 
   const me = { id: 7, username: 'ali', full_name: 'علی', role: 'viewer' } as unknown as User;
 
   it('the dashboard widget shows the create button only with the create permission', () => {
-    render(<MemoryRouter><DailyLogsMentionsWidget user={me} logs={[]} /></MemoryRouter>);
+    render(<MemoryRouter><DailyLogsMentionsWidget read={READ_OK} user={me} logs={[]} /></MemoryRouter>);
     expect(screen.queryByText(CREATE_BUTTON)).toBeNull();
     cleanup();
-    render(<MemoryRouter><DailyLogsMentionsWidget user={me} logs={[]} canCreate /></MemoryRouter>);
+    render(<MemoryRouter><DailyLogsMentionsWidget read={READ_OK} user={me} logs={[]} canCreate /></MemoryRouter>);
     expect(screen.getByText(CREATE_BUTTON)).toBeTruthy();
   });
 

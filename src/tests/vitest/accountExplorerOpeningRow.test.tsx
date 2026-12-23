@@ -12,6 +12,7 @@ vi.mock('../../hooks/accounting/useAccountExplorerQueries', () => ({
   useExplorerLedgerQuery: () => ({
     loading: false,
     hasFilter: true,
+    read: { loading: false, error: null, known: true, retry: () => undefined },
     ledger: {
       items: [
         { voucherId: 0, voucherNumber: 0, date: '2026-03-21', description: 'مانده ابتدای دوره', accountName: '', accountCode: '', debit: 0, credit: 0, runningBalance: 5000, isOpening: true },

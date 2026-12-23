@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithQuery } from './helpers/queryWrapper';
+import { READ_OK } from './helpers/readStates';
 
 /**
  * v11 (owner request 7 Aban 1405): the amount boxes moved to the shared number field send an empty value for a wrong
@@ -96,7 +97,7 @@ describe('a wrong amount is refused before it is saved', () => {
   it('a colleague’s own piecework rate is not saved with a misplaced separator', () => {
     const onSave = vi.fn();
     renderWithQuery(
-      <PieceworkRatesTab personnelSelectOptions={[]} selectedPersonnelForRates={1} onSelectPersonnel={() => undefined}
+      <PieceworkRatesTab ratesRead={READ_OK} personnelSelectOptions={[]} selectedPersonnelForRates={1} onSelectPersonnel={() => undefined}
         tasksList={[{ id: 3, title: 'برش', defaultRate: 1000 } as never]} customRatesMap={{}} onSaveCustomRate={onSave} />,
     );
     fireEvent.change(field(SHOWN.customRate), { target: { value: SHOWN.misplaced } });

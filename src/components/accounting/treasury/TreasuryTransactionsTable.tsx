@@ -25,10 +25,14 @@ import { personnelPurposeLabel } from '../../../lib/treasury/partyPurpose';
 import { canRelinkTreasuryRow } from '../../../lib/treasury/treasuryRelink';
 import { canAllocateTreasuryRow } from '../../../lib/treasury/settlementAllocation';
 import { settlesForeignBalance, settlingSide } from '../../../lib/treasury/foreignSettlement';
+import { ListStateRow } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 
 interface TreasuryTransactionsTableProps {
   transactions: TreasuryTransaction[];
   totalFilteredCount: number;
+  /** the read behind the rows */
+  read: ReadState;
   bankAccounts: BankAccount[];
   runningBalanceMap: Map<number, number>;
   appCurrency: string;
@@ -69,6 +73,7 @@ interface TreasuryTransactionsTableProps {
 export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps> = React.memo(({
   transactions,
   totalFilteredCount,
+  read,
   bankAccounts,
   runningBalanceMap,
   appCurrency,
@@ -232,11 +237,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
             {pagedTransactions.length === 0 ? (
-              <tr>
-                <td colSpan={txAccountFilter !== 'all' ? 12 : 11} className="py-12 text-center text-slate-500 text-xs">
-                  هیچ تراکنشی منطبق با فیلترهای جاری یافت نشد.
-                </td>
-              </tr>
+              <ListStateRow colSpan={txAccountFilter !== 'all' ? 12 : 11} read={read} failedTitle="فهرست دریافت و پرداخت از سرور خوانده نشد" empty="هیچ تراکنشی منطبق با فیلترهای جاری یافت نشد." />
             ) : (
               pagedTransactions.map((tx, idx) => {
                 const isReceipt = tx.type === 'receipt';

@@ -7,6 +7,8 @@ import { PillBadge, type PillBadgeVariant, type PillBadgeVariants } from '../../
 import { AsOfDateField, asOfCaption } from './ReportDateFields';
 import { CurrencyBalancesSection } from './CurrencyBalancesSection';
 import { Money } from '../../Money';
+import { ReadNotice } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 
 // v7.0.86 (TD-108): نشان وضعیت نسبت‌های مالی؛ وضعیت نامشخص «بحرانی» نمایش داده می‌شود
 const RATIO_BADGE_BASE = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border';
@@ -131,6 +133,7 @@ function RatioCard({ card, status }: { card: RatioCardSpec; status?: string | nu
 
 interface FinancialRatiosViewProps {
   ratiosData: FinancialRatiosReport | null;
+  read: ReadState;
   /** ارز (خالی = همه ارزها) و تاریخ نسبت‌ها (ISO، خالی = تا امروز) */
   onFetchFinancialRatios: (currency?: string, asOfDate?: string) => void;
   /** the currency last asked for, held by the reports page; empty = all */
@@ -144,6 +147,7 @@ interface FinancialRatiosViewProps {
 
 export function FinancialRatiosView({
   ratiosData,
+  read,
   onFetchFinancialRatios,
   currency,
   asOfDate = '',
@@ -217,53 +221,59 @@ export function FinancialRatiosView({
         </div>
       </div>
 
-      {/* Health Score Banner */}
-      <div className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 text-white p-6 rounded-2xl shadow-md flex flex-col md:flex-row items-center justify-between gap-6">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-emerald-400" />
-            <span className="text-xs font-bold text-indigo-200">امتیاز سلامت و پایداری مالی شرکت</span>
-          </div>
-          {hasScore ? (
-            <h3 className="text-2xl font-black font-mono">
-              {formatPersianNumber(overallScore)} <span className="text-sm font-normal text-indigo-200">از ۱۰۰</span>
-            </h3>
-          ) : (
-            <h3 className="text-base font-bold text-indigo-100">{loading ? 'در حال محاسبه…' : noScoreText(ratiosData)}</h3>
-          )}
-          <p className="text-xs text-indigo-200/80 max-w-xl leading-relaxed">
-            امتیاز از نسبت جاری، نسبت آنی، نسبت بدهی و حاشیه سود خالص ساخته می‌شود.
-          </p>
-        </div>
+      <ReadNotice read={read} title="این گزارش از سرور خوانده نشد" />
 
-        {/* Status Badges Group */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full md:w-auto">
-          {STATUS_TILES.map(([label, key]) => (
-            <div key={key} className="bg-white/10 backdrop-blur-xs p-3 rounded-xl text-center space-y-1">
-              <span className="text-[11px] text-indigo-200 block">{label}</span>
-              {ratiosData?.status?.[key]
-                ? <PillBadge variants={RATIO_STATUS_BADGES} value={ratiosData.status?.[key]} fallback={RATIO_STATUS_DANGER} />
-                : <span className="text-xs text-indigo-200">{NO_VALUE}</span>}
+      {(ratiosData || !read.error) && (
+        <>
+          {/* Health Score Banner */}
+          <div className="bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 text-white p-6 rounded-2xl shadow-md flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-emerald-400" />
+                <span className="text-xs font-bold text-indigo-200">امتیاز سلامت و پایداری مالی شرکت</span>
+              </div>
+              {hasScore ? (
+                <h3 className="text-2xl font-black font-mono">
+                  {formatPersianNumber(overallScore)} <span className="text-sm font-normal text-indigo-200">از ۱۰۰</span>
+                </h3>
+              ) : (
+                <h3 className="text-base font-bold text-indigo-100">{loading ? 'در حال محاسبه…' : noScoreText(ratiosData)}</h3>
+              )}
+              <p className="text-xs text-indigo-200/80 max-w-xl leading-relaxed">
+                امتیاز از نسبت جاری، نسبت آنی، نسبت بدهی و حاشیه سود خالص ساخته می‌شود.
+              </p>
+            </div>
+
+            {/* Status Badges Group */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full md:w-auto">
+              {STATUS_TILES.map(([label, key]) => (
+                <div key={key} className="bg-white/10 backdrop-blur-xs p-3 rounded-xl text-center space-y-1">
+                  <span className="text-[11px] text-indigo-200 block">{label}</span>
+                  {ratiosData?.status?.[key]
+                    ? <PillBadge variants={RATIO_STATUS_BADGES} value={ratiosData.status?.[key]} fallback={RATIO_STATUS_DANGER} />
+                    : <span className="text-xs text-indigo-200">{NO_VALUE}</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {buildRatioSections(ratiosData).map((section) => (
+            <div key={section.title} className="space-y-3">
+              <div className="flex items-center gap-2">
+                <section.icon className={`w-4 h-4 ${section.iconClassName}`} />
+                <h5 className="font-bold text-slate-800 dark:text-white text-sm">{section.title}</h5>
+              </div>
+              <div className={`grid gap-4 ${section.gridClassName}`}>
+                {section.cards.map((card) => (
+                  <RatioCard key={card.label} card={card} status={card.statusKey ? ratiosData?.status?.[card.statusKey] : undefined} />
+                ))}
+              </div>
             </div>
           ))}
-        </div>
-      </div>
 
-      {buildRatioSections(ratiosData).map((section) => (
-        <div key={section.title} className="space-y-3">
-          <div className="flex items-center gap-2">
-            <section.icon className={`w-4 h-4 ${section.iconClassName}`} />
-            <h5 className="font-bold text-slate-800 dark:text-white text-sm">{section.title}</h5>
-          </div>
-          <div className={`grid gap-4 ${section.gridClassName}`}>
-            {section.cards.map((card) => (
-              <RatioCard key={card.label} card={card} status={card.statusKey ? ratiosData?.status?.[card.statusKey] : undefined} />
-            ))}
-          </div>
-        </div>
-      ))}
-
-      <CurrencyBalancesSection balances={ratiosData?.currencyBalances ?? []} />
+          <CurrencyBalancesSection balances={ratiosData?.currencyBalances ?? []} />
+        </>
+      )}
     </div>
   );
 }

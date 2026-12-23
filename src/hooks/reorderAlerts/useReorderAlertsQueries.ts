@@ -50,6 +50,7 @@ export function useReorderAlertsQuery({ enabled = true }: { enabled?: boolean } 
     items: query.data ?? NO_ITEMS,
     loading: query.isFetching,
     error: query.isError,
+    known: query.data !== undefined,
     reload,
   };
 }

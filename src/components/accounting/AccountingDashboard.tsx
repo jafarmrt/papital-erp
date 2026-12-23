@@ -7,9 +7,13 @@ import { CashBankTotals } from './CashBankTotals';
 import { DashboardSecondaryStats } from './DashboardSecondaryStats';
 import { OpenBalanceCard } from './OpenBalanceCard';
 import { UncountedDraftsNotice } from './reports/UncountedDraftsNotice';
+import { ListState, ReadGate } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface AccountingDashboardProps {
   stats: FinancialSummaryStats | null;
+  /** the reads behind the numbers and the two lists */
+  reads: { summary: ReadState; vouchers: ReadState; cheques: ReadState };
   recentVouchers: JournalVoucher[];
   upcomingCheques: Cheque[];
   onTabChange: (tab: string) => void;
@@ -33,6 +37,7 @@ interface AccountingDashboardProps {
 
 export function AccountingDashboard({
   stats,
+  reads,
   recentVouchers,
   upcomingCheques,
   onTabChange,
@@ -102,6 +107,8 @@ export function AccountingDashboard({
       {/* cash and cheques come from the treasury, and the receivables and payables count the drafts and say so themselves */}
       <UncountedDraftsNotice drafts={stats?.drafts} missingFrom="در درآمد و سود این صفحه" />
 
+      {/* a number that was not read is not shown as zero */}
+      <ReadGate read={reads.summary} failedTitle="عددهای این صفحه از سرور خوانده نشد" className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80">
       {/* Main KPI Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Cash & Banks */}
@@ -142,6 +149,7 @@ export function AccountingDashboard({
       </div>
 
       <DashboardSecondaryStats stats={stats} />
+      </ReadGate>
 
       {/* Two Columns: Recent Vouchers & Cheques Due */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -163,7 +171,7 @@ export function AccountingDashboard({
           </div>
 
           {safeRecentVouchers.length === 0 ? (
-            <div className="text-center py-8 text-slate-400 text-sm">هنوز سندی ثبت نشده است</div>
+            <ListState read={reads.vouchers} failedTitle="آخرین اسناد از سرور خوانده نشد" empty={<div className="text-center py-8 text-slate-400 text-sm">هنوز سندی ثبت نشده است</div>} />
           ) : (
             <div className="space-y-2.5">
               {safeRecentVouchers.slice(0, 5).map(v => (
@@ -211,7 +219,7 @@ export function AccountingDashboard({
           </div>
 
           {safeUpcomingCheques.length === 0 ? (
-            <div className="text-center py-8 text-slate-400 text-sm">چک فعالی برای پیگیری وجود ندارد</div>
+            <ListState read={reads.cheques} failedTitle="چک‌ها از سرور خوانده نشد" empty={<div className="text-center py-8 text-slate-400 text-sm">چک فعالی برای پیگیری وجود ندارد</div>} />
           ) : (
             <div className="space-y-2.5">
               {safeUpcomingCheques.slice(0, 5).map(c => (

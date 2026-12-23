@@ -13,6 +13,7 @@ import { DailyLogModal } from '../components/daily-logs/DailyLogModal';
 import { DailyLogReviewModal } from '../components/daily-logs/DailyLogReviewModal';
 import { DailyLogDetailModal } from '../components/daily-logs/DailyLogDetailModal';
 import { useDailyLogFocus } from '../hooks/useDailyLogFocus';
+import { knownCount } from '../lib/readState';
 
 interface DailyLogsPageProps {
   user: User;
@@ -54,6 +55,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
       <DailyLogStatsCards
         user={user}
         stats={dl.stats}
+        read={dl.statsRead}
         onPrint={dl.handlePrintLogs}
         onOpenCreateModal={canCreate ? dl.handleOpenCreateModal : undefined}
       />
@@ -70,7 +72,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              همه گزارش‌های مجاز ({formatPersianNumber(dl.stats.total_logs)})
+              همه گزارش‌های مجاز ({knownCount(dl.statsRead, dl.stats.total_logs)})
             </button>
             <button
               onClick={() => dl.setActiveTab('mine')}
@@ -80,7 +82,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              گزارش‌های من ({formatPersianNumber(dl.stats.my_total_logs)})
+              گزارش‌های من ({knownCount(dl.statsRead, dl.stats.my_total_logs)})
             </button>
             <button
               onClick={() => dl.setActiveTab('mentioned')}
@@ -90,7 +92,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              اشاره‌شده به من ({formatPersianNumber(dl.stats.my_mentions_count)})
+              اشاره‌شده به من ({knownCount(dl.statsRead, dl.stats.my_mentions_count)})
             </button>
             {canViewSummary && (
               <button
@@ -180,6 +182,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
           setSummarySelectedUserId={dl.setSummarySelectedUserId}
           summaryReportData={dl.summaryReportData}
           summaryLoading={dl.summaryLoading}
+          read={dl.summaryRead}
           systemUsers={dl.systemUsers}
           selectedUserLogsModal={dl.selectedUserLogsModal}
           setSelectedUserLogsModal={dl.setSelectedUserLogsModal}
@@ -190,6 +193,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
         <DailyLogsList
           logs={dl.logs}
           loading={dl.loading}
+          read={dl.logsRead}
           page={dl.page}
           total={dl.total}
           setPage={dl.setPage}

@@ -22,6 +22,7 @@ import { PERMISSION_CATALOG } from '../../lib/permissions/permissionCatalog';
 import { ITEM_PICK_WITH_RESERVED_URL, itemPickWithReservedUrl } from '../../lib/permissions/pickLists';
 import { BULK_DELIVERY_NO_ORDERS } from '../../lib/procurement/requisitionActions';
 import type { Item } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 const ROOT = resolve(__dirname, '../..');
 const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
@@ -78,11 +79,11 @@ describe('item code change window (D-15)', () => {
       sortedItems: [item], warehouses: [], sortConfig: null, requestSort: () => undefined, loading: false,
       onViewImage: () => undefined, page: 1, totalPages: 1, totalItems: 1, onPageChange: () => undefined,
     };
-    const { unmount } = renderWithQuery(<ItemsTable {...props} onEditItem={() => undefined} />);
+    const { unmount } = renderWithQuery(<ItemsTable read={READ_OK} {...props} onEditItem={() => undefined} />);
     expect(screen.queryByTitle('عملیات کالا')).toBeNull();
     unmount();
     const onChangeCode = vi.fn();
-    renderWithQuery(<ItemsTable {...props} onChangeCode={onChangeCode} />);
+    renderWithQuery(<ItemsTable read={READ_OK} {...props} onChangeCode={onChangeCode} />);
     fireEvent.click(screen.getByTitle('عملیات کالا'));
     fireEvent.click(screen.getByText('تغییر کد'));
     expect(onChangeCode).toHaveBeenCalledWith(item);

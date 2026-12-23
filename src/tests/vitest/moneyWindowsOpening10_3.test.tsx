@@ -1,3 +1,4 @@
+import { READ_OK } from './helpers/readStates';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, onlineManager, useQuery } from '@tanstack/react-query';
@@ -218,7 +219,7 @@ describe('money windows after a failed or impossible read (10.3)', () => {
         payrollPersonnelId={5} setPayrollPersonnelId={noop} payrollStartDate="1405/01/01" setPayrollStartDate={noop}
         payrollEndDate="1405/01/31" setPayrollEndDate={noop} payrollBonuses={0} setPayrollBonuses={noop}
         payrollDeductions={0} setPayrollDeductions={noop} payrollNotes="" setPayrollNotes={noop}
-        payrollPreviewLogs={[]} allowNoLogs advanceDeduction={0} setAdvanceDeduction={noop}
+        payrollPreviewLogs={[]} payrollPreviewRead={READ_OK} allowNoLogs advanceDeduction={0} setAdvanceDeduction={noop}
       />,
     ));
     expect(await screen.findByText(SHOWN.advanceBalance)).toBeTruthy();

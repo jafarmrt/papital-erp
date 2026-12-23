@@ -2,6 +2,8 @@ import { ClipboardCheck } from 'lucide-react';
 import { formatPersianNumber, parseCleanNumber, formatPersianCode } from '../../utils';
 import { auditCountError } from '../../lib/inventoryAudit/auditSheet';
 import { OFFLINE_SUBMIT_TITLE, PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout';
+import { ListState } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 /**
  * v10.0.19 (D-11، طرح MOBILE_WORKSHOP_PLAN.md بخش ۳.۲): اجزای برگه شمارش انبار که جدول رایانه و کارت‌های گوشی با هم دارند.
@@ -80,13 +82,14 @@ export function AuditSubmitButton({ auditedCount, submitting, online, hasInvalid
 
 interface CardListProps {
   items: AuditCardItem[];
+  read: ReadState;
   onChange: (itemId: number, value: string) => void;
 }
 
 /** روی گوشی (کمتر از ۷۶۸ پیکسل) هر کالا یک کارت است */
-export function AuditSheetCardList({ items, onChange }: CardListProps) {
+export function AuditSheetCardList({ items, read, onChange }: CardListProps) {
   if (items.length === 0) {
-    return <p className="py-10 text-center text-slate-400 text-sm font-medium">هیچ کالایی برای شمارش فیزیکی یافت نشد.</p>;
+    return <ListState read={read} failedTitle="کالاهای شمارش از سرور خوانده نشد" empty={<p className="py-10 text-center text-slate-400 text-sm font-medium">هیچ کالایی برای شمارش فیزیکی یافت نشد.</p>} />;
   }
   return (
     <ul aria-label="کالاهای شمارش" className="space-y-3">

@@ -15,9 +15,13 @@ import { PayrollStatutoryReportModal } from './PayrollStatutoryReportModal';
 import { PayrollEidiModal } from './PayrollEidiModal';
 import { PayrollEidiReportModal } from './PayrollEidiReportModal';
 import { idempotentReplayMessage, isIdempotentReplay } from '../../lib/idempotentReplay';
+import { ListStateRow } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface PieceworkPayrollsTabProps {
   payrollsList: PieceworkPayroll[];
+  /** the read behind the list */
+  read: ReadState;
   onOpenPayrollModal: () => void;
   onViewPayslip: (id: number) => void;
   onUpdateStatus: UpdatePayrollStatus;
@@ -31,6 +35,7 @@ interface PieceworkPayrollsTabProps {
 
 export function PieceworkPayrollsTab({
   payrollsList,
+  read,
   onOpenPayrollModal,
   onViewPayslip,
   onUpdateStatus,
@@ -142,11 +147,7 @@ export function PieceworkPayrollsTab({
             </thead>
             <tbody className="divide-y divide-slate-100 font-bold">
               {payrollsList.length === 0 ? (
-                <tr>
-                  <td colSpan={11} className="p-8 text-center text-slate-400">
-                    هنوز فیش حقوقی صادر نشده است.
-                  </td>
-                </tr>
+                <ListStateRow colSpan={11} read={read} failedTitle="فیش‌های حقوقی از سرور خوانده نشد" empty="هنوز فیش حقوقی صادر نشده است." />
               ) : (
                 payrollsList.map((payroll) => {
                   const isPaid = payroll.status === 'paid';

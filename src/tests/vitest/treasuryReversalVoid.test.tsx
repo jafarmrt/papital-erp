@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 vi.mock('../../api', () => ({ fetchJson: async () => ({}) }));
 
 import { TreasuryTransactionsTable } from '../../components/accounting/treasury/TreasuryTransactionsTable';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 const noop = () => undefined;
@@ -23,7 +24,7 @@ describe('treasury reversal rows cannot be voided (TD-499)', () => {
     ];
     const onVoid = vi.fn();
     render(
-      <TreasuryTransactionsTable transactions={rows as never} totalFilteredCount={3} bankAccounts={[bank] as never} runningBalanceMap={new Map()}
+      <TreasuryTransactionsTable read={READ_OK} transactions={rows as never} totalFilteredCount={3} bankAccounts={[bank] as never} runningBalanceMap={new Map()}
         appCurrency="IRR" searchQuery="" setSearchQuery={noop} selectedTypeFilter="all" setSelectedTypeFilter={noop} selectedMethodFilter="all"
         setSelectedMethodFilter={noop} txAccountFilter="all" setTxAccountFilter={noop} dateFromFilter="" setDateFromFilter={noop} dateToFilter=""
         setDateToFilter={noop} txPage={1} setTxPage={noop} pageSize={20} copiedId={null} onCopy={noop} onExportExcel={noop}

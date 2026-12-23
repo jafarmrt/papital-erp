@@ -11,6 +11,7 @@ vi.mock('../../api', () => ({
 
 import { TreasuryTransactionsTable } from '../../components/accounting/treasury/TreasuryTransactionsTable';
 import { useTreasuryTransactionPageQuery } from '../../hooks/accounting/useTreasuryQueries';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(() => { cleanup(); fetchJson.mockReset(); });
 const noop = () => undefined;
@@ -45,7 +46,7 @@ describe('treasury list is paged on the server (TD-509)', () => {
   it('the table shows the server page as it is on page 2 (20 rows of 45)', () => {
     const rows = Array.from({ length: 20 }, (_, i) => row(21 + i));
     render(
-      <TreasuryTransactionsTable transactions={rows as never} totalFilteredCount={45} bankAccounts={[bank] as never}
+      <TreasuryTransactionsTable read={READ_OK} transactions={rows as never} totalFilteredCount={45} bankAccounts={[bank] as never}
         runningBalanceMap={new Map([[21, 1_021_000]])} appCurrency="IRR" searchQuery="" setSearchQuery={noop} selectedTypeFilter="all"
         setSelectedTypeFilter={noop} selectedMethodFilter="all" setSelectedMethodFilter={noop} txAccountFilter="7" setTxAccountFilter={noop}
         dateFromFilter="" setDateFromFilter={noop} dateToFilter="" setDateToFilter={noop} txPage={2} setTxPage={noop} pageSize={20}

@@ -16,6 +16,7 @@ vi.mock('../../hooks/usePieceworkPermissions', () => ({
 import { PieceworkPayrollsTab } from '../../components/piecework/PieceworkPayrollsTab';
 import { PieceworkPayslipModal } from '../../components/piecework/PieceworkPayslipModal';
 import type { PieceworkPayroll } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 
@@ -29,7 +30,7 @@ const payslip = (id: number, status: PieceworkPayroll['status']): PieceworkPayro
 describe('a draft payslip is not payable (TD-816)', () => {
   it('shows approve instead of pay for a draft in the payslip list', () => {
     const onUpdateStatus = vi.fn();
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[payslip(1, 'draft'), payslip(2, 'approved')]} onOpenPayrollModal={noop} onViewPayslip={noop}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[payslip(1, 'draft'), payslip(2, 'approved')]} onOpenPayrollModal={noop} onViewPayslip={noop}
       onUpdateStatus={onUpdateStatus} onDeletePayroll={noop} />);
     expect(screen.getAllByText('ثبت پرداخت')).toHaveLength(1);
     fireEvent.click(screen.getByText('تأیید فیش'));

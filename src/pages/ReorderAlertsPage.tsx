@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { User } from '../types';
 import { AlertTriangle, RefreshCw, Printer } from 'lucide-react';
+import { ListState } from '../components/common/ListState';
 import { formatPersianNumber, errorMessageOf } from '../utils';
 import { useSearch } from '../SearchContext';
 import MovementAnalysisSection from './reorder/MovementAnalysisSection';
@@ -30,7 +31,7 @@ export type { ReorderItem } from '../lib/reorderAlerts/reorderItems';
  */
 export default function ReorderAlertsPage(_props: { user: User }) {
   const queryClient = useQueryClient();
-  const { items, loading, error, reload } = useReorderAlertsQuery();
+  const { items, loading, error, known, reload } = useReorderAlertsQuery();
   const updateReorderPoint = useUpdateReorderPoint();
 
   // Filters
@@ -184,63 +185,69 @@ export default function ReorderAlertsPage(_props: { user: User }) {
         />
       )}
 
-      {/* 1. Filters & Search Controls */}
-      <ReorderFiltersBar
-        search={search}
-        onSearchChange={setSearch}
-        stockStatusFilter={stockStatusFilter}
-        onStockStatusChange={setStockStatusFilter}
-        selectedCategory={selectedCategory}
-        onCategoryChange={setSelectedCategory}
-        categories={categories}
-        filteredCount={filteredItems.length}
-        materialsCount={rawMaterialItems.length}
-        productsCount={productItems.length}
-        onClear={() => {
-          setStockStatusFilter('all');
-          setSelectedCategory('all');
-          setSearch('');
-        }}
-      />
+      {/* an alarm list that was not read is not «no alarm»: the lists and their sums stay out until there is an answer */}
+      {!known && !error && <ListState read={{ loading: true, error: null, known: false, retry: reload }} empty={null} />}
+      {known && (
+        <>
+          {/* 1. Filters & Search Controls */}
+          <ReorderFiltersBar
+            search={search}
+            onSearchChange={setSearch}
+            stockStatusFilter={stockStatusFilter}
+            onStockStatusChange={setStockStatusFilter}
+            selectedCategory={selectedCategory}
+            onCategoryChange={setSelectedCategory}
+            categories={categories}
+            filteredCount={filteredItems.length}
+            materialsCount={rawMaterialItems.length}
+            productsCount={productItems.length}
+            onClear={() => {
+              setStockStatusFilter('all');
+              setSelectedCategory('all');
+              setSearch('');
+            }}
+          />
 
-      {/* 2. Raw materials box (ثبت درخواست خرید) */}
-      <ReorderItemsSection
-        theme={MATERIALS_THEME}
-        items={rawMaterialItems}
-        loading={loading}
-        deficitCost={materialsDeficitCost}
-        selectedIds={materialSelection.selectedIds}
-        allSelected={materialSelection.allSelected}
-        onToggle={materialSelection.toggle}
-        onToggleAll={materialSelection.toggleAll}
-        onBatchAction={handleOpenPurchaseOrderBatch}
-        onAction={handleOpenPurchaseOrderSingle}
-        onEditReorderPoint={setEditingItem}
-      />
+          {/* 2. Raw materials box (ثبت درخواست خرید) */}
+          <ReorderItemsSection
+            theme={MATERIALS_THEME}
+            items={rawMaterialItems}
+            loading={loading}
+            deficitCost={materialsDeficitCost}
+            selectedIds={materialSelection.selectedIds}
+            allSelected={materialSelection.allSelected}
+            onToggle={materialSelection.toggle}
+            onToggleAll={materialSelection.toggleAll}
+            onBatchAction={handleOpenPurchaseOrderBatch}
+            onAction={handleOpenPurchaseOrderSingle}
+            onEditReorderPoint={setEditingItem}
+          />
 
-      {/* 3. Products box (تعریف پروژه تولید) */}
-      <ReorderItemsSection
-        theme={PRODUCTS_THEME}
-        items={productItems}
-        loading={loading}
-        deficitCost={productsDeficitCost}
-        selectedIds={productSelection.selectedIds}
-        allSelected={productSelection.allSelected}
-        onToggle={productSelection.toggle}
-        onToggleAll={productSelection.toggleAll}
-        onBatchAction={handleOpenProjectModalBatch}
-        onAction={handleOpenProjectModalSingle}
-        onEditReorderPoint={setEditingItem}
-      />
+          {/* 3. Products box (تعریف پروژه تولید) */}
+          <ReorderItemsSection
+            theme={PRODUCTS_THEME}
+            items={productItems}
+            loading={loading}
+            deficitCost={productsDeficitCost}
+            selectedIds={productSelection.selectedIds}
+            allSelected={productSelection.allSelected}
+            onToggle={productSelection.toggle}
+            onToggleAll={productSelection.toggleAll}
+            onBatchAction={handleOpenProjectModalBatch}
+            onAction={handleOpenProjectModalSingle}
+            onEditReorderPoint={setEditingItem}
+          />
 
-      {/* 4. Stats summary cards & movement analysis */}
-      <ReorderStatsCards
-        totalAlarms={totalAlarms}
-        zeroStockCount={zeroStockCount}
-        materialsCount={materialsCount}
-        productsCount={productsCount}
-        totalDeficitCost={totalDeficitCost}
-      />
+          {/* 4. Stats summary cards & movement analysis */}
+          <ReorderStatsCards
+            totalAlarms={totalAlarms}
+            zeroStockCount={zeroStockCount}
+            materialsCount={materialsCount}
+            productsCount={productsCount}
+            totalDeficitCost={totalDeficitCost}
+          />
+        </>
+      )}
 
       {/* Movement Analysis Section (Monthly charts + Fast/Slow/Dead movers) */}
       <MovementAnalysisSection />

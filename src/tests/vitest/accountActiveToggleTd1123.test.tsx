@@ -9,6 +9,7 @@ vi.mock('../../components/ConfirmDialogHost', () => ({ confirmAction: vi.fn(asyn
 
 import { ChartOfAccountsTab } from '../../components/accounting/ChartOfAccountsTab';
 import { formatPersianCode } from '../../utils';
+import { ACCOUNT_READS_OK } from './helpers/readStates';
 
 // TD-1123: the delete confirmation sends the user to deactivate an account with voucher rows, but the chart of accounts had
 // no deactivate or reactivate control; the server has accepted isActive since v9.0.200.
@@ -23,7 +24,7 @@ const account = (id: number, code: string, isSystem: number, isActive: number) =
 });
 
 function renderTable(onUpdateAccount = vi.fn(async () => undefined)) {
-  render(<ChartOfAccountsTab accounts={[account(1, '7001', 1, 1), account(2, '7090', 0, 1), account(3, '7091', 0, 0)] as never}
+  render(<ChartOfAccountsTab reads={ACCOUNT_READS_OK} accounts={[account(1, '7001', 1, 1), account(2, '7090', 0, 1), account(3, '7091', 0, 0)] as never}
     treeAccounts={[]} loading={false} onRefresh={() => {}} onCreateAccount={vi.fn()} onUpdateAccount={onUpdateAccount}
     onDeleteAccount={vi.fn()} onSeedStandardAccounts={vi.fn()} />);
   fireEvent.click(screen.getByText('نمای جدولی'));

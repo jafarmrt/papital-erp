@@ -23,6 +23,8 @@ import { useHasPermission } from '../contexts/AuthContext';
 import { QUERY_KEYS } from '../lib/queryKeys';
 import PriceHistoryModal from '../components/pricing/PriceHistoryModal';
 import { PricingGridView, PricingTableView } from '../components/pricing/PricingViews';
+import { ReadNotice } from '../components/common/ListState';
+import { knownCount, readStateOf } from '../lib/readState';
 // v10.0.219 (OBS-R1-79): کتابخانه اکسل و پنجره جامع اکسل فقط هنگام نیاز بارگذاری می‌شوند
 const UnifiedExcelModal = lazy(() => import('../components/UnifiedExcelModal'));
 import { buildQuickPriceUpdates } from '../lib/items/quickPriceImport';
@@ -92,6 +94,7 @@ export default function PricingPage() {
   const items = pageQuery.data?.data ?? [];
   const categories = categoriesQuery.data ?? [];
   const prices = pageQuery.data?.prices ?? {};
+  const pageRead = readStateOf(pageQuery);
   const strategies = (pageQuery.data?.strategies ?? []).map(formatStrategyDisplayTitle).filter(Boolean);
   const totalItems = pageQuery.data?.total ?? 0;
   const totalPages = pageQuery.data?.totalPages ?? 1;
@@ -404,11 +407,7 @@ export default function PricingPage() {
 
   return (
     <div className="flex flex-col h-full bg-slate-50/50 space-y-6 p-4 md:p-6 max-w-[1700px] mx-auto text-right font-farsi">
-      {pageQuery.isError && (
-        <div role="alert" className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs">
-          {errorMessageOf(pageQuery.error) || 'کالاها و فهرست‌های قیمت خوانده نشد.'}
-        </div>
-      )}
+      <ReadNotice read={pageRead} title="کالاها و فهرست‌های قیمت از سرور خوانده نشد" />
       {/* Top Header Banner */}
       <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-6 shadow-lg relative overflow-hidden shrink-0">
         <div className="absolute top-0 left-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -484,12 +483,12 @@ export default function PricingPage() {
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3.5 mt-5 pt-5 border-t border-slate-800/80">
           <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3 flex items-center gap-3">
             <span className="text-xs text-slate-400 font-medium">کل اقلام فهرست:</span>
-            <strong className="text-sm font-black text-white font-mono">{formatPersianNumber(totalItems)} مورد</strong>
+            <strong className="text-sm font-black text-white font-mono">{knownCount(pageRead, totalItems)} مورد</strong>
           </div>
 
           <div className="bg-slate-800/50 backdrop-blur-xs border border-slate-700/60 rounded-xl p-3 flex items-center gap-3">
             <span className="text-xs text-slate-400 font-medium">سیاست‌های قیمتی فعال:</span>
-            <strong className="text-sm font-black text-indigo-300">{formatPersianNumber(strategies.length)} سطح ({strategies.join('، ')})</strong>
+            <strong className="text-sm font-black text-indigo-300">{knownCount(pageRead, strategies.length)} سطح{strategies.length > 0 && ` (${strategies.join('، ')})`}</strong>
           </div>
 
           {totalLocalEditsCount > 0 ? (

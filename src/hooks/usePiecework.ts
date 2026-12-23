@@ -41,6 +41,7 @@ import {
 } from '../components/piecework/pieceworkExcelUtils';
 import { searchMatches } from '../lib/search/searchText';
 import { isRecordConflict } from '../lib/recordVersion';
+import { readStateOf } from '../lib/readState';
 
 /**
  * v12 (start plan V12_WORKLOG_IMPORT_START_PLAN.md part B): the log on the edit form, with the task it opened with and whether
@@ -576,7 +577,7 @@ export function usePiecework() {
   };
 
   // Preview pending logs for payroll issuance (v9.0.330، TD-811: از سرور)
-  const payrollPreviewLogs = usePayrollPreviewLogs(isPayrollModalOpen, payrollPersonnelId, payrollStartDate, payrollEndDate);
+  const { logs: payrollPreviewLogs, read: payrollPreviewRead } = usePayrollPreviewLogs(isPayrollModalOpen, payrollPersonnelId, payrollStartDate, payrollEndDate);
 
   // V10-4.4: آیا پرسنل انتخاب‌شده برای صدور فیش به سهم حقوق ثابت نیازمند ردیف کارکرد نیست؟
   const selectedPayrollPerson = (personnelList as any[]).find((p: any) => String(p.id) === String(payrollPersonnelId));
@@ -752,6 +753,9 @@ export function usePiecework() {
     payrollsList,
     projectsList,
     loading,
+    tasksRead: readStateOf(tasksQuery),
+    customRatesRead: readStateOf(ratesTabQuery),
+    payrollsRead: readStateOf(payrollsQuery),
     loadData: reloadAll,
     reloadAfterPayrollChange,
     ...logList,
@@ -852,6 +856,7 @@ export function usePiecework() {
     handleSaveCustomRate,
     handleOpenPayrollModal,
     payrollPreviewLogs,
+    payrollPreviewRead,
     handleGeneratePayroll,
     isSavingPayroll,
     handleViewPayslip,

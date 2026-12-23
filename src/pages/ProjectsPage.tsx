@@ -25,6 +25,8 @@ import { ProjectListPager } from '../components/project/ProjectListPager';
 import { PillBadge, type PillBadgeVariant, type PillBadgeVariants } from '../components/common/PillBadge';
 import { useProjectPermissions } from '../hooks/useProjectPermissions';
 import { PROJECT_PRIORITIES, PROJECT_PRIORITY_LABELS, PROJECT_STATUSES, PROJECT_STATUS_LABELS, groupProjectsForKanban } from '../lib/projects/projectStatus';
+import { ListState } from '../components/common/ListState';
+import { knownCount, readStateOf } from '../lib/readState';
 
 // v7.0.86 (TD-108): نشان اولویت و وضعیت پروژه
 const PROJECT_PRIORITY_BASE = 'px-2 py-0.5 rounded font-bold text-[10px]';
@@ -108,6 +110,7 @@ export default function ProjectsPage() {
   }, [debouncedSearchQuery, setPage]);
 
   const projectsQuery = useProjectListQuery(filters, page, PROJECT_LIST_PAGE_SIZE);
+  const projectsRead = readStateOf(projectsQuery);
   const customersQuery = useCustomerOptionsQuery();
   const deleteProjectMutation = useDeleteProjectMutation();
   // v9.0.417 (TD-752): تعریف، ویرایش و حذف فقط با کلید API خودشان
@@ -192,7 +195,7 @@ export default function ProjectsPage() {
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
           <div>
             <p className="text-slate-500 font-bold text-[11px]">کل پروژه‌ها</p>
-            <p className="text-xl font-black text-slate-900 font-mono mt-1">{formatPersianNumber(totalCount)}</p>
+            <p className="text-xl font-black text-slate-900 font-mono mt-1">{knownCount(projectsRead, totalCount)}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 font-bold flex items-center justify-center">
             <Layers className="w-5 h-5" />
@@ -202,7 +205,7 @@ export default function ProjectsPage() {
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
           <div>
             <p className="text-slate-500 font-bold text-[11px]">در حال اجرای تولید</p>
-            <p className="text-xl font-black text-blue-600 font-mono mt-1">{formatPersianNumber(inProgressCount)}</p>
+            <p className="text-xl font-black text-blue-600 font-mono mt-1">{knownCount(projectsRead, inProgressCount)}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 font-bold flex items-center justify-center">
             <PlayCircle className="w-5 h-5" />
@@ -212,7 +215,7 @@ export default function ProjectsPage() {
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
           <div>
             <p className="text-slate-500 font-bold text-[11px]">برنامه‌ریزی اولیه</p>
-            <p className="text-xl font-black text-slate-700 font-mono mt-1">{formatPersianNumber(plannedCount)}</p>
+            <p className="text-xl font-black text-slate-700 font-mono mt-1">{knownCount(projectsRead, plannedCount)}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 font-bold flex items-center justify-center">
             <Clock className="w-5 h-5" />
@@ -222,7 +225,7 @@ export default function ProjectsPage() {
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center justify-between">
           <div>
             <p className="text-slate-500 font-bold text-[11px]">تکمیل شده</p>
-            <p className="text-xl font-black text-emerald-600 font-mono mt-1">{formatPersianNumber(completedCount)}</p>
+            <p className="text-xl font-black text-emerald-600 font-mono mt-1">{knownCount(projectsRead, completedCount)}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 font-bold flex items-center justify-center">
             <CheckCircle2 className="w-5 h-5" />
@@ -322,22 +325,24 @@ export default function ProjectsPage() {
           <span>در حال دریافت اطلاعات پروژه‌های تولید...</span>
         </div>
       ) : filteredProjects.length === 0 ? (
-        <div className="bg-white p-12 rounded-3xl border border-slate-200 text-center space-y-3">
-          <Layers className="w-12 h-12 text-slate-300 mx-auto" />
-          <h3 className="text-sm font-bold text-slate-800">هیچ پروژه تولیدی یافت نشد</h3>
-          {canCreate && (
-            <>
-              <p className="text-slate-500 text-xs">برای شروع می‌توانید یک پروژه جدید تعریف کنید.</p>
-              <button
-                onClick={handleOpenCreateModal}
-                className="px-4 py-2 bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold rounded-xl text-xs transition-colors inline-flex items-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" />
-                تعریف پروژه جدید
-              </button>
-            </>
-          )}
-        </div>
+        <ListState read={projectsRead} failedTitle="فهرست پروژه‌ها از سرور خوانده نشد" empty={(
+          <div className="bg-white p-12 rounded-3xl border border-slate-200 text-center space-y-3">
+            <Layers className="w-12 h-12 text-slate-300 mx-auto" />
+            <h3 className="text-sm font-bold text-slate-800">هیچ پروژه تولیدی یافت نشد</h3>
+            {canCreate && (
+              <>
+                <p className="text-slate-500 text-xs">برای شروع می‌توانید یک پروژه جدید تعریف کنید.</p>
+                <button
+                  onClick={handleOpenCreateModal}
+                  className="px-4 py-2 bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold rounded-xl text-xs transition-colors inline-flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  تعریف پروژه جدید
+                </button>
+              </>
+            )}
+          </div>
+        )} />
       ) : viewMode === 'kanban' ? (
         /* KANBAN BOARD VIEW */
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">

@@ -2,12 +2,15 @@ import { formatPersianPrice, formatPersianNumber, formatPersianDate, formatPersi
 import type { Account, AccountLedgerReport } from '../../../types';
 import { accountCardPageCount, accountCardRows } from '../../../lib/accounting/accountCard';
 import { ListPager } from '../../common/ListPager';
+import { ListStateRow } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 
 const LEVEL_LABELS: Record<string, string> = { group: 'گروه', general: 'کل', subsidiary: 'معین', detailed: 'تفصیلی' };
 
 interface LedgerViewProps {
   accounts: Account[];
   ledgerReport: AccountLedgerReport | null;
+  read: ReadState;
   selectedLedgerAccountId: number | '';
   setSelectedLedgerAccountId: (val: number | '') => void;
   onApplyLedgerFilter: () => void;
@@ -22,6 +25,7 @@ interface LedgerViewProps {
 export function LedgerView({
   accounts,
   ledgerReport,
+  read,
   selectedLedgerAccountId,
   setSelectedLedgerAccountId,
   onApplyLedgerFilter,
@@ -96,11 +100,7 @@ export function LedgerView({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
               {safeLedgerItems.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="text-center py-12 text-slate-400">
-                    گردشی برای این حساب ثبت نشده است
-                  </td>
-                </tr>
+                <ListStateRow colSpan={8} read={read} failedTitle="دفتر حساب از سرور خوانده نشد" empty="گردشی برای این حساب ثبت نشده است" />
               ) : (
                 <>
                   {safeLedgerItems.map((item, idx) => (

@@ -9,6 +9,8 @@ import { useExecuteFiscalClosing, useFiscalClosingPreview, useFiscalClosingYears
 import { FiscalYearReopenPanel } from './FiscalYearReopenPanel';
 import { useHasPermission } from '../../contexts/AuthContext';
 import { DialogLayer } from '../common/DialogLayer';
+import { ReadNotice } from '../common/ListState';
+import { readStateOf, UNKNOWN_NUMBER } from '../../lib/readState';
 
 /** v9.0.228 (TD-567، B03-25): کلید API اجرای بستن سال (`POST /accounting/fiscal-closing/execute`) */
 export const FISCAL_CLOSE_PERMISSION = 'accounting.fiscal_close';
@@ -185,7 +187,7 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
                 onChange={e => handleYearChange(e.target.value)}
                 className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-amber-500 outline-none"
               >
-                {selectedYear === '' && <option value="">سال تمام‌شده‌ای نیست</option>}
+                {selectedYear === '' && <option value="">{yearsInfo ? 'سال تمام‌شده‌ای نیست' : UNKNOWN_NUMBER}</option>}
                 {yearRows.map(y => (
                   <option key={y.year} value={String(y.year)}>
                     سال مالی {toPersianDigits(y.year)}{y.status === 'closed' ? ' (بسته)' : ''}{y.hasVouchers ? '' : ' (بی سند)'}
@@ -226,6 +228,8 @@ export function FiscalYearClosingTab({ onPrintVoucher }: FiscalYearClosingTabPro
           </div>
         </div>
       </div>
+
+      <ReadNotice read={readStateOf(yearsQuery)} title="سال‌های مالی از سرور خوانده نشد" />
 
       {/* Execution Success Result Card (If executed) */}
       {executionResult && (

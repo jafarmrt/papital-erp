@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { DailyLogStatsCards } from '../../components/daily-logs/DailyLogStatsCards';
 import { DailyLogsList } from '../../components/daily-logs/DailyLogsList';
 import type { User } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 // TD-1156: «ثبت گزارش کار جدید» is shown only with a create handler, which the page passes only to holders of
 // daily_logs.create (the key of POST /daily-logs). Before, a reader saw both buttons and the save answered 403.
@@ -14,18 +15,18 @@ afterEach(cleanup);
 
 describe('daily log create button (TD-1156)', () => {
   it('is hidden in the header without a create handler', () => {
-    render(<DailyLogStatsCards user={user} stats={{}} onPrint={() => undefined} />);
+    render(<DailyLogStatsCards read={READ_OK} user={user} stats={{}} onPrint={() => undefined} />);
     expect(screen.queryByText(CREATE)).toBeNull();
   });
 
   it('is hidden in the empty list without a create handler', () => {
-    render(<DailyLogsList logs={[]} loading={false} page={1} total={0} setPage={() => undefined} limit={20} user={user} systemUsers={[]}
+    render(<DailyLogsList read={READ_OK} logs={[]} loading={false} page={1} total={0} setPage={() => undefined} limit={20} user={user} systemUsers={[]}
       onOpenEditModal={() => undefined} onDeleteLog={() => undefined} onOpenReviewModal={() => undefined} />);
     expect(screen.queryByText(CREATE)).toBeNull();
   });
 
   it('is shown with a create handler', () => {
-    render(<DailyLogStatsCards user={user} stats={{}} onPrint={() => undefined} onOpenCreateModal={() => undefined} />);
+    render(<DailyLogStatsCards read={READ_OK} user={user} stats={{}} onPrint={() => undefined} onOpenCreateModal={() => undefined} />);
     expect(screen.getByText(CREATE)).toBeTruthy();
   });
 

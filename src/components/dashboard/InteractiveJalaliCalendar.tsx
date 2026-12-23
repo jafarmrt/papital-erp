@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import { ChevronRight, ChevronLeft, Calendar as CalendarIcon, Clock } from 'lucide-react';
 import { toPersianDigits, toEnglishDigits, getTodayJalaliDate, jalaliMonthFirstWeekday, jalaliMonthLength } from '../../utils';
+import { ListState } from '../common/ListState';
+import { UNKNOWN_NUMBER, type ReadState } from '../../lib/readState';
 
 export interface CalendarEventItem {
   id: string | number;
@@ -15,6 +17,8 @@ export interface CalendarEventItem {
 }
 
 interface InteractiveJalaliCalendarProps {
+  /** the reads behind the events, as one */
+  read: ReadState;
   events?: CalendarEventItem[];
   onSelectDate?: (date: string) => void;
   onEventClick?: (event: CalendarEventItem) => void;
@@ -29,7 +33,7 @@ const JALALI_MONTH_NAMES = [
 
 const WEEKDAY_NAMES = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
 
-export function InteractiveJalaliCalendar({ events = [], onSelectDate, onEventClick }: InteractiveJalaliCalendarProps) {
+export function InteractiveJalaliCalendar({ read, events = [], onSelectDate, onEventClick }: InteractiveJalaliCalendarProps) {
   const todayStr = getTodayJalaliDate(); // e.g. 1405/06/06
   const [todayYear, todayMonth, todayDay] = useMemo(() => {
     const parts = toEnglishDigits(todayStr).split('/').map((p) => parseInt(p, 10));
@@ -234,14 +238,16 @@ export function InteractiveJalaliCalendar({ events = [], onSelectDate, onEventCl
             رویدادهای {toPersianDigits(selectedDateStr)}:
           </span>
           <span className="text-[11px] text-slate-500">
-            {toPersianDigits(selectedDayEvents.length)} مورد
+            {read.error && events.length === 0 ? UNKNOWN_NUMBER : toPersianDigits(selectedDayEvents.length)} مورد
           </span>
         </div>
 
         {selectedDayEvents.length === 0 ? (
-          <div className="text-center py-3 text-slate-500 text-xs bg-slate-50/70 rounded-xl">
-            هیچ رویداد یا پیگیری برای این روز ثبت نشده است.
-          </div>
+          <ListState read={read} failedTitle="رویدادهای تقویم از سرور خوانده نشد" empty={(
+            <div className="text-center py-3 text-slate-500 text-xs bg-slate-50/70 rounded-xl">
+              هیچ رویداد یا پیگیری برای این روز ثبت نشده است.
+            </div>
+          )} />
         ) : (
           <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
             {selectedDayEvents.map((ev, idx) => (

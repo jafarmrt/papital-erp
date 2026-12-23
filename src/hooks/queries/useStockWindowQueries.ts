@@ -43,18 +43,11 @@ export interface ItemCodeHistoryRow {
   createdAt: string;
 }
 
-/** an item's earlier codes, under the item's key so its code change refreshes them; an unreadable list is empty */
+/** an item's earlier codes, under the item's key so its code change refreshes them */
 export function useItemCodeHistoryQuery(itemId: number) {
   return useQuery<ItemCodeHistoryRow[]>({
     queryKey: QUERY_KEYS.items.codeHistory(itemId),
-    queryFn: async ({ signal }) => {
-      try {
-        return listOf<ItemCodeHistoryRow>(await fetchJson(`/items/${itemId}/code-history`, { signal }));
-      } catch (err) {
-        if (signal.aborted) throw err;
-        return [];
-      }
-    },
+    queryFn: async ({ signal }) => listOf<ItemCodeHistoryRow>(await fetchJson(`/items/${itemId}/code-history`, { signal })),
     ...READ_ON_EVERY_OPENING,
   });
 }

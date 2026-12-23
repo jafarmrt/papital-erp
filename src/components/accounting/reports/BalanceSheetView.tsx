@@ -3,9 +3,12 @@ import { formatPersianPrice, formatPersianCode } from '../../../utils';
 import type { BalanceSheetReport } from '../../../types';
 import { statementRows, type StatementRow } from '../../../lib/accounting/financialStatements';
 import { AsOfDateField, asOfCaption } from './ReportDateFields';
+import { ReadGate } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 
 interface BalanceSheetViewProps {
   balanceSheet: BalanceSheetReport | null;
+  read: ReadState;
   /** v9.0.116 (TD-566): تاریخ ترازنامه (ISO)؛ خالی یعنی تا امروز */
   asOfDate: string;
   onAsOfDateChange: (iso: string) => void;
@@ -36,6 +39,7 @@ function StatementSection({ title, rows, total }: { title: string; rows: Stateme
 
 export function BalanceSheetView({
   balanceSheet,
+  read,
   asOfDate,
   onAsOfDateChange,
   onApplyBalanceSheetFilter
@@ -71,6 +75,7 @@ export function BalanceSheetView({
         </div>
       </div>
 
+      <ReadGate read={read} failedTitle="این گزارش از سرور خوانده نشد" className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Right Column: Assets */}
         <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-5 shadow-sm space-y-4">
@@ -102,6 +107,8 @@ export function BalanceSheetView({
           </div>
         </div>
       </div>
+
+      </ReadGate>
 
       {hasAdvances && (
         <p role="note" className="text-xs leading-6 text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-2 border border-slate-200/70 dark:border-slate-700/70">
