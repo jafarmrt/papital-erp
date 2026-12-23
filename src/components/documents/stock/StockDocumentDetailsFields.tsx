@@ -3,7 +3,9 @@ import { Lock, Building2, Calendar, UserCheck } from 'lucide-react';
 import { Customer, Personnel, User } from '../../../types';
 import { isoToJalaliDate, formatPersianCode } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
+import { DocumentDueDateInput } from '../DocumentDueDateInput';
 import { ExchangeRateField } from '../ExchangeRateField';
+import { DUE_DATE_LABEL, takesDueDate } from '../../../lib/transactions/documentDueDate';
 import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
 import type { StockDocProject } from '../../../lib/documents/stockReservations';
 import type { StockDocumentForm } from '../../../hooks/documents/useStockDocumentForm';
@@ -34,7 +36,7 @@ export function StockDocumentDetailsFields({ form, currentUser, warehouses, proj
   const {
     actionType, docType, setDocType, refNumber, setRefNumber, currency, setCurrency, exchangeRate, setExchangeRate,
     selectedProjectId, setSelectedProjectId, returnInvoiceRef, changeReturnInvoiceRef, returnInvoiceId, returnInvoiceCandidates,
-    returnTermsLocked, returnVatPercent, setReturnVatPercent, handleFetchReturnInvoice, location, setLocation, date, setDate, notes, setNotes,
+    returnTermsLocked, returnVatPercent, setReturnVatPercent, handleFetchReturnInvoice, location, setLocation, date, setDate, notes, setNotes, dueDate, setDueDate,
   } = form;
 
   return (
@@ -200,6 +202,14 @@ export function StockDocumentDetailsFields({ form, currentUser, warehouses, proj
             className="w-full border border-slate-200 bg-slate-50/50 rounded-xl text-sm px-3 py-2 font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
+
+        {takesDueDate(docType) && (
+          <div>
+            <label htmlFor={`${fieldId}-due-date`} className="block text-xs font-bold mb-1.5 text-slate-700">{DUE_DATE_LABEL} به تأمین‌کننده (اختیاری)</label>
+            <DocumentDueDateInput id={`${fieldId}-due-date`} value={dueDate} onChange={setDueDate}
+              className="w-full border border-slate-200 bg-slate-50/50 rounded-xl text-sm px-3 py-2 font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+        )}
       </div>
 
       {docType === 'production_receipt' && (

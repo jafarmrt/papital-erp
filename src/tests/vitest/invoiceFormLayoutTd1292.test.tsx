@@ -123,7 +123,7 @@ describe('TD-1292 the sales invoice form is laid out like the other forms (optio
       <InvoiceHeaderFields status="proforma" onStatusChange={() => undefined} finalDisabled={false} finalOptionNote="" currency="IRR"
         onCurrencyChange={() => undefined} exchangeRate={0} onExchangeRateChange={() => undefined} warehouses={[]} location=""
         onLocationChange={() => undefined} multiWarehouseEdit={false} refNumber="PF-1" date="2026-10-18" onDateChange={() => undefined}
-        project={null} onProjectChange={() => undefined} />
+        dueDate="" onDueDateChange={() => undefined} project={null} onProjectChange={() => undefined} />
     );
     expect(screen.getByRole('status', { name: TEXT.warehouse })).toBeTruthy();
     const labelled = Array.from(document.querySelectorAll('label[for]')).map(l => document.getElementById(l.getAttribute('for') ?? ''));

@@ -18,6 +18,8 @@ import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js
 import { allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { documentPartyCondition } from './documentParty.js';
 import { NO_PROJECT_FILTER } from '../../lib/transactions/documentProject.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { overdueDocumentIds } from './documentDueDate.js';
 import { rejectedWorkflowDocumentIds } from './rejectedDraftDocuments.js';
 import type { 
   GetDocumentsFilter, 
@@ -64,6 +66,8 @@ export class DocumentQueryService {
         conditions.push(eq(documents.projectId, projId));
       }
     }
+    // one parameter for all of them: a list would be one for each, of which PostgreSQL takes 65,535
+    if (filter.overdue) conditions.push(sql`${documents.id} = ANY(${`{${(await overdueDocumentIds(orm, await businessTodayIsoDate())).join(',')}}`}::int[])`);
     if (filter.startDate) {
       conditions.push(gte(documents.date, filter.startDate));
     }

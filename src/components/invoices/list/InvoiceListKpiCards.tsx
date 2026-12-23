@@ -2,6 +2,16 @@ import { FileOutput, ShoppingCart, CreditCard, FileText } from 'lucide-react';
 import { formatPersianNumber } from '../../../utils';
 import { Money } from '../../Money';
 import type { InvoiceListSummary } from '../../../lib/invoices/invoiceListDocuments';
+import { OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
+
+/** v12: what of the documents of the card is unpaid after its due day; nothing when none is */
+function OverdueLines({ totals }: { totals: Record<string, number> }) {
+  return Object.entries(totals).map(([cur, val]) => (
+    <span key={cur} className="text-[11px] text-rose-700 font-bold mt-0.5 block">
+      {OVERDUE_LABEL}: <Money amount={val} currency={cur} />
+    </span>
+  ));
+}
 
 /** TD-080 (بخش ۳): کارت‌های خلاصه بالای لیست اسناد (مبالغ به تفکیک ارز) */
 export function InvoiceListKpiCards({ summaryMetrics }: { summaryMetrics: InvoiceListSummary }) {
@@ -21,6 +31,7 @@ export function InvoiceListKpiCards({ summaryMetrics }: { summaryMetrics: Invoic
           <span className="text-[11px] text-blue-600 font-medium mt-0.5 block">
             {formatPersianNumber(summaryMetrics.salesCount)} فاکتور فروش نهایی
           </span>
+          <OverdueLines totals={summaryMetrics.overdueSales} />
         </div>
         <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center shrink-0">
           <CreditCard size={20} />
@@ -41,6 +52,7 @@ export function InvoiceListKpiCards({ summaryMetrics }: { summaryMetrics: Invoic
           <span className="text-[11px] text-emerald-700 font-medium mt-0.5 block">
             {formatPersianNumber(summaryMetrics.purchaseCount)} رسید خرید ثبت‌شده
           </span>
+          <OverdueLines totals={summaryMetrics.overduePurchases} />
         </div>
         <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0">
           <ShoppingCart size={20} />

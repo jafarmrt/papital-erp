@@ -49,7 +49,7 @@ async function storedProject(h: Harness, docId: number): Promise<number | null> 
   return row?.project_id === null || row?.project_id === undefined ? null : Number(row.project_id);
 }
 
-async function created(h: Harness, body: unknown): Promise<number> {
+export async function created(h: Harness, body: unknown): Promise<number> {
   const res = await h.post('/api/documents', body);
   const id = Number((res.body as { docId?: unknown })?.docId);
   if (res.status !== 200 || !Number.isInteger(id)) throw new Error(`setup: a document answered ${brief(res)}`);
@@ -57,7 +57,7 @@ async function created(h: Harness, body: unknown): Promise<number> {
 }
 
 /** everything of an invoice the link may not move: its own amounts and date, its lines, its movements and its voucher rows */
-async function moneyAndStockOf(h: Harness, docId: number): Promise<string> {
+export async function moneyAndStockOf(h: Harness, docId: number): Promise<string> {
   const doc = await h.q('SELECT ref_number, status, type, date, vat_amount, service_charge_amount, buyer_name, notes, party_id FROM documents WHERE id = $1', [docId]);
   const lines = await h.q('SELECT item_id, quantity, unit_price, discount, location FROM document_items WHERE document_id = $1 AND is_deleted = 0 ORDER BY id', [docId]);
   const moves = await h.q('SELECT item_id, type, quantity, unit_price, total_price FROM transactions WHERE document_id = $1 ORDER BY id', [docId]);
