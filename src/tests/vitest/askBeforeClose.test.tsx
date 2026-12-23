@@ -252,7 +252,7 @@ describe('every window with a form', () => {
   it('asks before it closes', () => {
     const silent = [...files('src/components'), ...files('src/pages')].map(file => file.split(path.sep).join('/')).filter(file => {
       const source = fs.readFileSync(file, 'utf8');
-      const isWindow = /<DialogLayer\b|<Modal\b/.test(source);
+      const isWindow = /<DialogLayer\b|<Modal\b|<WorkshopSheet\b/.test(source);
       return isWindow && /<form\b|<textarea\b|<WorkflowStepperWidget\b/.test(source) && !/\buse(AskBeforeClose|AskBeforeLosing|CloseOfForm)\(/.test(source);
     });
     expect(silent.sort(), 'close through useAskBeforeClose (src/hooks/useAskBeforeClose.ts)').toEqual(Object.keys(NO_QUESTION).sort());
@@ -276,7 +276,7 @@ describe('every window with a form', () => {
       return asked.filter(owner => {
         const raw = `\\{(?:${escaped(owner)}|\\(\\) => (?:void )?${escaped(owner)}\\(\\))\\}`;
         // a child form gets the raw function for after its save, so only buttons and the window itself count
-        return new RegExp(`onClick=${raw}`).test(text) || new RegExp(`<(?:DialogLayer|Modal)\\b[^>]*?\\bonClose=${raw}`).test(text);
+        return new RegExp(`onClick=${raw}`).test(text) || new RegExp(`<(?:DialogLayer|Modal|WorkshopSheet)\\b[^>]*?\\bonClose=${raw}`).test(text);
       }).map(owner => `${file}: ${owner}`);
     });
     expect(around).toEqual([]);

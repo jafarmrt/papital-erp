@@ -1,3 +1,5 @@
+import { ConfirmDialogHost } from '../../components/ConfirmDialogHost';
+import { UNSAVED_CHANGES_LEAVE } from '../../hooks/useUnsavedChangesGuard';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -123,7 +125,9 @@ describe('stock document form residuals (TD-234)', () => {
     renderPage();
     await screen.findByDisplayValue('RC-1001');
     fireEvent.change(currencySelect(), { target: { value: 'EUR' } });
+    render(<ConfirmDialogHost />);
     fireEvent.click(screen.getByText('خروج از انبار (حواله مصرف)'));
+    fireEvent.click(await screen.findByText(UNSAVED_CHANGES_LEAVE)); // full review, package 9: a chosen currency is asked about
     await screen.findByDisplayValue('RM-2001');
     fireEvent.click(screen.getByText('ورود به انبار (رسید انبار)'));
     expect(currencySelect().value).toBe('IRR');

@@ -12,6 +12,8 @@ import { WorkflowEdgeGuardFields } from './WorkflowEdgeGuardFields';
 import { WorkflowEntityTypeField } from './WorkflowEntityTypeField';
 import { designStepOrder, nextDesignStepOrder, renameDesignStateKey, workflowDesignErrors } from '../../lib/workflow/workflowDesignRules';
 import { DialogLayer } from '../common/DialogLayer';
+import { useEditedRecordDirty } from '../../hooks/useEditedRecordDirty';
+import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import { formatPersianCode } from '../../utils';
 
 interface WorkflowDesignerCanvasProps {
@@ -71,6 +73,8 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
 
   const [nodes, setNodes] = useState<CanvasNode[]>([]);
   const [edges, setEdges] = useState<CanvasEdge[]>([]);
+  // full review, package 9: a design is saved as a whole, so leaving it unsaved asks first; each read starts afresh
+  const [reads, setReads] = useState(0);
   const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
   const [selectedEdgeIndex, setSelectedEdgeIndex] = useState<number | null>(null);
 
@@ -82,6 +86,7 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
   const [draggingNodeKey, setDraggingNodeKey] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const canvasRef = useRef<HTMLDivElement>(null);
+  useUnsavedChangesGuard(useEditedRecordDirty(reads === 0 ? null : `${definitionId}:${reads}`, { nodes, edges, defTitle, defEntityType, defDescription }));
 
   // New Transition Modal
   const [showAddTransitionModal, setShowAddTransitionModal] = useState(false);
@@ -135,6 +140,7 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
 
       setNodes(initialNodes);
       setEdges(initialEdges);
+      setReads(count => count + 1);
     }
   }, [detailData]);
 

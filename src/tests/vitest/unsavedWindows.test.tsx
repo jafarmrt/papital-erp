@@ -1,0 +1,73 @@
+/** Full review, package 9: windows whose fields sit in a child file, which the source guard of askBeforeClose.test.tsx does not see */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { renderWithQuery } from './helpers/queryWrapper';
+
+const fetchJson = vi.fn();
+vi.mock('../../api', () => ({ fetchJson: (...args: unknown[]) => fetchJson(...args) }));
+
+import { ConfirmDialogHost } from '../../components/ConfirmDialogHost';
+import { MediaSectionsModal } from '../../components/media/MediaSectionsModal';
+import { WorkshopReportSheet } from '../../components/workshop/WorkshopReportSheet';
+import { UNSAVED_FORM_STAY } from '../../hooks/useAskBeforeClose';
+import { UNSAVED_CHANGES_STAY } from '../../hooks/useUnsavedChangesGuard';
+import WorkflowManagementPage from '../../pages/WorkflowManagementPage';
+import type { MediaSection } from '../../lib/media/mediaSectionsApi';
+import type { ComponentProps } from 'react';
+
+afterEach(() => { cleanup(); fetchJson.mockReset(); });
+
+const escape = () => fireEvent.keyDown(window, { key: 'Escape' });
+const stay = async () => {
+  fireEvent.click(await screen.findByText(UNSAVED_FORM_STAY));
+  await waitFor(() => expect(screen.queryByText(UNSAVED_FORM_STAY)).toBeNull());
+};
+
+describe('windows with their fields in a child', () => {
+  it('the sections of the media library: a new section and an edited one are asked about until they are taken back', async () => {
+    const onClose = vi.fn();
+    const section = { id: 3, kind: 'custom', title: 'کیف', description: '', version: 1, assetCount: 0 } as unknown as MediaSection;
+    renderWithQuery(<><MediaSectionsModal sections={[section]} onClose={onClose} onReplace={() => undefined} onReload={() => undefined} /><ConfirmDialogHost /></>);
+    const titles = () => screen.getAllByLabelText('عنوان بخش');
+    fireEvent.change(titles()[0], { target: { value: 'کمربند' } });
+    escape();
+    await stay();
+    fireEvent.change(titles()[0], { target: { value: '' } });
+    fireEvent.click(screen.getByLabelText('ویرایش کیف'));
+    fireEvent.change(titles()[0], { target: { value: 'کیف دستی' } });
+    escape();
+    await stay();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('انصراف'));
+    escape();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('the end-of-work report of the workshop asks once a note is typed', async () => {
+    const onClose = vi.fn();
+    const task = { projectId: 1, stageId: 2, productId: 3, rowId: 4, quantity: 5, unit: 'عدد', projectTitle: 'الف', stageTitle: 'ب', productName: 'پ', taskTitle: 'ت', daysLeft: 1, report: null };
+    renderWithQuery(<><WorkshopReportSheet {...{ task, onClose } as unknown as ComponentProps<typeof WorkshopReportSheet>} /><ConfirmDialogHost /></>);
+    fireEvent.change(screen.getByLabelText('توضیح (اختیاری)'), { target: { value: 'دو عدد دوباره‌کاری شد' } });
+    fireEvent.click(screen.getByText('انصراف'));
+    await stay();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('توضیح (اختیاری)'), { target: { value: '' } });
+    fireEvent.click(screen.getByText('انصراف'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('the workflow designer asks before another tab takes a changed design off the screen', async () => {
+    const definition = { id: 7, code: 'DOC', title: 'تأیید سند', entityType: 'document', version: 1, isActive: 1, status: 'PUBLISHED' };
+    fetchJson.mockImplementation((url: string) => Promise.resolve(
+      url === '/workflow/definitions' ? [definition] : url.startsWith('/workflow/definitions/7') ? { definition, states: [], transitions: [] } : []));
+    renderWithQuery(<MemoryRouter><WorkflowManagementPage /><ConfirmDialogHost /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: /ویرایش|طراحی/ }));
+    const title = await screen.findByDisplayValue('تأیید سند');
+    fireEvent.keyDown(title, { key: 'x' });
+    await act(async () => { fireEvent.change(title, { target: { value: 'تأیید سند فروش' } }); });
+    fireEvent.click(screen.getByLabelText('بازگشت'));
+    fireEvent.click(await screen.findByText(UNSAVED_CHANGES_STAY));
+    expect(screen.getByDisplayValue('تأیید سند فروش')).toBeTruthy();
+  });
+});

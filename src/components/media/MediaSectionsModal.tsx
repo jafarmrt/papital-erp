@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Modal } from '../common/Modal';
 import { confirmAction } from '../ConfirmDialogHost';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { mediaErrorMessage } from '../../lib/media/mediaApi';
 import {
   createMediaSection, deleteMediaSection, movedIds, reorderMediaSections, updateMediaSection, type MediaSection, type MediaSectionInput,
@@ -25,6 +26,10 @@ export function MediaSectionsModal({ sections, onClose, onReplace, onReload }: P
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  /** the forms of this window with unsaved text: the new section and any section being edited */
+  const [unsaved, setUnsaved] = useState<readonly string[]>([]);
+  const reportUnsaved = useCallback((id: string, on: boolean) => setUnsaved(ids => (on ? [...ids, id] : ids.filter(other => other !== id))), []);
+  const close = useAskBeforeClose(onClose, unsaved.length > 0);
 
   const run = async (work: () => Promise<void>, failText: string): Promise<boolean> => {
     setIsSaving(true);
@@ -76,7 +81,7 @@ export function MediaSectionsModal({ sections, onClose, onReplace, onReload }: P
   };
 
   return (
-    <Modal isOpen onClose={onClose} title={SECTIONS_MODAL_TITLE} size="md">
+    <Modal isOpen onClose={close} title={SECTIONS_MODAL_TITLE} size="md">
       <div className="space-y-4" dir="rtl">
         {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs font-semibold text-rose-700">{error}</p>}
         <ul className="space-y-2">
@@ -90,12 +95,13 @@ export function MediaSectionsModal({ sections, onClose, onReplace, onReload }: P
               onMove={step => move(section, step)}
               onSave={input => save(section, input)}
               onDelete={() => void remove(section)}
+              onUnsavedChange={reportUnsaved}
             />
           ))}
         </ul>
         <div className="border-t border-slate-100 pt-3 space-y-2">
           <h3 className="text-xs font-black text-slate-700">{ADD_SECTION_TEXT}</h3>
-          <MediaSectionFields key={formKey} initial={{ title: '', description: '' }} busy={isSaving} submitText={ADD_SECTION_TEXT} onSubmit={input => void create(input)} />
+          <MediaSectionFields key={formKey} id="new" onUnsavedChange={reportUnsaved} initial={{ title: '', description: '' }} busy={isSaving} submitText={ADD_SECTION_TEXT} onSubmit={input => void create(input)} />
         </div>
       </div>
     </Modal>

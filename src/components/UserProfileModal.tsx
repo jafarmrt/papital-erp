@@ -12,7 +12,7 @@ import { PASSWORD_HINT, newPasswordError } from '../lib/auth/passwordPolicy';
 import { mustChangePassword } from '../lib/auth/passwordReset';
 import { FULL_NAME_MAX_LENGTH, isProfileImageType, PROFILE_IMAGE_ACCEPT, PROFILE_IMAGE_HINT, PROFILE_IMAGE_TYPE_MESSAGE } from '../lib/users/profileFields';
 import { DialogLayer } from './common/DialogLayer';
-import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
+import { useAskBeforeClose, useAskBeforeLosing } from '../hooks/useAskBeforeClose';
 import { MessengerLinksPanel } from './messenger/MessengerLinksPanel';
 import { SocialPreferencesPanel } from './dashboard/social/SocialPreferencesPanel';
 import { UserSessionsPanel } from './users/UserSessionsPanel';
@@ -34,6 +34,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
   const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'messenger' | 'social' | 'devices' | 'secondStep'>('profile');
   const [socialSaving, setSocialSaving] = useState(false);
   const [sessionsBusy, setSessionsBusy] = useState(false);
+  const [stepUnfinished, setStepUnfinished] = useState(false);
   const [fullName, setFullName] = useState<string>(user.full_name || '');
   const [openedName, setOpenedName] = useState<string>(user.full_name || '');
   const [avatarPreview, setAvatarPreview] = useState<string>(user.avatar_url || '');
@@ -72,7 +73,10 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
 
   // a tab that was saved stays open when the other one has text, so what counts is what differs from the last save
   const unsavedName = fullName.trim() !== openedName.trim() ? fullName : '';
-  const close = useAskBeforeClose(onClose, [unsavedName, isNewAvatarSelected, currentPassword, newPassword, confirmPassword], { open: isOpen && !requiresPasswordReset });
+  const close = useAskBeforeClose(onClose, [unsavedName, isNewAvatarSelected, currentPassword, newPassword, confirmPassword, stepUnfinished], { open: isOpen && !requiresPasswordReset });
+  // the panel of the second step keeps nothing when another tab is opened, its key included
+  const askStep = useAskBeforeLosing(stepUnfinished, isOpen);
+  const openTab = (tab: typeof activeTab) => askStep(() => setActiveTab(tab));
   if (!isOpen) return null;
 
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -233,7 +237,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
           {!requiresPasswordReset && (
           <div className="flex flex-wrap items-center gap-2 mt-6 bg-slate-800/80 p-1 rounded-xl text-xs *:whitespace-nowrap *:px-3">
             <button
-              onClick={() => setActiveTab('profile')}
+              onClick={() => openTab('profile')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'profile'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -244,7 +248,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               مشخصات و تصویر نمایه
             </button>
             <button
-              onClick={() => setActiveTab('password')}
+              onClick={() => openTab('password')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'password'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -255,7 +259,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               تغییر رمز عبور
             </button>
             <button
-              onClick={() => setActiveTab('messenger')}
+              onClick={() => openTab('messenger')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'messenger'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -266,7 +270,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               پیام‌رسان
             </button>
             <button
-              onClick={() => setActiveTab('social')}
+              onClick={() => openTab('social')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'social'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -277,7 +281,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               پیشخوان گروهی
             </button>
             <button
-              onClick={() => setActiveTab('devices')}
+              onClick={() => openTab('devices')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'devices'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -288,7 +292,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               دستگاه‌ها
             </button>
             <button
-              onClick={() => setActiveTab('secondStep')}
+              onClick={() => openTab('secondStep')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'secondStep'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -311,7 +315,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
           ) : activeTab === 'devices' && !requiresPasswordReset ? (
             <UserSessionsPanel onBusyChange={setSessionsBusy} />
           ) : activeTab === 'secondStep' && !requiresPasswordReset ? (
-            <SecondStepPanel onBusyChange={setSessionsBusy} />
+            <SecondStepPanel onBusyChange={setSessionsBusy} onUnfinishedChange={setStepUnfinished} />
           ) : activeTab === 'profile' && !requiresPasswordReset ? (
             <form onSubmit={handleSubmitProfile} className="space-y-6">
               {/* Avatar Upload Box */}

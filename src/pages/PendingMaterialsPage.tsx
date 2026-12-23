@@ -83,6 +83,8 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
   const rejectedCount = listPage?.statusCounts?.rejected ?? 0;
   const filteredItems = Array.isArray(listPage?.data) ? listPage.data : [];
 
+  const [workflowNote, setWorkflowNote] = useState('');
+
   // Open Approval Modal
   const handleOpenApproveModal = (item: PendingMaterial) => {
     setSelectedItem(item);
@@ -90,9 +92,17 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
     setIsApproveModalOpen(true);
   };
 
+  // full review, package 9: these buttons send the fields, not a note typed for a workflow decision
+  const mayDropNote = async () => workflowNote.trim() === '' || await confirmAction({
+    title: 'توضیح گردش کار فرستاده نشده',
+    message: 'توضیحی که برای اقدام گردش کار نوشته‌اید با این دکمه فرستاده نمی‌شود و با بسته شدن پنجره از دست می‌رود. ادامه می‌دهید؟',
+    confirmText: 'ادامه بی توضیح',
+    cancelText: 'برمی‌گردم',
+  });
+
   // Save edits without changing status
-  const handleSaveEditsOnly = () => {
-    if (!selectedItem) return;
+  const handleSaveEditsOnly = async () => {
+    if (!selectedItem || !(await mayDropNote())) return;
     updateMutation.mutate({ id: selectedItem.id, payload: approveForm }, {
       onSuccess: () => {
         setIsApproveModalOpen(false);
@@ -105,9 +115,9 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
   const approveCategory = categories.find(c => c.name === approveForm.category);
   const approveCodeError = pendingMaterialCodeError(approveForm.code, approveCategory);
 
-  const handleConfirmApproval = (e: React.FormEvent) => {
+  const handleConfirmApproval = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedItem || approveCodeError) return;
+    if (!selectedItem || approveCodeError || !(await mayDropNote())) return;
     
     approveMutation.mutate({ id: selectedItem.id, payload: approveForm }, {
       onSuccess: () => {
@@ -143,7 +153,6 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
     deleteMutation.mutate(id);
   };
 
-  const [workflowNote, setWorkflowNote] = useState('');
   const closeApproveForm = useAskBeforeClose(() => setIsApproveModalOpen(false), { approveForm, workflowNote }, { open: isApproveModalOpen });
   const closeRejectForm = useAskBeforeClose(() => setIsRejectModalOpen(false), rejectionReason, { open: isRejectModalOpen });
   return (
