@@ -9,7 +9,7 @@ import { useMyWorkshopDeliveriesQuery, useMyWorkshopTasksQuery, useWorkshopRevie
 import { WORKSHOP_REVIEW_PERMISSION, WORKSHOP_SELF_PERMISSION } from '../lib/permissions/workshopPermissions';
 import { PHONE_TAP_TARGET } from '../lib/pwa/phoneLayout';
 import {
-  highlightedRowKey, WORKSHOP_TAB_LABELS, workshopTabOf, workshopTabPath, workshopTabsFor, type WorkshopTab,
+  highlightedRowKey, showsOnlyToReport, WORKSHOP_TAB_LABELS, workshopTabOf, workshopTabPath, workshopTabsFor, type WorkshopTab,
 } from '../lib/workshop/workshopView';
 import { WORKSHOP_ERRORS } from '../lib/workshop/workshopSchedule';
 import { getErrorMessage } from '../utils/formatters';
@@ -62,7 +62,7 @@ export default function WorkshopPage(): React.ReactElement {
           <NotLinkedNotice mayOpenPersonnel={mayOpenPersonnel} reviewPath={tabs.includes('review') ? workshopTabPath('review') : null} />
         ) : (
           <QueryState loading={tasks.isLoading} error={tasks.error}>
-            {tasks.data && <WorkshopTaskList data={tasks.data} highlighted={highlightedRowKey(search)} />}
+            {tasks.data && <WorkshopTaskList data={tasks.data} highlighted={highlightedRowKey(search)} onlyToReport={showsOnlyToReport(search)} />}
           </QueryState>
         )
       )}
