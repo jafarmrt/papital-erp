@@ -228,8 +228,8 @@ async function costsCase(h: Harness, wrong: string[]): Promise<string> {
   await undo('voiding the return of the dear goods', back);
   await books('after voiding it', mixed, '10 x 1900000', [[codes.count, 0]]);
 
-  // cheap goods mostly sold at the average: the one unit that stays is a dear one (7,000,000, less what 4 decimals
-  // of the unit cost of 100 leave), and what the sales did not take is on the difference
+  // cheap goods mostly sold at the average: the one unit that stays is a dear one, and what the sales did not take is on the
+  // difference. In two lines of 50 it is 7,000,000 less what the 4 decimals of the average between the lines leave.
   const sold = await s.item();
   const cheap = await s.post('receipt', [{ itemId: sold, quantity: 100, unit_price: 3 * M }]);
   await s.post('receipt', [{ itemId: sold, quantity: 100, unit_price: 7 * M }]);
