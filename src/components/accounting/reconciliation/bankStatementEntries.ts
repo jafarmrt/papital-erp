@@ -52,7 +52,7 @@ const namesFew = (entries: StatementEntry[]) => {
   return alone.filter(e => e.named !== null).length * 2 < alone.length;
 };
 
-/** «بد» for nearly every balance is an account that owes its bank all along; a list of withdrawals is more common, most of all when the column does not stand right after the balance */
+/** «بد» for nearly every balance is an account that owes its bank all along; where only that column would tell the sides, a list of withdrawals is more common, most of all when it does not stand right after the balance */
 const [OWED_THROUGHOUT, OWED_BESIDE] = [6, 1.5];
 const mostlyOwed = (entries: StatementEntry[]) => {
   const balances = entries.flatMap(e => (e.balance ? [e.balance] : []));
@@ -62,10 +62,11 @@ const mostlyOwed = (entries: StatementEntry[]) => {
 /**
  * «بد» or «بس» is the side of the balance in one bank's file and of the row in another's. Unless the header names the
  * balance, the table is read both ways and the way that leaves less unexplained is taken. When neither is clearly better the
- * column stays with the balance, and `other` tells the reader to take only the rows on which both ways agree.
+ * column stays with the balance, and `other` tells the reader to take only the rows on which both ways agree. `words`: a
+ * column of «واریز» and «برداشت» beside the one that was taken for the side of the row.
  */
 export function settleSideColumn(
-  found: StatementColumns, body: StatementTable['body'], header: { namesBalance: boolean; bareDirection: boolean },
+  found: StatementColumns, body: StatementTable['body'], header: { namesBalance: boolean; bareDirection: boolean; words?: number },
 ): { columns: StatementColumns; other: StatementColumns | null } {
   const { direction, balanceSide, ...rest } = found;
   if (found.balance === undefined || header.namesBalance) return { columns: found, other: null };
@@ -75,20 +76,32 @@ export function settleSideColumn(
     && body.every(r => namesSideAlone(cellOf(found, r.cells, 'direction')));
   if (balanceSide === undefined && !mayBeOfBalance) return { columns: found, other: null };
   const side = balanceSide ?? direction;
-  const ofBalance = mayBeOfBalance ? { ...rest, balanceSide: side } : found;
+  const ofBalance: StatementColumns = mayBeOfBalance ? { ...rest, ...(header.words === undefined ? {} : { direction: header.words }), balanceSide: side } : found;
   const inColumns = found.deposit !== undefined || found.withdrawal !== undefined;
   // a file that has its own column for the side of the row keeps it, unless that one names few of them
   const ownDirection = !mayBeOfBalance && direction !== undefined && !namesFew(entries);
   const ofRow: StatementColumns = inColumns || ownDirection ? { ...rest, ...(direction === undefined ? {} : { direction }) } : { ...rest, direction: side };
-  const priceOf = (chosen: StatementColumns) => entrySides(statementEntries(body, chosen), chosen).cost;
+  const readingOf = (chosen: StatementColumns) => entrySides(statementEntries(body, chosen), chosen);
+  const [balanceReading, rowReading] = [readingOf(ofBalance), readingOf(ofRow)];
+  const givesSide = ofRow.direction === side;
   // beside a row that already has its side, the column would have to say the same
-  const opposed = ofRow.direction === side ? 0 : statementEntries(body, ofRow).filter(e => {
+  const others = statementEntries(body, givesSide ? ofBalance : ofRow);
+  const opposed = others.filter(e => {
     const beside = clearSideOf(cellOf(ofBalance, e.cells, 'balanceSide'));
     return e.value > 0 && e.named !== null && beside !== null && beside !== e.named;
   }).length;
   const owed = mostlyOwed(statementEntries(body, ofBalance));
   const afterBalance = side === found.balance + 1;
-  const [asBalance, asRow] = [priceOf(ofBalance) + (!owed ? 0 : afterBalance ? OWED_BESIDE : OWED_THROUGHOUT), priceOf(ofRow) + MARGIN * opposed];
+  // words that agree with the column tell the sides whoever it belongs to; a row whose balance rises by its own amount, with no
+  // row hidden beside it, makes a list of withdrawals as doubtful as an account in debt
+  const told = !givesSide || (opposed === 0 && !namesFew(others));
+  const contradicted = rowReading.unbroken && rowReading.conflicts.some(Boolean);
+  const doubt = Math.min(afterBalance ? OWED_BESIDE : OWED_THROUGHOUT, contradicted ? AGAINST_WORD : Infinity);
+  const [asBalance, asRow] = [
+    balanceReading.cost + (owed && !told ? doubt : 0),
+    // «واریز» on every row may be the name of a kind («واریز پایا» for money sent)
+    rowReading.cost + (givesSide ? Math.min(MARGIN * opposed, OWED_THROUGHOUT) : MARGIN * opposed),
+  ];
   if (asRow + MARGIN <= asBalance) return { columns: ofRow, other: null };
   // away from the balance, one deposit whose balance goes against its «بس» is not enough to take the column for the balance's
   return { columns: ofBalance, other: asBalance + (owed || afterBalance ? MARGIN : AGAINST_WORD) >= asRow ? ofRow : null };

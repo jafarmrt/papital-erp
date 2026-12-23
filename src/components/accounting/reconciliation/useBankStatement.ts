@@ -75,7 +75,12 @@ export function useBankStatement(bankAccountId: number | null, currency: string 
       const sheets = await readStatementFile(await file.arrayBuffer());
       return load(file.name, sheets, firstStatementTable(sheets));
     },
-    changeColumns: async (columns: StatementColumns) => { if (loaded) await load(loaded.fileName, loaded.sheets, loaded.table, columns); },
+    /** the user said which column tells what, so a side column that the file leaves open is no longer read both ways */
+    changeColumns: async (columns: StatementColumns, sideSettled = false) => {
+      if (!loaded) return;
+      const settled = sideSettled || columns.direction !== loaded.columns.direction || columns.balanceSide !== loaded.columns.balanceSide;
+      await load(loaded.fileName, loaded.sheets, settled ? { ...loaded.table, otherColumns: null } : loaded.table, columns);
+    },
     /** another sheet of the file, or another row as the one with the headers */
     changeTable: async (sheet: number, header?: number) => {
       if (loaded) await load(loaded.fileName, loaded.sheets, header === undefined ? findStatementTable(loaded.sheets, sheet) : statementTableAt(loaded.sheets, sheet, header));

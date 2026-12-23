@@ -128,6 +128,22 @@ describe('the bank reconciliation window', () => {
     expect(screen.queryByText(/خلاف واریز و برداشت ردیف‌ها/)).toBeNull();
   });
 
+  it('asks whose side a column of «بد» is and reads the file by the answer', async () => {
+    const debts = ['تاریخ,مبلغ,مانده,تشخیص', '1405/06/15,120,8880,بد', '1405/06/16,45,8835,بد', '1405/06/17,88,8747,بد'].join('\n');
+    const answered = async (answer: string) => {
+      show(<BankReconciliationModal isOpen onClose={() => undefined} bankAccounts={[account]} initialBankAccountId={4} onReconcileTransactions={onReconcile} />);
+      fireEvent.change(screen.getByLabelText('فایل صورت‌حساب بانک'), { target: { files: [new File([debts], 'debt.csv', { type: 'text/csv' })] } });
+      fireEvent.click(await screen.findByRole('button', { name: answer }));
+      await screen.findByRole('table');
+      expect(screen.queryByRole('button', { name: answer })).toBeNull();
+      const kinds = within(screen.getByRole('table')).getAllByRole('row').slice(1).map(line => (within(line).queryByText(/واریز/) ? 'deposit' : 'withdrawal'));
+      cleanup();
+      return kinds;
+    };
+    expect(await answered('بدهکار یا بستانکار بودن مانده')).toEqual(['deposit', 'deposit']);
+    expect(await answered('واریز یا برداشت بودن ردیف')).toEqual(['withdrawal', 'withdrawal', 'withdrawal']);
+  });
+
   it('says why a file cannot be read', async () => {
     answers['/accounting/treasury?'] = new ApiError('the server did not answer');
     show(<BankReconciliationModal isOpen onClose={() => undefined} bankAccounts={[account]} initialBankAccountId={4} />);

@@ -28,6 +28,8 @@ export interface SidesReading {
   moves: boolean;
   /** the balances are written with their side of zero, and all of them go against the columns or words */
   againstBalance: boolean;
+  /** every balance follows from the one beside it, so no row between them is hidden */
+  unbroken: boolean;
   /** the price of the cheapest way to read the file; compares two readings of the same table */
   cost: number;
 }
@@ -66,7 +68,7 @@ interface Notation { cost: number; says: Int8Array; weight: Float64Array }
 interface Way { notation: Notation; idle: number[]; minusIsPayment: boolean | null }
 /** the lines of an unbroken chain of balances, each with the way it moves for an account above zero; one that follows a balance of exactly zero may go on at the other side of it */
 interface Run { rows: number[]; moves: number[]; ways: (1 | -1)[]; afterZero: boolean }
-interface Balances { cost: number; runs: Run[]; reversed: boolean }
+interface Balances { cost: number; runs: Run[]; reversed: boolean; broken: number }
 
 const signOf = (side: Side | null) => (side === 'receipt' ? 1 : side === 'payment' ? -1 : 0);
 export const near = (a: number, b: number) => Math.abs(a - b) <= 0.005;
@@ -130,7 +132,7 @@ function notationsOf(rows: SideRow[], words: WordKind): Notation[] {
 /** every way the balances may stand beside the rows; the last one hears nothing from them */
 function balancesOf(rows: SideRow[], signed: boolean): Balances[] {
   const pairs = rows.slice(1).map((_, i) => i).filter(i => rows[i].balance !== undefined && rows[i + 1].balance !== undefined);
-  if (pairs.length === 0) return [{ cost: 0, runs: [], reversed: false }];
+  if (pairs.length === 0) return [{ cost: 0, runs: [], reversed: false, broken: 0 }];
   const days = rows.map(r => r.day).filter((d): d is string => d !== null);
   const later = days.slice(1).reduce((sum, day, i) => sum + Math.sign(day.localeCompare(days[i])), 0);
   const found: Balances[] = [];
@@ -140,6 +142,7 @@ function balancesOf(rows: SideRow[], signed: boolean): Balances[] {
     for (const overdrawn of [false, true]) {
       let cost = (before ? BALANCE_BEFORE : 0) + Math.min(AGAINST_DAYS_MOST, AGAINST_DAY * Math.max(0, down ? -later : later));
       const runs: Run[] = [];
+      let broken = 0;
       let [run, last, below]: [Run | null, number, number] = [null, -2, 1];
       for (const i of pairs) {
         const [at, from, to] = [lower ? i + 1 : i, rows[i].balance ?? 0, rows[i + 1].balance ?? 0];
@@ -147,7 +150,7 @@ function balancesOf(rows: SideRow[], signed: boolean): Balances[] {
         const straight = near(Math.abs(to - from), amount);
         const throughZero = !straight && !signed && from > 0 && to > 0 && near(from + to, amount);
         const crosses = throughZero && overdrawn;
-        if (!straight && !crosses) { if (!Number.isNaN(amount)) cost += throughZero ? OVER_ZERO_UNSEEN : UNEXPLAINED; run = null; continue; }
+        if (!straight && !crosses) { if (!Number.isNaN(amount)) cost += throughZero ? OVER_ZERO_UNSEEN : UNEXPLAINED; broken++; run = null; continue; }
         const joined: boolean = run !== null && last === i - 1;
         const afterZero: boolean = joined && from === 0 && overdrawn && !signed;
         if (!run || !joined || afterZero) { run = { rows: [], moves: [], ways: !overdrawn ? [1] : signed ? [-1] : [1, -1], afterZero }; runs.push(run); below = 1; }
@@ -157,10 +160,10 @@ function balancesOf(rows: SideRow[], signed: boolean): Balances[] {
         if (amount > 0) { run.rows.push(at); run.moves.push(rises); }
       }
       if (overdrawn) cost += signed ? REVERSED : OVERDRAWN;
-      found.push({ cost, runs, reversed: overdrawn && signed });
+      found.push({ cost, runs, reversed: overdrawn && signed, broken });
     }
   }
-  return [...found, { cost: NO_BALANCE + UNEXPLAINED * pairs.length, runs: [], reversed: false }];
+  return [...found, { cost: NO_BALANCE + UNEXPLAINED * pairs.length, runs: [], reversed: false, broken: pairs.length }];
 }
 
 /** the price of all the runs together for each way of each run, when the account may change its side of zero between two of them */
@@ -179,12 +182,12 @@ export function readSides(rows: SideRow[], signed: boolean, words: WordKind): Si
   const balances = balancesOf(rows, signed);
   // the price of the cheapest way in which a row is a withdrawal (0) or a deposit (1)
   const prices = [0, 1].map(() => new Float64Array(rows.length).fill(Infinity));
-  let best = { cost: Infinity, conflicts: [] as number[], reversed: false };
+  let best = { cost: Infinity, conflicts: [] as number[], reversed: false, unbroken: false };
 
   for (const { cost: written, says, weight } of notationsOf(rows, words)) {
     const price = (i: number, side: number, moved: number) => (says[i] !== 0 && says[i] !== side ? weight[i] : 0) + (moved !== 0 && moved !== side ? AGAINST_BALANCE : 0);
     const least = (i: number, moved: number) => Math.min(price(i, -1, moved), price(i, 1, moved));
-    for (const { cost: placed, runs, reversed } of balances) {
+    for (const { cost: placed, runs, reversed, broken } of balances) {
       const costs = runs.map(run => run.ways.map(way => run.rows.reduce((sum, i, k) => sum + least(i, run.moves[k] * way), 0)));
       const whole = chained(runs, costs);
       const total = written + placed + (runs.length > 0 ? Math.min(...whole[0]) : 0);
@@ -199,7 +202,7 @@ export function readSides(rows: SideRow[], signed: boolean, words: WordKind): Si
         const way = run.ways[whole[n].indexOf(Math.min(...whole[n]))];
         return run.rows.filter((i, k) => says[i] !== 0 && says[i] !== run.moves[k] * way);
       });
-      best = { cost: total, conflicts, reversed };
+      best = { cost: total, conflicts, reversed, unbroken: runs.length > 0 && broken === 0 };
     }
   }
   const against = new Set(best.conflicts);
@@ -210,6 +213,7 @@ export function readSides(rows: SideRow[], signed: boolean, words: WordKind): Si
     conflicts: rows.map((_, i) => against.has(i)),
     moves: balances.some(b => b.runs.some(run => run.rows.length > 0)),
     againstBalance: best.reversed,
+    unbroken: best.unbroken,
     cost: best.cost,
   };
 }

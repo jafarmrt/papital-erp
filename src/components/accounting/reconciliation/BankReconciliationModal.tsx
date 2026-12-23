@@ -81,7 +81,7 @@ export function BankReconciliationModal({ isOpen, onClose, bankAccounts, initial
     if (next.reading.rows.length === 0) toast.error('هیچ ردیفی از این فایل خوانده نشد. سطر عنوان و ستون‌ها را در همین پنجره ببینید و درست کنید.');
   }, 'خطا در خواندن فایل صورت‌حساب');
 
-  const changeColumns = (columns: StatementColumns) => run('reading', () => statement.changeColumns(columns), 'خطا در خواندن دوبارهٔ فایل');
+  const changeColumns = (columns: StatementColumns, sideSettled?: boolean) => run('reading', () => statement.changeColumns(columns, sideSettled), 'خطا در خواندن دوبارهٔ فایل');
   const changeTable = (sheet: number, header?: number) => run('reading', () => statement.changeTable(sheet, header), 'خطا در خواندن دوبارهٔ فایل');
 
   const save = async () => {
@@ -183,7 +183,7 @@ export function BankReconciliationModal({ isOpen, onClose, bankAccounts, initial
           columns={loaded.columns}
           reading={loaded.reading}
           busy={busy !== null}
-          onColumnsChange={columns => { void changeColumns(columns); }}
+          onColumnsChange={(columns, sideSettled) => { void changeColumns(columns, sideSettled); }}
           onTableChange={(sheet, header) => { void changeTable(sheet, header); }}
         />
       )}

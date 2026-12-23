@@ -68,8 +68,11 @@ describe('the side of a row of a bank statement', () => {
     const rows = [['120,000', 'بد', '4,880,000'], ['45,000', 'بد', '4,835,000'], ['88,000', 'بد', '4,747,000']];
     for (const side of ['تشخیص', 'بد/بس']) expect(told([headers(side), ...onDays(rows)])).toEqual([[-120_000, -45_000, -88_000], []]);
     // the deposits between them are hidden, and one balance happens to have risen by the amount of its own row
-    const filtered = [['800,000', 'بد', '11,300,000'], ['300,000', 'بد', '11,600,000'], ['600,000', 'بد', '11,000,000'], ['700,000', 'بد', '10,300,000'], ['550,000', 'بد', '9,750,000']];
+    const filtered = [['800,000', 'بد', '11,300,000'], ['300,000', 'بد', '11,600,000'], ['600,000', 'بد', '11,000,000'], ['700,000', 'بد', '10,300,000'], ['550,000', 'بد', '9,100,000']];
     expect(told([headers('بد/بس'), ...onDays(filtered)])).toEqual([[-800_000, -600_000, -700_000, -550_000], [[3, 'side_conflict']]]);
+    // with no row hidden it may as well be an account in debt with one withdrawal, so the window asks
+    const table = findStatementTable([{ name: 'Sheet1', lines: [headers('بد/بس'), ...onDays([...filtered.slice(0, 4), ['550,000', 'بد', '9,750,000']])] }], 0);
+    expect([readStatementRows(table).rows, readStatementRows(table).sideColumn]).toEqual([[], 2]);
     // an account that owes its bank all along is known by the deposits among its rows
     const owed = [['500', 'بد', '8500'], ['120', 'بد', '8620'], ['45', 'بد', '8575'], ['88', 'بد', '8663'], ['200', 'بد', '8463'], ['60', 'بد', '8523']];
     expect(told([headers('تشخیص'), ...onDays(owed)])).toEqual([[-120, 45, -88, 200, -60], [[2, 'no_direction']]]);
@@ -83,6 +86,35 @@ describe('the side of a row of a bank statement', () => {
     // the user says that it is the side of the row
     const chosen = readStatementRows(table, { ...table.columns, balanceSide: undefined, direction: 3 });
     expect([chosen.rows.map(r => [r.type, r.amount]), chosen.sideColumn]).toEqual([[['payment', 120], ['payment', 45], ['payment', 88]], null]);
+  });
+
+  it('keeps the side of the balance of an account in debt whose rows have their side elsewhere', () => {
+    const balances = (lines: unknown[][]) => readStatementRows(findStatementTable([{ name: 'Sheet1', lines }], 0)).rows.map(r => r.balance);
+    const rows = [['1200', '', 'بد', '51200'], ['300', '', 'بد', '51500'], ['', '500', 'بد', '51000'], ['700', '', 'بد', '51700'], ['', '900', 'بد', '50800']];
+    const lines = [['تاریخ', 'بدهکار', 'بستانکار', 'تشخیص', 'مانده'], ...onDays(rows)];
+    expect(told(lines)).toEqual([[-1200, -300, 500, -700, 900], []]);
+    expect(balances(lines)).toEqual([-51200, -51500, -51000, -51700, -50800]);
+    // a word on every row does the same, on either side of the balance
+    const words = [['برداشت', '1200', 'بد', '9200'], ['برداشت', '350', 'بد', '9550'], ['برداشت', '90', 'بد', '9640'], ['برداشت', '2100', 'بد', '11740']];
+    for (const order of [[0, 1, 2, 3], [0, 1, 3, 2]]) {
+      const file = [['تاریخ', ...order.map(i => ['نوع', 'مبلغ', 'تشخیص', 'مانده'][i])], ...onDays(words.map(r => order.map(i => r[i])))];
+      expect(told(file)).toEqual([[-1200, -350, -90, -2100], []]);
+      expect(balances(file)).toEqual([-9200, -9550, -9640, -11740]);
+    }
+  });
+
+  it('knows an account in debt by two withdrawals among its rows, and asks when there is one', () => {
+    const headers = ['تاریخ', 'مبلغ', 'تشخیص', 'مانده'];
+    const two = [['500', 'بد', '8500'], ['120', 'بد', '8620'], ['45', 'بد', '8575'], ['88', 'بد', '8663'], ['200', 'بد', '8463'], ['60', 'بد', '8403'], ['70', 'بد', '8333']];
+    expect(told([headers, ...onDays(two)])).toEqual([[-120, 45, -88, 200, 60, 70], [[2, 'no_direction']]]);
+    const one = [['500', 'بد', '8500'], ['120', 'بد', '8620'], ['45', 'بد', '8575'], ['88', 'بد', '8487'], ['200', 'بد', '8287']];
+    expect(told([headers, ...onDays(one)])[0]).toEqual([]);
+    // deposits alone read like withdrawals from an ordinary account, unless a second column says «واریز»; that may be the name of a kind, so the window asks
+    const deposits = [['واریز', '500', 'بد', '8500'], ['واریز', '45', 'بد', '8455'], ['واریز', '88', 'بد', '8367'], ['واریز', '200', 'بد', '8167']];
+    const table = findStatementTable([{ name: 'Sheet1', lines: [['تاریخ', 'نوع', 'مبلغ', 'تشخیص', 'مانده'], ...onDays(deposits)] }], 0);
+    expect([readStatementRows(table).rows, readStatementRows(table).sideColumn]).toEqual([[], 3]);
+    // the user says that it is the side of the balance
+    expect(readStatementRows({ ...table, otherColumns: null }).rows.map(r => [r.type, r.balance])).toEqual([8500, 8455, 8367, 8167].map(b => ['receipt', -b]));
   });
 
   it('believes the kinds that name a side over an account below zero only when enough of them agree', () => {

@@ -12,13 +12,15 @@ interface StatementReadingPanelProps {
   columns: StatementColumns;
   reading: StatementReading;
   busy: boolean;
-  onColumnsChange: (columns: StatementColumns) => void;
+  /** `sideSettled`: the user said whose side the open column of «بد» and «بس» is */
+  onColumnsChange: (columns: StatementColumns, sideSettled?: boolean) => void;
   /** without a header row the program looks for it in the sheet */
   onTableChange: (sheet: number, header?: number) => void;
 }
 
 const LISTED_ROWS = 50;
 const selectClass = 'w-full px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 rounded-xl outline-hidden focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20';
+const answerClass = 'px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 font-bold cursor-pointer disabled:opacity-50';
 const labelClass = 'block mb-1 text-[11px] font-bold text-slate-600 dark:text-slate-300';
 
 /** the first filled lines of a sheet, one of which holds the headers */
@@ -109,9 +111,15 @@ export function StatementReadingPanel({ sheets, table, columns, reading, busy, o
         </p>
       )}
       {reading.sideColumn !== null && (
-        <p role="alert" className="mx-3 mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 leading-6">
-          معلوم نیست ستون «{table.headers[reading.sideColumn] || `ستون ${formatPersianNumber(reading.sideColumn + 1)}`}» واریز و برداشت هر ردیف را می‌گوید یا بدهکار و بستانکار بودن مانده را، پس بعضی ردیف‌ها کنار گذاشته شد. اگر واریز و برداشت را می‌گوید، همان را برای «{STATEMENT_COLUMN_LABELS.direction}» انتخاب کنید.
-        </p>
+        <div role="alert" className="mx-3 mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 leading-6">
+          <p>
+            معلوم نیست ستون «{table.headers[reading.sideColumn] || `ستون ${formatPersianNumber(reading.sideColumn + 1)}`}» واریز و برداشت هر ردیف را می‌گوید یا بدهکار و بستانکار بودن مانده را، پس بعضی ردیف‌ها کنار گذاشته شد. این ستون کدام را می‌گوید؟
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => setColumn('direction', String(reading.sideColumn))} className={answerClass}>واریز یا برداشت بودن ردیف</button>
+            <button type="button" disabled={busy} onClick={() => onColumnsChange(columns, true)} className={answerClass}>بدهکار یا بستانکار بودن مانده</button>
+          </div>
+        </div>
       )}
       {reading.againstBalance && reading.rows.length > 0 && (
         <p role="alert" className="mx-3 mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 leading-6">
