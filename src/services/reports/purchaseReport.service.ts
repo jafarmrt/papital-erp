@@ -44,6 +44,7 @@ function amountsOf(r: Row, withQuantity: boolean): PurchaseAmounts {
     voidedCount: Number(r.voided_count ?? 0),
     voidedQuantity: withQuantity ? str(r.voided_quantity) : null,
     voidedAmount: str(r.voided_amount),
+    laterVoidedCount: Number(r.later_voided_count ?? 0),
     net: net.round(4).toString(),
     averageUnitPrice: withQuantity && priced.isPositive() ? fin(String(r.price_net ?? '0')).divide(priced).round(4).toString() : null,
   };
@@ -122,6 +123,8 @@ async function topEntries(scope: PurchaseScope, dimension: 'supplier' | 'item'):
            COALESCE(SUM(f.sign * f.qty), 0)::text AS quantity, ${PURCHASE_NET_SUM}::text AS net
       FROM purchase_facts f
      GROUP BY ${d.key}
+    -- goods or a supplier that only a void of a locked day brings up are no largest ones
+    HAVING ${PURCHASE_NET_SUM} > 0 OR NOT bool_or(f.voided)
      ORDER BY ${PURCHASE_NET_SUM} DESC, ${d.key} ASC
      LIMIT ${PURCHASE_TOP_COUNT}`);
   return (res.rows as Row[]).map(r => ({

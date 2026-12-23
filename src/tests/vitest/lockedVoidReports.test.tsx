@@ -24,8 +24,8 @@ const base = {
   ledger: null, ledgerUnavailable: 'no_access', unconvertedDocuments: 0,
 };
 const group = { key: '7', label: 'گردنبند', code: 'P-7', unit: 'عدد' };
-const voids = { voidedCount: 1, voidedQuantity: '-4', voidedAmount: '-1200' };
-const none = { voidedCount: 0, voidedQuantity: '0', voidedAmount: '0' };
+const voids = { voidedCount: 1, voidedQuantity: '-4', voidedAmount: '-1200', laterVoidedCount: 0 };
+const none = { voidedCount: 0, voidedQuantity: '0', voidedAmount: '0', laterVoidedCount: 0 };
 
 const sales = (v: typeof voids, vat = v.voidedCount > 0 ? '-120' : '0'): SalesReport => {
   const amounts = {
@@ -50,7 +50,7 @@ const vatRow = (voided: boolean): VatDocumentRow => ({
 const vat = (withVoid: boolean): VatReport => {
   const amounts = {
     invoiceCount: 1, salesBase: '1200', salesVat: '120', returnCount: 0, returnBase: '0', returnVat: '0',
-    voidedCount: withVoid ? 1 : 0, voidedBase: withVoid ? '-1200' : '0', voidedVat: withVoid ? '-120' : '0', netVat: withVoid ? '0' : '120',
+    voidedCount: withVoid ? 1 : 0, voidedBase: withVoid ? '-1200' : '0', voidedVat: withVoid ? '-120' : '0', laterVoidedCount: 0, netVat: withVoid ? '0' : '120',
   };
   return {
     range, list: 'all', rates: [{ ...amounts, key: '10', percent: 10 }], totals: amounts, warnings: { unconverted: 0, rate_mismatch: 0, rate_missing: 0 },
@@ -96,6 +96,21 @@ describe('voids of locked days in the reports', () => {
     expect(cellOf(rates, /^مالیات ابطال/)).toEqual([-120, -120]);
     expect(rates.rows[0]).toHaveLength(rates.columns.length);
     expect(documents.rows.map(r => r[0])).toEqual(['فاکتور فروش', 'ابطال فاکتور فروش']);
+  });
+
+  it('are told on the month that still counts the documents', () => {
+    const later = { ...none, laterVoidedCount: 2 };
+    const months = [<SalesSummary report={sales(later)} money={money} />, <PurchaseSummary report={purchases(later)} money={money} />];
+    const ofVat = vat(false);
+    months.push(<VatDocumentSummary report={{ ...ofVat, totals: { ...ofVat.totals, laterVoidedCount: 2 } }} money={money} />);
+    for (const month of months) {
+      render(month);
+      const note = screen.getByTestId('locked-void-note').textContent ?? '';
+      expect(note).toContain('۲ سند این بازه بعداً باطل شده است');
+      expect(note).not.toContain('اثر آن');
+      expect(screen.queryAllByRole('columnheader', { name: LABEL })).toHaveLength(0);
+      cleanup();
+    }
   });
 
   it('take no room where there is none', () => {

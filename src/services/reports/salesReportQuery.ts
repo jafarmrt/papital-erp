@@ -41,7 +41,7 @@ function baseDocsCte(scope: SalesScope): SQL {
     SELECT b.* FROM (
       SELECT d.id,
              CASE WHEN d.type = 'return' THEN 'return' ELSE 'sale' END AS kind,
-             cd.day, cd.voided,
+             cd.day, cd.voided, cd.later,
              CASE WHEN d.type = 'return' THEN -cd.sign ELSE cd.sign END AS sign,
              COALESCE(d.party_id, (
                SELECT c.id FROM customers c
@@ -54,9 +54,9 @@ function baseDocsCte(scope: SalesScope): SQL {
              NULLIF(d.exchange_rate, 0) AS rate,
              COALESCE(d.vat_amount, 0) AS vat,
              COALESCE(d.service_charge_amount, 0) AS service_charge,
-             CASE WHEN EXISTS (
+             CASE WHEN d.void_counted_online = 1 OR (d.void_counted_on IS NULL AND EXISTS (
                SELECT 1 FROM woocommerce_order_logs w WHERE w.erp_document_id = COALESCE(d.return_of_document_id, d.id)
-             ) THEN 'online' ELSE 'direct' END AS channel
+             )) THEN 'online' ELSE 'direct' END AS channel
         FROM counted_documents cd
         JOIN documents d ON d.id = cd.id
         LEFT JOIN documents o ON o.id = d.return_of_document_id
@@ -120,7 +120,7 @@ export function salesFactsCte(scope: SalesScope): SQL {
   ),
   ${bucketsCte(scope.buckets)},
   sales_facts AS (
-    SELECT sd.id AS doc_id, sd.kind, sd.voided, sd.sign, sd.day, sd.channel, sd.project_id,
+    SELECT sd.id AS doc_id, sd.kind, sd.voided, sd.later, sd.sign, sd.day, sd.channel, sd.project_id,
            CASE WHEN sd.party_id IS NOT NULL THEN 'p' || sd.party_id ELSE 'n' || lower(sd.buyer_name) END AS customer_key,
            COALESCE(c.name, NULLIF(sd.buyer_name, '')) AS customer_label,
            sl.item_id, i.name AS item_name, i.code AS item_code, i.unit AS item_unit,
@@ -176,6 +176,7 @@ export const AMOUNT_COLUMNS = sql`
   COUNT(DISTINCT f.doc_id) ${SALE}::int AS invoice_count,
   COUNT(DISTINCT f.doc_id) ${RETURN}::int AS return_count,
   COUNT(DISTINCT f.doc_id) ${VOIDED}::int AS voided_count,
+  COUNT(DISTINCT f.doc_id) FILTER (WHERE f.later)::int AS later_voided_count,
   COALESCE(SUM(f.qty) ${SALE}, 0)::text AS quantity,
   COALESCE(SUM(f.qty) ${RETURN}, 0)::text AS return_quantity,
   COALESCE(SUM(f.sign * f.qty) ${VOIDED}, 0)::text AS voided_quantity,

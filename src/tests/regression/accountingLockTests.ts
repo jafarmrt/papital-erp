@@ -99,13 +99,26 @@ export async function runAccountingLockTests(shouldRun: ShouldRun): Promise<Test
       if (trace.length !== 1 || trace[0].userId !== holder.userId || !String(trace[0].description).includes(reason)
         || (trace[0].details as { request?: string })?.request !== `POST ${VOUCHERS}`) problems.push(`its trace: ${JSON.stringify(trace)}`);
 
-      // 5) a list of vouchers: the locked one stays with its reason, the others are approved
-      const both = await admin.post(`${VOUCHERS}/batch-approve`, { ids: [written.body.id, later.body.id] });
+      // 5) a draft of a locked day stays there: no edit, no other day, no deletion
+      const draft = `${VOUCHERS}/${written.body.id}`;
+      expect('moving a draft out of the locked days', await viewer.put(draft, { ...voucher(AFTER), version: written.body.version }), 409, 'ACCOUNTS_LOCKED');
+      expect('editing a draft of a locked day', await viewer.put(draft, { ...voucher(INSIDE, 'another text'), version: written.body.version }), 409, 'ACCOUNTS_LOCKED');
+      expect('deleting the locked draft', await viewer.del(draft), 409, 'ACCOUNTS_LOCKED');
+
+      // 6) a list of vouchers: who may write there is asked for one reason before anything of it is approved; for the
+      // others the locked one stays with its reason and the rest is approved
+      const ids = [later.body.id, written.body.id];
+      expect('approving a list with the permission and no reason', await admin.post(`${VOUCHERS}/batch-approve`, { ids }), 409, 'ACCOUNTS_LOCKED');
+      const [{ status }] = await orm.select({ status: journalVouchers.status }).from(journalVouchers).where(eq(journalVouchers.id, later.body.id));
+      if (status !== 'draft') problems.push(`a list that asks for a reason left the first voucher ${status}`);
+      const approver = await sandboxClientWith(['accounting.view', 'accounting.vouchers', 'accounting.vouchers_approve']);
+      const both = await approver.post(`${VOUCHERS}/batch-approve`, { ids });
       expect('approving a list', both, 200);
       if (both.body?.approvedCount !== 1 || both.body?.refused?.[0]?.id !== written.body.id) problems.push(`approving a list gave ${JSON.stringify(both.body)}`);
-      expect('deleting the locked draft', await viewer.del(`${VOUCHERS}/${written.body.id}`), 409, 'ACCOUNTS_LOCKED');
+      const rest = await admin.post(`${VOUCHERS}/batch-approve`, { ids: [written.body.id] }).set(LOCKED_PERIOD_HEADER, encodeLockedPeriodReason(reason));
+      if (rest.body?.approvedCount !== 1) problems.push(`approving the locked one with a reason gave ${JSON.stringify(rest.body)}`);
 
-      // 6) back or off: the reopening permission and a reason
+      // 7) back or off: the reopening permission and a reason
       const now = await read();
       const reopener = await sandboxClientWith(['accounting.view', 'accounting.vouchers', 'accounting.fiscal_reopen']);
       expect('taking it off with the closing permission', await closer.put(LOCK, { lockDate: null, reason, version: now.version }), 403, 'ACCOUNTING_LOCK_FORBIDDEN');

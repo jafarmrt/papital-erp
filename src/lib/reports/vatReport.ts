@@ -105,6 +105,8 @@ export interface VatAmounts {
   voidedCount: number;
   voidedBase: string;
   voidedVat: string;
+  /** v12: how many of the counted documents were voided after the range; the day of the void takes them back */
+  laterVoidedCount: number;
   netVat: string;
 }
 

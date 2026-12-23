@@ -76,7 +76,7 @@ export function SalesSummary({ report, money }: { report: SalesReport; money: Re
         )}
         {comparison && <span>{REPORT_COMPARE_LABELS[comparison.mode]}: {rangeLabel(comparison.range)}</span>}
       </div>
-      <LockedVoidNote count={totals.voidedCount} effect={`${money.format(totals.voidedAmount)}${unit}${vatParts}`} />
+      <LockedVoidNote voided={totals} effect={`${money.format(totals.voidedAmount)}${unit}${vatParts}`} />
       <LedgerCheckPanel
         ledger={report.ledger}
         unavailable={report.ledgerUnavailable}

@@ -36,7 +36,7 @@ function baseDocsCte(scope: PurchaseScope): SQL {
   return sql`${countedDocumentsCte(scope.range, ['receipt', 'purchase'])},
   purchase_base AS (
     SELECT b.* FROM (
-      SELECT d.id, cd.day, cd.sign, cd.voided,
+      SELECT d.id, cd.day, cd.sign, cd.voided, cd.later,
              CASE WHEN ${inRange(sql`d.date`, scope.range)} THEN d.date::date END AS receipt_day,
              COALESCE(d.party_id, (
                SELECT c.id FROM customers c
@@ -116,7 +116,7 @@ export function purchaseFactsCte(scope: PurchaseScope): SQL {
   ${correctionsCte(scope)},
   ${bucketsCte(scope.buckets)},
   purchase_facts AS (
-    SELECT pd.id AS doc_id, pd.day, pd.sign, pd.voided,
+    SELECT pd.id AS doc_id, pd.day, pd.sign, pd.voided, pd.later,
            CASE WHEN pd.party_id IS NOT NULL THEN 'p' || pd.party_id ELSE 'n' || lower(pd.supplier_name) END AS supplier_key,
            COALESCE(c.name, NULLIF(pd.supplier_name, '')) AS supplier_label,
            pl.item_id, i.name AS item_name, i.code AS item_code, i.unit AS item_unit,
@@ -136,7 +136,7 @@ export function purchaseFactsCte(scope: PurchaseScope): SQL {
       LEFT JOIN purchase_buckets bk ON pd.day BETWEEN bk.from_day AND bk.to_day
     ${lineWhere}
     UNION ALL
-    SELECT NULL::int AS doc_id, pl.day, 1, false,
+    SELECT NULL::int AS doc_id, pl.day, 1, false, false,
            CASE WHEN pl.party_id IS NOT NULL THEN 'p' || pl.party_id ELSE 'n' || lower(pl.supplier_name) END,
            COALESCE(c.name, NULLIF(pl.supplier_name, '')),
            pl.item_id, i.name, i.code, i.unit, btrim(COALESCE(i.category, '')), bk.key,
@@ -176,6 +176,7 @@ export const PURCHASE_DIMENSION_SQL: Record<PurchaseDimension, PurchaseDimension
 export const purchaseAmountColumns = (byPeriod = false): SQL => sql`
   COUNT(DISTINCT f.doc_id) FILTER (WHERE NOT f.voided)::int AS document_count,
   COUNT(DISTINCT f.doc_id) FILTER (WHERE f.voided)::int AS voided_count,
+  COUNT(DISTINCT f.doc_id) FILTER (WHERE f.later)::int AS later_voided_count,
   COALESCE(SUM(f.qty) FILTER (WHERE NOT f.voided), 0)::text AS quantity,
   COALESCE(-SUM(f.qty) FILTER (WHERE f.voided), 0)::text AS voided_quantity,
   COALESCE(SUM(f.gross) FILTER (WHERE NOT f.voided), 0)::text AS gross,

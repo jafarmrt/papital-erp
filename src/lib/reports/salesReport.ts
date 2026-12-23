@@ -91,6 +91,8 @@ export interface SalesAmounts {
   voidedCount: number;
   voidedQuantity: string | null;
   voidedAmount: string;
+  /** v12: how many of the counted documents were voided after the range; the day of the void takes them back */
+  laterVoidedCount: number;
   netAfterReturns: string;
   /** بهای فروش منهای بهای برگشت؛ فقط برای خواننده بهای کالا */
   cost: string | null;

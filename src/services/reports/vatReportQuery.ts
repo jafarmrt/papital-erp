@@ -18,7 +18,7 @@ import { voucherChainCte } from './voucherChain.js';
  * - هشدار: درصد مثبت با مالیاتی جز گرد(خالص × درصد ÷ ۱۰۰) به کوچک‌ترین واحد ارز سند (TD-382)؛ مالیات بی درصد؛ فاکتور
  *   ریالی با مبلغ خالص و بی مالیات. برگشت مالیات را به نسبت از فاکتور مرجع می‌گیرد (TD-774)، پس درصدش سنجیده نمی‌شود.
  * - v12: a document voided after its day was locked stays there and has a second row on the day of the void (`voided`), which
- *   takes its base and VAT back (`countedDocuments.ts`). Its percent was checked on its own day, so that row has no warning of it.
+ *   takes its base and VAT back (`countedDocuments.ts`). What is wrong with it was told on its own day, so that row has no warning.
  * - دفتر (`vatLedgerRowsCte`): ردیف زنده سند زنده (پیش‌نویس، تأییدشده و دائم) روی حساب مالیات و زیرحساب‌هایش، به تاریخ
  *   سند حسابداری، مبلغ به ریال (TD-260)؛ اسناد بستن سال و افتتاحیه پس از آن (`source_fiscal_year`) شمرده نمی‌شوند.
  *   منبع: سند فروش یا برگشت (`source_document_id`)، خزانه و چک (`source_cheque_id`، یا ردیف خزانه یا چکی که به این سند
@@ -31,7 +31,7 @@ const isoDay = sql`COALESCE(erp_text_date_to_iso(journal_vouchers.date), journal
 function vatDocsCte(range: ReportRange): SQL {
   return sql`${countedDocumentsCte(range, ['invoice', 'proforma', 'return'])},
   vat_base AS (
-    SELECT d.id, cd.voided,
+    SELECT d.id, cd.voided, cd.later,
            CASE WHEN d.type = 'return' THEN -cd.sign ELSE cd.sign END AS sign,
            CASE WHEN d.type = 'return' THEN 'return' ELSE 'sale' END AS kind,
            d.ref_number,
@@ -57,15 +57,16 @@ function vatDocsCte(range: ReportRange): SQL {
            CASE WHEN b.currency = 'IRR' THEN b.net_own WHEN b.rate IS NULL THEN NULL ELSE ROUND(b.net_own * b.rate, 0) END AS net,
            CASE WHEN b.currency = 'IRR' THEN b.vat_own WHEN b.rate IS NULL THEN NULL ELSE ROUND(b.vat_own * b.rate, 0) END AS vat,
            CASE WHEN b.percent = 0 AND b.vat_own <> 0 THEN 'unknown' ELSE (b.percent::float8)::text END AS rate_key,
-           CASE WHEN b.kind = 'sale' AND NOT b.voided AND b.percent > 0
+           CASE WHEN b.kind = 'sale' AND b.percent > 0
                 THEN ROUND(b.net_own * b.percent / 100, CASE WHEN b.currency = 'IRR' THEN 0 ELSE 2 END) END AS expected_vat_own
       FROM vat_base b
   ),
   vat_flagged AS (
     SELECT v.*,
-           CASE WHEN NOT v.converted THEN 'unconverted'
+           CASE WHEN v.voided THEN NULL
+                WHEN NOT v.converted THEN 'unconverted'
                 WHEN v.expected_vat_own IS NOT NULL AND v.vat_own <> v.expected_vat_own THEN 'rate_mismatch'
-                WHEN v.kind = 'sale' AND NOT v.voided AND v.percent = 0 AND v.vat_own <> 0 THEN 'rate_missing'
+                WHEN v.kind = 'sale' AND v.percent = 0 AND v.vat_own <> 0 THEN 'rate_missing'
            END AS warning
       FROM vat_docs v
   )`;
@@ -82,6 +83,7 @@ export function vatRatesSql(range: ReportRange): SQL {
            COALESCE(SUM(f.net) FILTER (WHERE f.kind = 'return' AND NOT f.voided), 0)::text AS return_base,
            COALESCE(SUM(f.vat) FILTER (WHERE f.kind = 'return' AND NOT f.voided), 0)::text AS return_vat,
            COUNT(*) FILTER (WHERE f.voided)::int AS voided_count,
+           COUNT(*) FILTER (WHERE f.later)::int AS later_voided_count,
            COALESCE(SUM(f.sign * f.net) FILTER (WHERE f.voided), 0)::text AS voided_base,
            COALESCE(SUM(f.sign * f.vat) FILTER (WHERE f.voided), 0)::text AS voided_vat
       FROM vat_flagged f

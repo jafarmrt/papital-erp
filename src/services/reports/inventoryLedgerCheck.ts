@@ -33,7 +33,7 @@ export async function inventoryLedgerCheck(request: { asOf: string; reportNet: s
   );
   const check = await ledgerCheck(
     { range: { from: null, to: request.asOf }, currency: 'all', reportNet: request.reportNet, voidedLimit: request.voidedLimit },
-    { onAccounts: onAccounts ?? sql`false`, side: 'debit' },
+    { onAccounts: onAccounts ?? sql`false`, side: 'debit', countsLockedVoids: true },
   );
   return { ...check, tolerance: Math.max(check.tolerance, INVENTORY_RECONCILIATION_TOLERANCE + Math.ceil(fin(allowance).toNumber())) };
 }

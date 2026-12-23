@@ -42,6 +42,7 @@ function amountsOf(r: Row): VatAmounts {
     returnBase: str(r.return_base),
     returnVat: returnVat.round(4).toString(),
     voidedCount: Number(r.voided_count ?? 0),
+    laterVoidedCount: Number(r.later_voided_count ?? 0),
     voidedBase: str(r.voided_base),
     voidedVat: voidedVat.round(4).toString(),
     netVat: salesVat.subtract(returnVat).add(voidedVat).round(4).toString(),
@@ -63,6 +64,7 @@ function sumAmounts(rows: VatAmounts[]): VatAmounts {
   let invoiceCount = 0;
   let returnCount = 0;
   let voidedCount = 0;
+  let laterVoidedCount = 0;
   let voidedBase = fin(0);
   let voidedVat = fin(0);
   for (const r of rows) {
@@ -73,6 +75,7 @@ function sumAmounts(rows: VatAmounts[]): VatAmounts {
     invoiceCount += r.invoiceCount;
     returnCount += r.returnCount;
     voidedCount += r.voidedCount;
+    laterVoidedCount += r.laterVoidedCount;
     voidedBase = voidedBase.add(r.voidedBase);
     voidedVat = voidedVat.add(r.voidedVat);
   }
@@ -84,6 +87,7 @@ function sumAmounts(rows: VatAmounts[]): VatAmounts {
     returnBase: returnBase.round(4).toString(),
     returnVat: returnVat.round(4).toString(),
     voidedCount,
+    laterVoidedCount,
     voidedBase: voidedBase.round(4).toString(),
     voidedVat: voidedVat.round(4).toString(),
     netVat: salesVat.subtract(returnVat).add(voidedVat).round(4).toString(),

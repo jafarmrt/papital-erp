@@ -3,7 +3,7 @@ import { assertProjectNotCancelled } from '../accounting/projectCancelledGuard.j
 import { eq, ne, and, inArray, isNull, sql } from 'drizzle-orm';
 import { type DbExecutor, type DbTransaction } from '../../db/drizzle.js';
 import { documents, documentItems, items, transactions, journalVouchers, productionProjects } from '../../db/schema.js';
-import { businessNowIsoDateTime, businessTodayIsoDate, resolveJalaliFiscalYear } from '../../lib/businessClock.js';
+import { businessNowIsoDateTime, resolveJalaliFiscalYear } from '../../lib/businessClock.js';
 import { resolveDocumentVat } from './documentVat.js';
 import { resolveDocumentExchangeRate, stockUnitPriceInIrr } from './documentExchangeRate.js';
 import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
@@ -380,6 +380,7 @@ export class DocumentLifecycleService {
       const reversalEvent = await recordVoidEvents(tx, doc, deletedByUser);
       // V10-1.1: زمان حذف/برگشت‌ها از ساعت توافقی (بدون Z تا مقایسه لغوی ستون date سازگار بماند)
       const nowIso = await businessNowIsoDateTime();
+      const today = nowIso.slice(0, 10); // one day for the Kardex, the vouchers and the reports, also over midnight
 
       // Fetch active document items before soft-deleting
       const docLines = await tx.select().from(documentItems).where(and(eq(documentItems.documentId, id), eq(documentItems.isDeleted, 0)));
@@ -498,17 +499,17 @@ export class DocumentLifecycleService {
         for (const lv of linkedVouchers) {
           const { action } = await VoucherService.voidSourceVoucher({
             voucherId: lv.id,
-            date: await businessTodayIsoDate(),
+            date: today,
             reason: documentVoidVoucherReason(doc.type, doc.refNumber || String(id)), // TD-1241: the type's Persian name, never its code
             username: deletedByUser,
             externalTx: tx,
           });
           voucherActions.push(action);
         }
-        await postPriceShareReturn(tx, { sourceId: id, refNumber: doc.refNumber || String(id), date: await businessTodayIsoDate(), username: deletedByUser }, returnedShares);
+        await postPriceShareReturn(tx, { sourceId: id, refNumber: doc.refNumber || String(id), date: today, username: deletedByUser }, returnedShares);
         // v10.0.84 (TD-1147, ت۱۵ الف): the value left behind goes to «کسری و اضافات انبار» as a draft voucher
         await postVoidResidueVoucher({
-          documentId: id, refNumber: doc.refNumber || String(id), date: await businessTodayIsoDate(), username: deletedByUser,
+          documentId: id, refNumber: doc.refNumber || String(id), date: today, username: deletedByUser,
         }, residues, tx);
       }
 
@@ -518,7 +519,7 @@ export class DocumentLifecycleService {
         await assertProjectWipStaysCovered(tx, Number(doc.projectId), 'remittance');
       }
 
-      const voidCountedOn = await countVoidOnItsOwnDay(tx, doc, { lineIds: docLines.map(l => l.id), voucherActions, today: await businessTodayIsoDate() });
+      const voidCountedOn = await countVoidOnItsOwnDay(tx, doc, { lineIds: docLines.map(l => l.id), voucherActions, today });
 
       // 5. Audit log — v8.0.77 (TD-324): در همان تراکنش (پیش‌تر اتصال دوم استخر و ردیف ممیزی ماندگار حتی با برگشت ابطال)
       // v9.0.337 (TD-785): تنها ردیف ابطال (مسیر کاربر دیگر ردیف دومی نمی‌نویسد)، با سند پیش از ابطال از پایگاه‌داده

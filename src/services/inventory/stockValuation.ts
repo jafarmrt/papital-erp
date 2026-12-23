@@ -36,6 +36,10 @@ interface StockedItem extends Record<string, unknown> {
 /** items read in one query of the Kardex, so a long history never stands in memory at once */
 const ITEMS_PER_READ = 100;
 
+/** a row of a document voided after its own day was locked, on a day before the void: `countedUntil` of `stockDayValue` */
+const standsOn = (asOf: string) => sql`t.reversal_of_id IS NULL
+                AND EXISTS (SELECT 1 FROM documents d WHERE d.id = t.document_id AND d.void_counted_on > ${asOf})`;
+
 /** items with a balance in some place at the end of the day, deleted ones too */
 async function stockedItems(asOf: string, category: string | null): Promise<StockedItem[]> {
   const res = await orm.execute(sql`
@@ -45,7 +49,7 @@ async function stockedItems(asOf: string, category: string | null): Promise<Stoc
      WHERE i.id IN (
              SELECT t.item_id
                FROM transactions t
-              WHERE ${LEDGER_ROW_FILTER} AND t.date < (${asOf}::date + 1)
+              WHERE ((${LEDGER_ROW_FILTER}) OR (${standsOn(asOf)})) AND t.date < (${asOf}::date + 1)
               GROUP BY t.item_id, COALESCE(t.location, '')
              HAVING SUM(CASE WHEN t.type IN ('in', 'transfer_in') THEN t.quantity
                              WHEN t.type IN ('out', 'transfer_out') THEN -t.quantity
@@ -64,7 +68,7 @@ async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]
            CASE WHEN t.document_type IN ('receipt', 'purchase') THEN COALESCE((
              SELECT bool_and(COALESCE(l.unit_price, 0) * l.quantity - COALESCE(l.discount, 0) <= 0)
                FROM document_items l
-              WHERE l.document_id = t.document_id AND l.item_id = t.item_id AND l.is_deleted = 0), false) ELSE false END AS is_free,
+              WHERE l.document_id = t.document_id AND l.item_id = t.item_id AND (l.is_deleted = 0 OR l.void_counted = 1)), false) ELSE false END AS is_free,
            CASE WHEN t.type = 'value' THEN (
              SELECT to_char(MIN(v.date), 'YYYY-MM-DD')
                FROM purchase_correction_lines cl
@@ -72,8 +76,15 @@ async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]
                JOIN documents d ON d.id = pc.document_id AND d.is_deleted = 1
                JOIN transactions o ON o.document_id = d.id
                JOIN transactions v ON v.reversal_of_id = o.id AND v.is_deleted = 0
-              WHERE cl.transaction_id = t.id) END AS voided_day
+              WHERE cl.transaction_id = t.id) END AS voided_day,
+           COALESCE(CASE WHEN t.type = 'value' THEN (
+             SELECT MIN(d.void_counted_on)
+               FROM purchase_correction_lines cl
+               JOIN purchase_corrections pc ON pc.id = cl.correction_id
+               JOIN documents d ON d.id = pc.document_id
+              WHERE cl.transaction_id = t.id) END, own.void_counted_on) AS counted_until
       FROM transactions t
+      LEFT JOIN documents own ON own.id = t.document_id AND t.reversal_of_id IS NULL
      WHERE t.item_id IN (${sql.join(itemIds.map(id => sql`${id}`), sql`, `)})
      ORDER BY t.item_id, t.id`);
   const byItem = new Map<number, KardexDayRow[]>();
@@ -94,6 +105,7 @@ async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]
       isOpening: r.is_opening === true,
       isFree: r.is_free === true,
       voidedDay: r.voided_day ? String(r.voided_day) : null,
+      countedUntil: r.counted_until ? String(r.counted_until) : null,
     };
     const list = byItem.get(row.itemId);
     if (list) list.push(row);

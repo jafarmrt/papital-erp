@@ -43,7 +43,7 @@ const SUMMER = { from: iso('1405/04/01'), to: iso('1405/06/31') };
 function amounts(over: Partial<VatAmounts> = {}): VatAmounts {
   return {
     invoiceCount: 2, salesBase: '4100000', salesVat: '415000', returnCount: 1, returnBase: '900000', returnVat: '90000',
-    voidedCount: 0, voidedBase: '0', voidedVat: '0', netVat: '325000', ...over,
+    voidedCount: 0, voidedBase: '0', voidedVat: '0', laterVoidedCount: 0, netVat: '325000', ...over,
   };
 }
 

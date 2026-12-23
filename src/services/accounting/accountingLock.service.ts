@@ -72,27 +72,31 @@ async function auditLockedWrite(tx: DbExecutor, day: string, lockDate: string, r
  * Why nothing may be recorded on this day, or null. A user who may write there and gave a reason gets null, and the write is
  * audited when `tx` is given.
  */
-export async function lockedPeriodRefusal(date: string, tx?: DbExecutor): Promise<{ message: string; lockDate: string } | null> {
+export async function lockedPeriodRefusal(
+  date: string, tx?: DbExecutor,
+): Promise<{ message: string; lockDate: string; /** the user may write there and gave no reason yet */ reasonOpens: boolean } | null> {
   const day = normalizeDateToDbTimestamp(date).slice(0, 10);
   if (!day) return null;
   const row = tx ? await lockRow(tx, 'share') : await lockRow(orm, null);
   const lockDate = row?.lockDate;
   if (!lockDate || day > lockDate) return null;
   const { lockedPeriodReason: reason, previewOnly, role } = getRequestContext() ?? {};
-  if ((reason || previewOnly) && await can({ role }, LOCKED_PERIOD_PERMISSION)) {
+  const mayWrite = await can({ role }, LOCKED_PERIOD_PERMISSION);
+  if (mayWrite && (reason || previewOnly)) {
     if (tx && reason && !previewOnly) await auditLockedWrite(tx, day, lockDate, reason);
     return null;
   }
   return {
     lockDate,
+    reasonOpens: mayWrite,
     message: `حساب‌ها تا ${faDay(lockDate)} قفل است و با تاریخ ${faDay(day)} چیزی ثبت، تأیید یا حذف نمی‌شود. تاریخ را پس از آن بگذارید؛ `
       + 'اگر باید در همان روز بماند، کسی که مجوز «ثبت پیش از تاریخ قفل» دارد آن را با نوشتن دلیل انجام می‌دهد.',
   };
 }
 
-/** Whether the day is inside the locked period, whoever asks */
-export async function isLockedDay(day: string, tx: DbExecutor): Promise<boolean> {
-  const row = await lockRow(tx, 'share');
+/** Whether the day is inside the locked period, whoever asks. A preview reads it without holding the row. */
+export async function isLockedDay(day: string, db: DbExecutor, { hold = true }: { hold?: boolean } = {}): Promise<boolean> {
+  const row = await lockRow(db, hold ? 'share' : null);
   return Boolean(row?.lockDate && day <= row.lockDate);
 }
 

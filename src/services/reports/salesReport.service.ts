@@ -47,6 +47,7 @@ function amountsOf(r: Row, withQuantity: boolean, withCost: boolean): SalesAmoun
     voidedCount: Number(r.voided_count ?? 0),
     voidedQuantity: withQuantity ? str(r.voided_quantity) : null,
     voidedAmount: str(r.voided_amount),
+    laterVoidedCount: Number(r.later_voided_count ?? 0),
     netAfterReturns: netAfter.round(4).toString(),
     cost: withCost ? str(r.cost) : null,
     grossProfit: withCost ? profit.round(4).toString() : null,
@@ -154,6 +155,8 @@ async function topEntries(scope: SalesScope, dimension: 'item' | 'customer'): Pr
            ${NET_QUANTITY_SUM}::text AS quantity, ${NET_AFTER_SUM}::text AS net_after
       FROM sales_facts f
      GROUP BY ${d.key}
+    -- goods or a customer that only a void of a locked day brings up are no best ones
+    HAVING ${NET_AFTER_SUM} > 0 OR NOT bool_or(f.voided)
      ORDER BY ${NET_AFTER_SUM} DESC, ${d.key} ASC
      LIMIT ${SALES_TOP_COUNT}`);
   return (res.rows as Row[]).map(r => {

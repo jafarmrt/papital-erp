@@ -82,6 +82,8 @@ export interface PurchaseAmounts {
   voidedCount: number;
   voidedQuantity: string | null;
   voidedAmount: string;
+  /** v12: how many of the counted documents were voided after the range; the day of the void takes them back */
+  laterVoidedCount: number;
   net: string;
   /** خرید خالص ÷ مقدار، چهار رقم اعشار؛ فقط همراه مقدار و وقتی مقدار صفر نیست. v12: with the corrections of its own receipts */
   averageUnitPrice: string | null;

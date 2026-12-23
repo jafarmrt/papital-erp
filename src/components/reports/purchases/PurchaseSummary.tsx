@@ -45,11 +45,11 @@ export function PurchaseSummary({ report, money }: { report: PurchaseReport; mon
         )}
       </div>
       <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-2 border border-slate-200/70 dark:border-slate-700/70">
-        رسید و سند خرید قطعی و باطل‌نشده به تاریخ خود سند؛ پیش‌فاکتور و پیش‌نویس خرید شمرده نمی‌شوند. کالای اهدایی فقط در مقدار
+        رسید و سند خرید قطعی به تاریخ خود سند، بی سندهای باطل‌شده (جز آنچه پس از قفل حساب‌ها باطل شده)؛ پیش‌فاکتور و پیش‌نویس خرید شمرده نمی‌شوند. کالای اهدایی فقط در مقدار
         می‌آید و برنامه سند برگشت از خرید ندارد. قیمتی که بعد از ورود کالا اصلاح شده در ماه خود اصلاح در خرید خالص آمده است.
         {comparison && ` ${REPORT_COMPARE_LABELS[comparison.mode]}: ${rangeLabel(comparison.range)}`}
       </p>
-      <LockedVoidNote count={totals.voidedCount} effect={money.format(totals.voidedAmount) + unit} />
+      <LockedVoidNote voided={totals} effect={money.format(totals.voidedAmount) + unit} />
       <LedgerCheckPanel
         ledger={report.ledger}
         unavailable={report.ledgerUnavailable}

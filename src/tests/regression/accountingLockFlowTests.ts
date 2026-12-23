@@ -1,9 +1,10 @@
 import type { TestCaseResult } from '../types.js';
-import { LOCKED_PERIOD_HEADER, encodeLockedPeriodReason } from '../../lib/accounting/accountingLock.js';
+import { LOCKED_PERIOD_HEADER, LOCKED_PERIOD_PERMISSION, encodeLockedPeriodReason } from '../../lib/accounting/accountingLock.js';
 import { createHarness, type Harness } from '../security/workflowTestHarness.js';
 import { cashLedger, daysBefore } from './agingTestKit.js';
-import { brief } from './documentEntryTests.js';
-import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase } from './fiscalClosingTests.js';
+import { RATE, makeOldStyle, openingRows, rialOf } from './bankOpeningRateTests.js';
+import { brief, docVersion } from './documentEntryTests.js';
+import { type ShouldRun, accountIdsByCode, assertNoProblems, inFiscalSandbox, runCase } from './fiscalClosingTests.js';
 import { flowSetup } from './purchaseCorrectionFlowTests.js';
 import type { Q } from './purchaseCorrectionV12Tests.js';
 
@@ -72,16 +73,83 @@ async function lockedFlows(h: Harness, wrong: string[]): Promise<string> {
   return 'every way into the locked days is refused, and the reason of the one exception is kept';
 }
 
+/** What leaves a locked day, or is corrected there, without being written on it */
+async function leavingCase(h: Harness, wrong: string[]): Promise<string> {
+  const { s, is, ok } = await flowSetup(h, wrong);
+  const { orm } = await import('../../db/drizzle.js');
+  const { getDefaultWarehouseCode } = await import('../../services/inventory/warehouseResolver.js');
+  const { ItemCatalogService } = await import('../../services/items/itemCatalog.service.js');
+  const { withdrawUnapprovedOpening } = await import('../../services/inventory/itemOpeningWithdraw.js');
+  const { default: request } = await import('supertest');
+  const day = (n: number) => daysBefore(s.f.today, n);
+  const [lockedTo, inside, open] = [day(20), day(25), day(5)];
+  const send = (method: 'post' | 'delete', url: string, body: object, reason?: string, by = h.admin) => {
+    const req = request(h.app as never)[method](url).set('Cookie', by.cookie).set('x-csrf-token', by.csrfToken);
+    return (reason ? req.set(LOCKED_PERIOD_HEADER, encodeLockedPeriodReason(reason)) : req).send(body);
+  };
+  const code = (res: { status: number; body?: unknown }) => (res.status < 300 ? 'done' : `${res.status} ${(res.body as { code?: string })?.code}`);
+
+  // opening stock on a locked day, with and without a voucher; the opening balance of a dollar account; an invoice
+  const main = String(await getDefaultWarehouseCode(orm));
+  const define = async (name: string) => Number((await orm.transaction(tx => ItemCatalogService.createItem({
+    type: 'raw_material', code: `LK-${h.tag}-${name}`, name: `ERP-TEST-MARKER ${name} ${h.tag}`, unit: 'عدد', category: '', weighted_average_cost: 1500, [`stock_${main}`]: 4,
+  }, { username: 'reg' }, tx, { canEnterStock: true }))).insertedId);
+  const [rejected, old] = [await define('rejected'), await define('old')];
+  await h.q('UPDATE transactions SET date = $1 WHERE item_id = ANY($2)', [inside, [rejected, old]]);
+  const acc = await accountIdsByCode('1004');
+  const dollars = await h.post('/api/accounting/bank-accounts', { title: `ERP-TEST-MARKER dollars ${h.tag}`, type: 'bank', currency: 'USD', accountId: acc['1004'], initialBalance: 1000, openingExchangeRate: RATE, openingDate: inside });
+  const bankId = Number((dollars.body as { id?: number }).id);
+  const opening = await makeOldStyle(bankId, 'approved');
+  const item = await s.item('product');
+  await s.post('receipt', [{ itemId: item, quantity: 10, unit_price: 3 * M }], { date: day(40) });
+  const invoice = await s.post('invoice', [{ itemId: item, quantity: 2, unit_price: 5 * M }], { date: day(35) });
+  const draft = Number(((await h.post('/api/documents', s.f.doc('invoice', 'draft', [{ itemId: item, quantity: 1, unit_price: 5 * M, location: s.f.wh }], { date: open }))).body as { docId?: number }).docId);
+  const waiting = await h.q(`SELECT id FROM journal_vouchers WHERE status = 'draft' AND is_deleted = 0`);
+  await ok('approving the vouchers', h.post('/api/accounting/vouchers/batch-approve', { ids: waiting.map(v => Number(v.id)) }));
+  await ok('locking', h.put('/api/accounting/lock', { lockDate: lockedTo, version: 1 }));
+
+  // a draft document is not moved onto a locked day; from one open day to another it is
+  const move = async (date: string) => code(await h.put(`/api/documents/${draft}`, { ...s.f.doc('invoice', 'draft', [{ itemId: item, quantity: 1, unit_price: 5 * M, location: s.f.wh }], { date }), version: await docVersion(h, draft) }));
+  is('moving a draft invoice onto a locked day', await move(inside), '409 ACCOUNTS_LOCKED');
+  is('moving it to another open day', await move(day(4)), 'done');
+
+  // opening stock leaves the Kardex of its own day, so both ways to take it back ask the reason
+  const stock = async (id: number) => Number((await h.q('SELECT current_stock::float8 AS n FROM items WHERE id = $1', [id]))[0].n);
+  const reject = await orm.transaction(tx => withdrawUnapprovedOpening(tx, rejected)).then(() => 'withdrawn', (err: { code?: string }) => String(err.code));
+  is('rejecting an item with opening stock of a locked day', `${reject}, ${await stock(rejected)}`, 'ACCOUNTS_LOCKED, 4');
+  const withdraw = '/api/inventory/history-import/old-openings/withdraw';
+  is('taking old opening stock back', `${code(await send('post', withdraw, { itemIds: [old] }))}, ${await stock(old)}`, '409 ACCOUNTS_LOCKED, 4');
+  is('with a reason', `${code(await send('post', withdraw, { itemIds: [old] }, 'موجودی با اکسل وارد می‌شود'))}, ${await stock(old)}`, 'done, 0');
+
+  // the opening balance of a locked day is corrected today, as in a closed year, and asks nothing
+  is('a rate for the opening balance of a locked day', code(await h.put(`/api/accounting/bank-accounts/${bankId}`, { openingExchangeRate: RATE })), 'done');
+  const corrections = await h.q(`SELECT DISTINCT date FROM journal_vouchers WHERE id = ANY($1)`, [(await openingRows(bankId)).map(r => r.voucherId).filter(id => id !== opening)]);
+  is('its correction', `${corrections.map(c => c.date).join()} ${rialOf(await openingRows(bankId))}`, `${s.f.today} ${1000 * RATE}`);
+
+  // an older voucher only names its document, so it can be reversed by hand; a reversal that waits on a locked day gives way
+  // to the void of the document only with a reason
+  const [{ id: voucherId }] = await h.q('UPDATE journal_vouchers SET source_document_id = NULL WHERE source_document_id = $1 AND is_deleted = 0 RETURNING id', [invoice]);
+  const maker = await h.sessionWith(['accounting.view', 'accounting.vouchers', 'accounting.control_adjustment', LOCKED_PERIOD_PERMISSION]);
+  await ok('a reversal dated on a locked day, with a reason', send('post', `/api/accounting/vouchers/${voucherId}/reverse`, { date: inside, reason: 'wrong price' }, 'برگشت جامانده', maker));
+  is('voiding the invoice', code(await h.del(`/api/documents/${invoice}`)), '409 ACCOUNTS_LOCKED');
+  is('voiding it with a reason', code(await send('delete', `/api/documents/${invoice}`, {}, 'برگشت پیش‌نویس کنار می‌رود')), 'done');
+  return 'nothing leaves a locked day without a reason, and an opening balance is corrected on an open day';
+}
+
 /** The lock date of the accounts seen from the other parts of the app: documents, stock, money and cheques. */
 export async function runAccountingLockFlowTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   const results: TestCaseResult[] = [];
-  const id = 'reg_accounting_lock_flows_v12';
-  if (shouldRun(id, 'accounting', 'lock', 'documents', 'treasury', 'package7')) {
-    await runCase(results, id, 'v12: on a locked day no document, stock movement, money or cheque is recorded, a preview still shows its outcome, and the void of an old invoice is dated today', () => inFiscalSandbox(async () => {
+  const cases: Array<[string, string, (h: Harness, wrong: string[]) => Promise<string>]> = [
+    ['reg_accounting_lock_flows_v12', 'v12: on a locked day no document, stock movement, money or cheque is recorded, a preview still shows its outcome, and the void of an old invoice is dated today', lockedFlows],
+    ['reg_accounting_lock_leaving_v12', 'v12: opening stock and a waiting reversal leave a locked day only with a reason, a draft document is not moved onto one, and an opening balance of a locked day is corrected today', leavingCase],
+  ];
+  for (const [id, name, run] of cases) {
+    if (!shouldRun(id, 'accounting', 'lock', 'documents', 'treasury', 'package7')) continue;
+    await runCase(results, id, name, () => inFiscalSandbox(async () => {
       const h = await createHarness();
       const wrong: string[] = [];
       try {
-        const details = await lockedFlows(h, wrong);
+        const details = await run(h, wrong);
         assertNoProblems(wrong);
         return details;
       } finally {

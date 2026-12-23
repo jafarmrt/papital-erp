@@ -49,6 +49,7 @@ import { assertReturnPartyOfInvoice, hasPricedLine, linkKnownDocumentParty, pars
 import { documentAuditSnapshot, logDocumentCreated, type DocumentAuditActor, type DocumentAuditChange } from './documentAudit.js';
 import { assertLiveRecipient, documentRecipientInput } from './documentRecipient.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
+import { assertAfterAccountingLock } from '../accounting/accountingLock.service.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { assertRecordVersion } from '../recordVersion.js';
 import { documentProjectInput, editedDocumentProject, lockLinkedProject } from './documentProjectLink.js';
@@ -184,6 +185,9 @@ export class DocumentCreationService {
       if (existingDoc.type !== 'proforma' && (status || existingDoc.status) !== 'proforma'
         && (existingDoc.status === 'proforma' || resolveJalaliFiscalYear(draftDate) !== resolveJalaliFiscalYear(existingDoc.date))) {
         await FiscalPeriodService.assertOpen(draftDate, tx);
+      } else if (existingDoc.type !== 'proforma' && existingDoc.status !== 'proforma' && draftDate.slice(0, 10) !== existingDoc.date.slice(0, 10)) {
+        // v12: nor onto a locked day of its own year
+        await assertAfterAccountingLock(draftDate, tx);
       }
       if (newDocDate) {
         const newFiscalYear = resolveJalaliFiscalYear(newDocDate);

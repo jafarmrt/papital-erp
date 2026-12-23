@@ -14,6 +14,7 @@ import { requireStorageDate } from '../../lib/storageDate.js';
 import { NotFoundError, ValidationError, UnbalancedVoucherError, BusinessLogicError, ConflictError, ForbiddenError } from '../../errors/customErrors.js';
 import { voucherAuditSnapshot } from './accountingAudit.js';
 import { FiscalPeriodService } from './fiscalPeriod.service.js';
+import { ACCOUNTS_LOCKED } from '../../lib/accounting/accountingLock.js';
 import { lockedPeriodRefusal } from './accountingLock.service.js';
 import { AttachmentStorageService } from '../attachments/attachmentStorage.service.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
@@ -87,7 +88,10 @@ export class VoucherService {
    */
   private static async lockedDayRefusal(date: string, tx: DbExecutor): Promise<string | null> {
     await this.checkFiscalPeriodOpen(date, tx, { yearEnd: true });
-    return (await lockedPeriodRefusal(date, tx))?.message ?? null;
+    const refusal = await lockedPeriodRefusal(date, tx);
+    // who may write there is asked for one reason for the whole list, before anything of it is done
+    if (refusal?.reasonOpens) throw new ConflictError(refusal.message, { lockDate: refusal.lockDate }, ACCOUNTS_LOCKED);
+    return refusal?.message ?? null;
   }
 
   /**
@@ -479,11 +483,11 @@ export class VoucherService {
 
       const updatedDate = data.date ? (requireStorageDate(data.date, 'تاریخ سند') || undefined) : undefined;
 
+      // v12: a draft leaves its day as much as it enters one, so both must be open
+      await this.checkFiscalPeriodOpen(existing.date, tx);
       if (updatedDate) {
-        await this.checkFiscalPeriodOpen(updatedDate, tx);
+        if (updatedDate !== existing.date) await this.checkFiscalPeriodOpen(updatedDate, tx);
         if (data.manualEntry) await assertManualVoucherDate(tx, updatedDate, 'تاریخ سند');
-      } else {
-        await this.checkFiscalPeriodOpen(existing.date, tx);
       }
 
       let sumDebit = fin(existing.totalDebit);
@@ -632,6 +636,7 @@ export class VoucherService {
     // v12: a manual reversal that still waits for approval gives way to the void of the source, which reverses the voucher now
     const waiting = await this.findActiveReversal(tx, existing, { lock: true });
     if (waiting?.status === 'draft') {
+      await this.checkFiscalPeriodOpen(waiting.date, tx);
       const before = voucherAuditSnapshot(await this.getJournalVoucherById(waiting.id, tx));
       await tx.update(journalVouchers).set({ isDeleted: 1 }).where(eq(journalVouchers.id, waiting.id));
       await tx.update(journalVoucherItems).set({ isDeleted: 1 })
@@ -668,8 +673,8 @@ export class VoucherService {
    * بار برمی‌گرداند. فراخواننده سند مبدأ را پیش‌تر در همان تراکنش FOR UPDATE قفل کرده است.
    * v12: `lock` locks the reversal too, for the caller that removes a draft one which may be on its way to approval
    */
-  private static async findActiveReversal(tx: DbExecutor, original: { id: number; voucherNumber: string | number }, options: { lock?: boolean } = {}): Promise<{ id: number; voucherNumber: string | number; status: string | null } | undefined> {
-    const query = tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, status: journalVouchers.status }).from(journalVouchers)
+  private static async findActiveReversal(tx: DbExecutor, original: { id: number; voucherNumber: string | number }, options: { lock?: boolean } = {}): Promise<{ id: number; voucherNumber: string | number; date: string; status: string | null } | undefined> {
+    const query = tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, date: journalVouchers.date, status: journalVouchers.status }).from(journalVouchers)
       .where(and(
         eq(journalVouchers.referenceId, original.id),
         inArray(journalVouchers.referenceNumber, [`REV-V${original.voucherNumber}`, `VOID-REPOST-V${original.voucherNumber}`]),
