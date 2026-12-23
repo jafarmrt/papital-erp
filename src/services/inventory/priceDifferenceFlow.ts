@@ -1,6 +1,6 @@
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { PriceShareUse } from '../../lib/accounting/priceShare.js';
-import { KARDEX_WAC_TOLERANCE, createKardexReplayer, type KardexReplayRow } from './kardexReplay.js';
+import { KARDEX_WAC_TOLERANCE, createKardexReplayer, valueLeftBehind, type KardexReplayRow } from './kardexReplay.js';
 
 /**
  * v12: where the difference of a purchase price belongs. When the price of a receipt is corrected later, a part of its goods
@@ -138,7 +138,7 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
       outgoing.delete(row.reversalOfId ?? 0);
     } else if (move === 'voidedIn') {
       const parts = incoming.get(row.reversalOfId ?? 0);
-      const value = balance.multiply(average).subtract(parts ? costOf(parts) : quantity.multiply(row.unitPrice ?? 0));
+      const value = valueLeftBehind(balance, average, quantity, parts ? costOf(parts).divide(quantity, SCALE) : row.unitPrice ?? 0);
       // as `createKardexReplayer`: goods left behind keep their average rather than a negative value
       if (step.balance.isPositive() && !value.isNegative()) average = value.divide(step.balance, SCALE);
       for (const part of parts ?? []) {

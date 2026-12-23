@@ -336,10 +336,30 @@ async function foundTwiceCase(h: Harness, wrong: string[]): Promise<string> {
   const early = await s.item();
   await count(line(early, 5, 0));
   const missed = await count(line(early, 3, 5));
-  await s.post('receipt', [{ itemId: early, quantity: 5, unit_price: 80_000 }]);
+  const dear = await s.post('receipt', [{ itemId: early, quantity: 5, unit_price: 80_000 }]);
   await books('with the bought goods', early, '8 x 50000', [[codes.count, 0]]);
   await undo('voiding the count that missed two', missed);
   await books('with the two back', early, '10 x 40000', [[codes.count, 0]]);
+  await ok('a dearer receipt', correct(h, s, dear, [{ documentItemId: (await s.sheet(dear)).lines[0]?.documentItemId, unitPrice: 160_000 }]));
+  await books('after the dearer receipt', early, '10 x 80000', [[codes.count, 0]]);
+
+  // the average is stored to 4 decimals: what a voided receipt leaves of goods without a cost is nothing, not the old average
+  const free = await s.item();
+  const five = await count(line(free, 5, 0));
+  const odd = await s.post('receipt', [{ itemId: free, quantity: 6, unit_price: 10_001 }]);
+  await ok('a cost beside bought goods', price(five, 61_111));
+  await ok('and none again', price(five, 0));
+  await undo('voiding the receipt with an odd average', odd);
+  await books('the goods without a cost alone', free, '5 x 0', [[codes.count, 0]]);
+
+  // a later count missed all of them: with nothing in stock their cost is not set to zero until that count is voided
+  await ok('a cost before all are missed', price(five, 80_000));
+  const none = await count(line(free, 0, 5));
+  await refused('zero with nothing in stock', '409 PURCHASE_CORRECTION_COUNT_USED', price(five, 0));
+  await undo('voiding the count that missed all', none);
+  await ok('zero with all of them back', price(five, 0));
+  await undo('voiding the count that found them', five);
+  await books('with none left', free, '0 x 0', [[codes.count, 0]]);
 
   // goods in a project come back by its release, and stay for good
   const used = await s.item();

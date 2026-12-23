@@ -140,6 +140,13 @@ function planLine({ before, after, ...change }: CostChange, books: ItemBooks, pl
       { itemId: line.itemId }, 'PURCHASE_CORRECTION_COUNT_USED',
     );
   }
+  // the last average of a sold out item prices its next goods, and no row of the Kardex can take it back to none
+  if (line.found && after === null && split?.worthless && !books.stock.isPositive()) {
+    throw new ConflictError(
+      `از «${line.itemName}» چیزی در انبار نمانده است، پس بهایش صفر نمی‌شود. بهای درست را بنویسید، یا اول سندی را که آخرین موجودی آن را کم کرده است (مثل شمارش بعدی) ابطال کنید.`,
+      { itemId: line.itemId }, 'PURCHASE_CORRECTION_COUNT_USED',
+    );
+  }
   // with the shares this plan has put on the rows
   const costNow = new Map(books.flow.map(row => [row.id, fin(row.totalPrice ?? 0).add(books.shares?.get(row.id)?.amount ?? 0).add(planned.shared.get(row.id) ?? 0)]));
   const emptied = line.found && after === null && split?.worthless ? split.emptied.map(row => ({ ...row, share: costNow.get(row.rowId) ?? fin(0) })) : null;
@@ -188,7 +195,7 @@ function planChanges(changes: readonly CostChange[], booksOf: ReadonlyMap<number
     const few = books.stock.lessThan(1);
     const averageWith = (stock: FinancialDecimal) => books.stock.multiply(item.averageAfter).add(stock).divide(books.stock).round(4);
     let average = few ? item.averageAfter.add(planned.average).round(4) : averageWith(planned.stock);
-    const withoutCost = planned.emptied !== null && books.stock.isPositive() && average.abs().lessThan(1);
+    const withoutCost = planned.emptied !== null && average.abs().lessThan(1);
     if (withoutCost) {
       planned = withoutValue(planned, planned.emptied ?? [], books.stock.multiply(item.averageAfter).round(4));
       average = averageWith(planned.stock);

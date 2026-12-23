@@ -11,7 +11,7 @@ import { domainEventBus } from '../events/domainEventBus.js';
 import { DomainEventType } from '../events/domainEvents.js';
 import { OutboxService } from '../events/outboxService.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
-import { averageWithGoodsBack } from '../inventory/kardexReplay.js';
+import { averageWithGoodsBack, valueLeftBehind } from '../inventory/kardexReplay.js';
 import { assertStockMovementDate } from '../inventory/stockMovementDate.js';
 import type { DbClient } from './types.js';
 
@@ -285,8 +285,10 @@ export class DocumentStockEngine {
       const oldTotalVal = fin(oldTotalStock).multiply(oldWAC);
       const revertVal = fin(qty).multiply(unitPrice ?? 0);
       const remainingVal = oldTotalVal.subtract(revertVal);
-      if (newTotalStock > 0 && !remainingVal.isNegative()) {
-        newWAC = remainingVal.divide(newTotalStock).round(4);
+      const valueLeft = valueLeftBehind(oldTotalStock, oldWAC, qty, unitPrice ?? 0);
+      if (newTotalStock > 0 && !valueLeft.isNegative()) {
+        newWAC = valueLeft.divide(newTotalStock).round(4);
+        residue = remainingVal.subtract(valueLeft);
       } else {
         // v10.0.84 (TD-1147): WAC stays; the value the voided voucher leaves behind is posted by the void (voidResidueVoucher)
         residue = remainingVal.subtract(fin(Math.max(newTotalStock, 0)).multiply(oldWAC));
