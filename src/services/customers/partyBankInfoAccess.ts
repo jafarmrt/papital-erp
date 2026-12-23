@@ -16,6 +16,7 @@ export const PARTY_BANK_INFO_PERMISSIONS = [
   'accounting.treasury',
   'accounting.treasury_no_voucher',
   'accounting.cheques',
+  'accounting.cheque_undo_clearing',
   'accounting.coa',
   'accounting.fiscal_close',
   'accounting.fiscal_reopen',
