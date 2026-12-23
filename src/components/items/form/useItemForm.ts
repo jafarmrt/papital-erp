@@ -294,7 +294,7 @@ export function useItemForm({
         setUnitChange(asked);
         setUnitConfirmed(false);
       }
-      toast.error(errorMessageOf(err) || 'خطا در ثبت کالا');
+      toast.error(asked ? 'کالا ذخیره نشد؛ نخست تغییر واحد را زیر خانهٔ آن تأیید کنید.' : errorMessageOf(err) || 'خطا در ثبت کالا');
     } finally {
       setIsSaving(false);
     }
