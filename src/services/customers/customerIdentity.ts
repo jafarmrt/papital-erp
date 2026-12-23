@@ -1,10 +1,14 @@
-import { and, asc, eq, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, ne, or, sql, type SQL } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
 import { customers } from '../../db/schema.js';
 import { ADVISORY_LOCK_KEYS } from '../../lib/advisoryLock.js';
 import { BadRequestError } from '../../errors/customErrors.js';
-import { customerNameKey, namesakeCustomerName } from '../../lib/customers/partyMatch.js';
-import { phoneMatchKey, phoneMatchKeySql } from '../woocommerce/phoneMatchKey.js';
+import { customerNameKey, namesakeCustomerName, numberKey, PartyIndex, partyPhoneKeys, phoneNumbersOf } from '../../lib/customers/partyMatch.js';
+import { phoneDigitsSql } from '../../lib/search/phoneMatchKey.js';
+import { compactFoldedSearchSql } from '../../lib/search/searchSql.js';
+import { compactSearchText } from '../../lib/search/searchText.js';
+import { toPersianDigits } from '../../utils/persianNumber.js';
+import { phoneMatchKey } from '../woocommerce/phoneMatchKey.js';
 
 type CustomerRow = typeof customers.$inferSelect;
 
@@ -12,34 +16,70 @@ type CustomerRow = typeof customers.$inferSelect;
  * v9.0.7 (TD-419، تصمیم مالک محصول ت۳ الف): تلفن طرف حساب با کلید تطبیق `phoneMatchKey` (TD-296) سنجیده می‌شود، در
  * ارتباط با مشتری، فرم طرف حساب و درون‌ریزی اکسل، همان‌طور که ووکامرس از v8.0.40 می‌سنجد. پیش‌تر برابری دقیق رشته بود و
  * `09121234567`، `0912 123 4567` و `+989121234567` سه طرف حساب جدا می‌ساختند.
+ *
+ * Full review fixes, package 8: a party that may hold one of these numbers, in its phone field or at a contact person. It
+ * only narrows the rows (the digits may span two neighbouring numbers); `partyPhoneKeys` decides.
  */
-export function samePhone(a: string | null | undefined, b: string | null | undefined): boolean {
-  const key = phoneMatchKey(a);
-  return key !== '' && key === phoneMatchKey(b);
+function mayHoldNumber(keys: Iterable<string>): SQL | undefined {
+  const [field, people] = [phoneDigitsSql(customers.phone), phoneDigitsSql(sql`${customers.contacts}::text`)];
+  return or(...[...keys].map(key => sql`(${field} LIKE ${`%${key}%`} OR ${people} LIKE ${`%${key}%`})`));
 }
 
-/** شرط «تلفن طرف حساب همین شماره است»؛ تلفن بی رقم شرطی ندارد */
-export function customerPhoneKeyCondition(phone: string | null | undefined): SQL | undefined {
-  const key = phoneMatchKey(phone);
-  return key ? sql`${phoneMatchKeySql(customers.phone)} = ${key}` : undefined;
-}
-
-/** نخستین طرف حساب فعال (کمترین شناسه) با همین شماره، جز excludeId */
-export async function findActiveCustomerByPhone(phone: string | null | undefined, db: DbExecutor = orm, excludeId?: number): Promise<CustomerRow | undefined> {
-  const byPhone = customerPhoneKeyCondition(phone);
-  if (!byPhone) return undefined;
-  const conditions = [eq(customers.isDeleted, 0), byPhone];
+/**
+ * The active parties that hold any of these numbers. A party whose whole field reads as the number comes first (the only
+ * match there was before several numbers of one field counted, so an older order keeps finding the same party), then the
+ * lowest id.
+ */
+export async function findActiveCustomersByPhoneKeys(keys: ReadonlySet<string>, db: DbExecutor, excludeId?: number): Promise<CustomerRow[]> {
+  if (keys.size === 0) return [];
+  const conditions = [eq(customers.isDeleted, 0), mayHoldNumber(keys)];
   if (excludeId !== undefined) conditions.push(ne(customers.id, excludeId));
-  const [row] = await db.select().from(customers).where(and(...conditions)).orderBy(asc(customers.id)).limit(1);
-  return row;
+  const rows = await db.select().from(customers).where(and(...conditions)).orderBy(asc(customers.id));
+  const holders = rows.filter(row => [...partyPhoneKeys(row)].some(key => keys.has(key)));
+  const whole = (row: CustomerRow) => keys.has(phoneMatchKey(row.phone));
+  return [...holders.filter(whole), ...holders.filter(row => !whole(row))];
 }
 
-/** Under a transaction lock, so the check holds until the caller's own write is committed */
-export async function assertCustomerPhoneAvailable(phone: string | null | undefined, db: DbExecutor = orm, excludeId?: number): Promise<void> {
-  if (!phoneMatchKey(phone)) return;
+/** نخستین طرف حساب فعال با همین شماره (هر شماره‌ای که دارد)، جز excludeId */
+export async function findActiveCustomerByPhone(phone: string | null | undefined, db: DbExecutor = orm, excludeId?: number): Promise<CustomerRow | undefined> {
+  return (await findActiveCustomersByPhoneKeys(partyPhoneKeys({ phone }), db, excludeId))[0];
+}
+
+/** Held to the end of the transaction, so what a party save checked is still true when it writes (TD-419) */
+export async function lockPartyIdentity(db: DbExecutor): Promise<void> {
   await db.execute(sql`SELECT pg_advisory_xact_lock(${ADVISORY_LOCK_KEYS.PARTY_PHONE_AND_NAME}::bigint)`);
-  const taken = await findActiveCustomerByPhone(phone, db, excludeId);
-  if (taken) throw new BadRequestError(`طرف حساب «${taken.name}» با همین شماره تلفن قبلاً ثبت شده است.`);
+}
+
+type PartyNumbers = Parameters<typeof partyPhoneKeys>[0];
+
+/**
+ * No other party holds a number this one is given: every number of the field and of the contact people, not only the last
+ * one. What the party had before stays its own, so an older number shared by two parties never stops an edit.
+ */
+export async function assertPartyNumbersAvailable(party: PartyNumbers, db: DbExecutor, before?: { id: number } & PartyNumbers): Promise<void> {
+  const had = before ? partyPhoneKeys(before) : new Set<string>();
+  const added = new Set([...partyPhoneKeys(party)].filter(key => !had.has(key)));
+  if (added.size === 0) return;
+  await lockPartyIdentity(db);
+  const [taken] = await findActiveCustomersByPhoneKeys(added, db, before?.id);
+  if (!taken) return;
+  const theirs = partyPhoneKeys(taken);
+  const people = Array.isArray(party.contacts) ? party.contacts as Array<{ phone?: unknown } | null> : [];
+  const shared = [party.phone, ...people.map(c => c?.phone)].flatMap(field => phoneNumbersOf(String(field ?? '')))
+    .find(number => added.has(numberKey(number)) && theirs.has(numberKey(number)));
+  throw new BadRequestError(`طرف حساب «${taken.name}» با همین شماره تلفن${shared ? ` (${toPersianDigits(shared)})` : ''} قبلاً ثبت شده است.`);
+}
+
+/** The live parties a name or a phone may point to, as the one rule of `partyMatch.ts` reads them */
+export async function findPartyCandidates(who: { name: string; phone?: string | null }, db: DbExecutor): Promise<PartyIndex<CustomerRow>> {
+  const spelling = compactSearchText(who.name);
+  const conditions = [
+    customerNameKey(who.name) ? customerNameKeyCondition(who.name) : undefined,
+    spelling ? sql`${compactFoldedSearchSql(customers.name)} = ${spelling}` : undefined,
+    mayHoldNumber(partyPhoneKeys({ phone: who.phone })),
+  ];
+  if (!conditions.some(Boolean)) return new PartyIndex<CustomerRow>([]);
+  return new PartyIndex(await db.select().from(customers).where(and(eq(customers.isDeleted, 0), or(...conditions))).orderBy(asc(customers.id)));
 }
 
 /**

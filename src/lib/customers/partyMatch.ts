@@ -236,6 +236,11 @@ export class PartyIndex<P extends PartyIdentity> {
     return this.read(this.names, [customerNameKey(name)]);
   }
 
+  /** The parties whose name differs from this one only in its spelling, or not at all */
+  bySpelling(name: string): P[] {
+    return this.read(this.spellings, [compactSearchText(name)]);
+  }
+
   /** The parties that have any number of this field, the owners of its first number first */
   byPhone(phone: string | null | undefined): P[] {
     return this.read(this.phones, partyPhoneKeys({ phone }));
@@ -243,7 +248,7 @@ export class PartyIndex<P extends PartyIdentity> {
 
   match(who: { name: string; phone?: string | null }): PartyMatch<P> {
     return matchParty(who, {
-      byName: this.byName(who.name), bySpelling: this.read(this.spellings, [compactSearchText(who.name)]), byPhone: this.byPhone(who.phone),
+      byName: this.byName(who.name), bySpelling: this.bySpelling(who.name), byPhone: this.byPhone(who.phone),
     });
   }
 }

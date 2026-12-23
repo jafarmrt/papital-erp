@@ -20,6 +20,7 @@ import { PICK_LIST_URLS } from '../lib/permissions/pickLists';
 import { pickListServerSearchUrl } from '../lib/permissions/pickListCap';
 import { boardCapNotice } from '../lib/crm/crmListPages';
 import { leadProformaState } from '../lib/crm/leadProformaState';
+import { leadPartyDifferences, leadPartyName, type LeadPartyDecision } from '../lib/customers/leadParty';
 import { canIssueLeadProforma } from '../lib/crm/leadProformaRule';
 import { CRMFunnelReport } from '../components/crm/CRMFunnelReport';
 import { LostReasonDialog } from '../components/crm/LostReasonFields';
@@ -96,6 +97,34 @@ export default function CRMPage({ user }: { user: any }) {
   const convertLead = useConvertLeadToCustomerMutation();
   const [convertingLeadId, setConvertingLeadId] = useState<number | null>(null);
 
+  /**
+   * Full review fixes, package 8: the proforma goes to this party's account, so a file that says another name or phone than
+   * its party is shown before the form opens, and the seller may say it is a new customer. Null when they stop there.
+   */
+  const convertWithParty = async (lead: CRMLead) => {
+    let answered: LeadPartyDecision | undefined;
+    const convert = async (partyDecision?: LeadPartyDecision) => {
+      answered = partyDecision;
+      toast.loading('در حال ثبت رسمی مشتری و انتقال به صدور پیش‌فاکتور...', { id: 'convert-lead' });
+      try {
+        return await convertLead.mutateAsync({ leadId: lead.id, partyDecision });
+      } finally {
+        toast.dismiss('convert-lead');
+      }
+    };
+    const res = await crm.sendWithPartyAnswer(convert);
+    const party = res?.customer;
+    if (!res || !party || answered) return res;
+    const differences = leadPartyDifferences(lead, party);
+    if (differences.length === 0) return res;
+    const decision = await crm.askParty({
+      who: { name: leadPartyName(lead), phone: lead.phone || '' },
+      candidates: [{ id: party.id, name: party.name, contactName: party.contactName || '', phone: party.phone || '', by: 'linked' }],
+    }, differences);
+    if (!decision) return null;
+    return decision.choice === 'same' ? res : crm.sendWithPartyAnswer(convert, decision);
+  };
+
   const handleConvertToInvoice = async (lead: CRMLead) => {
     if (Number(lead.hasProforma) === 1) {
       toast.error('برای این پرونده فروش قبلاً پیش‌فاکتور صادر شده است. هر پرونده فروش تنها مجاز به داشتن یک پیش‌فاکتور است.');
@@ -112,16 +141,14 @@ export default function CRMPage({ user }: { user: any }) {
     convertingRef.current = true;
     setConvertingLeadId(lead.id);
     try {
-      toast.loading('در حال ثبت رسمی مشتری و انتقال به صدور پیش‌فاکتور...', { id: 'convert-lead' });
-      const res = await convertLead.mutateAsync(lead.id);
-      toast.dismiss('convert-lead');
+      const res = await convertWithParty(lead);
+      if (!res) return;
       toast.success('مشتری با موفقیت در حساب‌ها ثبت گردید.');
 
       // Navigate to create invoice page with pre-filled buyer details
       // v10.0.177 (OBS-R2-30): نشانی خریدار فقط از مشتری، نه یادداشت پرونده؛ v10.0.213 (OBS-R1-102): فرم فاکتور فروش
       void navigate('/invoices/create', { state: leadProformaState(lead, res.customer) });
     } catch (err) {
-      toast.dismiss('convert-lead');
       toast.error(errorMessageOf(err) || 'خطا در تبدیل پرونده فروش به مشتری');
     } finally {
       convertingRef.current = false;

@@ -3,6 +3,7 @@ import type { CRMLead, Customer } from '../../types';
 import { CRMLeadModal } from './CRMLeadModal';
 import { CRMInteractionModal } from './CRMInteractionModal';
 import { CustomerDossierDrawer } from './CustomerDossierDrawer';
+import { LeadPartyDialog } from './LeadPartyDialog';
 
 /**
  * v7.0.140: اتصال مشترک مودال اقدام/پیگیری و پرونده مشتری به useCRMData — پیش‌تر در CRMPage و CustomersPage تکرار شده بود.
@@ -80,6 +81,7 @@ export function CrmCustomerDossierHost({ crm, customer, onClose, onEditCustomer,
  */
 export function CrmLeadModalHost({ crm }: { crm: CrmState }) {
   return (
+    <>
     <CRMLeadModal
       isLeadModalOpen={crm.isLeadModalOpen}
       onCloseLeadModal={() => crm.setIsLeadModalOpen(false)}
@@ -94,5 +96,7 @@ export function CrmLeadModalHost({ crm }: { crm: CrmState }) {
       currentPersonnelId={crm.currentPersonnelId}
       currentLoggedInUser={crm.currentLoggedInUser}
     />
+    {crm.partyQuestion && <LeadPartyDialog {...crm.partyQuestion} />}
+    </>
   );
 }

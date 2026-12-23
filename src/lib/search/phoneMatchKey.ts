@@ -7,9 +7,14 @@ const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
 export { phoneMatchKey };
 
+/** The digits of a text in Latin, for reading and comparing only */
+export function phoneDigitsSql(text: AnyPgColumn | SQL): SQL<string> {
+  return sql<string>`regexp_replace(translate(coalesce(${text}, ''), ${PERSIAN_DIGITS + ARABIC_DIGITS}, ${'01234567890123456789'}), '[^0-9]', '', 'g')`;
+}
+
 /** همان کلید روی ستون تلفن در SQL (فقط برای خواندن و مقایسه) */
 export function phoneMatchKeySql(column: AnyPgColumn): SQL<string> {
-  const digits = sql`regexp_replace(translate(coalesce(${column}, ''), ${PERSIAN_DIGITS + ARABIC_DIGITS}, ${'01234567890123456789'}), '[^0-9]', '', 'g')`;
+  const digits = phoneDigitsSql(column);
   return sql<string>`(CASE WHEN length(${digits}) >= 10 THEN right(${digits}, 10) ELSE ${digits} END)`;
 }
 

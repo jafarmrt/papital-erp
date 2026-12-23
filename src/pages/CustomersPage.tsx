@@ -27,6 +27,7 @@ import { formatPersianPhone, normalizePhoneNumber, validateIranianPhoneNumber, f
 import { useRialDisplay } from '../hooks/useAppCurrency';
 import { useHasPermission } from '../contexts/AuthContext';
 import { blankContactPerson } from '../lib/customers/contactPerson';
+import { partyFieldsOfContacts, partyFormContacts } from '../lib/customers/partyContacts';
 import { emailError } from '../lib/customers/contactChannels';
 import { customerChannelFormError } from '../components/customers/CustomerChannelFields';
 import { CustomerChannelLinks, PhoneLinks } from '../components/customers/ContactLinks';
@@ -134,6 +135,9 @@ export default function CustomersPage({ user }: { user: User }) {
   const [contacts, setContacts] = useState<FormContactPerson[]>([
     blankContactPerson('1', true)
   ]);
+  // the numbers the open record came with: one the user did not touch (a foreign number, one with an extension) is saved as it is
+  const [savedPhones, setSavedPhones] = useState<ReadonlySet<string>>(new Set());
+  const [editingContactName, setEditingContactName] = useState('');
 
   useEffect(() => {
     setPage(1);
@@ -178,7 +182,7 @@ export default function CustomersPage({ user }: { user: User }) {
     
     // Validate phone numbers with standard Iranian phone validation
     for (const c of contacts) {
-      if (c.phone && c.phone.trim()) {
+      if (c.phone && c.phone.trim() && !savedPhones.has(c.phone)) {
         const valRes = validateIranianPhoneNumber(c.phone);
         if (!valRes.isValid) {
           toast.error(`فرمت شماره تلفن «${c.phone}» مربوط به «${c.name || 'شخص رابط'}» نامعتبر است: ${valRes.error}`);
@@ -196,7 +200,7 @@ export default function CustomersPage({ user }: { user: User }) {
 
     const activeContacts = contacts
       .filter(c => c.name.trim() || c.phone.trim() || c.email.trim())
-      .map(c => ({ ...c, phone: normalizePhoneNumber(c.phone) }));
+      .map(c => ({ ...c, phone: savedPhones.has(c.phone) ? c.phone : normalizePhoneNumber(c.phone) }));
 
     const finalPayload = {
       name: form.name.trim(),
@@ -212,6 +216,8 @@ export default function CustomersPage({ user }: { user: User }) {
       runningAccount: form.partyType !== 'supplier' ? form.runningAccount : '',
       bankInfo: form.bankInfo,
       contacts: activeContacts,
+      // the fields the duplicate check, the orders and the sales files read say what the contact people say
+      ...partyFieldsOfContacts(activeContacts, editingContactName),
       website: form.website,
       email: form.email,
       instagram: form.instagram,
@@ -252,6 +258,8 @@ export default function CustomersPage({ user }: { user: User }) {
       tagIds: []
     });
     setContacts([blankContactPerson(Date.now().toString(), true)]);
+    setSavedPhones(new Set());
+    setEditingContactName('');
   };
 
   const handleEdit = useCallback((c: Customer) => {
@@ -281,25 +289,19 @@ export default function CustomersPage({ user }: { user: User }) {
       tagIds: Array.isArray(c.tags) ? c.tags.map(t => t.id) : []
     });
 
-    if (c.contacts && Array.isArray(c.contacts) && c.contacts.length > 0) {
-      setContacts(c.contacts.map((contact, idx) => ({
-        id: contact.id || `${idx}-${Date.now()}`,
-        name: contact.name || '',
-        role: contact.role || '',
-        phone: contact.phone || '',
-        email: contact.email || '',
-        isPrimary: contact.isPrimary ?? (idx === 0)
-      })));
-    } else {
-      setContacts([{
-        id: '1',
-        name: c.contactName || '',
-        role: '',
-        phone: c.phone || '',
-        email: c.email || '',
-        isPrimary: true
-      }]);
-    }
+    // a number that only the phone field holds has a line too, so nothing the party has stays unseen
+    const hadPeople = Array.isArray(c.contacts) && c.contacts.length > 0;
+    const lines = partyFormContacts(c).map((contact, idx) => ({
+      id: contact.id || `${idx}-${Date.now()}`,
+      name: contact.name || '',
+      role: contact.role || '',
+      phone: contact.phone || '',
+      email: contact.email || (!hadPeople && idx === 0 ? c.email || '' : ''),
+      isPrimary: contact.isPrimary ?? (idx === 0)
+    }));
+    setContacts(lines);
+    setSavedPhones(new Set(lines.map(line => line.phone).filter(Boolean)));
+    setEditingContactName(c.contactName || '');
 
     setEditingId(c.id);
     setEditingVersion(c.version);
