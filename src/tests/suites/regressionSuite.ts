@@ -10493,6 +10493,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // بسته ۹ (v9.0.7، TD-419): تلفن طرف حساب با کلید تطبیق
   const { runCustomerPhoneKeyTests } = await import('../regression/customerPhoneKeyTests.js');
   results.push(...await runCustomerPhoneKeyTests(shouldRun));
+
+  // full review fixes, package 8: who a sales file belongs to, and the numbers of a party
+  const { runLeadPartyQuestionV12Tests } = await import('../regression/leadPartyQuestionV12Tests.js');
+  results.push(...await runLeadPartyQuestionV12Tests(shouldRun));
   // بسته ۹ (v9.0.8، TD-420): یکتایی نام طرف حساب فعال
   const { runCustomerUniqueNameTests } = await import('../regression/customerUniqueNameTests.js');
   results.push(...await runCustomerUniqueNameTests(shouldRun));
