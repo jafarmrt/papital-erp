@@ -13,9 +13,10 @@
 #            default APP_DIR/logs/media-offsite.json), only when MEDIA_RCLONE_REMOTE is set: the last night failed, the
 #            last complete copy is older than MONITOR_BACKUP_MAX_AGE_HOURS, or no copy after that long of monitoring
 #   monthly  package 10: the report of the monthly backup (scripts/backup-monthly.sh, BACKUP_MONTHLY_REPORT, default
-#            APP_DIR/logs/backup-monthly.json): the last run failed, or its last good run is older than
-#            MONITOR_BACKUP_MAX_AGE_HOURS; no report at all is a problem only when the cron file runs backup-monthly.sh
-#            and 36 hours have passed since the monitor first saw that
+#            APP_DIR/logs/backup-monthly.json): the last run failed, or its last good run ended more than
+#            36 hours ago (a long upload may take the job well into the day); no report at all is a problem only when the
+#            cron file runs backup-monthly.sh and 36 hours have passed since the monitor first saw that. To turn the
+#            check off, take the job out of the cron file and delete its report
 #   nightly  v10.3.24 (TD-1350): the report of the nightly backup check (NIGHTLY_VERIFY_REPORT, default
 #            APP_DIR/logs/nightly-verify.json, written by scripts/nightly-verify.sh): a night that could not be checked
 #            or found something worse than the last healthy night, or a report older than 36 hours, the same verdict as
@@ -261,11 +262,15 @@ fi
 if [ -f "$MONTHLY_REPORT" ]; then
   MONTHLY_STATE="$(sed -n 's/.*"state":"\([a-z]*\)".*/\1/p' "$MONTHLY_REPORT" 2>/dev/null | head -1)"
   MONTHLY_LAST_OK="$(sed -n 's/.*"lastOkAt":\([0-9]*\).*/\1/p' "$MONTHLY_REPORT" 2>/dev/null | head -1)"
-  if [ "$MONTHLY_STATE" = "failed" ]; then
+  if [ "$MONTHLY_STATE" = "failed" ] && [ -z "$MONTHLY_LAST_OK" ] && [ $((NOW - FIRST_RUN)) -le $((36 * 3600)) ] \
+      && grep -q '"error":"no-backup"' "$MONTHLY_REPORT" 2>/dev/null; then
+    # a new server: the job ran before the first daily backup, which the backup check above waits for too
+    record monthly ok monthly_ok
+  elif [ "$MONTHLY_STATE" = "failed" ]; then
     record monthly fail monthly_failed
   elif [ "$MONTHLY_STATE" != "ok" ] || ! whole_number "${MONTHLY_LAST_OK:-}"; then
     record monthly fail monthly_unreadable
-  elif [ $((NOW - MONTHLY_LAST_OK)) -gt $((MAX_AGE_HOURS * 3600)) ]; then
+  elif [ $((NOW - MONTHLY_LAST_OK)) -gt $((36 * 3600)) ]; then
     record monthly fail monthly_stale $(( (NOW - MONTHLY_LAST_OK) / 3600 ))
   else
     record monthly ok monthly_ok
@@ -273,9 +278,17 @@ if [ -f "$MONTHLY_REPORT" ]; then
   rm -f "$STATE_DIR/monthly_awaited"
 elif [ -f "$CRON_FILE_VALUE" ] && grep -v '^[[:space:]]*#' "$CRON_FILE_VALUE" 2>/dev/null | grep -q 'backup-monthly\.sh'; then
   # scheduled: its first night has until 36 hours after the monitor first saw the job (the job is newer than the monitor)
-  [ -s "$STATE_DIR/monthly_awaited" ] || echo "$NOW" > "$STATE_DIR/monthly_awaited"
   AWAITED="$(cat "$STATE_DIR/monthly_awaited" 2>/dev/null || true)"
-  if whole_number "${AWAITED:-}" && [ $((NOW - AWAITED)) -gt $((36 * 3600)) ]; then record monthly fail monthly_missing; fi
+  if ! whole_number "${AWAITED:-}"; then
+    # not there yet, or not readable (left by a run of another user): the wait starts now
+    AWAITED="$NOW"
+    rm -f "$STATE_DIR/monthly_awaited"
+    echo "$NOW" > "$STATE_DIR/monthly_awaited"
+  fi
+  if [ $((NOW - AWAITED)) -gt $((36 * 3600)) ]; then record monthly fail monthly_missing; fi
+else
+  # no job and no report: what an earlier job left would come back as a stale alert or «resolved» when it is set again
+  rm -f "$STATE_DIR/monthly_awaited" "$STATE_DIR/check_monthly"
 fi
 
 # --- event queue (only while the app answers; a down app is already the app alert) ---

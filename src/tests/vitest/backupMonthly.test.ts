@@ -199,24 +199,36 @@ describe('backup_monthly: the first good backup of each Jalali month is kept', (
 
 describe('backup_monthly_monitor: the monitor reports a monthly backup that failed or stopped running', () => {
   const h = monitorHarness();
-  const writeReport = (state: string, lastOkAt: number | null) => {
-    fs.mkdirSync(path.join(h.dir, 'logs'), { recursive: true });
-    fs.writeFileSync(path.join(h.dir, 'logs/backup-monthly.json'), `{"version":1,"state":"${state}","at":1,"lastOkAt":${lastOkAt},"backup":"","error":""}\n`);
+  const reportFile = () => path.join(h.dir, 'logs/backup-monthly.json');
+  const writeReport = (state: string, lastOkAt: number | null, error = '', file = reportFile()) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `{"version":1,"state":"${state}","at":1,"lastOkAt":${lastOkAt},"backup":"","error":"${error}"}\n`);
   };
   const now = () => Math.floor(Date.now() / 1000);
+  const state = (name: string) => path.join(h.stateDir, name);
+  const writeState = (name: string, value: string) => {
+    fs.mkdirSync(h.stateDir, { recursive: true });
+    fs.writeFileSync(state(name), `${value}\n`);
+  };
+  const JOB = '30 5 * * * root bash /x/scripts/backup-monthly.sh\n';
+  const writeCron = (text: string) => {
+    fs.mkdirSync(path.join(h.dir, 'cron.d'), { recursive: true });
+    fs.writeFileSync(path.join(h.dir, 'cron.d/papital-erp'), text);
+  };
 
   it('a scheduled job that never reported is reported after 36 hours, counted from when its line appeared', async () => {
     h.fresh();
-    fs.mkdirSync(path.join(h.dir, 'cron.d'), { recursive: true });
-    fs.writeFileSync(path.join(h.dir, 'cron.d/papital-erp'), '30 5 * * * root bash /x/scripts/backup-monthly.sh\n');
-    fs.mkdirSync(h.stateDir, { recursive: true });
-    // the monitor itself has run for months
-    fs.writeFileSync(path.join(h.stateDir, 'first_run'), `${now() - 9_000_000}\n`);
+    writeCron(JOB);
+    // the monitor itself has run for months; what stands for the wait is not a time (or is not readable)
+    writeState('first_run', String(now() - 9_000_000));
+    writeState('monthly_awaited', 'x');
+    await h.monitor();
+    const awaited = state('monthly_awaited');
+    expect(Math.abs(Number(fs.readFileSync(awaited, 'utf8')) - now())).toBeLessThan(60);
+    writeState('monthly_awaited', String(now() - 35 * 3600));
     await h.monitor();
     expect(h.srv.sent.join('\n')).not.toContain(alertText('monthly_missing'));
-    const awaited = path.join(h.stateDir, 'monthly_awaited');
-    expect(Math.abs(Number(fs.readFileSync(awaited, 'utf8')) - now())).toBeLessThan(60);
-    fs.writeFileSync(awaited, `${now() - 37 * 3600}\n`);
+    writeState('monthly_awaited', String(now() - 37 * 3600));
     await h.monitor();
     expect(h.srv.sent.join('\n')).toContain(alertText('monthly_missing'));
     writeReport('ok', now());
@@ -245,13 +257,46 @@ describe('backup_monthly_monitor: the monitor reports a monthly backup that fail
     expect(h.srv.sent[1]).toContain(alertText('monthly_ok'));
   });
 
-  it('reports a job that has not run for longer than a night, and a report it cannot read', async () => {
+  it('without a job and a report nothing stays of an earlier alert or wait', async () => {
+    for (const cron of [`# ${JOB}`, '0 2 * * * root bash /x/scripts/backup.sh\n']) {
+      h.fresh();
+      writeCron(cron);
+      writeState('monthly_awaited', String(now() - 90 * 3600));
+      writeState('check_monthly', `${now() - 90 * 3600} ${now() - 90 * 3600}`);
+      await h.monitor();
+      expect(h.srv.sent.join('\n')).not.toContain(alertText('monthly_missing'));
+      expect(fs.existsSync(state('monthly_awaited'))).toBe(false);
+      expect(fs.existsSync(state('check_monthly'))).toBe(false);
+    }
+  });
+
+  it('waits for the first daily backup of a new server, but not longer than 36 hours', async () => {
     h.fresh();
-    writeReport('ok', now() - 30 * 3600);
+    writeReport('failed', null, 'no-backup');
+    await h.monitor();
+    expect(h.srv.sent).toEqual([]);
+    writeState('first_run', String(now() - 37 * 3600));
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).toContain(alertText('monthly_failed'));
+    // another failure of a new server is told at once
+    h.fresh();
+    writeReport('failed', null, 'damaged');
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).toContain(alertText('monthly_failed'));
+  });
+
+  it('reports a job that has not finished for 36 hours, and a report it cannot read', async () => {
+    h.fresh();
+    // a long upload: the last good run is of the day before
+    writeReport('ok', now() - 35 * 3600);
+    await h.monitor();
+    expect(h.srv.sent).toEqual([]);
+    writeReport('ok', now() - 37 * 3600);
     await h.monitor();
     expect(h.srv.sent.join('\n')).toMatch(alertPattern('monthly_stale'));
-    h.fresh();
-    writeReport('', null);
+    // a path of .env is below the app directory
+    h.fresh('BACKUP_MONTHLY_REPORT=other/monthly.json\n');
+    writeReport('', null, '', path.join(h.dir, 'other/monthly.json'));
     await h.monitor();
     expect(h.srv.sent.join('\n')).toContain(alertText('monthly_unreadable'));
   });
