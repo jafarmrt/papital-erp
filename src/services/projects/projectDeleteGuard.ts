@@ -63,7 +63,7 @@ export async function assertProjectDeletable(tx: DbExecutor, project: { id: numb
   if (reasons.length === 0) return;
   const steps = [
     ...(sales.length > 0 ? ['فاکتورها را در صفحهٔ همین پروژه با دکمهٔ «جدا کردن از پروژه» از آن جدا کنید (خود فاکتور باطل نمی‌شود)'] : []),
-    ...(others.length > 0 || wip || expense ? [`${others.length > 0 || sales.length === 0 ? 'سندها را باطل کنید و ' : ''}مانده را با سند اصلاحی ببندید`] : []),
+    ...(others.length > 0 || wip || expense ? [`${others.length > 0 || expense || sales.length === 0 ? 'سندها را باطل کنید و ' : ''}مانده را با سند اصلاحی ببندید`] : []),
   ];
   throw new ConflictError(
     `پروژه «${project.projectCode}» حذف نمی‌شود: ${reasons.join('؛ ')}. ${steps.join('، ')}، یا پروژه را «لغو» کنید.`,

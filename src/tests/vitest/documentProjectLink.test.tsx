@@ -76,8 +76,8 @@ describe('the project row of the details window', () => {
     return Promise.resolve([]);
   });
 
-  it('puts a final invoice on an open project over the version it shows, and shows the project it read again', async () => {
-    server({ projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4', version: 4 });
+  it('puts a final invoice on an open project over the version it shows, and goes on from the answer without another read', async () => {
+    server({});
     renderWithQuery(<DetailsHost doc={invoice} />);
     fireEvent.click(screen.getByRole('button', { name: 'انتخاب پروژه' }));
     expect((screen.getByRole('button', { name: 'ذخیره' }) as HTMLButtonElement).disabled).toBe(true);
@@ -88,7 +88,26 @@ describe('the project row of the details window', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
     await waitFor(() => expect(screen.getByText('ست نامزدی (PRJ-۴)')).toBeTruthy());
     expect(sentTo('/documents/9/project')).toEqual([{ projectId: 4, version: 3 }]);
-    expect(screen.getByRole('button', { name: 'تغییر پروژه' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'تغییر پروژه' }));
+    fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
+    fireEvent.click(await screen.findByRole('option', { name: /بی پروژه/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(sentTo('/documents/9/project')).toEqual([{ projectId: 4, version: 3 }, { projectId: null, version: 4 }]));
+    expect(fetchJson.mock.calls.some(([u]) => u === '/documents/9')).toBe(false);
+  });
+
+  it('a conflict whose document can not be read again asks to open the window again', async () => {
+    fetchJson.mockImplementation((url: string, init?: Init) => {
+      if (init?.method === 'PUT') return Promise.reject(Object.assign(new Error(CONFLICT_TEXT), { code: 'OCC_CONFLICT' }));
+      return url === '/documents/9' ? Promise.reject(new Error('offline')) : Promise.resolve({ data: picks });
+    });
+    renderWithQuery(<DetailsHost doc={{ ...invoice, projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'تغییر پروژه' }));
+    fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
+    fireEvent.click(await screen.findByRole('option', { name: /بی پروژه/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('سند دوباره خوانده نشد؛ پنجره را ببندید و باز کنید.'));
+    expect(toast.error).toHaveBeenCalledWith(CONFLICT_TEXT);
   });
 
   it('after a colleague\'s change it shows their project first, and only a new choice is sent over the new version', async () => {
@@ -132,7 +151,7 @@ describe('the project row of the details window', () => {
     fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
     fireEvent.click(await screen.findByRole('option', { name: /ست نامزدی/ }));
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره' }));
-    const closers = () => [screen.getByRole('button', { name: 'بستن' }), screen.getByRole('button', { name: 'بستن پنجره' })] as HTMLButtonElement[];
+    const closers = () => ['بستن', 'بستن پنجره', 'چاپ فاکتور رسمی'].map(name => screen.getByRole('button', { name }) as HTMLButtonElement);
     await waitFor(() => expect(closers().every(b => b.disabled)).toBe(true));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(close).not.toHaveBeenCalled();
@@ -224,12 +243,34 @@ describe('the sales documents on the project page', () => {
     expect((within(dialog).getByRole('button', { name: 'وصل کردن پیش‌فاکتور ۷۰' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('goes back a page when the last row of the last page has left the project', async () => {
+    let left = false;
+    fetchJson.mockImplementation((url: string, init?: Init) => {
+      if (init?.method === 'PUT') { left = true; return Promise.reject(Object.assign(new Error(CONFLICT_TEXT), { code: 'OCC_CONFLICT' })); }
+      const second = new URLSearchParams(url.split('?')[1]).get('page') === '2';
+      const total = left ? 10 : 11;
+      return Promise.resolve({ data: second ? (left ? [] : [{ ...linked, id: 30, ref_number: '99' }]) : [linked], total, totalPages: left ? 1 : 2 });
+    });
+    show();
+    await screen.findByRole('link', { name: 'فاکتور ۱۰۰۱' });
+    fireEvent.click(screen.getByRole('button', { name: 'صفحه بعد' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'جدا کردن فاکتور ۹۹ از پروژه' }));
+    await waitFor(() => expect(screen.getByRole('link', { name: 'فاکتور ۱۰۰۱' })).toBeTruthy());
+    expect(screen.queryByText(/هنوز فاکتوری به این پروژه وصل نیست/)).toBeNull();
+    expect(screen.queryByText(/نمایش/)).toBeNull();
+  });
+
   it('a cancelled project offers no new invoice, a reader only reads and a user without documents asks nothing', async () => {
     server([linked]);
     show({ status: 'cancelled' });
     expect(await screen.findByRole('button', { name: /جدا کردن/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'وصل کردن فاکتور' })).toBeNull();
     cleanup();
+    server([]);
+    show({ status: 'cancelled' });
+    expect(await screen.findByText(/این پروژه لغو شده است و فاکتور تازه‌ای نمی‌گیرد/)).toBeTruthy();
+    cleanup();
+    server([linked]);
     permissions = ['documents.view'];
     show();
     expect(await screen.findByRole('link', { name: 'فاکتور ۱۰۰۱' })).toBeTruthy();

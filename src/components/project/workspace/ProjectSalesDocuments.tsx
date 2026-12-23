@@ -41,6 +41,10 @@ function SalesDocumentsCard({ project, canEdit }: ProjectSalesDocumentsProps & {
   const answer = list.data as InvoiceListResponse | null | undefined;
   const docs = answer?.data ?? [];
   const total = answer?.total ?? 0;
+  const totalPages = answer?.totalPages ?? 1;
+  // the last row of the last page left the project: its page is gone
+  if (answer && !list.isPlaceholderData && page > totalPages) setPage(totalPages);
+  const cancelled = project.status === 'cancelled';
   const headingId = `project-${project.id}-sales`;
 
   const detach = async (doc: InvoiceListDocument) => {
@@ -51,7 +55,7 @@ function SalesDocumentsCard({ project, canEdit }: ProjectSalesDocumentsProps & {
     });
     if (!confirmed) return;
     link.mutate({ document: doc, projectId: null }, {
-      onSuccess: () => { toast.success(`${salesDocumentName(doc)} از پروژه جدا شد.`); if (docs.length === 1 && page > 1) setPage(page - 1); },
+      onSuccess: () => { toast.success(`${salesDocumentName(doc)} از پروژه جدا شد.`); },
       onError: err => toast.error(errorMessageOf(err) || 'سند از پروژه جدا نشد.'),
     });
   };
@@ -63,7 +67,7 @@ function SalesDocumentsCard({ project, canEdit }: ProjectSalesDocumentsProps & {
           <FileText className="w-4 h-4 text-emerald-600" aria-hidden="true" />
           فاکتورهای فروش این پروژه{total > 0 && ` (${formatPersianNumber(total)} سند)`}
         </h3>
-        {canEdit && project.status !== 'cancelled' && (
+        {canEdit && !cancelled && (
           <button type="button" onClick={() => setAttaching(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer">
             <Link2 size={14} aria-hidden="true" />
@@ -81,7 +85,9 @@ function SalesDocumentsCard({ project, canEdit }: ProjectSalesDocumentsProps & {
         <p className="text-slate-500" role="status">در حال خواندن فاکتورها...</p>
       ) : docs.length === 0 ? (
         <p className="text-slate-500 leading-6">
-          هنوز فاکتوری به این پروژه وصل نیست. در فرم صدور فاکتور، خانهٔ «پروژه» را پر کنید{canEdit ? ' یا فاکتوری را که پیش‌تر ثبت شده است از همین‌جا وصل کنید' : ''}.
+          {cancelled
+            ? 'فاکتوری به این پروژه وصل نیست. این پروژه لغو شده است و فاکتور تازه‌ای نمی‌گیرد.'
+            : `هنوز فاکتوری به این پروژه وصل نیست. در فرم صدور فاکتور، خانهٔ «پروژه» را پر کنید${canEdit ? ' یا فاکتوری را که پیش‌تر ثبت شده است از همین‌جا وصل کنید' : ''}.`}
         </p>
       ) : (
         <div className="overflow-x-auto">
@@ -122,7 +128,7 @@ function SalesDocumentsCard({ project, canEdit }: ProjectSalesDocumentsProps & {
           </table>
         </div>
       )}
-      <ListPager page={page} totalPages={answer?.totalPages ?? 1} total={total} limit={PAGE_SIZE} onPage={setPage} disabled={list.isFetching} />
+      <ListPager page={page} totalPages={totalPages} total={total} limit={PAGE_SIZE} onPage={setPage} disabled={list.isFetching} />
 
       {attaching && <AttachSalesDocumentDialog project={project} onClose={() => setAttaching(false)} />}
     </section>

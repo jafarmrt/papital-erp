@@ -13,9 +13,9 @@ import { DocumentProjectPicker } from '../../documents/DocumentProjectPicker';
 
 interface InvoiceDetailsProjectProps {
   doc: InvoiceListDocument;
-  /** the document read again after the change, for the open window */
+  /** the document as it is after the change, for the open window */
   onReloaded: (doc: InvoiceListDocument) => void;
-  /** true from «ذخیره» until the document is read again; the window does not close meanwhile (AGENTS.md §6.4) */
+  /** true from «ذخیره» until the row shows what is stored; the window does not close meanwhile (AGENTS.md §6.4) */
   onSavingChange: (saving: boolean) => void;
 }
 
@@ -56,19 +56,20 @@ function ProjectRow({ doc, onReloaded, onSavingChange, canEdit }: InvoiceDetails
   const reload = async () => {
     try {
       onReloaded(await fetchJson<InvoiceListDocument>(`/documents/${doc.id}`));
-    } catch (err) {
-      toast.error(errorMessageOf(err) || 'سند دوباره خوانده نشد؛ پنجره را ببندید و باز کنید.');
+    } catch {
+      toast.error('سند دوباره خوانده نشد؛ پنجره را ببندید و باز کنید.');
     }
   };
 
-  // the row goes back to reading after a success and after a colleague's change, so the project it now has is seen first
+  // after a success the row shows the answer itself (nothing else of the document changed: its version was the one read);
+  // after a colleague's change the document is read again, so the project it now has is seen before another choice
   const save = async () => {
     if (!chosen) return;
     setSaving(true);
     try {
-      await link.mutateAsync({ document: { id: doc.id, version: chosen.version }, projectId: chosen.project?.id ?? null });
+      const saved = await link.mutateAsync({ document: { id: doc.id, version: chosen.version }, projectId: chosen.project?.id ?? null });
       toast.success(chosen.project ? 'این سند به پروژه وصل شد.' : 'این سند از پروژه جدا شد.');
-      await reload();
+      onReloaded({ ...doc, version: saved.version ?? undefined, projectId: saved.projectId, projectTitle: chosen.project?.label ?? null, projectCode: null });
       setChosen(null);
     } catch (err) {
       toast.error(errorMessageOf(err) || 'پروژهٔ سند ذخیره نشد.');

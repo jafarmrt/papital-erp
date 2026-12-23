@@ -174,6 +174,15 @@ async function deleteCase(h: Harness, wrong: string[]): Promise<string> {
   const stockText = JSON.stringify((await h.del(`/api/projects/${stock}`)).body);
   if (stockText.includes(DETACH) || !stockText.includes(VOID_THEM)) wrong.push(`the refusal of a project with only a remittance reads ${stockText}`);
 
+  // an expense booked on the project is voided even when the rest are invoices
+  const spent = await newProject();
+  await created(h, f.doc('invoice', 'proforma', line, { projectId: spent }));
+  await h.q(`WITH v AS (INSERT INTO journal_vouchers (voucher_number, date, description, status, voucher_type) VALUES ($2, $3, 'link expense', 'draft', 'general') RETURNING id),
+    a AS (SELECT id FROM accounts WHERE code = '7001' LIMIT 1)
+    INSERT INTO journal_voucher_items (voucher_id, account_id, debit, credit, detailed_type, detailed_id) SELECT v.id, a.id, 9000, 0, 'project', $1 FROM v, a`, [spent, 900_000 + serial, f.today]);
+  const spentText = JSON.stringify((await h.del(`/api/projects/${spent}`)).body);
+  if (!spentText.includes(DETACH) || !spentText.includes(VOID_THEM)) wrong.push(`the refusal of a project with an invoice and an expense reads ${spentText}`);
+
   const off = await h.put(`/api/documents/${invoice}/project`, { projectId: null, version: await docVersion(h, invoice) });
   const deleted = await h.del(`/api/projects/${project}`);
   if (off.status !== 200 || deleted.status !== 200) wrong.push(`after the unlink (${off.status}) the delete answered ${brief(deleted)}, expected 200`);

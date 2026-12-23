@@ -33,12 +33,11 @@ export function AttachSalesDocumentDialog({ project, onClose }: AttachSalesDocum
   const list = useDocumentsQuery({ projectId: NO_PROJECT_FILTER, types: SALES_DOCUMENT_TYPES, search: searched, page, limit: PAGE_SIZE }, { keepPrevious: true });
   const answer = list.data as InvoiceListResponse | null | undefined;
   const docs = answer?.data ?? [];
+  const totalPages = answer?.totalPages ?? 1;
+  if (answer && !list.isPlaceholderData && page > totalPages) setPaging({ search: searched, page: totalPages });
 
   const attach = (doc: InvoiceListDocument) => link.mutate({ document: doc, projectId: project.id }, {
-    onSuccess: () => {
-      toast.success(`${salesDocumentName(doc)} به این پروژه وصل شد.`);
-      if (docs.length === 1 && page > 1) setPaging({ search: searched, page: page - 1 });
-    },
+    onSuccess: () => { toast.success(`${salesDocumentName(doc)} به این پروژه وصل شد.`); },
     onError: err => toast.error(errorMessageOf(err) || 'سند به پروژه وصل نشد.'),
   });
 
@@ -78,7 +77,7 @@ export function AttachSalesDocumentDialog({ project, onClose }: AttachSalesDocum
             ))}
           </ul>
         )}
-        <ListPager page={page} totalPages={answer?.totalPages ?? 1} total={answer?.total ?? 0} limit={PAGE_SIZE} disabled={list.isFetching}
+        <ListPager page={page} totalPages={totalPages} total={answer?.total ?? 0} limit={PAGE_SIZE} disabled={list.isFetching}
           onPage={next => setPaging({ search: searched, page: next })} />
       </div>
     </Modal>
