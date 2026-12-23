@@ -109,9 +109,11 @@ async function leavingCase(h: Harness, wrong: string[]): Promise<string> {
   await ok('locking', h.put('/api/accounting/lock', { lockDate: lockedTo, version: 1 }));
 
   // a draft document is not moved onto a locked day; from one open day to another it is
-  const move = async (date: string) => code(await h.put(`/api/documents/${draft}`, { ...s.f.doc('invoice', 'draft', [{ itemId: item, quantity: 1, unit_price: 5 * M, location: s.f.wh }], { date }), version: await docVersion(h, draft) }));
+  const move = async (date: string, status = 'draft') => code(await h.put(`/api/documents/${draft}`, { ...s.f.doc('invoice', status, [{ itemId: item, quantity: 1, unit_price: 5 * M, location: s.f.wh }], { date }), version: await docVersion(h, draft) }));
   is('moving a draft invoice onto a locked day', await move(inside), '409 ACCOUNTS_LOCKED');
   is('moving it to another open day', await move(day(4)), 'done');
+  // a proforma takes the day it is finalized on, so its own day may be any
+  is('making it a proforma of a locked day', await move(inside, 'proforma'), 'done');
 
   // opening stock leaves the Kardex of its own day, so both ways to take it back ask the reason
   const stock = async (id: number) => Number((await h.q('SELECT current_stock::float8 AS n FROM items WHERE id = $1', [id]))[0].n);

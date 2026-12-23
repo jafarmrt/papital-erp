@@ -124,6 +124,7 @@ export const QUERY_KEYS = {
     /** v9.0.97 (TD-505): زیر کلید فهرست کامل، پس هر باطل‌سازی آن این را هم تازه می‌کند */
     bankAccountOptions: () => ['accounting', 'treasury', 'bank-accounts', 'options'] as const,
     treasuryTransactions: () => ['accounting', 'treasury', 'transactions'] as const,
+    chequeFunds: () => ['accounting', 'treasury', 'cheque-funds'] as const,
     // v9.0.82 (TD-507): سرفصل‌های مجاز طرف مقابل «متفرقه» و «سایر» (زیر پیشوند خزانه، چون سرفصل بانک‌ها کنار می‌رود)
     contraAccounts: () => ['accounting', 'treasury', 'contra-accounts'] as const,
     controlAccounts: () => ['accounting', 'control-accounts'] as const,

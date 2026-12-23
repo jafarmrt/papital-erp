@@ -56,7 +56,7 @@ export const documents = pgTable('documents', {
   isDeleted: integer('is_deleted').default(0),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
   deletedBy: text('deleted_by'),
-  /** v12: the day of the void of a document of a locked day: the reports keep it on its own day and take it back on this one (migration 0072) */
+  /** v12: the day of the void of a document of a locked day: the reports keep it on its own day and take it back on this one (migration 0073) */
   voidCountedOn: text('void_counted_on'),
   /** v12: and whether it came from an online order then */
   voidCountedOnline: integer('void_counted_online').notNull().default(0),

@@ -2,6 +2,7 @@ import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { fin } from '../financialDecimal.js';
 import { formatCurrencyLabel } from '../../utils/formatters.js';
 import { formatPersianNumber, toPersianDigits } from '../../utils/persianNumber.js';
+import { laterVoidedMeta } from './lockedVoids.js';
 import { rangeLabel, type ReportRange } from './reportPeriods.js';
 
 /**
@@ -258,7 +259,7 @@ export function vatCurrencyText(row: Pick<VatDocumentRow, 'currency' | 'exchange
 }
 
 /** سطرهای مشخصات گزارش برای سربرگ چاپ و برگه اکسل */
-export function vatReportMeta(report: Pick<VatReport, 'range' | 'ledger'>): Array<[string, string]> {
+export function vatReportMeta(report: Pick<VatReport, 'range' | 'ledger'> & { totals: { laterVoidedCount: number } }): Array<[string, string]> {
   const meta: Array<[string, string]> = [
     ['دوره گزارش', rangeLabel(report.range)],
     ['مبلغ‌ها', 'به ریال؛ سند ارزی با نرخ خودش'],
@@ -266,6 +267,7 @@ export function vatReportMeta(report: Pick<VatReport, 'range' | 'ledger'>): Arra
   if (report.ledger) meta.push(['حساب دفتر کل', `${report.ledger.account.name} (${toPersianDigits(report.ledger.account.code)})`]);
   meta.push(['مالیات خرید', 'در برنامه ثبت نمی‌شود؛ این گزارش فقط مالیات فروش را دارد']);
   meta.push(['فاکتور بی مالیات', 'مالیات بر ارزش افزوده هر فاکتور اختیاری است؛ فاکتور بی مالیات در ردیف «بی مالیات» می‌آید و هشدار ندارد']);
+  meta.push(...laterVoidedMeta(report.totals));
   return meta;
 }
 

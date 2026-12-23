@@ -38,7 +38,7 @@ describe('VAT report: an invoice without VAT is normal (TD-1269)', () => {
   });
 
   it('says in the report header that VAT is optional per invoice', () => {
-    const meta = vatReportMeta({ range: { from: '2026-06-22', to: '2026-09-22' }, ledger: null });
+    const meta = vatReportMeta({ range: { from: '2026-06-22', to: '2026-09-22' }, totals: { laterVoidedCount: 0 }, ledger: null });
     expect(meta.some(([label, text]) => label === 'فاکتور بی مالیات' && text.includes('اختیاری'))).toBe(true);
   });
 });

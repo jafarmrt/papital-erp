@@ -1,11 +1,13 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { activityLogs, journalVouchers } from '../../db/schema.js';
+import { activityLogs, journalVoucherItems, journalVouchers } from '../../db/schema.js';
 import { LOCKED_PERIOD_HEADER, LOCKED_PERIOD_PERMISSION, encodeLockedPeriodReason } from '../../lib/accounting/accountingLock.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { money } from '../../lib/money.js';
 import { changeAccountingLock } from '../../services/accounting/accountingLock.service.js';
 import { FiscalYearService } from '../../services/accounting/fiscalYear.service.js';
 import { VoucherService } from '../../services/accounting/voucher.service.js';
+import { toPersianDigits } from '../../utils/persianNumber.js';
 import type { TestCaseResult } from '../types.js';
 import {
   type ShouldRun, accountIdsByCode, assertNoProblems, inFiscalSandbox, postApproved, runCase, sandboxAdminClient, sandboxClientWith,
@@ -108,7 +110,9 @@ export async function runAccountingLockTests(shouldRun: ShouldRun): Promise<Test
       // 6) a list of vouchers: who may write there is asked for one reason before anything of it is approved; for the
       // others the locked one stays with its reason and the rest is approved
       const ids = [later.body.id, written.body.id];
-      expect('approving a list with the permission and no reason', await admin.post(`${VOUCHERS}/batch-approve`, { ids }), 409, 'ACCOUNTS_LOCKED');
+      const asked = await admin.post(`${VOUCHERS}/batch-approve`, { ids });
+      expect('approving a list with the permission and no reason', asked, 409, 'ACCOUNTS_LOCKED');
+      if (!String(asked.body?.error).includes(`«${toPersianDigits(written.body.voucherNumber)}»`)) problems.push(`the question names no voucher: ${asked.body?.error}`);
       const [{ status }] = await orm.select({ status: journalVouchers.status }).from(journalVouchers).where(eq(journalVouchers.id, later.body.id));
       if (status !== 'draft') problems.push(`a list that asks for a reason left the first voucher ${status}`);
       const approver = await sandboxClientWith(['accounting.view', 'accounting.vouchers', 'accounting.vouchers_approve']);
@@ -117,6 +121,17 @@ export async function runAccountingLockTests(shouldRun: ShouldRun): Promise<Test
       if (both.body?.approvedCount !== 1 || both.body?.refused?.[0]?.id !== written.body.id) problems.push(`approving a list gave ${JSON.stringify(both.body)}`);
       const rest = await admin.post(`${VOUCHERS}/batch-approve`, { ids: [written.body.id] }).set(LOCKED_PERIOD_HEADER, encodeLockedPeriodReason(reason));
       if (rest.body?.approvedCount !== 1) problems.push(`approving the locked one with a reason gave ${JSON.stringify(rest.body)}`);
+
+      // a voucher that cannot be finalized anyway asks nothing and leaves no line of an exception
+      await orm.update(journalVouchers).set({ totalDebit: money(4_000_000) }).where(eq(journalVouchers.id, written.body.id));
+      await orm.update(journalVoucherItems).set({ debit: money(4_000_000) }).where(and(eq(journalVoucherItems.voucherId, written.body.id), gt(journalVoucherItems.debit, money(0))));
+      const traces = (await lockAudit()).length;
+      for (const why of ['', reason]) {
+        const req = admin.post(`${VOUCHERS}/batch-finalize`, { ids: [written.body.id] });
+        const unbalanced = await (why ? req.set(LOCKED_PERIOD_HEADER, encodeLockedPeriodReason(why)) : req);
+        if (unbalanced.status !== 200 || unbalanced.body?.refused?.[0]?.id !== written.body.id) problems.push(`finalizing an unbalanced voucher gave ${unbalanced.status} ${JSON.stringify(unbalanced.body)}`);
+      }
+      if ((await lockAudit()).length !== traces) problems.push('a voucher that was not finalized left a line of an exception');
 
       // 7) back or off: the reopening permission and a reason
       const now = await read();

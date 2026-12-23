@@ -36,23 +36,28 @@ interface StockedItem extends Record<string, unknown> {
 /** items read in one query of the Kardex, so a long history never stands in memory at once */
 const ITEMS_PER_READ = 100;
 
-/** a row of a document voided after its own day was locked, on a day before the void: `countedUntil` of `stockDayValue` */
-const standsOn = (asOf: string) => sql`t.reversal_of_id IS NULL
-                AND EXISTS (SELECT 1 FROM documents d WHERE d.id = t.document_id AND d.void_counted_on > ${asOf})`;
-
-/** items with a balance in some place at the end of the day, deleted ones too */
+/**
+ * Items with a balance in some place at the end of the day, deleted ones too. The second part of the rows is what the ledger
+ * rule leaves out: a document voided after its own day was locked, on a day before the void (`countedUntil` of `stockDayValue`).
+ */
 async function stockedItems(asOf: string, category: string | null): Promise<StockedItem[]> {
   const res = await orm.execute(sql`
     SELECT i.id, i.code, i.name, i.unit, NULLIF(btrim(COALESCE(i.category, '')), '') AS category, i.is_deleted,
            i.weighted_average_cost::text AS wac
       FROM items i
      WHERE i.id IN (
-             SELECT t.item_id
-               FROM transactions t
-              WHERE ((${LEDGER_ROW_FILTER}) OR (${standsOn(asOf)})) AND t.date < (${asOf}::date + 1)
-              GROUP BY t.item_id, COALESCE(t.location, '')
-             HAVING SUM(CASE WHEN t.type IN ('in', 'transfer_in') THEN t.quantity
-                             WHEN t.type IN ('out', 'transfer_out') THEN -t.quantity
+             SELECT r.item_id
+               FROM (SELECT t.item_id, t.location, t.type, t.quantity
+                       FROM transactions t
+                      WHERE ${LEDGER_ROW_FILTER} AND t.date < (${asOf}::date + 1)
+                      UNION ALL
+                     SELECT t.item_id, t.location, t.type, t.quantity
+                       FROM documents d
+                       JOIN transactions t ON t.document_id = d.id AND t.is_deleted = 1 AND t.reversal_of_id IS NULL
+                      WHERE d.void_counted_on > ${asOf} AND t.date < (${asOf}::date + 1)) r
+              GROUP BY r.item_id, COALESCE(r.location, '')
+             HAVING SUM(CASE WHEN r.type IN ('in', 'transfer_in') THEN r.quantity
+                             WHEN r.type IN ('out', 'transfer_out') THEN -r.quantity
                              ELSE 0 END) <> 0)
        ${category === null ? sql`` : sql`AND lower(btrim(COALESCE(i.category, ''))) = lower(btrim(${category}::text))`}
      ORDER BY i.id`);

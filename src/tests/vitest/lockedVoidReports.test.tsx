@@ -102,7 +102,11 @@ describe('voids of locked days in the reports', () => {
     const later = { ...none, laterVoidedCount: 2 };
     const months = [<SalesSummary report={sales(later)} money={money} />, <PurchaseSummary report={purchases(later)} money={money} />];
     const ofVat = vat(false);
-    months.push(<VatDocumentSummary report={{ ...ofVat, totals: { ...ofVat.totals, laterVoidedCount: 2 } }} money={money} />);
+    const laterVat = { ...ofVat, totals: { ...ofVat.totals, laterVoidedCount: 2 } };
+    months.push(<VatDocumentSummary report={laterVat} money={money} />);
+    for (const sheet of [salesReportSheet(sales(later)), purchaseReportSheet(purchases(later)), vatReportSheets(laterVat)[0]]) {
+      expect(sheet.meta.find(([label]) => label === 'ابطال بعدی')?.[1]).toContain('۲ سند');
+    }
     for (const month of months) {
       render(month);
       const note = screen.getByTestId('locked-void-note').textContent ?? '';
@@ -123,6 +127,7 @@ describe('voids of locked days in the reports', () => {
     expect(screen.queryAllByText(LABEL)).toHaveLength(0);
     for (const sheet of [salesReportSheet(sales(none)), purchaseReportSheet(purchases(none)), ...vatReportSheets(vat(false))]) {
       expect(sheet.columns.filter(c => LABEL.test(c))).toEqual([]);
+      expect(sheet.meta.map(([label]) => label)).not.toContain('ابطال بعدی');
     }
   });
 });

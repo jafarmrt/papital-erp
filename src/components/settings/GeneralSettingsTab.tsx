@@ -3,6 +3,7 @@ import { Building2, List, Globe, Landmark } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { compressTo300KB } from '../../utils/imageCompression';
 import { normalizeRialDisplayUnit, RIAL_DISPLAY_UNITS, RIAL_DISPLAY_UNIT_LABELS } from '../../lib/rialDisplay';
+import { ChequeReminderDaysField } from './ChequeReminderDaysField';
 import { DataExportCard } from './DataExportCard';
 import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
@@ -41,6 +42,8 @@ interface GeneralSettingsTabProps {
   setDeadStockDays: (val: string) => void;
   treasuryHighValueThreshold?: string;
   setTreasuryHighValueThreshold?: (val: string) => void;
+  chequeReminderDays?: string;
+  setChequeReminderDays?: (val: string) => void;
   isSaving: boolean;
   onSave: () => void;
 }
@@ -68,6 +71,8 @@ export function GeneralSettingsTab({
   setDeadStockDays,
   treasuryHighValueThreshold,
   setTreasuryHighValueThreshold,
+  chequeReminderDays,
+  setChequeReminderDays,
   isSaving,
   onSave
 }: GeneralSettingsTabProps) {
@@ -234,7 +239,7 @@ export function GeneralSettingsTab({
       {setTreasuryHighValueThreshold && (
         <div>
           <h3 className="font-bold border-b border-slate-200 pb-3 mb-6 text-slate-800 flex items-center gap-2 text-base">
-            <Landmark size={18} className="text-emerald-600" /> تراکنش کلان خزانه
+            <Landmark size={18} className="text-emerald-600" /> خزانه و چک
           </h3>
           <div className="grid md:grid-cols-2 gap-6">
             <div>
@@ -252,6 +257,7 @@ export function GeneralSettingsTab({
               <RialEquivalent value={treasuryHighValueThreshold ?? ''} unit={normalizeRialDisplayUnit(currency)} />
               <p className="text-xs text-slate-500 mt-1">رویداد خزانه مبلغ ندارد؛ قانون‌های خودکار با «تراکنش کلان» دریافت یا پرداختی را می‌شناسند که ارزش ریالی آن دست‌کم همین مبلغ باشد.</p>
             </div>
+            {setChequeReminderDays && <ChequeReminderDaysField value={chequeReminderDays ?? ''} onChange={setChequeReminderDays} />}
           </div>
         </div>
       )}

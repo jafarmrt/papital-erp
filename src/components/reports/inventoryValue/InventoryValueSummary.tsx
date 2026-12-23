@@ -48,12 +48,12 @@ export function InventoryValueSummary({ report, money }: { report: InventoryValu
         )}
       </div>
       <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-2 border border-slate-200/70 dark:border-slate-700/70">
-        موجودی از کاردکس تا پایان همین روز است و سند باطل‌شده شمرده نمی‌شود. بهای هر واحد، میانگین موزون بهای کالا در همان روز است؛ ستون
+        موجودی از کاردکس تا پایان همین روز است و سند باطل‌شده شمرده نمی‌شود، مگر سندی که پس از قفل شدن حساب‌های روزش باطل شده باشد؛ آن تا روز پیش از ابطال شمرده می‌شود. بهای هر واحد، میانگین موزون بهای کالا در همان روز است؛ ستون
         «آخرین بها از» می‌گوید این بها آخرین بار از کجا آمده است.
         {report.warehouse && ` در «آخرین خروج» و روزهای بی خروج، ${INVENTORY_LAST_OUT_NOTE}.`}
       </p>
       {totals.withoutCost > 0 && <Warning>{`${formatPersianNumber(totals.withoutCost)} کالای موجود بهایی ندارد و با ارزش صفر شمرده شده است.`}</Warning>}
-      {totals.negative > 0 && <Warning>{`${formatPersianNumber(totals.negative)} کالا در این روز، در جمع یا در یک انبار، موجودی منفی دارد و همان مقدار از ارزش کم شده است؛ کاردکس آن را بررسی کنید.`}</Warning>}
+      {totals.negative > 0 && <Warning>{`${formatPersianNumber(totals.negative)} کالا در این روز، در جمع یا در یک انبار، موجودی منفی دارد و همان مقدار از ارزش کم شده است؛ کاردکس آن را بررسی کنید. اگر سندی از روزهای قفل‌شده باطل و با تاریخی پیش از روز ابطال دوباره ثبت شده، هر دو تا روز ابطال شمرده می‌شوند.`}</Warning>}
       {totals.costDiffers > 0 && (
         <Warning>
           {`بهای ${formatPersianNumber(totals.costDiffers)} کالا در کارت کالا با بهایی که کاردکس می‌سازد یکی نیست. این فهرست بهای کاردکس را نشان می‌دهد؛ «بررسی سلامت و تطبیق موجودی» این کالاها را نام می‌برد.`}

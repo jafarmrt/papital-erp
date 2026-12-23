@@ -15,6 +15,7 @@ import { NotFoundError, ValidationError, UnbalancedVoucherError, BusinessLogicEr
 import { voucherAuditSnapshot } from './accountingAudit.js';
 import { FiscalPeriodService } from './fiscalPeriod.service.js';
 import { ACCOUNTS_LOCKED } from '../../lib/accounting/accountingLock.js';
+import { toPersianDigits } from '../../utils/persianNumber.js';
 import { lockedPeriodRefusal } from './accountingLock.service.js';
 import { AttachmentStorageService } from '../attachments/attachmentStorage.service.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
@@ -86,11 +87,16 @@ export class VoucherService {
    * v12: for a list of vouchers: the reason one of them stays as it is because its day is locked, or null. Its year is still
    * asserted open, which holds the year row to the end of the transaction.
    */
-  private static async lockedDayRefusal(date: string, tx: DbExecutor): Promise<string | null> {
-    await this.checkFiscalPeriodOpen(date, tx, { yearEnd: true });
-    const refusal = await lockedPeriodRefusal(date, tx);
+  private static async lockedDayRefusal(voucher: { date: string; voucherNumber: string | number }, tx: DbExecutor): Promise<string | null> {
+    await this.checkFiscalPeriodOpen(voucher.date, tx, { yearEnd: true });
+    const refusal = await lockedPeriodRefusal(voucher.date, tx);
     // who may write there is asked for one reason for the whole list, before anything of it is done
-    if (refusal?.reasonOpens) throw new ConflictError(refusal.message, { lockDate: refusal.lockDate }, ACCOUNTS_LOCKED);
+    if (refusal?.reasonOpens) {
+      throw new ConflictError(
+        `هیچ سندی از این فهرست تأیید یا قطعی نشد، چون سند شماره «${toPersianDigits(String(voucher.voucherNumber))}» در روزهای قفل‌شده است. آن را از فهرست بردارید یا دلیل ثبت در آن روز را بنویسید.`,
+        { lockDate: refusal.lockDate }, ACCOUNTS_LOCKED,
+      );
+    }
     return refusal?.message ?? null;
   }
 
@@ -1076,9 +1082,10 @@ export class VoucherService {
         const makerRefusal = await makerApprovalRefusal(tx, existing, 'permanent', userId); // v10.0.27 (TD-965)
         if (makerRefusal) { refuse(makerRefusal); continue; }
         if (await this.isPeriodClosed(existing.date, tx)) { refuse('سال مالی سند بسته است'); continue; }
-        const locked = await this.lockedDayRefusal(existing.date, tx);
-        if (locked) { refuse(locked); continue; }
         if (!(await isVoucherBalancedForFinalize(tx, existing))) { refuse('سند تراز نیست'); continue; }
+        // the last question: a reason that opens the day leaves its line in the log
+        const locked = await this.lockedDayRefusal(existing, tx);
+        if (locked) { refuse(locked); continue; }
         await tx.update(journalVouchers).set({
           status: 'permanent',
           approvedById: userId || null,
@@ -1112,7 +1119,7 @@ export class VoucherService {
           // v10.0.27 (TD-965): ثبت‌کننده سند دستی آن را تأیید نمی‌کند؛ سند او کنار گذاشته و با دلیل گزارش می‌شود
           const makerRefusal = await makerApprovalRefusal(tx, existing, 'approved', userId);
           if (makerRefusal) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: makerRefusal }); continue; }
-          const locked = await this.lockedDayRefusal(existing.date, tx);
+          const locked = await this.lockedDayRefusal(existing, tx);
           if (locked) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: locked }); continue; }
           await tx.update(journalVouchers).set({
             status: 'approved',

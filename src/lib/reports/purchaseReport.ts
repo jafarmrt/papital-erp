@@ -4,7 +4,7 @@ import {
   REPORT_COMPARE_LABELS, REPORT_PERIOD_UNIT_LABELS, presetRange, type ReportCompareMode, type ReportPeriodUnit, type ReportRange,
 } from './reportPeriods.js';
 import type { LedgerCheckUnavailable, ReportLedgerCheck } from './ledgerCheck.js';
-import { LOCKED_VOID_LABEL } from './lockedVoids.js';
+import { LOCKED_VOID_LABEL, laterVoidedMeta } from './lockedVoids.js';
 import { rangeMeta, reportFileName, type ReportCell, type ReportSheet } from './reportExport.js';
 
 /**
@@ -246,6 +246,7 @@ export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[s
       ...(report.groupBy === 'period' || report.thenBy === 'period' ? [['دوره', REPORT_PERIOD_UNIT_LABELS[report.period]] as [string, string]] : []),
       ...(report.comparison ? [['مقایسه با', REPORT_COMPARE_LABELS[report.comparison.mode]] as [string, string]] : []),
       ...filterMeta,
+      ...laterVoidedMeta(report.totals),
     ],
     columns,
     rows,

@@ -509,8 +509,15 @@
     {
       "idx": 72,
       "version": "7",
-      "when": 1800323200000,
-      "tag": "0072_accounting_lock",
+      "when": 1800333100000,
+      "tag": "0072_cheque_due_reminder",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1800333200000,
+      "tag": "0073_accounting_lock",
       "breakpoints": true
     }
   ]

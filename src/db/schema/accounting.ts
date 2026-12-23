@@ -119,7 +119,7 @@ export const fiscalPeriods = pgTable('fiscal_periods', {
 }));
 
 /**
- * v12 (migration 0072): the day up to which the accounts are locked, in one row (`id` 1); empty means nothing is locked. Every
+ * v12 (migration 0073): the day up to which the accounts are locked, in one row (`id` 1); empty means nothing is locked. Every
  * write into the books reads the row FOR SHARE (`assertOpen` in `fiscalPeriod.service.ts`), and moving the day takes it FOR
  * UPDATE, so no voucher slips in while the books are being locked.
  */
