@@ -216,9 +216,18 @@ async function undoAndClearAgain(w: World): Promise<string> {
   await BankAccountService.updateBankAccount(issuer.id, { type: 'bank' });
   check('the undo after the type came back', [(await w.undo(drawn)).status, (await w.row(drawn)).bank_account_id], [200, issuer.id]);
 
+  // an old cheque of a card reader's account was cleared through a bank, so its account never was one a cheque clears from
+  const reader = await w.account('old reader', 0);
+  const ofReader = await w.cheque('paid', 70_000, reader.id);
+  await h.q(`UPDATE bank_accounts SET type = 'pos' WHERE id = $1`, [reader.id]);
+  check('the old cheque of a card reader', (await w.step(ofReader, 'passed', { bankAccountId: other.id })).status, 200);
+  check('its undo', [(await w.undo(ofReader)).status, (await w.row(ofReader)).bank_account_id], [200, reader.id]);
+  check('its clearing from another bank', (await w.step(ofReader, 'passed', { bankAccountId: right.id })).status, 200);
+  await w.undo(ofReader);
+
   // 5) the business rules of every cheque hold after all of this, and a cheque whose clearing was undone may be deleted
   const { checkChequeTransitions } = await import('../invariants/chequeInvariant.js');
-  const mine = new Set([id, collected, paid, old, moved, drawn].map(n => `cheque:${n}`));
+  const mine = new Set([id, collected, paid, old, moved, drawn, ofReader].map(n => `cheque:${n}`));
   const broken = (await checkChequeTransitions(id - 1)).filter(v => mine.has(v.key.replace(/:vouchers$/, '')));
   if (broken.length > 0) w.wrong.push(`invariants: ${broken.map(v => `${v.message} (expected ${v.expected}, got ${v.actual})`).join(' / ')}`);
   check('delete after the undo', (await h.del(`/api/accounting/cheques/${paid}`)).status, 200);
@@ -333,16 +342,19 @@ async function reports(w: World): Promise<string> {
   check('the trial balance after the undo', await ownRow(), 400_000);
   // the pair an old correction of a cheque's voucher left (possible before v9.0.294) stands on the cheque's row as well
   const registered = await VoucherService.getJournalVoucherById(Number((await standingVouchers(h, id))[0].id));
-  for (const prefix of ['REV-V', 'CORR-V'] as const) {
-    await VoucherService.createJournalVoucher({
-      date: today, status: 'approved', description: `ERP-TEST-MARKER ${prefix} ${h.tag}`, referenceModule: 'cheque', referenceId: registered.id, referenceNumber: `${prefix}${registered.voucherNumber}`,
-      items: (registered.items ?? []).map(i => ({
-        accountId: i.accountId, detailedType: i.detailedType ?? undefined, detailedId: i.detailedId, detailedName: i.detailedName ?? undefined,
-        debit: prefix === 'REV-V' ? i.credit : i.debit, credit: prefix === 'REV-V' ? i.debit : i.credit,
-      })),
-    });
-  }
+  const copyOf = (prefix: 'REV-V' | 'CORR-V', of: { id: number; voucherNumber: string | number }) => VoucherService.createJournalVoucher({
+    date: today, status: 'approved', description: `ERP-TEST-MARKER ${prefix} ${h.tag}`, referenceModule: 'cheque', referenceId: of.id, referenceNumber: `${prefix}${of.voucherNumber}`,
+    items: (registered.items ?? []).map(i => ({
+      accountId: i.accountId, detailedType: i.detailedType ?? undefined, detailedId: i.detailedId, detailedName: i.detailedName ?? undefined,
+      debit: prefix === 'REV-V' ? i.credit : i.debit, credit: prefix === 'REV-V' ? i.debit : i.credit,
+    })),
+  });
+  await copyOf('REV-V', registered);
+  const correction = await copyOf('CORR-V', registered);
   check('the trial balance beside an old correction', await ownRow(), 400_000);
+  const ofCorrection = await copyOf('REV-V', correction);
+  check('the trial balance after the correction was reversed', await ownRow(), 0);
+  await h.q('UPDATE journal_vouchers SET is_deleted = 1 WHERE id = $1', [ofCorrection.id]);
 
   // the report of the earlier days stays; the day of the undo takes each amount off its own side; the end is the card
   check('the days of the clearing after the undo', await flow(bank.id, d(9), d(7)), earlier);

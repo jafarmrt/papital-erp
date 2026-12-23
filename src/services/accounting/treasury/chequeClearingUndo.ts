@@ -128,7 +128,8 @@ export async function undoChequeClearing(id: number, input: UndoChequeClearingIn
     }
 
     const previous = previousAccount(cheque, undo.clearing, banks);
-    if (cheque.type === 'paid' && previous && !isChequeClearingAccountType(previous.type)) {
+    // an old cheque of another kind of account was cleared through a bank or cash account; it goes back to its own as it was
+    if (cheque.type === 'paid' && previous?.id === bank.id && !isChequeClearingAccountType(previous.type)) {
       throw new ConflictError(
         `این چک از «${previous.title}» کشیده شده و نوع این حساب پس از وصول آن عوض شده است. اول نوع حساب را به بانک یا صندوق برگردانید، بعد وصول را لغو کنید.`,
         undefined, 'CHEQUE_CLEARING_ACCOUNT_TYPE_CHANGED',
