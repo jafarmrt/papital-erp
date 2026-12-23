@@ -299,6 +299,9 @@ export function NewVoucherModal({
   // type, reference number and attachments on screen and Alt+R / Alt+C act on the rows on screen. Before, the listener kept
   // the functions of the render that last changed a row or the description, so a date changed last went out with its old value.
   const handleGlobalKeyDown = (e: KeyboardEvent) => {
+    // a key typed in a window opened over the form (the reason for a locked day) is not for the rows behind it
+    const typedIn = e.target instanceof Element ? e.target.closest('[role="dialog"], [role="alertdialog"]') : null;
+    if (typedIn && !typedIn.contains(formRef.current)) return;
     // Check if saving shortcut: Ctrl+S or Ctrl+Enter
     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S' || e.key === 'Enter')) {
       e.preventDefault();

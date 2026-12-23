@@ -189,6 +189,8 @@ export function JournalVouchersTab({
     if (!confirmAction || confirmBusy.current) return;
     confirmBusy.current = true;
     const { kind, voucher } = confirmAction;
+    // closed before the request: on a locked day the request asks for a reason, and this window would cover that question
+    setConfirmAction(null);
     try {
       if (kind === 'delete') {
         await onDeleteVoucher(voucher.id);
@@ -200,11 +202,9 @@ export function JournalVouchersTab({
       } else if (kind === 'revert_to_draft' && onSetVoucherStatus) {
         await onSetVoucherStatus(voucher.id, 'draft', 'بازگشت به پیش‌نویس توسط کاربر');
       }
-      setConfirmAction(null);
     } catch (err: any) {
       const labels = { finalize: 'قطعی‌سازی', approve: 'تأیید', revert_to_draft: 'بازگشت به پیش‌نویس', delete: 'حذف' } as const;
       toast.error(err?.message || `خطا در ${labels[kind]} سند`);
-      setConfirmAction(null);
     } finally {
       confirmBusy.current = false;
     }

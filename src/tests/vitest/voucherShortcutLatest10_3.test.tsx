@@ -143,4 +143,18 @@ describe('voucher shortcuts act on the form on screen (10.3)', () => {
     pressCtrlS();
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
   });
+
+  it('a key typed in a window over the form leaves the rows behind it alone', async () => {
+    await openRestoredDraft(async () => undefined);
+    const over = document.createElement('div');
+    over.setAttribute('role', 'dialog');
+    const reason = document.createElement('textarea');
+    over.append(reason);
+    document.body.append(over);
+    fireEvent.keyDown(reason, { key: 'n', altKey: true });
+    expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(2);
+    over.remove();
+    fireEvent.keyDown(screen.getByLabelText(SHOWN.referenceLabel), { key: 'n', altKey: true });
+    expect(screen.getAllByTitle(SHOWN.deleteRow)).toHaveLength(3);
+  });
 });
