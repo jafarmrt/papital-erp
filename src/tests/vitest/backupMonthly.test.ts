@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { gzipSync } from 'zlib';
 import { afterEach, describe, expect, it } from 'vitest';
+import { alertPattern, alertText, monitorHarness } from './helpers/monitorHarness';
 
 // Package 10 (server upkeep): one backup of every Jalali month outlives the 30 days of the daily ones, on the server and
 // on the encrypted remote. The real scripts run in made-up folders with a fake rclone. Test names are English.
@@ -193,5 +194,110 @@ describe('backup_monthly: the first good backup of each Jalali month is kept', (
     }
     expect(install('daemon')).toMatch(/^30 2 \* \* \* daemon bash /m);
     expect(install('')).toMatch(/^30 2 \* \* \* root bash /m);
+  });
+});
+
+describe('backup_monthly_monitor: the monitor reports a monthly backup that failed or stopped running', () => {
+  const h = monitorHarness();
+  const reportFile = () => path.join(h.dir, 'logs/backup-monthly.json');
+  const writeReport = (state: string, lastOkAt: number | null, error = '', file = reportFile()) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `{"version":1,"state":"${state}","at":1,"lastOkAt":${lastOkAt},"backup":"","error":"${error}"}\n`);
+  };
+  const now = () => Math.floor(Date.now() / 1000);
+  const state = (name: string) => path.join(h.stateDir, name);
+  const writeState = (name: string, value: string) => {
+    fs.mkdirSync(h.stateDir, { recursive: true });
+    fs.writeFileSync(state(name), `${value}\n`);
+  };
+  const JOB = '30 5 * * * root bash /x/scripts/backup-monthly.sh\n';
+  const writeCron = (text: string) => {
+    fs.mkdirSync(path.join(h.dir, 'cron.d'), { recursive: true });
+    fs.writeFileSync(path.join(h.dir, 'cron.d/papital-erp'), text);
+  };
+
+  it('a scheduled job that never reported is reported after 36 hours, counted from when its line appeared', async () => {
+    h.fresh();
+    writeCron(JOB);
+    // the monitor itself has run for months; what stands for the wait is not a time (or is not readable)
+    writeState('first_run', String(now() - 9_000_000));
+    writeState('monthly_awaited', 'x');
+    await h.monitor();
+    const awaited = state('monthly_awaited');
+    expect(Math.abs(Number(fs.readFileSync(awaited, 'utf8')) - now())).toBeLessThan(60);
+    writeState('monthly_awaited', String(now() - 35 * 3600));
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).not.toContain(alertText('monthly_missing'));
+    writeState('monthly_awaited', String(now() - 37 * 3600));
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).toContain(alertText('monthly_missing'));
+    writeReport('ok', now());
+    await h.monitor();
+    expect(fs.existsSync(awaited)).toBe(false);
+  });
+
+  it('is silent without a report and with a fresh good one', async () => {
+    h.fresh();
+    expect((await h.monitor()).out).not.toContain('monthly');
+    writeReport('ok', now() - 3600);
+    await h.monitor();
+    expect(h.srv.sent).toEqual([]);
+  });
+
+  it('reports a failed run once, then that it is put right', async () => {
+    h.fresh();
+    writeReport('failed', now() - 3600);
+    await h.monitor();
+    await h.monitor();
+    expect(h.srv.sent).toHaveLength(1);
+    expect(h.srv.sent[0]).toContain(alertText('monthly_failed'));
+    writeReport('ok', now());
+    await h.monitor();
+    expect(h.srv.sent).toHaveLength(2);
+    expect(h.srv.sent[1]).toContain(alertText('monthly_ok'));
+  });
+
+  it('without a job and a report nothing stays of an earlier alert or wait', async () => {
+    for (const cron of [`# ${JOB}`, '0 2 * * * root bash /x/scripts/backup.sh\n']) {
+      h.fresh();
+      writeCron(cron);
+      writeState('monthly_awaited', String(now() - 90 * 3600));
+      writeState('check_monthly', `${now() - 90 * 3600} ${now() - 90 * 3600}`);
+      await h.monitor();
+      expect(h.srv.sent.join('\n')).not.toContain(alertText('monthly_missing'));
+      expect(fs.existsSync(state('monthly_awaited'))).toBe(false);
+      expect(fs.existsSync(state('check_monthly'))).toBe(false);
+    }
+  });
+
+  it('waits for the first daily backup of a new server, but not longer than 36 hours', async () => {
+    h.fresh();
+    writeReport('failed', null, 'no-backup');
+    await h.monitor();
+    expect(h.srv.sent).toEqual([]);
+    writeState('first_run', String(now() - 37 * 3600));
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).toContain(alertText('monthly_failed'));
+    // another failure of a new server is told at once
+    h.fresh();
+    writeReport('failed', null, 'damaged');
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).toContain(alertText('monthly_failed'));
+  });
+
+  it('reports a job that has not finished for 36 hours, and a report it cannot read', async () => {
+    h.fresh();
+    // a long upload: the last good run is of the day before
+    writeReport('ok', now() - 35 * 3600);
+    await h.monitor();
+    expect(h.srv.sent).toEqual([]);
+    writeReport('ok', now() - 37 * 3600);
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).toMatch(alertPattern('monthly_stale'));
+    // a path of .env is below the app directory
+    h.fresh('BACKUP_MONTHLY_REPORT=other/monthly.json\n');
+    writeReport('', null, '', path.join(h.dir, 'other/monthly.json'));
+    await h.monitor();
+    expect(h.srv.sent.join('\n')).toContain(alertText('monthly_unreadable'));
   });
 });
