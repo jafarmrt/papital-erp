@@ -136,7 +136,7 @@ async function rowsThatAreNoMoney(w: World): Promise<string> {
   check('taking an old match off', [off.status, (await w.row(id)).reconciled, (await w.row(Number(reversal.id))).reconciled], [200, 0, 0]);
 
   // the statement line is recorded with each row, and the lists the window reads hold it
-  const key = `${d(5)} +70000 55551/1370000`;
+  const key = `${d(5)} +70000 55551/1370000/a1`;
   const kept = await h.post('/api/accounting/treasury/reconcile', { bankAccountId: bank, txIds: [live], batch: 'v12-file', reconciled: true, lines: [{ kind: 'treasury', id: live, line: key }, { kind: 'cheque', id: live, line: 'another' }] });
   const listed = await h.get(`/api/accounting/treasury?bankAccountId=${bank}`);
   const listedRows = (Array.isArray(listed.body) ? listed.body : (listed.body as { data?: Row[] })?.data ?? []) as Row[];
@@ -144,13 +144,18 @@ async function rowsThatAreNoMoney(w: World): Promise<string> {
   const again = await w.match(bank, [live]);
   check('a second match of the same row', [again.status >= 400, (await w.row(live)).reconciled_batch], [true, key]);
 
+  const second = Number((await w.receipt(bank, 5_000, d(5))).id);
+  const twice = await h.post('/api/accounting/treasury/reconcile', { bankAccountId: bank, txIds: [second], batch: 'v12-file', reconciled: true, lines: [{ kind: 'treasury', id: second, line: key }] });
+  check('the same statement line for another row', [twice.status, codeOf(twice), (await w.row(second)).reconciled], [409, 'BANK_LINE_ALREADY_MATCHED', 0]);
+  check('the void of that row', [200, 201].includes((await w.voidRow(second)).status), true);
+
   // the balance beside the closing balance of the statement
   const at = async (day: string) => {
     const res = await h.get(`/api/accounting/treasury/reconcile-balance?bankAccountId=${bank}&asOf=${day}`);
     return [res.status, Number(res.body?.balance)];
   };
   check('the balance before the rows', await at(d(6)), [200, 1_000_000]);
-  check('the balance on the day of the rows', await at(d(5)), [200, 1_370_000]);
+  check('the balance on the day of the rows', await at(d(5)), [200, 1_375_000]);
   check('the balance today is the card', await at(w.today), [200, await w.balance(bank)]);
   check('of an account that does not exist', (await h.get(`/api/accounting/treasury/reconcile-balance?bankAccountId=999999999&asOf=${w.today}`)).status, 404);
   check('without a day', (await h.get(`/api/accounting/treasury/reconcile-balance?bankAccountId=${bank}`)).status, 400);

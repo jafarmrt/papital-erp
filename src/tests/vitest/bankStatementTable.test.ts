@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as xlsx from 'xlsx';
-import { balanceOf, numberOf, statementDay } from '../../components/accounting/reconciliation/bankStatementCells';
+import { balanceOf, dayReader, numberOf, statementDay } from '../../components/accounting/reconciliation/bankStatementCells';
 import {
-  findStatementTable, firstStatementTable, readStatementFile, readStatementRows, statementTableAt, type StatementTable,
+  findStatementTable, firstStatementTable, readStatementFile, statementTableAt, type StatementTable,
 } from '../../components/accounting/reconciliation/bankStatementTable';
+import { readStatementRows } from '../../components/accounting/reconciliation/bankStatementRows';
 
 /** v12 (full review fixes, package 7): the table of a bank's file is found, read by its own headers, and nothing is dropped in silence */
 
@@ -111,10 +112,10 @@ describe('the table of a bank statement', () => {
   it('reads the day in every way a bank writes it', () => {
     const days = [
       '1405/06/15', '1405-6-15', '14050615', '۱۴۰۵/۰۶/۱۵ ۱۴:۳۰', '14:30 1405/06/15', '15/06/1405', '2026-09-06T08:00:00Z', '2026/09/06', '06/09/2026', 46271, 46271.6,
-      '05/06/15', '15/06/05', '050615', 50615, '14050615143000', '140506151430', '15 شهریور 1405', '۱۵ شهریورماه ۱۴۰۵', '\u200e1405/06/15',
+      '05/06/15', '050615', 50615, '14050615143000', '140506151430', '15 شهریور 1405', '۱۵ شهریورماه ۱۴۰۵', '\u200e1405/06/15',
     ];
     for (const day of days) expect(statementDay(day), String(day)).toBe('2026-09-06');
-    for (const day of ['', 'جمع', '1405/13/40', 12, null, 1500000, 99999, '1405/06', '15 چیزی 1405']) expect(statementDay(day), String(day)).toBeNull();
+    for (const day of ['', 'جمع', '1405/13/40', 12, null, 1500000, 99999, '1405/06', '15 چیزی 1405', '24/08/26', '260824', 'جمع از 1405/06/01 تا 1405/06/31', '1405/06/01 - 1405/06/31']) expect(statementDay(day), String(day)).toBeNull();
   });
 
   it('reads an amount in every way a bank writes it, and leaves one with two readings unread', () => {
@@ -139,7 +140,8 @@ describe('the table of a bank statement', () => {
     const rows = [['1405/06/15', '10', '4401', '88001'], ['1405/06/16', '20', '4401', '88002']];
     expect(tableOf([['تاریخ', 'واریز', 'کد عملیات', 'شماره سند'], ...rows]).columns.tracking).toBe(3);
     expect(tableOf([['تاریخ', 'واریز', 'کد تراکنش', 'سایر'], ...rows]).columns.tracking).toBeUndefined();
-    expect(tableOf([['تاریخ', 'واریز', 'سایر', 'کد تراکنش'], ...rows]).columns.tracking).toBe(3);
+    const kinds = [['1405/06/15', '10', '1010', '6512'], ['1405/06/16', '20', '2020', '6513'], ['1405/06/16', '30', '1010', '6512']];
+    expect(tableOf([['تاریخ', 'واریز', 'کد عملیات', 'کد شعبه تراکنش'], ...kinds]).columns.tracking).toBeUndefined();
   });
 
   it('reads the headers banks write in two rows or in other words', () => {
@@ -185,7 +187,68 @@ describe('the table of a bank statement', () => {
   it('gives a line the same key wherever it stands in the file', () => {
     const lines = [['1405/06/15', '500', '77001', '900'], ['1405/06/15', '500', '77002', '1400'], ['1405/06/15', '500', '', ''], ['1405/06/15', '500', '', '']];
     const keys = (body: unknown[][]) => readStatementRows(tableOf([['تاریخ', 'واریز', 'شماره پیگیری', 'مانده'], ...body])).rows.map(r => r.key);
-    expect(keys(lines)).toEqual(['2026-09-06 +500 77001/900', '2026-09-06 +500 77002/1400', '2026-09-06 +500 /', '2026-09-06 +500 /#2']);
+    expect(keys(lines)).toEqual(['2026-09-06 +500 77001/900/', '2026-09-06 +500 77002/1400/', '2026-09-06 +500 //', '2026-09-06 +500 //#2']);
     expect(keys([...lines].reverse()).sort()).toEqual(keys(lines).sort());
+    // without a number or a balance the text tells two lines apart
+    const told = (body: unknown[][]) => readStatementRows(tableOf([['تاریخ', 'واریز', 'شرح'], ...body])).rows.map(r => [r.key, r.description]);
+    const texts = [['1405/06/15', '500', 'چک 445566'], ['1405/06/15', '500', 'چک 445567'], ['1405/06/15', '500', 'حواله علی'], ['1405/06/15', '500', 'حواله رضا']];
+    expect(told([...texts].reverse()).sort()).toEqual(told(texts).sort());
+    expect(new Set(told(texts).map(([key]) => key)).size).toBe(4);
+  });
+
+  it('reads days without their century in the one order that fits the whole column', () => {
+    const read = (days: string[]) => days.map(dayReader(days));
+    expect(read(['02/06/05', '25/06/05'])).toEqual(['2026-08-24', '2026-09-16']);
+    expect(read(['05/06/02', '05/06/25'])).toEqual(['2026-08-24', '2026-09-16']);
+    expect(read(['05/06/02', '05/06/03'])).toEqual(['2026-08-24', '2026-08-25']);
+  });
+
+  it('takes the minus of a whole withdrawal column for its side, and one among plus amounts for a return', () => {
+    const headers = ['تاریخ', 'شرح', 'واریز', 'برداشت', 'مانده'];
+    expect(short(tableOf([headers, ['1405/06/15', '', '', '-100', '900'], ['1405/06/16', '', '', '(200)', '700'], ['1405/06/16', '', '50', '', '750']])))
+      .toEqual([['2026-09-06', 'payment', 100], ['2026-09-07', 'payment', 200], ['2026-09-07', 'receipt', 50]]);
+    expect(short(tableOf([headers, ['1405/06/15', '', '', '100', '900'], ['1405/06/16', 'برگشت', '', '-100', '1000']])))
+      .toEqual([['2026-09-06', 'payment', 100], ['2026-09-07', 'receipt', 100]]);
+    // the balance says that the minus is no return here
+    const against = readStatementRows(tableOf([headers, ['1405/06/15', '', '', '100', '900'], ['1405/06/16', '', '', '-100', '800']]));
+    expect([against.rows.length, against.skipped.map(s => s.reason)]).toEqual([1, ['side_conflict']]);
+  });
+
+  it('never takes the side of the balance for the side of the row', () => {
+    const overdrawn = tableOf([
+      ['تاریخ', 'شرح', 'نوع', 'مبلغ', 'مانده', 'تشخیص مانده'], ['1405/06/15', '', 'برداشت', '500', '1000', 'بس'], ['1405/06/16', '', 'برداشت', '1200', '200', 'بد'],
+    ]);
+    expect(overdrawn.columns).toMatchObject({ direction: 2, balance: 4, balanceSide: 5 });
+    expect(readStatementRows(overdrawn).rows.map(r => [r.type, r.balance])).toEqual([['payment', 1000], ['payment', -200]]);
+    // nothing but the balance says which side a row is on
+    const alone = tableOf([['تاریخ', 'مبلغ', 'مانده', 'تشخیص'], ['1405/06/15', '500', '1000', 'بس'], ['1405/06/16', '300', '700', 'بس'], ['1405/06/17', '100', '800', 'بس']]);
+    expect(alone.columns.direction).toBeUndefined();
+    const reading = readStatementRows(alone);
+    expect([reading.sideUnknown, reading.rows.map(r => [r.type, r.amount]), reading.skipped.map(s => [s.line, s.reason])]).toEqual([false, [['payment', 300], ['receipt', 100]], [[2, 'no_direction']]]);
+    const upward = tableOf([['تاریخ', 'مبلغ', 'مانده'], ['1405/06/17', '100', '800'], ['1405/06/16', '300', '700'], ['1405/06/15', '500', '1000']]);
+    expect(short(upward)).toEqual([['2026-09-08', 'receipt', 100], ['2026-09-07', 'payment', 300]]);
+  });
+
+  it('does not read the side of a row from the words of its kind when the balance says another one', () => {
+    const table = tableOf([
+      ['تاریخ', 'نوع تراکنش', 'مبلغ', 'مانده'],
+      ['1405/06/15', 'واریز', '100', '1100'], ['1405/06/16', 'پرداخت سود سپرده', '50', '1150'], ['1405/06/17', 'برداشت', '20', '1130'], ['1405/06/18', 'واریز به شخص', '30', '1100'],
+    ]);
+    const reading = readStatementRows(table);
+    expect(reading.rows.map(r => [r.type, r.amount])).toEqual([['receipt', 100], ['receipt', 50], ['payment', 20]]);
+    expect(reading.skipped).toMatchObject([{ line: 5, reason: 'side_conflict' }]);
+    expect(readStatementRows(tableOf([['تاریخ', 'نوع تراکنش', 'مبلغ'], ['1405/06/15', 'واریز', '100'], ['1405/06/16', 'پرداخت سود سپرده', '50']])).skipped).toMatchObject([{ line: 3, reason: 'no_direction' }]);
+  });
+
+  it('reads the balance after a row, not the one before it', () => {
+    expect(tableOf([['تاریخ', 'واریز', 'مانده قبل', 'مانده بعد'], ['1405/06/15', '10', '0', '10']]).columns.balance).toBe(3);
+  });
+
+  it('turns a file in tomans into rials', () => {
+    const inHeader = tableOf([['تاریخ', 'مبلغ واریز (تومان)', 'مانده'], ['1405/06/15', '500', '900']]);
+    expect(inHeader.inToman).toBe(true);
+    expect(readStatementRows(inHeader).rows).toMatchObject([{ amount: 5000, balance: 9000 }]);
+    expect(tableOf([['مبلغ‌ها به تومان است', ''], ['تاریخ', 'واریز'], ['1405/06/15', '500']]).inToman).toBe(true);
+    expect(tableOf([['حساب تومان', ''], ['تاریخ', 'واریز (ریال)'], ['1405/06/15', '500']]).inToman).toBe(false);
   });
 });

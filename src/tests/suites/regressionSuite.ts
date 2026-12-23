@@ -29,8 +29,8 @@ import {
   transferSchema,
   createTreasuryTxSchema
 } from '../../routes/accounting.routes.js';
+import { normalizeDateToIso } from '../../components/accounting/reconciliation/bankStatementDays.js';
 import {
-  normalizeDateToIso,
   calculateDateDiffDays,
   matchStatementWithTransactions,
   StatementRow,

@@ -37,7 +37,7 @@ export function StatementRowsTable({ rows, money, onPickByHand, onAccept, onTake
             const isRecorded = row.matched.some(t => t.reconciled);
             const name = (action: string) => `${action}، ردیف ${formatPersianNumber(row.rowNo)}`;
             return (
-              <tr key={row.rowNo} className={isMatched ? 'bg-teal-50/25 dark:bg-teal-950/10' : 'bg-amber-50/25 dark:bg-amber-950/10'}>
+              <tr key={row.rowNo} className={isMatched && row.rest === 0 ? 'bg-teal-50/25 dark:bg-teal-950/10' : 'bg-amber-50/25 dark:bg-amber-950/10'}>
                 <td className="p-2.5 text-center text-slate-500">{formatPersianNumber(row.rowNo)}</td>
                 <td className="p-2.5 whitespace-nowrap">
                   {row.type === 'receipt'
@@ -62,6 +62,12 @@ export function StatementRowsTable({ rows, money, onPickByHand, onAccept, onTake
                         {row.dateDiffDays ? `، ${formatPersianNumber(row.dateDiffDays)} روز فاصله` : ''}
                         {row.alreadyReconciled && row.matchQuality !== 'recorded' ? '، پیش‌تر ثبت شده' : ''}
                       </div>
+                      {row.rest !== 0 && (
+                        <div role="alert" className="text-[11px] leading-5 text-amber-700 dark:text-amber-300">
+                          <AlertTriangle size={11} className="inline ml-1" />
+                          {money(Math.abs(row.rest))} از مبلغ بانک در این تراکنش‌ها نیست؛ شاید یکی از آن‌ها باطل شده باشد. تطبیق را بردارید و دوباره انتخاب کنید.
+                        </div>
+                      )}
                     </>
                   ) : (
                     <>

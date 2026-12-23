@@ -1,5 +1,7 @@
 import { fin, type FinancialDecimal } from '../../../lib/financialDecimal';
-import { candidateKey, normalizeDateToIso, recordedLine, standsForMoney, type ReconcileMatchedRow, type StatementRow, type TreasuryTxCandidate } from './bankStatementMatcher';
+import { normalizeDateToIso } from './bankStatementDays';
+import { recordedLine } from './bankStatementKey';
+import { candidateKey, isWholeMatch, standsForMoney, type ReconcileMatchedRow, type StatementRow, type TreasuryTxCandidate } from './bankStatementMatcher';
 
 /**
  * v12 (full review fixes, package 7): the other half of a reconciliation. The rows of the program that the bank does not
@@ -75,7 +77,7 @@ export interface BalanceComparison {
 
 export function compareBalances(bankClosing: string, programBalance: string, rows: ReconcileMatchedRow[], missing: TreasuryTxCandidate[]): BalanceComparison {
   const difference = fin(bankClosing).subtract(fin(programBalance));
-  const onlyBank = sumOf(rows.filter(r => r.matched.length === 0));
+  const onlyBank = sumOf(rows.filter(r => !isWholeMatch(r)).map(r => ({ type: r.type, amount: r.rest || r.amount })));
   const onlyProgram = sumOf(missing);
   return {
     difference: difference.toString(), onlyBank: onlyBank.toString(), onlyProgram: onlyProgram.toString(),

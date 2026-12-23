@@ -3,7 +3,7 @@ import { Scale } from 'lucide-react';
 import { formatPersianDate, formatPersianNumber } from '../../../utils';
 import { fin } from '../../../lib/financialDecimal';
 import { useBankBookBalanceQuery } from '../../../hooks/accounting/useTreasuryQueries';
-import type { ReconcileMatchedRow, TreasuryTxCandidate } from './bankStatementMatcher';
+import { isWholeMatch, type ReconcileMatchedRow, type TreasuryTxCandidate } from './bankStatementMatcher';
 import { compareBalances, statementClosing, statementPeriod } from './bankStatementBalance';
 
 interface StatementSummaryProps {
@@ -19,7 +19,7 @@ export function StatementSummary({ bankAccountId, rows, missing, money }: Statem
   const period = useMemo(() => statementPeriod(rows), [rows]);
   const closing = useMemo(() => statementClosing(rows), [rows]);
   const balanceQuery = useBankBookBalanceQuery(bankAccountId, period?.last ?? null);
-  const matched = rows.filter(r => r.matched.length > 0).length;
+  const matched = rows.filter(isWholeMatch).length;
   const sum = (type: ReconcileMatchedRow['type']) => rows.filter(r => r.type === type).reduce((total, r) => total.add(fin(r.amount)), fin(0)).toString();
   const cards: [string, number, string, string][] = [
     ['ردیف‌های صورت‌حساب', rows.length, `واریز ${money(sum('receipt'))} و برداشت ${money(sum('payment'))}`, 'text-slate-800 dark:text-white'],

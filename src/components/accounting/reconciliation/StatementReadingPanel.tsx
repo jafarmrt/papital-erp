@@ -2,9 +2,9 @@ import { useId, useState } from 'react';
 import { AlertTriangle, Columns3 } from 'lucide-react';
 import { formatPersianNumber } from '../../../utils';
 import {
-  SKIP_REASON_LABELS, STATEMENT_COLUMNS, STATEMENT_COLUMN_LABELS, readsMoney,
-  type SkipReason, type StatementColumn, type StatementColumns, type StatementReading, type StatementSheet, type StatementTable,
+  STATEMENT_COLUMNS, STATEMENT_COLUMN_LABELS, readsMoney, type StatementColumn, type StatementColumns, type StatementSheet, type StatementTable,
 } from './bankStatementTable';
+import { SKIP_REASON_LABELS, type SkipReason, type StatementReading } from './bankStatementRows';
 
 interface StatementReadingPanelProps {
   sheets: StatementSheet[];
@@ -98,6 +98,9 @@ export function StatementReadingPanel({ sheets, table, columns, reading, busy, o
         </div>
       )}
 
+      {table.inToman && (
+        <p className="mx-3 mb-3 leading-6 text-slate-600 dark:text-slate-300">این فایل مبلغ‌ها را به تومان نوشته است، پس هر مبلغ و مانده ده برابر و به ریال خوانده شد.</p>
+      )}
       {reading.sideUnknown && (
         <p role="alert" className="mx-3 mb-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200 leading-6">
           فایل یک ستون مبلغ دارد و معلوم نیست کدام ردیف برداشت است، پس همهٔ ردیف‌ها واریز خوانده شد. اگر برداشت هم دارد، ستون «{STATEMENT_COLUMN_LABELS.direction}» را انتخاب کنید.

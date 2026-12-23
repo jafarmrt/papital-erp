@@ -93,8 +93,8 @@ describe('the bank reconciliation window', () => {
     expect(lineOf(3).getByText('TR-2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /ثبت تطبیق ۳ تراکنش/ }));
     await waitFor(() => expect(onReconcile).toHaveBeenCalledWith(4, [1, 2, 3], expect.stringMatching(/^reconcile-/), true, [], [
-      { kind: 'treasury', id: 1, line: '2026-09-06 +1000000 99991/4000000' },
-      { kind: 'treasury', id: 2, line: '2026-09-06 +500000 /4500000' }, { kind: 'treasury', id: 3, line: '2026-09-06 +500000 /4500000' },
+      { kind: 'treasury', id: 1, line: expect.stringMatching(/^2026-09-06 \+1000000 99991\/4000000\/\w+$/) },
+      { kind: 'treasury', id: 2, line: expect.stringMatching(/^2026-09-06 \+500000 \/4500000\/\w+$/) }, { kind: 'treasury', id: 3, line: expect.stringMatching(/^2026-09-06 \+500000 \/4500000\/\w+$/) },
     ]));
     await waitFor(() => expect(screen.queryByRole('button', { name: /ثبت تطبیق/ })).toBeNull());
     expect(lineOf(3).getByText(/پیش‌تر ثبت شده/)).toBeTruthy();

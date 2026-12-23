@@ -1,5 +1,5 @@
 import { isoToJalaliDate, toEnglishDigits } from '../../../utils';
-import { normalizeDateToIso } from './bankStatementMatcher';
+import { normalizeDateToIso } from './bankStatementDays';
 
 /**
  * v12 (full review fixes, package 7): the values of a bank file's cells. Every bank writes them its own way, so a text is
@@ -22,11 +22,15 @@ export const someWord = (words: string[], set: ReadonlySet<string>) => words.som
 
 export const isBlank = (value: unknown) => value === null || value === undefined || plainText(value) === '';
 
+/** «پرداخت سود سپرده» is a deposit and «دریافت از خودپرداز» a withdrawal, so these words name a side only when they stand alone */
+const ALONE = new Set(['دریافت', 'دریافتی', 'پرداخت', 'پرداختی', 'ورود', 'خروج']);
+
 /** the side a cell names («واریز», «بد», «+»), or null when it names none or both */
 export function sideOf(value: unknown): 'receipt' | 'payment' | null {
   const text = plainText(value);
   if (text === '+' || text === '-') return text === '+' ? 'receipt' : 'payment';
-  const words = wordsOf(value);
+  const all = wordsOf(value);
+  const words = all.length > 1 ? all.filter(w => !ALONE.has(w)) : all;
   const [deposit, withdrawal] = [someWord(words, DEPOSIT_WORDS), someWord(words, WITHDRAWAL_WORDS)];
   return deposit === withdrawal ? null : deposit ? 'receipt' : 'payment';
 }
@@ -52,12 +56,12 @@ export function numberOf(value: unknown): number | null {
   return negative ? -amount : amount;
 }
 
-/** a balance written with its side («۵۰۰۰ بد») is an overdraft when the account owes the bank */
-export function balanceOf(value: unknown): number | undefined {
+/** a balance written with its side («۵۰۰۰ بد», or «بد» in the column beside it) is an overdraft when the account owes the bank */
+export function balanceOf(value: unknown, side?: unknown): number | undefined {
   if (isBlank(value)) return undefined;
   const amount = numberOf(value);
   if (amount === null) return undefined;
-  return sideOf(value) === 'payment' ? -Math.abs(amount) : amount;
+  return (sideOf(value) ?? sideOf(side)) === 'payment' ? -Math.abs(amount) : amount;
 }
 
 /** the digits of a tracking or cheque number; a zero alone stands for «none» */
@@ -80,27 +84,34 @@ function realDay(year: string | number, month: string | number, day: string | nu
   return back === text ? iso : null;
 }
 
-/** «05/06/15» is a Jalali day without its century, the year first unless only the other way is not in the future */
-function shortDay(a: string, b: string, c: string): string | null {
-  const century = (part: string) => (Number(part) >= 80 ? 1300 : 1400) + Number(part);
-  const latest = Date.now() + 366 * 86_400_000;
-  const days = [realDay(century(a), b, c), realDay(century(c), b, a)].filter((d): d is string => d !== null);
-  return days.find(d => Date.parse(d) <= latest) ?? days[0] ?? null;
+const YEAR_AHEAD = 366 * 86_400_000;
+
+/** «05/06/15»: a Jalali day without its century, the year first or last; a day more than a year ahead is another kind of date */
+function shortDay(a: string, b: string, c: string, yearLast: boolean): string | null {
+  const [year, day] = yearLast ? [c, a] : [a, c];
+  const found = realDay((Number(year) >= 80 ? 1300 : 1400) + Number(year), b, day);
+  return found && Date.parse(found) <= Date.now() + YEAR_AHEAD ? found : null;
 }
+
+const SHORT = /(?<!\d)(\d{2})[/\-.](\d{1,2})[/\-.](\d{1,2})(?!\d)/;
+const FULL = /(?<!\d)(?:\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}|\d{1,2}[/\-.]\d{1,2}[/\-.]\d{4}|\d{2}[/\-.]\d{1,2}[/\-.]\d{1,2})(?!\d)/g;
+/** the footer of a statement («جمع از … تا …») may stand in the date column */
+const NOT_A_DAY = new Set(['جمع', 'مجموع', 'کل', 'مانده', 'از', 'تا', 'total', 'sum', 'from', 'to']);
 
 /**
  * The day of a cell: a Jalali or Gregorian text (the year or the day first, with an hour before or after it, the month as a
  * word), digits without separators (`14050615`, `050615`, with an hour after them) or the day number of Excel. A cell that
- * Excel itself holds as a date comes here as its ISO day (`readStatementFile`).
+ * Excel itself holds as a date comes here as its ISO day (`readStatementFile`). `yearLast`: see `dayReader`.
  */
-export function statementDay(value: unknown): string | null {
+export function statementDay(value: unknown, yearLast = false): string | null {
   const text = plainText(value).replace(/آ/g, 'ا');
+  if ((text.match(FULL) ?? []).length > 1 || someWord(wordsOf(text), NOT_A_DAY)) return null;
   const yearFirst = /(?<!\d)(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})(?!\d)/.exec(text);
   if (yearFirst) return realDay(yearFirst[1], yearFirst[2], yearFirst[3]);
   const dayFirst = /(?<!\d)(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})(?!\d)/.exec(text);
   if (dayFirst) return realDay(dayFirst[3], dayFirst[2], dayFirst[1]);
-  const short = /(?<!\d)(\d{2})[/\-.](\d{1,2})[/\-.](\d{1,2})(?!\d)/.exec(text);
-  if (short) return shortDay(short[1], short[2], short[3]);
+  const short = SHORT.exec(text);
+  if (short) return shortDay(short[1], short[2], short[3], yearLast);
   const named = /(\d{1,2})\s*(\p{L}+?)\s*(?:ماه\s*)?(\d{4})/u.exec(text);
   if (named && MONTHS.includes(named[2])) return realDay(named[3], MONTHS.indexOf(named[2]) + 1, named[1]);
   const digits = /(?<!\d)(\d{4})(\d{2})(\d{2})(?:\d{4}|\d{6})?(?!\d)/.exec(text);
@@ -108,10 +119,22 @@ export function statementDay(value: unknown): string | null {
   const number = /^(\d{5,6})(\.\d+)?$/.exec(text);
   if (!number) return null;
   const six = number[1].padStart(6, '0');
-  const jalali = number[2] ? null : realDay(1400 + Number(six.slice(0, 2)), six.slice(2, 4), six.slice(4, 6));
+  const jalali = number[2] ? null : shortDay(six.slice(0, 2), six.slice(2, 4), six.slice(4, 6), false);
   if (jalali) return jalali;
   const serial = new Date((Number(number[1]) - 25_569) * 86_400_000).toISOString().slice(0, 10);
   return serial >= '2000-01-01' && serial <= '2060-01-01' ? serial : null;
+}
+
+/** the reader of a whole column of days: days without their century are read in the one order that fits all of them best */
+export function dayReader(cells: unknown[]): (value: unknown) => string | null {
+  const short = cells.filter(v => SHORT.test(plainText(v)));
+  const fit = (yearLast: boolean) => {
+    const days = short.map(v => statementDay(v, yearLast)).filter((d): d is string => d !== null).map(d => Date.parse(d));
+    return { read: days.length, spread: days.length > 0 ? days.reduce((a, b) => Math.max(a, b)) - days.reduce((a, b) => Math.min(a, b)) : 0 };
+  };
+  const [first, last] = [fit(false), fit(true)];
+  const yearLast = last.read > first.read || (last.read === first.read && last.spread < first.spread);
+  return value => statementDay(value, yearLast);
 }
 
 /** a search text that is a number finds an amount as it is stored and as it is shown («۱٬۰۰۰٬۰۰۰», in rials or in tomans) */

@@ -8,9 +8,9 @@ import {
 } from './bankStatementMatcher';
 import { missingInBank } from './bankStatementBalance';
 import {
-  findStatementTable, firstStatementTable, readStatementFile, readStatementRows, statementTableAt,
-  type StatementColumns, type StatementReading, type StatementSheet, type StatementTable,
+  findStatementTable, firstStatementTable, readStatementFile, statementTableAt, type StatementColumns, type StatementSheet, type StatementTable,
 } from './bankStatementTable';
+import { readStatementRows, type StatementReading } from './bankStatementRows';
 
 interface LoadedStatement {
   fileName: string;

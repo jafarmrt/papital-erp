@@ -1,12 +1,13 @@
-import { orm } from '../../../db/drizzle.js';
+import { orm, type DbExecutor } from '../../../db/drizzle.js';
 import { bankAccounts, cheques, treasuryTransactions } from '../../../db/schema.js';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { BankBookBalance, BankMatchLine, ReconcilableCheque } from '../../../lib/treasury/reconcilableCheque.js';
 import type { Request } from 'express';
-import { BusinessLogicError, NotFoundError, ValidationError } from '../../../errors/customErrors.js';
+import { BusinessLogicError, ConflictError, NotFoundError, ValidationError } from '../../../errors/customErrors.js';
 import { logActivity } from '../../../lib/auditLogger.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { buildCashFlowReport } from './cashFlowReport.js';
+import { lockTreasuryBankRow } from './treasuryPosting.js';
 
 export interface ReconcileParams {
   bankAccountId: number;
@@ -99,6 +100,18 @@ export async function bankBookBalance(bankAccountId: number, asOf: string): Prom
   return { bankAccountId, asOf, balance: row?.closing ?? '0' };
 }
 
+/** v12: a line of the bank's statement stands for the rows it was recorded with, all recorded together; it is not recorded twice */
+async function assertLinesAreFree(tx: DbExecutor, params: ReconcileParams): Promise<void> {
+  const lines = [...new Set((params.lines ?? []).map(l => l.line))];
+  if (lines.length === 0) return;
+  const [row] = await tx.select({ number: treasuryTransactions.transactionNumber }).from(treasuryTransactions)
+    .where(and(eq(treasuryTransactions.bankAccountId, params.bankAccountId), eq(treasuryTransactions.reconciled, 1), inArray(treasuryTransactions.reconciledBatch, lines))).limit(1);
+  const [cheque] = row ? [] : await tx.select({ number: cheques.chequeNumber }).from(cheques)
+    .where(and(eq(cheques.bankAccountId, params.bankAccountId), eq(cheques.reconciled, 1), inArray(cheques.reconciledBatch, lines))).limit(1);
+  const taken = row ? `«${row.number}»` : cheque ? `چک «${cheque.number}»` : null;
+  if (taken) throw new ConflictError(`یک ردیف این صورت‌حساب پیش‌تر با ${taken} تطبیق داده شده است. فایل را دوباره بخوانید تا وضعیت تازه را ببینید.`, undefined, 'BANK_LINE_ALREADY_MATCHED');
+}
+
 /**
  * v9.0.103 (TD-511، B04-15): ثبت گروهی تطبیق صورت‌حساب بانک. شناسه‌ای که پیدا نشود، از حساب دیگری باشد یا باطل شده باشد
  * کل درخواست را با ۴۲۲ `TREASURY_RECONCILE_ROWS_INVALID` و فهرست شناسه‌ها رد می‌کند (پیش‌تر بی‌صدا کنار می‌رفت و ردیف
@@ -111,6 +124,8 @@ export async function reconcileTreasuryRows(params: ReconcileParams): Promise<Re
   if (ids.length === 0 && chequeIds.length === 0) return { success: true, updated: 0, changedIds: [], changedChequeIds: [] };
 
   return idempotentTransaction(async (tx) => {
+    // v12: one match of an account at a time, so two windows never record the same statement line twice
+    await lockTreasuryBankRow(tx, params.bankAccountId, { includeDeleted: true });
     const rows = ids.length === 0 ? [] : await tx.select({
       id: treasuryTransactions.id,
       transactionNumber: treasuryTransactions.transactionNumber,
@@ -161,6 +176,8 @@ export async function reconcileTreasuryRows(params: ReconcileParams): Promise<Re
         );
       }
     }
+
+    if (params.reconciled) await assertLinesAreFree(tx, params);
 
     const changed = rows.filter(r => (r.reconciled === 1) !== params.reconciled);
     const changedCheques = chequeRows.filter(r => (r.reconciled === 1) !== params.reconciled);

@@ -10,7 +10,7 @@ import { useRialDisplay } from '../../../hooks/useAppCurrency';
 import { confirmAction } from '../../ConfirmDialogHost';
 import { Modal } from '../../common/Modal';
 import { amountMatches } from './bankStatementCells';
-import { amountTolerance, candidateKey, idsBySource, newMatchedIdsBySource, newMatchedLines, standsForMoney, type ReconcileMatchedRow } from './bankStatementMatcher';
+import { amountTolerance, candidateKey, idsBySource, isWholeMatch, newMatchedIdsBySource, newMatchedLines, standsForMoney, type ReconcileMatchedRow } from './bankStatementMatcher';
 import type { StatementColumns } from './bankStatementTable';
 import { useBankStatement } from './useBankStatement';
 import { ManualMatchPanel } from './ManualMatchPanel';
@@ -49,14 +49,14 @@ export function BankReconciliationModal({ isOpen, onClose, bankAccounts, initial
 
   const fresh = useMemo(() => newMatchedIdsBySource(rows), [rows]);
   const freshCount = fresh.txIds.length + fresh.chequeIds.length;
-  const matchedCount = rows.filter(r => r.matched.length > 0).length;
+  const matchedCount = rows.filter(isWholeMatch).length;
   const pickingRow = rows.find(r => r.rowNo === pickingFor);
   const free = useMemo(() => {
     const used = new Set(rows.flatMap(r => r.matched).map(candidateKey));
     return (loaded?.candidates ?? []).filter(t => standsForMoney(t) && !used.has(candidateKey(t)));
   }, [loaded, rows]);
   const shown = rows
-    .filter(r => segment === 'all' || (segment === 'matched') === (r.matched.length > 0))
+    .filter(r => segment === 'all' || (segment === 'matched') === isWholeMatch(r))
     .filter(r => amountMatches(search, r.amount, money(r.amount)) || searchMatches(search, r.description, r.tracking, r.chequeNumber, ...r.matched.flatMap(t => [t.transactionNumber, t.partyName])));
   const shownMissing = missing.filter(t => amountMatches(search, t.amount, money(t.amount)) || searchMatches(search, t.transactionNumber, t.partyName, t.trackingNumber));
 

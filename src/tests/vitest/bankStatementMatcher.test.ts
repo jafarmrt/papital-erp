@@ -73,7 +73,7 @@ describe('the automatic match of a statement', () => {
     const all = Array.from({ length: 1200 }, (_, i) => tx(i + 1, 500, { date: `2026-09-${String(1 + (i % 28)).padStart(2, '0')}` }));
     const start = performance.now();
     expect(matchStatementWithTransactions(lines, all).every(r => r.matched.length === 1)).toBe(true);
-    expect(performance.now() - start).toBeLessThan(10_000);
+    expect(performance.now() - start).toBeLessThan(5_000);
   });
 
   it('tells amounts of a foreign account apart by their cents', () => {
@@ -88,33 +88,58 @@ describe('a statement read again after its match was recorded', () => {
 
   it('knows an accepted suggestion, a line matched with several rows and one two days away', () => {
     const lines = [
-      line(1, 500, { tracking: '55551', key: `${day} +500 55551/900` }), line(2, 700, { key: `${day} +700 /1600` }), line(3, 40, { key: `${day} +40 /1640` }),
+      line(1, 500, { tracking: '55551', key: `${day} +500 55551/900/` }), line(2, 700, { key: `${day} +700 /1600/` }), line(3, 40, { key: `${day} +40 /1640/` }),
     ];
     const rows = matchStatementWithTransactions(lines, [
-      recorded(1, 500, `${day} +500 55551/900`, { trackingNumber: '99991' }), tx(2, 500),
-      recorded(3, 300, `${day} +700 /1600`), recorded(4, 400, `${day} +700 /1600`), tx(5, 700),
-      recorded(6, 40, `${day} +40 /1640`, { date: '2026-09-08' }), tx(7, 40),
+      recorded(1, 500, `${day} +500 55551/900/`, { trackingNumber: '99991' }), tx(2, 500),
+      recorded(3, 300, `${day} +700 /1600/`), recorded(4, 400, `${day} +700 /1600/`), tx(5, 700),
+      recorded(6, 40, `${day} +40 /1640/`, { date: '2026-09-08' }), tx(7, 40),
     ]);
     expect(pairs(rows)).toEqual([[1, [1], 'recorded'], [2, [3, 4], 'recorded'], [3, [6], 'recorded']]);
     expect(newMatchedIdsBySource(rows)).toEqual({ txIds: [], chequeIds: [] });
   });
 
   it('knows the line from a file with other columns by its day, side and amount', () => {
-    const rows = matchStatementWithTransactions([line(1, 700, { key: `${day} +700 /` }), line(2, 700, { type: 'payment', key: `${day} -700 /` })], [
-      recorded(3, 300, `${day} +700 1/1600`), recorded(4, 400, `${day} +700 1/1600`), tx(5, 700),
+    const rows = matchStatementWithTransactions([line(1, 700, { key: `${day} +700 //` }), line(2, 700, { type: 'payment', key: `${day} -700 //` })], [
+      recorded(3, 300, `${day} +700 1/1600/`), recorded(4, 400, `${day} +700 1/1600/`), tx(5, 700),
     ]);
     expect(pairs(rows)).toEqual([[1, [3, 4], 'recorded'], [2, [], 'none']]);
   });
 
   it('never gives a row recorded with one line to another line of the same amount', () => {
-    const last = recorded(1, 500, '2026-09-05 +500 /900', { date: '2026-09-05' });
-    const next = [line(1, 500, { key: `${day} +500 /1400` })];
+    const last = recorded(1, 500, '2026-09-05 +500 /900/', { date: '2026-09-05' });
+    const next = [line(1, 500, { key: `${day} +500 /1400/` })];
     expect(pairs(matchStatementWithTransactions(next, [last]))).toEqual([[1, [], 'none']]);
     expect(pairs(matchStatementWithTransactions(next, [last, tx(2, 500, { date: '2026-09-08' })]))).toEqual([[1, [2], 'amount_date']]);
     // it was in the statement before this one, so it is not missing in the bank
     const wide = matchStatementWithTransactions([...next, line(2, 1, { date: '2026-09-04', key: 'x' })], [last]);
     expect(missingInBank(wide, [last]).map(t => t.id)).toEqual([1]);
     expect(missingInBank(matchStatementWithTransactions(next, [last]), [{ ...last, date: day }])).toEqual([]);
+  });
+
+  it('never gives a new line the row of an old one that has the same amount and number', () => {
+    const old = recorded(1, 500, '2026-08-24 +500 556677/900/x', { date: '2026-08-24', trackingNumber: '556677' });
+    const [next] = matchStatementWithTransactions([line(1, 500, { tracking: '556677', key: `${day} +500 556677/1900/x` })], [old]);
+    expect([next.matchQuality, next.suggestion]).toEqual(['none', undefined]);
+  });
+
+  it('finds the recorded line in a file with other columns by the number, the balance or the text that is left', () => {
+    const r1 = recorded(1, 500, `${day} +500 222222/900/b`);
+    const found = (keys: string[]) => pairs(matchStatementWithTransactions(keys.map((key, i) => line(i + 1, 500, { key: `${day} +500 ${key}`, tracking: key.split('/')[0] })), [r1])).map(p => p[1]);
+    expect(found(['111111//a', '222222//b'])).toEqual([[], [1]]);
+    expect(found(['/800/a', '/900/b'])).toEqual([[], [1]]);
+    expect(found(['//a', '//b'])).toEqual([[], [1]]);
+    // another line of that day and amount, when the recorded one is not in the file
+    expect(found(['333333/1400/c'])).toEqual([[]]);
+    expect(found(['222222/1400/b'])).toEqual([[]]);
+  });
+
+  it('says what is left of a line when one of its rows was voided since', () => {
+    const batch = `${day} +500 /900/`;
+    const all = [recorded(1, 300, batch), recorded(2, 200, batch, { status: 'voided', reconciled: 0 })];
+    const rows = matchStatementWithTransactions([line(1, 500, { key: batch })], all);
+    expect(rows[0]).toMatchObject({ matchQuality: 'recorded', rest: 200 });
+    expect(compareBalances('500', '300', rows, missingInBank(rows, all))).toEqual({ difference: '200', onlyBank: '200', onlyProgram: '0', rest: '0' });
   });
 
   it('sends the line of each new match', () => {
