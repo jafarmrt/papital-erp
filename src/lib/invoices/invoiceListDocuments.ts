@@ -176,7 +176,7 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
   for (const d of docs) {
     const docAmount = documentPayableOf(d);
     const cur = String(d.currency || 'IRR');
-    if (isOverdue(d, todayIso)) addTo(d.type === 'invoice' ? overdueSales : overduePurchases, cur, Number(d.remainingAmount));
+    const overdueAmount = isOverdue(d, todayIso) ? Number(d.remainingAmount) : 0;
 
     if (d.status === 'proforma' || d.type === 'proforma') {
       addTo(proformaTotals, cur, docAmount);
@@ -184,9 +184,11 @@ export function computeInvoiceListSummary(docs: InvoiceListDocument[], todayIso 
     } else if (d.type === 'invoice' && d.status !== 'draft') {
       // v7.0.95 (TD-235 بند ۳): پیش‌نویس جزو «فاکتور فروش نهایی» شمرده نمی‌شود
       addTo(salesTotals, cur, docAmount);
+      if (overdueAmount > 0) addTo(overdueSales, cur, overdueAmount);
       salesCount++;
     } else if (d.type === 'receipt' && d.status !== 'draft') {
       addTo(purchaseTotals, cur, docAmount);
+      if (overdueAmount > 0) addTo(overduePurchases, cur, overdueAmount);
       purchaseCount++;
     } else {
       otherCount++;

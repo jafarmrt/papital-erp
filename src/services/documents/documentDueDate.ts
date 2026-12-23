@@ -61,6 +61,9 @@ export async function updateDocumentDueDate(tx: DbExecutor, id: number, dueDate:
   return { before, after: await documentAuditSnapshot(tx, id) };
 }
 
+/** documents asked about in one query: each is a parameter of it, and PostgreSQL takes 65,535 */
+const OVERDUE_CHUNK = 5_000;
+
 /**
  * The documents that are overdue on this day (`isOverdue`): final, past their due day and with an unpaid part. What is unpaid is
  * worked out by the rule of the document list (`remainingOfDocuments`), so the filter and the figures of its rows agree.
@@ -72,6 +75,11 @@ export async function overdueDocumentIds(db: DbExecutor, todayIso: string): Prom
       eq(documents.isDeleted, 0), eq(documents.status, 'final'),
       inArray(documents.type, [...OVERDUE_DOCUMENT_TYPES]), lt(documents.dueDate, todayIso),
     ));
-  const remaining = await remainingOfDocuments(db, past.map(d => d.id));
-  return past.filter(d => isOverdue({ ...d, remainingAmount: remaining.get(d.id) }, todayIso)).map(d => d.id);
+  const overdue: number[] = [];
+  for (let from = 0; from < past.length; from += OVERDUE_CHUNK) {
+    const chunk = past.slice(from, from + OVERDUE_CHUNK);
+    const remaining = await remainingOfDocuments(db, chunk.map(d => d.id));
+    overdue.push(...chunk.filter(d => isOverdue({ ...d, remainingAmount: remaining.get(d.id) }, todayIso)).map(d => d.id));
+  }
+  return overdue;
 }

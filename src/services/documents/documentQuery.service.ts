@@ -65,7 +65,8 @@ export class DocumentQueryService {
         conditions.push(eq(documents.projectId, projId));
       }
     }
-    if (filter.overdue) conditions.push(inArray(documents.id, await overdueDocumentIds(orm, await businessTodayIsoDate())));
+    // one parameter for all of them: a list would be one for each, of which PostgreSQL takes 65,535
+    if (filter.overdue) conditions.push(sql`${documents.id} = ANY(${`{${(await overdueDocumentIds(orm, await businessTodayIsoDate())).join(',')}}`}::int[])`);
     if (filter.startDate) {
       conditions.push(gte(documents.date, filter.startDate));
     }

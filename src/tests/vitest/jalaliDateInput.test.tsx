@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { JalaliDateInput } from '../../components/common/JalaliDateInput';
 import { toEnglishDigits } from '../../utils';
 
@@ -11,6 +11,20 @@ describe('JalaliDateInput', () => {
     const { container } = render(<JalaliDateInput value="2026-10-02" onChange={() => {}} />);
     const input = container.querySelector('input') as HTMLInputElement;
     expect(toEnglishDigits(input.value)).toBe('1405/07/10');
+  });
+
+  it('hands over a typed text that is no day where it is asked for, and else reads it as an empty field', () => {
+    const [onChange, onUnreadable] = [vi.fn(), vi.fn()];
+    const typed = (texts: string[], props: { onUnreadable?: (text: string) => void }) => {
+      const { container } = render(<JalaliDateInput value="" onChange={onChange} {...props} />);
+      for (const value of texts) fireEvent.change(container.querySelector('input') as HTMLInputElement, { target: { value } });
+      cleanup();
+    };
+    typed(['1405/11', '1405/12/30', '1405/11/05', ''], { onUnreadable });
+    expect([onUnreadable.mock.calls.flat(), onChange.mock.calls.flat()]).toEqual([['1405/11', '1405/12/30'], ['2027-01-25', '']]);
+    onChange.mockClear();
+    typed(['1405/11'], {});
+    expect(onChange.mock.calls.flat()).toEqual(['']);
   });
 
   it('shows a Jalali value as is and an empty value as empty', () => {

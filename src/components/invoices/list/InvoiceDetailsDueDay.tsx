@@ -3,7 +3,7 @@ import { CalendarClock } from 'lucide-react';
 import { useHasPermission } from '../../../contexts/AuthContext';
 import { useDocumentDueDate } from '../../../hooks/documents/useDocumentDueDate';
 import { useDocumentDetailChange, type DocumentDetailRowProps } from '../../../hooks/invoices/useDocumentDetailChange';
-import { DUE_DATE_LABEL, dueDateError, takesDueDate } from '../../../lib/transactions/documentDueDate';
+import { DUE_DATE_LABEL, dueDateError, isDueDay, takesDueDate } from '../../../lib/transactions/documentDueDate';
 import { formatPersianDate } from '../../../utils';
 import { DocumentDueDateInput } from '../../documents/DocumentDueDateInput';
 import { OverdueBadge } from '../../documents/DocumentDueDay';
@@ -47,7 +47,7 @@ function DueDayRow({ canEdit, ...props }: DocumentDetailRowProps & { canEdit: bo
           <DocumentDueDateInput id={inputId} value={chosen.day} disabled={saving} onChange={day => setChosen({ ...chosen, day })}
             className="p-1.5 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 outline-none w-32 bg-white text-center font-medium" />
           <DetailRowActions saving={saving} disabled={chosen.day === current || problem !== null} onSave={() => void save()} onCancel={() => setChosen(null)} />
-          {problem && <p role="alert" className="w-full text-rose-700 font-medium">{problem}</p>}
+          {problem && isDueDay(chosen.day) && <p role="alert" className="w-full text-rose-700 font-medium">{problem}</p>}
         </>
       ) : (
         <>

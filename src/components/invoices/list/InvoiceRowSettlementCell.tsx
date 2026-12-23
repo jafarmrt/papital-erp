@@ -44,11 +44,14 @@ export function InvoiceRowSettlementCell({ isCommercial, settlementStatus, remai
               </div>
             </div>
           )}
+          {children}
         </div>
       ) : (
-        <span className="text-slate-300 font-mono">-</span>
+        <div>
+          <span className="text-slate-300 font-mono">-</span>
+          {children}
+        </div>
       )}
-      {children}
     </td>
   );
 }

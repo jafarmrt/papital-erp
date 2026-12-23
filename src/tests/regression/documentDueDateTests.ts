@@ -111,6 +111,10 @@ async function changeCase(h: Harness, wrong: string[]): Promise<string> {
 
   const stale = await h.put(url, { dueDate: null, version: opened });
   if (stale.status !== 409 || codeOf(stale) !== 'OCC_CONFLICT') wrong.push(`a change over an old version answered ${brief(stale)}, expected 409 OCC_CONFLICT`);
+  const unread = await h.put(url, { dueDate: null });
+  if (unread.status !== 400) wrong.push(`a change without the version it was read with answered ${brief(unread)}, expected 400`);
+  const noDay = await h.put(url, { dueDate: '1405/11', version: await docVersion(h, invoice) });
+  if (noDay.status !== 422) wrong.push(`a text that is no day answered ${brief(noDay)}, expected 422`);
   const early = await h.put(url, { dueDate: daysBefore(f.today, 1), version: await docVersion(h, invoice) });
   if (early.status !== 422 || codeOf(early) !== BEFORE_REFUSED) wrong.push(`a due day before the invoice answered ${brief(early)}, expected 422 ${BEFORE_REFUSED}`);
   const reader = await h.sessionWith(['documents.view', 'documents.create']);

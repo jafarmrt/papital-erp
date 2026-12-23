@@ -43,8 +43,15 @@ export function isOverdue(doc: DueDocument, todayIso: string): boolean {
     && fin(doc.remainingAmount ?? 0).greaterThan(SETTLED_WITHIN);
 }
 
-/** A due day is never before the day of its document (both ISO days) */
+/** Whether a chosen due day is a day; the field keeps what was typed as it is while it is none */
+export const isDueDay = (dueDate: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(dueDate);
+
+export const UNREADABLE_DUE_DAY = 'مهلت پرداخت را کامل و به شکل ۱۴۰۵/۱۱/۰۵ بنویسید یا از تقویم انتخاب کنید.';
+
+/** A due day is a whole day and never before the day of its document (an ISO day) */
 export function dueDateError(dueDate: string | null | undefined, documentDay: string | null | undefined): string | null {
-  if (!dueDate || !documentDay) return null;
+  if (!dueDate) return null;
+  if (!isDueDay(dueDate)) return UNREADABLE_DUE_DAY;
+  if (!documentDay) return null;
   return dueDate < documentDay.slice(0, 10) ? 'مهلت پرداخت نمی‌تواند پیش از تاریخ خود سند باشد.' : null;
 }

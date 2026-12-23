@@ -16,6 +16,8 @@ import { DialogLayer } from '../../common/DialogLayer';
 
 interface InvoiceDetailsModalProps {
   selectedDocDetails: InvoiceListDocument;
+  /** the whole document is being read and takes the place of the row of the list, so nothing of it is changed until then */
+  loading?: boolean;
   setSelectedDocDetails: Dispatch<SetStateAction<InvoiceListDocument | null>>;
   setSettlementDoc: (doc: InvoiceListDocument | null) => void;
   printFromDetails: (docId: number) => void;
@@ -26,7 +28,7 @@ interface InvoiceDetailsModalProps {
 
 /** TD-080 (بخش ۳): مودال سریع جزئیات سند (طرف حساب، گردش‌کار، ریز اقلام، جمع‌ها و تسویه) */
 
-export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails, setSettlementDoc, printFromDetails, loadData, canSettle }: InvoiceDetailsModalProps) {
+export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSelectedDocDetails, setSettlementDoc, printFromDetails, loadData, canSettle }: InvoiceDetailsModalProps) {
   // v11 «افزودن پیوست»: the keys the server asks for this document's type and status; a reader only sees its files
   const canWriteAttachments = useHasAnyPermission(documentAttachmentWriters(selectedDocDetails.type ?? '', selectedDocDetails.status));
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
@@ -93,8 +95,8 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
-          <InvoiceDetailsProject key={`project-${openedId}`} {...rowProps} locked={editing === 'dueDay'} onEditingChange={editProject} />
-          <InvoiceDetailsDueDay key={`due-${openedId}`} {...rowProps} locked={editing === 'project'} onEditingChange={editDueDay} />
+          <InvoiceDetailsProject key={`project-${openedId}`} {...rowProps} locked={loading || editing === 'dueDay'} onEditingChange={editProject} />
+          <InvoiceDetailsDueDay key={`due-${openedId}`} {...rowProps} locked={loading || editing === 'project'} onEditingChange={editDueDay} />
 
           {/* Workflow Stepper in Document Details: the widget draws its own card and nothing without a running
               workflow, so it has no frame here (v10.2.0: an empty frame was left where the start box was removed) */}

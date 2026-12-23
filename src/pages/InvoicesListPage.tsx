@@ -54,6 +54,7 @@ export default function InvoicesListPage() {
       {selectedDocDetails && (
         <InvoiceDetailsModal
           selectedDocDetails={selectedDocDetails}
+          loading={actions.detailsLoading}
           setSelectedDocDetails={actions.setSelectedDocDetails}
           setSettlementDoc={actions.setSettlementDoc}
           printFromDetails={actions.printFromDetails}

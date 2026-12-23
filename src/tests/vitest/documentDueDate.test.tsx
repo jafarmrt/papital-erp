@@ -40,6 +40,7 @@ import type { Item, User } from '../../types';
 /** what the test types and reads */
 const CONFLICT_TEXT = 'سند تغییر کرده است';
 const EARLY_TEXT = 'مهلت پرداخت نمی‌تواند پیش از تاریخ خود سند باشد.';
+const UNREADABLE_TEXT = 'مهلت پرداخت را کامل و به شکل ۱۴۰۵/۱۱/۰۵ بنویسید یا از تقویم انتخاب کنید.';
 const TODAY = '2026-12-23';
 
 interface Init { method?: string; body?: string }
@@ -60,6 +61,8 @@ describe('the rules of the payment due day', () => {
     expect(['invoice', 'proforma', 'receipt', 'purchase', 'return', 'remittance', 'production_receipt', undefined].map(takesDueDate)).toEqual([true, true, true, true, false, false, false, false]);
     expect([dueDateError('', TODAY), dueDateError(TODAY, `${TODAY} 10:00:00`), dueDateError('2026-12-24', TODAY)]).toEqual([null, null, null]);
     expect(dueDateError('2026-12-22', TODAY)).toBe(EARLY_TEXT);
+    expect(['1405/11', '14051105', '2027-1-1'].map(text => dueDateError(text, TODAY))).toEqual([UNREADABLE_TEXT, UNREADABLE_TEXT, UNREADABLE_TEXT]);
+    expect(dueDateError('1405/11', null)).toBe(UNREADABLE_TEXT);
     expect([daysBetween('2026-12-20', TODAY), daysBetween(TODAY, '2027-01-01')]).toEqual([3, 9]);
   });
 
@@ -91,6 +94,8 @@ describe('the list of documents', () => {
     const docs: InvoiceListDocument[] = [
       late, { ...late, id: 10, remainingAmount: 500 }, { ...late, id: 11, currency: 'USD', remainingAmount: 0.5 }, { ...invoice, id: 12, dueDate: '2027-01-01' },
       { ...late, id: 13, type: 'receipt', remainingAmount: 700 }, { ...late, id: 14, status: 'proforma' },
+      // the old kind of purchase is in no total of the card
+      { ...late, id: 15, type: 'purchase', remainingAmount: 90 },
     ];
     const summary = computeInvoiceListSummary(docs, TODAY);
     expect([summary.overdueSales, summary.overduePurchases]).toEqual([{ IRR: 2_000, USD: 0.5 }, { IRR: 700 }]);
@@ -150,6 +155,34 @@ describe('the due day of a recorded document', () => {
     expect(button('ذخیره').disabled).toBe(false);
   });
 
+  it('keeps the day it has while the typed one is no day, and says how to write it', async () => {
+    renderWithQuery(<DetailsHost doc={{ ...invoice, dueDate: '2027-01-01' }} />);
+    fireEvent.click(button('تغییر مهلت پرداخت'));
+    // a part of a day, a day without its marks, another order, and days the calendar does not have (1405 has no 30 Esfand)
+    for (const typed of ['1405/11', '14051105', '05/11/1405', '1405/13/45', '1405/12/30', '۱۴۰۵/۱۱/']) {
+      typeDay(typed);
+      expect([typed, screen.getByRole('status').textContent, button('ذخیره').disabled]).toEqual([typed, UNREADABLE_TEXT, true]);
+      expect(screen.getByLabelText<HTMLInputElement>('مهلت پرداخت:').value).not.toBe('');
+    }
+    expect(screen.queryByRole('alert')).toBeNull();
+    typeDay('۱۴۰۵/۱۱/۵');
+    expect([screen.queryByRole('status'), button('ذخیره').disabled]).toEqual([null, false]);
+    // an emptied field and the button take the day off; the button empties a text that is no day too
+    typeDay('');
+    expect([screen.queryByRole('status'), button('ذخیره').disabled]).toEqual([null, false]);
+    typeDay('1405/11');
+    button('پاک کردن مهلت پرداخت').focus();
+    fireEvent.click(button('پاک کردن مهلت پرداخت'));
+    const field = screen.getByLabelText<HTMLInputElement>('مهلت پرداخت:');
+    expect([field.value, screen.queryByRole('status'), button('ذخیره').disabled]).toEqual(['', null, false]);
+    expect(document.activeElement?.contains(field)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    fetchJson.mockResolvedValue({ success: true, dueDate: null, version: 4 });
+    fireEvent.click(button('ذخیره'));
+    await waitFor(() => expect(sentTo('/documents/9/due-date')).toEqual([{ dueDate: null, version: 3 }]));
+    await waitFor(() => expect(screen.getByText('ندارد')).toBeTruthy());
+  });
+
   it('shows the day a colleague chose meanwhile before another choice', async () => {
     fetchJson.mockImplementation((_url: string, init?: Init) => (init?.method === 'PUT'
       ? Promise.reject(Object.assign(new Error(CONFLICT_TEXT), { code: 'OCC_CONFLICT' }))
@@ -182,6 +215,18 @@ describe('the due day of a recorded document', () => {
     fireEvent.click(button('انصراف'));
     fireEvent.click(button('انتخاب پروژه'));
     expect(button('ثبت مهلت پرداخت').disabled).toBe(true);
+  });
+
+  it('waits for the whole document, which would else take the place of what was just saved', () => {
+    fetchJson.mockResolvedValue({ data: [] });
+    const open = (loading: boolean) => (
+      <InvoiceDetailsModal selectedDocDetails={invoice} loading={loading} setSelectedDocDetails={() => undefined} setSettlementDoc={() => undefined}
+        printFromDetails={() => undefined} loadData={() => undefined} canSettle={false} />
+    );
+    const { rerender } = renderWithQuery(open(true));
+    expect([button('ثبت مهلت پرداخت').disabled, button('انتخاب پروژه').disabled]).toEqual([true, true]);
+    rerender(open(false));
+    expect([button('ثبت مهلت پرداخت').disabled, button('انتخاب پروژه').disabled]).toEqual([false, false]);
   });
 
   it('is only read without the key to edit, and is on no other document', () => {
@@ -226,6 +271,9 @@ describe('the forms and the print', () => {
     await submit(receiptForm({ dueDate: '2026-12-21' }));
     expect(sentTo('/documents', 'POST')).toEqual([]);
     expect(toast.error).toHaveBeenCalledWith(EARLY_TEXT);
+    await submit(receiptForm({ dueDate: '1405/11' }));
+    expect(sentTo('/documents', 'POST')).toEqual([]);
+    expect(toast.error).toHaveBeenLastCalledWith(UNREADABLE_TEXT);
     await submit(receiptForm({ docType: 'production_receipt', dueDate: '2026-12-21' }));
     expect(sentTo('/documents', 'POST').map(body => 'dueDate' in body)).toEqual([false]);
   });

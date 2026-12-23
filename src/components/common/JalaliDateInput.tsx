@@ -20,12 +20,17 @@ interface JalaliDateInputProps {
   disabled?: boolean;
   /** Id of the text field, so a `<label htmlFor>` names it (v10.1.31, TD-1278). */
   id?: string;
+  /**
+   * v12: what was typed when it is no day («1405/11», «1405/13/45»), instead of an empty `onChange`. Without it such a text
+   * reads as an empty field, and a day the calendar does not have rolls on to a later one.
+   */
+  onUnreadable?: (typed: string) => void;
 }
 
 /** The picker's own handle: only the method this input calls */
 interface PickerHandle { closeCalendar?: () => void }
 
-export function JalaliDateInput({ value, onChange, placeholder, className, containerClassName = 'w-full', calendarPosition = 'bottom-right', disabled, id }: JalaliDateInputProps) {
+export function JalaliDateInput({ value, onChange, placeholder, className, containerClassName = 'w-full', calendarPosition = 'bottom-right', disabled, id, onUnreadable }: JalaliDateInputProps) {
   const pickerRef = useRef<PickerHandle | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   // v11 phase 6.3a (U11, rule TD-1277): Esc with the calendar open closes only the calendar. The window's Esc listener
@@ -48,7 +53,11 @@ export function JalaliDateInput({ value, onChange, placeholder, className, conta
       onOpen={() => { setCalendarOpen(true); }}
       onClose={() => { setCalendarOpen(false); }}
       value={isoToJalaliDate(value) || ''}
-      onChange={(d: DateObject | null) => onChange(d ? (toStorageDate(extractDateString(d)) || '') : '')}
+      onChange={(d: DateObject | null, { input, isTyping }: { input: HTMLElement; isTyping: boolean }) => {
+        const typed = isTyping && input instanceof HTMLInputElement ? input.value.trim() : '';
+        if (onUnreadable && typed && !toStorageDate(typed)) onUnreadable(typed);
+        else onChange(d ? (toStorageDate(extractDateString(d)) || '') : '');
+      }}
       calendar={persian}
       locale={persian_fa}
       format="YYYY/MM/DD"
