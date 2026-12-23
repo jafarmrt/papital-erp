@@ -5,6 +5,7 @@ import { REPORT_COMPARE_LABELS, rangeLabel } from '../../../lib/reports/reportPe
 import type { PurchaseReport, PurchaseTopEntry } from '../../../lib/reports/purchaseReport';
 import { formatPersianNumber, formatPersianCode } from '../../../utils';
 import { LedgerCheckPanel } from '../LedgerCheckPanel';
+import { LockedVoidNote } from '../LockedVoidNote';
 import { percentText } from '../sales/SalesSummary';
 
 /**
@@ -48,6 +49,7 @@ export function PurchaseSummary({ report, money }: { report: PurchaseReport; mon
         می‌آید و برنامه سند برگشت از خرید ندارد. قیمتی که بعد از ورود کالا اصلاح شده در ماه خود اصلاح در خرید خالص آمده است.
         {comparison && ` ${REPORT_COMPARE_LABELS[comparison.mode]}: ${rangeLabel(comparison.range)}`}
       </p>
+      <LockedVoidNote count={totals.voidedCount} effect={money.format(totals.voidedAmount) + unit} />
       <LedgerCheckPanel
         ledger={report.ledger}
         unavailable={report.ledgerUnavailable}

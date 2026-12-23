@@ -4,6 +4,7 @@ import {
   REPORT_COMPARE_LABELS, REPORT_PERIOD_UNIT_LABELS, presetRange, type ReportCompareMode, type ReportPeriodUnit, type ReportRange,
 } from './reportPeriods.js';
 import type { LedgerCheckUnavailable, ReportLedgerCheck } from './ledgerCheck.js';
+import { LOCKED_VOID_LABEL } from './lockedVoids.js';
 import { rangeMeta, reportFileName, type ReportCell, type ReportSheet } from './reportExport.js';
 
 /**
@@ -86,6 +87,10 @@ export interface SalesAmounts {
   discount: string;
   net: string;
   returnAmount: string;
+  /** v12: what the voids of earlier, locked documents take from the sales of the range (a voided return adds); part of `netAfterReturns` */
+  voidedCount: number;
+  voidedQuantity: string | null;
+  voidedAmount: string;
   netAfterReturns: string;
   /** بهای فروش منهای بهای برگشت؛ فقط برای خواننده بهای کالا */
   cost: string | null;
@@ -107,6 +112,9 @@ export interface SalesTotals extends SalesAmounts {
   vat: string | null;
   returnVat: string | null;
   serviceCharge: string | null;
+  /** v12: the VAT and the service charge of those voids, minus when they take away */
+  voidedVat: string | null;
+  voidedServiceCharge: string | null;
 }
 
 export interface SalesTopEntry {
@@ -203,6 +211,11 @@ export function salesAmountUnit(currency: string): string {
   return currency === 'all' ? 'ریال' : formatCurrencyLabel(currency);
 }
 
+/** v12: the column «ابطال سند ماه قفل‌شده» stands only where such a void is in the report */
+export function salesHasVoids(report: Pick<SalesReport, 'totals' | 'rows'>): boolean {
+  return report.totals.voidedCount > 0 || report.rows.some(r => r.voidedCount > 0);
+}
+
 const num = (value: string | null | undefined): number | null => (value === null || value === undefined ? null : Number(value));
 
 function groupTitle(group: SalesGroup): string {
@@ -214,23 +227,25 @@ export function salesReportSheet(report: SalesReport, filterMeta: Array<[string,
   const unit = salesAmountUnit(report.currency);
   const withQuantity = report.rows.some(r => r.quantity !== null) || report.totals.quantity !== null;
   const withPrevious = report.comparison !== null;
+  const withVoids = salesHasVoids(report);
   const columns = [
     SALES_DIMENSION_LABELS[report.groupBy],
     ...(report.thenBy ? [SALES_DIMENSION_LABELS[report.thenBy]] : []),
     'تعداد فاکتور',
-    ...(withQuantity ? ['مقدار', 'مقدار برگشتی'] : []),
+    ...(withQuantity ? ['مقدار', 'مقدار برگشتی', ...(withVoids ? [`مقدار ${LOCKED_VOID_LABEL}`] : [])] : []),
     `مبلغ ناخالص (${unit})`,
     `تخفیف (${unit})`,
     `فروش خالص (${unit})`,
     `برگشت از فروش (${unit})`,
+    ...(withVoids ? [`${LOCKED_VOID_LABEL} (${unit})`] : []),
     `فروش خالص پس از برگشت (${unit})`,
     ...(report.costVisible ? [`بهای تمام‌شده (${unit})`, `سود ناخالص (${unit})`, 'درصد سود'] : []),
     ...(withPrevious ? [`دوره مقایسه (${unit})`, 'درصد تغییر'] : []),
   ];
   const amountCells = (a: SalesAmounts): ReportCell[] => [
     a.invoiceCount,
-    ...(withQuantity ? [num(a.quantity), num(a.returnQuantity)] : []),
-    num(a.gross), num(a.discount), num(a.net), num(a.returnAmount), num(a.netAfterReturns),
+    ...(withQuantity ? [num(a.quantity), num(a.returnQuantity), ...(withVoids ? [num(a.voidedQuantity)] : [])] : []),
+    num(a.gross), num(a.discount), num(a.net), num(a.returnAmount), ...(withVoids ? [num(a.voidedAmount)] : []), num(a.netAfterReturns),
     ...(report.costVisible ? [num(a.cost), num(a.grossProfit), a.marginPercent] : []),
   ];
   const rows = report.rows.map(row => [

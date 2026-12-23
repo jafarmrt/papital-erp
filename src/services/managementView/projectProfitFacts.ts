@@ -243,7 +243,8 @@ async function readSales(projectId: number | null, itemIds: number[]): Promise<S
       FROM sales_facts f
       JOIN documents d ON d.id = f.doc_id
       LEFT JOIN documents o ON o.id = d.return_of_document_id
-     WHERE ${ofProject} ${itemIds.length > 0 ? sql`OR f.item_id IN (${idList(itemIds)})` : sql``}`);
+     WHERE d.is_deleted = 0 -- over all days a voided document and its void leave nothing
+       AND (${ofProject} ${itemIds.length > 0 ? sql`OR f.item_id IN (${idList(itemIds)})` : sql``})`);
   return (res.rows as Array<Record<string, unknown>>).map(row => ({
     documentId: num(row.doc_id),
     itemId: num(row.item_id),

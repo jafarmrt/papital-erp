@@ -37,6 +37,7 @@ import { recordFinalizeEvent } from './documentFinalizeEvents.js';
 import { assertLinkedOrderPriceApproved, lockLinkedRequisition, voidLinkedOrder } from './linkedOrderHooks.js';
 import { assertProductionReceiptNotFinalized, stockDirectionOf } from './documentRecordRule.js';
 import { assertVoidOutsideClosedYears } from './voidClosedYear.js';
+import { countVoidOnItsOwnDay } from './voidCountedOn.js';
 import { assertOutflowWithinSellable } from './documentSellableGate.js';
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
 import { documentAuditSnapshot, type DocumentAuditChange, type DocumentAuditSnapshot, type DocumentVoidAudit } from './documentAudit.js';
@@ -411,6 +412,7 @@ export class DocumentLifecycleService {
       const priceShares = await correctedShares(tx, originalTxs.map(t => t.id));
 
       await insertVoidKardexRows(tx, doc, originalTxs, priceShares, { date: nowIso, username: deletedByUser });
+      const voucherActions: Array<'deleted' | 'reversed'> = [];
 
       // 4. Revert stock for final documents
       // v8.0.3 (TD-263): انبارگردانی پیش‌نویسِ پیش از v8.0.3 هم موجودی را عوض کرده بود؛ ابطال آن گردش‌هایش را برمی‌گرداند
@@ -494,13 +496,14 @@ export class DocumentLifecycleService {
 
         // v8.0.2 (TD-251، تصمیم مالک محصول): سند حسابداری پیش‌نویس حذف نرم می‌شود؛ تأییدشده یا دائم سند معکوس می‌گیرد
         for (const lv of linkedVouchers) {
-          await VoucherService.voidSourceVoucher({
+          const { action } = await VoucherService.voidSourceVoucher({
             voucherId: lv.id,
             date: await businessTodayIsoDate(),
             reason: documentVoidVoucherReason(doc.type, doc.refNumber || String(id)), // TD-1241: the type's Persian name, never its code
             username: deletedByUser,
             externalTx: tx,
           });
+          voucherActions.push(action);
         }
         await postPriceShareReturn(tx, { sourceId: id, refNumber: doc.refNumber || String(id), date: await businessTodayIsoDate(), username: deletedByUser }, returnedShares);
         // v10.0.84 (TD-1147, ت۱۵ الف): the value left behind goes to «کسری و اضافات انبار» as a draft voucher
@@ -514,6 +517,8 @@ export class DocumentLifecycleService {
       if (doc.type === 'remittance' && doc.status === 'final' && doc.projectId) {
         await assertProjectWipStaysCovered(tx, Number(doc.projectId), 'remittance');
       }
+
+      const voidCountedOn = await countVoidOnItsOwnDay(tx, doc, { lineIds: docLines.map(l => l.id), voucherActions, today: await businessTodayIsoDate() });
 
       // 5. Audit log — v8.0.77 (TD-324): در همان تراکنش (پیش‌تر اتصال دوم استخر و ردیف ممیزی ماندگار حتی با برگشت ابطال)
       // v9.0.337 (TD-785): تنها ردیف ابطال (مسیر کاربر دیگر ردیف دومی نمی‌نویسد)، با سند پیش از ابطال از پایگاه‌داده
@@ -533,7 +538,8 @@ export class DocumentLifecycleService {
           docType: doc.type,
           before: auditBefore,
           deletedAt: nowIso,
-          deletedBy: deletedByUser
+          deletedBy: deletedByUser,
+          ...(voidCountedOn ? { voidCountedOn } : {}),
         }
       });
       await voidLinkedOrder(tx, { documentId: id, requisitionId: orderRequisitionId, user: deletedByUser });

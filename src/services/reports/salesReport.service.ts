@@ -44,6 +44,9 @@ function amountsOf(r: Row, withQuantity: boolean, withCost: boolean): SalesAmoun
     discount: str(r.discount),
     net: str(r.net),
     returnAmount: str(r.return_amount),
+    voidedCount: Number(r.voided_count ?? 0),
+    voidedQuantity: withQuantity ? str(r.voided_quantity) : null,
+    voidedAmount: str(r.voided_amount),
     netAfterReturns: netAfter.round(4).toString(),
     cost: withCost ? str(r.cost) : null,
     grossProfit: withCost ? profit.round(4).toString() : null,
@@ -95,9 +98,13 @@ async function totalsOf(scope: SalesScope, withQuantity: boolean, withCost: bool
   const res = await orm.execute(sql`${salesFactsCte(scope)} SELECT ${AMOUNT_COLUMNS} FROM sales_facts f`);
   const amounts = amountsOf((res.rows as Row[])[0] ?? {}, withQuantity, withCost);
   const lineFiltered = Boolean(scope.itemId) || (scope.category !== undefined && scope.category !== null);
-  if (lineFiltered) return { ...amounts, vat: null, returnVat: null, serviceCharge: null };
+  if (lineFiltered) return { ...amounts, vat: null, returnVat: null, serviceCharge: null, voidedVat: null, voidedServiceCharge: null };
   const doc = ((await orm.execute(documentLevelSql(scope))).rows as Row[])[0] ?? {};
-  return { ...amounts, vat: str(doc.vat), returnVat: str(doc.return_vat), serviceCharge: str(doc.service_charge) };
+  return {
+    ...amounts,
+    vat: str(doc.vat), returnVat: str(doc.return_vat), serviceCharge: str(doc.service_charge),
+    voidedVat: str(doc.voided_vat), voidedServiceCharge: str(doc.voided_service_charge),
+  };
 }
 
 interface GroupedQuery {

@@ -3,7 +3,9 @@ import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import {
   VAT_WARNINGS, VAT_WARNING_LABELS, vatRateLabel, type VatAmounts, type VatReport,
 } from '../../../lib/reports/vatReport';
+import { LOCKED_VOID_LABEL } from '../../../lib/reports/lockedVoids';
 import { formatPersianNumber } from '../../../utils';
+import { LockedVoidNote } from '../LockedVoidNote';
 
 /**
  * v10.1.14 (D-03، طرح گزارش‌های مدیریتی §۴): بخش ۱ «مالیات بر ارزش افزوده»، از سندها: کارت‌های مالیات فروش، مالیات برگشت
@@ -23,7 +25,7 @@ function Card({ title, value, hint, tone }: { title: string; value: string; hint
   );
 }
 
-function AmountCells({ a, money }: { a: VatAmounts; money: ReportMoney }) {
+function AmountCells({ a, money, withVoids }: { a: VatAmounts; money: ReportMoney; withVoids: boolean }) {
   return (
     <>
       <td className={TD}>{formatPersianNumber(a.invoiceCount)}</td>
@@ -32,6 +34,8 @@ function AmountCells({ a, money }: { a: VatAmounts; money: ReportMoney }) {
       <td className={TD}>{formatPersianNumber(a.returnCount)}</td>
       <td className={TD}>{money.format(a.returnBase)}</td>
       <td className={`${TD} text-rose-700 dark:text-rose-300`}>{money.format(a.returnVat)}</td>
+      {withVoids && <td className={TD}>{money.format(a.voidedBase)}</td>}
+      {withVoids && <td className={`${TD} text-rose-700 dark:text-rose-300`}>{money.format(a.voidedVat)}</td>}
       <td className={`${TD} font-black`}>{money.format(a.netVat)}</td>
     </>
   );
@@ -40,6 +44,7 @@ function AmountCells({ a, money }: { a: VatAmounts; money: ReportMoney }) {
 export function VatDocumentSummary({ report, money }: { report: VatReport; money: ReportMoney }) {
   const { totals } = report;
   const unit = ` ${money.label}`;
+  const withVoids = totals.voidedCount > 0;
   const warnings = VAT_WARNINGS.filter(w => report.warnings[w] > 0);
   return (
     <section className="space-y-3" aria-labelledby="vat-part-documents">
@@ -57,7 +62,8 @@ export function VatDocumentSummary({ report, money }: { report: VatReport; money
           tone="text-rose-700 dark:text-rose-300"
           hint={`${formatPersianNumber(totals.returnCount)} برگشت، مبلغ خالص ${money.format(totals.returnBase)}`}
         />
-        <Card title="خالص مالیات فروش دوره" value={money.format(totals.netVat) + unit} tone="text-slate-900 dark:text-white" hint="مالیات فروش منهای مالیات برگشت" />
+        <Card title="خالص مالیات فروش دوره" value={money.format(totals.netVat) + unit} tone="text-slate-900 dark:text-white"
+          hint={withVoids ? `با ${money.format(totals.voidedVat)} ${LOCKED_VOID_LABEL}` : 'مالیات فروش منهای مالیات برگشت'} />
       </div>
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -71,6 +77,8 @@ export function VatDocumentSummary({ report, money }: { report: VatReport; money
                 <th className={TH}>شمار برگشت</th>
                 <th className={TH}>مبلغ خالص برگشت</th>
                 <th className={TH}>مالیات برگشت</th>
+                {withVoids && <th className={TH}>مبلغ خالص {LOCKED_VOID_LABEL}</th>}
+                {withVoids && <th className={TH}>مالیات {LOCKED_VOID_LABEL}</th>}
                 <th className={TH}>خالص مالیات</th>
               </tr>
             </thead>
@@ -82,7 +90,7 @@ export function VatDocumentSummary({ report, money }: { report: VatReport; money
               ) : report.rates.map(r => (
                 <tr key={r.key} data-testid={`vat-rate-${r.key}`}>
                   <td className={`${TD} font-sans font-bold`}>{vatRateLabel(r.percent)}</td>
-                  <AmountCells a={r} money={money} />
+                  <AmountCells a={r} money={money} withVoids={withVoids} />
                 </tr>
               ))}
             </tbody>
@@ -90,13 +98,14 @@ export function VatDocumentSummary({ report, money }: { report: VatReport; money
               <tfoot className="bg-indigo-50/60 dark:bg-indigo-900/20 border-t-2 border-indigo-200 dark:border-indigo-800 font-black">
                 <tr>
                   <td className={`${TD} font-sans font-black`}>جمع</td>
-                  <AmountCells a={totals} money={money} />
+                  <AmountCells a={totals} money={money} withVoids={withVoids} />
                 </tr>
               </tfoot>
             )}
           </table>
         </div>
       </div>
+      <LockedVoidNote count={totals.voidedCount} effect={`${money.format(totals.voidedVat)}${unit} مالیات`} />
       {warnings.length > 0 && (
         <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-4 py-2 text-xs text-amber-800 dark:text-amber-200 space-y-1" role="note">
           <p className="flex items-center gap-2 font-black">

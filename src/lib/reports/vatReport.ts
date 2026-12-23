@@ -93,7 +93,7 @@ export interface VatReportParams {
   limit: number;
 }
 
-/** جمع‌های بخش ۱؛ مبلغ‌ها به ریال، مالیات و مبلغ برگشت مثبت‌اند و خالص = فروش − برگشت */
+/** جمع‌های بخش ۱؛ مبلغ‌ها به ریال، مالیات و مبلغ برگشت مثبت‌اند و خالص = فروش − برگشت + `voidedVat` */
 export interface VatAmounts {
   invoiceCount: number;
   salesBase: string;
@@ -101,6 +101,10 @@ export interface VatAmounts {
   returnCount: number;
   returnBase: string;
   returnVat: string;
+  /** v12: the voids of documents of locked days, in the range; signed: a voided invoice takes away, a voided return adds */
+  voidedCount: number;
+  voidedBase: string;
+  voidedVat: string;
   netVat: string;
 }
 
@@ -114,6 +118,8 @@ export interface VatRateRow extends VatAmounts {
 export interface VatDocumentRow {
   id: number;
   kind: VatDocumentKind;
+  /** v12: the row of the void, on its day: it takes the amounts back (`netOwn` … `vat` stay those of the document) */
+  voided: boolean;
   refNumber: string;
   /** روز سند، ISO */
   date: string;
@@ -225,6 +231,10 @@ export function vatRateLabel(percent: number | null): string {
 export function vatDocumentRateLabel(row: Pick<VatDocumentRow, 'percent' | 'vatOwn'>): string {
   return vatRateLabel(row.percent === 0 && !fin(row.vatOwn).isZero() ? null : row.percent);
 }
+
+/** v12: «فاکتور فروش», or «ابطال فاکتور فروش» for the row of a void */
+export const vatDocumentKindText = (row: Pick<VatDocumentRow, 'kind' | 'voided'>): string =>
+  `${row.voided ? 'ابطال ' : ''}${VAT_DOCUMENT_KIND_LABELS[row.kind]}`;
 
 /** «فاکتور فروش ۱۲۳» */
 export function vatDocumentTitle(kind: VatDocumentKind | null, refNumber: string): string {

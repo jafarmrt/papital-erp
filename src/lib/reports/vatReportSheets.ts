@@ -1,7 +1,8 @@
 import { reportFileName, type ReportCell, type ReportSheet } from './reportExport.js';
+import { LOCKED_VOID_LABEL } from './lockedVoids.js';
 import {
-  VAT_DIFFERENCE_KIND_LABELS, VAT_DOCUMENT_KIND_LABELS, VAT_LEDGER_SOURCES, VAT_LEDGER_SOURCE_LABELS, VAT_REPORT_TITLE,
-  VAT_WARNINGS, VAT_WARNING_LABELS, vatCurrencyText, vatDay, vatDocumentRateLabel, vatDocumentTitle, vatRateLabel, vatReportMeta, vatVoucherList,
+  VAT_DIFFERENCE_KIND_LABELS, VAT_LEDGER_SOURCES, VAT_LEDGER_SOURCE_LABELS, VAT_REPORT_TITLE,
+  VAT_WARNINGS, VAT_WARNING_LABELS, vatCurrencyText, vatDay, vatDocumentKindText, vatDocumentRateLabel, vatDocumentTitle, vatRateLabel, vatReportMeta, vatVoucherList,
   type VatAmounts, type VatReport,
 } from './vatReport.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
@@ -13,16 +14,21 @@ import { toPersianDigits } from '../../utils/persianNumber.js';
 
 const cell = (value: string | null | undefined): number | null => (value === null || value === undefined ? null : Number(value));
 
-const AMOUNT_COLUMNS = [
+const amountColumns = (withVoids: boolean): string[] => [
   'شمار فاکتور', 'مبلغ خالص فروش (ریال)', 'مالیات فروش (ریال)',
-  'شمار برگشت', 'مبلغ خالص برگشت (ریال)', 'مالیات برگشت (ریال)', 'خالص مالیات (ریال)',
+  'شمار برگشت', 'مبلغ خالص برگشت (ریال)', 'مالیات برگشت (ریال)',
+  ...(withVoids ? [`شمار ${LOCKED_VOID_LABEL}`, `مبلغ خالص ${LOCKED_VOID_LABEL} (ریال)`, `مالیات ${LOCKED_VOID_LABEL} (ریال)`] : []),
+  'خالص مالیات (ریال)',
 ];
 
-const amountCells = (a: VatAmounts): ReportCell[] => [
-  a.invoiceCount, cell(a.salesBase), cell(a.salesVat), a.returnCount, cell(a.returnBase), cell(a.returnVat), cell(a.netVat),
+const amountCells = (a: VatAmounts, withVoids: boolean): ReportCell[] => [
+  a.invoiceCount, cell(a.salesBase), cell(a.salesVat), a.returnCount, cell(a.returnBase), cell(a.returnVat),
+  ...(withVoids ? [a.voidedCount, cell(a.voidedBase), cell(a.voidedVat)] : []),
+  cell(a.netVat),
 ];
 
 function ratesSheet(report: VatReport): ReportSheet {
+  const withVoids = report.totals.voidedCount > 0;
   const warnings: ReportCell[][] = VAT_WARNINGS
     .filter(w => report.warnings[w] > 0)
     .map(w => [`هشدار: ${VAT_WARNING_LABELS[w]}`, report.warnings[w]]);
@@ -30,9 +36,9 @@ function ratesSheet(report: VatReport): ReportSheet {
     name: 'به تفکیک درصد',
     title: `${VAT_REPORT_TITLE}: بخش ۱، از سندها`,
     meta: vatReportMeta(report),
-    columns: ['درصد مالیات', ...AMOUNT_COLUMNS],
-    rows: report.rates.map(r => [vatRateLabel(r.percent), ...amountCells(r)]),
-    totals: ['جمع', ...amountCells(report.totals)],
+    columns: ['درصد مالیات', ...amountColumns(withVoids)],
+    rows: report.rates.map(r => [vatRateLabel(r.percent), ...amountCells(r, withVoids)]),
+    totals: ['جمع', ...amountCells(report.totals, withVoids)],
     footer: warnings.length > 0 ? [[], ...warnings] : undefined,
   };
 }
@@ -96,7 +102,7 @@ function documentsSheet(report: VatReport): ReportSheet {
     meta: vatReportMeta(report),
     columns: ['نوع', 'شماره', 'تاریخ', 'مشتری', 'ارز', 'مبلغ خالص (ریال)', 'درصد مالیات', 'مالیات (ریال)', 'هشدار'],
     rows: report.documents.map(d => [
-      VAT_DOCUMENT_KIND_LABELS[d.kind],
+      vatDocumentKindText(d),
       toPersianDigits(d.refNumber),
       vatDay(d.date),
       d.party ?? '',

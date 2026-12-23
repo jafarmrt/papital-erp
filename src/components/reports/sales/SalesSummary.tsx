@@ -5,6 +5,7 @@ import type { SalesReport } from '../../../lib/reports/salesReport';
 import { fin } from '../../../lib/financialDecimal';
 import { formatPersianNumber } from '../../../utils';
 import { LedgerCheckPanel } from '../LedgerCheckPanel';
+import { LockedVoidNote } from '../LockedVoidNote';
 
 /**
  * v10.1.8 (D-03، طرح گزارش‌های مدیریتی §۲.۳ و §۲.۴): کارت‌های جمع گزارش فروش، مقایسه با دوره دیگر، سطر هم‌خوانی با دفتر کل
@@ -35,7 +36,10 @@ function Card({ title, value, hint, tone = 'slate' }: { title: string; value: st
 export function SalesSummary({ report, money }: { report: SalesReport; money: ReportMoney }) {
   const { totals, comparison } = report;
   const unit = ` ${money.label}`;
-  const vatNet = totals.vat !== null && totals.returnVat !== null ? fin(totals.vat).subtract(fin(totals.returnVat)).toString() : null;
+  const vatNet = totals.vat !== null && totals.returnVat !== null ? fin(totals.vat).subtract(fin(totals.returnVat)).add(fin(totals.voidedVat ?? '0')).toString() : null;
+  // the VAT and the service charge of the voids; with a filter on goods they are not told apart
+  const vatParts = [['مالیات', totals.voidedVat], ['حمل و خدمات', totals.voidedServiceCharge]]
+    .filter(([, value]) => Number(value ?? 0) !== 0).map(([label, value]) => `، ${label} ${money.format(value)}`).join('');
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -72,6 +76,7 @@ export function SalesSummary({ report, money }: { report: SalesReport; money: Re
         )}
         {comparison && <span>{REPORT_COMPARE_LABELS[comparison.mode]}: {rangeLabel(comparison.range)}</span>}
       </div>
+      <LockedVoidNote count={totals.voidedCount} effect={`${money.format(totals.voidedAmount)}${unit}${vatParts}`} />
       <LedgerCheckPanel
         ledger={report.ledger}
         unavailable={report.ledgerUnavailable}

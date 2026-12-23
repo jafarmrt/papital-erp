@@ -90,6 +90,12 @@ export async function lockedPeriodRefusal(date: string, tx?: DbExecutor): Promis
   };
 }
 
+/** Whether the day is inside the locked period, whoever asks */
+export async function isLockedDay(day: string, tx: DbExecutor): Promise<boolean> {
+  const row = await lockRow(tx, 'share');
+  return Boolean(row?.lockDate && day <= row.lockDate);
+}
+
 export async function assertAfterAccountingLock(date: string, tx?: DbExecutor): Promise<void> {
   const refusal = await lockedPeriodRefusal(date, tx);
   if (refusal) throw new ConflictError(refusal.message, { lockDate: refusal.lockDate }, ACCOUNTS_LOCKED);

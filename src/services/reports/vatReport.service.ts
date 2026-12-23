@@ -33,6 +33,7 @@ function assertParams(params: VatReportParams): void {
 function amountsOf(r: Row): VatAmounts {
   const salesVat = fin(String(r.sales_vat ?? '0'));
   const returnVat = fin(String(r.return_vat ?? '0'));
+  const voidedVat = fin(String(r.voided_vat ?? '0'));
   return {
     invoiceCount: Number(r.invoice_count ?? 0),
     salesBase: str(r.sales_base),
@@ -40,7 +41,10 @@ function amountsOf(r: Row): VatAmounts {
     returnCount: Number(r.return_count ?? 0),
     returnBase: str(r.return_base),
     returnVat: returnVat.round(4).toString(),
-    netVat: salesVat.subtract(returnVat).round(4).toString(),
+    voidedCount: Number(r.voided_count ?? 0),
+    voidedBase: str(r.voided_base),
+    voidedVat: voidedVat.round(4).toString(),
+    netVat: salesVat.subtract(returnVat).add(voidedVat).round(4).toString(),
   };
 }
 
@@ -58,6 +62,9 @@ function sumAmounts(rows: VatAmounts[]): VatAmounts {
   let returnVat = fin(0);
   let invoiceCount = 0;
   let returnCount = 0;
+  let voidedCount = 0;
+  let voidedBase = fin(0);
+  let voidedVat = fin(0);
   for (const r of rows) {
     salesBase = salesBase.add(r.salesBase);
     salesVat = salesVat.add(r.salesVat);
@@ -65,6 +72,9 @@ function sumAmounts(rows: VatAmounts[]): VatAmounts {
     returnVat = returnVat.add(r.returnVat);
     invoiceCount += r.invoiceCount;
     returnCount += r.returnCount;
+    voidedCount += r.voidedCount;
+    voidedBase = voidedBase.add(r.voidedBase);
+    voidedVat = voidedVat.add(r.voidedVat);
   }
   return {
     invoiceCount,
@@ -73,7 +83,10 @@ function sumAmounts(rows: VatAmounts[]): VatAmounts {
     returnCount,
     returnBase: returnBase.round(4).toString(),
     returnVat: returnVat.round(4).toString(),
-    netVat: salesVat.subtract(returnVat).round(4).toString(),
+    voidedCount,
+    voidedBase: voidedBase.round(4).toString(),
+    voidedVat: voidedVat.round(4).toString(),
+    netVat: salesVat.subtract(returnVat).add(voidedVat).round(4).toString(),
   };
 }
 
@@ -104,6 +117,7 @@ function documentOf(r: Row): VatDocumentRow {
   return {
     id: Number(r.id),
     kind: r.kind === 'return' ? 'return' : 'sale',
+    voided: r.voided === true,
     refNumber: String(r.ref_number ?? ''),
     date: String(r.day ?? ''),
     party: r.party === null || r.party === undefined ? null : String(r.party),

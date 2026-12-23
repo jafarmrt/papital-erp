@@ -32,16 +32,20 @@ type Row = Record<string, unknown>;
 const str = (value: unknown): string => fin(String(value ?? '0')).round(4).toString();
 
 function amountsOf(r: Row, withQuantity: boolean): PurchaseAmounts {
-  const quantity = fin(String(r.quantity ?? '0'));
+  // the goods behind the average price: those of the receipts of the range, less the voided ones among them
+  const priced = fin(String(r.price_quantity ?? '0'));
   const net = fin(String(r.net ?? '0'));
   return {
     documentCount: Number(r.document_count ?? 0),
-    quantity: withQuantity ? quantity.round(4).toString() : null,
+    quantity: withQuantity ? str(r.quantity) : null,
     gross: str(r.gross),
     discount: str(r.discount),
     correction: str(r.correction),
+    voidedCount: Number(r.voided_count ?? 0),
+    voidedQuantity: withQuantity ? str(r.voided_quantity) : null,
+    voidedAmount: str(r.voided_amount),
     net: net.round(4).toString(),
-    averageUnitPrice: withQuantity && !quantity.isZero() ? fin(String(r.price_net ?? '0')).divide(quantity).round(4).toString() : null,
+    averageUnitPrice: withQuantity && priced.isPositive() ? fin(String(r.price_net ?? '0')).divide(priced).round(4).toString() : null,
   };
 }
 
@@ -115,7 +119,7 @@ async function topEntries(scope: PurchaseScope, dimension: 'supplier' | 'item'):
   const d = PURCHASE_DIMENSION_SQL[dimension];
   const res = await orm.execute(sql`${purchaseFactsCte(scope)}
     SELECT ${d.key} AS key, MIN(${d.label}) AS label, MIN(${d.code}) AS code, MIN(${d.unit}) AS unit,
-           COALESCE(SUM(f.qty), 0)::text AS quantity, ${PURCHASE_NET_SUM}::text AS net
+           COALESCE(SUM(f.sign * f.qty), 0)::text AS quantity, ${PURCHASE_NET_SUM}::text AS net
       FROM purchase_facts f
      GROUP BY ${d.key}
      ORDER BY ${PURCHASE_NET_SUM} DESC, ${d.key} ASC
