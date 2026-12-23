@@ -10,6 +10,7 @@ import { compactFoldedSearchSql } from '../../lib/search/searchSql.js';
 import { compactSearchText } from '../../lib/search/searchText.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { phoneMatchKey } from '../woocommerce/phoneMatchKey.js';
+import { containsLikePattern } from '../../lib/sqlLike.js';
 
 type CustomerRow = typeof customers.$inferSelect;
 
@@ -23,7 +24,7 @@ type CustomerRow = typeof customers.$inferSelect;
  */
 function mayHoldNumber(keys: ReadonlySet<string>): SQL | undefined {
   if (keys.size === 0) return undefined;
-  return sql`${partyPhoneDigitsSql(customers.phone, customers.contacts)} LIKE ANY(ARRAY[${sql.join([...keys].map(key => sql`${`%${key}%`}`), sql`, `)}]::text[])`;
+  return sql`${partyPhoneDigitsSql(customers.phone, customers.contacts)} LIKE ANY(ARRAY[${sql.join([...keys].map(key => sql`${containsLikePattern(key)}`), sql`, `)}]::text[])`;
 }
 
 /**
@@ -81,7 +82,7 @@ export async function findPartyCandidates(who: { name: string; phone?: string | 
     spelling ? sql`${compactFoldedSearchSql(customers.name)} = ${spelling}` : undefined,
     mayHoldNumber(keys),
     // a party whose notes leave one of these numbers with its holder: the caller compares the number (`sharedNumberKeys`)
-    keys.size ? sql`${customers.notes} LIKE ${`%${SHARED_NUMBER_NOTE}%`}` : undefined,
+    keys.size ? sql`${customers.notes} LIKE ${containsLikePattern(SHARED_NUMBER_NOTE)}` : undefined,
   ];
   if (!conditions.some(Boolean)) return new PartyIndex<CustomerRow>([]);
   return new PartyIndex(await db.select().from(customers).where(and(eq(customers.isDeleted, 0), or(...conditions))).orderBy(asc(customers.id)));
