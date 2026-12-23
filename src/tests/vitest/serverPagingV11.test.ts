@@ -70,12 +70,12 @@ describe('bank statement days (M13)', () => {
   it('reads the treasury days of the statement widened by the margin on each side', () => {
     expect(BANK_STATEMENT_DATE_MARGIN_DAYS).toBe(31);
     expect(statementCandidateRange([{ date: '1404/07/15' }, { date: '2025-10-01' }, { date: '1404/07/01' }]))
-      .toEqual({ startDate: '2025-08-23', endDate: '2025-11-07' });
+      .toEqual({ startDate: '2025-08-23', endDate: '2025-11-07', matchedFrom: '2025-09-23', matchedTo: '2025-10-07' });
   });
 
   it('skips a row without a date and reads every row when no date can be read', () => {
     expect(statementCandidateRange([{ date: '' }, { date: 'نامعلوم' }, { date: '2025-03-01' }]))
-      .toEqual({ startDate: '2025-01-29', endDate: '2025-04-01' });
+      .toEqual({ startDate: '2025-01-29', endDate: '2025-04-01', matchedFrom: '2025-03-01', matchedTo: '2025-03-01' });
     expect(statementCandidateRange([{ date: '' }, { date: 'نامعلوم' }])).toBeNull();
     expect(statementCandidateRange([])).toBeNull();
   });

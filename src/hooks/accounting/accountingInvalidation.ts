@@ -58,7 +58,7 @@ export function invalidateAfterChequeChange(queryClient: QueryClient): Promise<v
   ]).then(() => undefined);
 }
 
-/** آشتی‌سنجی بانکی (علامت‌گذاری تراکنش‌ها): فقط تراکنش‌ها و مانده‌های خزانه */
+/** آشتی‌سنجی بانکی (علامت‌گذاری تراکنش‌ها): فقط تراکنش‌ها و مانده‌های خزانه؛ v12: and the cheque book, which shows the match */
 export function invalidateAfterReconciliation(queryClient: QueryClient): Promise<void> {
-  return queryClient.invalidateQueries({ queryKey: A.treasury() });
+  return invalidateKeys(queryClient, [A.treasury(), A.cheques()]);
 }

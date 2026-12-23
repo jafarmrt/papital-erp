@@ -9,7 +9,7 @@ import { invalidateAfterReconciliation, invalidateAfterTreasuryChange } from './
 import { useOnDemandReport, type OnDemandReportSpec } from './useOnDemandReport';
 import type { TreasuryRelinkOption } from '../../lib/treasury/treasuryRelink';
 import type { CashFlowReport } from '../../lib/treasury/cashFlowReport';
-import type { ReconcilableCheque } from '../../lib/treasury/reconcilableCheque';
+import type { BankBookBalance, BankMatchLine, ReconcilableCheque } from '../../lib/treasury/reconcilableCheque';
 import type { StatutoryRemittanceKind, StatutoryRemittanceOptions } from '../../lib/treasury/statutoryRemittance';
 import { isRecordConflict } from '../../lib/recordVersion';
 
@@ -102,12 +102,9 @@ export async function fetchTreasuryTransactions(filters: TreasuryListFilters): P
  * it read every row of the account as soon as it opened. Without a range (no date in the statement could be read) every
  * row of the account is read, as before.
  */
-export function bankReconcileCandidatesQuery(bankAccountId: number, range: { startDate: string; endDate: string } | null) {
+export function bankReconcileCandidatesQuery(bankAccountId: number, range: { startDate: string; endDate: string; matchedFrom: string; matchedTo: string } | null) {
   const params = new URLSearchParams({ bankAccountId: String(bankAccountId) });
-  if (range) {
-    params.set('startDate', range.startDate);
-    params.set('endDate', range.endDate);
-  }
+  for (const [name, day] of Object.entries(range ?? {})) params.set(name, day);
   return queryOptions<TreasuryTransaction[]>({
     queryKey: [...QUERY_KEYS.accounting.treasuryTransactions(), 'bank', bankAccountId, range],
     queryFn: ({ signal }) => fetchAccountingList<TreasuryTransaction>(`/accounting/treasury?${params.toString()}`, signal, 'bank treasury transactions'),
@@ -122,6 +119,16 @@ export function useBankReconcileChequesQuery(bankAccountId: number | null) {
     queryFn: ({ signal }) => fetchAccountingList<ReconcilableCheque>(`/accounting/treasury/reconcile-cheques?bankAccountId=${bankAccountId}`, signal, 'bank reconcile cheques'),
     ...ACCOUNTING_LIST_QUERY_OPTIONS,
     enabled: bankAccountId !== null,
+  });
+}
+
+/** v12: the account's balance in the program at the end of a day, beside the closing balance of the bank's statement */
+export function useBankBookBalanceQuery(bankAccountId: number | null, asOf: string | null) {
+  return useQuery<BankBookBalance>({
+    queryKey: [...QUERY_KEYS.accounting.treasury(), 'reconcile-balance', bankAccountId, asOf],
+    queryFn: ({ signal }) => fetchJson<BankBookBalance>(`/accounting/treasury/reconcile-balance?bankAccountId=${bankAccountId}&asOf=${asOf}`, { signal }),
+    ...ACCOUNTING_LIST_QUERY_OPTIONS,
+    enabled: bankAccountId !== null && asOf !== null,
   });
 }
 
@@ -162,6 +169,8 @@ export interface ReconcileVariables {
   chequeIds?: number[];
   batch: string;
   reconciled: boolean;
+  /** v12: the statement line of each new match */
+  lines?: BankMatchLine[];
 }
 
 // v8.0.74 (TD-340، تصمیم مالک محصول): مانده از تراکنش‌ها ساخته می‌شود و اختلاف با دفتر کل فقط گزارش می‌شود
@@ -209,8 +218,8 @@ export function useTreasuryMutations() {
   });
 
   // V1.4.0: ابطال تراکنش خزانه با سند معکوس
-  const voidTransaction = useMutation<unknown, unknown, { id: number; reason: string }>({
-    mutationFn: ({ id, reason }) => fetchJson(`/accounting/treasury/${id}/void`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  const voidTransaction = useMutation<unknown, unknown, { id: number; reason: string; confirmMatched?: boolean }>({
+    mutationFn: ({ id, reason, confirmMatched }) => fetchJson(`/accounting/treasury/${id}/void`, { method: 'POST', body: JSON.stringify({ reason, confirmMatched }) }),
     ...common,
   });
 
@@ -222,9 +231,9 @@ export function useTreasuryMutations() {
 
   // V1.6.0: ثبت گروهی آشتی‌سنجی بانکی
   const reconcileTransactions = useMutation<unknown, unknown, ReconcileVariables>({
-    mutationFn: ({ bankAccountId, txIds, chequeIds, batch, reconciled }) => fetchJson('/accounting/treasury/reconcile', {
+    mutationFn: ({ bankAccountId, txIds, chequeIds, batch, reconciled, lines }) => fetchJson('/accounting/treasury/reconcile', {
       method: 'POST',
-      body: JSON.stringify({ bankAccountId, txIds, chequeIds: chequeIds ?? [], batch, reconciled }),
+      body: JSON.stringify({ bankAccountId, txIds, chequeIds: chequeIds ?? [], batch, reconciled, lines }),
     }),
     onSuccess: () => { void invalidateAfterReconciliation(queryClient); },
     onError: silentMutationError,
