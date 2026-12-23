@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { JalaliDateInput } from '../../components/common/JalaliDateInput';
 import { toEnglishDigits } from '../../utils';
 
@@ -20,11 +20,24 @@ describe('JalaliDateInput', () => {
       for (const value of texts) fireEvent.change(container.querySelector('input') as HTMLInputElement, { target: { value } });
       cleanup();
     };
-    typed(['1405/11', '1405/12/30', '1405/11/05', ''], { onUnreadable });
-    expect([onUnreadable.mock.calls.flat(), onChange.mock.calls.flat()]).toEqual([['1405/11', '1405/12/30'], ['2027-01-25', '']]);
+    // the last one in Arabic digits
+    typed(['1405/11', '1405/12/30', '1405/11/05', '', '١٤٠٥/١١/٠٦'], { onUnreadable });
+    expect([onUnreadable.mock.calls.flat(), onChange.mock.calls.flat()]).toEqual([['1405/11', '1405/12/30'], ['2027-01-25', '', '2027-01-26']]);
     onChange.mockClear();
     typed(['1405/11'], {});
     expect(onChange.mock.calls.flat()).toEqual(['']);
+  });
+
+  it('picks today when it is opened empty, unless the field is optional', async () => {
+    const opened = async (optional: boolean) => {
+      const onChange = vi.fn();
+      const { container } = render(<JalaliDateInput value="" onChange={onChange} optional={optional} />);
+      fireEvent.focus(container.querySelector('input') as HTMLInputElement);
+      await waitFor(() => expect(document.querySelector('.rmdp-calendar')).toBeTruthy());
+      cleanup();
+      return onChange.mock.calls.length;
+    };
+    expect([await opened(false), await opened(true)]).toEqual([1, 0]);
   });
 
   it('shows a Jalali value as is and an empty value as empty', () => {

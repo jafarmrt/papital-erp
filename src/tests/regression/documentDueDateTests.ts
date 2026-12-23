@@ -20,7 +20,7 @@ export async function runDocumentDueDateTests(shouldRun: ShouldRun): Promise<Tes
       'v12: a final invoice takes a payment due day later over the version it was read with; its amounts, stock and voucher stay, the change is in the activity log and needs documents.edit',
       ['documents', 'due_date', 'permission', 'package11', 'v12'], changeCase],
     ['reg_document_overdue_list',
-      'v12: `overdue=true` lists the final documents past their due day with an unpaid part, and leaves out the paid, the returned, the ones due today and the proformas',
+      'v12: `overdue=true` lists the final documents past their due day with an unpaid part, after later corrections of its prices, and leaves out the paid, the returned, the ones due today and the proformas',
       ['documents', 'due_date', 'settlement', 'package11', 'v12'], overdueListCase],
     ['reg_aging_past_due_v12',
       'v12: the aging report adds up what is left of the documents past their due day on the report day, beside ages that stay as they were',
@@ -161,11 +161,26 @@ async function salesWorld(h: Harness) {
     });
     if (res.status !== 201) throw new Error(`setup: a receipt answered ${brief(res)}`);
   };
-  return { f, item, customer, invoice, receipt };
+  return { f, item, bank, customer, invoice, receipt };
+}
+
+/** a purchase past its due day, 10,000 of it paid, whose price is corrected afterwards */
+async function correctedPurchase(h: Harness, { f, bank }: Pick<Awaited<ReturnType<typeof salesWorld>>, 'f' | 'bank'>, price: number, right: number): Promise<number> {
+  const id = await created(h, f.doc('receipt', 'final', [{ itemId: await f.item(0), quantity: 1, unit_price: price, location: f.wh }], { date: daysBefore(f.today, 20), dueDate: daysBefore(f.today, 3) }));
+  const [party] = await h.q('SELECT party_id, buyer_name FROM documents WHERE id = $1', [id]);
+  const paid = await h.post('/api/accounting/treasury', {
+    type: 'payment', method: 'bank_transfer', amount: 10_000, bankAccountId: bank.id, date: daysBefore(f.today, 5), partyType: 'supplier', partyId: party.party_id, partyName: party.buyer_name, documentId: id,
+  });
+  if (paid.status !== 201) throw new Error(`setup: a payment answered ${brief(paid)}`);
+  const url = `/api/documents/${id}/price-corrections`;
+  const sheet = (await h.get(url)).body as { version: number; lines: Array<{ documentItemId: number }> };
+  const corrected = await h.post(url, { version: sheet.version, reason: 'the price of the supplier', lines: [{ documentItemId: sheet.lines[0].documentItemId, unitPrice: right, discount: 0 }] });
+  if (corrected.status !== 201) throw new Error(`setup: a price correction answered ${brief(corrected)}`);
+  return id;
 }
 
 async function overdueListCase(h: Harness, wrong: string[]): Promise<string> {
-  const { f, item, customer, invoice, receipt } = await salesWorld(h);
+  const { f, item, bank, customer, invoice, receipt } = await salesWorld(h);
   const d = (days: number) => daysBefore(f.today, days);
   const buyer = await customer('list');
   const [unpaid, part, paid, returned, proforma, none] = [
@@ -177,19 +192,24 @@ async function overdueListCase(h: Harness, wrong: string[]): Promise<string> {
   const purchase = await created(h, f.doc('receipt', 'final', line, { date: d(20), dueDate: d(3) }));
   await receipt(buyer, 150_000, d(5), part);
   await receipt(buyer, 300_000, d(5), paid);
+  const [dearer, cheaper] = [await correctedPurchase(h, { f, bank }, 10_000, 15_000), await correctedPurchase(h, { f, bank }, 100_000, 10_000)];
   await created(h, f.doc('return', 'final', [{ itemId: item, quantity: 1, unit_price: 400_000, location: f.wh }], { partyId: buyer.id, buyer_name: buyer.name, returnOfDocumentId: returned }));
 
-  const names = new Map([[unpaid, 'unpaid'], [part, 'partly paid'], [paid, 'paid'], [returned, 'returned'], [proforma, 'proforma'], [none, 'no due day'], [dueToday, 'due today'], [purchase, 'purchase']]);
+  const names = new Map([[unpaid, 'unpaid'], [part, 'partly paid'], [paid, 'paid'], [returned, 'returned'], [proforma, 'proforma'], [none, 'no due day'], [dueToday, 'due today'], [purchase, 'purchase'], [dearer, 'dearer'], [cheaper, 'cheaper']]);
   const listed = async (query: string) => {
     const res = await h.get(`/api/documents?limit=100&${query}`);
     if (res.status !== 200) throw new Error(`the list answered ${brief(res)}`);
     const body = res.body as { data: Array<{ id: number }> };
     return body.data.map(doc => names.get(doc.id)).filter(Boolean).sort().join(', ');
   };
-  expectEqual(wrong, 'overdue sales and purchases', await listed('types=invoice,receipt&overdue=true'), 'partly paid, purchase, unpaid');
+  expectEqual(wrong, 'overdue sales and purchases', await listed('types=invoice,receipt&overdue=true'), 'dearer, partly paid, purchase, unpaid');
   expectEqual(wrong, 'overdue sales', await listed('types=invoice,proforma&overdue=true'), 'partly paid, unpaid');
-  expectEqual(wrong, 'the whole list', await listed('types=invoice,receipt'), 'due today, no due day, paid, partly paid, proforma, purchase, returned, unpaid');
-  expectEqual(wrong, 'the list with overdue=false', await listed('types=invoice,receipt&overdue=false'), 'due today, no due day, paid, partly paid, proforma, purchase, returned, unpaid');
+  expectEqual(wrong, 'the whole list', await listed('types=invoice,receipt'), 'cheaper, dearer, due today, no due day, paid, partly paid, proforma, purchase, returned, unpaid');
+  expectEqual(wrong, 'the list with overdue=false', await listed('types=invoice,receipt&overdue=false'), 'cheaper, dearer, due today, no due day, paid, partly paid, proforma, purchase, returned, unpaid');
+  // 5,000 of the first purchase and the 5,000 that the correction added to the second, whose own voucher names no document
+  const [bought] = await h.q('SELECT party_id FROM documents WHERE id = $1', [purchase]);
+  const owed = (await report(h, `kind=payable&partyId=${bought.party_id}`)).rows[0];
+  expectEqual(wrong, 'the supplier in the aging report', [owed?.balance, owed?.pastDue].map(Number).join(), '10000,10000');
   const bad = await h.get('/api/documents?overdue=maybe');
   if (bad.status !== 400) wrong.push(`an unknown value answered ${brief(bad)}, expected 400`);
   return 'the list holds the unpaid and partly paid documents past their due day only';

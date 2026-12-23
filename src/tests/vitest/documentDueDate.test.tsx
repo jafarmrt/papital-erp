@@ -33,8 +33,10 @@ import type { StockDocumentReferenceData } from '../../hooks/documents/useStockD
 import type { InvoiceListActions } from '../../hooks/invoices/useInvoiceListActions';
 import { useDocumentsQuery } from '../../hooks/queries/useDocumentQueries';
 import { invoiceFormFromDocument, type InvoiceDocumentDetails } from '../../lib/invoices/invoiceForm';
+import { PURCHASE_CORRECTION_PERMISSION } from '../../lib/documents/purchaseCorrection';
 import { computeInvoiceListSummary, invoiceListTypeFilter, OVERDUE_FILTER, SALES_PROFORMA_FILTER, type InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { daysBetween, dueDateError, isOverdue, OVERDUE_LABEL, takesDueDate } from '../../lib/transactions/documentDueDate';
+import { toPersianDigits } from '../../utils';
 import type { Item, User } from '../../types';
 
 /** what the test types and reads */
@@ -161,7 +163,7 @@ describe('the due day of a recorded document', () => {
     // a part of a day, a day without its marks, another order, and days the calendar does not have (1405 has no 30 Esfand)
     for (const typed of ['1405/11', '14051105', '05/11/1405', '1405/13/45', '1405/12/30', '۱۴۰۵/۱۱/']) {
       typeDay(typed);
-      expect([typed, screen.getByRole('status').textContent, button('ذخیره').disabled]).toEqual([typed, UNREADABLE_TEXT, true]);
+      expect([typed, screen.getByRole('status').textContent, button('ذخیره').disabled]).toEqual([typed, `«${toPersianDigits(typed)}» خوانده نشد. ${UNREADABLE_TEXT}`, true]);
       expect(screen.getByLabelText<HTMLInputElement>('مهلت پرداخت:').value).not.toBe('');
     }
     expect(screen.queryByRole('alert')).toBeNull();
@@ -215,6 +217,18 @@ describe('the due day of a recorded document', () => {
     fireEvent.click(button('انصراف'));
     fireEvent.click(button('انتخاب پروژه'));
     expect(button('ثبت مهلت پرداخت').disabled).toBe(true);
+  });
+
+  it('waits for the choice before the price of a purchase is corrected, which gives the document a new version too', () => {
+    permissions = ['documents.edit', PURCHASE_CORRECTION_PERMISSION];
+    fetchJson.mockResolvedValue({ data: [] });
+    renderWithQuery(<InvoiceDetailsModal selectedDocDetails={{ ...invoice, type: 'receipt' }} setSelectedDocDetails={() => undefined} setSettlementDoc={() => undefined}
+      printFromDetails={() => undefined} loadData={() => undefined} reload={() => undefined} canSettle={false} />);
+    expect(button('اصلاح بهای خرید').disabled).toBe(false);
+    fireEvent.click(button('ثبت مهلت پرداخت'));
+    expect(button('اصلاح بهای خرید').disabled).toBe(true);
+    fireEvent.click(button('انصراف'));
+    expect(button('اصلاح بهای خرید').disabled).toBe(false);
   });
 
   it('waits for the whole document, which would else take the place of what was just saved', () => {

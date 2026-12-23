@@ -84,7 +84,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
               <span>پیوست‌ها</span>
             </button>
             {correctable && (
-              <button type="button" disabled={saving} onClick={() => setCorrectionOpen(true)}
+              <button type="button" disabled={saving || editing !== null} onClick={() => setCorrectionOpen(true)}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                 <BadgePercent size={15} />
                 <span>اصلاح بهای خرید</span>
