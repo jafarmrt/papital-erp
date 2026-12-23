@@ -752,7 +752,11 @@ export class BankAccountService {
         throw new BusinessLogicError('برای این حساب بانکی/صندوق تراکنش ثبت شده است و امکان حذف آن وجود ندارد');
       }
       const hasCheque = await tx.select({ id: cheques.id }).from(cheques)
-        .where(and(eq(cheques.bankAccountId, id), eq(cheques.isDeleted, 0))).limit(1);
+        // v12: a cheque whose clearing into this account was taken back moved its money too (`chequeClearingUndo.ts`)
+        .where(or(
+          and(eq(cheques.bankAccountId, id), eq(cheques.isDeleted, 0)),
+          sql`${cheques.statusHistory} @> ${JSON.stringify([{ undone: { bankAccountId: id } }])}::jsonb`,
+        )).limit(1);
       if (hasCheque.length > 0) {
         throw new BusinessLogicError('برای این حساب بانکی/صندوق چک ثبت شده است و امکان حذف آن وجود ندارد');
       }

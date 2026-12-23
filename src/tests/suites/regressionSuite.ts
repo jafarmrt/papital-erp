@@ -10745,6 +10745,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: the cash flow report of the treasury page
   const { runCashFlowReportTests } = await import('../regression/cashFlowReportTests.js');
   results.push(...await runCashFlowReportTests(shouldRun));
+  // v12: a cheque marked cleared by mistake goes back to the step before
+  const { runChequeClearingUndoTests } = await import('../regression/chequeClearingUndoV12Tests.js');
+  results.push(...await runChequeClearingUndoTests(shouldRun));
   // v12: every accounting report says how many drafts it leaves out
   const { runDraftVouchersNoticeTests } = await import('../regression/draftVouchersNoticeTests.js');
   results.push(...await runDraftVouchersNoticeTests(shouldRun));
