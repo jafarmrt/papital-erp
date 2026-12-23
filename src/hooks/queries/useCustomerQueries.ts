@@ -9,6 +9,7 @@ import { cappedPickListUrl, takePickList } from '../../lib/permissions/pickListC
 import { customerAccountCardUrl } from '../../lib/customers/customerAccountCard';
 import { customerDocumentsUrl } from '../../lib/customers/customerDocuments';
 import type { AccountCardReport } from '../../lib/accounting/accountCard';
+import type { LeadPartyDecision } from '../../lib/customers/leadParty';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
 
 export { customerKeys };
@@ -167,7 +168,9 @@ export function useCustomerDocumentsQuery(customerId: number | null) {
 export function useConvertLeadToCustomerMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (leadId: number) => fetchJson(`/crm/leads/${leadId}/convert-to-customer`, { method: 'POST' }),
+    // `partyDecision`: the seller's answer to «the same party or a new one?» (full review fixes, package 8)
+    mutationFn: ({ leadId, partyDecision }: { leadId: number; partyDecision?: LeadPartyDecision }) =>
+      fetchJson(`/crm/leads/${leadId}/convert-to-customer`, { method: 'POST', body: JSON.stringify({ partyDecision }) }),
     onSuccess: () => {
       void invalidatePreset(queryClient, 'customerChange');
     },

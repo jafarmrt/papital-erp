@@ -159,7 +159,7 @@ export function BankAndTreasuryTab({
   const handleSaveBank = async (data: any, editingId?: number) => {
     try {
       if (editingId) {
-        await onUpdateBankAccount(editingId, data);
+        await onUpdateBankAccount(editingId, { ...data, version: editingBank?.version });
         toast.success('حساب با موفقیت ویرایش شد');
       } else {
         await onCreateBankAccount(data);

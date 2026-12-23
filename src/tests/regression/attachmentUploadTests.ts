@@ -133,7 +133,7 @@ async function imageValidationCase(ctx: DailyLogTestCtx): Promise<string> {
     // a transfer design image goes through uploadBase64ToStorage like item and avatar images
     const code = `P13-IMG-${Date.now()}-${codes.length}`;
     codes.push(code);
-    const res = await ctx.send(actor, 'post', '/api/transfers', { code, title: 'p13 image', image });
+    const res = await ctx.send(actor, 'post', '/api/transfers', { code, title: 'p13 image', image, version: null });
     if (res.status !== 422) wrong.push(`${label} answered ${res.status}, expected 422`);
     else if (!isPersian(res.body?.error)) wrong.push(`${label} message is not Persian`);
   }

@@ -1,6 +1,7 @@
 import { ValidationError } from '../../../errors/customErrors.js';
 import { isoToJalaliDate } from '../../../utils/calendarDate.js';
 import { toPersianDigits } from '../../../utils/persianNumber.js';
+import { standingChequeSteps } from '../../../lib/treasury/chequeClearingUndo.js';
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}/;
 
@@ -25,10 +26,11 @@ export function assertChequeDueAfterIssue(type: string, issueIso: string, dueIso
 /**
  * the latest day among the cheque's issue date and the days of its earlier steps; legacy non-ISO entries are skipped, and
  * so is a day after `today`, which only a cheque recorded before v9.0.98 can hold (an issue date in the future), so its
- * steps are not blocked until that day comes
+ * steps are not blocked until that day comes. v12: a clearing that was taken back, and the step that took it back, do not
+ * count (`standingChequeSteps`), so the cheque is cleared again on the day the bank really paid it
  */
 export function lastChequeStepDay(issueDate: string, history: unknown, today?: string): string {
-  const days = [issueDate, ...(Array.isArray(history) ? history : []).map(h => String((h as { date?: unknown })?.date ?? ''))]
+  const days = [issueDate, ...standingChequeSteps(history).map(h => String(h.date ?? ''))]
     .filter(d => ISO_DAY.test(d))
     .map(d => d.slice(0, 10))
     .filter(d => !today || d <= today);

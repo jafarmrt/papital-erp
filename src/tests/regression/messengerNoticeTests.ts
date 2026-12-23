@@ -1,13 +1,15 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { workflowTasks } from '../../db/schema.js';
+import { journalVouchers, notifications, workflowInstances, workflowTasks } from '../../db/schema.js';
 import { approvalInboxInstanceLink } from '../../lib/notifications/notificationNotices.js';
+import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { WorkflowDefinitionService } from '../../services/workflow/workflowDefinitionService.js';
 import { notifyWorkflowTasksArrived } from '../../services/workflow/workflowTaskNotice.js';
 import { payrollVersion } from '../fixtures/payrollVersion.js';
 import { addLog, newTask, newWorker } from '../invariants/payrollScenarios.js';
 import { createHarness, draftSalesDocument } from '../security/workflowTestHarness.js';
 import { TestCaseResult } from '../types.js';
-import { type ShouldRun, assertNoProblems, inFiscalSandbox, runCase, sandboxClientWith } from './fiscalClosingTests.js';
+import { type ShouldRun, accountIdsByCode, assertNoProblems, inFiscalSandbox, runCase, sandboxClientWith } from './fiscalClosingTests.js';
 import { q } from './projectStageIntegrityTests.js';
 
 /**
@@ -25,6 +27,8 @@ const idOf = (res: Res) => Number((res.body as { id?: unknown } | undefined)?.id
 const APPROVED_TITLE = 'فیش حقوق شما تأیید شد';
 const PAYSLIP_MONTH = 'اردیبهشت ۱۴۰۵';
 const TASK_TITLE = 'کار تازه در کارتابل';
+const REFUSED_PROFORMA_TITLE = 'پیش‌فاکتور شما تأیید نشد';
+const REFUSED_VOUCHER_TITLE = 'سند حسابداری شما تأیید نشد';
 const WORKFLOW_TASK_SENTENCE = 'یک کار تازه در کارتابل تأیید منتظر شماست.';
 // v10.2.28: a seven-digit amount no payslip number or date can hold; the old check looked for «735» and failed whenever
 // the payslip number shown in the notice held those digits
@@ -149,6 +153,105 @@ export async function runMessengerNoticeTests(shouldRun: ShouldRun): Promise<Tes
         await h.cleanup();
       }
     });
+  }
+
+  const rejectedId = 'reg_workflow_rejected_notice_v12';
+  if (shouldRun(rejectedId, 'v12', 'messenger', 'workflow', 'notice', 'rejected')) {
+    await runCase(results, rejectedId, 'a refused proforma and a refused requisition reach their maker in the bell with the reason and a link to the record, and on the messenger with a fixed sentence; the colleague who refused gets nothing', async () => {
+      const h = await createHarness();
+      const people: number[] = [];
+      try {
+        const problems: string[] = [];
+        const seller = await h.sessionWith(['documents.view', 'documents.create', 'documents.edit', 'procurement.view', 'procurement.create', 'workflow.view', 'workflow.execute']);
+        const keeper = await h.sessionWith(['warehouse.view', 'warehouse.out', 'workflow.view', 'workflow.execute']);
+        people.push(seller.userId, keeper.userId);
+        const linkId = await linkMessenger(seller.userId, `9203${h.tag}`);
+        const rejectedOf = (userId: number) => q(`SELECT title, message, link FROM notifications WHERE user_id = $1 AND type = 'workflow_rejected' ORDER BY id`, [userId]);
+
+        const proforma = await draftSalesDocument(h, 'proforma');
+        const started = await h.start({ workflowCode: 'DOC_APPROVAL_WORKFLOW', entityType: 'document', entityId: proforma }, seller);
+        const instanceId = Number(started.body?.data?.id);
+        const sent = await h.walk(instanceId, ['submit_to_warehouse'], seller);
+        const reason = 'stock is short, 5000 left';
+        const inbox = await h.get(`/api/workflow/tasks/my-tasks?instanceId=${instanceId}`, keeper);
+        const task = (inbox.body?.data ?? [])[0] as { id?: number } | undefined;
+        const refused = await h.post(`/api/workflow/tasks/${Number(task?.id)}/execute`, { action: 'reject', comment: reason }, keeper);
+        if (sent[0] !== 200 || refused.status !== 200) throw new Error(`setup: ${sent.join(',')} ${inbox.status} ${refused.status} ${JSON.stringify(refused.body).slice(0, 200)}`);
+        const [doc] = await h.q('SELECT ref_number FROM documents WHERE id = $1', [proforma]);
+        const ref = String(doc?.ref_number ?? '');
+        const [notice, ...more] = await rejectedOf(seller.userId);
+        if (!notice || more.length > 0) problems.push(`the seller got ${notice ? more.length + 1 : 0} notices of the refusal, expected 1`);
+        const message = String(notice?.message ?? '');
+        if (!message.includes(reason) || !message.includes(ref.replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[Number(d)]))) problems.push(`the notice lacks the reason or the number ${ref}: ${message}`);
+        if (notice?.title !== REFUSED_PROFORMA_TITLE) problems.push(`the refused proforma is titled ${String(notice?.title)}`);
+        if (notice?.link !== `/invoices?search=${encodeURIComponent(ref)}`) problems.push(`the notice links to ${String(notice?.link)}`);
+        const job = payloadOf((await jobsOf(linkId)).find(row => payloadOf(row).category === 'workflow_rejected'));
+        if (!job.text || job.text.includes('5000') || job.text.includes('۵۰۰۰') || job.text.includes(ref) || job.link !== '/invoices') problems.push(`the messenger job is ${JSON.stringify(job)}`);
+        if ((await rejectedOf(keeper.userId)).length > 0) problems.push('the keeper was told of their own refusal');
+
+        const requisition = async () => {
+          const made = await h.post('/api/procurement/requisitions', { title: `notice ${h.tag}`, items: [{ itemName: 'glue', requestedQty: 1, unit: 'kg' }] }, seller);
+          const id = Number((made.body?.data as { id?: number } | undefined)?.id);
+          if (!(id > 0)) throw new Error(`setup: requisition ${made.status} ${JSON.stringify(made.body).slice(0, 200)}`);
+          return id;
+        };
+        const refuse = (id: number, by?: typeof seller) => h.post(`/api/procurement/requisitions/${id}/workflow-action`, { actionKey: 'reject_request', comment: 'too expensive' }, by);
+        const answer = await refuse(await requisition());
+        const afterRequisition = await rejectedOf(seller.userId);
+        if (answer.status !== 200 || afterRequisition.length !== 2 || afterRequisition[1].link !== '/procurement' || !String(afterRequisition[1].message).includes('too expensive')) {
+          problems.push(`the refused requisition: ${answer.status} ${JSON.stringify(answer.body).slice(0, 160)}, notices ${JSON.stringify(afterRequisition)}`);
+        }
+        // one who may no longer read the record is not sent its number and reason
+        const second = await requisition();
+        await h.q(`UPDATE roles SET permissions = permissions - 'procurement.view' WHERE code = $1`, [seller.role]);
+        const unseen = await refuse(second);
+        if (unseen.status !== 200 || (await rejectedOf(seller.userId)).length !== 2) problems.push(`a maker who may not read requisitions: ${unseen.status}, ${(await rejectedOf(seller.userId)).length} notices, expected 2`);
+
+        assertNoProblems(problems);
+        return 'one notice per refusal, with the reason in the bell and a fixed sentence on the messenger';
+      } finally {
+        if (people.length > 0) {
+          await h.q(`DELETE FROM integration_delivery_jobs WHERE kind = 'messenger' AND target_id IN (SELECT id FROM user_messenger_links WHERE user_id = ANY($1::int[]))`, [people]);
+          await h.q('DELETE FROM user_messenger_links WHERE user_id = ANY($1::int[])', [people]);
+          await h.q('DELETE FROM notifications WHERE user_id = ANY($1::int[])', [people]);
+        }
+        await h.cleanup();
+      }
+    });
+  }
+
+  const refusedVoucherId = 'reg_workflow_rejected_voucher_one_notice_v12';
+  if (shouldRun(refusedVoucherId, 'v12', 'messenger', 'workflow', 'notice', 'rejected')) {
+    await runCase(results, refusedVoucherId, 'a refused voucher, whose workflow goes on at a step its maker can act on, reaches the maker as one notice, not as a refusal and a new inbox task', () => inFiscalSandbox(async () => {
+      await WorkflowDefinitionService.seedDefaultWorkflows();
+      const maker = await sandboxClientWith(['accounting.view', 'accounting.vouchers', 'workflow.view', 'workflow.execute']);
+      const checker = await sandboxClientWith(['accounting.view', 'accounting.vouchers', 'accounting.vouchers_approve', 'workflow.view', 'workflow.execute']);
+      const acc = await accountIdsByCode('7001', '1001');
+      const made = await maker.post('/api/accounting/vouchers', {
+        date: await businessTodayIsoDate(), description: 'Refused voucher',
+        items: [{ accountId: acc['7001'], debit: 1000, credit: 0 }, { accountId: acc['1001'], debit: 0, credit: 1000 }],
+      });
+      const [instance] = await orm.select().from(workflowInstances)
+        .where(and(eq(workflowInstances.entityType, 'journal_voucher'), eq(workflowInstances.entityId, String(idOf(made)))));
+      const transitions = ((instance?.snapshotDsl as { transitions?: Array<{ id: number; actionKey: string }> } | null)?.transitions ?? []);
+      const reject = transitions.find(t => t.actionKey === 'reject_voucher');
+      // a colleague who sees no voucher list changed the draft last
+      const editor = await sandboxClientWith(['accounting.view']);
+      await orm.update(journalVouchers).set({ updatedById: editor.userId }).where(eq(journalVouchers.id, idOf(made)));
+      const refused = await checker.post('/api/workflow/transition', { instanceId: instance?.id, transitionId: reject?.id, comment: 'wrong account' });
+      if (refused.status !== 200) throw new Error(`setup: ${brief(made)} ${brief(refused)}`);
+      const bell = await orm.select({ title: notifications.title, message: notifications.message }).from(notifications).where(eq(notifications.userId, maker.userId));
+      if (bell.length !== 1 || bell[0].title !== REFUSED_VOUCHER_TITLE || !String(bell[0].message).includes('wrong account')) {
+        throw new Error(`the maker's bell: ${JSON.stringify(bell)}`);
+      }
+      const links = await orm.select({ userId: notifications.userId, link: notifications.link }).from(notifications)
+        .where(and(eq(notifications.title, REFUSED_VOUCHER_TITLE), inArray(notifications.userId, [maker.userId, editor.userId])));
+      const linkOf = (id: number) => links.filter(row => row.userId === id).map(row => row.link).join(',');
+      if (!linkOf(maker.userId).startsWith('/accounting/vouchers?') || links.length !== 2 || linkOf(editor.userId) !== '') {
+        throw new Error(`the notices of the maker and the last editor: ${JSON.stringify(links)}`);
+      }
+      return 'the maker of the refused voucher got the refusal alone, and its last editor too';
+    }));
   }
 
   const initiatorId = 'reg_messenger_initiator_only_task_notice';

@@ -145,7 +145,7 @@ export async function runBusinessLogicAuditTests(): Promise<TestCaseResult[]> {
       // اکنون یک حساب واقعی موجود متصل به کدینگ یا fixture سینتتیک استفاده می‌شود.
       let [bankAcc] = await orm.select({ id: bankAccounts.id })
         .from(bankAccounts)
-        .where(and(eq(bankAccounts.isDeleted, 0), sql`${bankAccounts.accountId} IS NOT NULL`))
+        .where(and(eq(bankAccounts.isDeleted, 0), eq(bankAccounts.currency, 'IRR'), sql`${bankAccounts.accountId} IS NOT NULL`))
         .limit(1);
       if (!bankAcc) {
         const [acc] = await orm.select({ id: accounts.id }).from(accounts).where(eq(accounts.isDeleted, 0)).limit(1);

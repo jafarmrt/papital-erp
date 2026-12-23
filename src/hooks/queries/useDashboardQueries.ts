@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
 import { StatInfo } from '../../types';
+import type { MyWorkAnswer, MyWorkRow } from '../../lib/dashboard/myWork';
 import { QUERY_KEYS } from '../../lib/queryKeys';
+import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
 
 export interface BIFastMoving {
   id: number;
@@ -57,5 +59,23 @@ export function useDashboardBIStatsQuery() {
     queryKey: QUERY_KEYS.dashboard.bi(),
     queryFn: () => fetchJson('/dashboard-bi-stats'),
     staleTime: 1000 * 30, // 30s
+  });
+}
+
+/**
+ * Package 8: «کار امروز من»; read on every opening of the dashboard and on every return to its window (it holds no form), so
+ * finished work and yesterday's due dates are not shown as waiting
+ */
+export function useMyWorkQuery(enabled: boolean) {
+  return useQuery<MyWorkRow[]>({
+    queryKey: QUERY_KEYS.dashboard.myWork(),
+    queryFn: async ({ signal }) => {
+      const answer = await fetchJson<Partial<MyWorkAnswer> | null>('/dashboard/my-work', { signal });
+      return Array.isArray(answer?.rows) ? answer.rows : [];
+    },
+    ...READ_ON_EVERY_OPENING,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    enabled,
   });
 }

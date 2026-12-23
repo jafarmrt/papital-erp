@@ -190,7 +190,8 @@ export default function SettingsPage({ currentUser, userPermissions }: SettingsP
                 name: c.name,
                 prefix: c.prefix,
                 type: c.type,
-                defaultUnit: c.defaultUnit || c.default_unit || 'عدد'
+                defaultUnit: c.defaultUnit || c.default_unit || 'عدد',
+                version: c.version
               });
               s.setShowCatModal(true);
             }}
@@ -209,7 +210,7 @@ export default function SettingsPage({ currentUser, userPermissions }: SettingsP
             }}
             onOpenEditModal={(w) => {
               s.setEditingWhId(w.id);
-              s.setWhForm({ name: w.name, code: w.code });
+              s.setWhForm({ name: w.name, code: w.code, version: w.version });
               s.setShowWhModal(true);
             }}
             onDeleteWarehouse={s.handleWhDelete}

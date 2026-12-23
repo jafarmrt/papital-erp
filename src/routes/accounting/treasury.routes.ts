@@ -15,6 +15,8 @@ import { listTreasuryRelinkOptions } from '../../services/accounting/treasury/tr
 import { readSourceAllocations, replaceSourceAllocations } from '../../services/accounting/treasury/settlementAllocationWrite.js';
 import { choosableContraAccounts } from '../../services/accounting/treasury/partyContraAccount.js';
 import { listReconcilableCheques } from '../../services/accounting/treasury/bankReconciliation.js';
+import { ChequeLifecycleService } from '../../services/accounting/treasury/chequeLifecycle.service.js';
+import { CHEQUE_UNDO_CLEARING_PERMISSION } from '../../lib/treasury/chequeClearingUndo.js';
 import { createPettyCashExpense, listPettyCashExpenseLines, pettyCashExpenseAccounts } from '../../services/accounting/treasury/pettyCashExpense.service.js';
 import { createStatutoryRemittance } from '../../services/accounting/treasury/statutoryRemittance.js';
 import { statutoryRemittanceOptions } from '../../services/accounting/treasury/statutoryRemittanceOptions.js';
@@ -42,6 +44,7 @@ import {
   updateChequeStatusSchema,
   nextBankCodeQuerySchema,
 } from './accounting.schemas.js';
+import { undoChequeClearingSchema } from './chequeClearingUndo.schemas.js';
 import { colleagueExpenseListSchema, colleagueExpenseSchema, colleagueExpenseVoidSchema, pettyCashExpenseSchema, pettyCashLinesSchema } from './pettyCash.schemas.js';
 import { createColleagueExpense, listColleagueExpenses, voidColleagueExpense } from '../../services/accounting/treasury/colleagueExpense.service.js';
 import { statutoryRemittanceOptionsSchema, statutoryRemittanceSchema } from './statutoryRemittance.schemas.js';
@@ -383,6 +386,17 @@ const updateChequeStatusHandler = asyncHandler(async (req, res) => {
 });
 router.put('/accounting/cheques/:id/status', authorizePermission('accounting.cheques'), idempotency({ scope: 'cheques' }), validate(updateChequeStatusSchema), updateChequeStatusHandler);
 router.patch('/accounting/cheques/:id/status', authorizePermission('accounting.cheques'), idempotency({ scope: 'cheques' }), validate(updateChequeStatusSchema), updateChequeStatusHandler);
+
+// v12 (full review fixes, package 7): a cheque marked cleared by mistake goes back to the step before, with a reason
+router.post('/accounting/cheques/:id/undo-clearing', authorizePermission(CHEQUE_UNDO_CLEARING_PERMISSION), idempotency({ scope: 'cheques' }), validate(undoChequeClearingSchema), asyncHandler(async (req, res) => {
+  res.json(await ChequeLifecycleService.undoClearing(Number(req.params.id), {
+    reason: req.body.reason,
+    version: req.body.version,
+    userId: req.user?.id,
+    username: req.user?.fullName || req.user?.username,
+    audit: { req, userFullName: req.user?.fullName },
+  }));
+}));
 
 // v11 phase 6.1t (M11): the documents a cheque settles, in parts
 router.get('/accounting/cheques/:id/allocations', authorizePermission('accounting.cheques'), validate(sourceAllocationsSchema), asyncHandler(async (req, res) => {

@@ -14,7 +14,7 @@ import { ProcurementOrderList } from './ProcurementOrderList';
 import { ConfirmWarehouseDeliveryModal } from './ConfirmWarehouseDeliveryModal';
 import { RequisitionListPanel, type RequisitionListFilters } from './RequisitionListPanel';
 import { canConsolidateRequisition } from '../../lib/procurement/requisitionFields';
-import { PROCUREMENT_DESK_PAGE_SIZE } from '../../lib/procurement/procurementLists';
+import { PROCUREMENT_DESK_PAGE_SIZE, type RequisitionStatusFilter } from '../../lib/procurement/procurementLists';
 import { useProcurementAccess } from '../../hooks/procurement/useProcurementAccess';
 import { invalidateAfterProcurementChange, useProcurementListQuery, useProcurementSummaryQuery, type ProcurementChange } from '../../hooks/queries/useProcurementQueries';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -26,7 +26,8 @@ const countText = (n: number | undefined): string => (n === undefined ? '—' : 
 
 type DeskTab = 'requisitions' | 'active_orders' | 'delivered_receipts';
 
-export function ProcurementDesk() {
+/** `initialStatus` (package 8): the status filter a link into the desk brings («کار امروز من») */
+export function ProcurementDesk({ initialStatus = 'all' }: { initialStatus?: RequisitionStatusFilter }) {
   // v9.0.352 (TD-702، B10-15): هر بخش جدا بارگذاری می‌شود و هر دکمه با مجوز API خودش نشان داده می‌شود
   // v10.2 package 11 part 5d (TD-1363): خلاصه و فهرست‌ها در React Query؛ هر تغییر فهرست‌های بخش‌های دیگری را که عوض
   // می‌کند هم دوباره می‌خواند (تحویل: کالا، کاردکس، اسناد و سند حسابداری)
@@ -46,7 +47,7 @@ export function ProcurementDesk() {
   const [isDeletingRequisition, setIsDeletingRequisition] = useState(false);
 
   // v9.0.353 (TD-697، B10-10): فیلترها، جست‌وجو و صفحه در سرور؛ هر تغییر فیلتر به صفحه ۱ برمی‌گردد
-  const [filters, setFilters] = useState<RequisitionListFilters>({ status: 'all', priority: 'all', search: '', page: 1 });
+  const [filters, setFilters] = useState<RequisitionListFilters>({ status: initialStatus, priority: 'all', search: '', page: 1 });
   const [orderSearch, setOrderSearch] = useState('');
   const [orderPage, setOrderPage] = useState(1);
   const requisitionSearch = useDebounce(filters.search.trim());

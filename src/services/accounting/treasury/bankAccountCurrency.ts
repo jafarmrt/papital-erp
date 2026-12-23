@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../../../db/drizzle.js';
 import { cheques, treasuryTransactions } from '../../../db/schema.js';
 import { ValidationError } from '../../../errors/customErrors.js';
@@ -49,6 +49,12 @@ export async function assertBankCurrencyChangeAllowed(
   }
 }
 
+/** a cheque that stands on the account, or (v12) one whose clearing into it was taken back: its money moved here for a while */
+export const chequeMovedBank = (bankId: number): SQL | undefined => or(
+  and(eq(cheques.bankAccountId, bankId), eq(cheques.isDeleted, 0)),
+  sql`${cheques.statusHistory} @> ${JSON.stringify([{ undone: { bankAccountId: bankId } }])}::jsonb`,
+);
+
 /** گردش‌هایی که حساب خزانه را پس از خود ثابت می‌کنند: تراکنش خزانه (حتی باطل‌شده)، چک ثبت‌شده و مانده اول دوره */
 async function bankMovementReasons(tx: DbExecutor, bank: { id: number; initialBalance: DecimalValue }): Promise<string[]> {
   const reasons: string[] = [];
@@ -56,7 +62,7 @@ async function bankMovementReasons(tx: DbExecutor, bank: { id: number; initialBa
     .where(eq(treasuryTransactions.bankAccountId, bank.id));
   if (Number(txCount?.n) > 0) reasons.push(`${Number(txCount.n)} تراکنش خزانه`);
   const [chequeCount] = await tx.select({ n: sql<number>`count(*)::int` }).from(cheques)
-    .where(and(eq(cheques.bankAccountId, bank.id), eq(cheques.isDeleted, 0)));
+    .where(chequeMovedBank(bank.id));
   if (Number(chequeCount?.n) > 0) reasons.push(`${Number(chequeCount.n)} چک`);
   if (!fin(bank.initialBalance).isZero()) reasons.push('مانده اول دوره');
   return reasons;

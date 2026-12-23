@@ -52,6 +52,7 @@ export interface Customer {
 
 export interface CRMLead {
   id: number;
+  version: number;
   title: string;
   customerId?: number | null;
   customerName?: string;

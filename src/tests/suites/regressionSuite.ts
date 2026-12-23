@@ -3,7 +3,7 @@ import { personnelVersion } from '../fixtures/personnelVersion.js';
 import { money } from '../../lib/money.js';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { eq, and, ne, sql, inArray } from 'drizzle-orm';
+import { eq, and, like, ne, sql, inArray } from 'drizzle-orm';
 import { categories, items, documents, documentItems, transactions, warehouses, journalVouchers, journalVoucherItems, accounts, documentRefCounters } from '../../db/schema.js';
 import { cleanTestTableData } from '../fixtures/dbTestHelper.js';
 import { normalizeDateToDbTimestamp, jalaliToIsoDate, getErrorMessage } from '../../utils.js';
@@ -7350,7 +7350,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
 
       // ۴) یادآوری: پیگیری آینده سررسید اعلام نمی‌شود؛ پیگیری گذشته اعلام می‌شود و تاریخ پیام شمسی است
       const link = `/crm?activityId=${created.body.id}`;
-      const dueNotifs = async () => orm.select().from(notifications).where(and(eq(notifications.link, link), eq(notifications.type, 'crm_due_task')));
+      const dueNotifs = async () => orm.select().from(notifications).where(and(like(notifications.link, `${link}&due=%`), eq(notifications.type, 'crm_due_task')));
       // v10.1.62 (OBS-R2-85): the bell scans follow-ups at most once an hour per user; each check here scans afresh
       const { forgetCrmReminderScan } = await import('../../services/notifications/crmDueReminders.js');
       forgetCrmReminderScan();
@@ -7389,7 +7389,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       }));
     } finally {
       if (activityIds.length > 0) {
-        await orm.execute(sql`DELETE FROM notifications WHERE link = ANY(${sql.param(activityIds.map(id => `/crm?activityId=${id}`))}::text[])`);
+        await orm.execute(sql`DELETE FROM notifications WHERE link LIKE ANY(${sql.param(activityIds.map(id => `/crm?activityId=${id}&%`))}::text[])`);
         await cleanTestTableData('crm_activities', 'id', activityIds);
       }
     }
@@ -9943,12 +9943,12 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       expectStatus('mapping with a numeric code', (await send('post', '/api/accounting/mappings', { salesRevenueAccountCode: 5001 })).status, 400);
       expectStatus('mapping with a non-array disabled', (await send('post', '/api/accounting/mappings', { disabled: 'salesRevenueAccountCode' })).status, 400);
       // ویرایش حساب — همان بدنه فرم ChartOfAccountsTab
-      const uiAccount = { code: account.code, name: `${account.name} ویرایش`, level: 'detailed', parentId: null, accountType: 'asset', nature: 'debit', description: 'شرح' };
+      const uiAccount = { version: account.version, code: account.code, name: `${account.name} ویرایش`, level: 'detailed', parentId: null, accountType: 'asset', nature: 'debit', description: 'شرح' };
       const accRes = await send('put', `/api/accounting/accounts/${account.id}`, uiAccount);
       expectStatus('account edit with the UI body', accRes.status, 200);
       check((accRes.body as { name?: string })?.name === uiAccount.name, `the account name was not edited: ${JSON.stringify(accRes.body).slice(0, 200)}`);
-      expectStatus('account edit with an invalid level', (await send('put', `/api/accounting/accounts/${account.id}`, { level: 'bogus' })).status, 400);
-      expectStatus('account edit with a numeric name', (await send('put', `/api/accounting/accounts/${account.id}`, { name: 123 })).status, 400);
+      expectStatus('account edit with an invalid level', (await send('put', `/api/accounting/accounts/${account.id}`, { version: 1, level: 'bogus' })).status, 400);
+      expectStatus('account edit with a numeric name', (await send('put', `/api/accounting/accounts/${account.id}`, { version: 1, name: 123 })).status, 400);
       const [accAfter] = await orm.select({ level: accounts.level, name: accounts.name }).from(accounts).where(eq(accounts.id, account.id));
       check(accAfter?.level === 'detailed' && accAfter?.name === uiAccount.name, `the account must not change after invalid input: ${JSON.stringify(accAfter)}`);
       // فهرست طرف‌های حساب
@@ -10493,6 +10493,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // بسته ۹ (v9.0.7، TD-419): تلفن طرف حساب با کلید تطبیق
   const { runCustomerPhoneKeyTests } = await import('../regression/customerPhoneKeyTests.js');
   results.push(...await runCustomerPhoneKeyTests(shouldRun));
+
+  // full review fixes, package 8: who a sales file belongs to, and the numbers of a party
+  const { runLeadPartyQuestionV12Tests } = await import('../regression/leadPartyQuestionV12Tests.js');
+  results.push(...await runLeadPartyQuestionV12Tests(shouldRun));
   // بسته ۹ (v9.0.8، TD-420): یکتایی نام طرف حساب فعال
   const { runCustomerUniqueNameTests } = await import('../regression/customerUniqueNameTests.js');
   results.push(...await runCustomerUniqueNameTests(shouldRun));
@@ -10673,6 +10677,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Package 6 (v9.0.95, TD-493): a deleted transfer design answers 404 and its code can be saved again
   const { runTransferCodeLifecycleTests } = await import('../regression/transferCodeLifecycleTests.js');
   results.push(...await runTransferCodeLifecycleTests(shouldRun));
+  const { runRecordVersionTests } = await import('../regression/recordVersionTests.js');
+  results.push(...await runRecordVersionTests(shouldRun));
+  const { runMyWorkTests } = await import('../regression/myWorkTests.js');
+  results.push(...await runMyWorkTests(shouldRun));
   // Package 6 (v9.0.96, TD-496): the warehouse chart counts items with stock, not quantities of different units
   const { runWarehouseItemCountTests } = await import('../regression/warehouseItemCountTests.js');
   results.push(...await runWarehouseItemCountTests(shouldRun));
@@ -10751,6 +10759,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: the cash flow report of the treasury page
   const { runCashFlowReportTests } = await import('../regression/cashFlowReportTests.js');
   results.push(...await runCashFlowReportTests(shouldRun));
+  // v12: a cheque marked cleared by mistake goes back to the step before
+  const { runChequeClearingUndoTests } = await import('../regression/chequeClearingUndoV12Tests.js');
+  results.push(...await runChequeClearingUndoTests(shouldRun));
   // v12: every accounting report says how many drafts it leaves out
   const { runDraftVouchersNoticeTests } = await import('../regression/draftVouchersNoticeTests.js');
   results.push(...await runDraftVouchersNoticeTests(shouldRun));
@@ -10806,6 +10817,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runProcurementRequisitionTests(shouldRun));
   const { runPurchaseQuantityPriceTests } = await import('../regression/purchaseQuantityPriceTests.js');
   results.push(...await runPurchaseQuantityPriceTests(shouldRun));
+  const { runItemUnitChangeTests } = await import('../regression/itemUnitChangeTests.js');
+  results.push(...await runItemUnitChangeTests(shouldRun));
   const { runProcurementOrderSyncTests } = await import('../regression/procurementOrderSyncTests.js');
   results.push(...await runProcurementOrderSyncTests(shouldRun));
   const { runOrderPriceApprovalTests } = await import('../regression/orderPriceApprovalTests.js');

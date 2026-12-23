@@ -12,7 +12,8 @@ import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
  * when its screen closes.
  */
 
-export interface PieceworkCategory { id: number | string; name: string; description?: string }
+/** `version` is null for a category that exists only in the titles and has no record of its own */
+export interface PieceworkCategory { id: number | string; version: number | null; name: string; description?: string }
 
 const arrayOf = <T,>(res: unknown): T[] => (Array.isArray(res) ? res as T[] : []);
 

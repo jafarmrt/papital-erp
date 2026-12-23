@@ -40,6 +40,7 @@ import {
   downloadPieceworkTemplate
 } from '../components/piecework/pieceworkExcelUtils';
 import { searchMatches } from '../lib/search/searchText';
+import { isRecordConflict } from '../lib/recordVersion';
 
 /**
  * v12 (start plan V12_WORKLOG_IMPORT_START_PLAN.md part B): the log on the edit form, with the task it opened with and whether
@@ -441,7 +442,7 @@ export function usePiecework() {
         await fetchJson(`/piecework/tasks/${editingTask.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(taskFormData)
+          body: JSON.stringify({ ...taskFormData, version: editingTask.version })
         });
         hotToast.success('عنوان کاری ویرایش شد');
       } else {
@@ -456,6 +457,7 @@ export function usePiecework() {
       setIsTaskModalOpen(false);
       reloadAll();
     } catch (err) {
+      if (isRecordConflict(err)) reloadAll();
       hotToast.error(errorMessageOf(err) || 'خطا در ذخیره عنوان کاری');
     } finally {
       setIsSavingTask(false);

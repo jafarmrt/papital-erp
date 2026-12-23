@@ -7,6 +7,7 @@
 export const NOTIFICATION_CATEGORIES = [
   'workflow_task',
   'workflow_sla',
+  'workflow_rejected',
   'payslip',
   'mention',
   'daily_log_review',
@@ -29,6 +30,8 @@ export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 export const NOTIFICATION_CATEGORY_LABELS: Readonly<Record<NotificationCategory, string>> = {
   workflow_task: 'کار تازه در کارتابل',
   workflow_sla: 'گذشتن مهلت کار کارتابل',
+  // full review fixes, package 8: to the maker of a record whose approval was refused
+  workflow_rejected: 'تأیید نشدن سند یا درخواست شما',
   payslip: 'فیش حقوق تأییدشده',
   mention: 'اشاره به شما در گزارش کار یا ارتباط با مشتری',
   daily_log_review: 'بازخورد مدیر بر گزارش کار شما',
@@ -89,6 +92,7 @@ const OWN_LINK_CATEGORIES: ReadonlySet<NotificationCategory> = new Set(['workflo
 const GENERIC_SENTENCES: Readonly<Partial<Record<NotificationCategory, string>>> = {
   workflow_task: 'یک کار تازه در کارتابل تأیید منتظر شماست.',
   workflow_sla: 'مهلت یکی از کارهای کارتابل تأیید شما گذشته است.',
+  workflow_rejected: 'یکی از سندها یا درخواست‌های شما تأیید یا ادامه داده نشد؛ دلیل آن در زنگ اعلان برنامه است.',
   mention: 'در یک گزارش کار یا اقدام ارتباط با مشتری به شما اشاره شد.',
   daily_log_review: 'مدیر برای گزارش کار شما بازخورد ثبت کرد.',
   crm_followup: 'یک پیگیری ارتباط با مشتری برای شما ثبت شد یا سررسید آن رسید.',
@@ -112,7 +116,7 @@ const GENERIC_DEFAULT_SENTENCE = 'اعلان تازه‌ای در برنامه �
  * one opens a fixed page of its section (never a rule template's link, which may carry amounts or ids), else the app's
  * first page.
  */
-const GENERIC_LINK_SECTIONS: readonly string[] = ['/daily-logs', '/crm', '/approval-inbox', '/workshop', '/my-payslips', '/settings', '/site-orders', '/site-buyers', '/site-settings', '/site-messages', '/site-reviews', '/activity-logs'];
+const GENERIC_LINK_SECTIONS: readonly string[] = ['/daily-logs', '/crm', '/approval-inbox', '/workshop', '/my-payslips', '/invoices', '/procurement', '/accounting/vouchers', '/accounting/treasury', '/products', '/pending-materials', '/settings', '/site-orders', '/site-buyers', '/site-settings', '/site-messages', '/site-reviews', '/activity-logs'];
 
 /** fixed links of the notices to the system admins: the tab of the site settings that the notice is about, and nothing else in them */
 const FIXED_LINKS: readonly string[] = ['/site-settings?section=settings', '/site-settings?section=key'];

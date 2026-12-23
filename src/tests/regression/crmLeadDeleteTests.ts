@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, crmActivities, crmLeads, notifications } from '../../db/schema.js';
@@ -66,7 +66,7 @@ export async function runCrmLeadDeleteTests(shouldRun: (id: string, ...extra: st
     (await import('../../services/notifications/crmDueReminders.js')).forgetCrmReminderScan();
     await send(request(app).get('/api/notifications'));
     const reminders = await orm.select({ id: notifications.id }).from(notifications)
-      .where(and(eq(notifications.link, `/crm?activityId=${act.id}`), eq(notifications.type, 'crm_due_task')));
+      .where(and(like(notifications.link, `/crm?activityId=${act.id}%`), eq(notifications.type, 'crm_due_task')));
     if (reminders.length > 0) wrong.push('the due reminder created a notification for the follow-up of the deleted sales file');
 
     // ۳) پرونده دارای پیش‌فاکتور فعال: ۴۰۹ و پرونده می‌ماند؛ پس از ابطال پیش‌فاکتور حذف می‌شود

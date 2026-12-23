@@ -21,7 +21,7 @@ vi.mock('react-hot-toast', () => ({
 }));
 
 const invoice = {
-  id: 1, type: 'invoice', status: 'final', ref_number: 'INV-1001', date: '2026-09-20', currency: 'IRR',
+  id: 1, version: 3, type: 'invoice', status: 'final', ref_number: 'INV-1001', date: '2026-09-20', currency: 'IRR',
   buyer_name: 'نگار کریمی', buyer_city: 'تهران', buyer_phone: '09121234567',
   itemsCount: 2, totalQuantity: 3, totalAmount: 1500000,
   settlementStatus: 'partially_paid', paidAmount: 500000, remainingAmount: 1000000, notes: 'ارسال با پیک',
@@ -152,7 +152,7 @@ describe('InvoicesListPage — invoices list (TD-080 part 3 characterization)', 
     fireEvent.change(textarea, { target: { value: 'تحویل حضوری' } });
     fireEvent.click(screen.getByText('ثبت'));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('توضیحات با موفقیت ثبت شد.'));
-    expect(fetchJson).toHaveBeenCalledWith('/documents/1/notes', { method: 'PUT', body: JSON.stringify({ notes: 'تحویل حضوری' }) });
+    expect(fetchJson).toHaveBeenCalledWith('/documents/1/notes', { method: 'PUT', body: JSON.stringify({ notes: 'تحویل حضوری', version: 3 }) });
     await waitFor(() => expect(screen.queryByDisplayValue('تحویل حضوری')).toBeNull());
   });
 });

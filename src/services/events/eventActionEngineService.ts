@@ -30,6 +30,8 @@ import { deleteEventActionRule, type IntegrationDeleteActor } from './integratio
 import { assertRuleWebhookTargetAllowed } from './ruleWebhookTarget.js';
 import { retireEchoSimulatorRules } from './echoSimulatorRuleRetire.js';
 import { IntegrationDeliveryService, RULE_ACTION_MAX_ATTEMPTS, type DeliveryAttemptContext, type DeliveryAttemptOutcome } from './integrationDelivery.service.js';
+import { keptVersion } from '../../db/schema/recordVersion.js';
+import { assertRecordVersion, recordVersionConflict } from '../recordVersion.js';
 
 export interface RuleCondition {
   field: string; // e.g. 'payload.totalAmount', 'payload.newStock', 'metadata.userRole', 'aggregateType'
@@ -404,7 +406,7 @@ export class EventActionEngineService {
         .for('update');
       if (locked) {
         await tx.update(eventActionRules)
-          .set({ executionCount: (locked.executionCount || 0) + 1, lastExecutedAt: nowIso, updatedAt: nowIso })
+          .set({ executionCount: (locked.executionCount || 0) + 1, lastExecutedAt: nowIso, updatedAt: nowIso, version: keptVersion })
           .where(eq(eventActionRules.id, rule.id));
       }
       await tx.insert(eventActionLogs).values({
@@ -643,10 +645,11 @@ export class EventActionEngineService {
   /**
    * Update rule
    */
-  public static async updateRule(id: number, data: Partial<CreateRuleInput>) {
+  public static async updateRule(id: number, data: Partial<CreateRuleInput> & { version?: number }) {
     if (data.actionConfigJson !== undefined) assertNotificationPermission((data.actionConfigJson as InAppNotificationConfig | undefined)?.targetPermission);
     const current = await this.getRuleById(id);
     if (current) {
+      assertRecordVersion(current, data.version, `قانون «${current.name}»`);
       // v9.0.377 (TD-712): a rule of a removed action type stays inactive until its action type is changed
       const nextActive = data.isActive !== undefined ? Number(data.isActive) === 1 : current.isActive === 1;
       assertRuleActionTypeAllowed(data.actionType ?? current.actionType, { active: nextActive, changingType: data.actionType !== undefined && data.actionType !== current.actionType });
@@ -676,8 +679,10 @@ export class EventActionEngineService {
 
     const [updated] = await orm.update(eventActionRules)
       .set(updatePayload)
-      .where(eq(eventActionRules.id, id))
+      .where(and(eq(eventActionRules.id, id), current && data.version !== undefined ? eq(eventActionRules.version, data.version) : undefined))
       .returning();
+    // the checks above may take a moment: a save that landed meanwhile is not written over
+    if (!updated && current) throw recordVersionConflict(`قانون «${current.name}»`, { expectedVersion: data.version });
 
     return updated;
   }

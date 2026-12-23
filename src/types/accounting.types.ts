@@ -8,6 +8,8 @@ export type AccountNature = 'debit' | 'credit' | 'both';
 
 export interface Account {
   id: number;
+  /** in the chart of accounts; a pick list carries none */
+  version?: number;
   code: string;
   name: string;
   level: AccountLevel;
@@ -240,6 +242,10 @@ export interface ChequeStatusHistory {
   notes?: string;
   description?: string;
   voucherNumber?: number;
+  /** v12: on a clearing step, the treasury account the cheque had before it (null: none), which an undo gives back */
+  previousBankAccountId?: number | null;
+  /** v12: a step that took a clearing back: the day and the account of that clearing (`chequeClearingUndo.ts`) */
+  undone?: { date: string; bankAccountId: number; bankAccountTitle: string };
 }
 
 export interface Cheque {
@@ -285,6 +291,8 @@ export interface Cheque {
   is_deleted?: number | null;
   /** v11 phase 6.1t (M11): what the cheque settles on documents, in parts (0 when it is all on account) */
   allocatedAmount?: number;
+  /** v12: sent back by «لغو وصول», so it never takes back another clearing than the one on the screen */
+  version?: number;
 }
 
 export interface TreasuryTransaction {

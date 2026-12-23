@@ -33,7 +33,7 @@ export async function setFollowupCompleted(tx: DbExecutor, id: number, completed
   const target = completed ? 1 : 0;
   if (before.isFollowUpCompleted === target) return { before, after: before, changed: false };
 
-  const updateData: Partial<typeof crmActivities.$inferInsert> = { isFollowUpCompleted: target };
+  const updateData: Partial<typeof crmActivities.$inferInsert> = { isFollowUpCompleted: target, version: (before.version ?? 1) + 1 };
   if (completed) {
     const result = outcome.result?.trim();
     if (result) updateData.result = result;

@@ -21,7 +21,7 @@ vi.mock('react-hot-toast', () => {
 // v10.0.117 (TD-1183): the role code field's Persian placeholder
 const ROLE_CODE_PLACEHOLDER = 'مثلاً warehouse_assistant';
 const treasurer = ROLE_TEMPLATES.find(t => t.code === 'treasurer')!;
-const existing: Role = { id: 21, name: 'خزانه‌دار قدیمی', code: 'treasurer', description: '', permissions: ['accounting.view'], isSystem: 0 };
+const existing: Role = { id: 21, version: 1, name: 'خزانه‌دار قدیمی', code: 'treasurer', description: '', permissions: ['accounting.view'], isSystem: 0 };
 const admin: User = { id: 1, username: 'root', full_name: 'مدیر سیستم', role: 'admin' };
 
 afterEach(() => {

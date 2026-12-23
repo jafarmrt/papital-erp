@@ -1,5 +1,7 @@
 export interface User {
   id: number;
+  /** in the users list; the edit form sends it back */
+  version?: number;
   username: string;
   full_name: string;
   role: string;
@@ -43,6 +45,7 @@ export interface PermissionCategory {
 
 export interface Role {
   id: number;
+  version: number;
   name: string;
   code: string;
   description: string;

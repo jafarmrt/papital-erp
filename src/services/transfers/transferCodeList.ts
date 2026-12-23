@@ -38,6 +38,7 @@ export type TransferProduct = Awaited<ReturnType<typeof productsOfCodes>>[number
 
 export interface TransferCodeRow {
   id: number | null;
+  version: number | null;
   code: string;
   title: string;
   image: string;
@@ -51,6 +52,7 @@ export interface TransferCodeRow {
 
 interface CodeSqlRow extends Record<string, unknown> {
   id: number | null;
+  version: number | null;
   code: string;
   title: string | null;
   image: string | null;
@@ -81,7 +83,7 @@ const codesCte = sql`
     GROUP BY 1
   ),
   codes AS (
-    SELECT coalesce(s.code, p.code) AS code, s.id, s.title, s.image, s.thumbnail, s.notes,
+    SELECT coalesce(s.code, p.code) AS code, s.id, s.version, s.title, s.image, s.thumbnail, s.notes,
            s.created_at, s.updated_at, coalesce(p.product_count, 0)::int AS product_count
     FROM (SELECT * FROM ${transfers} WHERE ${transfers.isDeleted} = 0) s
     FULL OUTER JOIN product_codes p ON p.code = s.code
@@ -90,6 +92,7 @@ const codesCte = sql`
 function toRow(r: CodeSqlRow, products: TransferProduct[]): TransferCodeRow {
   return {
     id: r.id ?? null,
+    version: r.version ?? null,
     code: r.code,
     title: r.title || `ترنسفر کد ${r.code}`,
     image: r.image || '',
@@ -169,6 +172,7 @@ export async function getTransferCode(code: string): Promise<TransferCodeRow | n
   if (!saved && products.length === 0) return null;
   return toRow({
     id: saved?.id ?? null,
+    version: saved?.version ?? null,
     code,
     title: saved?.title ?? null,
     image: saved?.image ?? null,

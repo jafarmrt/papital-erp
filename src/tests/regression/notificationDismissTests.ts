@@ -1,5 +1,6 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, like, or } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
+import { crmDueReminderLink } from '../../lib/crm/crmDeepLink.js';
 import { orm } from '../../db/drizzle.js';
 import { crmActivities, crmLeads, notifications, users } from '../../db/schema.js';
 
@@ -34,7 +35,7 @@ export async function runNotificationDismissTests(shouldRun: (id: string, ...ext
       leadId: lead.id, type: 'call', title: `TD717 followup ${h.tag}`, loggedBy: 'td717', assignedTo: ownerName,
       activityDate: yesterday, activityDateIso: yesterday, nextFollowUpDate: yesterday, nextFollowUpDateIso: yesterday, nextFollowUpTask: 'TD717 call',
     }).returning({ id: crmActivities.id });
-    const link = `/crm?activityId=${act.id}`;
+    const link = crmDueReminderLink(act.id, yesterday);
     const reminderRows = () => orm.select({ id: notifications.id, dismissedAt: notifications.dismissedAt }).from(notifications)
       .where(and(eq(notifications.userId, owner.userId), eq(notifications.type, 'crm_due_task'), eq(notifications.link, link)));
     const listed = async () => {
@@ -78,6 +79,24 @@ export async function runNotificationDismissTests(shouldRun: (id: string, ...ext
     const again = await reminderRows();
     if (again.length !== 1) wrong.push(`after dismissal the bell made the reminder again (${again.length} rows)`);
 
+    // 4b) moved to another day that is due too: reminded once more, and once only (full review fixes, package 8)
+    const dayBefore = (() => { const d = new Date(`${yesterday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); })();
+    const { forgetCrmReminderScan } = await import('../../services/notifications/crmDueReminders.js');
+    const scan = async () => { forgetCrmReminderScan(owner.userId); await h.get('/api/notifications', owner); };
+    const allOf = () => orm.select({ link: notifications.link }).from(notifications)
+      .where(and(eq(notifications.userId, owner.userId), eq(notifications.type, 'crm_due_task'), like(notifications.link, `/crm?activityId=${act.id}%`)));
+    await orm.update(crmActivities).set({ nextFollowUpDate: dayBefore, nextFollowUpDateIso: dayBefore }).where(eq(crmActivities.id, act.id));
+    await scan();
+    await scan();
+    const moved = (await allOf()).map(r => r.link).sort();
+    if (JSON.stringify(moved) !== JSON.stringify([crmDueReminderLink(act.id, dayBefore), link])) wrong.push(`after the follow-up moved to another due day its reminders are ${JSON.stringify(moved)}`);
+    // a reminder written before the date was in its link still counts for its own day
+    await orm.delete(notifications).where(and(eq(notifications.userId, owner.userId), eq(notifications.link, crmDueReminderLink(act.id, dayBefore))));
+    await orm.update(notifications).set({ link: `/crm?activityId=${act.id}` }).where(and(eq(notifications.userId, owner.userId), eq(notifications.link, link)));
+    await orm.update(crmActivities).set({ nextFollowUpDate: yesterday, nextFollowUpDateIso: yesterday }).where(eq(crmActivities.id, act.id));
+    await scan();
+    if ((await allOf()).length !== 1) wrong.push(`an older reminder of the same day was made again (${(await allOf()).length} rows)`);
+
     // 5) the unique index exists and the health check lists no duplicate of this user
     if (!(await hasDueReminderUniqueIndex())) wrong.push('uq_notifications_due_reminder is missing');
     const duplicates = (await findDuplicateDueReminders()).filter(r => r.userId === owner.userId);
@@ -100,7 +119,7 @@ export async function runNotificationDismissTests(shouldRun: (id: string, ...ext
   } finally {
     if (leadIds.length > 0) {
       const acts = await orm.select({ id: crmActivities.id }).from(crmActivities).where(inArray(crmActivities.leadId, leadIds)).catch(() => []);
-      if (acts.length > 0) await orm.delete(notifications).where(inArray(notifications.link, acts.map(a => `/crm?activityId=${a.id}`))).catch(() => undefined);
+      if (acts.length > 0) await orm.delete(notifications).where(or(...acts.map(a => like(notifications.link, `/crm?activityId=${a.id}%`)))).catch(() => undefined);
       await orm.delete(crmActivities).where(inArray(crmActivities.leadId, leadIds)).catch(() => undefined);
       await orm.update(crmLeads).set({ isDeleted: 1 }).where(inArray(crmLeads.id, leadIds)).catch(() => undefined);
     }

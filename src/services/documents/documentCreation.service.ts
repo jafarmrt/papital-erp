@@ -50,6 +50,7 @@ import { documentAuditSnapshot, logDocumentCreated, type DocumentAuditActor, typ
 import { assertLiveRecipient, documentRecipientInput } from './documentRecipient.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
+import { assertRecordVersion } from '../recordVersion.js';
 
 type DocumentLineRow = typeof documentItems.$inferInsert;
 
@@ -69,10 +70,11 @@ export class DocumentCreationService {
    * v9.0.337 (TD-785): در تراکنش فراخواننده و با سند پیش و پس از تغییر، تا ردیف ممیزی همان تراکنش نوشته شود
    * (پیش‌تر یادداشت سند قطعی بی هیچ ردیف ممیزی عوض می‌شد)
    */
-  static async updateDocumentNotes(id: number, notes: string, externalTx?: DbExecutor): Promise<DocumentAuditChange> {
+  static async updateDocumentNotes(id: number, notes: string, externalTx?: DbExecutor, expectedVersion?: number): Promise<DocumentAuditChange> {
     const execute = async (tx: DbExecutor): Promise<DocumentAuditChange> => {
       const [doc] = await tx.select().from(documents).where(and(eq(documents.id, id), eq(documents.isDeleted, 0))).for('update');
       if (!doc) throw new NotFoundError('سند مورد نظر یافت نشد.');
+      assertRecordVersion(doc, expectedVersion, `سند ${doc.refNumber || id}`);
       const before = await documentAuditSnapshot(tx, id);
       await tx.update(documents).set({ notes, version: nextVersion(doc.version) }).where(eq(documents.id, id));
       return { before, after: await documentAuditSnapshot(tx, id) };

@@ -55,6 +55,7 @@ export interface Personnel {
 
 export interface PieceworkTask {
   id: number;
+  version: number;
   code: string;
   title: string;
   category?: string;

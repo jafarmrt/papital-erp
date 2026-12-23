@@ -145,13 +145,16 @@ export async function runBankOpeningRateClosedYearTests(shouldRun: ShouldRun): P
       const put = (id: number, body: object) => admin.put(`/api/accounting/bank-accounts/${id}`, body);
       const datesOf = async (ids: number[]) => (await orm.select({ date: journalVouchers.date }).from(journalVouchers).where(inArray(journalVouchers.id, ids))).map(v => v.date);
 
-      // 1) four rates at once on an approved voucher: every request answers, one correction stands and matches the stored rate
+      // 1) four forms opened together save four rates at once on an approved voucher: one is stored, the others are told the record
+      //    changed, and one correction stands and matches the stored rate
       const race = await make('Race');
       const raceVoucher = await makeOldStyle(race, 'approved');
-      const answers = await Promise.all([800_000, 850_000, RATE, 950_000].map(openingExchangeRate => put(race, { openingExchangeRate })));
+      const [{ version }] = await orm.select({ version: bankAccounts.version }).from(bankAccounts).where(eq(bankAccounts.id, race));
+      const answers = await Promise.all([800_000, 850_000, 900_000, 950_000].map(openingExchangeRate => put(race, { openingExchangeRate, version })));
       const raceRows = await openingRows(race);
       const [{ rate: stored }] = await orm.select({ rate: bankAccounts.openingExchangeRate }).from(bankAccounts).where(eq(bankAccounts.id, race));
-      if (answers.some(a => a.status !== 200)) problems.push(`parallel rates returned ${answers.map(brief).join(' | ')}`);
+      const saved = answers.filter(a => a.status === 200).length;
+      if (saved !== 1 || answers.some(a => a.status !== 200 && a.body?.code !== 'OCC_CONFLICT')) problems.push(`parallel rates returned ${answers.map(brief).join(' | ')}`);
       if (new Set(raceRows.filter(r => r.voucherId !== raceVoucher).map(r => r.voucherId)).size !== 1 || foreignOf(raceRows) !== 1000 || rialOf(raceRows) !== fin(stored ?? 0).multiply(1000).toNumber()) problems.push(`after parallel rates ${JSON.stringify(raceRows)}, stored ${String(stored)}`);
 
       // 2) a permanent voucher and a new balance in one request

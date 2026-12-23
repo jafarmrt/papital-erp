@@ -8,6 +8,7 @@ import { ChequeLifecycleService } from '../../services/accounting/treasury/chequ
 import { TreasuryTransactionService } from '../../services/accounting/treasury/treasuryTransaction.service.js';
 import { createBank } from './treasuryPartyTests.js';
 import { TestCaseResult, makeTestCase } from '../types.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Series 10 phase 3 lane L1, package A5 (v10.0.254): cheque steps without a mapped account, cleared cheques in bank
@@ -28,7 +29,7 @@ async function adminClient() {
   return {
     get: (url: string) => request(app).get(url).set('Cookie', s.cookie),
     post: (url: string, body: object = {}) => request(app).post(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
-    put: (url: string, body: object = {}) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
+    put: async (url: string, body: object = {}) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(await openedNow(url, body)),
   };
 }
 

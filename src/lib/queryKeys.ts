@@ -59,6 +59,7 @@ export const QUERY_KEYS = {
     all: ['stats'] as const,
     general: () => ['stats', 'general'] as const,
     bi: () => ['stats', 'bi'] as const,
+    myWork: () => ['stats', 'my-work'] as const,
   },
 
   // Categories

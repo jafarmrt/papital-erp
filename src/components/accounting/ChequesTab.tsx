@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useId } from 'react';
 import { confirmAction } from '../ConfirmDialogHost';
-import { CreditCard, Plus, Search, ArrowDownLeft, ArrowUpRight, Trash2, X, History, Download, ShieldCheck, Copy, Edit3, FileCheck2 } from 'lucide-react';
+import { CreditCard, Plus, Search, ArrowDownLeft, ArrowUpRight, Trash2, X, History, Download, ShieldCheck, Copy, Edit3, FileCheck2, Undo2 } from 'lucide-react';
 import { downloadSheet } from '../../lib/excel/downloadSheet';
 import { formatPersianPrice, formatPersianNumber, getTodayJalaliDate, getTodayIsoDate, formatPersianDate, errorMessageOf, toStorageDate, isoToJalaliDate, toPersianDigits, formatPersianCode } from '../../utils';
 import { SearchableSelect } from '../SearchableSelect';
@@ -30,7 +30,10 @@ import { PartyPurposeFields } from './treasury/PartyPurposeFields';
 import { DialogLayer } from '../common/DialogLayer';
 import { SettlementAllocationField, useCanSettleOnDocuments, type SettlementFieldState } from './treasury/SettlementAllocationField';
 import { SettlementAllocationModal, type SettlementWindowTarget } from './treasury/SettlementAllocationModal';
+import { CHEQUE_UNDO_CLEARING_PERMISSION, chequeStepLabel } from '../../lib/treasury/chequeClearingUndo';
+import { ChequeUndoClearingModal } from './treasury/ChequeUndoClearingModal';
 import { canAllocateCheque } from '../../lib/treasury/settlementAllocation';
+import { chequeMatchesStatusFilter, EMPTY_CHEQUE_FILTERS, UNSETTLED_CHEQUES_FILTER, UNSETTLED_CHEQUES_LABEL, type ChequeListFilters } from '../../lib/treasury/chequeList';
 import { searchMatches } from '../../lib/search/searchText';
 
 interface ChequesTabProps {
@@ -44,6 +47,8 @@ interface ChequesTabProps {
   onCreateCheque: (data: any) => Promise<void>;
   onUpdateStatus: (id: number, status: ChequeStatus, description?: string, bankAccountId?: number, transfereePartyId?: number, actionDate?: string) => Promise<void>;
   onDeleteCheque: (id: number) => Promise<void>;
+  /** package 8: the filters a link into the list brings («کار امروز من») */
+  initialFilters?: ChequeListFilters;
 }
 
 export function ChequesTab({
@@ -56,6 +61,7 @@ export function ChequesTab({
   onCreateCheque,
   onUpdateStatus,
   onDeleteCheque,
+  initialFilters = EMPTY_CHEQUE_FILTERS,
 }: ChequesTabProps) {
   const fieldId = useId();
   const rial = useRialDisplay();
@@ -85,7 +91,7 @@ export function ChequesTab({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all');
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>(initialFilters.status);
 
   // Modals
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -120,6 +126,8 @@ export function ChequesTab({
   const [viewingAttachments, setViewingAttachments] = useState<{ title: string; attachments: FinancialAttachment[] } | null>(null);
   // v11 «افزودن پیوست»: the files window of a cheque, for the holder of the cheque book or treasury key
   const canWriteCheques = useHasAnyPermission(['accounting.cheques', 'accounting.treasury']);
+  const canUndoClearing = useHasAnyPermission([CHEQUE_UNDO_CLEARING_PERMISSION]);
+  const [undoTarget, setUndoTarget] = useState<Cheque | null>(null);
   const [attachmentsOf, setAttachmentsOf] = useState<{ id: number; number: string } | null>(null);
   const [statusModalCheque, setStatusModalCheque] = useState<Cheque | null>(null);
   const [targetStatus, setTargetStatus] = useState<ChequeStatus>('passed');
@@ -311,8 +319,8 @@ export function ChequesTab({
   };
 
   // V1.5.0: فیلتر بازه سررسید
-  const [dueFromFilter, setDueFromFilter] = useState('');
-  const [dueToFilter, setDueToFilter] = useState('');
+  const [dueFromFilter, setDueFromFilter] = useState(initialFilters.dueFrom);
+  const [dueToFilter, setDueToFilter] = useState(initialFilters.dueTo);
   // V1.6.0: آشتی‌سنجی دفتر چک
   // با React Query: درخواست با بسته شدن تب لغو می‌شود و خطا با پیام «خطا در آشتی‌سنجی دفتر چک» اعلام می‌شود
   const chequeReconciliation = useChequeReconciliationReport();
@@ -333,7 +341,7 @@ export function ChequesTab({
     // v11 phase 6.3p (U8): one search rule (`searchMatches` folds the digits, «ي» and «ك» on both sides)
     const matchSearch = searchMatches(searchQuery, c.chequeNumber, c.sayadNumber, c.partyName, c.bankName);
     const matchType = selectedTypeFilter === 'all' || c.type === selectedTypeFilter;
-    const matchStatus = selectedStatusFilter === 'all' || c.status === selectedStatusFilter;
+    const matchStatus = chequeMatchesStatusFilter(c.status, selectedStatusFilter);
     // v7.0.133 (TD-232): سررسید میلادی ISO است و فیلتر شمسی انتخاب می‌شود؛ هر دو ISO مقایسه می‌شوند
     const due = toStorageDate(c.dueDate) || '';
     const dueFrom = toStorageDate(dueFromFilter) || '';
@@ -515,6 +523,7 @@ export function ChequesTab({
             className="px-3 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-white"
           >
             <option value="all">همه وضعیت‌ها</option>
+            <option value={UNSETTLED_CHEQUES_FILTER}>{UNSETTLED_CHEQUES_LABEL}</option>
             {/* v9.0.105 (TD-513): همه وضعیت‌ها، از جمله «در خزانه / صندوق» (چک پرداختی پاس‌نشده) */}
             {(Object.keys(CHEQUE_STATUS_LABELS) as ChequeStatus[]).map(status => (
               <option key={status} value={status}>{CHEQUE_STATUS_LABELS[status]}</option>
@@ -687,6 +696,7 @@ export function ChequesTab({
                                   setTargetBankAccountId(clearingBankIdOf(c.bankAccountId));
                                 },
                               }] : []),
+                              ...(canUndoClearing && c.status === 'passed' ? [{ label: 'لغو وصول', icon: Undo2, onClick: () => setUndoTarget(c) }] : []),
                               {
                                 label: 'تاریخچه گردش وضعیت',
                                 icon: History,
@@ -1212,7 +1222,7 @@ export function ChequesTab({
                   <div key={i} className="p-3 bg-slate-50 dark:bg-slate-700/40 rounded-xl border border-slate-100 dark:border-slate-700/60 text-xs">
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                        {chequeStatusLabel(h.status)}
+                        {chequeStepLabel(h)}
                       </span>
                       <span className="text-slate-400 font-mono text-[10px]">{formatPersianDate(h.date)}</span>
                     </div>
@@ -1225,6 +1235,8 @@ export function ChequesTab({
           </div>
         </div>
       )}
+
+      {undoTarget && <ChequeUndoClearingModal key={undoTarget.id} cheque={undoTarget} onClose={() => setUndoTarget(null)} />}
 
       {attachmentsOf && (
         <RecordAttachmentsWindow entityType="cheque" entityId={attachmentsOf.id} title={`پیوست‌های چک ${toPersianDigits(attachmentsOf.number)}`}

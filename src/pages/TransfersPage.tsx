@@ -152,7 +152,8 @@ export default function TransfersPage({ user }: { user?: User }) {
       title: editTitle.trim() || `ترنسفر کد ${codeToSave}`,
       image: editImage,
       thumbnail: editThumbnail,
-      notes: editNotes
+      notes: editNotes,
+      version: selectedTransfer?.version ?? null
     };
 
     saveMutation.mutate({ code: codeToSave, payload }, {

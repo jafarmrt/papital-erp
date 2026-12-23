@@ -1,3 +1,4 @@
+import { recordVersion } from './recordVersion.js';
 import { pgTable, text, serial, integer, jsonb, timestamp, index, unique } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { users } from './auth';
@@ -39,7 +40,8 @@ export const eventActionRules = pgTable('event_action_rules', {
   lastExecutedAt: timestamp('last_executed_at', { withTimezone: true, mode: 'string' }),
   createdBy: integer('created_by').references(() => users.id),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow()
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
+  version: recordVersion(),
 }, (table) => ({
   idx_action_rules_event_active: index('idx_action_rules_event_active').on(table.eventType, table.isActive),
   // v9.0.449 (TD-614): an index leading with each foreign key column (migration 0094)
@@ -152,7 +154,8 @@ export const webhookSubscriptions = pgTable('webhook_subscriptions', {
   lastError: text('last_error').default(''),
   createdBy: integer('created_by').references(() => users.id),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow()
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
+  version: recordVersion(),
 }, (table) => ({
   idx_webhook_subs_active: index('idx_webhook_subs_active').on(table.isActive),
   // v9.0.449 (TD-614): an index leading with each foreign key column (migration 0094)

@@ -4,6 +4,7 @@ import { useAuth, useHasAnyPermission, useHasPermission } from '../contexts/Auth
 import { useDashboardCrm } from '../hooks/useDashboardCrm';
 import { dashboardLeadCapNotice, isOpenLead } from '../lib/crm/crmListPages';
 import { useDashboardDailyLogs } from '../hooks/useDashboardDailyLogs';
+import { MyWorkCard } from '../components/dashboard/MyWorkCard';
 import { PersonalBanner } from '../components/dashboard/PersonalBanner';
 import { CustomizableShortcuts } from '../components/dashboard/CustomizableShortcuts';
 import { InteractiveJalaliCalendar, CalendarEventItem } from '../components/dashboard/InteractiveJalaliCalendar';
@@ -144,6 +145,9 @@ export default function Dashboard() {
       <PersonalBanner user={user} onLogout={logout} />
 
       {birthdays.data && <MyBirthdayBanner answer={birthdays.data} firstName={(user.full_name || '').trim().split(/\s+/)[0] ?? ''} />}
+
+      {/* Package 8: what waits for this user today, by the keys of their role */}
+      <MyWorkCard viewer={{ permissions: userPermissions?.permissions, isAdmin: userPermissions?.isAdmin, role: user.role }} />
 
       {/* 2. Customizable Quick Shortcuts / User Workbench */}
       <CustomizableShortcuts user={user} userPermissions={userPermissions} />

@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { confirmAction } from '../ConfirmDialogHost';
 import { FolderTree, Plus, Edit2, Trash2, RotateCcw } from 'lucide-react';
-import { Category } from '../../types';
+import { Category, type CategoryForm } from '../../types';
 import { cn } from '../../utils';
 import { useHasPermission } from '../../contexts/AuthContext';
 import { DialogLayer } from '../common/DialogLayer';
@@ -127,10 +127,8 @@ interface CategoryModalProps {
   isOpen: boolean;
   onClose: () => void;
   isEditing?: boolean;
-  catForm: { name: string; prefix: string; type: string; defaultUnit: string };
-  setCatForm: React.Dispatch<
-    React.SetStateAction<{ name: string; prefix: string; type: string; defaultUnit: string }>
-  >;
+  catForm: CategoryForm;
+  setCatForm: React.Dispatch<React.SetStateAction<CategoryForm>>;
   isSaving: boolean;
   onSubmit: (e: React.FormEvent) => void;
 }

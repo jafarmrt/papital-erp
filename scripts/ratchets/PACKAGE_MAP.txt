@@ -78,6 +78,7 @@ G  scripts/check-version-sync.ts
 17 src/components/historyImport/**
 4  src/routes/accounting/treasury.routes.ts
 4  src/routes/accounting/pettyCash.schemas.ts
+4  src/routes/accounting/chequeClearingUndo.schemas.ts
 4  src/routes/accounting/statutoryRemittance.schemas.ts
 4  src/services/accounting/treasury/**
 4  src/services/accounting/treasury.service.ts
@@ -137,6 +138,7 @@ G  scripts/check-version-sync.ts
 1  src/lib/advisoryLock.ts
 1  src/lib/lockOrder.ts
 1  src/lib/occHelper.ts
+1  src/services/recordVersion.ts
 1  src/lib/memoryCache.ts
 1  src/lib/processErrorPolicy.ts
 1  src/lib/processTimezone.ts
@@ -418,6 +420,7 @@ G  scripts/check-version-sync.ts
 
 # ───────── ۱۶ داشبورد، تنظیمات، پوسته فرانت و میان‌بخشی تاریخ (I) ─────────
 16 src/routes/dashboard.routes.ts
+16 src/services/dashboard/**
 16 src/routes/social.routes.ts
 16 src/services/social/**
 16 src/routes/drafts.routes.ts

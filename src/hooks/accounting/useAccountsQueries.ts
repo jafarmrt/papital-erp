@@ -5,6 +5,7 @@ import type { Account, FinancialSummaryStats } from '../../types';
 import { ACCOUNTING_LIST_QUERY_OPTIONS, fetchAccountingList, silentMutationError, type AccountingListQueryOptions } from './accountingQueryConfig';
 import { invalidateAfterAccountChange } from './accountingInvalidation';
 import { READ_ON_EVERY_OPENING } from '../queries/readOnEveryOpening';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 /**
  * کدینگ حساب‌ها و خلاصه داشبورد مالی: خواندن با useQuery و ایجاد/ویرایش/حذف/کدینگ استاندارد با useMutation
@@ -68,7 +69,9 @@ export function useAccountMutations() {
       body: JSON.stringify(data),
     }),
     onSuccess,
-    onError: silentMutationError,
+    onError: (err) => {
+      if (isRecordConflict(err)) void onSuccess();
+    },
   });
 
   const deleteAccount = useMutation<unknown, unknown, number>({

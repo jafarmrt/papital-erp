@@ -6,6 +6,7 @@ import { accounts, bankAccounts, cheques, journalVouchers, treasuryTransactions,
 import { money } from '../../lib/money.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { miscContraAccountId } from '../fixtures/treasuryParty.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Package 4 (treasury and cheques), PR «الف» money and vouchers: real Express routes on PostgreSQL. Each test is red on
@@ -25,7 +26,7 @@ async function client(session?: Session) {
   return {
     get: (url: string) => request(app).get(url).set('Cookie', s.cookie),
     post: (url: string, body: object = {}) => request(app).post(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
-    put: (url: string, body: object = {}) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
+    put: async (url: string, body: object = {}) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(await openedNow(url, body)),
     del: (url: string) => request(app).delete(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken),
   };
 }

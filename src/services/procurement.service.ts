@@ -46,6 +46,7 @@ import {
 } from './procurement/requisitionConsolidation.js';
 import { actorDisplayName } from '../lib/auth/actorDisplayName.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
+import { assertRecordVersion } from './recordVersion.js';
 
 type DbClient = DbExecutor;
 
@@ -73,6 +74,7 @@ export interface UpdateRequisitionInput {
   requiredDate?: string;
   notes?: string;
   items?: RequisitionRowFields[];
+  version?: number;
 }
 
 export interface SplitOrderGroup {
@@ -332,6 +334,8 @@ export class ProcurementService {
           { status: existing.status }, 'REQUISITION_NOT_EDITABLE',
         );
       }
+
+      assertRecordVersion(locked, updates.version, `درخواست خرید ${existing.code}`);
 
       const storedRowIds = new Set((Array.isArray(existing.items) ? existing.items : []).map(row => String(row.id ?? '')).filter(Boolean));
       const rebuilt = updates.items === undefined ? null : await buildRequisitionRows(tx, updates.items, storedRowIds);

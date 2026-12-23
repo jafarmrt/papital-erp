@@ -3,6 +3,7 @@ import { eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, eventActionRules, notifications } from '../../db/schema.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Package 15 (events and integrations), TD-712 / B15-10 (decision t4 a): the rule actions «workflow_trigger» (did nothing,
@@ -24,8 +25,8 @@ export async function runRetiredRuleActionTests(shouldRun: (id: string, ...extra
     const { getTestApp, getAdminSession } = await import('../fixtures/httpTestHelper.js');
     const app = await getTestApp();
     const admin = await getAdminSession();
-    const send = (method: 'post' | 'put', url: string, body: object) =>
-      request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body);
+    const send = async (method: 'post' | 'put', url: string, body: object) =>
+      request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(method === 'put' ? await openedNow(url, body) : body);
     const wrong: string[] = [];
 
     // 1. stored rules of the removed types (inactive, as they are on an upgraded database) and another active rule

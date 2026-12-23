@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 719
+تعداد مسیرها: 721
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -38,6 +38,7 @@
 | PUT | `/api/accounting/cheques/:id/allocations` | accounting.cheques |
 | PATCH | `/api/accounting/cheques/:id/status` | accounting.cheques |
 | PUT | `/api/accounting/cheques/:id/status` | accounting.cheques |
+| POST | `/api/accounting/cheques/:id/undo-clearing` | accounting.cheque_undo_clearing |
 | GET | `/api/accounting/control-accounts` | accounting.vouchers |
 | GET | `/api/accounting/doc-signatures` | accounting.reports \| accounting.view \| documents.view |
 | POST | `/api/accounting/fiscal-closing/execute` | accounting.fiscal_close |
@@ -168,6 +169,7 @@
 | GET | `/api/daily-logs/stats` | daily_logs.view |
 | GET | `/api/daily-logs/summary-report` | daily_logs.manage_all |
 | GET | `/api/dashboard-bi-stats` | reports.view \| warehouse.view |
+| GET | `/api/dashboard/my-work` | login-only |
 | GET | `/api/documents` | documents.view \| documents.create \| documents.edit \| audit.view |
 | POST | `/api/documents` | documents.create \| documents.finalize \| warehouse.in \| warehouse.out \| audit.apply \| warehouse.production_receipt |
 | DELETE | `/api/documents/:id` | documents.delete \| documents.void_stock |

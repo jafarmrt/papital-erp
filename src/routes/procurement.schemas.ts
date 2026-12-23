@@ -5,6 +5,7 @@ import { REQUISITION_MAX_ROWS, REQUISITION_PRIORITIES } from '../lib/procurement
 import {
   PROCUREMENT_LIST_DEFAULT_LIMIT, PROCUREMENT_LIST_MAX_LIMIT, PROCUREMENT_ORDER_STATUS_FILTERS, REQUISITION_STATUS_FILTER_KEYS,
 } from '../lib/procurement/procurementLists.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 // ==========================================
 // Zod Validation Schemas (TD-161 Remediation)
@@ -82,6 +83,7 @@ export const updateRequisitionSchema = z.object({
     id: z.string().regex(/^\d+$/, 'شناسه نامعتبر است')
   }),
   body: z.object({
+    version: recordVersionInput,
     projectId: positiveIdOrNull,
     title: requisitionTitle.optional(),
     priority: z.enum(REQUISITION_PRIORITIES).optional(),

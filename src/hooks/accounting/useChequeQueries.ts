@@ -68,12 +68,18 @@ export function useChequeMutations() {
     ...common,
   });
 
+  // v12: «لغو وصول» of a cheque marked cleared by mistake
+  const undoChequeClearing = useMutation<unknown, unknown, { id: number; reason: string; version: number }>({
+    mutationFn: ({ id, reason, version }) => fetchJson(`/accounting/cheques/${id}/undo-clearing`, { method: 'POST', body: JSON.stringify({ reason, version }) }),
+    ...common,
+  });
+
   const deleteCheque = useMutation<unknown, unknown, number>({
     mutationFn: (id) => fetchJson(`/accounting/cheques/${id}`, { method: 'DELETE' }),
     ...common,
   });
 
-  return { createCheque, updateChequeStatus, deleteCheque };
+  return { createCheque, updateChequeStatus, undoChequeClearing, deleteCheque };
 }
 
 export interface ChequeReconciliationRow {

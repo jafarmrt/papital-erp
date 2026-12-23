@@ -47,6 +47,7 @@ export type PurchaseRequisitionItem = PurchaseRequisitionItemRow;
 
 export interface PurchaseRequisition {
   id: number;
+  version?: number;
   code: string;
   title: string;
   projectId?: number | null;
