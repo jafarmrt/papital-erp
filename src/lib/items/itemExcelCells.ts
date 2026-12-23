@@ -1,4 +1,4 @@
-import { DECIMAL_PATTERN, normalizeGroupedDecimalString } from '../numericInput.js';
+import { DECIMAL_INPUT_MAX_WHOLE_DIGITS, DECIMAL_PATTERN, normalizeGroupedDecimalString } from '../numericInput.js';
 
 /**
  * v10.0.1 (TD-1010): خواندن سلول نوع ردیف اکسل کالا، مشترک سرور (`itemExcelRow.ts`) و
@@ -60,16 +60,18 @@ export function newItemTypeOf(typeCell: ItemExcelType | undefined, typeFilter: s
  * عدد نخستین سلول پرِ این سرستون‌ها: عدد اکسل همان عدد؛ متن با ارقام فارسی یا عربی، ممیز «٫» و جداکننده هزارگان خوانده
  * می‌شود؛ متن دیگر خطای ردیف با نام ستون. سلول خالی `undefined` است (برای کالای موجود یعنی بی‌تغییر).
  */
-export function parseNumberCell(row: Record<string, unknown>, headers: readonly string[]): CellResult<number> {
+export function parseNumberCell(row: Record<string, unknown>, headers: readonly string[], options: { nonNegative?: boolean } = {}): CellResult<number> {
   const header = firstFilledColumn(row, headers);
   if (!header) return {};
   const raw = row[header];
-  if (typeof raw === 'number') {
-    if (Number.isFinite(raw)) return { value: raw };
-  } else {
-    // v11 phase 3.1 (M4): a misplaced group separator («12,5») is not a number, as in every form
-    const text = normalizeGroupedDecimalString(String(raw));
-    if (DECIMAL_PATTERN.test(text)) return { value: Number(text) };
+  // v11 phase 3.1 (M4): a misplaced group separator («12,5») is not a number, as in every form
+  const text = typeof raw === 'number' ? '' : normalizeGroupedDecimalString(String(raw));
+  const value = typeof raw === 'number' ? raw : DECIMAL_PATTERN.test(text) ? Number(text) : NaN;
+  if (Number.isFinite(value)) {
+    // v12 full review, package 5: the columns hold 14 whole digits; one such cell used to stop the whole file without its row
+    if (Math.abs(value) >= 10 ** DECIMAL_INPUT_MAX_WHOLE_DIGITS) return { error: `عدد ستون «${header}» بیش از ۱۴ رقم دارد. ردیف ثبت نشد.` };
+    if (options.nonNegative && value < 0) return { error: `عدد ستون «${header}» منفی است. ردیف ثبت نشد.` };
+    return { value };
   }
   return { error: `«${String(raw).trim()}» در ستون «${header}» عدد نیست. ردیف ثبت نشد.` };
 }

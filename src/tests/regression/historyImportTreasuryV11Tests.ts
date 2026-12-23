@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { accounts, bankAccounts, pieceworkPayrolls } from '../../db/schema.js';
+import { accounts, appSettings, bankAccounts, historyImportRefs, pieceworkPayrolls } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { BankAccountService } from '../../services/accounting/treasury/bankAccount.service.js';
 import { VoucherService } from '../../services/accounting/voucher.service.js';
@@ -19,6 +19,7 @@ import { brief, ok, world } from './receiptsOnInvoicesV11Tests.js';
 
 const URL = '/api/accounting/treasury/history-import';
 const SHEET = 'دریافت و پرداخت';
+const RATE_COLUMN = 'نرخ تسعیر';
 
 type Admin = Awaited<ReturnType<typeof sandboxAdminClient>>;
 
@@ -38,13 +39,13 @@ const balanceOf = async (id: number) => {
 };
 
 /** A bank account with its own ledger account under 1003 and no balance */
-export async function emptyBank(): Promise<number> {
+export async function emptyBank(currency = 'IRR'): Promise<number> {
   const [parent] = await orm.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.code, '1003'), eq(accounts.isDeleted, 0)));
   const code = `1003${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 90 + 10)}`;
   const [ledger] = await orm.insert(accounts).values({
     code, name: 'بانک خالی آزمون ورود سابقه', level: 'subsidiary', parentId: parent?.id ?? null, accountType: 'asset', nature: 'debit', isSystem: 0, isActive: 1, isDeleted: 0,
   }).returning({ id: accounts.id });
-  const bank = await BankAccountService.createBankAccount({ title: `بانک خالی ${code}`, type: 'bank', accountId: ledger.id, initialBalance: 0, currency: 'IRR', openingDate: '2026-03-21' });
+  const bank = await BankAccountService.createBankAccount({ title: `بانک خالی ${code}`, type: 'bank', accountId: ledger.id, initialBalance: 0, currency, openingDate: '2026-03-21' });
   return bank.id;
 }
 
@@ -245,6 +246,64 @@ export async function runHistoryImportTreasuryV11Tests(shouldRun: ShouldRun): Pr
       if (!ok(fixed) || !(fixed.body as TreasuryImportResult).committed) problems.push(`the fixed post with the same key answered ${brief(fixed)}, expected committed`);
       if (problems.length > 0) throw new Error(problems.join(' | '));
       return 'concurrent posts record the file once; money that arrived later never pays an earlier row';
+    }));
+  }
+
+  const foreign = 'reg_history_import_foreign_rate_v12';
+  if (shouldRun(foreign, 'history_import', 'treasury', 'currency', 'package5', 'full-review')) {
+    await runCase(results, foreign, 'v12 full review (package 5): a history row on a foreign account is posted at the rate its own row names, not at the rate saved today; without one it is refused, and a rial row needs none', () => inFiscalSandbox(async () => {
+      const problems: string[] = [];
+      const admin = await sandboxAdminClient();
+      const misc = await miscContraAccountId();
+      // today's rate, which every row of the old file took before
+      await orm.insert(appSettings).values({ key: 'exchange_rate_eur', value: '2500000' }).onConflictDoUpdate({ target: appSettings.key, set: { value: '2500000' } });
+      const [euro, secondEuro, rial] = [await emptyBank('EUR'), await emptyBank('EUR'), await emptyBank()];
+      const other = { partyType: 'other', partyName: 'واریز', contraAccountId: misc } as const;
+      const file = (rate?: string): TreasuryImportRow[] => [
+        { rowNo: 2, sheet: SHEET, date: '1405-02-01', kind: 'receipt', bankAccountId: euro, amount: '300', rate, ...other },
+        { rowNo: 3, sheet: SHEET, date: '1405-02-02', kind: 'transfer', bankAccountId: euro, toBankAccountId: secondEuro, amount: '200', rate },
+        { rowNo: 4, sheet: SHEET, date: '1405-02-03', kind: 'payment', bankAccountId: euro, amount: '50', rate, ...other },
+        { rowNo: 5, sheet: SHEET, date: '1405-02-03', kind: 'receipt', bankAccountId: rial, amount: '900000', ...other },
+      ];
+      const before = await footprint();
+      for (const rate of [undefined, '0', 'abc']) {
+        const refused = await post(admin, file(rate), true);
+        const read = [2, 3, 4].map(n => rowOf(refused, n));
+        if (refused.committed || read.some(r => r?.status !== 'error' || !String(r?.message).includes(RATE_COLUMN))) problems.push(`rate ${JSON.stringify(rate)}: ${JSON.stringify(refused.rows)}, expected three rows asking for the rate column`);
+        if (rowOf(refused, 5)?.status !== 'ok') problems.push(`the rial row reads ${JSON.stringify(rowOf(refused, 5))}, expected ok without a rate`);
+      }
+      const written = sameFootprint(before, await footprint());
+      if (written.length > 0) problems.push(`the refused files left ${written.join(', ')}`);
+
+      const posted = await post(admin, file('1800000.5'), true);
+      if (!posted.committed) problems.push(`the file with its rates reads ${JSON.stringify(posted.rows)}`);
+      const rates = (await orm.execute(sql`
+        SELECT t.type, trim_scale(t.exchange_rate)::text AS row_rate, string_agg(DISTINCT trim_scale(i.exchange_rate)::text, ',') AS line_rates
+          FROM treasury_transactions t LEFT JOIN journal_voucher_items i ON i.voucher_id = t.voucher_id AND i.currency = 'EUR' AND i.is_deleted = 0
+         WHERE t.bank_account_id IN (${euro}, ${secondEuro}) GROUP BY t.id, t.type, t.exchange_rate ORDER BY t.id`)).rows as Array<{ type: string; row_rate: string; line_rates: string }>;
+      if (rates.length !== 4 || rates.some(r => r.row_rate !== '1800000.5' || r.line_rates !== '1800000.5')) problems.push(`the posted rates are ${JSON.stringify(rates)}, expected 1800000.5 on four rows and their voucher lines`);
+      if (await balanceOf(euro) !== 50 || await balanceOf(secondEuro) !== 200 || await balanceOf(rial) !== 900_000) problems.push(`balances ${await balanceOf(euro)}, ${await balanceOf(secondEuro)}, ${await balanceOf(rial)}`);
+
+      // a euro receipt settles the euro invoice of its customer, beside an older open rial one
+      const w = await world(admin);
+      const rialInvoice = await w.doc('invoice', w.customer, 1_000_000, 'final', { date: '2026-04-10' });
+      const euroInvoice = await w.doc('invoice', w.customer, 100, 'final', { date: '2026-04-12', currency: 'EUR', exchangeRate: 1800000 });
+      const settling = await post(admin, [{ rowNo: 7, sheet: SHEET, date: '1405-02-10', kind: 'receipt', bankAccountId: euro, amount: '40', rate: '1800000', partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true }], true);
+      const [rialParts, euroParts] = [(await w.state(rialInvoice)).parts, (await w.state(euroInvoice)).parts];
+      if (!settling.committed || rialParts.length !== 0 || euroParts.length !== 1 || rowOf(settling, 7)?.settled?.[0]?.amount !== 40) problems.push(`a euro receipt of a customer with an open rial invoice: ${JSON.stringify(settling.rows)}, parts ${JSON.stringify([rialParts, euroParts])}`);
+      // naming the rial invoice is refused, instead of settling another one
+      await orm.insert(historyImportRefs).values({ kind: 'sales_invoice', excelRef: '61', documentId: rialInvoice });
+      const named = await post(admin, [{ rowNo: 9, sheet: SHEET, date: '1405-02-12', kind: 'receipt', bankAccountId: euro, amount: '10', rate: '1800000', partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true, invoiceRef: '61' }], false);
+      if (rowOf(named, 9)?.status !== 'error' || !rowOf(named, 9)?.message?.includes('ارز فاکتور «61»')) problems.push(`a euro receipt that names the rial invoice: ${JSON.stringify(named.rows)}`);
+      // and the other way: a rial receipt that names the euro invoice does not pay the rial one
+      await orm.insert(historyImportRefs).values({ kind: 'sales_invoice', excelRef: '62', documentId: euroInvoice });
+      const namedEuro = await post(admin, [{ rowNo: 10, sheet: SHEET, date: '1405-02-12', kind: 'receipt', bankAccountId: rial, amount: '500000', partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true, invoiceRef: '62' }], false);
+      if (rowOf(namedEuro, 10)?.status !== 'error' || !rowOf(namedEuro, 10)?.message?.includes('ارز فاکتور «62»')) problems.push(`a rial receipt that names the euro invoice: ${JSON.stringify(namedEuro.rows)}`);
+      // the cell of a rial row is sent as written and never read
+      const remark = await post(admin, [{ ...file()[3], rowNo: 8, date: '1405-02-11', rate: 'یادداشت '.repeat(20) }], false);
+      if (rowOf(remark, 8)?.status !== 'ok') problems.push(`a remark in the rate cell of a rial row: ${JSON.stringify(remark.rows)}`);
+      if (problems.length > 0) throw new Error(problems.join(' | '));
+      return 'a receipt, a transfer and a payment of a euro account posted at the rate of their rows; without it refused; a euro receipt settled the euro invoice';
     }));
   }
 

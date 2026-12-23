@@ -64,10 +64,13 @@ case "$1" in
   listremotes) echo "papital-crypt: \${FAKE_REMOTE_TYPE:-crypt}"; echo "gdrive: drive" ;;
   copyto)
     [ "\${FAKE_RCLONE_FAIL:-}" != "copy" ] || exit 1
-    cp "$2" "$FAKE_REMOTE_DIR/\${3##*/}" ;;
+    # like rclone, a copy keeps the time of its file
+    n="\${3##*/}"; cp -p "$2" "$FAKE_REMOTE_DIR/\${n##*:}" ;;
   lsl)
     for f in "$FAKE_REMOTE_DIR"/*; do [ -f "$f" ] && printf '%9d 2026-10-09 02:30:00.000000000 %s\\n' "$(stat -c %s "$f")" "\${f##*/}"; done; true ;;
-  delete) ;;
+  delete)
+    # delete <remote> --min-age <N>d --include <pattern>
+    days="\${4%d}"; find "$FAKE_REMOTE_DIR" -type f -name "$6" -mmin "+$((days * 1440))" -delete ;;
   *) exit 1 ;;
 esac
 `;
@@ -114,6 +117,31 @@ describe('offsite_backup_carries_secrets_key_td_957: the daily backup and the .e
     expect(calls).toContain('papital-crypt:erp/erp_daily_20261009_023000.env');
     expect(calls).toMatch(/^delete papital-crypt:erp\/ --min-age 30d --include erp_daily_\*$/m);
     expect(fs.readFileSync(path.join(s.backupDir, '.last_offsite_ok'), 'utf8')).toMatch(/^\d+ erp_daily_20261009_023000\n$/);
+    fs.rmSync(s.dir, { recursive: true, force: true });
+  });
+
+  it('a .env last edited before the retention window stays on the remote, and older copies still age out', () => {
+    const s = offsiteSetup('BACKUP_RCLONE_REMOTE=papital-crypt:\nOFFSITE_RETENTION_DAYS=30\n');
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+    fs.utimesSync(path.join(s.appDir, '.env'), daysAgo(45), daysAgo(45));
+    const old = path.join(s.remoteDir, 'erp_daily_20260801_023000.dump.gz');
+    fs.writeFileSync(old, 'old');
+    fs.utimesSync(old, daysAgo(45), daysAgo(45));
+    const r = offsite(s);
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+    expect(fs.readdirSync(s.remoteDir)).toContain('erp_daily_20261009_023000.env');
+    expect(fs.existsSync(old)).toBe(false);
+    fs.rmSync(s.dir, { recursive: true, force: true });
+  });
+
+  it('a new copy the retention takes away is a failure, never reported as complete', () => {
+    const s = offsiteSetup('BACKUP_RCLONE_REMOTE=papital-crypt:\nOFFSITE_RETENTION_DAYS=30\n');
+    const before = new Date(Date.now() - 45 * 86_400_000);
+    fs.utimesSync(`${s.base}.manifest`, before, before);
+    const r = offsite(s);
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('after the retention');
+    expect(fs.existsSync(path.join(s.backupDir, '.last_offsite_ok'))).toBe(false);
     fs.rmSync(s.dir, { recursive: true, force: true });
   });
 

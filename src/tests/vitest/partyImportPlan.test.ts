@@ -168,7 +168,7 @@ describe('the numbers of one phone field', () => {
     for (const written of ['02177777777 داخلی 101، 102', '+982177777777 داخلي 1234، 1235', '+98 21 77777777-1234', '+98 21 77777777 (1234)', '021 77777777 ext.12']) {
       expect(phoneNumbersOf(written).map(numberKey)).toEqual(['2177777777']);
     }
-    for (const written of ['021-4444-4444, 12', '021/4444/4444، 12 و 13', '021-44444444 (101، 102)', '02144444444-101, 102', '02144444444/101، 102', 'دفتر، 02144444444، 12', '021، 44444444، 12']) expect(phoneNumbersOf(written).map(numberKey)).toEqual(['2144444444']);
+    for (const written of ['021-4444-4444, 12', '021/4444/4444، 12 و 13', '021-44444444 (101، 102)', '02144444444-101, 102', '02144444444/101، 102', 'دفتر، 02144444444، 12', '021، 44444444، 12', '02144444444-101، دفتر', '021-44444444، دفتر']) expect(phoneNumbersOf(written).map(numberKey)).toEqual(['2144444444']);
     for (const written of ['0912/111/11/11', '+98/912/111/1111', '+98 912 111 11 - 11', '0098-912-1111-111']) expect(numberKey(written)).toBe('9121111111');
     for (const written of ['0086-138-1234-5678', '0044-7911-123-456', '0033-6-12-34-56-78', '+86 138 1234 5678']) expect(numberKey(written)).toBe(numberKey(written.replace(/[- ]/g, '')));
     for (const written of ['0912/1111111', '0912 111 - 1111', '0098-912-111-1111', '0912 - 111 - 1111']) expect(numberKey(written)).toBe('9121111111');

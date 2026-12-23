@@ -3,7 +3,7 @@ import { ShoppingCart, FileText, CheckCircle2, AlertCircle, X, Loader2, Check } 
 import { toast } from 'react-hot-toast';
 import { ProductionProject, PurchaseListItem, Item } from '../../types';
 import { fetchJson } from '../../api';
-import { errorMessageOf, formatPersianPrice, getTodayIsoDate, toPersianDigits, formatPersianCode } from '../../utils';
+import { errorMessageOf, formatPersianNumber, formatPersianPrice, getTodayIsoDate, toPersianDigits, formatPersianCode } from '../../utils';
 import { useSupplierSelectOptions } from '../../hooks/useEntitySelectors';
 import { useWarehousesQuery } from '../../hooks/queries/useSettingsQueries';
 import { useHasAnyPermission } from '../../contexts/AuthContext';
@@ -14,9 +14,14 @@ import { RequisitionHeaderFields } from '../procurement/RequisitionHeaderFields'
 import { ProjectDirectOrderFields } from './ProjectDirectOrderFields';
 import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { findProjectItemMatch } from '../../lib/projects/projectItemMatch';
+import { MATERIAL_QTY_PLACES } from '../../lib/projects/materialQuantity';
+import { quantityInUnit, sameUnit } from '../../lib/units/standardUnits';
+import { purchaseQtyInUnit, purchaseQtyOf } from './projectPurchaseList';
 import { SearchableSelect } from '../SearchableSelect';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { DonatedLineTick } from '../common/DonatedLineTick';
+import { unsaidFreeLineError } from '../../lib/transactions/donatedLines';
 
 interface CreatePurchaseOrderModalProps {
   isOpen: boolean;
@@ -33,10 +38,34 @@ interface OrderItemRow {
   itemName: string;
   matchedItemId: number | null;
   matchedItemName: string;
-  quantity: number;
+  /** in `unit`; null while the project's need can't be turned into the item's unit, so the buyer types it */
+  quantity: number | null;
+  /** the stock item's unit once an item is chosen: an order is always written in it */
   unit: string;
+  /** the project's need in the unit the material is written in, when that is another unit */
+  needText: string;
+  /** the size of the two units, when the row's stored conversion says something else */
+  rateWarning: string;
   unitPrice: number;
+  donated?: boolean;
   isSelected: boolean;
+}
+
+/** v12 full review, package 5: the order's quantity and unit of a purchase line for the stock item it is bought as */
+function orderQuantity(line: PurchaseListItem, item: Item | undefined): Pick<OrderItemRow, 'quantity' | 'unit' | 'needText' | 'rateWarning'> {
+  const need = purchaseQtyOf(line);
+  const itemUnit = String(item?.unit ?? '').trim() || need.unit;
+  const own = { qty: line.toPurchaseQty, unit: line.unit };
+  const quantity = purchaseQtyInUnit(line, itemUnit) || null;
+  const bySize = quantityInUnit(own.qty, own.unit, itemUnit);
+  const contradicts = quantity !== null && bySize !== null && Math.abs(bySize - quantity) > Math.max(0.001, bySize * 0.01);
+  const amount = (qty: number, unit: string) => `${formatPersianNumber(qty, MATERIAL_QTY_PLACES)} ${unit}`;
+  return {
+    quantity,
+    rateWarning: contradicts ? `ضریب تبدیل این ردیف درست نیست: ${amount(own.qty, own.unit)} برابر ${amount(bySize, itemUnit)} است. مقدار خرید را اصلاح کنید.` : '',
+    unit: itemUnit,
+    needText: sameUnit(own.unit, itemUnit) ? '' : amount(own.qty, own.unit),
+  };
 }
 
 export function CreatePurchaseOrderModal({
@@ -78,22 +107,11 @@ export function CreatePurchaseOrderModal({
 
   // Filter items that actually have shortfalls
   const initialRows = useMemo(() => {
-    const shortfalls = purchaseList.filter(i => 
-      (i.convertedToPurchaseQty !== undefined && i.convertedToPurchaseQty > 0) || 
-      (i.toPurchaseQty !== undefined && i.toPurchaseQty > 0)
-    );
-
-    return shortfalls.map((item): OrderItemRow => {
+    return purchaseList.filter(line => purchaseQtyOf(line).qty > 0).map((item): OrderItemRow => {
       // Find matching item in warehouseItems
       const matched = findProjectItemMatch({ code: item.itemCode, name: item.itemName }, warehouseItems);
 
-      const qty = item.convertedToPurchaseQty !== undefined && item.convertedToPurchaseQty > 0
-        ? item.convertedToPurchaseQty
-        : (item.toPurchaseQty || 0);
-
-      const unit = (item.convertedToPurchaseQty !== undefined && item.convertedToPurchaseQty > 0)
-        ? (item.convertedUnit || item.unit)
-        : item.unit;
+      const ordered = orderQuantity(item, matched);
 
       const price = (matched as any)?.purchase_price || (matched as any)?.unit_price || matched?.weightedAverageCost || matched?.weighted_average_cost || 0;
 
@@ -103,10 +121,9 @@ export function CreatePurchaseOrderModal({
         itemName: item.itemName,
         matchedItemId: matched ? matched.id : null,
         matchedItemName: matched ? matched.name : '',
-        quantity: qty,
-        unit,
+        ...ordered,
         unitPrice: price,
-        isSelected: !!matched // Auto-select if matched in warehouse catalog
+        isSelected: !!matched && ordered.quantity !== null // Auto-select if matched in warehouse catalog
       };
     });
   }, [purchaseList, warehouseItems]);
@@ -125,7 +142,7 @@ export function CreatePurchaseOrderModal({
   };
 
   const handleSelectAll = (select: boolean) => {
-    setOrderRows(prev => prev.map(r => ({ ...r, isSelected: r.matchedItemId ? select : false })));
+    setOrderRows(prev => prev.map(r => ({ ...r, isSelected: r.matchedItemId && r.quantity !== null ? select : false })));
   };
 
   const handleUpdateRow = (index: number, field: keyof OrderItemRow, value: any) => {
@@ -138,24 +155,32 @@ export function CreatePurchaseOrderModal({
 
     setOrderRows(prev => prev.map((r, i) => {
       if (i !== index) return r;
+      const line = purchaseList.find(l => l.id === r.id);
+      const ordered = line ? orderQuantity(line, selectedItem) : { quantity: null, unit: selectedItem.unit, needText: '', rateWarning: '' };
       return {
         ...r,
+        ...ordered,
         matchedItemId: selectedItem.id,
         matchedItemName: selectedItem.name,
         itemCode: selectedItem.code,
         unitPrice: (selectedItem as any)?.purchase_price || (selectedItem as any)?.unit_price || selectedItem.weightedAverageCost || selectedItem.weighted_average_cost || r.unitPrice,
-        isSelected: true
+        isSelected: ordered.quantity !== null
       };
     }));
   };
 
   const selectedRows = orderRows.filter(r => r.isSelected && r.matchedItemId);
-  const totalEstimatedCost = selectedRows.reduce((sum, r) => sum + (r.quantity * r.unitPrice), 0);
+  const totalEstimatedCost = selectedRows.reduce((sum, r) => sum + ((r.quantity ?? 0) * r.unitPrice), 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedRows.length === 0) {
       toast.error('لطفاً حداقل یک قلم کالای دارای شناسه انبار را برای خرید انتخاب کنید.');
+      return;
+    }
+    const withoutQuantity = selectedRows.find(r => !(Number(r.quantity) > 0));
+    if (withoutQuantity) {
+      toast.error(`مقدار خرید «${withoutQuantity.itemName}» را به ${withoutQuantity.unit} بنویسید.`);
       return;
     }
     if (mode === 'requisition' && !title.trim()) {
@@ -172,6 +197,11 @@ export function CreatePurchaseOrderModal({
       toast.error('انبار مقصد سفارش را از فهرست انتخاب کنید.');
       return;
     }
+    const freeLineError = mode === 'direct_document' ? unsaidFreeLineError(selectedRows) : null;
+    if (freeLineError) {
+      toast.error(freeLineError);
+      return;
+    }
 
     setIsSubmitting(true);
     const lines: ProjectOrderLine[] = selectedRows.map(r => ({
@@ -181,6 +211,7 @@ export function CreatePurchaseOrderModal({
       unit: r.unit,
       quantity: Number(r.quantity),
       unitPrice: Number(r.unitPrice || 0),
+      donated: r.donated,
     }));
     const orderedIds = selectedRows.map(r => r.id);
     const projectLabel = project.project_code || project.title;
@@ -424,14 +455,21 @@ export function CreatePurchaseOrderModal({
                         <td className="p-2.5 text-center">
                           <div className="flex items-center justify-center gap-1">
                             <DecimalInput
-                              min="0.1"
+                              min="0.0001"
                               step="any"
+                              aria-label={`مقدار خرید ${row.itemName}`}
                               value={row.quantity}
-                              onValueChange={(v) => handleUpdateRow(idx, 'quantity', Number(v))}
+                              onValueChange={(v) => handleUpdateRow(idx, 'quantity', v === '' ? null : Number(v))}
                               className="w-20 p-1 border border-slate-300 rounded text-center font-mono font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-amber-500"
                             />
                             <span className="text-slate-600">{row.unit}</span>
                           </div>
+                          {row.needText && (
+                            <p className={`mt-1 text-[11px] ${row.quantity === null ? 'font-bold text-rose-700' : 'text-slate-500'}`}>
+                              نیاز پروژه {row.needText} است{row.quantity === null ? `؛ مقدار خرید را به ${row.unit} بنویسید` : ''}
+                            </p>
+                          )}
+                          {row.rateWarning && <p role="alert" className="mt-1 text-xs font-bold text-rose-700">{row.rateWarning}</p>}
                         </td>
                         <td className="p-2.5 text-center">
                           <FinancialAmountInput
@@ -444,9 +482,12 @@ export function CreatePurchaseOrderModal({
                             containerClassName="w-full border border-slate-300 rounded focus-within:ring-1 focus-within:ring-amber-500"
                             inputClassName="p-1 text-center font-mono text-slate-900"
                           />
+                          {mode === 'direct_document' && row.isSelected && (
+                            <DonatedLineTick line={row} onChange={donated => handleUpdateRow(idx, 'donated', donated)} />
+                          )}
                         </td>
                         <td className="p-2.5 text-center font-mono font-bold text-slate-900">
-                          {formatPersianPrice(row.quantity * row.unitPrice)}
+                          {formatPersianPrice((row.quantity ?? 0) * row.unitPrice)}
                         </td>
                       </tr>
                     ))}

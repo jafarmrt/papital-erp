@@ -7,6 +7,7 @@ import { FiscalPeriodService } from '../../services/accounting/fiscalPeriod.serv
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, inFiscalSandbox, runCase, sandboxAdminClient, sandboxClientWith } from './fiscalClosingTests.js';
 import { brief, codeOf, ok, tagOf, world } from './receiptsOnInvoicesV11Tests.js';
+import { importItemFile } from '../fixtures/itemImport.js';
 
 /**
  * v11 phase 7.2 (findings F1 to F6 of the v11 full test, card ت۶۲): a direct link goes only to an issued document; what a
@@ -118,7 +119,7 @@ export async function runClosingFindingsV11Tests(shouldRun: ShouldRun): Promise<
       const importOne = async (suffix: string) => {
         // a raw material code is a prefix and a two- or three-digit number
         const code = `XL${tagOf()}-${suffix}`;
-        const res = await admin.post('/api/items/unified-import', { rows: [
+        const res = await importItemFile(admin.post, { rows: [
           { 'کد کالا': code, 'نام محصول': `کالای اکسل ${code}`, 'نوع': 'ماده اولیه', 'میانگین موزون بها': 1000, 'موجودی کل': 5 },
         ] });
         const [row] = (await orm.execute(sql`SELECT id, current_stock::text AS stock FROM items WHERE code = ${code} AND is_deleted = 0`)).rows as Array<{ id: number; stock: string }>;

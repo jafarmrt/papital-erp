@@ -129,6 +129,9 @@ export const pickListIdsString = z.string()
   .refine(v => v.split(',').every(withinPgInt), 'شناسه بزرگ‌تر از حد مجاز است')
   .transform(v => pickListIds(v.split(',')));
 
+/** v12: the items whose zero-price lines the user confirms as donated goods while a receipt or order is finalized */
+export const donatedItemIdsInput = z.array(z.number().int().positive()).max(500).optional();
+
 export const paramsIdSchema = z.object({
   params: z.object({
     id: numericIdString

@@ -3,7 +3,7 @@ import { QueryWrapper } from './helpers/queryWrapper';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { buildMaterialAvailabilityView, type AvailabilityStockItem, type MaterialAvailabilityReport } from '../../lib/projects/materialAvailability';
 import type { DeliveryCostReport } from '../../lib/projects/deliveryCostSuggestion';
-import { buildSectionPurchaseList, sectionPurchaseRows } from '../../components/project/projectInventoryUtils';
+import { buildSectionPurchaseList, sectionPurchaseRows } from '../../components/project/projectPurchaseList';
 
 type FetchOpts = { method?: string; body?: string; signal?: AbortSignal };
 type Route = (url: string, opts?: FetchOpts) => unknown;

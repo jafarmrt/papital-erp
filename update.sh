@@ -103,7 +103,12 @@ BUILD_DIR=""
 # root never writes into those folders by path (the user could put a link there), its jobs run as that user
 UPDATE_SERVICE_USER="$(update_service_user "$SERVICE_NAME")"
 as_service_user() {
-  if [ "$(id -u)" -eq 0 ] && [ "$UPDATE_SERVICE_USER" != root ]; then runuser -u "$UPDATE_SERVICE_USER" -- "$@"; else "$@"; fi
+  # with that user's own home: rclone reads the configuration of the off-server copy there (runuser keeps root's)
+  if [ "$(id -u)" -eq 0 ] && [ "$UPDATE_SERVICE_USER" != root ]; then
+    runuser -u "$UPDATE_SERVICE_USER" -- env HOME="$(getent passwd "$UPDATE_SERVICE_USER" | cut -d: -f6)" "$@"
+  else
+    "$@"
+  fi
 }
 BUILD_SWAPPED=0
 

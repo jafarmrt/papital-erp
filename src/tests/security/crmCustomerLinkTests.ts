@@ -73,7 +73,7 @@ export async function runCrmCustomerLinkTests(shouldRun: (id: string, ...extra: 
     customerIds.push(d.id);
     const direct = await send(crmOnly, 'put', `/api/customers/${d.id}`, { name: `شرکت دیگر ${tag}`, phone: q, version: d.version });
     if (direct.status !== 403) wrong.push(`direct edit of the party with a CRM-only role returned ${direct.status}, not 403`);
-    const viaLead = await send(crmOnly, 'post', '/api/crm/leads', { title: `فرصت ${tag}-۲`, company: `شرکت دیگر ${tag}`, customerName: 'آقای ب', phone: q, expectedCloseDate: today });
+    const viaLead = await send(crmOnly, 'post', '/api/crm/leads', { title: `فرصت ${tag}-۲`, company: `شرکت دیگر ${tag}`, customerName: 'آقای ب', phone: q, expectedCloseDate: today, partyDecision: { choice: 'same', partyId: d.id } });
     if (viaLead.status !== 201) throw new Error(`creating a sales file with a CRM-only role returned ${viaLead.status}`);
     leadIds.push(viaLead.body.id);
     const dNow = await customerRow(d.id);

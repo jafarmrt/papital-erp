@@ -136,6 +136,8 @@ export interface ProjectInventoryControlSectionData {
 
 export interface PurchaseListItem {
   id: string;
+  /** v12 full review, package 5: the section rows of this line (`purchaseRowId`), so a status change reaches exactly them */
+  rowIds?: string[];
   itemCode: string;
   itemName: string;
   category: string;

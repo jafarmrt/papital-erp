@@ -122,7 +122,6 @@ const PLAIN_DECIMAL_INPUTS: Record<string, number> = {
   'components/piecework/PieceworkBatchLogRows.tsx': 1,
   'components/piecework/PieceworkLogModal.tsx': 1,
   'components/procurement/RequisitionDecimalInput.tsx': 1,
-  'components/procurement/SplitOrderModal.tsx': 1,
   'components/workflow/WorkflowDesignerCanvas.tsx': 3,
 };
 

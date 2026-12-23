@@ -7573,7 +7573,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         logIds.push(...badIds);
         violations.push('work log date 31 Mehr was accepted');
       } catch { /* انتظار: 422 */ }
-      await PieceworkService.recordTaskRateHistory({ taskId: task.id, newRate: 1000, changeType: 'create', username: 'ERP-TEST-MARKER' });
+      await PieceworkService.recordTaskRateHistory({ taskId: task.id, newRate: 1000, changeType: 'create', username: 'ERP-TEST-MARKER' }, orm);
       const [rate] = await orm.select({ d: pieceworkTaskRateHistory.effectiveDate }).from(pieceworkTaskRateHistory).where(eq(pieceworkTaskRateHistory.taskId, task.id)).orderBy(sql`id DESC`).limit(1);
       if (rate?.d !== await businessTodayIsoDate()) violations.push(`rate effective date: ${rate?.d} (expected today as ISO)`);
       const { PieceworkReadService } = await import('../../services/piecework/pieceworkRead.service.js');
@@ -10493,6 +10493,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // بسته ۹ (v9.0.7، TD-419): تلفن طرف حساب با کلید تطبیق
   const { runCustomerPhoneKeyTests } = await import('../regression/customerPhoneKeyTests.js');
   results.push(...await runCustomerPhoneKeyTests(shouldRun));
+
+  // full review fixes, package 8: who a sales file belongs to, and the numbers of a party
+  const { runLeadPartyQuestionV12Tests } = await import('../regression/leadPartyQuestionV12Tests.js');
+  results.push(...await runLeadPartyQuestionV12Tests(shouldRun));
   // بسته ۹ (v9.0.8، TD-420): یکتایی نام طرف حساب فعال
   const { runCustomerUniqueNameTests } = await import('../regression/customerUniqueNameTests.js');
   results.push(...await runCustomerUniqueNameTests(shouldRun));
@@ -10699,6 +10703,12 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Package 5 PR A (v9.0.152+): Excel import / export of items and the pricing quick import
   const { runItemExcelImportTests } = await import('../regression/itemExcelImportTests.js');
   results.push(...await runItemExcelImportTests(shouldRun));
+
+  // Full review fixes, package 5: an item Excel file taken earlier does not undo what the app did since
+  const { runPieceworkTaskImportTests } = await import('../regression/pieceworkTaskImportTests.js');
+  results.push(...await runPieceworkTaskImportTests(shouldRun));
+  const { runItemExcelStaleFileTests } = await import('../regression/itemExcelStaleFileTests.js');
+  results.push(...await runItemExcelStaleFileTests(shouldRun));
   const { runItemIntegrityTests } = await import('../regression/itemIntegrityTests.js');
   results.push(...await runItemIntegrityTests(shouldRun));
   // v11 phase 3.2 (S1, S3): Excel type change of a stocked item, item delete with an open allocation or a reservation
@@ -10798,6 +10808,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Package 10 PR A (v9.0.314+): purchase requisition contract, approval gate, delivery, delete and edit
   const { runProcurementRequisitionTests } = await import('../regression/procurementRequisitionTests.js');
   results.push(...await runProcurementRequisitionTests(shouldRun));
+  const { runPurchaseQuantityPriceTests } = await import('../regression/purchaseQuantityPriceTests.js');
+  results.push(...await runPurchaseQuantityPriceTests(shouldRun));
+  const { runItemUnitChangeTests } = await import('../regression/itemUnitChangeTests.js');
+  results.push(...await runItemUnitChangeTests(shouldRun));
   const { runProcurementOrderSyncTests } = await import('../regression/procurementOrderSyncTests.js');
   results.push(...await runProcurementOrderSyncTests(shouldRun));
   const { runOrderPriceApprovalTests } = await import('../regression/orderPriceApprovalTests.js');

@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { PackageCheck, Warehouse, FileText, CheckCircle2, X, Loader2, Building2 } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
-import { sumAmounts } from '../../lib/procurement/procurementNumbers';
+import { REQUISITION_QTY_SCALE, sumAmounts } from '../../lib/procurement/procurementNumbers';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { DialogLayer } from '../common/DialogLayer';
+import { unsaidFreeLinesOf } from '../../lib/transactions/donatedLines';
 
 /**
  * v9.0.351 (TD-701، B10-14): سفارش همان شکلی است که `GET /procurement/orders` برمی‌گرداند و تأمین‌کننده از `supplierName`
@@ -13,7 +14,8 @@ import { DialogLayer } from '../common/DialogLayer';
 export interface ConfirmWarehouseDeliveryModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: () => Promise<void> | void;
+  /** v12: for each order, the items the user confirmed as donated goods in this window */
+  onConfirm: (donatedItemIds: (orderId: number) => number[]) => Promise<void> | void;
   isSubmitting: boolean;
   order: {
     id: number;
@@ -32,6 +34,7 @@ export interface ConfirmWarehouseDeliveryModalProps {
       itemCode?: string | null;
       quantity: number;
       unitPrice?: number | null;
+      donated?: boolean;
       unit?: string | null;
     }>;
   } | null;
@@ -40,6 +43,7 @@ export interface ConfirmWarehouseDeliveryModalProps {
     refNumber?: string | null;
     supplierName?: string | null;
     totalAmount?: number | null;
+    items?: Array<{ itemId: number; itemName?: string | null; itemCode?: string | null; unitPrice?: number | null; donated?: boolean }>;
   }>;
 }
 
@@ -53,12 +57,24 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
 }) => {
   // OBS-R2-39 (TD-992): مبلغ ریالی در واحد نمایش (ریال یا تومان)، نه «ریال» ثابت
   const rial = useRialDisplay();
+  const [confirmedFree, setConfirmedFree] = useState<ReadonlySet<string>>(new Set());
   if (!isOpen) return null;
 
   const isBulk = Array.isArray(bulkOrders) && bulkOrders.length > 0;
   const totalBulkAmount = isBulk 
     ? sumAmounts(bulkOrders, o => o.totalAmount)
     : 0;
+  // v12: a line without a price that its order does not call donated enters stock only when the user says so here
+  const freeLines = unsaidFreeLinesOf(isBulk ? bulkOrders : order ? [order] : []);
+  const freeKey = (line: { orderId: number; itemId: number }) => `${line.orderId}-${line.itemId}`;
+  const allConfirmed = freeLines.every(line => confirmedFree.has(freeKey(line)));
+  const orderRefOf = (orderId: number) => formatPersianCode(bulkOrders?.find(o => o.id === orderId)?.refNumber);
+  const toggleFree = (key: string, checked: boolean) => setConfirmedFree(prev => {
+    const next = new Set(prev);
+    if (checked) next.add(key); else next.delete(key);
+    return next;
+  });
+  const donatedItemIds = (orderId: number) => freeLines.filter(line => line.orderId === orderId && confirmedFree.has(freeKey(line))).map(line => line.itemId);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
@@ -150,7 +166,7 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
                       <div key={i} className="flex justify-between items-center text-slate-700">
                         <span className="truncate max-w-[240px] font-medium">{it.itemName || formatPersianCode(it.itemCode)}</span>
                         <span className="font-mono font-bold text-emerald-700">
-                          {formatPersianNumber(it.quantity)} {it.unit || 'عدد'}
+                          {formatPersianNumber(it.quantity, REQUISITION_QTY_SCALE)} {it.unit || 'عدد'}
                         </span>
                       </div>
                     ))}
@@ -183,6 +199,27 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
             </div>
           )}
 
+          {freeLines.length > 0 && (
+            <fieldset className="p-3 bg-amber-50 border border-amber-300 rounded-xl space-y-2 text-xs text-amber-950">
+              <legend className="sr-only">کالاهای بی‌بها</legend>
+              <p>
+                بهای این کالاها در سفارش صفر است. هر کدام را که رایگان دریافت شده بزنید تا با میانگین موزون بهای فعلی‌اش وارد انبار شود و
+                ارزش آن به «درآمد کالای اهدایی» برود. اگر کالایی خریداری شده است، سفارش را ابطال و با قیمت خرید دوباره صادر کنید.
+              </p>
+              {freeLines.map(line => (
+                <label key={freeKey(line)} className="flex items-center gap-2 font-bold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={confirmedFree.has(freeKey(line))}
+                    onChange={e => toggleFree(freeKey(line), e.target.checked)}
+                    disabled={isSubmitting}
+                  />
+                  کالای اهدایی: {line.itemName}{isBulk && ` (سفارش ${orderRefOf(line.orderId)})`}
+                </label>
+              ))}
+            </fieldset>
+          )}
+
           {/* Business & Accounting Explanation Notice */}
           <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1.5 text-[11px] text-emerald-950">
             <div className="font-bold flex items-center gap-1.5 text-emerald-900 text-xs">
@@ -210,8 +247,8 @@ export const ConfirmWarehouseDeliveryModal: React.FC<ConfirmWarehouseDeliveryMod
           </button>
           <button
             type="button"
-            onClick={onConfirm}
-            disabled={isSubmitting}
+            onClick={() => { void onConfirm(donatedItemIds); }}
+            disabled={isSubmitting || !allConfirmed}
             className="px-5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-black rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50"
           >
             {isSubmitting ? (

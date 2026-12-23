@@ -7,6 +7,7 @@ import { ExcelResultStep } from './excel/ExcelResultStep';
 import { useHasPermission } from '../contexts/AuthContext';
 import { ITEM_IMPORT_PERMISSION_KEYS, itemImportPermissionNotices, type ItemImportPermissions } from '../lib/items/itemImportPermissions';
 import { DialogLayer } from './common/DialogLayer';
+import { formatPersianNumber } from '../utils';
 
 export default function UnifiedExcelModal({
   isOpen,
@@ -28,11 +29,15 @@ export default function UnifiedExcelModal({
     setSearchQuery,
     importResult,
     fileInputRef,
-    totalRows,
-    mismatchCount,
-    duplicateBatchCount,
-    duplicateDbCount,
-    totalIssues,
+    applyStock,
+    setApplyStock,
+    preview,
+    previewError,
+    retryPreview,
+    serverRows,
+    counts,
+    blockedCount,
+    problemCount,
     handleClose,
     handleResetModal,
     handleDownloadExport,
@@ -52,7 +57,7 @@ export default function UnifiedExcelModal({
     editItems: useHasPermission(ITEM_IMPORT_PERMISSION_KEYS.editItems),
     editPrices: useHasPermission(ITEM_IMPORT_PERMISSION_KEYS.editPrices),
     stockIn: useHasPermission(ITEM_IMPORT_PERMISSION_KEYS.stockIn),
-    stockOut: useHasPermission(ITEM_IMPORT_PERMISSION_KEYS.stockOut),
+    countStock: useHasPermission(ITEM_IMPORT_PERMISSION_KEYS.countStock),
   };
   const canImport = importPerms.createItems || importPerms.editItems;
   const permissionNotices = canImport ? itemImportPermissionNotices(importPerms) : [];
@@ -74,8 +79,8 @@ export default function UnifiedExcelModal({
               <h3 className="font-bold text-base">{title}</h3>
               <p className="text-xs text-slate-300">
                 {step === 'upload' && 'مدیریت ورود و خروجی جامع کالاها، موجودی انبارها و قیمت‌گذاری‌ها'}
-                {step === 'preview' && 'بررسی کدگذاری، پیشوند دسته‌بندی‌ها و نبود نام‌های تکراری'}
-                {step === 'result' && 'نتیجه نهایی پردازش و ثبت داده‌ها در سیستم'}
+                {step === 'preview' && 'پیش از ثبت ببینید هر ردیف چه چیزی را از چه مقداری به چه مقداری می‌برد'}
+                {step === 'result' && 'نتیجهٔ ثبت فایل در سامانه'}
               </p>
             </div>
           </div>
@@ -106,11 +111,15 @@ export default function UnifiedExcelModal({
             <ExcelPreviewStep
               previewRows={previewRows}
               filteredPreviewRows={filteredPreviewRows}
-              totalRows={totalRows}
-              mismatchCount={mismatchCount}
-              duplicateBatchCount={duplicateBatchCount}
-              duplicateDbCount={duplicateDbCount}
-              totalIssues={totalIssues}
+              serverRows={serverRows}
+              preview={preview}
+              previewError={previewError}
+              onRetry={retryPreview}
+              counts={counts}
+              problemCount={problemCount}
+              applyStock={applyStock}
+              onApplyStockChange={setApplyStock}
+              canCountStock={importPerms.countStock}
               searchQuery={searchQuery}
               filterMode={filterMode}
               onSearchChange={setSearchQuery}
@@ -136,14 +145,21 @@ export default function UnifiedExcelModal({
                 بارگذاری فایل دیگر
               </button>
 
-              <button
-                onClick={handleConfirmImport}
-                disabled={isImporting || duplicateBatchCount + duplicateDbCount > 0 || mismatchCount > 0}
-                className="px-6 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 disabled:bg-slate-300 rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"
-              >
-                {isImporting ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-                تایید و ثبت نهایی در سیستم
-              </button>
+              <div className="flex items-center gap-3">
+                <p className="text-xs text-slate-600 leading-relaxed max-w-md">
+                  {blockedCount > 0
+                    ? `${formatPersianNumber(blockedCount)} ردیف نام تکراری یا کد نادرست دارد؛ تا درست نشود یا از فایل برداشته نشود، ثبت بسته است.`
+                    : counts.stockItems > 0 && `برای تغییر موجودی ${formatPersianNumber(counts.stockItems)} کالا گردش انبار و سند پیش‌نویس حسابداری ساخته می‌شود.`}
+                </p>
+                <button
+                  onClick={handleConfirmImport}
+                  disabled={isImporting || blockedCount > 0 || counts.writing === 0}
+                  className="shrink-0 px-6 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 disabled:bg-slate-300 rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                >
+                  {isImporting ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                  {preview && counts.writing === 0 ? 'چیزی برای ثبت نیست' : `ثبت ${preview ? formatPersianNumber(counts.writing) : '…'} ردیف`}
+                </button>
+              </div>
             </>
           ) : (
             <div className="w-full flex justify-end">

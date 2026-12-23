@@ -83,7 +83,10 @@ describe('TD-1133 zero-price receipt lines and the reorder direct document', () 
 
     confirmAction.mockReset();
     confirmAction.mockResolvedValue(true);
-    expect(await submit(formFor({}))).toBe(true);
+    expect(await submit(formFor({ docItems: [{ item: bead(700), quantity: 2, unitPrice: 0 }, { item: bead(700), quantity: 1, unitPrice: 900 }] }))).toBe(true);
+    // v12: the answer goes to the server on the line it is about
+    const sent = JSON.parse(String(fetchJson.mock.calls.find(([url]) => url === '/documents')?.[1]?.body)) as { items: Array<{ donated?: boolean }> };
+    expect(sent.items.map(i => i.donated)).toEqual([true, undefined]);
   });
 
   it('the stock page refuses a zero-price line of an item without cost and records priced lines without asking', async () => {

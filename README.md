@@ -150,9 +150,11 @@ cd /opt/papital-erp
 sudo BACKUP_HOUR=2 BACKUP_MINUTE=30 bash scripts/install-ops-cron.sh root   # root را با کاربر سرویس عوض کنید
 ```
 
-> `scripts/ensure-env-secrets.sh` را هرگز بی نام کلید اجرا نکنید: بی نام، `ERP_WEBHOOK_SECRET_TOKEN` و `METRICS_TOKEN` را هم به `.env` می‌افزاید. روی سروری که `METRICS_TOKEN` ندارد، هشدار «وضعیت صف رویدادها خوانده نشد (METRICS_TOKEN).» از `monitor.sh` و هشدار `METRICS_TOKEN` در `go-live-verify.sh` مورد انتظارند، و `audit-env.sh` (که `METRICS_TOKEN` را بررسی نمی‌کند) نبودن `ERP_WEBHOOK_SECRET_TOKEN` را خطا (`❌ MISSING`) می‌شمارد؛ این هم مورد انتظار است و آن کلید را نیفزایید. به همین دلیل هشدار `ERP_WEBHOOK_SECRET_TOKEN missing` در `go-live-verify.sh` هم مورد انتظار است.
+> `scripts/ensure-env-secrets.sh` را هرگز بی نام کلید اجرا نکنید: بی نام، `ERP_WEBHOOK_SECRET_TOKEN` و `METRICS_TOKEN` را هم به `.env` می‌افزاید. روی سروری که `METRICS_TOKEN` ندارد (`update.sh` آن را در به‌روزرسانی بعدی می‌افزاید)، هشدار «وضعیت صف رویدادها خوانده نشد (METRICS_TOKEN).» از `monitor.sh` و هشدار `METRICS_TOKEN` در `go-live-verify.sh` مورد انتظارند، و `audit-env.sh` (که `METRICS_TOKEN` را بررسی نمی‌کند) نبودن `ERP_WEBHOOK_SECRET_TOKEN` را خطا (`❌ MISSING`) می‌شمارد؛ این هم مورد انتظار است و آن کلید را نیفزایید. به همین دلیل هشدار `ERP_WEBHOOK_SECRET_TOKEN missing` در `go-live-verify.sh` هم مورد انتظار است.
 
-رونوشت رمزگذاری‌شده بیرون از سرور و کانال هشدار: `docs/OFFSITE_BACKUP.md`.
+رونوشت رمزگذاری‌شده بیرون از سرور، نسخهٔ دوم آن، تمرین بازیابی از درایو و کانال هشدار: `docs/OFFSITE_BACKUP.md`.
+
+همان فایل هر شب ساعت ۰۵:۳۰ `scripts/backup-monthly.sh` را هم اجرا می‌کند: نخستین پشتیبان سالم هر ماه شمسی ۱۲ ماه در `/var/backups/erp/monthly` می‌ماند و نخستین پشتیبان فروردین همیشه.
 
 همان فایل زمان‌بندی هر شب ساعت ۰۴:۰۰ (`NIGHTLY_VERIFY_HOUR` / `NIGHTLY_VERIFY_MINUTE`؛ دست‌کم ۶۰ دقیقه پس از ساعت پشتیبان) با کاربر root `scripts/nightly-verify.sh` را اجرا می‌کند: آخرین پشتیبان روزانهٔ موفق (همان که `.last_daily_ok` نام می‌برد و اگر بیش از ۲۶ ساعت از آن گذشته باشد، شب ناموفق است) روی یک پایگاه‌داده جدا بازیابی می‌شود، بررسی سلامت مالی و ناوردایی‌های حساب و انبار روی آن اجرا و با آخرین شب سالم مقایسه می‌شود، و نتیجه در `logs/nightly-verify.json` و کارت «بررسی شبانهٔ پشتیبان» صفحه سلامت سامانه دیده می‌شود. پایگاه‌داده برنامه دست نمی‌خورد.
 

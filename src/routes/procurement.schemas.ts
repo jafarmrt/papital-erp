@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { decimalInput, decimalNumberBounds } from '../middleware/validate.js';
+import { decimalInput, decimalNumberBounds, donatedItemIdsInput, numericIdString } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
 import { REQUISITION_MAX_ROWS, REQUISITION_PRIORITIES } from '../lib/procurement/requisitionFields.js';
 import {
@@ -135,6 +135,8 @@ export const convertToOrdersSchema = z.object({
         quantity: z.number().positive().superRefine(decimalNumberBounds('مقدار', { positive: true })),
         unitPrice: z.number().nonnegative().superRefine(decimalNumberBounds('قیمت واحد')),
         location: z.string().optional(),
+        // v12: a zero-price line is issued only as donated goods
+        donated: z.boolean().optional(),
         notes: z.string().max(500).optional()
         // v10.0.235 (TD-941، تصمیم ت۹ ب): سفارش تدارکات ریالی و بی تخفیف ردیف است؛ کلید دیگری (مانند `discount`) ۴۰۰ می‌گیرد
       }).strict()).min(1, 'حداقل یک قلم برای گروه سفارش الزامی است'),
@@ -147,6 +149,12 @@ export const convertToOrdersSchema = z.object({
     overOrderReason: z.string().max(500).optional(),
     notes: z.string().max(1000).optional()
   })
+});
+
+/** v12: the items the deliverer confirms as donated goods (zero-price lines of an order issued before the question was asked) */
+export const deliverOrderSchema = z.object({
+  params: z.object({ id: numericIdString }),
+  body: z.object({ donatedItemIds: donatedItemIdsInput }).optional(),
 });
 
 export const consolidateRequisitionsSchema = z.object({

@@ -43,7 +43,7 @@ export async function runCustomerPhoneKeyTests(shouldRun: (id: string, ...extra:
     // ۱) پرونده فروش با سه نگارش دیگر همان شماره به همان طرف حساب پیوند می‌خورد و اختلاف تلفنی ثبت نمی‌شود
     const formats = [`0912 ${tag.slice(0, 3)} ${tag.slice(3)}7`, `+98${key}`, toPersianDigits(p)];
     for (const [i, phone] of formats.entries()) {
-      const lead = await send('post', '/api/crm/leads', { title: `فرصت ${tag}-${i}`, customerName: `مریم رضایی ${tag}`, phone, expectedCloseDate: today });
+      const lead = await send('post', '/api/crm/leads', { title: `فرصت ${tag}-${i}`, customerName: `خانم رضایی ${tag}`, phone, expectedCloseDate: today });
       if (lead.status !== 201) throw new Error(`creating a sales file with "${phone}" returned ${lead.status}`);
       leadIds.push(lead.body.id);
       const linked = Number(lead.body.customerId);

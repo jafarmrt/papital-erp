@@ -1,6 +1,8 @@
 import { Boxes, Plus, Trash2, Scale, AlertCircle, CheckCircle2, FilePlus } from 'lucide-react';
 import { ProjectInventoryControlSectionData, Item } from '../../types';
-import { COMMON_UNITS, buildSectionPurchaseList } from './projectInventoryUtils';
+import { COMMON_UNITS } from './projectInventoryUtils';
+import { buildSectionPurchaseList, type ProjectShortages } from './projectPurchaseList';
+import { MATERIAL_QTY_PLACES, rowConvertedQty } from '../../lib/projects/materialQuantity';
 import { findProjectItemMatch } from '../../lib/projects/projectItemMatch';
 import { formatPersianNumber, toPersianDigits } from '../../utils';
 import { MaterialNameCell, FreeStockCell, MaterialStatusCell, NotesCell, type OpenUnitConversionModalHandler } from './inventoryRowCells';
@@ -12,6 +14,7 @@ interface GlobalInventoryControlSectionProps {
   warehouseItems: Item[];
   /** v10.2.3 (TD-1290): موجودی آزاد و وضعیت خودکار هر ردیف با قاعدهٔ ثبت نهایی */
   availability: MaterialAvailabilityView;
+  lacking: ProjectShortages;
   /** v10.0.162 (TD-1211): left out for a reader without `projects.edit`, so the add buttons are not shown */
   handleOpenAddMaterialModal?: (secIdx: number, prodId?: string) => void;
   handleOpenChangeMaterialModal: (secIdx: number, itemId: string, prodId?: string, gIdx?: number) => void;
@@ -28,6 +31,7 @@ export function GlobalInventoryControlSection({
   sections,
   warehouseItems,
   availability,
+  lacking,
   handleOpenAddMaterialModal,
   handleOpenChangeMaterialModal,
   handleOpenUnitConversionModal,
@@ -120,7 +124,7 @@ export function GlobalInventoryControlSection({
               }
             });
             // v10.2.3 (TD-1290): the button counts the lines the order window gets, one per item of the section
-            const purchaseLineCount = handlePurchaseSection ? buildSectionPurchaseList(sec, originalIdx, warehouseItems, availability).length : 0;
+            const purchaseLineCount = handlePurchaseSection ? buildSectionPurchaseList(sec, originalIdx, warehouseItems, availability, lacking).length : 0;
 
             return (
               <div 
@@ -238,6 +242,7 @@ export function GlobalInventoryControlSection({
                           const reqUnit = item.unit || 'عدد';
                           const reqQty = Number(item.requiredQty || 1);
                           const shortfall = Math.max(0, reqQty - currentStock);
+                          const convertedQty = rowConvertedQty(item, reqQty);
                           const rowState = availability.rowState(item);
                           const isNeedsProcurement = rowIsShort(rowState, item.status === 'needs_procurement' || shortfall > 0);
                           const displayCategory = item.category || matchWh?.category || 'عمومی';
@@ -311,9 +316,9 @@ export function GlobalInventoryControlSection({
                                     </button>
                                   )}
 
-                                  {item.convertedQty ? (
+                                  {convertedQty ? (
                                     <span className="text-[10px] text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 font-bold font-mono">
-                                      = {formatPersianNumber(item.convertedQty)} {item.convertedUnit}
+                                      = {formatPersianNumber(convertedQty, MATERIAL_QTY_PLACES)} {item.convertedUnit}
                                     </span>
                                   ) : null}
                                 </div>

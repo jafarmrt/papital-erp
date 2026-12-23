@@ -233,6 +233,8 @@ export function resolveTreasuryRow(
   const base = {
     rowNo: parsed.rowNo, sheet: parsed.sheet, date: parsed.date, bankAccountId: bank.kind === 'bank' ? bank.bankAccountId : 0, amount: parsed.amount,
     invoiceRef: parsed.invoiceRef, costCenter: parsed.costCenter, description: parsed.description,
+    // v12 full review, package 5: a row on a foreign account needs the rate of its own day; the server asks for it
+    rate: parsed.rate || undefined,
     duplicateAccepted: options.accepted?.has(rowKey(parsed)) || undefined,
   };
   const ready = (row: Omit<TreasuryImportRow, keyof typeof base>, personnel = false): ResolvedTreasuryRow =>
@@ -302,7 +304,7 @@ export function resolveTreasuryRow(
         if (!parsed.rate) {
           return { status: 'unresolved', parsed, personnel: true, reason: 'ردیف «حساب جاری شریک» نرخ یورو می‌خواهد: ستون «نرخ تسعیر» همین ردیف را (ریال برای هر یورو) در اکسل بنویسید.' };
         }
-        return ready({ kind, partyType: 'personnel', partyId: party.personnelId, partyName: party.name, purpose: 'partner_account', rate: parsed.rate }, true);
+        return ready({ kind, partyType: 'personnel', partyId: party.personnelId, partyName: party.name, purpose: 'partner_account' }, true);
       }
       // «پرداخت دیگر» to a colleague (a loan, a repayment) takes the account its own row names, never a shared fallback
       if (!rowContra) {
