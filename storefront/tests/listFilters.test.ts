@@ -5,16 +5,22 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createRequestHandler, type ServerBuild } from 'react-router';
+import { legacyPathKey } from '@erp/storefront/storefrontSeoRules';
 import { parseFilters, tomanBound } from '../app/lib/catalog';
 
 const PORT = 3967;
+const RENAMED = 'گوشواره نام پیشین';
 const KEY = 'test-key-not-a-secret';
 let mock: ChildProcess;
 let handle: (request: Request) => Promise<Response>;
 
 beforeAll(async () => {
   mock = spawn(process.execPath, [path.join(import.meta.dirname, '../mock/mockApi.mjs')], {
-    env: { ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY },
+    env: {
+      ...process.env, MOCK_PORT: String(PORT), MOCK_API_KEY: KEY,
+      // v12 (package 6): the row the ERP keeps when a category is renamed
+      MOCK_REDIRECTS: JSON.stringify([{ from: legacyPathKey(`/categories/${encodeURIComponent(RENAMED)}`), kind: 'category', target: 'گوشواره' }]),
+    },
     stdio: 'pipe',
   });
   await new Promise<void>((resolve, reject) => {
@@ -79,6 +85,14 @@ describe('a category at its own address', () => {
       expect(status, asked).toBe(200);
       expect(html, asked).toContain(`<link rel="canonical" href="https://shop.example/categories/${earrings}"/>`);
     }
+  });
+
+  it('sends the old address of a renamed category to the new one, and keeps the 404 for a name no one kept', async () => {
+    const res = await handle(new Request(`http://localhost/categories/${encodeURIComponent(RENAMED)}?utm_source=instagram`));
+    expect(res.status).toBe(301);
+    expect(res.headers.get('Location')).toBe(`/categories/${earrings}?utm_source=instagram`);
+    expect(res.headers.get('Cache-Control')).toBe('no-cache');
+    expect((await page(`/categories/${encodeURIComponent('دسته‌ای که نبوده')}`)).status).toBe(404);
   });
 
   it('marks «دسته‌ها» of the phone\'s bottom bar as the place', async () => {

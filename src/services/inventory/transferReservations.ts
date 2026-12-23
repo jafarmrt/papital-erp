@@ -6,28 +6,9 @@ import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financi
 import { ConflictError } from '../../errors/customErrors.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
 import { ItemWarehouseStockService } from './itemWarehouseStock.service.js';
+import { activeWarehouseCodeOf } from './warehouseResolver.js';
 
 const fa = (n: FinancialDecimal) => formatPersianNumber(n.toNumber(), 4);
-
-/**
- * Warehouse code of a line or Kardex location, as `createWarehouseResolver` reads it (empty = default warehouse, code or
- * name, any letter case), but null for an inactive or unknown warehouse instead of a 422: such a line can neither be
- * finalized from there nor be a transfer source, so it takes no part in the check.
- */
-async function activeWarehouseCodeOf(tx: DbExecutor): Promise<(raw: string | null) => string | null> {
-  const active = await tx.select({ code: warehouses.code, name: warehouses.name }).from(warehouses)
-    .where(eq(warehouses.isActive, 1)).orderBy(asc(warehouses.id));
-  const byKey = new Map<string, string>();
-  for (const w of active) {
-    if (w.name) byKey.set(w.name.trim().toLowerCase(), w.code);
-  }
-  for (const w of active) byKey.set(w.code.toLowerCase(), w.code);
-  return (raw) => {
-    const input = (raw ?? '').trim();
-    if (!input) return active[0]?.code ?? null;
-    return byKey.get(input.toLowerCase()) ?? null;
-  };
-}
 
 /**
  * v11 phase 6.1j (S4): a transfer leaves the item's total stock as it is, so the sellable gate's total part (stock less

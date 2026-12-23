@@ -4,7 +4,9 @@ import { toast } from 'react-hot-toast';
 import { QUERY_KEYS, settingsKeys } from '../../lib/queryKeys';
 import { invalidatePreset, invalidateDomain } from '../../lib/queryInvalidation';
 import { Category } from '../../types';
+import type { CategoryRenameResult } from '../../lib/items/categoryRename';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
+import { STOREFRONT_KEY } from './useStorefrontQueries';
 
 export interface SettingItem {
   key: string;
@@ -171,9 +173,11 @@ export function useSaveCategoryMutation() {
       }
       return fetchJson('/categories', { method: 'POST', body: JSON.stringify(data) });
     },
-    onSuccess: () => {
+    onSuccess: (saved: { data?: CategoryRenameResult } | undefined) => {
       void invalidateDomain(queryClient, 'categories');
       void invalidateDomain(queryClient, 'items');
+      // v12 (package 6): a rename takes the site's sales, menus and redirects along, so their open lists are read again
+      if (saved?.data?.site) void queryClient.invalidateQueries({ queryKey: STOREFRONT_KEY });
       toast.success('دسته‌بندی با موفقیت ذخیره شد');
     },
     onError: (err: any) => {

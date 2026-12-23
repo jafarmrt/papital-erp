@@ -1,5 +1,6 @@
 import { API_URL, ApiError, fetchJson, getAuthToken, getCsrfToken, setCsrfToken } from '../../api';
 import type { MediaKind, MediaShotType, MediaVariant, MediaWarning } from './mediaRules';
+import type { MediaUse } from './mediaUses';
 
 /**
  * v10.0.25 (N-05 PR 2): the browser side of the media library API. Reads go through `fetchJson`; the zip download reads a
@@ -184,8 +185,15 @@ export async function updateMediaAsset(id: number, input: MediaAssetEditInput): 
   return res.data;
 }
 
-export async function deleteMediaAsset(id: number): Promise<void> {
-  await fetchJson(`/media/assets/${id}`, { method: 'DELETE' });
+/** Where the site uses a file, asked before it is deleted or replaced (v12, package 6) */
+export async function getMediaUses(id: number): Promise<MediaUse[]> {
+  const res = await fetchJson<{ data: MediaUse[] }>(`/media/assets/${id}/uses`);
+  return res.data;
+}
+
+/** `confirmUse`: the user was told where the site uses the file and went on */
+export async function deleteMediaAsset(id: number, confirmUse = false): Promise<void> {
+  await fetchJson(`/media/assets/${id}${confirmUse ? '?confirmUse=1' : ''}`, { method: 'DELETE' });
 }
 
 /** Address of a stored file; an <img> or <video> reads it with the session cookie */

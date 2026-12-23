@@ -1,26 +1,27 @@
 import fs from 'fs';
 import type { Request } from 'express';
-import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { customers, documentItems, documents, personnel, storefrontOrders, storefrontPaymentReceipts } from '../../db/schema.js';
+import { documents, storefrontOrders, storefrontPaymentReceipts } from '../../db/schema.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
-import { OptimisticLockError } from '../../lib/occHelper.js';
 import { phoneSearchKey } from '../../lib/search/phoneMatchKey.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import { toLatinDigits } from '../../lib/numericInput.js';
 import { userHasRoleOrPermission } from '../../middleware/authorize.js';
 import {
-  OPEN_ORDER_STATUSES, REJECT_REASON_MAX, TRACKING_CODE_MAX, cleanText, isOrderStatus, type OrderStatus,
+  OPEN_ORDER_STATUSES, REJECT_REASON_MAX, TRACKING_CODE_MAX, cleanText, isOrderStatus, type CancelReason, type OrderStatus,
 } from '../../lib/storefront/storefrontOrderRules.js';
 import type { AdminOrderDetail, AdminOrderPage } from '../../lib/storefront/storefrontOrderContracts.js';
-import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { documentAuditDetails } from '../documents/documentAudit.js';
 import { DocumentService } from '../document.service.js';
-import { TreasuryTransactionService } from '../accounting/treasury/treasuryTransaction.service.js';
-import { adminOrderView, paymentMethodOf, type OrderRecord } from './storefrontOrderView.js';
+import { assertMayMoveMoney, oweBack } from './storefrontOrderFollowUp.service.js';
+import { actorOf, lockOrderItems, lockedOrder, moveOrder, orderById, type OrderActor } from './storefrontOrderLock.js';
+import { acceptReceipts, orderParty, postReceipts, siteTreasuryAccount } from './storefrontOrderMoney.js';
+import { adminOrderView, endedByItself, paymentMethodOf, type OrderRecord } from './storefrontOrderView.js';
+import { takingReason } from './storefrontReceiptWarnings.js';
+import { owesRefund } from './storefrontRefunds.js';
 import { receiptImageFile } from './storefrontReceiptImage.js';
 import { rialText } from './storefrontShipping.service.js';
 import { storefrontSettingValues } from './storefrontSettings.service.js';
@@ -39,7 +40,8 @@ import { qualifiedColumn } from '../../db/qualifiedColumn.js';
  *   finalize permissions, since it moves money and stock.
  * - reject: the receipt gets its reason; with no other receipt waiting, the order waits for payment again with a fresh
  *   reservation window.
- * - cancel: the proforma is voided (its reservation released) through the documents service.
+ * - cancel: the proforma is voided (its reservation released) through the documents service; v12: with a receipt waiting,
+ *   the colleague says whether its money arrived. What is then done about that money: `storefrontOrderFollowUp.service.ts`.
  * - approve on account (8.2b part 2): an on-account order's proforma becomes the invoice, with no treasury row.
  * - fulfil: «ارسال‌شده» with the post's tracking code, then «تحویل‌شده».
  */
@@ -48,19 +50,19 @@ export const ADMIN_ORDER_PAGE_MAX = 100;
 export interface AdminOrderQuery {
   page: number;
   limit: number;
-  status: OrderStatus | 'open' | '';
+  /** 'follow_up' (v12): the cancelled orders whose money still needs a colleague */
+  status: OrderStatus | 'open' | 'follow_up' | '';
   q: string;
 }
 
-const actorOf = (req: Request) => ({
-  userId: req.user?.id, username: req.user?.fullName || req.user?.username || 'کاربر', userFullName: req.user?.fullName,
-});
+const hasPendingReceipt = sql<boolean>`EXISTS (SELECT 1 FROM storefront_payment_receipts r WHERE r.order_id = ${qualifiedColumn(storefrontOrders.id)} AND r.status = 'pending')`;
 
 export async function listOrders(query: AdminOrderQuery): Promise<AdminOrderPage> {
   const page = Math.max(1, query.page);
   const limit = Math.min(ADMIN_ORDER_PAGE_MAX, Math.max(1, query.limit));
   const conditions: SQL[] = [];
   if (query.status === 'open') conditions.push(inArray(storefrontOrders.status, [...OPEN_ORDER_STATUSES]));
+  else if (query.status === 'follow_up') conditions.push(eq(storefrontOrders.status, 'cancelled'), sql`(${hasPendingReceipt} OR ${owesRefund})`);
   else if (query.status) conditions.push(eq(storefrontOrders.status, query.status));
   const q = query.q.trim();
   if (q) {
@@ -78,7 +80,7 @@ export async function listOrders(query: AdminOrderQuery): Promise<AdminOrderPage
     recipientName: storefrontOrders.recipientName, phone: storefrontOrders.phone, city: storefrontOrders.city, status: storefrontOrders.status,
     payableAmount: storefrontOrders.payableAmount, reserveUntil: storefrontOrders.reserveUntil,
     paymentMethod: storefrontOrders.paymentMethod,
-    hasPendingReceipt: sql<boolean>`EXISTS (SELECT 1 FROM storefront_payment_receipts r WHERE r.order_id = ${qualifiedColumn(storefrontOrders.id)} AND r.status = 'pending')`,
+    hasPendingReceipt, owesRefund,
   }).from(storefrontOrders).where(where)
     .orderBy(desc(storefrontOrders.createdAt), desc(storefrontOrders.id))
     .limit(limit).offset((page - 1) * limit);
@@ -90,36 +92,15 @@ export async function listOrders(query: AdminOrderQuery): Promise<AdminOrderPage
         payableAmount: rialText(r.payableAmount), hasPendingReceipt: Boolean(r.hasPendingReceipt),
         payBefore: status === 'awaiting_payment' || status === 'awaiting_approval' ? r.reserveUntil : null,
         paymentMethod: paymentMethodOf(r),
+        followUp: status !== 'cancelled' ? null : r.owesRefund ? 'refund' as const : r.hasPendingReceipt ? 'late_payment' as const : null,
       };
     }),
     total, page, limit,
   };
 }
 
-async function orderById(executor: DbExecutor, id: number, lock = false): Promise<OrderRecord> {
-  const query = executor.select().from(storefrontOrders).where(eq(storefrontOrders.id, id));
-  const [row] = lock ? await query.for('update') : await query;
-  if (!row) throw new NotFoundError('سفارش سایت پیدا نشد.', undefined, 'STOREFRONT_ORDER_NOT_FOUND');
-  return row;
-}
-
 export async function orderDetail(id: number): Promise<AdminOrderDetail> {
   return adminOrderView(orm, await orderById(orm, id));
-}
-
-/** Locks the order and checks the screen's version (stale = 409) */
-async function lockedOrder(tx: DbExecutor, id: number, version: number): Promise<OrderRecord> {
-  const order = await orderById(tx, id, true);
-  if (order.version !== version) {
-    throw new OptimisticLockError({ entityType: 'StorefrontOrder', entityId: String(id), expectedVersion: version, currentVersion: order.version });
-  }
-  return order;
-}
-
-async function moveOrder(tx: DbExecutor, order: OrderRecord, by: string, set: PgUpdateSetSource<typeof storefrontOrders>): Promise<OrderRecord> {
-  const [row] = await tx.update(storefrontOrders).set({ ...set, updatedAt: systemNowUtcIso(), updatedBy: by, version: sql`${storefrontOrders.version} + 1` })
-    .where(eq(storefrontOrders.id, order.id)).returning();
-  return row;
 }
 
 /**
@@ -159,17 +140,14 @@ async function assertLiveProforma(tx: DbExecutor, order: OrderRecord): Promise<v
   }
 }
 
-export async function confirmPayment(req: Request, id: number, input: { receiptIds: number[]; version: number }): Promise<AdminOrderDetail> {
+export async function confirmPayment(req: Request, id: number, input: { receiptIds: number[]; note?: string; version: number }): Promise<AdminOrderDetail> {
   const mayPost = await userHasRoleOrPermission(req.user, 'accounting.treasury');
   const mayFinalize = await userHasRoleOrPermission(req.user, 'documents.finalize');
   if (!mayPost || !mayFinalize) {
     throw new ForbiddenError('تأیید پرداخت دریافت خزانه ثبت می‌کند و فاکتور را قطعی می‌کند؛ مجوز خزانه و قطعی کردن سند هم لازم است.', undefined, 'STOREFRONT_CONFIRM_FORBIDDEN');
   }
   const actor = actorOf(req);
-  const settings = await storefrontSettingValues(orm);
-  if (!settings.treasuryAccountId) {
-    throw new ValidationError('حساب دریافت کارت‌به‌کارت در تنظیمات «فروشگاه سایت» انتخاب نشده است.', undefined, 'STOREFRONT_TREASURY_ACCOUNT_UNSET');
-  }
+  const bankAccountId = siteTreasuryAccount(await storefrontSettingValues(orm));
   return orm.transaction(async (tx) => {
     const order = await lockedOrder(tx, id, input.version);
     assertOpen(order);
@@ -184,27 +162,12 @@ export async function confirmPayment(req: Request, id: number, input: { receiptI
         { receipts: sum, payable }, 'STOREFRONT_RECEIPT_AMOUNT_MISMATCH',
       );
     }
+    const reviewNote = await takingReason(tx, order, receipts, input.note);
     // the document's items first (its finalize locks them again), then the treasury's bank and document locks
-    const lines = await tx.select({ itemId: documentItems.itemId }).from(documentItems)
-      .where(and(eq(documentItems.documentId, order.documentId), eq(documentItems.isDeleted, 0)));
-    await lockStockItems(tx, lines.map(l => l.itemId));
+    await lockOrderItems(tx, order);
     await assertLiveProforma(tx, order);
-    // v12 phase 8c review: the receipt names the order's ERP customer as the ERP keeps it (an existing customer found by
-    // the phone keeps its own name, whatever name the buyer typed), as the invoice's voucher row does
-    // the link is read under a share lock (delta review of #508): a party edit that drops or changes it waits for this
-    // confirm, so the receipt's form and the invoice's stamp read the same link (items, then the customer, then the bank;
-    // the party edit itself locks a newly linked personnel row and then writes the customer row, and confirm locks no
-    // personnel row, so the two never wait on each other in a cycle)
-    const [party] = await tx.select({ name: customers.name, personnelId: customers.personnelId, runningAccount: customers.runningAccount })
-      .from(customers).where(eq(customers.id, order.customerId)).for('share');
-    // v12 colleague sales: a buyer linked to a colleague has the invoice settled from their running account at its finalize,
-    // so the money they paid goes to that same running account («حساب جاری همکار», 3208, on their detail), not on the invoice
-    const colleagueBuyer = party?.runningAccount === 'colleague' && !!party.personnelId;
-    const [colleague] = colleagueBuyer
-      ? await tx.select({ fullName: personnel.fullName }).from(personnel).where(eq(personnel.id, party.personnelId!))
-      : [];
-    const colleagueName = colleague?.fullName ?? '';
-    if (party?.runningAccount === 'partner') {
+    const party = await orderParty(tx, order);
+    if (party.runningAccount === 'partner') {
       throw new ConflictError(
         'خریدار این سفارش به یک شریک وصل است و بدهی شریک به یورو است، ولی سفارش سایت ریالی است و فاکتورش قطعی نمی‌شود. سفارش را لغو کنید و فروش به شریک را در ERP با فاکتور یورویی ثبت کنید؛ پولش را در خزانه با کاربرد «حساب جاری شریک» بگیرید.',
         undefined, 'STOREFRONT_ORDER_PARTNER_BUYER',
@@ -213,25 +176,9 @@ export async function confirmPayment(req: Request, id: number, input: { receiptI
     // v12 phase 7 and phase 10 (TD-1393): the order leaves the open statuses before the receipt is linked to its proforma
     // and the proforma is finalized, so the guards for an open site order's proforma (the documents package's
     // siteOrderLock.ts, the treasury's siteOrderSettlement.ts) let this, its own path, through; one transaction either way
-    const now = systemNowUtcIso();
-    const updated = await moveOrder(tx, order, actor.username, { status: 'paid', paidAt: now });
-    // launch pack part 6: one treasury receipt per bank transfer, each with its own reference, so the bank statement
-    // reconciles line by line; together they settle the proforma's whole amount
-    const posted: Array<{ receiptId: number; treasuryTransactionId: number }> = [];
-    for (const [index, receipt] of receipts.entries()) {
-      const kind = receipt.transferKind === 'sheba' ? 'پایا/ساتنا (شبا)' : 'کارت‌به‌کارت';
-      const part = receipts.length > 1 ? ` (${index + 1} از ${receipts.length})` : '';
-      const row = await TreasuryTransactionService.createTreasuryTransaction({
-        type: 'receipt', method: 'bank_transfer', amount: Number(rialText(receipt.amount)), currency: 'IRR', bankAccountId: settings.treasuryAccountId,
-        ...(colleagueBuyer
-          ? { partyType: 'personnel', partyId: party.personnelId!, purpose: 'colleague_account', partyName: colleagueName || party.name }
-          : { partyType: 'customer', partyId: order.customerId, partyName: party?.name || order.buyerName || order.recipientName, documentId: order.documentId }),
-        trackingNumber: receipt.reference,
-        description: `دریافت ${kind} سفارش سایت ${order.orderNumber}${part}`,
-        userId: actor.userId, username: actor.username, audit: { req, userFullName: actor.userFullName },
-      }, tx);
-      posted.push({ receiptId: receipt.id, treasuryTransactionId: row.id });
-    }
+    const updated = await moveOrder(tx, order, actor.username, { status: 'paid', paidAt: systemNowUtcIso(), receiptRemindedAt: null });
+    // launch pack part 6: together they settle the proforma's whole amount
+    const posted = await postReceipts(tx, req, actor, bankAccountId, order, party, receipts, order.documentId);
     const change = await DocumentService.finalizeDocument(order.documentId, actor.username, tx);
     if (change) {
       await logActivity({
@@ -240,16 +187,12 @@ export async function confirmPayment(req: Request, id: number, input: { receiptI
         details: documentAuditDetails(change.before, change.after),
       });
     }
-    for (const row of posted) {
-      await tx.update(storefrontPaymentReceipts).set({
-        status: 'accepted', reviewedBy: actor.username, reviewedAt: now, treasuryTransactionId: row.treasuryTransactionId,
-      }).where(eq(storefrontPaymentReceipts.id, row.receiptId));
-    }
+    await acceptReceipts(tx, posted, actor.username, reviewNote);
     await queueOrderSms(tx, updated, 'order_paid');
     await logActivity({
       req, tx, action: 'UPDATE', entity: 'سفارش سایت', entityId: order.id,
       description: `پرداخت سفارش سایت ${order.orderNumber} تأیید شد` + (receipts.length > 1 ? ` (${receipts.length} رسید)` : ''),
-      details: { before: { status: order.status }, after: { status: 'paid', receipts: posted, amount: payable } },
+      details: { before: { status: order.status }, after: { status: 'paid', receipts: posted, amount: payable, ...(reviewNote ? { reviewNote } : {}) } },
     });
     return adminOrderView(tx, updated);
   });
@@ -271,9 +214,7 @@ export async function approveOnAccount(req: Request, id: number, input: { versio
     if (order.status !== 'awaiting_approval' || paymentMethodOf(order) !== 'on_account') {
       throw new ConflictError('این سفارش در انتظار تأیید به حساب نیست.', undefined, 'STOREFRONT_ORDER_NOT_OPEN');
     }
-    const lines = await tx.select({ itemId: documentItems.itemId }).from(documentItems)
-      .where(and(eq(documentItems.documentId, order.documentId), eq(documentItems.isDeleted, 0)));
-    await lockStockItems(tx, lines.map(l => l.itemId));
+    await lockOrderItems(tx, order);
     await assertLiveProforma(tx, order);
     // v12 phase 7: out of the open statuses first, so the open site order guard of the documents package lets this through
     const updated = await moveOrder(tx, order, actor.username, { status: 'confirmed', confirmedAt: systemNowUtcIso() });
@@ -301,7 +242,8 @@ export async function rejectReceipt(req: Request, id: number, input: { receiptId
   const settings = await storefrontSettingValues(orm);
   return orm.transaction(async (tx) => {
     const order = await lockedOrder(tx, id, input.version);
-    assertOpen(order);
+    // v12: a late payment's receipt too, whose order stays ended
+    if (!endedByItself(order)) assertOpen(order);
     const receipt = await pendingReceipt(tx, order, input.receiptId);
     await tx.update(storefrontPaymentReceipts).set({ status: 'rejected', rejectReason: reason, reviewedBy: actor.username, reviewedAt: systemNowUtcIso() })
       .where(eq(storefrontPaymentReceipts.id, receipt.id));
@@ -310,8 +252,12 @@ export async function rejectReceipt(req: Request, id: number, input: { receiptId
     // send the right receipt, and the proforma keeps its reservation meanwhile
     const [{ waiting }] = await tx.select({ waiting: sql<number>`count(*)::int` }).from(storefrontPaymentReceipts)
       .where(and(eq(storefrontPaymentReceipts.orderId, order.id), eq(storefrontPaymentReceipts.status, 'pending')));
-    const updated = await moveOrder(tx, order, actor.username, waiting > 0 ? { status: 'payment_submitted' } : {
-      status: 'awaiting_payment', reserveUntil: sql`GREATEST(${storefrontOrders.reserveUntil}, now() + make_interval(hours => ${settings.reservationHours}))`,
+    // v12: a colleague has just looked at the ones still waiting, so the end after a reminder is counted from now
+    const updated = await moveOrder(tx, order, actor.username, order.status === 'cancelled' ? {} : waiting > 0 ? {
+      status: 'payment_submitted', receiptRemindedAt: sql`CASE WHEN ${storefrontOrders.receiptRemindedAt} IS NULL THEN NULL ELSE now() END`,
+    } : {
+      status: 'awaiting_payment', receiptRemindedAt: null,
+      reserveUntil: sql`GREATEST(${storefrontOrders.reserveUntil}, now() + make_interval(hours => ${settings.reservationHours}))`,
     });
     await queueOrderSms(tx, updated, 'receipt_rejected');
     await logActivity({
@@ -323,8 +269,18 @@ export async function rejectReceipt(req: Request, id: number, input: { receiptId
   });
 }
 
-/** Voids the order's proforma (its reservation is released) and cancels the order; used by the screen and the expiry sweep */
-export async function cancelOpenOrder(tx: DbExecutor, order: OrderRecord, reason: 'staff' | 'expired', actor: { userId?: number; username: string; userFullName?: string }): Promise<OrderRecord> {
+const VOID_NOTES: Readonly<Record<CancelReason, (orderNumber: string) => string>> = {
+  staff: n => `لغو سفارش سایت ${n}`,
+  expired: n => `مهلت پرداخت سفارش سایت ${n} گذشت`,
+  unanswered: n => `رسید سفارش سایت ${n} در مهلت بررسی نشد`,
+};
+
+/**
+ * Voids the order's proforma (its reservation is released) and cancels the order; used by the screen and the sweeps. A
+ * colleague's cancel rejects the receipts still waiting (v12: those whose money arrived were taken before); an order that
+ * ends by itself keeps them waiting, as a late payment
+ */
+export async function cancelOpenOrder(tx: DbExecutor, order: OrderRecord, reason: CancelReason, actor: OrderActor): Promise<OrderRecord> {
   const [doc] = await tx.select({ status: documents.status, isDeleted: documents.isDeleted }).from(documents).where(eq(documents.id, order.documentId));
   // a proforma or a draft (made one in the ERP before v12) is voided with the order; a final invoice is the sales return's
   if (doc && doc.isDeleted === 0 && doc.status === 'final') {
@@ -335,27 +291,45 @@ export async function cancelOpenOrder(tx: DbExecutor, order: OrderRecord, reason
   const cancelled = await moveOrder(tx, order, actor.username, { status: 'cancelled', cancelReason: reason, cancelledAt: systemNowUtcIso() });
   if (doc && doc.isDeleted === 0) {
     await DocumentService.deleteDocument(order.documentId, actor.username, tx, {
-      actor, note: reason === 'expired' ? `مهلت پرداخت سفارش سایت ${order.orderNumber} گذشت` : `لغو سفارش سایت ${order.orderNumber}`,
+      actor, note: VOID_NOTES[reason](order.orderNumber),
     });
   }
-  await tx.update(storefrontPaymentReceipts).set({ status: 'rejected', rejectReason: 'سفارش لغو شد', reviewedBy: actor.username, reviewedAt: systemNowUtcIso() })
-    .where(and(eq(storefrontPaymentReceipts.orderId, order.id), eq(storefrontPaymentReceipts.status, 'pending')));
+  if (reason === 'staff') {
+    await tx.update(storefrontPaymentReceipts).set({ status: 'rejected', rejectReason: 'سفارش لغو شد', reviewedBy: actor.username, reviewedAt: systemNowUtcIso() })
+      .where(and(eq(storefrontPaymentReceipts.orderId, order.id), eq(storefrontPaymentReceipts.status, 'pending')));
+  }
   // v11 phase 8.2c: a cancelled order (by a colleague or when its time ran out) gives its discount code's use back
   await releaseDiscount(tx, order.id);
   await queueOrderSms(tx, cancelled, 'order_cancelled');
   return cancelled;
 }
 
-export async function cancelOrder(req: Request, id: number, input: { version: number }): Promise<AdminOrderDetail> {
+/**
+ * v12: with a receipt still waiting the colleague says first whether its money arrived (422 while the answer is missing).
+ * «no» rejects it with the cancel. «yes» takes the money into the treasury on the buyer, which needs the treasury key, and
+ * opens a refund for it, so the money is neither lost from sight nor forgotten.
+ */
+export async function cancelOrder(req: Request, id: number, input: { moneyArrived?: boolean; note?: string; version: number }): Promise<AdminOrderDetail> {
+  if (input.moneyArrived === true) await assertMayMoveMoney(req);
   const actor = actorOf(req);
+  const settings = await storefrontSettingValues(orm);
   return orm.transaction(async (tx) => {
     const order = await lockedOrder(tx, id, input.version);
     assertOpen(order);
+    const waiting = await tx.select().from(storefrontPaymentReceipts)
+      .where(and(eq(storefrontPaymentReceipts.orderId, order.id), eq(storefrontPaymentReceipts.status, 'pending')))
+      .orderBy(storefrontPaymentReceipts.id).for('update');
+    if (waiting.length > 0 && input.moneyArrived === undefined) {
+      throw new ValidationError('رسید این سفارش هنوز بررسی نشده است. پیش از لغو بگویید پول آن رسیده است یا نه.', undefined, 'STOREFRONT_CANCEL_MONEY_QUESTION');
+    }
+    // the items, then the buyer and the bank, then the document (`lockOrderItems`), as a confirm locks them
+    if (waiting.length > 0 && input.moneyArrived) await lockOrderItems(tx, order);
+    const owed = waiting.length > 0 && input.moneyArrived ? await oweBack(tx, req, actor, settings, order, waiting, input.note) : null;
     const updated = await cancelOpenOrder(tx, order, 'staff', actor);
     await logActivity({
       req, tx, action: 'UPDATE', entity: 'سفارش سایت', entityId: order.id,
-      description: `سفارش سایت ${order.orderNumber} لغو شد`,
-      details: { before: { status: order.status }, after: { status: 'cancelled', cancelReason: 'staff' } },
+      description: owed ? `سفارش سایت ${order.orderNumber} لغو شد و پول رسیده‌اش باید برگردد` : `سفارش سایت ${order.orderNumber} لغو شد`,
+      details: { before: { status: order.status }, after: { status: 'cancelled', cancelReason: 'staff', ...(owed ? { refund: 'open', ...owed } : {}) } },
     });
     return adminOrderView(tx, updated);
   });

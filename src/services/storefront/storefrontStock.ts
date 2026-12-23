@@ -10,7 +10,8 @@ import { resolveShopWarehouseCode } from '../woocommerce/shopWarehouse.js';
  * v11 phase 8.1 (package 18, start plan decision 5): the warehouse the site sells from is a setting of its own
  * (`sf_warehouse`); left empty it is the «انبار فروشگاه اینترنتی» of the WooCommerce settings, so both shops sell the same
  * stock until the owner splits them. The sellable quantity is the rule the sales invoice checks:
- * `ItemStockReservationService.computeSellable` (the warehouse's stock, at most the total less the reservations).
+ * `ItemStockReservationService.computeSellable` (AGENTS.md §4.6: the warehouse's
+ * stock less the reservations that take from it, at most the total less every reservation).
  */
 export async function activeWarehouses(executor: DbExecutor): Promise<Array<{ code: string; name: string }>> {
   return executor.select({ code: warehouses.code, name: warehouses.name }).from(warehouses)

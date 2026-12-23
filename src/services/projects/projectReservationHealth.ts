@@ -1,7 +1,10 @@
 import { sql } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
+import { warehouses } from '../../db/schema.js';
+import { fin } from '../../lib/financialDecimal.js';
+import { reservedByWarehouse } from '../../lib/inventory/warehouseSellable.js';
 import type { HealthCheckTestResult } from '../../types.js';
-import { toPersianDigits } from '../../utils/persianNumber.js';
+import { formatPersianNumber, toPersianDigits } from '../../utils/persianNumber.js';
 
 /**
  * v9.0.371 (TD-817، یافته B07-01، تصمیم ت۲ بسته ۷): فقط رزرو ذخیره‌شده پروژه ثبت نهایی‌شده موجودی را رزرو می‌کند. پروژه‌هایی
@@ -132,7 +135,16 @@ export function buildProjectReservationHealthTest(issues: ProjectReservationIssu
  * v9.0.373 (TD-819، تصمیم ت۳ بسته ۷): کالایی که جمع رزروهایش (پیش‌فاکتور فروش و پروژه ثبت نهایی‌شده) از موجودی کل بیشتر است.
  * ثبت نهایی دیگر بیش از موجودی آزاد رزرو نمی‌کند؛ بیش‌رزرو پروژه‌های پیشین، یا کاهش موجودی پس از رزرو (شمارش انبار، ابطال
  * رسید)، فقط این‌جا فهرست می‌شود و خودکار تغییر نمی‌کند: در بیش‌رزرو، «رزرو دیگران» هر دارنده به تنهایی همه موجودی را می‌پوشاند.
+ * v12 (AGENTS.md §4.6): و کالایی که پیش‌فاکتورهایش از یک انبار بیش از موجودی همان انبار نگه داشته‌اند (`warehouses`)، حتی وقتی
+ * موجودی کل آن‌ها را می‌پوشاند: آن انبار دیگر چیزی از این کالا نمی‌فروشد و همهٔ آن پیش‌فاکتورها هم قطعی نمی‌شوند.
  */
+export interface OverReservedWarehouse {
+  code: string;
+  name: string;
+  stock: number;
+  reserved: number;
+}
+
 export interface OverReservedItem {
   itemId: number;
   itemCode: string;
@@ -140,21 +152,31 @@ export interface OverReservedItem {
   unit: string;
   stock: number;
   reserved: number;
+  /** the warehouses whose proformas hold more than they have; empty when only the total is exceeded */
+  warehouses: OverReservedWarehouse[];
   sources: string[];
 }
 
 export async function findOverReservedItems(executor: DbExecutor = orm): Promise<OverReservedItem[]> {
   const { ItemStockReservationService } = await import('../items/itemStockReservation.service.js');
   const report = await ItemStockReservationService.getReservedStockDetails(executor, true);
+  const names = new Map((await executor.select({ code: warehouses.code, name: warehouses.name }).from(warehouses))
+    .map(w => [w.code, w.name] as const));
+  const overWarehouses = (s: (typeof report.itemSummaries)[number]): OverReservedWarehouse[] =>
+    Object.entries(reservedByWarehouse(s.reservations))
+      .map(([code, reserved]) => ({ code, name: names.get(code)?.trim() || code, stock: Number(s.stocks?.[code] ?? 0), reserved }))
+      .filter(w => fin(w.reserved).greaterThan(w.stock));
   return report.itemSummaries
-    .filter(s => s.itemId && Number(s.totalReservedQty) > Number(s.currentStock))
-    .map(s => ({
+    .map(s => ({ s, over: overWarehouses(s) }))
+    .filter(({ s, over }) => s.itemId && (Number(s.totalReservedQty) > Number(s.currentStock) || over.length > 0))
+    .map(({ s, over }) => ({
       itemId: Number(s.itemId),
       itemCode: s.itemCode,
       itemName: s.itemName,
       unit: s.unit,
       stock: Number(s.currentStock),
       reserved: Number(s.totalReservedQty),
+      warehouses: over,
       sources: s.reservations.map(r => `${r.sourceRef} (${r.reservedQty})`),
     }))
     .sort((a, b) => a.itemId - b.itemId);
@@ -165,18 +187,19 @@ export function buildOverReservedHealthTest(rows: OverReservedItem[]): HealthChe
     id: 'stock_reservation_exceeds_stock',
     category: 'inventory',
     title: 'رزرو بیش از موجودی',
-    description: 'جمع رزرو پیش‌فاکتورهای فروش و پروژه‌های ثبت نهایی‌شده یک کالا از موجودی کل آن بیشتر است',
+    description: 'جمع رزرو پیش‌فاکتورهای فروش و پروژه‌های ثبت نهایی‌شده یک کالا از موجودی کل آن، یا رزرو پیش‌فاکتورها از یک انبار از موجودی همان انبار بیشتر است',
     status: rows.length > 0 ? 'warning' : 'healthy',
     scoreImpact: 0,
     count: rows.length,
     message: rows.length > 0
-      ? `${toPersianDigits(rows.length)} کالا بیش از موجودی رزرو شده است و دارندگان رزرو آن نمی‌توانند خروج بزنند. خودکار تغییر نمی‌کند؛ یکی از پروژه‌ها را از ثبت نهایی خارج و دوباره ثبت نهایی کنید یا پیش‌فاکتور را باطل کنید.`
+      ? `${toPersianDigits(rows.length)} کالا بیش از موجودی رزرو شده است و دارندگان رزرو آن نمی‌توانند خروج بزنند. خودکار تغییر نمی‌کند؛ یکی از پروژه‌ها را از ثبت نهایی خارج و دوباره ثبت نهایی کنید، پیش‌فاکتور را باطل کنید یا کالا را به انباری که کم دارد منتقل کنید.`
       : 'رزرو هیچ کالایی از موجودی آن بیشتر نیست.',
     items: rows.map(r => ({
       id: r.itemId,
       code: r.itemCode,
       title: r.itemName,
-      subtitle: `موجودی: ${r.stock} ${r.unit} | رزرو: ${r.reserved} ${r.unit}`,
+      subtitle: [`موجودی: ${r.stock} ${r.unit} | رزرو: ${r.reserved} ${r.unit}`,
+        ...r.warehouses.map(w => `انبار «${w.name}»: موجودی ${formatPersianNumber(w.stock, 4)}، رزرو ${formatPersianNumber(w.reserved, 4)}`)].join(' | '),
       details: `رزروها: ${r.sources.join('، ')} (TD-819)`,
     })),
     metrics: { overReservedItems: rows.length },

@@ -1,10 +1,10 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { categories } from '../db/schema.js';
 import {
-  createCategory, deleteCategory, listActiveCategories, resetDefaultCategories, updateCategory,
+  categoryRenamePlan, createCategory, deleteCategory, listActiveCategories, resetDefaultCategories, updateCategory,
 } from '../services/items/itemCategory.service.js';
 import { authenticateToken } from '../middleware/auth.js';
-import { authorizePermission, requireSystemAdmin } from '../middleware/authorize.js';
+import { authorizePermission, requireSystemAdmin, userHasRoleOrPermission } from '../middleware/authorize.js';
 import { z } from 'zod';
 import { validate, paramsIdSchema, numericIdString } from '../middleware/validate.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
@@ -28,6 +28,17 @@ const updateCategoryValidation = z.object({
   params: z.object({
     id: numericIdString
   })
+});
+
+const renamePlanValidation = z.object({
+  query: z.object({ name: categorySchema.shape.name }).strict(),
+  params: z.object({ id: numericIdString }),
+});
+
+// v12 (package 6): a rename takes the site's sales and menus along; their titles and a sale that widens are the shop's own keys
+const renameCallerOf = async (req: Request) => ({
+  seesShop: await userHasRoleOrPermission(req.user, 'storefront.view', 'storefront.manage'),
+  managesShop: await userHasRoleOrPermission(req.user, 'storefront.manage'),
 });
 
 const formatCategory = (cat: Partial<typeof categories.$inferSelect> & Record<string, unknown>) => {
@@ -61,8 +72,12 @@ router.post('/categories', authorizePermission('products.create', 'products.edit
 }));
 
 router.put('/categories/:id', authorizePermission('products.edit'), validate(updateCategoryValidation), asyncHandler(async (req, res) => {
-  await updateCategory(req, Number(req.params.id), req.body);
-  res.json({ success: true });
+  const renamed = await updateCategory(req, Number(req.params.id), req.body, await renameCallerOf(req));
+  res.json({ success: true, ...(renamed ? { data: renamed } : {}) });
+}));
+
+router.get('/categories/:id/rename-plan', authorizePermission('products.edit'), validate(renamePlanValidation), asyncHandler(async (req, res) => {
+  res.json({ data: await categoryRenamePlan(Number(req.params.id), String(req.query.name).trim(), await renameCallerOf(req)) });
 }));
 
 router.delete('/categories/:id', authorizePermission('products.delete'), validate(paramsIdSchema), asyncHandler(async (req, res) => {

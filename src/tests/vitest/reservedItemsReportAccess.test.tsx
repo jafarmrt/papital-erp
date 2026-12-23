@@ -21,7 +21,7 @@ afterEach(() => { cleanup(); fetchJson.mockReset(); });
 const entry = {
   id: 'proforma-1-7', sourceType: 'proforma' as const, sourceLabel: 'پیش‌فاکتور فروش', sourceId: 1, sourceRef: '1001',
   sourceTitle: 'پیش‌فاکتور 1001 (مشتری محرمانه)', buyerOrCustomer: 'مشتری محرمانه', itemId: 7, itemCode: 'P-7', itemName: 'گردنبند',
-  category: 'گردنبند', unit: 'عدد', reservedQty: 2, unitCost: 123456, totalCost: 246912, date: '2026-10-01',
+  category: 'گردنبند', unit: 'عدد', reservedQty: 2, warehouseCode: 'main', unitCost: 123456, totalCost: 246912, date: '2026-10-01',
 };
 const report: ReservedItemsFullReport = {
   summaryMetrics: { totalReservedItemsCount: 1, totalReservedQty: 2, totalReservedCost: 246912, proformaReservationsCount: 1, projectReservationsCount: 0 },

@@ -1,5 +1,6 @@
 import type { CancelReason, OrderStatus, PaymentMethod, ReceiptStatus, ReceiptTransferKind } from './storefrontOrderRules.js';
 import type { AppliedDiscount } from './storefrontDiscountContracts.js';
+import type { FollowUpKind, ReceiptWarning, RefundStatus } from './storefrontOrderFollowUp.js';
 
 /**
  * v11 phase 8.2a: the answers of the order routes, one contract for the server, the ERP orders screen and the storefront
@@ -152,8 +153,10 @@ export interface BuyerOrder {
   payableToman: string;
   /** where to pay; only while the order waits for payment */
   payment: OrderPaymentInfo | null;
-  /** whether the buyer may send a receipt now */
+  /** whether the buyer may send a receipt now; v12: also for a while after the order ended by itself (a late payment) */
   canSendReceipt: boolean;
+  /** v12: the money of this cancelled order that arrived and goes back to the buyer; null = none (an older ERP sends none) */
+  refund?: { amount: string; returned: boolean } | null;
   /**
    * v12 phase 10 (launch pack part 6): what the receipts waiting for review add up to, and what is still to be sent
    * (payable less that sum, '0' once they cover it), in whole rial; with up to three receipts confirmed by their sum
@@ -205,6 +208,8 @@ export interface AdminOrderRow {
   hasPendingReceipt: boolean;
   payBefore: string | null;
   paymentMethod: PaymentMethod;
+  /** v12: what is still to be done about the money of a cancelled order; null = nothing */
+  followUp: FollowUpKind | null;
 }
 
 export interface AdminOrderPage {
@@ -221,9 +226,29 @@ export interface AdminReceipt extends BuyerReceipt {
   reviewedBy: string;
   reviewedAt: string | null;
   treasuryTransactionId: number | null;
+  /** v12: what to look at before taking a waiting receipt (empty for a reviewed one); taking it then needs a reason */
+  warnings: ReceiptWarning[];
+  /** v12: the reason a receipt with a warning was taken for */
+  reviewNote: string;
 }
 
-export interface AdminOrderDetail extends Omit<BuyerOrder, 'payment' | 'canSendReceipt' | 'receipts'> {
+/** v12: the money of a cancelled order owed back to its buyer (one per order) */
+export interface AdminRefund {
+  amount: string;
+  status: RefundStatus;
+  statusTitle: string;
+  /** when the colleagues are reminded of it, while it is open */
+  dueAt: string;
+  note: string;
+  createdBy: string;
+  createdAt: string;
+  closedBy: string;
+  closedAt: string | null;
+  /** the treasury payment it was paid back with; on an open one, a payment that was voided in the treasury since */
+  treasuryNumber: string;
+}
+
+export interface AdminOrderDetail extends Omit<BuyerOrder, 'payment' | 'canSendReceipt' | 'receipts' | 'refund'> {
   id: number;
   version: number;
   customerId: number;
@@ -237,9 +262,14 @@ export interface AdminOrderDetail extends Omit<BuyerOrder, 'payment' | 'canSendR
   group: { id: number; title: string; creditLimit: string } | null;
   /**
    * what the screen may offer now; approveOnAccount: «تأیید سفارش به حساب»; confirm (launch pack part 6): only while the
-   * waiting receipts add up to the payable amount, and then for all of them together; reject: each waiting receipt
+   * waiting receipts add up to the payable amount, and then for all of them together; reject: each waiting receipt;
+   * v12: latePayment: revive the ended order or send its money back; refund: pay the open refund back or close it
    */
-  actions: { confirm: boolean; reject: boolean; cancel: boolean; approveOnAccount: boolean; fulfil: 'shipped' | 'delivered' | null };
+  actions: {
+    confirm: boolean; reject: boolean; cancel: boolean; approveOnAccount: boolean; fulfil: 'shipped' | 'delivered' | null;
+    latePayment: boolean; refund: boolean;
+  };
+  refund: AdminRefund | null;
 }
 
 /** v11 phase 8.2b part 2: a signed-in buyer's orders (`GET /api/storefront/v1/account/orders`) */

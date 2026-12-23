@@ -20,15 +20,15 @@ describe('buildGlobalReservations', () => {
     const list = buildGlobalReservations({
       allReservationEntries: [
         { sourceType: 'project', sourceId: 7, sourceRef: 'PRJ-7', sourceTitle: 'گردنبند', itemId: 3, itemCode: 'RM-3', itemName: 'سنگ', reservedQty: '2.5', unit: 'گرم', date: '1405/07/01' },
-        { sourceType: 'proforma', sourceId: 11, sourceRef: 'PF-1', itemCode: 'RM-4', reservedQty: 1 },
+        { sourceType: 'proforma', sourceId: 11, sourceRef: 'PF-1', itemCode: 'RM-4', reservedQty: 1, warehouseCode: 'WH1' },
         { sourceLabel: 'برچسب', sourceId: 12 },
       ],
     }, [{ id: 99, project_code: 'IGNORED', inventory_control: { reservedItems: [{ itemId: 1, reservedQty: 1 }] } }]);
 
     expect(list).toEqual([
-      { sourceType: 'project', sourceLabel: 'پروژه', projectId: 7, projectCode: 'PRJ-7', projectTitle: 'گردنبند', itemId: 3, itemCode: 'RM-3', itemName: 'سنگ', reservedQty: 2.5, unit: 'گرم', reservedAt: '1405/07/01' },
-      { sourceType: 'proforma', sourceLabel: 'پیش‌فاکتور', projectId: undefined, projectCode: 'PF-1', projectTitle: '', itemId: undefined, itemCode: 'RM-4', itemName: '', reservedQty: 1, unit: 'عدد', reservedAt: undefined },
-      { sourceType: undefined, sourceLabel: 'برچسب', projectId: undefined, projectCode: '', projectTitle: '', itemId: undefined, itemCode: '', itemName: '', reservedQty: 0, unit: 'عدد', reservedAt: undefined },
+      { sourceType: 'project', sourceLabel: 'پروژه', projectId: 7, projectCode: 'PRJ-7', projectTitle: 'گردنبند', itemId: 3, itemCode: 'RM-3', itemName: 'سنگ', reservedQty: 2.5, warehouseCode: null, unit: 'گرم', reservedAt: '1405/07/01' },
+      { sourceType: 'proforma', sourceLabel: 'پیش‌فاکتور', projectId: undefined, projectCode: 'PF-1', projectTitle: '', itemId: undefined, itemCode: 'RM-4', itemName: '', reservedQty: 1, warehouseCode: 'WH1', unit: 'عدد', reservedAt: undefined },
+      { sourceType: undefined, sourceLabel: 'برچسب', projectId: undefined, projectCode: '', projectTitle: '', itemId: undefined, itemCode: '', itemName: '', reservedQty: 0, warehouseCode: null, unit: 'عدد', reservedAt: undefined },
     ]);
   });
 
@@ -112,10 +112,15 @@ describe('itemReservationSummary', () => {
     expect(itemReservationSummary([], split, '', 'WH1').maxAllowedForExit).toBe(0);
     expect(itemReservationSummary([], split, '', 'WH1').locationStock).toBe(0);
     expect(itemReservationSummary([], split, '', 'WH2').maxAllowedForExit).toBe(10);
-    // both limits apply: min(warehouse stock, total − other reservations)
+    // both limits apply (a reservation without a warehouse comes off the total only)
     expect(itemReservationSummary(reservations, split, '7', 'WH2').maxAllowedForExit).toBe(6);
     const threeAndSeven = { ...split, stocks: { WH1: 3, WH2: 7 }, stock_WH1: 3, stock_WH2: 7 };
     expect(itemReservationSummary(reservations, threeAndSeven, '7', 'WH1').maxAllowedForExit).toBe(3);
+    // v12 (AGENTS.md §4.6): a proforma takes from its own warehouse, so that one keeps its units and the other sells
+    const held = reservations.map(r => (r.sourceType === 'proforma' ? { ...r, warehouseCode: 'WH1' } : r));
+    expect(itemReservationSummary(held, threeAndSeven, '7', 'WH1')).toMatchObject({ maxAllowedForExit: 2, reservedForOtherProjects: 4, reservedElsewhere: 0 });
+    expect(itemReservationSummary(held, threeAndSeven, '7', 'WH2')).toMatchObject({ maxAllowedForExit: 6, reservedForOtherProjects: 4, reservedElsewhere: 1 });
+    expect(itemReservationSummary(held, threeAndSeven, '7')).toMatchObject({ maxAllowedForExit: 6, reservedElsewhere: 0 });
     // a warehouse the item has no row in holds nothing; no warehouse means the whole stock
     expect(itemReservationSummary([], split, '', 'WH9').maxAllowedForExit).toBe(0);
     expect(itemReservationSummary([], split, '').maxAllowedForExit).toBe(10);

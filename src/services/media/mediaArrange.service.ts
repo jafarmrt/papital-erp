@@ -15,6 +15,7 @@ import {
   type MediaActor, type MediaAssetView,
 } from './mediaAsset.service.js';
 import { ITEM_AUDIT_ENTITY } from './mediaProducts.service.js';
+import { confirmedUses, type MediaUseRights } from './mediaUsesReader.js';
 import {
   assertContentMatches, extensionOfType, kindOfType, mediaFilePath, placeOriginal, readImageFacts, receiveToTemp,
 } from './mediaStorage.js';
@@ -111,7 +112,7 @@ export const MediaArrangeService = {
    * the earlier original stays on disk and its fingerprint stays in the audit row. The same content is 409
    * `MEDIA_REPLACE_SAME`, content another live file holds 409 `MEDIA_DUPLICATE`.
    */
-  async replaceContent(id: number, input: { body: Readable; fileName: string; declaredType: string }, actor: MediaActor): Promise<{ asset: MediaAssetView; warnings: MediaWarning[] }> {
+  async replaceContent(id: number, input: { body: Readable; fileName: string; declaredType: string }, actor: MediaActor, rights: MediaUseRights): Promise<{ asset: MediaAssetView; warnings: MediaWarning[] }> {
     const mimeType = resolveMediaType(input.fileName, input.declaredType);
     const kind = kindOfType(mimeType);
     const received = await receiveToTemp(input.body);
@@ -134,6 +135,7 @@ export const MediaArrangeService = {
         if (existing) {
           throw new ConflictError(`این فایل قبلاً در کتابخانه بارگذاری شده است (شماره ${existing.id}).`, { assetId: existing.id }, 'MEDIA_DUPLICATE');
         }
+        const uses = await confirmedUses(tx, id, rights);
         await placeOriginal(received.tempPath, received.sha256, extensionOfType(mimeType));
         placed = true;
         const [after] = await tx.update(mediaAssets).set({
@@ -155,8 +157,8 @@ export const MediaArrangeService = {
         }).where(eq(mediaAssets.id, id)).returning();
         await logActivity({
           tx, req: actor.req, userId: actor.userId, username: actor.username, action: 'UPDATE', entity: AUDIT_ENTITY,
-          entityId: id, description: `جایگزینی فایل «${before.originalName}» با «${after.originalName}»`,
-          details: { operation: 'replace', before: auditSnapshot(before), after: auditSnapshot(after) },
+          entityId: id, description: `جایگزینی فایل «${before.originalName}» با «${after.originalName}»${uses.length > 0 ? '؛ در سایت به کار رفته است' : ''}`,
+          details: { operation: 'replace', before: auditSnapshot(before), after: auditSnapshot(after), ...(uses.length > 0 ? { uses } : {}) },
         });
         return after;
       });

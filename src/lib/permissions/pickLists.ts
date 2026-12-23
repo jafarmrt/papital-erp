@@ -70,8 +70,11 @@ export const ITEM_PICK_FIELDS = [
 /** میانگین بهای کالا (بهای تمام‌شده) فقط برای دارندگان `products.view`؛ فرم‌های دیگر قیمت پیش‌فرض را خالی می‌گذارند */
 export const ITEM_COST_FIELDS = ['weightedAverageCost', 'weighted_average_cost'] as const;
 
-/** v10.0.258 (TD-1135): رزرو کل هر کالا (پیش‌فاکتور فروش و پروژه)، فقط وقتی فهرست با `reserved=1` خوانده شود */
-export const ITEM_RESERVED_FIELDS = ['reservedStock', 'reserved_stock'] as const;
+/**
+ * v10.0.258 (TD-1135): رزرو کل هر کالا (پیش‌فاکتور فروش و پروژه)، فقط وقتی فهرست با `reserved=1` خوانده شود. v12: و سهم
+ * پیش‌فاکتورها از هر انبار با کد انبار (`reserved_by_warehouse`)، برای قاعدهٔ قابل فروش هر انبار (AGENTS.md §4.6)
+ */
+export const ITEM_RESERVED_FIELDS = ['reservedStock', 'reserved_stock', 'reserved_by_warehouse'] as const;
 
 /** کلید موجودی یک انبار در ردیف کالا */
 export const ITEM_WAREHOUSE_STOCK_FIELD = /^stock_.+$/;
@@ -99,6 +102,7 @@ export interface ItemPick {
   /** فقط با `reserved=1` */
   reservedStock?: number;
   reserved_stock?: number;
+  reserved_by_warehouse?: Record<string, number>;
   [warehouseStock: `stock_${string}`]: number;
 }
 
