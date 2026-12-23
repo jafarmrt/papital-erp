@@ -39,6 +39,7 @@ import { buildConditionalConstraintsHealthTest, findMissingConditionalConstraint
 import { buildCustomerNameHealthTest, findDuplicateCustomerNames, hasCustomerNameUniqueIndex } from '../customers/customerNameIntegrity.js';
 import { buildUnlinkedPartyDocumentHealthTest, findUnlinkedPartyDocuments } from '../documents/documentParty.js';
 import { buildDocumentIntegrityHealthTest, findDocumentIntegrityGaps } from '../documents/documentConstraintHealth.js';
+import { buildZeroPriceReceiptHealthTest, findZeroPriceReceiptLines } from '../documents/zeroPriceReceiptHealth.js';
 import {
   buildOverReservedHealthTest, buildProjectReservationHealthTest, findOverReservedItems, findProjectReservationIssues,
 } from '../projects/projectReservationHealth.js';
@@ -1120,6 +1121,7 @@ export class FinancialHealthService {
     tests.push(buildUnlinkedPartyDocumentHealthTest(await findUnlinkedPartyDocuments()));
     // آزمون ۴۱: v9.0.338 (TD-786) قید پایگاه‌داده سند و ردیف سند اعتبارسنجی‌نشده یا ردیف قدیمی ناسازگار (فقط فهرست)
     tests.push(buildDocumentIntegrityHealthTest(await findDocumentIntegrityGaps()));
+    tests.push(buildZeroPriceReceiptHealthTest(await findZeroPriceReceiptLines())); // v12, list only
     // آزمون ۴۲: v9.0.347 (TD-691) سند با برچسب یا ردیف درخواست خرید که پیوند سفارش تدارکاتش روشن نیست (فقط فهرست)
     const procurementOrderLinkTest = buildProcurementOrderLinkHealthTest(await findUnresolvedProcurementOrderLinks());
     overallScore += procurementOrderLinkTest.scoreImpact;

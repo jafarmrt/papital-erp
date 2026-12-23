@@ -135,6 +135,7 @@ export async function listProcurementOrders(
         // in rial, like the requisition; left out beside the prices of an order in another currency
         ...(normalizeCurrency(doc.currency) === 'IRR' ? { estimate: estimates.get(line.itemId)?.estimate.toNumber() ?? null } : {}),
         totalPrice: lineTotal.toNumber(),
+        donated: line.donated === 1,
         location: line.location || docLines[0]?.location || '',
         locationName: warehouseNameOf(line.location || docLines[0]?.location || ''),
       };

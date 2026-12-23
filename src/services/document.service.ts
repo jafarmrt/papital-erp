@@ -166,7 +166,7 @@ export class DocumentService {
     id: number,
     user?: string,
     externalTx?: DbExecutor,
-    options?: { strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean }
+    options?: Parameters<typeof DocumentLifecycleService.finalizeDocument>[3]
   ): Promise<DocumentAuditChange | null> {
     return DocumentLifecycleService.finalizeDocument(id, user, externalTx, options);
   }

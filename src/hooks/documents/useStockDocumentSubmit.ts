@@ -9,7 +9,8 @@ import { invalidatePreset } from '../../lib/queryInvalidation';
 import { refNumberToSend } from '../../lib/documents/documentRefRules';
 import { selectedPartyId } from '../../lib/documents/partySelection';
 import { STOCK_VOUCHER_DRAFT_NOTE } from '../../lib/documents/stockInLabels';
-import { receiptZeroPriceCheck } from '../../lib/documents/receiptZeroPrice';
+import { DONATED_GOODS_DOCUMENT_TYPES, receiptZeroPriceCheck } from '../../lib/documents/receiptZeroPrice';
+import { donatedField } from '../../lib/documents/donatedLines';
 import { isRecipientCandidate } from '../../lib/workshop/recipient';
 import { confirmAction } from '../../components/ConfirmDialogHost';
 import type { StockDocumentForm } from './useStockDocumentForm';
@@ -143,7 +144,9 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
           items: docItems.map(d => ({
             itemId: d.item.id,
             quantity: d.quantity,
-            unit_price: d.unitPrice || 0
+            unit_price: d.unitPrice || 0,
+            // v12: said to the server too, which refuses a zero price without it; the user has just confirmed it above
+            ...donatedField({ unitPrice: d.unitPrice, donated: actionType === 'in' && DONATED_GOODS_DOCUMENT_TYPES.has(docType) }),
           }))
         })
       });

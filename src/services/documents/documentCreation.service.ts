@@ -27,7 +27,7 @@ import { resolveServiceCharge } from './documentServiceCharge.js';
 import { assertLineDiscountsWithinAmount } from './lineDiscount.js';
 import { resolveDocumentExchangeRate, stockUnitPriceInIrr } from './documentExchangeRate.js';
 import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
-import { assertIncomingLinesHaveCost } from './incomingLineCost.js';
+import { assertDonatedLinesAreFree, assertIncomingLinesHaveCost, linesAwaitingDonatedConfirmation } from './incomingLineCost.js';
 import { assertStandaloneProductionReceipt } from './standaloneProductionReceipt.js';
 import { assertReturnWithinSold, parseReturnOfDocumentId, resolveSalesReturnUnitCosts } from './salesReturnCost.js';
 import { enforceReturnInvoiceTerms } from './salesReturnPrice.js';
@@ -300,7 +300,10 @@ export class DocumentCreationService {
 
       if (Array.isArray(lines)) {
         // V6.0.21 (TD-157): Soft-delete old line items instead of physical hard delete (RULE 09)
-        await tx.update(documentItems).set({ isDeleted: 1 }).where(and(eq(documentItems.documentId, id), eq(documentItems.isDeleted, 0)));
+        const replaced = await tx.update(documentItems).set({ isDeleted: 1 }).where(and(eq(documentItems.documentId, id), eq(documentItems.isDeleted, 0)))
+          .returning({ itemId: documentItems.itemId, donated: documentItems.donated });
+        // v12: an edit that says nothing about it keeps «کالای اهدایی» of an item whose line is still free
+        const wasDonated = new Set(replaced.filter(row => row.donated === 1).map(row => row.itemId));
 
         const docLocation = location ? String(location).trim() : '';
         const resolveWh = await createWarehouseResolver(tx);
@@ -320,15 +323,18 @@ export class DocumentCreationService {
             throw new ValidationError(`قیمت واحد برای کالای با شناسه ${itemId} نمی‌تواند منفی یا نامعتبر باشد.`);
           }
 
+          const unsaid = { itemId, quantity: qty, unitPrice: price, discount: disc };
           lineRows.push({
             documentId: id,
             itemId: Number(itemId),
             quantity: qty,
             unitPrice: money(price),
             discount: money(disc),
-            location: targetLoc
+            location: targetLoc,
+            donated: Number(item.donated ?? (wasDonated.has(Number(itemId)) && linesAwaitingDonatedConfirmation(existingDoc.type, [unsaid]).length > 0)),
           });
         }
+        assertDonatedLinesAreFree(existingDoc.type, lineRows.map(row => ({ ...row, unitPrice: row.unitPrice ?? 0 })));
         await insertDocumentLines(tx, lineRows);
       }
 
@@ -659,8 +665,9 @@ export class DocumentCreationService {
         };
         // v9.0.453 (TD-906 / TD-916، تصمیم ت۲ الف): کالای بی میانگین موزون بها با بهای صفر وارد انبار نمی‌شود
         if (docStatus === 'final' && stockDirection === 'in') {
-          await assertIncomingLinesHaveCost(tx, docType, lines.map(item => ({ itemId: item.itemId, unitCostIrr: stockUnitPriceOf(item) })));
+          await assertIncomingLinesHaveCost(tx, docType, lines.map(item => ({ itemId: item.itemId, unitCostIrr: stockUnitPriceOf(item), donated: item.donated })));
         }
+        assertDonatedLinesAreFree(docType, lines.map(item => ({ ...item, unitPrice: linePriceOf(item) })));
 
         const lineRows: DocumentLineRow[] = [];
         for (const item of lines) {
@@ -693,7 +700,8 @@ export class DocumentCreationService {
             quantity: qty,
             unitPrice: money(price),
             discount: money(disc),
-            location: targetLoc
+            location: targetLoc,
+            donated: Number(item.donated ?? false),
           });
         }
         await insertDocumentLines(tx, lineRows);

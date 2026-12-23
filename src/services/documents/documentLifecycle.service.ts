@@ -7,7 +7,7 @@ import { businessNowIsoDateTime, businessTodayIsoDate, resolveJalaliFiscalYear }
 import { resolveDocumentVat } from './documentVat.js';
 import { resolveDocumentExchangeRate, stockUnitPriceInIrr } from './documentExchangeRate.js';
 import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
-import { assertIncomingLinesHaveCost } from './incomingLineCost.js';
+import { assertIncomingLinesHaveCost, linesAwaitingDonatedConfirmation } from './incomingLineCost.js';
 import { assertReturnWithinSold, resolveSalesReturnUnitCosts } from './salesReturnCost.js';
 import { enforceReturnInvoiceTerms } from './salesReturnPrice.js';
 import { resolveReturnVatFromInvoice } from './salesReturnVat.js';
@@ -61,7 +61,11 @@ export class DocumentLifecycleService {
     id: number,
     user?: string,
     externalTx?: DbExecutor,
-    options?: { strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean }
+    options?: {
+      strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean;
+      /** v12: items whose zero-price lines the user confirms as donated goods now (a draft saved before the question was asked) */
+      donatedItemIds?: readonly number[];
+    }
   ): Promise<DocumentAuditChange | null> {
     const isStrict = options?.strict !== false;
     // v9.0.337 (TD-785): سند پیش از نهایی‌سازی (زیر قفل) و پس از آن برای ردیف ممیزی؛ `null` اگر سند از پیش قطعی بود
@@ -218,8 +222,16 @@ export class DocumentLifecycleService {
           // v8.0.9 (TD-250): ورود با قیمت خالص پس از تخفیف ردیف (همان مبلغ سند حسابداری خرید)
           const stockUnitPriceOf = (item: (typeof docLines)[number]) => returnUnitCosts?.get(item.itemId) ?? stockUnitPriceInIrr(
             inOut === 'in' ? netLineUnitPrice(item.unitPrice ?? 0, Number(item.quantity), item.discount) : (item.unitPrice ?? 0), doc.currency, finalExchangeRate);
+          // v12: the goods the user confirms as donated while finalizing are marked on their lines, in this transaction
+          const donatedNow = new Set(linesAwaitingDonatedConfirmation(targetType, docLines.map(line => ({ ...line, unitPrice: line.unitPrice ?? 0 })))
+            .filter(line => options?.donatedItemIds?.includes(line.itemId)).map(line => line.id));
+          if (donatedNow.size > 0) await tx.update(documentItems).set({ donated: 1 }).where(inArray(documentItems.id, [...donatedNow]));
           // v9.0.453 (TD-906 / TD-916، تصمیم ت۲ الف): کالای بی میانگین موزون بها با بهای صفر نهایی نمی‌شود (تحویل سفارش تدارکات هم)
-          if (inOut === 'in') await assertIncomingLinesHaveCost(tx, targetType, docLines.map(item => ({ itemId: item.itemId, unitCostIrr: stockUnitPriceOf(item) })));
+          if (inOut === 'in') {
+            await assertIncomingLinesHaveCost(tx, targetType, docLines.map(item => ({
+              itemId: item.itemId, unitCostIrr: stockUnitPriceOf(item), donated: item.donated === 1 || donatedNow.has(item.id),
+            })), doc.refNumber);
+          }
           for (const item of docLines) {
             const targetLoc = await resolveWarehouseCode(tx, item.location ? String(item.location).trim() : '');
 

@@ -44,7 +44,7 @@ export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
                   {line.estimate ? rial.number(line.estimate) : line.estimate === null ? 'بی برآورد' : '—'}
                 </td>
                 <td className="p-2 text-center font-mono text-slate-700">
-                  {rial.number(line.unitPrice)}
+                  {line.donated ? 'اهدایی' : rial.number(line.unitPrice)}
                 </td>
                 <td className="p-2 text-center font-mono font-black text-amber-800">
                   {rial.number(line.totalPrice)}

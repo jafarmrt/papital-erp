@@ -18,6 +18,8 @@ import { lineAmount, REQUISITION_QTY_SCALE, sumAmounts } from '../../lib/procure
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
 import { RialEquivalent } from '../common/RialEquivalent';
+import { DonatedLineTick } from '../common/DonatedLineTick';
+import { donatedField, unsaidFreeLineError } from '../../lib/documents/donatedLines';
 
 interface SplitOrderModalProps {
   isOpen: boolean;
@@ -33,6 +35,8 @@ interface SplitPackageItem {
   itemName: string;
   quantity: number;
   unitPrice: number;
+  /** the user said this line without a price is donated goods */
+  donated?: boolean;
   unit: string;
   initialAvailableQty: number; // initial remaining quantity at modal open
 }
@@ -291,8 +295,8 @@ export function SplitOrderModal({
   const handleUpdateItemField = (
     pkgId: string, 
     reqItemId: string, 
-    field: 'quantity' | 'unitPrice', 
-    val: number
+    field: 'quantity' | 'unitPrice' | 'donated',
+    val: number | boolean
   ) => {
     setPackages(prev => prev.map(p => {
       if (p.id !== pkgId) return p;
@@ -336,6 +340,11 @@ export function SplitOrderModal({
           return;
         }
       }
+      const freeLineError = unsaidFreeLineError(p.items);
+      if (freeLineError) {
+        toast.error(freeLineError);
+        return;
+      }
     }
 
     if (shownOverOrders.length > 0 && !overOrderReason.trim()) {
@@ -357,6 +366,7 @@ export function SplitOrderModal({
           itemName: i.itemName,
           quantity: Number(i.quantity),
           unitPrice: Number(i.unitPrice || 0),
+          ...donatedField(i),
           // the unit stored on the row, not the form's «عدد» for a row without one: the server compares it with the item's
           unit: requisitionItems.find(r => r.id === i.reqItemId)?.unit || undefined
         }))
@@ -771,6 +781,11 @@ export function SplitOrderModal({
                                     className="w-28 mx-auto"
                                     containerClassName="w-full border border-slate-300 rounded focus-within:ring-1 focus-within:ring-amber-500"
                                     inputClassName="p-1 text-center font-mono font-bold"
+                                  />
+                                  <DonatedLineTick
+                                    line={it}
+                                    place={`در بسته ${formatPersianNumber(pkg.packageNumber)}`}
+                                    onChange={donated => handleUpdateItemField(pkg.id, it.reqItemId, 'donated', donated)}
                                   />
                                 </td>
                                 <td className="p-2 text-center font-mono font-black text-amber-800">

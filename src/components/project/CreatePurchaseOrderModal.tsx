@@ -20,6 +20,8 @@ import { purchaseQtyInUnit, purchaseQtyOf } from './projectPurchaseList';
 import { SearchableSelect } from '../SearchableSelect';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { DonatedLineTick } from '../common/DonatedLineTick';
+import { unsaidFreeLineError } from '../../lib/documents/donatedLines';
 
 interface CreatePurchaseOrderModalProps {
   isOpen: boolean;
@@ -43,6 +45,7 @@ interface OrderItemRow {
   /** the project's need in the unit the material is written in, when that is another unit */
   needText: string;
   unitPrice: number;
+  donated?: boolean;
   isSelected: boolean;
 }
 
@@ -187,6 +190,11 @@ export function CreatePurchaseOrderModal({
       toast.error('انبار مقصد سفارش را از فهرست انتخاب کنید.');
       return;
     }
+    const freeLineError = mode === 'direct_document' ? unsaidFreeLineError(selectedRows) : null;
+    if (freeLineError) {
+      toast.error(freeLineError);
+      return;
+    }
 
     setIsSubmitting(true);
     const lines: ProjectOrderLine[] = selectedRows.map(r => ({
@@ -196,6 +204,7 @@ export function CreatePurchaseOrderModal({
       unit: r.unit,
       quantity: Number(r.quantity),
       unitPrice: Number(r.unitPrice || 0),
+      donated: r.donated,
     }));
     const orderedIds = selectedRows.map(r => r.id);
     const projectLabel = project.project_code || project.title;
@@ -465,6 +474,9 @@ export function CreatePurchaseOrderModal({
                             containerClassName="w-full border border-slate-300 rounded focus-within:ring-1 focus-within:ring-amber-500"
                             inputClassName="p-1 text-center font-mono text-slate-900"
                           />
+                          {mode === 'direct_document' && row.isSelected && (
+                            <DonatedLineTick line={row} onChange={donated => handleUpdateRow(idx, 'donated', donated)} />
+                          )}
                         </td>
                         <td className="p-2.5 text-center font-mono font-bold text-slate-900">
                           {formatPersianPrice((row.quantity ?? 0) * row.unitPrice)}

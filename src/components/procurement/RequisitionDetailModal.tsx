@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import { PurchaseRequisition, ProcurementOrder } from '../../types';
 import { fetchJson } from '../../api';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
+import { deliverRequest } from '../../lib/documents/donatedLines';
 import { ConfirmWarehouseDeliveryModal } from './ConfirmWarehouseDeliveryModal';
 import { PillBadge } from '../common/PillBadge';
 import { useProcurementAccess } from '../../hooks/procurement/useProcurementAccess';
@@ -72,23 +73,21 @@ export function RequisitionDetailModal({
     setBulkDeliveryOrders(plan.orders);
   };
 
-  const handleConfirmDelivery = async () => {
+  const handleConfirmDelivery = async (donatedItemIds: (orderId: number) => number[]) => {
     setIsSubmittingDelivery(true);
     // سفارش‌هایی که پیش از خطای یکی از آن‌ها تحویل شدند هم موجودی و اسناد را عوض کرده‌اند
     let delivered = 0;
     try {
       if (bulkDeliveryOrders && bulkDeliveryOrders.length > 0) {
         for (const ord of bulkDeliveryOrders) {
-          await fetchJson(`/api/procurement/orders/${ord.id}/deliver`, { method: 'POST' });
+          await fetchJson(`/api/procurement/orders/${ord.id}/deliver`, deliverRequest(donatedItemIds(ord.id)));
           delivered += 1;
         }
         toast.success('کلیه سفارش‌های خرید با موفقیت به انبار تحویل گردید و موجودی کاردکس به‌روز شد.');
         setBulkDeliveryOrders(null);
         onClose();
       } else if (deliveryModalOrder) {
-        const res = await fetchJson<{ success: boolean; message: string }>(`/api/procurement/orders/${deliveryModalOrder.id}/deliver`, {
-          method: 'POST'
-        });
+        const res = await fetchJson<{ success: boolean; message: string }>(`/api/procurement/orders/${deliveryModalOrder.id}/deliver`, deliverRequest(donatedItemIds(deliveryModalOrder.id)));
         delivered += 1;
         toast.success(res.message || 'سفارش خرید با موفقیت به انبار تحویل و رسید قطعی صادر شد.');
         setDeliveryModalOrder(null);

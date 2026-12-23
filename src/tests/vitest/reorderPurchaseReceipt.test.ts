@@ -10,6 +10,7 @@ describe('reorder direct purchase receipt (TD-387)', () => {
     warehouse: '',
     date: '1405/07/13',
     notes: 'تامین کسری نقطه سفارش انبار',
+    donatedConfirmed: true,
     items: [{ id: 7, orderQty: '12', unitPrice: 250000 }, { id: 8, orderQty: 3, unitPrice: null }],
   });
 
@@ -21,6 +22,8 @@ describe('reorder direct purchase receipt (TD-387)', () => {
     expect(parsed.data.body.refNumber).toBe('auto');
     // v9.0.240 (TD-784): عددهای ردیف با decimalInput به رشته اعشاری لاتین خوانده می‌شوند
     expect(parsed.data.body.items.map(i => [i.itemId, i.quantity, i.unit_price])).toEqual([[7, '12', '250000'], [8, '3', '0']]);
+    // v12: the confirmation goes with the line it is about, never with a priced one
+    expect(parsed.data.body.items.map(i => i.donated)).toEqual([undefined, true]);
   });
 
   it('leaves the warehouse to the server when none is chosen', () => {

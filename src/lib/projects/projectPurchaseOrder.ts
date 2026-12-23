@@ -6,6 +6,8 @@
  * تدارکات موجودی را بالا می‌برد.
  */
 
+import { donatedField } from '../documents/donatedLines';
+
 /**
  * گاردهای سرور این مسیر، هر گروه «یکی کافی است»: ثبت درخواست خرید، صدور سفارش، و تأیید درخواست (سفارش فقط از درخواست
  * تأییدشده صادر می‌شود و دارنده حق تأیید آن را به نام خودش تأیید می‌کند، TD-689). بی یکی از این سه، فقط درخواست خرید.
@@ -26,6 +28,8 @@ export interface ProjectOrderLine {
   unit: string;
   quantity: number;
   unitPrice: number;
+  /** v12: the user said this line without a price is donated goods; asked only when an order is issued here */
+  donated?: boolean;
 }
 
 export interface OrderSupplier {
@@ -96,6 +100,7 @@ export function draftOrderBody(lines: readonly ProjectOrderLine[], supplier: Ord
         unit: l.unit,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
+        ...donatedField(l),
       })),
     }],
   };

@@ -1,3 +1,5 @@
+import { donatedField } from '../documents/donatedLines';
+
 /**
  * v8.0.110 (TD-387): بدنه «صدور مستقیم سند» از هشدار نقطه سفارش، مطابق `documentCreateSchema` (POST /documents). پیش‌تر
  * شماره سند نداشت و همیشه ۴۲۲ «شماره مرجع الزامی است» می‌گرفت، و نام تأمین‌کننده و قیمت در `partyName` و `totalPrice`
@@ -13,7 +15,7 @@ export interface PurchaseReceiptPayload {
   location?: string;
   date: string;
   notes: string;
-  items: Array<{ itemId: number; quantity: number; unit_price: number }>;
+  items: Array<{ itemId: number; quantity: number; unit_price: number; donated?: true }>;
 }
 
 export interface ReorderReceiptLine {
@@ -28,6 +30,8 @@ export function reorderPurchaseReceiptPayload(input: {
   warehouse?: string;
   date: string;
   notes: string;
+  /** «کالای اهدایی» is ticked: the server takes a zero price only with it (v12, incomingLineCost.ts) */
+  donatedConfirmed: boolean;
   items: readonly ReorderReceiptLine[];
 }): PurchaseReceiptPayload {
   return {
@@ -39,7 +43,7 @@ export function reorderPurchaseReceiptPayload(input: {
     location: input.warehouse?.trim() || undefined,
     date: input.date,
     notes: input.notes,
-    items: input.items.map(it => ({ itemId: it.id, quantity: Number(it.orderQty), unit_price: Number(it.unitPrice || 0) })),
+    items: input.items.map(it => ({ itemId: it.id, quantity: Number(it.orderQty), unit_price: Number(it.unitPrice || 0), ...donatedField({ unitPrice: it.unitPrice, donated: input.donatedConfirmed }) })),
   };
 }
 

@@ -37,6 +37,8 @@ export interface DocumentLineItemInput {
   physical_stock?: number;
   unit?: string;
   system_stock?: number;
+  /** v12: this zero-price line of a receipt or purchase is donated goods (incomingLineCost.ts) */
+  donated?: boolean;
 }
 
 export interface CreateDocumentInput {
@@ -142,6 +144,8 @@ export interface FormattedDocumentItem {
   category: string | null;
   variance?: number;
   system_stock?: number;
+  /** v12: the line is donated goods */
+  donated?: boolean;
 }
 
 export interface FormattedDocument {
