@@ -22,7 +22,7 @@ export function useInvoiceListActions(loadData: () => void) {
   const [selectedDocDetails, setSelectedDocDetails] = useState<InvoiceListDocument | null>(null);
   const [workflowDoc, setWorkflowDoc] = useState<InvoiceListDocument | null>(null);
   const [settlementDoc, setSettlementDoc] = useState<InvoiceListDocument | null>(null);
-  const [, setDetailsLoading] = useState(false);
+  const [detailsLoading, setDetailsLoading] = useState(false);
   const [, setPrintLoading] = useState(false);
   const detailsRequestRef = useRef<AbortController | null>(null);
   // v9.0.340 (TD-795): دکمه‌های ردیف و پنجره جزئیات با مجوز API خودشان
@@ -123,7 +123,7 @@ export function useInvoiceListActions(loadData: () => void) {
     editingNotesId, setEditingNotesId,
     tempNotes, setTempNotes,
     printedDoc, setPrintedDoc,
-    selectedDocDetails, setSelectedDocDetails,
+    selectedDocDetails, setSelectedDocDetails, detailsLoading,
     workflowDoc, setWorkflowDoc,
     settlementDoc, setSettlementDoc,
     handleUpdateNotes, handlePrint, handleOpenDetails, handleDeleteDoc,

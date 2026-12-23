@@ -5,11 +5,7 @@
  */
 export const PURCHASE_CORRECTION_PERMISSION = 'accounting.purchase_correction';
 
-/** The document types whose lines have a purchase price */
-export const PURCHASE_CORRECTION_TYPES: readonly string[] = ['receipt', 'purchase'];
-
-/** `document_type` of the Kardex row that carries the stock's share */
-export const PRICE_CORRECTION_KARDEX_TYPE = 'price_correction';
+export { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_KARDEX_TYPE, PRICE_CORRECTION_TYPES, PURCHASE_CORRECTION_TYPES } from '../transactions/correctedRowTypes.js';
 
 export interface PurchaseCorrectionLineInput {
   documentItemId: number;
@@ -64,6 +60,8 @@ export interface PurchaseCorrectionRecord {
 export interface PurchaseCorrectionSheet {
   documentId: number;
   refNumber: string;
+  /** a stock count: its lines are the goods it found without a cost */
+  isCount: boolean;
   date: string;
   partyName: string;
   currency: string;
@@ -77,7 +75,7 @@ export interface PurchaseCorrectionSheet {
 export interface PurchaseCorrectionPart { title: string; amount: number }
 
 export interface PurchaseCorrectionPreview {
-  /** what the supplier is owed more, or less with a minus */
+  /** what the supplier (or the party of a cost) is owed more, or less with a minus */
   amount: number;
   currency: string;
   goodsRial: number;
@@ -86,5 +84,7 @@ export interface PurchaseCorrectionPreview {
   used: PurchaseCorrectionPart[];
   /** goods that were taken for donated: their income goes back, or comes */
   donatedRial: number;
+  /** goods a stock count found: what the surplus of the count is worth more, or less with a minus */
+  foundRial: number;
   items: Array<{ itemId: number; itemName: string; unit: string; stockQuantity: number; averageBefore: number; averageAfter: number }>;
 }

@@ -1,5 +1,5 @@
-import { useState, type Dispatch, type SetStateAction } from 'react';
-import { BadgePercent, Paperclip, Printer, ShoppingCart, FileText, X } from 'lucide-react';
+import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
+import { BadgePercent, Paperclip, Printer, ShoppingCart, FileText, Truck, X } from 'lucide-react';
 import { useHasAnyPermission, useHasPermission } from '../../../contexts/AuthContext';
 import { RecordAttachmentsWindow } from '../../attachments/RecordAttachmentsWindow';
 import { documentAttachmentWriters } from '../../../lib/attachments/recordAttachments';
@@ -10,13 +10,18 @@ import { InvoiceDetailsInfoCards } from './InvoiceDetailsInfoCards';
 import { InvoiceDetailsItemsTable } from './InvoiceDetailsItemsTable';
 import { InvoiceDetailsTotals } from './InvoiceDetailsTotals';
 import { InvoiceDetailsSettlementCard } from './InvoiceDetailsSettlementCard';
+import { InvoiceDetailsDueDay } from './InvoiceDetailsDueDay';
 import { InvoiceDetailsProject } from './InvoiceDetailsProject';
+import { ActionMenu } from '../../ActionMenu';
 import { DialogLayer } from '../../common/DialogLayer';
 import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
+import { PurchaseCostsModal } from '../correction/PurchaseCostsModal';
 
 interface InvoiceDetailsModalProps {
   selectedDocDetails: InvoiceListDocument;
+  /** the whole document is being read and takes the place of the row of the list, so nothing of it is changed until then */
+  loading?: boolean;
   setSelectedDocDetails: Dispatch<SetStateAction<InvoiceListDocument | null>>;
   setSettlementDoc: (doc: InvoiceListDocument | null) => void;
   printFromDetails: (docId: number) => void;
@@ -29,15 +34,25 @@ interface InvoiceDetailsModalProps {
 
 /** TD-080 (بخش ۳): مودال سریع جزئیات سند (طرف حساب، گردش‌کار، ریز اقلام، جمع‌ها و تسویه) */
 
-export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails, setSettlementDoc, printFromDetails, loadData, reload, canSettle }: InvoiceDetailsModalProps) {
+export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSelectedDocDetails, setSettlementDoc, printFromDetails, loadData, reload, canSettle }: InvoiceDetailsModalProps) {
   // v11 «افزودن پیوست»: the keys the server asks for this document's type and status; a reader only sees its files
   const canWriteAttachments = useHasAnyPermission(documentAttachmentWriters(selectedDocDetails.type ?? '', selectedDocDetails.status));
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   // v12: the price of a receipt whose goods are already in stock
   const mayCorrectPrice = useHasPermission(PURCHASE_CORRECTION_PERMISSION);
   const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [costsOpen, setCostsOpen] = useState(false);
   const correctable = mayCorrectPrice && selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
   const [saving, setSaving] = useState(false);
+  /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
+  const [editing, setEditing] = useState<'project' | 'dueDay' | null>(null);
+  const editProject = useCallback((open: boolean) => setEditing(open ? 'project' : null), []);
+  const editDueDay = useCallback((open: boolean) => setEditing(open ? 'dueDay' : null), []);
+  const openedId = selectedDocDetails.id;
+  const applyChange = useCallback((change: Partial<InvoiceListDocument>) => {
+    setSelectedDocDetails(current => (current?.id === openedId ? { ...current, ...change } : current));
+  }, [openedId, setSelectedDocDetails]);
+  const rowProps = { doc: selectedDocDetails, onSavingChange: setSaving, onChanged: applyChange };
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
       <DialogLayer onClose={() => setSelectedDocDetails(null)} disabled={saving} />
@@ -72,11 +87,10 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
               <span>پیوست‌ها</span>
             </button>
             {correctable && (
-              <button type="button" disabled={saving} onClick={() => setCorrectionOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                <BadgePercent size={15} />
-                <span>اصلاح بهای خرید</span>
-              </button>
+              <ActionMenu title="کارهای بیشتر این خرید" items={[
+                { label: 'اصلاح بهای خرید', icon: BadgePercent, disabled: saving || editing !== null, onClick: () => setCorrectionOpen(true) },
+                { label: 'هزینه‌های خرید', icon: Truck, disabled: saving || editing !== null, onClick: () => setCostsOpen(true) },
+              ]} />
             )}
             <button disabled={saving}
               onClick={() => printFromDetails(selectedDocDetails.id)}
@@ -98,8 +112,8 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
-          <InvoiceDetailsProject key={selectedDocDetails.id} doc={selectedDocDetails}
-            onSavingChange={setSaving} onChanged={change => setSelectedDocDetails(current => (current?.id === selectedDocDetails.id ? { ...current, ...change } : current))} />
+          <InvoiceDetailsProject key={`project-${openedId}`} {...rowProps} locked={loading || editing === 'dueDay'} onEditingChange={editProject} />
+          <InvoiceDetailsDueDay key={`due-${openedId}`} {...rowProps} locked={loading || editing === 'project'} onEditingChange={editDueDay} />
 
           {/* Workflow Stepper in Document Details: the widget draws its own card and nothing without a running
               workflow, so it has no frame here (v10.2.0: an empty frame was left where the start box was removed) */}
@@ -138,6 +152,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
         <PriceCorrectionModal document={selectedDocDetails} onClose={() => setCorrectionOpen(false)}
           onRecorded={() => { setCorrectionOpen(false); loadData(); reload(); }} />
       )}
+      {costsOpen && <PurchaseCostsModal document={selectedDocDetails} onClose={() => { setCostsOpen(false); reload(); }} />}
       {attachmentsOpen && (
         <RecordAttachmentsWindow entityType="document" entityId={selectedDocDetails.id} title={`پیوست‌های سند ${formatPersianCode(selectedDocDetails.ref_number)}`}
           canWrite={canWriteAttachments} onClose={() => setAttachmentsOpen(false)} />

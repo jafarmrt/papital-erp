@@ -12,7 +12,7 @@ interface PriceCorrectionLinesProps {
   onChange: (documentItemId: number, change: Partial<CorrectionLineDraft>) => void;
 }
 
-/** The lines of the receipt with the price now and a field for the right one */
+/** The lines of the receipt with the price now and a field for the right one; of a stock count, the found goods and their cost */
 export function PriceCorrectionLines({ sheet, lines, amounts, disabled, onChange }: PriceCorrectionLinesProps) {
   return (
     <ul className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
@@ -36,15 +36,15 @@ export function PriceCorrectionLines({ sheet, lines, amounts, disabled, onChange
                 {formatPersianNumber(line.quantity)} {line.unit}، {line.donated ? 'کالای اهدایی' : `الان هر واحد ${amounts.number(line.unitPrice)} ${amounts.label}`}
                 {line.discount > 0 && `، تخفیف ${amounts.number(line.discount)}`}
               </span>
-              {mayBeDonated(line) && (
+              {!sheet.isCount && mayBeDonated(line) && (
                 <label className="mt-1 flex items-center gap-1.5 text-[11px] font-bold text-amber-900 cursor-pointer">
                   <input type="checkbox" checked={own.donated} disabled={disabled} className="w-3.5 h-3.5" onChange={e => onChange(line.documentItemId, { donated: e.target.checked })} />
                   واقعاً رایگان بوده
                 </label>
               )}
             </div>
-            {field('unitPrice', `correction-price-${line.documentItemId}`, 'قیمت درست هر واحد')}
-            {field('discount', `correction-discount-${line.documentItemId}`, 'تخفیف درست کل ردیف')}
+            {field('unitPrice', `correction-price-${line.documentItemId}`, sheet.isCount ? 'بهای هر واحد' : 'قیمت درست هر واحد')}
+            {!sheet.isCount && field('discount', `correction-discount-${line.documentItemId}`, 'تخفیف درست کل ردیف')}
           </li>
         );
       })}

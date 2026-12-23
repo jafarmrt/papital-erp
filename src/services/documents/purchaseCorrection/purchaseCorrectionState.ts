@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull } from 'drizzle-orm';
 import type { DbExecutor } from '../../../db/drizzle.js';
 import { documentItems, documents, items, journalVouchers, purchaseCorrectionLines, purchaseCorrections, transactions } from '../../../db/schema.js';
 import { AppError, NotFoundError } from '../../../errors/customErrors.js';
-import { PURCHASE_CORRECTION_TYPES, type PurchaseCorrectionRecord } from '../../../lib/documents/purchaseCorrection.js';
+import { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_TYPES, PURCHASE_CORRECTION_TYPES, type PurchaseCorrectionRecord } from '../../../lib/documents/purchaseCorrection.js';
 import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { normalizeCurrency } from '../../../lib/transactions/stockUnitPrice.js';
+import { countLineOfRow } from '../../inventory/countLines.js';
 import { correctedShares } from '../../inventory/priceCorrectionShares.js';
 
 /** v12: a purchase document with its lines as they were issued, as the corrections so far left them, and the Kardex row of each */
@@ -19,6 +20,10 @@ export interface CorrectionLineState {
   issued: { unitPrice: FinancialDecimal; discount: FinancialDecimal };
   now: { unitPrice: FinancialDecimal; discount: FinancialDecimal };
   donated: boolean;
+  /** goods a stock count found without a cost: they entered at zero and are owed to nobody */
+  found: boolean;
+  /** rials: the line's part of the costs beside its price (`kind` 'cost') that stand now */
+  costs: FinancialDecimal;
   /** the Kardex row the goods entered with, and its cost with the shares of other corrections; null when the Kardex does not show the line as the document has it */
   received: { id: number; total: FinancialDecimal } | null;
 }
@@ -29,15 +34,19 @@ export interface CorrectionState {
   doc: CorrectionDocument;
   currency: string;
   exchangeRate: FinancialDecimal;
+  /** a stock count: its lines are the goods it found without a cost */
+  count: boolean;
   lines: CorrectionLineState[];
 }
 
-export async function correctionDocument(tx: DbExecutor, documentId: number, lock = false): Promise<CorrectionDocument> {
+/** The document whose prices are corrected, or whose costs are recorded (`types`: a purchase alone, not a stock count) */
+export async function correctionDocument(tx: DbExecutor, documentId: number, { lock = false, types = PRICE_CORRECTION_TYPES } = {}): Promise<CorrectionDocument> {
   const query = tx.select().from(documents).where(and(eq(documents.id, documentId), eq(documents.isDeleted, 0)));
   const [doc] = lock ? await query.for('update') : await query;
   if (!doc) throw new NotFoundError('سند یافت نشد یا ابطال شده است.');
-  if (!PURCHASE_CORRECTION_TYPES.includes(doc.type)) {
-    throw new AppError('اصلاح بهای خرید فقط برای رسید و فاکتور خرید است.', 422, 'PURCHASE_CORRECTION_NOT_PURCHASE');
+  if (!types.includes(doc.type)) {
+    const what = types === PURCHASE_CORRECTION_TYPES ? 'هزینهٔ خرید فقط برای رسید و فاکتور خرید ثبت می‌شود.' : 'اصلاح بهای خرید فقط برای رسید، فاکتور خرید و سند شمارش انبار است.';
+    throw new AppError(what, 422, 'PURCHASE_CORRECTION_NOT_PURCHASE');
   }
   if (doc.status !== 'final') {
     throw new AppError(`سند «${doc.refNumber}» هنوز قطعی نشده است. قیمت آن را در ویرایش خود سند عوض کنید.`, 422, 'PURCHASE_CORRECTION_NOT_FINAL');
@@ -48,39 +57,51 @@ export async function correctionDocument(tx: DbExecutor, documentId: number, loc
 export async function readCorrectionState(tx: DbExecutor, doc: CorrectionDocument): Promise<CorrectionState> {
   const rows = await tx.select({
     id: documentItems.id, itemId: documentItems.itemId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice,
-    discount: documentItems.discount, donated: documentItems.donated, itemName: items.name, itemCode: items.code, itemType: items.type, unit: items.unit,
+    discount: documentItems.discount, donated: documentItems.donated, location: documentItems.location, itemName: items.name, itemCode: items.code, itemType: items.type, unit: items.unit,
   }).from(documentItems)
     .innerJoin(items, eq(items.id, documentItems.itemId))
     .where(and(eq(documentItems.documentId, doc.id), eq(documentItems.isDeleted, 0)))
     .orderBy(asc(documentItems.id));
-  const corrected = rows.length === 0 ? [] : await tx.select().from(purchaseCorrectionLines)
+  const recorded = rows.length === 0 ? [] : await tx.select({ kind: purchaseCorrections.kind, ...getTableColumns(purchaseCorrectionLines) }).from(purchaseCorrectionLines)
+    .innerJoin(purchaseCorrections, eq(purchaseCorrections.id, purchaseCorrectionLines.correctionId))
     .where(inArray(purchaseCorrectionLines.documentItemId, rows.map(r => r.id))).orderBy(asc(purchaseCorrectionLines.id));
-  const received = await tx.select({ id: transactions.id, itemId: transactions.itemId, quantity: transactions.quantity, total: transactions.totalPrice }).from(transactions)
+  const corrected = recorded.filter(r => r.kind === 'price');
+  const received = await tx.select({
+    id: transactions.id, itemId: transactions.itemId, quantity: transactions.quantity, unitPrice: transactions.unitPrice, total: transactions.totalPrice, location: transactions.location,
+  }).from(transactions)
     .where(and(eq(transactions.documentId, doc.id), eq(transactions.type, 'in'), eq(transactions.isDeleted, 0), isNull(transactions.reversalOfId)))
     .orderBy(asc(transactions.id));
   const shares = await correctedShares(tx, received.map(r => r.id));
 
-  const lines = rows.map((row): CorrectionLineState => {
-    const own = corrected.filter(c => c.documentItemId === row.id);
-    const last = own.at(-1);
+  const count = doc.type === COUNT_DOCUMENT_TYPE;
+  const costOf = (row: typeof received[number]) => fin(row.total ?? 0).add(shares.get(row.id)?.amount ?? 0);
+  const lineOf = (row: typeof rows[number], quantity: FinancialDecimal, inRow: typeof received[number] | undefined): CorrectionLineState => {
+    const last = corrected.filter(c => c.documentItemId === row.id).at(-1);
     const issued = { unitPrice: fin(row.unitPrice), discount: fin(row.discount ?? 0) };
-    // the lines of one item entered the stock in the order of the document
-    const place = rows.filter(r => r.itemId === row.itemId).findIndex(r => r.id === row.id);
-    const [sameItem, inRows] = [rows.filter(r => r.itemId === row.itemId), received.filter(t => t.itemId === row.itemId)];
-    const inRow = inRows.length === sameItem.length ? inRows[place] : undefined;
     return {
       id: row.id, itemId: row.itemId, itemName: row.itemName, itemCode: row.itemCode, itemType: row.itemType, unit: row.unit ?? '',
-      quantity: fin(row.quantity), issued,
-      now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
+      quantity, issued, now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
       donated: last ? last.donated === 1 : row.donated === 1,
-      received: inRow && fin(inRow.quantity).equals(fin(row.quantity)) ? { id: inRow.id, total: fin(inRow.total ?? 0).add(shares.get(inRow.id)?.amount ?? 0) } : null,
+      found: count, costs: recorded.filter(r => r.kind === 'cost' && r.documentItemId === row.id).reduce((sum, r) => sum.add(r.goodsRial), fin(0)),
+      received: inRow && fin(inRow.quantity).equals(quantity) ? { id: inRow.id, total: costOf(inRow) } : null,
     };
-  });
+  };
+  // of a count only the goods it found without a cost have a price to give; the others came in at the average of their day
+  const lines = count
+    ? received.filter(r => !fin(r.unitPrice ?? 0).isPositive()).flatMap(r => {
+      const line = countLineOfRow(r, rows);
+      return line ? [lineOf(line, fin(r.quantity), r)] : [];
+    })
+    : rows.map(row => {
+      // the lines of one item entered the stock in the order of the document
+      const [sameItem, inRows] = [rows.filter(r => r.itemId === row.itemId), received.filter(t => t.itemId === row.itemId)];
+      return lineOf(row, fin(row.quantity), inRows.length === sameItem.length ? inRows[sameItem.indexOf(row)] : undefined);
+    });
   const currency = normalizeCurrency(doc.currency);
-  return { doc, currency, exchangeRate: currency === 'IRR' ? fin(1) : fin(doc.exchangeRate ?? 0), lines };
+  return { doc, currency, exchangeRate: currency === 'IRR' ? fin(1) : fin(doc.exchangeRate ?? 0), count, lines };
 }
 
-/** The corrections of a document, the newest first */
+/** The price corrections of a document, the newest first */
 export async function listCorrections(tx: DbExecutor, documentId: number): Promise<PurchaseCorrectionRecord[]> {
   const rows = await tx.select({
     id: purchaseCorrections.id, date: purchaseCorrections.date, reason: purchaseCorrections.reason, amount: purchaseCorrections.amount,
@@ -89,7 +110,7 @@ export async function listCorrections(tx: DbExecutor, documentId: number): Promi
     createdByName: purchaseCorrections.createdByName, createdAt: purchaseCorrections.createdAt,
   }).from(purchaseCorrections)
     .leftJoin(journalVouchers, eq(journalVouchers.id, purchaseCorrections.voucherId))
-    .where(eq(purchaseCorrections.documentId, documentId))
+    .where(and(eq(purchaseCorrections.documentId, documentId), eq(purchaseCorrections.kind, 'price')))
     .orderBy(desc(purchaseCorrections.id));
   if (rows.length === 0) return [];
   const lines = await tx.select({

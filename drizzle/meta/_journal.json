@@ -495,8 +495,22 @@
     {
       "idx": 70,
       "version": "7",
+      "when": 1800313200000,
+      "tag": "0070_purchase_costs",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
       "when": 1800323100000,
-      "tag": "0070_cheque_due_reminder",
+      "tag": "0071_document_due_date",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1800333100000,
+      "tag": "0072_cheque_due_reminder",
       "breakpoints": true
     }
   ]

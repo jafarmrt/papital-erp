@@ -11,6 +11,7 @@ import { domainEventBus } from '../events/domainEventBus.js';
 import { DomainEventType } from '../events/domainEvents.js';
 import { OutboxService } from '../events/outboxService.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
+import { averageWithGoodsBack, valueLeftBehind } from '../inventory/kardexReplay.js';
 import { assertStockMovementDate } from '../inventory/stockMovementDate.js';
 import type { DbClient } from './types.js';
 
@@ -38,7 +39,8 @@ export interface ApplyStockReversalParams {
   itemId: number;
   quantity: number;
   originalDirection: 'in' | 'out';
-  unitPrice: DecimalValue;
+  /** v12: `null` for goods of an old document without a Kardex row: what they cost is unknown, so the average stays */
+  unitPrice: DecimalValue | null;
   location: string;
   /** v9.0.80 (TD-489): ردیف حواله انتقال بین انبارها فقط مقدار را برمی‌گرداند و WAC را تغییر نمی‌دهد (مثل ثبت آن) */
   quantityOnly?: boolean;
@@ -160,7 +162,7 @@ export class DocumentStockEngine {
       } else {
         throw new ValidationError(
           `کالای «${itemData.name}» (${itemData.code}) هنوز بهای تمام‌شده ندارد و خروج آن ثبت نمی‌شود. ` +
-          'ابتدا رسید یا خرید این کالا را با قیمت ثبت کنید یا بهای تمام‌شده اولیه آن را در تعریف کالا وارد کنید.'
+          'ابتدا رسید یا خرید این کالا را با قیمت ثبت کنید. اگر کالا در شمارش انبار پیدا شده است، بهای آن را در صفحهٔ همان شمارش، «بهای کالای پیداشده»، بنویسید.'
         );
       }
     } else if (!priceDec.isPositive() && currentItemWac.isPositive()) {
@@ -281,10 +283,12 @@ export class DocumentStockEngine {
       // v9.0.80 (TD-489): ابطال حواله انتقال — همان قاعده بازپخش کاردکس (replayKardexWac)
     } else if (originalDirection === 'in') {
       const oldTotalVal = fin(oldTotalStock).multiply(oldWAC);
-      const revertVal = fin(qty).multiply(unitPrice);
+      const revertVal = fin(qty).multiply(unitPrice ?? 0);
       const remainingVal = oldTotalVal.subtract(revertVal);
-      if (newTotalStock > 0 && !remainingVal.isNegative()) {
-        newWAC = remainingVal.divide(newTotalStock).round(4);
+      const valueLeft = valueLeftBehind(oldTotalStock, oldWAC, qty, unitPrice ?? 0);
+      if (newTotalStock > 0 && !valueLeft.isNegative()) {
+        newWAC = valueLeft.divide(newTotalStock).round(4);
+        residue = remainingVal.subtract(valueLeft);
       } else {
         // v10.0.84 (TD-1147): WAC stays; the value the voided voucher leaves behind is posted by the void (voidResidueVoucher)
         residue = remainingVal.subtract(fin(Math.max(newTotalStock, 0)).multiply(oldWAC));
@@ -292,8 +296,9 @@ export class DocumentStockEngine {
     } else if (originalDirection === 'out') {
       // v8.0.11 (TD-254): کالای خروجِ ابطال‌شده با بهای کاردکس همان خروج برمی‌گردد و WAC بازمحاسبه می‌شود (همان قاعده
       // ورود و برگشت از فروش TD-230)؛ سند معکوس هم همان بها را برمی‌گرداند. پیش‌تر WAC بی‌تغییر می‌ماند و کالا با WAC
-      // جاری برمی‌گشت، پس پس از تغییر WAC ارزش انبار از دفتر کل جدا می‌شد. بهای صفر (بی‌بها) WAC را تغییر نمی‌دهد.
-      newWAC = FinancialMath.calculateWAC(oldTotalStock, oldWAC, qty, unitPrice);
+      // جاری برمی‌گشت، پس پس از تغییر WAC ارزش انبار از دفتر کل جدا می‌شد.
+      // v12: goods that left without a cost come back without one, and the average goes down (`averageWithGoodsBack`)
+      if (unitPrice !== null) newWAC = averageWithGoodsBack(oldTotalStock, oldWAC, qty, unitPrice);
     }
 
     await tx
@@ -318,7 +323,7 @@ export class DocumentStockEngine {
           itemName: itemData.name,
           movementType: revMovement,
           quantity: qty,
-          unitPrice: fin(unitPrice).toNumber(),
+          unitPrice: fin(unitPrice ?? 0).toNumber(),
           warehouseLocation: whInfo.code,
           previousStock: oldTotalStock,
           newStock: newTotalStock,

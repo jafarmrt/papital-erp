@@ -22,6 +22,8 @@ export interface GetDocumentsFilter {
   types?: string[];
   /** v10.0.103 (TD-1197): چند وضعیت با هم */
   statuses?: string[];
+  /** v12: only the documents whose payment due day has passed and that still have an unpaid part */
+  overdue?: boolean;
 }
 
 export interface DocumentLineItemInput {
@@ -55,6 +57,8 @@ export interface CreateDocumentInput {
   partyId?: number | string | null;
   /** v10.1.37 (N-01, TD-1283): the personnel who receives a remittance (remittance only) */
   recipientPersonnelId?: number | string | null;
+  /** v12: the payment due day of a sales or purchase document, Jalali or ISO; empty for none */
+  dueDate?: string | null;
   user?: string;
   inOut?: 'in' | 'out';
   buyer_name?: string;
@@ -124,6 +128,8 @@ export interface UpdateDocumentInput {
   crmLeadId?: number | string | null;
   /** v12: the project of a sales invoice or proforma (`null` or empty: none); not sent, the stored one stays */
   projectId?: number | string | null;
+  /** v12: the payment due day (`null` or empty: none); not sent, the stored one stays */
+  dueDate?: string | null;
   /** v9.0.336 (TD-778): طرف حساب (`null` یا رشته خالی: بی طرف حساب)؛ فرستاده نشود، با نام خریدار تازه دوباره یافته می‌شود */
   partyId?: number | string | null;
   expectedVersion?: number;
@@ -188,6 +194,8 @@ export interface FormattedDocument {
   isDeleted?: number | null;
   projectId?: number | null;
   project_id?: number | null;
+  /** v12: the ISO day the document is to be paid by */
+  dueDate?: string | null;
   /** v12: the name of the project, in the record of one document only */
   projectCode?: string | null;
   projectTitle?: string | null;

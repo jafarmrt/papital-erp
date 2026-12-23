@@ -36,6 +36,7 @@ import type { AuthUserPayload } from '../types.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 import { recordVersionInput } from '../lib/recordVersion.js';
 import { documentProjectInput, updateDocumentProject } from '../services/documents/documentProjectLink.js';
+import { documentDueDateInput, updateDocumentDueDate } from '../services/documents/documentDueDate.js';
 
 const router = Router();
 
@@ -113,6 +114,9 @@ const exchangeRateInput = z.union([
   z.null()
 ]).optional();
 
+/** v12 (full review fixes, package 11): the payment due day, Jalali or ISO (checked in the service), or null for none */
+const dueDateInput = z.union([z.string().max(20), z.null()]);
+
 export const documentCreateSchema = z.object({
   body: z.object({
     // v9.0.238 (TD-770، تصمیم ت۲ الف): انتقال بین انبارها فقط از transfers.routes.ts (TD-489)
@@ -142,6 +146,7 @@ export const documentCreateSchema = z.object({
     // v9.0.336 (TD-778): طرف حساب سند فروش و خرید از انتخابگر (شناسه `customers`)
     partyId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     projectId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
+    dueDate: dueDateInput.optional(),
     // v10.1.37 (N-01, TD-1283): the remittance's recipient personnel (remittance only, checked in the service)
     recipientPersonnelId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     // v7.0.81 (TD-230): فاکتور فروش اصلی سند برگشت از فروش
@@ -189,6 +194,11 @@ export const updateDocumentProjectSchema = z.object({
   params: z.object({ id: numericIdString })
 });
 
+export const updateDocumentDueDateSchema = z.object({
+  body: z.object({ version: recordVersionInput, dueDate: dueDateInput }),
+  params: z.object({ id: numericIdString })
+});
+
 export const documentUpdateSchema = z.object({
   body: z.object({
     refNumber: z.union([z.string().min(1), z.number().int().positive()]).optional(),
@@ -220,6 +230,7 @@ export const documentUpdateSchema = z.object({
     // v9.0.336 (TD-778): طرف حساب سند فروش و خرید از انتخابگر (شناسه `customers`)
     partyId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     projectId: projectIdInput.optional(),
+    dueDate: dueDateInput.optional(),
     expectedVersion: z.number().int().positive().optional(),
     version: z.number().int().positive().optional(),
     attachments: z.array(z.any()).optional(),
@@ -291,6 +302,7 @@ export const documentsQuerySchema = z.object({
     startDate: storageDateParam,
     endDate: storageDateParam,
     projectId: z.union([z.string(), z.number()]).optional(),
+    overdue: z.enum(['true', 'false']).optional(),
     page: z.union([z.string(), z.number()]).optional(),
     limit: z.union([z.string(), z.number()]).optional(),
     export: z.union([z.string(), z.boolean()]).optional()
@@ -451,6 +463,7 @@ router.get('/documents', authorizePermission(...READ_PERMISSIONS.documents, ...R
     startDate,
     endDate,
     projectId: req.query.projectId as string | undefined,
+    overdue: req.query.overdue === 'true',
     page: isExport ? undefined : page,
     limit: isExport ? undefined : limit,
     isExport
@@ -637,6 +650,29 @@ router.put('/documents/:id/project', authorizePermission('documents.edit'), idem
     return change.after;
   });
   res.json({ success: true, projectId: after?.projectId ?? null, version: after?.version ?? null });
+}));
+
+// v12 (full review fixes, package 11): the payment due day of a recorded sales or purchase document is set, moved or taken off;
+// no amount, stock or voucher changes, so a final one takes it too
+router.put('/documents/:id/due-date', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(updateDocumentDueDateSchema), asyncHandler(async (req, res) => {
+  const docId = Number(req.params.id);
+  const dueDate = documentDueDateInput(req.body.dueDate) ?? null;
+  const after = await idempotentTransaction(async (tx) => {
+    const change = await updateDocumentDueDate(tx, docId, dueDate, req.body.version);
+    if (change.after && change.before?.dueDate !== change.after.dueDate) {
+      await logActivity({
+        req,
+        tx,
+        action: 'UPDATE',
+        entity: 'اسناد انبار / پیش‌فاکتور',
+        entityId: docId,
+        description: change.after.dueDate ? `ثبت مهلت پرداخت سند شماره "${change.after.refNumber}"` : `برداشتن مهلت پرداخت سند شماره "${change.after.refNumber}"`,
+        details: documentAuditDetails(change.before, change.after),
+      });
+    }
+    return change.after;
+  });
+  res.json({ success: true, dueDate: after?.dueDate ?? null, version: after?.version ?? null });
 }));
 
 // V10-5.1: enforce documents.delete — مطابق ماتریس سید‌شده (admin همیشه عبور می‌کند). v11 phase 6.1j (S7): an invoice,
