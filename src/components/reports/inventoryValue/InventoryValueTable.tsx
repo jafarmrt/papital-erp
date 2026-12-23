@@ -34,14 +34,15 @@ function ItemCell({ row }: { row: InventoryValueRow }) {
   );
 }
 
+const NEGATIVE = 'text-rose-700 dark:text-rose-300 font-black';
+
 function QuantityCell({ row }: { row: InventoryValueRow }) {
-  const negative = fin(row.quantity).isNegative();
   return (
     <td className={TD}>
-      <span className={`font-mono ${negative ? 'text-rose-700 dark:text-rose-300 font-black' : ''}`}>{formatPersianNumber(row.quantity, 4)}</span>
+      <span className={`font-mono ${fin(row.quantity).isNegative() ? NEGATIVE : ''}`}>{formatPersianNumber(row.quantity, 4)}</span>
       {row.unit && ` ${row.unit}`}
       {row.warehouses.length > 1 && row.warehouses.map(w => (
-        <span key={w.code ?? ''} className={SMALL}>{w.name}: {formatPersianNumber(w.quantity, 4)}</span>
+        <span key={w.code ?? ''} className={SMALL}>{w.name}: <span className={fin(w.quantity).isNegative() ? NEGATIVE : ''}>{formatPersianNumber(w.quantity, 4)}</span></span>
       ))}
     </td>
   );

@@ -61,6 +61,10 @@ describe('stock and cost of an item on a day', () => {
     const rows = [row('in', '2026-04-01', 10, 100), row('in', '2026-04-10', 1, 100, { documentType: 'audit' }), row('in', '2026-04-20', 1, 160, { documentType: 'audit' })];
     expect(on('2026-04-15', rows)).toMatchObject({ places: [['MAIN', '11']], cost: '100', from: ['purchase', '2026-04-01'] });
     expect(on('2026-04-20', rows)).toMatchObject({ places: [['MAIN', '12']], cost: '105', from: ['count', '2026-04-20'] });
+    // the only purchase is voided: the count at its cost is all that is left to name
+    const gone = row('in', '2026-04-01', 10, 100);
+    expect(on('2026-04-30', [gone, ...undo(gone, '2026-04-05'), row('in', '2026-04-10', 3, 100, { documentType: 'audit' })]))
+      .toMatchObject({ places: [['MAIN', '3']], cost: '100', from: ['count', '2026-04-10'] });
   });
 
   it('names where the last cost came from, and a return or a transfer brings none', () => {

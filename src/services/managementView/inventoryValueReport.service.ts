@@ -37,7 +37,7 @@ interface ValuedRow {
   value: FinancialDecimal;
   /** the balance is below zero in some place, also when the others make up for it */
   negative: boolean;
-  /** the card of the item holds another cost than the Kardex makes; of today only */
+  /** the card of the item holds another cost than the Kardex makes; of today only, and of live items as in the stock health report */
   costDiffers: boolean;
 }
 
@@ -82,7 +82,7 @@ function valuedRow(stock: StockValuation, asOf: string, today: string, warehouse
   return {
     value,
     negative: places.some(place => place.quantity.isNegative()),
-    costDiffers: asOf === today && wacDiffersFromReplay(stock.cardCost, stock.unitCost, stockOfItem),
+    costDiffers: asOf === today && !stock.deleted && wacDiffersFromReplay(stock.cardCost, stock.unitCost, stockOfItem),
     row: {
       itemId: stock.itemId,
       code: stock.code,

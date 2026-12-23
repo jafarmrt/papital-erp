@@ -3,10 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
-  inventoryCostText, inventoryLastOutText, inventoryValueFileName, inventoryValueMeta, inventoryValueSearch, inventoryValueSheet, inventoryWarehouseSheets,
+  defaultInventoryValueParams, inventoryCostText, inventoryLastOutText, inventoryValueFileName, inventoryValueMeta, inventoryValueSearch, inventoryValueSheet, inventoryWarehouseSheets,
   type InventoryValueReport, type InventoryValueRow,
 } from '../../lib/reports/inventoryValueReport';
 import { canOpenPage } from '../../lib/permissions/pageAccess';
+import { invalidatePreset } from '../../lib/queryInvalidation';
+import { QUERY_KEYS } from '../../lib/queryKeys';
 
 /** v12: the tab «ارزش انبار» of «گزارش‌های مدیریتی»: its list, its Excel file and the print of every row */
 
@@ -119,6 +121,16 @@ describe('stock value report: texts and Excel (v12)', () => {
 });
 
 describe('stock value tab (v12)', () => {
+  it('is read again after a stock count, a transfer and a change of an item', async () => {
+    for (const preset of ['inventoryChange', 'itemChange', 'documentChange'] as const) {
+      const client = new QueryClient();
+      const key = QUERY_KEYS.reports.inventoryValue(defaultInventoryValueParams('2026-12-23'));
+      client.setQueryData(key, report());
+      await invalidatePreset(client, preset);
+      expect(client.getQueryState(key)?.isInvalidated, preset).toBe(true);
+    }
+  });
+
   it('opens only with its own key', () => {
     expect(canOpenPage('/management-reports/inventory-value', { permissions: ['reports.inventory_value'] })).toBe(true);
     for (const other of ['reports.sales', 'reports.purchases', 'accounting.reports', 'inventory.view']) {
@@ -156,8 +168,9 @@ describe('stock value tab (v12)', () => {
   });
 
   it('keeps the chosen warehouse by its name on a day it is empty and on a day that is refused', async () => {
+    let down = false;
     open(url => {
-      if (url.includes('asOf=2') && url.includes('-03-') && url.includes('warehouse=SHOP')) return Promise.reject(new Error('down'));
+      if (down) return Promise.reject(new Error('down'));
       if (url.includes('warehouse=SHOP')) return report({ warehouse: { code: 'SHOP', name: 'فروشگاه' }, rows: [], total: 0, warehouses: report().warehouses.slice(0, 1) });
       return report();
     });
@@ -166,6 +179,7 @@ describe('stock value tab (v12)', () => {
     fireEvent.change(screen.getByLabelText('انبار'), { target: { value: 'SHOP' } });
     await screen.findByText(/کالایی موجود نیست/);
     expect(chosen()).toBe('فروشگاه');
+    down = true;
     fireEvent.click(screen.getByRole('button', { name: 'پایان سال قبل' }));
     await screen.findByRole('alert');
     expect(chosen()).toBe('فروشگاه');
@@ -225,9 +239,12 @@ describe('stock value tab (v12)', () => {
     await screen.findByText('مهره');
     fireEvent.change(await screen.findByLabelText('دسته کالا'), { target: { value: 'سنگ' } });
     await waitFor(() => expect(reportCalls().at(-1)).toContain('category='));
+    // the browser's own print meanwhile shows the rows on screen under their own choice
+    expect(screen.getByTestId('report-print-header').textContent).not.toContain('دسته کالا');
     print.mockImplementation(() => {
       expect(screen.getByText('ردیف دسته تازه')).toBeTruthy();
       expect(screen.queryByText('مهره')).toBeNull();
+      expect(screen.getByTestId('report-print-header').textContent).toContain('دسته کالا');
     });
     fireEvent.click(screen.getByRole('button', { name: /چاپ/ }));
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));

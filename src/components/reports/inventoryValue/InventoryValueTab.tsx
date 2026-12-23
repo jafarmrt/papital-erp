@@ -36,9 +36,11 @@ export function InventoryValueTab() {
   const { data, error, isLoading, isFetching, isPlaceholderData, refetch } = useInventoryValueReport(params);
   const print = usePrintSnapshot<InventoryValueReport>(JSON.stringify(params));
   const report = print.data ?? data;
-  // the choice of the warehouse stays on screen while another day loads or is refused
-  const [lastReport, setLastReport] = useState<InventoryValueReport | null>(null);
-  if (data && data !== lastReport) setLastReport(data);
+  // the last answer with its own choice: its warehouses stay on screen while another day loads or is refused, and its rows
+  // never stand under the choice that is still loading
+  const [last, setLast] = useState<{ report: InventoryValueReport; params: InventoryValueParams } | null>(null);
+  if (data && !isPlaceholderData && data !== last?.report) setLast({ report: data, params });
+  const shownParams = print.data || !isPlaceholderData || !last ? params : last.params;
   const money = useReportMoney('all');
 
   const change = (patch: Partial<InventoryValueParams>) => setParams(prev => ({ ...prev, ...patch, page: patch.page ?? 1 }));
@@ -72,8 +74,8 @@ export function InventoryValueTab() {
           <ReportActions onExport={exportExcel} onPrint={() => void printAll()} printing={print.loading} disabled={!report} />
         </div>
       </div>
-      <InventoryValueFilters params={params} report={lastReport} todayIso={todayIso} onChange={change} />
-      <ReportPrintHeader title={INVENTORY_VALUE_TITLE} meta={report ? inventoryValueMeta(report, params) : []} />
+      <InventoryValueFilters params={params} report={last?.report ?? null} todayIso={todayIso} onChange={change} />
+      <ReportPrintHeader title={INVENTORY_VALUE_TITLE} meta={report ? inventoryValueMeta(report, shownParams) : []} />
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
           <Loader2 className="w-5 h-5 animate-spin" />

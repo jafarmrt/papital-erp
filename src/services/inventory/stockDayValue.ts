@@ -15,7 +15,7 @@ import type { LedgerWarehouseRef } from './warehouseResolver.js';
  * - An item no movement ever gave a cost keeps the one typed on its card, as the replay does (TD-136). One that got its
  *   first cost after the day has none on that day, as the ledger has none for it.
  * - The cost comes from the last movement that brought one. Surplus stock of a count is taken in at the cost the item has, so
- *   a count is named only when it brought another one.
+ *   a count is named only when it brought another one, or when no movement before it is known as the source.
  */
 export interface KardexDayRow extends KardexReplayRow {
   itemId: number;
@@ -93,7 +93,7 @@ export function stockDayValue(
     if (firstIn === null || row.day < firstIn) firstIn = row.day;
     const kind = row.reversalOfId === null && fin(row.unitPrice ?? 0).isPositive() ? costKindOf(row) : null;
     const sameCost = fin(row.unitPrice ?? 0).subtract(costBefore).abs().lessThanOrEqual(KARDEX_WAC_TOLERANCE);
-    if (kind && !(kind === 'count' && sameCost)) lastCost = { kind, date: row.day, ref: row.documentRef };
+    if (kind && !(kind === 'count' && sameCost && lastCost)) lastCost = { kind, date: row.day, ref: row.documentRef };
   }
 
   if (!unitCost.isPositive()) {
