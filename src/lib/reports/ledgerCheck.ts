@@ -75,17 +75,18 @@ export const ledgerCheckDay = (iso: string | null): string => (iso ? toPersianDi
 export const ledgerCheckVouchers = (vouchers: LedgerCheckVoucher[]): string =>
   vouchers.map(v => `${toPersianDigits(String(v.number))}${v.status === 'draft' ? ' (پیش‌نویس)' : ''}`).join('، ');
 
-/** the Excel sheet of the voided documents; none without one */
-export function voidedLedgerSheets(range: ReportRange, unit: string, ledger: ReportLedgerCheck | null): ReportSheet[] {
+/** the Excel sheet of the voided documents; none without one. A report of one day, not of a range, gives that day (`asOf`) */
+export function voidedLedgerSheets(range: ReportRange | { asOf: string }, unit: string, ledger: ReportLedgerCheck | null): ReportSheet[] {
   if (!ledger || ledger.voided.rows.length === 0) return [];
   const rows: ReportCell[][] = ledger.voided.rows.map(row => [
     voidedDocumentTitle(row), Number(row.ledger), row.party ?? '', ledgerCheckDay(row.date), ledgerCheckDay(row.voidedOn), ledgerCheckVouchers(row.vouchers),
   ]);
+  const place = 'asOf' in range ? 'در دفتر کل تا این روز' : 'در دفتر کل این بازه';
   return [{
     name: 'سندهای باطل‌شده',
-    title: 'سندهای باطل‌شده در دفتر کل این بازه',
-    meta: [rangeMeta(range)],
-    columns: ['سند', `در دفتر کل این بازه (${unit})`, 'طرف حساب', 'تاریخ سند', 'روز ابطال', 'سند حسابداری'],
+    title: `سندهای باطل‌شده ${place}`,
+    meta: ['asOf' in range ? ['تاریخ گزارش', ledgerCheckDay(range.asOf)] : rangeMeta(range)],
+    columns: ['سند', `${place} (${unit})`, 'طرف حساب', 'تاریخ سند', 'روز ابطال', 'سند حسابداری'],
     rows,
   }];
 }

@@ -24,6 +24,9 @@ import { toEnglishDigits, toPersianDigits } from '../../src/utils/persianNumber'
  * left out. The balance sheet and the ratios add up everything until that day: the first is read as the difference with
  * the day before, and the ratios stay the same when the days before are this same day again (a second local run).
  *
+ * The stock value list is of the end of that day: 10 bought, 1 returned and 5 sold leave 6 pieces at 400,000. The voided C is
+ * not counted there while the ledger still holds its piece on that day.
+ *
  * Both dashboards are of today and of every party: a cheque of 305,000 comes from the customer today, and what they showed
  * before the day was registered is taken from what they show now.
  */
@@ -46,6 +49,7 @@ const SALES = {
   voided: 500_000,
 };
 const PURCHASES = 4_000_000;
+const STOCK = { quantity: 6, value: 2_400_000 }; // 10 − A 4 + returned 1 − B 1, each 400,000
 const VAT = { sales: 340_000, returns: 85_000, net: 255_000 };
 const OWED = {
   customer: 3_305_000, // A 3,740,000 + B 1,000,000 + C 500,000 − return 935,000 − received 1,000,000
@@ -97,7 +101,7 @@ const TEXT = {
 } as const;
 
 interface OpenBalances { receivables: number; cheques: number; waiting: number; payables: number }
-interface Day { iso: string; jalali: string; customer: string; supplier: string; bank: string; voided: string; before: OpenBalances }
+interface Day { iso: string; jalali: string; customer: string; supplier: string; bank: string; voided: string; item: string; before: OpenBalances }
 
 let kit: AdminApi;
 let day: Day;
@@ -129,8 +133,9 @@ async function prepare(api: AdminApi): Promise<Day> {
     name: customerName, phone: `0914${String(Date.now()).slice(-7)}`, type: 'customer',
   }));
   const supplier = await createSupplier(api, `تأمین‌کننده گزارش آزمون ${suffix}`);
+  const itemName = `انگشتر گزارش ${suffix}`;
   const item = dataOf(await api.send('post', '/api/items', {
-    type: 'product', name: `انگشتر گزارش ${suffix}`, code: `RP-${suffix}`, unit: 'عدد', category: 'انگشتر',
+    type: 'product', name: itemName, code: `RP-${suffix}`, unit: 'عدد', category: 'انگشتر',
   }));
   const document = async (docType: string, line: Json, more: Json) => Number(dataOf(await api.send('post', '/api/documents', {
     docType, inOut: docType === 'invoice' ? 'out' : 'in', status: 'final', date: jalali, items: [{ itemId: item.id, ...line }], ...more,
@@ -170,7 +175,7 @@ async function prepare(api: AdminApi): Promise<Day> {
   await api.send('post', '/api/accounting/cheques', {
     type: 'received', chequeNumber: `RP-${suffix}`, bankName: 'بانک آزمون', issueDate: today, dueDate: shiftDay(today, 30), amount: MONEY.chequeToday, currency: 'IRR', ...payer,
   });
-  return { iso, jalali, customer: customerName, supplier: supplier.name, bank: bankTitle, voided: voided.ref, before };
+  return { iso, jalali, customer: customerName, supplier: supplier.name, bank: bankTitle, voided: voided.ref, item: itemName, before };
 }
 
 /** The number in a text of the page: Persian digits, separators and a unit are left aside. The trial balance writes zero as «-»; «—» is a missing value and never a number */
@@ -257,6 +262,17 @@ test('the purchase report shows the purchase of the day and equals the ledger', 
   await expectNumber(afterTitle(page, 'خرید خالص'), PURCHASES, 'net purchases');
   await expectNumber(ledgerLine(page).getByText(/^دفتر کل:/), PURCHASES, 'purchases in the ledger');
   await expectNumber(ledgerLine(page).getByText(/^تفاوت:/), 0, 'difference with the ledger');
+});
+
+test('the stock value list shows the stock left at the end of the day at its cost', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/management-reports/inventory-value');
+  await pickDay(page.getByText('موجودی پایان روز:', { exact: true }).locator('xpath=..').locator('input'), day.jalali);
+  // quantity, unit cost and value
+  await expectCells(page.getByRole('table', { name: 'ارزش انبار به تفکیک کالا' }).locator('tbody tr', { hasText: day.item }), 1, [STOCK.quantity, COST, STOCK.value], 'the item');
+  // the ledger of that day still holds the voided invoice's piece
+  const voided = page.getByTestId('ledger-check-voided').locator('tbody tr', { hasText: toPersianDigits(day.voided) });
+  await expectCells(voided, 1, [-COST], 'voided invoice in the stock accounts');
 });
 
 test('the VAT report shows the VAT of the documents and of the ledger', async ({ page }) => {
