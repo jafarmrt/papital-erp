@@ -46,7 +46,7 @@
 | GET | `/api/accounting/fiscal-closing/preview` | accounting.vouchers |
 | POST | `/api/accounting/fiscal-closing/reopen` | accounting.fiscal_reopen |
 | GET | `/api/accounting/fiscal-closing/years` | accounting.vouchers |
-| GET | `/api/accounting/lock` | accounting.view |
+| GET | `/api/accounting/lock` | accounting.view \| accounting.vouchers |
 | PUT | `/api/accounting/lock` | accounting.fiscal_close \| accounting.fiscal_reopen |
 | GET | `/api/accounting/mappings` | accounting.coa \| accounting.view |
 | POST | `/api/accounting/mappings` | accounting.coa |

@@ -84,7 +84,7 @@ router.post('/accounting/fiscal-closing/reopen', requirePermission('accounting.f
 }));
 
 // v12: the lock date of the accounts. Forward asks the permission of the year closing, back or off that of its reopening
-router.get('/accounting/lock', requirePermission('accounting.view'), asyncHandler(async (_req, res) => {
+router.get('/accounting/lock', requirePermission('accounting.view', 'accounting.vouchers'), asyncHandler(async (_req, res) => {
   res.json(await readAccountingLock());
 }));
 
