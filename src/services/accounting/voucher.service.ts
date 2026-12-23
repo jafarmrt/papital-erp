@@ -1172,13 +1172,12 @@ export class VoucherService {
     await assertNotApprovedByMaker(tx, existing, status, userId); // v10.0.27 (TD-965)
     // v10.1.16 (D-06 part C): a deputy approving in the maker's name is the maker approving
     if (actingForUserId && actingForUserId !== userId) await assertNotApprovedByMaker(tx, existing, status, actingForUserId);
-    await this.checkFiscalPeriodOpen(existing.date, tx);
-
     if (status === 'permanent') {
       if (!(await isVoucherBalancedForFinalize(tx, existing))) { // v9.0.190 (TD-551): سند چندارزی به ریال
         throw new UnbalancedVoucherError('امکان قطعی‌سازی سند نامتراز وجود ندارد');
       }
     }
+    await this.checkFiscalPeriodOpen(existing.date, tx); // v12: last, since it may ask for a reason
 
     await tx.update(journalVouchers).set({
       status,

@@ -112,7 +112,9 @@ export async function runAccountingLockTests(shouldRun: ShouldRun): Promise<Test
       const ids = [later.body.id, written.body.id];
       const asked = await admin.post(`${VOUCHERS}/batch-approve`, { ids });
       expect('approving a list with the permission and no reason', asked, 409, 'ACCOUNTS_LOCKED');
-      if (!String(asked.body?.error).includes(`«${toPersianDigits(written.body.voucherNumber)}»`)) problems.push(`the question names no voucher: ${asked.body?.error}`);
+      if (!String(asked.body?.error).includes(`«${toPersianDigits(written.body.voucherNumber)}»`) || Number(asked.body?.details?.voucherNumber) !== Number(written.body.voucherNumber)) {
+        problems.push(`the question names no voucher: ${asked.body?.error} ${JSON.stringify(asked.body?.details)}`);
+      }
       const [{ status }] = await orm.select({ status: journalVouchers.status }).from(journalVouchers).where(eq(journalVouchers.id, later.body.id));
       if (status !== 'draft') problems.push(`a list that asks for a reason left the first voucher ${status}`);
       const approver = await sandboxClientWith(['accounting.view', 'accounting.vouchers', 'accounting.vouchers_approve']);
@@ -131,6 +133,8 @@ export async function runAccountingLockTests(shouldRun: ShouldRun): Promise<Test
         const unbalanced = await (why ? req.set(LOCKED_PERIOD_HEADER, encodeLockedPeriodReason(why)) : req);
         if (unbalanced.status !== 200 || unbalanced.body?.refused?.[0]?.id !== written.body.id) problems.push(`finalizing an unbalanced voucher gave ${unbalanced.status} ${JSON.stringify(unbalanced.body)}`);
       }
+      const alone = await admin.post(`${VOUCHERS}/${written.body.id}/finalize`, {});
+      if (alone.body?.code === 'ACCOUNTS_LOCKED' || alone.status < 400) problems.push(`finalizing it alone gave ${alone.status} ${alone.body?.code}`);
       if ((await lockAudit()).length !== traces) problems.push('a voucher that was not finalized left a line of an exception');
 
       // 7) back or off: the reopening permission and a reason

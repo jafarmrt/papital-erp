@@ -68,8 +68,8 @@ export function LockedPeriodDialogHost() {
       </p>
       {question?.voucherNumber && (
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-          از این فهرست، سند شماره «{toPersianDigits(question.voucherNumber)}» در این روزهاست. تا دلیل را ننویسید هیچ سندی از فهرست
-          تأیید یا قطعی نمی‌شود؛ یا انصراف بدهید و این سند را از فهرست بردارید.
+          از این فهرست، سند شماره «{toPersianDigits(question.voucherNumber)}» در این روزهاست و شاید سندهای دیگری هم باشند؛ دلیل شما
+          برای همهٔ آنها ثبت می‌شود. با انصراف هیچ سندی از فهرست تأیید یا قطعی نمی‌شود.
         </p>
       )}
       <label htmlFor={reasonId} className="block mt-3 text-xs font-bold text-slate-700 dark:text-slate-200">دلیل ثبت در روز قفل‌شده</label>
