@@ -186,7 +186,7 @@ describe('useAccounting — mutations invalidate the affected caches', () => {
 });
 
 describe('AccountingPage — reads are abortable and race-free', () => {
-  it('«به‌روزرسانی» reads the cheques and the balances under them again (package 11)', async () => {
+  it('the refresh button reads the cheques and the balances under them again (package 11)', async () => {
     fetchJson.mockImplementation((url: string, init?: RequestInitLike) => Promise.resolve(baseResponse(url, init)));
     const { result } = renderHook(() => ({ page: useAccounting({ tab: 'cheques' }), funds: useChequeFunds() }), { wrapper: hookWrapper(newClient()) });
     const reads = (url: string) => fetchJson.mock.calls.filter(call => call[0] === url).length;
