@@ -271,7 +271,7 @@ router.put('/items/:id', authorizePermission('products.edit'), idempotency({ sco
       entity: 'کالا',
       entityId: itemId,
       description: `ویرایش اطلاعات کالای "${next.name}" (کد: ${next.code})`,
-      details: { before: snapshot(prev), after: snapshot(next), changes: diff, hasChanges, version: next.version }
+      details: { before: snapshot(prev), after: snapshot(next), changes: diff, hasChanges, version: next.version, ...(result.unitChangeConfirmed ? { unitChangeConfirmed: true } : {}) }
     });
     return result;
   });

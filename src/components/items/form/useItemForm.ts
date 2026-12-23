@@ -6,6 +6,7 @@ import { getTodayJalaliDate, parseCleanNumber, errorMessageOf } from '../../../u
 import { ItemFormData, ItemFormModalProps } from './types';
 import { EMPTY_PRODUCT_CARD, productCardFormOf, productCardPayload } from '../../../lib/media/productCardForm';
 import { useHasPermission } from '../../../contexts/AuthContext';
+import { itemUnitChangeFromError, type ItemUnitChange } from '../../../lib/items/itemUnitChange';
 import { OPENING_STOCK_PERMISSION } from '../../../lib/permissions/stockActionPermissions';
 import {
   parseItemStocks,
@@ -65,11 +66,16 @@ export function useItemForm({
   const [rawPrefix, setRawPrefix] = useState('B');
   const [rawNum, setRawNum] = useState('101');
   const [isSaving, setIsSaving] = useState(false);
+  // v12: the server asked whether only the name of the unit was wrong; the answer belongs to that unit alone
+  const [unitChange, setUnitChange] = useState<ItemUnitChange | null>(null);
+  const [unitConfirmed, setUnitConfirmed] = useState(false);
   // V10-2.1: رزرو اتمیک شماره سری (POST consume) — با ویرایش دستی سری، رزرو باطل می‌شود
   const [productSerialReserved, setProductSerialReserved] = useState(false);
   const [rawSerialReserved, setRawSerialReserved] = useState(false);
 
   useEffect(() => {
+    setUnitChange(null);
+    setUnitConfirmed(false);
     if (item) {
       setForm({
         name: item.name || '',
@@ -155,6 +161,12 @@ export function useItemForm({
   }, [item, categories, activeTypeFilter, isOpen]);
 
   const handleCategoryChange = (catName: string) => {
+    // v12 (04:M1): the unit and the code of a category are for a new item; an existing one keeps its own. Before, moving a
+    // pair of earrings to another category turned 7 pairs into 7 pieces
+    if (item) {
+      setForm(prev => ({ ...prev, category: catName }));
+      return;
+    }
     const selectedCat = categories.find(c => c.name === catName);
     const newUnit = selectedCat?.defaultUnit || form.unit || 'عدد';
 
@@ -255,7 +267,8 @@ export function useItemForm({
         weighted_average_cost: parseCleanNumber(form.initial_cost, 0),
         initial_cost: parseCleanNumber(form.initial_cost, 0),
         // v9.0.171 (TD-654): ویرایش نسخه کالایی را که فرم از آن ساخته شده می‌فرستد؛ نسخه کهنه ۴۰۹ می‌گیرد
-        ...(item ? { version: item.version } : {})
+        ...(item ? { version: item.version } : {}),
+        ...(unitChange && unitConfirmed && form.unit.trim() === unitChange.to ? { confirm_unit_change: true } : {})
       };
 
       if (onSave) {
@@ -276,6 +289,11 @@ export function useItemForm({
       onClose();
     } catch (err) {
       console.error(err);
+      const asked = itemUnitChangeFromError(err);
+      if (asked) {
+        setUnitChange(asked);
+        setUnitConfirmed(false);
+      }
       toast.error(errorMessageOf(err) || 'خطا در ثبت کالا');
     } finally {
       setIsSaving(false);
@@ -311,6 +329,9 @@ export function useItemForm({
     rawNum,
     setRawNum: setRawNumManual,
     isSaving,
+    unitChange: unitChange?.to === form.unit.trim() ? unitChange : null,
+    unitConfirmed,
+    setUnitConfirmed,
     handleCategoryChange,
     handleReserveProductCode,
     handleReserveRawCode,

@@ -26,6 +26,7 @@ import type { ItemImportPermissions } from '../../lib/items/itemImportPermission
 import { importItemsFromExcel, type ItemImportActor, type ItemImportOptions, type ItemImportResult } from './itemExcelImport.js';
 import { EXCEL_WAC_TOLERANCE } from './itemImportPlan.js';
 import { itemExportStamp, pricesByList, shownPrice } from './itemExportStamp.js';
+import { itemUnitChange, unitChangeUnconfirmed } from './itemUnitUse.js';
 import { newItemProductCard, productCardValues } from '../media/productCardWrite.js';
 import { idempotentTransaction, idempotentTransactionOn } from '../../middleware/idempotency.js';
 
@@ -83,6 +84,8 @@ export interface ItemWriteBody {
   transfer_code?: unknown;
   product_description?: unknown;
   technical_notes?: unknown;
+  /** v12: the user confirmed that only the name of the unit was wrong (`ITEM_UNIT_CHANGE_UNCONFIRMED`) */
+  confirm_unit_change?: boolean;
   /** v9.0.171 (TD-654): نسخه کالایی که فرم ویرایش از آن ساخته شده است؛ ویرایش بی آن رد می‌شود */
   version?: number | string;
 }
@@ -655,6 +658,7 @@ export class ItemCatalogService {
     item: typeof items.$inferSelect;
     prevItem: typeof items.$inferSelect;
     updateData: Partial<typeof items.$inferInsert>;
+    unitChangeConfirmed: boolean;
   }> {
     const { name, code, unit, category, image, thumbnail, reorder_point, weighted_average_cost, color, weight, material, size } = body;
 
@@ -700,6 +704,10 @@ export class ItemCatalogService {
       // movement took it here with «ویرایش کالا» alone; an edit that still sends a positive stock is refused (422).
       if (stockBefore.total <= 0 && sentOpeningStock(body) > 0) assertNoOpeningStockOnEdit(prevItem);
 
+      // v12 (04:M1): the numbers of a used item stay when its unit changes, so the user confirms what they will mean
+      const unitChange = await itemUnitChange(tx, prevItem, unit, stockBefore.total);
+      if (unitChange && body.confirm_unit_change !== true) throw unitChangeUnconfirmed(prevItem, unitChange);
+
       const requestedWac = weighted_average_cost !== undefined && weighted_average_cost !== ''
         ? money(weighted_average_cost)
         : (body.initial_cost !== undefined && body.initial_cost !== '' ? money(body.initial_cost) : money(prevItem.weightedAverageCost));
@@ -737,7 +745,7 @@ export class ItemCatalogService {
         .where(and(eq(items.id, itemId), eq(items.version, prevItem.version))).returning());
       if (!updatedItem) throw new OptimisticLockError({ entityType: 'Item', entityId: itemId, expectedVersion });
 
-      return { item: updatedItem, prevItem, updateData };
+      return { item: updatedItem, prevItem, updateData, unitChangeConfirmed: unitChange !== null };
     };
 
     if (externalTx) {
