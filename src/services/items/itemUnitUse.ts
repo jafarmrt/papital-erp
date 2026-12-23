@@ -5,7 +5,7 @@ import { AppError } from '../../errors/customErrors.js';
 import { ITEM_UNIT_CHANGE_UNCONFIRMED, unitChangeMeaning, type ItemUnitChange } from '../../lib/items/itemUnitChange.js';
 import { requisitionRowRemaining } from '../../lib/procurement/requisitionFields.js';
 import { sameUnit } from '../../lib/units/standardUnits.js';
-import { openProjectsProducingItem, openProjectsUsingMaterial } from './itemProjectProducts.js';
+import { openProjectsProducingItem } from './itemProjectProducts.js';
 
 /**
  * v11 phase 6.1j (N4): a fully voided document leaves no movement: its rows are deleted and their reversals, which only
@@ -47,19 +47,18 @@ export async function itemUnitChange(tx: DbExecutor, item: UnitItem, to: string 
       eq(purchaseRequisitions.isDeleted, 0), notInArray(purchaseRequisitions.status, ['rejected', 'cancelled', 'consolidated']),
       sql`jsonb_path_exists(${purchaseRequisitions.items}, '$[*].itemId ? (@ == $id || @ == $text)', jsonb_build_object('id', ${item.id}::int, 'text', ${String(item.id)}::text))`,
     )).orderBy(purchaseRequisitions.id))
-    .filter(r => (Array.isArray(r.rows) ? r.rows as RequisitionRow[] : []).some(row => Number(row.itemId) === item.id && requisitionRowRemaining(row) > 0));
-  const producing = await openProjectsProducingItem(tx, item.id);
+    .filter(r => (Array.isArray(r.rows) ? r.rows as Array<RequisitionRow | null> : []).some(row => row !== null && Number(row.itemId) === item.id && requisitionRowRemaining(row) > 0));
+  // the planned quantity of a product has no unit of its own; a material row has one and asks for a conversion by itself
+  const openProjects = await openProjectsProducingItem(tx, item.id);
   const change: ItemUnitChange = {
     from, to: to.trim(), stock,
-    openDocuments: openDocuments.map(doc => doc.refNumber ?? String(doc.id)), openRequisitions: requisitions.map(r => r.code),
-    // a material row carries its own unit, so it asks for a conversion by itself and is only named here
-    openProjects: [...new Set([...producing, ...await openProjectsUsingMaterial(tx, item.code)])],
+    openDocuments: openDocuments.map(doc => doc.refNumber ?? String(doc.id)), openRequisitions: requisitions.map(r => r.code), openProjects,
   };
-  const used = stock !== 0 || openDocuments.length > 0 || requisitions.length > 0 || producing.length > 0 || await itemHasMovements(tx, item.id);
+  const used = stock !== 0 || openDocuments.length > 0 || requisitions.length > 0 || openProjects.length > 0 || await itemHasMovements(tx, item.id);
   return used ? change : null;
 }
 
-const NOT_CONVERTED = 'موجودی، گردش یا سفارش باز دارد و با عوض شدن واحد، مقدار و بهایش تبدیل نمی‌شود';
+const NOT_CONVERTED = 'موجودی، گردش، سفارش یا پروژهٔ باز دارد و با عوض شدن واحد، مقدار و بهایش تبدیل نمی‌شود';
 
 const meaningOf = (change: ItemUnitChange) => (unitChangeMeaning(change) ? ` (${unitChangeMeaning(change)})` : '');
 

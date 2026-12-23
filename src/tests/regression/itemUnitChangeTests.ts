@@ -94,7 +94,7 @@ async function unitChangeCase(h: Harness, wrong: string[]): Promise<void> {
   // a blank unit is no unit, so it can't be the way around the question
   const blank = await edit(pair.id, ' ');
   if (blank.status !== 400) wrong.push(`a blank unit answered ${blank.status}`);
-  // a line taken out of a draft is no use; the product of an open project is one, and its material is named only
+  // a line taken out of a draft is no use; the product of an open project is one, its material is not
   const removed = await newItem(0, 'گرم');
   const other = await newItem(0, 'گرم');
   const lines = (id: number) => [{ itemId: id, quantity: 5, unit_price: 100 }];
@@ -118,7 +118,7 @@ async function unitChangeCase(h: Harness, wrong: string[]): Promise<void> {
   // an old requisition row may hold text where a number belongs, or no remaining quantity
   const old = await newItem(0, 'عدد');
   const oldReq = await approvedRequisition(h, f, [formRow(old, 5, 0)]);
-  const setRow = (fields: Row) => h.q(`UPDATE purchase_requisitions SET items = jsonb_build_array((items->0) - 'remainingQty' || $2::jsonb) WHERE id = $1`, [oldReq.id, JSON.stringify(fields)]);
+  const setRow = (fields: Row) => h.q(`UPDATE purchase_requisitions SET items = jsonb_build_array(NULL, (items->-1) - 'remainingQty' || $2::jsonb) WHERE id = $1`, [oldReq.id, JSON.stringify(fields)]);
   await setRow({ requestedQty: 5, orderedQty: 2 });
   await refused('old requisition row, partly ordered', old.id, 'جفت', { stock: 0 });
   await setRow({ requestedQty: '', orderedQty: 5 });

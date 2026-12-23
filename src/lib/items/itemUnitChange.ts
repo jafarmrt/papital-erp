@@ -13,7 +13,7 @@ export interface ItemUnitChange {
   openDocuments: string[];
   /** codes of the purchase requisitions that still ask for it */
   openRequisitions: string[];
-  /** codes of the open projects that make it or use it as a material */
+  /** codes of the open projects that make it */
   openProjects: string[];
 }
 

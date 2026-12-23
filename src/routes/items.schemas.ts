@@ -40,7 +40,7 @@ const itemBodyFields = z.object({
   name: z.string().min(2, 'نام کالا باید حداقل ۲ کاراکتر باشد'),
   code: z.string().min(1, 'کد کالا الزامی است'),
   unit: z.string().trim().min(1, 'واحد اندازه گیری الزامی است'),
-  /** v12: an edit gives an item with stock, movements or open orders another unit only with this confirmation */
+  /** v12: an edit gives an item in use (`itemUnitChange`) another unit only with this confirmation */
   confirm_unit_change: z.boolean().optional(),
   category: z.string().optional(),
   image: z.string().optional(),
