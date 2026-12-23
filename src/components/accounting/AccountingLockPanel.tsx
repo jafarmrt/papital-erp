@@ -7,8 +7,10 @@ import {
   ACCOUNTING_LOCK_PERMISSION, ACCOUNTING_UNLOCK_PERMISSION, LOCK_REASON_MAX, type AccountingLockState,
 } from '../../lib/accounting/accountingLock';
 import { errorMessageOf, formatPersianDate, isoToJalaliDate, toPersianDigits } from '../../utils';
+import { readStateOf } from '../../lib/readState';
 import { confirmAction } from '../ConfirmDialogHost';
 import { JalaliDateInput } from '../common/JalaliDateInput';
+import { ReadGate, ReadNotice, REFRESH_FAILED_TITLE } from '../common/ListState';
 
 interface WaitingDraft { id: number; voucherNumber: string | number; date: string; description: string | null }
 
@@ -27,7 +29,9 @@ function waitingDraftsOf(error: unknown): { count: number; drafts: WaitingDraft[
  * is recorded on them, except by a user with a permission of its own who writes why.
  */
 export function AccountingLockPanel() {
-  const { data: lock, isError } = useAccountingLock();
+  const query = useAccountingLock();
+  const lock = query.data;
+  const read = readStateOf(query);
   return (
     <section aria-label="تاریخ قفل حساب‌ها" className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-6 shadow-sm space-y-4">
       <div>
@@ -40,9 +44,11 @@ export function AccountingLockPanel() {
           پرداخت و گردش انبار با تاریخ آن روزها دیگر ثبت نمی‌شود.
         </p>
       </div>
-      {isError && <p className="text-xs text-rose-700 dark:text-rose-300">تاریخ قفل خوانده نشد. صفحه را تازه کنید.</p>}
-      {lock && <LockState lock={lock} />}
-      {lock && <LockForm key={lock.version} lock={lock} />}
+      <ReadGate read={read} failedTitle="تاریخ قفل خوانده نشد">
+        <ReadNotice read={read} title={REFRESH_FAILED_TITLE} />
+        {lock && <LockState lock={lock} />}
+        {lock && <LockForm key={lock.version} lock={lock} />}
+      </ReadGate>
     </section>
   );
 }

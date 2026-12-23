@@ -97,4 +97,21 @@ describe('the lock date of the accounts', () => {
     expect(screen.getByText(/اظهارنامهٔ بهار/)).toBeTruthy();
     expect(screen.queryByLabelText('آخرین روز قفل‌شده')).toBeNull();
   });
+
+  it('a read that fails is said with its reason and can be tried again; it never reads as no locked day', async () => {
+    const OFFLINE = 'ارتباط با سرور قطع شد';
+    let answers = false;
+    fetchJson.mockImplementation(async () => {
+      if (!answers) throw new Error(OFFLINE);
+      return locked;
+    });
+    renderPanel();
+    expect(await screen.findByText('تاریخ قفل خوانده نشد')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(OFFLINE);
+    expect(screen.queryByText('اکنون هیچ روزی قفل نیست.')).toBeNull();
+    answers = true;
+    fireEvent.click(screen.getByRole('button', { name: 'تلاش دوباره' }));
+    expect(await screen.findByText('حساب‌ها تا پایان ۱۴۰۵/۰۲/۳۱ قفل است.')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
