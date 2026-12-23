@@ -84,7 +84,7 @@ export function lineCostInRials(net: FinancialDecimal, currency: string | null, 
  * The cost of each receipt line of the item that was corrected, took a cost beside its price or has no price, by its Kardex
  * row; the lines of one item entered in the order of the document. A void deletes the lines with the document and an edit of a
  * draft replaces them, so the newest lines are read, deleted or not. Goods a stock count found without a cost have the one
- * they were given since.
+ * they were given since; with none, or with a price set back to zero, they follow the average cost of their day.
  */
 async function receiptCosts(tx: DbExecutor, itemId: number, rows: readonly EnteredRow[]): Promise<Map<number, FinancialDecimal | null>> {
   const entered = new Map<number, EnteredRow[]>();
@@ -114,7 +114,8 @@ async function receiptCosts(tx: DbExecutor, itemId: number, rows: readonly Enter
     if (ownRows[0].ownType === COUNT_DOCUMENT_TYPE) {
       for (const row of ownRows) {
         const given = lastPrice.get(countLineOfRow(row, lines.filter(l => l.documentId === documentId))?.id ?? 0);
-        if (given) costs.set(row.id, fin(row.quantity).multiply(given.unitPrice).subtract(given.discount).round(4));
+        const cost = given ? fin(row.quantity).multiply(given.unitPrice).subtract(given.discount).round(4) : fin(0);
+        if (cost.isPositive()) costs.set(row.id, cost);
       }
       continue;
     }

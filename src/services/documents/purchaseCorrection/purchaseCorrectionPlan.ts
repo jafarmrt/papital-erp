@@ -12,7 +12,8 @@ import type { CorrectionLineState, CorrectionState } from './purchaseCorrectionS
  * document's currency), and the cost of the goods moves from what the books hold now to the new one. The cost of a line is its
  * net and its part of the costs beside the price. A line without a price entered at the average cost of its day against
  * «درآمد کالای اهدایی»; that value (with its share of the corrections of other receipts) counts as its cost until it gets a
- * price. Goods a stock count found entered at zero, and go back to it.
+ * price. Goods a stock count found without a cost are the same against the count's difference: they entered at zero and follow
+ * the average cost of their day until they get a price, and go back to that when their price is set to zero.
  */
 export interface PlannedLine {
   line: CorrectionLineState;
@@ -74,8 +75,7 @@ interface PlannedBefore { costs: Map<number, FinancialDecimal | null>; shared: M
 /** The cost of a line at a net amount, in rials, with its part of the costs beside the price */
 function costAt(state: CorrectionState, line: CorrectionLineState, net: FinancialDecimal): FinancialDecimal | null {
   const cost = lineCostInRials(net, state.currency, state.exchangeRate);
-  if (cost === null) return line.found ? fin(0) : null;
-  return cost.add(line.costs);
+  return cost === null ? null : cost.add(line.costs);
 }
 
 /** The price the user gave a line, or null when it is the one it has now */
@@ -112,7 +112,7 @@ function planLine({ before, after, ...change }: CostChange, books: ItemBooks, pl
   /** the value the goods of a line without a price are booked at */
   const unpriced = line.received.total.add(planned.shared.get(rowId) ?? 0).round(0);
   const goods = (after ?? unpriced).subtract(before ?? unpriced);
-  const donatedIncome = (after ? fin(0) : unpriced).subtract(before ? fin(0) : unpriced);
+  const donatedIncome = line.found ? fin(0) : (after ? fin(0) : unpriced).subtract(before ? fin(0) : unpriced);
   let split: PriceDifferenceSplit | null = null;
   if (before !== null || after !== null) {
     split = splitPriceDifference(books.flow, { rowId, before, after, difference: goods }, planned.costs);
@@ -163,7 +163,7 @@ function planChanges(changes: readonly CostChange[], booksOf: ReadonlyMap<number
     const few = books.stock.lessThan(1);
     const averageWith = (stock: FinancialDecimal) => books.stock.multiply(item.averageAfter).add(stock).divide(books.stock).round(4);
     let average = few ? item.averageAfter.add(planned.average).round(4) : averageWith(planned.stock);
-    const withoutCost = line.found && change.after?.isZero() === true && books.stock.isPositive() && average.abs().lessThan(1);
+    const withoutCost = line.found && change.after === null && books.stock.isPositive() && average.abs().lessThan(1);
     if (withoutCost) {
       planned = withoutValue(planned, books.stock.multiply(item.averageAfter).round(4));
       average = averageWith(planned.stock);

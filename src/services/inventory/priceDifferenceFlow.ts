@@ -91,7 +91,9 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
   const incomingOf = (row: PriceFlowRow, quantity: FinancialDecimal): IncomingCost[] => {
     const cost = costs.has(row.id) ? costs.get(row.id) : row.cost;
     if (cost) return [{ from: null, use: row.use, quantity, cost }];
-    const own = (amount: FinancialDecimal): IncomingCost => ({ from: null, use: cost === null ? 'donated' : row.use, quantity: amount, cost: amount.multiply(row.unitPrice ?? 0) });
+    // a receipt line whose price is taken away is a donated one; found goods stay the count's
+    const use = cost === null && row.bringsBack !== 'average' ? 'donated' : row.use;
+    const own = (amount: FinancialDecimal): IncomingCost => ({ from: null, use, quantity: amount, cost: amount.multiply(row.unitPrice ?? 0) });
     if (cost === null || row.bringsBack === 'average') {
       // a count or an import may also bring a cost of its own
       const atAverage = average.isPositive() && fin(row.unitPrice ?? 0).subtract(bookAverage).abs().lessThanOrEqual(KARDEX_WAC_TOLERANCE);

@@ -271,6 +271,21 @@ async function foundGoodsCase(h: Harness, wrong: string[]): Promise<string> {
   await ok('the cost of goods found after others were lost', correct(h, s, third, [{ documentItemId: (await s.sheet(third)).lines[0]?.documentItemId, unitPrice: 80_000 }]));
   await books('after their cost', lost, '5 x 80000', []);
 
+  // two counts found goods without a cost: the second ones stand at the cost of the first until they get their own, and go back to it
+  const twice = await s.item();
+  const [one, two] = [await count(7, 0, twice), await count(12, 7, twice)];
+  const costOf = async (document: number, unitPrice: number) => correct(h, s, document, [{ documentItemId: (await s.sheet(document)).lines[0]?.documentItemId, unitPrice }]);
+  await ok('the cost of the first ones', costOf(one, 600_000));
+  await books('both at the cost of the first ones', twice, '12 x 600000', []);
+  await ok('a cost for the second ones', costOf(two, 300_000));
+  await books('each at its own cost', twice, '12 x 475000', []);
+  await ok('the second ones without a cost of their own', costOf(two, 0));
+  await books('both at the cost of the first ones again', twice, '12 x 600000', []);
+  await undo('voiding the count of the second ones', two);
+  await books('with the first ones alone', twice, '7 x 600000', []);
+  await ok('the first ones back to zero', costOf(one, 0));
+  await undo('voiding the count of the first ones', one);
+
   // goods that have an average came in at it, so their count has nothing to price
   const known = await s.item();
   await s.post('receipt', [{ itemId: known, quantity: 5, unit_price: 10_000 }]);
