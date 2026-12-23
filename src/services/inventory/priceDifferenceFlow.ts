@@ -25,6 +25,8 @@ export interface PriceFlowRow extends KardexReplayRow {
   bringsBack?: readonly number[] | 'average';
   /** The goods stay for good: a released allocation is not taken back, as the void of a return does */
   forGood?: boolean;
+  /** The document that wrote the row */
+  documentId?: number | null;
   /** Rials: what the corrections made the cost of a receipt line, or `null` for a line without a price; absent for a row that keeps its own cost */
   cost?: FinancialDecimal | null;
 }
@@ -46,7 +48,13 @@ export interface PriceDifferenceSplit {
   rows: PriceFlowShare[];
   /** What the right average cost of the item moved by, whatever is in stock */
   average: FinancialDecimal;
-  /** Goods that left at a cost would have left at next to none, and may still come back (a void, a return, a release) */
+  /** The right average cost of the item is next to none */
+  worthless: boolean;
+  /**
+   * Goods that left at a cost would have left at next to none, and may still come back (a void, a return, a release). Goods
+   * the document of the corrected line itself took out (a count that found some and missed others) are not meant: they come
+   * back only with the void of that document.
+   */
   leftWithoutCost: boolean;
 }
 
@@ -95,8 +103,8 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
     const use = cost === null && row.bringsBack !== 'average' ? 'donated' : row.use;
     const own = (amount: FinancialDecimal): IncomingCost => ({ from: null, use, quantity: amount, cost: amount.multiply(row.unitPrice ?? 0) });
     if (cost === null || row.bringsBack === 'average') {
-      // a count or an import may also bring a cost of its own
-      const atAverage = average.isPositive() && fin(row.unitPrice ?? 0).subtract(bookAverage).abs().lessThanOrEqual(KARDEX_WAC_TOLERANCE);
+      // a count or an import may also bring a cost of its own; goods that came in at an average nothing stands behind any more have none
+      const atAverage = (average.isPositive() || bookAverage.isPositive()) && fin(row.unitPrice ?? 0).subtract(bookAverage).abs().lessThanOrEqual(KARDEX_WAC_TOLERANCE);
       return [atAverage ? { ...own(quantity), cost: quantity.multiply(average) } : own(quantity)];
     }
     let left = quantity;
@@ -170,18 +178,23 @@ export function splitPriceDifference(allRows: readonly PriceFlowRow[], change: C
   // what entered and is neither on a row nor in the stock went the way of a stock difference
   let lost = entered.subtract(inStock);
   for (const { incoming, share } of shares) if (!incoming) lost = lost.subtract(share);
+  const documentOf = new Map(rows.map(row => [row.id, row.documentId ?? null]));
+  const own = documentOf.get(change.rowId) ?? null;
   const leftWithoutCost = [...after.outgoing].some(([rowId, row]) => {
     const earlier = before.outgoing.get(rowId);
-    return row.open.isPositive() && nextToNothing(row) && earlier !== undefined && !nextToNothing(earlier);
+    const withTheLine = own !== null && documentOf.get(rowId) === own;
+    return !withTheLine && row.open.isPositive() && nextToNothing(row) && earlier !== undefined && !nextToNothing(earlier);
   });
-  return { balance, average: after.average.subtract(before.average), leftWithoutCost, ...wholeRials(difference, balance, inStock, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
+  const worthless = after.average.lessThan(NEXT_TO_NOTHING);
+  return { balance, average: after.average.subtract(before.average), worthless, leftWithoutCost, ...wholeRials(difference, balance, inStock, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
 }
 
 /**
  * The live engine brings goods without a cost back at the average of the goods in stock. A row is stored in whole rials and its
  * unit cost to 4 decimals, so a cost of a rial or two, or of less than a hundredth of a rial for a unit, may read as none.
  */
-const nextToNothing = ({ cost, quantity }: OutgoingCost) => cost.lessThan(2) || cost.lessThan(quantity.multiply('0.01'));
+const NEXT_TO_NOTHING = fin('0.01');
+const nextToNothing = ({ cost, quantity }: OutgoingCost) => cost.lessThan(2) || cost.lessThan(quantity.multiply(NEXT_TO_NOTHING));
 
 /** A share before the rounding: the outgoing row an incoming one brings back, and whether goods of an outgoing row are still out */
 interface SplitShare extends PriceFlowShare { from: number | null; isOut: boolean }

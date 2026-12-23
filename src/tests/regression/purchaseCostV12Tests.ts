@@ -7,7 +7,7 @@ import type { PurchaseReport } from '../../lib/reports/purchaseReport.js';
 import { brief } from './documentEntryTests.js';
 import { flowSetup } from './purchaseCorrectionFlowTests.js';
 import { correct, getOk, itemNow, type Q } from './purchaseCorrectionV12Tests.js';
-import { runReservationCases } from './stockReservationTests.js';
+import { createProject, runReservationCases } from './stockReservationTests.js';
 
 /**
  * v12: what a purchase costs beside its price (freight, unloading), owed to its own party and spread over the goods of the
@@ -28,6 +28,9 @@ export async function runPurchaseCostTests(shouldRun: ShouldRun): Promise<TestCa
     ['reg_count_cost_v12',
       'v12: goods a stock count found without a cost get their first cost on the count: they can be sold, a purchase made meanwhile keeps its share, and the count is voided after the cost is set back to zero',
       ['purchase_cost', 'inventory', 'stock_count'], foundGoodsCase],
+    ['reg_count_cost_twice_v12',
+      'v12: goods found by two counts of one item stand at the cost of the first until they get their own, and go back to it; a count that also missed some, and goods a project gave back, can be set to zero and leave nothing on any account',
+      ['purchase_cost', 'inventory', 'stock_count', 'projects'], foundTwiceCase],
   ]);
 }
 
@@ -271,24 +274,68 @@ async function foundGoodsCase(h: Harness, wrong: string[]): Promise<string> {
   await ok('the cost of goods found after others were lost', correct(h, s, third, [{ documentItemId: (await s.sheet(third)).lines[0]?.documentItemId, unitPrice: 80_000 }]));
   await books('after their cost', lost, '5 x 80000', []);
 
-  // two counts found goods without a cost: the second ones stand at the cost of the first until they get their own, and go back to it
-  const twice = await s.item();
-  const [one, two] = [await count(7, 0, twice), await count(12, 7, twice)];
-  const costOf = async (document: number, unitPrice: number) => correct(h, s, document, [{ documentItemId: (await s.sheet(document)).lines[0]?.documentItemId, unitPrice }]);
-  await ok('the cost of the first ones', costOf(one, 600_000));
-  await books('both at the cost of the first ones', twice, '12 x 600000', []);
-  await ok('a cost for the second ones', costOf(two, 300_000));
-  await books('each at its own cost', twice, '12 x 475000', []);
-  await ok('the second ones without a cost of their own', costOf(two, 0));
-  await books('both at the cost of the first ones again', twice, '12 x 600000', []);
-  await undo('voiding the count of the second ones', two);
-  await books('with the first ones alone', twice, '7 x 600000', []);
-  await ok('the first ones back to zero', costOf(one, 0));
-  await undo('voiding the count of the first ones', one);
-
   // goods that have an average came in at it, so their count has nothing to price
   const known = await s.item();
   await s.post('receipt', [{ itemId: known, quantity: 5, unit_price: 10_000 }]);
   is('lines of a count of goods with a cost', (await s.sheet(await count(7, 5, known))).lines.length, 0);
   return 'found at 0, priced at 80,000 then 100,000, sold, set back and voided';
+}
+
+async function foundTwiceCase(h: Harness, wrong: string[]): Promise<string> {
+  const { s, codes, ok, books, undo, refused } = await costSetup(h, wrong);
+  const line = (itemId: number, physical: number, system: number, location = s.f.wh) => ({ itemId, quantity: physical, physical_stock: physical, system_stock: system, location });
+  const count = (...lines: Q[]) => s.post('audit', lines);
+  const price = async (document: number, unitPrice: number) => correct(h, s, document, [{ documentItemId: (await s.sheet(document)).lines[0]?.documentItemId, unitPrice }]);
+
+  const twice = await s.item();
+  const [one, two] = [await count(line(twice, 7, 0)), await count(line(twice, 12, 7))];
+  await ok('the cost of the first ones', price(one, 600_000));
+  await books('both at the cost of the first ones', twice, '12 x 600000', [[codes.count, -7.2 * M]]);
+  await ok('a cost for the second ones', price(two, 300_000));
+  await books('each at its own cost', twice, '12 x 475000', [[codes.count, -5.7 * M]]);
+  await ok('a better cost for the first ones', price(one, 500_000));
+  await ok('the second ones without a cost of their own', price(two, 0));
+  await books('both at the cost of the first ones again', twice, '12 x 500000', [[codes.count, -6 * M], [codes.donated, 0]]);
+  await undo('voiding the count of the second ones', two);
+  await books('with the first ones alone', twice, '7 x 500000', [[codes.count, -3.5 * M]]);
+  await ok('the first ones back to zero', price(one, 0));
+  await books('without a cost', twice, '7 x 0', [[codes.count, 0]]);
+  await undo('voiding the count of the first ones', one);
+
+  // the second ones entered at the average of the first: when nothing stands behind that any more they have no cost either
+  const later = await s.item();
+  const first = await count(line(later, 5, 0));
+  await ok('a cost before the second count', price(first, 80_000));
+  const second = await count(line(later, 10, 5));
+  await ok('a lower cost', price(first, 40_000));
+  await books('all at the lower cost', later, '10 x 40000', [[codes.count, -400_000]]);
+  await ok('no cost', price(first, 0));
+  await books('all without a cost', later, '10 x 0', [[codes.count, 0]]);
+  await undo('voiding the second count', second);
+  await undo('voiding the first count', first);
+
+  // one count found three in a warehouse and missed three in another: the missed ones come back only with that count itself
+  const moved = await s.item();
+  const { createTestWarehouse } = await import('../fixtures/factories.js');
+  const other = String((await createTestWarehouse({ name: `P7 second warehouse ${h.tag}` })).code);
+  const [before, both] = [await count(line(moved, 5, 0), line(moved, 5, 0, other)), await count(line(moved, 8, 5), line(moved, 2, 5, other))];
+  await ok('a cost for the ones found', price(both, 100_000));
+  await ok('no cost for the ones found', price(both, 0));
+  await undo('voiding the count that found and missed', both);
+  await undo('voiding the count before it', before);
+  await books('with nothing left', moved, '0 x 0', [[codes.count, 0]]);
+
+  // goods in a project come back by its release, and stay for good
+  const used = await s.item();
+  const found = await count(line(used, 7, 0));
+  await ok('a cost for goods a project takes', price(found, 80_001));
+  const project = await createProject(h, { sections: [], manualPurchaseItems: [], isFinalized: false });
+  await ok('the allocation', h.post('/api/inventory/allocations/allocate', { projectId: project, allocations: [{ itemId: used, quantity: 3 }] }));
+  await refused('zero while the project has some', '409 PURCHASE_CORRECTION_COUNT_USED', price(found, 0));
+  const [allocation] = await h.q(`SELECT MAX(id) AS id FROM project_bom_allocations WHERE item_id = $1`, [used]);
+  await ok('the release', h.post(`/api/inventory/allocations/${allocation.id}/release`, { reason: 'not needed' }));
+  await ok('zero after the release', price(found, 0));
+  await books('after the release', used, '7 x 0', [[codes.count, 0]]);
+  wrong.push(...await s.problems('at the end'));
+  return 'two counts priced, set back and voided; found and missed in one count; allocated and released';
 }

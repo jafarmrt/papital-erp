@@ -98,7 +98,7 @@ describe('the plan of the first cost of goods a stock count found', () => {
 
   it('refuses to make goods worthless that are out of the stock', () => {
     const flow = [row(1, 'in', 3, 0, { cost: fin(2700) }), row(2, 'out', 1, 0), row(3, 'value', 0, 0, { totalPrice: 1800 })];
-    expect(() => plan([found(900)], [[11, 0]], flow, 2, 900)).toThrow(/از انبار رفته است/);
+    expect(() => plan([found(900)], [[11, 0]], flow, 2, 900)).toThrow(/فروخته یا مصرف شده است/);
     // sold and voided since: all of them are in the stock again
     const voided = [flow[0], { ...flow[1], isDeleted: 1 }, flow[2], row(4, 'in', 1, 900, { reversalOfId: 2 })];
     expect(plan([found(900)], [[11, 0]], voided, 3, 900)).toMatchObject({ stock: -2700, average: 0, found: -2700 });
@@ -118,9 +118,36 @@ describe('the plan of the first cost of goods a stock count found', () => {
     const sold = [row(1, 'in', 3, 0, { cost: fin(2700) }), row(2, 'value', 0, 0, { totalPrice: 2700 }), row(3, 'out', 3, 900)];
     // the return can be voided, then the sale: the goods would come back without a cost
     const returned = [...sold, row(4, 'in', 3, 900, { bringsBack: [3] })];
-    for (const price of [0, 0.1]) expect(() => plan([found(900)], [[11, price]], returned, 3, 900)).toThrow(/از انبار رفته است/);
+    for (const price of [0, 0.1]) expect(() => plan([found(900)], [[11, price]], returned, 3, 900)).toThrow(/فروخته یا مصرف شده است/);
     const released = [sold[0], sold[1], row(3, 'out', 3, 900, { use: 'project:1' }), row(4, 'in', 3, 900, { use: 'project:1', bringsBack: [3], forGood: true })];
     expect(plan([found(900)], [[11, 0]], released, 3, 900)).toMatchObject({ stock: -2700, average: 0, uses: {} });
+  });
+
+  it('sets them to zero when only the count that found them missed some too', () => {
+    const flow = [
+      row(1, 'in', 5, 0, { documentId: 1 }), row(2, 'in', 3, 0, { documentId: 2, cost: fin(300_000) }), row(3, 'out', 3, 0, { use: 'count', documentId: 2 }),
+      row(4, 'value', 0, 0, { totalPrice: 187_500 }),
+    ];
+    const later = line(11, 2, 3, 0, { found: true, now: { unitPrice: fin(100_000), discount: fin(0) }, received: { id: 2, total: fin(0) } });
+    expect(plan([later], [[11, 0]], flow, 5, 37_500)).toMatchObject({ stock: -187_500, average: 0, found: -300_000 });
+    // another document took them out
+    const sold = flow.map(r => (r.id === 3 ? { ...r, documentId: 3 } : r));
+    expect(() => plan([later], [[11, 0]], sold, 5, 37_500)).toThrow(/فروخته یا مصرف شده است/);
+  });
+
+  it('counts goods that left for less than a hundredth of a rial each as worthless', () => {
+    // 10,000 found, 4,000 of them sold; the new cost of 50 rials is 20 for the sold ones
+    const flow = [row(1, 'in', 10_000, 0, { cost: fin(10_000) }), row(2, 'value', 0, 0, { totalPrice: 10_000 }), row(3, 'out', 4000, 1)];
+    const many = line(11, 1, 10_000, 0, { found: true, now: { unitPrice: fin(1), discount: fin(0) }, received: { id: 1, total: fin(0) } });
+    expect(() => plan([many], [[11, 0.005]], flow, 6000, 1)).toThrow(/فروخته یا مصرف شده است/);
+    expect(plan([many], [[11, 0.05]], flow, 6000, 1).average).toBeCloseTo(0.05, 3);
+  });
+
+  it('leaves the cost of others in the stock alone, however small', () => {
+    // 100,000 found at 0.9 rial and 100,000 at 5; the second ones go back to the average of the first
+    const flow = [row(1, 'in', 100_000, 0, { cost: fin(90_000) }), row(2, 'in', 100_000, 0, { use: 'count', bringsBack: 'average', cost: fin(500_000) }), row(3, 'value', 0, 0, { totalPrice: 590_000 })];
+    const second = line(12, 2, 100_000, 0, { found: true, now: { unitPrice: fin(5), discount: fin(0) }, received: { id: 2, total: fin(0) } });
+    expect(plan([second], [[12, 0]], flow, 200_000, 2.95)).toMatchObject({ stock: -410_000, average: 0.9 });
   });
 
   it('refuses to call them donated', () => {

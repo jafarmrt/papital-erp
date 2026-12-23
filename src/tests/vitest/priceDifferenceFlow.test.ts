@@ -76,6 +76,13 @@ describe('where the difference of a corrected purchase price belongs', () => {
     expect(split(ledger(row('in', 10, 100), row('out', 10, 100), row('in', 4, 100, { bringsBack: 'average' })), 1, 1000)).toEqual({ stock: 400, balance: 4, sale: 600 });
   });
 
+  it('takes the value from goods that came in at the average cost when nothing stands behind that any more', () => {
+    // 5 found and priced at 80,000, then 5 at that average: without the price of the first ones none of them has a cost
+    const rows = ledger(row('in', 5, 0, { use: 'count', bringsBack: 'average', cost: fin(400_000) }), row('value', 0, 0, { totalPrice: 400_000 }), row('in', 5, 80_000, { use: 'donated', bringsBack: 'average' }));
+    const { stock, used, worthless } = splitPriceDifference(rows, { rowId: 1, before: fin(400_000), after: null, difference: -400_000 });
+    expect([stock.toNumber(), used.get('donated')?.toNumber(), worthless]).toEqual([-800_000, 400_000, true]);
+  });
+
   it('says how far the average cost of a sold-out item moves', () => {
     const moved = (...rows: Omit<PriceFlowRow, 'id'>[]) => plan(ledger(...rows), 1, 1000).average.toNumber();
     expect(moved(row('in', 10, 100), row('out', 10, 100))).toBe(100);

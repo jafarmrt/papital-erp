@@ -70,7 +70,7 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
   };
   return rows.map(row => ({
     id: row.id, type: row.type, quantity: row.quantity, unitPrice: row.unitPrice, totalPrice: row.totalPrice, documentType: row.documentType,
-    documentRef: row.documentRef, reversalOfId: row.reversalOfId, isDeleted: row.isDeleted, cost: row.cost, ...useOf(row),
+    documentRef: row.documentRef, reversalOfId: row.reversalOfId, isDeleted: row.isDeleted, documentId: row.documentId, cost: row.cost, ...useOf(row),
   }));
 }
 

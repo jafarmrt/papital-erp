@@ -31,6 +31,8 @@ export interface PlannedLine {
   average: FinancialDecimal;
   /** set by `planCorrection`: the average for the `value` row when less than one unit is in stock (`createKardexReplayer`); else null */
   averageOfFew: FinancialDecimal | null;
+  /** found goods without a price again, and nothing else gives the item a cost */
+  worthless: boolean;
   /** the change of the donated goods' income */
   donatedIncome: FinancialDecimal;
 }
@@ -128,13 +130,13 @@ function planLine({ before, after, ...change }: CostChange, books: ItemBooks, pl
   // goods come back at their own cost, so what left at no cost could not come back (a void, a return, a released allocation)
   if (line.found && split?.leftWithoutCost) {
     throw new ConflictError(
-      `بخشی از «${line.itemName}» که در شمارش پیدا شد با همین بها از انبار رفته است، پس بهایش صفر یا نزدیک صفر نمی‌شود. بهای درست را بنویسید، یا اول برگشت‌ها و خروج‌های آن را ابطال کنید.`,
+      `بخشی از «${line.itemName}» که در شمارش پیدا شد با همین بها فروخته یا مصرف شده است (حتی اگر بعد برگشته باشد)، پس بهایش صفر یا نزدیک صفر نمی‌شود. بهای درست را بنویسید، یا اول برگشت‌ها و خروج‌های آن را ابطال و تخصیص‌هایش به پروژه را آزاد کنید.`,
       { itemId: line.itemId }, 'PURCHASE_CORRECTION_COUNT_USED',
     );
   }
   return {
     ...change, goods, donatedIncome, stock: split?.stock ?? fin(0), uses: split?.used ?? new Map(), shares: split?.rows ?? [],
-    average: split?.average ?? fin(0), averageOfFew: null,
+    average: split?.average ?? fin(0), averageOfFew: null, worthless: line.found && after === null && split?.worthless === true,
   };
 }
 
@@ -163,7 +165,7 @@ function planChanges(changes: readonly CostChange[], booksOf: ReadonlyMap<number
     const few = books.stock.lessThan(1);
     const averageWith = (stock: FinancialDecimal) => books.stock.multiply(item.averageAfter).add(stock).divide(books.stock).round(4);
     let average = few ? item.averageAfter.add(planned.average).round(4) : averageWith(planned.stock);
-    const withoutCost = line.found && change.after === null && books.stock.isPositive() && average.abs().lessThan(1);
+    const withoutCost = planned.worthless && books.stock.isPositive() && average.abs().lessThan(1);
     if (withoutCost) {
       planned = withoutValue(planned, books.stock.multiply(item.averageAfter).round(4));
       average = averageWith(planned.stock);
