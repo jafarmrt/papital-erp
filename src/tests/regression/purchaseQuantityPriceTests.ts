@@ -99,6 +99,8 @@ async function unitCase(h: Harness, wrong: string[]): Promise<string> {
     refused(wrong, `order ${JSON.stringify(line)} after the unit changed`, await orderMoved(line), 'REQUISITION_UNIT_CHANGED', [moved.name, 'گرم', 'کیلوگرم', 'درخواست خرید تازه‌ای']);
   }
   await f.action(inGrams.id, 'cancel_order');
+  const [old] = await h.q(`SELECT status FROM purchase_requisitions WHERE id = $1`, [inGrams.id]);
+  if (old?.status !== 'rejected') wrong.push(`the old requisition is ${String(old?.status)} after its rejection`);
   const again = await approvedRequisition(h, f, [{ ...formRow(moved, 1, 500000), unit: 'کیلوگرم' }]);
   answered(wrong, 'order of the new requisition', await orderMoved({ quantity: 1, unit: 'کیلوگرم', unitPrice: 500000 }, again.id), 200);
 
@@ -107,7 +109,7 @@ async function unitCase(h: Harness, wrong: string[]): Promise<string> {
   const b = await f.create(body(row(500, 'کیلوگرم')));
   await h.q(`UPDATE purchase_requisitions SET items = jsonb_set(items::jsonb, '{0,unit}', '"گرم"') WHERE id = $1`, [b.id]);
   const merged = await h.post('/api/procurement/consolidate', { requisitionIds: [a.id, b.id], title: `merged ${h.tag}` });
-  refused(wrong, 'consolidate with an old row in grams', merged, 'PURCHASE_UNIT_MISMATCH', ['۵۰۰ گرم = ۰٫۵ کیلوگرم']);
+  refused(wrong, 'consolidate with an old row in grams', merged, 'PURCHASE_UNIT_MISMATCH', ['۵۰۰ گرم = ۰٫۵ کیلوگرم', 'از نو ثبت']);
   if (Number((await h.q(`SELECT count(*)::int AS n FROM purchase_requisitions WHERE title = $1`, [`merged ${h.tag}`]))[0].n) !== 0) wrong.push('the refused merge was stored');
   answered(wrong, 'write the old row in kilograms', await h.put(`/api/procurement/requisitions/${b.id}`, { items: [row(0.5, 'کیلوگرم')] }), 200);
   answered(wrong, 'consolidate after the edit', await h.post('/api/procurement/consolidate', { requisitionIds: [a.id, b.id], title: `merged ${h.tag}` }), 201);
