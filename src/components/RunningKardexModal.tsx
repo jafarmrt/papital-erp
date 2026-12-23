@@ -3,6 +3,8 @@ import { X, RefreshCw, ArrowDownRight, ArrowUpRight, Download, Search, Layers, S
 import { downloadSheet } from '../lib/excel/downloadSheet';
 import { formatPersianNumber, formatPersianDate, errorMessageOf, formatPersianCode } from '../utils';
 import { kardexDocumentTypeLabel } from '../lib/documents/documentTypeTitles';
+import { kardexMoveKind, kardexMoveTitle } from '../lib/transactions/kardexMove';
+import { KardexMoveBadge, KardexMoveQuantity } from './inventory/KardexMove';
 import { warehouseLabel } from '../lib/inventory/warehouseLabel';
 import { useWarehousesQuery } from '../hooks/queries/useSettingsQueries';
 import { useRialDisplay } from '../hooks/useAppCurrency';
@@ -66,13 +68,13 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
       const rows = all.entries.map((e, idx) => ({
         'ردیف': idx + 1,
         'تاریخ': formatPersianDate(e.date),
-        'نوع تراکنش': e.type === 'in' ? 'ورود به انبار' : 'خروج از انبار',
+        'نوع تراکنش': kardexMoveTitle(e.type),
         'مقدار': e.quantity,
         'واحد': data.item?.unit || '',
         'قیمت واحد (ریال)': e.unitPrice,
         'مبلغ کل (ریال)': e.totalAmount,
-        'انبار / موقعیت': warehouseLabel(e.location, warehouses),
-        'مانده در این انبار': e.runningLocationStock,
+        'انبار / موقعیت': kardexMoveKind(e.type) === 'value' ? '' : warehouseLabel(e.location, warehouses),
+        'مانده در این انبار': kardexMoveKind(e.type) === 'value' ? '' : e.runningLocationStock,
         'مانده کل موجودی': e.runningGlobalStock ?? e.runningBalance,
         'میانگین موزون بها (ریال)': e.runningWac,
         'ارزش کل مانده (ریال)': e.runningTotalValue,
@@ -330,33 +332,27 @@ export default function RunningKardexModal({ itemId, isOpen, onClose }: RunningK
                       </tr>
                     ) : (
                       pageEntries.map((entry, idx) => {
-                        const isIn = entry.type === 'in';
+                        const isValue = kardexMoveKind(entry.type) === 'value';
                         const label = runningKardexEntryLabel(entry);
                         return (
                           <tr key={entry.transactionId || idx} className={`hover:bg-slate-50/60 transition-colors ${entry.isVoided ? 'text-slate-400 bg-slate-50' : ''}`}>
                             <td className="p-3 text-slate-400 font-mono">{formatPersianNumber(firstRowNumber + idx)}</td>
                             <td className="p-3 text-slate-700 font-mono">{formatPersianDate(entry.date)}</td>
                             <td className="p-3">
-                              {isIn ? (
-                                <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-md text-[11px]">
-                                  <ArrowDownRight size={13} /> ورود
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-md text-[11px]">
-                                  <ArrowUpRight size={13} /> خروج
-                                </span>
-                              )}
+                              <KardexMoveBadge type={entry.type} short />
                             </td>
                             <td className="p-3 text-center font-mono font-bold text-slate-800">
-                              {isIn ? `+${formatPersianNumber(entry.quantity)}` : `-${formatPersianNumber(entry.quantity)}`}
+                              {isValue
+                                ? <span className="text-amber-800" dir="ltr" title="تغییر ارزش موجودی؛ کالایی جابه‌جا نشده است">{rial.number(entry.totalAmount ?? 0)}</span>
+                                : <KardexMoveQuantity type={entry.type} quantity={entry.quantity} />}
                             </td>
                             <td className="p-3 text-center">
                               <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-mono text-[11px]">
-                                {warehouseLabel(entry.location, warehouses)}
+                                {isValue ? '—' : warehouseLabel(entry.location, warehouses)}
                               </span>
                             </td>
                             <td className="p-3 text-center font-mono font-medium text-slate-700">
-                              {formatPersianNumber(entry.runningLocationStock)}
+                              {isValue ? '—' : formatPersianNumber(entry.runningLocationStock)}
                             </td>
                             <td className="p-3 text-center font-mono font-bold text-blue-900 bg-blue-50/30">
                               {formatPersianNumber(entry.runningGlobalStock)}

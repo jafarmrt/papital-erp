@@ -58,13 +58,21 @@ async function stockedItems(asOf: string, category: string | null): Promise<Stoc
 /** every Kardex row of the items, voided and later ones too (the replay needs to know them), in registration order */
 async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]>> {
   const res = await orm.execute(sql`
-    SELECT t.id, t.item_id, t.type, t.quantity::text AS quantity, t.unit_price::text AS unit_price, t.document_type, t.document_ref,
+    SELECT t.id, t.item_id, t.type, t.quantity::text AS quantity, t.unit_price::text AS unit_price, t.total_price::text AS total_price, t.document_type, t.document_ref,
            t.reversal_of_id, t.is_deleted, to_char(t.date, 'YYYY-MM-DD') AS day, t.location,
            COALESCE(${OPENING_KARDEX_ROW} OR (t.document_type = 'audit' AND t.document_ref LIKE 'موجودی اولیه%'), false) AS is_opening,
            CASE WHEN t.document_type IN ('receipt', 'purchase') THEN COALESCE((
              SELECT bool_and(COALESCE(l.unit_price, 0) * l.quantity - COALESCE(l.discount, 0) <= 0)
                FROM document_items l
-              WHERE l.document_id = t.document_id AND l.item_id = t.item_id AND l.is_deleted = 0), false) ELSE false END AS is_free
+              WHERE l.document_id = t.document_id AND l.item_id = t.item_id AND l.is_deleted = 0), false) ELSE false END AS is_free,
+           CASE WHEN t.type = 'value' THEN (
+             SELECT to_char(MIN(v.date), 'YYYY-MM-DD')
+               FROM purchase_correction_lines cl
+               JOIN purchase_corrections pc ON pc.id = cl.correction_id
+               JOIN documents d ON d.id = pc.document_id AND d.is_deleted = 1
+               JOIN transactions o ON o.document_id = d.id
+               JOIN transactions v ON v.reversal_of_id = o.id AND v.is_deleted = 0
+              WHERE cl.transaction_id = t.id) END AS voided_day
       FROM transactions t
      WHERE t.item_id IN (${sql.join(itemIds.map(id => sql`${id}`), sql`, `)})
      ORDER BY t.item_id, t.id`);
@@ -76,6 +84,7 @@ async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]
       type: String(r.type ?? ''),
       quantity: String(r.quantity ?? '0'),
       unitPrice: r.unit_price === null ? null : String(r.unit_price),
+      totalPrice: r.total_price === null ? null : String(r.total_price),
       documentType: r.document_type === null ? null : String(r.document_type),
       documentRef: r.document_ref === null ? null : String(r.document_ref),
       reversalOfId: r.reversal_of_id === null ? null : Number(r.reversal_of_id),
@@ -84,6 +93,7 @@ async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]
       location: r.location === null ? null : String(r.location),
       isOpening: r.is_opening === true,
       isFree: r.is_free === true,
+      voidedDay: r.voided_day ? String(r.voided_day) : null,
     };
     const list = byItem.get(row.itemId);
     if (list) list.push(row);

@@ -28,7 +28,7 @@ export async function recentDocumentCount(days = 7, today?: string): Promise<num
   const result = await orm.execute(sql`
     SELECT COUNT(DISTINCT COALESCE('d' || t.document_id::text, 't' || t.id::text))::int AS count
     FROM transactions t
-    WHERE ${LEDGER_ROW_FILTER} AND t.date >= ${fromDay(start)}
+    WHERE ${LEDGER_ROW_FILTER} AND t.type <> 'value' AND t.date >= ${fromDay(start)}
   `);
   return Number((result.rows[0] as { count?: number } | undefined)?.count ?? 0);
 }

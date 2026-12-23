@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, notExists, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { documentItems, documents, items } from '../../db/schema.js';
+import { documentItems, documents, items, purchaseCorrectionLines } from '../../db/schema.js';
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { documentTypeTitle } from '../../lib/documents/documentTypeTitles.js';
 import { formatPersianNumber } from '../../utils.js';
@@ -11,7 +11,8 @@ import type { HealthCheckTestResult } from '../../types.js';
  * v12 (rule 4.4): the final receipts and purchases with a line that has no price and was never said to be donated goods. Until
  * v12 a purchase order could be issued and delivered without a price: the goods entered stock at their average cost of that day,
  * the same value went to the donated-goods income, and the supplier was owed nothing. The server refuses such a line today; the
- * recorded ones are only listed, for the owner to say which goods were really free. Nothing is changed.
+ * recorded ones are only listed, for the owner to say which goods were really free. Nothing is changed. A line leaves the list
+ * once «اصلاح بهای خرید» gave it its price or said that it was really free (`purchase_correction_lines`).
  */
 export interface ZeroPriceReceiptLine {
   id: number;
@@ -35,6 +36,7 @@ export async function findZeroPriceReceiptLines(db: DbExecutor): Promise<{ count
   const unsaid = and(
     eq(documents.isDeleted, 0), eq(documents.status, 'final'), inArray(documents.type, ['receipt', 'purchase']),
     eq(documentItems.isDeleted, 0), eq(documentItems.donated, 0), FREE_LINE,
+    notExists(db.select({ one: sql`1` }).from(purchaseCorrectionLines).where(eq(purchaseCorrectionLines.documentItemId, documentItems.id))),
   );
   const [total] = await db.select({ count: sql<number>`COUNT(*)::int` }).from(documentItems)
     .innerJoin(documents, eq(documentItems.documentId, documents.id)).where(unsaid);
@@ -63,7 +65,7 @@ export function buildZeroPriceReceiptHealthTest({ count, listed }: { count: numb
     scoreImpact: 0,
     count,
     message: count > 0
-      ? `${toPersianDigits(count)} ردیف رسید یا خرید با قیمت صفر ثبت شده است. اگر کالا واقعاً رایگان بوده، کاری لازم نیست. اگر خریداری شده، بها و بدهی آن ثبت نشده است: رسیدی را که کالایش هنوز مصرف نشده باطل و با قیمت درست دوباره ثبت کنید، و بقیه را با حسابدار بررسی کنید.`
+      ? `${toPersianDigits(count)} ردیف رسید یا خرید با قیمت صفر ثبت شده است. بها و بدهی کالایی که خریداری شده ثبت نشده است: سند را در صفحهٔ «فاکتورها» باز کنید و با «اصلاح بهای خرید» قیمت درست را بنویسید، حتی اگر کالا مصرف شده باشد. اگر کالا واقعاً رایگان بوده، همان‌جا «واقعاً رایگان بوده» را بزنید تا از این فهرست بیرون برود.`
       : 'رسید یا خریدی با قیمت صفر که «کالای اهدایی» نخورده باشد پیدا نشد.',
     items: listed.map(line => ({
       id: String(line.id),

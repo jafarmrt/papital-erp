@@ -13,7 +13,8 @@ import { rangeMeta, reportFileName, type ReportCell, type ReportSheet } from './
  * خرید: رسید و سند خرید قطعی و باطل‌نشده به تاریخ خود سند (رسید انبار، سند خرید و سفارش تحویل‌شده تدارکات). سند برگشت از
  * خرید در برنامه نیست. مبلغ هر سطر مقدار × بهای واحد منهای تخفیف سطر است (همان مبلغی که سند حسابداری خرید به بستانکار
  * تأمین‌کننده می‌زند)؛ کالای اهدایی (بهای صفر) فقط در مقدار می‌آید. نمای «همه ارزها» هر سند ارزی را با نرخ خود سند به ریال
- * می‌آورد و نمای یک ارز فقط سندهای همان ارز را با مبلغ خودشان. مقدار و میانگین بهای خرید فقط وقتی کالا در تفکیک یا پالایه است.
+ * می‌آورد و نمای یک ارز فقط سندهای همان ارز را با مبلغ خودشان. v12: a price corrected after the receipt («اصلاح بهای خرید») is part of
+ * «خرید خالص» in the month of the correction, in a column of its own. مقدار و میانگین بهای خرید فقط وقتی کالا در تفکیک یا پالایه است.
  */
 
 export const PURCHASE_DIMENSIONS = ['supplier', 'item', 'category', 'period'] as const;
@@ -74,8 +75,10 @@ export interface PurchaseAmounts {
   quantity: string | null;
   gross: string;
   discount: string;
+  /** v12: the corrected prices of the range, part of `net` */
+  correction: string;
   net: string;
-  /** خرید خالص ÷ مقدار، چهار رقم اعشار؛ فقط همراه مقدار و وقتی مقدار صفر نیست */
+  /** خرید خالص ÷ مقدار، چهار رقم اعشار؛ فقط همراه مقدار و وقتی مقدار صفر نیست. v12: with the corrections of its own receipts */
   averageUnitPrice: string | null;
 }
 
@@ -172,6 +175,11 @@ export function purchaseAmountUnit(currency: string): string {
   return currency === 'all' ? 'ریال' : formatCurrencyLabel(currency);
 }
 
+/** v12: the column «اصلاح بها» stands only where a corrected price is in the report */
+export function purchaseHasCorrections(report: PurchaseReport): boolean {
+  return [report.totals, ...report.rows].some(a => Number(a.correction) !== 0);
+}
+
 const num = (value: string | null | undefined): number | null => (value === null || value === undefined ? null : Number(value));
 
 function groupTitle(group: PurchaseGroup): string {
@@ -183,6 +191,7 @@ export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[s
   const unit = purchaseAmountUnit(report.currency);
   const withQuantity = report.rows.some(r => r.quantity !== null) || report.totals.quantity !== null;
   const withPrevious = report.comparison !== null;
+  const withCorrections = purchaseHasCorrections(report);
   const columns = [
     PURCHASE_DIMENSION_LABELS[report.groupBy],
     ...(report.thenBy ? [PURCHASE_DIMENSION_LABELS[report.thenBy]] : []),
@@ -190,6 +199,7 @@ export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[s
     ...(withQuantity ? ['مقدار'] : []),
     `مبلغ ناخالص (${unit})`,
     `تخفیف (${unit})`,
+    ...(withCorrections ? [`اصلاح بها (${unit})`] : []),
     `خرید خالص (${unit})`,
     ...(withQuantity ? [`میانگین بهای خرید (${unit})`] : []),
     ...(withPrevious ? [`دوره مقایسه (${unit})`, 'درصد تغییر'] : []),
@@ -197,7 +207,7 @@ export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[s
   const amountCells = (a: PurchaseAmounts): ReportCell[] => [
     a.documentCount,
     ...(withQuantity ? [num(a.quantity)] : []),
-    num(a.gross), num(a.discount), num(a.net),
+    num(a.gross), num(a.discount), ...(withCorrections ? [num(a.correction)] : []), num(a.net),
     ...(withQuantity ? [num(a.averageUnitPrice)] : []),
   ];
   const rows = report.rows.map(row => [

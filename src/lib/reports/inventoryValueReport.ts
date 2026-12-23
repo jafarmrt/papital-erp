@@ -49,9 +49,10 @@ export interface InventoryValueParams extends InventoryValueFilters {
 }
 
 /** where the unit cost comes from; `item_card` is the cost typed on the item, when no movement carries one */
-export type InventoryCostKind = 'purchase' | 'production' | 'opening' | 'count' | 'item_card';
+export type InventoryCostKind = 'purchase' | 'price_correction' | 'production' | 'opening' | 'count' | 'item_card';
 export const INVENTORY_COST_KIND_LABELS: Record<InventoryCostKind, string> = {
   purchase: 'خرید',
+  price_correction: 'اصلاح بهای خرید',
   production: 'تولید',
   opening: 'موجودی اول',
   count: 'شمارش انبار',

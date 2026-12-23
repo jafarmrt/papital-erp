@@ -38,7 +38,7 @@ describe('screen_cosmetics_v10_2_0', () => {
     const doc = { id: 7, type: 'invoice', ref_number: '1405-7', date: '2026-10-01', user: 'ali' } as unknown as InvoiceListDocument;
     const { container } = render(
       <InvoiceDetailsModal selectedDocDetails={doc} setSelectedDocDetails={() => {}} setSettlementDoc={() => {}}
-        printFromDetails={() => {}} loadData={() => {}} canSettle={false} />,
+        printFromDetails={() => {}} loadData={() => {}} reload={() => {}} canSettle={false} />,
     );
     const body = container.querySelector('[data-part="info"]')?.parentElement as HTMLElement;
     const emptyChildren = Array.from(body.children).filter(el => el.children.length === 0 && !(el.textContent ?? '').trim() && !el.hasAttribute('data-part'));

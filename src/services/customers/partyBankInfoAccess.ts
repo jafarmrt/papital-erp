@@ -22,6 +22,7 @@ export const PARTY_BANK_INFO_PERMISSIONS = [
   'accounting.fiscal_reopen',
   'accounting.control_adjustment',
   'accounting.history_import',
+  'accounting.purchase_correction',
 ] as const;
 
 export async function canSeePartyBankInfo(user: { role?: string } | undefined): Promise<boolean> {

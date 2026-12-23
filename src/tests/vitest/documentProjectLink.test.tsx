@@ -146,7 +146,7 @@ describe('the project row of the details window', () => {
     server({ projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4', version: 4 }, () => new Promise(resolve => { answer = resolve; }));
     const close = vi.fn();
     renderWithQuery(<InvoiceDetailsModal selectedDocDetails={invoice} setSelectedDocDetails={close} setSettlementDoc={() => undefined}
-      printFromDetails={() => undefined} loadData={() => undefined} canSettle={false} />);
+      printFromDetails={() => undefined} loadData={() => undefined} reload={() => undefined} canSettle={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'انتخاب پروژه' }));
     fireEvent.click(screen.getByRole('button', { name: 'پروژهٔ این فروش' }));
     fireEvent.click(await screen.findByRole('option', { name: /ست نامزدی/ }));

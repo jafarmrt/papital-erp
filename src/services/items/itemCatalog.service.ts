@@ -26,6 +26,7 @@ import type { ItemImportPermissions } from '../../lib/items/itemImportPermission
 import { importItemsFromExcel, type ItemImportActor, type ItemImportOptions, type ItemImportResult } from './itemExcelImport.js';
 import { EXCEL_WAC_TOLERANCE } from './itemImportPlan.js';
 import { itemExportStamp, pricesByList, shownPrice } from './itemExportStamp.js';
+import { AVERAGE_COST_KEPT_HINT, averageCostKept } from './itemAverageCost.js';
 import { itemUnitChange, unitChangeUnconfirmed } from './itemUnitUse.js';
 import { newItemProductCard, productCardValues } from '../media/productCardWrite.js';
 import { idempotentTransaction, idempotentTransactionOn } from '../../middleware/idempotency.js';
@@ -715,13 +716,14 @@ export class ItemCatalogService {
       // پیش‌تر فرم ویرایش ارزش موجودی را بی‌کاردکس و بی‌سند حسابداری بازنویسی می‌کرد. اختلاف کمتر از یک ریال «بی‌تغییر» است.
       const prevWac = money(prevItem.weightedAverageCost);
       const wacChanged = !requestedWac.subtract(prevWac).abs().lessThan(EXCEL_WAC_TOLERANCE);
-      if (stockBefore.total > 0 && wacChanged) {
+      const costKept = await averageCostKept(tx, prevItem, stockBefore.total);
+      if (costKept && wacChanged) {
         throw new ValidationError(
-          `میانگین موزون بهای کالای «${prevItem.name}» که ${stockBefore.total} موجودی دارد با ویرایش کالا تغییر نمی‌کند ` +
-          `(فعلی ${prevWac.toString()}، درخواستی ${requestedWac.toString()}). میانگین موزون بها فقط با ورود کالا عوض می‌شود.`
+          `میانگین موزون بهای کالای «${prevItem.name}» که ${stockBefore.total > 0 ? `${stockBefore.total} موجودی` : 'گردش انبار'} دارد با ویرایش کالا تغییر نمی‌کند ` +
+          `(فعلی ${prevWac.toString()}، درخواستی ${requestedWac.toString()}). ${AVERAGE_COST_KEPT_HINT}`
         );
       }
-      const effectiveWac = stockBefore.total > 0 ? prevWac : requestedWac;
+      const effectiveWac = costKept ? prevWac : requestedWac;
 
       // v9.0.171 (TD-654): فیلدی که در بدنه نیامده مقدار فعلی کالا را نگه می‌دارد؛ رشته خالی یعنی پاک کردن آن
       const keep = <T>(value: unknown, current: T, write: (v: unknown) => T): T => (value === undefined ? current : write(value));

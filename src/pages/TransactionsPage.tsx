@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Search, ArrowDownRight, ArrowUpRight, Download, ChevronRight, ChevronLeft, Eye } from 'lucide-react';
+import { Search, Download, ChevronRight, ChevronLeft, Eye } from 'lucide-react';
 import { useSearch } from '../SearchContext';
 import { formatPersianNumber, formatPersianCode, formatPersianDate, extractDateString, isoToJalaliDate } from '../utils';
 import { JalaliDateInput } from '../components/common/JalaliDateInput';
 import { kardexDocumentTypeLabel } from '../lib/documents/documentTypeTitles';
+import { KardexMoveBadge, KardexMoveQuantity } from '../components/inventory/KardexMove';
 import RunningKardexModal from '../components/RunningKardexModal';
 import { useTransactionsQuery } from '../hooks/queries';
 import { useTransactionsExport } from '../hooks/transactions/useTransactionsExport';
@@ -159,25 +160,14 @@ export default function TransactionsPage() {
                   <td className="p-3 font-mono text-slate-600 font-medium" dir="ltr">{formatPersianDate(t.date)}</td>
                   <td className="p-3 text-slate-700 font-medium">{t.user || '-'}</td>
                   <td className="p-3">
-                    {t.type === 'in' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs">
-                        <ArrowDownRight size={14} /> ورود به انبار
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-bold text-xs">
-                        <ArrowUpRight size={14} /> خروج از انبار
-                      </span>
-                    )}
+                    <KardexMoveBadge type={t.type} />
                   </td>
                   <td className="p-3">
                     <div className="font-bold text-slate-800">{t.item_name} <span className="text-xs text-slate-400 font-normal bg-slate-100 px-1.5 py-0.5 rounded">{t.item_type === 'product' ? 'محصول' : 'ماده اولیه'}</span></div>
                     <div className="font-mono text-xs text-slate-500 mt-1">{formatPersianCode(t.item_code)}</div>
                   </td>
                   <td className="p-3 font-bold">
-                    <span className={t.type === 'in' ? 'text-emerald-600' : 'text-rose-600'}>
-                      {t.type === 'in' ? '+' : '-'}{formatPersianNumber(t.quantity)}
-                    </span>
-                    <span className="text-xs font-normal text-slate-500 mr-1">{t.item_unit}</span>
+                    <KardexMoveQuantity type={t.type} quantity={t.quantity} unit={t.item_unit} />
                   </td>
                   <td className="p-3">
                     <div className="font-bold text-slate-800">{formatPersianCode(t.document_ref || '-')}</div>
