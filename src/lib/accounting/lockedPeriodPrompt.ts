@@ -5,6 +5,8 @@
 export interface LockedPeriodQuestion {
   /** the last locked day (ISO) */
   lockDate: string;
+  /** the voucher of a list that is on a locked day; nothing of the list is done before the answer */
+  voucherNumber?: string;
 }
 
 type LockedPeriodAsker = (question: LockedPeriodQuestion) => Promise<string | null>;
@@ -17,6 +19,8 @@ export function setLockedPeriodAsker(next: LockedPeriodAsker | null): void {
 }
 
 /** the reason the user gives, or null when the user may not or does not want to write there */
-export function askLockedPeriodReason(lockDate: unknown): Promise<string | null> {
-  return asker && typeof lockDate === 'string' ? asker({ lockDate }) : Promise.resolve(null);
+export function askLockedPeriodReason(details: { lockDate?: unknown; voucherNumber?: unknown } | null): Promise<string | null> {
+  if (!asker || typeof details?.lockDate !== 'string') return Promise.resolve(null);
+  const { lockDate, voucherNumber } = details;
+  return asker({ lockDate, ...(voucherNumber ? { voucherNumber: String(voucherNumber) } : {}) });
 }

@@ -22,10 +22,10 @@ export function LockedPeriodDialogHost() {
 
   useEffect(() => {
     if (!mayWrite) return undefined;
-    setLockedPeriodAsker(({ lockDate }) => new Promise(resolve => {
+    setLockedPeriodAsker(asked => new Promise(resolve => {
       // one question at a time: a second refused write shows its own message
       if (openRef.current) { resolve(null); return; }
-      const next: OpenQuestion = { lockDate, resolve };
+      const next: OpenQuestion = { ...asked, resolve };
       openRef.current = next;
       setQuestion(next);
     }));
@@ -66,6 +66,12 @@ export function LockedPeriodDialogHost() {
         حساب‌ها تا {toPersianDigits(isoToJalaliDate(question?.lockDate) || '')} قفل است و گزارش آن روزها شاید داده شده باشد. شما
         می‌توانید باز هم ثبت کنید؛ دلیل و نام شما در تاریخچهٔ فعالیت‌ها می‌ماند.
       </p>
+      {question?.voucherNumber && (
+        <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+          از این فهرست، سند شماره «{toPersianDigits(question.voucherNumber)}» در این روزهاست. تا دلیل را ننویسید هیچ سندی از فهرست
+          تأیید یا قطعی نمی‌شود؛ یا انصراف بدهید و این سند را از فهرست بردارید.
+        </p>
+      )}
       <label htmlFor={reasonId} className="block mt-3 text-xs font-bold text-slate-700 dark:text-slate-200">دلیل ثبت در روز قفل‌شده</label>
       <textarea
         id={reasonId}

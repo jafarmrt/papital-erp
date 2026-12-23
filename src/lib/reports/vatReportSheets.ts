@@ -1,5 +1,5 @@
 import { reportFileName, type ReportCell, type ReportSheet } from './reportExport.js';
-import { LOCKED_VOID_LABEL } from './lockedVoids.js';
+import { LOCKED_VOID_LABEL, laterVoidedMeta } from './lockedVoids.js';
 import {
   VAT_DIFFERENCE_KIND_LABELS, VAT_LEDGER_SOURCES, VAT_LEDGER_SOURCE_LABELS, VAT_REPORT_TITLE,
   VAT_WARNINGS, VAT_WARNING_LABELS, vatCurrencyText, vatDay, vatDocumentKindText, vatDocumentRateLabel, vatDocumentTitle, vatRateLabel, vatReportMeta, vatVoucherList,
@@ -11,6 +11,9 @@ import { toPersianDigits } from '../../utils/persianNumber.js';
  * v10.1.14 (D-03، طرح گزارش‌های مدیریتی §۴): برگه‌های خروجی اکسل «مالیات بر ارزش افزوده»: خلاصه به تفکیک درصد با
  * هشدارها، دفتر کل حساب مالیات با هم‌خوانی، فهرست تفاوت‌ها و فهرست سندها. مبلغ‌ها عدد ریالی‌اند تا جمع‌پذیر باشند.
  */
+
+/** the head of a sheet; the printed page has the voids in `LockedVoidNote` instead */
+const sheetMeta = (report: VatReport): Array<[string, string]> => [...vatReportMeta(report), ...laterVoidedMeta(report.totals)];
 
 const cell = (value: string | null | undefined): number | null => (value === null || value === undefined ? null : Number(value));
 
@@ -35,7 +38,7 @@ function ratesSheet(report: VatReport): ReportSheet {
   return {
     name: 'به تفکیک درصد',
     title: `${VAT_REPORT_TITLE}: بخش ۱، از سندها`,
-    meta: vatReportMeta(report),
+    meta: sheetMeta(report),
     columns: ['درصد مالیات', ...amountColumns(withVoids)],
     rows: report.rates.map(r => [vatRateLabel(r.percent), ...amountCells(r, withVoids)]),
     totals: ['جمع', ...amountCells(report.totals, withVoids)],
@@ -68,7 +71,7 @@ function ledgerSheet(report: VatReport): ReportSheet | null {
   return {
     name: 'دفتر کل',
     title: `${VAT_REPORT_TITLE}: بخش ۲، از دفتر کل`,
-    meta: vatReportMeta(report),
+    meta: sheetMeta(report),
     columns: ['شرح', 'مبلغ (ریال)', 'از سندهای پیش‌نویس (ریال)'],
     rows,
   };
@@ -80,7 +83,7 @@ function differencesSheet(report: VatReport): ReportSheet | null {
   return {
     name: 'تفاوت‌ها',
     title: `${VAT_REPORT_TITLE}: سندهای سازنده تفاوت`,
-    meta: vatReportMeta(report),
+    meta: sheetMeta(report),
     columns: ['علت', 'سند', 'تاریخ سند', 'سند حسابداری', 'مالیات سند (ریال)', 'دفتر (ریال)', 'تفاوت (ریال)'],
     rows: comparison.rows.map(r => [
       VAT_DIFFERENCE_KIND_LABELS[r.kind],
@@ -99,7 +102,7 @@ function documentsSheet(report: VatReport): ReportSheet {
   return {
     name: 'فهرست سندها',
     title: `${VAT_REPORT_TITLE}: فهرست سندها`,
-    meta: vatReportMeta(report),
+    meta: sheetMeta(report),
     columns: ['نوع', 'شماره', 'تاریخ', 'مشتری', 'ارز', 'مبلغ خالص (ریال)', 'درصد مالیات', 'مالیات (ریال)', 'هشدار'],
     rows: report.documents.map(d => [
       vatDocumentKindText(d),

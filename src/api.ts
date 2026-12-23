@@ -326,7 +326,7 @@ export async function fetchJson<T = any>(endpoint: string, options?: FetchJsonOp
 
     // v12: a day of the locked period: a user who may write there gives a reason and the same request goes out again with it
     if (code === ACCOUNTS_LOCKED && isMutation && !headers[LOCKED_PERIOD_HEADER]) {
-      const reason = await askLockedPeriodReason(details?.lockDate);
+      const reason = await askLockedPeriodReason(details);
       if (reason) {
         const withReason = { ...(options?.headers as Record<string, string>), [LOCKED_PERIOD_HEADER]: encodeLockedPeriodReason(reason) };
         return fetchJson(endpoint, { ...options, headers: withReason }, retries, inFlightWaits);

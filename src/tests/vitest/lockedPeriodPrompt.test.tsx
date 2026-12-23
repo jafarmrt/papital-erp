@@ -33,6 +33,7 @@ describe('a write on a locked day', () => {
     render(<LockedPeriodDialogHost />);
     const saved = save();
     await screen.findByText('این روز قفل است');
+    expect(screen.queryByText(/از این فهرست/)).toBeNull();
     const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'ثبت با این دلیل' });
     expect(confirm.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('دلیل ثبت در روز قفل‌شده'), { target: { value: ' قبض دیر رسید ' } });
@@ -53,6 +54,17 @@ describe('a write on a locked day', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'انصراف' })); });
     await refused;
     expect(writes()).toHaveLength(1);
+  });
+
+  it('names the voucher of a list that needs the reason', async () => {
+    render(<LockedPeriodDialogHost />);
+    server.mockImplementation(async (url, init) => (headerOf(init, LOCKED_PERIOD_HEADER)
+      ? answer(200, { approvedCount: 2 }) : answer(409, { ...LOCKED, details: { ...LOCKED.details, voucherNumber: 15 } })));
+    const approved = fetchJson('/accounting/vouchers', { method: 'POST', body: JSON.stringify({ ids: [1, 2] }) });
+    expect((await screen.findByText(/از این فهرست، سند شماره/)).textContent).toContain('«۱۵»');
+    fireEvent.change(screen.getByLabelText('دلیل ثبت در روز قفل‌شده'), { target: { value: 'قبض دیر رسید' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ثبت با این دلیل' })); });
+    await expect(approved).resolves.toEqual({ approvedCount: 2 });
   });
 
   it('never asks a user without the permission', async () => {

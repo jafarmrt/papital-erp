@@ -94,7 +94,7 @@ export class VoucherService {
     if (refusal?.reasonOpens) {
       throw new ConflictError(
         `هیچ سندی از این فهرست تأیید یا قطعی نشد، چون سند شماره «${toPersianDigits(String(voucher.voucherNumber))}» در روزهای قفل‌شده است. آن را از فهرست بردارید یا دلیل ثبت در آن روز را بنویسید.`,
-        { lockDate: refusal.lockDate }, ACCOUNTS_LOCKED,
+        { lockDate: refusal.lockDate, voucherNumber: voucher.voucherNumber }, ACCOUNTS_LOCKED,
       );
     }
     return refusal?.message ?? null;
@@ -1040,11 +1040,11 @@ export class VoucherService {
       await assertVoucherNotInWorkflow(tx, existing); // v10.1.11 (TD-1263)
       await assertNotApprovedByMaker(tx, existing, 'permanent', userId); // v10.0.27 (TD-965)
 
-      await this.checkFiscalPeriodOpen(existing.date, tx);
-
       if (!(await isVoucherBalancedForFinalize(tx, existing))) { // v9.0.190 (TD-551): سند چندارزی به ریال
         throw new UnbalancedVoucherError('امکان قطعی‌سازی سند نامتراز وجود ندارد');
       }
+
+      await this.checkFiscalPeriodOpen(existing.date, tx); // v12: last, since it may ask for a reason
 
       await tx.update(journalVouchers).set({
         status: 'permanent',
