@@ -11,7 +11,7 @@ describe('item Excel import permissions (TD-648)', () => {
   it('derives the parts from the role keys; the system admin holds all', () => {
     expect(itemImportPermissionsFromKeys(true, [])).toEqual(ALL_ITEM_IMPORT_PERMISSIONS);
     expect(itemImportPermissionsFromKeys(false, ['products.view', 'products.edit'])).toEqual({
-      createItems: false, editItems: true, editPrices: false, stockIn: false, stockOut: false,
+      createItems: false, editItems: true, editPrices: false, stockIn: false, countStock: false,
     });
   });
 

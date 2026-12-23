@@ -179,20 +179,23 @@ async function incomingWithoutCostCase(h: Harness, wrong: string[]): Promise<str
   // 3) a priced receipt passes; after it the item has a cost and a zero line is the donated-goods case of TD-268
   const priced = await h.post('/api/documents', f.doc('receipt', 'final', line(n, 4, 2_000)));
   if (priced.status !== 200 || await wacOf(h, n) !== 2_000) wrong.push(`a priced receipt answered ${brief(priced)} with WAC ${await wacOf(h, n)}, expected 200 and 2000`);
-  const donated = await h.post('/api/documents', f.doc('receipt', 'final', line(n, 1, 0)));
+  const donated = await h.post('/api/documents', f.doc('receipt', 'final', line(n, 1, 0).map(l => ({ ...l, donated: true }))));
   if (donated.status !== 200 || await f.stock(n) !== 5) wrong.push(`a zero-price receipt of an item with a cost answered ${brief(donated)} (stock ${await f.stock(n)}), expected 200 as donated goods`);
 
-  // 4) a procurement order estimated at zero is not delivered into stock
+  // 4) a procurement order at zero is not issued (v12), and one issued before that is not delivered into stock
   const { approvedRequisition, fixture: procurementFixture, formRow } = await import('./procurementRequisitionTests.js');
   const pf = await procurementFixture(h);
   const raw = await pf.item();
   const requisition = await approvedRequisition(h, pf, [formRow(raw, 4, 0)]);
-  const converted = await h.post(`/api/procurement/requisitions/${requisition.id}/convert-to-orders`, {
+  const convertAt = async (unitPrice: number) => h.post(`/api/procurement/requisitions/${requisition.id}/convert-to-orders`, {
     orderGroups: [{ supplierName: await testSupplier(`P5 supplier ${h.tag}`), targetWarehouse: pf.wh, docType: 'receipt', status: 'draft',
-      items: [{ itemId: raw.id, quantity: 4, unitPrice: 0, unit: 'عدد' }] }],
+      items: [{ itemId: raw.id, quantity: 4, unitPrice, unit: 'عدد' }] }],
   });
+  expectRefused('issuing a procurement order at zero for an item without cost', await convertAt(0));
+  const converted = await convertAt(1_000);
   const orderId = Number(((converted.body as { data?: { createdDocuments?: Array<{ id?: unknown }> } })?.data?.createdDocuments ?? [])[0]?.id);
   if (converted.status !== 200 || !Number.isInteger(orderId)) throw new Error(`setup: convert to orders answered ${brief(converted)}`);
+  await h.q('UPDATE document_items SET unit_price = 0 WHERE document_id = $1', [orderId]);
   expectRefused('delivering a procurement order at zero of an item without cost', await pf.deliver(orderId));
   if (await pf.stock(raw.id) !== 0) wrong.push(`the refused delivery left stock ${await pf.stock(raw.id)}`);
 

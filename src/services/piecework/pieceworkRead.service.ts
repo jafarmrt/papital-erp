@@ -87,12 +87,13 @@ export class PieceworkReadService {
     }
 
     // Map categories from the database (user created) and any active categories used in tasks
-    const catMap = new Map<string, { id: number | string; name: string; description: string }>();
+    const catMap = new Map<string, { id: number | string; version: number | null; name: string; description: string }>();
 
     // First, add all active database categories
     for (const c of dbCats) {
       catMap.set(c.name, {
         id: c.id,
+        version: c.version,
         name: c.name,
         description: c.description || ''
       });
@@ -103,6 +104,7 @@ export class PieceworkReadService {
       if (t.cat && t.cat.trim() && !catMap.has(t.cat.trim())) {
         catMap.set(t.cat.trim(), {
           id: t.cat.trim(),
+          version: null,
           name: t.cat.trim(),
           description: ''
         });

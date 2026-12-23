@@ -3,7 +3,7 @@ import { personnelVersion } from '../fixtures/personnelVersion.js';
 import { money } from '../../lib/money.js';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
-import { eq, and, ne, sql, inArray } from 'drizzle-orm';
+import { eq, and, like, ne, sql, inArray } from 'drizzle-orm';
 import { categories, items, documents, documentItems, transactions, warehouses, journalVouchers, journalVoucherItems, accounts, documentRefCounters } from '../../db/schema.js';
 import { cleanTestTableData } from '../fixtures/dbTestHelper.js';
 import { normalizeDateToDbTimestamp, jalaliToIsoDate, getErrorMessage } from '../../utils.js';
@@ -7350,7 +7350,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
 
       // ۴) یادآوری: پیگیری آینده سررسید اعلام نمی‌شود؛ پیگیری گذشته اعلام می‌شود و تاریخ پیام شمسی است
       const link = `/crm?activityId=${created.body.id}`;
-      const dueNotifs = async () => orm.select().from(notifications).where(and(eq(notifications.link, link), eq(notifications.type, 'crm_due_task')));
+      const dueNotifs = async () => orm.select().from(notifications).where(and(like(notifications.link, `${link}&due=%`), eq(notifications.type, 'crm_due_task')));
       // v10.1.62 (OBS-R2-85): the bell scans follow-ups at most once an hour per user; each check here scans afresh
       const { forgetCrmReminderScan } = await import('../../services/notifications/crmDueReminders.js');
       forgetCrmReminderScan();
@@ -7389,7 +7389,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       }));
     } finally {
       if (activityIds.length > 0) {
-        await orm.execute(sql`DELETE FROM notifications WHERE link = ANY(${sql.param(activityIds.map(id => `/crm?activityId=${id}`))}::text[])`);
+        await orm.execute(sql`DELETE FROM notifications WHERE link LIKE ANY(${sql.param(activityIds.map(id => `/crm?activityId=${id}&%`))}::text[])`);
         await cleanTestTableData('crm_activities', 'id', activityIds);
       }
     }
@@ -7573,7 +7573,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         logIds.push(...badIds);
         violations.push('work log date 31 Mehr was accepted');
       } catch { /* انتظار: 422 */ }
-      await PieceworkService.recordTaskRateHistory({ taskId: task.id, newRate: 1000, changeType: 'create', username: 'ERP-TEST-MARKER' });
+      await PieceworkService.recordTaskRateHistory({ taskId: task.id, newRate: 1000, changeType: 'create', username: 'ERP-TEST-MARKER' }, orm);
       const [rate] = await orm.select({ d: pieceworkTaskRateHistory.effectiveDate }).from(pieceworkTaskRateHistory).where(eq(pieceworkTaskRateHistory.taskId, task.id)).orderBy(sql`id DESC`).limit(1);
       if (rate?.d !== await businessTodayIsoDate()) violations.push(`rate effective date: ${rate?.d} (expected today as ISO)`);
       const { PieceworkReadService } = await import('../../services/piecework/pieceworkRead.service.js');
@@ -9943,12 +9943,12 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       expectStatus('mapping with a numeric code', (await send('post', '/api/accounting/mappings', { salesRevenueAccountCode: 5001 })).status, 400);
       expectStatus('mapping with a non-array disabled', (await send('post', '/api/accounting/mappings', { disabled: 'salesRevenueAccountCode' })).status, 400);
       // ویرایش حساب — همان بدنه فرم ChartOfAccountsTab
-      const uiAccount = { code: account.code, name: `${account.name} ویرایش`, level: 'detailed', parentId: null, accountType: 'asset', nature: 'debit', description: 'شرح' };
+      const uiAccount = { version: account.version, code: account.code, name: `${account.name} ویرایش`, level: 'detailed', parentId: null, accountType: 'asset', nature: 'debit', description: 'شرح' };
       const accRes = await send('put', `/api/accounting/accounts/${account.id}`, uiAccount);
       expectStatus('account edit with the UI body', accRes.status, 200);
       check((accRes.body as { name?: string })?.name === uiAccount.name, `the account name was not edited: ${JSON.stringify(accRes.body).slice(0, 200)}`);
-      expectStatus('account edit with an invalid level', (await send('put', `/api/accounting/accounts/${account.id}`, { level: 'bogus' })).status, 400);
-      expectStatus('account edit with a numeric name', (await send('put', `/api/accounting/accounts/${account.id}`, { name: 123 })).status, 400);
+      expectStatus('account edit with an invalid level', (await send('put', `/api/accounting/accounts/${account.id}`, { version: 1, level: 'bogus' })).status, 400);
+      expectStatus('account edit with a numeric name', (await send('put', `/api/accounting/accounts/${account.id}`, { version: 1, name: 123 })).status, 400);
       const [accAfter] = await orm.select({ level: accounts.level, name: accounts.name }).from(accounts).where(eq(accounts.id, account.id));
       check(accAfter?.level === 'detailed' && accAfter?.name === uiAccount.name, `the account must not change after invalid input: ${JSON.stringify(accAfter)}`);
       // فهرست طرف‌های حساب
@@ -10493,6 +10493,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // بسته ۹ (v9.0.7، TD-419): تلفن طرف حساب با کلید تطبیق
   const { runCustomerPhoneKeyTests } = await import('../regression/customerPhoneKeyTests.js');
   results.push(...await runCustomerPhoneKeyTests(shouldRun));
+
+  // full review fixes, package 8: who a sales file belongs to, and the numbers of a party
+  const { runLeadPartyQuestionV12Tests } = await import('../regression/leadPartyQuestionV12Tests.js');
+  results.push(...await runLeadPartyQuestionV12Tests(shouldRun));
   // بسته ۹ (v9.0.8، TD-420): یکتایی نام طرف حساب فعال
   const { runCustomerUniqueNameTests } = await import('../regression/customerUniqueNameTests.js');
   results.push(...await runCustomerUniqueNameTests(shouldRun));
@@ -10673,6 +10677,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Package 6 (v9.0.95, TD-493): a deleted transfer design answers 404 and its code can be saved again
   const { runTransferCodeLifecycleTests } = await import('../regression/transferCodeLifecycleTests.js');
   results.push(...await runTransferCodeLifecycleTests(shouldRun));
+  const { runRecordVersionTests } = await import('../regression/recordVersionTests.js');
+  results.push(...await runRecordVersionTests(shouldRun));
   // Package 6 (v9.0.96, TD-496): the warehouse chart counts items with stock, not quantities of different units
   const { runWarehouseItemCountTests } = await import('../regression/warehouseItemCountTests.js');
   results.push(...await runWarehouseItemCountTests(shouldRun));
@@ -10699,6 +10705,12 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Package 5 PR A (v9.0.152+): Excel import / export of items and the pricing quick import
   const { runItemExcelImportTests } = await import('../regression/itemExcelImportTests.js');
   results.push(...await runItemExcelImportTests(shouldRun));
+
+  // Full review fixes, package 5: an item Excel file taken earlier does not undo what the app did since
+  const { runPieceworkTaskImportTests } = await import('../regression/pieceworkTaskImportTests.js');
+  results.push(...await runPieceworkTaskImportTests(shouldRun));
+  const { runItemExcelStaleFileTests } = await import('../regression/itemExcelStaleFileTests.js');
+  results.push(...await runItemExcelStaleFileTests(shouldRun));
   const { runItemIntegrityTests } = await import('../regression/itemIntegrityTests.js');
   results.push(...await runItemIntegrityTests(shouldRun));
   // v11 phase 3.2 (S1, S3): Excel type change of a stocked item, item delete with an open allocation or a reservation
@@ -10801,6 +10813,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Package 10 PR A (v9.0.314+): purchase requisition contract, approval gate, delivery, delete and edit
   const { runProcurementRequisitionTests } = await import('../regression/procurementRequisitionTests.js');
   results.push(...await runProcurementRequisitionTests(shouldRun));
+  const { runPurchaseQuantityPriceTests } = await import('../regression/purchaseQuantityPriceTests.js');
+  results.push(...await runPurchaseQuantityPriceTests(shouldRun));
+  const { runItemUnitChangeTests } = await import('../regression/itemUnitChangeTests.js');
+  results.push(...await runItemUnitChangeTests(shouldRun));
   const { runProcurementOrderSyncTests } = await import('../regression/procurementOrderSyncTests.js');
   results.push(...await runProcurementOrderSyncTests(shouldRun));
   const { runOrderPriceApprovalTests } = await import('../regression/orderPriceApprovalTests.js');

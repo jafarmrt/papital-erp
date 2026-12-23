@@ -83,6 +83,8 @@ export function useDeleteRoleMutation() {
 }
 
 export interface UserSavePayload {
+  /** an edit sends the version its form was opened with */
+  version?: number;
   username: string;
   password: string;
   full_name: string;

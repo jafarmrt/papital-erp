@@ -1,18 +1,5 @@
 import { downloadSheet, loadXlsx } from '../../lib/excel/downloadSheet';
 import { PieceworkTask } from '../../types';
-import { parsePieceworkRate } from '../../lib/piecework/pieceworkRate';
-
-export interface ParsedPieceworkRow {
-  index: number;
-  code: string;
-  title: string;
-  category: string;
-  defaultRate: number;
-  unit: string;
-  description: string;
-  isValid: boolean;
-  warnings: string[];
-}
 
 /**
  * Downloads a blank or sample template Excel file for piecework tasks
@@ -68,7 +55,7 @@ export async function exportPieceworkTasksToExcel(tasks: PieceworkTask[], fileNa
     'نرخ پایه': Number(t.defaultRate) || 0,
     'واحد سنجش': t.unit || 'عدد',
     'توضیحات': t.description || '',
-    'وضعیت': (t.isActive === 1 || (t.isActive as any) === true) ? 'فعال' : 'غیرفعال'
+    'وضعیت': [1, true].includes(t.isActive as number | boolean) ? 'فعال' : 'غیرفعال'
   }));
 
   await downloadSheet(exportData, 'عناوین_و_نرخ_کارها', fileName, [
@@ -83,116 +70,26 @@ export async function exportPieceworkTasksToExcel(tasks: PieceworkTask[], fileNa
   ]);
 }
 
-/**
- * Parses an Excel or CSV file into validated piecework rows
- */
-export async function parsePieceworkExcelFile(file: File): Promise<ParsedPieceworkRow[]> {
+/** The first sheet of an Excel or CSV file, as the server reads it */
+export interface PieceworkTaskFile {
+  name: string;
+  rows: Array<Record<string, unknown>>;
+  /** the sheet's own number of each row; an empty row of the sheet is not in `rows` */
+  rowNumbers: number[];
+}
+
+export async function readPieceworkTaskFile(file: File): Promise<PieceworkTaskFile> {
   const arrayBuffer = await file.arrayBuffer();
   // 10.3 package 6 (I-05): the xlsx library loads when a file is made or read, not with the page
   const xlsx = await loadXlsx();
   const workbook = xlsx.read(arrayBuffer, { type: 'array' });
 
   if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
-    throw new Error('فایل اکسل ارسالی فاقد هرگونه برگه (Sheet) کاری است.');
+    throw new Error('فایل اکسل هیچ برگه‌ای ندارد.');
   }
-
-  const sheetName = workbook.SheetNames[0];
-  const worksheet = workbook.Sheets[sheetName];
-  const rawRows: any[] = xlsx.utils.sheet_to_json(worksheet, { defval: '' });
-
-  if (rawRows.length === 0) {
-    throw new Error('هیچ داده‌ای در برگه اکسل یافت نشد.');
+  const rows: Array<Record<string, unknown>> = xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+  if (rows.length === 0) {
+    throw new Error('در برگهٔ نخست این فایل ردیفی پیدا نشد.');
   }
-
-  return parsePieceworkTaskRows(rawRows);
-}
-
-/** ردیف‌های خام برگه اکسل را به ردیف‌های سنجیده‌شده پیش‌نمایش تبدیل می‌کند */
-export function parsePieceworkTaskRows(rawRows: Array<Record<string, unknown>>): ParsedPieceworkRow[] {
-  const parsedList: ParsedPieceworkRow[] = [];
-
-  rawRows.forEach((row, idx) => {
-    // Normalizing column names (Persian and English aliases)
-    const title = String(
-      row['عنوان کار'] ||
-      row['عنوان'] ||
-      row['عنوان کاری'] ||
-      row['نام کار'] ||
-      row['Title'] ||
-      row['title'] ||
-      row['Task'] ||
-      row['task'] ||
-      ''
-    ).trim();
-
-    const code = String(
-      row['کد کار'] ||
-      row['کد'] ||
-      row['کد کاری'] ||
-      row['Code'] ||
-      row['code'] ||
-      ''
-    ).trim();
-
-    const category = String(
-      row['دسته‌بندی'] ||
-      row['دسته'] ||
-      row['گروه'] ||
-      row['بخش'] ||
-      row['Category'] ||
-      row['category'] ||
-      'سایر'
-    ).trim() || 'سایر';
-
-    const rawRate = row['نرخ پایه'] ||
-      row['نرخ'] ||
-      row['نرخ پیش‌فرض'] ||
-      row['دستمزد'] ||
-      row['مبلغ'] ||
-      row['Rate'] ||
-      row['rate'] ||
-      row['defaultRate'];
-
-    // v9.0.279 (TD-813): همان قاعده سرور؛ نرخ متن یا منفی ردیف را نامعتبر می‌کند (پیش‌تر منفی بی‌صدا صفر می‌شد)
-    const parsedRate = parsePieceworkRate(rawRate, 'نرخ پایه');
-    const defaultRate = parsedRate.ok ? Number(parsedRate.value ?? 0) : 0;
-
-    const unit = String(
-      row['واحد سنجش'] ||
-      row['واحد'] ||
-      row['Unit'] ||
-      row['unit'] ||
-      'عدد'
-    ).trim() || 'عدد';
-
-    const description = String(
-      row['توضیحات'] ||
-      row['شرح'] ||
-      row['Description'] ||
-      row['description'] ||
-      ''
-    ).trim();
-
-    const warnings: string[] = [];
-    if (!title) {
-      warnings.push('عنوان کاری خالی است (ردیف نادیده گرفته خواهد شد)');
-    }
-    if (!parsedRate.ok) {
-      warnings.push(`${parsedRate.message} (ردیف بارگذاری نمی‌شود)`);
-    }
-
-    parsedList.push({
-      index: idx + 1,
-      code,
-      title,
-      category,
-      defaultRate,
-      unit,
-      description,
-      isValid: Boolean(title) && parsedRate.ok,
-      warnings
-    });
-  });
-
-  return parsedList;
+  return { name: file.name, rows, rowNumbers: rows.map((row, i) => Number((row as { __rowNum__?: number }).__rowNum__ ?? i + 1) + 1) };
 }

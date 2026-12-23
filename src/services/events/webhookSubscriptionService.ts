@@ -1,6 +1,6 @@
 import { orm } from '../../db/drizzle.js';
 import { webhookSubscriptions, webhookDeliveries, users } from '../../db/schema.js';
-import { eq, desc, count } from 'drizzle-orm';
+import { and, eq, desc, count } from 'drizzle-orm';
 import { logger } from '../../middleware/logger.js';
 import { BaseDomainEvent } from './domainEvents.js';
 import { assertSafeExternalUrl } from '../../lib/ssrfGuard.js';
@@ -15,6 +15,8 @@ import { assertActivatableEventPatterns, resolveEventPatterns } from './webhookE
 import { IntegrationDeliveryService, webhookMaxAttempts, type DeliveryAttemptContext, type DeliveryAttemptOutcome } from './integrationDelivery.service.js';
 import { deleteWebhookSubscription, type IntegrationDeleteActor } from './integrationParentDelete.js';
 import crypto from 'crypto';
+import { keptVersion } from '../../db/schema/recordVersion.js';
+import { assertRecordVersion, recordVersionConflict } from '../recordVersion.js';
 
 export interface CreateWebhookSubDTO {
   name: string;
@@ -179,12 +181,13 @@ export class WebhookSubscriptionService {
   /**
    * Update an existing webhook subscription.
    */
-  static async updateSubscription(id: number, data: Partial<CreateWebhookSubDTO>) {
+  static async updateSubscription(id: number, data: Partial<CreateWebhookSubDTO> & { version?: number }) {
     const current = await this.getSubscriptionById(id);
     if (!current) {
       throw new NotFoundError(`اشتراک وب‌هوک با شناسه ${id} یافت نشد.`, undefined, 'WEBHOOK_NOT_FOUND');
     }
 
+    assertRecordVersion(current, data.version, `وب‌هوک «${current.name}»`);
     const timeoutMs = webhookTimeoutOf(data);
     const updateFields: Partial<typeof webhookSubscriptions.$inferInsert> = {
       updatedAt: new Date().toISOString()
@@ -212,8 +215,10 @@ export class WebhookSubscriptionService {
     const [updated] = await orm
       .update(webhookSubscriptions)
       .set(updateFields)
-      .where(eq(webhookSubscriptions.id, id))
+      .where(and(eq(webhookSubscriptions.id, id), data.version !== undefined ? eq(webhookSubscriptions.version, data.version) : undefined))
       .returning();
+    // the address check above may take a moment: a save that landed meanwhile is not written over
+    if (!updated) throw recordVersionConflict(`وب‌هوک «${current.name}»`, { expectedVersion: data.version });
 
     logger.info(`[Webhook Subscriptions] Updated subscription #${id} "${updated.name}"`);
     return openWebhookSubscription(updated);
@@ -449,7 +454,8 @@ export class WebhookSubscriptionService {
           failedDeliveries: (counters.failedDeliveries || 0) + (isSuccess ? 0 : 1),
           lastDeliveryAt: d.nowIso,
           lastStatus: d.status,
-          lastError: isSuccess ? '' : d.errorMessage
+          lastError: isSuccess ? '' : d.errorMessage,
+          version: keptVersion
         })
         .where(eq(webhookSubscriptions.id, sub.id));
     });

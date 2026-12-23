@@ -73,10 +73,10 @@ describe('customer writes refresh every screen that shows the customer (10.3)', 
   it('a sales file turned into a customer', async () => {
     const keys = await keysRefreshedBy(async client => {
       const convert = hookIn(client, useConvertLeadToCustomerMutation);
-      await act(async () => { await convert.current.mutateAsync(11); });
+      await act(async () => { await convert.current.mutateAsync({ leadId: 11 }); });
     });
     expect(keys).toEqual(expect.arrayContaining(REFRESHED));
-    expect(fetchJson).toHaveBeenCalledWith('/crm/leads/11/convert-to-customer', { method: 'POST' });
+    expect(fetchJson).toHaveBeenCalledWith('/crm/leads/11/convert-to-customer', { method: 'POST', body: '{}' });
   });
 
   it('an Excel import of customers', async () => {
@@ -100,7 +100,7 @@ describe('a refused conversion is said once (10.3)', () => {
     const clientNotice = vi.fn();
     const client = new QueryClient({ defaultOptions: { mutations: { onError: clientNotice } } });
     const convert = hookIn(client, useConvertLeadToCustomerMutation);
-    await act(async () => { await expect(convert.current.mutateAsync(11)).rejects.toThrow('server refused the conversion'); });
+    await act(async () => { await expect(convert.current.mutateAsync({ leadId: 11 })).rejects.toThrow('server refused the conversion'); });
     expect(clientNotice).not.toHaveBeenCalled();
   });
 });

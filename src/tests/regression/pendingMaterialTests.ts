@@ -174,6 +174,8 @@ async function concurrentApprovalCase(h: Harness, wrong: string[]): Promise<stri
 /** The id of the request a POST answered with, or 0 */
 const createdId = (res: { body?: unknown }) => Number((res.body as { data?: { id?: unknown } })?.data?.id) || 0;
 
+const CANCELED_VERDICT = 'لغو شد';
+
 /**
  * B07-10 (TD-826): no action was registered for `pending_material`, a request started no workflow and project control
  * built items straight through `POST /api/items`. With an active definition a request now starts its instance, the
@@ -188,9 +190,11 @@ async function workflowCase(h: Harness, wrong: string[]): Promise<string> {
       { stateKey: 'submitted', title: 'ثبت درخواست', stateType: 'initial', stepOrder: 1, slaHours: 24 },
       { stateKey: 'approved', title: 'تأییدشده', stateType: 'terminal', stepOrder: 2, slaHours: 24 },
       { stateKey: 'rejected', title: 'ردشده', stateType: 'terminal', stepOrder: 3, slaHours: 24 },
+      { stateKey: 'canceled', title: 'لغوشده', stateType: 'terminal', stepOrder: 4, slaHours: 24 },
     ],
     transitions: [
       { from: 'submitted', to: 'approved', actionKey: 'approve', title: 'تأیید', requiredRole: '', requiredPermission: 'pending_materials.approve', approvalRuleType: 'SINGLE', kValue: 1 },
+      { from: 'submitted', to: 'canceled', actionKey: 'action_4', title: 'انصراف از خرید', requiredRole: '', requiredPermission: 'pending_materials.approve', approvalRuleType: 'SINGLE', kValue: 1 },
       { from: 'submitted', to: 'rejected', actionKey: 'reject', title: 'رد', requiredRole: '', requiredPermission: 'pending_materials.approve', approvalRuleType: 'SINGLE', kValue: 1 },
     ],
   });
@@ -229,10 +233,26 @@ async function workflowCase(h: Harness, wrong: string[]): Promise<string> {
       wrong.push(`a direct approval answered ${approved.status} and left the instance ${String(closed?.status)}, expected 200 and TERMINATED`);
     }
 
+    // full review fixes, package 8: a direct refusal tells the requester like the workflow's own refusal step, and no one twice
+    const refusedDirectly = createdId(await send(rawCode()));
+    const refusal = refusedDirectly ? await h.put(`/api/pending-materials/${refusedDirectly}/reject`, { rejectionReason: 'duplicate code' }) : { status: 0 };
+    const told = await h.q(`SELECT message, link FROM notifications WHERE user_id = $1 AND type = 'workflow_rejected' ORDER BY id`, [sender.userId]);
+    if (refusal.status !== 200 || told.length !== 2 || !String(told[1]?.message).includes('duplicate code') || told[1]?.link !== '/pending-materials') {
+      wrong.push(`a direct refusal answered ${refusal.status}; the requester's notices of two refusals: ${JSON.stringify(told)}`);
+    }
+
+    // an end in the canceled step is told too, whatever its action is called
+    const dropped = createdId(await send(rawCode()));
+    const dropInstance = dropped ? await instanceOf(dropped) : undefined;
+    if (dropInstance) await transit(Number(dropInstance.id), transitionOf('action_4'), reviewer).catch((err: unknown) => wrong.push(`the cancel step failed: ${String(err)}`));
+    const [last] = await h.q(`SELECT title FROM notifications WHERE user_id = $1 AND type = 'workflow_rejected' ORDER BY id DESC LIMIT 1`, [sender.userId]);
+    if (!String(last?.title).endsWith(CANCELED_VERDICT)) wrong.push(`after a cancellation the requester's last notice is ${String(last?.title)}`);
+
     const noProject = await send('', { projectId: 999999999 });
     if (noProject.status !== 422) wrong.push(`a request for a missing project answered ${briefBody(noProject)}, expected 422`);
     return `instance ${String(started?.status)}; reject step ${String(rejectInstance?.id ?? 'none')}; direct approval ${approved.status} → ${String(closed?.status)}; missing project ${noProject.status}`;
   } finally {
+    await h.q(`DELETE FROM notifications WHERE type = 'workflow_rejected' AND link = '/pending-materials'`);
     await h.q('UPDATE workflow_definitions SET is_active = 0 WHERE id = $1', [definitionId]);
     if (others.length) await h.q('UPDATE workflow_definitions SET is_active = 1 WHERE id = ANY($1::int[])', [others.map(r => Number(r.id))]);
   }

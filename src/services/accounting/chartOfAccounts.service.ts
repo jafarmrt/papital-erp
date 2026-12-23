@@ -11,6 +11,7 @@ import { assertAccountPlacement } from './accountPlacement.js';
 import { assertAccountCodeAvailable, guardAccountCode, requireAccountCode } from './accountCodeGuard.js';
 import { isValidAccountCode, normalizeAccountCode } from '../../lib/accounting/accountCode.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
+import { assertRecordVersion } from '../recordVersion.js';
 
 export interface NewAccountInput {
   code: string;
@@ -163,6 +164,7 @@ export class ChartOfAccountsService {
       }
       return {
         id: a.id,
+        version: a.version,
         code: a.code,
         name: a.name,
         level: a.level as AccountLevel,
@@ -317,6 +319,7 @@ export class ChartOfAccountsService {
     nature: AccountNature;
     description?: string;
     isActive?: boolean;
+    version?: number;
   }>): Promise<Account> {
     const sentCode = data.code === undefined ? undefined : normalizeAccountCode(data.code);
     await guardAccountCode(sentCode ?? '', () => idempotentTransaction(async (tx) => {
@@ -324,6 +327,8 @@ export class ChartOfAccountsService {
       if (!existing || existing.isDeleted === 1) {
         throw new NotFoundError('حساب مورد نظر یافت نشد.', undefined, 'ACCOUNT_NOT_FOUND');
       }
+
+      assertRecordVersion(existing, data.version, `حساب «${existing.name}»`);
 
       const updateData: Partial<typeof accounts.$inferInsert> = {};
       if (sentCode !== undefined) {

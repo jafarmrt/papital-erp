@@ -22,6 +22,7 @@ import { normalizeTreasuryCurrency } from '../../../lib/treasury/treasuryCurrenc
 import { assignTreasuryAccountCode, peekNextTreasuryAccountCode, type TreasuryAccountType } from './bankAccountCode.js';
 import { auditBankAccountChange, auditBankBalanceSync, type TreasuryAuditActor } from './treasuryAudit.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
+import { assertRecordVersion } from '../../recordVersion.js';
 
 /** گزارش تطبیق مانده حساب‌های خزانه با دفاتر (sync-reconcile و reconciliation-report) */
 export interface BankReconciliationReport {
@@ -49,6 +50,7 @@ export class BankAccountService {
   private static async computeBankBalances(db: DbExecutor = orm) {
     const rawList = await db.select({
       id: bankAccounts.id,
+      version: bankAccounts.version,
       code: bankAccounts.code,
       title: bankAccounts.title,
       type: bankAccounts.type,
@@ -569,6 +571,8 @@ export class BankAccountService {
     openingDate: string;
     /** v12: a new «نرخ روز آغاز» of a foreign account; absent keeps the stored one */
     openingExchangeRate: DecimalValue | null;
+    /** the version the form was opened with */
+    version: number;
     userId?: number;
     username?: string;
     strict?: boolean;
@@ -587,6 +591,7 @@ export class BankAccountService {
         .where(and(eq(bankAccounts.id, id), eq(bankAccounts.isDeleted, 0)))
         .for('update');
       if (!existing) throw new NotFoundError('حساب بانکی یا صندوق یافت نشد');
+      assertRecordVersion(existing, data.version, `حساب «${existing.title}»`);
       // v9.0.71 (TD-504، ت۸): تغییر مانده اول دوره در انتظار تأیید گردش‌کار رد می‌شود
       if (data.initialBalance !== undefined && !fin(data.initialBalance).round(4).equals(fin(existing.initialBalance))) {
         await assertNoPendingOpeningApproval(tx, existing);
@@ -641,11 +646,10 @@ export class BankAccountService {
         ...(data.notes !== undefined ? { notes: data.notes.trim() } : {}),
         ...(openingDateChanges ? { openingDate: requestedOpeningDate } : {}),
         ...(rateChanges ? { openingExchangeRate: nextRate ? money(nextRate) : null } : {}),
+        // the balance postings leave the version alone, so a payment made meanwhile does not refuse this form
+        version: (existing.version ?? 1) + 1,
       };
-      // فقط مانده اول دوره: ردیف بی‌تغییر فیلد دیگر (update خالی در drizzle خطاست)
-      const [updated] = Object.keys(fields).length > 0
-        ? await tx.update(bankAccounts).set(fields).where(eq(bankAccounts.id, id)).returning()
-        : [existing];
+      const [updated] = await tx.update(bankAccounts).set(fields).where(eq(bankAccounts.id, id)).returning();
 
       // v12: the vouchers of the balance held so far take the new rate before a change of the balance is posted at it
       if (nextRate && (rateChanges || data.openingExchangeRate !== undefined)) {

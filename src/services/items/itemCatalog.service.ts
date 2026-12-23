@@ -5,7 +5,8 @@ import { items, itemPrices, warehouses, itemCodeCounters, documentItems, project
 import { isDataUrl, uploadBase64ToStorage } from '../../lib/storage.js';
 import { normalizeStrategyTitle, getStrategyCanonicalKey } from '../../utils.js';
 import { ItemPricingService } from './itemPricing.service.js';
-import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { businessTodayIsoDate, systemNowUtcIso } from '../../lib/businessClock.js';
+import { formatPersianDateTime } from '../../utils/dateUtils.js';
 import { ValidationError, NotFoundError, ConflictError, BadRequestError } from '../../errors/customErrors.js';
 import { DocumentService } from '../document.service.js';
 import { getDefaultWarehouseCode } from '../inventory/warehouseResolver.js';
@@ -19,10 +20,13 @@ import { openProjectsProducingItem } from './itemProjectProducts.js';
 import { startsWithLikePattern } from '../../lib/sqlLike.js';
 import { money } from '../../lib/money.js';
 import { ITEM_WAC_COLUMN, priceExportCells } from '../../lib/items/excelPriceColumns.js';
-import { ITEM_REORDER_POINT_COLUMN } from '../../lib/items/itemExcelColumns.js';
+import { ITEM_EXPORT_STAMP_COLUMN, ITEM_EXPORT_TIME_COLUMN, ITEM_REORDER_POINT_COLUMN, warehouseStockColumn } from '../../lib/items/itemExcelColumns.js';
 import { PRODUCT_CARD_COLUMNS } from '../../lib/media/productCard.js';
 import type { ItemImportPermissions } from '../../lib/items/itemImportPermissions.js';
-import { EXCEL_WAC_TOLERANCE, importItemsFromExcel, type ItemImportActor, type ItemImportResult } from './itemExcelImport.js';
+import { importItemsFromExcel, type ItemImportActor, type ItemImportOptions, type ItemImportResult } from './itemExcelImport.js';
+import { EXCEL_WAC_TOLERANCE } from './itemImportPlan.js';
+import { itemExportStamp, pricesByList, shownPrice } from './itemExportStamp.js';
+import { itemUnitChange, unitChangeUnconfirmed } from './itemUnitUse.js';
 import { newItemProductCard, productCardValues } from '../media/productCardWrite.js';
 import { idempotentTransaction, idempotentTransactionOn } from '../../middleware/idempotency.js';
 
@@ -80,6 +84,8 @@ export interface ItemWriteBody {
   transfer_code?: unknown;
   product_description?: unknown;
   technical_notes?: unknown;
+  /** v12: the user confirmed that only the name of the unit was wrong (`ITEM_UNIT_CHANGE_UNCONFIRMED`) */
+  confirm_unit_change?: boolean;
   /** v9.0.171 (TD-654): نسخه کالایی که فرم ویرایش از آن ساخته شده است؛ ویرایش بی آن رد می‌شود */
   version?: number | string;
 }
@@ -362,9 +368,8 @@ export class ItemCatalogService {
     const fetchedItems = await orm.select().from(items).where(and(...conditions)).orderBy(desc(items.id));
     // v7.0.48 (TD-214): موجودی هر انبار از جدول نرمال
     const exportStockMap = await ItemWarehouseStockService.getStocksForItems(orm, fetchedItems.map(i => i.id));
-    const allPrices = await orm.select().from(itemPrices).where(eq(itemPrices.isDeleted, 0));
+    const allPrices = await orm.select().from(itemPrices).where(eq(itemPrices.isDeleted, 0)).orderBy(asc(itemPrices.id));
 
-    const priceMap = new Map<number, Map<string, { price: number; currency: string }>>();
     const normalizedToRawMap = new Map<string, string>();
 
     configuredStrategies.forEach(s => {
@@ -376,26 +381,15 @@ export class ItemCatalogService {
       }
     });
 
-    for (const pr of allPrices) {
-      const cleanRaw = (pr.title || '').trim();
-      if (!cleanRaw) continue;
-      const norm = normalizeStrategyTitle(cleanRaw);
-      const canKey = getStrategyCanonicalKey(cleanRaw);
-
-      if (!priceMap.has(pr.itemId)) {
-        priceMap.set(pr.itemId, new Map());
-      }
-      const itemMap = priceMap.get(pr.itemId)!;
-      const priceObj = { price: Number(pr.price), currency: pr.currency || 'IRR' };
-      itemMap.set(cleanRaw, priceObj);
-      itemMap.set(norm, priceObj);
-      if (canKey) itemMap.set(canKey, priceObj);
-    }
-
     const normalizedStrategies = Array.from(normalizedToRawMap.keys());
+    // v12 full review, package 5: every row says when it was taken and what it held then, for the import (`itemExportStamp`)
+    const exportedAt = systemNowUtcIso();
+    const exportedAtText = formatPersianDateTime(exportedAt);
+    const pricesOfItem = Map.groupBy(allPrices, p => p.itemId);
 
     const exportRows = fetchedItems.map(it => {
-      const itemPriceObj = priceMap.get(it.id);
+      const prices = pricesOfItem.get(it.id) ?? [];
+      const priceLists = pricesByList(prices);
       const row: Record<string, unknown> = {
         'کد کالا': it.code,
         'نام محصول': it.name,
@@ -407,16 +401,17 @@ export class ItemCatalogService {
 
       const st = exportStockMap.get(it.id)?.byCode ?? {};
       for (const w of whs) {
-        row[`موجودی انبار ${w.name}`] = Number(st[w.code] || 0);
+        row[warehouseStockColumn(w, whs)] = Number(st[w.code] || 0);
       }
 
       row[ITEM_REORDER_POINT_COLUMN] = Number(it.reorderPoint || 0);
       row[ITEM_WAC_COLUMN] = Number(it.weightedAverageCost || 0);
 
       // v9.0.207 (O12): ارز هر فهرست در ستون خودش، نه یک «واحد ارز» برای کل ردیف
-      Object.assign(row, priceExportCells(normalizedStrategies, (normStrat) => {
-        const canKey = getStrategyCanonicalKey(normStrat);
-        return itemPriceObj?.get(normStrat) || (canKey ? itemPriceObj?.get(canKey) : undefined);
+      // v12 full review, package 5: the cell shows the same price as the export mark, whichever spelling of the list holds it
+      Object.assign(row, priceExportCells(normalizedStrategies, list => {
+        const shown = shownPrice(priceLists.get(getStrategyCanonicalKey(list)) ?? []);
+        return shown && { price: shown.price.toString(), currency: shown.currency };
       }));
 
       row['تصویر'] = it.image || '';
@@ -430,6 +425,13 @@ export class ItemCatalogService {
       row[PRODUCT_CARD_COLUMNS.transferCode] = it.transferCode || '';
       row[PRODUCT_CARD_COLUMNS.productDescription] = it.productDescription || '';
       row[PRODUCT_CARD_COLUMNS.technicalNotes] = it.technicalNotes || '';
+      row[ITEM_EXPORT_TIME_COLUMN] = exportedAtText;
+      row[ITEM_EXPORT_STAMP_COLUMN] = itemExportStamp({
+        item: it,
+        total: Number(it.currentStock || 0),
+        stock: whs.map(w => ({ code: w.code, column: warehouseStockColumn(w, whs), quantity: Number(st[w.code] || 0) })),
+        prices,
+      }, exportedAt);
 
       return row;
     });
@@ -449,8 +451,9 @@ export class ItemCatalogService {
     typeFilter: string | undefined,
     req: { user?: ItemImportActor },
     permissions: ItemImportPermissions,
+    options: ItemImportOptions = {},
   ): Promise<ItemImportResult> {
-    return importItemsFromExcel(rows, typeFilter, req.user ?? {}, permissions);
+    return importItemsFromExcel(rows, typeFilter, req.user ?? {}, permissions, options);
   }
 
   /**
@@ -655,6 +658,7 @@ export class ItemCatalogService {
     item: typeof items.$inferSelect;
     prevItem: typeof items.$inferSelect;
     updateData: Partial<typeof items.$inferInsert>;
+    unitChangeConfirmed: boolean;
   }> {
     const { name, code, unit, category, image, thumbnail, reorder_point, weighted_average_cost, color, weight, material, size } = body;
 
@@ -700,6 +704,10 @@ export class ItemCatalogService {
       // movement took it here with «ویرایش کالا» alone; an edit that still sends a positive stock is refused (422).
       if (stockBefore.total <= 0 && sentOpeningStock(body) > 0) assertNoOpeningStockOnEdit(prevItem);
 
+      // v12 (04:M1): the numbers of a used item stay when its unit changes, so the user confirms what they will mean
+      const unitChange = await itemUnitChange(tx, prevItem, unit, stockBefore.total);
+      if (unitChange && body.confirm_unit_change !== true) throw unitChangeUnconfirmed(prevItem, unitChange);
+
       const requestedWac = weighted_average_cost !== undefined && weighted_average_cost !== ''
         ? money(weighted_average_cost)
         : (body.initial_cost !== undefined && body.initial_cost !== '' ? money(body.initial_cost) : money(prevItem.weightedAverageCost));
@@ -737,7 +745,7 @@ export class ItemCatalogService {
         .where(and(eq(items.id, itemId), eq(items.version, prevItem.version))).returning());
       if (!updatedItem) throw new OptimisticLockError({ entityType: 'Item', entityId: itemId, expectedVersion });
 
-      return { item: updatedItem, prevItem, updateData };
+      return { item: updatedItem, prevItem, updateData, unitChangeConfirmed: unitChange !== null };
     };
 
     if (externalTx) {

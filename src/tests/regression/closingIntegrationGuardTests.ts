@@ -5,6 +5,7 @@ import { orm } from '../../db/drizzle.js';
 import { appSettings, eventActionRules, items } from '../../db/schema.js';
 import { decryptSecret, isEncryptedSecret } from '../../lib/secretBox.js';
 import { DomainEventType } from '../../services/events/domainEvents.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Closing sweep, decision ت۴۰ items 2 and 4:
@@ -36,8 +37,8 @@ export async function runClosingIntegrationGuardTests(shouldRun: ShouldRun): Pro
       const { IntegrationSecretEncryptionService } = await import('../../services/system/integrationSecretEncryption.service.js');
       const app = await getTestApp();
       const admin = await getAdminSession();
-      const send = (method: 'post' | 'put', url: string, body: object) =>
-        request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body);
+      const send = async (method: 'post' | 'put', url: string, body: object) =>
+        request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(method === 'put' ? await openedNow(url, body) : body);
       const stored = async () => {
         const [row] = await orm.select().from(eventActionRules).where(eq(eventActionRules.id, Number(createdId)));
         return (row?.actionConfigJson ?? {}) as Config;

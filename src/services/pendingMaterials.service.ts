@@ -1,6 +1,6 @@
 import { eq, and, desc, sql, type SQL } from 'drizzle-orm';
 import type { Request } from 'express';
-import { orm, type DbExecutor } from '../db/drizzle.js';
+import { orm, type DbExecutor, type DbTransaction } from '../db/drizzle.js';
 import { pendingMaterials, items, productionProjects } from '../db/schema.js';
 import { NotFoundError, ConflictError, ValidationError } from '../errors/customErrors.js';
 import { moneyOr } from '../lib/money.js';
@@ -9,6 +9,7 @@ import { isDataUrl, uploadBase64ToStorage } from '../lib/storage.js';
 import { ItemCatalogService } from './items/itemCatalog.service.js';
 import { assertApprovableMaterial } from './pendingMaterialCode.js';
 import { WorkflowEngineService } from './workflow/workflowEngineService.js';
+import { notifyDirectRefusal } from './workflow/workflowTaskNotice.js';
 import { terminateOpenWorkflows } from './workflow/workflowTermination.js';
 import {
   PENDING_MATERIAL_MAX_PAGE_SIZE, PENDING_MATERIAL_PAGE_SIZE, PENDING_MATERIAL_STATUSES,
@@ -16,6 +17,7 @@ import {
 } from '../lib/pendingMaterials/pendingMaterialList.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 import { foldedContains } from '../lib/search/searchSql.js';
+import { assertRecordVersion } from './recordVersion.js';
 
 export interface CreatePendingMaterialInput {
   name: string;
@@ -36,6 +38,7 @@ export interface CreatePendingMaterialInput {
 }
 
 export interface ApprovePendingMaterialInput {
+  version?: number;
   code?: string;
   name?: string;
   unit?: string;
@@ -61,6 +64,7 @@ export interface UpdatePendingMaterialInput {
   weight?: number | string;
   material?: string;
   size?: string;
+  version?: number;
 }
 
 /** The user who sends or reviews a request; the audit row is written with `req`, or with the id and name */
@@ -140,9 +144,9 @@ function assertStillPending(row: PendingMaterialRow, action: string): void {
  * v9.0.398 (TD-826، تصمیم ت۵): تأیید، رد یا حذف مستقیم فرایند در جریان درخواست را در همان تراکنش می‌بندد (پس از قفل ردیف
  * درخواست، همان ترتیب «موجودیت ← نمونه» انتقال گردش کار)، مثل سندی که بیرون از گردش کار قطعی می‌شود
  */
-async function closeOpenWorkflow(tx: DbExecutor, id: number, actor: PendingMaterialActor, actionTitle: string): Promise<void> {
-  if (actor.viaWorkflow) return;
-  await terminateOpenWorkflows(tx, {
+async function closeOpenWorkflow(tx: DbExecutor, id: number, actor: PendingMaterialActor, actionTitle: string): Promise<number[]> {
+  if (actor.viaWorkflow) return [];
+  return terminateOpenWorkflows(tx, {
     entityType: 'pending_material', entityId: id, actionKey: 'terminate', actionTitle, comment: actionTitle,
     userId: actor.userId ?? null, userName: actor.username ?? null,
   });
@@ -170,6 +174,7 @@ const inTransaction = <T>(externalTx: DbExecutor | undefined, work: (tx: DbExecu
 export function pendingMaterialListRow(r: PendingMaterialRow) {
   return {
     id: r.id,
+    version: r.version,
     code: r.code,
     name: r.name,
     unit: r.unit,
@@ -315,6 +320,7 @@ export class PendingMaterialsService {
     return inTransaction(externalTx, async (tx) => {
       const existing = await lockLiveRequest(tx, id);
       assertStillPending(existing, 'تأیید');
+      assertRecordVersion(existing, overrides.version, `درخواست «${existing.name}»`);
       await closeOpenWorkflow(tx, id, actor, 'بستن فرایند با تأیید مستقیم درخواست ماده اولیه');
 
       const code = (overrides.code ?? existing.code ?? '').trim();
@@ -386,8 +392,10 @@ export class PendingMaterialsService {
     return inTransaction(externalTx, async (tx) => {
       const existing = await lockLiveRequest(tx, id);
       assertStillPending(existing, 'رد');
-      await closeOpenWorkflow(tx, id, actor, 'بستن فرایند با رد مستقیم درخواست ماده اولیه');
+      const closed = await closeOpenWorkflow(tx, id, actor, 'بستن فرایند با رد مستقیم درخواست ماده اولیه');
       const reason = rejectionReason?.trim() || 'عدم تأیید توسط انباردار';
+      // full review fixes, package 8: the same notice the workflow's own refusal step sends
+      await notifyDirectRefusal(tx as DbTransaction, closed, { actorUserId: actor.userId, reason });
       const [rejected] = await tx.update(pendingMaterials)
         .set({ status: 'rejected', rejectionReason: reason })
         .where(eq(pendingMaterials.id, id))
@@ -418,6 +426,7 @@ export class PendingMaterialsService {
     return inTransaction(externalTx, async (tx) => {
       const existing = await lockLiveRequest(tx, id);
       assertStillPending(existing, 'ویرایش');
+      assertRecordVersion(existing, data.version, `درخواست «${existing.name}»`);
       const [updated] = await tx
         .update(pendingMaterials)
         .set({

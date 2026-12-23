@@ -108,8 +108,8 @@ describe('package 2 Persian wording (TD-540)', () => {
 
   it('shows the counts of the users page and the role form in Persian digits', async () => {
     const roles: Role[] = [
-      { id: 11, name: 'کارمند فروش', code: 'branch_sales', description: '', permissions: ['customers.view'], isSystem: 0 },
-      { id: 12, name: 'مدیر سیستم', code: SYSTEM_ADMIN_ROLE, description: '', permissions: [], isSystem: 1 },
+      { id: 11, version: 1, name: 'کارمند فروش', code: 'branch_sales', description: '', permissions: ['customers.view'], isSystem: 0 },
+      { id: 12, version: 1, name: 'مدیر سیستم', code: SYSTEM_ADMIN_ROLE, description: '', permissions: [], isSystem: 1 },
     ];
     const me: User = { id: 1, username: 'root_user', full_name: 'مدیر', role: SYSTEM_ADMIN_ROLE };
     const listed = [me, { id: 2, username: 'sales_user', full_name: 'کاربر فروش', role: 'branch_sales' }];

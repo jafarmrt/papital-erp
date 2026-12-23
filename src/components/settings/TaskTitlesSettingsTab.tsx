@@ -13,6 +13,7 @@ import { usePieceworkCategoriesQuery, usePieceworkTasksQuery, type PieceworkCate
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
 import { invalidateDomain } from '../../lib/queryInvalidation';
 import { normalizeSearchText } from '../../lib/search/searchText';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 const NO_TASKS: PieceworkTask[] = [];
 const NO_CATEGORIES: TaskCategory[] = [];
@@ -76,7 +77,7 @@ export function TaskTitlesSettingsTab() {
         await fetchJson(`/piecework/tasks/${editingTask.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(taskForm)
+          body: JSON.stringify({ ...taskForm, version: editingTask.version })
         });
         toast.success('عنوان کاری ویرایش شد');
       } else {
@@ -91,6 +92,7 @@ export function TaskTitlesSettingsTab() {
       setEditingTask(null);
       void loadData();
     } catch (err) {
+      if (isRecordConflict(err)) void loadData();
       toast.error(errorMessageOf(err) || 'خطا در ذخیره عنوان کاری');
     } finally {
       setIsSavingTask(false);
@@ -122,7 +124,7 @@ export function TaskTitlesSettingsTab() {
         await fetchJson(`/piecework/categories/${editingCat.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: catName, description: catDesc })
+          body: JSON.stringify({ name: catName, description: catDesc, version: editingCat.version })
         });
         toast.success('دسته‌بندی کاری ویرایش شد');
       } else {
@@ -139,6 +141,7 @@ export function TaskTitlesSettingsTab() {
       setCatDesc('');
       void loadData();
     } catch (err) {
+      if (isRecordConflict(err)) void loadData();
       toast.error(errorMessageOf(err) || 'خطا در ذخیره دسته‌بندی');
     } finally {
       setIsSavingCat(false);

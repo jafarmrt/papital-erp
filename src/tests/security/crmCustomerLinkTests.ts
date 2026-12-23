@@ -5,6 +5,7 @@ import { orm } from '../../db/drizzle.js';
 import { crmActivities, crmLeads, customers, roles, users } from '../../db/schema.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * بسته ۹ (مشتریان و CRM) — گارد داده پایه طرف حساب در مسیرهای واقعی Express؛ هر آزمون روی کد پیشین قرمز است.
@@ -29,8 +30,8 @@ export async function runCrmCustomerLinkTests(shouldRun: (id: string, ...extra: 
     const { businessTodayIsoDate } = await import('../../lib/businessClock.js');
     const app = await getTestApp();
     const admin = await getAdminSession();
-    const send = (s: Session, method: 'post' | 'put', url: string, body: object = {}) =>
-      request(app)[method](url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body);
+    const send = async (s: Session, method: 'post' | 'put', url: string, body: object = {}) =>
+      request(app)[method](url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(method === 'put' ? await openedNow(url, body) : body);
     const today = await businessTodayIsoDate();
     const tag = String(Date.now()).slice(-6);
     const customerRow = async (customerId: number) => (await orm.select().from(customers).where(eq(customers.id, customerId)))[0];
@@ -73,7 +74,7 @@ export async function runCrmCustomerLinkTests(shouldRun: (id: string, ...extra: 
     customerIds.push(d.id);
     const direct = await send(crmOnly, 'put', `/api/customers/${d.id}`, { name: `شرکت دیگر ${tag}`, phone: q, version: d.version });
     if (direct.status !== 403) wrong.push(`direct edit of the party with a CRM-only role returned ${direct.status}, not 403`);
-    const viaLead = await send(crmOnly, 'post', '/api/crm/leads', { title: `فرصت ${tag}-۲`, company: `شرکت دیگر ${tag}`, customerName: 'آقای ب', phone: q, expectedCloseDate: today });
+    const viaLead = await send(crmOnly, 'post', '/api/crm/leads', { title: `فرصت ${tag}-۲`, company: `شرکت دیگر ${tag}`, customerName: 'آقای ب', phone: q, expectedCloseDate: today, partyDecision: { choice: 'same', partyId: d.id } });
     if (viaLead.status !== 201) throw new Error(`creating a sales file with a CRM-only role returned ${viaLead.status}`);
     leadIds.push(viaLead.body.id);
     const dNow = await customerRow(d.id);

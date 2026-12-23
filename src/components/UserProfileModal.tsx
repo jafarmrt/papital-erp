@@ -34,6 +34,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
   const [socialSaving, setSocialSaving] = useState(false);
   const [sessionsBusy, setSessionsBusy] = useState(false);
   const [fullName, setFullName] = useState<string>(user.full_name || '');
+  const [openedName, setOpenedName] = useState<string>(user.full_name || '');
   const [avatarPreview, setAvatarPreview] = useState<string>(user.avatar_url || '');
   const [isNewAvatarSelected, setIsNewAvatarSelected] = useState<boolean>(false);
 
@@ -54,6 +55,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
   // open (a refreshed session) no longer clears the typed name and passwords
   const fillForm = useEffectEvent(() => {
     setFullName(user.full_name || '');
+    setOpenedName(user.full_name || '');
     setAvatarPreview(user.avatar_url || '');
     setIsNewAvatarSelected(false);
     setCurrentPassword('');
@@ -107,9 +109,9 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
 
     setSaving(true);
     try {
-      const payload: any = {
-        full_name: fullName.trim()
-      };
+      const payload: { full_name?: string; avatar?: string } = {};
+      // only a name the user changed is sent, so saving a picture keeps a name an admin corrected meanwhile
+      if (fullName.trim() !== openedName.trim()) payload.full_name = fullName.trim();
 
       if (isNewAvatarSelected) {
         payload.avatar = avatarPreview; // base64 or empty string

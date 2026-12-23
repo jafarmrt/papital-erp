@@ -12,6 +12,7 @@ import { lockSystemAdminSet } from './lastAdminGuard.js';
 import { WORKSHOP_LONG_SESSION_PERMISSION } from '../../lib/permissions/workshopPermissions.js';
 import { invalidateUserAuthCache } from '../../middleware/auth.js';
 import { notifyAdmins } from '../notifications/securityNotices.js';
+import { assertRecordVersion } from '../recordVersion.js';
 
 export type RoleRow = typeof roles.$inferSelect;
 
@@ -19,7 +20,7 @@ export type RoleRow = typeof roles.$inferSelect;
 export type WorkflowsRequiringRole = (db: Parameters<Parameters<typeof orm.transaction>[0]>[0], roleCode: string) => Promise<string[]>;
 
 export interface RoleCreateInput { name: string; code: string; description?: string; permissions?: unknown }
-export interface RoleUpdateInput { name?: string; description?: string; permissions?: unknown }
+export interface RoleUpdateInput { name?: string; description?: string; permissions?: unknown; version?: number }
 
 const ROLE_NOT_FOUND = 'نقش یافت نشد';
 const ROLE_ENTITY = 'نقش و دسترسی';
@@ -102,6 +103,8 @@ export async function updateRole(req: Request, roleId: number, input: RoleUpdate
         throw new ConflictError('مجوزهای نقش مدیر سامانه ویرایش نمی‌شود؛ این نقش همیشه همه مجوزها را دارد', undefined, 'SYSTEM_ADMIN_ROLE_FIXED');
       }
     }
+
+    assertRecordVersion(targetRole, input.version, `نقش «${targetRole.name}»`);
 
     const prevPermissions: string[] = (targetRole.permissions as string[]) || [];
     const sent = Array.isArray(input.permissions);

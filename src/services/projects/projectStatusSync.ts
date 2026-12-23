@@ -5,6 +5,7 @@ import { NotFoundError } from '../../errors/customErrors.js';
 import { logMatrixStatusChange } from './projectAudit.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { nextVersion } from '../../lib/occHelper.js';
+import { keptVersion } from '../../db/schema/recordVersion.js';
 import { hasMatrixProducts } from '../../lib/projects/progressMatrix.js';
 import { matrixProjectStatus, workSyncHoldsProject, workSyncProjectStatus, workSyncStageStatus } from '../../lib/projects/projectStatus.js';
 import { loadProjectProgressMatrix } from './projectProgressMatrix.js';
@@ -86,7 +87,7 @@ export async function syncProjectFromMatrix(tx: DbExecutor, project: ProjectRow,
 
     const completedAt = stageCompletedAt(stg, status, now);
     if (stg.progressPercent !== percent || stg.status !== status) {
-      await tx.update(projectStages).set({ progressPercent: percent, status, completedAt }).where(eq(projectStages.id, stg.id));
+      await tx.update(projectStages).set({ progressPercent: percent, status, completedAt, version: keptVersion }).where(eq(projectStages.id, stg.id));
     }
     stages.push({ ...stg, progressPercent: percent, status, completedAt, completedSkusCount: completedCount, applicableSkusCount: applicableCount });
   }
@@ -135,7 +136,7 @@ async function syncProjectWork(tx: DbExecutor, project: ProjectRow, actor: Proje
     if (applicableCount === 0 || stg.status === 'completed') continue;
     const status = workSyncStageStatus(stg.status, percent);
     if (stg.progressPercent !== percent || stg.status !== status) {
-      await tx.update(projectStages).set({ progressPercent: percent, status }).where(eq(projectStages.id, stg.id));
+      await tx.update(projectStages).set({ progressPercent: percent, status, version: keptVersion }).where(eq(projectStages.id, stg.id));
     }
   }
   const nextStatus = workSyncProjectStatus(project.status, anyProgress);

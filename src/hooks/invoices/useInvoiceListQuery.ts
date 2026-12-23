@@ -19,11 +19,12 @@ export function useInvoiceListQuery() {
   const [pageSize, setPageSize] = useState(50);
 
   // v9.0.402 (TD-828): a link may open the list searched by a document number (`/invoices?search=1001`, the reserved items
-  // report); the address is read once when the list opens
+  // report); the address is read once when the list opens, and an address without a number opens it unsearched
   useEffect(() => {
     const fromAddress = invoiceListSearchFromAddress(window.location.search);
     if (fromAddress) setSearch(fromAddress);
-  }, [setSearch]);
+    else clearSearch();
+  }, [setSearch, clearSearch]);
 
   // TD-235 (بند ۵): صفحه به کلید فیلترها گره خورده است؛ با تغییر فیلتر یا جستجو همان رندر صفحه ۱ را می‌خواهد
   // (پیش‌تر یک effect پس از رندر صفحه را ۱ می‌کرد و در این فاصله یک درخواست اضافه با صفحه قبلی می‌رفت).

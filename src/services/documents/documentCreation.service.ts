@@ -27,7 +27,7 @@ import { resolveServiceCharge } from './documentServiceCharge.js';
 import { assertLineDiscountsWithinAmount } from './lineDiscount.js';
 import { resolveDocumentExchangeRate, stockUnitPriceInIrr } from './documentExchangeRate.js';
 import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
-import { assertIncomingLinesHaveCost } from './incomingLineCost.js';
+import { assertDonatedLinesAreFree, assertIncomingLinesHaveCost, donatedItemsKept, isFreeIncomingLine } from './incomingLineCost.js';
 import { assertStandaloneProductionReceipt } from './standaloneProductionReceipt.js';
 import { assertReturnWithinSold, parseReturnOfDocumentId, resolveSalesReturnUnitCosts } from './salesReturnCost.js';
 import { enforceReturnInvoiceTerms } from './salesReturnPrice.js';
@@ -50,6 +50,7 @@ import { documentAuditSnapshot, logDocumentCreated, type DocumentAuditActor, typ
 import { assertLiveRecipient, documentRecipientInput } from './documentRecipient.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
+import { assertRecordVersion } from '../recordVersion.js';
 
 type DocumentLineRow = typeof documentItems.$inferInsert;
 
@@ -69,10 +70,11 @@ export class DocumentCreationService {
    * v9.0.337 (TD-785): در تراکنش فراخواننده و با سند پیش و پس از تغییر، تا ردیف ممیزی همان تراکنش نوشته شود
    * (پیش‌تر یادداشت سند قطعی بی هیچ ردیف ممیزی عوض می‌شد)
    */
-  static async updateDocumentNotes(id: number, notes: string, externalTx?: DbExecutor): Promise<DocumentAuditChange> {
+  static async updateDocumentNotes(id: number, notes: string, externalTx?: DbExecutor, expectedVersion?: number): Promise<DocumentAuditChange> {
     const execute = async (tx: DbExecutor): Promise<DocumentAuditChange> => {
       const [doc] = await tx.select().from(documents).where(and(eq(documents.id, id), eq(documents.isDeleted, 0))).for('update');
       if (!doc) throw new NotFoundError('سند مورد نظر یافت نشد.');
+      assertRecordVersion(doc, expectedVersion, `سند ${doc.refNumber || id}`);
       const before = await documentAuditSnapshot(tx, id);
       await tx.update(documents).set({ notes, version: nextVersion(doc.version) }).where(eq(documents.id, id));
       return { before, after: await documentAuditSnapshot(tx, id) };
@@ -300,7 +302,9 @@ export class DocumentCreationService {
 
       if (Array.isArray(lines)) {
         // V6.0.21 (TD-157): Soft-delete old line items instead of physical hard delete (RULE 09)
-        await tx.update(documentItems).set({ isDeleted: 1 }).where(and(eq(documentItems.documentId, id), eq(documentItems.isDeleted, 0)));
+        const replaced = await tx.update(documentItems).set({ isDeleted: 1 }).where(and(eq(documentItems.documentId, id), eq(documentItems.isDeleted, 0)))
+          .returning({ itemId: documentItems.itemId, donated: documentItems.donated });
+        const keepsDonated = donatedItemsKept(existingDoc.type, replaced, lines);
 
         const docLocation = location ? String(location).trim() : '';
         const resolveWh = await createWarehouseResolver(tx);
@@ -326,9 +330,11 @@ export class DocumentCreationService {
             quantity: qty,
             unitPrice: money(price),
             discount: money(disc),
-            location: targetLoc
+            location: targetLoc,
+            donated: Number(item.donated ?? (keepsDonated.has(Number(itemId)) && isFreeIncomingLine(existingDoc.type, { itemId, quantity: qty, unitPrice: price, discount: disc }))),
           });
         }
+        assertDonatedLinesAreFree(existingDoc.type, lineRows.map(row => ({ ...row, unitPrice: row.unitPrice ?? 0 })));
         await insertDocumentLines(tx, lineRows);
       }
 
@@ -658,9 +664,11 @@ export class DocumentCreationService {
             stockDirection === 'in' ? netLineUnitPrice(price, Number(item.quantity), item.discount || 0) : price, docCurrency, docExchangeRate);
         };
         // v9.0.453 (TD-906 / TD-916، تصمیم ت۲ الف): کالای بی میانگین موزون بها با بهای صفر وارد انبار نمی‌شود
-        if (docStatus === 'final' && stockDirection === 'in') {
-          await assertIncomingLinesHaveCost(tx, docType, lines.map(item => ({ itemId: item.itemId, unitCostIrr: stockUnitPriceOf(item) })));
+        // v12: a purchase order too, though it is a draft: its delivery would stop at a rule the order could have asked about
+        if (stockDirection === 'in' && (docStatus === 'final' || body.costBeforeFinal)) {
+          await assertIncomingLinesHaveCost(tx, docType, lines.map(item => ({ itemId: item.itemId, unitCostIrr: stockUnitPriceOf(item), donated: item.donated })));
         }
+        assertDonatedLinesAreFree(docType, lines.map(item => ({ ...item, unitPrice: linePriceOf(item) })));
 
         const lineRows: DocumentLineRow[] = [];
         for (const item of lines) {
@@ -693,7 +701,8 @@ export class DocumentCreationService {
             quantity: qty,
             unitPrice: money(price),
             discount: money(disc),
-            location: targetLoc
+            location: targetLoc,
+            donated: Number(item.donated ?? false),
           });
         }
         await insertDocumentLines(tx, lineRows);

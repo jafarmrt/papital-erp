@@ -73,21 +73,32 @@ FILES=("$BASE.dump.gz" "$BASE.manifest")
 for f in "${FILES[@]}"; do
   rclone copyto "$f" "${TARGET}$(basename "$f")" || fail "upload of $(basename "$f") to $REMOTE failed"
 done
-rclone copyto "$APP_DIR/.env" "${TARGET}${NAME}.env" || fail "upload of the .env copy to $REMOTE failed"
+# package 10 (server upkeep): the .env goes up from a private copy made now. rclone keeps a file's own time, and a .env last
+# edited more than OFFSITE_RETENTION_DAYS ago was deleted by the retention below right after its upload.
+ENV_COPY="$(mktemp)"
+trap 'rm -f "$ENV_COPY"' EXIT
+cat "$APP_DIR/.env" > "$ENV_COPY"
+rclone copyto "$ENV_COPY" "${TARGET}${NAME}.env" || fail "upload of the .env copy to $REMOTE failed"
 
-# Every file must be on the remote now, with the local size (rclone lsl prints «size date time name»)
-LISTING="$(rclone lsl "$TARGET" --include "${NAME}*" 2>/dev/null)" || fail "listing $REMOTE failed"
-for f in "${FILES[@]}" "$APP_DIR/.env"; do
-  want_name="$(basename "$f")"
-  [ "$f" != "$APP_DIR/.env" ] || want_name="${NAME}.env"
-  want_size="$(stat -c '%s' "$f")"
-  echo "$LISTING" | awk -v n="$want_name" -v s="$want_size" '$NF == n && $1 == s { found = 1 } END { exit found ? 0 : 1 }' \
-    || fail "$want_name is not on $REMOTE with its size $want_size after the upload"
-done
+# Every file must be on the remote with the local size (rclone lsl prints «size date time name»)
+check_remote_copy() {
+  local when="$1" listing f want_name want_size
+  listing="$(rclone lsl "$TARGET" --include "${NAME}*" 2>/dev/null)" || fail "listing $REMOTE failed"
+  for f in "${FILES[@]}" "$ENV_COPY"; do
+    want_name="$(basename "$f")"
+    [ "$f" != "$ENV_COPY" ] || want_name="${NAME}.env"
+    want_size="$(stat -c '%s' "$f")"
+    echo "$listing" | awk -v n="$want_name" -v s="$want_size" '$NF == n && $1 == s { found = 1 } END { exit found ? 0 : 1 }' \
+      || fail "$want_name is not on $REMOTE with its size $want_size after the $when"
+  done
+}
+check_remote_copy upload
 
 # Retention: copies of this kind older than OFFSITE_RETENTION_DAYS (a Drive remote moves them to its trash)
 rclone delete "$TARGET" --min-age "${RETENTION}d" --include "erp_${KIND}_*" \
   || log "WARNING: deleting copies older than ${RETENTION} days from $REMOTE failed (the new copy is complete)"
+# the new copy itself must have outlived the retention
+check_remote_copy retention
 
 echo "$(date +%s) $NAME" > "$BACKUP_DIR/.last_offsite_ok"
 log "Off-server copy completed: ${#FILES[@]} backup file(s) and the .env copy of $NAME on $REMOTE (retention ${RETENTION}d)"

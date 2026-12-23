@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 718
+تعداد مسیرها: 720
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -284,6 +284,7 @@
 | GET | `/api/items/reorder-alerts` | products.view \| warehouse.view |
 | GET | `/api/items/unified-export` | products.view |
 | POST | `/api/items/unified-import` | products.create \| products.edit |
+| POST | `/api/items/unified-import/preview` | products.create \| products.edit |
 | POST | `/api/login` | public |
 | POST | `/api/login` | public |
 | POST | `/api/logout` | public |
@@ -388,6 +389,7 @@
 | POST | `/api/piecework/tasks/clear-all` | piecework.manage_tasks |
 | POST | `/api/piecework/tasks/clear-defaults` | piecework.manage_tasks |
 | POST | `/api/piecework/tasks/import-excel` | piecework.manage_tasks |
+| POST | `/api/piecework/tasks/import-excel/preview` | piecework.manage_tasks |
 | POST | `/api/procurement/consolidate` | procurement.manage |
 | GET | `/api/procurement/inbox/summary` | procurement.view \| projects.view |
 | GET | `/api/procurement/orders` | procurement.view \| projects.view |

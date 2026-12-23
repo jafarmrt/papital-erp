@@ -3,6 +3,7 @@ import { inArray } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { items } from '../../db/schema.js';
+import { importItemFile } from '../fixtures/itemImport.js';
 import { withTestMarker } from '../fixtures/testMarker.js';
 
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
@@ -58,7 +59,7 @@ async function makeCtx(): Promise<Ctx> {
     codes,
     importRows: (rows) => {
       for (const r of rows) codes.push(String(r[CODE]));
-      return request(app).post('/api/items/unified-import').set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send({ rows });
+      return importItemFile((url, body) => request(app).post(url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body as object), { rows });
     },
     serial: () => String(100 + Math.floor(Math.random() * 900)),
   };

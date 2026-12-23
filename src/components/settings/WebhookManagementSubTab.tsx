@@ -15,6 +15,7 @@ import {
   WEBHOOKS_KEY, useWebhookDeliveriesQuery, useWebhookStatsQuery, useWebhookSubscriptionsQuery, type WebhookDeliveryLog, type WebhookSubscription,
 } from '../../hooks/queries/useEventAdminQueries';
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 interface WebhookPingRequest {
   targetUrl?: string;
@@ -175,7 +176,7 @@ export function WebhookManagementSubTab() {
 
       const data = await fetchJson<{ success?: boolean; message?: string; data?: { name?: string; secretKey?: string } }>(url, {
         method,
-        body: JSON.stringify(payload)
+        body: JSON.stringify(editingSub ? { ...payload, version: editingSub.version } : payload)
       });
 
       if (data?.success) {
@@ -189,6 +190,7 @@ export function WebhookManagementSubTab() {
         showToast(data?.message || 'خطا در ذخیره‌سازی وب‌هوک', 'error');
       }
     } catch (err) {
+      if (isRecordConflict(err)) refreshWebhooks();
       showToast(errorMessageOf(err) || 'خطای شبکه در ذخیره‌سازی', 'error');
     } finally {
       savingRef.current = false;

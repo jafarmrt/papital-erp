@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { numericIdString } from '../middleware/validate.js';
 import { WEBHOOK_RETRY_LIMIT_MAX, WEBHOOK_RETRY_LIMIT_MIN } from '../lib/events/webhookTimeout.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 /**
  * v10.0.35 (TD-979، OBS-R2-06): بدنه routeهای نویسنده رویدادها با Zod خوانده می‌شود. اسکیما فقط شکل و اندازه را می‌سنجد؛
@@ -40,6 +41,7 @@ export const createActionRuleSchema = z.object({
 export const updateActionRuleSchema = z.object({
   params: z.object({ id: numericIdString }),
   body: z.object({
+    version: recordVersionInput,
     name: ruleFields.name.min(1, 'نام قانون الزامی است').optional(),
     description: ruleFields.description,
     eventType: ruleFields.eventType.min(1, 'نوع رویداد الزامی است').optional(),
@@ -112,6 +114,7 @@ export const createWebhookSchema = z.object({
 export const updateWebhookSchema = z.object({
   params: z.object({ id: numericIdString }),
   body: z.object({
+    version: recordVersionInput,
     name: webhookFields.name.min(1, 'نام وب‌هوک الزامی است').optional(),
     targetUrl: webhookFields.targetUrl.min(1, 'نشانی مقصد الزامی است').optional(),
     eventPatterns: webhookFields.eventPatterns.optional(),

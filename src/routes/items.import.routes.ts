@@ -10,16 +10,33 @@ import { logActivity, extractClientIp } from '../lib/auditLogger.js';
 import { logger } from '../middleware/logger.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { buildItemExcelTemplate } from '../services/items/itemExcelTemplate.js';
+import { previewItemsFromExcel } from '../services/items/itemExcelImport.js';
 import { idempotency } from '../middleware/idempotency.js';
+import { importRowNumbers, rowNumbersFit } from './importRows.schemas.js';
 
 const router = Router();
 router.use(authenticateToken);
 
+const importFile = {
+  rows: z.array(z.record(z.string(), z.unknown())).min(1, 'فهرست ردیف‌های فایل اکسل خالی است'),
+  typeFilter: z.string().optional(),
+  /** v12 full review, package 5: the stock of existing items changes only when the user asked for it */
+  applyStock: z.boolean({ message: 'تیک «موجودی کالاهای موجود» خوانده نشد' }).optional(),
+  rowNumbers: importRowNumbers,
+};
+
+export const unifiedImportPreviewSchema = z.object({
+  body: z.object(importFile).refine(...rowNumbersFit),
+});
+
+const PREVIEW_NEEDED = 'پیش از ثبت باید پیش‌نمایش همین فایل دیده شود؛ صفحه را تازه کنید و فایل را دوباره بیاورید.';
 export const unifiedImportSchema = z.object({
   body: z.object({
-    rows: z.array(z.record(z.string(), z.unknown())).min(1, 'فهرست ردیف‌های فایل اکسل خالی است'),
-    typeFilter: z.string().optional()
-  })
+    ...importFile,
+    /** the fingerprint the preview gave each row, in row order: a row that would now do something else is refused */
+    previewed: z.array(z.string(), { message: PREVIEW_NEEDED }),
+  }).refine(b => b.previewed.length === b.rows.length, { message: PREVIEW_NEEDED, path: ['previewed'] })
+    .refine(...rowNumbersFit),
 });
 
 // v9.0.208 (O8): الگوی ورود اکسل کالا از سرور، بی خواندن کالاها و بی ردیف ممیزی خروجی
@@ -56,17 +73,23 @@ async function itemImportPermissionsOf(user: { role?: string } | undefined): Pro
     editItems: await can(user, keys.editItems),
     editPrices: await can(user, keys.editPrices),
     stockIn: await can(user, keys.stockIn),
-    stockOut: await can(user, keys.stockOut),
+    countStock: await can(user, keys.countStock),
   };
 }
+
+// POST /items/unified-import/preview: v12 full review, package 5: what each row would do («از … به …»); nothing is written
+router.post('/items/unified-import/preview', authorizePermission('products.create', 'products.edit'), validate(unifiedImportPreviewSchema), asyncHandler(async (req, res) => {
+  const { rows, typeFilter, applyStock, rowNumbers } = req.body;
+  res.json(await previewItemsFromExcel(rows, typeFilter, await itemImportPermissionsOf(req.user), { applyStock, rowNumbers }));
+}));
 
 // POST /items/unified-import
 router.post('/items/unified-import', authorizePermission('products.create', 'products.edit'), idempotency({ scope: 'items' }), validate(unifiedImportSchema), asyncHandler(async (req, res) => {
   try {
-    const { rows, typeFilter } = req.body;
+    const { rows, typeFilter, applyStock, previewed, rowNumbers } = req.body;
     // v9.0.158 (TD-655): ممیزی هر کالا و جمع‌بندی ورود درون تراکنش سرویس نوشته می‌شود
     const actor = { id: req.user?.id, username: req.user?.username, full_name: req.user?.full_name, ipAddress: extractClientIp(req) };
-    const result = await ItemsService.processUnifiedImport(rows, typeFilter, { user: actor }, await itemImportPermissionsOf(req.user));
+    const result = await ItemsService.processUnifiedImport(rows, typeFilter, { user: actor }, await itemImportPermissionsOf(req.user), { applyStock, previewed, rowNumbers });
     res.json(result);
   } catch (err) {
     logger.error({ message: 'Error in unified import', error: err });

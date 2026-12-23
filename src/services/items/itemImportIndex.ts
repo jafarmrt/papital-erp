@@ -17,7 +17,7 @@ export class ImportItemIndex {
   /** v10.1.9 (D-15, TD-1264): an earlier code (exact) → the item that held it, the latest change winning */
   private readonly byOldCode = new Map<string, number>();
 
-  static async load(tx: DbExecutor, codes: string[], names: string[]): Promise<ImportItemIndex> {
+  static async load(tx: DbExecutor, codes: string[], names: string[], options: { lock: boolean } = { lock: true }): Promise<ImportItemIndex> {
     const index = new ImportItemIndex();
     const upperCodes = [...new Set(codes.filter(Boolean).map(codeKey))];
     const lowerNames = [...new Set(names.filter(Boolean).map(nameKey))];
@@ -29,15 +29,15 @@ export class ImportItemIndex {
         .orderBy(desc(itemCodeHistory.createdAt), desc(itemCodeHistory.id))
       : [];
     const earlierIds = [...new Set(earlier.map(r => r.itemId))];
-    const rows = await tx.select().from(items)
+    const query = tx.select().from(items)
       .where(and(eq(items.isDeleted, 0), or(
         upperCodes.length > 0 ? inArray(sql`upper(${items.code})`, upperCodes) : undefined,
         lowerNames.length > 0 ? inArray(sql`lower(btrim(${items.name}))`, lowerNames) : undefined,
         earlierIds.length > 0 ? inArray(items.id, earlierIds) : undefined,
       )))
-      .orderBy(asc(items.id))
-      .for('no key update');
-    for (const row of rows) index.byId.set(row.id, row);
+      .orderBy(asc(items.id));
+    // v12 (package 5): a preview reads the items without holding up anyone
+    for (const row of await (options.lock ? query.for('no key update') : query)) index.byId.set(row.id, row);
     for (const row of earlier) {
       if (!index.byOldCode.has(row.oldCode) && index.byId.has(row.itemId)) index.byOldCode.set(row.oldCode, row.itemId);
     }
@@ -65,6 +65,10 @@ export class ImportItemIndex {
       if (row.id !== exceptId && nameKey(row.name) === nameKey(name)) return row;
     }
     return null;
+  }
+
+  itemIds(): number[] {
+    return [...this.byId.keys()];
   }
 
   /** کالای تازه یا تغییر یافته این فایل */

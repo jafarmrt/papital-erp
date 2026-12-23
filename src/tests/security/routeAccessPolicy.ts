@@ -2,6 +2,8 @@ import request from 'supertest';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
+import { openedNow } from '../setup/openedRecord.js';
+import { checkEditRouteVersions } from './editRouteVersions.js';
 import { roles, users, dailyWorkLogs, pendingMaterials, personnel, pieceworkTasks, pieceworkLogs, items, documents, accounts, journalVouchers, journalVoucherItems, crmLeads, crmActivities, crmLeadStageHistory, productionProjects } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
 import { buildRouteGuardTable, formatGuards, type RouteGuardRow } from '../../lib/routeGuardTable.js';
@@ -48,14 +50,11 @@ export const LOGIN_ONLY_ROUTES = new Set([
   'PUT /api/notifications/read-all', 'DELETE /api/notifications/:id',
   // v10.2 package 9: the group dashboard (birthdays, greetings, presence, whats-new and the user's own switches)
   'GET /api/social/birthdays', 'PUT /api/social/birthdays/:personnelId/greeting', 'DELETE /api/social/birthdays/:personnelId/greeting',
-  'GET /api/social/presence', 'GET /api/social/preferences', 'PUT /api/social/preferences',
-  'GET /api/social/whats-new', 'POST /api/social/whats-new/dismiss',
-  'GET /api/piecework/payrolls/mine',
+  'GET /api/social/presence', 'GET /api/social/preferences', 'PUT /api/social/preferences', 'GET /api/social/whats-new', 'POST /api/social/whats-new/dismiss',
   'POST /api/drafts', 'GET /api/drafts/:entityType', 'GET /api/drafts', 'DELETE /api/drafts/:entityType', 'DELETE /api/drafts/id/:id',
-  'GET /api/attachments/:id',
+  'GET /api/attachments/:id', 'GET /api/piecework/payrolls/mine',
   // v10.1.38 (messenger plan part 1): the user's own messenger links
-  'GET /api/messenger/links/mine', 'POST /api/messenger/links/:messenger/code', 'POST /api/messenger/links/:messenger/test',
-  'DELETE /api/messenger/links/:messenger',
+  'GET /api/messenger/links/mine', 'POST /api/messenger/links/:messenger/code', 'POST /api/messenger/links/:messenger/test', 'DELETE /api/messenger/links/:messenger',
   // v10.1.41 (messenger plan part 2): the user's own «در پیام‌رسان هم بفرست» choices
   // v11 history import, tool 9: whether «پایان ورود سابقه» closed the imports (a flag the menus read, no data)
   'GET /api/messenger/preferences/mine', 'PUT /api/messenger/preferences/mine', 'GET /api/history-import/status',
@@ -139,9 +138,9 @@ export async function runRouteAccessPolicyTests(shouldRun: (id: string, ...extra
     createdUserIds.push(user.id);
     return { id: user.id, session: await loginTestUserWithSession(app, user.username) };
   };
-  const send = (s: Session, method: 'post' | 'put' | 'delete' | 'get', url: string, body?: object) => {
+  const send = async (s: Session, method: 'post' | 'put' | 'delete' | 'get', url: string, body?: object) => {
     const r = request(app)[method](url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken);
-    return body ? r.send(body) : r;
+    return body ? r.send(method === 'put' ? await openedNow(url, body) : body) : r;
   };
 
   const cases = [
@@ -158,6 +157,7 @@ export async function runRouteAccessPolicyTests(shouldRun: (id: string, ...extra
       if (violations.length > 0) throw new Error(`${violations.length} writer routes without Zod: ${violations.join(' | ')}`);
       return `${WRITER_ROUTES_WITHOUT_BODY.size} body-less routes listed`;
     }),
+    record('sec_edit_routes_versioned', 'every edit route asks for the version of the record it changes; the listed exceptions only shrink (AGENTS.md §2.7)', 'real_code', () => checkEditRouteVersions(buildRouteGuardTable(app))),
     record('sec_money_stock_routes_idempotent_obs_r2_14', 'v10.1.64: every money and stock writer route takes an Idempotency-Key, except the listed routes that write nothing (OBS-R2-14)', 'real_code', async () => {
       const { resubmissionPolicyViolations, RESUBMISSION_EXEMPT_ROUTES } = await import('./resubmissionPolicy.js');
       const violations = resubmissionPolicyViolations(buildRouteGuardTable(app));

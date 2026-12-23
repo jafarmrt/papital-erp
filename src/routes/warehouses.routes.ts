@@ -9,6 +9,7 @@ import { logActivity } from '../lib/auditLogger.js';
 import { WarehouseService } from '../services/warehouse.service.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 const router = Router();
 router.use(authenticateToken);
@@ -19,6 +20,7 @@ const warehouseSchema = z.object({
 });
 
 const warehouseUpdateSchema = z.object({
+  version: recordVersionInput,
   name: z.string().min(1, 'نام انبار الزامی است').max(100),
 });
 
@@ -65,9 +67,9 @@ router.post('/warehouses', authorizePermission('warehouse.manage'), idempotency(
 }));
 
 router.put('/warehouses/:id', authorizePermission('warehouse.manage'), idempotency({ scope: 'warehouses' }), validate(updateWarehouseValidation), asyncHandler(async (req, res) => {
-  const { name } = req.body;
+  const { name, version } = req.body;
   const id = Number(req.params.id);
-  const { previous: oldWh, current: updatedWh } = await idempotentTransaction(tx => WarehouseService.updateWarehouse(id, { name }, tx));
+  const { previous: oldWh, current: updatedWh } = await idempotentTransaction(tx => WarehouseService.updateWarehouse(id, { name, version }, tx));
 
   await logActivity({
     action: 'UPDATE',

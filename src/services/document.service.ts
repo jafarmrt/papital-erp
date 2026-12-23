@@ -52,8 +52,8 @@ export class DocumentService {
   /**
    * Updates the notes of a specific document.
    */
-  static async updateDocumentNotes(id: number, notes: string, externalTx?: DbExecutor): Promise<DocumentAuditChange> {
-    return DocumentCreationService.updateDocumentNotes(id, notes, externalTx);
+  static async updateDocumentNotes(id: number, notes: string, externalTx?: DbExecutor, expectedVersion?: number): Promise<DocumentAuditChange> {
+    return DocumentCreationService.updateDocumentNotes(id, notes, externalTx, expectedVersion);
   }
 
   /**
@@ -166,7 +166,7 @@ export class DocumentService {
     id: number,
     user?: string,
     externalTx?: DbExecutor,
-    options?: { strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean }
+    options?: Parameters<typeof DocumentLifecycleService.finalizeDocument>[3]
   ): Promise<DocumentAuditChange | null> {
     return DocumentLifecycleService.finalizeDocument(id, user, externalTx, options);
   }

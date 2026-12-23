@@ -5,6 +5,7 @@ import { orm } from '../../db/drizzle.js';
 import { crmActivities, crmLeads } from '../../db/schema.js';
 
 import { testSupplier } from '../fixtures/factories.js';
+import { openedNow } from '../setup/openedRecord.js';
 /**
  * بسته ۹ (مشتریان و CRM) — ابطال پیش‌فاکتور پرونده فروش در مسیر واقعی Express؛ روی کد پیشین قرمز است.
  */
@@ -48,7 +49,7 @@ export async function runLeadProformaVoidTests(shouldRun: (id: string, ...extra:
       return docId;
     };
     const markWon = async (leadId: number, label: string) => {
-      const res = await send(request(app).put(`/api/crm/leads/${leadId}`)).send({ stage: 'won' });
+      const res = await send(request(app).put(`/api/crm/leads/${leadId}`)).send(await openedNow(`/api/crm/leads/${leadId}`, { stage: 'won' }));
       if (res.status !== 200) wrong.push(`${label}: moving to "won" returned ${res.status}`);
     };
     const leadOf = async (leadId: number) => (await orm.select().from(crmLeads).where(eq(crmLeads.id, leadId)))[0];

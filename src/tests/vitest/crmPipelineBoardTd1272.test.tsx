@@ -10,7 +10,7 @@ import {
 } from '../../lib/crm/pipelineBoard';
 
 const lead = (id: number, stage: string, extra: Partial<CRMLead> = {}): CRMLead => ({
-  id, title: `پرونده ${id}`, stage, estimatedValue: 1_000_000, currency: 'IRR', probability: 50, assignedTo: 'زهرا', status: 'active', ...extra,
+  id, version: 1, title: `پرونده ${id}`, stage, estimatedValue: 1_000_000, currency: 'IRR', probability: 50, assignedTo: 'زهرا', status: 'active', ...extra,
 });
 
 const LEADS = [lead(1, 'lead'), lead(2, 'qualified', { nextFollowUpDate: '2000-01-01' }), lead(3, 'qualified')];

@@ -47,6 +47,7 @@ export type PurchaseRequisitionItem = PurchaseRequisitionItemRow;
 
 export interface PurchaseRequisition {
   id: number;
+  version?: number;
   code: string;
   title: string;
   projectId?: number | null;
@@ -103,6 +104,10 @@ export interface ProcurementOrderItem {
   estimate?: number | null;
   unitPrice: number;
   totalPrice: number;
+  /** v12: the line is donated goods; a zero-price line that is not is confirmed at delivery */
+  donated?: boolean;
+  /** the discount of the line, in the order's currency */
+  discount?: number;
   location?: string;
   /** نام انبار ردیف (v10.0.61، TD-1131) */
   locationName?: string;

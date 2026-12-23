@@ -1,3 +1,4 @@
+import { editVersion, recordVersion } from './recordVersion.js';
 import { sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import { check, pgTable, text, serial, integer, jsonb, timestamp, index, uniqueIndex, type AnyPgColumn } from 'drizzle-orm/pg-core';
 
@@ -23,7 +24,8 @@ export const users = pgTable('users', {
   // the version whose «تازه‌های این نسخه» card the user closed
   isPresenceVisible: integer('is_presence_visible').notNull().default(1),
   whatsNewSeenVersion: text('whats_new_seen_version').notNull().default(''),
-  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow()
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
+  version: editVersion(),
 }, (table) => ({
   idx_users_role: index('idx_users_role').on(table.role).where(sql`${table.role} IS NOT NULL`),
   // OBS-R1-30 (ت۴۰): نام کاربری کاربران فعال بی توجه به بزرگی و کوچکی حروف یکتاست؛ ایندکس را مهاجرت 0124 فقط روی داده
@@ -37,7 +39,8 @@ export const roles = pgTable('roles', {
   code: text('code').notNull().unique(),
   description: text('description').default(''),
   permissions: jsonb('permissions').default([]),
-  isSystem: integer('is_system').default(0)
+  isSystem: integer('is_system').default(0),
+  version: recordVersion(),
 });
 
 /**

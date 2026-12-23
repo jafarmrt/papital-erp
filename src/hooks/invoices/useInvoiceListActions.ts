@@ -7,6 +7,7 @@ import { errorMessageOf } from '../../utils';
 import { invalidatePreset } from '../../lib/queryInvalidation';
 import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { useInvoiceRowAccess } from './useInvoiceRowAccess';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 /**
  * TD-080 (بخش ۳): ویرایش درجای توضیحات، چاپ، جزئیات، گردش‌کار، تسویه و ابطال سند —
@@ -15,6 +16,7 @@ import { useInvoiceRowAccess } from './useInvoiceRowAccess';
 export function useInvoiceListActions(loadData: () => void) {
   const [editingNotesId, setEditingNotesId] = useState<number | null>(null);
   const [tempNotes, setTempNotes] = useState('');
+  const [notesVersion, setNotesVersion] = useState<number>();
 
   const [printedDoc, setPrintedDoc] = useState<InvoiceListDocument | null>(null);
   const [selectedDocDetails, setSelectedDocDetails] = useState<InvoiceListDocument | null>(null);
@@ -31,13 +33,14 @@ export function useInvoiceListActions(loadData: () => void) {
     try {
       await fetchJson(`/documents/${id}/notes`, {
         method: 'PUT',
-        body: JSON.stringify({ notes: tempNotes })
+        body: JSON.stringify({ notes: tempNotes, version: notesVersion })
       });
       toast.success('توضیحات با موفقیت ثبت شد.');
       loadData();
       setEditingNotesId(null);
     } catch (err) {
       console.error(err);
+      if (isRecordConflict(err)) loadData();
       // v9.0.340 (TD-795): دلیل سرور (مثلاً نداشتن مجوز ویرایش سند) نمایش داده می‌شود، نه پیام کلی
       toast.error(errorMessageOf(err) || 'خطا در به‌روزرسانی توضیحات');
     }
@@ -98,6 +101,7 @@ export function useInvoiceListActions(loadData: () => void) {
   const startEditingNotes = (doc: InvoiceListDocument) => {
     setEditingNotesId(doc.id);
     setTempNotes(doc.notes || '');
+    setNotesVersion(doc.version);
   };
 
   const printFromDetails = (docId: number) => {

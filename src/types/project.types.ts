@@ -4,6 +4,7 @@ import type { FinancialAttachment } from './accounting.types';
 
 export interface ProjectStage {
   id: number;
+  version: number;
   project_id: number;
   stage_order: number;
   title: string;
@@ -136,6 +137,8 @@ export interface ProjectInventoryControlSectionData {
 
 export interface PurchaseListItem {
   id: string;
+  /** v12 full review, package 5: the section rows of this line (`purchaseRowId`), so a status change reaches exactly them */
+  rowIds?: string[];
   itemCode: string;
   itemName: string;
   category: string;

@@ -20,6 +20,7 @@ import { roleDisplayName } from '../lib/users/roleDisplayName.js';
 import { MIN_PASSWORD_LENGTH, PASSWORD_TOO_SHORT_MESSAGE } from '../lib/auth/passwordPolicy.js';
 import { publicUserView } from '../lib/auth/publicUser.js';
 import { NotFoundError, UnauthorizedError } from '../errors/customErrors.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 const router = Router();
 router.use(authenticateToken); // Protect all user routes
@@ -47,6 +48,7 @@ const createRoleSchema = z.object({
 
 const updateRoleSchema = z.object({
   body: z.object({
+    version: recordVersionInput,
     name: z.string().min(1, 'عنوان نقش الزامی است').optional(),
     description: z.string().optional(),
     permissions: z.array(z.string()).optional()
@@ -131,8 +133,8 @@ router.post('/roles', authorizePermission('roles.manage'), validate(createRoleSc
 }));
 
 router.put('/roles/:id', authorizePermission('roles.manage'), validate(updateRoleSchema), asyncHandler(async (req, res) => {
-  const { name, description, permissions } = req.body;
-  await updateRole(req, Number(req.params.id), { name, description, permissions });
+  const { name, description, permissions, version } = req.body;
+  await updateRole(req, Number(req.params.id), { name, description, permissions, version });
   res.json({ success: true });
 }));
 
@@ -156,6 +158,7 @@ const userCreateSchema = z.object({
 
 const userUpdateSchema = z.object({
   body: z.object({
+    version: recordVersionInput,
     password: userPasswordField.optional().or(z.literal('')),
     full_name: z.string().trim().max(FULL_NAME_MAX_LENGTH, FULL_NAME_TOO_LONG_MESSAGE).optional().default(''),
     role: z.string().trim().min(1, 'انتخاب نقش الزامی است'),
@@ -215,7 +218,8 @@ router.get('/users', authorizePermission(...READ_PERMISSIONS.userDirectory), asy
     username: users.username,
     fullName: users.fullName,
     role: users.role,
-    avatarUrl: users.avatarUrl
+    avatarUrl: users.avatarUrl,
+    version: users.version
   })
   .from(users)
   .where(eq(users.isDeleted, 0))
@@ -228,7 +232,8 @@ router.get('/users', authorizePermission(...READ_PERMISSIONS.userDirectory), asy
     fullName: u.fullName || u.username,
     role: u.role,
     avatar_url: u.avatarUrl || '',
-    avatarUrl: u.avatarUrl || ''
+    avatarUrl: u.avatarUrl || '',
+    version: u.version
   }));
   res.json(mapped);
 }));

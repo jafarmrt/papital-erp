@@ -37,6 +37,9 @@ import { assertSoldLeadStaysWon, notifyLeadWon, openLeadsFirst, resolveLeadStage
 import { resolveAssignee } from '../services/crm/crmAssignee.js';
 import { activityAuditDetails, activityAuditSnapshot, softDeleteActivity, updateActivity } from '../services/crm/crmActivityEdit.js';
 import { foldedContains } from '../lib/search/searchSql.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
+import { assertRecordVersion } from '../services/recordVersion.js';
+import { keptVersion } from '../db/schema/recordVersion.js';
 
 
 const router = Router();
@@ -57,6 +60,12 @@ const leadLostReasonFields = {
   lostReasonNote: z.string().max(CRM_LOST_REASON_NOTE_MAX, 'شرح دلیل از دست رفتن بیش از اندازه بلند است').optional(),
 };
 
+// full review fixes, package 8: the seller's answer to «the same party or a new one?» (`LeadPartyDecision`)
+const leadPartyDecisionInput = z.union([
+  z.object({ choice: z.literal('same'), partyId: z.number().int().positive() }),
+  z.object({ choice: z.literal('separate'), seenPartyIds: z.array(z.number().int().positive()).min(1).max(100) }),
+], { message: 'پاسخ «همان مشتری یا مشتری تازه» نامعتبر است' }).optional();
+
 const createCrmLeadSchema = z.object({
   body: z.object({
     title: z.string().min(1, 'عنوان فرصت فروش الزامی است'),
@@ -74,12 +83,14 @@ const createCrmLeadSchema = z.object({
     assignedPersonnelId: z.union([z.number(), z.string(), z.null()]).optional(),
     expectedCloseDate: z.string().optional(),
     notes: z.string().optional(),
+    partyDecision: leadPartyDecisionInput,
     ...leadLostReasonFields,
   })
 });
 
 const updateCrmLeadSchema = z.object({
   body: z.object({
+    version: recordVersionInput,
     title: z.string().optional(),
     customerId: z.union([z.number(), z.string(), z.null()]).optional(),
     customerName: z.string().optional(),
@@ -96,11 +107,16 @@ const updateCrmLeadSchema = z.object({
     expectedCloseDate: z.string().optional(),
     notes: z.string().optional(),
     status: leadStatusInput.optional(),
+    partyDecision: leadPartyDecisionInput,
     ...leadLostReasonFields,
   }),
   params: z.object({
     id: numericIdString
   })
+});
+
+const convertCrmLeadSchema = paramsIdSchema.extend({
+  body: z.object({ partyDecision: leadPartyDecisionInput }).optional(),
 });
 
 const createCrmActivitySchema = z.object({
@@ -380,6 +396,7 @@ router.post('/crm/leads', authorizePermission('crm.manage'), validate(createCrmL
     notes,
     lostReason,
     lostReasonNote,
+    partyDecision,
   } = req.body;
 
   // حوزه H (TD-309): پرونده تازه هنوز پیش‌فاکتور ندارد؛ «فروش موفق» فقط پس از صدور پیش‌فاکتور (همان قاعده ویرایش)
@@ -400,7 +417,7 @@ router.post('/crm/leads', authorizePermission('crm.manage'), validate(createCrmL
   const assignee = await resolveAssignee({ name: assignedTo, personnelId: assignedPersonnelId }, tx);
 
   // v9.0.5 (TD-418): پیوند به طرف حساب یا ساخت طرف حساب تازه؛ طرف حساب موجود عوض نمی‌شود و اختلاف به یادداشت می‌رود
-  const party = await linkCustomerForLead({ customerId, customerName, phone, company, title }, tx, { userId: currentUser?.id, username: currentUser?.username });
+  const party = await linkCustomerForLead({ customerId, customerName, phone, company, title, decision: partyDecision }, tx, { userId: currentUser?.id, username: currentUser?.username });
 
   const nowIso = systemNowUtcIso();
 
@@ -476,6 +493,7 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
   if (!existing) {
     throw new NotFoundError('فرصت فروش یافت نشد');
   }
+  assertRecordVersion(existing, req.body.version, `پروندهٔ فروش «${existing.title}»`);
 
   const {
     title,
@@ -511,19 +529,17 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
       }, tx)
     : null;
 
-  const targetCustId = customerId !== undefined ? customerId : existing.customerId;
-  const targetCustName = customerName !== undefined ? customerName : existing.customerName;
-  const targetPhone = phone !== undefined ? phone : existing.phone;
-  const targetCompany = company !== undefined ? company : existing.company;
-  const targetTitle = title !== undefined ? title : existing.title;
-
-  const party = await linkCustomerForLead({
-    customerId: targetCustId,
-    customerName: targetCustName,
-    phone: targetPhone,
-    company: targetCompany,
-    title: targetTitle,
-  }, tx, { userId: req.user?.id, username: req.user?.username });
+  // full review fixes, package 8: only an edit that sends who the customer is looks for the party again, so moving a file to
+  // another stage neither makes a party nor asks about one
+  const identitySent = [customerId, customerName, phone, company, req.body.partyDecision].some(sent => sent !== undefined);
+  const party = identitySent ? await linkCustomerForLead({
+    customerId: customerId !== undefined ? customerId : existing.customerId,
+    customerName: customerName !== undefined ? customerName : existing.customerName,
+    phone: phone !== undefined ? phone : existing.phone,
+    company: company !== undefined ? company : existing.company,
+    title: title !== undefined ? title : existing.title,
+    decision: req.body.partyDecision,
+  }, tx, { userId: req.user?.id, username: req.user?.username }) : { customerId: existing.customerId, differences: [] };
 
   const nowIso = systemNowUtcIso();
   
@@ -614,7 +630,7 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
 }));
 
 // POST /api/crm/leads/:id/convert-to-customer
-router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manage'), validate(paramsIdSchema), asyncHandler(async (req, res) => {
+router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manage'), validate(convertCrmLeadSchema), asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
   const currentUser = req.user;
   const authorName = currentUser?.full_name || currentUser?.username || 'فروشنده';
@@ -635,6 +651,7 @@ router.post('/crm/leads/:id/convert-to-customer', authorizePermission('crm.manag
       phone: lead.phone,
       company: lead.company,
       title: lead.title,
+      decision: req.body?.partyDecision,
     }, tx, { userId: currentUser?.id, username: currentUser?.username });
 
     // v11 6.3p (U17, review): the conversion only links the customer and keeps the stage; the proforma, once saved, moves
@@ -990,7 +1007,7 @@ router.post('/crm/activities', authorizePermission('crm.manage'), validate(creat
 
     if (parents.leadId) {
       await tx.update(crmLeads)
-        .set({ updatedAt: nowIso })
+        .set({ updatedAt: nowIso, version: keptVersion })
         .where(eq(crmLeads.id, parents.leadId));
     }
 

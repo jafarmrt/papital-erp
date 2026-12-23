@@ -17,7 +17,7 @@ import { DOCUMENT_VERSION_REQUIRED } from '../lib/documents/documentVersion.js';
 import { assertManualRefAllowed, assertNotProjectDelivery, assertRecordableDocument, createdDocumentStatus, permissionToCreateDocument, permissionToFinalizeDocument } from '../services/documents/documentRecordRule.js';
 import { BACKDATE_PERMISSION } from '../services/inventory/stockMovementDate.js';
 import { z } from 'zod';
-import { validate, paramsIdSchema, numericIdString, storageDateParam, decimalInput } from '../middleware/validate.js';
+import { validate, paramsIdSchema, numericIdString, storageDateParam, decimalInput, donatedItemIdsInput } from '../middleware/validate.js';
 import { idempotency } from '../middleware/idempotency.js';
 import { DocumentService } from '../services/document.service.js';
 import { WorkflowEngineService } from '../services/workflow/workflowEngineService.js';
@@ -34,6 +34,7 @@ import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { assertDocumentTypeReadable, documentForReader, readableDocumentTypes } from '../services/documents/documentReadScope.js';
 import type { AuthUserPayload } from '../types.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 const router = Router();
 
@@ -69,7 +70,9 @@ export const documentItemInputSchema = z.object({
   physical_stock: decimalInput('موجودی شمارش‌شده').optional(),
   location: z.string().max(100).optional(),
   targetLoc: z.string().max(100).optional(),
-  unit: z.string().max(50).optional()
+  unit: z.string().max(50).optional(),
+  // v12: a zero-price line of a receipt or purchase is donated goods; without it the final document is refused
+  donated: z.boolean().optional(),
 });
 
 const refineDocumentItems = (ctx: z.RefinementCtx, docLines: Array<Record<string, unknown>>, skipQuantityCheck: boolean): void => {
@@ -160,6 +163,7 @@ export const finalizeDocumentSchema = z.object({
     vatPercent: vatPercentInput,
     vatAmount: vatAmountInput,
     exchangeRate: exchangeRateInput,
+    donatedItemIds: donatedItemIdsInput,
   }).optional(),
   params: z.object({
     id: numericIdString
@@ -168,6 +172,7 @@ export const finalizeDocumentSchema = z.object({
 
 export const updateDocumentNotesSchema = z.object({
   body: z.object({
+    version: recordVersionInput,
     notes: z.string().max(2000).optional()
   }),
   params: z.object({
@@ -509,7 +514,7 @@ router.get('/documents/:id/line-stock', authorizePermission(...READ_PERMISSIONS.
 // فروشنده پیش‌فاکتوری را که خودش قطعی نمی‌توانست ثبت کند از این مسیر قطعی می‌کرد)
 router.put('/documents/:id/finalize', authorizePermission('documents.finalize', 'warehouse.in', 'warehouse.out'), idempotency({ scope: 'documents' }), validate(finalizeDocumentSchema), asyncHandler(async (req, res) => {
   const docId = Number(req.params.id);
-  const { vatAmount, vatPercent, exchangeRate } = req.body || {};
+  const { vatAmount, vatPercent, exchangeRate, donatedItemIds } = req.body || {};
   const user = sessionUserLabel(req.user);
   const beforeDoc = await DocumentService.getDocumentById(docId);
   if (!beforeDoc) {
@@ -535,6 +540,7 @@ router.put('/documents/:id/finalize', authorizePermission('documents.finalize', 
       exchangeRate: exchangeRate !== undefined && exchangeRate !== null ? Number(exchangeRate) : undefined,
       // v8.0.4 (TD-257): نهایی‌سازی پیش‌نویسِ با تاریخ پیش از آخرین گردش کالا فقط با مجوز
       allowBackdate,
+      donatedItemIds,
     });
     // V10-2.2 (TD-020): سند دوبل حسابداری به صورت اتمیک درون تراکنش DocumentService.finalizeDocument صادر/به‌روزرسانی می‌شود
     // v9.0.337 (TD-785): ردیف ممیزی درون همین تراکنش با سند پیش و پس از نهایی‌سازی؛ سندی که از پیش قطعی بود ردیفی نمی‌گیرد
@@ -581,10 +587,10 @@ router.put('/documents/:id', authorizePermission('documents.edit'), idempotency(
 
 router.put('/documents/:id/notes', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(updateDocumentNotesSchema), asyncHandler(async (req, res) => {
   const docId = Number(req.params.id);
-  const { notes } = req.body;
+  const { notes, version } = req.body;
   // v9.0.337 (TD-785): یادداشت (حتی سند قطعی) فقط همراه ردیف ممیزی پیش و پس در همان تراکنش عوض می‌شود
   await idempotentTransaction(async (tx) => {
-    const change = await DocumentService.updateDocumentNotes(docId, notes, tx);
+    const change = await DocumentService.updateDocumentNotes(docId, notes, tx, version);
     await logActivity({
       req,
       tx,

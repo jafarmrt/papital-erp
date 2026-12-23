@@ -33,16 +33,16 @@ export async function runCrmLeadEditAuditTests(shouldRun: (id: string, ...extra:
 
     // 1) an edit records before, after and only the changed fields
     const [lead] = await orm.insert(crmLeads).values({ title: `${tag} edit`, customerName: `${tag} buyer`, stage: 'lead', status: 'active', probability: 20 })
-      .returning({ id: crmLeads.id });
+      .returning({ id: crmLeads.id, version: crmLeads.version });
     leadIds.push(lead.id);
     const edit = await request(app).put(`/api/crm/leads/${lead.id}`).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken)
-      .send({ stage: 'qualified', probability: 40 });
+      .send({ version: lead.version, stage: 'qualified', probability: 40 });
     if (edit.status !== 200) wrong.push(`edit answered ${edit.status} ${JSON.stringify(edit.body).slice(0, 160)}`);
     const editAudit = await lastAudit(lead.id);
     const changes = editAudit?.details.changes ?? {};
     if (editAudit?.details.before?.stage !== 'lead' || editAudit?.details.after?.stage !== 'qualified') wrong.push(`edit audit before/after stage is ${editAudit?.details.before?.stage}/${editAudit?.details.after?.stage}`);
-    // the edit also links the lead's buyer as a customer (TD-418), so customerId changes too
-    if (JSON.stringify(Object.keys(changes).sort()) !== JSON.stringify(['customerId', 'probability', 'stage'])) wrong.push(`edit audit changes are ${JSON.stringify(Object.keys(changes))}, not customerId, probability and stage`);
+    // full review fixes, package 8: an edit that does not send who the buyer is leaves the lead's customer alone
+    if (JSON.stringify(Object.keys(changes).sort()) !== JSON.stringify(['probability', 'stage'])) wrong.push(`edit audit changes are ${JSON.stringify(Object.keys(changes))}, not probability and stage`);
 
     // 2) converting a lost lead keeps it lost and is audited
     const [lost] = await orm.insert(crmLeads).values({ title: `${tag} lost`, customerName: `${tag} lost buyer`, phone: `0912${String(Date.now()).slice(-7)}`, stage: 'lost', status: 'lost' })
@@ -60,7 +60,7 @@ export async function runCrmLeadEditAuditTests(shouldRun: (id: string, ...extra:
     if (wrong.length > 0) throw new Error(wrong.join(' | '));
     results.push(makeTestCase({
       id, name, layer: 'regression', executionType: 'real_database', passed: true, durationMs: Date.now() - tStart,
-      details: 'Edit audit has before/after and changes {customerId, probability, stage}; a converted lost lead stays lost and its audit shows the customer link',
+      details: 'Edit audit has before/after and changes {probability, stage}; a converted lost lead stays lost and its audit shows the customer link',
     }));
   } catch (err) {
     results.push(makeTestCase({

@@ -160,6 +160,7 @@ export function ReorderPurchaseModal({
           warehouse: warehouseCode,
           date: requiredDate || getTodayIsoDate(),
           notes: notes.trim() || `تامین کسری نقطه سفارش انبار`,
+          donatedConfirmed,
           items,
         })
       };

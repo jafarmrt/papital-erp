@@ -4,6 +4,8 @@ import { ProductionProject, PurchaseListItem, Item } from '../../types';
 import { COMMON_UNITS } from './projectInventoryUtils';
 import { formatPersianDate, formatPersianNumber, toPersianDigits, formatPersianCode } from '../../utils';
 import { CreatePurchaseOrderModal } from './CreatePurchaseOrderModal';
+import { purchaseQtyOf } from './projectPurchaseList';
+import { MATERIAL_QTY_PLACES } from '../../lib/projects/materialQuantity';
 import { ReservationShortageList } from './ReservationShortageList';
 import type { ReservationShortage } from '../../lib/projects/projectReservation';
 import { useProjectPermissions } from '../../hooks/useProjectPermissions';
@@ -48,10 +50,7 @@ export function ManualPurchaseList({
     : [];
 
   // Count items that have actual shortfalls
-  const shortfallCount = purchaseList.filter(i => 
-    (i.convertedToPurchaseQty !== undefined && i.convertedToPurchaseQty > 0) || 
-    (i.toPurchaseQty !== undefined && i.toPurchaseQty > 0)
-  ).length;
+  const shortfallCount = purchaseList.filter(line => purchaseQtyOf(line).qty > 0).length;
 
   const handleOrderCreatedSuccess = (createdDoc: any, orderedItemIds: string[]) => {
     setLastCreatedOrderDoc(createdDoc);
@@ -274,7 +273,7 @@ export function ManualPurchaseList({
                       <>
                         <div className="flex items-center justify-center gap-1 print:hidden">
                           <DecimalInput
-                            min="0.001"
+                            min="0.0001"
                             step="any"
                             value={item.totalRequiredQty}
                             onValueChange={(v) => handleUpdateManualPurchaseItem(item.id, 'totalRequiredQty', Number(v))}
@@ -290,30 +289,30 @@ export function ManualPurchaseList({
                             ))}
                           </select>
                         </div>
-                        <span className="hidden print:inline font-mono font-bold">{formatPersianNumber(item.totalRequiredQty)} {item.unit}</span>
+                        <span className="hidden print:inline font-mono font-bold">{formatPersianNumber(item.totalRequiredQty, MATERIAL_QTY_PLACES)} {item.unit}</span>
                       </>
                     ) : (
-                      <>{formatPersianNumber(item.totalRequiredQty)} {item.unit}</>
+                      <>{formatPersianNumber(item.totalRequiredQty, MATERIAL_QTY_PLACES)} {item.unit}</>
                     )}
                   </td>
                   <td className="p-3 text-center font-mono text-slate-600">
-                    {item.id.startsWith('manual_') ? `۰ ${item.unit}` : `${formatPersianNumber(item.warehouseStockQty)} ${item.warehouseUnit || item.unit}`}
+                    {item.id.startsWith('manual_') ? `۰ ${item.unit}` : `${formatPersianNumber(item.warehouseStockQty, MATERIAL_QTY_PLACES)} ${item.warehouseUnit || item.unit}`}
                     {/* v10.2.3 (TD-1290): without the server's figures the column is the total stock */}
                     {!item.id.startsWith('manual_') && (item.issuedQty === undefined ? (
                       <span className="block text-[10px] font-normal text-slate-400">موجودی کل</span>
                     ) : item.issuedQty > 0 && (
-                      <span className="block text-[10px] font-normal text-slate-500">داده‌شده به پروژه: {formatPersianNumber(item.issuedQty)} {item.warehouseUnit || item.unit}</span>
+                      <span className="block text-[10px] font-normal text-slate-500">داده‌شده به پروژه: {formatPersianNumber(item.issuedQty, MATERIAL_QTY_PLACES)} {item.warehouseUnit || item.unit}</span>
                     ))}
                   </td>
                   <td className="p-3 text-center font-mono font-bold">
                     {item.convertedRequiredQty ? (
                       <div className="space-y-0.5">
                         <span className="px-2 py-0.5 bg-blue-50 text-blue-900 rounded border border-blue-200 text-xs inline-block">
-                          {formatPersianNumber(item.convertedRequiredQty)} {item.convertedUnit}
+                          {formatPersianNumber(item.convertedRequiredQty, MATERIAL_QTY_PLACES)} {item.convertedUnit}
                         </span>
                         {item.conversionRate && (
                           <span className="block text-[10px] text-slate-500 font-normal">
-                            (هر {item.convertedUnit} = {formatPersianNumber(item.conversionRate)} {item.unit})
+                            (هر {item.convertedUnit} = {formatPersianNumber(item.conversionRate, MATERIAL_QTY_PLACES)} {item.unit})
                           </span>
                         )}
                       </div>
@@ -324,11 +323,11 @@ export function ManualPurchaseList({
                   <td className="p-3 text-center font-mono font-bold">
                     {item.convertedToPurchaseQty !== undefined ? (
                       <span className="px-2.5 py-1 bg-amber-100 text-amber-950 rounded-lg border border-amber-300">
-                        {formatPersianNumber(item.convertedToPurchaseQty)} {item.convertedUnit}
+                        {formatPersianNumber(item.convertedToPurchaseQty, MATERIAL_QTY_PLACES)} {item.convertedUnit}
                       </span>
                     ) : (
                       <span className="px-2.5 py-1 bg-amber-100 text-amber-950 rounded-lg border border-amber-300">
-                        {formatPersianNumber(item.toPurchaseQty)} {item.unit}
+                        {formatPersianNumber(item.toPurchaseQty, MATERIAL_QTY_PLACES)} {item.unit}
                       </span>
                     )}
                   </td>

@@ -1,10 +1,11 @@
 import { z } from 'zod';
-import { decimalInput, decimalNumberBounds } from '../middleware/validate.js';
+import { decimalInput, decimalNumberBounds, donatedItemIdsInput, numericIdString } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
 import { REQUISITION_MAX_ROWS, REQUISITION_PRIORITIES } from '../lib/procurement/requisitionFields.js';
 import {
   PROCUREMENT_LIST_DEFAULT_LIMIT, PROCUREMENT_LIST_MAX_LIMIT, PROCUREMENT_ORDER_STATUS_FILTERS, REQUISITION_STATUS_FILTER_KEYS,
 } from '../lib/procurement/procurementLists.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 // ==========================================
 // Zod Validation Schemas (TD-161 Remediation)
@@ -82,6 +83,7 @@ export const updateRequisitionSchema = z.object({
     id: z.string().regex(/^\d+$/, 'شناسه نامعتبر است')
   }),
   body: z.object({
+    version: recordVersionInput,
     projectId: positiveIdOrNull,
     title: requisitionTitle.optional(),
     priority: z.enum(REQUISITION_PRIORITIES).optional(),
@@ -135,6 +137,8 @@ export const convertToOrdersSchema = z.object({
         quantity: z.number().positive().superRefine(decimalNumberBounds('مقدار', { positive: true })),
         unitPrice: z.number().nonnegative().superRefine(decimalNumberBounds('قیمت واحد')),
         location: z.string().optional(),
+        // v12: a zero-price line is issued only as donated goods
+        donated: z.boolean().optional(),
         notes: z.string().max(500).optional()
         // v10.0.235 (TD-941، تصمیم ت۹ ب): سفارش تدارکات ریالی و بی تخفیف ردیف است؛ کلید دیگری (مانند `discount`) ۴۰۰ می‌گیرد
       }).strict()).min(1, 'حداقل یک قلم برای گروه سفارش الزامی است'),
@@ -147,6 +151,12 @@ export const convertToOrdersSchema = z.object({
     overOrderReason: z.string().max(500).optional(),
     notes: z.string().max(1000).optional()
   })
+});
+
+/** v12: the items the deliverer confirms as donated goods (zero-price lines of an order issued before the question was asked) */
+export const deliverOrderSchema = z.object({
+  params: z.object({ id: numericIdString }),
+  body: z.object({ donatedItemIds: donatedItemIdsInput }).optional(),
 });
 
 export const consolidateRequisitionsSchema = z.object({

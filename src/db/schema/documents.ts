@@ -1,4 +1,4 @@
-import { pgTable, text, serial, numeric, integer, jsonb, timestamp, index, uniqueIndex, varchar, primaryKey, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { pgTable, text, serial, numeric, integer, jsonb, timestamp, index, uniqueIndex, varchar, primaryKey, check, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
 import type { OrderPriceApproval } from '../../lib/procurement/orderPriceLimit';
@@ -107,7 +107,10 @@ export const documentItems = pgTable('document_items', {
   discount: moneyNumeric('discount').default(sql`0`),
   location: text('location').default('main'),
   isDeleted: integer('is_deleted').default(0),
+  // v12: the user confirmed that this zero-price line of a receipt or purchase is donated goods (incomingLineCost.ts)
+  donated: integer('donated').notNull().default(0),
 }, (table) => ({
+  chk_donated: check('chk_document_items_donated', sql`${table.donated} IN (0, 1)`),
   idx_doc_id: index('doc_items_doc_id').on(table.documentId),
   idx_item_id: index('doc_items_item_id').on(table.itemId),
   // v9.0.448 (TD-613): index of migration 0012, declared so the schema matches the database

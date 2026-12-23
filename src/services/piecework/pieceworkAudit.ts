@@ -3,6 +3,7 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { pieceworkTasks, type pieceworkLogs, type pieceworkPayrolls } from '../../db/schema.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { payrollStatusLabel, workLogStatusLabel } from '../../lib/payroll/payrollStatusLabels.js';
+import { TASK_IMPORT_MODE_LABELS, taskImportCounts, type TaskImportMode, type TaskImportPreview } from '../../lib/piecework/taskImport.js';
 import { isoToJalaliDate } from '../../utils.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 
@@ -150,11 +151,18 @@ export async function auditTasksCleared(tx: DbExecutor, taskIds: number[], actor
   });
 }
 
-export async function auditTasksImported(tx: DbExecutor, counts: { createdCount: number; updatedCount: number; mode: string }, actor: AuditActor): Promise<void> {
+/** v12 full review, package 5: the details name each changed task with its old and new values, and each removed one */
+export async function auditTasksImported(tx: DbExecutor, done: TaskImportPreview, mode: TaskImportMode, actor: AuditActor): Promise<void> {
+  const counts = taskImportCounts(done);
+  const removed = counts.removed > 0 ? `، ${toPersianDigits(counts.removed)} عنوان حذف‌شده` : '';
   await logActivity({
     tx, ...actorFields(actor), action: 'IMPORT', entity: TASKS_AUDIT_ENTITY,
-    description: `ورود اکسل عناوین کاری کارمزدی (${toPersianDigits(counts.createdCount)} عنوان جدید، ${toPersianDigits(counts.updatedCount)} عنوان ویرایش‌شده، شیوه: ${counts.mode})`,
-    details: counts,
+    description: `ورود اکسل عناوین کاری کارمزدی (${toPersianDigits(counts.created)} عنوان جدید، ${toPersianDigits(counts.updated)} عنوان ویرایش‌شده${removed}، شیوه: ${TASK_IMPORT_MODE_LABELS[mode]})`,
+    details: {
+      mode, createdCount: counts.created, updatedCount: counts.updated,
+      rows: done.rows.filter(r => r.action === 'create' || r.action === 'update').map(r => ({ code: r.code, title: r.title, changes: r.changes })),
+      removed: done.removed,
+    },
   });
 }
 

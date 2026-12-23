@@ -3,6 +3,7 @@ import { decimalInput, numericIdString } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
 import { isDataUrl } from '../lib/storage.js';
 import { PENDING_MATERIAL_MAX_PAGE_SIZE, PENDING_MATERIAL_STATUSES } from '../lib/pendingMaterials/pendingMaterialList.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 /**
  * v9.0.397 (TD-825، یافته B07-09): عددهای درخواست با `decimalInput` خوانده می‌شوند (ارقام فارسی پذیرفته، متن ۴۰۰ و منفی
@@ -56,6 +57,7 @@ const reviewFields = {
 };
 
 export const approvePendingMaterialBody = z.object({
+  version: recordVersionInput,
   ...reviewFields,
   image: imageField('تصویر'),
   thumbnail: imageField('تصویر کوچک')
@@ -64,7 +66,7 @@ export const approvePendingMaterialBody = z.object({
 export const updatePendingMaterialBody = z.object(reviewFields).strict();
 
 export const approvePendingMaterialSchema = z.object({
-  body: approvePendingMaterialBody.optional(),
+  body: approvePendingMaterialBody,
   params: z.object({
     id: numericIdString
   })
@@ -80,7 +82,7 @@ export const rejectPendingMaterialSchema = z.object({
 });
 
 export const updatePendingMaterialSchema = z.object({
-  body: updatePendingMaterialBody,
+  body: updatePendingMaterialBody.extend({ version: recordVersionInput }),
   params: z.object({
     id: numericIdString
   })

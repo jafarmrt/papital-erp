@@ -8,6 +8,8 @@ export type AccountNature = 'debit' | 'credit' | 'both';
 
 export interface Account {
   id: number;
+  /** in the chart of accounts; a pick list carries none */
+  version?: number;
   code: string;
   name: string;
   level: AccountLevel;

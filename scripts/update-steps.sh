@@ -505,7 +505,7 @@ update_refresh_ops_config() {
     UPDATE_OPS_NOTES+=("$(printf '%s\n' "$out" | grep '^Installed' | head -1 || true)")
     while IFS= read -r line; do
       [ -z "$line" ] || UPDATE_OPS_NOTES+=("$line")
-    done <<< "$(printf '%s\n' "$out" | grep '^Removed' || true)"
+    done <<< "$(printf '%s\n' "$out" | grep -E '^(Removed|Note: the service runs as)' || true)"
   else
     UPDATE_OPS_NOTES+=("WARN: the cron file could not be rewritten ($(printf '%s' "$out" | tail -1)); run: sudo bash scripts/install-ops-cron.sh ${user}")
   fi

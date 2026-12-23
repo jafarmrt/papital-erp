@@ -109,7 +109,7 @@ export async function assertVoidKeepsStockHistory(tx: DbExecutor, doc: { id: num
       `ابطال سند «${doc.refNumber ?? doc.id}» ممکن نیست: موجودیِ کالای «${item.name}» (${item.code}) که این سند وارد انبار «${broken.warehouse.code}» کرده ` +
       `با خروج‌های بعدی مصرف شده است و بدون این سند، موجودی آن انبار از ${isoToJalaliDate(broken.day)} تا ${broken.deepest.abs().toString()} واحد منفی می‌شود. ` +
       `اسناد مصرف‌کننده: ${listed.join('، ') || '-'}${more}. ` +
-      'برای اصلاح قیمت چنین رسیدی، اختلاف را با سند حسابداری ثبت کنید؛ یا ابتدا اسناد خروجی بعدی را ابطال کنید.',
+      'برای ابطال، نخست اسناد خروج بعدی را از آخرین تا نخستین ابطال کنید. سند حسابداری دستی قیمت چنین رسیدی را درست نمی‌کند: میانگین موزون بها و کاردکس کالا همان می‌ماند و حساب موجودی با انبار نمی‌خواند.',
       { code: 'VOID_BREAKS_STOCK_HISTORY', documentId: doc.id, itemId: item.id, warehouse: broken.warehouse.code, shortfall: broken.deepest.abs().toString() }
     );
   }

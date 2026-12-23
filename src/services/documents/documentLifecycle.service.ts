@@ -7,7 +7,7 @@ import { businessNowIsoDateTime, businessTodayIsoDate, resolveJalaliFiscalYear }
 import { resolveDocumentVat } from './documentVat.js';
 import { resolveDocumentExchangeRate, stockUnitPriceInIrr } from './documentExchangeRate.js';
 import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
-import { assertIncomingLinesHaveCost } from './incomingLineCost.js';
+import { acceptIncomingLines } from './incomingLineCost.js';
 import { assertReturnWithinSold, resolveSalesReturnUnitCosts } from './salesReturnCost.js';
 import { enforceReturnInvoiceTerms } from './salesReturnPrice.js';
 import { resolveReturnVatFromInvoice } from './salesReturnVat.js';
@@ -61,7 +61,8 @@ export class DocumentLifecycleService {
     id: number,
     user?: string,
     externalTx?: DbExecutor,
-    options?: { strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean }
+    /** v12: `donatedItemIds`, the items whose zero-price lines the user confirms as donated goods now (a draft saved before the question was asked) */
+    options?: { strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean; donatedItemIds?: readonly number[] }
   ): Promise<DocumentAuditChange | null> {
     const isStrict = options?.strict !== false;
     // v9.0.337 (TD-785): سند پیش از نهایی‌سازی (زیر قفل) و پس از آن برای ردیف ممیزی؛ `null` اگر سند از پیش قطعی بود
@@ -219,7 +220,7 @@ export class DocumentLifecycleService {
           const stockUnitPriceOf = (item: (typeof docLines)[number]) => returnUnitCosts?.get(item.itemId) ?? stockUnitPriceInIrr(
             inOut === 'in' ? netLineUnitPrice(item.unitPrice ?? 0, Number(item.quantity), item.discount) : (item.unitPrice ?? 0), doc.currency, finalExchangeRate);
           // v9.0.453 (TD-906 / TD-916، تصمیم ت۲ الف): کالای بی میانگین موزون بها با بهای صفر نهایی نمی‌شود (تحویل سفارش تدارکات هم)
-          if (inOut === 'in') await assertIncomingLinesHaveCost(tx, targetType, docLines.map(item => ({ itemId: item.itemId, unitCostIrr: stockUnitPriceOf(item) })));
+          if (inOut === 'in') await acceptIncomingLines(tx, { ...doc, type: targetType }, docLines, stockUnitPriceOf, options?.donatedItemIds);
           for (const item of docLines) {
             const targetLoc = await resolveWarehouseCode(tx, item.location ? String(item.location).trim() : '');
 

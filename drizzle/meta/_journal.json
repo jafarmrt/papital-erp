@@ -463,6 +463,27 @@
       "when": 1800273100000,
       "tag": "0065_site_order_follow_up",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1800283100000,
+      "tag": "0066_donated_document_lines",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1800293100000,
+      "tag": "0067_workflow_rejected_notice",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1800303100000,
+      "tag": "0068_record_versions",
+      "breakpoints": true
     }
   ]
 }

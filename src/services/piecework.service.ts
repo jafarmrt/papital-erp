@@ -1,10 +1,9 @@
 import { eq, and } from 'drizzle-orm';
 import { checkOccVersion, nextVersion } from '../lib/occHelper.js';
 import { orm, type DbExecutor, type DbTransaction } from '../db/drizzle.js';
-import { pieceworkTasks, pieceworkTaskRateHistory, pieceworkLogs, pieceworkPayrolls, productionProjects, taskCategories, workshopTaskReports } from '../db/schema.js';
+import { pieceworkTasks, pieceworkLogs, pieceworkPayrolls, productionProjects, taskCategories, workshopTaskReports } from '../db/schema.js';
 import { NotFoundError, BadRequestError, ConflictError, ForbiddenError, ValidationError } from '../errors/customErrors.js';
 import { requireStorageDate } from '../lib/storageDate.js';
-import { businessTodayIsoDate } from '../lib/businessClock.js';
 import { PieceworkPayrollService } from './piecework/payroll.service.js';
 import { lockEditableWorkLog, workLogFreeOfLivePayroll } from './piecework/workLogPayrollLink.js';
 import { auditTaskCreated, auditTaskDeleted, auditTaskRestored, auditTasksCleared, auditTasksImported, auditTaskUpdated, auditWorkLogCreated, auditWorkLogDeleted, auditWorkLogUpdated, type AuditActor } from './piecework/pieceworkAudit.js';
@@ -17,16 +16,16 @@ import { assertWorkLogParentsLive, assertWorkLogsWithinService, normalizeWorkLog
 import {
   allocatePieceworkTaskCode,
   assertPieceworkTaskCodeAvailable,
-  loadTakenPieceworkTaskNumbers,
-  markPieceworkTaskCodeTaken,
-  pieceworkTaskCodeConflictError,
-  pieceworkTaskCodeKey,
   toPieceworkTaskCodeError,
 } from './piecework/taskCode.js';
 import { money } from '../lib/money.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../lib/financialDecimal.js';
 import { parsePieceworkRate } from '../lib/piecework/pieceworkRate.js';
+import { taskImportCounts, type TaskImportPreview } from '../lib/piecework/taskImport.js';
+import { applyTaskImport, planTaskImport, previewOfTaskImport, type TaskImportFile } from './piecework/taskExcelImport.js';
+import { recordTaskRateHistory } from './piecework/taskRateHistory.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
+import { assertRecordVersion, recordVersionConflict } from './recordVersion.js';
 
 // خواندن‌ها و چرخه فیش حقوقی در src/services/piecework/ (لایه سرویس روت piecework.routes.ts)
 export { PieceworkReadService, type TaskListFilters, type WorkLogListFilters } from './piecework/pieceworkRead.service.js';
@@ -53,6 +52,7 @@ export interface UpdatePieceworkTaskInput {
   unit?: string;
   description?: string;
   isActive?: boolean;
+  version?: number;
   reason?: string;
   userId?: number;
   username?: string;
@@ -70,11 +70,14 @@ function requireTaskRate(raw: unknown): string | undefined {
   return parsed.value;
 }
 
-/** ردیفی از فایل اکسل که ثبت نشد، با شماره ردیف (از ۱) و دلیل فارسی */
-export interface TaskImportRowError {
-  row: number;
-  title: string;
-  message: string;
+export interface TaskImportResult {
+  createdCount: number;
+  updatedCount: number;
+  unchangedCount: number;
+  removedCount: number;
+  totalProcessed: number;
+  /** ردیفی از فایل اکسل که ثبت نشد، با شماره ردیف (از ۱) و دلیل فارسی */
+  errors: Array<{ row: number; title: string; message: string }>;
 }
 
 // v10.2.35: its own transaction completes the request's resubmission key in the same commit (`idempotentTransaction`)
@@ -88,39 +91,8 @@ async function inWriteTransaction<T>(externalTx: DbTransaction | undefined, fn: 
 }
 
 export class PieceworkService {
-  /**
-   * Helper to record task rate history
-   */
-  static async recordTaskRateHistory(
-    data: {
-      taskId: number;
-      taskCode?: string;
-      taskTitle?: string;
-      oldRate?: DecimalValue;
-      newRate: DecimalValue;
-      changeType: 'create' | 'rate_change' | 'excel_import' | 'title_change' | 'archived' | 'restored';
-      reason?: string;
-      userId?: number;
-      username?: string;
-    },
-    executor: DbExecutor = orm
-  ) {
-    // v7.0.134 (TD-232): تاریخ اعمال نرخ میلادی ISO (پیش‌تر «۱۴۰۵/۰۷/۱۱» با ارقام فارسی و ساعت سرور)
-    const today = await businessTodayIsoDate();
-    // OBS-R2-50: a history row that cannot be written refuses the write it records (it was swallowed in a savepoint)
-    await executor.insert(pieceworkTaskRateHistory).values({
-      taskId: data.taskId,
-      taskCode: data.taskCode || '',
-      taskTitle: data.taskTitle || '',
-      oldRate: money(data.oldRate || 0),
-      newRate: money(data.newRate || 0),
-      changeType: data.changeType,
-      reason: data.reason || '',
-      changedByUserId: data.userId || null,
-      changedByUsername: data.username || 'سیستم',
-      effectiveDate: today,
-    });
-  }
+  /** The task rate history row; written by `recordTaskRateHistory` in `./piecework/taskRateHistory.ts` */
+  static readonly recordTaskRateHistory = recordTaskRateHistory;
 
   /**
    * Creates a new piecework task
@@ -201,6 +173,8 @@ export class PieceworkService {
       if (!existing) {
         throw new NotFoundError('عنوان کاری یافت نشد');
       }
+
+      assertRecordVersion(existing, input.version, `عنوان کاری «${existing.title}»`);
 
       const oldRate = money(existing.defaultRate ?? 0);
       const requestedRate = requireTaskRate(input.defaultRate);
@@ -365,187 +339,49 @@ export class PieceworkService {
     return (taskDef && taskDef.defaultRate != null) ? taskDef.defaultRate : 0;
   }
 
-  /**
-   * Imports piecework tasks from Excel rows
-   */
+  /** v12 full review, package 5: what the task Excel file would do, row by row; nothing is written */
+  static async previewTaskImport(file: TaskImportFile): Promise<TaskImportPreview> {
+    return previewOfTaskImport(await planTaskImport(orm, file, false), file.mode ?? 'upsert');
+  }
+
+  /** Imports piecework tasks from Excel rows (the plan in `./piecework/taskExcelImport.ts`) */
   static async importTasksFromExcel(
-    data: {
-      rows: Array<Record<string, unknown>>;
-      mode?: 'upsert' | 'replace' | 'append';
+    data: TaskImportFile & {
+      /** the fingerprint of the preview the user confirmed; a file that would now do something else is refused */
+      previewed?: string;
       userId?: number;
       username?: string;
     },
     executor: DbExecutor = orm,
     actor: AuditActor = {}
-  ): Promise<{
-    createdCount: number;
-    updatedCount: number;
-    totalProcessed: number;
-    errors: TaskImportRowError[];
-  }> {
-    const { rows, mode = 'upsert', userId, username } = data;
+  ): Promise<TaskImportResult> {
+    const { rows, mode = 'upsert', rowNumbers, previewed, userId, username } = data;
     if (!Array.isArray(rows) || rows.length === 0) {
-      throw new BadRequestError('لیست ردیف‌های واردات اکسل خالی است');
+      throw new BadRequestError('فهرست ردیف‌های فایل اکسل خالی است');
     }
 
     // TD-246: ورود اکسل یکجاست؛ ردیفی که کد تکراری دارد کل فایل را رد می‌کند و هیچ ردیفی ثبت نمی‌شود
     // (روی تراکنش فراخواننده، savepoint)
     const importRows = async (tx: DbTransaction) => {
-      const result = await PieceworkService.importTaskRows(rows, mode, userId, username, tx);
-      await auditTasksImported(tx, { createdCount: result.createdCount, updatedCount: result.updatedCount, mode }, { ...actor, userId: actor.userId ?? userId, username: actor.username || username });
-      return result;
+      const plan = await planTaskImport(tx, { rows, mode, rowNumbers }, true);
+      const preview = previewOfTaskImport(plan, mode);
+      if (previewed !== undefined && previewed !== preview.fingerprint) {
+        throw new ConflictError('پس از پیش‌نمایش، عناوین کاری در سامانه عوض شده است. چیزی ثبت نشد؛ پیش‌نمایش تازه را ببینید و دوباره تأیید کنید.', undefined, 'PIECEWORK_TASK_IMPORT_CHANGED');
+      }
+      await applyTaskImport(tx, plan, mode, { userId, username });
+      const counts = taskImportCounts(preview);
+      await auditTasksImported(tx, preview, mode, { ...actor, userId: actor.userId ?? userId, username: actor.username || username });
+      return {
+        createdCount: counts.created,
+        updatedCount: counts.updated,
+        unchangedCount: counts.unchanged,
+        removedCount: counts.removed,
+        totalProcessed: counts.created + counts.updated,
+        errors: preview.rows.filter(r => r.action === 'refused').map(r => ({ row: r.row, title: r.title, message: r.error ?? '' })),
+      };
     };
     // v10.2.35 (#353 review L1): its own transaction completes the request's resubmission key in the same commit
     return executor === orm ? await idempotentTransaction(importRows) : await executor.transaction(importRows);
-  }
-
-  /**
-   * بدنه ورود اکسل (درون تراکنش). کلید کد همان lower(btrim(code)) ایندکس uq_ptask_code_active است.
-   * - upsert / replace: ردیفی که کدش (یا در نبود کد، عنوانش) با عنوان فعال یا ردیف قبلی همین فایل یکی است،
-   *   همان عنوان را به‌روز می‌کند؛ کد عنوان عوض نمی‌شود.
-   * - append: ردیفی که کدش مال عنوان فعال یا ردیف قبلی همین فایل است با ConflictError رد می‌شود (نه درج تکراری)؛
-   *   ردیف بدون کد مانند قبل عنوان جدید با کد خودکار می‌سازد.
-   */
-  private static async importTaskRows(
-    rows: Array<Record<string, unknown>>,
-    mode: 'upsert' | 'replace' | 'append',
-    userId: number | undefined,
-    username: string | undefined,
-    executor: DbExecutor
-  ): Promise<{
-    createdCount: number;
-    updatedCount: number;
-    totalProcessed: number;
-    errors: TaskImportRowError[];
-  }> {
-    if (mode === 'replace') {
-      await executor.update(pieceworkTasks).set({ isDeleted: 1 }).where(eq(pieceworkTasks.isDeleted, 0));
-    }
-
-    const existingTasks = await executor.select().from(pieceworkTasks).where(eq(pieceworkTasks.isDeleted, 0));
-    const taskByCode = new Map(existingTasks.map(t => [pieceworkTaskCodeKey(t.code), t]));
-    const codesCreatedInFile = new Set<string>();
-    const taskByTitle = new Map(existingTasks.map(t => [t.title?.trim().toLowerCase(), t]));
-
-    let createdCount = 0;
-    let updatedCount = 0;
-    const errors: TaskImportRowError[] = [];
-    const addedCategories = new Set<string>();
-
-    // TD-243: کد خودکار از توالی اتمیک؛ شماره‌های گرفته‌شده شامل عناوین حذف‌شده هم هست
-    let takenCodeNumbers: Set<string> | null = null;
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const title = String(row.title || row['عنوان'] || row['عنوان کار'] || row['عنوان کاری'] || '').trim();
-      if (!title) continue;
-
-      let code = String(row.code || row['کد'] || row['کد کار'] || row['کد کاری'] || '').trim();
-      const category = String(row.category || row['دسته'] || row['دسته‌بندی'] || row['گروه'] || 'سایر').trim();
-      // v9.0.279 (TD-813): نرخ متن یا منفی ردیف را ثبت نمی‌کند و در خطاهای ورود فهرست می‌شود (پیش‌تر «abc» صفر و «-1000» منفی ذخیره می‌شد)
-      const parsedRate = parsePieceworkRate(row.defaultRate || row['نرخ'] || row['نرخ پایه'] || row['نرخ پیش‌فرض'] || row['دستمزد'], 'نرخ پایه');
-      if (!parsedRate.ok) {
-        errors.push({ row: i + 1, title, message: parsedRate.message });
-        continue;
-      }
-      const defaultRate = money(parsedRate.value ?? 0);
-      const unit = String(row.unit || row['واحد'] || row['واحد سنجش'] || 'عدد').trim();
-      const description = String(row.description || row['توضیحات'] || '').trim();
-
-      if (category && category !== 'سایر') {
-        addedCategories.add(category);
-      }
-
-      const codeOwner = code ? taskByCode.get(pieceworkTaskCodeKey(code)) : undefined;
-      if (codeOwner && mode === 'append') {
-        const where = codesCreatedInFile.has(pieceworkTaskCodeKey(code)) ? ' (در ردیف دیگری از همین فایل)' : '';
-        const base = pieceworkTaskCodeConflictError(code, codeOwner.title);
-        throw new ConflictError(`ردیف ${i + 1} فایل اکسل${where}: ${base.message} هیچ ردیفی ثبت نشد.`, { code, row: i + 1 });
-      }
-      const existing = codeOwner || taskByTitle.get(title.toLowerCase());
-
-      if (existing && mode !== 'append') {
-        const oldRate = money(existing.defaultRate ?? 0);
-        await executor.update(pieceworkTasks).set({
-          title,
-          category,
-          defaultRate,
-          unit,
-          description: description || existing.description,
-          isActive: 1,
-          isDeleted: 0
-        }).where(eq(pieceworkTasks.id, existing.id));
-        updatedCount++;
-
-        const rateChanged = !oldRate.equals(defaultRate);
-        if (rateChanged || existing.title !== title) {
-          await PieceworkService.recordTaskRateHistory({
-            taskId: existing.id,
-            taskCode: existing.code,
-            taskTitle: title,
-            oldRate,
-            newRate: defaultRate,
-            changeType: 'excel_import',
-            reason: rateChanged ? `تغییر نرخ پایه از اکسل (${oldRate.toLocaleString()} -> ${defaultRate.toLocaleString()})` : 'به‌روزرسانی عنوان از اکسل',
-            userId,
-            username
-          }, executor);
-        }
-      } else {
-        if (!code) {
-          // کد فقط برای ردیفی که واقعاً درج می‌شود تخصیص می‌یابد (ردیف به‌روزشده شماره توالی مصرف نمی‌کند)
-          takenCodeNumbers ??= await loadTakenPieceworkTaskNumbers(executor);
-          code = await allocatePieceworkTaskCode(executor, takenCodeNumbers);
-        }
-        let inserted: typeof pieceworkTasks.$inferSelect;
-        try {
-          [inserted] = await executor.insert(pieceworkTasks).values({
-            code,
-            title,
-            category,
-            defaultRate,
-            unit,
-            description,
-            isActive: 1,
-            isDeleted: 0
-          }).returning();
-        } catch (err) {
-          throw toPieceworkTaskCodeError(err, code);
-        }
-        createdCount++;
-        if (takenCodeNumbers) markPieceworkTaskCodeTaken(takenCodeNumbers, code);
-        taskByCode.set(pieceworkTaskCodeKey(code), inserted);
-        codesCreatedInFile.add(pieceworkTaskCodeKey(code));
-        taskByTitle.set(title.toLowerCase(), inserted);
-
-        await PieceworkService.recordTaskRateHistory({
-          taskId: inserted.id,
-          taskCode: inserted.code,
-          taskTitle: inserted.title,
-          oldRate: 0,
-          newRate: Number(inserted.defaultRate) || 0,
-          changeType: 'excel_import',
-          reason: 'ورود از فایل اکسل',
-          userId,
-          username
-        }, executor);
-      }
-    }
-
-    // OBS-R2-50: a category that cannot be written refuses the import (a swallowed error left the transaction aborted)
-    for (const catName of addedCategories) {
-      await executor.insert(taskCategories).values({
-        name: catName,
-        description: 'دسته‌بندی کاری ایجادشده از طریق واردات اکسل'
-      }).onConflictDoNothing();
-    }
-
-    return {
-      createdCount,
-      updatedCount,
-      totalProcessed: createdCount + updatedCount,
-      errors
-    };
   }
 
   /**
@@ -676,21 +512,23 @@ export class PieceworkService {
    */
   static async updateCategory(
     idOrName: string | number,
-    data: { name: string; description?: string },
+    data: { name: string; description?: string; version?: number | null },
     executor: DbExecutor = orm
   ): Promise<{ id: number | null; name: string }> {
     const newName = String(data.name).trim();
     if (!newName) {
       throw new BadRequestError('نام دسته‌بندی الزامی است');
     }
+    if (executor === orm) return idempotentTransaction(tx => PieceworkService.updateCategory(idOrName, data, tx));
 
     let oldName = '';
     let targetId: number | null = null;
 
     if (!isNaN(Number(idOrName)) && Number(idOrName) > 0) {
       const numId = Number(idOrName);
-      const [existing] = await executor.select().from(taskCategories).where(eq(taskCategories.id, numId));
+      const [existing] = await executor.select().from(taskCategories).where(eq(taskCategories.id, numId)).for('update');
       if (existing) {
+        assertRecordVersion(existing, data.version, `دسته‌بندی «${existing.name}»`);
         oldName = existing.name;
         targetId = existing.id;
         await executor.update(taskCategories).set({
@@ -700,8 +538,11 @@ export class PieceworkService {
       }
     } else {
       oldName = decodeURIComponent(String(idOrName)).trim();
-      const [existingByName] = await executor.select().from(taskCategories).where(eq(taskCategories.name, oldName));
+      const [existingByName] = await executor.select().from(taskCategories).where(eq(taskCategories.name, oldName)).for('update');
       if (existingByName) {
+        // a deleted record is not in the list: its name comes from the titles that still use it (version null), and the save revives it
+        const unseen = existingByName.isDeleted === 1 && data.version === null;
+        if (!unseen) assertRecordVersion(existingByName, data.version, `دسته‌بندی «${existingByName.name}»`);
         targetId = existingByName.id;
         await executor.update(taskCategories).set({
           name: newName,
@@ -709,6 +550,10 @@ export class PieceworkService {
           isDeleted: 0
         }).where(eq(taskCategories.id, existingByName.id));
       } else {
+        // a name with no record is in the list only while a title uses it; none left: a colleague renamed it meanwhile
+        const titles = await executor.select({ id: pieceworkTasks.id }).from(pieceworkTasks)
+          .where(eq(pieceworkTasks.category, oldName)).orderBy(pieceworkTasks.id).for('update');
+        if (data.version !== undefined && titles.length === 0) throw recordVersionConflict(`دسته‌بندی «${oldName}»`, { expectedVersion: data.version });
         const [inserted] = await executor.insert(taskCategories).values({
           name: newName,
           description: data.description ? String(data.description).trim() : ''

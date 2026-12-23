@@ -4,6 +4,7 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { crmActivities, crmLeads } from '../../db/schema.js';
 import { containsLikePattern } from '../../lib/sqlLike.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * بسته ۹ (مشتریان و CRM) — اعتبارسنجی ورودی پرونده فروش در مسیر واقعی Express؛ روی کد پیشین قرمز است.
@@ -53,7 +54,7 @@ export async function runCrmLeadInputTests(shouldRun: (id: string, ...extra: str
     const leadId = Number(ok.body?.id);
     if (leadId) {
       for (const [label, body] of [['احتمال متنی', { probability: 'abc' }], ['وضعیت نامعتبر', { status: 'bar' }], ['مرحله نامعتبر', { stage: 'foo' }]] as Array<[string, Record<string, unknown>]>) {
-        const res = await send(request(app).put(`/api/crm/leads/${leadId}`)).send(body);
+        const res = await send(request(app).put(`/api/crm/leads/${leadId}`)).send(await openedNow(`/api/crm/leads/${leadId}`, body));
         if (res.status !== 400 && res.status !== 422) wrong.push(`edit with ${label}: ${res.status}`);
       }
       const [after] = await orm.select({ probability: crmLeads.probability, stage: crmLeads.stage, status: crmLeads.status }).from(crmLeads).where(eq(crmLeads.id, leadId));

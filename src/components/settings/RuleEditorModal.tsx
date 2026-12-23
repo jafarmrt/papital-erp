@@ -20,6 +20,7 @@ export interface RuleCondition {
 
 export interface RuleFormData {
   id?: number;
+  version?: number;
   name: string;
   description: string;
   eventType: string;
@@ -69,6 +70,7 @@ export function RuleEditorModal({ isOpen, onClose, onSave, initialRule }: RuleEd
     if (initialRule) {
       setFormData({
         id: initialRule.id,
+        version: initialRule.version,
         name: initialRule.name || '',
         description: initialRule.description || '',
         eventType: initialRule.eventType || 'InvoiceApproved',

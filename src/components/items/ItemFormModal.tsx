@@ -4,6 +4,7 @@ import { ItemBasicForm } from './form/ItemBasicForm';
 import { ItemWarehouseStockForm } from './form/ItemWarehouseStockForm';
 import { ItemSpecificationsForm } from './form/ItemSpecificationsForm';
 import { ItemProductCardForm } from './form/ItemProductCardForm';
+import { ItemUnitChangeConfirm } from './form/ItemUnitChangeConfirm';
 import { DialogLayer } from '../common/DialogLayer';
 
 export function ItemFormModal(props: ItemFormModalProps) {
@@ -28,6 +29,9 @@ export function ItemFormModal(props: ItemFormModalProps) {
     rawNum,
     setRawNum,
     isSaving,
+    unitChange,
+    unitConfirmed,
+    setUnitConfirmed,
     handleCategoryChange,
     handleReserveProductCode,
     handleReserveRawCode,
@@ -85,6 +89,7 @@ export function ItemFormModal(props: ItemFormModalProps) {
               onReserveRawCode={handleReserveRawCode}
               productSerialReserved={productSerialReserved}
               rawSerialReserved={rawSerialReserved}
+              unitNotice={unitChange && <ItemUnitChangeConfirm change={unitChange} confirmed={unitConfirmed} onConfirm={setUnitConfirmed} />}
             />
 
             {canEnterOpeningStock && (

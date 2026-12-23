@@ -97,8 +97,11 @@ export interface ItemImportSummary {
   rows: number;
   createdCount: number;
   updatedCount: number;
+  unchangedCount: number;
   pricesCount: number;
   errorCount: number;
+  /** v12 (package 5): whether the user let the file change the stock of existing items */
+  stockApplied: boolean;
   stockAdjustmentMovements: number;
   /** v9.0.206 (TD-663): سند افتتاحیه کل فایل و تعداد کالاهای آن */
   openingVoucherId?: number | null;
@@ -112,7 +115,7 @@ export async function logItemImportSummary(tx: DbExecutor, actor: ItemImportAudi
     tx,
     action: 'IMPORT',
     entity: 'ورود اطلاعات اکسل',
-    description: `ورود جامع اطلاعات از اکسل (${summary.rows} ردیف): ${summary.createdCount} کالای جدید، ${summary.updatedCount} کالای به‌روزرسانی شده، ${summary.pricesCount} قیمت و ${summary.errorCount} خطا.`,
+    description: `ورود جامع اطلاعات از اکسل (${summary.rows} ردیف): ${summary.createdCount} کالای جدید، ${summary.updatedCount} کالای به‌روزرسانی شده، ${summary.unchangedCount} کالای بی‌تغییر، ${summary.pricesCount} قیمت و ${summary.errorCount} خطا.`,
     details: { ...summary },
   });
 }

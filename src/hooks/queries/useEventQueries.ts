@@ -55,6 +55,7 @@ export interface OutboxStats {
 
 export interface ActionRule {
   id: number;
+  version: number;
   name: string;
   description: string;
   eventType: string;

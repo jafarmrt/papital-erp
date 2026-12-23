@@ -35,6 +35,7 @@ export interface Item {
 
 export interface PendingMaterial {
   id: number;
+  version: number;
   code: string;
   name: string;
   unit: string;
@@ -90,11 +91,28 @@ export interface StatInfo {
 
 export interface Category {
   id: number;
+  version: number;
   name: string;
   prefix: string;
   type: string;
   defaultUnit?: string;
   default_unit?: string;
+}
+
+/** The category window; `version` is the edited category's, absent for a new one */
+export interface CategoryForm {
+  name: string;
+  prefix: string;
+  type: string;
+  defaultUnit: string;
+  version?: number;
+}
+
+/** The warehouse window; `version` is the edited warehouse's, absent for a new one */
+export interface WarehouseForm {
+  name: string;
+  code: string;
+  version?: number;
 }
 
 export interface ItemPrice {
