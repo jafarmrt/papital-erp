@@ -26,12 +26,14 @@ interface LedgerCheckPanelProps {
   texts: LedgerCheckTexts;
   /** a foreign document without a rate is left out of the report; an old one may have a voucher */
   hasUnconverted?: boolean;
+  /** the report is of the end of one day (the stock value), not of a range */
+  ofDay?: boolean;
 }
 
 const TH = 'px-3 py-1.5 text-[11px] font-black whitespace-nowrap';
 const TD = 'px-3 py-1.5 whitespace-nowrap';
 
-function VoidedTable({ voided, title, money }: { voided: ReportLedgerCheck['voided']; title: string; money: ReportMoney }) {
+function VoidedTable({ voided, title, place, money }: { voided: ReportLedgerCheck['voided']; title: string; place: string; money: ReportMoney }) {
   return (
     <div className="mt-2 rounded-lg border border-current/20 bg-white/70 dark:bg-slate-900/40">
       <p className="px-3 py-1.5 font-bold">
@@ -44,7 +46,7 @@ function VoidedTable({ voided, title, money }: { voided: ReportLedgerCheck['void
           <thead className="border-y border-current/20">
             <tr>
               <th className={TH}>سند</th>
-              <th className={TH}>در دفتر کل این بازه ({money.label})</th>
+              <th className={TH}>{place} ({money.label})</th>
               <th className={TH}>طرف حساب</th>
               <th className={TH}>تاریخ سند</th>
               <th className={TH}>روز ابطال</th>
@@ -69,7 +71,7 @@ function VoidedTable({ voided, title, money }: { voided: ReportLedgerCheck['void
   );
 }
 
-export function LedgerCheckPanel({ ledger, unavailable, money, texts, hasUnconverted }: LedgerCheckPanelProps) {
+export function LedgerCheckPanel({ ledger, unavailable, money, texts, hasUnconverted, ofDay }: LedgerCheckPanelProps) {
   if (unavailable === 'filtered') {
     return (
       <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 px-1">
@@ -83,6 +85,7 @@ export function LedgerCheckPanel({ ledger, unavailable, money, texts, hasUnconve
   // a voided document and another reason can cancel each other out: that is no match
   const matched = small(ledger.difference) && small(ledger.unexplained);
   const { voided } = ledger;
+  const place = ofDay ? 'در دفتر کل تا این روز' : 'در دفتر کل این بازه';
   const accounts = ledger.accounts.map(a => `${formatPersianCode(a.code)} ${a.name}`).join('، ');
   return (
     <div className={`text-xs rounded-xl px-4 py-2 border ${matched
@@ -100,9 +103,10 @@ export function LedgerCheckPanel({ ledger, unavailable, money, texts, hasUnconve
       </p>
       {voided.rows.length > 0 && (
         <p className="mt-1">
-          این گزارش سند باطل‌شده را از روز خود سند برمی‌دارد، ولی دفتر کل آن روز را نگه می‌دارد و برگشت سند را در روز ابطال ثبت می‌کند؛ پس ابطال در
-          ماهی دیگر، هر دو ماه را با دفتر کل متفاوت می‌کند.
-          {matched && voided.rowCount > 1 && ' در این بازه مبلغ این سندها همدیگر را خنثی می‌کنند.'}
+          {ofDay
+            ? 'این گزارش سندی را که بعداً باطل شده در هیچ روزی نمی‌شمارد، ولی دفتر کل آن را تا روز ابطال نگه می‌دارد.'
+            : 'این گزارش سند باطل‌شده را از روز خود سند برمی‌دارد، ولی دفتر کل آن روز را نگه می‌دارد و برگشت سند را در روز ابطال ثبت می‌کند؛ پس ابطال در ماهی دیگر، هر دو ماه را با دفتر کل متفاوت می‌کند.'}
+          {matched && voided.rowCount > 1 && ` ${ofDay ? 'تا این روز' : 'در این بازه'} مبلغ این سندها همدیگر را خنثی می‌کنند.`}
         </p>
       )}
       <p className="mt-1">
@@ -111,7 +115,7 @@ export function LedgerCheckPanel({ ledger, unavailable, money, texts, hasUnconve
         {!small(ledger.unexplained) && hasUnconverted && ' سند ارزی بی نرخ هم در گزارش نیست، ولی ممکن است در دفتر کل ردیف داشته باشد.'}
         {accounts && ` حساب‌ها: ${accounts}.`}
       </p>
-      {voided.rows.length > 0 && <VoidedTable voided={voided} title={matched ? 'سندهای باطل‌شده در دفتر کل این بازه' : 'سندهای باطل‌شده در این تفاوت'} money={money} />}
+      {voided.rows.length > 0 && <VoidedTable voided={voided} title={matched ? `سندهای باطل‌شده ${place}` : 'سندهای باطل‌شده در این تفاوت'} place={place} money={money} />}
     </div>
   );
 }

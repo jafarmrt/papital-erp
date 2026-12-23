@@ -1,0 +1,102 @@
+import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import type { InventoryCostKind, InventoryLastCost } from '../../lib/reports/inventoryValueReport.js';
+import { createKardexReplayer, replayKardexWac, type KardexReplayRow } from './kardexReplay.js';
+import type { LedgerWarehouseRef } from './warehouseResolver.js';
+
+/**
+ * v12: one item's stock and weighted average cost at the end of a day, from its whole Kardex.
+ *
+ * - The quantity counts the rows up to the day that are a movement: no voided row and no reversal of one, the ledger rule of
+ *   the stock checks (`LEDGER_ROW_FILTER`). So a document entered again with its own day after a void counts once, also on
+ *   the days before the void.
+ * - The cost is the replay of the live engine (`createKardexReplayer`, registration order) over the rows up to the day. A
+ *   voided row and its reversal go in together once both days have come, as the engine did them, so today's cost is the one
+ *   on the item's card; before the day of the void neither goes in.
+ * - An item no movement ever gave a cost keeps the one typed on its card, as the replay does (TD-136). One that got its
+ *   first cost after the day has none on that day, as the ledger has none for it.
+ */
+export interface KardexDayRow extends KardexReplayRow {
+  itemId: number;
+  /** ISO day */
+  day: string;
+  location: string | null;
+  isOpening: boolean;
+}
+
+export interface StockDayValue {
+  /** places with a balance on the day; `null` for one that names no warehouse */
+  places: Array<{ warehouse: LedgerWarehouseRef | null; quantity: FinancialDecimal }>;
+  unitCost: FinancialDecimal;
+  lastCost: InventoryLastCost | null;
+  /** ISO day of the last movement out and of the first one in, transfers between warehouses aside */
+  lastOut: string | null;
+  firstIn: string | null;
+}
+
+const isIn = (row: KardexDayRow) => row.type === 'in' || row.type === 'transfer_in';
+const isOut = (row: KardexDayRow) => row.type === 'out' || row.type === 'transfer_out';
+const isTransfer = (row: KardexDayRow) => row.documentType === 'transfer' || row.type.startsWith('transfer_');
+
+/** the kind of cost a movement brings; none for one that comes back at its own earlier cost (a return, a released material) */
+function costKindOf(row: KardexDayRow): InventoryCostKind | null {
+  if (row.documentType === 'receipt' || row.documentType === 'purchase') return 'purchase';
+  if (row.documentType === 'production_receipt') return 'production';
+  if (row.documentType === 'audit') return row.isOpening ? 'opening' : 'count';
+  return null;
+}
+
+/** `rows`: every Kardex row of the item, voided and later ones too, in registration order */
+export function stockDayValue(
+  item: { wac: string | null },
+  rows: KardexDayRow[],
+  asOf: string,
+  resolve: (raw: unknown) => LedgerWarehouseRef | null,
+): StockDayValue {
+  const byId = new Map(rows.map(row => [row.id, row]));
+  const originalOf = (row: KardexDayRow) => (row.reversalOfId === null ? undefined : byId.get(row.reversalOfId));
+  const voidedOn = new Map<number, string>();
+  for (const row of rows) {
+    if (row.isDeleted !== 1 && row.reversalOfId !== null) voidedOn.set(row.reversalOfId, row.day);
+  }
+  const replayer = createKardexReplayer(rows, 0);
+
+  const places = new Map<number | null, { warehouse: LedgerWarehouseRef | null; quantity: FinancialDecimal }>();
+  let unitCost = fin(0);
+  let lastCost: InventoryLastCost | null = null;
+  let lastOut: string | null = null;
+  let firstIn: string | null = null;
+
+  for (const row of rows) {
+    if (row.day > asOf || !replayer.counts(row)) continue;
+    const original = originalOf(row);
+    if (row.isDeleted === 1) {
+      // a voided row goes in with its reversal
+      if ((voidedOn.get(row.id) ?? '') > asOf) continue;
+    } else if (original?.isDeleted === 1 && original.day > asOf) continue;
+    const step = replayer.apply(row);
+    if (step) unitCost = step.wac;
+    // a voided row and its reversal cancel out and are no movement
+    if (row.isDeleted === 1 || original?.isDeleted === 1) continue;
+
+    const quantity = isIn(row) ? fin(row.quantity) : fin(row.quantity).negate();
+    const warehouse = resolve(row.location);
+    const place = places.get(warehouse?.id ?? null) ?? { warehouse, quantity: fin(0) };
+    places.set(warehouse?.id ?? null, { warehouse, quantity: place.quantity.add(quantity) });
+    if (isTransfer(row)) continue;
+    if (isOut(row)) {
+      if (lastOut === null || row.day > lastOut) lastOut = row.day;
+      continue;
+    }
+    if (firstIn === null || row.day < firstIn) firstIn = row.day;
+    const kind = row.reversalOfId === null && fin(row.unitPrice ?? 0).isPositive() ? costKindOf(row) : null;
+    if (kind) lastCost = { kind, date: row.day, ref: row.documentRef };
+  }
+
+  if (!unitCost.isPositive()) {
+    // the cost typed on the card stands only for an item that never got one from a movement
+    const everCosted = replayKardexWac(rows, 0).wac.isPositive();
+    unitCost = everCosted ? fin(0) : fin(item.wac ?? 0);
+    lastCost = unitCost.isPositive() ? { kind: 'item_card', date: null, ref: null } : null;
+  }
+  return { places: [...places.values()].filter(place => !place.quantity.isZero()), unitCost, lastCost, lastOut, firstIn };
+}
