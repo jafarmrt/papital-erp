@@ -12,6 +12,7 @@ import {
   inFiscalSandbox, runCase, sandboxAdminClient, sandboxClientWith, type ShouldRun, yearBounds,
 } from './fiscalClosingTests.js';
 import { brief, codeOf, ok } from './receiptsOnInvoicesV11Tests.js';
+import { importItemFile } from '../fixtures/itemImport.js';
 
 /**
  * v11 phase 6.1j: one path for opening stock and the stock details of the independent evaluation (S4, S7, S8, S9, S13,
@@ -160,7 +161,7 @@ export async function runStockPathsV11Tests(shouldRun: ShouldRun): Promise<TestC
       // a raw material code of the import's pattern (RAW_MATERIAL_CODE_PATTERN)
       const excelCode = `XL${String(Date.now()).slice(-6)}-12`;
       const controlCode = `XL${String(Date.now()).slice(-6)}-11`;
-      const excel = await definer.post('/api/items/unified-import', { rows: [
+      const excel = await importItemFile(definer.post, { rows: [
         { 'کد کالا': controlCode, 'نام محصول': `کالای اکسل ۶.۱ج بی موجودی ${Date.now()}`, 'نوع': 'ماده اولیه', 'میانگین موزون بها': 1000 },
         { 'کد کالا': excelCode, 'نام محصول': `کالای اکسل ۶.۱ج ${Date.now()}`, 'نوع': 'ماده اولیه', 'میانگین موزون بها': 1000, 'موجودی کل': 5 },
       ] });
@@ -385,7 +386,7 @@ export async function runStockPathsV11Tests(shouldRun: ShouldRun): Promise<TestC
       const receipt = await stockDoc(admin, { docType: 'receipt', inOut: 'in', date: today, location: main, buyer_name: supplier.name, partyId: supplier.id, items: [{ itemId: material.id, quantity: 2, unit_price: 1000 }] });
       const voided = await admin.del(`/api/documents/${receipt}`);
       if (!ok(voided)) throw new Error(`setup: voiding the receipt returned ${brief(voided)}`);
-      const excel = await admin.post('/api/items/unified-import', { rows: [{ 'کد کالا': material.code, 'نام محصول': material.name, 'نوع کالا': 'محصول نهایی' }] });
+      const excel = await importItemFile(admin.post, { rows: [{ 'کد کالا': material.code, 'نام محصول': material.name, 'نوع کالا': 'محصول نهایی' }] });
       const [after] = await orm.select({ type: items.type }).from(items).where(eq(items.id, material.id));
       const errors = (excel.body?.errors ?? []) as Array<{ message?: string }>;
       if (excel.status !== 200 || after.type !== 'product' || errors.length > 0) problems.push(`the type change after the only receipt was voided returned ${brief(excel)}, type ${after.type}`);

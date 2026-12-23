@@ -10,7 +10,7 @@ import {
 import { ItemPricingService, type PriceItemRecord } from './items/itemPricing.service.js';
 import { ItemCatalogService } from './items/itemCatalog.service.js';
 import type { ItemImportPermissions } from '../lib/items/itemImportPermissions.js';
-import type { ItemImportActor } from './items/itemExcelImport.js';
+import type { ItemImportActor, ItemImportOptions } from './items/itemExcelImport.js';
 
 export type {
   ReservedItemDetail,
@@ -55,7 +55,8 @@ export class ItemsService {
     typeFilter: string | undefined,
     req: { user?: ItemImportActor },
     permissions: ItemImportPermissions,
+    options: ItemImportOptions = {},
   ) {
-    return ItemCatalogService.processUnifiedImport(rows, typeFilter, req, permissions);
+    return ItemCatalogService.processUnifiedImport(rows, typeFilter, req, permissions, options);
   }
 }

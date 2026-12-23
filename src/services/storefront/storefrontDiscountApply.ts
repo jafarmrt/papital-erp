@@ -131,3 +131,8 @@ export async function releaseDiscount(executor: DbExecutor, orderId: number): Pr
   await executor.update(storefrontDiscountRedemptions).set({ releasedAt: sql`now()` })
     .where(and(eq(storefrontDiscountRedemptions.orderId, orderId), isNull(storefrontDiscountRedemptions.releasedAt)));
 }
+
+/** v12: an order that ended by itself and was revived uses its code again, whatever its limit is by now: its price was promised */
+export async function reuseDiscount(executor: DbExecutor, orderId: number): Promise<void> {
+  await executor.update(storefrontDiscountRedemptions).set({ releasedAt: null }).where(eq(storefrontDiscountRedemptions.orderId, orderId));
+}

@@ -186,11 +186,12 @@ export function uploadVideoPoster(assetId: number, poster: VideoPoster): Promise
 
 /**
  * v10.0.247 (N-05 PR 3): replaces a file with a better version of the same kind (`PUT /media/assets/:id/content`, raw
- * body like an upload); title, description, tags, order and cover are kept by the server.
+ * body like an upload); title, description, tags, order and cover are kept by the server. `confirmUse` (v12, package 6):
+ * the user was told where the site uses the file and went on.
  */
-export function replaceMediaFileContent(assetId: number, file: File, type: string, onProgress?: (fraction: number) => void): Promise<UploadAnswer> {
+export function replaceMediaFileContent(assetId: number, file: File, type: string, confirmUse = false, onProgress?: (fraction: number) => void): Promise<UploadAnswer> {
   return sendRawFile<UploadAnswer>({
-    method: 'PUT', url: `${API_URL}/media/assets/${assetId}/content`, body: file, contentType: type, fileName: file.name, onProgress,
+    method: 'PUT', url: `${API_URL}/media/assets/${assetId}/content${confirmUse ? '?confirmUse=1' : ''}`, body: file, contentType: type, fileName: file.name, onProgress,
   });
 }
 

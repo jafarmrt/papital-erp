@@ -9,7 +9,7 @@ import { SETTLEABLE_DOCUMENT_STATUSES, type SettlementAllocationInput } from '..
 import { treasuryImportDescription, treasuryImportDuplicateKey, treasuryImportOrder, type TreasuryImportResult, type TreasuryImportRow, type TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
 import { purchaseRefKeys } from '../../lib/historyImport/purchaseRef.js';
-import { formatPersianNumber, isoToJalaliDate, toPersianDigits } from '../../utils.js';
+import { formatCurrencyLabel, formatPersianNumber, isoToJalaliDate, toPersianDigits } from '../../utils.js';
 import { toStorageDate } from '../../utils/calendarDate.js';
 import { excelInvoiceNumber } from '../../lib/historyImport/stockHistoryImport.js';
 import { TreasuryTransactionService } from '../accounting/treasury/treasuryTransaction.service.js';
@@ -212,20 +212,36 @@ async function receiptsWithPurchaseRef(tx: DbExecutor, ids: number[]): Promise<S
   return new Set(found.map(f => Number(f.id)));
 }
 
+/** A receipt that names an invoice of its customer in another currency does not go to another invoice without a word */
+async function assertNamedInvoiceCurrency(tx: DbExecutor, row: TreasuryImportRow, invoiceId: number, currency: string): Promise<void> {
+  const [invoice] = await tx.select({ partyId: documents.partyId, currency: documents.currency }).from(documents)
+    .where(and(eq(documents.id, invoiceId), eq(documents.isDeleted, 0)));
+  const invoiceCurrency = (invoice?.currency ?? '').trim().toUpperCase() || 'IRR';
+  if (invoice?.partyId !== row.partyId || invoiceCurrency === currency) return;
+  throw new ValidationError(
+    `ارز فاکتور «${(row.invoiceRef ?? '').trim()}» ${formatCurrencyLabel(invoiceCurrency)} است و ارز حساب این ردیف ${formatCurrencyLabel(currency)}؛ شمارهٔ فاکتور یا حساب ردیف را درست کنید. اگر هر دو درست است، شمارهٔ فاکتور را از ردیف بردارید تا مبلغ به فاکتورهای باز همان ارز برود.`,
+    { rowNo: row.rowNo },
+    'HISTORY_IMPORT_INVOICE_CURRENCY',
+  );
+}
+
 /**
- * The open documents of a customer (receipt) or supplier (payment) dated on or before the row, oldest first, with what each has left, read in the
- * import's transaction, so a document an earlier row of the same import settled shows what it still has left.
+ * The open documents of a customer (receipt) or supplier (payment) in the row's currency, dated on or before the row, oldest first, with what each
+ * has left, read in the import's transaction, so a document an earlier row of the same import settled shows what it still has left.
  */
 async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate: string, amount: string): Promise<SettlementAllocationInput[]> {
   const isReceipt = row.kind === 'receipt';
   if (!row.partyId || row.partyType !== (isReceipt ? 'customer' : 'supplier')) return [];
+  const currency = await bankCurrencyOf(tx, row.bankAccountId);
   const candidates = await tx.select({ id: documents.id }).from(documents)
     .where(and(
       eq(documents.partyId, row.partyId),
       eq(documents.isDeleted, 0),
       inArray(documents.type, isReceipt ? RECEIPT_DOCUMENT_TYPES : PAYMENT_DOCUMENT_TYPES),
       inArray(documents.status, [...SETTLEABLE_DOCUMENT_STATUSES]),
-      sql`coalesce(nullif(trim(${documents.currency}), ''), 'IRR') = 'IRR'`,
+      // v12 full review, package 5: a part is in the currency of its row, so a euro receipt goes to the euro invoices; before,
+      // it was offered the rial ones, and the row of a customer with an open rial invoice was refused
+      sql`upper(coalesce(nullif(trim(${documents.currency}), ''), 'IRR')) = ${currency}`,
       sql`${documents.date}::date <= ${isoDate}::date`,
       // v12 phase 10 (TD-1393): an open site order's proforma takes no receipt; the next document does
       notOpenSiteOrderDocument(documents.id),
@@ -233,6 +249,7 @@ async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate:
     .orderBy(asc(documents.date), asc(documents.id));
   // tool 3: a receipt that names a past sales invoice by its Excel number settles that invoice first
   const named = isReceipt ? await invoiceOfExcelRef(tx, row.invoiceRef) : null;
+  if (named !== null) await assertNamedInvoiceCurrency(tx, row, named, currency);
   if (named !== null) candidates.sort((a, b) => Number(b.id === named) - Number(a.id === named));
   if (!isReceipt) {
     // tool 6: a receipt that carries a supplier invoice number waits for the payment row that names it, so a payment
@@ -328,6 +345,25 @@ async function partnerRateOf(tx: DbExecutor, row: TreasuryImportRow): Promise<{ 
   return (await bankCurrencyOf(tx, row.bankAccountId)) === 'IRR' ? { partnerEuroRate: rate } : { exchangeRate: rate };
 }
 
+/**
+ * v12 full review, package 5: any other row on a foreign account needs the rate of its own day. Without one the row took the
+ * rate saved in the settings, today's, and since the exchange difference is posted by itself (#603) an old receipt or payment
+ * would have posted a gain or loss that never happened.
+ */
+async function accountRateOf(tx: DbExecutor, row: TreasuryImportRow): Promise<{ exchangeRate?: string }> {
+  const currency = await bankCurrencyOf(tx, row.bankAccountId);
+  if (currency === 'IRR') return {};
+  const rate = historyImportAmount(row.rate);
+  if (!rate) {
+    throw new ValidationError(
+      `حساب این ردیف ارزی است (${currency}) و نرخ همان روز را می‌خواهد: در ستون «نرخ تسعیر» همین ردیف، ریال برای هر واحد را بنویسید (بزرگ‌تر از صفر، حداکثر چهار رقم اعشار).`,
+      { rowNo: row.rowNo },
+      'HISTORY_IMPORT_FOREIGN_RATE',
+    );
+  }
+  return { exchangeRate: rate };
+}
+
 async function bankCurrencyOf(tx: DbExecutor, bankAccountId: number): Promise<string> {
   const [bank] = await tx.select({ currency: bankAccounts.currency }).from(bankAccounts).where(eq(bankAccounts.id, bankAccountId));
   return String(bank?.currency || 'IRR').trim().toUpperCase();
@@ -357,6 +393,7 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
       toBankAccountId: row.toBankAccountId,
       trackingNumber: (row.invoiceRef ?? '').trim(),
       description,
+      ...await accountRateOf(tx, row),
       ...actor,
     }, tx);
     return { created: [res.payment.transactionNumber, res.receipt.transactionNumber].filter(Boolean) as string[] };
@@ -394,7 +431,7 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
     purpose: row.purpose ?? undefined,
     contraAccountId: row.contraAccountId ?? null,
     // v12 colleague sales part B2: a partner row's rate is the bank's for a euro account, else the euro rate of its rials
-    ...(row.purpose === 'partner_account' ? await partnerRateOf(tx, row) : {}),
+    ...(row.purpose === 'partner_account' ? await partnerRateOf(tx, row) : await accountRateOf(tx, row)),
     // tool 5: a cost centre mapped to a project only applies to an expense line; a loan, an advance or an owner's
     // movement under the same cost centre takes no project
     projectId: row.projectId && row.contraAccountId && await isExpenseAccount(tx, row.contraAccountId) ? row.projectId : null,

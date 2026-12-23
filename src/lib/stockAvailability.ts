@@ -1,3 +1,5 @@
+import { reservedHereAndElsewhere, warehouseSellable } from './inventory/warehouseSellable';
+
 /**
  * Stock availability & sellable calculation helper for frontend components.
  * Consolidates inventory location checks and reservation deductions.
@@ -6,17 +8,21 @@
 export interface SellableStockResult {
   loc: number;
   total: number;
+  /** every reservation of others */
   reserved: number;
+  /** the part of `reserved` that takes from other warehouses than the chosen one (0 without a chosen warehouse) */
+  reservedElsewhere: number;
   sellable: number;
 }
 
 /**
- * Calculates sellable stock bounded by location stock and total available stock after reservations.
- * sellable = max(0, min(locationStock, totalStock - reservedStock))
+ * Sellable stock of an item row in a warehouse by the server's own rule (`warehouseSellable`, AGENTS.md §4.6): the
+ * warehouse's stock less the reservations that take from it (`reserved_by_warehouse`), at most the total less every
+ * reservation. Without a warehouse it is the total less every reservation.
  */
 export function getSellableStock(item: object | null | undefined, location: string): SellableStockResult {
   if (!item) {
-    return { loc: 0, total: 0, reserved: 0, sellable: 0 };
+    return { loc: 0, total: 0, reserved: 0, reservedElsewhere: 0, sellable: 0 };
   }
 
   // کالای ورودی از API می‌آید (کلیدهای پویای stock_<کد انبار>)؛ فیلدها با narrowing خوانده می‌شوند
@@ -38,13 +44,16 @@ export function getSellableStock(item: object | null | undefined, location: stri
 
   const total = Number(record.current_stock ?? record.currentStock ?? 0) || 0;
   const reserved = Number(record.reserved_stock ?? record.reservedStock ?? 0) || 0;
-  const availableFromTotal = Math.max(0, total - reserved);
-  const sellable = Math.max(0, Math.min(loc, availableFromTotal));
+  const held = location
+    ? reservedHereAndElsewhere(record.reserved_by_warehouse as Record<string, number> | null | undefined, location)
+    : { here: 0, elsewhere: 0 };
+  const sellable = warehouseSellable({ locationStock: loc, totalStock: total, reservedHere: held.here, reservedTotal: reserved });
 
   return {
     loc,
     total,
     reserved,
+    reservedElsewhere: held.elsewhere,
     sellable
   };
 }

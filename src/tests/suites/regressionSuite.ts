@@ -671,6 +671,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
           sourceId: 999,
           sourceRef: 'PRO-999',
           sourceTitle: 'پیش‌فاکتور آزمایشی ۹۹۹',
+          warehouseCode: 'main',
           buyerOrCustomer: 'مشتری الف',
           itemCode: 'TEST-ITEM-1',
           itemName: 'کالای تست',
@@ -688,6 +689,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
           sourceId: 888,
           sourceRef: 'PRJ-888',
           sourceTitle: 'پروژه آزمایشی ۸۸۸',
+          warehouseCode: null,
           buyerOrCustomer: 'پروژه تولید',
           itemCode: 'TEST-ITEM-1',
           itemName: 'کالای تست',
@@ -703,11 +705,16 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
     const mockStocks = { main: 3, workshop: 2 };
 
     // Standard exit without project or excluded document:
-    // Location 'main' stock = 3. Total stock = 5. Other reservations = 2. Available from total = 3.
-    // sellable = min(3, 3) = 3.
+    // Location 'main' stock = 3, of which proforma #999 takes 1. Total stock = 5. Other reservations = 2.
+    // sellable = min(3 - 1, 5 - 2) = 2 (v12, AGENTS.md §4.6; it was min(3, 3) = 3 before).
     const resStandard = ItemStockReservationService.computeSellable(mockSummary, mockStocks, { location: 'main' });
-    if (resStandard.sellable !== 3 || resStandard.reservedForOthers !== 2 || resStandard.locationStock !== 3) {
-      throw new Error(`standard sellable calculation is wrong: ${JSON.stringify(resStandard)} (expected sellable: 3)`);
+    if (resStandard.sellable !== 2 || resStandard.reservedForOthers !== 2 || resStandard.reservedElsewhere !== 0 || resStandard.locationStock !== 3) {
+      throw new Error(`standard sellable calculation is wrong: ${JSON.stringify(resStandard)} (expected sellable: 2)`);
+    }
+    // The other warehouse has 2, none of it held: min(2 - 0, 5 - 2) = 2, with the proforma's 1 held elsewhere
+    const resWorkshop = ItemStockReservationService.computeSellable(mockSummary, mockStocks, { location: 'workshop' });
+    if (resWorkshop.sellable !== 2 || resWorkshop.reservedForOthers !== 2 || resWorkshop.reservedElsewhere !== 1) {
+      throw new Error(`sellable of the warehouse without a reservation is wrong: ${JSON.stringify(resWorkshop)} (expected sellable: 2)`);
     }
 
     // Now test with larger reservation: 4 reserved for others (total 5, main 3)
@@ -724,21 +731,22 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       ]
     };
     // Total reservations = 1 + 1 + 2 = 4. Total stock = 5. Available from total = 1.
-    // Location 'main' has 3. sellable = min(3, 1) = 1.
+    // Location 'main' has 3, all held by the two proformas: sellable = min(3 - 3, 1) = 0; 'workshop': min(2, 1) = 1.
     const resHigh = ItemStockReservationService.computeSellable(mockSummaryHighReserve, mockStocks, { location: 'main' });
-    if (resHigh.sellable !== 1 || resHigh.reservedForOthers !== 4) {
-      throw new Error(`sellable calculation with a high reservation is wrong: ${JSON.stringify(resHigh)} (expected sellable: 1)`);
+    const resHighWorkshop = ItemStockReservationService.computeSellable(mockSummaryHighReserve, mockStocks, { location: 'workshop' });
+    if (resHigh.sellable !== 0 || resHigh.reservedForOthers !== 4 || resHighWorkshop.sellable !== 1) {
+      throw new Error(`sellable calculation with a high reservation is wrong: ${JSON.stringify([resHigh, resHighWorkshop])} (expected sellable: 0 and 1)`);
     }
 
     // Test excluding own proforma (Finalizing proforma #777 with 2 units)
-    // Exclude proforma #777: other reservations = 2. Available from total = 3. Location stock = 3.
-    // sellable = min(3, 3) = 3 (not 1!). Self-reservation successfully excluded.
+    // Exclude proforma #777: other reservations = 2. Available from total = 3. Location stock = 3, of which #999 takes 1.
+    // sellable = min(2, 3) = 2 (not 0!). Self-reservation successfully excluded.
     const resExclude = ItemStockReservationService.computeSellable(mockSummaryHighReserve, mockStocks, {
       location: 'main',
       excludeDocumentId: 777
     });
-    if (resExclude.sellable !== 3 || resExclude.reservedForOthers !== 2) {
-      throw new Error(`excluding the proforma's own reservation is wrong: ${JSON.stringify(resExclude)} (expected sellable: 3)`);
+    if (resExclude.sellable !== 2 || resExclude.reservedForOthers !== 2) {
+      throw new Error(`excluding the proforma's own reservation is wrong: ${JSON.stringify(resExclude)} (expected sellable: 2)`);
     }
 
     // Case 2: getSellableStock helper test
@@ -746,10 +754,11 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       id: 1,
       stocks: { main: 3, workshop: 2 },
       current_stock: 5,
-      reserved_stock: 2
+      reserved_stock: 2,
+      reserved_by_warehouse: { main: 1 }
     };
     const feRes = getSellableStock(feItem, 'main');
-    if (feRes.loc !== 3 || feRes.total !== 5 || feRes.reserved !== 2 || feRes.sellable !== 3) {
+    if (feRes.loc !== 3 || feRes.total !== 5 || feRes.reserved !== 2 || feRes.sellable !== 2) {
       throw new Error(`frontend helper getSellableStock returns invalid output: ${JSON.stringify(feRes)}`);
     }
 
@@ -7564,7 +7573,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         logIds.push(...badIds);
         violations.push('work log date 31 Mehr was accepted');
       } catch { /* انتظار: 422 */ }
-      await PieceworkService.recordTaskRateHistory({ taskId: task.id, newRate: 1000, changeType: 'create', username: 'ERP-TEST-MARKER' });
+      await PieceworkService.recordTaskRateHistory({ taskId: task.id, newRate: 1000, changeType: 'create', username: 'ERP-TEST-MARKER' }, orm);
       const [rate] = await orm.select({ d: pieceworkTaskRateHistory.effectiveDate }).from(pieceworkTaskRateHistory).where(eq(pieceworkTaskRateHistory.taskId, task.id)).orderBy(sql`id DESC`).limit(1);
       if (rate?.d !== await businessTodayIsoDate()) violations.push(`rate effective date: ${rate?.d} (expected today as ISO)`);
       const { PieceworkReadService } = await import('../../services/piecework/pieceworkRead.service.js');
@@ -10690,6 +10699,12 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Package 5 PR A (v9.0.152+): Excel import / export of items and the pricing quick import
   const { runItemExcelImportTests } = await import('../regression/itemExcelImportTests.js');
   results.push(...await runItemExcelImportTests(shouldRun));
+
+  // Full review fixes, package 5: an item Excel file taken earlier does not undo what the app did since
+  const { runPieceworkTaskImportTests } = await import('../regression/pieceworkTaskImportTests.js');
+  results.push(...await runPieceworkTaskImportTests(shouldRun));
+  const { runItemExcelStaleFileTests } = await import('../regression/itemExcelStaleFileTests.js');
+  results.push(...await runItemExcelStaleFileTests(shouldRun));
   const { runItemIntegrityTests } = await import('../regression/itemIntegrityTests.js');
   results.push(...await runItemIntegrityTests(shouldRun));
   // v11 phase 3.2 (S1, S3): Excel type change of a stocked item, item delete with an open allocation or a reservation
@@ -10875,6 +10890,21 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runStockReservationTests(shouldRun));
   const { runStockReservationReadTests } = await import('../regression/stockReservationReadTests.js');
   results.push(...await runStockReservationReadTests(shouldRun));
+  // Full review fixes, package 6: the sellable stock of each warehouse
+  const { runSellablePerWarehouseV12Tests } = await import('../regression/sellablePerWarehouseV12Tests.js');
+  results.push(...await runSellablePerWarehouseV12Tests(shouldRun));
+
+  const { runStorefrontSearchV12Tests } = await import('../regression/storefrontSearchV12Tests.js');
+  results.push(...await runStorefrontSearchV12Tests(shouldRun));
+  // full review fixes, package 6 piece 3: a category rename takes its sales, menu links and site address along
+  const { runCategoryRenameSiteV12Tests } = await import('../regression/categoryRenameSiteV12Tests.js');
+  results.push(...await runCategoryRenameSiteV12Tests(shouldRun));
+  // piece 4: the media library says where the site uses a file before it is deleted or replaced
+  const { runMediaUsesV12Tests } = await import('../regression/mediaUsesV12Tests.js');
+  results.push(...await runMediaUsesV12Tests(shouldRun));
+  // piece 5: late payments, refunds, unanswered receipts and receipt warnings of the site's orders
+  const { runSiteOrderFollowUpV12Tests } = await import('../regression/siteOrderFollowUpV12Tests.js');
+  results.push(...await runSiteOrderFollowUpV12Tests(shouldRun));
   // Package 7 PR C (v9.0.396+): the raw material request queue
   const { runPendingMaterialTests } = await import('../regression/pendingMaterialTests.js');
   results.push(...await runPendingMaterialTests(shouldRun));

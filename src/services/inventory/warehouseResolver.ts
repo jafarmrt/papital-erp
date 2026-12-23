@@ -75,6 +75,25 @@ export async function resolveWarehouseCode(tx: DbClient, raw: unknown): Promise<
   return resolver(raw);
 }
 
+/**
+ * Warehouse code of a line or Kardex location, as `createWarehouseResolver` reads it (empty = default warehouse, code or
+ * name, any letter case), but null for an inactive or unknown warehouse instead of a 422. Shared by the transfer check and
+ * the reservations report: a line left on an inactive warehouse can neither be finalized from there nor hold another one.
+ */
+export async function activeWarehouseCodeOf(tx: DbClient): Promise<(raw: string | null) => string | null> {
+  const active = await tx.select({ code: warehouses.code, name: warehouses.name }).from(warehouses)
+    .where(eq(warehouses.isActive, 1)).orderBy(asc(warehouses.id));
+  const byKey = new Map<string, string>();
+  for (const w of active) {
+    if (w.name) byKey.set(w.name.trim().toLowerCase(), w.code);
+  }
+  for (const w of active) byKey.set(w.code.toLowerCase(), w.code);
+  return (raw) => {
+    const input = (raw ?? '').trim();
+    if (!input) return active[0]?.code ?? null;
+    return byKey.get(input.toLowerCase()) ?? null;
+  };
+}
 
 export interface LedgerWarehouseRef { id: number; code: string; name: string; isActive: number | null }
 

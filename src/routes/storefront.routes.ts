@@ -10,6 +10,8 @@ import { OPEN_ORDERS_PER_PHONE_MAX } from '../lib/storefront/storefrontOrderRule
 import {
   BRAND_IMAGE_KINDS, LOW_STOCK_THRESHOLD_MAX, RESERVATION_HOURS_MAX, SHIPPING_PRICING, SHIPPING_RATES_MAX, STOCK_DISPLAYS, type BrandImageKind,
 } from '../lib/storefront/storefrontRules.js';
+import { FOLLOW_UP_DAYS_MAX, REVIEW_NOTE_MAX } from '../lib/storefront/storefrontOrderFollowUp.js';
+import { closeRefund, payRefund, reviveOrder, takeLateMoney } from '../services/storefront/storefrontOrderFollowUp.service.js';
 import { STOREFRONT_KEY_PERMISSION } from '../lib/storefront/storefrontContracts.js';
 import { saveStorefrontBrandImage } from '../services/storefront/storefrontBrand.service.js';
 import {
@@ -65,6 +67,8 @@ const brandImageSchema = z.object({
 
 const emptyBodySchema = z.object({ body: z.object({}).strict().optional() });
 
+// the service checks each period's own lower bound
+const followUpDays = z.number().int().min(0).max(FOLLOW_UP_DAYS_MAX);
 const settingsSchema = z.object({
   body: z.object({
     cardNumber: text(40), cardHolder: text(200), bankName: text(200), iban: text(60),
@@ -75,6 +79,7 @@ const settingsSchema = z.object({
     ordersEnabled: z.boolean(), treasuryAccountId: z.number().int().min(0).max(2_147_483_647),
     openOrdersPerPhone: z.number().int().min(1).max(OPEN_ORDERS_PER_PHONE_MAX),
     approvalHours: z.number().int().min(1).max(RESERVATION_HOURS_MAX).optional(),
+    lateReceiptDays: followUpDays.optional(), receiptReminderDays: followUpDays.optional(), receiptEndDays: followUpDays.optional(), refundDays: followUpDays.optional(),
     version,
   }).strict(),
 });
@@ -118,16 +123,22 @@ const orderListSchema = z.object({
     page: z.string().regex(/^[1-9]\d{0,5}$/).transform(Number).optional(),
     limit: z.string().regex(/^[1-9]\d{0,2}$/).transform(Number).optional(),
     q: text(100).optional(),
-    status: z.enum([...ORDER_STATUSES, 'open']).optional(),
+    status: z.enum([...ORDER_STATUSES, 'open', 'follow_up']).optional(),
   }).passthrough(),
 });
 const orderIdParams = z.object({ id: numericIdString }).passthrough();
 const orderDetailSchema = z.object({ params: orderIdParams });
 const receiptId = z.number().int().min(1).max(2_147_483_647);
 // launch pack part 6: every receipt of the order still waiting, confirmed together by their sum
-const confirmSchema = z.object({ params: orderIdParams, body: z.object({ receiptIds: z.array(receiptId).min(1).max(RECEIPTS_PENDING_MAX), version: version.min(1) }).strict() });
+// v12: `note`: why a receipt with a warning is taken
+const note = text(REVIEW_NOTE_MAX * 2);
+const confirmSchema = z.object({ params: orderIdParams, body: z.object({ receiptIds: z.array(receiptId).min(1).max(RECEIPTS_PENDING_MAX), note: note.optional(), version: version.min(1) }).strict() });
 const rejectSchema = z.object({ params: orderIdParams, body: z.object({ receiptId, reason: text(REJECT_REASON_MAX * 2), version: version.min(1) }).strict() });
-const cancelSchema = z.object({ params: orderIdParams, body: z.object({ version: version.min(1) }).strict() });
+const versionSchema = z.object({ params: orderIdParams, body: z.object({ version: version.min(1) }).strict() });
+const cancelSchema = z.object({ params: orderIdParams, body: z.object({ moneyArrived: z.boolean().optional(), note: note.optional(), version: version.min(1) }).strict() });
+const lateMoneySchema = z.object({ params: orderIdParams, body: z.object({ note: note.optional(), version: version.min(1) }).strict() });
+const refundPaidSchema = z.object({ params: orderIdParams, body: z.object({ reference: text(80), version: version.min(1) }).strict() });
+const refundCloseSchema = z.object({ params: orderIdParams, body: z.object({ note, version: version.min(1) }).strict() });
 const fulfilSchema = z.object({
   params: orderIdParams,
   body: z.object({ status: z.enum(['shipped', 'delivered']), trackingCode: text(TRACKING_CODE_MAX * 2), version: version.min(1) }).strict(),
@@ -271,7 +282,7 @@ router.delete('/redirects/:id', requirePermission(STOREFRONT_MANAGE_PERMISSION),
 // v11 phase 8.2a: the «سفارش‌های سایت» page. Reads need site_orders.view; every action site_orders.manage, and
 // confirming a payment also the treasury and finalize keys (checked in the service, since it posts money and stock)
 router.get('/orders', requirePermission(STOREFRONT_ORDERS_VIEW_PERMISSION), validate(orderListSchema), asyncHandler(async (req: Request, res: Response) => {
-  const query = req.query as { page?: number; limit?: number; q?: string; status?: OrderStatus | 'open' };
+  const query = req.query as { page?: number; limit?: number; q?: string; status?: OrderStatus | 'open' | 'follow_up' };
   res.json(await listOrders({ page: query.page ?? 1, limit: Math.min(query.limit ?? 30, ADMIN_ORDER_PAGE_MAX), q: query.q ?? '', status: query.status ?? '' }));
 }));
 
@@ -296,7 +307,7 @@ router.post('/orders/:id/confirm', requirePermission(STOREFRONT_ORDERS_MANAGE_PE
 }));
 
 // v11 phase 8.2b part 2: «تأیید سفارش به حساب» (the finalize key is checked in the service)
-router.post('/orders/:id/approve-on-account', requirePermission(STOREFRONT_ORDERS_MANAGE_PERMISSION), idempotency({ scope: 'storefront_orders' }), validate(cancelSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/orders/:id/approve-on-account', requirePermission(STOREFRONT_ORDERS_MANAGE_PERMISSION), idempotency({ scope: 'storefront_orders' }), validate(versionSchema), asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await approveOnAccount(req, Number(req.params.id), req.body) });
 }));
 
@@ -310,6 +321,23 @@ router.post('/orders/:id/cancel', requirePermission(STOREFRONT_ORDERS_MANAGE_PER
 
 router.post('/orders/:id/fulfil', requirePermission(STOREFRONT_ORDERS_MANAGE_PERMISSION), idempotency({ scope: 'storefront_orders' }), validate(fulfilSchema), asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await fulfilOrder(req, Number(req.params.id), req.body) });
+}));
+
+// v12: what is done about money that arrived for an order that ended (the treasury key of the money actions is checked in the service)
+router.post('/orders/:id/revive', requirePermission(STOREFRONT_ORDERS_MANAGE_PERMISSION), idempotency({ scope: 'storefront_orders' }), validate(versionSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await reviveOrder(req, Number(req.params.id), req.body) });
+}));
+
+router.post('/orders/:id/take-late-money', requirePermission(STOREFRONT_ORDERS_MANAGE_PERMISSION), idempotency({ scope: 'storefront_orders' }), validate(lateMoneySchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await takeLateMoney(req, Number(req.params.id), req.body) });
+}));
+
+router.post('/orders/:id/refund-paid', requirePermission(STOREFRONT_ORDERS_MANAGE_PERMISSION), idempotency({ scope: 'storefront_orders' }), validate(refundPaidSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await payRefund(req, Number(req.params.id), req.body) });
+}));
+
+router.post('/orders/:id/refund-close', requirePermission(STOREFRONT_ORDERS_MANAGE_PERMISSION), idempotency({ scope: 'storefront_orders' }), validate(refundCloseSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await closeRefund(req, Number(req.params.id), req.body) });
 }));
 
 // v11 phase 8.2b: the «گروه‌های خریدار» section of the tab (storefront.manage; a group's price list also products.edit_price,

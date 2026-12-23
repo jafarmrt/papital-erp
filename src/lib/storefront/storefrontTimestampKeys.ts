@@ -7,9 +7,9 @@
  */
 export const STOREFRONT_TIMESTAMP_KEYS: ReadonlySet<string> = new Set([
   // the storefront tables' own timestamptz columns
-  'appliedAt', 'approvalRemindedAt', 'cancelledAt', 'confirmedAt', 'createdAt', 'decidedAt', 'deliveredAt', 'emailVerifiedAt',
+  'appliedAt', 'approvalRemindedAt', 'cancelledAt', 'closedAt', 'confirmedAt', 'createdAt', 'decidedAt', 'deliveredAt', 'dueAt', 'emailVerifiedAt',
   'endsAt', 'expiresAt', 'lastLoginAt', 'lastSeenAt', 'lockedUntil', 'nextAttemptAt', 'notifiedAt', 'paidAt', 'phoneVerifiedAt',
-  'previewExpiresAt', 'proofExpiresAt', 'proofUsedAt', 'publishedAt', 'releasedAt', 'repliedAt', 'reserveUntil', 'reviewedAt',
+  'previewExpiresAt', 'proofExpiresAt', 'proofUsedAt', 'publishedAt', 'receiptRemindedAt', 'releasedAt', 'remindedAt', 'repliedAt', 'reserveUntil', 'reviewedAt',
   'revokedAt', 'sentAt', 'shippedAt', 'startsAt', 'statusAt', 'updatedAt', 'usedAt', 'verifiedAt', 'writtenAt',
   // the same columns under the names an answer gives them. Not `keptAt` (wishlist) nor `askedAt` (stock alerts): the site
   // sends those back as they came to name a row that left the site, and the server matches them as stored text

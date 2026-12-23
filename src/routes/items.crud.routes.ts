@@ -19,6 +19,7 @@ import { ItemWarehouseStockService } from '../services/inventory/itemWarehouseSt
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { itemListConditions, itemListOrder, itemListStats, listItemPicks } from '../services/items/itemPickList.js';
 import { parseItemListSort } from '../lib/items/itemListSort.js';
+import { reservedHereAndElsewhere, warehouseSellable } from '../lib/inventory/warehouseSellable.js';
 import { listReorderAlerts } from '../services/items/reorderAlerts.service.js';
 import { changeItemCode, listItemCodeHistory } from '../services/items/itemCodeChange.js';
 import { idempotency, idempotentTransaction } from '../middleware/idempotency.js';
@@ -63,9 +64,11 @@ router.get('/items/options', authorizePermission(...READ_PERMISSIONS.itemOptions
     const excludeDocumentId = query.excludeDocumentId ? Number(query.excludeDocumentId) : null;
     const reservedMap = await ItemsService.getReservedStocksMap({ itemIds: picks.map(p => p.id) }, { excludeDocumentId });
     for (const pick of picks) {
-      const reserved = Number(reservedMap[String(pick.id)]?.totalReserved || 0);
+      const info = reservedMap[String(pick.id)];
+      const reserved = Number(info?.totalReserved || 0);
       pick.reservedStock = reserved;
       pick.reserved_stock = reserved;
+      pick.reserved_by_warehouse = info?.byWarehouse ?? {};
     }
   }
   res.json({ success: true, data: picks });
@@ -115,7 +118,7 @@ router.get('/items', authorizePermission(...READ_PERMISSIONS.items), asyncHandle
 
   const mapped = fetchedItems.map(it => {
     // v9.0.374 (TD-822): رزرو با شناسه کالا، نه کد بزرگ‌شده
-    const resInfo = reservedMap[String(it.id)] || { totalReserved: 0, reservations: [] };
+    const resInfo = reservedMap[String(it.id)] || { totalReserved: 0, byWarehouse: {}, reservations: [] };
     const curStock = Number(it.currentStock || 0);
     const reservedStock = Number(resInfo.totalReserved || 0);
     const st: Record<string, number> = listStockMap.get(it.id)?.byCode ?? {};
@@ -125,8 +128,12 @@ router.get('/items', authorizePermission(...READ_PERMISSIONS.items), asyncHandle
       locStock = Number(st[resolvedQueryLoc] || 0);
     }
 
+    // v12 (AGENTS.md §4.6): a chosen warehouse sells its own stock less the reservations that take from it
     const availableStock = resolvedQueryLoc !== null
-      ? Math.max(0, Math.min(locStock ?? 0, curStock - reservedStock))
+      ? warehouseSellable({
+        locationStock: locStock ?? 0, totalStock: curStock, reservedTotal: reservedStock,
+        reservedHere: reservedHereAndElsewhere(resInfo.byWarehouse, resolvedQueryLoc).here,
+      })
       : Math.max(0, curStock - reservedStock);
 
     const obj: Record<string, unknown> = {
@@ -136,6 +143,7 @@ router.get('/items', authorizePermission(...READ_PERMISSIONS.items), asyncHandle
       reorder_point: it.reorderPoint,
       weighted_average_cost: it.weightedAverageCost,
       reserved_stock: reservedStock,
+      reserved_by_warehouse: resInfo.byWarehouse,
       available_stock: availableStock,
       location_stock: locStock,
       reservations: resInfo.reservations,

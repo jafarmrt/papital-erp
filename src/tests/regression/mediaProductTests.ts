@@ -81,7 +81,7 @@ async function itemFormCase(h: Harness, wrong: string[]): Promise<string> {
 
 async function excelCase(h: Harness, wrong: string[]): Promise<string> {
   const { importItemsFromExcel } = await import('../../services/items/itemExcelImport.js');
-  const perms = { createItems: true, editItems: true, editPrices: true, stockIn: true, stockOut: true };
+  const perms = { createItems: true, editItems: true, editPrices: true, stockIn: true, countStock: true };
   const actor = { username: 'admin' };
   const first = productCode(1402);
   const second = productCode(1402);
