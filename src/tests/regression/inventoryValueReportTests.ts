@@ -13,6 +13,8 @@ import { accountIdsByCode, assertNoProblems, inFiscalSandbox, postApproved, runC
  * then and their product, beside the stock accounts of the ledger on the same day. Every figure is worked out by hand.
  */
 
+const CATEGORY = { stone: 'سنگ', bead: 'مهره', ring: 'انگشتر', necklace: 'گردنبند', bracelet: 'دستبند' } as const;
+
 const shift = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const differ = (label: string, got: unknown, expected: unknown): string[] =>
   JSON.stringify(got) === JSON.stringify(expected) ? [] : [`${label}: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`];
@@ -58,8 +60,8 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
   if (shouldRun(daysId, 'v12', 'reports', 'inventory', 'kardex', 'ledger')) {
     await runCase(results, daysId, 'v12: the stock value of a past day is the Kardex quantity and average cost of that day, and equals the stock accounts of the ledger then', async () => inFiscalSandbox(async () => {
       const { today, day, main, second, newItem, admin, make, transfer, approve, report } = await setup();
-      const stone = await newItem('S-1', 'raw_material', 'سنگ');
-      const ring = await newItem('P-1', 'product', 'انگشتر');
+      const stone = await newItem('S-1', 'raw_material', CATEGORY.stone);
+      const ring = await newItem('P-1', 'product', CATEGORY.ring);
       const first = await make('receipt', day(40), stone, 10, 100);
       await make('receipt', day(30), stone, 10, 200);
       await make('production_receipt', day(30), ring, 3, 2_000);
@@ -110,8 +112,8 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
     await runCase(results, voidId, 'v12: a receipt entered again after a void counts once on its own day, and the ledger line names the voided one, a manual voucher and work in progress', async () => inFiscalSandbox(async () => {
       const { today, day, newItem, make, approve, report } = await setup();
       const then = day(40);
-      const stone = await newItem('S-1', 'raw_material', 'سنگ');
-      const bead = await newItem('B-1', 'raw_material', 'مهره');
+      const stone = await newItem('S-1', 'raw_material', CATEGORY.stone);
+      const bead = await newItem('B-1', 'raw_material', CATEGORY.bead);
       const keep = await make('receipt', then, bead, 2, 50);
       const wrong = await make('receipt', then, stone, 10, 500);
       await DocumentService.deleteDocument(wrong, 'v12');
@@ -158,9 +160,9 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
   if (shouldRun(listId, 'v12', 'reports', 'inventory', 'permission', 'paging')) {
     await runCase(results, listId, 'v12: the stock value list is filtered, sorted and paged on the server, keeps an item deleted later, and needs its own key', async () => inFiscalSandbox(async () => {
       const { today, day, newItem, admin, make, report } = await setup();
-      const old = await newItem('A-1', 'product', 'گردنبند');
-      const busy = await newItem('A-2', 'product', 'گردنبند');
-      const gone = await newItem('A-3', 'product', 'دستبند');
+      const old = await newItem('A-1', 'product', CATEGORY.necklace);
+      const busy = await newItem('A-2', 'product', CATEGORY.necklace);
+      const gone = await newItem('A-3', 'product', CATEGORY.bracelet);
       await make('receipt', day(100), old, 1, 700);
       await make('receipt', day(100), busy, 10, 90);
       await make('receipt', day(60), gone, 2, 400);
@@ -177,7 +179,7 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
         ...differ('by idle days', (await report(day(30), '&sort=idle')).rows.map(r => [r.code, r.idleDays]), [['A-1', 70], ['A-3', 30], ['A-2', 10]]),
         ...differ('idle for 90 days', codes(await report(today, '&idle=90')), 'A-1'),
         ...differ('idle for 30 days', codes(await report(today, '&idle=30')), 'A-2,A-1'),
-        ...differ('one category', codes(await report(day(30), `&category=${encodeURIComponent('دستبند')}`)), 'A-3'),
+        ...differ('one category', codes(await report(day(30), `&category=${encodeURIComponent(CATEGORY.bracelet)}`)), 'A-3'),
       ];
       const page = await report(day(30), '&limit=1&page=2');
       const all = await report(day(30), '&limit=1&page=2&export=true');
