@@ -361,7 +361,7 @@ export class DocumentCreationService {
       if (existingDoc.procurementRequisitionId !== null && after) {
         await recordLinkedOrderPrice(tx, {
           documentId: id, refNumber: after.refNumber, requisitionId: existingDoc.procurementRequisitionId, approval: existingDoc.orderPriceApproval,
-          before, after, actorId: body.actorId ?? null,
+          before, after, issuedBy: existingDoc.user, actorId: body.actorId ?? null,
         });
       }
       return { before, after };

@@ -9,7 +9,7 @@ import {
   type PurchaseReportRow, type PurchaseTopEntry,
 } from '../../lib/reports/purchaseReport.js';
 import {
-  PURCHASE_AMOUNT_COLUMNS, PURCHASE_DIMENSION_SQL, PURCHASE_NET_SUM, purchaseFactsCte, unconvertedPurchaseDocsSql,
+  PURCHASE_DIMENSION_SQL, PURCHASE_NET_SUM, purchaseAmountColumns, purchaseFactsCte, unconvertedPurchaseDocsSql,
   type PurchaseScope,
 } from './purchaseReportQuery.js';
 import { purchaseLedgerCheck } from './reportLedgerCheck.js';
@@ -39,8 +39,9 @@ function amountsOf(r: Row, withQuantity: boolean): PurchaseAmounts {
     quantity: withQuantity ? quantity.round(4).toString() : null,
     gross: str(r.gross),
     discount: str(r.discount),
+    correction: str(r.correction),
     net: net.round(4).toString(),
-    averageUnitPrice: withQuantity && !quantity.isZero() ? net.divide(quantity).round(4).toString() : null,
+    averageUnitPrice: withQuantity && !quantity.isZero() ? fin(String(r.price_net ?? '0')).divide(quantity).round(4).toString() : null,
   };
 }
 
@@ -91,7 +92,7 @@ function groupedSql(scope: PurchaseScope, q: GroupedQuery): SQL {
     SELECT r.* FROM (
       SELECT ${g.key} AS g_key, MIN(${g.label}) AS g_label, MIN(${g.code}) AS g_code, MIN(${g.unit}) AS g_unit,
              ${thenCols}
-             ${PURCHASE_AMOUNT_COLUMNS},
+             ${purchaseAmountColumns(q.groupBy === 'period' || q.thenBy === 'period')},
              ${PURCHASE_NET_SUM} AS net_n,
              SUM(${PURCHASE_NET_SUM}) OVER (PARTITION BY ${g.key}) AS group_net,
              COUNT(*) OVER () AS total_rows
@@ -106,7 +107,7 @@ function groupedSql(scope: PurchaseScope, q: GroupedQuery): SQL {
 const pairKey = (g: unknown, t: unknown) => `${String(g ?? '')}\u0001${String(t ?? '')}`;
 
 async function totalsOf(scope: PurchaseScope, withQuantity: boolean): Promise<PurchaseAmounts> {
-  const res = await orm.execute(sql`${purchaseFactsCte(scope)} SELECT ${PURCHASE_AMOUNT_COLUMNS} FROM purchase_facts f`);
+  const res = await orm.execute(sql`${purchaseFactsCte(scope)} SELECT ${purchaseAmountColumns()} FROM purchase_facts f`);
   return amountsOf((res.rows as Row[])[0] ?? {}, withQuantity);
 }
 

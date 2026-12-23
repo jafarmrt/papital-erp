@@ -7,6 +7,7 @@ import { groupRowsBy } from '../../lib/groupRows.js';
 import { fetchSettlementRows, settledAmount } from './documentSettlement.js';
 import { allocatedAmountOf, allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { fetchReturnCredits } from './documentReturnCredit.js';
+import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js';
 
 /** Purchase documents are settled by payments, every other linked document by receipts (`PAYMENT_DOCUMENT_TYPES` of treasury links). */
 const PURCHASE_SETTLED_TYPES: readonly string[] = ['purchase', 'receipt'];
@@ -17,6 +18,7 @@ const PURCHASE_SETTLED_TYPES: readonly string[] = ['purchase', 'receipt'];
  * `registerDocumentRemainingReader`, wired by the composition root, so the treasury core imports no document package.
  * v11 phase 6.1t (M11 / U1): the settlements include the live parts of receipts and cheques put on several documents, and
  * its final returns come apart, so the remaining amount is the one the document page and list show.
+ * v12: a purchase price corrected after the receipt changes the payable amount (`fetchPriceCorrections`).
  */
 export async function readDocumentPayableAndSettled(
   tx: DbExecutor,
@@ -25,7 +27,8 @@ export async function readDocumentPayableAndSettled(
   const [doc] = await tx.select({ type: documents.type, refNumber: documents.refNumber })
     .from(documents).where(eq(documents.id, documentId));
   if (!doc) return null;
-  const payable = fin((await documentEventAmounts(tx, documentId)).totalAmount);
+  const corrected = (await fetchPriceCorrections([documentId], tx)).get(documentId) ?? 0;
+  const payable = fin((await documentEventAmounts(tx, documentId)).totalAmount).add(corrected);
   const rows = await tx.select({
     id: treasuryTransactions.id, documentId: treasuryTransactions.documentId, amount: treasuryTransactions.amount,
     type: treasuryTransactions.type, status: treasuryTransactions.status, reversalOfId: treasuryTransactions.reversalOfId,

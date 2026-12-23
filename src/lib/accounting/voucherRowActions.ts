@@ -1,5 +1,5 @@
 import { toPersianDigits } from '../../utils/persianNumber';
-import { isReversalReference, voucherSourceHint, voucherSourceLabel } from './voucherSource';
+import { isReversalReference, voucherSourceAdvice, voucherSourceLabel } from './voucherSource';
 
 /**
  * v9.0.298 (TD-568، B03-26): منوی ردیف سند حسابداری فقط کاری را پیشنهاد می‌دهد که سرور می‌پذیرد. پیش‌تر سند تأییدشده
@@ -48,7 +48,7 @@ export function voucherRowActions(v: VoucherRowFacts, access: { canApprove?: boo
 /** چرا منوی سند قفل‌شده کار تغییر ندارد؛ برای سند آزاد null */
 export function voucherLockNote(v: VoucherRowFacts): string | null {
   const label = voucherSourceLabel(v.sourceKind);
-  if (label) return `این سند را ${label} صادر کرده است؛ برای تغییر آن، ${voucherSourceHint(v.sourceKind)}.`;
+  if (label) return `این سند را ${label} صادر کرده است؛ ${voucherSourceAdvice(v.sourceKind ?? '')}.`;
   if (v.sourceFiscalYear !== null && v.sourceFiscalYear !== undefined) {
     const year = toPersianDigits(String(v.sourceFiscalYear));
     return `این سند را بستن سال مالی ${year} صادر کرده است و فقط با بازگشایی سال ${year} تغییر می‌کند.`;

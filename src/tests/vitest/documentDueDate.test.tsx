@@ -209,7 +209,7 @@ describe('the due day of a recorded document', () => {
   it('is changed one row at a time in the window, as each change gives the document a new version', () => {
     fetchJson.mockResolvedValue({ data: [] });
     renderWithQuery(<InvoiceDetailsModal selectedDocDetails={invoice} setSelectedDocDetails={() => undefined} setSettlementDoc={() => undefined}
-      printFromDetails={() => undefined} loadData={() => undefined} canSettle={false} />);
+      printFromDetails={() => undefined} loadData={() => undefined} reload={() => undefined} canSettle={false} />);
     fireEvent.click(button('ثبت مهلت پرداخت'));
     expect(button('انتخاب پروژه').disabled).toBe(true);
     fireEvent.click(button('انصراف'));
@@ -221,7 +221,7 @@ describe('the due day of a recorded document', () => {
     fetchJson.mockResolvedValue({ data: [] });
     const open = (loading: boolean) => (
       <InvoiceDetailsModal selectedDocDetails={invoice} loading={loading} setSelectedDocDetails={() => undefined} setSettlementDoc={() => undefined}
-        printFromDetails={() => undefined} loadData={() => undefined} canSettle={false} />
+        printFromDetails={() => undefined} loadData={() => undefined} reload={() => undefined} canSettle={false} />
     );
     const { rerender } = renderWithQuery(open(true));
     expect([button('ثبت مهلت پرداخت').disabled, button('انتخاب پروژه').disabled]).toEqual([true, true]);

@@ -14,6 +14,7 @@ import { createLedgerLocationResolver } from '../inventory/warehouseResolver.js'
 import { fetchSettlementRows, settledAmount } from './documentSettlement.js';
 import type { SettlementRow } from './documentSettlement.js';
 import { fetchReturnCredits } from './documentReturnCredit.js';
+import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js';
 import { allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { documentPartyCondition } from './documentParty.js';
 import { NO_PROJECT_FILTER } from '../../lib/transactions/documentProject.js';
@@ -113,6 +114,7 @@ export class DocumentQueryService {
     }> = [];
     let treasurySettlements: SettlementRow[] = [];
     let returnCredits = new Map<number, FinancialDecimal>();
+    let priceCorrections = new Map<number, FinancialDecimal>();
     let allocated = new Map<number, FinancialDecimal>();
 
     if (docIds.length > 0) {
@@ -134,6 +136,7 @@ export class DocumentQueryService {
 
       treasurySettlements = await fetchSettlementRows(docIds);
       returnCredits = await fetchReturnCredits(docIds, orm);
+      priceCorrections = await fetchPriceCorrections(docIds, orm);
       // v11 phase 6.1t (M11): the live parts of receipts and cheques put on several documents
       allocated = allocatedAmounts(await fetchLiveAllocations(orm, docIds));
     }
@@ -154,7 +157,8 @@ export class DocumentQueryService {
         d.vatAmount,
         settledAmount(docSettlements, isPurchase).add(allocated.get(d.id) ?? 0),
         d.serviceChargeAmount,
-        returnCredits.get(d.id)
+        returnCredits.get(d.id),
+        priceCorrections.get(d.id)
       );
 
       return {
@@ -179,6 +183,7 @@ export class DocumentQueryService {
         payableAmount: amounts.payableAmount,
         paidAmount: amounts.paidAmount,
         returnedAmount: amounts.returnedAmount,
+        correctedAmount: amounts.correctedAmount,
         remainingAmount: amounts.remainingAmount,
         settlementStatus: amounts.settlementStatus,
         items: dItems.map(i => ({
@@ -299,6 +304,7 @@ export class DocumentQueryService {
     // v9.0.68 (TD-500): جمع تسویه ردیف باطلِ معکوس‌شده را هم می‌خواند؛ فهرست نمایش همان ردیف‌های کامل است
     const settlementRows = await fetchSettlementRows([doc.id]);
     const returnCredit = (await fetchReturnCredits([doc.id], orm)).get(doc.id);
+    const priceCorrection = (await fetchPriceCorrections([doc.id], orm)).get(doc.id);
     // v11 phase 6.1t (M11): parts of receipts and cheques put on this document with others
     const allocations = await fetchLiveAllocations(orm, [doc.id]);
 
@@ -315,7 +321,8 @@ export class DocumentQueryService {
       doc.vatAmount,
       settledAmount(settlementRows, isPurchase).add(allocatedAmounts(allocations).get(doc.id) ?? 0),
       doc.serviceChargeAmount,
-      returnCredit
+      returnCredit,
+      priceCorrection
     );
 
     return {
@@ -353,6 +360,7 @@ export class DocumentQueryService {
       payable_amount: amounts.payableAmount,
       paidAmount: amounts.paidAmount,
       returnedAmount: amounts.returnedAmount,
+      correctedAmount: amounts.correctedAmount,
       remainingAmount: amounts.remainingAmount,
       settlementStatus: amounts.settlementStatus,
       // قرارداد API: مبلغ عدد (P2-6)
@@ -383,6 +391,7 @@ export class DocumentQueryService {
       payableAmount: doc.payableAmount ?? doc.totalAmount,
       paidAmount: doc.paidAmount || 0,
       returnedAmount: doc.returnedAmount || 0,
+      correctedAmount: doc.correctedAmount || 0,
       remainingAmount: doc.remainingAmount || 0,
       settlementStatus: doc.settlementStatus || 'unpaid',
       settlements: doc.settlements || []
@@ -396,13 +405,15 @@ export class DocumentQueryService {
  * پرداخت منفی صفر و مانده منفی صفر حساب می‌شود؛ تسویه کامل با آستانه ۰٫۰۱.
  * v10.0.106 (TD-909، تصمیم ت۶ الف): مرجوعی‌های قطعی فاکتور (`returned`) از مانده قابل وصول کم می‌شوند و در وضعیت تسویه
  * شمرده می‌شوند، همان‌طور که سند مرجوعی از حساب مشتری کم می‌کند.
+ * v12: `corrected`: what the corrections of its purchase prices added to the payable amount; the total of the lines stays as issued.
  */
 function documentAmounts(
   lines: Array<{ quantity: DecimalValue; unitPrice: DecimalValue; discount: DecimalValue }>,
   vatAmount: DecimalValue,
   paid: FinancialDecimal,
   serviceChargeAmount: DecimalValue | null | undefined = 0,
-  returned: FinancialDecimal = fin(0)
+  returned: FinancialDecimal = fin(0),
+  corrected: FinancialDecimal = fin(0)
 ) {
   let quantity = fin(0);
   let gross = fin(0);
@@ -414,7 +425,7 @@ function documentAmounts(
   }
   const total = gross.subtract(discount);
   // v7.0.103 (TD-191): هزینه ارسال و کارمزد ساختاریافته فاکتور جزء مبلغ قابل وصول است
-  const payable = total.add(vatAmount).add(serviceChargeAmount ?? 0);
+  const payable = total.add(corrected).add(vatAmount).add(serviceChargeAmount ?? 0);
   const safePaid = paid.isNegative() ? fin(0) : paid;
   const settled = safePaid.add(returned);
   const remaining = payable.subtract(settled);
@@ -431,6 +442,7 @@ function documentAmounts(
     payableAmount: payable.toNumber(),
     paidAmount: safePaid.toNumber(),
     returnedAmount: returned.toNumber(),
+    correctedAmount: corrected.toNumber(),
     remainingAmount: remaining.isNegative() ? 0 : remaining.toNumber(),
     settlementStatus,
   };

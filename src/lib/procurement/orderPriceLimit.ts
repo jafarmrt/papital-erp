@@ -28,6 +28,10 @@ export interface OrderPriceApprovalItem {
 /** Stored on the order (`documents.order_price_approval`) */
 export interface OrderPriceApproval {
   items: OrderPriceApprovalItem[];
+  /** v12: every user who gave the order a price, a discount or a rate, or changed one, also within the limit */
+  pricedByIds?: number[];
+  /** The name on an order that had its prices before `pricedByIds` was kept */
+  pricedByName?: string;
 }
 
 export interface OrderPriceOverrun {

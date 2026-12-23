@@ -1,7 +1,8 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { documentItems, documents, treasuryTransactions } from '../../db/schema.js';
+import { documentItems, documents, purchaseCorrectionLines, purchaseCorrections, treasuryTransactions } from '../../db/schema.js';
 import { ConflictError } from '../../errors/customErrors.js';
+import { fin } from '../../lib/financialDecimal.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
 import { domainEventBus } from '../events/domainEventBus.js';
 import { DomainEventType, type InvoiceEventPayload } from '../events/domainEvents.js';
@@ -52,6 +53,27 @@ export async function assertVoidHasNoReturns(tx: DbExecutor, doc: { id: number; 
     `سند «${doc.refNumber || doc.id}» برگشت از فروش ابطال‌نشده دارد و باطل نمی‌شود: ${listed}. اول این برگشت‌ها را باطل کنید.`,
     { returns },
     'DOCUMENT_HAS_ACTIVE_RETURNS',
+  );
+}
+
+/**
+ * v12: a receipt or purchase whose price is corrected now is not voided: its own voucher and Kardex rows hold the old price,
+ * so the void would leave the correction behind in the supplier's account, the stock and the cost of what left. Corrected back
+ * to the price it was issued with, it is voided as before.
+ */
+export async function assertVoidHasNoPriceCorrection(tx: DbExecutor, doc: { id: number; refNumber: string | null }): Promise<void> {
+  const [net] = await tx.select({
+    amount: sql<string>`COALESCE(SUM(ABS(line.amount)), 0)::text`, goods: sql<string>`COALESCE(SUM(ABS(line.goods)), 0)::text`,
+  }).from(tx.select({
+    amount: sql<string>`SUM(${purchaseCorrectionLines.amount})`.as('amount'), goods: sql<string>`SUM(${purchaseCorrectionLines.goodsRial})`.as('goods'),
+  }).from(purchaseCorrectionLines)
+    .innerJoin(purchaseCorrections, eq(purchaseCorrections.id, purchaseCorrectionLines.correctionId))
+    .where(eq(purchaseCorrections.documentId, doc.id))
+    .groupBy(purchaseCorrectionLines.documentItemId).as('line'));
+  if (fin(net?.amount ?? 0).isZero() && fin(net?.goods ?? 0).isZero()) return;
+  throw new ConflictError(
+    `قیمت سند «${doc.refNumber || doc.id}» بعد از ورود کالا اصلاح شده است و باطل نمی‌شود. اول در صفحهٔ همین سند، «اصلاح بهای خرید»، قیمت‌ها را به قیمت خود سند برگردانید.`,
+    { documentId: doc.id }, 'DOCUMENT_HAS_PRICE_CORRECTION',
   );
 }
 

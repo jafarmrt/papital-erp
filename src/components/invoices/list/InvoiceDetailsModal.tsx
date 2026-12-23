@@ -1,6 +1,6 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
-import { Paperclip, Printer, ShoppingCart, FileText, X } from 'lucide-react';
-import { useHasAnyPermission } from '../../../contexts/AuthContext';
+import { BadgePercent, Paperclip, Printer, ShoppingCart, FileText, X } from 'lucide-react';
+import { useHasAnyPermission, useHasPermission } from '../../../contexts/AuthContext';
 import { RecordAttachmentsWindow } from '../../attachments/RecordAttachmentsWindow';
 import { documentAttachmentWriters } from '../../../lib/attachments/recordAttachments';
 import { formatPersianCode, formatPersianDate } from '../../../utils';
@@ -13,6 +13,8 @@ import { InvoiceDetailsSettlementCard } from './InvoiceDetailsSettlementCard';
 import { InvoiceDetailsDueDay } from './InvoiceDetailsDueDay';
 import { InvoiceDetailsProject } from './InvoiceDetailsProject';
 import { DialogLayer } from '../../common/DialogLayer';
+import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
+import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
 
 interface InvoiceDetailsModalProps {
   selectedDocDetails: InvoiceListDocument;
@@ -22,16 +24,22 @@ interface InvoiceDetailsModalProps {
   setSettlementDoc: (doc: InvoiceListDocument | null) => void;
   printFromDetails: (docId: number) => void;
   loadData: () => void;
+  /** reads the shown document again after a change made from this window */
+  reload: () => void;
   /** v9.0.340 (TD-795): دکمه تسویه فقط با مجوز خزانه */
   canSettle: boolean;
 }
 
 /** TD-080 (بخش ۳): مودال سریع جزئیات سند (طرف حساب، گردش‌کار، ریز اقلام، جمع‌ها و تسویه) */
 
-export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSelectedDocDetails, setSettlementDoc, printFromDetails, loadData, canSettle }: InvoiceDetailsModalProps) {
+export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSelectedDocDetails, setSettlementDoc, printFromDetails, loadData, reload, canSettle }: InvoiceDetailsModalProps) {
   // v11 «افزودن پیوست»: the keys the server asks for this document's type and status; a reader only sees its files
   const canWriteAttachments = useHasAnyPermission(documentAttachmentWriters(selectedDocDetails.type ?? '', selectedDocDetails.status));
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
+  // v12: the price of a receipt whose goods are already in stock
+  const mayCorrectPrice = useHasPermission(PURCHASE_CORRECTION_PERMISSION);
+  const [correctionOpen, setCorrectionOpen] = useState(false);
+  const correctable = mayCorrectPrice && selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
   const [saving, setSaving] = useState(false);
   /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
   const [editing, setEditing] = useState<'project' | 'dueDay' | null>(null);
@@ -75,6 +83,13 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
               <Paperclip size={15} />
               <span>پیوست‌ها</span>
             </button>
+            {correctable && (
+              <button type="button" disabled={saving} onClick={() => setCorrectionOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                <BadgePercent size={15} />
+                <span>اصلاح بهای خرید</span>
+              </button>
+            )}
             <button disabled={saving}
               onClick={() => printFromDetails(selectedDocDetails.id)}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
@@ -131,6 +146,10 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
           </button>
         </div>
       </div>
+      {correctionOpen && (
+        <PriceCorrectionModal document={selectedDocDetails} onClose={() => setCorrectionOpen(false)}
+          onRecorded={() => { setCorrectionOpen(false); loadData(); reload(); }} />
+      )}
       {attachmentsOpen && (
         <RecordAttachmentsWindow entityType="document" entityId={selectedDocDetails.id} title={`پیوست‌های سند ${formatPersianCode(selectedDocDetails.ref_number)}`}
           canWrite={canWriteAttachments} onClose={() => setAttachmentsOpen(false)} />

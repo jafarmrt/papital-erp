@@ -22,12 +22,21 @@ import { fin, FinancialMath, type DecimalValue, type FinancialDecimal } from '..
  * می‌شد و نخستین ورودِ با قیمت صفر (ارزش صفر در موتور زنده) به WAC کنونی ارزش‌گذاری می‌شد. از v8.0.12 ورود با قیمت صفر
  * کالای دارای WAC همان WAC را در کاردکس دارد (TD-256)، پس WAC پیش از نخستین گردش دیگر لازم نیست. WAC کنونی فقط وقتی
  * نتیجه است که بازپخش به WAC مثبتی نرسد (کالای بی‌ردیف قیمت‌دار، TD-136).
+ *
+ * v12: a row of type `value` moves no goods. Its `total_price` (rials, signed) is added to the value of the stock at that
+ * point: the stock's share of a purchase price that was corrected after the receipt (`purchaseCorrection.service.ts`). When
+ * less than one unit is in stock its `unit_price` is the average cost from there on: a share in whole rials says too little
+ * about it, and goods that come in at the average of their day take it.
  */
+export const KARDEX_VALUE_TYPE = 'value';
+
 export interface KardexReplayRow {
   id: number;
   type: string;
   quantity: DecimalValue;
   unitPrice: DecimalValue | null;
+  /** Read only on a `value` row */
+  totalPrice?: DecimalValue | null;
   documentType: string | null;
   documentRef: string | null;
   reversalOfId: number | null;
@@ -49,6 +58,20 @@ const isInType = (type: string) => type === 'in' || type === 'transfer_in';
 const isOutType = (type: string) => type === 'out' || type === 'transfer_out';
 
 /**
+ * What the engine does with a row: goods in or out at a cost (`in`, `out`), goods that change place without a cost
+ * (`quantity`: a transfer, an old reversal), the undo of an incoming or outgoing row of a voided document (`voidedIn`,
+ * `voidedOut`), or a change of value alone (`value`).
+ */
+export type KardexMove = 'in' | 'out' | 'quantity' | 'voidedIn' | 'voidedOut' | 'value';
+
+export interface KardexStep {
+  balance: FinancialDecimal;
+  wac: FinancialDecimal;
+  /** Undo of an incoming row that would leave a negative value: the goods left keep their average and the rest is a residue */
+  averageKept: boolean;
+}
+
+/**
  * v8.0.7 (TD-266): بازپخش گام‌به‌گام با همان فرمول‌ها، برای گزارش‌هایی که ردیف‌ها را به ترتیب دیگری (مثلاً تاریخ)
  * نشان می‌دهند. `apply` برای ردیفی که در دفتر اثری ندارد (حذف‌شده بی‌معکوس، معکوسِ حذف‌شده، نوع ناشناخته) null می‌دهد.
  */
@@ -62,46 +85,56 @@ export function createKardexReplayer(allRows: KardexReplayRow[], startWac: Decim
   let wac = fin(startWac);
 
   const counts = (row: KardexReplayRow): boolean => {
-    if (!isInType(row.type) && !isOutType(row.type)) return false;
+    if (!isInType(row.type) && !isOutType(row.type) && row.type !== KARDEX_VALUE_TYPE) return false;
     if (row.isDeleted === 1 && !activelyReversed.has(row.id)) return false;
     return !(row.isDeleted === 1 && row.reversalOfId !== null);
   };
 
-  const apply = (row: KardexReplayRow): { balance: FinancialDecimal; wac: FinancialDecimal } | null => {
+  const moveOf = (row: KardexReplayRow): KardexMove | null => {
     if (!counts(row)) return null;
+    if (row.type === KARDEX_VALUE_TYPE) return 'value';
     const isIn = isInType(row.type);
-    const qty = fin(row.quantity);
-    const unitPrice = fin(row.unitPrice ?? 0);
     const original = row.reversalOfId !== null ? byId.get(row.reversalOfId) : undefined;
+    // v9.0.80 (TD-489): ابطال حواله انتقال (ردیف معکوسِ ردیف انتقال) مثل خود انتقال فقط مقدار را جابه‌جا می‌کند
+    if (original && original.isDeleted === 1 && original.documentType !== 'transfer') return isIn ? 'voidedOut' : 'voidedIn';
     const quantityOnly = (row.reversalOfId !== null && original?.isDeleted !== 1)
       || String(row.documentRef ?? '').startsWith('REV-')
       || row.documentType === 'transfer';
-
-    // v9.0.80 (TD-489): ابطال حواله انتقال (ردیف معکوسِ ردیف انتقال) مثل خود انتقال فقط مقدار را جابه‌جا می‌کند
-    if (original && original.isDeleted === 1 && original.documentType !== 'transfer') {
-      // ابطال سند: همان فرمول DocumentStockEngine.applyStockReversal
-      if (!isIn) {
-        const newBalance = balance.subtract(qty);
-        if (newBalance.isPositive()) {
-          const remainingValue = balance.multiply(wac).subtract(qty.multiply(unitPrice));
-          if (!remainingValue.isNegative()) wac = remainingValue.divide(newBalance).round(4);
-        }
-        balance = newBalance;
-      } else {
-        // v8.0.11 (TD-254): برگشتِ خروج با بهای همان خروج و بازمحاسبه WAC (applyStockReversal)
-        wac = FinancialMath.calculateWAC(balance, wac, qty, unitPrice);
-        balance = balance.add(qty);
-      }
-    } else if (isIn) {
-      if (!quantityOnly) wac = FinancialMath.calculateWAC(balance, wac, qty, unitPrice);
-      balance = balance.add(qty);
-    } else {
-      balance = balance.subtract(qty);
-    }
-    return { balance, wac };
+    // An outgoing row never changes the average, so only an incoming one needs to be told apart
+    if (quantityOnly) return 'quantity';
+    return isIn ? 'in' : 'out';
   };
 
-  return { apply, counts, isVoidedOriginal: (row: KardexReplayRow) => row.isDeleted === 1 && activelyReversed.has(row.id) };
+  const apply = (row: KardexReplayRow): KardexStep | null => {
+    const move = moveOf(row);
+    if (move === null) return null;
+    const qty = fin(row.quantity);
+    const unitPrice = fin(row.unitPrice ?? 0);
+    let averageKept = false;
+
+    if (move === 'value') {
+      if (unitPrice.isPositive()) wac = unitPrice;
+      else if (balance.isPositive()) wac = balance.multiply(wac).add(row.totalPrice ?? 0).divide(balance).round(4);
+    } else if (move === 'voidedIn') {
+      // ابطال سند: همان فرمول DocumentStockEngine.applyStockReversal
+      const newBalance = balance.subtract(qty);
+      if (newBalance.isPositive()) {
+        const remainingValue = balance.multiply(wac).subtract(qty.multiply(unitPrice));
+        averageKept = remainingValue.isNegative();
+        if (!averageKept) wac = remainingValue.divide(newBalance).round(4);
+      }
+      balance = newBalance;
+    } else if (move === 'voidedOut' || move === 'in') {
+      // v8.0.11 (TD-254): برگشتِ خروج با بهای همان خروج و بازمحاسبه WAC (applyStockReversal)
+      wac = FinancialMath.calculateWAC(balance, wac, qty, unitPrice);
+      balance = balance.add(qty);
+    } else {
+      balance = isInType(row.type) ? balance.add(qty) : balance.subtract(qty);
+    }
+    return { balance, wac, averageKept };
+  };
+
+  return { apply, counts, moveOf, isVoidedOriginal: (row: KardexReplayRow) => row.isDeleted === 1 && activelyReversed.has(row.id) };
 }
 
 export function replayKardexWac(rows: KardexReplayRow[], fallbackWac: DecimalValue): KardexReplayResult {

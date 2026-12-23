@@ -17,6 +17,7 @@ export const MONEY_STOCK_ROUTE_PREFIXES = [
 
 export const RESUBMISSION_EXEMPT_ROUTES = new Map<string, string>([
   ['POST /api/accounting/treasury/preview-voucher', 'writes nothing: it only builds the voucher a treasury entry would get'],
+  ['POST /api/documents/:id/price-corrections/preview', 'writes nothing: it only says what a purchase price correction would change'],
   ['POST /api/items/unified-import/preview', 'writes nothing: it only says what the Excel file would change'],
   ['POST /api/piecework/tasks/import-excel/preview', 'writes nothing: it only says what the Excel file would change'],
   ['POST /api/woocommerce/test-connection', 'writes nothing: it only calls the shop with the given or stored keys'],

@@ -732,7 +732,7 @@ export class ProcurementService {
         const ordered = await storedOrderPrices(tx, createdDocId);
         const [createdDocRecord] = await tx.select().from(documents).where(eq(documents.id, createdDocId));
         const waitingPrices = !ordered ? [] : await recordOrderPrice(tx, {
-          documentId: createdDocId, refNumber: createdDocRecord.refNumber, requisitionId: req.id, before: null, after: ordered, approval: null, actorId: user.id ?? null,
+          documentId: createdDocId, refNumber: createdDocRecord.refNumber, requisitionId: req.id, before: null, after: ordered, approval: null, issuedBy: null, actorId: user.id ?? null,
         });
         if (waitingPrices.length > 0) pricePendingOrders.push(createdDocRecord.refNumber ?? String(createdDocId));
         // v11 phase 6.1b (C8, S16): an order goes to a supplier that exists, picked from the list (its id, else its unique

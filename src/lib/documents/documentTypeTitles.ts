@@ -20,6 +20,8 @@ export function documentTypeTitle(docType: string | null | undefined, fallback =
  * متن ذخیره‌شده عوض نمی‌شود، چون سرور و آزمون‌ها ردیف‌ها را با آن پیدا می‌کنند.
  */
 const KARDEX_STORED_TYPE_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  // v12: the value row of a corrected purchase price; its reference is the number of the receipt
+  price_correction: 'اصلاح بهای خرید',
   'تخصیص مواد BOM': 'تخصیص مواد به پروژه',
   'آزادسازی تخصیص BOM': 'آزادسازی تخصیص مواد پروژه',
 });

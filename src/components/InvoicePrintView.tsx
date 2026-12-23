@@ -53,7 +53,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
   // v7.0.32 (TD-197) / v7.0.103 (TD-191): مالیات و هزینه ارسال ساختاریافته سند. v8.0.106 (TD-383): جمع‌ها با Decimal،
   // مبلغ قابل پرداخت همان مقدار سرور و مبالغ ارزی با دو رقم اعشار (پیش‌تر ۲۰۰٫۵ دلار «۲۰۱» چاپ می‌شد)
   const totals = printTotalsOf(printedDoc);
-  const { decimals, vatAmount, vatPercent, serviceChargeAmount } = totals;
+  const { decimals, vatAmount, vatPercent, serviceChargeAmount, correctedAmount } = totals;
   const totalGrossAmount = totals.gross;
   const totalDiscountAmount = totals.discount;
   const totalNetAmount = totals.payable;
@@ -212,7 +212,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
       <table className="w-full mt-2 border-collapse print:text-[13px] break-inside-avoid">
         <tbody>
           <tr>
-            <td className="border p-2 align-top h-20" colSpan={hasMonetaryValues ? 4 : 1} rowSpan={hasMonetaryValues ? 3 + (vatAmount > 0 ? 1 : 0) + (serviceChargeAmount > 0 ? 1 : 0) : 1}>
+            <td className="border p-2 align-top h-20" colSpan={hasMonetaryValues ? 4 : 1} rowSpan={hasMonetaryValues ? 3 + (vatAmount > 0 ? 1 : 0) + (serviceChargeAmount > 0 ? 1 : 0) + (correctedAmount !== 0 ? 1 : 0) : 1}>
               <div className="font-bold text-slate-700 mb-1">یادداشت‌ها و توضیحات سند:</div>
               <p className="text-xs text-slate-600 leading-relaxed">{printedDoc.notes || 'توضیحات خاصی ثبت نشده است.'}</p>
             </td>
@@ -234,6 +234,16 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
               </td>
               <td className="border p-2 text-left font-bold font-mono text-rose-700">
                 {price(totalDiscountAmount)}
+              </td>
+            </tr>
+          )}
+          {hasMonetaryValues && correctedAmount !== 0 && (
+            <tr>
+              <td className="border p-2 bg-gray-50 font-bold text-slate-700 text-xs" style={{ backgroundColor: '#f9fafb', printColorAdjust: 'exact' }}>
+                اصلاح بهای خرید ({currencyLabel}):
+              </td>
+              <td className="border p-2 text-left font-bold font-mono text-slate-700" dir="ltr">
+                {price(correctedAmount)}
               </td>
             </tr>
           )}

@@ -1,6 +1,6 @@
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import {
-  PURCHASE_DIMENSION_LABELS, type PurchaseAmounts, type PurchaseGroup, type PurchaseReport,
+  PURCHASE_DIMENSION_LABELS, purchaseHasCorrections, type PurchaseAmounts, type PurchaseGroup, type PurchaseReport,
 } from '../../../lib/reports/purchaseReport';
 import { formatPersianNumber, formatPersianCode } from '../../../utils';
 import { ReportPager } from '../ReportPager';
@@ -33,6 +33,7 @@ function GroupCell({ group }: { group: PurchaseGroup | null }) {
 export function PurchaseReportTable({ report, money, onPage }: PurchaseReportTableProps) {
   const withQuantity = report.rows.some(r => r.quantity !== null) || report.totals.quantity !== null;
   const withPrevious = report.comparison !== null;
+  const withCorrections = purchaseHasCorrections(report);
   const quantity = (value: string | null, unit?: string | null) => (value === null ? '—' : `${formatPersianNumber(value, 4)}${unit ? ` ${unit}` : ''}`);
 
   const amountCells = (a: PurchaseAmounts, unit?: string | null) => (
@@ -41,6 +42,7 @@ export function PurchaseReportTable({ report, money, onPage }: PurchaseReportTab
       {withQuantity && <td className={TD}>{quantity(a.quantity, unit)}</td>}
       <td className={TD}>{money.format(a.gross)}</td>
       <td className={TD}>{money.format(a.discount)}</td>
+      {withCorrections && <td className={TD}>{money.format(a.correction)}</td>}
       <td className={`${TD} font-black text-indigo-700 dark:text-indigo-300`}>{money.format(a.net)}</td>
       {withQuantity && <td className={TD}>{money.format(a.averageUnitPrice)}</td>}
     </>
@@ -58,6 +60,7 @@ export function PurchaseReportTable({ report, money, onPage }: PurchaseReportTab
               {withQuantity && <th className={TH}>مقدار</th>}
               <th className={TH}>ناخالص ({money.label})</th>
               <th className={TH}>تخفیف</th>
+              {withCorrections && <th className={TH} title="قیمت‌هایی که بعد از ورود کالا اصلاح شده‌اند، در ماه خود اصلاح">اصلاح بها</th>}
               <th className={TH}>خرید خالص</th>
               {withQuantity && <th className={TH}>میانگین بهای خرید</th>}
               {withPrevious && <th className={TH}>دوره مقایسه</th>}
@@ -67,7 +70,7 @@ export function PurchaseReportTable({ report, money, onPage }: PurchaseReportTab
           <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
             {report.rows.length === 0 ? (
               <tr>
-                <td colSpan={12} className="px-3 py-10 text-center text-sm text-slate-500">در این بازه و با این شرط‌ها خریدی نیست.</td>
+                <td colSpan={13} className="px-3 py-10 text-center text-sm text-slate-500">در این بازه و با این شرط‌ها خریدی نیست.</td>
               </tr>
             ) : report.rows.map(row => (
               <tr key={`${row.group.key}|${row.then?.key ?? ''}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40">

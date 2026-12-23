@@ -137,7 +137,7 @@ describe('report bar chart (D-03)', () => {
 });
 
 const amounts = (over: Partial<PurchaseAmounts> = {}): PurchaseAmounts => ({
-  documentCount: 2, quantity: null, gross: '5500000', discount: '20000', net: '5480000', averageUnitPrice: null, ...over,
+  documentCount: 2, quantity: null, gross: '5500000', discount: '20000', correction: '0', net: '5480000', averageUnitPrice: null, ...over,
 });
 
 function samplePurchaseReport(over: Partial<PurchaseReport> = {}): PurchaseReport {

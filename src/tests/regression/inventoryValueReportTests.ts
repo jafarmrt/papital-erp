@@ -3,6 +3,7 @@ import { orm } from '../../db/drizzle.js';
 import { items, journalVouchers, transactions } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { money } from '../../lib/money.js';
+import type { PurchaseCorrectionSheet } from '../../lib/documents/purchaseCorrection.js';
 import type { InventoryValueReport } from '../../lib/reports/inventoryValueReport.js';
 import { DocumentService } from '../../services/document.service.js';
 import { createTestItem, createTestWarehouse, testSupplier } from '../fixtures/factories.js';
@@ -64,7 +65,7 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
       const stone = await newItem('S-1', 'raw_material', CATEGORY.stone);
       const ring = await newItem('P-1', 'product', CATEGORY.ring);
       const first = await make('receipt', day(40), stone, 10, 100);
-      await make('receipt', day(30), stone, 10, 200);
+      const second10 = await make('receipt', day(30), stone, 10, 200);
       await make('production_receipt', day(30), ring, 3, 2_000);
       await make('invoice', day(20), stone, 5, 900);
       await transfer(day(10), stone, 4);
@@ -110,6 +111,20 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
 
       const [card] = await orm.select({ stock: items.currentStock, wac: items.weightedAverageCost }).from(items).where(eq(items.id, stone));
       problems.push(...differ('the card of the item', [Number(card.stock), Number(card.wac)], [15, 150]));
+
+      // the second purchase was 140, not 200: 600 less, of which the 5 sold of the 20 take 150 and the stock 450
+      const sheet = (await admin.get(`/api/documents/${second10}/price-corrections`)).body as PurchaseCorrectionSheet;
+      const corrected = await admin.post(`/api/documents/${second10}/price-corrections`, {
+        version: sheet.version, date: day(5), reason: 'the supplier sent another price', lines: [{ documentItemId: sheet.lines[0]?.documentItemId, unitPrice: 140, discount: 0 }],
+      });
+      if (corrected.status !== 201) problems.push(`the price correction answered ${corrected.status}: ${JSON.stringify(corrected.body).slice(0, 200)}`);
+      const [eve, since] = [await report(day(6)), await report(day(5))];
+      const stoneSince = since.rows.find(r => r.itemId === stone);
+      problems.push(
+        ...differ('stone before the correction', rowOf(eve, 'S-1'), ['S-1', 15, 150, 2_250]),
+        ...differ('stone from its day on', [rowOf(since, 'S-1'), stoneSince?.lastCost?.kind, stoneSince?.lastCost?.date, stoneSince?.lastOut], [['S-1', 15, 120, 1_800], 'price_correction', day(5), day(20)]),
+        ...differ('ledger around the correction', [line(eve)?.slice(2), line(since)?.slice(2)], [[0, 0], [0, 0]]),
+      );
       assertNoProblems(problems);
       return 'S-1 is 10 x 100, 20 x 150 and 15 x 150 on its days; every day equals the ledger and the Kardex window';
     }));
