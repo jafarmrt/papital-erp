@@ -120,7 +120,9 @@ function cellsFit(filled: unknown[], kind: StatementColumn): boolean {
     const read = dayReader(filled);
     return half(v => read(v) !== null);
   }
-  if (kind === 'direction' || kind === 'balanceSide') return half(v => sideOf(v) !== null);
+  if (kind === 'balanceSide') return half(v => sideOf(v) !== null);
+  // most rows of «نوع تراکنش» may be a fee or a transfer; the few that name a side are read by it
+  if (kind === 'direction') return filled.some(v => sideOf(v) !== null);
   // a number that comes again and again is the code of something, not the number of one transaction
   if (holdsNumbers(kind)) {
     const different = new Set(filled).size;
@@ -139,10 +141,11 @@ function columnsOf(headers: string[], body: Body): StatementColumns {
     words.forEach((w, i) => {
       const named = SCORES[kind](w, words[i - 1] ?? [], words[i + 1] ?? []);
       if (named === 0 || taken.has(i)) return;
-      const held = holdsNumbers(kind) ? numberCells(body, i) : cells[i];
+      const held = holdsNumbers(kind) ? numberCells(body, i) : kind === 'direction' ? body.map(r => r.cells[i]).filter(v => !isBlank(v)) : cells[i];
       if (!cellsFit(held, kind)) return;
       // an empty «تاریخ» does not win over a filled «تاریخ مؤثر»; an empty «واریز» is a statement without deposits
-      const score = named + (held.length > 0 && !['deposit', 'withdrawal'].includes(kind) ? 10 : 0);
+      const score = named + (held.length > 0 && !['deposit', 'withdrawal'].includes(kind) ? 10 : 0)
+        + (kind === 'direction' && held.length > 0 ? held.filter(v => sideOf(v) !== null).length / held.length : 0);
       if (score <= best) return;
       best = score;
       columns[kind] = i;

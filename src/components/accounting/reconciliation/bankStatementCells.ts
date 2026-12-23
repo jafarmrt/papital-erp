@@ -39,6 +39,17 @@ const VAGUE = /واریزی?\s+به\s+(?!حساب(\s+(شما|مشتری))?$)/;
 /** the side a cell names, without «واریز به شخص»: that word alone does not tell whose account the money went to */
 export const clearSideOf = (value: unknown) => (VAGUE.test(plainText(value)) ? null : sideOf(value));
 
+/** «بد», «بس», «بدهکار» or «+» say on which side of the account a row is; «واریز» and «برداشت» may be the name of a kind of transaction */
+const ACCOUNT_SIDES = new Set(['بد', 'بس', 'بدهکار', 'بستانکار', 'debit', 'credit', 'dr', 'cr', 'd', 'c']);
+export const namesSideAlone = (value: unknown) => {
+  const words = wordsOf(value).filter(w => !/^\d+$/.test(w));
+  return words.length === 0 || (words.length === 1 && ACCOUNT_SIDES.has(words[0]));
+};
+
+/** the line that brings the balance of the days before the file («مانده از قبل», «نقل از صفحه قبل») */
+const OPENING = /^(مانده\s+(از\s+)?(قبل|قبلی|اول|اولیه|ابتدا|ابتدای|افتتاحیه|منقول)(\s|$)|نقل\s+از\s+(قبل|صفحه|دوره)|opening\s+balance|balance\s+brought)/i;
+export const isOpeningText = (value: unknown) => OPENING.test(plainText(value));
+
 const NUMBER = /^(\d+(\.\d+)?|\d{1,3}(,\d{3})+(\.\d+)?|\d{1,3}(\.\d{3}){2,})$/;
 /** «1.500» is one and a half to one bank and fifteen hundred to another */
 const TWO_READINGS = /^[1-9]\d{0,2}\.\d{3}$/;

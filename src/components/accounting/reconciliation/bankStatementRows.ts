@@ -8,11 +8,12 @@ import type { StatementColumns, StatementTable } from './bankStatementTable';
  * v12 (full review fixes, package 7): the rows of a bank's table by its chosen columns. Every filled row is either read or
  * left aside with its reason; an amount or a side that the file does not say clearly is never guessed.
  */
-export type SkipReason = 'no_date' | 'no_amount' | 'bad_amount' | 'both_sides' | 'no_direction' | 'side_conflict';
+export type SkipReason = 'no_date' | 'no_amount' | 'opening' | 'bad_amount' | 'both_sides' | 'no_direction' | 'side_conflict';
 
 export const SKIP_REASON_LABELS: Record<SkipReason, string> = {
   no_date: 'تاریخ ندارد یا تاریخش خوانده نشد',
   no_amount: 'مبلغ ندارد',
+  opening: 'ماندهٔ از قبل است و تراکنش نیست',
   bad_amount: 'مبلغش خوانده نشد',
   both_sides: 'هم واریز دارد و هم برداشت',
   no_direction: 'معلوم نیست واریز است یا برداشت',
@@ -42,7 +43,7 @@ function readBy(table: StatementTable, columns: StatementColumns, others?: Map<n
   const entries = statementEntries(table.body, columns);
   const { sides, conflicts, moves, againstBalance } = entrySides(entries, columns);
   const read = entries.filter(e => !e.refused);
-  const sideless = read.length > 0 && columns.direction === undefined && !moves && read.every(e => !e.inColumn && e.value > 0);
+  const sideless = read.length > 0 && !others && columns.direction === undefined && !moves && read.every(e => !e.inColumn && e.named === null && e.value > 0);
   const rows: StatementRow[] = [];
   const seen = new Map<string, number>();
   entries.forEach((entry, i) => {
@@ -64,7 +65,7 @@ function readBy(table: StatementTable, columns: StatementColumns, others?: Map<n
     seen.set(key, count);
     rows.push({ ...row, key: count === 1 ? key : `${key}#${count}` });
   });
-  return { rows, skipped, sideUnknown: sideless, againstBalance };
+  return { rows, skipped, sideUnknown: sideless && rows.length > 0, againstBalance };
 }
 
 /** the rows of the table by its columns; where the file supports two readings of its side column, a row is read when both agree */
