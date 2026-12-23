@@ -3,7 +3,7 @@
 > ساخته‌شده با `npm run routes:permissions` از روترهای Express. `public` = بدون ورود؛ `login-only` = فقط ورود
 > (مجوز درون هندلر یا داده خود کاربر)؛ «a \| b» یعنی یکی کافی است و «&» یعنی هر دو گارد لازم است. `admin` همیشه می‌گذرد.
 
-تعداد مسیرها: 724
+تعداد مسیرها: 726
 
 | متد | مسیر | مجوز |
 |---|---|---|
@@ -81,6 +81,7 @@
 | GET | `/api/accounting/treasury/petty-cash/expense-accounts` | accounting.treasury |
 | POST | `/api/accounting/treasury/preview-voucher` | accounting.treasury |
 | POST | `/api/accounting/treasury/reconcile` | accounting.treasury |
+| GET | `/api/accounting/treasury/reconcile-balance` | accounting.treasury |
 | GET | `/api/accounting/treasury/reconcile-cheques` | accounting.treasury |
 | POST | `/api/accounting/treasury/statutory-remittance` | accounting.treasury |
 | GET | `/api/accounting/treasury/statutory-remittance/options` | accounting.treasury |
@@ -181,6 +182,7 @@
 | GET | `/api/documents/:id/price-corrections` | accounting.purchase_correction |
 | POST | `/api/documents/:id/price-corrections` | accounting.purchase_correction |
 | POST | `/api/documents/:id/price-corrections/preview` | accounting.purchase_correction |
+| PUT | `/api/documents/:id/project` | documents.edit |
 | GET | `/api/documents/audit-items` | audit.view |
 | GET | `/api/documents/by-ref/:ref` | documents.view \| documents.create \| documents.edit \| workflow.view \| audit.view |
 | GET | `/api/documents/next-ref` | documents.view \| documents.create \| documents.edit \| documents.finalize \| warehouse.in \| warehouse.out \| warehouse.transfer \| audit.view |
@@ -423,7 +425,7 @@
 | DELETE | `/api/projects/:id/stages/:stageId` | projects.edit |
 | PUT | `/api/projects/:id/stages/:stageId` | projects.edit |
 | GET | `/api/projects/:id/steps` | projects.view \| warehouse.view |
-| GET | `/api/projects/options` | projects.view \| documents.view \| documents.create \| documents.finalize \| warehouse.view \| warehouse.in \| warehouse.out \| piecework.view \| piecework.log \| daily_logs.view \| daily_logs.create \| accounting.vouchers \| reports.sales \| accounting.treasury |
+| GET | `/api/projects/options` | projects.view \| documents.view \| documents.create \| documents.finalize \| warehouse.view \| warehouse.in \| warehouse.out \| piecework.view \| piecework.log \| daily_logs.view \| daily_logs.create \| accounting.vouchers \| reports.sales \| accounting.treasury \| documents.edit |
 | GET | `/api/public-settings` | public |
 | GET | `/api/record-attachments/:entityType/:id` | documents.view \| documents.create \| documents.edit \| workflow.view \| accounting.treasury \| accounting.reports \| accounting.view \| accounting.cheques \| accounting.vouchers |
 | POST | `/api/record-attachments/:entityType/:id` | documents.edit \| documents.create \| documents.finalize \| warehouse.in \| warehouse.out \| warehouse.transfer \| warehouse.production_receipt \| accounting.treasury \| accounting.cheques \| accounting.vouchers |

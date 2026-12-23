@@ -1,6 +1,6 @@
 import { sql, eq, and, desc, inArray, gte, lte, isNull } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { documents, documentItems, items, transactions, treasuryTransactions, warehouses } from '../../db/schema.js';
+import { documents, documentItems, items, productionProjects, transactions, treasuryTransactions, warehouses } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import type { Money } from '../../lib/money.js';
 import type { DecimalValue, FinancialDecimal } from '../../lib/financialDecimal.js';
@@ -17,6 +17,7 @@ import { fetchReturnCredits } from './documentReturnCredit.js';
 import { fetchPriceCorrections } from '../accounting/documentPriceCorrections.js';
 import { allocatedAmounts, fetchLiveAllocations } from './documentAllocations.js';
 import { documentPartyCondition } from './documentParty.js';
+import { NO_PROJECT_FILTER } from '../../lib/transactions/documentProject.js';
 import { rejectedWorkflowDocumentIds } from './rejectedDraftDocuments.js';
 import type { 
   GetDocumentsFilter, 
@@ -58,7 +59,8 @@ export class DocumentQueryService {
     // V3.1.46 (TD-070): فیلتر پروژه‌محور اسناد
     if (filter.projectId !== undefined && filter.projectId !== null && String(filter.projectId).trim() !== '' && String(filter.projectId) !== 'all') {
       const projId = Number(filter.projectId);
-      if (!isNaN(projId) && projId > 0) {
+      if (String(filter.projectId) === NO_PROJECT_FILTER) conditions.push(isNull(documents.projectId));
+      else if (!isNaN(projId) && projId > 0) {
         conditions.push(eq(documents.projectId, projId));
       }
     }
@@ -302,6 +304,11 @@ export class DocumentQueryService {
     // v11 phase 6.1t (M11): parts of receipts and cheques put on this document with others
     const allocations = await fetchLiveAllocations(orm, [doc.id]);
 
+    // v12: the name of its project, for the invoice form and the details window
+    const [project] = doc.projectId
+      ? await orm.select({ code: productionProjects.projectCode, title: productionProjects.title }).from(productionProjects).where(eq(productionProjects.id, doc.projectId))
+      : [];
+
     const isPurchase = ['receipt', 'production_receipt', 'purchase'].includes(doc.type);
     // v7.0.32 (TD-197): مبلغ قابل وصول = جمع خالص اقلام + مالیات ساختاریافته
     // v7.0.68 (P2-6): جمع‌ها با Decimal از مقدار رشته‌ای پایگاه‌داده؛ خروجی عدد
@@ -329,6 +336,8 @@ export class DocumentQueryService {
       refNumber: doc.refNumber,
       projectId: doc.projectId ?? null,
       project_id: doc.projectId ?? null,
+      projectCode: project?.code ?? null,
+      projectTitle: project?.title ?? null,
       itemsCount: formattedItems.length,
       totalQuantity: amounts.totalQuantity,
       totalDiscount: amounts.totalDiscount,

@@ -6,6 +6,7 @@ import { documentStockDirection } from '../../lib/documents/documentDirection.js
 import type { DocumentLineStock } from '../../lib/documents/documentLineStock.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { InsufficientStockError, NotFoundError } from '../../errors/customErrors.js';
+import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
 import { reservedQuantityText } from '../../lib/inventory/warehouseSellable.js';
 import { deletedItemError } from '../../lib/items/deletedItem.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
@@ -211,7 +212,11 @@ export async function documentLineStock(tx: DbExecutor, documentId: number): Pro
 
   const requested = await requestedStocks(tx, lines);
   if (requested.length === 0) return [];
-  const rows = await sellableOfRequests(tx, requested, { excludeDocumentId: documentId, projectId: doc.projectId ?? null });
+  const rows = await sellableOfRequests(tx, requested, {
+    excludeDocumentId: documentId,
+    // v12: the invoice of a project sells free stock like any other; only its remittance and waste use the project's reservation
+    projectId: consumesProjectReservation(doc.type) ? doc.projectId ?? null : null,
+  });
   const codes = Array.from(new Set(requested.map(r => r.location)));
   const whRows = await tx.select({ code: warehouses.code, name: warehouses.name }).from(warehouses).where(inArray(warehouses.code, codes));
   const nameByCode = new Map(whRows.map(w => [w.code, w.name]));

@@ -105,7 +105,7 @@ export async function undoChequeClearing(id: number, input: UndoChequeClearingIn
     }
     if (cheque.reconciled === 1) {
       throw new ConflictError(
-        `چک ${toPersianDigits(cheque.chequeNumber)} با صورت‌حساب بانک تطبیق داده شده است، یعنی پول آن در بانک دیده شده؛ وصول آن لغو نمی‌شود.`,
+        `چک ${toPersianDigits(cheque.chequeNumber)} با صورت‌حساب بانک تطبیق داده شده است، یعنی پول آن در بانک دیده شده. اگر تطبیق اشتباه بوده، اول آن را با «برداشتن تطبیق بانک» در منوی همین چک بردارید.`,
         undefined, 'CHEQUE_CLEARING_RECONCILED',
       );
     }

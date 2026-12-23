@@ -29,8 +29,8 @@ import {
   transferSchema,
   createTreasuryTxSchema
 } from '../../routes/accounting.routes.js';
+import { normalizeDateToIso } from '../../components/accounting/reconciliation/bankStatementDays.js';
 import {
-  normalizeDateToIso,
   calculateDateDiffDays,
   matchStatementWithTransactions,
   StatementRow,
@@ -10762,6 +10762,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: a cheque marked cleared by mistake goes back to the step before
   const { runChequeClearingUndoTests } = await import('../regression/chequeClearingUndoV12Tests.js');
   results.push(...await runChequeClearingUndoTests(shouldRun));
+  // v12: the void of a row matched with the bank's statement, and what a statement is matched with
+  const { runBankStatementMatchTests } = await import('../regression/bankStatementMatchV12Tests.js');
+  results.push(...await runBankStatementMatchTests(shouldRun));
   // v12: every accounting report says how many drafts it leaves out
   const { runDraftVouchersNoticeTests } = await import('../regression/draftVouchersNoticeTests.js');
   results.push(...await runDraftVouchersNoticeTests(shouldRun));
@@ -10952,6 +10955,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runProjectFromNotesTests(shouldRun));
   const { runProjectClosedWorkTests } = await import('../regression/projectClosedWorkTests.js');
   results.push(...await runProjectClosedWorkTests(shouldRun));
+  // v12 full review fixes, package 11: the project of a sales document
+  const { runDocumentProjectLinkTests } = await import('../regression/documentProjectLinkTests.js');
+  results.push(...await runDocumentProjectLinkTests(shouldRun));
   // Series 10 phase 3 lane L3 (v10.0.63+): gaps of the project screens (TD-1140..TD-1144)
   const { runProjectScreenGapsTests } = await import('../regression/projectScreenGapsTests.js');
   results.push(...await runProjectScreenGapsTests(shouldRun));

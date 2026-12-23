@@ -81,6 +81,9 @@ export const INVALIDATION_PRESETS = {
     'procurement',
   ] as QueryDomain[],
 
+  // v12: a recorded sales document is put on a project or taken off it: its lists and the reports that group by project
+  documentProjectChange: ['documents', 'reports'] as QueryDomain[],
+
   // v9.0.341 (TD-796): تسویه فاکتور: حساب‌های بانکی، خزانه و سند حسابداری، مانده و وضعیت سند، کارت حساب طرف حساب و پیشخوان
   // v10.1.10 (D-03): سن مطالبات و بدهی‌ها (مانده و آخرین دریافت طرف حساب)
   settlementChange: ['documents', 'accounting', 'customers', 'dashboard', 'reports'] as QueryDomain[],

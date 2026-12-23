@@ -54,6 +54,8 @@ interface TreasuryTransactionsTableProps {
   /** v11 «افزودن پیوست»: the row's files window (see, add, and remove before approval); without it the files only open */
   onOpenAttachments?: (tx: TreasuryTransaction) => void;
   onVoidTransaction: (tx: TreasuryTransaction) => void;
+  /** v12: takes the row's match with the bank's statement off */
+  onReleaseMatch?: (tx: TreasuryTransaction) => void;
   /** v9.0.272 (TD-779): جدا کردن دریافت یا پرداخت از سندش («علی‌الحساب») */
   onDetachDocument?: (tx: TreasuryTransaction) => void;
   /** v10.0.123 (TD-1122): انتقال دریافت یا پرداخت به سند فعال دیگر همان طرف حساب */
@@ -91,6 +93,7 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
   onViewAttachments,
   onOpenAttachments,
   onVoidTransaction,
+  onReleaseMatch,
   onDetachDocument,
   onRelinkDocument,
   onAllocateDocuments,
@@ -321,6 +324,14 @@ export const TreasuryTransactionsTable: React.FC<TreasuryTransactionsTableProps>
                         {treasuryMethodLabel(tx.method)}
                         {tx.trackingNumber && ` • پیگیری: ${tx.trackingNumber}`}
                       </div>
+                      {tx.reconciled === 1 && (
+                        <div className="text-[11px] font-bold text-teal-700 dark:text-teal-300 mt-0.5">
+                          در بانک دیده شده
+                          {onReleaseMatch && (
+                            <button type="button" onClick={() => onReleaseMatch(tx)} className="mr-1.5 font-normal text-slate-500 hover:text-rose-600 hover:underline cursor-pointer">برداشتن تطبیق</button>
+                          )}
+                        </div>
+                      )}
                     </td>
 
                     {/* Description & Attachments */}

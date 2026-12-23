@@ -309,7 +309,7 @@ export async function auditPayrollPaymentRegistered(
 
 export async function auditPayrollPaymentVoided(
   tx: DbExecutor, row: PayrollRow,
-  info: { transactionId: number; transactionNumber: string; reversalTransactionNumber: string; amount: string; reason: string; reversalVoucherId: number | null; paidBefore: string },
+  info: { transactionId: number; transactionNumber: string; reversalTransactionNumber: string; amount: string; reason: string; reversalVoucherId: number | null; paidBefore: string; match: Record<string, unknown> },
   actor: AuditActor,
 ): Promise<void> {
   await logActivity({
@@ -321,7 +321,7 @@ export async function auditPayrollPaymentVoided(
     description: `ابطال پرداخت ${amount(info.amount)} (${info.transactionNumber}) فیش ${row.payrollNumber} با تراکنش معکوس ${info.reversalTransactionNumber}`,
     details: {
       payrollId: row.id, transactionId: info.transactionId, transactionNumber: info.transactionNumber, amount: info.amount, reason: info.reason,
-      reversalTransactionNumber: info.reversalTransactionNumber, reversalVoucherId: info.reversalVoucherId,
+      reversalTransactionNumber: info.reversalTransactionNumber, reversalVoucherId: info.reversalVoucherId, ...info.match,
       before: { paidAmount: info.paidBefore }, after: { paidAmount: text(row.paidAmount), status: payrollStatusLabel(row.status) },
     },
   });

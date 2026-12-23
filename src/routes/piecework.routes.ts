@@ -240,7 +240,8 @@ const updatePieceworkPayrollStatusSchema = z.object({
 // v8.0.31 (TD-283): ابطال یک پرداخت فیش (دلیل الزامی)
 const voidPayrollPaymentSchema = z.object({
   body: z.object({
-    reason: z.string().trim().min(1, 'دلیل ابطال پرداخت الزامی است').max(500)
+    reason: z.string().trim().min(1, 'دلیل ابطال پرداخت الزامی است').max(500),
+    confirmMatched: z.boolean().optional(), // v12: the payment is matched with the bank's statement and is voided all the same
   }),
   params: z.object({
     id: numericIdString,
@@ -869,6 +870,7 @@ router.post('/piecework/payrolls/:id/payments/:transactionId/void', requirePermi
     payrollId: id,
     transactionId: Number(req.params.transactionId),
     reason: String(req.body.reason),
+    confirmMatched: req.body.confirmMatched,
     userId: req.user?.id,
     username: req.user?.username || 'سیستم',
     // v10.0.259 (TD-950): ممیزی ابطال در تراکنش سرویس، با کاربر و IP و مبلغ

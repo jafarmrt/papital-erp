@@ -29,10 +29,20 @@ export async function auditTreasuryTransactionCreated(
   });
 }
 
+interface MatchedState { id: number; transactionNumber: string; reconciled: number | null; reconciledAt: string | null; reconciledBatch: string | null }
+
+/** v12: the matches with the bank's statement that a void took off its rows (both sides of a transfer), as they were recorded */
+export const releasedMatches = (voided: MatchedState[]): { releasedMatches?: Omit<MatchedState, 'reconciled'>[] } => {
+  const matched = voided.filter(row => row.reconciled === 1);
+  if (matched.length === 0) return {};
+  return { releasedMatches: matched.map(({ id, transactionNumber, reconciledAt, reconciledBatch }) => ({ id, transactionNumber, reconciledAt, reconciledBatch })) };
+};
+
+/** `partner` is the other side of a transfer, voided with the row */
 export async function auditTreasuryTransactionVoided(
   tx: DbExecutor,
   actor: TreasuryAuditActor | undefined,
-  voided: { id: number; transactionNumber: string; status: string | null },
+  { voided, partner }: { voided: MatchedState & { status: string | null }; partner?: MatchedState },
   reversal: { id: number; transactionNumber: string; voucherId: number | null },
   reason: string,
 ): Promise<void> {
@@ -49,6 +59,8 @@ export async function auditTreasuryTransactionVoided(
       reversalTxId: reversal.id,
       reversalVoucherId: reversal.voucherId,
       reason,
+      ...(partner ? { voidedPartnerTxId: partner.id } : {}),
+      ...releasedMatches(partner ? [voided, partner] : [voided]),
       before: { status: voided.status },
       after: { status: 'voided' },
     },

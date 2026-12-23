@@ -140,6 +140,7 @@ export class ChequeLifecycleService {
       bankAccountType: bankAccounts.type,
       voucherId: cheques.voucherId,
       version: cheques.version,
+      reconciled: cheques.reconciled,
       description: cheques.description,
       statusHistory: cheques.statusHistory,
       attachments: cheques.attachments,

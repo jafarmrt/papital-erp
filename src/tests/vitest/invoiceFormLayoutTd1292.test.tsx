@@ -122,11 +122,13 @@ describe('TD-1292 the sales invoice form is laid out like the other forms (optio
     render(
       <InvoiceHeaderFields status="proforma" onStatusChange={() => undefined} finalDisabled={false} finalOptionNote="" currency="IRR"
         onCurrencyChange={() => undefined} exchangeRate={0} onExchangeRateChange={() => undefined} warehouses={[]} location=""
-        onLocationChange={() => undefined} multiWarehouseEdit={false} refNumber="PF-1" date="2026-10-18" onDateChange={() => undefined} />
+        onLocationChange={() => undefined} multiWarehouseEdit={false} refNumber="PF-1" date="2026-10-18" onDateChange={() => undefined}
+        project={null} onProjectChange={() => undefined} />
     );
     expect(screen.getByRole('status', { name: TEXT.warehouse })).toBeTruthy();
     const labelled = Array.from(document.querySelectorAll('label[for]')).map(l => document.getElementById(l.getAttribute('for') ?? ''));
-    expect(labelled.every(el => el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)).toBe(true);
+    // the project picker opens from a button, which a label names too
+    expect(labelled.every(el => el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || el instanceof HTMLButtonElement)).toBe(true);
   });
 
   it('the add-line button is a 44px tap target like the phone delete buttons', () => {

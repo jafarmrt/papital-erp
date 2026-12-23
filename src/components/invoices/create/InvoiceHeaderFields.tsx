@@ -4,6 +4,8 @@ import { formatCurrencyLabel } from '../../../utils';
 import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { TREASURY_CURRENCIES } from '../../../lib/treasury/treasuryCurrency';
 import { ExchangeRateField } from '../../documents/ExchangeRateField';
+import { DocumentProjectPicker } from '../../documents/DocumentProjectPicker';
+import type { InvoiceProject } from '../../../lib/invoices/invoiceForm';
 import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
 import { InvoiceFormSection } from './InvoiceFormSection';
 import { INVOICE_FIELD, INVOICE_LABEL, INVOICE_READONLY_FIELD } from './invoiceFormStyles';
@@ -31,16 +33,19 @@ interface InvoiceHeaderFieldsProps {
   refNumber: string;
   date: string;
   onDateChange: (iso: string) => void;
+  project: InvoiceProject | null;
+  onProjectChange: (project: InvoiceProject | null) => void;
 }
 
 /**
- * v10.2.4 (گزینه «ج»): بخش «مشخصات سند» فرم فاکتور و پیش‌فاکتور: وضعیت، ارز و نرخ، انبار خروج، شماره و تاریخ.
+ * v10.2.4 (گزینه «ج»): بخش «مشخصات سند» فرم فاکتور و پیش‌فاکتور: وضعیت، ارز و نرخ، انبار خروج، شماره و تاریخ،
+ * و از نسخهٔ ۱۲ پروژه‌ای که فروش از آن است (اختیاری).
  * روی گوشی یک ستون، روی رایانه سه ستون.
  */
 export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
   const id = useId();
   const { status, onStatusChange, finalDisabled, finalOptionNote, currency, onCurrencyChange, exchangeRate, onExchangeRateChange,
-    warehouses, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange } = props;
+    warehouses, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, project, onProjectChange } = props;
   return (
     <InvoiceFormSection icon={FileText} title="مشخصات سند">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -92,6 +97,11 @@ export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
         <div>
           <label htmlFor={`${id}-date`} className={INVOICE_LABEL}>تاریخ</label>
           <JalaliDateInput id={`${id}-date`} value={date} onChange={onDateChange} className={INVOICE_FIELD} />
+        </div>
+        <div>
+          <label htmlFor={`${id}-project`} className={INVOICE_LABEL}>پروژه (اختیاری)</label>
+          <DocumentProjectPicker id={`${id}-project`} project={project} onChange={onProjectChange} />
+          <p className="mt-1 text-[11px] text-slate-500">اگر این فروش از یک پروژهٔ تولید است، آن را انتخاب کنید.</p>
         </div>
       </div>
     </InvoiceFormSection>

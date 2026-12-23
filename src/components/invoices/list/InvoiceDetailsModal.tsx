@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { BadgePercent, Paperclip, Printer, ShoppingCart, FileText, X } from 'lucide-react';
 import { useHasAnyPermission, useHasPermission } from '../../../contexts/AuthContext';
 import { RecordAttachmentsWindow } from '../../attachments/RecordAttachmentsWindow';
@@ -10,13 +10,14 @@ import { InvoiceDetailsInfoCards } from './InvoiceDetailsInfoCards';
 import { InvoiceDetailsItemsTable } from './InvoiceDetailsItemsTable';
 import { InvoiceDetailsTotals } from './InvoiceDetailsTotals';
 import { InvoiceDetailsSettlementCard } from './InvoiceDetailsSettlementCard';
+import { InvoiceDetailsProject } from './InvoiceDetailsProject';
 import { DialogLayer } from '../../common/DialogLayer';
 import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
 
 interface InvoiceDetailsModalProps {
   selectedDocDetails: InvoiceListDocument;
-  setSelectedDocDetails: (doc: InvoiceListDocument | null) => void;
+  setSelectedDocDetails: Dispatch<SetStateAction<InvoiceListDocument | null>>;
   setSettlementDoc: (doc: InvoiceListDocument | null) => void;
   printFromDetails: (docId: number) => void;
   loadData: () => void;
@@ -36,9 +37,10 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
   const mayCorrectPrice = useHasPermission(PURCHASE_CORRECTION_PERMISSION);
   const [correctionOpen, setCorrectionOpen] = useState(false);
   const correctable = mayCorrectPrice && selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
+  const [saving, setSaving] = useState(false);
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <DialogLayer onClose={() => setSelectedDocDetails(null)} />
+      <DialogLayer onClose={() => setSelectedDocDetails(null)} disabled={saving} />
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
         <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/90">
@@ -70,22 +72,22 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
               <span>پیوست‌ها</span>
             </button>
             {correctable && (
-              <button type="button" onClick={() => setCorrectionOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer">
+              <button type="button" disabled={saving} onClick={() => setCorrectionOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
                 <BadgePercent size={15} />
                 <span>اصلاح بهای خرید</span>
               </button>
             )}
-            <button
+            <button disabled={saving}
               onClick={() => printFromDetails(selectedDocDetails.id)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Printer size={15} />
               <span>چاپ فاکتور رسمی</span>
             </button>
-            <button aria-label="بستن"
+            <button aria-label="بستن" disabled={saving}
               onClick={() => setSelectedDocDetails(null)}
-              className="p-1.5 rounded-xl hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+              className="p-1.5 rounded-xl hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <X size={18} />
             </button>
@@ -96,6 +98,8 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
+          <InvoiceDetailsProject key={selectedDocDetails.id} doc={selectedDocDetails}
+            onSavingChange={setSaving} onChanged={change => setSelectedDocDetails(current => (current?.id === selectedDocDetails.id ? { ...current, ...change } : current))} />
 
           {/* Workflow Stepper in Document Details: the widget draws its own card and nothing without a running
               workflow, so it has no frame here (v10.2.0: an empty frame was left where the start box was removed) */}
@@ -122,9 +126,9 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
 
         {/* Modal Footer */}
         <div className="p-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
-          <button
+          <button disabled={saving}
             onClick={() => setSelectedDocDetails(null)}
-            className="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl text-xs transition-colors cursor-pointer"
+            className="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             بستن پنجره
           </button>

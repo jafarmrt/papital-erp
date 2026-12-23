@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchJson } from '../../api';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
@@ -12,12 +12,15 @@ export interface DocumentFilters {
   search?: string;
   startDate?: string;
   endDate?: string;
+  /** v12: the documents of one project, or `NO_PROJECT_FILTER` for those that name none */
+  projectId?: number | string;
   page?: number;
   limit?: number;
 }
 
 // v10.0.216 (OBS-R1-97): درخواست فهرست اسناد و داده‌های پایه صفحه اسناد انبار با ترک صفحه لغو می‌شود (`signal`)
-export function useDocumentsQuery(filters: DocumentFilters) {
+/** `keepPrevious`: the rows stay while the next page or search is read (a list inside another page) */
+export function useDocumentsQuery(filters: DocumentFilters, { keepPrevious = false }: { keepPrevious?: boolean } = {}) {
   return useQuery({
     queryKey: QUERY_KEYS.documents.list(filters),
     queryFn: async ({ signal }) => {
@@ -28,12 +31,14 @@ export function useDocumentsQuery(filters: DocumentFilters) {
       if (filters.search?.trim()) params.set('search', filters.search.trim());
       if (filters.startDate) params.set('startDate', filters.startDate);
       if (filters.endDate) params.set('endDate', filters.endDate);
+      if (filters.projectId) params.set('projectId', String(filters.projectId));
       if (filters.page) params.set('page', String(filters.page));
       if (filters.limit) params.set('limit', String(filters.limit));
 
       const res = await fetchJson(`/documents${params.toString() ? `?${params.toString()}` : ''}`, { signal });
       return res ?? null;
     },
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
     staleTime: 60 * 1000,
     gcTime: 30 * 60 * 1000,
     refetchOnWindowFocus: false,

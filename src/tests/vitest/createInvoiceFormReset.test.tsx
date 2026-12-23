@@ -12,6 +12,9 @@ import { formatPersianCode } from '../../utils';
 
 /** Persian texts of the invoice form the test reads (v10.2.4: options without emoji) */
 const CENTRAL_WAREHOUSE = 'انبار مرکزی';
+const PROJECT_TITLE = 'ست نامزدی';
+const PROJECT_LABEL = 'پروژه (اختیاری)';
+const NO_PROJECT_OPTION = /بی پروژه/;
 const CASH_CUSTOMER_OPTION = /^مشتری نقدی \(/;
 
 // TD-789 (B08-20): پاک کردن فرم فاکتور فروش همه فیلدها را به مقدار آغازین برمی‌گرداند، پرونده فروش مسیریابی فقط به سند
@@ -59,6 +62,7 @@ function server(withDraft: boolean) {
     if (url === '/documents/next-ref?type=receipt') return Promise.resolve({ nextRef: 'RC-77' });
     if (url.startsWith('/customers/options?')) return Promise.resolve({ data: [customer] });
     if (url.startsWith('/items/options?')) return Promise.resolve({ data: [stockItem] });
+    if (url.startsWith('/projects/options')) return Promise.resolve({ data: [{ id: 4, projectCode: 'PRJ-4', title: PROJECT_TITLE, status: 'in_progress', customerName: null }] });
     if (url.startsWith('/drafts/invoice') && method === 'GET') {
       return Promise.resolve(withDraft ? { draft: { payload: draft, isDeleted: 0, updatedAt: '2026-10-03T08:00:00Z' } } : {});
     }
@@ -171,6 +175,39 @@ describe('CreateInvoicePage — cancelling an edit puts every field back to its 
     const body = bodiesOf('POST', '/documents')[0];
     expect(body).toMatchObject({ docType: 'invoice', status: 'final', currency: 'IRR', exchangeRate: null, location: 'WH1', vatPercent: 0, refNumber: 'auto' });
     expect(body.crmLeadId).toBeUndefined();
+  });
+});
+
+describe('CreateInvoicePage — the project of the sale (v12, package 11)', () => {
+  const projectButton = () => screen.getByLabelText(PROJECT_LABEL) as HTMLButtonElement;
+
+  it('the chosen project goes with the new invoice, and the next form starts without one', async () => {
+    server(true);
+    renderPage();
+    fireEvent.click(await screen.findByText('بازیابی پیش‌نویس'));
+    await screen.findByText('گردنبند نقره');
+    fireEvent.click(projectButton());
+    fireEvent.click(await screen.findByRole('option', { name: new RegExp(PROJECT_TITLE) }));
+    expect(projectButton().textContent).toContain(PROJECT_TITLE);
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت و صدور فاکتور' }));
+    fireEvent.click(await screen.findByText('بازگشت به فرم ثبت'));
+    expect(bodiesOf('POST', '/documents')[0].projectId).toBe(4);
+    expect(projectButton().textContent).not.toContain(PROJECT_TITLE);
+  });
+
+  it('an edit opens with the project of the document and sends null once it is cleared', async () => {
+    server(false);
+    const answer = fetchJson.getMockImplementation()!;
+    fetchJson.mockImplementation((url: string, init?: Init) => (url === '/documents/5' && !init?.method
+      ? Promise.resolve({ ...doc5, projectId: 4, projectTitle: PROJECT_TITLE, projectCode: 'PRJ-4' }) : answer(url, init)));
+    renderPage();
+    await editProforma('PF-5');
+    expect(projectButton().textContent).toContain(PROJECT_TITLE);
+    fireEvent.click(projectButton());
+    fireEvent.click(await screen.findByRole('option', { name: NO_PROJECT_OPTION }));
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره تغییرات پیش‌فاکتور' }));
+    await waitFor(() => expect(bodiesOf('PUT', '/documents/5')).toHaveLength(1));
+    expect(bodiesOf('PUT', '/documents/5')[0].projectId).toBeNull();
   });
 });
 

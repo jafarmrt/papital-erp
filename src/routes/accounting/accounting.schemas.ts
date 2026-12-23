@@ -319,6 +319,9 @@ export const treasuryQuerySchema = z.object({
     bankAccountId: z.coerce.number().int().positive().optional(),
     startDate: storageDateParam,
     endDate: storageDateParam,
+    // v12: with the two days above, the rows matched with a statement line of these days too
+    matchedFrom: storageDateParam,
+    matchedTo: storageDateParam,
     // v9.0.102 (TD-509): فیلترهای جدول صفحه خزانه در سرور؛ با page یا limit پاسخ یک صفحه است
     method: z.enum(['cash', 'bank_transfer', 'pos', 'cheque', 'all']).optional(),
     q: z.string().max(200).optional(),
@@ -394,17 +397,6 @@ export const transferSchema = z.object({
 });
 
 // V1.6.0: ثبت گروهی وضعیت آشتی‌سنجی بانکی
-export const reconcileSchema = z.object({
-  body: z.object({
-    bankAccountId: z.coerce.number().int().positive('شناسه حساب بانکی الزامی است'),
-    txIds: z.array(z.coerce.number().int().positive('شناسه تراکنش نامعتبر است')).max(2000).optional().default([]),
-    // v10.0.254 (TD-971): چک‌های وصول‌شده همین حساب
-    chequeIds: z.array(z.coerce.number().int().positive('شناسه چک نامعتبر است')).max(2000).optional().default([]),
-    batch: z.string().optional().default(''),
-    reconciled: z.boolean({ message: 'وضعیت آشتی‌سنجی باید بولی باشد' }),
-  }).refine(b => b.txIds.length + b.chequeIds.length > 0, { message: 'حداقل یک تراکنش یا چک باید انتخاب شود', path: ['txIds'] })
-});
-
 export const reconcileChequesQuerySchema = z.object({
   query: z.object({
     bankAccountId: z.coerce.number().int().positive('شناسه حساب بانکی الزامی است'),
@@ -435,6 +427,7 @@ export const voidTreasuryTxSchema = z.object({
   }),
   body: z.object({
     reason: z.string().min(3, 'دلیل ابطال الزامی است و باید حداقل ۳ کاراکتر باشد'),
+    confirmMatched: z.boolean().optional(), // v12: the row is matched with the bank's statement and is voided all the same
   })
 });
 

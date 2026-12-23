@@ -1,4 +1,8 @@
-import { toEnglishDigits, jalaliToIsoDate, parseCleanNumber } from '../../../utils';
+import { toEnglishDigits } from '../../../utils';
+import { fin } from '../../../lib/financialDecimal';
+import type { BankMatchLine } from '../../../lib/treasury/reconcilableCheque';
+import { normalizeDateToIso } from './bankStatementDays';
+import { numbersInText, readLineKey, recordedLine, sameLine, type StatementLineKey } from './bankStatementKey';
 
 export interface StatementRow {
   rowNo: number;
@@ -7,14 +11,27 @@ export interface StatementRow {
   type: 'receipt' | 'payment'; // receipt = واریز / بستانکار, payment = برداشت / بدهکار
   description: string;
   tracking: string;
+  /** v12: the bank's number of a cheque, when the file has a column for it */
+  chequeNumber?: string;
+  /** the balance after the row, negative for an overdraft */
   balance?: number;
-  bankNameDetected?: string;
-  rawRecord?: Record<string, any>;
+  /** v12: the line of the row in the sheet */
+  line?: number;
+  /**
+   * v12: what tells this line from every other one of the account (`bankStatementKey.ts`), recorded with its match; the
+   * second of two lines that are alike to the last digit ends with its own number
+   */
+  key?: string;
 }
 
-export type MatchQuality = 'tracking' | 'amount_date' | 'amount_only' | 'none';
+/** `recorded`: the line is the one the match was recorded with */
+export type MatchQuality = 'recorded' | 'tracking' | 'amount_date' | 'manual' | 'none';
 
 export interface ReconcileMatchedRow extends StatementRow {
+  /** v12: the rows of the program this line stands for; the fields below are those of the first */
+  matched: TreasuryTxCandidate[];
+  /** v12: a row of the same amount and days whose own number is another one; matched only by the user */
+  suggestion?: TreasuryTxCandidate;
   matchedTxId: number | null;
   /** v10.0.254 (TD-971): ردیف تطبیق‌یافته تراکنش خزانه است یا چک وصول‌شده */
   matchedSource?: CandidateSource;
@@ -24,6 +41,8 @@ export interface ReconcileMatchedRow extends StatementRow {
   matchQuality: MatchQuality;
   alreadyReconciled: boolean;
   dateDiffDays?: number;
+  /** v12: the part of the line that its rows do not make up, when one of several rows was voided or taken off since; else 0 */
+  rest: number;
 }
 
 export type CandidateSource = 'treasury' | 'cheque';
@@ -38,68 +57,17 @@ export interface TreasuryTxCandidate {
   amount: number | string;
   partyName?: string;
   trackingNumber?: string | null;
+  /** v12: the number of a cleared cheque, which stands for its tracking number */
+  chequeNumber?: string | null;
+  /** v12: set on the row that voids another one */
+  reversalOfId?: number | null;
   reconciled?: number | boolean | null;
+  /** v12: the statement line it was matched with (`StatementRow.key`), or the name of the group it was matched in before v12 */
+  reconciledBatch?: string | null;
   status?: string | null;
   isDeleted?: number | null;
-}
-
-/**
- * پاکسازی مقادیر عددی مبلغ و تبدیل به عدد خالص مثبت
- */
-export function parseCleanAmount(raw: unknown): number {
-  if (raw === null || raw === undefined || raw === '') return 0;
-  if (typeof raw === 'number') return Math.abs(raw);
-  
-  let str = toEnglishDigits(String(raw)).trim();
-  // مدیریت اعداد داخل پرانتز در حسابداری (100,000) به معنای منفی
-  if (str.startsWith('(') && str.endsWith(')')) {
-    str = str.slice(1, -1);
-  }
-  // حذف جداکننده‌ها و کاراکترهای غیرعددی (بجز اعشار)
-  str = str.replace(/,/g, '').replace(/[^\d.-]/g, '');
-  const n = parseCleanNumber(str, 0);
-  return Math.abs(n);
-}
-
-/**
- * TD-151 (V6 Sub-phase 4.2):
- * نرمال‌سازی انواع تاریخ ورودی (شمسی، میلادی، ISO با ساعت، یا پیوسته ۸ رقمی) به تاریخ استاندارد میلادی ISO (YYYY-MM-DD).
- * این تابع مانع از خطای تفاضل روز نجومی میان تاریخ‌های شمسی اکسل بانک (مثلاً 1405/06/15) و تاریخ‌های میلادی دیتابیس (2026-09-06) می‌شود.
- */
-export function normalizeDateToIso(dateStr: string | null | undefined): string | null {
-  if (!dateStr) return null;
-  let clean = toEnglishDigits(String(dateStr)).trim();
-  if (!clean) return null;
-
-  // حذف بخش زمان در صورت وجود (مثلاً "1405/06/15 14:30:00" یا "2026-09-06T12:00:00.000Z")
-  clean = clean.split(/[ T]/)[0].trim();
-
-  // اگر فرمت پیوسته عددی ۸ رقمی باشد مانند 14050615 یا 20260906
-  if (/^\d{8}$/.test(clean)) {
-    const y = parseInt(clean.slice(0, 4), 10);
-    if (y >= 1300 && y <= 1500) {
-      return jalaliToIsoDate(`${clean.slice(0, 4)}/${clean.slice(4, 6)}/${clean.slice(6, 8)}`);
-    } else if (y >= 1900 && y <= 2100) {
-      return `${clean.slice(0, 4)}-${clean.slice(4, 6)}-${clean.slice(6, 8)}`;
-    }
-  }
-
-  // اگر تاریخ میلادی استاندارد با خط‌تیره یا اسلش است (مثلاً 2026-09-06 یا 2026/09/06)
-  const gMatch = clean.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
-  if (gMatch) {
-    const y = parseInt(gMatch[1], 10);
-    const m = gMatch[2].padStart(2, '0');
-    const d = gMatch[3].padStart(2, '0');
-    if (y >= 1900 && y <= 2100) {
-      return `${y}-${m}-${d}`;
-    }
-  }
-
-  // اگر تاریخ جلالی باشد (مثلاً 1405/06/15 یا 1405-06-15 یا 1405/6/5)
-  const iso = jalaliToIsoDate(clean);
-  if (iso) return iso;
-
-  return null;
+  /** v12: an old row of method «cheque» is not in the account's balance; its cheque is */
+  method?: string | null;
 }
 
 /**
@@ -112,8 +80,14 @@ export const BANK_STATEMENT_DATE_MARGIN_DAYS = 31;
 
 const DAY_MS = 86_400_000;
 
-/** the treasury days to read for a statement, or null when no row has a date that can be read */
-export function statementCandidateRange(rows: Pick<StatementRow, 'date'>[]): { startDate: string; endDate: string } | null {
+/** a transfer between banks may show a day or two later in the statement */
+const MATCH_MAX_DAYS = 2;
+
+/**
+ * The treasury days to read for a statement, or null when no row has a date that can be read. A row recorded with a line of
+ * the statement's own days (`matchedFrom` to `matchedTo`) is read whatever its own day, so its line never looks new.
+ */
+export function statementCandidateRange(rows: Pick<StatementRow, 'date'>[]): { startDate: string; endDate: string; matchedFrom: string; matchedTo: string } | null {
   const times = rows
     .map(row => normalizeDateToIso(row.date))
     .map(iso => (iso ? Date.parse(`${iso}T00:00:00Z`) : Number.NaN))
@@ -125,6 +99,8 @@ export function statementCandidateRange(rows: Pick<StatementRow, 'date'>[]): { s
   return {
     startDate: day(first - BANK_STATEMENT_DATE_MARGIN_DAYS * DAY_MS),
     endDate: day(last + BANK_STATEMENT_DATE_MARGIN_DAYS * DAY_MS),
+    matchedFrom: day(first),
+    matchedTo: day(last),
   };
 }
 
@@ -148,232 +124,211 @@ export function calculateDateDiffDays(dateStr1: string, dateStr2: string): numbe
   return Math.round(diffMs / (1000 * 60 * 60 * 24));
 }
 
-/**
- * تشخیص هوشمند نام ستون‌های صورت‌حساب در اکسل بانک‌های ایرانی
- */
-export async function parseBankStatementBuffer(buffer: ArrayBuffer): Promise<{ rows: StatementRow[]; detectedBank?: string }> {
-  const xlsx = await import('xlsx');
-  const wb = xlsx.read(buffer, { type: 'array' });
-  const firstSheetName = wb.SheetNames[0];
-  const ws = wb.Sheets[firstSheetName];
-  
-  // تبدیل به آرایه ردیف‌ها
-  const rawRows = xlsx.utils.sheet_to_json<Record<string, any>>(ws, { defval: '' });
-  if (!rawRows || rawRows.length === 0) {
-    throw new Error('فایل صورت‌حساب اکسل خالی است یا ردیفی در آن یافت نشد.');
-  }
+const TRACKING_MIN_DIGITS = 4;
 
-  // شناسایی ستون‌های کلیدی از روی ردیف‌ها
-  const firstRowKeys = Object.keys(rawRows[0] || {});
-  
-  const findKey = (patterns: RegExp[]): string | undefined => {
-    for (const key of firstRowKeys) {
-      const normalized = key.trim().replace(/\u200c/g, ' ').toLowerCase();
-      if (patterns.some(p => p.test(normalized))) {
-        return key;
+const isMatched = (t: TreasuryTxCandidate) => t.reconciled === 1 || t.reconciled === true;
+export const candidateKey = (t: TreasuryTxCandidate) => `${t.source ?? 'treasury'}:${t.id}`;
+
+/** v12: a voided row and the reversal that voided it moved no money in the bank, so neither stands for a line of the statement */
+export const standsForMoney = (t: TreasuryTxCandidate) => t.status !== 'voided' && !t.isDeleted && !t.reversalOfId
+  && (t.source === 'cheque' || t.method !== 'cheque');
+
+/** two amounts closer than this are one: a rial for a rial account, less than a cent for a foreign one */
+export const amountTolerance = (rialAccount: boolean) => (rialAccount ? 1 : 0.005);
+
+/** v12: a line whose rows make up its whole amount */
+export const isWholeMatch = (row: ReconcileMatchedRow) => row.matched.length > 0 && row.rest === 0;
+
+/** the digits of a number without its leading zeros, or empty when it is too short to tell two payments apart */
+function trackingDigits(value: string | null | undefined): string {
+  const digits = toEnglishDigits(value || '').replace(/\D/g, '');
+  const bare = digits.replace(/^0+/, '');
+  return digits.length >= TRACKING_MIN_DIGITS && bare ? bare : '';
+}
+
+const dayNumber = (day: string): number => {
+  const iso = normalizeDateToIso(day);
+  return iso ? Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS) : Number.NaN;
+};
+const daysApart = (a: number, b: number) => (Number.isNaN(a) || Number.isNaN(b) ? 999 : Math.abs(a - b));
+
+interface Line { row: StatementRow; day: number; key: string; tracking: string; cheque: string; inText: string[] }
+interface Candidate { t: TreasuryTxCandidate; day: number; key: string; own: string; recorded: StatementLineKey | null }
+
+/**
+ * What the numbers of a line and of a row of the program say: the same payment, two different ones, or nothing. A cheque
+ * is known by its own number, which banks write in the column of the cheque or of the tracking number.
+ */
+function numbersSay(line: Line, { t, own }: Candidate): 'same' | 'other' | 'nothing' {
+  const isCheque = t.source === 'cheque';
+  if (!own) return 'nothing';
+  if (own === line.tracking || (isCheque && own === line.cheque) || line.inText.includes(own)) return 'same';
+  return (isCheque ? line.cheque : line.tracking) ? 'other' : 'nothing';
+}
+
+function matchedRow(row: StatementRow, matched: TreasuryTxCandidate[], quality: MatchQuality, tolerance: number): ReconcileMatchedRow {
+  const [first] = matched;
+  const days = matched.length === 1 ? daysApart(dayNumber(row.date), dayNumber(first.date)) : 999;
+  const rest = fin(row.amount).subtract(matched.reduce((sum, t) => sum.add(fin(t.amount)), fin(0))).toNumber();
+  return {
+    ...row,
+    matched,
+    matchedTxId: first.id,
+    matchedSource: first.source ?? 'treasury',
+    matchedTxNumber: first.transactionNumber,
+    matchedTxDate: first.date,
+    matchedTxParty: first.partyName || 'طرف‌حساب مشخص‌نشده',
+    matchQuality: quality,
+    alreadyReconciled: matched.every(isMatched),
+    dateDiffDays: days < 999 ? days : undefined,
+    rest: Math.abs(rest) < tolerance ? 0 : rest,
+  };
+}
+const unmatchedRow = (row: StatementRow, suggestion?: TreasuryTxCandidate): ReconcileMatchedRow => (
+  { ...row, matched: [], matchedTxId: null, matchQuality: 'none', alreadyReconciled: false, suggestion, rest: 0 });
+
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Every line beside the rows of its side and amount that its number or its days (at most two apart) may be, the nearest
+ * first; the place of a line in the file decides nothing.
+ */
+function pairsOf(lines: Line[], candidates: Candidate[], tolerance: number) {
+  const bucket = (type: string, amount: number) => `${type}:${amount}`;
+  const byAmount = new Map<string, Candidate[]>();
+  for (const c of candidates) {
+    const at = bucket(c.t.type, Math.floor(Number(c.t.amount)));
+    const list = byAmount.get(at);
+    if (list) list.push(c); else byAmount.set(at, [c]);
+  }
+  const pairs: { line: Line; c: Candidate; says: ReturnType<typeof numbersSay>; days: number }[] = [];
+  for (const line of lines) {
+    for (const step of [-1, 0, 1]) {
+      for (const c of byAmount.get(bucket(line.row.type, Math.floor(line.row.amount) + step)) ?? []) {
+        if (Math.abs(Number(c.t.amount) - line.row.amount) >= tolerance) continue;
+        const says = numbersSay(line, c);
+        const days = daysApart(line.day, c.day);
+        if (says === 'same' || days <= MATCH_MAX_DAYS) pairs.push({ line, c, says, days });
       }
     }
-    return undefined;
-  };
-
-  // الگوهای تشخیص ستون‌ها بر اساس فرمت بانک‌های ایرانی (ملت، ملی، سامان، صادرات، تجارت، پاسارگاد و ...)
-  const dateKey = findKey([/تاریخ/, /تاريخ/, /date/, /tx_date/, /زمان/]);
-  const debitKey = findKey([/برداشت/, /بدهکار/, /بدهكار/, /خروجی/, /مبلغ برداشت/, /مبلغ بدهکار/, /debit/, /withdrawal/]);
-  const creditKey = findKey([/واریز/, /واريز/, /بستانکار/, /بستانكار/, /ورودی/, /مبلغ واریز/, /مبلغ بستانکار/, /credit/, /deposit/]);
-  const singleAmountKey = findKey([/مبلغ/, /amount/, /مبلغ تراکنش/, /ارزش/]);
-  const typeKey = findKey([/نوع/, /نوع تراکنش/, /بدهکار\/بستانکار/, /واریز\/برداشت/, /type/]);
-  const trackingKey = findKey([/پیگیری/, /پيگيري/, /کد رهگیری/, /کد پیگیری/, /شماره پیگیری/, /شماره ارجاع/, /شناسه ارجاع/, /شماره مرجع/, /شناسه تراکنش/, /شناسه واریز/, /شماره سند/, /tracking/, /reference/, /ref/]);
-  const descKey = findKey([/شرح/, /توضیحات/, /بابت/, /جزئیات/, /description/, /details/, /memo/]);
-  const balanceKey = findKey([/مانده/, /موجودی/, /balance/]);
-
-  // حدس نام بانک از روی عناوین شیت یا ستون‌ها
-  let detectedBank: string | undefined;
-  const sheetLower = firstSheetName.toLowerCase();
-  if (sheetLower.includes('mellat') || sheetLower.includes('ملت')) detectedBank = 'بانک ملت';
-  else if (sheetLower.includes('melli') || sheetLower.includes('ملی')) detectedBank = 'بانک ملی';
-  else if (sheetLower.includes('saman') || sheetLower.includes('سامان')) detectedBank = 'بانک سامان';
-  else if (sheetLower.includes('pasargad') || sheetLower.includes('پاسارگاد')) detectedBank = 'بانک پاسارگاد';
-  else if (sheetLower.includes('tejarat') || sheetLower.includes('تجارت')) detectedBank = 'بانک تجارت';
-  else if (sheetLower.includes('saderat') || sheetLower.includes('صادرات')) detectedBank = 'بانک صادرات';
-  else if (sheetLower.includes('resalat') || sheetLower.includes('رسالت')) detectedBank = 'بانک قرض‌الحسنه رسالت';
-
-  const rows: StatementRow[] = [];
-  let rowCounter = 1;
-
-  for (const raw of rawRows) {
-    // استخراج تاریخ
-    let rawDate = dateKey ? String(raw[dateKey] ?? '').trim() : '';
-    rawDate = toEnglishDigits(rawDate);
-    // استانداردسازی تاریخ شمسی اگر به صورت پیوسته عددی بود (مثل 14050615)
-    if (/^\d{8}$/.test(rawDate)) {
-      rawDate = `${rawDate.slice(0, 4)}/${rawDate.slice(4, 6)}/${rawDate.slice(6, 8)}`;
-    }
-
-    // استخراج مبالغ
-    let amount = 0;
-    let type: 'receipt' | 'payment' = 'receipt';
-
-    const debitVal = debitKey ? parseCleanAmount(raw[debitKey]) : 0;
-    const creditVal = creditKey ? parseCleanAmount(raw[creditKey]) : 0;
-
-    if (debitVal > 0 && creditVal === 0) {
-      amount = debitVal;
-      type = 'payment'; // برداشت از حساب
-    } else if (creditVal > 0 && debitVal === 0) {
-      amount = creditVal;
-      type = 'receipt'; // واریز به حساب
-    } else if (singleAmountKey) {
-      // ستون تکی مبلغ
-      const rawSingle = raw[singleAmountKey];
-      const singleNum = parseCleanAmount(rawSingle);
-      const isRawNegative = String(rawSingle).includes('-') || String(rawSingle).includes('(');
-      
-      const rawType = typeKey ? String(raw[typeKey]).toLowerCase() : '';
-      const isDebitType = rawType.includes('برداشت') || rawType.includes('بدهکار') || rawType.includes('debit') || rawType.includes('خروج');
-      
-      amount = singleNum;
-      type = (isRawNegative || isDebitType) ? 'payment' : 'receipt';
-    }
-
-    // شرح تراکنش
-    const description = descKey ? String(raw[descKey] ?? '').trim() : '';
-    
-    // شماره پیگیری/ارجاع
-    let tracking = trackingKey ? String(raw[trackingKey] ?? '').trim() : '';
-    tracking = toEnglishDigits(tracking).replace(/[^\d]/g, '');
-
-    // مانده حساب در صورت وجود
-    const balance = balanceKey ? parseCleanAmount(raw[balanceKey]) : undefined;
-
-    // فقط ردیف‌های دارای مبلغ معتبر را اضافه می‌کنیم
-    if (amount > 0) {
-      rows.push({
-        rowNo: rowCounter++,
-        date: rawDate,
-        amount,
-        type,
-        description,
-        tracking,
-        balance,
-        bankNameDetected: detectedBank,
-        rawRecord: raw,
-      });
-    }
   }
+  // of two rows as near as each other the one already matched keeps its line, so the same file read twice records nothing new
+  return pairs.sort((a, b) => a.days - b.days || Number(isMatched(b.c.t)) - Number(isMatched(a.c.t)) || a.line.day - b.line.day || a.c.day - b.c.day
+    || byText(a.line.key, b.line.key) || a.line.row.rowNo - b.line.row.rowNo || a.c.t.id - b.c.t.id || byText(a.c.key, b.c.key));
+}
 
-  return { rows, detectedBank };
+/** the rows recorded with one line of a statement */
+interface RecordedGroup { line: StatementLineKey; list: Candidate[] }
+
+/** which line of this file is the recorded one: the same key, or the same line in a file with other columns (`sameLine`) */
+function recordedLines(lines: Line[], candidates: Candidate[]): Map<Line, Candidate[]> {
+  const groups = new Map<string, RecordedGroup>();
+  for (const c of candidates) {
+    if (!c.recorded) continue;
+    const group = groups.get(c.recorded.key);
+    if (group) group.list.push(c); else groups.set(c.recorded.key, { line: c.recorded, list: [c] });
+  }
+  const found = new Map<Line, Candidate[]>();
+  for (const line of lines) {
+    const group = groups.get(line.key);
+    if (!group) continue;
+    found.set(line, group.list);
+    groups.delete(line.key);
+  }
+  const free = lines.filter(l => !found.has(l)).map(line => ({ line, parts: readLineKey(line.key) }));
+  const own = { same: 1, nothing: 0, other: -1 };
+  const fits = [...groups.values()].flatMap(group => free.flatMap(({ line, parts }) => {
+    const alike = parts && sameLine(parts, group.line);
+    return alike === null ? [] : [{ group, line, alike, own: Math.min(...group.list.map(c => own[numbersSay(line, c)])) }];
+  })).sort((a, b) => b.alike - a.alike || b.own - a.own || byText(a.group.line.key, b.group.line.key) || byText(a.line.key, b.line.key));
+  const given = new Set<RecordedGroup>();
+  for (const { group, line } of fits) {
+    if (given.has(group) || found.has(line)) continue;
+    found.set(line, group.list);
+    given.add(group);
+  }
+  return found;
 }
 
 /**
- * موتور تطبیق ۳ گانه سطر‌های صورت‌حساب بانک با تراکنش‌های خزانه‌داری سیستم
- * ۱. تطبیق دقیق شماره پیگیری/ارجاع (تطبیق قطعی)
- * ۲. تطبیق هوشمند بر اساس مبلغ دقیق و تاریخ همزمان یا با خطای حداکثر ۲ روز (پایا/ساتنا/شتاب)
- * ۳. تطبیق منحصربه‌فرد مبلغ در صورت عدم وجود تشابه چندگانه
+ * The automatic match of a statement (v12, full review fixes, package 7). The whole file is matched in rounds, never line by
+ * line: first the lines that a match was recorded with, then every line whose tracking or cheque number and amount are those
+ * of a row, then what is left by amount and nearest day (at most two days apart), never with a row whose own number says
+ * that it is another payment; such a row is only suggested, and the user decides. A row recorded with one line is never
+ * given to another line.
  */
 export function matchStatementWithTransactions(
   statementRows: StatementRow[],
-  transactions: TreasuryTxCandidate[]
+  transactions: TreasuryTxCandidate[],
+  tolerance = amountTolerance(true),
 ): ReconcileMatchedRow[] {
-  // v10.0.254 (TD-971): شناسه چک و تراکنش خزانه از دو جدول است، پس کلید نامزد منبع را هم دارد
-  const usedTxIds = new Set<string>();
-  const keyOf = (t: TreasuryTxCandidate) => `${t.source ?? 'treasury'}:${t.id}`;
+  const lines = statementRows.map((row): Line => ({
+    row, day: dayNumber(row.date), key: row.key ?? '', tracking: trackingDigits(row.tracking), cheque: trackingDigits(row.chequeNumber), inText: numbersInText(row.description).map(trackingDigits),
+  }));
+  const candidates = transactions.filter(standsForMoney).map((t): Candidate => ({
+    t, day: dayNumber(t.date), key: candidateKey(t), own: trackingDigits(t.source === 'cheque' ? t.chequeNumber : t.trackingNumber), recorded: recordedLine(t),
+  }));
+  const chosen = new Map<Line, { matched: TreasuryTxCandidate[]; quality: MatchQuality }>();
+  for (const [line, list] of recordedLines(lines, candidates)) chosen.set(line, { matched: list.map(c => c.t), quality: 'recorded' });
 
-  // فیلتر تراکنش‌های فعال و معتبر
-  const activeTxs = transactions.filter(t => 
-    t.status !== 'voided' && 
-    (t.isDeleted === undefined || t.isDeleted === 0)
-  );
-
-  return statementRows.map(row => {
-    let matchedTx: TreasuryTxCandidate | null = null;
-    let matchQuality: MatchQuality = 'none';
-    let dateDiffDays: number | undefined;
-
-    // نامزدهای هم‌جهت (واریز به واریز، برداشت به برداشت)
-    const sameTypeCandidates = activeTxs.filter(t => 
-      t.type === row.type && 
-      !usedTxIds.has(keyOf(t))
-    );
-
-    // ۱. سطح اول: تطبیق بر اساس شماره پیگیری/ارجاع دقیق (اگر حداقل ۴ رقم معتبر داشته باشد)
-    if (row.tracking && row.tracking.length >= 4) {
-      const matchByTracking = sameTypeCandidates.find(t => {
-        const txTrack = toEnglishDigits(t.trackingNumber || '').replace(/[^\d]/g, '');
-        if (!txTrack || txTrack.length < 4) return false;
-        // P2-05: انطباق دقیق شماره پیگیری (بدون تطابق زیررشته‌ای) به همراه برابری مبلغ
-        const cleanTx = txTrack.replace(/^0+/, '');
-        const cleanRow = row.tracking.replace(/^0+/, '');
-        const trackingMatches = txTrack === row.tracking || (cleanTx.length >= 4 && cleanTx === cleanRow);
-        const amountMatches = Math.abs(Number(t.amount) - row.amount) < 1;
-        return trackingMatches && amountMatches;
-      });
-
-      if (matchByTracking) {
-        matchedTx = matchByTracking;
-        matchQuality = 'tracking';
-      }
+  const nearestFirst = pairsOf(lines.filter(l => !chosen.has(l)), candidates.filter(c => !c.recorded), tolerance);
+  const used = new Set<string>();
+  const take = (quality: MatchQuality, fits: (p: (typeof nearestFirst)[number]) => boolean) => {
+    for (const p of nearestFirst) {
+      if (chosen.has(p.line) || used.has(p.c.key) || !fits(p)) continue;
+      chosen.set(p.line, { matched: [p.c.t], quality });
+      used.add(p.c.key);
     }
+  };
+  take('tracking', p => p.says === 'same');
+  take('amount_date', p => p.says === 'nothing' && p.days <= MATCH_MAX_DAYS);
 
-    // ۲. سطح دوم: تطبیق هوشمند بر اساس مبلغ دقیق و تاریخ همزمان یا اختلاف حداکثر ۲ روز (پایا/ساتنا/شتاب)
-    if (!matchedTx) {
-      const exactAmountCandidates = sameTypeCandidates.filter(t => 
-        Math.abs(Number(t.amount) - row.amount) < 1
-      );
+  const left = new Map<Line, TreasuryTxCandidate>();
+  for (const p of nearestFirst) {
+    if (!left.has(p.line) && p.days <= MATCH_MAX_DAYS && !used.has(p.c.key) && !isMatched(p.c.t)) left.set(p.line, p.c.t);
+  }
 
-      if (exactAmountCandidates.length > 0) {
-        // جستجوی نزدیک‌ترین تاریخ با سقف خطای حداکثر ۲ روز
-        let bestCandidate: TreasuryTxCandidate | null = null;
-        let minDiff = 999;
-
-        for (const cand of exactAmountCandidates) {
-          const diff = calculateDateDiffDays(row.date, cand.date);
-          if (diff <= 2 && diff < minDiff) {
-            minDiff = diff;
-            bestCandidate = cand;
-          }
-        }
-
-        if (bestCandidate) {
-          matchedTx = bestCandidate;
-          matchQuality = 'amount_date';
-          dateDiffDays = minDiff;
-        }
-      }
-    }
-
-    // در صورت یافتن تطبیق، شناسه تراکنش را ذخیره می‌کنیم تا به سطر دیگری اختصاص داده نشود
-    if (matchedTx) {
-      usedTxIds.add(keyOf(matchedTx));
-      const isAlreadyReconciled = Boolean(matchedTx.reconciled === 1 || matchedTx.reconciled === true);
-
-      return {
-        ...row,
-        matchedTxId: matchedTx.id,
-        matchedSource: matchedTx.source ?? 'treasury',
-        matchedTxNumber: matchedTx.transactionNumber,
-        matchedTxDate: matchedTx.date,
-        matchedTxParty: matchedTx.partyName || 'طرف‌حساب مشخص‌نشده',
-        matchQuality,
-        alreadyReconciled: isAlreadyReconciled,
-        dateDiffDays,
-      };
-    }
-
-    // مغایرت (سطر صورت‌حساب بانک که در دفاتر سیستم ثبت نشده است)
-    return {
-      ...row,
-      matchedTxId: null,
-      matchQuality: 'none',
-      alreadyReconciled: false,
-    };
+  return lines.map(line => {
+    const match = chosen.get(line);
+    return match ? matchedRow(line.row, match.matched, match.quality, tolerance) : unmatchedRow(line.row, left.get(line));
   });
 }
 
+/**
+ * The match with the user's own choices: `choices` holds, for a line, the rows of the program it stands for (one, or several
+ * whose sum it is, such as the day's settlement of a card reader), or none for a match that was taken off. The automatic
+ * match runs on what the choices leave.
+ */
+export function reconcileStatement(
+  statementRows: StatementRow[],
+  transactions: TreasuryTxCandidate[],
+  choices: ReadonlyMap<number, TreasuryTxCandidate[]>,
+  tolerance = amountTolerance(true),
+): ReconcileMatchedRow[] {
+  const byHand = new Set([...choices.values()].flat().map(candidateKey));
+  const automatic = matchStatementWithTransactions(
+    statementRows.filter(r => !choices.has(r.rowNo)), transactions.filter(t => !byHand.has(candidateKey(t))), tolerance,
+  );
+  const byLine = new Map(automatic.map(r => [r.rowNo, r]));
+  return statementRows.map(row => {
+    const auto = byLine.get(row.rowNo);
+    if (auto) return auto;
+    const matched = choices.get(row.rowNo) ?? [];
+    return matched.length > 0 ? matchedRow(row, matched, 'manual', tolerance) : unmatchedRow(row);
+  });
+}
+
+const newMatches = (rows: ReconcileMatchedRow[]) => rows.filter(r => !r.alreadyReconciled).flatMap(r => r.matched.filter(t => !isMatched(t)).map(t => ({ t, line: r.key ?? '' })));
+
 /** v10.0.254 (TD-971): شناسه‌های ردیف‌های تازه تطبیق‌یافته، جدا برای تراکنش خزانه و چک */
-export function newMatchedIdsBySource(rows: ReconcileMatchedRow[]): { txIds: number[]; chequeIds: number[] } {
-  const fresh = rows.filter(r => r.matchedTxId !== null && !r.alreadyReconciled);
+export const newMatchedIdsBySource = (rows: ReconcileMatchedRow[]): { txIds: number[]; chequeIds: number[] } => idsBySource(newMatches(rows).map(m => m.t));
+
+/** v12: the statement line behind each new match, which is recorded with it */
+export const newMatchedLines = (rows: ReconcileMatchedRow[]): BankMatchLine[] => newMatches(rows).filter(m => m.line).map(({ t, line }) => ({ kind: t.source ?? 'treasury', id: t.id, line }));
+
+export function idsBySource(list: TreasuryTxCandidate[]): { txIds: number[]; chequeIds: number[] } {
   return {
-    txIds: fresh.filter(r => (r.matchedSource ?? 'treasury') === 'treasury').map(r => r.matchedTxId as number),
-    chequeIds: fresh.filter(r => r.matchedSource === 'cheque').map(r => r.matchedTxId as number),
+    txIds: list.filter(t => (t.source ?? 'treasury') === 'treasury').map(t => t.id),
+    chequeIds: list.filter(t => t.source === 'cheque').map(t => t.id),
   };
 }

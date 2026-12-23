@@ -35,6 +35,7 @@ import { assertDocumentTypeReadable, documentForReader, readableDocumentTypes } 
 import type { AuthUserPayload } from '../types.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 import { recordVersionInput } from '../lib/recordVersion.js';
+import { documentProjectInput, updateDocumentProject } from '../services/documents/documentProjectLink.js';
 
 const router = Router();
 
@@ -180,6 +181,14 @@ export const updateDocumentNotesSchema = z.object({
   })
 });
 
+/** v12 (full review fixes, package 11): a project of the pick list, or null to take the sales document off its project */
+const projectIdInput = z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]);
+
+export const updateDocumentProjectSchema = z.object({
+  body: z.object({ version: recordVersionInput, projectId: projectIdInput }),
+  params: z.object({ id: numericIdString })
+});
+
 export const documentUpdateSchema = z.object({
   body: z.object({
     refNumber: z.union([z.string().min(1), z.number().int().positive()]).optional(),
@@ -210,6 +219,7 @@ export const documentUpdateSchema = z.object({
     crmLeadId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     // v9.0.336 (TD-778): طرف حساب سند فروش و خرید از انتخابگر (شناسه `customers`)
     partyId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
+    projectId: projectIdInput.optional(),
     expectedVersion: z.number().int().positive().optional(),
     version: z.number().int().positive().optional(),
     attachments: z.array(z.any()).optional(),
@@ -602,6 +612,30 @@ router.put('/documents/:id/notes', authorizePermission('documents.edit'), idempo
     });
   });
   res.json({ success: true });
+}));
+
+// v12 (full review fixes, package 11): a recorded invoice or proforma is put on a production project or taken off it; no
+// amount, stock or voucher changes, so a final one takes it too
+router.put('/documents/:id/project', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(updateDocumentProjectSchema), asyncHandler(async (req, res) => {
+  const docId = Number(req.params.id);
+  const { version } = req.body;
+  const projectId = documentProjectInput(req.body.projectId) ?? null;
+  const after = await idempotentTransaction(async (tx) => {
+    const change = await updateDocumentProject(tx, docId, projectId, version);
+    if (change.after && change.before?.projectId !== change.after.projectId) {
+      await logActivity({
+        req,
+        tx,
+        action: 'UPDATE',
+        entity: 'اسناد انبار / پیش‌فاکتور',
+        entityId: docId,
+        description: change.after.projectId ? `وصل کردن سند شماره "${change.after.refNumber}" به پروژه` : `جدا کردن سند شماره "${change.after.refNumber}" از پروژه`,
+        details: documentAuditDetails(change.before, change.after),
+      });
+    }
+    return change.after;
+  });
+  res.json({ success: true, projectId: after?.projectId ?? null, version: after?.version ?? null });
 }));
 
 // V10-5.1: enforce documents.delete — مطابق ماتریس سید‌شده (admin همیشه عبور می‌کند). v11 phase 6.1j (S7): an invoice,
