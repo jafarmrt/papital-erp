@@ -1,4 +1,4 @@
-import { READ_OK, readFailed } from './helpers/readStates';
+import { READ_LOADING, READ_OK, readFailed } from './helpers/readStates';
 import type { ReadState } from '../../lib/readState';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, screen } from '@testing-library/react';
@@ -38,6 +38,10 @@ describe('the pending work of the period (full review, package 9)', () => {
     renderForm(0, '', readFailed());
     expect(screen.getByRole('alert').textContent).toContain('کارکردهای این بازه از سرور خوانده نشد');
     expect(screen.getByText('— ردیف')).toBeTruthy();
+    expect(submit().disabled).toBe(true);
+    cleanup();
+    // while «تلاش دوباره» reads, too
+    renderForm(0, '', READ_LOADING);
     expect(submit().disabled).toBe(true);
   });
 });

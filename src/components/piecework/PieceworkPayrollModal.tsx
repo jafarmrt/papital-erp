@@ -1,5 +1,5 @@
 import { FormEvent, ReactNode, useId } from 'react';
-import { ReadNotice } from '../common/ListState';
+import { ReadNotice, REFRESH_FAILED_TITLE } from '../common/ListState';
 import { UNKNOWN_NUMBER, knownCount, type ReadState } from '../../lib/readState';
 import { X, FileText, Landmark, AlertCircle } from 'lucide-react';
 import { PieceworkLog } from '../../types';
@@ -104,6 +104,8 @@ export function PieceworkPayrollModal({
   const advanceExceedsBalance = advanceBalance !== null && (advanceDeduction || 0) > advanceBalance.outstandingAdvance;
   const runningExceedsDebt = runningDeductionExceedsDebt(runningAccountDeduction || 0, advanceBalance?.runningAccountDebt ?? null);
 
+  // nobody issues a payslip on pending work they have not seen; a prepayment takes none
+  const pendingWorkUnread = !prepayment?.isPrepayment && (payrollPreviewRead.loading || Boolean(payrollPreviewRead.error));
   if (!isOpen) return null;
 
   return (
@@ -161,7 +163,7 @@ export function PieceworkPayrollModal({
           {/* Preview Logs Box */}
           {payrollPersonnelId && payrollStartDate && payrollEndDate && (
             <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
-              <ReadNotice read={payrollPreviewRead} title="کارکردهای این بازه از سرور خوانده نشد" />
+              <ReadNotice read={payrollPreviewRead} title={payrollPreviewRead.known ? REFRESH_FAILED_TITLE : 'کارکردهای این بازه از سرور خوانده نشد'} />
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="text-slate-700">تعداد کارهای معوق پیدا شده:</span>
                 <span className="font-mono text-emerald-700">{knownCount(payrollPreviewRead, payrollPreviewLogs.length)} ردیف</span>
@@ -274,7 +276,7 @@ export function PieceworkPayrollModal({
             <button
               type="submit"
               // V10-4.4: برای پرسنل حقوق ثابت/ترکیبی، خالی بودن لیست کارکرد مانع صدور نیست
-              disabled={(payrollPreviewLogs.length === 0 && !allowNoLogs) || Boolean(payrollPreviewRead.error) || advanceExceedsBalance || runningExceedsDebt
+              disabled={(payrollPreviewLogs.length === 0 && !allowNoLogs) || pendingWorkUnread || advanceExceedsBalance || runningExceedsDebt
                 || prepaymentNeedsReason(prepayment) || (!!prepayment?.isPrepayment && !allowNoLogs)
                 || deductionsNeedDescription(payrollDeductions, payrollDeductionsDescription) || isSaving}
               className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-md shadow-emerald-600/20 flex items-center gap-1.5"
