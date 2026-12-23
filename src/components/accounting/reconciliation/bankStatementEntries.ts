@@ -81,10 +81,12 @@ export function settleSideColumn(
   const alone: StatementColumns = mayBeOfBalance ? { ...rest, balanceSide: side } : found;
   const worded: StatementColumns = mayBeOfBalance && header.words !== undefined ? { ...alone, direction: header.words } : alone;
   const aloneReading = readingOf(alone);
-  // words that say the same as the column on every row are no names of kinds, unless they all name one side and the balances agree with some of them only
+  // words that say the same as the column on every row are no names of kinds, unless they all name one side and the balances agree with
+  // some of them only, or they name both and the balances follow each other with the column as their own side
   const pairs = statementEntries(body, worded).flatMap((e, i) => (e.refused || e.named === null ? []
     : [{ word: e.named, beside: clearSideOf(cellOf(worded, e.cells, 'balanceSide')), read: aloneReading.sides[i] }]));
-  const agree = pairs.length > 0 && pairs.every(p => p.beside === p.word) && (new Set(pairs.map(p => p.word)).size > 1 || pairs.every(p => p.read !== p.word));
+  const bothSides = new Set(pairs.map(p => p.word)).size > 1;
+  const agree = pairs.length > 0 && pairs.every(p => p.beside === p.word) && (bothSides ? !aloneReading.unbroken : pairs.every(p => p.read !== p.word));
   const ofBalance = agree || readingOf(worded).cost < aloneReading.cost + MARGIN ? worded : alone;
   const inColumns = found.deposit !== undefined || found.withdrawal !== undefined;
   // a file that has its own column for the side of the row keeps it, unless that one names few of them

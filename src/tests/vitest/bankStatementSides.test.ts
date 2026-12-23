@@ -124,6 +124,10 @@ describe('the side of a row of a bank statement', () => {
     const deposits = [['واریز', '500', 'بس', '8500'], ['واریز', '45', 'بس', '8455'], ['واریز', '88', 'بس', '8367'], ['واریز', '200', 'بس', '8167'], ['واریز', '310', 'بس', '7857']];
     const reading = readStatementRows(findStatementTable([{ name: 'Sheet1', lines: [headers, ...onDays(deposits)] }], 0));
     expect([reading.rows, reading.sideColumn]).toEqual([[], 3]);
+    // «واریز پایا» for money sent, until the last row overdraws the account: the balances follow each other with their own side
+    const balances = [5545, 4985, 4572, 3899, 3373, 2994, 2355, 1863, 1518, 913, 455, 144];
+    const sent = balances.map((b, i) => ['واریز پایا', String((balances[i - 1] ?? 5845) - b), 'بس', String(b)]);
+    expect(told([headers, ...onDays([...sent, ['برداشت', '900', 'بد', '756']])])[0]).toEqual([...sent.slice(1).map(r => -Number(r[1])), -900]);
   });
 
   it('knows an account in debt by two withdrawals among its rows, and asks when there is one', () => {
