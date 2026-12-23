@@ -67,6 +67,9 @@ const COMPOSITION_ROOTS = new Set([
   'src/services/historyImport/historyImportSalesLinks.ts',
   // v12 work-log import: replays the hand entry of work logs (piecework) through `PieceworkService.logWorkEntries`, the same way
   'src/services/historyImport/workLogHistoryImport.service.ts',
+  // full review fixes, package 8: «کار امروز من» on the dashboard counts what waits for the user in each package through that
+  // package's own service; it writes nothing and only the dashboard route imports it
+  'src/services/dashboard/myWork.service.ts',
 ]);
 
 export interface MapRule { pkg: string; re: RegExp }

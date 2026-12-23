@@ -14,6 +14,7 @@ import { User } from '../types';
 import { canOpenPage, isSystemAdminViewer, pageAccessRule } from '../lib/permissions/pageAccess';
 import { permissionTitles } from '../lib/permissions/grantBoundary';
 import { voucherFiltersFromAddress } from '../lib/accounting/voucherList';
+import { chequeFiltersFromAddress } from '../lib/treasury/chequeList';
 
 // v4.0.30: تفکیک chunk تب‌های سنگین حسابداری — هر تب هنگام کلیک بارگذاری می‌شود
 const ChartOfAccountsTab = lazy(() => import('../components/accounting/ChartOfAccountsTab').then(m => ({ default: m.ChartOfAccountsTab })));
@@ -297,6 +298,8 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
 
           {currentTab === 'cheques' && (
             <ChequesTab
+              key={searchParams.toString()}
+              initialFilters={chequeFiltersFromAddress(searchParams)}
               cheques={cheques}
               bankAccounts={bankAccountOptions}
               customers={customers}

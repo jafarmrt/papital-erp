@@ -10679,6 +10679,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runTransferCodeLifecycleTests(shouldRun));
   const { runRecordVersionTests } = await import('../regression/recordVersionTests.js');
   results.push(...await runRecordVersionTests(shouldRun));
+  const { runMyWorkTests } = await import('../regression/myWorkTests.js');
+  results.push(...await runMyWorkTests(shouldRun));
   // Package 6 (v9.0.96, TD-496): the warehouse chart counts items with stock, not quantities of different units
   const { runWarehouseItemCountTests } = await import('../regression/warehouseItemCountTests.js');
   results.push(...await runWarehouseItemCountTests(shouldRun));

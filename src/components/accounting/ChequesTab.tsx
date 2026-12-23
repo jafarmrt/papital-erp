@@ -34,6 +34,7 @@ import { CHEQUE_UNDO_CLEARING_PERMISSION, chequeStepLabel } from '../../lib/trea
 import { ChequeUndoClearingModal } from './treasury/ChequeUndoClearingModal';
 import { ReleaseBankMatchModal, type MatchedRow } from './treasury/ReleaseBankMatchModal';
 import { canAllocateCheque } from '../../lib/treasury/settlementAllocation';
+import { chequeMatchesStatusFilter, EMPTY_CHEQUE_FILTERS, UNSETTLED_CHEQUES_FILTER, UNSETTLED_CHEQUES_LABEL, type ChequeListFilters } from '../../lib/treasury/chequeList';
 import { searchMatches } from '../../lib/search/searchText';
 
 interface ChequesTabProps {
@@ -47,6 +48,8 @@ interface ChequesTabProps {
   onCreateCheque: (data: any) => Promise<void>;
   onUpdateStatus: (id: number, status: ChequeStatus, description?: string, bankAccountId?: number, transfereePartyId?: number, actionDate?: string) => Promise<void>;
   onDeleteCheque: (id: number) => Promise<void>;
+  /** package 8: the filters a link into the list brings («کار امروز من») */
+  initialFilters?: ChequeListFilters;
 }
 
 export function ChequesTab({
@@ -59,6 +62,7 @@ export function ChequesTab({
   onCreateCheque,
   onUpdateStatus,
   onDeleteCheque,
+  initialFilters = EMPTY_CHEQUE_FILTERS,
 }: ChequesTabProps) {
   const fieldId = useId();
   const rial = useRialDisplay();
@@ -88,7 +92,7 @@ export function ChequesTab({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('all');
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('all');
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>(initialFilters.status);
 
   // Modals
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
@@ -318,8 +322,8 @@ export function ChequesTab({
   };
 
   // V1.5.0: فیلتر بازه سررسید
-  const [dueFromFilter, setDueFromFilter] = useState('');
-  const [dueToFilter, setDueToFilter] = useState('');
+  const [dueFromFilter, setDueFromFilter] = useState(initialFilters.dueFrom);
+  const [dueToFilter, setDueToFilter] = useState(initialFilters.dueTo);
   // V1.6.0: آشتی‌سنجی دفتر چک
   // با React Query: درخواست با بسته شدن تب لغو می‌شود و خطا با پیام «خطا در آشتی‌سنجی دفتر چک» اعلام می‌شود
   const chequeReconciliation = useChequeReconciliationReport();
@@ -340,7 +344,7 @@ export function ChequesTab({
     // v11 phase 6.3p (U8): one search rule (`searchMatches` folds the digits, «ي» and «ك» on both sides)
     const matchSearch = searchMatches(searchQuery, c.chequeNumber, c.sayadNumber, c.partyName, c.bankName);
     const matchType = selectedTypeFilter === 'all' || c.type === selectedTypeFilter;
-    const matchStatus = selectedStatusFilter === 'all' || c.status === selectedStatusFilter;
+    const matchStatus = chequeMatchesStatusFilter(c.status, selectedStatusFilter);
     // v7.0.133 (TD-232): سررسید میلادی ISO است و فیلتر شمسی انتخاب می‌شود؛ هر دو ISO مقایسه می‌شوند
     const due = toStorageDate(c.dueDate) || '';
     const dueFrom = toStorageDate(dueFromFilter) || '';
@@ -522,6 +526,7 @@ export function ChequesTab({
             className="px-3 py-1.5 text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-slate-900 dark:text-white"
           >
             <option value="all">همه وضعیت‌ها</option>
+            <option value={UNSETTLED_CHEQUES_FILTER}>{UNSETTLED_CHEQUES_LABEL}</option>
             {/* v9.0.105 (TD-513): همه وضعیت‌ها، از جمله «در خزانه / صندوق» (چک پرداختی پاس‌نشده) */}
             {(Object.keys(CHEQUE_STATUS_LABELS) as ChequeStatus[]).map(status => (
               <option key={status} value={status}>{CHEQUE_STATUS_LABELS[status]}</option>
