@@ -212,9 +212,11 @@ export const PERMISSION_CATALOG: readonly PermissionGroupDefinition[] = [
       // v11 history import (1405 replay): posting a month of past receipts and payments from Excel at once; given to no role by default
       { key: 'accounting.history_import', title: 'ورود سابقهٔ دریافت و پرداخت از اکسل', description: 'ثبت یک‌جای دریافت‌ها، پرداخت‌ها، انتقال‌ها و پرداخت فیش‌های گذشته از پروندهٔ اکسل، پس از پیش‌نمایش؛ سندهای حسابداری پیش‌نویس می‌مانند', requires: ['accounting.treasury'] },
       { key: 'accounting.reports', title: 'مشاهده تراز آزمایشی و صورت‌های مالی', description: 'مشاهده تراز آزمایشی، ترازنامه، صورت سود و زیان و کارت حساب', requires: ['accounting.view'] },
-      { key: 'accounting.fiscal_close', title: 'اجرای بستن سال مالی', description: 'بستن حساب‌های موقت و دائم سال مالی و صدور اسناد اختتامیه و افتتاحیه سال بعد', requires: ['accounting.view'] },
+      { key: 'accounting.fiscal_close', title: 'اجرای بستن سال مالی', description: 'بستن حساب‌های موقت و دائم سال مالی و صدور اسناد اختتامیه و افتتاحیه سال بعد؛ و قفل کردن حساب‌ها تا یک تاریخ', requires: ['accounting.view'] },
       // v9.0.161 (TD-543، تصمیم ت۲ مالک محصول): پیش‌فرض به هیچ نقشی داده نمی‌شود؛ مدیر سیستم آن را به نقشی می‌دهد
-      { key: 'accounting.fiscal_reopen', title: 'بازگشایی سال مالی', description: 'بازگشایی آخرین سال مالی بسته با دلیل؛ اسناد بستن همان سال بی‌اثر می‌شوند', requires: ['accounting.vouchers'] },
+      { key: 'accounting.fiscal_reopen', title: 'بازگشایی سال مالی', description: 'بازگشایی آخرین سال مالی بسته با دلیل؛ اسناد بستن همان سال بی‌اثر می‌شوند. عقب بردن یا برداشتن تاریخ قفل حساب‌ها هم با همین مجوز است', requires: ['accounting.vouchers'] },
+      // v12 (full review fixes, package 7): given to no role by default, the system admin always holds it
+      { key: 'accounting.locked_period_write', title: 'ثبت پیش از تاریخ قفل', description: 'ثبت، تأیید یا حذف سند با تاریخی که حساب‌ها تا آن قفل است، هر بار با نوشتن دلیل؛ دلیل و نام کاربر در تاریخچهٔ فعالیت‌ها می‌ماند', requires: ['accounting.view'] },
     ]
   },
   {

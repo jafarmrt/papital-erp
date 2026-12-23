@@ -46,7 +46,7 @@ export function PurchaseReportTab() {
       <div className="flex flex-wrap items-center justify-between gap-2 no-print">
         <div>
           <h2 className="text-base font-black text-slate-900 dark:text-white">گزارش خرید</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">رسیدها و سندهای خرید قطعی و باطل‌نشده به تاریخ خود، به تفکیک تأمین‌کننده و کالا.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">رسیدها و سندهای خرید قطعی به تاریخ خود، به تفکیک تأمین‌کننده و کالا.</p>
         </div>
         <div className="flex items-center gap-2">
           {isFetching && !isLoading && <Loader2 className="w-4 h-4 animate-spin text-indigo-500" aria-label="در حال به‌روزرسانی" />}

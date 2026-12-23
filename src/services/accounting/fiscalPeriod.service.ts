@@ -4,6 +4,7 @@ import { fiscalPeriods } from '../../db/schema.js';
 import { resolveJalaliFiscalYear } from '../../lib/businessClock.js';
 import { BusinessLogicError, ConflictError } from '../../errors/customErrors.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
+import { assertAfterAccountingLock, isLockedDay } from './accountingLock.service.js';
 
 /**
  * v7.0.49 (audit P2-5): وضعیت باز/بسته سال‌های مالی در جدول fiscal_periods.
@@ -43,8 +44,10 @@ export class FiscalPeriodService {
 
   /**
    * سال مالی تاریخ داده‌شده باید باز باشد. با tx، ردیف سال تا پایان تراکنش FOR SHARE قفل می‌ماند.
+   * v12: and the day must be after the lock date of the accounts, unless `yearEnd`: the vouchers that close or reopen a year
+   * are dated on its last day whatever is locked.
    */
-  static async assertOpen(date: string, tx?: DbExecutor): Promise<void> {
+  static async assertOpen(date: string, tx?: DbExecutor, options: { yearEnd?: boolean } = {}): Promise<void> {
     if (!date) return;
     const year = this.yearOf(date);
     let row: { status: string; closingVoucherId: number | null } | undefined;
@@ -66,6 +69,7 @@ export class FiscalPeriodService {
         `سال مالی ${year} بسته شده است${row.closingVoucherId ? ` (سند اختتامیه شناسه ${row.closingVoucherId})` : ''} و امکان صدور یا ویرایش سند در این سال مالی وجود ندارد`
       );
     }
+    if (!options.yearEnd) await assertAfterAccountingLock(date, tx);
   }
 
   /**
@@ -79,6 +83,11 @@ export class FiscalPeriodService {
     const [row] = await tx.select({ status: fiscalPeriods.status }).from(fiscalPeriods)
       .where(eq(fiscalPeriods.fiscalYear, year)).for('share');
     return row?.status === 'closed';
+  }
+
+  /** v12: whether a day is up to the lock date of the accounts; `hold` keeps the lock where it is until the transaction ends */
+  static isLocked(date: string, db: DbExecutor, options: { hold: boolean }): Promise<boolean> {
+    return isLockedDay(date, db, options);
   }
 
   static async isClosed(date: string, tx?: DbExecutor): Promise<boolean> {

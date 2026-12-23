@@ -2,6 +2,8 @@ import { fetchThroughStartup } from './lib/systemStarting';
 import { holdReplayedSubmissionKey, inFlightRetryDelayMs, isInFlightResponse, releaseSubmissionKey, settlesSubmissionKey, submissionKeyFor } from './lib/submissionKey';
 import { PASSWORD_RESET_REQUIRED } from './lib/auth/passwordReset';
 import { BODY_TOO_LARGE_MESSAGE } from './lib/attachments/attachmentBodyLimit';
+import { ACCOUNTS_LOCKED, LOCKED_PERIOD_HEADER, encodeLockedPeriodReason } from './lib/accounting/accountingLock';
+import { askLockedPeriodReason } from './lib/accounting/lockedPeriodPrompt';
 import { SUBMISSION_REPLAYED_EVENT, idempotentReplayMessage, isIdempotentReplay } from './lib/idempotentReplay';
 
 export const API_URL = '/api';
@@ -321,6 +323,15 @@ export async function fetchJson<T = any>(endpoint: string, options?: FetchJsonOp
       data.errorObject?.message || 
       `خطا در برقراری ارتباط با سرور (${res.status})`;
     const details = data.details || data.errorDetails || data.errorObject?.details || null;
+
+    // v12: a day of the locked period: a user who may write there gives a reason and the same request goes out again with it
+    if (code === ACCOUNTS_LOCKED && isMutation && !headers[LOCKED_PERIOD_HEADER]) {
+      const reason = await askLockedPeriodReason(details);
+      if (reason) {
+        const withReason = { ...(options?.headers as Record<string, string>), [LOCKED_PERIOD_HEADER]: encodeLockedPeriodReason(reason) };
+        return fetchJson(endpoint, { ...options, headers: withReason }, retries, inFlightWaits);
+      }
+    }
 
     if (res.status === 403) {
       // v9.0.219 (TD-523): رمز موقت؛ برنامه به برگه تغییر رمز می‌رود

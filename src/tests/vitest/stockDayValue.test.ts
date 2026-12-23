@@ -61,6 +61,26 @@ describe('stock and cost of an item on a day', () => {
     }
   });
 
+  it('keeps a document that was voided after its day was locked until the day before its void', () => {
+    const kept = { countedUntil: '2026-06-20' };
+    const first = row('in', '2026-04-01', 10, 100);
+    const wrong = row('in', '2026-04-02', 10, 500, kept);
+    const correction: KardexDayRow = { ...row('in', '2026-05-01', 0, 0, { documentType: 'price_correction', voidedDay: '2026-06-20', ...kept }), type: 'value', totalPrice: -1000 };
+    const sale = row('out', '2026-04-03', 5, 300, kept);
+    const rows = [first, wrong, correction, sale];
+    const days = ['2026-04-01', '2026-04-30', '2026-05-10', '2026-06-19'];
+    const before = days.map(day => on(day, rows));
+    expect(before[1]).toEqual({ places: [['MAIN', '15']], cost: '300', from: ['purchase', '2026-04-02'], lastOut: '2026-04-03', firstIn: '2026-04-01' });
+    expect(before[2]).toMatchObject({ cost: '250', from: ['price_correction', '2026-05-01'] });
+    rows.push(...undo(sale, '2026-06-20'), ...undo(wrong, '2026-06-20'));
+    expect(days.map(day => on(day, rows))).toEqual(before);
+    const plain = rows.map(r => ({ ...r, countedUntil: null }));
+    expect(on('2026-06-20', rows)).toEqual(on('2026-06-20', plain));
+    expect(on('2026-06-20', rows)).toMatchObject({ places: [['MAIN', '10']], lastOut: null });
+    // on a day that was not locked the void leaves the day
+    expect(on('2026-06-19', plain)).toMatchObject({ places: [['MAIN', '10']], cost: '100' });
+  });
+
   it('takes a voided sale for no movement out', () => {
     const sale = row('out', '2026-04-20', 4, 100);
     const rows = [row('in', '2026-04-01', 10, 100), row('out', '2026-04-05', 1, 100), sale, ...undo(sale, '2026-04-25')];

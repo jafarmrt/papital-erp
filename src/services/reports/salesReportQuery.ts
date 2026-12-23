@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import type { PeriodBucket, ReportRange } from '../../lib/reports/reportPeriods.js';
 import { correctedShareSum } from '../accounting/priceShareSum.js';
 import type { SalesDimension, SalesReportFilters } from '../../lib/reports/salesReport.js';
+import { countedDocumentsCte, countedLine } from './countedDocuments.js';
 
 /**
  * v10.1.8 (D-03، طرح گزارش‌های مدیریتی §۲): بخش‌های SQL گزارش فروش. هر پرسش از `salesFactsCte` آغاز می‌شود: یک ردیف برای
@@ -15,6 +16,8 @@ import type { SalesDimension, SalesReportFilters } from '../../lib/reports/sales
  *   سندهای همان ارز با مبلغ خودشان، و بهای ریالی کاردکس را با نرخ سند به آن ارز می‌برد.
  * - بها: جمع `total_price` ردیف‌های خروج (برای برگشت، ورود) فعال و غیرمعکوس همان سند و کالا؛ بی ردیف کاردکس، مقدار × میانگین
  *   موزون بهای جاری (همان پشتیبان سند حسابداری فروش).
+ * - v12: a document voided after its day was locked stays there and is taken back on the day of the void: `sign` is -1 on that row
+ *   and its amounts go to columns of their own (`voided_*`), never to the invoices or returns of that day (`countedDocuments.ts`).
  * - v12: a purchase price corrected after a sale or a return adds the share of its goods to the cost of each (`correctedShareSum`).
  */
 
@@ -33,11 +36,13 @@ function baseDocsCte(scope: SalesScope): SQL {
   if (scope.projectId) filters.push(sql`b.project_id = ${scope.projectId}`);
   if (scope.channel) filters.push(sql`b.channel = ${scope.channel}`);
   const where = filters.length > 0 ? sql`WHERE ${sql.join(filters, sql` AND `)}` : sql``;
-  return sql`sales_base AS (
+  return sql`${countedDocumentsCte(scope.range, ['invoice', 'proforma', 'return'])},
+  sales_base AS (
     SELECT b.* FROM (
       SELECT d.id,
              CASE WHEN d.type = 'return' THEN 'return' ELSE 'sale' END AS kind,
-             d.date::date AS day,
+             cd.day, cd.voided, cd.later,
+             CASE WHEN d.type = 'return' THEN -cd.sign ELSE cd.sign END AS sign,
              COALESCE(d.party_id, (
                SELECT c.id FROM customers c
                 WHERE c.is_deleted = 0 AND c.name = btrim(COALESCE(d.buyer_name, ''))
@@ -49,16 +54,12 @@ function baseDocsCte(scope: SalesScope): SQL {
              NULLIF(d.exchange_rate, 0) AS rate,
              COALESCE(d.vat_amount, 0) AS vat,
              COALESCE(d.service_charge_amount, 0) AS service_charge,
-             CASE WHEN EXISTS (
+             CASE WHEN d.void_counted_online = 1 OR (d.void_counted_on IS NULL AND EXISTS (
                SELECT 1 FROM woocommerce_order_logs w WHERE w.erp_document_id = COALESCE(d.return_of_document_id, d.id)
-             ) THEN 'online' ELSE 'direct' END AS channel
-        FROM documents d
+             )) THEN 'online' ELSE 'direct' END AS channel
+        FROM counted_documents cd
+        JOIN documents d ON d.id = cd.id
         LEFT JOIN documents o ON o.id = d.return_of_document_id
-       WHERE d.is_deleted = 0
-         AND d.status = 'final'
-         AND d.type IN ('invoice', 'proforma', 'return')
-         AND d.date >= ${scope.range.from}::date
-         AND d.date < ${scope.range.to}::date + 1
     ) b
     ${where}
   )`;
@@ -103,22 +104,23 @@ export function salesFactsCte(scope: SalesScope): SQL {
            SUM(di.quantity * COALESCE(di.unit_price, 0)) AS gross,
            SUM(COALESCE(di.discount, 0)) AS discount
       FROM document_items di
-      JOIN sales_docs sd ON sd.id = di.document_id
-     WHERE di.is_deleted = 0
+     WHERE di.document_id IN (SELECT id FROM sales_docs) AND ${countedLine(sql`di`)}
      GROUP BY di.document_id, di.item_id
   ),
   sales_kardex AS (
     SELECT t.document_id, t.item_id, SUM(t.total_price + ${correctedShareSum(sql`t.id`)}) AS cost
       FROM transactions t
-      JOIN sales_docs sd ON sd.id = t.document_id
-     WHERE t.is_deleted = 0
+      JOIN documents d ON d.id = t.document_id
+     WHERE d.id IN (SELECT id FROM sales_docs)
+       -- only the void of a document takes its rows out
+       AND (t.is_deleted = 0 OR d.void_counted_on IS NOT NULL)
        AND t.reversal_of_id IS NULL
-       AND t.type = CASE WHEN sd.kind = 'return' THEN 'in' ELSE 'out' END
+       AND t.type = CASE WHEN d.type = 'return' THEN 'in' ELSE 'out' END
      GROUP BY t.document_id, t.item_id
   ),
   ${bucketsCte(scope.buckets)},
   sales_facts AS (
-    SELECT sd.id AS doc_id, sd.kind, sd.day, sd.channel, sd.project_id,
+    SELECT sd.id AS doc_id, sd.kind, sd.voided, sd.later, sd.sign, sd.day, sd.channel, sd.project_id,
            CASE WHEN sd.party_id IS NOT NULL THEN 'p' || sd.party_id ELSE 'n' || lower(sd.buyer_name) END AS customer_key,
            COALESCE(c.name, NULLIF(sd.buyer_name, '')) AS customer_label,
            sl.item_id, i.name AS item_name, i.code AS item_code, i.unit AS item_unit,
@@ -145,7 +147,7 @@ export function salesFactsCte(scope: SalesScope): SQL {
 export function unconvertedDocsSql(scope: SalesScope): SQL {
   const currencyCond = scope.currency === 'all' ? sql`` : sql`AND sb.currency = ${scope.currency}`;
   return sql`WITH ${baseDocsCte(scope)}
-    SELECT COUNT(*)::int AS n FROM sales_base sb WHERE sb.currency <> 'IRR' AND sb.rate IS NULL ${currencyCond}`;
+    SELECT COUNT(DISTINCT sb.id)::int AS n FROM sales_base sb WHERE sb.currency <> 'IRR' AND sb.rate IS NULL ${currencyCond}`;
 }
 
 export interface DimensionSql {
@@ -165,32 +167,40 @@ export const DIMENSION_SQL: Record<SalesDimension, DimensionSql> = {
   channel: { key: sql`f.channel`, label: sql`NULL::text`, code: sql`NULL::text`, unit: sql`NULL::text` },
 };
 
-const SIGNED_NET = sql`CASE WHEN f.kind = 'return' THEN -f.net ELSE f.net END`;
+const SALE = sql`FILTER (WHERE f.kind = 'sale' AND NOT f.voided)`;
+const RETURN = sql`FILTER (WHERE f.kind = 'return' AND NOT f.voided)`;
+const VOIDED = sql`FILTER (WHERE f.voided)`;
 
-/** ستون‌های مبلغ هر گروه (رشته دهدهی، جمع در SQL) */
+/** ستون‌های مبلغ هر گروه (رشته دهدهی، جمع در SQL). v12: `voided_*` is what the voids of earlier documents add or take away */
 export const AMOUNT_COLUMNS = sql`
-  COUNT(DISTINCT f.doc_id) FILTER (WHERE f.kind = 'sale')::int AS invoice_count,
-  COUNT(DISTINCT f.doc_id) FILTER (WHERE f.kind = 'return')::int AS return_count,
-  COALESCE(SUM(f.qty) FILTER (WHERE f.kind = 'sale'), 0)::text AS quantity,
-  COALESCE(SUM(f.qty) FILTER (WHERE f.kind = 'return'), 0)::text AS return_quantity,
-  COALESCE(SUM(f.gross) FILTER (WHERE f.kind = 'sale'), 0)::text AS gross,
-  COALESCE(SUM(f.discount) FILTER (WHERE f.kind = 'sale'), 0)::text AS discount,
-  COALESCE(SUM(f.net) FILTER (WHERE f.kind = 'sale'), 0)::text AS net,
-  COALESCE(SUM(f.net) FILTER (WHERE f.kind = 'return'), 0)::text AS return_amount,
-  COALESCE(SUM(${SIGNED_NET}), 0)::text AS net_after,
-  COALESCE(SUM(CASE WHEN f.kind = 'return' THEN -f.cost ELSE f.cost END), 0)::text AS cost`;
+  COUNT(DISTINCT f.doc_id) ${SALE}::int AS invoice_count,
+  COUNT(DISTINCT f.doc_id) ${RETURN}::int AS return_count,
+  COUNT(DISTINCT f.doc_id) ${VOIDED}::int AS voided_count,
+  COUNT(DISTINCT f.doc_id) FILTER (WHERE f.later)::int AS later_voided_count,
+  COALESCE(SUM(f.qty) ${SALE}, 0)::text AS quantity,
+  COALESCE(SUM(f.qty) ${RETURN}, 0)::text AS return_quantity,
+  COALESCE(SUM(f.sign * f.qty) ${VOIDED}, 0)::text AS voided_quantity,
+  COALESCE(SUM(f.gross) ${SALE}, 0)::text AS gross,
+  COALESCE(SUM(f.discount) ${SALE}, 0)::text AS discount,
+  COALESCE(SUM(f.net) ${SALE}, 0)::text AS net,
+  COALESCE(SUM(f.net) ${RETURN}, 0)::text AS return_amount,
+  COALESCE(SUM(f.sign * f.net) ${VOIDED}, 0)::text AS voided_amount,
+  COALESCE(SUM(f.sign * f.net), 0)::text AS net_after,
+  COALESCE(SUM(f.sign * f.cost), 0)::text AS cost`;
 
 /** فروش خالص پس از برگشت، عددی، برای مرتب کردن */
-export const NET_AFTER_SUM = sql`COALESCE(SUM(${SIGNED_NET}), 0)`;
+export const NET_AFTER_SUM = sql`COALESCE(SUM(f.sign * f.net), 0)`;
 
 /** مقدار خالص (فروش منهای برگشت) */
-export const NET_QUANTITY_SUM = sql`COALESCE(SUM(CASE WHEN f.kind = 'return' THEN -f.qty ELSE f.qty END), 0)`;
+export const NET_QUANTITY_SUM = sql`COALESCE(SUM(f.sign * f.qty), 0)`;
 
 /** مالیات و حمل و خدمات سطح سند، در نما */
 export function documentLevelSql(scope: SalesScope): SQL {
   return sql`WITH ${baseDocsCte(scope)}, ${viewDocsCte(scope.currency)}
-    SELECT COALESCE(SUM(sd.vat * sd.factor) FILTER (WHERE sd.kind = 'sale'), 0)::text AS vat,
-           COALESCE(SUM(sd.vat * sd.factor) FILTER (WHERE sd.kind = 'return'), 0)::text AS return_vat,
-           COALESCE(SUM(sd.service_charge * sd.factor) FILTER (WHERE sd.kind = 'sale'), 0)::text AS service_charge
+    SELECT COALESCE(SUM(sd.vat * sd.factor) FILTER (WHERE sd.kind = 'sale' AND NOT sd.voided), 0)::text AS vat,
+           COALESCE(SUM(sd.vat * sd.factor) FILTER (WHERE sd.kind = 'return' AND NOT sd.voided), 0)::text AS return_vat,
+           COALESCE(SUM(sd.sign * sd.vat * sd.factor) FILTER (WHERE sd.voided), 0)::text AS voided_vat,
+           COALESCE(SUM(sd.service_charge * sd.factor) FILTER (WHERE sd.kind = 'sale' AND NOT sd.voided), 0)::text AS service_charge,
+           COALESCE(SUM(sd.sign * sd.service_charge * sd.factor) FILTER (WHERE sd.voided AND sd.kind = 'sale'), 0)::text AS voided_service_charge
       FROM sales_docs sd`;
 }

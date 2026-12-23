@@ -148,9 +148,9 @@ export const isAtRate = ({ vouchers, heldWithDrafts }: OpeningHoldings, rate: Fi
 
 /**
  * What the opening balance of each account is made of, for applying a rate, for the preview of one and for the health list.
- * A day is corrected on itself. A day of a closed fiscal year is corrected on the next open day the opening balance moved: a
- * change that still waits counts (the correction must not land after it), and so does an approved correction (what it moved
- * is read where it moved it); without one, today. A waiting correction is no such day for the next rate, which replaces it;
+ * A day is corrected on itself. A day of a closed fiscal year, or one up to the lock date of the accounts, is corrected on the
+ * next open day the opening balance moved: a change that still waits counts (the correction must not land after it), and so
+ * does an approved correction (what it moved is read where it moved it); without one, today. A waiting correction is no such day for the next rate, which replaces it;
  * for what the vouchers hold together it stands on the day it was written, also when that day has passed. `lock` holds the
  * vouchers and their fiscal years until the transaction ends.
  */
@@ -164,7 +164,8 @@ export async function openingHoldings(
   if (standing.size === 0) return holdings;
   const today = await businessTodayIsoDate();
   const closedYears = new Map<number, boolean>();
-  const isClosed = async (date: string): Promise<boolean> => {
+  const isClosed = async (date: string): Promise<boolean> => await FiscalPeriodService.isLocked(date, db, { hold: options.lock === true }) || await isClosedYear(date);
+  const isClosedYear = async (date: string): Promise<boolean> => {
     const year = FiscalPeriodService.yearOf(date);
     const known = closedYears.get(year);
     if (known !== undefined) return known;

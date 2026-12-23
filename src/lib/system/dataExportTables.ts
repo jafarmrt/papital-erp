@@ -69,6 +69,7 @@ export const DATA_EXPORT_TABLES: ReadonlyArray<{ table: string; group: DataExpor
   { table: 'purchase_requisitions', group: 'procurement' },
   { table: 'accounts', group: 'accounting' },
   { table: 'fiscal_periods', group: 'accounting' },
+  { table: 'accounting_lock', group: 'accounting' },
   { table: 'journal_vouchers', group: 'accounting' },
   { table: 'journal_voucher_items', group: 'accounting' },
   { table: 'item_opening_voucher_items', group: 'accounting' },

@@ -20,6 +20,7 @@ export const PARTY_BANK_INFO_PERMISSIONS = [
   'accounting.coa',
   'accounting.fiscal_close',
   'accounting.fiscal_reopen',
+  'accounting.locked_period_write',
   'accounting.control_adjustment',
   'accounting.history_import',
   'accounting.purchase_correction',

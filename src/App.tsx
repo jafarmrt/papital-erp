@@ -3,6 +3,7 @@ import { BrowserRouter as Router } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useAuth } from './contexts/AuthContext';
 import { PageLoader } from './components/PageLoader';
+import { LockedPeriodDialogHost } from './components/LockedPeriodDialogHost';
 import { AppLayout } from './components/layout';
 import { RialDisplayProvider } from './contexts/RialDisplayContext';
 import { AppRoutes } from './components/AppRoutes';
@@ -126,6 +127,7 @@ export default function App() {
       {/* OBS-R2-91: before the pages, so a page's own filter from the address survives the route change */}
       <SearchRouteReset />
       {toaster}
+      <LockedPeriodDialogHost />
       {permissionsError && (
         <PermissionsLoadError message={permissionsError} onRetry={() => void loadUserPermissions()} />
       )}

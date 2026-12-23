@@ -9,7 +9,9 @@ import type { LedgerWarehouseRef } from './warehouseResolver.js';
  *
  * - The quantity counts the rows up to the day that are a movement: no voided row and no reversal of one, the ledger rule of
  *   the stock checks (`LEDGER_ROW_FILTER`). So a document entered again with its own day after a void counts once, also on
- *   the days before the void.
+ *   the days before the void. A document voided after its own day was locked is the exception (`countedUntil`,
+ *   docs/rules/reports.md «Voids of Locked Days»): up to the day before the void its rows and corrections are those of a
+ *   document that stands, so the stock value reported for a locked day stays what it was.
  * - The cost is the replay of the live engine (`createKardexReplayer`, registration order) over the rows up to the day. A
  *   voided row and its reversal go in together once both days have come, as the engine did them, so today's cost is the one
  *   on the item's card; before the day of the void neither goes in.
@@ -31,6 +33,8 @@ export interface KardexDayRow extends KardexReplayRow {
   isFree: boolean;
   /** ISO day the document of a price correction (`value` row) was voided, if it was */
   voidedDay?: string | null;
+  /** ISO day of the void of a document whose own day was locked then: before it the row counts as if nothing was voided */
+  countedUntil?: string | null;
 }
 
 export interface StockDayValue {
@@ -71,6 +75,8 @@ export function stockDayValue(
     if (row.isDeleted !== 1 && row.reversalOfId !== null) voidedOn.set(row.reversalOfId, row.day);
   }
   const replayer = createKardexReplayer(rows, 0);
+  const stands = (row: KardexDayRow) => Boolean(row.countedUntil && row.countedUntil > asOf);
+  const isVoided = (row: KardexDayRow) => row.isDeleted === 1 && !stands(row);
 
   const places = new Map<number | null, { warehouse: LedgerWarehouseRef | null; quantity: FinancialDecimal }>();
   let unitCost = fin(0);
@@ -81,20 +87,20 @@ export function stockDayValue(
   for (const row of rows) {
     if (row.day > asOf || !replayer.counts(row)) continue;
     const original = originalOf(row);
-    if (row.isDeleted === 1) {
+    if (isVoided(row)) {
       // a voided row goes in with its reversal
       if ((voidedOn.get(row.id) ?? '') > asOf) continue;
     } else if (original?.isDeleted === 1 && original.day > asOf) continue;
-    if (row.voidedDay && row.voidedDay > asOf) continue;
+    if (row.voidedDay && row.voidedDay > asOf && !stands(row)) continue;
     const costBefore = unitCost;
     const step = replayer.apply(row);
     if (step) unitCost = step.wac;
     if (row.type === KARDEX_VALUE_TYPE) {
-      if (!unitCost.equals(costBefore) && !row.voidedDay) lastCost = { kind: row.documentType === PURCHASE_COST_KARDEX_TYPE ? 'purchase_cost' : 'price_correction', date: row.day, ref: row.documentRef };
+      if (!unitCost.equals(costBefore) && (!row.voidedDay || stands(row))) lastCost = { kind: row.documentType === PURCHASE_COST_KARDEX_TYPE ? 'purchase_cost' : 'price_correction', date: row.day, ref: row.documentRef };
       continue;
     }
     // a voided row and its reversal cancel out and are no movement
-    if (row.isDeleted === 1 || original?.isDeleted === 1) continue;
+    if (isVoided(row) || original?.isDeleted === 1) continue;
 
     const quantity = isIn(row) ? fin(row.quantity) : fin(row.quantity).negate();
     const warehouse = resolve(row.location);
@@ -110,7 +116,7 @@ export function stockDayValue(
     const sameCost = fin(row.unitPrice ?? 0).subtract(costBefore).abs().lessThanOrEqual(KARDEX_WAC_TOLERANCE);
     if (kind && !(kind === 'count' && sameCost && lastCost)) lastCost = { kind, date: row.day, ref: row.documentRef };
     // donated goods as the first stock came in at the cost typed on the card, unless a voided row had brought one before them
-    if (row.isFree && !lastCost && costBefore.isZero() && unitCost.isPositive() && !rows.some(r => r.isDeleted === 1 && r.id < row.id)) lastCost = ITEM_CARD;
+    if (row.isFree && !lastCost && costBefore.isZero() && unitCost.isPositive() && !rows.some(r => isVoided(r) && r.id < row.id)) lastCost = ITEM_CARD;
   }
 
   if (!unitCost.isPositive()) {

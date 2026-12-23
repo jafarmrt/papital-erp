@@ -19,7 +19,8 @@ import { voucherChainCte } from './voucherChain.js';
  * حذف‌شده شمرده نمی‌شوند.
  *
  * - v12: the ledger keeps a voided document on its own day and its reversal on the day of the void, while the report leaves
- *   the document out, so the voided documents that still have an amount in the ledger of the range are listed with it.
+ *   the document out, so the voided documents that still have an amount in the ledger of the range are listed with it; but not
+ *   those a report counts on both days itself (`countsLockedVoids`, `countedDocuments.ts`).
  */
 
 const SALES_RETURN_ACCOUNT_CODE = '5101';
@@ -43,6 +44,8 @@ export interface LedgerRows {
   ofDocumentTypes?: readonly string[];
   /** v12: with the vouchers of corrected purchase prices, by what they add to the supplier's account */
   withPriceCorrections?: boolean;
+  /** v12: the report keeps a document voided after its day was locked, so it makes no difference */
+  countsLockedVoids?: boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -105,7 +108,7 @@ function ledgerRowsCte({ range, currency }: LedgerCheckRequest, rows: LedgerRows
      ORDER BY c.voucher_id, c.depth
   ),
   ledger_rows AS (
-    SELECT r.*, d.id AS doc_id, (d.is_deleted = 1) AS is_voided
+    SELECT r.*, d.id AS doc_id, (d.is_deleted = 1${rows.countsLockedVoids ? sql` AND d.void_counted_on IS NULL` : sql``}) AS is_voided
       FROM voucher_rows r
       LEFT JOIN voucher_document vd ON vd.voucher_id = r.voucher_id
       LEFT JOIN documents d ON d.id = vd.doc_id
@@ -191,7 +194,7 @@ export async function salesLedgerCheck(request: LedgerCheckRequest): Promise<Rep
       .where(and(eq(accounts.code, SALES_RETURN_ACCOUNT_CODE), eq(accounts.isDeleted, 0))),
   ]);
   const used = new Map([revenue, discount, returns[0]].flatMap(a => (a ? [[a.id, { code: a.code, name: a.name }] as const] : [])));
-  const check = await ledgerCheck(request, { onAccounts: used.size > 0 ? inArray(journalVoucherItems.accountId, [...used.keys()]) : sql`false`, side: 'credit' });
+  const check = await ledgerCheck(request, { onAccounts: used.size > 0 ? inArray(journalVoucherItems.accountId, [...used.keys()]) : sql`false`, side: 'credit', countsLockedVoids: true });
   return { ...check, accounts: [...used.values()] };
 }
 
@@ -202,5 +205,7 @@ export async function salesLedgerCheck(request: LedgerCheckRequest): Promise<Rep
  * then. v12: a price corrected later counts with its own voucher on its own day (`correctionRowsSql`).
  */
 export async function purchaseLedgerCheck(request: LedgerCheckRequest): Promise<ReportLedgerCheck> {
-  return ledgerCheck(request, { onAccounts: inArray(accounts.accountType, ['asset', 'revenue']), side: 'debit', ofDocumentTypes: PURCHASE_TYPES, withPriceCorrections: true });
+  return ledgerCheck(request, {
+    onAccounts: inArray(accounts.accountType, ['asset', 'revenue']), side: 'debit', ofDocumentTypes: PURCHASE_TYPES, withPriceCorrections: true, countsLockedVoids: true,
+  });
 }

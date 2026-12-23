@@ -49,7 +49,7 @@ export function SalesReportTab() {
       <div className="flex flex-wrap items-center justify-between gap-2 no-print">
         <div>
           <h2 className="text-base font-black text-slate-900 dark:text-white">گزارش فروش</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">فاکتورهای قطعی و باطل‌نشده به تاریخ خود؛ برگشت از فروش به تاریخ خود برگشت کم می‌شود.</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">فاکتورهای قطعی به تاریخ خود؛ برگشت از فروش به تاریخ خود برگشت کم می‌شود. سند باطل‌شده شمرده نمی‌شود، مگر پس از قفل حساب‌های روزش باطل شده باشد.</p>
         </div>
         <div className="flex items-center gap-2">
           {isFetching && !isLoading && <Loader2 className="w-4 h-4 animate-spin text-indigo-500" aria-label="در حال به‌روزرسانی" />}

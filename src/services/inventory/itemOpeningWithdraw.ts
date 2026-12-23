@@ -67,6 +67,9 @@ export async function withdrawUnapprovedOpening(tx: DbExecutor, itemId: number, 
     );
   }
 
+  // v12: the opening leaves the Kardex of its own day, so a locked day asks its reason
+  for (const row of rows) await FiscalPeriodService.assertOpen(String(row.date ?? '').slice(0, 10), tx);
+
   // v11 phase 7.2 (finding F5 of the v11 full test): as a document void does, the opening rows are soft-deleted and each
   // gets an active reversal row (`reversal_of_id`), so the Kardex keeps the trace of what was entered and taken back;
   // before, the rows were only soft-deleted. The item row is locked FOR NO KEY UPDATE, as every stock path locks it. The

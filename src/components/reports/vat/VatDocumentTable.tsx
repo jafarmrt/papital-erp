@@ -1,7 +1,7 @@
 import { ReportPager } from '../ReportPager';
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import {
-  VAT_DOCUMENT_KIND_LABELS, VAT_LIST_FILTERS, VAT_LIST_FILTER_LABELS, VAT_WARNING_LABELS, vatCurrencyText, vatDocumentRateLabel,
+  VAT_LIST_FILTERS, VAT_LIST_FILTER_LABELS, VAT_WARNING_LABELS, vatCurrencyText, vatDocumentKindText, vatDocumentRateLabel,
   type VatDocumentRow, type VatListFilter, type VatReport,
 } from '../../../lib/reports/vatReport';
 import { formatPersianDate, formatPersianNumber, formatPersianPrice, toPersianDigits } from '../../../utils';
@@ -86,8 +86,8 @@ export function VatDocumentTable({ report, money, onList, onPage }: VatDocumentT
                   </td>
                 </tr>
               ) : report.documents.map(row => (
-                <tr key={row.id} data-testid={`vat-document-${row.id}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40">
-                  <td className={`${TD} font-sans font-bold ${row.kind === 'return' ? 'text-rose-700 dark:text-rose-300' : ''}`}>{VAT_DOCUMENT_KIND_LABELS[row.kind]}</td>
+                <tr key={`${row.id}${row.voided ? '-void' : ''}`} data-testid={`vat-document-${row.id}${row.voided ? '-void' : ''}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40">
+                  <td className={`${TD} font-sans font-bold ${(row.kind === 'return') !== row.voided ? 'text-rose-700 dark:text-rose-300' : ''}`}>{vatDocumentKindText(row)}</td>
                   <td className={TD}>{toPersianDigits(row.refNumber)}</td>
                   <td className={TD}>{formatPersianDate(row.date)}</td>
                   <td className={`${TD} font-sans`}>{row.party ?? '—'}</td>

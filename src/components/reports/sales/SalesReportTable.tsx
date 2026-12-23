@@ -1,7 +1,8 @@
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import {
-  SALES_DIMENSION_LABELS, type SalesAmounts, type SalesGroup, type SalesReport,
+  SALES_DIMENSION_LABELS, salesHasVoids, type SalesAmounts, type SalesGroup, type SalesReport,
 } from '../../../lib/reports/salesReport';
+import { LOCKED_VOID_LABEL } from '../../../lib/reports/lockedVoids';
 import { formatPersianNumber, formatPersianCode } from '../../../utils';
 import { ReportPager } from '../ReportPager';
 import { percentText } from './SalesSummary';
@@ -33,6 +34,7 @@ function GroupCell({ group }: { group: SalesGroup | null }) {
 export function SalesReportTable({ report, money, onPage }: SalesReportTableProps) {
   const withQuantity = report.rows.some(r => r.quantity !== null) || report.totals.quantity !== null;
   const withPrevious = report.comparison !== null;
+  const withVoids = salesHasVoids(report);
   const quantity = (value: string | null, unit?: string | null) => (value === null ? '—' : `${formatPersianNumber(value, 4)}${unit ? ` ${unit}` : ''}`);
 
   const amountCells = (a: SalesAmounts, unit?: string | null) => (
@@ -40,10 +42,12 @@ export function SalesReportTable({ report, money, onPage }: SalesReportTableProp
       <td className={TD}>{formatPersianNumber(a.invoiceCount)}</td>
       {withQuantity && <td className={TD}>{quantity(a.quantity, unit)}</td>}
       {withQuantity && <td className={TD}>{quantity(a.returnQuantity, unit)}</td>}
+      {withQuantity && withVoids && <td className={TD}>{quantity(a.voidedQuantity, unit)}</td>}
       <td className={TD}>{money.format(a.gross)}</td>
       <td className={TD}>{money.format(a.discount)}</td>
       <td className={TD}>{money.format(a.net)}</td>
       <td className={`${TD} text-rose-700 dark:text-rose-300`}>{money.format(a.returnAmount)}</td>
+      {withVoids && <td className={`${TD} text-rose-700 dark:text-rose-300`}>{money.format(a.voidedAmount)}</td>}
       <td className={`${TD} font-black text-indigo-700 dark:text-indigo-300`}>{money.format(a.netAfterReturns)}</td>
       {report.costVisible && <td className={TD}>{money.format(a.cost)}</td>}
       {report.costVisible && <td className={`${TD} text-emerald-700 dark:text-emerald-300`}>{money.format(a.grossProfit)}</td>}
@@ -62,10 +66,12 @@ export function SalesReportTable({ report, money, onPage }: SalesReportTableProp
               <th className={TH}>تعداد فاکتور</th>
               {withQuantity && <th className={TH}>مقدار</th>}
               {withQuantity && <th className={TH}>مقدار برگشتی</th>}
+              {withQuantity && withVoids && <th className={TH}>مقدار {LOCKED_VOID_LABEL}</th>}
               <th className={TH}>ناخالص ({money.label})</th>
               <th className={TH}>تخفیف</th>
               <th className={TH}>فروش خالص</th>
               <th className={TH}>برگشت از فروش</th>
+              {withVoids && <th className={TH}>{LOCKED_VOID_LABEL}</th>}
               <th className={TH}>خالص پس از برگشت</th>
               {report.costVisible && <th className={TH}>بهای تمام‌شده</th>}
               {report.costVisible && <th className={TH}>سود ناخالص</th>}
