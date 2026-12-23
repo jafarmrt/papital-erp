@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fin } from '../../lib/financialDecimal';
-import { planCorrection, type ItemBooks } from '../../services/documents/purchaseCorrection/purchaseCorrectionPlan';
+import { planCorrection, planCostParts, type CorrectionPlan, type ItemBooks } from '../../services/documents/purchaseCorrection/purchaseCorrectionPlan';
 import type { CorrectionLineState, CorrectionState } from '../../services/documents/purchaseCorrection/purchaseCorrectionState';
 import type { PriceFlowRow } from '../../services/inventory/priceDifferenceFlow';
 
@@ -12,11 +12,14 @@ const line = (id: number, received: number, quantity: number, unitPrice: number,
   issued: { unitPrice: fin(unitPrice), discount: fin(0) }, now: { unitPrice: fin(unitPrice), discount: fin(0) }, donated: false, found: false, costs: fin(0),
   received: { id: received, total: fin(quantity * unitPrice) }, ...more,
 });
-const plan = (lines: CorrectionLineState[], prices: Array<[number, number]>, flow: PriceFlowRow[], stock: number, average: number) => {
-  const books = new Map<number, ItemBooks>([[1, { stock: fin(stock), average: fin(average), flow }]]);
-  const state = { doc: {}, currency: 'IRR', exchangeRate: fin(1), lines } as unknown as CorrectionState;
-  const made = planCorrection(state, prices.map(([documentItemId, unitPrice]) => ({ documentItemId, unitPrice, discount: 0, donated: false })), books);
-  return { stock: made.stock.toNumber(), average: made.items[0].averageAfter.toNumber(), donated: made.donatedIncome.toNumber(), uses: Object.fromEntries([...made.uses].map(([use, amount]) => [use, amount.toNumber()])), lines: made.lines };
+const booksOf = (flow: PriceFlowRow[], stock: number, average: number) => new Map<number, ItemBooks>([[1, { stock: fin(stock), average: fin(average), flow }]]);
+const stateOf = (lines: CorrectionLineState[]) => ({ doc: {}, currency: 'IRR', exchangeRate: fin(1), lines }) as unknown as CorrectionState;
+const plan = (lines: CorrectionLineState[], prices: Array<[number, number]>, flow: PriceFlowRow[], stock: number, average: number) =>
+  figures(planCorrection(stateOf(lines), prices.map(([documentItemId, unitPrice]) => ({ documentItemId, unitPrice, discount: 0, donated: false })), booksOf(flow, stock, average)));
+const costPlan = (lines: CorrectionLineState[], parts: Array<[number, number]>, flow: PriceFlowRow[], stock: number, average: number) =>
+  figures(planCostParts(stateOf(lines), new Map(parts.map(([id, part]) => [id, fin(part)])), booksOf(flow, stock, average)));
+const figures = (made: CorrectionPlan) => {
+  return { amount: made.amount.toNumber(), found: made.found.toNumber(), stock: made.stock.toNumber(), average: made.items[0].averageAfter.toNumber(), donated: made.donatedIncome.toNumber(), uses: Object.fromEntries([...made.uses].map(([use, amount]) => [use, amount.toNumber()])), lines: made.lines };
 };
 
 describe('the plan of a purchase price correction', () => {
@@ -51,5 +54,50 @@ describe('the plan of a purchase price correction', () => {
     for (const prices of [[[11, 100], [12, 300]], [[12, 300], [11, 100]]] as Array<Array<[number, number]>>) {
       expect(plan(lines, prices, flow, 10, 1000)).toMatchObject({ stock: -8000, average: 200 });
     }
+  });
+});
+
+describe('the plan of a cost beside the price', () => {
+  // 10 at 1000, 4 sold
+  const flow = [row(1, 'in', 10, 1000), row(2, 'out', 4, 1000)];
+
+  it('puts the part of a line on its goods and leaves the supplier alone, and takes it back the same way', () => {
+    const made = costPlan([line(11, 1, 10, 1000)], [[11, 500]], flow, 6, 1000);
+    expect(made).toMatchObject({ amount: 0, found: 0, stock: 300, average: 1050, uses: { sale: 200 } });
+    const withCost = [{ ...flow[0], cost: fin(10500) }, flow[1], row(3, 'value', 0, 0, { totalPrice: 300 })];
+    expect(costPlan([line(11, 1, 10, 1000, { costs: fin(500) })], [[11, -500]], withCost, 6, 1050)).toMatchObject({ amount: 0, stock: -300, average: 1000, uses: { sale: -200 } });
+  });
+
+  it('stays on the line when its price is corrected later', () => {
+    const withCost = [{ ...flow[0], cost: fin(10500) }, flow[1], row(3, 'value', 0, 0, { totalPrice: 300 })];
+    // the price goes to 1100: 1000 more for the supplier, the 500 of the cost is untouched
+    expect(plan([line(11, 1, 10, 1000, { costs: fin(500) })], [[11, 1100]], withCost, 6, 1050)).toMatchObject({ amount: 1000, stock: 600, average: 1150, uses: { sale: 400 } });
+  });
+
+  it('puts nothing on a line without a price', () => {
+    expect(() => costPlan([line(11, 1, 5, 0, { received: { id: 1, total: fin(5000) } })], [[11, 100]], [row(1, 'in', 5, 1000)], 5, 1000)).toThrow(/قیمت ندارد/);
+  });
+});
+
+describe('the plan of the first cost of goods a stock count found', () => {
+  const found = (unitPrice: number) => line(11, 1, 3, 0, { found: true, now: { unitPrice: fin(unitPrice), discount: fin(0) }, received: { id: 1, total: fin(0) } });
+
+  it('gives the goods their cost, owed to nobody', () => {
+    const flow = [row(1, 'in', 3, 0), row(2, 'out', 1, 0)];
+    expect(plan([found(0)], [[11, 900]], flow, 2, 0)).toMatchObject({ amount: 0, found: 2700, stock: 1800, average: 900, donated: 0, uses: { sale: 900 } });
+  });
+
+  it('goes back to nothing without a rial left, the rounding on the difference of the count', () => {
+    // 3 found at 0.5: a cost of 2 rials (whole rials), 1 of them left with the one that was sold
+    const flow = [row(1, 'in', 3, 0, { cost: fin(1.5) }), row(2, 'value', 0, 0, { totalPrice: 2 })];
+    const made = plan([found(0.5)], [[11, 0]], flow, 3, 0.6667);
+    expect(made.average).toBe(0);
+    expect(made.amount).toBe(0);
+    expect(made.stock).toBeCloseTo(-2, 3);
+  });
+
+  it('refuses to call them donated', () => {
+    const books = booksOf([row(1, 'in', 3, 0)], 3, 0);
+    expect(() => planCorrection(stateOf([found(0)]), [{ documentItemId: 11, unitPrice: 0, discount: 0, donated: true }], books)).toThrow(/شمارش پیدا شده/);
   });
 });

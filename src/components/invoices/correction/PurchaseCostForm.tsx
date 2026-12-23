@@ -72,6 +72,7 @@ export function PurchaseCostForm({ sheet, costs, busy: recording, onClose }: Pur
         <div>
           <label htmlFor={`${fieldId}-amount`} className={LABEL}>مبلغ <span className="text-rose-500">*</span></label>
           <FinancialAmountInput id={`${fieldId}-amount`} value={draft.amount || ''} currency={draft.currency} variant="compact" disabled={busy} onChange={amount => change({ amount })} />
+          <p className="mt-1 text-[11px] text-slate-500">کل این مبلغ روی بهای کالا می‌نشیند و مالیات آن جدا نمی‌شود.</p>
         </div>
         <div>
           <label htmlFor={`${fieldId}-currency`} className={LABEL}>ارز مبلغ</label>

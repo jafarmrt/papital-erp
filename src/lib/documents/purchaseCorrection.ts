@@ -5,15 +5,7 @@
  */
 export const PURCHASE_CORRECTION_PERMISSION = 'accounting.purchase_correction';
 
-/** The document types whose lines have a purchase price */
-export const PURCHASE_CORRECTION_TYPES: readonly string[] = ['receipt', 'purchase'];
-
-/** A stock count: the goods it found without a cost get their first cost by the same correction, owed to nobody */
-export const COUNT_DOCUMENT_TYPE = 'audit';
-export const PRICE_CORRECTION_TYPES: readonly string[] = [...PURCHASE_CORRECTION_TYPES, COUNT_DOCUMENT_TYPE];
-
-/** `document_type` of the Kardex row that carries the stock's share */
-export const PRICE_CORRECTION_KARDEX_TYPE = 'price_correction';
+export { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_KARDEX_TYPE, PRICE_CORRECTION_TYPES, PURCHASE_CORRECTION_TYPES } from '../transactions/correctedRowTypes.js';
 
 export interface PurchaseCorrectionLineInput {
   documentItemId: number;

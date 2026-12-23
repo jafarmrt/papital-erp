@@ -16,8 +16,7 @@ export type PurchaseCostBasis = typeof PURCHASE_COST_BASES[number];
 
 export const PURCHASE_COST_BASIS_TITLES: Record<PurchaseCostBasis, string> = { value: 'به نسبت مبلغ ردیف‌ها', quantity: 'به نسبت مقدار ردیف‌ها' };
 
-/** `document_type` of the Kardex row that carries the stock's share of a cost */
-export const PURCHASE_COST_KARDEX_TYPE = 'purchase_cost';
+export { PURCHASE_COST_KARDEX_TYPE } from '../transactions/correctedRowTypes.js';
 
 export interface PurchaseCostInput {
   /** the version of the document the user saw */

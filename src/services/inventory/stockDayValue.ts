@@ -1,6 +1,6 @@
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
-import { PURCHASE_COST_KARDEX_TYPE } from '../../lib/documents/purchaseCost.js';
 import type { InventoryCostKind, InventoryLastCost } from '../../lib/reports/inventoryValueReport.js';
+import { PURCHASE_COST_KARDEX_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { KARDEX_VALUE_TYPE, KARDEX_WAC_TOLERANCE, createKardexReplayer, replayKardexWac, type KardexReplayRow } from './kardexReplay.js';
 import type { LedgerWarehouseRef } from './warehouseResolver.js';
 

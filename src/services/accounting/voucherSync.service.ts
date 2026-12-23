@@ -667,6 +667,8 @@ export class VoucherSyncService {
       }
     } else {
       const supplierAmount = totalGross.subtract(freeGoodsAmountNum).round(4);
+      // v12: without free goods to take it, what the fourth decimal of the amount leaves is in the supplier's own rate
+      const supplierRate = freeGoodsAmountNum.isPositive() ? exchangeRate : rateForRial(supplierAmount, inventoryRial, exchangeRate);
       if (supplierAmount.isPositive() && supplierAcc) {
         voucherItems.push({
           accountId: supplierAcc.id,
@@ -676,7 +678,7 @@ export class VoucherSyncService {
           debit: 0,
           credit: supplierAmount,
           currency: doc.currency || 'IRR',
-          exchangeRate,
+          exchangeRate: supplierRate,
           description: `بستانکاری تامین‌کننده بابت فاکتور خرید / رسید ورود کالا و مواد شماره ${doc.refNumber}`
         });
       } else if (supplierAmount.isPositive() && isStrict) {
