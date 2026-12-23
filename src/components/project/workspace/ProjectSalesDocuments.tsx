@@ -42,8 +42,8 @@ function SalesDocumentsCard({ project, canEdit }: ProjectSalesDocumentsProps & {
   const docs = answer?.data ?? [];
   const total = answer?.total ?? 0;
   const totalPages = answer?.totalPages ?? 1;
-  // the last row of the last page left the project: its page is gone
-  if (answer && !list.isPlaceholderData && page > totalPages) setPage(totalPages);
+  // the last row of the last page left the project: its page is gone. Only a finished read decides, never an older answer
+  if (answer && !list.isFetching && page > totalPages) setPage(totalPages);
   const cancelled = project.status === 'cancelled';
   const headingId = `project-${project.id}-sales`;
 

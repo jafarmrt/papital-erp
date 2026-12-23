@@ -65,7 +65,7 @@ describe('the project of a sales document', () => {
 
 function DetailsHost({ doc }: { doc: InvoiceListDocument }) {
   const [shown, setShown] = useState(doc);
-  return <InvoiceDetailsProject doc={shown} onReloaded={setShown} onSavingChange={() => undefined} />;
+  return <InvoiceDetailsProject doc={shown} onChanged={change => setShown(current => ({ ...current, ...change }))} onSavingChange={() => undefined} />;
 }
 
 describe('the project row of the details window', () => {
@@ -131,7 +131,7 @@ describe('the project row of the details window', () => {
 
   it('a list read again while the project is chosen does not change the version that is sent', async () => {
     server({ projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4', version: 4 });
-    const row = (doc: InvoiceListDocument) => <InvoiceDetailsProject doc={doc} onReloaded={() => undefined} onSavingChange={() => undefined} />;
+    const row = (doc: InvoiceListDocument) => <InvoiceDetailsProject doc={doc} onChanged={() => undefined} onSavingChange={() => undefined} />;
     const { rerender } = renderWithQuery(row(invoice));
     fireEvent.click(screen.getByRole('button', { name: 'انتخاب پروژه' }));
     rerender(row({ ...invoice, version: 6 }));
@@ -157,20 +157,24 @@ describe('the project row of the details window', () => {
     expect(close).not.toHaveBeenCalled();
     answer({ success: true, projectId: 4, version: 4 });
     await waitFor(() => expect(closers().every(b => !b.disabled)).toBe(true));
+    // the answer is laid over the document the window holds by then (a settlement may have changed its amounts meanwhile)
+    const update = close.mock.calls[0][0] as (current: InvoiceListDocument) => InvoiceListDocument;
+    expect(update({ ...invoice, paidAmount: 500 })).toMatchObject({ id: 9, paidAmount: 500, projectId: 4, version: 4 });
+    expect(update({ ...invoice, id: 77 })).toEqual({ ...invoice, id: 77 });
   });
 
   it('a reader sees the project without a button, and nothing on a document without one or a stock document', () => {
     permissions = ['documents.view'];
     const named = { ...invoice, projectId: 4, projectTitle: 'ست نامزدی', projectCode: 'PRJ-4' };
-    renderWithQuery(<InvoiceDetailsProject doc={named} onReloaded={() => undefined} onSavingChange={() => undefined} />);
+    renderWithQuery(<InvoiceDetailsProject doc={named} onChanged={() => undefined} onSavingChange={() => undefined} />);
     expect(screen.getByText('ست نامزدی (PRJ-۴)')).toBeTruthy();
     expect(screen.queryByRole('button')).toBeNull();
     cleanup();
-    renderWithQuery(<InvoiceDetailsProject doc={invoice} onReloaded={() => undefined} onSavingChange={() => undefined} />);
+    renderWithQuery(<InvoiceDetailsProject doc={invoice} onChanged={() => undefined} onSavingChange={() => undefined} />);
     expect(screen.queryByText('پروژه:')).toBeNull();
     cleanup();
     permissions = ['documents.view', 'documents.edit'];
-    renderWithQuery(<InvoiceDetailsProject doc={{ ...named, type: 'remittance' }} onReloaded={() => undefined} onSavingChange={() => undefined} />);
+    renderWithQuery(<InvoiceDetailsProject doc={{ ...named, type: 'remittance' }} onChanged={() => undefined} onSavingChange={() => undefined} />);
     expect(screen.queryByText('پروژه:')).toBeNull();
   });
 });
@@ -241,6 +245,32 @@ describe('the sales documents on the project page', () => {
     fireEvent.click(await within(dialog).findByRole('button', { name: 'وصل کردن پیش‌فاکتور ۷۰' }));
     await waitFor(() => expect(waiting).toHaveLength(2));
     expect((within(dialog).getByRole('button', { name: 'وصل کردن پیش‌فاکتور ۷۰' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('an emptied page opens again once an invoice is put back on it', async () => {
+    const onProject = new Set([99]);
+    const extra: InvoiceListDocument = { ...linked, id: 99, ref_number: '99' };
+    fetchJson.mockImplementation((url: string, init?: Init) => {
+      if (init?.method === 'PUT') {
+        if ((JSON.parse(String(init.body)) as { projectId: number | null }).projectId) onProject.add(99); else onProject.delete(99);
+        return Promise.resolve({ success: true });
+      }
+      const query = new URLSearchParams(url.split('?')[1]);
+      if (query.get('projectId') === 'none') return Promise.resolve(page(onProject.has(99) ? [] : [extra]));
+      const second = query.get('page') === '2';
+      return Promise.resolve({ data: second ? (onProject.has(99) ? [extra] : []) : [linked], total: 10 + onProject.size, totalPages: 1 + onProject.size });
+    });
+    show();
+    await screen.findByRole('link', { name: 'فاکتور ۱۰۰۱' });
+    fireEvent.click(screen.getByRole('button', { name: 'صفحه بعد' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'جدا کردن فاکتور ۹۹ از پروژه' }));
+    await screen.findByRole('link', { name: 'فاکتور ۱۰۰۱' });
+    fireEvent.click(screen.getByRole('button', { name: 'وصل کردن فاکتور' }));
+    fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'وصل کردن فاکتور ۹۹' }));
+    const next = await screen.findByRole('button', { name: 'صفحه بعد' }) as HTMLButtonElement;
+    await waitFor(() => expect(next.disabled).toBe(false));
+    fireEvent.click(next);
+    expect(await screen.findByRole('link', { name: 'فاکتور ۹۹' })).toBeTruthy();
   });
 
   it('goes back a page when the last row of the last page has left the project', async () => {

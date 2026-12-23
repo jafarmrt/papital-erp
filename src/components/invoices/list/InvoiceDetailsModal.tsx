@@ -84,7 +84,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, setSelectedDocDetails,
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
           <InvoiceDetailsProject key={selectedDocDetails.id} doc={selectedDocDetails}
-            onSavingChange={setSaving} onReloaded={next => setSelectedDocDetails(current => (current?.id === next.id ? next : current))} />
+            onSavingChange={setSaving} onChanged={change => setSelectedDocDetails(current => (current?.id === selectedDocDetails.id ? { ...current, ...change } : current))} />
 
           {/* Workflow Stepper in Document Details: the widget draws its own card and nothing without a running
               workflow, so it has no frame here (v10.2.0: an empty frame was left where the start box was removed) */}

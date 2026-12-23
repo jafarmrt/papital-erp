@@ -13,8 +13,8 @@ import { DocumentProjectPicker } from '../../documents/DocumentProjectPicker';
 
 interface InvoiceDetailsProjectProps {
   doc: InvoiceListDocument;
-  /** the document as it is after the change, for the open window */
-  onReloaded: (doc: InvoiceListDocument) => void;
+  /** what is new of the document after the change, laid over the one in the open window */
+  onChanged: (change: Partial<InvoiceListDocument>) => void;
   /** true from «ذخیره» until the row shows what is stored; the window does not close meanwhile (AGENTS.md §6.4) */
   onSavingChange: (saving: boolean) => void;
 }
@@ -38,7 +38,7 @@ export function InvoiceDetailsProject(props: InvoiceDetailsProjectProps) {
   return <ProjectRow {...props} canEdit={canEdit} />;
 }
 
-function ProjectRow({ doc, onReloaded, onSavingChange, canEdit }: InvoiceDetailsProjectProps & { canEdit: boolean }) {
+function ProjectRow({ doc, onChanged, onSavingChange, canEdit }: InvoiceDetailsProjectProps & { canEdit: boolean }) {
   const link = useDocumentProjectLink();
   const pickerId = useId();
   const [chosen, setChosen] = useState<ProjectChoice | null>(null);
@@ -55,7 +55,7 @@ function ProjectRow({ doc, onReloaded, onSavingChange, canEdit }: InvoiceDetails
 
   const reload = async () => {
     try {
-      onReloaded(await fetchJson<InvoiceListDocument>(`/documents/${doc.id}`));
+      onChanged(await fetchJson<InvoiceListDocument>(`/documents/${doc.id}`));
     } catch {
       toast.error('سند دوباره خوانده نشد؛ پنجره را ببندید و باز کنید.');
     }
@@ -69,7 +69,7 @@ function ProjectRow({ doc, onReloaded, onSavingChange, canEdit }: InvoiceDetails
     try {
       const saved = await link.mutateAsync({ document: { id: doc.id, version: chosen.version }, projectId: chosen.project?.id ?? null });
       toast.success(chosen.project ? 'این سند به پروژه وصل شد.' : 'این سند از پروژه جدا شد.');
-      onReloaded({ ...doc, version: saved.version ?? undefined, projectId: saved.projectId, projectTitle: chosen.project?.label ?? null, projectCode: null });
+      onChanged({ version: saved.version ?? undefined, projectId: saved.projectId, projectTitle: chosen.project?.label ?? null, projectCode: null });
       setChosen(null);
     } catch (err) {
       toast.error(errorMessageOf(err) || 'پروژهٔ سند ذخیره نشد.');

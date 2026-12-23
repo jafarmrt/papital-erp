@@ -34,7 +34,7 @@ export function AttachSalesDocumentDialog({ project, onClose }: AttachSalesDocum
   const answer = list.data as InvoiceListResponse | null | undefined;
   const docs = answer?.data ?? [];
   const totalPages = answer?.totalPages ?? 1;
-  if (answer && !list.isPlaceholderData && page > totalPages) setPaging({ search: searched, page: totalPages });
+  if (answer && !list.isFetching && page > totalPages) setPaging({ search: searched, page: totalPages });
 
   const attach = (doc: InvoiceListDocument) => link.mutate({ document: doc, projectId: project.id }, {
     onSuccess: () => { toast.success(`${salesDocumentName(doc)} به این پروژه وصل شد.`); },
