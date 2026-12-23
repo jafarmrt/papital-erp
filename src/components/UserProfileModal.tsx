@@ -12,7 +12,8 @@ import { PASSWORD_HINT, newPasswordError } from '../lib/auth/passwordPolicy';
 import { mustChangePassword } from '../lib/auth/passwordReset';
 import { FULL_NAME_MAX_LENGTH, isProfileImageType, PROFILE_IMAGE_ACCEPT, PROFILE_IMAGE_HINT, PROFILE_IMAGE_TYPE_MESSAGE } from '../lib/users/profileFields';
 import { DialogLayer } from './common/DialogLayer';
-import { useAskBeforeClose, useAskBeforeLosing } from '../hooks/useAskBeforeClose';
+import { confirmLeaveUnsaved } from '../hooks/useUnsavedChangesGuard';
+import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 import { MessengerLinksPanel } from './messenger/MessengerLinksPanel';
 import { SocialPreferencesPanel } from './dashboard/social/SocialPreferencesPanel';
 import { UserSessionsPanel } from './users/UserSessionsPanel';
@@ -75,8 +76,9 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
   const unsavedName = fullName.trim() !== openedName.trim() ? fullName : '';
   const close = useAskBeforeClose(onClose, [unsavedName, isNewAvatarSelected, currentPassword, newPassword, confirmPassword, stepUnfinished], { open: isOpen && !requiresPasswordReset });
   // the panel of the second step keeps nothing when another tab is opened, its key included
-  const askStep = useAskBeforeLosing(stepUnfinished, isOpen);
-  const openTab = (tab: typeof activeTab) => askStep(() => setActiveTab(tab));
+  const openTab = async (tab: typeof activeTab) => {
+    if (tab !== activeTab && (!stepUnfinished || await confirmLeaveUnsaved())) setActiveTab(tab);
+  };
   if (!isOpen) return null;
 
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -237,7 +239,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
           {!requiresPasswordReset && (
           <div className="flex flex-wrap items-center gap-2 mt-6 bg-slate-800/80 p-1 rounded-xl text-xs *:whitespace-nowrap *:px-3">
             <button
-              onClick={() => openTab('profile')}
+              onClick={() => void openTab('profile')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'profile'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -248,7 +250,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               مشخصات و تصویر نمایه
             </button>
             <button
-              onClick={() => openTab('password')}
+              onClick={() => void openTab('password')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'password'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -259,7 +261,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               تغییر رمز عبور
             </button>
             <button
-              onClick={() => openTab('messenger')}
+              onClick={() => void openTab('messenger')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'messenger'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -270,7 +272,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               پیام‌رسان
             </button>
             <button
-              onClick={() => openTab('social')}
+              onClick={() => void openTab('social')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'social'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -281,7 +283,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               پیشخوان گروهی
             </button>
             <button
-              onClick={() => openTab('devices')}
+              onClick={() => void openTab('devices')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'devices'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -292,7 +294,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               دستگاه‌ها
             </button>
             <button
-              onClick={() => openTab('secondStep')}
+              onClick={() => void openTab('secondStep')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'secondStep'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'

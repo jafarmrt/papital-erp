@@ -57,17 +57,56 @@ describe('windows with their fields in a child', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('the workflow designer asks before another tab takes a changed design off the screen', async () => {
+  it('the workflow designer keeps an unsaved design when the definition is read again, and asks before another tab takes it away', async () => {
     const definition = { id: 7, code: 'DOC', title: 'تأیید سند', entityType: 'document', version: 1, isActive: 1, status: 'PUBLISHED' };
+    const states = [{ id: 1, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', color: 'gray', stepOrder: 1, positionX: 50, positionY: 50 }];
+    let started = 0;
     fetchJson.mockImplementation((url: string) => Promise.resolve(
-      url === '/workflow/definitions' ? [definition] : url.startsWith('/workflow/definitions/7') ? { definition, states: [], transitions: [] } : []));
+      url === '/workflow/definitions' ? [definition]
+        : url.startsWith('/workflow/definitions/7') ? { definition, states, transitions: [], startedInstanceCount: started } : []));
+    const reads = () => fetchJson.mock.calls.filter(([url]) => String(url).startsWith('/workflow/definitions/7')).length;
     renderWithQuery(<MemoryRouter><WorkflowManagementPage /><ConfirmDialogHost /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: /ویرایش|طراحی/ }));
     const title = await screen.findByDisplayValue('تأیید سند');
-    fireEvent.keyDown(title, { key: 'x' });
-    await act(async () => { fireEvent.change(title, { target: { value: 'تأیید سند فروش' } }); });
+    fireEvent.change(title, { target: { value: 'تأیید سند فروش' } });
+
+    // a step is pressed and let go: its place is saved, and the definition is read again with one more record started
+    started = 1;
+    const before = reads();
+    const step = screen.getAllByText('پیش‌نویس')[0];
+    fireEvent.mouseDown(step);
+    fireEvent.mouseUp(step);
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 20); }); });
+    expect(screen.getByDisplayValue('تأیید سند فروش')).toBeTruthy();
+
     fireEvent.click(screen.getByLabelText('بازگشت'));
     fireEvent.click(await screen.findByText(UNSAVED_CHANGES_STAY));
     expect(screen.getByDisplayValue('تأیید سند فروش')).toBeTruthy();
+  });
+
+  it('a design that was just saved is left without a question, also when it can not be read again', async () => {
+    const definition = { id: 7, code: 'DOC', title: 'تأیید سند', entityType: 'document', version: 1, isActive: 1, status: 'PUBLISHED' };
+    const states = [
+      { id: 1, stateKey: 'draft', title: 'پیش‌نویس', stateType: 'initial', color: 'gray', stepOrder: 1 },
+      { id: 2, stateKey: 'done', title: 'تمام', stateType: 'terminal', color: 'emerald', stepOrder: 2 },
+    ];
+    const transitions = [{ id: 5, fromStateId: 1, toStateId: 2, actionKey: 'approve', title: 'تأیید', approvalRuleType: 'SINGLE' }];
+    let saved = false;
+    fetchJson.mockImplementation((url: string, init?: { method?: string }) => {
+      if (init?.method === 'POST') { saved = true; return Promise.resolve({ id: 7 }); }
+      if (url === '/workflow/definitions') return Promise.resolve([definition]);
+      if (!url.startsWith('/workflow/definitions/7')) return Promise.resolve([]);
+      return saved ? Promise.reject(new Error('offline')) : Promise.resolve({ definition, states, transitions });
+    });
+    renderWithQuery(<MemoryRouter><WorkflowManagementPage /><ConfirmDialogHost /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: /ویرایش|طراحی/ }));
+    fireEvent.change(await screen.findByDisplayValue('تأیید سند'), { target: { value: 'تأیید سند فروش' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /ذخیره/ })); });
+    await waitFor(() => expect(saved).toBe(true));
+    await act(async () => undefined);
+    fireEvent.click(screen.getByLabelText('بازگشت'));
+    await waitFor(() => expect(screen.queryByLabelText('بازگشت')).toBeNull());
+    expect(screen.queryByText(UNSAVED_CHANGES_STAY)).toBeNull();
   });
 });
