@@ -17,7 +17,7 @@ import { ChequeFundsLegend, ChequeFundsNote } from '../../components/accounting/
 import { messengerLinkPath, messengerNotificationText } from '../../lib/notifications/notificationCategories';
 import { chequeReminderDaysError, isDefaultSettingValue, readChequeReminderDays, resolveChequeReminderDays } from '../../lib/settings/settingValues';
 import { chequeFiltersFromAddress } from '../../lib/treasury/chequeList';
-import { chequeReminderLink, chequeReminderNotice, chequeReminderType, chequeReminderWindow } from '../../lib/treasury/chequeReminder';
+import { businessMomentOf, chequeReminderLink, chequeReminderNotice, chequeReminderType, chequeReminderWindow } from '../../lib/treasury/chequeReminder';
 
 afterEach(cleanup);
 
@@ -26,10 +26,10 @@ describe('the reminder of a cheque', () => {
   const text = (type: 'paid' | 'received', dueDate: string) => chequeReminderNotice({ type, chequeNumber: '120045', dueDate }, today);
 
   it('names the kind, the number and the day of the cheque', () => {
-    expect(text('received', '2026-12-26')).toEqual({ title: 'سررسید چک نزدیک است', message: 'چک دریافتی شمارهٔ ۱۲۰۰۴۵ ۳ روز دیگر، ۱۴۰۵/۱۰/۰۵، سررسید می‌شود.' });
-    expect(text('received', '2026-12-24').message).toContain('فردا، ۱۴۰۵/۱۰/۰۳، سررسید می‌شود.');
-    expect(text('paid', today)).toEqual({ title: 'سررسید چک امروز است', message: 'چک پرداختی شمارهٔ ۱۲۰۰۴۵ امروز، ۱۴۰۵/۱۰/۰۲، سررسید می‌شود. ماندهٔ حساب آن را در دفتر چک ببینید.' });
-    expect(text('paid', '2026-12-21')).toEqual({ title: 'سررسید چک گذشته است', message: 'چک پرداختی شمارهٔ ۱۲۰۰۴۵ در ۱۴۰۵/۰۹/۳۰ سررسید شد و هنوز باز است.' });
+    expect(text('received', '2026-12-26')).toEqual({ title: 'سررسید چک نزدیک است', message: 'چک دریافتی شمارهٔ ۱۲۰۰۴۵، ۳ روز دیگر (۱۴۰۵/۱۰/۰۵) سررسید می‌شود.' });
+    expect(text('received', '2026-12-24').message).toContain('، فردا (۱۴۰۵/۱۰/۰۳) سررسید می‌شود.');
+    expect(text('paid', today)).toEqual({ title: 'سررسید چک امروز است', message: 'چک پرداختی شمارهٔ ۱۲۰۰۴۵، امروز (۱۴۰۵/۱۰/۰۲) سررسید می‌شود. ماندهٔ حساب آن را بررسی کنید.' });
+    expect(text('paid', '2026-12-21')).toEqual({ title: 'سررسید چک گذشته است', message: 'چک پرداختی شمارهٔ ۱۲۰۰۴۵، در ۱۴۰۵/۰۹/۳۰ سررسید شد و هنوز باز است.' });
   });
 
   it('is of the coming kind until the day before, over a month and a year end too', () => {
@@ -37,6 +37,11 @@ describe('the reminder of a cheque', () => {
     expect(chequeReminderType('2026-12-24', today)).toBe('cheque_due_soon');
     expect(chequeReminderType(today, today)).toBe('cheque_due');
     expect(chequeReminderType('2026-12-22', today)).toBe('cheque_due');
+  });
+
+  it('reads the hour of the business clock, midnight too', () => {
+    expect(['2026-12-23 08:05:59', '2026-12-24 00:10:00', '2026-12-24 24:00:01'].map(businessMomentOf))
+      .toEqual([{ day: '2026-12-23', hour: 8 }, { day: '2026-12-24', hour: 0 }, { day: '2026-12-24', hour: 0 }]);
   });
 
   it('opens the cheque book on its due day, whatever its status is by then', () => {
@@ -89,7 +94,7 @@ describe('the funds of an open paid cheque', () => {
   });
 
   it('is not asked for a received or settled cheque, nor for a user who may not read balances', () => {
-    const { container } = show(<><ChequeFundsNote cheque={{ id: 1, type: 'received', status: 'in_treasury' }} /><ChequeFundsNote cheque={paid(1, 'passed')} /></>);
+    const { container } = show(<><ChequeFundsNote cheque={{ id: 1, type: 'received', status: 'in_treasury' }} /><ChequeFundsNote cheque={paid(1, 'passed')} /><ChequeFundsNote cheque={{ ...paid(1), currency: 'EUR' }} /></>);
     held.clear();
     held.add('accounting.cheques');
     const other = show(<><ChequeFundsNote cheque={paid(1)} /><ChequeFundsLegend cheques={[paid(1)]} /></>);

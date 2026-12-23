@@ -1,3 +1,4 @@
+import { isRialCurrency } from '../rialDisplay.js';
 import type { Cheque } from '../../types/accounting.types.js';
 import { chequeMatchesStatusFilter, UNSETTLED_CHEQUES_FILTER } from './chequeList.js';
 
@@ -13,7 +14,7 @@ export interface ChequeFundsRow {
   shortage: number;
 }
 
-/** Only a paid cheque that is not settled yet draws on an account */
-export function chequeNeedsFunds(cheque: Pick<Cheque, 'type' | 'status'>): boolean {
-  return cheque.type === 'paid' && chequeMatchesStatusFilter(cheque.status, UNSETTLED_CHEQUES_FILTER);
+/** Only a paid cheque in rials that is not settled yet draws on an account (a foreign one is from before the cheque book was rial only) */
+export function chequeNeedsFunds(cheque: Pick<Cheque, 'type' | 'status' | 'currency'>): boolean {
+  return cheque.type === 'paid' && isRialCurrency(cheque.currency) && chequeMatchesStatusFilter(cheque.status, UNSETTLED_CHEQUES_FILTER);
 }

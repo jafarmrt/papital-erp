@@ -27,6 +27,11 @@ export function addDaysIso(isoDay: string, days: number): string {
 
 const daysBetween = (fromIso: string, toIso: string): number => Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 86_400_000);
 
+/** The day and hour of a business clock text («2026-12-23 08:05:00»); some systems write midnight as hour 24 */
+export function businessMomentOf(clockText: string): { day: string; hour: number } {
+  return { day: clockText.slice(0, 10), hour: Number(clockText.slice(11, 13)) % 24 };
+}
+
 /** The due days that are reminded on this day: from the late ones to `daysBefore` days ahead */
 export function chequeReminderWindow(todayIso: string, daysBefore: number): { from: string; to: string } {
   return { from: addDaysIso(todayIso, -CHEQUE_REMINDER_LATE_DAYS), to: addDaysIso(todayIso, daysBefore) };
@@ -48,11 +53,11 @@ export function chequeReminderNotice(cheque: { type: ChequeType; chequeNumber: s
   const subject = number ? `${kind} شمارهٔ ${number}` : `یک ${kind}`;
   const day = toPersianDigits(isoToJalaliDate(cheque.dueDate) || cheque.dueDate);
   const days = daysBetween(todayIso, cheque.dueDate);
-  const next = cheque.type === 'paid' ? ' ماندهٔ حساب آن را در دفتر چک ببینید.' : '';
+  const next = cheque.type === 'paid' ? ' ماندهٔ حساب آن را بررسی کنید.' : '';
   if (days > 0) {
     const when = days === 1 ? 'فردا' : `${toPersianDigits(String(days))} روز دیگر`;
-    return { title: 'سررسید چک نزدیک است', message: `${subject} ${when}، ${day}، سررسید می‌شود.${next}` };
+    return { title: 'سررسید چک نزدیک است', message: `${subject}، ${when} (${day}) سررسید می‌شود.${next}` };
   }
-  if (days === 0) return { title: 'سررسید چک امروز است', message: `${subject} امروز، ${day}، سررسید می‌شود.${next}` };
-  return { title: 'سررسید چک گذشته است', message: `${subject} در ${day} سررسید شد و هنوز باز است.` };
+  if (days === 0) return { title: 'سررسید چک امروز است', message: `${subject}، امروز (${day}) سررسید می‌شود.${next}` };
+  return { title: 'سررسید چک گذشته است', message: `${subject}، در ${day} سررسید شد و هنوز باز است.` };
 }

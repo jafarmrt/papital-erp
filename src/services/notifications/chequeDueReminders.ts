@@ -6,7 +6,7 @@ import { businessNowIsoDateTime } from '../../lib/businessClock.js';
 import { CHEQUE_REMINDER_DAYS_KEY, resolveChequeReminderDays } from '../../lib/settings/settingValues.js';
 import { UNSETTLED_CHEQUE_STATUSES } from '../../lib/treasury/chequeList.js';
 import {
-  CHEQUE_REMINDER_FROM_HOUR, CHEQUE_REMINDER_TYPES, chequeReminderLink, chequeReminderNotice, chequeReminderType, chequeReminderWindow,
+  businessMomentOf, CHEQUE_REMINDER_FROM_HOUR, CHEQUE_REMINDER_TYPES, chequeReminderLink, chequeReminderNotice, chequeReminderType, chequeReminderWindow,
 } from '../../lib/treasury/chequeReminder.js';
 import { logger } from '../../middleware/logger.js';
 import type { ChequeType } from '../../types.js';
@@ -21,17 +21,9 @@ import { permissionHolderUserIdsWith } from './notificationRecipients.js';
  */
 const CHEQUE_REMINDER_INTERVAL_MS = 10 * 60_000;
 
-export interface BusinessMoment { day: string; hour: number }
-
-async function businessMoment(): Promise<BusinessMoment> {
-  const now = await businessNowIsoDateTime();
-  // midnight may be written as hour 24
-  return { day: now.slice(0, 10), hour: Number(/\d{2}(?=:\d{2}:)/.exec(now)?.[0] ?? 0) % 24 };
-}
-
 /** The reminders due at this moment; returns how many bell rows were written */
-export async function sendChequeDueReminders(moment?: BusinessMoment): Promise<number> {
-  const { day: today, hour } = moment ?? await businessMoment();
+export async function sendChequeDueReminders(moment?: { day: string; hour: number }): Promise<number> {
+  const { day: today, hour } = moment ?? businessMomentOf(await businessNowIsoDateTime());
   if (hour < CHEQUE_REMINDER_FROM_HOUR) return 0;
   return orm.transaction(async tx => {
     const [setting] = await tx.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, CHEQUE_REMINDER_DAYS_KEY));

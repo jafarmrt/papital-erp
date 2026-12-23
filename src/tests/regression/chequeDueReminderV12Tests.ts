@@ -3,7 +3,7 @@ import { createHarness, type Harness, type Row, type ShouldRun } from '../securi
 import { CHEQUE_REMINDER_DAYS_KEY } from '../../lib/settings/settingValues.js';
 import { addDaysIso } from '../../lib/treasury/chequeReminder.js';
 import type { ChequeFundsRow } from '../../lib/treasury/chequeFunds.js';
-import { sendChequeDueReminders } from '../../services/notifications/chequeDueReminders.js';
+import { ChequeDueReminderWorker, sendChequeDueReminders } from '../../services/notifications/chequeDueReminders.js';
 
 /**
  * Full review fixes, package 11: an open cheque is reminded a few days before its due day and on the day, in the bell of
@@ -17,7 +17,7 @@ interface World {
   h: Harness;
   wrong: string[];
   check(label: string, got: unknown, expected: unknown): void;
-  cheque(input: { due: string; type?: 'received' | 'paid'; status?: string; amount?: number; bank?: number; deleted?: number }): Promise<number>;
+  cheque(input: { due: string; type?: 'received' | 'paid'; status?: string; amount?: number; bank?: number; deleted?: number; currency?: string }): Promise<number>;
 }
 
 async function runCase(results: TestCaseResult[], id: string, name: string, body: (w: World) => Promise<string>): Promise<void> {
@@ -33,11 +33,11 @@ async function runCase(results: TestCaseResult[], id: string, name: string, body
       check(label, got, expected) {
         if (JSON.stringify(got) !== JSON.stringify(expected)) wrong.push(`${label}: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
       },
-      async cheque({ due, type = 'received', status, amount = AMOUNT, bank, deleted = 0 }) {
+      async cheque({ due, type = 'received', status, amount = AMOUNT, bank, deleted = 0, currency = 'IRR' }) {
         const [row] = await h.q(
-          `INSERT INTO cheques (type, cheque_number, bank_name, issue_date, due_date, amount, party_name, status, bank_account_id, is_deleted)
-           VALUES ($1, $2, 'ملی', '2031-01-01', $3, $4, $5, $6, $7, $8) RETURNING id`,
-          [type, `12${h.tag}${made.length}`, due, amount, PARTY, status ?? (type === 'paid' ? 'in_treasury' : 'received'), bank ?? null, deleted],
+          `INSERT INTO cheques (type, cheque_number, bank_name, issue_date, due_date, amount, party_name, status, bank_account_id, is_deleted, currency)
+           VALUES ($1, $2, 'ملی', '2031-01-01', $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+          [type, `12${h.tag}${made.length}`, due, amount, PARTY, status ?? (type === 'paid' ? 'in_treasury' : 'received'), bank ?? null, deleted, currency],
         );
         made.push(Number(row.id));
         return Number(row.id);
@@ -97,7 +97,7 @@ async function reminders({ h, check, wrong, cheque }: World): Promise<string> {
   for (const text of [...first.flatMap(r => [r.title, r.message, r.link]), payload.text].map(String)) {
     if (/[۰-۹0-9][٬,]?[۰-۹0-9]{3}[٬,]|7351973|۷۳۵۱۹۷۳|ریال|تومان/.test(text) || text.includes(PARTY)) wrong.push(`a text carries an amount or a name: ${text}`);
   }
-  const paidToday = `چک پرداختی شمارهٔ ${faDigits(await numberOf(h, first[1]))} امروز، ۱۴۰۹/۱۲/۱۹، سررسید می‌شود. ماندهٔ حساب آن را در دفتر چک ببینید.`;
+  const paidToday = `چک پرداختی شمارهٔ ${faDigits(await numberOf(h, first[1]))}، امروز (۱۴۰۹/۱۲/۱۹) سررسید می‌شود. ماندهٔ حساب آن را بررسی کنید.`;
   check('the text of a paid cheque', first[1]?.message, paidToday);
 
   // a dismissed reminder does not come back; the next day brings only what is new
@@ -123,6 +123,9 @@ async function reminders({ h, check, wrong, cheque }: World): Promise<string> {
   const before = await bell(holder.userId);
   await sendChequeDueReminders({ day: later, hour: 9 });
   check('with zero days', (await newRows(holder.userId, before)).map(nameOf), ['that day cheque_due']);
+  await setDays('3');
+  check('the default over a stored number', await storedDays(), '3');
+  check('the run of the timer, at the hour it is', typeof await ChequeDueReminderWorker.runExclusive(), 'number');
   await h.q('DELETE FROM app_settings WHERE key = $1', [CHEQUE_REMINDER_DAYS_KEY]);
   await h.q('DELETE FROM user_messenger_links WHERE id = $1', [Number(link.id)]);
   return 'late, due and coming cheques reached both holders once, one messenger message a run; settled, deleted and other days did not';
@@ -149,7 +152,7 @@ async function funds({ h, check, cheque }: World): Promise<string> {
     const last = await paid('2031-03-09', 5, main);
     const exact = await paid('2031-03-09', 60, other);
     const outside = [
-      await paid('2031-02-01', 500, main, { status: 'passed' }), await paid('2031-02-01', 500, main, { deleted: 1 }),
+      await paid('2031-02-01', 500, main, { status: 'passed' }), await paid('2031-02-01', 500, main, { deleted: 1 }), await paid('2031-02-01', 500, main, { currency: 'EUR' }),
       await cheque({ due: '2031-02-01', amount: 500, bank: main }), await paid('2031-03-01', 10), await paid('2031-03-01', 10, fund), await paid('2031-03-01', 10, euro),
     ];
     const res = await h.get('/api/accounting/cheques/funds', await h.sessionWith(['accounting.view']));

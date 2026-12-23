@@ -9,7 +9,7 @@ import { chequeNeedsFunds } from '../../../lib/treasury/chequeFunds';
  * Full review fixes, package 11: under the amount of an open paid cheque, whether its account holds enough for it. Only
  * for a reader of the treasury balances.
  */
-export function ChequeFundsNote({ cheque }: { cheque: Pick<Cheque, 'id' | 'type' | 'status'> }) {
+export function ChequeFundsNote({ cheque }: { cheque: Pick<Cheque, 'id' | 'type' | 'status' | 'currency'> }) {
   const canSeeBalances = useHasAnyPermission(READ_PERMISSIONS.bankAccounts);
   return canSeeBalances && chequeNeedsFunds(cheque) ? <FundsOf chequeId={cheque.id} /> : null;
 }
@@ -26,7 +26,7 @@ function FundsOf({ chequeId }: { chequeId: number }) {
 }
 
 /** What «کافی است» means, once under the table when an open paid cheque is in it */
-export function ChequeFundsLegend({ cheques }: { cheques: ReadonlyArray<Pick<Cheque, 'type' | 'status'>> }) {
+export function ChequeFundsLegend({ cheques }: { cheques: ReadonlyArray<Pick<Cheque, 'type' | 'status' | 'currency'>> }) {
   const canSeeBalances = useHasAnyPermission(READ_PERMISSIONS.bankAccounts);
   if (!canSeeBalances || !cheques.some(chequeNeedsFunds)) return null;
   return (
