@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { QUERY_KEYS } from '../lib/queryKeys';
 import type { JournalVoucher } from '../types';
+import type { BankMatchLine } from '../lib/treasury/reconcilableCheque';
 import toast from 'react-hot-toast';
 import { useAccountingReports } from './useAccountingReports';
 import { errorMessageOf } from '../utils';
@@ -192,8 +193,8 @@ export function useAccounting({ tab = 'dashboard', allowed = true }: UseAccounti
   };
 
   // V1.4.0: ابطال تراکنش خزانه با سند معکوس
-  const handleVoidTreasuryTransaction = async (id: number, reason: string) => {
-    await treasuryMutations.voidTransaction.mutateAsync({ id, reason });
+  const handleVoidTreasuryTransaction = async (id: number, reason: string, confirmMatched?: boolean) => {
+    await treasuryMutations.voidTransaction.mutateAsync({ id, reason, confirmMatched });
   };
 
   // V1.5.0: انتقال بین‌بانکی
@@ -202,8 +203,8 @@ export function useAccounting({ tab = 'dashboard', allowed = true }: UseAccounti
   };
 
   // V1.6.0: ثبت گروهی آشتی‌سنجی بانکی
-  const handleReconcileTransactions = async (bankAccountId: number, txIds: number[], batch: string, reconciled: boolean, chequeIds: number[] = []) => {
-    await treasuryMutations.reconcileTransactions.mutateAsync({ bankAccountId, txIds, chequeIds, batch, reconciled });
+  const handleReconcileTransactions = async (bankAccountId: number, txIds: number[], batch: string, reconciled: boolean, chequeIds: number[] = [], lines?: BankMatchLine[]) => {
+    await treasuryMutations.reconcileTransactions.mutateAsync({ bankAccountId, txIds, chequeIds, batch, reconciled, lines });
   };
 
   // Cheques Operations

@@ -3,6 +3,7 @@ import { assertPayrollDuty } from '../piecework/payrollDuties.js';
 import { pieceworkLogs, pieceworkPayrolls, treasuryTransactions } from '../../db/schema.js';
 import { VoucherService } from './voucher.service.js';
 import { lockTreasuryBankRow, reverseTreasuryRow } from './treasury/treasuryPosting.js';
+import { releasedMatches } from './treasury/treasuryAudit.js';
 import { LockHierarchyLevel, validateLockOrder } from '../../lib/lockOrder.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { money } from '../../lib/money.js';
@@ -19,6 +20,8 @@ export interface VoidPayrollPaymentInput {
   username?: string;
   /** v10.0.259 (TD-950): درخواست، برای کاربر و IP ردیف ممیزی */
   req?: unknown;
+  /** v12: see `reverseTreasuryRow` */
+  confirmMatched?: boolean;
 }
 
 export interface VoidPayrollPaymentResult {
@@ -104,6 +107,7 @@ export class PayrollPaymentVoidService {
           voided: { transactionId: payment.id, transactionNumber: payment.transactionNumber },
         }),
         actor: { userId: input.userId, username: input.username },
+        confirmMatched: input.confirmMatched,
       });
       const reversalNumber = reversal.transactionNumber;
 
@@ -123,6 +127,7 @@ export class PayrollPaymentVoidService {
       await auditPayrollPaymentVoided(tx, updated, {
         transactionId: payment.id, transactionNumber: payment.transactionNumber, reversalTransactionNumber: reversalNumber,
         amount: amount.toString(), reason, reversalVoucherId, paidBefore: String(payroll.paidAmount ?? 0),
+        match: releasedMatches([payment]),
       }, { req: input.req, userId: input.userId, username: input.username });
       // v10.1.66 (ت۴۰): a subscriber that saw `PayrollPaid` hears the payment was voided, in the same transaction
       await recordPayrollEvent(tx, 'payment_voided', updated, { userId: input.userId, username: input.username }, {

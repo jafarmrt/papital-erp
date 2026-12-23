@@ -2,7 +2,7 @@ import { dryRunNumber } from '../../../lib/dryRunNumbering.js';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../../db/drizzle.js';
 import { bankAccounts, treasuryTransactions } from '../../../db/schema.js';
-import { NotFoundError, ValidationError } from '../../../errors/customErrors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../../errors/customErrors.js';
 import { businessTodayIsoDate } from '../../../lib/businessClock.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { money, moneyOr } from '../../../lib/money.js';
@@ -242,12 +242,20 @@ export interface TreasuryRowReversal {
   createdById?: number | null;
   event: (reversal: TreasuryRow) => Record<string, unknown>;
   actor: EventActor;
+  /** v12: the user knows that the row is matched with the bank's statement and that its void takes the match off */
+  confirmMatched?: boolean;
 }
+
+/** v12: the answer code of a void whose row (or the other side of its transfer) is matched with the bank's statement */
+export const TREASURY_ROW_MATCHED = 'TREASURY_ROW_MATCHED';
 
 /**
  * V1.4.0 (DB-009): ابطال یک ردیف خزانه با ردیف معکوس — مانده حساب برمی‌گردد، ردیف معکوس (دریافت ↔ پرداخت) با شماره تازه
  * و `reversal_of_id` درج، اصل «باطل‌شده» (بی حذف) و رویداد آن در صف ارسال نوشته می‌شود. ردیف معکوس پیوندهای اصل (سند،
  * چک، فیش، سرفصل طرف مقابل) را نگه می‌دارد.
+ *
+ * v12 (full review fixes, package 7): the money of a row that is matched with the bank's statement was seen in the bank, so
+ * it is voided only when the user confirms it (`confirmMatched`, else 409), and the match leaves with it.
  */
 export async function reverseTreasuryRow(
   tx: DbExecutor,
@@ -255,6 +263,12 @@ export async function reverseTreasuryRow(
   bank: LockedTreasuryBank,
   reversal: TreasuryRowReversal,
 ): Promise<TreasuryRow> {
+  if (original.reconciled === 1 && !reversal.confirmMatched) {
+    throw new ConflictError(
+      `تراکنش «${original.transactionNumber}» با صورت‌حساب بانک تطبیق داده شده است، یعنی پول آن در «${bank.title}» دیده شده. اگر با این حال باید ابطال شود، آن را تأیید کنید؛ تطبیقش هم برداشته می‌شود.`,
+      { transactionId: original.id }, TREASURY_ROW_MATCHED,
+    );
+  }
   const amount = fin(original.amount);
   if (movedBankBalance(original)) {
     await writeBankBalance(tx, bank, original.type === 'receipt' ? 'out' : 'in', amount, balance =>
@@ -288,7 +302,7 @@ export async function reverseTreasuryRow(
   }).returning();
 
   await tx.update(treasuryTransactions)
-    .set({ status: 'voided', updatedAt: sql`now()` })
+    .set({ status: 'voided', reconciled: 0, reconciledAt: '', reconciledBatch: '', updatedAt: sql`now()` })
     .where(eq(treasuryTransactions.id, original.id));
 
   await OutboxService.saveToOutbox(tx, domainEventBus.createEvent(
