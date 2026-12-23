@@ -5,6 +5,7 @@ import type { ReportRange } from '../../lib/reports/reportPeriods.js';
 import type { VatListFilter } from '../../lib/reports/vatReport.js';
 import { accountSubtreeCondition } from '../accounting/accountSubtree.js';
 import { voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
+import { countedDocumentsCte, countedLine } from './countedDocuments.js';
 import { voucherChainCte } from './voucherChain.js';
 
 /**
@@ -16,6 +17,8 @@ import { voucherChainCte } from './voucherChain.js';
  *   ردیف ارزی سند حسابداری (TD-260)؛ سند ارزی بی نرخ ریال ندارد.
  * - هشدار: درصد مثبت با مالیاتی جز گرد(خالص × درصد ÷ ۱۰۰) به کوچک‌ترین واحد ارز سند (TD-382)؛ مالیات بی درصد؛ فاکتور
  *   ریالی با مبلغ خالص و بی مالیات. برگشت مالیات را به نسبت از فاکتور مرجع می‌گیرد (TD-774)، پس درصدش سنجیده نمی‌شود.
+ * - v12: a document voided after its day was locked stays there and has a second row on the day of the void (`voided`), which
+ *   takes its base and VAT back (`countedDocuments.ts`). What is wrong with it was told on its own day, so that row has no warning.
  * - دفتر (`vatLedgerRowsCte`): ردیف زنده سند زنده (پیش‌نویس، تأییدشده و دائم) روی حساب مالیات و زیرحساب‌هایش، به تاریخ
  *   سند حسابداری، مبلغ به ریال (TD-260)؛ اسناد بستن سال و افتتاحیه پس از آن (`source_fiscal_year`) شمرده نمی‌شوند.
  *   منبع: سند فروش یا برگشت (`source_document_id`)، خزانه و چک (`source_cheque_id`، یا ردیف خزانه یا چکی که به این سند
@@ -26,29 +29,27 @@ import { voucherChainCte } from './voucherChain.js';
 const isoDay = sql`COALESCE(erp_text_date_to_iso(journal_vouchers.date), journal_vouchers.date)`;
 
 function vatDocsCte(range: ReportRange): SQL {
-  return sql`vat_base AS (
-    SELECT d.id,
+  return sql`${countedDocumentsCte(range, ['invoice', 'proforma', 'return'])},
+  vat_base AS (
+    SELECT d.id, cd.voided, cd.later,
+           CASE WHEN d.type = 'return' THEN -cd.sign ELSE cd.sign END AS sign,
            CASE WHEN d.type = 'return' THEN 'return' ELSE 'sale' END AS kind,
            d.ref_number,
-           d.date::date AS day,
+           cd.day,
            COALESCE(c.name, NULLIF(btrim(COALESCE(d.buyer_name, '')), '')) AS party,
            UPPER(COALESCE(NULLIF(btrim(d.currency), ''), 'IRR')) AS currency,
            NULLIF(d.exchange_rate, 0) AS rate,
            COALESCE(d.vat_percent, 0)::numeric AS percent,
            COALESCE(d.vat_amount, 0) AS vat_own,
            GREATEST(ROUND(COALESCE(l.gross, 0), 4) - ROUND(COALESCE(l.discount, 0), 4), 0) AS net_own
-      FROM documents d
+      FROM counted_documents cd
+      JOIN documents d ON d.id = cd.id
       LEFT JOIN customers c ON c.id = d.party_id
       LEFT JOIN LATERAL (
         SELECT SUM(di.quantity * COALESCE(di.unit_price, 0)) AS gross, SUM(COALESCE(di.discount, 0)) AS discount
           FROM document_items di
-         WHERE di.document_id = d.id AND di.is_deleted = 0
+         WHERE di.document_id = d.id AND ${countedLine(sql`di`)}
       ) l ON true
-     WHERE d.is_deleted = 0
-       AND d.status = 'final'
-       AND d.type IN ('invoice', 'proforma', 'return')
-       AND d.date >= ${range.from}::date
-       AND d.date < ${range.to}::date + 1
   ),
   vat_docs AS (
     SELECT b.*,
@@ -62,7 +63,8 @@ function vatDocsCte(range: ReportRange): SQL {
   ),
   vat_flagged AS (
     SELECT v.*,
-           CASE WHEN NOT v.converted THEN 'unconverted'
+           CASE WHEN v.voided THEN NULL
+                WHEN NOT v.converted THEN 'unconverted'
                 WHEN v.expected_vat_own IS NOT NULL AND v.vat_own <> v.expected_vat_own THEN 'rate_mismatch'
                 WHEN v.kind = 'sale' AND v.percent = 0 AND v.vat_own <> 0 THEN 'rate_missing'
            END AS warning
@@ -74,12 +76,16 @@ function vatDocsCte(range: ReportRange): SQL {
 export function vatRatesSql(range: ReportRange): SQL {
   return sql`WITH ${vatDocsCte(range)}
     SELECT f.rate_key,
-           COUNT(*) FILTER (WHERE f.kind = 'sale')::int AS invoice_count,
-           COALESCE(SUM(f.net) FILTER (WHERE f.kind = 'sale'), 0)::text AS sales_base,
-           COALESCE(SUM(f.vat) FILTER (WHERE f.kind = 'sale'), 0)::text AS sales_vat,
-           COUNT(*) FILTER (WHERE f.kind = 'return')::int AS return_count,
-           COALESCE(SUM(f.net) FILTER (WHERE f.kind = 'return'), 0)::text AS return_base,
-           COALESCE(SUM(f.vat) FILTER (WHERE f.kind = 'return'), 0)::text AS return_vat
+           COUNT(*) FILTER (WHERE f.kind = 'sale' AND NOT f.voided)::int AS invoice_count,
+           COALESCE(SUM(f.net) FILTER (WHERE f.kind = 'sale' AND NOT f.voided), 0)::text AS sales_base,
+           COALESCE(SUM(f.vat) FILTER (WHERE f.kind = 'sale' AND NOT f.voided), 0)::text AS sales_vat,
+           COUNT(*) FILTER (WHERE f.kind = 'return' AND NOT f.voided)::int AS return_count,
+           COALESCE(SUM(f.net) FILTER (WHERE f.kind = 'return' AND NOT f.voided), 0)::text AS return_base,
+           COALESCE(SUM(f.vat) FILTER (WHERE f.kind = 'return' AND NOT f.voided), 0)::text AS return_vat,
+           COUNT(*) FILTER (WHERE f.voided)::int AS voided_count,
+           COUNT(*) FILTER (WHERE f.later)::int AS later_voided_count,
+           COALESCE(SUM(f.sign * f.net) FILTER (WHERE f.voided), 0)::text AS voided_base,
+           COALESCE(SUM(f.sign * f.vat) FILTER (WHERE f.voided), 0)::text AS voided_vat
       FROM vat_flagged f
      WHERE f.converted
      GROUP BY f.rate_key`;
@@ -95,13 +101,13 @@ export function vatWarningsSql(range: ReportRange): SQL {
 export function vatDocumentsSql(range: ReportRange, list: VatListFilter, limit: number, offset: number): SQL {
   const where = list === 'warnings' ? sql`WHERE f.warning IS NOT NULL` : sql``;
   return sql`WITH ${vatDocsCte(range)}
-    SELECT f.id, f.kind, f.ref_number, f.day::text AS day, f.party, f.currency, f.rate::text AS rate,
+    SELECT f.id, f.kind, f.voided, f.ref_number, f.day::text AS day, f.party, f.currency, f.rate::text AS rate,
            f.net_own::text AS net_own, f.vat_own::text AS vat_own, f.net::text AS net, f.vat::text AS vat,
            f.percent::float8 AS percent, f.expected_vat_own::text AS expected_vat_own, f.warning,
            COUNT(*) OVER () AS total_rows
       FROM vat_flagged f
       ${where}
-     ORDER BY f.day ASC, f.id ASC
+     ORDER BY f.day ASC, f.id ASC, f.voided ASC
      LIMIT ${limit} OFFSET ${offset}`;
 }
 
@@ -193,9 +199,9 @@ export function vatDifferencesSql(range: ReportRange, accountId: number, limit: 
        GROUP BY p.doc_id
     ),
     doc_expected AS (
-      SELECT f.id, f.converted,
-             CASE WHEN NOT f.converted THEN 0 WHEN f.kind = 'return' THEN -f.vat ELSE f.vat END AS expected
+      SELECT f.id, f.converted, SUM(CASE WHEN f.converted THEN f.sign * f.vat ELSE 0 END) AS expected
         FROM vat_flagged f
+       GROUP BY f.id, f.converted
     ),
     diffs AS (
       SELECT 'd' || COALESCE(e.id, l.doc_id) AS key,

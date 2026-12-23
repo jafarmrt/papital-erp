@@ -144,6 +144,8 @@ export const QUERY_KEYS = {
     fiscalClosingPreview: (params: Record<string, unknown> | object) => ['accounting', 'fiscal-closing', params] as const,
     /** v9.0.161 (TD-543): سال‌های تمام‌شده و وضعیتشان (فرم بستن سال و بازگشایی) */
     fiscalClosingYears: () => ['accounting', 'fiscal-closing-years'] as const,
+    /** v12: the lock date of the accounts */
+    lock: () => ['accounting', 'lock'] as const,
   },
 
   // CRM

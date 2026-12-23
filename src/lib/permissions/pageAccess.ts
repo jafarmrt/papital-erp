@@ -59,7 +59,7 @@ const ACCOUNTING_TABS = {
   '/accounting/treasury': { gate: anyOf('accounting.treasury'), api: ['GET /api/accounting/treasury', 'GET /api/accounting/bank-accounts'] },
   '/accounting/cheques': { gate: anyOf('accounting.cheques'), api: ['GET /api/accounting/cheques'] },
   '/accounting/reports': { gate: anyOf('accounting.reports'), api: ['GET /api/accounting/reports/trial-balance', 'GET /api/accounting/reports/party-ledger', 'GET /api/accounting/reports/parties', 'GET /api/accounting/reports/journal-book'] },
-  '/accounting/fiscal-closing': { gate: anyOf('accounting.vouchers'), api: ['GET /api/accounting/fiscal-closing/preview'] },
+  '/accounting/fiscal-closing': { gate: anyOf('accounting.vouchers'), api: ['GET /api/accounting/fiscal-closing/preview', 'GET /api/accounting/lock'] },
 } as const satisfies Record<string, PageAccessRule>;
 
 const ACCOUNTING_KEYS = [...new Set(Object.values(ACCOUNTING_TABS).flatMap(r => r.gate.anyOf))];

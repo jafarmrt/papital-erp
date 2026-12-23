@@ -161,6 +161,8 @@ export async function withdrawOldOpenings(
     throw new ConflictError(`موجودی اولیهٔ هیچ کالایی برداشته نشد:\n${problems.slice(0, 20).join('\n')}`, { problems }, 'OLD_OPENING_NOT_WITHDRAWABLE');
   }
 
+  // v12: the opening leaves the Kardex of its own day, so a locked day asks its reason, also without a voucher
+  for (const item of list) await FiscalPeriodService.assertOpen(item.day, tx);
   const voucherIds = [...new Set(list.flatMap(i => i.vouchers.map(v => v.id)))].sort((a, b) => a - b);
   for (const voucherId of voucherIds) await ItemOpeningService.deleteDraftOpeningVoucher(tx, voucherId, actor);
   for (const item of list) {

@@ -7,6 +7,8 @@ import { storageDateParam } from '../../middleware/validate.js';
 import { JOURNAL_BOOK_MAX_PAGE_SIZE } from '../../lib/accounting/journalBook.js';
 import { ACCOUNT_CARD_MAX_PAGE_SIZE } from '../../lib/accounting/accountCard.js';
 import { MAX_PAGE_NUMBER } from '../../lib/pagination.js';
+import { LOCK_REASON_MAX } from '../../lib/accounting/accountingLock.js';
+import { toPersianDigits } from '../../utils/persianNumber.js';
 
 // ==========================================
 // REPORTS & FINANCIAL STATEMENTS
@@ -153,5 +155,14 @@ export const fiscalYearReopenSchema = z.object({
   body: z.object({
     year: z.union([z.string(), z.number()]).transform(v => String(v)).pipe(z.string().min(1, 'سال مالی الزامی است')),
     reason: z.string().trim().min(1, 'دلیل بازگشایی سال مالی را بنویسید.').max(500, 'دلیل بازگشایی حداکثر ۵۰۰ نویسه است.'),
+  })
+});
+
+/** v12: the lock date of the accounts; a null day takes the lock off */
+export const accountingLockSchema = z.object({
+  body: z.object({
+    lockDate: z.string().trim().min(1, 'تاریخ قفل را وارد کنید').max(40).nullable(),
+    reason: z.string().trim().max(LOCK_REASON_MAX, `دلیل حداکثر ${toPersianDigits(LOCK_REASON_MAX)} نویسه است`).optional(),
+    version: z.number().int().min(1),
   })
 });

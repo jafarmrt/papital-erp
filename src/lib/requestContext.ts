@@ -21,6 +21,13 @@ export interface RequestContextStore {
   correlationId: string;
   userId?: number;
   username?: string;
+  /** v12: the role of the signed-in user, and the reason given for writing in the locked period of the accounts */
+  role?: string;
+  lockedPeriodReason?: string;
+  /** set by a preview route, which writes nothing: a locked day is shown to a user who may write there, and asks its reason on saving */
+  previewOnly?: boolean;
+  /** the method and path of the request, without its query */
+  route?: string;
   entityId?: string;
   workflowId?: string;
   transactionId?: string;
@@ -70,6 +77,7 @@ export const requestContextMiddleware = (req: Request, res: Response, next: Next
     correlationId,
     userId: (req as any).user?.id,
     username: (req as any).user?.username,
+    route: `${req.method} ${(req.originalUrl || '').split('?')[0]}`,
     startTime: Date.now()
   };
 

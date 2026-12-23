@@ -56,7 +56,15 @@ export const documents = pgTable('documents', {
   isDeleted: integer('is_deleted').default(0),
   deletedAt: timestamp('deleted_at', { withTimezone: true, mode: 'string' }),
   deletedBy: text('deleted_by'),
+  /** v12: the day of the void of a document of a locked day: the reports keep it on its own day and take it back on this one (migration 0073) */
+  voidCountedOn: text('void_counted_on'),
+  /** v12: and whether it came from an online order then */
+  voidCountedOnline: integer('void_counted_online').notNull().default(0),
 }, (table) => ({
+  chk_void_counted_on: check('chk_documents_void_counted_on',
+    sql`${table.voidCountedOn} IS NULL OR (${table.isDeleted} = 1 AND erp_date_text_ok(${table.voidCountedOn}, 'iso'::text))`),
+  chk_void_counted_online: check('chk_documents_void_counted_online', sql`${table.voidCountedOnline} IN (0, 1)`),
+  idx_void_counted_on: index('idx_documents_void_counted_on').on(table.voidCountedOn).where(sql`void_counted_on IS NOT NULL`),
   idx_type_deleted: index('docs_type_deleted').on(table.type, table.isDeleted),
   idx_date: index('docs_date').on(table.date),
   idx_buyer_name: index('idx_docs_buyer_name').on(table.buyerName),
@@ -113,7 +121,10 @@ export const documentItems = pgTable('document_items', {
   isDeleted: integer('is_deleted').default(0),
   // v12: the user confirmed that this zero-price line of a receipt or purchase is donated goods (incomingLineCost.ts)
   donated: integer('donated').notNull().default(0),
+  /** v12: a line of a voided document that the reports still count (`documents.void_counted_on`) */
+  voidCounted: integer('void_counted').notNull().default(0),
 }, (table) => ({
+  chk_void_counted: check('chk_document_items_void_counted', sql`${table.voidCounted} IN (0, 1)`),
   chk_donated: check('chk_document_items_donated', sql`${table.donated} IN (0, 1)`),
   idx_doc_id: index('doc_items_doc_id').on(table.documentId),
   idx_item_id: index('doc_items_item_id').on(table.itemId),

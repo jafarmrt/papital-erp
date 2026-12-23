@@ -13,7 +13,7 @@ import {
   eventActionLogs, eventActionRules, webhookDeliveries, webhookSubscriptions,
   projectBomAllocations, productionReceiptCosts, formDrafts, idempotencyKeys, woocommerceOrderLogs, wcProductLinks, wcSyncRuns,
   documentRefCounters, itemCodeCounters, purchaseRequisitions, appSettings,
-  fiscalPeriods, fileAttachments, legacyDateRepairs, refFiscalYearCorrections, workflowTaskReopenLog,
+  fiscalPeriods, accountingLock, fileAttachments, legacyDateRepairs, refFiscalYearCorrections, workflowTaskReopenLog,
   projectReservationReleases, inventoryReconciliationAnomalies, itemWarehouseStocks,
   integrationDeliveryJobs, eventActionRuleRetirements, webhookEventPatternRepairs, itemPriceTitleCleanup,
   dailyLogVisibilityRepairs, statutoryRemittanceLines, settlementAllocations, payrollStatutoryRates, payrollEidiRates, itemCodeHistory,
@@ -87,6 +87,8 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   { name: 'storefront_buyer_accounts', table: storefrontBuyerAccounts },
   { name: 'storefront_buyer_groups', table: storefrontBuyerGroups },
   { name: 'fiscal_periods', table: fiscalPeriods },
+  // v12: without its row nothing is locked; the next lock makes it again
+  { name: 'accounting_lock', table: accountingLock },
   { name: 'settlement_allocations', table: settlementAllocations },
   { name: 'petty_cash_expense_lines', table: pettyCashExpenseLines },
   { name: 'colleague_expense_lines', table: colleagueExpenseLines },

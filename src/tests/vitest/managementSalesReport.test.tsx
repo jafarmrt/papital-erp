@@ -94,7 +94,7 @@ describe('management report periods (D-03)', () => {
 
 const totals = (over: Partial<SalesTotals> = {}): SalesTotals => ({
   invoiceCount: 2, returnCount: 1, quantity: '5', returnQuantity: '1', gross: '3700000', discount: '100000', net: '3600000',
-  returnAmount: '900000', netAfterReturns: '2700000', cost: '1000000', grossProfit: '1700000', marginPercent: 63,
+  returnAmount: '900000', voidedCount: 0, laterVoidedCount: 0, voidedQuantity: '0', voidedAmount: '0', voidedVat: '0', voidedServiceCharge: '0', netAfterReturns: '2700000', cost: '1000000', grossProfit: '1700000', marginPercent: 63,
   vat: '360000', returnVat: '90000', serviceCharge: '0', ...over,
 });
 

@@ -42,13 +42,14 @@ const SUMMER = { from: iso('1405/04/01'), to: iso('1405/06/31') };
 
 function amounts(over: Partial<VatAmounts> = {}): VatAmounts {
   return {
-    invoiceCount: 2, salesBase: '4100000', salesVat: '415000', returnCount: 1, returnBase: '900000', returnVat: '90000', netVat: '325000', ...over,
+    invoiceCount: 2, salesBase: '4100000', salesVat: '415000', returnCount: 1, returnBase: '900000', returnVat: '90000',
+    voidedCount: 0, voidedBase: '0', voidedVat: '0', laterVoidedCount: 0, netVat: '325000', ...over,
   };
 }
 
 function doc(over: Partial<VatDocumentRow> = {}): VatDocumentRow {
   return {
-    id: 1, kind: 'sale', refNumber: '120', date: iso('1405/05/10'), party: 'خانم نمونه', currency: 'IRR', exchangeRate: null,
+    id: 1, kind: 'sale', voided: false, refNumber: '120', date: iso('1405/05/10'), party: 'خانم نمونه', currency: 'IRR', exchangeRate: null,
     netOwn: '500000', vatOwn: '55000', net: '500000', vat: '55000', percent: 10, expectedVatOwn: '50000', warning: 'rate_mismatch', ...over,
   };
 }

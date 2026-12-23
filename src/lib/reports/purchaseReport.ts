@@ -4,6 +4,7 @@ import {
   REPORT_COMPARE_LABELS, REPORT_PERIOD_UNIT_LABELS, presetRange, type ReportCompareMode, type ReportPeriodUnit, type ReportRange,
 } from './reportPeriods.js';
 import type { LedgerCheckUnavailable, ReportLedgerCheck } from './ledgerCheck.js';
+import { LOCKED_VOID_LABEL, laterVoidedMeta } from './lockedVoids.js';
 import { rangeMeta, reportFileName, type ReportCell, type ReportSheet } from './reportExport.js';
 
 /**
@@ -77,6 +78,12 @@ export interface PurchaseAmounts {
   discount: string;
   /** v12: the corrected prices of the range, part of `net` */
   correction: string;
+  /** v12: what the voids of earlier, locked receipts take from the purchases of the range, part of `net` */
+  voidedCount: number;
+  voidedQuantity: string | null;
+  voidedAmount: string;
+  /** v12: how many of the counted documents were voided after the range; the day of the void takes them back */
+  laterVoidedCount: number;
   net: string;
   /** خرید خالص ÷ مقدار، چهار رقم اعشار؛ فقط همراه مقدار و وقتی مقدار صفر نیست. v12: with the corrections of its own receipts */
   averageUnitPrice: string | null;
@@ -180,6 +187,11 @@ export function purchaseHasCorrections(report: PurchaseReport): boolean {
   return [report.totals, ...report.rows].some(a => Number(a.correction) !== 0);
 }
 
+/** v12: and the column «ابطال سند ماه قفل‌شده» only where such a void is */
+export function purchaseHasVoids(report: Pick<PurchaseReport, 'totals' | 'rows'>): boolean {
+  return report.totals.voidedCount > 0 || report.rows.some(r => r.voidedCount > 0);
+}
+
 const num = (value: string | null | undefined): number | null => (value === null || value === undefined ? null : Number(value));
 
 function groupTitle(group: PurchaseGroup): string {
@@ -192,22 +204,24 @@ export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[s
   const withQuantity = report.rows.some(r => r.quantity !== null) || report.totals.quantity !== null;
   const withPrevious = report.comparison !== null;
   const withCorrections = purchaseHasCorrections(report);
+  const withVoids = purchaseHasVoids(report);
   const columns = [
     PURCHASE_DIMENSION_LABELS[report.groupBy],
     ...(report.thenBy ? [PURCHASE_DIMENSION_LABELS[report.thenBy]] : []),
     'تعداد سند',
-    ...(withQuantity ? ['مقدار'] : []),
+    ...(withQuantity ? ['مقدار', ...(withVoids ? [`مقدار ${LOCKED_VOID_LABEL}`] : [])] : []),
     `مبلغ ناخالص (${unit})`,
     `تخفیف (${unit})`,
     ...(withCorrections ? [`اصلاح بها (${unit})`] : []),
+    ...(withVoids ? [`${LOCKED_VOID_LABEL} (${unit})`] : []),
     `خرید خالص (${unit})`,
     ...(withQuantity ? [`میانگین بهای خرید (${unit})`] : []),
     ...(withPrevious ? [`دوره مقایسه (${unit})`, 'درصد تغییر'] : []),
   ];
   const amountCells = (a: PurchaseAmounts): ReportCell[] => [
     a.documentCount,
-    ...(withQuantity ? [num(a.quantity)] : []),
-    num(a.gross), num(a.discount), ...(withCorrections ? [num(a.correction)] : []), num(a.net),
+    ...(withQuantity ? [num(a.quantity), ...(withVoids ? [num(a.voidedQuantity)] : [])] : []),
+    num(a.gross), num(a.discount), ...(withCorrections ? [num(a.correction)] : []), ...(withVoids ? [num(a.voidedAmount)] : []), num(a.net),
     ...(withQuantity ? [num(a.averageUnitPrice)] : []),
   ];
   const rows = report.rows.map(row => [
@@ -232,6 +246,7 @@ export function purchaseReportSheet(report: PurchaseReport, filterMeta: Array<[s
       ...(report.groupBy === 'period' || report.thenBy === 'period' ? [['دوره', REPORT_PERIOD_UNIT_LABELS[report.period]] as [string, string]] : []),
       ...(report.comparison ? [['مقایسه با', REPORT_COMPARE_LABELS[report.comparison.mode]] as [string, string]] : []),
       ...filterMeta,
+      ...laterVoidedMeta(report.totals),
     ],
     columns,
     rows,

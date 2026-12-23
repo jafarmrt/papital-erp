@@ -14,6 +14,9 @@ import { requireStorageDate } from '../../lib/storageDate.js';
 import { NotFoundError, ValidationError, UnbalancedVoucherError, BusinessLogicError, ConflictError, ForbiddenError } from '../../errors/customErrors.js';
 import { voucherAuditSnapshot } from './accountingAudit.js';
 import { FiscalPeriodService } from './fiscalPeriod.service.js';
+import { ACCOUNTS_LOCKED } from '../../lib/accounting/accountingLock.js';
+import { toPersianDigits } from '../../utils/persianNumber.js';
+import { lockedPeriodRefusal } from './accountingLock.service.js';
 import { AttachmentStorageService } from '../attachments/attachmentStorage.service.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import { assertVoucherRowsBalanced, automaticRowRate, isVoucherBalancedForFinalize, resolveManualVoucherRows } from './voucherRowBalance.js';
@@ -74,9 +77,27 @@ export class VoucherService {
    * If closed, operations modifying or creating vouchers are prohibited.
    * v7.0.49 (audit P2-5): وضعیت از جدول fiscal_periods (نه LIKE روی شماره مرجع اسناد اختتامیه)؛ با tx ردیف سال
    * تا پایان تراکنش FOR SHARE قفل می‌شود تا بستن همزمان همان سال منتظر این سند بماند.
+   * v12: a day up to the lock date of the accounts is refused too, except for the vouchers of a year closing (`yearEnd`).
    */
-  static async checkFiscalPeriodOpen(date: string, tx?: DbExecutor): Promise<void> {
-    await FiscalPeriodService.assertOpen(date, tx);
+  static async checkFiscalPeriodOpen(date: string, tx?: DbExecutor, options: { yearEnd?: boolean } = {}): Promise<void> {
+    await FiscalPeriodService.assertOpen(date, tx, options);
+  }
+
+  /**
+   * v12: for a list of vouchers: the reason one of them stays as it is because its day is locked, or null. Its year is still
+   * asserted open, which holds the year row to the end of the transaction.
+   */
+  private static async lockedDayRefusal(voucher: { date: string; voucherNumber: string | number }, tx: DbExecutor): Promise<string | null> {
+    await this.checkFiscalPeriodOpen(voucher.date, tx, { yearEnd: true });
+    const refusal = await lockedPeriodRefusal(voucher.date, tx);
+    // who may write there is asked for one reason for the whole list, before anything of it is done
+    if (refusal?.reasonOpens) {
+      throw new ConflictError(
+        `هیچ سندی از این فهرست تأیید یا قطعی نشد، چون سند شماره «${toPersianDigits(String(voucher.voucherNumber))}» در روزهای قفل‌شده است. آن را از فهرست بردارید یا دلیل ثبت در آن روز را بنویسید.`,
+        { lockDate: refusal.lockDate, voucherNumber: voucher.voucherNumber }, ACCOUNTS_LOCKED,
+      );
+    }
+    return refusal?.message ?? null;
   }
 
   /**
@@ -343,7 +364,7 @@ export class VoucherService {
       // Check if fiscal year is closed
       // v7.0.49 (audit P2-5): اسناد اختتامیه هم بررسی می‌شوند؛ در فرایند بستن سال، سال تا پایان همان تراکنش باز
       // است و پس از بستن هیچ سندی (از جمله سند از نوع اختتامیه) وارد آن نمی‌شود
-      await this.checkFiscalPeriodOpen(voucherDate, tx);
+      await this.checkFiscalPeriodOpen(voucherDate, tx, { yearEnd: data.sourceFiscalYear != null });
       // v11 phase 6.1a (M9): a manual voucher is dated neither after today nor before the books' first fiscal year
       if (data.manualEntry) await assertManualVoucherDate(tx, voucherDate, 'تاریخ سند');
       // v9.0.198 (TD-549، B03-07): ردیف سند دستی فقط روی حساب فعال معین یا تفصیلیِ بی زیرحساب فعال
@@ -468,11 +489,11 @@ export class VoucherService {
 
       const updatedDate = data.date ? (requireStorageDate(data.date, 'تاریخ سند') || undefined) : undefined;
 
+      // v12: a draft leaves its day as much as it enters one, so both must be open
+      await this.checkFiscalPeriodOpen(existing.date, tx);
       if (updatedDate) {
-        await this.checkFiscalPeriodOpen(updatedDate, tx);
+        if (updatedDate !== existing.date) await this.checkFiscalPeriodOpen(updatedDate, tx);
         if (data.manualEntry) await assertManualVoucherDate(tx, updatedDate, 'تاریخ سند');
-      } else {
-        await this.checkFiscalPeriodOpen(existing.date, tx);
       }
 
       let sumDebit = fin(existing.totalDebit);
@@ -610,7 +631,7 @@ export class VoucherService {
     if (!existing) throw new NotFoundError(`سند حسابداری با شناسه ${params.voucherId} یافت نشد.`);
 
     if (existing.status === 'draft') {
-      await this.checkFiscalPeriodOpen(existing.date, tx);
+      await this.checkFiscalPeriodOpen(existing.date, tx, { yearEnd: params.allowYearEndClosing });
       await tx.update(journalVouchers).set({ isDeleted: 1 }).where(eq(journalVouchers.id, existing.id));
       await tx.update(journalVoucherItems).set({ isDeleted: 1 })
         .where(and(eq(journalVoucherItems.voucherId, existing.id), eq(journalVoucherItems.isDeleted, 0)));
@@ -621,6 +642,7 @@ export class VoucherService {
     // v12: a manual reversal that still waits for approval gives way to the void of the source, which reverses the voucher now
     const waiting = await this.findActiveReversal(tx, existing, { lock: true });
     if (waiting?.status === 'draft') {
+      await this.checkFiscalPeriodOpen(waiting.date, tx);
       const before = voucherAuditSnapshot(await this.getJournalVoucherById(waiting.id, tx));
       await tx.update(journalVouchers).set({ isDeleted: 1 }).where(eq(journalVouchers.id, waiting.id));
       await tx.update(journalVoucherItems).set({ isDeleted: 1 })
@@ -657,8 +679,8 @@ export class VoucherService {
    * بار برمی‌گرداند. فراخواننده سند مبدأ را پیش‌تر در همان تراکنش FOR UPDATE قفل کرده است.
    * v12: `lock` locks the reversal too, for the caller that removes a draft one which may be on its way to approval
    */
-  private static async findActiveReversal(tx: DbExecutor, original: { id: number; voucherNumber: string | number }, options: { lock?: boolean } = {}): Promise<{ id: number; voucherNumber: string | number; status: string | null } | undefined> {
-    const query = tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, status: journalVouchers.status }).from(journalVouchers)
+  private static async findActiveReversal(tx: DbExecutor, original: { id: number; voucherNumber: string | number }, options: { lock?: boolean } = {}): Promise<{ id: number; voucherNumber: string | number; date: string; status: string | null } | undefined> {
+    const query = tx.select({ id: journalVouchers.id, voucherNumber: journalVouchers.voucherNumber, date: journalVouchers.date, status: journalVouchers.status }).from(journalVouchers)
       .where(and(
         eq(journalVouchers.referenceId, original.id),
         inArray(journalVouchers.referenceNumber, [`REV-V${original.voucherNumber}`, `VOID-REPOST-V${original.voucherNumber}`]),
@@ -785,7 +807,7 @@ export class VoucherService {
 
       const reversalDate = requireStorageDate(params.date, 'تاریخ سند برگشت') || (await businessTodayIsoDate());
 
-      await this.checkFiscalPeriodOpen(reversalDate, tx);
+      await this.checkFiscalPeriodOpen(reversalDate, tx, { yearEnd: params.allowYearEndClosing });
       if (params.manualEntry) await assertManualVoucherDate(tx, reversalDate, 'تاریخ سند برگشت');
 
       const isDraft = params.manualEntry === true && params.mayApprove !== true;
@@ -1018,11 +1040,11 @@ export class VoucherService {
       await assertVoucherNotInWorkflow(tx, existing); // v10.1.11 (TD-1263)
       await assertNotApprovedByMaker(tx, existing, 'permanent', userId); // v10.0.27 (TD-965)
 
-      await this.checkFiscalPeriodOpen(existing.date, tx);
-
       if (!(await isVoucherBalancedForFinalize(tx, existing))) { // v9.0.190 (TD-551): سند چندارزی به ریال
         throw new UnbalancedVoucherError('امکان قطعی‌سازی سند نامتراز وجود ندارد');
       }
+
+      await this.checkFiscalPeriodOpen(existing.date, tx); // v12: last, since it may ask for a reason
 
       await tx.update(journalVouchers).set({
         status: 'permanent',
@@ -1060,8 +1082,10 @@ export class VoucherService {
         const makerRefusal = await makerApprovalRefusal(tx, existing, 'permanent', userId); // v10.0.27 (TD-965)
         if (makerRefusal) { refuse(makerRefusal); continue; }
         if (await this.isPeriodClosed(existing.date, tx)) { refuse('سال مالی سند بسته است'); continue; }
-        await this.checkFiscalPeriodOpen(existing.date, tx);
         if (!(await isVoucherBalancedForFinalize(tx, existing))) { refuse('سند تراز نیست'); continue; }
+        // the last question: a reason that opens the day leaves its line in the log
+        const locked = await this.lockedDayRefusal(existing, tx);
+        if (locked) { refuse(locked); continue; }
         await tx.update(journalVouchers).set({
           status: 'permanent',
           approvedById: userId || null,
@@ -1095,7 +1119,8 @@ export class VoucherService {
           // v10.0.27 (TD-965): ثبت‌کننده سند دستی آن را تأیید نمی‌کند؛ سند او کنار گذاشته و با دلیل گزارش می‌شود
           const makerRefusal = await makerApprovalRefusal(tx, existing, 'approved', userId);
           if (makerRefusal) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: makerRefusal }); continue; }
-          await this.checkFiscalPeriodOpen(existing.date, tx);
+          const locked = await this.lockedDayRefusal(existing, tx);
+          if (locked) { refused.push({ id, voucherNumber: existing.voucherNumber, reason: locked }); continue; }
           await tx.update(journalVouchers).set({
             status: 'approved',
             approvedById: userId || null,
@@ -1147,13 +1172,12 @@ export class VoucherService {
     await assertNotApprovedByMaker(tx, existing, status, userId); // v10.0.27 (TD-965)
     // v10.1.16 (D-06 part C): a deputy approving in the maker's name is the maker approving
     if (actingForUserId && actingForUserId !== userId) await assertNotApprovedByMaker(tx, existing, status, actingForUserId);
-    await this.checkFiscalPeriodOpen(existing.date, tx);
-
     if (status === 'permanent') {
       if (!(await isVoucherBalancedForFinalize(tx, existing))) { // v9.0.190 (TD-551): سند چندارزی به ریال
         throw new UnbalancedVoucherError('امکان قطعی‌سازی سند نامتراز وجود ندارد');
       }
     }
+    await this.checkFiscalPeriodOpen(existing.date, tx); // v12: last, since it may ask for a reason
 
     await tx.update(journalVouchers).set({
       status,
