@@ -16,7 +16,7 @@ function listMeta(dl: DailyLogs): Array<[string, string]> {
     ['بخش', TAB_LABELS[dl.activeTab] ?? ''],
     ['تاریخ', dl.selectedDateFilter ? toPersianDigits(dl.selectedDateFilter) : 'همه تاریخ‌ها'],
     ...(dl.selectedWorkMode ? [['حالت کاری', WORK_MODE_LABELS[dl.selectedWorkMode] ?? dl.selectedWorkMode] as [string, string]] : []),
-    ...(dl.searchQuery.trim() ? [['جست‌وجو', `«${dl.searchQuery.trim()}»`] as [string, string]] : []),
+    ...(dl.listSearch ? [['جست‌وجو', `«${dl.listSearch}»`] as [string, string]] : []),
     ['گزارش‌ها', `${range}${knownCount(dl.logsRead, dl.total)} مورد`],
   ];
 }

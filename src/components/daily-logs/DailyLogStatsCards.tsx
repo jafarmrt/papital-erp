@@ -7,6 +7,7 @@ interface DailyLogStatsCardsProps {
   stats: any;
   read: ReadState;
   onPrint: () => void;
+  printDisabled?: boolean;
   /** TD-1156: given only to holders of daily_logs.create; without it the create button is not shown */
   onOpenCreateModal?: () => void;
 }
@@ -16,6 +17,7 @@ export function DailyLogStatsCards({
   stats,
   read,
   onPrint,
+  printDisabled = false,
   onOpenCreateModal
 }: DailyLogStatsCardsProps) {
   return (
@@ -37,7 +39,8 @@ export function DailyLogStatsCards({
         <div className="flex items-center gap-2.5">
           <button
             onClick={onPrint}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+            disabled={printDisabled}
+            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <Printer className="w-4 h-4" />
             چاپ خروجی

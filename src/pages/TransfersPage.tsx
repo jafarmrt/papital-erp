@@ -686,8 +686,8 @@ export default function TransfersPage({ user }: { user?: User }) {
                             className="max-h-24 rounded-lg object-contain shadow-2xs bg-white p-1 border cursor-pointer hover:scale-105 transition-transform"
                             onClick={() => setLightboxData({
                               url: editImage,
-                              title: editTitle || `طرح ترنسفر کد ${editCode}`,
-                              subtitle: `کد ترنسفر: ${editCode}`
+                              title: editTitle || `طرح ترنسفر کد ${codeInText(editCode)}`,
+                              subtitle: `کد ترنسفر: ${codeInText(editCode)}`
                             })}
                             title="کلیک برای مشاهده تصویر بزرگ طرح"
                           />

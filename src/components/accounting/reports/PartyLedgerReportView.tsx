@@ -64,6 +64,7 @@ export function PartyLedgerReportView({
   // Report data & loading
   const partyLedger = usePartyLedgerReport();
   const reportData = partyLedger.data;
+  const shownCurrency = partyLedger.shownParams?.currency;
   const loadingReport = partyLedger.loading;
 
   // Match initial party once the parties list is loaded (مثل قبل یک بار برای هر طرف‌حساب اولیه)
@@ -521,7 +522,7 @@ export function PartyLedgerReportView({
           <ReportPrintHeader
             wide
             title="صورت‌حساب مالی طرف‌حساب"
-            meta={[['طرف حساب', currentPartyName ?? ''], ['دوره', periodText({ startDate: reportData.startDate ?? '', endDate: reportData.endDate ?? '' })], ['مبلغ‌ها', formatCurrencyLabel(reportData.currency)]]}
+            meta={[['طرف حساب', currentPartyName ?? ''], ['دوره', periodText({ startDate: reportData.startDate ?? '', endDate: reportData.endDate ?? '' })], ['ارز', shownCurrency ? `فقط ${formatCurrencyLabel(shownCurrency)}` : 'همه ارزها'], ['مبلغ‌ها', formatCurrencyLabel(reportData.currency)]]}
           />
           {/* the heading of the statement on screen; on paper the shared one above takes its place */}
           <div className="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm space-y-5">

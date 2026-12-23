@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 type DailyLogs = ComponentProps<typeof DailyLogPrintHeader>['dl'];
 const logs = {
-  activeTab: 'all', page: 2, limit: 30, total: 75, selectedDateFilter: null, selectedWorkMode: '', searchQuery: '', systemUsers: [{ id: 4, username: 'sara', full_name: 'سارا' }],
+  activeTab: 'all', page: 2, limit: 30, total: 75, selectedDateFilter: null, selectedWorkMode: '', listSearch: '', systemUsers: [{ id: 4, username: 'sara', full_name: 'سارا' }],
   summaryMode: 'monthly', summaryYear: '1405', summaryMonth: '09', summaryDateFilter: '1405/09/12', summarySelectedUserId: '0', summaryReportData: { total_logs_count: 3 }, logsRead: READ_OK, summaryRead: READ_OK,
 };
 const heading = (change: Record<string, unknown>) => {
@@ -23,7 +23,7 @@ describe('the printed heading of the daily work logs', () => {
   it('names the day, the filters and the rows on the paper', () => {
     expect(heading({})).toContain('تاریخ:همه تاریخ‌ها');
     expect(heading({})).toContain('گزارش‌ها:۳۱ تا ۶۰ از ۷۵ مورد');
-    const narrowed = heading({ activeTab: 'mine', selectedDateFilter: '1405/09/12', selectedWorkMode: 'remote', searchQuery: 'قالب', page: 1, total: 4 });
+    const narrowed = heading({ activeTab: 'mine', selectedDateFilter: '1405/09/12', selectedWorkMode: 'remote', listSearch: 'قالب', page: 1, total: 4 });
     for (const text of ['بخش:گزارش‌های من', 'تاریخ:۱۴۰۵/۰۹/۱۲', 'حالت کاری:دورکاری', 'جست‌وجو:«قالب»', 'گزارش‌ها:۴ مورد']) expect(narrowed).toContain(text);
     expect(heading({ total: 0, page: 1, logsRead: READ_LOADING })).toContain('گزارش‌ها:— مورد');
   });

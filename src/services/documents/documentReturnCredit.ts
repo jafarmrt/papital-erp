@@ -3,12 +3,14 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { documents } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
 import type { FinancialDecimal } from '../../lib/financialDecimal.js';
+import { PURCHASE_RETURN_TYPE } from '../../lib/documents/purchaseReturn.js';
 
 /**
  * v10.0.106 (TD-909، P5-S-02، تصمیم ت۶ الف): مبلغ مرجوعی‌های قطعی هر فاکتور — جمع خالص سطرهای زنده
  * (مقدار × قیمت − تخفیف) به‌علاوه مالیات و هزینه خدمات هر مرجوعی قطعی و ابطال‌نشده‌ای که به فاکتور وصل است؛
  * همان مبلغی که سند مرجوعی از حساب مشتری کم می‌کند. مرجوعی پیش‌نویس یا باطل‌شده شمرده نمی‌شود.
  * ارز مرجوعی همان ارز فاکتور است (TD-788)، پس جمع در ارز فاکتور است.
+ * v12: goods that went back to the supplier lower what their receipt owes the same way.
  */
 export async function fetchReturnCredits(docIds: number[], db: DbExecutor): Promise<Map<number, FinancialDecimal>> {
   const credits = new Map<number, FinancialDecimal>();
@@ -28,7 +30,7 @@ export async function fetchReturnCredits(docIds: number[], db: DbExecutor): Prom
   .from(documents)
   .where(and(
     inArray(documents.returnOfDocumentId, docIds),
-    eq(documents.type, 'return'),
+    inArray(documents.type, ['return', PURCHASE_RETURN_TYPE]),
     eq(documents.status, 'final'),
     eq(documents.isDeleted, 0),
   ));

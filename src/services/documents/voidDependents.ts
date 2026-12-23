@@ -3,6 +3,7 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, purchaseCorrectionLines, purchaseCorrections, treasuryTransactions } from '../../db/schema.js';
 import { ConflictError } from '../../errors/customErrors.js';
 import { COUNT_DOCUMENT_TYPE } from '../../lib/documents/purchaseCorrection.js';
+import { PURCHASE_RETURN_TYPE } from '../../lib/documents/purchaseReturn.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
 import { domainEventBus } from '../events/domainEventBus.js';
@@ -31,14 +32,15 @@ const STATUS_TITLES: Record<string, string> = { draft: 'پیش‌نویس', prof
 
 export interface VoidDependentReturn {
   id: number;
+  type: string;
   refNumber: string | null;
   status: string | null;
 }
 
-/** برگشت‌های از فروش ابطال‌نشده این سند (هر وضعیتی)، به ترتیب ثبت */
+/** برگشت‌های ابطال‌نشده این سند (از فروش برای فاکتور، از خرید برای رسید؛ هر وضعیتی)، به ترتیب ثبت */
 export async function activeReturnsOf(tx: DbExecutor, documentId: number): Promise<VoidDependentReturn[]> {
   return tx
-    .select({ id: documents.id, refNumber: documents.refNumber, status: documents.status })
+    .select({ id: documents.id, type: documents.type, refNumber: documents.refNumber, status: documents.status })
     .from(documents)
     .where(and(eq(documents.returnOfDocumentId, documentId), eq(documents.isDeleted, 0)))
     .orderBy(asc(documents.id));
@@ -51,7 +53,7 @@ export async function assertVoidHasNoReturns(tx: DbExecutor, doc: { id: number; 
     .map(r => `«${r.refNumber || r.id}» (${STATUS_TITLES[r.status ?? ''] ?? r.status ?? '-'})`)
     .join('، ');
   throw new ConflictError(
-    `سند «${doc.refNumber || doc.id}» برگشت از فروش ابطال‌نشده دارد و باطل نمی‌شود: ${listed}. اول این برگشت‌ها را باطل کنید.`,
+    `سند «${doc.refNumber || doc.id}» برگشت از ${returns.some(r => r.type === PURCHASE_RETURN_TYPE) ? 'خرید' : 'فروش'} ابطال‌نشده دارد و باطل نمی‌شود: ${listed}. اول این برگشت‌ها را باطل کنید.`,
     { returns },
     'DOCUMENT_HAS_ACTIVE_RETURNS',
   );

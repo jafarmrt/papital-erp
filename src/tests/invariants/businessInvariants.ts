@@ -95,7 +95,7 @@ export interface InvariantScope {
 }
 
 /** انواع سندی که هنگام ثبت نهایی سند حسابداری می‌گیرند (انبارگردانی از v8.0.3، TD-255) */
-export const VOUCHER_DOCUMENT_TYPES = ['invoice', 'proforma', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'audit'];
+export const VOUCHER_DOCUMENT_TYPES = ['invoice', 'proforma', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'purchase_return', 'audit'];
 
 
 /**

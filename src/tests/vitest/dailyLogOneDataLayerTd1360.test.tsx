@@ -66,6 +66,20 @@ describe('daily_log_one_data_layer_td_1360', () => {
     await waitFor(() => expect(page.result.current.logs).toHaveLength(2));
   });
 
+  // full review, package 9: the printed heading names the filters, so it waits for their rows
+  it('waits with printing until the rows of a changed filter are there, and names the search they were read for', async () => {
+    answer([{ id: 1 }]);
+    const { result } = renderHook(() => useDailyLogs(user), { wrapper: wrapperOf(newClient()) });
+    await waitFor(() => expect(result.current.printWaits).toBe(false));
+    fetchJson.mockImplementation(() => new Promise(() => undefined));
+    act(() => result.current.setSearchQuery('قالب'));
+    expect([result.current.searchQuery, result.current.listSearch]).toEqual(['قالب', '']);
+    act(() => result.current.setSelectedWorkMode('remote'));
+    expect(result.current.printWaits).toBe(true);
+    act(() => result.current.setActiveTab('summary'));
+    expect(result.current.printWaits).toBe(true);
+  });
+
   it('turning a page reads that page only, not the statistics again', async () => {
     answer([{ id: 1 }]);
     const { result } = renderHook(() => useDailyLogs(user), { wrapper: wrapperOf(newClient()) });

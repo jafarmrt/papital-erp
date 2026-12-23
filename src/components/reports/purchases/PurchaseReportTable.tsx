@@ -1,6 +1,6 @@
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import {
-  PURCHASE_DIMENSION_LABELS, purchaseHasCorrections, purchaseHasVoids, type PurchaseAmounts, type PurchaseGroup, type PurchaseReport,
+  PURCHASE_DIMENSION_LABELS, purchaseHasCorrections, purchaseHasReturns, purchaseHasVoids, type PurchaseAmounts, type PurchaseGroup, type PurchaseReport,
 } from '../../../lib/reports/purchaseReport';
 import { formatPersianNumber } from '../../../utils';
 import { CodeText } from '../../common/CodeText';
@@ -36,6 +36,7 @@ export function PurchaseReportTable({ report, money, onPage }: PurchaseReportTab
   const withQuantity = report.rows.some(r => r.quantity !== null) || report.totals.quantity !== null;
   const withPrevious = report.comparison !== null;
   const withCorrections = purchaseHasCorrections(report);
+  const withReturns = purchaseHasReturns(report);
   const withVoids = purchaseHasVoids(report);
   const quantity = (value: string | null, unit?: string | null) => (value === null ? '—' : `${formatPersianNumber(value, 4)}${unit ? ` ${unit}` : ''}`);
 
@@ -43,10 +44,12 @@ export function PurchaseReportTable({ report, money, onPage }: PurchaseReportTab
     <>
       <td className={TD}>{formatPersianNumber(a.documentCount)}</td>
       {withQuantity && <td className={TD}>{quantity(a.quantity, unit)}</td>}
+      {withQuantity && withReturns && <td className={TD}>{quantity(a.returnQuantity, unit)}</td>}
       {withQuantity && withVoids && <td className={TD}>{quantity(a.voidedQuantity, unit)}</td>}
       <td className={TD}>{money.format(a.gross)}</td>
       <td className={TD}>{money.format(a.discount)}</td>
       {withCorrections && <td className={TD}>{money.format(a.correction)}</td>}
+      {withReturns && <td className={`${TD} text-rose-700 dark:text-rose-300`}>{money.format(a.returnAmount)}</td>}
       {withVoids && <td className={`${TD} text-rose-700 dark:text-rose-300`}>{money.format(a.voidedAmount)}</td>}
       <td className={`${TD} font-black text-indigo-700 dark:text-indigo-300`}>{money.format(a.net)}</td>
       {withQuantity && <td className={TD}>{money.format(a.averageUnitPrice)}</td>}
@@ -63,10 +66,12 @@ export function PurchaseReportTable({ report, money, onPage }: PurchaseReportTab
               {report.thenBy && <th className={TH}>{PURCHASE_DIMENSION_LABELS[report.thenBy]}</th>}
               <th className={TH}>تعداد سند</th>
               {withQuantity && <th className={TH}>مقدار</th>}
+              {withQuantity && withReturns && <th className={TH}>مقدار برگشت</th>}
               {withQuantity && withVoids && <th className={TH}>مقدار {LOCKED_VOID_LABEL}</th>}
               <th className={TH}>ناخالص ({money.label})</th>
               <th className={TH}>تخفیف</th>
               {withCorrections && <th className={TH} title="قیمت‌هایی که بعد از ورود کالا اصلاح شده‌اند، در ماه خود اصلاح">اصلاح بها</th>}
+              {withReturns && <th className={TH} title="کالایی که به تأمین‌کننده برگشته، به تاریخ برگشت و با بهای خرید خودش">برگشت از خرید</th>}
               {withVoids && <th className={TH}>{LOCKED_VOID_LABEL}</th>}
               <th className={TH}>خرید خالص</th>
               {withQuantity && <th className={TH}>میانگین بهای خرید</th>}

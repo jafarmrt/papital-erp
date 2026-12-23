@@ -45,6 +45,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
         stats={dl.stats}
         read={dl.statsRead}
         onPrint={dl.handlePrintLogs}
+        printDisabled={dl.printWaits}
         onOpenCreateModal={canCreate ? dl.handleOpenCreateModal : undefined}
       />
 
@@ -176,6 +177,7 @@ export default function DailyLogsPage({ user }: DailyLogsPageProps) {
           setSelectedUserLogsModal={dl.setSelectedUserLogsModal}
           onExportCSV={dl.handleExportSummaryCSV}
           onPrint={dl.handlePrintLogs}
+          printDisabled={dl.printWaits}
         />
       ) : (
         <DailyLogsList

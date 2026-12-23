@@ -14,6 +14,7 @@ const sold = (day: number, quantity: number, documentId: number, projectId: numb
 type IssuedBy = 'allocation' | 'remittance' | 'waste';
 const issued = (day: number, quantity: number, by: IssuedBy = 'remittance', projectId = P) => move(day, quantity, { kind: 'project_issue', projectId, by });
 const gone = (day: number, quantity: number) => move(day, quantity, { kind: 'outflow', documentId: null, projectId: null });
+const sentBack = (day: number, quantity: number) => move(day, quantity, { kind: 'supplier_return', documentId: 900 });
 const wasted = (day: number, quantity: number) => move(day, quantity, { kind: 'waste' });
 
 const list = (map: Map<number, unknown>) => Object.fromEntries([...map].map(([key, value]) => [key, Number(String(value))]));
@@ -44,6 +45,15 @@ describe('where the goods of a project went', () => {
     expect(matchOf([made(1, 10), sold(2, 10, 101), bought(3, 10), sold(4, 10, 102, P)])).toMatchObject({ linked: {}, estimated: { 101: 10 }, inStock: 0 });
     // what the project's invoice sold beyond its own goods is of the older stock, here of another project
     expect(matchOf([made(1, 5, Q), made(2, 3), sold(3, 6, 103, P)], Q)).toMatchObject({ otherOut: 3, inStock: 2 });
+  });
+
+  it('takes goods that went back to their supplier from those that were bought, not from a project', () => {
+    // all 5 bought went back, so the 5 sold after it are of the project, although its goods are the older ones
+    expect(matchOf([made(1, 5), bought(2, 5), sentBack(3, 5), sold(4, 5, 101)])).toMatchObject({ estimated: { 101: 5 }, otherOut: 0, inStock: 0 });
+    // the sale before it left them for the supplier too
+    expect(matchOf([bought(1, 5), made(2, 5), sold(3, 6, 101), sentBack(4, 4)])).toMatchObject({ estimated: { 101: 5 }, otherOut: 0, inStock: 0 });
+    // nothing else stands in stock: the rows do not agree with what was bought, and the project's goods are gone
+    expect(matchOf([made(1, 5), sentBack(2, 2)])).toMatchObject({ otherOut: 2, inStock: 3 });
   });
 
   it('gives an invoice of the project goods it delivered later, and a waiting sale the next goods that come in', () => {

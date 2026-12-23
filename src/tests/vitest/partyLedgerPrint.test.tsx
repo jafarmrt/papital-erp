@@ -59,12 +59,15 @@ describe('party statement print header and reload (TD-572)', () => {
     await screen.findByRole('heading', { level: 2, name: 'صورت‌حساب مالی طرف‌حساب' });
     await waitFor(() => expect(balanceText()).toContain('۱۲٬۵۰۰٬۰۰۰ ریال'));
     expect(ledgerUrls()).toHaveLength(1);
+    // full review, package 9: rial rows alone and every row turned to rial are two different balances in one currency
+    expect(screen.getByTestId('report-print-header').textContent).toContain('ارز:همه ارزها');
 
     await act(async () => { fireEvent.change(screen.getByDisplayValue('همه ارزها'), { target: { value: 'USD' } }); });
     await waitFor(() => expect(ledgerUrls()).toHaveLength(2));
     expect(lastLedgerQuery().get('currency')).toBe('USD');
     await waitFor(() => expect(balanceText()).toContain('۳٬۰۰۰ دلار'));
     expect(balanceText()).not.toContain('۱۲٬۵۰۰٬۰۰۰');
+    expect(screen.getByTestId('report-print-header').textContent).toContain('ارز:فقط دلار');
   });
 
   it('«this year» and «this month» start on the first day of the Jalali year and month, reload, and the header shows the loaded range', async () => {

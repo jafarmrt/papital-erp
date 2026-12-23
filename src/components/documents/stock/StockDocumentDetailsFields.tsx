@@ -61,6 +61,11 @@ export function StockDocumentDetailsFields({ form, currentUser, warehouses, proj
               <option key={type} value={type}>{STOCK_PAGE_DOC_TYPE_LABELS[type] ?? type}</option>
             ))}
           </select>
+          {actionType === 'out' && (
+            <p className="mt-1 text-[11px] leading-5 text-slate-500">
+              برای پس دادن کالا به تأمین‌کننده، رسید همان خرید را در «فهرست اسناد و فاکتورها» باز کنید و «برگشت به تأمین‌کننده» را بزنید.
+            </p>
+          )}
         </div>
 
         <div>

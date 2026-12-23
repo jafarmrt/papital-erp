@@ -31,6 +31,7 @@ import transactionsRoutes from './routes/transactions.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import documentsRoutes from './routes/documents.routes.js';
 import purchaseCorrectionsRoutes from './routes/purchaseCorrections.routes.js';
+import purchaseReturnsRoutes from './routes/purchaseReturns.routes.js';
 import projectsRoutes from './routes/projects.routes.js';
 import projectMaterialsRoutes from './routes/projectMaterials.routes.js';
 import projectReservationReconcileRoutes from './routes/projectReservationReconcile.routes.js';
@@ -405,6 +406,7 @@ export async function createApp(): Promise<express.Express> {
   app.use('/api', dashboardRoutes);
   app.use('/api', documentsRoutes);
   app.use('/api', purchaseCorrectionsRoutes);
+  app.use('/api', purchaseReturnsRoutes);
   app.use('/api', projectsRoutes);
   app.use('/api', projectMaterialsRoutes);
   app.use('/api', projectReservationReconcileRoutes);

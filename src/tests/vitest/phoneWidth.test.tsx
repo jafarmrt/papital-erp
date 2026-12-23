@@ -1,4 +1,4 @@
-/** Full review, package 9: two places that did not fit a 390 pixel wide phone. jsdom has no layout, so the classes that make them fit are checked. */
+/** Full review, package 9: places that did not fit a 390 pixel wide phone. jsdom has no layout, so the classes that make them fit are checked. */
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, screen } from '@testing-library/react';
 import { renderWithQuery } from './helpers/queryWrapper';
@@ -8,6 +8,7 @@ vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: () => true, use
 vi.mock('../../components/workflow/WorkflowStepperWidget', () => ({ WorkflowStepperWidget: () => null }));
 
 import { InvoiceDetailsModal } from '../../components/invoices/list/InvoiceDetailsModal';
+import { Modal } from '../../components/common/Modal';
 import { ProjectStepsBar } from '../../components/project/workspace/ProjectStepsBar';
 import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import type { ProjectStep } from '../../lib/projects/projectSteps';
@@ -29,4 +30,11 @@ it('the hidden labels of the project steps are placed inside their own step, so 
   const hidden = document.querySelectorAll('.sr-only');
   expect(hidden.length).toBeGreaterThan(0);
   for (const label of hidden) expect(label.closest('button')?.className.split(' ')).toContain('relative');
+});
+
+it('a long window title takes a second line on a phone and is cut only on a wider screen', () => {
+  renderWithQuery(<Modal isOpen onClose={() => undefined} title="برگشت به تأمین‌کننده از سند ۱۴۰۵-۱۲۳۴">متن</Modal>);
+  const title = screen.getByRole('heading').className.split(' ');
+  expect(title).toContain('sm:truncate');
+  expect(title).not.toContain('truncate');
 });

@@ -1,4 +1,4 @@
-import { formatCurrencyLabel } from '../../../utils';
+import { formatCurrencyLabel, formatPersianCode } from '../../../utils';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { isRialCurrency } from '../../../lib/rialDisplay';
 import { detailsTypeLabelOf, documentStatusLabelOf, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
@@ -37,6 +37,12 @@ export function InvoiceDetailsInfoCards({ selectedDocDetails }: { selectedDocDet
             {detailsTypeLabelOf(selectedDocDetails.type)}
           </span>
         </div>
+        {selectedDocDetails.returnOfRefNumber && (
+          <div className="flex items-center gap-2 mt-1">
+            <span className="font-bold text-slate-700">برگشت از سند:</span>
+            <span className="font-medium text-slate-900">{formatPersianCode(selectedDocDetails.returnOfRefNumber)}</span>
+          </div>
+        )}
         <div className="flex items-center gap-2 mt-1">
           <span className="font-bold text-slate-700">وضعیت:</span>
           <span className="font-bold text-emerald-700">

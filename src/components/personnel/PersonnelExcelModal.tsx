@@ -2,7 +2,7 @@ import React, { useState, useRef, useMemo } from 'react';
 import { X, Upload, Download, FileSpreadsheet, AlertCircle, CheckCircle2, Loader2, Info, AlertTriangle, ArrowRight, Check, Users, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { fetchJson } from '../../api';
-import { formatPersianNumber, formatPersianPhone, formatPersianNationalId, normalizePhoneNumber, errorMessageOf } from '../../utils';
+import { codeInText, formatPersianNumber, formatPersianPhone, formatPersianNationalId, normalizePhoneNumber, errorMessageOf } from '../../utils';
 import { paddedNationalIdNotice, readImportedNationalId } from '../../lib/personnel/nationalIdCell';
 import { Personnel } from '../../types';
 import { PERSONNEL_IMPORT_DEFAULTS, parseEmploymentStatusCell, parseGenderCell, parseNationalityCell, personnelCellLabel, personnelHeaderKey, unreadPersonnelColumns, unreadPersonnelColumnsNotice } from '../../lib/personnel/personnelImportCells';
@@ -278,7 +278,7 @@ export function PersonnelExcelModal({
           if (personnelCode) {
             if (batchCodes.has(personnelCode)) {
               isDuplicateInBatch = true;
-              errors.push(`کد پرسنلی «${personnelCode}» در همین فایل تکرار شده است.`);
+              errors.push(`کد پرسنلی «${codeInText(personnelCode)}» در همین فایل تکرار شده است.`);
             } else {
               batchCodes.add(personnelCode);
             }
@@ -286,7 +286,7 @@ export function PersonnelExcelModal({
 
           const isDuplicateInDb = !!personnelCode && existingCodes.has(personnelCode);
           if (isDuplicateInDb) {
-            issues.push(`کد پرسنلی «${personnelCode}» در سیستم موجود است (در صورت تایید، به‌روزرسانی می‌شود).`);
+            issues.push(`کد پرسنلی «${codeInText(personnelCode)}» در سیستم موجود است (در صورت تایید، به‌روزرسانی می‌شود).`);
           }
 
           parsed.push({

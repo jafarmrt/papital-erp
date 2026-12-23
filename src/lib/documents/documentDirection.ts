@@ -22,6 +22,7 @@ export const DOCUMENT_STOCK_DIRECTIONS: Readonly<Record<string, DocumentStockDir
   proforma: 'out',
   remittance: 'out',
   waste: 'out',
+  purchase_return: 'out',
 });
 
 /** جهت گردش کالای این نوع سند؛ برای انبارگردانی، انتقال و نوع ناشناخته null */

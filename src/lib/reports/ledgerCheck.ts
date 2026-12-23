@@ -64,7 +64,7 @@ export type LedgerCheckUnavailable = 'no_access' | 'filtered';
 export const LEDGER_CHECK_VOIDED_LIMIT = 20;
 
 /** a final sales document of the old kind keeps the type `proforma` and is an invoice */
-const DOCUMENT_TITLES: Readonly<Record<string, string>> = { proforma: 'فاکتور فروش', return: 'برگشت از فروش', receipt: 'رسید خرید', purchase: 'سند خرید' };
+const DOCUMENT_TITLES: Readonly<Record<string, string>> = { proforma: 'فاکتور فروش', return: 'برگشت از فروش', receipt: 'رسید خرید', purchase: 'سند خرید', purchase_return: 'برگشت از خرید' };
 
 export const voidedDocumentTitle = (row: Pick<VoidedLedgerDocument, 'type' | 'refNumber'>): string =>
   `${DOCUMENT_TITLES[row.type] ?? documentTypeTitle(row.type)} ${toPersianDigits(row.refNumber)}`;

@@ -10,6 +10,7 @@ import { documentVoucherPartyId } from '../documentParty.js';
 import { assertLinkedOrderCorrectedPrice, lockLinkedRequisition } from '../linkedOrderHooks.js';
 import { booksOf, correctionDay, earliestDay, lockedBooksOf } from './correctionBooks.js';
 import { averagesOf, previewOf, writeCorrection, type CorrectionActor } from './correctionRecord.js';
+import { assertNoReturnBeforePriceCorrection } from '../purchaseReturn/purchaseReturnTerms.js';
 import { planCorrection, type ItemBooks } from './purchaseCorrectionPlan.js';
 import { correctionDocument, listCorrections, readCorrectionState, type CorrectionState } from './purchaseCorrectionState.js';
 
@@ -33,6 +34,7 @@ export function assertRateOf({ doc, currency, exchangeRate }: CorrectionState): 
 async function planOf(tx: DbExecutor, state: CorrectionState, input: PurchaseCorrectionInput, books: ReadonlyMap<number, ItemBooks>, actor: CorrectionActor) {
   const { doc } = state;
   assertRateOf(state);
+  if (!state.count) await assertNoReturnBeforePriceCorrection(tx, doc);
   const plan = planCorrection(state, input.lines, books);
   const day = await correctionDay(tx, doc.date, input.date, plan.lines.map(p => p.line));
   await assertLinkedOrderCorrectedPrice(tx, {

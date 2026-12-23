@@ -16,6 +16,8 @@ export interface CorrectionLineState {
   itemCode: string;
   itemType: string | null;
   unit: string;
+  /** the warehouse the document names */
+  location: string | null;
   quantity: FinancialDecimal;
   issued: { unitPrice: FinancialDecimal; discount: FinancialDecimal };
   now: { unitPrice: FinancialDecimal; discount: FinancialDecimal };
@@ -79,7 +81,7 @@ export async function readCorrectionState(tx: DbExecutor, doc: CorrectionDocumen
     const last = corrected.filter(c => c.documentItemId === row.id).at(-1);
     const issued = { unitPrice: fin(row.unitPrice), discount: fin(row.discount ?? 0) };
     return {
-      id: row.id, itemId: row.itemId, itemName: row.itemName, itemCode: row.itemCode, itemType: row.itemType, unit: row.unit ?? '',
+      id: row.id, itemId: row.itemId, itemName: row.itemName, itemCode: row.itemCode, itemType: row.itemType, unit: row.unit ?? '', location: row.location,
       quantity, issued, now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
       donated: last ? last.donated === 1 : row.donated === 1,
       found: count, costs: recorded.filter(r => r.kind === 'cost' && r.documentItemId === row.id).reduce((sum, r) => sum.add(r.goodsRial), fin(0)),

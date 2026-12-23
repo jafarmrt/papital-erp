@@ -8,6 +8,7 @@
 import { fin } from '../financialDecimal';
 import { isOverdue } from '../transactions/documentDueDate';
 import { documentTypeTitle } from '../documents/documentTypeTitles';
+import { PURCHASE_RETURN_TYPE } from '../transactions/correctedRowTypes';
 import { isRialCurrency, type RialDisplay } from '../rialDisplay';
 import { formatPersianPrice } from '../../utils/persianNumber';
 import { formatCurrencyLabel } from '../../utils/formatters';
@@ -61,7 +62,11 @@ export interface InvoiceListDocument {
   payableAmount?: number;
   /** v12: what the corrections of the purchase price added to `payableAmount` */
   correctedAmount?: number;
+  /** v12: the number of the invoice or receipt a return is of */
+  returnOfRefNumber?: string | null;
   paidAmount?: number;
+  /** what of it came or went back with its returns, in its own currency */
+  returnedAmount?: number;
   remainingAmount?: number;
   settlementStatus?: string;
   /** v11 phase 6.1t (M11 / U2): parts of receipts, payments and cheques on this document (the document page only) */
@@ -226,7 +231,7 @@ export function invoiceListTypeFilter(filterType: string, filterStatus: string):
   return { type: filterType, status: filterStatus };
 }
 
-export type InvoiceTypeBadgeKind = 'stock' | 'receipt' | 'invoice' | 'proforma' | 'remittance' | 'return' | 'waste' | 'production_receipt';
+export type InvoiceTypeBadgeKind = 'stock' | 'receipt' | 'invoice' | 'proforma' | 'remittance' | 'return' | 'purchase_return' | 'waste' | 'production_receipt';
 
 export interface InvoiceRowFigures {
   isReceipt: boolean;
@@ -258,7 +263,7 @@ export function resolveInvoiceRowFigures(doc: InvoiceListDocument): InvoiceRowFi
   else if (isReturn) badgeKind = 'return';
   else if (isWaste) badgeKind = 'waste';
   // v10.0.141 (TD-1203): رسید تولید پروژه نام خودش را دارد، نه «سند انبار»
-  else if (doc.type === 'production_receipt') badgeKind = 'production_receipt';
+  else if (doc.type === 'production_receipt' || doc.type === PURCHASE_RETURN_TYPE) badgeKind = doc.type;
 
   // Numerical Calculations
   const itemsCount = doc.itemsCount !== undefined ? doc.itemsCount : (doc.items?.length || 0);
@@ -285,6 +290,7 @@ export const INVOICE_TYPE_BADGES: Record<InvoiceTypeBadgeKind, { label: string; 
   proforma: { label: 'پیش‌فاکتور', bg: 'bg-amber-50 text-amber-800 border-amber-200 font-bold' },
   remittance: { label: 'حواله خروج / مصرف', bg: 'bg-purple-50 text-purple-800 border-purple-200 font-bold' },
   return: { label: 'برگشت از فروش', bg: 'bg-orange-50 text-orange-800 border-orange-200 font-bold' },
+  purchase_return: { label: 'برگشت از خرید', bg: 'bg-orange-50 text-orange-800 border-orange-200 font-bold' },
   waste: { label: 'حواله ضایعات', bg: 'bg-rose-50 text-rose-800 border-rose-200 font-bold' },
   production_receipt: { label: 'رسید تولید', bg: 'bg-teal-50 text-teal-800 border-teal-200 font-bold' },
 };
@@ -292,7 +298,7 @@ export const INVOICE_TYPE_BADGES: Record<InvoiceTypeBadgeKind, { label: string; 
 /** متن طرف حساب در ردیف جدول */
 export function partyLabelOf(doc: InvoiceListDocument, figures: Pick<InvoiceRowFigures, 'isReceipt' | 'isInvoice' | 'isProforma'>): string | null | undefined {
   const { isReceipt, isInvoice, isProforma } = figures;
-  return isReceipt ? `تامین‌کننده: ${doc.buyer_name}` : isInvoice || isProforma ? `مشتری: ${doc.buyer_name}` : doc.buyer_name;
+  return isReceipt || doc.type === PURCHASE_RETURN_TYPE ? `تامین‌کننده: ${doc.buyer_name}` : isInvoice || isProforma ? `مشتری: ${doc.buyer_name}` : doc.buyer_name;
 }
 
 /**
@@ -303,6 +309,7 @@ export function detailsTitleOf(type: string | undefined, status?: string | null)
   // a purchase proforma is a receipt in status proforma (TD-267), never a sales proforma
   if (type === 'receipt') return status === 'proforma' ? 'پیش‌فاکتور خرید' : 'رسید ورود و فاکتور خرید';
   if (status === 'proforma' || type === 'proforma') return 'پیش‌فاکتور فروش';
+  if (type === PURCHASE_RETURN_TYPE) return 'برگشت از خرید';
   return type === 'invoice' ? 'صورتحساب فروش کالا' : 'جزئیات سند انبارداری';
 }
 

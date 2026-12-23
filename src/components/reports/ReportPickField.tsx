@@ -22,6 +22,9 @@ export const pickLabelWithCode = (name: string | undefined, code: string | undef
 /** the same label on screen: Persian digits, and the code in its own direction */
 const shownLabel = (label: string) => withCodesInText(toPersianDigits(label));
 
+/** the lines of a report's heading on paper, whose filters hold such labels; its Excel file keeps the raw text */
+export const printedMeta = (meta: Array<[string, string]>) => meta.map(([name, value]): [string, string] => [name, shownLabel(value)]);
+
 interface ReportPickFieldProps {
   label: string;
   url: string;
