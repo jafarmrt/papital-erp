@@ -29,7 +29,7 @@ export function PurchaseCostsModal({ document: doc, onClose }: PurchaseCostsModa
             کرایهٔ حمل، تخلیه یا هزینهٔ دیگری که برای همین خرید داده‌اید این‌جا ثبت می‌شود. مبلغ آن بدهی شما به طرف حساب خودش می‌شود و روی بهای کالاهای این سند می‌نشیند. قیمت سند و طلب فروشندهٔ کالا عوض نمی‌شود.
           </p>
           {sheet.pricedLines > 0
-            ? <PurchaseCostForm key={sheet.version} sheet={sheet} costs={costs} busy={busy} onClose={onClose} />
+            ? <PurchaseCostForm sheet={sheet} costs={costs} busy={busy} onClose={onClose} />
             : <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-900">هیچ ردیف این سند قیمت ندارد، پس هزینه روی کالایی نمی‌نشیند. اول قیمت ردیف‌ها را در «اصلاح بهای خرید» بنویسید.</p>}
           <PurchaseCostList sheet={sheet} cancel={costs.cancel} busy={busy} />
         </div>

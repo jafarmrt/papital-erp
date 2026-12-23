@@ -38,11 +38,13 @@ const show = (document: InvoiceListDocument) => render(
   </QueryClientProvider>,
 );
 const REFUSAL = 'تاریخ اصلاح نمی‌تواند پیش از آخرین گردش باشد.';
-const OPEN = { name: /اصلاح بهای خرید/ };
+const MENU = { name: 'کارهای بیشتر این خرید' };
+const OPEN = { name: 'اصلاح بهای خرید' };
 const posts = () => fetchJson.mock.calls.filter(([, options]) => options?.method === 'POST').map(([url, options]) => ({ url, body: JSON.parse(options?.body ?? '{}') as Record<string, unknown> }));
 
 async function openWindow() {
   show(doc());
+  fireEvent.click(screen.getByRole('button', MENU));
   fireEvent.click(screen.getByRole('button', OPEN));
   const dialog = await screen.findByRole('dialog', { name: /اصلاح بهای خرید سند/ });
   await waitFor(() => expect(document.getElementById('correction-price-11')).not.toBeNull());
@@ -61,19 +63,18 @@ describe('the purchase price correction window', () => {
   });
   afterEach(cleanup);
 
-  it('is offered on a final receipt only, to a user with the permission', () => {
+  it('is offered on a final receipt only, to a user with the permission, beside the costs of the purchase', async () => {
     show(doc());
+    fireEvent.click(screen.getByRole('button', MENU));
     expect(screen.queryByRole('button', OPEN)).not.toBeNull();
-    cleanup();
-    show(doc({ status: 'draft' }));
-    expect(screen.queryByRole('button', OPEN)).toBeNull();
-    cleanup();
-    show(doc({ type: 'invoice' }));
-    expect(screen.queryByRole('button', OPEN)).toBeNull();
-    cleanup();
-    granted.clear();
-    show(doc());
-    expect(screen.queryByRole('button', OPEN)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'هزینه‌های خرید' }));
+    expect(await screen.findByRole('dialog', { name: /هزینه‌های خرید سند/ })).not.toBeNull();
+    for (const [document, permitted] of [[doc({ status: 'draft' }), true], [doc({ type: 'invoice' }), true], [doc(), false]] as const) {
+      cleanup();
+      if (!permitted) granted.clear();
+      show(document);
+      expect(screen.queryByRole('button', MENU)).toBeNull();
+    }
   });
 
   it('shows what the right price changes before it can be recorded', async () => {

@@ -14,7 +14,7 @@ import { PurchaseCostsModal } from '../../components/invoices/correction/Purchas
 
 const freight: PurchaseCostRecord = {
   id: 5, title: 'کرایهٔ حمل', partyId: 31, partyName: 'باربری نمونه', amount: 4_000_000, currency: 'IRR', exchangeRate: 1, goodsRial: 4_000_000, basis: 'value', date: '2026-12-01',
-  note: 'بارنامهٔ ۱۲', voucherNumber: 88, voucherStatus: 'draft', createdByName: 'ali', canceled: false, canceledDate: null, canceledReason: null,
+  note: 'بارنامهٔ ۱۲', voucherNumber: 88, voucherStatus: 'draft', createdByName: 'ali', canceled: false, canceledDate: null, canceledReason: null, canceledByName: null, cancelVoucherNumber: null,
 };
 let sheet: PurchaseCostSheet;
 const preview: PurchaseCorrectionPreview = {
@@ -79,6 +79,27 @@ describe('the purchase costs window', () => {
     fireEvent.change(within(dialog).getByLabelText(/دلیل لغو/), { target: { value: 'مال سند دیگری بود' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'بله، لغو شود' }));
     await waitFor(() => expect(posts()).toEqual([{ url: '/documents/7/purchase-costs/5/cancel', body: { version: 3, reason: 'مال سند دیگری بود' } }]));
+  });
+
+  it('keeps a cost that is being written when another one is taken back, and asks for its preview again', async () => {
+    sheet = { ...sheet, costs: [freight] };
+    const dialog = await open();
+    fireEvent.change(within(dialog).getByLabelText(/برای چه بوده است/), { target: { value: 'کرایهٔ درست' } });
+    fireEvent.click(within(dialog).getByLabelText(/به چه کسی بدهکارید/));
+    fireEvent.click(await screen.findByText(/باربری نمونه، |^باربری نمونه/));
+    fireEvent.change(within(dialog).getByLabelText(/^مبلغ/), { target: { value: '3000000' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'نشان بده چه می‌شود' }));
+    await within(dialog).findByRole('button', { name: 'ثبت هزینه' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /لغو این هزینه/ }));
+    fireEvent.change(within(dialog).getByLabelText(/دلیل لغو/), { target: { value: 'مبلغش اشتباه بود' } });
+    sheet = { ...sheet, version: 4, costs: [{ ...freight, canceled: true, canceledDate: '2026-12-02', canceledReason: 'مبلغش اشتباه بود', canceledByName: 'کاربر نمونه', cancelVoucherNumber: 88 }] };
+    fireEvent.click(within(dialog).getByRole('button', { name: 'بله، لغو شود' }));
+    await waitFor(() => expect(within(dialog).getByRole('region', { name: 'هزینه‌های ثبت‌شده' }).textContent).toContain('سند حسابداری ۸۸'));
+    expect((within(dialog).getByLabelText(/برای چه بوده است/) as HTMLInputElement).value).toBe('کرایهٔ درست');
+    expect(within(dialog).queryByRole('button', { name: 'ثبت هزینه' })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'نشان بده چه می‌شود' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'ثبت هزینه' }));
+    await waitFor(() => expect(posts().at(-1)).toMatchObject({ url: '/documents/7/purchase-costs', body: { version: 4, title: 'کرایهٔ درست', amount: 3_000_000 } }));
   });
 
   it('spreads by quantity only over one unit, and asks for prices first when no line has one', async () => {

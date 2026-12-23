@@ -53,6 +53,8 @@ export interface PurchaseCostRecord {
   canceled: boolean;
   canceledDate: string | null;
   canceledReason: string | null;
+  canceledByName: string | null;
+  cancelVoucherNumber: number | null;
 }
 
 export interface PurchaseCostSheet {

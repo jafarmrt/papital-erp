@@ -129,7 +129,8 @@ export interface PurchaseCorrectionVoucherInput {
   title: string;
   refNumber: string;
   date: string;
-  reason: string;
+  /** the title with the reason of the user */
+  description: string;
   /** what the supplier, or the party of a cost, is owed more (or less, with a minus), in its currency */
   supplier: { partyId: number | null; name: string; amount: FinancialDecimal; currency: string; exchangeRate: DecimalValue };
   /** the change of the donated goods' income in rials */
@@ -172,7 +173,7 @@ export async function issuePurchaseCorrectionVoucher(tx: DbExecutor, input: Purc
     date: input.date,
     voucherType: 'general',
     status: 'draft',
-    description: `${description}: ${input.reason}`,
+    description: input.description,
     referenceModule: input.kind === 'cost' ? PURCHASE_COST_MODULE : PURCHASE_CORRECTION_MODULE,
     referenceId: input.correctionId,
     referenceNumber: input.refNumber,

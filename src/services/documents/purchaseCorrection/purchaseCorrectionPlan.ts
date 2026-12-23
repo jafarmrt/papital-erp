@@ -125,6 +125,13 @@ function planLine({ before, after, ...change }: CostChange, books: ItemBooks, pl
       { itemId: line.itemId }, 'PURCHASE_CORRECTION_STOCK_MISMATCH',
     );
   }
+  // goods come back at their own cost, so what left at no cost could not come back (a void, a return, a released allocation)
+  if (line.found && split?.leftWithoutCost) {
+    throw new ConflictError(
+      `بخشی از «${line.itemName}» که در شمارش پیدا شد از انبار رفته است و بهایش صفر نمی‌شود. بهای درست را بنویسید، یا اول خروج‌های آن را ابطال کنید.`,
+      { itemId: line.itemId }, 'PURCHASE_CORRECTION_COUNT_USED',
+    );
+  }
   return {
     ...change, goods, donatedIncome, stock: split?.stock ?? fin(0), uses: split?.used ?? new Map(), shares: split?.rows ?? [],
     average: split?.average ?? fin(0), averageOfFew: null,
@@ -161,7 +168,7 @@ function planChanges(changes: readonly CostChange[], booksOf: ReadonlyMap<number
       planned = withoutValue(planned, books.stock.multiply(item.averageAfter).round(4));
       average = averageWith(planned.stock);
     } else if (books.stock.isPositive() && !average.isPositive()) {
-      throw refuse(`با این قیمت بهای میانگین «${line.itemName}» صفر یا منفی می‌شود. قیمت و تخفیف را دوباره ببینید.`, 'PURCHASE_CORRECTION_AVERAGE_NOT_POSITIVE');
+      throw refuse(`با این تغییر بهای میانگین «${line.itemName}» صفر یا منفی می‌شود و ثبت نمی‌شود. مبلغ را دوباره ببینید.`, 'PURCHASE_CORRECTION_AVERAGE_NOT_POSITIVE');
     }
     if (few && average.isPositive() && !average.equals(item.averageAfter)) planned.averageOfFew = average;
     if (withoutCost || average.isPositive()) item.averageAfter = average;

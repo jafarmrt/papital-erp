@@ -158,6 +158,17 @@ describe('where the difference of a corrected purchase price belongs', () => {
     expect(shares(rows, 100)).toEqual([14, 14, 14, 14, 14]);
     expect(shares(ledger(row('in', 3, 10), row('out', 1, 10), row('out', 1, 10), row('out', 1, 10)), 100)).toEqual([34, 33, 33]);
   });
+
+  it('leaves the goods of a project that all came back worth nothing there, whatever the rounding leaves', () => {
+    const use: PriceShareUse = 'project:1';
+    // three units allocated and released, then allocated again one by one: 2,000 is 666.67 for each
+    const released = ledger(row('in', 3, 100), row('out', 3, 100, { use }), row('in', 3, 100, { use, bringsBack: [2] }), ...[1, 2, 3].map(() => row('out', 1, 100, { use })));
+    const ofRow = (all: PriceFlowRow[], difference: number, id: number) => plan(all, 1, difference).rows.filter(r => r.rowId === id).map(r => r.share.toNumber()).join();
+    expect([2, 3, 4, 5, 6].map(id => ofRow(released, 2000, id))).toEqual(['2000', '2000', '666', '667', '667']);
+    // released in three parts: the parts are worth the whole
+    const inParts = ledger(row('in', 3, 100), row('out', 3, 100, { use }), ...[1, 2, 3].map(() => row('in', 1, 100, { use, bringsBack: [2] })));
+    expect([2, 3, 4, 5].map(id => ofRow(inParts, 200, id))).toEqual(['200', '67', '66', '67']);
+  });
 });
 
 describe('a value row of the Kardex', () => {

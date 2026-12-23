@@ -42,7 +42,13 @@ export async function checkForeignSaleBalancesInRials(wh: string): Promise<strin
     currency: 'EUR', exchangeRate: 612345.67,
     items: [{ itemId: raw, quantity: 12, unitPrice: 8.29, location: wh }, { itemId: raw, quantity: 6.875, unitPrice: 6.17, location: wh }],
   });
-  for (const [name, documentId] of [['USD sales', invoiceId], ['EUR purchase', receiptId]] as const) {
+  // above 10,000 units no 4-decimal rate hits every rial, so the rest has a row of its own
+  const largeId = await DocumentService.createDocument({
+    docType: 'receipt', inOut: 'in', status: 'final', date: '1999-07-02', user: 'inv', buyerName: await testSupplier('ERP-TEST-MARKER foreign supplier'),
+    currency: 'EUR', exchangeRate: 850000.1234,
+    items: [{ itemId: raw, quantity: 1234.5678, unitPrice: 123.4567, location: wh }, { itemId: product, quantity: 2345.6789, unitPrice: 80.4321, location: wh }],
+  });
+  for (const [name, documentId] of [['USD sales', invoiceId], ['EUR purchase', receiptId], ['large EUR purchase', largeId]] as const) {
     const gap = (await pool.query<{ gap: string | null }>(
       `SELECT SUM(${irrAmountSql('i.debit')} - ${irrAmountSql('i.credit')})::text AS gap
          FROM journal_voucher_items i JOIN journal_vouchers v ON v.id = i.voucher_id
@@ -65,6 +71,6 @@ export async function checkForeignSaleBalancesInRials(wh: string): Promise<strin
 }
 
 export const FOREIGN_ROUNDING_CHECKS: Array<[string, string, (wh: string) => Promise<string[]>, string]> = [
-  ['inv_td_1030_foreign_sale_rial_balance', 'v10.0.12: a USD sale with fractional rial costs, and a EUR purchase of fractional quantities, post vouchers balanced in rials and their year closes (TD-1030)',
-    checkForeignSaleBalancesInRials, 'USD sales and EUR purchase vouchers balanced to the rial and their year closed'],
+  ['inv_td_1030_foreign_sale_rial_balance', 'v10.0.12: a USD sale with fractional rial costs, and EUR purchases of fractional quantities, post vouchers balanced in rials and their year closes (TD-1030)',
+    checkForeignSaleBalancesInRials, 'USD sales and two EUR purchase vouchers balanced to the rial and their year closed'],
 ];

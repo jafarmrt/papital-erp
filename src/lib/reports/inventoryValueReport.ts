@@ -52,7 +52,7 @@ export interface InventoryValueParams extends InventoryValueFilters {
 export type InventoryCostKind = 'purchase' | 'price_correction' | 'purchase_cost' | 'production' | 'opening' | 'count' | 'item_card';
 export const INVENTORY_COST_KIND_LABELS: Record<InventoryCostKind, string> = {
   purchase: 'خرید',
-  price_correction: 'اصلاح بهای خرید',
+  price_correction: 'اصلاح بها',
   purchase_cost: 'هزینهٔ خرید',
   production: 'تولید',
   opening: 'موجودی اول',

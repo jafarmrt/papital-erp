@@ -51,7 +51,7 @@ export function PurchaseCostList({ sheet, cancel, busy }: PurchaseCostListProps)
                   {cost.voucherNumber !== null && (
                     <span className="block text-[11px]">سند حسابداری {formatPersianNumber(cost.voucherNumber)} ({VOUCHER_STATUS[cost.voucherStatus ?? ''] ?? 'ثبت‌شده'})</span>
                   )}
-                  {cost.canceled && <span className="block font-bold text-rose-700">لغو شد، {formatPersianDate(cost.canceledDate ?? '')}: {cost.canceledReason}</span>}
+                  {cost.canceled && <span className="block font-bold text-rose-700">{cost.canceledByName} این هزینه را در {formatPersianDate(cost.canceledDate ?? '')} لغو کرد: {cost.canceledReason}{cost.cancelVoucherNumber !== null && ` (سند حسابداری ${formatPersianNumber(cost.cancelVoucherNumber)})`}</span>}
                 </div>
                 {!cost.canceled && asked !== cost.id && (
                   <button type="button" disabled={busy} onClick={() => ask(cost.id)} className="font-bold text-rose-700 hover:underline cursor-pointer disabled:opacity-50">

@@ -96,6 +96,14 @@ describe('the plan of the first cost of goods a stock count found', () => {
     expect(made.stock).toBeCloseTo(-2, 3);
   });
 
+  it('refuses to make goods worthless that are out of the stock', () => {
+    const flow = [row(1, 'in', 3, 0, { cost: fin(2700) }), row(2, 'out', 1, 0), row(3, 'value', 0, 0, { totalPrice: 1800 })];
+    expect(() => plan([found(900)], [[11, 0]], flow, 2, 900)).toThrow(/از انبار رفته است/);
+    // sold and voided since: all of them are in the stock again
+    const voided = [flow[0], { ...flow[1], isDeleted: 1 }, flow[2], row(4, 'in', 1, 900, { reversalOfId: 2 })];
+    expect(plan([found(900)], [[11, 0]], voided, 3, 900)).toMatchObject({ stock: -2700, average: 0, found: -2700 });
+  });
+
   it('refuses to call them donated', () => {
     const books = booksOf([row(1, 'in', 3, 0)], 3, 0);
     expect(() => planCorrection(stateOf([found(0)]), [{ documentItemId: 11, unitPrice: 0, discount: 0, donated: true }], books)).toThrow(/شمارش پیدا شده/);

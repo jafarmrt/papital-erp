@@ -26,11 +26,11 @@ import { correctionDocument, readCorrectionState, type CorrectionDocument, type 
  * the lines and what the supplier is owed stay as they are. A wrong cost is taken back whole, by a record of its own.
  */
 
-/** What a line cost by its price now, in rials; null for a line without a price */
-const priceCostOf = (state: CorrectionState, line: CorrectionLineState): FinancialDecimal | null =>
-  lineCostInRials(line.quantity.multiply(line.now.unitPrice).subtract(line.now.discount).round(4), state.currency, state.exchangeRate);
+/** What a line cost by its price now, in whole rials; zero for a line without a price */
+const priceCostOf = (state: CorrectionState, line: CorrectionLineState): FinancialDecimal =>
+  (lineCostInRials(line.quantity.multiply(line.now.unitPrice).subtract(line.now.discount).round(4), state.currency, state.exchangeRate) ?? fin(0)).round(0);
 
-const pricedLinesOf = (state: CorrectionState) => state.lines.filter(line => priceCostOf(state, line) !== null);
+const pricedLinesOf = (state: CorrectionState) => state.lines.filter(line => priceCostOf(state, line).isPositive());
 
 /** The unit all the lines share, else null */
 function commonUnitOf(lines: readonly CorrectionLineState[]): string | null {
@@ -46,7 +46,7 @@ function partsOf(state: CorrectionState, input: PurchaseCostInput, goods: Financ
   if (input.basis === 'quantity' && commonUnitOf(lines) === null) {
     throw new AppError('واحد شمارش ردیف‌های این سند یکی نیست، پس هزینه به نسبت مقدار پخش نمی‌شود. «به نسبت مبلغ» را انتخاب کنید.', 422, 'PURCHASE_COST_MIXED_UNITS');
   }
-  const parts = spreadCost(goods, lines.map(line => (input.basis === 'quantity' ? line.quantity : priceCostOf(state, line) ?? fin(0))));
+  const parts = spreadCost(goods, lines.map(line => (input.basis === 'quantity' ? line.quantity : priceCostOf(state, line))));
   return new Map(lines.map((line, place) => [line.id, parts[place]]));
 }
 
@@ -73,19 +73,22 @@ async function partyOf(tx: DbExecutor, partyId: number): Promise<{ partyId: numb
 
 async function costsOf(tx: DbExecutor, documentId: number): Promise<PurchaseCostRecord[]> {
   const canceledBy = alias(purchaseCorrections, 'canceled_by');
+  const cancelVoucher = alias(journalVouchers, 'cancel_voucher');
   const rows = await tx.select({
     cost: purchaseCorrections, voucherNumber: journalVouchers.voucherNumber, voucherStatus: journalVouchers.status,
-    canceledDate: canceledBy.date, canceledReason: canceledBy.reason,
+    canceledDate: canceledBy.date, canceledReason: canceledBy.reason, canceledByName: canceledBy.createdByName, cancelVoucherNumber: cancelVoucher.voucherNumber,
   }).from(purchaseCorrections)
     .leftJoin(journalVouchers, eq(journalVouchers.id, purchaseCorrections.voucherId))
     .leftJoin(canceledBy, eq(canceledBy.cancelsId, purchaseCorrections.id))
+    .leftJoin(cancelVoucher, eq(cancelVoucher.id, canceledBy.voucherId))
     .where(and(eq(purchaseCorrections.documentId, documentId), eq(purchaseCorrections.kind, 'cost')))
     .orderBy(desc(purchaseCorrections.id));
-  return rows.filter(({ cost }) => cost.cancelsId === null).map(({ cost, voucherNumber, voucherStatus, canceledDate, canceledReason }) => ({
+  return rows.filter(({ cost }) => cost.cancelsId === null).map(({ cost, voucherNumber, voucherStatus, canceledDate, canceledReason, canceledByName, cancelVoucherNumber }) => ({
     id: cost.id, title: cost.title, partyId: cost.partyId ?? 0, partyName: cost.partyName, amount: fin(cost.amount).toNumber(), currency: cost.currency,
     exchangeRate: fin(cost.exchangeRate).toNumber(), goodsRial: fin(cost.goodsRial).toNumber(), basis: cost.basis ?? 'value', date: cost.date,
     note: cost.reason === cost.title ? '' : cost.reason, voucherNumber: voucherNumber === null ? null : Number(voucherNumber), voucherStatus, createdByName: cost.createdByName,
-    canceled: canceledDate !== null, canceledDate, canceledReason,
+    canceled: canceledDate !== null, canceledDate, canceledReason, canceledByName,
+    cancelVoucherNumber: cancelVoucherNumber === null ? null : Number(cancelVoucherNumber),
   }));
 }
 
@@ -125,7 +128,7 @@ async function record(tx: DbTransaction, state: CorrectionState, plan: Correctio
   await logActivity({
     tx, userId: actor.userId ?? undefined, username: actor.username, userFullName: actor.fullName, ipAddress: actor.ipAddress,
     action: 'CREATE', entity: 'purchase_correction', entityId: id,
-    description: `${cost.cancelsId === null ? 'هزینهٔ خرید' : 'لغو هزینهٔ خرید'} سند «${doc.refNumber}»، ${cost.title} برای «${cost.partyName}»: ${reason}`,
+    description: `${cost.cancelsId === null ? 'هزینهٔ خرید' : 'لغو هزینهٔ خرید'} سند «${doc.refNumber}»، ${cost.title} برای «${cost.partyName}»${reason === cost.title ? '' : `: ${reason}`}`,
     details: {
       documentId: doc.id, date: day, voucherId, cancelsId: cost.cancelsId, partyId: cost.partyId, amount: cost.amount.toString(), currency: cost.currency,
       exchangeRate: cost.exchangeRate.toString(), basis: cost.basis, goodsRial: plan.goods.toString(), stockRial: plan.stock.toString(),

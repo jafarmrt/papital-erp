@@ -553,7 +553,7 @@ export class VoucherSyncService {
     const rawMaterialsIrr = inventoryParts.raw.doc.multiply(exchangeRate).add(inventoryParts.raw.irr);
     const finishedGoodsIrr = inventoryParts.finished.doc.multiply(exchangeRate).add(inventoryParts.finished.irr);
     // v10.0.12 (TD-1030): each inventory row is worth its value rounded to the rial, and the opposite rows (work in progress,
-    // or the supplier at the document rate plus donated goods) exactly their sum, so the voucher balances in rials too
+    // or the supplier plus donated goods) exactly their sum, so the voucher balances in rials too
     const rawMaterialsRial = rawMaterialsIrr.round(0);
     const finishedGoodsRial = finishedGoodsIrr.round(0);
     const rawMaterialsRate = rateForRial(rawMaterialsAmountNum, rawMaterialsRial, exchangeRate);

@@ -11,7 +11,7 @@ export function usePurchaseCosts(documentId: number) {
   const sheet = useQuery({
     queryKey: [...QUERY_KEYS.documents.detail(documentId), 'purchase-costs'],
     queryFn: ({ signal }) => fetchJson<PurchaseCostSheet>(url, { signal }),
-    // read again only after a record of this window: another answer under the open form would drop what the user typed
+    // read again only after a change made in this window
     staleTime: Infinity,
     gcTime: 0,
   });

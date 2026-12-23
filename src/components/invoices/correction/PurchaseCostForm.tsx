@@ -30,11 +30,13 @@ export function PurchaseCostForm({ sheet, costs, busy: recording, onClose }: Pur
   const rial = useShownRial();
   const parties = useSupplierPartyOptions();
   const [draft, setDraft] = useState<CostDraft>(() => emptyCostDraft(getTodayIsoDate()));
-  const [preview, setPreview] = useState<PurchaseCostPreview | null>(null);
+  const [shown, setShown] = useState<{ version: number; preview: PurchaseCostPreview } | null>(null);
   const [error, setError] = useState('');
   const sending = useRef(false);
   const busy = recording || costs.preview.isPending;
-  const change = (part: Partial<CostDraft>) => { setDraft({ ...draft, ...part }); setPreview(null); setError(''); };
+  // a cost taken back in the meantime makes another version: the draft stays and is previewed again
+  const preview = shown?.version === sheet.version ? shown.preview : null;
+  const change = (part: Partial<CostDraft>) => { setDraft({ ...draft, ...part }); setShown(null); setError(''); };
 
   const send = async () => {
     if (sending.current) return;
@@ -46,10 +48,11 @@ export function PurchaseCostForm({ sheet, costs, busy: recording, onClose }: Pur
       if (preview) {
         await costs.record.mutateAsync(costInput(sheet, draft));
         toast.success('هزینهٔ خرید ثبت شد');
+        change(emptyCostDraft(getTodayIsoDate()));
         await costs.sheet.refetch();
-      } else setPreview(await costs.preview.mutateAsync(costInput(sheet, draft)));
+      } else setShown({ version: sheet.version, preview: await costs.preview.mutateAsync(costInput(sheet, draft)) });
     } catch (err) {
-      setPreview(null);
+      setShown(null);
       setError(errorMessageOf(err) || 'ثبت هزینه انجام نشد.');
     } finally {
       sending.current = false;
@@ -111,10 +114,18 @@ export function PurchaseCostForm({ sheet, costs, busy: recording, onClose }: Pur
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={onClose} disabled={busy}
           className="px-4 py-2 text-xs font-bold border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer disabled:opacity-50">بستن</button>
-        <button type="submit" disabled={busy}
-          className={`px-4 py-2 text-xs font-bold text-white rounded-xl cursor-pointer disabled:opacity-50 ${preview ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-slate-800 hover:bg-slate-900'}`}>
-          {costs.record.isPending ? 'در حال ثبت...' : costs.preview.isPending ? 'در حال محاسبه...' : preview ? 'ثبت هزینه' : 'نشان بده چه می‌شود'}
-        </button>
+        {preview ? (
+          // not the button that asked for the preview: a second press of the same key would record before it is read
+          <button key="record" type="submit" disabled={busy}
+            className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-50">
+            {costs.record.isPending ? 'در حال ثبت...' : 'ثبت هزینه'}
+          </button>
+        ) : (
+          <button key="preview" type="submit" disabled={busy}
+            className="px-4 py-2 text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white rounded-xl cursor-pointer disabled:opacity-50">
+            {costs.preview.isPending ? 'در حال محاسبه...' : 'نشان بده چه می‌شود'}
+          </button>
+        )}
       </div>
     </form>
   );

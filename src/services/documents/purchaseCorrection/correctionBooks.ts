@@ -39,8 +39,8 @@ export async function earliestDayOfAll(tx: DbExecutor, documentDate: string, ite
 export async function correctionDay(tx: DbExecutor, documentDate: string, asked: string | undefined, goods: ReadonlyArray<{ itemId: number; itemName: string }>): Promise<string> {
   const today = await businessTodayIsoDate();
   const day = asked ? dayOf(normalizeDateToDbTimestamp(asked) || '') : today;
-  if (!day) throw new ValidationError('تاریخ اصلاح معتبر نیست.');
-  if (day > today) throw new AppError('تاریخ اصلاح بعد از امروز نمی‌شود.', 422, 'PURCHASE_CORRECTION_FUTURE_DATE');
+  if (!day) throw new ValidationError('تاریخ معتبر نیست.');
+  if (day > today) throw new AppError('تاریخ نمی‌تواند بعد از امروز باشد.', 422, 'PURCHASE_CORRECTION_FUTURE_DATE');
   for (const { itemId, itemName } of goods) {
     const earliest = await earliestDay(tx, documentDate, itemId);
     if (day < earliest) {

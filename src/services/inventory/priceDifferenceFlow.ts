@@ -44,6 +44,8 @@ export interface PriceDifferenceSplit {
   rows: PriceFlowShare[];
   /** What the right average cost of the item moved by, whatever is in stock */
   average: FinancialDecimal;
+  /** Goods that are out of the stock now would have left without any cost */
+  leftWithoutCost: boolean;
 }
 
 /** The cost of one receipt line until now and from now on, in rials; `null`: without a price, at the average cost of its day */
@@ -142,37 +144,61 @@ export function splitPriceDifference(allRows: readonly PriceFlowRow[], change: C
   const before = playKardex(rows, new Map(corrected).set(change.rowId, change.before));
   const after = playKardex(rows, new Map(corrected).set(change.rowId, change.after));
   const difference = fin(change.difference);
-  const shares: PriceFlowShare[] = [];
+  const shares: SplitShare[] = [];
   // the two plays move the same goods, so their rows and parts are the same
   for (const [rowId, row] of after.outgoing) {
-    shares.push({ rowId, incoming: false, use: row.use, quantity: row.quantity, share: row.cost.subtract(before.outgoing.get(rowId)?.cost ?? 0) });
+    shares.push({ rowId, incoming: false, use: row.use, quantity: row.quantity, share: row.cost.subtract(before.outgoing.get(rowId)?.cost ?? 0), from: null, isOut: row.left.isPositive() });
   }
   let entered = fin(0);
   for (const [rowId, parts] of after.incoming) {
-    const own = parts.map(({ use, quantity, cost }, place) => ({ rowId, incoming: true, use, quantity, share: cost.subtract(before.incoming.get(rowId)?.[place]?.cost ?? 0) }));
+    const own = parts.map(({ from, use, quantity, cost }, place) => ({ rowId, incoming: true, use, quantity, share: cost.subtract(before.incoming.get(rowId)?.[place]?.cost ?? 0), from, isOut: false }));
     for (const share of own) entered = entered.add(share.share);
     if (rowId !== change.rowId) shares.push(...own);
   }
   // a line that has no price any more: its row stands at what the donated goods' income was credited with, less or plus this
   if (change.after === null && change.before !== null) {
     const parts = after.incoming.get(change.rowId) ?? [];
-    shares.push(...parts.map(({ use, quantity, cost }) => ({ rowId: change.rowId, incoming: true, use, quantity, share: cost.subtract(difference).subtract(change.before ?? 0) })));
+    shares.push(...parts.map(({ use, quantity, cost }) => ({ rowId: change.rowId, incoming: true, use, quantity, share: cost.subtract(difference).subtract(change.before ?? 0), from: null, isOut: false })));
   }
   const { balance } = after;
   const inStock = balance.isPositive() ? balance.multiply(after.average.subtract(before.average)) : fin(0);
   // what entered and is neither on a row nor in the stock went the way of a stock difference
   let lost = entered.subtract(inStock);
   for (const { incoming, share } of shares) if (!incoming) lost = lost.subtract(share);
-  return { balance, average: after.average.subtract(before.average), ...wholeRials(difference, balance, inStock, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
+  const leftWithoutCost = [...after.outgoing.values()].some(row => row.left.isPositive() && !row.cost.isPositive());
+  return { balance, average: after.average.subtract(before.average), leftWithoutCost, ...wholeRials(difference, balance, inStock, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
+}
+
+/** A share before the rounding: the outgoing row an incoming one brings back, and whether goods of an outgoing row are still out */
+interface SplitShare extends PriceFlowShare { from: number | null; isOut: boolean }
+
+/** The parts of a row are divided to `SCALE`, so half a rial can come back as a hair less than half */
+const wholeRial = (amount: FinancialDecimal) => amount.round(6).round(0);
+
+/**
+ * Each row in whole rials. The rows that bring back the goods of an outgoing row are rounded together, so an outgoing row whose
+ * goods all came back and those rows are worth the same: a project they were released from is left with nothing.
+ */
+function roundedShares(shares: readonly SplitShare[]): SplitShare[] {
+  const back = new Map<number, { exact: FinancialDecimal; rounded: FinancialDecimal }>();
+  return shares.map(row => {
+    if (row.from === null) return { ...row, share: wholeRial(row.share) };
+    const sum = back.get(row.from) ?? { exact: fin(0), rounded: fin(0) };
+    const exact = sum.exact.add(row.share);
+    const rounded = wholeRial(exact);
+    back.set(row.from, { exact, rounded });
+    return { ...row, share: rounded.subtract(sum.rounded) };
+  });
 }
 
 /**
  * Every row in whole rials, so that goods that come back bring exactly what was posted for them. What the rounding leaves stays
  * with the goods in stock while it is no more than a rial for each unit of them. Else (hardly any goods, very many rows, or a
- * stock without a part of the difference) the rows take it, a rial each from the largest on.
+ * stock without a part of the difference) the rows take it, a rial each from the largest on: the ones whose goods are still
+ * out, so that a row and the ones that brought its goods back stay equal.
  */
-function wholeRials(difference: FinancialDecimal, balance: FinancialDecimal, inStock: FinancialDecimal, lost: FinancialDecimal, shares: readonly PriceFlowShare[]) {
-  const rows = shares.map(row => ({ ...row, share: row.share.round(0) }));
+function wholeRials(difference: FinancialDecimal, balance: FinancialDecimal, inStock: FinancialDecimal, lost: FinancialDecimal, shares: readonly SplitShare[]) {
+  const rows = roundedShares(shares);
   let lostRial = lost.round(0);
   let stock = inStock.round(0).isZero() ? fin(0) : inStock.round(0);
   let rest = difference.subtract(lostRial).subtract(stock);
@@ -182,11 +208,11 @@ function wholeRials(difference: FinancialDecimal, balance: FinancialDecimal, inS
   else if (rows.length === 0) lostRial = lostRial.add(rest);
   else {
     const add = (row: PriceFlowShare, amount: FinancialDecimal) => { row.share = row.incoming ? row.share.subtract(amount) : row.share.add(amount); };
-    const largest = [...rows].sort((a, b) => (a.share.abs().greaterThan(b.share.abs()) ? -1 : Number(b.share.abs().greaterThan(a.share.abs()))));
+    const open = rows.filter(row => row.isOut);
+    const largest = (open.length > 0 ? open : [...rows]).sort((a, b) => (a.share.abs().greaterThan(b.share.abs()) ? -1 : Number(b.share.abs().greaterThan(a.share.abs()))));
     const rial = fin(rest.isNegative() ? -1 : 1);
-    for (const row of largest) {
-      if (rest.abs().lessThan(1)) break;
-      add(row, rial);
+    for (let place = 0; !rest.abs().lessThan(1); place = (place + 1) % largest.length) {
+      add(largest[place], rial);
       rest = rest.subtract(rial);
     }
     add(largest[0], rest);
@@ -194,5 +220,8 @@ function wholeRials(difference: FinancialDecimal, balance: FinancialDecimal, inS
 
   const used = new Map<PriceShareUse, FinancialDecimal>(lostRial.isZero() ? [] : [['count', lostRial]]);
   for (const row of rows) used.set(row.use, (used.get(row.use) ?? fin(0)).add(row.incoming ? row.share.negate() : row.share));
-  return { stock, used: new Map([...used].filter(([, amount]) => !amount.isZero())), rows: rows.filter(row => !row.share.isZero()) };
+  return {
+    stock, used: new Map([...used].filter(([, amount]) => !amount.isZero())),
+    rows: rows.filter(row => !row.share.isZero()).map(({ rowId, incoming, use, quantity, share }) => ({ rowId, incoming, use, quantity, share })),
+  };
 }

@@ -100,7 +100,7 @@ function CorrectionForm({ doc, sheet, correction, onClose, onRecorded }: Correct
     <form className="space-y-4" onSubmit={e => { e.preventDefault(); void (preview ? record() : showPreview()); }}>
       <p className="text-xs leading-6 text-slate-600">
         {sheet.isCount
-          ? 'این کالاها در شمارش پیدا شده‌اند و هنوز بها ندارند، پس فروش و خروجشان ثبت نمی‌شود. بهای هر واحد را، حتی تخمینی، بنویسید؛ بعداً هم عوض می‌شود.'
+          ? 'این کالاها در شمارش پیدا شده‌اند و بی‌بها وارد انبار شده‌اند. بهای هر واحد را، حتی تخمینی، بنویسید؛ بعداً هم عوض می‌شود.'
           : 'قیمت درست را بنویسید. خود سند عوض نمی‌شود؛ اختلاف قیمت در تاریخ اصلاح به حساب تأمین‌کننده، ارزش انبار و بهای کالایی که رفته می‌نشیند.'}
       </p>
       <PriceCorrectionLines sheet={sheet} lines={draft.lines} amounts={amounts} disabled={busy}

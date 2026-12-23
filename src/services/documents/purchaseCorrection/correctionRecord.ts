@@ -53,6 +53,9 @@ export async function writeCorrection(tx: DbTransaction, state: CorrectionState,
     ? `${cost.cancelsId === null ? 'هزینهٔ خرید' : 'لغو هزینهٔ خرید'} سند ${doc.refNumber}، ${cost.title}`
     : `${state.count ? 'بهای کالای پیداشده در شمارش' : 'اصلاح بهای خرید سند'} ${doc.refNumber}`;
 
+  // a cost without a note has its title as the reason
+  const description = reason === cost?.title ? title : `${title}: ${reason}`;
+
   // the day's own time of a correction made today, so it stands after the movements of the day in every list
   const moment = day === await businessTodayIsoDate() ? await businessNowIsoDateTime() : day;
   const { uses, variance } = await usesOfPlan(tx, plan);
@@ -62,7 +65,7 @@ export async function writeCorrection(tx: DbTransaction, state: CorrectionState,
       const [row] = await tx.insert(transactions).values({
         itemId: planned.line.itemId, type: KARDEX_VALUE_TYPE, quantity: 0, unitPrice: money(planned.averageOfFew ?? 0), totalPrice: money(planned.stock),
         date: normalizeDateToDbTimestamp(moment), documentType: cost ? PURCHASE_COST_KARDEX_TYPE : PRICE_CORRECTION_KARDEX_TYPE, documentRef: doc.refNumber, location: null,
-        createdBy: actor.fullName, notes: `${title}: ${reason}`, isDeleted: 0,
+        createdBy: actor.fullName, notes: description, isDeleted: 0,
       }).returning({ id: transactions.id });
       transactionId = row.id;
     }
@@ -89,7 +92,7 @@ export async function writeCorrection(tx: DbTransaction, state: CorrectionState,
 
   const stock: StockPart[] = plan.lines.map(p => ({ itemType: p.line.itemType, amount: p.stock }));
   const voucher = await issuePurchaseCorrectionVoucher(tx, {
-    correctionId: correction.id, kind: cost ? 'cost' : 'price', title, refNumber: doc.refNumber, date: day, reason,
+    correctionId: correction.id, kind: cost ? 'cost' : 'price', title, refNumber: doc.refNumber, date: day, description,
     supplier: { partyId: owed.partyId, name: owed.partyName, amount: owed.amount, currency: owed.currency, exchangeRate: owed.exchangeRate.toString() },
     donated: plan.donatedIncome, found: plan.found, stock, uses, userId: actor.userId ?? undefined, username: actor.username,
   });
