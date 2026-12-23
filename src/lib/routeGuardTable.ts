@@ -20,6 +20,8 @@ export interface RouteGuardRow {
   validated: boolean;
   /** v10.0.35 (TD-979): اسکیمای `validate` آن کلید `body` دارد */
   validatesBody: boolean;
+  /** its `validate` refuses a body without the version of the edited record (AGENTS.md §2.7) */
+  requiresVersion: boolean;
   /** v10.1.64 (OBS-R2-14): the route itself runs the `idempotency` middleware */
   idempotent: boolean;
 }
@@ -79,11 +81,11 @@ function mountPathOf(layer: ExpressLayer): string {
   return mount === '/' ? '' : mount.replace(/\/+$/, '');
 }
 
-function validationOf(stack: ExpressLayer[]): { validated: boolean; validatesBody: boolean } {
+function validationOf(stack: ExpressLayer[]): Pick<RouteGuardRow, 'validated' | 'validatesBody' | 'requiresVersion'> {
   const marks = stack
     .map(layer => (typeof layer.handle === 'function' ? (layer.handle as unknown as Record<string, unknown>)[VALIDATES] : undefined))
-    .filter((mark): mark is { body: boolean } => typeof mark === 'object' && mark !== null);
-  return { validated: marks.length > 0, validatesBody: marks.some(mark => mark.body) };
+    .filter((mark): mark is { body: boolean; version: boolean } => typeof mark === 'object' && mark !== null);
+  return { validated: marks.length > 0, validatesBody: marks.some(mark => mark.body), requiresVersion: marks.some(mark => mark.version) };
 }
 
 function applyMiddleware(chain: Chain, handle: unknown): Chain {

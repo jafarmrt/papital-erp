@@ -128,7 +128,7 @@ export function ChartOfAccountsTab({
     setIsSaving(true);
     try {
       if (editingAccount) {
-        await onUpdateAccount(editingAccount.id, formData);
+        await onUpdateAccount(editingAccount.id, { ...formData, version: editingAccount.version });
         toast.success('حساب با موفقیت ویرایش شد');
       } else {
         await onCreateAccount(formData);
@@ -162,7 +162,7 @@ export function ChartOfAccountsTab({
   const handleToggleActive = async (acc: Account, next: boolean) => {
     if (!(await confirmAction({ title: next ? 'فعال کردن حساب' : 'غیرفعال کردن حساب', message: accountActiveConfirmText(acc, next) }))) return;
     try {
-      await onUpdateAccount(acc.id, { isActive: next });
+      await onUpdateAccount(acc.id, { isActive: next, version: acc.version });
       toast.success(next ? 'حساب دوباره فعال شد' : 'حساب غیرفعال شد');
     } catch (err) {
       toast.error(errorMessageOf(err) || 'خطا در تغییر وضعیت حساب');

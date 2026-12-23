@@ -3,6 +3,7 @@ import { eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { eventActionRules } from '../../db/schema.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Package 15 (events and integrations), TD-726 / B15-24 (decision t3 a): a rule's trigger event is «*» or a type the
@@ -22,8 +23,8 @@ export async function runRuleEventTypeTests(shouldRun: (id: string, ...extra: st
     const { getTestApp, getAdminSession } = await import('../fixtures/httpTestHelper.js');
     const app = await getTestApp();
     const admin = await getAdminSession();
-    const send = (method: 'post' | 'put', url: string, body: object) =>
-      request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body);
+    const send = async (method: 'post' | 'put', url: string, body: object) =>
+      request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(method === 'put' ? await openedNow(url, body) : body);
     const wrong: string[] = [];
     const audit = { descriptionTemplate: 'td726' };
 

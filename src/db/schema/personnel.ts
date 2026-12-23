@@ -1,3 +1,4 @@
+import { recordVersion } from './recordVersion.js';
 import { pgTable, text, serial, numeric, integer, jsonb, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
@@ -98,6 +99,7 @@ export const taskCategories = pgTable('task_categories', {
   description: text('description').default(''),
   isDeleted: integer('is_deleted').default(0),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
+  version: recordVersion(),
 });
 
 export const pieceworkTasks = pgTable('piecework_tasks', {
@@ -111,6 +113,7 @@ export const pieceworkTasks = pgTable('piecework_tasks', {
   isActive: integer('is_active').default(1),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   isDeleted: integer('is_deleted').default(0),
+  version: recordVersion(),
 }, (table) => ({
   // TD-246: ایندکس یکتای جزئی uq_ptask_code_active روی lower(btrim(code)) برای عناوین فعال را مهاجرت 0037 فقط روی داده
   // بدون کد تکراری می‌سازد (src/services/piecework/taskCode.ts)؛ این ایندکس معمولی برای پایگاه‌داده‌ای است که ساخته نشد؛ v9.0.448 (TD-613): اعلام‌شده تا اسکیما با پایگاه‌داده بخواند

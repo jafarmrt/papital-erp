@@ -20,6 +20,7 @@ import { eventTypeLabel, isSubscribableEventPattern } from '../../lib/events/eve
 import { actionLogStatusLabel } from '../../lib/events/actionLogContract';
 import { useHasPermission } from '../../contexts/AuthContext';
 import { searchMatches } from '../../lib/search/searchText';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 export function AutoActionsSubTab() {
   const queryClient = useQueryClient();
@@ -123,6 +124,9 @@ export function AutoActionsSubTab() {
     const data = await fetchJson<{ success?: boolean; message?: string }>(url, {
       method,
       body: JSON.stringify(formData)
+    }).catch((err: unknown) => {
+      if (isRecordConflict(err)) void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.events.all });
+      throw err;
     });
 
     showNotification(data?.message || 'قانون با موفقیت ذخیره گردید.');

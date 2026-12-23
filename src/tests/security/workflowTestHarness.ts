@@ -4,6 +4,7 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm, pool } from '../../db/drizzle.js';
 import { notifications, roles, users } from '../../db/schema.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * ابزار مشترک آزمون‌های بسته ۱۴ (گردش کار): مسیرهای واقعی Express با ورود واقعی (کوکی و CSRF) و نقش‌های seed یا تازه.
@@ -48,7 +49,7 @@ export async function createHarness(): Promise<Harness> {
     tag: String(Date.now()).slice(-6),
     get: (url, s = admin) => request(app).get(url).set('Cookie', s.cookie),
     post: (url, body, s = admin) => request(app).post(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
-    put: (url, body, s = admin) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
+    put: async (url, body, s = admin) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(await openedNow(url, body)),
     del: (url, s = admin) => request(app).delete(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken),
     async sessionWith(roleOrPermissions) {
       let role: string;

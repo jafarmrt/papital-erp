@@ -134,6 +134,7 @@ G  scripts/check-version-sync.ts
 1  src/lib/advisoryLock.ts
 1  src/lib/lockOrder.ts
 1  src/lib/occHelper.ts
+1  src/services/recordVersion.ts
 1  src/lib/memoryCache.ts
 1  src/lib/processErrorPolicy.ts
 1  src/lib/processTimezone.ts

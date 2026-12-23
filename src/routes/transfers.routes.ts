@@ -11,6 +11,7 @@ import { idempotency } from '../middleware/idempotency.js';
 import { TransferService } from '../services/transfer.service.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { BadRequestError, NotFoundError } from '../errors/customErrors.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 const router = Router();
 
@@ -21,7 +22,9 @@ export const saveTransferSchema = z.object({
     image: z.string().optional(),
     thumbnail: z.string().optional(),
     notes: z.string().optional(),
-  }).optional(),
+    /** the version the form was opened with; null for a code that had no record yet */
+    version: recordVersionInput.nullable(),
+  }),
   params: z.object({
     code: z.string().optional()
   }).optional()
@@ -75,7 +78,7 @@ const handleSaveTransfer = async (req: Request, res: Response) => {
       throw new BadRequestError('کد ترنسفر الزامی است');
     }
 
-    const { title, image, thumbnail, notes } = body;
+    const { title, image, thumbnail, notes, version } = body;
     const cleanCode = rawCode.trim();
 
     const savedRecord = await TransferService.saveTransfer({
@@ -84,6 +87,7 @@ const handleSaveTransfer = async (req: Request, res: Response) => {
       image,
       thumbnail,
       notes,
+      version,
       user: req.user ? {
         id: req.user.id,
         username: req.user.username,

@@ -6,6 +6,7 @@ import { systemNowUtcIso } from '../../lib/businessClock.js';
 import { optionalStorageDate } from '../../lib/storageDate.js';
 import { resolveAssignee } from './crmAssignee.js';
 import { notifyActivityMentions, resolveActivityMentions } from './crmActivityMentions.js';
+import { keptVersion } from '../../db/schema/recordVersion.js';
 
 type Tx = Parameters<typeof notifyActivityMentions>[0];
 type Activity = typeof crmActivities.$inferSelect;
@@ -124,7 +125,7 @@ export async function updateActivity(tx: Tx, id: number, input: ActivityEditInpu
   const notified = newMentions.length > 0
     ? await notifyActivityMentions(tx, { id: after.id, title: after.title, mentions: newMentions }, actor)
     : [];
-  if (after.leadId) await tx.update(crmLeads).set({ updatedAt: nowIso }).where(eq(crmLeads.id, after.leadId));
+  if (after.leadId) await tx.update(crmLeads).set({ updatedAt: nowIso, version: keptVersion }).where(eq(crmLeads.id, after.leadId));
   return { before, after, notified };
 }
 

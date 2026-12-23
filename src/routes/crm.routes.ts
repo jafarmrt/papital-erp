@@ -37,6 +37,9 @@ import { assertSoldLeadStaysWon, notifyLeadWon, openLeadsFirst, resolveLeadStage
 import { resolveAssignee } from '../services/crm/crmAssignee.js';
 import { activityAuditDetails, activityAuditSnapshot, softDeleteActivity, updateActivity } from '../services/crm/crmActivityEdit.js';
 import { foldedContains } from '../lib/search/searchSql.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
+import { assertRecordVersion } from '../services/recordVersion.js';
+import { keptVersion } from '../db/schema/recordVersion.js';
 
 
 const router = Router();
@@ -87,6 +90,7 @@ const createCrmLeadSchema = z.object({
 
 const updateCrmLeadSchema = z.object({
   body: z.object({
+    version: recordVersionInput,
     title: z.string().optional(),
     customerId: z.union([z.number(), z.string(), z.null()]).optional(),
     customerName: z.string().optional(),
@@ -489,6 +493,7 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
   if (!existing) {
     throw new NotFoundError('فرصت فروش یافت نشد');
   }
+  assertRecordVersion(existing, req.body.version, `پروندهٔ فروش «${existing.title}»`);
 
   const {
     title,
@@ -1002,7 +1007,7 @@ router.post('/crm/activities', authorizePermission('crm.manage'), validate(creat
 
     if (parents.leadId) {
       await tx.update(crmLeads)
-        .set({ updatedAt: nowIso })
+        .set({ updatedAt: nowIso, version: keptVersion })
         .where(eq(crmLeads.id, parents.leadId));
     }
 

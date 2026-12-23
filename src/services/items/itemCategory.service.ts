@@ -10,6 +10,7 @@ import type { CategoryRenamePlan, CategoryRenameResult } from '../../lib/items/c
 import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { categoryRenameHooks, type CategoryRenameCaller } from './categoryRenameHooks.js';
 import { assertCategoryNameAvailable, categoryNameKey, guardCategoryName, itemCategoryCondition } from './itemCategoryIdentity.js';
+import { assertRecordVersion } from '../recordVersion.js';
 
 /**
  * v9.0.204 (TD-659، B05-13، تصمیم ت۸ الف): دسته‌بندی کالا حذف نرم می‌شود (`is_deleted`، مهاجرت 0072) و ساخت، ویرایش، حذف و
@@ -103,10 +104,11 @@ export async function categoryRenamePlan(id: number, name: string, caller: Categ
  * Saves a category. A new name moves its items and, through the storefront's hook, its sales, menu links and site address
  * in the same transaction (v12, package 6); answers what the rename moved, or null when the name stayed.
  */
-export async function updateCategory(req: Request, id: number, input: CategoryInput, caller: CategoryRenameCaller): Promise<CategoryRenameResult | null> {
+export async function updateCategory(req: Request, id: number, { version, ...input }: CategoryInput & { version?: number }, caller: CategoryRenameCaller): Promise<CategoryRenameResult | null> {
   const site = categoryRenameHooks();
   const result = await guardCategoryName(input.name, () => orm.transaction(async (tx) => {
     const prev = await lockActiveCategory(tx, id);
+    assertRecordVersion(prev, version, `دسته‌بندی «${prev.name}»`);
     const next = { ...input, defaultUnit: input.defaultUnit || 'عدد' };
     const renamed = next.name !== prev.name;
     if (renamed) await assertCategoryNameAvailable(tx, next.name, id);

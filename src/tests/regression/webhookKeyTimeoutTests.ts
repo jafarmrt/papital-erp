@@ -4,6 +4,7 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { webhookSubscriptions } from '../../db/schema.js';
 import { decryptSecret } from '../../lib/secretBox.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Package 15 (events and integrations), TD-720 / B15-18: a webhook created without a key gets the server's CSPRNG key, and
@@ -22,8 +23,8 @@ export async function runWebhookKeyTimeoutTests(shouldRun: (id: string, ...extra
     const { getTestApp, getAdminSession } = await import('../fixtures/httpTestHelper.js');
     const app = await getTestApp();
     const admin = await getAdminSession();
-    const send = (method: 'post' | 'put', url: string, body: object) => request(app)[method](url)
-      .set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body);
+    const send = async (method: 'post' | 'put', url: string, body: object) => request(app)[method](url)
+      .set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(method === 'put' ? await openedNow(url, body) : body);
     const base = { targetUrl: 'https://partner-td720.example.com/hook', eventPatterns: ['*'] };
     const wrong: string[] = [];
 

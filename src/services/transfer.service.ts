@@ -3,9 +3,10 @@ import { orm, type DbExecutor } from '../db/drizzle.js';
 import { transfers } from '../db/schema.js';
 import { isDataUrl, uploadBase64ToStorage } from '../lib/storage.js';
 import { systemNowUtcIso } from '../lib/businessClock.js';
-import { BadRequestError, NotFoundError } from '../errors/customErrors.js';
+import { BadRequestError, ConflictError, NotFoundError } from '../errors/customErrors.js';
 import { logActivity } from '../lib/auditLogger.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
+import { assertRecordVersion } from './recordVersion.js';
 
 export interface SaveTransferInput {
   code: string;
@@ -13,6 +14,8 @@ export interface SaveTransferInput {
   image?: string;
   thumbnail?: string;
   notes?: string;
+  /** the version the form was opened with, null when the code had no record; undefined from a caller that is no form */
+  version?: number | null;
   user?: {
     id?: number;
     username?: string;
@@ -71,6 +74,14 @@ export class TransferService {
         [before] = await tx.select().from(transfers).where(eq(transfers.code, cleanCode)).for('update');
         if (!before) throw new NotFoundError('ترنسفر یافت نشد');
         const revived = before.isDeleted !== 0;
+        if (!revived && input.version === null) {
+          throw new ConflictError(`ترنسفر کد ${cleanCode} از پیش ثبت شده است؛ برای تغییر، آن را از فهرست باز کنید`, undefined, 'OCC_CONFLICT');
+        }
+        // a form opened on the live record does not bring back what a colleague deleted meanwhile
+        if (revived && typeof input.version === 'number') {
+          throw new ConflictError(`ترنسفر کد ${cleanCode} پس از باز شدن این فرم حذف شده است و تغییر شما ذخیره نشد`, undefined, 'OCC_CONFLICT');
+        }
+        if (!revived) assertRecordVersion(before, input.version, `ترنسفر کد ${cleanCode}`);
         const [updated] = await tx.update(transfers)
           .set({
             title: input.title !== undefined ? input.title : (revived ? `ترنسفر کد ${cleanCode}` : before.title),

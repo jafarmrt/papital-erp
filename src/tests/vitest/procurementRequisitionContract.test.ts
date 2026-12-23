@@ -56,7 +56,7 @@ describe('purchase requisition contract (TD-688)', () => {
   it('reads Persian digits and keeps the stored row id on edit', () => {
     const persian = parse({ ...reorderBody, items: [{ itemId: 7, requestedQty: '۱۲٫۵', unitPriceEstimate: '۱٬۰۰۰' }] });
     expect(persian.data?.body.items[0]).toMatchObject({ requestedQty: '12.5', unitPriceEstimate: '1000' });
-    const edit = updateRequisitionSchema.safeParse({ params: { id: '4' }, body: { items: [{ id: 'item-1791-0', itemId: 7, requestedQty: 3 }] } });
+    const edit = updateRequisitionSchema.safeParse({ params: { id: '4' }, body: { items: [{ id: 'item-1791-0', itemId: 7, requestedQty: 3 }], version: 1 } });
     expect(edit.data?.body.items?.[0]?.id).toBe('item-1791-0');
   });
 });

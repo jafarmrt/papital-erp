@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { Plus, Edit2, Trash2, Building2 } from 'lucide-react';
+import type { WarehouseForm } from '../../types';
 import { Warehouse } from '../../hooks/useSettings';
 import { InactiveWarehousesPanel } from './InactiveWarehousesPanel';
 import { DialogLayer } from '../common/DialogLayer';
@@ -98,8 +99,8 @@ interface WarehouseModalProps {
   isOpen: boolean;
   onClose: () => void;
   isEditing?: boolean;
-  whForm: { name: string; code: string };
-  setWhForm: React.Dispatch<React.SetStateAction<{ name: string; code: string }>>;
+  whForm: WarehouseForm;
+  setWhForm: React.Dispatch<React.SetStateAction<WarehouseForm>>;
   isSaving: boolean;
   onSubmit: (e: React.FormEvent) => void;
 }

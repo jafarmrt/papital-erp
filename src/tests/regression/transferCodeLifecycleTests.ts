@@ -26,7 +26,7 @@ export async function runTransferCodeLifecycleTests(shouldRun: (id: string, ...e
       .set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body);
 
     const wrong: string[] = [];
-    const created = await save({ code, title: 'td493 design', image: '/uploads/td493.webp', notes: 'td493' });
+    const created = await save({ code, title: 'td493 design', version: null, image: '/uploads/td493.webp', notes: 'td493' });
     if (created.status !== 200) throw new Error(`create answered ${created.status}: ${JSON.stringify(created.body).slice(0, 200)}`);
     const firstId = Number(created.body?.data?.id);
 
@@ -36,7 +36,7 @@ export async function runTransferCodeLifecycleTests(shouldRun: (id: string, ...e
     const read = await request(app).get(`/api/transfers/${code}`).set('Cookie', admin.cookie);
     if (read.status !== 404) wrong.push(`GET of the deleted design answered ${read.status} (image ${read.body?.data?.image})`);
 
-    const again = await save({ code, title: 'td493 again', notes: 'td493 again' });
+    const again = await save({ code, title: 'td493 again', version: null, notes: 'td493 again' });
     if (again.status !== 200) wrong.push(`saving the deleted code again answered ${again.status}: ${JSON.stringify(again.body).slice(0, 200)}`);
     const rows = await orm.select().from(transfers).where(eq(transfers.code, code));
     const live = rows.filter(r => r.isDeleted === 0);

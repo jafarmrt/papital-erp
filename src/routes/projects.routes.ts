@@ -27,6 +27,7 @@ import { MAX_PROJECT_MANAGERS } from '../lib/projects/projectManagers.js';
 import { readProjectManagers } from '../services/projects/projectManagers.js';
 import { loadProjectStepCounts } from '../services/projects/projectSteps.js';
 import { projectInventoryControlInput } from './projectInventoryControl.schemas.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 const router = Router();
 router.use(authenticateToken);
@@ -173,6 +174,7 @@ const stagePercentInput = decimalInput('درصد پیشرفت مرحله')
 
 const updateProjectStageSchema = z.object({
   body: z.object({
+    version: recordVersionInput,
     title: z.string().optional(),
     stage_order: stageOrderInput.optional(),
     status: z.enum(STAGE_STATUSES).optional(),
@@ -191,6 +193,7 @@ const updateProjectStageSchema = z.object({
 
 export interface FormattedStage {
   id?: number;
+  version?: number;
   projectId: number;
   stageOrder: number;
   title: string;
@@ -222,6 +225,7 @@ export interface FormattedStage {
 
 export interface StageLike {
   id?: number;
+  version?: number;
   projectId?: number | null;
   project_id?: number | null;
   stageOrder?: number | null;
@@ -269,6 +273,7 @@ export function formatStage(s: StageLike | null | undefined): FormattedStage | n
 
   return {
     id: s.id,
+    version: s.version,
     projectId,
     stageOrder,
     title: s.title || '',
@@ -673,7 +678,7 @@ router.put('/projects/:id/stages/:stageId', authorizePermission(...PROJECT_EDIT_
 
   const { 
     title, stage_order, status, start_date, end_date, 
-    assigned_personnel, required_resources, progress_percent, notes 
+    assigned_personnel, required_resources, progress_percent, notes, version
   } = req.body;
 
   // v9.0.365 (TD-738): ویرایش مرحله و همگام‌سازی مراحل و وضعیت پروژه در یک تراکنش زیر قفل پروژه
@@ -686,7 +691,8 @@ router.put('/projects/:id/stages/:stageId', authorizePermission(...PROJECT_EDIT_
     assignedPersonnel: assigned_personnel,
     requiredResources: required_resources,
     progressPercent: progress_percent === undefined ? undefined : Number(progress_percent),
-    notes
+    notes,
+    version
   }, { req });
 
   res.json(formatStage(updatedStage));

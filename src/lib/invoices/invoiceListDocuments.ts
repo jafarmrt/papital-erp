@@ -27,6 +27,8 @@ export interface InvoiceListLine {
 /** یک سند در لیست GET /documents (و همان سند با اقلام کامل در مودال جزئیات) */
 export interface InvoiceListDocument {
   id: number;
+  /** sent back with an edit of the notes */
+  version?: number;
   type?: string;
   status?: string;
   /** v10.0.103 (TD-1197): پیش‌نویسی که آخرین گردش کارش رد شده است */

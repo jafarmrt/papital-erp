@@ -9,6 +9,7 @@ import { resolveChequePartyAccountId } from '../../services/accounting/treasury/
 import { miscContraAccountId } from '../fixtures/treasuryParty.js';
 import { fundedBank } from '../invariants/payrollScenarios.js';
 import { TestCaseResult, makeTestCase } from '../types.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Series 10 phase 3 lane L1, package A8 (v10.0.262): treasury audit rows are written with the write's own transaction
@@ -28,7 +29,7 @@ async function adminClient() {
   const send = (r: request.Test, body: object) => r.set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body);
   return {
     post: (url: string, body: object = {}) => send(request(app).post(url), body),
-    put: (url: string, body: object = {}) => send(request(app).put(url), body),
+    put: async (url: string, body: object = {}) => send(request(app).put(url), await openedNow(url, body)),
     del: (url: string) => send(request(app).delete(url), {}),
   };
 }

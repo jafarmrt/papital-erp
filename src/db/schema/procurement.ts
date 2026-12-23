@@ -1,3 +1,4 @@
+import { recordVersion } from './recordVersion.js';
 import { pgTable, text, serial, integer, jsonb, timestamp, index, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { moneyNumeric } from './moneyColumn';
@@ -30,6 +31,7 @@ export const purchaseRequisitions = pgTable('purchase_requisitions', {
   isDeleted: integer('is_deleted').default(0),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
+  version: recordVersion(),
 }, (table) => ({
   idx_pr_code: index('idx_pr_code').on(table.code),
   idx_pr_project: index('idx_pr_project').on(table.projectId),

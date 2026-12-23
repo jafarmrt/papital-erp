@@ -7,6 +7,7 @@ import { TreasuryTransactionService } from '../../services/accounting/treasury/t
 import { WorkflowTransitionExecutor } from '../../services/workflow/workflowTransitionExecutor.js';
 import { miscContraAccountId } from '../fixtures/treasuryParty.js';
 import { TestCaseResult, makeTestCase } from '../types.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * 10.3 package 4 (accounting and treasury, xhigh): real Express routes and services on PostgreSQL, each red on v10.3.18.
@@ -31,7 +32,7 @@ export async function client() {
   return {
     get: (url: string) => request(app).get(url).set('Cookie', s.cookie),
     post: (url: string, body: object = {}) => request(app).post(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
-    put: (url: string, body: object = {}) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
+    put: async (url: string, body: object = {}) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(await openedNow(url, body)),
     delete: (url: string) => request(app).delete(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken),
   };
 }

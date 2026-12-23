@@ -19,6 +19,7 @@ import { activityEditForm, activityEditPayload } from '../lib/crm/activityEdit';
 import { lostReasonError } from '../lib/crm/leadFields';
 import { useLeadPartyQuestion } from './crm/useLeadPartyQuestion';
 import { WON_LEAD_MESSAGE, crmAssignablePersonnel } from '../lib/crm/crmScreenText';
+import { isRecordConflict } from '../lib/recordVersion';
 
 export const STAGES = [
   { key: 'lead', title: 'مخاطب اولیه', color: 'bg-slate-100 border-slate-300 text-slate-700', badge: 'bg-slate-200 text-slate-800' },
@@ -253,7 +254,7 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
 
       const saved = await sendWithPartyAnswer((partyDecision) => fetchJson(editingLead ? `/crm/leads/${editingLead.id}` : '/crm/leads', {
         method: editingLead ? 'PUT' : 'POST',
-        body: JSON.stringify({ ...payload, partyDecision })
+        body: JSON.stringify({ ...payload, partyDecision, version: editingLead?.version })
       }));
       // the seller closed the question: the form stays open with what they wrote
       if (!saved) return;
@@ -268,6 +269,7 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
       setIsLeadModalOpen(false);
       void loadAllData();
     } catch (err) {
+      if (isRecordConflict(err)) void loadAllData();
       toast.error(errorMessageOf(err) || 'خطا در ذخیره فرصت فروش');
     } finally {
       setIsSavingLead(false);
@@ -276,6 +278,11 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
 
   // v10.2 package 7 (OBS-R2-31): one stage change per file at a time; a second drop waits for the first answer
   const changingStageIds = useRef(new Set<number>());
+  // every sales read is refreshed, but a moved card waits only for the board: it moves again once the board holds its new version
+  const reloadBoard = async () => {
+    void loadAllData();
+    if (withLists) await boardQuery.refetch({ cancelRefetch: false });
+  };
   const handleStageChange = async (leadId: number, newStage: string, lost?: { lostReason: string; lostReasonNote: string }) => {
     if (changingStageIds.current.has(leadId)) return;
     const targetLead = leads.find((l) => l.id === leadId);
@@ -292,7 +299,7 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
     try {
       await fetchJson(`/crm/leads/${leadId}`, {
         method: 'PUT',
-        body: JSON.stringify({ stage: newStage, ...(lost ?? {}) })
+        body: JSON.stringify({ stage: newStage, ...(lost ?? {}), version: targetLead?.version })
       });
       setLostPromptLeadId(null);
       if (newStage === 'won') {
@@ -302,9 +309,10 @@ export function useCRMData(user: any, options: { withLists?: boolean } = {}) {
       } else {
         toast.success('مرحله فروش به‌روزرسانی شد');
       }
-      void loadAllData();
+      await reloadBoard();
     } catch (err) {
       toast.error(errorMessageOf(err) || 'خطا در تغییر مرحله فروش');
+      if (isRecordConflict(err)) await reloadBoard();
     } finally {
       changingStageIds.current.delete(leadId);
     }

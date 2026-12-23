@@ -44,6 +44,7 @@ export interface DlqStats {
 
 export interface WebhookSubscription {
   id: number;
+  version: number;
   name: string;
   targetUrl: string;
   secretKey: string;

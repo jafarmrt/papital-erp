@@ -19,9 +19,9 @@ vi.mock('react-hot-toast', () => {
   return { toast: t, default: t };
 });
 
-const weak: Role = { id: 11, name: 'کارمند فروش', code: 'branch_sales', description: '', permissions: ['customers.view'], isSystem: 0 };
-const strong: Role = { id: 12, name: 'مدیر مالی شعبه', code: 'branch_cfo', description: '', permissions: ['accounting.view', 'accounting.vouchers'], isSystem: 0 };
-const own: Role = { id: 13, name: 'مدیر کاربران شعبه', code: 'branch_admin', description: '', permissions: ['users.manage', 'roles.manage', 'customers.view'], isSystem: 0 };
+const weak: Role = { id: 11, version: 1, name: 'کارمند فروش', code: 'branch_sales', description: '', permissions: ['customers.view'], isSystem: 0 };
+const strong: Role = { id: 12, version: 1, name: 'مدیر مالی شعبه', code: 'branch_cfo', description: '', permissions: ['accounting.view', 'accounting.vouchers'], isSystem: 0 };
+const own: Role = { id: 13, version: 1, name: 'مدیر کاربران شعبه', code: 'branch_admin', description: '', permissions: ['users.manage', 'roles.manage', 'customers.view'], isSystem: 0 };
 const me: User = { id: 7, username: 'branch_admin_user', full_name: 'مدیر کاربران', role: own.code };
 const listedUsers = [
   { id: 7, username: me.username, full_name: me.full_name, role: own.code },

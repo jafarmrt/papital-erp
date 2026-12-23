@@ -25,6 +25,7 @@ import { taskImportCounts, type TaskImportPreview } from '../lib/piecework/taskI
 import { applyTaskImport, planTaskImport, previewOfTaskImport, type TaskImportFile } from './piecework/taskExcelImport.js';
 import { recordTaskRateHistory } from './piecework/taskRateHistory.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
+import { assertRecordVersion, recordVersionConflict } from './recordVersion.js';
 
 // خواندن‌ها و چرخه فیش حقوقی در src/services/piecework/ (لایه سرویس روت piecework.routes.ts)
 export { PieceworkReadService, type TaskListFilters, type WorkLogListFilters } from './piecework/pieceworkRead.service.js';
@@ -51,6 +52,7 @@ export interface UpdatePieceworkTaskInput {
   unit?: string;
   description?: string;
   isActive?: boolean;
+  version?: number;
   reason?: string;
   userId?: number;
   username?: string;
@@ -171,6 +173,8 @@ export class PieceworkService {
       if (!existing) {
         throw new NotFoundError('عنوان کاری یافت نشد');
       }
+
+      assertRecordVersion(existing, input.version, `عنوان کاری «${existing.title}»`);
 
       const oldRate = money(existing.defaultRate ?? 0);
       const requestedRate = requireTaskRate(input.defaultRate);
@@ -508,21 +512,23 @@ export class PieceworkService {
    */
   static async updateCategory(
     idOrName: string | number,
-    data: { name: string; description?: string },
+    data: { name: string; description?: string; version?: number | null },
     executor: DbExecutor = orm
   ): Promise<{ id: number | null; name: string }> {
     const newName = String(data.name).trim();
     if (!newName) {
       throw new BadRequestError('نام دسته‌بندی الزامی است');
     }
+    if (executor === orm) return idempotentTransaction(tx => PieceworkService.updateCategory(idOrName, data, tx));
 
     let oldName = '';
     let targetId: number | null = null;
 
     if (!isNaN(Number(idOrName)) && Number(idOrName) > 0) {
       const numId = Number(idOrName);
-      const [existing] = await executor.select().from(taskCategories).where(eq(taskCategories.id, numId));
+      const [existing] = await executor.select().from(taskCategories).where(eq(taskCategories.id, numId)).for('update');
       if (existing) {
+        assertRecordVersion(existing, data.version, `دسته‌بندی «${existing.name}»`);
         oldName = existing.name;
         targetId = existing.id;
         await executor.update(taskCategories).set({
@@ -532,8 +538,11 @@ export class PieceworkService {
       }
     } else {
       oldName = decodeURIComponent(String(idOrName)).trim();
-      const [existingByName] = await executor.select().from(taskCategories).where(eq(taskCategories.name, oldName));
+      const [existingByName] = await executor.select().from(taskCategories).where(eq(taskCategories.name, oldName)).for('update');
       if (existingByName) {
+        // a deleted record is not in the list: its name comes from the titles that still use it (version null), and the save revives it
+        const unseen = existingByName.isDeleted === 1 && data.version === null;
+        if (!unseen) assertRecordVersion(existingByName, data.version, `دسته‌بندی «${existingByName.name}»`);
         targetId = existingByName.id;
         await executor.update(taskCategories).set({
           name: newName,
@@ -541,6 +550,10 @@ export class PieceworkService {
           isDeleted: 0
         }).where(eq(taskCategories.id, existingByName.id));
       } else {
+        // a name with no record is in the list only while a title uses it; none left: a colleague renamed it meanwhile
+        const titles = await executor.select({ id: pieceworkTasks.id }).from(pieceworkTasks)
+          .where(eq(pieceworkTasks.category, oldName)).orderBy(pieceworkTasks.id).for('update');
+        if (data.version !== undefined && titles.length === 0) throw recordVersionConflict(`دسته‌بندی «${oldName}»`, { expectedVersion: data.version });
         const [inserted] = await executor.insert(taskCategories).values({
           name: newName,
           description: data.description ? String(data.description).trim() : ''
