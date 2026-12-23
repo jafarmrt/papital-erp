@@ -212,7 +212,7 @@ async function receiptsWithPurchaseRef(tx: DbExecutor, ids: number[]): Promise<S
   return new Set(found.map(f => Number(f.id)));
 }
 
-/** A foreign receipt that names an invoice of its customer in another currency does not go to another invoice without a word */
+/** A receipt that names an invoice of its customer in another currency does not go to another invoice without a word */
 async function assertNamedInvoiceCurrency(tx: DbExecutor, row: TreasuryImportRow, invoiceId: number, currency: string): Promise<void> {
   const [invoice] = await tx.select({ partyId: documents.partyId, currency: documents.currency }).from(documents).where(eq(documents.id, invoiceId));
   const invoiceCurrency = (invoice?.currency ?? '').trim().toUpperCase() || 'IRR';
@@ -248,7 +248,7 @@ async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate:
     .orderBy(asc(documents.date), asc(documents.id));
   // tool 3: a receipt that names a past sales invoice by its Excel number settles that invoice first
   const named = isReceipt ? await invoiceOfExcelRef(tx, row.invoiceRef) : null;
-  if (named !== null && currency !== 'IRR') await assertNamedInvoiceCurrency(tx, row, named, currency);
+  if (named !== null) await assertNamedInvoiceCurrency(tx, row, named, currency);
   if (named !== null) candidates.sort((a, b) => Number(b.id === named) - Number(a.id === named));
   if (!isReceipt) {
     // tool 6: a receipt that carries a supplier invoice number waits for the payment row that names it, so a payment

@@ -400,5 +400,16 @@ async function reservedStockCase(ctx: Ctx): Promise<string> {
   const [enough, broken] = [await at(8), await at(1)];
   if (enough.notes.length > 0 || enough.action !== 'update') throw new Error(`a decrease to the reserved 8: ${JSON.stringify(enough)}`);
   if (broken.action !== 'update' || !broken.notes.join().includes(document.refNumber)) throw new Error(`a decrease to 1 does not name ${document.refNumber}: ${JSON.stringify(broken)}`);
+
+  // the proforma takes from its own warehouse: stock of another one does not cover it, whatever the total says
+  const [main, second] = [await mainWarehouse(), await createTestWarehouse()];
+  await move(item, 'in', 10, second.code);
+  const row = await exportedRow(ctx, item);
+  const columnOf = (wh: { name: string }) => Object.keys(row).find(k => k.startsWith('موجودی انبار') && k.includes(wh.name))!;
+  const split = async (inMain: number, inSecond: number) => (await previewOf(ctx, [{ ...row, [columnOf(main)]: inMain, [columnOf(second)]: inSecond, 'موجودی کل': inMain + inSecond }]))[0];
+  for (const [inMain, inSecond, breaks] of [[1, 10, true], [0, 20, true], [8, 10, false], [10, 0, false]] as const) {
+    const told = await split(inMain, inSecond);
+    if (told.action !== 'update' || told.notes.join().includes(document.refNumber) !== breaks) throw new Error(`${inMain} in the warehouse of the proforma and ${inSecond} in the other: ${JSON.stringify(told)}`);
+  }
   return broken.notes.join(' ');
 }

@@ -295,6 +295,10 @@ export async function runHistoryImportTreasuryV11Tests(shouldRun: ShouldRun): Pr
       await orm.insert(historyImportRefs).values({ kind: 'sales_invoice', excelRef: '61', documentId: rialInvoice });
       const named = await post(admin, [{ rowNo: 9, sheet: SHEET, date: '1405-02-12', kind: 'receipt', bankAccountId: euro, amount: '10', rate: '1800000', partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true, invoiceRef: '61' }], false);
       if (rowOf(named, 9)?.status !== 'error' || !rowOf(named, 9)?.message?.includes('ارز فاکتور «61»')) problems.push(`a euro receipt that names the rial invoice: ${JSON.stringify(named.rows)}`);
+      // and the other way: a rial receipt that names the euro invoice does not pay the rial one
+      await orm.insert(historyImportRefs).values({ kind: 'sales_invoice', excelRef: '62', documentId: euroInvoice });
+      const namedEuro = await post(admin, [{ rowNo: 10, sheet: SHEET, date: '1405-02-12', kind: 'receipt', bankAccountId: rial, amount: '500000', partyType: 'customer', partyId: w.customer.id, partyName: w.customer.name, settleOldest: true, invoiceRef: '62' }], false);
+      if (rowOf(namedEuro, 10)?.status !== 'error' || !rowOf(namedEuro, 10)?.message?.includes('ارز فاکتور «62»')) problems.push(`a rial receipt that names the euro invoice: ${JSON.stringify(namedEuro.rows)}`);
       // the cell of a rial row is sent as written and never read
       const remark = await post(admin, [{ ...file()[3], rowNo: 8, date: '1405-02-11', rate: 'یادداشت '.repeat(20) }], false);
       if (rowOf(remark, 8)?.status !== 'ok') problems.push(`a remark in the rate cell of a rial row: ${JSON.stringify(remark.rows)}`);

@@ -8,6 +8,7 @@ import { ITEM_WAC_COLUMN } from '../../lib/items/excelPriceColumns.js';
 import { ITEM_IMPORT_DENIED_MESSAGES, ITEM_IMPORT_OPENING_DENIED_MESSAGE, type ItemImportPermissions } from '../../lib/items/itemImportPermissions.js';
 import type { ItemImportAction, ItemImportChange, ItemImportPreview } from '../../lib/items/itemImportPreview.js';
 import { nearestCategory } from '../../lib/items/nearestCategory.js';
+import { reservedByWarehouse } from '../../lib/inventory/warehouseSellable.js';
 import { formatPersianDateTime } from '../../utils/dateUtils.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
 import { withCodeCard } from '../media/productCardWrite.js';
@@ -54,7 +55,7 @@ export interface ItemImportReads {
   reservations(tx: DbExecutor, itemIds: number[]): Promise<Array<{
     itemId?: number;
     totalReservedQty: number;
-    reservations: Array<{ sourceRef?: string | null; sourceTitle: string; reservedQty: number }>;
+    reservations: Array<{ sourceRef?: string | null; sourceTitle: string; reservedQty: number; warehouseCode?: string | null }>;
   }>>;
 }
 
@@ -374,24 +375,41 @@ function rowsByItem(rows: readonly Row[], index: ImportItemIndex, rowNumber: (i:
   return keys.map(key => byItem.get(key) ?? []);
 }
 
-/** M3: a decrease below what is reserved is still a count, but the user reads whose reservation it breaks */
+/**
+ * M3: a decrease below what is reserved is still a count, but the user reads whose reservation it breaks. A sales proforma
+ * takes from its own warehouse (AGENTS.md §4.6), so a lowered warehouse is judged alone when the total still covers them all.
+ */
 async function noteBrokenReservations(ctx: PlanContext, plans: readonly ItemRowPlan[]): Promise<void> {
   const totalOf = (plan: ItemRowPlan) => (ctx.stocks.get(plan.item?.id ?? 0)?.total ?? 0) + plan.stock.reduce((sum, s) => sum + s.diff, 0);
+  const n = (quantity: number) => formatPersianNumber(quantity, 4);
   const lowered = plans.filter(p => p.item && p.stock.some(s => s.diff < 0));
   if (lowered.length === 0) return;
   const summaries = await ctx.reads.reservations(ctx.tx, lowered.map(p => p.item!.id));
   const reserved = new Map(summaries.map(s => [Number(s.itemId), s]));
   for (const plan of lowered) {
     const summary = reserved.get(plan.item!.id);
-    if (!summary || summary.totalReservedQty <= totalOf(plan)) continue;
-    const holders = summary.reservations.map(r => `«${r.sourceRef || r.sourceTitle}» (${formatPersianNumber(r.reservedQty, 4)})`).join('، ');
-    plan.notes.push(`موجودی از مقدار رزروشده (${formatPersianNumber(summary.totalReservedQty, 4)}) کمتر می‌شود و این رزروها می‌شکند: ${holders}.`);
+    if (!summary) continue;
+    const holders = (list: typeof summary.reservations) => list.map(r => `«${r.sourceRef || r.sourceTitle}» (${n(r.reservedQty)})`).join('، ');
+    if (summary.totalReservedQty > totalOf(plan)) {
+      plan.notes.push(`موجودی از مقدار رزروشده (${n(summary.totalReservedQty)}) کمتر می‌شود و این رزروها می‌شکند: ${holders(summary.reservations)}.`);
+      continue;
+    }
+    const byWarehouse = reservedByWarehouse(summary.reservations);
+    for (const { whCode, diff } of plan.stock.filter(s => s.diff < 0)) {
+      const held = byWarehouse[whCode] ?? 0;
+      if (held <= (ctx.stocks.get(plan.item!.id)?.byCode[whCode] ?? 0) + diff) continue;
+      const name = ctx.whs.find(w => w.code === whCode)?.name ?? whCode;
+      plan.notes.push(`موجودی انبار «${name}» از مقدار رزروشدهٔ همان انبار (${n(held)}) کمتر می‌شود و این رزروها می‌شکند: ${holders(summary.reservations.filter(r => r.warehouseCode === whCode))}.`);
+    }
   }
 }
 
 export async function planItemFile(tx: DbExecutor, rows: Row[], options: ItemImportPlanOptions, reads: ItemImportReads): Promise<ItemRowPlan[]> {
   const whs = await tx.select().from(warehouses).orderBy(asc(warehouses.id));
   const keys = rows.map(rowCodeAndName);
+  // before the items, as a category rename locks them: a category the file names is not renamed until its rows are written
+  const readCategories = tx.select({ name: categories.name }).from(categories).where(eq(categories.isDeleted, 0)).orderBy(asc(categories.id));
+  const categoryNames = (await (options.lock ? readCategories.for('share') : readCategories)).map(c => c.name);
   const index = await ImportItemIndex.load(tx, keys.map(k => k.code), keys.map(k => k.name), { lock: options.lock });
   const rowNumber = (i: number) => options.rowNumbers?.[i] ?? i + 2;
   const sameItem = rowsByItem(rows, index, rowNumber);
@@ -407,7 +425,7 @@ export async function planItemFile(tx: DbExecutor, rows: Row[], options: ItemImp
     reads,
     stocks: await reads.stocks(tx, itemIds),
     prices: await readPrices(tx, itemIds, options.lock),
-    categoryNames: (await tx.select({ name: categories.name }).from(categories).where(eq(categories.isDeleted, 0)).orderBy(asc(categories.id))).map(c => c.name),
+    categoryNames,
   };
   const plans: ItemRowPlan[] = [];
   for (let i = 0; i < rows.length; i++) plans.push(await planRow(ctx, rows[i], rowNumber(i), sameItem[i]));
