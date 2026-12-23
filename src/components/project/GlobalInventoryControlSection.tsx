@@ -1,7 +1,7 @@
 import { Boxes, Plus, Trash2, Scale, AlertCircle, CheckCircle2, FilePlus } from 'lucide-react';
 import { ProjectInventoryControlSectionData, Item } from '../../types';
 import { COMMON_UNITS } from './projectInventoryUtils';
-import { buildSectionPurchaseList } from './projectPurchaseList';
+import { buildSectionPurchaseList, type ProjectShortages } from './projectPurchaseList';
 import { MATERIAL_QTY_PLACES, rowConvertedQty } from '../../lib/projects/materialQuantity';
 import { findProjectItemMatch } from '../../lib/projects/projectItemMatch';
 import { formatPersianNumber, toPersianDigits } from '../../utils';
@@ -14,6 +14,7 @@ interface GlobalInventoryControlSectionProps {
   warehouseItems: Item[];
   /** v10.2.3 (TD-1290): موجودی آزاد و وضعیت خودکار هر ردیف با قاعدهٔ ثبت نهایی */
   availability: MaterialAvailabilityView;
+  lacking: ProjectShortages;
   /** v10.0.162 (TD-1211): left out for a reader without `projects.edit`, so the add buttons are not shown */
   handleOpenAddMaterialModal?: (secIdx: number, prodId?: string) => void;
   handleOpenChangeMaterialModal: (secIdx: number, itemId: string, prodId?: string, gIdx?: number) => void;
@@ -30,6 +31,7 @@ export function GlobalInventoryControlSection({
   sections,
   warehouseItems,
   availability,
+  lacking,
   handleOpenAddMaterialModal,
   handleOpenChangeMaterialModal,
   handleOpenUnitConversionModal,
@@ -122,7 +124,7 @@ export function GlobalInventoryControlSection({
               }
             });
             // v10.2.3 (TD-1290): the button counts the lines the order window gets, one per item of the section
-            const purchaseLineCount = handlePurchaseSection ? buildSectionPurchaseList(sec, originalIdx, warehouseItems, availability).length : 0;
+            const purchaseLineCount = handlePurchaseSection ? buildSectionPurchaseList(sec, originalIdx, warehouseItems, availability, lacking).length : 0;
 
             return (
               <div 

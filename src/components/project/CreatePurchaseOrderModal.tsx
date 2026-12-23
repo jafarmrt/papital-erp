@@ -15,7 +15,7 @@ import { ProjectDirectOrderFields } from './ProjectDirectOrderFields';
 import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { findProjectItemMatch } from '../../lib/projects/projectItemMatch';
 import { MATERIAL_QTY_PLACES } from '../../lib/projects/materialQuantity';
-import { sameUnit } from '../../lib/units/standardUnits';
+import { quantityInUnit, sameUnit } from '../../lib/units/standardUnits';
 import { purchaseQtyInUnit, purchaseQtyOf } from './projectPurchaseList';
 import { SearchableSelect } from '../SearchableSelect';
 import { DecimalInput } from '../common/DecimalInput';
@@ -44,20 +44,27 @@ interface OrderItemRow {
   unit: string;
   /** the project's need in the unit the material is written in, when that is another unit */
   needText: string;
+  /** the size of the two units, when the row's stored conversion says something else */
+  rateWarning: string;
   unitPrice: number;
   donated?: boolean;
   isSelected: boolean;
 }
 
 /** v12 full review, package 5: the order's quantity and unit of a purchase line for the stock item it is bought as */
-function orderQuantity(line: PurchaseListItem, item: Item | undefined): Pick<OrderItemRow, 'quantity' | 'unit' | 'needText'> {
+function orderQuantity(line: PurchaseListItem, item: Item | undefined): Pick<OrderItemRow, 'quantity' | 'unit' | 'needText' | 'rateWarning'> {
   const need = purchaseQtyOf(line);
   const itemUnit = String(item?.unit ?? '').trim() || need.unit;
   const own = { qty: line.toPurchaseQty, unit: line.unit };
+  const quantity = purchaseQtyInUnit(line, itemUnit) || null;
+  const bySize = quantityInUnit(own.qty, own.unit, itemUnit);
+  const contradicts = quantity !== null && bySize !== null && Math.abs(bySize - quantity) > Math.max(0.001, bySize * 0.01);
+  const amount = (qty: number, unit: string) => `${formatPersianNumber(qty, MATERIAL_QTY_PLACES)} ${unit}`;
   return {
-    quantity: purchaseQtyInUnit(line, itemUnit) || null,
+    quantity,
+    rateWarning: contradicts ? `ضریب تبدیل این ردیف درست نیست: ${amount(own.qty, own.unit)} برابر ${amount(bySize, itemUnit)} است. مقدار خرید را اصلاح کنید.` : '',
     unit: itemUnit,
-    needText: sameUnit(own.unit, itemUnit) ? '' : `${formatPersianNumber(own.qty, MATERIAL_QTY_PLACES)} ${own.unit}`,
+    needText: sameUnit(own.unit, itemUnit) ? '' : amount(own.qty, own.unit),
   };
 }
 
@@ -149,7 +156,7 @@ export function CreatePurchaseOrderModal({
     setOrderRows(prev => prev.map((r, i) => {
       if (i !== index) return r;
       const line = purchaseList.find(l => l.id === r.id);
-      const ordered = line ? orderQuantity(line, selectedItem) : { quantity: null, unit: selectedItem.unit, needText: '' };
+      const ordered = line ? orderQuantity(line, selectedItem) : { quantity: null, unit: selectedItem.unit, needText: '', rateWarning: '' };
       return {
         ...r,
         ...ordered,
@@ -462,6 +469,7 @@ export function CreatePurchaseOrderModal({
                               نیاز پروژه {row.needText} است{row.quantity === null ? `؛ مقدار خرید را به ${row.unit} بنویسید` : ''}
                             </p>
                           )}
+                          {row.rateWarning && <p role="alert" className="mt-1 text-xs font-bold text-rose-700">{row.rateWarning}</p>}
                         </td>
                         <td className="p-2.5 text-center">
                           <FinancialAmountInput

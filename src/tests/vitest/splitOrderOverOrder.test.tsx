@@ -80,4 +80,37 @@ describe('split order quantities with decimals', () => {
     const [group] = sentBody().orderGroups as Array<{ items: Array<{ quantity: number; unit: string }> }>;
     expect(group.items).toMatchObject([{ quantity: 2.5, unit: 'عدد' }]);
   });
+
+  it('keeps the zeros before a small quantity: 0.04 is not 4', async () => {
+    for (const text of ['0.04', '۰٫۰۴', '0.005', '1.05']) {
+      fetchJson.mockClear();
+      renderModal();
+      fireEvent.change(screen.getByLabelText('تامین‌کننده'), { target: { value: 'تامین‌کننده الف' } });
+      const quantity = screen.getByLabelText<HTMLInputElement>('مقدار خرید سنگ فیروزه در بسته ۱');
+      fireEvent.change(quantity, { target: { value: '' } });
+      expect(quantity.value).toBe('');
+      for (const key of text) fireEvent.change(quantity, { target: { value: quantity.value + key } });
+      submit();
+      await vi.waitFor(() => expect(fetchJson).toHaveBeenCalledTimes(1));
+      const [group] = sentBody().orderGroups as Array<{ items: Array<{ quantity: number }> }>;
+      expect(group.items[0].quantity).toBe(Number(text.replace('۰٫۰۴', '0.04')));
+      cleanup();
+    }
+  });
+});
+
+// v12: the item's unit was renamed after the approval; the form says so, takes the quantity in the new unit and sends that unit
+describe('split order of an item whose unit changed after the approval', () => {
+  it('shows the unit the server names and sends it with the next submit', async () => {
+    fetchJson.mockRejectedValueOnce(Object.assign(new Error('واحد عوض شده'), { code: 'PURCHASE_UNIT_MISMATCH', details: { items: [{ itemId: 9, unit: 'عدد', itemUnit: 'بسته' }] } }));
+    renderModal();
+    fireEvent.change(screen.getByLabelText('تامین‌کننده'), { target: { value: 'تامین‌کننده الف' } });
+    submit();
+    await screen.findByText(/واحد این کالا اکنون «بسته» است/);
+    fireEvent.change(screen.getByLabelText('مقدار خرید سنگ فیروزه در بسته ۱'), { target: { value: '3' } });
+    submit();
+    await vi.waitFor(() => expect(fetchJson).toHaveBeenCalledTimes(2));
+    const body = JSON.parse(String((fetchJson.mock.calls[1][1] as { body: string }).body)) as { orderGroups: Array<{ items: unknown[] }> };
+    expect(body.orderGroups[0].items).toMatchObject([{ quantity: 3, unit: 'بسته' }]);
+  });
 });

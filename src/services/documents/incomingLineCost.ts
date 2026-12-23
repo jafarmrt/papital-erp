@@ -29,9 +29,28 @@ export interface DonatedLineInput {
 
 const lineIsFree = (line: DonatedLineInput): boolean => !netLineUnitPrice(line.unitPrice, line.quantity, line.discount).isPositive();
 
+/** A line of a receipt or purchase whose net price is zero */
+export const isFreeIncomingLine = (docType: string, line: DonatedLineInput): boolean => DONATED_LINE_TYPES.has(docType) && lineIsFree(line);
+
+/**
+ * v12: the items whose «کالای اهدایی» an edit keeps when it says nothing about it: every line the item had was donated, and
+ * the edit has no more free lines of it. Otherwise a priced line that loses its price, or a line added beside the donated
+ * one, would take a mark nobody gave it.
+ */
+export function donatedItemsKept(
+  docType: string, before: ReadonlyArray<{ itemId: number; donated: number }>,
+  after: ReadonlyArray<Omit<DonatedLineInput, 'unitPrice'> & { unitPrice?: DecimalValue | null; unit_price?: DecimalValue | null }>,
+): ReadonlySet<number> {
+  const freeAfter = (itemId: number) => after.filter(line => Number(line.itemId) === itemId
+    && isFreeIncomingLine(docType, { ...line, unitPrice: line.unit_price ?? line.unitPrice ?? 0 })).length;
+  const linesOf = (itemId: number) => before.filter(line => line.itemId === itemId);
+  return new Set(before.map(line => line.itemId)
+    .filter(itemId => linesOf(itemId).every(line => line.donated === 1) && freeAfter(itemId) <= linesOf(itemId).length));
+}
+
 /** v12: the lines a user has to say are donated: priced zero on a receipt or purchase, and not said to be donated yet */
 export const linesAwaitingDonatedConfirmation = <T extends DonatedLineInput>(docType: string, lines: readonly T[]): T[] =>
-  (DONATED_LINE_TYPES.has(docType) ? lines.filter(line => !line.donated && lineIsFree(line)) : []);
+  lines.filter(line => !line.donated && isFreeIncomingLine(docType, line));
 
 /**
  * v12: «کالای اهدایی» is said only of a zero-price line of a receipt or purchase; the same line with a price, or on another
@@ -84,7 +103,9 @@ export async function assertIncomingLinesHaveCost(tx: DbExecutor, docType: strin
     const unsaid = rows.filter(row => unsaidIds.has(row.id)).sort((a, b) => a.id - b.id);
     if (unsaid.length === 0) return;
     throw new ValidationError(
-      `بهای ${namesOf(unsaid)}${refNumber ? ` در سند «${refNumber}»` : ''} صفر است. اگر رایگان دریافت شده است، گزینه «کالای اهدایی» را برای آن بزنید؛ وگرنه بهای خرید آن را وارد کنید.`,
+      refNumber
+        ? `بهای ${namesOf(unsaid)} در سند «${refNumber}» صفر است. اگر رایگان دریافت شده است، سفارش را در «خرید و تدارکات» با «تایید و تحویل به انبار» تحویل بگیرید و آنجا «کالای اهدایی» را بزنید؛ وگرنه سفارش را ابطال و با قیمت خرید دوباره صادر کنید.`
+        : `بهای ${namesOf(unsaid)} صفر است. اگر رایگان دریافت شده است، گزینه «کالای اهدایی» را برای آن بزنید؛ وگرنه بهای خرید آن را وارد کنید.`,
       detailsOf(unsaid), 'ZERO_PRICE_NOT_DONATED',
     );
   }

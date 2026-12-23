@@ -27,7 +27,7 @@ import { resolveServiceCharge } from './documentServiceCharge.js';
 import { assertLineDiscountsWithinAmount } from './lineDiscount.js';
 import { resolveDocumentExchangeRate, stockUnitPriceInIrr } from './documentExchangeRate.js';
 import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
-import { assertDonatedLinesAreFree, assertIncomingLinesHaveCost, linesAwaitingDonatedConfirmation } from './incomingLineCost.js';
+import { assertDonatedLinesAreFree, assertIncomingLinesHaveCost, donatedItemsKept, isFreeIncomingLine } from './incomingLineCost.js';
 import { assertStandaloneProductionReceipt } from './standaloneProductionReceipt.js';
 import { assertReturnWithinSold, parseReturnOfDocumentId, resolveSalesReturnUnitCosts } from './salesReturnCost.js';
 import { enforceReturnInvoiceTerms } from './salesReturnPrice.js';
@@ -302,8 +302,7 @@ export class DocumentCreationService {
         // V6.0.21 (TD-157): Soft-delete old line items instead of physical hard delete (RULE 09)
         const replaced = await tx.update(documentItems).set({ isDeleted: 1 }).where(and(eq(documentItems.documentId, id), eq(documentItems.isDeleted, 0)))
           .returning({ itemId: documentItems.itemId, donated: documentItems.donated });
-        // v12: an edit that says nothing about it keeps «کالای اهدایی» of an item whose line is still free
-        const wasDonated = new Set(replaced.filter(row => row.donated === 1).map(row => row.itemId));
+        const keepsDonated = donatedItemsKept(existingDoc.type, replaced, lines);
 
         const docLocation = location ? String(location).trim() : '';
         const resolveWh = await createWarehouseResolver(tx);
@@ -323,7 +322,6 @@ export class DocumentCreationService {
             throw new ValidationError(`قیمت واحد برای کالای با شناسه ${itemId} نمی‌تواند منفی یا نامعتبر باشد.`);
           }
 
-          const unsaid = { itemId, quantity: qty, unitPrice: price, discount: disc };
           lineRows.push({
             documentId: id,
             itemId: Number(itemId),
@@ -331,7 +329,7 @@ export class DocumentCreationService {
             unitPrice: money(price),
             discount: money(disc),
             location: targetLoc,
-            donated: Number(item.donated ?? (wasDonated.has(Number(itemId)) && linesAwaitingDonatedConfirmation(existingDoc.type, [unsaid]).length > 0)),
+            donated: Number(item.donated ?? (keepsDonated.has(Number(itemId)) && isFreeIncomingLine(existingDoc.type, { itemId, quantity: qty, unitPrice: price, discount: disc }))),
           });
         }
         assertDonatedLinesAreFree(existingDoc.type, lineRows.map(row => ({ ...row, unitPrice: row.unitPrice ?? 0 })));

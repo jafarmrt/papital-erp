@@ -158,6 +158,16 @@ async function donatedCase(h: Harness, wrong: string[]): Promise<string> {
   answered(wrong, 'finalize with the confirmation', await h.put(`/api/documents/${draft}/finalize`, { donatedItemIds: [bead.id] }), 200);
   if (String(await donatedOf(h, draft)) !== '1') wrong.push('the confirmation while finalizing was not stored');
 
+  // the mark belongs to the lines the user named: a priced line of the same item that loses its price is asked about, and so
+  // is a free line added beside a donated one
+  for (const [before, after] of [[[0, 700], [0, 0]], [[0], [0, 0]]]) {
+    const linesOf = (prices: number[], named: boolean) => prices.map((price, i) => ({ itemId: bead.id, quantity: 2 + i, unit_price: price, ...(named && price === 0 ? { donated: true } : {}) }));
+    const mixed = docIdOf(await directReceipt(h, f, linesOf(before, true), { status: 'draft' }));
+    const at = Number((await h.q(`SELECT version FROM documents WHERE id = $1`, [mixed]))[0]?.version);
+    answered(wrong, 'edit a draft of two lines', await h.put(`/api/documents/${mixed}`, { version: at, items: linesOf(after, false) }), 200);
+    refused(wrong, `finalize prices ${String(before)} → ${String(after)}`, await h.put(`/api/documents/${mixed}/finalize`, {}), 'ZERO_PRICE_NOT_DONATED');
+  }
+
   // purchase order
   const issue = async (line: Record<string, unknown>, item = bead) => {
     const req = await approvedRequisition(h, f, [formRow(item, 4, 0)]);
@@ -184,8 +194,9 @@ async function donatedCase(h: Harness, wrong: string[]): Promise<string> {
   if (listed.data?.[0]?.items[0]?.donated !== false) wrong.push(`the order list reads ${JSON.stringify(listed.data?.[0]?.items[0])}`);
   const before = await f.stock(bead.id);
   refused(wrong, 'deliver an older order', await f.deliver(older.docId), 'ZERO_PRICE_NOT_DONATED', [bead.name]);
-  refused(wrong, 'receive action on an older order', await f.action(older.reqId, 'receive_items').then(r => ({ status: r.status, body: r })), 'ZERO_PRICE_NOT_DONATED');
+  refused(wrong, 'receive action on an older order', await f.action(older.reqId, 'receive_items').then(r => ({ status: r.status, body: r })), 'ZERO_PRICE_NOT_DONATED', ['تایید و تحویل به انبار']);
   refused(wrong, 'confirm another item', await h.post(`/api/procurement/orders/${older.docId}/deliver`, { donatedItemIds: [uncosted.id] }), 'ZERO_PRICE_NOT_DONATED');
+  answered(wrong, 'an order id beyond the range', await h.post('/api/procurement/orders/99999999999/deliver', {}), 400);
   if (await f.docStatus(older.docId) !== 'draft' || await f.stock(bead.id) !== before) wrong.push('a refused delivery changed the order or the stock');
   answered(wrong, 'deliver with the confirmation', await h.post(`/api/procurement/orders/${older.docId}/deliver`, { donatedItemIds: [bead.id] }), 200);
   if (await f.stock(bead.id) !== before + 4 || String(await donatedOf(h, older.docId)) !== '1') wrong.push(`after the confirmed delivery: stock ${await f.stock(bead.id)}, marks ${String(await donatedOf(h, older.docId))}`);

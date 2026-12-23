@@ -204,6 +204,16 @@ function sectionNeeds(sec: ProjectInventoryControlSectionData, products: Project
   return [];
 }
 
+/** What the whole project still lacks of each material, by the key of its group */
+export type ProjectShortages = ReadonlyMap<string, number>;
+
+export function projectShortages(
+  sections: ProjectInventoryControlSectionData[], products: ProjectProductItem[], warehouseItems: Item[], availability: MaterialAvailabilityView
+): ProjectShortages {
+  const needs = sections.flatMap(sec => sectionNeeds(sec, products));
+  return new Map(groupNeeds(needs, warehouseItems, availability).map(g => [g.key, groupStock(g).left]));
+}
+
 /** «لیست نهایی خرید و تامین»: every short material of the project once per unit, then the rows added by hand */
 export const buildConsolidatedPurchaseList = (
   sections: ProjectInventoryControlSectionData[],
@@ -253,7 +263,8 @@ export function buildSectionPurchaseList(
   sec: ProjectInventoryControlSectionData | undefined,
   secIdx: number,
   warehouseItems: Item[],
-  availability: MaterialAvailabilityView
+  availability: MaterialAvailabilityView,
+  lacking?: ProjectShortages
 ): PurchaseListItem[] {
   const title = sec?.title || 'بخش کنترل';
   const needs = (sec?.globalItems || []).map((row, gIdx): NeedRow => (
@@ -285,7 +296,10 @@ export function buildSectionPurchaseList(
       continue;
     }
     const stock = groupStock(g);
-    if (stock.short) add(g.rows, sumOf(g.rows.map(r => r.legacyNeed)), stock.left, stock.stock, stock.issued);
+    const need = sumOf(g.rows.map(r => r.legacyNeed));
+    // rows the finalize does not count yet: another section may have taken the free stock this one was measured against
+    const shared = g.rows.some(r => r.state.kind === 'unit_mismatch') ? Math.min(lacking?.get(g.key) ?? 0, need) : 0;
+    if (stock.short || shared > 0) add(g.rows, need, Math.max(stock.left, shared), stock.stock, stock.issued);
   }
   return lines;
 }

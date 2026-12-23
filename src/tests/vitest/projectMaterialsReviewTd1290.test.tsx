@@ -89,13 +89,13 @@ describe('section purchase order groups the rows of one item (TD-1290 review F1)
       warehouseItems: items(), handleOpenChangeMaterialModal: vi.fn(), handleOpenUnitConversionModal: vi.fn(), handleRemoveItemFromSection: vi.fn(),
       handleUpdateGlobalItem: vi.fn(), handleRemoveSectionOnTheFly: vi.fn(), handleUpdateSectionDescription: vi.fn(), handlePurchaseSection: onPurchase,
     };
-    const { unmount } = render(<GlobalInventoryControlSection sections={secs} availability={viewOf(secs, figures(10))} {...props} />, { wrapper: QueryWrapper });
+    const { unmount } = render(<GlobalInventoryControlSection sections={secs} availability={viewOf(secs, figures(10))} lacking={new Map()} {...props} />, { wrapper: QueryWrapper });
     fireEvent.click(screen.getByText(SECTION_ORDER_ONE));
     expect(onPurchase).toHaveBeenCalledWith(0);
     unmount();
     // a stored «needs purchase» status with the stock covering the need: the button no longer opens an empty order
     const stale = [globalSec('a', [glueRow(0, 4, { status: 'needs_procurement' })])];
-    render(<GlobalInventoryControlSection sections={stale} availability={viewOf(stale, null, 'loading')} {...props} />, { wrapper: QueryWrapper });
+    render(<GlobalInventoryControlSection sections={stale} availability={viewOf(stale, null, 'loading')} lacking={new Map()} {...props} />, { wrapper: QueryWrapper });
     expect(screen.queryByText(content => content.startsWith(SECTION_ORDER))).toBeNull();
   });
 });

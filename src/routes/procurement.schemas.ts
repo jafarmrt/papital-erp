@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { decimalInput, decimalNumberBounds, donatedItemIdsInput } from '../middleware/validate.js';
+import { decimalInput, decimalNumberBounds, donatedItemIdsInput, numericIdString } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
 import { REQUISITION_MAX_ROWS, REQUISITION_PRIORITIES } from '../lib/procurement/requisitionFields.js';
 import {
@@ -153,7 +153,7 @@ export const convertToOrdersSchema = z.object({
 
 /** v12: the items the deliverer confirms as donated goods (zero-price lines of an order issued before the question was asked) */
 export const deliverOrderSchema = z.object({
-  params: z.object({ id: z.string().regex(/^\d+$/, 'شناسه نامعتبر است') }),
+  params: z.object({ id: numericIdString }),
   body: z.object({ donatedItemIds: donatedItemIdsInput }).optional(),
 });
 

@@ -3,9 +3,8 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { items } from '../../db/schema.js';
 import { AppError } from '../../errors/customErrors.js';
 import { quantityInUnit, sameUnit, UNIT_QTY_PLACES } from '../../lib/units/standardUnits.js';
+import { PURCHASE_UNIT_MISMATCH } from '../../lib/procurement/purchaseUnitError.js';
 import { formatPersianNumber } from '../../utils/persianNumber.js';
-
-export const PURCHASE_UNIT_MISMATCH = 'PURCHASE_UNIT_MISMATCH';
 
 export interface UnitQuantity {
   itemId: number;

@@ -1,3 +1,5 @@
+import { netLineUnitPrice } from './stockUnitPrice';
+
 /**
  * v12 (rule 4.4): a purchase line priced zero is donated goods only when the user says so. The purchase forms ask on the line
  * itself and send `donated`; the server refuses the same line without it (`src/services/documents/incomingLineCost.ts`).
@@ -5,10 +7,15 @@
 export interface DonatedFormLine {
   itemName?: string | null;
   unitPrice?: number | string | null;
+  /** only a stored line has one: a discount of the whole price leaves no price */
+  discount?: number | null;
+  quantity?: number | string | null;
   donated?: boolean;
 }
 
-export const isFreeLine = (line: Pick<DonatedFormLine, 'unitPrice'>): boolean => !(Number(line.unitPrice || 0) > 0);
+export const isFreeLine = (line: Pick<DonatedFormLine, 'unitPrice' | 'discount' | 'quantity'>): boolean => (line.discount
+  ? !netLineUnitPrice(line.unitPrice || 0, line.quantity || 0, line.discount).isPositive()
+  : !(Number(line.unitPrice || 0) > 0));
 
 /** The part of the request body that says a line is donated; a tick left on a line that has a price now is not sent */
 export const donatedField = (line: DonatedFormLine): { donated?: true } => (line.donated && isFreeLine(line) ? { donated: true } : {});

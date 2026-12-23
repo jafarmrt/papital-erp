@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { Item, ProductionProject, ProjectInventoryControlItemResult, ProjectInventoryControlSectionData, ProjectProductItem, PurchaseListItem } from '../../types';
-import { buildConsolidatedPurchaseList, buildSectionPurchaseList, purchaseQtyInUnit, purchaseQtyOf } from '../../components/project/projectPurchaseList';
+import { buildConsolidatedPurchaseList, buildSectionPurchaseList, projectShortages, purchaseQtyInUnit, purchaseQtyOf } from '../../components/project/projectPurchaseList';
 import { buildMaterialAvailabilityView, type MaterialAvailabilityItem } from '../../lib/projects/materialAvailability';
 import { quantityInUnit, sameUnit, standardUnitRate } from '../../lib/units/standardUnits';
 import { rowConvertedQty } from '../../lib/projects/materialQuantity';
@@ -95,6 +95,14 @@ describe('final purchase list of a project: converted quantities', () => {
       expect(buildSectionPurchaseList(sections[0], 0, [CLAY], view).map(purchaseQtyOf)).toEqual(all);
     }
   });
+
+  it('gives a section what the project still lacks when two sections share the free stock', () => {
+    const sections = [...whole({ requiredQty: 500 }), ...whole({ requiredQty: 500 }).map(sec => ({ ...sec, id: 's2' }))];
+    const view = viewOf(sections, [CLAY], { stock: 0.6, freeForProject: 0.6 });
+    expect(buildConsolidatedPurchaseList(sections, PRODUCTS, [CLAY], [], view).map(purchaseQtyOf)).toEqual([{ qty: 0.4, unit: 'کیلوگرم' }]);
+    const lacking = projectShortages(sections, PRODUCTS, [CLAY], view);
+    expect(sections.map((sec, i) => buildSectionPurchaseList(sec, i, [CLAY], view, lacking).map(purchaseQtyOf))).toEqual([[{ qty: 0.4, unit: 'کیلوگرم' }], [{ qty: 0.4, unit: 'کیلوگرم' }]]);
+  });
 });
 
 const PROJECT = { id: 5, project_code: 'PRJ-5', title: 'سفارش' } as unknown as ProductionProject;
@@ -117,6 +125,13 @@ describe('order window of a project: the item unit', () => {
     expect(dialog.getByText('نیاز پروژه ۴۰ گرم است')).toBeTruthy();
     submit();
     await waitFor(() => expect(sentRows()).toMatchObject([{ requestedQty: 0.04, unit: 'کیلوگرم' }]));
+  });
+
+  it('warns about a stored rate that contradicts the size of the two units', () => {
+    const wrongRate = openModal(listOf(whole({ requiredQty: 40, convertedUnit: 'کیلوگرم', conversionRate: 1, convertedQty: 40 })), [CLAY]);
+    expect(wrongRate.getByText(/۴۰ گرم برابر ۰٫۰۴ کیلوگرم است/)).toBeTruthy();
+    cleanup();
+    expect(openModal(listOf(whole(inKg(40))), [CLAY]).queryByText(/برابر/)).toBeNull();
   });
 
   it('asks for the quantity when the unit of the need has no known size', async () => {

@@ -62,6 +62,12 @@ describe('donated goods in the split form', () => {
     expect(bodyOf(0).orderGroups[0].items.map(i => [i.itemId, i.unitPrice, i.donated])).toEqual([[9, 0, true], [10, 500, undefined]]);
   });
 
+  it('counts a discount of the whole price as no price', () => {
+    const order = (discount: number) => [{ id: 4, items: [{ itemId: 9, itemName: 'فیروزه', quantity: 2, unitPrice: 50, discount }] }];
+    expect(unsaidFreeLinesOf(order(100))).toHaveLength(1);
+    expect(unsaidFreeLinesOf(order(99))).toEqual([]);
+  });
+
   it('forgets the tick of a line that has a price now', () => {
     expect(donatedField({ unitPrice: 0, donated: true })).toEqual({ donated: true });
     expect(donatedField({ unitPrice: 300, donated: true })).toEqual({});
