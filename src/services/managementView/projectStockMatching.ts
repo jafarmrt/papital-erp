@@ -333,27 +333,28 @@ function matchInOrder(rows: readonly StockMovement[], claims: Claims): Matching 
   return { matches, broughtBack, claimsMet };
 }
 
-/** the smaller of the two, for each return and each owner */
-const lesserOf = (one: BroughtBack, other: BroughtBack): BroughtBack => new Map([...one].map(([at, owners]) => [
-  at, new Map([...owners].map(([owner, quantity]) => [owner, lesser(quantity, amountIn(other.get(at), owner))])),
-]));
+const sameGoods = (one: BroughtBack, other: BroughtBack): boolean => one.size === other.size && [...one].every(([at, owners]) => {
+  const others = other.get(at);
+  return others?.size === owners.size && [...owners].every(([owner, quantity]) => amountIn(others, owner).equals(quantity));
+});
 
-const MOST_ROUNDS = 8;
+const MOST_ROUNDS = 16;
 
 /**
- * Whose goods a customer brought back is known only after the rows were matched, so they are matched a second time with those
- * to be claimed as well. The sale may take other goods then, and a claim miss what came back at first: in that case each
- * return counts with the smaller of its two quantities and the rows are matched again. The first matching, in which nothing
- * that came back is claimed, stands should no round meet every claim.
+ * Whose goods a customer brought back is known only after the rows were matched, so they are matched again with those to be
+ * claimed as well. The sale may take other goods then, and others come back: the rows are matched until what came back is
+ * what the claims were told. Among many returns it can go on changing; the last matching that met every claim stands then,
+ * and the first one, in which nothing that came back is claimed, should there be none.
  */
 export function matchProjectStock(movements: readonly StockMovement[]): Map<number, ProjectStockMatch> {
   const rows = [...movements].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id));
-  const first = matchInOrder(rows, claimsOf(rows, new Map()));
-  let { broughtBack } = first;
-  for (let round = 0; broughtBack.size > 0 && round < MOST_ROUNDS; round += 1) {
-    const next = matchInOrder(rows, claimsOf(rows, broughtBack));
-    if (next.claimsMet) return next.matches;
-    broughtBack = lesserOf(broughtBack, next.broughtBack);
+  let told: BroughtBack = new Map();
+  let last = matchInOrder(rows, claimsOf(rows, told));
+  let answer = last;
+  for (let round = 0; round < MOST_ROUNDS && !sameGoods(told, last.broughtBack); round += 1) {
+    told = last.broughtBack;
+    last = matchInOrder(rows, claimsOf(rows, told));
+    if (last.claimsMet) answer = last;
   }
-  return first.matches;
+  return answer.matches;
 }

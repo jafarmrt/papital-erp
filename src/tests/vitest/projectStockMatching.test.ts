@@ -210,6 +210,53 @@ describe('where the goods of a project went', () => {
     expect(matchOf(own)).toMatchObject({ delivered: 5, estimated: { 105: 5 }, inStock: 0 });
   });
 
+  it('matches the rows again until what came back is what the claims were told', () => {
+    const back = (day: number, quantity: number, of: StockMovement) => move(day, quantity, { kind: 'return', of: of.id });
+    // both rings that came back are of the project, enough for its invoice, so the sale before it takes the oldest, its third
+    const two = sold(3, 2, 101);
+    expect(matchOf([made(1, 3), bought(2, 2), two, sold(4, 1, 102), back(5, 2, two), sold(6, 2, 103, P)]))
+      .toEqual({ delivered: 3, linked: { 103: 2 }, estimated: { 101: 0, 102: 1 }, wasted: 0, otherOut: 0, inStock: 0 });
+    // the invoice of each project finds its own goods, and the first sale takes the one the other project has beyond its invoice
+    const both = sold(4, 2, 102);
+    const story = [made(1, 2), made(2, 3, Q), sold(3, 1, 101), both, back(5, 2, both), sold(6, 2, 103, Q), sold(7, 2, 104, P)];
+    expect([matchOf(story), matchOf(story, Q)]).toMatchObject([{ linked: { 104: 2 }, estimated: {}, otherOut: 0 }, { linked: { 103: 2 }, estimated: { 101: 1 }, inStock: 0 }]);
+    // three rounds: the sale of day 7 leaves both rings of the project to its invoice
+    const [first, second] = [sold(1, 2, 101), sold(3, 2, 102)];
+    expect(matchOf([made(1, 2), first, bought(1, 2), back(1, 2, first), second, back(3, 2, second), sold(7, 1, 106), sold(8, 3, 107, P)]))
+      .toMatchObject({ linked: { 107: 2 }, estimated: {}, inStock: 0 });
+  });
+
+  it('counts what comes back once, whether an invoice had claimed it or not', () => {
+    const back = (day: number, quantity: number, of: StockMovement) => move(day, quantity, { kind: 'return', of: of.id });
+    // the invoice of day 2 took two of the other project before its own came, and one of the two is back: that project has no more
+    const [early, whole] = [sold(2, 2, 101, P), sold(5, 1, 102, Q)];
+    const story = [made(1, 2, Q), early, back(3, 1, early), made(4, 2), whole, back(6, 1, whole), sold(7, 1, 105), sold(8, 2, 106, Q)];
+    expect(matchOf(story, Q)).toMatchObject({ delivered: 2, linked: { 106: 1 }, estimated: { 105: 1 }, otherOut: 0, inStock: 0 });
+    // taken by an invoice of its own project and back: claimed already, with no second claim on the ring of the other one
+    const six = sold(7, 2, 106, Q);
+    expect(matchOf([made(4, 2), six, made(8, 1, Q), back(9, 2, six), sold(10, 2, 109, Q), bought(11, 1), sold(11, 1, 110), sold(12, 1, 111, P)]))
+      .toMatchObject({ linked: { 111: 1 }, estimated: {}, otherOut: 1, inStock: 0 });
+    // a ring its own invoice had claimed and a ring of it that another sale took stand together after one return
+    const one = sold(4, 1, 102, Q);
+    const twice = sold(5, 1, 104, Q);
+    expect(matchOf([made(2, 1, Q), one, back(4, 1, one), twice, bought(5, 2), back(6, 1, twice), sold(8, 1, 108), sold(8, 2, 109, Q)], Q))
+      .toMatchObject({ linked: { 109: 1 }, estimated: {}, inStock: 0 });
+    const [other, mixed] = [sold(2, 1, 103, Q), sold(3, 2, 105, P)];
+    expect(matchOf([made(2, 2), other, bought(3, 1), mixed, back(5, 2, mixed), made(6, 1, Q), sold(8, 1, 108), sold(9, 2, 109, P)]))
+      .toMatchObject({ linked: { 109: 2 }, estimated: {}, inStock: 0 });
+  });
+
+  it('answers with a matching that met every claim when the rounds never settle', () => {
+    const back = (day: number, quantity: number, of: StockMovement) => move(day, quantity, { kind: 'return', of: of.id });
+    const come = [bought(1, 1), bought(1, 1), made(2, 1, Q), made(2, 2, Q), made(3, 1, Q), made(3, 1), sold(4, 1, 101)];
+    const [a, b, c] = [sold(4, 2, 102), sold(5, 1, 103), sold(6, 2, 104)];
+    const story = [...come, a, b, c, made(7, 1), back(7, 1, a), sold(7, 1, 105), sold(7, 1, 106), back(7, 1, c), back(8, 1, c), back(8, 1, b),
+      issued(9, 3, 'remittance', Q), issued(10, 1, 'allocation', Q)];
+    // everything has left: the remittance found its three and the allocation the last one of the project
+    expect(matchOf(story)).toEqual({ delivered: 2, linked: {}, estimated: { 105: 1, 106: 1 }, wasted: 0, otherOut: 0, inStock: 0 });
+    expect(Number(matchProjectStock(story).get(Q)?.sentBack)).toBe(4);
+  });
+
   it('counts the goods of several projects that can still be there together', () => {
     // five of the twenty were left when ten more came in, of a third project or bought
     for (const later of [made(3, 10, 3), bought(3, 10)]) {
@@ -238,8 +285,10 @@ describe('where the goods of a project went', () => {
         return [made(day, quantity, projectId), bought(day, quantity), sold(day, quantity, 100 + next(4)), sold(day, quantity, 200 + next(2), projectId),
           issued(day, quantity, (['allocation', 'remittance', 'waste'] as const)[next(3)], projectId), wasted(day, quantity), gone(day, quantity)][next(7)];
       });
-      const sale = rows.find(r => r.use.kind === 'sale');
-      if (sale) rows.push(move(6, Math.min(Number(sale.quantity), (1 + next(8)) / 2), { kind: 'return', of: sale.id }));
+      // some of the sales come back in part, on their day or later, and more leaves after that
+      for (const sale of rows.filter(r => r.use.kind === 'sale' && next(2))) {
+        rows.push(move(Number(sale.day.slice(-2)) + next(3), Math.min(Number(sale.quantity), (1 + next(8)) / 2), { kind: 'return', of: sale.id }), sold(7 + next(2), 1 + next(4), 300 + next(4), next(2) ? P : null));
+      }
       for (const [projectId, match] of matchProjectStock(rows)) {
         matchOf(rows, projectId);
         const cameIn = rows.filter(r => r.use.kind === 'delivery' && r.use.projectId === projectId).reduce((sum, r) => sum + Number(r.quantity), 0);
