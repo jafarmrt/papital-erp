@@ -9,6 +9,7 @@ import { isSystemAdminRole } from '../../lib/permissions/permissionCatalog.js';
 import { approvedEstimates, orderPriceOverruns, pendingOrderPrices, priceApprovalItem } from '../../lib/procurement/orderPriceLimit.js';
 import type { ProcurementOrder, ProcurementOrderPriceApproval, PurchaseRequisitionItemRow } from '../../types.js';
 import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
+import { fetchPriceCorrections } from '../documents/documentPriceCorrections.js';
 import { orderUnitPrices } from './orderPriceApproval.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 
@@ -111,6 +112,7 @@ export async function listProcurementOrders(
   }).from(warehouses));
   const warehouseNameOf = (code: string): string => resolveWarehouse(code)?.name || code;
 
+  const priceCorrections = await fetchPriceCorrections(pageRows.map(row => row.doc.id), db);
   const linesByOrder = groupRowsBy(lines, line => line.documentId);
   const data = pageRows.map(({ doc, requisitionId, requisitionCode, requisitionProject, requisitionItems }): ProcurementOrder => {
     const docLines = linesByOrder.get(doc.id) ?? [];
@@ -141,6 +143,7 @@ export async function listProcurementOrders(
         locationName: warehouseNameOf(line.location || docLines[0]?.location || ''),
       };
     });
+    const priceCorrection = priceCorrections.get(doc.id) ?? fin(0);
     const projectName = requisitionProject || doc.notes?.match(/\[پروژه:\s*([^\]]+)\]/)?.[1]?.trim() || null;
     return {
       id: doc.id,
@@ -155,7 +158,8 @@ export async function listProcurementOrders(
       projectName,
       location: docLines[0]?.location || '',
       locationName: warehouseNameOf(docLines[0]?.location || ''),
-      totalAmount: totalAmount.toNumber(),
+      totalAmount: totalAmount.add(priceCorrection).toNumber(),
+      ...(priceCorrection.isZero() ? {} : { priceCorrection: priceCorrection.toNumber() }),
       itemsCount: orderItems.length,
       items: orderItems,
       user: doc.user || 'کارشناس تدارکات',

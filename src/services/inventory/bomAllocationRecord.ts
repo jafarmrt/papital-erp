@@ -1,5 +1,7 @@
 import type { projectBomAllocations, transactions } from '../../db/schema.js';
+import { orm } from '../../db/drizzle.js';
 import { fin } from '../../lib/financialDecimal.js';
+import { correctedShares, type CorrectedShare } from './priceCorrectionShares.js';
 
 /**
  * OBS-R2-45 (TD-1322): the API shape of an allocation row, read by the paged list (`bomAllocationList.ts`) and the allocation
@@ -26,7 +28,7 @@ export interface ProjectBomAllocationRecord {
   releasedAt: string | null;
   /** v10.1.37 (N-01, TD-1283): the personnel who receives the materials and confirms them in the workshop cartable */
   recipientPersonnelId: number | null;
-  /** v10.0.130 (TD-1210): بهای کاردکس خروج تخصیص به ریال (همان مبلغ سند ۱۴۰۲)؛ null وقتی حرکت منبع خروج نیست */
+  /** v10.0.130 (TD-1210): بهای کاردکس خروج تخصیص به ریال (همان مبلغ سند ۱۴۰۲، با اصلاح بعدی بهای خرید)؛ null وقتی حرکت منبع خروج نیست */
   cost?: number | null;
   transactionDetails?: {
     date: string;
@@ -39,8 +41,11 @@ export interface ProjectBomAllocationRecord {
 type AllocationRow = typeof projectBomAllocations.$inferSelect;
 type TransactionRow = typeof transactions.$inferSelect;
 
-/** ردیف تخصیص به شکل خروجی API؛ با ردیف کاردکس منبع اگر خوانده شده باشد */
-export function toAllocationRecord(alloc: AllocationRow, tx?: TransactionRow | null): ProjectBomAllocationRecord {
+/**
+ * ردیف تخصیص به شکل خروجی API؛ با ردیف کاردکس منبع اگر خوانده شده باشد
+ * v12: `share` is what a purchase price corrected after the allocation added to its cost
+ */
+export function toAllocationRecord(alloc: AllocationRow, tx?: TransactionRow | null, share?: CorrectedShare): ProjectBomAllocationRecord {
   const record: ProjectBomAllocationRecord = {
     id: alloc.id,
     projectId: alloc.projectId,
@@ -64,7 +69,7 @@ export function toAllocationRecord(alloc: AllocationRow, tx?: TransactionRow | n
   if (tx === undefined) return record;
   return {
     ...record,
-    cost: tx && tx.type === 'out' ? fin(tx.unitPrice ?? 0).multiply(tx.quantity ?? 0).toNumber() : null,
+    cost: tx && tx.type === 'out' ? fin(tx.unitPrice ?? 0).multiply(tx.quantity ?? 0).add(share?.amount ?? 0).toNumber() : null,
     transactionDetails: tx
       ? {
           date: tx.date || '',
@@ -74,4 +79,10 @@ export function toAllocationRecord(alloc: AllocationRow, tx?: TransactionRow | n
         }
       : null,
   };
+}
+
+/** The listed allocations with the Kardex row each took its goods with, at the cost the goods have now */
+export async function allocationRecordsOf(rows: ReadonlyArray<{ alloc: AllocationRow; tx: TransactionRow | null }>): Promise<ProjectBomAllocationRecord[]> {
+  const shares = await correctedShares(orm, rows.flatMap(({ tx }) => (tx ? [tx.id] : [])));
+  return rows.map(({ alloc, tx }) => toAllocationRecord(alloc, tx, tx ? shares.get(tx.id) : undefined));
 }

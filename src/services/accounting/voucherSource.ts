@@ -11,6 +11,9 @@ const TREASURY_OPENING_SQL = sql`(x.reference_module = 'treasury_opening' AND x.
         AND EXISTS (SELECT 1 FROM journal_voucher_items i WHERE i.voucher_id = x.id AND i.is_deleted = 0
                      AND i.detailed_type = 'bank_account' AND i.detailed_id = x.reference_id))`;
 
+/** v12: the vouchers `postVoidResidueVoucher` and `postPriceShareReturn` issue with a void or a release; nothing else puts them back */
+const STOCK_VALUE_SQL = sql`(x.reference_module = 'inventory' AND x.reference_number ~ '^(VOID-RESIDUE-|PRICE-SHARE-)')`;
+
 /**
  * v9.0.294 (TD-552، B03-10، تصمیم ت۸ الف): منشأ هر سند حسابداری. پیوندها همان ستون‌هایی‌اند که ابطال منشأ با آن‌ها سند را
  * می‌یابد: `source_document_id` (سند انبار، فاکتور، انبارگردانی)، `source_payroll_id`، `source_cheque_id` یا `cheques.voucher_id`،
@@ -48,6 +51,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
              WHEN ${TREASURY_OPENING_SQL} THEN 'treasury_opening'
              WHEN EXISTS (SELECT 1 FROM colleague_expenses e WHERE e.voucher_id = x.id) THEN 'colleague_expense'
              WHEN EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id) THEN 'purchase_correction'
+             WHEN ${STOCK_VALUE_SQL} THEN 'stock_value'
            END AS kind
       FROM chain c
       JOIN journal_vouchers x ON x.id = c.cur_id
@@ -58,6 +62,7 @@ export async function voucherSourceKinds(executor: DbExecutor, voucherIds: numbe
         OR ${TREASURY_OPENING_SQL}
         OR EXISTS (SELECT 1 FROM colleague_expenses e WHERE e.voucher_id = x.id)
         OR EXISTS (SELECT 1 FROM purchase_corrections p WHERE p.voucher_id = x.id)
+        OR ${STOCK_VALUE_SQL}
      ORDER BY c.voucher_id, c.depth`);
   for (const row of res.rows as Array<{ voucher_id: number | string; kind: string | null }>) {
     if (row.kind && (VOUCHER_SOURCE_KINDS as readonly string[]).includes(row.kind)) kinds.set(Number(row.voucher_id), row.kind as VoucherSourceKind);
@@ -83,7 +88,7 @@ export async function assertVoucherWithoutSource(
   const label = VOUCHER_SOURCE_LABELS[kind];
   const number = toPersianDigits(String(voucher.voucherNumber));
   const reversal = /^(REV-V|VOID-REPOST-V|RE-REV-V)/.test(voucher.referenceNumber ?? '');
-  const change = kind === 'treasury_opening' || kind === 'purchase_correction' ? voucherSourceHint(kind) : `${label} را ابطال و در صورت نیاز دوباره ثبت کنید`;
+  const change = ['treasury_opening', 'purchase_correction', 'stock_value'].includes(kind) ? voucherSourceHint(kind) : `${label} را ابطال و در صورت نیاز دوباره ثبت کنید`;
   const message = reversal
     ? `سند شماره «${number}» برگشت سندی است که ${label} صادر کرده و از اسناد حسابداری ${action}؛ اثر ${label} فقط از خود آن تغییر می‌کند.`
     : `سند شماره «${number}» را ${label} صادر کرده است و از اسناد حسابداری ${action}؛ برای تغییر آن، ${change}.`;

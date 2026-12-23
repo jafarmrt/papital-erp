@@ -25,6 +25,9 @@ export interface LinkedOrderPrices {
 
 interface LinkedOrderPriceFacts { documentId: number; refNumber: string | null; requisitionId: number; approval: OrderPriceApproval | null }
 
+/** `issuedBy`: `documents.user`, the name of who issued or last edited the order */
+type LinkedOrderCorrection = LinkedOrderPriceFacts & { issuedBy: string | null; prices: LinkedOrderPrices; actorId: number | null };
+
 /**
  * v10.0.237 / v10.0.238 (TD-912 / TD-913، تصمیم ت۹ الف): کاری که ابطال یا ویرایش سند سفارشِ وصل به درخواست خرید
  * (`documents.procurement_requisition_id`) با خود درخواست می‌کند. بسته اسناد بسته تدارکات را import نمی‌کند (مرز بسته‌ها،
@@ -42,7 +45,7 @@ export interface LinkedOrderHooks {
   /** Before the finalize: 409 `ORDER_PRICE_NOT_APPROVED` while such a price waits */
   assertOrderPriceApproved(tx: DbExecutor, order: LinkedOrderPriceFacts & { order: LinkedOrderPrices }): Promise<void>;
   /** A price corrected after the receipt: above the limit only by a user who may approve it and had no part in the price of the order */
-  assertCorrectedPrice(tx: DbExecutor, correction: LinkedOrderPriceFacts & { prices: LinkedOrderPrices; actorId: number | null }): Promise<void>;
+  assertCorrectedPrice(tx: DbExecutor, correction: LinkedOrderCorrection): Promise<void>;
 }
 
 let hooks: LinkedOrderHooks | null = null;
@@ -94,7 +97,7 @@ export async function assertLinkedOrderPriceApproved(tx: DbExecutor, order: Para
 /** v12: the corrected prices of a received order (`purchaseCorrection.service.ts`); a receipt without a requisition has no estimate */
 export async function assertLinkedOrderCorrectedPrice(
   tx: DbExecutor,
-  correction: Omit<LinkedOrderPriceFacts, 'requisitionId'> & { requisitionId: number | null; prices: LinkedOrderPrices; actorId: number | null },
+  correction: Omit<LinkedOrderCorrection, 'requisitionId'> & { requisitionId: number | null },
 ): Promise<void> {
   if (!hooks || correction.requisitionId === null) return;
   await hooks.assertCorrectedPrice(tx, { ...correction, requisitionId: correction.requisitionId });

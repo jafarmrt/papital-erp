@@ -55,6 +55,11 @@ export function ProcurementOrderLines({ order }: { order: ProcurementOrder }) {
           </tbody>
         </table>
       </div>
+      {order.priceCorrection !== undefined && (
+        <p className="text-[11px] leading-5 text-amber-900">
+          قیمت این خرید بعد از رسید کالا اصلاح شده است: {rial.number(Math.abs(order.priceCorrection))} {rial.label} {order.priceCorrection > 0 ? 'بیشتر' : 'کمتر'}. جدول بالا قیمت‌های خود سند را نشان می‌دهد.
+        </p>
+      )}
     </div>
   );
 }

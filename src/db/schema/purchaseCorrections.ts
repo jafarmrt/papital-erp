@@ -66,8 +66,9 @@ export const purchaseCorrectionLines = pgTable('purchase_correction_lines', {
 }));
 
 /**
- * What each Kardex row carried of the difference (`priceDifferenceFlow.ts`): goods that left before the correction and come
- * back after it (a return, a void, a released allocation) bring their share with them (`priceCorrectionShares.ts`).
+ * What each Kardex row carried of the difference (`priceDifferenceFlow.ts`), for its whole quantity: the cost of an outgoing
+ * row, or of one that came back in, is its own cost and this. Goods that left before the correction and come back after it (a
+ * return, a void, a released allocation) bring their share with them (`priceCorrectionShares.ts`).
  */
 export const purchaseCorrectionShares = pgTable('purchase_correction_shares', {
   id: serial('id').primaryKey(),
@@ -77,6 +78,8 @@ export const purchaseCorrectionShares = pgTable('purchase_correction_shares', {
   use: text('use').notNull(),
   quantity: numeric('quantity', { precision: 18, scale: 4, mode: 'number' }).notNull(),
   amount: moneyNumeric('amount').notNull(),
+  /** the part of a project's share that its production variance took: the project was closed, or had nothing in progress */
+  variance: moneyNumeric('variance').notNull().default(sql`0`),
 }, (table) => ({
   chk_quantity: check('chk_purchase_correction_shares_quantity', sql`${table.quantity} > 0`),
   idx_line: index('idx_purchase_correction_shares_line').on(table.lineId),

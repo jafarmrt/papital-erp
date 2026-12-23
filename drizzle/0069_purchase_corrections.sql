@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS purchase_correction_shares (
   use text NOT NULL,
   quantity numeric(18,4) NOT NULL,
   amount numeric(18,4) NOT NULL,
+  variance numeric(18,4) NOT NULL DEFAULT 0,
   CONSTRAINT chk_purchase_correction_shares_quantity CHECK (quantity > 0)
 );
 --> statement-breakpoint

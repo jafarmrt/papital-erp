@@ -89,8 +89,9 @@ function CorrectionForm({ doc, sheet, correction, onClose, onRecorded }: Correct
     onRecorded();
   });
 
+  // a form, so that a typed amount the field refuses stops the send and shows why
   return (
-    <div className="space-y-4">
+    <form className="space-y-4" onSubmit={e => { e.preventDefault(); void (preview ? record() : showPreview()); }}>
       <p className="text-xs leading-6 text-slate-600">
         قیمت درست را بنویسید. خود سند عوض نمی‌شود؛ اختلاف قیمت در تاریخ اصلاح به حساب تأمین‌کننده، ارزش انبار و بهای کالایی که رفته می‌نشیند.
       </p>
@@ -123,18 +124,18 @@ function CorrectionForm({ doc, sheet, correction, onClose, onRecorded }: Correct
         <button type="button" onClick={onClose} disabled={busy}
           className="px-4 py-2 text-xs font-bold border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 cursor-pointer disabled:opacity-50">انصراف</button>
         {preview ? (
-          <button type="button" onClick={() => void record()} disabled={busy}
+          <button key="record" type="submit" disabled={busy}
             className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer disabled:opacity-50">
             {correction.record.isPending ? 'در حال ثبت...' : 'ثبت اصلاح'}
           </button>
         ) : (
-          <button type="button" onClick={() => void showPreview()} disabled={busy}
+          <button key="preview" type="submit" disabled={busy}
             className="px-4 py-2 text-xs font-bold bg-slate-800 hover:bg-slate-900 text-white rounded-xl cursor-pointer disabled:opacity-50">
             {correction.preview.isPending ? 'در حال محاسبه...' : 'نشان بده چه می‌شود'}
           </button>
         )}
       </div>
       <PriceCorrectionHistory corrections={sheet.corrections} amounts={amounts} />
-    </div>
+    </form>
   );
 }

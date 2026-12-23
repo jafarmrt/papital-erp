@@ -5,6 +5,7 @@ import { AppError, NotFoundError } from '../../../errors/customErrors.js';
 import { PURCHASE_CORRECTION_TYPES, type PurchaseCorrectionRecord } from '../../../lib/documents/purchaseCorrection.js';
 import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { normalizeCurrency } from '../../../lib/transactions/stockUnitPrice.js';
+import { correctedShares } from '../../inventory/priceCorrectionShares.js';
 
 /** v12: a purchase document with its lines as they were issued, as the corrections so far left them, and the Kardex row of each */
 export interface CorrectionLineState {
@@ -20,7 +21,7 @@ export interface CorrectionLineState {
   donated: boolean;
   /** what the corrections so far added to the cost of the goods, in rials */
   bookedGoods: FinancialDecimal;
-  /** the Kardex row the goods entered with; null when the Kardex does not show the line as the document has it */
+  /** the Kardex row the goods entered with, and its cost with the shares of other corrections; null when the Kardex does not show the line as the document has it */
   received: { id: number; total: FinancialDecimal } | null;
 }
 
@@ -59,6 +60,7 @@ export async function readCorrectionState(tx: DbExecutor, doc: CorrectionDocumen
   const received = await tx.select({ id: transactions.id, itemId: transactions.itemId, quantity: transactions.quantity, total: transactions.totalPrice }).from(transactions)
     .where(and(eq(transactions.documentId, doc.id), eq(transactions.type, 'in'), eq(transactions.isDeleted, 0), isNull(transactions.reversalOfId)))
     .orderBy(asc(transactions.id));
+  const shares = await correctedShares(tx, received.map(r => r.id));
 
   const lines = rows.map((row): CorrectionLineState => {
     const own = corrected.filter(c => c.documentItemId === row.id);
@@ -74,7 +76,7 @@ export async function readCorrectionState(tx: DbExecutor, doc: CorrectionDocumen
       now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
       donated: last ? last.donated === 1 : row.donated === 1,
       bookedGoods: own.reduce((sum, c) => sum.add(c.goodsRial), fin(0)),
-      received: inRow && fin(inRow.quantity).equals(fin(row.quantity)) ? { id: inRow.id, total: fin(inRow.total ?? 0) } : null,
+      received: inRow && fin(inRow.quantity).equals(fin(row.quantity)) ? { id: inRow.id, total: fin(inRow.total ?? 0).add(shares.get(inRow.id)?.amount ?? 0) } : null,
     };
   });
   const currency = normalizeCurrency(doc.currency);

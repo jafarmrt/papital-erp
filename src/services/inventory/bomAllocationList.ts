@@ -3,7 +3,7 @@ import { orm } from '../../db/drizzle.js';
 import { projectBomAllocations, transactions } from '../../db/schema.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 import type { BomAllocationStatusCounts } from '../../lib/inventory/bomAllocationList.js';
-import { toAllocationRecord, type ProjectBomAllocationRecord } from './bomAllocationRecord.js';
+import { allocationRecordsOf, type ProjectBomAllocationRecord } from './bomAllocationRecord.js';
 
 /**
  * OBS-R2-45 (TD-1322): the allocation list is searched, filtered, counted and paged in SQL. The search folds Arabic letters
@@ -43,7 +43,7 @@ export async function listBomAllocations(filter: BomAllocationFilter, window: { 
     .$dynamic();
   if (window.limit !== undefined) query.limit(window.limit);
   if (window.offset) query.offset(window.offset);
-  return (await query).map(({ alloc, tx }) => toAllocationRecord(alloc, tx));
+  return allocationRecordsOf(await query);
 }
 
 /** The tab's cards and status buttons: every status under the other filters, so they do not change with the status picked */

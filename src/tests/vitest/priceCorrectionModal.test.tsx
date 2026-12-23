@@ -120,6 +120,20 @@ describe('the purchase price correction window', () => {
     ]);
   });
 
+  it('sends nothing while a typed amount cannot be read', async () => {
+    const dialog = await openWindow();
+    typePrice(11, '100000');
+    const discount = document.getElementById('correction-discount-11') as HTMLInputElement;
+    fireEvent.change(discount, { target: { value: '۱۲٬۵' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'نشان بده چه می‌شود' }));
+    expect(posts()).toEqual([]);
+    expect(discount.validationMessage).not.toBe('');
+    fireEvent.change(discount, { target: { value: '12500' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'نشان بده چه می‌شود' }));
+    await within(dialog).findByRole('button', { name: 'ثبت اصلاح' });
+    expect(posts()[0].body.lines).toEqual([{ documentItemId: 11, unitPrice: 100_000, discount: 12_500, donated: false }]);
+  });
+
   it('keeps the typed prices and shows the reason when the server refuses', async () => {
     fetchJson.mockImplementation(async (url, options) => {
       if (options?.method === 'POST') throw Object.assign(new Error('refused'), { message: REFUSAL });

@@ -24,7 +24,8 @@ import { fin, FinancialMath, type DecimalValue, type FinancialDecimal } from '..
  * نتیجه است که بازپخش به WAC مثبتی نرسد (کالای بی‌ردیف قیمت‌دار، TD-136).
  *
  * v12: a row of type `value` moves no goods. Its `total_price` (rials, signed) is added to the value of the stock at that
- * point: the stock's share of a purchase price that was corrected after the receipt (`purchaseCorrection.service.ts`).
+ * point: the stock's share of a purchase price that was corrected after the receipt (`purchaseCorrection.service.ts`). When no
+ * goods are in stock its `unit_price` is the average cost from there on, for goods that come in at the average of their day.
  */
 export const KARDEX_VALUE_TYPE = 'value';
 
@@ -112,6 +113,7 @@ export function createKardexReplayer(allRows: KardexReplayRow[], startWac: Decim
 
     if (move === 'value') {
       if (balance.isPositive()) wac = balance.multiply(wac).add(row.totalPrice ?? 0).divide(balance).round(4);
+      else if (unitPrice.isPositive()) wac = unitPrice;
     } else if (move === 'voidedIn') {
       // ابطال سند: همان فرمول DocumentStockEngine.applyStockReversal
       const newBalance = balance.subtract(qty);

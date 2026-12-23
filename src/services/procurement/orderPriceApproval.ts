@@ -159,14 +159,17 @@ export async function assertOrderPriceApproved(tx: DbExecutor, input: {
  * system admin may always.
  */
 export async function assertCorrectedPrice(tx: DbExecutor, input: {
-  refNumber: string | null; documentId: number; requisitionId: number; approval: OrderPriceApproval | null; prices: PricedOrder; actorId: number | null;
+  refNumber: string | null; documentId: number; requisitionId: number; approval: OrderPriceApproval | null; issuedBy: string | null; prices: PricedOrder; actorId: number | null;
 }): Promise<void> {
   const above = pendingOrderPrices(orderPriceOverruns(await requisitionRowsOf(tx, input.requisitionId), orderUnitPrices(input.prices) ?? []), input.approval);
   if (above.length === 0) return;
-  const [actor] = input.actorId === null ? [] : await tx.select({ role: users.role }).from(users).where(eq(users.id, input.actorId));
+  const [actor] = input.actorId === null ? [] : await tx.select({ role: users.role, username: users.username, fullName: users.fullName }).from(users).where(eq(users.id, input.actorId));
   if (actor && isSystemAdminRole(actor.role)) return;
+  // an order within the limit keeps no list of who set its price: that is who issued it
+  const issued = actor !== undefined && input.issuedBy !== null && [actor.username, actor.fullName].includes(input.issuedBy)
+    && above.some(o => !priceApprovalItem(input.approval, o.itemId));
   const holds = input.actorId !== null && (await permissionHolderUserIdsWith(tx, ORDER_PRICE_APPROVE_PERMISSION)).includes(input.actorId);
-  if (holds && pricesOthersSet(above, input.approval, input.actorId).length === above.length) return;
+  if (holds && !issued && pricesOthersSet(above, input.approval, input.actorId).length === above.length) return;
   throw new AppError(
     `قیمت تازه از برآورد تأییدشدهٔ درخواست خرید خیلی بالاتر است (${describeOrderPrices(above)}). این اصلاح را کاربری ثبت کند که مجوز «${permissionDefinition(ORDER_PRICE_APPROVE_PERMISSION)?.title ?? ORDER_PRICE_APPROVE_PERMISSION}» دارد و قیمت سفارش «${toPersianDigits(input.refNumber ?? input.documentId)}» را خودش نگذاشته است.`,
     403, 'PURCHASE_CORRECTION_ABOVE_ESTIMATE',

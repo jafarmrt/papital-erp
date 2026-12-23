@@ -13,7 +13,8 @@ import type { PurchaseDimension, PurchaseReportFilters } from '../../lib/reports
  *   همان ارز با مبلغ خودشان.
  * - v12: a purchase price corrected after the receipt counts on the day of the correction, as its voucher does (`correction`,
  *   part of `net`), and never changes the month of the receipt. It adds no document and no quantity; the average price takes it
- *   only with its own receipt in the range (`price_net`), so a month never shows the price of other goods.
+ *   only with its own receipt in the range (`price_net`), or in the same period on a row of one period (`period_price_net`), so
+ *   a month never shows the price of other goods.
  */
 
 export interface PurchaseScope extends PurchaseReportFilters {
@@ -72,7 +73,7 @@ function correctionsCte(scope: PurchaseScope): SQL {
   const factor = scope.currency === 'all' ? sql`CASE WHEN pc.currency = 'IRR' THEN 1::numeric ELSE pc.exchange_rate END` : sql`1::numeric`;
   return sql`purchase_corrected AS (
     SELECT pc.date::date AS day, pc.party_id, btrim(pc.party_name) AS supplier_name, cl.item_id, cl.amount * ${factor} AS amount,
-           (d.is_deleted = 0 AND d.date >= ${scope.range.from}::date AND d.date < ${scope.range.to}::date + 1) AS with_receipt
+           CASE WHEN d.is_deleted = 0 AND d.date >= ${scope.range.from}::date AND d.date < ${scope.range.to}::date + 1 THEN d.date::date END AS receipt_day
       FROM purchase_corrections pc
       JOIN purchase_correction_lines cl ON cl.correction_id = pc.id
       JOIN documents d ON d.id = pc.document_id
@@ -120,7 +121,8 @@ export function purchaseFactsCte(scope: PurchaseScope): SQL {
            pl.discount * pd.factor AS discount,
            0::numeric AS correction,
            (pl.gross - pl.discount) * pd.factor AS net,
-           (pl.gross - pl.discount) * pd.factor AS price_net
+           (pl.gross - pl.discount) * pd.factor AS price_net,
+           (pl.gross - pl.discount) * pd.factor AS period_price_net
       FROM purchase_lines pl
       JOIN purchase_docs pd ON pd.id = pl.document_id
       LEFT JOIN items i ON i.id = pl.item_id
@@ -132,7 +134,8 @@ export function purchaseFactsCte(scope: PurchaseScope): SQL {
            CASE WHEN pl.party_id IS NOT NULL THEN 'p' || pl.party_id ELSE 'n' || lower(pl.supplier_name) END,
            COALESCE(c.name, NULLIF(pl.supplier_name, '')),
            pl.item_id, i.name, i.code, i.unit, btrim(COALESCE(i.category, '')), bk.key,
-           0::numeric, 0::numeric, 0::numeric, pl.amount, pl.amount, CASE WHEN pl.with_receipt THEN pl.amount ELSE 0 END
+           0::numeric, 0::numeric, 0::numeric, pl.amount, pl.amount, CASE WHEN pl.receipt_day IS NOT NULL THEN pl.amount ELSE 0 END,
+           CASE WHEN pl.receipt_day BETWEEN bk.from_day AND bk.to_day THEN pl.amount ELSE 0 END
       FROM purchase_corrected pl
       LEFT JOIN items i ON i.id = pl.item_id
       LEFT JOIN customers c ON c.id = pl.party_id
@@ -164,13 +167,13 @@ export const PURCHASE_DIMENSION_SQL: Record<PurchaseDimension, PurchaseDimension
 };
 
 /** ستون‌های مبلغ هر گروه (رشته دهدهی، جمع در SQL) */
-export const PURCHASE_AMOUNT_COLUMNS = sql`
+export const purchaseAmountColumns = (byPeriod = false): SQL => sql`
   COUNT(DISTINCT f.doc_id)::int AS document_count,
   COALESCE(SUM(f.qty), 0)::text AS quantity,
   COALESCE(SUM(f.gross), 0)::text AS gross,
   COALESCE(SUM(f.discount), 0)::text AS discount,
   COALESCE(SUM(f.correction), 0)::text AS correction,
-  COALESCE(SUM(f.price_net), 0)::text AS price_net,
+  COALESCE(SUM(${byPeriod ? sql`f.period_price_net` : sql`f.price_net`}), 0)::text AS price_net,
   COALESCE(SUM(f.net), 0)::text AS net`;
 
 /** خرید خالص، عددی، برای مرتب کردن */

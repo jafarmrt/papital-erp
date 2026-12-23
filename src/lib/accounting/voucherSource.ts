@@ -6,7 +6,7 @@
  * `VOUCHER_HAS_SOURCE` است؛ اثر آن فقط با ابطال منشأ (و ثبت دوباره آن) تغییر می‌کند. پیش‌تر این کارها پذیرفته می‌شد و
  * دفتر از موجودی و سند منشأ جدا می‌افتاد (ناوردایی‌های I3 و I4).
  */
-export const VOUCHER_SOURCE_KINDS = ['document', 'treasury', 'cheque', 'payroll', 'bom_allocation', 'treasury_opening', 'colleague_expense', 'purchase_correction'] as const;
+export const VOUCHER_SOURCE_KINDS = ['document', 'treasury', 'cheque', 'payroll', 'bom_allocation', 'treasury_opening', 'colleague_expense', 'purchase_correction', 'stock_value'] as const;
 export type VoucherSourceKind = typeof VOUCHER_SOURCE_KINDS[number];
 
 export const VOUCHER_SOURCE_LABELS: Record<VoucherSourceKind, string> = {
@@ -21,6 +21,8 @@ export const VOUCHER_SOURCE_LABELS: Record<VoucherSourceKind, string> = {
   colleague_expense: 'هزینهٔ پرداختی همکار',
   // v12: a purchase price corrected after the receipt; it is changed by the next correction and never voided
   purchase_correction: 'اصلاح بهای خرید',
+  // v12: what a void or a return leaves to settle between the stock and the ledger (`VOID-RESIDUE-…`, `PRICE-SHARE-…`)
+  stock_value: 'تنظیم بهای انبار هنگام برگشت کالا',
 };
 
 /** پیشوند شماره مرجع سندهای برگشت (ابطال، ابطال برای بازثبت، برگشتِ برگشت خزانه) */
@@ -44,5 +46,6 @@ export function voucherSourceHint(kind?: string | null): string | null {
   const label = voucherSourceLabel(kind);
   if (!label) return null;
   if (kind === 'treasury_opening') return 'مانده اول دوره را در ویرایش همان حساب خزانه عوض کنید';
-  return kind === 'purchase_correction' ? 'در صفحهٔ همان سند خرید یک «اصلاح بهای خرید» دیگر ثبت کنید' : `${label} را ابطال کنید`;
+  if (kind === 'purchase_correction') return 'در صفحهٔ همان سند خرید یک «اصلاح بهای خرید» دیگر ثبت کنید';
+  return kind === 'stock_value' ? 'کار دیگری لازم نیست؛ این سند ارزش انبار و دفتر کل را برابر نگه می‌دارد و فقط تأیید می‌شود' : `${label} را ابطال کنید`;
 }

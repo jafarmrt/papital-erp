@@ -30,11 +30,11 @@ export async function runPurchaseCorrectionTests(shouldRun: ShouldRun): Promise<
 }
 
 interface Line { documentItemId: number; unitPrice: number; discount?: number; donated?: boolean }
-type Q = Record<string, unknown>;
+export type Q = Record<string, unknown>;
 
 const codeOf = (res: { body?: unknown }) => (res.body as { code?: string })?.code;
 
-async function setup(h: Harness) {
+export async function setup(h: Harness) {
   const f = await fixture(h);
   const { createTestItem } = await import('../fixtures/factories.js');
   const { watermarks, invariantProblems } = await import('../invariants/scenarioHelpers.js');
@@ -69,22 +69,22 @@ async function setup(h: Harness) {
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
 
-const itemNow = async (h: Harness, id: number) => {
+export const itemNow = async (h: Harness, id: number) => {
   const [row] = await h.q(`SELECT current_stock::float8 AS stock, weighted_average_cost::float8 AS wac FROM items WHERE id = $1`, [id]);
   return `${row?.stock} x ${row?.wac}`;
 };
 
 /** corrects the lines at the version of the document now */
-async function correct(h: Harness, s: Setup, documentId: number, lines: Line[], extra: Q = {}, session = h.admin) {
+export async function correct(h: Harness, s: Setup, documentId: number, lines: Line[], extra: Q = {}, session = h.admin) {
   const { version } = await s.sheet(documentId);
   return h.post(`/api/documents/${documentId}/price-corrections`, { version, reason: 'typed one zero too many', lines: lines.map(l => ({ discount: 0, ...l })), ...extra }, session);
 }
 
-const expectThat = (wrong: string[]) => (label: string, got: unknown, expected: unknown) => {
+export const expectThat = (wrong: string[]) => (label: string, got: unknown, expected: unknown) => {
   if (String(got) !== String(expected)) wrong.push(`${label}: got ${String(got)}, expected ${String(expected)}`);
 };
 
-async function getOk<T>(h: Harness, url: string): Promise<T> {
+export async function getOk<T>(h: Harness, url: string): Promise<T> {
   const res = await h.get(url);
   if (res.status !== 200) throw new Error(`GET ${url} answered ${brief(res)}`);
   return res.body as T;
@@ -92,13 +92,14 @@ async function getOk<T>(h: Harness, url: string): Promise<T> {
 
 const purchases = (h: Harness, f: Fixture, more = '') => getOk<PurchaseReport>(h, `/api/reports/purchases?from=${f.today}&to=${f.today}${more}`);
 
-async function accountCodes() {
+export async function accountCodes() {
   const { AccountMappingService } = await import('../../services/accounting/accountMapping.service.js');
-  const [sale, wip, variance, donated] = await Promise.all([
+  const [sale, wip, variance, donated, count] = await Promise.all([
     AccountMappingService.getCostOfGoodsSoldAccount(), AccountMappingService.getWorkInProgressAccount(),
     AccountMappingService.getProductionVarianceAccount(), AccountMappingService.getDonatedGoodsIncomeAccount(),
+    AccountMappingService.getInventoryCountDifferenceAccount(),
   ]);
-  return { sale: String(sale?.code), wip: String(wip?.code), variance: String(variance?.code), donated: String(donated?.code) };
+  return { sale: String(sale?.code), wip: String(wip?.code), variance: String(variance?.code), donated: String(donated?.code), count: String(count?.code) };
 }
 
 /** 10 units at 10,000,000 instead of 1,000,000, 2 of them sold before anyone noticed */
@@ -276,9 +277,9 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
 
   // all sold: the whole difference is cost of sales, and the cost on the card stays as the movements left it
   await s.post('invoice', [{ itemId: item, quantity: 4, unit_price: 300_000 }]);
-  const [card] = await h.q(`SELECT name, version FROM items WHERE id = $1`, [item]);
-  const typed = await h.put(`/api/items/${item}`, { name: card.name, weighted_average_cost: 90_000, version: Number(card.version) });
-  if (typed.status !== 422 && typed.status !== 400) wrong.push(`typing another average cost on a sold out item answered ${brief(typed)}, expected a refusal`);
+  const [card] = await h.q(`SELECT code, name, unit, category, version FROM items WHERE id = $1`, [item]);
+  const typed = await h.put(`/api/items/${item}`, { code: card.code, name: card.name, unit: card.unit, category: card.category, weighted_average_cost: 90_000, version: Number(card.version) });
+  if (typed.status !== 422) wrong.push(`typing another average cost on a sold out item answered ${brief(typed)}, expected a refusal`);
   const last = await at(150_000);
   if (last.status >= 400) wrong.push(`correcting a sold out receipt answered ${brief(last)}`);
   const codes = await accountCodes();

@@ -1,14 +1,17 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { documents, projectBomAllocations, transactions } from '../../db/schema.js';
+import { documentItems, documents, projectBomAllocations, purchaseCorrectionLines, transactions } from '../../db/schema.js';
 import type { PriceShareUse } from '../../lib/accounting/priceShare.js';
+import { fin } from '../../lib/financialDecimal.js';
 import type { PriceFlowRow } from './priceDifferenceFlow.js';
 
 /**
  * v12: the Kardex of one item with where each row's cost went, for `splitPriceDifference`. The use of an outgoing row is the
  * account its own voucher debits: an invoice the cost of sales, a remittance its project's work in progress (or consumption
  * without a project), a material allocation its project, waste its expense, and a stock count (or anything else) the stock
- * difference. The caller holds the lock of the item.
+ * difference. An incoming row whose cost follows other goods names them, or `average` when it came in at the average cost of
+ * its day: a return without an invoice, goods found at a count, and a receipt line that has no price until today. The caller
+ * holds the lock of the item.
  */
 
 /** `documentType` of the two rows a material allocation writes; they have no document of their own */
@@ -24,6 +27,8 @@ interface FlowSource extends Omit<PriceFlowRow, 'use' | 'bringsBack'> {
   ownType: string | null;
   projectId: number | null;
   returnOf: number | null;
+  /** a receipt line without a price, also after its corrections: it came in at the average cost against the donated goods' income */
+  unpriced?: boolean;
 }
 
 interface AllocationRow { id: number; projectId: number; sourceTransactionId: number | null }
@@ -53,6 +58,8 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
       case 'return': return { use: 'sale', bringsBack: row.returnOf === null ? 'average' : invoiceRows.get(row.returnOf) ?? 'average' };
       case 'remittance': return { use: projectUse(row.projectId) };
       case 'waste': return { use: 'waste' };
+      case 'receipt': case 'purchase': return row.unpriced ? { use: 'donated', bringsBack: 'average' } : { use: 'count' };
+      case 'audit': return { use: 'count', bringsBack: 'average' };
       default: return { use: 'count' };
     }
   };
@@ -60,6 +67,37 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
     id: row.id, type: row.type, quantity: row.quantity, unitPrice: row.unitPrice, totalPrice: row.totalPrice, documentType: row.documentType,
     documentRef: row.documentRef, reversalOfId: row.reversalOfId, isDeleted: row.isDeleted, ...useOf(row),
   }));
+}
+
+/**
+ * The incoming rows of the item whose receipt line has no price now; the lines of one item entered in the order of the
+ * document. A void deletes the lines with the document and an edit of a draft replaces them, so the newest lines are read,
+ * deleted or not.
+ */
+async function unpricedRows(tx: DbExecutor, itemId: number, rows: ReadonlyArray<{ id: number; type: string; quantity: number; documentId: number | null; ownType: string | null; reversalOfId: number | null }>): Promise<Set<number>> {
+  const entered = new Map<number, Array<{ id: number; quantity: number }>>();
+  for (const row of rows) {
+    if (row.type !== 'in' || row.documentId === null || row.reversalOfId !== null || !['receipt', 'purchase'].includes(row.ownType ?? '')) continue;
+    entered.set(row.documentId, [...(entered.get(row.documentId) ?? []), row]);
+  }
+  if (entered.size === 0) return new Set();
+  const lines = await tx.select({ id: documentItems.id, documentId: documentItems.documentId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice, discount: documentItems.discount })
+    .from(documentItems)
+    .where(and(eq(documentItems.itemId, itemId), inArray(documentItems.documentId, [...entered.keys()])))
+    .orderBy(asc(documentItems.id));
+  const corrections = await tx.select({ documentItemId: purchaseCorrectionLines.documentItemId, unitPrice: purchaseCorrectionLines.newUnitPrice, discount: purchaseCorrectionLines.newDiscount })
+    .from(purchaseCorrectionLines).where(eq(purchaseCorrectionLines.itemId, itemId)).orderBy(asc(purchaseCorrectionLines.id));
+  const lastPrice = new Map(corrections.map(c => [c.documentItemId, c]));
+  const unpriced = new Set<number>();
+  for (const [documentId, ownRows] of entered) {
+    const own = lines.filter(l => l.documentId === documentId).slice(-ownRows.length);
+    if (own.length !== ownRows.length || own.some((line, place) => !fin(line.quantity).equals(ownRows[place].quantity))) continue;
+    own.forEach((line, place) => {
+      const { unitPrice, discount } = lastPrice.get(line.id) ?? line;
+      if (!fin(line.quantity).multiply(unitPrice).subtract(discount ?? 0).isPositive()) unpriced.add(ownRows[place].id);
+    });
+  }
+  return unpriced;
 }
 
 export async function loadPriceFlowRows(tx: DbExecutor, itemId: number): Promise<PriceFlowRow[]> {
@@ -73,5 +111,6 @@ export async function loadPriceFlowRows(tx: DbExecutor, itemId: number): Promise
     .orderBy(asc(transactions.id));
   const allocations = await tx.select({ id: projectBomAllocations.id, projectId: projectBomAllocations.projectId, sourceTransactionId: projectBomAllocations.sourceTransactionId })
     .from(projectBomAllocations).where(eq(projectBomAllocations.itemId, itemId));
-  return withPriceUses(rows, allocations);
+  const unpriced = await unpricedRows(tx, itemId, rows);
+  return withPriceUses(rows.map(row => ({ ...row, unpriced: unpriced.has(row.id) })), allocations);
 }

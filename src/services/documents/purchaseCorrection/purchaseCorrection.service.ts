@@ -4,7 +4,7 @@ import {
   documentItems, documents, items, productionProjects, purchaseCorrectionLines, purchaseCorrections, purchaseCorrectionShares, transactions,
 } from '../../../db/schema.js';
 import { AppError, ValidationError } from '../../../errors/customErrors.js';
-import { projectOfUse, priceShareTitle, type PriceShareUse } from '../../../lib/accounting/priceShare.js';
+import { projectOfUse, priceShareTitle } from '../../../lib/accounting/priceShare.js';
 import { logActivity } from '../../../lib/auditLogger.js';
 import { businessNowIsoDateTime, businessTodayIsoDate } from '../../../lib/businessClock.js';
 import {
@@ -29,6 +29,7 @@ import { documentVoucherPartyId } from '../documentParty.js';
 import { assertLinkedOrderCorrectedPrice, lockLinkedRequisition } from '../linkedOrderHooks.js';
 import { planCorrection, type CorrectionPlan, type ItemBooks } from './purchaseCorrectionPlan.js';
 import { correctionDocument, listCorrections, readCorrectionState, type CorrectionState } from './purchaseCorrectionState.js';
+import { usesOfPlan } from './purchaseCorrectionUses.js';
 
 /**
  * v12: the price of a receipt or purchase put right after its goods entered the stock, also when a part of them already left.
@@ -79,7 +80,7 @@ async function planOf(tx: DbExecutor, state: CorrectionState, input: PurchaseCor
   }
   await FiscalPeriodService.assertOpen(day, tx);
   await assertLinkedOrderCorrectedPrice(tx, {
-    documentId: doc.id, refNumber: doc.refNumber, requisitionId: doc.procurementRequisitionId, approval: doc.orderPriceApproval, actorId: actor.userId,
+    documentId: doc.id, refNumber: doc.refNumber, requisitionId: doc.procurementRequisitionId, approval: doc.orderPriceApproval, issuedBy: doc.user, actorId: actor.userId,
     prices: {
       currency: doc.currency, exchangeRate: doc.exchangeRate ?? 1,
       items: plan.lines.map(p => ({ itemId: p.line.itemId, quantity: p.line.quantity.toString(), unitPrice: p.unitPrice.toString(), discount: p.discount.toString() })),
@@ -107,11 +108,12 @@ export async function correctionSheet(documentId: number): Promise<PurchaseCorre
 const previewOf = (state: CorrectionState, plan: CorrectionPlan): PurchaseCorrectionPreview => {
   const titled = new Map<string, FinancialDecimal>();
   for (const [use, amount] of plan.uses) {
+    if (use === 'donated') continue;
     const title = priceShareTitle(use);
     titled.set(title, (titled.get(title) ?? fin(0)).add(amount));
   }
   return {
-    amount: plan.amount.toNumber(), currency: state.currency, goodsRial: plan.goods.toNumber(), stockRial: plan.stock.toNumber(), donatedRial: plan.donatedIncome.toNumber(),
+    amount: plan.amount.toNumber(), currency: state.currency, goodsRial: plan.goods.toNumber(), stockRial: plan.stock.toNumber(), donatedRial: plan.donatedIncome.subtract(plan.uses.get('donated') ?? 0).toNumber(),
     used: [...titled].map(([title, amount]) => ({ title, amount: amount.toNumber() })).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)),
     items: plan.items.map(i => ({
       itemId: i.itemId, itemName: i.itemName, unit: i.unit, stockQuantity: i.stockQuantity.toNumber(), averageBefore: i.averageBefore.toNumber(), averageAfter: i.averageAfter.toNumber(),
@@ -162,11 +164,12 @@ async function writeCorrection(tx: DbTransaction, state: CorrectionState, plan: 
 
   // the day's own time of a correction made today, so it stands after the movements of the day in every list
   const moment = input.day === await businessTodayIsoDate() ? await businessNowIsoDateTime() : input.day;
+  const { uses, variance } = await usesOfPlan(tx, plan);
   for (const planned of plan.lines) {
     let transactionId: number | null = null;
-    if (!planned.stock.isZero()) {
+    if (!planned.stock.isZero() || planned.averageOfNone !== null) {
       const [row] = await tx.insert(transactions).values({
-        itemId: planned.line.itemId, type: KARDEX_VALUE_TYPE, quantity: 0, unitPrice: money(0), totalPrice: money(planned.stock),
+        itemId: planned.line.itemId, type: KARDEX_VALUE_TYPE, quantity: 0, unitPrice: money(planned.averageOfNone ?? 0), totalPrice: money(planned.stock),
         date: normalizeDateToDbTimestamp(moment), documentType: PRICE_CORRECTION_KARDEX_TYPE, documentRef: doc.refNumber, location: null,
         createdBy: actor.fullName, notes: `اصلاح بهای خرید: ${reason}`, isDeleted: 0,
       }).returning({ id: transactions.id });
@@ -180,7 +183,7 @@ async function writeCorrection(tx: DbTransaction, state: CorrectionState, plan: 
     }).returning({ id: purchaseCorrectionLines.id });
     if (planned.shares.length > 0) {
       await tx.insert(purchaseCorrectionShares).values(planned.shares.map(s => ({
-        lineId: line.id, transactionId: s.rowId, use: s.use, quantity: s.quantity.toNumber(), amount: money(s.share),
+        lineId: line.id, transactionId: s.rowId, use: s.use, quantity: s.quantity.toNumber(), amount: money(s.share), variance: money(variance.get(s) ?? 0),
       })));
     }
     if (planned.donated !== (planned.line.donated)) {
@@ -196,7 +199,7 @@ async function writeCorrection(tx: DbTransaction, state: CorrectionState, plan: 
   const voucher = await issuePurchaseCorrectionVoucher(tx, {
     correctionId: correction.id, refNumber: doc.refNumber, date: input.day, reason,
     supplier: { partyId, name: doc.buyerName ?? '', amount: plan.amount, currency: state.currency, exchangeRate: state.exchangeRate.toString() },
-    donated: plan.donatedIncome, stock, uses: plan.uses as ReadonlyMap<PriceShareUse, FinancialDecimal>, userId: actor.userId ?? undefined, username: actor.username,
+    donated: plan.donatedIncome, stock, uses, userId: actor.userId ?? undefined, username: actor.username,
   });
   if (voucher) await tx.update(purchaseCorrections).set({ voucherId: Number(voucher.id) }).where(eq(purchaseCorrections.id, correction.id));
   await tx.update(documents).set({ version: nextVersion(doc.version) }).where(eq(documents.id, doc.id));

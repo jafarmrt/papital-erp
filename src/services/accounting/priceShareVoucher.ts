@@ -30,6 +30,10 @@ export const PRICE_SHARE_REFERENCE_PREFIX = 'PRICE-SHARE-';
 
 export interface StockPart { itemType: string | null; amount: FinancialDecimal }
 
+/** What a use takes; `variance` is the part of a project's share that its production variance takes, not its work in progress */
+export interface UseShare { amount: FinancialDecimal; variance: FinancialDecimal }
+export type PriceShareUses = ReadonlyMap<PriceShareUse, UseShare>;
+
 async function account(found: Promise<Account | null>, title: string): Promise<Account> {
   const row = await found;
   if (!row) throw new ValidationError(`سرفصل «${title}» برای سند اصلاح بها یافت نشد؛ آن را در نگاشت حساب‌ها تعیین کنید.`, undefined, 'PRICE_SHARE_ACCOUNT_MISSING');
@@ -61,24 +65,27 @@ async function stockRows(tx: DbExecutor, parts: readonly StockPart[], descriptio
 }
 
 /**
- * The share of a project: its work in progress while it is open. A closed or deleted project has no such balance any more, and
- * an open one never goes below zero, so the rest is a production variance, as for a delivery above the project's cost.
+ * The part of a project's share that goes to the production variance (6005); the rest goes to its work in progress (1402). A
+ * closed or deleted project, or one whose cost its deliveries took already, has nothing in progress that could take it, and an
+ * open one never goes below zero, as for a delivery above the project's cost.
  */
-async function projectRows(tx: DbExecutor, projectId: number, amount: FinancialDecimal, description: string): Promise<VoucherLine[]> {
-  const [project] = await tx.select({ code: productionProjects.projectCode, title: productionProjects.title, status: productionProjects.status, isDeleted: productionProjects.isDeleted })
-    .from(productionProjects).where(eq(productionProjects.id, projectId));
+export async function projectShareVariance(tx: DbExecutor, projectId: number, amount: FinancialDecimal): Promise<FinancialDecimal> {
+  const [project] = await tx.select({ status: productionProjects.status, isDeleted: productionProjects.isDeleted }).from(productionProjects).where(eq(productionProjects.id, projectId));
+  if (project === undefined || project.isDeleted === 1 || CLOSED_PROJECT_STATUSES.includes(String(project.status))) return amount;
+  const inProgress = fin((await projectWipBalances(tx, [projectId])).get(projectId) ?? 0);
+  if (!inProgress.isPositive()) return amount;
+  const after = inProgress.add(amount);
+  return after.isNegative() ? after : fin(0);
+}
+
+async function projectRows(tx: DbExecutor, projectId: number, { amount, variance }: UseShare, description: string): Promise<VoucherLine[]> {
+  const [project] = await tx.select({ code: productionProjects.projectCode, title: productionProjects.title }).from(productionProjects).where(eq(productionProjects.id, projectId));
   const label = project ? project.title || project.code : `پروژهٔ ${projectId}`;
   const detail: Detail = { detailedType: 'project', detailedId: projectId, detailedName: label };
-  const open = project !== undefined && project.isDeleted !== 1 && !CLOSED_PROJECT_STATUSES.includes(String(project.status));
-  let inProgress = open ? amount : fin(0);
-  if (open && amount.isNegative()) {
-    const balance = fin((await projectWipBalances(tx, [projectId])).get(projectId) ?? 0);
-    if (balance.lessThan(amount.negate())) inProgress = balance.isPositive() ? balance.negate() : fin(0);
-  }
-  const rest = amount.subtract(inProgress);
+  const inProgress = amount.subtract(variance);
   const rows: VoucherLine[] = [];
   if (!inProgress.isZero()) rows.push(rialRow((await account(AccountMappingService.getWorkInProgressAccount(tx), 'کالای در جریان ساخت')).id, inProgress, `${description}، پروژهٔ ${label}`, detail));
-  if (!rest.isZero()) rows.push(rialRow((await account(AccountMappingService.getProductionVarianceAccount(tx), 'اختلاف بهای تولید')).id, rest, `${description}، پروژهٔ ${label}`, detail));
+  if (!variance.isZero()) rows.push(rialRow((await account(AccountMappingService.getProductionVarianceAccount(tx), 'اختلاف بهای تولید')).id, variance, `${description}، پروژهٔ ${label}`, detail));
   return rows;
 }
 
@@ -89,16 +96,18 @@ async function useAccount(tx: DbExecutor, use: Exclude<PriceShareUse, `project:$
     case 'consumption': return account(AccountMappingService.getUnassignedConsumptionAccount(tx), title);
     case 'waste': return account(AccountMappingService.getWasteExpenseAccount(tx), title);
     case 'count': return account(AccountMappingService.getInventoryCountDifferenceAccount(tx), title);
+    case 'donated': return account(AccountMappingService.getDonatedGoodsIncomeAccount(tx), title);
   }
 }
 
 /** The rows of what left the stock; `amount` is what the cost of that use rises by */
-async function useRows(tx: DbExecutor, uses: ReadonlyMap<PriceShareUse, FinancialDecimal>, description: string): Promise<VoucherLine[]> {
+async function useRows(tx: DbExecutor, uses: PriceShareUses, description: string): Promise<VoucherLine[]> {
   const rows: VoucherLine[] = [];
-  for (const [use, amount] of uses) {
-    if (amount.isZero()) continue;
+  for (const [use, share] of uses) {
+    const { amount } = share;
+    if (amount.isZero() && share.variance.isZero()) continue;
     const projectId = projectOfUse(use);
-    if (projectId !== null) rows.push(...await projectRows(tx, projectId, amount, description));
+    if (projectId !== null) rows.push(...await projectRows(tx, projectId, share, description));
     else {
       const title = priceShareTitle(use);
       const { id } = await useAccount(tx, use as Exclude<PriceShareUse, `project:${number}`>);
@@ -118,7 +127,7 @@ export interface PurchaseCorrectionVoucherInput {
   /** the change of the donated goods' income in rials */
   donated: FinancialDecimal;
   stock: readonly StockPart[];
-  uses: ReadonlyMap<PriceShareUse, FinancialDecimal>;
+  uses: PriceShareUses;
   userId?: number;
   username?: string;
 }
@@ -165,21 +174,31 @@ export interface PriceShareReturn {
   use: PriceShareUse;
   /** what the goods bring back into the stock above the cost they were recorded with (a minus takes it out again) */
   amount: FinancialDecimal;
+  /** the part of it that stands on the project's production variance */
+  variance: FinancialDecimal;
 }
 
-/** The share of a price correction that goods bring back; posted right after the vouchers of the void or release */
+/** All goods of a Kardex row come back (or leave again, for a row that had come in) with the share it carried */
+export const shareBroughtBack = (itemType: string | null, share: { use: PriceShareUse; amount: FinancialDecimal; variance: FinancialDecimal }, leaves = false): PriceShareReturn => ({
+  itemType, use: share.use, amount: leaves ? share.amount.negate() : share.amount, variance: leaves ? share.variance.negate() : share.variance,
+});
+
+/**
+ * The share of a price correction that goods bring back, out of the accounts it was posted to; right after the vouchers of the
+ * void or release.
+ */
 export async function postPriceShareReturn(
   tx: DbExecutor,
   source: { sourceId: number; refNumber: string; date: string; userId?: number; username?: string },
   parts: readonly PriceShareReturn[],
 ): Promise<JournalVoucher | null> {
-  const uses = new Map<PriceShareUse, FinancialDecimal>();
+  const uses = new Map<PriceShareUse, UseShare>();
   const stock: StockPart[] = [];
-  for (const part of parts) {
-    const amount = part.amount.round(0);
+  for (const { itemType, use, amount, variance } of parts) {
     if (amount.isZero()) continue;
-    stock.push({ itemType: part.itemType, amount });
-    uses.set(part.use, (uses.get(part.use) ?? fin(0)).subtract(amount));
+    stock.push({ itemType, amount });
+    const before = uses.get(use) ?? { amount: fin(0), variance: fin(0) };
+    uses.set(use, { amount: before.amount.subtract(amount), variance: before.variance.subtract(variance) });
   }
   const description = `برگشت سهم اصلاح بهای خرید همراه کالای سند ${source.refNumber}`;
   const items = [...await stockRows(tx, stock, description), ...await useRows(tx, uses, description)];

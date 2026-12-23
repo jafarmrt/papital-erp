@@ -17,8 +17,8 @@ import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { VoucherSyncService } from '../accounting/voucherSync.service.js';
 import { VoucherService } from '../accounting/voucher.service.js';
 import { postVoidResidueVoucher, type VoidResidueLine } from '../accounting/voidResidueVoucher.js';
-import { postPriceShareReturn, type PriceShareReturn } from '../accounting/priceShareVoucher.js';
-import { correctedShareOf, correctedSharesPerUnit, withCorrectedShare } from '../inventory/priceCorrectionShares.js';
+import { postPriceShareReturn, shareBroughtBack, type PriceShareReturn } from '../accounting/priceShareVoucher.js';
+import { correctedShares, withCorrectedShare } from '../inventory/priceCorrectionShares.js';
 import { resolveWarehouseCode } from '../inventory/warehouseResolver.js';
 import { LockHierarchyLevel, sortIdsForLocking, withOrderedLocks } from '../../lib/lockOrder.js';
 import { logger } from '../../middleware/logger.js';
@@ -408,7 +408,7 @@ export class DocumentLifecycleService {
 
       await tx.update(transactions).set({ isDeleted: 1 }).where(eq(transactions.documentId, doc.id));
       // v12: goods whose purchase price was corrected since they moved come back (or leave again) at the corrected cost
-      const priceShares = await correctedSharesPerUnit(tx, originalTxs.map(t => t.id));
+      const priceShares = await correctedShares(tx, originalTxs.map(t => t.id));
 
       // v9.0.110 (TD-482): a reversal of a row without a warehouse names the warehouse its stock comes back to (the
       // default one, as in step 4), never the ledger alias 'default' that a warehouse code could also be
@@ -422,7 +422,7 @@ export class DocumentLifecycleService {
             type: orig.type === 'in' ? 'out' : 'in',
             quantity: origQty,
             unitPrice: money(withCorrectedShare(orig.unitPrice, priceShares.get(orig.id))),
-            totalPrice: money(fin(orig.totalPrice ?? 0).add(correctedShareOf(origQty, priceShares.get(orig.id)))),
+            totalPrice: money(fin(orig.totalPrice ?? 0).add(priceShares.get(orig.id)?.amount ?? 0)),
             date: nowIso,
             documentType: orig.documentType || doc.type,
             documentRef: `REV-${orig.documentRef || doc.refNumber || id}`,
@@ -462,7 +462,7 @@ export class DocumentLifecycleService {
                 quantityOnly: orig.documentType === 'transfer', ...reversalEvent,
               });
               residues.push(reversed);
-              if (share) returnedShares.push({ itemType: reversed.itemType, use: share.use, amount: correctedShareOf(origQty, share).multiply(orig.type === 'in' ? -1 : 1) });
+              if (share) returnedShares.push(shareBroughtBack(reversed.itemType, share, orig.type === 'in'));
             }
           }
         } else if (doc.type !== 'audit') {
