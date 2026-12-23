@@ -29,7 +29,7 @@ export function SalesReportTab() {
   const todayIso = useMemo(() => getTodayIsoDate(), []);
   const [params, setParams] = useState<SalesReportParams>(() => defaultSalesParams(todayIso));
   const [labels, setLabels] = useState<SalesFilterLabels>({});
-  const { data: report, error, isLoading, isFetching, refetch } = useSalesReport(params);
+  const { data: report, error, isLoading, isFetching, isPlaceholderData, refetch } = useSalesReport(params);
   const money = useReportMoney(report?.currency ?? params.currency);
 
   const change = (patch: Partial<SalesReportParams>, labelPatch?: Partial<SalesFilterLabels>) => {
@@ -53,7 +53,8 @@ export function SalesReportTab() {
         </div>
         <div className="flex items-center gap-2">
           {isFetching && !isLoading && <Loader2 className="w-4 h-4 animate-spin text-indigo-500" aria-label="در حال به‌روزرسانی" />}
-          <ReportActions onExport={exportExcel} disabled={!report} />
+          {/* until the answer of a changed filter comes, the rows are of the earlier one and the heading would not fit them */}
+          <ReportActions onExport={exportExcel} disabled={!report || isPlaceholderData} />
         </div>
       </div>
       <SalesReportFilters params={params} labels={labels} todayIso={todayIso} onChange={change} />

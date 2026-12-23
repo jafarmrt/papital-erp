@@ -78,6 +78,26 @@ describe('printing the financial reports', () => {
     expect(heading().textContent).toContain('«بانک»');
   });
 
+  it('until the rows of another level come, the totals and the heading are of the level on screen', async () => {
+    const row = (accountId: number, level: string, amount: number) => ({
+      accountId, code: String(accountId), name: `حساب ${accountId}`, level, accountType: 'asset', nature: 'debit',
+      debitTurnover: amount, creditTurnover: amount, totalDebit: amount, totalCredit: amount, debitBalance: amount, creditBalance: amount,
+    });
+    vi.mocked(fetchJson).mockImplementation(async (url: string) => (String(url).includes('trial-balance')
+      ? { report: { rows: [row(1, 'group', 700), row(11, 'general', 700)] } } : []));
+    open();
+    fireEvent.click(screen.getByText('اعمال تاریخ'));
+    const total = () => document.querySelector('tfoot')?.textContent ?? '';
+    await waitFor(() => expect(total()).toContain('۷۰۰'));
+    const before = total();
+    vi.mocked(fetchJson).mockImplementation(() => new Promise(() => undefined));
+    fireEvent.click(screen.getByText('سطح ۱: گروه'));
+    await waitFor(() => expect(vi.mocked(fetchJson).mock.calls.some(([url]) => String(url).includes('level=group'))).toBe(true));
+    expect(total()).toBe(before);
+    expect(heading().textContent).toContain('سطح گزارش:۴ سطح درختی جامع');
+    vi.mocked(fetchJson).mockImplementation(() => Promise.resolve([]));
+  });
+
   it('until the answer of another period comes, the report on screen keeps the period it was read for', async () => {
     const answers: Array<(value: unknown) => void> = [];
     vi.mocked(fetchJson).mockImplementation(() => new Promise(resolve => { answers.push(resolve); }));

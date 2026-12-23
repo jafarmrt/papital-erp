@@ -268,6 +268,20 @@ describe('management reports page (D-03)', () => {
     await waitFor(() => expect(fetchJson.mock.calls.some(([u]) => String(u).includes('groupBy=customer&') && String(u).includes('page=1'))).toBe(true));
   });
 
+  // full review, package 9: the heading names the chosen filters, so the paper waits for the rows of those filters
+  it('cannot be printed while the rows on screen are of the earlier filter', async () => {
+    viewerPermissions = ['reports.sales'];
+    routeFetch(sampleReport());
+    renderPage();
+    await screen.findAllByText('گردنبند ستاره');
+    const print = () => screen.getByRole('button', { name: 'چاپ' }) as HTMLButtonElement;
+    await waitFor(() => expect(print().disabled).toBe(false));
+    fetchJson.mockImplementation(() => new Promise(() => undefined));
+    fireEvent.change(screen.getByLabelText('تفکیک'), { target: { value: 'customer' } });
+    await waitFor(() => expect(print().disabled).toBe(true));
+    expect(screen.getAllByText('گردنبند ستاره').length).toBeGreaterThan(0);
+  });
+
   it('opens no tab without a report key', async () => {
     viewerPermissions = ['reports.view'];
     renderPage();
