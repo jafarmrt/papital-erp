@@ -28,7 +28,7 @@ import { yearEndClosingCutoff, yearEndClosingVoucherSql } from './yearEndClosing
 import { ACCOUNT_CARD_MAX_PAGE_SIZE, ACCOUNT_CARD_PAGE_SIZE, accountCardHasFilter, type AccountCardReport } from '../../lib/accounting/accountCard.js';
 import { JOURNAL_BOOK_MAX_PAGE_SIZE, JOURNAL_BOOK_PAGE_SIZE, type JournalBookReport, type JournalBookRow } from '../../lib/accounting/journalBook.js';
 import { NotFoundError, ValidationError } from '../../errors/customErrors.js';
-import { currentDetailNames, detailDisplayName, isManualReferenceModule, itemOfOpeningRow, openingVoucherItems, trialBalanceDetailKey, voucherChequeIdSql, type DetailRef, type StableRef } from './trialBalanceDetail.js';
+import { chequeVoucherOrigin, currentDetailNames, detailDisplayName, isChequeVoucherOrigin, isManualReferenceModule, itemOfOpeningRow, openingVoucherItems, trialBalanceDetailKey, voucherChequeIdSql, type DetailRef, type StableRef } from './trialBalanceDetail.js';
 import { foldedContains } from '../../lib/search/searchSql.js';
 
 /** ردیف گزارش خلاصه گردش پروژه (GET /accounting/reports/project-summary) */
@@ -122,6 +122,7 @@ export class AccountingReportService {
     })
     .from(journalVoucherItems)
     .innerJoin(journalVouchers, eq(journalVouchers.id, journalVoucherItems.voucherId))
+    .leftJoin(chequeVoucherOrigin, isChequeVoucherOrigin)
     .where(and(...baseConditions))
     .groupBy(
       journalVouchers.date, yearEndClosingVoucherSql, itemCurrencyExpr, journalVoucherItems.accountId,

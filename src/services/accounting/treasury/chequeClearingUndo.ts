@@ -8,7 +8,8 @@ import { fin } from '../../../lib/financialDecimal.js';
 import { LockHierarchyLevel, validateLockOrder } from '../../../lib/lockOrder.js';
 import { checkOccVersion } from '../../../lib/occHelper.js';
 import { CHEQUE_UNDO_REASON_MIN, clearingToUndo } from '../../../lib/treasury/chequeClearingUndo.js';
-import { chequeStatusLabel } from '../../../lib/treasury/chequeTransitions.js';
+import { normalizeCurrency } from '../../../lib/transactions/stockUnitPrice.js';
+import { chequeStatusLabel, isChequeClearingAccountType } from '../../../lib/treasury/chequeTransitions.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import type { Cheque, ChequeStatusHistory } from '../../../types/accounting.types.js';
 import { isoToJalaliDate } from '../../../utils/calendarDate.js';
@@ -17,7 +18,7 @@ import { FiscalPeriodService } from '../fiscalPeriod.service.js';
 import type { VoucherService } from '../voucher.service.js';
 import { auditChequeClearingUndone, type ChequeAuditActor } from './chequeAudit.js';
 import { saveChequeStatusEvent } from './chequeEvent.js';
-import { balanceText, lockTreasuryBanks, writeBankBalance } from './treasuryPosting.js';
+import { balanceText, lockTreasuryBanks, writeBankBalance, type LockedTreasuryBank } from './treasuryPosting.js';
 
 /**
  * v12 (full review fixes, package 7): «لغو وصول». A cheque that was marked cleared by mistake (the wrong cheque, the wrong
@@ -68,6 +69,17 @@ export interface UndoChequeClearingInput {
   audit?: ChequeAuditActor;
 }
 
+/**
+ * The account a cheque had before it was cleared, when it is still there and in the cheque's currency. A clearing recorded
+ * before v12 does not name it: a received cheque keeps the account it was cleared through, a paid one stands without an
+ * account, because an open paid cheque clears only through its own (v10.1.47) and the wrong one could not be left again.
+ */
+function previousAccount(cheque: typeof cheques.$inferSelect, clearing: Partial<ChequeStatusHistory>, banks: LockedTreasuryBank[]): LockedTreasuryBank | null {
+  const id = clearing.previousBankAccountId === undefined && cheque.type === 'received' ? cheque.bankAccountId : clearing.previousBankAccountId;
+  const bank = banks.find(b => b.id === id);
+  return bank && normalizeCurrency(bank.currency) === normalizeCurrency(cheque.currency) ? bank : null;
+}
+
 /** `voidVoucher` is `VoucherService.voidSourceVoucher`, given by `ChequeLifecycleService`, the treasury side that knows the books */
 export async function undoChequeClearing(id: number, input: UndoChequeClearingInput, voidVoucher: typeof VoucherService.voidSourceVoucher): Promise<Cheque> {
   const reason = String(input.reason ?? '').trim();
@@ -116,15 +128,20 @@ export async function undoChequeClearing(id: number, input: UndoChequeClearingIn
       );
     }
 
+    const previous = previousAccount(cheque, undo.clearing, banks);
+    if (cheque.type === 'paid' && previous && !isChequeClearingAccountType(previous.type)) {
+      throw new ConflictError(
+        `این چک از «${previous.title}» کشیده شده و نوع این حساب پس از وصول آن عوض شده است. اول نوع حساب را به بانک یا صندوق برگردانید، بعد وصول را لغو کنید.`,
+        undefined, 'CHEQUE_CLEARING_ACCOUNT_TYPE_CHANGED',
+      );
+    }
+
     const voided = await voidVoucher({
       voucherId, reason: `لغو وصول چک شماره ${cheque.chequeNumber} — ${reason}`, userId: input.userId, username: input.username, externalTx: tx,
     });
     await writeBankBalance(tx, bank, cheque.type === 'received' ? 'out' : 'in', fin(cheque.amount), balance =>
       new ValidationError(`لغو وصول ممکن نیست: مانده فعلی «${bank.title}» (${balanceText(balance)}) برای برگشت مبلغ این چک کافی نیست.`, undefined, 'TREASURY_BALANCE_INSUFFICIENT'));
 
-    // a cheque cleared before this version does not say which account it had; it keeps the one it was cleared through
-    const previousBank = undo.clearing.previousBankAccountId;
-    const bankAccountId = previousBank === undefined ? cheque.bankAccountId : (banks.find(b => b.id === previousBank)?.id ?? null);
     const history = [...(cheque.statusHistory as ChequeStatusHistory[]), {
       date: await businessTodayIsoDate(),
       status: undo.previous,
@@ -133,7 +150,7 @@ export async function undoChequeClearing(id: number, input: UndoChequeClearingIn
       undone: { date: clearedOn, bankAccountId: bank.id, bankAccountTitle: bank.title },
     } satisfies ChequeStatusHistory];
     const [updated] = await tx.update(cheques)
-      .set({ status: undo.previous, bankAccountId, statusHistory: history, version: sql`${cheques.version} + 1` })
+      .set({ status: undo.previous, bankAccountId: previous?.id ?? null, statusHistory: history, version: sql`${cheques.version} + 1` })
       .where(eq(cheques.id, id)).returning();
 
     await auditChequeClearingUndone(tx, input.audit, cheque, updated, { reason, clearedOn, voucherId, ...voided });
