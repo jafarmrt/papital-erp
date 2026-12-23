@@ -47,15 +47,18 @@ export function perUnitQtyFromTotal(total: unknown, orderQty: number): number {
   return fin(t).divide(orderQty > 0 ? orderQty : 1, MATERIAL_QTY_PLACES).toNumber();
 }
 
+/** نیاز ÷ ضریب تبدیل، با همان چهار رقم اعشار ثبت نهایی (پیش‌تر یک رقم، پس ۴۰ گرم صفر کیلوگرم دیده می‌شد) */
+export const convertedByRate = (total: number, rate: number): number =>
+  fin(Number.isFinite(total) ? total : 0).divide(rate > 0 ? rate : 1, MATERIAL_QTY_PLACES).toNumber();
+
 /**
- * مقدار تبدیل‌شدهٔ نمایشی ردیف «برای هر عدد» از نیاز کل امروز و ضریب تبدیل (نیاز ÷ ضریب، یک رقم اعشار، همان قاعدهٔ فرم تبدیل)؛
- * ردیف «کل» همان مقدار ذخیره‌شده را نگه می‌دارد
+ * مقدار تبدیل‌شدهٔ نمایشی ردیفی که «تبدیل واحد» دارد، از نیاز امروز آن و ضریب تبدیل، همان که ثبت نهایی و فهرست خرید حساب
+ * می‌کنند؛ ردیفی با ضریب نامعتبر مقدار ذخیره‌شده را نشان می‌دهد
  */
 export function rowConvertedQty(row: QtyRow & { conversionRate?: unknown; convertedQty?: unknown }, total: number): number | undefined {
   const stored = Number(row?.convertedQty);
   const storedQty = Number.isFinite(stored) && stored > 0 ? stored : undefined;
-  if (!isPerUnitRow(row)) return storedQty;
   const rate = Number(row?.conversionRate);
   if (!(Number.isFinite(rate) && rate > 0) || storedQty === undefined) return storedQty;
-  return Math.round((total / rate + Number.EPSILON) * 10) / 10;
+  return convertedByRate(total, rate);
 }

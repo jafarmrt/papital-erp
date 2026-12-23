@@ -33,6 +33,7 @@ import {
   ensureRequisitionApproved, ensureRequisitionInstance, RECEIVE_ACTION_KEYS, RECEIVED_STEP_KEY, requisitionFlow, requisitionsInitiatorCannotApprove, requisitionWorkflowGraph, transitionFromStep,
   type RequisitionActor, type WorkflowStateRef, type WorkflowTransitionRef,
 } from './procurement/requisitionApproval.js';
+import { assertOrderLinesInItemUnit } from './procurement/itemUnitCheck.js';
 import { buildRequisitionRows, requisitionRowsContent, resolveRequisitionProject, type RequisitionRowFields } from './procurement/requisitionRows.js';
 import { listProcurementOrders, procurementOrderCounts, type ProcurementOrderListParams } from './procurement/procurementOrderList.js';
 import { listRequisitions, requisitionDtos, toRequisitionDto, type GetRequisitionsFilter } from './procurement/requisitionList.js';
@@ -88,6 +89,8 @@ export interface SplitOrderGroup {
     quantity: number;
     unitPrice: number;
     unit?: string;
+    /** v12: the zero-price line is donated goods (incomingLineCost.ts) */
+    donated?: boolean;
   }[];
 }
 
@@ -659,6 +662,7 @@ export class ProcurementService {
         comment: 'تأیید هنگام صدور سفارش خرید',
         snapshotData: { id: req.id, code: req.code, totalAmount: Number(req.totalEstimatedAmount || 0), priority: req.priority, status: req.status },
       });
+      await assertOrderLinesInItemUnit(tx, req, orderGroups.flatMap(g => g.items || []));
       const updatedItems = (Array.isArray(req.items) ? req.items : []).map(it => ({ ...it }));
       // v11 phase 7.2 (TD-1391): rows closed before this conversion take no new quantity (read once, before any change)
       const closedRows = new Set(updatedItems.filter(row => isClosedRequisitionRow(row)));
@@ -692,7 +696,8 @@ export class ProcurementService {
           quantity: Number(i.quantity),
           unit_price: Number(i.unitPrice || 0),
           discount: 0,
-          location: warehouseLoc
+          location: warehouseLoc,
+          donated: i.donated === true,
         }));
 
         const overOrderNote = group.items.some(i => overOrderedIds.has(Number(i.itemId))) ? `[سفارش بیش از درخواست: ${overOrderReason}]` : '';
@@ -713,6 +718,7 @@ export class ProcurementService {
           currency: 'IRR',
           user: username,
           items: docLines,
+          costBeforeFinal: true,
           externalTx: tx
         });
 
@@ -888,7 +894,9 @@ export class ProcurementService {
    */
   static async deliverOrderToWarehouse(
     documentId: number,
-    user: RequisitionActor
+    user: RequisitionActor,
+    /** v12: items whose zero-price lines the deliverer confirms as donated goods (an order issued before the question was asked) */
+    donatedItemIds: readonly number[] = [],
   ): Promise<{ success: boolean; message: string }> {
     const [doc] = await orm.select().from(documents).where(and(eq(documents.id, documentId), eq(documents.isDeleted, 0)));
     if (!doc) {
@@ -957,7 +965,7 @@ export class ProcurementService {
       }
 
       // v10.0.236 (TD-914، تصمیم ت۹ الف): ورود کالا و سند به تاریخ روز تحویل، نه روز تبدیل به سفارش
-      const finalized = await DocumentService.finalizeDocument(documentId, user.username || 'کارشناس تدارکات', tx, { allowBackdate, atFinalizeDay: true });
+      const finalized = await DocumentService.finalizeDocument(documentId, user.username || 'کارشناس تدارکات', tx, { allowBackdate, atFinalizeDay: true, donatedItemIds });
 
       const docLines = await tx.select({ itemId: documentItems.itemId, quantity: documentItems.quantity }).from(documentItems)
         .where(and(eq(documentItems.documentId, documentId), eq(documentItems.isDeleted, 0)));

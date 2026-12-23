@@ -264,6 +264,7 @@ export class DocumentQueryService {
         code: (row.code as string) || null,
         unit: (row.unit as string) || null,
         category: (row.category as string) || null,
+        donated: Number(row.donated) === 1,
         variance,
         system_stock: Number(row.quantity || 0) - variance
       };

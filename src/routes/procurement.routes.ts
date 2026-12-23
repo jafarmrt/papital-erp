@@ -12,7 +12,7 @@ import { ORDER_PRICE_APPROVE_PERMISSION } from '../lib/procurement/orderPriceLim
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { toPersianDigits } from '../utils/persianNumber.js';
 import {
-  approveOrderPriceSchema, consolidateRequisitionsSchema, convertToOrdersSchema, createRequisitionSchema, listProcurementOrdersSchema, listRequisitionsSchema,
+  approveOrderPriceSchema, consolidateRequisitionsSchema, convertToOrdersSchema, createRequisitionSchema, deliverOrderSchema, listProcurementOrdersSchema, listRequisitionsSchema,
   updateRequisitionSchema, workflowActionSchema,
 } from './procurement.schemas.js';
 
@@ -220,7 +220,7 @@ router.post('/orders/:id/approve-price', authorizePermission(ORDER_PRICE_APPROVE
  * a document linked to a requisition, else 422 PROCUREMENT_ORDER_NOT_LINKED. v9.0.455 (TD-904): the service also asks the
  * stock-in permission of the receipt document (PROCUREMENT_RECEIVE_PERMISSION, 403 PROCUREMENT_RECEIVE_PERMISSION_REQUIRED)
  */
-router.post('/orders/:id/deliver', authorizePermission('procurement.order', 'procurement.manage'), idempotency({ scope: 'procurement' }), validate(paramsIdSchema), asyncHandler(async (req, res) => {
+router.post('/orders/:id/deliver', authorizePermission('procurement.order', 'procurement.manage'), idempotency({ scope: 'procurement' }), validate(deliverOrderSchema), asyncHandler(async (req, res) => {
   const id = Number(req.params.id);
 
   const result = await ProcurementService.deliverOrderToWarehouse(id, {
@@ -228,7 +228,7 @@ router.post('/orders/:id/deliver', authorizePermission('procurement.order', 'pro
     username: req.user!.username,
     role: req.user!.role,
     permissions: req.user!.permissions || []
-  });
+  }, req.body?.donatedItemIds);
 
   res.json(result);
 }));

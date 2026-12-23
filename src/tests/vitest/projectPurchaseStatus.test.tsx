@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryWrapper } from './helpers/queryWrapper';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ProductionProject, ProjectInventoryControlSectionData } from '../../types';
-import { purchaseRowKey, withProcurementStatus } from '../../components/project/projectInventoryUtils';
+import { purchaseRowId, withProcurementStatus } from '../../components/project/projectPurchaseList';
 
 type FetchOpts = { signal?: AbortSignal };
 const fetchJson = vi.fn(async (url: string, _opts?: FetchOpts): Promise<unknown> => (url.startsWith('/items/options') ? { data: [] } : []));
@@ -43,8 +43,8 @@ describe('purchase list procurement status (TD-750)', () => {
     const { result } = renderHook(() => useProjectInventory(project), { wrapper: QueryWrapper });
     await waitFor(() => expect(fetchJson).toHaveBeenCalled());
     await waitFor(() => expect(result.current.purchaseList).toHaveLength(3));
-    const paper = purchaseRowKey('TP-1', 'کاغذ ترنسفر');
-    const carton = purchaseRowKey('', ' کارتن ');
+    const paper = 'code_TP-1';
+    const carton = 'name_کارتن';
     expect(result.current.purchaseList.map(row => row.id).sort()).toEqual([carton, paper, 'code_GL-2'].sort());
 
     act(() => {
@@ -62,7 +62,7 @@ describe('purchase list procurement status (TD-750)', () => {
   it('changes the sections without writing into the previous state', () => {
     const before = sections();
     const snapshot = JSON.stringify(before);
-    const after = withProcurementStatus(before, 'code_TP-1', 'fulfilled');
+    const after = withProcurementStatus(before, [purchaseRowId({ itemCode: 'TP-1', name: 'کاغذ ترنسفر', unit: 'برگ' })], 'fulfilled');
     expect(JSON.stringify(before)).toBe(snapshot);
     expect(after[0].perItemResults?.p1?.mPaper?.procurementStatus).toBe('fulfilled');
     expect(after[1]).toBe(before[1]);

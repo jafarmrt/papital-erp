@@ -7,7 +7,7 @@ import {
 } from '../../lib/projects/materialQuantity';
 import { perItemProductKey, projectSectionsFromPreset } from '../../lib/projects/inventoryControlSections';
 import { planProjectReservation } from '../../lib/projects/projectReservation';
-import { buildConsolidatedPurchaseList } from '../../components/project/projectInventoryUtils';
+import { buildConsolidatedPurchaseList } from '../../components/project/projectPurchaseList';
 import { PerItemQtyCell } from '../../components/project/PerItemQtyCell';
 import { ProductTreeInventoryCards } from '../../components/project/ProductTreeInventoryCards';
 import { buildMaterialAvailabilityView } from '../../lib/projects/materialAvailability';

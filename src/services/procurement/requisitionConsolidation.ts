@@ -12,6 +12,7 @@ import { terminateOpenWorkflows } from '../workflow/workflowTermination.js';
 import type { RequisitionItemWithReceipt } from './requisitionReceipt.js';
 import { requisitionOrderDocuments } from './requisitionReceiveAction.js';
 import type { RequisitionRowFields } from './requisitionRows.js';
+import { unitNameKey } from '../../lib/units/standardUnits.js';
 
 type RequisitionRecord = typeof purchaseRequisitions.$inferSelect;
 
@@ -55,7 +56,7 @@ export async function lockConsolidationSources(tx: DbExecutor, requisitionIds: n
 }
 
 /**
- * ردیف‌های درخواست تجمیعی: ردیف‌های یک کالای فهرست (یا یک نام و واحد بیرون از فهرست) یکی می‌شوند، مقدارشان جمع می‌شود و
+ * ردیف‌های درخواست تجمیعی: ردیف‌های یک کالا (یا یک نام بیرون از فهرست) با یک واحد یکی می‌شوند، مقدارشان جمع می‌شود و
  * برآورد قیمت واحد میانگین وزنی برآوردهاست، پس جمع برآورد درخواست تجمیعی همان جمع برآورد منبع‌هاست.
  */
 export function mergeConsolidationRows(sources: RequisitionRecord[]): RequisitionRowFields[] {
@@ -65,7 +66,7 @@ export function mergeConsolidationRows(sources: RequisitionRecord[]): Requisitio
       const qty = fin(row.requestedQty ?? 0);
       if (!qty.isPositive()) continue;
       const key = row.itemId
-        ? `item:${row.itemId}`
+        ? `item:${row.itemId}|${unitNameKey(row.unit)}`
         : `name:${String(row.itemName ?? '').trim().toLowerCase()}|${String(row.unit ?? '').trim()}`;
       const amount = qty.multiply(fin(row.unitPriceEstimate ?? 0));
       const entry = merged.get(key);
