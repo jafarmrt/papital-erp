@@ -74,6 +74,7 @@ import draftsRoutes from './routes/drafts.routes.js';
 import procurementRoutes from './routes/procurement.routes.js';
 import attachmentsRoutes from './routes/attachments.routes.js';
 import reportsRoutes from './routes/reports.routes.js';
+import managementViewRoutes from './routes/managementView.routes.js';
 import { authenticateToken, getJwtSecret, csrfProtection, shouldExposeTokenInBody } from './middleware/auth.js';
 import { sessionEndpointOriginGuard } from './middleware/sessionOrigin.js';
 import { requestBodyReader } from './middleware/requestBody.js';
@@ -422,6 +423,7 @@ export async function createApp(): Promise<express.Express> {
   // v11 history import from Excel (1405 replay): replays rows through the services of several packages
   app.use('/api', historyImportRoutes);
   app.use('/api', reportsRoutes);
+  app.use('/api', managementViewRoutes);
   app.use('/api/workflow', workflowRoutes);
   app.use('/api/inventory', inventoryRoutes);
   app.use('/api/events', eventsRoutes);
