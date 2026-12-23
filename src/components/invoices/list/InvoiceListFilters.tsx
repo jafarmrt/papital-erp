@@ -37,6 +37,7 @@ export function InvoiceListFilters({ query }: { query: InvoiceListQueryState }) 
         <option value={SALES_PROFORMA_FILTER}>پیش‌فاکتور فروش</option>
         <option value="remittance">حواله خروج / مصرف</option>
         <option value="return">برگشت از فروش</option>
+        <option value="purchase_return">برگشت از خرید</option>
         <option value="waste">حواله ضایعات</option>
         <option value="production_receipt">رسید تولید و تحویل محصول</option>
       </select>

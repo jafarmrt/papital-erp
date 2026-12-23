@@ -181,6 +181,8 @@ export interface FormattedDocument {
   exchangeRate?: number | null;
   /** v7.0.81 (TD-230): فاکتور فروش اصلی سند برگشت از فروش */
   returnOfDocumentId?: number | null;
+  /** v12: the number of the invoice or receipt a return is of; only on one document, not in lists */
+  returnOfRefNumber?: string | null;
   /** v9.0.336 (TD-778): طرف حساب سند فروش و خرید */
   partyId?: number | null;
   /** v9.0.80 (TD-489): انبار مبدأ و مقصد حواله انتقال (کد و نام، از ردیف‌های کاردکس سند) */

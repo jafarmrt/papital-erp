@@ -2,6 +2,7 @@ import { fin, FinancialMath, type FinancialDecimal } from '../../lib/financialDe
 import { ALLOCATION_CLOSED_PROJECT_STATUSES } from '../../lib/projects/projectStatus.js';
 import type { ProjectProfitGap, ProjectProfitProduct, ProjectProfitRow, WagePair } from '../../lib/reports/projectProfitReport.js';
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
+import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { takesProjectLink } from '../../lib/transactions/documentProject.js';
 import { plannedProjectProducts } from '../projects/projectDeliveryCap.js';
 import type { ItemMovement, ProfitProject, ProjectIssue, ProjectProfitFacts, ProjectVoucherRow, SalesLine } from './projectProfitFacts.js';
@@ -78,6 +79,7 @@ function kindOfUse(row: ItemMovement, sales: Map<string, NetSale>): StockUse {
     return { kind: 'project_issue', projectId: row.documentProjectId, by: kind === 'waste' ? 'waste' : 'remittance' };
   }
   if (kind === 'waste') return { kind: 'waste' };
+  if (kind === PURCHASE_RETURN_TYPE) return { kind: 'supplier_return', documentId: row.documentId };
   // a sale no report turns into rials (foreign, without a rate) leaves the stock without an amount
   const sale = takesProjectLink(kind) && row.documentId !== null ? sales.get(saleKey(row.documentId, row.itemId)) : undefined;
   return sale ? { kind: 'sale', documentId: sale.documentId, projectId: sale.projectId }

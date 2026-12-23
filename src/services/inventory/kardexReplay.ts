@@ -82,12 +82,12 @@ export function valueLeftBehind(stock: DecimalValue, average: DecimalValue, quan
  * What goods cost that go back to their supplier, and the average of the goods that stay; for the engine and the replay. They
  * leave at what they came in at, so the ones that stay cost what they would without this purchase. At the average they leave
  * where nothing stays, and where the stock is not worth what the goods had cost (dearer than the rest, which left in part
- * at the average before): the goods that stay never get a negative cost.
+ * at the average before): the goods that stay never get a cost of zero or less.
  */
 export function costBackToSupplier(stock: DecimalValue, average: DecimalValue, quantity: DecimalValue, unitCost: DecimalValue): { unitCost: FinancialDecimal; average: FinancialDecimal } {
   const left = fin(stock).subtract(quantity);
   const value = valueLeftBehind(stock, average, quantity, unitCost);
-  if (!left.isPositive() || value.isNegative()) return { unitCost: fin(average), average: fin(average) };
+  if (!left.isPositive() || !value.isPositive()) return { unitCost: fin(average), average: fin(average) };
   return { unitCost: fin(unitCost), average: value.divide(left, 12) };
 }
 

@@ -308,6 +308,10 @@ export class DocumentQueryService {
     // v11 phase 6.1t (M11): parts of receipts and cheques put on this document with others
     const allocations = await fetchLiveAllocations(orm, [doc.id]);
 
+    // v12: the invoice or receipt its goods came back from
+    const [returnOf] = doc.returnOfDocumentId
+      ? await orm.select({ refNumber: documents.refNumber }).from(documents).where(eq(documents.id, doc.returnOfDocumentId))
+      : [];
     // v12: the name of its project, for the invoice form and the details window
     const [project] = doc.projectId
       ? await orm.select({ code: productionProjects.projectCode, title: productionProjects.title }).from(productionProjects).where(eq(productionProjects.id, doc.projectId))
@@ -356,6 +360,7 @@ export class DocumentQueryService {
       service_charge_amount: amounts.serviceChargeAmount,
       exchangeRate: doc.exchangeRate?.toNumber() ?? null,
       returnOfDocumentId: doc.returnOfDocumentId ?? null,
+      returnOfRefNumber: returnOf?.refNumber ?? null,
       payableAmount: amounts.payableAmount,
       payable_amount: amounts.payableAmount,
       paidAmount: amounts.paidAmount,

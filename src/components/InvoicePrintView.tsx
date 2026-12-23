@@ -4,6 +4,7 @@ import { useDocSignaturesQuery, type DocSignature } from '../hooks/queries/useDo
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
 import { printLineAmounts, printTotalsOf } from '../lib/invoices/invoicePrintTotals';
 import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
+import { PURCHASE_RETURN_TYPE } from '../lib/transactions/correctedRowTypes';
 import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
 
 const NO_SIGNATURES: DocSignature[] = [];
@@ -39,6 +40,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
   // `proforma` (ثبت کاربر بی مجوز قطعی)؛ پیش‌تر دومی با عنوان «سند انبار» و بی کادر فروشنده و خریدار چاپ می‌شد
   const isInvoice = isSalesFormDocType(printedDoc.type);
   const isReceipt = printedDoc.type === 'receipt';
+  const isSupplierReturn = printedDoc.type === PURCHASE_RETURN_TYPE;
   const isProforma = printedDoc.status === 'proforma' || printedDoc.type === 'proforma';
   const hasMonetaryValues = isInvoice || isReceipt || isProforma || (printedDoc.items && printedDoc.items.some((i: any) => Number(i.unit_price) > 0));
   const currencyLabel = formatCurrencyLabel(printedDoc.currency);
@@ -48,6 +50,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
   else if (isReceipt) title = 'رسید ورود و خرید کالا و مواد اولیه';
   else if (printedDoc.type === 'remittance') title = 'حواله خروج کالا و مصرف';
   else if (printedDoc.type === 'return') title = 'رسید برگشت از فروش';
+  else if (isSupplierReturn) title = 'سند برگشت از خرید';
   else if (printedDoc.type === 'waste') title = 'حواله ضایعات و افت کیفی';
 
   // v7.0.32 (TD-197) / v7.0.103 (TD-191): مالیات و هزینه ارسال ساختاریافته سند. v8.0.106 (TD-383): جمع‌ها با Decimal،
@@ -158,7 +161,8 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
         </table>
       ) : (
         <div className="flex justify-between items-center mb-4 text-sm font-medium border p-3 rounded bg-slate-50">
-          <div>{['return'].includes(printedDoc.type) ? 'تحویل دهنده:' : 'گیرنده حواله / مصرف‌کننده:'} <strong>{printedDoc.buyer_name || '-'}</strong></div>
+          <div>{printedDoc.type === 'return' ? 'تحویل دهنده:' : isSupplierReturn ? 'تأمین‌کننده (تحویل‌گیرنده):' : 'گیرنده حواله / مصرف‌کننده:'} <strong>{printedDoc.buyer_name || '-'}</strong></div>
+          {isSupplierReturn && printedDoc.returnOfRefNumber && <div>از سند خرید: <strong>{formatPersianCode(printedDoc.returnOfRefNumber)}</strong></div>}
           <div>مسئول صدور سند: <strong>{printedDoc.user || '-'}</strong></div>
         </div>
       )}
@@ -276,7 +280,7 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
                   printColorAdjust: 'exact' 
                 }}
               >
-                {isReceipt ? 'ارزش کل فاکتور خرید:' : 'مبلغ نهایی قابل پرداخت:'}
+                {isReceipt ? 'ارزش کل فاکتور خرید:' : isSupplierReturn ? 'مبلغی که از بدهی کم شد:' : 'مبلغ نهایی قابل پرداخت:'}
               </td>
               <td 
                 className={`border p-2 text-left font-black text-base font-mono ${isReceipt ? 'bg-emerald-50 text-emerald-950' : 'bg-indigo-50 text-indigo-950'}`} 

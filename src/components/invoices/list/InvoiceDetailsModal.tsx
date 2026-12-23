@@ -1,5 +1,5 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
-import { BadgePercent, Paperclip, Printer, ShoppingCart, FileText, Truck, X } from 'lucide-react';
+import { BadgePercent, Paperclip, Printer, ShoppingCart, FileText, Truck, Undo2, X } from 'lucide-react';
 import { useHasAnyPermission, useHasPermission } from '../../../contexts/AuthContext';
 import { RecordAttachmentsWindow } from '../../attachments/RecordAttachmentsWindow';
 import { documentAttachmentWriters } from '../../../lib/attachments/recordAttachments';
@@ -17,6 +17,9 @@ import { DialogLayer } from '../../common/DialogLayer';
 import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
 import { PurchaseCostsModal } from '../correction/PurchaseCostsModal';
+import { PURCHASE_RETURN_TYPE } from '../../../lib/documents/purchaseReturn';
+import { documentTypeRecordPermission } from '../../../lib/permissions/documentPermissions';
+import { SupplierReturnModal } from '../supplierReturn/SupplierReturnModal';
 
 interface InvoiceDetailsModalProps {
   selectedDocDetails: InvoiceListDocument;
@@ -42,7 +45,10 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
   const mayCorrectPrice = useHasPermission(PURCHASE_CORRECTION_PERMISSION);
   const [correctionOpen, setCorrectionOpen] = useState(false);
   const [costsOpen, setCostsOpen] = useState(false);
-  const correctable = mayCorrectPrice && selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
+  // v12: and its goods that go back to the supplier, a stock-out document of their own
+  const mayReturn = useHasPermission(documentTypeRecordPermission(PURCHASE_RETURN_TYPE, 'final'));
+  const [returnOpen, setReturnOpen] = useState(false);
+  const isPurchase = selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
   const [saving, setSaving] = useState(false);
   /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
   const [editing, setEditing] = useState<'project' | 'dueDay' | null>(null);
@@ -86,11 +92,14 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
               <Paperclip size={15} />
               <span>پیوست‌ها</span>
             </button>
-            {correctable && (
+            {isPurchase && (mayCorrectPrice || mayReturn) && (
               <ActionMenu title="کارهای بیشتر این خرید" items={[
-                { label: 'اصلاح بهای خرید', icon: BadgePercent, disabled: saving || editing !== null, onClick: () => setCorrectionOpen(true) },
-                { label: 'هزینه‌های خرید', icon: Truck, disabled: saving || editing !== null, onClick: () => setCostsOpen(true) },
-              ]} />
+                ...(mayReturn ? [{ label: 'برگشت به تأمین‌کننده', icon: Undo2, onClick: () => setReturnOpen(true) }] : []),
+                ...(mayCorrectPrice ? [
+                  { label: 'اصلاح بهای خرید', icon: BadgePercent, onClick: () => setCorrectionOpen(true) },
+                  { label: 'هزینه‌های خرید', icon: Truck, onClick: () => setCostsOpen(true) },
+                ] : []),
+              ].map(item => ({ ...item, disabled: saving || editing !== null }))} />
             )}
             <button disabled={saving}
               onClick={() => printFromDetails(selectedDocDetails.id)}
@@ -151,6 +160,10 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
       {correctionOpen && (
         <PriceCorrectionModal document={selectedDocDetails} onClose={() => setCorrectionOpen(false)}
           onRecorded={() => { setCorrectionOpen(false); loadData(); reload(); }} />
+      )}
+      {returnOpen && (
+        <SupplierReturnModal document={selectedDocDetails} onClose={() => setReturnOpen(false)}
+          onRecorded={() => { setReturnOpen(false); loadData(); reload(); }} />
       )}
       {costsOpen && <PurchaseCostsModal document={selectedDocDetails} onClose={() => { setCostsOpen(false); reload(); }} />}
       {attachmentsOpen && (
