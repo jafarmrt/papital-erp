@@ -14,7 +14,7 @@ import { openProjectsProducingItem } from './itemProjectProducts.js';
 export async function itemHasMovements(tx: DbExecutor, itemId: number): Promise<boolean> {
   const found = await tx.execute(sql`
     SELECT 1 FROM transactions t
-     WHERE t.item_id = ${itemId} AND t.is_deleted = 0
+     WHERE t.item_id = ${itemId} AND t.is_deleted = 0 AND t.type <> 'value'
        AND NOT EXISTS (SELECT 1 FROM transactions o WHERE o.id = t.reversal_of_id AND o.is_deleted = 1)
      LIMIT 1`);
   return (found.rows ?? []).length > 0;

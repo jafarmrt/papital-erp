@@ -55,12 +55,19 @@ export interface LedgerDayRow extends Record<string, unknown> {
   document_ref: string | null;
 }
 
-/** آخرین روز گردش کالا (YYYY-MM-DD) یا null برای کالای بدون گردش */
+/**
+ * آخرین روز گردش کالا (YYYY-MM-DD) یا null برای کالای بدون گردش
+ * v12: a purchase price correction counts too, so that nothing is recorded before it with the average it made; not that of a
+ * document that was voided since (its prices were put back first), so the document can be entered again with its own day.
+ */
 export async function lastStockMovementDay(tx: DbExecutor, itemId: number): Promise<string | null> {
   const res = await tx.execute(sql`
     SELECT to_char(MAX(t.date), 'YYYY-MM-DD') AS last_day
       FROM transactions t
-     WHERE t.item_id = ${itemId} AND ${LEDGER_ROW_FILTER}`);
+     WHERE t.item_id = ${itemId} AND ${LEDGER_ROW_FILTER}
+       AND NOT (t.type = 'value' AND EXISTS (
+             SELECT 1 FROM purchase_correction_lines cl JOIN purchase_corrections pc ON pc.id = cl.correction_id JOIN documents d ON d.id = pc.document_id
+              WHERE cl.transaction_id = t.id AND d.is_deleted = 1))`);
   const value = (res.rows?.[0] as { last_day?: string | null } | undefined)?.last_day;
   return value ?? null;
 }

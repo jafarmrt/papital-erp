@@ -17,6 +17,7 @@ import { categoryNameKey } from './itemCategoryIdentity.js';
 import { ItemPricingService } from './itemPricing.service.js';
 import { FIELD_LABELS, fieldChange, priceChanges, stockChanges } from './itemImportChanges.js';
 import { ImportItemIndex } from './itemImportIndex.js';
+import { AVERAGE_COST_KEPT_HINT, averageCostKept } from './itemAverageCost.js';
 import { itemUnitChange, unitChangeFromExcelError } from './itemUnitUse.js';
 import {
   ITEM_FIELD_KEYS, cellDecision, itemFieldText, readItemExportStamp, type ItemExportBase, type ItemFieldKey,
@@ -196,10 +197,10 @@ async function planExistingItem(ctx: PlanContext, start: ItemRowPlan, item: Item
   const averageCostEdited = planned.values.weightedAverageCost !== undefined || planned.conflicts.includes(FIELD_LABELS.weightedAverageCost);
   // v8.0.5 (TD-264، تصمیم مالک محصول — گزینه الف): WAC کالای دارای موجودی از اکسل عوض نمی‌شود؛ WAC فقط با گردش ورود تغییر
   // می‌کند. v12 (package 5): a cost the user left as exported does not count, so a receipt after the export refuses nothing
-  if (averageCostEdited && existing.total > 0) {
+  if (averageCostEdited && await averageCostKept(tx, item, existing.total)) {
     return refuse(plan,
-      `میانگین موزون بهای کالای «${item.name}» (${item.code}) که ${existing.total} موجودی دارد از اکسل تغییر نمی‌کند ` +
-      `(فعلی ${money(item.weightedAverageCost).toString()}، فایل ${money(fields.weightedAverageCost).toString()}). میانگین موزون بها فقط با ورود کالا عوض می‌شود؛ این ردیف ثبت نشد. ` +
+      `میانگین موزون بهای کالای «${item.name}» (${item.code}) که ${existing.total > 0 ? `${existing.total} موجودی` : 'گردش انبار'} دارد از اکسل تغییر نمی‌کند ` +
+      `(فعلی ${money(item.weightedAverageCost).toString()}، فایل ${money(fields.weightedAverageCost).toString()}). ${AVERAGE_COST_KEPT_HINT} این ردیف ثبت نشد. ` +
       `ستون «${ITEM_WAC_COLUMN}» را خالی بگذارید یا همان مقدار فعلی را بنویسید.`);
   }
   if (planned.values.type !== undefined) {

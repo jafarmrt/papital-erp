@@ -3,7 +3,7 @@ import { items, transactions, users, warehouses } from '../../db/schema.js';
 import { eq, asc, sql } from 'drizzle-orm';
 import { fin, FinancialMath } from '../../lib/financialDecimal.js';
 import { createLedgerLocationResolver } from './warehouseResolver.js';
-import { createKardexReplayer } from './kardexReplay.js';
+import { KARDEX_VALUE_TYPE, createKardexReplayer } from './kardexReplay.js';
 import { NotFoundError } from '../../errors/customErrors.js';
 import {
   RUNNING_KARDEX_MAX_PAGE_SIZE, RUNNING_KARDEX_PAGE_SIZE, runningKardexEntryMatches,
@@ -13,7 +13,8 @@ import {
 export interface RunningKardexEntry {
   transactionId: number;
   date: string;
-  type: 'in' | 'out' | 'transfer';
+  /** v12: `value` moves no goods; its `totalAmount` (signed) was added to the value of the stock */
+  type: 'in' | 'out' | 'transfer' | 'value';
   documentType: string;
   documentRef: string;
   location: string;
@@ -126,33 +127,34 @@ export async function buildItemRunningKardex(itemId: number): Promise<RunningKar
     const isVoided = replayer.isVoidedOriginal(tx);
     const isReversal = Boolean(tx.reversalOfId) || (Boolean(tx.documentRef) && tx.documentRef!.startsWith('REV-'));
     const isIn = tx.type === 'in' || tx.type === 'transfer_in';
+    const isValue = tx.type === KARDEX_VALUE_TYPE;
     // جمع ورود و خروج فقط گردش‌های واقعی: بدون سند ابطال‌شده و ردیف معکوس آن
     const inLedger = !isVoided && !(tx.reversalOfId !== null && deletedIds.has(tx.reversalOfId));
-    if (inLedger) {
+    if (inLedger && !isValue) {
       if (isIn) totalIn = FinancialMath.add(totalIn, qty);
       else totalOut = FinancialMath.add(totalOut, qty);
     }
     runningBal = isIn ? FinancialMath.add(runningBal, qty) : FinancialMath.subtract(runningBal, qty);
 
-    const wh = resolveLocation(tx.location);
+    const wh = isValue ? null : resolveLocation(tx.location);
     const loc = wh ? wh.code : (tx.location || '');
-    locationRunning[loc] = isIn ? FinancialMath.add(locationRunning[loc] ?? 0, qty) : FinancialMath.subtract(locationRunning[loc] ?? 0, qty);
+    if (!isValue) locationRunning[loc] = isIn ? FinancialMath.add(locationRunning[loc] ?? 0, qty) : FinancialMath.subtract(locationRunning[loc] ?? 0, qty);
 
     const rowWac = runningWac > 0 ? runningWac : defaultWac;
-    const effectiveUnitPrice = txPrice > 0 ? txPrice : rowWac;
+    const effectiveUnitPrice = isValue ? 0 : txPrice > 0 ? txPrice : rowWac;
 
     entries.push({
       transactionId: tx.id,
       date: tx.date || '',
-      type: (isIn ? 'in' : 'out'),
+      type: isValue ? 'value' : isIn ? 'in' : 'out',
       documentType: tx.documentType || '',
       documentRef: tx.documentRef || '',
       location: loc,
       quantity: qty,
       unitPrice: effectiveUnitPrice,
-      totalAmount: FinancialMath.multiply(qty, effectiveUnitPrice),
+      totalAmount: isValue ? fin(tx.totalPrice ?? 0).toNumber() : FinancialMath.multiply(qty, effectiveUnitPrice),
       runningBalance: runningBal,
-      runningLocationStock: locationRunning[loc],
+      runningLocationStock: locationRunning[loc] ?? 0,
       runningGlobalStock: runningBal,
       runningWac: rowWac,
       runningTotalValue: FinancialMath.multiply(runningBal, rowWac),

@@ -6753,7 +6753,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // v7.0.82 (TD-231): ۲۴ قید مهاجرت 0028 و ۳ قید مهاجرت 0030؛ v10.0.199 (TD-1086): ۱ قید مهاجرت 0103 (personnel.start_date)؛
       // v10.0.254 (TD-971): ۱ قید مهاجرت 0108 (cheques.reconciled_at)؛ v10.3.19 (OBS-R1-65): ۱ قید مهاجرت 0134 (bank_accounts.opening_date)؛
       // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)
-      if (covered !== 33) violations.push(`number of validated date format constraints: ${covered} (expected 33)`);
+      if (covered !== 34) violations.push(`number of validated date format constraints: ${covered} (expected 34)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -10782,6 +10782,17 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: cost, sales and profit of each project
   const { runProjectProfitReportTests } = await import('../regression/projectProfitReportTests.js');
   results.push(...await runProjectProfitReportTests(shouldRun));
+  const { runProjectProfitCorrectedPriceTests } = await import('../regression/projectProfitCorrectedPriceTests.js');
+  results.push(...await runProjectProfitCorrectedPriceTests(shouldRun));
+  // v12: a purchase price put right after the goods entered the stock
+  const { runPurchaseCorrectionTests } = await import('../regression/purchaseCorrectionV12Tests.js');
+  results.push(...await runPurchaseCorrectionTests(shouldRun));
+  const { runPurchaseCorrectionFlowTests } = await import('../regression/purchaseCorrectionFlowTests.js');
+  results.push(...await runPurchaseCorrectionFlowTests(shouldRun));
+  const { runPurchaseCorrectionOrderTests } = await import('../regression/purchaseCorrectionOrderTests.js');
+  results.push(...await runPurchaseCorrectionOrderTests(shouldRun));
+  const { runPurchaseCorrectionTwinTests } = await import('../regression/purchaseCorrectionTwinTests.js');
+  results.push(...await runPurchaseCorrectionTwinTests(shouldRun));
   const { runSalesEventsTests } = await import('../regression/salesEventsTests.js');
   results.push(...await runSalesEventsTests(shouldRun));
   // Package 8 PR D (v9.0.323+): lead link of a document edit, stock count lines, production receipts, return lookup, numbers

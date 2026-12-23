@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { PeriodBucket, ReportRange } from '../../lib/reports/reportPeriods.js';
+import { correctedShareSum } from '../accounting/priceShareSum.js';
 import type { SalesDimension, SalesReportFilters } from '../../lib/reports/salesReport.js';
 
 /**
@@ -14,6 +15,7 @@ import type { SalesDimension, SalesReportFilters } from '../../lib/reports/sales
  *   سندهای همان ارز با مبلغ خودشان، و بهای ریالی کاردکس را با نرخ سند به آن ارز می‌برد.
  * - بها: جمع `total_price` ردیف‌های خروج (برای برگشت، ورود) فعال و غیرمعکوس همان سند و کالا؛ بی ردیف کاردکس، مقدار × میانگین
  *   موزون بهای جاری (همان پشتیبان سند حسابداری فروش).
+ * - v12: a purchase price corrected after a sale or a return adds the share of its goods to the cost of each (`correctedShareSum`).
  */
 
 export interface SalesScope extends SalesReportFilters {
@@ -106,7 +108,7 @@ export function salesFactsCte(scope: SalesScope): SQL {
      GROUP BY di.document_id, di.item_id
   ),
   sales_kardex AS (
-    SELECT t.document_id, t.item_id, SUM(t.total_price) AS cost
+    SELECT t.document_id, t.item_id, SUM(t.total_price + ${correctedShareSum(sql`t.id`)}) AS cost
       FROM transactions t
       JOIN sales_docs sd ON sd.id = t.document_id
      WHERE t.is_deleted = 0

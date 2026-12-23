@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { documents, items, transactions } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import { correctedShares } from '../inventory/priceCorrectionShares.js';
 import type { DbClient } from './types.js';
 
 /**
@@ -98,7 +99,7 @@ export async function assertReturnWithinSold(
  * Unit cost (IRR) at which each returned item enters stock.
  * - With an original invoice: the weighted cost of that invoice's active `out` Kardex rows of the item; an item
  *   that did not leave stock on that invoice is rejected. A row recorded without cost (legacy data) falls back
- *   to the current WAC.
+ *   to the current WAC. A purchase price corrected since that invoice adds its share (`correctedShares`).
  * - Without an original invoice, or as the fallback: the item's current WAC; an item without WAC is rejected.
  */
 export async function resolveSalesReturnUnitCosts(
@@ -113,7 +114,7 @@ export async function resolveSalesReturnUnitCosts(
   if (returnOfDocumentId !== null) {
     await assertReturnableInvoice(tx, returnOfDocumentId);
     const rows = await tx
-      .select({ itemId: transactions.itemId, quantity: transactions.quantity, totalPrice: transactions.totalPrice })
+      .select({ id: transactions.id, itemId: transactions.itemId, quantity: transactions.quantity, totalPrice: transactions.totalPrice })
       .from(transactions)
       .where(and(
         eq(transactions.documentId, returnOfDocumentId),
@@ -122,10 +123,11 @@ export async function resolveSalesReturnUnitCosts(
         isNull(transactions.reversalOfId),
         inArray(transactions.itemId, uniqueIds),
       ));
+    const shares = await correctedShares(tx, rows.map(r => r.id));
     const sums = new Map<number, { qty: FinancialDecimal; total: FinancialDecimal }>();
     for (const r of rows) {
       const prev = sums.get(r.itemId) ?? { qty: fin(0), total: fin(0) };
-      sums.set(r.itemId, { qty: prev.qty.add(r.quantity), total: prev.total.add(r.totalPrice) });
+      sums.set(r.itemId, { qty: prev.qty.add(r.quantity), total: prev.total.add(r.totalPrice).add(shares.get(r.id)?.amount ?? 0) });
     }
     for (const id of uniqueIds) {
       const s = sums.get(id);

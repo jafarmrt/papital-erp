@@ -34,7 +34,8 @@ export function PurchaseSummary({ report, money }: { report: PurchaseReport; mon
           strong
           hint={comparison ? `${REPORT_COMPARE_LABELS[comparison.mode]}: ${money.format(comparison.totals.net)} (${percentText(comparison.changePercent)})` : undefined}
         />
-        <Card title="مبلغ ناخالص" value={money.format(totals.gross) + unit} hint="پیش از تخفیف سطرها" />
+        <Card title="مبلغ ناخالص" value={money.format(totals.gross) + unit}
+          hint={Number(totals.correction) === 0 ? 'پیش از تخفیف سطرها' : `پیش از تخفیف سطرها و ${money.format(totals.correction)} اصلاح بها`} />
         <Card title="تعداد سند خرید" value={formatPersianNumber(totals.documentCount)} />
         {totals.quantity !== null ? (
           <Card title="مقدار خریدشده" value={formatPersianNumber(totals.quantity, 4)} hint={`میانگین بها ${money.format(totals.averageUnitPrice)}`} />
@@ -44,7 +45,7 @@ export function PurchaseSummary({ report, money }: { report: PurchaseReport; mon
       </div>
       <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-2 border border-slate-200/70 dark:border-slate-700/70">
         رسید و سند خرید قطعی و باطل‌نشده به تاریخ خود سند؛ پیش‌فاکتور و پیش‌نویس خرید شمرده نمی‌شوند. کالای اهدایی فقط در مقدار
-        می‌آید و برنامه سند برگشت از خرید ندارد.
+        می‌آید و برنامه سند برگشت از خرید ندارد. قیمتی که بعد از ورود کالا اصلاح شده در ماه خود اصلاح در خرید خالص آمده است.
         {comparison && ` ${REPORT_COMPARE_LABELS[comparison.mode]}: ${rangeLabel(comparison.range)}`}
       </p>
       <LedgerCheckPanel

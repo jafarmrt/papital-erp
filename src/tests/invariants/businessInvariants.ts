@@ -98,16 +98,32 @@ export interface InvariantScope {
 export const VOUCHER_DOCUMENT_TYPES = ['invoice', 'proforma', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'audit'];
 
 
-/** I1: هر سند حسابداری فعال در دامنه تراز است */
+/**
+ * I1: هر سند حسابداری فعال در دامنه تراز است. v12: rows of one currency at one rate on their own amounts, any other voucher in
+ * rials (`computeVoucherCurrencyBalance`), so a rial stock row beside a foreign supplier row is judged as the app judges it.
+ */
 async function checkVouchersBalanced(scope: InvariantScope): Promise<InvariantViolation[]> {
   const unbalanced = await rows<{ id: number; voucher_number: number; debit: string; credit: string }>(
-    `SELECT v.id, v.voucher_number,
-            COALESCE(SUM(i.debit), 0)::text AS debit, COALESCE(SUM(i.credit), 0)::text AS credit
-       FROM journal_vouchers v
-       LEFT JOIN journal_voucher_items i ON i.voucher_id = v.id AND i.is_deleted = 0
-      WHERE v.is_deleted = 0 AND v.id > $1
-      GROUP BY v.id, v.voucher_number
-     HAVING ABS(COALESCE(SUM(i.debit), 0) - COALESCE(SUM(i.credit), 0)) > $2`,
+    `WITH amounts AS (
+       SELECT i.voucher_id, UPPER(COALESCE(NULLIF(i.currency, ''), 'IRR')) AS currency, COALESCE(NULLIF(i.exchange_rate, 0), 1) AS rate, i.debit, i.credit
+         FROM journal_voucher_items i
+        WHERE i.is_deleted = 0
+     ), counted AS (
+       SELECT a.voucher_id, a.debit, a.credit,
+              CASE WHEN a.currency = 'IRR' THEN a.debit ELSE ROUND(a.debit * a.rate, 0) END AS rial_debit,
+              CASE WHEN a.currency = 'IRR' THEN a.credit ELSE ROUND(a.credit * a.rate, 0) END AS rial_credit,
+              (SELECT COUNT(DISTINCT (b.currency, CASE WHEN b.currency = 'IRR' THEN 1 ELSE b.rate END)) > 1 FROM amounts b WHERE b.voucher_id = a.voucher_id) AS mixed
+         FROM amounts a
+     ), sums AS (
+       SELECT v.id, v.voucher_number,
+              COALESCE(SUM(CASE WHEN c.mixed THEN c.rial_debit ELSE c.debit END), 0) AS debit,
+              COALESCE(SUM(CASE WHEN c.mixed THEN c.rial_credit ELSE c.credit END), 0) AS credit
+         FROM journal_vouchers v
+         LEFT JOIN counted c ON c.voucher_id = v.id
+        WHERE v.is_deleted = 0 AND v.id > $1
+        GROUP BY v.id, v.voucher_number
+     )
+     SELECT id, voucher_number, debit::text AS debit, credit::text AS credit FROM sums WHERE ABS(debit - credit) > $2`,
     [scope.voucherIdAfter, VOUCHER_BALANCE_TOLERANCE]
   );
   return unbalanced.map(v => ({

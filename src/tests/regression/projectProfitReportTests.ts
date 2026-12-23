@@ -39,12 +39,12 @@ export async function runProjectProfitReportTests(shouldRun: ShouldRun): Promise
 }
 
 const URL = '/api/reports/project-profit';
-const pair = (value: WagePair | null) => value && [Number(value.withoutWages), Number(value.withWages)];
-const expectSame = (wrong: string[], what: string, got: unknown, expected: unknown) => {
+export const pair = (value: WagePair | null) => value && [Number(value.withoutWages), Number(value.withWages)];
+export const expectSame = (wrong: string[], what: string, got: unknown, expected: unknown) => {
   if (JSON.stringify(got) !== JSON.stringify(expected)) wrong.push(`${what}: got ${JSON.stringify(got)}, expected ${JSON.stringify(expected)}`);
 };
 
-async function profitOf(h: Harness, projectId: number): Promise<ProjectProfitRow> {
+export async function profitOf(h: Harness, projectId: number): Promise<ProjectProfitRow> {
   const res = await h.get(`${URL}/${projectId}`);
   if (res.status !== 200) throw new Error(`the profit of the project answered ${brief(res)}`);
   return res.body as ProjectProfitRow;
@@ -56,7 +56,7 @@ async function listed(h: Harness, query: string): Promise<ProjectProfitReport> {
   return res.body as ProjectProfitReport;
 }
 
-async function recorded(h: Harness, f: Fixture, docType: string, itemId: number, quantity: number, unitPrice: number, extra: { discount?: number; [field: string]: unknown } = {}): Promise<number> {
+export async function recorded(h: Harness, f: Fixture, docType: string, itemId: number, quantity: number, unitPrice: number, extra: { discount?: number; [field: string]: unknown } = {}): Promise<number> {
   const { discount, ...fields } = extra;
   const res = await h.post('/api/documents', f.doc(docType, 'final', [{ itemId, quantity, unit_price: unitPrice, location: f.wh, ...(discount ? { discount } : {}) }], fields));
   const id = Number((res.body as { docId?: unknown })?.docId);
@@ -71,7 +71,7 @@ async function logWages(projectId: number, day: string, amounts: number[]): Prom
   })));
 }
 
-async function accountIds(h: Harness): Promise<{ expense: number; cash: number; wip: number }> {
+export async function accountIds(h: Harness): Promise<{ expense: number; cash: number; wip: number }> {
   const [expense] = await h.q(`SELECT id FROM accounts WHERE account_type = 'expense' AND level = 'subsidiary' AND is_deleted = 0 AND code LIKE '70%' ORDER BY code LIMIT 1`);
   const [cash] = await h.q(`SELECT id FROM accounts WHERE code = '1001' AND is_deleted = 0`);
   const [wip] = await h.q(`SELECT id FROM accounts WHERE code = '1402' AND is_deleted = 0`);
@@ -80,7 +80,7 @@ async function accountIds(h: Harness): Promise<{ expense: number; cash: number; 
 }
 
 /** a manual voucher; an amount below zero is a credit */
-async function voucher(h: Harness, f: Fixture, rows: Array<{ accountId: number; amount: number; projectId?: number }>, status: 'draft' | 'approved' = 'draft'): Promise<number> {
+export async function voucher(h: Harness, f: Fixture, rows: Array<{ accountId: number; amount: number; projectId?: number }>, status: 'draft' | 'approved' = 'draft'): Promise<number> {
   const res = await h.post('/api/accounting/vouchers', {
     date: f.today, status, description: `profit ${h.tag}`, controlReason: 'آزمون سود پروژه',
     items: rows.map(({ accountId, amount, projectId }) => ({

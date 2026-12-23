@@ -35,8 +35,8 @@ const ONE_RIAL = '1';
 /**
  * The most rounding can explain between the warehouse value (stock × WAC) and the ledger, beyond the one rial of
  * `INVENTORY_RECONCILIATION_TOLERANCE`:
- * - the WAC is stored with 4 decimals, so each time it is averaged again (an incoming row other than a transfer, or the
- *   reversal of a row) the stock on hand after it is valued up to half a unit of the 4th decimal off what the ledger got,
+ * - the WAC is stored with 4 decimals, so each time it is averaged again (an incoming row other than a transfer, a value
+ *   row, or the reversal of a row) the stock on hand after it is valued up to half a unit of the 4th decimal off what the ledger got,
  *   and later issues credit inventory at that rounded WAC, so the difference stays. The WAC is averaged in posting order,
  *   so the stock on hand is summed in id order over every live Kardex row plus the voided rows that have a live reversal
  *   (they were on hand until voided); each Kardex amount is rounded to 4 decimals too, and so is the rial unit price of
@@ -49,7 +49,9 @@ const ONE_RIAL = '1';
  * - the residue voucher of a voided receipt (TD-1147, `postVoidResidueVoucher`) is rounded to the rial per document
  *   and per raw or finished part and skipped under half a rial: half a rial for each live reversal of an incoming row,
  *   and one rial for each voided incoming document with no live Kardex rows (a legacy document, reversed from its lines
- *   with no reversal rows).
+ *   with no reversal rows);
+ * - a corrected purchase price with less than one unit in stock (v12, a `value` row with a `unit_price`) sets the WAC itself,
+ *   while the ledger gets the stock's share in whole rials: half a rial for each such row.
  * Other rial vouchers keep the 4-decimal Kardex amount.
  * The voided rows are read by id from the reversals (UNION ALL, not OR EXISTS): `reversal_of_id` has no index, and on a
  * few hundred thousand Kardex rows the OR form scanned the table once per voided row.
@@ -77,7 +79,7 @@ export async function inventoryRoundingAllowance({ asOf, includeDrafts = false }
     ), wac AS (
       SELECT ${HALF_UNIT_4DP}::numeric * (
                COALESCE(SUM(GREATEST(on_hand_after, 0) + CASE WHEN type = 'in' THEN quantity ELSE 0 END) FILTER (
-                 WHERE document_type <> 'transfer' AND (type = 'in' OR reversal_of_id IS NOT NULL)), 0)
+                 WHERE document_type <> 'transfer' AND (type IN ('in', 'value') OR reversal_of_id IS NOT NULL)), 0)
                + 2 * COUNT(*)) AS allowance
         FROM running
     ), rial AS (
@@ -94,6 +96,10 @@ export async function inventoryRoundingAllowance({ asOf, includeDrafts = false }
         FROM transactions r
         JOIN transactions o ON o.id = r.reversal_of_id
        WHERE r.is_deleted = 0 AND o.type = 'in' AND COALESCE(o.document_type, '') <> 'transfer' ${until(sql`r.date`)}
+    ), corrected AS (
+      SELECT ${HALF_RIAL}::numeric * COUNT(*) AS allowance
+        FROM transactions t
+       WHERE t.is_deleted = 0 AND t.type = 'value' AND t.unit_price > 0 ${until(sql`t.date`)}
     ), legacy AS (
       SELECT 2 * ${HALF_RIAL}::numeric * COUNT(*) AS allowance
         FROM documents d
@@ -101,7 +107,7 @@ export async function inventoryRoundingAllowance({ asOf, includeDrafts = false }
          AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.document_id = d.id AND t.is_deleted = 0)
     )
     SELECT ((SELECT allowance FROM wac) + (SELECT allowance FROM rial) + (SELECT allowance FROM residue)
-            + (SELECT allowance FROM legacy))::text AS allowance`);
+            + (SELECT allowance FROM corrected) + (SELECT allowance FROM legacy))::text AS allowance`);
   const row = (res.rows?.[0] ?? {}) as { allowance?: string };
   return row.allowance ?? '0';
 }

@@ -7,6 +7,7 @@ export * from './documents';
 export * from './projects';
 export * from './personnel';
 export * from './accounting';
+export * from './purchaseCorrections';
 export * from './dailyLogs';
 export * from './workflow';
 export * from './procurement';

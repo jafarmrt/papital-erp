@@ -92,7 +92,7 @@ export class StockReconciliationService {
       const replayRows = await orm
         .select({
           id: transactions.id, itemId: transactions.itemId, type: transactions.type, quantity: transactions.quantity,
-          unitPrice: transactions.unitPrice, documentType: transactions.documentType, documentRef: transactions.documentRef,
+          unitPrice: transactions.unitPrice, totalPrice: transactions.totalPrice, documentType: transactions.documentType, documentRef: transactions.documentRef,
           reversalOfId: transactions.reversalOfId, isDeleted: transactions.isDeleted,
         })
         .from(transactions)

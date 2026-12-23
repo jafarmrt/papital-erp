@@ -213,6 +213,8 @@ export interface FormattedDocument {
   paidAmount?: number;
   /** v10.0.106 (TD-909): جمع مرجوعی‌های قطعی فاکتور که از مانده کم شده است */
   returnedAmount?: number;
+  /** v12: what the corrections of the purchase price added to `payableAmount` (a minus lowers it) */
+  correctedAmount?: number;
   remainingAmount?: number;
   settlementStatus?: 'unpaid' | 'partially_paid' | 'fully_paid';
   settlements?: Array<{

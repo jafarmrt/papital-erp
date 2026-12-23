@@ -7,6 +7,8 @@ import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { PROJECT_LINK_DOCUMENT_TYPES } from '../../lib/transactions/documentProject.js';
 import { PROJECT_ISSUE_DOCUMENT_TYPES } from '../../lib/transactions/projectIssueTypes.js';
 import { AccountMappingService } from '../accounting/accountMapping.service.js';
+import { correctedShareSum } from '../accounting/priceShareSum.js';
+import { PRICE_SHARE_REFERENCE_PREFIX, PURCHASE_CORRECTION_MODULE } from '../accounting/priceShareVoucher.js';
 import { EXPENSE_ACCOUNT_TYPES } from '../accounting/treasury/expenseProject.js';
 import { voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
 import { LEDGER_ROW_FILTER } from '../inventory/stockMovementDate.js';
@@ -32,7 +34,7 @@ export interface ProfitProject {
   unit: string | null;
 }
 
-/** goods that left a warehouse for a project, at their Kardex cost */
+/** goods that left a warehouse for a project, at their Kardex cost with the purchase prices corrected since */
 export interface ProjectIssue {
   projectId: number;
   /** its Kardex row; none for an allocation from before allocations moved the stock */
@@ -83,7 +85,7 @@ export interface ProjectVoucherRow {
   /** ISO day */
   day: string;
   accountId: number;
-  /** `receipt`: what the voucher of a production receipt writes beside the work in progress, which is no cost */
+  /** `receipt`: what the voucher of a production receipt or of a corrected purchase price writes beside the work in progress, which is no cost of its own */
   source: 'manual' | 'receipt' | 'automatic';
   /** on the work in progress, else on an expense or cost-of-sales account */
   onWorkInProgress: boolean;
@@ -134,12 +136,15 @@ async function readProjects(projectId: number | null): Promise<ProfitProject[]> 
   return rows.map(row => ({ ...row, customerName: row.customerName ?? '', status: row.status || 'planned' }));
 }
 
-/** the rows `projectIssuedQuantities` counts, with their Kardex cost: open or consumed allocations, final remittances and waste */
+/**
+ * The rows `projectIssuedQuantities` counts: open or consumed allocations, final remittances and waste. Each has its Kardex
+ * cost and what the corrections of purchase prices after it added, as the materials list of the project counts it.
+ */
 async function readIssues(projectIds: number[]): Promise<ProjectIssue[]> {
   const [allocations, moved] = await Promise.all([
     orm.select({
       projectId: projectBomAllocations.projectId, itemId: projectBomAllocations.itemId, quantity: sql<string>`${projectBomAllocations.quantity}::text`,
-      movementId: transactions.id, cost: sql<string>`COALESCE(${transactions.unitPrice} * ${transactions.quantity}, 0)::text`,
+      movementId: transactions.id, cost: sql<string>`COALESCE(${transactions.unitPrice} * ${transactions.quantity} + ${correctedShareSum(transactions.id)}, 0)::text`,
     })
       .from(projectBomAllocations)
       .leftJoin(transactions, and(eq(transactions.id, projectBomAllocations.sourceTransactionId), eq(transactions.type, 'out')))
@@ -149,7 +154,7 @@ async function readIssues(projectIds: number[]): Promise<ProjectIssue[]> {
       )),
     orm.select({
       projectId: documents.projectId, itemId: transactions.itemId, quantity: sql<string>`${transactions.quantity}::text`,
-      movementId: transactions.id, cost: sql<string>`COALESCE(${transactions.totalPrice}, 0)::text`, type: documents.type,
+      movementId: transactions.id, cost: sql<string>`(COALESCE(${transactions.totalPrice}, 0) + ${correctedShareSum(transactions.id)})::text`, type: documents.type,
     })
       .from(transactions)
       .innerJoin(documents, eq(documents.id, transactions.documentId))
@@ -247,9 +252,10 @@ async function readUnratedInvoices(projectIds: number[]): Promise<Map<number, Un
  * until they are approved), of every voucher that names one of these projects, and of every other voucher of a project beside
  * them there, as what its receipts left decides what its row is; not those of closing and opening a year. What
  * the voucher of a production receipt writes beside the work in progress («اختلاف بهای تولید») is told by the receipt behind
- * the voucher, as the account may be mapped to another one later. The work in progress account is read from manual vouchers
- * alone, as the issues and receipts behind its automatic ones are counted from the warehouse. A voucher and the reversal of
- * it are one.
+ * the voucher, as the account may be mapped to another one later. The voucher of a corrected purchase price, and that of goods
+ * which came back after it, are told by their module: the cost of the issues carries what they write. The work in progress
+ * account is read from manual vouchers alone, as the issues and receipts behind its automatic ones are counted from the
+ * warehouse. A voucher and the reversal of it are one.
  */
 async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> {
   const wip = await AccountMappingService.getWorkInProgressAccount();
@@ -284,7 +290,9 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> 
     of_receipts AS (
       SELECT DISTINCT c.voucher_id FROM chain c
         JOIN journal_vouchers v ON v.id = c.cur_id
-        JOIN documents d ON d.id = v.source_document_id AND d.type = 'production_receipt')
+        LEFT JOIN documents d ON d.id = v.source_document_id
+       WHERE d.type = 'production_receipt' OR v.reference_module = ${PURCHASE_CORRECTION_MODULE}
+          OR (v.reference_module = 'inventory' AND v.reference_number LIKE ${`${PRICE_SHARE_REFERENCE_PREFIX}%`}))
     SELECT p.project_id, r.root_id, p.account_id, p.on_wip, bool_or(o.voucher_id IS NOT NULL) AS of_receipt, bool_and(p.manual) AS manual,
            MIN(p.day) AS day, SUM(p.amount)::text AS amount
       FROM project_rows p

@@ -9,6 +9,7 @@ import {
   ISSUED_MATERIALS_MAX_ROWS, type IssuedMaterialRow, type IssuedMaterialSource, type IssuedMaterialsReport,
 } from '../../lib/projects/issuedMaterials.js';
 import { NotFoundError } from '../../errors/customErrors.js';
+import { correctedShareSum } from '../accounting/priceShareSum.js';
 import { projectIssueAllocationConditions, projectIssueLineConditions } from './projectIssuedQuantities.js';
 
 interface SortedRow {
@@ -22,6 +23,7 @@ interface SortedRow {
  * تخصیص مواد باز یا مصرف‌شده (بهای حرکت خروج خود تخصیص، همان مبلغ سند ۱۴۰۲، TD-286) و ردیف‌های زندهٔ حواله و ضایعات قطعی
  * پروژه (جمع بهای ردیف‌های خروج کاردکس همان سند و کالا، TD-400). تازه‌ترین ردیف اول، حداکثر `ISSUED_MATERIALS_MAX_ROWS`؛
  * بها و جمع آن فقط وقتی `costVisible` است. فقط خواندن.
+ * v12: with the share of a purchase price corrected after the issue (`correctedShareSum`), as on 1402.
  */
 export async function projectIssuedMaterials(executor: DbExecutor, projectId: number, costVisible: boolean): Promise<IssuedMaterialsReport> {
   const [project] = await executor
@@ -45,6 +47,7 @@ export async function projectIssuedMaterials(executor: DbExecutor, projectId: nu
       txType: transactions.type,
       txUnitPrice: transactions.unitPrice,
       txQuantity: transactions.quantity,
+      txCorrected: correctedShareSum(transactions.id),
     })
     .from(projectBomAllocations)
     .leftJoin(transactions, eq(transactions.id, projectBomAllocations.sourceTransactionId))
@@ -53,7 +56,7 @@ export async function projectIssuedMaterials(executor: DbExecutor, projectId: nu
     .limit(ISSUED_MATERIALS_MAX_ROWS);
 
   const kardexCost = sql<string | null>`(
-    SELECT SUM(${transactions.totalPrice})::text FROM ${transactions}
+    SELECT SUM(${transactions.totalPrice} + ${correctedShareSum(transactions.id)})::text FROM ${transactions}
     WHERE ${transactions.documentId} = ${documents.id} AND ${transactions.itemId} = ${documentItems.itemId}
       AND ${transactions.type} = 'out' AND ${transactions.isDeleted} = 0 AND ${transactions.reversalOfId} IS NULL
   )`;
@@ -91,7 +94,7 @@ export async function projectIssuedMaterials(executor: DbExecutor, projectId: nu
 
   const sorted: SortedRow[] = [];
   for (const a of allocationRows) {
-    const cost = a.txType === 'out' ? fin(a.txUnitPrice ?? 0).multiply(a.txQuantity ?? 0).toNumber() : null;
+    const cost = a.txType === 'out' ? fin(a.txUnitPrice ?? 0).multiply(a.txQuantity ?? 0).add(a.txCorrected).toNumber() : null;
     sorted.push({
       sortKey: a.sortKey || '',
       row: {
@@ -148,12 +151,12 @@ export async function projectIssuedMaterials(executor: DbExecutor, projectId: nu
 /** جمع بهای همهٔ مواد گرفته‌شده (نه فقط ردیف‌های فرستاده‌شده)، به ریال */
 async function projectIssuedCostTotal(executor: DbExecutor, projectId: number): Promise<number> {
   const [allocation] = await executor
-    .select({ total: sql<string>`COALESCE(SUM(${transactions.unitPrice} * ${transactions.quantity}), 0)::text` })
+    .select({ total: sql<string>`COALESCE(SUM(${transactions.unitPrice} * ${transactions.quantity} + ${correctedShareSum(transactions.id)}), 0)::text` })
     .from(projectBomAllocations)
     .innerJoin(transactions, and(eq(transactions.id, projectBomAllocations.sourceTransactionId), eq(transactions.type, 'out')))
     .where(projectIssueAllocationConditions(projectId));
   const [kardex] = await executor
-    .select({ total: sql<string>`COALESCE(SUM(${transactions.totalPrice}), 0)::text` })
+    .select({ total: sql<string>`COALESCE(SUM(${transactions.totalPrice} + ${correctedShareSum(transactions.id)}), 0)::text` })
     .from(transactions)
     .innerJoin(documents, eq(documents.id, transactions.documentId))
     .where(and(
