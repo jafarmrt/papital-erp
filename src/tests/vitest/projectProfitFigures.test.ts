@@ -16,7 +16,7 @@ const project = (more: Partial<ProfitProject> = {}): ProfitProject => ({
 });
 const kardex = (type: 'in' | 'out', day: number, quantity: number, more: Partial<ItemMovement> = {}): ItemMovement => ({
   id: ++nextId, itemId: RING, day: `2026-05-${String(day).padStart(2, '0')}`, type, quantity: fin(quantity), value: fin(0), documentType: '', documentId: null, documentKind: null,
-  documentProjectId: null, returnOfDocumentId: null, allocationProjectId: null, allocationReleased: false, ...more,
+  documentProjectId: null, returnOfDocumentId: null, receiptPricing: null, allocationProjectId: null, allocationReleased: false, ...more,
 });
 const receipt = (day: number, quantity: number, value: number, more: Partial<ItemMovement> = {}) =>
   kardex('in', day, quantity, { documentKind: 'production_receipt', documentProjectId: P, value: fin(value), ...more });
@@ -31,7 +31,7 @@ function row(facts: Partial<ProjectProfitFacts>): ProjectProfitRow {
 }
 const pair = (value: { withoutWages: string; withWages: string } | null) => value && [Number(value.withoutWages), Number(value.withWages)];
 const issue = (cost: number, more: { waste?: boolean; itemId?: number; movementId?: number; quantity?: number } = {}) => ({
-  projectId: P, movementId: ++nextId, itemId: STONE, waste: false, quantity: fin(1), cost: fin(cost), ...more, ...(more.quantity ? { quantity: fin(more.quantity) } : {}),
+  projectId: P, movementId: ++nextId, itemId: STONE, waste: false, quantity: fin(1), cost: fin(cost), corrections: [], ...more, ...(more.quantity ? { quantity: fin(more.quantity) } : {}),
 } as ProjectProfitFacts['issues'][number]);
 const EXPENSE = 7001;
 const VARIANCE = 6005;
@@ -179,6 +179,20 @@ describe('cost, sales and profit of a project', () => {
     expect(unit([receipt(1, 6, 600), receipt(1, 4, 200, pearl), kardex('out', 2, 3, { documentKind: 'remittance', documentId: 111, documentProjectId: P })])).toEqual([200, 100]);
   });
 
+  it('shares the cost at the corrected purchase price of the materials, and the waste with it', () => {
+    const material = { ...issue(10_000), corrections: [{ at: 2, amount: fin(9_000) }] };
+    const wasted = issue(600, { waste: true });
+    const planned = project({ status: 'completed', products: [{ item_id: RING, quantity: 10 }, { item_id: 11, quantity: 10 }] });
+    // half of the material went into the rings at a tenth of its price; the pearls closed the work in progress with the rest
+    const receipts = [
+      receipt(1, 10, 500, { documentId: 201, receiptPricing: { at: 1, tookAll: false } }),
+      receipt(2, 10, 9_500, { documentId: 202, itemId: 11, receiptPricing: { at: 3, tookAll: true } }),
+    ];
+    const unit = (issues: ProjectProfitFacts['issues']) => row({ projects: [planned], issues, movements: receipts }).products.map(p => pair(p.unitCost)?.[0]);
+    expect(unit([material, wasted])).toEqual([530, 530]);
+    expect(unit([{ ...material, corrections: [] }])).toEqual([50, 950]);
+  });
+
   it('counts a manual voucher on the work in progress once', () => {
     const voucher = (expenses: number, workInProgress: number) => {
       const own = { voucherId: --nextVoucher };
@@ -254,6 +268,26 @@ describe('cost, sales and profit of a project', () => {
     expect(figuresOf([left(P, -3_000), entry(P, 3_000, own), ...typed]).map(values => values.slice(0, 2))).toEqual([[0, 0], [0, 0]]);
     // two differences against each other are both cleared
     expect(figuresOf([left(P, -3_000), left(Q, 3_000), entry(P, 3_000, own), entry(Q, -3_000, own)])).toEqual([[0, 0, 0, 3_000], [0, 0, 0, 3_000]]);
+  });
+
+  it('takes a corrected price that was put right again as no difference, so a cost there later stays one', () => {
+    const corrected = (amount: number, more: Partial<ProjectVoucherRow> = {}) => entry(P, amount, { accountId: VARIANCE, source: 'correction', ...more });
+    const byHand = (amount: number) => entry(P, amount, { accountId: VARIANCE });
+    const received = entry(P, 500, { accountId: VARIANCE, source: 'receipt' });
+    expect(figuresOf([corrected(8_000), byHand(-8_000)])[0]).toEqual([0, 0, 0, 8_000]);
+    expect(figuresOf([corrected(8_000), corrected(-8_000), byHand(5_000)])[0]).toEqual([5_000, 0, 0, 0]);
+    expect(figuresOf([corrected(-8_000), corrected(8_000), byHand(-5_000)])[0]).toEqual([-5_000, 0, 0, 0]);
+    // half of it was put right: 5,000 are left to clear, and nothing more
+    expect(figuresOf([corrected(8_000), corrected(-3_000), byHand(-5_000), byHand(3_000)])[0]).toEqual([3_000, 0, 0, 5_000]);
+    // cleared before the next one, which leaves its own difference; what a receipt left is not of the corrections
+    expect(figuresOf([corrected(8_000), byHand(-8_000), corrected(-6_000), byHand(6_000), byHand(100)])[0]).toEqual([100, 0, 0, 14_000]);
+    expect(figuresOf([received, corrected(-500), byHand(500), byHand(-500)])[0]).toEqual([0, 0, 0, 1_000]);
+    const later = { day: '2026-05-11' };
+    expect(figuresOf([corrected(500), byHand(-500), { ...received, ...later }, corrected(-500, later), { ...byHand(500), ...later }, { ...byHand(-500), ...later }])[0]).toEqual([0, 0, 0, 1_500]);
+    // a cost moved to another project between the two counts for both
+    const moved = [entry(P, -5_000, { accountId: VARIANCE, voucherId: 1 }), entry(Q, 5_000, { accountId: VARIANCE, voucherId: 1 })];
+    const both = (amount: number) => { const voucherId = --nextVoucher; return [P, Q].map(id => entry(id, amount, { accountId: VARIANCE, source: 'correction', voucherId })); };
+    expect(figuresOf([...both(9_000), ...both(-9_000), ...moved])).toEqual([[-5_000, 0, 0, 0], [5_000, 0, 0, 0]]);
   });
 
   it('clears each difference by a voucher of its day or later, and those above and below zero apart', () => {

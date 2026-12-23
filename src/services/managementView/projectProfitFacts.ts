@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { orm } from '../../db/drizzle.js';
 import {
   accounts, documents, items, journalVoucherItems, journalVouchers, pieceworkLogs, productionProjects, projectBomAllocations, transactions,
@@ -43,6 +44,22 @@ export interface ProjectIssue {
   waste: boolean;
   quantity: FinancialDecimal;
   cost: FinancialDecimal;
+  /** what each correction of a purchase price added to it, which `cost` holds already */
+  corrections: IssueCorrection[];
+}
+
+export interface IssueCorrection {
+  /** when it was recorded, in microseconds */
+  at: number;
+  amount: FinancialDecimal;
+}
+
+/** how a production receipt was priced against the work in progress of its project; none for one from before that was recorded */
+export interface ReceiptPricing {
+  /** when it was recorded, in microseconds */
+  at: number;
+  /** it completed the plan and took whatever the work in progress held */
+  tookAll: boolean;
 }
 
 /** a live Kardex row of an item some project delivered */
@@ -59,6 +76,7 @@ export interface ItemMovement {
   documentKind: string | null;
   documentProjectId: number | null;
   returnOfDocumentId: number | null;
+  receiptPricing: ReceiptPricing | null;
   /** the project an allocation gave the goods to */
   allocationProjectId: number | null;
   allocationReleased: boolean;
@@ -85,8 +103,8 @@ export interface ProjectVoucherRow {
   /** ISO day */
   day: string;
   accountId: number;
-  /** `receipt`: what the voucher of a production receipt or of a corrected purchase price writes beside the work in progress, which is no cost of its own */
-  source: 'manual' | 'receipt' | 'automatic';
+  /** `receipt` and `correction`: what the voucher of a production receipt or of a corrected purchase price writes beside the work in progress, which is no cost of its own */
+  source: 'manual' | 'receipt' | 'correction' | 'automatic';
   /** on the work in progress, else on an expense or cost-of-sales account */
   onWorkInProgress: boolean;
   amount: FinancialDecimal;
@@ -136,15 +154,24 @@ async function readProjects(projectId: number | null): Promise<ProfitProject[]> 
   return rows.map(row => ({ ...row, customerName: row.customerName ?? '', status: row.status || 'planned' }));
 }
 
+/** a recorded moment as a number two of them can be compared by */
+const microseconds = (column: SQL | AnyPgColumn): SQL => sql`(EXTRACT(EPOCH FROM ${column}) * 1000000)::bigint`;
+
+const correctionsOf = (value: unknown): IssueCorrection[] =>
+  (Array.isArray(value) ? value as Array<{ at: number; amount: string }> : []).map(({ at, amount }) => ({ at: num(at), amount: fin(amount) }));
+
 /**
  * The rows `projectIssuedQuantities` counts: open or consumed allocations, final remittances and waste. Each has its Kardex
  * cost and what the corrections of purchase prices after it added, as the materials list of the project counts it.
  */
 async function readIssues(projectIds: number[]): Promise<ProjectIssue[]> {
+  const corrections = sql<unknown>`(SELECT json_agg(json_build_object('at', ${microseconds(sql`c.created_at`)}, 'amount', s.amount::text))
+    FROM purchase_correction_shares s JOIN purchase_correction_lines l ON l.id = s.line_id JOIN purchase_corrections c ON c.id = l.correction_id
+   WHERE s.transaction_id = ${transactions.id})`;
   const [allocations, moved] = await Promise.all([
     orm.select({
       projectId: projectBomAllocations.projectId, itemId: projectBomAllocations.itemId, quantity: sql<string>`${projectBomAllocations.quantity}::text`,
-      movementId: transactions.id, cost: sql<string>`COALESCE(${transactions.unitPrice} * ${transactions.quantity} + ${correctedShareSum(transactions.id)}, 0)::text`,
+      movementId: transactions.id, cost: sql<string>`COALESCE(${transactions.unitPrice} * ${transactions.quantity} + ${correctedShareSum(transactions.id)}, 0)::text`, corrections,
     })
       .from(projectBomAllocations)
       .leftJoin(transactions, and(eq(transactions.id, projectBomAllocations.sourceTransactionId), eq(transactions.type, 'out')))
@@ -154,7 +181,7 @@ async function readIssues(projectIds: number[]): Promise<ProjectIssue[]> {
       )),
     orm.select({
       projectId: documents.projectId, itemId: transactions.itemId, quantity: sql<string>`${transactions.quantity}::text`,
-      movementId: transactions.id, cost: sql<string>`(COALESCE(${transactions.totalPrice}, 0) + ${correctedShareSum(transactions.id)})::text`, type: documents.type,
+      movementId: transactions.id, cost: sql<string>`(COALESCE(${transactions.totalPrice}, 0) + ${correctedShareSum(transactions.id)})::text`, corrections, type: documents.type,
     })
       .from(transactions)
       .innerJoin(documents, eq(documents.id, transactions.documentId))
@@ -165,8 +192,10 @@ async function readIssues(projectIds: number[]): Promise<ProjectIssue[]> {
       )),
   ]);
   return [
-    ...allocations.map(row => ({ ...row, waste: false, quantity: fin(row.quantity), cost: fin(row.cost) })),
-    ...moved.map(({ type, ...row }) => ({ ...row, projectId: num(row.projectId), waste: type === 'waste', quantity: fin(row.quantity), cost: fin(row.cost) })),
+    ...allocations.map(row => ({ ...row, waste: false, quantity: fin(row.quantity), cost: fin(row.cost), corrections: correctionsOf(row.corrections) })),
+    ...moved.map(({ type, ...row }) => ({
+      ...row, projectId: num(row.projectId), waste: type === 'waste', quantity: fin(row.quantity), cost: fin(row.cost), corrections: correctionsOf(row.corrections),
+    })),
   ];
 }
 
@@ -175,9 +204,11 @@ async function readMovements(projectId: number | null): Promise<ItemMovement[]> 
   const res = await orm.execute(sql`
     SELECT t.id, t.item_id, to_char(t.date, 'YYYY-MM-DD') AS day, t.type, t.quantity::text AS quantity, COALESCE(t.total_price, 0)::text AS value,
            COALESCE(t.document_type, '') AS document_type, t.document_id, d.type AS document_kind, d.project_id, d.return_of_document_id,
+           ${microseconds(sql`p.created_at`)} AS priced_at, p.cost_rule,
            a.project_id AS allocation_project_id, COALESCE(a.status = 'released', false) AS allocation_released
       FROM transactions t
       LEFT JOIN documents d ON d.id = t.document_id
+      LEFT JOIN production_receipt_costs p ON p.document_id = t.document_id
       LEFT JOIN LATERAL (
         SELECT b.project_id, b.status FROM project_bom_allocations b
          WHERE b.source_transaction_id = t.id AND b.is_deleted = 0 AND t.type = 'out'
@@ -201,6 +232,7 @@ async function readMovements(projectId: number | null): Promise<ItemMovement[]> 
     documentKind: row.document_kind === null ? null : String(row.document_kind),
     documentProjectId: idOrNull(row.project_id),
     returnOfDocumentId: idOrNull(row.return_of_document_id),
+    receiptPricing: row.priced_at === null ? null : { at: num(row.priced_at), tookAll: row.cost_rule === 'complete' },
     allocationProjectId: idOrNull(row.allocation_project_id),
     allocationReleased: row.allocation_released === true,
   }));
@@ -287,17 +319,19 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> 
   const res = await orm.execute(sql`WITH RECURSIVE project_rows AS (${rows}),
     ${voucherChainCte(sql`chain`, sql`SELECT voucher_id FROM project_rows`)},
     roots AS (SELECT DISTINCT ON (voucher_id) voucher_id, cur_id AS root_id FROM chain ORDER BY voucher_id, depth DESC),
-    of_receipts AS (
-      SELECT DISTINCT c.voucher_id FROM chain c
+    behind AS (
+      SELECT c.voucher_id, bool_or(COALESCE(d.type = 'production_receipt', false)) AS of_receipt,
+             bool_or(COALESCE(v.reference_module = ${PURCHASE_CORRECTION_MODULE}
+               OR (v.reference_module = 'inventory' AND v.reference_number LIKE ${`${PRICE_SHARE_REFERENCE_PREFIX}%`}), false)) AS of_correction
+        FROM chain c
         JOIN journal_vouchers v ON v.id = c.cur_id
         LEFT JOIN documents d ON d.id = v.source_document_id
-       WHERE d.type = 'production_receipt' OR v.reference_module = ${PURCHASE_CORRECTION_MODULE}
-          OR (v.reference_module = 'inventory' AND v.reference_number LIKE ${`${PRICE_SHARE_REFERENCE_PREFIX}%`}))
-    SELECT p.project_id, r.root_id, p.account_id, p.on_wip, bool_or(o.voucher_id IS NOT NULL) AS of_receipt, bool_and(p.manual) AS manual,
+       GROUP BY c.voucher_id)
+    SELECT p.project_id, r.root_id, p.account_id, p.on_wip, bool_or(b.of_receipt) AS of_receipt, bool_or(b.of_correction) AS of_correction, bool_and(p.manual) AS manual,
            MIN(p.day) AS day, SUM(p.amount)::text AS amount
       FROM project_rows p
       JOIN roots r ON r.voucher_id = p.voucher_id
-      LEFT JOIN of_receipts o ON o.voucher_id = p.voucher_id
+      JOIN behind b ON b.voucher_id = p.voucher_id
      GROUP BY p.project_id, r.root_id, p.account_id, p.on_wip
      ORDER BY r.root_id, p.project_id, p.account_id`);
   return (res.rows as Array<Record<string, unknown>>).map(row => ({
@@ -305,7 +339,7 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> 
     voucherId: num(row.root_id),
     day: String(row.day ?? ''),
     accountId: num(row.account_id),
-    source: row.of_receipt === true ? 'receipt' : row.manual === true ? 'manual' : 'automatic',
+    source: row.of_correction === true ? 'correction' : row.of_receipt === true ? 'receipt' : row.manual === true ? 'manual' : 'automatic',
     onWorkInProgress: row.on_wip === true,
     amount: fin(String(row.amount ?? '0')),
   }));
