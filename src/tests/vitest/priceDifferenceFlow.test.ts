@@ -96,6 +96,33 @@ describe('where the difference of a corrected purchase price belongs', () => {
     expect([back.stock.toNumber(), back.used.get('sale')?.toNumber(), back.used.get('count')?.toNumber()]).toEqual([2769, 51_923, -18_692]);
   });
 
+  it('takes every other receipt at the cost its corrections gave it', () => {
+    // 5 bought at 10,000 and 5 free ones at the same average, 4 sold; the bought ones were corrected to 1,000
+    const rows = ledger(row('in', 5, 10_000, { cost: fin(5000) }), row('in', 5, 10_000, { use: 'donated', cost: null }), row('out', 4, 10_000));
+    const { stock, used, average } = splitPriceDifference(rows, { rowId: 2, before: null, after: fin(10_000), difference: 5000 });
+    expect([stock.toNumber(), Object.fromEntries([...used].map(([use, share]) => [use, share.toNumber()])), average.toNumber()]).toEqual([3000, { sale: 2000 }, 500]);
+  });
+
+  it('puts a line that is free again back at the average of its day, and its row at what the income was credited with', () => {
+    const rows = ledger(row('in', 5, 10_000), row('in', 5, 10_000, { use: 'donated', cost: fin(10_000) }), row('out', 4, 6000));
+    const { stock, used, rows: shares } = splitPriceDifference(rows, { rowId: 2, before: fin(10_000), after: null, difference: 40_000 });
+    expect([stock.toNumber(), used.get('sale')?.toNumber(), used.get('donated') ?? null]).toEqual([24_000, 16_000, null]);
+    // the bought ones cost 4,000 less by now, so the free ones entered for less than the income says
+    const cheaper = [{ ...rows[0], cost: fin(30_000) }, rows[1], rows[2]];
+    const again = splitPriceDifference(cheaper, { rowId: 2, before: fin(10_000), after: null, difference: 40_000 });
+    expect([again.stock.toNumber(), again.used.get('sale')?.toNumber(), again.used.get('donated')?.toNumber()]).toEqual([12_000, 8000, 20_000]);
+    expect(again.rows.filter(r => r.incoming).map(r => [r.rowId, r.use, r.share.toNumber()])).toEqual([[2, 'donated', -20_000]]);
+    expect(shares.some(r => r.incoming)).toBe(false);
+  });
+
+  it('says the right average when hardly anything is left', () => {
+    const { stock, used, average } = plan(ledger(row('in', 10, 5000), row('out', 9.9999, 5000)), 1, -40_000);
+    expect([stock.toNumber(), used.get('sale')?.toNumber(), average.toNumber()]).toEqual([0, -40_000, -4000]);
+    // half a unit: its own whole rial, and what the rounding leaves goes to the largest row
+    const half = plan(ledger(row('in', 2, 10), row('out', 0.5, 10), row('out', 0.5, 10), row('out', 0.5, 10)), 1, 101);
+    expect([half.stock.toNumber(), half.rows.map(r => r.share.toNumber())]).toEqual([25, [26, 25, 25]]);
+  });
+
   it('adds no value for goods that once entered without one', () => {
     // 5 at 100, then 5 that came in at no cost: the average stayed and the books never got their value
     const rows = ledger(row('in', 5, 100), row('in', 5, 0));
@@ -130,5 +157,7 @@ describe('a value row of the Kardex', () => {
     expect([replayKardexWac(rows.slice(0, 3), 0).balance.toNumber(), replayKardexWac(rows.slice(0, 3), 0).wac.toNumber()]).toEqual([8, 10_000_000]);
     expect(replayKardexWac(rows, 0).wac.toNumber()).toBe(6_000_000);
     expect(replayKardexWac(rows.map(r => (r.type === 'value' ? { ...r, isDeleted: 1 } : r)), 0).wac.toNumber()).toBe(1_500_000);
+    // with less than one unit left the row says the average itself
+    expect(replayKardexWac(ledger(row('in', 1, 5000), row('out', 0.9999, 5000), row('value', 0, 1000, { totalPrice: 0 })), 0).wac.toNumber()).toBe(1000);
   });
 });

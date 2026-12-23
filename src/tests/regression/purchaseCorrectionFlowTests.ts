@@ -1,11 +1,9 @@
 import type { TestCaseResult } from '../types.js';
 import type { Harness, ShouldRun } from '../security/workflowTestHarness.js';
-import type { ProcurementOrder } from '../../types.js';
+import type { InventoryValueReport } from '../../lib/reports/inventoryValueReport.js';
 import type { PurchaseReport } from '../../lib/reports/purchaseReport.js';
 import type { SalesReport } from '../../lib/reports/salesReport.js';
-import { testSupplier } from '../fixtures/factories.js';
 import { brief } from './documentEntryTests.js';
-import { approvedRequisition, fixture as procurementFixture, formRow } from './procurementRequisitionTests.js';
 import { accountCodes, correct, expectThat, getOk, itemNow, setup, type Q } from './purchaseCorrectionV12Tests.js';
 import { createProject, runReservationCases } from './stockReservationTests.js';
 
@@ -24,9 +22,9 @@ export async function runPurchaseCorrectionFlowTests(shouldRun: ShouldRun): Prom
     ['reg_purchase_correction_project_account_v12',
       'v12: the share of a project leaves the account it was posted to, whatever became of the project since, and goods of a corrected price come back to the last rial',
       ['purchase_correction', 'projects', 'allocation'], projectAccountCase],
-    ['reg_purchase_correction_order_v12',
-      'v12: who issued an order does not raise its price above the approved estimate by a correction, and the order list shows the corrected amount',
-      ['purchase_correction', 'procurement'], orderCase],
+    ['reg_purchase_correction_free_line_v12',
+      'v12: a free line and a priced line of the same goods are corrected in turn, there and back, a few goods or thousands of movements after them',
+      ['purchase_correction', 'inventory', 'donated'], freeLineCase],
     ['reg_purchase_correction_readers_v12',
       'v12: the average purchase price of a period counts its own receipts only, a voided receipt is entered again with its own day, and the vouchers a void settles the stock with are not deleted by hand',
       ['purchase_correction', 'reports', 'vouchers'], readersCase],
@@ -46,8 +44,8 @@ async function flowSetup(h: Harness, wrong: string[]) {
   };
   return {
     s, is, codes, ok,
-    price: async (what: string, receipt: number, unitPrice: number, more: { discount?: number } = {}) =>
-      ok(what, correct(h, s, receipt, [{ documentItemId: (await s.sheet(receipt)).lines[0].documentItemId, unitPrice, ...more }])),
+    price: async (what: string, receipt: number, unitPrice: number, { date, ...more }: { discount?: number; date?: string } = {}) =>
+      ok(what, correct(h, s, receipt, [{ documentItemId: (await s.sheet(receipt)).lines[0].documentItemId, unitPrice, ...more }], date ? { date } : {})),
     undo: (what: string, documentId: number) => ok(what, h.del(`/api/documents/${documentId}`)),
     async books(when: string, item: number, stock: string, accounts: Array<[string, number]>) {
       is(`stock ${when}`, await itemNow(h, item), stock);
@@ -90,6 +88,16 @@ async function returnedGoodsCase(h: Harness, wrong: string[]): Promise<string> {
     await price(`correcting the dear goods to ${unitPrice}`, dear, unitPrice);
     await books(`with the dear goods at ${unitPrice}`, drained, stock, [[codes.sale, sale], [codes.count, count]]);
   }
+
+  // an old proforma whose goods left the stock is a sale
+  const old = await s.item('product');
+  const bought = await s.post('receipt', [{ itemId: old, quantity: 10, unit_price: 10 * M }]);
+  const proforma = await s.post('invoice', [{ itemId: old, quantity: 2, unit_price: 3 * M }]);
+  await h.q(`UPDATE documents SET type = 'proforma' WHERE id = $1`, [proforma]);
+  await h.q(`UPDATE transactions SET document_type = 'proforma' WHERE document_id = $1`, [proforma]);
+  const [saleBefore, countBefore] = [await s.balance(codes.sale), await s.balance(codes.count)];
+  await price('correcting goods of an old proforma', bought, 1 * M);
+  await books('after correcting goods of an old proforma', old, '8 x 1000000', [[codes.sale, saleBefore - 18 * M], [codes.count, countBefore]]);
   return 'returned, returned again, undone: every step at 1,000,000 a unit, there and back';
 }
 
@@ -116,6 +124,47 @@ async function averageGoodsCase(h: Harness, wrong: string[]): Promise<string> {
   await s.post('return', [{ itemId: soldOut, quantity: 1, unit_price: 3 * M }]);
   await books('after a return without an invoice', soldOut, '1 x 1000000', [[codes.sale, 4 * M]]);
   return 'count surplus, donated goods and a return without an invoice at the corrected cost, sold out or not';
+}
+
+async function freeLineCase(h: Harness, wrong: string[]): Promise<string> {
+  const { s, is, codes, ok, price, undo, books } = await flowSetup(h, wrong);
+  const item = await s.item('product');
+  const receipt = await s.post('receipt', [{ itemId: item, quantity: 5, unit_price: 10 * M }]);
+  const free = await s.post('receipt', [{ itemId: item, quantity: 5, unit_price: 0, donated: true }]);
+  const donate = async () => ok('marking the line as donated again', correct(h, s, free, [{ documentItemId: (await s.sheet(free)).lines[0].documentItemId, unitPrice: 0, donated: true }]));
+  await s.post('invoice', [{ itemId: item, quantity: 4, unit_price: 3 * M }]);
+  const accounts = (sale: number, donated: number): Array<[string, number]> => [[codes.sale, sale], [codes.donated, donated], [codes.count, 0]];
+  await price('the receipt to 1,000,000', receipt, 1 * M);
+  await books('after the receipt was corrected', item, '6 x 1000000', accounts(4 * M, -5 * M));
+  await price('the free line to 2,000,000', free, 2 * M);
+  await books('after the free line got its price', item, '6 x 1500000', accounts(6 * M, 0));
+  await price('the receipt back to 10,000,000', receipt, 10 * M);
+  await books('after the receipt went back', item, '6 x 6000000', accounts(24 * M, 0));
+  await donate();
+  await books('after the line was donated again', item, '6 x 10000000', accounts(40 * M, -50 * M));
+  await undo('voiding the free line', free);
+  await books('after voiding the free line', item, '1 x 10000000', accounts(40 * M, 0));
+
+  // a ten-thousandth of a unit is left: its share is no whole rial, but the goods that come next take the right average
+  const few = await s.item('product');
+  const nearlyGone = await s.post('receipt', [{ itemId: few, quantity: 10, unit_price: 5000 }]);
+  await s.post('invoice', [{ itemId: few, quantity: 9.9999, unit_price: 9000 }]);
+  await price('correcting goods that nearly left', nearlyGone, 1000);
+  await books('after correcting goods that nearly left', few, '0.0001 x 1000', []);
+  await s.post('return', [{ itemId: few, quantity: 100, unit_price: 9000 }]);
+  await books('after a return without an invoice', few, '100.0001 x 1000', []);
+
+  // more movements than one statement can write shares for
+  const busy = await s.item('product');
+  const large = await s.post('receipt', [{ itemId: busy, quantity: 20_000, unit_price: 5000 }]);
+  await h.q(
+    `INSERT INTO transactions (item_id, type, quantity, unit_price, total_price, date, document_type, document_ref, created_by, notes, location, is_deleted)
+     SELECT $1, 'out', 1, 5000, 5000, now(), 'waste', 'busy-' || g, 'test', '', $2, 0 FROM generate_series(1, 11000) g ORDER BY g`, [busy, s.f.wh]);
+  await h.q(`UPDATE item_warehouse_stocks SET current_stock = current_stock - 11000 WHERE item_id = $1 AND current_stock > 0`, [busy]);
+  await price('correcting goods with 11,000 movements', large, 1000);
+  const [{ n }] = await h.q(`SELECT count(*)::int AS n FROM purchase_correction_shares s JOIN purchase_correction_lines l ON l.id = s.line_id WHERE l.item_id = $1`, [busy]);
+  is('shares of the goods with 11,000 movements', n, 11_000);
+  return 'a free line priced and freed again, goods that nearly left and a long Kardex';
 }
 
 async function projectAccountCase(h: Harness, wrong: string[]): Promise<string> {
@@ -155,38 +204,6 @@ async function projectAccountCase(h: Harness, wrong: string[]): Promise<string> 
   return 'share on the account of its day, back to the last rial';
 }
 
-async function orderCase(h: Harness, wrong: string[]): Promise<string> {
-  const f = await procurementFixture(h);
-  const supplier = await testSupplier(`correction ${h.tag}`);
-  const correctionKeys = ['accounting.view', 'accounting.purchase_correction', 'documents.view'];
-  const buyer = await h.sessionWith(['procurement.view', 'procurement.order', 'procurement.approve', 'warehouse.view', 'warehouse.in', 'documents.edit', 'documents.finalize', ...correctionKeys]);
-  const approver = await h.sessionWith(['procurement.view', 'procurement.approve', 'documents.edit', ...correctionKeys]);
-  const item = await f.item();
-  const requisition = await approvedRequisition(h, f, [formRow(item, 1, 1000)]);
-  const ordered = await h.post(`/api/procurement/requisitions/${requisition.id}/convert-to-orders`, {
-    orderGroups: [{ supplierName: supplier, targetWarehouse: f.wh, docType: 'receipt', status: 'draft', items: [{ itemId: item.id, quantity: 1, unitPrice: 1000, unit: 'عدد' }] }],
-  }, buyer);
-  const order = Number((ordered.body as { data?: { createdDocuments?: Array<{ id: number }> } }).data?.createdDocuments?.[0]?.id);
-  if (!order) throw new Error(`setup: the order answered ${brief(ordered)}`);
-  // another user who changes the note of the order has no part in its price
-  const edited = await h.put(`/api/documents/${order}`, { notes: 'waits at the door', version: Number((await h.q(`SELECT version FROM documents WHERE id = $1`, [order]))[0].version) }, approver);
-  if (edited.status >= 300) throw new Error(`setup: the edit of the note answered ${brief(edited)}`);
-  const delivered = await f.deliver(order, buyer);
-  if (delivered.status >= 300) throw new Error(`setup: the delivery answered ${brief(delivered)}`);
-  const at = async (unitPrice: number, session: typeof buyer) => {
-    const sheet = (await h.get(`/api/documents/${order}/price-corrections`, session)).body as { version: number; lines: Array<{ documentItemId: number }> };
-    return h.post(`/api/documents/${order}/price-corrections`, { version: sheet.version, reason: 'the bill came later', lines: [{ documentItemId: sheet.lines[0].documentItemId, unitPrice, discount: 0 }] }, session);
-  };
-  const refused = await at(10_000, buyer);
-  if (refused.status < 400) wrong.push(`the issuer of the order raised its price ten times: ${brief(refused)}`);
-  const byAnother = await at(10_000, approver);
-  if (byAnother.status >= 300) wrong.push(`an approver who had no part in the order answered ${brief(byAnother)}`);
-  const orders = await getOk<{ data: ProcurementOrder[] }>(h, `/api/procurement/orders?requisitionId=${requisition.id}`);
-  const row = orders.data.find(o => o.id === order);
-  expectThat(wrong)('order list', `${row?.totalAmount} ${row?.priceCorrection} ${row?.items[0]?.unitPrice}`, '10000 9000 1000');
-  return 'issuer refused, another approver accepted, order list at 10,000';
-}
-
 async function readersCase(h: Harness, wrong: string[]): Promise<string> {
   const { s, is, price, undo, ok } = await flowSetup(h, wrong);
   const { recentDocumentCount } = await import('../../services/inventory/dashboardMovementStats.js');
@@ -208,6 +225,18 @@ async function readersCase(h: Harness, wrong: string[]): Promise<string> {
   await undo('voiding the receipt', receipt);
   await ok('entering the receipt again', h.post('/api/documents', s.f.doc('receipt', 'final', [{ itemId: item, quantity: 10, unit_price: 1 * M, location: s.f.wh }], { date: old })));
   is('stock of the receipt entered again', await itemNow(h, item), '10 x 1000000');
+
+  // corrected, put back and voided, a receipt has no part in the stock value of any day
+  const kept = await s.item();
+  await s.post('receipt', [{ itemId: kept, quantity: 5, unit_price: 1 * M }], { date: dayBefore(20) });
+  const voided = await s.post('receipt', [{ itemId: kept, quantity: 5, unit_price: 10 * M }], { date: dayBefore(18) });
+  for (const [unitPrice, days] of [[1 * M, 12], [10 * M, 6]] as const) await price(`the correction to ${unitPrice} of the voided receipt`, voided, unitPrice, { date: dayBefore(days) });
+  await undo('voiding the corrected receipt', voided);
+  for (const days of [15, 9, 3, 0]) {
+    const { rows } = await getOk<InventoryValueReport>(h, `/api/reports/inventory-value?asOf=${dayBefore(days)}&export=true`);
+    const row = rows.find(r => r.itemId === kept);
+    is(`stock value ${days} days ago`, `${row?.quantity} x ${row?.unitCost} = ${row?.value}`, `5 x ${1 * M} = ${5 * M}`);
+  }
 
   // a void that settles the stock with the ledger, and goods that come back after a correction
   const settled = await s.item();

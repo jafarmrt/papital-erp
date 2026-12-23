@@ -42,7 +42,7 @@ export interface PriceDifferenceSplit {
   /** What each use takes: its outgoing rows less its incoming ones; the parts and `stock` add up to the difference exactly */
   used: Map<PriceShareUse, FinancialDecimal>;
   rows: PriceFlowShare[];
-  /** What the right average cost of the item moved by, also when no goods are in stock */
+  /** What the right average cost of the item moved by, whatever is in stock */
   average: FinancialDecimal;
 }
 
@@ -163,20 +163,21 @@ export function splitPriceDifference(allRows: readonly PriceFlowRow[], change: C
   // what entered and is neither on a row nor in the stock went the way of a stock difference
   let lost = entered.subtract(inStock);
   for (const { incoming, share } of shares) if (!incoming) lost = lost.subtract(share);
-  return { balance, average: after.average.subtract(before.average), ...wholeRials(difference, balance.isPositive() ? inStock : null, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
+  return { balance, average: after.average.subtract(before.average), ...wholeRials(difference, balance, inStock, lost, shares.filter(row => row.quantity.isPositive() && !row.share.isZero())) };
 }
 
 /**
  * Every row in whole rials, so that goods that come back bring exactly what was posted for them. What the rounding leaves
- * stays with the goods in stock, or goes to the largest row when the stock has no part of the difference (`inStock` null: no
- * goods are left).
+ * stays with the goods in stock, or goes to the largest row when less than one unit is in stock or it has no part of the
+ * difference.
  */
-function wholeRials(difference: FinancialDecimal, inStock: FinancialDecimal | null, lost: FinancialDecimal, shares: readonly PriceFlowShare[]) {
+function wholeRials(difference: FinancialDecimal, balance: FinancialDecimal, inStock: FinancialDecimal, lost: FinancialDecimal, shares: readonly PriceFlowShare[]) {
   const rows = shares.map(row => ({ ...row, share: row.share.round(0) }));
   let lostRial = lost.round(0);
   let rest = difference.subtract(lostRial);
   for (const row of rows) rest = row.incoming ? rest.add(row.share) : rest.subtract(row.share);
-  const stock = inStock === null || (inStock.round(0).isZero() && rows.length > 0) ? fin(0) : rest;
+  const own = inStock.round(0).isZero() ? fin(0) : inStock.round(0);
+  const stock = !balance.isPositive() || (rows.length > 0 && (own.isZero() || balance.lessThan(1))) ? own : rest;
   rest = rest.subtract(stock);
   if (rows.length === 0) lostRial = lostRial.add(rest);
   else if (!rest.isZero()) {

@@ -89,7 +89,7 @@ async function projectRows(tx: DbExecutor, projectId: number, { amount, variance
   return rows;
 }
 
-async function useAccount(tx: DbExecutor, use: Exclude<PriceShareUse, `project:${number}`>): Promise<Account> {
+async function accountOfUse(tx: DbExecutor, use: Exclude<PriceShareUse, `project:${number}`>): Promise<Account> {
   const title = priceShareTitle(use);
   switch (use) {
     case 'sale': return account(AccountMappingService.getCostOfGoodsSoldAccount(tx), title);
@@ -101,7 +101,7 @@ async function useAccount(tx: DbExecutor, use: Exclude<PriceShareUse, `project:$
 }
 
 /** The rows of what left the stock; `amount` is what the cost of that use rises by */
-async function useRows(tx: DbExecutor, uses: PriceShareUses, description: string): Promise<VoucherLine[]> {
+async function rowsOfUses(tx: DbExecutor, uses: PriceShareUses, description: string): Promise<VoucherLine[]> {
   const rows: VoucherLine[] = [];
   for (const [use, share] of uses) {
     const { amount } = share;
@@ -110,7 +110,7 @@ async function useRows(tx: DbExecutor, uses: PriceShareUses, description: string
     if (projectId !== null) rows.push(...await projectRows(tx, projectId, share, description));
     else {
       const title = priceShareTitle(use);
-      const { id } = await useAccount(tx, use as Exclude<PriceShareUse, `project:${number}`>);
+      const { id } = await accountOfUse(tx, use as Exclude<PriceShareUse, `project:${number}`>);
       rows.push(rialRow(id, amount, `${description}، ${title}`, { detailedType: 'other', detailedName: title }));
     }
   }
@@ -136,7 +136,7 @@ export interface PurchaseCorrectionVoucherInput {
 export async function issuePurchaseCorrectionVoucher(tx: DbExecutor, input: PurchaseCorrectionVoucherInput): Promise<JournalVoucher | null> {
   const description = `اصلاح بهای خرید سند ${input.refNumber}`;
   const supplierDetail: Detail = { detailedType: 'supplier', detailedId: input.supplier.partyId, detailedName: input.supplier.name || 'تأمین‌کننده' };
-  const rows = [...await stockRows(tx, input.stock, description), ...await useRows(tx, input.uses, description)];
+  const rows = [...await stockRows(tx, input.stock, description), ...await rowsOfUses(tx, input.uses, description)];
   if (!input.donated.isZero()) {
     const donated = await account(AccountMappingService.getDonatedGoodsIncomeAccount(tx), 'درآمد کالای اهدایی');
     rows.push(rialRow(donated.id, input.donated.negate(), `${description}، کالای اهدایی`, supplierDetail));
@@ -201,7 +201,7 @@ export async function postPriceShareReturn(
     uses.set(use, { amount: before.amount.subtract(amount), variance: before.variance.subtract(variance) });
   }
   const description = `برگشت سهم اصلاح بهای خرید همراه کالای سند ${source.refNumber}`;
-  const items = [...await stockRows(tx, stock, description), ...await useRows(tx, uses, description)];
+  const items = [...await stockRows(tx, stock, description), ...await rowsOfUses(tx, uses, description)];
   if (items.length === 0) return null;
   return VoucherService.createJournalVoucher({
     date: source.date,

@@ -19,12 +19,12 @@ import { VoucherService } from '../accounting/voucher.service.js';
 import { postVoidResidueVoucher, type VoidResidueLine } from '../accounting/voidResidueVoucher.js';
 import { postPriceShareReturn, shareBroughtBack, type PriceShareReturn } from '../accounting/priceShareVoucher.js';
 import { correctedShares, withCorrectedShare } from '../inventory/priceCorrectionShares.js';
+import { insertVoidKardexRows } from '../inventory/voidKardexRows.js';
 import { resolveWarehouseCode } from '../inventory/warehouseResolver.js';
 import { LockHierarchyLevel, sortIdsForLocking, withOrderedLocks } from '../../lib/lockOrder.js';
 import { logger } from '../../middleware/logger.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { DocumentStockEngine } from './documentStockEngine.service.js';
-import { money } from '../../lib/money.js';
 import { releaseReservationsForDocument, restoreReservationsForDocument } from './projectReservationRelease.js';
 import { assertVoidKeepsStockHistory } from '../inventory/voidStockHistory.js';
 import { assertVoidHasNoPriceCorrection, assertVoidHasNoReturns, assertVoidHasNoTreasuryRows, recordVoidEvents } from './voidDependents.js';
@@ -64,7 +64,7 @@ export class DocumentLifecycleService {
     user?: string,
     externalTx?: DbExecutor,
     /** v12: `donatedItemIds`, the items whose zero-price lines the user confirms as donated goods now (a draft saved before the question was asked) */
-    options?: { strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean; donatedItemIds?: readonly number[] }
+    options?: { strict?: boolean; vatAmount?: number; vatPercent?: number; exchangeRate?: number; allowBackdate?: boolean; atFinalizeDay?: boolean; donatedItemIds?: readonly number[]; actorId?: number }
   ): Promise<DocumentAuditChange | null> {
     const isStrict = options?.strict !== false;
     // v9.0.337 (TD-785): سند پیش از نهایی‌سازی (زیر قفل) و پس از آن برای ردیف ممیزی؛ `null` اگر سند از پیش قطعی بود
@@ -204,7 +204,7 @@ export class DocumentLifecycleService {
           if (doc.procurementRequisitionId !== null) {
             await assertLinkedOrderPriceApproved(tx, {
               documentId: id, refNumber: doc.refNumber, requisitionId: doc.procurementRequisitionId, approval: doc.orderPriceApproval,
-              order: { currency: doc.currency, exchangeRate: finalExchangeRate, items: docLines },
+              order: { currency: doc.currency, exchangeRate: finalExchangeRate, items: docLines }, storedRate: doc.exchangeRate, issuedBy: doc.user, actorId: options?.actorId ?? null,
             });
           }
 
@@ -410,30 +410,7 @@ export class DocumentLifecycleService {
       // v12: goods whose purchase price was corrected since they moved come back (or leave again) at the corrected cost
       const priceShares = await correctedShares(tx, originalTxs.map(t => t.id));
 
-      // v9.0.110 (TD-482): a reversal of a row without a warehouse names the warehouse its stock comes back to (the
-      // default one, as in step 4), never the ledger alias 'default' that a warehouse code could also be
-      const unlocatedDefaultWh = originalTxs.some(t => !(t.location || '').trim()) ? await resolveWarehouseCode(tx, '') : '';
-      for (const orig of originalTxs) {
-        const origQty = Number(orig.quantity) || 0;
-        if (origQty > 0) {
-          await tx.insert(transactions).values({
-            itemId: orig.itemId,
-            documentId: doc.id,
-            type: orig.type === 'in' ? 'out' : 'in',
-            quantity: origQty,
-            unitPrice: money(withCorrectedShare(orig.unitPrice, priceShares.get(orig.id))),
-            totalPrice: money(fin(orig.totalPrice ?? 0).add(priceShares.get(orig.id)?.amount ?? 0)),
-            date: nowIso,
-            documentType: orig.documentType || doc.type,
-            documentRef: `REV-${orig.documentRef || doc.refNumber || id}`,
-            createdBy: deletedByUser,
-            notes: `تراکنش معکوس حذف سند ${doc.refNumber || id} (معکوس تراکنش #${orig.id})`,
-            location: (orig.location || '').trim() ? orig.location : unlocatedDefaultWh,
-            reversalOfId: orig.id,
-            isDeleted: 0, // V9 (DB-009): تراکنش معکوس فعال جهت تراز کردن کاردکس و ثبت عطف معکوس
-          });
-        }
-      }
+      await insertVoidKardexRows(tx, doc, originalTxs, priceShares, { date: nowIso, username: deletedByUser });
 
       // 4. Revert stock for final documents
       // v8.0.3 (TD-263): انبارگردانی پیش‌نویسِ پیش از v8.0.3 هم موجودی را عوض کرده بود؛ ابطال آن گردش‌هایش را برمی‌گرداند

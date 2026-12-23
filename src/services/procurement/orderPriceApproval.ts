@@ -83,16 +83,27 @@ async function auditPriceApproval(tx: DbTransaction, input: {
   });
 }
 
-/** The user of a write that gave the order a price or changed one is kept with it, for a later correction of the price */
-async function keepPricedBy(tx: DbTransaction, documentId: number, before: PricedOrder | null, after: PricedOrder, approval: OrderPriceApproval | null, actorId: number | null): Promise<OrderPriceApproval | null> {
-  if (actorId === null || approval?.pricedByIds?.includes(actorId)) return approval;
-  const pricesOf = (order: PricedOrder | null) => JSON.stringify([...new Set((order?.items ?? []).map(line =>
-    [line.itemId, netLineUnitPrice(line.unitPrice ?? 0, line.quantity, line.discount).toString(), normalizeCurrency(order?.currency), fin(order?.exchangeRate ?? 0).toString()].join(' ')))].sort());
-  if (before && pricesOf(before) === pricesOf(after)) return approval;
-  // an order older than this list: who priced it before is known by the name on the document only
-  if (before && !approval?.pricedByIds) return approval;
-  const kept: OrderPriceApproval = { ...approval, items: approval?.items ?? [], pricedByIds: [...(approval?.pricedByIds ?? []), actorId] };
-  await tx.update(documents).set({ orderPriceApproval: kept }).where(eq(documents.id, documentId));
+/** Whether a write gave an item a price, a discount or a rate the order did not have; a line taken off or another quantity is no price */
+function givesPrices(before: PricedOrder | null, after: PricedOrder): boolean {
+  const pricesOf = (order: PricedOrder | null) => new Set((order?.items ?? []).map(line => {
+    const currency = normalizeCurrency(order?.currency);
+    return [line.itemId, fin(line.unitPrice ?? 0), fin(line.discount ?? 0), currency, currency === 'IRR' ? '' : fin(order?.exchangeRate ?? 0)].join(' ');
+  }));
+  const known = pricesOf(before);
+  return [...pricesOf(after)].some(price => !known.has(price));
+}
+
+/** Who had a part in the prices of an order is kept with it, for a later correction of a price */
+async function keepPricedBy(tx: DbTransaction, order: {
+  documentId: number; before: PricedOrder | null; after: PricedOrder; approval: OrderPriceApproval | null; issuedBy: string | null; actorId: number | null;
+}): Promise<OrderPriceApproval | null> {
+  const { approval, before, actorId } = order;
+  const known = approval?.pricedByIds;
+  const added = actorId !== null && !known?.includes(actorId) && givesPrices(before, order.after) ? [actorId] : [];
+  if (added.length === 0 && (known || !before)) return approval;
+  const name = !known && before && order.issuedBy ? { pricedByName: order.issuedBy } : {};
+  const kept: OrderPriceApproval = { ...approval, items: approval?.items ?? [], pricedByIds: [...(known ?? []), ...added], ...name };
+  await tx.update(documents).set({ orderPriceApproval: kept }).where(eq(documents.id, order.documentId));
   return kept;
 }
 
@@ -109,9 +120,11 @@ export async function recordOrderPrice(tx: DbTransaction, input: {
   before: PricedOrder | null;
   after: PricedOrder;
   approval: OrderPriceApproval | null;
+  /** the name on the order before this write */
+  issuedBy: string | null;
   actorId: number | null;
 }): Promise<OrderPriceOverrun[]> {
-  const stored = await keepPricedBy(tx, input.documentId, input.before, input.after, input.approval, input.actorId);
+  const stored = await keepPricedBy(tx, input);
   const prices = orderUnitPrices(input.after);
   if (!prices) return [];
   const requisitionRows = await requisitionRowsOf(tx, input.requisitionId);
@@ -153,12 +166,20 @@ export async function recordOrderPrice(tx: DbTransaction, input: {
   return waiting;
 }
 
-/** Before the goods of an order enter stock: every price above the limit is approved, else 409 `ORDER_PRICE_NOT_APPROVED` */
-export async function assertOrderPriceApproved(tx: DbExecutor, input: {
+/**
+ * Before the goods of an order enter stock: every price above the limit is approved, else 409 `ORDER_PRICE_NOT_APPROVED`. The user
+ * who gives another rate than the stored one here has a part in its prices.
+ */
+export async function assertOrderPriceApproved(tx: DbTransaction, input: {
   refNumber: string | null; documentId: number; requisitionId: number; approval: OrderPriceApproval | null; order: PricedOrder;
+  storedRate: DecimalValue; issuedBy: string | null; actorId: number | null;
 }): Promise<void> {
   const pending = pendingOrderPrices(orderPriceOverruns(await requisitionRowsOf(tx, input.requisitionId), orderUnitPrices(input.order) ?? []), input.approval);
-  if (pending.length === 0) return;
+  if (pending.length === 0) {
+    const stored = { ...input.order, exchangeRate: input.storedRate };
+    if (givesPrices(stored, input.order)) await keepPricedBy(tx, { ...input, before: stored, after: input.order });
+    return;
+  }
   // an order in another currency is compared at the rate sent with the finalize, which the stored order may not have yet
   const rateHint = normalizeCurrency(input.order.currency) === 'IRR' ? '' : ' اگر نرخ ارز را هنگام قطعی کردن عوض می‌کنید، نخست همان نرخ را در سفارش ذخیره کنید.';
   throw new ConflictError(
@@ -170,7 +191,7 @@ export async function assertOrderPriceApproved(tx: DbExecutor, input: {
 /**
  * v12: a price corrected after the goods entered stock (the supplier's real invoice). Above the limit it needs a second user as
  * the order itself did: the one who corrects it holds the approve permission and had no part in the price of the order
- * (`pricedByIds`; for an order older than that list, the user named on it). The system admin may always.
+ * (`pricedByIds` and `pricedByName`, else the name on the order). The system admin may always.
  */
 export async function assertCorrectedPrice(tx: DbExecutor, input: {
   refNumber: string | null; documentId: number; requisitionId: number; approval: OrderPriceApproval | null; issuedBy: string | null; prices: PricedOrder; actorId: number | null;
@@ -179,9 +200,10 @@ export async function assertCorrectedPrice(tx: DbExecutor, input: {
   if (above.length === 0) return;
   const [actor] = input.actorId === null ? [] : await tx.select({ role: users.role, username: users.username, fullName: users.fullName }).from(users).where(eq(users.id, input.actorId));
   if (actor && isSystemAdminRole(actor.role)) return;
-  const priced = actor !== undefined && (input.approval?.pricedByIds
-    ? input.approval.pricedByIds.some(id => id === input.actorId)
-    : input.issuedBy !== null && [actor.username, actor.fullName].includes(input.issuedBy) && above.some(o => !priceApprovalItem(input.approval, o.itemId)));
+  const known = input.approval?.pricedByIds;
+  const name = known ? input.approval?.pricedByName : input.issuedBy;
+  const priced = actor !== undefined && (known?.some(id => id === input.actorId)
+    || (Boolean(name) && [actor.username, actor.fullName].includes(name ?? '') && above.some(o => !priceApprovalItem(input.approval, o.itemId))));
   const holds = input.actorId !== null && (await permissionHolderUserIdsWith(tx, ORDER_PRICE_APPROVE_PERMISSION)).includes(input.actorId);
   if (holds && !priced && pricesOthersSet(above, input.approval, input.actorId).length === above.length) return;
   throw new AppError(

@@ -40,7 +40,7 @@ describe('the plan of a purchase price correction', () => {
   it('gives a sold out item the corrected average, for the next goods that come in at the average cost', () => {
     const made = plan([line(11, 1, 5, 1000)], [[11, 100]], [row(1, 'in', 5, 1000), row(2, 'out', 5, 1000)], 0, 1000);
     expect(made).toMatchObject({ stock: 0, average: 100, uses: { sale: -4500 } });
-    expect(made.lines[0].averageOfNone?.toNumber()).toBe(100);
+    expect(made.lines[0].averageOfFew?.toNumber()).toBe(100);
   });
 
   it('gives a free line of the same goods its share of the priced line before it, then its own price', () => {

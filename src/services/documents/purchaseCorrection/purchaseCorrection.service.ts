@@ -39,6 +39,8 @@ import { usesOfPlan } from './purchaseCorrectionUses.js';
  */
 export interface CorrectionActor { userId: number | null; username: string; fullName: string; ipAddress?: string }
 
+const SHARE_ROWS_PER_INSERT = 500;
+
 const dayOf = (value: string) => value.slice(0, 10);
 
 /** The first day a correction of these goods may take: neither the document nor a movement of the goods stands after it */
@@ -167,9 +169,9 @@ async function writeCorrection(tx: DbTransaction, state: CorrectionState, plan: 
   const { uses, variance } = await usesOfPlan(tx, plan);
   for (const planned of plan.lines) {
     let transactionId: number | null = null;
-    if (!planned.stock.isZero() || planned.averageOfNone !== null) {
+    if (!planned.stock.isZero() || planned.averageOfFew !== null) {
       const [row] = await tx.insert(transactions).values({
-        itemId: planned.line.itemId, type: KARDEX_VALUE_TYPE, quantity: 0, unitPrice: money(planned.averageOfNone ?? 0), totalPrice: money(planned.stock),
+        itemId: planned.line.itemId, type: KARDEX_VALUE_TYPE, quantity: 0, unitPrice: money(planned.averageOfFew ?? 0), totalPrice: money(planned.stock),
         date: normalizeDateToDbTimestamp(moment), documentType: PRICE_CORRECTION_KARDEX_TYPE, documentRef: doc.refNumber, location: null,
         createdBy: actor.fullName, notes: `اصلاح بهای خرید: ${reason}`, isDeleted: 0,
       }).returning({ id: transactions.id });
@@ -181,8 +183,9 @@ async function writeCorrection(tx: DbTransaction, state: CorrectionState, plan: 
       newUnitPrice: money(planned.unitPrice), newDiscount: money(planned.discount), donated: planned.donated ? 1 : 0,
       amount: money(planned.amount), goodsRial: money(planned.goods), stockRial: money(planned.stock), transactionId,
     }).returning({ id: purchaseCorrectionLines.id });
-    if (planned.shares.length > 0) {
-      await tx.insert(purchaseCorrectionShares).values(planned.shares.map(s => ({
+    // in parts, as the lines of a document: PostgreSQL takes a limited number of values in one statement
+    for (let i = 0; i < planned.shares.length; i += SHARE_ROWS_PER_INSERT) {
+      await tx.insert(purchaseCorrectionShares).values(planned.shares.slice(i, i + SHARE_ROWS_PER_INSERT).map(s => ({
         lineId: line.id, transactionId: s.rowId, use: s.use, quantity: s.quantity.toNumber(), amount: money(s.share), variance: money(variance.get(s) ?? 0),
       })));
     }

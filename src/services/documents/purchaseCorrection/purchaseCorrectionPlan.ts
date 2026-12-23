@@ -25,10 +25,10 @@ export interface PlannedLine {
   stock: FinancialDecimal;
   uses: ReadonlyMap<PriceShareUse, FinancialDecimal>;
   shares: readonly PriceFlowShare[];
-  /** what the average cost of the item moves by when no goods are in stock: the next goods at the average of their day enter with it */
+  /** what the right average cost of the item moves by */
   average: FinancialDecimal;
-  /** set by `planCorrection`: that average, for the `value` row of an item with no goods in stock; else null */
-  averageOfNone: FinancialDecimal | null;
+  /** set by `planCorrection`: the average for the `value` row when less than one unit is in stock (`createKardexReplayer`); else null */
+  averageOfFew: FinancialDecimal | null;
   /** the change of the donated goods' income */
   donatedIncome: FinancialDecimal;
 }
@@ -102,7 +102,7 @@ function planLine(state: CorrectionState, line: CorrectionLineState, input: Purc
   }
   return {
     line, unitPrice, discount, donated, amount: net.subtract(netNow), goods, donatedIncome, stock: split?.stock ?? fin(0), uses: split?.used ?? new Map(), shares: split?.rows ?? [],
-    average: split && books.stock.isZero() ? split.average : fin(0), averageOfNone: null,
+    average: split?.average ?? fin(0), averageOfFew: null,
   };
 }
 
@@ -133,11 +133,12 @@ export function planCorrection(state: CorrectionState, inputs: readonly Purchase
     for (const [use, amount] of planned.uses) plan.uses.set(use, (plan.uses.get(use) ?? fin(0)).add(amount));
 
     // the step of a `value` row in `createKardexReplayer`
-    const average = books.stock.isZero() ? item.averageAfter.add(planned.average).round(4) : books.stock.multiply(item.averageAfter).add(planned.stock).divide(books.stock).round(4);
+    const few = books.stock.lessThan(1);
+    const average = few ? item.averageAfter.add(planned.average).round(4) : books.stock.multiply(item.averageAfter).add(planned.stock).divide(books.stock).round(4);
     if (books.stock.isPositive() && !average.isPositive()) {
       throw refuse(`با این قیمت بهای میانگین «${line.itemName}» صفر یا منفی می‌شود. قیمت و تخفیف را دوباره ببینید.`, 'PURCHASE_CORRECTION_AVERAGE_NOT_POSITIVE');
     }
-    if (books.stock.isZero() && average.isPositive() && !average.equals(item.averageAfter)) planned.averageOfNone = average;
+    if (few && average.isPositive() && !average.equals(item.averageAfter)) planned.averageOfFew = average;
     if (average.isPositive()) item.averageAfter = average;
   }
   if (plan.lines.length === 0) throw refuse('هیچ قیمتی عوض نشده است.', 'PURCHASE_CORRECTION_NOTHING_CHANGED');

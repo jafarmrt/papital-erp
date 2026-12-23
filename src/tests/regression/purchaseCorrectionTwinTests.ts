@@ -5,9 +5,10 @@ import { correct, setup, type Q } from './purchaseCorrectionV12Tests.js';
 import { createProject, runReservationCases } from './stockReservationTests.js';
 
 /**
- * v12: random lives of an item, each played twice: once with a wrong purchase price that is corrected on the way and at the
- * end, once with the right price from the start. After the correction, and after undoing every movement, both must have the same average cost and
- * the same balance on every account, but for a rial of rounding on each row. The seeds are fixed, so a failure plays again.
+ * v12: random lives of an item, each played twice: once with receipts at a wrong price or none that are corrected on the way and
+ * at the end, once with the right prices from the start. After the corrections, and after undoing every movement, both must have
+ * the same average cost and the same balance on every account, but for a rial of rounding on each row. The seeds are fixed, so a
+ * failure plays again.
  */
 export async function runPurchaseCorrectionTwinTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   return runReservationCases(shouldRun, [
@@ -17,8 +18,8 @@ export async function runPurchaseCorrectionTwinTests(shouldRun: ShouldRun): Prom
   ]);
 }
 
-const SEEDS = [3, 11, 27, 42];
-const STEPS = 10;
+const SEEDS = [5, 11, 27, 42];
+const STEPS = 12;
 const RIALS = 30;
 type Side = 'typed' | 'right';
 interface Movement { kind: string; ids: Record<Side, number>; quantity: number; live: boolean; invoice?: Movement; returned: number }
@@ -106,20 +107,24 @@ async function twinLife(h: Harness, random: () => number, count: () => void): Pr
   };
 
   const rightPrice = between(100_000, 9_999_999);
-  const typedPrice = Math.round(rightPrice * [10, 0.1, 1.37, 3][between(0, 3)]);
-  const received = between(6, 12);
-  const receipt = await both(`receipt ${received} at ${typedPrice} instead of ${rightPrice}`, side =>
-    h.post('/api/documents', s.f.doc('receipt', 'final', [{ itemId: item[side], quantity: received, unit_price: side === 'typed' ? typedPrice : rightPrice, location: s.f.wh }])));
-  if (!receipt) return 'the receipt was refused';
-
-  const receiptId = Number(receipt.typed.docId);
-  const correctTo = async (unitPrice: number) => {
+  const wrongPrice = () => Math.round(rightPrice * [10, 0.1, 1.37, 3][between(0, 3)]);
+  /** the receipts typed wrong: corrected, never undone */
+  const mistyped: Array<{ id: number; right: number }> = [];
+  const mistype = async (quantity: number, right: number, typed: number) => {
+    const line = (side: Side): Q => (side === 'right' ? { unit_price: right } : typed > 0 ? { unit_price: typed } : { unit_price: 0, donated: true });
+    const receipt = await both(`receipt ${quantity} at ${typed} instead of ${right}`, side =>
+      h.post('/api/documents', s.f.doc('receipt', 'final', [{ itemId: item[side], quantity, location: s.f.wh, ...line(side) }])));
+    if (!receipt) throw new Error(`a receipt was refused (${log.join(', ')})`);
+    mistyped.push({ id: Number(receipt.typed.docId), right });
+  };
+  const correctTo = async (receiptId: number, unitPrice: number) => {
     const [line] = (await s.sheet(receiptId)).lines;
     if (line.unitPrice === unitPrice) return;
-    log.push(`correction to ${unitPrice}`);
+    log.push(`correction of ${mistyped.findIndex(r => r.id === receiptId) + 1} to ${unitPrice}`);
     const res = await onAccountsOf('typed', correct(h, s, receiptId, [{ documentItemId: line.documentItemId, unitPrice }]));
     if (res.status >= 300) throw new Error(`the correction to ${unitPrice} answered ${brief(res)} (${log.join(', ')})`);
   };
+  await mistype(between(6, 12), rightPrice, wrongPrice());
 
   const step = async () => {
     const [row] = await h.q(`SELECT current_stock::float8 AS stock FROM items WHERE id = $1`, [item.right]);
@@ -127,8 +132,8 @@ async function twinLife(h: Harness, random: () => number, count: () => void): Pr
     const out = Math.min(stock, random() < 0.3 ? stock : between(1, 4));
     const sales = movements.filter(m => m.kind === 'sale' && m.live && m.quantity > m.returned);
     const live = movements.filter(m => m.live);
-    const choice = between(0, 12);
-    if (choice === 12) return correctTo(Math.round(rightPrice * [0.5, 1, 4][between(0, 2)]));
+    const choice = Math.min(12, between(0, 13));
+    if (choice === 12) return correctTo(mistyped[between(0, mistyped.length - 1)].id, Math.round(rightPrice * [0.5, 1, 4][between(0, 2)]));
     if (choice <= 1 && out > 0) return post('sale', 'invoice', out, { unit_price: 3_000_000 });
     if (choice <= 4 && sales.length > 0) {
       const sale = sales[between(0, sales.length - 1)];
@@ -146,9 +151,12 @@ async function twinLife(h: Harness, random: () => number, count: () => void): Pr
     return post('receipt', 'receipt', between(1, 9), { unit_price: rightPrice });
   };
 
-  for (let n = 0; n < STEPS; n++) await step();
-  await correctTo(rightPrice);
-  const first = await difference('after the correction');
+  for (let n = 0; n < STEPS; n++) {
+    if (n === 2 || n === 5) await mistype(between(2, 6), Math.round(rightPrice * (0.5 + random())), random() < 0.5 ? 0 : wrongPrice());
+    else await step();
+  }
+  for (const { id, right } of mistyped) await correctTo(id, right);
+  const first = await difference('after the corrections');
   if (first) return first;
   for (const movement of [...movements].reverse()) if (movement.live) await undo(movement);
   return difference('after undoing every movement');
