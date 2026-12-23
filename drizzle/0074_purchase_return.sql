@@ -1,4 +1,4 @@
--- Goods that go back to their supplier are a document type of their own, `purchase_return` (docs/rules/treasury.md
+-- Goods that go back to their supplier are a document type of their own, `purchase_return` (docs/rules/inventory.md
 -- «Return of Goods to a Supplier»). Only the check of the known document types gets one more; no row is read into another
 -- form or changed. As before it is validated only where the stored rows already keep to it (the health check lists the
 -- others). Runs inside the Drizzle migrator transaction.
