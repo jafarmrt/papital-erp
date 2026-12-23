@@ -116,6 +116,16 @@ describe('the side of a row of a bank statement', () => {
     expect(told([headers, ...onDays(sent)])[0]).toEqual(sent.slice(1).map((r, i) => ((i + 1) % 4 === 3 ? 1 : -1) * Number(r[1])));
   });
 
+  it('believes a word and a side that say the same of every row', () => {
+    const headers = ['تاریخ', 'نوع تراکنش', 'مبلغ', 'تشخیص', 'مانده'];
+    const both = [['واریز', '500', 'بس', '8500'], ['واریز', '45', 'بس', '8455'], ['برداشت', '88', 'بد', '8543'], ['واریز', '200', 'بس', '8343'], ['واریز', '310', 'بس', '8033']];
+    expect(told([headers, ...onDays(both)])).toEqual([[500, 45, -88, 200, 310], []]);
+    // deposits alone, whose balance falls: an account in debt, or «واریز» as the name of money sent, so the window asks
+    const deposits = [['واریز', '500', 'بس', '8500'], ['واریز', '45', 'بس', '8455'], ['واریز', '88', 'بس', '8367'], ['واریز', '200', 'بس', '8167'], ['واریز', '310', 'بس', '7857']];
+    const reading = readStatementRows(findStatementTable([{ name: 'Sheet1', lines: [headers, ...onDays(deposits)] }], 0));
+    expect([reading.rows, reading.sideColumn]).toEqual([[], 3]);
+  });
+
   it('knows an account in debt by two withdrawals among its rows, and asks when there is one', () => {
     const headers = ['تاریخ', 'مبلغ', 'تشخیص', 'مانده'];
     const two = [['500', 'بد', '8500'], ['120', 'بد', '8620'], ['45', 'بد', '8575'], ['88', 'بد', '8663'], ['200', 'بد', '8463'], ['60', 'بد', '8403'], ['70', 'بد', '8333']];
