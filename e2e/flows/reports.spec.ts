@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
-  adminApi, closeDb, createSupplier, dataOf, db, signIn, uniqueSuffix, type AdminApi, type Json,
+  adminApi, businessToday, closeDb, createSupplier, dataOf, db, signIn, uniqueSuffix, type AdminApi, type Json,
 } from '../support/flowKit';
 import { isoToJalaliDate, toStorageDate } from '../../src/utils/calendarDate';
 import { toEnglishDigits, toPersianDigits } from '../../src/utils/persianNumber';
@@ -29,6 +29,10 @@ import { toEnglishDigits, toPersianDigits } from '../../src/utils/persianNumber'
  *
  * Both dashboards are of today and of every party: a cheque of 305,000 comes from the customer today, and what they showed
  * before the day was registered is taken from what they show now.
+ *
+ * The project profit is of a project of its own, registered today before any of this: 5 pieces planned and delivered, of 5
+ * × 100,000 of material, a registered expense of 100,000 and 4 × 50,000 of piecework. Two are sold for 300,000 each with an
+ * invoice of the project and one for 250,000 with an invoice that names no project.
  */
 const COST = 400_000;
 const LINES = {
@@ -95,6 +99,16 @@ const DRAFT_VOUCHER = 1_400_000; // B 1,000,000 and its cost 400,000
 /** 5,205,000 ÷ 3,855,000, without goods 2,805,000 ÷ 3,855,000, cash 500,000 ÷ 3,855,000; profits ÷ 3,050,000 */
 const RATIOS = { current: 1.35, quick: 0.73, cash: 0.13, grossMargin: 47.5, operatingMargin: 42.6, netMargin: 44.3 };
 
+const PROJECT = { pieces: 5, material: 100_000, expense: 100_000, work: { quantity: 4, rate: 50_000 }, own: { quantity: 2, unit_price: 300_000 }, plain: { quantity: 1, unit_price: 250_000 } } as const;
+const PROFIT = {
+  withoutWages: { cost: 600_000, one: 120_000, sold: 360_000, profit: 490_000, inStock: 240_000 }, // material 500,000 + expense 100,000; 3 sold, 2 left
+  withWages: { cost: 800_000, one: 160_000, sold: 480_000, profit: 370_000, inStock: 320_000 }, // and 200,000 of piecework
+  wages: 200_000,
+  linked: 600_000,
+  estimated: 250_000,
+  sales: 850_000,
+};
+
 const TEXT = {
   apply: { income: 'به‌روزرسانی', balance: 'به‌روزرسانی ترازنامه', cashFlow: 'نمایش گزارش' },
   subsidiaryLevel: 'سطح ۳: معین',
@@ -108,6 +122,7 @@ interface Day { iso: string; jalali: string; customer: string; supplier: string;
 
 let kit: AdminApi;
 let day: Day;
+let project: { id: number; code: string; title: string };
 
 const shiftDay = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -125,6 +140,45 @@ async function openBalancesNow(api: AdminApi): Promise<OpenBalances> {
   return {
     receivables: Number(receivables.total), cheques: Number(receivables.pendingCheques), waiting: Number(receivables.draftAdded), payables: Number(payables.total),
   };
+}
+
+async function prepareProject(api: AdminApi): Promise<typeof project> {
+  const suffix = uniqueSuffix();
+  const { iso } = businessToday();
+  const send = async (url: string, data: Json) => dataOf(await api.send('post', url, data));
+  const supplier = await createSupplier(api, `تأمین‌کننده پروژه آزمون ${suffix}`);
+  const material = await send('/api/items', { type: 'raw_material', name: `سنگ پروژه ${suffix}`, code: `RPM-${suffix}`, unit: 'عدد', category: 'سنگ' });
+  const product = await send('/api/items', { type: 'product', name: `انگشتر پروژه ${suffix}`, code: `RPP-${suffix}`, unit: 'عدد', category: 'انگشتر' });
+  const document = (docType: 'receipt' | 'invoice', itemId: unknown, line: Json, more: Json) => send('/api/documents', {
+    docType, inOut: docType === 'invoice' ? 'out' : 'in', status: 'final', date: iso, items: [{ itemId, ...line }], ...more,
+  });
+  await document('receipt', material.id, { quantity: 10, unit_price: PROJECT.material }, { partyId: supplier.id, buyerName: supplier.name, refNumber: `RPM-REC-${suffix}` });
+  const title = `پروژه سود آزمون ${suffix}`;
+  const created = await send('/api/projects', {
+    title, start_date: iso, end_date: iso, quantity: PROJECT.pieces, unit: 'عدد',
+    products: [{ id: `prod-${suffix}`, item_id: product.id, item_code: product.code, item_name: product.name, customer_code: '', quantity: PROJECT.pieces, unit: 'عدد', needs_assembly: true }],
+  });
+  const projectId = Number(created.id);
+  await send('/api/inventory/allocations/allocate', { projectId, allocations: [{ itemId: material.id, quantity: PROJECT.pieces }] });
+  const accounts = await db<{ id: number; code: string }>("SELECT id, code FROM accounts WHERE code IN ('7002', '1001') AND is_deleted = 0");
+  const account = (code: string) => accounts.find(a => a.code === code)?.id;
+  await send('/api/accounting/vouchers', {
+    date: iso, status: 'draft', description: title, controlReason: title,
+    items: [
+      { accountId: account('7002'), debit: PROJECT.expense, credit: 0, detailedType: 'project', detailedId: projectId },
+      { accountId: account('1001'), debit: 0, credit: PROJECT.expense },
+    ],
+  });
+  const worker = await send('/api/personnel', { firstName: 'پروژه', lastName: suffix, fullName: `پروژه ${suffix}`, personnelCode: `RPW-${suffix}`, salaryType: 'piecework', jobTitle: 'سازنده' });
+  const task = await send('/api/piecework/tasks', { code: `RPT-${suffix}`, title: `ساخت ${suffix}`, defaultRate: String(PROJECT.work.rate), unit: 'عدد' });
+  await send('/api/piecework/logs', { items: [{ personnelId: Number(worker.id), taskId: Number(task.id), projectId, date: iso, quantity: PROJECT.work.quantity }] });
+  await send(`/api/projects/${projectId}/add-to-inventory`, { itemsToAdd: [{ itemId: product.id, quantity: PROJECT.pieces }] });
+  const buyerName = `مشتری پروژه آزمون ${suffix}`;
+  const buyer = await send('/api/customers', { name: buyerName, phone: `0915${String(Date.now()).slice(-7)}`, type: 'customer' });
+  const sale = { partyId: buyer.id, buyerName, refNumber: 'auto' };
+  await document('invoice', product.id, PROJECT.own, { ...sale, projectId });
+  await document('invoice', product.id, PROJECT.plain, sale);
+  return { id: projectId, code: String(created.project_code ?? created.projectCode), title };
 }
 
 async function prepare(api: AdminApi): Promise<Day> {
@@ -233,6 +287,7 @@ async function openStatement(page: Page, subTab: string): Promise<void> {
 
 test.beforeAll(async () => {
   kit = await adminApi();
+  project = await prepareProject(kit);
   day = await prepare(kit);
 });
 
@@ -276,6 +331,26 @@ test('the stock value list shows the stock left at the end of the day at its cos
   // the ledger of that day still holds the voided invoice's piece
   const voided = page.getByTestId('ledger-check-voided').locator('tbody tr', { hasText: toPersianDigits(day.voided) });
   await expectCells(voided, 1, [-COST], 'voided invoice in the stock accounts');
+});
+
+test('the project profit list and the card of the project show its cost, sales and profit', async ({ page }) => {
+  const { withoutWages, withWages, wages, linked, estimated, sales } = PROFIT;
+  await signIn(page);
+  await page.goto('/management-reports/project-profit');
+  await page.getByRole('searchbox', { name: 'جست‌وجوی پروژه' }).fill(project.title);
+  const list = page.getByRole('table', { name: 'سود به تفکیک پروژه' }).locator('tbody > tr');
+  await expect(list).toHaveCount(1);
+  await expectCells(list, 2, [withoutWages.cost, wages, sales, withoutWages.profit, withWages.profit], 'the row of the project');
+  await list.getByRole('link', { name: project.title }).click();
+  // the card on the page of the project
+  const row = (table: string, label: string) => page.getByRole('table', { name: table }).locator('tbody tr', { hasText: label });
+  await expectCells(row('هزینهٔ پروژه', '، بی دستمزد'), 1, [withoutWages.cost, withoutWages.one], 'cost without piecework');
+  await expectCells(row('هزینهٔ پروژه', '، با دستمزد'), 1, [withWages.cost, withWages.one], 'cost with piecework');
+  await expectCells(row('فروش پروژه', 'فاکتورهای همین پروژه'), 1, [linked], 'sales of the project');
+  await expectCells(row('فروش پروژه', 'فروش از انبار (برآورد)'), 1, [estimated], 'estimated sales');
+  await expectCells(row('سود پروژه', 'منهای بهای کالای فروخته‌شده'), 1, [withoutWages.sold, withWages.sold], 'cost of the sold pieces');
+  await expectCells(row('سود پروژه', 'سود یا زیان'), 1, [withoutWages.profit, withWages.profit], 'profit');
+  await expectCells(row('سود پروژه', 'مانده در انبار'), 1, [withoutWages.inStock, withWages.inStock], 'pieces left');
 });
 
 test('the VAT report shows the VAT of the documents and of the ledger', async ({ page }) => {

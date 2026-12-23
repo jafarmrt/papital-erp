@@ -10,6 +10,7 @@ import { AddStageForm } from '../ProjectStageActions';
 import ProjectGanttTab from '../ProjectGanttTab';
 import { ProjectStageCard } from './ProjectStageCard';
 import { ProjectSpecsEditor } from './ProjectSpecsEditor';
+import { ProjectProfitCard } from './ProjectProfitCard';
 import { ProjectSalesDocuments } from './ProjectSalesDocuments';
 import type { ProjectPart, ProjectWriteBase } from '../../../lib/projects/projectParts';
 
@@ -148,6 +149,7 @@ export function ProjectOverviewTab({ project, writeBase, rememberVersion, person
       )}
 
       {!editingSpecs && <ProjectSalesDocuments key={project.id} project={project} />}
+      {!editingSpecs && <ProjectProfitCard project={project} />}
 
       <section className={CARD} aria-labelledby={`project-${project.id}-stages`}>
         <div className="flex items-center justify-between flex-wrap gap-2">

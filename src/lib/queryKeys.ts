@@ -284,6 +284,9 @@ export const QUERY_KEYS = {
     purchases: (params: Record<string, unknown> | object) => ['reports', 'purchases', params] as const,
     // v12: the stock value of a day
     inventoryValue: (params: Record<string, unknown> | object) => ['reports', 'inventory-value', params] as const,
+    // v12: the profit of the projects, and of one as it was read (its status and plan are part of the figures)
+    projectProfit: (params: Record<string, unknown> | object) => ['reports', 'project-profit', params] as const,
+    projectProfitOf: (projectId: number, readAs: string) => ['reports', 'project-profit-of', projectId, readAs] as const,
     dashboardSummary: ['reports', 'dashboard-summary'] as const,
   },
 
