@@ -4,6 +4,7 @@ import { useDocSignaturesQuery, type DocSignature } from '../hooks/queries/useDo
 import { useOpeningRead } from '../hooks/queries/readOnEveryOpening';
 import { printLineAmounts, printTotalsOf } from '../lib/invoices/invoicePrintTotals';
 import { isSalesFormDocType } from '../lib/invoices/invoiceForm';
+import { DUE_DATE_LABEL } from '../lib/transactions/documentDueDate';
 
 const NO_SIGNATURES: DocSignature[] = [];
 const DEFAULT_COMPANY_NAME = 'سامانه جامع مدیریت کارگاه پاپیتال';
@@ -91,6 +92,12 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
           <span>تاریخ ثبت:</span>
           <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.date)}</span>
         </div>
+        {printedDoc.dueDate && (
+          <div className="font-bold flex items-center gap-2">
+            <span>{DUE_DATE_LABEL}:</span>
+            <span className="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{formatPersianDate(printedDoc.dueDate)}</span>
+          </div>
+        )}
       </div>
       
       {/* Parties Info Boxes */}

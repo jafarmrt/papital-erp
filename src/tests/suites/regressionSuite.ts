@@ -6752,8 +6752,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         WHERE rel.relnamespace = current_schema()::regnamespace AND pc.conname LIKE 'chk%datefmt' AND pc.convalidated`) as unknown as { rows: Array<{ n: number }> }).rows;
       // v7.0.82 (TD-231): ۲۴ قید مهاجرت 0028 و ۳ قید مهاجرت 0030؛ v10.0.199 (TD-1086): ۱ قید مهاجرت 0103 (personnel.start_date)؛
       // v10.0.254 (TD-971): ۱ قید مهاجرت 0108 (cheques.reconciled_at)؛ v10.3.19 (OBS-R1-65): ۱ قید مهاجرت 0134 (bank_accounts.opening_date)؛
-      // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)
-      if (covered !== 34) violations.push(`number of validated date format constraints: ${covered} (expected 34)`);
+      // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)،
+      // ۱ قید مهاجرت 0069 (purchase_corrections.date) و ۱ قید مهاجرت 0071 (documents.due_date)
+      if (covered !== 35) violations.push(`number of validated date format constraints: ${covered} (expected 35)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -10967,6 +10968,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12 full review fixes, package 11: the project of a sales document
   const { runDocumentProjectLinkTests } = await import('../regression/documentProjectLinkTests.js');
   results.push(...await runDocumentProjectLinkTests(shouldRun));
+  const { runDocumentDueDateTests } = await import('../regression/documentDueDateTests.js');
+  results.push(...await runDocumentDueDateTests(shouldRun));
   // Series 10 phase 3 lane L3 (v10.0.63+): gaps of the project screens (TD-1140..TD-1144)
   const { runProjectScreenGapsTests } = await import('../regression/projectScreenGapsTests.js');
   results.push(...await runProjectScreenGapsTests(shouldRun));

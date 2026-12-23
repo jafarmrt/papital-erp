@@ -20,12 +20,21 @@ interface JalaliDateInputProps {
   disabled?: boolean;
   /** Id of the text field, so a `<label htmlFor>` names it (v10.1.31, TD-1278). */
   id?: string;
+  /**
+   * v12: what was typed when it is no day («1405/11», «1405/13/45»), instead of an empty `onChange`. Without it such a text
+   * reads as an empty field, and a day the calendar does not have rolls on to a later one.
+   */
+  onUnreadable?: (typed: string) => void;
+  /** v12: an empty field stays empty when it is opened by a click or Tab; without it the picker picks today at once. */
+  optional?: boolean;
+  /** v12: the calendar has closed, by a click elsewhere or Esc */
+  onClose?: () => void;
 }
 
 /** The picker's own handle: only the method this input calls */
 interface PickerHandle { closeCalendar?: () => void }
 
-export function JalaliDateInput({ value, onChange, placeholder, className, containerClassName = 'w-full', calendarPosition = 'bottom-right', disabled, id }: JalaliDateInputProps) {
+export function JalaliDateInput({ value, onChange, placeholder, className, containerClassName = 'w-full', calendarPosition = 'bottom-right', disabled, id, onUnreadable, optional = false, onClose }: JalaliDateInputProps) {
   const pickerRef = useRef<PickerHandle | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
   // v11 phase 6.3a (U11, rule TD-1277): Esc with the calendar open closes only the calendar. The window's Esc listener
@@ -46,9 +55,16 @@ export function JalaliDateInput({ value, onChange, placeholder, className, conta
     <DatePicker
       ref={pickerRef}
       onOpen={() => { setCalendarOpen(true); }}
-      onClose={() => { setCalendarOpen(false); }}
+      onClose={() => { setCalendarOpen(false); onClose?.(); }}
+      onOpenPickNewDate={!optional}
       value={isoToJalaliDate(value) || ''}
-      onChange={(d: DateObject | null) => onChange(d ? (toStorageDate(extractDateString(d)) || '') : '')}
+      onChange={(d: DateObject | null, change?: { input: HTMLElement; isTyping: boolean }) => {
+        const typed = onUnreadable && change?.isTyping && change.input instanceof HTMLInputElement ? change.input.value.trim() : '';
+        // the picker itself knows no Arabic digits
+        const day = typed ? toStorageDate(typed) : d && toStorageDate(extractDateString(d));
+        if (typed && !day) onUnreadable?.(typed);
+        else onChange(day || '');
+      }}
       calendar={persian}
       locale={persian_fa}
       format="YYYY/MM/DD"

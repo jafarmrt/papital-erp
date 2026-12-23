@@ -70,6 +70,8 @@ describe('computeInvoiceListSummary', () => {
       salesCount: 3,
       purchaseTotals: { IRR: 215 },
       purchaseCount: 1,
+      overdueSales: {},
+      overduePurchases: {},
       proformaTotals: { IRR: 300, EUR: 7 },
       proformaCount: 2,
       otherCount: 2,
@@ -78,7 +80,7 @@ describe('computeInvoiceListSummary', () => {
 
   it('returns empty buckets for an empty page', () => {
     expect(computeInvoiceListSummary([])).toEqual({
-      salesTotals: {}, salesCount: 0, purchaseTotals: {}, purchaseCount: 0, proformaTotals: {}, proformaCount: 0, otherCount: 0,
+      salesTotals: {}, salesCount: 0, purchaseTotals: {}, purchaseCount: 0, overdueSales: {}, overduePurchases: {}, proformaTotals: {}, proformaCount: 0, otherCount: 0,
     });
   });
 });

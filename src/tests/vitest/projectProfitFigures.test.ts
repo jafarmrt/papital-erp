@@ -351,6 +351,9 @@ describe('cost, sales and profit of a project', () => {
     expect(figuresOf([...spent, on('manual', 150, 4)])[0]).toEqual([450, 0, 0, 0]);
     expect(figuresOf([on('correction', -500, 1), on('manual', -300, 2), on('receipt', 500, 2)])[0]).toEqual([-300, 0, 0, 0]);
     expect(figuresOf([on('correction', 500, 1), on('manual', 0, 2), on('receipt', -500, 2), on('manual', 300, 5)])[0]).toEqual([300, 0, 0, 0]);
+    // nor does one hold a pair open that left nothing, or that was recorded after it on the side it would clear
+    expect(figuresOf([on('correction', 500, 1), on('correction', -500, 1), on('manual', -300, 2), on('receipt', 0, 1)])[0]).toEqual([-300, 0, 0, 0]);
+    expect(figuresOf([on('correction', 300, 1), on('correction', -500, 1), on('manual', 200, 2), on('receipt', 200, 1)])[0]).toEqual([0, 0, 0, 200]);
     // nor does a pair wait for what was cleared before it, or because of it
     expect(figuresOf([on('correction', 500, 3), on('correction', -500, 3), on('manual', 70, 5), on('receipt', 200, 1), on('manual', -200, 1)])[0]).toEqual([70, 0, 0, 200]);
     expect(figuresOf([on('correction', 500, 1), on('manual', -500, 2), on('correction', 300, 3), on('correction', -300, 3), on('manual', 70, 4)])[0]).toEqual([70, 0, 0, 500]);

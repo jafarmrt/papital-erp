@@ -7,6 +7,7 @@ import {
   type InvoiceListDocument, type InvoiceTypeBadgeKind,
 } from '../../../lib/invoices/invoiceListDocuments';
 import type { InvoiceListActions } from '../../../hooks/invoices/useInvoiceListActions';
+import { DocumentDueDay } from '../../documents/DocumentDueDay';
 import { InvoiceRowSettlementCell } from './InvoiceRowSettlementCell';
 import { InvoiceRowNotesCell } from './InvoiceRowNotesCell';
 import { InvoiceRowActions } from './InvoiceRowActions';
@@ -116,7 +117,9 @@ export function InvoiceListRow({ doc, actions }: { doc: InvoiceListDocument; act
       </td>
 
       {/* Settlement Status */}
-      <InvoiceRowSettlementCell isCommercial={isCommercial} settlementStatus={settlementStatus} remainingAmt={remainingAmt} amounts={amounts} />
+      <InvoiceRowSettlementCell isCommercial={isCommercial} settlementStatus={settlementStatus} remainingAmt={remainingAmt} amounts={amounts}>
+        <DocumentDueDay doc={doc} />
+      </InvoiceRowSettlementCell>
 
       {/* Notes (Editable Inline) */}
       <InvoiceRowNotesCell doc={doc} actions={actions} />
