@@ -115,6 +115,8 @@ export function useAccounting({ tab = 'dashboard', allowed = true }: UseAccounti
         ...listQueries.filter(q => q.isEnabled).map(q => q.refetch()),
         // v9.0.102 (TD-509): جدول خزانه صفحه خودش را می‌خواند؛ «به‌روزرسانی» همان صفحه را دوباره می‌گیرد
         queryClient.refetchQueries({ queryKey: QUERY_KEYS.accounting.treasuryTransactions(), type: 'active' }),
+        // package 11: the balance under each open paid cheque
+        queryClient.refetchQueries({ queryKey: QUERY_KEYS.accounting.chequeFunds(), type: 'active' }),
       ]);
     } finally {
       setRefreshing(false);

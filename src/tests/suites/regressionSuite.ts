@@ -10763,6 +10763,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: a cheque marked cleared by mistake goes back to the step before
   const { runChequeClearingUndoTests } = await import('../regression/chequeClearingUndoV12Tests.js');
   results.push(...await runChequeClearingUndoTests(shouldRun));
+  // v12: the reminder of a cheque's due day, and whether the balance is enough for the paid ones
+  const { runChequeDueReminderTests } = await import('../regression/chequeDueReminderV12Tests.js');
+  results.push(...await runChequeDueReminderTests(shouldRun));
   // v12: the void of a row matched with the bank's statement, and what a statement is matched with
   const { runBankStatementMatchTests } = await import('../regression/bankStatementMatchV12Tests.js');
   results.push(...await runBankStatementMatchTests(shouldRun));

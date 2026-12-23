@@ -9,6 +9,7 @@ import { ForbiddenError } from '../../errors/customErrors.js';
 import { READ_PERMISSIONS, RECORD_READ_PERMISSIONS } from '../../lib/recordReadPermissions.js';
 import { AccountingService } from '../../services/accounting.service.js';
 import { NO_VOUCHER_TREASURY_PERMISSION } from '../../services/accounting/treasury/noVoucherTreasury.js';
+import { listChequeFunds } from '../../services/accounting/treasury/chequeFunds.js';
 import { getBankAccountOptions } from '../../services/accounting/treasury/bankAccountOptions.js';
 import { relinkTreasuryDocument } from '../../services/accounting/treasury/treasuryDocumentRelink.js';
 import { listTreasuryRelinkOptions } from '../../services/accounting/treasury/treasuryRelinkOptions.js';
@@ -362,6 +363,11 @@ router.get('/accounting/cheques', authorizePermission(...RECORD_READ_PERMISSIONS
     search: search as string,
   });
   res.json(list);
+}));
+
+// full review fixes, package 11: is the balance enough for each open paid cheque; for the readers of the balances
+router.get('/accounting/cheques/funds', authorizePermission(...READ_PERMISSIONS.bankAccounts), asyncHandler(async (_req, res) => {
+  res.json({ success: true, data: await listChequeFunds() });
 }));
 
 router.post('/accounting/cheques', authorizePermission('accounting.cheques'), idempotency({ scope: 'cheques' }), validate(createChequeSchema), asyncHandler(async (req, res) => {

@@ -18,6 +18,7 @@ export const NOTIFICATION_CATEGORIES = [
   'social',
   'settings_change',
   'security',
+  'cheque_due',
   'site_order',
   'site_buyer',
   'site_inquiry',
@@ -44,6 +45,8 @@ export const NOTIFICATION_CATEGORY_LABELS: Readonly<Record<NotificationCategory,
   settings_change: 'تغییر تنظیمات حساس سامانه و سایت',
   // for the system admins: an admin's sign-in from a new device, a locked account, a changed role (`securityNotices.ts`)
   security: 'رویدادهای امنیتی حساب‌های کاربری',
+  // full review fixes, package 11: a few days before a cheque's due day and on it, for the holders of accounting.cheques
+  cheque_due: 'سررسید چک‌ها',
   // v11 phase 8.2a: a new order or card-to-card receipt from the new site, for the holders of site_orders.manage
   site_order: 'سفارش، رسید، مهلت‌ها و برگشت پول سفارش‌های سایت',
   // v11 phase 8.2b: a new wholesale application from the new site, for the holders of site_buyers.manage
@@ -101,6 +104,7 @@ const GENERIC_SENTENCES: Readonly<Partial<Record<NotificationCategory, string>>>
   workshop: 'یک کار یا گزارش در کارتابل کارگاه منتظر شماست.',
   settings_change: 'یکی از تنظیمات حساس سامانه یا سایت تغییر کرد.',
   security: 'یک رویداد امنیتی در حساب‌های کاربری ثبت شد: ورود مدیر از دستگاه تازه، قفل شدن یک حساب، یا تغییر نقش و مجوز.',
+  cheque_due: 'سررسید یک یا چند چک نزدیک است یا رسیده است؛ دفتر چک را ببینید.',
   // v12 phase 8b: also the bell that an «به حساب» order's wait for confirmation runs out; v12: and a refund that is due
   site_order: 'یک خرید تازه، رسید پرداخت، مهلت تأیید یا برگشت پول از سایت منتظر رسیدگی شماست.',
   site_buyer: 'یک فروشگاه یا خریدار تازه از سایت می‌خواهد عمده بخرد.',
@@ -116,7 +120,7 @@ const GENERIC_DEFAULT_SENTENCE = 'اعلان تازه‌ای در برنامه �
  * one opens a fixed page of its section (never a rule template's link, which may carry amounts or ids), else the app's
  * first page.
  */
-const GENERIC_LINK_SECTIONS: readonly string[] = ['/daily-logs', '/crm', '/approval-inbox', '/workshop', '/my-payslips', '/invoices', '/procurement', '/accounting/vouchers', '/accounting/treasury', '/products', '/pending-materials', '/settings', '/site-orders', '/site-buyers', '/site-settings', '/site-messages', '/site-reviews', '/activity-logs'];
+const GENERIC_LINK_SECTIONS: readonly string[] = ['/daily-logs', '/crm', '/approval-inbox', '/workshop', '/my-payslips', '/invoices', '/procurement', '/accounting/vouchers', '/accounting/treasury', '/accounting/cheques', '/products', '/pending-materials', '/settings', '/site-orders', '/site-buyers', '/site-settings', '/site-messages', '/site-reviews', '/activity-logs'];
 
 /** fixed links of the notices to the system admins: the tab of the site settings that the notice is about, and nothing else in them */
 const FIXED_LINKS: readonly string[] = ['/site-settings?section=settings', '/site-settings?section=key'];

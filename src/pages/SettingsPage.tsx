@@ -163,6 +163,8 @@ export default function SettingsPage({ currentUser, userPermissions }: SettingsP
             setDeadStockDays={s.setDeadStockDays}
             treasuryHighValueThreshold={s.treasuryHighValueThreshold}
             setTreasuryHighValueThreshold={s.setTreasuryHighValueThreshold}
+            chequeReminderDays={s.chequeReminderDays}
+            setChequeReminderDays={s.setChequeReminderDays}
             isSaving={s.isSaving}
             onSave={s.handleSaveSettings}
           />
