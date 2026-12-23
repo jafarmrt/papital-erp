@@ -22,12 +22,15 @@ export function statementEntries(body: StatementTable['body'], columns: Statemen
   return body.map(({ line, cells }): StatementEntry => {
     const cell = (kind: StatementColumn) => cellOf(columns, cells, kind);
     const [deposit, withdrawal, single] = [numberOf(cell('deposit')), numberOf(cell('withdrawal')), numberOf(cell('amount'))];
-    const row = { line, cells, named: null, inColumn: false, balance: balanceOf(cell('balance'), cell('balanceSide')), day: dayOf(cell('date')) };
+    const written = balanceOf(cell('balance'), cell('balanceSide'));
+    const amount = Math.abs(deposit || withdrawal || single || 0);
+    // «مانده از قبل» with the balance written once more (or only) in the column of an amount is no transaction
+    const opening = amount !== 0 && isOpeningText(cell('description')) && (written === undefined || near(Math.abs(written), amount));
+    const row = { line, cells, named: null, inColumn: false, balance: opening ? written ?? (withdrawal ? -amount : amount) : written, day: dayOf(cell('date')) };
     const refuse = (refused: SkipReason): StatementEntry => ({ ...row, value: refused === 'no_amount' || refused === 'opening' ? 0 : Number.NaN, refused });
     if (deposit === null || withdrawal === null || (single === null && !deposit && !withdrawal)) return refuse('bad_amount');
     if (deposit !== 0 && withdrawal !== 0) return refuse('both_sides');
-    // «مانده از قبل» with the balance written once more in the column of an amount is no transaction
-    if (isOpeningText(cell('description')) && near(Math.abs(row.balance ?? Number.NaN), Math.abs(deposit || withdrawal || (single ?? 0)))) return refuse('opening');
+    if (opening) return refuse('opening');
     if (deposit !== 0) return { ...row, value: deposit, named: 'receipt', inColumn: true, refused: null };
     if (withdrawal !== 0) return { ...row, value: withdrawal, named: 'payment', inColumn: true, refused: null };
     return single ? { ...row, value: single, named: clearSideOf(sideCell(columns, cells)), refused: null } : refuse('no_amount');
@@ -37,31 +40,46 @@ export function statementEntries(body: StatementTable['body'], columns: Statemen
 /** the sides of the entries; a line with a balance alone («مانده از قبل») is no row, but the row after it is measured from it */
 export function entrySides(entries: StatementEntry[], columns: StatementColumns): SidesReading {
   const signed = columns.balanceSide !== undefined || entries.some(e => (e.balance ?? 0) < 0 || sideOf(cellOf(columns, e.cells, 'balance')) !== null);
-  const words = entries.filter(e => e.named !== null && !e.inColumn).map(e => sideCell(columns, e.cells));
-  return readSides(entries, signed, words.every(namesSideAlone));
+  const named = entries.filter(e => e.named !== null && !e.inColumn);
+  // without a balance to ask, such a word may as well be the side of the account
+  const ofRows = columns.balance !== undefined && named.every(e => namesSideAlone(sideCell(columns, e.cells)));
+  return readSides(entries, signed, ofRows ? 'sides' : namesFew(entries) ? 'kinds' : 'words');
 }
 
-/** the same columns with «بد/بس» as the side of the row; a file that has its own column for that keeps it */
-export function sideAsDirection({ balanceSide, ...rest }: StatementColumns): StatementColumns {
-  const named = rest.direction !== undefined || rest.deposit !== undefined || rest.withdrawal !== undefined;
-  return named ? rest : { ...rest, direction: balanceSide };
-}
+/** a kind column that names a side on fewer than half of its rows holds the names of kinds, some of which happen to be such a word («کارمزد واریز») */
+const namesFew = (entries: StatementEntry[]) => {
+  const alone = entries.filter(e => !e.refused && !e.inColumn);
+  return alone.filter(e => e.named !== null).length * 2 < alone.length;
+};
 
 /**
- * «بد» or «بس» beside the balance is the side of the balance in one bank's file and of the row in another's. Unless the header
- * names the balance, the table is read both ways and the way that leaves less unexplained is taken. When neither is clearly
- * better the column stays with the balance and `inDoubt` tells the reader to take only the rows that both ways agree on.
+ * «بد» or «بس» is the side of the balance in one bank's file and of the row in another's. Unless the header names the
+ * balance, the table is read both ways and the way that leaves less unexplained is taken. When neither is clearly better the
+ * column stays with the balance, and `other` tells the reader to take only the rows on which both ways agree.
  */
-export function settleSideColumn(columns: StatementColumns, body: StatementTable['body'], namesBalance: boolean): { columns: StatementColumns; inDoubt: boolean } {
-  if (columns.balanceSide === undefined || columns.balance === undefined || namesBalance) return { columns, inDoubt: false };
-  const ofRow = sideAsDirection(columns);
+export function settleSideColumn(
+  found: StatementColumns, body: StatementTable['body'], header: { namesBalance: boolean; bareDirection: boolean },
+): { columns: StatementColumns; other: StatementColumns | null } {
+  const { direction, balanceSide, ...rest } = found;
+  if (found.balance === undefined || header.namesBalance) return { columns: found, other: null };
+  const entries = statementEntries(body, found);
+  // «تشخیص» away from the balance, with nothing but «بد» and «بس» in it, may be the side of the balance too
+  const mayBeOfBalance = balanceSide === undefined && direction !== undefined && header.bareDirection
+    && body.every(r => namesSideAlone(cellOf(found, r.cells, 'direction')));
+  if (balanceSide === undefined && !mayBeOfBalance) return { columns: found, other: null };
+  const side = balanceSide ?? direction;
+  const ofBalance = mayBeOfBalance ? { ...rest, balanceSide: side } : found;
+  const inColumns = found.deposit !== undefined || found.withdrawal !== undefined;
+  // a file that has its own column for the side of the row keeps it, unless that one names few of them
+  const ownDirection = !mayBeOfBalance && direction !== undefined && !namesFew(entries);
+  const ofRow: StatementColumns = inColumns || ownDirection ? { ...rest, ...(direction === undefined ? {} : { direction }) } : { ...rest, direction: side };
   const priceOf = (chosen: StatementColumns) => entrySides(statementEntries(body, chosen), chosen).cost;
   // beside a row that already has its side, the column would have to say the same
-  const opposed = statementEntries(body, ofRow).filter(e => {
-    const beside = clearSideOf(cellOf(columns, e.cells, 'balanceSide'));
+  const opposed = ofRow.direction === side ? 0 : statementEntries(body, ofRow).filter(e => {
+    const beside = clearSideOf(cellOf(ofBalance, e.cells, 'balanceSide'));
     return e.value > 0 && e.named !== null && beside !== null && beside !== e.named;
   }).length;
-  const [asBalance, asRow] = [priceOf(columns), priceOf(ofRow) + MARGIN * opposed];
-  if (asRow + MARGIN <= asBalance) return { columns: ofRow, inDoubt: false };
-  return { columns, inDoubt: asBalance + MARGIN >= asRow };
+  const [asBalance, asRow] = [priceOf(ofBalance), priceOf(ofRow) + MARGIN * opposed];
+  if (asRow + MARGIN <= asBalance) return { columns: ofRow, other: null };
+  return { columns: ofBalance, other: asBalance + MARGIN >= asRow ? ofRow : null };
 }

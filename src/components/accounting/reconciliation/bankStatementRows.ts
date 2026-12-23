@@ -1,5 +1,5 @@
 import { digitsOf, isBlank } from './bankStatementCells';
-import { cellOf, entrySides, sideAsDirection, statementEntries } from './bankStatementEntries';
+import { cellOf, entrySides, statementEntries } from './bankStatementEntries';
 import { statementLineKey } from './bankStatementKey';
 import type { StatementRow } from './bankStatementMatcher';
 import type { StatementColumns, StatementTable } from './bankStatementTable';
@@ -70,7 +70,8 @@ function readBy(table: StatementTable, columns: StatementColumns, others?: Map<n
 
 /** the rows of the table by its columns; where the file supports two readings of its side column, a row is read when both agree */
 export function readStatementRows(table: StatementTable, columns: StatementColumns = table.columns): StatementReading {
-  if (!table.sideInDoubt || columns.balanceSide === undefined || columns.balanceSide !== table.columns.balanceSide) return readBy(table, columns);
-  const asDirection = readBy(table, sideAsDirection(columns));
+  const { otherColumns: other, columns: own } = table;
+  if (!other || columns.balanceSide !== own.balanceSide || columns.direction !== own.direction) return readBy(table, columns);
+  const asDirection = readBy(table, { ...columns, direction: other.direction, balanceSide: other.balanceSide });
   return readBy(table, columns, new Map(asDirection.rows.map(r => [r.line ?? 0, r.type])));
 }

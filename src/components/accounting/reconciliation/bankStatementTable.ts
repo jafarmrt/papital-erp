@@ -1,5 +1,5 @@
 import {
-  DEPOSIT_WORDS, WITHDRAWAL_WORDS, dayReader, digitsOf, isBlank, numberOf, plainText, sideOf, someWord, statementDay, wordsOf,
+  DEPOSIT_WORDS, RIAL, TOMAN, WITHDRAWAL_WORDS, dayReader, digitsOf, isBlank, numberOf, plainText, sideOf, someWord, statementDay, wordsOf,
 } from './bankStatementCells';
 import { settleSideColumn } from './bankStatementEntries';
 
@@ -37,8 +37,8 @@ export interface StatementTable {
   /** the filled rows under the header, with their line number in the sheet */
   body: { line: number; cells: unknown[] }[];
   columns: StatementColumns;
-  /** «بد/بس» beside the balance may be the side of the rows as well (`settleSideColumn`) */
-  sideInDoubt: boolean;
+  /** «بد/بس» may be the side of the balance or of the rows (`settleSideColumn`): the columns of the other reading, when neither is clearly better */
+  otherColumns: StatementColumns | null;
   /** the amounts are in tomans, by a header, a title row or the cells themselves */
   inToman: boolean;
   bankName?: string;
@@ -188,9 +188,6 @@ function joinedHeader(first: string[], second: readonly unknown[]): string[] | n
   });
 }
 
-const RIAL = new Set(['ریال', 'ریالی', 'rial', 'rials', 'irr']);
-const TOMAN = new Set(['تومان', 'تومن', 'toman', 'tomans']);
-
 /** the unit a file says its amounts are in; one that says nothing is in rials, as the banks write */
 function saysToman(titles: string[], headers: string[], body: Body, columns: StatementColumns): boolean {
   const says = (texts: unknown[], words: ReadonlySet<string>) => texts.some(t => someWord(wordsOf(t), words));
@@ -209,10 +206,12 @@ function tableAt(sheet: number, { name, lines }: StatementSheet, header: number,
   const start = header + (joined ? 2 : 1);
   const body = lines.slice(start).map((cells, i) => ({ line: start + i + 1, cells: Array.from(cells) })).filter(r => r.cells.some(c => !isBlank(c)));
   const found = columnsOf(headers, body);
-  const { columns, inDoubt } = settleSideColumn(found, body, someWord(wordsOf(headers[found.balanceSide ?? -1]), BALANCE_WORDS));
+  const { columns, other } = settleSideColumn(found, body, {
+    namesBalance: someWord(wordsOf(headers[found.balanceSide ?? -1]), BALANCE_WORDS), bareDirection: isBareSide(wordsOf(headers[found.direction ?? -1])),
+  });
   const titles = lines.slice(0, header).flatMap(textCells);
   return {
-    sheet, header, sheetName: name, headers, body, columns, sideInDoubt: inDoubt, headerFound: columns.date !== undefined && readsMoney(columns),
+    sheet, header, sheetName: name, headers, body, columns, otherColumns: other, headerFound: columns.date !== undefined && readsMoney(columns),
     inToman: saysToman(titles, headers, body, columns), bankName: bankNameOf(name, titles),
   };
 }

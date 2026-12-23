@@ -9,7 +9,7 @@ import { normalizeDateToIso } from './bankStatementDays';
 
 /** one spelling: Latin digits, «ی» and «ک», no direction marks, joiners, tatweel or vowel marks, plain minus and separators */
 export const plainText = (value: unknown): string => toEnglishDigits(String(value ?? '').normalize('NFKC'))
-  .replace(/[\u200b\u200d-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u064b-\u0652]/g, '').replace(/\u200c/g, ' ')
+  .replace(/[\u200b\u200d-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u064b-\u0655]/g, '').replace(/\u200c/g, ' ')
   .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/ۀ|ة/g, 'ه').replace(/أ|إ/g, 'ا')
   .replace(/٫/g, '.').replace(/[٬،’]/g, ',').replace(/[−–—]/g, '-').trim();
 
@@ -20,35 +20,47 @@ export const DEPOSIT_WORDS = new Set(['واریز', 'واریزی', 'بستان�
 export const WITHDRAWAL_WORDS = new Set(['برداشت', 'برداشتی', 'بدهکار', 'بدهکاری', 'بد', 'خروجی', 'خروج', 'پرداخت', 'پرداختی', 'debit', 'withdrawal', 'withdrawals', 'debits', 'dr', 'd']);
 export const someWord = (words: string[], set: ReadonlySet<string>) => words.some(w => set.has(w));
 
+export const RIAL: ReadonlySet<string> = new Set(['ریال', 'ریالی', 'rial', 'rials', 'irr']);
+export const TOMAN: ReadonlySet<string> = new Set(['تومان', 'تومن', 'toman', 'tomans']);
+
 export const isBlank = (value: unknown) => value === null || value === undefined || plainText(value) === '';
 
 /** «پرداخت سود سپرده» is a deposit and «دریافت از خودپرداز» a withdrawal, so these words name a side only when they stand alone */
 const ALONE = new Set(['دریافت', 'دریافتی', 'پرداخت', 'پرداختی', 'ورود', 'خروج']);
 
+/** the words of a cell that may hold a number too, also when the two are written together («5000CR») */
+const cellWords = (value: unknown) => wordsOf(plainText(value).replace(/(\d)(?=\p{L})|(\p{L})(?=\d)/gu, '$1$2 '));
+
 /** the side a cell names («واریز», «بد», «+»), or null when it names none or both */
 export function sideOf(value: unknown): 'receipt' | 'payment' | null {
   const text = plainText(value);
   if (text === '+' || text === '-') return text === '+' ? 'receipt' : 'payment';
-  const all = wordsOf(value);
+  const all = cellWords(value);
   const words = all.length > 1 ? all.filter(w => !ALONE.has(w)) : all;
   const [deposit, withdrawal] = [someWord(words, DEPOSIT_WORDS), someWord(words, WITHDRAWAL_WORDS)];
   return deposit === withdrawal ? null : deposit ? 'receipt' : 'payment';
 }
 
 const VAGUE = /واریزی?\s+به\s+(?!حساب(\s+(شما|مشتری))?$)/;
-/** the side a cell names, without «واریز به شخص»: that word alone does not tell whose account the money went to */
-export const clearSideOf = (value: unknown) => (VAGUE.test(plainText(value)) ? null : sideOf(value));
+/** «کارمزد واریز» is money out and «برگشت برداشت» money in: the word beside these is that of another transaction */
+const OF_ANOTHER = new Set(['کارمزد', 'هزینه', 'برگشت', 'برگشتی', 'اصلاح', 'اصلاحی', 'ابطال', 'عودت', 'استرداد', 'fee', 'fees', 'charge', 'reversal', 'reversed', 'returned', 'refund']);
+/** the side a cell names clearly, without «واریز به شخص»: that word alone does not tell whose account the money went to */
+export const clearSideOf = (value: unknown) => (VAGUE.test(plainText(value)) || someWord(cellWords(value), OF_ANOTHER) ? null : sideOf(value));
 
 /** «بد», «بس», «بدهکار» or «+» say on which side of the account a row is; «واریز» and «برداشت» may be the name of a kind of transaction */
 const ACCOUNT_SIDES = new Set(['بد', 'بس', 'بدهکار', 'بستانکار', 'debit', 'credit', 'dr', 'cr', 'd', 'c']);
 export const namesSideAlone = (value: unknown) => {
-  const words = wordsOf(value).filter(w => !/^\d+$/.test(w));
-  return words.length === 0 || (words.length === 1 && ACCOUNT_SIDES.has(words[0]));
+  const words = cellWords(value).filter(w => !/^\d+$/.test(w) && !RIAL.has(w) && !TOMAN.has(w));
+  return words.every(w => ACCOUNT_SIDES.has(w));
 };
 
-/** the line that brings the balance of the days before the file («مانده از قبل», «نقل از صفحه قبل») */
-const OPENING = /^(مانده\s+(از\s+)?(قبل|قبلی|اول|اولیه|ابتدا|ابتدای|افتتاحیه|منقول)(\s|$)|نقل\s+از\s+(قبل|صفحه|دوره)|opening\s+balance|balance\s+brought)/i;
-export const isOpeningText = (value: unknown) => OPENING.test(plainText(value));
+/** the line that brings the balance of the days before the file: a few words such as «مانده از قبل», «موجودی اول دوره» or «Balance b/f» */
+const OPENING_STARTS = new Set(['مانده', 'موجودی', 'نقل', 'منقول', 'opening', 'previous', 'balance', 'brought']);
+const BEFORE_WORDS = new Set(['قبل', 'قبلی', 'پیشین', 'اول', 'اولیه', 'ابتدا', 'ابتدای', 'افتتاحیه', 'opening', 'previous', 'brought', 'forward', 'f']);
+export const isOpeningText = (value: unknown) => {
+  const words = wordsOf(value);
+  return words.length > 1 && words.length <= 6 && OPENING_STARTS.has(words[0]) && someWord(words, BEFORE_WORDS);
+};
 
 const NUMBER = /^(\d+(\.\d+)?|\d{1,3}(,\d{3})+(\.\d+)?|\d{1,3}(\.\d{3}){2,})$/;
 /** «1.500» is one and a half to one bank and fifteen hundred to another */
