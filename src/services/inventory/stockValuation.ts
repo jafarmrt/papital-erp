@@ -60,7 +60,11 @@ async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]
   const res = await orm.execute(sql`
     SELECT t.id, t.item_id, t.type, t.quantity::text AS quantity, t.unit_price::text AS unit_price, t.document_type, t.document_ref,
            t.reversal_of_id, t.is_deleted, to_char(t.date, 'YYYY-MM-DD') AS day, t.location,
-           COALESCE(${OPENING_KARDEX_ROW} OR (t.document_type = 'audit' AND t.document_ref LIKE 'موجودی اولیه%'), false) AS is_opening
+           COALESCE(${OPENING_KARDEX_ROW} OR (t.document_type = 'audit' AND t.document_ref LIKE 'موجودی اولیه%'), false) AS is_opening,
+           CASE WHEN t.document_type IN ('receipt', 'purchase') THEN COALESCE((
+             SELECT bool_and(COALESCE(l.unit_price, 0) * l.quantity - COALESCE(l.discount, 0) <= 0)
+               FROM document_items l
+              WHERE l.document_id = t.document_id AND l.item_id = t.item_id AND l.is_deleted = 0), false) ELSE false END AS is_free
       FROM transactions t
      WHERE t.item_id IN (${sql.join(itemIds.map(id => sql`${id}`), sql`, `)})
      ORDER BY t.item_id, t.id`);
@@ -79,6 +83,7 @@ async function kardexRows(itemIds: number[]): Promise<Map<number, KardexDayRow[]
       day: String(r.day ?? ''),
       location: r.location === null ? null : String(r.location),
       isOpening: r.is_opening === true,
+      isFree: r.is_free === true,
     };
     const list = byItem.get(row.itemId);
     if (list) list.push(row);

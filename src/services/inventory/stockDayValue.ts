@@ -23,6 +23,8 @@ export interface KardexDayRow extends KardexReplayRow {
   day: string;
   location: string | null;
   isOpening: boolean;
+  /** a receipt or purchase whose line has no price (donated goods): it came in at the cost the item had */
+  isFree: boolean;
 }
 
 export interface StockDayValue {
@@ -39,9 +41,9 @@ const isIn = (row: KardexDayRow) => row.type === 'in' || row.type === 'transfer_
 const isOut = (row: KardexDayRow) => row.type === 'out' || row.type === 'transfer_out';
 const isTransfer = (row: KardexDayRow) => row.documentType === 'transfer' || row.type.startsWith('transfer_');
 
-/** the kind of cost a movement brings; none for one that comes back at its own earlier cost (a return, a released material) */
+/** the kind of cost a movement brings; none for one at a cost the item had (a return, a released material, donated goods) */
 function costKindOf(row: KardexDayRow): InventoryCostKind | null {
-  if (row.documentType === 'receipt' || row.documentType === 'purchase') return 'purchase';
+  if (row.documentType === 'receipt' || row.documentType === 'purchase') return row.isFree ? null : 'purchase';
   if (row.documentType === 'production_receipt') return 'production';
   if (row.documentType === 'audit') return row.isOpening ? 'opening' : 'count';
   return null;

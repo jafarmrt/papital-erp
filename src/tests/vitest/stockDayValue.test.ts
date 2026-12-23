@@ -8,7 +8,7 @@ const resolve = (raw: unknown) => (['', 'MAIN'].includes(String(raw ?? '')) ? MA
 let nextId = 0;
 const row = (type: 'in' | 'out', day: string, quantity: number, unitPrice: number, more: Partial<KardexDayRow> = {}): KardexDayRow => ({
   id: ++nextId, itemId: 1, type, day, quantity, unitPrice, documentType: type === 'in' ? 'receipt' : 'invoice', documentRef: `R-${nextId}`,
-  reversalOfId: null, isDeleted: 0, location: 'MAIN', isOpening: false, ...more,
+  reversalOfId: null, isDeleted: 0, location: 'MAIN', isOpening: false, isFree: false, ...more,
 });
 const undo = (original: KardexDayRow, day: string): KardexDayRow[] => {
   original.isDeleted = 1;
@@ -57,10 +57,13 @@ describe('stock and cost of an item on a day', () => {
     expect(on('2026-04-10', [free], null)).toMatchObject({ cost: '0', from: null });
   });
 
-  it('keeps the purchase as the source of the cost after a count that found more at the same cost', () => {
+  it('keeps the purchase as the source of the cost after a count that found more at the same cost, and after donated goods', () => {
     const rows = [row('in', '2026-04-01', 10, 100), row('in', '2026-04-10', 1, 100, { documentType: 'audit' }), row('in', '2026-04-20', 1, 160, { documentType: 'audit' })];
     expect(on('2026-04-15', rows)).toMatchObject({ places: [['MAIN', '11']], cost: '100', from: ['purchase', '2026-04-01'] });
     expect(on('2026-04-20', rows)).toMatchObject({ places: [['MAIN', '12']], cost: '105', from: ['count', '2026-04-20'] });
+    // donated goods come in at the cost the item had
+    expect(on('2026-04-30', [row('in', '2026-04-01', 10, 100), row('in', '2026-04-12', 2, 100, { isFree: true })]))
+      .toMatchObject({ places: [['MAIN', '12']], cost: '100', from: ['purchase', '2026-04-01'] });
     // the only purchase is voided: the count at its cost is all that is left to name
     const gone = row('in', '2026-04-01', 10, 100);
     expect(on('2026-04-30', [gone, ...undo(gone, '2026-04-05'), row('in', '2026-04-10', 3, 100, { documentType: 'audit' })]))

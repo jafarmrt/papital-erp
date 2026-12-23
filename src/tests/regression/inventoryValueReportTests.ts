@@ -34,11 +34,11 @@ async function setup() {
   const newItem = async (code: string, type: string, category: string) =>
     Number((await createTestItem({ code, name: `V12 ${code}`, type, category, stocks: {}, weightedAverageCost: 0 } as never)).id);
   const admin = await sandboxAdminClient();
-  const make = (docType: string, date: string, itemId: number, quantity: number, unitPrice: number, location = main.code): Promise<number> => {
+  const make = (docType: string, date: string, itemId: number, quantity: number, unitPrice: number, line: { donated?: true } = {}, location = main.code): Promise<number> => {
     const inbound = docType !== 'invoice' && docType !== 'remittance';
     return DocumentService.createDocument({
       docType, status: 'final', inOut: inbound ? 'in' : 'out', date, user: 'v12', buyerName: inbound ? supplier : 'V12 buyer', location,
-      items: [{ itemId, quantity, unitPrice, location }],
+      items: [{ itemId, quantity, unitPrice, location, ...line }],
     } as Parameters<typeof DocumentService.createDocument>[0]);
   };
   const transfer = async (date: string, itemId: number, quantity: number) => {
@@ -103,6 +103,11 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
         const row = got.rows.find(r => r.itemId === stone);
         problems.push(...differ(`Kardex window, ${name}`, row && [Number(row.quantity), Number(row.unitCost)], last && [last.runningBalance, last.runningWac]));
       }
+      // donated goods enter at the cost the item has: more stock, the same cost, and the purchase stays its source
+      await make('receipt', day(8), ring, 1, 0, { donated: true });
+      const given = (await report(today)).rows.find(r => r.itemId === ring);
+      problems.push(...differ('donated goods', given && [Number(given.quantity), Number(given.unitCost), given.lastCost?.kind, given.lastCost?.date], [4, 2_000, 'production', day(30)]));
+
       const [card] = await orm.select({ stock: items.currentStock, wac: items.weightedAverageCost }).from(items).where(eq(items.id, stone));
       problems.push(...differ('the card of the item', [Number(card.stock), Number(card.wac)], [15, 150]));
       assertNoProblems(problems);
