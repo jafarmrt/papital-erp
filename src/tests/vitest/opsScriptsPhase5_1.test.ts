@@ -204,7 +204,7 @@ describe('cron_exec_bits_o3: a zip without unix modes no longer stops the backup
     });
     expect(run.status, run.stderr).toBe(0);
     const jobs = fs.readFileSync(cronFile, 'utf8').split('\n').filter(l => /^[0-9*]/.test(l));
-    expect(jobs).toHaveLength(4);
+    expect(jobs).toHaveLength(5);
     for (const job of jobs) expect(job).toMatch(new RegExp(`^\\S+ \\S+ \\* \\* \\* \\S+ bash ${ROOT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/scripts/[a-z-]+\\.sh >> `));
   });
 });
