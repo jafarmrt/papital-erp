@@ -1,5 +1,5 @@
 import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber.js';
-import { fin } from '../financialDecimal.js';
+import { fin, FinancialMath } from '../financialDecimal.js';
 import { projectStatusLabel } from '../projects/projectStatus.js';
 import { reportDayFileName, type ReportCell, type ReportSheet } from './reportExport.js';
 
@@ -56,7 +56,7 @@ export interface ProjectProfitCost extends WagePair {
   waste: string;
   /** vouchers that name the project on an expense or cost-of-sales account */
   expenses: string;
-  /** put on the project's work in progress by a manual voucher */
+  /** put on the project's work in progress by a manual voucher, less what one moved from it to another project */
   workInProgress: string;
   wages: string;
 }
@@ -81,7 +81,9 @@ export interface ProjectProfitProduct {
   soldLinked: string;
   soldEstimated: string;
   wasted: string;
-  /** left the stock without a sale of this project */
+  /** of `wasted`, goods on a waste document without a project, the oldest stock taken first */
+  wastedEstimated: string;
+  /** left the stock without a sale of this project and not as waste */
   otherOut: string;
   inStock: string;
   sales: string;
@@ -109,7 +111,7 @@ export interface ProjectProfitNotes {
   /** of those, the ones without a cost */
   issuesWithoutCost: number;
   wageLogs: number;
-  /** foreign invoices of the project without a rate, left out of its sales */
+  /** foreign invoices without a rate that name the project or took its goods, left out of its sales */
   unratedInvoices: string[];
   /** taken off the project's work in progress by manual vouchers without an expense of the project; the cost is not less by it */
   withdrawnByHand: string;
@@ -128,6 +130,8 @@ export interface ProjectProfitRow {
   soldCost: WagePair | null;
   /** the cost of finished goods that went to waste, a loss of the project */
   wastedCost: WagePair | null;
+  /** the cost of what left the stock in another way; it stands outside the profit and is named beside it */
+  otherOutCost: WagePair | null;
   /** the cost of what still stands in stock */
   inStockCost: WagePair | null;
   profit: WagePair | null;
@@ -173,7 +177,7 @@ export const isZeroAmount = (value: string): boolean => Number(value) === 0;
 const inRials = (value: string): string => `${formatPersianNumber(value, 0)} ریال`;
 
 /** what a reader must know before trusting the figures of a project; the screen writes the amount in its own unit */
-export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'finished' | 'products' | 'gap'>, amountText: (value: string) => string = inRials): string[] {
+export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'finished' | 'products' | 'gap' | 'cost'>, amountText: (value: string) => string = inRials): string[] {
   const { notes } = row;
   const list: string[] = [];
   // a project counts as finished by its status too, so the units it still owes the stock are named
@@ -182,7 +186,7 @@ export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'fin
     const names = missing.map(p => `${formatPersianNumber(fin(p.planned).subtract(p.delivered).toString(), 4)} ${p.unit ?? ''} «${p.name}»`.replace(/\s+/g, ' '));
     list.push(`از برنامهٔ پروژه ${names.join('، ')} وارد انبار نشده و هزینه بر واحدهای واردشده تقسیم شده است. اگر بقیه هم وارد شود، بهای هر واحد و سود عوض می‌شود.`);
   }
-  if (row.finished && notes.issues === 0) list.push('هیچ ماده‌ای از انبار به نام این پروژه بیرون نرفته است، پس هزینهٔ پروژه کمتر از واقع دیده می‌شود.');
+  if (row.finished && notes.issues === 0 && isZeroAmount(row.cost.workInProgress)) list.push('هیچ ماده‌ای از انبار به نام این پروژه بیرون نرفته است، پس هزینهٔ پروژه کمتر از واقع دیده می‌شود.');
   if (notes.issuesWithoutCost > 0) list.push(`${formatPersianNumber(notes.issuesWithoutCost)} ردیف از مواد این پروژه بهایی ندارد و با مبلغ صفر شمرده شده است.`);
   if (notes.unratedInvoices.length > 0) {
     list.push(`فاکتور ارزی بی نرخ تبدیل در فروش این پروژه نیست: ${notes.unratedInvoices.map(formatPersianCode).join('، ')}.`);
@@ -194,12 +198,18 @@ export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'fin
 }
 
 /** what the figures leave out or estimate, under every project */
-export function projectProfitExplanations(row: Pick<ProjectProfitRow, 'sales'>): string[] {
+export function projectProfitExplanations(row: Pick<ProjectProfitRow, 'sales' | 'products'>): string[] {
   return [
     'کارمزد فقط همان است که با نام این پروژه ثبت شده است؛ حقوق ثابت، عیدی و بیمه در هزینهٔ پروژه نیست.',
     'مبلغ فروش پس از کسر تخفیف و برگشت است و مالیات و هزینهٔ ارسال در آن نیست.',
     ...(isZeroAmount(row.sales.estimated) ? [] : [
       'فروش از انبار برآورد است: فاکتوری که نام پروژه ندارد، به پای کالایی نوشته می‌شود که زودتر وارد انبار شده است. با پر کردن خانهٔ «پروژه» در فاکتور، این عدد دقیق می‌شود.',
+    ]),
+    ...(row.products.every(product => isZeroAmount(product.wastedEstimated)) ? [] : [
+      'ضایعاتی که سند آن نام پروژه ندارد هم به همین روش برآورد شده و بهای آن از سود کم شده است.',
+    ]),
+    ...(row.products.every(product => isZeroAmount(product.otherOut)) ? [] : [
+      '«خروج دیگر» کالایی است که نه با فروش این پروژه و نه با سند ضایعات از انبار بیرون رفته است، مثل حواله یا کسری انبارگردانی. بهای آن از سود کم نشده است.',
     ]),
   ];
 }
@@ -232,7 +242,9 @@ export function projectCostLines(row: Pick<ProjectProfitRow, 'cost' | 'products'
     line('مواد مصرف‌شده', cost.materials),
     ...(isZeroAmount(cost.waste) ? [] : [line('ضایعات مواد', cost.waste)]),
     line('هزینه‌های ثبت‌شده با نام پروژه', cost.expenses),
-    ...(isZeroAmount(cost.workInProgress) ? [] : [line('ثبت دستی روی «کالای در جریان ساخت»', cost.workInProgress)]),
+    ...(isZeroAmount(cost.workInProgress) ? [] : [
+      line(fin(cost.workInProgress).isNegative() ? 'منتقل‌شده به پروژهٔ دیگر با سند دستی' : 'ثبت دستی روی «کالای در جریان ساخت»', cost.workInProgress),
+    ]),
     line(`${total}، بی دستمزد`, cost.withoutWages, true),
     line('دستمزد (کارمزد ثبت‌شده)', cost.wages),
     line(`${total}، با دستمزد`, cost.withWages, true),
@@ -249,27 +261,43 @@ export function projectProfitMeta(params: Pick<ProjectProfitParams, 'search' | '
 
 const amount = (value: string | null | undefined): ReportCell => (value === null || value === undefined ? '' : Number(value));
 
-/** the sheet of the projects, one row each, in rials */
+/** the amounts of a project in the file, in the order that adds up: the cost, the sales, and the profit with what it is made of */
+const PROJECT_AMOUNTS: Array<[column: string, valueOf: (row: ProjectProfitRow) => string | null | undefined]> = [
+  ['مواد', row => row.cost.materials],
+  ['ضایعات مواد', row => row.cost.waste],
+  ['هزینه‌های ثبت‌شده', row => row.cost.expenses],
+  ['ثبت دستی در جریان ساخت', row => row.cost.workInProgress],
+  ['هزینه بی دستمزد', row => row.cost.withoutWages],
+  ['کارمزد', row => row.cost.wages],
+  ['هزینه با دستمزد', row => row.cost.withWages],
+  ['فروش فاکتورهای پروژه', row => row.sales.linked],
+  ['از آن: کالای دیگر', row => row.sales.otherGoods],
+  ['فروش از انبار (برآورد)', row => row.sales.estimated],
+  ['جمع فروش', row => row.sales.total],
+  ['بهای فروخته‌شده بی دستمزد', row => row.soldCost?.withoutWages],
+  ['بهای محصول ضایع‌شده بی دستمزد', row => row.wastedCost?.withoutWages],
+  ['سود بی دستمزد', row => row.profit?.withoutWages],
+  ['بهای فروخته‌شده با دستمزد', row => row.soldCost?.withWages],
+  ['بهای محصول ضایع‌شده با دستمزد', row => row.wastedCost?.withWages],
+  ['سود با دستمزد', row => row.profit?.withWages],
+  ['بهای خروج دیگر بی دستمزد', row => row.otherOutCost?.withoutWages],
+  ['بهای خروج دیگر با دستمزد', row => row.otherOutCost?.withWages],
+  ['بهای مانده در انبار بی دستمزد', row => row.inStockCost?.withoutWages],
+  ['بهای مانده در انبار با دستمزد', row => row.inStockCost?.withWages],
+];
+
+/** the sheet of the projects, one row each, in rials; `report` holds every row, so the last line is the sum of the column */
 export function projectProfitSheet(report: ProjectProfitReport, params: Pick<ProjectProfitParams, 'search' | 'state'>): ReportSheet {
   return {
     name: PROJECT_PROFIT_TITLE,
     title: PROJECT_PROFIT_TITLE,
     meta: [...projectProfitMeta(params), ['مبلغ‌ها', 'ریال']],
-    columns: [
-      'کد پروژه', 'پروژه', 'مشتری', 'وضعیت', 'مواد', 'ضایعات', 'هزینه‌های ثبت‌شده', 'ثبت دستی در جریان ساخت', 'هزینه بی دستمزد', 'کارمزد', 'هزینه با دستمزد',
-      'فروش فاکتورهای پروژه', 'فروش از انبار (برآورد)', 'جمع فروش', 'سود بی دستمزد', 'سود با دستمزد', 'توضیح',
-    ],
+    columns: ['کد پروژه', 'پروژه', 'مشتری', 'وضعیت', ...PROJECT_AMOUNTS.map(([column]) => column), 'توضیح'],
     rows: report.rows.map((row): ReportCell[] => [
-      row.projectCode, row.title, row.customerName, projectStatusLabel(row.status),
-      amount(row.cost.materials), amount(row.cost.waste), amount(row.cost.expenses), amount(row.cost.workInProgress), amount(row.cost.withoutWages),
-      amount(row.cost.wages), amount(row.cost.withWages),
-      amount(row.sales.linked), amount(row.sales.estimated), amount(row.sales.total), amount(row.profit?.withoutWages), amount(row.profit?.withWages),
+      row.projectCode, row.title, row.customerName, projectStatusLabel(row.status), ...PROJECT_AMOUNTS.map(([, valueOf]) => amount(valueOf(row))),
       [...(row.gap ? [`${PROJECT_PROFIT_GAP_LABELS[row.gap]}.`] : []), ...projectProfitWarnings(row)].join(' '),
     ]),
-    totals: [
-      'جمع', '', '', '', '', '', '', '', amount(report.totals.cost.withoutWages), amount(report.totals.wages), amount(report.totals.cost.withWages),
-      '', amount(report.totals.estimatedSales), amount(report.totals.sales), amount(report.totals.profit.withoutWages), amount(report.totals.profit.withWages), '',
-    ],
+    totals: ['جمع', '', '', '', ...PROJECT_AMOUNTS.map(([, valueOf]) => amount(FinancialMath.sum(report.rows.map(row => fin(valueOf(row) ?? '0'))).toString())), ''],
   };
 }
 
@@ -280,12 +308,12 @@ export function projectProfitProductSheet(report: ProjectProfitReport, params: P
     title: 'محصول‌های هر پروژه',
     meta: [...projectProfitMeta(params), ['مبلغ‌ها', 'ریال']],
     columns: [
-      'کد پروژه', 'پروژه', 'کد کالا', 'کالا', 'واحد', 'برنامه', 'واردشده به انبار', 'فروش با فاکتور پروژه', 'فروش از انبار (برآورد)', 'ضایعات', 'خروج دیگر', 'مانده در انبار',
+      'کد پروژه', 'پروژه', 'کد کالا', 'کالا', 'واحد', 'برنامه', 'واردشده به انبار', 'فروش با فاکتور پروژه', 'فروش از انبار (برآورد)', 'ضایعات', 'از آن: برآورد', 'خروج دیگر', 'مانده در انبار',
       'بهای هر واحد بی دستمزد', 'بهای هر واحد با دستمزد', 'مبلغ فروش', 'سود بی دستمزد', 'سود با دستمزد',
     ],
     rows: report.rows.flatMap(row => row.products.map((product): ReportCell[] => [
       row.projectCode, row.title, product.code, product.name, product.unit ?? '',
-      ...[product.planned, product.delivered, product.soldLinked, product.soldEstimated, product.wasted, product.otherOut, product.inStock].map(amount),
+      ...[product.planned, product.delivered, product.soldLinked, product.soldEstimated, product.wasted, product.wastedEstimated, product.otherOut, product.inStock].map(amount),
       amount(product.unitCost?.withoutWages), amount(product.unitCost?.withWages), amount(product.sales),
       amount(product.profit?.withoutWages), amount(product.profit?.withWages),
     ])),

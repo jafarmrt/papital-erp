@@ -77,8 +77,9 @@ function SalesTable({ row, money }: { row: ProjectProfitRow; money: ReportMoney 
 }
 
 function ProfitTable({ row, money }: { row: ProjectProfitRow; money: ReportMoney }) {
-  const { profit, soldCost, wastedCost, inStockCost } = row;
-  if (!profit || !soldCost || !wastedCost || !inStockCost) return null;
+  const { profit, soldCost, wastedCost, otherOutCost, inStockCost } = row;
+  if (!profit || !soldCost || !wastedCost || !otherOutCost || !inStockCost) return null;
+  const isZero = (value: WagePair) => isZeroAmount(value.withoutWages) && isZeroAmount(value.withWages);
   const line = (label: string, value: WagePair, strong = false) => (
     <tr className={strong ? STRONG : ''}>
       <td className={CELL}>{label}</td>
@@ -98,8 +99,9 @@ function ProfitTable({ row, money }: { row: ProjectProfitRow; money: ReportMoney
       <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
         {line('جمع فروش', { withoutWages: row.sales.total, withWages: row.sales.total })}
         {line('منهای بهای کالای فروخته‌شده', soldCost)}
-        {!isZeroAmount(wastedCost.withoutWages) || !isZeroAmount(wastedCost.withWages) ? line('منهای بهای محصولی که ضایع شد', wastedCost) : null}
+        {!isZero(wastedCost) && line('منهای بهای محصولی که ضایع شد', wastedCost)}
         {line('سود یا زیان', profit, true)}
+        {!isZero(otherOutCost) && line('خروج دیگر، به بهای تمام‌شده', otherOutCost)}
         {line('مانده در انبار، به بهای تمام‌شده', inStockCost)}
       </tbody>
     </table>
@@ -130,7 +132,7 @@ function ProductRow({ product, money }: { product: ProjectProfitProduct; money: 
       </td>
       <td className={NUMBER}>
         {number(product.inStock)}
-        {!isZeroAmount(product.wasted) && <span className={`${SMALL} font-sans`}>ضایعات: {number(product.wasted)}</span>}
+        {!isZeroAmount(product.wasted) && <span className={`${SMALL} font-sans`}>ضایعات: {number(product.wasted)}{!isZeroAmount(product.wastedEstimated) && ' (برآورد)'}</span>}
         {!isZeroAmount(product.otherOut) && <span className={`${SMALL} font-sans`}>خروج دیگر: {number(product.otherOut)}</span>}
       </td>
       <td className={NUMBER}>{pair(product.unitCost, false)}</td>

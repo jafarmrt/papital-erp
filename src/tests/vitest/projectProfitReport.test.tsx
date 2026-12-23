@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
-  defaultProjectProfitParams, projectCostLines, projectProfitExplanations, projectProfitFileName, projectProfitProductSheet, projectProfitSearch, projectProfitSheet,
+  defaultProjectProfitParams, projectCostLines, projectProfitExplanations, projectProfitFileName, projectProfitProductSheet, projectProfitSearch, projectProfitSheet, projectProfitWarnings,
   type ProjectProfitReport, type ProjectProfitRow,
 } from '../../lib/reports/projectProfitReport';
 import { canOpenPage } from '../../lib/permissions/pageAccess';
@@ -46,9 +46,9 @@ const finished = (over: Partial<ProjectProfitRow> = {}): ProjectProfitRow => ({
   projectId: 7, projectCode: 'PRJ-7', title: 'انگشتر فیروزه', customerName: 'مشتری آزمون', status: 'completed', finished: true,
   cost: { materials: '5000000', waste: '500000', expenses: '1300000', workInProgress: '0', wages: '4000000', ...pair(6_800_000, 10_800_000) },
   sales: { linked: '9000000', otherGoods: '0', estimated: '8400000', total: '17400000' },
-  soldCost: pair(4_760_000, 7_560_000), wastedCost: pair(0, 0), inStockCost: pair(2_040_000, 3_240_000), profit: pair(12_640_000, 9_840_000), gap: null,
+  soldCost: pair(4_760_000, 7_560_000), wastedCost: pair(0, 0), otherOutCost: pair(0, 0), inStockCost: pair(2_040_000, 3_240_000), profit: pair(12_640_000, 9_840_000), gap: null,
   products: [{
-    itemId: 1, code: 'R-1', name: 'انگشتر', unit: 'عدد', planned: '10', delivered: '10', soldLinked: '4', soldEstimated: '3', wasted: '0', otherOut: '0', inStock: '3',
+    itemId: 1, code: 'R-1', name: 'انگشتر', unit: 'عدد', planned: '10', delivered: '10', soldLinked: '4', soldEstimated: '3', wasted: '0', wastedEstimated: '0', otherOut: '0', inStock: '3',
     sales: '17400000', unitCost: pair(680_000, 1_080_000), profit: pair(12_640_000, 9_840_000),
   }],
   notes: { issues: 3, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0' }, ...over,
@@ -58,7 +58,7 @@ const running = finished({
   projectId: 8, projectCode: 'PRJ-8', title: 'گردنبند عقیق', status: 'in_progress', finished: false, gap: 'unfinished',
   cost: { materials: '900000', waste: '0', expenses: '0', workInProgress: '0', wages: '100000', ...pair(900_000, 1_000_000) },
   sales: { linked: '0', otherGoods: '0', estimated: '0', total: '0' },
-  soldCost: null, wastedCost: null, inStockCost: null, profit: null, products: [],
+  soldCost: null, wastedCost: null, otherOutCost: null, inStockCost: null, profit: null, products: [],
   notes: { issues: 1, issuesWithoutCost: 1, wageLogs: 1, unratedInvoices: [], withdrawnByHand: '0' },
 });
 
@@ -95,6 +95,7 @@ describe('project profit: lines and Excel (v12)', () => {
       'مواد مصرف‌شده', 'هزینه‌های ثبت‌شده با نام پروژه', 'ثبت دستی روی «کالای در جریان ساخت»', 'هزینه تا امروز، بی دستمزد', 'دستمزد (کارمزد ثبت‌شده)', 'هزینه تا امروز، با دستمزد',
     ]);
     expect(lines.every(line => line.perUnit === null)).toBe(true);
+    expect(projectCostLines({ ...running, cost: { ...running.cost, workInProgress: '-50000' } })[2].label).toBe('منتقل‌شده به پروژهٔ دیگر با سند دستی');
     // two products share the cost, so one unit of the whole means nothing
     const [ring] = finished().products;
     expect(projectCostLines(finished({ products: [ring, { ...ring, itemId: 2 }] }))[3]).toMatchObject({ label: 'هزینهٔ پروژه، بی دستمزد', perUnit: null });
@@ -118,11 +119,16 @@ describe('project profit: lines and Excel (v12)', () => {
     expect(['مواد', 'هزینه با دستمزد', 'جمع فروش', 'سود با دستمزد'].map(column => at(sheet.rows[0], column))).toEqual([5_000_000, 10_800_000, 17_400_000, 9_840_000]);
     expect(['وضعیت', 'سود بی دستمزد'].map(column => at(sheet.rows[1], column))).toEqual(['در حال انجام', '']);
     expect(at(sheet.rows[1], 'توضیح')).toBe('پروژه ناتمام است. ۱ ردیف از مواد این پروژه بهایی ندارد و با مبلغ صفر شمرده شده است.');
-    expect(['هزینه بی دستمزد', 'کارمزد', 'جمع فروش', 'سود بی دستمزد'].map(column => at(sheet.totals, column))).toEqual([7_700_000, 4_100_000, 17_400_000, 12_640_000]);
+    expect(['مواد', 'هزینه بی دستمزد', 'کارمزد', 'فروش فاکتورهای پروژه', 'جمع فروش', 'سود بی دستمزد'].map(column => at(sheet.totals, column))).toEqual([5_900_000, 7_700_000, 4_100_000, 9_000_000, 17_400_000, 12_640_000]);
+    // the profit can be followed in the file: the sales less the cost of what was sold and of what went to waste
+    for (const wages of ['بی دستمزد', 'با دستمزد']) {
+      const [sales, sold, lost, profit] = ['جمع فروش', `بهای فروخته‌شده ${wages}`, `بهای محصول ضایع‌شده ${wages}`, `سود ${wages}`].map(column => Number(at(sheet.rows[0], column)));
+      expect(sales - sold - lost, wages).toBe(profit);
+    }
     expect(sheet.meta).toEqual([['پروژه‌ها', 'همه'], ['مبلغ‌ها', 'ریال']]);
 
     const products = projectProfitProductSheet(report(), { search: 'انگشتر', state: 'finished' });
-    expect(products.rows).toEqual([['PRJ-7', 'انگشتر فیروزه', 'R-1', 'انگشتر', 'عدد', 10, 10, 4, 3, 0, 0, 3, 680_000, 1_080_000, 17_400_000, 12_640_000, 9_840_000]]);
+    expect(products.rows).toEqual([['PRJ-7', 'انگشتر فیروزه', 'R-1', 'انگشتر', 'عدد', 10, 10, 4, 3, 0, 0, 0, 3, 680_000, 1_080_000, 17_400_000, 12_640_000, 9_840_000]]);
     expect(products.columns).toHaveLength(products.rows[0].length);
     expect(products.meta).toEqual([['پروژه‌ها', 'تمام‌شده'], ['جست‌وجو', 'انگشتر'], ['مبلغ‌ها', 'ریال']]);
     expect(projectProfitFileName('2026-12-23')).toBe('سود-پروژه‌ها-۱۴۰۵-۱۰-۰۲.xlsx');
@@ -235,6 +241,21 @@ describe('profit card of a project page (v12)', () => {
     expect(cellsOf(within(cost).getAllByRole('row').at(-1)!)).toEqual(['بهای ۱۰ عدد، با دستمزد', '۱۰٬۸۰۰٬۰۰۰', '۱٬۰۸۰٬۰۰۰']);
     expect(screen.getByText('منهای بهای محصولی که ضایع شد')).toBeTruthy();
     expect(screen.queryByText('تا امروز')).toBeNull();
+  });
+
+  it('warns of a cost without materials only when none was put on the project by hand either', () => {
+    const bare = finished({ notes: { ...finished().notes, issues: 0 } });
+    expect(projectProfitWarnings(bare).join(' ')).toContain('هیچ ماده‌ای');
+    expect(projectProfitWarnings({ ...bare, cost: { ...bare.cost, workInProgress: '5000000' } })).toEqual([]);
+  });
+
+  it('is dark where its figures are: they follow the device, the rest of the page does not', async () => {
+    fetchJson.mockResolvedValue(finished({ otherOutCost: pair(680_000, 1_080_000) }));
+    render(card());
+    const section = screen.getByRole('region', { name: 'هزینه و سود این پروژه' });
+    expect(section.className).toMatch(/(^| )dark:bg-slate-800( |$)/);
+    expect(within(section).getByRole('heading').className).toContain('dark:text-white');
+    expect(await screen.findByText('خروج دیگر، به بهای تمام‌شده')).toBeTruthy();
   });
 
   it('marks the figures of a running project as so far, says why there is no profit, and warns', async () => {

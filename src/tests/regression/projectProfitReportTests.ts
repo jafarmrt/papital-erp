@@ -23,6 +23,9 @@ export async function runProjectProfitReportTests(shouldRun: ShouldRun): Promise
     ['reg_project_profit_vouchers_v12',
       'v12: the vouchers that name a project count once in its cost: a reversed one, the closing of a year and an amount moved off its work in progress add nothing, and one put on it by hand does',
       ['reports', 'projects', 'accounting', 'package11', 'v12'], vouchersCase],
+    ['reg_project_profit_typed_cost_and_waste_v12',
+      'v12: a receipt at a cost other than the real one adds nothing to the cost of its project, whatever account its difference is on, and waste that names no project is an estimated loss while a remittance is only named',
+      ['reports', 'projects', 'accounting', 'mapping', 'package11', 'v12'], typedCostCase],
     ['reg_project_profit_list_and_access_v12',
       'v12: the list of projects is searched, filtered, sorted and paged on the server with the totals of every row, and needs its own key, which no ready-made role holds',
       ['reports', 'projects', 'permission', 'paging', 'package11', 'v12'], listCase],
@@ -158,7 +161,59 @@ async function vouchersCase(h: Harness, wrong: string[]): Promise<string> {
   expectSame(wrong, 'a credit on the expense', await costs(), [0, 0, 0, 200]);
   await h.q(`UPDATE journal_vouchers SET voucher_type = 'closing', source_fiscal_year = 1404 WHERE id = $1`, [closing]);
   expectSame(wrong, 'the closing of a year', await costs(), [800, 0, 800, 200]);
-  return 'an expense of 800 stays 800 through a reversed voucher, a move off the work in progress and the closing of the year';
+
+  const second = await project(h, f, [[await f.item(0, 0), 10]]);
+  await voucher(h, f, [{ accountId: wip, amount: 100, projectId: second }, { accountId: wip, amount: -100, projectId }]);
+  await voucher(h, f, [{ accountId: expense, amount: 50, projectId: second }, { accountId: wip, amount: -50, projectId }]);
+  expectSame(wrong, 'moved to another project', await costs(), [800, -150, 650, 200]);
+  const { cost } = await profitOf(h, second);
+  expectSame(wrong, 'the other project', [cost.expenses, cost.workInProgress, cost.withoutWages].map(Number), [50, 100, 150]);
+  const { rows } = await listed(h, `search=${encodeURIComponent(h.tag)}`);
+  expectSame(wrong, 'the two in the list', [projectId, second].map(id => Number(rows.find(row => row.projectId === id)?.cost.withoutWages)), [650, 150]);
+  return 'an expense of 800 stays 800 through a reversed voucher, a move off the work in progress and the closing of the year; 150 moved to another project make the first cheaper by it';
+}
+
+async function typedCostCase(h: Harness, wrong: string[]): Promise<string> {
+  const f = await fixture(h);
+  const { expense, cash } = await accountIds(h);
+  const [own] = await h.q('SELECT code FROM accounts WHERE id = $1', [expense]);
+  const [variance] = await h.q(`SELECT id FROM accounts WHERE code = '6005' AND is_deleted = 0`);
+  const [material, ring] = [await f.item(20, 1_000), await f.item(0, 0)];
+  const projectId = await project(h, f, [[ring, 10]]);
+  await allocate(h, f, projectId, material, 10);
+  await voucher(h, f, [{ accountId: expense, amount: 800, projectId }, { accountId: cash, amount: -800 }]);
+  await delivered(h, f, projectId, [{ itemId: ring, quantity: 10, unitPrice: 1_400 }], 'آزمون بهای دیگر');
+  const [difference] = await h.q(`SELECT COALESCE(SUM(credit - debit), 0)::float AS amount FROM journal_voucher_items WHERE account_id = $1 AND detailed_type = 'project' AND detailed_id = $2 AND is_deleted = 0`, [variance?.id, projectId]);
+  expectSame(wrong, 'setup: the difference on 6005', Number(difference?.amount), 4_000);
+  await recorded(h, f, 'invoice', ring, 5, 2_000);
+  await recorded(h, f, 'waste', ring, 3, 0);
+  await recorded(h, f, 'remittance', ring, 1, 0);
+
+  const figures = async () => {
+    const row = await profitOf(h, projectId);
+    return [Number(row.cost.expenses), ...[row.cost, row.products[0].unitCost, row.soldCost, row.wastedCost, row.otherOutCost, row.inStockCost, row.profit].map(value => pair(value)?.[0])];
+  };
+  // 10,000 of material and 800 make 1,080 a ring: 5 sold for 10,000, 3 to waste, 1 on a remittance, 1 left
+  const expected = [800, 10_800, 1_080, 5_400, 3_240, 1_080, 1_080, 1_360];
+  expectSame(wrong, 'figures', await figures(), expected);
+  const { products } = await profitOf(h, projectId);
+  expectSame(wrong, 'where the rings went', [products[0].wasted, products[0].wastedEstimated, products[0].otherOut, products[0].inStock].map(Number), [3, 3, 1, 1]);
+
+  const map = async (code: string) => {
+    const res = await h.post('/api/accounting/mappings', { productionVarianceAccountCode: code });
+    if (res.status !== 200) throw new Error(`setup: the mapping to ${code} answered ${brief(res)}`);
+  };
+  try {
+    for (const code of ['6003', String(own?.code)]) {
+      await map(code);
+      expectSame(wrong, `the difference account mapped to ${code} later`, await figures(), expected);
+    }
+  } finally {
+    await map('6005');
+  }
+  await voucher(h, f, [{ accountId: Number(variance?.id), amount: 200, projectId }, { accountId: cash, amount: -200 }]);
+  expectSame(wrong, 'an expense registered by hand on 6005', (await figures()).slice(0, 2), [1_000, 11_000]);
+  return 'the 4,000 between the typed and the real cost is in no figure under any mapping; 3 rings to waste cost 3,240 and one on a remittance 1,080';
 }
 
 async function listCase(h: Harness, wrong: string[]): Promise<string> {

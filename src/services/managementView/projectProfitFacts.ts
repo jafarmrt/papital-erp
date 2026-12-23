@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import {
   accounts, documents, items, journalVoucherItems, journalVouchers, pieceworkLogs, productionProjects, projectBomAllocations, transactions,
@@ -78,6 +78,8 @@ export interface SalesLine {
 /** the rows of one voucher (with its reversals) that name the project, debit less credit */
 export interface ProjectVoucher {
   projectId: number;
+  /** the voucher itself; a manual one may name two projects, when an amount moves from one to the other */
+  voucherId: number;
   manual: boolean;
   expenses: FinancialDecimal;
   workInProgress: FinancialDecimal;
@@ -102,8 +104,13 @@ export interface ProjectProfitFacts {
   vouchers: ProjectVoucher[];
   wages: Map<number, ProjectWages>;
   items: Map<number, ProfitItem>;
-  /** numbers of the project's foreign invoices without a rate, which no report turns into rials */
-  unratedInvoices: Map<number, string[]>;
+  /** foreign invoices without a rate, which no report turns into rials: of these projects and of none, by document */
+  unratedInvoices: Map<number, UnratedInvoice>;
+}
+
+export interface UnratedInvoice {
+  projectId: number | null;
+  refNumber: string;
 }
 
 const num = (value: unknown): number => Number(value ?? 0);
@@ -217,27 +224,24 @@ async function readSales(projectId: number | null, itemIds: number[]): Promise<S
 /** the sales documents the sales report leaves out: foreign, without a rate of their own */
 const UNRATED = sql`UPPER(COALESCE(NULLIF(btrim(${documents.currency}), ''), 'IRR')) <> 'IRR' AND COALESCE(${documents.exchangeRate}, 0) = 0`;
 
-async function readUnratedInvoices(projectIds: number[]): Promise<Map<number, string[]>> {
-  const rows = await orm.select({ projectId: documents.projectId, refNumber: documents.refNumber })
+async function readUnratedInvoices(projectIds: number[]): Promise<Map<number, UnratedInvoice>> {
+  const rows = await orm.select({ id: documents.id, projectId: documents.projectId, refNumber: documents.refNumber })
     .from(documents)
     .where(and(
-      inArray(documents.projectId, projectIds), eq(documents.isDeleted, 0), eq(documents.status, 'final'),
+      or(inArray(documents.projectId, projectIds), isNull(documents.projectId)), eq(documents.isDeleted, 0), eq(documents.status, 'final'),
       inArray(documents.type, [...PROJECT_LINK_DOCUMENT_TYPES]), UNRATED,
     ))
     .orderBy(documents.id);
-  const found = new Map<number, string[]>();
-  for (const row of rows) {
-    if (row.projectId !== null) found.set(row.projectId, [...(found.get(row.projectId) ?? []), row.refNumber]);
-  }
-  return found;
+  return new Map(rows.map(({ id, ...invoice }) => [id, invoice]));
 }
 
 /**
- * The voucher rows that name these projects on an expense or cost-of-sales account, drafts too (automatic vouchers stay
- * drafts until they are approved). Left out: the vouchers of closing and opening a year, and «اختلاف بهای تولید», which only
- * parts the value of a production receipt from the project's work in progress. The work in progress account is read from
- * manual vouchers alone, as the issues and receipts behind its automatic ones are counted from the warehouse. A voucher and
- * the reversal of it are one.
+ * The voucher rows that name a project on an expense or cost-of-sales account, drafts too (automatic vouchers stay drafts
+ * until they are approved), of every voucher that names one of these projects. Left out: the vouchers of closing and opening
+ * a year, and what the voucher of a production receipt writes beside the work in progress («اختلاف بهای تولید»), which only
+ * parts the value of the receipt from it; that is known by the receipt behind the voucher, as the account may be mapped to
+ * another one later. The work in progress account is read from manual vouchers alone, as the issues and receipts behind its
+ * automatic ones are counted from the warehouse. A voucher and the reversal of it are one.
  */
 async function readVouchers(projectIds: number[]): Promise<ProjectVoucher[]> {
   const [wip, variance] = await Promise.all([
@@ -246,6 +250,9 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucher[]> {
   const manual = sql`COALESCE(NULLIF(${journalVouchers.referenceModule}, ''), 'manual') = 'manual'`;
   const onWip = wip ? sql`${journalVoucherItems.accountId} = ${wip.id}` : sql`false`;
   const amount = sql`(${voucherItemReportAmountSql(journalVoucherItems.debit)} - ${voucherItemReportAmountSql(journalVoucherItems.credit)})`;
+  const named = orm.select({ id: journalVoucherItems.voucherId }).from(journalVoucherItems).where(and(
+    eq(journalVoucherItems.isDeleted, 0), eq(journalVoucherItems.detailedType, 'project'), inArray(journalVoucherItems.detailedId, projectIds),
+  ));
   const rows = orm.select({
     voucherId: sql<number>`${journalVouchers.id}`.as('voucher_id'),
     projectId: sql<number>`${journalVoucherItems.detailedId}`.as('project_id'),
@@ -258,21 +265,28 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucher[]> {
     .innerJoin(accounts, eq(accounts.id, journalVoucherItems.accountId))
     .where(and(
       eq(journalVoucherItems.isDeleted, 0), eq(journalVouchers.isDeleted, 0), isNull(journalVouchers.sourceFiscalYear),
-      eq(journalVoucherItems.detailedType, 'project'), inArray(journalVoucherItems.detailedId, projectIds),
+      eq(journalVoucherItems.detailedType, 'project'), isNotNull(journalVoucherItems.detailedId), inArray(journalVoucherItems.voucherId, named),
       sql`((${onWip} AND ${manual}) OR (NOT ${onWip} AND ${inArray(accounts.accountType, [...EXPENSE_ACCOUNT_TYPES])}))`,
-      variance ? ne(accounts.id, variance.id) : undefined,
+      variance ? sql`(${manual} OR ${accounts.id} <> ${variance.id})` : undefined,
     ));
   const res = await orm.execute(sql`WITH RECURSIVE project_rows AS (${rows}),
     ${voucherChainCte(sql`chain`, sql`SELECT voucher_id FROM project_rows`)},
-    roots AS (SELECT DISTINCT ON (voucher_id) voucher_id, cur_id AS root_id FROM chain ORDER BY voucher_id, depth DESC)
+    roots AS (SELECT DISTINCT ON (voucher_id) voucher_id, cur_id AS root_id FROM chain ORDER BY voucher_id, depth DESC),
+    of_receipts AS (
+      SELECT DISTINCT c.voucher_id FROM chain c
+        JOIN journal_vouchers v ON v.id = c.cur_id
+        JOIN documents d ON d.id = v.source_document_id AND d.type = 'production_receipt')
     SELECT p.project_id, r.root_id, bool_and(p.manual) AS manual,
            COALESCE(SUM(p.amount) FILTER (WHERE NOT p.on_wip), 0)::text AS expenses,
            COALESCE(SUM(p.amount) FILTER (WHERE p.on_wip), 0)::text AS work_in_progress
       FROM project_rows p
       JOIN roots r ON r.voucher_id = p.voucher_id
-     GROUP BY p.project_id, r.root_id`);
+     WHERE NOT EXISTS (SELECT 1 FROM of_receipts o WHERE o.voucher_id = p.voucher_id)
+     GROUP BY p.project_id, r.root_id
+     ORDER BY r.root_id, p.project_id`);
   return (res.rows as Array<Record<string, unknown>>).map(row => ({
     projectId: num(row.project_id),
+    voucherId: num(row.root_id),
     manual: row.manual === true,
     expenses: fin(String(row.expenses ?? '0')),
     workInProgress: fin(String(row.work_in_progress ?? '0')),

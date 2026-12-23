@@ -5,7 +5,7 @@ import { consumesProjectReservation } from '../../lib/transactions/projectIssueT
 import { takesProjectLink } from '../../lib/transactions/documentProject.js';
 import { plannedProjectProducts } from '../projects/projectDeliveryCap.js';
 import type { ItemMovement, ProfitProject, ProjectIssue, ProjectProfitFacts, ProjectVoucher, SalesLine } from './projectProfitFacts.js';
-import { matchProjectStock, type ProjectStockMatch, type StockMovement, type StockUse } from './projectStockMatching.js';
+import { lesser, matchProjectStock, type ProjectStockMatch, type StockMovement, type StockUse } from './projectStockMatching.js';
 
 /**
  * v12: the figures of «سود پروژه‌ها» from what the books hold (`projectProfitFacts.ts`), without a query of its own.
@@ -76,9 +76,10 @@ function kindOfUse(row: ItemMovement, sales: Map<string, NetSale>): StockUse {
   if (consumesProjectReservation(kind) && row.documentProjectId !== null) {
     return { kind: 'project_issue', projectId: row.documentProjectId, waste: kind === 'waste' };
   }
+  if (kind === 'waste') return { kind: 'waste' };
   // a sale no report turns into rials (foreign, without a rate) leaves the stock without an amount
   const sale = takesProjectLink(kind) && row.documentId !== null ? sales.get(saleKey(row.documentId, row.itemId)) : undefined;
-  return sale ? { kind: 'sale', documentId: sale.documentId, projectId: sale.projectId } : { kind: 'outflow' };
+  return sale ? { kind: 'sale', documentId: sale.documentId, projectId: sale.projectId } : { kind: 'outflow', documentId: row.documentId };
 }
 
 /** the Kardex rows of one item as the matching reads them: transfers and released allocations aside, a return off its sale */
@@ -102,7 +103,7 @@ export function stockMovementsOf(rows: readonly ItemMovement[], sales: Map<strin
   for (const row of returns) {
     let back = row.quantity;
     for (const movement of soldRows.get(row.returnOfDocumentId ?? 0) ?? []) {
-      const taken = movement.quantity.lessThan(back) ? movement.quantity : back;
+      const taken = lesser(movement.quantity, back);
       movement.quantity = movement.quantity.subtract(taken);
       back = back.subtract(taken);
     }
@@ -123,21 +124,42 @@ function groupBy<T>(rows: readonly T[], keyOf: (row: T) => number | null): Map<n
   return groups;
 }
 
+/** what the vouchers add to the cost of a project */
+export interface VoucherCost {
+  expenses: FinancialDecimal;
+  /** by manual vouchers; below zero when they moved more of the project's cost to other projects than they put on it */
+  workInProgress: FinancialDecimal;
+  /** taken off the work in progress by manual vouchers without another side among the projects: named, and no saving */
+  withdrawn: FinancialDecimal;
+}
+
+const positive = (value: FinancialDecimal): FinancialDecimal => (value.isPositive() ? value : fin(0));
+
 /**
- * What the vouchers add to the cost of a project. A manual voucher that moves an amount from the project's work in progress
- * to an expense of the same project moves what the issues already count, so it adds nothing. Beyond that, what manual
- * vouchers put on the work in progress is a cost, and what they take off it is no saving: it is only named.
+ * The cost by voucher, per project. A manual voucher that moves an amount from a project's work in progress to an expense of
+ * the same project moves what the issues already count, so it adds nothing; one that moves it to another project makes the
+ * first cheaper by what the other is charged. Beyond that, what manual vouchers put on the work in progress is a cost, and
+ * what they take off it is no saving: it is only named.
  */
-export function voucherCost(vouchers: readonly ProjectVoucher[]): { expenses: FinancialDecimal; workInProgress: FinancialDecimal; withdrawn: FinancialDecimal } {
-  let expenses = fin(0);
-  let byHand = fin(0);
-  for (const voucher of vouchers) {
-    const takenOff = voucher.workInProgress.isNegative() ? voucher.workInProgress.negate() : fin(0);
-    const moved = !voucher.expenses.isPositive() ? fin(0) : takenOff.lessThan(voucher.expenses) ? takenOff : voucher.expenses;
-    expenses = expenses.add(voucher.expenses.subtract(moved));
-    byHand = byHand.add(voucher.workInProgress.add(moved));
+export function voucherCosts(vouchers: readonly ProjectVoucher[]): Map<number, VoucherCost> {
+  const totals = new Map<number, { expenses: FinancialDecimal; byHand: FinancialDecimal; moved: FinancialDecimal }>();
+  for (const rows of groupBy(vouchers, voucher => voucher.voucherId).values()) {
+    const sides = rows.map(voucher => {
+      const within = lesser(positive(voucher.workInProgress.negate()), positive(voucher.expenses));
+      return { projectId: voucher.projectId, expenses: voucher.expenses.subtract(within), byHand: voucher.workInProgress.add(within) };
+    });
+    // a cost taken off the expenses of one project has already made it cheaper, so only the rest of the charge comes from the work in progress
+    const charged = sum(sides.flatMap(side => [side.expenses, positive(side.byHand)]));
+    const takenOff = sum(sides.map(side => positive(side.byHand.negate())));
+    const moved = lesser(positive(charged), takenOff);
+    for (const { projectId, expenses, byHand } of sides) {
+      const off = part(moved, positive(byHand.negate()), takenOff);
+      const total = totals.get(projectId) ?? { expenses: fin(0), byHand: fin(0), moved: fin(0) };
+      totals.set(projectId, { expenses: total.expenses.add(expenses), byHand: total.byHand.add(byHand).add(off), moved: total.moved.add(off) });
+    }
   }
-  return { expenses, workInProgress: byHand.isPositive() ? byHand : fin(0), withdrawn: byHand.isNegative() ? byHand.negate() : fin(0) };
+  return new Map([...totals].map(([projectId, { expenses, byHand, moved }]) =>
+    [projectId, { expenses, workInProgress: positive(byHand).subtract(moved), withdrawn: positive(byHand.negate()) }]));
 }
 
 export const plannedProductIds = (project: ProfitProject): number[] => [...plannedProjectProducts(project).keys()];
@@ -148,7 +170,7 @@ interface ProfitBooks {
   sales: Map<string, NetSale>;
   salesOf: Map<number, NetSale[]>;
   issuesOf: Map<number, ProjectIssue[]>;
-  vouchersOf: Map<number, ProjectVoucher[]>;
+  voucherCostOf: Map<number, VoucherCost>;
   /** per item, where the goods of each project went */
   matchesOf: Map<number, Map<number, ProjectStockMatch>>;
   /** the rows of the production receipts of each project */
@@ -166,7 +188,7 @@ function projectCosts(books: ProfitBooks, projectId: number, matches: Matches) {
   });
   const materials = sum(costs.filter(issue => !issue.waste).map(issue => issue.cost));
   const waste = sum(costs.filter(issue => issue.waste).map(issue => issue.cost));
-  const vouchers = voucherCost(books.vouchersOf.get(projectId) ?? []);
+  const vouchers = books.voucherCostOf.get(projectId) ?? { expenses: fin(0), workInProgress: fin(0), withdrawn: fin(0) };
   const wages = books.facts.wages.get(projectId)?.total ?? fin(0);
   const without = materials.add(waste).add(vouchers.expenses).add(vouchers.workInProgress);
   return { materials, waste, ...vouchers, wages, total: { without, with: without.add(wages) } satisfies Pair, issues };
@@ -203,7 +225,8 @@ function projectGoods(books: ProfitBooks, project: ProfitProject, matches: Match
     return {
       ...good, unitCost, soldLinked, soldEstimated,
       linkedAmount: amountOf(match?.linkedSales), estimatedAmount: amountOf(match?.estimatedSales),
-      soldCost: costOf(soldLinked.add(soldEstimated)), wastedCost: costOf(match?.wasted ?? fin(0)), inStockCost: costOf(match?.inStock ?? fin(0)),
+      soldCost: costOf(soldLinked.add(soldEstimated)), wastedCost: costOf(match?.wasted ?? fin(0)),
+      otherOutCost: costOf(match?.otherOut ?? fin(0)), inStockCost: costOf(match?.inStock ?? fin(0)),
     };
   });
   return { products, finished, delivered: totalDelivered };
@@ -225,6 +248,7 @@ function productRow(product: Product, facts: ProjectProfitFacts, withProfit: boo
     soldLinked: str(product.soldLinked),
     soldEstimated: str(product.soldEstimated),
     wasted: str(match?.wasted ?? fin(0)),
+    wastedEstimated: str(match?.wastedEstimated ?? fin(0)),
     otherOut: str(match?.otherOut ?? fin(0)),
     inStock: str(match?.inStock ?? fin(0)),
     sales: str(amount),
@@ -258,6 +282,7 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
   const otherCost = sum(other.map(sale => sale.cost));
   const soldCost = pairOf(kind => sum(products.map(product => product.soldCost[kind])).add(otherCost));
   const wastedCost = pairOf(kind => sum(products.map(product => product.wastedCost[kind])));
+  const otherOutCost = pairOf(kind => sum(products.map(product => product.otherOutCost[kind])));
   const inStockCost = pairOf(kind => sum(products.map(product => product.inStockCost[kind])));
   const withProfit = gap === null;
   return {
@@ -274,6 +299,7 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
     sales: { linked: str(linkedTotal), otherGoods: str(sum(other.map(sale => sale.net))), estimated: str(estimatedTotal), total: str(salesTotal) },
     soldCost: withProfit ? pairText(soldCost) : null,
     wastedCost: withProfit ? pairText(wastedCost) : null,
+    otherOutCost: withProfit ? pairText(otherOutCost) : null,
     inStockCost: withProfit ? pairText(inStockCost) : null,
     profit: withProfit ? pairText(pairOf(kind => salesTotal.subtract(soldCost[kind]).subtract(wastedCost[kind]))) : null,
     gap,
@@ -282,7 +308,8 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
       issues: costs.issues.length,
       issuesWithoutCost: costs.issues.filter(issue => issue.quantity.isPositive() && !issue.cost.isPositive()).length,
       wageLogs: facts.wages.get(project.id)?.count ?? 0,
-      unratedInvoices: facts.unratedInvoices.get(project.id) ?? [],
+      unratedInvoices: [...facts.unratedInvoices].filter(([documentId, invoice]) => invoice.projectId === project.id
+        || (invoice.projectId === null && [...matches.values()].some(match => match.otherDocuments.has(documentId)))).map(([, invoice]) => invoice.refNumber),
       withdrawnByHand: str(costs.withdrawn),
     },
   };
@@ -295,7 +322,7 @@ export function projectProfitRows(facts: ProjectProfitFacts): ProjectProfitRow[]
     sales,
     salesOf: groupBy([...sales.values()], sale => sale.projectId),
     issuesOf: groupBy(facts.issues, issue => issue.projectId),
-    vouchersOf: groupBy(facts.vouchers, voucher => voucher.projectId),
+    voucherCostOf: voucherCosts(facts.vouchers),
     matchesOf: new Map([...groupBy(facts.movements, row => row.itemId)].map(([itemId, rows]) => [itemId, matchProjectStock(stockMovementsOf(rows, sales))])),
     receiptsOf: groupBy(facts.movements.filter(row => row.type === 'in' && row.documentKind === 'production_receipt'), row => row.documentProjectId),
   };

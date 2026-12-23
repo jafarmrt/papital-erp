@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fin } from '../../lib/financialDecimal';
-import { projectProfitWarnings, type ProjectProfitRow } from '../../lib/reports/projectProfitReport';
+import { projectProfitExplanations, projectProfitWarnings, type ProjectProfitRow } from '../../lib/reports/projectProfitReport';
 import type { ItemMovement, ProfitProject, ProjectProfitFacts, SalesLine } from '../../services/managementView/projectProfitFacts';
-import { projectProfitRows, voucherCost } from '../../services/managementView/projectProfitFigures';
+import { projectProfitRows, voucherCosts } from '../../services/managementView/projectProfitFigures';
 import { matchProjectStock, type StockMovement, type StockUse } from '../../services/managementView/projectStockMatching';
 
 // v12: where the goods of a project went, and its cost, sales and profit (`GET /reports/project-profit`); every figure by hand
@@ -17,7 +17,8 @@ const made = (day: number, quantity: number, projectId = P) => move(day, quantit
 const bought = (day: number, quantity: number) => move(day, quantity, { kind: 'arrival' });
 const sold = (day: number, quantity: number, documentId: number, projectId: number | null = null) => move(day, quantity, { kind: 'sale', documentId, projectId });
 const issued = (day: number, quantity: number, waste = false, projectId = P) => move(day, quantity, { kind: 'project_issue', projectId, waste });
-const gone = (day: number, quantity: number) => move(day, quantity, { kind: 'outflow' });
+const gone = (day: number, quantity: number) => move(day, quantity, { kind: 'outflow', documentId: null });
+const wasted = (day: number, quantity: number) => move(day, quantity, { kind: 'waste' });
 
 const list = (map: Map<number, unknown>) => Object.fromEntries([...map].map(([key, value]) => [key, Number(String(value))]));
 function matchOf(movements: StockMovement[], projectId = P) {
@@ -65,6 +66,28 @@ describe('where the goods of a project went', () => {
     expect([own?.get(early.id), Number(own?.get(rework.id))]).toEqual([undefined, 3]);
   });
 
+  it('takes waste without a project off the oldest goods as an estimated loss, and any other way out as neither', () => {
+    const match = matchProjectStock([made(1, 5), made(2, 5, Q), wasted(3, 3), gone(4, 3), wasted(5, 1)]);
+    const of = (projectId: number) => { const m = match.get(projectId); return [m?.wasted, m?.wastedEstimated, m?.otherOut, m?.inStock].map(Number); };
+    expect([of(P), of(Q)]).toEqual([[3, 3, 2, 0], [1, 1, 1, 3]]);
+    // waste that names the project is a fact, not an estimate
+    expect(Number(matchProjectStock([made(1, 5), issued(2, 2, true)]).get(P)?.wastedEstimated)).toBe(0);
+  });
+
+  it('gives back to a project only goods that can still be its own', () => {
+    const again = issued(4, 4);
+    // all ten were sold before four were bought: those four are a material
+    const sellOut = [made(1, 10), sold(2, 10, 101), bought(3, 4), again];
+    expect(matchOf(sellOut)).toEqual({ delivered: 10, linked: {}, estimated: { 101: 10 }, wasted: 0, otherOut: 0, inStock: 0 });
+    expect(matchProjectStock(sellOut).get(P)?.ownIssues.size).toBe(0);
+    // three of the ten were never sold, so three of the four that are taken are its own and one is of the four bought
+    expect(matchOf([made(1, 10), sold(2, 7, 101), bought(3, 4), issued(4, 4)])).toMatchObject({ delivered: 7, estimated: { 101: 7 }, inStock: 0 });
+    // the sale took the goods bought later, as the waste names the project's own
+    expect(matchOf([made(1, 10), bought(2, 5), sold(3, 12, 101), issued(4, 3, true)])).toMatchObject({ estimated: { 101: 7 }, wasted: 3, inStock: 0 });
+    // registered before the receipt of the same day: its own once they come in
+    expect(matchOf([issued(1, 2), made(1, 10)])).toMatchObject({ delivered: 8, inStock: 8, otherOut: 0 });
+  });
+
   it('orders the rows by day and then by registration', () => {
     const late = made(1, 2);
     expect(matchOf([made(2, 5, Q), sold(3, 4, 101), late])).toMatchObject({ estimated: { 101: 2 }, inStock: 0 });
@@ -93,7 +116,7 @@ const pair = (value: { withoutWages: string; withWages: string } | null) => valu
 const issue = (cost: number, more: { waste?: boolean; itemId?: number; movementId?: number; quantity?: number } = {}) => ({
   projectId: P, movementId: ++nextId, itemId: STONE, waste: false, quantity: fin(1), cost: fin(cost), ...more, ...(more.quantity ? { quantity: fin(more.quantity) } : {}),
 } as ProjectProfitFacts['issues'][number]);
-const costs = { issues: [issue(4_000), issue(200, { waste: true })], vouchers: [{ projectId: P, manual: false, expenses: fin(800), workInProgress: fin(0) }], wages: new Map([[P, { total: fin(5_000), count: 3 }]]) };
+const costs = { issues: [issue(4_000), issue(200, { waste: true })], vouchers: [{ projectId: P, voucherId: 1, manual: false, expenses: fin(800), workInProgress: fin(0) }], wages: new Map([[P, { total: fin(5_000), count: 3 }]]) };
 
 describe('cost, sales and profit of a project', () => {
   it('works out the example of the plan: 10 made, 6 sold, 4 in stock', () => {
@@ -158,20 +181,43 @@ describe('cost, sales and profit of a project', () => {
         kardex('out', 2, 2, { allocationProjectId: Q, allocationReleased: true }), kardex('in', 3, 2, { documentType: 'آزادسازی تخصیص BOM' }),
         invoiced(4, 1, 106), invoiced(5, 1, 101),
       ],
-      sales: [sale(101, 1, 1_800)], unratedInvoices: new Map([[P, ['INV-9']]]),
+      sales: [sale(101, 1, 1_800)], unratedInvoices: new Map([[106, { projectId: null, refNumber: 'INV-9' }], [107, { projectId: Q, refNumber: 'INV-10' }], [108, { projectId: null, refNumber: 'INV-11' }]]),
     });
     expect(result.products[0]).toMatchObject({ soldEstimated: '1', otherOut: '1', inStock: '8' });
     expect(projectProfitWarnings(result)).toEqual(['فاکتور ارزی بی نرخ تبدیل در فروش این پروژه نیست: INV-۹.']);
   });
 
+  it('takes waste without a project off the profit, and names the cost of what left in another way beside it', () => {
+    const result = row({
+      issues: [issue(10_000)], movements: [receipt(1, 10, 10_000), invoiced(2, 5, 101), kardex('out', 3, 3, { documentKind: 'waste', documentId: 109 }), kardex('out', 4, 1, { documentKind: 'remittance', documentId: 110 })],
+      sales: [sale(101, 5, 10_000)],
+    });
+    expect([result.soldCost, result.wastedCost, result.otherOutCost, result.inStockCost, result.profit].map(value => pair(value)?.[0])).toEqual([5_000, 3_000, 1_000, 1_000, 2_000]);
+    expect(result.products[0]).toMatchObject({ wasted: '3', wastedEstimated: '3', otherOut: '1', inStock: '1' });
+    const notes = projectProfitExplanations(result).join(' ');
+    expect([notes.includes('ضایعاتی که سند آن نام پروژه ندارد'), notes.includes('«خروج دیگر»')]).toEqual([true, true]);
+  });
+
   it('counts a manual voucher on the work in progress once', () => {
-    const voucher = (expenses: number, workInProgress: number) => ({ projectId: P, manual: true, expenses: fin(expenses), workInProgress: fin(workInProgress) });
-    const of = (...vouchers: ReturnType<typeof voucher>[]) => Object.values(voucherCost(vouchers)).map(Number);
+    let voucherId = 0;
+    const voucher = (expenses: number, workInProgress: number) => ({ projectId: P, voucherId: ++voucherId, manual: true, expenses: fin(expenses), workInProgress: fin(workInProgress) });
+    const of = (...vouchers: ReturnType<typeof voucher>[]) => Object.values(voucherCosts(vouchers).get(P) ?? {}).map(Number);
     expect(of(voucher(300, 0), voucher(0, 200))).toEqual([300, 200, 0]);
     // moved from the work in progress to an expense of the project: the issues count it already
     expect(of(voucher(500, -500))).toEqual([0, 0, 0]);
     expect(of(voucher(700, -500))).toEqual([200, 0, 0]);
     // taken off without an expense: named, and no saving
     expect(of(voucher(100, 0), voucher(0, -400))).toEqual([100, 0, 400]);
+  });
+
+  it('moves a cost from one project to another, so both together stay the same', () => {
+    const side = (projectId: number, expenses: number, workInProgress: number) => ({ projectId, voucherId: 1, manual: true, expenses: fin(expenses), workInProgress: fin(workInProgress) });
+    const of = (...sides: ReturnType<typeof side>[]) => [P, Q].map(id => Object.values(voucherCosts(sides).get(id) ?? {}).map(Number));
+    expect(of(side(P, 0, -5_000), side(Q, 0, 5_000))).toEqual([[0, -5_000, 0], [0, 5_000, 0]]);
+    expect(of(side(P, 0, -5_000), side(Q, 3_000, 0))).toEqual([[0, -3_000, 2_000], [3_000, 0, 0]]);
+    // 2,000 of the 5,000 come off an expense of the first, and only the rest off its work in progress
+    expect(of(side(P, -2_000, -3_000), side(Q, 5_000, 0))).toEqual([[-2_000, -3_000, 0], [5_000, 0, 0]]);
+    // an amount taken off both has no other side
+    expect(of(side(P, 0, -400), side(Q, 0, -600))).toEqual([[0, 0, 400], [0, 0, 600]]);
   });
 });
