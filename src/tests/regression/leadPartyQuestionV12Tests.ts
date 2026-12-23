@@ -129,6 +129,12 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     const bothAgain = await lead(body);
     expect(problems, 'the separate party again', [both.status, bothAgain.status, bothAgain.body.customerId], [201, 201, both.body.customerId]);
     if ([named.id, holder.id].includes(Number(both.body.customerId))) problems.push('no separate party was made');
+    // but not in place of the party that has the very name and one of the numbers: the seller is asked, with all of them
+    const more = await lead({ customerName: named.name, phone: `${mobile(1)}, ${mobile(2)}` });
+    expect(problems, 'the numbers of both namesakes', asked(more), [[named.id, 'phone'], [holder.id, 'phone'], [both.body.customerId, 'phone']]);
+    await orm.update(customers).set({ phone: '' }).where(eq(customers.id, holder.id));
+    const refusedOne = await lead({ ...body, partyDecision: { choice: 'separate', seenPartyIds: [named.id] } });
+    expect(problems, 'the separate party after its number was given up', [refusedOne.status, refusedOne.body.customerId], [201, both.body.customerId]);
     // the name a new party would get is taken by one that has another phone by now
     const renamed = await party({ name: 'renamed', phone: mobile(4) });
     await orm.update(customers).set({ name: namesakeCustomerName(named.name, mobile(3)) }).where(eq(customers.id, renamed.id));
@@ -154,6 +160,10 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     const made = await lead({ phone: mobile(2), partyDecision: { choice: 'separate', seenPartyIds: [gallery.id, twin.id] } });
     const again = await lead({ phone: `+98${mobile(2).slice(1)}` });
     expect(problems, 'the party of the phone alone again', [made.status, again.status, again.body.customerId], [201, 201, made.body.customerId]);
+    const wider = await lead({ phone: `${mobile(2)}, ${mobile(6)}` });
+    expect(problems, 'more numbers than that party has', asked(wider), [[gallery.id, 'phone'], [twin.id, 'phone'], [made.body.customerId, 'phone']]);
+    await orm.update(customers).set({ name: `renamed ${tag}` }).where(eq(customers.id, Number(made.body.customerId)));
+    expect(problems, 'that party under its real name', asked(await lead({ phone: mobile(2) })), [[gallery.id, 'phone'], [twin.id, 'phone'], [made.body.customerId, 'phone']]);
     return 'the first and the last number of the field both find the party';
   });
 
@@ -179,7 +189,7 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     const other = await convertAs({ choice: 'same', partyId: second.id });
     expect(problems, 'the second party in place of the linked one', [other.status, other.body.customer?.id], [200, second.id]);
     const edited = await lead({ customerName: `other ${tag}`, phone: mobile(3) });
-    expect(problems, 'an edit to the phone of another party', asked(await send('put', `/api/crm/leads/${edited.body.id}`, { customerId: '', phone: mobile(1) })), [[owner.id, 'phone'], [edited.body.customerId, 'name']]);
+    expect(problems, 'an edit to the phone of another party', asked(await send('put', `/api/crm/leads/${edited.body.id}`, { customerId: '', phone: mobile(1) })), [[owner.id, 'phone'], [separate.body.customer?.id, 'phone'], [edited.body.customerId, 'name']]);
     return 'a stage move kept the file without a party, the conversion asked, and a wrong link was replaced by a new party';
   });
 

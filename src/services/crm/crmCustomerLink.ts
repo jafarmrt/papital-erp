@@ -43,7 +43,8 @@ function phoneDifference(customer: CustomerRow, leadPhone: string): string | nul
   const current = partyNumbersOf(customer).join(', ');
   // v9.0.7 (TD-419): همان شماره با نگارش دیگر اختلاف نیست؛ هر شمارهٔ طرف حساب و افراد رابطش شمارهٔ خود اوست
   const known = new Set([...partyPhoneKeys(customer), ...sharedNumberKeys(customer)]);
-  if (!leadPhone || [...partyPhoneKeys({ phone: leadPhone })].some(key => known.has(key))) return null;
+  const ours = [...partyPhoneKeys({ phone: leadPhone })];
+  if (ours.length === 0 || ours.some(key => known.has(key))) return null;
   const theirs = current ? `تلفن طرف حساب ${toPersianDigits(current)} است` : 'طرف حساب تلفن ندارد';
   return `اختلاف با طرف حساب «${customer.name}»: تلفن پرونده ${toPersianDigits(leadPhone)} و ${theirs}. ${keep}`;
 }
@@ -73,9 +74,17 @@ export function phoneOnlyPartyName(phone: string): string {
   return `${PHONE_ONLY_NAME}${toPersianDigits(phone)}`;
 }
 
+/** The parties that use one of these numbers: they hold it, or their notes leave it with the party that has it */
+function numberUsers(index: PartyIndex<CustomerRow>, phone: string): CustomerRow[] {
+  const keys = partyPhoneKeys({ phone });
+  const holders = index.byPhone(phone);
+  const sharers = index.all().filter(party => !holders.includes(party) && [...sharedNumberKeys(party)].some(key => keys.has(key)));
+  return [...holders, ...sharers];
+}
+
 function candidatesOf(index: PartyIndex<CustomerRow>, who: { name: string; phone: string }): LeadPartyCandidate[] {
   const named = index.byName(who.name);
-  const found: Array<[CustomerRow[], LeadPartyReason]> = [[index.byPhone(who.phone), 'phone'], [named.length ? named : index.bySpelling(who.name), named.length ? 'name' : 'spelling']];
+  const found: Array<[CustomerRow[], LeadPartyReason]> = [[numberUsers(index, who.phone), 'phone'], [named.length ? named : index.bySpelling(who.name), named.length ? 'name' : 'spelling']];
   const candidates = new Map<number, LeadPartyCandidate>();
   for (const [parties, by] of found) {
     for (const party of parties) {
@@ -85,25 +94,33 @@ function candidatesOf(index: PartyIndex<CustomerRow>, who: { name: string; phone
   return [...candidates.values()];
 }
 
-/**
- * The party the file says by itself: its name and phone together (`matchParty`), a contact person of the party that has the
- * phone, or the one party of a file that carries only a phone. Null when a person has to say, undefined when there is none.
- */
-function certainParty(index: PartyIndex<CustomerRow>, who: { name: string; phone: string }, input: { named: boolean; company: string; phone: string }): CustomerRow | null | undefined {
-  // the party that «a new customer» made for this very number before, though the number stayed with the party that had it
-  const keys = [...partyPhoneKeys({ phone: input.phone })];
-  const twinNames = new Set(phoneNumbersOf(input.phone).map(number => customerNameKey(namesakeCustomerName(who.name, number))));
-  const made = index.all().filter(party => (input.named ? twinNames.has(customerNameKey(party.name)) : party.name.startsWith(PHONE_ONLY_NAME))
-    && keys.some(key => sharedNumberKeys(party).has(key) || (!input.named && partyPhoneKeys(party).has(key))));
+/** The party of a file that carries only a phone: the one made for exactly these numbers before, or the only one that uses them */
+function certainPartyOfPhone(index: PartyIndex<CustomerRow>, phone: string): CustomerRow | null | undefined {
+  const keys = partyPhoneKeys({ phone });
+  const users = numberUsers(index, phone);
+  const made = users.filter(party => {
+    const theirs = new Set([...partyPhoneKeys(party), ...sharedNumberKeys(party)]);
+    return party.name.startsWith(PHONE_ONLY_NAME) && theirs.size === keys.size && [...keys].every(key => theirs.has(key));
+  });
   if (made.length === 1) return made[0];
-  if (!input.named) {
-    const all = index.byPhone(input.phone);
-    return all.length > 1 ? null : all.at(0);
-  }
-  const holders = index.byPhone(who.phone);
+  return users.length > 1 ? null : users.at(0);
+}
+
+/**
+ * The party the file says by itself: its name and phone together (`matchParty`), or a contact person of the party that has
+ * the phone. Null when a person has to say, undefined when there is none. `phone` is the file's, `who.phone` leaves out the
+ * numbers that the party of this name shares.
+ */
+function certainParty(index: PartyIndex<CustomerRow>, who: { name: string; phone: string }, input: { company: string; phone: string }): CustomerRow | null | undefined {
   const match = index.match(who);
-  if (match.kind === 'new') return undefined;
+  // the party that «a new customer» made before, named «name (phone)», though the number stayed with the party that had it
+  const twinNames = new Set(phoneNumbersOf(input.phone).map(number => customerNameKey(namesakeCustomerName(who.name, number))));
+  const users = numberUsers(index, input.phone);
+  const twins = users.filter(party => twinNames.has(customerNameKey(party.name)));
+  if (twins.length === 1) return match.kind === 'same' && match.party.id !== twins[0].id ? null : twins[0];
+  if (match.kind === 'new') return users.length > 0 ? null : undefined;
   if (match.kind === 'same') return match.party;
+  const holders = index.byPhone(who.phone);
   const asPerson = input.company ? [] : holders.filter(party => isPartyPersonWithPhone(party, who.name, who.phone));
   return match.kind === 'ask' && match.by === 'phone' && asPerson.length === 1 && holders.length === 1 ? asPerson[0] : null;
 }
@@ -177,7 +194,7 @@ export async function linkCustomerForLead(input: CrmLeadPartyInput, db: DbExecut
     const seenAll = decision?.choice === 'separate' && candidates.every(c => sawParty(c.id));
     if (!seenAll) {
       const chosen = decision?.choice === 'same' && candidates.some(c => c.id === decision.partyId) ? index.byId(decision.partyId) : undefined;
-      const party = chosen ?? certainParty(index, { name: who.name, phone }, { named: named !== '', company: cCompany, phone: cPhone });
+      const party = chosen ?? (named ? certainParty(index, { name: who.name, phone }, { company: cCompany, phone: cPhone }) : certainPartyOfPhone(index, cPhone));
       if (party === null) throw askWhichParty({ who: { name: named, phone: cPhone }, candidates });
       if (party) return linkTo(party, [nameDifference(party, cCompany), phoneDifference(party, cPhone)]);
     }
