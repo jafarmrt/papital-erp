@@ -35,7 +35,7 @@ async function setup() {
     const inbound = docType !== 'invoice';
     const id = await DocumentService.createDocument({
       docType, status: 'final', inOut: inbound ? 'in' : 'out', date, user: 'v12', buyerName: inbound ? supplier : 'V12 ledger buyer', location: wh.code,
-      items: [{ itemId: item.id, quantity, unitPrice, location: wh.code }], ...more,
+      items: [{ itemId: item.id, quantity, unitPrice, location: wh.code, donated: unitPrice === 0 || undefined }], ...more,
     } as Parameters<typeof DocumentService.createDocument>[0]);
     const res = await admin.get(`/api/documents/${id}`);
     return { id, ref: String((res.body as { refNumber?: unknown; ref_number?: unknown }).refNumber ?? (res.body as { ref_number?: unknown }).ref_number) };
