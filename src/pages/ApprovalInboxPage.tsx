@@ -430,7 +430,9 @@ export function ApprovalInboxPage() {
                     : 'هیچ وظیفه معلقی در کارتابل شما یافت نشد!'}
                 </h3>
                 <p className="text-xs text-gray-500 dark:text-gray-400 max-w-md mx-auto">
-                  {taskStatusFilter === 'completed'
+                  {searchText || activeTab !== 'all'
+                    ? 'جست‌وجو را پاک کنید یا دستهٔ «همه موجودیت‌ها» را باز کنید.'
+                    : taskStatusFilter === 'completed'
                     ? 'کارهایی که انجام دهید این‌جا نشان داده می‌شوند.'
                     : 'کاری برای تأیید شما در انتظار نیست.'}
                 </p>

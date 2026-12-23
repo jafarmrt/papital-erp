@@ -33,13 +33,13 @@ afterEach(cleanup);
 const nothing = vi.fn(async () => {});
 const heading = () => screen.getByTestId('report-print-header');
 
-const ACCOUNTS = [{ id: 11, code: '1101', name: 'صندوق', level: 'subsidiary' }] as Account[];
+const ACCOUNTS = [{ id: 11, code: '1101', name: 'صندوق', level: 'subsidiary' }, { id: 12, code: '1102', name: 'بانک', level: 'subsidiary' }] as Account[];
 
 function Reports() {
   const reports = useAccountingReports();
   return (
     <FinancialReportsTab
-      reads={REPORT_READS_OK} shownReports={reports.shownReports} accounts={ACCOUNTS} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false}
+      reads={REPORT_READS_OK} shownReports={reports.shownReports} accounts={ACCOUNTS} trialBalance={reports.trialBalance} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={reports.reportsLoading}
       onFetchTrialBalance={reports.fetchTrialBalance} onFetchIncomeStatement={nothing} onFetchBalanceSheet={nothing} onFetchLedger={reports.fetchLedger} onLedgerPageChange={nothing}
     />
   );
@@ -114,6 +114,14 @@ describe('printing the financial reports', () => {
     await waitFor(() => expect(heading().textContent).toContain(`حساب:${codeInText('1101')} صندوق`));
     fireEvent.change(picker, { target: { value: '' } });
     expect(heading().textContent).toContain('صندوق');
+    // while another card is read its export would answer for that account, under this one's name
+    const print = () => screen.getByRole('button', { name: 'چاپ گزارش فعال' }) as HTMLButtonElement;
+    await waitFor(() => expect(print().disabled).toBe(false));
+    vi.mocked(fetchJson).mockImplementation(() => new Promise(() => undefined));
+    fireEvent.change(picker, { target: { value: '12' } });
+    await waitFor(() => expect(print().disabled).toBe(true));
+    expect(heading().textContent).toContain('صندوق');
+    vi.mocked(fetchJson).mockImplementation(() => Promise.resolve([]));
     expect(screen.getByRole('heading', { level: 4 }).textContent).toContain('صندوق');
   });
 

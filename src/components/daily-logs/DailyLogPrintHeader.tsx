@@ -1,5 +1,6 @@
 import type { useDailyLogs } from '../../hooks/useDailyLogs';
 import { formatPersianNumber, getTodayJalaliDate, toPersianDigits } from '../../utils';
+import { knownCount } from '../../lib/readState';
 import { ReportPrintHeader } from '../reports/ReportPrintHeader';
 
 const TAB_LABELS: Record<string, string> = { all: 'همه گزارش‌های مجاز', mine: 'گزارش‌های من', mentioned: 'اشاره‌شده به من' };
@@ -16,7 +17,7 @@ function listMeta(dl: DailyLogs): Array<[string, string]> {
     ['تاریخ', dl.selectedDateFilter ? toPersianDigits(dl.selectedDateFilter) : 'همه تاریخ‌ها'],
     ...(dl.selectedWorkMode ? [['حالت کاری', WORK_MODE_LABELS[dl.selectedWorkMode] ?? dl.selectedWorkMode] as [string, string]] : []),
     ...(dl.searchQuery.trim() ? [['جست‌وجو', `«${dl.searchQuery.trim()}»`] as [string, string]] : []),
-    ['گزارش‌ها', `${range}${formatPersianNumber(dl.total)} مورد`],
+    ['گزارش‌ها', `${range}${knownCount(dl.logsRead, dl.total)} مورد`],
   ];
 }
 
@@ -25,7 +26,7 @@ function summaryMeta(dl: DailyLogs): Array<[string, string]> {
   return [
     dl.summaryMode === 'daily' ? ['روز', toPersianDigits(dl.summaryDateFilter || getTodayJalaliDate())] : ['ماه', toPersianDigits(`${dl.summaryYear}/${dl.summaryMonth}`)],
     ['همکار', person ? person.full_name || person.username || '' : 'همه همکاران'],
-    ['گزارش‌ها', `${formatPersianNumber(dl.summaryReportData?.total_logs_count ?? 0)} مورد`],
+    ['گزارش‌ها', `${knownCount(dl.summaryRead, dl.summaryReportData?.total_logs_count ?? 0)} مورد`],
   ];
 }
 

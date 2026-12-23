@@ -517,7 +517,7 @@ export function PartyLedgerReportView({
           </p>
         </div>
       ) : (
-        <div className="space-y-4 print-report print-report-wide">
+        <div className="space-y-4">
           <ReportPrintHeader
             wide
             title="صورت‌حساب مالی طرف‌حساب"

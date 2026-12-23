@@ -240,7 +240,7 @@ export function FinancialReportsTab({
   }, [safeTrialRows, tableSearch]);
 
   // جمع ستون‌های تراز آزمایشی با FinancialDecimal (OBS-R1-53)، نه `Number` و `+=`
-  const trialTotals = useMemo(() => trialBalanceTotals(safeTrialRows, trialLevel), [safeTrialRows, trialLevel]);
+  const trialTotals = useMemo(() => trialBalanceTotals(safeTrialRows, shownTrialLevel), [safeTrialRows, shownTrialLevel]);
 
   // Navigate to Ledger for specific account
   const handleDrillDownToLedger = (accountId: number) => {
@@ -271,7 +271,8 @@ export function FinancialReportsTab({
           {showsClosingToggle && <IncludeClosingToggle checked={includeClosing} onChange={handleIncludeClosingChange} />}
           <button
             onClick={() => { void handlePrint(); }}
-            disabled={ledgerPrint.loading}
+            // the export of a card asks for the last account chosen, so it waits until that account is on screen
+            disabled={ledgerPrint.loading || (activeSubTab === 'ledger' && loading)}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-xl transition"
           >
             <Printer className="w-4 h-4" />
