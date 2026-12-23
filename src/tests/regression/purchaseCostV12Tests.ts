@@ -162,7 +162,7 @@ async function sharesCase(h: Harness, wrong: string[]): Promise<string> {
   const units = await s.post('receipt', [{ itemId: priced, quantity: 2, unit_price: 100_000 }, { itemId: length, quantity: 4, unit_price: 10_000 }]);
   await refused('by quantity over two units', '422 PURCHASE_COST_MIXED_UNITS', add(units, { amount: 10_000, basis: 'quantity' }));
   // a line worth less than half a rial takes no cost
-  const tiny = await s.post('receipt', [{ itemId: await s.item(), quantity: 0.0001, unit_price: 1 }], { currency: 'EUR', exchange_rate: 1000 });
+  const tiny = await s.post('receipt', [{ itemId: await s.item(), quantity: 0.0001, unit_price: 1000 }]);
   await refused('a cost of a line worth nothing', '422 PURCHASE_COST_NO_PRICED_LINE', add(tiny, { amount: 10_000 }));
   wrong.push(...await s.problems('at the end'));
   return 'whole rials by value and by quantity, 12.5 EUR, donated lines left out';

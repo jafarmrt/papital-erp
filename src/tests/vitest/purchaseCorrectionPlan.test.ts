@@ -102,6 +102,9 @@ describe('the plan of the first cost of goods a stock count found', () => {
     // sold and voided since: all of them are in the stock again
     const voided = [flow[0], { ...flow[1], isDeleted: 1 }, flow[2], row(4, 'in', 1, 900, { reversalOfId: 2 })];
     expect(plan([found(900)], [[11, 0]], voided, 3, 900)).toMatchObject({ stock: -2700, average: 0, found: -2700 });
+    // five more were bought for 1,000 each before the sale was voided: the found goods lie among them without a value
+    const bought = [flow[0], { ...row(2, 'out', 3, 900), isDeleted: 1 }, row(3, 'in', 5, 1000), row(4, 'in', 3, 900, { reversalOfId: 2 })];
+    expect(plan([found(900)], [[11, 0]], bought, 8, 962.5)).toMatchObject({ stock: -2700, average: 625, found: -2700, uses: {} });
   });
 
   it('refuses to call them donated', () => {

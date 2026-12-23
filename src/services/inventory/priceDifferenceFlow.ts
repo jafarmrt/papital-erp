@@ -81,9 +81,9 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
   const incoming = new Map<number, IncomingCost[]>();
   let [balance, average, bookAverage] = [fin(0), fin(0), fin(0)];
 
-  const enter = (quantity: FinancialDecimal, cost: FinancialDecimal) => {
-    // goods without a cost leave the average as it is (`FinancialMath.calculateWAC`)
-    if (!cost.isPositive()) return;
+  const enter = (row: PriceFlowRow, quantity: FinancialDecimal, cost: FinancialDecimal) => {
+    // goods without a cost leave the average as it is (`FinancialMath.calculateWAC`), but not the ones that a correction took it from
+    if (!cost.isPositive() && !fin(row.unitPrice ?? 0).isPositive()) return;
     average = balance.isPositive() ? balance.multiply(average).add(cost).divide(balance.add(quantity), SCALE) : cost.divide(quantity, SCALE);
   };
   const incomingOf = (row: PriceFlowRow, quantity: FinancialDecimal): IncomingCost[] => {
@@ -118,10 +118,10 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
     } else if (move === 'in') {
       const parts = incomingOf(row, quantity);
       incoming.set(row.id, parts);
-      enter(quantity, costOf(parts));
+      enter(row, quantity, costOf(parts));
     } else if (move === 'voidedOut') {
       const undone = outgoing.get(row.reversalOfId ?? 0);
-      enter(quantity, undone?.cost ?? quantity.multiply(row.unitPrice ?? 0));
+      enter(row, quantity, undone?.cost ?? quantity.multiply(row.unitPrice ?? 0));
       outgoing.delete(row.reversalOfId ?? 0);
     } else if (move === 'voidedIn') {
       const parts = incoming.get(row.reversalOfId ?? 0);
