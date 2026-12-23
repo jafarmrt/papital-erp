@@ -152,7 +152,7 @@ const positive = (value: FinancialDecimal): FinancialDecimal => (value.isPositiv
  *
  * The voucher of a corrected purchase price leaves such a difference too. Once there is one, an account that comes to zero has
  * nothing left to clear for whoever records a voucher after that: a price that was put right again would else leave two
- * differences where the books hold none. A manual voucher recorded before the later of them still clears the other.
+ * differences where the books hold none. A manual voucher recorded for one of them before the other was there still clears it.
  */
 function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: ProjectVoucherRow[]; cleared: Map<number, FinancialDecimal> } {
   const keyOf = (row: ProjectVoucherRow, above: boolean) => `${row.projectId}|${row.accountId}|${above ? 'above' : 'below'}`;
@@ -163,16 +163,20 @@ function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: P
   const accountOf = (row: ProjectVoucherRow) => `${row.projectId}|${row.accountId}`;
   /** the accounts of a project that a corrected price has touched */
   const corrected = new Set<string>();
-  /** by account, the voucher recorded last of those that left a difference there */
+  /** the voucher recorded last of those that left something on this side */
   const newest = new Map<string, number>();
-  /** by account, the manual vouchers that are still to come in the order of the days */
+  /** by the side they would clear, the manual vouchers that are still to come in the order of the days */
   const toCome = new Map<string, Set<number>>();
-  /** one amount above and the same below zero: the account holds nothing of either, unless one of them is cleared by a voucher that is to come */
+  /** one amount above and the same below zero: the account holds nothing of either, unless a voucher to come was recorded for one of them before the other was there */
   const clearBoth = (row: ProjectVoucherRow) => {
-    const sides = [keyOf(row, true), keyOf(row, false)];
-    if (!amountLeft(sides[0]).equals(amountLeft(sides[1]))) return;
-    const last = newest.get(accountOf(row)) ?? 0;
-    if (![...(toCome.get(accountOf(row)) ?? [])].some(voucherId => voucherId < last)) for (const side of sides) left.set(side, fin(0));
+    const [above, below] = [keyOf(row, true), keyOf(row, false)];
+    if (!amountLeft(above).equals(amountLeft(below))) return;
+    const clearedAlone = (side: string, other: string) => [...(toCome.get(side) ?? [])].some(voucherId => voucherId < (newest.get(other) ?? 0));
+    if (amountLeft(above).isPositive() && (clearedAlone(above, below) || clearedAlone(below, above))) return;
+    for (const side of [above, below]) {
+      left.set(side, fin(0));
+      newest.delete(side);
+    }
   };
   const cleared = new Map<number, FinancialDecimal>();
 
@@ -183,20 +187,22 @@ function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: P
   const inOrder = [...vouchers.filter(isOf('receipt')), ...vouchers.filter(voucher => isOf('correction')(voucher) || isOf('manual')(voucher))]
     .sort((a, b) => (a[0].day < b[0].day ? -1 : a[0].day > b[0].day ? 1 : 0));
   for (const row of inOrder.flat()) {
-    if (row.source === 'manual') toCome.set(accountOf(row), (toCome.get(accountOf(row)) ?? new Set()).add(row.voucherId));
+    const side = keyOf(row, !row.amount.isPositive());
+    // a voucher that was reversed is worth zero
+    if (row.source === 'manual' && !row.amount.isZero()) toCome.set(side, (toCome.get(side) ?? new Set()).add(row.voucherId));
   }
   for (const voucher of inOrder) {
     if (isDifference(voucher)) {
       for (const row of voucher.filter(one => !one.amount.isZero())) {
-        const account = accountOf(row);
-        addLeft(keyOf(row, row.amount.isPositive()), row.amount.abs());
-        newest.set(account, Math.max(newest.get(account) ?? 0, row.voucherId));
-        if (row.source === 'correction') corrected.add(account);
-        if (corrected.has(account)) clearBoth(row);
+        const side = keyOf(row, row.amount.isPositive());
+        addLeft(side, row.amount.abs());
+        newest.set(side, Math.max(newest.get(side) ?? 0, row.voucherId));
+        if (row.source === 'correction') corrected.add(accountOf(row));
+        if (corrected.has(accountOf(row))) clearBoth(row);
       }
       continue;
     }
-    for (const row of voucher) toCome.get(accountOf(row))?.delete(row.voucherId);
+    for (const row of voucher) toCome.get(keyOf(row, !row.amount.isPositive()))?.delete(row.voucherId);
     /** what each row can still stand against on the other side of the voucher, and what is to be taken off it */
     const open = new Map(voucher.map(row => [row, row.amount.abs()]));
     const off = new Map(voucher.map(row => [row, fin(0)]));

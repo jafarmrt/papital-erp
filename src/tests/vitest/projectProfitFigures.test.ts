@@ -211,6 +211,10 @@ describe('cost, sales and profit of a project', () => {
     const again = [receipt(1, 10, 500, { ...pearl, id: 2, pricedAt: 20 }), remitted(5, 5), receipt(2, 5, 500, { ...pearl, id: 6, pricedAt: 30 }), receipt(2, 10, 900, { id: 7, pricedAt: 40 })];
     expect(said([{ ...between, corrections: [{ at: 50, amount: fin(200) }] }, asMaterial(5, 5)], again)).toBe(false);
     expect(said([{ ...between, corrections: [{ at: 35, amount: fin(200) }] }, asMaterial(5, 5)], again)).toBe(true);
+    // a third of 15 pearls that went back was bought: 20 of the 60 a correction added are of the project's materials
+    const partly = { ...asMaterial(15, 5), cost: fin(3_000), corrections: [{ at: 50, amount: fin(60) }] };
+    const bought = kardex('in', 1, 5, { ...pearl, id: 3 });
+    expect(said([gold, partly], [receipt(1, 10, 500, { ...pearl, id: 2, pricedAt: 20 }), bought, remitted(15, 5), receipt(2, 10, 500, { ...pearl, id: 6, pricedAt: 30 }), receipt(2, 10, 900, { id: 7, pricedAt: 40 })])).toBe(false);
     // one product carries the whole cost, and a running project shows no cost of a unit
     expect(said([between], [rings, receipt(2, 10, 900, { id: 4, pricedAt: 40 })])).toBe(false);
     expect(said([between], [rings, { ...pearls, quantity: fin(9) }], { ...planned, status: 'in_progress' })).toBe(false);
@@ -341,7 +345,14 @@ describe('cost, sales and profit of a project', () => {
     // at zero for the expense that follows: by a receipt recorded after the correction of its day, or beside one that left nothing
     expect(figuresOf([on('correction', -300, 1), on('receipt', 300, 1), on('manual', 70, 2)])[0]).toEqual([70, 0, 0, 0]);
     expect(figuresOf([on('correction', 500, 1), on('correction', -500, 1), on('manual', 300, 2), on('receipt', 0, 1)])[0]).toEqual([300, 0, 0, 0]);
-    // a voucher that has cleared its difference keeps no later one open
+    // an expense on the side of the older difference was not recorded to clear it, and one that was reversed clears nothing
+    const spent = [on('correction', 500, 1), on('manual', 300, 2), on('receipt', -500, 2)];
+    expect(figuresOf(spent)[0]).toEqual([300, 0, 0, 0]);
+    expect(figuresOf([...spent, on('manual', 150, 4)])[0]).toEqual([450, 0, 0, 0]);
+    expect(figuresOf([on('correction', -500, 1), on('manual', -300, 2), on('receipt', 500, 2)])[0]).toEqual([-300, 0, 0, 0]);
+    expect(figuresOf([on('correction', 500, 1), on('manual', 0, 2), on('receipt', -500, 2), on('manual', 300, 5)])[0]).toEqual([300, 0, 0, 0]);
+    // nor does a pair wait for what was cleared before it, or because of it
+    expect(figuresOf([on('correction', 500, 3), on('correction', -500, 3), on('manual', 70, 5), on('receipt', 200, 1), on('manual', -200, 1)])[0]).toEqual([70, 0, 0, 200]);
     expect(figuresOf([on('correction', 500, 1), on('manual', -500, 2), on('correction', 300, 3), on('correction', -300, 3), on('manual', 70, 4)])[0]).toEqual([70, 0, 0, 500]);
   });
 
