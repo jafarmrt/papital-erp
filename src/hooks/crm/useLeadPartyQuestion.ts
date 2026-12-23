@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { leadPartyQuestionOf, type LeadPartyDecision, type LeadPartyDifference, type LeadPartyQuestion } from '../../lib/customers/leadParty';
 
 export interface OpenLeadPartyQuestion {
@@ -15,13 +15,20 @@ export interface OpenLeadPartyQuestion {
 export function useLeadPartyQuestion() {
   const [partyQuestion, setPartyQuestion] = useState<OpenLeadPartyQuestion | null>(null);
 
+  const openQuestion = useRef<((decision: LeadPartyDecision | null) => void) | null>(null);
+
   const askParty = useCallback((question: LeadPartyQuestion, differences: LeadPartyDifference[] = []) => new Promise<LeadPartyDecision | null>((resolve) => {
-    setPartyQuestion({ question, differences, onAnswer: (decision) => { setPartyQuestion(null); resolve(decision); } });
+    // a question that another one takes the place of ends as closed, so its save does not wait forever
+    openQuestion.current?.(null);
+    openQuestion.current = resolve;
+    setPartyQuestion({ question, differences, onAnswer: (decision) => { openQuestion.current = null; setPartyQuestion(null); resolve(decision); } });
   }), []);
 
   /** the answer of `send`, or null when the seller closed the question without answering */
   const sendWithPartyAnswer = useCallback(async <T>(send: (decision?: LeadPartyDecision) => Promise<T>, answer?: LeadPartyDecision): Promise<T | null> => {
     let decision = answer;
+    // every party the seller has said it is not, over all the questions of this save
+    const seen = new Set(answer?.choice === 'separate' ? answer.seenPartyIds : []);
     for (;;) {
       try {
         return await send(decision);
@@ -30,7 +37,8 @@ export function useLeadPartyQuestion() {
         if (!question) throw err;
         const next = await askParty(question);
         if (!next) return null;
-        decision = next;
+        if (next.choice === 'separate') next.seenPartyIds.forEach(id => seen.add(id));
+        decision = next.choice === 'separate' ? { choice: 'separate', seenPartyIds: [...seen] } : next;
       }
     }
   }, [askParty]);

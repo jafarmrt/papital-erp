@@ -1,5 +1,5 @@
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import { namesakeCustomerName, partyPhoneKeys, phoneNumbersOf } from './partyMatch.js';
+import { namesakeCustomerName, partyNumbersOf, partyPhoneKeys, phoneNumbersOf } from './partyMatch.js';
 import { sharedNumberKeys } from './separateParty.js';
 import { compactSearchText } from '../search/searchText.js';
 
@@ -19,6 +19,7 @@ export interface LeadPartyCandidate {
   id: number;
   name: string;
   contactName: string;
+  /** every number of the party, so the seller sees the one that matched */
   phone: string;
   by: LeadPartyReason;
 }
@@ -60,12 +61,30 @@ export function leadPartyName(lead: LeadIdentity): string {
   return text(lead.company) || text(lead.customerName);
 }
 
+interface PartyPerson {
+  name?: unknown;
+  role?: unknown;
+  phone?: unknown;
+}
+
+const peopleOf = (party: PartyRecord): PartyPerson[] => (Array.isArray(party.contacts) ? party.contacts as Array<PartyPerson | null> : []).flatMap(c => (c ? [c] : []));
+const isNamed = (person: PartyPerson, wanted: string): boolean => [text(person.name), `${text(person.name)} (${text(person.role)})`].some(known => compactSearchText(known) === wanted);
+
 /** Whether this is the party's name or that of one of its contact people, however it is spelled */
 export function isPartyPerson(party: PartyRecord, name: string): boolean {
-  const people = Array.isArray(party.contacts) ? party.contacts as Array<{ name?: unknown; role?: unknown } | null> : [];
-  const names = [party.name, party.contactName, ...people.flatMap(c => [c?.name, `${text(c?.name)} (${text(c?.role)})`])];
   const wanted = compactSearchText(name);
-  return wanted !== '' && names.some(known => compactSearchText(known) === wanted);
+  return wanted !== '' && ([party.name, party.contactName].some(known => compactSearchText(known) === wanted) || peopleOf(party).some(person => isNamed(person, wanted)));
+}
+
+/** Whether a contact person of the party has this name and this phone: their own number, or one of the field that is nobody else's */
+export function isPartyPersonWithPhone(party: PartyRecord, name: string, phone: string): boolean {
+  if (!isPartyPerson(party, name)) return false;
+  const wanted = compactSearchText(name);
+  const keysOf = (people: PartyPerson[]) => partyPhoneKeys({ contacts: people });
+  const own = keysOf(peopleOf(party).filter(person => isNamed(person, wanted)));
+  const others = keysOf(peopleOf(party).filter(person => !isNamed(person, wanted)));
+  const field = partyPhoneKeys({ phone: party.phone });
+  return [...partyPhoneKeys({ phone })].some(key => own.has(key) || (field.has(key) && !others.has(key)));
 }
 
 export interface LeadPartyDifference {
@@ -87,7 +106,7 @@ export function leadPartyDifferences(lead: LeadIdentity, party: PartyRecord): Le
   const ours = partyPhoneKeys({ phone: lead.phone });
   const theirs = new Set([...partyPhoneKeys(party), ...sharedNumberKeys(party)]);
   if (ours.size > 0 && ![...ours].some(key => theirs.has(key))) {
-    differences.push({ label: 'تلفن', lead: toPersianDigits(text(lead.phone)), party: toPersianDigits(text(party.phone)) || 'ثبت نشده' });
+    differences.push({ label: 'تلفن', lead: toPersianDigits(text(lead.phone)), party: toPersianDigits(partyNumbersOf(party).join(', ')) || 'ثبت نشده' });
   }
   return differences;
 }

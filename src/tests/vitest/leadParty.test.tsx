@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LeadPartyDialog } from '../../components/crm/LeadPartyDialog';
 import { useLeadPartyQuestion } from '../../hooks/crm/useLeadPartyQuestion';
-import { LEAD_PARTY_QUESTION_CODE, leadPartyDifferences, type LeadPartyDecision } from '../../lib/customers/leadParty';
+import { isPartyPersonWithPhone, LEAD_PARTY_QUESTION_CODE, leadPartyDifferences, type LeadPartyDecision } from '../../lib/customers/leadParty';
 import { partyFieldsOfContacts, partyFormContacts } from '../../lib/customers/partyContacts';
-import { PartyIndex } from '../../lib/customers/partyMatch';
+import { partyNumbersOf, PartyIndex } from '../../lib/customers/partyMatch';
 import { separateParty } from '../../lib/customers/separateParty';
 
 /** Full review fixes, package 8, piece 1: who a sales file belongs to, and the numbers the party form shows and saves */
@@ -38,7 +38,29 @@ describe('leadPartyDifferences', () => {
   });
 });
 
+describe('the people and numbers of a party', () => {
+  const office = { name: 'دفتر', phone: '02144444444, 09121111111', contacts: [{ name: 'علی', phone: '09121111111' }, { name: 'رضا', role: 'فروش', phone: '09123333333' }, { name: 'سارا', phone: '12' }] };
+  it('a person counts with their own number or one of the field that is nobody else\'s', () => {
+    expect(isPartyPersonWithPhone(office, 'رضا', '+989123333333')).toBe(true);
+    expect(isPartyPersonWithPhone(office, 'علی', '02144444444')).toBe(true);
+    expect(isPartyPersonWithPhone(office, 'علی', '09123333333')).toBe(false);
+    expect(isPartyPersonWithPhone(office, 'رضا', '09121111111')).toBe(false);
+    expect(isPartyPersonWithPhone(office, 'مینا', '02144444444')).toBe(false);
+  });
+  it('every number is listed once, an extension kept alone is not a number', () => {
+    expect(partyNumbersOf(office)).toEqual(['02144444444', '09121111111', '09123333333']);
+  });
+});
+
 describe('the contact lines of the party form', () => {
+  it('shows a contact name that only its field holds, and an extension kept as a phone is not a second number', () => {
+    expect(partyFormContacts({ contactName: 'علی', contacts: [{ id: '1', name: '', phone: '09121111111', isPrimary: true }] }).map(c => c.name)).toEqual(['علی']);
+    expect(partyFormContacts({ contactName: 'علی', contacts: [{ id: '1', name: 'رضا', isPrimary: true }] }).map(c => c.name)).toEqual(['رضا', 'علی']);
+    expect(partyFormContacts({ contactName: '(خرید)', contacts: [{ id: '1', name: '', role: 'خرید' }] })).toHaveLength(1);
+    const line = { phone: '02144444444, 12', contacts: [{ id: '1', name: 'الف', phone: '02144444444' }, { id: '2', name: 'ب', phone: '12' }] };
+    expect(partyFormContacts(line)).toHaveLength(2);
+    expect(partyFieldsOfContacts(partyFormContacts(line)).phone).toBe('02144444444, 12');
+  });
   it('shows a number that only the phone field holds, once', () => {
     expect(partyFormContacts(party).map(c => c.phone)).toEqual(['09121111111', '09122222222']);
     expect(partyFormContacts({ contactName: 'علی', phone: '09121111111, 02144444444' }).map(c => [c.name ?? '', c.phone])).toEqual([['علی', '09121111111'], ['', '02144444444']]);
@@ -92,6 +114,21 @@ describe('the question window', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ادامه' }));
     await waitFor(() => expect(onDone).toHaveBeenCalledWith('saved'));
     expect(send.mock.calls[1]).toEqual([{ choice: 'separate', seenPartyIds: [5] }]);
+  });
+
+  it('a second question of the same save keeps what was said to the first', async () => {
+    const second = Object.assign(new Error('ask'), { ...refused, details: { ...question, candidates: [{ id: 8, name: 'شرکت الف', contactName: '', phone: '09121111111, +390212345', by: 'phone' as const }] } });
+    const send = vi.fn().mockRejectedValueOnce(refused).mockRejectedValueOnce(second).mockResolvedValueOnce('saved');
+    const onDone = open(send);
+    fireEvent.click(await screen.findByLabelText(/مشتری تازه است/));
+    fireEvent.click(screen.getByRole('button', { name: 'ادامه' }));
+    const option = await screen.findByLabelText(/همان «شرکت الف» است/);
+    // each number is read apart
+    expect(option.closest('label')?.textContent).toMatch(/۰۹۱۲۱۱۱۱۱۱۱\u2069، \u2066\+۳۹۰۲۱۲۳۴۵/);
+    fireEvent.click(screen.getByLabelText(/مشتری تازه است/));
+    fireEvent.click(screen.getByRole('button', { name: 'ادامه' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('saved'));
+    expect(send.mock.calls[2]).toEqual([{ choice: 'separate', seenPartyIds: [5, 8] }]);
   });
 
   it('closing the question saves nothing, and any other error is passed on', async () => {

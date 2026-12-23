@@ -1,10 +1,13 @@
 import { useId, useState, type FormEvent } from 'react';
 import { LEAD_PARTY_REASON_LABELS } from '../../lib/customers/leadParty';
 import type { OpenLeadPartyQuestion } from '../../hooks/crm/useLeadPartyQuestion';
-import { formatPersianPhone, toPersianDigits } from '../../utils';
+import { phoneNumbersOf } from '../../lib/customers/partyMatch';
+import { toPersianDigits } from '../../utils';
 import { DialogLayer } from '../common/DialogLayer';
 
 const NEW_PARTY = 'new';
+/** Each number apart and as written, left to right inside the Persian line */
+const phoneText = (phone: string): string => phoneNumbersOf(phone).map(number => `\u2066${toPersianDigits(number)}\u2069`).join('، ');
 
 /**
  * Full review fixes, package 8: the seller says which party a sales file belongs to. Nothing is chosen beforehand, because
@@ -24,7 +27,7 @@ export function LeadPartyDialog({ question, differences, onAnswer }: OpenLeadPar
     ...candidates.map(c => ({
       value: String(c.id),
       title: `${linked ? 'همین' : 'همان'} «${c.name}» است`,
-      detail: [c.contactName && c.contactName !== c.name ? toPersianDigits(c.contactName) : '', c.phone ? formatPersianPhone(c.phone) : 'بدون تلفن', linked ? '' : LEAD_PARTY_REASON_LABELS[c.by]].filter(Boolean).join(' • '),
+      detail: [c.contactName && c.contactName !== c.name ? toPersianDigits(c.contactName) : '', phoneText(c.phone) || 'بدون تلفن', linked ? '' : LEAD_PARTY_REASON_LABELS[c.by]].filter(Boolean).join(' • '),
     })),
     { value: NEW_PARTY, title: 'مشتری تازه است', detail: 'یک طرف حساب جدا با حساب خودش ساخته می‌شود.' },
   ];
@@ -44,7 +47,7 @@ export function LeadPartyDialog({ question, differences, onAnswer }: OpenLeadPar
           </table>
         ) : (
           <p className="text-xs text-slate-600">
-            پرونده برای «{[who.name, who.phone && formatPersianPhone(who.phone)].filter(Boolean).join('، ')}» است و فقط بخشی از آن با {candidates.length > 1 ? 'این طرف حساب‌ها' : 'این طرف حساب'} یکی است. فاکتور و مانده به حساب کسی می‌رود که این‌جا انتخاب می‌کنید.
+            پرونده برای «{[who.name, phoneText(who.phone)].filter(Boolean).join('، ')}» است و فقط بخشی از آن با {candidates.length > 1 ? 'این طرف حساب‌ها' : 'این طرف حساب'} یکی است. فاکتور و مانده به حساب کسی می‌رود که این‌جا انتخاب می‌کنید.
           </p>
         )}
         <fieldset className="space-y-2">

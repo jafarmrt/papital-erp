@@ -139,6 +139,15 @@ export function partyPhoneKeys(party: Pick<PartyIdentity, 'phone' | 'contacts'>)
   return new Set(fields.flatMap(field => [...phoneNumbersOf(field).map(numberKey), phoneMatchKey(field)]).filter(Boolean));
 }
 
+/** Every number of a party as written, once: those of the phone field, then those only a contact person has */
+export function partyNumbersOf(party: Pick<PartyIdentity, 'phone' | 'contacts'>): string[] {
+  const contacts = Array.isArray(party.contacts) ? party.contacts as Array<{ phone?: unknown } | null> : [];
+  const field = phoneNumbersOf(party.phone);
+  const people = contacts.flatMap(c => phoneNumbersOf(String(c?.phone ?? ''))).filter(number => digitsIn(number) >= OWN_NUMBER_MIN_DIGITS);
+  const seen = new Set<string>();
+  return [...field, ...people].filter(number => !seen.has(numberIdentity(number)) && seen.add(numberIdentity(number)));
+}
+
 /** Two sets of numbers disagree when both have one and none is common */
 function phonesDisagree(a: Set<string>, b: Set<string>): boolean {
   return a.size > 0 && b.size > 0 && ![...a].some(key => b.has(key));

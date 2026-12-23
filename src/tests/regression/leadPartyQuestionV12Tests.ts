@@ -3,7 +3,9 @@ import { and, desc, eq, inArray, like } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, crmActivities, crmLeads, crmLeadStageHistory, customers } from '../../db/schema.js';
+import { resolveSiteCustomer } from '../../services/storefront/storefrontCustomer.js';
 import { findActiveCustomerByPhone } from '../../services/customers/customerIdentity.js';
+import { namesakeCustomerName } from '../../lib/customers/partyMatch.js';
 import { LEAD_PARTY_QUESTION_CODE, type LeadPartyQuestion } from '../../lib/customers/leadParty.js';
 
 /**
@@ -12,6 +14,7 @@ import { LEAD_PARTY_QUESTION_CODE, type LeadPartyQuestion } from '../../lib/cust
  * phone field and the contact people of a party stay in step, and every number of a party finds it. Each case is red on the
  * code before it.
  */
+const SHARED_NUMBER_NOTE = 'تلفن مشترک';
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
 interface Body {
   id: number; customerId: number | null; notes?: string; code?: string; details?: LeadPartyQuestion; error?: string;
@@ -100,7 +103,7 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
 
     const sharedPhone = await lead({ company: `company ${tag}`, phone: mobile(1), partyDecision: { choice: 'separate', seenPartyIds: [first.id] } });
     const third = await stored(Number(sharedPhone.body.customerId));
-    expect(problems, 'a new party on a shared phone', [third?.name, third?.phone, String(third?.notes).includes('تلفن مشترک')], [`company ${tag}`, '', true]);
+    expect(problems, 'a new party on a shared phone', [third?.name, third?.phone, String(third?.notes).includes(SHARED_NUMBER_NOTE)], [`company ${tag}`, '', true]);
     const thirdAgain = await lead({ company: `company ${tag}`, phone: mobile(1) });
     expect(problems, 'the party on the shared phone again', [thirdAgain.status, thirdAgain.body.customerId], [201, third?.id]);
     const [audit] = await orm.select({ details: activityLogs.details }).from(activityLogs)
@@ -121,6 +124,11 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     expect(problems, 'the holder picked', [picked.status, picked.body.customerId], [201, holder.id]);
     const byId = await lead({ ...body, customerId: named.id });
     expect(problems, 'a party chosen from the list', [byId.status, byId.body.customerId], [201, named.id]);
+    // the name a new party would get is taken by one that has another phone by now
+    const renamed = await party({ name: 'renamed', phone: mobile(4) });
+    await orm.update(customers).set({ name: namesakeCustomerName(named.name, mobile(3)) }).where(eq(customers.id, renamed.id));
+    const taken = await lead({ customerName: named.name, phone: mobile(3), partyDecision: { choice: 'separate', seenPartyIds: [named.id] } });
+    expect(problems, 'a name that is taken', [taken.status, taken.body.code], [422, 'CRM_PARTY_NAME_TAKEN']);
     return 'both parties shown, a stale answer asked again, a party picked from the list linked at once';
   });
 
@@ -130,6 +138,17 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     expect(problems, 'the contact person', [person.status, person.body.customerId], [201, gallery.id]);
     const phoneOnly = await lead({ phone: mobile(2) });
     expect(problems, 'only a phone', [phoneOnly.status, phoneOnly.body.customerId], [201, gallery.id]);
+    // the number of another person of the party is not this person's
+    await orm.update(customers).set({ contacts: [...(gallery.contacts as object[]), { id: '2', name: `sara ${tag}`, phone: mobile(3) }] }).where(eq(customers.id, gallery.id));
+    expect(problems, 'the number of a colleague', asked(await lead({ customerName: `maryam ${tag}`, phone: mobile(3) })), [[gallery.id, 'phone']]);
+
+    // two older parties share a number: a new customer who gave only that number is found again by it
+    const twin = await party({ name: 'twin', phone: mobile(2) });
+    const phoneQuestion = await lead({ phone: mobile(2) });
+    expect(problems, 'a phone of two parties', asked(phoneQuestion), [[gallery.id, 'phone'], [twin.id, 'phone']]);
+    const made = await lead({ phone: mobile(2), partyDecision: { choice: 'separate', seenPartyIds: [gallery.id, twin.id] } });
+    const again = await lead({ phone: mobile(2) });
+    expect(problems, 'the party of the phone alone again', [made.status, again.status, again.body.customerId], [201, 201, made.body.customerId]);
     return 'the first and the last number of the field both find the party';
   });
 
@@ -147,6 +166,13 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     if (separate.status !== 200 || !separate.body.customer || separate.body.customer.id === owner.id || now.customerId !== separate.body.customer.id) {
       problems.push(`a new party in place of the linked one: ${separate.status} ${JSON.stringify(separate.body).slice(0, 200)}`);
     }
+    // the file is linked to one party but names a second one: the answer to the next question wins over the link
+    const second = await party({ name: 'second', phone: mobile(4) });
+    const [linkedFile] = await orm.insert(crmLeads).values({ title: `chain ${tag}`, customerId: owner.id, customerName: second.name, phone: mobile(5), stage: 'lead', status: 'active' }).returning();
+    const convertAs = (partyDecision: object) => send('post', `/api/crm/leads/${linkedFile.id}/convert-to-customer`, { partyDecision });
+    expect(problems, 'not the linked one', asked(await convertAs({ choice: 'separate', seenPartyIds: [owner.id] })), [[second.id, 'name']]);
+    const other = await convertAs({ choice: 'same', partyId: second.id });
+    expect(problems, 'the second party in place of the linked one', [other.status, other.body.customer?.id], [200, second.id]);
     const edited = await lead({ customerName: `other ${tag}`, phone: mobile(3) });
     expect(problems, 'an edit to the phone of another party', asked(await send('put', `/api/crm/leads/${edited.body.id}`, { customerId: '', phone: mobile(1) })), [[owner.id, 'phone'], [edited.body.customerId, 'name']]);
     return 'a stage move kept the file without a party, the conversion asked, and a wrong link was replaced by a new party';
@@ -163,6 +189,10 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     await send('put', `/api/customers/${p.id}`, { contacts: [{ ...person, phone: mobile(3) }], phone: mobile(3), contactName: person.name, version: now.version });
     now = await stored(p.id);
     expect(problems, 'fields the form sent', [now.phone, now.contactName], [mobile(3), person.name]);
+    // a party without contact people keeps the numbers of its field when only people are sent
+    const old = await party({ name: 'old', phone: `${mobile(7)}, ${mobile(8)}` });
+    await send('put', `/api/customers/${old.id}`, { contacts: [{ id: '1', name: 'x', phone: mobile(7), isPrimary: true }], version: old.version });
+    expect(problems, 'the numbers of an older party', (await stored(old.id)).phone, `${mobile(7)}, ${mobile(8)}`);
     const noName = await send('post', '/api/customers', { name: `role only ${tag}`, contacts: [{ id: '1', name: '', role: 'buyer', phone: mobile(5), isPrimary: true }] });
     expect(problems, 'a contact with a role and no name', [noName.status, (await stored(noName.body.id)).contactName], [200, '']);
     return 'the fields followed the contact people, by the server and by the form';
@@ -171,6 +201,12 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
   await run('reg_party_every_number_v12', 'each number of a party finds it and is refused to another party; an older shared number does not stop an edit', async ({ mobile, party, stored, send, tag, problems }) => {
     const p = await party({ name: 'office', phone: `${mobile(1)}, ${mobile(2)}`, contacts: [{ id: '1', name: 'a', phone: mobile(1), isPrimary: true }, { id: '2', name: 'b', phone: mobile(3) }] });
     for (const n of [1, 2, 3]) expect(problems, `number ${n}`, (await findActiveCustomerByPhone(mobile(n)))?.id, p.id);
+    // an order of the shop or of the site names its buyer by the phone (TD-703), and two parties never hold one phone (TD-419)
+    const buyer = { name: `buyer ${tag}`, city: '', address: '' };
+    for (const n of [1, 3]) {
+      const site = await orm.transaction(tx => resolveSiteCustomer(tx, 'test', { ...buyer, phone: mobile(n) }));
+      expect(problems, `a site order with number ${n}`, site.id, p.id);
+    }
     const taken = await send('post', '/api/customers', { name: `second ${tag}`, contacts: [{ id: '1', name: 'c', phone: mobile(1), isPrimary: true }, { id: '2', name: 'd', phone: mobile(6) }] });
     expect(problems, 'the first number at another party', taken.status, 400);
     // a party whose whole field is the number keeps its orders, although an older party has it among others

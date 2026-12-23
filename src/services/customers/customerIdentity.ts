@@ -4,7 +4,7 @@ import { customers } from '../../db/schema.js';
 import { ADVISORY_LOCK_KEYS } from '../../lib/advisoryLock.js';
 import { BadRequestError } from '../../errors/customErrors.js';
 import { customerNameKey, namesakeCustomerName, numberKey, PartyIndex, partyPhoneKeys, phoneNumbersOf } from '../../lib/customers/partyMatch.js';
-import { phoneDigitsSql } from '../../lib/search/phoneMatchKey.js';
+import { partyPhoneDigitsSql } from '../../lib/search/phoneMatchKey.js';
 import { compactFoldedSearchSql } from '../../lib/search/searchSql.js';
 import { compactSearchText } from '../../lib/search/searchText.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
@@ -20,9 +20,9 @@ type CustomerRow = typeof customers.$inferSelect;
  * Full review fixes, package 8: a party that may hold one of these numbers, in its phone field or at a contact person. It
  * only narrows the rows (the digits may span two neighbouring numbers); `partyPhoneKeys` decides.
  */
-function mayHoldNumber(keys: Iterable<string>): SQL | undefined {
-  const [field, people] = [phoneDigitsSql(customers.phone), phoneDigitsSql(sql`${customers.contacts}::text`)];
-  return or(...[...keys].map(key => sql`(${field} LIKE ${`%${key}%`} OR ${people} LIKE ${`%${key}%`})`));
+function mayHoldNumber(keys: ReadonlySet<string>): SQL | undefined {
+  if (keys.size === 0) return undefined;
+  return sql`${partyPhoneDigitsSql(customers.phone, customers.contacts)} LIKE ANY(ARRAY[${sql.join([...keys].map(key => sql`${`%${key}%`}`), sql`, `)}]::text[])`;
 }
 
 /**
@@ -74,7 +74,8 @@ export async function assertPartyNumbersAvailable(party: PartyNumbers, db: DbExe
 export async function findPartyCandidates(who: { name: string; phone?: string | null }, db: DbExecutor): Promise<PartyIndex<CustomerRow>> {
   const spelling = compactSearchText(who.name);
   const conditions = [
-    customerNameKey(who.name) ? customerNameKeyCondition(who.name) : undefined,
+    // the name of a namesake made separate too, so a new party that would take it is told so
+    ...(customerNameKey(who.name) ? [who.name, ...phoneNumbersOf(who.phone).map(number => namesakeCustomerName(who.name, number))].map(customerNameKeyCondition) : []),
     spelling ? sql`${compactFoldedSearchSql(customers.name)} = ${spelling}` : undefined,
     mayHoldNumber(partyPhoneKeys({ phone: who.phone })),
   ];

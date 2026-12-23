@@ -21,6 +21,7 @@ import { pickListServerSearchUrl } from '../lib/permissions/pickListCap';
 import { boardCapNotice } from '../lib/crm/crmListPages';
 import { leadProformaState } from '../lib/crm/leadProformaState';
 import { leadPartyDifferences, leadPartyName, type LeadPartyDecision } from '../lib/customers/leadParty';
+import { partyNumbersOf } from '../lib/customers/partyMatch';
 import { canIssueLeadProforma } from '../lib/crm/leadProformaRule';
 import { CRMFunnelReport } from '../components/crm/CRMFunnelReport';
 import { LostReasonDialog } from '../components/crm/LostReasonFields';
@@ -115,11 +116,13 @@ export default function CRMPage({ user }: { user: any }) {
     const res = await crm.sendWithPartyAnswer(convert);
     const party = res?.customer;
     if (!res || !party || answered) return res;
-    const differences = leadPartyDifferences(lead, party);
+    // the file as the server has it now, which a colleague may have edited since this list was read
+    const file = res.lead ?? lead;
+    const differences = leadPartyDifferences(file, party);
     if (differences.length === 0) return res;
     const decision = await crm.askParty({
-      who: { name: leadPartyName(lead), phone: lead.phone || '' },
-      candidates: [{ id: party.id, name: party.name, contactName: party.contactName || '', phone: party.phone || '', by: 'linked' }],
+      who: { name: leadPartyName(file), phone: file.phone || '' },
+      candidates: [{ id: party.id, name: party.name, contactName: party.contactName || '', phone: partyNumbersOf(party).join(', '), by: 'linked' }],
     }, differences);
     if (!decision) return null;
     return decision.choice === 'same' ? res : crm.sendWithPartyAnswer(convert, decision);

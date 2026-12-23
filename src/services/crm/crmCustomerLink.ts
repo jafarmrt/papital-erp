@@ -4,9 +4,9 @@ import { customers } from '../../db/schema.js';
 import { ConflictError, ValidationError } from '../../errors/customErrors.js';
 import { systemNowUtcIso } from '../../lib/businessClock.js';
 import {
-  isPartyPerson, LEAD_PARTY_QUESTION_CODE, leadPartyName, type LeadPartyCandidate, type LeadPartyDecision, type LeadPartyQuestion, type LeadPartyReason,
+  isPartyPersonWithPhone, LEAD_PARTY_QUESTION_CODE, leadPartyName, type LeadPartyCandidate, type LeadPartyDecision, type LeadPartyQuestion, type LeadPartyReason,
 } from '../../lib/customers/leadParty.js';
-import { partyPhoneKeys, type PartyIndex } from '../../lib/customers/partyMatch.js';
+import { partyNumbersOf, partyPhoneKeys, type PartyIndex } from '../../lib/customers/partyMatch.js';
 import { separateParty, sharedNumberKeys, withoutSharedNumbers } from '../../lib/customers/separateParty.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { logActivity } from '../../lib/auditLogger.js';
@@ -78,7 +78,7 @@ function candidatesOf(index: PartyIndex<CustomerRow>, who: { name: string; phone
   const candidates = new Map<number, LeadPartyCandidate>();
   for (const [parties, by] of found) {
     for (const party of parties) {
-      if (!candidates.has(party.id)) candidates.set(party.id, { id: party.id, name: party.name, contactName: party.contactName ?? '', phone: party.phone ?? '', by });
+      if (!candidates.has(party.id)) candidates.set(party.id, { id: party.id, name: party.name, contactName: party.contactName ?? '', phone: partyNumbersOf(party).join(', '), by });
     }
   }
   return [...candidates.values()];
@@ -88,13 +88,20 @@ function candidatesOf(index: PartyIndex<CustomerRow>, who: { name: string; phone
  * The party the file says by itself: its name and phone together (`matchParty`), a contact person of the party that has the
  * phone, or the one party of a file that carries only a phone. Null when a person has to say, undefined when there is none.
  */
-function certainParty(index: PartyIndex<CustomerRow>, who: { name: string; phone: string }, input: { named: boolean; company: string }): CustomerRow | null | undefined {
+function certainParty(index: PartyIndex<CustomerRow>, who: { name: string; phone: string }, input: { named: boolean; company: string; phone: string }): CustomerRow | null | undefined {
+  if (!input.named) {
+    // the party that «a new customer» made for this very number before, though the number stayed with another party
+    const keys = [...partyPhoneKeys({ phone: input.phone })];
+    const made = index.byName(who.name).filter(party => keys.some(key => partyPhoneKeys(party).has(key) || sharedNumberKeys(party).has(key)));
+    if (made.length === 1) return made[0];
+    const all = index.byPhone(input.phone);
+    return all.length > 1 ? null : all.at(0);
+  }
   const holders = index.byPhone(who.phone);
-  if (!input.named) return holders.length > 1 ? null : holders.at(0);
   const match = index.match(who);
   if (match.kind === 'new') return undefined;
   if (match.kind === 'same') return match.party;
-  const asPerson = input.company ? [] : holders.filter(party => isPartyPerson(party, who.name));
+  const asPerson = input.company ? [] : holders.filter(party => isPartyPersonWithPhone(party, who.name, who.phone));
   return match.kind === 'ask' && match.by === 'phone' && asPerson.length === 1 && holders.length === 1 ? asPerson[0] : null;
 }
 
@@ -144,7 +151,9 @@ export async function linkCustomerForLead(input: CrmLeadPartyInput, db: DbExecut
 
   const sawParty = (id: number) => decision?.choice === 'separate' && decision.seenPartyIds.includes(id);
   const explicitId = input.customerId ? Number(input.customerId) : 0;
-  if (explicitId > 0 && !sawParty(explicitId)) {
+  // an answer that names another party takes the place of the linked one
+  const answeredOther = decision?.choice === 'same' && decision.partyId !== explicitId;
+  if (explicitId > 0 && !sawParty(explicitId) && !answeredOther) {
     const [byId] = await db.select().from(customers).where(and(eq(customers.id, explicitId), eq(customers.isDeleted, 0))).limit(1);
     if (byId) return linkTo(byId, [nameDifference(byId, cCompany), phoneDifference(byId, cPhone)]);
   }
@@ -164,7 +173,7 @@ export async function linkCustomerForLead(input: CrmLeadPartyInput, db: DbExecut
     const seenAll = decision?.choice === 'separate' && candidates.every(c => sawParty(c.id));
     if (!seenAll) {
       const chosen = decision?.choice === 'same' && candidates.some(c => c.id === decision.partyId) ? index.byId(decision.partyId) : undefined;
-      const party = chosen ?? certainParty(index, { name: who.name, phone }, { named: named !== '', company: cCompany });
+      const party = chosen ?? certainParty(index, { name: who.name, phone }, { named: named !== '', company: cCompany, phone: cPhone });
       if (party === null) throw askWhichParty({ who: { name: named, phone: cPhone }, candidates });
       if (party) return linkTo(party, [nameDifference(party, cCompany), phoneDifference(party, cPhone)]);
     }

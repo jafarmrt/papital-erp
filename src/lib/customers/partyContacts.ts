@@ -124,21 +124,28 @@ export function partyContactsAfter(
 const peopleOf = (contacts: unknown): PartyContact[] => (Array.isArray(contacts) ? contacts as Array<PartyContact | null> : []).flatMap(c => (c ? [c] : []));
 /** The numbers of a phone field that none of these people has */
 const numbersWithoutPerson = (phone: string | null | undefined, people: readonly PartyContact[]): string[] => {
-  const held = new Set(people.flatMap(c => phoneNumbersOf(c.phone)).map(numberIdentity));
+  // read apart and joined: an extension kept as a person's own phone is part of the number before it in the field
+  const held = new Set([...people.flatMap(c => phoneNumbersOf(c.phone)), ...phoneNumbersOf(people.map(c => text(c.phone)).join(', '))].map(numberIdentity));
   return phoneNumbersOf(phone).filter(number => !held.has(numberIdentity(number)));
 };
 
 /**
  * Full review fixes, package 8: the contact lines the party form opens with. A number that only the phone field holds gets a
- * line of its own, so the form shows every number the party has and none is lost or kept unseen when it is saved.
+ * line of its own, and a contact name that only its field holds goes to the person without a name (the primary one first) or
+ * to its own line, so the form shows all the party has and nothing is lost or kept unseen when it is saved.
  */
 export function partyFormContacts(party: { contactName?: string | null; phone?: string | null; contacts?: unknown }): PartyContact[] {
-  const people = peopleOf(party.contacts);
-  if (people.length === 0) {
+  const saved = peopleOf(party.contacts);
+  if (saved.length === 0) {
     const [first = '', ...others] = phoneNumbersOf(party.phone);
     return [{ id: '1', name: text(party.contactName), phone: first, isPrimary: true }, ...others.map((phone, i) => ({ id: String(i + 2), phone, isPrimary: false }))];
   }
-  const ids = new Set(people.map(c => c.id));
+  const ids = new Set(saved.map(c => c.id));
+  const contactName = text(party.contactName);
+  const isShown = contactName === '' || saved.some(c => [text(c.name), `${text(c.name)} (${text(c.role)})`.trim()].includes(contactName));
+  const nameless = isShown ? undefined : saved.find(c => c.isPrimary && !text(c.name)) ?? saved.find(c => !text(c.name));
+  const people = saved.map(c => (c === nameless ? { ...c, name: contactName } : c));
+  if (!isShown && !nameless) people.push({ id: ids.has('contact-name') ? 'contact-name-' : 'contact-name', name: contactName, phone: '', isPrimary: false });
   return [...people, ...numbersWithoutPerson(party.phone, people).map((phone, i) => {
     let id = `phone-${i + 1}`;
     while (ids.has(id)) id = `${id}-`;
@@ -186,7 +193,7 @@ export function partyContactFieldsAfter(
   const contacts = [...sent.contacts];
   const before = peopleOf(party.contacts);
   const fields = partyFieldsOfContacts(contacts, party.contactName);
-  const unseen = before.length ? numbersWithoutPerson(party.phone, [...before, ...contacts]) : [];
+  const unseen = numbersWithoutPerson(party.phone, [...before, ...contacts]);
   const hadName = before.some(c => text(c.name));
   return {
     contactName: sent.contactName !== undefined ? now.contactName || fields.contactName : fields.contactName || (hadName ? '' : now.contactName),
