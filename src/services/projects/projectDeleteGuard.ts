@@ -9,8 +9,14 @@ import { projectWipBalances } from '../accounting/projectWipBalance.js';
 import { voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
 import { AccountMappingService } from '../accounting/accountMapping.service.js';
 import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
+import { takesProjectLink } from '../../lib/transactions/documentProject.js';
 
 const LISTED = 5;
+
+const refsText = (docs: ReadonlyArray<{ refNumber: string | null }>): string => {
+  const shown = docs.slice(0, LISTED).map(d => String(d.refNumber ?? '')).join('، ');
+  return `${shown}${docs.length > LISTED ? ` و ${toPersianDigits(docs.length - LISTED)} سند دیگر` : ''}`;
+};
 
 /**
  * v10.0.172 (TD-922، تصمیم ت۴ ب فاز ۵): پروژه‌ای که تخصیص باز (TD-412)، سند زنده (هر نوع و وضعیت) یا مانده کالای در
@@ -35,7 +41,7 @@ async function projectExpenseBalance(tx: DbExecutor, projectId: number): Promise
 
 export async function assertProjectDeletable(tx: DbExecutor, project: { id: number; projectCode: string }): Promise<void> {
   await assertNoOpenAllocations(tx, project, 'حذف نمی‌شود');
-  const live = await tx.select({ refNumber: documents.refNumber })
+  const live = await tx.select({ refNumber: documents.refNumber, type: documents.type })
     .from(documents)
     .where(and(eq(documents.projectId, project.id), eq(documents.isDeleted, 0)))
     .orderBy(asc(documents.id));
@@ -45,17 +51,22 @@ export async function assertProjectDeletable(tx: DbExecutor, project: { id: numb
     const side = fin(wip).isNegative() ? 'بستانکار' : 'بدهکار';
     reasons.push(`مانده کالای در جریان ساخت ${formatPersianPrice(fin(wip).abs().toString(), 'IRR', 0)} ${side}`);
   }
-  if (live.length > 0) {
-    const shown = live.slice(0, LISTED).map(d => String(d.refNumber ?? '')).join('، ');
-    reasons.push(`سند انبار یا فروش ${shown}${live.length > LISTED ? ` و ${toPersianDigits(live.length - LISTED)} سند دیگر` : ''}`);
-  }
+  // v12: a sales document is only linked to the project, so it is taken off it, never voided for the delete
+  const sales = live.filter(d => takesProjectLink(d.type));
+  const others = live.filter(d => !takesProjectLink(d.type));
+  if (others.length > 0) reasons.push(`سند انبار یا برگشت از فروش ${refsText(others)}`);
+  if (sales.length > 0) reasons.push(`فاکتور یا پیش‌فاکتور ${refsText(sales)}`);
   // v11 tool 5: an expense booked on the project (a treasury, petty cash or colleague expense line with the project as its
   // detail) keeps it, as the project summary reads it; a voided one nets to zero with its reversal
   const expense = await projectExpenseBalance(tx, project.id);
   if (expense) reasons.push(`هزینهٔ ثبت‌شده روی پروژه ${formatPersianPrice(fin(expense).abs().toString(), 'IRR', 0)}`);
   if (reasons.length === 0) return;
+  const steps = [
+    ...(sales.length > 0 ? ['فاکتورها را در صفحهٔ همین پروژه با دکمهٔ «جدا کردن از پروژه» از آن جدا کنید (خود فاکتور باطل نمی‌شود)'] : []),
+    ...(others.length > 0 || wip || expense ? [`${others.length > 0 || expense || sales.length === 0 ? 'سندها را باطل کنید و ' : ''}مانده را با سند اصلاحی ببندید`] : []),
+  ];
   throw new ConflictError(
-    `پروژه «${project.projectCode}» حذف نمی‌شود: ${reasons.join('؛ ')}. سندها را باطل کنید و مانده را با سند اصلاحی ببندید، یا پروژه را «لغو» کنید.`,
+    `پروژه «${project.projectCode}» حذف نمی‌شود: ${reasons.join('؛ ')}. ${steps.join('، ')}، یا پروژه را «لغو» کنید.`,
     { wipBalance: wip ?? null, documentRefs: live.map(d => String(d.refNumber ?? '')) },
     'PROJECT_HAS_LEDGER_ITEMS',
   );

@@ -110,7 +110,7 @@ export const PAGE_ACCESS = {
   '/audit': { gate: anyOf('audit.view'), api: ['GET /api/documents/audit-items', 'GET /api/documents', 'GET /api/documents/:id', 'GET /api/documents/next-ref', 'GET /api/items/options'] },
   '/crm': { gate: anyOf('crm.view'), api: ['GET /api/crm/leads', 'GET /api/items/options', 'GET /api/customers/:id/documents'] },
   '/customers': { gate: anyOf('customers.view'), api: ['GET /api/customers', 'GET /api/customers/:id/documents'] },
-  '/invoices/create': { gate: anyOf('documents.create'), api: DOCUMENT_ENTRY },
+  '/invoices/create': { gate: anyOf('documents.create'), api: [...DOCUMENT_ENTRY, 'GET /api/projects/options'] },
   '/projects': { gate: anyOf('projects.view'), api: ['GET /api/projects', 'GET /api/items/options'] },
   // v10.2.1 (10.2 package 2, review U1): a project's own page, one tab of five in its address
   '/projects/:projectId/:tab?': { gate: anyOf('projects.view'), api: ['GET /api/projects/:id', 'GET /api/projects/:id/steps', 'GET /api/items/options'] },

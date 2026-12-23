@@ -42,6 +42,10 @@ export interface InvoiceListDocument {
   partyId?: number | null;
   buyer_phone?: string | null;
   buyer_city?: string | null;
+  /** v12: the production project of a sales document; its name comes with the document's own record only */
+  projectId?: number | null;
+  projectCode?: string | null;
+  projectTitle?: string | null;
   notes?: string;
   items?: InvoiceListLine[];
   itemsCount?: number;
