@@ -18,6 +18,7 @@ import { RialEquivalent } from '../common/RialEquivalent';
 import { rowKeyOf, withFreshRowKeys, withRowKey, type KeyedRow } from '../../lib/rowKey';
 import { voucherRowCurrencyRate } from '../../lib/accounting/voucherFormCurrency';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { controlAccountRefusalMessage } from '../../lib/accounting/controlAccounts';
 import { ControlAccountNotice, useControlAccountRows } from './vouchers/ControlAccountNotice';
 
@@ -116,6 +117,7 @@ export function VoucherCorrectionModal({
   // v11 phase 6.1b (M3): a replacement row on a control account needs «اصلاح حساب کنترلی»; the correction reason is its reason
   const control = useControlAccountRows(items.map(it => it.accountId), isOpen && !!voucher);
 
+  const close = useAskBeforeClose(onClose, { date, reason, newDescription, items, headerRate }, { open: isOpen });
   if (!isOpen || !voucher) return null;
 
   const handleAddItem = () => {
@@ -216,7 +218,7 @@ export function VoucherCorrectionModal({
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-      <DialogLayer onClose={onClose} disabled={isSubmitting} />
+      <DialogLayer onClose={close} disabled={isSubmitting} />
       <div className="bg-white dark:bg-slate-850 w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[92vh] overflow-hidden">
         
         {/* Modal Header */}
@@ -238,7 +240,7 @@ export function VoucherCorrectionModal({
             </div>
           </div>
           <button aria-label="بستن"
-            onClick={onClose}
+            onClick={close}
             className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg transition cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -493,7 +495,7 @@ export function VoucherCorrectionModal({
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
             >
               انصراف

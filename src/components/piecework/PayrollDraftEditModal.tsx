@@ -11,6 +11,7 @@ import { EMPTY_STATUTORY_ENTRY, statutoryPayloadOf, type PayrollStatutoryEntry }
 import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { useAdvanceBalanceQuery } from '../../hooks/queries/usePayrollWindowQueries';
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
 import { PayrollRunningAccountField, runningDeductionExceedsDebt } from './PayrollRunningAccountField';
@@ -52,6 +53,7 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
     setStatutory(storedStatutoryEntry(payroll));
   }, [payroll]);
 
+  const close = useAskBeforeClose(onClose, { title, bonuses, deductions, description, advance, running, statutory }, { open: payroll !== null });
   if (!payroll) return null;
   const inputCurLbl = formatCurrencyLabel('IRR');
 
@@ -81,11 +83,11 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
   const fieldClass = 'w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 font-mono';
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
         <div className="p-5 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
           <h2 className="text-sm font-black text-slate-900">{`ویرایش فیش پیش‌نویس ${formatPersianCode(payroll.payrollNumber)}`}</h2>
-          <button type="button" onClick={onClose} aria-label="بستن" className="p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer">
+          <button type="button" onClick={close} aria-label="بستن" className="p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -113,7 +115,7 @@ export function PayrollDraftEditModal({ payroll, onClose, onSaved }: { payroll: 
             <p className="text-[10px] text-slate-500 font-bold leading-5">کارکرد و حقوق ثابت فیش همان صدور می‌ماند؛ خالص و سند پیش‌نویس فیش دوباره ساخته می‌شود.</p>
           </div>
           <div className="flex items-center justify-end gap-2 p-4 border-t border-slate-200 shrink-0">
-            <button type="button" onClick={onClose} disabled={isSaving} className="px-4 py-2 bg-slate-100 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-200 cursor-pointer disabled:opacity-50">انصراف</button>
+            <button type="button" onClick={close} disabled={isSaving} className="px-4 py-2 bg-slate-100 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-200 cursor-pointer disabled:opacity-50">انصراف</button>
             <button type="submit" disabled={isSaving || deductionsNeedDescription(deductions, description)
               || runningDeductionExceedsDebt(running, balance.current?.runningAccountDebt ?? null, Number(payroll.runningAccountDeduction || 0))} className="px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
               {isSaving ? 'در حال ذخیره...' : 'ذخیره فیش پیش‌نویس'}

@@ -1,6 +1,9 @@
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ConfirmDialogHost } from '../../components/ConfirmDialogHost';
+import { UNSAVED_CHANGES_LEAVE, UNSAVED_CHANGES_STAY } from '../../hooks/useUnsavedChangesGuard';
 import DocumentsPage from '../../pages/DocumentsPage';
 import { permissionToCreateDocument } from '../../services/documents/documentRecordRule';
 import { STOCK_PAGE_DOC_TYPES, stockPageAccess, stockPageRecordPermission } from '../../lib/documents/stockDocumentAccess';
@@ -51,7 +54,7 @@ function renderPage(role: string, permissions: string[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DocumentsPage user={user} />
+      <MemoryRouter><DocumentsPage user={user} /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -146,5 +149,19 @@ describe('stock document page offers a production receipt without a project only
     await waitFor(() => expect(fetchJson).toHaveBeenCalledWith(expect.stringContaining('/items/options?type=product'), expect.anything()));
     expect(screen.getByText(/^بهای مواد هر واحد \(/)).toBeTruthy();
     expect(submitButton().textContent).toContain('ثبت نهایی و صدور سند رسید تولید');
+  });
+
+  it('asks before the switch to a production receipt empties what is typed (full review, package 9)', async () => {
+    renderPage('workshop', ['warehouse.view', 'warehouse.in', 'warehouse.production_receipt']);
+    render(<ConfirmDialogHost />);
+    await waitFor(() => expect(typeValues()).toEqual(['receipt', 'production_receipt']));
+    fireEvent.change(screen.getByLabelText('واحد پول (ارز سند)'), { target: { value: 'USD' } });
+    fireEvent.change(typeSelect(), { target: { value: 'production_receipt' } });
+    fireEvent.click(await screen.findByText(UNSAVED_CHANGES_STAY));
+    expect(typeSelect().value).toBe('receipt');
+    await waitFor(() => expect(screen.queryByText(UNSAVED_CHANGES_LEAVE)).toBeNull());
+    fireEvent.change(typeSelect(), { target: { value: 'production_receipt' } });
+    fireEvent.click(await screen.findByText(UNSAVED_CHANGES_LEAVE));
+    await waitFor(() => expect(typeSelect().value).toBe('production_receipt'));
   });
 });

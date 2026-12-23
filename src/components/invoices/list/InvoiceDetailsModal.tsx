@@ -14,6 +14,7 @@ import { InvoiceDetailsDueDay } from './InvoiceDetailsDueDay';
 import { InvoiceDetailsProject } from './InvoiceDetailsProject';
 import { ActionMenu } from '../../ActionMenu';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeLosing } from '../../../hooks/useAskBeforeClose';
 import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
 import { PurchaseCostsModal } from '../correction/PurchaseCostsModal';
@@ -37,6 +38,7 @@ interface InvoiceDetailsModalProps {
 export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSelectedDocDetails, setSettlementDoc, printFromDetails, loadData, reload, canSettle }: InvoiceDetailsModalProps) {
   // v11 «افزودن پیوست»: the keys the server asks for this document's type and status; a reader only sees its files
   const canWriteAttachments = useHasAnyPermission(documentAttachmentWriters(selectedDocDetails.type ?? '', selectedDocDetails.status));
+  const [note, setNote] = useState('');
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   // v12: the price of a receipt whose goods are already in stock
   const mayCorrectPrice = useHasPermission(PURCHASE_CORRECTION_PERMISSION);
@@ -46,16 +48,19 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
   const [saving, setSaving] = useState(false);
   /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
   const [editing, setEditing] = useState<'project' | 'dueDay' | null>(null);
-  const editProject = useCallback((open: boolean) => setEditing(open ? 'project' : null), []);
-  const editDueDay = useCallback((open: boolean) => setEditing(open ? 'dueDay' : null), []);
+  const [rowUnsaved, setRowUnsaved] = useState(false);
+  const editProject = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'project' : null); setRowUnsaved(unsaved); }, []);
+  const editDueDay = useCallback((open: boolean, unsaved: boolean) => { setEditing(open ? 'dueDay' : null); setRowUnsaved(unsaved); }, []);
   const openedId = selectedDocDetails.id;
   const applyChange = useCallback((change: Partial<InvoiceListDocument>) => {
     setSelectedDocDetails(current => (current?.id === openedId ? { ...current, ...change } : current));
   }, [openedId, setSelectedDocDetails]);
   const rowProps = { doc: selectedDocDetails, onSavingChange: setSaving, onChanged: applyChange };
+  const askFirst = useAskBeforeLosing({ note, rowUnsaved });
+  const close = () => askFirst(() => setSelectedDocDetails(null));
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <DialogLayer onClose={() => setSelectedDocDetails(null)} disabled={saving} />
+      <DialogLayer onClose={close} disabled={saving} />
       <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
         <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/90">
@@ -93,14 +98,14 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
               ]} />
             )}
             <button disabled={saving}
-              onClick={() => printFromDetails(selectedDocDetails.id)}
+              onClick={() => askFirst(() => printFromDetails(selectedDocDetails.id))}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Printer size={15} />
               <span>چاپ فاکتور رسمی</span>
             </button>
             <button aria-label="بستن" disabled={saving}
-              onClick={() => setSelectedDocDetails(null)}
+              onClick={close}
               className="p-1.5 rounded-xl hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <X size={18} />
@@ -118,6 +123,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
           {/* Workflow Stepper in Document Details: the widget draws its own card and nothing without a running
               workflow, so it has no frame here (v10.2.0: an empty frame was left where the start box was removed) */}
           <WorkflowStepperWidget
+            onNoteChange={setNote}
             entityType="document"
             entityId={selectedDocDetails.id}
             title={`چرخه تاییدات و گردش‌کار سند شماره ${formatPersianCode(selectedDocDetails.ref_number)}`}
@@ -141,7 +147,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
         {/* Modal Footer */}
         <div className="p-3.5 bg-slate-50 border-t border-slate-200 flex justify-end">
           <button disabled={saving}
-            onClick={() => setSelectedDocDetails(null)}
+            onClick={close}
             className="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-xl text-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             بستن پنجره

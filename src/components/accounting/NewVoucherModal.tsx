@@ -17,6 +17,7 @@ import toast from 'react-hot-toast';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { postingAccountsOf } from '../../lib/accounting/postingAccount';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { useDialogEscape } from '../../lib/a11y/dialogEscapeStack';
 import { withFreshRowKeys, withoutRowKey, withRowKey, withRowKeys } from '../../lib/rowKey';
 import { CONTROL_REASON_REQUIRED_MESSAGE, controlAccountRefusalMessage } from '../../lib/accounting/controlAccounts';
@@ -298,8 +299,18 @@ export function NewVoucherModal({
   // type, reference number and attachments on screen and Alt+R / Alt+C act on the rows on screen. Before, the listener kept
   // the functions of the render that last changed a row or the description, so a date changed last went out with its old value.
   const handleGlobalKeyDown = (e: KeyboardEvent) => {
+    // the key's place too, so the Persian layout («س») saves as well
+    const isSaveKey = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 's' || e.code === 'KeyS');
+    // a key typed in a window opened over the form (the reason for a locked day) is not for the rows behind it;
+    // the calendar of the date field is a dialog that is not modal
+    const typedIn = e.target instanceof Element ? e.target.closest('[aria-modal="true"]') : null;
+    if (typedIn && !typedIn.contains(formRef.current)) {
+      // the browser's own «save page» stays off there too
+      if (isSaveKey) e.preventDefault();
+      return;
+    }
     // Check if saving shortcut: Ctrl+S or Ctrl+Enter
-    if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S' || e.key === 'Enter')) {
+    if (isSaveKey || ((e.ctrlKey || e.metaKey) && e.key === 'Enter')) {
       e.preventDefault();
       // v10.2.4 (TD-1291): میان‌بر هم مانند دکمه ثبت، فرمی را که کادر نادرست دارد نمی‌فرستد
       const form = formRef.current;
@@ -474,11 +485,12 @@ export function NewVoucherModal({
     void submitVoucher();
   };
 
+  const close = useAskBeforeClose(onClose, { date, voucherType, manualVoucherNumber, description, controlReason, currency, headerRate, attachments, items }, { open: isOpen });
   if (!isOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-6xl w-full max-h-[94vh] flex flex-col border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
         
         {/* Modal Header */}
@@ -523,7 +535,7 @@ export function NewVoucherModal({
             </button>
 
             <button aria-label="بستن"
-              onClick={onClose}
+              onClick={close}
               className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition"
             >
               <X className="w-5 h-5" />
@@ -830,7 +842,7 @@ export function NewVoucherModal({
             <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={close}
                 className="px-5 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
               >
                 انصراف

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
 import { Modal } from '../common/Modal';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { MEDIA_SHOT_TYPES, MEDIA_SHOT_TYPE_LABELS, type MediaShotType } from '../../lib/media/mediaRules';
 import { mediaErrorMessage, updateMediaAsset, type MediaAssetView } from '../../lib/media/mediaApi';
 import { normalizeMediaTags } from '../../lib/media/mediaTags';
@@ -49,8 +50,9 @@ export function MediaAssetEditModal({ asset, onClose, onSaved }: Props) {
     }
   };
 
+  const close = useAskBeforeClose(onClose, { title, description, shotType, tagsText });
   return (
-    <Modal isOpen onClose={onClose} title="ویرایش مشخصات فایل" size="md">
+    <Modal isOpen onClose={close} title="ویرایش مشخصات فایل" size="md">
       <form onSubmit={e => void submit(e)} className="space-y-3">
         <label className="block space-y-1">
           <span className="text-xs font-bold text-slate-600">عنوان</span>
@@ -81,7 +83,7 @@ export function MediaAssetEditModal({ asset, onClose, onSaved }: Props) {
         </label>
         {error && <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p>}
         <div className="flex gap-2 justify-end">
-          <button type="button" onClick={onClose} disabled={isSaving} className="px-4 h-9 rounded-lg border border-slate-200 text-sm font-bold text-slate-600">انصراف</button>
+          <button type="button" onClick={close} disabled={isSaving} className="px-4 h-9 rounded-lg border border-slate-200 text-sm font-bold text-slate-600">انصراف</button>
           <button type="submit" disabled={isSaving} className="px-4 h-9 rounded-lg bg-blue-600 text-white text-sm font-bold disabled:opacity-50">
             {isSaving ? 'در حال ذخیره...' : 'ذخیره'}
           </button>

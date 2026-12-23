@@ -10,6 +10,7 @@ import { JalaliDateInput } from '../common/JalaliDateInput';
 import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { isPayrollBankCurrency } from '../../lib/payroll/payrollCurrency';
 import { PAYMENT_METHOD_LABELS } from '../../lib/treasury/treasuryExport';
 import { useBankAccountOptionsQuery } from '../../hooks/accounting/useTreasuryQueries';
@@ -100,6 +101,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
     [bankAccounts, bankAccountId]
   );
 
+  const close = useAskBeforeClose(onClose, { bankAccountId, method, payAmount, paymentDate, paymentReference, notes }, { open: payroll !== null });
   if (!payroll) return null;
 
   const isFullSettlement = payAmount >= remainingPayable;
@@ -161,7 +163,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[90] flex items-center justify-center p-4">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
         <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 shrink-0">
           <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
@@ -170,7 +172,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
           </h3>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="w-7 h-7 text-slate-400 hover:text-slate-600 font-bold flex items-center justify-center rounded-lg hover:bg-slate-200 cursor-pointer"
           >
             ×
@@ -346,7 +348,7 @@ export function PayrollPaymentModal({ payroll, dutyRefusal, onClose, onPaid }: P
           <div className="p-4 border-t border-slate-200 flex justify-end gap-2.5 bg-slate-50 shrink-0">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 border border-slate-300 rounded-xl hover:bg-slate-100 bg-white text-slate-700 text-xs font-bold transition-all cursor-pointer"
             >
               انصراف

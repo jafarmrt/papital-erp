@@ -12,6 +12,10 @@ import { WorkflowEdgeGuardFields } from './WorkflowEdgeGuardFields';
 import { WorkflowEntityTypeField } from './WorkflowEntityTypeField';
 import { designStepOrder, nextDesignStepOrder, renameDesignStateKey, workflowDesignErrors } from '../../lib/workflow/workflowDesignRules';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
+import { sameFormValues } from '../../lib/formValues';
+import { useEditedRecordDirty } from '../../hooks/useEditedRecordDirty';
+import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
 import { formatPersianCode } from '../../utils';
 
 interface WorkflowDesignerCanvasProps {
@@ -71,6 +75,10 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
 
   const [nodes, setNodes] = useState<CanvasNode[]>([]);
   const [edges, setEdges] = useState<CanvasEdge[]>([]);
+  // full review, package 9: a design is saved as a whole, so leaving it unsaved asks first; each read it takes, and each
+  // save, starts afresh. A place on the canvas is saved by the drag itself, and an id is the server's
+  const [reads, setReads] = useState(0);
+  const unsavedDesign = useRef(false);
   const [selectedNodeKey, setSelectedNodeKey] = useState<string | null>(null);
   const [selectedEdgeIndex, setSelectedEdgeIndex] = useState<number | null>(null);
 
@@ -82,14 +90,36 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
   const [draggingNodeKey, setDraggingNodeKey] = useState<string | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const canvasRef = useRef<HTMLDivElement>(null);
+  const edited = useEditedRecordDirty(reads === 0 ? null : `${definitionId}:${reads}`, {
+    nodes: nodes.map(n => ({ ...n, id: undefined, positionX: undefined, positionY: undefined })), edges, defTitle, defEntityType, defDescription,
+  });
+  // a change made while a save was on its way: the server then holds another design than the screen, until the next save
+  const [changedDuringSave, setChangedDuringSave] = useState(false);
+  const dirty = edited || changedDuringSave;
+  /** the design on the screen, for a save to know whether that is what it sent; the server gives new ids and
+   *  rounds the places */
+  const design = [
+    nodes.map(n => ({ ...n, id: undefined, positionX: Math.round(n.positionX), positionY: Math.round(n.positionY) })),
+    edges.map(e => ({ ...e, id: undefined })), defTitle, defEntityType, defDescription,
+  ];
+  const onScreen = useRef<readonly unknown[]>([]);
+  useEffect(() => { onScreen.current = design; });
+  useUnsavedChangesGuard(dirty);
 
   // New Transition Modal
   const [showAddTransitionModal, setShowAddTransitionModal] = useState(false);
   const [newEdgeFrom, setNewEdgeFrom] = useState('');
   const [newEdgeTo, setNewEdgeTo] = useState('');
+  const closeNewEdge = useAskBeforeClose(() => setShowAddTransitionModal(false), { newEdgeFrom, newEdgeTo }, { open: showAddTransitionModal });
 
   useEffect(() => {
     const def = detailData?.definition || detailData;
+    // the definition is read again after a drag, or when the window gets the focus back: that must not replace unsaved work
+    if (def && unsavedDesign.current) {
+      const ids = new Map<string, number>((detailData.states || []).map((s: { stateKey: string; id: number }) => [s.stateKey, s.id]));
+      setNodes(prev => prev.map(n => ({ ...n, id: ids.get(n.stateKey) ?? n.id })));
+      return;
+    }
     if (def && (detailData?.states || detailData?.transitions || def.id)) {
       setDefTitle(def.title || '');
       setDefEntityType(def.entityType || '');
@@ -135,8 +165,11 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
 
       setNodes(initialNodes);
       setEdges(initialEdges);
+      setReads(count => count + 1);
     }
   }, [detailData]);
+  // after the read above, which goes by what was on the screen before it
+  useEffect(() => { unsavedDesign.current = dirty; }, [dirty]);
 
   // Handle Dragging
   const handleMouseDownNode = (e: React.MouseEvent, stateKey: string) => {
@@ -247,6 +280,10 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
 
     saveMutation.mutate(payload, {
       onSuccess: () => {
+        const changed = !sameFormValues(onScreen.current, design);
+        unsavedDesign.current = changed;
+        setChangedDuringSave(changed);
+        if (!changed) setReads(count => count + 1);
         void refetch();
       }
     });
@@ -677,7 +714,7 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
       {/* Add Transition Modal */}
       {showAddTransitionModal && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <DialogLayer onClose={() => setShowAddTransitionModal(false)} />
+          <DialogLayer onClose={closeNewEdge} />
           <div className="bg-white dark:bg-gray-800 rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl border border-gray-200 dark:border-gray-700">
             <h3 className="font-bold text-gray-900 dark:text-white text-base">افزودن اقدام جدید</h3>
             
@@ -713,7 +750,7 @@ export const WorkflowDesignerCanvas: React.FC<WorkflowDesignerCanvasProps> = ({ 
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-200 dark:border-gray-700">
               <button
-                onClick={() => setShowAddTransitionModal(false)}
+                onClick={closeNewEdge}
                 className="px-3 py-1.5 text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
               >
                 انصراف

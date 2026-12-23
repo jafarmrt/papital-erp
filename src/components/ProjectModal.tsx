@@ -6,6 +6,7 @@ import { ProjectProductsForm } from './project-modal/ProjectProductsForm';
 import { ProjectStagesForm } from './project-modal/ProjectStagesForm';
 import { ProjectManagersField } from './project-modal/ProjectManagersField';
 import { DialogLayer } from './common/DialogLayer';
+import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 
 /**
  * the form that defines a new production project; since 10.2 package 2 an existing project's specs are edited on its
@@ -53,11 +54,12 @@ export default function ProjectModal(props: Omit<ProjectModalProps, 'projectToEd
     handleSubmit
   } = useProjectForm({ ...props, projectToEdit: null });
 
+  const close = useAskBeforeClose(onClose, [projectCode, title, selectedCustomerId, startDate, endDate, priority, description, attachments, managerIds, productsList, stages], { open: isOpen });
   if (!isOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-      <DialogLayer onClose={onClose} disabled={saving} />
+      <DialogLayer onClose={close} disabled={saving} />
       <div className="bg-white rounded-3xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
         
         {/* Header */}
@@ -76,7 +78,7 @@ export default function ProjectModal(props: Omit<ProjectModalProps, 'projectToEd
             </div>
           </div>
           <button aria-label="بستن"
-            onClick={onClose}
+            onClick={close}
             className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
           >
             <X size={18} />
@@ -136,7 +138,7 @@ export default function ProjectModal(props: Omit<ProjectModalProps, 'projectToEd
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-all cursor-pointer"
             >
               انصراف

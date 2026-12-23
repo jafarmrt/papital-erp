@@ -8,6 +8,7 @@ import { TEMPLATE_DEFINITION_SAVED_INACTIVE, WORKFLOW_TEMPLATES, type WorkflowTe
 import { toPersianDigits } from '../../utils/persianNumber';
 import { getErrorMessage } from '../../utils';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 type CreateMode = 'template' | 'blank';
 
@@ -97,16 +98,17 @@ export function WorkflowCreateModal({ onClose, onCreated }: { onClose: () => voi
     </button>
   );
 
+  const close = useAskBeforeClose(onClose, { title, code, entityType, description });
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
       <div aria-modal="true" role="dialog" aria-label="گردش کار تازه" className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 w-full max-w-lg shadow-xl overflow-hidden flex flex-col max-h-[85vh]">
-        <DialogLayer onClose={onClose} disabled={isSaving} />
+        <DialogLayer onClose={close} disabled={isSaving} />
         <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
           <h3 className="font-bold text-sm text-gray-900 dark:text-white flex items-center gap-2">
             <Plus className="w-4 h-4 text-indigo-600" />
             <span>گردش کار تازه</span>
           </h3>
-          <button type="button" onClick={onClose} aria-label="بستن" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+          <button type="button" onClick={close} aria-label="بستن" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -178,7 +180,7 @@ export function WorkflowCreateModal({ onClose, onCreated }: { onClose: () => voi
           </div>
 
           <div className="flex items-center justify-end gap-2 p-4 border-t border-gray-200 dark:border-gray-700">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">
+            <button type="button" onClick={close} className="px-4 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl">
               انصراف
             </button>
             <button type="submit" disabled={isSaving} className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-xl shadow-xs transition-colors">

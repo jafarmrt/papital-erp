@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Lock, Pencil, Trash2 } from 'lucide-react';
 import { formatPersianNumber } from '../../utils';
 import type { MediaSection, MediaSectionInput } from '../../lib/media/mediaSectionsApi';
@@ -15,13 +15,22 @@ interface FieldsProps {
   busy: boolean;
   submitText: string;
   onSubmit: (input: MediaSectionInput) => void;
+  /** whether the fields differ from `initial`, for the question of the window before it closes; `id` names these fields */
+  id: string;
+  onUnsavedChange: (id: string, unsaved: boolean) => void;
   onCancel?: () => void;
 }
 
 /** Title and description of a section, for a new section and for an edit */
-export function MediaSectionFields({ initial, busy, submitText, onSubmit, onCancel }: FieldsProps) {
+export function MediaSectionFields({ initial, busy, submitText, onSubmit, id, onUnsavedChange, onCancel }: FieldsProps) {
   const [title, setTitle] = useState(initial.title);
   const [description, setDescription] = useState(initial.description ?? '');
+  const unsaved = title !== initial.title || description !== (initial.description ?? '');
+  useEffect(() => {
+    if (!unsaved) return undefined;
+    onUnsavedChange(id, true);
+    return () => onUnsavedChange(id, false);
+  }, [id, unsaved, onUnsavedChange]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
@@ -47,10 +56,11 @@ interface RowProps {
   onMove: (step: -1 | 1) => void;
   onSave: (input: MediaSectionInput) => Promise<boolean>;
   onDelete: () => void;
+  onUnsavedChange: FieldsProps['onUnsavedChange'];
 }
 
 /** v10.0.247 (N-05 PR 3): one section in the manager's window; «محصولات» is fixed but may be moved */
-export function MediaSectionRow({ section, isFirst, isLast, busy, onMove, onSave, onDelete }: RowProps) {
+export function MediaSectionRow({ section, isFirst, isLast, busy, onMove, onSave, onDelete, onUnsavedChange }: RowProps) {
   const [editing, setEditing] = useState(false);
   const fixed = section.kind === 'products';
   if (editing) {
@@ -60,6 +70,8 @@ export function MediaSectionRow({ section, isFirst, isLast, busy, onMove, onSave
           initial={{ title: section.title, description: section.description }}
           busy={busy}
           submitText="ذخیره"
+          id={String(section.id)}
+          onUnsavedChange={onUnsavedChange}
           onCancel={() => setEditing(false)}
           onSubmit={input => void onSave(input).then(ok => { if (ok) setEditing(false); })}
         />

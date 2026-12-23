@@ -3,6 +3,7 @@ import { RotateCcw, AlertTriangle, ArrowRightLeft, Calendar, FileText, CheckCirc
 import { formatPersianNumber, getTodayIsoDate, formatPersianCode } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { Modal } from '../common/Modal';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import type { JournalVoucher } from '../../types';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { voucherShownTotal } from '../../lib/accounting/voucherPrintAmounts';
@@ -38,6 +39,7 @@ export function VoucherReversalModal({
   const [reason, setReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const close = useAskBeforeClose(onClose, { date, reason }, { open: isOpen });
   if (!isOpen || !voucher) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -64,7 +66,7 @@ export function VoucherReversalModal({
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={close}
       title="صدور سند برگشتی (ابطال سند)"
       subtitle="بی‌اثر کردن سند در دفاتر کل و حفظ سلامت حساب‌ها با صدور خودکار سند معکوس"
       badge={
@@ -215,7 +217,7 @@ export function VoucherReversalModal({
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
             >
               انصراف

@@ -12,6 +12,8 @@ import { PASSWORD_HINT, newPasswordError } from '../lib/auth/passwordPolicy';
 import { mustChangePassword } from '../lib/auth/passwordReset';
 import { FULL_NAME_MAX_LENGTH, isProfileImageType, PROFILE_IMAGE_ACCEPT, PROFILE_IMAGE_HINT, PROFILE_IMAGE_TYPE_MESSAGE } from '../lib/users/profileFields';
 import { DialogLayer } from './common/DialogLayer';
+import { confirmLeaveUnsaved } from '../hooks/useUnsavedChangesGuard';
+import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 import { MessengerLinksPanel } from './messenger/MessengerLinksPanel';
 import { SocialPreferencesPanel } from './dashboard/social/SocialPreferencesPanel';
 import { UserSessionsPanel } from './users/UserSessionsPanel';
@@ -33,6 +35,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
   const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'messenger' | 'social' | 'devices' | 'secondStep'>('profile');
   const [socialSaving, setSocialSaving] = useState(false);
   const [sessionsBusy, setSessionsBusy] = useState(false);
+  const [stepUnfinished, setStepUnfinished] = useState(false);
   const [fullName, setFullName] = useState<string>(user.full_name || '');
   const [openedName, setOpenedName] = useState<string>(user.full_name || '');
   const [avatarPreview, setAvatarPreview] = useState<string>(user.avatar_url || '');
@@ -69,6 +72,13 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
     if (isOpen) fillForm();
   }, [isOpen]);
 
+  // a tab that was saved stays open when the other one has text, so what counts is what differs from the last save
+  const unsavedName = fullName.trim() !== openedName.trim() ? fullName : '';
+  const close = useAskBeforeClose(onClose, [unsavedName, isNewAvatarSelected, currentPassword, newPassword, confirmPassword, stepUnfinished], { open: isOpen && !requiresPasswordReset });
+  // the panel of the second step keeps nothing when another tab is opened, its key included
+  const openTab = async (tab: typeof activeTab) => {
+    if (tab !== activeTab && (!stepUnfinished || await confirmLeaveUnsaved())) setActiveTab(tab);
+  };
   if (!isOpen) return null;
 
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -126,7 +136,12 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
       if (res && res.user) {
         toast.success('نمایه ذخیره شد');
         onUserUpdate(res.user);
-        onClose();
+        // a password typed on the other tab is not saved by this button
+        if (currentPassword || newPassword || confirmPassword) {
+          setOpenedName(fullName);
+          setIsNewAvatarSelected(false);
+          setActiveTab('password');
+        } else onClose();
       } else {
         toast.error(res?.error || 'ذخیره نمایه انجام نشد؛ دوباره تلاش کنید.');
       }
@@ -180,7 +195,9 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
         setNewPassword('');
         setConfirmPassword('');
         if (res.user) onUserUpdate(res.user);
-        onClose();
+        // a name or picture changed on the other tab is not saved by this button
+        if (!requiresPasswordReset && (isNewAvatarSelected || fullName.trim() !== openedName.trim())) setActiveTab('profile');
+        else onClose();
       } else {
         toast.error(res?.error || 'خطا در تغییر رمز عبور');
       }
@@ -193,7 +210,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-      <DialogLayer onClose={onClose} disabled={saving || socialSaving || sessionsBusy} />
+      <DialogLayer onClose={close} disabled={saving || socialSaving || sessionsBusy} />
       <div className="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
         {/* Modal Header */}
         <div className="bg-slate-900 text-white p-6 relative">
@@ -209,7 +226,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
             </div>
             {!requiresPasswordReset && (
               <button
-                onClick={onClose}
+                onClick={close}
                 aria-label="بستن"
                 className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition-colors"
               >
@@ -222,7 +239,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
           {!requiresPasswordReset && (
           <div className="flex flex-wrap items-center gap-2 mt-6 bg-slate-800/80 p-1 rounded-xl text-xs *:whitespace-nowrap *:px-3">
             <button
-              onClick={() => setActiveTab('profile')}
+              onClick={() => void openTab('profile')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'profile'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -233,7 +250,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               مشخصات و تصویر نمایه
             </button>
             <button
-              onClick={() => setActiveTab('password')}
+              onClick={() => void openTab('password')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'password'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -244,7 +261,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               تغییر رمز عبور
             </button>
             <button
-              onClick={() => setActiveTab('messenger')}
+              onClick={() => void openTab('messenger')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'messenger'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -255,7 +272,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               پیام‌رسان
             </button>
             <button
-              onClick={() => setActiveTab('social')}
+              onClick={() => void openTab('social')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'social'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -266,7 +283,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               پیشخوان گروهی
             </button>
             <button
-              onClick={() => setActiveTab('devices')}
+              onClick={() => void openTab('devices')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'devices'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -277,7 +294,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               دستگاه‌ها
             </button>
             <button
-              onClick={() => setActiveTab('secondStep')}
+              onClick={() => void openTab('secondStep')}
               className={`flex-1 py-2 rounded-lg font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === 'secondStep'
                   ? 'bg-amber-400 text-slate-950 shadow-sm'
@@ -300,7 +317,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
           ) : activeTab === 'devices' && !requiresPasswordReset ? (
             <UserSessionsPanel onBusyChange={setSessionsBusy} />
           ) : activeTab === 'secondStep' && !requiresPasswordReset ? (
-            <SecondStepPanel onBusyChange={setSessionsBusy} />
+            <SecondStepPanel onBusyChange={setSessionsBusy} onUnfinishedChange={setStepUnfinished} />
           ) : activeTab === 'profile' && !requiresPasswordReset ? (
             <form onSubmit={handleSubmitProfile} className="space-y-6">
               {/* Avatar Upload Box */}
@@ -402,7 +419,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
               <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={close}
                   className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
                 >
                   انصراف
@@ -519,7 +536,7 @@ export default function UserProfileModal({ user, isOpen, onClose, onUserUpdate, 
                 ) : (
                   <button
                     type="button"
-                    onClick={onClose}
+                    onClick={close}
                     className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
                   >
                     انصراف

@@ -30,12 +30,12 @@ function ProjectRow({ canEdit, ...props }: DocumentDetailRowProps & { canEdit: b
   const link = useDocumentProjectLink();
   const pickerId = useId();
   const [chosen, setChosen] = useState<ProjectChoice | null>(null);
-  const { saving, run } = useDocumentDetailChange(props, chosen !== null);
   // the list row the window opens with has no project name; its own record brings it a moment later
   const named = doc.projectTitle !== undefined;
   const label = projectLabelOf({ title: doc.projectTitle, projectCode: doc.projectCode });
   const current: InvoiceProject | null = doc.projectId ? { id: doc.projectId, label } : null;
   const unchanged = (chosen?.project?.id ?? null) === (current?.id ?? null);
+  const { saving, run } = useDocumentDetailChange(props, chosen !== null, chosen !== null && !unchanged);
 
   const save = async () => {
     if (!chosen) return;

@@ -10,6 +10,7 @@ import { PurchaseRequisition } from '../../types';
 import { FREE_TEXT_RECEIVE_HINT, isRequisitionReceiveTask, taskApproveLabel, taskApproveSubmitLabel } from '../../lib/workflow/taskActionLabel';
 import { formatPersianCode } from '../../utils';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 export type ApprovalTaskAction = 'approve' | 'reject';
 export interface ApprovalRejectOption { id: number; title: string }
@@ -64,6 +65,7 @@ export function TaskExecuteModal({
   const entityId = selectedTask?.instance?.entityId || selectedTask?.entityId || selectedTask?.entity_id;
   const isRequisition = entityType === 'purchase_requisition' || entityType === 'requisition';
 
+  const close = useAskBeforeClose(onClose, comment, { open: Boolean(selectedTask) });
   if (!selectedTask) return null;
 
   // TD-464: درخواست خرید را فقط صفحه (useApprovalTaskEntity) می‌خواند؛ پیش‌تر مودال هم آن را دوباره می‌خواند
@@ -79,7 +81,7 @@ export function TaskExecuteModal({
     <div className={PHONE_SHEET_OVERLAY}>
       <div role="dialog" aria-modal="true" aria-label={`بررسی و تعیین تکلیف: «${selectedTask.title}»`}
         className={`${PHONE_SHEET_PANEL} bg-white dark:bg-gray-800 sm:max-w-3xl p-4 sm:p-6 sm:border border-gray-200 dark:border-gray-700 shadow-2xl animate-scaleUp`}>
-        <DialogLayer onClose={onClose} disabled={isExecuting} />
+        <DialogLayer onClose={close} disabled={isExecuting} />
         <div className="flex items-center justify-between mb-4 pb-3 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
@@ -89,7 +91,7 @@ export function TaskExecuteModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             aria-label="بستن"
             className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xs p-2.5 sm:p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
           >
@@ -212,7 +214,7 @@ export function TaskExecuteModal({
 
         <div className={`flex items-center justify-between gap-2 pt-4 border-t border-gray-100 dark:border-gray-700 mt-2 ${PHONE_SHEET_FOOTER_SAFE_AREA}`}>
           <button
-            onClick={onClose}
+            onClick={close}
             className={`${PHONE_TAP_TARGET} px-4 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-colors cursor-pointer`}
           >
             انصراف

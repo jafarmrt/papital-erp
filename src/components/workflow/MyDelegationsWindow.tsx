@@ -10,6 +10,7 @@ import { formatPersianDate } from '../../utils';
 import { confirmAction } from '../ConfirmDialogHost';
 import { DelegationForm } from './DelegationForm';
 import { DialogLayer } from '../common/DialogLayer';
+import { useCloseOfForm } from '../../hooks/useAskBeforeClose';
 
 const STATUS_LABELS: Record<DelegationRow['status'], string> = {
   active: 'فعال',
@@ -109,16 +110,17 @@ function MyDelegationsWindow({ onClose }: { onClose: () => void }): React.ReactE
     }
   };
 
+  const { closeRef, close } = useCloseOfForm(onClose);
   return (
     <div className={PHONE_SHEET_OVERLAY} role="dialog" aria-modal="true" aria-label="تفویض کارهایم">
-      <DialogLayer onClose={onClose} />
+      <DialogLayer onClose={close} />
       <div className={`${PHONE_SHEET_PANEL} bg-white dark:bg-gray-800 shadow-xl border border-gray-200 dark:border-gray-700 sm:max-w-2xl`}>
         <div className="flex items-center justify-between p-4 border-b border-gray-100 dark:border-gray-700">
           <h3 className="font-bold text-sm text-gray-900 dark:text-white flex items-center gap-2">
             <UserCheck className="w-5 h-5 text-indigo-600" />
             تفویض کارهایم
           </h3>
-          <button type="button" onClick={onClose} aria-label="بستن" className={`p-2 text-gray-400 hover:text-gray-600 ${PHONE_TAP_TARGET}`}>
+          <button type="button" onClick={close} aria-label="بستن" className={`p-2 text-gray-400 hover:text-gray-600 ${PHONE_TAP_TARGET}`}>
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -126,7 +128,7 @@ function MyDelegationsWindow({ onClose }: { onClose: () => void }): React.ReactE
           <p className="text-xs text-gray-600 dark:text-gray-300">
             جانشین در بازه تفویض کارهای شما را در کارتابل خود می‌بیند و به نام شما انجام می‌دهد.
           </p>
-          <DelegationForm currentUserId={user?.id} />
+          <DelegationForm currentUserId={user?.id} onClose={onClose} closeRef={closeRef} />
           <div className="space-y-4 border-t border-gray-100 dark:border-gray-700 pt-4">
             <h3 className="text-sm font-bold text-gray-900 dark:text-white">تفویض‌های من</h3>
             {isLoading ? (

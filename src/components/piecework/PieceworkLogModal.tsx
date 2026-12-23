@@ -9,6 +9,7 @@ import { FinancialAmountInput } from '../common/FinancialAmountInput';
 import { useOnlineStatus } from '../../lib/pwa/useOnlineStatus';
 import { OFFLINE_SUBMIT_TITLE, PHONE_SHEET_FOOTER_SAFE_AREA, PHONE_SHEET_OVERLAY, PHONE_SHEET_PANEL, PHONE_TAP_TARGET } from '../../lib/pwa/phoneLayout';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { PieceworkBatchLogRows } from './PieceworkBatchLogRows';
 import type { EditingWorkLog } from '../../hooks/usePiecework';
 
@@ -73,6 +74,7 @@ export function PieceworkLogModal({
   const inputCurLbl = formatCurrencyLabel('IRR');
   // v10.0.20 (D-11): بی اتصال کارکرد ذخیره نمی‌شود (ت۱۰ الف)
   const online = useOnlineStatus();
+  const close = useAskBeforeClose(onClose, [editingLog, selectedPersonnelForLog, defaultBatchProjectId, logDate, batchLogRows], { open: isOpen });
   if (!isOpen) return null;
   const title = editingLog ? 'ویرایش ردیف کارکرد' : 'ثبت گروهی کارکرد روزانه پرسنل';
 
@@ -80,14 +82,14 @@ export function PieceworkLogModal({
     <div className={PHONE_SHEET_OVERLAY}>
       {/* v10.0.20 (D-11): روی گوشی تمام‌صفحه؛ سرصفحه و دکمه‌ها ثابت و میانه پنجره پیمایش می‌شود */}
       <div role="dialog" aria-modal="true" aria-label={title} className={`${PHONE_SHEET_PANEL} bg-white sm:border border-slate-200 shadow-2xl ${editingLog ? 'sm:max-w-3xl' : 'sm:max-w-6xl'} overflow-hidden animate-in fade-in zoom-in duration-200`}>
-        <DialogLayer onClose={onClose} disabled={isSaving} />
+        <DialogLayer onClose={close} disabled={isSaving} />
         {/* Header */}
         <div className="shrink-0 p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
           <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
             <Calculator className="w-4 h-4 text-blue-600" />
             <span>{title}</span>
           </h2>
-          <button type="button" onClick={onClose} aria-label="بستن" className="p-2.5 sm:p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer">
+          <button type="button" onClick={close} aria-label="بستن" className="p-2.5 sm:p-1.5 hover:bg-slate-200 text-slate-500 rounded-full cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -262,7 +264,7 @@ export function PieceworkLogModal({
           <div className={`shrink-0 flex items-center justify-end gap-2 p-4 sm:px-6 border-t border-slate-200 ${PHONE_SHEET_FOOTER_SAFE_AREA}`}>
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               disabled={isSaving}
               className="min-h-11 sm:min-h-0 px-4 py-2 bg-slate-100 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-200 cursor-pointer disabled:opacity-50"
             >

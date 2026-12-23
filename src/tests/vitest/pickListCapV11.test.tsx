@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -177,7 +178,7 @@ describe('the stock form\'s reserved items beyond the cut item list (C13)', () =
       return [];
     };
     const user = { id: 1, username: 'storekeeper', full_name: 'انباردار تست', role: 'staff' };
-    render(<DocumentsPage user={user as never} />, { wrapper: wrapperOf(newClient()) });
+    render(<MemoryRouter><DocumentsPage user={user as never} /></MemoryRouter>, { wrapper: wrapperOf(newClient()) });
     fireEvent.click(screen.getByText('خروج از انبار (حواله مصرف)'));
     await screen.findByText('پروژه PRJ-۷ - گردنبند سفارشی');
     fireEvent.change(screen.getByDisplayValue('— خروج عمومی (بدون تخصیص به پروژه) —'), { target: { value: '7' } });

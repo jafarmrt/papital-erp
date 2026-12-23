@@ -4,6 +4,7 @@ import { errorMessageOf, formatPersianNumber, parseCleanNumber, formatPersianCod
 import { SearchableSelect } from '../../SearchableSelect';
 import { DecimalInput } from '../../common/DecimalInput';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 import { RecipientPersonnelField } from '../../workshop/RecipientPersonnelField';
 import type { BomAllocations } from './useBomAllocations';
 import type { AllocationItemOption } from '../../../hooks/queries/useAllocationQueries';
@@ -63,9 +64,10 @@ export function AllocateMaterialDialog({ list, onClose }: { list: BomAllocations
     }
   };
 
+  const close = useAskBeforeClose(onClose, { selectedProjectId, selectedItemId, allocateQty, selectedLocation, allocateNotes, recipientPersonnelId });
   return (
     <div role="dialog" aria-modal="true" aria-label="تخصیص مواد اولیه به پروژه تولید" className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <DialogLayer onClose={onClose} disabled={submitting} />
+      <DialogLayer onClose={close} disabled={submitting} />
       <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl text-right animate-in fade-in zoom-in-95 duration-200 max-h-[85vh] flex flex-col overflow-hidden"><div className="p-6 overflow-y-auto">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2 text-slate-800 font-black">
@@ -73,7 +75,7 @@ export function AllocateMaterialDialog({ list, onClose }: { list: BomAllocations
             <span>تخصیص مواد اولیه به پروژه تولید</span>
           </div>
           <button
-            onClick={onClose}
+            onClick={close}
             className="text-slate-400 hover:text-slate-600 p-1"
           >
             ✕
@@ -175,7 +177,7 @@ export function AllocateMaterialDialog({ list, onClose }: { list: BomAllocations
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl cursor-pointer transition-colors"
             >
               انصراف

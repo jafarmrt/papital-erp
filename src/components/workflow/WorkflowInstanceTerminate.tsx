@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Ban } from 'lucide-react';
 import { useHasPermission } from '../../contexts/AuthContext';
 import { useTerminateInstanceMutation } from '../../hooks/queries/useWorkflowDelegationQueries';
@@ -13,18 +13,22 @@ import { useOnlineStatus } from '../../lib/pwa/useOnlineStatus';
  * with a required reason; offered only for record types the server closes (`workflowTerminateRefusal`). A closed record
  * shows that it was closed and why.
  */
-export function WorkflowInstanceTerminate({ instance, entityType, entityId, history, onDone }: {
+export function WorkflowInstanceTerminate({ instance, entityType, entityId, history, onDone, onReasonChange }: {
   instance: { id: number; status: string };
   entityType: string;
   entityId: string | number;
   history: WorkflowHistoryLog[];
   onDone?: () => void;
+  /** the reason being typed; empty while the box is closed */
+  onReasonChange?: (reason: string) => void;
 }): React.ReactElement | null {
   const canTerminate = useHasPermission(WORKFLOW_TERMINATE_PERMISSION);
   const online = useOnlineStatus();
   const mutation = useTerminateInstanceMutation();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const typed = open ? reason : '';
+  useEffect(() => { onReasonChange?.(typed); }, [typed, onReasonChange]);
 
   if (instance.status === 'TERMINATED') {
     const closed = [...history].reverse().find((h) => h.actionKey === 'terminate');

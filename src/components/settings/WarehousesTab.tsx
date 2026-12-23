@@ -4,6 +4,7 @@ import type { WarehouseForm } from '../../types';
 import { Warehouse } from '../../hooks/useSettings';
 import { InactiveWarehousesPanel } from './InactiveWarehousesPanel';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { formatPersianCode } from '../../utils';
 import { ListState } from '../common/ListState';
 import type { ReadState } from '../../lib/readState';
@@ -122,11 +123,12 @@ export function WarehouseModal({
   onSubmit
 }: WarehouseModalProps) {
   const fieldId = useId();
+  const close = useAskBeforeClose(onClose, whForm, { open: isOpen });
   if (!isOpen) return null;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 font-farsi text-right">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white rounded-xl shadow-xl w-full max-w-sm overflow-hidden max-h-[85vh] flex flex-col">
         <div className="px-6 py-4 border-b border-slate-200">
           <h3 className="font-bold text-base text-slate-800 border-0 p-0 m-0">
@@ -163,7 +165,7 @@ export function WarehouseModal({
           <div className="pt-4 flex justify-end gap-2 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 border border-slate-300 rounded-lg hover:bg-slate-50 text-slate-600 cursor-pointer"
             >
               انصراف

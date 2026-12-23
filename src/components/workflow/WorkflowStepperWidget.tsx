@@ -1,4 +1,4 @@
-import React, { useState, useId } from 'react';
+import React, { useEffect, useState, useId } from 'react';
 import { useWorkflowInstanceQuery, useExecuteTransitionMutation, WorkflowTransition } from '../../hooks/queries';
 import { 
   CheckCircle2, 
@@ -32,13 +32,16 @@ interface WorkflowStepperWidgetProps {
   entityId: string | number;
   title?: string;
   onStateChange?: () => void;
+  /** the note being typed for a decision, for the window's question before it closes */
+  onNoteChange?: (note: string) => void;
 }
 
 export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
   entityType,
   entityId,
   title = 'گردش کار و تأییدها',
-  onStateChange
+  onStateChange,
+  onNoteChange
 }) => {
   const fieldId = useId();
   const { data: wfData, isLoading, error: readError } = useWorkflowInstanceQuery(entityType, entityId);
@@ -46,6 +49,10 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
 
   const [selectedTransition, setSelectedTransition] = useState<WorkflowTransition | null>(null);
   const [comment, setComment] = useState('');
+  const [closingReason, setClosingReason] = useState('');
+  // the box of an action the user took back is off the screen, and so is its note
+  const typedNote = (selectedTransition ? comment : '') + closingReason;
+  useEffect(() => { onNoteChange?.(typedNote); }, [typedNote, onNoteChange]);
   const [showHistory, setShowHistory] = useState(false);
 
   if (isLoading) {
@@ -255,7 +262,7 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
           )}
 
           {/* v10.1.16 (D-06 part C, TD-1265): the system admin closes a record that cannot move on; a closed one says so */}
-          <WorkflowInstanceTerminate instance={instance} entityType={entityType} entityId={entityId} history={history} onDone={onStateChange} />
+          <WorkflowInstanceTerminate instance={instance} entityType={entityType} entityId={entityId} history={history} onDone={onStateChange} onReasonChange={setClosingReason} />
 
           {/* Available Actions Bar */}
           {workflowTakesActions(instance.status) && (availableTransitions.length > 0 || blockedTransitions.length > 0) && (
@@ -309,7 +316,7 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
                   تأیید اقدام: «{selectedTransition.title}»
                 </span>
                 <button
-                  onClick={() => setSelectedTransition(null)}
+                  onClick={() => { setSelectedTransition(null); setComment(''); }}
                   className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
                 >
                   انصراف
@@ -366,7 +373,7 @@ export const WorkflowStepperWidget: React.FC<WorkflowStepperWidgetProps> = ({
 
               <div className="flex justify-end gap-2">
                 <button
-                  onClick={() => setSelectedTransition(null)}
+                  onClick={() => { setSelectedTransition(null); setComment(''); }}
                   className="px-3 py-1.5 text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
                 >
                   انصراف

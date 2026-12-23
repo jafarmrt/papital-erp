@@ -1,5 +1,8 @@
+import { ConfirmDialogHost } from '../../components/ConfirmDialogHost';
+import { UNSAVED_CHANGES_LEAVE, UNSAVED_CHANGES_STAY } from '../../hooks/useUnsavedChangesGuard';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import DocumentsPage from '../../pages/DocumentsPage';
 import type { User } from '../../types';
@@ -49,7 +52,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DocumentsPage user={user} />
+      <MemoryRouter><DocumentsPage user={user} /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -95,6 +98,22 @@ describe('DocumentsPage — stock receipt / remittance form (TD-080 part 3 chara
     expect(await screen.findByText('پروژه PRJ-۷ - گردنبند سفارشی')).toBeTruthy();
     expect(await screen.findByDisplayValue('RM-2001')).toBeTruthy();
     expect(submitButton('ثبت نهایی و صدور حواله خروج').disabled).toBe(true);
+  });
+
+  it('asks before the switch throws a half filled receipt away, and then starts the other one empty (full review, package 9)', async () => {
+    renderPage();
+    render(<ConfirmDialogHost />);
+    const notes = () => screen.getByLabelText(/یادداشت|توضیح/) as HTMLInputElement;
+    fireEvent.change(notes(), { target: { value: 'بار دوم' } });
+    fireEvent.click(screen.getByText('خروج از انبار (حواله مصرف)'));
+    fireEvent.click(await screen.findByText(UNSAVED_CHANGES_STAY));
+    await waitFor(() => expect(screen.queryByText(UNSAVED_CHANGES_STAY)).toBeNull());
+    expect(notes().value).toBe('بار دوم');
+    expect(screen.getByText('ثبت ورود کالا (رسید انبار)')).toBeTruthy();
+    fireEvent.click(screen.getByText('خروج از انبار (حواله مصرف)'));
+    fireEvent.click(await screen.findByText(UNSAVED_CHANGES_LEAVE));
+    expect(await screen.findByText('ثبت خروج کالا (حواله مصرف)')).toBeTruthy();
+    await waitFor(() => expect(notes().value).toBe(''));
   });
 
   it('shows the selected project reservations and adds a reserved item to the remittance', async () => {

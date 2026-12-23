@@ -8,6 +8,7 @@ import { chequeStatusLabel } from '../../../lib/treasury/chequeTransitions';
 import type { Cheque } from '../../../types';
 import { errorMessageOf, formatPersianDate, toPersianDigits } from '../../../utils';
 import { DialogLayer } from '../../common/DialogLayer';
+import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 
 /**
  * v12 (full review fixes, package 7): «لغو وصول» of a cheque that was marked cleared by mistake. The window says what
@@ -41,9 +42,10 @@ export function ChequeUndoClearingModal({ cheque, onClose }: { cheque: Cheque; o
     }
   };
 
+  const close = useAskBeforeClose(onClose, reason);
   return (
     <div role="dialog" aria-modal="true" aria-labelledby={`${fieldId}-title`} className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <DialogLayer onClose={onClose} disabled={busy} />
+      <DialogLayer onClose={close} disabled={busy} />
       <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-700">
         <h3 id={`${fieldId}-title`} className="font-bold text-rose-700 dark:text-rose-300 text-base mb-2 flex items-center gap-2">
           <Undo2 size={18} />
@@ -77,7 +79,7 @@ export function ChequeUndoClearingModal({ cheque, onClose }: { cheque: Cheque; o
         />
         {error && <p id={`${fieldId}-error`} role="alert" className="mt-1 text-[11px] font-bold leading-5 text-rose-600 dark:text-rose-400">{error}</p>}
         <div className="flex justify-end gap-2 mt-4">
-          <button type="button" onClick={onClose} disabled={busy}
+          <button type="button" onClick={close} disabled={busy}
             className="px-4 py-2 text-xs font-bold border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer disabled:opacity-50">
             انصراف
           </button>

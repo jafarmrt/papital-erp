@@ -18,6 +18,7 @@ import { PersonnelStatutoryFlags } from './PersonnelStatutoryFlags';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { NobitexPasswordInput } from './NobitexPasswordFields';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { PERSONNEL_LIST_STATE_TEXT, type PersonnelListState } from '../../lib/personnel/personnelList';
 import { personnelUserPickerRule } from '../../lib/personnel/personnelUserLinks';
 
@@ -58,13 +59,14 @@ export function PersonnelFormModal({
   isSaving
 }: PersonnelFormModalProps) {
   const fieldId = useId();
+  const close = useAskBeforeClose(onClose, formData, { open: isOpen });
   if (!isOpen) return null;
   const userPicker = personnelUserPickerRule(canLinkUser, storedUserId);
   const pickerNote = linkedUsersState !== 'ready' ? PERSONNEL_LIST_STATE_TEXT[linkedUsersState] : userPicker.hint;
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <DialogLayer onClose={onClose} disabled={isSaving} />
+      <DialogLayer onClose={close} disabled={isSaving} />
       <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-slate-200 my-8 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Modal Header */}
         <div className="p-5 bg-slate-900 text-white flex items-center justify-between">
@@ -82,7 +84,7 @@ export function PersonnelFormModal({
             </div>
           </div>
           <button aria-label="بستن"
-            onClick={onClose}
+            onClick={close}
             className="p-1.5 hover:bg-white/20 rounded-xl transition-all cursor-pointer"
           >
             <X size={20} />
@@ -514,7 +516,7 @@ export function PersonnelFormModal({
           <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-100">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all cursor-pointer"
             >
               انصراف

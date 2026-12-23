@@ -1,4 +1,5 @@
-import React, { useState, useId } from 'react';
+import React, { useState, useId, type RefObject } from 'react';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { useCreateDelegationMutation } from '../../hooks/queries/useWorkflowQueries';
 import { useDelegationScopesQuery, useDelegationUsersQuery } from '../../hooks/queries/useWorkflowDelegationQueries';
 import { toStorageDate, getTodayJalaliDate, getFutureJalaliDate } from '../../utils';
@@ -16,10 +17,14 @@ const LABEL = 'block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1
  * `/workflow/delegation-scopes`, so an approver without the design keys can fill it; the server refuses an overlapping
  * delegation with its message (decision ت۹).
  */
-export function DelegationForm({ currentUserId, onDone, onCancel }: {
+export function DelegationForm({ currentUserId, onDone, onCancel, onClose, closeRef }: {
   currentUserId?: number;
   onDone?: () => void;
   onCancel?: () => void;
+  /** closes a window that shows the form without «انصراف» of its own */
+  onClose?: () => void;
+  /** of the window that holds the form: it asks before it throws a half filled one away */
+  closeRef?: RefObject<(() => void) | null>;
 }): React.ReactElement {
   const fieldId = useId();
   const { data: users = [] } = useDelegationUsersQuery();
@@ -35,6 +40,7 @@ export function DelegationForm({ currentUserId, onDone, onCancel }: {
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(nextWeek);
   const [reason, setReason] = useState('');
+  const close = useAskBeforeClose(onCancel ?? onClose ?? (() => undefined), { toUserId, scope, startDate, endDate, reason }, { closeRef });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,7 +119,7 @@ export function DelegationForm({ currentUserId, onDone, onCancel }: {
 
       <div className="flex items-center justify-end gap-2 border-t border-gray-100 dark:border-gray-700 pt-3">
         {onCancel && (
-          <button type="button" onClick={onCancel} className={`px-4 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-colors ${PHONE_TAP_TARGET}`}>
+          <button type="button" onClick={close} className={`px-4 py-2 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-colors ${PHONE_TAP_TARGET}`}>
             انصراف
           </button>
         )}

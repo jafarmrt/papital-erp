@@ -6,6 +6,7 @@ import { convertedByRate, MATERIAL_QTY_PLACES } from '../../lib/projects/materia
 import { standardUnitRate } from '../../lib/units/standardUnits';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 
 interface UnitConversionModalProps {
   isOpen: boolean;
@@ -47,12 +48,13 @@ export function UnitConversionModal({
   handleApplyUnitConversion
 }: UnitConversionModalProps) {
   const fieldId = useId();
+  const close = useAskBeforeClose(onClose, conversionForm, { open: isOpen });
   if (!isOpen || !conversionTarget) return null;
   const standardRate = standardUnitRate(conversionTarget.originalUnit, conversionForm.targetUnit);
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <DialogLayer onClose={onClose} />
+      <DialogLayer onClose={close} />
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden animate-fadeIn">
         <div className="bg-amber-500 text-slate-950 p-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -61,7 +63,7 @@ export function UnitConversionModal({
           </div>
           <button aria-label="بستن"
             type="button"
-            onClick={onClose}
+            onClick={close}
             className="p-1 hover:bg-amber-600 rounded-lg transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -147,7 +149,7 @@ export function UnitConversionModal({
           <div className="pt-3 flex justify-end gap-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={close}
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl"
             >
               انصراف

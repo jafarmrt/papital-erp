@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { DecimalInput } from '../common/DecimalInput';
 import { JalaliDateInput } from '../common/JalaliDateInput';
 import { WorkshopSheet } from './WorkshopSheet';
+import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { useWorkshopMutation, workshopRequests } from '../../hooks/queries/useWorkshopQueries';
 import { manualLogsOfConflict, type MatrixTickSuggestion, type WorkshopReviewItem } from '../../lib/workshop/workshopContract';
 import { WORKSHOP_ERRORS, WORKSHOP_NOTE_MAX } from '../../lib/workshop/workshopSchedule';
@@ -33,6 +34,7 @@ export function WorkshopReviewSheet({ item, mode, onClose, onApproved }: {
   const approve = useWorkshopMutation(workshopRequests.approveReport, { touchesWorkLogs: true });
   const reject = useWorkshopMutation(workshopRequests.rejectReport);
   const saving = approve.isPending || reject.isPending;
+  const close = useAskBeforeClose(onClose, { quantity, date, note, manualChecked });
 
   const quantityError = mode === 'approve' ? workshopQuantityError(quantity, item.plannedQuantity) : null;
   const reasonError = mode === 'reject' && note.trim() === '' ? WORKSHOP_ERRORS.rejectReasonRequired.message : null;
@@ -67,7 +69,7 @@ export function WorkshopReviewSheet({ item, mode, onClose, onApproved }: {
   };
 
   return (
-    <WorkshopSheet title={mode === 'approve' ? 'تأیید گزارش پایان کار' : 'رد گزارش پایان کار'} onClose={onClose} saving={saving}
+    <WorkshopSheet title={mode === 'approve' ? 'تأیید گزارش پایان کار' : 'رد گزارش پایان کار'} onClose={close} saving={saving}
       actions={[{ label: mode === 'approve' ? 'تأیید و ثبت کارکرد' : 'رد گزارش', tone: mode === 'reject' ? 'danger' : 'primary',
         blockedBy: quantityError ?? reasonError ?? manualError, onClick: () => void send() }]}>
       <p className="text-sm text-gray-700 dark:text-gray-200">
