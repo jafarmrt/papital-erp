@@ -136,6 +136,16 @@ describe('list states of cheques and warehouses', () => {
     createStockDocumentItemActions(form(bead), [bead], false).handleAddItem();
     expect(toastError.mock.lastCall?.[0]).toContain(RESERVATIONS_NOT_READ);
     expect(toastError.mock.lastCall?.[0]).not.toContain('قابل خروج');
+    // the same for a quantity changed in its row, and for the save
+    toastError.mockReset();
+    const listed = { ...form(null), docItems: [{ item: bead, quantity: 12, unitPrice: 0 }], buyerName: 'سارا' } as unknown as StockDocumentForm;
+    createStockDocumentItemActions(listed, [bead], false).handleUpdateItemQty(0, 11);
+    expect(toastError.mock.lastCall?.[0]).toContain(RESERVATIONS_NOT_READ);
+    toastError.mockReset();
+    const refData = { warehouses: [{ code: 'WH1' }], warehousesRead: READ_OK, reservedRead: readFailed() } as unknown as StockDocumentReferenceData;
+    const { result } = renderHook(() => useStockDocumentSubmit(listed, refData, { id: 1 } as User), { wrapper });
+    await act(async () => { await result.current.handleSubmit({ preventDefault: nothing } as unknown as FormEvent); });
+    expect(toastError.mock.lastCall?.[0]).toContain(RESERVATIONS_NOT_READ);
     // read again: the limit is a number, and the chosen item no longer says otherwise
     rerender(picker(bead, READ_OK));
     expect(screen.getByText(/حداکثر مجاز خروج: ۱۰/)).toBeTruthy();
