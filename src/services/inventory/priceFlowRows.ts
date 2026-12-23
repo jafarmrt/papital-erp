@@ -6,7 +6,7 @@ import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financi
 import { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_TYPES, PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
 import { countLineOfRow } from './countLines.js';
-import type { PriceFlowRow } from './priceDifferenceFlow.js';
+import { receiptGoodsHeldNow, type PriceFlowRow } from './priceDifferenceFlow.js';
 
 /**
  * v12: the Kardex of one item with where each row's cost went, for `splitPriceDifference`. The use of an outgoing row is the
@@ -40,18 +40,21 @@ interface AllocationRow { id: number; projectId: number; sourceTransactionId: nu
 
 const projectUse = (projectId: number | null | undefined): PriceShareUse => (projectId ? `project:${projectId}` : 'consumption');
 
+/** The rows of each document that goods came in with at a price, or left by; donated goods do not go back to their supplier */
+function rowsByDocument(rows: readonly FlowSource[], type: 'in' | 'out'): Map<number, number[]> {
+  const found = new Map<number, number[]>();
+  for (const row of rows) {
+    if (row.type !== type || row.documentId === null || row.reversalOfId !== null || (type === 'in' && row.cost === null)) continue;
+    found.set(row.documentId, [...(found.get(row.documentId) ?? []), row.id]);
+  }
+  return found;
+}
+
 /** Pure part: names the use of each row and, for goods that came back, the rows they had left by */
 export function withPriceUses(rows: readonly FlowSource[], allocations: readonly AllocationRow[]): PriceFlowRow[] {
   const allocationOf = new Map(allocations.filter(a => a.sourceTransactionId !== null).map(a => [a.sourceTransactionId, a]));
   const allocationById = new Map(allocations.map(a => [a.id, a]));
-  const invoiceRows = new Map<number, number[]>();
-  /** the rows of each receipt whose goods have a price; donated ones do not go back */
-  const receiptRows = new Map<number, number[]>();
-  for (const row of rows) {
-    if (row.documentId === null || row.reversalOfId !== null || (row.type === 'in' && row.cost === null)) continue;
-    const ofDocument = row.type === 'out' ? invoiceRows : row.type === 'in' ? receiptRows : null;
-    ofDocument?.set(row.documentId, [...(ofDocument.get(row.documentId) ?? []), row.id]);
-  }
+  const [invoiceRows, receiptRows] = [rowsByDocument(rows, 'out'), rowsByDocument(rows, 'in')];
 
   const useOf = (row: FlowSource): Pick<PriceFlowRow, 'use' | 'bringsBack' | 'takesBack' | 'forGood'> => {
     if (row.documentType === ALLOCATED) return { use: projectUse(allocationOf.get(row.id)?.projectId) };
@@ -136,7 +139,7 @@ async function receiptCosts(tx: DbExecutor, itemId: number, rows: readonly Enter
   return costs;
 }
 
-export async function loadPriceFlowRows(tx: DbExecutor, itemId: number): Promise<PriceFlowRow[]> {
+async function loadSources(tx: DbExecutor, itemId: number): Promise<{ sources: FlowSource[]; allocations: AllocationRow[] }> {
   const rows = await tx.select({
     id: transactions.id, type: transactions.type, quantity: transactions.quantity, unitPrice: transactions.unitPrice, totalPrice: transactions.totalPrice,
     documentType: transactions.documentType, documentRef: transactions.documentRef, reversalOfId: transactions.reversalOfId, isDeleted: transactions.isDeleted,
@@ -148,5 +151,16 @@ export async function loadPriceFlowRows(tx: DbExecutor, itemId: number): Promise
   const allocations = await tx.select({ id: projectBomAllocations.id, projectId: projectBomAllocations.projectId, sourceTransactionId: projectBomAllocations.sourceTransactionId })
     .from(projectBomAllocations).where(eq(projectBomAllocations.itemId, itemId));
   const costs = await receiptCosts(tx, itemId, rows);
-  return withPriceUses(rows.map(row => ({ ...row, cost: costs.get(row.id) })), allocations);
+  return { sources: rows.map(row => ({ ...row, cost: costs.get(row.id) })), allocations };
+}
+
+export async function loadPriceFlowRows(tx: DbExecutor, itemId: number): Promise<PriceFlowRow[]> {
+  const { sources, allocations } = await loadSources(tx, itemId);
+  return withPriceUses(sources, allocations);
+}
+
+/** How much of what this receipt brought in at a price is still among the goods of the item in stock. The caller holds the lock of the item. */
+export async function loadReceiptGoodsHeld(tx: DbExecutor, itemId: number, receiptId: number): Promise<FinancialDecimal> {
+  const { sources, allocations } = await loadSources(tx, itemId);
+  return receiptGoodsHeldNow(withPriceUses(sources, allocations), rowsByDocument(sources, 'in').get(receiptId) ?? []);
 }

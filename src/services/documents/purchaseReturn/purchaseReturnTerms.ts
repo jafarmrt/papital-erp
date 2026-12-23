@@ -10,7 +10,8 @@ import { money, type Money } from '../../../lib/money.js';
 import { normalizeCurrency } from '../../../lib/transactions/stockUnitPrice.js';
 import { isoToJalaliDate } from '../../../utils/calendarDate.js';
 import { formatPersianNumber, toPersianDigits } from '../../../utils/persianNumber.js';
-import { lineCostInRials } from '../../inventory/priceFlowRows.js';
+import type { CostToSupplier } from '../../inventory/kardexReplay.js';
+import { lineCostInRials, loadReceiptGoodsHeld } from '../../inventory/priceFlowRows.js';
 import { parseExchangeRateInput, type ExchangeRateInput } from '../documentExchangeRate.js';
 import { readCorrectionState, type CorrectionDocument, type CorrectionLineState } from '../purchaseCorrection/purchaseCorrectionState.js';
 import { completeReturnLines, type EarlierReturnLine } from '../salesReturnCompletion.js';
@@ -121,8 +122,14 @@ export interface PurchaseReturnTerms<T> {
   currency: string;
   exchangeRate: Money | null;
   lines: T[];
-  /** rials, by item */
-  unitCosts: Map<number, FinancialDecimal>;
+  /** by line: what a unit cost when it came in, and what of the receipt is in stock when the line leaves */
+  costs: Map<T, CostToSupplier>;
+}
+
+/** The goods go back to who they were bought from: another supplier may not be named */
+export function assertSupplierOfReceipt(receipt: { refNumber: string }, supplierId: number | null, requested: number | null | undefined): void {
+  if (requested === undefined || requested === supplierId) return;
+  throw new ValidationError(`برگشت از خرید به نام تأمین‌کنندهٔ همان سند خرید «${receipt.refNumber}» ثبت می‌شود.`, undefined, 'RETURN_PARTY_MISMATCH');
 }
 
 /** The first value sent under any of its names */
@@ -195,8 +202,22 @@ export async function purchaseReturnTerms<T extends DocumentLineItemInput>(
   assertReceiptTerms(state, input, completionPrices);
   return {
     receipt, currency, exchangeRate: currency === 'IRR' ? null : money(exchangeRate), lines,
-    unitCosts: new Map([...goods].map(([itemId, own]) => [itemId, own.unitCost])),
+    costs: await costsOfLines(tx, receiptId, goods, lines),
   };
+}
+
+/** The lines leave one after the other, so each finds less of the receipt's own goods than the one before it */
+async function costsOfLines<T extends DocumentLineItemInput>(tx: DbExecutor, receiptId: number, goods: PurchaseReturnState['goods'], lines: readonly T[]): Promise<Map<T, CostToSupplier>> {
+  const held = new Map<number, FinancialDecimal>();
+  const costs = new Map<T, CostToSupplier>();
+  for (const line of lines) {
+    const own = goods.get(Number(line.itemId));
+    if (!own) continue;
+    const now = held.get(own.itemId) ?? await loadReceiptGoodsHeld(tx, own.itemId, receiptId);
+    costs.set(line, { unitCost: own.unitCost, held: now });
+    held.set(own.itemId, now.greaterThan(line.quantity || 0) ? now.subtract(line.quantity || 0) : fin(0));
+  }
+  return costs;
 }
 
 /** The returns of a receipt that stand, with what each took off the supplier's account in the currency of the receipt */

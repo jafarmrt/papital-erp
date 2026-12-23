@@ -33,7 +33,7 @@ import { assertStandaloneProductionReceipt } from './standaloneProductionReceipt
 import { assertReturnWithinSold, parseReturnOfDocumentId, resolveSalesReturnUnitCosts } from './salesReturnCost.js';
 import { enforceReturnInvoiceTerms } from './salesReturnPrice.js';
 import { resolveReturnVatFromInvoice } from './salesReturnVat.js';
-import { assertPurchaseReturnRecord, purchaseReturnTerms } from './purchaseReturn/purchaseReturnTerms.js';
+import { assertPurchaseReturnRecord, assertSupplierOfReceipt, purchaseReturnTerms } from './purchaseReturn/purchaseReturnTerms.js';
 import { PURCHASE_RETURN_TYPE } from '../../lib/documents/purchaseReturn.js';
 import { applyDocumentLeadLink, documentLeadLinkOf, lockLeadsForDocumentLink, type LockedDocumentLeads } from '../crm/leadProforma.js';
 import type { DbClient, CreateDocumentInput, UpdateDocumentInput } from './types.js';
@@ -517,10 +517,10 @@ export class DocumentCreationService {
       // v9.0.336 (TD-778، تصمیم ت۶ الف): طرف حساب با شناسه؛ برگشت با فاکتور مرجع طرف حساب همان فاکتور را می‌گیرد
       const party = await resolveDocumentParty(tx, {
         docType,
-        partyId: requestedPartyId === undefined && returnOfDocumentId !== null
+        partyId: (supplierReturn || requestedPartyId === undefined) && returnOfDocumentId !== null
           ? await returnInvoicePartyId(tx, returnOfDocumentId)
           : requestedPartyId,
-        buyerName: finalBuyerName || supplierReturn?.receipt.buyerName || '',
+        buyerName: supplierReturn ? supplierReturn.receipt.buyerName ?? '' : finalBuyerName,
       });
       if (returnOfDocumentId !== null && requestedPartyId !== undefined) {
         await assertReturnPartyOfInvoice(tx, returnOfDocumentId, party.partyId);
@@ -531,6 +531,7 @@ export class DocumentCreationService {
           docType, partyId: party.partyId, buyerName: party.buyerName, pricedLines: hasPricedLine((lines || []).map(l => ({ price: l.unit_price ?? l.unitPrice ?? l.price, quantity: l.quantity, discount: l.discount }))),
         });
       }
+      if (supplierReturn) assertSupplierOfReceipt(supplierReturn.receipt, party.partyId, requestedPartyId);
       await assertLiveRecipient(tx, recipientPersonnelId);
 
       const [insertedDoc] = await tx.insert(documents).values({
@@ -723,7 +724,7 @@ export class DocumentCreationService {
               targetLoc,
               // v8.0.4 (TD-257): مجوز تاریخ گذشته فقط از actor (بررسی مجوز در مسیر)، هرگز از بدنه درخواست
               allowBackdate: actor.allowBackdate === true,
-              costToSupplier: supplierReturn?.unitCosts.get(Number(itemId)),
+              costToSupplier: supplierReturn?.costs.get(item),
             });
           }
 

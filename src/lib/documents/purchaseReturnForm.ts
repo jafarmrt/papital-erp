@@ -55,6 +55,20 @@ export const everythingBack = (sheet: PurchaseReturnSheet, draft: PurchaseReturn
   }),
 });
 
+/** What does not go back although everything was asked for: held in another warehouse, or gone; one sentence for each goods */
+export function whatStays(sheet: PurchaseReturnSheet, draft: PurchaseReturnDraft): string[] {
+  return sheet.goods.flatMap(goods => {
+    const line = draft.lines.find(l => l.itemId === goods.itemId);
+    const stays = leftToReturn(goods).subtract(line?.quantity || 0);
+    if (!stays.isPositive()) return [];
+    const elsewhere = goods.places.reduce((sum, place) => (place.code === line?.location ? sum : sum.add(place.quantity)), fin(0));
+    const amount = `از «${goods.itemName}» ${text(stays.toNumber())} ${goods.unit} در این برگشت نیست`;
+    return [elsewhere.isPositive()
+      ? `${amount}، چون در انبار انتخاب‌شده نیست. اگر در انبار دیگری است، برای آن انبار یک برگشت دیگر ثبت کنید.`
+      : `${amount}، چون دیگر در انبار موجود نیست.`];
+  });
+}
+
 /** What the user still has to put right before the record; null when nothing */
 export function returnBlock(sheet: PurchaseReturnSheet, draft: PurchaseReturnDraft): string | null {
   if (chosen(draft).length === 0) return 'مقدار برگشتی هیچ کالایی را ننوشته‌اید.';

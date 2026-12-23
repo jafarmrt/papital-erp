@@ -1,6 +1,7 @@
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { PriceShareUse } from '../../lib/accounting/priceShare.js';
-import { KARDEX_WAC_TOLERANCE, costBackToSupplier, createKardexReplayer, valueLeftBehind, type KardexReplayRow } from './kardexReplay.js';
+import { KARDEX_WAC_TOLERANCE, costBackToSupplier, createKardexReplayer, supplierReturnUnitCost, valueLeftBehind, type KardexReplayRow } from './kardexReplay.js';
+import { ReceiptGoodsHeld } from './receiptGoodsHeld.js';
 
 /**
  * v12: where the difference of a purchase price belongs. When the price of a receipt is corrected later, a part of its goods
@@ -81,15 +82,20 @@ interface PlayedKardex {
   average: FinancialDecimal;
   outgoing: Map<number, OutgoingCost>;
   incoming: Map<number, IncomingCost[]>;
+  held: ReceiptGoodsHeld;
 }
 
 const costOf = (parts: readonly IncomingCost[]) => parts.reduce((sum, part) => sum.add(part.cost), fin(0));
 
-/** The Kardex with each receipt at its right cost (`costs` before the row's own `cost`); corrections (`value` rows) are in those costs */
-function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, FinancialDecimal | null>): PlayedKardex {
+/**
+ * The Kardex with each receipt at its right cost (`costs` before the row's own `cost`); corrections (`value` rows) are in those
+ * costs. `followed`: receipt rows whose goods are followed beside those of the returns to a supplier.
+ */
+function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, FinancialDecimal | null>, followed: readonly number[] = []): PlayedKardex {
   const books = createKardexReplayer([...rows], 0);
   const outgoing = new Map<number, OutgoingCost>();
   const incoming = new Map<number, IncomingCost[]>();
+  const held = new ReceiptGoodsHeld(new Set([...followed, ...rows.flatMap(row => row.takesBack ?? [])]));
   let [balance, average, bookAverage] = [fin(0), fin(0), fin(0)];
 
   const enter = (row: PriceFlowRow, quantity: FinancialDecimal, cost: FinancialDecimal) => {
@@ -130,21 +136,29 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
     const quantity = fin(row.quantity);
     if (move === 'out') {
       outgoing.set(row.id, { use: row.use, quantity, cost: quantity.multiply(average), left: quantity, open: quantity });
+      held.leave(row.id, quantity, balance);
     } else if (move === 'supplierReturn') {
       // at the right cost of the receipt they go back from, by the rule of the engine
-      const parts = (row.takesBack ?? []).flatMap(id => incoming.get(id) ?? []);
+      const own = row.takesBack ?? [];
+      const parts = own.flatMap(id => incoming.get(id) ?? []);
       const received = parts.reduce((sum, part) => sum.add(part.quantity), fin(0));
-      const back = costBackToSupplier(balance, average, quantity, received.isPositive() ? costOf(parts).divide(received, SCALE) : row.unitPrice ?? 0);
+      const unitCost = received.isPositive()
+        ? supplierReturnUnitCost(balance, average, quantity, { unitCost: costOf(parts).divide(received, SCALE), held: held.of(own, balance) })
+        : row.unitPrice ?? 0;
+      const back = costBackToSupplier(balance, average, quantity, unitCost);
+      held.leave(row.id, quantity, balance, own);
       outgoing.set(row.id, { use: row.use, quantity, cost: quantity.multiply(back.unitCost), left: quantity, open: quantity });
       average = back.average;
     } else if (move === 'in') {
       const parts = incomingOf(row, quantity);
       incoming.set(row.id, parts);
+      held.enter(row.id, quantity, parts.flatMap(({ from, quantity: part }) => (from === null ? [] : [{ from, quantity: part, taken: outgoing.get(from)!.quantity }])));
       enter(row, quantity, costOf(parts));
     } else if (move === 'voidedOut') {
       const undone = outgoing.get(row.reversalOfId ?? 0);
       enter(row, quantity, undone?.cost ?? quantity.multiply(row.unitPrice ?? 0));
       outgoing.delete(row.reversalOfId ?? 0);
+      held.undoLeave(row.reversalOfId ?? 0);
     } else if (move === 'voidedIn') {
       const parts = incoming.get(row.reversalOfId ?? 0);
       const value = valueLeftBehind(balance, average, quantity, parts ? costOf(parts).divide(quantity, SCALE) : row.unitPrice ?? 0);
@@ -155,10 +169,17 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
         if (source) source.left = source.left.add(part.quantity);
       }
       incoming.delete(row.reversalOfId ?? 0);
+      held.undoEnter(row.reversalOfId ?? 0, step.balance);
     }
     [balance, bookAverage] = [step.balance, step.wac];
   }
-  return { balance, average, outgoing, incoming };
+  return { balance, average, outgoing, incoming, held };
+}
+
+/** How much of the goods of these receipt rows is in stock now */
+export function receiptGoodsHeldNow(allRows: readonly PriceFlowRow[], receiptRows: readonly number[]): FinancialDecimal {
+  const { held, balance } = playKardex([...allRows].sort((a, b) => a.id - b.id), new Map(), receiptRows);
+  return held.of(receiptRows, balance);
 }
 
 export function splitPriceDifference(allRows: readonly PriceFlowRow[], change: CostChange, corrected: ReadonlyMap<number, FinancialDecimal | null> = new Map()): PriceDifferenceSplit {

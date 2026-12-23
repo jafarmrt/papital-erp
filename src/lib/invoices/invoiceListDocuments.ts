@@ -65,6 +65,8 @@ export interface InvoiceListDocument {
   /** v12: the number of the invoice or receipt a return is of */
   returnOfRefNumber?: string | null;
   paidAmount?: number;
+  /** what of it came or went back with its returns, in its own currency */
+  returnedAmount?: number;
   remainingAmount?: number;
   settlementStatus?: string;
   /** v11 phase 6.1t (M11 / U2): parts of receipts, payments and cheques on this document (the document page only) */

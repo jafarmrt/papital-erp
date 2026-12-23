@@ -93,7 +93,7 @@ async function partialCase(h: Harness, wrong: string[]): Promise<string> {
 }
 
 async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
-  const { s, is, send, refused, giveBack, books, ok, add } = await returnSetup(h, wrong);
+  const { s, is, send, refused, giveBack, books, ok, add, carrierId, carrierName } = await returnSetup(h, wrong);
   const [item, free, other] = [await s.item('product'), await s.item(), await s.item()];
   await s.post('receipt', [{ itemId: free, quantity: 5, unit_price: 1 * M }]);
   const receipt = await s.post('receipt', [{ itemId: item, quantity: 10, unit_price: 1 * M }, { itemId: free, quantity: 5, unit_price: 0, donated: true }]);
@@ -115,6 +115,12 @@ async function refusalsCase(h: Harness, wrong: string[]): Promise<string> {
   await refused('an unknown receipt', '422 PURCHASE_RETURN_SOURCE', send(2_000_000_000, lines(1)));
   const short = await send(receipt, lines(5));
   is('goods that were sold', short.status, 400);
+  const [{ party }] = await h.q('SELECT party_id AS party FROM documents WHERE id = $1', [receipt]);
+  await refused('another supplier', '422 RETURN_PARTY_MISMATCH', send(receipt, lines(1), { partyId: carrierId }));
+  // a receipt of before the parties had numbers knows its supplier by name only
+  await h.q('UPDATE documents SET party_id = NULL WHERE id = $1', [receipt]);
+  await refused('another supplier of an old receipt', '422 RETURN_PARTY_MISMATCH', send(receipt, lines(1), { partyId: carrierId, buyerName: carrierName }));
+  await h.q('UPDATE documents SET party_id = $2 WHERE id = $1', [receipt, Number(party)]);
   const stranger = await h.sessionWith(['warehouse.in', 'documents.view']);
   is('a session without the stock-out permission', (await send(receipt, lines(1), {}, stranger)).status, 403);
   await books('after the refusals', item, '2 x 1000000', [[PAYABLES, -20 * M]]);
@@ -194,5 +200,17 @@ async function costsCase(h: Harness, wrong: string[]): Promise<string> {
   await books('after the dear goods went back', mixed, '0 x 1900000', [[codes.count, -81 * M]]);
   await undo('voiding the return of the dear goods', back);
   await books('after voiding it', mixed, '10 x 1900000', [[codes.count, 0]]);
+
+  // cheap goods mostly sold at the average: the one unit that stays is a dear one, and what the sales did not take is on the difference
+  const sold = await s.item();
+  const cheap = await s.post('receipt', [{ itemId: sold, quantity: 100, unit_price: 3 * M }]);
+  await s.post('receipt', [{ itemId: sold, quantity: 100, unit_price: 7 * M }]);
+  await s.post('remittance', [{ itemId: sold, quantity: 99, unit_price: 0 }]);
+  const away = await giveBack('returning all of the cheap goods', cheap, [[sold, 50], [sold, 50]]);
+  await books('after the cheap goods went back', sold, `1 x ${7 * M}`, [[codes.count, 198 * M]]);
+  await ok('freight of the cheap goods', add(cheap, { amount: 1 * M }));
+  await books('after a late freight of them', sold, `1 x ${7 * M}`, [[codes.count, 198.505 * M]]);
+  await undo('voiding the return of the cheap goods', away);
+  await books('after voiding that', sold, `101 x ${5.005 * M}`, [[codes.count, 0]]);
   return 'freight stays with the buyer: 400,000 of it is a loss of the stock when 4 of 10 go back';
 }

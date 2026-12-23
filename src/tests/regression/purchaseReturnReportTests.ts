@@ -12,6 +12,8 @@ import { getOk, type Q } from './purchaseCorrectionV12Tests.js';
 export async function runPurchaseReturnReportTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
   return runLockedCases(shouldRun, [
     ['reg_purchase_return_report_v12', 'v12: a return to the supplier has columns of its own in the purchase report, in rials and in the currency of the receipt, never changes the average price and agrees with the ledger', reportCase],
+    ['reg_purchase_return_exchange_v12',
+      'v12: a return that closes a dollar account opened at other rates leaves no rials on the supplier, and the purchase report agrees with the ledger in rials, in dollars and in all currencies', exchangeCase],
     ['reg_purchase_return_locked_v12', 'v12: a return voided after its month was locked stays in that month, in its purchase report and stock value, and comes back on the day of the void', lockedCase],
   ]);
 }
@@ -29,6 +31,45 @@ async function kit(h: Harness, wrong: string[]) {
     },
     purchases: (query: string) => getOk<PurchaseReport>(h, `/api/reports/purchases?${query}`),
   };
+}
+
+/** 50 dollars bought at 1,000,000 and 50 at 2,000,000, 50 paid; the second purchase goes back whole and closes the account */
+async function exchangeCase(h: Harness, wrong: string[]): Promise<string> {
+  const { s, is, ok, undo, day, today, giveBack, purchases } = await kit(h, wrong);
+  const { testSupplier } = await import('../fixtures/factories.js');
+  const name = await testSupplier(`P7 dollars ${h.tag}`);
+  const [{ id: partyId }] = await h.q('SELECT id FROM customers WHERE name = $1 AND is_deleted = 0', [name]);
+  const [bought, returned] = [day(9), day(4)];
+  const item = await s.item();
+  const buy = (exchangeRate: number) => s.post('receipt', [{ itemId: item, quantity: 50, unit_price: 1 }], { date: bought, currency: 'USD', exchangeRate, partyId: Number(partyId), buyerName: name });
+  await buy(1 * M);
+  const second = await buy(2 * M);
+  const [{ id: accountId }] = await h.q(`SELECT id FROM accounts WHERE code = '1004' AND is_deleted = 0`);
+  const bank = await h.post('/api/accounting/bank-accounts', { type: 'bank', currency: 'USD', accountId: Number(accountId), title: `Dollars ${h.tag}`, initialBalance: 1000, openingExchangeRate: 1 * M });
+  await ok('the payment', h.post('/api/accounting/treasury', {
+    type: 'payment', method: 'bank_transfer', bankAccountId: Number((bank.body as { id?: unknown }).id), amount: 50, currency: 'USD', exchangeRate: 1.5 * M, date: day(6), partyType: 'supplier', partyId: Number(partyId), partyName: name,
+  }));
+  const owed = async () => {
+    const [row] = await h.q(
+      `SELECT COALESCE(SUM((vi.debit - vi.credit) * COALESCE(NULLIF(vi.exchange_rate, 0), 1)), 0)::float8 AS n FROM journal_voucher_items vi JOIN journal_vouchers v ON v.id = vi.voucher_id
+         JOIN accounts a ON a.id = vi.account_id WHERE v.is_deleted = 0 AND vi.is_deleted = 0 AND vi.detailed_id = $1 AND a.code = '3001'`, [Number(partyId)]);
+    return Number(row?.n);
+  };
+  const before = await owed();
+  const back = await giveBack(second, item, 50, returned);
+  is('the supplier in rials after the return', await owed(), 0);
+  const [row] = await h.q(
+    `SELECT COUNT(*)::int AS n FROM journal_voucher_items vi JOIN journal_vouchers v ON v.id = vi.voucher_id
+      WHERE v.source_document_id = $1 AND v.is_deleted = 0 AND vi.is_deleted = 0 AND vi.detailed_type = 'supplier' AND COALESCE(vi.currency, 'IRR') = 'IRR'`, [back]);
+  is('exchange rows of the return', row?.n, 1);
+  for (const [currency, expected] of [['all', 100 * M], ['USD', 50], ['IRR', 0]] as const) {
+    const report = await purchases(`from=${returned}&to=${today}&groupBy=item&currency=${currency}`);
+    is(`the return in ${currency}`, [report.totals.returnAmount, ledgerLine(report.ledger)].join(' '), [expected, '0 | 0 | '].join(' '));
+  }
+  await undo('voiding the return', back);
+  is('the supplier after the void', await owed(), before);
+  wrong.push(...await s.problems('after the void'));
+  return 'the exchange difference stays out of the ledger line of one currency';
 }
 
 const figures = (a: PurchaseReport['totals']) => [a.documentCount, a.quantity, a.gross, a.returnCount, a.returnQuantity, a.returnAmount, a.net, a.averageUnitPrice].join(' ');
@@ -58,6 +99,9 @@ async function reportCase(h: Harness, wrong: string[]): Promise<string> {
   is('the accounts of its ledger line', all.ledger?.accounts.some(a => String(a.code).startsWith('30')), false);
   const own = await purchases(`from=${bought}&to=${today}&groupBy=item&currency=USD`);
   is('in dollars', [figures(own.rows[0]), ledgerLine(own.ledger)].join(' / '), [[1, 10, 50, 1, 10, 50, 0, 5].join(' '), '0 | 0 | '].join(' / '));
+  const { dashboardMovementRows } = await import('../../services/inventory/dashboardMovementStats.js');
+  const { fastMoving } = await dashboardMovementRows({ fastDays: 30, slowDays: 30, deadDays: 30 });
+  is('returned goods among the fast moving', fastMoving.filter(r => [item, dollars].includes(Number(r.id))).length, 0);
   const later = await purchases(`from=${returned}&to=${today}&groupBy=item`);
   is('the day of the return alone', [figures(later.rows.find(r => r.group.key === String(item))!), later.topItems.length, later.topSuppliers.length, ledgerLine(later.ledger)].join(' / '),
     [[0, 0, 0, 1, 4, 7.6 * M, -7.6 * M, ''].join(' '), 0, 0, '0 | 0 | '].join(' / '));

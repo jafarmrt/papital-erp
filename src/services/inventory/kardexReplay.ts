@@ -33,8 +33,8 @@ import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.j
  * less than one unit is in stock its `unit_price` is the average cost from there on: a share in whole rials says too little
  * about it, and goods that come in at the average of their day take it.
  *
- * v12: goods that go back to their supplier leave at what they cost when they came in (`costBackToSupplier`), so they are the
- * one outgoing row that changes the average.
+ * v12: goods that go back to their supplier leave at what they cost when they came in (`supplierReturnUnitCost`), so they are
+ * the one outgoing row that changes the average (`costBackToSupplier`).
  */
 export const KARDEX_VALUE_TYPE = 'value';
 
@@ -78,11 +78,27 @@ export function valueLeftBehind(stock: DecimalValue, average: DecimalValue, quan
   return value.abs().lessThan(fin(stock).add(quantity).multiply('0.0005').add(2)) ? fin(0) : value;
 }
 
+/** What a unit of a receipt cost when it came in, and how many of its goods are still in stock (`ReceiptGoodsHeld`) */
+export interface CostToSupplier { unitCost: DecimalValue; held: DecimalValue }
+
 /**
- * What goods cost that go back to their supplier, and the average of the goods that stay; for the engine and the replay. They
- * leave at what they came in at, so the ones that stay cost what they would without this purchase. At the average they leave
- * where nothing stays, and where the stock is not worth what the goods had cost (dearer than the rest, which left in part
- * at the average before): the goods that stay never get a cost of zero or less.
+ * What a unit costs that goes back to its supplier. The goods of the receipt that are still in stock leave at what they came in
+ * at. When more goes back than those, the rest of the purchase left before at the average, mixed with the other goods, so the
+ * others cover for it at what they cost: the goods that stay cost what they would without this purchase, never more than the
+ * dearest of them nor less than the cheapest.
+ */
+export function supplierReturnUnitCost(stock: DecimalValue, average: DecimalValue, quantity: DecimalValue, { unitCost, held }: CostToSupplier): FinancialDecimal {
+  const own = fin(quantity).lessThan(held) ? fin(quantity) : fin(held);
+  const [rest, others] = [fin(quantity).subtract(own), fin(stock).subtract(held)];
+  if (!rest.isPositive() || !others.isPositive()) return fin(unitCost);
+  const othersCost = fin(stock).multiply(average).subtract(fin(held).multiply(unitCost)).divide(others, 12);
+  return othersCost.isPositive() ? own.multiply(unitCost).add(rest.multiply(othersCost)).divide(quantity, 12) : fin(average);
+}
+
+/**
+ * The average of the goods that stay when others go back to their supplier at `unitCost` (`supplierReturnUnitCost`), and what
+ * those leave at; for the engine and the replay. At the average they leave where nothing stays, and where the stock is not
+ * worth what the goods had cost: the goods that stay never get a cost of zero or less.
  */
 export function costBackToSupplier(stock: DecimalValue, average: DecimalValue, quantity: DecimalValue, unitCost: DecimalValue): { unitCost: FinancialDecimal; average: FinancialDecimal } {
   const left = fin(stock).subtract(quantity);

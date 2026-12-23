@@ -9,7 +9,7 @@ import { createProject, runReservationCases } from './stockReservationTests.js';
  * v12: random lives of an item whose goods go back to their supplier in between: receipts in rials and in euros, freight,
  * corrected prices, sales, sales returns, project goods, waste, counts, donated goods, and the undoing of any of them. After every
  * step the stock value equals the ledger, the Kardex replay gives the same average, and the suppliers are owed what was bought
- * less what went back; what the rules allow is not refused, what they refuse is. At the end everything is undone and every
+ * less what went back, and a unit costs no less than the cheapest and no more than the dearest was bought at; what the rules allow is not refused, what they refuse is. At the end everything is undone and every
  * account is back at zero. The seeds are fixed, so a failure plays again.
  */
 export async function runPurchaseReturnLivesTests(shouldRun: ShouldRun): Promise<TestCaseResult[]> {
@@ -74,6 +74,12 @@ async function life(h: Harness, wrong: string[], random: () => number, countRetu
     const owed = receipts.filter(r => r.live).reduce((sum, r) => sum + r.cost * (r.quantity - r.returned) + r.freight, 0);
     const payable = -(await payableRials());
     if (Math.abs(payable - owed) > 5) problems.push(`the suppliers are owed ${payable}, not ${owed}`);
+    // the void of a receipt takes its whole cost along, also of the goods that left at the average before it
+    const [stock, average] = (await itemNow(h, item)).split(' x ').map(Number);
+    if (stock > 0 && receipts.every(r => r.live)) {
+      const costs = receipts.map(r => r.cost + r.freight / r.quantity);
+      if (average < Math.min(...costs) - RIALS || average > Math.max(...costs) + RIALS) problems.push(`a unit costs ${average}, bought at ${costs.join(', ')}`);
+    }
     return problems.length === 0 ? null : `${problems.join('; ')} (${log.join(', ')})`;
   };
 

@@ -98,10 +98,16 @@ describe('the window of goods that go back to the supplier', () => {
     const dialog = await openWindow();
     typeQuantity('3');
     expect(dialog.textContent).toContain('کم می‌شود.');
-    expect(dialog.textContent).not.toContain('بدهکار می‌شود');
+    expect(dialog.textContent).not.toContain('از حساب کلی این طرف');
+    expect(within(dialog).queryByRole('status')).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'همهٔ آنچه مانده برمی‌گردد' }));
     expect((document.getElementById('return-quantity-1') as HTMLInputElement).value).toBe('۵');
-    expect(dialog.textContent).toContain('را تأمین‌کننده به شما بدهکار می‌شود');
+    expect(dialog.textContent).toContain('از حساب کلی این طرف کم می‌شود');
+    // 8 are left and this warehouse holds 5; nothing of the beads is in stock
+    expect(within(dialog).getAllByRole('listitem').map(li => li.textContent).filter(text => text?.includes('در این برگشت نیست'))).toEqual([
+      'از «صدف» ۳ عدد در این برگشت نیست، چون در انبار انتخاب‌شده نیست. اگر در انبار دیگری است، برای آن انبار یک برگشت دیگر ثبت کنید.',
+      'از «مهره» ۵ عدد در این برگشت نیست، چون دیگر در انبار موجود نیست.',
+    ]);
     fireEvent.change(within(dialog).getByLabelText('توضیح'), { target: { value: ' رنگ اشتباه ' } });
     send(dialog);
     send(dialog);
@@ -111,6 +117,14 @@ describe('the window of goods that go back to the supplier', () => {
     expect(post.url).toBe('/documents');
     expect(post.body).toMatchObject({ docType: 'purchase_return', status: 'final', refNumber: 'auto', returnOfDocumentId: 7, notes: 'رنگ اشتباه', items: [{ itemId: 1, quantity: '5', location: 'main' }] });
     expect(JSON.stringify(post.body)).not.toMatch(/price|currency|rate/i);
+  });
+
+  it('the settlement card of the receipt says what went back', () => {
+    show(doc({ paidAmount: 0, returnedAmount: 2_200_000, remainingAmount: 9_000_000 }));
+    expect(screen.getByText('برگشتی:', { exact: false }).textContent).toContain('۲٬۲۰۰٬۰۰۰');
+    cleanup();
+    show(doc({ paidAmount: 0, returnedAmount: 0, remainingAmount: 11_200_000 }));
+    expect(screen.queryByText('برگشتی:', { exact: false })).toBeNull();
   });
 
   it('keeps what was typed when the server refuses', async () => {

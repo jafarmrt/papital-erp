@@ -11,7 +11,7 @@ import { domainEventBus } from '../events/domainEventBus.js';
 import { DomainEventType } from '../events/domainEvents.js';
 import { OutboxService } from '../events/outboxService.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
-import { averageWithGoodsBack, costBackToSupplier, valueLeftBehind } from '../inventory/kardexReplay.js';
+import { averageWithGoodsBack, costBackToSupplier, supplierReturnUnitCost, valueLeftBehind, type CostToSupplier } from '../inventory/kardexReplay.js';
 import { assertStockMovementDate } from '../inventory/stockMovementDate.js';
 import type { DbClient } from './types.js';
 
@@ -34,11 +34,11 @@ export interface ApplyStockMovementParams {
    */
   allowBackdate?: boolean;
   /**
-   * v12: goods that go back to their supplier (`purchase_return`): what a unit of them cost when it came in, in rials. They
-   * leave at it and the average of the goods that stay follows (`costBackToSupplier`); every other outgoing row leaves at the
-   * average.
+   * v12: goods that go back to their supplier (`purchase_return`): what a unit of them cost when it came in, in rials, and how many
+   * of them are still in stock. They leave by `supplierReturnUnitCost` and the average of the goods that stay follows
+   * (`costBackToSupplier`); every other outgoing row leaves at the average.
    */
-  costToSupplier?: DecimalValue;
+  costToSupplier?: CostToSupplier;
 }
 
 export interface ApplyStockReversalParams {
@@ -163,7 +163,7 @@ export class DocumentStockEngine {
     let newWAC = currentItemWac;
     if (inOut === 'out') {
       if (currentItemWac.isPositive() && costToSupplier !== undefined) {
-        const back = costBackToSupplier(oldTotalStock, currentItemWac, qty, costToSupplier);
+        const back = costBackToSupplier(oldTotalStock, currentItemWac, qty, supplierReturnUnitCost(oldTotalStock, currentItemWac, qty, costToSupplier));
         txUnitPrice = back.unitCost.round(4);
         newWAC = back.average.round(4);
       } else if (currentItemWac.isPositive()) {

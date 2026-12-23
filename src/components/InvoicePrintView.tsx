@@ -339,11 +339,11 @@ export default function InvoicePrintView({ printedDoc }: { printedDoc: any }) {
       ) : (
         <div className="mt-8 flex justify-between items-center text-center font-bold px-8 text-xs text-slate-700 break-inside-avoid">
           <div>
-            <p className="mb-8">{isReceipt ? 'امضاء و تایید تامین‌کننده / تحویل‌دهنده' : 'مهر و امضاء خریدار'}</p>
+            <p className="mb-8">{isReceipt ? 'امضاء و تایید تامین‌کننده / تحویل‌دهنده' : isSupplierReturn ? 'امضاء تأمین‌کننده / تحویل‌گیرنده' : 'مهر و امضاء خریدار'}</p>
             <div className="w-36 border-b border-dashed border-slate-400 mx-auto"></div>
           </div>
           <div>
-            <p className="mb-8">{isReceipt ? 'امضاء انباردار / مسئول خرید کارگاه' : 'مهر و امضاء فروشنده (کارگاه)'}</p>
+            <p className="mb-8">{isReceipt || isSupplierReturn ? 'امضاء انباردار / مسئول خرید کارگاه' : 'مهر و امضاء فروشنده (کارگاه)'}</p>
             <div className="w-36 border-b border-dashed border-slate-400 mx-auto"></div>
           </div>
         </div>

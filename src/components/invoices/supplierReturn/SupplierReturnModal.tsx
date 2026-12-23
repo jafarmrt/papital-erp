@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 import { usePurchaseReturn } from '../../../hooks/invoices/usePurchaseReturn';
 import type { PurchaseReturnSheet } from '../../../lib/documents/purchaseReturn';
-import { draftOfReturn, everythingBack, owedBySupplier, returnAmount, returnBlock, returnBody, type PurchaseReturnDraft } from '../../../lib/documents/purchaseReturnForm';
+import { draftOfReturn, everythingBack, owedBySupplier, returnAmount, returnBlock, returnBody, whatStays, type PurchaseReturnDraft } from '../../../lib/documents/purchaseReturnForm';
 import { docAmountFormatOf, type DocAmountFormat, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { readStateOf } from '../../../lib/readState';
 import { errorMessageOf, formatPersianCode, formatPersianDate, getTodayIsoDate } from '../../../utils';
@@ -53,10 +53,16 @@ function ReturnForm({ sheet, record, onClose, onRecorded }: ReturnFormProps) {
   const amounts = docAmountFormatOf(sheet.currency, useShownRial());
   const [draft, setDraft] = useState<PurchaseReturnDraft>(() => draftOfReturn(sheet, getTodayIsoDate()));
   const [error, setError] = useState('');
+  const [stays, setStays] = useState<string[]>([]);
   const sending = useRef(false);
   const busy = record.isPending;
   const amount = returnAmount(sheet, draft);
-  const change = (next: PurchaseReturnDraft) => { setDraft(next); setError(''); };
+  const change = (next: PurchaseReturnDraft) => { setDraft(next); setError(''); setStays([]); };
+  const takeEverything = () => {
+    const next = everythingBack(sheet, draft);
+    change(next);
+    setStays(whatStays(sheet, next));
+  };
 
   const submit = async () => {
     if (sending.current) return;
@@ -82,8 +88,9 @@ function ReturnForm({ sheet, record, onClose, onRecorded }: ReturnFormProps) {
       </p>
       <SupplierReturnLines sheet={sheet} lines={draft.lines} amounts={amounts} disabled={busy}
         onChange={(itemId, part) => change({ ...draft, lines: draft.lines.map(l => (l.itemId === itemId ? { ...l, ...part } : l)) })} />
-      <button type="button" disabled={busy} onClick={() => change(everythingBack(sheet, draft))}
+      <button type="button" disabled={busy} onClick={takeEverything}
         className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer disabled:opacity-50">همهٔ آنچه مانده برمی‌گردد</button>
+      {stays.length > 0 && <ul role="status" className="text-xs leading-6 text-amber-900">{stays.map(line => <li key={line}>{line}</li>)}</ul>}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
@@ -132,7 +139,7 @@ function ReturnEffect({ sheet, amount, amounts }: { sheet: PurchaseReturnSheet; 
       <p>از حساب {sheet.partyName || 'تأمین‌کننده'} <b>{amounts.number(amount)} {amounts.label}</b> کم می‌شود.</p>
       {over > 0 && (
         <p className="font-bold text-amber-900">
-          از این خرید فقط {amounts.number(Math.max(sheet.payable, 0))} {amounts.label} مانده بود، پس {amounts.number(over)} {amounts.label} را تأمین‌کننده به شما بدهکار می‌شود. وقتی پس داد، در خزانه یک دریافت از همین طرف حساب ثبت کنید.
+          از این خرید فقط {amounts.number(Math.max(sheet.payable, 0))} {amounts.label} مانده بود. {amounts.number(over)} {amounts.label} دیگر از حساب کلی این طرف کم می‌شود. اگر پول آن را پس داد، در خزانه یک دریافت از همین طرف حساب ثبت کنید.
         </p>
       )}
     </div>

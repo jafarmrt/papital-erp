@@ -67,6 +67,15 @@ describe('cost, sales and profit of a project', () => {
     expect([unsold.gap, pair(unsold.products[0].unitCost)]).toEqual(['nothing_sold', [500, 1_000]]);
   });
 
+  it('counts goods that went back to their supplier as no sale of the project', () => {
+    const bought = kardex('in', 2, 4, { documentKind: 'receipt', documentId: 90 });
+    const movements = [receipt(1, 10, 4_000), bought, kardex('out', 3, 4, { documentKind: 'purchase_return', documentId: 91, returnOfDocumentId: 90 }), invoiced(4, 6, 101)];
+    const result = row({ ...costs, movements, sales: [sale(101, 6, 10_800)] });
+    // without the bought goods and their return
+    const plain = row({ ...costs, movements: [movements[0], movements[3]], sales: [sale(101, 6, 10_800)] });
+    expect([result.sales, result.soldCost, result.profit, result.products[0]]).toEqual([plain.sales, plain.soldCost, plain.profit, plain.products[0]]);
+  });
+
   it('takes a return off its invoice, and what an invoice of the project sold beyond its own goods at its own cost', () => {
     const result = row({
       ...costs,

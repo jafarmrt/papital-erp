@@ -8,7 +8,7 @@ import type { ReportRange } from '../../lib/reports/reportPeriods.js';
 import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
 import { AccountMappingService } from '../accounting/accountMapping.service.js';
 import { PURCHASE_CORRECTION_MODULE } from '../accounting/priceShareVoucher.js';
-import { voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemRateSql, voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
+import { isAllCurrenciesView, voucherItemCurrencyCondition, voucherItemCurrencySql, voucherItemRateSql, voucherItemReportAmountSql } from '../accounting/voucherItemAmount.js';
 import { yearEndClosingVoucherSql } from '../accounting/yearEndClosingVouchers.js';
 import { voucherChainCte } from './voucherChain.js';
 
@@ -120,7 +120,7 @@ function ledgerRowsCte({ range, currency }: LedgerCheckRequest, rows: LedgerRows
       LEFT JOIN voucher_document vd ON vd.voucher_id = r.voucher_id
       LEFT JOIN documents d ON d.id = vd.doc_id
      ${types ? sql`WHERE d.type IN (${list(types)})
-       AND CASE WHEN ${bySupplier} THEN r.of_supplier ELSE r.on_accounts END
+       AND CASE WHEN ${bySupplier} THEN r.of_supplier${isAllCurrenciesView(currency) ? sql`` : sql` AND r.row_currency = UPPER(COALESCE(NULLIF(d.currency, ''), 'IRR'))`} ELSE r.on_accounts END
        -- a rial income row of a foreign document is its exchange difference; its donated goods are in the document's own currency
        AND NOT (r.account_type = 'revenue' AND NOT ${bySupplier} AND r.row_currency = 'IRR' AND UPPER(COALESCE(NULLIF(d.currency, ''), 'IRR')) <> 'IRR')` : sql``}
     ${rows.withPriceCorrections ? sql`UNION ALL ${correctionRowsSql(range, currency)}` : sql``}
@@ -211,8 +211,8 @@ export async function salesLedgerCheck(request: LedgerCheckRequest): Promise<Rep
  * the report counts at no price. The stock accounts also move with sales and production, so only the vouchers of receipts and
  * purchases count. The rows are taken by the type of their account, because an old voucher keeps the account that was mapped
  * then. v12: a price corrected later counts with its own voucher on its own day (`correctionRowsSql`). Goods that went back to the
- * supplier leave the stock at their cost there, freight included, so their voucher is read by the supplier's rows (with the
- * exchange difference beside them).
+ * supplier leave the stock at their cost there, freight included, so their voucher is read by the supplier's rows, with the
+ * exchange difference beside them where all currencies are read in rials.
  */
 export async function purchaseLedgerCheck(request: LedgerCheckRequest): Promise<ReportLedgerCheck> {
   return ledgerCheck(request, {
