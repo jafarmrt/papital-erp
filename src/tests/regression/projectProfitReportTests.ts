@@ -106,7 +106,8 @@ async function figuresCase(h: Harness, wrong: string[]): Promise<string> {
   await recorded(h, f, 'remittance', material, 2, 0, { projectId });
   await recorded(h, f, 'waste', material, 1, 0, { projectId });
   await voucher(h, f, [{ accountId: accounts.expense, amount: 800, projectId }, { accountId: accounts.cash, amount: -800 }]);
-  await logWages(projectId, f.today, [2_500, 1_500]);
+  await logWages(projectId, f.today, [2_500, 1_500, 777]);
+  await h.q('UPDATE piecework_logs SET is_deleted = 1 WHERE project_id = $1 AND total_amount = 777', [projectId]);
 
   const before = await profitOf(h, projectId);
   expectSame(wrong, 'before any delivery', [before.finished, before.gap, before.profit, pair(before.cost)], [false, 'unfinished', null, [6_800, 10_800]]);
@@ -138,7 +139,11 @@ async function figuresCase(h: Harness, wrong: string[]): Promise<string> {
 
   const inList = (await listed(h, `search=${encodeURIComponent(row.projectCode)}`)).rows.find(r => r.projectId === projectId);
   expectSame(wrong, 'the row of the list', inList, row);
+  // an older foreign invoice without a rate, which the form no longer takes
+  const unrated = await recorded(h, f, 'invoice', material, 1, 5, { currency: 'USD', exchangeRate: 1_000, projectId: bystander });
+  const [{ ref_number: unratedNumber }] = await h.q('UPDATE documents SET exchange_rate = NULL WHERE id = $1 RETURNING ref_number', [unrated]);
   const other = await profitOf(h, bystander);
+  expectSame(wrong, 'an invoice without a rate', other.notes.unratedInvoices, [unratedNumber]);
   expectSame(wrong, 'a project that only a return of another sale names', [Number(other.sales.total), (await listed(h, `search=${encodeURIComponent(other.projectCode)}`)).rows.find(r => r.projectId === bystander)], [0, other]);
   const sales = await h.get(`/api/reports/sales?from=${f.today}&to=${f.today}&projectId=${projectId}`);
   expectSame(wrong, 'the sales report of the project', Number((sales.body as { totals?: { netAfterReturns?: string } }).totals?.netAfterReturns), 13_400);
@@ -264,6 +269,23 @@ async function batchesCase(h: Harness, wrong: string[]): Promise<string> {
   await recorded(h, f, 'invoice', ring, 5, 3_000, { projectId });
   expectSame(wrong, 'the project of two batches', await figures(projectId), [15, 0, 5, 10, 0, 35_000, 20_000]);
   expectSame(wrong, 'the project beside it', await figures(second), [10, 0, 0, 0, 10, 0, null]);
+
+  // of ten sold from stock four come back; the next sale takes the ring of another project, so the invoice of the first finds them
+  const shared = await f.item(0, 0);
+  const ten = async () => {
+    const id = await project(h, f, [[shared, 10]]);
+    await allocate(h, f, id, material, 10);
+    await delivered(h, f, id, [{ itemId: shared, quantity: 10 }]);
+    return id;
+  };
+  const early = await ten();
+  const fromStock = await recorded(h, f, 'invoice', shared, 10, 2_000);
+  const late = await ten();
+  await recorded(h, f, 'return', shared, 4, 2_000, { returnOfDocumentId: fromStock });
+  await recorded(h, f, 'invoice', shared, 4, 2_000);
+  await recorded(h, f, 'invoice', shared, 4, 3_000, { projectId: early });
+  expectSame(wrong, 'the project whose goods came back', await figures(early), [10, 0, 4, 6, 0, 24_000, 14_000]);
+  expectSame(wrong, 'the project sold in their place', await figures(late), [10, 0, 0, 4, 6, 8_000, 4_000]);
 
   // ten rings bought at 1,000 and finished in two halves
   const bare = await f.item(0, 0);

@@ -166,9 +166,27 @@ describe('where the goods of a project went', () => {
     expect(matchOf([made(1, 5), bought(1, 5), own, back(3, 4, own)])).toMatchObject({ linked: { 103: 4 }, inStock: 1 });
     expect(matchOf([made(1, 5), bought(1, 5), own, back(3, 4, own), issued(4, 1, 'waste')])).toMatchObject({ linked: { 103: 4 }, wasted: 1, inStock: 0 });
     expect(matchOf([made(1, 5), bought(1, 5), own, back(3, 4, own), sold(4, 4, 104), issued(5, 1)])).toMatchObject({ delivered: 4, linked: { 103: 4 }, estimated: {}, inStock: 0 });
+    // what it took of others is no longer missing: what the project delivers next stays in stock
+    expect(matchOf([made(1, 5), bought(1, 5), own, back(3, 4, own), sold(3, 6, 104), made(4, 3)])).toMatchObject({ delivered: 8, linked: { 103: 4 }, estimated: { 104: 1 }, inStock: 3 });
     // of a sale that waited, what never left comes back first
     const early = sold(1, 5, 105);
     expect(matchOf([early, back(2, 3, early), made(3, 10)])).toMatchObject({ estimated: { 105: 2 }, inStock: 8 });
+  });
+
+  it('leaves to the invoices of a project also those of its goods that a customer returned from a sale without a project', () => {
+    const ten = sold(2, 10, 101);
+    const back = (day: number, quantity: number, of = ten) => move(day, quantity, { kind: 'return', of: of.id });
+    // the four that came back are still there for its invoice, so the sale before it took four of the other project
+    const story = [made(1, 10), ten, made(3, 10, Q), back(4, 4), sold(5, 4, 102), sold(6, 4, 103, P)];
+    expect(matchOf(story)).toEqual({ delivered: 10, linked: { 103: 4 }, estimated: { 101: 6 }, wasted: 0, otherOut: 0, inStock: 0 });
+    expect(matchOf(story, Q)).toMatchObject({ linked: {}, estimated: { 102: 4 }, inStock: 6 });
+    // without such an invoice the oldest goods leave first, and it finds no more of them than came back
+    expect(matchOf(story.slice(0, 5))).toMatchObject({ estimated: { 101: 6, 102: 4 }, inStock: 0 });
+    expect(matchOf([...story.slice(0, 5), sold(6, 6, 103, P)])).toMatchObject({ linked: { 103: 4 }, estimated: { 101: 6 } });
+    // goods of both projects in one return, each for an invoice of its own
+    const twelve = sold(2, 12, 104);
+    const both = [made(1, 6), made(1, 6, Q), bought(1, 8), twelve, back(3, 8, twelve), sold(4, 8, 105), sold(5, 2, 106, P), sold(6, 6, 107, Q)];
+    expect([matchOf(both), matchOf(both, Q)]).toMatchObject([{ linked: { 106: 2 }, estimated: { 104: 4 }, inStock: 0 }, { linked: { 107: 6 }, estimated: {}, inStock: 0 }]);
   });
 
   it('counts the goods of several projects that can still be there together', () => {
@@ -287,6 +305,17 @@ describe('cost, sales and profit of a project', () => {
     expect(result.sales).toEqual({ linked: '600', otherGoods: '600', estimated: '4000', total: '4600' });
     // two rings at 500 (1,000 with wages), and stones for 600 less the 200 that came back
     expect([pair(result.soldCost), pair(result.profit), result.products[0].inStock]).toEqual([[1_400, 2_400], [3_200, 2_200], '8']);
+  });
+
+  it('puts a return in stock on its own day and not on that of the sale', () => {
+    // the five bought and handed to the project on day 3 were the only rings then, so they are no goods of its own
+    const result = row({
+      ...costs,
+      movements: [receipt(1, 10, 4_000), invoiced(2, 10, 101), kardex('in', 3, 5, { documentKind: 'receipt' }), kardex('out', 3, 5, { documentKind: 'remittance', documentId: 105, documentProjectId: P }),
+        kardex('in', 5, 4, { documentKind: 'return', documentId: 103, returnOfDocumentId: 101 })],
+      sales: [sale(101, 10, 20_000), sale(103, 4, 8_000, { kind: 'return', returnOfDocumentId: 101 })],
+    });
+    expect(result.products[0]).toMatchObject({ delivered: '10', sentBack: '0', soldEstimated: '6', inStock: '4', sales: '12000' });
   });
 
   it('does not count its own goods again as a material, and shares the cost of several products by their value', () => {
@@ -459,6 +488,10 @@ describe('cost, sales and profit of a project', () => {
     expect(figuresOf([byHand(800, '2026-04-30'), left(-1_000, '2026-05-01'), byHand(1_000, '2026-05-01')])[0]).toEqual([800, 0, 0, 1_000]);
     expect(figuresOf([byHand(800, '2026-04-30'), left(-1_000, '2026-05-01')])[0]).toEqual([800, 0, 0, 0]);
     expect(figuresOf([left(-600, '2026-05-01'), left(-400, '2026-05-02'), byHand(1_000, '2026-05-03')])[0]).toEqual([0, 0, 0, 1_000]);
+    // one voucher with what the two leave together clears both, so what comes later on the account is a cost
+    const net = [left(-4_000, '2026-05-01'), left(1_000, '2026-05-02'), byHand(3_000, '2026-05-03')];
+    expect([1_000, -1_000].map(later => figuresOf([...net, byHand(later, '2026-05-04')])[0])).toEqual([[1_000, 0, 0, 3_000], [-1_000, 0, 0, 3_000]]);
+    expect(figuresOf([...net.slice(0, 2), byHand(2_000, '2026-05-03'), byHand(1_000, '2026-05-04'), byHand(500, '2026-05-05')])[0]).toEqual([500, 0, 0, 3_000]);
   });
 });
 

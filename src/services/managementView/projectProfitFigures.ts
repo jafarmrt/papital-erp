@@ -154,6 +154,7 @@ function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: P
   /** what receipts left above and below zero, each apart, as each is cleared by a voucher of its own */
   const left = new Map<string, FinancialDecimal>();
   const addLeft = (key: string, amount: FinancialDecimal) => addTo(left, key, amount);
+  const amountLeft = (key: string) => left.get(key) ?? fin(0);
   const cleared = new Map<number, FinancialDecimal>();
 
   const vouchers = [...groupBy(rows.map(row => ({ ...row })), row => row.voucherId).values()];
@@ -169,8 +170,11 @@ function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: P
     const off = new Map(voucher.map(row => [row, fin(0)]));
     const clearing = voucher.filter(row => !row.onWorkInProgress).map(row => {
       const key = keyOf(row, !row.amount.isPositive());
-      const clears = lesser(row.amount.abs(), left.get(key) ?? fin(0));
+      const clears = lesser(row.amount.abs(), amountLeft(key));
       addLeft(key, clears.negate());
+      // one amount for two differences, one above and one below zero, clears both: the same rest of each stands against the other
+      const [above, below] = [keyOf(row, true), keyOf(row, false)];
+      if (clears.isPositive() && amountLeft(above).equals(amountLeft(below))) for (const side of [above, below]) left.set(side, fin(0));
       addTo(open, row, clears.negate());
       return { row, clears };
     }).filter(({ clears }) => clears.isPositive());

@@ -84,9 +84,12 @@ interface Claim {
 interface Claims {
   /** the claims that leave with the row: its own, or with a delivery those of the invoices that waited for it */
   leaving: Claim[][];
-  /** what comes in with the row for an owner, with a return only what its sale had claimed */
-  incoming: Array<{ owner: Owner; quantity: FinancialDecimal } | null>;
+  /** what comes in with the row for each owner; with a return of a project's invoice only what that had claimed */
+  incoming: Array<Map<Owner, FinancialDecimal>>;
 }
+
+/** by the place of each return of a sale that names no project: whose goods came back */
+type BroughtBack = ReadonlyMap<number, ReadonlyMap<Owner, FinancialDecimal>>;
 
 const emptyMatch = (): ProjectStockMatch => ({
   delivered: fin(0), sentBack: fin(0), linkedSales: new Map(), estimatedSales: new Map(), wasted: fin(0), wastedEstimated: fin(0), otherOut: fin(0), otherDocuments: new Map(),
@@ -102,17 +105,17 @@ export const addTo = <K>(map: Map<K, FinancialDecimal>, key: K, quantity: Financ
 const projectOf = (use: StockUse): number | null => ('projectId' in use ? use.projectId : null);
 
 /** step 1: what each row that names a project claims */
-function claimsOf(rows: readonly StockMovement[]): Claims {
+function claimsOf(rows: readonly StockMovement[], broughtBack: BroughtBack): Claims {
   const leaving: Claim[][] = rows.map(() => []);
-  const incoming: Claims['incoming'] = rows.map(() => null);
+  const incoming: Claims['incoming'] = rows.map(() => new Map());
   /** in stock after each row and needed by no claim of a later one */
   const spare: FinancialDecimal[] = [];
   /** of what came in with each row, what no claim took yet */
-  const unclaimed: FinancialDecimal[] = [];
+  const unclaimed: Array<Map<Owner, FinancialDecimal>> = rows.map(() => new Map());
   const unclaimedOf = new Map<Owner, FinancialDecimal>();
   const comeIn = (at: number, owner: Owner, quantity: FinancialDecimal) => {
-    incoming[at] = { owner, quantity };
-    unclaimed[at] = quantity;
+    incoming[at].set(owner, quantity);
+    unclaimed[at].set(owner, quantity);
     addTo(unclaimedOf, owner, quantity);
   };
   const leave = (at: number, row: StockMovement, owner: Owner, quantity: FinancialDecimal) => {
@@ -127,14 +130,16 @@ function claimsOf(rows: readonly StockMovement[]): Claims {
     let found = fin(0);
     for (let i = at - 1; i >= 0 && found.lessThan(most); i -= 1) {
       most = lesser(most, found.add(spare[i]));
-      if (incoming[i]?.owner === owner) found = found.add(unclaimed[i]);
+      const here = unclaimed[i].get(owner);
+      if (here) found = found.add(here);
     }
     let open = most;
     for (let i = at - 1; i >= 0 && open.isPositive(); i -= 1) {
       spare[i] = spare[i].subtract(open);
-      if (incoming[i]?.owner !== owner) continue;
-      const taken = lesser(open, unclaimed[i]);
-      unclaimed[i] = unclaimed[i].subtract(taken);
+      const here = unclaimed[i].get(owner);
+      if (!here) continue;
+      const taken = lesser(open, here);
+      unclaimed[i].set(owner, here.subtract(taken));
       open = open.subtract(taken);
     }
     leave(at, row, owner, most);
@@ -151,8 +156,8 @@ function claimsOf(rows: readonly StockMovement[]): Claims {
     if (use.kind === 'delivery' || use.kind === 'arrival') {
       comeIn(at, projectId, quantity);
       for (const invoice of (projectId === null ? undefined : invoicesOf.get(projectId)) ?? []) {
-        const taken = lesser(invoice.missing, unclaimed[at]);
-        unclaimed[at] = unclaimed[at].subtract(taken);
+        const taken = lesser(invoice.missing, amountIn(unclaimed[at], projectId));
+        addTo(unclaimed[at], projectId, taken.negate());
         invoice.missing = invoice.missing.subtract(taken);
         invoice.claimed = invoice.claimed.add(taken);
         leave(at, invoice.row, projectId, taken);
@@ -167,6 +172,7 @@ function claimsOf(rows: readonly StockMovement[]): Claims {
         invoice.claimed = invoice.claimed.subtract(own);
         comeIn(at, projectOf(invoice.row.use), own);
       }
+      for (const [owner, back] of broughtBack.get(at) ?? []) comeIn(at, owner, back);
     } else if (use.kind === 'project_issue') {
       if (use.by !== 'allocation') claim(at, use.projectId);
       else if (amountIn(unclaimedOf, use.projectId).isPositive()) claim(at, null);
@@ -188,11 +194,10 @@ function keptAfter({ leaving, incoming }: Claims): Array<Map<Owner, FinancialDec
   const needed = new Map<Owner, FinancialDecimal>();
   return leaving.map((_, i) => {
     const at = leaving.length - 1 - i;
-    const cameIn = incoming[at];
-    const owners = [...leaving[at].map(claim => claim.owner), ...(cameIn ? [cameIn.owner] : [])];
+    const owners = [...leaving[at].map(claim => claim.owner), ...incoming[at].keys()];
     const after = new Map(owners.map(owner => [owner, amountIn(needed, owner)]));
     for (const claim of leaving[at]) addTo(needed, claim.owner, claim.quantity);
-    if (cameIn) needed.set(cameIn.owner, positive(amountIn(needed, cameIn.owner).subtract(cameIn.quantity)));
+    for (const [owner, quantity] of incoming[at]) needed.set(owner, positive(amountIn(needed, owner).subtract(quantity)));
     return after;
   }).reverse();
 }
@@ -219,10 +224,15 @@ function inOrderOf(lots: readonly Lot[], { use }: StockMovement): readonly Lot[]
   return use.kind === 'project_issue' && use.by === 'allocation' ? [...others, ...own] : [...own, ...others];
 }
 
+interface Matching {
+  matches: Map<number, ProjectStockMatch>;
+  broughtBack: BroughtBack;
+  /** every claim found its goods */
+  claimsMet: boolean;
+}
+
 /** step 2 */
-export function matchProjectStock(movements: readonly StockMovement[]): Map<number, ProjectStockMatch> {
-  const rows = [...movements].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id));
-  const claims = claimsOf(rows);
+function matchInOrder(rows: readonly StockMovement[], claims: Claims): Matching {
   const kept = keptAfter(claims);
   const claimedBy = new Map<StockMovement, FinancialDecimal>();
   for (const claim of claims.leaving.flat()) addTo(claimedBy, claim.row, claim.quantity);
@@ -274,7 +284,8 @@ export function matchProjectStock(movements: readonly StockMovement[]): Map<numb
       takenBy.set(row.id, parts);
     });
   };
-  const putBack = (of: number, quantity: FinancialDecimal) => {
+  const broughtBack = new Map<number, Map<Owner, FinancialDecimal>>();
+  const putBack = (at: number, of: number, quantity: FinancialDecimal) => {
     let back = quantity;
     for (const out of waiting.filter(({ row }) => row.id === of)) {
       const never = lesser(out.missing, back);
@@ -290,9 +301,11 @@ export function matchProjectStock(movements: readonly StockMovement[]): Map<numb
       part.lot.left = part.lot.left.add(returned);
       addTo(standing, part.lot.owner, returned);
       left(part.row, part.lot, returned.negate());
+      if (projectOf(part.row.use) === null) broughtBack.set(at, addTo(broughtBack.get(at) ?? new Map<Owner, FinancialDecimal>(), part.lot.owner, returned));
       if (!lots.includes(part.lot)) lots = [...lots, part.lot].sort((a, b) => a.at - b.at);
     }
   };
+  let claimsMet = true;
   rows.forEach((row, at) => {
     const { day, quantity, use } = row;
     const comesIn = use.kind === 'delivery' || use.kind === 'arrival';
@@ -302,9 +315,11 @@ export function matchProjectStock(movements: readonly StockMovement[]): Map<numb
       addTo(standing, owner, quantity);
       if (owner !== null) matchOf(owner).delivered = matchOf(owner).delivered.add(quantity);
     } else if (use.kind === 'return') {
-      putBack(use.of, quantity);
+      putBack(at, use.of, quantity);
     }
-    for (const claim of claims.leaving[at]) takeFrom(lots.filter(lot => lot.owner === claim.owner), claim.row, claim.quantity, true);
+    for (const claim of claims.leaving[at]) {
+      if (takeFrom(lots.filter(lot => lot.owner === claim.owner), claim.row, claim.quantity, true).isPositive()) claimsMet = false;
+    }
     for (const [owner, quantityKept] of kept[at]) keep.set(owner, quantityKept);
     if (comesIn || use.kind === 'return') {
       for (const out of waiting) out.missing = takeFrom(inOrderOf(lots, out.row), out.row, out.missing, false);
@@ -315,5 +330,18 @@ export function matchProjectStock(movements: readonly StockMovement[]): Map<numb
     }
   });
   for (const [owner, inStock] of standing) if (owner !== null) matchOf(owner).inStock = inStock;
-  return matches;
+  return { matches, broughtBack, claimsMet };
+}
+
+/**
+ * Whose goods a customer brought back from a sale that names no project is known only after the rows were matched once. When
+ * goods of a project were among them, the rows are matched again with those to be claimed as well; should a claim then miss
+ * its goods, because the sale takes other ones this time, the first matching stands.
+ */
+export function matchProjectStock(movements: readonly StockMovement[]): Map<number, ProjectStockMatch> {
+  const rows = [...movements].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id));
+  const first = matchInOrder(rows, claimsOf(rows, new Map()));
+  if (![...first.broughtBack.values()].some(owners => [...owners.keys()].some(owner => owner !== null))) return first.matches;
+  const second = matchInOrder(rows, claimsOf(rows, first.broughtBack));
+  return second.claimsMet ? second.matches : first.matches;
 }
