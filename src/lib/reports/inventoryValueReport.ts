@@ -112,6 +112,8 @@ export interface InventoryWorkInProgress {
 
 export interface InventoryValueReport {
   asOf: string;
+  /** the chosen warehouse, also when it holds nothing on that day */
+  warehouse: { code: string; name: string } | null;
   rows: InventoryValueRow[];
   total: number;
   page: number;
@@ -121,8 +123,10 @@ export interface InventoryValueReport {
     value: string;
     /** stock without a cost, counted as worth nothing */
     withoutCost: number;
-    /** items whose Kardex is below zero on that day */
+    /** items whose Kardex is below zero on that day, in total or in one place */
     negative: number;
+    /** items whose card holds another cost than their Kardex makes; only in the list of today */
+    costDiffers: number;
   };
   /** every warehouse with stock on that day under the other filters, whatever warehouse is chosen */
   warehouses: InventoryWarehouseTotal[];
@@ -133,6 +137,7 @@ export interface InventoryValueReport {
 }
 
 export const INVENTORY_UNKNOWN_WAREHOUSE = 'محل ناشناخته';
+export const INVENTORY_WORK_IN_PROGRESS_LABEL = 'مواد در دست پروژه‌ها';
 
 export function defaultInventoryValueParams(todayIso: string): InventoryValueParams {
   return { asOf: todayIso, warehouse: null, category: null, idle: null, sort: 'value', page: 1, limit: INVENTORY_VALUE_DEFAULT_LIMIT };
@@ -150,10 +155,15 @@ export function inventoryValueSearch(params: Partial<InventoryValueParams> & { e
 
 const faDay = (iso: string | null): string => (iso ? toPersianDigits(isoToJalaliDate(iso)) : '');
 
-/** «خرید، ۱۴۰۵/۰۸/۱۲»; none for stock without a cost */
-export function inventoryCostText(lastCost: InventoryLastCost | null): string {
-  if (!lastCost) return '';
-  return [INVENTORY_COST_KIND_LABELS[lastCost.kind], faDay(lastCost.date)].filter(Boolean).join('، ');
+/** «خرید»; «بی بها» for stock without a cost, «نامشخص» for one that only came back from elsewhere with its cost */
+export function inventoryCostKindText(row: Pick<InventoryValueRow, 'lastCost' | 'unitCost'>): string {
+  if (row.lastCost) return INVENTORY_COST_KIND_LABELS[row.lastCost.kind];
+  return Number(row.unitCost) > 0 ? 'نامشخص' : 'بی بها';
+}
+
+/** «خرید، ۱۴۰۵/۰۸/۱۲» */
+export function inventoryCostText(row: Pick<InventoryValueRow, 'lastCost' | 'unitCost'>): string {
+  return [inventoryCostKindText(row), faDay(row.lastCost?.date ?? null)].filter(Boolean).join('، ');
 }
 
 /** «۱۴۰۵/۰۷/۰۱», or «خروجی نداشته» */
@@ -161,12 +171,15 @@ export function inventoryLastOutText(row: Pick<InventoryValueRow, 'lastOut'>): s
   return row.lastOut ? faDay(row.lastOut) : 'خروجی نداشته';
 }
 
+/** the last movement out is of the item, from any warehouse */
+export const INVENTORY_LAST_OUT_NOTE = 'خروج از هر انباری که باشد شمرده می‌شود';
+
 /** the lines under the title in the print and in the Excel file */
 export function inventoryValueMeta(report: InventoryValueReport, filters: InventoryValueFilters): Array<[string, string]> {
-  const warehouse = filters.warehouse ? report.warehouses.find(w => w.code === filters.warehouse)?.name ?? filters.warehouse : 'همه انبارها';
   return [
     ['موجودی پایان روز', faDay(report.asOf)],
-    ['انبار', warehouse],
+    ['انبار', report.warehouse?.name ?? 'همه انبارها'],
+    ...(report.warehouse ? [['آخرین خروج', INVENTORY_LAST_OUT_NOTE] as [string, string]] : []),
     ...(filters.category ? [['دسته کالا', filters.category] as [string, string]] : []),
     ...(filters.idle ? [['بی خروج', inventoryIdleLabel(filters.idle)] as [string, string]] : []),
   ];
@@ -193,7 +206,7 @@ export function inventoryValueSheet(report: InventoryValueReport, filters: Inven
     Number(row.quantity),
     Number(row.unitCost),
     Number(row.value),
-    row.lastCost ? INVENTORY_COST_KIND_LABELS[row.lastCost.kind] : 'بی بها',
+    inventoryCostKindText(row),
     faDay(row.lastCost?.date ?? null),
     row.lastCost?.ref ?? '',
     inventoryLastOutText(row),
@@ -210,7 +223,8 @@ export function inventoryValueSheet(report: InventoryValueReport, filters: Inven
     totals: line('جمع', report.totals.value),
     footer: [
       ...(report.ledger ? [line('حساب‌های موجودی در دفتر کل', report.ledger.ledgerTotal), line('تفاوت با دفتر کل', report.ledger.difference)] : []),
-      ...(report.workInProgress ? [line('موادی که دست پروژه‌هاست (بیرون از جمع)', report.workInProgress.total)] : []),
+      ...(report.workInProgress && Number(report.workInProgress.total) !== 0
+        ? [line(`${INVENTORY_WORK_IN_PROGRESS_LABEL} (بیرون از جمع)`, report.workInProgress.total)] : []),
     ],
   };
 }
@@ -225,7 +239,8 @@ export function inventoryWarehouseSheets(report: InventoryValueReport, filters: 
     meta: inventoryValueMeta(report, filters),
     columns: ['انبار', 'تعداد کالا', 'ارزش (ریال)'],
     rows: split.map(w => [w.name, w.itemCount, Number(w.value)]),
-    totals: ['جمع', report.totals.itemCount, Number(report.totals.value)],
+    // an item that stands in two warehouses is one item in the total
+    totals: ['جمع (هر کالا یک بار)', report.totals.itemCount, Number(report.totals.value)],
   }];
 }
 

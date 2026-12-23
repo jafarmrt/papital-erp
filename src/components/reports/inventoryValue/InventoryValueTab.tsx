@@ -24,12 +24,21 @@ import { getTodayIsoDate } from '../../../utils';
  * hold every row, not only the page on the screen.
  */
 
+/** what the server says about a refused request (a day to come); a lost connection keeps the general text of the error view */
+function refusalOf(error: unknown): string | undefined {
+  const status = error instanceof Error && 'status' in error ? Number(error.status) : 0;
+  return error instanceof Error && status >= 400 && status < 500 ? error.message : undefined;
+}
+
 export function InventoryValueTab() {
   const todayIso = useMemo(() => getTodayIsoDate(), []);
   const [params, setParams] = useState<InventoryValueParams>(() => defaultInventoryValueParams(todayIso));
-  const { data, error, isLoading, isFetching, refetch } = useInventoryValueReport(params);
+  const { data, error, isLoading, isFetching, isPlaceholderData, refetch } = useInventoryValueReport(params);
   const print = usePrintSnapshot<InventoryValueReport>(JSON.stringify(params));
   const report = print.data ?? data;
+  // the choice of the warehouse stays on screen while another day loads or is refused
+  const [lastReport, setLastReport] = useState<InventoryValueReport | null>(null);
+  if (data && data !== lastReport) setLastReport(data);
   const money = useReportMoney('all');
 
   const change = (patch: Partial<InventoryValueParams>) => setParams(prev => ({ ...prev, ...patch, page: patch.page ?? 1 }));
@@ -42,7 +51,8 @@ export function InventoryValueTab() {
     );
   };
   const printAll = async () => {
-    if (!data || data.total <= data.rows.length) {
+    // the rows of the choice before never print under the new one
+    if (data && !isPlaceholderData && data.total <= data.rows.length) {
       window.print();
       return;
     }
@@ -62,7 +72,7 @@ export function InventoryValueTab() {
           <ReportActions onExport={exportExcel} onPrint={() => void printAll()} printing={print.loading} disabled={!report} />
         </div>
       </div>
-      <InventoryValueFilters params={params} warehouses={report?.warehouses ?? []} todayIso={todayIso} onChange={change} />
+      <InventoryValueFilters params={params} report={lastReport} todayIso={todayIso} onChange={change} />
       <ReportPrintHeader title={INVENTORY_VALUE_TITLE} meta={report ? inventoryValueMeta(report, params) : []} />
       {isLoading ? (
         <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
@@ -70,11 +80,11 @@ export function InventoryValueTab() {
           در حال ساخت گزارش…
         </div>
       ) : error && !report ? (
-        <ErrorStateView title="ارزش انبار حساب نشد" error={error instanceof Error ? error : String(error)} onRetry={() => void refetch()} />
+        <ErrorStateView title="ارزش انبار حساب نشد" description={refusalOf(error)} error={error instanceof Error ? error : String(error)} onRetry={() => void refetch()} />
       ) : report ? (
         <>
           {error && <ErrorStateView compact title="به‌روزرسانی گزارش ناموفق بود" error={error instanceof Error ? error : String(error)} onRetry={() => void refetch()} />}
-          <InventoryValueSummary report={report} money={money} oneWarehouse={Boolean(params.warehouse)} />
+          <InventoryValueSummary report={report} money={money} />
           <InventoryValueTable report={report} money={money} onPage={page => change({ page })} />
         </>
       ) : null}

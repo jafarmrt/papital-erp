@@ -1,6 +1,6 @@
 import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { InventoryCostKind, InventoryLastCost } from '../../lib/reports/inventoryValueReport.js';
-import { createKardexReplayer, replayKardexWac, type KardexReplayRow } from './kardexReplay.js';
+import { KARDEX_WAC_TOLERANCE, createKardexReplayer, replayKardexWac, type KardexReplayRow } from './kardexReplay.js';
 import type { LedgerWarehouseRef } from './warehouseResolver.js';
 
 /**
@@ -14,6 +14,8 @@ import type { LedgerWarehouseRef } from './warehouseResolver.js';
  *   on the item's card; before the day of the void neither goes in.
  * - An item no movement ever gave a cost keeps the one typed on its card, as the replay does (TD-136). One that got its
  *   first cost after the day has none on that day, as the ledger has none for it.
+ * - The cost comes from the last movement that brought one. Surplus stock of a count is taken in at the cost the item has, so
+ *   a count is named only when it brought another one.
  */
 export interface KardexDayRow extends KardexReplayRow {
   itemId: number;
@@ -73,6 +75,7 @@ export function stockDayValue(
       // a voided row goes in with its reversal
       if ((voidedOn.get(row.id) ?? '') > asOf) continue;
     } else if (original?.isDeleted === 1 && original.day > asOf) continue;
+    const costBefore = unitCost;
     const step = replayer.apply(row);
     if (step) unitCost = step.wac;
     // a voided row and its reversal cancel out and are no movement
@@ -89,7 +92,8 @@ export function stockDayValue(
     }
     if (firstIn === null || row.day < firstIn) firstIn = row.day;
     const kind = row.reversalOfId === null && fin(row.unitPrice ?? 0).isPositive() ? costKindOf(row) : null;
-    if (kind) lastCost = { kind, date: row.day, ref: row.documentRef };
+    const sameCost = fin(row.unitPrice ?? 0).subtract(costBefore).abs().lessThanOrEqual(KARDEX_WAC_TOLERANCE);
+    if (kind && !(kind === 'count' && sameCost)) lastCost = { kind, date: row.day, ref: row.documentRef };
   }
 
   if (!unitCost.isPositive()) {

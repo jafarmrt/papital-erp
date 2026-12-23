@@ -1,7 +1,8 @@
 import { eq, inArray } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { items, journalVouchers } from '../../db/schema.js';
+import { items, journalVouchers, transactions } from '../../db/schema.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
+import { money } from '../../lib/money.js';
 import type { InventoryValueReport } from '../../lib/reports/inventoryValueReport.js';
 import { DocumentService } from '../../services/document.service.js';
 import { createTestItem, createTestWarehouse, testSupplier } from '../fixtures/factories.js';
@@ -92,6 +93,8 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
       const one = await report(today, `&warehouse=${encodeURIComponent(second.code)}`);
       problems.push(...differ('one warehouse', [rowsOf(one), Number(one.totals.value), one.ledger, one.workInProgress, one.ledgerUnavailable, one.warehouses.length],
         [[['S-1', 4, 150, 600]], 600, null, null, 'filtered', 2]));
+      const empty = await report(day(20), `&warehouse=${encodeURIComponent(second.code)}`);
+      problems.push(...differ('a warehouse that is empty on that day', [empty.rows, empty.warehouse], [[], { code: second.code, name: second.name }]));
 
       // the Kardex window of the item says the same at the end of each day, and the item's card says the same today
       const kardex = (await admin.get(`/api/inventory/item-kardex/${stone}`)).body as { entries: Array<{ date: string; runningBalance: number; runningWac: number }> };
@@ -137,6 +140,23 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
         ...differ('voided by today', [rowOf(now, 'B-1'), now.ledger?.voided.rows.length, Number(now.ledger?.difference)], [['B-1', 2, 50, 100], 0, 0]),
       );
 
+      // a sale between a wrong receipt and its void went out at the average with that receipt: the rest of the difference
+      const pearl = await newItem('C-1', 'raw_material', CATEGORY.bead);
+      const right = await make('receipt', day(30), pearl, 10, 100);
+      const mistake = await make('receipt', day(25), pearl, 10, 500);
+      const sale = await make('invoice', day(20), pearl, 5, 900);
+      await approve([right, mistake, sale]);
+      const seen = await report(day(10));
+      await DocumentService.deleteDocument(mistake, 'v12');
+      const after = await report(day(10));
+      const todayAfter = await report(today);
+      problems.push(
+        ...differ('before that void', [rowOf(seen, 'C-1'), Number(seen.ledger?.unexplained)], [['C-1', 15, 300, 4_500], 0]),
+        ...differ('after that void', [rowOf(after, 'C-1'), after.ledger?.voided.rows.map(r => Number(r.ledger)).sort((a, b) => a - b), Number(after.ledger?.unexplained)],
+          [['C-1', 5, 100, 500], [900, 5_000], 1_000]),
+        ...differ('today after that void', [rowOf(todayAfter, 'C-1'), Number(todayAfter.ledger?.difference)], [['C-1', 5, 300, 1_500], 0]),
+      );
+
       // a manual voucher on a stock account is no movement; materials that left for production stand apart
       const acc = await accountIdsByCode('1001', '1401', '1402');
       await postApproved(then, acc['1401'], acc['1001'], 70, 'V12 manual stock value');
@@ -159,7 +179,7 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
   const listId = 'reg_inventory_value_list_and_access_v12';
   if (shouldRun(listId, 'v12', 'reports', 'inventory', 'permission', 'paging')) {
     await runCase(results, listId, 'v12: the stock value list is filtered, sorted and paged on the server, keeps an item deleted later, and needs its own key', async () => inFiscalSandbox(async () => {
-      const { today, day, newItem, admin, make, report } = await setup();
+      const { today, day, second, newItem, admin, make, report } = await setup();
       const old = await newItem('A-1', 'product', CATEGORY.necklace);
       const busy = await newItem('A-2', 'product', CATEGORY.necklace);
       const gone = await newItem('A-3', 'product', CATEGORY.bracelet);
@@ -181,10 +201,22 @@ export async function runInventoryValueReportTests(shouldRun: ShouldRun): Promis
         ...differ('idle for 30 days', codes(await report(today, '&idle=30')), 'A-2,A-1'),
         ...differ('one category', codes(await report(day(30), `&category=${encodeURIComponent(CATEGORY.bracelet)}`)), 'A-3'),
       ];
+      // the card of an item with another cost than the Kardex makes is counted in the list of today only
+      await orm.update(items).set({ weightedAverageCost: money(130) }).where(eq(items.id, busy));
+      problems.push(...differ('another cost on the card', [(await report(today)).totals.costDiffers, (await report(day(1))).totals.costDiffers], [1, 0]));
+      await orm.update(items).set({ weightedAverageCost: money(90) }).where(eq(items.id, busy));
+      problems.push(...differ('the same cost on the card', (await report(today)).totals.costDiffers, 0));
+      // a balance below zero in one place is named though another place makes up for it (old rows only)
+      const [far] = await orm.insert(transactions).values({ itemId: busy, type: 'out', quantity: '3', unitPrice: '90', totalPrice: '270', date: `${day(5)} 10:00:00`, documentType: 'remittance', location: second.code } as never).returning({ id: transactions.id });
+      problems.push(...differ('below zero in one place', [(await report(today)).totals.negative, rowOf(await report(today), 'A-2')], [1, ['A-2', 5, 90, 450]]));
+      await orm.update(transactions).set({ isDeleted: 1 }).where(eq(transactions.id, far.id));
+
       const page = await report(day(30), '&limit=1&page=2');
+      const past3 = await report(day(30), '&limit=2&page=9');
       const all = await report(day(30), '&limit=1&page=2&export=true');
       problems.push(
         ...differ('second page', [codes(page), page.total, page.page, page.limit, Number(page.totals.value)], ['A-2', 3, 2, 1, 2_220]),
+        ...differ('a page past the end is the last one', [codes(past3), past3.page, past3.total], ['A-1', 2, 3]),
         ...differ('every row', [codes(all), all.total, all.page], ['A-3,A-2,A-1', 3, 1]),
       );
 

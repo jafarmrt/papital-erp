@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { warehouses } from '../../db/schema.js';
+import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { OPENING_KARDEX_ROW } from './itemOpeningValue.js';
 import { stockDayValue, type KardexDayRow, type StockDayValue } from './stockDayValue.js';
 import { LEDGER_ROW_FILTER } from './stockMovementDate.js';
@@ -18,6 +19,8 @@ export interface StockValuation extends StockDayValue {
   unit: string | null;
   category: string | null;
   deleted: boolean;
+  /** the average cost on the item's card, which is that of today */
+  cardCost: FinancialDecimal;
 }
 
 interface StockedItem extends Record<string, unknown> {
@@ -98,7 +101,7 @@ export async function stockValuationOn(asOf: string, category: string | null = n
       if (value.places.length === 0) continue;
       valued.push({
         itemId: item.id, code: item.code ?? '', name: item.name ?? '', unit: item.unit || null, category: item.category,
-        deleted: Number(item.is_deleted) === 1, ...value,
+        deleted: Number(item.is_deleted) === 1, cardCost: fin(item.wac ?? 0), ...value,
       });
     }
   }

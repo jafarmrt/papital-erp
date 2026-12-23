@@ -47,8 +47,8 @@ const uncosted = row({
 });
 
 const report = (over: Partial<InventoryValueReport> = {}): InventoryValueReport => ({
-  asOf: '2026-12-23', rows: [row(), uncosted], total: 2, page: 1, limit: 50,
-  totals: { itemCount: 2, value: '4000000', withoutCost: 1, negative: 0 },
+  asOf: '2026-12-23', warehouse: null, rows: [row(), uncosted], total: 2, page: 1, limit: 50,
+  totals: { itemCount: 2, value: '4000000', withoutCost: 1, negative: 0, costDiffers: 0 },
   warehouses: [{ code: 'MAIN', name: 'انبار اصلی', itemCount: 2, value: '4000000' }, { code: 'SHOP', name: 'فروشگاه', itemCount: 1, value: '0' }],
   ledger: {
     reportNet: '4000000', approved: '3000000', draft: '1000000', ledgerTotal: '4000000', difference: '0', accounts: [{ code: '1401', name: 'مواد اولیه' }],
@@ -76,16 +76,21 @@ function open(answer: (url: string) => InventoryValueReport | Promise<InventoryV
 
 describe('stock value report: texts and Excel (v12)', () => {
   it('says where the cost comes from and when something last left', () => {
-    expect(inventoryCostText({ kind: 'purchase', date: '2026-11-03', ref: 'REC-7' })).toBe('خرید، ۱۴۰۵/۰۸/۱۲');
-    expect(inventoryCostText({ kind: 'item_card', date: null, ref: null })).toBe('کارت کالا');
+    expect(inventoryCostText(row())).toBe('خرید، ۱۴۰۵/۰۸/۱۲');
+    expect(inventoryCostText(row({ lastCost: { kind: 'item_card', date: null, ref: null } }))).toBe('کارت کالا');
+    expect(inventoryCostText(uncosted)).toBe('بی بها');
+    // goods that only came back have a cost, but no movement that brought it
+    expect(inventoryCostText(row({ lastCost: null }))).toBe('نامشخص');
     expect(inventoryLastOutText({ lastOut: '2026-11-21' })).toBe('۱۴۰۵/۰۸/۳۰');
     expect(inventoryLastOutText({ lastOut: null })).toBe('خروجی نداشته');
   });
 
   it('sends only the filters that are chosen', () => {
     expect(inventoryValueSearch({ asOf: '2026-12-23', warehouse: null, category: '', idle: 90, sort: 'value' })).toBe('asOf=2026-12-23&idle=90&sort=value');
-    expect(inventoryValueMeta(report(), { warehouse: 'SHOP', category: 'سنگ', idle: 90 })).toEqual([
-      ['موجودی پایان روز', '۱۴۰۵/۱۰/۰۲'], ['انبار', 'فروشگاه'], ['دسته کالا', 'سنگ'], ['بی خروج', '۹۰ روز یا بیشتر'],
+    // the server names the chosen warehouse, also on a day it holds nothing
+    const empty = report({ warehouse: { code: 'TEMP', name: 'انبار موقت' } });
+    expect(inventoryValueMeta(empty, { warehouse: 'TEMP', category: 'سنگ', idle: 90 })).toEqual([
+      ['موجودی پایان روز', '۱۴۰۵/۱۰/۰۲'], ['انبار', 'انبار موقت'], ['آخرین خروج', 'خروج از هر انباری که باشد شمرده می‌شود'], ['دسته کالا', 'سنگ'], ['بی خروج', '۹۰ روز یا بیشتر'],
     ]);
   });
 
@@ -97,8 +102,10 @@ describe('stock value report: texts and Excel (v12)', () => {
     expect(sheet.rows.map(cells => cells.length)).toEqual([sheet.columns.length, sheet.columns.length]);
     expect(sheet.totals?.[value]).toBe(4_000_000);
     expect(sheet.footer?.map(cells => [cells[0], cells[value]])).toEqual([
-      ['حساب‌های موجودی در دفتر کل', 4_000_000], ['تفاوت با دفتر کل', 0], ['موادی که دست پروژه‌هاست (بیرون از جمع)', 700_000],
+      ['حساب‌های موجودی در دفتر کل', 4_000_000], ['تفاوت با دفتر کل', 0], ['مواد در دست پروژه‌ها (بیرون از جمع)', 700_000],
     ]);
+    const none = report({ workInProgress: { account: { code: '1404', name: 'کار در جریان ساخت' }, approved: '0', draft: '0', total: '0' } });
+    expect(inventoryValueSheet(none, {}).footer).toHaveLength(2);
     expect(inventoryValueFileName('2026-12-23')).toBe('ارزش-انبار-۱۴۰۵-۱۰-۰۲.xlsx');
   });
 
@@ -132,8 +139,40 @@ describe('stock value tab (v12)', () => {
     expect(screen.getByRole('tab', { name: 'ارزش انبار' }).getAttribute('aria-selected')).toBe('true');
   });
 
+  it('warns when the card of an item holds another cost than its Kardex makes', async () => {
+    open(() => report({ totals: { itemCount: 2, value: '4000000', withoutCost: 0, negative: 0, costDiffers: 3 } }));
+    expect((await screen.findByText(/بهای ۳ کالا در کارت کالا/)).textContent).toContain('بررسی سلامت و تطبیق موجودی');
+  });
+
+  it('says why a day to come is refused, and keeps the general text for a lost connection', async () => {
+    const reason = 'تاریخ گزارش پس از امروز است؛ موجودی و ارزش انبار فقط تا امروز معلوم است.';
+    const refused = Object.assign(new Error(reason), { status: 422 });
+    open(() => Promise.reject(refused));
+    expect((await screen.findByRole('alert')).textContent).toContain(reason);
+    expect(screen.queryByText(/اتصال اینترنت/)).toBeNull();
+    cleanup();
+    open(() => Promise.reject(new Error('Failed to fetch')));
+    expect((await screen.findByRole('alert')).textContent).toContain('اتصال اینترنت');
+  });
+
+  it('keeps the chosen warehouse by its name on a day it is empty and on a day that is refused', async () => {
+    open(url => {
+      if (url.includes('asOf=2') && url.includes('-03-') && url.includes('warehouse=SHOP')) return Promise.reject(new Error('down'));
+      if (url.includes('warehouse=SHOP')) return report({ warehouse: { code: 'SHOP', name: 'فروشگاه' }, rows: [], total: 0, warehouses: report().warehouses.slice(0, 1) });
+      return report();
+    });
+    await screen.findByText('سنگ فیروزه');
+    const chosen = () => (screen.getByLabelText('انبار') as HTMLSelectElement).selectedOptions[0]?.textContent;
+    fireEvent.change(screen.getByLabelText('انبار'), { target: { value: 'SHOP' } });
+    await screen.findByText(/کالایی موجود نیست/);
+    expect(chosen()).toBe('فروشگاه');
+    fireEvent.click(screen.getByRole('button', { name: 'پایان سال قبل' }));
+    await screen.findByRole('alert');
+    expect(chosen()).toBe('فروشگاه');
+  });
+
   it('asks again for the end of last year and for one warehouse, from the first page', async () => {
-    open(url => report({ total: 60, page: url.includes('page=2') ? 2 : 1 }));
+    open(url => report({ total: 60, page: url.includes('page=2') ? 2 : 1, warehouse: url.includes('warehouse=SHOP') ? { code: 'SHOP', name: 'فروشگاه' } : null }));
     await screen.findByText('سنگ فیروزه');
     expect(screen.getByText('انبار اصلی', { selector: 'p' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /بعد/ }));
@@ -174,6 +213,25 @@ describe('stock value tab (v12)', () => {
     fireEvent.click(screen.getByRole('button', { name: /چاپ/ }));
     expect(print).toHaveBeenCalledTimes(1);
     expect(reportCalls().some(url => url.includes('export=true'))).toBe(false);
+  });
+
+  it('never prints the rows of the choice before under the new one', async () => {
+    let answer: (value: InventoryValueReport) => void = () => undefined;
+    open(url => {
+      if (!url.includes('category=')) return report();
+      if (url.includes('export=true')) return report({ rows: [row({ name: 'ردیف دسته تازه' })], total: 1 });
+      return new Promise(resolve => { answer = resolve; });
+    });
+    await screen.findByText('مهره');
+    fireEvent.change(await screen.findByLabelText('دسته کالا'), { target: { value: 'سنگ' } });
+    await waitFor(() => expect(reportCalls().at(-1)).toContain('category='));
+    print.mockImplementation(() => {
+      expect(screen.getByText('ردیف دسته تازه')).toBeTruthy();
+      expect(screen.queryByText('مهره')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /چاپ/ }));
+    await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
+    answer(report());
   });
 
   it('says so when the rows for the print do not come', async () => {

@@ -6,7 +6,8 @@ import { ReportPager } from '../ReportPager';
 
 /**
  * v12: the list of «ارزش انبار», one page of the server's rows with the total of all of them; the print holds every row. An
- * item in more than one warehouse names its stock in each under the quantity.
+ * item in more than one warehouse names its stock in each under the quantity. The total is one row at the end of the print,
+ * not one on each sheet.
  */
 
 interface InventoryValueTableProps {
@@ -15,13 +16,14 @@ interface InventoryValueTableProps {
   onPage: (page: number) => void;
 }
 
-const TH = 'px-3 py-2 text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap';
-const TD = 'px-3 py-2 text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap align-top';
+// on paper the cells wrap, so a long amount or name never pushes the last column off the page
+const TH = 'px-3 py-2 text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap print:whitespace-normal print:px-1.5';
+const TD = 'px-3 py-2 text-xs text-slate-800 dark:text-slate-100 whitespace-nowrap align-top print:whitespace-normal print:px-1.5 print:text-[11px]';
 const SMALL = 'block text-[11px] font-normal text-slate-500 dark:text-slate-400';
 
 function ItemCell({ row }: { row: InventoryValueRow }) {
   return (
-    <td className="px-3 py-2 text-xs text-slate-800 dark:text-slate-100 min-w-[10rem] align-top">
+    <td className="px-3 py-2 text-xs text-slate-800 dark:text-slate-100 min-w-[10rem] align-top print:min-w-0 print:px-1.5 print:text-[11px]">
       <span className="font-bold">{row.name}</span>
       {row.deleted && <span className="mr-1 text-[11px] text-rose-600 dark:text-rose-400">(حذف‌شده)</span>}
       <span className={SMALL}>
@@ -72,7 +74,7 @@ export function InventoryValueTable({ report, money, onPage }: InventoryValueTab
                 <td className={`${TD} font-mono`}>{money.format(row.unitCost)}</td>
                 <td className={`${TD} font-mono font-black text-indigo-700 dark:text-indigo-300`}>{money.format(row.value)}</td>
                 <td className={TD}>
-                  {row.lastCost ? inventoryCostText(row.lastCost) : <span className="font-bold text-amber-700 dark:text-amber-300">بی بها</span>}
+                  <span className={row.lastCost ? '' : 'font-bold text-amber-700 dark:text-amber-300'}>{inventoryCostText(row)}</span>
                 </td>
                 <td className={TD}>
                   {inventoryLastOutText(row)}
@@ -82,7 +84,7 @@ export function InventoryValueTable({ report, money, onPage }: InventoryValueTab
             ))}
           </tbody>
           {report.rows.length > 0 && (
-            <tfoot className="bg-indigo-50/60 dark:bg-indigo-900/20 border-t-2 border-indigo-200 dark:border-indigo-800">
+            <tfoot className="print:table-row-group bg-indigo-50/60 dark:bg-indigo-900/20 border-t-2 border-indigo-200 dark:border-indigo-800">
               <tr>
                 <td className={`${TD} font-black`} colSpan={3}>جمع همه ردیف‌ها ({formatPersianNumber(report.totals.itemCount)} کالا)</td>
                 <td className={`${TD} font-mono font-black text-indigo-700 dark:text-indigo-300`}>{money.format(report.totals.value)}</td>

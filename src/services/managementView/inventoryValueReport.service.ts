@@ -9,6 +9,7 @@ import {
   type InventoryWarehouseTotal,
 } from '../../lib/reports/inventoryValueReport.js';
 import { rangeDayCount } from '../../lib/reports/reportPeriods.js';
+import { wacDiffersFromReplay } from '../inventory/kardexReplay.js';
 import { stockValuationOn, type StockValuation } from '../inventory/stockValuation.js';
 import { inventoryLedgerCheck, workInProgressOn } from '../reports/inventoryLedgerCheck.js';
 
@@ -34,6 +35,10 @@ export type InventoryValueRequest = Omit<InventoryValueParams, 'limit'> & {
 interface ValuedRow {
   row: InventoryValueRow;
   value: FinancialDecimal;
+  /** the balance is below zero in some place, also when the others make up for it */
+  negative: boolean;
+  /** the card of the item holds another cost than the Kardex makes; of today only */
+  costDiffers: boolean;
 }
 
 const str = (value: FinancialDecimal): string => value.round(4).toString();
@@ -68,13 +73,16 @@ function warehouseTotals(stocks: StockValuation[]): InventoryWarehouseTotal[] {
     .map(([, total]) => ({ ...total, value: str(total.value) }));
 }
 
-function valuedRow(stock: StockValuation, asOf: string, warehouseId: number | null): ValuedRow | null {
+function valuedRow(stock: StockValuation, asOf: string, today: string, warehouseId: number | null): ValuedRow | null {
   const places = warehouseId === null ? stock.places : stock.places.filter(place => place.warehouse?.id === warehouseId);
   if (places.length === 0) return null;
   const quantity = FinancialMath.sum(places.map(place => place.quantity));
   const value = quantity.multiply(stock.unitCost);
+  const stockOfItem = FinancialMath.sum(stock.places.map(place => place.quantity));
   return {
     value,
+    negative: places.some(place => place.quantity.isNegative()),
+    costDiffers: asOf === today && wacDiffersFromReplay(stock.cardCost, stock.unitCost, stockOfItem),
     row: {
       itemId: stock.itemId,
       code: stock.code,
@@ -98,26 +106,27 @@ function valuedRow(stock: StockValuation, asOf: string, warehouseId: number | nu
   };
 }
 
-async function warehouseIdOf(code: string | null | undefined): Promise<number | null> {
+async function warehouseOf(code: string | null | undefined): Promise<{ id: number; code: string; name: string } | null> {
   if (!code) return null;
-  const [warehouse] = await orm.select({ id: warehouses.id }).from(warehouses).where(eq(warehouses.code, code));
+  const [warehouse] = await orm.select({ id: warehouses.id, code: warehouses.code, name: warehouses.name }).from(warehouses).where(eq(warehouses.code, code));
   if (!warehouse) throw new ValidationError(`انبار «${code}» تعریف نشده است.`, undefined, 'INVENTORY_VALUE_WAREHOUSE_UNKNOWN');
-  return warehouse.id;
+  return { ...warehouse, name: warehouse.name || warehouse.code };
 }
 
 export async function inventoryValueReport(params: InventoryValueRequest, access: InventoryValueAccess): Promise<InventoryValueReport> {
   const { asOf } = params;
-  if (asOf > await businessTodayIsoDate()) {
+  const today = await businessTodayIsoDate();
+  if (asOf > today) {
     throw new ValidationError('تاریخ گزارش پس از امروز است؛ موجودی و ارزش انبار فقط تا امروز معلوم است.', undefined, 'INVENTORY_VALUE_FUTURE_DATE');
   }
-  const warehouseId = await warehouseIdOf(params.warehouse);
+  const warehouse = await warehouseOf(params.warehouse);
   const category = params.category || null;
   const idle = params.idle ?? null;
   const stocks = (await stockValuationOn(asOf, category)).filter(stock => idle === null || (idleDaysOf(stock, asOf) ?? -1) >= idle);
-  const valued = stocks.map(stock => valuedRow(stock, asOf, warehouseId)).filter((row): row is ValuedRow => row !== null).sort(ORDER[params.sort]);
+  const valued = stocks.map(stock => valuedRow(stock, asOf, today, warehouse?.id ?? null)).filter((row): row is ValuedRow => row !== null).sort(ORDER[params.sort]);
   const totalValue = FinancialMath.sum(valued.map(({ value }) => value));
 
-  const filtered = warehouseId !== null || category !== null || idle !== null;
+  const filtered = warehouse !== null || category !== null || idle !== null;
   const ledgerUnavailable = !access.ledger ? 'no_access' as const : filtered ? 'filtered' as const : null;
   const [ledger, workInProgress] = ledgerUnavailable ? [null, null] : await Promise.all([
     inventoryLedgerCheck({ asOf, reportNet: str(totalValue), voidedLimit: access.voidedLimit }),
@@ -125,9 +134,11 @@ export async function inventoryValueReport(params: InventoryValueRequest, access
   ]);
 
   const limit = params.limit ?? Math.max(1, valued.length);
-  const page = params.limit === null ? 1 : params.page;
+  // a page past the end is the last one, so a list that got shorter never shows an empty page
+  const page = Math.min(params.limit === null ? 1 : params.page, Math.max(1, Math.ceil(valued.length / limit)));
   return {
     asOf,
+    warehouse: warehouse && { code: warehouse.code, name: warehouse.name },
     rows: valued.slice((page - 1) * limit, page * limit).map(({ row }) => row),
     total: valued.length,
     page,
@@ -136,7 +147,8 @@ export async function inventoryValueReport(params: InventoryValueRequest, access
       itemCount: valued.length,
       value: str(totalValue),
       withoutCost: valued.filter(({ row }) => fin(row.quantity).isPositive() && !fin(row.unitCost).isPositive()).length,
-      negative: valued.filter(({ row }) => fin(row.quantity).isNegative()).length,
+      negative: valued.filter(({ negative }) => negative).length,
+      costDiffers: valued.filter(({ costDiffers }) => costDiffers).length,
     },
     warehouses: warehouseTotals(stocks),
     ledger,

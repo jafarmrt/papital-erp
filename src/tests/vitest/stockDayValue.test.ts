@@ -57,6 +57,12 @@ describe('stock and cost of an item on a day', () => {
     expect(on('2026-04-10', [free], null)).toMatchObject({ cost: '0', from: null });
   });
 
+  it('keeps the purchase as the source of the cost after a count that found more at the same cost', () => {
+    const rows = [row('in', '2026-04-01', 10, 100), row('in', '2026-04-10', 1, 100, { documentType: 'audit' }), row('in', '2026-04-20', 1, 160, { documentType: 'audit' })];
+    expect(on('2026-04-15', rows)).toMatchObject({ places: [['MAIN', '11']], cost: '100', from: ['purchase', '2026-04-01'] });
+    expect(on('2026-04-20', rows)).toMatchObject({ places: [['MAIN', '12']], cost: '105', from: ['count', '2026-04-20'] });
+  });
+
   it('names where the last cost came from, and a return or a transfer brings none', () => {
     const rows = [
       row('in', '2026-04-01', 5, 100, { documentType: 'audit', isOpening: true }),
