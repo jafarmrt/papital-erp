@@ -2,10 +2,9 @@ import { Link } from 'react-router-dom';
 import { ReportPager } from '../ReportPager';
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import {
-  AGING_ADVANCE_LABELS, AGING_BUCKETS, AGING_PARTY_LABELS, AGING_SETTLEMENT_LABELS, agingPartyTitle, agingStatementPath,
+  AGING_ADVANCE_LABELS, AGING_BUCKETS, AGING_PARTY_LABELS, AGING_PAST_DUE_LABEL, AGING_SETTLEMENT_LABELS, agingPartyTitle, agingStatementPath,
   type AgingAmounts, type AgingReport, type AgingRow,
 } from '../../../lib/reports/agingReport';
-import { OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
 import { formatPersianDate, formatPersianNumber } from '../../../utils';
 
 /**
@@ -61,7 +60,7 @@ export function AgingReportTable({ report, money, onPage }: AgingReportTableProp
               <th className={TH}>{AGING_PARTY_LABELS[report.kind]}</th>
               <th className={TH}>مانده ({money.label})</th>
               {AGING_BUCKETS.map(b => <th key={b.key} className={TH}>{b.label}</th>)}
-              <th className={TH}>{OVERDUE_LABEL}</th>
+              <th className={TH}>{AGING_PAST_DUE_LABEL}</th>
               <th className={TH}>{AGING_ADVANCE_LABELS[report.kind]}</th>
               {withDraft && <th className={TH}>از سندهای پیش‌نویس</th>}
               {report.chequesApply && <th className={TH}>چک وصول‌نشده</th>}

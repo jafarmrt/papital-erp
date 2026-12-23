@@ -1,7 +1,6 @@
 import { isoToJalaliDate } from '../../utils/calendarDate.js';
 import { formatCurrencyLabel } from '../../utils/formatters.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import { OVERDUE_LABEL } from '../transactions/documentDueDate.js';
 import { reportDayFileName, type ReportCell, type ReportSheet } from './reportExport.js';
 
 /**
@@ -10,7 +9,8 @@ import { reportDayFileName, type ReportCell, type ReportSheet } from './reportEx
  *
  * پایه دفتر کل است (ت۷ الف): مانده هر طرف حساب روی حساب دریافتنی تجاری (مطالبات) یا پرداختنی تجاری (بدهی‌ها) تا «تاریخ
  * گزارش»، از ردیف‌های سند با تفصیلی همان طرف حساب (قاعده TD-416 صورت‌حساب). ردیف کاهنده به ترتیب از قدیمی‌ترین ردیف
- * افزاینده کم می‌شود و آنچه می‌ماند به سن تاریخ سند خودش می‌رود (ت۸). «سررسید گذشته» (v12) جداست: از همین باقی‌مانده، آنچه از سندی است که «مهلت پرداخت» آن پیش از تاریخ گزارش است. مانده سوی دیگر (پیش‌دریافت یا
+ * افزاینده کم می‌شود و آنچه می‌ماند به سن تاریخ سند خودش می‌رود (ت۸). «سررسید گذشته» (v12) جداست: از همین باقی‌مانده، آنچه
+ * از سندی است که «مهلت پرداخت» آن پیش از تاریخ گزارش است. مانده سوی دیگر (پیش‌دریافت یا
  * پیش‌پرداخت) جدا و بی سن است. سند پیش‌نویس پیش‌فرض شمرده می‌شود و سهمش جدا نشان داده می‌شود (ت۱۰). چک وصول‌نشده طرف
  * حساب ستون جداست (ت۱۱) و با مانده سن‌دار «مطالبات» یا «بدهی» همه صفحه‌ها را می‌سازد (`openBalance.ts`، v12). مبلغ‌ها رشته دهدهی‌اند؛ نمای «همه ارزها» ردیف ارزی را با نرخ خودش به ریال می‌آورد (TD-260).
  */
@@ -37,12 +37,15 @@ export type AgingBuckets = Record<AgingBucketKey, string>;
 /** بازه‌هایی که «بالای ۹۰ روز» شمرده می‌شوند (مرتب‌سازی `overdue`) */
 export const AGING_OVERDUE_BUCKETS: readonly AgingBucketKey[] = ['upTo180', 'over180'];
 
+/** The words of the overdue part, those of `src/lib/transactions/documentDueDate.ts` (a package this one may not import) */
+export const AGING_PAST_DUE_LABEL = 'سررسید گذشته';
+
 export const AGING_SORTS = ['balance', 'overdue', 'past_due', 'name'] as const;
 export type AgingSort = typeof AGING_SORTS[number];
 export const AGING_SORT_LABELS: Record<AgingSort, string> = {
   balance: 'بیشترین مانده',
   overdue: 'بیشترین مانده بالای ۹۰ روز',
-  past_due: `بیشترین ${OVERDUE_LABEL}`,
+  past_due: `بیشترین ${AGING_PAST_DUE_LABEL}`,
   name: 'نام طرف حساب',
 };
 
@@ -231,7 +234,7 @@ export function agingReportSheet(report: AgingReport, partyLabel?: string): Repo
     AGING_PARTY_LABELS[report.kind],
     `مانده (${unit})`,
     ...AGING_BUCKETS.map(b => `${b.label} (${unit})`),
-    `${OVERDUE_LABEL} (${unit})`,
+    `${AGING_PAST_DUE_LABEL} (${unit})`,
     `${AGING_ADVANCE_LABELS[report.kind]} (${unit})`,
     ...(withDraft ? [`از سندهای پیش‌نویس (${unit})`] : []),
     ...(report.chequesApply ? ['چک وصول‌نشده (ریال)'] : []),

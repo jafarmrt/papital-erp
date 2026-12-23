@@ -26,6 +26,7 @@ import { InvoiceDetailsDueDay } from '../../components/invoices/list/InvoiceDeta
 import { InvoiceDetailsModal } from '../../components/invoices/list/InvoiceDetailsModal';
 import { InvoiceListKpiCards } from '../../components/invoices/list/InvoiceListKpiCards';
 import { InvoiceListRow } from '../../components/invoices/list/InvoiceListRow';
+import { AGING_PAST_DUE_LABEL } from '../../lib/reports/agingReport';
 import { useStockDocumentSubmit } from '../../hooks/documents/useStockDocumentSubmit';
 import type { StockDocumentForm } from '../../hooks/documents/useStockDocumentForm';
 import type { StockDocumentReferenceData } from '../../hooks/documents/useStockDocumentReferenceData';
@@ -33,7 +34,7 @@ import type { InvoiceListActions } from '../../hooks/invoices/useInvoiceListActi
 import { useDocumentsQuery } from '../../hooks/queries/useDocumentQueries';
 import { invoiceFormFromDocument, type InvoiceDocumentDetails } from '../../lib/invoices/invoiceForm';
 import { computeInvoiceListSummary, invoiceListTypeFilter, OVERDUE_FILTER, SALES_PROFORMA_FILTER, type InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
-import { daysBetween, dueDateError, isOverdue, takesDueDate } from '../../lib/transactions/documentDueDate';
+import { daysBetween, dueDateError, isOverdue, OVERDUE_LABEL, takesDueDate } from '../../lib/transactions/documentDueDate';
 import type { Item, User } from '../../types';
 
 /** what the test types and reads */
@@ -227,6 +228,10 @@ describe('the forms and the print', () => {
     expect(toast.error).toHaveBeenCalledWith(EARLY_TEXT);
     await submit(receiptForm({ docType: 'production_receipt', dueDate: '2026-12-21' }));
     expect(sentTo('/documents', 'POST').map(body => 'dueDate' in body)).toEqual([false]);
+  });
+
+  it('is named with the same words in the document list and the aging report', () => {
+    expect(AGING_PAST_DUE_LABEL).toBe(OVERDUE_LABEL);
   });
 
   it('is on the print of a document that has one', () => {

@@ -1,9 +1,9 @@
 import { AlertTriangle, BookOpen } from 'lucide-react';
 import type { ReportMoney } from '../../../hooks/reports/useReportMoney';
 import { fin } from '../../../lib/financialDecimal';
-import { AGING_ADVANCE_LABELS, AGING_BUCKETS, AGING_KIND_LABELS, agingOverdue, type AgingReport } from '../../../lib/reports/agingReport';
+import { AGING_ADVANCE_LABELS, AGING_BUCKETS, AGING_KIND_LABELS, AGING_PAST_DUE_LABEL, agingOverdue, type AgingReport } from '../../../lib/reports/agingReport';
 import { openBalanceOf } from '../../../lib/reports/openBalance';
-import { DUE_DATE_LABEL, OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
+import { DUE_DATE_LABEL } from '../../../lib/transactions/documentDueDate';
 import { formatPersianNumber, toPersianDigits } from '../../../utils';
 import { OpenBalanceLines } from './OpenBalanceLines';
 
@@ -64,7 +64,7 @@ export function AgingSummary({ report, money }: { report: AgingReport; money: Re
           tone="text-rose-700 dark:text-rose-300"
           hint={`${agingPercentText(overduePercent)} از مانده سن‌دار`}
         />
-        <Card title={OVERDUE_LABEL} value={money.format(totals.pastDue) + unit} tone="text-rose-700 dark:text-rose-300" hint={`از سندهایی که ${DUE_DATE_LABEL} آن‌ها گذشته است`} />
+        <Card title={AGING_PAST_DUE_LABEL} value={money.format(totals.pastDue) + unit} tone="text-rose-700 dark:text-rose-300" hint={`از سندهایی که ${DUE_DATE_LABEL} آن‌ها گذشته است`} />
         <Card title={AGING_ADVANCE_LABELS[report.kind]} value={money.format(totals.advance) + unit} tone="text-emerald-700 dark:text-emerald-300" hint="بی سن، جدا از مانده سن‌دار" />
         <Card
           title="مانده خالص حساب"
@@ -98,7 +98,7 @@ export function AgingSummary({ report, money }: { report: AgingReport; money: Re
           از دفتر کل، حساب {report.account.name} و زیرحساب‌هایش؛ دریافت‌ها و پرداخت‌ها از قدیمی‌ترین ردیف کم شده‌اند.
         </span>
         <span>
-          سن از تاریخ خود سند است و با {DUE_DATE_LABEL} جابه‌جا نمی‌شود. «{OVERDUE_LABEL}» هم پس از همین کم شدن از قدیمی‌ترین ردیف است، پس می‌تواند با ماندهٔ تک‌تک فاکتورها در فهرست اسناد فرق کند.
+          سن از تاریخ خود سند است و با {DUE_DATE_LABEL} جابه‌جا نمی‌شود. «{AGING_PAST_DUE_LABEL}» هم پس از همین کم شدن از قدیمی‌ترین ردیف است، پس می‌تواند با ماندهٔ تک‌تک فاکتورها در فهرست اسناد فرق کند.
         </span>
         {report.chequesApply && (
           <span>
