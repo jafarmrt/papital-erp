@@ -38,6 +38,10 @@ import { computeInvoiceListSummary, invoiceListTypeFilter, OVERDUE_FILTER, SALES
 import { daysBetween, dueDateError, isOverdue, OVERDUE_LABEL, takesDueDate } from '../../lib/transactions/documentDueDate';
 import { toPersianDigits } from '../../utils';
 import type { Item, User } from '../../types';
+import { READ_OK } from './helpers/readStates';
+
+/** what the spinner beside the number of the document says (full review, package 9) */
+const READING_DETAILS = 'در حال خواندن جزئیات کامل سند';
 
 /** what the test types and reads */
 const CONFLICT_TEXT = 'سند تغییر کرده است';
@@ -101,7 +105,7 @@ describe('the list of documents', () => {
     ];
     const summary = computeInvoiceListSummary(docs, TODAY);
     expect([summary.overdueSales, summary.overduePurchases]).toEqual([{ IRR: 2_000, USD: 0.5 }, { IRR: 700 }]);
-    render(<InvoiceListKpiCards summaryMetrics={summary} />);
+    render(<InvoiceListKpiCards read={READ_OK} summaryMetrics={summary} />);
     expect(screen.getAllByText(/^سررسید گذشته:/).map(line => line.textContent?.replace(/[^۰-۹٫]/g, ''))).toEqual(['۲۰۰۰', '۰٫۵', '۷۰۰'].map(text => expect.stringContaining(text)));
   });
 
@@ -257,7 +261,9 @@ describe('the due day of a recorded document', () => {
     );
     const { rerender } = renderWithQuery(open(true));
     expect([button('ثبت مهلت پرداخت').disabled, button('انتخاب پروژه').disabled]).toEqual([true, true]);
+    expect(screen.getByRole('status', { name: READING_DETAILS })).toBeTruthy();
     rerender(open(false));
+    expect(screen.queryByRole('status', { name: READING_DETAILS })).toBeNull();
     expect([button('ثبت مهلت پرداخت').disabled, button('انتخاب پروژه').disabled]).toEqual([false, false]);
   });
 

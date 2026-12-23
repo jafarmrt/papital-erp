@@ -1,5 +1,5 @@
 import { useCallback, useState, type Dispatch, type SetStateAction } from 'react';
-import { BadgePercent, Paperclip, Printer, ShoppingCart, FileText, Truck, Undo2, X } from 'lucide-react';
+import { BadgePercent, Loader2, Paperclip, Printer, ShoppingCart, FileText, Truck, Undo2, X } from 'lucide-react';
 import { useHasAnyPermission, useHasPermission } from '../../../contexts/AuthContext';
 import { RecordAttachmentsWindow } from '../../attachments/RecordAttachmentsWindow';
 import { documentAttachmentWriters } from '../../../lib/attachments/recordAttachments';
@@ -13,6 +13,8 @@ import { InvoiceDetailsSettlementCard } from './InvoiceDetailsSettlementCard';
 import { InvoiceDetailsDueDay } from './InvoiceDetailsDueDay';
 import { InvoiceDetailsProject } from './InvoiceDetailsProject';
 import { ActionMenu } from '../../ActionMenu';
+import { ReadNotice } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 import { DialogLayer } from '../../common/DialogLayer';
 import { useAskBeforeLosing } from '../../../hooks/useAskBeforeClose';
 import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
@@ -26,19 +28,23 @@ interface InvoiceDetailsModalProps {
   selectedDocDetails: InvoiceListDocument;
   /** the whole document is being read and takes the place of the row of the list, so nothing of it is changed until then */
   loading?: boolean;
+  /** the read of the whole document failed: the window says so, with a button that reads again, and shows what the list knows */
+  loadError?: unknown;
+  /** a row of the window has read the whole document, so an earlier failure is over */
+  onReread?: () => void;
   setSelectedDocDetails: Dispatch<SetStateAction<InvoiceListDocument | null>>;
   setSettlementDoc: (doc: InvoiceListDocument | null) => void;
   printFromDetails: (docId: number) => void;
   loadData: () => void;
   /** reads the shown document again after a change made from this window */
-  reload: () => void;
+  reload: () => unknown;
   /** v9.0.340 (TD-795): دکمه تسویه فقط با مجوز خزانه */
   canSettle: boolean;
 }
 
 /** TD-080 (بخش ۳): مودال سریع جزئیات سند (طرف حساب، گردش‌کار، ریز اقلام، جمع‌ها و تسویه) */
 
-export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSelectedDocDetails, setSettlementDoc, printFromDetails, loadData, reload, canSettle }: InvoiceDetailsModalProps) {
+export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadError = null, onReread, setSelectedDocDetails, setSettlementDoc, printFromDetails, loadData, reload, canSettle }: InvoiceDetailsModalProps) {
   // v11 «افزودن پیوست»: the keys the server asks for this document's type and status; a reader only sees its files
   const canWriteAttachments = useHasAnyPermission(documentAttachmentWriters(selectedDocDetails.type ?? '', selectedDocDetails.status));
   const [note, setNote] = useState('');
@@ -61,8 +67,9 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
   const applyChange = useCallback((change: Partial<InvoiceListDocument>) => {
     setSelectedDocDetails(current => (current?.id === openedId ? { ...current, ...change } : current));
   }, [openedId, setSelectedDocDetails]);
-  const rowProps = { doc: selectedDocDetails, onSavingChange: setSaving, onChanged: applyChange };
+  const rowProps = { doc: selectedDocDetails, onSavingChange: setSaving, onChanged: applyChange, onReread };
   const askFirst = useAskBeforeLosing({ note, rowUnsaved });
+  const read: ReadState = { loading, error: loadError, known: selectedDocDetails.items !== undefined, retry: reload };
   const close = () => askFirst(() => setSelectedDocDetails(null));
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -84,6 +91,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
                 <span className="font-mono text-xs text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
                   شماره: {formatPersianCode(selectedDocDetails.ref_number)}
                 </span>
+                {loading && <Loader2 role="status" aria-label="در حال خواندن جزئیات کامل سند" size={14} className="animate-spin text-slate-400" />}
               </h3>
               <p className="text-[11px] text-slate-500 font-mono mt-0.5">
                 تاریخ ثبت: {formatPersianDate(selectedDocDetails.date)} | ثبت توسط: {selectedDocDetails.user || 'سامانه'}
@@ -124,6 +132,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
 
         {/* Modal Body (Scrollable) */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
+          {read.known && <ReadNotice read={read} title="جزئیات کامل این سند از سرور خوانده نشد" />}
           {/* Parties & Metadata Info Cards */}
           <InvoiceDetailsInfoCards selectedDocDetails={selectedDocDetails} />
           <InvoiceDetailsProject key={`project-${openedId}`} {...rowProps} locked={loading || editing === 'dueDay'} onEditingChange={editProject} />
@@ -142,7 +151,7 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, setSe
           />
 
           {/* Items Table */}
-          <InvoiceDetailsItemsTable selectedDocDetails={selectedDocDetails} />
+          <InvoiceDetailsItemsTable selectedDocDetails={selectedDocDetails} read={read} />
 
           {/* Financial Totals Summary Bar */}
           <InvoiceDetailsTotals selectedDocDetails={selectedDocDetails} />

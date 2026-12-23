@@ -27,13 +27,14 @@ export default function InvoicesListPage() {
   return (
     <div className="space-y-5">
       {/* Top Quick KPI Cards */}
-      <InvoiceListKpiCards summaryMetrics={query.summaryMetrics} />
+      <InvoiceListKpiCards summaryMetrics={query.summaryMetrics} read={query.read} />
 
       {/* Main Document Table Container */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-xs flex flex-col min-h-[500px] overflow-hidden">
         {/* Header Bar */}
         <InvoiceListHeader
           totalItems={query.totalItems}
+          read={query.read}
           loading={query.loading}
           loadData={loadData}
           pageSize={query.pageSize}
@@ -44,7 +45,7 @@ export default function InvoicesListPage() {
         <InvoiceListFilters query={query} />
 
         {/* Table Content */}
-        <InvoiceListTable safeDocs={query.safeDocs} loading={query.loading} actions={actions} loadError={query.loadError} onRetry={query.retryLoad} />
+        <InvoiceListTable safeDocs={query.safeDocs} loading={query.loading} actions={actions} read={query.read} />
 
         {/* Pagination Bar */}
         <InvoiceListPagination query={query} />
@@ -55,11 +56,13 @@ export default function InvoicesListPage() {
         <InvoiceDetailsModal
           selectedDocDetails={selectedDocDetails}
           loading={actions.detailsLoading}
+          loadError={actions.detailsError}
+          onReread={actions.clearDetailsError}
           setSelectedDocDetails={actions.setSelectedDocDetails}
           setSettlementDoc={actions.setSettlementDoc}
           printFromDetails={actions.printFromDetails}
           loadData={loadData}
-          reload={() => { void actions.handleOpenDetails(selectedDocDetails); }}
+          reload={() => actions.handleOpenDetails(selectedDocDetails)}
           canSettle={actions.access.settle}
         />
       )}

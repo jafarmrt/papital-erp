@@ -29,6 +29,8 @@ import { pickListServerSearchUrl } from '../../lib/permissions/pickListCap';
 import { customerPartyOption, supplierPartyOption } from '../../lib/treasury/partyPickOption';
 import { PartyPurposeFields } from './treasury/PartyPurposeFields';
 import { DialogLayer } from '../common/DialogLayer';
+import { ListState, ListStateRow, ReadNotice, REFRESH_FAILED_TITLE } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 import { useAskBeforeClose } from '../../hooks/useAskBeforeClose';
 import { SettlementAllocationField, useCanSettleOnDocuments, type SettlementFieldState } from './treasury/SettlementAllocationField';
 import { SettlementAllocationModal, type SettlementWindowTarget } from './treasury/SettlementAllocationModal';
@@ -47,6 +49,8 @@ interface ChequesTabProps {
   customers: Customer[];
   personnelList: Personnel[];
   loading: boolean;
+  /** the read of the cheques: a list that was not read is not an empty one */
+  read: ReadState;
   onRefresh: () => void;
   onCreateCheque: (data: any) => Promise<void>;
   onUpdateStatus: (id: number, status: ChequeStatus, description?: string, bankAccountId?: number, transfereePartyId?: number, actionDate?: string) => Promise<void>;
@@ -61,6 +65,7 @@ export function ChequesTab({
   customers,
   personnelList,
   loading,
+  read,
   onRefresh,
   onCreateCheque,
   onUpdateStatus,
@@ -561,7 +566,8 @@ export function ChequesTab({
 
           <button
             onClick={() => void handleExportChequesExcel()}
-            className="flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors cursor-pointer shrink-0"
+            disabled={!read.known}
+            className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 px-3 py-1.5 text-xs font-bold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-lg transition-colors cursor-pointer shrink-0"
             title="خروجی اکسل چک‌های فیلترشده"
           >
             <Download size={14} />
@@ -570,6 +576,7 @@ export function ChequesTab({
         </div>
       </div>
 
+      {filteredCheques.length > 0 && <ReadNotice read={read} title={REFRESH_FAILED_TITLE} />}
       {/* Cheques Table */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -589,9 +596,10 @@ export function ChequesTab({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60 text-xs">
               {filteredCheques.length === 0 ? (
-                <tr>
-                  <td colSpan={9} className="text-center py-10 text-slate-400">چکی ثبت نشده است</td>
-                </tr>
+                <ListStateRow
+                  colSpan={9} read={read} failedTitle="فهرست چک‌ها از سرور خوانده نشد"
+                  empty={cheques.length > 0 ? 'چکی با این شرط‌های جست‌وجو پیدا نشد.' : 'چکی ثبت نشده است'}
+                />
               ) : (
                 filteredCheques.map((c, idx) => {
                   const statusInfo = statusLabels[c.status] || statusLabels.received;
@@ -1231,7 +1239,7 @@ export function ChequesTab({
 
             <div className="space-y-3">
               {(!historyModalCheque.statusHistory || !Array.isArray(historyModalCheque.statusHistory) || historyModalCheque.statusHistory.length === 0) ? (
-                <div className="text-center py-6 text-slate-400 text-xs">تاریخچه‌ای ثبت نشده است</div>
+                <ListState read="local" empty="تاریخچه‌ای ثبت نشده است" />
               ) : (
                 (historyModalCheque.statusHistory || []).map((h, i) => (
                   <div key={i} className="p-3 bg-slate-50 dark:bg-slate-700/40 rounded-xl border border-slate-100 dark:border-slate-700/60 text-xs">

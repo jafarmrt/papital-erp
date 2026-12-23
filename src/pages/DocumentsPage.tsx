@@ -32,9 +32,9 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
   const refData = useStockDocumentReferenceData();
   const form = useStockDocumentForm(currentUser, refData);
   // v11 phase 6.1ch (C13): the item list with the selected project's reserved items it lacks (read by id)
-  const actions = createStockDocumentItemActions(form, form.itemsWithReserved);
+  const actions = createStockDocumentItemActions(form, form.itemsWithReserved, refData.reservedRead.known);
   const { handleSubmit } = useStockDocumentSubmit(form, refData, currentUser);
-  const { warehouses, personnelList, projectsList, suppliersList, categories } = refData;
+  const { warehouses, warehousesRead, reservedRead, personnelList, personnelRead, projectsList, suppliersList, categories } = refData;
   const { actionType, docItems, docType, setActionType, setDocType } = form;
   // v9.0.241 (TD-791، تصمیم ت۱ «الف» بسته ۸): جهت، نوع سند و دکمه ثبت با همان مجوزی که سرور برای ثبت قطعی آن نوع می‌سنجد،
   // نه با کد نقش؛ نوع یا جهتی که ثبتش از کاربر برنمی‌آید پیشنهاد نمی‌شود
@@ -74,6 +74,7 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
       <StockDocumentHeader
         actionType={actionType}
         totalReservedItemsCount={form.totalReservedItemsCount}
+        reservedRead={reservedRead}
         onToggleReservations={() => form.setShowGlobalReservationsModal(!form.showGlobalReservationsModal)}
       />
 
@@ -97,6 +98,7 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
         isOpen={form.showGlobalReservationsModal}
         onClose={() => form.setShowGlobalReservationsModal(false)}
         reservations={form.allGlobalReservations}
+        read={reservedRead}
       />
 
       {/* Main Card Container */}
@@ -119,8 +121,10 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
             form={{ ...form, setDocType: next => void switchDocType(typeof next === 'function' ? next(docType) : next) }}
             currentUser={currentUser}
             warehouses={warehouses}
+            warehousesRead={warehousesRead}
             projectsList={projectsList}
             personnelList={personnelList}
+            personnelRead={personnelRead}
             suppliersList={suppliersList}
             typeOptions={stockPageTypeOptions(access, actionType)}
           />
@@ -130,6 +134,7 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
             <ProjectReservedItemsCard
               project={form.selectedProjectObj}
               reservedItems={form.selectedProjectReservedItems}
+              read={reservedRead}
               docItems={docItems}
               onAddAll={actions.handleAddAllProjectReservedItems}
               onAddSingle={actions.handleAddSingleProjectReservedItem}
@@ -139,6 +144,7 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
           {/* Item Selection Section */}
           <StockItemPicker
             form={form}
+            reservedRead={reservedRead}
             onItemSelect={actions.handleItemSelect}
             onAddItem={actions.handleAddItem}
             onCreateItem={() => {
@@ -159,6 +165,7 @@ export default function DocumentsPage({ user: currentUser }: { user: User }) {
             onRemove={actions.handleRemove}
             priceLocked={form.returnTermsLocked}
             docType={docType}
+            reservationsKnown={reservedRead.known}
             canEditItem={form.canCreateOrEditItem}
             onEditItem={(item) => {
               form.setModalItemToEdit(item);

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
 import { confirmAction } from '../../components/ConfirmDialogHost';
@@ -23,6 +23,7 @@ export function useInvoiceListActions(loadData: () => void) {
   const [workflowDoc, setWorkflowDoc] = useState<InvoiceListDocument | null>(null);
   const [settlementDoc, setSettlementDoc] = useState<InvoiceListDocument | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState<unknown>(null);
   const [, setPrintLoading] = useState(false);
   const detailsRequestRef = useRef<AbortController | null>(null);
   // v9.0.340 (TD-795): دکمه‌های ردیف و پنجره جزئیات با مجوز API خودشان
@@ -67,6 +68,7 @@ export function useInvoiceListActions(loadData: () => void) {
     detailsRequestRef.current = controller;
     try {
       setDetailsLoading(true);
+      setDetailsError(null);
       setSelectedDocDetails(docSummary);
       const fullDoc = await fetchJson(`/documents/${docSummary.id}`, { signal: controller.signal });
       if (fullDoc && !controller.signal.aborted) {
@@ -75,7 +77,7 @@ export function useInvoiceListActions(loadData: () => void) {
     } catch (err) {
       if (controller.signal.aborted) return;
       console.error('Error loading document details:', err);
-      toast.error('خطا در بارگذاری جزئیات کامل اقلام سند');
+      setDetailsError(err);
     } finally {
       if (detailsRequestRef.current === controller) {
         detailsRequestRef.current = null;
@@ -83,6 +85,8 @@ export function useInvoiceListActions(loadData: () => void) {
       }
     }
   };
+
+  const clearDetailsError = useCallback(() => setDetailsError(null), []);
 
   const handleDeleteDoc = async (id: number, refNum: string | undefined) => {
     if (!(await confirmAction({ title: 'ابطال سند', message: `آیا از ابطال / حذف سند یا پیش‌فاکتور شماره "${refNum}" اطمینان دارید؟` }))) return;
@@ -123,7 +127,7 @@ export function useInvoiceListActions(loadData: () => void) {
     editingNotesId, setEditingNotesId,
     tempNotes, setTempNotes,
     printedDoc, setPrintedDoc,
-    selectedDocDetails, setSelectedDocDetails, detailsLoading,
+    selectedDocDetails, setSelectedDocDetails, detailsLoading, detailsError, clearDetailsError,
     workflowDoc, setWorkflowDoc,
     settlementDoc, setSettlementDoc,
     handleUpdateNotes, handlePrint, handleOpenDetails, handleDeleteDoc,

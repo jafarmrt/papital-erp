@@ -1,9 +1,10 @@
 import { useId } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { formatPersianNumber } from '../../../utils';
+import { knownCount, type ReadState } from '../../../lib/readState';
 
 interface InvoiceListHeaderProps {
   totalItems: number;
+  read: ReadState;
   loading: boolean;
   loadData: () => void;
   pageSize: number;
@@ -11,7 +12,7 @@ interface InvoiceListHeaderProps {
 }
 
 /** TD-080 (بخش ۳): نوار عنوان جدول اسناد (تعداد کل، بارگذاری مجدد، تعداد ردیف هر صفحه) */
-export function InvoiceListHeader({ totalItems, loading, loadData, pageSize, setPageSize }: InvoiceListHeaderProps) {
+export function InvoiceListHeader({ totalItems, read, loading, loadData, pageSize, setPageSize }: InvoiceListHeaderProps) {
   const fieldId = useId();
   return (
     <div className="p-4 border-b border-slate-200 flex justify-between items-center bg-white flex-wrap gap-4">
@@ -28,7 +29,7 @@ export function InvoiceListHeader({ totalItems, loading, loadData, pageSize, set
           </p>
         </div>
         <span className="text-xs bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full font-bold border border-slate-200 mr-2">
-          {formatPersianNumber(totalItems)} سند ثبت‌شده
+          {knownCount(read, totalItems)} سند ثبت‌شده
         </span>
       </div>
 

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { OpenProformasPanel } from '../../components/invoices/create/OpenProformasPanel';
 import { openProformaBadge, openProformasUrl } from '../../lib/invoices/openProformas';
+import { READ_OK } from './helpers/readStates';
 
 vi.mock('../../components/workflow/WorkflowStepperWidget', () => ({ WorkflowStepperWidget: () => null }));
 
@@ -24,7 +25,7 @@ describe('open proformas box keeps rejected proformas (TD-1197)', () => {
     const onEdit = vi.fn();
     const rejected = { id: 7, type: 'invoice', status: 'draft', workflowRejected: true, ref_number: 'P-4', date: '2026-10-08', buyer_name: 'بوتیک' };
     render(
-      <OpenProformasPanel proformas={[rejected]} total={1} page={1} onPageChange={() => undefined} editingDocId={null}
+      <OpenProformasPanel read={READ_OK} proformas={[rejected]} total={1} page={1} onPageChange={() => undefined} editingDocId={null}
         onPrint={() => undefined} onEdit={onEdit} onWorkflowStateChange={() => undefined} />,
     );
     expect(screen.getByText(REJECTED_BADGE)).toBeTruthy();

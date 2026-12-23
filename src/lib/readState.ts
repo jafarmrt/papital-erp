@@ -52,3 +52,12 @@ export const UNKNOWN_NUMBER = '—';
 export function knownCount(read: Pick<ReadState, 'known'>, value: number): string {
   return read.known ? formatPersianNumber(value) : UNKNOWN_NUMBER;
 }
+
+/** beside a limit that depends on reservations, while these are not known: the limit may be lower than the stock */
+export const RESERVATIONS_NOT_READ = 'رزروها خوانده نشده است';
+/** why a quantity above the stock is refused meanwhile: the stock is no exit limit, since part of it may be reserved */
+export const aboveStockUnread = (item: { name: string; unit?: string | null }, stock: number) =>
+  `مقدار کالا «${item.name}» بیش از موجودی انبار (${formatPersianNumber(stock)} ${item.unit ?? ''}) است. ${RESERVATIONS_NOT_READ}؛ سقف خروج شاید از این هم کمتر باشد.`;
+
+/** a form that needs a warehouse says this, not «no warehouse is defined», while the list of warehouses is not known */
+export const WAREHOUSES_NOT_READ = 'فهرست انبارها از سرور خوانده نشده است. کمی بعد دوباره تلاش کنید.';

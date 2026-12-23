@@ -4,6 +4,7 @@ import { Item } from '../../types';
 import type { DocItemRow } from '../../components/documents/DocItemsTable';
 import { reservedQuantityText } from '../../lib/inventory/warehouseSellable';
 import { reservationMatchesListItem, type GlobalReservation } from '../../lib/documents/stockReservations';
+import { aboveStockUnread } from '../../lib/readState';
 import type { StockDocumentForm } from './useStockDocumentForm';
 
 /**
@@ -19,7 +20,7 @@ export function reservationSourceLabel(r: GlobalReservation): string {
   return `${kind} «${codeInText(r.projectCode) || r.projectTitle}» (${formatPersianNumber(r.reservedQty)} ${r.unit})`;
 }
 
-export function createStockDocumentItemActions(form: StockDocumentForm, itemsList: Item[]) {
+export function createStockDocumentItemActions(form: StockDocumentForm, itemsList: Item[], reservationsKnown = true) {
   const {
     actionType, docType, docItems, setDocItems, selectedItem, setSelectedItem, selectedItemObj, setSelectedItemObj,
     quantity, setQuantity, unitPrice, setUnitPrice, selectedProjectId, selectedProjectReservedItems,
@@ -149,7 +150,9 @@ export function createStockDocumentItemActions(form: StockDocumentForm, itemsLis
       const totalRequestedInDoc = existingQtyInDoc + reqQty;
 
       if (totalRequestedInDoc > maxAllowedForExit) {
-        if (reservedForOtherProjects > 0) {
+        if (!reservationsKnown) {
+          toast.error(aboveStockUnread(it, maxAllowedForExit));
+        } else if (reservedForOtherProjects > 0) {
           const otherProjTitles = matchingReservations
             .filter(r => String(r.projectId) !== String(selectedProjectId))
             .map(reservationSourceLabel)
@@ -191,7 +194,9 @@ export function createStockDocumentItemActions(form: StockDocumentForm, itemsLis
       const { reservedForOtherProjects, reservedElsewhere, maxAllowedForExit, matchingReservations } = getItemReservationSummary(dItem.item);
 
       if (newQty > maxAllowedForExit) {
-        if (reservedForOtherProjects > 0) {
+        if (!reservationsKnown) {
+          toast.error(aboveStockUnread(dItem.item, maxAllowedForExit));
+        } else if (reservedForOtherProjects > 0) {
           const otherProjTitles = matchingReservations
             .filter(r => String(r.projectId) !== String(selectedProjectId))
             .map(reservationSourceLabel)

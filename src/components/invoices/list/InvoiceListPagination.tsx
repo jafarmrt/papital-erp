@@ -1,14 +1,15 @@
 import { ChevronRight, ChevronLeft } from 'lucide-react';
 import { formatPersianNumber } from '../../../utils';
+import { knownCount } from '../../../lib/readState';
 import type { InvoiceListQueryState } from '../../../hooks/invoices/useInvoiceListQuery';
 
 /** TD-080 (بخش ۳): نوار صفحه‌بندی لیست اسناد */
 export function InvoiceListPagination({ query }: { query: InvoiceListQueryState }) {
-  const { safeDocs, totalItems, page, totalPages, setPage, loading } = query;
+  const { safeDocs, totalItems, page, totalPages, setPage, loading, read } = query;
   return (
     <div className="p-3.5 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs bg-slate-50/80">
       <span className="text-slate-600 font-medium">
-        نمایش {formatPersianNumber(safeDocs.length)} از مجموع {formatPersianNumber(totalItems)} سند ثبت‌شده (صفحه {formatPersianNumber(page)} از {formatPersianNumber(totalPages)})
+        نمایش {knownCount(read, safeDocs.length)} از مجموع {knownCount(read, totalItems)} سند ثبت‌شده (صفحه {formatPersianNumber(page)} از {knownCount(read, totalPages)})
       </span>
       <div className="flex items-center gap-1.5">
         <button
@@ -27,7 +28,7 @@ export function InvoiceListPagination({ query }: { query: InvoiceListQueryState 
           <ChevronRight size={15} />
         </button>
         <span className="px-3 py-1 font-bold text-slate-800 bg-white border border-slate-200 rounded-lg shadow-2xs">
-          {formatPersianNumber(page)} / {formatPersianNumber(totalPages)}
+          {formatPersianNumber(page)} / {knownCount(read, totalPages)}
         </span>
         <button
           onClick={() => setPage(p => Math.min(totalPages, p + 1))}

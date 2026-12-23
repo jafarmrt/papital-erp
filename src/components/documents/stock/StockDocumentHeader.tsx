@@ -1,14 +1,15 @@
 import { FileInput, FileOutput, Lock } from 'lucide-react';
-import { formatPersianNumber } from '../../../utils';
+import { knownCount, type ReadState } from '../../../lib/readState';
 
 interface StockDocumentHeaderProps {
   actionType: 'in' | 'out';
   totalReservedItemsCount: number;
+  reservedRead: ReadState;
   onToggleReservations: () => void;
 }
 
 /** TD-080 (بخش ۳): سربرگ صفحه رسید/حواله انبار با نشان اقلام رزرو شده — استخراج‌شده از DocumentsPage */
-export function StockDocumentHeader({ actionType, totalReservedItemsCount, onToggleReservations }: StockDocumentHeaderProps) {
+export function StockDocumentHeader({ actionType, totalReservedItemsCount, reservedRead, onToggleReservations }: StockDocumentHeaderProps) {
   return (
     <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div className="flex items-start gap-3.5">
@@ -44,7 +45,7 @@ export function StockDocumentHeader({ actionType, totalReservedItemsCount, onTog
           className="flex items-center gap-2 px-3.5 py-2 bg-purple-50 hover:bg-purple-100/80 border border-purple-200 rounded-xl text-purple-950 font-bold text-xs transition-all shadow-2xs group cursor-pointer"
         >
           <Lock size={15} className="text-purple-600 group-hover:scale-110 transition-transform" />
-          <span>اقلام رزرو شده انبار ({formatPersianNumber(totalReservedItemsCount)} کالا)</span>
+          <span>اقلام رزرو شده انبار ({knownCount(reservedRead, totalReservedItemsCount)} کالا)</span>
         </button>
       </div>
     </div>

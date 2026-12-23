@@ -73,7 +73,7 @@ export function SearchableSelect({
   const [search, setSearch] = useState('');
   const [asyncResults, setAsyncResults] = useState<unknown[] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [chosen, setChosen] = useState<{ value: string; label: string } | null>(null);
+  const [chosen, setChosen] = useState<{ value: string; label: string; raw?: unknown } | null>(null);
   const [serverHit, setServerHit] = useState<{ query: string; rows: unknown[]; failed?: boolean } | null>(null);
   
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -205,7 +205,9 @@ export function SearchableSelect({
   const valStr = safeStr(value);
   // v9.0.309 (TD-680): مقدار ازپیش‌انتخاب‌شده برچسبش را از نتایج `fetchUrl` هم می‌گیرد، سپس از `valueLabel`؛ هرگز متن خالی
   const foundOpt = propOptions.find(o => safeStr(o?.value) === valStr) ?? asyncOptions.find(o => safeStr(o?.value) === valStr);
-  const currentLabel = !valStr ? placeholder : (foundOpt?.label || (chosen?.value === valStr ? chosen.label : '') || valueLabel || placeholder);
+  // a chosen row the list no longer holds is labelled anew, so its label follows what the screen has read since (full review, package 9)
+  const chosenLabel = chosen?.value !== valStr ? '' : (chosen.raw !== undefined && mapResultToOption ? mapResultToOption(chosen.raw).label : chosen.label);
+  const currentLabel = !valStr ? placeholder : (foundOpt?.label || chosenLabel || valueLabel || placeholder);
 
   const close = (refocus: boolean) => {
     setIsOpen(false);
@@ -216,7 +218,7 @@ export function SearchableSelect({
   const choose = (opt: Option) => {
     if (opt.disabled) return;
     onChange(String(opt.value), opt._raw);
-    setChosen({ value: String(opt.value), label: opt.label });
+    setChosen({ value: String(opt.value), label: opt.label, raw: opt._raw });
     close(true);
   };
 

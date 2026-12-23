@@ -1,5 +1,5 @@
 import { FileOutput, ShoppingCart, CreditCard, FileText } from 'lucide-react';
-import { formatPersianNumber } from '../../../utils';
+import { knownCount, UNKNOWN_NUMBER, type ReadState } from '../../../lib/readState';
 import { Money } from '../../Money';
 import type { InvoiceListSummary } from '../../../lib/invoices/invoiceListDocuments';
 import { OVERDUE_LABEL } from '../../../lib/transactions/documentDueDate';
@@ -13,8 +13,18 @@ function OverdueLines({ totals }: { totals: Record<string, number> }) {
   ));
 }
 
+/** the total of each currency; «—» until the list is known, never a zero */
+function TotalLines({ read, totals }: { read: ReadState; totals: Record<string, number> }) {
+  if (!read.known) return <div>{UNKNOWN_NUMBER}</div>;
+  return Object.entries(totals).map(([cur, val]) => (
+    <div key={cur}>
+      <Money amount={val} currency={cur} />
+    </div>
+  ));
+}
+
 /** TD-080 (بخش ۳): کارت‌های خلاصه بالای لیست اسناد (مبالغ به تفکیک ارز) */
-export function InvoiceListKpiCards({ summaryMetrics }: { summaryMetrics: InvoiceListSummary }) {
+export function InvoiceListKpiCards({ summaryMetrics, read }: { summaryMetrics: InvoiceListSummary; read: ReadState }) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
       {/* Sales Invoices Card */}
@@ -22,14 +32,10 @@ export function InvoiceListKpiCards({ summaryMetrics }: { summaryMetrics: Invoic
         <div>
           <span className="text-[11px] text-slate-500 font-bold block mb-1">جمع فاکتورهای فروش همین صفحه</span>
           <div className="text-base font-black text-blue-900 font-mono">
-            {Object.entries(summaryMetrics.salesTotals).map(([cur, val]: [string, number]) => (
-              <div key={cur}>
-                <Money amount={val} currency={cur} />
-              </div>
-            ))}
+            <TotalLines read={read} totals={summaryMetrics.salesTotals} />
           </div>
           <span className="text-[11px] text-blue-600 font-medium mt-0.5 block">
-            {formatPersianNumber(summaryMetrics.salesCount)} فاکتور فروش نهایی
+            {knownCount(read, summaryMetrics.salesCount)} فاکتور فروش نهایی
           </span>
           <OverdueLines totals={summaryMetrics.overdueSales} />
         </div>
@@ -43,14 +49,10 @@ export function InvoiceListKpiCards({ summaryMetrics }: { summaryMetrics: Invoic
         <div>
           <span className="text-[11px] text-emerald-800 font-bold block mb-1">ورودی انبار / خرید کالا و مواد</span>
           <div className="text-base font-black text-emerald-950 font-mono">
-            {Object.entries(summaryMetrics.purchaseTotals).map(([cur, val]: [string, number]) => (
-              <div key={cur}>
-                <Money amount={val} currency={cur} />
-              </div>
-            ))}
+            <TotalLines read={read} totals={summaryMetrics.purchaseTotals} />
           </div>
           <span className="text-[11px] text-emerald-700 font-medium mt-0.5 block">
-            {formatPersianNumber(summaryMetrics.purchaseCount)} رسید خرید ثبت‌شده
+            {knownCount(read, summaryMetrics.purchaseCount)} رسید خرید ثبت‌شده
           </span>
           <OverdueLines totals={summaryMetrics.overduePurchases} />
         </div>
@@ -64,14 +66,10 @@ export function InvoiceListKpiCards({ summaryMetrics }: { summaryMetrics: Invoic
         <div>
           <span className="text-[11px] text-amber-800 font-bold block mb-1">ارزش پیش‌فاکتورها</span>
           <div className="text-base font-black text-amber-950 font-mono">
-            {Object.entries(summaryMetrics.proformaTotals).map(([cur, val]: [string, number]) => (
-              <div key={cur}>
-                <Money amount={val} currency={cur} />
-              </div>
-            ))}
+            <TotalLines read={read} totals={summaryMetrics.proformaTotals} />
           </div>
           <span className="text-[11px] text-amber-700 font-medium mt-0.5 block">
-            {formatPersianNumber(summaryMetrics.proformaCount)} پیش‌فاکتور در جریان
+            {knownCount(read, summaryMetrics.proformaCount)} پیش‌فاکتور در جریان
           </span>
         </div>
         <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
@@ -84,7 +82,7 @@ export function InvoiceListKpiCards({ summaryMetrics }: { summaryMetrics: Invoic
         <div>
           <span className="text-[11px] text-purple-800 font-bold block mb-1">حواله خروج و سایر اسناد</span>
           <div className="text-base font-black text-purple-950 font-mono">
-            {formatPersianNumber(summaryMetrics.otherCount)} <span className="text-xs font-normal text-slate-500">سند</span>
+            {knownCount(read, summaryMetrics.otherCount)} <span className="text-xs font-normal text-slate-500">سند</span>
           </div>
           <span className="text-[11px] text-purple-600 font-medium mt-0.5 block">
             مصرف در پروژه، مرجوعی و ضایعات

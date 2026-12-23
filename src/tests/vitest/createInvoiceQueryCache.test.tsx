@@ -105,12 +105,14 @@ describe('CreateInvoicePage — React Query cache', () => {
 
   it('cancels in-flight reads (reference lists and the proforma being loaded for editing) on unmount', async () => {
     const signals = new Map<string, AbortSignal | undefined>();
-    const hanging = new Set(['/warehouses', '/customers/options?limit=1001', '/documents/next-ref?type=invoice', '/documents/5']);
+    const hanging = new Set(['/customers/options?limit=1001', '/documents/next-ref?type=invoice', '/documents/5']);
     fetchJson.mockImplementation((url: string, init?: RequestInitLike) => {
       if (hanging.has(url)) {
         signals.set(url, init?.signal);
         return new Promise(() => undefined);
       }
+      // a proforma is opened for editing only once the warehouses are read (full review, package 9)
+      if (url === '/warehouses') return Promise.resolve([warehouse]);
       if (url === '/documents?statuses=proforma,draft&types=invoice,proforma&page=1&limit=20') {
         return Promise.resolve({ data: [{ id: 5, type: 'invoice', status: 'proforma', ref_number: 'PF-5', date: '2026-10-01', buyer_name: 'مشتری باز' }] });
       }
@@ -118,6 +120,7 @@ describe('CreateInvoicePage — React Query cache', () => {
     });
 
     const { unmount } = renderPage(newClient());
+    await screen.findByRole('option', { name: warehouse.name });
     fireEvent.click(await screen.findByText('ویرایش'));
     await waitFor(() => expect(signals.has('/documents/5')).toBe(true));
 

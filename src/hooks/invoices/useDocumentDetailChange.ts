@@ -9,6 +9,8 @@ export interface DocumentDetailRowProps {
   doc: InvoiceListDocument;
   /** what is new of the document after the change, laid over the one in the open window */
   onChanged: (change: Partial<InvoiceListDocument>) => void;
+  /** the whole document was read again after a colleague's change */
+  onReread?: () => void;
   /** true from «ذخیره» until the row shows what is stored; the window does not close meanwhile (AGENTS.md §6.4) */
   onSavingChange: (saving: boolean) => void;
   /** another row of the window is being changed: a saved row gives the document a new version, so one is changed at a time */
@@ -27,7 +29,7 @@ interface SavedDetail {
  * shows the answer itself (nothing else of the document changed: its version was the one read); after a colleague's change the
  * document is read again, so what it now has is seen before another choice. `run` says whether the choice is over.
  */
-export function useDocumentDetailChange({ doc, onChanged, onSavingChange, onEditingChange }: DocumentDetailRowProps, editing: boolean, unsaved: boolean) {
+export function useDocumentDetailChange({ doc, onChanged, onReread, onSavingChange, onEditingChange }: DocumentDetailRowProps, editing: boolean, unsaved: boolean) {
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     onSavingChange(saving);
@@ -51,6 +53,7 @@ export function useDocumentDetailChange({ doc, onChanged, onSavingChange, onEdit
       if (!isRecordConflict(err)) return false;
       try {
         onChanged(await fetchJson<InvoiceListDocument>(`/documents/${doc.id}`));
+        onReread?.();
       } catch {
         toast.error('سند دوباره خوانده نشد؛ پنجره را ببندید و باز کنید.');
       }
@@ -58,7 +61,7 @@ export function useDocumentDetailChange({ doc, onChanged, onSavingChange, onEdit
     } finally {
       setSaving(false);
     }
-  }, [doc.id, onChanged]);
+  }, [doc.id, onChanged, onReread]);
 
   return { saving, run };
 }

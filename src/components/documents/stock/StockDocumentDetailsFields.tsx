@@ -6,6 +6,8 @@ import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { DocumentDueDateInput } from '../DocumentDueDateInput';
 import { ExchangeRateField } from '../ExchangeRateField';
 import { DUE_DATE_LABEL, takesDueDate } from '../../../lib/transactions/documentDueDate';
+import { ListState } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
 import type { StockDocProject } from '../../../lib/documents/stockReservations';
 import type { StockDocumentForm } from '../../../hooks/documents/useStockDocumentForm';
@@ -20,8 +22,11 @@ interface StockDocumentDetailsFieldsProps {
   form: StockDocumentForm;
   currentUser: User;
   warehouses: WarehouseItem[];
+  /** the read of the warehouses: a list that was not read is not «no warehouse» */
+  warehousesRead: ReadState;
   projectsList: StockDocProject[];
   personnelList: Personnel[];
+  personnelRead: ReadState;
   suppliersList: Customer[];
   /** v9.0.241 (TD-791): نوع‌های سندی که فهرست نشان می‌دهد (`stockPageTypeOptions`) */
   typeOptions: readonly string[];
@@ -31,7 +36,7 @@ interface StockDocumentDetailsFieldsProps {
  * TD-080 (بخش ۳): مشخصات سند انبار (نوع، شماره، ارز و نرخ، پروژه، فاکتور مرجع برگشتی، طرف حساب، انبار،
  * تاریخ، صادرکننده، توضیحات) — استخراج‌شده از DocumentsPage.
  */
-export function StockDocumentDetailsFields({ form, currentUser, warehouses, projectsList, personnelList, suppliersList, typeOptions }: StockDocumentDetailsFieldsProps) {
+export function StockDocumentDetailsFields({ form, currentUser, warehouses, warehousesRead, projectsList, personnelList, personnelRead, suppliersList, typeOptions }: StockDocumentDetailsFieldsProps) {
   const fieldId = useId();
   const {
     actionType, docType, setDocType, refNumber, setRefNumber, currency, setCurrency, exchangeRate, setExchangeRate,
@@ -169,7 +174,7 @@ export function StockDocumentDetailsFields({ form, currentUser, warehouses, proj
           </div>
         )}
 
-        <StockCounterpartyField form={form} personnelList={personnelList} suppliersList={suppliersList} />
+        <StockCounterpartyField form={form} personnelList={personnelList} personnelRead={personnelRead} suppliersList={suppliersList} />
 
         <div>
           <label className="block text-xs font-bold mb-1.5 text-slate-700 flex items-center gap-1">
@@ -189,9 +194,17 @@ export function StockDocumentDetailsFields({ form, currentUser, warehouses, proj
               ))}
             </select>
           ) : (
-            <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 p-2.5 rounded-xl font-medium">
-              ⚠️ هیچ انباری تعریف نشده است (تنظیمات &gt; مدیریت انبارها)
-            </div>
+            <ListState
+              read={warehousesRead}
+              failedTitle="فهرست انبارها از سرور خوانده نشد"
+              loading={<p role="status" className="py-2 text-xs text-slate-500">در حال خواندن…</p>}
+              className="rounded-xl"
+              empty={(
+                <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 p-2.5 rounded-xl font-medium">
+                  ⚠️ هیچ انباری تعریف نشده است (تنظیمات &gt; مدیریت انبارها)
+                </div>
+              )}
+            />
           )}
         </div>
 

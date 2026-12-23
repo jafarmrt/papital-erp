@@ -8,6 +8,8 @@ import { DocumentDueDateInput } from '../../documents/DocumentDueDateInput';
 import { DocumentProjectPicker } from '../../documents/DocumentProjectPicker';
 import { DUE_DATE_LABEL } from '../../../lib/transactions/documentDueDate';
 import type { InvoiceProject } from '../../../lib/invoices/invoiceForm';
+import { ListState } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 import type { WarehouseItem } from '../../../hooks/queries/useSettingsQueries';
 import { InvoiceFormSection } from './InvoiceFormSection';
 import { INVOICE_FIELD, INVOICE_LABEL, INVOICE_READONLY_FIELD } from './invoiceFormStyles';
@@ -29,6 +31,8 @@ interface InvoiceHeaderFieldsProps {
   exchangeRate: number;
   onExchangeRateChange: (rate: number) => void;
   warehouses: WarehouseItem[];
+  /** the read of the warehouses: a list that was not read is not «no warehouse» */
+  warehousesRead: ReadState;
   location: string;
   onLocationChange: (code: string) => void;
   multiWarehouseEdit: boolean;
@@ -50,7 +54,7 @@ interface InvoiceHeaderFieldsProps {
 export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
   const id = useId();
   const { status, onStatusChange, finalDisabled, finalOptionNote, currency, onCurrencyChange, exchangeRate, onExchangeRateChange,
-    warehouses, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, dueDate, onDueDateChange, project, onProjectChange } = props;
+    warehouses, warehousesRead, location, onLocationChange, multiWarehouseEdit, refNumber, date, onDateChange, dueDate, onDueDateChange, project, onProjectChange } = props;
   return (
     <InvoiceFormSection icon={FileText} title="مشخصات سند">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -80,9 +84,12 @@ export function InvoiceHeaderFields(props: InvoiceHeaderFieldsProps) {
             <>
               {/* بی انبار کادری نیست که برچسب به آن اشاره کند؛ عنوان، نام پیام وضعیت است */}
               <span id={`${id}-warehouse-title`} className={INVOICE_LABEL}>انبار خروج</span>
-              <p role="status" aria-labelledby={`${id}-warehouse-title`} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
-              هنوز انباری تعریف نشده است (تنظیمات، انبارها).
-              </p>
+              <ListState read={warehousesRead} failedTitle="فهرست انبارها از سرور خوانده نشد" className="rounded-xl"
+                loading={<p role="status" className="py-2 text-xs text-slate-500">در حال خواندن…</p>} empty={(
+                <p role="status" aria-labelledby={`${id}-warehouse-title`} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+                هنوز انباری تعریف نشده است (تنظیمات، انبارها).
+                </p>
+              )} />
             </>
           )}
           {multiWarehouseEdit && (
