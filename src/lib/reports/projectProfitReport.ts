@@ -1,5 +1,5 @@
 import { formatPersianCode, formatPersianNumber } from '../../utils/persianNumber.js';
-import { fin, FinancialMath } from '../financialDecimal.js';
+import { fin, FinancialMath, type FinancialDecimal } from '../financialDecimal.js';
 import { projectStatusLabel } from '../projects/projectStatus.js';
 import { reportDayFileName, type ReportCell, type ReportSheet } from './reportExport.js';
 
@@ -78,6 +78,8 @@ export interface ProjectProfitProduct {
   planned: string;
   /** brought into stock, less what went back to the project for rework */
   delivered: string;
+  /** brought into stock and gone back to the project since, so not in `delivered` */
+  sentBack: string;
   soldLinked: string;
   soldEstimated: string;
   wasted: string;
@@ -96,12 +98,12 @@ export interface ProjectProfitProduct {
 export type ProjectProfitGap = 'unfinished' | 'nothing_delivered' | 'nothing_sold';
 export const PROJECT_PROFIT_GAP_LABELS: Record<ProjectProfitGap, string> = {
   unfinished: 'پروژه ناتمام است',
-  nothing_delivered: 'چیزی به انبار نرسیده',
+  nothing_delivered: 'محصول آماده‌ای ندارد',
   nothing_sold: 'هنوز فروشی ندارد',
 };
 export const PROJECT_PROFIT_GAP_NOTES: Record<ProjectProfitGap, string> = {
   unfinished: 'پروژه هنوز تمام نشده است، پس هزینه و فروش «تا امروز» است و سود حساب نمی‌شود.',
-  nothing_delivered: 'از این پروژه محصولی وارد انبار نشده است، پس بهای هر واحد و سود حساب نمی‌شود.',
+  nothing_delivered: 'محصول آماده‌ای از این پروژه در حساب انبار نیست، پس بهای هر واحد و سود حساب نمی‌شود.',
   nothing_sold: 'از محصول این پروژه هنوز چیزی فروخته نشده است، پس سودی حساب نمی‌شود.',
 };
 
@@ -115,6 +117,8 @@ export interface ProjectProfitNotes {
   unratedInvoices: string[];
   /** taken off the project's work in progress by manual vouchers without an expense of the project; the cost is not less by it */
   withdrawnByHand: string;
+  /** cleared by manual vouchers of the difference between the typed and the real cost of the project's receipts; no cost */
+  clearedDifference: string;
 }
 
 export interface ProjectProfitRow {
@@ -126,7 +130,7 @@ export interface ProjectProfitRow {
   finished: boolean;
   cost: ProjectProfitCost;
   sales: ProjectProfitSales;
-  /** the cost of what was sold; none without a profit, like the two after it */
+  /** the cost of what was sold; none until the project is finished and has delivered, like the three after it */
   soldCost: WagePair | null;
   /** the cost of finished goods that went to waste, a loss of the project */
   wastedCost: WagePair | null;
@@ -180,10 +184,16 @@ const inRials = (value: string): string => `${formatPersianNumber(value, 0)} ر�
 export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'finished' | 'products' | 'gap' | 'cost'>, amountText: (value: string) => string = inRials): string[] {
   const { notes } = row;
   const list: string[] = [];
+  const named = (rest: (product: ProjectProfitProduct) => FinancialDecimal) => row.products.filter(p => rest(p).isPositive())
+    .map(p => `${formatPersianNumber(rest(p).toString(), 4)} ${p.unit ?? ''} «${p.name}»`.replace(/\s+/g, ' '));
+  // goods that came in and went back to the project: handed to the customer this way, they are no sale
+  const back = named(p => { const short = fin(p.planned).subtract(p.delivered); return short.lessThan(p.sentBack) ? short : fin(p.sentBack); });
+  if (back.length > 0) {
+    list.push(`${back.join('، ')} پس از ورود به انبار با سندی به نام همین پروژه بیرون رفته و برگشت به کارگاه حساب شده است، نه فروش. اگر به مشتری تحویل شده، به جای آن سند فاکتور فروش ثبت کنید.`);
+  }
   // a project counts as finished by its status too, so the units it still owes the stock are named
-  const missing = row.finished && row.gap !== 'nothing_delivered' ? row.products.filter(p => fin(p.delivered).lessThan(p.planned)) : [];
-  if (missing.length > 0) {
-    const names = missing.map(p => `${formatPersianNumber(fin(p.planned).subtract(p.delivered).toString(), 4)} ${p.unit ?? ''} «${p.name}»`.replace(/\s+/g, ' '));
+  const names = row.finished && row.gap !== 'nothing_delivered' ? named(p => fin(p.planned).subtract(p.delivered).subtract(p.sentBack)) : [];
+  if (names.length > 0) {
     list.push(`از برنامهٔ پروژه ${names.join('، ')} وارد انبار نشده و هزینه بر واحدهای واردشده تقسیم شده است. اگر بقیه هم وارد شود، بهای هر واحد و سود عوض می‌شود.`);
   }
   if (row.finished && notes.issues === 0 && isZeroAmount(row.cost.workInProgress)) list.push('هیچ ماده‌ای از انبار به نام این پروژه بیرون نرفته است، پس هزینهٔ پروژه کمتر از واقع دیده می‌شود.');
@@ -194,11 +204,14 @@ export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'fin
   if (!isZeroAmount(notes.withdrawnByHand)) {
     list.push(`با سند دستی ${amountText(notes.withdrawnByHand)} از «کالای در جریان ساخت» این پروژه برداشته شده است. این مبلغ از هزینهٔ پروژه کم نشده است.`);
   }
+  if (!isZeroAmount(notes.clearedDifference)) {
+    list.push(`با سند دستی ${amountText(notes.clearedDifference)} از «اختلاف بهای تولید» این پروژه بسته شده است. این مبلغ هزینهٔ پروژه حساب نشده است.`);
+  }
   return list;
 }
 
 /** what the figures leave out or estimate, under every project */
-export function projectProfitExplanations(row: Pick<ProjectProfitRow, 'sales' | 'products'>): string[] {
+export function projectProfitExplanations(row: Pick<ProjectProfitRow, 'sales' | 'products' | 'profit'>): string[] {
   return [
     'کارمزد فقط همان است که با نام این پروژه ثبت شده است؛ حقوق ثابت، عیدی و بیمه در هزینهٔ پروژه نیست.',
     'مبلغ فروش پس از کسر تخفیف و برگشت است و مالیات و هزینهٔ ارسال در آن نیست.',
@@ -206,10 +219,10 @@ export function projectProfitExplanations(row: Pick<ProjectProfitRow, 'sales' | 
       'فروش از انبار برآورد است: فاکتوری که نام پروژه ندارد، به پای کالایی نوشته می‌شود که زودتر وارد انبار شده است. با پر کردن خانهٔ «پروژه» در فاکتور، این عدد دقیق می‌شود.',
     ]),
     ...(row.products.every(product => isZeroAmount(product.wastedEstimated)) ? [] : [
-      'ضایعاتی که سند آن نام پروژه ندارد هم به همین روش برآورد شده و بهای آن از سود کم شده است.',
+      `ضایعاتی که سند آن نام پروژه ندارد برآورد است: کالایی ضایع‌شده به حساب می‌آید که زودتر وارد انبار شده است.${row.profit ? ' بهای آن از سود کم شده است.' : ''}`,
     ]),
     ...(row.products.every(product => isZeroAmount(product.otherOut)) ? [] : [
-      '«خروج دیگر» کالایی است که نه با فروش این پروژه و نه با سند ضایعات از انبار بیرون رفته است، مثل حواله یا کسری انبارگردانی. بهای آن از سود کم نشده است.',
+      `«خروج دیگر» کالایی است که نه با فروش این پروژه و نه با سند ضایعات از انبار بیرون رفته است، مثل حواله یا کسری انبارگردانی.${row.profit ? ' بهای آن از سود کم نشده است.' : ''}`,
     ]),
   ];
 }

@@ -3,7 +3,7 @@ import { pieceworkLogs } from '../../db/schema.js';
 import { money } from '../../lib/money.js';
 import { ROLE_TEMPLATES } from '../../lib/permissions/roleTemplates.js';
 import type { ProjectProfitReport, ProjectProfitRow, WagePair } from '../../lib/reports/projectProfitReport.js';
-import { newWorker, newTask } from '../invariants/payrollScenarios.js';
+import { fundedBank, newTask, newWorker } from '../invariants/payrollScenarios.js';
 import type { TestCaseResult } from '../types.js';
 import type { Harness, ShouldRun } from '../security/workflowTestHarness.js';
 import { brief, fixture, type Fixture } from './documentEntryTests.js';
@@ -107,7 +107,9 @@ async function figuresCase(h: Harness, wrong: string[]): Promise<string> {
 
   await delivered(h, f, projectId, [{ itemId: ring, quantity: 10 }]);
   const plain = await recorded(h, f, 'invoice', ring, 5, 2_000, { vatPercent: 10 });
-  await recorded(h, f, 'return', ring, 1, 2_000, { returnOfDocumentId: plain });
+  // the return names a project of its own, but it is of the invoice's, which has none
+  const bystander = await project(h, f, [[await f.item(0, 0), 1]]);
+  await recorded(h, f, 'return', ring, 1, 2_000, { returnOfDocumentId: plain, projectId: bystander });
   await recorded(h, f, 'invoice', ring, 3, 3_000, { discount: 600, projectId });
   await recorded(h, f, 'invoice', material, 1, 5, { currency: 'USD', exchangeRate: 1_000, projectId });
   const voided = await h.del(`/api/documents/${await recorded(h, f, 'invoice', ring, 2, 9_000, { projectId })}`);
@@ -126,10 +128,12 @@ async function figuresCase(h: Harness, wrong: string[]): Promise<string> {
   expectSame(wrong, 'one ring', [pair(product.unitCost), Number(product.sales), pair(product.profit)], [[680, 1_080], 12_400, [8_320, 5_920]]);
   // the five rings and the material of the foreign invoice, at its Kardex cost of 1,000
   expectSame(wrong, 'profit', [row.gap, pair(row.soldCost), pair(row.wastedCost), pair(row.inStockCost), pair(row.profit)], [null, [4_400, 6_400], [680, 1_080], [2_040, 3_240], [12_320, 9_920]]);
-  expectSame(wrong, 'notes', row.notes, { issues: 4, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0' });
+  expectSame(wrong, 'notes', row.notes, { issues: 3, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0', clearedDifference: '0' });
 
   const inList = (await listed(h, `search=${encodeURIComponent(row.projectCode)}`)).rows.find(r => r.projectId === projectId);
   expectSame(wrong, 'the row of the list', inList, row);
+  const other = await profitOf(h, bystander);
+  expectSame(wrong, 'a project that only a return of another sale names', [Number(other.sales.total), (await listed(h, `search=${encodeURIComponent(other.projectCode)}`)).rows.find(r => r.projectId === bystander)], [0, other]);
   const sales = await h.get(`/api/reports/sales?from=${f.today}&to=${f.today}&projectId=${projectId}`);
   expectSame(wrong, 'the sales report of the project', Number((sales.body as { totals?: { netAfterReturns?: string } }).totals?.netAfterReturns), 13_400);
   return '6,800 of cost and 4,000 of piecework over 10 rings make 680 and 1,080 a ring; sales of 17,400 leave 12,320 without wages and 9,920 with them';
@@ -181,7 +185,16 @@ async function typedCostCase(h: Harness, wrong: string[]): Promise<string> {
   const [material, ring] = [await f.item(20, 1_000), await f.item(0, 0)];
   const projectId = await project(h, f, [[ring, 10]]);
   await allocate(h, f, projectId, material, 10);
-  await voucher(h, f, [{ accountId: expense, amount: 800, projectId }, { accountId: cash, amount: -800 }]);
+  const bankAccountId = await fundedBank();
+  const pay = async (amount: number, contraAccountId: number) => {
+    const res = await h.post('/api/accounting/treasury', {
+      type: 'payment', method: 'bank_transfer', amount, bankAccountId, partyType: 'other', partyName: 'فروشگاه', contraAccountId, projectId, date: f.today,
+    });
+    if (res.status !== 201) throw new Error(`setup: a payment of ${amount} answered ${brief(res)}`);
+  };
+  // an expense of 800, 500 of it by a manual voucher and 300 paid from the bank
+  await voucher(h, f, [{ accountId: expense, amount: 500, projectId }, { accountId: cash, amount: -500 }]);
+  await pay(300, expense);
   await delivered(h, f, projectId, [{ itemId: ring, quantity: 10, unitPrice: 1_400 }], 'آزمون بهای دیگر');
   const [difference] = await h.q(`SELECT COALESCE(SUM(credit - debit), 0)::float AS amount FROM journal_voucher_items WHERE account_id = $1 AND detailed_type = 'project' AND detailed_id = $2 AND is_deleted = 0`, [variance?.id, projectId]);
   expectSame(wrong, 'setup: the difference on 6005', Number(difference?.amount), 4_000);
@@ -211,9 +224,17 @@ async function typedCostCase(h: Harness, wrong: string[]): Promise<string> {
   } finally {
     await map('6005');
   }
+  const onVariance = async () => {
+    const { cost, notes } = await profitOf(h, projectId);
+    return [cost.expenses, cost.withoutWages, notes.clearedDifference].map(Number);
+  };
+  await pay(100, Number(variance?.id));
+  expectSame(wrong, 'an expense paid on 6005', await onVariance(), [900, 10_900, 0]);
+  await voucher(h, f, [{ accountId: Number(variance?.id), amount: 4_000, projectId }, { accountId: cash, amount: -4_000 }]);
+  expectSame(wrong, 'the difference cleared by hand', await onVariance(), [900, 10_900, 4_000]);
   await voucher(h, f, [{ accountId: Number(variance?.id), amount: 200, projectId }, { accountId: cash, amount: -200 }]);
-  expectSame(wrong, 'an expense registered by hand on 6005', (await figures()).slice(0, 2), [1_000, 11_000]);
-  return 'the 4,000 between the typed and the real cost is in no figure under any mapping; 3 rings to waste cost 3,240 and one on a remittance 1,080';
+  expectSame(wrong, 'an expense registered by hand on 6005 beyond it', await onVariance(), [1_100, 11_100, 4_000]);
+  return 'the 4,000 between the typed and the real cost is in no figure under any mapping, also when it is cleared by hand; 3 rings to waste cost 3,240 and one on a remittance 1,080';
 }
 
 async function listCase(h: Harness, wrong: string[]): Promise<string> {

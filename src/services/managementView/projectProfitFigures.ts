@@ -4,7 +4,7 @@ import type { ProjectProfitGap, ProjectProfitProduct, ProjectProfitRow, WagePair
 import { consumesProjectReservation } from '../../lib/transactions/projectIssueTypes.js';
 import { takesProjectLink } from '../../lib/transactions/documentProject.js';
 import { plannedProjectProducts } from '../projects/projectDeliveryCap.js';
-import type { ItemMovement, ProfitProject, ProjectIssue, ProjectProfitFacts, ProjectVoucher, SalesLine } from './projectProfitFacts.js';
+import type { ItemMovement, ProfitProject, ProjectIssue, ProjectProfitFacts, ProjectVoucherRow, SalesLine } from './projectProfitFacts.js';
 import { lesser, matchProjectStock, type ProjectStockMatch, type StockMovement, type StockUse } from './projectStockMatching.js';
 
 /**
@@ -79,7 +79,8 @@ function kindOfUse(row: ItemMovement, sales: Map<string, NetSale>): StockUse {
   if (kind === 'waste') return { kind: 'waste' };
   // a sale no report turns into rials (foreign, without a rate) leaves the stock without an amount
   const sale = takesProjectLink(kind) && row.documentId !== null ? sales.get(saleKey(row.documentId, row.itemId)) : undefined;
-  return sale ? { kind: 'sale', documentId: sale.documentId, projectId: sale.projectId } : { kind: 'outflow', documentId: row.documentId };
+  return sale ? { kind: 'sale', documentId: sale.documentId, projectId: sale.projectId }
+    : { kind: 'outflow', documentId: row.documentId, projectId: takesProjectLink(kind) ? row.documentProjectId : null };
 }
 
 /** the Kardex rows of one item as the matching reads them: transfers and released allocations aside, a return off its sale */
@@ -131,9 +132,33 @@ export interface VoucherCost {
   workInProgress: FinancialDecimal;
   /** taken off the work in progress by manual vouchers without another side among the projects: named, and no saving */
   withdrawn: FinancialDecimal;
+  /** what manual vouchers cleared of the difference the project's receipts left («اختلاف بهای تولید»): named, and no cost */
+  cleared: FinancialDecimal;
 }
 
+const NO_VOUCHERS: VoucherCost = { expenses: fin(0), workInProgress: fin(0), withdrawn: fin(0), cleared: fin(0) };
 const positive = (value: FinancialDecimal): FinancialDecimal => (value.isPositive() ? value : fin(0));
+
+/**
+ * A production receipt at a cost other than the real one leaves the difference on an account of the project. That is no cost
+ * of it, and neither is the manual voucher that clears the difference again: only what goes beyond it is.
+ */
+function withoutReceiptDifference(rows: readonly ProjectVoucherRow[]): { rows: ProjectVoucherRow[]; cleared: Map<number, FinancialDecimal> } {
+  const keyOf = (row: ProjectVoucherRow) => `${row.projectId}|${row.accountId}`;
+  const left = new Map<string, FinancialDecimal>();
+  for (const row of rows) if (row.source === 'receipt') left.set(keyOf(row), (left.get(keyOf(row)) ?? fin(0)).add(row.amount));
+  const cleared = new Map<number, FinancialDecimal>();
+  const counted = rows.filter(row => row.source !== 'receipt').map(row => {
+    const difference = left.get(keyOf(row)) ?? fin(0);
+    if (row.source !== 'manual' || row.onWorkInProgress || row.amount.isZero() || difference.isZero() || row.amount.isPositive() === difference.isPositive()) return row;
+    const off = lesser(row.amount.abs(), difference.abs());
+    const signed = row.amount.isPositive() ? off : off.negate();
+    left.set(keyOf(row), difference.add(signed));
+    cleared.set(row.projectId, (cleared.get(row.projectId) ?? fin(0)).add(off));
+    return { ...row, amount: row.amount.subtract(signed) };
+  });
+  return { rows: counted, cleared };
+}
 
 /**
  * The cost by voucher, per project. A manual voucher that moves an amount from a project's work in progress to an expense of
@@ -141,12 +166,15 @@ const positive = (value: FinancialDecimal): FinancialDecimal => (value.isPositiv
  * first cheaper by what the other is charged. Beyond that, what manual vouchers put on the work in progress is a cost, and
  * what they take off it is no saving: it is only named.
  */
-export function voucherCosts(vouchers: readonly ProjectVoucher[]): Map<number, VoucherCost> {
+export function voucherCosts(vouchers: readonly ProjectVoucherRow[]): Map<number, VoucherCost> {
+  const { rows: counted, cleared } = withoutReceiptDifference(vouchers);
   const totals = new Map<number, { expenses: FinancialDecimal; byHand: FinancialDecimal; moved: FinancialDecimal }>();
-  for (const rows of groupBy(vouchers, voucher => voucher.voucherId).values()) {
-    const sides = rows.map(voucher => {
-      const within = lesser(positive(voucher.workInProgress.negate()), positive(voucher.expenses));
-      return { projectId: voucher.projectId, expenses: voucher.expenses.subtract(within), byHand: voucher.workInProgress.add(within) };
+  for (const rows of groupBy(counted, voucher => voucher.voucherId).values()) {
+    const sides = [...groupBy(rows, row => row.projectId)].map(([projectId, own]) => {
+      const expenses = sum(own.filter(row => !row.onWorkInProgress).map(row => row.amount));
+      const byHand = sum(own.filter(row => row.onWorkInProgress).map(row => row.amount));
+      const within = lesser(positive(byHand.negate()), positive(expenses));
+      return { projectId, expenses: expenses.subtract(within), byHand: byHand.add(within) };
     });
     // a cost taken off the expenses of one project has already made it cheaper, so only the rest of the charge comes from the work in progress
     const charged = sum(sides.flatMap(side => [side.expenses, positive(side.byHand)]));
@@ -158,8 +186,9 @@ export function voucherCosts(vouchers: readonly ProjectVoucher[]): Map<number, V
       totals.set(projectId, { expenses: total.expenses.add(expenses), byHand: total.byHand.add(byHand).add(off), moved: total.moved.add(off) });
     }
   }
-  return new Map([...totals].map(([projectId, { expenses, byHand, moved }]) =>
-    [projectId, { expenses, workInProgress: positive(byHand).subtract(moved), withdrawn: positive(byHand.negate()) }]));
+  return new Map([...totals].map(([projectId, { expenses, byHand, moved }]) => [projectId, {
+    expenses, workInProgress: positive(byHand).subtract(moved), withdrawn: positive(byHand.negate()), cleared: cleared.get(projectId) ?? fin(0),
+  }]));
 }
 
 export const plannedProductIds = (project: ProfitProject): number[] => [...plannedProjectProducts(project).keys()];
@@ -184,14 +213,15 @@ function projectCosts(books: ProfitBooks, projectId: number, matches: Matches) {
   const issues = books.issuesOf.get(projectId) ?? [];
   const costs = issues.map(issue => {
     const own = issue.movementId === null ? undefined : matches.get(issue.itemId)?.ownIssues.get(issue.movementId);
-    return { waste: issue.waste, cost: own ? issue.cost.subtract(part(issue.cost, own, issue.quantity)) : issue.cost };
+    const quantity = own ? issue.quantity.subtract(own) : issue.quantity;
+    return { waste: issue.waste, quantity, ofMaterial: !own || quantity.isPositive(), cost: own ? issue.cost.subtract(part(issue.cost, own, issue.quantity)) : issue.cost };
   });
   const materials = sum(costs.filter(issue => !issue.waste).map(issue => issue.cost));
   const waste = sum(costs.filter(issue => issue.waste).map(issue => issue.cost));
-  const vouchers = books.voucherCostOf.get(projectId) ?? { expenses: fin(0), workInProgress: fin(0), withdrawn: fin(0) };
+  const vouchers = books.voucherCostOf.get(projectId) ?? NO_VOUCHERS;
   const wages = books.facts.wages.get(projectId)?.total ?? fin(0);
   const without = materials.add(waste).add(vouchers.expenses).add(vouchers.workInProgress);
-  return { materials, waste, ...vouchers, wages, total: { without, with: without.add(wages) } satisfies Pair, issues };
+  return { materials, waste, ...vouchers, wages, total: { without, with: without.add(wages) } satisfies Pair, issues: costs.filter(issue => issue.ofMaterial) };
 }
 
 /** the products of a project: what was planned, came into stock and went where, and the cost of one unit when it is known */
@@ -245,6 +275,7 @@ function productRow(product: Product, facts: ProjectProfitFacts, withProfit: boo
     unit: item?.unit ?? (plan?.unit || null),
     planned: str(plan?.quantity ?? fin(0)),
     delivered: str(product.delivered),
+    sentBack: str(match?.sentBack ?? fin(0)),
     soldLinked: str(product.soldLinked),
     soldEstimated: str(product.soldEstimated),
     wasted: str(match?.wasted ?? fin(0)),
@@ -285,6 +316,7 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
   const otherOutCost = pairOf(kind => sum(products.map(product => product.otherOutCost[kind])));
   const inStockCost = pairOf(kind => sum(products.map(product => product.inStockCost[kind])));
   const withProfit = gap === null;
+  const withCosts = finished && delivered.isPositive();
   return {
     projectId: project.id,
     projectCode: project.projectCode,
@@ -297,10 +329,10 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
       ...pairText(costs.total),
     },
     sales: { linked: str(linkedTotal), otherGoods: str(sum(other.map(sale => sale.net))), estimated: str(estimatedTotal), total: str(salesTotal) },
-    soldCost: withProfit ? pairText(soldCost) : null,
-    wastedCost: withProfit ? pairText(wastedCost) : null,
-    otherOutCost: withProfit ? pairText(otherOutCost) : null,
-    inStockCost: withProfit ? pairText(inStockCost) : null,
+    soldCost: withCosts ? pairText(soldCost) : null,
+    wastedCost: withCosts ? pairText(wastedCost) : null,
+    otherOutCost: withCosts ? pairText(otherOutCost) : null,
+    inStockCost: withCosts ? pairText(inStockCost) : null,
     profit: withProfit ? pairText(pairOf(kind => salesTotal.subtract(soldCost[kind]).subtract(wastedCost[kind]))) : null,
     gap,
     products: products.map(product => productRow(product, facts, withProfit)),
@@ -311,6 +343,7 @@ function projectRow(books: ProfitBooks, project: ProfitProject): ProjectProfitRo
       unratedInvoices: [...facts.unratedInvoices].filter(([documentId, invoice]) => invoice.projectId === project.id
         || (invoice.projectId === null && [...matches.values()].some(match => match.otherDocuments.has(documentId)))).map(([, invoice]) => invoice.refNumber),
       withdrawnByHand: str(costs.withdrawn),
+      clearedDifference: str(costs.cleared),
     },
   };
 }

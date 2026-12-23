@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fin } from '../../lib/financialDecimal';
 import { projectProfitExplanations, projectProfitWarnings, type ProjectProfitRow } from '../../lib/reports/projectProfitReport';
-import type { ItemMovement, ProfitProject, ProjectProfitFacts, SalesLine } from '../../services/managementView/projectProfitFacts';
+import type { ItemMovement, ProfitProject, ProjectProfitFacts, ProjectVoucherRow, SalesLine } from '../../services/managementView/projectProfitFacts';
 import { projectProfitRows, voucherCosts } from '../../services/managementView/projectProfitFigures';
 import { matchProjectStock, type StockMovement, type StockUse } from '../../services/managementView/projectStockMatching';
 
@@ -17,7 +17,7 @@ const made = (day: number, quantity: number, projectId = P) => move(day, quantit
 const bought = (day: number, quantity: number) => move(day, quantity, { kind: 'arrival' });
 const sold = (day: number, quantity: number, documentId: number, projectId: number | null = null) => move(day, quantity, { kind: 'sale', documentId, projectId });
 const issued = (day: number, quantity: number, waste = false, projectId = P) => move(day, quantity, { kind: 'project_issue', projectId, waste });
-const gone = (day: number, quantity: number) => move(day, quantity, { kind: 'outflow', documentId: null });
+const gone = (day: number, quantity: number) => move(day, quantity, { kind: 'outflow', documentId: null, projectId: null });
 const wasted = (day: number, quantity: number) => move(day, quantity, { kind: 'waste' });
 
 const list = (map: Map<number, unknown>) => Object.fromEntries([...map].map(([key, value]) => [key, Number(String(value))]));
@@ -84,8 +84,55 @@ describe('where the goods of a project went', () => {
     expect(matchOf([made(1, 10), sold(2, 7, 101), bought(3, 4), issued(4, 4)])).toMatchObject({ delivered: 7, estimated: { 101: 7 }, inStock: 0 });
     // the sale took the goods bought later, as the waste names the project's own
     expect(matchOf([made(1, 10), bought(2, 5), sold(3, 12, 101), issued(4, 3, true)])).toMatchObject({ estimated: { 101: 7 }, wasted: 3, inStock: 0 });
-    // registered before the receipt of the same day: its own once they come in
+    // a second issue finds only what the first left of its own, and ten more delivered into a stock of minus three are seven
+    expect(matchOf([made(1, 5), bought(1, 5), issued(2, 3), issued(3, 4)])).toMatchObject({ delivered: 0, inStock: 0 });
+    expect(matchOf([sold(1, 3, 101), made(2, 10), bought(3, 5), issued(4, 9)])).toMatchObject({ delivered: 3, estimated: { 101: 3 }, inStock: 0 });
+    // registered before the receipt of the same day: its own once they come in, on a later day no more
     expect(matchOf([issued(1, 2), made(1, 10)])).toMatchObject({ delivered: 8, inStock: 8, otherOut: 0 });
+    expect(matchOf([issued(1, 2), made(2, 10)])).toMatchObject({ delivered: 10, inStock: 8, otherOut: 2 });
+  });
+
+  it('does not take goods a project delivered later as its own, when an invoice of another project took what it had used', () => {
+    const rows = (invoice: StockMovement[]) => [made(1, 10, Q), issued(2, 2), made(3, 10), ...invoice];
+    expect(matchOf(rows([]))).toMatchObject({ delivered: 10, otherOut: 0, inStock: 10 });
+    expect(matchOf(rows([sold(4, 10, 101, Q)]))).toMatchObject({ delivered: 10, otherOut: 2, inStock: 8 });
+  });
+
+  it('counts the goods of several projects that can still be there together', () => {
+    const rows = [made(1, 10), made(1, 10, Q), sold(2, 15, 101), bought(3, 10), issued(4, 5), issued(5, 5, false, Q)];
+    const back = [P, Q].map(id => Number(matchProjectStock(rows).get(id)?.sentBack));
+    // five of the twenty were left when ten were bought
+    expect(back).toEqual([5, 0]);
+  });
+
+  it('takes an invoice of the project without a rial amount off its own goods, and as no sale', () => {
+    const unrated = (day: number, quantity: number, projectId: number) => move(day, quantity, { kind: 'outflow', documentId: 106, projectId });
+    const rows = [bought(1, 5), made(2, 10), unrated(3, 5, P), sold(4, 5, 101)];
+    expect(matchOf(rows)).toEqual({ delivered: 10, linked: {}, estimated: {}, wasted: 0, otherOut: 5, inStock: 5 });
+    expect([...matchProjectStock(rows).get(P)?.otherDocuments ?? []]).toEqual([106]);
+    // it waits for goods delivered later, and the rest of an invoice after such a delivery takes the oldest of the others
+    expect(matchOf([unrated(1, 3, P), made(2, 10)])).toMatchObject({ otherOut: 3, inStock: 7 });
+    expect(matchOf([made(1, 5, Q), sold(2, 6, 101, P), made(3, 4), made(4, 1, Q)], Q)).toMatchObject({ otherOut: 2, inStock: 4 });
+  });
+
+  it('keeps every unit in one place, whatever the order of the rows', () => {
+    // a small generator with a fixed seed, so a failure comes back
+    let seed = 20_261_223;
+    const next = (below: number) => { seed = (seed * 48_271) % 2_147_483_647; return seed % below; };
+    for (let round = 0; round < 1_500; round += 1) {
+      const rows = Array.from({ length: 4 + next(10) }, () => {
+        const [day, quantity, projectId] = [1 + next(6), (1 + next(16)) / 2, next(2) ? P : Q];
+        return [made(day, quantity, projectId), bought(day, quantity), sold(day, quantity, 100 + next(4)), sold(day, quantity, 200 + next(2), projectId),
+          issued(day, quantity, next(2) === 0, projectId), wasted(day, quantity), gone(day, quantity)][next(7)];
+      });
+      for (const [projectId, match] of matchProjectStock(rows)) {
+        matchOf(rows, projectId);
+        const cameIn = rows.filter(r => r.use.kind === 'delivery' && r.use.projectId === projectId).reduce((sum, r) => sum + Number(r.quantity), 0);
+        expect(Number(match.delivered) + Number(match.sentBack), `round ${round}`).toBe(cameIn);
+        for (const value of [match.delivered, match.wasted, match.wastedEstimated, match.otherOut, match.inStock]) expect(Number(value), `round ${round}`).toBeGreaterThanOrEqual(0);
+        for (const [id, own] of match.ownIssues) expect(Number(own), `round ${round}`).toBeLessThanOrEqual(Number(rows.find(r => r.id === id)?.quantity));
+      }
+    }
   });
 
   it('orders the rows by day and then by registration', () => {
@@ -116,7 +163,14 @@ const pair = (value: { withoutWages: string; withWages: string } | null) => valu
 const issue = (cost: number, more: { waste?: boolean; itemId?: number; movementId?: number; quantity?: number } = {}) => ({
   projectId: P, movementId: ++nextId, itemId: STONE, waste: false, quantity: fin(1), cost: fin(cost), ...more, ...(more.quantity ? { quantity: fin(more.quantity) } : {}),
 } as ProjectProfitFacts['issues'][number]);
-const costs = { issues: [issue(4_000), issue(200, { waste: true })], vouchers: [{ projectId: P, voucherId: 1, manual: false, expenses: fin(800), workInProgress: fin(0) }], wages: new Map([[P, { total: fin(5_000), count: 3 }]]) };
+const EXPENSE = 7001;
+const VARIANCE = 6005;
+let nextVoucher = 0;
+/** one row of a voucher of its own that names a project on an expense account, or on its work in progress */
+const entry = (projectId: number, amount: number, more: Partial<ProjectVoucherRow> = {}): ProjectVoucherRow => ({
+  projectId, voucherId: --nextVoucher, accountId: more.onWorkInProgress ? 1402 : EXPENSE, source: 'manual', onWorkInProgress: false, amount: fin(amount), ...more,
+});
+const costs = { issues: [issue(4_000), issue(200, { waste: true })], vouchers: [entry(P, 800, { source: 'automatic' })], wages: new Map([[P, { total: fin(5_000), count: 3 }]]) };
 
 describe('cost, sales and profit of a project', () => {
   it('works out the example of the plan: 10 made, 6 sold, 4 in stock', () => {
@@ -198,26 +252,87 @@ describe('cost, sales and profit of a project', () => {
     expect([notes.includes('ضایعاتی که سند آن نام پروژه ندارد'), notes.includes('«خروج دیگر»')]).toEqual([true, true]);
   });
 
-  it('counts a manual voucher on the work in progress once', () => {
-    let voucherId = 0;
-    const voucher = (expenses: number, workInProgress: number) => ({ projectId: P, voucherId: ++voucherId, manual: true, expenses: fin(expenses), workInProgress: fin(workInProgress) });
-    const of = (...vouchers: ReturnType<typeof voucher>[]) => Object.values(voucherCosts(vouchers).get(P) ?? {}).map(Number);
-    expect(of(voucher(300, 0), voucher(0, 200))).toEqual([300, 200, 0]);
-    // moved from the work in progress to an expense of the project: the issues count it already
-    expect(of(voucher(500, -500))).toEqual([0, 0, 0]);
-    expect(of(voucher(700, -500))).toEqual([200, 0, 0]);
-    // taken off without an expense: named, and no saving
-    expect(of(voucher(100, 0), voucher(0, -400))).toEqual([100, 0, 400]);
+  it('names the cost of what was wasted and is in stock before the first sale, and says nothing of a profit then', () => {
+    const lost = row({ issues: [issue(8_000)], movements: [receipt(1, 10, 8_000), kardex('out', 2, 10, { documentKind: 'waste', documentId: 109 })] });
+    expect([lost.gap, lost.profit, pair(lost.wastedCost), pair(lost.inStockCost)]).toEqual(['nothing_sold', null, [8_000, 8_000], [0, 0]]);
+    expect(projectProfitExplanations(lost).join(' ')).not.toContain('سود');
   });
 
-  it('moves a cost from one project to another, so both together stay the same', () => {
-    const side = (projectId: number, expenses: number, workInProgress: number) => ({ projectId, voucherId: 1, manual: true, expenses: fin(expenses), workInProgress: fin(workInProgress) });
-    const of = (...sides: ReturnType<typeof side>[]) => [P, Q].map(id => Object.values(voucherCosts(sides).get(id) ?? {}).map(Number));
-    expect(of(side(P, 0, -5_000), side(Q, 0, 5_000))).toEqual([[0, -5_000, 0], [0, 5_000, 0]]);
-    expect(of(side(P, 0, -5_000), side(Q, 3_000, 0))).toEqual([[0, -3_000, 2_000], [3_000, 0, 0]]);
-    // 2,000 of the 5,000 come off an expense of the first, and only the rest off its work in progress
-    expect(of(side(P, -2_000, -3_000), side(Q, 5_000, 0))).toEqual([[-2_000, -3_000, 0], [5_000, 0, 0]]);
+  it('tells goods that went back to the project from goods that never came in', () => {
+    const back = (quantity: number) => kardex('out', 2, quantity, { documentKind: 'remittance', documentId: 111, documentProjectId: P });
+    const part = row({ ...costs, projects: [project({ status: 'completed' })], movements: [receipt(1, 9, 4_000), back(2), invoiced(3, 1, 101)], sales: [sale(101, 1, 900)] });
+    expect(part.products[0]).toMatchObject({ planned: '10', delivered: '7', sentBack: '2' });
+    const [returned, missing] = projectProfitWarnings(part);
+    expect([returned.startsWith('۲ عدد «انگشتر» پس از ورود به انبار'), missing.includes('۱ عدد «انگشتر» وارد انبار نشده')]).toEqual([true, true]);
+    const all = row({ ...costs, projects: [project({ status: 'completed' })], movements: [receipt(1, 10, 4_000), back(10)] });
+    expect([all.gap, projectProfitWarnings(all).length]).toEqual(['nothing_delivered', 1]);
+  });
+
+  it('counts goods that are partly the project\'s own by the rest, and warns of missing materials by materials alone', () => {
+    const own = kardex('out', 2, 3, { documentKind: 'waste', documentId: 105, documentProjectId: P });
+    const more = { movements: [receipt(1, 2, 4_000), kardex('in', 1, 1), own], projects: [project({ status: 'completed' })] };
+    // two of the three wasted rings are its own, the third was bought: a third of the 900
+    const partly = row({ ...more, issues: [issue(900, { waste: true, itemId: RING, movementId: own.id, quantity: 3 })] });
+    expect([partly.cost.waste, partly.products[0].wasted, partly.notes.issues]).toEqual(['300', '2', 1]);
+    const wholly = row({ ...more, movements: [receipt(1, 4, 4_000), own], issues: [issue(0, { waste: true, itemId: RING, movementId: own.id, quantity: 3 })] });
+    expect([wholly.notes.issues, wholly.notes.issuesWithoutCost]).toEqual([0, 0]);
+    expect(projectProfitWarnings(wholly).join(' ')).toContain('هیچ ماده‌ای');
+  });
+
+  it('shares the cost by quantity when the receipts have no value, and takes rework off the value of a receipt', () => {
+    const pearl = { itemId: 11 };
+    const two = { projects: [project({ products: [{ item_id: RING, quantity: 6 }, { item_id: 11, quantity: 4 }] })], issues: [issue(1_000)] };
+    const unit = (movements: ItemMovement[]) => row({ ...two, projects: [{ ...two.projects[0], status: 'completed' }], movements }).products.map(p => pair(p.unitCost)?.[0]);
+    expect(unit([receipt(1, 6, 0), receipt(1, 4, 0, pearl)])).toEqual([100, 100]);
+    // 3 of the 6 rings went back: 300 of their 600 stay beside the 200 of the pearls, 3:2
+    expect(unit([receipt(1, 6, 600), receipt(1, 4, 200, pearl), kardex('out', 2, 3, { documentKind: 'remittance', documentId: 111, documentProjectId: P })])).toEqual([200, 100]);
+  });
+
+  it('counts a manual voucher on the work in progress once', () => {
+    const voucher = (expenses: number, workInProgress: number) => {
+      const own = { voucherId: --nextVoucher };
+      return [entry(P, expenses, own), entry(P, workInProgress, { ...own, onWorkInProgress: true })];
+    };
+    const of = (...vouchers: ProjectVoucherRow[][]) => figuresOf(vouchers.flat())[0];
+    expect(of(voucher(300, 0), voucher(0, 200))).toEqual([300, 200, 0, 0]);
+    // moved from the work in progress to an expense of the project: the issues count it already
+    expect(of(voucher(500, -500))).toEqual([0, 0, 0, 0]);
+    expect(of(voucher(700, -500))).toEqual([200, 0, 0, 0]);
+    // taken off without an expense: named, and no saving
+    expect(of(voucher(100, 0), voucher(0, -400))).toEqual([100, 0, 400, 0]);
+  });
+
+  it('moves a cost from one project to another, so all of them together stay the same', () => {
+    const side = (projectId: number, expenses: number, workInProgress: number) => [
+      entry(projectId, expenses, { voucherId: 1 }), entry(projectId, workInProgress, { voucherId: 1, onWorkInProgress: true }),
+    ];
+    const of = (...sides: ProjectVoucherRow[][]) => figuresOf(sides.flat(), [P, Q, 3]).map(values => values.slice(0, 3));
+    expect(of(side(P, 0, -5_000), side(Q, 0, 5_000))).toEqual([[0, -5_000, 0], [0, 5_000, 0], []]);
+    expect(of(side(P, 0, -5_000), side(Q, 3_000, 0))).toEqual([[0, -3_000, 2_000], [3_000, 0, 0], []]);
+    // more charged than taken off: the rest is a cost of its own
+    expect(of(side(P, 0, -1_000), side(Q, 0, 5_000))).toEqual([[0, -1_000, 0], [0, 5_000, 0], []]);
+    // 2,000 of the 5,000 come off an expense of the first, so only 3,000 of the 5,000 taken off its work in progress were moved
+    expect(of(side(P, -2_000, -5_000), side(Q, 5_000, 0))).toEqual([[-2_000, -3_000, 2_000], [5_000, 0, 0], []]);
+    // two projects give 1,000 and 3,000 to a third that takes 2,000: a quarter and three quarters of it
+    expect(of(side(P, 0, -1_000), side(Q, 0, -3_000), side(3, 2_000, 0))).toEqual([[0, -500, 500], [0, -1_500, 1_500], [2_000, 0, 0]]);
     // an amount taken off both has no other side
-    expect(of(side(P, 0, -400), side(Q, 0, -600))).toEqual([[0, 0, 400], [0, 0, 600]]);
+    expect(of(side(P, 0, -400), side(Q, 0, -600))).toEqual([[0, 0, 400], [0, 0, 600], []]);
+  });
+
+  it('counts what the receipts of a project left on an account, and the manual voucher that clears it, as no cost', () => {
+    const receiptRow = entry(P, -4_000, { accountId: VARIANCE, source: 'receipt' });
+    const onVariance = (amount: number, more: Partial<ProjectVoucherRow> = {}) => entry(P, amount, { accountId: VARIANCE, ...more });
+    expect(figuresOf([receiptRow])[0]).toEqual([]);
+    expect(figuresOf([receiptRow, onVariance(3_000), onVariance(1_500)])[0]).toEqual([500, 0, 0, 4_000]);
+    expect(figuresOf([entry(P, 700, { accountId: VARIANCE, source: 'receipt' }), onVariance(-700)])[0]).toEqual([0, 0, 0, 700]);
+    // an expense paid from the treasury is one on any account, as is a manual one of a project without a difference, or on its side
+    expect(figuresOf([receiptRow, onVariance(300, { source: 'automatic' })])[0]).toEqual([300, 0, 0, 0]);
+    expect(figuresOf([receiptRow, entry(Q, 300, { accountId: VARIANCE })])[1]).toEqual([300, 0, 0, 0]);
+    expect(figuresOf([receiptRow, onVariance(-200)])[0]).toEqual([-200, 0, 0, 0]);
   });
 });
+
+function figuresOf(vouchers: ProjectVoucherRow[], ids = [P, Q]): number[][] {
+  const found = voucherCosts(vouchers);
+  return ids.map(id => { const c = found.get(id); return c ? [c.expenses, c.workInProgress, c.withdrawn, c.cleared].map(Number) : []; });
+}

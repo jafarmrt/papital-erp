@@ -78,7 +78,7 @@ function SalesTable({ row, money }: { row: ProjectProfitRow; money: ReportMoney 
 
 function ProfitTable({ row, money }: { row: ProjectProfitRow; money: ReportMoney }) {
   const { profit, soldCost, wastedCost, otherOutCost, inStockCost } = row;
-  if (!profit || !soldCost || !wastedCost || !otherOutCost || !inStockCost) return null;
+  if (!soldCost || !wastedCost || !otherOutCost || !inStockCost) return null;
   const isZero = (value: WagePair) => isZeroAmount(value.withoutWages) && isZeroAmount(value.withWages);
   const line = (label: string, value: WagePair, strong = false) => (
     <tr className={strong ? STRONG : ''}>
@@ -88,19 +88,19 @@ function ProfitTable({ row, money }: { row: ProjectProfitRow; money: ReportMoney
     </tr>
   );
   return (
-    <table className={TABLE} aria-label="سود پروژه">
+    <table className={TABLE} aria-label={profit ? 'سود پروژه' : 'بهای محصول‌های پروژه'}>
       <thead>
         <tr className={HEAD}>
-          <th className={CELL}>سود</th>
+          <th className={CELL}>{profit ? 'سود' : 'بهای محصول‌ها'}</th>
           <th className={CELL}>بی دستمزد ({money.label})</th>
           <th className={CELL}>با دستمزد ({money.label})</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-        {line('جمع فروش', { withoutWages: row.sales.total, withWages: row.sales.total })}
-        {line('منهای بهای کالای فروخته‌شده', soldCost)}
-        {!isZero(wastedCost) && line('منهای بهای محصولی که ضایع شد', wastedCost)}
-        {line('سود یا زیان', profit, true)}
+        {profit && line('جمع فروش', { withoutWages: row.sales.total, withWages: row.sales.total })}
+        {profit && line('منهای بهای کالای فروخته‌شده', soldCost)}
+        {!isZero(wastedCost) && line(profit ? 'منهای بهای محصولی که ضایع شد' : 'محصولی که ضایع شد', wastedCost)}
+        {profit && line('سود یا زیان', profit, true)}
         {!isZero(otherOutCost) && line('خروج دیگر، به بهای تمام‌شده', otherOutCost)}
         {line('مانده در انبار، به بهای تمام‌شده', inStockCost)}
       </tbody>

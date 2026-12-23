@@ -35,7 +35,7 @@ function ProfitCell({ value, money }: { value: string | undefined; money: Report
 function ProjectRow({ row, money, opensProjects }: { row: ProjectProfitRow; money: ReportMoney; opensProjects: boolean }) {
   const [open, setOpen] = useState(false);
   const panelId = `project-profit-${row.projectId}`;
-  const warnings = projectProfitWarnings(row).length;
+  const warnings = projectProfitWarnings(row, value => `${money.format(value)} ${money.label}`);
   return (
     <>
       <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40">
@@ -59,13 +59,15 @@ function ProjectRow({ row, money, opensProjects }: { row: ProjectProfitRow; mone
                 <span className="font-mono">{formatPersianCode(row.projectCode)}</span>
                 {row.customerName && `، ${row.customerName}`}
               </span>
+              {/* the details do not print, so what a reader must know stands under the name on paper */}
+              {warnings.map(text => <span key={text} className="hidden print:block text-[10px] font-normal text-slate-600">{text}</span>)}
             </div>
           </div>
         </td>
         <td className={TD}>
           {projectStatusLabel(row.status)}
           {row.gap && <span className={SMALL}>{PROJECT_PROFIT_GAP_LABELS[row.gap]}</span>}
-          {warnings > 0 && <span className="block text-[11px] font-bold text-amber-700 dark:text-amber-300">{formatPersianNumber(warnings)} نکته در جزئیات</span>}
+          {warnings.length > 0 && <span className="block text-[11px] font-bold text-amber-700 dark:text-amber-300 no-print">{formatPersianNumber(warnings.length)} نکته در جزئیات</span>}
         </td>
         <td className={`${TD} font-mono`}>{money.format(row.cost.withoutWages)}</td>
         <td className={`${TD} font-mono`}>{money.format(row.cost.wages)}</td>

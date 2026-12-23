@@ -48,10 +48,10 @@ const finished = (over: Partial<ProjectProfitRow> = {}): ProjectProfitRow => ({
   sales: { linked: '9000000', otherGoods: '0', estimated: '8400000', total: '17400000' },
   soldCost: pair(4_760_000, 7_560_000), wastedCost: pair(0, 0), otherOutCost: pair(0, 0), inStockCost: pair(2_040_000, 3_240_000), profit: pair(12_640_000, 9_840_000), gap: null,
   products: [{
-    itemId: 1, code: 'R-1', name: 'انگشتر', unit: 'عدد', planned: '10', delivered: '10', soldLinked: '4', soldEstimated: '3', wasted: '0', wastedEstimated: '0', otherOut: '0', inStock: '3',
+    itemId: 1, code: 'R-1', name: 'انگشتر', unit: 'عدد', planned: '10', delivered: '10', sentBack: '0', soldLinked: '4', soldEstimated: '3', wasted: '0', wastedEstimated: '0', otherOut: '0', inStock: '3',
     sales: '17400000', unitCost: pair(680_000, 1_080_000), profit: pair(12_640_000, 9_840_000),
   }],
-  notes: { issues: 3, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0' }, ...over,
+  notes: { issues: 3, issuesWithoutCost: 0, wageLogs: 2, unratedInvoices: [], withdrawnByHand: '0', clearedDifference: '0' }, ...over,
 });
 
 const running = finished({
@@ -59,7 +59,7 @@ const running = finished({
   cost: { materials: '900000', waste: '0', expenses: '0', workInProgress: '0', wages: '100000', ...pair(900_000, 1_000_000) },
   sales: { linked: '0', otherGoods: '0', estimated: '0', total: '0' },
   soldCost: null, wastedCost: null, otherOutCost: null, inStockCost: null, profit: null, products: [],
-  notes: { issues: 1, issuesWithoutCost: 1, wageLogs: 1, unratedInvoices: [], withdrawnByHand: '0' },
+  notes: { issues: 1, issuesWithoutCost: 1, wageLogs: 1, unratedInvoices: [], withdrawnByHand: '0', clearedDifference: '0' },
 });
 
 const report = (over: Partial<ProjectProfitReport> = {}): ProjectProfitReport => ({
@@ -121,9 +121,11 @@ describe('project profit: lines and Excel (v12)', () => {
     expect(at(sheet.rows[1], 'توضیح')).toBe('پروژه ناتمام است. ۱ ردیف از مواد این پروژه بهایی ندارد و با مبلغ صفر شمرده شده است.');
     expect(['مواد', 'هزینه بی دستمزد', 'کارمزد', 'فروش فاکتورهای پروژه', 'جمع فروش', 'سود بی دستمزد'].map(column => at(sheet.totals, column))).toEqual([5_900_000, 7_700_000, 4_100_000, 9_000_000, 17_400_000, 12_640_000]);
     // the profit can be followed in the file: the sales less the cost of what was sold and of what went to waste
-    for (const wages of ['بی دستمزد', 'با دستمزد']) {
-      const [sales, sold, lost, profit] = ['جمع فروش', `بهای فروخته‌شده ${wages}`, `بهای محصول ضایع‌شده ${wages}`, `سود ${wages}`].map(column => Number(at(sheet.rows[0], column)));
-      expect(sales - sold - lost, wages).toBe(profit);
+    const wasted = projectProfitSheet(report({ rows: [finished({ wastedCost: pair(680_000, 1_080_000), otherOutCost: pair(1_000, 2_000), profit: pair(11_960_000, 8_760_000) })] }), { search: '', state: null });
+    for (const [wages, other] of [['بی دستمزد', 1_000], ['با دستمزد', 2_000]] as const) {
+      const [sales, sold, lost, profit] = ['جمع فروش', `بهای فروخته‌شده ${wages}`, `بهای محصول ضایع‌شده ${wages}`, `سود ${wages}`].map(column => Number(at(wasted.rows[0], column)));
+      expect([lost > 0, sales - sold - lost], wages).toEqual([true, profit]);
+      expect(at(wasted.rows[0], `بهای خروج دیگر ${wages}`)).toBe(other);
     }
     expect(sheet.meta).toEqual([['پروژه‌ها', 'همه'], ['مبلغ‌ها', 'ریال']]);
 
@@ -180,6 +182,13 @@ describe('project profit tab (v12)', () => {
     expect(cellsOf(product).slice(1, 4)).toEqual(['۱۰از ۱۰ عدد', '۷برآورد: ۳', '۳']);
     fireEvent.click(toggle);
     expect(screen.queryByRole('table', { name: 'سود پروژه' })).toBeNull();
+  });
+
+  it('prints under the name what the details would warn of, and hides the count of them on paper', async () => {
+    open(() => report());
+    const text = await screen.findByText(/۱ ردیف از مواد این پروژه بهایی ندارد/);
+    expect(text.className).toContain('hidden print:block');
+    expect(screen.getByText('۱ نکته در جزئیات').className).toContain('no-print');
   });
 
   it('asks for the typed search once, from the first page, and for the other choices at once', async () => {
@@ -256,6 +265,18 @@ describe('profit card of a project page (v12)', () => {
     expect(section.className).toMatch(/(^| )dark:bg-slate-800( |$)/);
     expect(within(section).getByRole('heading').className).toContain('dark:text-white');
     expect(await screen.findByText('خروج دیگر، به بهای تمام‌شده')).toBeTruthy();
+  });
+
+  it('shows where the cost stands before the first sale, without a profit', async () => {
+    fetchJson.mockResolvedValue(finished({
+      gap: 'nothing_sold', profit: null, soldCost: pair(0, 0), wastedCost: pair(680_000, 1_080_000), inStockCost: pair(6_120_000, 9_720_000),
+      notes: { ...finished().notes, clearedDifference: '4000' },
+    }));
+    render(card());
+    const table = await screen.findByRole('table', { name: 'بهای محصول‌های پروژه' });
+    expect(within(table).getAllByRole('row').slice(1).map(cellsOf)).toEqual([['محصولی که ضایع شد', '۶۸۰٬۰۰۰', '۱٬۰۸۰٬۰۰۰'], ['مانده در انبار، به بهای تمام‌شده', '۶٬۱۲۰٬۰۰۰', '۹٬۷۲۰٬۰۰۰']]);
+    expect(screen.queryByText('سود یا زیان')).toBeNull();
+    expect(screen.getByText(/۴٬۰۰۰ ریال از «اختلاف بهای تولید»/)).toBeTruthy();
   });
 
   it('marks the figures of a running project as so far, says why there is no profit, and warns', async () => {

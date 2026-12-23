@@ -75,14 +75,17 @@ export interface SalesLine {
   cost: FinancialDecimal;
 }
 
-/** the rows of one voucher (with its reversals) that name the project, debit less credit */
-export interface ProjectVoucher {
+/** the rows of one voucher (with its reversals) that name the project on one account, debit less credit */
+export interface ProjectVoucherRow {
   projectId: number;
   /** the voucher itself; a manual one may name two projects, when an amount moves from one to the other */
   voucherId: number;
-  manual: boolean;
-  expenses: FinancialDecimal;
-  workInProgress: FinancialDecimal;
+  accountId: number;
+  /** `receipt`: what the voucher of a production receipt writes beside the work in progress, which is no cost */
+  source: 'manual' | 'receipt' | 'automatic';
+  /** on the work in progress, else on an expense or cost-of-sales account */
+  onWorkInProgress: boolean;
+  amount: FinancialDecimal;
 }
 
 export interface ProjectWages {
@@ -101,7 +104,7 @@ export interface ProjectProfitFacts {
   issues: ProjectIssue[];
   movements: ItemMovement[];
   sales: SalesLine[];
-  vouchers: ProjectVoucher[];
+  vouchers: ProjectVoucherRow[];
   wages: Map<number, ProjectWages>;
   items: Map<number, ProfitItem>;
   /** foreign invoices without a rate, which no report turns into rials: of these projects and of none, by document */
@@ -201,9 +204,11 @@ const ALL_DAYS = { from: '0001-01-01', to: '9999-12-30' };
 
 /** the sales of these projects, and those of the items they delivered, by the rules of the sales report */
 async function readSales(projectId: number | null, itemIds: number[]): Promise<SalesLine[]> {
-  const ofProject = projectId === null ? sql`COALESCE(o.project_id, d.project_id) IS NOT NULL` : sql`COALESCE(o.project_id, d.project_id) = ${projectId}`;
+  // a return is of the project of its invoice, whatever it says itself
+  const project = sql`CASE WHEN d.return_of_document_id IS NULL THEN d.project_id ELSE o.project_id END`;
+  const ofProject = projectId === null ? sql`(${project}) IS NOT NULL` : sql`(${project}) = ${projectId}`;
   const res = await orm.execute(sql`${salesFactsCte({ range: ALL_DAYS, currency: 'all' })}
-    SELECT f.doc_id, f.item_id, f.kind, d.return_of_document_id, COALESCE(o.project_id, d.project_id) AS project_id,
+    SELECT f.doc_id, f.item_id, f.kind, d.return_of_document_id, ${project} AS project_id,
            f.qty::text AS quantity, f.net::text AS net, f.cost::text AS cost
       FROM sales_facts f
       JOIN documents d ON d.id = f.doc_id
@@ -237,16 +242,14 @@ async function readUnratedInvoices(projectIds: number[]): Promise<Map<number, Un
 
 /**
  * The voucher rows that name a project on an expense or cost-of-sales account, drafts too (automatic vouchers stay drafts
- * until they are approved), of every voucher that names one of these projects. Left out: the vouchers of closing and opening
- * a year, and what the voucher of a production receipt writes beside the work in progress («اختلاف بهای تولید»), which only
- * parts the value of the receipt from it; that is known by the receipt behind the voucher, as the account may be mapped to
- * another one later. The work in progress account is read from manual vouchers alone, as the issues and receipts behind its
- * automatic ones are counted from the warehouse. A voucher and the reversal of it are one.
+ * until they are approved), of every voucher that names one of these projects; not those of closing and opening a year. What
+ * the voucher of a production receipt writes beside the work in progress («اختلاف بهای تولید») is told by the receipt behind
+ * the voucher, as the account may be mapped to another one later. The work in progress account is read from manual vouchers
+ * alone, as the issues and receipts behind its automatic ones are counted from the warehouse. A voucher and the reversal of
+ * it are one.
  */
-async function readVouchers(projectIds: number[]): Promise<ProjectVoucher[]> {
-  const [wip, variance] = await Promise.all([
-    AccountMappingService.getWorkInProgressAccount(), AccountMappingService.getProductionVarianceAccount(),
-  ]);
+async function readVouchers(projectIds: number[]): Promise<ProjectVoucherRow[]> {
+  const wip = await AccountMappingService.getWorkInProgressAccount();
   const manual = sql`COALESCE(NULLIF(${journalVouchers.referenceModule}, ''), 'manual') = 'manual'`;
   const onWip = wip ? sql`${journalVoucherItems.accountId} = ${wip.id}` : sql`false`;
   const amount = sql`(${voucherItemReportAmountSql(journalVoucherItems.debit)} - ${voucherItemReportAmountSql(journalVoucherItems.credit)})`;
@@ -256,6 +259,7 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucher[]> {
   const rows = orm.select({
     voucherId: sql<number>`${journalVouchers.id}`.as('voucher_id'),
     projectId: sql<number>`${journalVoucherItems.detailedId}`.as('project_id'),
+    accountId: sql<number>`${journalVoucherItems.accountId}`.as('account_id'),
     manual: sql<boolean>`${manual}`.as('manual'),
     onWip: sql<boolean>`${onWip}`.as('on_wip'),
     amount: sql<string>`${amount}`.as('amount'),
@@ -267,7 +271,6 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucher[]> {
       eq(journalVoucherItems.isDeleted, 0), eq(journalVouchers.isDeleted, 0), isNull(journalVouchers.sourceFiscalYear),
       eq(journalVoucherItems.detailedType, 'project'), isNotNull(journalVoucherItems.detailedId), inArray(journalVoucherItems.voucherId, named),
       sql`((${onWip} AND ${manual}) OR (NOT ${onWip} AND ${inArray(accounts.accountType, [...EXPENSE_ACCOUNT_TYPES])}))`,
-      variance ? sql`(${manual} OR ${accounts.id} <> ${variance.id})` : undefined,
     ));
   const res = await orm.execute(sql`WITH RECURSIVE project_rows AS (${rows}),
     ${voucherChainCte(sql`chain`, sql`SELECT voucher_id FROM project_rows`)},
@@ -276,20 +279,20 @@ async function readVouchers(projectIds: number[]): Promise<ProjectVoucher[]> {
       SELECT DISTINCT c.voucher_id FROM chain c
         JOIN journal_vouchers v ON v.id = c.cur_id
         JOIN documents d ON d.id = v.source_document_id AND d.type = 'production_receipt')
-    SELECT p.project_id, r.root_id, bool_and(p.manual) AS manual,
-           COALESCE(SUM(p.amount) FILTER (WHERE NOT p.on_wip), 0)::text AS expenses,
-           COALESCE(SUM(p.amount) FILTER (WHERE p.on_wip), 0)::text AS work_in_progress
+    SELECT p.project_id, r.root_id, p.account_id, p.on_wip, bool_or(o.voucher_id IS NOT NULL) AS of_receipt, bool_and(p.manual) AS manual,
+           SUM(p.amount)::text AS amount
       FROM project_rows p
       JOIN roots r ON r.voucher_id = p.voucher_id
-     WHERE NOT EXISTS (SELECT 1 FROM of_receipts o WHERE o.voucher_id = p.voucher_id)
-     GROUP BY p.project_id, r.root_id
-     ORDER BY r.root_id, p.project_id`);
+      LEFT JOIN of_receipts o ON o.voucher_id = p.voucher_id
+     GROUP BY p.project_id, r.root_id, p.account_id, p.on_wip
+     ORDER BY r.root_id, p.project_id, p.account_id`);
   return (res.rows as Array<Record<string, unknown>>).map(row => ({
     projectId: num(row.project_id),
     voucherId: num(row.root_id),
-    manual: row.manual === true,
-    expenses: fin(String(row.expenses ?? '0')),
-    workInProgress: fin(String(row.work_in_progress ?? '0')),
+    accountId: num(row.account_id),
+    source: row.of_receipt === true ? 'receipt' : row.manual === true ? 'manual' : 'automatic',
+    onWorkInProgress: row.on_wip === true,
+    amount: fin(String(row.amount ?? '0')),
   }));
 }
 
