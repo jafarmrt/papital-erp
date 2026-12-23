@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useId } from 'react';
 import { confirmAction } from '../ConfirmDialogHost';
-import { CreditCard, Plus, Search, ArrowDownLeft, ArrowUpRight, Trash2, X, History, Download, ShieldCheck, Copy, Edit3, FileCheck2 } from 'lucide-react';
+import { CreditCard, Plus, Search, ArrowDownLeft, ArrowUpRight, Trash2, X, History, Download, ShieldCheck, Copy, Edit3, FileCheck2, Undo2 } from 'lucide-react';
 import { downloadSheet } from '../../lib/excel/downloadSheet';
 import { formatPersianPrice, formatPersianNumber, getTodayJalaliDate, getTodayIsoDate, formatPersianDate, errorMessageOf, toStorageDate, isoToJalaliDate, toPersianDigits, formatPersianCode } from '../../utils';
 import { SearchableSelect } from '../SearchableSelect';
@@ -30,6 +30,8 @@ import { PartyPurposeFields } from './treasury/PartyPurposeFields';
 import { DialogLayer } from '../common/DialogLayer';
 import { SettlementAllocationField, useCanSettleOnDocuments, type SettlementFieldState } from './treasury/SettlementAllocationField';
 import { SettlementAllocationModal, type SettlementWindowTarget } from './treasury/SettlementAllocationModal';
+import { CHEQUE_UNDO_CLEARING_PERMISSION, chequeStepLabel } from '../../lib/treasury/chequeClearingUndo';
+import { ChequeUndoClearingModal } from './treasury/ChequeUndoClearingModal';
 import { canAllocateCheque } from '../../lib/treasury/settlementAllocation';
 import { searchMatches } from '../../lib/search/searchText';
 
@@ -120,6 +122,8 @@ export function ChequesTab({
   const [viewingAttachments, setViewingAttachments] = useState<{ title: string; attachments: FinancialAttachment[] } | null>(null);
   // v11 «افزودن پیوست»: the files window of a cheque, for the holder of the cheque book or treasury key
   const canWriteCheques = useHasAnyPermission(['accounting.cheques', 'accounting.treasury']);
+  const canUndoClearing = useHasAnyPermission([CHEQUE_UNDO_CLEARING_PERMISSION]);
+  const [undoTarget, setUndoTarget] = useState<Cheque | null>(null);
   const [attachmentsOf, setAttachmentsOf] = useState<{ id: number; number: string } | null>(null);
   const [statusModalCheque, setStatusModalCheque] = useState<Cheque | null>(null);
   const [targetStatus, setTargetStatus] = useState<ChequeStatus>('passed');
@@ -687,6 +691,7 @@ export function ChequesTab({
                                   setTargetBankAccountId(clearingBankIdOf(c.bankAccountId));
                                 },
                               }] : []),
+                              ...(canUndoClearing && c.status === 'passed' ? [{ label: 'لغو وصول', icon: Undo2, onClick: () => setUndoTarget(c) }] : []),
                               {
                                 label: 'تاریخچه گردش وضعیت',
                                 icon: History,
@@ -1212,7 +1217,7 @@ export function ChequesTab({
                   <div key={i} className="p-3 bg-slate-50 dark:bg-slate-700/40 rounded-xl border border-slate-100 dark:border-slate-700/60 text-xs">
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                        {chequeStatusLabel(h.status)}
+                        {chequeStepLabel(h)}
                       </span>
                       <span className="text-slate-400 font-mono text-[10px]">{formatPersianDate(h.date)}</span>
                     </div>
@@ -1225,6 +1230,8 @@ export function ChequesTab({
           </div>
         </div>
       )}
+
+      {undoTarget && <ChequeUndoClearingModal key={undoTarget.id} cheque={undoTarget} onClose={() => setUndoTarget(null)} />}
 
       {attachmentsOf && (
         <RecordAttachmentsWindow entityType="cheque" entityId={attachmentsOf.id} title={`پیوست‌های چک ${toPersianDigits(attachmentsOf.number)}`}

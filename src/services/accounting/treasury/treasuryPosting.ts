@@ -106,7 +106,7 @@ export async function nextTreasuryTransactionNumber(type: 'receipt' | 'payment',
   return `${type === 'receipt' ? 'REC' : 'PAY'}-${String(seqNum).padStart(6, '0')}`;
 }
 
-const currencyKey = (currency: string) => currency.trim().toUpperCase();
+export const currencyKey = (currency: string) => currency.trim().toUpperCase();
 
 /**
  * V1.4.0: ردیف هم‌ارز حساب است تا مانده‌ها معنادار بمانند؛ حساب بی ارز هر ارزی را می‌پذیرد. کد ارز بی‌توجه به بزرگی و
@@ -119,7 +119,7 @@ export function assertBankCurrency(bank: TreasuryBank, currency: string): void {
 }
 
 /** همان متن پیام‌های پیشین فرم خزانه و پرداخت بیمه: رقم فارسی با جداکننده «٬»، بی واحد */
-const balanceText = (balance: FinancialDecimal) => formatPersianNumber(balance.toString(), 4);
+export const balanceText = (balance: FinancialDecimal) => formatPersianNumber(balance.toString(), 4);
 
 /**
  * ردیف ابطال‌شده‌ای که مانده حساب را تکان داده بود. ردیف روش «چک» فرم خزانه (پیش از v8.0.26، TD-148) مانده را تغییر
@@ -130,7 +130,8 @@ export function movedBankBalance(row: Pick<TreasuryRow, 'method' | 'payrollId'>)
   return row.method !== 'cheque' || row.payrollId !== null;
 }
 
-async function writeBankBalance(
+/** the balance of a locked bank, in or out, never below zero; a cheque that is taken back uses it too (`chequeClearingUndo.ts`) */
+export async function writeBankBalance(
   tx: DbExecutor,
   bank: LockedTreasuryBank,
   direction: 'in' | 'out',

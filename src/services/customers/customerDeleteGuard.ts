@@ -16,7 +16,11 @@ import { documentPartyCondition } from '../documents/documentParty.js';
  * طرف حساب را با نام و `is_deleted = 0` پیدا می‌کند).
  */
 
-/** وضعیت‌هایی از چک که هنوز گام بعدی دارند (`CHEQUE_TRANSITIONS`)؛ passed، returned و spent پایانی‌اند */
+/**
+ * وضعیت‌هایی از چک که هنوز گام بعدی دارند (`CHEQUE_TRANSITIONS`)؛ returned و spent پایانی‌اند. v12: a `passed` cheque closes
+ * too, but «لغو وصول» may open it again after its party was deleted, as voiding a receipt of a deleted party may; the aging
+ * report then shows the balance of the deleted party.
+ */
 export const OPEN_CHEQUE_STATUSES = ['received', 'in_treasury', 'in_safe', 'in_collection', 'bounced'];
 export const OPEN_DOCUMENT_STATUSES = ['draft', 'proforma'];
 const CLOSED_PROJECT_STATUSES = ['completed', 'cancelled'];

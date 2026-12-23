@@ -16,7 +16,7 @@ import { openingRateToStore, openingRows, requireOpeningRate } from './bankOpeni
 import { openingApprovedValues, referencesTreasuryAccount } from '../../../lib/treasury/openingHoldings.js';
 import { resolveTreasuryWriteDate } from './treasuryDate.js';
 import { requireBankLedgerAccount } from './bankLinks.js';
-import { assertBankCurrencyChangeAllowed, assertBankLedgerChangeAllowed, assertBankTypeChangeKeepsPaidCheques, assertPettyCashCurrency, requireTreasuryCurrency } from './bankAccountCurrency.js';
+import { assertBankCurrencyChangeAllowed, assertBankLedgerChangeAllowed, assertBankTypeChangeKeepsPaidCheques, assertPettyCashCurrency, chequeMovedBank, requireTreasuryCurrency } from './bankAccountCurrency.js';
 import { bankTotalsByCurrency, type BankCurrencyTotals } from '../../../lib/treasury/bankTotals.js';
 import { normalizeTreasuryCurrency } from '../../../lib/treasury/treasuryCurrency.js';
 import { assignTreasuryAccountCode, peekNextTreasuryAccountCode, type TreasuryAccountType } from './bankAccountCode.js';
@@ -130,7 +130,7 @@ export class BankAccountService {
     .where(and(eq(treasuryTransactions.isDeleted, 0), ne(treasuryTransactions.method, 'cheque')))
     .groupBy(treasuryTransactions.bankAccountId, treasuryTransactions.type);
 
-    // v8.0.24 (TD-276): چک وصول‌شده (passed، وضعیت پایانی و غیرقابل حذف) هم پول حساب بانکی را جابه‌جا می‌کند: چک دریافتی
+    // v8.0.24 (TD-276): چک وصول‌شده (passed، غیرقابل حذف) هم پول حساب بانکی را جابه‌جا می‌کند: چک دریافتی
     // به حساب واریز و چک پرداختی از آن برداشت شده است (سند وصول همان حساب را بدهکار/بستانکار می‌کند). پیش‌تر مانده خزانه
     // فقط تراکنش‌های خزانه را می‌شمرد و حساب پس از هر وصول چک «مغایر» نشان داده می‌شد.
     const chequeSums = await db.select({
@@ -752,7 +752,7 @@ export class BankAccountService {
         throw new BusinessLogicError('برای این حساب بانکی/صندوق تراکنش ثبت شده است و امکان حذف آن وجود ندارد');
       }
       const hasCheque = await tx.select({ id: cheques.id }).from(cheques)
-        .where(and(eq(cheques.bankAccountId, id), eq(cheques.isDeleted, 0))).limit(1);
+        .where(chequeMovedBank(id)).limit(1);
       if (hasCheque.length > 0) {
         throw new BusinessLogicError('برای این حساب بانکی/صندوق چک ثبت شده است و امکان حذف آن وجود ندارد');
       }

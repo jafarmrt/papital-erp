@@ -75,3 +75,33 @@ export async function auditChequeDelete(
     },
   });
 }
+
+/** v12 (full review fixes, package 7): the audit row of «لغو وصول»: both states, the reason, the day of the clearing and what became of its voucher */
+export async function auditChequeClearingUndone(
+  tx: DbExecutor,
+  actor: ChequeAuditActor | undefined,
+  before: ChequeRow,
+  after: ChequeRow,
+  undo: { reason: string; clearedOn: string; voucherId: number; action: 'deleted' | 'reversed'; reversalVoucherId: number | null },
+): Promise<void> {
+  await logActivity({
+    tx,
+    req: actor?.req,
+    userFullName: actor?.userFullName,
+    action: 'UPDATE',
+    entity: 'cheque',
+    entityId: String(before.id),
+    description: `لغو وصول چک شماره ${before.chequeNumber} و بازگشت آن به «${chequeStatusLabel(after.status)}» — دلیل: ${undo.reason}`,
+    details: {
+      chequeNumber: before.chequeNumber,
+      amount: before.amount.toNumber(),
+      reason: undo.reason,
+      clearedOn: undo.clearedOn,
+      before: chequeState(before),
+      after: chequeState(after),
+      clearingVoucherId: undo.voucherId,
+      clearingVoucherAction: undo.action,
+      reversalVoucherId: undo.reversalVoucherId,
+    },
+  });
+}
