@@ -84,11 +84,11 @@ interface Claim {
 interface Claims {
   /** the claims that leave with the row: its own, or with a delivery those of the invoices that waited for it */
   leaving: Claim[][];
-  /** what comes in with the row for each owner; with a return of a project's invoice only what that had claimed */
+  /** what comes in with the row for each owner */
   incoming: Array<Map<Owner, FinancialDecimal>>;
 }
 
-/** by the place of each return of a sale that names no project: whose goods came back */
+/** by the place of each return: whose goods came back, but for those the invoice had claimed */
 type BroughtBack = ReadonlyMap<number, ReadonlyMap<Owner, FinancialDecimal>>;
 
 const emptyMatch = (): ProjectStockMatch => ({
@@ -99,7 +99,7 @@ const emptyMatch = (): ProjectStockMatch => ({
 export const lesser = (a: FinancialDecimal, b: FinancialDecimal) => (a.lessThan(b) ? a : b);
 const positive = (value: FinancialDecimal) => (value.isPositive() ? value : fin(0));
 
-const amountIn = <K>(map: Map<K, FinancialDecimal>, key: K): FinancialDecimal => map.get(key) ?? fin(0);
+const amountIn = <K>(map: ReadonlyMap<K, FinancialDecimal> | undefined, key: K): FinancialDecimal => map?.get(key) ?? fin(0);
 export const addTo = <K>(map: Map<K, FinancialDecimal>, key: K, quantity: FinancialDecimal) => map.set(key, amountIn(map, key).add(quantity));
 
 const projectOf = (use: StockUse): number | null => ('projectId' in use ? use.projectId : null);
@@ -114,8 +114,8 @@ function claimsOf(rows: readonly StockMovement[], broughtBack: BroughtBack): Cla
   const unclaimed: Array<Map<Owner, FinancialDecimal>> = rows.map(() => new Map());
   const unclaimedOf = new Map<Owner, FinancialDecimal>();
   const comeIn = (at: number, owner: Owner, quantity: FinancialDecimal) => {
-    incoming[at].set(owner, quantity);
-    unclaimed[at].set(owner, quantity);
+    addTo(incoming[at], owner, quantity);
+    addTo(unclaimed[at], owner, quantity);
     addTo(unclaimedOf, owner, quantity);
   };
   const leave = (at: number, row: StockMovement, owner: Owner, quantity: FinancialDecimal) => {
@@ -165,7 +165,7 @@ function claimsOf(rows: readonly StockMovement[], broughtBack: BroughtBack): Cla
     } else if (use.kind === 'return') {
       const invoice = invoices.get(use.of);
       if (invoice) {
-        // what the invoice took of other goods comes back first
+        // what the invoice took beyond its claim comes back first
         const other = lesser(invoice.missing, quantity);
         const own = quantity.subtract(other);
         invoice.missing = invoice.missing.subtract(other);
@@ -301,7 +301,7 @@ function matchInOrder(rows: readonly StockMovement[], claims: Claims): Matching 
       part.lot.left = part.lot.left.add(returned);
       addTo(standing, part.lot.owner, returned);
       left(part.row, part.lot, returned.negate());
-      if (projectOf(part.row.use) === null) broughtBack.set(at, addTo(broughtBack.get(at) ?? new Map<Owner, FinancialDecimal>(), part.lot.owner, returned));
+      if (!part.claimed) broughtBack.set(at, addTo(broughtBack.get(at) ?? new Map<Owner, FinancialDecimal>(), part.lot.owner, returned));
       if (!lots.includes(part.lot)) lots = [...lots, part.lot].sort((a, b) => a.at - b.at);
     }
   };
@@ -333,15 +333,27 @@ function matchInOrder(rows: readonly StockMovement[], claims: Claims): Matching 
   return { matches, broughtBack, claimsMet };
 }
 
+/** the smaller of the two, for each return and each owner */
+const lesserOf = (one: BroughtBack, other: BroughtBack): BroughtBack => new Map([...one].map(([at, owners]) => [
+  at, new Map([...owners].map(([owner, quantity]) => [owner, lesser(quantity, amountIn(other.get(at), owner))])),
+]));
+
+const MOST_ROUNDS = 8;
+
 /**
- * Whose goods a customer brought back from a sale that names no project is known only after the rows were matched once. When
- * goods of a project were among them, the rows are matched again with those to be claimed as well; should a claim then miss
- * its goods, because the sale takes other ones this time, the first matching stands.
+ * Whose goods a customer brought back is known only after the rows were matched, so they are matched a second time with those
+ * to be claimed as well. The sale may take other goods then, and a claim miss what came back at first: in that case each
+ * return counts with the smaller of its two quantities and the rows are matched again. The first matching, in which nothing
+ * that came back is claimed, stands should no round meet every claim.
  */
 export function matchProjectStock(movements: readonly StockMovement[]): Map<number, ProjectStockMatch> {
   const rows = [...movements].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id));
   const first = matchInOrder(rows, claimsOf(rows, new Map()));
-  if (![...first.broughtBack.values()].some(owners => [...owners.keys()].some(owner => owner !== null))) return first.matches;
-  const second = matchInOrder(rows, claimsOf(rows, first.broughtBack));
-  return second.claimsMet ? second.matches : first.matches;
+  let { broughtBack } = first;
+  for (let round = 0; broughtBack.size > 0 && round < MOST_ROUNDS; round += 1) {
+    const next = matchInOrder(rows, claimsOf(rows, broughtBack));
+    if (next.claimsMet) return next.matches;
+    broughtBack = lesserOf(broughtBack, next.broughtBack);
+  }
+  return first.matches;
 }
