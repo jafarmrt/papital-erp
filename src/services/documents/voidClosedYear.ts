@@ -37,8 +37,9 @@ export async function assertVoidOutsideClosedYears(tx: DbExecutor, doc: { id: nu
 const UNDO_HINTS: Readonly<Record<string, string>> = {
   invoice: 'برای فاکتور فروش، برگشت از فروش',
   return: 'برای برگشت از فروش، فاکتور فروش',
-  receipt: 'برای رسید، حواله یا شمارش انبار',
-  purchase: 'برای فاکتور خرید، حواله یا شمارش انبار',
+  receipt: 'برای رسید، برگشت از خرید یا شمارش انبار',
+  purchase: 'برای فاکتور خرید، برگشت از خرید یا شمارش انبار',
+  purchase_return: 'برای برگشت از خرید، رسید خرید',
   production_receipt: 'برای رسید تولید، حواله یا شمارش انبار',
   remittance: 'برای حواله، رسید یا شمارش انبار',
   waste: 'برای ضایعات، رسید یا شمارش انبار',

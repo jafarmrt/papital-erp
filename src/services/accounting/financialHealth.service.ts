@@ -248,7 +248,7 @@ export class FinancialHealthService {
         LEFT JOIN journal_vouchers v ON v.source_document_id = d.id AND v.is_deleted = 0
         WHERE d.is_deleted = 0 
           AND d.status = 'final' 
-          AND d.type IN ('invoice', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return') 
+          AND d.type IN ('invoice', 'receipt', 'production_receipt', 'purchase', 'remittance', 'waste', 'return', 'purchase_return') 
           AND v.id IS NULL
         GROUP BY d.id, d.type, d.ref_number, d.date, d.buyer_name, d.status
         ORDER BY d.id DESC

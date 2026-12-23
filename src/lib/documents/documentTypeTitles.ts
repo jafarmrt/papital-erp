@@ -9,6 +9,7 @@ export const DOCUMENT_TYPE_TITLES: Readonly<Record<string, string>> = Object.fre
   transfer: 'حواله انتقال',
   remittance: 'حواله خروج',
   waste: 'سند ضایعات',
+  purchase_return: 'سند برگشت از خرید',
 });
 
 export function documentTypeTitle(docType: string | null | undefined, fallback = 'سند'): string {

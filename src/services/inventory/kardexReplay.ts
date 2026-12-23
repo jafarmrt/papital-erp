@@ -1,4 +1,5 @@
 import { fin, FinancialMath, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 
 /**
  * v8.0.4 (TD-258): بازپخش WAC کاردکس دقیقاً با الگوریتم و ترتیب موتور زنده (DocumentStockEngine).
@@ -31,6 +32,9 @@ import { fin, FinancialMath, type DecimalValue, type FinancialDecimal } from '..
  * point: the stock's share of a purchase price that was corrected after the receipt (`purchaseCorrection.service.ts`). When
  * less than one unit is in stock its `unit_price` is the average cost from there on: a share in whole rials says too little
  * about it, and goods that come in at the average of their day take it.
+ *
+ * v12: goods that go back to their supplier leave at what they cost when they came in (`costBackToSupplier`), so they are the
+ * one outgoing row that changes the average.
  */
 export const KARDEX_VALUE_TYPE = 'value';
 
@@ -74,15 +78,29 @@ export function valueLeftBehind(stock: DecimalValue, average: DecimalValue, quan
   return value.abs().lessThan(fin(stock).add(quantity).multiply('0.0005').add(2)) ? fin(0) : value;
 }
 
+/**
+ * What goods cost that go back to their supplier, and the average of the goods that stay; for the engine and the replay. They
+ * leave at what they came in at, so the ones that stay cost what they would without this purchase. At the average they leave
+ * where nothing stays, and where the stock is not worth what the goods had cost (dearer than the rest, which left in part
+ * at the average before): the goods that stay never get a negative cost.
+ */
+export function costBackToSupplier(stock: DecimalValue, average: DecimalValue, quantity: DecimalValue, unitCost: DecimalValue): { unitCost: FinancialDecimal; average: FinancialDecimal } {
+  const left = fin(stock).subtract(quantity);
+  const value = valueLeftBehind(stock, average, quantity, unitCost);
+  if (!left.isPositive() || value.isNegative()) return { unitCost: fin(average), average: fin(average) };
+  return { unitCost: fin(unitCost), average: value.divide(left, 12) };
+}
+
 const isInType = (type: string) => type === 'in' || type === 'transfer_in';
 const isOutType = (type: string) => type === 'out' || type === 'transfer_out';
 
 /**
- * What the engine does with a row: goods in or out at a cost (`in`, `out`), goods that change place without a cost
+ * What the engine does with a row: goods in or out at a cost (`in`, `out`), goods that go back to their supplier
+ * (`supplierReturn`), goods that change place without a cost
  * (`quantity`: a transfer, an old reversal), the undo of an incoming or outgoing row of a voided document (`voidedIn`,
  * `voidedOut`), or a change of value alone (`value`).
  */
-export type KardexMove = 'in' | 'out' | 'quantity' | 'voidedIn' | 'voidedOut' | 'value';
+export type KardexMove = 'in' | 'out' | 'supplierReturn' | 'quantity' | 'voidedIn' | 'voidedOut' | 'value';
 
 export interface KardexStep {
   balance: FinancialDecimal;
@@ -120,9 +138,10 @@ export function createKardexReplayer(allRows: KardexReplayRow[], startWac: Decim
     const quantityOnly = (row.reversalOfId !== null && original?.isDeleted !== 1)
       || String(row.documentRef ?? '').startsWith('REV-')
       || row.documentType === 'transfer';
-    // An outgoing row never changes the average, so only an incoming one needs to be told apart
+    // An outgoing row never changes the average, but for goods that go back to their supplier
     if (quantityOnly) return 'quantity';
-    return isIn ? 'in' : 'out';
+    if (isIn) return 'in';
+    return row.documentType === PURCHASE_RETURN_TYPE ? 'supplierReturn' : 'out';
   };
 
   const apply = (row: KardexReplayRow): KardexStep | null => {
@@ -149,6 +168,7 @@ export function createKardexReplayer(allRows: KardexReplayRow[], startWac: Decim
       wac = (move === 'in' ? FinancialMath.calculateWAC : averageWithGoodsBack)(balance, wac, qty, unitPrice);
       balance = balance.add(qty);
     } else {
+      if (move === 'supplierReturn') wac = costBackToSupplier(balance, wac, qty, unitPrice).average.round(4);
       balance = isInType(row.type) ? balance.add(qty) : balance.subtract(qty);
     }
     return { balance, wac, averageKept };

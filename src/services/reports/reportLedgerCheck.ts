@@ -1,10 +1,11 @@
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { accounts, journalVoucherItems, journalVouchers } from '../../db/schema.js';
 import { getDisplayTimezone } from '../../lib/businessClock.js';
 import { fin } from '../../lib/financialDecimal.js';
 import type { LedgerCheckVoucher, ReportLedgerCheck, VoidedLedgerDocument } from '../../lib/reports/ledgerCheck.js';
 import type { ReportRange } from '../../lib/reports/reportPeriods.js';
+import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { VOUCHER_BALANCE_TOLERANCE } from '../../lib/voucherBalance.js';
 import { AccountMappingService } from '../accounting/accountMapping.service.js';
 import { PURCHASE_CORRECTION_MODULE } from '../accounting/priceShareVoucher.js';
@@ -24,7 +25,7 @@ import { voucherChainCte } from './voucherChain.js';
  */
 
 const SALES_RETURN_ACCOUNT_CODE = '5101';
-const PURCHASE_TYPES = ['receipt', 'purchase'];
+const PURCHASE_TYPES = ['receipt', 'purchase', PURCHASE_RETURN_TYPE];
 
 export interface LedgerCheckRequest {
   /** without a start: the balance at the end of the last day, from the beginning of the books */
@@ -42,6 +43,8 @@ export interface LedgerRows {
   side: 'credit' | 'debit';
   /** only the vouchers of documents of these types, and their reversals */
   ofDocumentTypes?: readonly string[];
+  /** v12: of these types the figure is what their voucher adds to the supplier's account, not the rows of `onAccounts` */
+  bySupplierRow?: readonly string[];
   /** v12: with the vouchers of corrected purchase prices, by what they add to the supplier's account */
   withPriceCorrections?: boolean;
   /** v12: the report keeps a document voided after its day was locked, so it makes no difference */
@@ -79,12 +82,16 @@ function correctionRowsSql(range: LedgerCheckRequest['range'], currency: string)
 function ledgerRowsCte({ range, currency }: LedgerCheckRequest, rows: LedgerRows): SQL {
   const [plus, minus] = rows.side === 'credit' ? [journalVoucherItems.credit, journalVoucherItems.debit] : [journalVoucherItems.debit, journalVoucherItems.credit];
   const types = rows.ofDocumentTypes;
+  const list = (values: readonly string[]) => sql.join(values.map(t => sql`${t}`), sql`, `);
+  const bySupplier = rows.bySupplierRow ? sql`d.type IN (${list(rows.bySupplierRow)})` : sql`false`;
+  const isSupplierRow = sql`${journalVoucherItems.detailedType} = 'supplier'`;
   return sql`voucher_rows AS (
     SELECT ${journalVouchers.id} AS voucher_id, ${journalVouchers.voucherNumber} AS vno, ${journalVouchers.status} AS status, ${journalVouchers.date} AS day,
            ${accounts.code} AS account_code, ${accounts.name} AS account_name, ${accounts.accountType} AS account_type, ${voucherItemCurrencySql} AS row_currency,
            -- the amount is rounded to four decimals and its rials to the rial
            CASE WHEN ${voucherItemCurrencySql} = 'IRR' THEN 0 ELSE 0.5 + 0.00005 * ${voucherItemRateSql} END AS rounding,
-           (${voucherItemReportAmountSql(plus, currency)} - ${voucherItemReportAmountSql(minus, currency)}) AS amount
+           (${voucherItemReportAmountSql(plus, currency)} - ${voucherItemReportAmountSql(minus, currency)}) AS amount,
+           COALESCE(${rows.onAccounts}, false) AS on_accounts, COALESCE(${isSupplierRow}, false) AS of_supplier
       FROM ${journalVoucherItems}
       JOIN ${journalVouchers} ON ${journalVouchers.id} = ${journalVoucherItems.voucherId}
       JOIN ${accounts} ON ${accounts.id} = ${journalVoucherItems.accountId}
@@ -96,7 +103,7 @@ function ledgerRowsCte({ range, currency }: LedgerCheckRequest, rows: LedgerRows
     // a balance keeps the closing vouchers of earlier years, which the opening voucher after them brings back (`yearEndClosingCutoff`)
     range.from === null ? sql`NOT (${yearEndClosingVoucherSql} AND ${journalVouchers.date} >= ${range.to})` : sql`NOT ${yearEndClosingVoucherSql}`,
     voucherItemCurrencyCondition(currency),
-    rows.onAccounts,
+    rows.bySupplierRow ? or(rows.onAccounts, isSupplierRow) : rows.onAccounts,
   )}
   ),
   ${voucherChainCte(sql`voucher_chain`, sql`SELECT DISTINCT r.voucher_id FROM voucher_rows r`)},
@@ -108,13 +115,15 @@ function ledgerRowsCte({ range, currency }: LedgerCheckRequest, rows: LedgerRows
      ORDER BY c.voucher_id, c.depth
   ),
   ledger_rows AS (
-    SELECT r.*, d.id AS doc_id, (d.is_deleted = 1${rows.countsLockedVoids ? sql` AND d.void_counted_on IS NULL` : sql``}) AS is_voided
+    SELECT r.voucher_id, r.vno, r.status, r.day, CASE WHEN r.on_accounts THEN r.account_code END AS account_code, CASE WHEN r.on_accounts THEN r.account_name END AS account_name,
+           r.account_type, r.row_currency, r.rounding, CASE WHEN ${bySupplier} THEN -r.amount ELSE r.amount END AS amount, d.id AS doc_id, (d.is_deleted = 1${rows.countsLockedVoids ? sql` AND d.void_counted_on IS NULL` : sql``}) AS is_voided
       FROM voucher_rows r
       LEFT JOIN voucher_document vd ON vd.voucher_id = r.voucher_id
       LEFT JOIN documents d ON d.id = vd.doc_id
-     ${types ? sql`WHERE d.type IN (${sql.join(types.map(t => sql`${t}`), sql`, `)})
+     ${types ? sql`WHERE d.type IN (${list(types)})
+       AND CASE WHEN ${bySupplier} THEN r.of_supplier ELSE r.on_accounts END
        -- a rial income row of a foreign document is its exchange difference; its donated goods are in the document's own currency
-       AND NOT (r.account_type = 'revenue' AND r.row_currency = 'IRR' AND UPPER(COALESCE(NULLIF(d.currency, ''), 'IRR')) <> 'IRR')` : sql``}
+       AND NOT (r.account_type = 'revenue' AND NOT ${bySupplier} AND r.row_currency = 'IRR' AND UPPER(COALESCE(NULLIF(d.currency, ''), 'IRR')) <> 'IRR')` : sql``}
     ${rows.withPriceCorrections ? sql`UNION ALL ${correctionRowsSql(range, currency)}` : sql``}
   )`;
 }
@@ -202,10 +211,12 @@ export async function salesLedgerCheck(request: LedgerCheckRequest): Promise<Rep
  * v12: what the vouchers of the purchase documents put in the stock accounts, less the donated goods (their income row), which
  * the report counts at no price. The stock accounts also move with sales and production, so only the vouchers of receipts and
  * purchases count. The rows are taken by the type of their account, because an old voucher keeps the account that was mapped
- * then. v12: a price corrected later counts with its own voucher on its own day (`correctionRowsSql`).
+ * then. v12: a price corrected later counts with its own voucher on its own day (`correctionRowsSql`). Goods that went back to the
+ * supplier leave the stock at their cost there, freight included, so their voucher is read by the supplier's rows (with the
+ * exchange difference beside them).
  */
 export async function purchaseLedgerCheck(request: LedgerCheckRequest): Promise<ReportLedgerCheck> {
   return ledgerCheck(request, {
-    onAccounts: inArray(accounts.accountType, ['asset', 'revenue']), side: 'debit', ofDocumentTypes: PURCHASE_TYPES, withPriceCorrections: true, countsLockedVoids: true,
+    onAccounts: inArray(accounts.accountType, ['asset', 'revenue']), side: 'debit', ofDocumentTypes: PURCHASE_TYPES, bySupplierRow: [PURCHASE_RETURN_TYPE], withPriceCorrections: true, countsLockedVoids: true,
   });
 }

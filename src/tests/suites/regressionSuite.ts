@@ -10796,6 +10796,10 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runPurchaseCorrectionFlowTests(shouldRun));
   const { runPurchaseCostTests } = await import('../regression/purchaseCostV12Tests.js');
   results.push(...await runPurchaseCostTests(shouldRun));
+  const { runPurchaseReturnTests } = await import('../regression/purchaseReturnV12Tests.js');
+  results.push(...await runPurchaseReturnTests(shouldRun));
+  const { runPurchaseReturnReportTests } = await import('../regression/purchaseReturnReportTests.js');
+  results.push(...await runPurchaseReturnReportTests(shouldRun));
   const { runPurchaseCorrectionOrderTests } = await import('../regression/purchaseCorrectionOrderTests.js');
   results.push(...await runPurchaseCorrectionOrderTests(shouldRun));
   const { runPurchaseCorrectionTwinTests } = await import('../regression/purchaseCorrectionTwinTests.js');

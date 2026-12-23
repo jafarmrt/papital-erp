@@ -37,10 +37,13 @@ function amountsOf(r: Row, withQuantity: boolean): PurchaseAmounts {
   const net = fin(String(r.net ?? '0'));
   return {
     documentCount: Number(r.document_count ?? 0),
+    returnCount: Number(r.return_count ?? 0),
     quantity: withQuantity ? str(r.quantity) : null,
+    returnQuantity: withQuantity ? str(r.return_quantity) : null,
     gross: str(r.gross),
     discount: str(r.discount),
     correction: str(r.correction),
+    returnAmount: str(r.return_amount),
     voidedCount: Number(r.voided_count ?? 0),
     voidedQuantity: withQuantity ? str(r.voided_quantity) : null,
     voidedAmount: str(r.voided_amount),
@@ -123,8 +126,8 @@ async function topEntries(scope: PurchaseScope, dimension: 'supplier' | 'item'):
            COALESCE(SUM(f.sign * f.qty), 0)::text AS quantity, ${PURCHASE_NET_SUM}::text AS net
       FROM purchase_facts f
      GROUP BY ${d.key}
-    -- goods or a supplier that only a void of a locked day brings up are no largest ones
-    HAVING ${PURCHASE_NET_SUM} > 0 OR NOT bool_or(f.voided)
+    -- goods or a supplier that only a return or a void of a locked day brings up are no largest ones
+    HAVING ${PURCHASE_NET_SUM} > 0 OR NOT bool_or(f.voided OR f.returned)
      ORDER BY ${PURCHASE_NET_SUM} DESC, ${d.key} ASC
      LIMIT ${PURCHASE_TOP_COUNT}`);
   return (res.rows as Row[]).map(r => ({

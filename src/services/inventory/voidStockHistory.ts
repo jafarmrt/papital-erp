@@ -27,6 +27,7 @@ const DOCUMENT_TYPE_TITLES: Record<string, string> = {
   audit: 'انبارگردانی',
   transfer: 'انتقال انبار',
   return: 'برگشت از فروش',
+  purchase_return: 'برگشت از خرید',
   receipt: 'رسید',
   purchase: 'خرید',
   production_receipt: 'رسید تولید',

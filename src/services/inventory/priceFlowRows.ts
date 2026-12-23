@@ -3,7 +3,7 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { documentItems, documents, projectBomAllocations, purchaseCorrectionLines, purchaseCorrections, transactions } from '../../db/schema.js';
 import type { PriceShareUse } from '../../lib/accounting/priceShare.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
-import { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_TYPES } from '../../lib/transactions/correctedRowTypes.js';
+import { COUNT_DOCUMENT_TYPE, PRICE_CORRECTION_TYPES, PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { normalizeCurrency } from '../../lib/transactions/stockUnitPrice.js';
 import { countLineOfRow } from './countLines.js';
 import type { PriceFlowRow } from './priceDifferenceFlow.js';
@@ -13,8 +13,9 @@ import type { PriceFlowRow } from './priceDifferenceFlow.js';
  * account its own voucher debits: an invoice the cost of sales, a remittance its project's work in progress (or consumption
  * without a project), a material allocation its project, waste its expense, and a stock count (or anything else) the stock
  * difference. An incoming row whose cost follows other goods names them, or `average` when it came in at the average cost of
- * its day: a return without an invoice, goods found at a count, and a receipt line that has no price until today. The caller
- * holds the lock of the item.
+ * its day: a return without an invoice, goods found at a count, and a receipt line that has no price until today. Goods that
+ * went back to their supplier took the cost of their receipt with them; what the supplier gives back for them is their price,
+ * so a cost beside it (freight) is lost with them, on the stock difference. The caller holds the lock of the item.
  */
 
 /** `documentType` of the two rows a material allocation writes; they have no document of their own */
@@ -23,7 +24,7 @@ const RELEASED = 'آزادسازی تخصیص BOM';
 /** The release names its allocation at the end of its note */
 const RELEASED_ALLOCATION = /\(تخصیص شماره (\d+)\)\s*$/;
 
-interface FlowSource extends Omit<PriceFlowRow, 'use' | 'bringsBack' | 'forGood'> {
+interface FlowSource extends Omit<PriceFlowRow, 'use' | 'bringsBack' | 'takesBack' | 'forGood'> {
   notes: string | null;
   documentId: number | null;
   /** the type of the row's own document; a row that has none keeps its `documentType` */
@@ -44,13 +45,15 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
   const allocationOf = new Map(allocations.filter(a => a.sourceTransactionId !== null).map(a => [a.sourceTransactionId, a]));
   const allocationById = new Map(allocations.map(a => [a.id, a]));
   const invoiceRows = new Map<number, number[]>();
+  /** the rows of each receipt whose goods have a price; donated ones do not go back */
+  const receiptRows = new Map<number, number[]>();
   for (const row of rows) {
-    if (row.type === 'out' && row.documentId !== null && row.reversalOfId === null) {
-      invoiceRows.set(row.documentId, [...(invoiceRows.get(row.documentId) ?? []), row.id]);
-    }
+    if (row.documentId === null || row.reversalOfId !== null || (row.type === 'in' && row.cost === null)) continue;
+    const ofDocument = row.type === 'out' ? invoiceRows : row.type === 'in' ? receiptRows : null;
+    ofDocument?.set(row.documentId, [...(ofDocument.get(row.documentId) ?? []), row.id]);
   }
 
-  const useOf = (row: FlowSource): Pick<PriceFlowRow, 'use' | 'bringsBack' | 'forGood'> => {
+  const useOf = (row: FlowSource): Pick<PriceFlowRow, 'use' | 'bringsBack' | 'takesBack' | 'forGood'> => {
     if (row.documentType === ALLOCATED) return { use: projectUse(allocationOf.get(row.id)?.projectId) };
     if (row.documentType === RELEASED) {
       const allocation = allocationById.get(Number(RELEASED_ALLOCATION.exec(row.notes ?? '')?.[1]));
@@ -65,6 +68,7 @@ export function withPriceUses(rows: readonly FlowSource[], allocations: readonly
       case 'waste': return { use: 'waste' };
       case 'receipt': case 'purchase': return row.cost === null ? { use: 'donated', bringsBack: 'average' } : { use: 'count' };
       case 'audit': return { use: 'count', bringsBack: 'average' };
+      case PURCHASE_RETURN_TYPE: return { use: 'count', takesBack: receiptRows.get(row.returnOf ?? 0) ?? [] };
       default: return { use: 'count' };
     }
   };

@@ -16,8 +16,8 @@ import { netLineUnitPrice } from '../../lib/transactions/stockUnitPrice.js';
  * قاعده نام پیشین را نگه می‌دارد و در بررسی سلامت فهرست می‌شود.
  */
 
-/** نوع‌هایی که طرف حساب دارند: فروش (فاکتور، پیش‌فاکتور، برگشت از فروش) و خرید (رسید، خرید) */
-export const PARTY_DOCUMENT_TYPES = ['invoice', 'proforma', 'return', 'receipt', 'purchase'] as const;
+/** نوع‌هایی که طرف حساب دارند: فروش (فاکتور، پیش‌فاکتور، برگشت از فروش) و خرید (رسید، خرید، برگشت از خرید) */
+export const PARTY_DOCUMENT_TYPES = ['invoice', 'proforma', 'return', 'receipt', 'purchase', 'purchase_return'] as const;
 
 export function documentHasParty(docType: string | null | undefined): boolean {
   return (PARTY_DOCUMENT_TYPES as readonly string[]).includes(String(docType ?? ''));
@@ -160,11 +160,11 @@ export async function returnInvoicePartyId(tx: DbExecutor, invoiceId: number): P
   return row?.partyId ?? undefined;
 }
 
-/** برگشت با فاکتور مرجعِ دارای طرف حساب به طرف حساب دیگری ثبت نمی‌شود (۴۲۲ `RETURN_PARTY_MISMATCH`) */
+/** برگشت (از فروش یا از خرید) با سند مرجعِ دارای طرف حساب به طرف حساب دیگری ثبت نمی‌شود (۴۲۲ `RETURN_PARTY_MISMATCH`) */
 export async function assertReturnPartyOfInvoice(tx: DbExecutor, invoiceId: number, partyId: number | null): Promise<void> {
   const invoiceParty = await returnInvoicePartyId(tx, invoiceId);
   if (invoiceParty !== undefined && invoiceParty !== partyId) {
-    throw new ValidationError('طرف حساب برگشت از فروش باید همان طرف حساب فاکتور مرجع باشد.', undefined, 'RETURN_PARTY_MISMATCH');
+    throw new ValidationError('طرف حساب برگشت باید همان طرف حساب سند مرجع باشد.', undefined, 'RETURN_PARTY_MISMATCH');
   }
 }
 
@@ -216,7 +216,7 @@ export async function findUnlinkedPartyDocuments(executor: DbExecutor = orm): Pr
 }
 
 const TYPE_LABEL: Record<string, string> = {
-  invoice: 'فاکتور فروش', proforma: 'پیش‌فاکتور', return: 'برگشت از فروش', receipt: 'رسید خرید', purchase: 'فاکتور خرید',
+  invoice: 'فاکتور فروش', proforma: 'پیش‌فاکتور', return: 'برگشت از فروش', receipt: 'رسید خرید', purchase: 'فاکتور خرید', purchase_return: 'برگشت از خرید',
 };
 
 export function buildUnlinkedPartyDocumentHealthTest(entries: UnlinkedPartyDocument[]): HealthCheckTestResult {

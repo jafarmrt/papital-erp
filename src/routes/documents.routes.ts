@@ -120,7 +120,7 @@ const dueDateInput = z.union([z.string().max(20), z.null()]);
 export const documentCreateSchema = z.object({
   body: z.object({
     // v9.0.238 (TD-770، تصمیم ت۲ الف): انتقال بین انبارها فقط از transfers.routes.ts (TD-489)
-    docType: z.enum(['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'audit', 'remittance', 'waste'], {
+    docType: z.enum(['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'purchase_return', 'audit', 'remittance', 'waste'], {
       error: (issue) => issue.input === 'transfer'
         ? 'انتقال بین انبارها فقط از صفحه «انتقال بین انبارها» ثبت می‌شود'
         : 'نوع سند نامعتبر است'
@@ -149,7 +149,7 @@ export const documentCreateSchema = z.object({
     dueDate: dueDateInput.optional(),
     // v10.1.37 (N-01, TD-1283): the remittance's recipient personnel (remittance only, checked in the service)
     recipientPersonnelId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
-    // v7.0.81 (TD-230): فاکتور فروش اصلی سند برگشت از فروش
+    // v7.0.81 (TD-230): فاکتور فروش اصلی سند برگشت از فروش؛ v12: رسید یا فاکتور خرید برای برگشت از خرید
     returnOfDocumentId: z.union([z.number().int().positive(), z.string().regex(/^[1-9]\d*$/), z.null()]).optional(),
     vatPercent: vatPercentInput,
     vatAmount: vatAmountInput,
@@ -249,7 +249,7 @@ export const documentUpdateSchema = z.object({
   }).passthrough()
 }).passthrough();
 
-const DOCUMENT_LIST_TYPES = ['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'audit', 'transfer', 'remittance', 'waste'] as const;
+const DOCUMENT_LIST_TYPES = ['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'purchase_return', 'audit', 'transfer', 'remittance', 'waste'] as const;
 
 export const paramsRefSchema = z.object({
   params: z.object({
@@ -272,7 +272,7 @@ export const paramsDocIdSchema = z.object({
 
 export const nextRefQuerySchema = z.object({
   query: z.object({
-    type: z.enum(['receipt', 'production_receipt', 'invoice', 'proforma', 'return', 'audit', 'transfer', 'remittance', 'waste'], {
+    type: z.enum(DOCUMENT_LIST_TYPES, {
       message: 'نوع سند نامعتبر است'
     })
   }).passthrough()

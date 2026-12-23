@@ -1,6 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { PeriodBucket, ReportRange } from '../../lib/reports/reportPeriods.js';
 import type { PurchaseDimension, PurchaseReportFilters } from '../../lib/reports/purchaseReport.js';
+import { PURCHASE_RETURN_TYPE } from '../../lib/transactions/correctedRowTypes.js';
 import { countedDocumentsCte, countedLine, standsOnItsDay } from './countedDocuments.js';
 
 /**
@@ -18,6 +19,8 @@ import { countedDocumentsCte, countedLine, standsOnItsDay } from './countedDocum
  *   a month never shows the price of other goods.
  * - v12: a receipt voided after its day was locked stays there and is taken back on the day of the void (`countedDocuments.ts`):
  *   that row has `sign` -1, its amounts are `voided_*` and part of `net`, and the average price takes it by the same rule.
+ * - v12: goods that went back to the supplier (`purchase_return`) count on their own day with `sign` -1 in columns of their own
+ *   (`return_*`, part of `net`), at what they were bought for. The average price is that of the goods bought and never takes them.
  */
 
 export interface PurchaseScope extends PurchaseReportFilters {
@@ -33,11 +36,12 @@ const inRange = (date: SQL, range: ReportRange): SQL => sql`(${date} >= ${range.
 /** سندهای بازه با پالایه تأمین‌کننده، پیش از پالایه ارز */
 function baseDocsCte(scope: PurchaseScope): SQL {
   const where = scope.partyId ? sql`WHERE b.party_id = ${scope.partyId}` : sql``;
-  return sql`${countedDocumentsCte(scope.range, ['receipt', 'purchase'])},
+  return sql`${countedDocumentsCte(scope.range, ['receipt', 'purchase', PURCHASE_RETURN_TYPE])},
   purchase_base AS (
     SELECT b.* FROM (
-      SELECT d.id, cd.day, cd.sign, cd.voided, cd.later,
-             CASE WHEN ${inRange(sql`d.date`, scope.range)} THEN d.date::date END AS receipt_day,
+      SELECT d.id, cd.day, cd.voided, cd.later, (d.type = ${PURCHASE_RETURN_TYPE}) AS returned,
+             CASE WHEN d.type = ${PURCHASE_RETURN_TYPE} THEN -cd.sign ELSE cd.sign END AS sign,
+             CASE WHEN d.type <> ${PURCHASE_RETURN_TYPE} AND ${inRange(sql`d.date`, scope.range)} THEN d.date::date END AS receipt_day,
              COALESCE(d.party_id, (
                SELECT c.id FROM customers c
                 WHERE c.is_deleted = 0 AND c.name = btrim(COALESCE(d.buyer_name, ''))
@@ -116,7 +120,7 @@ export function purchaseFactsCte(scope: PurchaseScope): SQL {
   ${correctionsCte(scope)},
   ${bucketsCte(scope.buckets)},
   purchase_facts AS (
-    SELECT pd.id AS doc_id, pd.day, pd.sign, pd.voided, pd.later,
+    SELECT pd.id AS doc_id, pd.day, pd.sign, pd.voided, pd.later, pd.returned,
            CASE WHEN pd.party_id IS NOT NULL THEN 'p' || pd.party_id ELSE 'n' || lower(pd.supplier_name) END AS supplier_key,
            COALESCE(c.name, NULLIF(pd.supplier_name, '')) AS supplier_label,
            pl.item_id, i.name AS item_name, i.code AS item_code, i.unit AS item_unit,
@@ -136,7 +140,7 @@ export function purchaseFactsCte(scope: PurchaseScope): SQL {
       LEFT JOIN purchase_buckets bk ON pd.day BETWEEN bk.from_day AND bk.to_day
     ${lineWhere}
     UNION ALL
-    SELECT NULL::int AS doc_id, pl.day, 1, false, false,
+    SELECT NULL::int AS doc_id, pl.day, 1, false, false, false,
            CASE WHEN pl.party_id IS NOT NULL THEN 'p' || pl.party_id ELSE 'n' || lower(pl.supplier_name) END,
            COALESCE(c.name, NULLIF(pl.supplier_name, '')),
            pl.item_id, i.name, i.code, i.unit, btrim(COALESCE(i.category, '')), bk.key,
@@ -172,17 +176,24 @@ export const PURCHASE_DIMENSION_SQL: Record<PurchaseDimension, PurchaseDimension
   period: { key: sql`COALESCE(f.period_key, '')`, label: sql`NULL::text`, code: sql`NULL::text`, unit: sql`NULL::text` },
 };
 
+const BOUGHT = sql`FILTER (WHERE NOT f.returned AND NOT f.voided)`;
+const RETURNED = sql`FILTER (WHERE f.returned AND NOT f.voided)`;
+const VOIDED = sql`FILTER (WHERE f.voided)`;
+
 /** ستون‌های مبلغ هر گروه (رشته دهدهی، جمع در SQL) */
 export const purchaseAmountColumns = (byPeriod = false): SQL => sql`
-  COUNT(DISTINCT f.doc_id) FILTER (WHERE NOT f.voided)::int AS document_count,
-  COUNT(DISTINCT f.doc_id) FILTER (WHERE f.voided)::int AS voided_count,
+  COUNT(DISTINCT f.doc_id) ${BOUGHT}::int AS document_count,
+  COUNT(DISTINCT f.doc_id) ${RETURNED}::int AS return_count,
+  COUNT(DISTINCT f.doc_id) ${VOIDED}::int AS voided_count,
   COUNT(DISTINCT f.doc_id) FILTER (WHERE f.later)::int AS later_voided_count,
-  COALESCE(SUM(f.qty) FILTER (WHERE NOT f.voided), 0)::text AS quantity,
-  COALESCE(-SUM(f.qty) FILTER (WHERE f.voided), 0)::text AS voided_quantity,
-  COALESCE(SUM(f.gross) FILTER (WHERE NOT f.voided), 0)::text AS gross,
-  COALESCE(SUM(f.discount) FILTER (WHERE NOT f.voided), 0)::text AS discount,
+  COALESCE(SUM(f.qty) ${BOUGHT}, 0)::text AS quantity,
+  COALESCE(SUM(f.qty) ${RETURNED}, 0)::text AS return_quantity,
+  COALESCE(SUM(f.sign * f.qty) ${VOIDED}, 0)::text AS voided_quantity,
+  COALESCE(SUM(f.gross) ${BOUGHT}, 0)::text AS gross,
+  COALESCE(SUM(f.discount) ${BOUGHT}, 0)::text AS discount,
   COALESCE(SUM(f.correction), 0)::text AS correction,
-  COALESCE(SUM(f.net) FILTER (WHERE f.voided), 0)::text AS voided_amount,
+  COALESCE(-SUM(f.net) ${RETURNED}, 0)::text AS return_amount,
+  COALESCE(SUM(f.net) ${VOIDED}, 0)::text AS voided_amount,
   COALESCE(SUM(${byPeriod ? sql`f.period_price_net` : sql`f.price_net`}), 0)::text AS price_net,
   COALESCE(SUM(${byPeriod ? sql`f.period_price_qty` : sql`f.price_qty`}), 0)::text AS price_quantity,
   COALESCE(SUM(f.net), 0)::text AS net`;

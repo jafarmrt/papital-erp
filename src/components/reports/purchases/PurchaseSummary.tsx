@@ -37,7 +37,8 @@ export function PurchaseSummary({ report, money }: { report: PurchaseReport; mon
         />
         <Card title="مبلغ ناخالص" value={money.format(totals.gross) + unit}
           hint={Number(totals.correction) === 0 ? 'پیش از تخفیف سطرها' : `پیش از تخفیف سطرها و ${money.format(totals.correction)} اصلاح بها`} />
-        <Card title="تعداد سند خرید" value={formatPersianNumber(totals.documentCount)} />
+        <Card title="تعداد سند خرید" value={formatPersianNumber(totals.documentCount)}
+          hint={totals.returnCount > 0 ? `${formatPersianNumber(totals.returnCount)} برگشت از خرید: ${money.format(totals.returnAmount)}${unit}` : undefined} />
         {totals.quantity !== null ? (
           <Card title="مقدار خریدشده" value={formatPersianNumber(totals.quantity, 4)} hint={`میانگین بها ${money.format(totals.averageUnitPrice)}`} />
         ) : (
@@ -46,7 +47,7 @@ export function PurchaseSummary({ report, money }: { report: PurchaseReport; mon
       </div>
       <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl px-4 py-2 border border-slate-200/70 dark:border-slate-700/70">
         رسید و سند خرید قطعی به تاریخ خود سند، بی سندهای باطل‌شده (جز آنچه پس از قفل حساب‌ها باطل شده)؛ پیش‌فاکتور و پیش‌نویس خرید شمرده نمی‌شوند. کالای اهدایی فقط در مقدار
-        می‌آید و برنامه سند برگشت از خرید ندارد. قیمتی که بعد از ورود کالا اصلاح شده در ماه خود اصلاح در خرید خالص آمده است.
+        می‌آید. کالایی که به تأمین‌کننده برگشته، به تاریخ برگشت و با بهای خرید خودش از خرید خالص کم شده است. قیمتی که بعد از ورود کالا اصلاح شده در ماه خود اصلاح در خرید خالص آمده است.
         {comparison && ` ${REPORT_COMPARE_LABELS[comparison.mode]}: ${rangeLabel(comparison.range)}`}
       </p>
       <LockedVoidNote voided={totals} effect={money.format(totals.voidedAmount) + unit} />

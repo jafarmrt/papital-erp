@@ -1,6 +1,6 @@
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import type { PriceShareUse } from '../../lib/accounting/priceShare.js';
-import { KARDEX_WAC_TOLERANCE, createKardexReplayer, valueLeftBehind, type KardexReplayRow } from './kardexReplay.js';
+import { KARDEX_WAC_TOLERANCE, costBackToSupplier, createKardexReplayer, valueLeftBehind, type KardexReplayRow } from './kardexReplay.js';
 
 /**
  * v12: where the difference of a purchase price belongs. When the price of a receipt is corrected later, a part of its goods
@@ -23,6 +23,8 @@ export interface PriceFlowRow extends KardexReplayRow {
    * goods found at a count, donated goods).
    */
   bringsBack?: readonly number[] | 'average';
+  /** Goods that go back to their supplier: the rows they had come in with, whose cost they take with them */
+  takesBack?: readonly number[];
   /** The goods stay for good: a released allocation is not taken back, as the void of a return does */
   forGood?: boolean;
   /** Rials: what the corrections made the cost of a receipt line, or `null` for a line without a price; absent for a row that keeps its own cost */
@@ -128,6 +130,13 @@ function playKardex(rows: readonly PriceFlowRow[], costs: ReadonlyMap<number, Fi
     const quantity = fin(row.quantity);
     if (move === 'out') {
       outgoing.set(row.id, { use: row.use, quantity, cost: quantity.multiply(average), left: quantity, open: quantity });
+    } else if (move === 'supplierReturn') {
+      // at the right cost of the receipt they go back from, by the rule of the engine
+      const parts = (row.takesBack ?? []).flatMap(id => incoming.get(id) ?? []);
+      const received = parts.reduce((sum, part) => sum.add(part.quantity), fin(0));
+      const back = costBackToSupplier(balance, average, quantity, received.isPositive() ? costOf(parts).divide(received, SCALE) : row.unitPrice ?? 0);
+      outgoing.set(row.id, { use: row.use, quantity, cost: quantity.multiply(back.unitCost), left: quantity, open: quantity });
+      average = back.average;
     } else if (move === 'in') {
       const parts = incomingOf(row, quantity);
       incoming.set(row.id, parts);

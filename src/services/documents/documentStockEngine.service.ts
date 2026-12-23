@@ -11,7 +11,7 @@ import { domainEventBus } from '../events/domainEventBus.js';
 import { DomainEventType } from '../events/domainEvents.js';
 import { OutboxService } from '../events/outboxService.js';
 import { ItemWarehouseStockService } from '../inventory/itemWarehouseStock.service.js';
-import { averageWithGoodsBack, valueLeftBehind } from '../inventory/kardexReplay.js';
+import { averageWithGoodsBack, costBackToSupplier, valueLeftBehind } from '../inventory/kardexReplay.js';
 import { assertStockMovementDate } from '../inventory/stockMovementDate.js';
 import type { DbClient } from './types.js';
 
@@ -33,6 +33,12 @@ export interface ApplyStockMovementParams {
    * کاربر را بررسی کرده‌اند true می‌دهند؛ هرگز از بدنه درخواست خوانده نمی‌شود.
    */
   allowBackdate?: boolean;
+  /**
+   * v12: goods that go back to their supplier (`purchase_return`): what a unit of them cost when it came in, in rials. They
+   * leave at it and the average of the goods that stay follows (`costBackToSupplier`); every other outgoing row leaves at the
+   * average.
+   */
+  costToSupplier?: DecimalValue;
 }
 
 export interface ApplyStockReversalParams {
@@ -78,7 +84,7 @@ export class DocumentStockEngine {
     tx: DbClient,
     params: ApplyStockMovementParams
   ): Promise<{ transactionId: number }> {
-    const { itemId, documentId, inOut, quantity, price, date, documentType, documentRef, user, targetLoc, notes, allowBackdate } = params;
+    const { itemId, documentId, inOut, quantity, price, date, documentType, documentRef, user, targetLoc, notes, allowBackdate, costToSupplier } = params;
     // v11 phase 6.1a (S10): the quantity is rounded once to the column's 4 decimals and both the Kardex row and its value
     // use that quantity; before, 1.23456 was stored as 1.2346 but valued unrounded, and 0.00001 became a row of 0.0000 worth
     // 0.011 (now it is refused below, as zero)
@@ -154,8 +160,13 @@ export class DocumentStockEngine {
     // جز کسری انبارگردانی و کاهش موجودی از ورود اکسل (documentType = 'audit') که با بهای صفر ثبت می‌شوند تا
     // اصلاح شمارش قفل نشود.
     let txUnitPrice: FinancialDecimal = priceDec;
+    let newWAC = currentItemWac;
     if (inOut === 'out') {
-      if (currentItemWac.isPositive()) {
+      if (currentItemWac.isPositive() && costToSupplier !== undefined) {
+        const back = costBackToSupplier(oldTotalStock, currentItemWac, qty, costToSupplier);
+        txUnitPrice = back.unitCost.round(4);
+        newWAC = back.average.round(4);
+      } else if (currentItemWac.isPositive()) {
         txUnitPrice = currentItemWac;
       } else if (documentType === STOCK_COUNT_DOCUMENT_TYPE) {
         txUnitPrice = fin(0);
@@ -184,7 +195,7 @@ export class DocumentStockEngine {
       documentType,
       documentRef: String(documentRef),
       createdBy: user,
-      notes: notes || (inOut === 'out' && !priceDec.equals(txUnitPrice) && priceDec.isPositive() ? `قیمت فروش: ${priceDec.toString()}` : ''),
+      notes: notes || (inOut === 'out' && costToSupplier === undefined && !priceDec.equals(txUnitPrice) && priceDec.isPositive() ? `قیمت فروش: ${priceDec.toString()}` : ''),
       location: finalTargetLoc,
       isDeleted: 0,
     }).returning({ id: transactions.id });
@@ -201,7 +212,6 @@ export class DocumentStockEngine {
     const after = await ItemWarehouseStockService.getStockSnapshot(tx, itemId);
     const newTotalStock = after.total;
 
-    let newWAC = currentItemWac;
     if (inOut === 'in') {
       newWAC = FinancialMath.calculateWAC(oldTotalStock, newWAC, qty, priceDec);
     }

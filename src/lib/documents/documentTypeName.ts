@@ -16,6 +16,7 @@ export const DOCUMENT_TYPE_NAMES: Readonly<Record<string, string>> = Object.free
   waste: 'سند ضایعات',
   audit: 'سند انبارگردانی',
   transfer: 'حواله انتقال',
+  purchase_return: 'برگشت از خرید',
 });
 
 export function documentTypeName(docType: string | null | undefined): string {

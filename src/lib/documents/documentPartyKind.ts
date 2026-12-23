@@ -14,6 +14,7 @@ const DOCUMENT_PARTY_SIDES: Readonly<Record<string, DocumentPartySide>> = Object
   return: 'customer',
   receipt: 'supplier',
   purchase: 'supplier',
+  purchase_return: 'supplier',
 });
 
 export function documentPartySide(docType: string | null | undefined): DocumentPartySide | null {

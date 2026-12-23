@@ -3,6 +3,9 @@
 /** The document types whose lines have a purchase price */
 export const PURCHASE_CORRECTION_TYPES: readonly string[] = ['receipt', 'purchase'];
 
+/** Goods of such a document that went back to the supplier: a document of its own, and the `document_type` of its Kardex rows */
+export const PURCHASE_RETURN_TYPE = 'purchase_return';
+
 /** A stock count: the goods it found without a cost get their first cost by the same correction, owed to nobody */
 export const COUNT_DOCUMENT_TYPE = 'audit';
 export const PRICE_CORRECTION_TYPES: readonly string[] = [...PURCHASE_CORRECTION_TYPES, COUNT_DOCUMENT_TYPE];
