@@ -170,8 +170,10 @@ export function projectProfitSearch(params: Partial<ProjectProfitParams> & { exp
 
 export const isZeroAmount = (value: string): boolean => Number(value) === 0;
 
-/** what a reader must know before trusting the figures of a project */
-export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'finished' | 'products' | 'gap'>): string[] {
+const inRials = (value: string): string => `${formatPersianNumber(value, 0)} ریال`;
+
+/** what a reader must know before trusting the figures of a project; the screen writes the amount in its own unit */
+export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'finished' | 'products' | 'gap'>, amountText: (value: string) => string = inRials): string[] {
   const { notes } = row;
   const list: string[] = [];
   // a project counts as finished by its status too, so the units it still owes the stock are named
@@ -186,17 +188,62 @@ export function projectProfitWarnings(row: Pick<ProjectProfitRow, 'notes' | 'fin
     list.push(`فاکتور ارزی بی نرخ تبدیل در فروش این پروژه نیست: ${notes.unratedInvoices.map(formatPersianCode).join('، ')}.`);
   }
   if (!isZeroAmount(notes.withdrawnByHand)) {
-    list.push(`با سند دستی ${formatPersianNumber(notes.withdrawnByHand, 0)} ریال از «کالای در جریان ساخت» این پروژه برداشته شده است. این مبلغ از هزینهٔ پروژه کم نشده است.`);
+    list.push(`با سند دستی ${amountText(notes.withdrawnByHand)} از «کالای در جریان ساخت» این پروژه برداشته شده است. این مبلغ از هزینهٔ پروژه کم نشده است.`);
   }
   return list;
 }
 
-/** the choices of the list, for the print and the Excel file */
+/** what the figures leave out or estimate, under every project */
+export function projectProfitExplanations(row: Pick<ProjectProfitRow, 'sales'>): string[] {
+  return [
+    'کارمزد فقط همان است که با نام این پروژه ثبت شده است؛ حقوق ثابت، عیدی و بیمه در هزینهٔ پروژه نیست.',
+    'مبلغ فروش پس از کسر تخفیف و برگشت است و مالیات و هزینهٔ ارسال در آن نیست.',
+    ...(isZeroAmount(row.sales.estimated) ? [] : [
+      'فروش از انبار برآورد است: فاکتوری که نام پروژه ندارد، به پای کالایی نوشته می‌شود که زودتر وارد انبار شده است. با پر کردن خانهٔ «پروژه» در فاکتور، این عدد دقیق می‌شود.',
+    ]),
+  ];
+}
+
+export interface ProjectCostLine {
+  label: string;
+  amount: string;
+  /** for one unit, when the project made a single product and its cost is whole */
+  perUnit: string | null;
+  strong?: true;
+}
+
+/** the product and quantity a cost of one unit stands for: a finished project that delivered one product alone */
+export function projectSingleProduct(row: Pick<ProjectProfitRow, 'products'>): ProjectProfitProduct | null {
+  const made = row.products.filter(product => fin(product.delivered).isPositive());
+  return made.length === 1 && made[0].unitCost ? made[0] : null;
+}
+
+/** the lines of the cost, down to the two totals; a kind of cost the project does not have is left out */
+export function projectCostLines(row: Pick<ProjectProfitRow, 'cost' | 'products' | 'finished'>): ProjectCostLine[] {
+  const { cost } = row;
+  const single = projectSingleProduct(row);
+  const line = (label: string, amount: string, strong?: true): ProjectCostLine => ({
+    label, amount, perUnit: single && fin(amount).divide(single.delivered, 4).toString(), ...(strong ? { strong } : {}),
+  });
+  const total = single
+    ? `بهای ${formatPersianNumber(single.delivered, 4)} ${single.unit ?? 'واحد'}`
+    : row.finished ? 'هزینهٔ پروژه' : 'هزینه تا امروز';
+  return [
+    line('مواد مصرف‌شده', cost.materials),
+    ...(isZeroAmount(cost.waste) ? [] : [line('ضایعات مواد', cost.waste)]),
+    line('هزینه‌های ثبت‌شده با نام پروژه', cost.expenses),
+    ...(isZeroAmount(cost.workInProgress) ? [] : [line('ثبت دستی روی «کالای در جریان ساخت»', cost.workInProgress)]),
+    line(`${total}، بی دستمزد`, cost.withoutWages, true),
+    line('دستمزد (کارمزد ثبت‌شده)', cost.wages),
+    line(`${total}، با دستمزد`, cost.withWages, true),
+  ];
+}
+
+/** the choices of the list, for the print and the Excel file; the file is in rials and says so, the print names the unit in its columns */
 export function projectProfitMeta(params: Pick<ProjectProfitParams, 'search' | 'state'>): Array<[string, string]> {
   return [
     ['پروژه‌ها', params.state ? PROJECT_PROFIT_STATE_LABELS[params.state] : 'همه'],
-    ...(params.search.trim() ? [['جستجو', params.search.trim()] as [string, string]] : []),
-    ['مبلغ‌ها', 'ریال'],
+    ...(params.search.trim() ? [['جست‌وجو', params.search.trim()] as [string, string]] : []),
   ];
 }
 
@@ -207,7 +254,7 @@ export function projectProfitSheet(report: ProjectProfitReport, params: Pick<Pro
   return {
     name: PROJECT_PROFIT_TITLE,
     title: PROJECT_PROFIT_TITLE,
-    meta: projectProfitMeta(params),
+    meta: [...projectProfitMeta(params), ['مبلغ‌ها', 'ریال']],
     columns: [
       'کد پروژه', 'پروژه', 'مشتری', 'وضعیت', 'مواد', 'ضایعات', 'هزینه‌های ثبت‌شده', 'ثبت دستی در جریان ساخت', 'هزینه بی دستمزد', 'کارمزد', 'هزینه با دستمزد',
       'فروش فاکتورهای پروژه', 'فروش از انبار (برآورد)', 'جمع فروش', 'سود بی دستمزد', 'سود با دستمزد', 'توضیح',
@@ -217,7 +264,7 @@ export function projectProfitSheet(report: ProjectProfitReport, params: Pick<Pro
       amount(row.cost.materials), amount(row.cost.waste), amount(row.cost.expenses), amount(row.cost.workInProgress), amount(row.cost.withoutWages),
       amount(row.cost.wages), amount(row.cost.withWages),
       amount(row.sales.linked), amount(row.sales.estimated), amount(row.sales.total), amount(row.profit?.withoutWages), amount(row.profit?.withWages),
-      [...(row.gap ? [PROJECT_PROFIT_GAP_LABELS[row.gap]] : []), ...projectProfitWarnings(row)].join(' '),
+      [...(row.gap ? [`${PROJECT_PROFIT_GAP_LABELS[row.gap]}.`] : []), ...projectProfitWarnings(row)].join(' '),
     ]),
     totals: [
       'جمع', '', '', '', '', '', '', '', amount(report.totals.cost.withoutWages), amount(report.totals.wages), amount(report.totals.cost.withWages),
@@ -231,7 +278,7 @@ export function projectProfitProductSheet(report: ProjectProfitReport, params: P
   return {
     name: 'محصول‌ها',
     title: 'محصول‌های هر پروژه',
-    meta: projectProfitMeta(params),
+    meta: [...projectProfitMeta(params), ['مبلغ‌ها', 'ریال']],
     columns: [
       'کد پروژه', 'پروژه', 'کد کالا', 'کالا', 'واحد', 'برنامه', 'واردشده به انبار', 'فروش با فاکتور پروژه', 'فروش از انبار (برآورد)', 'ضایعات', 'خروج دیگر', 'مانده در انبار',
       'بهای هر واحد بی دستمزد', 'بهای هر واحد با دستمزد', 'مبلغ فروش', 'سود بی دستمزد', 'سود با دستمزد',

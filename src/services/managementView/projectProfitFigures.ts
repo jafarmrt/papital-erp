@@ -67,7 +67,7 @@ export function netSales(lines: readonly SalesLine[]): Map<string, NetSale> {
   return sales;
 }
 
-function useOf(row: ItemMovement, sales: Map<string, NetSale>): StockUse {
+function kindOfUse(row: ItemMovement, sales: Map<string, NetSale>): StockUse {
   const kind = row.documentKind ?? '';
   if (row.type === 'in') {
     return kind === 'production_receipt' && row.documentProjectId !== null ? { kind: 'delivery', projectId: row.documentProjectId } : { kind: 'arrival' };
@@ -93,7 +93,7 @@ export function stockMovementsOf(rows: readonly ItemMovement[], sales: Map<strin
       returns.push(row);
       continue;
     }
-    const movement: StockMovement = { id: row.id, day: row.day, quantity: row.quantity, use: useOf(row, sales) };
+    const movement: StockMovement = { id: row.id, day: row.day, quantity: row.quantity, use: kindOfUse(row, sales) };
     movements.push(movement);
     if (row.type === 'out' && row.documentId !== null && takesProjectLink(row.documentKind)) {
       soldRows.set(row.documentId, [...(soldRows.get(row.documentId) ?? []), movement]);
