@@ -190,12 +190,11 @@ describe('where the goods of a project went', () => {
   });
 
   it('counts the goods of several projects that can still be there together', () => {
-    const third = [made(1, 10), made(1, 10, Q), sold(2, 15, 101), made(3, 10, 3), issued(4, 5), issued(5, 5, 'remittance', Q)];
-    expect([P, Q, 3].map(id => Number(matchProjectStock(third).get(id)?.sentBack))).toEqual([5, 0, 0]);
-    const rows = [made(1, 10), made(1, 10, Q), sold(2, 15, 101), bought(3, 10), issued(4, 5), issued(5, 5, 'remittance', Q)];
-    const back = [P, Q].map(id => Number(matchProjectStock(rows).get(id)?.sentBack));
-    // five of the twenty were left when ten were bought
-    expect(back).toEqual([5, 0]);
+    // five of the twenty were left when ten more came in, of a third project or bought
+    for (const later of [made(3, 10, 3), bought(3, 10)]) {
+      const rows = [made(1, 10), made(1, 10, Q), sold(2, 15, 101), later, issued(4, 5), issued(5, 5, 'remittance', Q)];
+      expect([P, Q, 3].map(id => Number(matchProjectStock(rows).get(id)?.sentBack ?? 0))).toEqual([5, 0, 0]);
+    }
   });
 
   it('takes an invoice of the project without a rial amount off its own goods, and as no sale', () => {
