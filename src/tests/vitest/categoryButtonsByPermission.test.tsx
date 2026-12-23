@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { CategoriesTab } from '../../components/settings/CategoriesTab';
 import type { Category } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 // v10.0.77 (TD-1163): the categories tab opens with products.create, but editing needs products.edit and deleting
 // products.delete; the row buttons used to show to every reader of the tab.
@@ -13,7 +14,7 @@ vi.mock('../../contexts/AuthContext', () => ({
 const categories = [{ id: 7, name: 'انگشتر', type: 'product', defaultUnit: 'عدد' }] as unknown as Category[];
 
 function renderTab() {
-  render(<CategoriesTab categories={categories} onOpenCreateModal={vi.fn()} onOpenEditModal={vi.fn()} onDeleteCategory={vi.fn()} />);
+  render(<CategoriesTab read={READ_OK} categories={categories} onOpenCreateModal={vi.fn()} onOpenEditModal={vi.fn()} onDeleteCategory={vi.fn()} />);
 }
 
 afterEach(() => {

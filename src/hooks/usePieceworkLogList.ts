@@ -8,6 +8,7 @@ import { errorMessageOf, getTodayJalaliDate } from '../utils';
 import {
   WORK_LOG_PAGE_SIZE, jalaliMonthRange, workLogListQuery, type WorkLogPage, type WorkLogSummary
 } from '../lib/piecework/workLogList';
+import { readStateOf } from '../lib/readState';
 
 /**
  * v9.0.330 (TD-811، B12P-08): فهرست کارکرد صفحه کارمزدی از سرور، یک صفحه با فیلترهای SQL، و کارت‌ها و «هزینه پروژه‌ها»
@@ -72,7 +73,7 @@ export function usePieceworkLogList() {
     },
     refetchOnMount: 'always',
   });
-  const summary = summaryQuery.isError ? EMPTY_SUMMARY : (summaryQuery.data ?? EMPTY_SUMMARY);
+  const summary = summaryQuery.data ?? EMPTY_SUMMARY;
 
   /** هر فیلتر تازه فهرست را از صفحه نخست نشان می‌دهد */
   const resettingPage = <T,>(set: (value: T) => void) => (value: T) => {
@@ -88,6 +89,8 @@ export function usePieceworkLogList() {
     logsPageCount: Math.max(1, Math.ceil(logPage.total / (logPage.limit || WORK_LOG_PAGE_SIZE))),
     setLogsPage: setPage,
     logsLoading: loading,
+    logsRead: readStateOf(listQuery),
+    logSummaryRead: readStateOf(summaryQuery),
     logSummary: summary,
     selectedPersonnelFilter: personnelFilter,
     setSelectedPersonnelFilter: resettingPage(setPersonnelFilter),

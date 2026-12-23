@@ -23,6 +23,7 @@ import { WorkflowDefinitionList } from '../../components/workflow/WorkflowDefini
 import { WorkflowEntityTypeField } from '../../components/workflow/WorkflowEntityTypeField';
 import { workflowDeactivationRefusal, workflowEntityTypeChangeRefusal } from '../../lib/workflow/workflowLifecycle';
 import type { WorkflowDefinitionSummary } from '../../hooks/queries/useWorkflowLifecycle';
+import { READ_OK } from './helpers/readStates';
 
 // TD-1229 (D-06 part A): the workflow page had no way to turn a workflow on or off or to archive it, and the designer
 // never sent the record type it showed.
@@ -64,7 +65,7 @@ describe('workflow definition card (TD-1229)', () => {
 
 describe('workflow definition list (TD-1229)', () => {
   it('keeps archived workflows out of the main list and shows them under the archive toggle', () => {
-    render(withQuery(<WorkflowDefinitionList isLoading={false} onCreate={vi.fn()} onEdit={vi.fn()} onHistory={vi.fn()}
+    render(withQuery(<WorkflowDefinitionList read={READ_OK} isLoading={false} onCreate={vi.fn()} onEdit={vi.fn()} onHistory={vi.fn()}
       definitions={[def({ id: 1, title: 'گردش جاری' }), def({ id: 2, title: 'کنارگذاشته', isActive: 0, isArchived: 1 })]} />));
     expect(screen.getByText('گردش جاری')).toBeTruthy();
     expect(screen.queryByText('کنارگذاشته')).toBeNull();
@@ -77,7 +78,7 @@ describe('workflow definition list (TD-1229)', () => {
     fetchJson
       .mockRejectedValueOnce(new ApiError(ACTIVE_EXISTS_MESSAGE, 'WF_ACTIVE_DEFINITION_EXISTS', 409))
       .mockResolvedValueOnce({ success: true, data: { changed: true, replaced: { id: 1, title: 'قدیمی' } } });
-    render(withQuery(<WorkflowDefinitionList isLoading={false} onCreate={vi.fn()} onEdit={vi.fn()} onHistory={vi.fn()}
+    render(withQuery(<WorkflowDefinitionList read={READ_OK} isLoading={false} onCreate={vi.fn()} onEdit={vi.fn()} onHistory={vi.fn()}
       definitions={[def({ id: 9, title: 'تازه', isActive: 0 })]} />));
     fireEvent.click(screen.getByText('فعال کردن'));
     await waitFor(() => expect(fetchJson).toHaveBeenCalledTimes(2));
@@ -88,7 +89,7 @@ describe('workflow definition list (TD-1229)', () => {
   });
 
   it('refuses to turn off the purchase requisition workflow without calling the server', async () => {
-    render(withQuery(<WorkflowDefinitionList isLoading={false} onCreate={vi.fn()} onEdit={vi.fn()} onHistory={vi.fn()}
+    render(withQuery(<WorkflowDefinitionList read={READ_OK} isLoading={false} onCreate={vi.fn()} onEdit={vi.fn()} onHistory={vi.fn()}
       definitions={[def({ entityType: 'purchase_requisition' })]} />));
     fireEvent.click(screen.getByText('غیرفعال کردن'));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(workflowDeactivationRefusal('purchase_requisition')));
@@ -98,7 +99,7 @@ describe('workflow definition list (TD-1229)', () => {
 
   it('hides every switch button from a user without workflow.admin', () => {
     holdsSwitch.value = false;
-    render(withQuery(<WorkflowDefinitionList isLoading={false} onCreate={vi.fn()} onEdit={vi.fn()} onHistory={vi.fn()}
+    render(withQuery(<WorkflowDefinitionList read={READ_OK} isLoading={false} onCreate={vi.fn()} onEdit={vi.fn()} onHistory={vi.fn()}
       definitions={[def(), def({ id: 3, isActive: 0 })]} />));
     expect(screen.queryByText('غیرفعال کردن')).toBeNull();
     expect(screen.queryByText('فعال کردن')).toBeNull();

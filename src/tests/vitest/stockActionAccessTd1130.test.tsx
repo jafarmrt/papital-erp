@@ -30,6 +30,7 @@ import { useInventoryAuditActionAccess } from '../../hooks/inventoryAudit/useSto
 import { InventoryAuditHeader } from '../../components/inventory/InventoryAuditHeader';
 import { WarehouseTransfersListTab } from '../../components/inventory/WarehouseTransfersListTab';
 import TransfersPage from '../../pages/TransfersPage';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(() => { cleanup(); granted.clear(); });
 
@@ -50,7 +51,7 @@ function AuditButtons() {
         onOpenRebuild={access.canRebuild ? noop : undefined}
         onOpenTransfer={access.canTransfer ? noop : undefined}
       />
-      <WarehouseTransfersListTab
+      <WarehouseTransfersListTab read={READ_OK}
         transfersLoading={false}
         transfers={[{ id: 5, refNumber: 'TR-5', date: '2026-10-01', items: [] } as never]}
         handleViewTransfer={noop}

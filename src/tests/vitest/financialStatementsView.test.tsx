@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { IncomeStatementView } from '../../components/accounting/reports/IncomeStatementView';
 import { BalanceSheetView } from '../../components/accounting/reports/BalanceSheetView';
 import type { BalanceSheetReport, IncomeStatementReport } from '../../lib/accounting/financialStatements';
+import { READ_OK } from './helpers/readStates';
 
 /**
  * v9.0.114 (TD-563، B03-21): صورت سود و زیان و ترازنامه کلیدهای پاسخ سرور را می‌خوانند.
@@ -46,7 +47,7 @@ const balanceSheet: BalanceSheetReport = {
 
 describe('financial statements read the server keys (TD-563)', () => {
   it('income statement: revenue total, a 31% net margin in Persian digits and the expense rows', () => {
-    render(<IncomeStatementView incomeStatement={incomeStatement} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
+    render(<IncomeStatementView read={READ_OK} incomeStatement={incomeStatement} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
     const revenueHeader = screen.getByText('درآمد فروش و خدمات (الف)').parentElement!;
     expect(revenueHeader.textContent).toContain('۱٬۰۰۰٬۰۰۰٬۰۰۰');
     expect(screen.getByText('حاشیه سود خالص:').parentElement!.textContent).toContain('۳۱٪');
@@ -58,7 +59,7 @@ describe('financial statements read the server keys (TD-563)', () => {
   });
 
   it('income statement: other income and the exchange loss stand after the operating profit, not in the gross profit', () => {
-    const { container } = render(<IncomeStatementView incomeStatement={incomeStatement} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
+    const { container } = render(<IncomeStatementView read={READ_OK} incomeStatement={incomeStatement} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
     const amountOf = (label: string) => screen.getByText(label).parentElement!.textContent;
     expect(amountOf('سود ناخالص (الف - ب)')).toContain('۴۰۰٬۰۰۰٬۰۰۰');
     expect(amountOf('سود عملیاتی (سود ناخالص - ج)')).toContain('۲۵۰٬۰۰۰٬۰۰۰');
@@ -72,18 +73,18 @@ describe('financial statements read the server keys (TD-563)', () => {
   });
 
   it('income statement without revenue shows no margin instead of 0%', () => {
-    render(<IncomeStatementView incomeStatement={{ ...incomeStatement, revenues: [], totalRevenue: 0, netProfit: -150_000_000 }} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
+    render(<IncomeStatementView read={READ_OK} incomeStatement={{ ...incomeStatement, revenues: [], totalRevenue: 0, netProfit: -150_000_000 }} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
     expect(screen.getByText('حاشیه سود خالص:').parentElement!.textContent).not.toContain('٪');
   });
 
   it('income statement with more returns than sales shows no margin instead of a negative one of a profitable period', () => {
-    render(<IncomeStatementView incomeStatement={{ ...incomeStatement, totalRevenue: -20_000_000, netProfit: 980_000_000 }} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
+    render(<IncomeStatementView read={READ_OK} incomeStatement={{ ...incomeStatement, totalRevenue: -20_000_000, netProfit: 980_000_000 }} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
     expect(screen.getByText('حاشیه سود خالص:').parentElement!.textContent).not.toContain('٪');
   });
 
   it('income statement: an answer without the other income shows an empty section', () => {
     const older = { ...incomeStatement, otherIncome: undefined, totalOtherIncome: undefined } as unknown as IncomeStatementReport;
-    render(<IncomeStatementView incomeStatement={older} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
+    render(<IncomeStatementView read={READ_OK} incomeStatement={older} startDate="" endDate="" onPeriodChange={() => {}} onApplyIncomeFilter={() => {}} />);
     const box = screen.getByText('سایر درآمدها و هزینه‌ها (د)').closest('div.border') as HTMLElement;
     expect(within(box).getByText('ثبتی یافت نشد')).toBeTruthy();
     expect(within(box).getByText('۰')).toBeTruthy();
@@ -91,7 +92,7 @@ describe('financial statements read the server keys (TD-563)', () => {
 
   it('balance sheet: says that prepayments stand on the other side only when there are some', () => {
     const show = (over: Partial<BalanceSheetReport>) => render(
-      <BalanceSheetView balanceSheet={{ ...balanceSheet, ...over }} asOfDate="" onAsOfDateChange={() => {}} onApplyBalanceSheetFilter={() => {}} />);
+      <BalanceSheetView read={READ_OK} balanceSheet={{ ...balanceSheet, ...over }} asOfDate="" onAsOfDateChange={() => {}} onApplyBalanceSheetFilter={() => {}} />);
     show({});
     expect(screen.queryByRole('note')).toBeNull();
     cleanup();
@@ -104,7 +105,7 @@ describe('financial statements read the server keys (TD-563)', () => {
   });
 
   it('balance sheet: asset, liability and equity rows and the period profit add up to both totals', () => {
-    const { container } = render(<BalanceSheetView balanceSheet={balanceSheet} asOfDate="" onAsOfDateChange={() => {}} onApplyBalanceSheetFilter={() => {}} />);
+    const { container } = render(<BalanceSheetView read={READ_OK} balanceSheet={balanceSheet} asOfDate="" onAsOfDateChange={() => {}} onApplyBalanceSheetFilter={() => {}} />);
     const text = container.textContent || '';
     expect(text).toContain('۱۰۰۱ - صندوق');
     expect(text).toContain('۲۰۰۱ - ماشین‌آلات');

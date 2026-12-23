@@ -18,6 +18,7 @@ vi.mock('../../components/common/JalaliDateInput', () => ({
 import { FinancialReportsTab } from '../../components/accounting/FinancialReportsTab';
 import { FinancialRatiosView } from '../../components/accounting/reports/FinancialRatiosView';
 import { financialRatiosOf, type FinancialRatiosReport, type RatioAmounts } from '../../lib/accounting/financialRatios';
+import { READ_OK, REPORT_READS_OK } from './helpers/readStates';
 
 afterEach(() => { cleanup(); fetchJson.mockReset(); });
 
@@ -30,7 +31,7 @@ const report = (amounts: Partial<RatioAmounts> = {}, extra: Partial<FinancialRat
   ...financialRatiosOf({ ...AMOUNTS, ...amounts }, 90), periodStart: '2026-03-21', periodEnd: '2026-06-18', currencyBalances: [], ...extra,
 });
 const NOTHING = Object.fromEntries(Object.keys(AMOUNTS).map(key => [key, 0])) as unknown as RatioAmounts;
-const view = (data: FinancialRatiosReport) => render(<FinancialRatiosView ratiosData={data} onFetchFinancialRatios={() => {}} />);
+const view = (data: FinancialRatiosReport) => render(<FinancialRatiosView read={READ_OK} ratiosData={data} onFetchFinancialRatios={() => {}} />);
 const card = (label: string) => screen.getByText(label).closest('.rounded-2xl') as HTMLElement;
 
 // v12: the page of the ratios shows what the server worked out, with the amounts and the days behind it
@@ -77,7 +78,7 @@ describe('the financial ratios page', () => {
     fetchJson.mockResolvedValue({ report: report({}, { currency: 'EUR' }) });
     const nothing = vi.fn(async () => {});
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
-      <FinancialReportsTab accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false}
+      <FinancialReportsTab reads={REPORT_READS_OK} accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false}
         onFetchTrialBalance={nothing} onFetchIncomeStatement={nothing} onFetchBalanceSheet={nothing} onFetchLedger={nothing} onLedgerPageChange={nothing} />
     </MemoryRouter></QueryClientProvider>);
     const asked = () => new URL(String(fetchJson.mock.calls.at(-1)?.[0] ?? '/'), 'http://erp').searchParams.toString();

@@ -3,9 +3,13 @@ import { PieceworkTask } from '../../types';
 import { formatPersianNumber, formatPersianCode } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
+import { ListState } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface PieceworkTasksTabProps {
   tasksList: PieceworkTask[];
+  /** the read behind the list */
+  read: ReadState;
   categoriesList: string[];
   categoryFilter: string;
   onCategoryFilterChange: (cat: string) => void;
@@ -25,6 +29,7 @@ interface PieceworkTasksTabProps {
 
 export function PieceworkTasksTab({
   tasksList,
+  read,
   categoriesList,
   categoryFilter,
   onCategoryFilterChange,
@@ -189,56 +194,58 @@ export function PieceworkTasksTab({
       {/* Tasks Table or Empty State */}
       <div className="bg-white dark:bg-gray-800 rounded-2xl border border-slate-200 dark:border-gray-700 shadow-2xs overflow-hidden">
         {tasksList.length === 0 ? (
-          <div className="py-16 px-4 text-center max-w-lg mx-auto flex flex-col items-center justify-center space-y-4">
-            <div className="p-4 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 rounded-3xl border border-blue-100 dark:border-blue-900/50 shadow-inner">
-              {taskStatusFilter === 'archived' ? <Archive size={40} /> : <FileSpreadsheet size={40} />}
-            </div>
-            
-            <div>
-              <h3 className="text-base font-black text-slate-900 dark:text-white">
-                {taskStatusFilter === 'archived'
-                  ? 'هیچ عنوان کاری حذف‌شده یا بایگانی‌شده‌ای یافت نشد'
-                  : 'هیچ عنوان کاری در سیستم ثبت نشده است'}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-gray-400 font-medium mt-1.5 leading-relaxed">
-                {taskStatusFilter === 'archived'
-                  ? 'عناوینی که در سیستم حذف شوند به این بخش منتقل شده و تاریخچه نرخ‌های گذشته آن‌ها برای همیشه در دسترس خواهد بود.'
-                  : 'برای مدیریت کارمزد پرسنل، می‌توانید عناوین و نرخ‌های پایه کارگاه خود را از طریق فایل اکسل بارگذاری کنید یا به صورت تکی تعریف فرمایید.'}
-              </p>
-            </div>
-
-            {taskStatusFilter === 'active' && (
-              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                {canManageTasks && (
-                  <button
-                    onClick={onOpenExcelModal}
-                    className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 active:scale-98 text-white rounded-xl text-xs font-black transition-all shadow-md flex items-center gap-2 cursor-pointer"
-                  >
-                    <Upload size={16} />
-                    <span>بارگذاری از طریق فایل اکسل</span>
-                  </button>
-                )}
-
-                <button
-                  onClick={onDownloadTemplate}
-                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-slate-700 dark:text-gray-200 active:scale-98 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
-                >
-                  <Download size={16} />
-                  <span>دانلود قالب نمونه اکسل</span>
-                </button>
-
-                {canManageTasks && (
-                  <button
-                    onClick={onOpenAddTaskModal}
-                    className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white rounded-xl text-xs font-black transition-all shadow-md flex items-center gap-2 cursor-pointer"
-                  >
-                    <Plus size={16} />
-                    <span>تعریف دستی عنوان کاری</span>
-                  </button>
-                )}
+          <ListState read={read} failedTitle="فهرست کارها از سرور خوانده نشد" empty={(
+            <div className="py-16 px-4 text-center max-w-lg mx-auto flex flex-col items-center justify-center space-y-4">
+              <div className="p-4 bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 rounded-3xl border border-blue-100 dark:border-blue-900/50 shadow-inner">
+                {taskStatusFilter === 'archived' ? <Archive size={40} /> : <FileSpreadsheet size={40} />}
               </div>
-            )}
-          </div>
+              
+              <div>
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  {taskStatusFilter === 'archived'
+                    ? 'هیچ عنوان کاری حذف‌شده یا بایگانی‌شده‌ای یافت نشد'
+                    : 'هیچ عنوان کاری در سیستم ثبت نشده است'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-gray-400 font-medium mt-1.5 leading-relaxed">
+                  {taskStatusFilter === 'archived'
+                    ? 'عناوینی که در سیستم حذف شوند به این بخش منتقل شده و تاریخچه نرخ‌های گذشته آن‌ها برای همیشه در دسترس خواهد بود.'
+                    : 'برای مدیریت کارمزد پرسنل، می‌توانید عناوین و نرخ‌های پایه کارگاه خود را از طریق فایل اکسل بارگذاری کنید یا به صورت تکی تعریف فرمایید.'}
+                </p>
+              </div>
+
+              {taskStatusFilter === 'active' && (
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                  {canManageTasks && (
+                    <button
+                      onClick={onOpenExcelModal}
+                      className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 active:scale-98 text-white rounded-xl text-xs font-black transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                    >
+                      <Upload size={16} />
+                      <span>بارگذاری از طریق فایل اکسل</span>
+                    </button>
+                  )}
+
+                  <button
+                    onClick={onDownloadTemplate}
+                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-slate-700 dark:text-gray-200 active:scale-98 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download size={16} />
+                    <span>دانلود قالب نمونه اکسل</span>
+                  </button>
+
+                  {canManageTasks && (
+                    <button
+                      onClick={onOpenAddTaskModal}
+                      className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white rounded-xl text-xs font-black transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus size={16} />
+                      <span>تعریف دستی عنوان کاری</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right border-collapse text-xs">

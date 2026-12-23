@@ -5,6 +5,8 @@ import { toPersianDigits, formatPersianDate } from '../../utils';
 import { DailyWorkLog, User as UserModel } from '../../types';
 import { idList } from '../../lib/dailyLogs/dailyLogVisibility';
 import { searchMatches } from '../../lib/search/searchText';
+import type { ReadState } from '../../lib/readState';
+import { ListState } from '../common/ListState';
 
 interface DailyLogsMentionsWidgetProps {
   user: UserModel;
@@ -15,6 +17,7 @@ interface DailyLogsMentionsWidgetProps {
     my_total_logs?: number;
   };
   loading?: boolean;
+  read: ReadState;
   /** v10.0.134 (TD-1223): فقط دارنده daily_logs.create دکمه «ثبت گزارش» را می‌بیند */
   canCreate?: boolean;
 }
@@ -24,6 +27,7 @@ export function DailyLogsMentionsWidget({
   logs = [],
   stats,
   loading = false,
+  read,
   canCreate = false
 }: DailyLogsMentionsWidgetProps) {
   const navigate = useNavigate();
@@ -140,15 +144,17 @@ export function DailyLogsMentionsWidget({
             ))}
           </div>
         ) : mentionedLogs.length === 0 ? (
-          <div className="text-center py-7 px-4 bg-slate-50/70 border border-slate-100 rounded-2xl">
-            <div className="w-10 h-10 mx-auto rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mb-2">
-              <MessageSquare size={18} />
+          <ListState read={read} failedTitle="اشاره‌ها از سرور خوانده نشد" empty={(
+            <div className="text-center py-7 px-4 bg-slate-50/70 border border-slate-100 rounded-2xl">
+              <div className="w-10 h-10 mx-auto rounded-full bg-slate-100 text-slate-500 flex items-center justify-center mb-2">
+                <MessageSquare size={18} />
+              </div>
+              <p className="text-xs font-bold text-slate-700">هیچ اشاره تازه‌ای ندارید</p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                وقتی همکاران در ثبت کارهای روزانه از نام کاربری شما استفاده کنند، اینجا نمایش داده می‌شود.
+              </p>
             </div>
-            <p className="text-xs font-bold text-slate-700">هیچ اشاره تازه‌ای ندارید</p>
-            <p className="text-[11px] text-slate-500 mt-1">
-              وقتی همکاران در ثبت کارهای روزانه از نام کاربری شما استفاده کنند، اینجا نمایش داده می‌شود.
-            </p>
-          </div>
+          )} />
         ) : displayedLogs.length === 0 && searchQuery ? (
           <div className="text-center py-6 text-slate-500 text-xs bg-slate-50 rounded-2xl">
             موردی مطابق با «{searchQuery}» در اشاره‌ها پیدا نشد.

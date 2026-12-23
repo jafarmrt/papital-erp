@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { InteractiveJalaliCalendar } from '../../components/dashboard/InteractiveJalaliCalendar';
 import { getTodayJalaliDate } from '../../utils';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 
@@ -21,7 +22,7 @@ function leadingBlankCells(): number {
 
 describe('dashboard calendar weekday of far months (TD-681)', () => {
   it('starts Azar 1406 to Farvardin 1407 on their real weekdays', () => {
-    render(<InteractiveJalaliCalendar />);
+    render(<InteractiveJalaliCalendar read={READ_OK} />);
     const [ty, tm] = getTodayJalaliDate().split('/').map(Number);
     let index = ty * 12 + tm;
     for (const [jy, jm, weekday] of EXPECTED) {

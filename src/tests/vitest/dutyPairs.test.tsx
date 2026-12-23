@@ -11,6 +11,7 @@ import { DUTY_PAIRS, dutyPairsOfRole, heldDutyPairs } from '../../lib/permission
 import { PERMISSION_CATALOG, SYSTEM_ADMIN_ROLE, permissionDefinition } from '../../lib/permissions/permissionCatalog';
 import type { PermissionCategory, Role } from '../../types';
 import { QueryWrapper } from './helpers/queryWrapper';
+import { READ_OK } from './helpers/readStates';
 
 const catalog = PERMISSION_CATALOG as unknown as PermissionCategory[];
 const role = (extra: Partial<Role>): Role => ({ id: 7, code: 'finance_desk', name: 'میز مالی', description: '', permissions: [], isSystem: 0, ...extra } as Role);
@@ -61,7 +62,7 @@ describe('both ends of a job in one role', () => {
       role({ id: 2, permissions: ['accounting.vouchers', 'accounting.vouchers_approve', 'accounting.treasury', 'piecework.payroll_approve', 'piecework.pay'] }),
       role({ id: 3, code: 'approver', name: 'تأییدکننده', permissions: ['accounting.vouchers', 'accounting.vouchers_approve'] }),
     ];
-    render(<RolesTab rolesList={roles} users={[]} totalCatalogPermsCount={10} onAddRole={() => undefined} onEditRole={() => undefined} onDeleteRole={() => undefined} />);
+    render(<RolesTab read={READ_OK} rolesList={roles} users={[]} totalCatalogPermsCount={10} onAddRole={() => undefined} onEditRole={() => undefined} onDeleteRole={() => undefined} />);
     const marks = screen.getAllByText(/هر دو سر .* کار با این نقش است/);
     expect(marks.map(m => m.textContent)).toEqual(['هر دو سر ۲ کار با این نقش است']);
   });

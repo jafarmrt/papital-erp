@@ -8,6 +8,8 @@ import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { usePieceworkPermissions } from '../../hooks/usePieceworkPermissions';
 import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
+import { ReadNotice } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface PieceworkRatesTabProps {
   personnelSelectOptions: { value: string; label: string }[];
@@ -15,6 +17,7 @@ interface PieceworkRatesTabProps {
   onSelectPersonnel: (id: number | '') => void;
   tasksList: PieceworkTask[];
   customRatesMap: Record<number, number>;
+  ratesRead: ReadState;
   onSaveCustomRate: (taskId: number, rate: string) => void;
 }
 
@@ -51,6 +54,7 @@ export function PieceworkRatesTab({
   onSelectPersonnel,
   tasksList,
   customRatesMap,
+  ratesRead,
   onSaveCustomRate
 }: PieceworkRatesTabProps) {
   const rial = useRialDisplay();
@@ -86,8 +90,10 @@ export function PieceworkRatesTab({
         </div>
       </div>
 
-      {/* Rates Matrix */}
-      {selectedPersonnelForRates ? (
+      {/* Rates Matrix: without the person's own rates the base rate would stand as theirs */}
+      {selectedPersonnelForRates && !ratesRead.known && ratesRead.error ? (
+        <ReadNotice read={ratesRead} title="نرخ‌های کارکرد از سرور خوانده نشد" />
+      ) : selectedPersonnelForRates ? (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-right border-collapse text-xs">

@@ -3,6 +3,8 @@ import { FolderKanban, RefreshCw } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../../utils';
 import { useRialDisplay } from '../../../hooks/useAppCurrency';
 import { useProjectDetailQuery, useProjectSummaryQuery } from '../../../hooks/accounting/usePartyProjectReportQueries';
+import { ListStateRow } from '../../common/ListState';
+import { readStateOf } from '../../../lib/readState';
 
 // V10-6.1: گزارش حسابداری per-project — خلاصه گردش + ریز با تراز جاری (فیلتر پروژه)
 export const ProjectReportView: React.FC = () => {
@@ -79,7 +81,7 @@ export const ProjectReportView: React.FC = () => {
             {loading ? (
               <tr><td colSpan={7} className="p-8 text-center text-slate-400 animate-pulse">در حال محاسبه...</td></tr>
             ) : summary.length === 0 ? (
-              <tr><td colSpan={7} className="p-8 text-center text-slate-400">هنوز ردیفی با تفصیلی پروژه در اسناد حسابداری ثبت نشده است.</td></tr>
+              <ListStateRow colSpan={7} read={readStateOf(summaryQuery)} failedTitle="این گزارش از سرور خوانده نشد" empty="هنوز ردیفی با تفصیلی پروژه در اسناد حسابداری ثبت نشده است." />
             ) : (
               summary.map(s => (
                 <tr
@@ -130,7 +132,7 @@ export const ProjectReportView: React.FC = () => {
               {detailLoading ? (
                 <tr><td colSpan={8} className="p-8 text-center text-slate-400 animate-pulse">در حال دریافت ریز گردش...</td></tr>
               ) : detail.length === 0 ? (
-                <tr><td colSpan={8} className="p-8 text-center text-slate-400">گردشی برای این پروژه یافت نشد.</td></tr>
+                <ListStateRow colSpan={8} read={readStateOf(detailQuery)} failedTitle="گردش این پروژه از سرور خوانده نشد" empty="گردشی برای این پروژه یافت نشد." />
               ) : (
                 detail.map((d, idx) => (
                   <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/40">

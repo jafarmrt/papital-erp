@@ -7,6 +7,7 @@ import { useClampPage, useCrmLeadPage, useFilterPage } from '../../hooks/useCrmL
 import { CRM_LEAD_PAGE_SIZES } from '../../lib/crm/crmListPages';
 import { canIssueLeadProforma } from '../../lib/crm/leadProformaRule';
 import { CrmPager } from './CrmPager';
+import { ListStateRow } from '../common/ListState';
 
 interface CRMLeadsTableProps {
   /** the page's search conditions (`useCRMData().leadFilterQuery`); the table reads one page of them from the server */
@@ -39,12 +40,12 @@ export function CRMLeadsTable({
   const [pageSize, setPageSize] = useState<number>(CRM_LEAD_PAGE_SIZES[0]);
   const [page, setPage] = useFilterPage(`${filterQuery}|${pageSize}`);
   const filters = new URLSearchParams(filterQuery);
-  const { data: leads, total, totalPages, loading, error, refetch } = useCrmLeadPage(filters, page, pageSize);
+  const { data: leads, total, totalPages, loading, error, read, refetch } = useCrmLeadPage(filters, page, pageSize);
   useClampPage(page, { totalPages, loading, error }, setPage);
 
   return (
     <div className="space-y-4" aria-busy={loading}>
-      {error && (
+      {error && leads.length > 0 && (
         <div className="flex items-center justify-between gap-2 p-3 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-700" role="alert">
           <span>{error}</span>
           <button type="button" onClick={refetch} className="px-3 py-1 rounded-lg bg-white border border-rose-200 font-bold cursor-pointer">تلاش دوباره</button>
@@ -74,11 +75,7 @@ export function CRMLeadsTable({
                 </td>
               </tr>
             ) : leads.length === 0 ? (
-              <tr>
-                <td colSpan={10} className="p-8 text-center text-slate-400">
-                  هیچ پرونده فروشی یافت نشد.
-                </td>
-              </tr>
+              <ListStateRow colSpan={10} read={read} failedTitle="فهرست پرونده‌های فروش از سرور خوانده نشد" empty="هیچ پرونده فروشی یافت نشد." />
             ) : (
               leads.map((lead) => {
                 const stageObj = STAGES.find((s) => s.key === lead.stage);

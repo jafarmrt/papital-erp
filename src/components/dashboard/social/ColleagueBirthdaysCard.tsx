@@ -7,6 +7,8 @@ import { formatPersianNumber } from '../../../utils';
 import { ColleagueAvatar } from './ColleagueAvatar';
 import { GreetingComposer } from './GreetingComposer';
 import { GreetingList } from './GreetingList';
+import { ListState } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 
 /** `?birthday=<personnel id>-<year>` of a bell notification: the row it points to */
 function linkedPersonnelId(param: string | null): number | null {
@@ -52,7 +54,7 @@ function BirthdayRow({ birthday, highlighted }: { birthday: ColleagueBirthday; h
  * v10.2 package 9: colleagues' birthdays today and in the next seven days, the day and month only (never the year or
  * the age); today's birthdays take reactions and short greetings.
  */
-export function ColleagueBirthdaysCard({ birthdays, loading }: { birthdays: ColleagueBirthday[]; loading: boolean }) {
+export function ColleagueBirthdaysCard({ birthdays, loading, read }: { birthdays: ColleagueBirthday[]; loading: boolean; read: ReadState }) {
   const [params] = useSearchParams();
   const linked = linkedPersonnelId(params.get('birthday'));
   return (
@@ -69,7 +71,7 @@ export function ColleagueBirthdaysCard({ birthdays, loading }: { birthdays: Coll
       {loading && birthdays.length === 0 ? (
         <p className="text-xs text-slate-500">در حال بارگذاری…</p>
       ) : birthdays.length === 0 ? (
-        <p className="text-xs text-slate-500">در این روزها تولد هیچ همکاری نیست.</p>
+        <ListState read={read} failedTitle="فهرست تولدها از سرور خوانده نشد" empty={<p className="text-xs text-slate-500">در این روزها تولد هیچ همکاری نیست.</p>} />
       ) : (
         <ul className="space-y-2.5">
           {birthdays.map(b => (

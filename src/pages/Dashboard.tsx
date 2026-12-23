@@ -19,6 +19,7 @@ import { OnlineColleaguesCard } from '../components/dashboard/social/OnlineColle
 import { useBirthdaysQuery, usePresenceQuery } from '../hooks/queries/useSocialQueries';
 import { Warehouse, ArrowLeft, Sparkles } from 'lucide-react';
 import { isoToJalaliDate } from '../utils';
+import { readsTogether, readStateOf } from '../lib/readState';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -32,6 +33,8 @@ export default function Dashboard() {
     mentionedLogs,
     stats: dailyStats,
     loading: logsLoading,
+    logsRead,
+    mentionedRead,
   } = useDashboardDailyLogs(canViewDailyLogs);
 
   const hasCrmPermission = Boolean(
@@ -44,6 +47,7 @@ export default function Dashboard() {
     leads,
     activities,
     loading: crmLoading,
+    read: crmRead,
     refresh: fetchCRMData
   } = useDashboardCrm(hasCrmPermission);
 
@@ -164,6 +168,8 @@ export default function Dashboard() {
               dueCount={openFollowups.dueCount}
               openCount={openFollowups.openCount}
               loading={crmLoading}
+              followupsRead={openFollowups.read}
+              leadsRead={crmRead}
               onRefresh={fetchCRMData}
             />
           )}
@@ -175,6 +181,7 @@ export default function Dashboard() {
               logs={mentionedLogs}
               stats={dailyStats}
               loading={logsLoading}
+              read={mentionedRead}
               canCreate={canCreateDailyLogs}
             />
           )}
@@ -182,8 +189,8 @@ export default function Dashboard() {
 
         {/* Left Column: Interactive Jalali Calendar & Secondary Panels (5 Cols on desktop) */}
         <div className="lg:col-span-5 space-y-6">
-          <ColleagueBirthdaysCard birthdays={birthdays.data?.birthdays ?? []} loading={birthdays.isLoading} />
-          <OnlineColleaguesCard colleagues={presence.data ?? []} loading={presence.isLoading} />
+          <ColleagueBirthdaysCard birthdays={birthdays.data?.birthdays ?? []} loading={birthdays.isLoading} read={readStateOf(birthdays)} />
+          <OnlineColleaguesCard colleagues={presence.data ?? []} loading={presence.isLoading} read={readStateOf(presence)} />
 
           {canViewSalesWidget && <SalesSummaryWidget />}
 
@@ -191,6 +198,7 @@ export default function Dashboard() {
           <div className="min-h-[440px]">
             <InteractiveJalaliCalendar
               events={calendarEvents}
+              read={readsTogether(...(hasCrmPermission ? [crmRead] : []), ...(canViewDailyLogs ? [logsRead] : []))}
               onEventClick={handleCalendarEventClick}
             />
           </div>

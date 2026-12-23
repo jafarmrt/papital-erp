@@ -21,16 +21,22 @@ import { actionLogStatusLabel } from '../../lib/events/actionLogContract';
 import { useHasPermission } from '../../contexts/AuthContext';
 import { searchMatches } from '../../lib/search/searchText';
 import { isRecordConflict } from '../../lib/recordVersion';
+import { ListState } from '../common/ListState';
+import { knownCount, readStateOf } from '../../lib/readState';
 
 export function AutoActionsSubTab() {
   const queryClient = useQueryClient();
   // v9.0.435 (TD-722): adding, editing, deleting, switching and testing a rule ask events.manage on the server
   const canManage = useHasPermission('events.manage');
-  const { data: rules = [], isLoading: isLoadingRules, refetch: refetchRules } = useActionRulesQuery();
+  const rulesQuery = useActionRulesQuery();
+  const rulesRead = readStateOf(rulesQuery);
+  const { data: rules = [], isLoading: isLoadingRules, refetch: refetchRules } = rulesQuery;
   const { data: stats = null, refetch: refetchStats } = useActionStatsQuery();
   // OBS-R2-86 (TD-1323): the execution log is read one page at a time (it showed only its newest 50 rows)
   const [logsPage, setLogsPage] = useState(1);
-  const { data: logPage, isLoading: isLoadingLogs, isFetching: isFetchingLogs, refetch: refetchLogs } = useActionLogsQuery(logsPage);
+  const logsQuery = useActionLogsQuery(logsPage);
+  const logsRead = readStateOf(logsQuery);
+  const { data: logPage, isLoading: isLoadingLogs, isFetching: isFetchingLogs, refetch: refetchLogs } = logsQuery;
   const logs = logPage?.logs ?? [];
   const logsTotal = logPage?.total ?? 0;
   
@@ -274,7 +280,7 @@ export function AutoActionsSubTab() {
                 }`}
               >
                 <Zap className="w-3.5 h-3.5" />
-                <span>قوانین فعال ({rules.length.toLocaleString('fa-IR')})</span>
+                <span>قوانین فعال ({knownCount(rulesRead, rules.length)})</span>
               </button>
 
               <button
@@ -286,7 +292,7 @@ export function AutoActionsSubTab() {
                 }`}
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span>گزارش اجرا ({formatPersianNumber(logsTotal)})</span>
+                <span>گزارش اجرا ({knownCount(logsRead, logsTotal)})</span>
               </button>
             </div>
 
@@ -361,9 +367,11 @@ export function AutoActionsSubTab() {
 
             {/* Rules Table / Cards */}
             {filteredRules.length === 0 ? (
-              <div className="p-12 text-center text-slate-400 text-xs">
-                {isLoading ? 'در حال بارگذاری قوانین...' : 'هیچ قانونی با شرایط انتخابی یافت نشد.'}
-              </div>
+              <ListState read={rulesRead} failedTitle="قانون‌ها از سرور خوانده نشد" empty={(
+                <div className="p-12 text-center text-slate-400 text-xs">
+                  {isLoading ? 'در حال بارگذاری قوانین...' : 'هیچ قانونی با شرایط انتخابی یافت نشد.'}
+                </div>
+              )} />
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-700/60">
                 {filteredRules.map((rule) => {
@@ -476,9 +484,11 @@ export function AutoActionsSubTab() {
         {activeView === 'logs' && (
           <div className="divide-y divide-slate-100 dark:divide-slate-700/60">
             {logs.length === 0 ? (
-              <div className="p-12 text-center text-slate-400 text-xs">
-                هنوز هیچ گزارش اجرایی برای اقدام‌های خودکار ثبت نشده است.
-              </div>
+              <ListState read={logsRead} failedTitle="گزارش‌های اجرا از سرور خوانده نشد" empty={(
+                <div className="p-12 text-center text-slate-400 text-xs">
+                  هنوز هیچ گزارش اجرایی برای اقدام‌های خودکار ثبت نشده است.
+                </div>
+              )} />
             ) : (
               logs.map((log) => {
                 const isExpanded = expandedLogId === log.id;

@@ -25,6 +25,7 @@ import { permissionDefinition } from '../lib/permissions/permissionCatalog';
 import { auditActionLabel, auditActionOptions } from '../lib/audit/auditActionLabels';
 import { DialogLayer } from '../components/common/DialogLayer';
 import { auditEntityTitle } from '../lib/audit/auditEntityTitles';
+import { knownCount, readStateOf } from '../lib/readState';
 
 /** v9.0.214 (TD-537): خطای خواندن سجل، با پیام فارسی ۴۰۳ به‌جای «هیچ رکوردی یافت نشد» */
 function logsLoadErrorMessage(error: unknown): string {
@@ -96,6 +97,7 @@ export default function ActivityLogsPage() {
   };
   const logsQuery = useActivityLogsQuery({ page, limit, ...reportFilters });
 
+  const logsRead = readStateOf(logsQuery);
   const loadError = logsQuery.isError ? logsLoadErrorMessage(logsQuery.error) : null;
   const logs = loadError ? [] : (logsQuery.data?.logs ?? []);
   const totalCount = loadError ? 0 : (logsQuery.data?.total ?? 0);
@@ -210,7 +212,7 @@ export default function ActivityLogsPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-slate-500">کل رویدادهای ثبت‌شده</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{formatPersianNumber(totalCount)}</p>
+            <p className="text-2xl font-black text-slate-900 mt-1">{knownCount(logsRead, totalCount)}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
             <History className="w-5 h-5" />
@@ -220,7 +222,7 @@ export default function ActivityLogsPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-slate-500">تعداد کاربران ثبت‌شده</p>
-            <p className="text-2xl font-black text-emerald-600 mt-1">{formatPersianNumber(filterOptions.users.length)}</p>
+            <p className="text-2xl font-black text-emerald-600 mt-1">{knownCount({ known: filterOptionsQuery.data !== undefined }, filterOptions.users.length)}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
             <UserCheck className="w-5 h-5" />
@@ -230,7 +232,7 @@ export default function ActivityLogsPage() {
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-slate-500">بخش‌های تحت پوشش ممیزی</p>
-            <p className="text-2xl font-black text-blue-600 mt-1">{formatPersianNumber(filterOptions.entities.length)}</p>
+            <p className="text-2xl font-black text-blue-600 mt-1">{knownCount({ known: filterOptionsQuery.data !== undefined }, filterOptions.entities.length)}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
             <CheckCircle2 className="w-5 h-5" />

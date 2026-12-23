@@ -15,6 +15,7 @@ import { PieceworkLogsTab } from '../../components/piecework/PieceworkLogsTab';
 import { PieceworkPayrollsTab } from '../../components/piecework/PieceworkPayrollsTab';
 import { PieceworkRatesTab } from '../../components/piecework/PieceworkRatesTab';
 import type { PieceworkLog, PieceworkPayroll, PieceworkTask } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 const grant = (granted: Partial<typeof keys>) => Object.assign(keys, { canManageTasks: false, canLog: false, canIssuePayroll: false, canApprovePayroll: false, canPay: false }, granted);
 afterEach(() => cleanup());
@@ -22,7 +23,7 @@ afterEach(() => cleanup());
 const noop = () => undefined;
 const LOG = { id: 1, personnelId: 7, personnelName: 'پرسنل آزمون', taskId: 3, taskTitle: 'برش', date: '2026-10-01', quantity: 2, unitRate: 1000, totalAmount: 2000, status: 'pending' } as unknown as PieceworkLog;
 const renderLogs = () => renderWithQuery(
-  <PieceworkLogsTab
+  <PieceworkLogsTab read={READ_OK}
     logsList={[LOG]} loading={false} searchQuery="" onSearchChange={noop} selectedPersonnelFilter="all" onPersonnelFilterChange={noop}
     selectedProjectFilter="all" onProjectFilterChange={noop} statusFilter="all" onStatusFilterChange={noop} startDateFilter="" onStartDateChange={noop}
     endDateFilter="" onEndDateChange={noop} personnelSelectOptions={[]} projectSelectOptions={[]} onOpenAddModal={noop} onEditLog={noop} onDeleteLog={noop}
@@ -34,14 +35,14 @@ const payroll = (id: number, status: string, voucherNumber: number | null) => ({
   totalPieceworkAmount: 1000, totalBonuses: 0, totalDeductions: 0, netPayable: 1000, paidAmount: 0, notes: '',
 }) as unknown as PieceworkPayroll;
 const renderPayrolls = () => renderWithQuery(
-  <PieceworkPayrollsTab
+  <PieceworkPayrollsTab read={READ_OK}
     payrollsList={[payroll(1, 'draft', null), payroll(2, 'approved', 12)]} onOpenPayrollModal={noop} onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop}
   />,
 );
 
 const TASK = { id: 3, title: 'برش', category: 'عمومی', unit: 'عدد', defaultRate: 1000 } as unknown as PieceworkTask;
 const renderRates = () => renderWithQuery(
-  <PieceworkRatesTab personnelSelectOptions={[]} selectedPersonnelForRates={7} onSelectPersonnel={noop} tasksList={[TASK]} customRatesMap={{}} onSaveCustomRate={noop} />,
+  <PieceworkRatesTab ratesRead={READ_OK} personnelSelectOptions={[]} selectedPersonnelForRates={7} onSelectPersonnel={noop} tasksList={[TASK]} customRatesMap={{}} onSaveCustomRate={noop} />,
 );
 
 // v9.0.320 (TD-805, B12P-02, decision t2 «الف»): a payroll button shows only for the key its API asks

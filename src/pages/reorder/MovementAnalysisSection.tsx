@@ -3,6 +3,8 @@ import {
 } from 'lucide-react';
 import { formatPersianNumber, jalaliMonthLabel, formatPersianCode } from '../../utils';
 import { useDashboardBIStatsQuery } from '../../hooks/queries';
+import { ListState } from '../../components/common/ListState';
+import { readStateOf } from '../../lib/readState';
 
 /**
  * V10-3.3: تحلیل گردش کالا — از داشبورد به صفحه «تحلیل گردش کالا و هشدار تامین» منتقل شد.
@@ -10,7 +12,9 @@ import { useDashboardBIStatsQuery } from '../../hooks/queries';
  * ویجت‌های کالای تندگردش، کندگردش و راکد.
  */
 export default function MovementAnalysisSection() {
-  const { data: biStats, isLoading } = useDashboardBIStatsQuery();
+  const movementQuery = useDashboardBIStatsQuery();
+  const { data: biStats, isLoading } = movementQuery;
+  const movementRead = readStateOf(movementQuery);
 
   const processTrendChart = () => {
     if (!biStats || !biStats.monthlyTrends.length) return { labels: [], ins: [], outs: [], maxVal: 10 };
@@ -92,9 +96,11 @@ export default function MovementAnalysisSection() {
               );
             })
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-xs">
-              داده‌ای برای نمایش نمودار گردش کالا ثبت نشده است.
-            </div>
+            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={(
+              <div className="absolute inset-0 flex items-center justify-center text-slate-400 text-xs">
+                داده‌ای برای نمایش نمودار گردش کالا ثبت نشده است.
+              </div>
+            )} />
           )}
         </div>
       </div>
@@ -133,7 +139,7 @@ export default function MovementAnalysisSection() {
               ))}
             </div>
           ) : (
-            <div className="text-slate-400 text-xs text-center py-6 font-medium">کالای پرگردشی ثبت نشده است.</div>
+            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={<div className="text-slate-400 text-xs text-center py-6 font-medium">کالای پرگردشی ثبت نشده است.</div>} />
           )}
         </div>
 
@@ -168,7 +174,7 @@ export default function MovementAnalysisSection() {
               ))}
             </div>
           ) : (
-            <div className="text-slate-400 text-xs text-center py-6 font-medium">کالای کند گردش یافت نشد.</div>
+            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={<div className="text-slate-400 text-xs text-center py-6 font-medium">کالای کند گردش یافت نشد.</div>} />
           )}
         </div>
 
@@ -203,7 +209,7 @@ export default function MovementAnalysisSection() {
               ))}
             </div>
           ) : (
-            <div className="text-slate-400 text-xs text-center py-6 font-medium">کالای راکد با موجودی مثبت یافت نشد.</div>
+            <ListState read={movementRead} failedTitle="گردش کالا از سرور خوانده نشد" empty={<div className="text-slate-400 text-xs text-center py-6 font-medium">کالای راکد با موجودی مثبت یافت نشد.</div>} />
           )}
         </div>
       </div>

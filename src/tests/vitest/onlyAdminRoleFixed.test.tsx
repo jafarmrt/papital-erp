@@ -5,6 +5,7 @@ import { RoleFormModal } from '../../components/users/RoleFormModal';
 import { PERMISSION_CATALOG, PERMISSION_KEYS } from '../../lib/permissions/permissionCatalog';
 import type { PermissionCategory, Role } from '../../types';
 import { QueryWrapper } from './helpers/queryWrapper';
+import { READ_OK } from './helpers/readStates';
 
 // v9.0.135 (TD-885، تصمیم ت۹ الف مدل مجوز): فقط «مدیر سیستم» نقش ثابت است. نقش پیش‌فرض قدیمی (که پیش‌تر «سیستمی» و
 // حذف‌نشدنی بود) مثل هر نقش دیگری دکمه حذف دارد. v9.0.136 (TD-886، قاعده ۳): تیک‌های «مدیر سیستم» همه زده و قفل‌اند.
@@ -29,7 +30,7 @@ function card(name: string): HTMLElement {
 
 describe('only the system admin role is fixed (TD-885)', () => {
   it('marks only the system admin role as system and offers delete for a former default role', () => {
-    render(<RolesTab rolesList={[admin, former]} users={[]} totalCatalogPermsCount={10} onAddRole={() => undefined} onEditRole={() => undefined} onDeleteRole={() => undefined} />);
+    render(<RolesTab read={READ_OK} rolesList={[admin, former]} users={[]} totalCatalogPermsCount={10} onAddRole={() => undefined} onEditRole={() => undefined} onDeleteRole={() => undefined} />);
     expect(within(card(admin.name)).queryByText('سیستمی')).not.toBeNull();
     expect(within(card(admin.name)).queryByTitle('حذف نقش')).toBeNull();
     expect(within(card(former.name)).queryByText('سیستمی')).toBeNull();
@@ -42,7 +43,7 @@ describe('role delete stays within the user own keys (X5)', () => {
   it('offers delete only for a role whose keys the user all holds', () => {
     const within_: Role = { id: 3, version: 1, name: 'فروش', code: 'sales', description: '', permissions: ['customers.view'], isSystem: 0 };
     const beyond: Role = { id: 4, version: 1, name: 'مالی', code: 'finance', description: '', permissions: ['accounting.view'], isSystem: 0 };
-    render(<RolesTab rolesList={[within_, beyond]} users={[]} totalCatalogPermsCount={10} grantor={['customers.view', 'roles.manage']}
+    render(<RolesTab read={READ_OK} rolesList={[within_, beyond]} users={[]} totalCatalogPermsCount={10} grantor={['customers.view', 'roles.manage']}
       onAddRole={() => undefined} onEditRole={() => undefined} onDeleteRole={() => undefined} />);
     expect(within(card(within_.name)).queryByTitle('حذف نقش')).not.toBeNull();
     expect(within(card(beyond.name)).queryByTitle('حذف نقش')).toBeNull();

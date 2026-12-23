@@ -37,6 +37,7 @@ describe('CRM lead values per currency (TD-422)', () => {
   it('shows the pipeline value of the CRM page per currency', () => {
     const { container } = render(
       <CRMStatsCards
+        known
         stats={{ activeLeadsCount: 2, pipelineByCurrency: [{ currency: 'IRR', count: 1, value: 2_000_000 }, { currency: 'USD', count: 1, value: 1000 }] }}
         onOpenLeadModal={() => undefined}
       />,

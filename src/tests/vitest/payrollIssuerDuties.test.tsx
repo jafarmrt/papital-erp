@@ -22,6 +22,7 @@ import { PieceworkPayrollsTab } from '../../components/piecework/PieceworkPayrol
 import { PieceworkPayslipModal } from '../../components/piecework/PieceworkPayslipModal';
 import { payrollDutyRefusal, type PayrollDuty, type PayrollDutyFacts, type PayrollDutyViewer } from '../../lib/payroll/payrollDuties';
 import type { PieceworkPayroll } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 
@@ -53,14 +54,14 @@ describe('the issuer of a payslip does not approve it, and pays it only once ano
 
   it('disables approve in the list for the issuer, with the reason, and leaves pay on an approved payslip', () => {
     viewer.current = { id: 9, isAdmin: false };
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[payslip(1, 'draft', 9), payslip(2, 'approved', 9)]} onOpenPayrollModal={noop} onViewPayslip={noop}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[payslip(1, 'draft', 9), payslip(2, 'approved', 9)]} onOpenPayrollModal={noop} onViewPayslip={noop}
       onUpdateStatus={noop} onDeletePayroll={noop} />);
     expect(button('تأیید فیش').disabled).toBe(true);
     expect(button('تأیید فیش').title).toContain('خودتان صادر کرده‌اید');
     expect(button('ثبت پرداخت').disabled).toBe(false); // approved by another user: the issuer pays it
     cleanup();
     viewer.current = { id: 4, isAdmin: false };
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[payslip(1, 'draft', 9), payslip(2, 'approved', 9)]} onOpenPayrollModal={noop} onViewPayslip={noop}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[payslip(1, 'draft', 9), payslip(2, 'approved', 9)]} onOpenPayrollModal={noop} onViewPayslip={noop}
       onUpdateStatus={noop} onDeletePayroll={noop} />);
     expect(button('تأیید فیش').disabled).toBe(false);
     expect(button('ثبت پرداخت').disabled).toBe(false);
@@ -124,7 +125,7 @@ describe('the last amounts editor and the person a payslip pays do not approve i
   it('the list shows the viewer own payslip with approve and pay disabled, and the reason', () => {
     viewer.current = { id: 9, isAdmin: false };
     const own = (id: number, status: PieceworkPayroll['status']) => ({ ...payslip(id, status, 4, status === 'draft' ? null : 6), personnelUserId: 9 });
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[own(1, 'draft'), own(2, 'approved')]} onOpenPayrollModal={noop} onViewPayslip={noop}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[own(1, 'draft'), own(2, 'approved')]} onOpenPayrollModal={noop} onViewPayslip={noop}
       onUpdateStatus={noop} onDeletePayroll={noop} />);
     expect(button('تأیید فیش').disabled).toBe(true);
     expect(button('ثبت پرداخت').disabled).toBe(true);
@@ -133,7 +134,7 @@ describe('the last amounts editor and the person a payslip pays do not approve i
 
   it('opening the viewer own paid payslip shows its payments with the void disabled', async () => {
     viewer.current = { id: 9, isAdmin: false };
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[{ ...payslip(3, 'paid', 4, 6), paidAmount: 1000000, personnelUserId: 9 }]} onOpenPayrollModal={noop}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[{ ...payslip(3, 'paid', 4, 6), paidAmount: 1000000, personnelUserId: 9 }]} onOpenPayrollModal={noop}
       onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop} />);
     button('پرداخت‌شده').click();
     const voidButton = await screen.findByText('ابطال پرداخت') as HTMLButtonElement;
@@ -143,7 +144,7 @@ describe('the last amounts editor and the person a payslip pays do not approve i
 
   it('on a partly paid payslip the viewer without the duty opens the payments, with no payment form', async () => {
     viewer.current = { id: 9, isAdmin: false };
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[{ ...payslip(4, 'partially_paid', 4, 6), paidAmount: 400000, personnelUserId: 9 }]} onOpenPayrollModal={noop}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[{ ...payslip(4, 'partially_paid', 4, 6), paidAmount: 400000, personnelUserId: 9 }]} onOpenPayrollModal={noop}
       onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop} />);
     expect(screen.queryByText('پرداخت مانده')).toBeNull();
     button('سابقهٔ پرداخت').click();

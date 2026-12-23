@@ -6,14 +6,18 @@ import {
 } from '../../hooks/queries/useWorkflowQueries';
 import { delegationScopeLabel } from '../../hooks/queries/useWorkflowDelegationQueries';
 import { UserCheck, Plus, Search, Clock, CheckCircle2, XCircle, Trash2, Calendar, Layers, ArrowRightLeft } from 'lucide-react';
-import { formatPersianDate, formatPersianNumber } from '../../utils';
+import { formatPersianDate } from '../../utils';
 import { useAuth } from '../../contexts/AuthContext';
 import { DelegationForm } from './DelegationForm';
 import { DialogLayer } from '../common/DialogLayer';
 import { searchMatches } from '../../lib/search/searchText';
+import { knownCount, readStateOf } from '../../lib/readState';
+import { ListState } from '../common/ListState';
 
 export function WorkflowDelegationTab() {
-  const { data: delegations = [], isLoading } = useDelegationsQuery();
+  const delegationsQuery = useDelegationsQuery();
+  const { data: delegations = [], isLoading } = delegationsQuery;
+  const delegationsRead = readStateOf(delegationsQuery);
   const revokeMutation = useRevokeDelegationMutation();
   const { user, userPermissions } = useAuth();
   // v8.0.98 (TD-378): فقط تفویض‌کننده یا مدیر سیستم تفویض را لغو می‌کند
@@ -80,7 +84,7 @@ export function WorkflowDelegationTab() {
         <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400">تفویض‌های فعال</p>
-            <h3 className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{formatPersianNumber(activeCount)}</h3>
+            <h3 className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">{knownCount(delegationsRead, activeCount)}</h3>
           </div>
           <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 rounded-lg">
             <CheckCircle2 className="w-5 h-5" />
@@ -90,7 +94,7 @@ export function WorkflowDelegationTab() {
         <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400">برنامه‌ریزی‌شده</p>
-            <h3 className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-1">{formatPersianNumber(scheduledCount)}</h3>
+            <h3 className="text-xl font-bold text-amber-600 dark:text-amber-400 mt-1">{knownCount(delegationsRead, scheduledCount)}</h3>
           </div>
           <div className="p-2.5 bg-amber-50 dark:bg-amber-950/60 text-amber-600 rounded-lg">
             <Clock className="w-5 h-5" />
@@ -100,7 +104,7 @@ export function WorkflowDelegationTab() {
         <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400">منقضی‌شده</p>
-            <h3 className="text-xl font-bold text-gray-600 dark:text-gray-400 mt-1">{formatPersianNumber(expiredCount)}</h3>
+            <h3 className="text-xl font-bold text-gray-600 dark:text-gray-400 mt-1">{knownCount(delegationsRead, expiredCount)}</h3>
           </div>
           <div className="p-2.5 bg-gray-100 dark:bg-gray-700 text-gray-500 rounded-lg">
             <Calendar className="w-5 h-5" />
@@ -110,7 +114,7 @@ export function WorkflowDelegationTab() {
         <div className="bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-200 dark:border-gray-700 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs text-gray-500 dark:text-gray-400">لغو شده</p>
-            <h3 className="text-xl font-bold text-rose-600 dark:text-rose-400 mt-1">{formatPersianNumber(revokedCount)}</h3>
+            <h3 className="text-xl font-bold text-rose-600 dark:text-rose-400 mt-1">{knownCount(delegationsRead, revokedCount)}</h3>
           </div>
           <div className="p-2.5 bg-rose-50 dark:bg-rose-950/60 text-rose-600 rounded-lg">
             <XCircle className="w-5 h-5" />
@@ -159,11 +163,13 @@ export function WorkflowDelegationTab() {
         {isLoading ? (
           <div className="p-8 text-center text-gray-500 text-xs">در حال دریافت اطلاعات تفویض‌ها...</div>
         ) : filteredDelegations.length === 0 ? (
-          <div className="p-12 text-center text-gray-500 dark:text-gray-400 space-y-2">
-            <ArrowRightLeft className="w-10 h-10 mx-auto text-gray-300 dark:text-gray-600" />
-            <p className="text-sm font-medium">هیچ تفویض اختیاری یافت نشد</p>
-            <p className="text-xs text-gray-400">می‌توانید با کلیک روی دکمه بالا، تفویض اختیار جدید ثبت کنید</p>
-          </div>
+          <ListState read={delegationsRead} failedTitle="تفویض‌های اختیار از سرور خوانده نشد" empty={(
+            <div className="p-12 text-center text-gray-500 dark:text-gray-400 space-y-2">
+              <ArrowRightLeft className="w-10 h-10 mx-auto text-gray-300 dark:text-gray-600" />
+              <p className="text-sm font-medium">هیچ تفویض اختیاری یافت نشد</p>
+              <p className="text-xs text-gray-400">می‌توانید با کلیک روی دکمه بالا، تفویض اختیار جدید ثبت کنید</p>
+            </div>
+          )} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">

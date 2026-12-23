@@ -4,9 +4,12 @@ import { useWorkflowSlaAnalyticsQuery } from '../../hooks/queries/useWorkflowQue
 import { ReopenedTasksReportCard } from './ReopenedTasksReportCard';
 import { formatPersianNumber, toPersianDigits } from '../../utils/persianNumber';
 import { workflowEntityTypeLabel } from '../../lib/workflow/workflowEntityLabels';
+import { ReadNotice } from '../common/ListState';
+import { readStateOf } from '../../lib/readState';
 
 export const WorkflowSlaAnalyticsTab: React.FC = () => {
-  const { data, isLoading, refetch } = useWorkflowSlaAnalyticsQuery();
+  const analyticsQuery = useWorkflowSlaAnalyticsQuery();
+  const { data, isLoading, refetch } = analyticsQuery;
 
   if (isLoading) {
     return (
@@ -14,6 +17,11 @@ export const WorkflowSlaAnalyticsTab: React.FC = () => {
         در حال محاسبه شاخص‌های مهلت انجام...
       </div>
     );
+  }
+
+  // the sums below would stand as zeros and as «۱۰۰٪» without an answer
+  if (analyticsQuery.error && !data) {
+    return <ReadNotice read={readStateOf(analyticsQuery)} title="شاخص‌های مهلت انجام از سرور خوانده نشد" />;
   }
 
   const kpi = data?.kpi || {

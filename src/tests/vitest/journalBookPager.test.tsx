@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { JournalBookView } from '../../components/accounting/reports/JournalBookView';
 import { JOURNAL_BOOK_REPORT } from '../../hooks/accounting/useFinancialReportQueries';
 import type { JournalBookReport } from '../../lib/accounting/journalBook';
+import { READ_OK } from './helpers/readStates';
 
 // v9.0.227 (TD-561, B03-19): the journal book asks the server for one page of rows and pages through the range; the
 // footer totals cover the whole range. Before, the whole range came at once and every row was sent twice.
@@ -31,7 +32,7 @@ describe('journal book paging (TD-561)', () => {
   it('shows where the page sits in the range and moves to the next and previous page', () => {
     const onPageChange = vi.fn();
     const { rerender } = render(
-      <JournalBookView journalLoading={false} journalBookData={report(1)} onFetchJournalBook={() => undefined} onPageChange={onPageChange} />,
+      <JournalBookView read={READ_OK} journalLoading={false} journalBookData={report(1)} onFetchJournalBook={() => undefined} onPageChange={onPageChange} />,
     );
     expect(screen.getByText('صفحه ۱ از ۳')).toBeTruthy();
     expect(screen.getByText('ردیف ۱ تا ۲۰۰ از ۴۵۰ ردیف')).toBeTruthy();
@@ -41,7 +42,7 @@ describe('journal book paging (TD-561)', () => {
     expect(onPageChange).toHaveBeenCalledWith(2);
 
     rerender(
-      <JournalBookView journalLoading={false} journalBookData={report(3)} onFetchJournalBook={() => undefined} onPageChange={onPageChange} />,
+      <JournalBookView read={READ_OK} journalLoading={false} journalBookData={report(3)} onFetchJournalBook={() => undefined} onPageChange={onPageChange} />,
     );
     expect(screen.getByText('ردیف ۴۰۱ تا ۴۵۰ از ۴۵۰ ردیف')).toBeTruthy();
     expect((screen.getByText('صفحه بعد') as HTMLButtonElement).disabled).toBe(true);

@@ -24,6 +24,7 @@ vi.mock('../../hooks/usePieceworkPermissions', () => ({ usePieceworkPermissions:
 
 import { PieceworkPayrollsTab } from '../../components/piecework/PieceworkPayrollsTab';
 import type { PieceworkPayroll } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(() => { cleanup(); calls.length = 0; refusal.current = null; });
 
@@ -37,7 +38,7 @@ const payslip = (id: number, status: PieceworkPayroll['status']): PieceworkPayro
 describe('editing a draft payslip (TD-1242)', () => {
   it('offers the edit only on a draft, only to the issue key holder, and sends the amounts', async () => {
     const onReload = vi.fn();
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[payslip(1, 'draft'), payslip(2, 'approved')]} onOpenPayrollModal={noop} onViewPayslip={noop}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[payslip(1, 'draft'), payslip(2, 'approved')]} onOpenPayrollModal={noop} onViewPayslip={noop}
       onUpdateStatus={noop} onDeletePayroll={noop} onReload={onReload} />);
     const edits = screen.getAllByLabelText('ویرایش فیش پیش‌نویس');
     expect(edits).toHaveLength(1);
@@ -61,7 +62,7 @@ describe('editing a draft payslip (TD-1242)', () => {
     const bodyAfter = async (change: () => void) => {
       calls.length = 0;
       const onReload = vi.fn();
-      renderWithQuery(<PieceworkPayrollsTab payrollsList={[changed]} onOpenPayrollModal={noop} onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop} onReload={onReload} />);
+      renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[changed]} onOpenPayrollModal={noop} onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop} onReload={onReload} />);
       fireEvent.click(screen.getByLabelText('ویرایش فیش پیش‌نویس'));
       expect((screen.getByLabelText('بیمه سهم کارگر (ریال)') as HTMLInputElement).value).toBe('');
       change();
@@ -81,7 +82,7 @@ describe('editing a draft payslip (TD-1242)', () => {
   it('an edit refused because the payslip changed reads the list again and keeps the form open (v12)', async () => {
     refusal.current = Object.assign(new Error('payslip changed'), { code: 'OCC_CONFLICT' });
     const onReload = vi.fn();
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[payslip(1, 'draft')]} onOpenPayrollModal={noop} onViewPayslip={noop}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[payslip(1, 'draft')]} onOpenPayrollModal={noop} onViewPayslip={noop}
       onUpdateStatus={noop} onDeletePayroll={noop} onReload={onReload} />);
     fireEvent.click(screen.getByLabelText('ویرایش فیش پیش‌نویس'));
     fireEvent.click(screen.getByText('ذخیره فیش پیش‌نویس'));
@@ -91,7 +92,7 @@ describe('editing a draft payslip (TD-1242)', () => {
 
   it('hides the edit without the issue key', () => {
     permissions.current = { ...permissions.current, canIssuePayroll: false };
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[payslip(1, 'draft')]} onOpenPayrollModal={noop} onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop} />);
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[payslip(1, 'draft')]} onOpenPayrollModal={noop} onViewPayslip={noop} onUpdateStatus={noop} onDeletePayroll={noop} />);
     expect(screen.queryByLabelText('ویرایش فیش پیش‌نویس')).toBeNull();
   });
 });

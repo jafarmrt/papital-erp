@@ -3,19 +3,25 @@ import { formatPersianNumber, formatPersianCode } from '../../utils';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 
 import type { WorkLogProjectCost } from '../../lib/piecework/workLogList';
+import { ReadGate } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface PieceworkProjectCostsTabProps {
   /** v9.0.330 (TD-811): جمع SQL هر پروژه روی همه کارکردهای زنده */
   projectCostsSummary: WorkLogProjectCost[];
   totalLoggedAmount: number;
+  /** the read behind the sums */
+  read: ReadState;
 }
 
 export function PieceworkProjectCostsTab({
   projectCostsSummary,
-  totalLoggedAmount
+  totalLoggedAmount,
+  read
 }: PieceworkProjectCostsTabProps) {
   const rial = useRialDisplay();
   return (
+    <ReadGate read={read} failedTitle="هزینهٔ دستمزد پروژه‌ها از سرور خوانده نشد" className="bg-white rounded-2xl border border-slate-200">
     <div className="space-y-4">
       {/* Overview Banner */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -85,5 +91,6 @@ export function PieceworkProjectCostsTab({
         })}
       </div>
     </div>
+    </ReadGate>
   );
 }

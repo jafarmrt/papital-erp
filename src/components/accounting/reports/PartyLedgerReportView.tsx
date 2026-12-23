@@ -10,6 +10,8 @@ import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { PartyTemporaryRowsPanel } from './PartyTemporaryRowsPanel';
 import { PartyDraftRowsPanel } from './PartyDraftRowsPanel';
 import { searchMatches } from '../../../lib/search/searchText';
+import { ListState } from '../../common/ListState';
+import { readStateOf } from '../../../lib/readState';
 
 type PartyTypeFilter = 'all' | 'customer' | 'supplier' | 'personnel';
 type CurrencyFilter = 'all' | 'IRR' | 'USD' | 'EUR' | 'AED' | 'GBP';
@@ -369,9 +371,11 @@ export function PartyLedgerReportView({
                   {/* Party List Options */}
                   <div className="divide-y divide-slate-100 dark:divide-slate-700/60 max-h-52 overflow-y-auto">
                     {filteredParties.length === 0 ? (
-                      <div className="py-6 text-center text-xs text-slate-400">
-                        موردی با این مشخصات یافت نشد
-                      </div>
+                      <ListState read={readStateOf(partiesQuery)} failedTitle="فهرست طرف‌های حساب از سرور خوانده نشد" empty={(
+                        <div className="py-6 text-center text-xs text-slate-400">
+                          موردی با این مشخصات یافت نشد
+                        </div>
+                      )} />
                     ) : (
                       filteredParties.map(p => (
                         <div

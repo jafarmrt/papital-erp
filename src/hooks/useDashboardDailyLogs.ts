@@ -3,6 +3,7 @@ import { fetchJson } from '../api';
 import type { DailyWorkLog } from '../types';
 import { EMPTY_DAILY_LOG_STATS, type DailyLogStats } from '../lib/dailyLogs/dailyLogStats';
 import { QUERY_KEYS } from '../lib/queryKeys';
+import { readStateOf, type ReadState } from '../lib/readState';
 
 const listData = (res: unknown): DailyWorkLog[] => {
   const data = (res as { data?: unknown } | null)?.data;
@@ -17,6 +18,8 @@ const listData = (res: unknown): DailyWorkLog[] => {
  */
 export function useDashboardDailyLogs(enabled: boolean): {
   logs: DailyWorkLog[]; mentionedLogs: DailyWorkLog[]; stats: DailyLogStats; loading: boolean;
+  /** the latest logs (the calendar), and the logs that mention the user */
+  logsRead: ReadState; mentionedRead: ReadState;
 } {
   const query = <T,>(name: string, url: string, read: (res: unknown) => T) => ({
     // v10.2 package 11 part 5b (TD-1360): under `daily-logs`, so a save on the daily log page refreshes the dashboard
@@ -31,6 +34,8 @@ export function useDashboardDailyLogs(enabled: boolean): {
   return {
     logs: logs.data ?? [],
     mentionedLogs: mentioned.data ?? [],
+    logsRead: readStateOf(logs),
+    mentionedRead: readStateOf(mentioned),
     stats: stats.data ?? EMPTY_DAILY_LOG_STATS,
     loading: enabled && (logs.isLoading || mentioned.isLoading || stats.isLoading),
   };

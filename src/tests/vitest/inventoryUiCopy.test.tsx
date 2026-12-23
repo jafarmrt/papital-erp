@@ -6,6 +6,7 @@ import {
   EXPORT_FAILED_MESSAGE, INTEGRITY_EXPORT_FILE, TRANSACTIONS_EXPORT_FILE, bomAllocationsExportFileName, kardexExportFileName,
 } from '../../lib/inventoryAudit/exportFileNames';
 import type { InventoryIntegrityReport } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 // Package 6 (TD-496 / B06-17, decision t6): the stock count sheet calls a count above the book stock «اضافی» and one
 // below it «کسری» (as its confirmation does) with Persian digits; Excel exports have Persian file names; a failed
@@ -35,7 +36,7 @@ function renderSheet() {
   const rows = [item(1, '12'), item(2, '7')];
   const noop = () => undefined;
   render(
-    <PhysicalAuditSheetTab
+    <PhysicalAuditSheetTab read={READ_OK}
       selectedLocation="main" locationLabel="انبار مرکزی" warehouses={[]} warehousesFailed={false} onRequestLocationChange={noop}
       nextRef="12" notes="" setNotes={noop} searchQuery="" setSearchQuery={noop} categoryFilter="" setCategoryFilter={noop}
       categories={[]} filteredItems={rows} auditedItemsMap={{ 1: rows[0], 2: rows[1] }} submitting={false} errorMsg={null}

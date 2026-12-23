@@ -41,6 +41,7 @@ import {
 } from '../components/piecework/pieceworkExcelUtils';
 import { searchMatches } from '../lib/search/searchText';
 import { isRecordConflict } from '../lib/recordVersion';
+import { readStateOf } from '../lib/readState';
 
 /**
  * v12 (start plan V12_WORKLOG_IMPORT_START_PLAN.md part B): the log on the edit form, with the task it opened with and whether
@@ -752,6 +753,9 @@ export function usePiecework() {
     payrollsList,
     projectsList,
     loading,
+    tasksRead: readStateOf(tasksQuery),
+    customRatesRead: readStateOf(ratesTabQuery),
+    payrollsRead: readStateOf(payrollsQuery),
     loadData: reloadAll,
     reloadAfterPayrollChange,
     ...logList,

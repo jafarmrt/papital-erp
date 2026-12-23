@@ -16,6 +16,8 @@ import { DialogLayer } from '../common/DialogLayer';
 import { personnelServerSearchUrl } from '../../lib/personnel/personnelList';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { pickListServerSearchUrl } from '../../lib/permissions/pickListCap';
+import { ListStateRow } from '../common/ListState';
+import { knownCount } from '../../lib/readState';
 
 interface AccountExplorerTabProps {
   accounts: Account[];
@@ -129,7 +131,7 @@ export function AccountExplorerTab({
   const ledgerKey = JSON.stringify(ledgerParams);
   const [ledgerPage, setLedgerPage] = useState<{ key: string; page: number }>({ key: ledgerKey, page: 1 });
   const currentLedgerPage = ledgerPage.key === ledgerKey ? ledgerPage.page : 1;
-  const { ledger, loading: isLoadingTransactions, hasFilter: hasLedgerFilter } = useExplorerLedgerQuery(ledgerParams, currentLedgerPage);
+  const { ledger, read: ledgerRead, loading: isLoadingTransactions, hasFilter: hasLedgerFilter } = useExplorerLedgerQuery(ledgerParams, currentLedgerPage);
   // the print holds every row of the selection (`handlePrint`); the screen shows its page
   const ledgerPrint = usePrintSnapshot<VoucherItemRow[]>(ledgerKey);
   const transactions: VoucherItemRow[] = ledgerPrint.data ?? ledger.items;
@@ -598,7 +600,8 @@ export function AccountExplorerTab({
         </div>
       )}
 
-      {/* Summary KPI Cards for Active Selection */}
+      {/* Summary KPI Cards for Active Selection; a failed read is said in the table below, not shown as zero */}
+      {(ledgerRead.known || !ledgerRead.error) && (
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-2xs space-y-1">
           <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-medium">
@@ -645,13 +648,15 @@ export function AccountExplorerTab({
         </div>
       </div>
 
+      )}
+
       {/* Main Ledger & Transactions Table */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm overflow-hidden">
         <div className="p-4 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/50">
           <div className="flex items-center gap-2">
             <FileText className="w-4 h-4 text-indigo-500" />
             <h3 className="font-bold text-sm text-slate-800 dark:text-slate-200">
-              کاردکس و ریز ردیف‌های اسناد حسابداری ({formatPersianNumber(ledger.total)} ردیف)
+              کاردکس و ریز ردیف‌های اسناد حسابداری ({hasLedgerFilter ? knownCount(ledgerRead, ledger.total) : formatPersianNumber(0)} ردیف)
             </h3>
           </div>
           {isLoadingTransactions && (
@@ -680,16 +685,16 @@ export function AccountExplorerTab({
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60 text-slate-700 dark:text-slate-300">
               {transactions.length === 0 ? (
-                <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
+                <ListStateRow colSpan={10} read={ledgerRead} failedTitle="گردش حساب از سرور خوانده نشد" empty={(
+                  <div className="py-12 text-center text-slate-400">
                     <div className="flex flex-col items-center justify-center space-y-2">
                       <Search className="w-8 h-8 text-slate-300 dark:text-slate-600" />
                       <span>{hasLedgerFilter
                         ? 'هیچ تراکنش یا سند حسابداری برای این فیلترها ثبت نشده است'
                         : 'برای دیدن گردش، یک حساب یا طرف حساب برگزینید.'}</span>
                     </div>
-                  </td>
-                </tr>
+                  </div>
+                )} />
               ) : (
                 transactions.map((item, idx) => (
                   <tr key={idx} className={`hover:bg-slate-50/80 dark:hover:bg-slate-700/40 transition ${item.isOpening ? 'bg-indigo-50/40 dark:bg-indigo-900/20 font-bold' : ''}`}>

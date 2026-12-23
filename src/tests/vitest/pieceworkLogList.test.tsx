@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { READ_OK } from './helpers/readStates';
 
 const requested: string[] = [];
 vi.mock('../../api', () => ({
@@ -98,7 +99,7 @@ describe('piecework work log list is paged on the server (TD-811)', () => {
   });
 
   it('project labor costs read the personnel count from the server summary', () => {
-    render(<PieceworkProjectCostsTab projectCostsSummary={[{ projectId: 4, title: 'سفارش مهر', totalCost: 900, logCount: 3, personnelCount: 2 }]} totalLoggedAmount={900} />);
+    render(<PieceworkProjectCostsTab read={READ_OK} projectCostsSummary={[{ projectId: 4, title: 'سفارش مهر', totalCost: 900, logCount: 3, personnelCount: 2 }]} totalLoggedAmount={900} />);
     expect(screen.getByText('۲ نفر')).toBeTruthy();
     expect(screen.queryByText(/Project Labor Cost/)).toBeNull();
   });

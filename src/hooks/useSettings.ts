@@ -29,6 +29,7 @@ import { settingsKeys } from '../lib/queryKeys';
 import { WC_CATALOG_KEY, WC_ORDERS_KEY } from './queries/useWooCatalogQueries';
 import { readPricingStrategies, serializePricingStrategies } from '../lib/items/pricingStrategies';
 import { createSettingsDirtyKeys, trackedSetter, untouchedSetting } from '../lib/settings/settingsFormSync';
+import { readStateOf } from '../lib/readState';
 
 /** مقدار ماسک کلیدهای محرمانه در پاسخ GET /settings برای غیرادمین (هم‌راستا با systemSettings.service.ts) */
 const MASKED_SETTING_VALUE = '********';
@@ -40,8 +41,10 @@ export { settingsKeys };
 export function useSettings() {
   const queryClient = useQueryClient();
   const { data: settingsData = [], isLoading: isLoadingSettings } = useSettingsQuery();
-  const { data: categoriesData = [], isLoading: isLoadingCategories } = useCategoriesQuery();
-  const { data: warehousesData = [], isLoading: isLoadingWarehouses } = useWarehousesQuery();
+  const categoriesQuery = useCategoriesQuery();
+  const { data: categoriesData = [], isLoading: isLoadingCategories } = categoriesQuery;
+  const warehousesQuery = useWarehousesQuery();
+  const { data: warehousesData = [], isLoading: isLoadingWarehouses } = warehousesQuery;
 
   const saveSettingsMutation = useSaveSettingsMutation();
   const saveCategoryMutation = useSaveCategoryMutation();
@@ -419,6 +422,7 @@ export function useSettings() {
 
   return {
     categories: categoriesData,
+    categoriesRead: readStateOf(categoriesQuery),
     appSettings: settingsData,
     invoiceStartNum, fastMovingDays, slowMovingDays, deadStockDays, treasuryHighValueThreshold, pricingStrategies, workflowPresets,
     inventoryControlSections, companyName, companyPhone, companyAddress, companyLogo, currency, displayTimezone,
@@ -432,6 +436,7 @@ export function useSettings() {
     catForm, setCatForm,
     confirmState, setConfirmState,
     warehouses: warehousesData,
+    warehousesRead: readStateOf(warehousesQuery),
     editingWhId, setEditingWhId,
     isEditingWh: editingWhId !== null,
     whForm, setWhForm,

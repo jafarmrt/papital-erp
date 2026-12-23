@@ -17,6 +17,7 @@ import { PieceworkExcelModal } from '../components/piecework/PieceworkExcelModal
 import { PieceworkRateHistoryModal } from '../components/piecework/PieceworkRateHistoryModal';
 import { PayrollStatutoryFields } from '../components/piecework/PayrollStatutoryFields';
 import { toStorageDate } from '../utils';
+import { readsTogether } from '../lib/readState';
 
 export function PieceworkPayrollPage() {
   const {
@@ -26,6 +27,11 @@ export function PieceworkPayrollPage() {
     activeTab,
     setActiveTab,
     tasksList,
+    tasksRead,
+    customRatesRead,
+    payrollsRead,
+    logsRead,
+    logSummaryRead,
     payrollsList,
     loading,
     loadData,
@@ -171,19 +177,19 @@ export function PieceworkPayrollPage() {
 
       {/* KPI Stats Cards */}
       <PieceworkStatsCards
-        totalLoggedAmount={logSummary.totalAmount}
-        pendingLoggedAmount={logSummary.pendingAmount}
-        payrollsCount={payrollsList.length}
-        tasksCount={tasksList.length}
+        totalLoggedAmount={logSummaryRead.known ? logSummary.totalAmount : null}
+        pendingLoggedAmount={logSummaryRead.known ? logSummary.pendingAmount : null}
+        payrollsCount={payrollsRead.known ? payrollsList.length : null}
+        tasksCount={tasksRead.known ? tasksList.length : null}
       />
 
       {/* Tab Navigation */}
       <PieceworkTabsNav
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        logsCount={logSummary.logCount}
-        tasksCount={tasksList.length}
-        payrollsCount={payrollsList.length}
+        logsCount={logSummaryRead.known ? logSummary.logCount : null}
+        tasksCount={tasksRead.known ? tasksList.length : null}
+        payrollsCount={payrollsRead.known ? payrollsList.length : null}
         showPayrolls={canViewPayrolls}
       />
 
@@ -192,6 +198,7 @@ export function PieceworkPayrollPage() {
         <PieceworkLogsTab
           logsList={logs}
           loading={loading || logsLoading}
+          read={logsRead}
           pagination={{ page: logsPage, pageCount: logsPageCount, total: logsTotal, totalAmount: logsFilteredAmount, onPageChange: setLogsPage }}
           searchQuery={logSearchQuery}
           onSearchChange={setLogSearchQuery}
@@ -217,6 +224,7 @@ export function PieceworkPayrollPage() {
       {activeTab === 'tasks' && (
         <PieceworkTasksTab
           tasksList={filteredTasks}
+          read={tasksRead}
           categoriesList={categoriesList}
           categoryFilter={taskCategoryFilter}
           onCategoryFilterChange={setTaskCategoryFilter}
@@ -243,6 +251,7 @@ export function PieceworkPayrollPage() {
           onSelectPersonnel={handleSelectPersonnelForRates}
           tasksList={tasksList}
           customRatesMap={customRatesMap}
+          ratesRead={readsTogether(tasksRead, customRatesRead)}
           onSaveCustomRate={handleSaveCustomRate}
         />
       )}
@@ -251,6 +260,7 @@ export function PieceworkPayrollPage() {
       {activeTab === 'payrolls' && canViewPayrolls && (
         <PieceworkPayrollsTab
           payrollsList={payrollsList}
+          read={payrollsRead}
           onOpenPayrollModal={handleOpenPayrollModal}
           onViewPayslip={handleViewPayslip}
           onUpdateStatus={handleUpdatePayrollStatus}
@@ -266,6 +276,7 @@ export function PieceworkPayrollPage() {
         <PieceworkProjectCostsTab
           projectCostsSummary={logSummary.projects}
           totalLoggedAmount={logSummary.totalAmount}
+          read={logSummaryRead}
         />
       )}
 

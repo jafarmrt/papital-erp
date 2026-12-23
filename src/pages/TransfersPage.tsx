@@ -16,6 +16,8 @@ import { useTransfersQuery, useSaveTransferMutation, useDeleteTransferMutation, 
 import { TRANSFER_CODE_PAGE_SIZE } from '../lib/transfers/transferCodeList';
 import { useTransferDesignAccess } from '../hooks/inventoryAudit/useStockActionAccess';
 import { DialogLayer } from '../components/common/DialogLayer';
+import { ListState } from '../components/common/ListState';
+import { knownCount, readStateOf } from '../lib/readState';
 
 export default function TransfersPage({ user }: { user?: User }) {
   const fieldId = useId();
@@ -32,9 +34,11 @@ export default function TransfersPage({ user }: { user?: User }) {
   const [pageSize, setPageSize] = useState<number>(TRANSFER_CODE_PAGE_SIZE);
   // v10.0.182 (OBS-R1-82): یک صفحه از سرور؛ جست‌وجو، پالایش تصویر و شمارها در پایگاه‌داده
   const deferredSearch = useDeferredValue(search.trim());
-  const { data: listPage, isLoading: loading, isFetching, refetch } = useTransfersQuery({
+  const transfersQuery = useTransfersQuery({
     page: currentPage, limit: pageSize, search: deferredSearch, image: filterType,
   });
+  const { data: listPage, isLoading: loading, isFetching, refetch } = transfersQuery;
+  const transfersRead = readStateOf(transfersQuery);
   const paginatedTransfers = listPage?.data ?? [];
   const summary = listPage?.summary ?? { totalCodes: 0, withImage: 0, linkedProducts: 0 };
   const gridTopRef = useRef<HTMLDivElement>(null);
@@ -239,7 +243,7 @@ export default function TransfersPage({ user }: { user?: User }) {
           <div>
             <p className="text-xs text-slate-500 font-bold">تعداد کدهای ترنسفر در سامانه</p>
             <h3 className="text-2xl font-black text-slate-800 mt-1 font-mono">
-              {formatPersianNumber(summary.totalCodes)} <span className="text-xs font-sans font-normal text-slate-500">کد طرح</span>
+              {knownCount(transfersRead, summary.totalCodes)} <span className="text-xs font-sans font-normal text-slate-500">کد طرح</span>
             </h3>
           </div>
           <div className="w-11 h-11 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center font-bold">
@@ -251,7 +255,7 @@ export default function TransfersPage({ user }: { user?: User }) {
           <div>
             <p className="text-xs text-slate-500 font-bold">طرح‌های دارای تصویر ثبت‌شده</p>
             <h3 className="text-2xl font-black text-emerald-600 mt-1 font-mono">
-              {formatPersianNumber(summary.withImage)} <span className="text-xs font-sans font-normal text-slate-500">طرح مصور</span>
+              {knownCount(transfersRead, summary.withImage)} <span className="text-xs font-sans font-normal text-slate-500">طرح مصور</span>
             </h3>
           </div>
           <div className="w-11 h-11 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center font-bold">
@@ -263,7 +267,7 @@ export default function TransfersPage({ user }: { user?: User }) {
           <div>
             <p className="text-xs text-slate-500 font-bold">مجموع محصولات مرتبط با ترنسفرها</p>
             <h3 className="text-2xl font-black text-purple-600 mt-1 font-mono">
-              {formatPersianNumber(summary.linkedProducts)} <span className="text-xs font-sans font-normal text-slate-500">کالا</span>
+              {knownCount(transfersRead, summary.linkedProducts)} <span className="text-xs font-sans font-normal text-slate-500">کالا</span>
             </h3>
           </div>
           <div className="w-11 h-11 bg-purple-50 text-purple-600 rounded-2xl flex items-center justify-center font-bold">
@@ -299,7 +303,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            همه موارد ({formatPersianNumber(summary.totalCodes)})
+            همه موارد ({knownCount(transfersRead, summary.totalCodes)})
           </button>
           <button
             onClick={() => setFilterType('with_image')}
@@ -309,7 +313,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            دارای تصویر ({formatPersianNumber(summary.withImage)})
+            دارای تصویر ({knownCount(transfersRead, summary.withImage)})
           </button>
           <button
             onClick={() => setFilterType('without_image')}
@@ -319,7 +323,7 @@ export default function TransfersPage({ user }: { user?: User }) {
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
             }`}
           >
-            بدون تصویر ({formatPersianNumber(summary.totalCodes - summary.withImage)})
+            بدون تصویر ({knownCount(transfersRead, summary.totalCodes - summary.withImage)})
           </button>
         </div>
       </div>
@@ -336,32 +340,34 @@ export default function TransfersPage({ user }: { user?: User }) {
           ))}
         </div>
       ) : paginatedTransfers.length === 0 ? (
-        <div className="bg-white p-12 border rounded-2xl text-center space-y-4">
-          <AlertCircle size={40} className="mx-auto text-slate-300" />
-          <h3 className="font-bold text-slate-700">هیچ کد ترنسفری مطابق با جست‌وجوی شما یافت نشد.</h3>
-          <p className="text-xs text-slate-400 max-w-md mx-auto">
-            می‌توانید مستقیماً یک طرح ترنسفر جدید ایجاد کنید یا از کدگذاری خودکار محصولات استفاده کنید.
-          </p>
-          <div className="flex items-center justify-center gap-2 pt-2">
-            {designAccess.canSave && (
-            <button
-              onClick={openCreateModal}
-              className="px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-xs cursor-pointer"
-            >
-              <Plus size={15} />
-              ثبت طرح ترنسفر جدید
-            </button>
-            )}
-            {search && (
+        <ListState read={transfersRead} failedTitle="فهرست کدهای ترنسفر از سرور خوانده نشد" empty={(
+          <div className="bg-white p-12 border rounded-2xl text-center space-y-4">
+            <AlertCircle size={40} className="mx-auto text-slate-300" />
+            <h3 className="font-bold text-slate-700">هیچ کد ترنسفری مطابق با جست‌وجوی شما یافت نشد.</h3>
+            <p className="text-xs text-slate-400 max-w-md mx-auto">
+              می‌توانید مستقیماً یک طرح ترنسفر جدید ایجاد کنید یا از کدگذاری خودکار محصولات استفاده کنید.
+            </p>
+            <div className="flex items-center justify-center gap-2 pt-2">
+              {designAccess.canSave && (
               <button
-                onClick={() => setSearch('')}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                onClick={openCreateModal}
+                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-xs cursor-pointer"
               >
-                پاک کردن جست‌وجو
+                <Plus size={15} />
+                ثبت طرح ترنسفر جدید
               </button>
-            )}
+              )}
+              {search && (
+                <button
+                  onClick={() => setSearch('')}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                >
+                  پاک کردن جست‌وجو
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )} />
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

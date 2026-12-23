@@ -25,9 +25,11 @@ export function PersonnelPage() {
     fullListReady,
     fullListFailed,
     usersReady,
+    usersFailed,
     payslipSalaryDifferences,
     dismissPayslipSalaryDifferences,
     isLoading,
+    listRead,
     searchQuery,
     setSearchQuery,
     statusFilter,
@@ -104,7 +106,7 @@ export function PersonnelPage() {
       </div>
 
       {/* Stats Cards */}
-      <PersonnelStatsCards stats={stats} />
+      <PersonnelStatsCards stats={stats} read={listRead} />
 
       {/* Personnel Table & Filter Bar */}
       <PersonnelTable
@@ -119,6 +121,7 @@ export function PersonnelPage() {
         onPageChange={setCurrentPage}
         onPageSizeChange={setPageSize}
         isLoading={isLoading}
+        read={listRead}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         statusFilter={statusFilter}
@@ -139,7 +142,7 @@ export function PersonnelPage() {
         setFormData={setFormData}
         usersList={usersList}
         linkedUsers={usersLinkedToOtherPersonnel(personnelList, editingId)}
-        linkedUsersState={fullListFailed ? 'failed' : (fullListReady && usersReady ? 'ready' : 'loading')}
+        linkedUsersState={fullListFailed || usersFailed ? 'failed' : (fullListReady && usersReady ? 'ready' : 'loading')}
         canLinkUser={canLinkUser}
         storedUserId={editingId === null ? '' : String([selectedPersonnel, ...paginatedPersonnel, ...personnelList].find(p => p?.id === editingId)?.userId ?? '')}
         accountClose={<PersonnelAccountCloseField offer={accountOffer} checked={closeAccount} onChange={setCloseAccount} />}

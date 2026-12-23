@@ -7,6 +7,8 @@ import { PieceworkPayslipModal } from '../components/piecework/PieceworkPayslipM
 import { payrollStatusLabel } from '../lib/payroll/payrollStatusLabels';
 import { isPayablePayrollStatus } from '../lib/payroll/payrollPayable';
 import { useMyPayrollsQuery } from '../hooks/queries/usePayrollWindowQueries';
+import { ListState } from '../components/common/ListState';
+import { readStateOf } from '../lib/readState';
 
 const NO_PAYSLIPS: PieceworkPayroll[] = [];
 
@@ -20,11 +22,12 @@ const statusMeta: Record<string, { cls: string; icon: typeof BadgeCheck }> = {
 
 export default function MyPayslipsPage() {
   // 10.3 (ARCH review finding 3): the list comes from the shared cache under `piecework`, so a payslip approved or paid
-  // while this page is open shows its new status; a failed read shows the empty list, as before (an empty answer also
-  // means the user is not linked to a personnel)
+  // while this page is open shows its new status; a failed read is said so (an empty answer also means the user is
+  // not linked to a personnel)
   const payslipsQuery = useMyPayrollsQuery();
   const payslips = payslipsQuery.data ?? NO_PAYSLIPS;
   const loading = payslipsQuery.isLoading;
+  const payslipsRead = readStateOf(payslipsQuery);
   const [viewingPayroll, setViewingPayroll] = useState<PieceworkPayroll | null>(null);
   const rial = useRialDisplay();
 
@@ -86,14 +89,16 @@ export default function MyPayslipsPage() {
             </div>
           )}
           {!loading && payslips.length === 0 && (
-            <div className="p-12 text-center text-slate-500 flex flex-col items-center gap-3">
-              <Info size={36} className="text-slate-300" />
-              <div className="text-sm font-bold">هنوز فیش حقوقی برای شما صادر نشده است.</div>
-              <div className="text-xs text-slate-400 max-w-md leading-6">
-                فیش حقوقی شما توسط واحد مدیریت پس از ثبت کارکرد یا حقوق ماهانه صادر و در همین بخش نمایش داده می‌شود.
-                اگر فکر می‌کنید باید فیشی برای شما صادر شده باشد، با مدیر سیستم تماس بگیرید.
+            <ListState read={payslipsRead} failedTitle="فیش‌های حقوقی از سرور خوانده نشد" empty={(
+              <div className="p-12 text-center text-slate-500 flex flex-col items-center gap-3">
+                <Info size={36} className="text-slate-300" />
+                <div className="text-sm font-bold">هنوز فیش حقوقی برای شما صادر نشده است.</div>
+                <div className="text-xs text-slate-400 max-w-md leading-6">
+                  فیش حقوقی شما توسط واحد مدیریت پس از ثبت کارکرد یا حقوق ماهانه صادر و در همین بخش نمایش داده می‌شود.
+                  اگر فکر می‌کنید باید فیشی برای شما صادر شده باشد، با مدیر سیستم تماس بگیرید.
+                </div>
               </div>
-            </div>
+            )} />
           )}
           {!loading && payslips.length > 0 && (
             <table className="w-full text-sm text-right">

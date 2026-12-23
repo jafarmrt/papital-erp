@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { WarehouseTransfersListTab } from '../../components/inventory/WarehouseTransfersListTab';
 import { TransferDocumentDetailModal } from '../../components/inventory/InventoryDocumentDetailModals';
 import { useTransferVoid } from '../../hooks/inventoryAudit/useTransferVoid';
+import { READ_OK } from './helpers/readStates';
 
 // Package 6 transfer document (TD-489 / B06-10, decision t2): the transfers tab lists the document with its source and
 // destination warehouse and voids it through DELETE /documents/:id after a Persian confirmation; the detail shows both
@@ -25,7 +26,7 @@ const TRANSFER = {
 function ListHarness({ onVoided }: { onVoided: () => void }) {
   const { voidingId, voidTransfer } = useTransferVoid(onVoided);
   return (
-    <WarehouseTransfersListTab
+    <WarehouseTransfersListTab read={READ_OK}
       transfersLoading={false}
       transfers={[TRANSFER]}
       handleViewTransfer={() => undefined}

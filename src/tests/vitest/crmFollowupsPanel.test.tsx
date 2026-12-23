@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { CRMActivity } from '../../types';
 import { getTodayJalaliDate, toPersianDigits, toStorageDate } from '../../utils';
+import { READ_OK } from './helpers/readStates';
 
 const fetchJson = vi.fn();
 vi.mock('../../api', () => ({ fetchJson: (...args: unknown[]) => fetchJson(...args) }));
@@ -59,7 +60,7 @@ describe('CRM open follow-ups from the server (TD-428)', () => {
 
   it('shows the server count of due follow-ups on the dashboard widget, beyond the listed page', () => {
     render(withClient(
-      <CRMTasksWidget leads={[]} activities={[followup(1, 'پیگیری اقدام قدیمی', shiftIso(-5))]} dueCount={250} openCount={300} />,
+      <CRMTasksWidget followupsRead={READ_OK} leadsRead={READ_OK} leads={[]} activities={[followup(1, 'پیگیری اقدام قدیمی', shiftIso(-5))]} dueCount={250} openCount={300} />,
     ));
     expect(screen.getByText(`${toPersianDigits(250)} نیازمند اقدام`)).toBeTruthy();
     expect(screen.getByText(new RegExp(`از ${toPersianDigits(250)} مورد`))).toBeTruthy();

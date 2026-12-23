@@ -4,6 +4,8 @@ import { Target, Clock, CheckCircle2, ArrowLeft, Sparkles, Search, X } from 'luc
 import { toPersianDigits, formatPersianPrice, getTodayJalaliDate, isoToJalaliDate } from '../../utils';
 import { CRMLead, CRMActivity } from '../../types';
 import { searchMatches } from '../../lib/search/searchText';
+import type { ReadState } from '../../lib/readState';
+import { ListState } from '../common/ListState';
 
 interface CRMTasksWidgetProps {
   leads: CRMLead[];
@@ -14,6 +16,8 @@ interface CRMTasksWidgetProps {
   /** شمار همه پیگیری‌های باز (سرور) */
   openCount?: number;
   loading?: boolean;
+  followupsRead: ReadState;
+  leadsRead: ReadState;
   onRefresh?: () => void;
   onSelectLead?: (lead: CRMLead) => void;
 }
@@ -24,6 +28,8 @@ export function CRMTasksWidget({
   dueCount,
   openCount,
   loading = false,
+  followupsRead,
+  leadsRead,
   onRefresh,
   onSelectLead
 }: CRMTasksWidgetProps) {
@@ -194,21 +200,19 @@ export function CRMTasksWidget({
             ))}
           </div>
         ) : activeFilter === 'today_overdue' && todayAndOverdueFollowups.length === 0 ? (
-          <div className="text-center py-8 px-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl">
-            <div className="w-10 h-10 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-2">
-              <CheckCircle2 size={20} />
+          <ListState read={followupsRead} failedTitle="پیگیری‌ها از سرور خوانده نشد" empty={(
+            <div className="text-center py-8 px-4 bg-emerald-50/50 border border-emerald-100 rounded-2xl">
+              <div className="w-10 h-10 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-2">
+                <CheckCircle2 size={20} />
+              </div>
+              <p className="text-xs font-bold text-emerald-800">هیچ پیگیری معوق یا فوری برای امروز ندارید!</p>
+              <p className="text-[11px] text-emerald-600 mt-1">همه تماس‌ها و پیگیری‌ها به‌موقع انجام شده‌اند. خدا قوت! 🌟</p>
             </div>
-            <p className="text-xs font-bold text-emerald-800">هیچ پیگیری معوق یا فوری برای امروز ندارید!</p>
-            <p className="text-[11px] text-emerald-600 mt-1">همه تماس‌ها و پیگیری‌ها به‌موقع انجام شده‌اند. خدا قوت! 🌟</p>
-          </div>
+          )} />
         ) : activeFilter === 'all_pending' && pendingFollowups.length === 0 ? (
-          <div className="text-center py-8 text-slate-500 text-xs bg-slate-50 rounded-2xl">
-            هیچ پیگیری بازی ثبت نشده است.
-          </div>
+          <ListState read={followupsRead} failedTitle="پیگیری‌ها از سرور خوانده نشد" empty="هیچ پیگیری بازی ثبت نشده است." />
         ) : activeFilter === 'won_deals' && wonLeads.length === 0 ? (
-          <div className="text-center py-8 text-slate-500 text-xs bg-slate-50 rounded-2xl">
-            هنوز معامله موفقی ثبت نشده است.
-          </div>
+          <ListState read={leadsRead} failedTitle="پرونده‌های فروش از سرور خوانده نشد" empty="هنوز معامله موفقی ثبت نشده است." />
         ) : displayedItems.length === 0 && searchQuery ? (
           <div className="text-center py-6 text-slate-500 text-xs bg-slate-50 rounded-2xl">
             موردی مطابق با عبارت «{searchQuery}» پیدا نشد.

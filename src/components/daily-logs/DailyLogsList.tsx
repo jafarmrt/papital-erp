@@ -9,10 +9,14 @@ import { formatPersianNumber, formatPersianDate, formatPersianDateTime, formatPe
 import { useHasPermission } from '../../contexts/AuthContext';
 import { workModeLabel } from '../../lib/dailyLogs/workMode';
 import { timeOfDayLabel } from '../../lib/dailyLogs/workHours';
+import { ListState } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface DailyLogsListProps {
   logs: DailyWorkLog[];
   loading: boolean;
+  /** the read behind the list */
+  read: ReadState;
   page: number;
   /** v9.0.249 (TD-630): every log the filters match; the server sends one page */
   total: number;
@@ -30,6 +34,7 @@ interface DailyLogsListProps {
 export function DailyLogsList({
   logs,
   loading,
+  read,
   page,
   total,
   setPage,
@@ -102,21 +107,23 @@ export function DailyLogsList({
 
   if (logs.length === 0) {
     return (
-      <div className="bg-white rounded-2xl p-10 text-center text-slate-400 text-xs flex flex-col items-center gap-2.5 border border-slate-200 font-farsi">
-        <Clock className="w-10 h-10 text-slate-300 stroke-1" />
-        <p className="font-bold text-slate-700 text-sm">هیچ گزارش کاری در این بخش یافت نشد</p>
-        {onOpenCreateModal && (
-          <>
-            <p className="text-slate-400">می‌توانید نخستین گزارش کار روزانه خود را ثبت کنید</p>
-            <button
-              onClick={onOpenCreateModal}
-              className="mt-1 px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs shadow-sm hover:bg-blue-700 transition-colors cursor-pointer"
-            >
-              ثبت گزارش کار جدید
-            </button>
-          </>
-        )}
-      </div>
+      <ListState read={read} failedTitle="گزارش‌های کار از سرور خوانده نشد" empty={(
+        <div className="bg-white rounded-2xl p-10 text-center text-slate-400 text-xs flex flex-col items-center gap-2.5 border border-slate-200 font-farsi">
+          <Clock className="w-10 h-10 text-slate-300 stroke-1" />
+          <p className="font-bold text-slate-700 text-sm">هیچ گزارش کاری در این بخش یافت نشد</p>
+          {onOpenCreateModal && (
+            <>
+              <p className="text-slate-400">می‌توانید نخستین گزارش کار روزانه خود را ثبت کنید</p>
+              <button
+                onClick={onOpenCreateModal}
+                className="mt-1 px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs shadow-sm hover:bg-blue-700 transition-colors cursor-pointer"
+              >
+                ثبت گزارش کار جدید
+              </button>
+            </>
+          )}
+        </div>
+      )} />
     );
   }
 

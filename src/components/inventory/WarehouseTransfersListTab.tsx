@@ -2,9 +2,13 @@ import { ArrowLeftRight, Ban, Eye } from 'lucide-react';
 import { formatPersianNumber, formatPersianDate, formatPersianCode } from '../../utils';
 import type { DocumentListPager as Pager } from '../../hooks/inventoryAudit/useInventoryAuditQueries';
 import { DocumentListPager } from './DocumentListPager';
+import { ListStateRow } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 interface WarehouseTransfersListTabProps {
   transfersLoading: boolean;
+  /** the read behind the list */
+  read: ReadState;
   transfers: any[];
   handleViewTransfer: (docId: number) => void;
   /** v10.0.249 (TD-1130): بی مجوز `warehouse.transfer` / `documents.delete` داده نمی‌شوند و دکمه نیست */
@@ -18,6 +22,7 @@ interface WarehouseTransfersListTabProps {
 
 export function WarehouseTransfersListTab({
   transfersLoading,
+  read,
   transfers,
   handleViewTransfer,
   onOpenTransferModal,
@@ -65,11 +70,7 @@ export function WarehouseTransfersListTab({
                 </td>
               </tr>
             ) : transfers.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="py-12 text-center text-slate-400 font-medium">
-                  هیچ حواله انتقالی ثبت نشده است.
-                </td>
-              </tr>
+              <ListStateRow colSpan={8} read={read} failedTitle="حواله‌های جابه‌جایی از سرور خوانده نشد" empty="هیچ حواله انتقالی ثبت نشده است." />
             ) : (
               transfers.map((t, idx) => (
                 <tr key={t.id} className="hover:bg-slate-50 transition-colors">

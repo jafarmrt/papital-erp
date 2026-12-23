@@ -1,14 +1,16 @@
 import { Calendar, Award, DollarSign, FileText, FolderKanban } from 'lucide-react';
 import { formatPersianNumber } from '../../utils';
+import { UNKNOWN_NUMBER } from '../../lib/readState';
 
 export type PieceworkTabType = 'logs' | 'tasks' | 'rates' | 'payrolls' | 'project-costs';
 
 interface PieceworkTabsNavProps {
   activeTab: PieceworkTabType;
   setActiveTab: (tab: PieceworkTabType) => void;
-  logsCount: number;
-  tasksCount: number;
-  payrollsCount: number;
+  /** null: not read (yet, or the read failed) */
+  logsCount: number | null;
+  tasksCount: number | null;
+  payrollsCount: number | null;
   /** v7.0.59 (TD-223): زبانه فیش‌ها فقط برای دارندگان مجوز فیش */
   showPayrolls?: boolean;
 }
@@ -76,7 +78,7 @@ export function PieceworkTabsNav({
                   isActive ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
                 }`}
               >
-                {formatPersianNumber(tab.count)}
+                {tab.count === null ? UNKNOWN_NUMBER : formatPersianNumber(tab.count)}
               </span>
             )}
           </button>

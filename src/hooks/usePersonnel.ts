@@ -18,6 +18,7 @@ import {
   useDeletePersonnelMutation,
   personnelKeys
 } from './queries/usePersonnelQueries';
+import { readStateOf } from '../lib/readState';
 
 export { personnelKeys };
 
@@ -128,6 +129,7 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
   // a failed background read keeps a list that already arrived usable
   const fullListFailed = fullListQuery.isError && fullListQuery.data === undefined;
   const usersReady = usersQuery.data !== undefined;
+  const usersFailed = usersQuery.isError && !usersReady;
 
   const saveMutation = useSavePersonnelMutation();
   const deleteMutation = useDeletePersonnelMutation();
@@ -353,7 +355,9 @@ export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts
     fullListReady,
     fullListFailed,
     usersReady,
+    usersFailed,
     isLoading: pageQuery.isLoading,
+    listRead: readStateOf(pageQuery),
     searchQuery,
     setSearchQuery,
     statusFilter,

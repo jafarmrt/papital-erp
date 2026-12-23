@@ -4,11 +4,13 @@ import { personnelNameOption, personnelServerSearchUrl } from '../../lib/personn
 import { Clock, Search, ChevronRight, ChevronLeft } from 'lucide-react';
 import type { CRMActivity, CRMLead } from '../../types';
 import { formatPersianNumber } from '../../utils';
+import { knownCount } from '../../lib/readState';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useCrmFollowups } from '../../hooks/useCrmFollowups';
 import type { FollowupStatusFilter } from '../../lib/crm/crmFollowupsQuery';
 import { CRMFollowupCard } from './CRMFollowupCard';
 import { useHasPermission } from '../../contexts/AuthContext';
+import { ListState } from '../common/ListState';
 
 interface PersonnelOption {
   id: number | string;
@@ -39,7 +41,7 @@ export function CRMFollowupsPanel({ leads = [], onToggleFollowup, personnelList 
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebounce(search);
-  const { data: followups, total, totalPages, loading } = useCrmFollowups({
+  const { data: followups, total, totalPages, read } = useCrmFollowups({
     status, assignedPersonnelId: seller, search: debouncedSearch, page, limit: PAGE_SIZE,
   });
   const currentPage = Math.min(page, totalPages);
@@ -52,7 +54,7 @@ export function CRMFollowupsPanel({ leads = [], onToggleFollowup, personnelList 
           <Clock className="w-6 h-6 text-amber-600 shrink-0" />
           <div>
             <h4 className="font-bold text-xs text-amber-900">
-              {seller === 'mine' ? 'پیگیری‌های من' : 'پیگیری‌ها و تماس‌های معوق'} ({formatPersianNumber(total)} مورد)
+              {seller === 'mine' ? 'پیگیری‌های من' : 'پیگیری‌ها و تماس‌های معوق'} ({knownCount(read, total)} مورد)
             </h4>
             <p className="text-[11px] text-amber-700 mt-0.5">
               همه پیگیری‌ها و یادآوری‌ها همراه با تاریخ سررسید. پس از تماس، دکمه «تکمیل پیگیری» را جهت ثبت نتیجه فشار دهید.
@@ -145,10 +147,12 @@ export function CRMFollowupsPanel({ leads = [], onToggleFollowup, personnelList 
 
       {/* Followups Cards Grid */}
       {followups.length === 0 ? (
-        <div className="p-12 text-center text-slate-400 text-xs bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-1">
-          <Clock className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-          <p className="font-bold text-slate-600">{loading ? 'در حال دریافت پیگیری‌ها…' : 'هیچ کارهای پیگیری با این فیلتر یا مشخصات یافت نشد.'}</p>
-        </div>
+        <ListState read={read} failedTitle="پیگیری‌ها از سرور خوانده نشد" empty={(
+          <div className="p-12 text-center text-slate-400 text-xs bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-1">
+            <Clock className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="font-bold text-slate-600">هیچ پیگیری با این شرط‌ها یافت نشد.</p>
+          </div>
+        )} />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {followups.map((act) => (

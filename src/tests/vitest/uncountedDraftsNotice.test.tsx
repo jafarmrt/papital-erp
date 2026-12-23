@@ -26,6 +26,7 @@ import type { UncountedDrafts } from '../../lib/accounting/uncountedDrafts';
 import { draftVouchersAddress, EMPTY_VOUCHER_FILTERS, voucherFiltersFromAddress } from '../../lib/accounting/voucherList';
 import AccountingPage from '../../pages/AccountingPage';
 import type { FinancialSummaryStats, TrialBalanceReport } from '../../types';
+import { DASHBOARD_READS_OK, REPORT_READS_OK } from './helpers/readStates';
 
 afterEach(() => { cleanup(); fetchJson.mockReset(); held.permissions = []; });
 
@@ -133,7 +134,7 @@ describe('every report shows its own drafts', () => {
       onFetchBalanceSheet: vi.fn(async () => {}), onFetchLedger: vi.fn(async () => {}), onLedgerPageChange: vi.fn(async () => {}),
     };
     const rows = { revenues: [], costOfSales: [], operatingExpenses: [], currentAssets: [], nonCurrentAssets: [], currentLiabilities: [], equity: [] };
-    show(<FinancialReportsTab
+    show(<FinancialReportsTab reads={REPORT_READS_OK}
       accounts={[]} ledgerReport={null} loading={false} {...props}
       trialBalance={{ rows: [], drafts: drafts({ count: 1 }) }}
       incomeStatement={{ ...rows, drafts: drafts({ count: 2 }) } as never}
@@ -153,7 +154,7 @@ describe('every report shows its own drafts', () => {
   it('the ratios tab shows the drafts of its own answer', async () => {
     fetchJson.mockResolvedValue({ report: { status: { liquidity: 'good', solvency: 'good', profitability: 'good', efficiency: 'good' }, currencyBalances: [] }, drafts: drafts({ count: 4 }) });
     const nothing = vi.fn(async () => {});
-    show(<FinancialReportsTab accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false}
+    show(<FinancialReportsTab reads={REPORT_READS_OK} accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={null} loading={false}
       onFetchTrialBalance={nothing} onFetchIncomeStatement={nothing} onFetchBalanceSheet={nothing} onFetchLedger={nothing} onLedgerPageChange={nothing} />);
     expect(notice()).toBeNull();
     fireEvent.click(screen.getByText('نسبت‌ها و سلامت مالی'));
@@ -162,7 +163,7 @@ describe('every report shows its own drafts', () => {
 
   it('the overview says which of its cards wait and how many of its vouchers are drafts', () => {
     const noop = () => undefined;
-    show(<AccountingDashboard
+    show(<AccountingDashboard reads={DASHBOARD_READS_OK}
       stats={{ totalVouchersCount: 12, drafts: drafts() } as FinancialSummaryStats} recentVouchers={[]} upcomingCheques={[]}
       onTabChange={noop} onOpenNewVoucher={noop} onOpenNewTreasury={noop} onOpenNewCheque={noop}
       canRecordVoucher canRecordTreasury canRecordCheque canOpenReports

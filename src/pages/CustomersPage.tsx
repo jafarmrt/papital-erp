@@ -35,6 +35,8 @@ import { DialogLayer } from '../components/common/DialogLayer';
 import { CustomerTagChips, CustomerTagFilter } from '../components/customers/CustomerTags';
 import { CustomerTagsWindow } from '../components/customers/CustomerTagsWindow';
 import { useCustomerTagsQuery } from '../hooks/queries/useCustomerTagQueries';
+import { ListStateRow } from '../components/common/ListState';
+import { readStateOf } from '../lib/readState';
 
 export default function CustomersPage({ user }: { user: User }) {
   const rial = useRialDisplay();
@@ -94,7 +96,9 @@ export default function CustomersPage({ user }: { user: User }) {
   }, [location.search]);
 
   // V4 Phase 6.2 (یافته U-1): تغذیه کوئری مشتریان با debouncedSearchQuery جهت ممانعت از ارسال کی‌استروک‌های تکراری به سرور
-  const { data: customersData, isLoading: loading } = useCustomersQuery(page, 50, debouncedSearchQuery, activeTab === 'all' ? undefined : activeTab, tagFilter);
+  const customersQuery = useCustomersQuery(page, 50, debouncedSearchQuery, activeTab === 'all' ? undefined : activeTab, tagFilter);
+  const { data: customersData, isLoading: loading } = customersQuery;
+  const customersRead = readStateOf(customersQuery);
   const customers = Array.isArray(customersData?.data) ? customersData.data : [];
   const totalPages = customersData?.totalPages || 1;
   const totalItems = customersData?.total || 0;
@@ -643,15 +647,15 @@ export default function CustomersPage({ user }: { user: User }) {
               );
             })}
             {!loading && customers.length === 0 && (
-              <tr>
-                <td colSpan={8} className="p-12 text-center text-slate-500">
+              <ListStateRow colSpan={8} read={customersRead} failedTitle="فهرست طرف حساب‌ها از سرور خوانده نشد" empty={(
+                <div className="p-12 text-center text-slate-500">
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Users size={32} className="text-slate-300" />
                     <p className="font-bold text-sm text-slate-600">هیچ طرف حسابی در این دسته‌بندی یافت نشد.</p>
                     <p className="text-xs text-slate-500">می‌توانید با استفاده از دکمه «ثبت طرف حساب جدید» شخص مورد نظر را اضافه کنید.</p>
                   </div>
-                </td>
-              </tr>
+                </div>
+              )} />
             )}
           </tbody>
         </table>

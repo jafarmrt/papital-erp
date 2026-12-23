@@ -5,6 +5,7 @@ import { fetchJson } from '../../api';
 import { errorMessageOf } from '../../utils';
 import type { UncountedDrafts } from '../../lib/accounting/uncountedDrafts';
 import { ACCOUNTING_REPORT_QUERY_OPTIONS } from './accountingQueryConfig';
+import type { ReadState } from '../../lib/readState';
 
 /**
  * گزارشی که با دکمه/تب «اجرا» می‌شود (تراز آزمایشی، صورت‌ها، دفتر روزنامه، جریان نقد، پیش‌نمایش بستن سال، ...).
@@ -31,6 +32,8 @@ export interface OnDemandReport<P, T> {
   data: T | null;
   params: P | null;
   loading: boolean;
+  /** the read of the last run, for `ListState` / `ReadGate`; its retry runs the same params again */
+  read: ReadState;
   /** اجرای گزارش؛ نتیجه، یا undefined در خطا/لغو */
   run: (params: P) => Promise<T | undefined>;
   /** پاک کردن گزارش نمایش‌داده‌شده (و لغو درخواست در جریان) */
@@ -98,6 +101,12 @@ export function useOnDemandReport<P, T>(spec: OnDemandReportSpec<P, T>): OnDeman
     data: params === null ? null : (query.data ?? null),
     params,
     loading: query.isFetching,
+    read: {
+      loading: params !== null && query.isPending,
+      error: params === null ? null : query.error,
+      known: params !== null && query.data !== undefined,
+      retry: () => (params === null ? undefined : run(params)),
+    },
     run,
     reset,
   };

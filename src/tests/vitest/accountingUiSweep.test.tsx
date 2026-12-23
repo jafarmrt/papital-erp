@@ -49,6 +49,7 @@ import { VoucherDetailedPicker } from '../../components/accounting/VoucherDetail
 import { PieceworkPayrollsTab } from '../../components/piecework/PieceworkPayrollsTab';
 import { trialBalanceTotals } from '../../components/accounting/reports/trialBalanceTotals';
 import type { PieceworkPayroll, TrialBalanceRow } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 const SYNC_BUTTON = 'صدور خودکار اسناد فاکتورها';
 const SYNC_FAILURE = 'صدور اسناد معوق هم‌اکنون در حال اجراست';
@@ -166,7 +167,7 @@ describe('OBS-R2-104: no browser dialogs or page reloads in these screens', () =
       id: 1, payrollNumber: 'PR-1', personnelName: 'p', startDate: '2026-09-23', endDate: '2026-10-07', status: 'draft', voucherNumber: null,
       totalPieceworkAmount: 1000, totalBonuses: 0, totalDeductions: 0, netPayable: 1000, paidAmount: 0, notes: '',
     } as unknown as PieceworkPayroll;
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[payroll]} onOpenPayrollModal={() => undefined} onViewPayslip={() => undefined}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[payroll]} onOpenPayrollModal={() => undefined} onViewPayslip={() => undefined}
       onUpdateStatus={() => undefined} onDeletePayroll={() => undefined} onVoucherSynced={onVoucherSynced} />);
     fireEvent.click(screen.getByText(RECORD_VOUCHER));
     await waitFor(() => expect(onVoucherSynced).toHaveBeenCalledTimes(1));

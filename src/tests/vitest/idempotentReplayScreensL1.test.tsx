@@ -46,6 +46,7 @@ import { IDEMPOTENCY_REPLAY_BODY } from '../../middleware/idempotency';
 import { IDEMPOTENT_REPLAY_MESSAGE, idempotentReplayMessage, isIdempotentReplay } from '../../lib/idempotentReplay';
 import { scheduleLogIdOf } from '../../lib/projects/scheduleWorkLog';
 import type { PieceworkPayroll, ProductionProject } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(() => {
   cleanup();
@@ -96,7 +97,7 @@ describe('screens read a repeat notice, not missing fields (#351 L1)', () => {
 
   it('a repeated voucher sync shows the notice and reloads the list', async () => {
     const onReload = vi.fn();
-    renderWithQuery(<PieceworkPayrollsTab payrollsList={[payslip(2)]} onOpenPayrollModal={vi.fn()} onViewPayslip={vi.fn()}
+    renderWithQuery(<PieceworkPayrollsTab read={READ_OK} payrollsList={[payslip(2)]} onOpenPayrollModal={vi.fn()} onViewPayslip={vi.fn()}
       onUpdateStatus={vi.fn()} onDeletePayroll={vi.fn()} onReload={onReload} />);
     fireEvent.click(screen.getByText('ثبت سند حسابداری'));
     await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));

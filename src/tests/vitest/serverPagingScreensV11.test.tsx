@@ -21,6 +21,7 @@ import { FinancialReportsTab } from '../../components/accounting/FinancialReport
 import { CustomerDossierDrawer } from '../../components/crm/CustomerDossierDrawer';
 import { LEDGER_REPORT } from '../../hooks/accounting/useFinancialReportQueries';
 import { usePrintSnapshot } from '../../hooks/usePrintSnapshot';
+import { REPORT_READS_OK } from './helpers/readStates';
 
 /**
  * v11 phase 6.1ch (M13, review): the screens of the server-paged account card. A card of several pages prints every row
@@ -82,7 +83,7 @@ describe('print of a paged card (M13)', () => {
     });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const ui: ReactNode = (
-      <FinancialReportsTab accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={pageOne} loading={false}
+      <FinancialReportsTab reads={REPORT_READS_OK} accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={pageOne} loading={false}
         onFetchTrialBalance={vi.fn(async () => {})} onFetchIncomeStatement={vi.fn(async () => {})} onFetchBalanceSheet={vi.fn(async () => {})}
         onFetchLedger={vi.fn(async () => {})} onLedgerPageChange={vi.fn(async () => {})} onLoadLedgerForPrint={onLoadLedgerForPrint} />
     );
@@ -103,7 +104,7 @@ describe('print of a paged card (M13)', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={qc}><MemoryRouter>
-        <FinancialReportsTab accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={{ ...pageOne, total: 2 }} loading={false}
+        <FinancialReportsTab reads={REPORT_READS_OK} accounts={[]} trialBalance={null} incomeStatement={null} balanceSheet={null} ledgerReport={{ ...pageOne, total: 2 }} loading={false}
           onFetchTrialBalance={vi.fn(async () => {})} onFetchIncomeStatement={vi.fn(async () => {})} onFetchBalanceSheet={vi.fn(async () => {})}
           onFetchLedger={vi.fn(async () => {})} onLedgerPageChange={vi.fn(async () => {})} onLoadLedgerForPrint={onLoadLedgerForPrint} />
       </MemoryRouter></QueryClientProvider>,

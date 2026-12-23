@@ -24,10 +24,10 @@ import {
   useDeleteRoleMutation,
 } from '../hooks/queries';
 import { QUERY_KEYS } from '../lib/queryKeys';
-import { formatPersianNumber } from '../utils';
 import { isSystemAdminRole } from '../lib/permissions/permissionCatalog';
 import { canGrantPermission, grantorPermissionsOf, type GrantorPermissions } from '../lib/permissions/grantBoundary';
 import { DELETE_USER_CONFIRM_MESSAGE } from '../lib/users/userRestore';
+import { knownCount, readStateOf } from '../lib/readState';
 
 interface UsersPageProps {
   currentUser: User;
@@ -55,6 +55,8 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
   const deleteUserMutation = useDeleteUserMutation();
   const deleteRoleMutation = useDeleteRoleMutation();
 
+  const usersRead = readStateOf(usersQuery);
+  const rolesRead = readStateOf(rolesQuery);
   const users = usersQuery.data ?? [];
   const rolesList = rolesQuery.data ?? [];
   const permCatalog = permQuery.data ?? [];
@@ -141,7 +143,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
               }`}
             >
               <Users size={16} />
-              لیست کاربران ({formatPersianNumber(users.length)})
+              لیست کاربران ({knownCount(usersRead, users.length)})
             </button>
             <button
               onClick={() => setActiveTab('roles')}
@@ -152,7 +154,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
               }`}
             >
               <ShieldCheck size={16} />
-              ماتریس نقش‌ها و مجوزها ({formatPersianNumber(rolesList.length)})
+              ماتریس نقش‌ها و مجوزها ({knownCount(rolesRead, rolesList.length)})
             </button>
           </div>
         </div>
@@ -165,7 +167,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
             </div>
             <div>
               <span className="text-[11px] text-slate-500 font-medium block">کل کاربران سیستم</span>
-              <strong className="text-base text-slate-800 font-bold">{formatPersianNumber(users.length)} نفر</strong>
+              <strong className="text-base text-slate-800 font-bold">{knownCount(usersRead, users.length)} نفر</strong>
             </div>
           </div>
 
@@ -175,7 +177,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
             </div>
             <div>
               <span className="text-[11px] text-slate-500 font-medium block">نقش‌های تعریف‌شده</span>
-              <strong className="text-base text-slate-800 font-bold">{formatPersianNumber(rolesList.length)} نقش</strong>
+              <strong className="text-base text-slate-800 font-bold">{knownCount(rolesRead, rolesList.length)} نقش</strong>
             </div>
           </div>
 
@@ -186,7 +188,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
             <div>
               <span className="text-[11px] text-slate-500 font-medium block">مجوزهای سیستم</span>
               <strong className="text-base text-slate-800 font-bold">
-                {formatPersianNumber(totalCatalogPermsCount)} کلید
+                {knownCount(readStateOf(permQuery), totalCatalogPermsCount)} کلید
               </strong>
             </div>
           </div>
@@ -200,7 +202,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
                 مدیران سیستم
               </span>
               <strong className="text-base text-slate-800 font-bold">
-                {formatPersianNumber(users.filter((u: any) => isSystemAdminRole(u.role)).length)} کاربر
+                {knownCount(usersRead, users.filter((u: any) => isSystemAdminRole(u.role)).length)} کاربر
               </strong>
             </div>
           </div>
@@ -212,6 +214,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
         <UsersTab
           onShowSessions={canManageUsers ? setSessionsUser : undefined}
           users={users}
+          read={usersRead}
           rolesList={rolesList}
           currentUser={currentUser}
           onAddUser={() => {
@@ -234,6 +237,7 @@ export default function UsersPage({ currentUser, userPermissions }: UsersPagePro
       {activeTab === 'roles' && (
         <RolesTab
           rolesList={rolesList}
+          read={rolesRead}
           users={users}
           grantor={fullGrantor}
           totalCatalogPermsCount={totalCatalogPermsCount}

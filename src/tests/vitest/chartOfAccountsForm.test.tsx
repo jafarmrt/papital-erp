@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ChartOfAccountsTab } from '../../components/accounting/ChartOfAccountsTab';
 import { formatPersianCode } from '../../utils';
+import { ACCOUNT_READS_OK } from './helpers/readStates';
 
 vi.mock('react-hot-toast', () => {
   const t = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
@@ -23,7 +24,7 @@ const accounts = [
 ];
 
 const openEdit = (code: string) => {
-  const tab = render(<ChartOfAccountsTab accounts={accounts as never} treeAccounts={[]} loading={false} onRefresh={() => {}}
+  const tab = render(<ChartOfAccountsTab reads={ACCOUNT_READS_OK} accounts={accounts as never} treeAccounts={[]} loading={false} onRefresh={() => {}}
     onCreateAccount={vi.fn()} onUpdateAccount={vi.fn()} onDeleteAccount={vi.fn()} onSeedStandardAccounts={vi.fn()} />);
   fireEvent.click(screen.getByText('نمای جدولی'));
   const row = screen.getByText(formatPersianCode(code)).closest('tr') as HTMLElement;

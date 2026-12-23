@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { Sidebar } from '../../components/layout/Sidebar';
 import { RolesTab } from '../../components/users/RolesTab';
 import type { Role, User } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 // v9.0.132 (TD-884، تصمیم ت۱۱ مدل مجوز): منو فقط از مجوزهای نقش ساخته می‌شود. پنهان کردن پیوند برای هر نقش (تنظیم
 // `menu_visibility`) فقط پیوند را برمی‌داشت و دسترسی را نمی‌گرفت، پس حذف شد.
@@ -43,7 +44,7 @@ describe('menu built from permissions only (TD-884)', () => {
     const role: Role = { id: 1, version: 1, name: 'انباردار', code: 'branch_keeper', description: '', permissions: ['products.view'], isSystem: 0 };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <RolesTab rolesList={[role]} users={[]} totalCatalogPermsCount={1} onAddRole={() => undefined} onEditRole={() => undefined} onDeleteRole={() => undefined} />
+        <RolesTab read={READ_OK} rolesList={[role]} users={[]} totalCatalogPermsCount={1} onAddRole={() => undefined} onEditRole={() => undefined} onDeleteRole={() => undefined} />
       </QueryClientProvider>,
     );
     expect(screen.queryByText('کنترل نمایش و فیلتر دید منو برای هر نقش')).toBeNull();

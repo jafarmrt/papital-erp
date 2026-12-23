@@ -28,6 +28,7 @@ import {
 } from './accounting/useTreasuryQueries';
 import { useChequesQuery, useChequeMutations, type ChequePayload } from './accounting/useChequeQueries';
 import { useAccountingCustomersQuery, useAccountingPersonnelQuery } from './accounting/useAccountingParties';
+import { readStateOf } from '../lib/readState';
 
 // آرایه‌های خالی ثابت تا محاسبات وابسته به لیست‌ها در زمان بارگذاری با هر رندر دوباره اجرا نشوند
 const NO_ACCOUNTS: never[] = [];
@@ -236,6 +237,19 @@ export function useAccounting({ tab = 'dashboard', allowed = true }: UseAccounti
   return {
     loading: refreshing || initialLoading || accountMutations.seedStandardAccounts.isPending || reports.reportsLoading,
     isSyncingBanks: treasuryMutations.syncAndReconcileBanks.isPending,
+    /** the reads behind the lists of the tab on screen, for `ListState` / `ReadGate` / `ReadNotice` */
+    reads: {
+      summary: readStateOf(summaryQuery),
+      accounts: readStateOf(accountsQuery),
+      tree: readStateOf(treeQuery),
+      vouchers: readStateOf(vouchersQuery),
+      bankAccounts: readStateOf(bankAccountsQuery),
+      cheques: readStateOf(chequesQuery),
+      trial: reports.trialRead,
+      income: reports.incomeRead,
+      balance: reports.balanceRead,
+      ledger: reports.ledgerRead,
+    },
     stats: summaryQuery.data ?? null,
     accounts: accountsQuery.data ?? NO_ACCOUNTS,
     treeAccounts: treeQuery.data ?? NO_ACCOUNTS,

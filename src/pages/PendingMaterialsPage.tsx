@@ -32,6 +32,8 @@ import { EMPTY_PENDING_MATERIAL_FORM, pendingMaterialFormOf, type PendingMateria
 import { useHasPermission } from '../contexts/AuthContext';
 import { materialCodeExample, materialUnitOptions, pendingMaterialCodeError, rawMaterialCategories } from '../lib/pendingMaterials/materialRequestRules';
 import { DialogLayer } from '../components/common/DialogLayer';
+import { ListState } from '../components/common/ListState';
+import { knownCount, readStateOf } from '../lib/readState';
 
 
 export default function PendingMaterialsPage({ user }: { user: User }) {
@@ -42,9 +44,11 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
   const [page, setPage] = useState(1);
   const search = useDeferredValue(searchQuery);
   // v10.0.171 (OBS-R1-90): the server filters, counts and pages; the page never loads the whole queue
-  const { data, isLoading: loading, isFetching, refetch } = usePendingMaterialsQuery({
+  const queueQuery = usePendingMaterialsQuery({
     status: statusFilter, category: categoryFilter, search, page, limit: PENDING_MATERIAL_PAGE_SIZE,
   });
+  const { data, isLoading: loading, isFetching, refetch } = queueQuery;
+  const queueRead = readStateOf(queueQuery);
   const listPage = data?.page;
   // v10.0.143 (TD-1202): only raw-material categories, the units of the request form and the code rule of the server
   const categories = rawMaterialCategories(data?.categories || []);
@@ -181,7 +185,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
             </div>
           </div>
           <div className="mt-2 text-2xl font-black text-amber-900 font-mono">
-            {formatPersianNumber(pendingCount)}
+            {knownCount(queueRead, pendingCount)}
             <span className="text-xs font-normal text-slate-500 mr-1">مورد</span>
           </div>
         </div>
@@ -201,7 +205,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
             </div>
           </div>
           <div className="mt-2 text-2xl font-black text-emerald-900 font-mono">
-            {formatPersianNumber(approvedCount)}
+            {knownCount(queueRead, approvedCount)}
             <span className="text-xs font-normal text-slate-500 mr-1">مورد</span>
           </div>
         </div>
@@ -221,7 +225,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
             </div>
           </div>
           <div className="mt-2 text-2xl font-black text-rose-900 font-mono">
-            {formatPersianNumber(rejectedCount)}
+            {knownCount(queueRead, rejectedCount)}
             <span className="text-xs font-normal text-slate-500 mr-1">مورد</span>
           </div>
         </div>
@@ -240,7 +244,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              در انتظار تأیید ({formatPersianNumber(pendingCount)})
+              در انتظار تأیید ({knownCount(queueRead, pendingCount)})
             </button>
             <button
               onClick={() => setStatusFilter('approved')}
@@ -250,7 +254,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              تأیید شده ({formatPersianNumber(approvedCount)})
+              تأیید شده ({knownCount(queueRead, approvedCount)})
             </button>
             <button
               onClick={() => setStatusFilter('rejected')}
@@ -260,7 +264,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              رد شده ({formatPersianNumber(rejectedCount)})
+              رد شده ({knownCount(queueRead, rejectedCount)})
             </button>
             <button
               onClick={() => setStatusFilter('all')}
@@ -270,7 +274,7 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              همه ({formatPersianNumber(pendingCount + approvedCount + rejectedCount)})
+              همه ({knownCount(queueRead, pendingCount + approvedCount + rejectedCount)})
             </button>
           </div>
 
@@ -309,13 +313,15 @@ export default function PendingMaterialsPage({ user }: { user: User }) {
             <p className="text-xs font-bold">در حال دریافت لیست مواد اولیه در انتظار...</p>
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="p-12 text-center text-slate-500 space-y-3">
-            <Box className="w-12 h-12 text-slate-300 mx-auto" />
-            <p className="font-bold text-sm text-slate-700">هیچ کالا یا ماده اولیه با مشخصات مورد نظر یافت نشد.</p>
-            <p className="text-xs text-slate-400">
-              مادامی که در فرم‌های کنترل پروژه ماده اولیه خارج از انبار اضافه شود، لیست آن در این صفحه قرار می‌گیرد.
-            </p>
-          </div>
+          <ListState read={queueRead} failedTitle="فهرست مواد در انتظار از سرور خوانده نشد" empty={(
+            <div className="p-12 text-center text-slate-500 space-y-3">
+              <Box className="w-12 h-12 text-slate-300 mx-auto" />
+              <p className="font-bold text-sm text-slate-700">هیچ کالا یا ماده اولیه با مشخصات مورد نظر یافت نشد.</p>
+              <p className="text-xs text-slate-400">
+                مادامی که در فرم‌های کنترل پروژه ماده اولیه خارج از انبار اضافه شود، لیست آن در این صفحه قرار می‌گیرد.
+              </p>
+            </div>
+          )} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right border-collapse">

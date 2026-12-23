@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { CRMTasksWidget } from '../../components/dashboard/CRMTasksWidget';
 import { getTodayJalaliDate, toStorageDate } from '../../utils';
 import type { CRMActivity } from '../../types';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 
@@ -23,7 +24,7 @@ describe('CRMTasksWidget with ISO follow-up dates', () => {
   it('lists an overdue ISO follow-up under «today and overdue» and leaves a future one out', () => {
     render(
       <MemoryRouter>
-        <CRMTasksWidget leads={[]} activities={[activity(1, 'پیگیری معوق آزمون', shiftIso(-2)), activity(2, 'پیگیری آینده آزمون', shiftIso(40))]} />
+        <CRMTasksWidget followupsRead={READ_OK} leadsRead={READ_OK} leads={[]} activities={[activity(1, 'پیگیری معوق آزمون', shiftIso(-2)), activity(2, 'پیگیری آینده آزمون', shiftIso(40))]} />
       </MemoryRouter>
     );
     expect(screen.getByText('پیگیری معوق آزمون')).toBeTruthy();
