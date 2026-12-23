@@ -32,6 +32,7 @@ import { SettlementAllocationField, useCanSettleOnDocuments, type SettlementFiel
 import { SettlementAllocationModal, type SettlementWindowTarget } from './treasury/SettlementAllocationModal';
 import { CHEQUE_UNDO_CLEARING_PERMISSION, chequeStepLabel } from '../../lib/treasury/chequeClearingUndo';
 import { ChequeUndoClearingModal } from './treasury/ChequeUndoClearingModal';
+import { ChequeFundsLegend, ChequeFundsNote } from './treasury/ChequeFundsNote';
 import { ReleaseBankMatchModal, type MatchedRow } from './treasury/ReleaseBankMatchModal';
 import { canAllocateCheque } from '../../lib/treasury/settlementAllocation';
 import { chequeMatchesStatusFilter, EMPTY_CHEQUE_FILTERS, UNSETTLED_CHEQUES_FILTER, UNSETTLED_CHEQUES_LABEL, type ChequeListFilters } from '../../lib/treasury/chequeList';
@@ -660,6 +661,7 @@ export function ChequesTab({
                             روی فاکتورها: {rial.money(c.allocatedAmount, c.currency)}
                           </div>
                         )}
+                        <ChequeFundsNote cheque={c} />
                       </td>
 
                       <td className="py-3 px-4 text-center">
@@ -760,6 +762,7 @@ export function ChequesTab({
             </tbody>
           </table>
         </div>
+        <ChequeFundsLegend cheques={filteredCheques} />
       </div>
 
       {/* New Cheque Modal */}

@@ -505,6 +505,13 @@
       "when": 1800323100000,
       "tag": "0071_document_due_date",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1800333100000,
+      "tag": "0072_cheque_due_reminder",
+      "breakpoints": true
     }
   ]
 }

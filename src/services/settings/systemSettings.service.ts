@@ -9,8 +9,8 @@ import { readSettingValue, revealSettingSecrets, sealSettingValue } from './sett
 import { invalidateSettingsCache, appSettingsCache } from '../../lib/memoryCache.js';
 import {
   MOVEMENT_DAY_KEYS, currencySettingError, priceListNamesError, isMovementDayKey, movementDaysError, readMovementDays,
-  TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT, TREASURY_HIGH_VALUE_THRESHOLD_KEY, readTreasuryHighValueThreshold,
-  treasuryHighValueThresholdError,
+  TREASURY_HIGH_VALUE_THRESHOLD_KEY, readTreasuryHighValueThreshold, treasuryHighValueThresholdError,
+  CHEQUE_REMINDER_DAYS_KEY, chequeReminderDaysError, isDefaultSettingValue, readChequeReminderDays,
 } from '../../lib/settings/settingValues.js';
 import { recordTreasuryThresholdChange } from './treasuryThresholdChange.js';
 import { pricingStrategiesSettingError } from '../../lib/items/pricingStrategies.js';
@@ -48,6 +48,8 @@ const BUSINESS_SETTING_KEYS = new Set([
   'wc_shop_warehouse',
   // 10.2 package 8 (TD-1297): «آستانه تراکنش کلان خزانه» of the treasury event's `isHighValue`
   TREASURY_HIGH_VALUE_THRESHOLD_KEY,
+  // full review fixes, package 11: «یادآوری سررسید چک»
+  CHEQUE_REMINDER_DAYS_KEY,
 ]);
 
 /** کلیدهای محرمانه یکپارچه‌سازی — فقط مدیر سیستم؛ فهرست مشترک با زبانه ووکامرس (v9.0.131، TD-668) */
@@ -89,6 +91,7 @@ function normalizeSettingValue(key: string, raw: string): string {
     const threshold = readTreasuryHighValueThreshold(raw);
     return threshold === null ? String(raw) : String(threshold);
   }
+  if (key === CHEQUE_REMINDER_DAYS_KEY) return String(readChequeReminderDays(raw) ?? raw);
   return raw;
 }
 
@@ -114,6 +117,10 @@ async function validateSettingValue(tx: DbExecutor, key: string, value: string):
     const error = treasuryHighValueThresholdError(value);
     if (error) throw new ValidationError(error, { key, value }, 'SETTING_TREASURY_HIGH_VALUE_INVALID');
   }
+  if (key === CHEQUE_REMINDER_DAYS_KEY) {
+    const error = chequeReminderDaysError(value);
+    if (error) throw new ValidationError(error, { key, value }, 'SETTING_CHEQUE_REMINDER_DAYS_INVALID');
+  }
   if (key === 'wc_shop_warehouse' && value.trim() !== '') {
     const [wh] = await tx.select({ id: warehouses.id }).from(warehouses)
       .where(and(eq(warehouses.code, value.trim()), eq(warehouses.isActive, 1)));
@@ -138,10 +145,9 @@ async function assertKeyPermission(key: string, actor: SettingsActor): Promise<v
   }
 }
 
-/** a setting with no stored row whose value is its default: nothing to write (only the treasury threshold has one) */
+/** a setting with no stored row whose value is its default: nothing to write */
 function unsetDefaultValue(key: string, before: string | null | undefined, value: string): boolean {
-  return key === TREASURY_HIGH_VALUE_THRESHOLD_KEY && (before === undefined || before === null)
-    && readTreasuryHighValueThreshold(value) === TREASURY_HIGH_VALUE_THRESHOLD_DEFAULT;
+  return (before === undefined || before === null) && isDefaultSettingValue(key, value);
 }
 
 function redactForAudit(key: string, value: string | undefined): string | undefined {

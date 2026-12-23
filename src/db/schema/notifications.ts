@@ -31,4 +31,7 @@ export const notifications = pgTable('notifications', {
   // greeting notification per birthday owner and sender
   uq_notifications_social: uniqueIndex('uq_notifications_social').on(table.userId, table.type, table.link)
     .where(sql`${table.type} IN ('colleague_birthday', 'birthday_greeting')`),
+  // full review fixes, package 11 (migration 0072): one reminder per user, kind (days before, due day) and cheque
+  uq_notifications_cheque_reminder: uniqueIndex('uq_notifications_cheque_reminder').on(table.userId, table.type, table.link)
+    .where(sql`${table.type} IN ('cheque_due_soon', 'cheque_due')`),
 }));
