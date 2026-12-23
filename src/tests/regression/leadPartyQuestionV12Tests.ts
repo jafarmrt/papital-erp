@@ -6,6 +6,7 @@ import { activityLogs, crmActivities, crmLeads, crmLeadStageHistory, customers }
 import { resolveSiteCustomer } from '../../services/storefront/storefrontCustomer.js';
 import { findActiveCustomerByPhone } from '../../services/customers/customerIdentity.js';
 import { namesakeCustomerName } from '../../lib/customers/partyMatch.js';
+import { toPersianDigits } from '../../utils/persianNumber.js';
 import { LEAD_PARTY_QUESTION_CODE, type LeadPartyQuestion } from '../../lib/customers/leadParty.js';
 
 /**
@@ -160,6 +161,11 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     const made = await lead({ phone: mobile(2), partyDecision: { choice: 'separate', seenPartyIds: [gallery.id, twin.id] } });
     const again = await lead({ phone: `+98${mobile(2).slice(1)}` });
     expect(problems, 'the party of the phone alone again', [made.status, again.status, again.body.customerId], [201, 201, made.body.customerId]);
+    // one person of two companies on one number: the file has to say which
+    const firm = await lead({ company: `firm ${tag}`, customerName: `maryam ${tag}`, phone: mobile(1), partyDecision: { choice: 'separate', seenPartyIds: [gallery.id] } });
+    const either = await lead({ customerName: `maryam ${tag}`, phone: mobile(1) });
+    expect(problems, 'a person of two companies', asked(either), [[gallery.id, 'phone'], [firm.body.customerId, 'phone']]);
+    expect(problems, 'the shared number is shown', either.body.details?.candidates[1].phone, toPersianDigits(mobile(1)));
     const wider = await lead({ phone: `${mobile(2)}, ${mobile(6)}` });
     expect(problems, 'more numbers than that party has', asked(wider), [[gallery.id, 'phone'], [twin.id, 'phone'], [made.body.customerId, 'phone']]);
     await orm.update(customers).set({ name: `renamed ${tag}` }).where(eq(customers.id, Number(made.body.customerId)));
@@ -188,6 +194,12 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
     expect(problems, 'not the linked one', asked(await convertAs({ choice: 'separate', seenPartyIds: [owner.id] })), [[second.id, 'name']]);
     const other = await convertAs({ choice: 'same', partyId: second.id });
     expect(problems, 'the second party in place of the linked one', [other.status, other.body.customer?.id], [200, second.id]);
+    // a refused party is not taken again because another one uses the number too
+    const plain = await party({ name: 'plain' });
+    const noted = await lead({ company: `noted ${tag}`, phone: mobile(4), partyDecision: { choice: 'separate', seenPartyIds: [second.id] } });
+    await orm.update(customers).set({ phone: '' }).where(eq(customers.id, second.id));
+    const refused = await lead({ customerName: plain.name, phone: mobile(4), partyDecision: { choice: 'separate', seenPartyIds: [plain.id] } });
+    expect(problems, 'a refused party', asked(refused), [[noted.body.customerId, 'phone'], [plain.id, 'name']]);
     const edited = await lead({ customerName: `other ${tag}`, phone: mobile(3) });
     expect(problems, 'an edit to the phone of another party', asked(await send('put', `/api/crm/leads/${edited.body.id}`, { customerId: '', phone: mobile(1) })), [[owner.id, 'phone'], [separate.body.customer?.id, 'phone'], [edited.body.customerId, 'name']]);
     return 'a stage move kept the file without a party, the conversion asked, and a wrong link was replaced by a new party';

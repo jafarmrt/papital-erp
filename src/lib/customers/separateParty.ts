@@ -7,9 +7,10 @@ export const SHARED_NUMBER_NOTE = 'تلفن مشترک با ';
 export const sharedNumberLines = (party: { notes?: string | null }): string[] =>
   String(party.notes ?? '').trim().split('\n').filter(line => line.startsWith(SHARED_NUMBER_NOTE));
 
-/** The numbers this party uses but another one holds, by its own notes */
-export const sharedNumberKeys = (party: { notes?: string | null }): Set<string> =>
-  new Set(sharedNumberLines(party).map(line => numberKey(line.slice(line.lastIndexOf(':') + 1))));
+/** The numbers this party uses but another one holds, by its own notes, and their match keys */
+export const sharedNumbers = (party: { notes?: string | null }): string[] =>
+  sharedNumberLines(party).map(line => line.slice(line.lastIndexOf(':') + 1).trim());
+export const sharedNumberKeys = (party: { notes?: string | null }): Set<string> => new Set(sharedNumbers(party).map(numberKey));
 
 /**
  * The phone field without the numbers that this party's own notes leave with another party, so the row or the sales file

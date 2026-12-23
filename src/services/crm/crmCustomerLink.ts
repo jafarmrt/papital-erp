@@ -6,8 +6,8 @@ import { systemNowUtcIso } from '../../lib/businessClock.js';
 import {
   isPartyPersonWithPhone, LEAD_PARTY_QUESTION_CODE, leadPartyName, type LeadPartyCandidate, type LeadPartyDecision, type LeadPartyQuestion, type LeadPartyReason,
 } from '../../lib/customers/leadParty.js';
-import { customerNameKey, namesakeCustomerName, partyNumbersOf, partyPhoneKeys, phoneNumbersOf, type PartyIndex } from '../../lib/customers/partyMatch.js';
-import { separateParty, sharedNumberKeys, withoutSharedNumbers } from '../../lib/customers/separateParty.js';
+import { customerNameKey, namesakeCustomerName, numberKey, partyNumbersOf, partyPhoneKeys, phoneNumbersOf, type PartyIndex } from '../../lib/customers/partyMatch.js';
+import { separateParty, sharedNumberKeys, sharedNumbers, withoutSharedNumbers } from '../../lib/customers/separateParty.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { findPartyCandidates, isCustomerNameUniqueViolation, lockPartyIdentity } from '../customers/customerIdentity.js';
@@ -88,7 +88,7 @@ function candidatesOf(index: PartyIndex<CustomerRow>, who: { name: string; phone
   const candidates = new Map<number, LeadPartyCandidate>();
   for (const [parties, by] of found) {
     for (const party of parties) {
-      if (!candidates.has(party.id)) candidates.set(party.id, { id: party.id, name: party.name, contactName: party.contactName ?? '', phone: partyNumbersOf(party).join(', '), by });
+      if (!candidates.has(party.id)) candidates.set(party.id, { id: party.id, name: party.name, contactName: party.contactName ?? '', phone: [...partyNumbersOf(party), ...sharedNumbers(party)].join(', '), by });
     }
   }
   return [...candidates.values()];
@@ -96,10 +96,10 @@ function candidatesOf(index: PartyIndex<CustomerRow>, who: { name: string; phone
 
 /** The party of a file that carries only a phone: the one made for exactly these numbers before, or the only one that uses them */
 function certainPartyOfPhone(index: PartyIndex<CustomerRow>, phone: string): CustomerRow | null | undefined {
-  const keys = partyPhoneKeys({ phone });
+  const keys = new Set(phoneNumbersOf(phone).map(numberKey));
   const users = numberUsers(index, phone);
   const made = users.filter(party => {
-    const theirs = new Set([...partyPhoneKeys(party), ...sharedNumberKeys(party)]);
+    const theirs = new Set([...partyNumbersOf(party), ...sharedNumbers(party)].map(numberKey));
     return party.name.startsWith(PHONE_ONLY_NAME) && theirs.size === keys.size && [...keys].every(key => theirs.has(key));
   });
   if (made.length === 1) return made[0];
@@ -117,12 +117,13 @@ function certainParty(index: PartyIndex<CustomerRow>, who: { name: string; phone
   const twinNames = new Set(phoneNumbersOf(input.phone).map(number => customerNameKey(namesakeCustomerName(who.name, number))));
   const users = numberUsers(index, input.phone);
   const twins = users.filter(party => twinNames.has(customerNameKey(party.name)));
-  if (twins.length === 1) return match.kind === 'same' && match.party.id !== twins[0].id ? null : twins[0];
+  if (twins.length > 1) return null;
+  if (twins.length === 1) return match.kind === 'same' && match.by === 'name_phone' && match.party.id !== twins[0].id ? null : twins[0];
   if (match.kind === 'new') return users.length > 0 ? null : undefined;
   if (match.kind === 'same') return match.party;
   const holders = index.byPhone(who.phone);
   const asPerson = input.company ? [] : holders.filter(party => isPartyPersonWithPhone(party, who.name, who.phone));
-  return match.kind === 'ask' && match.by === 'phone' && asPerson.length === 1 && holders.length === 1 ? asPerson[0] : null;
+  return match.kind === 'ask' && match.by === 'phone' && asPerson.length === 1 && users.length === 1 ? asPerson[0] : null;
 }
 
 function askWhichParty(question: LeadPartyQuestion): ConflictError {
@@ -195,7 +196,8 @@ export async function linkCustomerForLead(input: CrmLeadPartyInput, db: DbExecut
     if (!seenAll) {
       const chosen = decision?.choice === 'same' && candidates.some(c => c.id === decision.partyId) ? index.byId(decision.partyId) : undefined;
       const party = chosen ?? (named ? certainParty(index, { name: who.name, phone }, { company: cCompany, phone: cPhone }) : certainPartyOfPhone(index, cPhone));
-      if (party === null) throw askWhichParty({ who: { name: named, phone: cPhone }, candidates });
+      // never the party the seller has just said it is not
+      if (party === null || (party && sawParty(party.id))) throw askWhichParty({ who: { name: named, phone: cPhone }, candidates });
       if (party) return linkTo(party, [nameDifference(party, cCompany), phoneDifference(party, cPhone)]);
     }
     const separate = separateParty(index, who);
