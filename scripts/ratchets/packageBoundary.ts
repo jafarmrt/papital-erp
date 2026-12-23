@@ -51,6 +51,9 @@ export function packageRank(pkg: string): number {
   // v11 phase 8.1: the storefront (18) sits above every domain: it reads items, prices, media and the shop's stock, and
   // nothing imports it
   if (pkg === '18') return 4;
+  // v12 package 11: the management view (19) joins the figures of the domains (projects, documents, stock, ledger) read only,
+  // and nothing imports it
+  if (pkg === '19') return 4;
   return 3;
 }
 

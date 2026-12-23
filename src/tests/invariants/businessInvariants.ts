@@ -107,21 +107,19 @@ async function checkVouchersBalanced(scope: InvariantScope): Promise<InvariantVi
     `WITH amounts AS (
        SELECT i.voucher_id, UPPER(COALESCE(NULLIF(i.currency, ''), 'IRR')) AS currency, COALESCE(NULLIF(i.exchange_rate, 0), 1) AS rate, i.debit, i.credit
          FROM journal_voucher_items i
-        WHERE i.is_deleted = 0
+        WHERE i.is_deleted = 0 AND i.voucher_id > $1
      ), counted AS (
-       SELECT a.voucher_id, a.debit, a.credit,
-              CASE WHEN a.currency = 'IRR' THEN a.debit ELSE ROUND(a.debit * a.rate, 0) END AS rial_debit,
-              CASE WHEN a.currency = 'IRR' THEN a.credit ELSE ROUND(a.credit * a.rate, 0) END AS rial_credit,
-              (SELECT COUNT(DISTINCT (b.currency, CASE WHEN b.currency = 'IRR' THEN 1 ELSE b.rate END)) > 1 FROM amounts b WHERE b.voucher_id = a.voucher_id) AS mixed
-         FROM amounts a
+       SELECT voucher_id, COUNT(DISTINCT (currency, CASE WHEN currency = 'IRR' THEN 1 ELSE rate END)) > 1 AS mixed, SUM(debit) AS debit, SUM(credit) AS credit,
+              SUM(CASE WHEN currency = 'IRR' THEN debit ELSE ROUND(debit * rate, 0) END) AS rial_debit,
+              SUM(CASE WHEN currency = 'IRR' THEN credit ELSE ROUND(credit * rate, 0) END) AS rial_credit
+         FROM amounts
+        GROUP BY voucher_id
      ), sums AS (
        SELECT v.id, v.voucher_number,
-              COALESCE(SUM(CASE WHEN c.mixed THEN c.rial_debit ELSE c.debit END), 0) AS debit,
-              COALESCE(SUM(CASE WHEN c.mixed THEN c.rial_credit ELSE c.credit END), 0) AS credit
-         FROM journal_vouchers v
-         LEFT JOIN counted c ON c.voucher_id = v.id
-        WHERE v.is_deleted = 0 AND v.id > $1
-        GROUP BY v.id, v.voucher_number
+              CASE WHEN c.mixed THEN c.rial_debit ELSE c.debit END AS debit, CASE WHEN c.mixed THEN c.rial_credit ELSE c.credit END AS credit
+         FROM counted c
+         JOIN journal_vouchers v ON v.id = c.voucher_id
+        WHERE v.is_deleted = 0
      )
      SELECT id, voucher_number, debit::text AS debit, credit::text AS credit FROM sums WHERE ABS(debit - credit) > $2`,
     [scope.voucherIdAfter, VOUCHER_BALANCE_TOLERANCE]
