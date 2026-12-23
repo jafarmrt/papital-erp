@@ -10,6 +10,7 @@ vi.mock('../../hooks/useAppCurrency', async () => {
 vi.mock('react-hot-toast', () => { const toast = { error: vi.fn(), success: vi.fn() }; return { default: toast, toast }; });
 
 import { ChequesTab } from '../../components/accounting/ChequesTab';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 
@@ -28,7 +29,7 @@ describe('spending a cheque asks for a supplier (TD-498)', () => {
   it('is not sent without a supplier and sends the chosen supplier id', async () => {
     const onUpdateStatus = vi.fn(async (..._args: unknown[]) => undefined);
     const { container } = render(
-      <ChequesTab cheques={[received]} bankAccounts={[]} customers={parties} personnelList={[]} loading={false}
+      <ChequesTab cheques={[received]} bankAccounts={[]} customers={parties} personnelList={[]} loading={false} read={READ_OK}
         onRefresh={() => undefined} onCreateCheque={async () => undefined} onUpdateStatus={onUpdateStatus} onDeleteCheque={async () => undefined} />
     );
     fireEvent.click(screen.getAllByText('دریافت شده').find(el => el.tagName === 'BUTTON') as HTMLElement);

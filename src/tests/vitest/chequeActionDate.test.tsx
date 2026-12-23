@@ -11,6 +11,7 @@ vi.mock('../../hooks/useAppCurrency', async () => {
 vi.mock('react-hot-toast', () => { const toast = { error: vi.fn(), success: vi.fn() }; return { default: toast, toast }; });
 
 import { ChequesTab } from '../../components/accounting/ChequesTab';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 
@@ -25,7 +26,7 @@ describe('cheque status form sends the action date (TD-506)', () => {
   it('shows an action date defaulting to today and sends it', async () => {
     const onUpdateStatus = vi.fn(async (..._args: unknown[]) => undefined);
     const { container } = render(
-      <ChequesTab cheques={[received]} bankAccounts={[]} customers={[]} personnelList={[]} loading={false}
+      <ChequesTab cheques={[received]} bankAccounts={[]} customers={[]} personnelList={[]} loading={false} read={READ_OK}
         onRefresh={() => undefined} onCreateCheque={async () => undefined} onUpdateStatus={onUpdateStatus} onDeleteCheque={async () => undefined} />
     );
     fireEvent.click(screen.getAllByText('دریافت شده').find(el => el.tagName === 'BUTTON') as HTMLElement);

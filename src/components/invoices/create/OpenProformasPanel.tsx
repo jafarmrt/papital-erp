@@ -4,6 +4,8 @@ import { cn, formatPersianCode, formatPersianDate, formatPersianNumber } from '.
 import { WorkflowStepperWidget } from '../../workflow/WorkflowStepperWidget';
 import type { InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { openProformaBadge, openProformasPageCount } from '../../../lib/invoices/openProformas';
+import { ReadNotice, REFRESH_FAILED_TITLE } from '../../common/ListState';
+import type { ReadState } from '../../../lib/readState';
 import { DialogLayer } from '../../common/DialogLayer';
 import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
 
@@ -11,6 +13,7 @@ import { useAskBeforeClose } from '../../../hooks/useAskBeforeClose';
  * صفحه صدور فاکتور: جدول «پیش فاکتورهای باز» و پنجره گردش‌کار پیش‌فاکتور — منتقل‌شده بدون تغییر از CreateInvoicePage.
  */
 interface OpenProformasPanelProps {
+  read: ReadState;
   proformas: InvoiceListDocument[];
   /** v9.0.301 (TD-792): شمار همه پیش‌فاکتورهای فروش باز و صفحه جاری فهرست */
   total: number;
@@ -22,7 +25,7 @@ interface OpenProformasPanelProps {
   onWorkflowStateChange: () => void;
 }
 
-export function OpenProformasPanel({ proformas, total, page, onPageChange, editingDocId, onPrint, onEdit, onWorkflowStateChange }: OpenProformasPanelProps) {
+export function OpenProformasPanel({ read, proformas, total, page, onPageChange, editingDocId, onPrint, onEdit, onWorkflowStateChange }: OpenProformasPanelProps) {
   const [workflowModalDoc, setWorkflowModalDoc] = useState<InvoiceListDocument | null>(null);
   const [note, setNote] = useState('');
   const closeWorkflow = useAskBeforeClose(() => setWorkflowModalDoc(null), note, { open: workflowModalDoc !== null });
@@ -30,6 +33,7 @@ export function OpenProformasPanel({ proformas, total, page, onPageChange, editi
 
   return (
     <>
+      <ReadNotice read={read} title={read.known ? REFRESH_FAILED_TITLE : 'پیش‌فاکتورهای باز از سرور خوانده نشد'} className="mt-8" />
       {proformas.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col p-4 sm:p-6 mt-8">
           {/* v10.2.4 (گزینه «ج»): سرتیتر با نشانه، بی شکلک؛ جدول در پهنای گوشی افقی پیمایش می‌شود */}

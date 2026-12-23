@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type SetStateAction } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { errorMessageOf, extractDateString } from '../../utils';
+import { extractDateString } from '../../utils';
+import { readStateOf } from '../../lib/readState';
 import { useSearch } from '../../SearchContext';
 import { useDocumentsQuery } from '../queries';
 import { QUERY_KEYS } from '../../lib/queryKeys';
@@ -58,11 +59,6 @@ export function useInvoiceListQuery() {
   const result = docsQuery.data as InvoiceListResponse | null | undefined;
   const totalPages = result?.totalPages || 1;
   const loading = docsQuery.isFetching;
-  // v9.0.342 (TD-797، یافته B08-28): خطای دریافت فهرست (مثلاً ۴۰۳ یا ۵۰۰) با پیام سرور نمایش داده می‌شود؛ پیش‌تر همان
-  // «سندی مطابق فیلترهای انتخابی … یافت نشد» فهرست خالی بود
-  const loadError = docsQuery.isError ? (errorMessageOf(docsQuery.error) || 'خطا در دریافت فهرست اسناد') : null;
-  const { refetch } = docsQuery;
-  const retryLoad = useCallback(() => { void refetch(); }, [refetch]);
 
   const loadData = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.documents.all });
@@ -94,7 +90,8 @@ export function useInvoiceListQuery() {
     page, setPage,
     pageSize, setPageSize,
     safeDocs, totalItems, totalPages, loading,
-    loadError, retryLoad,
+    /** v9.0.342 (TD-797): a list the server did not answer for says so, never «no document»; full review, package 9: its counts too */
+    read: readStateOf(docsQuery),
     summaryMetrics,
     hasActiveFilters, clearFilters,
     loadData,

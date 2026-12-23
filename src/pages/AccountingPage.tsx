@@ -313,6 +313,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
               key={searchParams.toString()}
               initialFilters={chequeFiltersFromAddress(searchParams)}
               cheques={cheques}
+              read={reads.cheques}
               bankAccounts={bankAccountOptions}
               customers={customers}
               personnelList={personnelList}

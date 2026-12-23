@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { InvoiceListKpiCards } from '../../components/invoices/list/InvoiceListKpiCards';
 import { computeInvoiceListSummary, documentPayableOf, type InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { formatPersianNumber } from '../../utils';
+import { READ_OK } from './helpers/readStates';
 
 // v9.0.343 (TD-798, finding B08-29): the KPI cards sum the payable amount (net + VAT + service charge), the same figure each row shows
 const invoiceWithVat: InvoiceListDocument = {
@@ -26,7 +27,7 @@ describe('invoice list KPI cards sum the payable amount (TD-798)', () => {
   });
 
   it('the sales card shows the same amount as the row of a single invoice with VAT', () => {
-    render(<InvoiceListKpiCards summaryMetrics={computeInvoiceListSummary([invoiceWithVat])} />);
+    render(<InvoiceListKpiCards read={READ_OK} summaryMetrics={computeInvoiceListSummary([invoiceWithVat])} />);
     expect(screen.getByText(new RegExp(formatPersianNumber(1_100_000)))).toBeTruthy();
     expect(screen.queryByText(new RegExp(`^${formatPersianNumber(1_000_000)}`))).toBeNull();
   });

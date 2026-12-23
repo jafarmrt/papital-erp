@@ -34,6 +34,7 @@ import { amountDecimalsOf } from '../lib/invoices/invoiceListDocuments';
 import { addInvoiceLine, customerLocationLabel, EDIT_FINAL_REFUSED, finalStatusOptionNote, invoiceFormFromDocument, invoiceLineLocations, invoiceProjectOf, isSalesFormDocType, lineLocationOf, type InvoiceDocItem, type InvoiceDocumentDetails, type InvoiceProject } from '../lib/invoices/invoiceForm';
 import { selectedPartyId } from '../lib/documents/partySelection';
 import { dueDateError } from '../lib/transactions/documentDueDate';
+import { WAREHOUSES_NOT_READ } from '../lib/readState';
 import type { InvoiceListDocument } from '../lib/invoices/invoiceListDocuments';
 import { exchangeRateError } from '../components/documents/ExchangeRateField';
 import { useHasPermission } from '../contexts/AuthContext';
@@ -57,7 +58,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
 
   // خواندنی‌های صفحه با React Query (انبارها، مشتریان، پیش‌فاکتورهای باز، شماره بعدی سند). v10.0.93 (TD-1190): شماره بعدی
   // از سری نوعی که سند واقعاً با آن ذخیره می‌شود (پیش‌فاکتور فروشنده‌ای که قطعی نمی‌کند: سری پیش‌فاکتور)
-  const { warehouses, customersList, proformas, proformasTotal, proformasPage, setProformasPage, nextRef, loadDocument, refreshProformas, refetchNextRef } = useInvoiceReferenceData(recordedSalesType(docType, status, canFinalizeSales));
+  const { warehouses, warehousesRead, customersList, proformas, proformasRead, proformasTotal, proformasPage, setProformasPage, nextRef, loadDocument, refreshProformas, refetchNextRef } = useInvoiceReferenceData(recordedSalesType(docType, status, canFinalizeSales));
 
   // انبار پیش‌فرض = اولین انبار برگشتی (مثل قبل) تا وقتی کاربر، پیش‌نویس یا سند ویرایشی انبار دیگری انتخاب نکرده باشد
   const [locationOverride, setLocation] = useState<string | null>(null);
@@ -171,6 +172,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
   const isSaving = saveMutation.isPending;
 
   const handleEditProforma = async (p: InvoiceListDocument) => {
+    // the warehouse of each line is kept only when the list of warehouses knows it, so nothing is opened before that list is read
+    if (!warehousesRead.known) { toast.error(WAREHOUSES_NOT_READ); return; }
     if (editDirty && !(await confirmLeaveUnsaved())) return;
     try {
       const doc = await loadDocument(p.id);
@@ -391,6 +394,8 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       return;
     }
 
+    // a proforma holds stock in its warehouse too, and one saved without it lands in the first warehouse
+    if (!warehousesRead.known) { toast.error(WAREHOUSES_NOT_READ); return; }
     if (status === 'final' && warehouses.length === 0) {
       toast.error('هیچ انباری در سامانه تعریف نشده است. لطفاً ابتدا از بخش تنظیمات > مدیریت انبارها، حداقل یک انبار تعریف کنید.');
       return;
@@ -517,7 +522,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
           <InvoiceHeaderFields
             status={status} onStatusChange={setStatus} finalDisabled={!canFinalizeSales || isEditing} finalOptionNote={finalOptionNote}
             currency={currency} onCurrencyChange={handleCurrencyChange} exchangeRate={exchangeRate} onExchangeRateChange={setExchangeRate}
-            warehouses={warehouses} location={location} onLocationChange={handleLocationChange} multiWarehouseEdit={multiWarehouseEdit}
+            warehouses={warehouses} warehousesRead={warehousesRead} location={location} onLocationChange={handleLocationChange} multiWarehouseEdit={multiWarehouseEdit}
             refNumber={refNumber} date={date} onDateChange={setDate} dueDate={dueDate} onDueDateChange={setDueDate} project={project} onProjectChange={setProject}
           />
 
@@ -558,6 +563,7 @@ export default function CreateInvoicePage({ user: currentUser }: { user: User })
       </div>
 
       <OpenProformasPanel
+        read={proformasRead}
         proformas={proformas}
         total={proformasTotal}
         page={proformasPage}

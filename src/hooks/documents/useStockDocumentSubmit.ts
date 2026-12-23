@@ -17,6 +17,7 @@ import { isRecipientCandidate } from '../../lib/workshop/recipient';
 import { confirmAction } from '../../components/ConfirmDialogHost';
 import type { StockDocumentForm } from './useStockDocumentForm';
 import type { StockDocumentReferenceData } from './useStockDocumentReferenceData';
+import { WAREHOUSES_NOT_READ, aboveStockUnread } from '../../lib/readState';
 
 /**
  * TD-080 (بخش ۳): ثبت نهایی سند رسید/حواله انبار — منتقل‌شده بدون تغییر رفتار از DocumentsPage
@@ -30,7 +31,7 @@ interface CreateDocumentResponse {
 }
 export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDocumentReferenceData, currentUser: User) {
   const queryClient = useQueryClient();
-  const { warehouses } = refData;
+  const { warehouses, warehousesRead, reservedRead } = refData;
   const {
     actionType, docType, refNumber, suggestedRef, date, location, buyerName, currency, exchangeRate, returnInvoiceId, returnVatPercent, setReturnVatPercent,
     notes, docItems, selectedProjectId, selectedProjectObj, attachments, getItemReservationSummary, selectedSupplierObj,
@@ -55,6 +56,7 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
       return;
     }
     if (warehouses.length === 0) {
+      if (!warehousesRead.known) { toast.error(WAREHOUSES_NOT_READ); return; }
       toast.error('هیچ انباری در سامانه تعریف نشده است. لطفاً ابتدا از بخش تنظیمات > انبارها، حداقل یک انبار تعریف کنید.');
       return;
     }
@@ -72,6 +74,10 @@ export function useStockDocumentSubmit(form: StockDocumentForm, refData: StockDo
       for (const d of docItems) {
         const { reservedForOtherProjects, reservedElsewhere, maxAllowedForExit, matchingReservations } = getItemReservationSummary(d.item);
         if (d.quantity > maxAllowedForExit) {
+          if (!reservedRead.known) {
+            toast.error(aboveStockUnread(d.item, maxAllowedForExit));
+            return;
+          }
           const otherProjTitles = matchingReservations
             .filter(r => String(r.projectId) !== String(selectedProjectId))
             .map(r => `«${codeInText(r.projectCode) || r.projectTitle}»`)

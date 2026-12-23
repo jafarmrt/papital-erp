@@ -10,6 +10,7 @@ vi.mock('../../hooks/useAppCurrency', async () => {
 });
 
 import { ChequesTab } from '../../components/accounting/ChequesTab';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(cleanup);
 
@@ -34,7 +35,7 @@ describe('cheque row menu in terminal statuses (TD-502)', () => {
     render(
       <ChequesTab
         cheques={[cheque(1, '111001', 'passed'), cheque(2, '111002', 'returned'), cheque(3, '111003', 'spent'), cheque(4, '111004', 'received'), cheque(5, '111005', 'bounced')]}
-        bankAccounts={[]} customers={[]} personnelList={[]} loading={false} onRefresh={() => undefined}
+        bankAccounts={[]} customers={[]} personnelList={[]} loading={false} read={READ_OK} onRefresh={() => undefined}
         onCreateCheque={async () => undefined} onUpdateStatus={async () => undefined} onDeleteCheque={async () => undefined}
       />
     );

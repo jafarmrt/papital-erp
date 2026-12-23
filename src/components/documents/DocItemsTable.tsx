@@ -3,6 +3,7 @@ import { formatCurrencyLabel, formatPersianNumber, formatPersianPrice } from '..
 import { CodeText } from '../common/CodeText';
 import { Item } from '../../types';
 import { STOCK_OUT_EMPTY_HINT, STOCK_VOUCHER_DRAFT_NOTE, stockInLabels } from '../../lib/documents/stockInLabels';
+import { RESERVATIONS_NOT_READ } from '../../lib/readState';
 import { DecimalInput } from '../common/DecimalInput';
 import { RialEquivalent } from '../common/RialEquivalent';
 import { isRialCurrency } from '../../lib/rialDisplay';
@@ -33,6 +34,8 @@ interface DocItemsTableProps {
   priceLocked?: boolean;
   /** v10.0.241 (TD-1205): نوع سند ورودی؛ برگشت از فروش برچسب مشتری و قیمت فروش می‌گیرد */
   docType?: string;
+  /** false while the reserved goods are not read, so no row is called free stock */
+  reservationsKnown?: boolean;
 }
 
 /**
@@ -51,7 +54,8 @@ export function DocItemsTable({
   onEditItem,
   canEditItem = false,
   priceLocked = false,
-  docType
+  docType,
+  reservationsKnown = true
 }: DocItemsTableProps) {
   const labels = stockInLabels(docType);
   if (docItems.length === 0) {
@@ -189,7 +193,7 @@ export function DocItemsTable({
                         </span>
                       ) : (
                         <span className="px-2.5 py-1 bg-slate-100 text-slate-800 rounded-lg border border-slate-200 font-bold">
-                          موجودی عادی آزاد
+                          {reservationsKnown ? 'موجودی عادی آزاد' : RESERVATIONS_NOT_READ}
                         </span>
                       )}
                     </td>

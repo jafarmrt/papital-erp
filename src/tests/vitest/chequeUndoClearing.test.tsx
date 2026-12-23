@@ -21,6 +21,7 @@ vi.mock('../../contexts/AuthContext', () => ({
 import { ChequesTab } from '../../components/accounting/ChequesTab';
 import { CHEQUE_UNDO_CLEARING_PERMISSION, chequeStepLabel, clearingToUndo, standingChequeSteps } from '../../lib/treasury/chequeClearingUndo';
 import { lastChequeStepDay } from '../../services/accounting/treasury/chequeDateOrder';
+import { READ_OK } from './helpers/readStates';
 
 const step = (status: ChequeStatusHistory['status'], date: string, more: Partial<ChequeStatusHistory> = {}): ChequeStatusHistory => ({ date, status, user: 'مدیر', notes: 'یادداشت', ...more });
 const RECEIVED = step('received', '2026-11-01');
@@ -63,7 +64,7 @@ const cheque = (id: number, chequeNumber: string, more: Partial<Cheque>): Cheque
 
 function renderTab(cheques: Cheque[]) {
   render(
-    <ChequesTab cheques={cheques} bankAccounts={[]} customers={[]} personnelList={[]} loading={false} onRefresh={() => undefined}
+    <ChequesTab cheques={cheques} bankAccounts={[]} customers={[]} personnelList={[]} loading={false} read={READ_OK} onRefresh={() => undefined}
       onCreateCheque={async () => undefined} onUpdateStatus={async () => undefined} onDeleteCheque={async () => undefined} />,
   );
 }

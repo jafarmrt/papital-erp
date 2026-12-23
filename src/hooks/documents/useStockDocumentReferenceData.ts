@@ -8,6 +8,7 @@ import {
 } from '../queries';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import type { ReservedItemsResponse, StockDocProject } from '../../lib/documents/stockReservations';
+import { readStateOf } from '../../lib/readState';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { cappedPickListUrl, takePickList } from '../../lib/permissions/pickListCap';
 
@@ -68,13 +69,16 @@ export function useStockDocumentReferenceData() {
 
   return {
     warehouses,
+    warehousesRead: readStateOf(whsQuery),
     personnelList,
+    personnelRead: readStateOf(personnelQuery),
     projectsList,
     suppliersList,
     itemsList,
     /** the item list has arrived, so the rows it lacks may be read by id */
     itemsReady: itemsQuery.isSuccess,
     reservedItemsData: reservedStockQuery.data,
+    reservedRead: readStateOf(reservedStockQuery),
     categories: categoriesQuery.data,
   };
 }

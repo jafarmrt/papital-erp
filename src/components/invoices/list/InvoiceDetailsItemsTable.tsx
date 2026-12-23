@@ -1,17 +1,20 @@
 import { formatPersianNumber, formatPersianCode } from '../../../utils';
 import { addLineNet, addLineQuantity, docAmountFormatOf, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
+import { knownCount, type ReadState } from '../../../lib/readState';
+import { ListStateRow } from '../../common/ListState';
 import { CodeText } from '../../common/CodeText';
 
 /** TD-080 (بخش ۳): جدول ریز اقلام سند در مودال جزئیات؛ v11 phase 6.3 (U3): amounts of a rial document in the display unit */
-export function InvoiceDetailsItemsTable({ selectedDocDetails }: { selectedDocDetails: InvoiceListDocument }) {
+export function InvoiceDetailsItemsTable({ selectedDocDetails, read }: { selectedDocDetails: InvoiceListDocument; read: ReadState }) {
+  const items = selectedDocDetails.items ?? [];
   const amounts = docAmountFormatOf(selectedDocDetails.currency, useShownRial());
   return (
     <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
       <div className="bg-slate-100 px-4 py-2 font-bold text-slate-700 text-xs border-b border-slate-200 flex justify-between items-center">
-        <span>ریز اقلام و ردیف‌های سند ({formatPersianNumber((selectedDocDetails.items || []).length)} قلم)</span>
+        <span>ریز اقلام و ردیف‌های سند ({knownCount(read, items.length)} قلم)</span>
         <span className="text-[11px] font-mono text-slate-500">
-          مجموع تعداد: {formatPersianNumber((selectedDocDetails.items || []).reduce(addLineQuantity, 0))} واحد
+          مجموع تعداد: {knownCount(read, items.reduce(addLineQuantity, 0))} واحد
         </span>
       </div>
       <div className="max-h-60 overflow-y-auto">
@@ -29,7 +32,8 @@ export function InvoiceDetailsItemsTable({ selectedDocDetails }: { selectedDocDe
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {(selectedDocDetails.items || []).map((it, idx) => {
+            {items.length === 0 && <ListStateRow colSpan={8} read={read} failedTitle="ردیف‌های این سند از سرور خوانده نشد" empty="این سند ردیفی ندارد." />}
+            {items.map((it, idx) => {
               const qty = Number(it.quantity || 0);
               const price = Number(it.unit_price || 0);
               const disc = Number(it.discount || 0);

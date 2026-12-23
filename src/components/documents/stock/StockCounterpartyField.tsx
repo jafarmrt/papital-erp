@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Users } from 'lucide-react';
 import { codeInText } from '../../../utils';
 import { Customer, Personnel } from '../../../types';
@@ -6,11 +7,14 @@ import { personnelById, personnelDisplayName } from '../../../lib/documents/stoc
 import type { StockDocumentForm } from '../../../hooks/documents/useStockDocumentForm';
 import { documentPartyPickListUrl, partyFitsDocument } from '../../../lib/documents/documentPartyKind';
 import { pickListServerSearchUrl } from '../../../lib/permissions/pickListCap';
+import type { ReadState } from '../../../lib/readState';
+import { ReadNotice } from '../../common/ListState';
 import { stockInLabels } from '../../../lib/documents/stockInLabels';
 
 interface StockCounterpartyFieldProps {
   form: StockDocumentForm;
   personnelList: Personnel[];
+  personnelRead: ReadState;
   suppliersList: Customer[];
 }
 
@@ -23,10 +27,13 @@ function stockPartyOption(s: Customer): { value: string; label: string } {
   return { value: s.name, label: `${s.name}${s.supplierCategory ? ` (${s.supplierCategory})` : ''}${s.phone ? ` - ${s.phone}` : ''}` };
 }
 
-export function StockCounterpartyField({ form, personnelList, suppliersList }: StockCounterpartyFieldProps) {
+export function StockCounterpartyField({ form, personnelList, personnelRead, suppliersList }: StockCounterpartyFieldProps) {
   const { actionType, docType, buyerName, setBuyerName, selectedSupplierObj, setSelectedSupplierObj, selectedPersonnelObj, setReceiverPersonnelId } = form;
   // v10.0.44 (TD-939): رسید و خرید فقط تأمین‌کننده، برگشت از فروش فقط مشتری (یا «هر دو»)؛ همان قاعده سرور
   const partyOptions = (Array.isArray(suppliersList) ? suppliersList : []).filter(s => partyFitsDocument(docType, s.partyType));
+  // a name typed while the list was not read stays in sight when the list comes, until the user picks from it
+  const [nameTyped, setNameTyped] = useState(false);
+  const keepsTypedName = nameTyped && !selectedPersonnelObj && Boolean(buyerName);
   // v10.1.6 (N-06): رسید تولید بی پروژه طرف حساب ندارد
   if (docType === 'production_receipt') return null;
 
@@ -49,7 +56,7 @@ export function StockCounterpartyField({ form, personnelList, suppliersList }: S
         )}
       </label>
       {actionType === 'out' ? (
-        personnelList.length > 0 ? (
+        personnelList.length > 0 && !keepsTypedName ? (
           <SearchableSelect
             value={selectedPersonnelObj ? String(selectedPersonnelObj.id) : ''}
             onChange={(val) => {
@@ -72,14 +79,23 @@ export function StockCounterpartyField({ form, personnelList, suppliersList }: S
             })}
           />
         ) : (
-          <input 
-            required
-            type="text" 
-            value={buyerName} 
-            onChange={e => setBuyerName(e.target.value)} 
-            placeholder="نام پرسنل گیرنده حواله..." 
-            className="w-full border border-slate-200 bg-slate-50/50 rounded-xl text-sm px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all" 
-          />
+          <>
+            {/* a name can still be typed, but it is then not linked to the person's file */}
+            <ReadNotice read={personnelRead} title="فهرست پرسنل از سرور خوانده نشد" className="mb-1.5" />
+            <input
+              required
+              type="text"
+              value={buyerName}
+              onChange={e => { setBuyerName(e.target.value); setNameTyped(true); }}
+              placeholder="نام پرسنل گیرنده حواله..."
+              className="w-full border border-slate-200 bg-slate-50/50 rounded-xl text-sm px-3 py-2 font-bold focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+            />
+            {personnelList.length > 0 && (
+              <button type="button" onClick={() => setBuyerName('')} className="mt-1 text-[11px] font-bold text-blue-600 hover:underline cursor-pointer">
+                انتخاب از فهرست پرسنل
+              </button>
+            )}
+          </>
         )
       ) : actionType === 'in' ? (
         <div className="space-y-1.5">

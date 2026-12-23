@@ -1,18 +1,21 @@
 import type { DocItemRow } from '../DocItemsTable';
 import { reservationMatchesListItem, type GlobalReservation, type StockDocProject } from '../../../lib/documents/stockReservations';
 import { formatPersianNumber } from '../../../utils';
+import { knownCount, type ReadState } from '../../../lib/readState';
 import { CodeText } from '../../common/CodeText';
+import { ListState, ReadNotice, REFRESH_FAILED_TITLE } from '../../common/ListState';
 
 interface ProjectReservedItemsCardProps {
   project: StockDocProject;
   reservedItems: GlobalReservation[];
+  read: ReadState;
   docItems: DocItemRow[];
   onAddAll: () => void;
   onAddSingle: (rItem: GlobalReservation) => void;
 }
 
 /** TD-080 (بخش ۳): کارت اقلام رزرو شده پروژه انتخاب‌شده در حواله خروج — استخراج‌شده از DocumentsPage */
-export function ProjectReservedItemsCard({ project, reservedItems, docItems, onAddAll, onAddSingle }: ProjectReservedItemsCardProps) {
+export function ProjectReservedItemsCard({ project, reservedItems, read, docItems, onAddAll, onAddSingle }: ProjectReservedItemsCardProps) {
   return (
     <div className="bg-purple-50/90 border border-purple-200 rounded-2xl p-4 space-y-3 animate-fadeIn">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-purple-200/80 pb-2.5">
@@ -25,7 +28,7 @@ export function ProjectReservedItemsCard({ project, reservedItems, docItems, onA
               اقلام رزرو شده انبار برای پروژه «<CodeText value={project.project_code} fallback={project.title} />»
             </span>
             <span className="mr-2 text-[11px] font-mono text-purple-800 font-bold bg-purple-200/80 px-2 py-0.5 rounded-full border border-purple-300">
-              {formatPersianNumber(reservedItems.length)} قلم کالای رزروشده
+              {knownCount(read, reservedItems.length)} قلم کالای رزروشده
             </span>
           </div>
         </div>
@@ -41,6 +44,7 @@ export function ProjectReservedItemsCard({ project, reservedItems, docItems, onA
         )}
       </div>
 
+      {reservedItems.length > 0 && <ReadNotice read={read} title={REFRESH_FAILED_TITLE} />}
       {reservedItems.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
           {reservedItems.map((rItem, idx: number) => {
@@ -76,9 +80,11 @@ export function ProjectReservedItemsCard({ project, reservedItems, docItems, onA
           })}
         </div>
       ) : (
-        <p className="text-xs text-purple-800">
-          برای این پروژه هیچ کالای رزروشده‌ای در انبار وجود ندارد یا اقلام رزروی پیش‌تر به طور کامل خارج شده‌اند. خروج کالا با اتکا به موجودی آزاد عمومی انبار انجام می‌شود.
-        </p>
+        <ListState read={read} failedTitle="کالاهای رزروشدهٔ پروژه از سرور خوانده نشد" empty={(
+          <p className="text-xs text-purple-800">
+            برای این پروژه هیچ کالای رزروشده‌ای در انبار وجود ندارد یا اقلام رزروی پیش‌تر به طور کامل خارج شده‌اند. خروج کالا با اتکا به موجودی آزاد عمومی انبار انجام می‌شود.
+          </p>
+        )} />
       )}
     </div>
   );

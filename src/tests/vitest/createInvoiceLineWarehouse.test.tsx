@@ -7,6 +7,7 @@ import CreateInvoicePage from '../../pages/CreateInvoicePage';
 import { invoiceLineLocations, type InvoiceDocItem } from '../../lib/invoices/invoiceForm';
 import type { Item, User } from '../../types';
 import { formatPersianCode } from '../../utils';
+import { WAREHOUSES_NOT_READ } from '../../lib/readState';
 
 /** Persian warehouse name of the fixture (v10.2.4: the option has no emoji) */
 const CENTRAL_WAREHOUSE = 'انبار مرکزی';
@@ -84,6 +85,7 @@ afterEach(() => {
   cleanup();
   fetchJson.mockReset();
   vi.mocked(toast.success).mockReset();
+  vi.mocked(toast.error).mockReset();
 });
 
 describe('CreateInvoicePage — editing a proforma keeps the warehouse of its lines (TD-790)', () => {
@@ -119,6 +121,48 @@ describe('CreateInvoicePage — editing a proforma keeps the warehouse of its li
     fireEvent.click(screen.getByRole('button', { name: 'ذخیره تغییرات پیش‌فاکتور' }));
     await waitFor(() => expect(putBody('/documents/7')).toBeDefined());
     expect(putBody('/documents/7')!.items.map(i => i.location)).toEqual(['WH2', 'WH2']);
+  });
+});
+
+// full review, package 9: a list of warehouses that was not read dropped the warehouse of every line without a word
+describe('a proforma while the warehouses are not read', () => {
+  it('is not opened for editing until they are, and then keeps the warehouse of its lines', async () => {
+    server();
+    const answer = fetchJson.getMockImplementation()!;
+    let refuse = true;
+    fetchJson.mockImplementation((url: string, init?: Init) => (url === '/warehouses' && refuse ? Promise.reject(new Error('Internal Server Error')) : answer(url, init)));
+    renderPage();
+    await screen.findByText('فهرست انبارها از سرور خوانده نشد');
+    const row = (await screen.findByText(formatPersianCode('PF-5'))).closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByText('ویرایش'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(WAREHOUSES_NOT_READ));
+    expect(fetchJson.mock.calls.some(([url]) => url === '/documents/5')).toBe(false);
+    refuse = false;
+    fireEvent.click(screen.getByText('تلاش دوباره'));
+    await waitFor(() => expect(warehouseSelect()).toBeTruthy());
+    await editProforma('PF-5');
+    expect(warehouseSelect().value).toBe('WH2');
+  });
+
+  it('is not saved until they are', async () => {
+    server();
+    const answer = fetchJson.getMockImplementation()!;
+    const draft = {
+      docType: 'invoice', status: 'proforma', currency: 'IRR', buyerName: 'مشتری', buyerCity: 'تهران',
+      docItems: [{ item: { id: 3, type: 'product', code: 'P-3', name: 'گردنبند نقره', unit: 'عدد', current_stock: 5 }, quantity: 1, unitPrice: 1000, discount: 0 }],
+    };
+    fetchJson.mockImplementation((url: string, init?: Init) => {
+      if (url === '/warehouses') return Promise.reject(new Error('Internal Server Error'));
+      if (url === '/drafts/invoice?draftKey=new_invoice' && !init?.method) return Promise.resolve({ draft: { payload: draft, isDeleted: 0, updatedAt: '2026-10-03T08:00:00Z' } });
+      return answer(url, init);
+    });
+    renderPage();
+    await screen.findByText('فهرست انبارها از سرور خوانده نشد');
+    fireEvent.click(await screen.findByText('بازیابی پیش‌نویس'));
+    await screen.findByText('گردنبند نقره');
+    fireEvent.click(screen.getByRole('button', { name: 'ثبت و صدور فاکتور' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(WAREHOUSES_NOT_READ));
+    expect(fetchJson.mock.calls.some(([url, init]) => url === '/documents' && (init as Init | undefined)?.method === 'POST')).toBe(false);
   });
 });
 

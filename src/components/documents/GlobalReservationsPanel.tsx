@@ -1,5 +1,7 @@
 import { formatPersianNumber } from '../../utils';
 import { CodeText } from '../common/CodeText';
+import { ListState, ReadNotice, REFRESH_FAILED_TITLE } from '../common/ListState';
+import type { ReadState } from '../../lib/readState';
 
 
 export interface GlobalReservationRow {
@@ -20,12 +22,13 @@ interface GlobalReservationsPanelProps {
   isOpen: boolean;
   onClose: () => void;
   reservations: GlobalReservationRow[];
+  read: ReadState;
 }
 
 /**
  * V9 Phase 5.2: پنل جامع اقلام رزرو‌شده انبار در تمام پروژه‌ها و پیش‌فاکتورها
  */
-export function GlobalReservationsPanel({ isOpen, onClose, reservations }: GlobalReservationsPanelProps) {
+export function GlobalReservationsPanel({ isOpen, onClose, reservations, read }: GlobalReservationsPanelProps) {
   if (!isOpen) return null;
 
   return (
@@ -49,6 +52,7 @@ export function GlobalReservationsPanel({ isOpen, onClose, reservations }: Globa
         </button>
       </div>
 
+      {reservations.length > 0 && <ReadNotice read={read} title={REFRESH_FAILED_TITLE} />}
       {reservations.length > 0 ? (
         <div className="overflow-x-auto border border-purple-200 rounded-xl bg-white shadow-2xs">
           <table className="w-full text-xs text-right">
@@ -91,9 +95,12 @@ export function GlobalReservationsPanel({ isOpen, onClose, reservations }: Globa
           </table>
         </div>
       ) : (
-        <div className="p-4 bg-white rounded-xl border border-purple-200 text-center text-xs text-purple-800 font-bold">
-          در حال حاضر هیچ کالایی در انبار برای پروژه‌ها یا پیش‌فاکتورها رزرو نگردیده است. تمامی موجودی‌های انبار آزاد و قابل خروج هستند.
-        </div>
+        <ListState
+          read={read}
+          failedTitle="کالاهای رزروشده از سرور خوانده نشد"
+          className="bg-white rounded-xl border border-purple-200"
+          empty="در حال حاضر هیچ کالایی در انبار برای پروژه‌ها یا پیش‌فاکتورها رزرو نگردیده است. تمامی موجودی‌های انبار آزاد و قابل خروج هستند."
+        />
       )}
     </div>
   );

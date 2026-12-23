@@ -7,6 +7,7 @@ import { SearchableSelect } from '../../SearchableSelect';
 import type { StockDocumentForm } from '../../../hooks/documents/useStockDocumentForm';
 import { PICK_LIST_URLS } from '../../../lib/permissions/pickLists';
 import { reservedQuantityText } from '../../../lib/inventory/warehouseSellable';
+import { RESERVATIONS_NOT_READ, UNKNOWN_NUMBER, type ReadState } from '../../../lib/readState';
 import { stockInLabels } from '../../../lib/documents/stockInLabels';
 import { DecimalInput, refuseInvalidDecimalInputs } from '../../common/DecimalInput';
 import { RialEquivalent } from '../../common/RialEquivalent';
@@ -14,6 +15,8 @@ import { isRialCurrency } from '../../../lib/rialDisplay';
 
 interface StockItemPickerProps {
   form: StockDocumentForm;
+  /** the read of the reserved goods: until it is known, no limit of an exit is shown as if nothing were reserved */
+  reservedRead: ReadState;
   onItemSelect: (val: string, rawItem?: Item) => void;
   onAddItem: () => void;
   onCreateItem: () => void;
@@ -23,7 +26,7 @@ interface StockItemPickerProps {
  * TD-080 (بخش ۳): ردیف انتخاب کالا (جستجو، تعداد، فی خرید، افزودن) و نوار بررسی آنی موجودی/رزرو
  * کالای انتخاب‌شده — استخراج‌شده از DocumentsPage.
  */
-export function StockItemPicker({ form, onItemSelect, onAddItem, onCreateItem }: StockItemPickerProps) {
+export function StockItemPicker({ form, reservedRead, onItemSelect, onAddItem, onCreateItem }: StockItemPickerProps) {
   const fieldId = useId();
   const {
     actionType, docType, canCreateOrEditItem, getItemReservationSummary, currency, selectedItem,
@@ -77,7 +80,9 @@ export function StockItemPicker({ form, onItemSelect, onAddItem, onCreateItem }:
                   if (locationStock !== Number(it.current_stock)) {
                     label += ` | 🏬 موجودی انبار مبدا: ${formatPersianNumber(locationStock)} ${it.unit}`;
                   }
-                  if (totalReservedQty > 0) {
+                  if (!reservedRead.known) {
+                    label += ` | ${RESERVATIONS_NOT_READ}`;
+                  } else if (totalReservedQty > 0) {
                     if (reservedForOtherProjects > 0) {
                       label += ` | 🔒 رزرو سایر مصارف: ${reservedQuantityText(reservedForOtherProjects, reservedElsewhere)} ${it.unit}`;
                     }
@@ -170,7 +175,7 @@ export function StockItemPicker({ form, onItemSelect, onAddItem, onCreateItem }:
                     </span>
                   )}
                   <span className="px-2.5 py-0.5 bg-amber-100 text-amber-950 rounded font-bold border border-amber-300">
-                    حداکثر مجاز خروج: {formatPersianNumber(maxAllowedForExit)} {selectedItemObj.unit}
+                    حداکثر مجاز خروج: {reservedRead.known ? `${formatPersianNumber(maxAllowedForExit)} ${selectedItemObj.unit}` : `${UNKNOWN_NUMBER} (${RESERVATIONS_NOT_READ})`}
                   </span>
                 </div>
               );

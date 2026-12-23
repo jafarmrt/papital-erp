@@ -17,6 +17,7 @@ vi.mock('react-hot-toast', () => {
 
 import { ChequesTab } from '../../components/accounting/ChequesTab';
 import { CHEQUE_STATUS_LABELS, chequeStatusLabel } from '../../lib/treasury/chequeTransitions';
+import { READ_OK } from './helpers/readStates';
 
 afterEach(() => { cleanup(); toastError.mockReset(); });
 
@@ -31,7 +32,7 @@ const cheque = {
 
 function renderTab() {
   render(
-    <ChequesTab cheques={[cheque]} bankAccounts={[]} customers={[]} personnelList={[]} loading={false} onRefresh={() => undefined}
+    <ChequesTab cheques={[cheque]} bankAccounts={[]} customers={[]} personnelList={[]} loading={false} read={READ_OK} onRefresh={() => undefined}
       onCreateCheque={async () => undefined} onUpdateStatus={async () => undefined} onDeleteCheque={async () => undefined} />,
   );
 }

@@ -8,6 +8,7 @@ import { useWarehousesQuery, type WarehouseItem } from '../queries/useSettingsQu
 import { listFromResponse, type InvoiceDocumentDetails } from '../../lib/invoices/invoiceForm';
 import type { InvoiceListDocument } from '../../lib/invoices/invoiceListDocuments';
 import { openProformasPageOf, openProformasUrl, type OpenProformasPage } from '../../lib/invoices/openProformas';
+import { readStateOf } from '../../lib/readState';
 import { PICK_LIST_URLS } from '../../lib/permissions/pickLists';
 import { cappedPickListUrl, takePickList } from '../../lib/permissions/pickListCap';
 
@@ -109,8 +110,10 @@ export function useInvoiceReferenceData(docType: string) {
 
   return {
     warehouses: warehousesQuery.data ?? NO_WAREHOUSES,
+    warehousesRead: readStateOf(warehousesQuery),
     customersList: customersQuery.data ?? NO_CUSTOMERS,
     proformas: proformasQuery.data?.rows ?? NO_PROFORMAS,
+    proformasRead: readStateOf(proformasQuery),
     proformasTotal: proformasQuery.data?.total ?? 0,
     proformasPage,
     setProformasPage,
