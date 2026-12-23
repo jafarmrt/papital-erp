@@ -7,6 +7,7 @@ import { Category } from '../../types';
 import type { CategoryRenameResult } from '../../lib/items/categoryRename';
 import { READ_ON_EVERY_OPENING } from './readOnEveryOpening';
 import { STOREFRONT_KEY } from './useStorefrontQueries';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 export interface SettingItem {
   key: string;
@@ -15,6 +16,8 @@ export interface SettingItem {
 
 export interface WarehouseItem {
   id: number;
+  /** in the full list of the settings; a pick list carries none */
+  version?: number;
   name: string;
   code: string;
   is_active?: number;
@@ -181,6 +184,7 @@ export function useSaveCategoryMutation() {
       toast.success('دسته‌بندی با موفقیت ذخیره شد');
     },
     onError: (err: any) => {
+      if (isRecordConflict(err)) void invalidateDomain(queryClient, 'categories');
       toast.error(err?.message || 'خطا در ذخیره دسته‌بندی');
     },
   });
@@ -231,7 +235,7 @@ export function useSaveWarehouseMutation() {
   return useMutation({
     mutationFn: async ({ id, data }: { id?: number | null; data: any }) => {
       if (id) {
-        return fetchJson(`/warehouses/${id}`, { method: 'PUT', body: JSON.stringify({ name: data.name }) });
+        return fetchJson(`/warehouses/${id}`, { method: 'PUT', body: JSON.stringify({ name: data.name, version: data.version }) });
       }
       return fetchJson('/warehouses', { method: 'POST', body: JSON.stringify(data) });
     },
@@ -240,6 +244,7 @@ export function useSaveWarehouseMutation() {
       toast.success('اطلاعات انبار با موفقیت ذخیره شد');
     },
     onError: (err: any) => {
+      if (isRecordConflict(err)) void invalidateDomain(queryClient, 'warehouses');
       toast.error(err?.message || 'خطا در ثبت انبار');
     },
   });

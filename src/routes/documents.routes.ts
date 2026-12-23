@@ -34,6 +34,7 @@ import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
 import { assertDocumentTypeReadable, documentForReader, readableDocumentTypes } from '../services/documents/documentReadScope.js';
 import type { AuthUserPayload } from '../types.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 const router = Router();
 
@@ -171,6 +172,7 @@ export const finalizeDocumentSchema = z.object({
 
 export const updateDocumentNotesSchema = z.object({
   body: z.object({
+    version: recordVersionInput,
     notes: z.string().max(2000).optional()
   }),
   params: z.object({
@@ -585,10 +587,10 @@ router.put('/documents/:id', authorizePermission('documents.edit'), idempotency(
 
 router.put('/documents/:id/notes', authorizePermission('documents.edit'), idempotency({ scope: 'documents' }), validate(updateDocumentNotesSchema), asyncHandler(async (req, res) => {
   const docId = Number(req.params.id);
-  const { notes } = req.body;
+  const { notes, version } = req.body;
   // v9.0.337 (TD-785): یادداشت (حتی سند قطعی) فقط همراه ردیف ممیزی پیش و پس در همان تراکنش عوض می‌شود
   await idempotentTransaction(async (tx) => {
-    const change = await DocumentService.updateDocumentNotes(docId, notes, tx);
+    const change = await DocumentService.updateDocumentNotes(docId, notes, tx, version);
     await logActivity({
       req,
       tx,

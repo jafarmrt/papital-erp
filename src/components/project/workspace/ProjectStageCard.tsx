@@ -8,6 +8,7 @@ import { JalaliDateInput } from '../../common/JalaliDateInput';
 import { StageStatusField } from '../StageStatusField';
 import { DeleteStageButton } from '../ProjectStageActions';
 import { StagePersonnelPicker } from './StagePersonnelPicker';
+import { isRecordConflict } from '../../../lib/recordVersion';
 
 const STAGE_STATUS_STYLES: Record<string, { label: string; bg: string; text: string }> = {
   pending: { label: 'در انتظار شروع', bg: 'bg-slate-100', text: 'text-slate-700' },
@@ -29,6 +30,8 @@ interface ProjectStageCardProps {
 }
 
 interface StageDraft {
+  /** the stage's version when the form opened */
+  version: number;
   title: string;
   status: string;
   progress: number;
@@ -39,6 +42,7 @@ interface StageDraft {
 }
 
 const draftOf = (stage: ProjectStage): StageDraft => ({
+  version: stage.version,
   title: stage.title,
   status: stage.status,
   progress: stage.progress_percent || 0,
@@ -72,6 +76,7 @@ export function ProjectStageCard({ projectId, stage, personnel, stagesFromMatrix
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          version: draft.version,
           title: draft.title,
           ...(stagesFromMatrix ? {} : { status: draft.status, progress_percent: draft.progress }),
           start_date: draft.startDate,
@@ -85,6 +90,7 @@ export function ProjectStageCard({ projectId, stage, personnel, stagesFromMatrix
       setDraft(null);
       onChanged();
     } catch (err) {
+      if (isRecordConflict(err)) onChanged();
       toast.error(errorMessageOf(err) || 'مرحله ذخیره نشد');
     } finally {
       setSaving(false);

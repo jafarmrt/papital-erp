@@ -6,6 +6,7 @@ import { QUERY_KEYS } from '../../lib/queryKeys';
 import { invalidateDomain, invalidatePreset } from '../../lib/queryInvalidation';
 import type { PendingMaterialForm } from '../../lib/pendingMaterials/pendingMaterialForm';
 import { pendingMaterialListUrl, type PendingMaterialListFilters, type PendingMaterialPage } from '../../lib/pendingMaterials/pendingMaterialList';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 /** v10.0.171 (OBS-R1-90): one page of the queue from the server, with its status counts; categories for the filter */
 export function usePendingMaterialsQuery(filters: PendingMaterialListFilters) {
@@ -39,6 +40,7 @@ export function useApprovePendingMaterialMutation() {
       toast.success('ماده اولیه با موفقیت تأیید شد و به انبار اضافه گردید');
     },
     onError: (err: any) => {
+      if (isRecordConflict(err)) void invalidateDomain(queryClient, 'pendingMaterials');
       toast.error(err?.message || 'خطا در تأیید ماده اولیه');
     },
   });
@@ -79,6 +81,7 @@ export function useUpdatePendingMaterialMutation() {
       toast.success('مشخصات ماده اولیه به‌روزرسانی شد');
     },
     onError: (err: any) => {
+      if (isRecordConflict(err)) void invalidateDomain(queryClient, 'pendingMaterials');
       toast.error(err?.message || 'خطا در ویرایش ماده اولیه');
     },
   });

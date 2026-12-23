@@ -12,6 +12,7 @@ import { VoucherService } from '../../services/accounting/voucher.service.js';
 import { withIsolatedTestSchema } from '../setup/testDb.js';
 import { createTestRole, createTestUser } from '../fixtures/factories.js';
 import { TestCaseResult, makeTestCase } from '../types.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Package 3 (accounting and money core), PR «ب» fiscal-year closing. Closing a year touches the whole ledger and, from
@@ -63,7 +64,7 @@ export async function sandboxAdminClient() {
   return {
     get: (url: string) => request(app).get(url).set('Cookie', s.cookie),
     post: (url: string, body: unknown) => request(app).post(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
-    put: (url: string, body: unknown) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
+    put: async (url: string, body: unknown) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(await openedNow(url, body)),
     del: (url: string) => request(app).delete(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken),
   };
 }
@@ -78,7 +79,7 @@ export async function sandboxClientWith(permissions: string[]) {
   return {
     get: (url: string) => request(app).get(url).set('Cookie', s.cookie),
     post: (url: string, body: unknown) => request(app).post(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
-    put: (url: string, body: unknown) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
+    put: async (url: string, body: unknown) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(await openedNow(url, body)),
     del: (url: string) => request(app).delete(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken),
     userId: user.id,
   };

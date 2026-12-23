@@ -1,3 +1,4 @@
+import { recordVersion } from './recordVersion.js';
 import { pgTable, text, serial, integer, jsonb, timestamp, index, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { registerColumnRef, baseRelations } from './baseRelations';
@@ -97,6 +98,7 @@ export const crmLeads = pgTable('crm_leads', {
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   createdBy: text('created_by').default(''),
   isDeleted: integer('is_deleted').default(0),
+  version: recordVersion(),
 }, (table) => ({
   idx_crm_stage: index('idx_crm_stage').on(table.stage),
   idx_crm_assigned: index('idx_crm_assigned').on(table.assignedTo),

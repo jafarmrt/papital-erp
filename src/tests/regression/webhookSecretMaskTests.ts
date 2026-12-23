@@ -5,6 +5,7 @@ import { orm } from '../../db/drizzle.js';
 import { eventActionRules, roles, users, webhookSubscriptions } from '../../db/schema.js';
 import { decryptSecret } from '../../lib/secretBox.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Package 15 (events and integrations), TD-710 / B15-08 (decision t6 a): the webhook signing key, the rule token and the
@@ -44,9 +45,9 @@ export async function runWebhookSecretMaskTests(shouldRun: (id: string, ...extra
     const admin = await getAdminSession();
     const viewer = await userWith(['events.view']);
     const manager = await userWith(['events.view', 'events.manage']);
-    const send = (who: Session, method: 'get' | 'post' | 'put', url: string, body?: object) => {
+    const send = async (who: Session, method: 'get' | 'post' | 'put', url: string, body?: object) => {
       const r = request(app)[method](url).set('Cookie', who.cookie).set('x-csrf-token', who.csrfToken);
-      return body === undefined ? r : r.send(body);
+      return body === undefined ? r : r.send(method === 'put' ? await openedNow(url, body) : body);
     };
     const wrong: string[] = [];
     const leaks = (label: string, body: unknown, secrets: string[]) => {

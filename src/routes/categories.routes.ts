@@ -8,6 +8,7 @@ import { authorizePermission, requireSystemAdmin, userHasRoleOrPermission } from
 import { z } from 'zod';
 import { validate, paramsIdSchema, numericIdString } from '../middleware/validate.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 const router = Router();
 router.use(authenticateToken);
@@ -24,7 +25,7 @@ const createCategoryValidation = z.object({
 });
 
 const updateCategoryValidation = z.object({
-  body: categorySchema,
+  body: categorySchema.extend({ version: recordVersionInput }),
   params: z.object({
     id: numericIdString
   })

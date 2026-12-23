@@ -11,6 +11,7 @@ import { fixture } from './documentEntryTests.js';
 import { runReservationCases } from './stockReservationTests.js';
 import { forgetOnSale } from '../../services/storefront/storefrontOnSaleCache.js';
 import { siteLinkResolver } from '../../services/storefront/storefrontSiteLinkTargets.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Full review fixes, package 6 piece 3: renaming a product category takes the site along, as a collection's rename does
@@ -42,7 +43,7 @@ async function renameCase(h: Harness, wrong: string[]): Promise<string> {
       const s = await loginTestUserWithSession(app, (await createTestUser({ role: (await createTestRole({ permissions })).code })).username);
       return {
         plan: (id: number, name: string) => request(app).get(`/api/categories/${id}/rename-plan?name=${encodeURIComponent(name)}`).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken),
-        save: (id: number, body: Body) => request(app).put(`/api/categories/${id}`).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
+        save: async (id: number, body: Body) => request(app).put(`/api/categories/${id}`).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(await openedNow(`/api/categories/${id}`, body)),
       };
     };
     const editor = await userWith(['products.edit']);

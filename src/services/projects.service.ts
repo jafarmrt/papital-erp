@@ -30,6 +30,7 @@ import { linkedCustomerName, resolveProjectCustomer } from './projects/projectCu
 import { idempotentTransactionOn } from '../middleware/idempotency.js';
 import { priceProjectDelivery, recordProductionReceiptCost, type DeliveryLineInput } from './projects/projectDeliveryPricing.js';
 import { VoucherSyncService } from './accounting/voucherSync.service.js';
+import { assertRecordVersion } from './recordVersion.js';
 
 export interface CreateProjectInput {
   title: string;
@@ -619,6 +620,7 @@ export class ProjectService {
       requiredResources?: unknown[];
       progressPercent?: number;
       notes?: string;
+      version?: number;
     },
     actor: ProjectActor = {},
     executor: DbExecutor = orm
@@ -633,6 +635,7 @@ export class ProjectService {
       if (!existing) {
         throw new NotFoundError('مرحله یافت نشد');
       }
+      assertRecordVersion(existing, data.version, `مرحلهٔ «${existing.title}»`);
 
       // v9.0.366 (TD-758، تصمیم ت۱ الف): در پروژه دارای ماتریس پیشرفت وضعیت و درصد مرحله را فقط ماتریس تعیین می‌کند؛
       // مقدار دستی متفاوت رد می‌شود (پیش‌تر ۲۰۰ می‌گرفت و همگام‌ساز بی‌صدا برش می‌گرداند) و مقدار برابر نادیده می‌ماند

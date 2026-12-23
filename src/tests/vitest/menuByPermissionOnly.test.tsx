@@ -40,7 +40,7 @@ describe('menu built from permissions only (TD-884)', () => {
   });
 
   it('offers no per-role menu hiding on the roles tab', () => {
-    const role: Role = { id: 1, name: 'انباردار', code: 'branch_keeper', description: '', permissions: ['products.view'], isSystem: 0 };
+    const role: Role = { id: 1, version: 1, name: 'انباردار', code: 'branch_keeper', description: '', permissions: ['products.view'], isSystem: 0 };
     render(
       <QueryClientProvider client={new QueryClient()}>
         <RolesTab rolesList={[role]} users={[]} totalCatalogPermsCount={1} onAddRole={() => undefined} onEditRole={() => undefined} onDeleteRole={() => undefined} />

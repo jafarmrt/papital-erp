@@ -5,6 +5,7 @@ import { NotFoundError, ConflictError, BadRequestError, ValidationError } from '
 import { isLedgerReservedWarehouseCode } from './inventory/warehouseResolver.js';
 import { ADVISORY_LOCK_KEYS } from '../lib/advisoryLock.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
+import { assertRecordVersion } from './recordVersion.js';
 
 export interface CreateWarehouseInput {
   name: string;
@@ -12,6 +13,7 @@ export interface CreateWarehouseInput {
 }
 
 export interface UpdateWarehouseInput {
+  version?: number;
   name: string;
 }
 
@@ -87,10 +89,11 @@ export class WarehouseService {
     input: UpdateWarehouseInput,
     executor: DbExecutor = orm
   ): Promise<{ previous: typeof warehouses.$inferSelect; current: typeof warehouses.$inferSelect }> {
-    const [wh] = await executor.select().from(warehouses).where(eq(warehouses.id, id));
+    const [wh] = await executor.select().from(warehouses).where(eq(warehouses.id, id)).for('update');
     if (!wh) {
       throw new NotFoundError('انبار یافت نشد');
     }
+    assertRecordVersion(wh, input.version, `انبار «${wh.name}»`);
 
     const name = input.name.trim();
     const [updated] = await executor

@@ -4,6 +4,7 @@ import { toast } from 'react-hot-toast';
 import { QUERY_KEYS } from '../../lib/queryKeys';
 import { invalidatePreset } from '../../lib/queryInvalidation';
 import { TransferCodeListFilters, TransferCodePage, transferCodeListUrl } from '../../lib/transfers/transferCodeList';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 export interface LinkedProduct {
   id: number;
@@ -22,6 +23,8 @@ export interface LinkedProduct {
 
 export interface TransferItem {
   id: number | null;
+  /** null for a code that has no record yet */
+  version: number | null;
   code: string;
   title: string;
   image: string;
@@ -62,6 +65,7 @@ export function useSaveTransferMutation() {
       toast.success('اطلاعات ترنسفر با موفقیت ذخیره گردید');
     },
     onError: (err: any) => {
+      if (isRecordConflict(err)) void invalidatePreset(queryClient, 'transferChange');
       toast.error(err?.message || 'خطا در ذخیره ترنسفر');
     },
   });

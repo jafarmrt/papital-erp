@@ -17,6 +17,7 @@ import {
 } from '../lib/pendingMaterials/pendingMaterialList.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 import { foldedContains } from '../lib/search/searchSql.js';
+import { assertRecordVersion } from './recordVersion.js';
 
 export interface CreatePendingMaterialInput {
   name: string;
@@ -37,6 +38,7 @@ export interface CreatePendingMaterialInput {
 }
 
 export interface ApprovePendingMaterialInput {
+  version?: number;
   code?: string;
   name?: string;
   unit?: string;
@@ -62,6 +64,7 @@ export interface UpdatePendingMaterialInput {
   weight?: number | string;
   material?: string;
   size?: string;
+  version?: number;
 }
 
 /** The user who sends or reviews a request; the audit row is written with `req`, or with the id and name */
@@ -171,6 +174,7 @@ const inTransaction = <T>(externalTx: DbExecutor | undefined, work: (tx: DbExecu
 export function pendingMaterialListRow(r: PendingMaterialRow) {
   return {
     id: r.id,
+    version: r.version,
     code: r.code,
     name: r.name,
     unit: r.unit,
@@ -316,6 +320,7 @@ export class PendingMaterialsService {
     return inTransaction(externalTx, async (tx) => {
       const existing = await lockLiveRequest(tx, id);
       assertStillPending(existing, 'تأیید');
+      assertRecordVersion(existing, overrides.version, `درخواست «${existing.name}»`);
       await closeOpenWorkflow(tx, id, actor, 'بستن فرایند با تأیید مستقیم درخواست ماده اولیه');
 
       const code = (overrides.code ?? existing.code ?? '').trim();
@@ -421,6 +426,7 @@ export class PendingMaterialsService {
     return inTransaction(externalTx, async (tx) => {
       const existing = await lockLiveRequest(tx, id);
       assertStillPending(existing, 'ویرایش');
+      assertRecordVersion(existing, data.version, `درخواست «${existing.name}»`);
       const [updated] = await tx
         .update(pendingMaterials)
         .set({

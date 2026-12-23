@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { CategoryForm, WarehouseForm } from '../types';
 import { fetchJson } from '../api';
 import { invalidatePreset } from '../lib/queryInvalidation';
 import { mutationSucceeded } from '../lib/settings/mutationSucceeded';
@@ -71,12 +72,12 @@ export function useSettings() {
   // Modal and form states for categories
   const [showCatModal, setShowCatModal] = useState(false);
   const [editingCatId, setEditingCatId] = useState<number | null>(null);
-  const [catForm, setCatForm] = useState({ name: '', prefix: '', type: 'raw_material', defaultUnit: 'عدد' });
+  const [catForm, setCatForm] = useState<CategoryForm>({ name: '', prefix: '', type: 'raw_material', defaultUnit: 'عدد' });
   const [confirmState, setConfirmState] = useState<{ isOpen: boolean; catId: number }>({ isOpen: false, catId: 0 });
 
   // Modal and form states for warehouses
   const [editingWhId, setEditingWhId] = useState<number | null>(null);
-  const [whForm, setWhForm] = useState({ name: '', code: '' });
+  const [whForm, setWhForm] = useState<WarehouseForm>({ name: '', code: '' });
   const [showWhModal, setShowWhModal] = useState(false);
   const [whConfirmState, setWhConfirmState] = useState<{ isOpen: boolean; whId: number }>({ isOpen: false, whId: 0 });
 

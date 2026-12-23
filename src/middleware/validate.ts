@@ -157,16 +157,25 @@ export const paramsPersonnelIdSchema = createParamsIdSchema('id', 'شناسه پ
  */
 export const VALIDATES = '__erpRouteValidates';
 
-/** آیا اسکیمای درخواست کلید `body` دارد (ZodObject، شاید پیچیده در effects یا passthrough) */
-function schemaReadsBody(schema: ZodSchema): boolean {
-  let current: unknown = schema;
+type SchemaNode = { shape?: Record<string, unknown>; _def?: { schema?: unknown; innerType?: unknown; in?: unknown } };
+
+/** The key schemas of an object schema, through the effects, optional and passthrough wrapped around it */
+function shapeOf(schema: unknown): Record<string, unknown> | null {
+  let current = schema as SchemaNode | undefined;
   for (let depth = 0; depth < 5 && current; depth += 1) {
-    const def = (current as { _def?: { schema?: unknown; innerType?: unknown; in?: unknown } })._def;
-    const shape = (current as { shape?: Record<string, unknown> }).shape;
-    if (shape && typeof shape === 'object') return 'body' in shape;
-    current = def?.schema ?? def?.innerType ?? def?.in;
+    if (current.shape && typeof current.shape === 'object') return current.shape;
+    current = (current._def?.schema ?? current._def?.innerType ?? current._def?.in) as SchemaNode | undefined;
   }
-  return false;
+  return null;
+}
+
+/** The names an edit sends the version of its record under (AGENTS.md §2.7) */
+const VERSION_KEYS = ['version', 'expectedVersion'];
+
+/** Whether a body without the record's version is refused (the versions ratchet reads it from the route table) */
+function schemaRequiresVersion(schema: ZodSchema): boolean {
+  const body = shapeOf(shapeOf(schema)?.body);
+  return !!body && VERSION_KEYS.some(key => key in body && !(body[key] as ZodSchema).safeParse(undefined).success);
 }
 
 export const validate = (schema: ZodSchema) => {
@@ -215,5 +224,5 @@ export const validate = (schema: ZodSchema) => {
       }
       next(error);
     }
-  }), { [VALIDATES]: { body: schemaReadsBody(schema) } });
+  }), { [VALIDATES]: { body: 'body' in (shapeOf(schema) ?? {}), version: schemaRequiresVersion(schema) } });
 };

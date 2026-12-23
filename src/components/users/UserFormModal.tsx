@@ -10,6 +10,7 @@ import { PASSWORD_HINT, newPasswordError } from '../../lib/auth/passwordPolicy';
 import { FULL_NAME_MAX_LENGTH } from '../../lib/users/profileFields';
 import { USERNAME_MAX_LENGTH, usernameFormatError } from '../../lib/users/usernameRules';
 import { DialogLayer } from '../common/DialogLayer';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 interface UserFormModalProps {
   isOpen: boolean;
@@ -98,6 +99,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
         password: userForm.password,
         full_name: userForm.full_name.trim(),
         role: userForm.role,
+        ...(isEditing ? { version: editingUser.version } : {}),
       };
 
       await saveUserMutation.mutateAsync({ id: isEditing ? editingUser.id : null, payload });
@@ -105,6 +107,7 @@ export const UserFormModal: React.FC<UserFormModalProps> = ({
       onSuccess();
       onClose();
     } catch (err: any) {
+      if (isRecordConflict(err)) onSuccess();
       const match = !isEditing && err?.code === USERNAME_OF_DELETED_USER ? deletedUserOf(err?.details) : null;
       if (match) setDeletedMatch(match);
       else toast.error(err?.message || err?.error || 'خطا در ثبت کاربر');

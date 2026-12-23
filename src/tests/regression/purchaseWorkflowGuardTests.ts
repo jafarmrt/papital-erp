@@ -12,6 +12,7 @@ import { buildUnknownPermissionActionHealthTest, findUnknownPermissionActions } 
 import { testSupplier, createTestRole, createTestUser } from '../fixtures/factories.js';
 import { TestCaseResult } from '../types.js';
 import { type ShouldRun, inFiscalSandbox, runCase } from './fiscalClosingTests.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Payroll duties plan PR 2 (v10.0.37 on, OBS-R2-36 of TD-992, decision t11 «الف»): the default purchase requisition
@@ -33,7 +34,7 @@ export async function clientWith(permissions: string[]) {
     username: user.username,
     get: (url: string) => request(app).get(url).set('Cookie', s.cookie),
     post: (url: string, body: unknown) => request(app).post(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
-    put: (url: string, body: unknown) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body as object),
+    put: async (url: string, body: unknown) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(await openedNow(url, body)),
   };
 }
 

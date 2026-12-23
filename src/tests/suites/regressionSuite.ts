@@ -9943,12 +9943,12 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       expectStatus('mapping with a numeric code', (await send('post', '/api/accounting/mappings', { salesRevenueAccountCode: 5001 })).status, 400);
       expectStatus('mapping with a non-array disabled', (await send('post', '/api/accounting/mappings', { disabled: 'salesRevenueAccountCode' })).status, 400);
       // ویرایش حساب — همان بدنه فرم ChartOfAccountsTab
-      const uiAccount = { code: account.code, name: `${account.name} ویرایش`, level: 'detailed', parentId: null, accountType: 'asset', nature: 'debit', description: 'شرح' };
+      const uiAccount = { version: account.version, code: account.code, name: `${account.name} ویرایش`, level: 'detailed', parentId: null, accountType: 'asset', nature: 'debit', description: 'شرح' };
       const accRes = await send('put', `/api/accounting/accounts/${account.id}`, uiAccount);
       expectStatus('account edit with the UI body', accRes.status, 200);
       check((accRes.body as { name?: string })?.name === uiAccount.name, `the account name was not edited: ${JSON.stringify(accRes.body).slice(0, 200)}`);
-      expectStatus('account edit with an invalid level', (await send('put', `/api/accounting/accounts/${account.id}`, { level: 'bogus' })).status, 400);
-      expectStatus('account edit with a numeric name', (await send('put', `/api/accounting/accounts/${account.id}`, { name: 123 })).status, 400);
+      expectStatus('account edit with an invalid level', (await send('put', `/api/accounting/accounts/${account.id}`, { version: 1, level: 'bogus' })).status, 400);
+      expectStatus('account edit with a numeric name', (await send('put', `/api/accounting/accounts/${account.id}`, { version: 1, name: 123 })).status, 400);
       const [accAfter] = await orm.select({ level: accounts.level, name: accounts.name }).from(accounts).where(eq(accounts.id, account.id));
       check(accAfter?.level === 'detailed' && accAfter?.name === uiAccount.name, `the account must not change after invalid input: ${JSON.stringify(accAfter)}`);
       // فهرست طرف‌های حساب
@@ -10677,6 +10677,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // Package 6 (v9.0.95, TD-493): a deleted transfer design answers 404 and its code can be saved again
   const { runTransferCodeLifecycleTests } = await import('../regression/transferCodeLifecycleTests.js');
   results.push(...await runTransferCodeLifecycleTests(shouldRun));
+  const { runRecordVersionTests } = await import('../regression/recordVersionTests.js');
+  results.push(...await runRecordVersionTests(shouldRun));
   // Package 6 (v9.0.96, TD-496): the warehouse chart counts items with stock, not quantities of different units
   const { runWarehouseItemCountTests } = await import('../regression/warehouseItemCountTests.js');
   results.push(...await runWarehouseItemCountTests(shouldRun));

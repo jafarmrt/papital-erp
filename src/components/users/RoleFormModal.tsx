@@ -22,6 +22,7 @@ import { heldDutyPairs } from '../../lib/permissions/dutyPairs';
 import type { RoleDraft } from '../../lib/permissions/roleTemplates';
 import { DialogLayer } from '../common/DialogLayer';
 import { searchMatches } from '../../lib/search/searchText';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 /** عنوان فارسی یک کلید مجوز از کاتالوگ مشترک، وگرنه خود کلید */
 const permissionTitle = (key: string) => permissionDefinition(key)?.title ?? key;
@@ -130,7 +131,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
         // v9.0.136 (TD-886): از نقش «مدیر سیستم» فقط نام و توضیح فرستاده می‌شود
         await saveRoleMutation.mutateAsync({
           id: editingRole.id,
-          body: isFixedAdmin ? { name: roleForm.name, description: roleForm.description } : roleForm,
+          body: { ...(isFixedAdmin ? { name: roleForm.name, description: roleForm.description } : roleForm), version: editingRole.version },
         });
         toast.success('نقش و ماتریس دسترسی با موفقیت به‌روزرسانی شد');
       } else {
@@ -140,6 +141,7 @@ export const RoleFormModal: React.FC<RoleFormModalProps> = ({
       onSuccess();
       onClose();
     } catch (err) {
+      if (isRecordConflict(err)) onSuccess();
       toast.error(errorMessageOf(err) || 'خطا در ثبت نقش');
     }
   };

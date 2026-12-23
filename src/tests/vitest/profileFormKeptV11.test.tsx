@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { User } from '../../types';
 
-vi.mock('../../api', () => ({ fetchJson: vi.fn(() => Promise.resolve({})) }));
+const fetchJson = vi.hoisted(() => vi.fn());
+fetchJson.mockResolvedValue({});
+vi.mock('../../api', () => ({ fetchJson }));
 
 const { default: UserProfileModal } = await import('../../components/UserProfileModal');
 
@@ -26,5 +28,17 @@ describe('the profile window keeps what was typed', () => {
     rerender(<UserProfileModal user={person()} isOpen={false} onClose={noop} onUserUpdate={noop} roleName="r" />);
     rerender(<UserProfileModal user={person()} isOpen onClose={noop} onUserUpdate={noop} roleName="r" />);
     expect(screen.getByDisplayValue(OLD_NAME)).toBeTruthy();
+  });
+
+  it('sends the name only when the user changed it, whatever the session says by now', async () => {
+    const saved = () => fetchJson.mock.calls.filter(([url]) => url === '/users/profile').map(([, init]) => JSON.parse(init.body));
+    const modal = (user: User) => <UserProfileModal user={user} isOpen onClose={noop} onUserUpdate={noop} roleName="r" />;
+    const { rerender } = render(modal(person()));
+    rerender(modal({ ...person(), full_name: 'نام اصلاح‌شده' }));
+    const form = screen.getByDisplayValue(OLD_NAME).closest('form') as HTMLFormElement;
+    fireEvent.submit(form);
+    await waitFor(() => expect(saved()).toEqual([{}]));
+    fireEvent.change(screen.getByDisplayValue(OLD_NAME), { target: { value: TYPED_NAME } });
+    await waitFor(() => { fireEvent.submit(form); expect(saved()[1]).toEqual({ full_name: TYPED_NAME }); });
   });
 });

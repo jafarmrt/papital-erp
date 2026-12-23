@@ -4,6 +4,7 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, categories, items } from '../../db/schema.js';
 import { findCategoryIntegrityIssues, hasCategoryNameUniqueIndex } from '../../services/items/itemCategoryIdentity.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
 
@@ -59,7 +60,7 @@ async function makeCtx(): Promise<Ctx> {
     itemIds: [],
     categoryIds: [],
     send: async (method, url, body) => {
-      const res = await request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send((body ?? {}) as object);
+      const res = await request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(method === 'put' ? await openedNow(url, body) : (body ?? {}) as object);
       if (method === 'post' && url === '/api/categories' && res.status === 200 && typeof res.body?.id === 'number') ctx.categoryIds.push(res.body.id);
       if (method === 'post' && url === '/api/items' && res.status === 200 && typeof res.body?.id === 'number') ctx.itemIds.push(res.body.id);
       return res;

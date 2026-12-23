@@ -477,6 +477,13 @@
       "when": 1800293100000,
       "tag": "0067_workflow_rejected_notice",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1800303100000,
+      "tag": "0068_record_versions",
+      "breakpoints": true
     }
   ]
 }

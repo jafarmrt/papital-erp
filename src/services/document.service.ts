@@ -52,8 +52,8 @@ export class DocumentService {
   /**
    * Updates the notes of a specific document.
    */
-  static async updateDocumentNotes(id: number, notes: string, externalTx?: DbExecutor): Promise<DocumentAuditChange> {
-    return DocumentCreationService.updateDocumentNotes(id, notes, externalTx);
+  static async updateDocumentNotes(id: number, notes: string, externalTx?: DbExecutor, expectedVersion?: number): Promise<DocumentAuditChange> {
+    return DocumentCreationService.updateDocumentNotes(id, notes, externalTx, expectedVersion);
   }
 
   /**

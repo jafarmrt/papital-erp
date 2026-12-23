@@ -5,7 +5,7 @@ import { createWebhookSchema, updateWebhookSchema } from '../../routes/events.sc
 // delivered as 3 and 15 as 10
 const fields = (retryLimit: unknown) => ({ name: 'hook', targetUrl: 'https://example.ir/hook', eventPatterns: ['*'], retryLimit });
 const create = (retryLimit: unknown) => createWebhookSchema.safeParse({ body: fields(retryLimit) }).success;
-const update = (retryLimit: unknown) => updateWebhookSchema.safeParse({ params: { id: '1' }, body: { retryLimit } }).success;
+const update = (retryLimit: unknown) => updateWebhookSchema.safeParse({ params: { id: '1' }, body: { retryLimit, version: 1 } }).success;
 
 describe('webhook_retry_limit_range_v10_1_66', () => {
   it('refuses a retry limit outside 1 to 10 on create and edit', () => {

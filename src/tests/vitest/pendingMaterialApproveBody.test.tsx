@@ -24,7 +24,7 @@ const fieldOf = (label: string): HTMLInputElement => {
   return input;
 };
 
-const request = { id: 7, code: 'S-107', name: 'سنگ نمونه', unit: 'عدد', category: 'سنگ', status: 'pending', weightedAverageCost: 1000, reorderPoint: 0, projectTitle: 'پروژه', requestedBy: 'کاربر' };
+const request = { id: 7, version: 1, code: 'S-107', name: 'سنگ نمونه', unit: 'عدد', category: 'سنگ', status: 'pending', weightedAverageCost: 1000, reorderPoint: 0, projectTitle: 'پروژه', requestedBy: 'کاربر' };
 
 // v9.0.396 (TD-824، یافته B07-08): «تأیید و افزودن به انبار» بها و نقطه سفارشی را می‌فرستد که بررسی‌کننده وارد کرده است، با همان
 // کلیدهایی که طرح سرور می‌خواند. پیش‌تر بدنه `weighted_average_cost` و `reorder_point` داشت و سرور آن‌ها را دور می‌ریخت.

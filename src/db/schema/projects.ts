@@ -1,3 +1,4 @@
+import { recordVersion } from './recordVersion.js';
 import { pgTable, text, serial, numeric, integer, jsonb, timestamp, index, uniqueIndex, check } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
@@ -54,6 +55,7 @@ export const projectStages = pgTable('project_stages', {
   completedAt: text('completed_at').default(''),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   isDeleted: integer('is_deleted').default(0),
+  version: recordVersion(),
 }, (table) => ({
   idx_stage_proj: index('idx_stage_proj').on(table.projectId),
   idx_stage_order: index('idx_stage_order').on(table.stageOrder),

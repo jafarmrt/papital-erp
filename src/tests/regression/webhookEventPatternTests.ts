@@ -5,6 +5,7 @@ import { inArray } from 'drizzle-orm';
 import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm, pool } from '../../db/drizzle.js';
 import { webhookDeliveries, webhookSubscriptions } from '../../db/schema.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Package 15 (events and integrations), TD-707 / B15-05 (decision t3 a): webhook subscriptions use the event types the
@@ -34,8 +35,8 @@ export async function runWebhookEventPatternTests(shouldRun: (id: string, ...ext
     const { getTestApp, getAdminSession } = await import('../fixtures/httpTestHelper.js');
     const app = await getTestApp();
     const admin = await getAdminSession();
-    const send = (method: 'post' | 'put', url: string, body: object) =>
-      request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(body);
+    const send = async (method: 'post' | 'put', url: string, body: object) =>
+      request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(method === 'put' ? await openedNow(url, body) : body);
     const wrong: string[] = [];
 
     // 1. subscriptions stored as they are: published types, «*», an inactive one with an old dotted pattern and an inactive

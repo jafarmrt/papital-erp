@@ -33,10 +33,10 @@ export async function runCrmLeadEditAuditTests(shouldRun: (id: string, ...extra:
 
     // 1) an edit records before, after and only the changed fields
     const [lead] = await orm.insert(crmLeads).values({ title: `${tag} edit`, customerName: `${tag} buyer`, stage: 'lead', status: 'active', probability: 20 })
-      .returning({ id: crmLeads.id });
+      .returning({ id: crmLeads.id, version: crmLeads.version });
     leadIds.push(lead.id);
     const edit = await request(app).put(`/api/crm/leads/${lead.id}`).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken)
-      .send({ stage: 'qualified', probability: 40 });
+      .send({ version: lead.version, stage: 'qualified', probability: 40 });
     if (edit.status !== 200) wrong.push(`edit answered ${edit.status} ${JSON.stringify(edit.body).slice(0, 160)}`);
     const editAudit = await lastAudit(lead.id);
     const changes = editAudit?.details.changes ?? {};

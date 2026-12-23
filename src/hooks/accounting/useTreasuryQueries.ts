@@ -11,6 +11,7 @@ import type { TreasuryRelinkOption } from '../../lib/treasury/treasuryRelink';
 import type { CashFlowReport } from '../../lib/treasury/cashFlowReport';
 import type { ReconcilableCheque } from '../../lib/treasury/reconcilableCheque';
 import type { StatutoryRemittanceKind, StatutoryRemittanceOptions } from '../../lib/treasury/statutoryRemittance';
+import { isRecordConflict } from '../../lib/recordVersion';
 
 /**
  * خزانه‌داری: حساب‌های بانکی و تراکنش‌های خزانه با useQuery؛ حساب بانکی، دریافت/پرداخت، ابطال، انتقال بین‌بانکی،
@@ -191,7 +192,10 @@ export function useTreasuryMutations() {
 
   const updateBankAccount = useMutation<unknown, unknown, { id: number; data: TreasuryPayload }>({
     mutationFn: ({ id, data }) => fetchJson(`/accounting/bank-accounts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-    ...common,
+    onSuccess,
+    onError: (err) => {
+      if (isRecordConflict(err)) void onSuccess();
+    },
   });
 
   const deleteBankAccount = useMutation<unknown, unknown, number>({

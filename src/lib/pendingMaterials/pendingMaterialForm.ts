@@ -7,6 +7,8 @@ import type { PendingMaterial } from '../../types';
  * سفارشی که بررسی‌کننده وارد کرده بود دور ریخته می‌شد.
  */
 export interface PendingMaterialForm {
+  /** the request's version when the window opened */
+  version: number;
   code: string;
   name: string;
   category: string;
@@ -20,12 +22,13 @@ export interface PendingMaterialForm {
 }
 
 export const EMPTY_PENDING_MATERIAL_FORM: PendingMaterialForm = {
-  code: '', name: '', category: '', unit: 'عدد', weightedAverageCost: 0, reorderPoint: 0, color: '', weight: 0, material: '', size: '',
+  version: 0, code: '', name: '', category: '', unit: 'عدد', weightedAverageCost: 0, reorderPoint: 0, color: '', weight: 0, material: '', size: '',
 };
 
 /** فرم پنجره از ردیف درخواست؛ دسته خالی دسته پیش‌فرض صفحه را می‌گیرد */
 export function pendingMaterialFormOf(item: PendingMaterial, defaultCategory: string): PendingMaterialForm {
   return {
+    version: item.version,
     code: item.code || '',
     name: item.name || '',
     category: item.category || defaultCategory,

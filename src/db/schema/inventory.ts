@@ -1,3 +1,4 @@
+import { recordVersion } from './recordVersion.js';
 import { pgTable, text, serial, numeric, integer, timestamp, index, varchar, primaryKey, check, uniqueIndex } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { registerColumnRef, baseRelations } from './baseRelations';
@@ -11,7 +12,8 @@ export const categories = pgTable('categories', {
   type: text('type').notNull(), // 'product' or 'raw_material'
   defaultUnit: text('default_unit').default('عدد'),
   // v9.0.204 (TD-659، ت۸ الف): حذف دسته نرم است (مهاجرت 0072)
-  isDeleted: integer('is_deleted').notNull().default(0)
+  isDeleted: integer('is_deleted').notNull().default(0),
+  version: recordVersion(),
 }, (table) => ({
   // v9.0.448 (TD-613): built by migration 0073 only on data without duplicates; declared so the schema matches the database
   uq_categories_name_active: uniqueIndex('uq_categories_name_active').on(sql`lower(btrim(${table.name}))`).where(sql`${table.isDeleted} = 0`),
@@ -21,7 +23,8 @@ export const warehouses = pgTable('warehouses', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
   code: text('code').notNull().unique(),
-  isActive: integer('is_active').default(1)
+  isActive: integer('is_active').default(1),
+  version: recordVersion(),
 });
 
 /**
@@ -193,6 +196,7 @@ export const pendingMaterials = pgTable('pending_materials', {
   itemId: integer('item_id').references(baseRelations.itemsId),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   isDeleted: integer('is_deleted').default(0),
+  version: recordVersion(),
 }, (table) => ({
   idx_pmat_item: index('idx_pmat_item').on(table.itemId),
   idx_pmat_status: index('idx_pmat_status').on(table.status),
@@ -232,6 +236,7 @@ export const transfers = pgTable('transfers', {
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   isDeleted: integer('is_deleted').default(0),
+  version: recordVersion(),
 }, (table) => ({
   idx_transfer_code: index('idx_transfer_code').on(table.code),
   idx_transfer_deleted: index('idx_transfer_deleted').on(table.isDeleted),

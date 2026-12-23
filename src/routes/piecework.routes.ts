@@ -25,6 +25,7 @@ import { STATUTORY_OVERRIDE_REASON_MAX } from '../lib/payroll/statutoryDeduction
 import { payrollAmountText } from '../lib/payroll/payrollCurrency.js';
 import { editDraftPayroll } from '../services/piecework/payrollDraftEdit.js';
 import { pageWorkLogs, workLogSummary } from '../services/piecework/workLogList.js';
+import { recordVersionInput } from '../lib/recordVersion.js';
 
 const router = Router();
 
@@ -51,6 +52,7 @@ const createPieceworkTaskSchema = z.object({
 
 const updatePieceworkTaskSchema = z.object({
   body: z.object({
+    version: recordVersionInput,
     // TD-246: کد جدید (خالی = کد فعلی بماند)؛ کد عنوان فعال دیگر با خطای ۴۰۹ رد می‌شود
     code: z.string().optional(),
     title: z.string().min(1, 'عنوان کاری کارمزدی الزامی است').optional(),
@@ -74,6 +76,8 @@ const createTaskCategorySchema = z.object({
 
 const updateTaskCategorySchema = z.object({
   body: z.object({
+    /** null for a category that exists only in the titles */
+    version: recordVersionInput.nullable(),
     name: z.string().min(1, 'نام دسته‌بندی الزامی است'),
     description: z.string().optional(),
   })
@@ -373,7 +377,7 @@ router.post(['/piecework/tasks/clear-defaults', '/piecework/tasks/clear-all'], r
 router.put('/piecework/tasks/:id', requirePermission(PIECEWORK_TASKS_PERMISSION), idempotency({ scope: 'piecework' }), validate(updatePieceworkTaskSchema), asyncHandler(async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const { code, title, category, defaultRate, unit, description, isActive } = req.body;
+    const { code, title, category, defaultRate, unit, description, isActive, version } = req.body;
 
     // OBS-R2-50: the edit, its rate history row and its audit row are one transaction in the service
     await PieceworkService.updateTask(id, {
@@ -384,6 +388,7 @@ router.put('/piecework/tasks/:id', requirePermission(PIECEWORK_TASKS_PERMISSION)
       unit,
       description,
       isActive,
+      version,
       reason: req.body.reason,
       userId: req.user?.id,
       username: req.user?.username
@@ -470,9 +475,9 @@ router.post('/piecework/categories', requirePermission(PIECEWORK_TASKS_PERMISSIO
 router.put('/piecework/categories/:id', requirePermission(PIECEWORK_TASKS_PERMISSION), idempotency({ scope: 'piecework' }), validate(updateTaskCategorySchema), asyncHandler(async (req, res) => {
   try {
     const rawId = String(req.params.id);
-    const { name, description } = req.body;
+    const { name, description, version } = req.body;
 
-    const result = await PieceworkService.updateCategory(rawId, { name, description });
+    const result = await PieceworkService.updateCategory(rawId, { name, description, version });
 
     await logActivity({
       userId: req.user?.id,

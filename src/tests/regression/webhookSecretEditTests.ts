@@ -6,6 +6,7 @@ import { orm } from '../../db/drizzle.js';
 import { roles, users, webhookSubscriptions } from '../../db/schema.js';
 import { decryptSecret } from '../../lib/secretBox.js';
 import { deleteTestRoles } from '../fixtures/roleCleanup.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Package 15 (events and integrations), TD-719 / B15-17: editing a webhook keeps its signing key when the form sends the
@@ -37,8 +38,8 @@ export async function runWebhookSecretEditTests(shouldRun: (id: string, ...extra
     const manager = await createTestUser({ role: role.code });
     userIds.push(manager.id);
     const session = await loginTestUserWithSession(app, manager.username);
-    const send = (method: 'post' | 'put', url: string, body: object) => request(app)[method](url)
-      .set('Cookie', session.cookie).set('x-csrf-token', session.csrfToken).send(body);
+    const send = async (method: 'post' | 'put', url: string, body: object) => request(app)[method](url)
+      .set('Cookie', session.cookie).set('x-csrf-token', session.csrfToken).send(method === 'put' ? await openedNow(url, body) : body);
 
     const sub = await WebhookSubscriptionService.createSubscription({
       name: 'td719 partner', targetUrl, secretKey: storedKey, eventPatterns: ['*'], customHeaders: { 'X-Partner-Id': 'td719' },

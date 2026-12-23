@@ -1,3 +1,4 @@
+import { recordVersion } from './recordVersion.js';
 import { pgTable, text, serial, integer, jsonb, timestamp, index, uniqueIndex, primaryKey } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
@@ -18,6 +19,7 @@ export const accounts = pgTable('accounts', {
   isActive: integer('is_active').default(1),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'string' }).defaultNow(),
   isDeleted: integer('is_deleted').default(0),
+  version: recordVersion(),
 }, (table) => ({
   idx_acc_code: index('idx_acc_code').on(table.code),
   idx_acc_parent: index('idx_acc_parent').on(table.parentId),

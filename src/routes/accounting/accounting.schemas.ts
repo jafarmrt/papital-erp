@@ -18,6 +18,7 @@ import { isReservedVoucherReference, MANUAL_CLOSING_TYPE_MESSAGE, RESERVED_REFER
 import { ACCOUNT_CODE_FORMAT_MESSAGE, ACCOUNT_CODE_PATTERN } from '../../lib/accounting/accountCode.js';
 import { CONTROL_REASON_MAX } from '../../lib/accounting/controlAccounts.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
+import { recordVersionInput } from '../../lib/recordVersion.js';
 
 /** query پس از validate: میدل‌ور validate مقدار req.query را با خروجی parse شده Zod جایگزین می‌کند. */
 export type ValidatedQuery<S extends z.ZodTypeAny> = z.infer<S> extends { query?: infer Q } ? Partial<NonNullable<Q>> : never;
@@ -47,6 +48,7 @@ export const updateAccountSchema = z.object({
     id: z.string().regex(/^[1-9]\d*$/, 'شناسه حساب باید عدد صحیح مثبت باشد')
   }),
   body: z.object({
+    version: recordVersionInput,
     code: latinDigitsString.optional(),
     name: z.string().trim().min(1, 'عنوان حساب الزامی است').optional(),
     level: z.enum(['group', 'general', 'subsidiary', 'detailed']).optional(),
@@ -279,6 +281,7 @@ export const updateBankAccountSchema = z.object({
     id: z.string().regex(/^\d+$/, 'شناسه حساب باید عددی باشد')
   }),
   body: z.object({
+    version: recordVersionInput,
     code: z.string().optional(),
     title: z.string().min(1, 'عنوان حساب الزامی است').optional(),
     type: z.enum(['bank', 'cash', 'pos', 'petty_cash']).optional(),

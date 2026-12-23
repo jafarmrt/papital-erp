@@ -18,7 +18,7 @@ export async function runAuditTraceTests(shouldRun: ShouldRun): Promise<TestCase
     }, async (h, wrong) => {
       const code = `T963-${h.tag}`;
       const traceId = `td963trace${h.tag}`;
-      const created = await h.post('/api/transfers', { code, title: `ترنسفر ${h.tag}` });
+      const created = await h.post('/api/transfers', { code, title: `ترنسفر ${h.tag}`, version: null });
       if (created.status >= 300) throw new Error(`creating the transfer returned ${created.status}`);
 
       const deleted = await request(h.app as Parameters<typeof request>[0]).delete(`/api/transfers/${code}`)

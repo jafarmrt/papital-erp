@@ -39,7 +39,7 @@ export async function runWriterRouteZodTests(shouldRun: (id: string, ...extra: s
     await expect400('task import unknown mode', 'post', '/api/piecework/tasks/import-excel', { rows: [{ title: tag }], mode: 'wipe', previewed: 'x' });
     await expect400('action rule with a numeric name', 'post', '/api/events/action-rules', { name: 123, eventType: 'StockIssued' });
     await expect400('webhook with a numeric name', 'post', '/api/events/webhooks', { name: 7, targetUrl: 'https://td979.example.com/h', eventPatterns: ['*'] });
-    await expect400('webhook edit with patterns as text', 'put', '/api/events/webhooks/999999999', { eventPatterns: 'all' });
+    await expect400('webhook edit with patterns as text', 'put', '/api/events/webhooks/999999999', { version: 1, eventPatterns: 'all' });
     await expect400('DLQ batch replay with text ids', 'post', '/api/events/dlq/replay-batch', { ids: ['a'] });
     await expect400('event simulation with a non-object payload', 'post', '/api/events/domain-events/simulate', { eventType: 'StockIssued', payload: 'x' });
     await expect400('timeline replay with dryRun as text', 'post', '/api/events/event-sourcing/simulate-replay', { eventType: 'StockIssued', dryRun: 'no' });

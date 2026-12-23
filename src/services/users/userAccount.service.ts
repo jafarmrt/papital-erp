@@ -19,6 +19,7 @@ import { lockSystemAdminSet, assertAnotherActiveAdmin, assertMayTouchAdminAccoun
 import { notifyAdmins } from '../notifications/securityNotices.js';
 import { closeUserAccount } from './userAccountClose.js';
 import { assertAssignableRole, assertManageableAccount, assertNotOwnAccountRole, grantorPermissions } from './grantBoundary.js';
+import { assertRecordVersion } from '../recordVersion.js';
 
 type Tx = Parameters<Parameters<typeof orm.transaction>[0]>[0];
 export type UserRow = typeof users.$inferSelect;
@@ -69,7 +70,11 @@ export async function updateOwnProfile(req: Request, userId: number, input: Prof
   if (!u) throw new NotFoundError(USER_NOT_FOUND);
 
   const updateData: Partial<typeof users.$inferInsert> = {};
-  if (input.full_name !== undefined) updateData.fullName = (input.full_name || '').trim();
+  if (input.full_name !== undefined) {
+    const fullName = (input.full_name || '').trim();
+    // the same name writes nothing, so it does not raise the version an admin's form is saved over
+    if (fullName !== u.fullName) updateData.fullName = fullName;
+  }
 
   if (input.avatar) {
     if (isDataUrl(input.avatar)) {
@@ -113,7 +118,8 @@ export async function updateOwnProfile(req: Request, userId: number, input: Prof
 
   const updatedUser = await orm.transaction(async (tx) => {
     if (Object.keys(updateData).length > 0) {
-      await tx.update(users).set(updateData).where(eq(users.id, userId));
+      // the row was read before the password and picture work, so the version is raised from the stored one
+      await tx.update(users).set(updateData.fullName !== undefined ? { ...updateData, version: sql`${users.version} + 1` } : updateData).where(eq(users.id, userId));
     }
     const [row] = await tx.select().from(users).where(eq(users.id, userId));
     await logActivity({
@@ -207,7 +213,7 @@ export async function createUser(req: Request, input: UserCreateInput): Promise<
   }
 }
 
-export interface UserUpdateInput { password?: string; full_name?: string | null; role?: string }
+export interface UserUpdateInput { password?: string; full_name?: string | null; role?: string; version?: number }
 
 export async function updateUser(req: Request, targetUserId: number, input: UserUpdateInput): Promise<void> {
   const { role } = input;
@@ -230,6 +236,7 @@ export async function updateUser(req: Request, targetUserId: number, input: User
         await assertAssignableRole(tx, grantor, role);
       }
       if (role) await assertRoleDefined(tx, role);
+      assertRecordVersion(prevUser, input.version, `کاربر «${prevUser.fullName || prevUser.username}»`);
 
       const roleChanged = Boolean(role && role !== prevUser.role);
       if (roleChanged && prevUser.role === SYSTEM_ADMIN_ROLE) {
@@ -240,7 +247,7 @@ export async function updateUser(req: Request, targetUserId: number, input: User
         ? String(input.full_name).trim()
         : (prevUser.fullName || prevUser.username);
 
-      const updateData: Partial<typeof users.$inferInsert> = { fullName: tFullName, role };
+      const updateData: Partial<typeof users.$inferInsert> = { fullName: tFullName, role, version: prevUser.version + 1 };
       // v9.0.219 (TD-523، ت۵ الف): رمزی که مدیر برای کاربر دیگری می‌گذارد موقت است (پیش‌تر پرچم را ۰ می‌کرد)؛ رمزی که
       // کسی برای حساب خودش می‌گذارد موقت نیست
       if (passwordHash) {
@@ -330,6 +337,7 @@ export async function restoreUser(req: Request, targetUserId: number, input: { p
       password: passwordHash,
       role,
       isDeleted: 0,
+      version: sql`${users.version} + 1`,
       mustResetPassword: 1,
       failedLoginCount: 0,
       lockedUntil: null,

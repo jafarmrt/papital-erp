@@ -4,6 +4,7 @@ import { orm } from '../../db/drizzle.js';
 import { accounts, journalVouchers } from '../../db/schema.js';
 import { accountId, createBank } from './treasuryPartyTests.js';
 import { TestCaseResult, makeTestCase } from '../types.js';
+import { openedNow } from '../setup/openedRecord.js';
 
 /**
  * Package 4 (treasury and cheques), PR «ج» input and access: real Express routes on PostgreSQL. Each test is red on the
@@ -23,7 +24,7 @@ async function adminClient() {
     app,
     get: (url: string) => request(app).get(url).set('Cookie', s.cookie),
     post: (url: string, body: object = {}) => request(app).post(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
-    put: (url: string, body: object = {}) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
+    put: async (url: string, body: object = {}) => request(app).put(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(await openedNow(url, body)),
     patch: (url: string, body: object = {}) => request(app).patch(url).set('Cookie', s.cookie).set('x-csrf-token', s.csrfToken).send(body),
   };
 }

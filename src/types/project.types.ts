@@ -4,6 +4,7 @@ import type { FinancialAttachment } from './accounting.types';
 
 export interface ProjectStage {
   id: number;
+  version: number;
   project_id: number;
   stage_order: number;
   title: string;

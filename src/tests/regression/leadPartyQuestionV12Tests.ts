@@ -6,6 +6,7 @@ import { activityLogs, crmActivities, crmLeads, crmLeadStageHistory, customers }
 import { resolveSiteCustomer } from '../../services/storefront/storefrontCustomer.js';
 import { findActiveCustomerByPhone } from '../../services/customers/customerIdentity.js';
 import { namesakeCustomerName } from '../../lib/customers/partyMatch.js';
+import { openedNow } from '../setup/openedRecord.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 import { LEAD_PARTY_QUESTION_CODE, type LeadPartyQuestion } from '../../lib/customers/leadParty.js';
 
@@ -49,7 +50,8 @@ export async function runLeadPartyQuestionV12Tests(shouldRun: ShouldRun): Promis
       const admin = await getAdminSession();
       const today = await businessTodayIsoDate();
       const send: Ctx['send'] = async (method, url, payload = {}) =>
-        request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken).send(payload) as unknown as Promise<{ status: number; body: Body }>;
+        request(app)[method](url).set('Cookie', admin.cookie).set('x-csrf-token', admin.csrfToken)
+          .send(method === 'put' ? await openedNow(url, payload) : payload) as unknown as Promise<{ status: number; body: Body }>;
       const details = await body({
         tag, problems, send,
         mobile: n => `0912${digits}${n}`,
