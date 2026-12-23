@@ -4,6 +4,7 @@ import { items, productionProjects } from '../../db/schema.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { AppError, ValidationError } from '../../errors/customErrors.js';
 import type { PurchaseRequisitionItemRow } from '../../types.js';
+import { assertQuantitiesInItemUnit } from './itemUnitCheck.js';
 
 /** یک ردیف درخواست خرید در بدنه ثبت یا ویرایش (قرارداد `requisitionRowSchema`) */
 export interface RequisitionRowFields {
@@ -25,6 +26,7 @@ const toPersianDigits = (n: number): string => String(n).replace(/[0-9]/g, d => 
 /**
  * v9.0.314 (TD-688، B10-01): ردیف‌های درخواست خرید از بدنه ثبت و ویرایش، با یک قاعده: مقدار درخواستی بیشتر از صفر،
  * کالای فهرست (حذف‌نشده؛ ناشناخته ۴۲۲) یا نام کالایی بیرون از فهرست، و نام، کد، واحد و دسته کالای فهرست از خود فهرست.
+ * ردیفی که به واحد دیگری نوشته شده ۴۲۲ می‌گیرد (`assertQuantitiesInItemUnit`).
  * شناسه ردیف ذخیره‌شده نگه داشته می‌شود و ردیف تازه شناسه تازه می‌گیرد. پیش‌تر مقدار از `requestedQty || 0` خوانده
  * می‌شد و ردیف بی‌مقدار با صفر و نام «کالای سفارشی» ذخیره می‌شد.
  */
@@ -49,6 +51,11 @@ export async function buildRequisitionRows(
       422, 'REQUISITION_ITEM_NOT_FOUND', { itemIds: missing },
     );
   }
+
+  assertQuantitiesInItemUnit(input.flatMap(row => {
+    const item = byId.get(Number(row.itemId));
+    return item ? [{ itemId: item.id, itemName: item.name ?? '', unit: row.unit, quantity: Number(row.requestedQty) || 0, itemUnit: item.unit }] : [];
+  }), ' اگر واحد کالا تازه عوض شده است، در فرم باز کالا را دوباره جست‌وجو و انتخاب کنید؛ درخواستی را که پیش‌تر ثبت شده است با واحد تازه از نو ثبت و قبلی را رد کنید.');
 
   const stamp = Date.now();
   const usedIds = new Set<string>();

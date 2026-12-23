@@ -3,7 +3,7 @@ import path from 'path';
 import { describe, expect, it } from 'vitest';
 import { findProjectItemMatch } from '../../lib/projects/projectItemMatch';
 import { buildProjectReservation } from '../../lib/projects/projectReservation';
-import { buildConsolidatedPurchaseList } from '../../components/project/projectInventoryUtils';
+import { buildConsolidatedPurchaseList } from '../../components/project/projectPurchaseList';
 import type { Item, ProjectInventoryControlSectionData, ProjectProductItem } from '../../types';
 
 const item = (id: number, code: string, name: string, stock: number): Item =>

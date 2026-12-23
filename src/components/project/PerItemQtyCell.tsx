@@ -4,7 +4,7 @@ import { COMMON_UNITS } from './projectInventoryUtils';
 import { formatPersianNumber } from '../../utils';
 import { DecimalInput } from '../common/DecimalInput';
 import {
-  isPerUnitRow, perItemRowRequiredQty, perUnitQtyFromTotal, perUnitRowFields, rowConvertedQty,
+  isPerUnitRow, MATERIAL_QTY_PLACES, perItemRowRequiredQty, perUnitQtyFromTotal, perUnitRowFields, rowConvertedQty,
 } from '../../lib/projects/materialQuantity';
 
 interface PerItemQtyCellProps {
@@ -71,7 +71,7 @@ export function PerItemQtyCell({ material, orderQty, unit, warehouseUnit, hasUni
 
         {perUnit ? (
           <span className="text-[10px] text-slate-600">
-            برای هر عدد؛ جمع سفارش: <span className="font-bold font-mono">{formatPersianNumber(total)}</span> {unit}
+            برای هر عدد؛ جمع سفارش: <span className="font-bold font-mono">{formatPersianNumber(total, MATERIAL_QTY_PLACES)}</span> {unit}
           </span>
         ) : (
           <button
@@ -97,7 +97,7 @@ export function PerItemQtyCell({ material, orderQty, unit, warehouseUnit, hasUni
 
         {converted ? (
           <span className="text-[10px] text-blue-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 font-bold font-mono">
-            = {formatPersianNumber(converted)} {material.convertedUnit}
+            = {formatPersianNumber(converted, MATERIAL_QTY_PLACES)} {material.convertedUnit}
           </span>
         ) : null}
       </div>

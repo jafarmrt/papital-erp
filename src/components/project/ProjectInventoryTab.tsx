@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FolderTree, ArrowLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Item, PurchaseListItem } from '../../types';
@@ -12,7 +12,7 @@ import { UnitConversionModal } from './UnitConversionModal';
 import { toPersianDigits } from '../../utils';
 import { useProjectPermissions } from '../../hooks/useProjectPermissions';
 import { storedShortagesNowFree } from '../../lib/projects/materialAvailability';
-import { buildSectionPurchaseList, sectionPurchaseRows } from './projectInventoryUtils';
+import { buildSectionPurchaseList, projectShortages, sectionPurchaseRows } from './projectPurchaseList';
 import { ProjectIssuedMaterialsList } from './ProjectIssuedMaterialsList';
 import { InventoryHeaderCard } from './inventory/InventoryHeaderCard';
 import { InventoryMainTabs, PurchaseListBanner, type InventoryMainTab } from './inventory/InventoryMainTabs';
@@ -104,9 +104,10 @@ export function ProjectInventoryTab({
 
   // V3.1.46 (TD-070): پل مستقیم خرید از ردیف بخش — ساخت لیست خرید موقت از کسری‌های همان بخش
   // v10.2.3 (TD-1290): ردیف‌های یک کالا یکی می‌شوند و مقدار خرید از کسری کل پروژه بیشتر نیست (`buildSectionPurchaseList`)
+  const lacking = useMemo(() => projectShortages(sections, products, warehouseItems, availability), [sections, products, warehouseItems, availability]);
   const [sectionPurchase, setSectionPurchase] = useState<{ list: PurchaseListItem[]; secIdx: number } | null>(null);
   const handlePurchaseSection = (secIdx: number) => {
-    const list = buildSectionPurchaseList(sections[secIdx], secIdx, warehouseItems, availability);
+    const list = buildSectionPurchaseList(sections[secIdx], secIdx, warehouseItems, availability, lacking);
     if (list.length === 0) {
       toast.error('برای ردیف‌های این بخش مقداری برای خرید نمانده است؛ وضعیت ردیف‌ها و «لیست نهایی خرید و تامین» را ببینید.');
       return;
@@ -169,6 +170,7 @@ export function ProjectInventoryTab({
             sections={sections}
             warehouseItems={warehouseItems}
             availability={availability}
+            lacking={lacking}
             handleOpenAddMaterialModal={canEdit ? handleOpenAddMaterialModal : undefined}
             handleOpenChangeMaterialModal={handleOpenChangeMaterialModal}
             handleOpenUnitConversionModal={handleOpenUnitConversionModal}

@@ -10,11 +10,8 @@ import {
   ProjectProductItem
 } from '../types';
 import { DEFAULT_INVENTORY_CONTROL_SECTIONS } from '../constants/inventoryControlPresets';
-import {
-  buildConsolidatedPurchaseList,
-  calculateMaterialProgress,
-  withProcurementStatus
-} from '../components/project/projectInventoryUtils';
+import { calculateMaterialProgress } from '../components/project/projectInventoryUtils';
+import { buildConsolidatedPurchaseList, withProcurementStatus } from '../components/project/projectPurchaseList';
 import { useProjectVersion } from './useProjectVersion';
 import { hasPresetShapedSections, perItemProductKey, projectSectionsFromPreset, type MaterialStockLookup } from '../lib/projects/inventoryControlSections';
 import { productOrderQuantity } from '../lib/projects/materialQuantity';
@@ -268,11 +265,14 @@ export function useProjectInventory(
     toast.success('قلم دستی حذف شد.');
   };
 
-  // v9.0.414 (TD-750): شناسه ردیف فهرست خرید (`code_…` / `name_…`) به ردیف‌های بخش‌ها می‌رسد و state درجا تغییر نمی‌کند؛
+  // v9.0.414 (TD-750): تغییر وضعیت یک ردیف فهرست خرید به ردیف‌های آن در بخش‌ها (`rowIds`) می‌رسد و state درجا تغییر نمی‌کند؛
   // به‌روزرسانی تابعی است تا چند ردیف سفارش‌داده‌شده پشت سر هم یکدیگر را پاک نکنند
   const handleUpdateProcurementStatus = (itemId: string, newStatus: NonNullable<PurchaseListItem['procurementStatus']>) => {
     if (itemId.startsWith('manual_')) handleUpdateManualPurchaseItem(itemId, 'procurementStatus', newStatus);
-    else setSections(prev => withProcurementStatus(prev, itemId, newStatus));
+    else {
+      const rowIds = purchaseList.find(line => line.id === itemId)?.rowIds ?? [];
+      setSections(prev => withProcurementStatus(prev, rowIds, newStatus));
+    }
   };
 
   return {

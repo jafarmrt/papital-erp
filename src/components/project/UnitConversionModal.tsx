@@ -1,7 +1,9 @@
 import React, { useId } from 'react';
 import { Scale, X } from 'lucide-react';
-import { COMMON_UNITS, roundToOneDecimal } from './projectInventoryUtils';
+import { COMMON_UNITS } from './projectInventoryUtils';
 import { toPersianDigits, formatPersianNumber, formatPersianCode } from '../../utils';
+import { convertedByRate, MATERIAL_QTY_PLACES } from '../../lib/projects/materialQuantity';
+import { standardUnitRate } from '../../lib/units/standardUnits';
 import { DecimalInput } from '../common/DecimalInput';
 import { DialogLayer } from '../common/DialogLayer';
 
@@ -46,6 +48,7 @@ export function UnitConversionModal({
 }: UnitConversionModalProps) {
   const fieldId = useId();
   if (!isOpen || !conversionTarget) return null;
+  const standardRate = standardUnitRate(conversionTarget.originalUnit, conversionForm.targetUnit);
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -83,7 +86,11 @@ export function UnitConversionModal({
             <select
               id={`${fieldId}-target-unit`}
               value={conversionForm.targetUnit}
-              onChange={(e) => setConversionForm({ ...conversionForm, targetUnit: e.target.value })}
+              onChange={(e) => setConversionForm({
+                ...conversionForm,
+                targetUnit: e.target.value,
+                rate: standardUnitRate(conversionTarget.originalUnit, e.target.value) ?? conversionForm.rate
+              })}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-800 focus:outline-none"
             >
               {COMMON_UNITS.map(u => (
@@ -97,7 +104,7 @@ export function UnitConversionModal({
               <label htmlFor={`${fieldId}-rate`} className="font-bold text-slate-700">هر {conversionForm.targetUnit} شامل چند {conversionTarget.originalUnit} است؟</label>
               <DecimalInput
                 id={`${fieldId}-rate`}
-                min="0.001"
+                min="0.0001"
                 step="any"
                 value={conversionForm.rate}
                 onValueChange={(v) => setConversionForm({
@@ -108,14 +115,19 @@ export function UnitConversionModal({
                 })}
                 className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 focus:outline-none"
               />
+              {standardRate !== null && standardRate !== conversionForm.rate && (
+                <p role="alert" className="text-[11px] font-bold text-rose-700">
+                  هر {conversionForm.targetUnit} برابر {formatPersianNumber(standardRate, MATERIAL_QTY_PLACES)} {conversionTarget.originalUnit} است.
+                </p>
+              )}
             </div>
 
             <div className="space-y-1">
               <label className="font-bold text-slate-700">مقدار محاسبه شده به {conversionForm.targetUnit}:</label>
               <div className="p-2 bg-slate-100 rounded-xl font-mono font-bold text-amber-950 text-center text-sm border border-slate-200">
                 {conversionForm.mode === 'rate'
-                  ? formatPersianNumber(roundToOneDecimal(conversionTarget.originalQty / Math.max(0.001, conversionForm.rate)))
-                  : formatPersianNumber(roundToOneDecimal(conversionForm.directConvertedQty))} {conversionForm.targetUnit}
+                  ? formatPersianNumber(convertedByRate(conversionTarget.originalQty, conversionForm.rate), MATERIAL_QTY_PLACES)
+                  : formatPersianNumber(conversionForm.directConvertedQty, MATERIAL_QTY_PLACES)} {conversionForm.targetUnit}
               </div>
             </div>
           </div>
