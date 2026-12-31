@@ -33,7 +33,10 @@ export function PayrollPeriodField({ startDate, endDate, onChange }: PayrollPeri
   const setCustom = (custom: boolean) => {
     setIsCustom(custom);
     // a part of a month is not a month: the user picks one
-    if (!custom && !whole) onChange('', '');
+    if (!custom && !whole) {
+      if (startDate) setIdleYear(Number(startDate.slice(0, 4)));
+      onChange('', '');
+    }
   };
 
   return (

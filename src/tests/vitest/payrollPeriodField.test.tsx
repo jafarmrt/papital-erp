@@ -45,14 +45,15 @@ describe('the month of a payslip', () => {
   });
 
   it('gives way to two dates for a part of a month, which stay as they are until the month is asked for again', () => {
-    render(<Form start="1405/05/01" end="1405/05/31" />);
+    render(<Form start="1404/05/01" end="1404/05/31" />);
     fireEvent.click(custom());
-    expect(period).toEqual(['1405/05/01', '1405/05/31']);
-    fireEvent.change(screen.getByPlaceholderText('انتخاب تاریخ پایان'), { target: { value: '1405/05/15' } });
-    expect(period).toEqual(['1405/05/01', '1405/05/15']);
+    expect(period).toEqual(['1404/05/01', '1404/05/31']);
+    fireEvent.change(screen.getByPlaceholderText('انتخاب تاریخ پایان'), { target: { value: '1404/05/15' } });
+    expect(period).toEqual(['1404/05/01', '1404/05/15']);
     fireEvent.click(custom());
     expect(period).toEqual(['', '']);
     expect((screen.getByLabelText('ماه') as HTMLSelectElement).value).toBe('');
+    expect((screen.getByLabelText('سال') as HTMLSelectElement).value).toBe('1404');
   });
 
   it('shows the two dates at once for a period that is not a month', () => {
