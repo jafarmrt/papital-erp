@@ -78,23 +78,26 @@ export function otherDateColumns(row: Record<string, unknown>): string[] {
   return Object.keys(row).filter(header => normalizePersianText(header).includes('تاریخ') && !isStartColumn(header));
 }
 
-function startCell(row: Record<string, unknown>): unknown {
-  const key = Object.keys(row).find(isStartColumn);
-  return key === undefined ? undefined : row[key];
-}
+/** The filled start cells of a row: one, unless the file has the column under both names */
+const startCells = (row: Record<string, unknown>): unknown[] =>
+  Object.keys(row).filter(isStartColumn).map(key => row[key]).filter(value => String(value ?? '').trim() !== '');
 
-export const rowPriceStartText = (row: Record<string, unknown>): string => String(startCell(row) ?? '').trim();
+export const rowPriceStartText = (row: Record<string, unknown>): string => startCells(row).map(value => String(value).trim()).join('، ');
 
-/**
- * The start day written in an Excel row, as an ISO day: '' when the row has none, null when the cell is no day. A cell that
- * Excel keeps as a date reads as a serial number.
- */
-export function rowPriceStart(row: Record<string, unknown>): string | null {
-  const value = startCell(row);
-  if (value === undefined || value === null || String(value).trim() === '') return '';
+function cellDay(value: unknown): string | null {
   if (typeof value === 'number') return excelSerialDay(value);
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
   return toStorageDate(value);
+}
+
+/**
+ * The start day written in an Excel row, as an ISO day: '' when the row has none, null when a cell is no day or two cells
+ * hold different days. A cell that Excel keeps as a date reads as a serial number.
+ */
+export function rowPriceStart(row: Record<string, unknown>): string | null {
+  const days = new Set(startCells(row).map(cellDay));
+  if (days.size === 0) return '';
+  return days.size === 1 ? [...days][0] : null;
 }
 
 /** 1 January 2000 to 31 December 2099, so that a number such as 1405 is no day */

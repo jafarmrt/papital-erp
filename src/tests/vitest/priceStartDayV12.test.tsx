@@ -53,6 +53,12 @@ describe('the timeline of a price list', () => {
     expect(rowPriceStart({ 'تاریخ شروع': cell })).toBe(day);
   });
 
+  it('a file with both names of the start column: the filled one counts, and two different days are no day', () => {
+    const day = '1405/07/01';
+    expect([['', day], [day, ' '], [day, '2026-09-23'], [day, '1405/07/02'], ['', '']].map(([a, b]) => rowPriceStart({ 'از تاریخ': a, 'تاریخ شروع': b })))
+      .toEqual(['2026-09-23', '2026-09-23', '2026-09-23', null, '']);
+  });
+
   it('the quick import names a date column of another name', () => {
     const row = { 'کد کالا': 'A-1', 'قیمت عمده': 10, 'تاریخ قیمت': '1405/07/01' };
     expect(buildQuickPriceUpdates([row], [{ id: 1, code: 'A-1', name: 'الف' }], ['عمده']).unknownColumns).toEqual(['تاریخ قیمت']);
