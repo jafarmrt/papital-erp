@@ -547,6 +547,13 @@
       "when": 1800343500000,
       "tag": "0077_item_conversion",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1800350500000,
+      "tag": "0078_credit_purchases",
+      "breakpoints": true
     }
   ]
 }

@@ -11334,6 +11334,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runHistoryImportPurchaseRefsV11Tests(shouldRun));
   const { runHistoryImportPurchaseAdvanceV12Tests } = await import('../regression/historyImportPurchaseAdvanceV12Tests.js');
   results.push(...await runHistoryImportPurchaseAdvanceV12Tests(shouldRun));
+  // v12 request 20: a purchase on credit, and what a colleague buys with their own money
+  const { runCreditPurchaseV12Tests } = await import('../regression/creditPurchaseV12Tests.js');
+  results.push(...await runCreditPurchaseV12Tests(shouldRun));
   const { runHistoryImportNamedInvoiceV12Tests } = await import('../regression/historyImportNamedInvoiceV12Tests.js');
   results.push(...await runHistoryImportNamedInvoiceV12Tests(shouldRun));
   const { runHistoryImportCloseV11Tests } = await import('../regression/historyImportCloseV11Tests.js');

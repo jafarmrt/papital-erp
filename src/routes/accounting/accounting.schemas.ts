@@ -12,7 +12,7 @@ import { VOUCHER_DETAILED_TYPES } from '../../lib/accounting/voucherDetailedType
 import { VOUCHER_PAGE_MAX } from '../../lib/accounting/voucherList.js';
 import { PERSONNEL_PURPOSES } from '../../lib/treasury/partyPurpose.js';
 import { CHEQUE_STATUSES } from '../../lib/treasury/chequeTransitions.js';
-import { settlementParts } from './settlementAllocation.schemas.js';
+import { settlementParts } from '../../lib/treasury/settlementPartsSchema.js';
 import { openingRate, optionalPositiveRate, positiveTreasuryAmount, settlementCurrency, treasuryCurrency } from './treasuryFields.schemas.js';
 import { isReservedVoucherReference, MANUAL_CLOSING_TYPE_MESSAGE, RESERVED_REFERENCE_MESSAGE } from '../../lib/accounting/manualVoucherRules.js';
 import { ACCOUNT_CODE_FORMAT_MESSAGE, ACCOUNT_CODE_PATTERN } from '../../lib/accounting/accountCode.js';

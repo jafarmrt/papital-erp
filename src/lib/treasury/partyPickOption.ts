@@ -10,6 +10,9 @@ export function customerPartyOption(c: PartyLabelFields): { value: string; label
   return { value: String(c.id), label: `${c.name}${c.city ? ` (${c.city})` : ''}${c.phone ? ` - ${c.phone}` : ''}` };
 }
 
+/** The parties a supplier's row may name (`supplier` or `both`), as the server accepts them */
+export const isSupplierParty = (c: Pick<Customer, 'partyType'>): boolean => c.partyType === 'supplier' || c.partyType === 'both';
+
 /** The same for a supplier, with its supply category */
 export function supplierPartyOption(s: PartyLabelFields): { value: string; label: string } {
   return {

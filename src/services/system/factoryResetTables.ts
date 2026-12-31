@@ -6,7 +6,7 @@ import {
   stockReceiptConfirmations, workshopTaskReports, projectManagers,
   users, personnel, personnelSalaryTerms, birthdayGreetings, taskCategories, pieceworkTasks, pieceworkPersonnelRates, pieceworkTaskRateHistory,
   pieceworkLogs, pieceworkPayrolls, pendingMaterials, accounts, journalVouchers,
-  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, accountingSettings,
+  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, accountingSettings,
   outboxEvents, deadLetterEvents, workflowInstances, workflowTasks,
   workflowHistoryLogs, workflowPendingApprovals, workflowDelegations,
   workflowDefinitionVersions, workflowTransitions, workflowStates, workflowDefinitions,
@@ -94,6 +94,7 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   { name: 'petty_cash_expense_lines', table: pettyCashExpenseLines },
   { name: 'colleague_expense_lines', table: colleagueExpenseLines },
   { name: 'colleague_expenses', table: colleagueExpenses },
+  { name: 'credit_purchases', table: creditPurchases },
   { name: 'statutory_remittance_lines', table: statutoryRemittanceLines },
   // v12: a corrected purchase price before its voucher, its Kardex rows and the lines of its document
   { name: 'purchase_correction_shares', table: purchaseCorrectionShares },
