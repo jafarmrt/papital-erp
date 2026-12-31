@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import type { FinancialAttachment } from '../../types';
 import type { OrderPriceApproval } from '../../lib/procurement/orderPriceLimit';
 import type { ConversionSide } from '../../lib/documents/itemConversion';
+import { users } from './auth';
 import { registerColumnRef, baseRelations } from './baseRelations';
 import { moneyNumeric, unitPriceNumeric } from './moneyColumn';
 
@@ -26,6 +27,10 @@ export const documents = pgTable('documents', {
   procurementRequisitionId: integer('procurement_requisition_id').references(baseRelations.purchaseRequisitionsId),
   /** The ISO day the document is to be paid by; NULL when none was agreed (src/lib/transactions/documentDueDate.ts) */
   dueDate: text('due_date'),
+  /** The last ISO day a sales proforma holds its goods; NULL holds them without an end (src/lib/documents/proformaValidity.ts, migration 0079) */
+  validUntil: text('valid_until'),
+  /** The user who recorded the document (migration 0079); NULL on older ones and on what the system records itself */
+  createdById: integer('created_by_id').references(() => users.id, { onDelete: 'set null' }),
   user: text('user'),
   notes: text('notes'),
   // v9.0.336 (TD-778، تصمیم ت۶ الف بسته ۸): طرف حساب سند فروش و خرید با شناسه (مهاجرت 0080)؛ نام خریدار فقط برای نمایش است
@@ -76,6 +81,9 @@ export const documents = pgTable('documents', {
   idx_docs_project: index('idx_docs_project').on(table.projectId),
   chk_due_date: check('chk_documents_due_date_datefmt', sql`${table.dueDate} <> '' AND erp_date_text_ok(${table.dueDate}, 'iso'::text)`),
   idx_docs_due_date: index('idx_docs_due_date').on(table.dueDate).where(sql`${table.dueDate} IS NOT NULL`),
+  chk_valid_until: check('chk_documents_valid_until_datefmt', sql`${table.validUntil} <> '' AND erp_date_text_ok(${table.validUntil}, 'iso'::text)`),
+  idx_docs_valid_until: index('idx_docs_valid_until').on(table.validUntil).where(sql`${table.validUntil} IS NOT NULL`),
+  idx_documents_created_by_id: index('idx_documents_created_by_id').on(table.createdById).where(sql`${table.createdById} IS NOT NULL`),
   idx_docs_return_of_document: index('idx_docs_return_of_document').on(table.returnOfDocumentId),
   idx_docs_procurement_requisition: index('idx_docs_procurement_requisition').on(table.procurementRequisitionId).where(sql`procurement_requisition_id IS NOT NULL`),
   // v9.0.448 (TD-613): indexes of migrations 0015 and 0080, declared so the schema matches the database; the unique one is

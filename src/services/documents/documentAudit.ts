@@ -76,6 +76,8 @@ export interface DocumentAuditActor {
 export interface DocumentVoidAudit {
   actor?: DocumentAuditActor;
   note?: string;
+  /** v12: this void is for an open proforma only; a document that became an invoice meanwhile is refused (`openProformaGuard.ts`) */
+  openOnly?: { version?: number };
 }
 
 const text = (value: unknown): string => (value === null || value === undefined ? '' : String(value));

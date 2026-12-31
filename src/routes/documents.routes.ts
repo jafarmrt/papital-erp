@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authenticateToken } from '../middleware/auth.js';
 import { authorizePermission, can, userHasRoleOrPermission } from '../middleware/authorize.js';
 import { permissionDefinition } from '../lib/permissions/permissionCatalog.js';
-import { CRM_LEAD_LINK_PERMISSION, documentVoidPermission, INVOICE_VOID_PERMISSION, PRODUCTION_RECEIPT_PERMISSION, SALES_FINALIZE_PERMISSION, STOCK_DOCUMENT_VOID_PERMISSION } from '../lib/permissions/documentPermissions.js';
+import { CRM_LEAD_LINK_PERMISSION, documentVoidPermission, INVOICE_VOID_PERMISSION, PROFORMA_CANCEL_PERMISSIONS, PRODUCTION_RECEIPT_PERMISSION, SALES_FINALIZE_PERMISSION, STOCK_DOCUMENT_VOID_PERMISSION } from '../lib/permissions/documentPermissions.js';
 import { permissionRequiredMessage } from '../lib/permissions/permissionMessages.js';
 import { findFinalDocumentIdByRef } from '../services/documents/documentRefLookup.js';
 import { documentAuditDetails, documentAuditSnapshot, documentLineSummary } from '../services/documents/documentAudit.js';
@@ -37,6 +37,7 @@ import type { AuthUserPayload } from '../types.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 import { recordVersionInput } from '../lib/recordVersion.js';
 import { documentProjectInput, updateDocumentProject } from '../services/documents/documentProjectLink.js';
+import { cancelOpenProforma, isOwnProforma } from '../services/documents/openProforma.js';
 import { documentDueDateInput, updateDocumentDueDate } from '../services/documents/documentDueDate.js';
 
 const router = Router();
@@ -676,6 +677,23 @@ router.put('/documents/:id/due-date', authorizePermission('documents.edit'), ide
     return change.after;
   });
   res.json({ success: true, dueDate: after?.dueDate ?? null, version: after?.version ?? null });
+}));
+
+const cancelProformaSchema = paramsIdSchema.extend({ body: z.object({ version: recordVersionInput }).strict() });
+
+// v12 evaluation: a seller cancels an open proforma of their own; another colleague's needs «حذف فاکتور»
+router.post('/documents/:id/cancel-proforma', authorizePermission(...PROFORMA_CANCEL_PERMISSIONS), idempotency({ scope: 'documents' }), validate(cancelProformaSchema), asyncHandler(async (req, res) => {
+  const docId = Number(req.params.id);
+  const mayCancelAny = await can(req.user, INVOICE_VOID_PERMISSION);
+  const { refNumber } = await idempotentTransaction(async (tx) => {
+    if (!mayCancelAny && !(await isOwnProforma(tx, docId, req.user?.id))) {
+      throw new ForbiddenError(`این پیش‌فاکتور را همکار دیگری ثبت کرده است. ${permissionRequiredMessage([INVOICE_VOID_PERMISSION])}`, { permissions: [INVOICE_VOID_PERMISSION] }, 'PROFORMA_CANCEL_NOT_OWN');
+    }
+    return cancelOpenProforma(tx, docId, {
+      userId: req.user?.id, username: req.user?.username, userFullName: req.user?.full_name, ipAddress: extractClientIp(req),
+    }, 'لغو پیش‌فاکتور باز', { version: req.body.version });
+  });
+  res.json({ success: true, refNumber });
 }));
 
 // V10-5.1: enforce documents.delete — مطابق ماتریس سید‌شده (admin همیشه عبور می‌کند). v11 phase 6.1j (S7): an invoice,

@@ -47,6 +47,7 @@ import { documentAuditSnapshot, type DocumentAuditChange, type DocumentAuditSnap
 import { assertNameNotOtherKind, hasPricedLine, linkKnownDocumentParty } from './documentParty.js';
 import { assertLinkedLeadUnchanged, assertNoLeadLinkedMeanwhile, lockLinkedLead, markLinkedLeadSold, releaseLinkedLead } from './linkedLeadHooks.js';
 import { assertNoOpenSiteOrder } from './siteOrderLock.js';
+import { assertOpenProforma } from './openProformaGuard.js';
 import { lockRequisitionOfOrder, releaseVoidedProcurementOrder } from './procurementOrderVoid.js';
 import { documentVoidVoucherReason } from '../../lib/documents/documentTypeName.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
@@ -364,6 +365,7 @@ export class DocumentLifecycleService {
         .where(and(eq(documents.id, id), eq(documents.isDeleted, 0)))
         .for('update');
       if (!doc) return;
+      if (audit?.openOnly) assertOpenProforma(doc, audit.openOnly);
       await assertNoLeadLinkedMeanwhile(tx, id);
       // v12 phase 7: an open site order's proforma is voided only by cancelling the order (its SMS, discount use and
       // receipts). A document that is no longer a proforma (finalized or made a draft before this guard) may still be

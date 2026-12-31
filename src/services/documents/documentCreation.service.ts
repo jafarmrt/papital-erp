@@ -546,6 +546,7 @@ export class DocumentCreationService {
         refFiscalYear,
         date: normalizedDocDate,
         dueDate,
+        createdById: actor.userId ?? null,
         user,
         notes: finalNotes,
         partyId: party.partyId,

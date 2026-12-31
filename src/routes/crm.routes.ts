@@ -5,7 +5,7 @@ import { crmLeads, crmActivities, customers, users, personnel } from '../db/sche
 import { createNotifications } from '../services/notifications/notificationCreator.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { authorizePermission, can } from '../middleware/authorize.js';
-import { logActivity } from '../lib/auditLogger.js';
+import { extractClientIp, logActivity } from '../lib/auditLogger.js';
 import { parsePagination } from '../lib/pagination.js';
 import { isoToJalaliDate, toPersianDigits } from '../utils.js';
 import { requireStorageDate, optionalStorageDate, crmTodayActivityDates } from '../lib/storageDate.js';
@@ -13,7 +13,7 @@ import { businessTodayIsoDate, systemNowUtcIso } from '../lib/businessClock.js';
 import { z } from 'zod';
 import { validate, paramsIdSchema, numericIdString, decimalInput } from '../middleware/validate.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { NotFoundError, BadRequestError } from '../errors/customErrors.js';
+import { NotFoundError, BadRequestError, ForbiddenError } from '../errors/customErrors.js';
 import { logger } from '../middleware/logger.js';
 import { money } from '../lib/money.js';
 import { linkCustomerForLead, notesWithPartyDifferences } from '../services/crm/crmCustomerLink.js';
@@ -34,6 +34,11 @@ import { leadCustomerHasTagCondition } from '../services/customers/customerTags.
 import { canSeePartyBankInfo, withoutBankInfo } from '../services/customers/partyBankInfoAccess.js';
 import { permissionHolderUserIdsWith } from '../services/notifications/notificationRecipients.js';
 import { assertSoldLeadStaysWon, notifyLeadWon, openLeadsFirst, resolveLeadStageStatus } from '../services/crm/crmLeadOutcome.js';
+import { proformaOfLostLead } from '../services/crm/lostLeadProforma.js';
+import { leadDocuments } from '../services/crm/leadDocumentPort.js';
+import { LOST_LEAD_PROFORMA_DECISIONS } from '../lib/crm/lostLeadProforma.js';
+import { PROFORMA_CANCEL_PERMISSIONS } from '../lib/permissions/documentPermissions.js';
+import { permissionRequiredMessage } from '../lib/permissions/permissionMessages.js';
 import { resolveAssignee } from '../services/crm/crmAssignee.js';
 import { activityAuditDetails, activityAuditSnapshot, softDeleteActivity, updateActivity } from '../services/crm/crmActivityEdit.js';
 import { foldedContains } from '../lib/search/searchSql.js';
@@ -65,6 +70,9 @@ const leadPartyDecisionInput = z.union([
   z.object({ choice: z.literal('same'), partyId: z.number().int().positive() }),
   z.object({ choice: z.literal('separate'), seenPartyIds: z.array(z.number().int().positive()).min(1).max(100) }),
 ], { message: 'پاسخ «همان مشتری یا مشتری تازه» نامعتبر است' }).optional();
+
+// v12 evaluation: what becomes of the open proforma of a file that is saved as lost
+const proformaDecisionInput = z.enum(LOST_LEAD_PROFORMA_DECISIONS, { message: 'پاسخ «لغو پیش‌فاکتور یا ماندن آن» نامعتبر است' }).optional();
 
 const createCrmLeadSchema = z.object({
   body: z.object({
@@ -108,6 +116,7 @@ const updateCrmLeadSchema = z.object({
     notes: z.string().optional(),
     status: leadStatusInput.optional(),
     partyDecision: leadPartyDecisionInput,
+    proformaDecision: proformaDecisionInput,
     ...leadLostReasonFields,
   }),
   params: z.object({
@@ -559,9 +568,14 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
 
   // v11 phase 6.4 (C3): a lead whose proforma became a final invoice stays «فروش موفق» until that invoice is voided
   if (stage !== undefined && stage !== existing.stage) await assertSoldLeadStaysWon(tx, existing, targetStage);
+  const lostProforma = await proformaOfLostLead(tx, existing, targetStage, req.body.proformaDecision);
+  const cancelsProforma = lostProforma?.decision === 'cancel';
+  if (cancelsProforma && !(await can(req.user, ...PROFORMA_CANCEL_PERMISSIONS))) {
+    throw new ForbiddenError(permissionRequiredMessage([...PROFORMA_CANCEL_PERMISSIONS]), { permissions: [...PROFORMA_CANCEL_PERMISSIONS] }, 'PROFORMA_CANCEL_NOT_ALLOWED');
+  }
   const newStatus = resolved.status;
 
-  const [updated] = await tx.update(crmLeads).set({
+  let [updated] = await tx.update(crmLeads).set({
     title: title !== undefined ? title.trim() : existing.title,
     customerId: party.customerId,
     customerName: customerName !== undefined ? customerName : existing.customerName,
@@ -600,12 +614,20 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
       customerId: updated.customerId,
       type: 'task',
       title: 'تغییر مرحله فروش',
-      description: `مرحله فروش از "${stageLabels[existing.stage || ''] || existing.stage || ''}" به "${stageLabels[stage] || stage}" تغییر یافت.`,
+      description: `مرحله فروش از "${stageLabels[existing.stage || ''] || existing.stage || ''}" به "${stageLabels[stage] || stage}" تغییر یافت.${lostProforma && !cancelsProforma ? ` پیش‌فاکتور شماره "${lostProforma.document.refNumber}" باز ماند.` : ''}`,
       loggedBy: authorName,
       ...(await crmTodayActivityDates()),
       createdAt: nowIso,
       isDeleted: 0
     });
+  }
+
+  // after the stage: the void frees the file of its document, which the row read back below shows
+  if (lostProforma && cancelsProforma) {
+    await leadDocuments().cancel(tx, lostProforma.document.id, {
+      userId: currentUser?.id, username: currentUser?.username, userFullName: authorName, ipAddress: extractClientIp(req),
+    }, `با ناموفق شدن پرونده فروش «${existing.title}»`);
+    [updated] = await tx.select().from(crmLeads).where(eq(crmLeads.id, id));
   }
 
   await logActivity({
