@@ -1,5 +1,5 @@
 import { useEffect, lazy, Suspense } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAccounting } from '../hooks/useAccounting';
 import { AccountingDashboard } from '../components/accounting/AccountingDashboard';
 import { SectionErrorBoundary } from '../components/common';
@@ -40,6 +40,8 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
   const { tab } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  // v12: a link to the address already open is a new visit too, so its filters are read again
+  const { key: visit } = useLocation();
 
   const viewer = { permissions: userPermissions?.permissions, isAdmin: userPermissions?.isAdmin, role: user?.role };
   const hasPerm = (perm: string) => {
@@ -245,8 +247,8 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
 
           {currentTab === 'vouchers' && (
             <JournalVouchersTab
-              // v12: a link into the list (the drafts notice of a report) brings its filters; another address opens the list anew
-              key={searchParams.toString()}
+              // v12: a link into the list (the drafts notice of a report) brings its filters; each visit opens the list anew
+              key={visit}
               initialFilters={voucherFiltersFromAddress(searchParams)}
               accounts={accounts}
               customers={customers}
@@ -290,7 +292,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
 
           {currentTab === 'treasury' && (
             <BankAndTreasuryTab
-              key={searchParams.toString()}
+              key={visit}
               initialFilters={treasuryFiltersFromAddress(searchParams)}
               bankAccounts={bankAccounts}
               bankAccountsRead={reads.bankAccounts}
@@ -313,7 +315,7 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
 
           {currentTab === 'cheques' && (
             <ChequesTab
-              key={searchParams.toString()}
+              key={visit}
               initialFilters={chequeFiltersFromAddress(searchParams)}
               cheques={cheques}
               read={reads.cheques}

@@ -146,17 +146,18 @@ function ResultSection<S extends GlobalSearchSection>({ section, records, rial, 
               onClick={() => onSelect(hit)}
               className={`w-full text-right p-2 rounded-xl transition-colors flex items-center justify-between gap-2 group ${tone.row}`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
+              {/* on a phone the badge goes under the title, which it would leave no room for beside it */}
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 {picture ?? <Tile icon={Icon} tone={tone.tile} />}
-                <div className="min-w-0">
-                  <p className={`text-xs font-bold text-slate-800 truncate ${tone.title}`}>{title}</p>
-                  <p className="text-[10px] text-slate-400 truncate">{detail}</p>
+                <div className="min-w-0 flex-1 flex flex-col items-start sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2">
+                  <div className="min-w-0 max-w-full">
+                    <p className={`text-xs font-bold text-slate-800 truncate ${tone.title}`}>{title}</p>
+                    <p className="text-[10px] text-slate-400 truncate">{detail}</p>
+                  </div>
+                  {badge && <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600 shrink-0">{badge}</span>}
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {badge && <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600">{badge}</span>}
-                <ArrowLeft size={14} className={`text-slate-300 transition-transform group-hover:-translate-x-1 ${tone.arrow}`} />
-              </div>
+              <ArrowLeft size={14} className={`shrink-0 text-slate-300 transition-transform group-hover:-translate-x-1 ${tone.arrow}`} />
             </button>
           );
         })}

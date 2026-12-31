@@ -43,9 +43,13 @@ export function amountEquals(column: Searched, currency: Searched | null, amount
   );
 }
 
-/** 0 equal, 1 the amount, 2 starts with, 3 contains; on the main columns of a section, for the most specific text first */
-export function matchRank(columns: readonly Searched[], { texts }: SectionSearch, amountMatch?: SQL): SQL {
-  const equal = or(...columns.flatMap(column => texts.map(text => sql`${foldedSearchSql(column)} = ${text}`)));
-  return sql`CASE WHEN ${equal} THEN 0 WHEN ${amountMatch ?? sql`false`} THEN 1
-    WHEN ${anyLike(columns, texts.map(startsWithLikePattern), foldedSearchSql)} THEN 2 ELSE 3 END`;
+/**
+ * 0 a main column equals a text, 1 any searched column holds the whole phrase typed («فاکتور ۱۱۰» in a note, before every record
+ * that only holds 110), 2 the amount, 3 a main column starts with a text, 4 contains.
+ */
+export function matchRank(main: readonly Searched[], searched: readonly Searched[], { texts }: SectionSearch, amountMatch?: SQL): SQL {
+  const equal = or(...main.flatMap(column => texts.map(text => sql`${foldedSearchSql(column)} = ${text}`)));
+  const phrase = texts.length > 1 ? matchesAny(searched, texts.slice(-1)) : sql`false`;
+  return sql`CASE WHEN ${equal} THEN 0 WHEN ${phrase} THEN 1 WHEN ${amountMatch ?? sql`false`} THEN 2
+    WHEN ${anyLike(main, texts.map(startsWithLikePattern), foldedSearchSql)} THEN 3 ELSE 4 END`;
 }

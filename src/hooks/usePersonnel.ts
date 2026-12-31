@@ -103,8 +103,15 @@ const INITIAL_FORM_DATA: PersonnelFormData = {
  */
 export function usePersonnel(options: { fullListOpen?: boolean; mayCloseAccounts?: boolean; ownUserId?: number | null } = {}) {
   // v12: the page filter shared with the header, so a colleague found by the global search opens the list on their name
-  const { searchQuery, debouncedSearchQuery: debouncedSearch, setSearchQuery } = useSearch();
+  const { searchQuery, debouncedSearchQuery: debouncedSearch, setSearchQuery, searchHits } = useSearch();
   const [statusFilter, setStatusFilter] = useState<string>('all');
+
+  // the status chosen before never hides the colleague a new hit opens the list for
+  const [seenHits, setSeenHits] = useState(searchHits);
+  if (seenHits !== searchHits) {
+    setSeenHits(searchHits);
+    setStatusFilter('all');
+  }
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState<number>(1);

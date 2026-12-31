@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { 
   Building2, 
   ArrowDownLeft, 
@@ -142,6 +142,13 @@ export function BankAndTreasuryTab({
   const [dateFromFilter, setDateFromFilter] = useState('');
   const [dateToFilter, setDateToFilter] = useState('');
   const [txPage, setTxPage] = useState(1);
+
+  // v12: a link to a row or an account shows the rows, which are below the account cards, once those have their height
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const [linked] = useState(Boolean(initialFilters && (initialFilters.search || initialFilters.account !== 'all')));
+  useEffect(() => {
+    if (linked && !bankAccountsRead.loading) rowsRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [linked, bankAccountsRead.loading]);
   const pageSize = 20;
 
   const { safeBankAccounts, summary } = useTreasuryCalculations({ bankAccounts });
@@ -395,43 +402,45 @@ export function BankAndTreasuryTab({
       />
 
       {/* Treasury Transactions Ledger Table */}
-      <TreasuryTransactionsTable
-        transactions={pageTransactions}
-        totalFilteredCount={totalFilteredCount}
-        read={readStateOf(transactionPageQuery)}
-        bankAccounts={safeBankAccounts}
-        runningBalanceMap={runningBalanceMap}
-        appCurrency={appCurrency}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        selectedTypeFilter={selectedTypeFilter}
-        setSelectedTypeFilter={setSelectedTypeFilter}
-        selectedMethodFilter={selectedMethodFilter}
-        setSelectedMethodFilter={setSelectedMethodFilter}
-        txAccountFilter={txAccountFilter}
-        setTxAccountFilter={setTxAccountFilter}
-        dateFromFilter={dateFromFilter}
-        setDateFromFilter={setDateFromFilter}
-        dateToFilter={dateToFilter}
-        setDateToFilter={setDateToFilter}
-        txPage={txPage}
-        setTxPage={setTxPage}
-        pageSize={pageSize}
-        copiedId={copiedId}
-        onCopy={handleCopy}
-        onExportExcel={() => { void handleExportExcel(); }}
-        onViewAttachments={(info) => setViewingAttachments(info)}
-        onOpenAttachments={canWriteTreasury ? (tx) => setAttachmentsOf({ id: tx.id, number: tx.transactionNumber }) : undefined}
-        onVoidTransaction={(tx) => setVoidTarget(tx)}
-        onReleaseMatch={canWriteTreasury ? tx => setReleaseTarget({ kind: 'treasury', id: tx.id, bankAccountId: Number(tx.bankAccountId), label: `تراکنش «${tx.transactionNumber}»` }) : undefined}
-        onDetachDocument={(tx) => { void handleDetachDocument(tx); }}
-        onRelinkDocument={setRelinkTarget}
-        onAllocateDocuments={canSettleOnDocuments ? tx => setSettlementTarget({
-          kind: 'treasury', id: tx.id, number: tx.transactionNumber, amount: Number(settlingSide(tx).amount) || 0, currency: settlingSide(tx).currency,
-          partyLabel: tx.type === 'payment' ? 'تامین‌کننده' : 'مشتری', partyName: tx.partyName,
-        }) : undefined}
-        onViewPettyCashLines={setPettyLinesTarget}
-      />
+      <div ref={rowsRef} className="scroll-mt-4">
+        <TreasuryTransactionsTable
+          transactions={pageTransactions}
+          totalFilteredCount={totalFilteredCount}
+          read={readStateOf(transactionPageQuery)}
+          bankAccounts={safeBankAccounts}
+          runningBalanceMap={runningBalanceMap}
+          appCurrency={appCurrency}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          selectedTypeFilter={selectedTypeFilter}
+          setSelectedTypeFilter={setSelectedTypeFilter}
+          selectedMethodFilter={selectedMethodFilter}
+          setSelectedMethodFilter={setSelectedMethodFilter}
+          txAccountFilter={txAccountFilter}
+          setTxAccountFilter={setTxAccountFilter}
+          dateFromFilter={dateFromFilter}
+          setDateFromFilter={setDateFromFilter}
+          dateToFilter={dateToFilter}
+          setDateToFilter={setDateToFilter}
+          txPage={txPage}
+          setTxPage={setTxPage}
+          pageSize={pageSize}
+          copiedId={copiedId}
+          onCopy={handleCopy}
+          onExportExcel={() => { void handleExportExcel(); }}
+          onViewAttachments={(info) => setViewingAttachments(info)}
+          onOpenAttachments={canWriteTreasury ? (tx) => setAttachmentsOf({ id: tx.id, number: tx.transactionNumber }) : undefined}
+          onVoidTransaction={(tx) => setVoidTarget(tx)}
+          onReleaseMatch={canWriteTreasury ? tx => setReleaseTarget({ kind: 'treasury', id: tx.id, bankAccountId: Number(tx.bankAccountId), label: `تراکنش «${tx.transactionNumber}»` }) : undefined}
+          onDetachDocument={(tx) => { void handleDetachDocument(tx); }}
+          onRelinkDocument={setRelinkTarget}
+          onAllocateDocuments={canSettleOnDocuments ? tx => setSettlementTarget({
+            kind: 'treasury', id: tx.id, number: tx.transactionNumber, amount: Number(settlingSide(tx).amount) || 0, currency: settlingSide(tx).currency,
+            partyLabel: tx.type === 'payment' ? 'تامین‌کننده' : 'مشتری', partyName: tx.partyName,
+          }) : undefined}
+          onViewPettyCashLines={setPettyLinesTarget}
+        />
+      </div>
 
       {/* Bank Reconciliation Modal */}
       {reconciliationBankId && (

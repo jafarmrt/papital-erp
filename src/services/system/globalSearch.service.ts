@@ -8,11 +8,12 @@ import { parseGlobalSearch, type SectionSearch } from '../../lib/search/globalSe
 import {
   emptyGlobalSearchResult, type GlobalSearchResult, type GlobalSearchSection, type GlobalSearchSections, type GlobalSearchVoucher,
 } from '../../lib/search/globalSearchResult.js';
+import { normalizeSearchText } from '../../lib/search/searchText.js';
 import { containsLikePattern } from '../../lib/sqlLike.js';
 import { logger } from '../../middleware/logger.js';
 import { phoneMatchKeySql, phoneSearchKey } from '../../lib/search/phoneMatchKey.js';
 import { listedVoucherAmount, LISTED_VOUCHER_ROWS_OF_JOURNAL } from '../accounting/voucherListedAmount.js';
-import { voucherShownTotalEquals } from '../accounting/voucherShownTotalSql.js';
+import { vouchersOfShownTotal } from '../accounting/voucherShownTotalSql.js';
 import { amountEquals, matchesAny, matchesCompact, matchRank } from './globalSearchMatch.js';
 
 /**
@@ -30,12 +31,41 @@ import { amountEquals, matchesAny, matchesCompact, matchRank } from './globalSea
 /** a section left out is not searched */
 export type GlobalSearchScope = Partial<Record<GlobalSearchSection, boolean>>;
 
-/** a sales document's payable amount, as its list shows it */
-const SALES_DOCUMENT_TYPES = ['invoice', 'proforma', 'return'];
-const salesPayable: SQL = sql`((SELECT coalesce(sum(di.quantity * coalesce(di.unit_price, 0) - coalesce(di.discount, 0)), 0)
-  FROM ${documentItems} di WHERE di.document_id = ${documents.id} AND di.is_deleted = 0) + ${documents.vatAmount} + ${documents.serviceChargeAmount})`;
-
 const SECTION_LIMIT = 5;
+
+/** a sales document's payable amount, as its list shows it, over its joined lines */
+const SALES_DOCUMENT_TYPES = ['invoice', 'proforma', 'return'];
+const salesPayable: SQL = sql`(coalesce(sum(${documentItems.quantity} * coalesce(${documentItems.unitPrice}, 0) - coalesce(${documentItems.discount}, 0)), 0)
+  + ${documents.vatAmount} + ${documents.serviceChargeAmount})`;
+
+/** the newest sales documents of the searched amount, read apart, so the text search never sums the lines of every document */
+async function salesOfAmount(amount: SectionSearch['amount']): Promise<number[]> {
+  if (!amount) return [];
+  const rows = await orm.select({ id: documents.id })
+    .from(documents)
+    .leftJoin(documentItems, and(eq(documentItems.documentId, documents.id), eq(documentItems.isDeleted, 0)))
+    .where(and(eq(documents.isDeleted, 0), inArray(documents.type, SALES_DOCUMENT_TYPES)))
+    .groupBy(documents.id)
+    .having(amountEquals(salesPayable, documents.currency, amount))
+    .orderBy(desc(documents.date), asc(documents.id))
+    .limit(SECTION_LIMIT);
+  return rows.map(row => row.id);
+}
+
+/** the texts each section is searched by; its first ones, by name or number, also rank the result */
+const VOUCHER_NUMBER = sql`CAST(${journalVouchers.voucherNumber} AS TEXT)`;
+const ITEM_TEXTS = [items.name, items.code, items.category, items.material, items.color];
+const CUSTOMER_TEXTS = [customers.name, customers.city, customers.province, customers.phone];
+const DOCUMENT_TEXTS = [documents.refNumber, documents.buyerName, documents.notes];
+const PROJECT_TEXTS = [productionProjects.title, productionProjects.projectCode, productionProjects.customerName];
+const PERSON_TEXTS = [personnel.fullName, personnel.personnelCode, personnel.jobTitle];
+const VOUCHER_TEXTS = [VOUCHER_NUMBER, journalVouchers.manualVoucherNumber, journalVouchers.referenceNumber, journalVouchers.description];
+const TREASURY_TEXTS = [
+  treasuryTransactions.transactionNumber, treasuryTransactions.trackingNumber, treasuryTransactions.partyName, treasuryTransactions.description,
+];
+const ACCOUNT_TEXTS = [
+  bankAccounts.title, bankAccounts.code, bankAccounts.bankName, bankAccounts.accountNumber, bankAccounts.cardNumber, bankAccounts.shebaNumber,
+];
 
 type Reader<S extends GlobalSearchSection> = (search: SectionSearch) => Promise<GlobalSearchSections[S]>;
 
@@ -50,8 +80,8 @@ const readItems: Reader<'items'> = search => orm.select({
   thumbnail: items.thumbnail
 })
   .from(items)
-  .where(and(eq(items.isDeleted, 0), matchesAny([items.name, items.code, items.category, items.material, items.color], search.texts)))
-  .orderBy(matchRank([items.name, items.code], search), sql`length(${items.name})`, asc(items.id))
+  .where(and(eq(items.isDeleted, 0), matchesAny(ITEM_TEXTS, search.texts)))
+  .orderBy(matchRank([items.name, items.code], ITEM_TEXTS, search), sql`length(${items.name})`, asc(items.id))
   .limit(10);
 
 const readCustomers: Reader<'customers'> = search => {
@@ -66,16 +96,15 @@ const readCustomers: Reader<'customers'> = search => {
   })
     .from(customers)
     .where(and(eq(customers.isDeleted, 0), or(
-      matchesAny([customers.name, customers.city, customers.province, customers.phone], search.texts),
+      matchesAny(CUSTOMER_TEXTS, search.texts),
       phoneKey ? sql`${phoneMatchKeySql(customers.phone)} LIKE ${containsLikePattern(phoneKey)}` : undefined,
     )))
-    .orderBy(matchRank([customers.name], search), sql`length(${customers.name})`, asc(customers.id))
+    .orderBy(matchRank([customers.name], CUSTOMER_TEXTS, search), sql`length(${customers.name})`, asc(customers.id))
     .limit(SECTION_LIMIT);
 };
 
-const readDocuments: Reader<'documents'> = search => {
-  const amount = amountEquals(salesPayable, documents.currency, search.amount);
-  const ofAmount = amount && and(inArray(documents.type, SALES_DOCUMENT_TYPES), amount);
+const readDocuments: Reader<'documents'> = async search => {
+  const ofAmount = inArray(documents.id, await salesOfAmount(search.amount));
   return orm.select({
     id: documents.id,
     ref_number: documents.refNumber,
@@ -84,8 +113,8 @@ const readDocuments: Reader<'documents'> = search => {
     date: documents.date
   })
     .from(documents)
-    .where(and(eq(documents.isDeleted, 0), or(matchesAny([documents.refNumber, documents.buyerName, documents.notes], search.texts), ofAmount)))
-    .orderBy(matchRank([documents.refNumber, documents.buyerName], search, ofAmount), desc(documents.date), asc(documents.id))
+    .where(and(eq(documents.isDeleted, 0), or(matchesAny(DOCUMENT_TEXTS, search.texts), ofAmount)))
+    .orderBy(matchRank([documents.refNumber, documents.buyerName], DOCUMENT_TEXTS, search, ofAmount), desc(documents.date), asc(documents.id))
     .limit(SECTION_LIMIT);
 };
 
@@ -99,9 +128,9 @@ const readProjects: Reader<'projects'> = search => orm.select({
   .from(productionProjects)
   .where(and(
     eq(productionProjects.isDeleted, 0),
-    matchesAny([productionProjects.title, productionProjects.projectCode, productionProjects.customerName], search.texts),
+    matchesAny(PROJECT_TEXTS, search.texts),
   ))
-  .orderBy(matchRank([productionProjects.projectCode, productionProjects.title], search), sql`length(${productionProjects.title})`, asc(productionProjects.id))
+  .orderBy(matchRank([productionProjects.projectCode, productionProjects.title], PROJECT_TEXTS, search), sql`length(${productionProjects.title})`, asc(productionProjects.id))
   .limit(SECTION_LIMIT);
 
 const readPersonnel: Reader<'personnel'> = search => {
@@ -115,16 +144,15 @@ const readPersonnel: Reader<'personnel'> = search => {
   })
     .from(personnel)
     .where(and(eq(personnel.isDeleted, 0), or(
-      matchesCompact([personnel.fullName, personnel.personnelCode, personnel.jobTitle], search.texts),
+      matchesCompact(PERSON_TEXTS, search.texts),
       phoneKey ? sql`${phoneMatchKeySql(personnel.phone)} LIKE ${containsLikePattern(phoneKey)}` : undefined,
     ) ?? sql`false`))
-    .orderBy(matchRank([personnel.fullName, personnel.personnelCode], search), sql`length(${personnel.fullName})`, asc(personnel.id))
+    .orderBy(matchRank([personnel.fullName, personnel.personnelCode], PERSON_TEXTS, search), sql`length(${personnel.fullName})`, asc(personnel.id))
     .limit(SECTION_LIMIT);
 };
 
 async function readVouchers(search: SectionSearch): Promise<GlobalSearchVoucher[]> {
-  const amount = search.amount ? voucherShownTotalEquals(search.amount) : undefined;
-  const number = sql`CAST(${journalVouchers.voucherNumber} AS TEXT)`;
+  const amount = inArray(journalVouchers.id, search.amount ? await vouchersOfShownTotal(search.amount, SECTION_LIMIT) : []);
   const rows = await orm.select({
     id: journalVouchers.id,
     voucherNumber: journalVouchers.voucherNumber,
@@ -136,10 +164,10 @@ async function readVouchers(search: SectionSearch): Promise<GlobalSearchVoucher[
   })
     .from(journalVouchers)
     .where(and(eq(journalVouchers.isDeleted, 0), or(
-      matchesAny([number, journalVouchers.manualVoucherNumber, journalVouchers.referenceNumber, journalVouchers.description], search.texts),
+      matchesAny(VOUCHER_TEXTS, search.texts),
       amount,
     )))
-    .orderBy(matchRank([number, journalVouchers.manualVoucherNumber], search, amount), desc(journalVouchers.date), desc(journalVouchers.id))
+    .orderBy(matchRank([VOUCHER_NUMBER, journalVouchers.manualVoucherNumber], VOUCHER_TEXTS, search, amount), desc(journalVouchers.date), desc(journalVouchers.id))
     .limit(SECTION_LIMIT);
   return rows.map(({ totalDebit, currency, rows: voucherRows, ...voucher }) => (
     { ...voucher, ...listedVoucherAmount({ totalDebit, currency, rows: voucherRows }) }
@@ -160,12 +188,10 @@ const readTreasury: Reader<'treasury'> = async search => {
   })
     .from(treasuryTransactions)
     .where(and(eq(treasuryTransactions.isDeleted, 0), or(
-      matchesAny([
-        treasuryTransactions.transactionNumber, treasuryTransactions.trackingNumber, treasuryTransactions.partyName, treasuryTransactions.description,
-      ], search.texts),
+      matchesAny(TREASURY_TEXTS, search.texts),
       amount,
     )))
-    .orderBy(matchRank([treasuryTransactions.transactionNumber, treasuryTransactions.trackingNumber], search, amount), desc(treasuryTransactions.date), desc(treasuryTransactions.id))
+    .orderBy(matchRank([treasuryTransactions.transactionNumber, treasuryTransactions.trackingNumber], TREASURY_TEXTS, search, amount), desc(treasuryTransactions.date), desc(treasuryTransactions.id))
     .limit(SECTION_LIMIT);
   return rows.map(row => ({ ...row, amount: row.amount.toNumber() }));
 };
@@ -186,7 +212,7 @@ const readPayslips: Reader<'payslips'> = async search => {
       matchesCompact([personnel.fullName], search.texts),
       amount,
     )))
-    .orderBy(matchRank([pieceworkPayrolls.payrollNumber, personnel.fullName], search, amount), desc(pieceworkPayrolls.endDate), desc(pieceworkPayrolls.id))
+    .orderBy(matchRank([pieceworkPayrolls.payrollNumber, personnel.fullName], [pieceworkPayrolls.payrollNumber, pieceworkPayrolls.title, personnel.fullName], search, amount), desc(pieceworkPayrolls.endDate), desc(pieceworkPayrolls.id))
     .limit(SECTION_LIMIT);
   return rows.map(row => ({ ...row, netPayable: row.netPayable.toNumber() }));
 };
@@ -199,10 +225,8 @@ const readBankAccounts: Reader<'bankAccounts'> = search => orm.select({
   accountNumber: bankAccounts.accountNumber,
 })
   .from(bankAccounts)
-  .where(and(eq(bankAccounts.isDeleted, 0), matchesCompact([
-    bankAccounts.title, bankAccounts.code, bankAccounts.bankName, bankAccounts.accountNumber, bankAccounts.cardNumber, bankAccounts.shebaNumber,
-  ], search.texts) ?? sql`false`))
-  .orderBy(matchRank([bankAccounts.title, bankAccounts.code, bankAccounts.accountNumber], search), sql`length(${bankAccounts.title})`, asc(bankAccounts.id))
+  .where(and(eq(bankAccounts.isDeleted, 0), matchesCompact(ACCOUNT_TEXTS, search.texts) ?? sql`false`))
+  .orderBy(matchRank([bankAccounts.title, bankAccounts.code, bankAccounts.accountNumber], ACCOUNT_TEXTS, search), sql`length(${bankAccounts.title})`, asc(bankAccounts.id))
   .limit(SECTION_LIMIT);
 
 const READERS: { [S in GlobalSearchSection]: Reader<S> } = {
@@ -224,6 +248,8 @@ export class GlobalSearchService {
   static async search(q: string, scope: GlobalSearchScope, displayUnit: RialDisplayUnit = 'IRR'): Promise<GlobalSearchResult> {
     const queries = parseGlobalSearch(q, displayUnit);
     const result = emptyGlobalSearchResult();
+    // a half-space or a direction mark alone folds to nothing, and nothing is no search
+    if (!normalizeSearchText(q)) return result;
     const failed = new Set<GlobalSearchSection>();
     const run = async <S extends GlobalSearchSection>(section: S): Promise<void> => {
       if (!scope[section]) return;
