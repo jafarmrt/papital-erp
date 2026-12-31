@@ -8,6 +8,7 @@ import { knownCount } from '../../lib/readState';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useCrmFollowups } from '../../hooks/useCrmFollowups';
 import type { FollowupStatusFilter } from '../../lib/crm/crmFollowupsQuery';
+import type { FollowupListStart } from '../../lib/crm/followupAddress';
 import { CRMFollowupCard } from './CRMFollowupCard';
 import { useHasPermission } from '../../contexts/AuthContext';
 import { ListState } from '../common/ListState';
@@ -24,25 +25,34 @@ interface CRMFollowupsPanelProps {
   /** v10.1.18 (N-02 بخش ۲): ویرایش و حذف اقدام از کارت پیگیری */
   onEditActivity?: (act: CRMActivity) => void;
   onDeleteActivity?: (act: CRMActivity) => void;
+  /** v12: the scope and the due ones a link asked for; read once, on opening */
+  start?: FollowupListStart | null;
 }
 
 const PAGE_SIZE = 12;
+
+const STATUS_CHOICES = [
+  { value: 'due', label: 'امروز و معوق', chosen: 'bg-rose-600 border-rose-600' },
+  { value: 'pending', label: 'همه پیگیری‌های باز', chosen: 'bg-amber-600 border-amber-600' },
+  { value: 'completed', label: 'تکمیل شده', chosen: 'bg-emerald-600 border-emerald-600' },
+  { value: 'all', label: 'همه موارد', chosen: 'bg-slate-800 border-slate-800' },
+] as const;
 
 /**
  * v9.0.14 (TD-428، تصمیم مالک محصول ت۵ الف): زبانه «پیگیری‌ها» از `GET /crm/followups` می‌خواند؛ وضعیت، مسئول، جست‌وجو و
  * صفحه در سرور اعمال می‌شوند. پیش‌تر از فهرست اقدام‌های ۳۰ روز اخیر (سقف ۲۰۰ ردیف) فیلتر می‌شد و پیگیری معوقِ اقدام
  * قدیمی‌تر دیده نمی‌شد.
  */
-export function CRMFollowupsPanel({ leads = [], onToggleFollowup, personnelList = [], onEditActivity, onDeleteActivity }: CRMFollowupsPanelProps) {
-  const [status, setStatus] = useState<FollowupStatusFilter>('pending');
+export function CRMFollowupsPanel({ leads = [], onToggleFollowup, personnelList = [], onEditActivity, onDeleteActivity, start = null }: CRMFollowupsPanelProps) {
+  const [shown, setShown] = useState<'due' | FollowupStatusFilter>(start?.dueOnly ? 'due' : 'pending');
   // v10.1.18 (N-02 بخش ۲، ت۳، OBS-R2-27): پیش‌فرض «پیگیری‌های من»؛ «همه» و یک فروشنده فقط برای دارنده crm.manage
   const canSeeAll = useHasPermission('crm.manage');
-  const [seller, setSeller] = useState<string>('mine');
+  const [seller, setSeller] = useState<string>(start && canSeeAll ? start.scope : 'mine');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const debouncedSearch = useDebounce(search);
   const { data: followups, total, totalPages, read } = useCrmFollowups({
-    status, assignedPersonnelId: seller, search: debouncedSearch, page, limit: PAGE_SIZE,
+    status: shown === 'due' ? 'pending' : shown, dueOnly: shown === 'due', assignedPersonnelId: seller, search: debouncedSearch, page, limit: PAGE_SIZE,
   });
   const currentPage = Math.min(page, totalPages);
 
@@ -54,7 +64,7 @@ export function CRMFollowupsPanel({ leads = [], onToggleFollowup, personnelList 
           <Clock className="w-6 h-6 text-amber-600 shrink-0" />
           <div>
             <h4 className="font-bold text-xs text-amber-900">
-              {seller === 'mine' ? 'پیگیری‌های من' : 'پیگیری‌ها و تماس‌های معوق'} ({knownCount(read, total)} مورد)
+              {seller === 'mine' ? 'پیگیری‌های من' : seller === 'all' ? 'پیگیری‌های همه همکاران' : 'پیگیری‌های این همکار'} ({knownCount(read, total)} مورد)
             </h4>
             <p className="text-[11px] text-amber-700 mt-0.5">
               همه پیگیری‌ها و یادآوری‌ها همراه با تاریخ سررسید. پس از تماس، دکمه «تکمیل پیگیری» را جهت ثبت نتیجه فشار دهید.
@@ -67,45 +77,21 @@ export function CRMFollowupsPanel({ leads = [], onToggleFollowup, personnelList 
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200">
         <div className="flex flex-wrap items-center gap-2">
           {/* Status filter buttons */}
-          <button
-            onClick={() => {
-              setStatus('pending');
-              setPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-              status === 'pending'
-                ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-          >
-            معوق و نیازمند پیگیری
-          </button>
-          <button
-            onClick={() => {
-              setStatus('completed');
-              setPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-              status === 'completed'
-                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-          >
-            تکمیل شده
-          </button>
-          <button
-            onClick={() => {
-              setStatus('all');
-              setPage(1);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-              status === 'all'
-                ? 'bg-slate-800 text-white border-slate-800 shadow-2xs'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-          >
-            همه موارد
-          </button>
+          {STATUS_CHOICES.map(({ value, label, chosen }) => (
+            <button
+              key={value}
+              aria-pressed={shown === value}
+              onClick={() => {
+                setShown(value);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                shown === value ? `${chosen} text-white shadow-2xs` : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
 
           {/* Seller / Assignee filter — V10-4.1: منبع پرسنل */}
           {canSeeAll && (

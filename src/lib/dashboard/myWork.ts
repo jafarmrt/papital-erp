@@ -1,6 +1,7 @@
 import { pageAccessRule, passesGate, type ViewerAccess } from '../permissions/pageAccess';
 import { WORKFLOW_EXECUTE_PERMISSIONS } from '../permissions/workflowPermissions';
 import { WORKSHOP_SELF_PERMISSION } from '../permissions/workshopPermissions';
+import { toPersianDigits } from '../../utils/persianNumber';
 
 /**
  * Full review fixes, package 8: «کار امروز من» on the dashboard, the shared contract of `GET /dashboard/my-work` and its
@@ -11,6 +12,7 @@ import { WORKSHOP_SELF_PERMISSION } from '../permissions/workshopPermissions';
  */
 export const MY_WORK_ROWS = [
   { key: 'approvals', page: '/approval-inbox', doneWith: WORKFLOW_EXECUTE_PERMISSIONS, label: 'مورد منتظر تأیید شما' },
+  { key: 'due_followups', page: '/crm', doneWith: ['crm.manage'], label: 'پیگیری امروز و معوق خودتان' },
   { key: 'draft_vouchers', page: '/accounting/vouchers', doneWith: ['accounting.vouchers_approve'], label: 'سند حسابداری پیش‌نویس در انتظار تأیید' },
   { key: 'due_cheques', page: '/accounting/cheques', doneWith: ['accounting.cheques'], label: 'چک با سررسید گذشته یا تا ۷ روز آینده' },
   { key: 'open_requisitions', page: '/procurement', doneWith: ['procurement.approve'], label: 'درخواست خرید در انتظار تأیید' },
@@ -29,6 +31,8 @@ export interface MyWorkRow {
   count: number | null;
   /** The address of the list that holds these very rows */
   path: string;
+  /** v12, approvals: how many of them are the user's own drafts, waiting to be sent and not to be approved */
+  toSend?: number;
 }
 
 export interface MyWorkAnswer { rows: MyWorkRow[] }
@@ -44,6 +48,12 @@ export function mayHaveWork(viewer: ViewerAccess | null | undefined): boolean {
   return MY_WORK_ROWS.some(row => myWorkGates(row).every(keys => passesGate({ anyOf: keys }, viewer)));
 }
 
-export function myWorkLabel(key: string): string | undefined {
+/** What the number of a row is about */
+export function myWorkLabel({ key, count, toSend }: Pick<MyWorkRow, 'count' | 'toSend'> & { key: string }): string | undefined {
+  if (key === 'approvals' && count && toSend) {
+    return toSend >= count
+      ? 'پیش‌نویس خودتان که باید ارسال شود'
+      : `مورد در کارتابل شما: ${toPersianDigits(count - toSend)} تأیید و ${toPersianDigits(toSend)} ارسال پیش‌نویس خودتان`;
+  }
   return MY_WORK_ROWS.find(row => row.key === key)?.label;
 }

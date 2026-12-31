@@ -120,7 +120,7 @@ describe('crm_lists_paged_obs_r2_28', () => {
 });
 
 function DeepLinkHarness({ onLead, onParty, onActivities }: { onLead: (l: CRMLead) => void; onParty: (id: number) => void; onActivities: () => void }) {
-  useCrmDeepLink({ openLead: onLead, openParty: onParty, openActivities: onActivities });
+  useCrmDeepLink({ openLead: onLead, openParty: onParty, openActivities: onActivities, openFollowups: () => undefined });
   const location = useLocation();
   return <span data-testid="address">{location.pathname + location.search}</span>;
 }

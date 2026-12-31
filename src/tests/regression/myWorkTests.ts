@@ -1,7 +1,7 @@
 import { eq, inArray } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import {
-  cheques, documentItems, documents, items, journalVouchers, personnel, pieceworkTasks, productionProjects, projectStages, purchaseRequisitions, workflowInstances, workflowTasks,
+  cheques, crmActivities, documentItems, documents, items, journalVouchers, personnel, pieceworkTasks, productionProjects, projectStages, purchaseRequisitions, workflowInstances, workflowTasks,
   workshopTaskReports,
 } from '../../db/schema.js';
 import { chequeFiltersFromAddress, chequeMatchesStatusFilter } from '../../lib/treasury/chequeList.js';
@@ -22,7 +22,7 @@ import { createHarness, draftSalesDocument, type Harness, type Session } from '.
 const ID = 'reg_my_work_by_permission';
 const NAME = 'package 8: my work today holds only the rows a role does, and each number is the number of the list it opens';
 
-interface WorkRow { key: string; count: number | null; path: string }
+interface WorkRow { key: string; count: number | null; path: string; toSend?: number }
 type User = Session & { userId: number };
 
 const dayAfter = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -35,7 +35,7 @@ export async function runMyWorkTests(shouldRun: (id: string, ...extra: string[])
   if (!shouldRun(ID, 'dashboard', 'my-work', 'package8')) return [];
   const started = Date.now();
   const h = await createHarness();
-  const made = { cheques: [] as number[], vouchers: [] as number[], requisitions: [] as number[], items: [] as number[], personnel: [] as number[], projects: [] as number[], tasks: [] as number[], documents: [] as number[], flows: [] as number[] };
+  const made = { cheques: [] as number[], vouchers: [] as number[], requisitions: [] as number[], items: [] as number[], personnel: [] as number[], projects: [] as number[], tasks: [] as number[], documents: [] as number[], flows: [] as number[], activities: [] as number[] };
   let error: string | undefined;
   try {
     const wrong = await check(h, made);
@@ -50,6 +50,7 @@ export async function runMyWorkTests(shouldRun: (id: string, ...extra: string[])
     }
     if (made.tasks.length) await orm.delete(pieceworkTasks).where(inArray(pieceworkTasks.id, made.tasks)).catch(() => undefined);
     if (made.personnel.length) await orm.delete(personnel).where(inArray(personnel.id, made.personnel)).catch(() => undefined);
+    if (made.activities.length) await orm.delete(crmActivities).where(inArray(crmActivities.id, made.activities)).catch(() => undefined);
     if (made.cheques.length) await orm.delete(cheques).where(inArray(cheques.id, made.cheques)).catch(() => undefined);
     if (made.vouchers.length) await orm.delete(journalVouchers).where(inArray(journalVouchers.id, made.vouchers)).catch(() => undefined);
     if (made.requisitions.length) await orm.delete(purchaseRequisitions).where(inArray(purchaseRequisitions.id, made.requisitions)).catch(() => undefined);
@@ -65,11 +66,11 @@ export async function runMyWorkTests(shouldRun: (id: string, ...extra: string[])
   }
   return [makeTestCase({
     id: ID, name: NAME, layer: 'regression', executionType: 'real_database', passed: !error, durationMs: Date.now() - started,
-    ...(error ? { error } : { details: 'six rows, each with its role, its number and its address; a role without the keys has none' }),
+    ...(error ? { error } : { details: 'seven rows, each with its role, its number and its address; a role without the keys has none' }),
   })];
 }
 
-async function check(h: Harness, made: Record<'cheques' | 'vouchers' | 'requisitions' | 'items' | 'personnel' | 'projects' | 'tasks' | 'documents' | 'flows', number[]>): Promise<string[]> {
+async function check(h: Harness, made: Record<'cheques' | 'vouchers' | 'requisitions' | 'items' | 'personnel' | 'projects' | 'tasks' | 'documents' | 'flows' | 'activities', number[]>): Promise<string[]> {
   const wrong: string[] = [];
   const work = async (user?: User): Promise<WorkRow[]> => {
     const res = await h.get('/api/dashboard/my-work', user);
@@ -105,7 +106,10 @@ async function check(h: Harness, made: Record<'cheques' | 'vouchers' | 'requisit
     items: (await only(keeper, ['reorder_items'], 'the keeper')).reorder_items,
     approvals: (await only(approver, ['approvals'], 'the approver')).approvals,
   };
+  const salesperson = await h.sessionWith(['crm.view', 'crm.manage']);
+  const crmReader = await h.sessionWith(['crm.view']);
   await only(reader, [], 'a reader of the lists');
+  await only(crmReader, [], 'a reader of the sales files');
   await only(pageless, [], 'a role with the keys of the work and no page');
   await only(unlinked, [], 'a workshop user without a personnel file');
 
@@ -157,16 +161,52 @@ async function check(h: Harness, made: Record<'cheques' | 'vouchers' | 'requisit
   const lowList = rowsOf((await h.get('/api/items/reorder-alerts', keeper)).body).length;
   if (lowList !== low?.count) wrong.push(`the reorder page holds ${lowList} items, the card says ${low?.count}`);
 
+  // follow-ups: the user's own, due today or before; a later one, a finished one and a colleague's do not count
+  const [seat] = await orm.insert(personnel).values({ fullName: `MW seller ${h.tag}`, userId: salesperson.userId }).returning({ id: personnel.id });
+  const [colleague] = await orm.insert(personnel).values({ fullName: `MW colleague ${h.tag}` }).returning({ id: personnel.id });
+  made.personnel.push(seat.id, colleague.id);
+  for (const [days, who, done] of [[0, seat.id, 0], [-3, seat.id, 0], [4, seat.id, 0], [-1, seat.id, 1], [-2, colleague.id, 0]]) {
+    const [row] = await orm.insert(crmActivities).values({
+      type: 'call', title: `MW ${h.tag}`, loggedBy: 'my work', assignedPersonnelId: who, activityDate: today, activityDateIso: today,
+      nextFollowUpDate: dayAfter(today, days), nextFollowUpDateIso: dayAfter(today, days), isFollowUpCompleted: done,
+    }).returning({ id: crmActivities.id });
+    made.activities.push(row.id);
+  }
+  const followups = (await only(salesperson, ['due_followups'], 'the salesperson')).due_followups;
+  if (followups?.count !== 2 || followups.path !== '/crm?tab=followups&due=due') wrong.push(`the salesperson's follow-ups are ${followups?.count} at ${followups?.path}, expected 2`);
+  const own = (await h.get(`/api/crm/followups?status=pending&due=due&limit=1`, salesperson)).body;
+  if (own.total !== 2 || own.scope !== 'mine') wrong.push(`the follow-up list holds ${own.total} of ${own.scope}`);
+  if (!(Number(own.everyoneDueCount) >= 3)) wrong.push(`the due follow-ups of everyone are ${own.everyoneDueCount}, expected at least 3`);
+  const readerList = (await h.get(`/api/crm/followups?status=pending&due=due&scope=all&limit=1`, crmReader)).body;
+  if (readerList.total !== 0 || readerList.everyoneDueCount !== undefined) wrong.push(`a reader got ${readerList.total} follow-ups and ${readerList.everyoneDueCount} of everyone`);
+  // the sales page: the tab counts the user's own; the card everyone's for who may see them, else the user's own
+  const [ownStats, readerStats] = [(await h.get('/api/crm/stats', salesperson)).body, (await h.get('/api/crm/stats', crmReader)).body];
+  if (ownStats.openFollowupsCount !== 3) wrong.push(`the tab of the salesperson says ${ownStats.openFollowupsCount} open follow-ups, expected 3`);
+  if (ownStats.pendingFollowupsScope !== 'all' || ownStats.pendingFollowupsCount !== own.everyoneDueCount) wrong.push(`the card of the salesperson says ${ownStats.pendingFollowupsCount} of ${ownStats.pendingFollowupsScope}`);
+  if (readerStats.pendingFollowupsScope !== 'mine' || readerStats.pendingFollowupsCount !== 0 || readerStats.openFollowupsCount !== 0) wrong.push(`the reader's follow-ups are ${JSON.stringify([readerStats.pendingFollowupsScope, readerStats.pendingFollowupsCount, readerStats.openFollowupsCount])}`);
+
   // approvals: a proforma sent to the warehouse step waits for the keeper of that step
   const seller = await h.sessionWith(['documents.view', 'documents.create', 'documents.edit', 'workflow.view', 'workflow.execute']);
   const proforma = await draftSalesDocument(h, 'proforma');
   made.documents.push(proforma);
   const flow = await h.start({ workflowCode: 'DOC_APPROVAL_WORKFLOW', entityType: 'document', entityId: proforma }, seller);
   made.flows.push(Number(flow.body?.data?.id));
+  // before it is sent it waits for its maker, who sends it and approves nothing
+  const toSend = (await only(seller, ['approvals'], 'the seller')).approvals;
+  if (toSend?.count !== 1 || toSend.toSend !== 1) wrong.push(`the seller has ${toSend?.count} in the inbox and ${toSend?.toSend} to send, expected 1 and 1`);
+  // who may also approve that step directly still only has to send their own
+  const manager = await h.sessionWith(['documents.view', 'documents.create', 'documents.edit', 'documents.finalize', 'workflow.view', 'workflow.execute', 'workflow.admin']);
+  const managed = await draftSalesDocument(h, 'proforma');
+  made.documents.push(managed);
+  const managedFlow = await h.start({ workflowCode: 'DOC_APPROVAL_WORKFLOW', entityType: 'document', entityId: managed }, manager);
+  made.flows.push(Number(managedFlow.body?.data?.id));
+  const managerRow = (await work(manager)).find(r => r.key === 'approvals');
+  if (managerRow?.toSend !== 1) wrong.push(`a workflow admin has ${managerRow?.toSend} of ${managerRow?.count} to send, expected their own proforma`);
   const walked = await h.walk(Number(flow.body?.data?.id), ['submit_to_warehouse'], seller);
   if (walked[0] !== 200) throw new Error(`the proforma was not sent to the warehouse: ${flow.status} ${walked.join(',')}`);
   const waiting = (await only(approver, ['approvals'], 'the approver')).approvals;
   grew('approvals', before.approvals, waiting, 1);
+  if (waiting?.toSend) wrong.push(`the approver has ${waiting.toSend} to send`);
   const inbox = await h.get('/api/workflow/tasks/my-tasks?status=pending', approver);
   if (inbox.body.total !== waiting?.count) wrong.push(`the inbox holds ${inbox.body.total}, the card says ${waiting?.count}`);
 
@@ -194,10 +234,10 @@ async function check(h: Harness, made: Record<'cheques' | 'vouchers' | 'requisit
   const all = new Set(MY_WORK_ROWS.map(r => r.key));
   const broken = await myWork({ id: -1, role: 'admin' }, all, { ...COUNTS, due_cheques: () => Promise.reject(new Error('my-work test')) });
   const missing = broken.filter(r => r.count === null).map(r => `${r.key} ${r.path}`).join(',');
-  if (missing !== 'due_cheques /accounting/cheques' || broken.length !== 5) wrong.push(`with one failing number the rows were ${JSON.stringify(broken)}`);
+  if (missing !== 'due_cheques /accounting/cheques' || broken.length !== 6) wrong.push(`with one failing number the rows were ${JSON.stringify(broken)}`);
 
   // the system admin sees every number of the office, and no workshop row without a personnel file
   const admin = (await work()).map(r => r.key).join(',');
-  if (admin !== 'approvals,draft_vouchers,due_cheques,open_requisitions,reorder_items') wrong.push(`the system admin got [${admin}]`);
+  if (admin !== 'approvals,due_followups,draft_vouchers,due_cheques,open_requisitions,reorder_items') wrong.push(`the system admin got [${admin}]`);
   return wrong;
 }
