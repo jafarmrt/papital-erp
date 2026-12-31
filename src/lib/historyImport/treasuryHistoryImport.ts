@@ -39,8 +39,9 @@ export interface TreasuryImportRow {
   /** a colleague's receipt or payment: `advance` (مساعده), `colleague_account` (their running account) or `other` (with a counter account) */
   purpose?: 'advance' | 'colleague_account' | 'partner_account' | 'other' | null;
   /**
-   * The «نرخ تسعیر» column: the rate of a foreign account on the row's day (rials per unit, required), or a partner row's euro
-   * rate (rials per euro)
+   * The «نرخ تسعیر» column: the rate of a foreign account on the row's day (rials per unit, required), a partner row's euro
+   * rate (rials per euro), or the agreed rate of a customer's rials that name a euro invoice (required there; refused beside
+   * an invoice that cannot be read or is not in the app). On any other rial row the cell is not read
    */
   rate?: string | null;
   /** party «other», a colleague's `other`, and the expense account of a `colleague_expense` */
@@ -92,8 +93,12 @@ export interface TreasuryImportRowOutcome {
   message?: string;
   /** the numbers of what the row made (treasury numbers), on a posted import; placeholders on a preview are not sent */
   created?: string[];
-  /** the documents a receipt or payment settled: reference number and amount */
-  settled?: Array<{ refNumber: string; amount: number }>;
+  /** the documents a receipt or payment settled: reference number and amount, in the documents' currency */
+  settled?: Array<{ refNumber: string; amount: number; currency: string }>;
+  /** rials that name a euro invoice: what they settle, at the row's «نرخ تسعیر» (rials per unit); decimal text */
+  settlement?: { currency: string; rate: string; amount: string };
+  /** an accepted row's remark, in Persian: the foreign money that stays on the customer's account */
+  notice?: string;
   /** a wages row with an advance in it; on a row with status «error» the advance waits for the user's tick */
   wages?: TreasuryImportWageSplit;
 }

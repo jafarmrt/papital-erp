@@ -3,12 +3,13 @@ import type { DbExecutor } from '../../db/drizzle.js';
 import { customers, documents } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
-import { SALE_MIN_UNIT_PRICE_RIAL, SALE_PRICE_TOO_LOW_MESSAGE, euroSaleRefusal, type StockImportRow } from '../../lib/historyImport/stockHistoryImport.js';
+import { SALE_MIN_UNIT_PRICE_RIAL, SALE_PRICE_TOO_LOW_MESSAGE, euroSaleRefusal, type StockImportEuroInvoice, type StockImportRow } from '../../lib/historyImport/stockHistoryImport.js';
+import type { FinancialDecimal } from '../../lib/financialDecimal.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
 
 /**
  * v12 colleague sales part B3 (docs/roadmap/V12_COLLEAGUE_SALES_START_PLAN.md): a past sales invoice of the sheet «اقلام
- * فاکتور» may be in euros — a partner's, whose debt is fixed in euros — when its lines carry «قیمت ارزی» and «نرخ تسعیر».
+ * فاکتور» may be in euros when its lines carry «قیمت ارزی» and «نرخ تسعیر» (a partner's always is).
  */
 
 /** Why a row's currency or sale price cannot be taken, or null: a euro line needs its rate, a rial one the rial floor */
@@ -34,19 +35,29 @@ export function invoiceMoneyOf(first: StockImportRow | null): { currency: string
 }
 
 /**
- * A euro invoice is a partner's only (review of #512: the owner decided euros for partners, whose debt is fixed in euros;
- * an ordinary customer's past invoice stays in rials, which the treasury import's receipts settle by its number)
+ * Who may have a euro invoice: a partner (their debt is fixed in euros, so only euros) and, since the owner's decision of 10
+ * Dey 1405 (request 21), an ordinary customer, whose debt then stands in euros in trade receivables. A colleague's running
+ * account is in rials; the invoice's running-account stamp refuses that too, but names no Excel number.
  */
 export async function assertInvoiceMoney(tx: DbExecutor, rows: StockImportRow[]): Promise<void> {
   assertOneInvoiceMoney(rows);
   const first = rows[0];
-  if (!first || first.kind !== 'sale' || first.currency !== 'EUR') return;
-  const [party] = first.customerId
-    ? await tx.select({ runningAccount: customers.runningAccount }).from(customers).where(eq(customers.id, first.customerId))
-    : [];
-  if (party?.runningAccount !== 'partner') {
-    throw new ValidationError(`فاکتور ${toPersianDigits(String(first.invoiceRef ?? ''))} اکسل یورویی است ولی طرف حسابش به «حساب جاری شرکا» وصل نیست؛ فاکتور یورویی فقط برای شریک ثبت می‌شود و فاکتور دیگران ریالی است.`, undefined, 'HISTORY_IMPORT_EURO_ONLY_PARTNER');
+  if (!first || first.kind !== 'sale' || first.currency !== 'EUR' || !first.customerId) return;
+  const [party] = await tx.select({ runningAccount: customers.runningAccount }).from(customers).where(eq(customers.id, first.customerId));
+  if (party?.runningAccount === 'colleague') {
+    throw new ValidationError(`فاکتور ${toPersianDigits(String(first.invoiceRef ?? ''))} اکسل یورویی است ولی طرف حسابش به «حساب جاری همکار» وصل است که ریالی است؛ قیمت ریالی را در ستون «قیمت» بنویسید و «قیمت ارزی» و «نرخ تسعیر» را خالی بگذارید.`, undefined, 'HISTORY_IMPORT_EURO_COLLEAGUE');
   }
+}
+
+/** What a euro invoice came to: `payable` is read back from the document itself, so the preview shows the amount the books hold */
+export function euroInvoiceSummary(rows: StockImportRow[], payable: FinancialDecimal): StockImportEuroInvoice | null {
+  const first = rows[0];
+  const rate = historyImportAmount(first?.exchangeRate);
+  if (!first || !rate) return null;
+  return {
+    invoiceRef: String(first.invoiceRef ?? ''), lines: rows.length, total: payable.toString(), exchangeRate: rate,
+    rialTotal: payable.multiply(rate).round(0).toString(),
+  };
 }
 
 /** A return goes back on a rial invoice only (its id); a euro invoice's return is recorded on it in the app */
