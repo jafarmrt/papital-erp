@@ -344,6 +344,7 @@ export async function cleanupAllTestFixtures(): Promise<void> {
     await orm.execute(sql`UPDATE workflow_history_logs SET performed_by = NULL WHERE performed_by IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE workflow_instances SET started_by = NULL WHERE started_by IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE journal_vouchers SET created_by_id = NULL, approved_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond}) OR approved_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
+    await orm.execute(sql`UPDATE invoice_approvals SET marked_by_id = NULL, approved_by_id = NULL WHERE marked_by_id IN (SELECT id FROM users WHERE ${testUserCond}) OR approved_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE treasury_transactions SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE piecework_logs SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);
     await orm.execute(sql`UPDATE piecework_payrolls SET created_by_id = NULL WHERE created_by_id IN (SELECT id FROM users WHERE ${testUserCond})`);

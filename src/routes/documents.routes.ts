@@ -36,6 +36,8 @@ import type { AuthUserPayload } from '../types.js';
 import { idempotentTransaction } from '../middleware/idempotency.js';
 import { recordVersionInput } from '../lib/recordVersion.js';
 import { documentProjectInput, updateDocumentProject } from '../services/documents/documentProjectLink.js';
+import { setInvoiceAwaiting } from '../services/documents/invoiceApproval.service.js';
+import { INVOICE_APPROVAL_TEXT_MAX } from '../lib/transactions/invoiceApproval.js';
 import { documentDueDateInput, updateDocumentDueDate } from '../services/documents/documentDueDate.js';
 
 const router = Router();
@@ -199,6 +201,16 @@ export const updateDocumentDueDateSchema = z.object({
   params: z.object({ id: numericIdString })
 });
 
+/** v12 request 23: the state a final sales invoice is to have, waiting for its approval or approved, and why */
+export const invoiceApprovalSchema = z.object({
+  body: z.object({
+    version: recordVersionInput,
+    awaiting: z.boolean(),
+    text: z.string().max(INVOICE_APPROVAL_TEXT_MAX).optional(),
+  }),
+  params: z.object({ id: numericIdString })
+});
+
 export const documentUpdateSchema = z.object({
   body: z.object({
     refNumber: z.union([z.string().min(1), z.number().int().positive()]).optional(),
@@ -303,6 +315,7 @@ export const documentsQuerySchema = z.object({
     endDate: storageDateParam,
     projectId: z.union([z.string(), z.number()]).optional(),
     overdue: z.enum(['true', 'false']).optional(),
+    awaitingApproval: z.enum(['true', 'false']).optional(),
     page: z.union([z.string(), z.number()]).optional(),
     limit: z.union([z.string(), z.number()]).optional(),
     export: z.union([z.string(), z.boolean()]).optional()
@@ -464,6 +477,7 @@ router.get('/documents', authorizePermission(...READ_PERMISSIONS.documents, ...R
     endDate,
     projectId: req.query.projectId as string | undefined,
     overdue: req.query.overdue === 'true',
+    awaitingApproval: req.query.awaitingApproval === 'true',
     page: isExport ? undefined : page,
     limit: isExport ? undefined : limit,
     isExport
@@ -673,6 +687,13 @@ router.put('/documents/:id/due-date', authorizePermission('documents.edit'), ide
     return change.after;
   });
   res.json({ success: true, dueDate: after?.dueDate ?? null, version: after?.version ?? null });
+}));
+
+// v12 request 23: marks a final sales invoice «منتظر تأیید» or approves it; its amounts, stock and voucher stay as they are
+router.put('/documents/:id/approval', authorizePermission(SALES_FINALIZE_PERMISSION), idempotency({ scope: 'documents' }), validate(invoiceApprovalSchema), asyncHandler(async (req, res) => {
+  const { version, awaiting, text } = req.body;
+  const actor = { req, userId: req.user?.id, username: req.user?.username, userFullName: req.user?.full_name };
+  res.json({ success: true, ...await idempotentTransaction(tx => setInvoiceAwaiting(tx, Number(req.params.id), { awaiting, text }, actor, version)) });
 }));
 
 // V10-5.1: enforce documents.delete — مطابق ماتریس سید‌شده (admin همیشه عبور می‌کند). v11 phase 6.1j (S7): an invoice,

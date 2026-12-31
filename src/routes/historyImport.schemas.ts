@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TREASURY_IMPORT_MAX_ROWS } from '../lib/historyImport/treasuryHistoryImport.js';
 import { STOCK_IMPORT_MAX_ROWS } from '../lib/historyImport/stockHistoryImport.js';
 import { OLD_OPENING_WITHDRAW_MAX_ITEMS } from '../lib/historyImport/oldOpening.js';
+import { INVOICE_APPROVAL_TEXT_MAX } from '../lib/transactions/invoiceApproval.js';
 import { WORK_LOG_IMPORT_MAX_ROWS } from '../lib/historyImport/workLogImport.js';
 
 const TEXT_MAX = 1000;
@@ -79,6 +80,9 @@ const stockImportRowSchema = z.object({
   currency: z.enum(['EUR']).nullable().optional(),
   exchangeRate: decimalText.nullable().optional(),
   leadId: optionalId,
+  // request 23: the invoice waits for its own approval
+  awaitingApproval: z.boolean().optional(),
+  awaitingReason: z.string().max(INVOICE_APPROVAL_TEXT_MAX).optional(),
   slipRef: z.string().max(TEXT_MAX).optional(),
   description: z.string().max(TEXT_MAX).optional(),
   duplicateAccepted: z.boolean().optional(),

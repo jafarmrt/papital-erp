@@ -53,7 +53,7 @@ const rowOf = async () => (await screen.findByText('INV-۱')).closest('tr') as H
 const menuLabels = async (row: HTMLElement) => {
   fireEvent.click(within(row).getByTitle('عملیات سند'));
   await screen.findByText('چاپ سند / فاکتور رسمی');
-  return ['چاپ سند / فاکتور رسمی', 'چرخه تأییدات و گردش کار', 'ابطال / حذف سند'].filter(label => screen.queryByText(label));
+  return ['چاپ سند / فاکتور رسمی', 'چرخه تأییدات و گردش کار', 'ابطال / حذف سند', 'علامت «منتظر تأیید»'].filter(label => screen.queryByText(label));
 };
 
 afterEach(() => {
@@ -69,6 +69,7 @@ describe('documents list row actions by permission (TD-795)', () => {
     expect(INVOICE_ROW_ACTION_PERMISSIONS.settle).toEqual(['accounting.treasury']);
     expect(INVOICE_ROW_ACTION_PERMISSIONS.editNotes).toEqual(['documents.edit']);
     expect(INVOICE_ROW_ACTION_PERMISSIONS.void).toEqual(['documents.delete']);
+    expect(INVOICE_ROW_ACTION_PERMISSIONS.approve).toEqual(['documents.finalize']);
     expect(INVOICE_ROW_ACTION_PERMISSIONS.workflow).toBe(WORKFLOW_WIDGET_PERMISSIONS);
     expect(READ_PERMISSIONS.documentRecord).toContain('documents.view');
   });
@@ -92,6 +93,7 @@ describe('documents list row actions by permission (TD-795)', () => {
       ['accounting.treasury', true, false, ['چاپ سند / فاکتور رسمی']],
       ['documents.edit', false, true, ['چاپ سند / فاکتور رسمی']],
       ['documents.delete', false, false, ['چاپ سند / فاکتور رسمی', 'ابطال / حذف سند']],
+      ['documents.finalize', false, false, ['چاپ سند / فاکتور رسمی', 'علامت «منتظر تأیید»']],
       ['workflow.approve', false, false, ['چاپ سند / فاکتور رسمی', 'چرخه تأییدات و گردش کار']],
     ] as const) {
       granted.clear();

@@ -11324,6 +11324,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runRecordAttachmentsV11Tests(shouldRun));
   const { runHistoryImportSalesV11Tests } = await import('../regression/historyImportSalesV11Tests.js');
   results.push(...await runHistoryImportSalesV11Tests(shouldRun));
+  // request 23: a sales invoice that waits for its own approval before its voucher is approved
+  const { runInvoiceApprovalV12Tests } = await import('../regression/invoiceApprovalV12Tests.js');
+  results.push(...await runInvoiceApprovalV12Tests(shouldRun));
   // request 21: past euro invoices of ordinary customers and the money that settles them
   const { runHistoryImportEuroInvoiceV12Tests } = await import('../regression/historyImportEuroInvoiceV12Tests.js');
   results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));

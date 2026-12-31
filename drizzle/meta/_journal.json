@@ -540,6 +540,13 @@
       "when": 1800333500000,
       "tag": "0076_purchase_advance_refs",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1800333600000,
+      "tag": "0077_invoice_approvals",
+      "breakpoints": true
     }
   ]
 }

@@ -54,6 +54,9 @@ export interface StockImportRow {
   exchangeRate?: string | null;
   /** sale only: the sales file («پرونده» of «ارتباط با مشتری») this invoice closed, from the «شماره پرونده» column */
   leadId?: number | null;
+  /** request 23, sale only: the invoice is recorded with the mark «منتظر تأیید», and why; every line of one invoice shares them */
+  awaitingApproval?: boolean;
+  awaitingReason?: string;
   /** the Excel slip or invoice number (شماره فاکتور / شماره قبض), kept in the notes; rows of one slip share a document */
   slipRef?: string;
   description?: string;

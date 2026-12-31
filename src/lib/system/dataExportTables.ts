@@ -42,6 +42,7 @@ export const DATA_EXPORT_TABLES: ReadonlyArray<{ table: string; group: DataExpor
   { table: 'transfers', group: 'inventory' },
   { table: 'documents', group: 'documents' },
   { table: 'document_items', group: 'documents' },
+  { table: 'invoice_approvals', group: 'documents' },
   { table: 'history_import_refs', group: 'documents' },
   { table: 'history_import_purchase_refs', group: 'documents' },
   { table: 'storefront_orders', group: 'documents' },
