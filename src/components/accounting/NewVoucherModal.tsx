@@ -34,7 +34,7 @@ interface NewVoucherModalProps {
 }
 
 /** v12: what the form says while no row has an amount, in place of the balance warning */
-const NO_AMOUNT_MESSAGE = 'هنوز مبلغی در ردیف‌های سند وارد نشده است';
+const NO_AMOUNT_MESSAGE = 'هنوز مبلغ معتبری در ردیف‌های سند وارد نشده است';
 
 export function NewVoucherModal({
   isOpen,

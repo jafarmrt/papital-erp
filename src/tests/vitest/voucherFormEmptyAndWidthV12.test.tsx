@@ -18,7 +18,7 @@ import { appQueryClient } from './helpers/queryWrapper';
 
 /** Persian text the tests compare with, kept apart from the assertions (AGENTS §1.8, terminal English) */
 const SHOWN = {
-  noAmount: 'هنوز مبلغی در ردیف‌های سند وارد نشده است',
+  noAmount: 'هنوز مبلغ معتبری در ردیف‌های سند وارد نشده است',
   notBalanced: 'سند حسابداری هنوز تراز نیست!',
   difference: 'مابه‌التفاوت',
   gap: 'اختلاف:',

@@ -21,6 +21,7 @@ const SHOWN = {
   ask: 'محاسبه پیش‌نمایش',
   again: 'محاسبه مجدد',
   hint: 'برای دیدن حساب‌هایی که با سال مالی ۱۴۰۳ بسته می‌شوند',
+  hint1404: 'برای دیدن حساب‌هایی که با سال مالی ۱۴۰۴ بسته می‌شوند',
   nothingLeft: 'سال‌های تمام‌شده یا بسته‌اند یا سندی ندارند',
   pickYear: 'سالی برگزیده نشده',
   calculated: 'پیش‌نمایش بستن سال مالی ۱۴۰۳ با موفقیت محاسبه شد.',
@@ -95,6 +96,20 @@ describe('the closing preview is calculated only when asked for (v12)', () => {
     await act(async () => { answer(preview(1404)); });
     expect(await screen.findByText(SHOWN.run1404)).toBeTruthy();
     expect(toastFn.success).not.toHaveBeenCalled();
+  });
+
+  it('a failed preview of another year leaves no figures of the earlier year, only the way to ask again', async () => {
+    renderTab();
+    await askClosingPreview();
+    expect(await screen.findByText(SHOWN.run1403)).toBeTruthy();
+
+    previewAnswer = () => Promise.reject(new Error('preview failed'));
+    fireEvent.change(yearPicker(), { target: { value: '1404' } });
+    await waitFor(() => expect(toastFn.error).toHaveBeenCalled());
+    expect(await screen.findByText(new RegExp(SHOWN.hint1404))).toBeTruthy();
+    expect(screen.queryByText(SHOWN.run1403)).toBeNull();
+    expect(screen.queryByText(SHOWN.run1404)).toBeNull();
+    expect((screen.getByRole('button', { name: SHOWN.ask }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('with no year left to close none is chosen, and an empty year is previewed only when picked', async () => {
