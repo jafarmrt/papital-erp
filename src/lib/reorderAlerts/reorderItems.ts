@@ -31,6 +31,16 @@ export interface ReorderItem {
   version?: number;
 }
 
+/**
+ * v12: the body of `PUT /items/:id` from the reorder point window: the fields the server names the item by, its version and
+ * the new point; a field left out keeps its value. Before, the whole alert row was sent, and an item without a colour,
+ * material or size (null in the row) was refused.
+ */
+export function reorderPointEditBody(item: ReorderItem, reorderPoint: number) {
+  const { name, code, unit, version } = item;
+  return { name, code, unit, version, reorder_point: reorderPoint };
+}
+
 /** قلم مودال سفارش خرید مواد اولیه (مقدار و قیمت سفارش قابل ویرایش) */
 export interface ReorderModalItem {
   id: number;
