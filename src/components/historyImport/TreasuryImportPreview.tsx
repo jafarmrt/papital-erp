@@ -41,7 +41,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
   const shown = resolved.filter(r => {
     if (!onlyProblems) return true;
     const o = outcomeOf.get(rowKey(r.parsed));
-    return r.status !== 'ready' || (o && (o.status !== 'ok' || o.notice));
+    return r.status !== 'ready' || (o && (o.status !== 'ok' || o.notice || o.wages?.notes?.length));
   });
 
   const statusCell = (r: ResolvedTreasuryRow) => {
