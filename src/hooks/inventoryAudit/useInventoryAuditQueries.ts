@@ -198,6 +198,8 @@ export interface InventoryDocumentLine {
   system_stock?: number | string;
   variance?: number | string;
   location?: string;
+  enteredQuantity?: number | null;
+  enteredUnit?: string | null;
 }
 
 export interface InventoryDocumentDetail {

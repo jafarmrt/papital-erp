@@ -1,3 +1,5 @@
+import { priceInMainUnit } from '../../../lib/units/secondUnit.js';
+import { sameUnit } from '../../../lib/units/standardUnits.js';
 import { AppError, ConflictError } from '../../../errors/customErrors.js';
 import type { PriceShareUse } from '../../../lib/accounting/priceShare.js';
 import type { PurchaseCorrectionLineInput } from '../../../lib/documents/purchaseCorrection.js';
@@ -91,11 +93,23 @@ function costAt(state: CorrectedGoods, line: CorrectionLineState, net: Financial
   return cost === null ? null : cost.add(line.costs);
 }
 
+/**
+ * v12 (request 7): the price of a line written in the second unit is given in that unit, as on the invoice of the supplier. Such
+ * a line is not guessed at: a price that does not say its unit is refused, since the two are many times apart.
+ */
+function givenPrice(line: CorrectionLineState, input: PurchaseCorrectionLineInput): FinancialDecimal {
+  if (!line.entered && !input.enteredUnit) return fin(input.unitPrice);
+  if (!input.enteredUnit) throw refuse(`ردیف «${line.itemName}» با واحد «${line.entered?.unit}» ثبت شده است؛ بنویسید بهای تازه برای کدام واحد است.`, 'PURCHASE_CORRECTION_UNIT');
+  if (sameUnit(input.enteredUnit, line.unit)) return fin(input.unitPrice);
+  if (!line.entered || !sameUnit(input.enteredUnit, line.entered.unit)) throw refuse(`ردیف «${line.itemName}» با واحد «${input.enteredUnit}» ثبت نشده است. صفحه را تازه کنید.`, 'PURCHASE_CORRECTION_UNIT');
+  return priceInMainUnit(input.unitPrice, line.entered.quantity, line.quantity);
+}
+
 /** The price the user gave a line, or null when it is the one it has now */
 function priceChange(state: CorrectedGoods, line: CorrectionLineState, input: PurchaseCorrectionLineInput): CostChange | null {
   const donated = input.donated === true;
   if (donated && line.found) throw refuse(`«${line.itemName}» در شمارش پیدا شده است و کالای اهدایی نمی‌شود. بهای واحد آن را بنویسید.`, 'PURCHASE_CORRECTION_COUNT_DONATED');
-  const [unitPrice, discount] = donated ? [fin(0), fin(0)] : [fin(input.unitPrice), fin(input.discount)];
+  const [unitPrice, discount] = donated ? [fin(0), fin(0)] : [givenPrice(line, input), fin(input.discount)];
   if (unitPrice.isNegative() || discount.isNegative()) throw refuse(`قیمت و تخفیف «${line.itemName}» منفی نمی‌شود.`, 'PURCHASE_CORRECTION_NEGATIVE');
   const [issuedNet, netNow, net] = [netOf(line, line.issued), netOf(line, line.now), netOf(line, { unitPrice, discount })];
   if (net.isNegative()) throw refuse(`تخفیف «${line.itemName}» از جمع همان ردیف بیشتر است.`, 'PURCHASE_CORRECTION_DISCOUNT');

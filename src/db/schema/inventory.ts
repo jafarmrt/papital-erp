@@ -79,6 +79,9 @@ export const items = pgTable('items', {
   // v7.0.48 (TD-214): مجموع item_warehouse_stocks که فقط پایگاه‌داده (تریگر مهاجرت 0021) آن را می‌نویسد؛ کد برنامه نباید در آن بنویسد
   currentStock: numeric('current_stock', { precision: 18, scale: 4, mode: 'number' }).default(0),
   unit: text('unit').notNull(),
+  // v12 (request 7): the second unit a quantity can be written in, and how many of it one `unit` holds
+  secondUnit: text('second_unit'),
+  secondUnitRatio: numeric('second_unit_ratio', { precision: 24, scale: 12, mode: 'number' }),
   category: text('category').default(''),
   image: text('image').default(''),
   thumbnail: text('thumbnail').default(''),
@@ -98,6 +101,7 @@ export const items = pgTable('items', {
   version: integer('version').notNull().default(1),
   isDeleted: integer('is_deleted').default(0),
 }, (table) => ({
+  chk_second_unit: check('chk_items_second_unit', sql`(${table.secondUnit} IS NULL AND ${table.secondUnitRatio} IS NULL) OR (${table.secondUnit} IS NOT NULL AND btrim(${table.secondUnit}) <> '' AND ${table.secondUnitRatio} IS NOT NULL AND ${table.secondUnitRatio} > 0)`),
   idx_type_deleted: index('items_type_deleted').on(table.type, table.isDeleted),
   idx_code: index('items_code').on(table.code),
   idx_category: index('items_category').on(table.category),

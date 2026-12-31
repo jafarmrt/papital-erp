@@ -1,4 +1,5 @@
 import { fin, type FinancialDecimal } from '../financialDecimal';
+import type { EnteredUnitInput } from '../units/secondUnit';
 
 /**
  * v12: conversion of goods («تبدیل کالا», the document type `conversion`): goods of the stock are consumed and the goods made
@@ -19,9 +20,10 @@ export const CONVERSION_PERMISSIONS: Readonly<Record<ConversionSide, string>> = 
 /** the lines of each part, at most */
 export const CONVERSION_MAX_LINES = 100;
 
-export interface ConversionLineInput {
+/** `quantity` is in the main unit of the item, or in the second one `enteredUnit` names (request 7) */
+export interface ConversionLineInput extends EnteredUnitInput {
   itemId: number;
-  /** decimal text, in the item's unit */
+  /** decimal text */
   quantity: string;
   /** code or name; empty is the default warehouse */
   location?: string | null;

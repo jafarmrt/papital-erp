@@ -3,6 +3,7 @@ import { ArrowLeftRight, BadgePercent, ClipboardCheck, Printer, RefreshCw, X, ty
 import { TransferDocumentPrint } from './TransferDocumentPrint';
 import { formatPersianDate, formatPersianNumber } from '../../utils';
 import { CodeText } from '../common/CodeText';
+import { EnteredQuantity } from '../common/UnitChoice';
 import { useHasPermission } from '../../contexts/AuthContext';
 import type { InventoryDocumentDetail, InventoryDocumentLine } from '../../hooks/inventoryAudit/useInventoryAuditQueries';
 import { PURCHASE_CORRECTION_PERMISSION } from '../../lib/documents/purchaseCorrection';
@@ -160,7 +161,7 @@ export function AuditDocumentDetailModal({ doc, loading, onClose }: DetailModalP
                         <td className="p-3 text-slate-600 font-mono"><CodeText value={line.code} /></td>
                         <td className="p-3 text-slate-800 font-medium">{line.name}</td>
                         <td className="p-3 text-center text-slate-600 font-mono">{line.system_stock} {line.unit}</td>
-                        <td className="p-3 text-center text-slate-800 font-mono font-bold">{line.quantity} {line.unit}</td>
+                        <td className="p-3 text-center text-slate-800 font-mono font-bold">{line.quantity} {line.unit}<EnteredQuantity line={line} /></td>
                         <td className="p-3 text-center">
                           <VarianceBadge variance={variance} />
                         </td>
@@ -246,7 +247,7 @@ export function TransferDocumentDetailModal({ doc, loading, onClose }: DetailMod
                     <td className="p-3 text-slate-500">{formatPersianNumber(idx + 1)}</td>
                     <td className="p-3 text-slate-600 font-mono"><CodeText value={line.code} /></td>
                     <td className="p-3 text-slate-800 font-bold">{line.name}</td>
-                    <td className="p-3 text-center text-blue-900 font-mono font-bold">{line.quantity} {line.unit}</td>
+                    <td className="p-3 text-center text-blue-900 font-mono font-bold">{line.quantity} {line.unit}<EnteredQuantity line={line} /></td>
                   </tr>
                 ))}
               </tbody>

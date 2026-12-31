@@ -31,8 +31,10 @@ export interface StockImportRow {
   kind: StockImportKind;
   /** the item's code in the app (the Excel code, or the code the user mapped it to); the server finds the item by it */
   itemCode: string;
-  /** the quantity as decimal text, in the item's unit */
+  /** the quantity as decimal text, in `unit` */
   quantity: string;
+  /** v12 (request 7): «واحد», the unit of the quantity and the price: the item's own one, or its second one; empty is its own */
+  unit?: string | null;
   /** opening, purchase and production: the unit cost in rials, as decimal text */
   unitCost?: string | null;
   /** the warehouse (code) the stock enters or leaves; empty = the default warehouse */
@@ -60,6 +62,9 @@ export interface StockImportRow {
   exchangeRate?: string | null;
   /** sale only: the sales file («پرونده» of «ارتباط با مشتری») this invoice closed, from the «شماره پرونده» column */
   leadId?: number | null;
+  /** request 23, sale only: the invoice is recorded with the mark «منتظر تأیید», and why; every line of one invoice shares them */
+  awaitingApproval?: boolean;
+  awaitingReason?: string;
   /** the Excel slip or invoice number (شماره فاکتور / شماره قبض), kept in the notes; rows of one slip share a document */
   slipRef?: string;
   description?: string;

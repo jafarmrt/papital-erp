@@ -4,6 +4,8 @@ import { Item } from '../../../types';
 import { fetchJson } from '../../../api';
 import { getTodayJalaliDate, parseCleanNumber, errorMessageOf } from '../../../utils';
 import { ItemFormData, ItemFormModalProps } from './types';
+import { NO_SECOND_UNIT, secondUnitFormOf, secondUnitFormRatio } from './secondUnitForm';
+import { secondUnitProblem } from '../../../lib/units/secondUnit';
 import { EMPTY_PRODUCT_CARD, productCardFormOf, productCardPayload } from '../../../lib/media/productCardForm';
 import { useHasPermission } from '../../../contexts/AuthContext';
 import { itemUnitChangeFromError, type ItemUnitChange } from '../../../lib/items/itemUnitChange';
@@ -46,6 +48,7 @@ export function useItemForm({
     category: '',
     type: (activeTypeFilter === 'raw_material' ? 'raw_material' : 'product') as 'product' | 'raw_material',
     unit: 'عدد',
+    ...NO_SECOND_UNIT,
     current_stock: 0,
     initial_cost: 0,
     reorder_point: 0,
@@ -85,6 +88,7 @@ export function useItemForm({
         category: item.category || '',
         type: item.type || 'product',
         unit: item.unit || 'عدد',
+        ...secondUnitFormOf(item),
         current_stock: item.current_stock || 0,
         // V2.0.0: refill از weighted_average_cost (کلید واقعی) — قبلاً initial_cost همیشه خالی بود
         initial_cost: Number((item as any).weighted_average_cost ?? (item as any).weightedAverageCost ?? (item as any).initial_cost) || 0,
@@ -124,6 +128,7 @@ export function useItemForm({
         category: initialCat,
         type: defaultType,
         unit: catObj?.defaultUnit || 'عدد',
+        ...NO_SECOND_UNIT,
         current_stock: 0,
         initial_cost: 0,
         reorder_point: 10,
@@ -242,6 +247,12 @@ export function useItemForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSaving) return;
+    const ratio = secondUnitFormRatio(form);
+    const secondProblem = secondUnitProblem(form.unit, form.second_unit, ratio);
+    if (secondProblem) {
+      toast.error(secondProblem);
+      return;
+    }
     setIsSaving(true);
 
     try {
@@ -254,7 +265,7 @@ export function useItemForm({
       }
 
       // v11 phase 6.1j (S8): the form's stock fields are left out of the fields an edit sends
-      const { card, stocks, current_stock: formStock, ...formFields } = form;
+      const { card, stocks, current_stock: formStock, second_unit: secondUnit, second_unit_count: _count, main_unit_larger: _side, ...formFields } = form;
       let calculatedStock = canEnterOpeningStock ? formStock : 0;
       if (canEnterOpeningStock && Object.keys(stocks).length > 0) {
         calculatedStock = Object.values(stocks).reduce((acc: number, val: any) => acc + (Number(val) || 0), 0);
@@ -264,6 +275,8 @@ export function useItemForm({
         ...formFields,
         ...productCardPayload(card),
         code: finalCode,
+        // v12 (request 7): an item read without its second unit says nothing of it, so the save can't clear it
+        ...(item && item.secondUnit === undefined && !secondUnit.trim() ? {} : { second_unit: secondUnit.trim(), second_unit_ratio: secondUnit.trim() ? ratio : null }),
         // v11 phase 6.1j (S8): an edit sends no stock; the server refuses opening stock on an edit (422)
         ...(canEnterOpeningStock ? { current_stock: calculatedStock, stocks } : {}),
         // v9.0.173 (TD-657): وزن خالی null فرستاده می‌شود تا ویرایش وزن را پاک کند (نیامدن فیلد یعنی بی‌تغییر)

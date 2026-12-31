@@ -211,7 +211,7 @@ export class FinancialHealthService {
           d.buyer_name,
           d.status,
           d.currency,
-          COALESCE(SUM(di.quantity * di.unit_price - di.discount), 0)::float AS total_amount
+          ROUND(COALESCE(SUM(di.quantity * di.unit_price - di.discount), 0), 4)::float AS total_amount
         FROM documents d
         LEFT JOIN document_items di ON di.document_id = d.id AND di.is_deleted = 0 AND di.conversion_side IS DISTINCT FROM 'out'
         -- v7.0.31 (TD-193): پیوند صریح سند حسابداری به سند انبار؛ انواع هم‌راستا با AUTO_VOUCHER_DOC_TYPES
@@ -235,7 +235,7 @@ export class FinancialHealthService {
           d.buyer_name,
           d.status,
           d.currency,
-          COALESCE(SUM(di.quantity * di.unit_price - di.discount), 0)::float AS total_amount
+          ROUND(COALESCE(SUM(di.quantity * di.unit_price - di.discount), 0), 4)::float AS total_amount
         FROM documents d
         LEFT JOIN document_items di ON di.document_id = d.id AND di.is_deleted = 0
         WHERE d.is_deleted = 0 

@@ -8,7 +8,7 @@ import { asyncHandler } from '../middleware/asyncHandler.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { authorizePermission, userHasRoleOrPermission } from '../middleware/authorize.js';
 import { idempotency } from '../middleware/idempotency.js';
-import { decimalInput, storageDateParam, validate } from '../middleware/validate.js';
+import { decimalInput, enteredUnitFields, storageDateParam, validate } from '../middleware/validate.js';
 import { ItemConversionService } from '../services/documents/itemConversion/itemConversion.service.js';
 import { BACKDATE_PERMISSION } from '../services/inventory/stockMovementDate.js';
 
@@ -22,6 +22,7 @@ const line = z.object({
   itemId: z.coerce.number({ error: 'کالای هر ردیف را انتخاب کنید' }).int().positive('کالای هر ردیف را انتخاب کنید'),
   quantity: positive('تعداد'),
   location: z.string().max(100).nullable().optional(),
+  ...enteredUnitFields,
 });
 
 const lines = <T extends z.ZodTypeAny>(side: ConversionSide, shape: T) => z.array(shape, { error: `بخش «${CONVERSION_SIDE_TITLES[side]}» خالی است` })

@@ -3,7 +3,7 @@ import { authenticateToken } from '../middleware/auth.js';
 import { authorizePermission, can, requirePermission, userHasRoleOrPermission } from '../middleware/authorize.js';
 import { BACKDATE_PERMISSION } from '../services/inventory/stockMovementDate.js';
 import { z } from 'zod';
-import { validate, paramsIdSchema, numericIdString, decimalInput, decimalNumberBounds, storageDateParam } from '../middleware/validate.js';
+import { validate, paramsIdSchema, numericIdString, decimalInput, decimalNumberBounds, enteredUnitFields, storageDateParam } from '../middleware/validate.js';
 import { fin } from '../lib/financialDecimal.js';
 import { InventoryIntegrityService } from '../services/inventory/inventoryIntegrity.service.js';
 import { ItemsService } from '../services/items.service.js';
@@ -78,7 +78,8 @@ export const transferStockSchema = z.object({
       .transform(v => fin(v as string).toNumber()),
     date: z.string().min(1, 'تاریخ انتقال الزامی است').optional(),
     refNumber: z.string().optional(),
-    notes: z.string().optional()
+    notes: z.string().optional(),
+    ...enteredUnitFields,
   }).superRefine((data, ctx) => {
     if (data.fromLocation.trim() === data.toLocation.trim()) {
       ctx.addIssue({

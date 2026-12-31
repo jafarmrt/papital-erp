@@ -7,6 +7,8 @@ import { JalaliDateInput } from './common/JalaliDateInput';
 import { PICK_LIST_URLS } from '../lib/permissions/pickLists';
 import { refNumberToSend } from '../lib/documents/documentRefRules';
 import { DecimalInput } from './common/DecimalInput';
+import { MainQuantityNote, UnitChoice } from './common/UnitChoice';
+import { enteredUnitFields, mainQuantityOf, secondUnitOf } from '../lib/units/secondUnit';
 import { DialogLayer } from './common/DialogLayer';
 import { useAskBeforeClose } from '../hooks/useAskBeforeClose';
 import { useWarehousesQuery, type WarehouseItem } from '../hooks/queries/useSettingsQueries';
@@ -55,6 +57,8 @@ export default function WarehouseTransferModal({
   const [fromLocation, setFromLocation] = useState<string>('');
   const [toLocation, setToLocation] = useState<string>('');
   const [quantity, setQuantity] = useState<string>('');
+  // v12 (request 7): the second unit of the item when the quantity is typed in it
+  const [enteredUnit, setEnteredUnit] = useState('');
   // v7.0.136 (TD-232): امروز در منطقه زمانی کسب‌وکار (نه UTC) و انتخاب با تقویم شمسی؛ مقدار ISO می‌ماند
   const [date, setDate] = useState<string>(() => toStorageDate(getTodayJalaliDate()) || '');
   const [refNumber, setRefNumber] = useState<string>('');
@@ -125,8 +129,8 @@ export default function WarehouseTransferModal({
       setErrorMsg('مقدار انتقال باید یک عدد مثبت باشد.');
       return;
     }
-    if (numQty > availableSourceStock) {
-      setErrorMsg(`موجودی انبار مبدا کافی نیست! حداکثر موجودی قابل انتقال: ${availableSourceStock} ${selectedItem?.unit}`);
+    if (mainQuantityOf(selectedItem, numQty, enteredUnit, availableSourceStock) > availableSourceStock) {
+      setErrorMsg(`موجودی انبار مبدا کافی نیست! حداکثر موجودی قابل انتقال: ${formatPersianNumber(availableSourceStock)} ${selectedItem?.unit}`);
       return;
     }
 
@@ -140,6 +144,7 @@ export default function WarehouseTransferModal({
           fromLocation,
           toLocation,
           quantity: numQty,
+          ...enteredUnitFields(selectedItem, enteredUnit),
           date,
           refNumber: refNumberToSend('transfer', refNumber, suggestedRef),
           notes
@@ -160,7 +165,7 @@ export default function WarehouseTransferModal({
     }
   };
 
-  const close = useAskBeforeClose(onClose, [pickedItem?.id, fromLocation, toLocation, quantity, date, refNumber, notes], { open: isOpen && !successMsg });
+  const close = useAskBeforeClose(onClose, [pickedItem?.id, fromLocation, toLocation, quantity, enteredUnit, date, refNumber, notes], { open: isOpen && !successMsg });
   if (!isOpen) return null;
 
   return (
@@ -225,7 +230,7 @@ export default function WarehouseTransferModal({
                   maxResults={20}
                   value={selectedItemId || ''}
                   valueLabel={selectedItem ? transferItemOption(selectedItem).label : undefined}
-                  onChange={(val, raw) => setSelectedItem(Number(val) && raw ? raw as TransferPickItem : null)}
+                  onChange={(val, raw) => { setSelectedItem(Number(val) && raw ? raw as TransferPickItem : null); setEnteredUnit(''); }}
                   placeholder="جست‌وجو و انتخاب کالا..."
                 />
               </div>
@@ -331,12 +336,14 @@ export default function WarehouseTransferModal({
                       onValueChange={(v) => setQuantity(v)}
                       className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold outline-none focus:ring-2 focus:ring-blue-500"
                     />
-                    {selectedItem?.unit && (
+                    {selectedItem?.unit && !secondUnitOf(selectedItem) && (
                       <span className="absolute left-3 top-2.5 text-xs text-slate-400 font-medium">
                         {selectedItem.unit}
                       </span>
                     )}
                   </div>
+                  {secondUnitOf(selectedItem) && <UnitChoice item={selectedItem} value={enteredUnit} onChange={setEnteredUnit} className="mt-1.5 w-full" />}
+                  <MainQuantityNote item={selectedItem} quantity={parseCleanNumber(quantity, 0)} enteredUnit={enteredUnit} held={availableSourceStock} className="mt-1" />
                 </div>
 
                 <div>

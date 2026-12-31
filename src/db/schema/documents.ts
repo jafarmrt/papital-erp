@@ -4,7 +4,7 @@ import type { FinancialAttachment } from '../../types';
 import type { OrderPriceApproval } from '../../lib/procurement/orderPriceLimit';
 import type { ConversionSide } from '../../lib/documents/itemConversion';
 import { registerColumnRef, baseRelations } from './baseRelations';
-import { moneyNumeric } from './moneyColumn';
+import { moneyNumeric, unitPriceNumeric } from './moneyColumn';
 
 export const documents = pgTable('documents', {
   id: serial('id').primaryKey(),
@@ -120,7 +120,7 @@ export const documentItems = pgTable('document_items', {
   documentId: integer('document_id').notNull().references(() => documents.id),
   itemId: integer('item_id').notNull().references(baseRelations.itemsId),
   quantity: numeric('quantity', { precision: 18, scale: 4, mode: 'number' }).notNull(),
-  unitPrice: moneyNumeric('unit_price').default(sql`0`),
+  unitPrice: unitPriceNumeric('unit_price').default(sql`0`),
   discount: moneyNumeric('discount').default(sql`0`),
   location: text('location').default('main'),
   isDeleted: integer('is_deleted').default(0),
@@ -130,7 +130,13 @@ export const documentItems = pgTable('document_items', {
   voidCounted: integer('void_counted').notNull().default(0),
   /** v12: on a line of a conversion, whether its goods were consumed (`out`) or made (`in`); NULL on every other document */
   conversionSide: text('conversion_side').$type<ConversionSide>(),
+  // v12 (request 7): what the user wrote in the second unit of the item, and the ratio of that day; NULL for the main unit.
+  // `quantity` and `unit_price` are always in the main unit
+  enteredQuantity: numeric('entered_quantity', { precision: 18, scale: 4, mode: 'number' }),
+  enteredUnit: text('entered_unit'),
+  enteredRatio: numeric('entered_ratio', { precision: 24, scale: 12, mode: 'number' }),
 }, (table) => ({
+  chk_entered_unit: check('chk_document_items_entered_unit', sql`(${table.enteredUnit} IS NULL AND ${table.enteredQuantity} IS NULL AND ${table.enteredRatio} IS NULL) OR (${table.enteredUnit} IS NOT NULL AND btrim(${table.enteredUnit}) <> '' AND ${table.enteredQuantity} IS NOT NULL AND ${table.enteredQuantity} >= 0 AND ${table.enteredRatio} IS NOT NULL AND ${table.enteredRatio} > 0)`),
   chk_conversion_side: check('chk_document_items_conversion_side', sql`${table.conversionSide} IS NULL OR ${table.conversionSide} IN ('out', 'in')`),
   chk_void_counted: check('chk_document_items_void_counted', sql`${table.voidCounted} IN (0, 1)`),
   chk_donated: check('chk_document_items_donated', sql`${table.donated} IN (0, 1)`),
