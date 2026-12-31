@@ -43,7 +43,7 @@ export function InvoiceListRow({ doc, actions }: { doc: InvoiceListDocument; act
           {formatPersianCode(doc.ref_number)}
         </span>
         {doc.paperNumber && (
-          <span className="mt-1 block whitespace-nowrap text-[11px] text-slate-600" title={PAPER_NUMBER_LABEL}>
+          <span className="mt-1 block max-w-32 truncate text-[11px] text-slate-600" title={`${PAPER_NUMBER_LABEL}: ${formatPersianCode(doc.paperNumber)}`}>
             کاغذی: <span className="font-mono" dir="ltr">{formatPersianCode(doc.paperNumber)}</span>
           </span>
         )}

@@ -160,7 +160,7 @@ describe('the number of the paper invoice', () => {
     expect(['invoice', 'proforma', 'receipt', 'return', undefined].map(takesPaperNumber)).toEqual([true, true, false, false, false]);
     expect(cleanPaperNumber(' الف-۱۲۳ ')).toBe('الف-123');
     // marks that no one sees make no number and no second one
-    expect([cleanPaperNumber('\u200c'), cleanPaperNumber('\u200f\u200e'), cleanPaperNumber('\u200f12\u200c0')]).toEqual(['', '', '120']);
+    expect([cleanPaperNumber('\u200c'), cleanPaperNumber('\u200f\u200e\u061c'), cleanPaperNumber('\u200f12\u200c0')]).toEqual(['', '', '120']);
     expect(cleanPaperNumber('سری\u200cب 5')).toBe('سری\u200cب 5');
   });
 
@@ -194,7 +194,7 @@ describe('the number of the paper invoice', () => {
 
   it('is on the row of the list and on the print', () => {
     renderWithQuery(<table><tbody><InvoiceListRow doc={{ ...invoice, paperNumber: '77' }} actions={{ access: {} } as InvoiceListActions} /></tbody></table>);
-    expect(screen.getByTitle('شماره فاکتور کاغذی').textContent).toContain('۷۷');
+    expect(screen.getByTitle('شماره فاکتور کاغذی: ۷۷').textContent).toContain('۷۷');
     cleanup();
     fetchJson.mockResolvedValue([]);
     renderWithQuery(<InvoicePrintView printedDoc={{ ...invoice, paperNumber: '77', items: [] }} />);
@@ -212,6 +212,8 @@ describe('the account of a quick settlement', () => {
   it('goes with the chosen way of paying, also for the next document', async () => {
     const accounts = [{ id: 1, title: 'بانک الف', type: 'bank', code: '11' }, { id: 2, title: 'بانک ب', type: 'bank', code: '12' }, { id: 3, title: 'دستگاه', type: 'pos', code: '13' }];
     expect([accountForMethod(accounts, 'IRR', 'pos', 1), accountForMethod(accounts, 'IRR', 'bank_transfer', 2), accountForMethod(accounts, 'IRR', 'cash', 2)]).toEqual([3, 2, 2]);
+    // without a card reader, the cash box of the way chosen before does not stay
+    expect(accountForMethod([{ id: 5, type: 'cash' }, { id: 6, type: 'bank' }], 'IRR', 'pos', 5)).toBe(6);
     fetchJson.mockImplementation((url: string) => Promise.resolve(url === '/accounting/bank-accounts/options' ? accounts : { success: true }));
     const settlement = (doc: { id: number } | null) => (
       <QueryClientProvider client={client}><InvoiceSettlementModal isOpen={doc !== null} onClose={vi.fn()} onSuccess={vi.fn()} document={doc && { ...doc, type: 'invoice', ref_number: 'INV', currency: 'IRR', payableAmount: 1_000, remainingAmount: 1_000 } as never} /></QueryClientProvider>

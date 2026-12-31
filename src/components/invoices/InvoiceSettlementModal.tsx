@@ -145,7 +145,7 @@ export const InvoiceSettlementModal: React.FC<InvoiceSettlementModalProps> = ({
   useEffect(() => {
     if (!doc || !accounts || !defaultAccountPending.current) return;
     defaultAccountPending.current = false;
-    // v9.0.345 (TD-802): پیش‌فرض از حساب‌های هم‌ارز فاکتور ، هم‌نوع روش انتخابی
+    // v9.0.345 (TD-802): پیش‌فرض از حساب‌های هم‌ارز فاکتور، هم‌نوع روش انتخابی
     setSelectedAccountId(defaultSettlementAccountId(accounts, paysRial ? 'IRR' : doc.currency || 'IRR', method));
   }, [doc, accounts, paysRial, method]);
 

@@ -30,10 +30,13 @@ export function defaultSettlementAccountId(accounts: readonly SettlementAccountC
   return preferred ? preferred.id : '';
 }
 
-/** Another way of paying takes an account of its own kind; a chosen account of that kind stays, and so does any when there is none */
+/** Another way of paying takes an account of its own kind; a chosen account of that kind stays. With none of that kind a bank account stays, and a cash box or card reader gives way to the form's first choice */
 export function accountForMethod(accounts: readonly SettlementAccountChoice[], currency: string, method: SettlementMethod, chosen: number | ''): number | '' {
   const ofMethod = settlementAccountsFor(accounts, currency).filter(account => account.type === ACCOUNT_TYPE_OF[method]);
-  return ofMethod.length === 0 || ofMethod.some(account => account.id === chosen) ? chosen : ofMethod[0].id;
+  if (ofMethod.some(account => account.id === chosen)) return chosen;
+  if (ofMethod.length > 0) return ofMethod[0].id;
+  const kept = accounts.find(account => account.id === chosen);
+  return kept && kept.type !== 'cash' && kept.type !== 'pos' ? chosen : defaultSettlementAccountId(accounts, currency, method);
 }
 
 /**
