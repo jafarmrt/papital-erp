@@ -13,8 +13,13 @@ export const TREASURY_IMPORT_MAX_ROWS = 250;
  * What one Excel row becomes: a receipt or payment of the treasury form, a transfer between two of our accounts, a
  * payment of the payslips of a colleague (wages are paid only through a payslip), or (tool 4) an expense a colleague paid
  * from their own pocket («هزینهٔ پرداختی همکار»: no account of ours moves, `bankAccountId` is 0).
+ * Request 20, no account of ours moves either: a purchase on credit with no warehouse receipt («خرید نسیه»), and goods of a
+ * supplier a colleague paid themselves, which settle the receipt their number names.
  */
-export type TreasuryImportKind = 'receipt' | 'payment' | 'transfer' | 'payslip' | 'colleague_expense';
+export type TreasuryImportKind = 'receipt' | 'payment' | 'transfer' | 'payslip' | 'colleague_expense' | 'credit_purchase' | 'colleague_purchase';
+
+/** The kinds that move no account of ours (`bankAccountId` 0) */
+export const NO_BANK_KINDS: readonly TreasuryImportKind[] = ['colleague_expense', 'credit_purchase', 'colleague_purchase'];
 
 export type TreasuryImportPartyType = 'customer' | 'supplier' | 'personnel' | 'other';
 
@@ -44,9 +49,9 @@ export interface TreasuryImportRow {
    * an invoice that cannot be read or is not in the app). On any other rial row the cell is not read
    */
   rate?: string | null;
-  /** party «other», a colleague's `other`, and the expense account of a `colleague_expense` */
+  /** party «other», a colleague's `other`, and the account of a `colleague_expense` or `credit_purchase` */
   contraAccountId?: number | null;
-  /** payslip: the colleague whose payslips are paid; colleague_expense: the colleague who paid */
+  /** payslip: the colleague whose payslips are paid; colleague_expense and colleague_purchase: the colleague who paid */
   personnelId?: number | null;
   /** the Excel reference or invoice number (شماره مرجع-فاکتور), kept in the description */
   invoiceRef?: string;
@@ -65,6 +70,8 @@ export interface TreasuryImportRow {
    * the purchase receipts the warehouse import recorded with that number first; a number with no receipt waits for the user (`receiptAwaited`)
    */
   purchaseRef?: string;
+  /** request 20: an expense row whose «طرف حساب» is a supplier; with the number of a purchase on credit, the preview asks whether it is that debt's payment */
+  namedSupplierId?: number | null;
   /** the user has seen that this row looks like one already recorded and wants it recorded again */
   duplicateAccepted?: boolean;
   /**
@@ -102,7 +109,7 @@ export interface TreasuryImportRowOutcome {
   /** the numbers of what the row made (treasury numbers), on a posted import; placeholders on a preview are not sent */
   created?: string[];
   /** the documents a receipt or payment settled: reference number and amount, in the documents' currency */
-  settled?: Array<{ refNumber: string; amount: number; currency: string }>;
+  settled?: Array<{ refNumber: string; amount: number; currency: string; /** `refNumber` says it is a purchase on credit */ creditPurchase?: boolean }>;
   /** rials that name a euro invoice: what they settle, at the row's «نرخ تسعیر» (rials per unit); decimal text */
   settlement?: { currency: string; rate: string; amount: string };
   /** an accepted row's remark, in Persian: what a customer's named invoice did not take, or that it is dated after the money */
@@ -147,11 +154,11 @@ export interface TreasuryImportResult {
   accounts: TreasuryImportAccountDays[];
 }
 
-const KIND_ORDER: Record<TreasuryImportKind, number> = { receipt: 0, transfer: 1, payment: 2, colleague_expense: 2, payslip: 3 };
+const KIND_ORDER: Record<TreasuryImportKind, number> = { receipt: 0, transfer: 1, credit_purchase: 1, payment: 2, colleague_expense: 2, colleague_purchase: 2, payslip: 3 };
 
 /**
  * The order rows are posted in: by day, and within a day money in first, then transfers, then money out, then the Excel
- * order. The Excel sheets are not in date order, and an account must not go below zero on a day it ends above zero.
+ * order; a purchase on credit comes before the payments of its day. The Excel sheets are not in date order, and an account must not go below zero on a day it ends above zero.
  */
 export function treasuryImportOrder<T extends { isoDate: string; row: Pick<TreasuryImportRow, 'kind' | 'rowNo' | 'sheet'> }>(rows: T[]): T[] {
   return [...rows].sort((a, b) => {
@@ -182,6 +189,6 @@ export function treasuryImportDuplicateKey(
   row: Pick<TreasuryImportRow, 'kind' | 'bankAccountId' | 'toBankAccountId' | 'amount' | 'partyName' | 'personnelId'>,
   normalizedAmount: string,
 ): string {
-  const party = row.kind === 'payslip' || row.kind === 'colleague_expense' ? `p${row.personnelId ?? ''}` : (row.partyName ?? '').trim();
+  const party = row.kind === 'payslip' || row.kind === 'colleague_expense' || row.kind === 'colleague_purchase' ? `p${row.personnelId ?? ''}` : (row.partyName ?? '').trim();
   return [isoDate, row.kind, row.bankAccountId, row.toBankAccountId ?? '', normalizedAmount, party].join('|');
 }

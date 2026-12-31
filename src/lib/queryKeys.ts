@@ -137,6 +137,9 @@ export const QUERY_KEYS = {
     pettyCashLines: (id: number) => ['accounting', 'treasury', 'petty-cash-lines', id] as const,
     /** v12 request 18: under `treasury`, so every treasury change reads the waiting advances again */
     purchaseAdvances: () => ['accounting', 'treasury', 'purchase-advances'] as const,
+    /** v12 request 20: under `treasury` too, so a payment put on a purchase on credit shows in its list */
+    creditPurchases: () => ['accounting', 'treasury', 'credit-purchases'] as const,
+    purchaseAccounts: () => ['accounting', 'treasury', 'purchase-accounts'] as const,
     colleagueExpenses: () => ['accounting', 'treasury', 'colleague-expenses'] as const,
     /** 10.3 (ARCH review finding 3): who has approved insurance or tax in a Jalali month, and what each one still owes (statutory remittance form) */
     statutoryRemittanceOptions: (kind: string, year: number, month: number) => ['accounting', 'treasury', 'statutory-remittance-options', kind, year, month] as const,

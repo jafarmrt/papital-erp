@@ -17,7 +17,7 @@ import { resolveTreasuryWriteDate } from './treasuryDate.js';
 import { TreasuryTransactionService } from './treasuryTransaction.service.js';
 import { lockTreasuryBankRow, postTreasuryRow } from './treasuryPosting.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
-import { EXPENSE_ACCOUNT_TYPES, expenseLineDetail, projectTitleOf, resolveExpenseProjects } from './expenseProject.js';
+import { EXPENSE_ACCOUNT_TYPES, expenseLineDetail, isFixedAssetAccount, projectTitleOf, resolveExpenseProjects } from './expenseProject.js';
 
 /**
  * v10.1.32 (D-16، تصمیم مالک محصول ت۳۰ «متغیر»): صورت‌هزینه تنخواه‌گردان. یک پرداخت خزانه از حساب تنخواه (نوع
@@ -47,14 +47,17 @@ export interface PettyCashExpenseInput {
 
 export type PettyCashExpenseResult = TreasuryTransaction & { lines: PettyCashExpenseLine[] };
 
-/** حساب‌هایی که فرم صورت‌هزینه (و «هزینهٔ پرداختی همکار») پیشنهاد می‌دهد: سرفصل طرف مقابل مجاز، از نوع هزینه و بی زیرحساب فعال (قابل ثبت) */
+/** حساب‌هایی که فرم صورت‌هزینه پیشنهاد می‌دهد: سرفصل طرف مقابل مجاز، از نوع هزینه و بی زیرحساب فعال (قابل ثبت) */
 export function pettyCashExpenseAccounts(): Promise<ContraAccountOption[]> {
-  return expenseAccountsWith(orm);
+  return postableAccounts(orm, isExpenseOption);
 }
 
-async function expenseAccountsWith(executor: DbExecutor): Promise<ContraAccountOption[]> {
-  const options = (await choosableContraAccounts(executor))
-    .filter(a => (PETTY_CASH_EXPENSE_ACCOUNT_TYPES as readonly string[]).includes(a.accountType));
+type AccountRule = (account: ContraAccountOption) => boolean;
+const isExpenseOption: AccountRule = a => (PETTY_CASH_EXPENSE_ACCOUNT_TYPES as readonly string[]).includes(a.accountType);
+const isPurchaseAccount: AccountRule = a => isExpenseOption(a) || isFixedAssetAccount(a);
+
+async function postableAccounts(executor: DbExecutor, accepts: AccountRule): Promise<ContraAccountOption[]> {
+  const options = (await choosableContraAccounts(executor)).filter(accepts);
   if (options.length === 0) return [];
   const parents = new Set((await executor.select({ parentId: accounts.parentId }).from(accounts)
     .where(and(inArray(accounts.parentId, options.map(a => a.id)), eq(accounts.isDeleted, 0), eq(accounts.isActive, 1)))
@@ -62,18 +65,30 @@ async function expenseAccountsWith(executor: DbExecutor): Promise<ContraAccountO
   return options.filter(a => !parents.has(a.id));
 }
 
-export async function assertExpenseAccounts(tx: DbExecutor, accountIds: number[]): Promise<Map<number, { code: string; name: string }>> {
+/**
+ * v12 request 20: what a colleague's own money or a purchase on credit may buy: an expense or cost account, or a fixed asset
+ * (`isFixedAssetAccount`). The control accounts (bank, inventory, a party's) are refused as on a petty cash statement.
+ */
+export function purchaseAccounts(): Promise<ContraAccountOption[]> {
+  return postableAccounts(orm, isPurchaseAccount);
+}
+
+export function assertPurchaseAccounts(tx: DbExecutor, accountIds: number[]): Promise<Map<number, ContraAccountOption>> {
+  return assertAccountsOf(tx, accountIds, isPurchaseAccount, 'این خرید فقط روی حساب هزینه، بهای تمام‌شده یا دارایی ثابت ثبت می‌شود؛ حساب‌های دریافتنی، پرداختنی، چک، موجودی کالا و خزانه پذیرفته نمی‌شوند.');
+}
+
+export function assertExpenseAccounts(tx: DbExecutor, accountIds: number[]): Promise<Map<number, ContraAccountOption>> {
+  return assertAccountsOf(tx, accountIds, isExpenseOption, 'ردیف صورت‌هزینه فقط روی حساب هزینه یا بهای تمام‌شده ثبت می‌شود؛ حساب‌های دریافتنی، پرداختنی، چک، موجودی کالا و خزانه پذیرفته نمی‌شوند.');
+}
+
+async function assertAccountsOf(tx: DbExecutor, accountIds: number[], accepts: AccountRule, message: string): Promise<Map<number, ContraAccountOption>> {
   // قفل اشتراکی حساب‌ها مانند سند دستی؛ فهرست مجاز فقط حساب‌های معین فعال هزینه‌ای بی زیرحساب فعال (قابل ثبت) را دارد
   await tx.select({ id: accounts.id }).from(accounts)
     .where(inArray(accounts.id, [...new Set(accountIds)])).orderBy(asc(accounts.id)).for('share');
-  const allowed = new Map((await expenseAccountsWith(tx)).map(a => [a.id, { code: a.code, name: a.name }]));
+  const allowed = new Map((await postableAccounts(tx, accepts)).map(a => [a.id, a]));
   const refused = [...new Set(accountIds)].filter(id => !allowed.has(id));
   if (refused.length > 0) {
-    throw new ValidationError(
-      'ردیف صورت‌هزینه فقط روی حساب هزینه یا بهای تمام‌شده ثبت می‌شود؛ حساب‌های دریافتنی، پرداختنی، چک، موجودی کالا و خزانه پذیرفته نمی‌شوند.',
-      { accountIds: refused },
-      ACCOUNT_INVALID,
-    );
+    throw new ValidationError(message, { accountIds: refused }, ACCOUNT_INVALID);
   }
   return allowed;
 }

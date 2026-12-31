@@ -18,6 +18,8 @@ export const VOUCHER_REFERENCE_MODULE_LABELS: Readonly<Record<string, string>> =
   purchase_correction: 'اصلاح بها',
   purchase_cost: 'هزینهٔ خرید',
   opening_correction: 'اصلاح بهای موجودی اولیه',
+  credit_purchase: 'خرید نسیه',
+  colleague_expense: 'هزینهٔ پرداختی همکار',
 };
 
 export function voucherReferenceModuleLabel(referenceModule: string | null | undefined): string {

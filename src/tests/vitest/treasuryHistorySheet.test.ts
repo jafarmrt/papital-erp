@@ -159,7 +159,8 @@ describe('treasury history import sheets', () => {
       status: 'ready', row: { kind: 'colleague_expense', bankAccountId: 0, personnelId: 8, contraAccountId: 75, partyName: 'تاکسی', invoiceRef: '8' },
     });
     expect(resolveTreasuryRow(own[1], paidBy).status).toBe('unresolved');
-    expect(resolveTreasuryRow(own[2], paidBy).status).toBe('unresolved');
+    // request 20: materials are not an expense of the colleague's; they settle the receipt of their number
+    expect(resolveTreasuryRow(own[2], paidBy)).toMatchObject({ status: 'ready', row: { kind: 'colleague_purchase', personnelId: 8, partyType: 'supplier', partyId: 40, purchaseRef: '' } });
     // a colleague is never the account of a money move
     const move = parseTreasurySheet('دریافت و پرداخت', [MOVES_HEADER, ['1405-02-07', 1405, 2, 7, '', 'پرداخت', 'همکار دو', 'باربری', '1000', '', '', '']]);
     expect(resolveTreasuryRow(move[0], paidBy).status).toBe('unresolved');
@@ -168,6 +169,35 @@ describe('treasury history import sheets', () => {
     expect(guessPersonnelUse(pay[0])).toBe('colleague_account');
     expect(resolveTreasuryRow(pay[0], mapping)).toMatchObject({ status: 'ready', row: { kind: 'payment', partyType: 'personnel', partyId: 7, purpose: 'colleague_account' } });
     expect(resolveTreasuryRow(pay[0], mapping, { uses: { [rowKey(pay[0])]: 'other' } })).toMatchObject({ status: 'unresolved', personnel: true });
+  });
+
+  it('reads an expense whose account is the supplier as a purchase on credit, and refuses materials, another party and a money move (request 20)', () => {
+    const rows = parseTreasurySheet('هزینه‌ها', [
+      EXPENSES_HEADER,
+      ['1405-02-07', 1405, 2, 7, '', '۱۲', 'حمل و نقل', 'پروژه', '', '400000', 'فروشگاه رنگ', 'کرایه'],
+      ['1405-02-07', 1405, 2, 7, '', '12', 'حمل و نقل', 'پروژه', 'فروشگاه رنگ', '400000', 'فروشگاه رنگ', 'کرایه'],
+      ['1405-02-08', 1405, 2, 8, '', '12', 'هزینه مواداولیه', 'پروژه', 'فروشگاه رنگ', '1000', 'فروشگاه رنگ', ''],
+      ['1405-02-08', 1405, 2, 8, '', '12', 'حمل و نقل', 'پروژه', 'باربری', '1000', 'فروشگاه رنگ', ''],
+      ['1405-02-08', 1405, 2, 8, '', '12', 'حمل و نقل', 'پروژه نو', 'فروشگاه رنگ', '1000', 'فروشگاه رنگ', ''],
+    ]);
+    const onCredit: TreasuryImportMapping = { ...mapping, banks: { ...mapping.banks, 'فروشگاه رنگ': { kind: 'supplier', partyId: 40, name: 'فروشگاه رنگ' } } };
+    const read = rows.map(row => resolveTreasuryRow(row, onCredit));
+    const want = { status: 'ready', row: { kind: 'credit_purchase', bankAccountId: 0, partyType: 'supplier', partyId: 40, contraAccountId: 75, projectId: 5 } };
+    expect(read[0]).toMatchObject(want);
+    expect(read[1]).toMatchObject(want);
+    expect(read.slice(2).map(r => r.status)).toEqual(['unresolved', 'unresolved', 'unresolved']);
+    const move = parseTreasurySheet('دریافت و پرداخت', [MOVES_HEADER, ['1405-02-07', 1405, 2, 7, '', 'پرداخت', 'فروشگاه رنگ', 'فروشگاه رنگ', '1000', '', '', '']]);
+    expect(resolveTreasuryRow(move[0], onCredit).status).toBe('unresolved');
+    // a party spelt another way than its supplier is asked for, and once mapped to the same supplier the row is ready
+    expect(unmappedNames(rows, onCredit).parties).toEqual(['باربری']);
+    // as the window lists every name, mapped or not
+    expect(unmappedNames(rows, { ...onCredit, banks: {}, parties: {} }, onCredit.banks).parties).toEqual(['فروشگاه رنگ', 'باربری']);
+    const spelt = resolveTreasuryRow(rows[3], { ...onCredit, parties: { ...onCredit.parties, 'باربری': { kind: 'supplier', partyId: 40, name: 'فروشگاه رنگ' } } });
+    expect(spelt).toMatchObject(want);
+    // the purchase is known by its supplier, not by the payment of the same day and amount
+    const bank = resolveTreasuryRow(rows[1], { ...onCredit, banks: { 'فروشگاه رنگ': { kind: 'bank', bankAccountId: 1 } } });
+    if (read[1].status !== 'ready' || bank.status !== 'ready') throw new Error('both rows must be ready');
+    expect(treasuryImportDuplicateKey('2026-04-27', read[1].row, '400000')).not.toBe(treasuryImportDuplicateKey('2026-04-27', bank.row, '400000'));
   });
 
   it('maps each cost centre once to a project or none, and holds back an expense whose cost centre is not mapped (tool 5)', () => {

@@ -56,17 +56,26 @@ export class TreasuryTransactionService {
     return VoucherService.createJournalVoucher({ ...data, voucherType: 'treasury', referenceModule: 'treasury' }, txEngine);
   }
 
-  /** v11 (tool 4): the draft voucher of an expense a colleague paid from their own pocket (`colleagueExpense.service.ts`) */
-  static createColleagueExpenseVoucher(
+  /**
+   * The draft voucher of a debt with no treasury row: an expense a colleague paid from their own pocket (v11, tool 4,
+   * `colleagueExpense.service.ts`) or a purchase on credit (v12 request 20, `creditPurchase.service.ts`)
+   */
+  static createDebtVoucher(
+    referenceModule: 'colleague_expense' | 'credit_purchase',
     data: Omit<Parameters<typeof VoucherService.createJournalVoucher>[0], 'voucherType' | 'referenceModule'>,
     txEngine: DbExecutor,
   ) {
-    return VoucherService.createJournalVoucher({ ...data, voucherType: 'general', referenceModule: 'colleague_expense' }, txEngine);
+    return VoucherService.createJournalVoucher({ ...data, voucherType: 'general', referenceModule }, txEngine);
   }
 
-  /** v11 (tool 4): a voided colleague expense takes its voucher off: a draft is soft-deleted, an approved one reversed */
-  static voidColleagueExpenseVoucher(params: Parameters<typeof VoucherService.voidSourceVoucher>[0]) {
+  /** A voided colleague expense or credit purchase takes its voucher off: a draft is soft-deleted, an approved one reversed */
+  static voidDebtVoucher(params: Parameters<typeof VoucherService.voidSourceVoucher>[0]) {
     return VoucherService.voidSourceVoucher(params);
+  }
+
+  /** v12 request 20: the account a supplier's debt sits on (mapped, 3001) */
+  static supplierPayableAccount(tx: DbExecutor) {
+    return AccountMappingService.getTradePayablesAccount(tx);
   }
 
   /** v11 (tool 4): each colleague's running account (mapped, 3208) */

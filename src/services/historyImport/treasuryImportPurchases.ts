@@ -2,10 +2,13 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
 import { documents, historyImportPurchaseRefs } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
-import { purchaseRefKeys } from '../../lib/historyImport/purchaseRef.js';
+import { fin, type FinancialDecimal } from '../../lib/financialDecimal.js';
+import { purchaseRefKeys } from '../../lib/treasury/purchaseRef.js';
+import type { SettlementTarget } from '../../lib/treasury/settlementAllocation.js';
 import { awaitedReceiptKey, type TreasuryImportRow, type TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { toPersianDigits } from '../../utils.js';
-import { liveNumberedReceipt } from '../accounting/treasury/purchaseAdvances.js';
+import { creditPurchasesOf } from '../accounting/treasury/creditPurchaseSettlement.js';
+import { freePaymentsOfNumbers, liveNumberedReceipt } from '../accounting/treasury/purchaseAdvances.js';
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 
 /**
@@ -14,7 +17,7 @@ import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmo
  */
 
 /** The live purchase receipts the stock import recorded for a supplier and one supplier invoice number, oldest first, whatever their day */
-async function purchaseReceiptsOfRef(tx: DbExecutor, supplierId: number, key: string): Promise<number[]> {
+export async function purchaseReceiptsOfRef(tx: DbExecutor, supplierId: number, key: string): Promise<number[]> {
   const found = await tx.select({ id: documents.id }).from(historyImportPurchaseRefs)
     .innerJoin(documents, eq(documents.id, historyImportPurchaseRefs.documentId))
     .where(and(
@@ -47,8 +50,8 @@ async function anyLeftToPay(tx: DbExecutor, ids: number[]): Promise<boolean> {
 }
 
 /** A supplier payment names a purchase whose receipts are already paid in full (tool 6). */
-function paidPurchaseRef(key: string): ValidationError {
-  return new ValidationError(`رسید خرید با «شماره فاکتور مرجع» ${toPersianDigits(key)} از این تأمین‌کننده پیش‌تر کامل پرداخت شده است؛ اگر این ردیف پرداخت دوباره یا پرداخت خرید دیگری است، عدد ستون «شماره مرجع-فاکتور» آن را درست کنید یا پاک کنید تا از قدیمی‌ترین بدهی این تأمین‌کننده کم شود.`, undefined, 'HISTORY_IMPORT_PURCHASE_REF_PAID');
+function paidPurchaseRef(key: string, hint = ''): ValidationError {
+  return new ValidationError(`خرید با «شماره فاکتور مرجع» ${toPersianDigits(key)} از این تأمین‌کننده پیش‌تر کامل پرداخت شده است؛ اگر این ردیف پرداخت دوباره یا پرداخت خرید دیگری است، عدد ستون «شماره مرجع-فاکتور» آن را درست کنید یا پاک کنید تا از قدیمی‌ترین بدهی این تأمین‌کننده کم شود.${hint}`, undefined, 'HISTORY_IMPORT_PURCHASE_REF_PAID');
 }
 
 /** Of these documents, the purchase receipts that carry a supplier invoice number of the stock import (tool 6). */
@@ -59,8 +62,75 @@ export async function receiptsWithPurchaseRef(tx: DbExecutor, ids: number[]): Pr
   return new Set(found.map(f => Number(f.id)));
 }
 
-/** The purchases a payment row names: every number of its cell, the receipts they name in the cell's order, and the numbers with no receipt */
-export interface NamedPurchases { refs: string[]; receipts: number[]; missing: string[] }
+/** Goods and a purchase on credit may share one number (the freight of those goods), and a row that pays goods does not name the other */
+const OPEN_CREDIT_HINT = ' خرید نسیه‌ای با همین شماره از این تأمین‌کننده باز است؛ اگر این ردیف پرداخت آن است، آن را در «دریافت و پرداخت» بنویسید.';
+
+async function openCreditHint(tx: DbExecutor, supplierId: number, refs: readonly string[]): Promise<string> {
+  return (await creditPurchasesOf(tx, supplierId, { referenceKeys: refs })).some(c => c.remaining.greaterThan(0)) ? OPEN_CREDIT_HINT : '';
+}
+
+/**
+ * The purchases a payment row names: every number of its cell, what they name in the cell's order, the numbers no receipt has,
+ * and what the message about those adds. `reserved`: what stays on account for a purchase on credit later in the same file, after
+ * the first `credit` targets took theirs.
+ */
+export interface NamedPurchases { refs: string[]; targets: SettlementTarget[]; missing: string[]; hint: string; reserved?: { credit: number; amount: FinancialDecimal } }
+
+/** The live warehouse receipts these numbers name for a supplier; a number whose receipts are all paid in full is refused */
+export async function receiptsOfRefs(tx: DbExecutor, supplierId: number, refs: readonly string[]): Promise<NamedPurchases> {
+  const ids: number[] = [];
+  const missing: string[] = [];
+  for (const key of refs) {
+    const receipts = await purchaseReceiptsOfRef(tx, supplierId, key);
+    if (receipts.length === 0) missing.push(key);
+    // a named purchase already paid in full would push this payment onto other documents unnoticed
+    else if (!(await anyLeftToPay(tx, receipts))) throw paidPurchaseRef(key, await openCreditHint(tx, supplierId, [key]));
+    for (const id of receipts) if (!ids.includes(id)) ids.push(id);
+  }
+  return { refs: [...refs], targets: ids.map(documentId => ({ documentId })), missing, hint: await openCreditHint(tx, supplierId, missing) };
+}
+
+/** The purchases on credit of a file its rows have not come to yet, in the order they will be recorded */
+export class LaterCredit {
+  private readonly rows: Array<{ row: TreasuryImportRow; supplierId: number; keys: string[]; amount: string }>;
+
+  constructor(prepared: ReadonlyArray<{ row: TreasuryImportRow; amount: string }>) {
+    this.rows = prepared.filter(p => p.row.kind === 'credit_purchase').map(p => ({ row: p.row, supplierId: Number(p.row.partyId), keys: purchaseRefKeys(p.row.invoiceRef), amount: p.amount }));
+  }
+
+  /** the import has come to this row */
+  reach(row: TreasuryImportRow): void {
+    const at = this.rows.findIndex(r => r.row === row);
+    if (at >= 0) this.rows.splice(at, 1);
+  }
+
+  has(supplierId: number, key: string): boolean {
+    return this.rows.some(r => r.supplierId === supplierId && r.keys.includes(key));
+  }
+
+  /**
+   * What the later purchases will take from a payment of `money` on `day` with these numbers, when each is recorded: each takes the
+   * free money of its number's payments by their day (`settleCreditPurchaseFromPayments`); of one day, this one is the newest.
+   */
+  async neededFrom(tx: DbExecutor, supplierId: number, keys: readonly string[], money: FinancialDecimal, day: string): Promise<FinancialDecimal> {
+    const own = this.rows.filter(r => r.supplierId === supplierId);
+    const payment = { day, keys: [...keys], free: money };
+    const recorded = await freePaymentsOfNumbers(tx, supplierId, own.flatMap(r => r.keys));
+    const payments = [...recorded.filter(p => p.day <= day), payment, ...recorded.filter(p => p.day > day)];
+    for (const purchase of own) {
+      let owed = fin(purchase.amount);
+      for (const paid of payments.filter(p => p.keys.some(key => purchase.keys.includes(key)))) {
+        const part = paid.free.lessThan(owed) ? paid.free : owed;
+        paid.free = paid.free.subtract(part);
+        owed = owed.subtract(part);
+      }
+    }
+    return money.subtract(payment.free);
+  }
+}
+
+/** The money of a payment row and its day */
+interface DatedMoney { amount: string; isoDate: string }
 
 /**
  * One payment may pay several receipts («71+72»): they are settled in the cell's order, the oldest of a number first, also a
@@ -68,24 +138,45 @@ export interface NamedPurchases { refs: string[]; receipts: number[]; missing: s
  * has not come in: a rial payment then waits for the user's word on it (`receiptWait`); a payment of a foreign account
  * settles no purchase receipt, so it is refused.
  */
-export async function namedPurchases(tx: DbExecutor, row: TreasuryImportRow, accountCurrency: string): Promise<NamedPurchases | null> {
-  const refs = row.kind === 'payment' && row.partyType === 'supplier' && row.settleOldest ? purchaseRefKeys(row.purchaseRef) : [];
-  if (refs.length === 0 || !row.partyId) return null;
-  const receipts: number[] = [];
-  const missing: string[] = [];
-  for (const key of refs) {
-    const ofKey = await purchaseReceiptsOfRef(tx, row.partyId, key);
-    if (ofKey.length === 0) {
-      missing.push(key);
-      continue;
-    }
-    // a named purchase already paid in full would push this payment onto other documents unnoticed
-    if (!(await anyLeftToPay(tx, ofKey))) throw paidPurchaseRef(key);
-    for (const id of ofKey) if (!receipts.includes(id)) receipts.push(id);
-  }
-  if (missing.length > 0 && accountCurrency !== 'IRR') throw unknownPurchaseRef(missing);
-  return { refs, receipts, missing };
+export async function namedPurchases(tx: DbExecutor, row: TreasuryImportRow, accountCurrency: string, money: DatedMoney, later: LaterCredit): Promise<NamedPurchases | null> {
+  if (row.kind !== 'payment' || row.partyType !== 'supplier' || !row.settleOldest || !row.partyId) return null;
+  const refs = purchaseRefKeys(row.purchaseRef);
+  if (refs.length === 0) return accountCurrency === 'IRR' ? creditPurchasesOfReference(tx, row.partyId, row.invoiceRef, money, later) : null;
+  const named = await receiptsOfRefs(tx, row.partyId, refs);
+  if (named.missing.length > 0 && accountCurrency !== 'IRR') throw unknownPurchaseRef(named.missing);
+  return named;
 }
+
+/**
+ * Request 20: a supplier payment of «دریافت و پرداخت» whose «شماره مرجع-فاکتور» is the number of a purchase on credit settles that
+ * purchase first, then the receipts of the number. The same column also holds bank tracking numbers there, so a number that
+ * names no such purchase changes nothing.
+ * Money whose purchase comes later in the file stays on account up to what that purchase will still need: that row takes it.
+ */
+async function creditPurchasesOfReference(tx: DbExecutor, supplierId: number, reference: string | undefined, money: DatedMoney, later: LaterCredit): Promise<NamedPurchases | null> {
+  const refs = purchaseRefKeys(reference);
+  const recorded = await creditPurchasesOf(tx, supplierId, { referenceKeys: refs });
+  const receipts: number[] = [];
+  for (const key of refs) {
+    const ofKey = recorded.filter(c => c.purchase.referenceKey === key);
+    if (ofKey.length === 0 && !later.has(supplierId, key)) continue;
+    const goods = await purchaseReceiptsOfRef(tx, supplierId, key);
+    if (!later.has(supplierId, key) && !ofKey.some(c => c.remaining.greaterThan(0)) && !(await anyLeftToPay(tx, goods))) throw paidPurchaseRef(key);
+    receipts.push(...goods.filter(id => !receipts.includes(id)));
+  }
+  if (recorded.length === 0 && !refs.some(key => later.has(supplierId, key))) return null;
+  const owed = recorded.reduce((sum, c) => sum.add(c.remaining), fin(0));
+  const beyond = fin(money.amount).subtract(owed);
+  const kept = beyond.greaterThan(0) ? await later.neededFrom(tx, supplierId, refs, beyond, money.isoDate) : fin(0);
+  return {
+    refs, missing: [], hint: '',
+    targets: [...recorded.map(c => ({ creditPurchaseId: c.purchase.id })), ...receipts.map(documentId => ({ documentId }))],
+    ...(kept.greaterThan(0) ? { reserved: { credit: recorded.length, amount: kept } } : {}),
+  };
+}
+
+/** What the preview says of money that waits for a purchase on credit later in the file */
+export const LATER_CREDIT_NOTICE = 'خرید نسیهٔ همین شماره در این پرونده تاریخ دیرتری دارد؛ از این پول به اندازه‌ای که همان خرید هنوز کم دارد علی‌الحساب می‌ماند و خرید از آن تسویه می‌شود.';
 
 /** What a payment waits for, and the message of a row that needs the user's word first */
 interface ReceiptWait { awaitsReceipt: NonNullable<TreasuryImportRowOutcome['awaitsReceipt']>; waiting?: string }
@@ -108,6 +199,6 @@ export function receiptWait(row: TreasuryImportRow, purchases: NamedPurchases, l
   if (row.receiptAwaited === awaitedReceiptKey(purchases.missing)) return { awaitsReceipt };
   return {
     awaitsReceipt,
-    waiting: `${UNKNOWN_REF(purchases.missing)} اگر کالای این خرید هنوز نرسیده، تیک زیر را بزنید. وگرنه شماره را درست کنید، یا اول انبار آن ماه را وارد کنید (در اکسل انبار، «شماره فاکتور مرجع» ردیف خرید باید عدد ستون «شماره مرجع-فاکتور» این ردیف باشد، نه شمارهٔ سطر برگه). اگر این خرید به انبار نمی‌آید، شماره را پاک کنید تا پول از قدیمی‌ترین بدهی این تأمین‌کننده کم شود.`,
+    waiting: `${UNKNOWN_REF(purchases.missing)} اگر کالای این خرید هنوز نرسیده، تیک زیر را بزنید. وگرنه شماره را درست کنید، یا اول انبار آن ماه را وارد کنید (در اکسل انبار، «شماره فاکتور مرجع» ردیف خرید باید عدد ستون «شماره مرجع-فاکتور» این ردیف باشد، نه شمارهٔ سطر برگه). اگر این خرید به انبار نمی‌آید، شماره را پاک کنید تا پول از قدیمی‌ترین بدهی این تأمین‌کننده کم شود.${purchases.hint}`,
   };
 }
