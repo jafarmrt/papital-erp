@@ -1,15 +1,14 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { bankAccounts, colleagueExpenses, documents, historyImportPurchaseRefs, historyImportRefs, journalVoucherItems, journalVouchers, pieceworkPayrolls, treasuryTransactions } from '../../db/schema.js';
+import { bankAccounts, colleagueExpenses, documents, historyImportPurchaseRefs, historyImportRefs, journalVoucherItems, journalVouchers, treasuryTransactions } from '../../db/schema.js';
 import { ForbiddenError, ValidationError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { requireStorageDate } from '../../lib/storageDate.js';
-import { isPayablePayrollStatus } from '../../lib/payroll/payrollPayable.js';
 import { SETTLEABLE_DOCUMENT_STATUSES, type SettlementAllocationInput } from '../../lib/treasury/settlementAllocation.js';
 import { treasuryImportDescription, treasuryImportDuplicateKey, treasuryImportOrder, type TreasuryImportResult, type TreasuryImportRow, type TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { historyImportAmount } from '../../lib/historyImport/historyImportAmount.js';
 import { purchaseRefKeys } from '../../lib/historyImport/purchaseRef.js';
-import { formatCurrencyLabel, formatPersianNumber, isoToJalaliDate, toPersianDigits } from '../../utils.js';
+import { formatCurrencyLabel, isoToJalaliDate, toPersianDigits } from '../../utils.js';
 import { toStorageDate } from '../../utils/calendarDate.js';
 import { excelInvoiceNumber } from '../../lib/historyImport/stockHistoryImport.js';
 import { TreasuryTransactionService } from '../accounting/treasury/treasuryTransaction.service.js';
@@ -18,9 +17,9 @@ import { isExpenseAccount } from '../accounting/treasury/expenseProject.js';
 import { lockTreasuryBanks } from '../accounting/treasury/treasuryPosting.js';
 import { notOpenSiteOrderDocument } from '../accounting/treasury/siteOrderSettlement.js';
 import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js';
-import { PayrollPaymentService } from '../accounting/payrollPayment.service.js';
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import { runImportRows } from './importRunner.js';
+import { bookedWageKeys, payWages, wageKeyOf } from './treasuryImportWages.js';
 
 /**
  * v11 history import, tool 1: the treasury rows of 1405 from Excel (decision of the owner, 6 Aban 1405: all of 1405 is
@@ -137,6 +136,7 @@ async function bookedKeys(tx: DbExecutor, prepared: PreparedRow[]): Promise<Set<
       isNull(treasuryTransactions.reversalOfId),
     ));
   for (const r of rows) keys.add([r.day, r.bankAccountId, r.type, fin(r.amount).round(4).toString()].join('|'));
+  for (const key of await bookedWageKeys(tx, bankIds, days)) keys.add(key);
   // tool 4: a colleague's expense like one already recorded (same day, colleague and total)
   const colleagueIds = [...new Set(prepared.filter(p => p.row.kind === 'colleague_expense').map(p => Number(p.row.personnelId)).filter(id => id > 0))];
   if (colleagueIds.length > 0) {
@@ -151,6 +151,11 @@ async function bookedKeys(tx: DbExecutor, prepared: PreparedRow[]): Promise<Set<
 const bookedKeyOf = (p: PreparedRow) => (p.row.kind === 'colleague_expense'
   ? [p.isoDate, 'colleague', Number(p.row.personnelId), fin(p.amount).round(4).toString()]
   : [p.isoDate, p.row.bankAccountId, p.row.kind === 'receipt' ? 'receipt' : 'payment', fin(p.amount).round(4).toString()]).join('|');
+
+const isBooked = (booked: Set<string>, p: PreparedRow) => {
+  const wageKey = wageKeyOf(p.row, p.isoDate, p.amount);
+  return booked.has(bookedKeyOf(p)) || (wageKey !== null && booked.has(wageKey));
+};
 
 /** The sales invoice the stock import recorded for an Excel invoice number (`history_import_refs`), if any. */
 async function invoiceOfExcelRef(tx: DbExecutor, invoiceRef: string | undefined): Promise<number | null> {
@@ -288,48 +293,6 @@ async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate:
   return parts;
 }
 
-/** Pays a colleague's issued payslips, oldest first, each up to what it has left; more than they all have left is refused. */
-async function payPayslips(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOptions, description: string): Promise<string[]> {
-  const personnelId = Number(p.row.personnelId);
-  if (!personnelId) throw new ValidationError('برای پرداخت حقوق، همکار ردیف مشخص نیست.', undefined, 'HISTORY_IMPORT_PERSONNEL_REQUIRED');
-  const slips = await tx.select({
-    id: pieceworkPayrolls.id, status: pieceworkPayrolls.status, netPayable: pieceworkPayrolls.netPayable, paidAmount: pieceworkPayrolls.paidAmount,
-  }).from(pieceworkPayrolls)
-    .where(and(eq(pieceworkPayrolls.personnelId, personnelId), eq(pieceworkPayrolls.isDeleted, 0)))
-    .orderBy(asc(pieceworkPayrolls.endDate), asc(pieceworkPayrolls.id));
-  const created: string[] = [];
-  let left = fin(p.amount);
-  for (const slip of slips) {
-    if (!left.greaterThan(0)) break;
-    if (!isPayablePayrollStatus(slip.status)) continue;
-    const remaining = fin(slip.netPayable).subtract(fin(slip.paidAmount ?? 0)).round(4);
-    if (!remaining.greaterThan(0)) continue;
-    const part = left.lessThan(remaining) ? left : remaining;
-    const paid = await PayrollPaymentService.registerPayrollPayment({
-      payrollId: slip.id,
-      bankAccountId: p.row.bankAccountId,
-      method: await methodOf(tx, p.row.bankAccountId),
-      amount: part.round(4).toString(),
-      paymentDate: p.isoDate,
-      paymentReference: (p.row.invoiceRef ?? '').trim(),
-      notes: description,
-      userId: options.userId,
-      username: options.username,
-    }, tx);
-    const number = (paid as { transactionNumber?: string } | undefined)?.transactionNumber;
-    if (number) created.push(number);
-    left = left.subtract(part);
-  }
-  if (left.greaterThan(0)) {
-    throw new ValidationError(
-      `${formatPersianNumber(left.toNumber())} از مبلغ این ردیف بیش از ماندهٔ فیش‌های حقوقی تأییدشدهٔ این همکار است؛ اول فیش حقوقی آن ماه را صادر و تأیید کنید.`,
-      undefined,
-      'HISTORY_IMPORT_PAYSLIP_REMAINING',
-    );
-  }
-  return created;
-}
-
 const methodCache = new WeakMap<object, Map<number, 'cash' | 'bank_transfer'>>();
 
 /** A cash box or petty cash pays in cash, a bank by transfer (the Excel sheets do not say). */
@@ -380,7 +343,7 @@ async function methodOf(tx: DbExecutor, bankAccountId: number): Promise<'cash' |
   return method;
 }
 
-async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOptions): Promise<Pick<TreasuryImportRowOutcome, 'created' | 'settled'>> {
+async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOptions): Promise<Pick<TreasuryImportRowOutcome, 'created' | 'settled' | 'wages'> & { waiting?: string }> {
   const { row } = p;
   const description = treasuryImportDescription(row);
   const actor = { userId: options.userId, username: options.username, audit: options.audit };
@@ -414,7 +377,7 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
   if (row.kind === 'payslip') {
     // the payslip payment form needs «پرداخت حقوق»; the import does not open a way around it
     if (!options.canPayPayslips) throw new ForbiddenError('پرداخت فیش حقوقی مجوز «پرداخت حقوق» را می‌خواهد؛ این ردیف بدون آن ثبت نمی‌شود.', undefined, 'HISTORY_IMPORT_PAYSLIP_FORBIDDEN');
-    return { created: await payPayslips(tx, p, options, description) };
+    return payWages(tx, { row, isoDate: p.isoDate, amount: p.amount, description, method: await methodOf(tx, row.bankAccountId) }, actor);
   }
 
   const partyType = row.partyType ?? 'other';
@@ -493,7 +456,7 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
       const key = treasuryImportDuplicateKey(p.isoDate, p.row, p.amount);
       const seen = inFile.get(key);
       inFile.set(key, p.row.rowNo);
-      if (!p.row.duplicateAccepted && (seen !== undefined || booked.has(bookedKeyOf(p)))) {
+      if (!p.row.duplicateAccepted && (seen !== undefined || isBooked(booked, p))) {
         p.outcome.status = 'duplicate';
         p.outcome.message = seen !== undefined
           ? `این ردیف با ردیف ${toPersianDigits(String(seen))} همین پرونده یکی است (همان روز، حساب، مبلغ و طرف حساب).`
@@ -504,6 +467,12 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
       if (result.ok) {
         if (options.commit) p.outcome.created = result.value.created;
         if (result.value.settled?.length) p.outcome.settled = result.value.settled;
+        if (result.value.wages) p.outcome.wages = result.value.wages;
+        // the row waits for the user and nothing of the file is kept, but the rows after it are read as if it went through
+        if (result.value.waiting) {
+          p.outcome.status = 'error';
+          p.outcome.message = result.value.waiting;
+        }
       } else {
         p.outcome.status = 'error';
         p.outcome.message = result.message;

@@ -111,7 +111,7 @@ describe('payroll form details (OBS-R2-51)', () => {
   it('opening the payslip form clears the advance deduction of the previous payslip', () => {
     const hook = read('hooks/usePiecework.ts');
     const open = hook.slice(hook.indexOf('const handleOpenPayrollModal'), hook.indexOf('setIsPayrollModalOpen(true)'));
-    expect(open).toContain('setPayrollAdvanceDeduction(0)');
+    expect(open).toContain('payrollAdvance.followSuggestion()');
   });
 
   it('the payroll payment window offers only rial treasury accounts', async () => {

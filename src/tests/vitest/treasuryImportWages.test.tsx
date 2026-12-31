@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { renderWithQuery } from './helpers/queryWrapper';
+import type { TreasuryImportResult, TreasuryImportRow } from '../../lib/historyImport/treasuryHistoryImport';
+import { emptyTreasuryMapping, type ParsedTreasuryRow } from '../../lib/historyImport/treasurySheet';
+
+// v12, request 13: the treasury import window shows a wages row's two amounts and sends the advance the user ticked
+
+const URL = '/accounting/treasury/history-import';
+type Body = { commit: boolean; rows: TreasuryImportRow[] };
+/** answers as the server does: a wages row is held until its advance is accepted */
+const fetchJson = vi.fn(async (url: string, init?: RequestInit): Promise<unknown> => {
+  if (url !== URL) return [];
+  const { commit, rows } = JSON.parse(String(init?.body)) as Body;
+  const splits: Record<number, TreasuryImportResult['rows'][number]['wages']> = {
+    2: { payslips: [{ payrollNumber: 'PAY-7', amount: '100' }], advance: '3', notes: [] },
+    3: { payslips: [], advance: '50', notes: ['فیش PAY-8 این همکار هنوز پیش‌نویس است.'] },
+  };
+  const out = rows.map(r => ({
+    rowNo: r.rowNo, sheet: r.sheet, wages: splits[r.rowNo],
+    ...(r.advanceAccepted === splits[r.rowNo]?.advance ? { status: 'ok' as const } : { status: 'error' as const, message: 'منتظر تیک' }),
+  }));
+  const okCount = out.filter(o => o.status === 'ok').length;
+  return { committed: commit && okCount === rows.length, rows: out, okCount, errorCount: rows.length - okCount, duplicateCount: 0 } satisfies TreasuryImportResult;
+});
+vi.mock('../../api', () => ({ fetchJson: (url: string, init?: RequestInit) => fetchJson(url, init), ApiError: class extends Error {} }));
+vi.mock('../../hooks/useAppCurrency', async () => {
+  const { rialDisplayOf } = await vi.importActual<typeof import('../../lib/rialDisplay')>('../../lib/rialDisplay');
+  return { useAppCurrency: () => 'IRR', useRialDisplay: () => rialDisplayOf('IRR') };
+});
+vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ userPermissions: { isAdmin: true, permissions: [] } }) }));
+const wages = (rowNo: number, amount: string): ParsedTreasuryRow => ({
+  sheet: 'دریافت و پرداخت', rowNo, shape: 'moves', date: '1405-05-30', typeText: 'پرداخت', bankName: 'بانک الف', partyName: 'همکار یک', amount, invoiceRef: '', costCenter: '', description: 'حقوق مرداد', contraCode: '', rate: '',
+});
+vi.mock('../../components/historyImport/treasuryImportWorkbook', async () => ({
+  ...await vi.importActual<typeof import('../../components/historyImport/treasuryImportWorkbook')>('../../components/historyImport/treasuryImportWorkbook'),
+  readTreasuryWorkbook: vi.fn(async () => ({ rows: [wages(2, '103'), wages(3, '50')], sheets: ['دریافت و پرداخت'] })),
+  loadSavedMapping: () => ({
+    ...emptyTreasuryMapping(),
+    banks: { 'بانک الف': { kind: 'bank', bankAccountId: 1 } },
+    parties: { 'همکار یک': { kind: 'personnel', personnelId: 7, name: 'همکار یک' } },
+  }),
+  saveMapping: vi.fn(),
+}));
+
+import { TreasuryHistoryImportModal } from '../../components/historyImport/TreasuryHistoryImportModal';
+
+afterEach(() => { cleanup(); fetchJson.mockClear(); });
+const sent = () => fetchJson.mock.calls.filter(([u]) => u === URL).map(([, init]) => JSON.parse(String(init?.body)) as Body);
+const tick = (amount: string) => screen.getByRole('checkbox', { name: new RegExp(`^${amount}.*مساعده ثبت شود`) });
+
+describe('v12 wages rows of the treasury import window', () => {
+  it('shows the split, keeps the rows on screen while they are ticked, and posts after a preview with the accepted amounts', async () => {
+    renderWithQuery(<TreasuryHistoryImportModal isOpen onClose={() => undefined} lists={{ banks: [{ id: 1, title: 'بانک الف' }] as never, customers: [], personnel: [] }} />);
+    fireEvent.change(screen.getByLabelText('پرونده اکسل'), { target: { files: [new File(['x'], 'mordad.xlsx')] } });
+    fireEvent.click(await screen.findByText('پیش‌نمایش'));
+    await screen.findByText(/پرداخت فیش PAY-۷: ۱۰۰/);
+    expect(sent()[0].rows.map(r => [r.kind, r.advanceAccepted])).toEqual([['payslip', undefined], ['payslip', undefined]]);
+    expect(screen.getByText(/هنوز پیش‌نویس است/)).toBeTruthy();
+    expect(screen.queryByText(/ثبت نهایی/)).toBeNull();
+
+    // both rows are ticked on one preview: the first tick does not take the other row's answer off the screen
+    fireEvent.click(tick('۳'));
+    fireEvent.click(tick('۵۰'));
+    expect((tick('۳') as HTMLInputElement).checked && (tick('۵۰') as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText(/ثبت نهایی/)).toBeNull();
+    fireEvent.click(screen.getByText('پیش‌نمایش'));
+    fireEvent.click(await screen.findByText(/ثبت نهایی/));
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    expect(sent()[2]).toMatchObject({ commit: true, rows: [{ rowNo: 2, amount: '103', advanceAccepted: '3' }, { rowNo: 3, amount: '50', advanceAccepted: '50' }] });
+    await screen.findByText(/همه ردیف‌های این ماه ثبت شد/);
+  });
+
+  it('a tick taken back, or another use of the row, holds the post again', async () => {
+    renderWithQuery(<TreasuryHistoryImportModal isOpen onClose={() => undefined} lists={{ banks: [{ id: 1, title: 'بانک الف' }] as never, customers: [], personnel: [] }} />);
+    fireEvent.change(screen.getByLabelText('پرونده اکسل'), { target: { files: [new File(['x'], 'mordad.xlsx')] } });
+    fireEvent.click(await screen.findByText('پیش‌نمایش'));
+    await screen.findByText(/پرداخت فیش PAY-۷: ۱۰۰/);
+    fireEvent.click(tick('۳'));
+    fireEvent.click(tick('۳'));
+    fireEvent.click(screen.getByText('پیش‌نمایش'));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1].rows[0].advanceAccepted).toBeUndefined();
+    await screen.findByText(/پرداخت فیش PAY-۷: ۱۰۰/);
+    // another use changes what the row is, so its old answer goes
+    fireEvent.change(screen.getByLabelText('کاربرد ردیف ۲'), { target: { value: 'advance' } });
+    expect(screen.queryByText(/پرداخت فیش PAY-۷/)).toBeNull();
+    fireEvent.click(screen.getByText('پیش‌نمایش'));
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    expect(sent()[2].rows[0]).toMatchObject({ kind: 'payment', purpose: 'advance' });
+  });
+});

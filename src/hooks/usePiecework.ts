@@ -8,6 +8,7 @@ import { usePayrollPreviewLogs, usePieceworkLogList } from './usePieceworkLogLis
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions';
 import { QUERY_KEYS } from '../lib/queryKeys';
 import { invalidateAfterTreasuryChange } from './accounting/accountingInvalidation';
+import { usePayrollAdvanceDeduction } from './usePayrollAdvanceDeduction';
 import { usePersonnelListQuery } from './queries/usePersonnelQueries';
 import { useProjectPickQuery } from './queries/useProjectQueries';
 import {
@@ -177,8 +178,6 @@ export function usePiecework() {
   const [payrollDeductions, setPayrollDeductions] = useState<number>(0);
   // v9.0.329 (TD-861): شرح «سایر کسورات»؛ کسورات بالای صفر بی آن صادر نمی‌شود
   const [payrollDeductionsDescription, setPayrollDeductionsDescription] = useState<string>('');
-  // V1.9.0: کسر از مساعده/وام پرسنلی — بستانکار حساب مساعده در سند تسویه
-  const [payrollAdvanceDeduction, setPayrollAdvanceDeduction] = useState<number>(0);
   // v12 colleague sales part B: «کسر از حساب جاری همکار»
   const [payrollRunningDeduction, setPayrollRunningDeduction] = useState<number>(0);
   const [payrollNotes, setPayrollNotes] = useState<string>('');
@@ -567,7 +566,7 @@ export function usePiecework() {
     setPayrollDeductions(0);
     setPayrollDeductionsDescription('');
     // OBS-R2-51: the previous payslip's advance deduction never carries over to the next one
-    setPayrollAdvanceDeduction(0);
+    payrollAdvance.followSuggestion();
     setPayrollRunningDeduction(0);
     setPayrollNotes('');
     setPayrollIsPrepayment(false);
@@ -617,6 +616,12 @@ export function usePiecework() {
     return piecework + (payrollFixedShares?.total.toNumber() ?? 0) + Number(payrollBonuses || 0);
   }, [payrollIsPrepayment, payrollPreviewLogs, payrollFixedShares, payrollBonuses]);
 
+  // V1.9.0: کسر از مساعده/وام پرسنلی — بستانکار حساب مساعده در سند تسویه؛ v12: با ماندهٔ همان شخص پر می‌شود
+  const payrollAdvance = usePayrollAdvanceDeduction({
+    isOpen: isPayrollModalOpen, personnelId: payrollPersonnelId, startDate: toStorageDate(payrollStartDate) || '', endDate: toStorageDate(payrollEndDate) || '',
+    gross: payrollStatutoryGross, deductions: payrollDeductions, runningDeduction: payrollRunningDeduction, statutory: payrollStatutory,
+  });
+
   const handleGeneratePayroll = async (e: FormEvent) => {
     e.preventDefault();
     if (isSavingPayroll) return;
@@ -653,7 +658,7 @@ export function usePiecework() {
         deductions: payrollDeductions || 0,
         totalDeductions: payrollDeductions || 0,
         deductionsDescription: payrollDeductions > 0 ? payrollDeductionsDescription.trim() : undefined,
-        advanceDeduction: payrollAdvanceDeduction || 0,
+        advanceDeduction: payrollAdvance.value,
         runningAccountDeduction: payrollRunningDeduction || 0,
         notes: payrollNotes || undefined,
         isPrepayment: payrollIsPrepayment || undefined,
@@ -826,8 +831,7 @@ export function usePiecework() {
     setPayrollPrepaymentReason,
     payrollFixedIncluded,
     payrollFixedRemainingHint,
-    payrollAdvanceDeduction,
-    setPayrollAdvanceDeduction,
+    payrollAdvance,
     payrollRunningDeduction,
     setPayrollRunningDeduction,
     viewingPayroll,

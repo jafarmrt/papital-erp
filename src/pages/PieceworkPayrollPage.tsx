@@ -107,8 +107,7 @@ export function PieceworkPayrollPage() {
     setPayrollPrepaymentReason,
     payrollFixedIncluded,
     payrollFixedRemainingHint,
-    payrollAdvanceDeduction,
-    setPayrollAdvanceDeduction,
+    payrollAdvance,
     payrollRunningDeduction,
     setPayrollRunningDeduction,
     viewingPayroll,
@@ -344,8 +343,9 @@ export function PieceworkPayrollPage() {
         payrollPreviewRead={payrollPreviewRead}
         allowNoLogs={payrollFixedIncluded}
         fixedRemainingHint={payrollFixedRemainingHint}
-        advanceDeduction={payrollAdvanceDeduction}
-        setAdvanceDeduction={setPayrollAdvanceDeduction}
+        advanceDeduction={payrollAdvance.value}
+        setAdvanceDeduction={payrollAdvance.setValue}
+        advanceOffer={payrollAdvance}
         runningAccountDeduction={payrollRunningDeduction}
         setRunningAccountDeduction={setPayrollRunningDeduction}
         prepayment={{ isPrepayment: payrollIsPrepayment, setIsPrepayment: setPayrollIsPrepayment, reason: payrollPrepaymentReason, setReason: setPayrollPrepaymentReason }}
