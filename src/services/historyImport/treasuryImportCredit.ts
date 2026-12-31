@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { accounts, colleagueExpenseLines, colleagueExpenses, creditPurchases, customers, documents, personnel, treasuryTransactions } from '../../db/schema.js';
+import { accounts, colleagueExpenseLines, colleagueExpenses, creditPurchases, customers, documents, treasuryTransactions } from '../../db/schema.js';
 import { ValidationError } from '../../errors/customErrors.js';
 import { fin } from '../../lib/financialDecimal.js';
 import { purchaseRefKeys } from '../../lib/treasury/purchaseRef.js';
@@ -40,13 +40,12 @@ const suppliersOf = (rows: readonly TreasuryImportRow[], kinds: ReadonlyArray<Tr
   [...new Set(rows.filter(r => kinds.includes(r.kind)).map(r => Number(r.partyId)).filter(id => id > 0))];
 
 /**
- * What the rows of this file lock, before the first of them takes a voucher number: the colleagues (level 30), then, for the
- * suppliers of the purchases on credit and of the goods a colleague paid, their open documents and purchases (60) and the payments such a purchase may be settled
- * from (80). A form that holds one of them never waits for another the import took later.
+ * What the purchases on credit and the goods a colleague paid lock in this file, after the projects and colleagues
+ * (`lockImportProjectsAndColleagues`) and before the first row takes a voucher number: their suppliers' open documents and
+ * purchases (level 60) and the payments such a purchase may be settled from (80). A form that holds one of them never waits
+ * for another the import took later.
  */
 export async function lockForCreditRows(tx: DbExecutor, rows: readonly TreasuryImportRow[]): Promise<void> {
-  const colleagues = [...new Set(rows.filter(r => r.kind === 'colleague_expense' || r.kind === 'colleague_purchase').map(r => Number(r.personnelId)).filter(id => id > 0))];
-  if (colleagues.length > 0) await tx.select({ id: personnel.id }).from(personnel).where(inArray(personnel.id, colleagues)).orderBy(asc(personnel.id)).for('update');
   const suppliers = suppliersOf(rows, ['credit_purchase', 'colleague_purchase']);
   if (suppliers.length === 0) return;
   await tx.select({ id: documents.id }).from(documents)

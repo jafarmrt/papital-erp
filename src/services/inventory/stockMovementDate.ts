@@ -114,6 +114,29 @@ export async function itemLedgerFromDay(
 }
 
 /**
+ * v12 (request 7): the stock a backdated line meets, by the code of the warehouse: goods that come in join what was there at the
+ * end of the day, goods that leave must fit the lowest stock from that day on (`minimumStockFromDay`).
+ */
+export async function stockForBackdatedLine(tx: DbExecutor, itemId: number, day: string, way: 'in' | 'out'): Promise<Map<string, FinancialDecimal>> {
+  const all = await tx.select({ id: warehouses.id, code: warehouses.code, name: warehouses.name, isActive: warehouses.isActive }).from(warehouses);
+  const resolve = createLedgerLocationResolver(all);
+  const { opening, rows } = await itemLedgerFromDay(tx, itemId, day, 'nextDay', resolve);
+  const met = new Map(opening);
+  if (way === 'out') {
+    const balance = new Map(opening);
+    for (const row of rows) {
+      const wh = resolve(row.location);
+      const sign = row.type === 'in' || row.type === 'transfer_in' ? 1 : row.type === 'out' || row.type === 'transfer_out' ? -1 : 0;
+      if (!wh || sign === 0) continue;
+      const after = (balance.get(wh.id) ?? fin(0)).add(fin(row.quantity).multiply(sign));
+      balance.set(wh.id, after);
+      if (after.lessThan(met.get(wh.id) ?? fin(0))) met.set(wh.id, after);
+    }
+  }
+  return new Map(all.map(wh => [wh.code, met.get(wh.id) ?? fin(0)]));
+}
+
+/**
  * کمترین موجودی یک انبار از روز گردش به بعد، به ترتیب (روز، شناسه)، اگر گردش تازه در پایان همان روز ثبت شود.
  * خروج با تاریخ گذشته فقط وقتی مجاز است که این مقدار از مقدار خروج کمتر نباشد.
  */

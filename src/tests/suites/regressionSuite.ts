@@ -10804,6 +10804,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // v12: one document that turns goods of the stock into others at the same cost
   const { runItemConversionTests } = await import('../regression/itemConversionV12Tests.js');
   results.push(...await runItemConversionTests(shouldRun));
+  const { runItemSecondUnitTests } = await import('../regression/itemSecondUnitV12Tests.js');
+  results.push(...await runItemSecondUnitTests(shouldRun));
   const { runPurchaseReturnLivesTests } = await import('../regression/purchaseReturnLivesTests.js');
   results.push(...await runPurchaseReturnLivesTests(shouldRun));
   const { runPurchaseReturnReportTests } = await import('../regression/purchaseReturnReportTests.js');
@@ -11106,6 +11108,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runDocumentVoidReasonTests(shouldRun));
   const { runPayrollApprovalDutiesTests } = await import('../regression/payrollApprovalDutiesTests.js');
   results.push(...await runPayrollApprovalDutiesTests(shouldRun));
+  const { runPayrollMonthIssueTests } = await import('../regression/payrollMonthIssueTests.js');
+  results.push(...await runPayrollMonthIssueTests(shouldRun));
   const { runPayrollVoidWithReversalTests } = await import('../regression/payrollVoidWithReversalTests.js');
   results.push(...await runPayrollVoidWithReversalTests(shouldRun));
   const { runSalaryByDateTests } = await import('../regression/salaryByDateTests.js');
@@ -11327,6 +11331,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runRecordAttachmentsV11Tests(shouldRun));
   const { runHistoryImportSalesV11Tests } = await import('../regression/historyImportSalesV11Tests.js');
   results.push(...await runHistoryImportSalesV11Tests(shouldRun));
+  // request 23: a sales invoice that waits for its own approval before its voucher is approved
+  const { runInvoiceApprovalV12Tests } = await import('../regression/invoiceApprovalV12Tests.js');
+  results.push(...await runInvoiceApprovalV12Tests(shouldRun));
   // request 21: past euro invoices of ordinary customers and the money that settles them
   const { runHistoryImportEuroInvoiceV12Tests } = await import('../regression/historyImportEuroInvoiceV12Tests.js');
   results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));

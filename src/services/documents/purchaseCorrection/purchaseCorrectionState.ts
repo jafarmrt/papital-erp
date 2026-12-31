@@ -19,6 +19,8 @@ export interface CorrectionLineState {
   /** the warehouse the document names */
   location: string | null;
   quantity: FinancialDecimal;
+  /** v12 (request 7): the second unit the line was written in, whose price the user corrects */
+  entered: { quantity: FinancialDecimal; unit: string } | null;
   issued: { unitPrice: FinancialDecimal; discount: FinancialDecimal };
   now: { unitPrice: FinancialDecimal; discount: FinancialDecimal };
   donated: boolean;
@@ -66,6 +68,7 @@ export async function readCorrectionState(tx: DbExecutor, doc: CorrectionDocumen
   const rows = await tx.select({
     id: documentItems.id, itemId: documentItems.itemId, quantity: documentItems.quantity, unitPrice: documentItems.unitPrice,
     discount: documentItems.discount, donated: documentItems.donated, location: documentItems.location, itemName: items.name, itemCode: items.code, itemType: items.type, unit: items.unit,
+    enteredQuantity: documentItems.enteredQuantity, enteredUnit: documentItems.enteredUnit,
   }).from(documentItems)
     .innerJoin(items, eq(items.id, documentItems.itemId))
     .where(and(eq(documentItems.documentId, doc.id), eq(documentItems.isDeleted, 0)))
@@ -88,7 +91,8 @@ export async function readCorrectionState(tx: DbExecutor, doc: CorrectionDocumen
     const issued = { unitPrice: fin(row.unitPrice), discount: fin(row.discount ?? 0) };
     return {
       id: row.id, itemId: row.itemId, itemName: row.itemName, itemCode: row.itemCode, itemType: row.itemType, unit: row.unit ?? '', location: row.location,
-      quantity, issued, now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
+      quantity, issued, entered: !count && row.enteredUnit && fin(row.enteredQuantity ?? 0).isPositive() ? { quantity: fin(row.enteredQuantity ?? 0), unit: row.enteredUnit } : null,
+      now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
       donated: last ? last.donated === 1 : row.donated === 1,
       found: count, opening: false, costs: recorded.filter(r => r.kind === 'cost' && r.documentItemId === row.id).reduce((sum, r) => sum.add(r.goodsRial), fin(0)),
       received: inRow && fin(inRow.quantity).equals(quantity) ? { id: inRow.id, total: costOf(inRow) } : null,

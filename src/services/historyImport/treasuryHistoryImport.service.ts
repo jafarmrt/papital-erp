@@ -17,6 +17,7 @@ import { recordPurchaseAdvance } from '../accounting/treasury/purchaseAdvances.j
 import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js';
 import { runImportRows } from './importRunner.js';
 import { bookedCreditKeys, creditDebtNotice, creditKeyOf, lockForCreditRows, postColleaguePurchase, postCreditPurchase } from './treasuryImportCredit.js';
+import { lockImportProjectsAndColleagues } from './treasuryImportLocks.js';
 import { oldestFirstParts, settledOutcome } from './treasuryImportParts.js';
 import { LATER_CREDIT_NOTICE, LaterCredit, namedPurchases, receiptCameIn, receiptWait } from './treasuryImportPurchases.js';
 import { customerMoneyNotice, namedInvoice, settlementOfNamedInvoice } from './treasuryImportSettlement.js';
@@ -322,9 +323,11 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
     const bankIds = [...new Set(prepared.flatMap(p => [p.row.bankAccountId, p.row.toBankAccountId ?? 0]).filter(id => id > 0))];
     // the accounts are locked before they are read, so no hand entry or other import moves them between the check and the post
     const banks = await lockTreasuryBanks(tx, bankIds);
+    await lockImportProjectsAndColleagues(tx, prepared.map(p => p.row));
+    await lockForCreditRows(tx, prepared.map(p => p.row));
+    await lockForCreditRows(tx, prepared.map(p => p.row));
     // request 19: the rows the daily balances count, also when they are refused; not one held or dated too early
     const counted: PreparedRow[] = [];
-    await lockForCreditRows(tx, ordered.map(p => p.row));
     const lastDays = await lastMovementDays(tx, bankIds);
     const booked = await bookedKeys(tx, ordered);
     // request 20: the file's purchases on credit, for a payment dated before its own

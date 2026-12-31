@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/drizzle.js';
-import { personnel, pieceworkLogs, pieceworkPayrolls } from '../../db/schema.js';
+import { personnel, pieceworkLogs, pieceworkPayrolls, productionProjects } from '../../db/schema.js';
 import { fin, type DecimalValue, type FinancialDecimal } from '../../lib/financialDecimal.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { serviceEndOf } from '../../lib/payroll/payrollPeriod.js';
@@ -69,6 +69,13 @@ function prepare(rows: WorkLogImportRow[]): PreparedRow[] {
     if (!total.ok) return fail(total.message);
     return { row, outcome, quantity: quantity.value, rate: rate.value, excelTotal: total.value ?? null, bounds };
   });
+}
+
+/** The projects of the rows, locked `FOR SHARE` in id order before the colleagues, as one work log takes them (`assertWorkLogParentsLive`). */
+async function lockProjects(tx: DbExecutor, projectIds: number[]): Promise<void> {
+  const ids = [...new Set(projectIds)].filter(id => id > 0);
+  if (ids.length === 0) return;
+  await tx.select({ id: productionProjects.id }).from(productionProjects).where(inArray(productionProjects.id, ids)).orderBy(asc(productionProjects.id)).for('share');
 }
 
 /** The live colleagues of the rows, locked `FOR SHARE` in id order (before the payslips are read, as a payslip issue locks them). */
@@ -144,6 +151,7 @@ export async function importWorkLogHistory(rows: WorkLogImportRow[], options: Wo
     // every pass starts again from what the rows say (the post runs as a preview first)
     for (const p of readable) { p.outcome = { rowNo: p.row.rowNo, status: 'ok' }; }
     const ids = [...new Set(readable.map(p => p.row.personnelId))].sort((a, b) => a - b);
+    await lockProjects(tx, readable.map(p => Number(p.row.projectId ?? 0)));
     const colleagues = await lockColleagues(tx, ids);
     const payslips = await payslipsOf(tx, ids);
     for (const p of readable) {

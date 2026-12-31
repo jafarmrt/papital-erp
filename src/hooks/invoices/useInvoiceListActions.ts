@@ -21,6 +21,7 @@ export function useInvoiceListActions(loadData: () => void) {
   const [printedDoc, setPrintedDoc] = useState<InvoiceListDocument | null>(null);
   const [selectedDocDetails, setSelectedDocDetails] = useState<InvoiceListDocument | null>(null);
   const [workflowDoc, setWorkflowDoc] = useState<InvoiceListDocument | null>(null);
+  const [approvalDoc, setApprovalDoc] = useState<InvoiceListDocument | null>(null);
   const [settlementDoc, setSettlementDoc] = useState<InvoiceListDocument | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<unknown>(null);
@@ -130,6 +131,7 @@ export function useInvoiceListActions(loadData: () => void) {
     selectedDocDetails, setSelectedDocDetails, detailsLoading, detailsError, clearDetailsError,
     workflowDoc, setWorkflowDoc,
     settlementDoc, setSettlementDoc,
+    approvalDoc, setApprovalDoc,
     handleUpdateNotes, handlePrint, handleOpenDetails, handleDeleteDoc,
     startEditingNotes, printFromDetails, handleSettlementSuccess,
   };

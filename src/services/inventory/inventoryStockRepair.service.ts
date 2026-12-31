@@ -5,6 +5,7 @@ import { fin } from '../../lib/financialDecimal.js';
 import { nextVersion } from '../../lib/occHelper.js';
 import { AppError, InsufficientStockError, NotFoundError, ValidationError } from '../../errors/customErrors.js';
 import { deletedItemError } from '../../lib/items/deletedItem.js';
+import { linesInMainUnit } from './enteredUnits.js';
 import { ItemWarehouseStockService } from './itemWarehouseStock.service.js';
 import { withOrderedLocks } from '../../lib/lockOrder.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
@@ -41,6 +42,9 @@ export class InventoryStockRepairService {
     quantity: number;
     date?: string;
     notes?: string;
+    /** v12 (request 7): `quantity` is in this second unit of the item, at the ratio the form showed */
+    enteredUnit?: string | null;
+    enteredRatio?: number | string | null;
     /** شماره حواله دلخواه کاربر؛ خالی یا تکراری = شماره بعدی سری حواله انتقال (v9.0.80، TD-489) */
     refNumber?: string;
     createdBy?: string;
@@ -57,8 +61,7 @@ export class InventoryStockRepairService {
     toLocation: string;
     updatedStocks: Record<string, number>;
   }> {
-    const qty = fin(params.quantity).toNumber();
-    if (qty <= 0) {
+    if (!fin(params.quantity).isPositive()) {
       throw new ValidationError('مقدار انتقال باید بزرگتر از صفر باشد.');
     }
     if (params.fromLocation === params.toLocation) {
@@ -95,6 +98,8 @@ export class InventoryStockRepairService {
       }
       const before = await ItemWarehouseStockService.getStockSnapshot(txEngine, params.itemId);
       const currentFromQty = before.byCode[fromWh.code] ?? 0;
+      const turned = (await linesInMainUnit(txEngine, [params], { date: txDate, way: 'out', warehouseOf: () => fromWh.code })).get(0);
+      const qty = fin(turned?.quantity ?? params.quantity).toNumber();
 
       if (currentFromQty < qty) {
         throw new InsufficientStockError(
@@ -165,6 +170,7 @@ export class InventoryStockRepairService {
         unitPrice: itemUnitPrice,
         discount: money(0),
         location: fromWh.code,
+        ...turned?.entered,
       });
 
       await txEngine.insert(transactions).values([

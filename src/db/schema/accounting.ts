@@ -362,7 +362,7 @@ export const colleagueExpenses = pgTable('colleague_expenses', {
   date: text('date').notNull(),
   description: text('description').notNull().default(''),
   total: moneyNumeric('total').notNull(),
-  /** v12 request 20 (migration 0079): the supplier whose recorded debt the colleague paid, null for an expense or equipment */
+  /** v12 request 20 (migration 0080): the supplier whose recorded debt the colleague paid, null for an expense or equipment */
   supplierId: integer('supplier_id').references(baseRelations.customersId),
   voucherId: integer('voucher_id').references(() => journalVouchers.id),
   status: text('status').notNull().default('active'),
@@ -398,7 +398,7 @@ export const colleagueExpenseLines = pgTable('colleague_expense_lines', {
 }));
 
 /**
- * v12 request 20 (migration 0079): a purchase on credit that no warehouse receipt records (freight, a service, equipment).
+ * v12 request 20 (migration 0080): a purchase on credit that no warehouse receipt records (freight, a service, equipment).
  * Its draft voucher debits the account and credits the supplier; what is left to pay is the amount less the live parts of
  * `settlement_allocations` on it, never stored. It is changed only by voiding it (`creditPurchase.service.ts`).
  */
@@ -455,7 +455,7 @@ export const statutoryRemittanceLines = pgTable('statutory_remittance_lines', {
  */
 export const settlementAllocations = pgTable('settlement_allocations', {
   id: serial('id').primaryKey(),
-  /** v12 request 20 (migration 0079): a part sits on a document or on a credit purchase, exactly one of them */
+  /** v12 request 20 (migration 0080): a part sits on a document or on a credit purchase, exactly one of them */
   documentId: integer('document_id').references(baseRelations.documentsId),
   creditPurchaseId: integer('credit_purchase_id').references(() => creditPurchases.id),
   treasuryTransactionId: integer('treasury_transaction_id').references(() => treasuryTransactions.id),

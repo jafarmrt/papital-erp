@@ -361,6 +361,7 @@ G  scripts/check-version-sync.ts
 12 src/routes/personnel.routes.ts
 12 src/routes/piecework.routes.ts
 12 src/routes/workshop.routes.ts
+12 src/routes/payrollMonth.routes.ts
 12 src/routes/payrollStatutory.routes.ts
 12 src/routes/payrollEidi.routes.ts
 12 src/services/piecework.service.ts

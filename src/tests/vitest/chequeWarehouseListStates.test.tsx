@@ -126,7 +126,7 @@ describe('list states of cheques and warehouses', () => {
     refused.items = [bead];
     const form = (selectedItemObj: Item | null) => ({ actionType: 'out', docType: 'out', docItems: [], currency: 'IRR', quantity: 12, unitPrice: '', selectedItem: selectedItemObj ? '4' : '', selectedItemObj,
       setQuantity: nothing, setUnitPrice: nothing, getItemReservationSummary: () => summary }) as unknown as StockDocumentForm;
-    const picker = (chosen: Item | null, read: ReadState) => <StockItemPicker form={form(chosen)} reservedRead={read} onItemSelect={nothing} onAddItem={nothing} onCreateItem={nothing} />;
+    const picker = (chosen: Item | null, read: ReadState) => <StockItemPicker form={form(chosen)} reservedRead={read} onItemSelect={nothing} onUnitSelect={nothing} onAddItem={nothing} onCreateItem={nothing} />;
     const { rerender } = render(picker(null, readFailed()));
     fireEvent.click(screen.getByText('کد یا نام کالا را تایپ کنید...'));
     fireEvent.click(await screen.findByRole('option', { name: /مهره/ }));

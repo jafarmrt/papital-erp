@@ -7,6 +7,7 @@
  */
 import { amountDecimalsOf } from '../currencyScale';
 import { fin } from '../financialDecimal';
+import { AWAITING_APPROVAL_FILTER, type InvoiceApprovalRecord } from '../transactions/invoiceApproval';
 import { isOverdue } from '../transactions/documentDueDate';
 import { CONVERSION_TITLE, CONVERSION_TYPE, valuedLines, type ConversionSide } from '../documents/itemConversion';
 import { documentTypeTitle } from '../documents/documentTypeTitles';
@@ -27,6 +28,9 @@ export interface InvoiceListLine {
   quantity?: number | string | null;
   unit_price?: number | string | null;
   discount?: number | string | null;
+  /** v12 (request 7): what was typed, when it was in the second unit of the item */
+  enteredQuantity?: number | null;
+  enteredUnit?: string | null;
   /** v12: the part of a conversion of goods the line belongs to */
   conversionSide?: ConversionSide | null;
 }
@@ -75,6 +79,10 @@ export interface InvoiceListDocument {
   returnedAmount?: number;
   remainingAmount?: number;
   settlementStatus?: string;
+  /** v12 request 23: the open mark of a final sales invoice that waits for its own approval, null without one */
+  awaitingApproval?: InvoiceApprovalRecord | null;
+  /** every mark of it with its approval (the document page only) */
+  approvals?: InvoiceApprovalRecord[];
   /** v11 phase 6.1t (M11 / U2): parts of receipts, payments and cheques on this document (the document page only) */
   allocations?: SettlementAllocationView[];
 }
@@ -86,13 +94,16 @@ export interface InvoiceListResponse {
   totalPages?: number;
 }
 
+/** Money again (four decimals), whatever the decimals of the unit price */
+const lineGross = (i: InvoiceListLine) => fin(i.quantity).multiply(i.unit_price).round(4);
+
 /** reducer جمع خالص یک ردیف: (تعداد × قیمت واحد) − تخفیف */
 export const addLineNet = (acc: number, i: InvoiceListLine): number =>
-  fin(acc).add(fin(i.quantity).multiply(i.unit_price)).subtract(i.discount).toNumber();
+  fin(acc).add(lineGross(i)).subtract(i.discount).toNumber();
 
 /** reducer جمع ناخالص: تعداد × قیمت واحد */
 export const addLineGross = (acc: number, i: InvoiceListLine): number =>
-  fin(acc).add(fin(i.quantity).multiply(i.unit_price)).toNumber();
+  fin(acc).add(lineGross(i)).toNumber();
 
 /** reducer جمع تخفیف */
 export const addLineDiscount = (acc: number, i: InvoiceListLine): number => fin(acc).add(i.discount).toNumber();
@@ -223,9 +234,10 @@ export const SALES_PROFORMA_FILTER = 'proforma';
 /** v12: «سررسید گذشته» of the status filter is no status of a document: the server finds them (`?overdue=true`) */
 export const OVERDUE_FILTER = 'overdue';
 
-export function invoiceListTypeFilter(filterType: string, filterStatus: string): { type: string; types?: string; status: string; overdue?: boolean } {
+export function invoiceListTypeFilter(filterType: string, filterStatus: string): { type: string; types?: string; status: string; overdue?: boolean; awaitingApproval?: boolean } {
   if (filterType === SALES_PROFORMA_FILTER) return { type: 'all', types: 'invoice,proforma', status: 'proforma' };
   if (filterStatus === OVERDUE_FILTER) return { type: filterType, status: 'all', overdue: true };
+  if (filterStatus === AWAITING_APPROVAL_FILTER) return { type: filterType, status: 'all', awaitingApproval: true };
   return { type: filterType, status: filterStatus };
 }
 

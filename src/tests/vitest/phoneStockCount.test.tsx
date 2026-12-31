@@ -48,6 +48,7 @@ function renderTab(physical: string, onSubmit = vi.fn()) {
       errorMsg={null}
       successMsg={null}
       handlePhysicalChange={() => undefined}
+      handleCountUnitChange={() => undefined}
       handleApplyCurrentStockAsPhysical={() => undefined}
       handleSubmitAudit={onSubmit}
     />,
