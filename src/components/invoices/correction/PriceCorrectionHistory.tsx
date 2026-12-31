@@ -4,8 +4,13 @@ import { formatPersianDate, formatPersianNumber } from '../../../utils';
 
 export const VOUCHER_STATUS: Record<string, string> = { draft: 'پیش‌نویس', approved: 'تأییدشده', permanent: 'قطعی' };
 
+type HistoryLine = Pick<PurchaseCorrectionRecord['lines'][number], 'documentItemId' | 'itemName' | 'oldUnitPrice' | 'oldDiscount' | 'newUnitPrice' | 'newDiscount'> & { donated?: boolean };
+
+/** of a purchase or of a sales invoice (v12 request 9) */
+type CorrectionHistoryRecord = Pick<PurchaseCorrectionRecord, 'id' | 'date' | 'reason' | 'createdByName' | 'voucherNumber' | 'voucherStatus'> & { lines: HistoryLine[] };
+
 /** The corrections of the document so far, the newest first */
-export function PriceCorrectionHistory({ corrections, amounts }: { corrections: PurchaseCorrectionRecord[]; amounts: DocAmountFormat }) {
+export function PriceCorrectionHistory({ corrections, amounts }: { corrections: CorrectionHistoryRecord[]; amounts: DocAmountFormat }) {
   if (corrections.length === 0) return null;
   const priceOf = (price: number, discount: number) => `${amounts.number(price)}${discount > 0 ? ` (تخفیف ${amounts.number(discount)})` : ''}`;
   return (

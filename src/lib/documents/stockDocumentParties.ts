@@ -11,6 +11,8 @@ export interface ReturnInvoiceItemLine extends ReturnSourceLine {
   name?: string;
   code?: string;
   unit?: string;
+  /** v12 request 9: of a corrected invoice, what the server credits a return of the goods by */
+  returnUnitPrice?: number;
 }
 
 export interface ReturnRow {
@@ -28,7 +30,7 @@ export function returnRowsFromInvoice(lines: readonly ReturnInvoiceItemLine[], i
     rows.push({
       item: listed ?? ({ id: itemId, name: line?.name ?? '', code: line?.code ?? '', unit: line?.unit ?? '' } as Item),
       quantity: t.quantity.toNumber(),
-      unitPrice: t.netUnitPrice.toNumber(),
+      unitPrice: line?.returnUnitPrice ?? t.netUnitPrice.toNumber(),
     });
   }
   return rows;

@@ -4,7 +4,6 @@ import { documentItems } from '../../../db/schema.js';
 import { AppError } from '../../../errors/customErrors.js';
 import { logActivity } from '../../../lib/auditLogger.js';
 import type { PurchaseCorrectionInput, PurchaseCorrectionPreview, PurchaseCorrectionSheet } from '../../../lib/documents/purchaseCorrection.js';
-import { fin, type DecimalValue } from '../../../lib/financialDecimal.js';
 import { checkOccVersion } from '../../../lib/occHelper.js';
 import { idempotentTransaction } from '../../../middleware/idempotency.js';
 import { documentVoucherPartyId } from '../documentParty.js';
@@ -13,7 +12,8 @@ import { booksOf, correctionDay, earliestDay, lockedBooksOf } from './correction
 import { averagesOf, previewOf, writeCorrection, type CorrectionActor } from './correctionRecord.js';
 import { assertNoReturnBeforePriceCorrection } from '../purchaseReturn/purchaseReturnTerms.js';
 import { planCorrection, type ItemBooks } from './purchaseCorrectionPlan.js';
-import { correctionDocument, listCorrections, readCorrectionState, type CorrectionLineState, type CorrectionState } from './purchaseCorrectionState.js';
+import { correctionDocument, listCorrections, readCorrectionState, type CorrectionState } from './purchaseCorrectionState.js';
+import { shownPrice } from '../writtenUnitPrice.js';
 
 /**
  * v12: the price of a receipt or purchase put right after its goods entered the stock, also when a part of them already left.
@@ -47,11 +47,6 @@ async function planOf(tx: DbExecutor, state: CorrectionState, input: PurchaseCor
   });
   return { plan, day };
 }
-
-/** The price of a line as the user reads and writes it: of the unit the line was written in */
-const shownPrice = (line: CorrectionLineState, price: DecimalValue): number => (
-  line.entered ? fin(price).multiply(line.quantity).divide(line.entered.quantity, 4) : fin(price)
-).toNumber();
 
 export async function correctionSheet(documentId: number): Promise<PurchaseCorrectionSheet> {
   const doc = await correctionDocument(orm, documentId);

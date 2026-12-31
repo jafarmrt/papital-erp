@@ -6,7 +6,7 @@ import {
   stockReceiptConfirmations, workshopTaskReports, projectManagers,
   users, personnel, personnelSalaryTerms, birthdayGreetings, taskCategories, pieceworkTasks, pieceworkPersonnelRates, pieceworkTaskRateHistory,
   pieceworkLogs, pieceworkPayrolls, pendingMaterials, accounts, journalVouchers,
-  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, accountingSettings,
+  journalVoucherItems, itemOpeningVoucherItems, bankAccounts, cheques, treasuryTransactions, pettyCashExpenseLines, colleagueExpenses, colleagueExpenseLines, creditPurchases, purchaseCorrections, purchaseCorrectionLines, purchaseCorrectionShares, salesCorrections, salesCorrectionLines, accountingSettings,
   outboxEvents, deadLetterEvents, workflowInstances, workflowTasks,
   workflowHistoryLogs, workflowPendingApprovals, workflowDelegations,
   workflowDefinitionVersions, workflowTransitions, workflowStates, workflowDefinitions,
@@ -97,6 +97,8 @@ export const FACTORY_RESET_WIPE_ORDER: readonly FactoryResetWipe[] = [
   { name: 'credit_purchases', table: creditPurchases },
   { name: 'statutory_remittance_lines', table: statutoryRemittanceLines },
   // v12: a corrected purchase price before its voucher, its Kardex rows and the lines of its document
+  { name: 'sales_correction_lines', table: salesCorrectionLines },
+  { name: 'sales_corrections', table: salesCorrections },
   { name: 'purchase_correction_shares', table: purchaseCorrectionShares },
   { name: 'purchase_correction_lines', table: purchaseCorrectionLines },
   { name: 'purchase_corrections', table: purchaseCorrections },

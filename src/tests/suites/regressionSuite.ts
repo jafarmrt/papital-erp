@@ -6754,8 +6754,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // v10.0.254 (TD-971): ۱ قید مهاجرت 0108 (cheques.reconciled_at)؛ v10.3.19 (OBS-R1-65): ۱ قید مهاجرت 0134 (bank_accounts.opening_date)؛
       // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)،
       // ۱ قید مهاجرت 0069 (purchase_corrections.date)، ۱ قید مهاجرت 0071 (documents.due_date) و
-      // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)
-      if (covered !== 38) violations.push(`number of validated date format constraints: ${covered} (expected 38)`);
+      // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)،
+      // ۱ قید sales_corrections.date (v12، درخواست ۹)
+      if (covered !== 39) violations.push(`number of validated date format constraints: ${covered} (expected 39)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -11338,6 +11339,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // request 23: a sales invoice that waits for its own approval before its voucher is approved
   const { runInvoiceApprovalV12Tests } = await import('../regression/invoiceApprovalV12Tests.js');
   results.push(...await runInvoiceApprovalV12Tests(shouldRun));
+  // request 9: the price of a final sales invoice corrected by a record of its own
+  const { runSalesCorrectionV12Tests } = await import('../regression/salesCorrectionV12Tests.js');
+  results.push(...await runSalesCorrectionV12Tests(shouldRun));
   // request 21: past euro invoices of ordinary customers and the money that settles them
   const { runHistoryImportEuroInvoiceV12Tests } = await import('../regression/historyImportEuroInvoiceV12Tests.js');
   results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));

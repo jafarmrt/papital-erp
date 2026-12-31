@@ -1,5 +1,6 @@
 import { DollarSign } from 'lucide-react';
 import { addLineGross, addLineDiscount, docAmountFormatOf, documentPayableOf, type InvoiceListDocument } from '../../../lib/invoices/invoiceListDocuments';
+import { correctedAmountLabel, correctedInvoice, salesCorrectionNote } from '../../../lib/invoices/correctedInvoice';
 import { valuedLines } from '../../../lib/documents/itemConversion';
 import { useShownRial } from '../../../contexts/RialDisplayContext';
 
@@ -9,7 +10,8 @@ import { useShownRial } from '../../../contexts/RialDisplayContext';
  * بارگذاری نمی‌شد (ردیف بدون اقلام) صفر نشان می‌داد. v7.0.103 (TD-191): هزینه ارسال و خدمات جدا نمایش داده می‌شود.
  * v11 phase 6.3 (U3): a rial document's amounts in the display unit (`docAmountFormatOf`).
  */
-export function InvoiceDetailsTotals({ selectedDocDetails }: { selectedDocDetails: InvoiceListDocument }) {
+export function InvoiceDetailsTotals({ selectedDocDetails: doc }: { selectedDocDetails: InvoiceListDocument }) {
+  const selectedDocDetails = correctedInvoice(doc);
   const vatAmount = Number(selectedDocDetails.vatAmount || 0);
   const serviceChargeAmount = Number(selectedDocDetails.serviceChargeAmount || 0);
   const correctedAmount = Number(selectedDocDetails.correctedAmount || 0);
@@ -27,6 +29,7 @@ export function InvoiceDetailsTotals({ selectedDocDetails }: { selectedDocDetail
           <strong className="text-base font-black text-white font-mono">
             {amounts.number(documentPayableOf(selectedDocDetails))} {amounts.label}
           </strong>
+          {doc.salesCorrection && <span className="text-[11px] text-amber-300 block mt-1">{salesCorrectionNote(doc.salesCorrection.date)}</span>}
         </div>
       </div>
 
@@ -45,7 +48,7 @@ export function InvoiceDetailsTotals({ selectedDocDetails }: { selectedDocDetail
         </div>
         {correctedAmount !== 0 && (
           <div className="text-right">
-            <span className="text-[11px] text-slate-300 block">اصلاح بهای خرید:</span>
+            <span className="text-[11px] text-slate-300 block">{correctedAmountLabel(selectedDocDetails)}:</span>
             <span className="font-mono text-emerald-300 font-bold" dir="ltr">
               {amounts.number(correctedAmount)}
             </span>
