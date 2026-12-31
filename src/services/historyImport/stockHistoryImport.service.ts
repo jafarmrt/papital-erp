@@ -199,11 +199,11 @@ interface PostedDocument {
 }
 
 /** One document of the warehouse form (or a sales invoice or return) from the rows that share it. */
-async function postDocument(tx: DbExecutor, group: PreparedRow[], options: StockImportOptions): Promise<PostedDocument> {
+async function postDocument(tx: DbExecutor, group: PreparedRow[], options: StockImportOptions, defaultWarehouse: string): Promise<PostedDocument> {
   const first = group[0];
   const kind = first.row.kind;
   const docType = DOC_TYPE_OF[kind] as string;
-  const warehouse = (first.row.warehouse ?? '').trim();
+  const warehouseOf = (p: PreparedRow) => (p.row.warehouse ?? '').trim() || defaultWarehouse || undefined;
   const excelRef = (first.row.invoiceRef ?? '').trim();
   let returnOfDocumentId: number | undefined;
   if (kind === 'sale') {
@@ -228,7 +228,7 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
     // v12 colleague sales part B3: a euro invoice at its own rate
     ...invoiceMoneyOf(kind === 'sale' ? first.row : null),
     notes,
-    location: warehouse || undefined,
+    location: warehouseOf(first),
     partyId: kind === 'purchase' ? first.row.supplierId ?? null : kind === 'sale' ? first.row.customerId ?? null : undefined,
     recipientPersonnelId: kind === 'consumption' ? first.row.recipientPersonnelId ?? null : undefined,
     returnOfDocumentId,
@@ -237,8 +237,9 @@ async function postDocument(tx: DbExecutor, group: PreparedRow[], options: Stock
       ...p.written,
       ...(p.unitCost ? { unit_price: p.unitCost } : {}),
       ...(kind === 'sale' && p.unitPrice ? { unit_price: p.unitPrice } : {}),
-      // request 10: the lines of one invoice may leave different warehouses (every other document has one)
-      ...((p.row.warehouse ?? '').trim() ? { location: (p.row.warehouse ?? '').trim() } : {}),
+      // request 10: the lines of one invoice may leave different warehouses (every other document has one); a row without one
+      // names the default itself, or it would take the warehouse of the invoice's first row
+      location: warehouseOf(p),
     })),
     user: options.username || 'سیستم',
     externalTx: tx,
@@ -403,7 +404,7 @@ async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: Prepar
     const waiting = conversionSideOfKind(p.row.kind) ? all.filter(q => !group.includes(q) && stockImportDocumentKey(q.isoDate, q.row) === docKey) : [];
     const result = await attempt((sp): Promise<PostedDocument> => {
       if (conversionSideOfKind(p.row.kind)) return postImportedConversion(sp, group, waiting, options);
-      return p.row.kind === 'transfer' ? postTransfer(sp, group, options, defaultWarehouse) : postDocument(sp, group, options);
+      return p.row.kind === 'transfer' ? postTransfer(sp, group, options, defaultWarehouse) : postDocument(sp, group, options, defaultWarehouse);
     });
     if (!result.ok) {
       const rowsText = group.length > 1 ? ` (${rowsOfDocument(group)} در یک سند)` : '';

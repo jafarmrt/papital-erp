@@ -23,7 +23,7 @@ export type TransferMode = 'transfer' | 'returnAll';
 
 const TITLES: Record<TransferMode, { title: string; hint: string }> = {
   transfer: { title: 'ثبت حواله انتقال بین انبارها', hint: 'یک حواله با هر تعداد کالا؛ یا همهٔ ردیف‌ها ثبت می‌شوند یا هیچ‌کدام' },
-  returnAll: { title: 'برگشت همهٔ مانده', hint: 'انبار ایونت را به‌عنوان مبدا انتخاب کنید تا همهٔ کالاهای مانده‌اش در یک حواله بیاید' },
+  returnAll: { title: 'برگشت همهٔ مانده', hint: 'انبار رویداد یا نمایشگاه را به‌عنوان مبدا انتخاب کنید تا همهٔ کالاهای مانده‌اش در یک حواله بیاید' },
 };
 
 interface WarehouseTransferModalProps {

@@ -65,7 +65,7 @@ export function StockImportNames({ names, mapping, warehouses, suppliers, custom
 
   return (
     <div className="space-y-5">
-      {section('انبار', 'هر نام ستون «انبار» و «انبار مقصد» به یک انبار برنامه وصل شود؛ خانهٔ خالی یعنی انبار پیش‌فرض.', names.warehouses, name => (
+      {section('انبار', 'هر نام ستون «انبار» و «انبار مقصد» به یک انبار برنامه وصل شود. خانهٔ خالی «انبار» یعنی انبار پیش‌فرض و در فاکتور یعنی «انبار فروش»؛ «انبار مقصد» در ردیف «انتقال» خالی نمی‌ماند.', names.warehouses, name => (
         <select aria-label={`انبار ${name}`} className={SELECT_CLASS} value={encodeWarehouse(mapping.warehouses[name])} onChange={e => setWarehouse(name, e.target.value)}>
           <option value="">انتخاب کنید</option>
           <option value="skip">کنار گذاشته شود</option>

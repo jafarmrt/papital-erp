@@ -202,8 +202,8 @@ async function importCase(h: Harness, wrong: string[]): Promise<string> {
   is('a short row', `${short.committed} ${short.errorCount} ${new Set(short.rows.map(r => r.message)).size} ${short.rows[0].message?.includes(codes[3])} ${short.rows[0].message?.includes(codes[0])}`, 'false 4 1 true false');
   is('nothing moved', total(await held(event, ids)), 0);
 
-  // going, the sale of the event with one line from the main warehouse, and coming back, in one file and one day
-  const rows = [...going, sold(2, 0, '5'), sold(3, 1, '2'), sold(4, 4, '1', { warehouse: main }), move(9, 1, '3', back), move(10, 2, '5', back), move(11, 3, '5', back),
+  // going, the sale of the event with one line that names no warehouse (the main one, though the first line is of the event), and coming back, in one file and one day
+  const rows = [...going, sold(2, 0, '5'), sold(3, 1, '2'), sold(4, 4, '1', { warehouse: null }), move(9, 1, '3', back), move(10, 2, '5', back), move(11, 3, '5', back),
     move(12, 4, '1', { together: undefined, slipRef: '' }), move(13, 3, '1', { together: undefined, slipRef: '' })];
   const preview = await run(rows, false);
   is('the preview', `${preview.committed} ${preview.okCount} ${preview.errorCount}`, `false ${rows.length} 0`);
