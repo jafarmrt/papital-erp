@@ -18,6 +18,8 @@ vi.mock('../../components/workflow/WorkflowStepperWidget', () => ({ WorkflowStep
 import CRMPage from '../../pages/CRMPage';
 import { useCRMData } from '../../hooks/useCRMData';
 import { QUERY_KEYS } from '../../lib/queryKeys';
+import InvoicesListPage from '../../pages/InvoicesListPage';
+import { SearchProvider } from '../../SearchContext';
 import CreateInvoicePage from '../../pages/CreateInvoicePage';
 import { OpenProformasPanel } from '../../components/invoices/create/OpenProformasPanel';
 import { LostReasonDialog } from '../../components/crm/LostReasonFields';
@@ -81,6 +83,17 @@ describe('the proforma of a sales file in its window', () => {
     cleanup();
     fireEvent.click(within(await openFile()).getByRole('button', { name: 'ویرایش' }));
     expect((await screen.findByTestId('landed')).textContent).toContain('/invoices/create {"editDocument":{"id":70,"refNumber":"PF-70"}}');
+  });
+
+  it('its link opens it on the list, which every navigation opens anew', async () => {
+    serve(url => (url === '/documents/70' ? { ...proforma, ref_number: 'PF-70', items: [] } : undefined));
+    window.history.replaceState(null, '', '/invoices?document=70');
+    const KeyedList = () => <InvoicesListPage key={useLocation().key} />;
+    wrap(<SearchProvider><Routes><Route path="/invoices" element={<KeyedList />} /></Routes></SearchProvider>, '/invoices?document=70');
+    expect(await screen.findByRole('region', { name: 'معتبر تا' })).toBeTruthy();
+    await act(() => new Promise(resolve => { setTimeout(resolve, 50); }));
+    expect(screen.queryByRole('region', { name: 'معتبر تا' })).toBeTruthy();
+    expect(window.location.search).toBe('');
   });
 
   it('cancels it with its version; a won file shows its invoice without edit and cancel', async () => {
