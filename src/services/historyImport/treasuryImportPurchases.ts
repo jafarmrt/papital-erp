@@ -87,9 +87,15 @@ export async function namedPurchases(tx: DbExecutor, row: TreasuryImportRow, acc
   return { refs, receipts, missing };
 }
 
-/** Request 18: the user said the goods had not come in, and every number has its receipt by now: the money goes elsewhere than they saw */
-export function receiptCameIn(purchases: NamedPurchases): ValidationError {
-  return new ValidationError(`رسید خرید ${refsText(purchases.refs)} از پیش‌نمایش قبلی تا الان وارد شده است و این پول دیگر منتظر رسید نمی‌ماند. دوباره پیش‌نمایش بگیرید و ببینید روی چه سندهایی می‌نشیند.`, undefined, 'HISTORY_IMPORT_RECEIPT_CAME_IN');
+/** What a payment waits for, and the message of a row that needs the user's word first */
+interface ReceiptWait { awaitsReceipt: NonNullable<TreasuryImportRowOutcome['awaitsReceipt']>; waiting?: string }
+
+/** Request 18: the user said the goods had not come in, and every number has its receipt by now: the row waits for a look at where the money goes */
+export function receiptCameIn(purchases: NamedPurchases): ReceiptWait {
+  return {
+    awaitsReceipt: { refs: [], amount: '0' },
+    waiting: `رسید خرید ${refsText(purchases.refs)} از پیش‌نمایش قبلی تا الان وارد شده است و این پول دیگر منتظر رسید نمی‌ماند. دوباره پیش‌نمایش بگیرید و ببینید روی چه سندهایی می‌نشیند.`,
+  };
 }
 
 /**
@@ -97,7 +103,7 @@ export function receiptCameIn(purchases: NamedPurchases): ValidationError {
  * never on another debt of the supplier; the row waits until the user says that the goods of exactly these numbers have not
  * come in, so a mistyped number is not hidden.
  */
-export function receiptWait(row: TreasuryImportRow, purchases: NamedPurchases, left: string): { awaitsReceipt: NonNullable<TreasuryImportRowOutcome['awaitsReceipt']>; waiting?: string } {
+export function receiptWait(row: TreasuryImportRow, purchases: NamedPurchases, left: string): ReceiptWait {
   const awaitsReceipt = { refs: purchases.missing, amount: left };
   if (row.receiptAwaited === awaitedReceiptKey(purchases.missing)) return { awaitsReceipt };
   return {

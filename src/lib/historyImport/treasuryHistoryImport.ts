@@ -111,7 +111,8 @@ export interface TreasuryImportRowOutcome {
   wages?: TreasuryImportWageSplit;
   /**
    * a supplier payment that names numbers no purchase receipt has: the numbers and the money that stays on account for them
-   * (decimal text); on a row with status «error» it waits for the user's tick
+   * (decimal text); on a row with status «error» it waits for the user's tick. No numbers: every receipt came in since the
+   * tick (`receiptAwaited`), which the window drops
    */
   awaitsReceipt?: { refs: string[]; amount: string };
 }

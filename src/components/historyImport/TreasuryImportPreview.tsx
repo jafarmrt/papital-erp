@@ -108,7 +108,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, advanc
 
   /** request 18: a supplier payment whose number has no receipt yet, and the tick that says the goods have not come in */
   const goodsNotIn = (r: ResolvedTreasuryRow, o: TreasuryImportRowOutcome) => {
-    if (!o.awaitsReceipt) return null;
+    if (!o.awaitsReceipt?.refs.length) return null;
     const { refs, amount } = o.awaitsReceipt;
     const key = rowKey(r.parsed);
     return (

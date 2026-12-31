@@ -355,7 +355,7 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
     await recordPurchaseAdvance(tx, { treasuryId: created.id, supplierId: Number(row.partyId), refs: purchases.refs });
     wait = receiptWait(row, purchases, parts.reduce((left, part) => left.subtract(part.amount), fin(p.amount)).round(4).toString());
   } else if (purchases && row.receiptAwaited) {
-    throw receiptCameIn(purchases);
+    wait = receiptCameIn(purchases);
   }
   return { created: created.transactionNumber ? [created.transactionNumber] : [], settled, ...wait, ...(settlement ? { settlement } : {}), notice: ofCustomer ? onAccountNotice(row, settling, named, parts) : undefined };
 }

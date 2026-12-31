@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { activityLogs, bankAccounts, documents, fiscalPeriods, treasuryTransactions } from '../../db/schema.js';
+import { activityLogs, bankAccounts, crmLeads, documents, fiscalPeriods, treasuryTransactions } from '../../db/schema.js';
 import type { StockImportResult, StockImportRow } from '../../lib/historyImport/stockHistoryImport.js';
 import type { TreasuryImportResult, TreasuryImportRow } from '../../lib/historyImport/treasuryHistoryImport.js';
 import type { PurchaseAdvance } from '../../lib/treasury/purchaseAdvance.js';
@@ -201,26 +201,44 @@ export async function runHistoryImportPurchaseAdvanceV12Tests(shouldRun: ShouldR
       expect('the preview', (await postTo<TreasuryImportResult>(t.admin, TREASURY, [ticked], false)).rows[0].awaitsReceipt?.amount, '900000');
       const { docs: [early] } = await t.receive(t.purchase('1405-06-25', 2, '15'));
       const late = await t.pay(ticked);
-      expect('the post after the receipt came in', `${late.committed} ${late.rows[0].status} ${late.rows[0].awaitsReceipt} ${String(late.rows[0].message).includes(PREVIEW_AGAIN)}`, 'false error undefined true');
+      expect('the post after the receipt came in', `${late.committed} ${late.rows[0].status} ${late.rows[0].awaitsReceipt?.refs.length} ${String(late.rows[0].message).includes(PREVIEW_AGAIN)}`, 'false error 0 true');
       expect('the two debts after it', `${await t.paid(early.id)} ${await t.paid(oldDebt.id)}`, '0/200000 0/900000');
 
       const posted = await t.pay(t.payment('1405-06-23', '900000', '16', '16'));
       expect('the payment for 16', posted.committed, true);
       const [advance] = await t.waiting();
       // a void holds the item, the import waits for it without holding the payment, and the void then takes the payment
+      const untilItWaitsFor = async (lock: string) => {
+        for (let i = 0; i < 100; i++) {
+          if (await count(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE ${`%${lock}%`}`) > 0) return;
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        problems.push(`the import never waited for ${lock}`);
+      };
       const { importing } = await orm.transaction(async tx => {
         await lockStockItems(tx, [t.item.id]);
         const started = t.receive(t.purchase('1405-07-04', 2, '16')).then(r => ({ paid: r.docs[0].id }), (err: unknown) => ({ error: String(err) }));
-        for (let i = 0; i < 100; i++) {
-          if (await count(sql`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%no key update%'`) > 0) break;
-          await new Promise(resolve => setTimeout(resolve, 50));
-        }
+        await untilItWaitsFor('no key update');
         const free = await tx.execute(sql`SELECT id FROM treasury_transactions WHERE id = ${advance.treasuryId} FOR UPDATE SKIP LOCKED`);
         expect('payments the waiting import left free', free.rows.length, 1);
         return { importing: started };
       });
       const came = await importing;
       expect('the import after the void', 'paid' in came ? await t.paid(came.paid) : came.error, '200000/200000');
+
+      // with a sale that closes a sales file in the same import: the file comes before the items, as in the void of its proforma
+      const customer = await createTestCustomer({ partyType: 'customer' });
+      const [lead] = await orm.insert(crmLeads).values({ title: 'race', customerId: customer.id, stage: 'lead', status: 'active' }).returning({ id: crmLeads.id });
+      const sale: StockImportRow = { rowNo: 90, sheet: 'sales', date: '1405-07-06', kind: 'sale', itemCode: t.item.code, quantity: '1', unitPrice: '150000', customerId: customer.id, invoiceRef: '901', leadId: lead.id };
+      const { previewing } = await orm.transaction(async tx => {
+        await tx.execute(sql`SELECT id FROM crm_leads WHERE id = ${lead.id} FOR UPDATE`);
+        const started = postTo<StockImportResult>(t.admin, STOCK, [t.purchase('1405-07-05', 1, '16'), sale], false).then(r => `${r.okCount}/${r.rows.length} ${r.rows.map(o => o.message ?? '').join('')}`, (err: unknown) => String(err));
+        await untilItWaitsFor('crm_leads');
+        const free = await tx.execute(sql`SELECT id FROM items WHERE id = ${t.item.id} FOR NO KEY UPDATE SKIP LOCKED`);
+        expect('items the waiting import left free', free.rows.length, 1);
+        return { previewing: started };
+      });
+      expect('the preview with a sales file', await previewing, '2/2 ');
 
       const log = await orm.select({ username: activityLogs.username, description: activityLogs.description }).from(activityLogs)
         .where(sql`${activityLogs.entity} = 'treasury_transaction' AND ${activityLogs.entityId} = ${String(advance.treasuryId)}`);
@@ -236,6 +254,10 @@ export async function runHistoryImportPurchaseAdvanceV12Tests(shouldRun: ShouldR
         const kept = { documentId: came.paid, amount: 200000 };
         const fresh = await t.admin.put(url, { allocations: [kept, { documentId: oldDebt.id, amount: 100000 }], openedWith: [kept] });
         expect('a window opened after it', `${fresh.status} ${await t.paid(oldDebt.id)}`, '200 100000/900000');
+        // a document of before the party ids, whose party goes by another name now, still shows its part in the window
+        await orm.update(documents).set({ partyId: null, buyerName: 'former name' }).where(eq(documents.id, came.paid));
+        const listed = await t.admin.get(`/api/documents/settlement-options?treasuryId=${advance.treasuryId}`);
+        expect('the part of a renamed party in the window', (listed.body.data as Array<{ id: number; allocatedHere: number }>).find(d => d.id === (came as { paid: number }).paid)?.allocatedHere, 200000);
       }
       if (problems.length > 0) throw new Error(problems.join(' | '));
       return 'no circle of locks, no money moved unseen';

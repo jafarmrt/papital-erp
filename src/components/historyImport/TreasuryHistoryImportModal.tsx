@@ -33,9 +33,9 @@ interface Props {
 
 type Step = 'file' | 'names' | 'preview';
 
-/** The ticks on rows the server still says wait for a receipt: one whose receipt came in meanwhile is dropped, its box is gone */
+/** The ticks without those of rows whose receipt came in meanwhile: their box is gone */
 function stillAwaited(ticks: Record<string, string>, outcomes: TreasuryImportResult['rows']): Record<string, string> {
-  const gone = new Set(outcomes.filter(o => !o.awaitsReceipt).map(o => rowKey(o)));
+  const gone = new Set(outcomes.filter(o => o.awaitsReceipt?.refs.length === 0).map(o => rowKey(o)));
   return Object.fromEntries(Object.entries(ticks).filter(([key]) => !gone.has(key)));
 }
 

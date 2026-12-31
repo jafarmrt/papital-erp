@@ -1,4 +1,4 @@
-import { sql, eq, and, desc, inArray, gte, lte, isNull } from 'drizzle-orm';
+import { sql, eq, and, desc, inArray, gte, lte, isNull, type SQL } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
 import { documents, documentItems, items, productionProjects, transactions, treasuryTransactions, warehouses } from '../../db/schema.js';
 import { fin } from '../../lib/financialDecimal.js';
@@ -47,11 +47,12 @@ export class DocumentQueryService {
     if (filter.types && filter.types.length > 0) {
       conditions.push(inArray(documents.type, filter.types));
     }
+    const orAlso = (condition: SQL) => (filter.alsoIds?.length ? sql`(${condition} OR ${inArray(documents.id, filter.alsoIds)})` : condition);
     if (filter.buyerName !== undefined) {
-      conditions.push(sql`btrim(${documents.buyerName}) = ${filter.buyerName.trim()}::text`);
+      conditions.push(orAlso(sql`btrim(${documents.buyerName}) = ${filter.buyerName.trim()}::text`));
     }
     if (filter.party) {
-      conditions.push(documentPartyCondition(filter.party));
+      conditions.push(orAlso(documentPartyCondition(filter.party)));
     }
     if (filter.status && filter.status !== 'all') {
       conditions.push(eq(documents.status, filter.status));

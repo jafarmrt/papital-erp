@@ -16,7 +16,7 @@ const fetchJson = vi.fn(async (url: string, init?: RequestInit): Promise<unknown
   if (url === '/accounting/treasury/purchase-advances') return advances;
   if (url !== URL) return [];
   const { commit, rows } = JSON.parse(String(init?.body)) as Body;
-  const out = rows.map(r => cameIn ? { rowNo: r.rowNo, sheet: r.sheet, ...(r.receiptAwaited ? { status: 'error' as const, message: 'رسید وارد شده است' } : { status: 'ok' as const }) } : ({
+  const out = rows.map(r => cameIn ? { rowNo: r.rowNo, sheet: r.sheet, ...(r.receiptAwaited ? { status: 'error' as const, message: 'رسید وارد شده است', awaitsReceipt: { refs: [], amount: '0' } } : { status: 'ok' as const }) } : ({
     rowNo: r.rowNo, sheet: r.sheet, awaitsReceipt: { refs: ['15', '16'], amount: '500' },
     ...(r.receiptAwaited === '15+16' ? { status: 'ok' as const } : { status: 'error' as const, message: 'رسید خرید نیست' }),
   }));

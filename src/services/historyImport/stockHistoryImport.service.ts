@@ -21,7 +21,7 @@ import { permissionToCreateDocument } from '../documents/documentRecordRule.js';
 import { OPENING_STOCK_PERMISSION } from '../../lib/permissions/stockActionPermissions.js';
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import type { DocumentAuditActor } from '../documents/documentAudit.js';
-import { lockPurchaseAdvances, paymentsNaming, settleReceiptFromAdvances } from '../accounting/treasury/purchaseAdvances.js';
+import { lockPurchaseAdvances, settleReceiptFromAdvances } from '../accounting/treasury/purchaseAdvances.js';
 import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js';
 import { FiscalPeriodService } from '../accounting/fiscalPeriod.service.js';
 import { ItemOpeningService, itemIdsWithOpeningVoucher } from '../inventory/itemOpening.service.js';
@@ -32,7 +32,7 @@ import { lockStockItems } from '../inventory/stockItemLocks.js';
 import { getDefaultWarehouseCode } from '../inventory/warehouseResolver.js';
 import { ImportItemIndex } from '../items/itemImportIndex.js';
 import { lockHistoryImport, runImportRows, type RowAttempt } from './importRunner.js';
-import { closeLeadWithImportedInvoice, documentOfExcelRef, lockLeadForImportedInvoice, recordExcelRef } from './historyImportSalesLinks.js';
+import { closeLeadWithImportedInvoice, documentOfExcelRef, lockLeadForImportedInvoice, lockLeadsOfImport, recordExcelRef } from './historyImportSalesLinks.js';
 import { REPLAY_OPENING_NOTES, listOldOpenings, withdrawOldOpenings } from '../inventory/itemOpeningReplay.js';
 import { orm } from '../../db/drizzle.js';
 import { idempotentTransaction } from '../../middleware/idempotency.js';
@@ -324,7 +324,8 @@ function markError(rows: PreparedRow[], message: string): void {
 }
 
 /** Each row's item by its code, with the rule of the item Excel import (exact code, else the one code equal but for letter
- * case, else the item that held this code before a code change). A code that names no item, or several, refuses its row. */
+ * case, else the item that held this code before a code change). A code that names no item, or several, refuses its row.
+ * The items stay locked for the import. */
 async function resolveItems(tx: DbExecutor, rows: PreparedRow[]): Promise<PreparedRow[]> {
   const index = await ImportItemIndex.load(tx, rows.map(p => p.row.itemCode.trim()), []);
   return rows.filter(p => {
@@ -362,13 +363,11 @@ export const STOCK_IMPORT_KIND_PERMISSIONS: ReadonlyArray<readonly [StockImportK
 ];
 
 async function postInOrder(tx: DbExecutor, attempt: RowAttempt, prepared: PreparedRow[], options: StockImportOptions): Promise<{ euroInvoices: StockImportEuroInvoice[]; advances: StockImportAdvance[] }> {
+  // the sales files, the items (`resolveItems`, level 40) and then the payments (80), all at once and before the first
+  // document: the order the void of a document takes them in
+  await lockLeadsOfImport(tx, prepared.flatMap(p => (p.row.kind === 'sale' && p.row.leadId ? [p.row.leadId] : [])));
   const ordered = await resolveItems(tx, prepared);
-  const advanceIds = await paymentsNaming(tx, ordered.flatMap(p => (p.row.kind === 'purchase' && p.row.supplierId ? [{ supplierId: p.row.supplierId, refs: purchaseRefKeys(p.row.slipRef) }] : [])));
-  if (advanceIds.length > 0) {
-    // request 18: the items (40) before the payments (80), as the void of a receipt takes them
-    await lockStockItems(tx, ordered.map(p => p.itemId));
-    await lockPurchaseAdvances(tx, advanceIds);
-  }
+  await lockPurchaseAdvances(tx, ordered.flatMap(p => (p.row.kind === 'purchase' && p.row.supplierId ? [{ supplierId: p.row.supplierId, refs: purchaseRefKeys(p.row.slipRef) }] : [])));
   const defaultWarehouse = (await getDefaultWarehouseCode(tx)) ?? '';
   const booked = await bookedKeys(tx, ordered);
   const inFile = new Map<string, number>();

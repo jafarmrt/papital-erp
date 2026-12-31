@@ -53,7 +53,7 @@ export async function recordPurchaseAdvance(tx: DbExecutor, advance: { treasuryI
 }
 
 /** The payments that named one of the numbers of these receipts, whatever they still have on account */
-export async function paymentsNaming(tx: DbExecutor, receipts: readonly NumberedReceipt[]): Promise<number[]> {
+async function paymentsNaming(tx: DbExecutor, receipts: readonly NumberedReceipt[]): Promise<number[]> {
   const named = receipts.filter(r => r.refs.length > 0)
     .map(r => and(eq(purchaseAdvanceRefs.supplierId, r.supplierId), inArray(purchaseAdvanceRefs.excelRef, [...r.refs])));
   if (named.length === 0) return [];
@@ -62,14 +62,15 @@ export async function paymentsNaming(tx: DbExecutor, receipts: readonly Numbered
 }
 
 /**
- * Locks those payments (level 80), in id order. The stock import calls it once, before its first document and after the items
- * of all its rows (level 40): the void of a receipt takes the items and then the payments, and the void of a payment takes
- * its row and then a voucher number, so neither waits in a circle with an import.
+ * Locks the payments these receipts may be settled from (level 80), in id order. The stock import calls it once, before its
+ * first document and after the items of all its rows (level 40): the void of a receipt takes the items and then the payments,
+ * and the void of a payment takes its row and then a voucher number, so neither waits in a circle with an import.
  */
-export async function lockPurchaseAdvances(tx: DbExecutor, ids: readonly number[]): Promise<void> {
+export async function lockPurchaseAdvances(tx: DbExecutor, receipts: readonly NumberedReceipt[]): Promise<void> {
+  const ids = await paymentsNaming(tx, receipts);
   if (ids.length === 0) return;
   await tx.select({ id: treasuryTransactions.id }).from(treasuryTransactions)
-    .where(inArray(treasuryTransactions.id, [...ids])).orderBy(asc(treasuryTransactions.id)).for('update');
+    .where(inArray(treasuryTransactions.id, ids)).orderBy(asc(treasuryTransactions.id)).for('update');
 }
 
 /** The parts a payment has on documents: how many, and their sum */
