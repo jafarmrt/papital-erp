@@ -96,6 +96,21 @@ describe('update_messages_v12', () => {
     expect(run.stdout).toContain('Build failed - the service was NOT restarted');
   });
 
+  itRunsUpdate('a run after one that stopped behind the pull still says what is new, and the same files under a newer commit count as built', () => {
+    const s = server();
+    write(path.join(s.app, 'dist/.source-commit'), git(s.app, ['rev-parse', 'HEAD']));
+    expect(update(s, { STUB_BUILD_FAILS: '1' }).status).toBe(1);
+    rmSync(path.join(s.app, '.build-next'), { recursive: true, force: true });
+    const again = update(s);
+    expect(again.status, again.stdout + again.stderr).toBe(0);
+    expect(again.stdout).toContain('New source in place: v1.0.0 -> v2.0.0 (1 change(s), 1 new database migration(s)).');
+    const work = path.join(dir, 'work');
+    git(work, ['commit', '-q', '--allow-empty', '-m', 'no file changed']);
+    git(work, ['push', '-q', 'origin', 'HEAD:master']);
+    expect(update(s).stdout).toContain('dist/ is already built from this source');
+    expect(read(path.join(s.app, 'dist/.source-commit'))).toBe(git(s.app, ['rev-parse', 'HEAD']));
+  });
+
   itRunsUpdate('ends with the version, the log file and what is left to do', () => {
     const s = server();
     write(path.join(s.units, 'papital-storefront.service'), '');
@@ -120,6 +135,9 @@ describe('update_messages_v12', () => {
     const lines = () => execFileSync('bash', ['-c', `set -euo pipefail; source "${ROOT}/scripts/update-steps.sh"; update_attention_lines "$1" "$2"`, 'x', s.app, log],
       { encoding: 'utf8', env: { ...process.env, SYSTEMD_UNIT_DIR: s.units, SITE_ROOT: s.site, UPDATE_REBOOT_FILE: s.reboot } });
     expect(lines()).toBe('');
+    // scripts/backup.sh writes the time as `date` prints it
+    write(log, '[Thu Dec 31 08:54:26 CET 2026] WARNING: 2 active attachment file(s) are already missing on disk\n');
+    expect(lines()).toBe('2 active attachment file(s) are already missing on disk\n');
     write(log, '[2026-12-31 08:55:00] WARNING: started without these steps: ["seed"]\n');
     expect(lines()).toBe('started without these steps: ["seed"]\n');
   });

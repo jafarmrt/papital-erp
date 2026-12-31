@@ -7,7 +7,7 @@ import {
   compareRehearsal, healthStatuses, isMissingFromSchema, isRehearsalDatabase, REHEARSAL_DATABASE_PREFIX, rehearsalErrorCause, rehearsalPassLine, snapshotBusinessData,
   type HealthStatus,
 } from '../src/db/upgradeRehearsal.js';
-import { parseNightlyReport } from '../src/lib/system/nightlyVerify.js';
+import { NIGHTLY_VERIFY_STALE_HOURS, parseNightlyReport } from '../src/lib/system/nightlyVerify.js';
 import { terminalLine } from '../src/lib/terminalText.js';
 import { FinancialHealthService } from '../src/services/accounting/financialHealth.service.js';
 
@@ -32,11 +32,12 @@ async function health(label: 'before the migrations' | 'after the migrations'): 
   }
 }
 
-/** The health check of the last nightly report (NIGHTLY_VERIFY_REPORT); null when there is none or it did not run */
+/** The health check of last night's report (NIGHTLY_VERIFY_REPORT); null when there is none, it did not run or it is an old one */
 function lastNightHealth(): Map<string, HealthStatus> | null {
   try {
     const report = parseNightlyReport(fs.readFileSync(process.env.NIGHTLY_VERIFY_REPORT ?? '', 'utf8'));
-    return report?.health ? new Map(report.health.map(h => [h.id, { status: h.status, count: h.count }])) : null;
+    const fresh = report !== null && Date.now() - Date.parse(report.finishedAt) < NIGHTLY_VERIFY_STALE_HOURS * 3_600_000;
+    return fresh && report.health ? new Map(report.health.map(h => [h.id, { status: h.status, count: h.count }])) : null;
   } catch {
     return null;
   }

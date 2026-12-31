@@ -389,10 +389,13 @@ PREVIOUS_VERSION=""
 if [ "$NOTHING_NEW" -eq 0 ]; then
   NEW_VERSION="$(update_package_version < package.json)"
   SOURCE_CHANGES=""
-  if [ "$UPDATE_MODE" = "git" ] && [ -n "$PREVIOUS_COMMIT" ]; then
-    PREVIOUS_VERSION="$(git show "${PREVIOUS_COMMIT}:package.json" 2>/dev/null | update_package_version || true)"
-    CHANGE_COUNT="$(git rev-list --count "${PREVIOUS_COMMIT}..HEAD" 2>/dev/null || true)"
-    MIGRATION_COUNT="$(git diff --name-only --diff-filter=A "$PREVIOUS_COMMIT" HEAD -- 'drizzle/*.sql' 2>/dev/null | wc -l || true)"
+  # compared with what the running build was made from: after a run that stopped behind the pull, HEAD already is the new source
+  RUNNING_COMMIT="$(update_dist_commit "$APP_DIR/dist")"
+  git cat-file -e "${RUNNING_COMMIT}^{commit}" 2>/dev/null || RUNNING_COMMIT="$PREVIOUS_COMMIT"
+  if [ "$UPDATE_MODE" = "git" ] && [ -n "$RUNNING_COMMIT" ]; then
+    PREVIOUS_VERSION="$(git show "${RUNNING_COMMIT}:package.json" 2>/dev/null | update_package_version || true)"
+    CHANGE_COUNT="$(git rev-list --count "${RUNNING_COMMIT}..HEAD" 2>/dev/null || true)"
+    MIGRATION_COUNT="$(git diff --name-only --diff-filter=A "$RUNNING_COMMIT" HEAD -- 'drizzle/*.sql' 2>/dev/null | wc -l || true)"
     SOURCE_CHANGES=" (${CHANGE_COUNT:-?} change(s), $(( MIGRATION_COUNT )) new database migration(s))"
   elif [ -f "$UPDATE_PREVIOUS_SOURCE_NAME/package.json" ]; then
     PREVIOUS_VERSION="$(update_package_version < "$UPDATE_PREVIOUS_SOURCE_NAME/package.json")"
@@ -428,6 +431,8 @@ SKIP_BUILD=0
 if [ "$REBUILD" -eq 0 ] && [ "$(update_dist_fingerprint "$APP_DIR/dist")" = "$SOURCE_FINGERPRINT" ]; then
   SKIP_BUILD=1
   log "dist/ is already built from this source ($(update_dist_commit "$APP_DIR/dist")): nothing to build or swap (--rebuild builds it again)."
+  # the same files under a newer commit: recorded, so storefront.sh sees that the running build is of this source
+  echo "$BUILD_SOURCE" > "$APP_DIR/dist/$UPDATE_COMMIT_NAME" 2>/dev/null || true
   if [ -d "$APP_DIR/dist.prev" ]; then log "dist.prev/ still holds the build of $(update_dist_commit "$APP_DIR/dist.prev")."; fi
 fi
 

@@ -551,7 +551,7 @@ update_build_matches_source() {
 # system's own paths for the tests.
 update_attention_lines() {
   local app_dir="$1" log_file="$2" site_root="${SITE_ROOT:-/opt/papital-storefront}" site_commit head
-  sed -n -E 's/^\[[-0-9: ]{19}\] (WARN|WARNING): //p' "$log_file" 2>/dev/null \
+  sed -n -E 's/^\[[^]]+\] (WARN|WARNING): //p' "$log_file" 2>/dev/null \
     | awk '!/retrying|putting the released one back|removing before pull/ && !seen[$0]++' || true
   if [ -f "${SYSTEMD_UNIT_DIR:-/etc/systemd/system}/papital-storefront.service" ]; then
     site_commit="$(sed -n 's/^commit=//p' "$site_root/current/RELEASE" 2>/dev/null | head -1 || true)"
