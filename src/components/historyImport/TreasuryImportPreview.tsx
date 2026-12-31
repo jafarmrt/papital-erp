@@ -65,6 +65,7 @@ export function TreasuryImportPreview({ resolved, result, uses, accepted, bankTi
           </span>
         )}
         {settled && <span className="block text-slate-600 dark:text-slate-300">روی {settled}</span>}
+        {o.notice && <span className="block text-amber-700 dark:text-amber-400">{o.notice}</span>}
       </span>
     );
   };

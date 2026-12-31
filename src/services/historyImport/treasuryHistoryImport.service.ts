@@ -20,7 +20,7 @@ import type { TreasuryAuditActor } from '../accounting/treasury/treasuryAudit.js
 import { PayrollPaymentService } from '../accounting/payrollPayment.service.js';
 import { readDocumentPayableAndSettled } from '../documents/documentRemainingAmount.js';
 import { runImportRows } from './importRunner.js';
-import { excelInvoiceOfCell, settlementOfNamedInvoice } from './treasuryImportSettlement.js';
+import { excelInvoiceOfCell, onAccountNotice, settlementOfNamedInvoice } from './treasuryImportSettlement.js';
 
 /**
  * v11 history import, tool 1: the treasury rows of 1405 from Excel (decision of the owner, 6 Aban 1405: all of 1405 is
@@ -267,6 +267,8 @@ async function oldestFirstParts(tx: DbExecutor, row: TreasuryImportRow, isoDate:
     parts.push({ documentId: c.id, amount: part.round(4).toNumber() });
     left = left.subtract(part);
   }
+  // request 21: foreign money whose named invoice can take none of it (dated later, paid) stays on account, never on another invoice
+  if (named !== null && currency !== 'IRR' && parts[0]?.documentId !== named) return [];
   return parts;
 }
 
@@ -362,7 +364,7 @@ async function methodOf(tx: DbExecutor, bankAccountId: number): Promise<'cash' |
   return method;
 }
 
-async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOptions): Promise<Pick<TreasuryImportRowOutcome, 'created' | 'settled' | 'settlement'>> {
+async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOptions): Promise<Pick<TreasuryImportRowOutcome, 'created' | 'settled' | 'settlement' | 'notice'>> {
   const { row } = p;
   const description = treasuryImportDescription(row);
   const actor = { userId: options.userId, username: options.username, audit: options.audit };
@@ -401,10 +403,11 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
 
   const partyType = row.partyType ?? 'other';
   const accountCurrency = await bankCurrencyOf(tx, row.bankAccountId);
-  // a customer's receipt that names a past sales invoice; rials that name a euro one settle it at the row's own rate
-  const ofCustomer = row.settleOldest && row.kind === 'receipt' && partyType === 'customer' && row.partyId;
+  // a customer's row that names a past sales invoice; rials that name a euro one count in euros at the row's own rate
+  const ofCustomer = (row.settleOldest || row.kind === 'payment') && partyType === 'customer' && row.partyId;
   const named = ofCustomer ? await invoiceOfExcelRef(tx, row.invoiceRef) : null;
-  const settlement = ofCustomer ? await settlementOfNamedInvoice(tx, row, p.amount, named, accountCurrency) : null;
+  const settlement = ofCustomer ? await settlementOfNamedInvoice(tx, row, p.amount, named, accountCurrency,
+    async () => (await oldestFirstParts(tx, { ...row, kind: 'receipt' }, p.isoDate, { currency: 'EUR', amount: '1' }, null)).length > 0) : null;
   const settling = settlement ?? { currency: accountCurrency, amount: p.amount };
   const parts = row.settleOldest ? await oldestFirstParts(tx, row, p.isoDate, settling, named) : [];
   const created = await TreasuryTransactionService.createTreasuryTransaction({
@@ -436,7 +439,7 @@ async function postRow(tx: DbExecutor, p: PreparedRow, options: TreasuryImportOp
     const refOf = new Map(refs.map(r => [r.id, r.refNumber ?? String(r.id)]));
     for (const part of parts) settled.push({ refNumber: refOf.get(part.documentId) ?? String(part.documentId), amount: Number(part.amount), currency: settling.currency });
   }
-  return { created: created.transactionNumber ? [created.transactionNumber] : [], settled, ...(settlement ? { settlement } : {}) };
+  return { created: created.transactionNumber ? [created.transactionNumber] : [], settled, ...(settlement ? { settlement } : {}), notice: ofCustomer ? onAccountNotice(row, settling, named, parts) : undefined };
 }
 
 /** Reads each row's day and amount; a row whose day or amount cannot be read is an error and goes no further. */
@@ -494,6 +497,7 @@ export async function importTreasuryHistory(rows: TreasuryImportRow[], options: 
         if (options.commit) p.outcome.created = result.value.created;
         if (result.value.settled?.length) p.outcome.settled = result.value.settled;
         if (result.value.settlement) p.outcome.settlement = result.value.settlement;
+        if (result.value.notice) p.outcome.notice = result.value.notice;
       } else {
         p.outcome.status = 'error';
         p.outcome.message = result.message;

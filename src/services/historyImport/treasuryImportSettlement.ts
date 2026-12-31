@@ -6,7 +6,9 @@ import { historyImportAmount } from '../../lib/historyImport/historyImportAmount
 import { excelInvoiceNumber } from '../../lib/historyImport/stockHistoryImport.js';
 import type { TreasuryImportRow, TreasuryImportRowOutcome } from '../../lib/historyImport/treasuryHistoryImport.js';
 import { foreignSettlementAmount, isSettlementCurrency, isSettlementRate } from '../../lib/treasury/foreignSettlement.js';
-import { formatCurrencyLabel } from '../../utils.js';
+import { fin } from '../../lib/financialDecimal.js';
+import type { SettlementAllocationInput } from '../../lib/treasury/settlementAllocation.js';
+import { formatCurrencyLabel, formatPersianPrice } from '../../utils.js';
 
 /**
  * The Excel invoice number a treasury row's reference names, or null: only a cell that is the number itself («61») or names
@@ -19,12 +21,22 @@ export function excelInvoiceOfCell(invoiceRef: string | undefined): string | nul
   return ref && /^\d{1,12}$/.test(ref) ? ref : null;
 }
 
+/** The cell seems to name an invoice, in a form `excelInvoiceOfCell` reads or not («103/104», «فاکتور 103 و 104») */
+function seemsToNameInvoice(invoiceRef: string | undefined): boolean {
+  const cell = (invoiceRef ?? '').trim().replace(/ك/g, 'ک');
+  return cell.includes('فاکتور') || (excelInvoiceNumber(cell).match(/\d+/g) ?? []).some(n => n.length <= 8);
+}
+
+/** Something stands in the rate cell that is not the rate of a rial for a rial (empty, 0 or 1), readable as a rate or not */
+const hasRateCell = (rate: string | null | undefined): boolean => (rate ?? '').trim() !== '' && !(Number(rate) <= 1);
+
 /**
- * Request 21 (owner's decision of 10 Dey 1405: an ordinary customer's past invoice may be in euros): a customer's receipt of
- * the history import that names an invoice of another currency. Rials that name a euro invoice settle it at the «نرخ تسعیر»
+ * Request 21 (owner's decision of 10 Dey 1405: an ordinary customer's past invoice may be in euros): a customer's row of the
+ * history import that names an invoice of another currency. Rials that name a euro invoice count in euros at the «نرخ تسعیر»
  * of their own row, as «پول ریالی روی ماندهٔ ارزی» does in the treasury form (`foreignSettlement.ts`): the bank row stays in
- * rials, the invoice counts euros and the voucher posts the exchange difference. Every other mismatch is refused, so money
- * never goes to another invoice without a word.
+ * rials, the customer's account moves in euros and the voucher posts the exchange difference; a receipt settles the invoice,
+ * money paid back to the customer moves their euro account. Every other mismatch is refused. `owesEuros` says whether the
+ * customer has an open euro invoice: a rate with no invoice number is then asked about instead of dropped.
  */
 export async function settlementOfNamedInvoice(
   tx: DbExecutor,
@@ -32,18 +44,28 @@ export async function settlementOfNamedInvoice(
   amount: string,
   invoiceId: number | null,
   accountCurrency: string,
+  owesEuros: () => Promise<boolean>,
 ): Promise<NonNullable<TreasuryImportRowOutcome['settlement']> | null> {
   const cell = (row.invoiceRef ?? '').trim();
   const rate = historyImportAmount(row.rate);
   const [invoice] = invoiceId === null ? [] : await tx.select({ currency: documents.currency, runningAccount: documents.runningAccount }).from(documents)
     .where(and(eq(documents.id, invoiceId), eq(documents.partyId, Number(row.partyId)), eq(documents.isDeleted, 0)));
   if (!invoice) {
-    // a number with a rate means a euro invoice: without it the rials would stand on account in rials and the rate be lost unseen
-    if (accountCurrency === 'IRR' && excelInvoiceOfCell(row.invoiceRef) && isSettlementRate(rate)) {
+    // a rate beside an invoice means a euro invoice: without it the rials would stand in rials and the rate be lost unseen
+    if (accountCurrency !== 'IRR' || !hasRateCell(row.rate)) return null;
+    const clear = 'اگر این پول برای فاکتور ارزی نیست، نرخ ردیف را پاک کنید.';
+    if (excelInvoiceOfCell(row.invoiceRef)) {
       throw new ValidationError(
-        `این ردیف ریالی «نرخ تسعیر» دارد ولی فاکتور «${cell}» این مشتری در برنامه نیست؛ اول فاکتورهای فروش را وارد کنید یا شمارهٔ فاکتور را درست کنید. اگر این پول برای فاکتور ارزی نیست، نرخ ردیف را پاک کنید.`,
+        `این ردیف ریالی «نرخ تسعیر» دارد ولی فاکتور «${cell}» این مشتری در برنامه نیست؛ اول فاکتورهای فروش را وارد کنید یا شمارهٔ فاکتور را درست کنید. ${clear}`,
         { rowNo: row.rowNo },
         'HISTORY_IMPORT_SETTLED_INVOICE_MISSING',
+      );
+    }
+    if (seemsToNameInvoice(row.invoiceRef) || await owesEuros()) {
+      throw new ValidationError(
+        `این ردیف ریالی «نرخ تسعیر» دارد ولی ${cell ? `از «${cell}» شمارهٔ یک فاکتور خوانده نشد` : 'شمارهٔ فاکتور ندارد'}؛ در «شماره مرجع-فاکتور» فقط شمارهٔ همان یک فاکتور یورویی را بنویسید (پول چند فاکتور، چند ردیف). ${clear}`,
+        { rowNo: row.rowNo },
+        'HISTORY_IMPORT_SETTLED_INVOICE_UNREAD',
       );
     }
     return null;
@@ -68,10 +90,22 @@ export async function settlementOfNamedInvoice(
   }
   if (!rate || !isSettlementRate(rate)) {
     throw new ValidationError(
-      `ارز فاکتور «${cell}» ${label} است و پول این ردیف ریالی؛ نرخ توافقی را در ستون «نرخ تسعیر» همین ردیف بنویسید (ریال برای هر ${label}، حداکثر چهار رقم اعشار) تا مبلغ با همان نرخ از فاکتور کم شود.`,
+      `ارز فاکتور «${cell}» ${label} است و پول این ردیف ریالی؛ نرخ توافقی را در ستون «نرخ تسعیر» همین ردیف بنویسید (ریال برای هر ${label}، حداکثر چهار رقم اعشار) تا مبلغ با همان نرخ به ${label} حساب شود.`,
       { rowNo: row.rowNo },
       'HISTORY_IMPORT_SETTLEMENT_RATE',
     );
   }
   return { currency, rate, amount: foreignSettlementAmount(amount, rate).toString() };
+}
+
+/**
+ * What the user should know about a customer's foreign money that did not all go to invoices, or undefined: how much stays
+ * on account and, when the named invoice took none of it, that it did not
+ */
+export function onAccountNotice(row: TreasuryImportRow, settling: { currency: string; amount: string }, named: number | null, parts: SettlementAllocationInput[]): string | undefined {
+  const left = parts.reduce((sum, part) => sum.subtract(part.amount), fin(settling.amount)).round(4);
+  if (row.kind !== 'receipt' || settling.currency === 'IRR' || !left.greaterThan(0)) return undefined;
+  const text = `${formatPersianPrice(left.toString(), settling.currency, 4)} علی‌الحساب می‌ماند`;
+  if (named === null || parts.length > 0) return `${text}.`;
+  return `فاکتور «${(row.invoiceRef ?? '').trim()}» از این پول چیزی نگرفت (تاریخش بعد از این دریافت است، مانده‌ای ندارد یا فاکتور باز این مشتری نیست)؛ ${text} و در برنامه با «نشاندن روی فاکتورها» به فاکتور می‌رسد.`;
 }

@@ -24,7 +24,7 @@ const TREASURY_URL = '/api/accounting/treasury/history-import';
 const IN = 'ورود به انبار';
 const SALES = 'اقلام فاکتور';
 const MONEY = 'دریافت و پرداخت';
-const RATE = 1_700_000;
+const RATE = 1_640_000;
 
 type Admin = Awaited<ReturnType<typeof sandboxAdminClient>>;
 type Party = { id: number; name: string };
@@ -73,7 +73,7 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
 
   const invoiceId = 'reg_history_import_customer_euro_invoice_v12';
   if (shouldRun(invoiceId, 'v12', 'history_import', 'sales', 'currency')) {
-    await runCase(results, invoiceId, 'v12 request 21: a past euro invoice of 58 lines of an ordinary customer is previewed and posted with the sum of its lines in euros, its rate stays on it, its voucher balances in rials and the debt stands in euros in 1201; a colleague\'s euro invoice stays refused; its return is recorded in the app', () => inFiscalSandbox(async () => {
+    await runCase(results, invoiceId, 'v12 request 21: a past euro invoice of 37 lines of an ordinary customer is previewed and posted with the sum of its lines in euros, its rate stays on it, its voucher balances in rials and the debt stands in euros in 1201; a colleague\'s euro invoice stays refused; its return is recorded in the app', () => inFiscalSandbox(async () => {
       const problems: string[] = [];
       const w = await euroWorld();
       const customer = await createTestCustomer({ partyType: 'customer' });
@@ -81,12 +81,12 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
       await w.link(colleague, 'colleague');
 
       let sum = fin(0);
-      const lines = Array.from({ length: 58 }, (_, i) => {
+      const lines = Array.from({ length: 37 }, (_, i) => {
         const [quantity, price] = [1 + (i >> 1), (7.03 + i * 1.37).toFixed(2)];
         sum = sum.add(fin(price).multiply(quantity));
-        return w.line(i + 2, '62', customer, quantity, price, i === 57 ? { itemCode: w.items[2].code } : {}); // the item of the return is sold once
+        return w.line(i + 2, '812', customer, quantity, price, i === 36 ? { itemCode: w.items[2].code } : {}); // the item of the return is sold once
       });
-      const expected = { invoiceRef: '62', lines: 58, total: sum.toString(), exchangeRate: String(RATE), rialTotal: sum.multiply(RATE).round(0).toString() };
+      const expected = { invoiceRef: '812', lines: 37, total: sum.toString(), exchangeRate: String(RATE), rialTotal: sum.multiply(RATE).round(0).toString() };
       const check = (step: string, result: StockImportResult) => {
         if (result.rows.some(r => r.sheet === SALES && r.rowNo < 100 && r.status !== 'ok')) problems.push(`${step}: ${JSON.stringify(result.rows.filter(r => r.status !== 'ok').slice(0, 2))}`);
         const [read] = result.euroInvoices;
@@ -94,14 +94,14 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
           problems.push(`${step} shows ${JSON.stringify(result.euroInvoices)}, expected ${JSON.stringify(expected)}`);
         }
       };
-      const preview = await w.stock([...w.openings, ...lines, w.line(101, '63', colleague, 40, '12.5')], false);
+      const preview = await w.stock([...w.openings, ...lines, w.line(101, '813', colleague, 40, '12.5')], false);
       check('the preview', preview);
       const refused = preview.rows.find(r => r.rowNo === 101);
-      if (refused?.status !== 'error' || !refused.message?.includes('حساب جاری همکار') || !refused.message.includes('۶۳')) problems.push(`a colleague's euro invoice read ${JSON.stringify(refused)}`);
+      if (refused?.status !== 'error' || !refused.message?.includes('حساب جاری همکار') || !refused.message.includes('۸۱۳')) problems.push(`a colleague's euro invoice read ${JSON.stringify(refused)}`);
 
       const posted = await w.stock([...w.openings, ...lines], true);
       check('the post', posted);
-      const doc = await w.documentOf('62');
+      const doc = await w.documentOf('812');
       if (!posted.committed || doc?.currency !== 'EUR' || Number(doc.rate) !== RATE || doc.stamp !== '') problems.push(`the invoice is ${JSON.stringify(doc)}, expected EUR at ${RATE} on no running account`);
       const state = await w.state(doc.id);
       if (!fin(state.remaining).equals(sum)) problems.push(`the invoice has ${state.remaining} left, expected ${sum.toString()}`);
@@ -109,10 +109,13 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
       if (!fin(owed.amount).equals(sum) || Math.abs(owed.rial - Number(expected.rialTotal)) > 3) problems.push(`the customer owes ${JSON.stringify(owed)}, expected ${sum.toString()} euros worth ${expected.rialTotal}`);
 
       // one unit of the last line comes back on the invoice in the app, at its price and rate
-      const back = await w.document('return', customer, [{ itemId: w.items[2].id, quantity: 1, unit_price: Number(lines[57].unitPrice) }], { returnOfDocumentId: doc.id, currency: 'EUR', exchangeRate: RATE });
+      const back = await w.document('return', customer, [{ itemId: w.items[2].id, quantity: 1, unit_price: Number(lines[36].unitPrice) }], { returnOfDocumentId: doc.id, currency: 'EUR', exchangeRate: RATE });
       if (back.status >= 300) problems.push(`the return in the app answered ${brief(back)}`);
       const afterReturn = await w.balance(customer, '1201', 'EUR');
-      if (!fin(afterReturn.amount).equals(sum.subtract(String(lines[57].unitPrice)))) problems.push(`after the return the customer owes ${JSON.stringify(afterReturn)}`);
+      if (!fin(afterReturn.amount).equals(sum.subtract(String(lines[36].unitPrice)))) problems.push(`after the return the customer owes ${JSON.stringify(afterReturn)}`);
+      // an invoice with a doubtful line has no total to compare yet: two lines alike wait as duplicates
+      const partial = await w.stock([w.line(2, '816', customer, 31, '20'), w.line(4, '816', customer, 31, '20'), w.line(6, '816', customer, 33, '45')], false);
+      if (partial.duplicateCount !== 1 || partial.euroInvoices.length > 0) problems.push(`an invoice with a doubtful line read ${JSON.stringify(partial)}`);
       problems.push(...await outOfBalance());
       assertNoProblems(problems);
       return 'an ordinary customer\'s euro invoice stands in euros in 1201 with the sum of its lines; a colleague\'s is refused';
@@ -128,51 +131,77 @@ export async function runHistoryImportEuroInvoiceV12Tests(shouldRun: ShouldRun):
       const partner = await createTestCustomer({ partyType: 'customer' });
       await w.link(partner, 'partner');
       const sales = await w.stock([
-        ...w.openings, w.line(2, '62', customer, 2, '250.5'), w.line(3, '62', customer, 5, '99.9'), w.line(4, '64', partner, 1, '100'),
+        ...w.openings, w.line(2, '812', customer, 2, '250.5'), w.line(3, '812', customer, 5, '99.9'), w.line(4, '815', partner, 1, '100'),
         // an older open rial invoice of the same customer
-        w.line(5, '60', customer, 7, '1500000', { date: '1405-05-02', currency: undefined, exchangeRate: undefined }),
+        w.line(5, '810', customer, 7, '1500000', { date: '1405-05-02', currency: undefined, exchangeRate: undefined }),
       ], true);
       if (!sales.committed) throw new Error(`setup: the invoices read ${JSON.stringify(sales.rows)}`);
-      const [euroInvoice, rialInvoice] = [(await w.documentOf('62')).id, (await w.documentOf('60')).id]; // 1,000.5 euros
+      const [euroInvoice, rialInvoice] = [(await w.documentOf('812')).id, (await w.documentOf('810')).id]; // 1,000.5 euros
       const [euro, rial] = [await emptyBank('EUR'), await emptyBank()];
 
       const rowError = async (label: string, row: TreasuryImportRow, part: string) => {
         const result = await w.treasury([row], false);
         if (result.rows[0]?.status !== 'error' || !result.rows[0].message?.includes(part)) problems.push(`${label}: ${JSON.stringify(result.rows)}, expected an error naming «${part}»`);
       };
-      for (const rate of [undefined, '0', '1', 'abc']) await rowError(`rials with the rate ${rate}`, w.receipt(2, '1405-05-15', rial, '1000000', customer, { invoiceRef: '62', rate }), 'نرخ تسعیر');
-      await rowError('rials with a rate for an invoice that is not in the app', w.receipt(2, '1405-05-15', rial, '1000000', customer, { invoiceRef: '77', rate: '1700000' }), '«77»');
-      await rowError('rials with a rate for the invoice of another customer', w.receipt(2, '1405-05-15', rial, '1000000', customer, { invoiceRef: '64', rate: '1700000' }), '«64»');
-      await rowError('rials of a partner on the partner\'s invoice', w.receipt(2, '1405-05-15', rial, '1000000', partner, { invoiceRef: '64', rate: '1700000' }), 'حساب جاری شریک');
-      await rowError('a fraction of a rial', w.receipt(2, '1405-05-15', rial, '1000000.5', customer, { invoiceRef: '62', rate: '1700000' }), 'اعشار');
+      for (const rate of [undefined, '0', '1', 'abc']) await rowError(`rials with the rate ${rate}`, w.receipt(2, '1405-05-15', rial, '1000000', customer, { invoiceRef: '812', rate }), 'نرخ تسعیر');
+      await rowError('rials with a rate for an invoice that is not in the app', w.receipt(2, '1405-05-15', rial, '1000000', customer, { invoiceRef: '899', rate: '1640000' }), '«899»');
+      await rowError('rials with a rate for the invoice of another customer', w.receipt(2, '1405-05-15', rial, '1000000', customer, { invoiceRef: '815', rate: '1640000' }), '«815»');
+      await rowError('rials of a partner on the partner\'s invoice', w.receipt(2, '1405-05-15', rial, '1000000', partner, { invoiceRef: '815', rate: '1640000' }), 'حساب جاری شریک');
+      await rowError('a fraction of a rial', w.receipt(2, '1405-05-15', rial, '1000000.5', customer, { invoiceRef: '812', rate: '1640000' }), 'اعشار');
 
-      // 400 euros at 1,750,000; 360,000,000 rials at 1,800,000 (200 euros); the 400.5 euros left at 1,650,000
+      // 400 euros at 1,750,000; 360,000,000 rials at 1,800,000 (200 euros); the 400.5 euros left at 1,590,000
       const rows = [
         w.receipt(2, '1405-05-15', euro, '400', customer, { rate: '1750000' }),
-        w.receipt(3, '1405-05-20', rial, '360000000', customer, { invoiceRef: 'فاکتور ۶۲', rate: '1800000' }),
-        w.receipt(4, '1405-05-25', rial, '660825000', customer, { invoiceRef: '62', rate: '1650000' }),
+        w.receipt(3, '1405-05-20', rial, '360000000', customer, { invoiceRef: 'فاکتور ۸۱۲', rate: '1800000' }),
+        w.receipt(4, '1405-05-25', rial, '636795000', customer, { invoiceRef: '812', rate: '1590000' }),
       ];
       const preview = await w.treasury(rows, false);
       const read = preview.rows.map(r => [r.status, r.settled?.map(s => [s.amount, s.currency]), r.settlement ? [r.settlement.currency, Number(r.settlement.rate), Number(r.settlement.amount)] : null]);
-      const wanted = [['ok', [[400, 'EUR']], null], ['ok', [[200, 'EUR']], ['EUR', 1_800_000, 200]], ['ok', [[400.5, 'EUR']], ['EUR', 1_650_000, 400.5]]];
+      const wanted = [['ok', [[400, 'EUR']], null], ['ok', [[200, 'EUR']], ['EUR', 1_800_000, 200]], ['ok', [[400.5, 'EUR']], ['EUR', 1_590_000, 400.5]]];
       if (JSON.stringify(read) !== JSON.stringify(wanted)) problems.push(`the preview read ${JSON.stringify(preview.rows)}, expected ${JSON.stringify(wanted)}`);
 
       if (!(await w.treasury(rows.slice(0, 2), true)).committed) problems.push('the first two receipts were not posted');
       const midway = [await w.balance(customer, '1201', 'EUR'), (await w.state(euroInvoice)).remaining];
-      const expectedMidway = [{ amount: 400.5, rial: 400.5 * RATE, exchange: 400 * 50_000 + 200 * 100_000 }, 400.5];
+      const expectedMidway = [{ amount: 400.5, rial: 400.5 * RATE, exchange: 400 * 110_000 + 200 * 160_000 }, 400.5];
       if (JSON.stringify(midway) !== JSON.stringify(expectedMidway)) problems.push(`after two receipts: ${JSON.stringify(midway)}, expected ${JSON.stringify(expectedMidway)}`);
       if (!(await w.treasury(rows.slice(2), true)).committed) problems.push('the last receipt was not posted');
       const end = [await w.balance(customer, '1201', 'EUR'), (await w.state(euroInvoice)).remaining, (await w.state(rialInvoice)).parts.length];
-      const expectedEnd = [{ amount: 0, rial: 0, exchange: 40_000_000 - 400.5 * 50_000 }, 0, 0];
+      const expectedEnd = [{ amount: 0, rial: 0, exchange: 76_000_000 - 400.5 * 50_000 }, 0, 0];
       if (JSON.stringify(end) !== JSON.stringify(expectedEnd)) problems.push(`at the end: ${JSON.stringify(end)}, expected ${JSON.stringify(expectedEnd)}`);
-      if (await w.bankBalance(euro) !== 400 || await w.bankBalance(rial) !== 360_000_000 + 660_825_000) problems.push(`the accounts hold ${await w.bankBalance(euro)} euros and ${await w.bankBalance(rial)} rials`);
+      if (await w.bankBalance(euro) !== 400 || await w.bankBalance(rial) !== 360_000_000 + 636_795_000) problems.push(`the accounts hold ${await w.bankBalance(euro)} euros and ${await w.bankBalance(rial)} rials`);
 
       // a rial row that names a rial invoice, or none, is a rial receipt whatever its rate cell holds
       const plain = await w.treasury([
-        w.receipt(5, '1405-05-26', rial, '4000000', customer, { invoiceRef: '60', rate: '1700000' }), w.receipt(6, '1405-05-26', rial, '3000000', customer, { rate: '1700000' }),
+        w.receipt(5, '1405-05-26', rial, '4000000', customer, { invoiceRef: '810', rate: '1640000' }), w.receipt(6, '1405-05-26', rial, '3000000', customer, { rate: '1640000' }),
       ], true);
       const settledRials = plain.rows.map(r => [r.settled?.[0]?.amount, r.settled?.[0]?.currency, r.settlement ?? null]);
       if (!plain.committed || JSON.stringify(settledRials) !== JSON.stringify([[4_000_000, 'IRR', null], [3_000_000, 'IRR', null]])) problems.push(`the rial receipts read ${JSON.stringify(plain.rows)}`);
+
+      // a customer with an open euro invoice (300 euros) and one dated after the money
+      const other = await createTestCustomer({ partyType: 'customer' });
+      if (!(await w.stock([w.line(2, '820', other, 3, '100'), w.line(3, '821', other, 5, '100', { date: '1405-05-30' })], true)).committed) throw new Error('setup: the invoices of the second customer');
+      const open = (await w.documentOf('820')).id;
+      for (const invoiceRef of ['820/821', 'فاکتور 820 و 821', '820 - رسید', undefined]) {
+        await rowError(`a rate beside «${invoiceRef}»`, w.receipt(7, '1405-05-27', rial, '1000000', other, { invoiceRef, rate: '1800000' }), 'نرخ ردیف را پاک کنید');
+      }
+      await rowError('a rate of too many decimals beside an unknown number', w.receipt(7, '1405-05-27', rial, '1000000', other, { invoiceRef: '899', rate: '1785714.28571428' }), '«899»');
+      const noRate = (await w.treasury([w.receipt(7, '1405-05-27', rial, '1000000', other, { rate: '1' })], false)).rows[0];
+      if (noRate.status !== 'ok' || noRate.settlement || noRate.notice) problems.push(`plain rials read ${JSON.stringify(noRate)}`);
+      // 100 euros in rials and 50 in euros for the later invoice stay on account; 330 euros for the open one leave 30 there
+      const later = await w.treasury([
+        w.receipt(7, '1405-05-27', rial, '180000000', other, { invoiceRef: '821', rate: '1800000' }), w.receipt(8, '1405-05-27', euro, '50', other, { invoiceRef: '821', rate: '1800000' }),
+        w.receipt(9, '1405-05-28', rial, '594000000', other, { invoiceRef: '820', rate: '1800000' }),
+      ], true);
+      const notices = later.rows.map(r => [r.settled?.map(s => s.amount) ?? [], r.notice?.includes('«821»') ?? null, ['۱۰۰ یورو', '۵۰ یورو', '۳۰ یورو'].find(x => r.notice?.includes(x))]);
+      if (!later.committed || JSON.stringify(notices) !== JSON.stringify([[[], true, '۱۰۰ یورو'], [[], true, '۵۰ یورو'], [[300], false, '۳۰ یورو']])) problems.push(`money for a later invoice read ${JSON.stringify(later.rows)}`);
+      if ((await w.state(open)).remaining !== 0) problems.push('the open euro invoice was not settled by the row that names it');
+      // 40 of those euros are paid back in rials: the euro account moves, and a payment without a rate is refused
+      const before = await w.balance(other, '1201', 'EUR');
+      const back = w.receipt(10, '1405-05-29', rial, '72000000', other, { kind: 'payment', settleOldest: false, invoiceRef: '820', rate: '1800000' });
+      await rowError('rials paid back without a rate', { ...back, rate: undefined }, 'نرخ تسعیر');
+      const paid = await w.treasury([back], true);
+      const after = await w.balance(other, '1201', 'EUR');
+      if (!paid.committed || Number(paid.rows[0].settlement?.amount) !== 40 || paid.rows[0].notice || after.amount - before.amount !== 40) problems.push(`rials paid back read ${JSON.stringify(paid.rows)}, the balance ${JSON.stringify([before, after])}`);
       problems.push(...await outOfBalance());
       assertNoProblems(problems);
       return 'a euro receipt and two rial receipts closed the euro invoice; the rate differences are in 5201 and 7008';

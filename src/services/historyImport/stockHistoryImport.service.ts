@@ -428,9 +428,11 @@ export async function importStockHistory(rows: StockImportRow[], options: StockI
   const outcomes = prepared.map(p => p.outcome).sort((a, b) => (a.sheet === b.sheet ? a.rowNo - b.rowNo : a.sheet < b.sheet ? -1 : 1));
   const count = (s: string) => outcomes.filter(o => o.status === s).length;
   const okCount = count('ok');
+  // an invoice with a refused or doubtful line has no total to compare with the file yet
+  const partial = new Set(prepared.filter(p => p.row.kind === 'sale' && p.outcome.status !== 'ok').map(p => String(p.row.invoiceRef ?? '')));
   const committed = options.commit && okCount === outcomes.length;
   if (!committed) for (const o of outcomes) delete o.created;
-  return { committed, rows: outcomes, okCount, errorCount: count('error'), duplicateCount: count('duplicate'), euroInvoices };
+  return { committed, rows: outcomes, okCount, errorCount: count('error'), duplicateCount: count('duplicate'), euroInvoices: euroInvoices.filter(i => !partial.has(i.invoiceRef)) };
 }
 
 /** Tool 8, the first step of the stock import: the openings entered before the replay, and whether each can be taken back. */
