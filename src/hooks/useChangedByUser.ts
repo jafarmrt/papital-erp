@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { copyOfFormValues, sameFormValues, withLateAnswers } from '../lib/formValues';
 
 /**
@@ -9,6 +9,8 @@ import { copyOfFormValues, sameFormValues, withLateAnswers } from '../lib/formVa
  * the user's work: until the first key or press the values are simply followed, and after it a field the user has not
  * touched takes the value that arrives without a key or a press. A list that grows is always taken as the user's work, and
  * once the user has picked a file nothing is followed any more, because its upload answers late too.
+ *
+ * Both effects run before the browser paints: a key pressed as soon as the form is seen is the user's too.
  */
 export const LATE_ANSWER_AFTER_MS = 100;
 
@@ -22,14 +24,14 @@ export function useChangedByUser(opening: string | boolean | null, values: unkno
   const latest = useRef(values);
   const state = useRef({ touched: false, acting: false, filePicked: false });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const { touched, acting, filePicked } = state.current;
     if (!touched) openedWith.current = values;
     else if (!acting && !filePicked) openedWith.current = withLateAnswers(openedWith.current, latest.current, values);
     latest.current = values;
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (opening === null || opening === false) return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onUserEvent = (event: Event) => {

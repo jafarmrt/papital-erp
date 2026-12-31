@@ -1,5 +1,6 @@
 /** Full review, package 9: which receipt forms and edited proformas hold unsaved work */
 import { afterEach, describe, expect, it } from 'vitest';
+import { useLayoutEffect } from 'react';
 import { cleanup, fireEvent, renderHook } from '@testing-library/react';
 import { hasStockDocumentWork } from '../../lib/documents/stockDocumentWork';
 import { useEditedRecordDirty } from '../../hooks/useEditedRecordDirty';
@@ -42,5 +43,18 @@ describe('an edited record', () => {
     expect(hook.result.current).toBe(false);
     hook.rerender({ id: 8, notes: 'سند دیگر' });
     expect(hook.result.current).toBe(false);
+  });
+
+  it('a change made the moment the record is on the screen counts as the user\'s', () => {
+    const hook = renderHook(({ id, notes }: { id: number | null; notes: string }) => {
+      const dirty = useEditedRecordDirty(id === null ? null : `${id}:1`, { notes });
+      // runs with the paint that shows the record, before the effects that wait for it
+      useLayoutEffect(() => { if (id !== null) fireEvent.input(document.body); }, [id]);
+      return dirty;
+    }, { initialProps: { id: null as number | null, notes: '' } });
+    hook.rerender({ id: 7, notes: 'تحویل فوری' });
+    expect(hook.result.current).toBe(false);
+    hook.rerender({ id: 7, notes: 'تحویل فوری، شنبه' });
+    expect(hook.result.current).toBe(true);
   });
 });
