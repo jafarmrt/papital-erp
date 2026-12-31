@@ -4,6 +4,9 @@ import { TestCaseResult, makeTestCase } from '../types.js';
 import { orm } from '../../db/drizzle.js';
 import { activityLogs, itemPrices, items } from '../../db/schema.js';
 import { withTestMarker } from '../fixtures/testMarker.js';
+import { priceExportCells } from '../../lib/items/excelPriceColumns.js';
+import type { PricingPage } from '../../lib/items/pricingPage.js';
+import { buildQuickPriceUpdates } from '../../lib/items/quickPriceImport.js';
 import { importItemFile } from '../fixtures/itemImport.js';
 
 type ShouldRun = (id: string, ...extra: string[]) => boolean;
@@ -19,6 +22,9 @@ export async function runItemExcelExportTests(shouldRun: ShouldRun): Promise<Tes
     ['reg_excel_export_currency_per_price_list_td_841',
       'v9.0.207: the item Excel export writes a currency column for each price list, so a rial and a dollar price of one item come back unchanged (TD-841)',
       ['td841', 'excel', 'price', 'currency', 'package5'], currencyRoundTripCase],
+    ['reg_excel_export_foreign_price_decimals_v12',
+      'v12 (request 26): a price of up to four decimals leaves the price page and the item export as it is stored, and either file read back unedited writes no price',
+      ['excel', 'price', 'currency', 'v12'], decimalsRoundTripCase],
     ['reg_excel_template_from_server_td_842',
       'v9.0.208: the Excel import template comes from the server without an export audit row, and the import accepts its sample row (TD-842)',
       ['td842', 'excel', 'template', 'package5'], templateCase],
@@ -91,6 +97,45 @@ async function currencyRoundTripCase(ctx: Ctx): Promise<string> {
   if (Number(imp.body.pricesCount) !== 0) wrong.push(`the unchanged round trip wrote ${imp.body.pricesCount} prices`);
   if (wrong.length > 0) throw new Error(wrong.join(' | '));
   return `export wrote عمده IRR and فروشگاه USD in their own columns; re-import kept ${after} and wrote no price`;
+}
+
+/** Request 26: the page wrote one decimal of a price in its field and its file, so the file read back saved 7.4 over 7.35. */
+async function decimalsRoundTripCase(ctx: Ctx): Promise<string> {
+  const { createTestItem } = await import('../fixtures/factories.js');
+  const code = `1404-B-${ctx.serial()}-04`;
+  const it = await createTestItem({ code, name: withTestMarker('دستبند قیمت اعشاری'), category: 'دستبند', stocks: { '': 1 } });
+  ctx.itemIds.push(it.id);
+  const seed = await ctx.post('/api/items/prices/batch-update', { updates: [
+    { itemId: it.id, title: 'عمده', price: '7.35', currency: 'EUR' }, { itemId: it.id, title: 'فروشگاه', price: '12.3457', currency: 'USD' }] });
+  if (seed.status !== 200) throw new Error(`seed prices ${seed.status} ${JSON.stringify(seed.body)}`);
+  const rowsOf = async () => (await orm.select({ id: itemPrices.id }).from(itemPrices).where(eq(itemPrices.itemId, it.id))).length;
+  const before = [await activePrices(it.id), await rowsOf()].join(' / ');
+  const wrong: string[] = [];
+  const columns = ['قیمت عمده', 'قیمت فروشگاه'];
+  const check = async (file: string, cells: Row) => {
+    const held = columns.map(c => cells[c]);
+    if (held[0] !== 7.35 || held[1] !== 12.3457) wrong.push(`the file of the ${file} holds ${held.map(String).join(' and ')}`);
+    const after = [await activePrices(it.id), await rowsOf()].join(' / ');
+    if (after !== before) wrong.push(`the file of the ${file} read back: ${before} became ${after}`);
+  };
+
+  const page = await ctx.get(`/api/items/pricing-page?type=product&all=true&search=${encodeURIComponent(code)}`);
+  const saved = (page.body as PricingPage).prices[it.id] ?? [];
+  const cells = priceExportCells(['عمده', 'فروشگاه'], title => saved.find(p => p.title === title));
+  const { updates, invalidCells } = buildQuickPriceUpdates([{ 'کد کالا': code, ...cells }], [{ id: it.id, code }], ['عمده', 'فروشگاه']);
+  if (updates.length !== 2 || invalidCells.length > 0) throw new Error(`the page read ${JSON.stringify({ updates, invalidCells })}`);
+  const back = await ctx.post('/api/items/prices/batch-update', { updates });
+  if (back.status !== 200 || back.body.changed !== 0) wrong.push(`the page file answered ${back.status} ${JSON.stringify(back.body)}`);
+  await check('price page', cells);
+
+  const exp = await ctx.get('/api/items/unified-export?type=product');
+  const row = (Array.isArray(exp.body?.rows) ? exp.body.rows as Row[] : []).find(r => r['کد کالا'] === code);
+  if (exp.status !== 200 || !row) throw new Error(`export ${exp.status} without the item`);
+  const imp = await importItemFile(ctx.post, { rows: [row] });
+  if (imp.status !== 200 || Number(imp.body.pricesCount) !== 0) wrong.push(`the item file answered ${imp.status} ${JSON.stringify(imp.body)}`);
+  await check('items', row);
+  if (wrong.length > 0) throw new Error(wrong.join(' | '));
+  return 'both files hold 7.35 and 12.3457 and read back without writing a price';
 }
 
 /** O8: on v9.0.207 the browser built the template from the full export (an EXPORT audit row) and the route did not exist. */
