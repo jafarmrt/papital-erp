@@ -1,7 +1,7 @@
 import { terminateEntityWorkflows } from '../system/entityWorkflowPort.js';
 import { eq, and, desc, ilike, asc } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { items, itemPrices, warehouses, itemCodeCounters, documentItems, projectBomAllocations } from '../../db/schema.js';
+import { items, warehouses, itemCodeCounters, documentItems, projectBomAllocations } from '../../db/schema.js';
 import { isDataUrl, uploadBase64ToStorage } from '../../lib/storage.js';
 import { normalizeStrategyTitle, getStrategyCanonicalKey } from '../../utils.js';
 import { ItemPricingService } from './itemPricing.service.js';
@@ -26,6 +26,7 @@ import type { ItemImportPermissions } from '../../lib/items/itemImportPermission
 import { importItemsFromExcel, type ItemImportActor, type ItemImportOptions, type ItemImportResult } from './itemExcelImport.js';
 import { EXCEL_WAC_TOLERANCE } from './itemImportPlan.js';
 import { itemExportStamp, pricesByList, shownPrice } from './itemExportStamp.js';
+import { pricesInForce } from './itemPriceTimeline.js';
 import { AVERAGE_COST_KEPT_HINT, averageCostKept } from './itemAverageCost.js';
 import { secondUnitProblem } from '../../lib/units/secondUnit.js';
 import { itemUnitChange, unitChangeUnconfirmed } from './itemUnitUse.js';
@@ -382,7 +383,7 @@ export class ItemCatalogService {
     const fetchedItems = await orm.select().from(items).where(and(...conditions)).orderBy(desc(items.id));
     // v7.0.48 (TD-214): موجودی هر انبار از جدول نرمال
     const exportStockMap = await ItemWarehouseStockService.getStocksForItems(orm, fetchedItems.map(i => i.id));
-    const allPrices = await orm.select().from(itemPrices).where(eq(itemPrices.isDeleted, 0)).orderBy(asc(itemPrices.id));
+    const allPrices = await pricesInForce(orm);
 
     const normalizedToRawMap = new Map<string, string>();
 

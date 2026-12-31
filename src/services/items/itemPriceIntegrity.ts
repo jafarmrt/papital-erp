@@ -1,9 +1,9 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { itemPrices, items } from '../../db/schema.js';
-import { getStrategyCanonicalKey } from '../../utils.js';
+import { items } from '../../db/schema.js';
 import type { HealthCheckTestResult } from '../../types.js';
 import { priceCurrencyOf } from '../../lib/items/priceInput.js';
+import { pricesInForce, priceTimelines } from './itemPriceTimeline.js';
 
 /**
  * v9.0.175 (TD-660، B05-14): چند قیمت فعال برای یک فهرست قیمت یک کالا. نوشتن قیمت اکنون زیر قفل ردیف کالاست و تکرار
@@ -18,40 +18,39 @@ export interface DuplicateActivePriceGroup {
   priceIds: number[];
 }
 
-async function activePriceRows(executor: DbExecutor) {
-  return executor
-    .select({ id: itemPrices.id, itemId: itemPrices.itemId, title: itemPrices.title, code: items.code, name: items.name })
-    .from(itemPrices)
-    .innerJoin(items, eq(items.id, itemPrices.itemId))
-    .where(and(eq(itemPrices.isDeleted, 0), eq(items.isDeleted, 0)))
-    .orderBy(asc(itemPrices.itemId), asc(itemPrices.id));
+/** the codes and names of the live items */
+async function liveItemsById(executor: DbExecutor) {
+  const rows = await executor.select({ id: items.id, code: items.code, name: items.name }).from(items).where(eq(items.isDeleted, 0));
+  return new Map(rows.map(i => [i.id, i]));
 }
 
+/** v12 (request 25): prices of one list that start on the same day; prices of other days are the list's history, not duplicates */
 export async function findDuplicateActivePrices(executor: DbExecutor = orm): Promise<DuplicateActivePriceGroup[]> {
-  const groups = new Map<string, DuplicateActivePriceGroup>();
-  for (const row of await activePriceRows(executor)) {
-    const key = getStrategyCanonicalKey(row.title);
-    if (!key) continue;
-    const mapKey = `${row.itemId}|${key}`;
-    const group = groups.get(mapKey) ?? { itemId: row.itemId, itemCode: row.code, itemName: row.name, title: row.title.trim(), priceIds: [] };
-    group.priceIds.push(row.id);
-    groups.set(mapKey, group);
+  const liveItems = await liveItemsById(executor);
+  const groups: DuplicateActivePriceGroup[] = [];
+  for (const list of (await priceTimelines(executor)).values()) {
+    const item = liveItems.get(list[0].itemId);
+    if (!item) continue;
+    for (const rows of Map.groupBy(list, row => row.effectiveFrom).values()) {
+      if (rows.length < 2) continue;
+      groups.push({ itemId: item.id, itemCode: item.code, itemName: item.name, title: rows[0].title.trim(), priceIds: rows.map(r => r.id) });
+    }
   }
-  return [...groups.values()].filter(g => g.priceIds.length > 1);
+  return groups.sort((x, y) => x.itemId - y.itemId);
 }
 
 export function buildDuplicateActivePriceHealthTest(groups: DuplicateActivePriceGroup[]): HealthCheckTestResult {
   return {
     id: 'item_price_duplicate_active',
     category: 'inventory',
-    title: 'چند قیمت فعال برای یک فهرست قیمت کالا',
-    description: 'هر فهرست قیمت هر کالا باید یک قیمت فعال داشته باشد',
+    title: 'چند قیمت با یک روز شروع برای یک فهرست قیمت کالا',
+    description: 'هر فهرست قیمت هر کالا باید برای هر روز شروع یک قیمت داشته باشد',
     status: groups.length > 0 ? 'warning' : 'healthy',
     scoreImpact: -Math.min(5, groups.length),
     count: groups.length,
     message: groups.length > 0
-      ? `${groups.length} فهرست قیمت کالا بیش از یک قیمت فعال دارد. فاکتور آخرین قیمت را پیشنهاد می‌کند و ذخیره بعدی آن فهرست ردیف‌های اضافی را کنار می‌گذارد؛ خودکار پاک نمی‌شوند.`
-      : 'هر فهرست قیمت کالا یک قیمت فعال دارد.',
+      ? `${groups.length} فهرست قیمت کالا برای یک روز شروع بیش از یک قیمت دارد. فاکتور آخرین قیمت را پیشنهاد می‌کند و ذخیره بعدی قیمت همان روز ردیف‌های اضافی را کنار می‌گذارد؛ خودکار پاک نمی‌شوند.`
+      : 'هر فهرست قیمت کالا برای هر روز شروع یک قیمت دارد.',
     items: groups.map(g => ({
       id: g.itemId,
       code: g.itemCode,
@@ -80,17 +79,15 @@ export interface InvalidActivePriceRow {
 }
 
 export async function findInvalidActivePrices(executor: DbExecutor = orm): Promise<InvalidActivePriceRow[]> {
-  const rows = await executor
-    .select({ id: itemPrices.id, itemId: itemPrices.itemId, title: itemPrices.title, price: itemPrices.price, currency: itemPrices.currency, code: items.code, name: items.name })
-    .from(itemPrices)
-    .innerJoin(items, eq(items.id, itemPrices.itemId))
-    .where(and(eq(itemPrices.isDeleted, 0), eq(items.isDeleted, 0)))
-    .orderBy(asc(itemPrices.itemId), asc(itemPrices.id));
+  const liveItems = await liveItemsById(executor);
+  const rows = (await pricesInForce(executor)).sort((x, y) => x.itemId - y.itemId || x.id - y.id);
   const invalid: InvalidActivePriceRow[] = [];
   for (const r of rows) {
+    const item = liveItems.get(r.itemId);
+    if (!item) continue;
     const reason = !r.price.isPositive() ? 'amount' : (priceCurrencyOf(r.currency) === null ? 'currency' : null);
     if (!reason) continue;
-    invalid.push({ priceId: r.id, itemId: r.itemId, itemCode: r.code, itemName: r.name, title: r.title.trim(), price: r.price.toString(), currency: String(r.currency ?? ''), reason });
+    invalid.push({ priceId: r.id, itemId: r.itemId, itemCode: item.code, itemName: item.name, title: r.title.trim(), price: r.price.toString(), currency: String(r.currency ?? ''), reason });
   }
   return invalid;
 }

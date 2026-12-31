@@ -23,6 +23,9 @@ interface VatDocumentTableProps {
 const TH = 'px-3 py-2 text-[11px] font-black text-slate-600 dark:text-slate-300 whitespace-nowrap';
 const TD = 'px-3 py-2 text-xs font-mono text-slate-800 dark:text-slate-100 whitespace-nowrap';
 
+/** a document may have the row of its void and those of its price corrections beside its own */
+const rowId = (row: VatDocumentRow) => `${row.id}${row.voided ? '-void' : ''}${row.correctionId === null ? '' : `-correction-${row.correctionId}`}`;
+
 function OwnAmount({ row, value }: { row: VatDocumentRow; value: string }) {
   if (row.currency === 'IRR') return null;
   return <span className="block text-[10px] text-slate-500 dark:text-slate-400">{formatPersianPrice(value, undefined, amountDecimalsOf(row.currency))}</span>;
@@ -87,7 +90,7 @@ export function VatDocumentTable({ report, money, onList, onPage }: VatDocumentT
                   </td>
                 </tr>
               ) : report.documents.map(row => (
-                <tr key={`${row.id}${row.voided ? '-void' : ''}`} data-testid={`vat-document-${row.id}${row.voided ? '-void' : ''}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40">
+                <tr key={rowId(row)} data-testid={`vat-document-${rowId(row)}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40">
                   <td className={`${TD} font-sans font-bold ${(row.kind === 'return') !== row.voided ? 'text-rose-700 dark:text-rose-300' : ''}`}>{vatDocumentKindText(row)}</td>
                   <td className={TD}>{toPersianDigits(row.refNumber)}</td>
                   <td className={TD}>{formatPersianDate(row.date)}</td>

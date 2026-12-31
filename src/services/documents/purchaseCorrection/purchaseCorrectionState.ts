@@ -7,6 +7,7 @@ import { fin, type FinancialDecimal } from '../../../lib/financialDecimal.js';
 import { normalizeCurrency } from '../../../lib/transactions/stockUnitPrice.js';
 import { countLineOfRow } from '../../inventory/countLines.js';
 import { correctedShares } from '../../inventory/priceCorrectionShares.js';
+import { writtenAmounts } from '../writtenUnitPrice.js';
 
 /** v12: a purchase document with its lines as they were issued, as the corrections so far left them, and the Kardex row of each */
 export interface CorrectionLineState {
@@ -91,7 +92,7 @@ export async function readCorrectionState(tx: DbExecutor, doc: CorrectionDocumen
     const issued = { unitPrice: fin(row.unitPrice), discount: fin(row.discount ?? 0) };
     return {
       id: row.id, itemId: row.itemId, itemName: row.itemName, itemCode: row.itemCode, itemType: row.itemType, unit: row.unit ?? '', location: row.location,
-      quantity, issued, entered: !count && row.enteredUnit && fin(row.enteredQuantity ?? 0).isPositive() ? { quantity: fin(row.enteredQuantity ?? 0), unit: row.enteredUnit } : null,
+      quantity, issued, entered: count ? null : writtenAmounts(row),
       now: last ? { unitPrice: fin(last.newUnitPrice), discount: fin(last.newDiscount) } : issued,
       donated: last ? last.donated === 1 : row.donated === 1,
       found: count, opening: false, costs: recorded.filter(r => r.kind === 'cost' && r.documentItemId === row.id).reduce((sum, r) => sum.add(r.goodsRial), fin(0)),

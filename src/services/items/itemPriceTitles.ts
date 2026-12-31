@@ -1,9 +1,10 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { orm, type DbExecutor } from '../../db/drizzle.js';
-import { itemPrices, items } from '../../db/schema.js';
+import { items } from '../../db/schema.js';
 import { priceListMatcher } from '../../lib/items/excelPriceColumns.js';
 import type { HealthCheckTestResult } from '../../types.js';
 import { ItemPricingService } from './itemPricing.service.js';
+import { pricesInForce } from './itemPriceTimeline.js';
 
 /**
  * v9.0.152 (TD-647، تصمیم ت۱ الف): قیمت فعال با عنوانی که فهرست قیمت تنظیم‌شده نیست. مهاجرت 0068 فقط ردیف‌های
@@ -18,18 +19,11 @@ export interface UnknownPriceTitleRow {
 
 export async function findUnknownPriceTitles(executor: DbExecutor = orm, strategies?: string[]): Promise<UnknownPriceTitleRow[]> {
   const matcher = priceListMatcher(strategies ?? await ItemPricingService.getPricingStrategies());
-  const rows = await executor
-    .select({
-      title: sql<string>`btrim(${itemPrices.title})`,
-      priceCount: sql<number>`count(*)::int`,
-      itemCount: sql<number>`count(DISTINCT ${itemPrices.itemId})::int`,
-    })
-    .from(itemPrices)
-    .innerJoin(items, eq(items.id, itemPrices.itemId))
-    .where(and(eq(itemPrices.isDeleted, 0), eq(items.isDeleted, 0)))
-    .groupBy(sql`btrim(${itemPrices.title})`)
-    .orderBy(sql`btrim(${itemPrices.title})`);
-  return rows.filter(r => !matcher.match(r.title)).map(r => ({ title: r.title, priceCount: Number(r.priceCount), itemCount: Number(r.itemCount) }));
+  const liveItems = new Set((await executor.select({ id: items.id }).from(items).where(eq(items.isDeleted, 0))).map(i => i.id));
+  const unknown = (await pricesInForce(executor)).filter(p => liveItems.has(p.itemId) && !matcher.match(p.title));
+  return [...Map.groupBy(unknown, p => p.title.trim())]
+    .map(([title, prices]) => ({ title, priceCount: prices.length, itemCount: new Set(prices.map(p => p.itemId)).size }))
+    .sort((a, b) => (a.title < b.title ? -1 : 1));
 }
 
 export function buildUnknownPriceTitleHealthTest(rows: UnknownPriceTitleRow[]): HealthCheckTestResult {

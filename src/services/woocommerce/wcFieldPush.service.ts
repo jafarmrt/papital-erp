@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, lt, sql } from 'drizzle-orm';
 import { orm } from '../../db/drizzle.js';
-import { appSettings, itemPrices, items, wcProductLinks, wcSyncRuns } from '../../db/schema.js';
+import { appSettings, items, wcProductLinks, wcSyncRuns } from '../../db/schema.js';
 import { logActivity } from '../../lib/auditLogger.js';
 import { ADVISORY_LOCK_KEYS, withAdvisoryLock } from '../../lib/advisoryLock.js';
 import { AppError, ValidationError } from '../../errors/customErrors.js';
@@ -16,6 +16,7 @@ import {
 } from '../../lib/woocommerce/wcShopSync.js';
 import { WC_COLLECTION_PUSH_SETTING_KEY, WC_IMAGE_PUSH_SETTING_KEY } from '../../lib/woocommerce/wcMediaPush.js';
 import { ItemPricingService } from '../items/itemPricing.service.js';
+import { pricesInForce } from '../items/itemPriceTimeline.js';
 import { requireWcConnection } from './wcClient.js';
 import { liveLinks, recordFailedRun, type WcActor } from './wcCatalog.service.js';
 import { fieldRunStatus, sendLinkFields, type FieldOutcome } from './wcBatchUpdate.js';
@@ -75,7 +76,7 @@ export interface WantedPrices {
 export async function wantedSitePrices(links: Link[], priceList: string, site: WcSiteMoney): Promise<WantedPrices> {
   const latest = new Map<number, { price: string; currency: string }>();
   for (const part of chunked([...new Set(links.map(l => l.itemId))], 5000)) {
-    const rows = await orm.select().from(itemPrices).where(and(inArray(itemPrices.itemId, part), eq(itemPrices.isDeleted, 0)));
+    const rows = await pricesInForce(orm, part);
     for (const p of ItemPricingService.filterActivePrices(rows, [priceList])) {
       latest.set(Number(p.itemId), { price: String(p.price ?? ''), currency: String(p.currency || 'IRR') });
     }

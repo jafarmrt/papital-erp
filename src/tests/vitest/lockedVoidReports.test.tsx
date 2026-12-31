@@ -44,7 +44,7 @@ const purchases = (v: typeof voids): PurchaseReport => {
   } as unknown as PurchaseReport;
 };
 const vatRow = (voided: boolean): VatDocumentRow => ({
-  id: 5, kind: 'sale', voided, refNumber: '120', date: '2026-12-10', party: 'خریدار', currency: 'IRR', exchangeRate: null,
+  id: 5, kind: 'sale', correctionId: null, voided, refNumber: '120', date: '2026-12-10', party: 'خریدار', currency: 'IRR', exchangeRate: null,
   netOwn: '1200', vatOwn: '120', net: '1200', vat: '120', percent: 10, expectedVatOwn: null, warning: null,
 });
 const vat = (withVoid: boolean): VatReport => {
