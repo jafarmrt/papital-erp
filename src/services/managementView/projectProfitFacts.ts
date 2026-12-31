@@ -238,17 +238,19 @@ async function readSales(projectId: number | null, itemIds: number[]): Promise<S
   const project = sql`CASE WHEN d.return_of_document_id IS NULL THEN d.project_id ELSE o.project_id END`;
   const ofProject = projectId === null ? sql`(${project}) IS NOT NULL` : sql`(${project}) = ${projectId}`;
   const res = await orm.execute(sql`${salesFactsCte({ range: ALL_DAYS, currency: 'all' })}
-    SELECT f.doc_id, f.item_id, f.kind, d.return_of_document_id, ${project} AS project_id,
-           f.qty::text AS quantity, f.net::text AS net, f.cost::text AS cost
+    -- a corrected price of an invoice (v12 request 9) is part of its sale
+    SELECT f.doc_id, f.item_id, d.type AS doc_type, d.return_of_document_id, ${project} AS project_id,
+           SUM(f.qty)::text AS quantity, SUM(f.net)::text AS net, SUM(f.cost)::text AS cost
       FROM sales_facts f
       JOIN documents d ON d.id = f.doc_id
       LEFT JOIN documents o ON o.id = d.return_of_document_id
      WHERE d.is_deleted = 0 -- over all days a voided document and its void leave nothing
-       AND (${ofProject} ${itemIds.length > 0 ? sql`OR f.item_id IN (${idList(itemIds)})` : sql``})`);
+       AND (${ofProject} ${itemIds.length > 0 ? sql`OR f.item_id IN (${idList(itemIds)})` : sql``})
+     GROUP BY f.doc_id, f.item_id, d.type, d.return_of_document_id, d.project_id, o.project_id`);
   return (res.rows as Array<Record<string, unknown>>).map(row => ({
     documentId: num(row.doc_id),
     itemId: num(row.item_id),
-    kind: row.kind === 'return' ? 'return' : 'sale',
+    kind: row.doc_type === 'return' ? 'return' : 'sale',
     returnOfDocumentId: idOrNull(row.return_of_document_id),
     projectId: idOrNull(row.project_id),
     quantity: fin(String(row.quantity ?? '0')),

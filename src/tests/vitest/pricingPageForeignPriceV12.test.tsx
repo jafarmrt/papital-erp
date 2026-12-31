@@ -29,7 +29,7 @@ afterEach(() => { cleanup(); fetchJson.mockReset(); written.length = 0; toasts.s
 const PRICES = [{ id: 1, itemId: 11, title: 'عمده', price: '7.3500', currency: 'EUR' }, { id: 2, itemId: 11, title: 'فروشگاه', price: '12.3457', currency: 'USD' }, { id: 3, itemId: 11, title: 'همکار', price: '2500000.0000', currency: 'IRR' }];
 const PAGE = {
   data: [{ id: 11, type: 'product', code: 'P-11', name: 'گردنبند', category: 'گردنبند', unit: 'عدد', current_stock: 1, weighted_average_cost: 100 }],
-  prices: { 11: PRICES }, strategies: PRICES.map(p => p.title), total: 1, page: 1, limit: 50, totalPages: 1,
+  prices: { 11: PRICES }, upcoming: {}, strategies: PRICES.map(p => p.title), total: 1, page: 1, limit: 50, totalPages: 1,
 };
 
 /** what an export and a file read: every item, also those beyond the page on the screen */
@@ -42,7 +42,7 @@ async function openPage(changed = 0) {
   const saved: Array<Record<string, unknown>> = [];
   fetchJson.mockImplementation((url: string, init?: { body?: string }) => {
     if (url.startsWith('/items/pricing-page?')) return Promise.resolve(url.includes('all=true') ? ALL : PAGE);
-    if (url === '/items/11/prices/history') return Promise.resolve(PRICES);
+    if (url === '/items/11/prices/history') return Promise.resolve(PRICES.map(p => ({ ...p, effectiveFrom: '2026-10-01', isRemoval: 0, reason: null, createdAt: null, status: 'current' })));
     if (url === '/items/prices/batch-update') {
       const { updates } = JSON.parse(init?.body ?? '{}') as { updates: Array<Record<string, unknown>> };
       saved.push(...updates);
@@ -70,6 +70,7 @@ describe('a foreign price on the price page (request 26)', () => {
     fireEvent.change(currency, { target: { value: 'GBP' } });
     expect(fields()[0]).toBe('۷٫۳۵');
     fireEvent.click(screen.getAllByRole('button', { name: /ذخیره/ })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: 'ثبت قیمت' }));
     await waitFor(() => expect(saved).toEqual([{ itemId: 11, title: 'عمده', price: '7.35', currency: 'GBP' }]));
 
     fireEvent.click(screen.getAllByRole('button', { name: /تاریخچه/ })[0]);

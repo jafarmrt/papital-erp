@@ -12,7 +12,7 @@ import { VoucherSyncService } from '../../services/accounting/voucherSync.servic
 import { VoucherService } from '../../services/accounting/voucher.service.js';
 import { AccountingService } from '../../services/accounting.service.js';
 import { KardexWacRecalculatorService } from '../../services/inventory/kardexWacRecalculator.service.js';
-import { InventoryStockRepairService } from '../../services/inventory/inventoryStockRepair.service.js';
+import { recordWarehouseTransfer } from '../../services/inventory/warehouseTransfer.service.js';
 import { ItemCatalogService } from '../../services/items/itemCatalog.service.js';
 import { DocumentService } from '../../services/document.service.js';
 import { CustomerService } from '../../services/customer.service.js';
@@ -122,7 +122,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
         date: '1405/06/25'
       }
     });
-    if (!validTransfer.body || validTransfer.body.itemId !== 15 || validTransfer.body.quantity !== 10) {
+    if (!validTransfer.body || validTransfer.body.lines[0].itemId !== 15 || validTransfer.body.lines[0].quantity !== 10) {
       throw new Error('transfer schema must convert ids and string values to numbers.');
     }
 
@@ -1414,7 +1414,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
     await seedFixtureItemStocks(testItem.id, initialStocks); // v7.0.48 (TD-214): موجودی آزمون در جدول موجودی انبارها
 
     // Execute transfer of 8 units from wh1 to wh2
-    const transferResult = await InventoryStockRepairService.executeWarehouseTransfer({
+    const transferResult = await recordWarehouseTransfer({
       itemId: testItem.id,
       fromLocation: wh1,
       toLocation: wh2,
@@ -4186,7 +4186,7 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       await assertInvariant(itemId, 'item created with opening stock', { [w1.code]: 10 });
 
       // ۲) انتقال بین انبارها: پیش‌تر فقط کش تغییر می‌کرد
-      await InventoryStockRepairService.executeWarehouseTransfer({ itemId, fromLocation: w1.code, toLocation: w2.code, quantity: 4, user: 'test-agent' });
+      await recordWarehouseTransfer({ itemId, fromLocation: w1.code, toLocation: w2.code, quantity: 4, user: 'test-agent' });
       await assertInvariant(itemId, 'transfer of 4 units to the second warehouse', { [w1.code]: 6, [w2.code]: 4 });
 
       // ۳) فروش بیش از موجودی انبار مبدأ رد و فروش مجاز ثبت شود؛ پیش‌تر موجودی کهنه جدول دوباره در کش نوشته می‌شد (۹ به‌جای ۵)
@@ -6754,8 +6754,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
       // v10.0.254 (TD-971): ۱ قید مهاجرت 0108 (cheques.reconciled_at)؛ v10.3.19 (OBS-R1-65): ۱ قید مهاجرت 0134 (bank_accounts.opening_date)؛
       // v11 (ابزار ۴): ۱ قید مهاجرت 0009 (colleague_expenses.date)؛ v12 (۱۰د): ۲ قید مهاجرت 0033 (storefront_news.news_date و published_date)،
       // ۱ قید مهاجرت 0069 (purchase_corrections.date)، ۱ قید مهاجرت 0071 (documents.due_date) و
-      // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)
-      if (covered !== 36) violations.push(`number of validated date format constraints: ${covered} (expected 36)`);
+      // ۱ قید قفل حساب‌ها (accounting_lock.lock_date)، ۱ قید خرید نسیه (credit_purchases.date) و ۱ قید «از تاریخ» قیمت‌ها (item_prices.effective_from)،
+      // ۱ قید sales_corrections.date (v12، درخواست ۹)
+      if (covered !== 39) violations.push(`number of validated date format constraints: ${covered} (expected 39)`);
       if (missingRows.length > 0) violations.push(`without a valid format constraint: ${missingRows.map(r => `${r.table_name}.${r.column_name}`).join(', ')}`);
 
       const ROLLBACK = new Error('ROLLBACK_P3_15');
@@ -10731,6 +10732,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runServerPagingV11Tests(shouldRun));
   const { runItemPriceTests } = await import('../regression/itemPriceTests.js');
   results.push(...await runItemPriceTests(shouldRun));
+  const { runItemPriceStartDayV12Tests } = await import('../regression/itemPriceStartDayV12Tests.js');
+  results.push(...await runItemPriceStartDayV12Tests(shouldRun));
   const { runItemCategoryTests } = await import('../regression/itemCategoryTests.js');
   results.push(...await runItemCategoryTests(shouldRun));
   const { runItemPerformanceTests } = await import('../regression/itemPerformanceTests.js');
@@ -10810,6 +10813,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runItemConversionTests(shouldRun));
   const { runItemSecondUnitTests } = await import('../regression/itemSecondUnitV12Tests.js');
   results.push(...await runItemSecondUnitTests(shouldRun));
+  const { runEventWarehouseTests } = await import('../regression/eventWarehouseV12Tests.js');
+  results.push(...await runEventWarehouseTests(shouldRun));
   const { runPurchaseReturnLivesTests } = await import('../regression/purchaseReturnLivesTests.js');
   results.push(...await runPurchaseReturnLivesTests(shouldRun));
   const { runPurchaseReturnReportTests } = await import('../regression/purchaseReturnReportTests.js');
@@ -11112,6 +11117,8 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runDocumentVoidReasonTests(shouldRun));
   const { runPayrollApprovalDutiesTests } = await import('../regression/payrollApprovalDutiesTests.js');
   results.push(...await runPayrollApprovalDutiesTests(shouldRun));
+  const { runPayrollMonthIssueTests } = await import('../regression/payrollMonthIssueTests.js');
+  results.push(...await runPayrollMonthIssueTests(shouldRun));
   const { runPayrollVoidWithReversalTests } = await import('../regression/payrollVoidWithReversalTests.js');
   results.push(...await runPayrollVoidWithReversalTests(shouldRun));
   const { runSalaryByDateTests } = await import('../regression/salaryByDateTests.js');
@@ -11336,6 +11343,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   // request 23: a sales invoice that waits for its own approval before its voucher is approved
   const { runInvoiceApprovalV12Tests } = await import('../regression/invoiceApprovalV12Tests.js');
   results.push(...await runInvoiceApprovalV12Tests(shouldRun));
+  // request 9: the price of a final sales invoice corrected by a record of its own
+  const { runSalesCorrectionV12Tests } = await import('../regression/salesCorrectionV12Tests.js');
+  results.push(...await runSalesCorrectionV12Tests(shouldRun));
   // request 21: past euro invoices of ordinary customers and the money that settles them
   const { runHistoryImportEuroInvoiceV12Tests } = await import('../regression/historyImportEuroInvoiceV12Tests.js');
   results.push(...await runHistoryImportEuroInvoiceV12Tests(shouldRun));
@@ -11343,6 +11353,9 @@ export async function runRegressionTests(filter?: string): Promise<TestCaseResul
   results.push(...await runHistoryImportPurchaseRefsV11Tests(shouldRun));
   const { runHistoryImportPurchaseAdvanceV12Tests } = await import('../regression/historyImportPurchaseAdvanceV12Tests.js');
   results.push(...await runHistoryImportPurchaseAdvanceV12Tests(shouldRun));
+  // v12 request 20: a purchase on credit, and what a colleague buys with their own money
+  const { runCreditPurchaseV12Tests } = await import('../regression/creditPurchaseV12Tests.js');
+  results.push(...await runCreditPurchaseV12Tests(shouldRun));
   const { runHistoryImportNamedInvoiceV12Tests } = await import('../regression/historyImportNamedInvoiceV12Tests.js');
   results.push(...await runHistoryImportNamedInvoiceV12Tests(shouldRun));
   const { runHistoryImportCloseV11Tests } = await import('../regression/historyImportCloseV11Tests.js');

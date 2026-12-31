@@ -2,7 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import type { PeriodBucket, ReportRange } from '../../lib/reports/reportPeriods.js';
 import { correctedShareSum } from '../accounting/priceShareSum.js';
 import type { SalesDimension, SalesReportFilters } from '../../lib/reports/salesReport.js';
-import { countedDocumentsCte, countedLine } from './countedDocuments.js';
+import { countedDocumentsCte, countedLine, salesCorrectionEvents } from './countedDocuments.js';
 
 /**
  * v10.1.8 (D-03، طرح گزارش‌های مدیریتی §۲): بخش‌های SQL گزارش فروش. هر پرسش از `salesFactsCte` آغاز می‌شود: یک ردیف برای
@@ -19,6 +19,10 @@ import { countedDocumentsCte, countedLine } from './countedDocuments.js';
  * - v12: a document voided after its day was locked stays there and is taken back on the day of the void: `sign` is -1 on that row
  *   and its amounts go to columns of their own (`voided_*`), never to the invoices or returns of that day (`countedDocuments.ts`).
  * - v12: a purchase price corrected after a sale or a return adds the share of its goods to the cost of each (`correctedShareSum`).
+ * - v12 request 9: a corrected price of a sales invoice is a row of its own on the day of the correction (`kind` 'correction',
+ *   `correction_id`): what it added to the sales, the discount and the VAT, with no quantity, cost or invoice count. The invoice
+ *   keeps its own amounts on its own day, as the ledger does, so no reported month changes. A correction stays when its invoice
+ *   is voided, because only one that was put back to nothing lets the void through (`assertVoidHasNoSalesCorrection`).
  */
 
 export interface SalesScope extends SalesReportFilters {
@@ -37,10 +41,15 @@ function baseDocsCte(scope: SalesScope): SQL {
   if (scope.channel) filters.push(sql`b.channel = ${scope.channel}`);
   const where = filters.length > 0 ? sql`WHERE ${sql.join(filters, sql` AND `)}` : sql``;
   return sql`${countedDocumentsCte(scope.range, ['invoice', 'proforma', 'return'])},
+  sales_events AS (
+    SELECT cd.id, cd.day, cd.sign, cd.voided, cd.later, NULL::int AS correction_id, NULL::numeric AS vat FROM counted_documents cd
+    UNION ALL
+    ${salesCorrectionEvents(scope.range, sql`c.vat_amount`)}
+  ),
   sales_base AS (
     SELECT b.* FROM (
-      SELECT d.id,
-             CASE WHEN d.type = 'return' THEN 'return' ELSE 'sale' END AS kind,
+      SELECT d.id, cd.correction_id,
+             CASE WHEN cd.correction_id IS NOT NULL THEN 'correction' WHEN d.type = 'return' THEN 'return' ELSE 'sale' END AS kind,
              cd.day, cd.voided, cd.later,
              CASE WHEN d.type = 'return' THEN -cd.sign ELSE cd.sign END AS sign,
              COALESCE(d.party_id, (
@@ -52,12 +61,12 @@ function baseDocsCte(scope: SalesScope): SQL {
              COALESCE(d.project_id, o.project_id) AS project_id,
              UPPER(COALESCE(NULLIF(btrim(d.currency), ''), 'IRR')) AS currency,
              NULLIF(d.exchange_rate, 0) AS rate,
-             COALESCE(d.vat_amount, 0) AS vat,
-             COALESCE(d.service_charge_amount, 0) AS service_charge,
+             COALESCE(cd.vat, d.vat_amount, 0) AS vat,
+             CASE WHEN cd.correction_id IS NULL THEN COALESCE(d.service_charge_amount, 0) ELSE 0 END AS service_charge,
              CASE WHEN d.void_counted_online = 1 OR (d.void_counted_on IS NULL AND EXISTS (
                SELECT 1 FROM woocommerce_order_logs w WHERE w.erp_document_id = COALESCE(d.return_of_document_id, d.id)
              )) THEN 'online' ELSE 'direct' END AS channel
-        FROM counted_documents cd
+        FROM sales_events cd
         JOIN documents d ON d.id = cd.id
         LEFT JOIN documents o ON o.id = d.return_of_document_id
     ) b
@@ -99,13 +108,19 @@ export function salesFactsCte(scope: SalesScope): SQL {
   return sql`WITH ${baseDocsCte(scope)},
   ${viewDocsCte(scope.currency)},
   sales_lines AS (
-    SELECT di.document_id, di.item_id,
+    SELECT di.document_id, NULL::int AS correction_id, di.item_id,
            SUM(di.quantity) AS qty,
            SUM(di.quantity * COALESCE(di.unit_price, 0)) AS gross,
            SUM(COALESCE(di.discount, 0)) AS discount
       FROM document_items di
      WHERE di.document_id IN (SELECT id FROM sales_docs) AND ${countedLine(sql`di`)}
      GROUP BY di.document_id, di.item_id
+    UNION ALL
+    SELECT c.document_id, c.id, cl.item_id, 0, SUM(cl.gross_amount), SUM(cl.discount_amount)
+      FROM sales_correction_lines cl
+      JOIN sales_corrections c ON c.id = cl.correction_id
+     WHERE c.id IN (SELECT correction_id FROM sales_docs)
+     GROUP BY c.document_id, c.id, cl.item_id
   ),
   sales_kardex AS (
     SELECT t.document_id, t.item_id, SUM(t.total_price + ${correctedShareSum(sql`t.id`)}) AS cost
@@ -131,9 +146,9 @@ export function salesFactsCte(scope: SalesScope): SQL {
            sl.gross * sd.factor AS gross,
            sl.discount * sd.factor AS discount,
            (sl.gross - sl.discount) * sd.factor AS net,
-           COALESCE(sk.cost, sl.qty * COALESCE(i.weighted_average_cost, 0)) * sd.cost_factor AS cost
+           CASE WHEN sd.correction_id IS NOT NULL THEN 0 ELSE COALESCE(sk.cost, sl.qty * COALESCE(i.weighted_average_cost, 0)) * sd.cost_factor END AS cost
       FROM sales_lines sl
-      JOIN sales_docs sd ON sd.id = sl.document_id
+      JOIN sales_docs sd ON sd.id = sl.document_id AND sd.correction_id IS NOT DISTINCT FROM sl.correction_id
       LEFT JOIN items i ON i.id = sl.item_id
       LEFT JOIN customers c ON c.id = sd.party_id
       LEFT JOIN production_projects pp ON pp.id = sd.project_id
@@ -167,13 +182,15 @@ export const DIMENSION_SQL: Record<SalesDimension, DimensionSql> = {
   channel: { key: sql`f.channel`, label: sql`NULL::text`, code: sql`NULL::text`, unit: sql`NULL::text` },
 };
 
-const SALE = sql`FILTER (WHERE f.kind = 'sale' AND NOT f.voided)`;
+/** the sales with what their corrections added; how many invoices there are is counted by `INVOICE` */
+const SALE = sql`FILTER (WHERE f.kind IN ('sale', 'correction') AND NOT f.voided)`;
+const INVOICE = sql`FILTER (WHERE f.kind = 'sale' AND NOT f.voided)`;
 const RETURN = sql`FILTER (WHERE f.kind = 'return' AND NOT f.voided)`;
 const VOIDED = sql`FILTER (WHERE f.voided)`;
 
 /** ستون‌های مبلغ هر گروه (رشته دهدهی، جمع در SQL). v12: `voided_*` is what the voids of earlier documents add or take away */
 export const AMOUNT_COLUMNS = sql`
-  COUNT(DISTINCT f.doc_id) ${SALE}::int AS invoice_count,
+  COUNT(DISTINCT f.doc_id) ${INVOICE}::int AS invoice_count,
   COUNT(DISTINCT f.doc_id) ${RETURN}::int AS return_count,
   COUNT(DISTINCT f.doc_id) ${VOIDED}::int AS voided_count,
   COUNT(DISTINCT f.doc_id) FILTER (WHERE f.later)::int AS later_voided_count,
@@ -197,7 +214,7 @@ export const NET_QUANTITY_SUM = sql`COALESCE(SUM(f.sign * f.qty), 0)`;
 /** مالیات و حمل و خدمات سطح سند، در نما */
 export function documentLevelSql(scope: SalesScope): SQL {
   return sql`WITH ${baseDocsCte(scope)}, ${viewDocsCte(scope.currency)}
-    SELECT COALESCE(SUM(sd.vat * sd.factor) FILTER (WHERE sd.kind = 'sale' AND NOT sd.voided), 0)::text AS vat,
+    SELECT COALESCE(SUM(sd.vat * sd.factor) FILTER (WHERE sd.kind IN ('sale', 'correction') AND NOT sd.voided), 0)::text AS vat,
            COALESCE(SUM(sd.vat * sd.factor) FILTER (WHERE sd.kind = 'return' AND NOT sd.voided), 0)::text AS return_vat,
            COALESCE(SUM(sd.sign * sd.vat * sd.factor) FILTER (WHERE sd.voided), 0)::text AS voided_vat,
            COALESCE(SUM(sd.service_charge * sd.factor) FILTER (WHERE sd.kind = 'sale' AND NOT sd.voided), 0)::text AS service_charge,

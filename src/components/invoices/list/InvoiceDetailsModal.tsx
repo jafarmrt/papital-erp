@@ -20,6 +20,8 @@ import { useAskBeforeLosing } from '../../../hooks/useAskBeforeClose';
 import { PURCHASE_CORRECTION_PERMISSION, PURCHASE_CORRECTION_TYPES } from '../../../lib/documents/purchaseCorrection';
 import { MARK_AWAITING_LABEL, takesInvoiceApproval } from '../../../lib/transactions/invoiceApproval';
 import { SALES_FINALIZE_PERMISSION } from '../../../lib/permissions/documentPermissions';
+import { SALES_CORRECTION_LABEL, SALES_CORRECTION_PERMISSION, takesSalesCorrection } from '../../../lib/documents/salesCorrection';
+import { SalesCorrectionModal } from '../salesCorrection/SalesCorrectionModal';
 import { InvoiceApprovalModal } from '../approval/InvoiceApprovalModal';
 import { InvoiceApprovalPanel } from '../approval/InvoiceApprovalPanel';
 import { PriceCorrectionModal } from '../correction/PriceCorrectionModal';
@@ -63,6 +65,13 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
   // v12 request 23: a sales invoice waits for its own approval before its voucher is approved
   const mayApprove = useHasPermission(SALES_FINALIZE_PERMISSION);
   const [approvalOpen, setApprovalOpen] = useState(false);
+  // v12 request 9: another price of an invoice already issued
+  const mayCorrectSale = useHasPermission(SALES_CORRECTION_PERMISSION);
+  const [salesCorrectionOpen, setSalesCorrectionOpen] = useState(false);
+  const invoiceActions = [
+    ...(mayApprove && takesInvoiceApproval(selectedDocDetails) && !selectedDocDetails.awaitingApproval ? [{ label: MARK_AWAITING_LABEL, icon: Clock, onClick: () => setApprovalOpen(true) }] : []),
+    ...(mayCorrectSale && takesSalesCorrection(selectedDocDetails) ? [{ label: SALES_CORRECTION_LABEL, icon: BadgePercent, onClick: () => setSalesCorrectionOpen(true) }] : []),
+  ];
   const isPurchase = selectedDocDetails.status === 'final' && PURCHASE_CORRECTION_TYPES.includes(selectedDocDetails.type ?? '');
   const [saving, setSaving] = useState(false);
   /** the row being changed in place, one at a time (`DocumentDetailRowProps.locked`) */
@@ -121,10 +130,8 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
                 ] : []),
               ].map(item => ({ ...item, disabled: saving || editing !== null }))} />
             )}
-            {mayApprove && takesInvoiceApproval(selectedDocDetails) && !selectedDocDetails.awaitingApproval && (
-              <ActionMenu title="کارهای بیشتر این فاکتور" items={[
-                { label: MARK_AWAITING_LABEL, icon: Clock, onClick: () => setApprovalOpen(true), disabled: saving || loading || editing !== null },
-              ]} />
+            {invoiceActions.length > 0 && (
+              <ActionMenu title="کارهای بیشتر این فاکتور" items={invoiceActions.map(item => ({ ...item, disabled: saving || loading || editing !== null }))} />
             )}
             <button disabled={saving}
               onClick={() => askFirst(() => printFromDetails(selectedDocDetails.id))}
@@ -188,6 +195,10 @@ export function InvoiceDetailsModal({ selectedDocDetails, loading = false, loadE
       {approvalOpen && (
         <InvoiceApprovalModal document={selectedDocDetails} onClose={() => setApprovalOpen(false)} onConflict={reload}
           onDone={() => { setApprovalOpen(false); reload(); }} />
+      )}
+      {salesCorrectionOpen && (
+        <SalesCorrectionModal document={selectedDocDetails} onClose={() => setSalesCorrectionOpen(false)}
+          onRecorded={() => { setSalesCorrectionOpen(false); loadData(); reload(); }} />
       )}
       {correctionOpen && (
         <PriceCorrectionModal document={selectedDocDetails} onClose={() => setCorrectionOpen(false)}

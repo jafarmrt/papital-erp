@@ -11,7 +11,7 @@ import {
   KardexWacRecalculatorService,
   type KardexRebuildOptions
 } from './kardexWacRecalculator.service.js';
-import { InventoryStockRepairService } from './inventoryStockRepair.service.js';
+import { recordWarehouseTransfer, type TransferParams } from './warehouseTransfer.service.js';
 import { buildItemRunningKardex, buildItemRunningKardexPage, type RunningKardexPage } from './runningKardex.service.js';
 import type { NegativeStockPolicyType } from './negativeStockPolicy.service.js';
 import {
@@ -87,10 +87,10 @@ export class InventoryIntegrityService {
   }
 
   /**
-   * Executes inter-warehouse stock transfer
+   * A transfer between warehouses, of one item or of a list (v12 request 10)
    */
-  static async executeWarehouseTransfer(params: Parameters<typeof InventoryStockRepairService.executeWarehouseTransfer>[0]) {
-    return InventoryStockRepairService.executeWarehouseTransfer(params);
+  static async executeWarehouseTransfer(params: TransferParams) {
+    return recordWarehouseTransfer(params);
   }
 
   /**
