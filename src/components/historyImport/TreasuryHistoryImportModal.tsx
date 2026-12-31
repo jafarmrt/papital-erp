@@ -16,6 +16,7 @@ import {
 import { errorMessageOf, formatPersianCode, formatPersianNumber } from '../../utils';
 import { TreasuryImportNames, type TreasuryImportLists } from './TreasuryImportNames';
 import { TreasuryImportPreview, USE_LABEL } from './TreasuryImportPreview';
+import { TreasuryImportDailyBalances } from './TreasuryImportDailyBalances';
 import { loadSavedMapping, monthOf, readTreasuryWorkbook, saveMapping } from './treasuryImportWorkbook';
 import { HistoryImportCloseButton } from './HistoryImportCloseButton';
 
@@ -224,6 +225,9 @@ export function TreasuryHistoryImportModal({ isOpen, onClose, lists }: Props) {
               );
             })}
           </div>
+        )}
+        {step === 'preview' && result && (!stale || onlyTicked) && (
+          <TreasuryImportDailyBalances accounts={result.accounts} outdated={stale} bankTitle={bankTitle} rialText={a => rial.amount(a)} />
         )}
         {step === 'preview' && (
           <TreasuryImportPreview resolved={resolved} result={stale && !onlyTicked ? null : result} uses={uses} accepted={accepted} advances={advances}
