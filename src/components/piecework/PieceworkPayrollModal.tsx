@@ -4,8 +4,8 @@ import { UNKNOWN_NUMBER, knownCount, type ReadState } from '../../lib/readState'
 import { X, FileText, Landmark, AlertCircle } from 'lucide-react';
 import { PieceworkLog } from '../../types';
 import { SearchableSelect } from '../SearchableSelect';
-import { formatCurrencyLabel, formatPersianPrice, isoToJalaliDate } from '../../utils';
-import { JalaliDateInput } from '../common/JalaliDateInput';
+import { formatCurrencyLabel, formatPersianPrice } from '../../utils';
+import { PayrollPeriodField } from './PayrollPeriodField';
 import { useRialDisplay } from '../../hooks/useAppCurrency';
 import { useAdvanceBalanceQuery } from '../../hooks/queries/usePayrollWindowQueries';
 import { useOpeningRead } from '../../hooks/queries/readOnEveryOpening';
@@ -144,29 +144,8 @@ export function PieceworkPayrollModal({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label htmlFor={`${fieldId}-payroll-start-date`} className="block text-xs font-bold text-slate-700 mb-1">از تاریخ *</label>
-              <JalaliDateInput
-                id={`${fieldId}-payroll-start-date`}
-                value={payrollStartDate}
-                onChange={iso => setPayrollStartDate(isoToJalaliDate(iso))}
-                placeholder="انتخاب تاریخ شروع"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 font-mono outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label htmlFor={`${fieldId}-payroll-end-date`} className="block text-xs font-bold text-slate-700 mb-1">تا تاریخ *</label>
-              <JalaliDateInput
-                id={`${fieldId}-payroll-end-date`}
-                value={payrollEndDate}
-                onChange={iso => setPayrollEndDate(isoToJalaliDate(iso))}
-                placeholder="انتخاب تاریخ پایان"
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 font-mono outline-none focus:border-emerald-500"
-              />
-            </div>
-          </div>
+          <PayrollPeriodField startDate={payrollStartDate} endDate={payrollEndDate}
+            onChange={(start, end) => { setPayrollStartDate(start); setPayrollEndDate(end); }} />
 
           {/* Preview Logs Box */}
           {payrollPersonnelId && payrollStartDate && payrollEndDate && (
