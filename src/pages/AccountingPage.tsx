@@ -13,6 +13,7 @@ import {
 import { User } from '../types';
 import { canOpenPage, isSystemAdminViewer, pageAccessRule } from '../lib/permissions/pageAccess';
 import { permissionTitles } from '../lib/permissions/grantBoundary';
+import { treasuryFiltersFromAddress } from '../lib/treasury/treasuryAddress';
 import { voucherFiltersFromAddress } from '../lib/accounting/voucherList';
 import { chequeFiltersFromAddress } from '../lib/treasury/chequeList';
 import { ReadNotice } from '../components/common/ListState';
@@ -289,6 +290,8 @@ export function AccountingPage({ userPermissions, user }: AccountingPageProps) {
 
           {currentTab === 'treasury' && (
             <BankAndTreasuryTab
+              key={searchParams.toString()}
+              initialFilters={treasuryFiltersFromAddress(searchParams)}
               bankAccounts={bankAccounts}
               bankAccountsRead={reads.bankAccounts}
               customers={customers}

@@ -16,6 +16,7 @@ import { errorMessageOf, getTodayJalaliDate } from '../../utils';
 import type { BankMatchLine } from '../../lib/treasury/reconcilableCheque';
 import { settlingSide } from '../../lib/treasury/foreignSettlement';
 import { treasuryExportFileName, treasuryExportRows } from '../../lib/treasury/treasuryExport';
+import type { TreasuryAddressFilters } from '../../lib/treasury/treasuryAddress';
 import { useAppCurrency } from '../../hooks/useAppCurrency';
 import { useDebounce } from '../../hooks/useDebounce';
 import { fetchTreasuryTransactions, useTreasuryDocumentDetach, useTreasuryDocumentRelink, useTreasuryTransactionPageQuery, type TreasuryListFilters } from '../../hooks/accounting/useTreasuryQueries';
@@ -58,6 +59,8 @@ import { copyToClipboard } from '../../utils/clipboard';
 import { readStateOf, type ReadState } from '../../lib/readState';
 
 export interface BankAndTreasuryTabProps {
+  /** v12: the search or the account a link opens the page with */
+  initialFilters?: TreasuryAddressFilters;
   bankAccounts: BankAccount[];
   bankAccountsRead: ReadState;
   customers: Customer[];
@@ -77,6 +80,7 @@ export interface BankAndTreasuryTabProps {
 }
 
 export function BankAndTreasuryTab({
+  initialFilters,
   bankAccounts,
   bankAccountsRead,
   customers,
@@ -130,11 +134,11 @@ export function BankAndTreasuryTab({
   }, []);
 
   // Filter and Pagination state
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialFilters?.search ?? '');
   const debouncedSearchQuery = useDebounce(searchQuery, 350);
   const [selectedTypeFilter, setSelectedTypeFilter] = useState('all');
   const [selectedMethodFilter, setSelectedMethodFilter] = useState('all');
-  const [txAccountFilter, setTxAccountFilter] = useState('all');
+  const [txAccountFilter, setTxAccountFilter] = useState(initialFilters?.account ?? 'all');
   const [dateFromFilter, setDateFromFilter] = useState('');
   const [dateToFilter, setDateToFilter] = useState('');
   const [txPage, setTxPage] = useState(1);
