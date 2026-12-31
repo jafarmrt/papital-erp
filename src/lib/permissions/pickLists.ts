@@ -85,6 +85,8 @@ export interface ItemPick {
   name: string;
   code: string;
   unit: string;
+  secondUnit: string | null;
+  secondUnitRatio: number | null;
   category: string | null;
   image: string | null;
   thumbnail: string | null;
