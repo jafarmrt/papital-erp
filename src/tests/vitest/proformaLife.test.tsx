@@ -133,6 +133,20 @@ describe('a sales file that is lost with its proforma open', () => {
     await waitFor(() => expect(answers).toEqual([{ lostReason: 'price', lostReasonNote: '', proformaDecision: 'keep' }]));
   });
 
+  it('nothing is asked when its document is an invoice or gone; one past its day is not said to hold goods', async () => {
+    for (const document of [{ ...proforma, status: 'final', canCancel: false }, null]) {
+      serve(url => (url === '/crm/leads/31' ? { ...lead, document, activities: [] } : undefined));
+      const { answers, submit } = dialog(true);
+      await waitFor(() => expect(screen.queryByTestId('lost-lead-proforma')).toBeNull());
+      submit();
+      await waitFor(() => expect(answers).toEqual([{ lostReason: 'price', lostReasonNote: '' }]));
+      cleanup();
+    }
+    serve(url => (url === '/crm/leads/31' ? { ...lead, document: { ...proforma, canCancel: false }, activities: [] } : undefined));
+    dialog(true);
+    await waitFor(() => expect(screen.getByTestId('lost-lead-proforma').textContent).toContain('کالایی برای آن رزرو نیست'));
+  });
+
   it('an answer that could not be read leaves both choices open and sends none of them by itself', async () => {
     fetchJson.mockRejectedValue(new Error('offline'));
     const { answers, submit } = dialog(true);

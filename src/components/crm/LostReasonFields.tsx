@@ -62,14 +62,14 @@ export function LostReasonDialog({ leadId, leadTitle, hasOpenProforma = false, o
   const [value, setValue] = useState<{ reason: string; note: string; proforma: LostLeadProformaDecision | null }>({ reason: '', note: '', proforma: null });
   const [saving, setSaving] = useState(false);
   const error = value.reason ? lostReasonError(value.reason, value.note) : null;
-  const { mayCancel, answer: decision } = useLostLeadProforma(hasOpenProforma ? leadId : null, value.proforma);
-  const unanswered = hasOpenProforma && decision === null;
+  const { asks, holdsGoods, mayCancel, answer: decision } = useLostLeadProforma(hasOpenProforma ? leadId : null, value.proforma);
+  const unanswered = asks && decision === null;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!value.reason || error || unanswered) return;
     setSaving(true);
     try {
-      await onConfirm({ lostReason: value.reason, lostReasonNote: value.note.trim(), ...(hasOpenProforma && decision ? { proformaDecision: decision } : {}) });
+      await onConfirm({ lostReason: value.reason, lostReasonNote: value.note.trim(), ...(asks && decision ? { proformaDecision: decision } : {}) });
     } finally {
       setSaving(false);
     }
@@ -82,7 +82,7 @@ export function LostReasonDialog({ leadId, leadTitle, hasOpenProforma = false, o
         <h3 className="font-black text-sm text-slate-900">پرونده «{leadTitle}» از دست رفت؟</h3>
         <p className="text-[11px] text-slate-500">دلیل را انتخاب کنید؛ گزارش قیف دلیل‌ها را می‌شمارد.</p>
         <LostReasonFields reason={value.reason} note={value.note} onChange={next => setValue({ ...value, ...next })} />
-        {hasOpenProforma && <LostLeadProformaChoice value={decision} mayCancel={mayCancel} onChange={next => setValue({ ...value, proforma: next })} />}
+        {asks && <LostLeadProformaChoice value={decision} mayCancel={mayCancel} holdsGoods={holdsGoods} onChange={next => setValue({ ...value, proforma: next })} />}
         {error && <p className="text-[11px] text-rose-600" role="alert">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={close} disabled={saving} className="min-h-[44px] px-4 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">انصراف</button>

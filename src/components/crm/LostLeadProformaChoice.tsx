@@ -5,21 +5,25 @@ interface LostLeadProformaChoiceProps {
   value: LostLeadProformaDecision | null;
   /** null while it is read, or when it could not be read: both answers are offered and the server decides */
   mayCancel: boolean | null;
+  /** false when its day has passed or it was rejected: nothing is reserved */
+  holdsGoods: boolean;
   onChange: (next: LostLeadProformaDecision) => void;
 }
 
 /** v12 evaluation: what becomes of the open proforma of a sales file that is lost; its goods stay reserved unless it is cancelled */
-export function LostLeadProformaChoice({ value, mayCancel, onChange }: LostLeadProformaChoiceProps) {
+export function LostLeadProformaChoice({ value, mayCancel, holdsGoods, onChange }: LostLeadProformaChoiceProps) {
   if (mayCancel === false) {
     return (
       <p className="p-3 rounded-xl border border-amber-200 bg-amber-50 text-xs leading-6 text-amber-900" data-testid="lost-lead-proforma">
-        پیش‌فاکتور این پرونده باز می‌ماند و کالای آن رزرو است. برای آزاد شدن کالا، از همکاری که آن را ثبت کرده یا از مدیر بخواهید پیش‌فاکتور را لغو کند.
+        {holdsGoods
+          ? 'پیش‌فاکتور این پرونده باز می‌ماند و کالای آن رزرو است. برای آزاد شدن کالا، از همکاری که آن را ثبت کرده یا از مدیر بخواهید پیش‌فاکتور را لغو کند.'
+          : 'پیش‌فاکتور این پرونده باز می‌ماند؛ کالایی برای آن رزرو نیست.'}
       </p>
     );
   }
   const options: { key: LostLeadProformaDecision; title: string; text: string }[] = [
-    { key: 'cancel', title: 'پیش‌فاکتور هم لغو شود', text: 'کالای آن برای مشتری‌های دیگر آزاد می‌شود.' },
-    { key: 'keep', title: 'پیش‌فاکتور بماند', text: 'کالای آن همچنان رزرو می‌ماند.' },
+    { key: 'cancel', title: 'پیش‌فاکتور هم لغو شود', text: holdsGoods ? 'کالای آن برای مشتری‌های دیگر آزاد می‌شود.' : 'تأیید آن هم از کارتابل بیرون می‌رود.' },
+    { key: 'keep', title: 'پیش‌فاکتور بماند', text: holdsGoods ? 'کالای آن همچنان رزرو می‌ماند.' : 'کالایی برای آن رزرو نیست.' },
   ];
   return (
     <fieldset className="space-y-2 p-3 rounded-xl border border-amber-200 bg-amber-50/50" data-testid="lost-lead-proforma">

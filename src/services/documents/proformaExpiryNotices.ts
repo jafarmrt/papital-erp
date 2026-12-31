@@ -50,11 +50,18 @@ export async function sendProformaExpiryNotices(moment?: { day: string; hour: nu
     const managers = await permissionHolderUserIdsWith(tx, 'crm.manage');
     const listReaders = new Set(await permissionHolderUserIdsWith(tx, 'documents.view'));
 
+    // the managers stand in for a seller who is unknown or gone; a day that anyone was told of is not told to them again
+    const orphans = expired.filter(doc => !doc.sellerIds.some(id => id !== null && active.has(id)));
+    const orphanLinks = orphans.flatMap(doc => [null, doc.leadId].map(leadId => proformaExpiredLink(doc.id, String(doc.validUntil), leadId)));
+    const told = new Set(orphanLinks.length === 0 ? [] : (await tx.select({ link: notifications.link }).from(notifications)
+      .where(and(eq(notifications.type, PROFORMA_EXPIRED_NOTICE), inArray(notifications.link, orphanLinks)))).map(n => noticeKey(n.link)));
+
     const perUser = new Map<number, NewNotification[]>();
     for (const doc of expired) {
       const sellers = [...new Set(doc.sellerIds)].filter((id): id is number => id !== null && active.has(id));
       const validUntil = String(doc.validUntil);
-      for (const userId of sellers.length > 0 ? sellers : managers) {
+      const standIns = told.has(noticeKey(proformaExpiredLink(doc.id, validUntil))) ? [] : managers;
+      for (const userId of sellers.length > 0 ? sellers : standIns) {
         perUser.set(userId, [...(perUser.get(userId) ?? []), {
           userId, category: 'proforma_expired', type: PROFORMA_EXPIRED_NOTICE, senderId: null, senderName: 'پیش‌فاکتورها',
           link: proformaExpiredLink(doc.id, validUntil, listReaders.has(userId) ? null : doc.leadId), ...proformaExpiredNotice({ refNumber: doc.refNumber, validUntil }),

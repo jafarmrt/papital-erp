@@ -309,9 +309,9 @@ export function CRMLeadModal({
                   note={leadForm.lostReasonNote || ''}
                   onChange={({ reason, note }) => setLeadForm({ ...leadForm, lostReason: reason, lostReasonNote: note })}
                 />
-                {asksProforma && (
+                {proforma.asks && (
                   <div className="mt-2">
-                    <LostLeadProformaChoice value={proforma.answer} mayCancel={proforma.mayCancel} onChange={proformaDecision => setLeadForm({ ...leadForm, proformaDecision })} />
+                    <LostLeadProformaChoice value={proforma.answer} mayCancel={proforma.mayCancel} holdsGoods={proforma.holdsGoods} onChange={proformaDecision => setLeadForm({ ...leadForm, proformaDecision })} />
                   </div>
                 )}
               </div>

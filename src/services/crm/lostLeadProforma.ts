@@ -1,11 +1,11 @@
 import type { DbExecutor } from '../../db/drizzle.js';
 import type { crmLeads } from '../../db/schema.js';
 import { ConflictError, ForbiddenError } from '../../errors/customErrors.js';
-import { LOST_LEAD_PROFORMA_CODE, type LostLeadProformaDecision } from '../../lib/crm/lostLeadProforma.js';
+import { LOST_LEAD_KEEP_HINT, LOST_LEAD_PROFORMA_CODE, type LostLeadProformaDecision } from '../../lib/crm/lostLeadProforma.js';
 import { INVOICE_VOID_PERMISSION } from '../../lib/permissions/documentPermissions.js';
 import { permissionRequiredMessage } from '../../lib/permissions/permissionMessages.js';
 import { toPersianDigits } from '../../utils/persianNumber.js';
-import { leadDocuments, type LeadDocument } from './leadDocumentPort.js';
+import { leadDocuments, type LeadDocument, type LeadDocumentActor } from './leadDocumentPort.js';
 
 type Lead = typeof crmLeads.$inferSelect;
 
@@ -61,6 +61,16 @@ export async function proformaOfLostLead(
     );
   }
   return { document, decision };
+}
+
+/** The cancel that goes with a lost file; what stops it (money received on it, a site order) says that the file can be closed without it */
+export async function cancelProformaOfLostLead(tx: DbExecutor, document: LeadDocument, actor: LeadDocumentActor, leadTitle: string): Promise<void> {
+  try {
+    await leadDocuments().cancel(tx, document.id, actor, `با ناموفق شدن پرونده فروش «${leadTitle}»`);
+  } catch (err) {
+    if (err instanceof ConflictError) err.message += ` ${LOST_LEAD_KEEP_HINT}`;
+    throw err;
+  }
 }
 
 /** A lost file cancels the proforma its user could cancel by itself; a colleague's is kept, or its cancel is refused before any write */

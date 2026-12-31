@@ -7,3 +7,6 @@ export type LostLeadProformaDecision = (typeof LOST_LEAD_PROFORMA_DECISIONS)[num
 
 /** 409 of a save that closes such a file without the answer */
 export const LOST_LEAD_PROFORMA_CODE = 'CRM_LEAD_PROFORMA_DECISION_NEEDED';
+
+/** Said when the cancel that goes with the file is stopped, for example by money received on the proforma */
+export const LOST_LEAD_KEEP_HINT = 'برای بستن پرونده بی لغو آن، «پیش‌فاکتور بماند» را انتخاب کنید.';

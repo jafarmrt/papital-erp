@@ -35,8 +35,7 @@ import { canSeePartyBankInfo, withoutBankInfo } from '../services/customers/part
 import { permissionHolderUserIdsWith } from '../services/notifications/notificationRecipients.js';
 import { assertSoldLeadStaysWon, notifyLeadWon, openLeadsFirst, resolveLeadStageStatus } from '../services/crm/crmLeadOutcome.js';
 import { READ_PERMISSIONS } from '../lib/recordReadPermissions.js';
-import { assertMayCancelWithLead, documentOfLead, proformaOfLostLead, type ProformaCancelRights } from '../services/crm/lostLeadProforma.js';
-import { leadDocuments } from '../services/crm/leadDocumentPort.js';
+import { assertMayCancelWithLead, cancelProformaOfLostLead, documentOfLead, proformaOfLostLead, type ProformaCancelRights } from '../services/crm/lostLeadProforma.js';
 import { LOST_LEAD_PROFORMA_DECISIONS } from '../lib/crm/lostLeadProforma.js';
 import { INVOICE_VOID_PERMISSION, PROFORMA_CANCEL_PERMISSIONS } from '../lib/permissions/documentPermissions.js';
 import type { AuthUserPayload } from '../types.js';
@@ -629,9 +628,9 @@ router.put('/crm/leads/:id', authorizePermission('crm.manage'), validate(updateC
 
   // after the stage: the void frees the file of its document, which the row read back below shows
   if (lostProforma && cancelsProforma) {
-    await leadDocuments().cancel(tx, lostProforma.document.id, {
+    await cancelProformaOfLostLead(tx, lostProforma.document, {
       userId: currentUser?.id, username: currentUser?.username, userFullName: authorName, ipAddress: extractClientIp(req),
-    }, `با ناموفق شدن پرونده فروش «${existing.title}»`);
+    }, existing.title);
     [updated] = await tx.select().from(crmLeads).where(eq(crmLeads.id, id));
   }
 

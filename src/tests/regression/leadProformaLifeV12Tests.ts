@@ -2,6 +2,7 @@ import type request from 'supertest';
 import { and, eq } from 'drizzle-orm';
 import { orm, pool } from '../../db/drizzle.js';
 import { activityLogs, crmActivities, crmLeads, customers, documents, notifications, personnel, workflowInstances } from '../../db/schema.js';
+import { LOST_LEAD_KEEP_HINT } from '../../lib/crm/lostLeadProforma.js';
 import { businessTodayIsoDate } from '../../lib/businessClock.js';
 import { DocumentLifecycleService } from '../../services/documents/documentLifecycle.service.js';
 import { proformaExpiredLink, VALID_DAY_PASSED } from '../../lib/documents/proformaValidity.js';
@@ -12,7 +13,7 @@ import { getDefaultWarehouseCode } from '../../services/inventory/warehouseResol
 import { createTestCustomer, createTestItem } from '../fixtures/factories.js';
 import { TestCaseResult } from '../types.js';
 import { assertNoProblems, type ShouldRun, inFiscalSandbox, runCase, sandboxAdminClient, sandboxClientWith } from './fiscalClosingTests.js';
-import { brief, codeOf, ok } from './receiptsOnInvoicesV11Tests.js';
+import { brief, codeOf, ok, world } from './receiptsOnInvoicesV11Tests.js';
 
 /**
  * v12 evaluation: the life of the proforma of a sales file: what the file's history says when the form only opens, a file
@@ -135,6 +136,16 @@ export async function runLeadProformaLifeV12Tests(shouldRun: ShouldRun): Promise
     expect(problems, 'kept', [kept.status, kept.body.stage, kept.body.proformaId, (await documentRow(id)).isDeleted, await openApprovals(id)], [200, 'lost', id, 0, 1]);
     const again = await admin.put(`/api/crm/leads/${lead.id}`, { lostReasonNote: 'a note' });
     expect(problems, 'an edit of a file that is lost already asks nothing', again.status, 200);
+
+    // money stands on it: its cancel is refused as any void is, and the answer names the way to close the file without it
+    const paidFile = await file('paid');
+    const money = await world(admin);
+    const paid = await money.doc('invoice', { id: Number(paidFile.customerId), name: String(paidFile.customerName) }, 1000, 'proforma', { crmLeadId: paidFile.id });
+    const cheque = await money.cheque('received', 1000, { partyId: paidFile.customerId, partyName: paidFile.customerName, allocations: [{ documentId: paid, amount: 1000 }] });
+    if (!ok(cheque)) problems.push(`a cheque on the proforma: ${brief(cheque)}`);
+    const refused = await admin.put(`/api/crm/leads/${paidFile.id}`, { ...lost, proformaDecision: 'cancel' });
+    expect(problems, 'a cancel with money on it', [refused.status, codeOf(refused), JSON.stringify(refused.body).includes(LOST_LEAD_KEEP_HINT), (await leadRow(paidFile.id)).stage, (await documentRow(paid)).isDeleted],
+      [409, 'DOCUMENT_HAS_TREASURY_ROWS', true, 'proposal', 0]);
 
     // whoever is first wins: either the invoice stands and the file is won, or the proforma is void and the finalize is refused
     for (let i = 0; i < 4; i++) {
@@ -323,6 +334,20 @@ export async function runLeadProformaLifeV12Tests(shouldRun: ShouldRun): Promise
     expect(problems, 'a day in the past', [passed.status, (passed.body.warnings ?? []).includes(VALID_DAY_PASSED)], [200, true]);
     await sendProformaExpiryNotices({ day: today, hour: 11 });
     expect(problems, 'the link of a seller who may not open the list', (await bell()).some(n => n.link === proformaExpiredLink(late, day(-5), file.id)), true);
+
+    // its seller gone, the managers stand in: told once in all, not again to who becomes one later, nor of a day the seller was told of
+    const everyBell = () => orm.select().from(notifications).where(eq(notifications.type, 'proforma_expired'));
+    await sandboxClientWith(['crm.manage']);
+    const orphan = await issue(1);
+    await orm.update(documents).set({ createdById: null, validUntil: day(-1) }).where(eq(documents.id, orphan));
+    const before = (await everyBell()).length;
+    const managers = await sendProformaExpiryNotices({ day: today, hour: 11 });
+    expect(problems, 'the managers', [managers > 0, (await everyBell()).length], [true, before + managers]);
+    await sandboxClientWith(['crm.manage']);
+    expect(problems, 'a manager who came later', await sendProformaExpiryNotices({ day: today, hour: 12 }), 0);
+    await orm.update(documents).set({ createdById: null }).where(eq(documents.id, id));
+    await past(id, -40);
+    expect(problems, 'a day its seller was told of', await sendProformaExpiryNotices({ day: today, hour: 12 }), 0);
 
     const short = await setDay(id, day(5));
     expect(problems, 'extended without enough stock: the seller is warned', [short.status, (short.body.warnings ?? []).length], [200, 1]);

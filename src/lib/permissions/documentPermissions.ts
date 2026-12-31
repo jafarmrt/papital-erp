@@ -52,7 +52,8 @@ export const INVOICE_VOID_PERMISSION = 'documents.delete';
 
 /**
  * v12 evaluation: cancelling an open proforma. Who may issue one may cancel their own (`POST /documents/:id/cancel-proforma`) or
- * close it with their lost sales file; another colleague's needs «حذف فاکتور» on both ways.
+ * close it with their lost sales file; another colleague's needs «حذف فاکتور» on both ways. Theirs is what they recorded or what
+ * stands on a sales file assigned to them (who may assign files may take one over; both edits are in the activity log).
  */
 export const PROFORMA_CANCEL_PERMISSIONS = ['documents.create', INVOICE_VOID_PERMISSION] as const;
 
