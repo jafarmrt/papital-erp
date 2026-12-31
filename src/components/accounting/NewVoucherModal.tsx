@@ -33,6 +33,9 @@ interface NewVoucherModalProps {
   editingVoucher?: JournalVoucher | null;
 }
 
+/** v12: what the form says while no row has an amount, in place of the balance warning */
+const NO_AMOUNT_MESSAGE = 'هنوز مبلغی در ردیف‌های سند وارد نشده است';
+
 export function NewVoucherModal({
   isOpen,
   onClose,
@@ -184,6 +187,9 @@ export function NewVoucherModal({
   const { difference, isBalanced } = balance;
   const control = useControlAccountRows(items.map(it => it.accountId), isOpen);
   const debitSurplus = balance.totalDebit - balance.totalCredit;
+  // v12: a form no amount was typed in is neither balanced nor out of balance, so it carries no warning and no difference
+  const hasAmounts = items.some(it => Number(it.debit) > 0 || Number(it.credit) > 0);
+  const isOutOfBalance = hasAmounts && !isBalanced;
   const rowsWithoutRateText = toPersianDigits(balance.rowsWithoutRate.join('، '));
 
   const addRow = (initialData?: Partial<VoucherItemDraft>) => {
@@ -258,6 +264,10 @@ export function NewVoucherModal({
       toast.success('سند هم‌اکنون کاملاً تراز است');
       return;
     }
+    if (!hasAmounts) {
+      toast.error(NO_AMOUNT_MESSAGE);
+      return;
+    }
     applyBalancing(items, targetIndex, (side, amount) => updateItem(targetIndex, side === 'debit' ? { debit: amount, credit: 0 } : { credit: amount, debit: 0 }));
   };
 
@@ -265,6 +275,10 @@ export function NewVoucherModal({
   const handleAddBalancingRow = () => {
     if (isBalanced) {
       toast.success('سند هم‌اکنون کاملاً تراز است');
+      return;
+    }
+    if (!hasAmounts) {
+      toast.error(NO_AMOUNT_MESSAGE);
       return;
     }
     const newRow: VoucherItemDraft = { accountId: '', detailedType: 'none', detailedId: null, detailedName: '', debit: 0, credit: 0, description: description || '' };
@@ -320,6 +334,8 @@ export function NewVoucherModal({
       }
       if (isBalanced && description.trim()) {
         void submitVoucher();
+      } else if (!hasAmounts) {
+        toast.error(NO_AMOUNT_MESSAGE);
       } else if (!isBalanced) {
         toast.error(balance.rowsWithoutRate.length > 0 ? `نرخ تبدیل ردیف ${rowsWithoutRateText} به ریال را وارد کنید` : `سند تراز نیست! اختلاف: ${formatPersianPrice(difference, balance.currency)}`);
       } else {
@@ -403,6 +419,11 @@ export function NewVoucherModal({
 
     if (!description.trim()) {
       refuseEmptyDescription();
+      return;
+    }
+
+    if (!hasAmounts) {
+      toast.error(NO_AMOUNT_MESSAGE);
       return;
     }
 
@@ -491,7 +512,7 @@ export function NewVoucherModal({
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-2 sm:p-4">
       <DialogLayer onClose={close} disabled={isSaving} />
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-6xl w-full max-h-[94vh] flex flex-col border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-7xl w-full max-h-[94vh] flex flex-col border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200">
         
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/80 dark:bg-slate-800/60 rounded-t-2xl">
@@ -719,7 +740,7 @@ export function NewVoucherModal({
                 <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200">
                   ردیف‌های سند ({formatPersianNumber(items.length)} سطر)
                 </h4>
-                {!isBalanced && (
+                {isOutOfBalance && (
                   <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full border border-amber-200 dark:border-amber-800">
                     مابه‌التفاوت: {formatPersianPrice(difference, balance.currency)}
                   </span>
@@ -727,7 +748,7 @@ export function NewVoucherModal({
               </div>
 
               <div className="flex items-center gap-2">
-                {!isBalanced && (
+                {isOutOfBalance && (
                   <button
                     type="button"
                     onClick={handleAddBalancingRow}
@@ -786,26 +807,30 @@ export function NewVoucherModal({
           <div className={`p-4 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border transition-all ${
             isBalanced 
               ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200' 
-              : 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+              : isOutOfBalance
+                ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+                : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
           }`}>
             <div className="flex items-center gap-3">
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                 isBalanced 
                   ? 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400' 
-                  : 'bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400'
+                  : isOutOfBalance
+                    ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400'
+                    : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-300'
               }`}>
                 {isBalanced ? <CheckCircle2 className="w-5 h-5" /> : <Scale className="w-5 h-5" />}
               </div>
               <div>
                 <div className="text-xs font-bold">
-                  {isBalanced ? 'سند کاملاً تراز است و آماده ثبت نهایی است' : 'سند حسابداری هنوز تراز نیست!'}
+                  {isBalanced ? 'سند کاملاً تراز است و آماده ثبت نهایی است' : isOutOfBalance ? 'سند حسابداری هنوز تراز نیست!' : NO_AMOUNT_MESSAGE}
                 </div>
-                {!isBalanced && balance.rowsWithoutRate.length > 0 && (
+                {isOutOfBalance && balance.rowsWithoutRate.length > 0 && (
                   <div className="text-[11px] opacity-90 mt-0.5">
                     نرخ تبدیل ردیف {rowsWithoutRateText} به ریال را وارد کنید؛ تراز ریالی سند بی آن سنجیده نمی‌شود.
                   </div>
                 )}
-                {!isBalanced && balance.rowsWithoutRate.length === 0 && (
+                {isOutOfBalance && balance.rowsWithoutRate.length === 0 && (
                   <div className="text-[11px] opacity-90 mt-0.5">
                     مابه‌التفاوت بدهکار و بستانکار: <strong className="font-mono text-rose-600 dark:text-rose-400">{formatPersianPrice(difference, balance.currency)}</strong>
                     {debitSurplus > 0 ? ' (بدهکار بیشتر است)' : ' (بستانکار بیشتر است)'}
@@ -816,7 +841,7 @@ export function NewVoucherModal({
             </div>
 
             <div className="flex items-center gap-2 self-end sm:self-auto">
-              {!isBalanced && (
+              {isOutOfBalance && (
                 <button
                   type="button"
                   onClick={handleAddBalancingRow}
@@ -827,9 +852,11 @@ export function NewVoucherModal({
                 </button>
               )}
 
-              <div className="text-left font-mono text-xs font-bold px-3 py-1.5 rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
-                {isBalanced ? 'تراز: ۱۰۰٪' : `اختلاف: ${formatPersianPrice(difference, balance.currency)}`}
-              </div>
+              {hasAmounts && (
+                <div className="text-left font-mono text-xs font-bold px-3 py-1.5 rounded-lg bg-white/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+                  {isBalanced ? 'تراز: ۱۰۰٪' : `اختلاف: ${formatPersianPrice(difference, balance.currency)}`}
+                </div>
+              )}
             </div>
           </div>
 

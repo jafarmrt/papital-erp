@@ -16,6 +16,7 @@ vi.mock('../../components/ConfirmDialogHost', () => ({ confirmAction: (...a: unk
 vi.mock('../../contexts/AuthContext', () => ({ useHasPermission: (key: string) => perms.keys.includes(key) }));
 
 import { FiscalYearClosingTab } from '../../components/accounting/FiscalYearClosingTab';
+import { askClosingPreview } from './helpers/fiscalClosingPreview';
 
 function renderTab(ui: ReactNode = <FiscalYearClosingTab />) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -60,9 +61,10 @@ afterEach(() => { cleanup(); });
 // v9.0.161 (TD-543, B03-01, product-owner decisions t1/t2 option A): the tab opened on the current, unfinished year and closed it
 // with one confirm; nothing reopened a closed year.
 describe('fiscal closing lists ended years only and reopens the last closed year (TD-543)', () => {
-  it('the year list comes from the server: ended years only, the current year is not offered, the default year is previewed', async () => {
+  it('the year list comes from the server: ended years only, the current year is not offered, the default year is previewed when asked', async () => {
     server();
     renderTab();
+    await askClosingPreview();
     await waitFor(() => expect(previewUrls()).toHaveLength(1));
     expect(previewUrls()[0]).toMatch(/^\/accounting\/fiscal-closing\/preview\?year=1404&/);
     const options = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map(o => o.textContent);
@@ -73,6 +75,7 @@ describe('fiscal closing lists ended years only and reopens the last closed year
   it('a closed year and a year the server says has not ended cannot be executed', async () => {
     server({ yearEnded: false });
     renderTab();
+    await askClosingPreview();
     expect((await executeButton('۱۴۰۴')).disabled).toBe(true);
     expect(screen.getByRole('alert').textContent).toContain('سال مالی ۱۴۰۴ هنوز تمام نشده است');
 
@@ -92,6 +95,7 @@ describe('fiscal closing lists ended years only and reopens the last closed year
   it('reopening: only for the reopen permission, the last closed year, a reason and a confirm', async () => {
     server();
     renderTab();
+    await askClosingPreview();
     await waitFor(() => expect(previewUrls()).toHaveLength(1));
     expect(screen.queryByText('بازگشایی سال مالی ۱۴۰۳', { selector: 'button' })).toBeNull();
     cleanup();

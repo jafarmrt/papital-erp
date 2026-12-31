@@ -45,4 +45,14 @@ test('login, issue a final sales invoice and see its journal voucher', async ({ 
   // ۳. سند حسابداری همان فاکتور در فهرست اسناد دوبل
   await page.goto('/accounting/vouchers');
   await expect(page.getByText(new RegExp(`ثبت فاکتور فروش شماره .* به نام ${customerName}`)).first()).toBeVisible();
+
+  // ۴. v12: فرم سند جدید: شرح ردیف در هر پهنای میز کار خواندنی است (پیش‌تر ۳۳ پیکسل، یک حرف) و فرم خالی هشدار تراز ندارد
+  await page.getByRole('button', { name: /ثبت سند حسابداری جدید/ }).click();
+  const rowDescription = page.getByPlaceholder('شرح ردیف...').first();
+  await expect(rowDescription).toBeVisible();
+  await expect(page.getByText('سند حسابداری هنوز تراز نیست!')).toHaveCount(0);
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect((await rowDescription.boundingBox())?.width ?? 0, `row description at ${width}`).toBeGreaterThanOrEqual(180);
+  }
 });
