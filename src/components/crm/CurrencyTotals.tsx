@@ -1,5 +1,5 @@
 import { formatPersianPrice, formatCurrencyLabel } from '../../utils';
-import { currencyScale } from '../../lib/currencyScale';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 import type { CurrencyTotal } from '../../lib/crm/leadCurrencyTotals';
 
 interface CurrencyTotalsLinesProps {
@@ -15,7 +15,7 @@ export function CurrencyTotalsLines({ totals, className = '', labelClassName = '
     <>
       {totals.map((t) => (
         <span key={t.currency} className={`block ${className}`} data-currency={t.currency}>
-          {formatPersianPrice(t.value, undefined, currencyScale(t.currency))} <span className={labelClassName}>{formatCurrencyLabel(t.currency)}</span>
+          {formatPersianPrice(t.value, undefined, amountDecimalsOf(t.currency))} <span className={labelClassName}>{formatCurrencyLabel(t.currency)}</span>
         </span>
       ))}
     </>

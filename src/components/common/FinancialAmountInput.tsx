@@ -6,7 +6,7 @@ import {
   parseCleanNumber
 } from '../../utils';
 import { copyToClipboard } from '../../utils/clipboard';
-import { currencyScale } from '../../lib/currencyScale';
+import { amountDecimalsOf } from '../../lib/currencyScale';
 import { amountTextOf, groupAmountText, readAmountText } from '../../lib/amountText';
 import {
   caretAfterSignificant, editWithoutFieldSeparators, persianDigitsOf, significantCharsBefore, stepOverGroupSeparator
@@ -109,8 +109,8 @@ export const FinancialAmountInput = React.forwardRef<HTMLInputElement, Financial
   }, [value]);
 
   // v9.0.244 (TD-665): متن خام کادر تا پایان ویرایش جدا از عدد نگه داشته می‌شود («12.» و «12.5» از دست نمی‌روند)؛
-  // اعشار مجاز از ارز می‌آید (ریال ۰، ارز ۲) و قالب از مقدار فقط وقتی ساخته می‌شود که متن با مقدار والد نخواند.
-  const scale = currencyScale(currency);
+  // اعشار مجاز از ارز می‌آید (ریال ۰، ارز ۴) و قالب از مقدار فقط وقتی ساخته می‌شود که متن با مقدار والد نخواند.
+  const scale = amountDecimalsOf(currency);
   const allowNegative = min !== undefined && min < 0;
   const [draft, setDraft] = useState<string | null>(null);
   const [inputError, setInputError] = useState<string | null>(null);

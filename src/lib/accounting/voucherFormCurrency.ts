@@ -1,5 +1,7 @@
 import { TREASURY_CURRENCIES } from '../treasury/treasuryCurrency';
 import { computeVoucherCurrencyBalance, voucherRowCurrency, voucherRowRate, type VoucherCurrencyBalance } from './voucherCurrencyBalance';
+import { FOREIGN_AMOUNT_DECIMALS } from '../currencyScale';
+import { fin } from '../financialDecimal';
 
 /**
  * v9.0.191 (TD-564، B03-22، تصمیم ت۷ الف): ارز و نرخ ردیف در فرم سند دستی و فرم سند اصلاحی.
@@ -88,7 +90,7 @@ export type VoucherBalancingResult =
 
 /**
  * مبلغی که ردیف `targetIndex` (بدهکار یا بستانکار) باید بگیرد تا سند با قاعده سرور تراز شود. سند تک‌ارز و تک‌نرخ روی
- * مبلغ خام؛ وگرنه اختلاف ریالی بر نرخ ردیف هدف (ریال: گرد به ریال، ارز: دو رقم اعشار). ردیف هدف در `rows` هست
+ * مبلغ خام؛ وگرنه اختلاف ریالی بر نرخ ردیف هدف (ریال: گرد به ریال، ارز: چهار رقم اعشار، دقت ستون). ردیف هدف در `rows` هست
  * (ردیف تازه را پیش از فراخوانی بیفزایید).
  */
 export function voucherBalancingAmount<T extends VoucherRowCurrencyDraft & { debit?: unknown; credit?: unknown }>(
@@ -108,5 +110,5 @@ export function voucherBalancingAmount<T extends VoucherRowCurrencyDraft & { deb
   const { currency, exchangeRate } = voucherRowCurrencyRate(target, header);
   if (currency === 'IRR') return { kind: 'amount', side, amount: Math.round(Math.abs(diff)) };
   if (!exchangeRate) return { kind: 'error', message: `نرخ تبدیل ردیف ${targetIndex + 1} را وارد کنید.` };
-  return { kind: 'amount', side, amount: Math.round((Math.abs(diff) / exchangeRate) * 100) / 100 };
+  return { kind: 'amount', side, amount: fin(Math.abs(diff)).divide(exchangeRate, FOREIGN_AMOUNT_DECIMALS).toNumber() };
 }

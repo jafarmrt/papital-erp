@@ -2,6 +2,7 @@ import { BookOpen } from 'lucide-react';
 import { formatPersianPrice, formatPersianNumber, formatPersianDate, formatCurrencyLabel, toPersianDigits } from '../../../utils';
 import { CodeText } from '../../common/CodeText';
 import { journalBookPageCount, type JournalBookReport } from '../../../lib/accounting/journalBook';
+import { amountDecimalsOf } from '../../../lib/currencyScale';
 import { ListStateRow } from '../../common/ListState';
 import type { ReadState } from '../../../lib/readState';
 
@@ -65,6 +66,7 @@ export function JournalBookView({
   onFetchJournalBook,
   onPageChange,
 }: JournalBookViewProps) {
+  const amount = (value: number) => formatPersianPrice(value, undefined, amountDecimalsOf(journalBookData?.reportCurrency));
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm no-print">
@@ -140,15 +142,15 @@ export function JournalBookView({
                       {item.description}
                     </td>
                     <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-bold text-emerald-600">
-                      {item.debit ? formatPersianPrice(item.debit) : '-'}
+                      {item.debit ? amount(item.debit) : '-'}
                       <OriginalAmount amount={item.originalDebit} currency={item.currency} rate={item.exchangeRate} />
                     </td>
                     <td className="py-2 px-3 text-left border-l border-slate-200 dark:border-slate-700 font-mono font-bold text-rose-600">
-                      {item.credit ? formatPersianPrice(item.credit) : '-'}
+                      {item.credit ? amount(item.credit) : '-'}
                       <OriginalAmount amount={item.originalCredit} currency={item.currency} rate={item.exchangeRate} />
                     </td>
                     <td className="py-2 px-3 text-left font-mono font-bold text-slate-700 dark:text-slate-300">
-                      {formatPersianPrice(item.runningBalance)}
+                      {amount(item.runningBalance)}
                     </td>
                   </tr>
                 ))
@@ -161,10 +163,10 @@ export function JournalBookView({
                     جمع کل دفتر روزنامه در بازه ({formatPersianNumber(journalBookData.vouchersCount)} سند)
                   </td>
                   <td className="py-3 px-3 text-left border-l border-slate-300 dark:border-slate-600 font-mono text-emerald-700 dark:text-emerald-300">
-                    {formatPersianPrice(journalBookData.totalDebit)}
+                    {amount(journalBookData.totalDebit)}
                   </td>
                   <td className="py-3 px-3 text-left border-l border-slate-300 dark:border-slate-600 font-mono text-rose-700 dark:text-rose-300">
-                    {formatPersianPrice(journalBookData.totalCredit)}
+                    {amount(journalBookData.totalCredit)}
                   </td>
                   <td className="py-3 px-3 text-left font-mono">
                     {journalBookData.isBalanced ? 'تراز' : 'مغایرت'}

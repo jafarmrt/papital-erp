@@ -49,7 +49,7 @@ export async function assertPayableCoversSettlement(tx: DbExecutor, documentId: 
   const covered = (doc.settled.isNegative() ? fin(0) : doc.settled).add(doc.returned);
   if (doc.payable.add(0.01).greaterThanOrEqual(covered)) return;
   throw new ConflictError(
-    `مبلغ سند «${formatPersianCode(doc.refNumber ?? '')}» ${step === 'finalize' ? 'با این نهایی‌سازی' : 'پس از این ویرایش'} (${formatPersianNumber(doc.payable.toNumber())}) از جمع تسویه آن (${formatPersianNumber(covered.toNumber())}) کمتر می‌شود؛ ` +
+    `مبلغ سند «${formatPersianCode(doc.refNumber ?? '')}» ${step === 'finalize' ? 'با این نهایی‌سازی' : 'پس از این ویرایش'} (${formatPersianNumber(doc.payable.toNumber(), 4)}) از جمع تسویه آن (${formatPersianNumber(covered.toNumber(), 4)}) کمتر می‌شود؛ ` +
       'نخست سهم دریافت‌ها و چک‌های روی آن را کم کنید، یا دریافتی را که مستقیم به آن وصل است جدا کنید.',
     { payable: doc.payable.toNumber(), settled: covered.toNumber() },
     'SETTLED_DOCUMENT_BELOW_SETTLED',

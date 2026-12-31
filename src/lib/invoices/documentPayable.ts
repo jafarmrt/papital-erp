@@ -1,5 +1,5 @@
 import { fin } from '../financialDecimal';
-import { amountDecimalsOf } from './invoiceListDocuments';
+import { amountDecimalsOf } from '../currencyScale';
 
 /** فیلدهای مبلغ سند در پاسخ GET /documents و GET /documents/:id (هر دو شکل نام) */
 export interface PayableAmountFields {

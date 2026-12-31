@@ -1,5 +1,6 @@
 import { fin } from '../financialDecimal';
-import { addLineDiscount, addLineGross, addLineQuantity, amountDecimalsOf, documentPayableOf, type InvoiceListDocument, type InvoiceListLine } from './invoiceListDocuments';
+import { amountDecimalsOf } from '../currencyScale';
+import { addLineDiscount, addLineGross, addLineQuantity, documentPayableOf, type InvoiceListDocument, type InvoiceListLine } from './invoiceListDocuments';
 
 /** سند در پاسخ GET /documents/:id با نام‌های snake_case و camelCase مالیات و هزینه خدمات */
 export interface PrintableDocument extends InvoiceListDocument {

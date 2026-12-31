@@ -212,7 +212,7 @@ export function ProcurementOrderList({
                         </td>
 
                         <td className="p-3 text-center font-mono font-black text-amber-800" data-label="مبلغ کل">
-                          {rial.number(order.totalAmount)}
+                          {order.currency ? rial.money(order.totalAmount, order.currency) : rial.number(order.totalAmount)}
                         </td>
 
                         <td className="p-3 text-center" data-label="وضعیت تحویل">

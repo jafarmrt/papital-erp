@@ -1,3 +1,5 @@
+import { cleanDecimalString } from '../../utils/persianNumber.js';
+import { FOREIGN_AMOUNT_DECIMALS } from '../currencyScale.js';
 import { DECIMAL_PATTERN, computedDecimalText, decimalTextScaleIssue, normalizeGroupedDecimalString } from '../numericInput.js';
 import { TREASURY_CURRENCIES, normalizeTreasuryCurrency } from '../treasury/treasuryCurrency.js';
 
@@ -47,6 +49,14 @@ export function parsePriceAmount(value: unknown): string | null {
  */
 export function priceAmountFits(amount: string): boolean {
   return DECIMAL_PATTERN.test(amount) && decimalTextScaleIssue(amount) === null;
+}
+
+/**
+ * v12: a saved price as the price page's field shows it, with every decimal it holds. Before, the field showed one
+ * decimal, so changing only the currency of 12.345 saved 12.3.
+ */
+export function priceFieldText(price: number | string | null | undefined): string {
+  return cleanDecimalString(price, FOREIGN_AMOUNT_DECIMALS);
 }
 
 /** خانه ویرایش‌شده یک فهرست قیمت در صفحه قیمت‌گذاری */
